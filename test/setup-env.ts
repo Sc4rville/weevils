@@ -19,6 +19,9 @@ Object.assign(process.env, {
   WEEVILS_MACHINE: 'test',
   WEEVILS_ORCHESTRATOR: '0',
   WEEVILS_LANG: 'en',
+  // Claude Code's own « am I signed in » (server/claude-credentials.ts) is never asked of the developer's claude: the
+  // traces the tests write decide; the tests of that check pass their own answer.
+  WEEVILS_CLAUDE_STATUS: 'off',
 })
 delete process.env.TMUX
 delete process.env.TMUX_PANE

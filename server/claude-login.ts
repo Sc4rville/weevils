@@ -7,7 +7,7 @@
 // again and again. Now the CLI runs detached, reads its stdin from a FIFO and writes to a log file, both in a folder of
 // its own, with its pid: a restarted server finds it and still hands it the code.
 //
-// Success is read from the login itself (claudeLogged: the credentials file, or the Keychain on a Mac), not from the
+// Success is read from the login itself (Claude Code's own `claude auth status`, server/claude-credentials.ts), not from the
 // CLI's exit code: a CLI that saved the login but did not exit in time was taken for a failure.
 import { spawn, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
@@ -21,8 +21,8 @@ export interface LoginDeps {
   /** The claude binary. */
   bin: string
   env: NodeJS.ProcessEnv
-  /** Claude Code signed in (credentials file / Keychain). */
-  logged: () => boolean
+  /** Claude Code signed in (asked to Claude Code itself: server/claude-credentials.ts). */
+  logged: () => boolean | Promise<boolean>
 }
 
 interface State { pid: number; at: number; url: string }
@@ -113,7 +113,7 @@ export async function submit(d: LoginDeps, code: string, timeout = 60_000): Prom
     return { ok: false, why: 'expired' }
   }
   for (const end = Date.now() + timeout; Date.now() < end; await sleep(400)) {
-    if (d.logged()) {
+    if (await d.logged()) {
       // Saved: the CLI may linger on its own; it is done.
       await sleep(1500)
       cancel(d)
@@ -122,7 +122,7 @@ export async function submit(d: LoginDeps, code: string, timeout = 60_000): Prom
     if (!alive(s.pid)) break
   }
   const why = lastLine(output(d).slice(from)).replace(/^Login failed:\s*/i, '')
-  const ok = d.logged()
+  const ok = await d.logged()
   cancel(d)
   return ok ? { ok: true } : { ok: false, why }
 }

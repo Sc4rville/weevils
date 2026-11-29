@@ -429,6 +429,19 @@ describe('tour arrêté par une erreur (session coupée)', () => {
     expect(one().headless).toBe(true)
   })
 
+  // weevboss's thread hides the login one (server/core.ts orchestratorMessages): never « Not logged in · Please run /login ».
+  it('claude: Claude Code\'s own line is marked by its reason, the model\'s words are not', () => {
+    const now = Date.now()
+    const f = claudeFile()
+    write(f, [user('am i logged in ?', now - 5000), apiError('Not logged in · Please run /login', 'authentication_failed', now - 4000)])
+    store.scan(now)
+    expect(one().messages.at(-1)).toMatchObject({ role: 'assistant', text: 'Not logged in · Please run /login', apiError: 'auth' })
+    expect(one().stopError).toMatchObject({ reason: 'auth', at: now - 4000 })
+    append(f, [user('hi', now - 2000), assistant([{ type: 'text', text: 'Hi!' }], now - 1000, { stop_reason: 'end_turn' })])
+    store.scan(now)
+    expect(one().messages.at(-1)?.apiError).toBeUndefined()
+  })
+
   it('claude : une vraie réponse efface l’erreur ; compaction ratée → stopError', () => {
     const now = Date.now()
     const f = claudeFile()

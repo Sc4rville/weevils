@@ -285,11 +285,13 @@ function claudeLine(t: Transcript, o: any) {
     const msg = o.message ?? {}
     // « <synthetic> » : un message écrit par Claude Code lui-même (interruption, erreur), pas par un modèle.
     if (typeof msg.model === 'string' && msg.model && msg.model !== '<synthetic>' && !o.isSidechain) t.model = msg.model
+    // Claude Code's own line when the API refused the turn: kept, and marked (weevboss's thread never shows a login one).
+    const refusal = o.isApiErrorMessage ? stopErrorOf(at, o.error, (msg.content ?? []).map((p: any) => (p?.type === 'text' ? p.text : '')).join(' ')) : undefined
     for (const part of msg.content ?? []) {
       if (part?.type === 'text' && part.text?.trim()) {
         const prev = t.messages[t.messages.length - 1]
         if (prev && prev.role === 'assistant' && t.lastAssistantId === msg.id) prev.text += `\n\n${part.text.trim()}`
-        else push(t, { id: `${msg.id ?? o.uuid}-${t.messages.length}`, role: 'assistant', text: part.text.trim(), at })
+        else push(t, { id: `${msg.id ?? o.uuid}-${t.messages.length}`, role: 'assistant', text: part.text.trim(), at, ...(refusal ? { apiError: refusal.reason } : {}) })
         t.lastAssistantId = msg.id
       } else if (part?.type === 'tool_use') {
         push(t, { id: part.id ?? `${o.uuid}-tool`, role: 'event', text: redactToolText(toolSummary(part.name, part.input)), toolDetails: claudeToolDetails(part.name, part.input), at })
@@ -298,9 +300,8 @@ function claudeLine(t: Transcript, o: any) {
     }
     // Réponse synthétique de Claude Code quand l'API a refusé (limite d'usage, connexion expirée, surcharge…) : le tour
     // s'arrête là, sans end_turn. Ce n'est pas du travail en cours, c'est du travail interrompu.
-    if (o.isApiErrorMessage) {
-      const text = (msg.content ?? []).map((p: any) => (p?.type === 'text' ? p.text : '')).join(' ')
-      t.stopError = stopErrorOf(at, o.error, text)
+    if (refusal) {
+      t.stopError = refusal
       t.phase = 'idle'
       t.workStartedAt = null
       return

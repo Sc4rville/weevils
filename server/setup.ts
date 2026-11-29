@@ -30,7 +30,7 @@ import { keySource } from '../shared/key-sources.ts'
 import { checkKey, findKey, type FoundKey } from './key-sources.ts'
 import { BOSS, resetAuthors, authors } from './authors.ts'
 import { CONFIG_FILE, DATA_DIR, HOME, HOST, MACHINE, PORT, PUBLIC_URL, USER_NAME, VAULT_KEY_FILE, vaultRemote } from './config.ts'
-import { claudeLoggedIn } from './claude-credentials.ts'
+import { claudeLoggedIn, refreshClaudeStatus } from './claude-credentials.ts'
 import * as claudeLogin from './claude-login.ts'
 import { fresh as freshLogins, MACHINE_ID, waitingFor, type CodeAnswer, type Here, type LoginAnswer, type Waiting } from './machine-claude.ts'
 import { accounts } from './claude-accounts.ts'
@@ -149,7 +149,8 @@ export interface SetupDeps {
   /** Confie un travail à weevboss : « text » s'affiche dans son fil comme venant de l'utilisateur, « brief » (la marche
    * à suivre exacte) l'accompagne dans le bloc ⟦weevils …⟧, jamais affiché. */
   handoff: (text: string, brief: string) => Promise<unknown>
-  /** The person has seen weevils work: a session of theirs ended a turn (the server offer waits for it). */
+  /** The person has seen weevils work: a request of theirs is done, or weevboss answered one for real (the server offer
+   *  waits for it; absent: never). */
   worked?: () => boolean
   /** Ce que weevils retient de l'utilisateur (server/memory.ts) : null sur une machine secondaire. */
   memory?: () => Memory | null
@@ -874,7 +875,8 @@ export class Setup {
 
   async detect(force = false): Promise<SetupState> {
     if (!force && this.cache && Date.now() - this.cache.at < 15_000) return this.cache.v
-    const [m, gh, sd, quota] = await Promise.all([machine(this.deps), github(force), sudo(), quotaLines()])
+    // Claude Code's own word on its sign-in, not a trace of an old one (server/claude-credentials.ts).
+    const [m, gh, sd, quota] = await Promise.all([machine(this.deps), github(force), sudo(), quotaLines(), refreshClaudeStatus(force)])
     const https = PUBLIC_URL.startsWith('https://')
     const reach: SetupState['reach'] = PUBLIC_URL ? 'public' : HOST !== '127.0.0.1' && HOST !== 'localhost' ? 'lan' : 'local'
     const nodeMajor = Number(/^v?(\d+)/.exec(process.version)?.[1] ?? 0)
@@ -1056,7 +1058,9 @@ export class Setup {
     // The main account: never the folder of another Claude account that may be the active one (server/claude-accounts.ts).
     const env = shellEnv()
     if (accounts()?.dirOf(accounts()!.active) === env.CLAUDE_CONFIG_DIR) delete env.CLAUDE_CONFIG_DIR
-    return { dir: path.join(DATA_DIR, 'claude-login'), bin: which('claude') ?? 'claude', env, logged: claudeLogged }
+    // While a code is being checked, Claude Code is asked again each time: the sign-in is seen as soon as it is saved.
+    const logged = async () => (await refreshClaudeStatus(true), claudeLogged())
+    return { dir: path.join(DATA_DIR, 'claude-login'), bin: which('claude') ?? 'claude', env, logged }
   }
 
   // ---------------------------------------------------------------- Claude on another machine (server/machine-claude.ts)
@@ -1469,12 +1473,26 @@ export class Setup {
       if (offersServer(m)) marks['vps:due'] = Date.now()
       return true
     }
-    if (marks['vps:due'] && !marks['vps:offer'] && !marks['vps:later'] && (this.deps.worked?.() ?? true)) {
+    if (marks['vps:due'] && !marks['vps:offer'] && !marks['vps:later'] && this.worked()) {
       marks['vps:offer'] = Date.now()
       this.say(t.vpsOffer)
       return true
     }
     return false
+  }
+
+  /** weevils has visibly worked for the person (deps.worked: a request of theirs done, or weevboss's real answer),
+   *  remembered once true. Never assumed: the server offer waits for it. */
+  private worked(): boolean {
+    if (this.p.marks['worked']) return true
+    if (!this.deps.worked?.()) return false
+    this.p.marks['worked'] = Date.now()
+    return true
+  }
+
+  /** A step that may be offered now: the server costs money, so it waits until weevils has done something for them. */
+  private offerable(step: Step, s: SetupState | undefined): boolean {
+    return !(step === 'machine' && !!s && offersServer(s.machine) && !this.worked())
   }
 
   // ---------------------------------------------------------------- the journey (server/journey.ts)
@@ -1561,6 +1579,7 @@ export class Setup {
     if (!mayOffer({ now, firstRunAt: first.at, lastThreadAt: lastAt, bossWorking: thread.working, flowOpen: false, offers: j.offers, ignored: j.ignored })) return false
     const step = nextStep(f)
     if (!step) return false
+    if (!this.offerable(step, s)) return false
     // The step offered last: taken (its state is done) or passed by.
     if (j.pending) j.ignored = stepDone(j.pending, f) ? 0 : j.ignored + 1
     if (j.ignored >= 2) return true
@@ -1627,7 +1646,8 @@ export class Setup {
         const j = tr(J)
         // Finished: the next step at once, the person is in the mood for it.
         const s = await this.detect().catch(() => undefined)
-        const step = providerReady() ? nextStep(this.journeyFacts(s)) : null
+        const next = providerReady() ? nextStep(this.journeyFacts(s)) : null
+        const step = next && this.offerable(next, s) ? next : null
         this.say(step ? `${j.tourDone} ${this.offer(step, s)}` : `${j.tourDone} ${j.tourEnd}`)
         return true
       }
@@ -1933,6 +1953,36 @@ export class Setup {
   async offline(text: string) {
     this.labStep({ kind: 'say', text })
     await this.offlineReply(text)
+  }
+
+  /**
+   * A turn of weevboss was refused for its sign-in (Claude Code's « Not logged in · Please run /login », Codex's own):
+   * that line is never shown; weevboss says it in plain words and the sign-in follows (Claude's link, the code pasted
+   * here; Codex's code). The message left unanswered is kept and handed back once signed in (claudeReady, codexReady).
+   */
+  async signInLost(tool: 'claude' | 'codex', request?: string) {
+    const name = tool === 'codex' ? 'Codex' : 'Claude'
+    const kept = !!request?.trim()
+    if (kept) this.p.pending = { text: request!, brief: '' }
+    // The refusal itself is noted by the caller (claudeRefused, codexRefused): from now on, not signed in.
+    if (tool === 'claude') this.p.claudeLogged = false
+    else this.p.codexWaiting = true
+    this.cache = null
+    this.save()
+    this.say(tr(M).signInLost(name, kept))
+    const s = await this.detect(true)
+    if (tool === 'codex') await this.askCodex(s, true)
+    else await this.askClaude(s, true)
+    this.deps.bump()
+  }
+
+  /** « /login » typed in weevboss's thread: the sign-in of weevboss's subscription, here in the chat, as at the start. */
+  async loginAgain(text: string) {
+    this.userSays(text)
+    const s = await this.detect(true)
+    if (preferredTool() === 'codex') await this.askCodex(s, true)
+    else await this.askClaude(s, true)
+    this.deps.bump()
   }
 
   // ---------------------------------------------------------------- the onboarding lab (server/lab.ts)
@@ -2553,3 +2603,5 @@ function installedBy(): string {
 
 /** Le texte tel que l'utilisateur l'a tapé, sans le bloc de contexte joint pour weevboss. */
 export const withoutContext = (text: string) => text.replace(CONTEXT_BLOCK, '')
+/** « /login » typed in weevboss's thread (what Claude Code's own error line tells people to do): the sign-in, in the chat. */
+export const isLoginCommand = (text: string): boolean => /^\/login\s*$/i.test(withoutContext(text).trim())

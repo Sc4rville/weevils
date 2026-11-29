@@ -1,11 +1,11 @@
 // Claude Code's login, wherever it keeps it: ~/.claude/.credentials.json on Linux, the Keychain on a Mac (a generic
 // password, service "Claude Code-credentials", holding the same JSON). The file is always tried first. Nothing read
 // here is ever logged.
-import { execFileSync } from 'node:child_process'
+import { execFile, execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { exec, type Exec, type Platform } from './platform.ts'
+import { exec, which, type Exec, type Platform } from './platform.ts'
 
 export interface ClaudeOauth {
   accessToken?: string
@@ -64,6 +64,7 @@ export async function claudeOauth(platform: Platform = process.platform, run: Ex
 export function forgetClaudeOauth(): void {
   keychain = null
   logged = null
+  void refreshClaudeStatus(true)
 }
 
 /** The plan Claude Code noted at login (pro, max…), from the file or from the last Keychain read. Synchronous. */
@@ -97,11 +98,11 @@ function accountNoted(): boolean {
 }
 
 /**
- * Claude Code is logged in: a key in the environment, the credentials file, or on a Mac the Keychain entry (asked at
- * most every 15 s: this is called often) or the account noted in ~/.claude.json. Synchronous.
+ * A trace of Claude Code's login: a key in the environment, the credentials file, or on a Mac the Keychain entry (asked
+ * at most every 15 s) or the account noted in ~/.claude.json. Synchronous, and only a trace: see claudeLoggedIn.
  * tokenOnly: the credentials file counts only when it holds Claude's own token (what the provider check always asked).
  */
-export function claudeLoggedIn(platform: Platform = process.platform, has: Probe = probe, now = Date.now(), tokenOnly = false): boolean {
+export function claudeTrace(platform: Platform = process.platform, has: Probe = probe, now = Date.now(), tokenOnly = false): boolean {
   if (process.env.ANTHROPIC_API_KEY?.trim() || process.env.CLAUDE_CODE_OAUTH_TOKEN?.trim()) return true
   // The setup takes any credentials file for a login; the provider check (tokenOnly) wants Claude's token in it.
   if (tokenOnly) {
@@ -116,4 +117,108 @@ export function claudeLoggedIn(platform: Platform = process.platform, has: Probe
   if (platform !== 'darwin') return false
   if (!logged || now - logged.at > 15_000) logged = { at: now, v: has(SECURITY, ['find-generic-password', '-s', SERVICE]) || accountNoted() }
   return logged.v
+}
+
+// ---------------------------------------------------------------- Claude Code's own answer
+//
+// A trace is not a login (2026-11-29, a new user's Mac): the Keychain entry or the account noted in ~/.claude.json was
+// there, the login itself was not. weevils said Claude was connected, skipped the sign-in, and every one of weevboss's
+// replies was Claude Code's own « Not logged in · Please run /login ». So a trace is confirmed by Claude Code itself:
+// `claude auth status --json` reads its login the way a turn will (file, Keychain, key, config folder), locally, in a
+// fraction of a second, and says loggedIn true or false. Its answer is kept 30 s and asked again in the background (the
+// check is synchronous and called often); a turn refused for its login (claudeRefused) means no until the login changes.
+
+export interface AuthStatus {
+  logged: boolean
+  /** What changes with a new login (method, expiry, plan): a refusal holds until it changes. Nothing secret. */
+  sig: string
+}
+/** Claude Code's answer, or null when it could not be asked (not installed, a timeout, an output it did not give before). */
+export type StatusCall = () => Promise<AuthStatus | null>
+
+/** The JSON of `claude auth status --json` (printed with exit code 1 when signed out). */
+export function parseAuthStatus(out: string): AuthStatus | null {
+  try {
+    const o = JSON.parse(out)
+    if (typeof o?.loggedIn !== 'boolean') return null
+    return { logged: o.loggedIn, sig: [o.authMethod, o.apiProvider, o.loginExpiresAt, o.subscriptionType].map((x) => String(x ?? '')).join('|') }
+  } catch {
+    return null
+  }
+}
+
+/** The real call. WEEVILS_CLAUDE_STATUS=off (the tests) leaves the trace alone, as when Claude Code is not installed. */
+const realCall: StatusCall = () =>
+  new Promise((resolve) => {
+    if (process.env.WEEVILS_CLAUDE_STATUS === 'off') return resolve(null)
+    const bin = which('claude', process.platform, home())
+    if (!bin) return resolve(null)
+    // An npm-installed claude is a node script: the node that runs weevils is found first.
+    const env = { ...process.env, PATH: [path.dirname(process.execPath), process.env.PATH ?? ''].join(path.delimiter) }
+    execFile(bin, ['auth', 'status', '--json'], { timeout: 15_000, env, maxBuffer: 1 << 20 }, (_err, out) => resolve(parseAuthStatus(String(out ?? ''))))
+  })
+
+const STATUS_TTL = 30_000
+let call: StatusCall = realCall
+let status: { at: number; v: AuthStatus | null } | null = null
+let asking: Promise<void> | null = null
+/** The login a turn was refused with: the credentials file as it was, and Claude Code's answer then (or the first one after). */
+let refused: { file: string; sig: string | null } | null = null
+
+/** Tests: another call in place of the real one (none: the real one again); forgets everything known. */
+export function setClaudeStatusCall(c?: StatusCall): void {
+  call = c ?? realCall
+  status = null
+  asking = null
+  refused = null
+}
+
+/** Asks Claude Code again when its last answer is over 30 s old (force: now). Never rejects. */
+export function refreshClaudeStatus(force = false, now = Date.now()): Promise<void> {
+  if (!force && status && now - status.at < STATUS_TTL) return Promise.resolve()
+  return (asking ??= call()
+    .catch(() => null)
+    .then((v) => {
+      status = { at: now, v }
+    })
+    .finally(() => {
+      asking = null
+    }))
+}
+
+const fileStamp = () => {
+  try {
+    const st = fs.statSync(credentialsFile())
+    return `${st.mtimeMs}:${st.size}`
+  } catch {
+    return ''
+  }
+}
+
+/** A turn was refused for its login (« Not logged in », « OAuth session expired »): Claude is not logged in, until its
+ *  login changes (a new sign-in, from the app or in a terminal). */
+export function claudeRefused(): void {
+  refused = { file: fileStamp(), sig: status?.v?.sig ?? null }
+}
+function stillRefused(): boolean {
+  if (!refused) return false
+  const sig = status?.v?.sig ?? null
+  if (refused.sig === null) refused.sig = sig
+  if (refused.file === fileStamp() && (sig === null || refused.sig === sig)) return true
+  refused = null
+  return false
+}
+
+/**
+ * Claude Code is really logged in: a trace of a login (claudeTrace), confirmed by Claude Code itself (`claude auth
+ * status`), and no turn refused since the login last changed. Synchronous: the answer known, asked again in the
+ * background when old (refreshClaudeStatus, awaited where it matters: the hello, a message to weevboss, a sign-in).
+ */
+export function claudeLoggedIn(platform: Platform = process.platform, has: Probe = probe, now = Date.now(), tokenOnly = false): boolean {
+  if (!claudeTrace(platform, has, now, tokenOnly)) return false
+  if (stillRefused()) return false
+  if (call === realCall && process.env.WEEVILS_CLAUDE_STATUS === 'off') return true
+  void refreshClaudeStatus(false, now)
+  // Not answered yet (the first few hundred ms): no, never a « connected » said too early; could not be asked: the trace.
+  return status ? (status.v ? status.v.logged : true) : false
 }

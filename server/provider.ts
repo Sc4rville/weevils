@@ -18,8 +18,17 @@ export function availableTool(tool = preferredTool()): Tool {
  return selected
 }
 const read = (file: string): any => { try { return JSON.parse(fs.readFileSync(file, 'utf8')) } catch { return null } }
+const codexAuth = () => path.join(path.dirname(CODEX_DIR), 'auth.json')
+const stamp = (file: string) => { try { const s = fs.statSync(file); return `${s.mtimeMs}:${s.size}` } catch { return '' } }
+/** auth.json as it was when a turn of Codex was refused for its sign-in: not signed in until that file changes. */
+let codexRefusedAt: string | null = null
+export function codexRefused(): void { codexRefusedAt = stamp(codexAuth()) }
 export function codexLogged(): boolean {
- const auth = read(path.join(path.dirname(CODEX_DIR), 'auth.json'))
+ if (codexRefusedAt !== null) {
+  if (codexRefusedAt === stamp(codexAuth())) return false
+  codexRefusedAt = null
+ }
+ const auth = read(codexAuth())
  return !!(auth?.tokens?.access_token || auth?.OPENAI_API_KEY || process.env.OPENAI_API_KEY?.trim())
 }
 export function providerStatus(tool: Tool = preferredTool()): { installed: boolean; logged: boolean } {

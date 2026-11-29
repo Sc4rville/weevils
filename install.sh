@@ -1170,17 +1170,27 @@ agent_notes() {
 # ---------------------------------------------------------------- what is already here
 
 # On a Mac, Claude Code keeps its login in the Keychain. Only the entry's existence is asked (no secret is read, so
-# no dialog); the account noted in ~/.claude.json says the same when the Keychain can't be reached (over SSH).
+# no dialog); the account noted in ~/.claude.json says the same when the Keychain can't be reached (over SSH). Traces
+# only: used when Claude Code is too old to say itself (claude_logged).
 claude_keychain() {
   [ "$OS" = Darwin ] || return 1
   security find-generic-password -s 'Claude Code-credentials' >/dev/null 2>&1 ||
     jq -e '.oauthAccount.emailAddress // .oauthAccount.accountUuid' "$HOME/.claude.json" >/dev/null 2>&1
 }
-# Claude Code logged in: its credentials, or a key in the environment or in the settings.
+# Claude Code logged in, as weevils will find it: a key in weevils' settings, or Claude Code's own answer
+# (`claude auth status`), asked without the keys of the agent running this install: weevils won't have them. A trace of
+# an old login (the Keychain entry, the account in ~/.claude.json) is not a login: a new user's Mac had both, weevils
+# skipped the sign-in, and every reply was « Not logged in · Please run /login ».
 claude_logged() {
-  local svc="$DIR/server/weevils-service"
-  [ -s "$HOME/.claude/.credentials.json" ] || [ -n "${ANTHROPIC_API_KEY:-}${CLAUDE_CODE_OAUTH_TOKEN:-}" ] ||
-    [ -n "$("$svc" config get ANTHROPIC_API_KEY)$("$svc" config get CLAUDE_CODE_OAUTH_TOKEN)" ] || claude_keychain
+  local svc="$DIR/server/weevils-service" out
+  [ -z "$("$svc" config get ANTHROPIC_API_KEY)$("$svc" config get CLAUDE_CODE_OAUTH_TOKEN)" ] || return 0
+  out=$(limit 20 env -u ANTHROPIC_API_KEY -u CLAUDE_CODE_OAUTH_TOKEN claude auth status --json 2>/dev/null) || true
+  case "$out" in
+    *'"loggedIn": true'* | *'"loggedIn":true'*) return 0 ;;
+    *'"loggedIn"'*) return 1 ;;
+  esac
+  # A Claude Code too old for « auth status »: the traces, as before.
+  [ -s "$HOME/.claude/.credentials.json" ] || claude_keychain
 }
 yn() { if "$@" >/dev/null 2>&1; then echo yes; else echo no; fi; }
 

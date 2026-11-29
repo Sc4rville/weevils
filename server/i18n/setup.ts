@@ -111,6 +111,8 @@ export default defineMessages({
     claudeLink: (url: string): string => `Ouvre [la page de connexion de Claude](${url}), accepte, puis colle ici le code qu’elle affiche.`,
     claudeTerminal: (why: string, line: string): string => `Je n’arrive pas à lancer la connexion de Claude d’ici (${why}). Dans un terminal sur cette machine, tape \`${line}\` et connecte-toi : je le verrai tout seul.`,
     claudeFail: (why: string): string => `Claude n’accepte pas ce code (${/wasn.t accepted|invalid|expired/i.test(why) ? 'incomplet, expiré ou déjà utilisé' : why}). Voici un nouveau lien :`,
+    // A turn refused for its login (« Not logged in · Please run /login »): never that line, this one, then the sign-in.
+    signInLost: (name: string, kept: boolean): string => `${name} n’est pas connecté sur cet ordinateur, alors je n’ai pas pu ${kept ? 'te répondre' : 'travailler'}. Connecte-le juste en dessous${kept ? ' : je reprends ton message dès que c’est fait' : ''}.`,
     // ---- Accueil (premier lancement, Setup.welcome) : bonjour, ce que weevils voit déjà, puis la seule chose qui manque.
     welcomeHello: (name: string): string => `Salut${name ? ` ${name}` : ''}, moi c’est weevboss ! 👋 weevils réunit **tous tes agents IA et toutes tes machines** au même endroit, dans ta poche : Claude Code, Codex, ton ordi, tes serveurs. Tu donnes le cap, je fais tourner toute l’équipe 🚀 Ton propre abonnement IA, ton code reste chez toi, et weevils est gratuit.`,
     welcomeSeen: (count: number, names: string[], machines: string[]): string => {
@@ -415,6 +417,7 @@ export default defineMessages({
     claudeLink: (url: string): string => `Open [Claude’s sign-in page](${url}), accept, then paste the code it shows here.`,
     claudeTerminal: (why: string, line: string): string => `I can’t start Claude’s sign-in from here (${why}). In a terminal on this machine, type \`${line}\` and sign in: I’ll notice on my own.`,
     claudeFail: (why: string): string => `Claude doesn’t accept this code (${/wasn.t accepted|invalid|expired/i.test(why) ? 'incomplete, expired or already used' : why}). Here’s a new link:`,
+    signInLost: (name: string, kept: boolean): string => `${name} isn’t signed in on this computer, so I couldn’t ${kept ? 'answer you' : 'work'}. Sign it in just below${kept ? ': I’ll pick your message up as soon as it’s done' : ''}.`,
     welcomeHello: (name: string): string => `Hi${name ? ` ${name}` : ''}, I’m weevboss! 👋 weevils brings **all your AI agents and all your machines** together in one place, right in your pocket: Claude Code, Codex, your computer, your servers. You call the shots, I keep the whole crew moving 🚀 Your own AI subscription, your code stays home, and weevils is free.`,
     welcomeSeen: (count: number, names: string[], machines: string[]): string => {
       const shown = names.slice(0, 4)

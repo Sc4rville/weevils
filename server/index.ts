@@ -343,8 +343,9 @@ const setup = new Setup({
   hasHistory: () => w.snapshot().main.some((m) => m.role === 'user'),
   startMail: restartMail,
   handoff: (text, brief) => w.sendMain(text, brief),
-  // A session of theirs ended a turn: they have seen weevils work.
-  worked: () => w.snapshot().sessions.some((x) => x.status === 'idle' || x.status === 'done'),
+  // They have seen weevils work: a request of theirs done, or weevboss's real answer. Not any idle session: the ones
+  // found on the machine at install count for nothing (a new user got the server offer before a single answer).
+  worked: () => w.workedOnce(),
   memory: () => w.memory,
   // Turn mode: the memory sits in every turn's view; the thread only hears when it changed.
   bossId: () => (w.bossTurns ? 'turns' : w.bossConversation()),

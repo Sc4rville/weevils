@@ -3,7 +3,8 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { claudeLoggedIn, claudeOauth, claudePlanName, forgetClaudeOauth, parseKeychain, type Probe } from './claude-credentials.ts'
+import { claudeLoggedIn, claudeOauth, claudePlanName, claudeRefused, forgetClaudeOauth, parseAuthStatus, parseKeychain, refreshClaudeStatus, setClaudeStatusCall, type AuthStatus, type Probe, type StatusCall } from './claude-credentials.ts'
+import { which } from './platform.ts'
 import type { Exec } from './platform.ts'
 
 const HOME = process.env.HOME!
@@ -250,4 +251,129 @@ describe('claudeLoggedIn', () => {
   it.skipIf(process.platform === 'darwin')('the default probe never throws: without /usr/bin/security (this host) the answer is « no »', () => {
     expect(claudeLoggedIn('darwin', undefined, T0)).toBe(false)
   })
+})
+
+// 2026-11-29, a new user's Mac: the Keychain entry and the account in ~/.claude.json were there, the login was not.
+// weevils said Claude was connected, and each reply of weevboss was « Not logged in · Please run /login ». A trace is
+// now confirmed by Claude Code itself (`claude auth status`), and a turn refused for its login says no.
+describe('claudeLoggedIn asks Claude Code itself', () => {
+  const no: Probe = () => false
+  const OUT_IN = JSON.stringify({ loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty', loginExpiresAt: '2026-12-07T20:10:40.041Z', subscriptionType: 'max', email: 'u@example.com' })
+  const OUT_OUT = JSON.stringify({ loggedIn: false, authMethod: 'none', apiProvider: 'firstParty', loginExpiresAt: null })
+  let answer: AuthStatus | null
+  let call: ReturnType<typeof vi.fn<StatusCall>>
+  const yes = (exp = '2026-12-07') => parseAuthStatus(OUT_IN.replace('2026-12-07', exp))
+  const stale = () => {
+    // What the Mac had: an account noted in ~/.claude.json, an old Keychain entry, no usable login.
+    fs.writeFileSync(ACCOUNT, JSON.stringify({ numStartups: 12, oauthAccount: { emailAddress: 'u@example.com', accountUuid: 'a' } }))
+  }
+  beforeEach(() => {
+    answer = parseAuthStatus(OUT_OUT)
+    call = vi.fn<StatusCall>(async () => answer)
+    setClaudeStatusCall(call)
+  })
+  afterEach(() => setClaudeStatusCall())
+
+  it('parseAuthStatus reads `claude auth status --json`; a change of login changes its signature, nothing secret in it', () => {
+    expect(parseAuthStatus(OUT_OUT)).toEqual({ logged: false, sig: 'none|firstParty||' })
+    expect(parseAuthStatus(OUT_IN)).toEqual({ logged: true, sig: 'claude.ai|firstParty|2026-12-07T20:10:40.041Z|max' })
+    expect(parseAuthStatus(OUT_IN)!.sig).not.toContain('u@example.com')
+    for (const out of ['', 'Not logged in', '{"loggedIn":"yes"}', '{}', 'error: unknown command auth']) expect(parseAuthStatus(out)).toBeNull()
+  })
+
+  it('the stale Mac: Keychain entry and account noted, Claude Code says signed out: not logged in, never « connected » first', async () => {
+    stale()
+    const keychain: Probe = () => true
+    // Before Claude Code has answered: no (a « connected » said too early is what sent the onboarding past the sign-in).
+    expect(claudeLoggedIn('darwin', keychain, T0)).toBe(false)
+    await refreshClaudeStatus(false, T0)
+    expect(claudeLoggedIn('darwin', keychain, T0)).toBe(false)
+    expect(claudeLoggedIn('darwin', keychain, T0, true)).toBe(false)
+    expect(call).toHaveBeenCalledTimes(1)
+  })
+
+  it('a stale credentials file (expired token, no refresh possible) on Linux: not logged in', async () => {
+    inFile(login({ accessToken: 'sk-ant-oat01-old', refreshToken: 'old', expiresAt: 1 }))
+    await refreshClaudeStatus(true, T0)
+    expect(claudeLoggedIn('linux', no, T0)).toBe(false)
+    expect(claudeLoggedIn('linux', no, T0, true)).toBe(false)
+  })
+
+  it('really signed in: logged in; no trace at all: Claude Code is not even asked', async () => {
+    expect(claudeLoggedIn('linux', no, T0)).toBe(false)
+    expect(call).not.toHaveBeenCalled()
+    answer = yes()
+    inFile(login({ accessToken: 't' }))
+    await refreshClaudeStatus(true, T0)
+    expect(claudeLoggedIn('linux', no, T0)).toBe(true)
+  })
+
+  it('Claude Code cannot be asked (missing, too old, a timeout): the trace decides, as before', async () => {
+    answer = null
+    inFile(login({ accessToken: 't' }))
+    await refreshClaudeStatus(true, T0)
+    expect(claudeLoggedIn('linux', no, T0)).toBe(true)
+  })
+
+  it('its answer is kept 30 s, then asked again in the background; a sign-in is seen once it has answered', async () => {
+    stale()
+    await refreshClaudeStatus(false, T0)
+    expect(claudeLoggedIn('darwin', () => true, T0 + 10_000)).toBe(false)
+    expect(call).toHaveBeenCalledTimes(1)
+    answer = yes()
+    expect(claudeLoggedIn('darwin', () => true, T0 + 31_000)).toBe(false)
+    await refreshClaudeStatus(false, T0 + 31_000)
+    expect(call).toHaveBeenCalledTimes(2)
+    expect(claudeLoggedIn('darwin', () => true, T0 + 31_000)).toBe(true)
+  })
+
+  it('a turn refused for its login: no, even while Claude Code still says yes, until the login changes', async () => {
+    answer = yes()
+    inFile(login({ accessToken: 'sk-ant-oat01-revoked', expiresAt: 4102444800000 }))
+    await refreshClaudeStatus(true, T0)
+    expect(claudeLoggedIn('linux', no, T0)).toBe(true)
+    claudeRefused()
+    expect(claudeLoggedIn('linux', no, T0)).toBe(false)
+    await refreshClaudeStatus(true, T0 + 40_000)
+    expect(claudeLoggedIn('linux', no, T0 + 40_000)).toBe(false)
+    // Signed in again (the app's sign-in, or a terminal): a new expiry, a rewritten file.
+    answer = yes('2027-01-01')
+    await refreshClaudeStatus(true, T0 + 50_000)
+    expect(claudeLoggedIn('linux', no, T0 + 50_000)).toBe(true)
+  })
+
+  it('a refusal on a Mac (no file): held by Claude Code\'s answer, lifted by a new login', async () => {
+    answer = yes()
+    await refreshClaudeStatus(true, T0)
+    expect(claudeLoggedIn('darwin', () => true, T0)).toBe(true)
+    claudeRefused()
+    forgetClaudeOauth()
+    await refreshClaudeStatus(true, T0)
+    expect(claudeLoggedIn('darwin', () => true, T0)).toBe(false)
+    answer = yes('2027-02-02')
+    await refreshClaudeStatus(true, T0 + 1000)
+    expect(claudeLoggedIn('darwin', () => true, T0 + 1000)).toBe(true)
+  })
+})
+
+// The real Claude Code, when this machine has it: a throwaway HOME with only the traces of an old login.
+describe.skipIf(!which('claude'))('the real `claude auth status` on a stale config', () => {
+  afterEach(() => setClaudeStatusCall())
+  it('the account noted in ~/.claude.json and an empty credentials file: Claude Code says signed out, so does weevils', async () => {
+    vi.stubEnv('WEEVILS_CLAUDE_STATUS', '')
+    setClaudeStatusCall()
+    fs.writeFileSync(ACCOUNT, JSON.stringify({ oauthAccount: { emailAddress: 'u@example.com', accountUuid: 'a' } }))
+    inFile('{"claudeAiOauth":{}}')
+    await refreshClaudeStatus(true)
+    expect(claudeLoggedIn('linux', () => true)).toBe(false)
+    expect(claudeLoggedIn('darwin', () => true)).toBe(false)
+  }, 30_000)
+
+  it('an expired token that cannot be refreshed: signed out', async () => {
+    vi.stubEnv('WEEVILS_CLAUDE_STATUS', '')
+    setClaudeStatusCall()
+    inFile(login({ accessToken: 'sk-ant-oat01-old', refreshToken: 'old', expiresAt: 1 }))
+    await refreshClaudeStatus(true)
+    expect(claudeLoggedIn('linux', () => false)).toBe(false)
+  }, 30_000)
 })

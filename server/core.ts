@@ -19,7 +19,8 @@ import { SessionProgressReader } from './session-progress.ts'
 import { deliveryContext, OutboxError, OutboxDeferred } from './outbox.ts'
 import OutboxM from './i18n/outbox.ts'
 import { CodexBridge } from './codex-bridge.ts'
-import { preferredTool, providerReady, providerUnavailable } from './provider.ts'
+import { codexRefused, preferredTool, providerReady, providerUnavailable } from './provider.ts'
+import { claudeRefused, refreshClaudeStatus } from './claude-credentials.ts'
 import { notificationText, notificationQuestion } from '../shared/notification-policy.ts'
 import { humanFeedText } from '../shared/feed-text.ts'
 import { noticeKey } from '../shared/notices.ts'
@@ -49,7 +50,7 @@ import { setCartesiaVoice } from './fast.ts'
 import { keepWarm, warmCues } from './voicepipe.ts'
 import { detectLang } from '../shared/detect-lang.ts'
 import { devilConfig, devilMessages, devilSend, devilWorking } from './devil.ts'
-import { claudeHere, claudeLogged, withoutContext, type Setup } from './setup.ts'
+import { claudeHere, claudeLogged, isLoginCommand, withoutContext, type Setup } from './setup.ts'
 import { BOSS_DIR, BOSS_MODELS, BOSS_TURNS, BossTurns, modeSections, orchTranscriptsDir, queuedCids, type PreparedTurn } from './boss-turns.ts'
 import { liveDigest } from './boss-live.ts'
 import { aheadCommand, BOSS_WARM, SPARE_MAX_AGE_MS, spareWaiting, type Spare } from './boss-warm.ts'
@@ -412,6 +413,8 @@ export class Weevils {
     }
   }
   private turnStarting = false
+  /** The last refused sign-in of weevboss handled (watchSignIn): none before this start, an older one was handled then. */
+  private signInLostAt = Date.now()
   /** weevboss's next turn, started ahead and waiting for its message (server/boss-warm.ts). */
   private spare: Spare | null = null
   private spareStarting = false
@@ -510,11 +513,11 @@ export class Weevils {
     let calm = 0
     while (Date.now() < end) {
       await sleep(500)
-      const replies = this.bossTranscripts().flatMap((t) => t.messages.filter((m) => m.role === 'assistant' && m.at >= since - 500))
+      const replies = this.bossTranscripts().flatMap((t) => t.messages.filter((m) => m.role === 'assistant' && m.apiError !== 'auth' && m.at >= since - 500))
       calm = replies.length && !this.orchestratorWorking(Date.now()) ? calm + 1 : 0
       if (calm >= 3) return replies.map((m) => m.text).join('\n\n')
     }
-    return this.bossTranscripts().flatMap((t) => t.messages.filter((m) => m.role === 'assistant' && m.at >= since - 500)).map((m) => m.text).join('\n\n') || null
+    return this.bossTranscripts().flatMap((t) => t.messages.filter((m) => m.role === 'assistant' && m.apiError !== 'auth' && m.at >= since - 500)).map((m) => m.text).join('\n\n') || null
   }
   /** Attend la réponse d'une session (locale ou d'une autre machine) à un message envoyé à `since` : terminée quand elle ne travaille plus. */
   async waitReply(id: string, since: number, timeoutMs: number): Promise<{ id: string; text: string; done: boolean; attention?: string }> {
@@ -733,6 +736,7 @@ export class Weevils {
     setInterval(() => {
       if (this.store.scan(Date.now())) this.bump()
       this.linkCodexPanes()
+      this.watchSignIn()
     }, 1500)
     setInterval(() => void this.watchPanes().then(() => this.watchCuts()).then(() => Promise.all([...this.modelWish.keys()].map((id) => this.applyModelWish(id)))), 2500)
     setInterval(() => void this.reapPanes(), 60_000)
@@ -2802,7 +2806,8 @@ export class Weevils {
     const own = this.bossTranscripts()
       .flatMap((t) => t.messages.filter((m) => m.role !== 'event' && m.role !== 'orchestrator' && (t.tool === 'claude' || m.at >= (boss?.since ?? 0) - 60_000)))
       .map((m) => (m.role === 'user' ? { ...m, text: withoutContext(m.text).trim() } : m))
-      .filter((m) => m.text && (m.role !== 'assistant' || !silentOutcome(m.text)))
+      // Claude Code's « Not logged in · Please run /login » is never weevboss's word: it says it plainly (watchSignIn).
+      .filter((m) => m.text && (m.role !== 'assistant' || (!silentOutcome(m.text) && m.apiError !== 'auth')))
     const msgs = [...own, ...devilMessages(), ...(this.setup?.messages() ?? [])]
       .sort((a, b) => a.at - b.at)
       .slice(-40)
@@ -2872,6 +2877,11 @@ export class Weevils {
     if (isTestBrief(text)) throw new OutboxError(409, tr(M).testNotInBoss)
     // The code of Claude's sign-in on another machine of yours: to that machine, never to the model (server/machine-claude.ts).
     if (this.setup?.takeRemoteCode?.(text)) return { id: 'setup' }
+    // « /login » typed in the thread: the sign-in of weevboss's subscription, in the chat (never a slash command sent to a model).
+    if (this.setup && isLoginCommand(text)) {
+      await this.setup.loginAgain(withoutContext(text).trim())
+      return { id: 'setup' }
+    }
     recordOrigin(BOSS_DIR, text, origin)
     // A new weevboss conversation gets it once; the ongoing one already has it.
     // Stateless turns never remember it: every turn gets it.
@@ -2899,6 +2909,7 @@ export class Weevils {
     }
     // Claude Code pas connecté sur cette machine : weevboss ne peut pas répondre. Le message reste dans le fil, et la marche
     // à suivre y arrive à sa place (weevilsd préviendra dès que la connexion est faite).
+    await refreshClaudeStatus()
     if (this.setup && !claudeLogged()) {
       await this.setup.offline(text)
       return { id: 'setup' }
@@ -2940,6 +2951,32 @@ export class Weevils {
    * Turn mode: starts the next queued message as a stateless turn once nothing else is running. The former single
    * conversation, if its pane is still open, is closed first, only once it is calm (never in the middle of a reply).
    */
+  /**
+   * A turn of weevboss refused for its sign-in (« Not logged in · Please run /login », an expired login, Codex's own):
+   * from now on that subscription counts as signed out (until its login changes), and weevboss says so plainly with the
+   * sign-in in the chat; the message it could not answer is kept for after (Setup.signInLost).
+   */
+  private watchSignIn() {
+    const claude = this.orchestratorId ? this.store.get(this.orchestratorId)?.stopError : undefined
+    const codex = this.codexBoss()?.t?.stopError
+    for (const [tool, stop] of [['claude', claude], ['codex', codex]] as const) {
+      if (stop?.reason !== 'auth' || stop.at <= this.signInLostAt) continue
+      this.signInLostAt = stop.at
+      if (tool === 'claude') claudeRefused()
+      else codexRefused()
+      console.log(`[weevboss] ${tool}: sign-in refused, the sign-in is offered in the thread`)
+      const asked = this.orchestratorMessages().findLast((m) => m.role === 'user' && m.at <= stop.at + 1000)
+      void this.setup?.signInLost(tool, asked && !isLoginCommand(asked.text) ? asked.text : undefined).catch((e) => console.log(`[weevboss] sign-in: ${(e as Error).message}`))
+    }
+  }
+
+  /** weevils has visibly worked for the person: a request of theirs is done, or weevboss gave a real answer (its model's
+   *  words, not Claude Code's error line). The server offer waits for it (Setup.worked). */
+  workedOnce(): boolean {
+    if (this.ledger?.asks('done').some((a) => a.from === 'user' && a.status === 'done')) return true
+    return this.bossTranscripts().some((t) => t.messages.some((m) => m.role === 'assistant' && !m.apiError && !silentOutcome(m.text)))
+  }
+
   private async pumpTurns() {
     const turns = this.bossTurns
     if (!turns || this.turnStarting || this.spareStarting) return

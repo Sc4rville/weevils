@@ -89,10 +89,11 @@ afterEach(() => {
 })
 function real(root: string) {
   const creds = path.join(root, 'creds.json')
-  const d: login.LoginDeps = { dir: path.join(root, 'claude-login'), bin: path.join(root, 'claude'), env: { ...process.env, CREDS: creds }, logged: () => fs.existsSync(creds) }
+  const logged = () => fs.existsSync(creds)
+  const d: login.LoginDeps = { dir: path.join(root, 'claude-login'), bin: path.join(root, 'claude'), env: { ...process.env, CREDS: creds }, logged }
   const h: Here = {
     installed: () => fs.existsSync(d.bin),
-    logged: d.logged,
+    logged,
     install: async () => ({ ok: false, why: 'not here' }),
     start: (f) => login.start(d, f),
     why: () => login.lastLine(login.output(d)),

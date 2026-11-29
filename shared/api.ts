@@ -54,6 +54,8 @@ export interface Message {
   waitingOn?: string
   /** This message announces a real win, proven by runtime state (never by its wording): the app celebrates it once. */
   win?: Win
+  /** Claude Code's own line when the API refused the turn (a usage limit, a login gone, an error), not the model's words. */
+  apiError?: 'quota' | 'auth' | 'api'
 }
 
 /** A real win: a conversation moved to another machine with its history, a machine joining for the first time, a

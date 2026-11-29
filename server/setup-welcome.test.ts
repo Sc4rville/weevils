@@ -27,7 +27,7 @@ vi.mock('./claude-login.ts', () => ({
     return { ok: true }
   }),
 }))
-vi.mock('./claude-credentials.ts', () => ({ claudeLoggedIn: () => auth.ready }))
+vi.mock('./claude-credentials.ts', () => ({ claudeLoggedIn: () => auth.ready, refreshClaudeStatus: async () => undefined }))
 const guest = vi.hoisted(() => ({ dir: null as string | null, reply: null as null | { text: string; task: boolean }, asked: [] as Record<string, unknown>[] }))
 vi.mock('./guest-brain.ts', async (orig) => ({
   ...(await orig<typeof import('./guest-brain.ts')>()),
@@ -37,7 +37,7 @@ vi.mock('./guest-brain.ts', async (orig) => ({
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'setup-welcome-'))
 process.env.WEEVILS_CONFIG = path.join(dir, 'env')
 process.env.WEEVILS_LANG = 'en'
-const { Setup, greeting, firstRunBrief, joinHost, looksLikeLoginCode, joinChoice, vaultLine, githubBrief, offersServer, otherClaudes } = await import('./setup.ts')
+const { Setup, greeting, firstRunBrief, joinHost, looksLikeLoginCode, joinChoice, vaultLine, githubBrief, offersServer, otherClaudes, isLoginCommand } = await import('./setup.ts')
 const { withLang, tr } = await import('./i18n.ts')
 const { default: M } = await import('./i18n/setup.ts')
 const { DATA_DIR } = await import('./config.ts')
@@ -630,6 +630,82 @@ describe('the sync said by weevils, then the server offer', () => {
     expect(offersServer({ kind: 'desktop', alwaysOn: true })).toBe(false)
     expect(offersServer({ kind: 'vps', alwaysOn: true })).toBe(false)
     expect(offersServer({ kind: 'server', alwaysOn: null })).toBe(false)
+  })
+})
+
+// 2026-11-29, a new user's Mac: weevils took an old trace for a sign-in, so no sign-in step; then each reply was Claude
+// Code's raw « Not logged in · Please run /login », « /login » typed in the chat did nothing, and the server offer came
+// before weevils had answered once. Claude Code itself now says whether it is signed in (server/claude-credentials.ts).
+describe('Claude not really signed in', () => {
+  const pc = { os: 'mac' as const, mobile: false, standalone: false }
+  const laptop = { ...machine, kind: 'laptop' as SetupState['machine']['kind'], mac: true, alwaysOn: false }
+  const asked = (handoff: ReturnType<typeof vi.fn>, delegate: ReturnType<typeof vi.fn>) => [...handoff.mock.calls, ...delegate.mock.calls].map((c) => (c as unknown as string[])[0])
+
+  it('the hello: its first screen is the « connect your Claude » step with the sign-in link, nothing else first', async () => {
+    const { it: s, texts } = make({}, state({ claude: { installed: true, logged: false }, machine: laptop }))
+    await s.welcome(pc)
+    expect(texts().at(-1)).toContain('Open [Claude’s sign-in page](https://claude.ai/oauth/authorize?code=abc), accept, then paste the code it shows here.')
+    expect(texts().join('\n')).not.toMatch(/€5|recommend a server/)
+  })
+
+  it('a turn refused for its login: one plain line, the sign-in link, the message kept and started once signed in', async () => {
+    auth.ready = true
+    const { it: s, texts, handoff, delegate } = make({}, state({ claude: { installed: true, logged: true }, machine: laptop }))
+    await s.welcome(pc)
+    // Claude Code refused the turn: the caller noted it (claudeRefused), weevboss says it in plain words.
+    auth.ready = false
+    const st = state({ claude: { installed: true, logged: false }, machine: laptop })
+    vi.spyOn(s, 'detect').mockResolvedValue(st)
+    await s.signInLost('claude', 'can you add a system theme to my weevils?')
+    expect(texts().slice(-2)).toEqual([
+      'Claude isn’t signed in on this computer, so I couldn’t answer you. Sign it in just below: I’ll pick your message up as soon as it’s done.',
+      'Open [Claude’s sign-in page](https://claude.ai/oauth/authorize?code=abc), accept, then paste the code it shows here.',
+    ])
+    for (const t of texts()) expect(t).not.toMatch(/Not logged in|run \/login/)
+    // The code pasted in the chat: signed in, then the message left unanswered goes to weevboss.
+    auth.pending = { url: 'https://claude.ai/oauth/authorize?code=abc' }
+    await s.offline('Xy7_aBcDeFgHiJkLmNoPqRsTuV#st4te-123')
+    expect(auth.submitted).toEqual(['Xy7_aBcDeFgHiJkLmNoPqRsTuV#st4te-123'])
+    expect(texts()).toContain('[[win]]**Claude is connected**: I’m starting what you asked.')
+    expect(asked(handoff, delegate)).toEqual(['can you add a system theme to my weevils?'])
+  })
+
+  it('a refused turn with no message of theirs (weevboss woke on its own): the line says it could not work, nothing kept', async () => {
+    const { it: s, texts } = make({}, state({ claude: { installed: true, logged: false } }))
+    await s.signInLost('claude')
+    expect(texts().at(-2)).toBe('Claude isn’t signed in on this computer, so I couldn’t work. Sign it in just below.')
+    expect(texts().at(-1)).toContain('[Claude’s sign-in page]')
+  })
+
+  it('« /login » typed in the chat: the same sign-in, its link in the chat', async () => {
+    expect(['/login', ' /login ', '/LOGIN', '/login\n\n⟦weevils — context⟧'].map(isLoginCommand)).toEqual([true, true, true, true])
+    expect(['/login please', 'how do I /login?', '/logout', 'login'].map(isLoginCommand)).toEqual([false, false, false, false])
+    const { it: s, texts } = make({}, state({ claude: { installed: true, logged: false } }))
+    await s.loginAgain('/login')
+    expect(texts().slice(-2)).toEqual(['/login', 'Open [Claude’s sign-in page](https://claude.ai/oauth/authorize?code=abc), accept, then paste the code it shows here.'])
+  })
+
+  it('the server offer waits until weevils has done something for them: not on a turn refused, not on old sessions', async () => {
+    auth.ready = true
+    let worked = false
+    const thread = { lastAt: 0, working: false, lastUserAt: 0 }
+    const { it: s, texts } = make({ worked: () => worked, devices: () => 2, push: () => 1, thread: () => thread }, state({ github: { installed: true, logged: true }, machine: laptop }))
+    await s.welcome(pc)
+    // The tour done, GitHub in, the phone and notifications on: next would be the server.
+    expect(await s.act('toured')).toBe(true)
+    expect(texts().at(-1)).not.toMatch(/€5/)
+    const t0 = Date.now()
+    vi.spyOn(Date, 'now').mockReturnValue(t0 + 120_000)
+    thread.lastUserAt = t0 + 60_000
+    await (s as unknown as { watch: () => Promise<void> }).watch()
+    expect(texts().join('\n')).not.toMatch(/€5/)
+    // weevboss answered for real: now it may come.
+    worked = true
+    vi.spyOn(Date, 'now').mockReturnValue(t0 + 600_000)
+    thread.lastUserAt = t0 + 500_000
+    await (s as unknown as { watch: () => Promise<void> }).watch()
+    expect(texts().at(-1)).toContain('I recommend a server (about €5/month)')
+    vi.restoreAllMocks()
   })
 })
 

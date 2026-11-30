@@ -7,7 +7,7 @@ const css = fs.readFileSync(path.join(import.meta.dirname, '../next/src/next.css
 const selectors = [...css.matchAll(/([^{}]+)\{/g)].map((m) => m[1].trim())
 
 it("next: every chat's box is drawn by weevboss's own rules, standing above the screen's edge", () => {
-  const shared = ':is(.nx-composer, .nx-stage .page-foot)'
+  const shared = ':is(.nx-composer, .nx-stage .page-foot, .nx-talk-field)' // a side talk's box too (2026-11-30)
   const place = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].find((m) => m[1].trim() === shared)
   expect(place?.[2]).toMatch(/padding:\s*0 0 calc\(var\(--safe-b\) \+ 10px\)/)
   expect(selectors).toContain(`${shared} .composer > .in`)
@@ -15,6 +15,6 @@ it("next: every chat's box is drawn by weevboss's own rules, standing above the 
 })
 
 it('next: no chat reshapes its box on its own (it would drift from weevboss again)', () => {
-  const own = selectors.filter((s) => /(\.composer|\.page-foot)/.test(s) && !s.startsWith(':is(.nx-composer, .nx-stage .page-foot)') && !s.startsWith('.nx-composer.lab-on'))
+  const own = selectors.filter((s) => /(\.composer|\.page-foot)/.test(s) && !s.startsWith(':is(.nx-composer, .nx-stage .page-foot, .nx-talk-field)') && !s.startsWith('.nx-composer.lab-on'))
   expect(own).toEqual([])
 })

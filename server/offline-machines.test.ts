@@ -80,7 +80,7 @@ describe('the conversations of a machine that stops answering', () => {
   })
 
   it('a thread synced here whose leg is open on that machine is a row even if this weevilsd never saw the machine answer', async () => {
-    const book = weevbook('laptop')
+    const book = weevbook('laptop', new Date(Date.now() - 3_600_000).toISOString()) // Remote reads the real clock: an hour ago, today
     const r = new Remote('laptop', 'http://127.0.0.1:9', () => undefined, { dataDir: path.join(tmp, 'data'), weevbookDir: book.dir })
     await r.poll()
     expect(r.offlineRows()).toEqual([expect.objectContaining({ id: SESSION, title: 'Notes et abonnement Claude', thread: T, offline: true, messageCount: 2, lastMessage: 'It is live on notes.example.com.' })])

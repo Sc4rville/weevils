@@ -25,7 +25,7 @@ it('both apps: « new below » is a quiet tone of the page, never an ink block',
 it("next: no second top gap; the box to write in is weevboss's, standing above the bottom inset", () => {
   const css = read('next/src/next.css')
   expect(body(css, '.nx-session-host > .page > .page-head')).toMatch(/padding-top:\s*0/)
-  expect(css).toMatch(/:is\(\.nx-composer, \.nx-stage \.page-foot\) \{[^}]*/)
+  expect(css).toMatch(/:is\(\.nx-composer, \.nx-stage \.page-foot, \.nx-talk-field\) \{[^}]*/)
   expect(body(css, ':is(.nx-composer')).toMatch(/padding:\s*0 0 calc\(var\(--safe-b\) \+ 10px\)/)
   expect(css).not.toMatch(/\.session-page \.(composer|page-foot)/)
 })

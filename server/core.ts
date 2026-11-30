@@ -99,6 +99,7 @@ import { activeRequestLang, installationLang, lang, onLangChange, tr, user, with
 import TipsM from './i18n/tips.ts'
 import { normalizeFrom, parseSigned, publicAuthors, signAs } from './authors.ts'
 import { isSecretPath } from './infra.ts'
+import { macGuarded } from './platform.ts'
 
 interface HookState {
   event: string
@@ -131,6 +132,8 @@ export function gitDirty(cwd: string): Promise<boolean> {
   // Never in an « auto » task's folder: its jailed agent could have pointed git at a config of its own (an fsmonitor run
   // here, unjailed). Its runs are read by server/auto-runs.ts, with git's dirs pinned.
   if (cwd.split(path.sep).includes('.auto')) return Promise.resolve(false)
+  // Nor, on its own, in a folder macOS guards (Documents, Desktop…): a permission prompt out of nowhere.
+  if (macGuarded(cwd)) return Promise.resolve(false)
   return new Promise((resolve) => {
     execFile('git', ['-C', cwd, 'status', '--porcelain'], { timeout: 5000, maxBuffer: 4 << 20 }, (err, stdout) => resolve(!err && stdout.trim().length > 0))
   })

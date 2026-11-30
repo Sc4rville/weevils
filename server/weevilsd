@@ -7,7 +7,8 @@
 #   in its notifications, not "node";
 # - the agent's file then never changes when node does (a Homebrew upgrade, another node folder): which node, which
 #   folder and which PATH come from ~/.config/weevils/service.conf (written by server/install.sh), read at each start.
-#   An agent's file rewritten and loaded again is a new background item for macOS, announced again every time.
+#   An agent's file rewritten and loaded again is a new background item for macOS, announced again every time;
+# - node runs as a copy named weevils, so macOS's permission prompts name weevils, never "node" (below).
 set -eu
 WEEVILS_DIR='' WEEVILS_NODE='' WEEVILS_PATH=''
 conf=$HOME/.config/weevils/service.conf
@@ -19,6 +20,17 @@ conf=$HOME/.config/weevils/service.conf
 if [ -z "$WEEVILS_NODE" ] || [ ! -x "$WEEVILS_NODE" ]; then
   WEEVILS_NODE=$(command -v node) || { echo "weevilsd: node not found (PATH=$PATH), run install.sh again" >&2; exit 78; }
 fi
+# The program macOS names in its permission prompts is the one that runs: node itself would read « "node" would like
+# to access… ». Its copy named weevils (an APFS clone: no room taken) reads « "weevils" » instead, for weevils and the
+# agents it starts. Made again when node changes (a Homebrew upgrade); node itself if the copy can't be made.
+self=$HOME/.local/share/weevils/bin/weevils
+src=$(stat -L -f '%z %m' "$WEEVILS_NODE" 2>/dev/null || true)
+if [ -n "$src" ] && { [ ! -x "$self" ] || [ "$src" != "$(cat "$self.src" 2>/dev/null || true)" ]; }; then
+  if mkdir -p "${self%/*}" && { cp -c "$WEEVILS_NODE" "$self.tmp" 2>/dev/null || cp "$WEEVILS_NODE" "$self.tmp"; } && mv -f "$self.tmp" "$self"; then
+    printf '%s\n' "$src" >"$self.src"
+  else rm -f "$self.tmp" "$self"; fi
+fi
+[ ! -x "$self" ] || [ -z "$src" ] || WEEVILS_NODE=$self
 cd "$WEEVILS_DIR"
 export NODE_ENV=production
 exec "$WEEVILS_NODE" server/index.ts

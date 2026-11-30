@@ -4,6 +4,22 @@ A short summary of what changed after the first working version.
 
 ## 2026-11-30
 
+### A computer opens to the Internet only if you choose it
+- The setup page asks first how your phone reaches the computer, two cards and nothing preselected: « only on this
+  computer, for now » (nothing opened; weevboss can link the phone privately later) or « from anywhere » (its own web
+  address, locked by the access code). The line appears once you pick. No pick means nothing is opened. The
+  terminal's « good to know: … public HTTPS link » warning is gone; a computer kept private ends with its link for
+  that computer and how to get the phone in. `--link` / `--no-link` still override.
+
+### Fewer macOS permission prompts
+- On a Mac, weevils no longer looks into the folders macOS guards (Documents, Desktop, Downloads, Pictures, Movies,
+  Music, iCloud Drive and the rest of ~/Library but its caches, /Volumes) on its own: the disk scan skips them, and the
+  conversation import and the 2.5 s session refresh file a conversation there by its first folder's name instead of
+  reading its git repository; progress files, self-improvement checks, « uncommitted work » checks and the daily
+  For you facts skip them too. Only something you do there (opening its files, starting a session in it) may ask.
+- weevils runs as a copy of node named weevils (an APFS clone, no room taken, made again when node changes), so a
+  prompt that still comes says « weevils », not « node ».
+
 ### Macs where Apple's git can't run
 - On a Mac whose developer tools point to an Xcode app that is gone, half installed or whose license was never
   accepted, Apple's git refuses to run (Homebrew's installer gets by with the real git inside that folder, so it went

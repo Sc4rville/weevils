@@ -40,6 +40,7 @@ import { detectLang } from '../shared/detect-lang.ts'
 import type { ForYouGauge, ForYouItem } from '../shared/foryou.ts'
 import type { UsageInfo } from '../shared/infra.ts'
 import { DATA_DIR } from './config.ts'
+import { macGuarded } from './platform.ts'
 import { ModelError, haiku, parseJson, relay, smart } from './fast.ts'
 import { USAGE_ALERT, lastWords, type ForYou, type ForYouCurator } from './foryou.ts'
 import { lang, tr, user, withLang, type Lang } from './i18n.ts'
@@ -254,6 +255,8 @@ const MANIFESTS = ['package.json', 'pyproject.toml', 'requirements.txt', 'go.mod
 
 /** What a repo holds, read cheaply: manifest names, the root listing, the last commit subjects. Never a source file. */
 export async function repoFacts(dir: string): Promise<RepoFacts> {
+  // A repository in a folder macOS guards (Documents, Desktop…) is never read on this daily timer: no prompt.
+  if (macGuarded(dir)) return { deps: [], files: [], commits: [] }
   const deps = [...new Set(MANIFESTS.flatMap((name) => manifestDeps(name, head(path.join(dir, name)))))].slice(0, MAX_DEPS)
   let files: string[] = []
   try {

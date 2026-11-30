@@ -191,7 +191,7 @@ export function createStore() {
       const j = {
         sid: sidOf(), view: extra.view || id(), wrapped: extra.wrapped || '', near: extra.near || '', home: extra.home || '', kind, lang, pub, reach: '', mode: kind === 'pc' ? 'pc' : 'vps',
         state: 'waiting', step: 'created', steps: [], error: '', result: null, server: null, created: Date.now(), touched: Date.now(), scriptFetches: 0, reports: 0,
-        creating: false, createError: '', claimed: 0, bv: 0,
+        creating: false, createError: '', claimed: 0, bv: 0, link: '',
       }
       jobs.set(j.sid, j)
       return j
@@ -222,7 +222,7 @@ export function loadJobs(store, file) {
     let n = 0
     for (const j of jobs) {
       if (typeof j?.sid !== 'string' || store.jobs.has(j.sid)) continue
-      const k = { createError: '', claimed: 0, bv: 0, wrapped: '', near: '', home: '', ...j }
+      const k = { createError: '', claimed: 0, bv: 0, wrapped: '', near: '', home: '', link: '', ...j }
       // Cut short by the restart (a call to the host still running): the page says so, and its next try finds the
       // server if the host made it (see `existing`).
       if (k.creating && !k.server) k.createError ||= 'interrupted'
@@ -260,7 +260,7 @@ export function watchCode(cfg) {
  * command turned out to run on a computer (the page then names it so). */
 const view = (j) => ({
   sid: j.sid, kind: j.kind, state: j.state, step: j.step, steps: j.steps, error: j.error, result: j.result, server: j.server, reach: j.reach, mode: j.mode,
-  creating: !!j.creating, createError: j.createError || '', created: j.created, claimed: !!j.claimed,
+  creating: !!j.creating, createError: j.createError || '', created: j.created, claimed: !!j.claimed, link: j.link || '',
 })
 /** Seen from another visit of the same browser (same address and browser, nothing else to prove it): how far it is,
  * nothing that identifies the machine, opens it, or links to it. */
@@ -816,6 +816,17 @@ export function createServer(cfg = config(), deps = {}) {
       }
       send(res, 200, { ok: true })
     },
+    // How the phone reaches a computer, picked on the page before its line: « anywhere » (its own web address, locked by
+    // the access code) or « here » (nothing opened to the Internet). Changeable until the line runs.
+    'POST /api/reach': async (req, res, ip) => {
+      if (!limit.ok(`reach:${ip}`, 120, 3600_000)) return fail(res, 429, 'slow_down')
+      const b = await json(req)
+      const j = owned(b)
+      if (!j) return fail(res, 404, 'no_job')
+      if (!['anywhere', 'here'].includes(b.link)) return fail(res, 400, 'bad_link')
+      j.link = b.link
+      send(res, 200, { link: j.link })
+    },
     'POST /api/status': async (req, res, ip) => {
       if (!limit.ok(`status:${ip}`, 2400, 3600_000)) return fail(res, 429, 'slow_down')
       const b = await json(req)
@@ -967,7 +978,8 @@ export function createServer(cfg = config(), deps = {}) {
           j.server.ip ||= ip
         }
         const clean = (v) => String(v ?? '').replace(/[\r\n=]/g, '')
-        return send(res, 200, `lang=${clean(j.lang)}\nmode=${clean(j.mode)}\nreach=${clean(j.reach)}\npub=${String(j.pub).replace(/[\r\n]/g, '')}\n`, 'text/plain; charset=utf-8')
+        // link: the person's pick on the page for a computer, « anywhere » (1) or « only here » (0, also with no pick).
+        return send(res, 200, `lang=${clean(j.lang)}\nmode=${clean(j.mode)}\nreach=${clean(j.reach)}\nlink=${j.link === 'anywhere' ? 1 : 0}\npub=${String(j.pub).replace(/[\r\n]/g, '')}\n`, 'text/plain; charset=utf-8')
       }
       // Windows: the PowerShell step before the same install, in WSL. A failed one can be pasted again.
       m = /^\/w\/([a-z2-9]{10})$/.exec(url.pathname)

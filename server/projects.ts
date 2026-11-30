@@ -5,6 +5,7 @@ import { automationSourceRoot } from './automation-workspaces.ts'
 import os from 'node:os'
 import path from 'node:path'
 import { tr } from './i18n.ts'
+import { macGuarded } from './platform.ts'
 import M from './i18n/projects.ts'
 
 export interface Placement {
@@ -36,6 +37,8 @@ export interface PlaceOptions {
   home?: string
   /** Folders whose repositories are never projects (default THROWAWAY). */
   skip?: RegExp
+  /** The system (default this one's): on a Mac, folders it guards are never looked into (macGuarded). */
+  platform?: NodeJS.Platform
 }
 
 /** The project of a repository: its name on GitHub (origin), else its folder's; its parts fold into one product. */
@@ -112,6 +115,21 @@ export function repoAt(cwd: string, o: Omit<PlaceOptions, 'git'> = {}): FoundRep
   if (found.size > 4000) found.clear()
   const home = path.resolve(o.home ?? os.homedir())
   let v: FoundRepo | null = null
+  // A folder macOS guards (Documents, Desktop, iCloud Drive…): never looked into on weevils' own (each look would put
+  // up a « node would like to access… » prompt). Its first folder there is taken as the repository, by its name.
+  if (macGuarded(start, o.platform ?? process.platform, home)) {
+    // The first folder under Documents, Desktop… (or under a volume); none in ~/Library.
+    const vol = /^\/Volumes\/[^/]+\/[^/]+/.exec(start)?.[0]
+    const segs = path.relative(home, start).split(path.sep)
+    const dir = vol ?? (segs[0] !== 'Library' && segs[1] ? path.join(home, segs[0], segs[1]) : '')
+    if (dir) {
+      const repo = path.basename(dir).replace(/[^\w.@+-]+/g, '-').replace(/^[.-]+/, '') || 'repo'
+      v = { top: dir, repo, project: familyOf(repo) }
+      outside.set(repo, dir)
+    }
+    found.set(start, { at: Date.now(), v })
+    return v
+  }
   for (let dir = start; ; ) {
     if (dir === home) break
     const parent = path.dirname(dir)

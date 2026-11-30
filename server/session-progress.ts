@@ -3,6 +3,7 @@ import path from 'node:path'
 import type { SessionProgress } from '../shared/api.ts'
 import { tr } from './i18n.ts'
 import M from './i18n/session-progress.ts'
+import { macGuarded } from './platform.ts'
 const STALE = 60_000
 interface Seen { file: string; count: number; verified: number; lastProgressAt?: number }
 /** Reads existing atomic progress files only. Never starts a process or contacts a paid worker. */
@@ -10,6 +11,8 @@ export class SessionProgressReader {
  private seen = new Map<string, Seen>()
  private last = new Map<string, SessionProgress>()
  read(cwd: string, now = Date.now()): SessionProgress | undefined {
+  // Never inside a folder macOS guards (it would ask the person, every few seconds): no progress file there.
+  if (macGuarded(cwd)) return undefined
   try {
    const build = path.join(cwd, 'build')
    const files = fs.readdirSync(build).filter(n => /^production-[\w-]+$/.test(n)).sort().reverse()

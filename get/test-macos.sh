@@ -57,7 +57,7 @@ echo 'FAKE BUNDLE' >"$work/fake.bundle"
 ssh-keygen -q -t ed25519 -N '' -C weevils-test -f "$work/release"
 ssh-keygen -q -Y sign -n weevils-release -f "$work/release" "$work/fake.bundle"
 printf '%s  weevils.bundle\n' "$(sha256sum "$work/fake.bundle" | cut -d' ' -f1)" >"$work/fake.bundle.sha256"
-GET_PORT=$port GET_BASE=$base GET_PREVIEW_KEY=testkey GET_TRUST_PROXY=0 GET_BUNDLE=$work/fake.bundle GET_RELEASE_KEY=$work/release.pub node "$here/server.mjs" >"$work/server.log" 2>&1 &
+GET_PORT=$port GET_BASE=$base GET_PREVIEW_KEY=testkey GET_TRUST_PROXY=1 GET_BUNDLE=$work/fake.bundle GET_RELEASE_KEY=$work/release.pub node "$here/server.mjs" >"$work/server.log" 2>&1 &
 srv=$!
 for _ in $(seq 1 50); do curl -fsS -o /dev/null "$base/health" 2>/dev/null && break; sleep 0.2; done
 cat >"$work/page.mjs" <<'EOF'
@@ -65,10 +65,14 @@ cat >"$work/page.mjs" <<'EOF'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 const [cmd, base, file] = process.argv.slice(2)
-const api = async (p, body) => (await fetch(base + p, { method: 'POST', headers: { 'content-type': 'application/json', 'x-get-key': 'testkey' }, body: JSON.stringify(body) })).json()
+// Each page from an address of its own: the service allows 12 new setups an hour per address, fewer than the scenarios.
+const from = `10.9.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}`
+const api = async (p, body) => (await fetch(base + p, { method: 'POST', headers: { 'content-type': 'application/json', 'x-get-key': 'testkey', 'x-forwarded-for': from }, body: JSON.stringify(body) })).json()
 if (cmd === 'new') {
   const { publicKey, privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 })
   const j = await api('/api/job', { kind: 'pc', lang: 'en', pub: publicKey.export({ type: 'spki', format: 'der' }).toString('base64') })
+  // The person's pick on the page: « from anywhere » unless the scenario picks nothing (PICK=none).
+  if (process.env.PICK !== 'none') await api('/api/reach', { sid: j.sid, view: j.view, link: process.env.PICK || 'anywhere' })
   fs.writeFileSync(file, JSON.stringify({ ...j, key: privateKey.export({ type: 'pkcs8', format: 'pem' }) }))
   console.log(j.command)
 } else {
@@ -276,7 +280,7 @@ run() {
   w=$work/$1 rc=0
   fake_mac "$w"
   # A Mac that already has Homebrew and the Command Line Tools.
-  case $1 in bare | tampered | clonefail) mkdir -p "$w/brew/bin" && cp "$w/brew-double" "$w/brew/bin/brew" && : >"$w/state/clt" ;; esac
+  case $1 in bare | tampered | clonefail | private) mkdir -p "$w/brew/bin" && cp "$w/brew-double" "$w/brew/bin/brew" && : >"$w/state/clt" ;; esac
   # An Xcode app as the developer folder: its license never accepted (xcode…), or gone (xcode-stale…, the Command Line
   # Tools there or not). Homebrew missing too (xcode, xcode-stale-fresh), or already there (the others).
   case $1 in xcode*) echo /Applications/Xcode.app/Contents/Developer >"$w/state/devdir" ;; esac
@@ -285,7 +289,8 @@ run() {
   case $1 in xcode-stale) : >"$w/state/clt" ;; esac
   local cmd
   # The command the page shows, as it is.
-  cmd=$(node "$work/page.mjs" new "$base" "$w/job.json")
+  local pick=anywhere; [ "$1" != private ] || pick=none
+  cmd=$(PICK=$pick node "$work/page.mjs" new "$base" "$w/job.json")
   printf '%s\n' "$cmd" >"$w/command"
   if [ "$docker" = 1 ]; then
     local t=-t; [ "$2" = tty ] || t=-i
@@ -415,6 +420,13 @@ check 'the Command Line Tools installed without a dialog, then switched to' "[ \
 before '  … switched to before Homebrew' '^xcode-select --switch' '^homebrew installed'
 before '  … and before git' '^xcode-select --switch' '^git clone -q -b main'
 check 'no job noise, no tool a Mac lacks' "! grep -qi 'terminated' '$w/out' && [ ! -s '$w/state/gnu' ]"
+
+# ---------------------------------------------------------------- 8. nothing picked on the page: nothing opened
+echo "— a computer whose page picked nothing (or « only on this computer »)"
+run private tty
+is 'the script ends well, the page sees it done on this computer only' "$rc $(val state) $(val mode)" '0 done local'
+check 'no link to the Internet: no relay, no tunnel, no cloudflared' "! grep -q -e '^cloudflared' -e '^brew install cloudflared' -e '^launchctl bootstrap' '$w/state/calls' && ! grep -qi -e 'trycloudflare' -e 'tryweevils' '$w/state/curl'"
+check 'no scary notice, and the terminal says it stays here' "! grep -q 'public HTTPS link' '$w/out' && grep -q 'weevils stays on this computer' '$w/out'"
 
 # ---------------------------------------------------------------- 7. git fails to unpack the code
 echo "— git cannot unpack the code"

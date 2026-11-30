@@ -74,6 +74,8 @@
   .srvs { display: grid; gap: 10px; margin-top: 12px; }
   .srv { display: grid; gap: 3px; padding: 12px; border: 2px solid #000; border-radius: 0; background: #fff; }
   .srv b { font-size: 16px; } .srv span { font-size: 14px; opacity: .8; } .srv .btn { margin-top: 8px; padding: 12px; font-size: 16px; }
+  .reach { margin-bottom: 22px; } .reach .pick { font: inherit; color: #000; text-align: left; cursor: pointer; } .reach .pick b { font-size: 18px; }
+  .reach.picked .pick { opacity: .5; } .reach.picked .pick.on { opacity: 1; background: var(--b, #d6f74a); }
   .quote .btn { margin-top: 10px; }
   .err { margin-top: 14px; padding: 12px 14px; border-radius: 0; background: #000; color: #fff; font-size: 15px; line-height: 1.4; }
   ul.steps { list-style: none; padding: 0; margin: 14px 0 0; }
@@ -227,6 +229,14 @@ const W = FR ? {
   // The install step, one focal point: its title, one short hint, the line, then two quiet folds.
   inMac: 'Installe weevils sur ton Mac', inPc: 'Installe weevils sur ton PC', inComputer: 'Installe weevils sur ton ordinateur', inVps: 'Installe weevils sur ton serveur',
   hintPc: 'Colle-la dans un terminal, ou donne-la à Claude Code ou Codex.',
+  // How the phone reaches a computer: the person's own pick, before its line. Nothing is opened without it.
+  reachQ: 'D’abord : comment ton téléphone rejoint cet ordinateur ?',
+  reachAny: ['De partout', 'Cet ordinateur reçoit sa propre adresse web pour weevils, verrouillée par ton code d’accès. Rien d’autre dessus n’est joignable, et seulement quand il est allumé.'],
+  reachHere: ['Seulement sur cet ordinateur, pour l’instant', 'Rien n’est ouvert sur Internet. Tu utilises weevils dans le navigateur de cet ordinateur ; plus tard, weevboss peut relier ton téléphone en privé.'],
+  reachThen: 'Puis colle la ligne dans un terminal, ou donne-la à Claude Code ou Codex.',
+  hereReady: 'Il reste sur cet ordinateur : rien n’est ouvert sur Internet.',
+  hereOnComputer: 'Ouvre-le sur ton ordinateur : le lien est à la fin de ce qu’affiche le terminal.',
+  herePhone: 'Pour ton téléphone, demande à weevboss dans weevils : « relie mon téléphone ». Il met en place un lien privé avec toi (Tailscale, gratuit).',
   hintVps: 'Colle-la sur ton serveur, connecté en SSH.',
   openClaude: 'Ouvrir dans Claude Code', askClaude: (line) => `Installe weevils sur cet ordinateur : lance cette ligne dans un terminal et dis-moi quand c’est fini.\n\n${line}`,
   waitRun: 'En attente de la ligne', otherWays: 'Autres façons', whatAsk: 'Que fait cette ligne ?',
@@ -258,7 +268,7 @@ const W = FR ? {
   create: 'Créer mon serveur',
   share: 'M’envoyer la commande', copy: 'Copier', copied: 'Copié ✓',
   progTitle: 'Installation de weevils', progNote: 'Compte 3 à 8 minutes. Tu peux fermer cette page : l’installation continue sur ta machine, et rouvrir ce lien te ramène ici.',
-  asPc: 'Cette machine est un ordinateur, pas un serveur : weevils s’y installe comme sur un ordinateur, avec son propre lien sécurisé, et ton téléphone le joint tant que l’ordinateur est allumé.',
+  asPc: 'Cette machine est un ordinateur, pas un serveur : weevils s’y installe comme sur un ordinateur et y reste, sans rien ouvrir sur Internet. weevboss pourra y relier ton téléphone en privé.',
   s_created_hetzner: 'Serveur créé', s_created_ssh: 'Connecté à ton serveur', s_created_pc: 'Commande lancée',
   s_start: 'La machine démarre l’installation', s_system: 'Vérification du système et des outils', s_source: 'Récupération de weevils', s_build: 'Construction de l’app',
   s_service: 'Démarrage de weevils', s_https: 'Lien sécurisé (HTTPS)', s_tunnel: 'Lien sécurisé pour ton téléphone', s_done: 'Prêt',
@@ -316,6 +326,13 @@ const W = FR ? {
   pcRead: 'Read the script', pcSec: 'Security notes',
   inMac: 'Install weevils on your Mac', inPc: 'Install weevils on your PC', inComputer: 'Install weevils on your computer', inVps: 'Install weevils on your server',
   hintPc: 'Paste it in a terminal, or give it to Claude Code or Codex.',
+  reachQ: 'First: how will your phone reach this computer?',
+  reachAny: ['From anywhere', 'This computer gets its own web address for weevils, locked with your access code. Nothing else on it can be reached, and only while it is on.'],
+  reachHere: ['Only on this computer, for now', 'Nothing is opened to the internet. You use weevils in this computer’s browser; later, weevboss can link your phone privately.'],
+  reachThen: 'Then paste the line in a terminal, or give it to Claude Code or Codex.',
+  hereReady: 'It stays on this computer: nothing is opened to the internet.',
+  hereOnComputer: 'Open it on your computer: the link is at the end of what the terminal shows.',
+  herePhone: 'For your phone, ask weevboss in weevils: “link my phone”. It sets up a private link with you (Tailscale, free).',
   hintVps: 'Paste it on your server, logged in over SSH.',
   openClaude: 'Open in Claude Code', askClaude: (line) => `Install weevils on this computer: run this line in a terminal and tell me when it is done.\n\n${line}`,
   waitRun: 'Waiting for the line to run', otherWays: 'Other ways', whatAsk: 'What does this do?',
@@ -347,7 +364,7 @@ const W = FR ? {
   create: 'Create my server',
   share: 'Send me the command', copy: 'Copy', copied: 'Copied ✓',
   progTitle: 'Installing weevils', progNote: 'Takes 3 to 8 minutes. You can close this page: the install keeps going on your machine, and opening this link again brings you back here.',
-  asPc: 'This machine is a computer, not a server: weevils installs there as on a computer, with its own secure link, and your phone reaches it while the computer is on.',
+  asPc: 'This machine is a computer, not a server: weevils installs there as on a computer and stays on it, with nothing opened to the internet. weevboss can link your phone to it privately later.',
   s_created_hetzner: 'Server created', s_created_ssh: 'Connected to your server', s_created_pc: 'Command started',
   s_start: 'The machine starts the install', s_system: 'Checking the system and tools', s_source: 'Getting weevils', s_build: 'Building the app',
   s_service: 'Starting weevils', s_https: 'Secure link (HTTPS)', s_tunnel: 'Secure link for your phone', s_done: 'Ready',
@@ -751,7 +768,7 @@ function home(notice) {
 /** This computer, picked from the conversation: its command right here, copied in one tap. */
 function pcHere() {
   step('computer')
-  show(band('b3', h('h2', {}, pcTitle()), h('p', { class: 'hint' }, W.hintPc), pcBox(true)))
+  show(band('b3', h('h2', {}, pcTitle()), pcBox(true)))
   setBack(() => toStart())
 }
 
@@ -1023,13 +1040,33 @@ function pcBox(here) {
   const box = installBox('pc', jobP, err, { here, onCopy: () => { if (!chose) (chose = true), hit('chose', 'pc') } })
   // A phone: the line goes to the computer, by the phone's own share sheet.
   if (!here && os === 'phone' && navigator.share) box.append(h('button', { class: 'btn light', onclick: () => job && navigator.share({ text: job.npx || job.command }).catch(() => {}) }, W.share))
-  return box
+  // First the person's own pick: how the phone reaches this computer. The line shows once it is made; nothing is opened
+  // to the Internet without « From anywhere » (the install reads the pick from the service, the line stays the same).
+  const then = h('p', { class: 'hint' }, W.reachThen)
+  const rest = h('div', { hidden: true }, then, box)
+  const opt = (k, [title, text]) => h('button', { type: 'button', class: 'srv pick', 'data-k': k, onclick: () => pick(k) }, h('b', {}, title), h('span', {}, text))
+  const cards = h('div', { class: 'srvs reach' }, opt('here', W.reachHere), opt('anywhere', W.reachAny))
+  const mark = (k) => {
+    cards.classList.add('picked')
+    ;[...cards.children].forEach((c) => c.classList.toggle('on', c.dataset.k === k))
+    rest.hidden = false
+  }
+  const pick = async (k) => {
+    mark(k)
+    try {
+      const j = await jobP
+      await api('/api/reach', { sid: j.sid, view: j.view, link: k })
+      job = keep({ ...j, link: k })
+    } catch (e) { showErr(err, e.message) }
+  }
+  jobP.then((j) => { if (j.link) mark(j.link) }).catch(() => {})
+  return h('div', {}, h('p', { class: 'hint' }, W.reachQ), cards, rest)
 }
 const pcTitle = () => (os === 'mac' ? W.inMac : os === 'windows' ? W.inPc : W.inComputer)
 function pc(reopened) {
   if (!reopened) hit('chose', 'pc')
   step('computer')
-  show(band('b3', h('h2', {}, pcTitle()), h('p', { class: 'hint' }, W.hintPc), pcBox(false)))
+  show(band('b3', h('h2', {}, pcTitle()), pcBox(false)))
   setBack(() => toStart())
 }
 
@@ -1142,7 +1179,14 @@ async function ready(job, s) {
   const sec = [h('h2', {}, W.doneTitle)]
   let switched = false
   const opened = () => { if (!switched) (switched = true), hit('switch', job.kind) }
-  if (link) {
+  // A computer that stays private (« Only on this computer »): its link opens there, the phone comes later.
+  const local = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(url)
+  if (link && local) {
+    sec.push(h('p', {}, W.hereReady))
+    if (phone) sec.push(h('p', {}, W.hereOnComputer))
+    else sec.push(h('a', { class: 'btn', href: link, onclick: opened }, W.openHere))
+    sec.push(h('p', { class: 'small' }, W.herePhone), h('p', { class: 'note' }, W.keptHere))
+  } else if (link) {
     const code = link.slice(link.indexOf('#k=') + 3)
     sec.push(h('p', {}, W.yourAddress), h('p', {}, h('a', { href: link, onclick: opened }, h('b', {}, url.replace(/^https?:\/\//, '')))))
     sec.push(h('p', { class: 'small' }, W.yourCode), h('div', { class: 'cmd' }, h('code', {}, code), copyBtn(code)))

@@ -9,6 +9,25 @@ import path from 'node:path'
 export type Platform = NodeJS.Platform
 export const IS_MAC = process.platform === 'darwin'
 
+/** Folders of a Mac's home that macOS guards with a permission prompt (« node would like to access files in your
+ *  Documents folder »): the person's documents, desktop, downloads and media, and most of ~/Library (iCloud Drive,
+ *  Dropbox and the like, Mail, Messages, Safari, other apps' data). Its caches and Xcode's folder are not guarded. */
+const MAC_GUARDED = ['Desktop', 'Documents', 'Downloads', 'Pictures', 'Movies', 'Music', 'Library']
+const MAC_LIBRARY_OPEN = ['Caches', 'Developer', 'Logs']
+/** A path macOS would prompt for. weevils never reads one on its own (timers, imports, scans): only an action of the
+ *  person in it may (opening its files, starting a session there), when the prompt makes sense. /Volumes too
+ *  (removable and network volumes). Elsewhere than on a Mac: never. */
+export function macGuarded(p: string, platform: Platform = process.platform, home = os.homedir()): boolean {
+  if (platform !== 'darwin' || !p) return false
+  const abs = path.resolve(p)
+  if (abs === '/Volumes' || abs.startsWith('/Volumes/')) return true
+  const rel = path.relative(home, abs)
+  if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) return false
+  const [top, next] = rel.split(path.sep)
+  if (!MAC_GUARDED.includes(top)) return false
+  return !(top === 'Library' && next !== undefined && MAC_LIBRARY_OPEN.includes(next)) && !(top === 'Library' && next === undefined)
+}
+
 /** Where Homebrew puts commands: Apple Silicon, then Intel. */
 export const BREW_DIRS = ['/opt/homebrew/bin', '/opt/homebrew/sbin', '/usr/local/bin']
 

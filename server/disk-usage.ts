@@ -9,6 +9,7 @@ import os from 'node:os'
 import path from 'node:path'
 import type { DiskFolder, DiskGrowth, DiskRecent, DiskView } from '../shared/infra.ts'
 import { DATA_DIR, HOME } from './config.ts'
+import { macGuarded } from './platform.ts'
 
 const FILE = path.join(DATA_DIR, 'disk', 'snapshots.jsonl')
 const EVERY = 6 * 3600_000
@@ -200,10 +201,32 @@ function statfs(p: string) {
   }
 }
 
+/** What du walks: the whole home, two levels down; on a Mac only what macOS does not guard (each of Desktop,
+ *  Documents, Downloads, iCloud Drive… would put up a permission prompt for weevils), one level down from each. */
+export function duArgs(home: string, platform: NodeJS.Platform = process.platform, list = (d: string) => fs.readdirSync(d)): string[] {
+  if (platform !== 'darwin') return ['du', '-x', '-k', '-d', '2', home]
+  const paths: string[] = []
+  const add = (dir: string) => {
+    let names: string[] = []
+    try { names = list(dir) } catch { /* unreadable */ }
+    for (const n of names) {
+      const full = path.join(dir, n)
+      if (!macGuarded(full, platform, home)) paths.push(full)
+    }
+  }
+  add(home)
+  // ~/Library is listed, not walked: its caches and Xcode's folder only.
+  if (paths.includes(path.join(home, 'Library'))) {
+    paths.splice(paths.indexOf(path.join(home, 'Library')), 1)
+    add(path.join(home, 'Library'))
+  }
+  return paths.length ? ['du', '-x', '-k', '-d', '1', ...paths] : ['true']
+}
+
 /** Takes one snapshot (about 15 s on a 100 GB home, idle priority). */
 export async function measure(home = HOME): Promise<DiskSnapshot> {
   const at = Date.now()
-  const items = parseDu(await nice(['du', '-x', '-k', '-d', '2', home], 20 * 60_000), home)
+  const items = parseDu(await nice(duArgs(home), 20 * 60_000), home)
   // The rest of the same disk, top level: folders (du -s each) and files (swap), never the folder holding home.
   if (process.platform === 'linux') {
     let dev = -1

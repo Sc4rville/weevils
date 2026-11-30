@@ -74,8 +74,10 @@ Twitter/X, iMessage or WhatsApp, it shows a share card (Open Graph and Twitter t
    - Agents work on their own (the installer's default, on a computer as on a server); the app switches them to asking.
    - The computer's phone link (its stable address through the weevils relay, `https://<name>.tryweevils.scarville.tech`;
      a Cloudflare quick tunnel if the relay can't be reached) makes it answer from the Internet, behind the access code:
-     the page and the script say so before the install; `--no-link` avoids it.
-   - Options after the id: `--no-link`, `--handle=<name>`, `--no-auto-update`, `--no-permission-prompts` (→ `install.sh --no-ask-permissions`, the default anyway).
+     only when the person picked « from anywhere » on the page (2026-11-30: two cards before the line, nothing
+     preselected; `POST /api/reach`, read by the script as `link=` in `/i/<id>.env`). No pick, or « only on this
+     computer »: nothing opened; the done screen opens it on that computer and says weevboss links the phone privately.
+   - Options after the id: `--link`, `--no-link` (both override the page's pick), `--handle=<name>`, `--no-auto-update`, `--no-permission-prompts` (→ `install.sh --no-ask-permissions`, the default anyway).
 
    `follow-main.sh` rebuilds (and signs) the bundle and the main manifest before restarting the service.
 3. A live progress screen follows the install (the installer's step names). Its address is the setup's resume link:

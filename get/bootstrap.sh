@@ -2,7 +2,7 @@
 # weevils — installer started from the setup page, https://tryweevils.scarville.tech. The same file for everyone:
 # https://get.scarville.tech/install.sh (SHA-256: https://get.scarville.tech/install.sh.sha256). Full security notes:
 # https://get.scarville.tech/security (SECURITY.md). Written for bash 3.2 and BSD tools as well as Linux.
-# Usage: curl -fsSL https://get.scarville.tech/install.sh | bash -s <setup id> [--no-link] [--handle=<name>]
+# Usage: curl -fsSL https://get.scarville.tech/install.sh | bash -s <setup id> [--link|--no-link] [--handle=<name>]
 #        [--no-auto-update] [--no-permission-prompts]   (still accepted: agents already work on their own by default)
 # The setup id only lets this script tell the page that opened it how far the install is.
 #
@@ -25,7 +25,8 @@
 #      tools, only if git can't run: Xcode's license accepted (sudo xcodebuild -license accept) when an Xcode app is
 #      the active one, else the Command Line Tools as the active folder (sudo xcode-select --switch), installed first
 #      when missing. Your password once for both, forgotten after (sudo -k).
-#   3. A computer: gives weevils a stable HTTPS address so your phone and your chat apps reach it from anywhere,
+#   3. A computer, only if you picked « from anywhere » on the setup page (or --link; by default nothing is opened):
+#      gives weevils a stable HTTPS address so your phone and your chat apps reach it from anywhere,
 #      https://<name>.tryweevils.scarville.tech (--handle=<name> picks the name; else one from your user name). weevils
 #      keeps one outgoing connection to the weevils relay (server/link-relay.ts, run by Scarville at that address),
 #      which passes each request for that name down it to 127.0.0.1; the relay holds only a hash of the address's
@@ -33,8 +34,9 @@
 #      relay cannot be reached: a Cloudflare quick tunnel instead (user service weevils-link; cloudflared from
 #      Cloudflare's GitHub release, checked against the SHA-256 GitHub publishes), whose address changes at each start.
 #      THIS COMPUTER THEN ANSWERS FROM THE INTERNET: anyone who has the address reaches weevils' login page, and anyone
-#      with your access code (72 random bits) drives your agents, as you. To avoid it: --no-link (no link, weevils
-#      stays on this machine; reach it later through Tailscale, a private network between your own devices).
+#      with your access code (72 random bits) drives your agents, as you. Pick « only on this computer » instead (or
+#      --no-link): no link, weevils stays on this machine; reach it later through Tailscale, a private network between
+#      your own devices.
 #   4. Tells the setup page how far it is: step names only, then your weevils' address; the login link is sealed with
 #      a key only your open page holds, so the setup service never sees your access code. At the start, so the
 #      service knows a server from a computer: the system's name (uname -s), whether systemd runs it, and whether
@@ -60,13 +62,15 @@ _weevils_get() {
   PUB=@PUB@
   # The shared copy (get.scarville.tech/install.sh): the setup id comes as the argument, and this setup's settings
   # are read as plain values, checked one by one (nothing fetched here is run).
-  # Options after the setup id: --no-link (no public link for the phone: weevils stays on this machine only),
+  # Options after the setup id: --link / --no-link (a computer: its own web address for the phone, or none; without
+  # either, what the person picked on the setup page, and none when nothing was picked),
   # --no-auto-update (never fetch a new version by itself), --no-permission-prompts (agents act without asking: the default now; on a
   # computer as on a server).
-  local opt link=1 extra=() prompts=1 handle=''
+  local opt link='' extra=() prompts=1 handle='' picked=0
   for opt in "${@:2}"; do
     case $opt in
       --no-link) link=0 ;;
+      --link) link=1 ;;
       # The name of the computer's stable address, https://<name>.tryweevils.scarville.tech (else one from the user's name).
       --handle=*) handle=$(printf '%s' "${opt#--handle=}" | tr -cd 'a-zA-Z0-9-' | tr 'A-Z' 'a-z' | cut -c1-30) ;;
       --no-auto-update) extra+=(--no-auto-update) ;;
@@ -98,6 +102,7 @@ _weevils_get() {
         lang) [[ $v =~ ^(en|fr)$ ]] && UI_LANG=$v || true ;;
         mode) [[ $v =~ ^[a-z]{1,8}$ ]] && MODE=$v || true ;;
         reach) [[ $v =~ ^[A-Za-z0-9.:/_-]{0,200}$ ]] && REACH=$v || true ;;
+        link) [[ $v =~ ^[01]$ ]] && picked=$v || true ;;
         pub) [[ $v =~ ^[A-Za-z0-9+/=]+$ ]] && [ ${#v} -ge 200 ] && [ ${#v} -le 800 ] && PUB=$v || true ;; # no {200,800}: macOS caps a repeat at 255
       esac
     done <<<"$kv"
@@ -118,14 +123,9 @@ _weevils_get() {
     exit 1
   }
 
-  # Said before anything is installed: a computer's phone link makes it answer from the Internet.
-  if [ "$MODE" = pc ] && [ "$link" = 1 ]; then
-    if [ "$UI_LANG" = fr ]; then
-      say "à savoir : ton téléphone joindra cet ordinateur par un lien HTTPS public. L'ordinateur répond alors depuis Internet, derrière ton code d'accès (garde-le pour toi). Pour l'éviter : relance avec --no-link (weevils reste sur cet ordinateur ; plus tard, Tailscale le relie à ton téléphone en privé)." # i18n-ignore
-    else
-      say "good to know: your phone will reach this computer through a public HTTPS link. The computer then answers from the Internet, behind your access code (keep it to yourself). To avoid that: run again with --no-link (weevils stays on this computer; later, Tailscale links it to your phone privately)."
-    fi
-  fi
+  # A computer opens to the Internet only when the person chose it on the setup page (« from anywhere ») or with
+  # --link: never by default. A server always gets its address (that is what it is for).
+  if [ -z "$link" ]; then if [ "$MODE" = pc ]; then link=$picked; else link=1; fi; fi
 
   case $OS in
     Linux | Darwin) ;;
@@ -630,7 +630,12 @@ EOF
     if [ "$UI_LANG" = fr ]; then say "C'est bon ✓ Ton lien de connexion est dans $(sum link_file) (la page n'a pas pu le recevoir)." # i18n-ignore
     else say "All set ✓ Your login link is in $(sum link_file) (the page could not receive it)."; fi
   fi
-  if [ "$MODE" = pc ]; then
+  if [ "$MODE" = pc ] && [ "$mode" = local ]; then
+    # Nothing opened to the Internet: the link works on this computer. The phone comes later, privately.
+    if [ "$UI_LANG" = fr ]; then say "weevils reste sur cet ordinateur. Ouvre ce lien ici (il te connecte, garde-le pour toi) ; pour ton téléphone, demande à weevboss de le relier en privé :" # i18n-ignore
+    else say "weevils stays on this computer. Open this link here (it logs you in, keep it to yourself); for your phone, ask weevboss to link it privately:"; fi
+    printf '\n  %s\n\n' "$link"
+  elif [ "$MODE" = pc ]; then
     if [ "$UI_LANG" = fr ]; then say "ou ouvre ce lien sur ton téléphone (il te connecte, garde-le pour toi) :" # i18n-ignore
     else say "or open this link on your phone (it logs you in, keep it to yourself):"; fi
     printf '\n  %s\n\n' "$link"

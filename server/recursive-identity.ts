@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
 import type { InstallationInfo, SourceAccess, WorkstreamIdentity } from '../shared/api.ts'
+import { macGuarded } from './platform.ts'
 
 /** Git identity includes linked worktrees, but not unrelated repositories sharing a name or remote. */
 export function repositoryIdentity(directory:string):string|null {
@@ -37,6 +38,8 @@ export class InstallationIdentity {
   /** Recheck filesystem evidence at dispatch; the identity cache must never cache permission grants. */
   access(directory:string):SourceAccess|undefined {
     const source=this.repositoryDirectory
+    // A folder macOS guards (Documents, Desktop…) is never looked into on a timer: it is not weevils' own checkout.
+    if(macGuarded(directory)&&!macGuarded(this.directory))return undefined
     let actual:string
     try{actual=fs.realpathSync(directory)}catch{actual=path.resolve(directory)}
     if(!this.identity||!source){
@@ -63,7 +66,7 @@ export class InstallationIdentity {
     }catch{return result('unavailable')}
   }
   classify(directory:string,projectId:string,repo:string|null,evidence:WorkstreamIdentity['evidence']='repository-identity'):WorkstreamIdentity|undefined {
-    if(!this.identity||!repo)return undefined
+    if(!this.identity||!repo||(macGuarded(directory)&&!macGuarded(this.directory)))return undefined
     let cached=this.cache.get(directory)
     if(!cached||Date.now()-cached.at>30000){cached={at:Date.now(),identity:repositoryIdentity(directory)};this.cache.set(directory,cached)}
     return cached.identity===this.identity?{kind:'self-improvement',installationId:this.installationId,target:{machineId:this.machineId,projectId,repo},evidence}:undefined

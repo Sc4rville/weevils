@@ -93,6 +93,7 @@ EOF'
   check "  … loaded in launchd" in_mac 'launchctl print gui/501/com.github.sc4rville.weevils-update >/dev/null'
   check "  … its lock is a folder where flock is missing" in_mac 'command -v flock >/dev/null || { mkdir -p ~/.local/share/weevils/update.lock.d && echo $$ >~/.local/share/weevils/update.lock.d/pid && ~/.local/bin/weevils-update && [ -d ~/.local/share/weevils/update.lock.d ] && rm -rf ~/.local/share/weevils/update.lock.d; }'
   check "weevilsd answers, started by launchd" up
+  check "  … as node's copy named weevils (macOS's prompts say weevils, not node)" in_mac 'p=$(launchctl print gui/501/com.github.sc4rville.weevilsd | sed -n "s/^[[:space:]]*pid = \([0-9]*\).*/\1/p"); [ "$(ps -o comm= -p "$p" | sed "s,.*/,,")" = weevils ] && cmp -s ~/.local/share/weevils/bin/weevils /opt/homebrew/bin/node'
   check "weevils-service status: running under launchd" in_mac '~/.local/bin/weevils-service status | grep -q "running (pid [0-9]*, launchd)"'
   check "the hooks are in ~/.claude/settings.json" in_mac 'grep -q weevils-hook ~/.claude/settings.json'
   check "restart: a new pid, answers again" in_mac 'p() { launchctl print gui/501/com.github.sc4rville.weevilsd | sed -n "s/^[[:space:]]*pid = \([0-9]*\).*/\1/p"; }; a=$(p); ~/.local/bin/weevils-service restart >/dev/null; sleep 3; b=$(p); [ -n "$b" ] && [ "$a" != "$b" ]'

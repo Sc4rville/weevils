@@ -107,16 +107,6 @@ export class Pages {
     return this.read().find((p) => p.slug === slug)
   }
 
-  /** The newest page made from inside a folder (its served folder there, or the list it is built from), as
-   *  `<kind>/<slug>`: where an automation that never named its page published it from its own workspace. */
-  fromFolder(dir: string): string | undefined {
-    const inside = (f: string | undefined) => !!f && (path.resolve(f) + path.sep).startsWith(path.resolve(dir) + path.sep)
-    const p = this.read()
-      .filter((m) => inside(m.root) || (m.build && 'source' in m.build && inside(m.build.source)))
-      .sort((a, b) => b.updatedAt - a.updatedAt)[0]
-    return p ? `${p.kind}/${p.slug}` : undefined
-  }
-
   key(slug: string): string {
     return crypto.createHmac('sha256', this.secret).update(`weevils-page:${slug}`).digest('base64url').slice(0, 22)
   }

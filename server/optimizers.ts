@@ -1060,23 +1060,9 @@ export class Optimizers {
     return (o.runs ?? []).findLast((r) => r.page)?.page
   }
 
-  /** Set by the server (server/pages.ts fromFolder): the newest page published from inside a folder. */
-  pageFrom?: (dir: string) => string | undefined
-  private folderPages = { at: 0, of: new Map<string, string | undefined>() }
-
-  /** The page published from its own workspace (a task without a repo), read again at most once a minute. */
-  private workspacePage(o: Stored): string | undefined {
-    if (o.repo || !this.pageFrom) return undefined
-    const now = Date.now()
-    if (now - this.folderPages.at > 60_000) this.folderPages = { at: now, of: new Map() }
-    if (!this.folderPages.of.has(o.id)) this.folderPages.of.set(o.id, this.pageFrom(path.join(this.dir, `.${o.id}`)))
-    return this.folderPages.of.get(o.id)
-  }
-
-  /** Where its results live: what its manifest declares, else what its runs published, else the page it published
-   *  from its own workspace without naming it. */
+  /** Where its results live: what its manifest declares, else what its runs published. */
   resultsPage(o: Stored): string | undefined {
-    return this.sourcePages.get(o.id) ?? this.runPage(o) ?? this.workspacePage(o)
+    return this.sourcePages.get(o.id) ?? this.runPage(o)
   }
 
   adoptionStatus(){

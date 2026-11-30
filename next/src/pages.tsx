@@ -22,8 +22,7 @@ export const PAGES_SLOT = 'p10'
 
 /** next's own pages, beside the app's. */
 export type PagesPage = { kind: 'pages-new' } | { kind: 'page-studio'; slug: string }
-/** next's pages: the app's, the pages band's, and every automation at a glance (autos.tsx). */
-export type NxPage = Page | PagesPage | { kind: 'autos' }
+export type NxPage = Page | PagesPage
 
 /** Opens a page of the band: one made here, in its studio; one published elsewhere, as a living link. */
 export function pageOf(p: BandPage): NxPage {

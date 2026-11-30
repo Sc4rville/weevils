@@ -312,6 +312,47 @@ once, and the code follows. Behaviour is never flipped back and forth.
   browser's selection there opens the same bar with the file's own context (explain, where it's used, ask, copy).
 - A field's own selection (writing a message) is never explained. A thread with its own bar keeps it on a computer.
 
+## weevboss's thread: follow, find, talk aside (2026-11-30)
+
+Four small things on weevboss's screen, one rule for all: each one opens where you are and closes back to the thread,
+two levels at most (what it is, then the detail), never a new screen unless you ask for it. Patterns taken from the best
+(WhatsApp and Telegram's search, Linear's peek, Raycast's quick chat, Medium's respond), and from the research on status
+indicators: a reaction is an indicator, passive, it never asks you anything unless you are needed.
+
+- **A reaction is a request you can follow.** Your message's emoji (server/reactions.ts, from the request ledger) is a
+  button. A tap opens a peek right under the message, in place (Linear's space bar, never a jump): the request's short
+  title and where it stands, then what its session did for it, said in plain steps (the thread's own one-line actions;
+  each opens on its command and output, a second level). While it works the live step stays in view (collapse when done,
+  never while running). Done, the result comes first: what the session said back and the commit that shows it; the
+  steps fold under it. Waiting on you, the question first. « Open » shows that session whole, its conversation as
+  always. A second tap on the emoji, or Escape, closes the peek.
+- **One emoji per thing being done, three at most.** A message that became several requests going to different sessions
+  wears one emoji per session, side by side, in the message's order; each opens its own peek. One session, or answered
+  right in the thread: one emoji, as before. More than three: the third holds the rest. An emoji an agent set by hand
+  (`weevils react`) stays the only one.
+- **Find in the thread** (the magnifier under the menu, glyphs with no ground of their own so the thread passes
+  cleanly under them; Ctrl F / ⌘ F on a computer): the top band becomes one field with
+  a count and two arrows, as in WhatsApp and Telegram. Matches light up live as you type, the current one in ink; the
+  arrows step through them. With the field empty the arrows step through **your own messages**, newest first, the one reached marked with an ink edge: the way back to an
+  earlier prompt, with no second control for it. Escape or the cross gives the band back. It looks through what the
+  thread holds (its latest 40 messages, as the snapshot carries them).
+- **A side talk** (the speech bubble with a « + » under the menu, never a bare « + »: the box to write in already has
+  one, for files): a small conversation with weevboss beside the thread, to think something
+  through without filling the thread. On a phone it rises as a sheet over the thread (one at a time); on a computer it
+  sits at the bottom right, above the box to write in, up to three side by side. Swiped down or « — » it shrinks to a small square under the
+  bubble, with its first letter; a tap brings it back. Its answers are quick and short (the explain bar's model, with the
+  thread's latest messages and the talk as context): it discusses, it does not act. To act, one coloured link,
+  « hand it to weevboss », sends the talk with what you typed as one message in the thread, where its reaction follows
+  it like any other; then the talk closes. The cross drops it. Something you ask it to do (« fix… », « send… ») goes to
+  weevboss straight away, as the explain bar does, and the talk says so. Side talks live on this device, four at most.
+- **Discuss** is a word of the explain bar: select any text, « discuss », and a side talk opens with that text quoted on
+  top (Medium's respond). In next it takes the place of « ask »: a question about a selection is a side talk's first
+  message, so the bar keeps three words (explain, discuss, copy).
+- **What was left out**: a separate rail of prompt ticks (the empty search does it), a list view of matches, filters
+  and a calendar in the search, a timestamp or « who » in the peek, a tree of branches, side talks kept on the server or
+  shared between devices, chat heads that float freely, a badge or sound when a reaction changes, any button row: the
+  actions are coloured links in the sentence.
+
 ## From the classic app
 
 next takes the classic app's light features as they are, never as copies, so they follow by themselves

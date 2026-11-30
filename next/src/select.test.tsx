@@ -34,11 +34,11 @@ function Page({ go }: { go: () => void }) {
   )
 }
 
-it('a real selection anywhere opens the bar under it: explain, ask, copy; explain answers with what is around it', async () => {
+it('a real selection anywhere opens the bar under it: explain, discuss, copy; explain answers with what is around it', async () => {
   await act(async () => root.render(<><Page go={() => {}} /><Select /></>))
   expect(bar()).toBeNull()
   await select(host.querySelector('.txt')!)
-  expect([...bar()!.querySelectorAll('.qa-bar .word')].map((b) => b.textContent)).toEqual(['explain', 'ask', 'copy'])
+  expect([...bar()!.querySelectorAll('.qa-bar .word')].map((b) => b.textContent)).toEqual(['explain', 'discuss', 'copy'])
   // The bar never takes the selection away, and draws none of its own.
   expect(String(window.getSelection())).toBe('Night lens found three ideas')
   expect(host.querySelector('.pick-pill, .pick-mark, .pick-freeze')).toBeNull()
@@ -69,7 +69,7 @@ it('the bar goes when the selection does, and a tap elsewhere lets a held bar go
   await act(async () => { document.dispatchEvent(new Event('selectionchange')); vi.advanceTimersByTime(300) })
   expect(bar()).toBeNull()
   await select(host.querySelector('.txt')!)
-  await act(async () => { word('ask').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch' })) })
+  await act(async () => { word('discuss').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch' })) })
   await act(async () => { host.querySelector('h2')!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch' })) })
   expect(bar()).toBeNull()
 })
@@ -87,5 +87,17 @@ it('a part of the page with its own context (a file) asks with it, and offers wh
 
 it('the words can differ by screen; the same everywhere by default', async () => {
   const { actionsAt } = await import('./select.tsx')
-  expect(actionsAt(null)).toEqual(['explain', 'ask', 'copy'])
+  expect(actionsAt(null)).toEqual(['explain', 'discuss', 'copy'])
+})
+
+it('discuss opens a side talk with the selection quoted on top, and the bar goes', async () => {
+  const { useTalks } = await import('./side-talk.tsx')
+  let seen: { quote?: string; open: boolean }[] = []
+  function Probe() { seen = useTalks(); return null }
+  await act(async () => root.render(<><Page go={() => {}} /><Select /><Probe /></>))
+  await select(host.querySelector('.txt')!)
+  await act(async () => { word('discuss').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch' })) })
+  await act(async () => word('discuss').click())
+  expect(seen.at(-1)).toMatchObject({ quote: 'Night lens found three ideas', open: true })
+  expect(bar()).toBeNull()
 })

@@ -53,6 +53,9 @@ import { TopWords, useTop } from '../../src/ui/foryou-top.tsx'
 import { ForYouPage } from '../../src/ui/foryou.tsx'
 import { Camera, type Spot } from './camera.tsx'
 import { Select } from './select.tsx'
+import { FindBar } from './find.tsx'
+import { MAX_TALKS, SideTalks, TalkHeads, startTalk, useTalks as useSideTalks } from './side-talk.tsx'
+import TM from '../../src/i18n/thread.ts'
 import { NewPage, PageStudio, PagesSection, type NxPage } from './pages.tsx'
 import { TourLayer, useTour } from './tour.tsx'
 import { Syncing } from '../../src/ui/loading.tsx'
@@ -439,8 +442,10 @@ const offNow = (o: Optimizer) => { const s = onOffNow(o); return s === 'paused' 
 /** weevboss's screen: the band (menu, the app's « weevboss · for you » words in the middle, the star rows), then
  *  weevboss's thread or For you. For you is the app's own page (foryou.tsx ForYouPage: its feed, its cards, its fresh
  *  notice), set in place under the band; its swipe back, or a tap on « weevboss », comes back to the thread. */
-function BossInner({ snap, stars, theme, safeT, openSide, ctx, placeholder, label, reach }: {
+function BossInner({ snap, stars, theme, safeT, openSide, ctx, placeholder, label, reach, active }: {
   snap: Snapshot; stars: string[]; theme: Theme; safeT: number; openSide: () => void; ctx: AppCtx; placeholder: string; label: string
+  /** Its screen is the one in view (no session, no page over it). */
+  active: boolean
   /** What next does for the app's « open weevboss's thread » (everything but showing the thread, done here). */
   reach: Omit<Reach, 'showThread'>
 }) {
@@ -458,6 +463,23 @@ function BossInner({ snap, stars, theme, safeT, openSide, ctx, placeholder, labe
     addEventListener(FOCUS_BOSS, on)
     return () => removeEventListener(FOCUS_BOSS, on)
   }, [setTop])
+  // Find in the thread (find.tsx): the top band becomes its field; Ctrl F / ⌘ F on a computer, while this screen is in view.
+  const [finding, setFinding] = useState(false)
+  const thread = useCallback(() => panes.current?.querySelector<HTMLElement>('.nx-thread') ?? null, [])
+  const canFind = useRef(false)
+  canFind.current = active && top !== 'foryou'
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.altKey || e.key.toLowerCase() !== 'f' || !canFind.current) return
+      e.preventDefault()
+      setFinding(true)
+    }
+    addEventListener('keydown', on)
+    return () => removeEventListener('keydown', on)
+  }, [])
+  useEffect(() => { if (top === 'foryou') setFinding(false) }, [top])
+  const sideTalks = useSideTalks()
+  const tt = useT(TM)
   const dir = top === 'foryou' ? 1 : -1
   // A sideways swipe on the thread switches, like a tap on the other word (swipe.ts: decided where the finger lifts).
   const swipe = (e: React.PointerEvent) => {
@@ -472,7 +494,24 @@ function BossInner({ snap, stars, theme, safeT, openSide, ctx, placeholder, labe
           <Icon name="agents" />
         </button>
         {snap.foryou && <div className="nx-words" style={{ top: safeT }}><TopWords active={top} onPick={setTop} /></div>}
+        {/* Find takes the whole band while it is open, as in WhatsApp and Telegram. */}
+        <AnimatePresence>
+          {finding && (
+            <motion.div key="find" className="nx-find-band" style={{ top: safeT }} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }}>
+              <FindBar thread={thread} close={() => setFinding(false)} />
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
+      {/* Under the menu (docs/next-interaction.md « follow, find, talk aside »): find in the thread, a new side talk,
+          then one small square per side talk shrunk out of the way. weevboss's thread only. */}
+      {top !== 'foryou' && (
+        <div className="nx-rail" style={{ top: SKY + safeT + 2 }}>
+          {!finding && <button className="nx-rail-btn" aria-label={tt.find} title={tt.find} onClick={() => setFinding(true)}><Icon name="search" /></button>}
+          {sideTalks.length < MAX_TALKS && <button className="nx-rail-btn" aria-label={tt.newSide} title={tt.newSide} onClick={() => startTalk()}><Icon name="aside" /></button>}
+          <TalkHeads />
+        </div>
+      )}
       <div className="nx-panes" ref={panes} onPointerDown={swipe}>
         <AnimatePresence initial={false} custom={dir}>
           {top === 'foryou' && snap.foryou ? (
@@ -483,7 +522,7 @@ function BossInner({ snap, stars, theme, safeT, openSide, ctx, placeholder, labe
             </motion.div>
           ) : (
             <motion.div key="boss" className="nx-pane" custom={dir} variants={PANE} initial="enter" animate="shown" exit="leave" transition={PANEL}>
-              <Chat id={null} messages={snap.main} working={snap.mainWorking} author="weevboss" placeholder={placeholder} label={label}
+              <Chat id={null} messages={snap.main} working={snap.mainWorking} author="weevboss" placeholder={placeholder} label={label} everything={finding}
                 send={(text, files) => (files?.length ? api.mainAttach(text, files) : api.main(text))} />
             </motion.div>
           )}
@@ -768,7 +807,7 @@ function App() {
       <motion.section className="nx-boss" style={{ y }}>
         <motion.div className="nx-wash" style={{ opacity: wash }} />
         <BossInner snap={snap} stars={stars} theme={theme} safeT={safeT} openSide={() => setSide(true)} ctx={ctx}
-          placeholder={bt.agentPlaceholder} label={bt.agentLabel} reach={reach} />
+          placeholder={bt.agentPlaceholder} label={bt.agentLabel} reach={reach} active={!session && !pages.length && !side} />
         <motion.div className="nx-peek" style={{ opacity: peek, height: STRIP + safeT, paddingTop: safeT, pointerEvents: down ? 'none' : 'auto' }}
           onPointerDown={pull}>
           <StripInner working={snap.mainWorking} />
@@ -792,6 +831,8 @@ function App() {
       <Camera spot={spot} />
       {/* Under any real selection, one small « Explain » pill (select.tsx). */}
       <Select />
+      {/* Side talks with weevboss (side-talk.tsx): over everything but the explain bar, wherever they were started. */}
+      <SideTalks />
       <TourLayer {...tour} />
       <ThemeTryLayer />
     </div>

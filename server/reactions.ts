@@ -7,51 +7,10 @@ import path from 'node:path'
 import type { Message, SessionStatus } from '../shared/api.ts'
 import type { Ask } from '../shared/ledger.ts'
 import { askWin } from '../shared/wins.ts'
+import { REACTIONS, fromSrc, messageReaction } from '../shared/reactions.ts'
 
-/** The whole vocabulary: small and obvious. */
-export const REACTIONS = {
-  seen: '👀',
-  sent: '📤',
-  working: '🛠️',
-  done: '✅',
-  waiting: '❓',
-  answered: '💬',
-  ignored: '🤷',
-} as const
-export type Reaction = (typeof REACTIONS)[keyof typeof REACTIONS]
-
-/** Progress order for a message holding several asks: it shows the step all of them have reached. */
-const STEP: Record<string, number> = { [REACTIONS.seen]: 0, [REACTIONS.sent]: 1, [REACTIONS.working]: 2, [REACTIONS.done]: 3, [REACTIONS.answered]: 3 }
-
-/** One ask's reaction, from its status and the state of the session it was last sent to. */
-export function askReaction(a: Pick<Ask, 'status' | 'kind' | 'dispatches'>, sessionStatus: (id: string) => SessionStatus | undefined): Reaction {
-  if (a.status === 'dropped') return REACTIONS.ignored
-  if (a.status === 'done') return a.kind === 'question' ? REACTIONS.answered : REACTIONS.done
-  const d = a.dispatches.at(-1)
-  if (!d) return REACTIONS.seen
-  const s = sessionStatus(d.session)
-  if (s === 'needs_user') return REACTIONS.waiting
-  if (s === 'working') return REACTIONS.working
-  return REACTIONS.sent
-}
-
-/** A message's reaction from the asks it became: a question to you wins (it waits on you), then all dropped is 🤷,
- *  else the step every live ask has reached (dropped ones aside). */
-export function messageReaction(asks: Pick<Ask, 'status' | 'kind' | 'dispatches'>[], sessionStatus: (id: string) => SessionStatus | undefined): Reaction | undefined {
-  if (!asks.length) return undefined
-  const all = asks.map((a) => askReaction(a, sessionStatus))
-  if (all.includes(REACTIONS.waiting)) return REACTIONS.waiting
-  const live = all.filter((r) => r !== REACTIONS.ignored)
-  if (!live.length) return REACTIONS.ignored
-  const min = Math.min(...live.map((r) => STEP[r]))
-  const at = live.filter((r) => STEP[r] === min)
-  // All done: ✅ when any of them was work, 💬 when they were all questions.
-  if (min === 3) return at.includes(REACTIONS.done) ? REACTIONS.done : REACTIONS.answered
-  return at[0]
-}
-
-/** Does this message carry that ledger source (a transcript entry's uuid; a message cut in parts adds « -t » or « -n »)? */
-const fromSrc = (id: string, src: string) => !!src && (id === src || id.startsWith(`${src}-`))
+// The rule itself is shared with the app (shared/reactions.ts): every import of it from here keeps working.
+export { REACTIONS, askReaction, messageReaction, type Reaction } from '../shared/reactions.ts'
 
 /** Reactions explicitly set by an agent, by message id (kept on disk; the newest per message). */
 export class ExplicitReactions {

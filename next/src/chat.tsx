@@ -10,7 +10,8 @@ import type { ChipId } from '../../src/ui/format.ts'
 import type { Brick } from '../../shared/setup.ts'
 import { AnimatePresence, motion } from 'motion/react'
 import type { Message } from '../../shared/api.ts'
-import { Composer as AppComposer, Messages, WorkingMark, spring, type Attachment } from '../../src/ui/bits.tsx'
+import { Composer as AppComposer, Messages, ReactionSlot, WorkingMark, spring, type Attachment } from '../../src/ui/bits.tsx'
+import { useThreadReactions } from './reactions.tsx'
 import { useFollow } from '../../src/ui/follow.ts'
 import { visible } from './data.ts'
 import { userCaption, userPhotos } from '../../src/ui/format.ts'
@@ -37,7 +38,7 @@ function bossChips(main: Message[]) {
 }
 
 
-export function Chat({ id, messages: thread, working: busy, author, placeholder, label, empty, loading, send }: {
+export function Chat({ id, messages: thread, working: busy, author, placeholder, label, empty, loading, send, everything = false }: {
   id: string | null
   messages: Message[] | null
   working: boolean
@@ -47,6 +48,8 @@ export function Chat({ id, messages: thread, working: busy, author, placeholder,
   empty?: string
   loading?: boolean
   send: (text: string, files?: Attachment[]) => Promise<unknown>
+  /** Every message, never the window of recent ones (a search in the thread is open). */
+  everything?: boolean
 }) {
   const scroll = useRef<HTMLDivElement>(null)
   // The first run is this conversation and nothing else, as in the app (setup.tsx): a new install lands here (weevboss's
@@ -57,6 +60,12 @@ export function Chat({ id, messages: thread, working: busy, author, placeholder,
   const messages = useMemo(() => (thread ? withoutStandIn(thread, greeting) : thread), [thread, greeting])
   const working = busy || greeting
   const shown = useMemo(() => (messages ?? []).filter(visible).slice(-60), [messages])
+  // weevboss's thread: each reaction opens what is being done with that message, under it (reactions.tsx).
+  const rx = useThreadReactions(id === null ? messages : null)
+  const boss = (main: Message[]) => {
+    const chips = bossChips(main)
+    return { ...chips, after: (mid: string) => <>{rx.peek(mid)}{chips.after(mid)}</> }
+  }
   const [pending, setPending] = useState<Pending[]>([])
   // Your message, once the server has it, takes the place of its stand-in without moving again.
   useLayoutEffect(() => {
@@ -105,7 +114,11 @@ export function Chat({ id, messages: thread, working: busy, author, placeholder,
         <div className="nx-thread">
           {loading && <WeevilLoading />}
           {!loading && shown.length === 0 && !pending.length && empty && <p className="nx-empty">{empty}</p>}
-          {messages && <Messages messages={messages} author={author} working={working} {...(id === null ? bossChips(messages) : {})} />}
+          {messages && rx.wrap(
+            <ReactionSlot.Provider value={id === null ? rx.slot : null}>
+              <Messages messages={messages} author={author} working={working} everything={everything} {...(id === null ? boss(messages) : {})} />
+            </ReactionSlot.Provider>,
+          )}
           {id === null && <SyncLine />}
           {id === null && <ThreadPlans />}
           <AnimatePresence initial={false}>

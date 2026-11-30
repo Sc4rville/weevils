@@ -21,6 +21,8 @@ const PATHS = {
   chevron: 'M5 15l7-7 7 7',
   check: 'M4 12.5l5 5L20 6.5',
   plus: 'M12 4v16M4 12h16',
+  search: 'M4 4h11v11H4zM15 15l5.5 5.5',
+  aside: 'M2.5 3.5h19v13H10l-5 4v-4H2.5zM12 6.5v7M8.5 10h7',
   minus: 'M4 12h16',
   close: 'M5 5l14 14M19 5L5 19',
   star: 'M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9',

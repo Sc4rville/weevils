@@ -130,7 +130,7 @@ export function askSourceOf(el: Element | null): AskSource | null {
 }
 
 /** The words of a selection's bar. */
-export type AskAction = 'open' | 'explain' | 'usage' | 'ask' | 'copy'
+export type AskAction = 'open' | 'explain' | 'usage' | 'ask' | 'discuss' | 'copy'
 const defaultActions = (open: boolean, usage: boolean): AskAction[] => [...(open ? (['open'] as const) : []), 'explain', ...(usage ? (['usage'] as const) : []), 'ask', 'copy']
 
 /**
@@ -146,6 +146,7 @@ export function AskPanel({
   onHit,
   hitLabel = (h) => `${h.path}:${h.line}`,
   actions,
+  onDiscuss,
 }: {
   a: Ask
   /** Texte sélectionné ; null = rien de sélectionné (question dictée sur ce qui est affiché). */
@@ -159,6 +160,8 @@ export function AskPanel({
   hitLabel?: (h: UsageHit) => string
   /** What the bar offers, in this order; by default open (with a file), explain, where it's used (with a repo), ask, copy. */
   actions?: readonly AskAction[]
+  /** « discuss »: the selection opens a side talk (weevils next, next/src/side-talk.tsx); without it, no such word. */
+  onDiscuss?: () => void
 }) {
   const c = useT(C)
   const [copied, setCopied] = useState(false)
@@ -213,6 +216,12 @@ export function AskPanel({
               <button key={k} className={`word ${answer?.mode === 'usage' ? 'on' : ''}`} onClick={() => void a.ask('usage')}>
                 {c.usage}
               </button>
+            ) : k === 'discuss' ? (
+              onDiscuss && (
+                <button key={k} className="word" onClick={onDiscuss}>
+                  {c.discuss}
+                </button>
+              )
             ) : k === 'ask' ? (
               <button key={k} className={`word ${a.asking || answer?.mode === 'ask' ? 'on' : ''}`} onClick={a.open}>
                 {c.ask}

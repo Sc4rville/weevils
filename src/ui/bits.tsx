@@ -863,6 +863,9 @@ export function CopyButton({ text }: { text: string }) {
 /** Ce qu'une puce de branchement écrite dans un message devient à sa place : un bouton (fourni par le fil de weevboss),
  * sinon (null, ou hors de ce fil) son libellé, pour que la phrase reste lisible. */
 export const ChipSlot = createContext<((b: ChipId) => ReactNode) | null>(null)
+/** Where a thread draws the reaction of a message you wrote: weevils next makes it a button that opens what is being
+ *  done with it (next/src/reactions.tsx); by default the plain emoji. */
+export const ReactionSlot = createContext<((m: Message) => ReactNode) | null>(null)
 
 function InlineChip({ brick }: { brick: ChipId }) {
   const slot = useContext(ChipSlot)
@@ -1123,6 +1126,7 @@ export function Messages({
   chip,
   session = false,
   plain = false,
+  everything = false,
 }: {
   messages: Message[]
   author: string
@@ -1134,13 +1138,16 @@ export function Messages({
   session?: boolean
   /** Project session thread: plain one-line actions, short intermediate chatter. Never the weevboss thread. */
   plain?: boolean
+  /** Every message, never the window of recent ones (a search in the thread looks through them all). */
+  everything?: boolean
 }) {
+  const reactionSlot = useContext(ReactionSlot)
   const t = useT(M)
   const td = useT(D)
   const [all, setAll] = useState(false)
   // The window counts what is read (messages), never tool steps: 150 commands no longer push the request out of view.
   const said = useMemo(() => messages.flatMap((m, i) => (m.role === 'event' ? [] : [i])), [messages])
-  const cut = all || said.length <= WINDOW ? 0 : said[said.length - WINDOW]
+  const cut = all || everything || said.length <= WINDOW ? 0 : said[said.length - WINDOW]
 
   // What the session was asked: the request that started it, and the latest one to it, always on top when the window
   // hides them (Scarville, 2026-11-17: « why is there no prompt »).
@@ -1239,7 +1246,7 @@ export function Messages({
                   <Prose text={withoutMachinePrefix(g.m.text)} />
                 </ChipSlot.Provider>
               )}
-              {g.m.reaction && <Reaction emoji={g.m.reaction} />}
+              {g.m.reaction && (reactionSlot ? reactionSlot(g.m) : <Reaction emoji={g.m.reaction} />)}
             </Bubble>
             {!session && g.m.waitingOn && <WaitingOn id={g.m.waitingOn} />}
             {after?.(g.m.id)}

@@ -9,6 +9,7 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import { AskPanel, askSourceOf, nativeSelection, useAsk, type AskAction, type AskBase, type AskSource } from '../../src/ui/ask.tsx'
 import { mark } from './camera-geometry.ts'
+import { startTalk } from './side-talk.tsx'
 
 /** The bar: its own taps, never read as a new selection. */
 const OWN = '[data-wv-pick]'
@@ -23,7 +24,10 @@ const SETTLE_MS = 250
 /** What the bar offers, by where the text is: the first entry whose selector holds the selection, else the default.
  *  Empty for now, the same words everywhere; a screen adds its own line here. */
 const PAGE_ACTIONS: { where: string; actions: readonly AskAction[] }[] = []
-const DEFAULT_ACTIONS: readonly AskAction[] = ['explain', 'ask', 'copy']
+/** « discuss » takes the place of « ask » in next (2026-11-30): a question about a selection is a side talk's first
+ *  message (side-talk.tsx), with the selection quoted on top and room for what follows. A file keeps « ask »: its
+ *  answer reads the file's own lines and repo. */
+const DEFAULT_ACTIONS: readonly AskAction[] = ['explain', 'discuss', 'copy']
 /** Where the text knows its repo (a file), « where it's used » too. */
 const USAGE_ACTIONS: readonly AskAction[] = ['explain', 'usage', 'ask', 'copy']
 export const actionsAt = (el: Element | null, usage = false): readonly AskAction[] =>
@@ -159,7 +163,8 @@ export function Select() {
   return (
     <div className="pick-bar" data-wv-pick="" {...mark} style={style}>
       <AskPanel a={a} text={picked.text} usage={!!(picked.base && picked.source?.usage)} actions={picked.actions}
-        onHit={(h) => picked.source?.onHit?.(h)} hitLabel={picked.source?.hitLabel} />
+        onHit={(h) => picked.source?.onHit?.(h)} hitLabel={picked.source?.hitLabel}
+        onDiscuss={() => { startTalk({ quote: picked.text, where: picked.where }); window.getSelection()?.removeAllRanges(); close() }} />
     </div>
   )
 }

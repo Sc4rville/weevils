@@ -1,5 +1,6 @@
 import { defineMessages } from './index'
 import { secretBrand as secret } from '../../shared/setup.ts'
+import { secretFr } from '../../shared/secret-words.fr.ts'
 import { keySource } from '../../shared/key-sources.ts'
 
 // src/ui/setup.tsx: the buttons under weevboss's messages and the questions of the setup flows (bottom field).
@@ -76,17 +77,17 @@ export default defineMessages({
     step: (i: number, n: number) => `${i}/${n}`,
     secretNote: 'reste sur ta machine',
     keyChip: (name: string) => {
-      const { brand, token } = secret(name)
+      const { brand, w, m } = secretFr(name)
       // A sign-in by link (GitHub, npm): nothing to paste.
       if (keySource(name).login) return `connecter ${brand}`
-      return token ? `colle ton jeton ${brand}` : `colle ta clé ${brand}`
+      return `colle ${m ? 'ton' : 'ta'} ${w} ${brand}`
     },
     createKey: 'la créer ici',
     createPassword: 'le créer ici',
     paste: 'coller',
     q_key: (name: string) => {
-      const { brand, token } = secret(name)
-      return token ? `ton jeton ${brand}` : `ta clé ${brand}`
+      const { brand, w, m } = secretFr(name)
+      return `${m ? 'ton' : 'ta'} ${w} ${brand}`
     },
     p_key: 'colle la clé ici',
     cancel: 'annuler',
@@ -168,11 +169,11 @@ export default defineMessages({
     p_author_color: '#ff6b8a',
     step: (i: number, n: number) => `${i}/${n}`,
     secretNote: 'stays on your machine',
-    keyChip: (name: string) => (keySource(name).login ? `connect ${secret(name).brand}` : `paste your ${secret(name).brand} ${secret(name).token ? 'token' : 'key'}`),
+    keyChip: (name: string) => (keySource(name).login ? `connect ${secret(name).brand}` : `paste your ${secret(name).brand} ${secret(name).noun}`),
     createKey: 'create it here',
     createPassword: 'create it here',
     paste: 'paste',
-    q_key: (name: string) => `your ${secret(name).brand} ${secret(name).token ? 'token' : 'key'}`,
+    q_key: (name: string) => `your ${secret(name).brand} ${secret(name).noun}`,
     p_key: 'paste the key here',
     cancel: 'cancel',
     failed: 'didn’t go through, try again',

@@ -8,6 +8,12 @@ describe('where a key comes from', () => {
     expect(keySource('NPM_TOKEN')).toEqual({ login: 'npm' })
     expect(keySource('OPENAI_API_KEY')).toEqual({ create: 'https://platform.openai.com/api-keys' })
     expect(keySource('HF_TOKEN').create).toContain('huggingface.co/settings/tokens')
+    // Hosts and domains: Hetzner (hcloud's name too), Hostinger, and Spaceship's key and secret on one page.
+    expect(keySource('HCLOUD_TOKEN').create).toBe('https://console.hetzner.com/projects')
+    expect(keySource('HETZNER_API_TOKEN').create).toBe('https://console.hetzner.com/projects')
+    expect(keySource('HOSTINGER_API_TOKEN').create).toBe('https://hpanel.hostinger.com/profile/api')
+    expect(keySource('SPACESHIP_API_KEY').create).toBe('https://www.spaceship.com/application/api-manager/')
+    expect(keySource('SPACESHIP_API_SECRET')).toEqual(keySource('SPACESHIP_API_KEY'))
     // A provider weevils does not know: nothing invented, the field alone.
     expect(keySource('ACME_API_KEY')).toEqual({})
   })

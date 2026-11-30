@@ -16,6 +16,9 @@ export interface KeySource {
 /** GitHub's page for a token with the rights weevils uses already ticked: only when its sign-in by link failed. */
 const GITHUB_TOKEN_PAGE = 'https://github.com/settings/tokens/new?scopes=repo,read:org,workflow&description=weevils'
 
+/** Hetzner Cloud's project list: its API tokens live inside each project. */
+const HETZNER_TOKENS_PAGE = 'https://console.hetzner.com/projects'
+
 // By the name's prefix (« OPENAI » of OPENAI_API_KEY). Only pages that open on the key itself, never a home page.
 const SOURCES: Record<string, KeySource> = {
   GITHUB: { login: 'github', create: GITHUB_TOKEN_PAGE },
@@ -41,10 +44,17 @@ const SOURCES: Record<string, KeySource> = {
   STRIPE: { create: 'https://dashboard.stripe.com/apikeys' },
   VERCEL: { create: 'https://vercel.com/account/settings/tokens' },
   CLOUDFLARE: { create: 'https://dash.cloudflare.com/profile/api-tokens' },
+  // Hosts and domains, for the servers and the addresses sessions set up. Hetzner keeps its tokens per project: its
+  // project list is one tap from them (the project, then Security → API tokens), no page holds them all.
+  HCLOUD: { create: HETZNER_TOKENS_PAGE },
+  HETZNER: { create: HETZNER_TOKENS_PAGE },
+  HOSTINGER: { create: 'https://hpanel.hostinger.com/profile/api' },
+  // Spaceship gives a pair, a key and its secret (SPACESHIP_API_KEY, SPACESHIP_API_SECRET), made on the same page.
+  SPACESHIP: { create: 'https://www.spaceship.com/application/api-manager/' },
 }
 
-/** « OPENAI_API_KEY » → « OPENAI »: the provider a secret's name points to. */
-export const keyPrefix = (name: string): string => name.replace(/_(API_KEY|TOKEN)$/, '')
+/** « OPENAI_API_KEY » → « OPENAI », « SPACESHIP_API_SECRET » → « SPACESHIP »: the provider a secret's name points to. */
+export const keyPrefix = (name: string): string => name.replace(/_(API_KEY|API_TOKEN|API_SECRET|TOKEN)$/, '')
 
 /** How weevils gets this secret with the least to do: a sign-in link, the page that creates it, or nothing known. */
 export const keySource = (name: string): KeySource => SOURCES[keyPrefix(name)] ?? {}

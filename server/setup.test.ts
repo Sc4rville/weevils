@@ -455,8 +455,8 @@ describe('[[setup:key:NOM]] : un secret demandé par un agent', async () => {
     checkKey: async (_name, value) => (value === 'sk-refused-0123456789' ? 'refused' : value.startsWith('sk-checked') ? 'ok' : 'unknown'),
   })
   it('seulement des clés et des jetons, jamais un réglage de weevils', () => {
-    for (const ok of ['RUNPOD_API_KEY', 'STRIPE_API_KEY', 'HF_TOKEN', 'GITHUB_TOKEN']) expect(isSecretName(ok), ok).toBe(true)
-    for (const no of ['WEEVILS_MAIL_TOKEN', 'PATH', 'runpod_api_key', 'RUNPOD_KEY', 'LD_PRELOAD', 'X_API_KEY\nY', 'A'.repeat(60) + '_TOKEN']) expect(isSecretName(no), no).toBe(false)
+    for (const ok of ['RUNPOD_API_KEY', 'STRIPE_API_KEY', 'HF_TOKEN', 'GITHUB_TOKEN', 'SPACESHIP_API_SECRET']) expect(isSecretName(ok), ok).toBe(true)
+    for (const no of ['WEEVILS_MAIL_TOKEN', 'WEEVILS_X_API_SECRET', 'SPACESHIP_SECRET', 'PATH', 'runpod_api_key', 'RUNPOD_KEY', 'LD_PRELOAD', 'X_API_KEY\nY', 'A'.repeat(60) + '_TOKEN']) expect(isSecretName(no), no).toBe(false)
   })
   it('la valeur va dans la config, jamais dans le fil ni dans le journal ; le fil confirme', async () => {
     const logs: string[] = []

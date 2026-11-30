@@ -4,6 +4,7 @@
 import { defineMessages } from '../i18n.ts'
 import type { MachineInfo, SetupState } from '../setup.ts'
 import { secretBrand } from '../../shared/setup.ts'
+import { secretFr } from '../../shared/secret-words.fr.ts'
 import { copyLink, GMAIL_APP_PASSWORD } from '../../shared/key-sources.ts'
 
 /** The script behind a pasted line, readable before it runs: the curl line's address (…/api/join.sh). */
@@ -282,39 +283,36 @@ export default defineMessages({
     installDone: 'Déjà installé :',
     installLogins: 'Puis les connexions : propose la puce [[setup:claude]], [[setup:github]] ou [[setup:codex]], jamais une commande.',
     keySaved: (name: string) => {
-      const { brand, token } = secretBrand(name)
-      return token
-        ? `Jeton ${brand} enregistré sur cette machine (jamais affiché). L’agent qui l’a demandé peut s’en servir.`
-        : `Clé ${brand} enregistrée sur cette machine (jamais affichée). L’agent qui l’a demandée peut s’en servir.`
+      const { brand, w, m } = secretFr(name)
+      const e = m ? '' : 'e'
+      return `${w[0].toUpperCase() + w.slice(1)} ${brand} enregistré${e} sur cette machine (jamais affiché${e}). L’agent qui l’a demandé${e} peut s’en servir.`
     },
     /** Ce que l'utilisateur a « dit » dans le fil en collant le secret : la marque, jamais le nom de variable. */
     keyTyped: (name: string) => {
-      const { brand, token } = secretBrand(name)
-      return `${token ? `mon jeton ${brand}` : `ma clé ${brand}`} : ••••`
+      const { brand, w, m } = secretFr(name)
+      return `${m ? 'mon' : 'ma'} ${w} ${brand} : ••••`
     },
     keyChecked: (name: string) => {
-      const { brand, token } = secretBrand(name)
-      return token
-        ? `Jeton ${brand} enregistré sur cette machine et vérifié : ${brand} l’accepte. L’agent qui l’a demandé peut s’en servir.`
-        : `Clé ${brand} enregistrée sur cette machine et vérifiée : ${brand} l’accepte. L’agent qui l’a demandée peut s’en servir.`
+      const { brand, w, m } = secretFr(name)
+      const e = m ? '' : 'e'
+      return `${w[0].toUpperCase() + w.slice(1)} ${brand} enregistré${e} sur cette machine et vérifié${e} : ${brand} l’accepte. L’agent qui l’a demandé${e} peut s’en servir.`
     },
     /** Trouvé sur la machine : rien n'a été demandé. */
     keyFound: (name: string, from: 'shell' | 'tool') => {
-      const { brand, token } = secretBrand(name)
-      const where = from === 'shell' ? 'dans les réglages de son terminal' : `là où l’outil ${brand} ${token ? 'le' : 'la'} garde`
-      return token
-        ? `J’ai trouvé ton jeton ${brand} sur cette machine (${where}) : rien à coller, il est prêt à servir.`
-        : `J’ai trouvé ta clé ${brand} sur cette machine (${where}) : rien à coller, elle est prête à servir.`
+      const { brand, w, m } = secretFr(name)
+      const where = from === 'shell' ? 'dans les réglages de son terminal' : `là où l’outil ${brand} ${m ? 'le' : 'la'} garde`
+      return `J’ai trouvé ${m ? 'ton' : 'ta'} ${w} ${brand} sur cette machine (${where}) : rien à coller, ${m ? 'il est prêt' : 'elle est prête'} à servir.`
     },
     keyRefused: (name: string) => {
-      const { brand, token } = secretBrand(name)
-      return token ? `${brand} refuse ce jeton : vérifie que tu as copié le bon` : `${brand} refuse cette clé : vérifie que tu as copié la bonne`
+      const { brand, w, m } = secretFr(name)
+      return `${brand} refuse ${m ? 'ce' : 'cette'} ${w} : vérifie que tu as copié ${m ? 'le bon' : 'la bonne'}`
     },
     /** Un agent a besoin d'un secret introuvable sur la machine : la page qui le crée, puis le champ masqué. */
     keyAsk: (name: string, link?: string) => {
-      const { brand, token } = secretBrand(name)
-      const what = token ? `ton jeton ${brand}` : `ta clé ${brand}`
-      return link ? `Il me faut ${what} : [crée-${token ? 'le' : 'la'} sur la page ${brand}](${link}), copie-${token ? 'le' : 'la'}, puis [[setup:key:${name}]]` : `Il me faut ${what} : [[setup:key:${name}]]`
+      const { brand, w, m } = secretFr(name)
+      const what = `${m ? 'ton' : 'ta'} ${w} ${brand}`
+      const it = m ? 'le' : 'la'
+      return link ? `Il me faut ${what} : [crée-${it} sur la page ${brand}](${link}), copie-${it}, puis [[setup:key:${name}]]` : `Il me faut ${what} : [[setup:key:${name}]]`
     },
     badSecret: 'clé ou valeur refusée',
     installNoSudo: 'Pas de sudo ici : ces commandes s’installent dans le dossier de l’utilisateur.',
@@ -571,29 +569,29 @@ export default defineMessages({
     installDone: 'Already installed:',
     installLogins: 'Then the sign-ins: offer the chip [[setup:claude]], [[setup:github]] or [[setup:codex]], never a command.',
     keySaved: (name: string) => {
-      const { brand, token } = secretBrand(name)
-      return `${brand} ${token ? 'token' : 'key'} saved on this machine (never shown). The agent that asked for it can use it.`
+      const { brand, noun } = secretBrand(name)
+      return `${brand} ${noun} saved on this machine (never shown). The agent that asked for it can use it.`
     },
     keyTyped: (name: string) => {
-      const { brand, token } = secretBrand(name)
-      return `my ${brand} ${token ? 'token' : 'key'}: ••••`
+      const { brand, noun } = secretBrand(name)
+      return `my ${brand} ${noun}: ••••`
     },
     keyChecked: (name: string) => {
-      const { brand, token } = secretBrand(name)
-      return `${brand} ${token ? 'token' : 'key'} saved on this machine and checked: ${brand} accepts it. The agent that asked for it can use it.`
+      const { brand, noun } = secretBrand(name)
+      return `${brand} ${noun} saved on this machine and checked: ${brand} accepts it. The agent that asked for it can use it.`
     },
     keyFound: (name: string, from: 'shell' | 'tool') => {
-      const { brand, token } = secretBrand(name)
+      const { brand, noun } = secretBrand(name)
       const where = from === 'shell' ? 'in its terminal settings' : `where the ${brand} tool keeps it`
-      return `I found your ${brand} ${token ? 'token' : 'key'} on this machine (${where}): nothing to paste, it is ready to use.`
+      return `I found your ${brand} ${noun} on this machine (${where}): nothing to paste, it is ready to use.`
     },
     keyRefused: (name: string) => {
-      const { brand, token } = secretBrand(name)
-      return `${brand} rejects this ${token ? 'token' : 'key'}: check you copied the right one`
+      const { brand, noun } = secretBrand(name)
+      return `${brand} rejects this ${noun}: check you copied the right one`
     },
     keyAsk: (name: string, link?: string) => {
-      const { brand, token } = secretBrand(name)
-      const what = `your ${brand} ${token ? 'token' : 'key'}`
+      const { brand, noun } = secretBrand(name)
+      const what = `your ${brand} ${noun}`
       return link ? `I need ${what}: [create it on ${brand}’s page](${link}), copy it, then [[setup:key:${name}]]` : `I need ${what}: [[setup:key:${name}]]`
     },
     badSecret: 'key or value refused',

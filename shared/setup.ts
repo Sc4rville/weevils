@@ -1,5 +1,5 @@
 import { withoutWinMarks } from './wins.ts'
-import { GMAIL_APP_PASSWORD, keySource } from './key-sources.ts'
+import { GMAIL_APP_PASSWORD, keyPrefix, keySource } from './key-sources.ts'
 // Accueil et branchements par weevboss : le contrat entre weevilsd (server/setup.ts) et l'app (src/ui/setup.tsx).
 //
 // weevboss accueille et guide dans son propre fil. Ses messages (ceux du modèle comme ceux que weevilsd écrit en son
@@ -108,17 +108,19 @@ export const SECRET_KEYS: ReadonlySet<string> = new Set(['DEVIL_API_KEY', 'OPENA
 /** « [[setup:key:RUNPOD_API_KEY]] » : un agent demande un secret à l'utilisateur. Un champ masqué s'ouvre ; la valeur va
  * droit dans ~/.config/weevils/env, jamais dans le fil, le modèle ou les journaux. */
 export const KEY_CHIP = /\[\[setup:key:([A-Z][A-Z0-9_]{1,63})\]\]/g
-// « OPENAI_API_KEY » → the brand (« OpenAI ») and whether it is a key or a token: never the raw variable name on screen.
-const BRANDS: Record<string, string> = { OPENAI: 'OpenAI', GITHUB: 'GitHub', GH: 'GitHub', HF: 'Hugging Face', HUGGINGFACE: 'Hugging Face', ANTHROPIC: 'Anthropic', CARTESIA: 'Cartesia', ELEVENLABS: 'ElevenLabs', OPENROUTER: 'OpenRouter', GEMINI: 'Gemini', GOOGLE: 'Google', MISTRAL: 'Mistral', GROQ: 'Groq', DEEPSEEK: 'DeepSeek', REPLICATE: 'Replicate', STRIPE: 'Stripe', VERCEL: 'Vercel', CLOUDFLARE: 'Cloudflare', NPM: 'npm', RUNPOD: 'RunPod', FAL: 'fal', XAI: 'xAI', VAST: 'Vast.ai' }
-export const secretBrand = (name: string): { brand: string; token: boolean } => {
-  const token = /_TOKEN$/.test(name)
-  const prefix = name.replace(/_(API_KEY|TOKEN)$/, '')
+// « OPENAI_API_KEY » → the brand (« OpenAI ») and what it is, a key, a token or a secret (Spaceship's second half): never
+// the raw variable name on screen.
+const BRANDS: Record<string, string> = { OPENAI: 'OpenAI', GITHUB: 'GitHub', GH: 'GitHub', HF: 'Hugging Face', HUGGINGFACE: 'Hugging Face', ANTHROPIC: 'Anthropic', CARTESIA: 'Cartesia', ELEVENLABS: 'ElevenLabs', OPENROUTER: 'OpenRouter', GEMINI: 'Gemini', GOOGLE: 'Google', MISTRAL: 'Mistral', GROQ: 'Groq', DEEPSEEK: 'DeepSeek', REPLICATE: 'Replicate', STRIPE: 'Stripe', VERCEL: 'Vercel', CLOUDFLARE: 'Cloudflare', NPM: 'npm', RUNPOD: 'RunPod', FAL: 'fal', XAI: 'xAI', VAST: 'Vast.ai', HCLOUD: 'Hetzner', HETZNER: 'Hetzner', HOSTINGER: 'Hostinger', SPACESHIP: 'Spaceship' }
+export type SecretNoun = 'key' | 'token' | 'secret'
+export const secretBrand = (name: string): { brand: string; noun: SecretNoun } => {
+  const noun: SecretNoun = /_API_SECRET$/.test(name) ? 'secret' : /_TOKEN$/.test(name) ? 'token' : 'key'
+  const prefix = keyPrefix(name)
   const brand = BRANDS[prefix] ?? prefix.split('_').filter(Boolean).map((w) => BRANDS[w] ?? w[0] + w.slice(1).toLowerCase()).join(' ')
-  return { brand, token }
+  return { brand, noun }
 }
 
-/** Seulement des clés et des jetons (…_API_KEY, …_TOKEN), jamais un réglage de weevils lui-même. */
-export const isSecretName = (s: unknown): s is string => typeof s === 'string' && s.length <= 64 && /^[A-Z][A-Z0-9_]*_(API_KEY|TOKEN)$/.test(s) && !s.startsWith('WEEVILS_')
+/** Seulement des clés, des jetons et des secrets d'API (…_API_KEY, …_TOKEN, …_API_SECRET), jamais un réglage de weevils lui-même. */
+export const isSecretName = (s: unknown): s is string => typeof s === 'string' && s.length <= 64 && /^[A-Z][A-Z0-9_]*_(API_KEY|API_SECRET|TOKEN)$/.test(s) && !s.startsWith('WEEVILS_')
 
 /** L'appareil d'où l'app est ouverte : l'accueil s'y adapte (QR sur ordinateur, écran d'accueil sur téléphone). */
 export interface Device {

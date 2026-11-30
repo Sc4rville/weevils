@@ -64,7 +64,13 @@ it('a requested secret is named by its brand, never by its variable, and still o
   // A provider that signs in by a link is never « paste ».
   expect(chipLabel('key:GITHUB_TOKEN')).toBe('connect GitHub')
   expect(chipLabel('key:NPM_TOKEN')).toBe('connect npm')
+  // Hosts and domains, by their brand; Spaceship's second half is its secret.
+  expect(chipLabel('key:HCLOUD_TOKEN')).toBe('paste your Hetzner token')
+  expect(chipLabel('key:HOSTINGER_API_TOKEN')).toBe('paste your Hostinger token')
+  expect(chipLabel('key:SPACESHIP_API_KEY')).toBe('paste your Spaceship key')
+  expect(chipLabel('key:SPACESHIP_API_SECRET')).toBe('paste your Spaceship secret')
   setLang('fr')
+  expect(chipLabel('key:SPACESHIP_API_SECRET')).toBe('colle ton secret Spaceship')
   expect(chipLabel('key:GITHUB_TOKEN')).toBe('connecter GitHub')
   expect(chipLabel('key:HF_TOKEN')).toBe('colle ton jeton Hugging Face')
   expect(chipLabel('key:OPENAI_API_KEY')).toBe('colle ta clé OpenAI')

@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { checkKey, findKey, shellValue } from './key-sources.ts'
+import { checkKey, findKey, hcloudToken, shellValue } from './key-sources.ts'
 
 const home = () => fs.mkdtempSync(path.join(os.tmpdir(), 'keys-'))
 const put = (dir: string, file: string, text: string) => {
@@ -43,6 +43,16 @@ describe('a key already on the machine', () => {
     put(h, '.config/vastai/vast_api_key', 'vast0123456789abcdef\n') // gitleaks:allow a fake for the test
     expect(findKey('VAST_API_KEY', h, {})).toEqual({ value: 'vast0123456789abcdef', from: 'tool' })
     expect(findKey('OPENAI_API_KEY', h, {})).toEqual({ value: 'sk-0123456789abcdef', from: 'tool' })
+  })
+  it('Hetzner: the token of hcloud’s active context, under either name', () => {
+    const toml = 'active_context = "prod"\n\n[[contexts]]\n  name = "dev"\n  token = "dev0123456789abcdef"\n\n[[contexts]]\n  name = "prod"\n  token = "prod0123456789abcdef"\n' // gitleaks:allow fakes
+    expect(hcloudToken(toml)).toBe('prod0123456789abcdef')
+    expect(hcloudToken('[[contexts]]\n  name = "only"\n  token = "only0123456789abcdef"\n')).toBe('only0123456789abcdef') // gitleaks:allow a fake
+    expect(hcloudToken('active_context = "gone"\n[[contexts]]\n name = "a"\n token = "a0123456789abcdef"\n[[contexts]]\n name = "b"\n token = "b0123456789abcdef"\n')).toBe('') // gitleaks:allow fakes
+    const h = home()
+    put(h, '.config/hcloud/cli.toml', toml)
+    expect(findKey('HCLOUD_TOKEN', h, {})).toEqual({ value: 'prod0123456789abcdef', from: 'tool' })
+    expect(findKey('HETZNER_API_TOKEN', h, {})).toEqual({ value: 'prod0123456789abcdef', from: 'tool' })
   })
   it('a ChatGPT subscription in Codex is not a key, and a stub is not one either', () => {
     const h = home()

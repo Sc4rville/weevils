@@ -40,6 +40,14 @@ export function shellValue(text: string, name: string): string {
   return out
 }
 
+/** hcloud's cli.toml: `active_context = "x"`, then `[[contexts]]` blocks of `name = "…"` and `token = "…"`. */
+export function hcloudToken(toml: string): string {
+  const active = /^\s*active_context\s*=\s*"([^"]*)"/m.exec(toml)?.[1]
+  const contexts = toml.split(/^\s*\[\[contexts\]\]\s*$/m).slice(1)
+  const pick = contexts.find((c) => /^\s*name\s*=\s*"([^"]*)"/m.exec(c)?.[1] === active) ?? (contexts.length === 1 ? contexts[0] : '')
+  return /^\s*token\s*=\s*"([^"]+)"/m.exec(pick ?? '')?.[1] ?? ''
+}
+
 /** What a provider's own tool keeps on this machine after its sign-in, by the name's prefix. */
 const TOOL_STORES: Record<string, (home: string, env: NodeJS.ProcessEnv) => string> = {
   // npm's web sign-in writes its token there (« weevils setup npm »).
@@ -57,6 +65,9 @@ const TOOL_STORES: Record<string, (home: string, env: NodeJS.ProcessEnv) => stri
       return ''
     }
   },
+  // The hcloud tool keeps a token per context, in its TOML: the active one's.
+  HCLOUD: (home, env) => hcloudToken(read(env.HCLOUD_CONFIG || path.join(home, '.config', 'hcloud', 'cli.toml'))),
+  HETZNER: (home, env) => TOOL_STORES.HCLOUD(home, env),
   VERCEL: (home) => {
     try {
       const j = JSON.parse(read(path.join(home, '.local', 'share', 'com.vercel.cli', 'auth.json')) || '{}') as { token?: unknown }
@@ -102,6 +113,10 @@ const PROBES: Record<string, Probe> = {
   GH: { url: 'https://api.github.com/user', headers: (v) => ({ ...bearer(v), 'user-agent': 'weevils' }) },
   NPM: { url: 'https://registry.npmjs.org/-/whoami', headers: bearer },
   STRIPE: { url: 'https://api.stripe.com/v1/balance', headers: bearer },
+  HCLOUD: { url: 'https://api.hetzner.cloud/v1/servers?per_page=1', headers: bearer },
+  HETZNER: { url: 'https://api.hetzner.cloud/v1/servers?per_page=1', headers: bearer },
+  HOSTINGER: { url: 'https://developers.hostinger.com/api/vps/v1/virtual-machines', headers: (v) => ({ ...bearer(v), accept: 'application/json' }) },
+  // Spaceship answers only to its key and its secret together: one half alone can't be checked.
 }
 
 /** 'ok': the provider accepts it · 'refused': it says no · 'unknown': no way to ask (no check for it, no network). */

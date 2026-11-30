@@ -21,11 +21,11 @@
   },
   "dependencies": {
     "modern-screenshot": "^4.7.0",
-    "motion": "^14.10.1",
+    "motion": "^14.14.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "web-push": "^4.0.0",
-    "ws": "^8.22.2"
+    "ws": "^8.23.1"
   },
   "devDependencies": {
     "@resvg/resvg-js": "^2.6.2",

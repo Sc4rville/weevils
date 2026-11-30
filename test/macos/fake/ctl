@@ -7,7 +7,8 @@
 #   ctl keychain on|off          the Keychain holds Claude Code's login, or not (default)
 #   ctl battery on|off           a MacBook (default) or a desktop Mac
 #   ctl clt on|off               Command Line Tools installed (default) or not (git and python3 are failing stubs)
-#   ctl xcode license|accepted   Xcode (the full app) is the developer folder, its license waiting or accepted
+#   ctl xcode license|accepted|missing   an Xcode app is the developer folder: its license waiting, accepted, or the
+#                                app gone or half installed
 #   ctl lan-ip <address>         the Mac's address on the home network (default 192.168.1.42)
 set -euo pipefail
 state=/var/fakemac
@@ -25,7 +26,9 @@ case "${1:-}" in
   keychain) flag keychain-claude "${2:-}" on ;;
   battery) flag no-battery "${2:-}" off ;;
   clt) flag no-clt "${2:-}" off ;;
-  xcode) : >"$state/xcode"; chmod 666 "$state/xcode"; flag xcode-license "${2:-}" license ;;
+  xcode)
+    echo /Applications/Xcode.app/Contents/Developer >"$state/devdir"
+    flag xcode-license "${2:-}" license; flag xcode-missing "${2:-}" missing ;;
   lan-ip) echo "${2:?address}" >"$state/lan-ip" ;;
-  *) /opt/real/bin/sed -n '2,12p' "$0" | /opt/real/bin/sed 's/^# \{0,1\}//'; exit 2 ;;
+  *) /opt/real/bin/sed -n '2,13p' "$0" | /opt/real/bin/sed 's/^# \{0,1\}//'; exit 2 ;;
 esac

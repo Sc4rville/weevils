@@ -4,13 +4,16 @@ A short summary of what changed after the first working version.
 
 ## 2026-11-30
 
-### Macs with Xcode whose license was never accepted
-- On such a Mac Apple's git refuses to run, and the install stopped with « could not unpack weevils ». The computer
-  line and the installer now notice it before anything runs git or Homebrew, and accept the license for you
-  (`sudo xcodebuild -license accept`), with the password asked once for both Homebrew and the license, saying so in
-  one line. When that can't be done, they stop with the one command to run, then the same line again; an agent
-  without sudo gets `needs_sudo` (`needs=Xcode license`). Apple's git and python3 count as present only when they
-  really run.
+### Macs where Apple's git can't run
+- On a Mac whose developer tools point to an Xcode app that is gone, half installed or whose license was never
+  accepted, Apple's git refuses to run (Homebrew's installer gets by with the real git inside that folder, so it went
+  through), and the install stopped with « could not unpack weevils ». The computer line and the installer now check
+  it before anything runs git or Homebrew, and fix it for you, the password asked once for Homebrew and this: a real
+  Xcode app gets its license accepted (`sudo xcodebuild -license accept`); anything else, or if that was not enough,
+  the Command Line Tools become the active folder (`sudo xcode-select --switch`), installed first without a dialog
+  when missing (as Homebrew's installer does). Each step said in one line. When it can't be done, they stop with the
+  command(s) to run, then the same line again; an agent without sudo gets `needs_sudo` (`needs=Apple developer
+  tools`). Apple's git and python3 count as present only when they really run.
 - A failed unpack says git's own words, and leaves no half-made folder for the next run. The password keep-alive no
   longer prints « Terminated: 15 » when Homebrew is done.
 

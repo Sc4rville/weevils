@@ -1,7 +1,12 @@
 #!/bin/bash
-# xcodebuild of the fake Mac: only its license (check, accept as root).
+# xcodebuild of the fake Mac: only its license (check, accept as root), and only with an Xcode app that runs.
 # (root can't append to the person's calls.log in this sticky folder: its own file instead.)
 echo "xcodebuild $* (uid $(id -u))" >>"/var/fakemac/calls$( [ "$(id -u)" != 0 ] || echo .root).log"
+dev=$(xcode-select -p 2>/dev/null) || dev=''
+case "$dev" in
+  '' | /Library/Developer/CommandLineTools) echo "xcode-select: error: tool 'xcodebuild' requires Xcode, but active developer directory '$dev' is a command line tools instance" >&2; exit 1 ;;
+esac
+[ ! -e /var/fakemac/xcode-missing ] || { echo "xcrun: error: invalid active developer path ($dev)" >&2; exit 1; }
 case "$*" in
   '-license check') [ ! -e /var/fakemac/xcode-license ] ;;
   '-license accept')

@@ -1,0 +1,16 @@
+#!/bin/bash
+# softwareupdate of the fake Mac: lists the Command Line Tools while they are missing (and the on-demand file of
+# Homebrew's method is there), installs them as root.
+echo "softwareupdate $* (uid $(id -u))" >>"/var/fakemac/calls$( [ "$(id -u)" != 0 ] || echo .root).log"
+case "${1:-}" in
+  -l)
+    echo "Software Update Tool"; echo; echo "Finding available software"
+    if [ -e /var/fakemac/no-clt ] && [ -e /tmp/.com.apple.dt.CommandLineTools.installondemand.in-progress ]; then
+      printf 'Software Update found the following new or updated software:\n* Label: Command Line Tools for Xcode-16.2\n\tTitle: Command Line Tools for Xcode, Version: 16.2, Size: 751747KiB, Recommended: YES,\n'
+    else echo "No new software available."; fi ;;
+  -i)
+    [ "$(id -u)" = 0 ] || { echo "softwareupdate: must be run as root" >&2; exit 1; }
+    [ "${2:-}" = "Command Line Tools for Xcode-16.2" ] || exit 1
+    rm -f /var/fakemac/no-clt ;;
+  *) exit 1 ;;
+esac

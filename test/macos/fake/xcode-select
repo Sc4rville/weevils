@@ -1,14 +1,19 @@
 #!/bin/bash
-# xcode-select of the fake Mac: the Command Line Tools are installed unless /var/fakemac/no-clt exists (ctl clt off);
-# Xcode (the full app) is the developer folder with /var/fakemac/xcode (ctl xcode).
-echo "xcode-select $*" >>/var/fakemac/calls.log
+# xcode-select of the fake Mac. The active developer folder: /var/fakemac/devdir when set (ctl xcode: an Xcode app),
+# else the Command Line Tools, installed unless /var/fakemac/no-clt exists (ctl clt off).
+echo "xcode-select $*" >>/var/fakemac/calls$( [ "$(id -u)" != 0 ] || echo .root).log
+clt=/Library/Developer/CommandLineTools
 case "${1:-}" in
   -p | --print-path)
-    if [ -e /var/fakemac/no-clt ]; then
+    if [ -s /var/fakemac/devdir ]; then cat /var/fakemac/devdir
+    elif [ -e /var/fakemac/no-clt ]; then
       echo "xcode-select: error: unable to get active developer directory, use \`sudo xcode-select --switch path/to/Xcode.app\` to set one (or see \`man xcode-select\`)" >&2
       exit 2
-    fi
-    if [ -e /var/fakemac/xcode ]; then echo /Applications/Xcode.app/Contents/Developer; else echo /Library/Developer/CommandLineTools; fi ;;
+    else echo "$clt"; fi ;;
+  -s | --switch)
+    [ "$(id -u)" = 0 ] || { echo "xcode-select: error: --switch must be run as root (e.g. \`sudo xcode-select --switch <xcode_path>\`)." >&2; exit 1; }
+    if [ "${2:-}" = "$clt" ] && [ ! -e /var/fakemac/no-clt ]; then rm -f /var/fakemac/devdir
+    else echo "xcode-select: error: invalid developer directory '${2:-}'" >&2; exit 1; fi ;;
   --install) echo "xcode-select: note: install requested for command line developer tools" ;;
   *) echo "fake xcode-select: '${1:-}' is not emulated" >&2; exit 65 ;;
 esac

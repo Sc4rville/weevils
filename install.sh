@@ -295,12 +295,18 @@ EN_brew_hint="install Homebrew first (https://brew.sh), then run this again:"
 FR_brew_hint="installe d'abord Homebrew (https://brew.sh), puis relance :"
 EN_brew_failed="Homebrew did not install (it needs an administrator account on this Mac)."
 FR_brew_failed="Homebrew ne s'est pas installé (il faut un compte administrateur sur ce Mac)."
-EN_xcode_accept="Xcode is on this Mac but its license was never accepted, and git needs it: accepting it for you."
-FR_xcode_accept="Xcode est sur ce Mac mais sa licence n'a jamais été acceptée, et git en a besoin : je l'accepte pour toi."
-EN_xcode_pw="Xcode is on this Mac but its license was never accepted, and git needs it. weevils accepts it for you: type your Mac password once (nothing shows while you type)."
-FR_xcode_pw="Xcode est sur ce Mac mais sa licence n'a jamais été acceptée, et git en a besoin. weevils l'accepte pour toi : tape une fois le mot de passe du Mac (rien ne s'affiche quand tu tapes)."
-EN_xcode_fix="Xcode's license is not accepted on this Mac yet, and git needs it. Run this once in the Terminal app (it asks for your Mac password), then run the same line again: sudo xcodebuild -license accept"
-FR_xcode_fix="la licence de Xcode n'est pas encore acceptée sur ce Mac, et git en a besoin. Lance ceci une fois dans l'app Terminal (il demande le mot de passe du Mac), puis relance la même ligne : sudo xcodebuild -license accept"
+EN_xcode_accept="Xcode's license was never accepted on this Mac, and git needs it: accepting it for you."
+FR_xcode_accept="la licence de Xcode n'a jamais été acceptée sur ce Mac, et git en a besoin : je l'accepte pour toi."
+EN_dev_pw="git can't run on this Mac yet: Apple's developer tools need a quick fix. weevils makes it for you: type your Mac password once (nothing shows while you type)."
+FR_dev_pw="git ne peut pas encore tourner sur ce Mac : les outils de développement d'Apple ont besoin d'un petit réglage. weevils s'en charge : tape une fois le mot de passe du Mac (rien ne s'affiche quand tu tapes)."
+EN_dev_clt="Apple's developer tools point to an Xcode that can't run here: switching them to the Command Line Tools."
+FR_dev_clt="les outils de développement d'Apple pointent vers un Xcode qui ne peut pas tourner ici : je passe aux Command Line Tools."
+EN_clt_install="installing Apple's Command Line Tools (git comes with them; this can take several minutes)."
+FR_clt_install="j'installe les Command Line Tools d'Apple (git vient avec ; ça peut prendre plusieurs minutes)."
+EN_xcode_fix="git can't run on this Mac yet: Xcode's license was never accepted. Run this once in the Terminal app (it asks for your Mac password), then run the same line again: sudo xcodebuild -license accept"
+FR_xcode_fix="git ne peut pas encore tourner sur ce Mac : la licence de Xcode n'a jamais été acceptée. Lance ceci une fois dans l'app Terminal (il demande le mot de passe du Mac), puis relance la même ligne : sudo xcodebuild -license accept"
+EN_dev_fix="git can't run on this Mac yet: Apple's developer tools point to an Xcode that can't run. Run this once in the Terminal app: xcode-select --install, and once Apple's installer is done: sudo xcode-select --switch /Library/Developer/CommandLineTools (it asks for your Mac password). Then run the same line again."
+FR_dev_fix="git ne peut pas encore tourner sur ce Mac : les outils de développement d'Apple pointent vers un Xcode qui ne peut pas tourner. Lance ceci une fois dans l'app Terminal : xcode-select --install, puis, une fois l'installateur d'Apple fini : sudo xcode-select --switch /Library/Developer/CommandLineTools (il demande le mot de passe du Mac). Relance ensuite la même ligne."
 EN_mac_intel="Homebrew no longer installs on Intel Macs, and some tools weevils needs are missing here. Install them with MacPorts (https://www.macports.org) or an existing Homebrew (git and python3 also come with Apple's developer tools: xcode-select --install), then run me again. Missing:"
 FR_mac_intel="Homebrew ne s'installe plus sur les Mac Intel, et il manque ici des outils dont weevils a besoin. Installe-les avec MacPorts (https://www.macports.org) ou un Homebrew déjà présent (git et python3 viennent aussi avec les outils de développement d'Apple : xcode-select --install), puis relance-moi. Il manque :"
 EN_mac_bg="no desktop session on this Mac (installed over SSH?): weevils runs in the background until the next restart. Log in on the Mac's screen and run this installer again: launchd then starts it at every login."
@@ -515,26 +521,56 @@ have() {
   [ "$OS" = Darwin ] || return 0
   case "$p" in /usr/bin/git | /usr/bin/python3) xcode-select -p >/dev/null 2>&1 && "$p" --version >/dev/null 2>&1 ;; esac
 }
-# Xcode (the full app) is the Mac's developer folder and its license was never accepted: Apple's git, clang and
-# python3 refuse to run until it is, and so does Homebrew. Asked only when a developer folder is set (otherwise xcrun
-# would open the Command Line Tools dialog), the way Homebrew itself checks it.
-xcode_license_pending() {
-  local out
-  xcode-select -p >/dev/null 2>&1 || return 1
-  out=$(xcrun --find clang 2>&1) && return 1
-  case $out in *license*) return 0 ;; esac
-  return 1
+# Apple's developer tools: /usr/bin/git, clang and python3 run them from the folder xcode-select points to.
+# dev_state: none (no folder: those commands are stubs that open a dialog, never run them), ok, license (an Xcode app
+# whose license was never accepted), broken (a folder that can't run them: an Xcode moved, deleted or half installed,
+# or any other refusal). Homebrew's installer gets by with the real git inside that folder, never /usr/bin/git: it
+# installs fine there, and then git, weevils and its agents can't run.
+CLT=/Library/Developer/CommandLineTools
+dev_state() {
+  local p out
+  p=$(xcode-select -p 2>/dev/null) || { echo none; return; }
+  out=$(xcrun git --version 2>&1) && { echo ok; return; }
+  case "$p:$out" in *.app/Contents/Developer:*license*) echo license ;; *) echo broken ;; esac
 }
-# Accepts it for the person (root once: sudo without a password, or their password typed in a terminal). An agent
-# without sudo gets needs_sudo, like Homebrew; anything else that leaves it pending stops with the one command to run.
-xcode_license() {
-  xcode_license_pending || return 0
-  if sudo -n true 2>/dev/null; then info "$(t xcode_accept)"
-  elif [ "$AGENT" = 1 ]; then no_root "Xcode license"
-  elif { : </dev/tty; } 2>/dev/null; then info "$(t xcode_pw)"; sudo -v </dev/tty || true
+# Apple's Command Line Tools without a dialog, the way Homebrew's installer brings them (sudo already allowed).
+clt_install() {
+  local ph=/tmp/.com.apple.dt.CommandLineTools.installondemand.in-progress label
+  sudo -n touch "$ph" 2>/dev/null || return 0
+  label=$(softwareupdate -l 2>/dev/null | grep -B 1 -E 'Command Line Tools' | awk -F'*' '/^ *\*/ {print $2}' | sed -e 's/^ *Label: //' -e 's/^ *//' | tail -n1 || true)
+  [ -z "$label" ] || quiet sudo -n softwareupdate -i "$label" || true
+  sudo -n rm -f "$ph" 2>/dev/null || true
+}
+# Makes them run, before anything runs git or Homebrew (root once: sudo without a password, or the person's password
+# typed in a terminal; an agent without sudo gets needs_sudo, like Homebrew). An Xcode app gets its license accepted;
+# anything else, or when that was not enough, the folder becomes the Command Line Tools, installed first when missing.
+# Still not running: stops with the command(s) to run.
+mac_devtools() {
+  local st; st=$(dev_state)
+  [ "$st" = license ] || [ "$st" = broken ] || return 0
+  if sudo -n true 2>/dev/null; then :
+  elif [ "$AGENT" = 1 ]; then no_root "Apple developer tools"
+  elif { : </dev/tty; } 2>/dev/null; then info "$(t dev_pw)"; sudo -v </dev/tty || true
   fi
-  quiet sudo -n xcodebuild -license accept || true
-  ! xcode_license_pending || die "$(t xcode_fix)"
+  if sudo -n true 2>/dev/null; then
+    if [ "$st" = license ]; then
+      info "$(t xcode_accept)"
+      quiet sudo -n xcodebuild -license accept || true
+      st=$(dev_state)
+    fi
+    if [ "$st" != ok ]; then
+      info "$(t dev_clt)"
+      if ! quiet sudo -n xcode-select --switch "$CLT"; then
+        info "$(t clt_install)"
+        clt_install
+        quiet sudo -n xcode-select --switch "$CLT" || true
+      fi
+      st=$(dev_state)
+    fi
+  fi
+  [ "$st" != ok ] || return 0
+  [ "$st" != license ] || die "$(t xcode_fix)"
+  die "$(t dev_fix)"
 }
 # Homebrew's official installer. In a terminal it asks for the Mac password itself; run by an agent it needs sudo
 # without a password (otherwise: needs_sudo, and the person runs the same install once in a terminal).
@@ -694,8 +730,8 @@ check_system() {
   fi
   # --domain sets up Caddy in /etc: without sudo, stop here, before anything is written.
   [ -z "$DOMAIN" ] || [ -n "$SECONDARY" ] || [ "$SUDO" != none ] || no_root caddy
-  # Before anything runs Apple's git or Homebrew: both refuse while Xcode's license waits.
-  [ "$OS" != Darwin ] || xcode_license
+  # Before anything runs Apple's git or Homebrew: both refuse while Apple's developer tools can't run.
+  [ "$OS" != Darwin ] || mac_devtools
   if [ "$OS" = Darwin ]; then
     # Homebrew brings what is missing on a Mac, as the person (no sudo); its folder goes first in the PATH for this
     # run. A Mac that already has every tool (MacPorts, nix…) needs no Homebrew. Homebrew's own installer only runs

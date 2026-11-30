@@ -1,13 +1,20 @@
 #!/bin/bash
-# xcrun of the fake Mac: finds a developer tool, refuses while Xcode's license waits (ctl xcode license).
-echo "xcrun $*" >>/var/fakemac/calls.log
-if [ -e /var/fakemac/no-clt ] && [ ! -e /var/fakemac/xcode ]; then
-  echo "xcrun: error: invalid active developer path (/Library/Developer/CommandLineTools), missing xcrun at: /Library/Developer/CommandLineTools/usr/bin/xcrun" >&2
-  exit 1
-fi
-if [ -e /var/fakemac/xcode-license ]; then
-  echo "You have not agreed to the Xcode license agreements. Please run 'sudo xcodebuild -license' from within a Terminal window to review and agree to the Xcode and Apple SDKs license." >&2
-  exit 69
-fi
-[ "${1:-}" = --find ] && { echo "/usr/bin/${2:-}"; exit 0; }
-echo "fake xcrun: '$*' is not emulated" >&2; exit 65
+# xcrun of the fake Mac: runs or finds a developer tool in the active folder (see xcode-select). An Xcode app there
+# may be gone or half installed (ctl xcode missing), or its license never accepted (ctl xcode license).
+dev=$(xcode-select -p 2>/dev/null) || dev=''
+invalid() { echo "xcrun: error: invalid active developer path ($dev), missing xcrun at: $dev/usr/bin/xcrun" >&2; exit 1; }
+[ -n "$dev" ] || invalid
+case "$dev" in
+  /Library/Developer/CommandLineTools) [ ! -e /var/fakemac/no-clt ] || invalid ;;
+  *)
+    [ ! -e /var/fakemac/xcode-missing ] || invalid
+    if [ -e /var/fakemac/xcode-license ]; then
+      echo "You have not agreed to the Xcode license agreements. Please run 'sudo xcodebuild -license' from within a Terminal window to review and agree to the Xcode and Apple SDKs license." >&2
+      exit 69
+    fi ;;
+esac
+case "${1:-}" in
+  --find) echo "/usr/bin/${2:-}" ;;
+  git | git-* | python3) t=$1; shift; exec "/opt/real/bin/$t" "$@" ;;
+  *) echo "fake xcrun: '$*' is not emulated" >&2; exit 65 ;;
+esac

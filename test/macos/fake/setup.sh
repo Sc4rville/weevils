@@ -79,7 +79,7 @@ for c in python3 git; do $bb ln -s "$fake/clt-stub" "/usr/bin/$c"; done
 $bb ln -s "$fake/launchctl" /bin/launchctl
 take route "$hidden" 2>/dev/null || true
 $bb ln -s "$fake/route" /sbin/route
-for c in ipconfig scutil; do $bb ln -s "$fake/$c" "/usr/sbin/$c"; done
+for c in ipconfig scutil softwareupdate; do $bb ln -s "$fake/$c" "/usr/sbin/$c"; done
 
 # ---------------------------------------------------------------- the person
 $bb sed -i 's/^[^:]*:x:20:.*/staff:x:20:/' /etc/group

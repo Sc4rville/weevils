@@ -21,9 +21,10 @@
 #      distribution's own signed packages as you (apt-get download) and they are unpacked in
 #      ~/.local/share/weevils/sys, never installed system-wide: no root, no password. Elsewhere, or if that fails, it
 #      shows the one command ("sudo dnf install -y tmux jq") and asks your password for that command alone, then
-#      forgets it (sudo -k). On a Mac: Homebrew's own installer, only if Homebrew is missing, and
-#      Apple's Xcode license (sudo xcodebuild -license accept), only if Xcode is there and it was never accepted:
-#      git refuses to run until it is. Your password once for both, forgotten after (sudo -k).
+#      forgets it (sudo -k). On a Mac: Homebrew's own installer, only if Homebrew is missing, and Apple's developer
+#      tools, only if git can't run: Xcode's license accepted (sudo xcodebuild -license accept) when an Xcode app is
+#      the active one, else the Command Line Tools as the active folder (sudo xcode-select --switch), installed first
+#      when missing. Your password once for both, forgotten after (sudo -k).
 #   3. A computer: gives weevils a stable HTTPS address so your phone and your chat apps reach it from anywhere,
 #      https://<name>.tryweevils.scarville.tech (--handle=<name> picks the name; else one from your user name). weevils
 #      keeps one outgoing connection to the weevils relay (server/link-relay.ts, run by Scarville at that address),
@@ -205,15 +206,48 @@ _weevils_get() {
     local g; g=$(command -v git 2>/dev/null) || return 1
     [ "$OS" != Darwin ] || [ "$g" != /usr/bin/git ] || { xcode-select -p >/dev/null 2>&1 && git --version >/dev/null 2>&1; }
   }
-  # Xcode (the full app) is the Mac's developer folder and its license was never accepted: Apple's git, clang and
-  # python3 then refuse to run, and so does Homebrew. Asked only when a developer folder is set (otherwise xcrun would
-  # open the Command Line Tools dialog), the way Homebrew itself checks it.
-  xcode_license() {
-    local out
-    xcode-select -p >/dev/null 2>&1 || return 1
-    out=$(xcrun --find clang 2>&1) && return 1
-    case $out in *license*) return 0 ;; esac
-    return 1
+  # Apple's developer tools: /usr/bin/git, clang and python3 run them from the folder xcode-select points to.
+  # dev_state: none (no folder: those commands are stubs that open a dialog, never run them), ok, license (an Xcode app
+  # whose license was never accepted), broken (a folder that can't run them: an Xcode moved, deleted or half installed,
+  # or any other refusal). Homebrew's installer gets by with the real git inside that folder, never /usr/bin/git: it
+  # installs fine there, and then git, weevils and its agents can't run.
+  CLT=/Library/Developer/CommandLineTools
+  dev_state() {
+    local p out
+    p=$(xcode-select -p 2>/dev/null) || { echo none; return; }
+    out=$(xcrun git --version 2>&1) && { echo ok; return; }
+    case "$p:$out" in *.app/Contents/Developer:*license*) echo license ;; *) echo broken ;; esac
+  }
+  # Apple's Command Line Tools without a dialog, the way Homebrew's installer brings them (sudo already allowed).
+  clt_install() {
+    local ph=/tmp/.com.apple.dt.CommandLineTools.installondemand.in-progress label
+    sudo -n touch "$ph" 2>/dev/null || return 1
+    label=$(softwareupdate -l 2>/dev/null | grep -B 1 -E 'Command Line Tools' | awk -F'*' '/^ *\*/ {print $2}' | sed -e 's/^ *Label: //' -e 's/^ *//' | tail -n1)
+    [ -z "$label" ] || sudo -n softwareupdate -i "$label" >>"$log" 2>&1 || true
+    sudo -n rm -f "$ph" 2>/dev/null || true
+  }
+  # Makes them run (sudo already allowed): an Xcode app gets its license accepted; anything else, or when that was
+  # not enough, the folder becomes the Command Line Tools, installed first when they are missing.
+  dev_fix() {
+    local st; st=$(dev_state)
+    if [ "$st" = license ]; then
+      say "Xcode's license was never accepted on this Mac, and git needs it: accepting it for you"
+      sudo -n xcodebuild -license accept >>"$log" 2>&1 || true
+      st=$(dev_state)
+    fi
+    [ "$st" = license ] || [ "$st" = broken ] || return 0
+    say "Apple's developer tools point to an Xcode that can't run here: switching them to the Command Line Tools"
+    if ! sudo -n xcode-select --switch "$CLT" >>"$log" 2>&1; then
+      say "installing Apple's Command Line Tools (git comes with them; this can take several minutes)"
+      clt_install
+      sudo -n xcode-select --switch "$CLT" >>"$log" 2>&1 || true
+    fi
+    [ "$(dev_state)" = ok ]
+  }
+  # The one command left to the person when it can't be done here.
+  dev_hint() {
+    if [ "$(dev_state)" = license ]; then echo "git can't run on this Mac yet: Xcode's license was never accepted. Run this once in this terminal (it asks for your Mac password): sudo xcodebuild -license accept   then paste the same line again."
+    else echo "git can't run on this Mac yet: Apple's developer tools point to an Xcode that can't run. Run this once in this terminal: xcode-select --install   and once Apple's installer is done: sudo xcode-select --switch $CLT   then paste the same line again."; fi
   }
 
   # ------------------------------------------------------------ 1. root: hand over to a regular user
@@ -292,41 +326,38 @@ _weevils_get() {
     # One order for every Mac, and the installer then needs no password at all.
     # (Apple Silicon only: Homebrew's installer refuses Intel Macs. There, weevils' installer goes on with the tools
     # the Mac already has, or says which ones are missing.)
-    # Homebrew's installer and Xcode's license are the two things that need the Mac's password: asked once here, for
-    # both, and kept only while they run.
-    local need_brew=0 need_license=0
+    # Homebrew's installer and Apple's developer tools (when git can't run) are the two things that need the Mac's
+    # password: asked once here, for both, and kept only while they run.
+    local need_brew=0 need_dev=0 keep=''
     ! brew_bin >/dev/null && [ "$(uname -m)" = arm64 ] && need_brew=1
-    ! xcode_license || need_license=1
-    if [ "$need_brew$need_license" != 00 ] && ! sudo -n true 2>/dev/null && { : </dev/tty; } 2>/dev/null; then
-      if [ "$need_brew" = 1 ]; then say "Homebrew is missing. Its installer needs your Mac password once (nothing shows while you type):"
-      else say "Xcode is on this Mac but its license was never accepted, and git needs it. weevils accepts it for you: type your Mac password once (nothing shows while you type):"; fi
-      sudo -v </dev/tty || true
-    fi
-    if [ "$need_license" = 1 ]; then
+    case $(dev_state) in license | broken) need_dev=1 ;; esac
+    if [ "$need_brew$need_dev" != 00 ]; then
+      if ! sudo -n true 2>/dev/null && { : </dev/tty; } 2>/dev/null; then
+        if [ "$need_brew" = 1 ]; then say "Homebrew is missing. Its installer needs your Mac password once (nothing shows while you type):"
+        else say "git can't run on this Mac yet: Apple's developer tools need a quick fix. weevils makes it for you: type your Mac password once (nothing shows while you type):"; fi
+        sudo -v </dev/tty || true
+      fi
       if sudo -n true 2>/dev/null; then
-        [ "$need_brew" = 0 ] || say "Xcode is on this Mac but its license was never accepted, and git needs it: accepting it for you"
-        sudo -n xcodebuild -license accept >>"$log" 2>&1 || true
+        # Keeps the password valid while Apple's and Homebrew's installers run; disowned, so stopping it prints nothing.
+        (while sudo -n -v 2>/dev/null; do sleep 50; done) >/dev/null 2>&1 &
+        keep=$!
+        disown 2>/dev/null || true
       fi
-      if xcode_license; then
-        sudo -k 2>/dev/null || true
-        fail "Xcode's license is not accepted on this Mac yet, and git needs it. Run this once in this terminal (it asks for your Mac password): sudo xcodebuild -license accept   then paste the same line again."
-      fi
+    fi
+    if [ "$need_dev" = 1 ]; then
+      [ -n "$keep" ] && dev_fix || { [ -z "$keep" ] || kill "$keep" 2>/dev/null || true; sudo -k 2>/dev/null || true; fail "$(dev_hint)"; }
     fi
     if [ "$need_brew" = 1 ]; then
-      sudo -n true 2>/dev/null || fail "Homebrew is missing, and installing it needs the password of an administrator of this Mac: start again and type it when the terminal asks."
-      # Keeps the password valid while Homebrew's installer runs; disowned, so stopping it prints nothing.
-      (while sudo -n -v 2>/dev/null; do sleep 50; done) >/dev/null 2>&1 &
-      local keep=$!
-      disown 2>/dev/null || true
+      [ -n "$keep" ] || fail "Homebrew is missing, and installing it needs the password of an administrator of this Mac: start again and type it when the terminal asks."
       say "installing Homebrew and Apple's developer tools (this can take several minutes)"
       event step s_system
       local hb; hb=$(mktemp)
       curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh -o "$hb" || fail "could not download Homebrew's installer"
       NONINTERACTIVE=1 /bin/bash "$hb" </dev/null >>"$log" 2>&1 || true
-      kill "$keep" 2>/dev/null || true
       rm -f "$hb"
-      brew_bin >/dev/null || { sudo -k 2>/dev/null || true; fail "Homebrew did not install (see ~/weevils-install.log)"; }
+      brew_bin >/dev/null || { kill "$keep" 2>/dev/null || true; sudo -k 2>/dev/null || true; fail "Homebrew did not install (see ~/weevils-install.log)"; }
     fi
+    [ -z "$keep" ] || kill "$keep" 2>/dev/null || true
     sudo -k 2>/dev/null || true
     brew_path || true
     # Homebrew without the Command Line Tools (a macOS upgrade removes them): git from Homebrew.

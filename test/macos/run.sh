@@ -166,16 +166,35 @@ if [ "$only" = all ] || [ "$only" = xcode ]; then
   check "git refuses before the install (the trap)" in_mac '! git --version'
   install_here xcode --agent --lang en
   check "status=ok" [ "$(sum xcode status)" = ok ]
-  check "  … the license accepted as root, said in one line" sh -c "docker exec $c grep -q 'xcodebuild -license accept (uid 0)' /var/fakemac/calls.root.log && grep -q 'license was never accepted, and git needs it: accepting it for you' '$work/xcode.log'"
-  check "  … Apple's git runs again" in_mac 'git --version'
+  check "  … the license accepted as root, said in one line" sh -c "docker exec $c grep -q 'xcodebuild -license accept (uid 0)' /var/fakemac/calls.root.log && grep -q 'license was never accepted on this Mac, and git needs it: accepting it for you' '$work/xcode.log'"
+  check "  … Xcode stays the developer folder, Apple's git runs again" in_mac '[ "$(xcode-select -p)" = /Applications/Xcode.app/Contents/Developer ] && git --version'
   check "weevilsd answers" up
+
+  say "xcode-missing: the developer folder is an Xcode that is gone, the Command Line Tools there"
+  new_mac xcodemissing brew "sudo nopasswd"
+  in_mac 'git clone -q /srv/weevils.git ~/weevils'
+  docker exec -u 0 "$c" /opt/fakemac/ctl xcode missing
+  check "git refuses before the install" in_mac '! git --version'
+  install_here xcodemissing --agent --lang en
+  check "status=ok" [ "$(sum xcodemissing status)" = ok ]
+  check "  … switched to the Command Line Tools as root, said in one line, no license touched" sh -c "docker exec $c grep -q 'xcode-select --switch /Library/Developer/CommandLineTools' /var/fakemac/calls.root.log && ! docker exec $c grep -q 'xcodebuild' /var/fakemac/calls.root.log && grep -q 'point to an Xcode that can.t run here: switching them to the Command Line Tools' '$work/xcodemissing.log'"
+  check "  … Apple's git runs" in_mac '[ "$(xcode-select -p)" = /Library/Developer/CommandLineTools ] && git --version'
+
+  say "xcode-missing-noclt: the same, without the Command Line Tools"
+  new_mac xcodenoclt brew "sudo nopasswd"
+  in_mac 'git clone -q /srv/weevils.git ~/weevils'
+  docker exec -u 0 "$c" sh -c '/opt/fakemac/ctl xcode missing && /opt/fakemac/ctl clt off'
+  install_here xcodenoclt --agent --lang en
+  check "status=ok" [ "$(sum xcodenoclt status)" = ok ]
+  check "  … the Command Line Tools installed (softwareupdate, as root), then switched to" sh -c "docker exec $c grep -q 'softwareupdate -i Command Line Tools for Xcode-16.2 (uid 0)' /var/fakemac/calls.root.log && grep -q 'installing Apple.s Command Line Tools' '$work/xcodenoclt.log'"
+  check "  … Apple's git runs" in_mac '[ "$(xcode-select -p)" = /Library/Developer/CommandLineTools ] && git --version'
 
   say "xcode-password: the same Mac, sudo wants a password, run by an agent"
   new_mac xcodepw brew "sudo nopasswd"
   in_mac 'git clone -q /srv/weevils.git ~/weevils'
   docker exec -u 0 "$c" sh -c '/opt/fakemac/ctl xcode license && /opt/fakemac/ctl sudo password'
   install_here xcodepw --agent --lang en
-  check "exit code 3, status=needs_sudo, needs=Xcode license" [ "$(rc xcodepw) $(sum xcodepw status) $(sum xcodepw needs)" = "3 needs_sudo Xcode license" ]
+  check "exit code 3, status=needs_sudo, needs=Apple developer tools" [ "$(rc xcodepw) $(sum xcodepw status) $(sum xcodepw needs)" = "3 needs_sudo Apple developer tools" ]
   check "retry is the same install, without --agent" sh -c "[ '$(sum xcodepw retry)' = 'cd /Users/mac/weevils && ./install.sh --lang en' ]"
   check "nothing installed" in_mac '[ ! -e ~/Library/LaunchAgents/com.github.sc4rville.weevilsd.plist ] && [ ! -e ~/.config/weevils/env ]'
 fi

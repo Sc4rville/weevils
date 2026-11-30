@@ -95,13 +95,33 @@ EOF
   printf '#!/bin/sh\n[ "$SCENARIO" != bare ] || exit 1\nPATH=$WVT_REAL exec node "$@"\n' | stub "$w/bin/node"
   printf '#!/bin/sh\necho "openssl $1" >>"$WVT/state/calls"\nexit 1\n' | stub "$w/bin/openssl"
   printf '#!/bin/sh\nexit 44\n' | stub "$w/bin/security"
-  # The developer folder: the Command Line Tools, or Xcode (the full app) whose license may never have been accepted.
-  printf '#!/bin/sh\n[ "$1" = -p ] && { [ -e "$WVT/state/clt" ] || [ -e "$WVT/state/xcode" ]; }\n' | stub "$w/bin/xcode-select"
+  # The developer folder: state/devdir when set (an Xcode app: there with state/xcode, its license waiting with
+  # state/xcode-license), else the Command Line Tools when installed (state/clt). xcrun refuses as a Mac does.
+  stub "$w/bin/xcode-select" <<'EOF'
+#!/bin/sh
+[ "$1" = -p ] || exit 1
+if [ -s "$WVT/state/devdir" ]; then cat "$WVT/state/devdir"
+elif [ -e "$WVT/state/clt" ]; then echo /Library/Developer/CommandLineTools
+else exit 2; fi
+EOF
   stub "$w/bin/xcrun" <<'EOF'
 #!/bin/sh
-[ -e "$WVT/state/clt" ] || [ -e "$WVT/state/xcode" ] || { echo "xcrun $* without a developer folder (a dialog on a real Mac)" >>"$WVT/state/gnu"; exit 1; }
-[ ! -e "$WVT/state/xcode-license" ] || { echo "You have not agreed to the Xcode license agreements. Please run 'sudo xcodebuild -license' from within a Terminal window to review and agree to the Xcode and Apple SDKs license." >&2; exit 69; }
-echo /usr/bin/clang
+dev=$(xcode-select -p) || { echo "xcrun $* without a developer folder (a dialog on a real Mac)" >>"$WVT/state/gnu"; exit 1; }
+invalid() { echo "xcrun: error: invalid active developer path ($dev), missing xcrun at: $dev/usr/bin/xcrun" >&2; exit 1; }
+case "$dev" in
+  /Library/Developer/CommandLineTools) [ -e "$WVT/state/clt" ] || invalid ;;
+  *)
+    [ -e "$WVT/state/xcode" ] || invalid
+    [ ! -e "$WVT/state/xcode-license" ] || { echo "You have not agreed to the Xcode license agreements. Please run 'sudo xcodebuild -license' from within a Terminal window to review and agree to the Xcode and Apple SDKs license." >&2; exit 69; } ;;
+esac
+case "$1" in --find) echo "/usr/bin/$2" ;; git) echo 'git version 2.39.5 (Apple Git-154)' ;; *) exit 1 ;; esac
+EOF
+  stub "$w/bin/softwareupdate" <<'EOF'
+#!/bin/sh
+[ "$1" = -l ] || exit 1
+echo "Software Update Tool"
+[ ! -e "$WVT/state/clt" ] && [ -e "$WVT/state/ph" ] && [ "$SCENARIO" != xcode-refused ] || { echo "No new software available."; exit 0; }
+printf '* Label: Command Line Tools for Xcode-16.2\n\tTitle: Command Line Tools for Xcode, Version: 16.2, Size: 751747KiB, Recommended: YES,\n'
 EOF
   # macOS 15's OpenSSH (ssh-keygen -Y checks the code's signature), and its shasum.
   printf '#!/bin/sh\n[ "$1" = -V ] && { echo "OpenSSH_9.8p1, LibreSSL 3.3.6" >&2; exit 0; }\nexit 255\n' | stub "$w/bin/ssh"
@@ -119,7 +139,18 @@ case "$*" in
   '-n xcodebuild -license accept')
     [ -e "$WVT/state/sudo" ] || exit 1
     echo "xcodebuild -license accept" >>"$WVT/state/calls"
+    [ -e "$WVT/state/xcode" ] || exit 1
     [ "$SCENARIO" = xcode-refused ] || rm -f "$WVT/state/xcode-license" ;;
+  '-n xcode-select --switch /Library/Developer/CommandLineTools')
+    [ -e "$WVT/state/sudo" ] || exit 1
+    echo "xcode-select --switch /Library/Developer/CommandLineTools" >>"$WVT/state/calls"
+    [ -e "$WVT/state/clt" ] && rm -f "$WVT/state/devdir" ;;
+  '-n touch /tmp/.com.apple.dt.CommandLineTools.installondemand.in-progress') [ -e "$WVT/state/sudo" ] && : >"$WVT/state/ph" ;;
+  '-n rm -f /tmp/.com.apple.dt.CommandLineTools.installondemand.in-progress') rm -f "$WVT/state/ph" ;;
+  '-n softwareupdate -i Command Line Tools for Xcode-16.2')
+    [ -e "$WVT/state/sudo" ] || exit 1
+    echo "softwareupdate -i Command Line Tools for Xcode-16.2" >>"$WVT/state/calls"
+    : >"$WVT/state/clt" ;;
   -v) echo "sudo -v" >>"$WVT/state/calls"; : >"$WVT/state/sudo" ;;
   -k) rm -f "$WVT/state/sudo" ;;
   *) echo "sudo $*" >>"$WVT/state/gnu"; exit 99 ;;
@@ -143,8 +174,8 @@ EOF
   # /usr/bin/git: Apple's stub until the Command Line Tools are there, then just enough git for the bootstrap.
   stub "$w/usrbin/git" <<'EOF'
 #!/bin/sh
-[ -e "$WVT/state/clt" ] || [ -e "$WVT/state/xcode" ] || { echo "git $* before the Command Line Tools (a dialog on a real Mac)" >>"$WVT/state/gnu"; exit 1; }
-[ ! -e "$WVT/state/xcode-license" ] || { echo "You have not agreed to the Xcode license agreements. Please run 'sudo xcodebuild -license' from within a Terminal window to review and agree to the Xcode and Apple SDKs license." >&2; exit 69; }
+xcode-select -p >/dev/null || { echo "git $* before the Command Line Tools (a dialog on a real Mac)" >>"$WVT/state/gnu"; exit 1; }
+err=$(xcrun --find git 2>&1 >/dev/null) || { echo "$err" >&2; exit 69; }
 echo "git $*" >>"$WVT/state/calls"
 case "$1" in
   --version) echo 'git version 2.39.5 (Apple Git-154)' ;;
@@ -246,9 +277,12 @@ run() {
   fake_mac "$w"
   # A Mac that already has Homebrew and the Command Line Tools.
   case $1 in bare | tampered | clonefail) mkdir -p "$w/brew/bin" && cp "$w/brew-double" "$w/brew/bin/brew" && : >"$w/state/clt" ;; esac
-  # Xcode (the full app) with its license never accepted: Homebrew missing too (xcode), or already there (a rerun).
-  case $1 in xcode*) : >"$w/state/xcode" && : >"$w/state/xcode-license" ;; esac
-  case $1 in xcode-rerun | xcode-notty | xcode-refused) mkdir -p "$w/brew/bin" && cp "$w/brew-double" "$w/brew/bin/brew" ;; esac
+  # An Xcode app as the developer folder: its license never accepted (xcode…), or gone (xcode-stale…, the Command Line
+  # Tools there or not). Homebrew missing too (xcode, xcode-stale-fresh), or already there (the others).
+  case $1 in xcode*) echo /Applications/Xcode.app/Contents/Developer >"$w/state/devdir" ;; esac
+  case $1 in xcode | xcode-rerun | xcode-notty | xcode-refused) : >"$w/state/xcode" && : >"$w/state/xcode-license" ;; esac
+  case $1 in xcode-rerun | xcode-notty | xcode-refused | xcode-stale) mkdir -p "$w/brew/bin" && cp "$w/brew-double" "$w/brew/bin/brew" ;; esac
+  case $1 in xcode-stale) : >"$w/state/clt" ;; esac
   local cmd
   # The command the page shows, as it is.
   cmd=$(node "$work/page.mjs" new "$base" "$w/job.json")
@@ -345,14 +379,15 @@ is 'the script ends well, the page sees it done' "$rc $(val state)" '0 done'
 is 'the password is asked once, for both' "$(grep -c '^sudo -v' "$w/state/calls")" 1
 before 'the license is accepted before Homebrew' '^xcodebuild -license accept' '^homebrew installed'
 before '  … and before git clones' '^xcodebuild -license accept' '^git clone -q -b main'
-check 'the terminal says so, in one line' "grep -q 'license was never accepted, and git needs it: accepting it for you' '$w/out'"
+check 'the terminal says so, in one line' "grep -q 'license was never accepted on this Mac, and git needs it: accepting it for you' '$w/out'"
+check 'Xcode stays the developer folder' "[ -s '$w/state/devdir' ] && ! grep -q '^xcode-select --switch' '$w/state/calls'"
 check 'no job noise (Terminated…), no tool a Mac lacks' "! grep -qi 'terminated' '$w/out' && [ ! -s '$w/state/gnu' ]"
 
 echo "— the same Mac, run again: Homebrew already there, the license still waiting"
 run xcode-rerun tty
 is 'the script ends well' "$rc $(val state)" '0 done'
 is 'the password is asked once, for the license alone' "$(grep -c '^sudo -v' "$w/state/calls")" 1
-check 'it says why before asking' "grep -q 'license was never accepted, and git needs it. weevils accepts it for you' '$w/out'"
+check 'it says why before asking' "grep -q 'git can.t run on this Mac yet: Apple.s developer tools need a quick fix. weevils makes it for you' '$w/out'"
 check 'Homebrew is not installed again' "! grep -q '^homebrew installed' '$w/state/calls'"
 before 'the license, then git' '^xcodebuild -license accept' '^git clone -q -b main'
 
@@ -364,6 +399,22 @@ check 'with the one command to run' "printf '%s' \"\$(val error)\" | grep -q 'su
 echo "— the license could not be accepted"
 run xcode-refused tty
 check 'it stops before git, with the one command to run' "[ '$rc' != 0 ] && ! grep -q '^git clone' '$w/state/calls' && grep -q 'Run this once in this terminal.*sudo xcodebuild -license accept' '$w/out'"
+
+echo "— the developer folder is an Xcode that is gone, the Command Line Tools there, Homebrew there"
+run xcode-stale tty
+is 'the script ends well' "$rc $(val state)" '0 done'
+is 'the password is asked once' "$(grep -c '^sudo -v' "$w/state/calls")" 1
+before 'switched to the Command Line Tools, then git' '^xcode-select --switch /Library/Developer/CommandLineTools' '^git clone -q -b main'
+check 'no license touched, said in one line' "! grep -q '^xcodebuild' '$w/state/calls' && grep -q 'point to an Xcode that can.t run here: switching them to the Command Line Tools' '$w/out'"
+
+echo "— the same, on a new Mac: no Command Line Tools, no Homebrew"
+run xcode-stale-fresh tty
+is 'the script ends well' "$rc $(val state)" '0 done'
+is 'the password is asked once, for everything' "$(grep -c '^sudo -v' "$w/state/calls")" 1
+check 'the Command Line Tools installed without a dialog, then switched to' "[ \"\$(grep -e '^softwareupdate -i' -e '^xcode-select --switch' '$w/state/calls' | tail -2 | cut -d' ' -f1)\" = \"\$(printf 'softwareupdate\\nxcode-select')\" ]"
+before '  … switched to before Homebrew' '^xcode-select --switch' '^homebrew installed'
+before '  … and before git' '^xcode-select --switch' '^git clone -q -b main'
+check 'no job noise, no tool a Mac lacks' "! grep -qi 'terminated' '$w/out' && [ ! -s '$w/state/gnu' ]"
 
 # ---------------------------------------------------------------- 7. git fails to unpack the code
 echo "— git cannot unpack the code"

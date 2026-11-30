@@ -8,10 +8,8 @@ export default defineMessages({
     runs: (n: number) => `${n} passages`,
     done: (n: number) => `${n} terminée${n > 1 ? 's' : ''}`,
     hideDone: (n: number): string => (n > 1 ? 'Masquer les terminées' : 'Masquer la terminée'),
-    // The pin of a drawer in the side bar (next/src/pin.tsx): a first tap asks, a second one unpins.
+    // The pin of a drawer in the side bar (next/src/pin.tsx), shown on hover: a tap unpins.
     unpin: 'Désépingler',
-    unpinSure: 'Confirmer : désépingler',
-    unpinAsk: 'retirer ?',
     // The strip of recent conversations started with no repo, under the projects (next/src/main.tsx LooseStrip).
     looseStrip: 'sessions isolées',
   },
@@ -21,8 +19,6 @@ export default defineMessages({
     done: (n: number) => `${n} done`,
     hideDone: (_n: number) => 'Hide done',
     unpin: 'Unpin',
-    unpinSure: 'Confirm: unpin',
-    unpinAsk: 'unpin?',
     looseStrip: 'standalone sessions',
   },
 })

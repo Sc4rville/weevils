@@ -276,8 +276,8 @@ export function ProjectGroup({ snap, project, color, current, open, page, boss, 
   )
 }
 
-/** The conversations started with no repo (2026-11-27): one quiet strip of their own, under the projects and never
- *  looking like one (no band, no colour, no pin). Only the person's own, recent or still open (factory.tsx
+/** The conversations started with no repo (2026-11-27): one band of their own under the projects, in Your factory's
+ *  calm tone, its rows exactly like a project's (2026-11-30: no label, no head, no pin). Only the person's own, recent or still open (factory.tsx
  *  looseShown); after that they are in Your factory's Sessions. A tap opens one. */
 export function LooseStrip({ snap, current, open }: { snap: Snapshot; current: string | null; open: (id: string | null) => void }) {
   const t = useT(SR)
@@ -285,8 +285,7 @@ export function LooseStrip({ snap, current, open }: { snap: Snapshot; current: s
     .sort((a, b) => (live(b) ? 1 : 0) - (live(a) ? 1 : 0) || b.lastActivityAt - a.lastActivityAt)
   if (!list.length) return null
   return (
-    <section className="nx-loose-strip" aria-label={t.looseStrip}>
-      <div className="nx-loose-head">{t.looseStrip}</div>
+    <section className="nx-project band nx-loose-strip" aria-label={t.looseStrip} style={{ '--c': 'var(--calm)' } as React.CSSProperties}>
       {list.map((s) => {
         const sub = sessionSub(s)
         return (

@@ -196,14 +196,15 @@ it('a conversation with no repo that is over and still asks: its question under 
   expect(plain.mark).not.toBe(waits.mark)
 })
 
-it('the strip of conversations with no repo: one label, plain rows, never a test run nor an old one', () => {
+it('the band of conversations with no repo: no label, rows like a project\'s, never a test run nor an old one', () => {
   const snap = { now: NOW, projects: [], optimizers: [], sessions: [
     s('mine', 5, { projectId: 'divers', messageCount: 4, origin: 'terminal' }),
     s('test', 5, { projectId: 'divers', messageCount: 4, origin: 'terminal', cwd: '/tmp/warmtest' }),
     s('old', 60 * 30, { projectId: 'divers', messageCount: 4, origin: 'terminal' }),
   ] } as unknown as Snapshot
   act(() => root.render(<LooseStrip snap={snap} current={null} open={(id) => opened.push(id)} />))
-  expect(host.querySelector('.nx-loose-head')?.textContent).toBeTruthy()
+  expect(host.querySelector('.nx-loose-head')).toBeNull()
   expect([...host.querySelectorAll('.nx-loose-strip .nx-row-title')].map((e) => e.textContent)).toEqual(['title of mine'])
-  expect(host.querySelector('.nx-project, .band')).toBeNull()
+  expect(host.querySelector('.nx-loose-strip.band .nx-row.nx-sub')).not.toBeNull()
+  expect(host.querySelector('.nx-project-head')).toBeNull()
 })

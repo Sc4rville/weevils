@@ -253,25 +253,22 @@ body { overflow: hidden; }
 .nx-repo-mark { flex: none; width: var(--mark-w); display: flex; align-items: center; }
 .nx-repo-mark .ic { width: 26px; height: 26px; }
 .nx-repo-mark .ic:not(.auto-mark) path { stroke-width: 1.5; }
-/* A pinned drawer's pin (pin.tsx, 2026-11-26): small and thin, in the room between its icon and its name, so the name
-   never moves; unpinned, it is simply not there. */
+/* A pinned drawer's pin (pin.tsx): small and thin, in the room between its icon and its name, so the name never
+   moves. Seen only while the pointer is on its row (2026-11-30); a tap on it unpins. A phone has no hover: no pin there,
+   Your factory's switch unpins. */
 .nx-repo-mark { position: relative; }
-.nx-pin { position: absolute; right: -5px; top: 50%; transform: translateY(-50%); display: flex; pointer-events: none; }
-/* Tappable in the side bar (a tap unpins): a finger-sized target around the small pin, from the icon to the name. */
+.nx-pin { position: absolute; right: -5px; top: 50%; transform: translateY(-50%); display: flex; pointer-events: none; visibility: hidden; }
+@media (hover: hover) {
+  .nx-project-line:hover .nx-pin, .nx-project-line:has(:focus-visible) .nx-pin { visibility: visible; }
+}
+/* A finger-sized target around the small pin, from the icon to the name. */
 .nx-pin.nx-pin-tap { pointer-events: auto; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .nx-pin.nx-pin-tap::before { content: ''; position: absolute; inset: -16px -9px; }
 .nx-pin.nx-pin-tap:active { opacity: .5; }
-/* A first tap asks (pin.tsx): the pin tilts and « unpin? » stands beside it, over the start of the name, in the band's
-   own two colours swapped, so it reads in every theme. A second tap on either one unpins; anything else is a no. */
-.nx-pin.nx-pin-asking { z-index: 3; }
-.nx-pin.nx-pin-asking .ic { transform: rotate(35deg); }
-.nx-pin-ask { position: absolute; left: calc(100% + 4px); top: 50%; transform: translateY(-50%); white-space: nowrap; padding: 7px 9px; font-size: 14px; line-height: 1; font-weight: 400; background: var(--ink); color: var(--c, var(--bg, Canvas)); }
 .nx-repo-mark .nx-pin .ic { width: 15px; height: 15px; }
 .nx-repo-mark .nx-pin .ic path { stroke-width: 1.5; }
-/* The conversations started with no repo (main.tsx LooseStrip): one quiet strip on the side bar's own ground, a small
-   label and plain rows, never a coloured band nor a project's bold name. */
-.nx-loose-strip { padding: 10px 0 8px; }
-.nx-loose-head { padding: 0 var(--pad, 16px); font-size: 13px; font-weight: 600; letter-spacing: .02em; opacity: .6; }
+/* The conversations started with no repo (main.tsx LooseStrip): one band in the calm tone of Your factory (their home
+   after a day), rows exactly like a project's, no label, no head. */
 .nx-loose-strip .nx-row-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
 .nx-loose-strip .nx-row-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Autonomous at rest: its loop, still and in ink like the other marks; running, the app's AutoMark (colour, travelling). */

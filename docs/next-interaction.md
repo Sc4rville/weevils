@@ -56,10 +56,10 @@ once, and the code follows. Behaviour is never flipped back and forth.
   **Projects**, one switch away (on pins it with the app's pin, off takes it out). autonomous and pages have the same
   switch there (shared/drawers.ts: on pins it, off takes it out; never touched, each keeps its own rule: autonomous
   while it has automations, pages always).
-- **Unpinning is never one stray tap** (2026-11-27). A first tap on a pin of the side bar only asks: the pin tilts and
-  « unpin? » (« retirer ? ») stands beside it for a few seconds, in the band's two colours swapped. A second tap, on
-  the pin or on those words, takes the drawer out; a tap anywhere else, or waiting, is a no. Whatever is out of the
-  side bar stays listed in Your factory with its switch: that is always the way back.
+- **The pin shows on hover only** (2026-11-30). On a computer a drawer's pin appears while the pointer is on its row,
+  and one tap on it takes the drawer out, with no label nor question. A phone has no hover, so no pin there: Your
+  factory's switch unpins. Whatever is out of the side bar stays listed in Your factory with its switch: that is
+  always the way back.
 - **No requests band in the side bar** (2026-11-27; it stood under weevboss's head for a day, never asked for). The
   list of all requests opens from its line in the settings band, with the open count, as before.
 - **One row per automation in a project's band** (2026-11-26). The runs of one automation are one row under the
@@ -78,8 +78,8 @@ once, and the code follows. Behaviour is never flipped back and forth.
   newest run counts, so an old question does not come back at every run; unfolded, the run that asked keeps its mark.
   The band's order: what waits for you live, what works, what still asks, what was cut, what rests.
 - **A conversation started with no repo is never a project** (2026-11-27): no band of its own, no pin, never in
-  Projects. The side bar has one quiet strip of them under the projects (a small « standalone sessions » label on the
-  bar's own ground, then plain rows: its sign, its title, what it waits for), only those the person really started,
+  Projects. The side bar has one band of them under the projects, in Your factory's calm tone, with no label and no
+  head (2026-11-30): rows exactly like a project's (its sign, its title, what it waits for), only those the person really started,
   with something in them (never a test run in a temporary folder, an automation's run, an empty one), and recent or
   still open (touched in the last day, working, or waiting for you). After that it is in Your factory's Sessions only.
 - **Never empty**: a repo is pinned once, the first time it shows up in use (the last 3 days), never again after it

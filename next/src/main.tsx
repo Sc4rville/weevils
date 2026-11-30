@@ -37,6 +37,7 @@ import { foldPrefs, saveFold } from './fold.ts'
 import { bandRows, holds, runRows, sessionState, sessionSub, type RowState } from './side-rows.ts'
 import { closesSideBar } from './keys.ts'
 import { registerWorker, useWorker } from './worker.ts'
+import { installScrollHint } from './scroll-hint.ts'
 import { freshNow, keepFresh } from './fresh.ts'
 import { ThemeTryLayer, staleApp } from '../../src/ui/theme-try.tsx'
 import { pageLink } from '../../shared/pages.ts'
@@ -880,5 +881,6 @@ function SignIn({ login }: { login: (code: string) => Promise<void> }) {
 
 registerWorker()
 keepFresh()
+installScrollHint()
 staleApp.check = freshNow
 createRoot(document.getElementById('root')!).render(<StrictMode><MotionConfig reducedMotion="user"><App /></MotionConfig></StrictMode>)

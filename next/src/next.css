@@ -755,7 +755,7 @@ a.nx-fx-main { text-decoration: none; }
 .nx-talk-dots { flex: none; display: flex; gap: 5px; padding: 0 8px; }
 .nx-talk-dots i { width: 6px; height: 6px; background: var(--ink); opacity: .25; }
 .nx-talk-dots i.on { opacity: .9; }
-.nx-talk-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 2px max(18px, calc((100% - 680px) / 2)) 14px; display: flex; flex-direction: column; gap: 14px; scrollbar-width: thin; scrollbar-color: color-mix(in oklab, var(--ink) 22%, transparent) transparent; }
+.nx-talk-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 2px max(18px, calc((100% - 680px) / 2)) 14px; display: flex; flex-direction: column; gap: 14px; }
 .nx-talk-quote { margin: 0; padding: 2px 0 2px 12px; border-left: 3px solid var(--ink); font-style: italic; opacity: .9; overflow-wrap: anywhere; max-height: 9.5em; overflow-y: auto; }
 .nx-talk-turn { font-size: 1rem; line-height: 1.42; overflow-wrap: anywhere; }
 .nx-talk-turn .who { display: block; font-size: 13px; font-weight: 700; margin-bottom: 1px; }
@@ -773,3 +773,13 @@ a.nx-fx-main { text-decoration: none; }
 .nx-talk-field textarea::placeholder { color: color-mix(in oklab, var(--ink) 55%, transparent); }
 .nx-talk-send { flex: none; width: 40px; height: 40px; display: grid; place-items: center; padding: 0; background: none; border: 0; color: var(--ink); cursor: pointer; }
 .nx-talk-send:disabled { opacity: .35; cursor: default; }
+
+/* No native scrollbar anywhere (2026-11-30): beside the side talks, a computer's grey track and arrows stood on the
+   seam the shading draws. Wheel, touch and keys still scroll; scroll-hint.ts shows a thin flat thumb while it moves. */
+html, html * { scrollbar-width: none !important; }
+html ::-webkit-scrollbar { display: none; }
+.nx-scroll-hint {
+  position: fixed; z-index: 1002; pointer-events: none; left: 0; top: 0; width: 0; height: 0;
+  background: color-mix(in oklab, var(--ink) 38%, transparent); opacity: 0; transition: opacity .35s;
+}
+.nx-scroll-hint.on { opacity: 1; transition: opacity .08s; }

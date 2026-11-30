@@ -4,9 +4,17 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MotionGlobalConfig } from 'motion/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { flowLines, flowParagraph, mermaidFlow, ranks } from './diagram'
+import { diagramSteps, flowLines, flowParagraph, mermaidFlow, ranks } from './diagram'
 import { Prose } from './bits'
 import { setLang } from '../i18n'
+
+const REPORTED = `flowchart LR
+  A[Tu choisis un parcours + des machines] --> B[Le VPS orchestre]
+  B --> C[Linux neufs : Ubuntu, Fedora, Arch]
+  B --> D[VPS neuf Hetzner, détruit après]
+  B --> E[kusaila : machine virtuelle Windows]
+  B --> F[Mac loué à l'heure, seulement si besoin]
+  C & D & E & F --> G[Rapport : vidéo, étape qui casse, erreur]`
 
 describe('reading a diagram', () => {
   it('a mermaid flowchart: nodes, shapes, labelled and dashed arrows, chains', () => {
@@ -20,6 +28,29 @@ describe('reading a diagram', () => {
     const d = mermaidFlow('graph LR; A-->B; A-->C; B-->D; C-->D; D-->A')!
     expect(d.dir).toBe('right')
     expect(ranks(d)).toEqual([['A'], ['B', 'C'], ['D']])
+  })
+  it('« A & B --> C » chains, a name and its details, quoted labels, words on arrows', () => {
+    const d = mermaidFlow(REPORTED)!
+    expect(d.dir).toBe('right')
+    expect(d.nodes.map((n) => [n.id, n.label, n.sub])).toEqual([
+      ['A', 'Tu choisis un parcours + des machines', undefined], ['B', 'Le VPS orchestre', undefined], ['C', 'Linux neufs', 'Ubuntu, Fedora, Arch'],
+      ['D', 'VPS neuf Hetzner, détruit après', undefined], ['E', 'kusaila', 'machine virtuelle Windows'], ['F', 'Mac loué à l\'heure, seulement si besoin', undefined],
+      ['G', 'Rapport', 'vidéo, étape qui casse, erreur'],
+    ])
+    expect(d.edges.filter((e) => e.to === 'G').map((e) => e.from)).toEqual(['C', 'D', 'E', 'F'])
+    expect(ranks(d)).toEqual([['A'], ['B'], ['C', 'D', 'E', 'F'], ['G']])
+    const q = mermaidFlow('graph TD\n  A["Plan (draft)"] -- yes --> B & C\n  B ==> D{{Ship?}}\n  C -.->|later| D\n  A ~~~ D')!
+    expect(q.nodes.map((n) => [n.label, n.shape])).toEqual([['Plan (draft)', 'box'], ['B', 'box'], ['C', 'box'], ['Ship?', 'decision']])
+    expect(q.edges).toEqual([{ from: 'A', to: 'B', label: 'yes' }, { from: 'A', to: 'C', label: 'yes' }, { from: 'B', to: 'D', thick: true }, { from: 'C', to: 'D', label: 'later', dashed: true }])
+  })
+  it('one line it can\'t read among many is left out; more than that, and it is not drawn', () => {
+    expect(mermaidFlow('graph TD\n A --> B\n B --> C\n C --> D\n D ?? E\n D --> F')!.nodes.map((n) => n.id)).toEqual(['A', 'B', 'C', 'D', 'F'])
+    expect(mermaidFlow('graph TD\n A --> B\n B ?? C')).toBeNull()
+  })
+  it('what can\'t be drawn is read as its steps', () => {
+    expect(diagramSteps('sequenceDiagram\n participant P as Phone\n P->>W: brief\n W-->>P: done').steps).toEqual([{ label: 'brief', sub: 'Phone → W' }, { label: 'done', sub: 'W → Phone' }])
+    expect(diagramSteps('flowchart TD\n A[One] --> B[Two] ???\n B --> C{Three}').steps.map((s) => s.label)).toEqual(['One', 'Two', 'Three'])
+    expect(diagramSteps('mindmap\n  root((weevils))\n    Phone\n    Agents').steps.map((s) => s.label)).toEqual(['weevils', 'Phone', 'Agents'])
   })
   it('anything else stays code', () => {
     expect(mermaidFlow('sequenceDiagram\n A->>B: hi')).toBeNull()
@@ -50,4 +81,20 @@ it('a reply draws its diagram in place of the code, and a tap opens it full scre
   expect(document.querySelector('.dg-full [data-node="A"]')).not.toBeNull()
   await act(async () => document.querySelector<HTMLButtonElement>('.dg-close')!.click())
   expect(document.querySelector('.dg-full')).toBeNull()
+})
+
+it('the reported diagram is drawn, never shown as code; its source waits behind a toggle', async () => {
+  await act(async () => root.render(<Prose text={'Plan:\n\n```mermaid\n' + REPORTED + '\n```'} />))
+  expect([...host.querySelectorAll('.dg-node > b')].map((n) => n.textContent)).toEqual(['Tu choisis un parcours + des machines', 'Le VPS orchestre', 'Linux neufs', 'VPS neuf Hetzner, détruit après', 'kusaila', 'Mac loué à l\'heure, seulement si besoin', 'Rapport'])
+  expect(host.textContent).not.toContain('-->')
+  expect(host.querySelector('pre')).toBeNull()
+  await act(async () => host.querySelector<HTMLButtonElement>('.dg-src')!.click())
+  expect(host.querySelector('pre')?.textContent).toContain('C & D & E & F --> G')
+})
+
+it('a mermaid block it can\'t draw shows its steps, not its source', async () => {
+  await act(async () => root.render(<Prose text={'```mermaid\nsequenceDiagram\n  Phone->>weevboss: brief\n  weevboss->>Agent: full brief\n```'} />))
+  expect([...host.querySelectorAll('.dg-steps .dg-node > b')].map((n) => n.textContent)).toEqual(['brief', 'full brief'])
+  expect(host.textContent).not.toContain('sequenceDiagram')
+  expect(host.querySelector('.dg-src')).not.toBeNull()
 })

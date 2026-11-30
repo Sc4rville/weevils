@@ -5,8 +5,8 @@ import { withoutMachinePrefix } from '../../shared/machine-prefix.ts'
 import { sessionNoticeKey } from '../../shared/notices.ts'
 import { firstSentence, isLongBrief } from '../../shared/brief-say.ts'
 import { autoBriefTitle, nightTask } from '../../shared/auto-brief.ts'
-import { flowLines, flowParagraph, mermaidFlow } from './diagram'
-import { DiagramView } from './diagram-view'
+import { flowParagraph } from './diagram'
+import { DiagramBlock, DiagramView, isDiagram } from './diagram-view'
 import { dismissNotice } from './notice-store'
 import { AnimatePresence, motion, type Transition } from 'motion/react'
 import { createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
@@ -761,8 +761,8 @@ function Blocks({ parts }: { parts: Block[] }) {
               <tbody>{b.rows.map((r, j) => <tr key={j}>{b.head.map((_, k) => <td key={k}><Inline text={r[k] ?? ''} /></td>)}</tr>)}</tbody>
             </table>
           </div>
-        ) : b.kind === 'code' && diagramOf(b) ? (
-          <DiagramView key={i} d={diagramOf(b)!} />
+        ) : b.kind === 'code' && isDiagram(b.lang, b.body) ? (
+          <DiagramBlock key={i} lang={b.lang} code={b.body} />
         ) : b.kind === 'code' ? (
           b.body.split('\n').length <= SHORT_CODE ? (
             <div key={i} className="md-code">
@@ -779,9 +779,6 @@ function Blocks({ parts }: { parts: Block[] }) {
     </>
   )
 }
-
-/** A ```mermaid flowchart or a ```flow block, drawn (src/ui/diagram.ts); anything else stays code. */
-const diagramOf = (b: { body: string; lang: string }) => (/^mermaid$/i.test(b.lang) ? mermaidFlow(b.body) : /^flow$/i.test(b.lang) ? flowLines(b.body) : null)
 
 /** Code this short reads at a glance: shown, not folded. */
 const SHORT_CODE = 8

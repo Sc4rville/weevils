@@ -323,6 +323,29 @@ body { overflow: hidden; }
 .nx-ao-link.strong { opacity: 1; font-weight: 700; }
 /* In the side bar: a paused or stopped automation's row rests, dimmed, never a warning colour. */
 .nx-autos .nx-row.nx-auto-off .nx-mark, .nx-autos .nx-row.nx-auto-off .nx-row-text { opacity: 0.45; }
+/* The band's head: its icon folds the band, its name opens every automation at a glance (autos.tsx). */
+.nx-autos-head > button { background: none; border: 0; padding: 0; color: inherit; font: inherit; display: flex; align-items: center; min-height: 44px; cursor: pointer; }
+.nx-autos-head > .nx-autos-open { flex: 1; min-width: 0; text-align: left; }
+/* Every automation at a glance: the big title and its tally, then one line each in the side bar's colour and
+   staircase: its name and state, what it does, what it has brought lately. Paused ones rest, dimmed; never red. */
+.nx-autosview .page-head h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.nx-aos-head { padding: 26px var(--pad) 16px; }
+.nx-aos-tally { margin: 8px 0 0; font-size: 0.9375rem; font-weight: 650; }
+.nx-aos .nx-aos-row { width: 100%; align-items: flex-start; padding-top: 12px; padding-bottom: 12px; cursor: pointer; text-align: left; background: oklch(from var(--c) calc(l + var(--dl) * var(--step, 0) * 0.22) c h); }
+.nx-aos-row .nx-mark { height: 1.4em; }
+.nx-aos-row .nx-row-text { flex: 1; gap: 3px; }
+.nx-aos-top { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.nx-aos-top .nx-row-title { min-width: 0; font-weight: 700; }
+.nx-aos-state { flex: none; font-size: 13px; opacity: 0.7; }
+.nx-aos-stuck .nx-aos-state { opacity: 1; font-weight: 700; }
+.nx-aos-what { font-size: 14px; line-height: 1.35; opacity: 0.75; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+.nx-aos-verdict { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 10px; font-size: 15px; line-height: 1.35; }
+.nx-aos-said { font-weight: 600; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.nx-aos-ago { font-size: 13px; opacity: 0.65; }
+.nx-aos-page { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nx-aos-page .living { font-weight: 700; }
+.nx-aos-paused > .nx-mark, .nx-aos-paused > .nx-row-text, .nx-aos-over > .nx-mark, .nx-aos-over > .nx-row-text { opacity: 0.55; }
+.nx-aos-empty { margin: 0; padding: 8px var(--pad); opacity: 0.75; }
 
 /* The settings band in the narrow side bar (bands.tsx FootBand): a line's name is never cut, its value gives way. */
 .nx-settings .row .stack-text { flex: 1 0 auto; }

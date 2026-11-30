@@ -1607,6 +1607,21 @@ describe('auto — runs, their outputs, the automation page', () => {
     expect(once.pause('a1b2c3', false)).toBe(false)
   })
 
+  it('its results page: one its runs named first, else the page it published from its own workspace without naming it', () => {
+    const o = seed({ every: DAY })
+    const asked: string[] = []
+    o.pageFrom = (d) => { asked.push(d); return 'opportunities/leads' }
+    expect(o.list()[0].resultsPage).toBe('opportunities/leads')
+    expect(asked).toEqual([ws()])
+    const named = seed({ every: DAY, runs: [{ at: T0, startedAt: T0 - MIN, ok: true, page: 'report/digest' }] })
+    named.pageFrom = () => 'opportunities/leads'
+    expect(named.list()[0].resultsPage).toBe('report/digest')
+    // A task in a repo publishes from its worktree, never its workspace: nothing guessed.
+    const inRepo = seed({ every: DAY, repo: 'myshop' })
+    inRepo.pageFrom = () => 'opportunities/leads'
+    expect(inRepo.list()[0].resultsPage).toBeUndefined()
+  })
+
   it('a recurring task paused while it runs ends its run, then waits paused', async () => {
     const o = seed({ every: DAY, notBefore: T0 })
     o.tick(T0 + IDLE_MS)

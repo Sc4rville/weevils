@@ -15,7 +15,13 @@ once, and the code follows. Behaviour is never flipped back and forth.
   taps. In the weevils block at the top, the logo opens weevboss and the name folds, like every project's name
   (2026-11-21; this replaces « the logo and the name open weevboss »).
   The **Autonomous** section (what runs on its own; it was « Automations » until
-  2026-11-21, docs/automations/PROTOCOL.md) folds the same way, from its name. Its rows are one colour, a gentle staircase: each row
+  2026-11-21, docs/automations/PROTOCOL.md) folds from its icon; its name opens **every automation at a glance**
+  (2026-11-30): one line each, in its colour and staircase, working ones first, then stuck, then paused (dimmed): its
+  name and state (on, running, stuck, paused), what it does in one sentence, and what it has brought lately with the
+  page its results live on (« 60 leads, 10 new since Thu », « 31 leads, nothing new since Sat », « Stuck 5 runs: usage
+  still not readable »), read from its runs and their cards alone, never a model call. Stuck means its last three runs
+  did nothing (they failed, or said they stopped short), or it stopped after failed runs; never red, never an alarm.
+  A tap on a line opens that automation's page. Its rows are one colour, a gentle staircase: each row
   one small tone step from the one above, like the stacked blocks of the weevils logo; no lines, no gaps, no shadows.
   Its last row runs straight into the settings below: colour alone separates the bands, never a strip (2026-11-22).
   A « + » right of its name, in the column of the projects' « > », makes a new automation and opens its talk, as the

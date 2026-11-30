@@ -45,6 +45,7 @@ import { FOCUS_BOSS } from '../../src/ui/follow.ts'
 import { NextProjectPage } from './project.tsx'
 import { NextAutoPage } from './auto.tsx'
 import { droppedNow, onOffNow, useAutoFlips } from './auto-state.ts'
+import { NextAutosPage } from './autos.tsx'
 import { drawerOn, drawerPinned, FactorySection, looseSessions, looseShown, NextMachinePage, pinnedProject, showDrawer, showProject, shownNow, useFlips } from './factory.tsx'
 import { PinMark } from './pin.tsx'
 import { TalkCtx, useTalk, useTalks } from '../../src/ui/auto-talk.ts'
@@ -393,14 +394,17 @@ function SideBar({ snap: all, colors, current, open, close, page, openPages, sti
           <LooseStrip snap={snap} current={current} open={open} />
           {autosOn && (
             <section className="nx-project nx-autos band" style={{ '--c': 'var(--h24)' } as React.CSSProperties}>
-              {/* A tap on its name folds it, like a project's (same motion, kept from one visit to the next). */}
+              {/* A tap on its name opens all of them at a glance (autos.tsx); a tap on its icon folds the band, kept
+                  from one visit to the next (same motion as a project's). */}
               <div className="nx-project-line">
                 {/* Laid out like weevils and the repos: its icon in the logo's column, its name under the « w ». No star:
                     while anything here runs, that icon itself lights up and turns (the app's AutoMark); else it rests. */}
-                <button className="nx-row nx-project-head nx-repo-row" onClick={foldAutos} aria-expanded={!autosFolded}>
-                  <span className="nx-repo-mark nx-autos-mark">{autos.some((o) => o.state === 'running') ? <AutoMark /> : <Icon name="cycle" />}{drawerPinned(snap, 'autonomous') && <PinMark name="autonomous" onUnpin={() => showDrawer('autonomous', false)} />}</span>
-                  <span className="nx-row-title nx-project-name">autonomous</span>
-                </button>
+                <div className="nx-row nx-project-head nx-repo-row nx-autos-head">
+                  <button className="nx-repo-mark nx-autos-mark" onClick={foldAutos} aria-expanded={!autosFolded} aria-label={autosFolded ? 'Show the automations' : 'Fold the automations'}>{autos.some((o) => o.state === 'running') ? <AutoMark /> : <Icon name="cycle" />}{drawerPinned(snap, 'autonomous') && <PinMark name="autonomous" onUnpin={() => showDrawer('autonomous', false)} />}</button>
+                  <button className="nx-autos-open" onClick={() => page({ kind: 'autos' })} aria-label="All automations at a glance">
+                    <span className="nx-row-title nx-project-name">autonomous</span>
+                  </button>
+                </div>
                 <div className="chars">
                   <button className="ch" aria-label="New automation" disabled={creating} onClick={create}>
                     {creating ? <AutoMark /> : <Icon name="plus" />}
@@ -786,6 +790,7 @@ function App() {
             const key = `${i}:${p.kind}:${p.kind === 'files' ? `${p.repo}/${p.dir}` : p.kind === 'file' ? p.path : p.kind === 'project' ? p.projectId : p.kind === 'session' || p.kind === 'auto' ? p.id : p.kind === 'page-studio' ? p.slug : p.kind === 'webpage' ? p.path : ''}`
             if (p.kind === 'pages-new') return <NewPage key={key} />
             if (p.kind === 'page-studio') return <PageStudio key={key} slug={p.slug} />
+            if (p.kind === 'autos') return <NextAutosPage key={key} />
             return p.kind === 'project' ? <NextProjectPage key={key} projectId={p.projectId} /> : p.kind === 'auto' ? <NextAutoPage key={key} id={p.id} /> : p.kind === 'machine' && p.machine ? <NextMachinePage key={key} id={p.machine} /> : <PageView key={key} page={p} />
           })}
         </AnimatePresence>

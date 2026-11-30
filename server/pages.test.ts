@@ -154,6 +154,19 @@ describe('Pages', () => {
   })
 })
 
+describe('fromFolder', () => {
+  it('finds the newest page made from inside a folder: its served folder there, or the list it is built from', () => {
+    const src = write('projects/.auto/.a1/leads.json', JSON.stringify([{ title: 'A lead', url: 'https://x.example.com' }]))
+    write('projects/elsewhere/index.html', '<p>x</p>')
+    expect(pages.fromFolder(path.join(tmp, 'projects/.auto/.a1'))).toBeUndefined()
+    const list = pages.publishList({ source: src, title: 'Leads', kind: 'opportunities' })
+    pages.publish({ path: path.join(tmp, 'projects/elsewhere'), title: 'Elsewhere', kind: 'report' })
+    expect(pages.fromFolder(path.join(tmp, 'projects/.auto/.a1'))).toBe(`opportunities/${list.slug}`)
+    // A folder whose name only starts the same is another folder.
+    expect(pages.fromFolder(path.join(tmp, 'projects/.auto/.a'))).toBeUndefined()
+  })
+})
+
 describe('how weevils works', () => {
   it('names every piece of its diagram in both languages, with its files', () => {
     const ids = [...ARCH_ROWS.flat(), ...ARCH_AROUND]

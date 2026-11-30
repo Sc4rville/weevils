@@ -64,6 +64,8 @@ const family = (model?: string) => /opus|sonnet|haiku|fable/i.exec(model ?? '')?
 import { readOrigins, recordOrigin, type BossOrigin } from './boss-origins.ts'
 import { Ledger } from './boss-ledger.ts'
 import { claudeHaiku, haiku } from './fast.ts'
+import { needsTopic, nextTopic } from './side-talk-topic.ts'
+import { FOLD_SCHEMA, SideTalks, foldPrompt, readForkResult, talkTitle, type Fold, type SideTalk } from './side-talks.ts'
 import { BriefSays } from './brief-says.ts'
 import type { Memory } from './memory.ts'
 import type { Optimizers } from './optimizers.ts'
@@ -90,7 +92,7 @@ import { ExplicitReactions, isEmoji, withBossReactions, withSessionReactions } f
 import type { WvSession } from './mux.ts'
 import { pumpCall, pumpCommand, pumpForget, pumpReady, pumpState, structuredOn } from './pump.ts'
 import { accounts, accountsOn } from './claude-accounts.ts'
-import { capture, type ScreenDialog, flatScreen, killWv, listWv, sendKey, sendText, setOpt, spawnWv, wvName } from './mux.ts'
+import { capture, type ScreenDialog, flatScreen, killWv, listWv, sendKey, sendText, sessionPath, setOpt, spawnWv, wvName } from './mux.ts'
 import TerminalM from './i18n/terminal.ts'
 import { moves, readScreen, redactScreen, screenId, stuckChoices, stuckQuestion, type Hold, type Reading, type TerminalState } from './terminal.ts'
 import { activeRequestLang, installationLang, lang, onLangChange, tr, user, withLang, type Lang } from './i18n.ts'
@@ -393,6 +395,15 @@ export class Weevils {
   /** weevboss as stateless turns over a fixed-size view of its whole thread (server/boss-turns.ts); null: the former
    *  single interactive conversation (WEEVILS_BOSS_TURNS=0). */
   bossTurns: BossTurns | null = ORCHESTRATOR && BOSS_TURNS ? new BossTurns((prompt, schema) => claudeHaiku(prompt, 120_000, schema)) : null
+  /** weevboss in parallel, beside its main thread (server/side-talks.ts); with stateless turns only. */
+  sideTalks: SideTalks | null = this.bossTurns ? new SideTalks(BOSS_DIR, {
+    fork: (talk, brief, id) => this.runSideTurn(talk, brief, id),
+    fold: (talk) => this.foldSideTalk(talk),
+    record: (talk, f) => this.recordSideTalk(talk, f),
+    doing: (id) => this.sideDoing(id),
+    topic: async (talk) => (needsTopic(talk) ? nextTopic(talk, path.join(DATA_DIR, 'side-talk-topics')) : null),
+    changed: () => this.bump(),
+  }) : null
   private lastWakeScan = 0
   private wakeups = this.loadWakeups()
   private loadWakeups() {
@@ -663,7 +674,7 @@ export class Weevils {
     // Preuves de vie de l'arrière-plan d'une session : le processus claude de sa pane, sinon celui que ses hooks ont donné.
     this.store.pidOf = (id) => this.paneFor(id)?.pid ?? this.hooks.get(id)?.pid
     this.store.authorOfThread = (id) => {
-      if(id===this.orchestratorId||id===this.relay?.boss?.sessionId||this.store.get(id)?.cwd===ORCH_DIR)return 'weevboss'
+      if(id===this.orchestratorId||id===this.relay?.boss?.sessionId||this.store.get(id)?.cwd===ORCH_DIR||this.sideTalks?.isRun(id)||this.store.get(id)?.cwd===path.join(BOSS_DIR,'side-talks'))return 'weevboss'
       const tool=this.store.get(id)?.tool
       return tool==='codex'||tool==='claude'?tool:undefined
     }
@@ -1560,6 +1571,7 @@ export class Weevils {
       classifier: this.classifier,
       main: this.orchestratorMessages(),
       mainWorking: this.orchestratorWorking(now),
+      ...(this.sideTalks ? { sideTalks: this.sideTalks.view() } : {}),
       mainSettings: this.orchestratorSettings(),
       mainHasScreen: !!this.orchestratorPane(),
       ...this.mainQuestion(),
@@ -2004,7 +2016,31 @@ export class Weevils {
    * you tap, weevboss relaying the person with --for-user), never guessed from the words. It is what lets a turn in a
    * session an automation started run as an ordinary session (see AUTO_HANDOVER below).
    */
+  /** Sends by an agent or an instance of weevboss (main or side talk): one at a time per session, never the same twice. */
+  private sendQueue = new Map<string, Promise<unknown>>()
+  private lastSends = new Map<string, number>()
+
   async send(id: string, text: string, from?: string, sourceThreadId?: string, origin?: RequestOrigin, safeResume = false): Promise<{ id: string; control?: 'model' }> {
+    if (from && origin !== 'user') {
+      // weevboss now runs as several instances at once (side talks): the server takes their actions one by one, and
+      // the same words to the same session within 10 minutes are refused (two instances deciding the same thing).
+      const target = this.resolveId(id)
+      const run = (this.sendQueue.get(target) ?? Promise.resolve()).catch(() => undefined).then(async () => {
+        const now = Date.now()
+        const key = `${target}\n${withoutContext(text).replace(/\s+/g, ' ').trim()}`
+        for (const [k, at] of this.lastSends) if (now - at > 10 * 60_000) this.lastSends.delete(k)
+        if (this.lastSends.has(key)) throw new OutboxError(409, tr(M).alreadySent)
+        const r = await this.sendUnqueued(id, text, from, sourceThreadId, origin, safeResume)
+        this.lastSends.set(key, Date.now())
+        return r
+      })
+      this.sendQueue.set(target, run)
+      return run
+    }
+    return this.sendUnqueued(id, text, from, sourceThreadId, origin, safeResume)
+  }
+
+  private async sendUnqueued(id: string, text: string, from?: string, sourceThreadId?: string, origin?: RequestOrigin, safeResume = false): Promise<{ id: string; control?: 'model' }> {
     if (this.foryou && !from) return this.foryou.directRequest(text, this.resolveId(id), () => this.sendOne(id, text, from, sourceThreadId, origin, safeResume))
     return this.sendOne(id, text, from, sourceThreadId, origin, safeResume)
   }
@@ -2177,6 +2213,11 @@ export class Weevils {
   }
 
   /** Fichiers (photos, PDF, zip…) pour l'orchestrateur : déposés dans INBOX_DIR/<date>-<nom>, le message dit « (fichier : /chemin) ». */
+  /** A message with its files saved in the inbox, their paths joined the way the main thread reads them (a side talk). */
+  withInbox(text: string, files: { name: string; type: string; data: string }[]): string {
+    return files.length ? withFiles(text, saveInbox(INBOX_DIR, files)) : text
+  }
+
   async attachMain(text: string, files: { name: string; type: string; data: string }[], origin: BossOrigin = 'server') {
     if (!files.length) return this.sendMain(text, undefined, origin)
     const chosen = this.relay?.executionTool?.(preferredTool())
@@ -3132,10 +3173,70 @@ export class Weevils {
   }
 
   /** The live part of a turn's hidden block: date and time, machines, sessions and their state (server/boss-live.ts). */
+  /** One side talk's answer: a weevboss turn beside the main one (BossTurns.fork), run straight from here (no pane:
+   *  it answers in the talk, never in a terminal), in its own folder so its words stay out of the main thread. */
+  private async runSideTurn(talk: SideTalk, brief: string, id: string) {
+    const turns = this.bossTurns
+    if (!turns) throw new Error('weevboss runs as one conversation here') // i18n-ignore : never shown
+    if (!claudeLogged()) throw new Error(providerUnavailable('claude'))
+    const f = await turns.fork({ id, claude: bossClaude(), memory: this.memory?.digest() ?? '', brief, ledger: this.ledger?.digest() ?? '', live: this.bossLive(Date.now()) })
+    const cwd = path.join(BOSS_DIR, 'side-talks')
+    fs.mkdirSync(cwd, { recursive: true })
+    const acc = accounts()?.on() ? accounts()!.spawnEnv() : {}
+    const env: NodeJS.ProcessEnv = { ...process.env, ...(await sessionPath(cwd)), WEEVILS_FROM: 'weevboss', CLAUDE_SESSION_ID: id }
+    for (const [k, v] of Object.entries(acc)) { if (v === null) delete env[k]; else env[k] = v }
+    const [bin, ...args] = f.command
+    console.log(`[side talk] ${talk.id.slice(0, 8)} · tour ${id.slice(0, 8)} · vue ${f.stableTokens} tokens`)
+    return new Promise<ReturnType<typeof readForkResult>>((resolve, reject) => {
+      const c = execFile(bin, args, { cwd, env, timeout: 15 * 60_000, maxBuffer: 8 << 20 }, (err, stdout) => {
+        try { resolve(readForkResult(String(stdout ?? ''))) } catch (e) { reject(err ?? e) }
+      })
+      c.stdin?.end()
+    })
+  }
+
+  /** A closed side talk, read once by the short summarizer: what it settled. */
+  private async foldSideTalk(talk: SideTalk): Promise<Fold | null> {
+    const raw = await claudeHaiku(foldPrompt(talk), 120_000, FOLD_SCHEMA)
+    const j = JSON.parse(raw) as Partial<Fold>
+    return { summary: String(j.summary ?? ''), decisions: (j.decisions ?? []).map(String).filter(Boolean), requests: (j.requests ?? []).filter((r) => r && r.text) }
+  }
+
+  /** Back into the main thread: the summary in the request log, decisions and requests in the ledger, with their origin. */
+  private recordSideTalk(talk: SideTalk, f: Fold) {
+    const ledger = this.ledger
+    if (!ledger) return
+    const where = `side talk « ${talkTitle(talk)} »` // i18n-ignore: model context, never shown
+    if (f.summary) ledger.trace({ kind: 'report', text: `${where}: ${f.summary}`, who: 'side talk', src: `side:${talk.id}` })
+    for (const d of f.decisions) { try { ledger.decide(d, undefined, where) } catch { /* empty */ } }
+    for (const r of f.requests) {
+      try {
+        const a = ledger.add(r.text, { from: 'side talk', src: `side:${talk.id}`, quote: r.text })
+        if (r.done) ledger.setStatus(a.id, 'done', 'weevboss', `done in the ${where}`) // i18n-ignore: model context, never shown
+      } catch (e) { console.error(`[side talk] ledger: ${(e as Error).message}`) }
+    }
+    console.log(`[side talk] ${talk.id.slice(0, 8)} refermé : ${f.decisions.length} décision(s), ${f.requests.length} demande(s)`)
+  }
+
+  /** What a side talk's turn is doing now, a few words, from its latest action (sending, reading a session…). */
+  private sideDoing(id: string): string | undefined {
+    const last = this.store.get(id)?.messages.findLast((m) => m.role === 'event')
+    if (!last) return undefined
+    const t = last.text.replace(/\s+/g, ' ')
+    const send = /weevils\s+send\s+(\S+)/.exec(t)
+    if (send) { const s = this.store.get(this.resolveId(send[1])); return `sending to ${s?.title ? `« ${s.title.slice(0, 40)} »` : `session ${send[1].slice(0, 8)}`}` }
+    const read = /weevils\s+read\s+(\S+)/.exec(t)
+    if (read) { const s = this.store.get(this.resolveId(read[1])); return `reading ${s?.title ? `« ${s.title.slice(0, 40)} »` : `session ${read[1].slice(0, 8)}`}` }
+    const cmd = /weevils\s+([a-z]+)/.exec(t)?.[1]
+    return cmd ? `running weevils ${cmd}` : 'looking something up'
+  }
+
   private bossLive(now: number): string {
     try {
       const turns = this.bossTurns
-      return liveDigest(this.snapshot(), now, (s) => !!turns?.isTurn(s.id) || s.id === this.orchestratorId || isScratchDir(s.cwd) || isTestBrief(this.store.get(s.id)?.firstPrompt), undefined, this.foryou?.sessionLinks())
+      const live = liveDigest(this.snapshot(), now, (s) => !!turns?.isTurn(s.id) || s.id === this.orchestratorId || isScratchDir(s.cwd) || isTestBrief(this.store.get(s.id)?.firstPrompt), undefined, this.foryou?.sessionLinks())
+      // What the other instances of weevboss are doing (side talks), for every one of them, the main one included.
+      return [live, this.sideTalks?.live(now) ?? ''].filter(Boolean).join('\n\n')
     } catch (e) {
       console.error(`[weevboss] live digest: ${(e as Error).message}`)
       return ''

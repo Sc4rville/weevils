@@ -785,3 +785,7 @@ html ::-webkit-scrollbar { display: none; }
   background: color-mix(in oklab, var(--ink) 38%, transparent); opacity: 0; transition: opacity .35s;
 }
 .nx-scroll-hint.on { opacity: 1; transition: opacity .08s; }
+
+/* A side talk's weevboss at work: what it is doing, a few quiet words beside its mark (side-talk-data.ts doing). */
+.nx-talk-turn.working { display: flex; align-items: center; gap: 10px; }
+.nx-talk-doing { font-size: .8125rem; opacity: .7; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; min-width: 0; }

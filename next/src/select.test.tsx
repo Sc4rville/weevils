@@ -4,10 +4,10 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { setLang } from '../../src/i18n'
 
-const app = { snap: { main: [] } }
-vi.mock('../../src/ui/app-context', () => ({ useApp: () => app }))
+const app = { snap: { main: [], sideTalks: [] } }
+vi.mock('../../src/ui/app-context', async () => ({ useApp: () => app, Ctx: (await import('react')).createContext(app) }))
 const explain = vi.fn(async (_body: unknown) => ({ text: 'It opens the post.' }))
-vi.mock('../../src/api', () => ({ api: { explain: (b: unknown) => explain(b) } }))
+vi.mock('../../src/api', () => ({ api: { explain: (b: unknown) => explain(b), sideTalkNew: async () => ({ id: 'talk-1' }) } }))
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 let host: HTMLDivElement, root: Root

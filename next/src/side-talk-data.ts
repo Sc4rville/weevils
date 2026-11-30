@@ -1,0 +1,151 @@
+// What a side talk is, apart from how it looks (side-talk.tsx draws it): weevboss again, beside its main thread
+// (server/side-talks.ts). The talks and their turns come from the server, the same on every device, with the snapshot;
+// which ones are open here is this device's own (a phone holds one, a computer a few). What you write shows at once and
+// is sent; the answer comes back with the next snapshot. Closing a talk folds it back into the main thread (its summary,
+// its decisions and requests go to weevboss's log and ledger), so nothing needs handing over.
+import { useContext, useMemo, useSyncExternalStore } from 'react'
+import type { SideTalkView } from '../../shared/api.ts'
+import { api } from '../../src/api.ts'
+import type { Attachment } from '../../src/ui/bits.tsx'
+import { userCaption } from '../../src/ui/format.ts'
+import { Ctx } from '../../src/ui/app-context.tsx'
+
+export interface Turn { who: 'you' | 'boss'; text: string; at: number; kind?: 'failed' }
+export interface Talk {
+  id: string
+  quote?: string
+  where?: string
+  turns: Turn[]
+  at: number
+  open: boolean
+  /** Its weevboss is answering (or your message is on its way). */
+  working?: boolean
+  /** What it is doing right now, a few plain words. */
+  doing?: string
+}
+
+export const MAX_TALKS = 4
+const KEY = 'weevils-side-open'
+const flat = (s: string) => s.replace(/\s+/g, ' ').trim()
+
+// ------------------------------------------------------------------ this device's part
+
+interface Local {
+  /** Open or shrunk here, and when it was last brought forward. */
+  shown: Record<string, { open: boolean; at: number }>
+  /** Started here and not yet known by the server: shown at once. */
+  drafts: Talk[]
+  /** What you wrote that the server has not shown back yet; a failed send stays as a failed turn. */
+  pending: Record<string, Turn[]>
+  /** Closed here: gone at once, whatever the next snapshot still says. */
+  gone: string[]
+}
+let local: Local = (() => {
+  let shown: Local['shown'] = {}
+  try { shown = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Local['shown'] } catch { /* no storage */ }
+  return { shown: shown && typeof shown === 'object' ? shown : {}, drafts: [], pending: {}, gone: [] }
+})()
+const subs = new Set<() => void>()
+function set(next: Partial<Local>) {
+  local = { ...local, ...next }
+  try { localStorage.setItem(KEY, JSON.stringify(local.shown)) } catch { /* no storage */ }
+  subs.forEach((f) => f())
+}
+const subscribe = (f: () => void) => (subs.add(f), () => void subs.delete(f))
+
+/** Every side talk, newest last: the server's, this device's drafts, what you just wrote. */
+export function mergeTalks(server: readonly SideTalkView[], l: Local = local): Talk[] {
+  const gone = new Set(l.gone)
+  const all = [...server.filter((x) => !gone.has(x.id)), ...l.drafts.filter((d) => !server.some((x) => x.id === d.id))]
+  return all.map((x) => {
+    // Yours, until the server shows it back (the same words, said at about the same time).
+    const mine = (l.pending[x.id] ?? []).filter((p) => p.kind === 'failed' || !x.turns.some((s) => s.who === 'you' && userCaption(s.text) === userCaption(p.text) && s.at >= p.at - 60_000))
+    const shown = l.shown[x.id]
+    return {
+      id: x.id, ...(x.quote ? { quote: x.quote } : {}), ...(x.where ? { where: x.where } : {}),
+      turns: [...x.turns, ...mine].sort((a, b) => a.at - b.at),
+      at: shown?.at ?? x.at, open: shown?.open ?? true,
+      ...((x as Talk).working || mine.some((p) => p.who === 'you' && !p.kind) ? { working: true } : {}),
+      ...((x as Talk).doing ? { doing: (x as Talk).doing } : {}),
+    }
+  }).sort((a, b) => a.at - b.at)
+}
+
+/** This weevils runs side talks (an older server sends none: the app then offers none, rather than one that fails). */
+export const useSideTalksHere = () => useContext(Ctx)?.snap.sideTalks !== undefined
+
+/** The talks as last drawn: what showTalk weighs when the screen is full. */
+let latest: Talk[] = []
+/** `server`: the snapshot's talks, for a caller above the app's context (main.tsx's stage width); else read from it. */
+export function useTalks(server?: readonly SideTalkView[]): Talk[] {
+  const l = useSyncExternalStore(subscribe, () => local)
+  const ctx = useContext(Ctx)
+  const list = server ?? ctx?.snap.sideTalks
+  return useMemo(() => (latest = mergeTalks(list ?? [], l)), [list, l])
+}
+
+/** How many talks the screen holds open at once; set by the container (tiles.ts). */
+let room = () => 1
+export function setRoom(f: () => number) { room = f }
+
+/** Open it here, shrinking the oldest open ones beyond what the screen holds. */
+export function showTalk(id: string, open = true) {
+  const all = latest
+  const shown = { ...local.shown, [id]: { open, at: open ? Date.now() : local.shown[id]?.at ?? Date.now() } }
+  if (open) {
+    const others = all.filter((x) => x.id !== id && (shown[x.id]?.open ?? x.open)).sort((a, b) => (shown[b.id]?.at ?? b.at) - (shown[a.id]?.at ?? a.at))
+    for (const x of others.slice(room() - 1)) shown[x.id] = { open: false, at: shown[x.id]?.at ?? x.at }
+  }
+  set({ shown })
+}
+
+/** A new talk, open at once here; the server gives it its id a moment later. */
+export function startTalk(o: { quote?: string; where?: string } = {}): string {
+  const temp = `draft-${crypto.randomUUID()}`
+  const draft: Talk = { id: temp, turns: [], at: Date.now(), open: true, ...(o.quote?.trim() ? { quote: flat(o.quote).slice(0, 1200) } : {}), ...(o.where ? { where: o.where } : {}) }
+  set({ drafts: [...local.drafts, draft] })
+  showTalk(temp, true)
+  void api.sideTalkNew({ ...(draft.quote ? { quote: draft.quote } : {}), ...(o.where ? { where: o.where } : {}) }).then(({ id }) => {
+    // The draft becomes the server's talk: same place, same state, and what you wrote meanwhile goes with it.
+    const shown = { ...local.shown, [id]: local.shown[temp] ?? { open: true, at: draft.at } }
+    delete shown[temp]
+    const early = local.pending[temp] ?? []
+    const pending = { ...local.pending }
+    delete pending[temp]
+    set({ shown, pending, drafts: local.drafts.map((d) => (d.id === temp ? { ...d, id } : d)) })
+    for (const p of early) if (p.who === 'you' && !p.kind) void send(id, p)
+  }).catch(() => set({ pending: { ...local.pending, [temp]: [...(local.pending[temp] ?? []), { who: 'boss', text: '', at: Date.now(), kind: 'failed' }] } }))
+  return temp
+}
+
+/** Files waiting for their talk's id (a draft's first message). */
+const early = new Map<Turn, Attachment[]>()
+
+function send(id: string, turn: Turn, files = early.get(turn)) {
+  early.delete(turn)
+  return api.sideTalkSay(id, turn.text, files?.map((f) => ({ name: f.name, type: f.type, data: f.data }))).catch(() => {
+    set({ pending: { ...local.pending, [id]: [...(local.pending[id] ?? []), { who: 'boss', text: '', at: Date.now(), kind: 'failed' }] } })
+  })
+}
+
+/** What you write (and the photos or files with it): shown at once, then answered by that talk's weevboss. */
+export function say(id: string, text: string, files?: Attachment[]) {
+  const q = text.trim()
+  if (!q && !files?.length) return
+  const turn: Turn = { who: 'you', text: q, at: Date.now() }
+  if (files?.length) early.set(turn, files)
+  set({ pending: { ...local.pending, [id]: [...(local.pending[id] ?? []), turn] } })
+  if (!id.startsWith('draft-')) void send(id, turn)
+}
+
+/** Closed: it leaves at once here, and folds back into weevboss's main thread on the server. */
+export function closeTalk(id: string) {
+  set({ gone: [...local.gone, id], drafts: local.drafts.filter((d) => d.id !== id) })
+  if (!id.startsWith('draft-')) void api.sideTalkClose(id).catch(() => undefined)
+}
+
+/** Its name: the quoted words, else its first message, a few words. */
+export function talkTitle(t: Pick<Talk, 'quote' | 'turns'>, fallback: string): string {
+  const words = flat(t.quote ?? t.turns.find((x) => x.who === 'you')?.text ?? '').split(' ').filter(Boolean)
+  return words.length ? `${words.slice(0, 5).join(' ')}${words.length > 5 ? '…' : ''}` : fallback
+}

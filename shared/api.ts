@@ -596,6 +596,8 @@ export interface Snapshot {
   /** La conversation avec weevils, l'orchestrateur (sa propre session Claude, cachée des projets). */
   main: Message[]
   mainWorking: boolean
+  /** weevboss's side talks under way (server/side-talks.ts): each one is weevboss again, beside the main thread. */
+  sideTalks?: SideTalkView[]
   /** Réglages connus de la session de l'orchestrateur, et si on peut lui envoyer des commandes (/model…). */
   mainSettings?: SessionSettings
   mainHasScreen: boolean
@@ -699,4 +701,20 @@ export interface ExplainReply {
   hits?: UsageHit[]
   /** La demande était une action : transmise au vrai weevboss (sa réponse arrive dans son fil). */
   forwarded?: boolean
+}
+
+/** A side talk as the app shows it: its turns, and whether its weevboss is answering (and doing what). */
+export interface SideTalkView {
+  id: string
+  quote?: string
+  where?: string
+  at: number
+  /** Shown (true) or shrunk out of the way (false); the same on every device. */
+  open: boolean
+  turns: { who: 'you' | 'boss'; text: string; at: number; kind?: 'failed' }[]
+  working?: boolean
+  /** What it is doing right now, in a few plain words, while it answers. */
+  doing?: string
+  /** What it is about, a few words, stable until the subject really changes. */
+  topic?: string
 }

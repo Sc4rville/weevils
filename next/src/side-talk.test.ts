@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import TM from '../../src/i18n/thread.ts'
-import { contextOf, handOffText, talkTitle, type Talk } from './side-talk.tsx'
+import type { SideTalkView } from '../../shared/api.ts'
+import { mergeTalks, talkTitle, type Talk } from './side-talk-data.ts'
 
-const t = TM.en
 const talk = (o: Partial<Talk>): Talk => ({ id: 'x', turns: [], at: 1, open: true, ...o })
+const none = { shown: {}, drafts: [], pending: {}, gone: [] }
 
 describe('side talks', () => {
   it('are named by their quote, else their first message, a few words', () => {
@@ -11,14 +11,18 @@ describe('side talks', () => {
     expect(talkTitle(talk({ turns: [{ who: 'you', text: 'hello there', at: 1 }] }), 'side talk')).toBe('hello there')
     expect(talkTitle(talk({}), 'side talk')).toBe('side talk')
   })
-  it('hand weevboss one message: what it was about, the talk without its notes, then what you typed', () => {
-    const x = talk({ quote: 'the selected words', turns: [{ who: 'you', text: 'why?', at: 1 }, { who: 'boss', text: 'because.', at: 2 }, { who: 'boss', text: 'sent', at: 3, kind: 'forwarded' }] })
-    expect(handOffText(x, ' do it ', t)).toBe('Side talk, about "the selected words":\nyou: why?\nweevboss: because.\n\ndo it')
-    expect(handOffText(talk({}), '', t)).toBe('Side talk:')
+  it('come from the server, what you wrote showing at once until the server has it, and its weevboss answering', () => {
+    const server: SideTalkView[] = [{ id: 'a', at: 1, open: true, turns: [{ who: 'you', text: 'c koi', at: 100 }], working: true, doing: 'running weevils decisions' }]
+    const [a] = mergeTalks(server, { ...none, pending: { a: [{ who: 'you', text: 'c koi', at: 99 }] } })
+    expect(a.turns).toHaveLength(1)
+    expect(a).toMatchObject({ working: true, doing: 'running weevils decisions', open: true })
+    const [b] = mergeTalks([{ ...server[0], turns: [], working: false }], { ...none, pending: { a: [{ who: 'you', text: 'and now?', at: 200 }] } })
+    expect(b.turns.map((t) => t.text)).toEqual(['and now?'])
+    expect(b.working).toBe(true)
   })
-  it('give the quick model the talk and the latest of the thread', () => {
-    const c = contextOf(talk({ turns: [{ who: 'you', text: 'a', at: 1 }] }), [{ id: 'm', role: 'assistant', text: 'hi', at: 1 }], t)
-    expect(c).toContain('you: a')
-    expect(c).toContain('weevboss: hi')
+  it('a talk closed here is gone at once; one started here shows before the server knows it; shrunk is this device’s own', () => {
+    const server: SideTalkView[] = [{ id: 'a', at: 1, open: true, turns: [] }, { id: 'b', at: 2, open: true, turns: [] }]
+    const list = mergeTalks(server, { shown: { b: { open: false, at: 2 } }, drafts: [talk({ id: 'draft-1', at: 3, quote: 'two decisions' })], pending: {}, gone: ['a'] })
+    expect(list.map((x) => [x.id, x.open])).toEqual([['b', false], ['draft-1', true]])
   })
 })

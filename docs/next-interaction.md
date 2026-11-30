@@ -354,17 +354,26 @@ indicators: a reaction is an indicator, passive, it never asks you anything unle
   gap or shadow. Each pane's head is its topic and, quietly, « — » and the cross. On a phone a talk is the whole
   screen, a pane at a time, sliding in from the right: swiped right it goes back to the talk before, or to the thread
   from the first; swiped left, on to the next (small squares in its head say where you are). « — » (« ‹ » on a phone)
-  shrinks it to a small square under the bubble, with its first letter; a tap brings it back. Its answers are quick and short (the explain bar's model, with the
-  thread's latest messages and the talk as context): it discusses, it does not act. To act, one coloured link,
-  « hand it to weevboss », sends the talk with what you typed as one message in the thread, where its reaction follows
-  it like any other; then the talk closes. The cross drops it. Something you ask it to do (« fix… », « send… ») goes to
-  weevboss straight away, as the explain bar does, and the talk says so. Side talks live on this device, four at most.
+  shrinks it to a small square under the bubble, with its first letter; a tap brings it back. The cross closes it.
+- **A side talk is weevboss in parallel** (2026-11-30, option 2 « forks », server/side-talks.ts). Each message there is
+  one more weevboss turn running beside the main one: the same model and effort, the same view built the same way (its
+  long stable prefix is the main turns' own file, read from the prompt cache), the same « right now », ledger and latest
+  exchanges, with the talk so far and the quoted words on top. It answers in the language you write in, looks things
+  up before answering (weevils decisions, asks, read, a page, a commit) and may act with the usual weevils commands,
+  signed weevboss like the main thread: nothing to hand over. The server takes the actions of every instance one at a
+  time and refuses the same send to the same session twice within 10 minutes; each instance's « right now » says what
+  the others are doing (« « landing fix »: answering now, sending to « landing » »). Its words stay in the talk, never
+  in the main thread. Closed, it folds back: one summary line in the request log, its decisions and requests in the
+  ledger with their origin (side talk), and the main weevboss reads that line in its « right now » for a day. Talks
+  live on the server (the same on every device; which ones are open is each device's own), four at most. A weevils
+  that runs no side talks (an older server) offers none rather than one that fails. The explain bar keeps its quick
+  model. Measured on the live view (2026-11-30, Opus, high effort): 12 to 20 s and about $0.40 to $0.60 a message,
+  the shared view read from the cache, most of the price being the message's own context and its lookups.
 - **Discuss** is a word of the explain bar: select any text, « discuss », and a side talk opens with that text quoted on
   top (Medium's respond). In next it takes the place of « ask »: a question about a selection is a side talk's first
   message, so the bar keeps three words (explain, discuss, copy).
 - **What was left out**: a separate rail of prompt ticks (the empty search does it), a list view of matches, filters
-  and a calendar in the search, a timestamp or « who » in the peek, a tree of branches, side talks kept on the server or
-  shared between devices, chat heads that float freely, a badge or sound when a reaction changes, any button row: the
+  and a calendar in the search, a timestamp or « who » in the peek, a tree of branches, chat heads that float freely, a badge or sound when a reaction changes, any button row: the
   actions are coloured links in the sentence.
 
 ## From the classic app

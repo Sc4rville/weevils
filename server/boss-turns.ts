@@ -260,8 +260,17 @@ export class BossTurns {
     return true
   }
 
+  /** One view built at a time: a side talk's turn and the main one never rebuild the ladder over each other. */
+  private building: Promise<unknown> = Promise.resolve()
+
   /** The view of the next turn: the stable ladder (system prompt, cached) and the latest exchanges word for word. */
-  private async view(o: { memory: string; instructions?: string; summaryMs?: number; now?: number }) {
+  private view(o: { memory: string; instructions?: string; summaryMs?: number; now?: number }) {
+    const run = this.building.then(() => this.buildNow(o))
+    this.building = run.catch(() => undefined)
+    return run
+  }
+
+  private async buildNow(o: { memory: string; instructions?: string; summaryMs?: number; now?: number }) {
     const now = o.now ?? Date.now()
     this.journal.sync()
     const head = [this.handoff(now), o.memory ? `## What weevils remembers about the user (newest first; full list with ids: weevils memory)\n${o.memory}` : ''].filter(Boolean).join('\n\n')
@@ -332,6 +341,32 @@ export class BossTurns {
     const command = ['env', ...(BOSS_MCP ? [] : ['ENABLE_CLAUDEAI_MCP_SERVERS=false']), 'bash', '-c', 'f=$1; shift; exec "$@" < "$f"', 'weevboss-turn', promptFile, ...args]
     this.save()
     return { id: o.id, command, prompt, args, ...(key ? { key } : {}), stableTokens: view.stableTokens, recentTokens: view.recentTokens + tokensOf(text) + tokensOf(eventContext), ledgerTokens: tokensOf(ledger), liveTokens: tokensOf(live), ...(fast ? { fast } : {}), rebuilt: view.rebuilt }
+  }
+
+  /**
+   * A side talk's turn (server/side-talks.ts): weevboss once more, beside the main thread. The same view, built the same
+   * way, and the same flags as a main turn, so the long stable prefix is read from the prompt cache; its message is the
+   * talk's brief, then the same live part, ledger and latest exchanges a main turn reads. It never enters the queue nor
+   * the turns' list: its words stay in the side talk. The answer comes back as Claude Code's JSON result (with its cost).
+   */
+  async fork(o: { id: string; claude: string[]; memory: string; brief: string; ledger?: string; live?: string; instructions?: string; summaryMs?: number; now?: number }): Promise<{ command: string[]; prompt: string; stableTokens: number }> {
+    const view = await this.view(o)
+    this.save()
+    const recent = view.recent ? `the latest exchanges of your main thread, word for word, oldest first (ids work with weevils recall):\n${view.recent}` : ''
+    const ledger = o.ledger?.trim() ? `your request ledger right now:\n${o.ledger.trim()}` : ''
+    const block = [o.live?.trim() ?? '', ledger, recent].filter(Boolean).join(' — ').replace(/⟧/g, ']')
+    const prompt = block ? `${o.brief} ⟦weevils — ${block}⟧` : o.brief
+    const dir = path.join(this.dir, 'side')
+    fs.mkdirSync(dir, { recursive: true })
+    const promptFile = path.join(dir, `${o.id}.txt`)
+    fs.writeFileSync(promptFile, prompt)
+    try {
+      const old = fs.readdirSync(dir).filter((f) => f.endsWith('.txt')).map((f) => path.join(dir, f))
+      old.sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs).slice(30).forEach((f) => fs.rmSync(f, { force: true }))
+    } catch { /* nothing to tidy */ }
+    const args = [...this.turnArgs(o.claude, o.id, view.stableFile, this.model, this.effort, false), '--output-format', 'json']
+    const command = ['env', ...(BOSS_MCP ? [] : ['ENABLE_CLAUDEAI_MCP_SERVERS=false']), 'bash', '-c', 'f=$1; shift; exec "$@" < "$f"', 'side-talk', promptFile, ...args]
+    return { command, prompt, stableTokens: view.stableTokens }
   }
 
   /** The head turn is running: it leaves the queue (returned), its id joins the turns. */

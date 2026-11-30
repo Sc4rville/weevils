@@ -54,7 +54,7 @@ import { TopWords, useTop } from '../../src/ui/foryou-top.tsx'
 import { ForYouPage } from '../../src/ui/foryou.tsx'
 import { Camera, type Spot } from './camera.tsx'
 import { Select } from './select.tsx'
-import { MAX_TALKS, SideTalks, TalkHeads, startTalk, useTalkWidth, useTalks as useSideTalks } from './side-talk.tsx'
+import { MAX_TALKS, SideTalks, TalkHeads, startTalk, useSideTalksHere, useTalkWidth, useTalks as useSideTalks } from './side-talk.tsx'
 import { TILE } from './tiles.ts'
 import TM from '../../src/i18n/thread.ts'
 import { NewPage, PageStudio, PagesSection, type NxPage } from './pages.tsx'
@@ -480,6 +480,7 @@ function BossInner({ snap, stars, theme, safeT, openSide, ctx, placeholder, labe
     return () => removeEventListener('keydown', on)
   }, [])
   const sideTalks = useSideTalks()
+  const talksHere = useSideTalksHere()
   const tt = useT(TM)
   const dir = top === 'foryou' ? 1 : -1
   // A sideways swipe on the thread switches, like a tap on the other word (swipe.ts: decided where the finger lifts).
@@ -500,7 +501,7 @@ function BossInner({ snap, stars, theme, safeT, openSide, ctx, placeholder, labe
           per side talk shrunk out of the way. weevboss's thread only. */}
       {top !== 'foryou' && (
         <div className="nx-rail" style={{ top: SKY + safeT + 2 }}>
-          {sideTalks.length < MAX_TALKS && <button className="nx-rail-btn" aria-label={tt.newSide} title={tt.newSide} onClick={() => startTalk()}><Icon name="aside" /></button>}
+          {talksHere && sideTalks.length < MAX_TALKS && <button className="nx-rail-btn" aria-label={tt.newSide} title={tt.newSide} onClick={() => startTalk()}><Icon name="aside" /></button>}
           <TalkHeads />
         </div>
       )}
@@ -535,7 +536,7 @@ function App() {
   const { snap } = useSnapshot(auth === 'in')
   const [theme, setTheme] = useTheme((snap as (Snapshot & { theme?: string }) | null)?.theme)
   const { h, safeT } = useScreen()
-  const talkW = useTalkWidth()
+  const talkW = useTalkWidth(snap?.sideTalks ?? [])
   const [side, setSideRaw] = useState(false)
   const setSide = useCallback((v: boolean) => { setSideRaw(v); if (!v) setSideStill(false) }, [])
   const bt = useT(BM)

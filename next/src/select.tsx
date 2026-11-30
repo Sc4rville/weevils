@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import { AskPanel, askSourceOf, nativeSelection, useAsk, type AskAction, type AskBase, type AskSource } from '../../src/ui/ask.tsx'
 import { mark } from './camera-geometry.ts'
-import { startTalk } from './side-talk.tsx'
+import { startTalk, useSideTalksHere } from './side-talk.tsx'
 
 /** The bar: its own taps, never read as a new selection. */
 const OWN = '[data-wv-pick]'
@@ -87,6 +87,7 @@ export function selectionNow(): Picked | null {
 }
 
 export function Select() {
+  const talks = useSideTalksHere()
   const [picked, setPicked] = useState<Picked | null>(null)
   const pickedRef = useRef(picked)
   pickedRef.current = picked
@@ -164,7 +165,7 @@ export function Select() {
     <div className="pick-bar" data-wv-pick="" {...mark} style={style}>
       <AskPanel a={a} text={picked.text} usage={!!(picked.base && picked.source?.usage)} actions={picked.actions}
         onHit={(h) => picked.source?.onHit?.(h)} hitLabel={picked.source?.hitLabel}
-        onDiscuss={() => { startTalk({ quote: picked.text, where: picked.where }); window.getSelection()?.removeAllRanges(); close() }} />
+        onDiscuss={talks ? () => { startTalk({ quote: picked.text, where: picked.where }); window.getSelection()?.removeAllRanges(); close() } : undefined} />
     </div>
   )
 }

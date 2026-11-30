@@ -1396,6 +1396,30 @@ const routes: [string, RegExp, Handler][] = [
   ['GET', /^\/api\/repos\/([^/]+)\/grep$/, async (_req, res, url, [repo]) => json(res, 200, { hits: await grepRepo(w, decodeURIComponent(repo), url.searchParams.get('q') ?? '') })],
   // Vue d'un fichier : explique, où c'est utilisé, demande (haiku, avec le contexte de la page).
   ['POST', /^\/api\/explain$/, async (req, res) => json(res, 200, await explain(w, readExplain(await readBody(req))))],
+  // Side talks (server/side-talks.ts): weevboss again, beside its main thread. Only the person starts one or writes in it.
+  ['POST', /^\/api\/side-talks$/, async (req, res) => {
+    if (!w.sideTalks) return json(res, 409, { error: 'no side talks here' }) // i18n-ignore : the app shows none then
+    if (!door.speaksForUser(req)) return json(res, 403, { error: tr(M).bossUserOnly })
+    const b = await readBody(req)
+    const t = w.sideTalks.create({ quote: typeof b.quote === 'string' ? b.quote : undefined, where: typeof b.where === 'string' ? b.where : undefined })
+    json(res, 200, { id: t.id })
+  }],
+  ['POST', /^\/api\/side-talks\/([^/]+)\/(say|close)$/, async (req, res, _u, [id, what]) => {
+    const talks = w.sideTalks
+    if (!talks) return json(res, 409, { error: 'no side talks here' }) // i18n-ignore
+    if (!door.speaksForUser(req)) return json(res, 403, { error: tr(M).bossUserOnly })
+    const b = await readBody(req, what === 'say' ? 48 << 20 : 1 << 20)
+    const tid = decodeURIComponent(id)
+    try {
+      // Photos and files ride along the way they do to the main thread (saved in the inbox, their paths in the text).
+      const files = what === 'say' && Array.isArray(b.files) ? b.files.filter((f: any) => typeof f?.data === 'string').map((f: any) => ({ name: String(f.name ?? ''), type: String(f.type ?? ''), data: String(f.data) })) : []
+      if (what === 'say') talks.say(tid, w.withInbox(String(b.text ?? ''), files))
+      else void talks.close(tid)
+      json(res, 200, { ok: true })
+    } catch (e) {
+      json(res, 409, { error: (e as Error).message })
+    }
+  }],
   ['GET', /^\/api\/github\/repos$/, async (_req, res, url) => json(res, 200, { repos: await w.githubRepos(url.searchParams.has('fresh')) })],
   ['POST', /^\/api\/github\/repos$/, async (req, res) => {
     const body = await readBody(req)

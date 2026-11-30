@@ -153,7 +153,7 @@ export const wvName = (dir: string, short: string) => `wv-${dir.slice(0, 18).rep
 let shims = ''
 export const setSessionShims = (dir: string) => void (shims = dir)
 /** The PATH a new session gets: the tmux server's own (it may come from a richer shell than weevilsd's), stand-ins first. */
-async function sessionPath(cwd: string): Promise<Record<string, string>> {
+export async function sessionPath(cwd: string): Promise<Record<string, string>> {
   if (!shims) return {}
   const global = await tmux(['show-environment', '-g', 'PATH'], cwd).then((s) => /^PATH=(.*)$/m.exec(s)?.[1], () => undefined)
   const base = global || process.env.PATH || '/usr/bin:/bin'

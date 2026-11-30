@@ -35,6 +35,7 @@ export default defineMessages({
     emptyMessage: 'message vide',
     /** A test session (its brief starts with [test]) tried to write to weevboss. */
     testNotInBoss: 'un test n’écrit jamais dans le fil de weevboss',
+    alreadySent: 'déjà envoyé à cette session il y a moins de 10 minutes (par weevboss ou une discussion à côté) : pas envoyé une deuxième fois',
     /** A session an automation started, closed, written to by someone other than the person: never resumed outside its jail. */
     autoNeedsYou: 'Cette session vient d’une automatisation : seul toi peux la reprendre, écris-lui depuis l’app.',
     asksNothing: 'le dernier message de cette session ne demande rien',
@@ -105,6 +106,7 @@ export default defineMessages({
     sessionNotFound: 'session not found',
     emptyMessage: 'empty message',
     testNotInBoss: 'a test never writes to weevboss’s thread',
+    alreadySent: 'already sent to this session less than 10 minutes ago (by weevboss or a side talk): not sent twice',
     autoNeedsYou: 'This session comes from an automation: only you can pick it up, write to it from the app.',
     asksNothing: 'the last message of this session asks nothing',
     autoHandover: 'This message comes from the person themselves. From this turn on you are an ordinary session, outside the automation’s jail: you may edit the app, push, merge into main once the tests are green and update the running weevils, following the repository’s usual rules (AGENTS.md, CONTRIBUTING.md). The automation brief’s limits no longer apply to this request. Anything touching security, the installer or people’s data follows the usual rules. Do it without starting a new session.',

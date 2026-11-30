@@ -6,7 +6,8 @@ import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { Project, Snapshot } from '../shared/api.ts'
 import { DRAWERS, drawerShown } from '../shared/drawers.ts'
-import { drawerOn, drawerPinned, flipProject, LOOSE_FRESH, looseSessions, looseShown, pinnedProject, runTone, sessionRuns } from '../next/src/factory.tsx'
+import { drawerOn, drawerPinned, flipProject, looseSessions, pinnedProject, runTone, sessionRuns } from '../next/src/factory.tsx'
+import { automationRun, LOOSE_GRACE, LOOSE_WAITING, looseInSideBar } from '../shared/loose.ts'
 
 const p = (id: string, repos = [id]): Project => ({ id, name: id, kind: 'repo', repos, where: {}, lastActivityAt: 0 })
 const snap = (over: Partial<Snapshot>) => ({ pinnedRepos: [], hiddenProjects: [], sessions: [], projects: [], optimizers: [], sideDrawers: {}, ...over }) as unknown as Snapshot
@@ -76,27 +77,51 @@ describe('every drawer, chosen in Your factory', () => {
 
 describe('a conversation started with no repo', () => {
   const NOW = 1_800_000_000_000
-  const c = (o: Record<string, unknown>) => ({ id: 'a', projectId: 'divers', status: 'done', live: false, cwd: '/home/me', origin: 'terminal', messageCount: 6, lastActivityAt: NOW - 3600_000, ...o }) as never
-  it('is never a band nor a project: the side bar has one strip of them, under the projects', () => {
+  const c = (o: Record<string, unknown>) => ({ id: 'a', projectId: 'divers', status: 'done', live: false, cwd: '/home/me', origin: 'terminal', messageCount: 6, queued: 0, lastActivityAt: NOW - 3600_000, ...o }) as never
+  it('is never a band nor a project, never a drawer of its own: rows under weevboss while they work', () => {
     const s = snap({ sessions: [ses('a', 'divers', 5, 'idle'), ses('b', 'divers', 4), ses('c', 'shop', 3)] as never, pageBand: [{ slug: 'x', session: 'b' }] as never })
     expect(looseSessions(s).map((x) => x.id)).toEqual(['a'])
     const main = fs.readFileSync(path.join(import.meta.dirname, '../next/src/main.tsx'), 'utf8')
     expect(main).toMatch(/p\.id !== AUTO_DIR && p\.id !== MISC && shownNow\(snap, p\)/)
-    expect(main).not.toMatch(/LooseBand|pinSession|sessionPinned/)
-    expect(main).toMatch(/<LooseStrip snap=\{snap\}/)
+    expect(main).not.toMatch(/LooseBand|LooseStrip|nx-loose-strip|pinSession|sessionPinned/)
+    expect(main).toMatch(/under=\{<LooseRows snap=\{snap\}/)
     const factory = fs.readFileSync(path.join(import.meta.dirname, '../next/src/factory.tsx'), 'utf8')
     expect(factory).not.toMatch(/looseBand|pinSession|sessionPinned/)
   })
-  it('shows while recent or still open, then only in Sessions', () => {
-    expect(looseShown(c({}), NOW)).toBe(true)
-    expect(looseShown(c({ lastActivityAt: NOW - LOOSE_FRESH - 1 }), NOW)).toBe(false)
-    expect(looseShown(c({ lastActivityAt: NOW - LOOSE_FRESH - 1, status: 'needs_user' }), NOW)).toBe(true)
-    expect(looseShown(c({ lastActivityAt: NOW - LOOSE_FRESH - 1, live: true, status: 'working' }), NOW)).toBe(true)
+  it('shows while it works, a short while once over, then only in Sessions: nothing piles up', () => {
+    const old = NOW - LOOSE_GRACE - 1
+    expect(looseInSideBar(c({ status: 'working', live: true, lastActivityAt: NOW - 86400_000 }), NOW)).toBe(true)
+    expect(looseInSideBar(c({ queued: 1, lastActivityAt: old }), NOW)).toBe(true)
+    // Blocked on a dialog (a permission): there until answered.
+    expect(looseInSideBar(c({ status: 'needs_user', live: true, lastActivityAt: NOW - 86400_000 }), NOW)).toBe(true)
+    // Just over: a short while, then gone.
+    expect(looseInSideBar(c({ lastActivityAt: NOW - 60_000 }), NOW)).toBe(true)
+    expect(looseInSideBar(c({ lastActivityAt: old }), NOW)).toBe(false)
+    expect(looseInSideBar(c({ lastActivityAt: old, status: 'idle', live: true }), NOW)).toBe(false)
+    // Over with a question left for the person, or cut off: a little longer, never for good.
+    expect(looseInSideBar(c({ lastActivityAt: old, asksYou: 'Pick one.' }), NOW)).toBe(true)
+    expect(looseInSideBar(c({ lastActivityAt: old, status: 'needs_user', ask: { kind: 'question' } }), NOW)).toBe(true)
+    expect(looseInSideBar(c({ lastActivityAt: NOW - LOOSE_WAITING - 1, asksYou: 'Pick one.' }), NOW)).toBe(false)
+    expect(looseInSideBar(c({ lastActivityAt: NOW - LOOSE_WAITING - 1, status: 'interrupted' }), NOW)).toBe(false)
+    // The one open on screen stays while it is.
+    expect(looseInSideBar(c({ lastActivityAt: old }), NOW, 'a')).toBe(true)
   })
-  it('never a test run, an automation run or an empty conversation', () => {
-    expect(looseShown(c({ cwd: '/tmp/warmtest' }), NOW)).toBe(false)
-    expect(looseShown(c({ origin: 'automation-run' }), NOW)).toBe(false)
-    expect(looseShown(c({ messageCount: 1 }), NOW)).toBe(false)
+  it('an automation\'s run is its automation\'s row, never one of these; a run taken over is the person\'s', () => {
+    const run = automationRun([{ id: 'x', sessionId: 'live', handedOver: ['mine'], runs: [{ sessionId: 'r1' }, { sessionId: 'r2', handedOver: true }] }] as never)
+    expect(run(c({ id: 'live' }))).toBe(true)
+    expect(run(c({ id: 'r1' }))).toBe(true)
+    expect(run(c({ id: 'gone', cwd: '/home/me/projects/.auto/.811c154e93' }))).toBe(true)
+    expect(run(c({ id: 'r2' }))).toBe(false)
+    expect(run(c({ id: 'mine', cwd: '/home/me/projects/.auto/.811c154e93' }))).toBe(false)
+    expect(run(c({ id: 'plain' }))).toBe(false)
+    const main = fs.readFileSync(path.join(import.meta.dirname, '../next/src/main.tsx'), 'utf8')
+    expect(main).toMatch(/!run\(s\) && looseInSideBar\(s, snap\.now, current\)/)
+  })
+  it('never a test run, an automation run, an archived or an empty conversation', () => {
+    expect(looseInSideBar(c({ cwd: '/tmp/warmtest', status: 'working' }), NOW)).toBe(false)
+    expect(looseInSideBar(c({ origin: 'automation-run', status: 'working' }), NOW)).toBe(false)
+    expect(looseInSideBar(c({ messageCount: 1, status: 'working' }), NOW)).toBe(false)
+    expect(looseInSideBar(c({ archived: true, status: 'working' }), NOW)).toBe(false)
   })
 })
 

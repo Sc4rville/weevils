@@ -133,22 +133,12 @@ export function drawerChoice(snap: Snapshot, id: Drawer): boolean | undefined {
 export function drawerFacts(snap: Snapshot) {
   return { autonomous: (snap.optimizers ?? []).some((o) => o.state !== 'proposed' && o.state !== 'refused') }
 }
-/** The conversations started with no repo (the reserved « divers » id, never shown as such): each its own band in the
- *  side bar while pinned. A page's conversation (pages band) or a machine's (its page) is not one of them. */
+/** The conversations started with no repo (the reserved « divers » id, never shown as such). A page's conversation
+ *  (pages band) or a machine's (its page) is not one of them. The side bar shows them only while they work
+ *  (shared/loose.ts looseInSideBar); Sessions lists them all. */
 export function looseSessions(snap: Snapshot): Session[] {
   const pages = new Set((snap.pageBand ?? []).flatMap((p) => (p.session ? [p.session] : [])))
   return snap.sessions.filter((s) => s.projectId === 'divers' && !s.archived && !pages.has(s.id))
-}
-/** How long a conversation started with no repo stays in the side bar's strip after it was last touched: then it is
- *  only in Your factory's Sessions. */
-export const LOOSE_FRESH = 24 * 3600_000
-/** A test run (a temporary folder) or an automation's run: never the person's own conversation. */
-const THROWAWAY = /^(\/tmp|\/var\/tmp|\/private\/tmp|\/var\/folders|\/private\/var\/folders)(\/|$)/
-/** The side bar's strip of conversations started with no repo (2026-11-27): only those the person really started, with
- *  something in them, and recent or still open (working, or waiting for them). Never a band, never among the projects. */
-export function looseShown(s: Session, now: number): boolean {
-  if (THROWAWAY.test(s.cwd ?? '') || s.origin === 'automation-run' || s.messageCount < 2) return false
-  return s.live || s.status === 'working' || s.status === 'needs_user' || now - s.lastActivityAt < LOOSE_FRESH
 }
 /** Whether a drawer is in the side bar now, and whether it wears its pin. */
 export function drawerOn(snap: Snapshot, id: Drawer): boolean {

@@ -1,5 +1,6 @@
 import { mainProjectRank } from './ui/recursive-identity'
 import { pageLink } from '../shared/pages'
+import { automationRun, looseInSideBar } from '../shared/loose'
 import { MODEL_CONTROL_EVENT } from './model-controls'
 import { trackViewport } from './ui/viewport'
 import { AnimatePresence, MotionConfig, motion } from 'motion/react'
@@ -463,7 +464,10 @@ export default function App() {
       if (ss.some((s) => s.status === 'idle')) return 2
       return 3
     }
-    return stableOrder(snap.projects, (p) => p.id, (p) => mainProjectRank(p, rank(p.id)), (a, b) => b.lastActivityAt - a.lastActivityAt, shownOrder.current, !isSettled())
+    // The conversations started with no repo show only while one of them works (shared/loose.ts): never a band that piles up.
+    const run = automationRun(snap.optimizers)
+    const projects = snap.projects.filter((p) => p.id !== 'divers' || snap.sessions.some((s) => s.projectId === p.id && !run(s) && looseInSideBar(s, snap.now)))
+    return stableOrder(projects, (p) => p.id, (p) => mainProjectRank(p, rank(p.id)), (a, b) => b.lastActivityAt - a.lastActivityAt, shownOrder.current, !isSettled())
   }, [live.snap])
   const orderKey = ordered.map((p) => p.id).join('|')
   useLayoutEffect(() => {

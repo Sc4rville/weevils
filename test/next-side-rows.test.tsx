@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// The session rows of a project band in next's side bar (next/src/main.tsx ProjectGroup, LooseStrip), as drawn: an
+// The session rows of a project band in next's side bar (next/src/main.tsx ProjectGroup, LooseRows), as drawn: an
 // automation that reruns is one row that unfolds its runs, and a session that is over but still asks something wears
 // the mark of one that waits, with its question, among the active rows; the coloured band and the bold stay for a
 // live wait. The rules themselves are pinned in next/src/side-rows.test.ts.
@@ -20,7 +20,7 @@ vi.mock('../src/api', () => ({ api: {} }))
 localStorage.setItem('weevils-language', 'en')
 const { MotionGlobalConfig } = await import('motion/react')
 MotionGlobalConfig.skipAnimations = true
-const { ProjectGroup, LooseStrip } = await import('../next/src/main.tsx')
+const { ProjectGroup, LooseRows } = await import('../next/src/main.tsx')
 const { setLang } = await import('../src/i18n/index.ts')
 
 const NOW = Date.now()
@@ -184,8 +184,8 @@ it('in French, the count and the fold of finished rows are French', () => {
 it('a conversation with no repo that is over and still asks: its question under its title, the mark of one that waits', () => {
   const draw = (x: Session) => {
     const snap = { now: NOW, projects: [], sessions: [{ ...x, projectId: 'divers', messageCount: 4, origin: 'terminal' }], optimizers: [] } as unknown as Snapshot
-    act(() => root.render(<LooseStrip snap={snap} current={null} open={(id) => opened.push(id)} />))
-    return { sub: host.querySelector('.nx-loose-strip .nx-row-sub')?.textContent ?? '', mark: host.querySelector('.nx-loose-strip .nx-mark')!.innerHTML }
+    act(() => root.render(<LooseRows snap={snap} current={null} open={(id) => opened.push(id)} />))
+    return { sub: host.querySelector('.nx-loose .nx-row-sub')?.textContent ?? '', mark: host.querySelector('.nx-loose .nx-mark')!.innerHTML }
   }
   const waits = draw(s('w', 5, { status: 'needs_user', attention: 'Allow the push?' }))
   const plain = draw(s('p', 5))
@@ -196,15 +196,20 @@ it('a conversation with no repo that is over and still asks: its question under 
   expect(plain.mark).not.toBe(waits.mark)
 })
 
-it('the band of conversations with no repo: no label, rows like a project\'s, never a test run nor an old one', () => {
+it('the conversations with no repo: plain rows like a project\'s, no band, no label, only while at work or just over', () => {
   const snap = { now: NOW, projects: [], optimizers: [], sessions: [
     s('mine', 5, { projectId: 'divers', messageCount: 4, origin: 'terminal' }),
+    s('busy', 60 * 30, { projectId: 'divers', messageCount: 4, origin: 'terminal', status: 'working', live: true }),
     s('test', 5, { projectId: 'divers', messageCount: 4, origin: 'terminal', cwd: '/tmp/warmtest' }),
     s('old', 60 * 30, { projectId: 'divers', messageCount: 4, origin: 'terminal' }),
   ] } as unknown as Snapshot
-  act(() => root.render(<LooseStrip snap={snap} current={null} open={(id) => opened.push(id)} />))
-  expect(host.querySelector('.nx-loose-head')).toBeNull()
-  expect([...host.querySelectorAll('.nx-loose-strip .nx-row-title')].map((e) => e.textContent)).toEqual(['title of mine'])
-  expect(host.querySelector('.nx-loose-strip.band .nx-row.nx-sub')).not.toBeNull()
+  act(() => root.render(<LooseRows snap={snap} current={null} open={(id) => opened.push(id)} />))
+  expect([...host.querySelectorAll('.nx-loose .nx-row-title')].map((e) => e.textContent)).toEqual(['title of busy', 'title of mine'])
+  expect(host.querySelector('.band')).toBeNull()
+  expect(host.querySelector('[style]')).toBeNull()
+  expect(host.querySelector('.nx-loose .nx-row.nx-sub')).not.toBeNull()
   expect(host.querySelector('.nx-project-head')).toBeNull()
+  // None at work and none just over: nothing at all.
+  act(() => root.render(<LooseRows snap={{ ...snap, sessions: [snap.sessions[3]] }} current={null} open={() => {}} />))
+  expect(host.innerHTML).toBe('')
 })

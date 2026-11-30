@@ -269,10 +269,10 @@ body { overflow: hidden; }
 .nx-pin.nx-pin-tap:active { opacity: .5; }
 .nx-repo-mark .nx-pin .ic { width: 15px; height: 15px; }
 .nx-repo-mark .nx-pin .ic path { stroke-width: 1.5; }
-/* The conversations started with no repo (main.tsx LooseStrip): one band in the calm tone of Your factory (their home
-   after a day), rows exactly like a project's, no label, no head. */
-.nx-loose-strip .nx-row-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
-.nx-loose-strip .nx-row-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The conversations started with no repo, while they work (main.tsx LooseRows): plain session rows under weevboss's
+   head, nothing of their own (no band, no label, no colour). */
+.nx-loose .nx-row-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+.nx-loose .nx-row-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Autonomous at rest: its loop, still and in ink like the other marks; running, the app's AutoMark (colour, travelling). */
 .nx-autos-mark .auto-mark { width: 26px; height: 26px; }
 .nx-autos-mark .auto-mark path { stroke-width: 1.5; }

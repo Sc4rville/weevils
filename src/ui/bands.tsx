@@ -12,6 +12,7 @@ import { AnimatePresence, animate, motion, useMotionValue, type MotionValue } fr
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import type { Message, Project } from '../../shared/api.ts'
 import type { Brick } from '../../shared/setup.ts'
+import { automationRun, looseInSideBar } from '../../shared/loose.ts'
 import { api } from '../api'
 import { tr, useT } from '../i18n'
 import M from '../i18n/bands'
@@ -504,7 +505,9 @@ export function ProjectBand({ project }: { project: Project }) {
   const { snap, expanded, setExpanded, push, colors, instant } = useApp()
   const tx = instant ? INSTANT : spring
   const mode = expanded === null ? 'normal' : expanded === project.id ? 'open' : 'mini'
-  const sessions = snap.sessions.filter((s) => !s.archived && s.projectId === project.id)
+  // The conversations started with no repo: only those at work, or just over (shared/loose.ts).
+  const run = automationRun(snap.optimizers)
+  const sessions = snap.sessions.filter((s) => !s.archived && s.projectId === project.id && (project.id !== 'divers' || (!run(s) && looseInSideBar(s, snap.now))))
   // Une ligne ne change pas de place parce qu'une autre session écrit (le serveur les range par activité) : ce qui
   // travaille en tête, puis l'ordre déjà affiché, une nouvelle session en tête des siennes. Rien ne bouge sous le doigt.
   const shownRows = useRef<string[]>([])

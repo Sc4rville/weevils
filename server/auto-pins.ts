@@ -2,7 +2,7 @@
 // and follows what the person uses, a repo is pinned once, the first time it shows up in use (active in the last 3
 // days); unpinned after that, it stays out. On the first run of this rule an install where the person already pinned
 // repos keeps its choice: nothing more is pinned for what was already there. A conversation started with no repo is
-// never pinned: it shows in the side bar's own strip while recent (next/src/factory.tsx looseShown), then in Sessions.
+// never pinned: it shows in the side bar only while it works (shared/loose.ts looseInSideBar), always in Sessions.
 //
 // A fresh install with nothing pinned and nothing switched off yet pins the person's most recently active GitHub repos
 // once (firstGithubPins), so a new user's side bar shows their real projects from the start.

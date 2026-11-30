@@ -41,12 +41,13 @@ import { installScrollHint } from './scroll-hint.ts'
 import { freshNow, keepFresh } from './fresh.ts'
 import { ThemeTryLayer, staleApp } from '../../src/ui/theme-try.tsx'
 import { pageLink } from '../../shared/pages.ts'
+import { automationRun, looseInSideBar } from '../../shared/loose.ts'
 import { toAutos, toBoss, type Reach } from './reach.ts'
 import { FOCUS_BOSS } from '../../src/ui/follow.ts'
 import { NextProjectPage } from './project.tsx'
 import { NextAutoPage } from './auto.tsx'
 import { droppedNow, onOffNow, useAutoFlips } from './auto-state.ts'
-import { drawerOn, drawerPinned, FactorySection, looseSessions, looseShown, NextMachinePage, pinnedProject, showDrawer, showProject, shownNow, useFlips } from './factory.tsx'
+import { drawerOn, drawerPinned, FactorySection, looseSessions, NextMachinePage, pinnedProject, showDrawer, showProject, shownNow, useFlips } from './factory.tsx'
 import { PinMark } from './pin.tsx'
 import { TalkCtx, useTalk, useTalks } from '../../src/ui/auto-talk.ts'
 import { useApp } from '../../src/ui/app-context.tsx'
@@ -151,7 +152,7 @@ const alone = (snap: Snapshot, s: Session) => s.status === 'working' && !!autoOf
 /** boss: this is weevils' own repo, one block with weevboss (they are the same thing: weevils improving itself). Its
  *  head is weevboss's logo and « weevils », and a tap opens weevboss's conversation; « / » and « > » stay the repo's. */
 /** Reserved project ids (server/projects.ts): automations' own folder, and the conversations started with no repo
- *  (never a band, never among the projects: the side bar's strip, LooseStrip). */
+ *  (never a band, never among the projects: rows under weevboss while they work, LooseRows). */
 const AUTO_DIR = 'auto'
 const MISC = 'divers'
 /** The automations whose runs are unfolded under their row, as `<project id>/<automation id>`. Kept outside the
@@ -280,20 +281,22 @@ export function ProjectGroup({ snap, project, color, current, open, page, boss, 
   )
 }
 
-/** The conversations started with no repo (2026-11-27): one band of their own under the projects, in Your factory's
- *  calm tone, its rows exactly like a project's (2026-11-30: no label, no head, no pin). Only the person's own, recent or still open (factory.tsx
- *  looseShown); after that they are in Your factory's Sessions. A tap opens one. */
-export function LooseStrip({ snap, current, open }: { snap: Snapshot; current: string | null; open: (id: string | null) => void }) {
+/** The conversations started with no repo while they work (2026-11-30: never a drawer of their own that piles
+ *  up): plain rows under weevboss's head, exactly like a project's session rows, no label, no colour of their own.
+ *  Once over they stay a short while (shared/loose.ts looseInSideBar), then they are only in Your factory's Sessions.
+ *  A tap opens one. Nothing when none works. */
+export function LooseRows({ snap, current, open }: { snap: Snapshot; current: string | null; open: (id: string | null) => void }) {
   const t = useT(SR)
-  const list = looseSessions(snap).filter((s) => looseShown(s, snap.now))
+  const run = automationRun(snap.optimizers)
+  const list = looseSessions(snap).filter((s) => !run(s) && looseInSideBar(s, snap.now, current))
     .sort((a, b) => (live(b) ? 1 : 0) - (live(a) ? 1 : 0) || b.lastActivityAt - a.lastActivityAt)
   if (!list.length) return null
   return (
-    <section className="nx-project band nx-loose-strip" aria-label={t.looseStrip} style={{ '--c': 'var(--calm)' } as React.CSSProperties}>
+    <div className="nx-loose" aria-label={t.looseRows}>
       {list.map((s) => {
         const sub = sessionSub(s)
         return (
-          <button key={s.id} className={`nx-row nx-sub ${live(s) ? 'nx-active' : ''} ${current === s.id ? 'nx-current' : ''}`} onClick={() => open(s.id)}>
+          <button key={s.id} className={`nx-row nx-sub ${s.status === 'needs_user' ? 'tone' : ''} ${live(s) ? 'nx-active' : ''} ${current === s.id ? 'nx-current' : ''}`} onClick={() => open(s.id)}>
             <span className="nx-mark"><Sign snap={snap} s={s} /></span>
             <span className="nx-row-text">
               <span className="nx-row-title">{s.title || t.untitled}</span>
@@ -302,7 +305,7 @@ export function LooseStrip({ snap, current, open }: { snap: Snapshot; current: s
           </button>
         )
       })}
-    </section>
+    </div>
   )
 }
 
@@ -381,19 +384,22 @@ function SideBar({ snap: all, colors, current, open, close, page, openPages, sti
           {/* weevboss and weevils' own repo are one block at the top (weevils improving itself). Where weevboss has no
               repo of its own (anyone else's install), the block is its logo and « weevils » alone. */}
           {self ? (
-            <ProjectGroup snap={snap} project={self} color={colors[self.id] ?? 'p0'} current={current} open={open} page={page} boss />
+            <ProjectGroup snap={snap} project={self} color={colors[self.id] ?? 'p0'} current={current} open={open} page={page} boss
+              under={<LooseRows snap={snap} current={current} open={open} />} />
           ) : (
-            <button className={`nx-row nx-boss-row band recursive-identity recursive-active ${current === null ? 'nx-active' : ''}`} onClick={() => open(null)} aria-label="weevboss">
-              <WeevbossLogo className="nx-logo" />
-              <span className="nx-row-title">weevils</span>
-            </button>
+            <section className={`nx-project band nx-boss-band recursive-identity recursive-active`}>
+              <button className={`nx-row nx-boss-row ${current === null ? 'nx-active' : ''}`} onClick={() => open(null)} aria-label="weevboss">
+                <WeevbossLogo className="nx-logo" />
+                <span className="nx-row-title">weevils</span>
+              </button>
+              {/* The conversations started with no repo, while they work: rows under weevboss, nothing of their own. */}
+              <LooseRows snap={snap} current={current} open={open} />
+            </section>
           )}
           {projects.filter((p) => p !== self).map((p) => (
             <ProjectGroup key={p.id} snap={snap} project={p} color={colors[p.id] ?? 'p0'} current={current} open={open} page={page}
               pinned={pinnedProject(snap, p)} />
           ))}
-          {/* The conversations started with no repo: one strip of their own, recent ones only, never a project. */}
-          <LooseStrip snap={snap} current={current} open={open} />
           {autosOn && (
             <section className="nx-project nx-autos band" style={{ '--c': 'var(--h24)' } as React.CSSProperties}>
               {/* A tap on its name folds it, like a project's (same motion, kept from one visit to the next). */}

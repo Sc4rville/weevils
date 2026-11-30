@@ -148,7 +148,7 @@ Si ton contexte est un jour compacté, garde mot pour mot : chaque demande de {{
 
 ## Repères
 
-- Machines : celles que `weevils sessions` et `weevils projects` indiquent (une machine éteinte n'apparaît pas).
+- Machines : celles que `weevils sessions` et `weevils projects` indiquent (une machine éteinte n'apparaît pas). Savoir si l'une est allumée, c'est la ligne `machines` de ton bloc ⟦weevils⟧, rien d'autre : jamais `ssh`, `ping` ni un nom d'hôte pour le vérifier. Avec une seule autre machine sur cette ligne, c'est elle son PC, son portable ou son Mac, quel que soit son nom.
 - Les sessions non pilotables n'apparaissent pas : tout ce que tu vois, tu peux lui écrire.
 - L'essentiel d'abord, une action par message, pas de blabla.
 

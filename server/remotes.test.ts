@@ -243,3 +243,30 @@ it('a choice just switched in the app is sent at once, even right after the last
   expect(asks).toEqual([false, true]) // already there: not sent again
   r.stop()
 })
+
+// 2026-11-30: « pc », a PC's first registration, stayed listed as an offline machine while that same PC answered as
+// « kusaila »; weevboss read it and told the person twice their PC was off. An entry that never answered, kept no row,
+// was never plugged in from a line and has no key to answer with is a leftover: the machines list leaves it out.
+it('an entry that can never answer is a leftover, not an offline machine', async () => {
+  const fs = await import('node:fs')
+  const os = await import('node:os')
+  const path = await import('node:path')
+  const { remoteTokenFile } = await import('./remotes.ts')
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wv-leftover-'))
+  const ghost = new Remote('ghost-pc', 'http://127.0.0.1:4192', vi.fn(), { dataDir, weevbookDir: dataDir })
+  expect(ghost.ghost()).toBe(true)
+  // Plugged in from its line: installing, shown.
+  ghost.joined()
+  expect(ghost.ghost()).toBe(false)
+  // Registered with its key: a real machine, shown as offline while it does not answer.
+  const keyed = new Remote('keyed-pc', 'http://127.0.0.1:4193', vi.fn(), { dataDir, weevbookDir: dataDir })
+  fs.mkdirSync(path.dirname(remoteTokenFile('keyed-pc')), { recursive: true })
+  fs.writeFileSync(remoteTokenFile('keyed-pc'), `x-weevils-local: ${'ab'.repeat(32)}\n`)
+  expect(keyed.ghost()).toBe(false)
+  fs.rmSync(remoteTokenFile('keyed-pc'), { force: true })
+  // Seen once here, ever: shown as offline with since when.
+  fs.mkdirSync(path.join(dataDir, 'remotes'), { recursive: true })
+  fs.writeFileSync(path.join(dataDir, 'remotes', 'seen-pc.seen'), String(Date.now() - 3600_000))
+  expect(new Remote('seen-pc', 'http://127.0.0.1:4194', vi.fn(), { dataDir, weevbookDir: dataDir }).ghost()).toBe(false)
+  fs.rmSync(dataDir, { recursive: true, force: true })
+})

@@ -30,7 +30,9 @@ export function liveDigest(snap: Pick<Snapshot, 'sessions' | 'projects' | 'machi
   for (const p of snap.pageBand ?? []) if (p.session && !where.has(p.session)) where.set(p.session, { url: p.path, label: p.title })
   const names = new Map(snap.projects.map((p) => [p.id, p.name]))
   const here = snap.machines[0]?.id
-  const machines = snap.machines.map((m) => `${m.name || m.id}${m.id === here ? ' (this one)' : m.off ? ' (off)' : m.online === false ? ' (offline)' : ''}`).join(', ') // i18n-ignore: model context
+  // Presence is the server's own link to each machine, never a guess: online, or since when it does not answer.
+  const away = (m: Snapshot['machines'][number]) => m.away?.why === 'joining' ? ' (being plugged in)' : m.away?.since ? ` (offline, last answered ${ago(now - m.away.since)})` : ' (offline, never answered)' // i18n-ignore: model context
+  const machines = snap.machines.map((m) => `${m.name || m.id}${m.id === here ? ' (this one)' : m.off ? ' (off)' : m.online === false ? away(m) : ' (online)'}`).join(', ') // i18n-ignore: model context
   const rows = snap.sessions
     .filter((s) => !s.archived && !skip(s) && (s.status !== 'done' || s.background || now - s.lastActivityAt < RECENT_DONE_MS))
     .sort((a, b) => Number(b.status === 'interrupted') - Number(a.status === 'interrupted') || b.lastActivityAt - a.lastActivityAt)
@@ -47,7 +49,7 @@ export function liveDigest(snap: Pick<Snapshot, 'sessions' | 'projects' | 'machi
   const more = rows.length > MAX_ROWS ? `\n(${rows.length - MAX_ROWS} more: weevils sessions all)` : ''
   return [
     `right now (read at the start of this turn, so you need no tool call for it): ${nowLine(now, tz)}`,
-    machines ? `machines: ${machines}` : '',
+    machines ? `machines (live from weevils' own link to each; the only source on whether one is on, never ssh or a host name): ${machines}` : '', // i18n-ignore: model context
     lines.length ? `sessions (state, newest first; done = idle, its pane may be closed):\n${lines.join('\n')}${more}` : 'sessions: none running', // i18n-ignore: model context
   ].filter(Boolean).join('\n')
 }

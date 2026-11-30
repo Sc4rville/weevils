@@ -13,6 +13,7 @@ import CB from './i18n/codex-bridge.ts'
 import { automationSourceRoot } from './automation-workspaces.ts'
 import MachineProse from './i18n/machine-prose.ts'
 import { isModelControl, type ModelControls, type ModelSelection } from '../shared/model-controls.ts'
+import { remotesIn } from './join.ts'
 import ModelM from './i18n/model-controls.ts'
 import { titlePresentation } from './title-presentation.ts'
 import { SessionProgressReader } from './session-progress.ts'
@@ -31,7 +32,7 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import type { AgentMode, AutoDetail, AutoRun, AutoRunDetail, BandPage, ConversationDetail, ConversationSummary, H24Activity, InterruptReason, Message, Project, RequestOrigin, Session, SessionDetail, SessionStatus, Snapshot, Subagent, SubagentDetail, Tool } from '../shared/api.ts'
-import { CLAUDE_DIR, CODEX_DIR, DATA_DIR, EXPOSE_DOMAIN, PUBLIC_URL, USER_NAME, DONE_AFTER_MS, HOME, KILL_AFTER_MS, INBOX_DIR, insideRoots, internalCwd, madePageCwd, madePageTranscript, LOGS_DIRS, MACHINE, ORCHESTRATOR, ORCH_DIR, PROJECT_ROOTS, PROJECTS_DIR, RECENT_MS, REMOTES, STALE_MS, WEEVBOOK_DIR } from './config.ts'
+import { CLAUDE_DIR, CODEX_DIR, CONFIG_FILE, DATA_DIR, EXPOSE_DOMAIN, PUBLIC_URL, USER_NAME, DONE_AFTER_MS, HOME, KILL_AFTER_MS, INBOX_DIR, insideRoots, internalCwd, madePageCwd, madePageTranscript, LOGS_DIRS, MACHINE, ORCHESTRATOR, ORCH_DIR, PROJECT_ROOTS, PROJECTS_DIR, RECENT_MS, REMOTES, STALE_MS, WEEVBOOK_DIR } from './config.ts'
 import { Remote, parseRemotes } from './remotes.ts'
 import { weevbookDetail } from './offline-machines.ts'
 import { SeenThreads } from './seen-threads.ts'
@@ -747,6 +748,9 @@ export class Weevils {
     void this.push.init()
     this.remotes = parseRemotes(REMOTES).map(([id, url]) => new Remote(id, url, () => this.bump()))
     for (const r of this.remotes) r.start()
+    // The machines follow the config file while it is where they came from: one taken out of it goes at once, not at
+    // the next restart (2026-11-30: a removed « pc » stayed listed as offline until weevilsd restarted).
+    if (remotesIn(CONFIG_FILE) === (REMOTES ?? '').trim()) setInterval(() => this.followRemotes(remotesIn(CONFIG_FILE)), 30_000)
     this.store.scan(Date.now())
     this.refreshH24()
     setInterval(() => {
@@ -1890,6 +1894,27 @@ export class Weevils {
     r.start()
     this.bump()
     return r
+  }
+
+  /** The machines the config file lists now: one taken out of it stops and leaves the list; one added, or moved to
+   *  another port, is followed. A machine plugged in from a line and not written there yet stays (addRemote). */
+  private configuredRemotes = new Set(parseRemotes(REMOTES).map(([id]) => id))
+  followRemotes(spec: string) {
+    const now = new Map(parseRemotes(spec))
+    let changed = false
+    for (const r of [...this.remotes]) {
+      if (!this.configuredRemotes.has(r.id) || now.has(r.id)) continue
+      r.stop()
+      this.remotes = this.remotes.filter((x) => x !== r)
+      changed = true
+      console.log(`[remotes] ${r.id} left the config file: no longer listed`)
+    }
+    for (const [id, url] of now) {
+      const r = this.remotes.find((x) => x.id === id)
+      if (!r || r.url !== url.replace(/\/$/, '')) { this.addRemote(id, url); changed = true }
+    }
+    this.configuredRemotes = new Set(now.keys())
+    if (changed) this.bump()
   }
 
   remoteById(machineId?: string) {

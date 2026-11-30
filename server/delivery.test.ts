@@ -311,3 +311,23 @@ it('never treats a short reply still in the input as received', async () => {
  expect(await run(w.send('s1','oui'))).toBeInstanceOf(Error)
  expect(mux.sendText).toHaveBeenCalledTimes(1)
 })
+
+describe('machines follow the config file', () => {
+  it('a machine taken out of WEEVILS_REMOTES leaves the list at once; one plugged in from a line and not written yet stays', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('fetch failed') }))
+    try {
+      w.followRemotes('old-pc=http://127.0.0.1:4192,laptop=http://127.0.0.1:4193')
+      w.addRemote('joining', 'http://127.0.0.1:4194')
+      expect(w.remotes.map((r) => r.id).sort()).toEqual(['joining', 'laptop', 'old-pc'])
+      w.followRemotes('laptop=http://127.0.0.1:4193')
+      expect(w.remotes.map((r) => r.id).sort()).toEqual(['joining', 'laptop'])
+      // Moved to another port: followed, same id.
+      w.followRemotes('laptop=http://127.0.0.1:4195')
+      expect(w.remotes.find((r) => r.id === 'laptop')?.url).toBe('http://127.0.0.1:4195')
+    } finally {
+      for (const r of w.remotes) r.stop()
+      w.remotes = []
+      vi.unstubAllGlobals()
+    }
+  })
+})

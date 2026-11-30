@@ -8,7 +8,7 @@ import { BossTurns } from './boss-turns.ts'
 const NOW = Date.UTC(2026, 10, 24, 17, 5)
 const session = (id: string, over: Record<string, unknown> = {}) => ({ id, projectId: 'p1', machineId: 'vps', tool: 'claude', title: `Title ${id}`, status: 'done', lastActivityAt: NOW - 60_000, cwd: '/x', ...over })
 const snap = (sessions: ReturnType<typeof session>[]) => ({
-  sessions, projects: [{ id: 'p1', name: 'my-app' }], machines: [{ id: 'vps', name: 'vps', online: true }, { id: 'pc', name: 'pc', online: false }],
+  sessions, projects: [{ id: 'p1', name: 'my-app' }], machines: [{ id: 'vps', name: 'vps', online: true }, { id: 'pc', name: 'pc', online: false, away: { why: 'link', since: NOW - 20 * 60_000 } }],
 }) as unknown as Parameters<typeof liveDigest>[0]
 
 describe("the live part of weevboss's turn", () => {
@@ -23,7 +23,7 @@ describe("the live part of weevboss's turn", () => {
       session('cccccccc33', { status: 'needs_user' }),
     ]), NOW, undefined, 'Europe/Paris')
     expect(d).toContain('Tuesday, 24 November 2026, 18:05')
-    expect(d).toContain('machines: vps (this one), pc (offline)')
+    expect(d).toContain('vps (this one), pc (offline, last answered 20 min ago)')
     const rows = d.split('\n').filter((l) => l.startsWith('- '))
     expect(rows.map((r) => r.slice(2, 10))).toEqual(['bbbbbbbb', 'cccccccc', 'aaaaaaaa'])
     expect(rows[2]).toBe('- aaaaaaaa my-app · claude @vps · working · Title aaaaaaaa11 · runs the tests · 5 min ago')

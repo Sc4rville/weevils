@@ -101,3 +101,9 @@ it('discuss opens a side talk with the selection quoted on top, and the bar goes
   expect(seen.at(-1)).toMatchObject({ quote: 'Night lens found three ideas', open: true })
   expect(bar()).toBeNull()
 })
+
+it('a selection inside a side talk opens no bar: it is a talk already, and the bar would cover its field', async () => {
+  await act(async () => root.render(<><section className="nx-talk"><p className="said">It means two decisions wait for you</p></section><Select /></>))
+  await select(host.querySelector('.said')!)
+  expect(bar()).toBeNull()
+})

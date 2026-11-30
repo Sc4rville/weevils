@@ -721,7 +721,7 @@ a.nx-fx-main { text-decoration: none; }
 }
 .nx-talk.sheet { left: 0; right: 0; min-height: min(46vh, 380px); box-shadow: 0 -3px 0 oklch(from var(--agent) calc(l - 0.12) c h); padding-bottom: var(--safe-b, 0px); }
 /* Above weevboss's box to write in, never over its send button. */
-.nx-talk.wide { bottom: 150px; width: 360px; height: min(520px, calc(100vh - 230px)); box-shadow: 3px 3px 0 oklch(from var(--agent) calc(l - 0.12) c h); }
+.nx-talk.wide { width: 360px; box-shadow: 3px 3px 0 oklch(from var(--agent) calc(l - 0.12) c h); }
 .nx-talk-head { flex: none; position: relative; display: flex; align-items: center; gap: 2px; min-height: 48px; padding: 0 4px 0 16px; touch-action: none; }
 .nx-talk.wide .nx-talk-head { touch-action: auto; }
 .nx-talk-grip { position: absolute; top: 6px; left: 50%; width: 36px; height: 3px; margin-left: -18px; background: color-mix(in oklab, var(--ink) 40%, transparent); }

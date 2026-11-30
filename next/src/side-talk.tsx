@@ -136,12 +136,33 @@ function useKeyboardRoom() {
   return v
 }
 
+/** How far from the bottom the box to write in starts (weevboss's, or a page's): a window stands above it, never on it. */
+function useComposerRoom(on: boolean): number {
+  const [h, setH] = useState(150)
+  useEffect(() => {
+    if (!on) return
+    const read = () => {
+      const tops = [...document.querySelectorAll('.nx-composer, .nx-stage .page-foot')].map((el) => el.getBoundingClientRect()).filter((r) => r.height > 0).map((r) => r.top)
+      setH(tops.length ? Math.max(0, Math.round(innerHeight - Math.min(...tops))) : 0)
+    }
+    read()
+    const ro = new ResizeObserver(read)
+    document.querySelectorAll('.nx-composer, .nx-stage .page-foot').forEach((el) => ro.observe(el))
+    const mo = new MutationObserver(() => { ro.disconnect(); document.querySelectorAll('.nx-composer, .nx-stage .page-foot').forEach((el) => ro.observe(el)); read() })
+    mo.observe(document.body, { childList: true, subtree: true })
+    addEventListener('resize', read)
+    return () => { ro.disconnect(); mo.disconnect(); removeEventListener('resize', read) }
+  }, [on])
+  return h
+}
+
 /** Every open talk: a sheet on a phone, windows at the bottom right on a computer. */
 export function SideTalks() {
   const list = useTalks()
   const open = list.filter((x) => x.open).sort((a, b) => a.at - b.at)
   const wide = room() > 1
   const kb = useKeyboardRoom()
+  const foot = useComposerRoom(wide && open.length > 0) + 12
   return (
     <>
       <AnimatePresence>
@@ -150,7 +171,7 @@ export function SideTalks() {
       <AnimatePresence>
         {open.map((x, i) => (
           <TalkPanel key={x.id} talk={x} wide={wide}
-            style={wide ? { right: 16 + (open.length - 1 - i) * 376 } : { maxHeight: Math.min(kb.h * 0.82, kb.h - 48), bottom: kb.below }} />
+            style={wide ? { right: 16 + (open.length - 1 - i) * 376, bottom: foot, height: `min(520px, calc(100vh - ${foot + 80}px))` } : { maxHeight: Math.min(kb.h * 0.82, kb.h - 48), bottom: kb.below }} />
         ))}
       </AnimatePresence>
     </>

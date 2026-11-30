@@ -15,10 +15,10 @@ import { startTalk } from './side-talk.tsx'
 const OWN = '[data-wv-pick]'
 /** A field's own selection (writing, editing) is never something to explain. */
 const FIELD = 'input, textarea, select, [contenteditable]'
-/** A bar's own answer is never explained again. A thread with its own bar (askthread.tsx) takes the mouse's selection
+/** A bar's own answer is never explained again, nor a side talk (it is already a talk; its bar would cover its field). A thread with its own bar (askthread.tsx) takes the mouse's selection
  *  itself (it is gone before it is read here); any other selection is explained here, a file's lines too (with the
  *  file's own context, askSources). */
-const HAS_OWN = '.qa'
+const HAS_OWN = '.qa, .nx-talk'
 const SETTLE_MS = 250
 
 /** What the bar offers, by where the text is: the first entry whose selector holds the selection, else the default.

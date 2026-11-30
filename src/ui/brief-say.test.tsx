@@ -8,7 +8,7 @@ import type { Message } from '../../shared/api'
 import { Messages } from './bits'
 import { setLang } from '../i18n'
 vi.mock('./app-context', () => ({ useApp: () => ({ snap: { config: { authors: [], userName: 'Alex' }, projects: [], machines: [], sessions: [] }, push: vi.fn() }) }))
-vi.mock('./ask', () => ({ useAsk: () => ({ reset() {} }), AskVoice: () => null, AskPanel: () => null }))
+vi.mock('./ask', () => ({ useAsk: () => ({ reset() {} }), AskVoice: () => null, AskPanel: () => null, nativeSelection: { explained: false }, askSources: new WeakMap() }))
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 let host: HTMLDivElement, root: Root
 const brief = 'Asks from Alex (medium effort, usual weevils conventions so every weevils user gets it, English UI labels). The two sessions that got these (ae539719 themes, d5369050 UX check) are background automation runs. Merge auto/creative-weevils-themes-* into main after tests.'

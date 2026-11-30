@@ -7,7 +7,7 @@ const api=vi.hoisted(()=>({file:vi.fn(),saveFile:vi.fn()}))
 vi.mock('../api',()=>({api,ApiError:class extends Error{}}))
 vi.mock('./app-context',()=>({useApp:()=>({snap:{projects:[{id:'content',where:{content:'vps'}}],machines:[{id:'vps'}],config:{},main:[]},colors:{},push:vi.fn()})}))
 vi.mock('./shell',()=>({Shell:({children}:{children:ReactNode})=><main>{children}</main>,FootError:()=>null,swapPage:()=>{}}))
-vi.mock('./ask',()=>({useAsk:()=>({}),AskVoice:()=>null,AskPanel:()=>null}))
+vi.mock('./ask',()=>({useAsk:()=>({}),AskVoice:()=>null,AskPanel:()=>null,nativeSelection:{explained:false},askSources:new WeakMap()}))
 const {PageView}=await import('./pages')
 it('normal file entry edits Markdown and reopens from a fresh server read rather than stale cache',async()=>{
  Object.assign(globalThis,{IS_REACT_ACT_ENVIRONMENT:true});setLang('en')

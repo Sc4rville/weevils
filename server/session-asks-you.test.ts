@@ -96,6 +96,27 @@ it('nothing asked: no line, a line that says « nothing », or the person spoke 
   expect(one()).not.toHaveProperty('asksYou')
 })
 
+it('a « Needs you: » line that is no real question leaves the calm check: a nudge, an offer, a sign-in, a card elsewhere', () => {
+  for (const line of [
+    'if your phone still shows the old logo, close the app and reopen it.',
+    'merge the branch when you like.',
+    'want me to add the dark theme too?',
+    'when you have signed in through that link, tell me and I will publish right away.',
+    'allow that Hacker News call, or tell me to leave it out.',
+    'I answered in your For you feed: pick one of the two designs there.',
+    'I could not test on an iPhone: the browser here cannot record.',
+  ]) {
+    w.store.byFile.clear()
+    over(transcript({ messages: said(`**Done:** checked.\n\n**Needs you:** ${line}`) }))
+    expect(one(), line).toMatchObject({ status: 'done' })
+    expect(one(), line).not.toHaveProperty('asksYou')
+  }
+  // A real one keeps it: a choice only the person can make.
+  w.store.byFile.clear()
+  over(transcript({ messages: said('**Done:** two covers are ready.\n\n**Needs you:** which cover should go on the store page, the dark one or the light one?') }))
+  expect(one()).toMatchObject({ status: 'done', asksYou: 'Which cover should go on the store page, the dark one or the light one?' })
+})
+
 it('an event after the agent\'s message (a tool line) does not hide what it asked', () => {
   over(transcript({ messages: [...said(STOPPED), { id: 'e', role: 'event', text: 'session ended', at: NOW - MIN }] }))
   expect(one()).toMatchObject({ status: 'done', asksYou: 'Tap Yes to resume, or Keep it stopped.' })
@@ -169,7 +190,9 @@ it('told settled from outside (answered elsewhere): the mark goes without a word
 
 it('told in one plain sentence: the row shows it instead, cut like every question', async () => {
   over(transcript({ messages: said('**Verdict:** the code is short.\n\n**Needs you:** generating a new access code is the quickest fix.') }))
-  expect(one()).toMatchObject({ asksYou: 'Generating a new access code is the quickest fix.' })
+  // A note, not a question: no mark of its own words, but told plainly from outside, the told question shows.
+  expect(one()).toMatchObject({ status: 'done' })
+  expect(one()).not.toHaveProperty('asksYou')
   expect(await w.question('s1', { text: '  Make a new access code?\nIt signs every device out. ' })).toEqual({ ok: true, asksYou: 'Make a new access code? It signs every device out.' })
   expect(one()).toMatchObject({ status: 'done', asksYou: 'Make a new access code? It signs every device out.' })
   await w.question('s1', { text: `Read ${'the long report '.repeat(40)}` })

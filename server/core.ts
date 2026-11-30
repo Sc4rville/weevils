@@ -79,7 +79,7 @@ import { extractLinks, journalRuns, tailLines, unitDescriptions, type JournalRun
 import { chipsInPlace, CONTEXT_BLOCK } from '../shared/setup.ts'
 import { threadWins } from '../shared/wins.ts'
 import { ASK_MAX, asksUser, clip, type Ask } from '../shared/asks.ts'
-import { needsLine } from '../shared/run-line.ts'
+import { needsLine, openQuestion, realQuestion } from '../shared/run-line.ts'
 import { createRepo, describeRepos, listRepos, loadBlurbs, remoteFile, remoteFiles } from './github.ts'
 import { judgeAsk } from './asks-judge.ts'
 import { TranscriptStore, borrowedTitle, digestOf, brief, hasBrief, lastMessageOf, placeTitle, realTitle, titleOf } from './transcripts.ts'
@@ -1295,6 +1295,8 @@ export class Weevils {
     if (status === 'idle' && live && !(pane && this.isOrchestratorPane(pane))) {
       const last = t.messages.findLast((m) => m.role !== 'event')
       ask = last?.role === 'assistant' ? (asksUser(last.text) ?? undefined) : undefined
+      // A plain question that is an offer, a nudge or a technical step the agent owns never asks Haiku, and never shows.
+      if (ask?.kind === 'question' && !realQuestion(ask.text)) ask = undefined
       // A « ? » is only a candidate: the question mark and the « reply » card wait for Haiku to confirm a real question
       // for the human, reworded as one clear sentence. Pending, refused or unreachable: no question mark.
       const said = ask && last ? this.askVerdict(t, last, ask.text, where.repo ?? where.projectName ?? '') : null
@@ -1325,13 +1327,16 @@ export class Weevils {
     // Over, and its last word is still a real « Needs you: » line (a run that stopped to ask, « tap Yes to resume »):
     // the row says so instead of wearing a plain check. Never needs_user: that status notifies, makes a For you card
     // and wakes weevboss, and nothing waits live here. Read on the final status, so never while it works or is cut.
+    // Only a real open question counts (openQuestion: money, publishing, deleting, a choice between options): a note,
+    // a nudge, an offer or a step the agent owns keeps the calm check. Told from outside, the told words win.
     let asksYou: string | undefined
     if ((status === 'done' || status === 'idle') && !(pane && this.isOrchestratorPane(pane))) {
       const last = t.messages.findLast((m) => m.role !== 'event')
       const said = last?.role === 'assistant' ? needsLine(last.text) : null
       // Told from outside for this very message (question()): settled, the mark goes; reworded, the plain sentence shows.
       const told = said && last ? this.told.get(t.id) : undefined
-      if (said) asksYou = told?.message === last?.id ? (told?.text ? clip(told.text, ASK_MAX) : undefined) : clip(said, ASK_MAX)
+      const open = said && last ? openQuestion(last.text) : null
+      if (said) asksYou = told?.message === last?.id ? (told?.text ? clip(told.text, ASK_MAX) : undefined) : open ? clip(open, ASK_MAX) : undefined
     }
 
     // Ouverte dans un terminal que weevils ne pilote pas : on ne peut ni lui écrire ni la reprendre sans risque.

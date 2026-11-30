@@ -71,7 +71,9 @@ once, and the code follows. Behaviour is never flipped back and forth.
   you wrote into is yours: a row of its own, under its own title, for good. « N done » counts rows after folding: an
   automation takes one place, whatever its runs (next/src/side-rows.ts).
 - **A finished session that still asks** (2026-11-26). A session that is over (done or idle) and whose last message
-  ends on a real « Needs you: » line (shared/run-line.ts needsLine: a line that says « nothing » asks nothing) sits
+  ends on a real « Needs you: » line (shared/run-line.ts openQuestion: since 2026-11-30 only a real open question
+  that is the person's alone, money, publishing outside, deleting for good or a choice between options; a note, a
+  nudge, an offer, a technical step, a sign-in or a question already in a For you card keeps the calm check) sits
   with the active rows instead of behind « N done », with the needs-you mark and its question as its sub line. It
   wears no coloured band and no bold: those stay for a live wait, an agent stopped right now on your answer. It is
   not a live wait either: no notification, no For you card, weevboss is not woken. For a folded automation only its

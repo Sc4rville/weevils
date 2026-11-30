@@ -158,7 +158,7 @@ export interface Session {
   /** status = needs_user sans dialogue : le tour fini sur une question ou une demande (shared/asks.ts), pour l'action rapide. */
   ask?: Ask
   /** status = done or idle, and its last message still ends on a real « Needs you: » line (shared/run-line.ts
-   *  needsLine): what it asks, one plain sentence. The row shows it waits; never a notification, a card or a wake-up. */
+   *  openQuestion): a real open question only the person can settle, one plain sentence. The row shows it waits; never a notification, a card or a wake-up. */
   asksYou?: string
   /** status = interrupted : quand et pourquoi (detail : le message d'erreur de l'outil, s'il y en a un). */
   interrupted?: { at: number; reason: InterruptReason; detail?: string }

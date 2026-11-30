@@ -94,12 +94,8 @@ const NOTHING = new RegExp( // i18n-ignore: words read in an agent's message, ne
 /** « Nothing for now, but … », « Rien à valider, sauf … »: something is asked after all. */
 const BUT = /\b(?:but|except|unless|however|though|mais|sauf|cependant|par contre|en revanche)\b/iu
 
-/**
- * What a message's « Needs you: » line asks, as one plain sentence; null when the message has no such line, or when
- * the line says nothing is needed. The last one in the message counts. Read on the whole message, or on a note with
- * its line breaks folded (then the label is found by its bold marks).
- */
-export function needsLine(text: string): string | null {
+/** The whole « Needs you: » line of a message, as plain words on one line; null when there is none or it asks nothing. */
+export function needsText(text: string): string | null {
   const body = text.replace(/```[\s\S]*?```/g, ' ')
   const hit = [...body.matchAll(NEEDS_LABEL), ...body.matchAll(NEEDS_INLINE)].sort((a, b) => a.index - b.index).at(-1)
   if (!hit) return null
@@ -113,6 +109,88 @@ export function needsLine(text: string): string | null {
     const turns = /[,;:—–-]/.test(none[2] ?? '') && BUT.test(after.split(/\s+/).slice(0, 2).join(' '))
     if (!turns && !BUT.test(none[1] ?? '')) return null
   }
-  const sentence = firstSentence(said) || said
-  return sentence.charAt(0).toLocaleUpperCase() + sentence.slice(1)
+  return said
+}
+
+const capital = (s: string) => s.charAt(0).toLocaleUpperCase() + s.slice(1)
+
+/**
+ * What a message's « Needs you: » line asks, as one plain sentence; null when the message has no such line, or when
+ * the line says nothing is needed. The last one in the message counts. Read on the whole message, or on a note with
+ * its line breaks folded (then the label is found by its bold marks).
+ */
+export function needsLine(text: string): string | null {
+  const said = needsText(text)
+  return said ? capital(firstSentence(said) || said) : null
+}
+
+// What makes a « Needs you: » line a real question, one only the person can answer and that is still open (2026-11-30:
+// the side bar wore a « ? » for every trailing note, nudge and offer, and the owner was fed up with it). Read on the
+// line's own words, deterministic, no model call: a row is drawn at once and never waits for a verdict.
+// i18n-ignore-start: words read in an agent's message, never shown
+/** It asks: a question mark, or the words of a choice or a go. */
+const ASKS = /\?|^which\b|\b(?:(?:say|tell me|decide|choose|pick|know) which|which (?:one|of)|either\b.*\bor|whether|pick|choose|decide|answer|approve|approval|yes or no|your (?:go|call|ok|okay|approval|green light)|a go\b|go-ahead|(?:tap|say|reply)\s+["“«]?(?:yes|no|go)\b)|\b(?:lequel|laquelle|lesquel(?:le)?s|oui ou non|choisis|choisir|choisissez|décide|tranche|valide[sz]?|ton (?:feu vert|accord|go)|soit\b.*\bsoit\b)/iu
+/** What only the person can decide, whatever the phrasing: money, publishing outside, deleting for good. */
+const STAKES = new RegExp(
+  [
+    String.raw`[$€£]\s?\d|\d\s?(?:[$€£]|dollars?|euros?)`, // i18n-ignore
+    String.raw`\b(?:spend|spending|pay|paid|buy|purchase|subscri\w*|billing|invoice|pricing|budget|credits?|upgrade to|bigger (?:plan|tier)|domain name)\b`, // i18n-ignore
+    String.raw`\b(?:publish\w*|release|launch|tweet|announce|go live|make (?:it |this )?public|public (?:repo|page|site|post)|npm|newsletter|press|post (?:it|this|them|on|to)\b|send (?:it |this )?to (?:\w+ )?(?:customers|users|clients|subscribers|list))`, // i18n-ignore
+    String.raw`\b(?:delete|deleting|wipe|erase|destroy|drop (?:the )?(?:table|database|db)|for good|permanently|irreversible|can['’]?t be undone|cannot be undone|force[- ]push)\b`, // i18n-ignore
+    String.raw`\b(?:dépense\w*|payer|payant|acheter|abonnement|budget|coût\w*|crédits?|publier|publication|mettre en ligne|rendre public|annonce\w*|supprimer|effacer|irréversible|définitivement)`, // i18n-ignore
+  ].join('|'),
+  'iu',
+)
+/** The whole line is not a question: it says nothing is asked, or the question lives elsewhere (a For you card, another session). */
+const ASKED_ELSEWHERE = new RegExp(
+  [
+    String.raw`^(?:nothing|none|no action|rien|aucune?|pas besoin)\b`, // i18n-ignore
+    String.raw`\b(?:for you|feed|decision card|decision sheet|build it (?:link|button)|pour toi)\b`, // i18n-ignore
+    String.raw`\b(?:another|the other|une autre|l['’]autre) session\b`, // i18n-ignore
+  ].join('|'),
+  'iu',
+)
+/** This sentence is no question: it waits for something else first, sends to a sign-in, or asks for a try. */
+const NOT_A_QUESTION = new RegExp(
+  [
+    String.raw`^(?:once|dès que|une fois que)\b`, // i18n-ignore
+    String.raw`\b(?:tell me|let me know|dis-moi|préviens-moi)\s+(?:when|once|after|quand|dès|une fois)`, // i18n-ignore
+    String.raw`\bwhen [^,.?]{1,30}?\s(?:has|have|'ve) (?:signed|logged|done|finished|tapped|approved|opened|clicked|installed|set|checked)\b`, // i18n-ignore
+    String.raw`\b(?:sign(?:ed)? (?:back )?in|log(?:ged)? in|signs? in|tap the link|open the (?:link|email)|click the link|se connecter|connecte-toi|reconnecte)\b`, // i18n-ignore
+    String.raw`^(?:try|test|check|have a look|look at|essaie|teste|vérifie|regarde)\b`, // i18n-ignore
+  ].join('|'),
+  'iu',
+)
+/** Not the person's to settle unless something above is at stake: an offer, a nudge, a technical step the agent owns. */
+const AGENTS_OWN = new RegExp(
+  [
+    String.raw`\b(?:want me to|shall i|should i (?:go ahead|proceed|continue|start|also)|if you(?:['’]d)? (?:want|like|prefer|wish)|if needed|say the word|happy to|feel free|i can (?:also )?(?:do|add|make|run|fix|look)|ready to (?:merge|go|ship)|ok to (?:proceed|continue|go))\b`, // i18n-ignore
+    String.raw`\b(?:merge|merging|rebase|restart|reload|reopen|refresh|redeploy|rebuild|re-run|rerun|tests?|lint|branch(?:es)?|pull request|commit|curl|api call|permission|allow(?:ed)?|dependenc\w+|refactor|cache|port|migration|stash)\b`, // i18n-ignore
+    String.raw`\b(?:je (?:lance|peux|continue|merge|fais|relance|redémarre)|tu veux que je|veux-tu que je|si tu veux|on y va|je m['’]y mets|redémarre|relance|recharge|fusionne)`, // i18n-ignore
+  ].join('|'),
+  'iu',
+)
+// i18n-ignore-end
+
+/** One sentence of a « Needs you: » line that really asks the person: not a note, a nudge, an offer or a technical step. */
+export function realQuestion(sentence: string): boolean {
+  const s = sentence.replace(/\s+/g, ' ').trim()
+  if (!s || NOT_A_QUESTION.test(s)) return false
+  const stakes = STAKES.test(s)
+  // « If … » with no question mark: a note on what would happen, unless something is at stake.
+  if (/^(?:if|si)\b/iu.test(s) && !/\?/.test(s) && !stakes) return false
+  if (!ASKS.test(s) && !(stakes && /\b(?:or|ok|okay|otherwise|ou|sinon)\b/iu.test(s))) return false
+  return stakes || !AGENTS_OWN.test(s)
+}
+
+/**
+ * The real open question a finished message leaves the person, as one plain sentence (the first one that asks);
+ * null when its « Needs you: » line asks nothing real: a note, a nudge, an offer, a step the agent owns, or a question
+ * already put elsewhere (a For you card, another session).
+ */
+export function openQuestion(text: string): string | null {
+  const said = needsText(text)
+  if (!said || ASKED_ELSEWHERE.test(said)) return null
+  const asking = said.split(/(?<=[.!?…])\s+(?=\S)/).map((x) => x.replace(/^(?:also|and|plus|aussi|et)\b[,\s]*/iu, '').trim()).find(realQuestion)
+  return asking ? capital(asking) : null
 }

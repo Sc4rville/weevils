@@ -1,7 +1,7 @@
 // Every sentence here is invented, on one neutral theme: a « Price watch » automation that checks the prices of a
 // « shop-app ». None is copied from a real install; each keeps the shape (label, cut point, link, figures) its rule needs.
 import { describe, expect, it } from 'vitest'
-import { firstSentence, needsLine, runLine } from './run-line.ts'
+import { firstSentence, needsLine, openQuestion, realQuestion, runLine } from './run-line.ts'
 
 describe('firstSentence', () => {
   it('keeps the first whole sentence, without the formatting marks', () => {
@@ -169,5 +169,72 @@ describe('needsLine', () => {
       expect(needsLine(m), `message ${i}`).toBe(asked[i])
       expect(performance.now() - t0, `message ${i}`).toBeLessThan(50)
     })
+  })
+})
+
+describe('openQuestion', () => {
+  const asking = (said: string) => `**Done:** ok.\n\n**Needs you:** ${said}`
+
+  it('keeps a real open question that only the person can settle: money, publishing, deleting, a choice of taste', () => {
+    for (const q of [
+      'Should Enter send a message on a computer?',
+      'Which cover should go on the store page, the dark one or the light one?',
+      'OK up to $5 for a test render, otherwise the free version stays.',
+      'Your go to publish the launch post on the public repo.',
+      'Choose whether to publish the npm package yourself or hand over a token.',
+      'Delete the 40 old preview sites for good, or keep them?',
+      'Pick one of the three names for the shop.',
+      'Tap Yes to resume, or Keep it stopped.',
+      'Choisis la date de sortie.',
+      'Lequel des deux logos tu préfères ?',
+    ])
+      expect(openQuestion(asking(q)), q).toBe(q)
+  })
+
+  it('a note, a nudge, an offer, a sign-in, a try or a technical step asks nothing', () => {
+    for (const note of [
+      'If your phone still shows the logo, close the app and reopen it.',
+      'I could not test on an iPhone: the browser here cannot record.',
+      'Merge the branch when you like.',
+      'Restart the server when it suits you.',
+      'Want me to add the dark theme too?',
+      'Shall I go ahead with the refactor?',
+      'Decide whether to fix that edge case and whether to merge these tests.',
+      'Allow that Hacker News call, or tell me to leave it out.',
+      'If you want Hacker News covered, the permission for its API needs to be allowed.',
+      'When you have signed in through that link, tell me and I will publish right away.',
+      'Open the email on your phone and tap the link to sign back in.',
+      'Try swiping the panel down on your iPhone.',
+      'Once the themes are on main, check that they show up in your list.',
+      'A listen on the phone, and the credit line when you post it.',
+      'The part that stops the server deleting files only takes effect after the next restart, which I did not do.',
+      'Last night\'s themes never reached main either, and this run includes them.',
+      'Je lance la correction des projets ?',
+      'Si tu veux, je peux aussi traduire la page.',
+    ])
+      expect(openQuestion(asking(note)), note).toBeNull()
+  })
+
+  it('a question already put elsewhere (a For you card, another session) or a « nothing, but … » note asks nothing here', () => {
+    expect(openQuestion(asking('Pick which of the three ideas to build. Each has a "Build it" link in For you.'))).toBeNull()
+    expect(openQuestion(asking('I asked in your For you feed whether to pause the schedule.'))).toBeNull()
+    expect(openQuestion(asking('The other session handles the choice of plan.'))).toBeNull()
+    expect(openQuestion(asking('Nothing, but this run was thinner than the brief asks for.'))).toBeNull()
+    expect(openQuestion(asking('Nothing for now, but the merge conflict needs a look.'))).toBeNull()
+  })
+
+  it('reads each sentence of the line and gives the one that asks, without its « also »', () => {
+    expect(openQuestion(asking('The public page still has 0 stars. Also approve or adjust the plan, and decide on the MIT or Apache license.'))).toBe('Approve or adjust the plan, and decide on the MIT or Apache license.')
+    expect(openQuestion(asking('The new design is ready. Which of the two headers do you prefer?'))).toBe('Which of the two headers do you prefer?')
+  })
+
+  it('no line, or a line that says nothing, is no question', () => {
+    expect(openQuestion('**Done:** the prices are in the table.')).toBeNull()
+    expect(openQuestion(asking('nothing.'))).toBeNull()
+  })
+
+  it('realQuestion: something at stake asks even in an offer\'s words, a technical step alone never does', () => {
+    expect(realQuestion('Want me to spend $20 on the bigger plan?')).toBe(true)
+    expect(realQuestion('Want me to rerun the tests?')).toBe(false)
   })
 })

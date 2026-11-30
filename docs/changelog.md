@@ -4,6 +4,14 @@ A short summary of what changed after the first working version.
 
 ## 2026-11-30
 
+### A « ? » only for a real question
+- A finished session wears the question mark in the side bar only when its « Needs you: » line asks something that is
+  yours alone and still open: spending money, publishing outside, deleting something for good, or a real choice
+  between options. A note, a « merge / restart when you like », an offer, a technical step the agent should settle, a
+  sign-in, something to try, or a question already put in a For you card keeps the calm check. A live session's
+  plain question goes through the same filter before its card. Agents are told the same rule, and to settle
+  technical choices themselves.
+
 ### Projects
 - A conversation is filed by its working folder's git repository and that repository's GitHub name (origin), wherever
   the folder is: a Mac's Documents, Desktop, Developer or Projects, not only `~/projects`. A clone named differently

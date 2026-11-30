@@ -54,7 +54,8 @@ import { ForYouPage } from '../../src/ui/foryou.tsx'
 import { Camera, type Spot } from './camera.tsx'
 import { Select } from './select.tsx'
 import { FindBar } from './find.tsx'
-import { MAX_TALKS, SideTalks, TalkHeads, startTalk, useTalks as useSideTalks } from './side-talk.tsx'
+import { MAX_TALKS, SideTalks, TalkHeads, startTalk, useTalkWidth, useTalks as useSideTalks } from './side-talk.tsx'
+import { TILE } from './tiles.ts'
 import TM from '../../src/i18n/thread.ts'
 import { NewPage, PageStudio, PagesSection, type NxPage } from './pages.tsx'
 import { TourLayer, useTour } from './tour.tsx'
@@ -543,6 +544,7 @@ function App() {
   const { snap } = useSnapshot(auth === 'in')
   const [theme, setTheme] = useTheme((snap as (Snapshot & { theme?: string }) | null)?.theme)
   const { h, safeT } = useScreen()
+  const talkW = useTalkWidth()
   const [side, setSideRaw] = useState(false)
   const setSide = useCallback((v: boolean) => { setSideRaw(v); if (!v) setSideStill(false) }, [])
   const bt = useT(BM)
@@ -786,7 +788,9 @@ function App() {
   return (
     <Ctx.Provider value={ctx}>
     <TalkHost>
-    <div className="nx-stage" style={{ '--sc': sColor } as React.CSSProperties} onClickCapture={openPhoto}>
+    {/* On a computer, side talks tile the right of the screen (side-talk.tsx, tiles.ts): the stage narrows to the
+        left as they come in, the thread recentring in what remains, with the panes' own spring. */}
+    <motion.div className="nx-stage" style={{ '--sc': sColor } as unknown as React.CSSProperties} initial={false} animate={{ right: talkW }} transition={TILE} onClickCapture={openPhoto}>
       {session && (
         <motion.div className="nx-under" style={{ x: sx, scale: underTop ? 1 : under, opacity: underTop ? 1 : underFade, zIndex: underTop ? 20 : 1, '--strip': `${STRIP + safeT}px` } as unknown as React.CSSProperties}>
           {/* The app's own session page (pages.tsx SessionPage: header, thread, question, errors, composer), every
@@ -831,11 +835,11 @@ function App() {
       <Camera spot={spot} />
       {/* Under any real selection, one small « Explain » pill (select.tsx). */}
       <Select />
-      {/* Side talks with weevboss (side-talk.tsx): over everything but the explain bar, wherever they were started. */}
-      <SideTalks />
       <TourLayer {...tour} />
       <ThemeTryLayer />
-    </div>
+    </motion.div>
+    {/* Side talks with weevboss (side-talk.tsx): beside the stage on a computer, over it on a phone. */}
+    <SideTalks />
     </TalkHost>
     </Ctx.Provider>
   )

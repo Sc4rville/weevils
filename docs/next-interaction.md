@@ -344,9 +344,15 @@ indicators: a reaction is an indicator, passive, it never asks you anything unle
   thread holds (its latest 40 messages, as the snapshot carries them).
 - **A side talk** (the speech bubble with a « + » under the menu, never a bare « + »: the box to write in already has
   one, for files): a small conversation with weevboss beside the thread, to think something
-  through without filling the thread. On a phone it rises as a sheet over the thread (one at a time); on a computer it
-  sits at the bottom right, above the box to write in, up to three side by side. Swiped down or « — » it shrinks to a small square under the
-  bubble, with its first letter; a tap brings it back. Its answers are quick and short (the explain bar's model, with the
+  through without filling the thread. No box: on a computer the whole thread slides from the centre to the left and
+  the talk is a plain pane in the room it frees (the right half), and every talk added tiles that room the way a
+  tiling window manager does (two stacked, a third cutting the second in two, as many as stay roomy, four at most);
+  closing one reflows the rest, and the thread recentres when none is left. Nothing marks where a pane ends but its
+  colour: each is one small tone step further from the thread's, as the side bar's automations step, with no border,
+  gap or shadow. Each pane's head is its topic and, quietly, « — » and the cross. On a phone a talk is the whole
+  screen, a pane at a time, sliding in from the right: swiped right it goes back to the talk before, or to the thread
+  from the first; swiped left, on to the next (small squares in its head say where you are). « — » (« ‹ » on a phone)
+  shrinks it to a small square under the bubble, with its first letter; a tap brings it back. Its answers are quick and short (the explain bar's model, with the
   thread's latest messages and the talk as context): it discusses, it does not act. To act, one coloured link,
   « hand it to weevboss », sends the talk with what you typed as one message in the thread, where its reaction follows
   it like any other; then the talk closes. The cross drops it. Something you ask it to do (« fix… », « send… ») goes to

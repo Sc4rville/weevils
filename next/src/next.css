@@ -713,31 +713,45 @@ a.nx-fx-main { text-decoration: none; }
 /* With the field empty, the arrows go from one of your messages to the next: the one reached wears an ink edge. */
 [data-find-now] { box-shadow: inset 4px 0 0 var(--ink); }
 
-/* A side talk (side-talk.tsx): weevboss's colour, one tone step from the thread, a hard ink offset (a thing set beside
-   it). A sheet from the bottom on a phone, a window at the bottom right on a computer. */
-.nx-talk-veil { position: fixed; inset: 0; z-index: 1000; background: color-mix(in oklab, var(--agent) 55%, transparent); }
+/* Side talks (side-talk.tsx, tiles.ts). No box: a pane of weevboss's own colour, each one a small tone step further
+   from the thread (the staircase of the side bar's automations, the theme's own step --dl), so where one ends and the
+   next begins reads by colour alone: no border, no gap, no shadow. --k is the pane's place among the talks. */
 .nx-talk {
-  --c: var(--agent);
-  position: fixed; z-index: 1001; display: flex; flex-direction: column; color: var(--ink);
-  background: oklch(from var(--agent) calc(l + var(--dl)) calc(c * 1.06) h);
+  --c: oklch(from var(--agent) calc(l + var(--dl) * (0.6 + var(--k, 0) * 0.34)) calc(c * 1.04) h);
+  position: fixed; z-index: 40; display: flex; flex-direction: column; overflow: hidden; color: var(--ink);
+  background: var(--c); transition: background-color .45s ease;
 }
-.nx-talk.sheet { left: 0; right: 0; min-height: min(46vh, 380px); box-shadow: 0 -3px 0 oklch(from var(--agent) calc(l - 0.12) c h); padding-bottom: var(--safe-b, 0px); }
-/* Above weevboss's box to write in, never over its send button. */
-.nx-talk.wide { width: 360px; box-shadow: 3px 3px 0 oklch(from var(--agent) calc(l - 0.12) c h); }
-.nx-talk-head { flex: none; position: relative; display: flex; align-items: center; gap: 2px; min-height: 48px; padding: 0 4px 0 16px; touch-action: none; }
-.nx-talk.wide .nx-talk-head { touch-action: auto; }
-.nx-talk-grip { position: absolute; top: 6px; left: 50%; width: 36px; height: 3px; margin-left: -18px; background: color-mix(in oklab, var(--ink) 40%, transparent); }
-.nx-talk-title { flex: 1; min-width: 0; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.nx-talk-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 16px 12px; display: flex; flex-direction: column; gap: 12px; }
+/* On a computer, the panes stand in the tiles beside the stage (it narrows by their width, main.tsx), which is the
+   containing block of what it shows fixed, so pages and the side bar stay in the thread's column. */
+.nx-tiles { position: fixed; inset: 0; bottom: auto; height: var(--full-h, 100%); z-index: 40; pointer-events: none; }
+.nx-talk.tiled { position: absolute; pointer-events: auto; }
+@media (min-width: 760px) and (pointer: fine) { .nx-stage { contain: layout; } }
+/* Narrowed beside the talks, the thread keeps a gutter on each side as wide as the rail under the menu, so the rail's
+   buttons never sit on its words (on a full screen the column's own margins are wider than that already). */
+@media (min-width: 760px) and (pointer: fine) { .nx-boss :is(.nx-thread, .nx-typing) { max-width: min(720px, calc(100% - 112px)); } }
+/* On a phone, the whole screen above the keyboard, a pane at a time. */
+.nx-talk.full { left: 0; right: 0; touch-action: pan-y; padding-top: var(--safe-t, 0px); }
+.nx-talk-head { flex: none; display: flex; align-items: center; gap: 0; min-height: 52px; padding: 0 6px 0 max(18px, calc((100% - 680px) / 2)); }
+.nx-talk.full .nx-talk-head { padding-left: 2px; }
+.nx-talk-head .nx-find-btn { opacity: .55; transition: opacity .15s; }
+.nx-talk-head .nx-find-btn:hover, .nx-talk-head .nx-find-btn:focus-visible { opacity: 1; }
+.nx-talk.full .nx-talk-head .nx-find-btn { opacity: .8; width: 44px; height: 44px; }
+.nx-talk-title { flex: 1; min-width: 0; font-size: 15px; font-weight: 800; letter-spacing: -0.005em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nx-talk-title.quiet { font-weight: 500; opacity: .6; }
+.nx-talk-dots { flex: none; display: flex; gap: 5px; padding: 0 8px; }
+.nx-talk-dots i { width: 6px; height: 6px; background: var(--ink); opacity: .25; }
+.nx-talk-dots i.on { opacity: .9; }
+.nx-talk-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 2px max(18px, calc((100% - 680px) / 2)) 14px; display: flex; flex-direction: column; gap: 14px; scrollbar-width: thin; scrollbar-color: color-mix(in oklab, var(--ink) 22%, transparent) transparent; }
 .nx-talk-quote { margin: 0; padding: 2px 0 2px 12px; border-left: 3px solid var(--ink); font-style: italic; opacity: .9; overflow-wrap: anywhere; max-height: 9.5em; overflow-y: auto; }
 .nx-talk-turn { font-size: 1rem; line-height: 1.42; overflow-wrap: anywhere; }
 .nx-talk-turn .who { display: block; font-size: 13px; font-weight: 700; margin-bottom: 1px; }
 .nx-talk-turn p { margin: 0; white-space: pre-wrap; }
-.nx-talk-turn.you { align-self: stretch; padding: 8px 12px; margin-inline: -4px; background: oklch(from var(--agent) calc(l + 2 * var(--dl)) calc(c * 1.1) h); }
+.nx-talk-turn.you { align-self: stretch; padding: 8px 12px; margin-inline: -12px; background: oklch(from var(--c) calc(l + var(--dl) * 0.8) calc(c * 1.06) h); }
 .nx-talk-turn.forwarded p, .nx-talk-turn.failed p { font-style: italic; opacity: .85; }
 .nx-talk-hand { margin: 2px 0 0; font-size: .9rem; opacity: .9; }
 .nx-talk-hand .living { display: inline; background-color: transparent; border: 0; padding: 0; font: inherit; font-weight: 800; cursor: pointer; }
-.nx-talk-field { flex: none; display: flex; align-items: flex-end; gap: 4px; padding: 6px 6px 8px 16px; background: oklch(from var(--agent) calc(l + 2 * var(--dl)) calc(c * 1.1) h); }
+.nx-talk-field { flex: none; display: flex; align-items: flex-end; gap: 4px; padding: 4px max(6px, calc((100% - 692px) / 2)) 4px max(18px, calc((100% - 680px) / 2)); margin: 0 0 10px; background: oklch(from var(--c) calc(l + var(--dl) * 0.8) calc(c * 1.06) h); }
+.nx-talk.full .nx-talk-field { margin-bottom: calc(var(--safe-b, 0px) + 10px); }
 .nx-talk-field textarea {
   flex: 1; min-width: 0; resize: none; border: 0; outline: none; background: none; color: var(--ink);
   font: inherit; font-size: 16px; line-height: 1.4; padding: 9px 0; max-height: 7.5em; field-sizing: content;

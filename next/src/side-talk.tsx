@@ -1,8 +1,8 @@
 // Side talks (docs/next-interaction.md « follow, find, talk aside »): a small conversation with weevboss beside its
 // thread, to think something through without filling the thread, as Raycast's quick chat or a side chat do. Started
 // from the « + » under the menu, or from « discuss » in the explain bar with the selected text quoted on top. On a phone
-// it rises as a sheet over the thread, one at a time; on a computer it sits at the bottom right, up to three side by
-// side. Shrunk, it waits as a small square under the « + ». Its answers come from the explain bar's quick model
+// it is the whole screen, a pane at a time, a swipe from the next; on a computer the thread slides left and the talks
+// tile the room it frees, separated by colour alone (tiles.ts). Shrunk, it waits as a small square under the « + ». Its answers come from the explain bar's quick model
 // (server/explain.ts, kind « ui »), with the talk and the thread's latest messages as context: it discusses, it does
 // not act. « hand it to weevboss » sends the talk and what you typed to weevboss's thread as one message, where its
 // reaction follows it like any other; something it is asked to do goes to weevboss straight away (the explain bar's
@@ -14,6 +14,7 @@ import { api } from '../../src/api.ts'
 import { useT } from '../../src/i18n/index.ts'
 import TM from '../../src/i18n/thread.ts'
 import { WorkingMark, spring } from '../../src/ui/bits.tsx'
+import { TILE, isWide, roomFor, talkWidth, tile, useWide, useWindowSize, type Tile } from './tiles.ts'
 import { useApp } from '../../src/ui/app-context.tsx'
 import { Icon } from '../../src/ui/icons.tsx'
 import { userCaption } from '../../src/ui/format.ts'
@@ -44,11 +45,15 @@ function save(next: Talk[]) {
 const subscribe = (f: () => void) => (subs.add(f), () => void subs.delete(f))
 export const useTalks = () => useSyncExternalStore(subscribe, () => talks)
 
-/** A phone shows one talk at a time; a computer up to three side by side. */
-const room = () => (typeof matchMedia !== 'undefined' && matchMedia('(min-width: 760px) and (pointer: fine)').matches ? 3 : 1)
+/** How many talks the screen holds open at once (tiles.ts roomFor). */
+const room = () => (typeof innerWidth === 'number' ? roomFor(innerWidth, innerHeight, isWide()) : 1)
+
+/** Which way a phone's pane moves next: 1 forward (in from the right), -1 back (out to the right, toward the thread). */
+let heading = 1
 
 /** Open it, shrinking the oldest open ones beyond what the screen holds. */
-export function showTalk(id: string, open = true) {
+export function showTalk(id: string, open = true, way = open ? 1 : -1) {
+  heading = way
   const max = room()
   let next = talks.map((x) => (x.id === id ? { ...x, open } : x))
   if (open) {
@@ -68,7 +73,7 @@ export function startTalk(o: { quote?: string; where?: string } = {}): string {
   showTalk(id)
   return id
 }
-export const dropTalk = (id: string) => save(talks.filter((x) => x.id !== id))
+export const dropTalk = (id: string) => { heading = -1; save(talks.filter((x) => x.id !== id)) }
 const addTurn = (id: string, turn: Turn) => save(talks.map((x) => (x.id === id ? { ...x, turns: [...x.turns, turn].slice(-MAX_TURNS) } : x)))
 
 /** Its name: the quoted words, else its first message, a few words. */
@@ -121,13 +126,13 @@ export function TalkHeads() {
 
 // ------------------------------------------------------------------ the talks themselves
 
-/** The visible part of the screen, above a phone's keyboard. */
+/** The visible part of the screen, above a phone's keyboard: where it starts and how tall it is. */
 function useKeyboardRoom() {
-  const [v, setV] = useState({ h: typeof innerHeight === 'number' ? innerHeight : 800, below: 0 })
+  const [v, setV] = useState({ top: 0, h: typeof innerHeight === 'number' ? innerHeight : 800 })
   useEffect(() => {
     const vv = window.visualViewport
     if (!vv) return
-    const read = () => setV({ h: vv.height, below: Math.max(0, innerHeight - vv.height - vv.offsetTop) })
+    const read = () => setV({ top: vv.offsetTop, h: vv.height })
     read()
     vv.addEventListener('resize', read)
     vv.addEventListener('scroll', read)
@@ -136,49 +141,66 @@ function useKeyboardRoom() {
   return v
 }
 
-/** How far from the bottom the box to write in starts (weevboss's, or a page's): a window stands above it, never on it. */
-function useComposerRoom(on: boolean): number {
-  const [h, setH] = useState(150)
-  useEffect(() => {
-    if (!on) return
-    const read = () => {
-      const tops = [...document.querySelectorAll('.nx-composer, .nx-stage .page-foot')].map((el) => el.getBoundingClientRect()).filter((r) => r.height > 0).map((r) => r.top)
-      setH(tops.length ? Math.max(0, Math.round(innerHeight - Math.min(...tops))) : 0)
-    }
-    read()
-    const ro = new ResizeObserver(read)
-    document.querySelectorAll('.nx-composer, .nx-stage .page-foot').forEach((el) => ro.observe(el))
-    const mo = new MutationObserver(() => { ro.disconnect(); document.querySelectorAll('.nx-composer, .nx-stage .page-foot').forEach((el) => ro.observe(el)); read() })
-    mo.observe(document.body, { childList: true, subtree: true })
-    addEventListener('resize', read)
-    return () => { ro.disconnect(); mo.disconnect(); removeEventListener('resize', read) }
-  }, [on])
-  return h
+/** The width the open talks take on the right of a computer's screen (0 on a phone, or with none open): main.tsx
+ *  narrows the stage by as much, with the same spring, so the thread's column slides left as the panes come in. */
+export function useTalkWidth(): number {
+  const list = useTalks()
+  const wide = useWide()
+  const { w } = useWindowSize()
+  return wide ? talkWidth(w, list.filter((x) => x.open).length) : 0
 }
 
-/** Every open talk: a sheet on a phone, windows at the bottom right on a computer. */
+/** Every open talk. On a computer, panes tiled on the right of the thread (tiles.ts), each its own shade of
+ *  weevboss's colour; on a phone, one pane over the whole screen, a swipe away from the next talk or the thread. */
 export function SideTalks() {
   const list = useTalks()
   const open = list.filter((x) => x.open).sort((a, b) => a.at - b.at)
-  const wide = room() > 1
+  const wide = useWide()
+  const { w, h } = useWindowSize()
   const kb = useKeyboardRoom()
-  const foot = useComposerRoom(wide && open.length > 0) + 12
+  if (!wide) {
+    const x = open.at(-1)
+    const i = x ? list.indexOf(x) : -1
+    return (
+      <AnimatePresence custom={heading} initial={false}>
+        {x && (
+          <TalkPanel key={x.id} talk={x} wide={false} shade={i} way={{ prev: list[i - 1]?.id, next: list[i + 1]?.id, at: i, of: list.length }}
+            style={{ top: kb.top, height: kb.h }} />
+        )}
+      </AnimatePresence>
+    )
+  }
+  const tw = talkWidth(w, open.length)
+  const tiles = tile(open.length, { x: w - tw, y: 0, w: tw, h })
   return (
-    <>
-      <AnimatePresence>
-        {!wide && open.length > 0 && <motion.div key="veil" className="nx-talk-veil" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => showTalk(open[0].id, false)} />}
+    <div className="nx-tiles">
+      <AnimatePresence custom={{ left: open.length, w, h }}>
+        {open.map((x, i) => <TalkPanel key={x.id} talk={x} wide shade={i} tile={tiles[i]} />)}
       </AnimatePresence>
-      <AnimatePresence>
-        {open.map((x, i) => (
-          <TalkPanel key={x.id} talk={x} wide={wide}
-            style={wide ? { right: 16 + (open.length - 1 - i) * 376, bottom: foot, height: `min(520px, calc(100vh - ${foot + 80}px))` } : { maxHeight: Math.min(kb.h * 0.82, kb.h - 48), bottom: kb.below }} />
-        ))}
-      </AnimatePresence>
-    </>
+    </div>
   )
 }
 
-function TalkPanel({ talk, wide, style }: { talk: Talk; wide: boolean; style: React.CSSProperties }) {
+/** A pane's moves. On a computer it comes in from the outer side of the cut that made its tile, its neighbours
+ *  making room in step; it leaves by fading under the ones that take its place, or, the last one, back out to the
+ *  right as the thread recentres. On a phone it slides in from the right and out the way you go. */
+const PHONE = {
+  in: (d: number) => ({ x: d > 0 ? '100%' : '-28%', opacity: d > 0 ? 1 : 0 }),
+  at: { x: 0, opacity: 1, pointerEvents: 'auto' as const },
+  out: (d: number) => ({ ...(d > 0 ? { x: '-28%', opacity: 0 } : { x: '100%', opacity: 1 }), pointerEvents: 'none' as const }),
+}
+const tileMoves = (t: Tile) => ({
+  in: t.from === 'right' ? { left: t.x + t.w, top: t.y, width: t.w, height: t.h, opacity: 1 } : { left: t.x, top: t.y + t.h, width: t.w, height: t.h, opacity: 1 },
+  at: { left: t.x, top: t.y, width: t.w, height: t.h, opacity: 1, zIndex: 1, pointerEvents: 'auto' as const },
+  out: (c: { left: number; w: number }) => ({ ...(c.left === 0 ? { left: c.w } : { opacity: 0, transition: { duration: 0.22 } }), zIndex: 0, pointerEvents: 'none' as const }),
+})
+
+/** A talk's pane. `shade`: its place among the talks, its colour one small step further from the thread's for each.
+ *  On a computer, `tile` is where it stands; on a phone, `way` is where a swipe leads (the talk before, the one after,
+ *  this one's place among them all). */
+function TalkPanel({ talk, wide, shade, tile: at, way, style }: {
+  talk: Talk; wide: boolean; shade: number; tile?: Tile; way?: { prev?: string; next?: string; at: number; of: number }; style?: React.CSSProperties
+}) {
   const t = useT(TM)
   const { snap } = useApp()
   const [draft, setDraft] = useState('')
@@ -219,21 +241,27 @@ function TalkPanel({ talk, wide, style }: { talk: Talk; wide: boolean; style: Re
       setHanding(false)
     }
   }
-  // A phone's sheet follows the finger from its head only (the talk inside scrolls as usual); pulled down far enough,
-  // or flung, it shrinks to its square.
+  // A phone's pane follows the finger sideways (the talk inside still scrolls up and down): to the right, back to the
+  // talk before, or to the thread from the first; to the left, on to the next talk. Far enough, or flung, it goes.
   const drag = useDragControls()
-  const onEnd = (_: unknown, i: PanInfo) => { if (i.offset.y > 120 || i.velocity.y > 600) showTalk(talk.id, false) }
+  const onEnd = (_: unknown, i: PanInfo) => {
+    if (i.offset.x > 90 || i.velocity.x > 500) showTalk(way?.prev ?? talk.id, !!way?.prev, -1)
+    else if (way?.next && (i.offset.x < -90 || i.velocity.x < -500)) showTalk(way.next, true, 1)
+  }
+  const moves = at ? tileMoves(at) : PHONE
+  const quiet = !talk.quote && !talk.turns.some((x) => x.who === 'you')
 
   return (
-    <motion.section className={`nx-talk ${wide ? 'wide' : 'sheet'}`} style={style} role="dialog" aria-label={`${t.side}: ${title}`}
-      initial={wide ? { y: 40, opacity: 0 } : { y: '100%' }} animate={{ y: 0, opacity: 1 }} exit={wide ? { y: 40, opacity: 0 } : { y: '100%' }} transition={spring}
-      {...(wide ? {} : { drag: 'y' as const, dragConstraints: { top: 0, bottom: 0 }, dragElastic: { top: 0, bottom: 0.6 }, dragListener: false, dragControls: drag })}
-      onDragEnd={onEnd}>
-      <header className="nx-talk-head" onPointerDown={(e) => { if (!wide && !(e.target as Element).closest('button')) drag.start(e) }}>
-        {!wide && <span className="nx-talk-grip" aria-hidden />}
-        <span className="nx-talk-title">{title}</span>
-        <button className="nx-find-btn" aria-label={t.shrink} onClick={() => showTalk(talk.id, false)}><Icon name="minus" /></button>
-        <button className="nx-find-btn" aria-label={t.drop} onClick={() => dropTalk(talk.id)}><Icon name="close" /></button>
+    <motion.section className={`nx-talk ${wide ? 'tiled' : 'full'}`} style={{ ...style, '--k': shade } as React.CSSProperties} role="region" aria-label={`${t.side}: ${title}`}
+      custom={heading} variants={moves} initial="in" animate="at" exit="out" transition={wide ? TILE : spring}
+      {...(wide ? {} : { drag: 'x' as const, dragDirectionLock: true, dragConstraints: { left: 0, right: 0 }, dragElastic: { left: way?.next ? 0.5 : 0.08, right: 0.7 }, dragListener: false, dragControls: drag, onDragEnd: onEnd })}
+      onPointerDown={(e) => { if (!wide && !(e.target as Element).closest('button, textarea, a')) drag.start(e) }}>
+      <header className="nx-talk-head">
+        {!wide && <button className="nx-find-btn nx-talk-back" aria-label={t.back} onClick={() => showTalk(talk.id, false)}><Icon name="chevron" dir="left" /></button>}
+        <span className={`nx-talk-title${quiet ? ' quiet' : ''}`} title={title}>{title}</span>
+        {way && way.of > 1 && <span className="nx-talk-dots" aria-label={`${way.at + 1} / ${way.of}`}>{Array.from({ length: way.of }, (_, i) => <i key={i} className={i === way.at ? 'on' : ''} />)}</span>}
+        {wide && <button className="nx-find-btn" aria-label={t.shrink} title={t.shrink} onClick={() => showTalk(talk.id, false)}><Icon name="minus" /></button>}
+        <button className="nx-find-btn" aria-label={t.drop} title={t.drop} onClick={() => dropTalk(talk.id)}><Icon name="close" /></button>
       </header>
       <div className="nx-talk-body" ref={body}>
         {talk.quote && <blockquote className="nx-talk-quote">{talk.quote}</blockquote>}

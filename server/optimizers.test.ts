@@ -617,8 +617,12 @@ describe('auto — the runner', () => {
     // The agent answers: a Stop hook after its last entry closes the turn, even if the transcript did not say so yet.
     store.set('sess-1', { phase: 'working', lastActivityAt: T0 + IDLE_MS + 41 * MIN })
     hooks.set('sess-1', { event: 'Stop', at: T0 + IDLE_MS + 41 * MIN })
-    snap.sessions = [session({ id: 'sess-1', status: 'idle', lastMessage: '40 tests added on auto/x, all green.' })]
+    // Its turn closed, but a job it started in the background still runs: not done either (2026-11-30).
+    snap.sessions = [session({ id: 'sess-1', status: 'idle', background: 1, lastMessage: 'Render started in the background.' })]
     o.tick(T0 + IDLE_MS + 42 * MIN)
+    expect(o.list()[0].state).toBe('running')
+    snap.sessions = [session({ id: 'sess-1', status: 'idle', lastMessage: '40 tests added on auto/x, all green.' })]
+    o.tick(T0 + IDLE_MS + 43 * MIN)
     expect(o.list()[0]).toMatchObject({ state: 'done', lastEvent: '40 tests added on auto/x, all green.' })
   })
 

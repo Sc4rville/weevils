@@ -1846,6 +1846,8 @@ export class Optimizers {
     if (s.tool === 'codex' && s.status === 'interrupted' && s.interrupted && s.interrupted.reason !== 'died' && s.interrupted.reason !== 'dirty')
       return this.later(o, now, s.interrupted.reason === 'quota' ? 'usage limit' : s.interrupted.reason === 'auth' ? 'login expired' : 'api error')
     if (this.turnOpen(s)) return false
+    // At rest on screen with work it left running in the background (a render, a build): not done until that ends.
+    if ((s.background ?? 0) > 0) return false
     // A short task can start and finish between two looks: past the start-up delay, at rest means it ended.
     if (!o.seenWorking && now - (o.startedAt ?? now) <= VANISH_MS) return false
     if (s.messageCount < 2) return end('failed', t.noWork)

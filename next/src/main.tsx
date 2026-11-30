@@ -34,7 +34,7 @@ import { useDispatchTrail } from './dispatch.ts'
 import { followSwipe } from './swipe.ts'
 import { slide } from './moves.ts'
 import { foldPrefs, saveFold } from './fold.ts'
-import { bandRows, holds, runRows, sessionState, sessionSub, type RowState } from './side-rows.ts'
+import { bandRows, holds, runRows, sessionState, type RowState, type SideRow } from './side-rows.ts'
 import { closesSideBar } from './keys.ts'
 import { registerWorker, useWorker } from './worker.ts'
 import { installScrollHint } from './scroll-hint.ts'
@@ -160,16 +160,20 @@ const MISC = 'divers'
  *  each time a run is opened, and going through an automation's runs one by one is the point of unfolding it). */
 const unfoldedRuns = new Set<string>()
 
-export function ProjectGroup({ snap, project, color, current, open, page, boss, pinned = false, under }: { snap: Snapshot; project: Project; color: string; current: string | null; open: (id: string | null) => void; page: (p: Page) => void; boss?: boolean; pinned?: boolean
-  /** Drawn right under its head, above its sessions, folded or not. */
-  under?: React.ReactNode }) {
-  const sessions = snap.sessions.filter((s) => !s.archived && s.projectId === project.id)
+export function ProjectGroup({ snap, project, color, current, open, page, boss, pinned = false, extra = [] }: { snap: Snapshot; project: Project; color: string; current: string | null; open: (id: string | null) => void; page: (p: Page) => void; boss?: boolean; pinned?: boolean
+  /** Sessions of no project shown in this band too, ranked with its own (weevboss's block: the conversations with no
+   *  repo while they work, looseShownNow). */
+  extra?: Session[] }) {
+  const own = snap.sessions.filter((s) => !s.archived && s.projectId === project.id)
+  const sessions = [...own, ...extra]
   // Its rows (side-rows.ts): an automation that reruns is one row under its own name, and a session that is over but
   // still asks something sits with the active ones. « N done » counts the finished rows after that folding.
   const now = Date.now()
-  const { active, done } = bandRows(snap, project.id, now)
+  const { active, done } = bandRows(snap, project.id, now, extra)
   const t = useT(SR)
-  const [more, setMore] = useState(false)
+  // « N done » stays folded until a tap opens it, and the choice is kept on the device.
+  const [more, setMore] = useState(() => foldPrefs()[`${project.id}/done`] === false)
+  const unfoldDone = () => setMore((v) => (saveFold(`${project.id}/done`, v), !v))
   const [, redraw] = useState(0)
   const toggleRuns = (autoId: string) => {
     const key = `${project.id}/${autoId}`
@@ -182,7 +186,7 @@ export function ProjectGroup({ snap, project, color, current, open, page, boss, 
   const fold = () => setFolded((v) => (saveFold(project.id, !v), !v))
   const busy = sessions.some(working)
   const recursive = selfProject(project)
-  const improving = improvingProject(project, sessions)
+  const improving = improvingProject(project, own)
   return (
     <section className={`nx-project band ${recursive ? 'recursive-identity' : ''} ${improving ? 'recursive-active' : ''}`} style={{ '--c': `var(--${color})` } as React.CSSProperties}>
       <div className="nx-project-line">
@@ -215,7 +219,6 @@ export function ProjectGroup({ snap, project, color, current, open, page, boss, 
           </button>
         </div>
       </div>
-      {under}
       <Collapse open={!folded}>
       {[...active, ...(more ? done : [])].map((r) => {
         // A row holding several runs unfolds them; any other row opens its session.
@@ -265,7 +268,7 @@ export function ProjectGroup({ snap, project, color, current, open, page, boss, 
           that opens a new conversation in this repo, its box ready to write in (2026-11-26). */}
       <div className="nx-project-line nx-project-foot">
         {done.length > 0 ? (
-          <button className="nx-row nx-sub nx-more" onClick={() => setMore((v) => !v)} aria-expanded={more}>
+          <button className="nx-row nx-sub nx-more" onClick={unfoldDone} aria-expanded={more}>
             <span className="nx-mark" />
             <span className="nx-row-text"><span className="nx-row-sub">{more ? t.hideDone(done.length) : t.done(done.length)}</span></span>
           </button>
@@ -281,30 +284,44 @@ export function ProjectGroup({ snap, project, color, current, open, page, boss, 
   )
 }
 
-/** The conversations started with no repo while they work (2026-11-30: never a drawer of their own that piles
- *  up): plain rows under weevboss's head, exactly like a project's session rows, no label, no colour of their own.
- *  Once over they stay a short while (shared/loose.ts looseInSideBar), then they are only in Your factory's Sessions.
- *  A tap opens one. Nothing when none works. */
+/** The conversations started with no repo while they work (2026-11-30: never a drawer of their own that piles up):
+ *  rows of weevboss's block, ranked with its own (what works first, the finished ones behind « N done »), exactly like a
+ *  project's session rows, no label, no colour of their own. Once over they stay a short while (shared/loose.ts
+ *  looseInSideBar), then they are only in Your factory's Sessions. Automation runs are their automation's row. */
+export function looseShownNow(snap: Snapshot, current: string | null): Session[] {
+  const run = automationRun(snap.optimizers)
+  return looseSessions(snap).filter((s) => !run(s) && looseInSideBar(s, snap.now, current))
+}
+
+/** Where weevboss has no repo of its own (anyone else's install): those rows under its row, the same order and fold. */
 export function LooseRows({ snap, current, open }: { snap: Snapshot; current: string | null; open: (id: string | null) => void }) {
   const t = useT(SR)
-  const run = automationRun(snap.optimizers)
-  const list = looseSessions(snap).filter((s) => !run(s) && looseInSideBar(s, snap.now, current))
-    .sort((a, b) => (live(b) ? 1 : 0) - (live(a) ? 1 : 0) || b.lastActivityAt - a.lastActivityAt)
+  const list = looseShownNow(snap, current)
+  const [more, setMore] = useState(() => foldPrefs()['__loose/done'] === false)
   if (!list.length) return null
+  const { active, done } = bandRows(snap, '', snap.now, list)
+  const row = (r: SideRow) => {
+    const s = r.runs[0]
+    return (
+      <button key={r.key} className={`nx-row nx-sub ${r.state === 'needs_user' ? 'tone' : ''} ${live(s) ? 'nx-active' : ''} ${current === s.id ? 'nx-current' : ''}`} onClick={() => open(s.id)}>
+        <span className="nx-mark"><Sign snap={snap} s={s} /></span>
+        <span className="nx-row-text">
+          <span className="nx-row-title">{s.title || t.untitled}</span>
+          {r.sub && <span className="nx-row-sub">{r.sub}</span>}
+        </span>
+      </button>
+    )
+  }
   return (
     <div className="nx-loose" aria-label={t.looseRows}>
-      {list.map((s) => {
-        const sub = sessionSub(s)
-        return (
-          <button key={s.id} className={`nx-row nx-sub ${s.status === 'needs_user' ? 'tone' : ''} ${live(s) ? 'nx-active' : ''} ${current === s.id ? 'nx-current' : ''}`} onClick={() => open(s.id)}>
-            <span className="nx-mark"><Sign snap={snap} s={s} /></span>
-            <span className="nx-row-text">
-              <span className="nx-row-title">{s.title || t.untitled}</span>
-              {sub && <span className="nx-row-sub">{sub}</span>}
-            </span>
-          </button>
-        )
-      })}
+      {active.map(row)}
+      {more && done.map(row)}
+      {done.length > 0 && (
+        <button className="nx-row nx-sub nx-more" onClick={() => setMore((v) => (saveFold('__loose/done', v), !v))} aria-expanded={more}>
+          <span className="nx-mark" />
+          <span className="nx-row-text"><span className="nx-row-sub">{more ? t.hideDone(done.length) : t.done(done.length)}</span></span>
+        </button>
+      )}
     </div>
   )
 }
@@ -385,7 +402,7 @@ function SideBar({ snap: all, colors, current, open, close, page, openPages, sti
               repo of its own (anyone else's install), the block is its logo and « weevils » alone. */}
           {self ? (
             <ProjectGroup snap={snap} project={self} color={colors[self.id] ?? 'p0'} current={current} open={open} page={page} boss
-              under={<LooseRows snap={snap} current={current} open={open} />} />
+              extra={looseShownNow(snap, current)} />
           ) : (
             <section className={`nx-project band nx-boss-band recursive-identity recursive-active`}>
               <button className={`nx-row nx-boss-row ${current === null ? 'nx-active' : ''}`} onClick={() => open(null)} aria-label="weevboss">

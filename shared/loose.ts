@@ -40,5 +40,7 @@ export function looseInSideBar(s: Session, now: number, current?: string | null)
   const age = now - s.lastActivityAt
   // Over, but its last words ask the person something, or it was cut off.
   if (s.status === 'needs_user' || s.status === 'interrupted' || s.asksYou) return age < LOOSE_WAITING
-  return age < LOOSE_GRACE
+  // Just over: a short while, for one driven from the app. One started in a terminal (or a headless run) is watched
+  // where it was started: here only while it works.
+  return s.origin !== 'terminal' && s.origin !== 'headless' && age < LOOSE_GRACE
 }

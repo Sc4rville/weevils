@@ -3,7 +3,7 @@
 // automation that reruns is one row that unfolds its runs, and a session that is over but still asks something wears
 // the mark of one that waits, with its question, among the active rows; the coloured band and the bold stay for a
 // live wait. The rules themselves are pinned in next/src/side-rows.test.ts.
-import { act, type ReactNode } from 'react'
+import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { AutoRun, Optimizer, Project, Session, Snapshot } from '../shared/api.ts'
@@ -43,13 +43,14 @@ beforeEach(() => {
 })
 afterEach(() => {
   act(() => root.unmount())
+  localStorage.removeItem('weevils-collapsed')
   host.remove()
   setLang(null)
 })
 
-function band(sessions: Session[], optimizers: Optimizer[] = [], current: string | null = null, under?: ReactNode, of: Project = project) {
+function band(sessions: Session[], optimizers: Optimizer[] = [], current: string | null = null, extra?: Session[], of: Project = project) {
   const snap = { now: NOW, projects: [of], sessions, optimizers } as unknown as Snapshot
-  act(() => root.render(<ProjectGroup snap={snap} project={of} color="p1" current={current} open={(id) => opened.push(id)} page={() => {}} under={under} />))
+  act(() => root.render(<ProjectGroup snap={snap} project={of} color="p1" current={current} open={(id) => opened.push(id)} page={() => {}} extra={extra} />))
 }
 /** The rows under the band's head, in order: [title, sub line, classes that matter, aria-expanded]. */
 const rows = () => [...host.querySelectorAll<HTMLElement>('.nx-row.nx-sub:not(.nx-more)')]
@@ -148,28 +149,34 @@ it('an automation holding a run that waits live: one tap on its row opens that r
   expect(runs.map((r) => look(r).cls)).toEqual(['tone nx-active nx-run', 'nx-run', 'nx-run'])
 })
 
-it('what is passed as « under » is drawn in the band, right under its head and above its sessions, folded or not', async () => {
-  // A band of its own: folding it is kept on the device, and the other bands of this file stay open.
+it('sessions passed as « extra » join the band: what works first, then what waits, the finished ones folded with its own', async () => {
+  // A band of its own: folding it is kept on the device.
   const notes: Project = { ...project, id: 'notes', name: 'notes' }
-  const draw = () => band([s('n1', 5, { projectId: 'notes', status: 'working', now: 'Reading two shops' })], [], null, <div className="probe">under the head</div>, notes)
-  draw()
-  const section = host.querySelector('section.nx-project')!
-  const probe = section.querySelector('.probe')!
-  const head = section.querySelector('.nx-project-head')!
-  expect(probe.textContent).toBe('under the head')
-  expect(rows()).toHaveLength(1)
-  expect(head.compareDocumentPosition(probe) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-  expect(probe.compareDocumentPosition(rows()[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-  // Folded: its sessions go, what sits under its head stays.
-  tap(head)
-  await act(async () => new Promise((r) => setTimeout(r, 30)))
-  expect(rows()).toHaveLength(0)
-  expect(host.querySelector('section.nx-project .probe')).not.toBeNull()
-  tap(head)
-  expect(rows()).toHaveLength(1)
-  // Nothing passed: nothing drawn there.
-  band([s('n1', 5, { projectId: 'notes' })], [], null, undefined, notes)
-  expect(host.querySelector('.probe')).toBeNull()
+  const loose = [
+    s('lw', 50, { projectId: 'divers', title: 'loose at work', status: 'working' }),
+    s('lo', 1, { projectId: 'divers', title: 'loose just over' }),
+  ]
+  band([
+    s('n2', 30, { projectId: 'notes', title: 'Checking prices', asksYou: 'Pick one.' }),
+    s('n1', 5, { projectId: 'notes', status: 'working', now: 'Reading two shops' }),
+    s('n3', 2, { projectId: 'notes', title: 'Old fix' }),
+    ...loose,
+  ], [], null, loose, notes)
+  expect(rows().map((r) => look(r).title)).toEqual(['title of n1', 'loose at work', 'Checking prices'])
+  expect(more()?.textContent).toBe('2 done')
+  tap(more())
+  expect(rows().map((r) => look(r).title)).toEqual(['title of n1', 'loose at work', 'Checking prices', 'loose just over', 'Old fix'])
+  // Kept on the device: drawn again, still open.
+  band([s('n3', 2, { projectId: 'notes', title: 'Old fix' })], [], null, [], notes)
+  expect(rows().map((r) => look(r).title)).toEqual(['Old fix'])
+})
+
+it('a band of many finished sessions shows one quiet line, « N done », until a tap', () => {
+  band([s('w', 1, { status: 'working' }), ...Array.from({ length: 6 }, (_, i) => s(`d${i}`, 10 + i, { status: i % 2 ? 'idle' : 'done' }))])
+  expect(rows().map((r) => look(r).title)).toEqual(['title of w'])
+  expect(more()?.textContent).toBe('6 done')
+  tap(more())
+  expect(rows()).toHaveLength(7)
 })
 
 it('in French, the count and the fold of finished rows are French', () => {
@@ -183,12 +190,18 @@ it('in French, the count and the fold of finished rows are French', () => {
 
 it('a conversation with no repo that is over and still asks: its question under its title, the mark of one that waits', () => {
   const draw = (x: Session) => {
-    const snap = { now: NOW, projects: [], sessions: [{ ...x, projectId: 'divers', messageCount: 4, origin: 'terminal' }], optimizers: [] } as unknown as Snapshot
+    const snap = { now: NOW, projects: [], sessions: [{ ...x, projectId: 'divers', messageCount: 4, origin: 'weevils' }], optimizers: [] } as unknown as Snapshot
     act(() => root.render(<LooseRows snap={snap} current={null} open={(id) => opened.push(id)} />))
-    return { sub: host.querySelector('.nx-loose .nx-row-sub')?.textContent ?? '', mark: host.querySelector('.nx-loose .nx-mark')!.innerHTML }
+    // A plain finished one is behind « 1 done »: unfolded to be looked at.
+    const fold = host.querySelector('.nx-loose .nx-more[aria-expanded="false"]')
+    if (fold) tap(fold)
+    const row = host.querySelector('.nx-loose .nx-row:not(.nx-more)')!
+    return { sub: row.querySelector('.nx-row-sub')?.textContent ?? '', mark: row.querySelector('.nx-mark')!.innerHTML, folded: !!fold }
   }
   const waits = draw(s('w', 5, { status: 'needs_user', attention: 'Allow the push?' }))
   const plain = draw(s('p', 5))
+  expect(plain.folded).toBe(true)
+  expect(waits.folded).toBe(false)
   const asks = draw(s('a', 5, { asksYou: 'Pick one of the two names.' }))
   expect(asks.sub).toBe('Pick one of the two names.')
   expect(asks.mark).toBe(waits.mark)
@@ -196,14 +209,19 @@ it('a conversation with no repo that is over and still asks: its question under 
   expect(plain.mark).not.toBe(waits.mark)
 })
 
-it('the conversations with no repo: plain rows like a project\'s, no band, no label, only while at work or just over', () => {
+it('the conversations with no repo (no weevils repo here): plain rows like a project\'s, no band, no label, only while at work or just over', () => {
   const snap = { now: NOW, projects: [], optimizers: [], sessions: [
-    s('mine', 5, { projectId: 'divers', messageCount: 4, origin: 'terminal' }),
-    s('busy', 60 * 30, { projectId: 'divers', messageCount: 4, origin: 'terminal', status: 'working', live: true }),
-    s('test', 5, { projectId: 'divers', messageCount: 4, origin: 'terminal', cwd: '/tmp/warmtest' }),
-    s('old', 60 * 30, { projectId: 'divers', messageCount: 4, origin: 'terminal' }),
+    s('mine', 5, { projectId: 'divers', messageCount: 4, origin: 'weevils' }),
+    s('busy', 60 * 30, { projectId: 'divers', messageCount: 4, origin: 'weevils', status: 'working', live: true }),
+    s('test', 5, { projectId: 'divers', messageCount: 4, origin: 'weevils', cwd: '/tmp/warmtest' }),
+    s('old', 60 * 30, { projectId: 'divers', messageCount: 4, origin: 'weevils' }),
+    s('typed', 5, { projectId: 'divers', messageCount: 4, origin: 'terminal' }),
   ] } as unknown as Snapshot
   act(() => root.render(<LooseRows snap={snap} current={null} open={(id) => opened.push(id)} />))
+  // At work: a row. Just over: behind « 1 done ».
+  expect([...host.querySelectorAll('.nx-loose .nx-row-title')].map((e) => e.textContent)).toEqual(['title of busy'])
+  expect(host.querySelector('.nx-loose .nx-more')?.textContent).toBe('1 done')
+  tap(host.querySelector('.nx-loose .nx-more'))
   expect([...host.querySelectorAll('.nx-loose .nx-row-title')].map((e) => e.textContent)).toEqual(['title of busy', 'title of mine'])
   expect(host.querySelector('.band')).toBeNull()
   expect(host.querySelector('[style]')).toBeNull()

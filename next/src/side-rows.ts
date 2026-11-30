@@ -46,8 +46,10 @@ export const sessionState = (s: Pick<Session, 'status' | 'asksYou'>): RowState =
 export const sessionSub = (s: Pick<Session, 'status' | 'asksYou' | 'attention' | 'now'>): string | undefined =>
   (s.status === 'needs_user' ? s.attention : s.status === 'working' ? s.now : asksYou(s)) || undefined
 
-/** Needs you first, then what works, what still asks, what was cut, what rests. */
-const RANK: Record<RowState, number> = { needs_user: 0, working: 1, asks: 2, interrupted: 3, idle: 4, done: 5 }
+/** What works first, always (2026-11-30), then what waits on you (live, then a question left at the end), then what was
+ *  cut. What rests (idle) or is done is folded behind « N done »: a band never shows a dozen finished rows at once. */
+const RANK: Record<RowState, number> = { working: 0, needs_user: 1, asks: 2, interrupted: 3, idle: 4, done: 5 }
+const over = (st: RowState) => st === 'done' || st === 'idle'
 
 /** An automation's own work folder: `.auto/<repo>/<automation id>`, or `.auto/.<automation id>` without a repo. */
 const WORK_DIR = /\/\.auto\/(?:[^/]+\/([^/]+)|\.([^/]+))\/?$/
@@ -123,10 +125,12 @@ function autoRow(auto: Optimizer, runs: Session[], lines: Map<string, AutoRun | 
 }
 
 /**
- * The rows of a project's band. `active`: everything that is not plainly finished, the most pressing first.
- * `done`: the finished rows behind « N done », the newest first, DONE_SHOWN at most (N is their number).
+ * The rows of a project's band. `active`: what works, then what waits on you, then what was cut. `done`: what rests
+ * or is finished, behind « N done », the newest first, DONE_SHOWN at most (N is their number). `extra`: sessions of
+ * another project shown in this band too (weevboss's block: the conversations with no repo while they work).
  */
-export function bandRows(snap: Pick<Snapshot, 'sessions' | 'optimizers'>, projectId: string, now: number): { active: SideRow[]; done: SideRow[] } {
+export function bandRows(snap: Pick<Snapshot, 'sessions' | 'optimizers'>, projectId: string, now: number, extra: readonly Session[] = []): { active: SideRow[]; done: SideRow[] } {
+  const also = new Set(extra.map((s) => s.id))
   const jobs = jobsOf(snap)
   const rows: SideRow[] = []
   const folds = new Map<string, { auto: Optimizer; runs: Session[] }>()
@@ -136,7 +140,7 @@ export function bandRows(snap: Pick<Snapshot, 'sessions' | 'optimizers'>, projec
   for (const s of snap.sessions) {
     const of = jobs.handedOver.get(s.id)
     if (of) taken.set(of, Math.max(taken.get(of) ?? 0, s.openedAt))
-    if (s.archived || s.projectId !== projectId) continue
+    if (s.archived || (s.projectId !== projectId && !also.has(s.id))) continue
     const job = jobOf(jobs, s)
     if (!job) {
       rows.push(sessionRow(s))
@@ -148,8 +152,8 @@ export function bandRows(snap: Pick<Snapshot, 'sessions' | 'optimizers'>, projec
     else folds.set(job.auto.id, { auto: job.auto, runs: [s] })
   }
   for (const { auto, runs } of folds.values()) rows.push(autoRow(auto, runs.sort(newestFirst), lines, now, taken.get(auto.id)))
-  const active = rows.filter((r) => r.state !== 'done').sort((a, b) => RANK[a.state] - RANK[b.state] || newestFirst(a.runs[0], b.runs[0]))
-  const done = rows.filter((r) => r.state === 'done').sort((a, b) => lastMoved(b) - lastMoved(a)).slice(0, DONE_SHOWN)
+  const active = rows.filter((r) => !over(r.state)).sort((a, b) => RANK[a.state] - RANK[b.state] || newestFirst(a.runs[0], b.runs[0]))
+  const done = rows.filter((r) => over(r.state)).sort((a, b) => lastMoved(b) - lastMoved(a)).slice(0, DONE_SHOWN)
   return { active, done }
 }
 

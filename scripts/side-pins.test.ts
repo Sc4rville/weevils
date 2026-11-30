@@ -77,14 +77,14 @@ describe('every drawer, chosen in Your factory', () => {
 
 describe('a conversation started with no repo', () => {
   const NOW = 1_800_000_000_000
-  const c = (o: Record<string, unknown>) => ({ id: 'a', projectId: 'divers', status: 'done', live: false, cwd: '/home/me', origin: 'terminal', messageCount: 6, queued: 0, lastActivityAt: NOW - 3600_000, ...o }) as never
+  const c = (o: Record<string, unknown>) => ({ id: 'a', projectId: 'divers', status: 'done', live: false, cwd: '/home/me', origin: 'weevils', messageCount: 6, queued: 0, lastActivityAt: NOW - 3600_000, ...o }) as never
   it('is never a band nor a project, never a drawer of its own: rows under weevboss while they work', () => {
     const s = snap({ sessions: [ses('a', 'divers', 5, 'idle'), ses('b', 'divers', 4), ses('c', 'shop', 3)] as never, pageBand: [{ slug: 'x', session: 'b' }] as never })
     expect(looseSessions(s).map((x) => x.id)).toEqual(['a'])
     const main = fs.readFileSync(path.join(import.meta.dirname, '../next/src/main.tsx'), 'utf8')
     expect(main).toMatch(/p\.id !== AUTO_DIR && p\.id !== MISC && shownNow\(snap, p\)/)
     expect(main).not.toMatch(/LooseBand|LooseStrip|nx-loose-strip|pinSession|sessionPinned/)
-    expect(main).toMatch(/under=\{<LooseRows snap=\{snap\}/)
+    expect(main).toMatch(/extra=\{looseShownNow\(snap, current\)\}/)
     const factory = fs.readFileSync(path.join(import.meta.dirname, '../next/src/factory.tsx'), 'utf8')
     expect(factory).not.toMatch(/looseBand|pinSession|sessionPinned/)
   })
@@ -98,6 +98,10 @@ describe('a conversation started with no repo', () => {
     expect(looseInSideBar(c({ lastActivityAt: NOW - 60_000 }), NOW)).toBe(true)
     expect(looseInSideBar(c({ lastActivityAt: old }), NOW)).toBe(false)
     expect(looseInSideBar(c({ lastActivityAt: old, status: 'idle', live: true }), NOW)).toBe(false)
+    // Started in a terminal or headless: watched there, here only while it works.
+    expect(looseInSideBar(c({ lastActivityAt: NOW - 60_000, origin: 'terminal' }), NOW)).toBe(false)
+    expect(looseInSideBar(c({ lastActivityAt: NOW - 60_000, origin: 'headless' }), NOW)).toBe(false)
+    expect(looseInSideBar(c({ status: 'working', origin: 'terminal' }), NOW)).toBe(true)
     // Over with a question left for the person, or cut off: a little longer, never for good.
     expect(looseInSideBar(c({ lastActivityAt: old, asksYou: 'Pick one.' }), NOW)).toBe(true)
     expect(looseInSideBar(c({ lastActivityAt: old, status: 'needs_user', ask: { kind: 'question' } }), NOW)).toBe(true)

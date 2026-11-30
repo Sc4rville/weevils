@@ -147,7 +147,7 @@ it('an automation whose newest run was cut is interrupted; an older cut does not
   expect(rows([s('new', 60), s('old', 240, { status: 'interrupted' })], jobs).done.map(look)).toEqual([['Price watch', 2, 'done']])
 })
 
-it('the active part: what needs you, what works, what still asks, what was cut, what rests', () => {
+it('the active part: what works first, then what waits on you, what still asks, what was cut; what rests is folded with the done', () => {
   const { active, done } = rows(
     [
       s('idle', 1, { status: 'idle' }),
@@ -162,17 +162,24 @@ it('the active part: what needs you, what works, what still asks, what was cut, 
     [auto('a1', 'Price watch', [run('run')])],
   )
   expect(active.map((r) => [r.key, r.state])).toEqual([
-    ['waits', 'needs_user'],
     ['works', 'working'],
+    ['waits', 'needs_user'],
     // Among those that ask, the newest first, an automation among the sessions.
     ['asks-idle', 'asks'],
     ['auto:a1', 'asks'],
     ['asks', 'asks'],
     ['cut', 'interrupted'],
-    ['idle', 'idle'],
   ])
-  expect(active.map((r) => r.sub)).toEqual(['Allow the push?', 'Running the tests', 'Open the report and say go.', 'Tap Yes to resume.', 'Pick one of the two names.', undefined, undefined])
-  expect(done.map((r) => r.key)).toEqual(['finished'])
+  expect(active.map((r) => r.sub)).toEqual(['Running the tests', 'Allow the push?', 'Open the report and say go.', 'Tap Yes to resume.', 'Pick one of the two names.', undefined])
+  // Resting or finished: behind « N done », the newest first.
+  expect(done.map((r) => r.key)).toEqual(['idle', 'finished'])
+})
+
+it('sessions of another project passed in join the band, ranked with its own', () => {
+  const loose = [s('lw', 9, { projectId: 'divers', status: 'working' }), s('lo', 1, { projectId: 'divers' })]
+  const { active, done } = bandRows(snap([s('mine', 5, { status: 'working' }), s('mine-done', 2), ...loose, s('other', 1, { projectId: 'divers', status: 'working' })]), 'shop', NOW, loose)
+  expect(active.map((r) => r.key)).toEqual(['mine', 'lw'])
+  expect(done.map((r) => r.key)).toEqual(['lo', 'mine-done'])
 })
 
 it('a run found by the folder it worked in only: with a repo, and without one', () => {

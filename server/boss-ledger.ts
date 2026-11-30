@@ -529,9 +529,24 @@ export class Ledger {
   }
 
   /** done | drop | open: closes or reopens a request. */
+  /**
+   * A session of this request still at work: in a turn, a question on its screen, or work it left running in the
+   * background. No request is done while one is, whoever says so (2026-11-30: a card said done while a step was still
+   * running); only the person can close it anyway.
+   */
+  busyOn(a: { dispatches: { session: string }[] }, sessions: Map<string, Session> = new Map(this.host.sessions().map((s) => [s.id, s]))): Session | undefined {
+    for (const d of a.dispatches) {
+      const s = sessions.get(d.session)
+      if (s && (s.status === 'working' || s.status === 'needs_user' || (s.background ?? 0) > 0)) return s
+    }
+    return undefined
+  }
+
   setStatus(id: string, status: 'done' | 'dropped' | 'open', by: 'user' | 'weevboss' | 'auto', note?: string): Ask {
     const a = this.ask(id)
     if (!a) throw new Error(`no such request: ${id}`) // i18n-ignore : read by weevboss through the CLI
+    const busy = status === 'done' && by !== 'user' ? this.busyOn(a) : undefined
+    if (busy) throw new Error(`${a.id} is not done: ${this.label(busy)} is still ${busy.status === 'working' ? 'working' : busy.status === 'needs_user' ? 'waiting on a question' : 'running work in the background'}. It closes once that stops.`) // i18n-ignore : read by weevboss through the CLI
     const now = this.now()
     a.status = status === 'open' ? (a.dispatches.length ? 'dispatched' : 'open') : status
     if (status === 'open') { delete a.closedAt; delete a.closedBy } else { a.closedAt = now; a.closedBy = by }
@@ -929,7 +944,7 @@ ${blocks.join('\n\n')}`
           from: m.from,
           at: m.at,
           kind: q.kind === 'question' ? 'question' : 'task',
-          status: q.state === 'done' ? 'done' : sent.length ? 'dispatched' : 'open',
+          status: q.state === 'done' && !this.busyOn({ dispatches: sent.map((x) => ({ session: x.id })) }) ? 'done' : sent.length ? 'dispatched' : 'open',
           dispatches: sent.map((s) => ({ session: s.id, label: s.label, at: m.at, brief: s.brief, expect: q.expect ? clip(oneLine(q.expect), 300) : traceFor(s.id)?.expect })),
           progressAt: m.at,
           ...(goal ? { goal } : {}),
@@ -946,7 +961,8 @@ ${blocks.join('\n\n')}`
         if (!a || a.status === 'done' || a.status === 'dropped') continue
         if (u.status === 'dropped' && m.from !== 'user') continue
         const note = u.note && noM(oneLine(u.note)) ? clip(noM(oneLine(u.note)), 300) : undefined
-        if (u.status === 'done' || u.status === 'dropped') {
+        // Done is refused while one of its sessions still works (its turn, a question, a background job).
+        if (u.status === 'dropped' || (u.status === 'done' && !this.busyOn(a))) {
           a.status = u.status
           a.closedAt = m.at
           a.closedBy = u.status === 'dropped' ? 'user' : 'weevboss'
@@ -956,7 +972,7 @@ ${blocks.join('\n\n')}`
         if (note) a.note = note
         a.progressAt = Math.max(a.progressAt, m.at)
         this.rehandle(a)
-        this.trace({ at: m.at, kind: 'status', status: u.status || 'progress', text: note ?? a.text, asks: [a.id], goal: a.goal, src: m.src, who: m.from })
+        this.trace({ at: m.at, kind: 'status', status: u.status === 'done' && a.status !== 'done' ? 'progress' : u.status || 'progress', text: note ?? a.text, asks: [a.id], goal: a.goal, src: m.src, who: m.from })
       }
       for (const k of got.memory ?? []) {
         if (!k?.text?.trim() || !['rule', 'decision', 'fact'].includes(k.kind)) continue
@@ -1011,7 +1027,7 @@ ${blocks.join('\n\n')}`
         const s = sessions.get(d.session)
         if (!s) continue
         if (s.lastActivityAt > a.progressAt && s.lastActivityAt > d.at) { a.progressAt = s.lastActivityAt; touched = true }
-        if (s.status === 'working' || s.lastActivityAt <= d.at + 5000) continue
+        if (s.status === 'working' || (s.background ?? 0) > 0 || s.lastActivityAt <= d.at + 5000) continue
         // Settle a moment before judging (a session that pauses between two steps is not done).
         if (t - s.lastActivityAt < 90_000) continue
         if ((d.judgedAt ?? 0) >= s.lastActivityAt) resting.push({ a, d, s })
@@ -1131,7 +1147,7 @@ ${items.map(({ a, d, s }, i) => `${i + 1}. Request: ${a.text}${d.expect ? `\nExp
         a.note = proof ? clip(`${proof.id} · ${d.report}`, 400) : d.report
         this.trace({ kind: 'report', text: a.note, asks: [a.id], goal: a.goal, session: s.id, who: this.label(s) })
         // A commit that shows it closes it. A report alone closes nothing while weevboss verifies results itself.
-        if (v.outcome === 'done' && (proof || (!this.host.requiresVerification?.() && a.dispatches.every((x) => x.outcome === 'done')))) {
+        if (v.outcome === 'done' && !this.busyOn(a, sessions) && (proof || (!this.host.requiresVerification?.() && a.dispatches.every((x) => x.outcome === 'done')))) {
           a.status = 'done'
           a.closedAt = this.now()
           a.closedBy = 'auto'

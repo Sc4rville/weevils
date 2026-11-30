@@ -248,6 +248,31 @@ describe('Ledger', () => {
   })
 
   const commit = (id: string, at: number, subject: string, o: Partial<LandedCommit> = {}): LandedCommit => ({ id, at, subject, body: '', files: [], branch: 'main', ...o })
+  // 2026-11-30: a card said done while a step was still running. Nobody but the person closes a request while one of
+  // its sessions is in a turn, on a question, or has work running in the background.
+  it('never says done while a session of the request still works, has a question, or runs work in the background', async () => {
+    const id = 'aaaa1111-0000-0000-0000-000000000000'
+    const sessions = [session(id)]
+    let judged = 0
+    const r = rig({ sessions, model: async () => { judged++; return JSON.stringify({ items: [{ n: 1, outcome: 'done', report: 'Step 1 of 3 committed.' }] }) } })
+    const a = r.ledger.add('Render the video in three steps')
+    r.ledger.link(a.id, id)
+    // At rest on screen, but its render still runs in the background: not judged at all.
+    sessions[0] = { ...sessions[0], status: 'idle', background: 1, lastActivityAt: T0 + 60_000 }
+    r.tick(200_000)
+    expect(await r.ledger.closeLoop()).toBe(0)
+    expect(judged).toBe(0)
+    // weevboss says done meanwhile: refused, with the reason.
+    expect(() => r.ledger.setStatus(a.id, 'done', 'weevboss')).toThrow(/still running work in the background/)
+    sessions[0] = { ...sessions[0], status: 'working', background: 0 }
+    expect(() => r.ledger.setStatus(a.id, 'done', 'weevboss')).toThrow(/still working/)
+    sessions[0] = { ...sessions[0], status: 'needs_user' }
+    expect(() => r.ledger.setStatus(a.id, 'done', 'auto')).toThrow(/waiting on a question/)
+    expect(r.ledger.ask(a.id)!.status).toBe('dispatched')
+    // The person closes it anyway: theirs to say.
+    expect(r.ledger.setStatus(a.id, 'done', 'user').status).toBe('done')
+  })
+
 
   it('closes batched work on the commit that shows it, never on what the session said last', async () => {
     const id = 'aaaa1111-0000-0000-0000-000000000000'
@@ -578,7 +603,7 @@ describe('what waits on the person', () => {
     tick(10 * 60_000)
     const inHand = ledger.add('Fix the checkout link')
     ledger.link(inHand.id, 'work2222')
-    ledger.setStatus(inHand.id, 'done', 'weevboss')
+    ledger.setStatus(inHand.id, 'done', 'user')
     expect(ledger.waiting(sessions)).toBe(1)
     // The open rows alone would read the question as the work in hand: running, nobody waited on.
     expect(waitingCount(ledger.asks('open'), sessions)).toBe(0)

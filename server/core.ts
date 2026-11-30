@@ -180,6 +180,7 @@ interface Persisted {
   /** Questions told from outside (question()): session id to the asking message and what is said of it. */
   told?: [string, ToldAsk][]
   closedByUs?: [string, number][]
+  nested?: [string, number][]
   /** Your factory (docs/next-interaction.md): machine names given in the app, machines and intelligence turned off,
    *  projects taken out of the side bar, each machine's own conversation. */
   factory?: FactoryState
@@ -269,6 +270,25 @@ export function psReader(run: (pid: number) => string = psOne, clock: () => numb
   return { cmd: (pid) => row(pid).cmd, ppid: (pid) => row(pid).ppid }
 }
 const procRead: ProcRead = process.platform === 'darwin' ? psReader() : procFs
+
+/**
+ * The session whose Claude process started this one (a claude run from that agent's shell, at any depth), from the
+ * pids weevils knows of each session; undefined for a session of its own (a terminal, a weevils pane, weevboss).
+ */
+export function nestedUnder(pid: number, sessionPids: Map<number, string>, read: ProcRead = procRead): string | undefined {
+  let at = pid
+  for (let i = 0; i < 16; i++) {
+    try {
+      at = read.ppid(at)
+    } catch {
+      return undefined
+    }
+    if (!at || at <= 1) return undefined
+    const owner = sessionPids.get(at)
+    if (owner) return owner
+  }
+  return undefined
+}
 
 /** Remonte les parents d'un hook jusqu'au processus claude. */
 export function findClaudePid(start: number, read: ProcRead = procRead): number | undefined {
@@ -682,6 +702,10 @@ export class Weevils {
    *  choice at its next start). */
   private launchedAsk = new Map<string, boolean>()
   private closedByUs = new Map<string, number>()
+  /** Claude sessions another session's own process started (a probe, a test, a script's claude -p run from an agent's
+   *  shell): when weevils saw it. Never rows of the sidebar; the session that ran them is the work. */
+  private nested = new Map<string, number>()
+  private nestedChecked = new Set<string>()
   /** Dernier passage de watchCuts : la session vivait-elle, et dans quel état. */
   private lastSeen = new Map<string, { alive: boolean; status: Session['status'] }>()
 
@@ -733,6 +757,7 @@ export class Weevils {
       this.archived = new Set(p.archived ?? [])
       this.told = new Map(p.told ?? [])
       this.closedByUs = new Map(p.closedByUs ?? [])
+      this.nested = new Map(p.nested ?? [])
       setCartesiaVoice(this.voiceId)
       warmCues(this.voiceId)
     } catch {
@@ -876,6 +901,7 @@ export class Weevils {
         archived: [...this.archived],
         told: [...this.told].slice(-TOLD_MAX),
         closedByUs: [...this.closedByUs].filter(([, at]) => recent(at)),
+        nested: [...this.nested].filter(([, at]) => Date.now() - at < 14 * 86400_000),
         factory: this.factory,
       }
       fs.writeFileSync(STATE_FILE, JSON.stringify(data, null, 1))
@@ -894,6 +920,17 @@ export class Weevils {
     const prev = this.hooks.get(id)
     const pid = pidHeader ? (findClaudePid(Number(pidHeader)) ?? prev?.pid) : prev?.pid
     this.hooks.set(id, { event: body.hook_event_name ?? 'unknown', at: Date.now(), message: body.message, pid, ...(typeof body.reason === 'string' ? { reason: body.reason } : {}) })
+    // Its first hook with a process: started from inside another session's process (2026-11-30: a session's dozen
+    // test runs became a dozen rows of the person's sidebar)? Then it is that session's work, never a row of its own.
+    if (pid && typeof id === 'string' && !this.nestedChecked.has(id)) {
+      this.nestedChecked.add(id)
+      const others = new Map([...this.hooks].filter(([sid, h]) => sid !== id && h.pid && Date.now() - h.at < 30 * 60_000).map(([sid, h]) => [h.pid!, sid]))
+      const parent = nestedUnder(pid, others)
+      if (parent) {
+        this.nested.set(id, Date.now())
+        console.log(`[sessions] ${id.slice(0, 8)} started from session ${parent.slice(0, 8)}'s own process: not listed`)
+      }
+    }
     // Nouveau message : l'activité précédente ne vaut plus, on l'efface et on la réécrit dès que possible.
     if (body.hook_event_name === 'UserPromptSubmit') {
       const t = this.titles.get(id)
@@ -1492,7 +1529,7 @@ export class Weevils {
   sessions(now = Date.now()): Session[] {
     const list = this.store
       .all()
-      .filter((t) => (now - Math.max(t.lastActivityAt, this.store.broughtAt?.(t.id) ?? 0) < RECENT_MS || madePageCwd(t.cwd)) && (t.messages.length > 0 || this.paneFor(t.id)) && !internalCwd(t.cwd) && !t.firstPrompt?.startsWith(PLAN_MARKER))
+      .filter((t) => (now - Math.max(t.lastActivityAt, this.store.broughtAt?.(t.id) ?? 0) < RECENT_MS || madePageCwd(t.cwd)) && (t.messages.length > 0 || this.paneFor(t.id)) && !internalCwd(t.cwd) && !t.firstPrompt?.startsWith(PLAN_MARKER) && !(this.nested.has(t.id) && !this.paneFor(t.id)))
       .map((t) => this.toSession(t, now))
     const known = new Set(list.map((s) => s.id))
     for (const p of this.panes) {

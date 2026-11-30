@@ -18,7 +18,7 @@ vi.mock('node:child_process', async (orig) => ({
   },
 }))
 
-const { Weevils, findClaudePid, parsePsParent, psReader } = await import('./core.ts')
+const { Weevils, findClaudePid, nestedUnder, parsePsParent, psReader } = await import('./core.ts')
 type ProcRead = import('./core.ts').ProcRead
 const { HOME } = await import('./config.ts')
 const { edgeTts, toolCommand } = await import('./fast.ts')
@@ -34,6 +34,22 @@ const table = (rows: Record<number, [number, string[]]>, seen: number[] = []): P
     if (!rows[pid]) throw new Error('ENOENT')
     return rows[pid][0]
   },
+})
+
+// 2026-11-30: a session ran a dozen claude -p test runs from its shell, and each became a row of the person's sidebar. A
+// Claude process whose parents lead to another session's own Claude process is that session's work, not a session.
+describe('nestedUnder', () => {
+  it('a claude started from a session’s shell belongs to that session, at any depth', () => {
+    const rows = table({ 900: [800, ['claude', '-p', 'probe']], 800: [500, ['bash', '-c', 'claude -p probe']], 500: [400, ['claude']], 400: [1, ['tmux']] })
+    expect(nestedUnder(900, new Map([[500, 'parent-session']]), rows)).toBe('parent-session')
+  })
+
+  it('a session of its own (a weevils pane through its pump, weevboss from the daemon, a terminal) is nobody’s', () => {
+    const pump = table({ 900: [800, ['/usr/bin/claude', '-p', '--input-format', 'stream-json']], 800: [400, ['node', 'claude-pump.mjs', '--', '/usr/bin/claude']], 400: [1, ['tmux']] })
+    expect(nestedUnder(900, new Map([[700, 'other']]), pump)).toBeUndefined()
+    expect(nestedUnder(900, new Map(), table({ 900: [300, ['claude', '-p']], 300: [1, ['node', 'server/index.ts']] }))).toBeUndefined()
+    expect(nestedUnder(900, new Map([[300, 'x']]), table({ 900: [555, ['claude']] }))).toBeUndefined()
+  })
 })
 
 describe('findClaudePid', () => {

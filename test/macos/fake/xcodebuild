@@ -1,0 +1,11 @@
+#!/bin/bash
+# xcodebuild of the fake Mac: only its license (check, accept as root).
+# (root can't append to the person's calls.log in this sticky folder: its own file instead.)
+echo "xcodebuild $* (uid $(id -u))" >>"/var/fakemac/calls$( [ "$(id -u)" != 0 ] || echo .root).log"
+case "$*" in
+  '-license check') [ ! -e /var/fakemac/xcode-license ] ;;
+  '-license accept')
+    [ "$(id -u)" = 0 ] || { echo "xcodebuild: error: Agreeing to the Xcode/iOS license requires admin privileges, please run \"sudo xcodebuild -license\" and then retry this command." >&2; exit 69; }
+    rm -f /var/fakemac/xcode-license ;;
+  *) echo "fake xcodebuild: '$*' is not emulated" >&2; exit 65 ;;
+esac

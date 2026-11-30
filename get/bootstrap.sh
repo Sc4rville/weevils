@@ -21,7 +21,9 @@
 #      distribution's own signed packages as you (apt-get download) and they are unpacked in
 #      ~/.local/share/weevils/sys, never installed system-wide: no root, no password. Elsewhere, or if that fails, it
 #      shows the one command ("sudo dnf install -y tmux jq") and asks your password for that command alone, then
-#      forgets it (sudo -k). On a Mac: Homebrew's own installer, only if Homebrew is missing.
+#      forgets it (sudo -k). On a Mac: Homebrew's own installer, only if Homebrew is missing, and
+#      Apple's Xcode license (sudo xcodebuild -license accept), only if Xcode is there and it was never accepted:
+#      git refuses to run until it is. Your password once for both, forgotten after (sudo -k).
 #   3. A computer: gives weevils a stable HTTPS address so your phone and your chat apps reach it from anywhere,
 #      https://<name>.tryweevils.scarville.tech (--handle=<name> picks the name; else one from your user name). weevils
 #      keeps one outgoing connection to the weevils relay (server/link-relay.ts, run by Scarville at that address),
@@ -197,10 +199,21 @@ _weevils_get() {
   # Its folder first in the PATH for this run: git, node, cloudflared and qrencode come from there on a Mac.
   brew_path() { local b; b=$(brew_bin) || return 1; eval "$("$b" shellenv)"; }
   brew_install() { NONINTERACTIVE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 HOMEBREW_NO_ENV_HINTS=1 "$(brew_bin)" install "$@" </dev/null; }
-  # On a Mac without Apple's Command Line Tools, /usr/bin/git is a stub that opens a dialog and fails.
+  # On a Mac without Apple's Command Line Tools, /usr/bin/git is a stub that opens a dialog and fails; with them (or
+  # Xcode), it must still run (an Xcode whose license was never accepted makes it refuse).
   git_ok() {
     local g; g=$(command -v git 2>/dev/null) || return 1
-    [ "$OS" != Darwin ] || [ "$g" != /usr/bin/git ] || xcode-select -p >/dev/null 2>&1
+    [ "$OS" != Darwin ] || [ "$g" != /usr/bin/git ] || { xcode-select -p >/dev/null 2>&1 && git --version >/dev/null 2>&1; }
+  }
+  # Xcode (the full app) is the Mac's developer folder and its license was never accepted: Apple's git, clang and
+  # python3 then refuse to run, and so does Homebrew. Asked only when a developer folder is set (otherwise xcrun would
+  # open the Command Line Tools dialog), the way Homebrew itself checks it.
+  xcode_license() {
+    local out
+    xcode-select -p >/dev/null 2>&1 || return 1
+    out=$(xcrun --find clang 2>&1) && return 1
+    case $out in *license*) return 0 ;; esac
+    return 1
   }
 
   # ------------------------------------------------------------ 1. root: hand over to a regular user
@@ -279,25 +292,42 @@ _weevils_get() {
     # One order for every Mac, and the installer then needs no password at all.
     # (Apple Silicon only: Homebrew's installer refuses Intel Macs. There, weevils' installer goes on with the tools
     # the Mac already has, or says which ones are missing.)
-    if ! brew_bin >/dev/null && [ "$(uname -m)" = arm64 ]; then
-      # Homebrew's own installer is the one thing that needs the Mac's password: asked once here, kept only while it runs.
-      if ! sudo -n true 2>/dev/null && { : </dev/tty; } 2>/dev/null; then
-        say "Homebrew is missing. Its installer needs your Mac password once:"
-        sudo -v </dev/tty || true
+    # Homebrew's installer and Xcode's license are the two things that need the Mac's password: asked once here, for
+    # both, and kept only while they run.
+    local need_brew=0 need_license=0
+    ! brew_bin >/dev/null && [ "$(uname -m)" = arm64 ] && need_brew=1
+    ! xcode_license || need_license=1
+    if [ "$need_brew$need_license" != 00 ] && ! sudo -n true 2>/dev/null && { : </dev/tty; } 2>/dev/null; then
+      if [ "$need_brew" = 1 ]; then say "Homebrew is missing. Its installer needs your Mac password once (nothing shows while you type):"
+      else say "Xcode is on this Mac but its license was never accepted, and git needs it. weevils accepts it for you: type your Mac password once (nothing shows while you type):"; fi
+      sudo -v </dev/tty || true
+    fi
+    if [ "$need_license" = 1 ]; then
+      if sudo -n true 2>/dev/null; then
+        [ "$need_brew" = 0 ] || say "Xcode is on this Mac but its license was never accepted, and git needs it: accepting it for you"
+        sudo -n xcodebuild -license accept >>"$log" 2>&1 || true
       fi
+      if xcode_license; then
+        sudo -k 2>/dev/null || true
+        fail "Xcode's license is not accepted on this Mac yet, and git needs it. Run this once in this terminal (it asks for your Mac password): sudo xcodebuild -license accept   then paste the same line again."
+      fi
+    fi
+    if [ "$need_brew" = 1 ]; then
       sudo -n true 2>/dev/null || fail "Homebrew is missing, and installing it needs the password of an administrator of this Mac: start again and type it when the terminal asks."
-      (while sudo -n -v 2>/dev/null; do sleep 50; done) &
+      # Keeps the password valid while Homebrew's installer runs; disowned, so stopping it prints nothing.
+      (while sudo -n -v 2>/dev/null; do sleep 50; done) >/dev/null 2>&1 &
       local keep=$!
+      disown 2>/dev/null || true
       say "installing Homebrew and Apple's developer tools (this can take several minutes)"
       event step s_system
       local hb; hb=$(mktemp)
       curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh -o "$hb" || fail "could not download Homebrew's installer"
-      NONINTERACTIVE=1 /bin/bash "$hb" </dev/null >"$log" 2>&1 || true
+      NONINTERACTIVE=1 /bin/bash "$hb" </dev/null >>"$log" 2>&1 || true
       kill "$keep" 2>/dev/null || true
-      sudo -k 2>/dev/null || true
       rm -f "$hb"
-      brew_bin >/dev/null || fail "Homebrew did not install (see ~/weevils-install.log)"
+      brew_bin >/dev/null || { sudo -k 2>/dev/null || true; fail "Homebrew did not install (see ~/weevils-install.log)"; }
     fi
+    sudo -k 2>/dev/null || true
     brew_path || true
     # Homebrew without the Command Line Tools (a macOS upgrade removes them): git from Homebrew.
     git_ok || ! brew_bin >/dev/null || brew_install git >>"$log" 2>&1 || true
@@ -313,7 +343,7 @@ _weevils_get() {
     fi
     command -v git >/dev/null || fail "could not install git"
   fi
-  local dir=$HOME/weevils
+  local dir=$HOME/weevils err
   if [ ! -d "$dir/.git" ]; then
     [ ! -e "$dir" ] || fail "$dir exists and is not a weevils clone"
     if [ "$BUNDLE" = 1 ]; then
@@ -323,11 +353,12 @@ _weevils_get() {
       # signature does not check is refused. Where ssh-keygen can't check signatures (OpenSSH before 8.1), its
       # published SHA-256 at least.
       verify_bundle "$b" "$BASE" || { sleep 3; curl -fsSL "$BASE/weevils.bundle?sid=$SID" -o "$b" && verify_bundle "$b" "$BASE"; } || fail "the downloaded code did not match weevils' signature: nothing was installed"
-      git clone -q -b main "$b" "$dir" || fail "could not unpack weevils"
+      # git's own words when it fails: the real cause, never hidden.
+      err=$(git clone -q -b main "$b" "$dir" 2>&1) || { rm -rf "$dir" "$b"; fail "could not unpack weevils: $(printf '%s\n' "$err" | grep . | tail -1)"; }
       rm -f "$b"
       git -C "$dir" remote set-url origin "$REPO"
     else
-      git clone -q "$REPO" "$dir" || fail "could not download weevils from $REPO"
+      err=$(git clone -q "$REPO" "$dir" 2>&1) || { rm -rf "$dir"; fail "could not download weevils from $REPO: $(printf '%s\n' "$err" | grep . | tail -1)"; }
     fi
   fi
 

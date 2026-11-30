@@ -95,7 +95,14 @@ EOF
   printf '#!/bin/sh\n[ "$SCENARIO" != bare ] || exit 1\nPATH=$WVT_REAL exec node "$@"\n' | stub "$w/bin/node"
   printf '#!/bin/sh\necho "openssl $1" >>"$WVT/state/calls"\nexit 1\n' | stub "$w/bin/openssl"
   printf '#!/bin/sh\nexit 44\n' | stub "$w/bin/security"
-  printf '#!/bin/sh\n[ "$1" = -p ] && [ -e "$WVT/state/clt" ]\n' | stub "$w/bin/xcode-select"
+  # The developer folder: the Command Line Tools, or Xcode (the full app) whose license may never have been accepted.
+  printf '#!/bin/sh\n[ "$1" = -p ] && { [ -e "$WVT/state/clt" ] || [ -e "$WVT/state/xcode" ]; }\n' | stub "$w/bin/xcode-select"
+  stub "$w/bin/xcrun" <<'EOF'
+#!/bin/sh
+[ -e "$WVT/state/clt" ] || [ -e "$WVT/state/xcode" ] || { echo "xcrun $* without a developer folder (a dialog on a real Mac)" >>"$WVT/state/gnu"; exit 1; }
+[ ! -e "$WVT/state/xcode-license" ] || { echo "You have not agreed to the Xcode license agreements. Please run 'sudo xcodebuild -license' from within a Terminal window to review and agree to the Xcode and Apple SDKs license." >&2; exit 69; }
+echo /usr/bin/clang
+EOF
   # macOS 15's OpenSSH (ssh-keygen -Y checks the code's signature), and its shasum.
   printf '#!/bin/sh\n[ "$1" = -V ] && { echo "OpenSSH_9.8p1, LibreSSL 3.3.6" >&2; exit 0; }\nexit 255\n' | stub "$w/bin/ssh"
   printf '#!/bin/sh\n[ "$1 $2" = "-a 256" ] || exit 1\nshift 2\nPATH=$WVT_REAL exec sha256sum "$@"\n' | stub "$w/bin/shasum"
@@ -109,6 +116,10 @@ EOF
 #!/bin/sh
 case "$*" in
   '-n true' | '-n -v') [ -e "$WVT/state/sudo" ] ;;
+  '-n xcodebuild -license accept')
+    [ -e "$WVT/state/sudo" ] || exit 1
+    echo "xcodebuild -license accept" >>"$WVT/state/calls"
+    [ "$SCENARIO" = xcode-refused ] || rm -f "$WVT/state/xcode-license" ;;
   -v) echo "sudo -v" >>"$WVT/state/calls"; : >"$WVT/state/sudo" ;;
   -k) rm -f "$WVT/state/sudo" ;;
   *) echo "sudo $*" >>"$WVT/state/gnu"; exit 99 ;;
@@ -132,10 +143,14 @@ EOF
   # /usr/bin/git: Apple's stub until the Command Line Tools are there, then just enough git for the bootstrap.
   stub "$w/usrbin/git" <<'EOF'
 #!/bin/sh
-[ -e "$WVT/state/clt" ] || { echo "git $* before the Command Line Tools (a dialog on a real Mac)" >>"$WVT/state/gnu"; exit 1; }
+[ -e "$WVT/state/clt" ] || [ -e "$WVT/state/xcode" ] || { echo "git $* before the Command Line Tools (a dialog on a real Mac)" >>"$WVT/state/gnu"; exit 1; }
+[ ! -e "$WVT/state/xcode-license" ] || { echo "You have not agreed to the Xcode license agreements. Please run 'sudo xcodebuild -license' from within a Terminal window to review and agree to the Xcode and Apple SDKs license." >&2; exit 69; }
 echo "git $*" >>"$WVT/state/calls"
 case "$1" in
-  clone) [ "$(cat "$5")" = 'FAKE BUNDLE' ] && mkdir -p "$6/.git" && cp "$WVT/installer" "$6/install.sh" ;;
+  --version) echo 'git version 2.39.5 (Apple Git-154)' ;;
+  clone)
+    [ "$SCENARIO" != clonefail ] || { mkdir -p "$6/.git"; echo 'fatal: write error: No space left on device' >&2; exit 128; }
+    [ "$(cat "$5")" = 'FAKE BUNDLE' ] && mkdir -p "$6/.git" && cp "$WVT/installer" "$6/install.sh" ;;
   -C) case "$3" in
     remote) [ "$3 $4 $5" = 'remote set-url origin' ] ;;
     log) echo 'weevils abc1234' ;;
@@ -230,14 +245,19 @@ run() {
   w=$work/$1 rc=0
   fake_mac "$w"
   # A Mac that already has Homebrew and the Command Line Tools.
-  case $1 in bare | tampered) mkdir -p "$w/brew/bin" && cp "$w/brew-double" "$w/brew/bin/brew" && : >"$w/state/clt" ;; esac
+  case $1 in bare | tampered | clonefail) mkdir -p "$w/brew/bin" && cp "$w/brew-double" "$w/brew/bin/brew" && : >"$w/state/clt" ;; esac
+  # Xcode (the full app) with its license never accepted: Homebrew missing too (xcode), or already there (a rerun).
+  case $1 in xcode*) : >"$w/state/xcode" && : >"$w/state/xcode-license" ;; esac
+  case $1 in xcode-rerun | xcode-notty | xcode-refused) mkdir -p "$w/brew/bin" && cp "$w/brew-double" "$w/brew/bin/brew" ;; esac
   local cmd
   # The command the page shows, as it is.
   cmd=$(node "$work/page.mjs" new "$base" "$w/job.json")
   printf '%s\n' "$cmd" >"$w/command"
   if [ "$docker" = 1 ]; then
     local t=-t; [ "$2" = tty ] || t=-i
-    docker run --rm "$t" --network host --user "$(id -u):$(id -g)" -v "$work:$work" -v "$w/usrbin/git:/usr/bin/git:ro" -v "$w/brew:/opt/homebrew" \
+    # The container's users plus this one: ssh-keygen (the signature check) refuses a uid without a passwd entry.
+    [ -f "$work/passwd" ] || { docker run --rm "$image" cat /etc/passwd; printf 'mac:x:%s:%s:mac:/tmp:/bin/bash\n' "$(id -u)" "$(id -g)"; } >"$work/passwd"
+    docker run --rm "$t" --network host --user "$(id -u):$(id -g)" -v "$work/passwd:/etc/passwd:ro" -v "$work:$work" -v "$w/usrbin/git:/usr/bin/git:ro" -v "$w/brew:/opt/homebrew" \
       -e WVT="$w" -e WVT_REAL=/usr/local/bin:/usr/bin:/bin -e WVT_BREW=/opt/homebrew -e SCENARIO="$1" -e HOME="$w/Mac&home" -e PATH="$w/bin:/usr/local/bin:/usr/bin:/bin" \
       "$image" bash -c "$cmd" >"$w/out" 2>&1 </dev/null || rc=$?
   else
@@ -285,6 +305,7 @@ check 'nor goes into the install log: the link is in a file of the user alone' "
 check 'only step names go out: event, step or title, and the sealed link (with the version installed)' "! grep '/r/' '$w/state/curl' | grep -v -e 'event=start\$' -e 'event=step --data-urlencode \(step=[a-z_]*\|title=[a-z ]*\)\$' -e 'event=done .*sealed=[A-Za-z0-9+/=]* --data-urlencode version=[0-9a-f]*\$' | grep -q ."
 check 'openssl was not needed: a Mac seals with Node first' "! grep -q '^openssl' '$w/state/calls'"
 check 'the terminal ends with the link and its QR code' "grep -q '^  $turl/#k=$code' '$w/out' && grep -q '\[QR of $turl/#k=$code\]' '$w/out'"
+check 'no job noise from the password keep-alive (Terminated…)' "! grep -qi 'terminated' '$w/out'"
 
 # ---------------------------------------------------------------- 2. root on a Mac
 echo "— the same command with sudo (root)"
@@ -316,6 +337,39 @@ echo "— the code changed on its way"
 run tampered tty
 check 'it stops, the page is told why' "[ '$rc' != 0 ] && [ '$(val state)' = failed ] && printf '%s' \"\$(val error)\" | grep -q 'signature'"
 check 'nothing unpacked, nothing installed' "! grep -q -e '^git clone' -e '^install.sh' '$w/state/calls' && [ ! -e '$w/Mac&home/weevils' ]"
+
+# ---------------------------------------------------------------- 6. Xcode installed, its license never accepted
+echo "— a Mac with Xcode whose license was never accepted, no Homebrew, in a terminal"
+run xcode tty
+is 'the script ends well, the page sees it done' "$rc $(val state)" '0 done'
+is 'the password is asked once, for both' "$(grep -c '^sudo -v' "$w/state/calls")" 1
+before 'the license is accepted before Homebrew' '^xcodebuild -license accept' '^homebrew installed'
+before '  … and before git clones' '^xcodebuild -license accept' '^git clone -q -b main'
+check 'the terminal says so, in one line' "grep -q 'license was never accepted, and git needs it: accepting it for you' '$w/out'"
+check 'no job noise (Terminated…), no tool a Mac lacks' "! grep -qi 'terminated' '$w/out' && [ ! -s '$w/state/gnu' ]"
+
+echo "— the same Mac, run again: Homebrew already there, the license still waiting"
+run xcode-rerun tty
+is 'the script ends well' "$rc $(val state)" '0 done'
+is 'the password is asked once, for the license alone' "$(grep -c '^sudo -v' "$w/state/calls")" 1
+check 'it says why before asking' "grep -q 'license was never accepted, and git needs it. weevils accepts it for you' '$w/out'"
+check 'Homebrew is not installed again' "! grep -q '^homebrew installed' '$w/state/calls'"
+before 'the license, then git' '^xcodebuild -license accept' '^git clone -q -b main'
+
+echo "— the license waiting, no terminal to type the password in"
+run xcode-notty notty
+check 'it stops before git, the page is told why' "[ '$rc' != 0 ] && [ '$(val state)' = failed ] && ! grep -q '^git clone' '$w/state/calls'"
+check 'with the one command to run' "printf '%s' \"\$(val error)\" | grep -q 'sudo xcodebuild -license accept'"
+
+echo "— the license could not be accepted"
+run xcode-refused tty
+check 'it stops before git, with the one command to run' "[ '$rc' != 0 ] && ! grep -q '^git clone' '$w/state/calls' && grep -q 'Run this once in this terminal.*sudo xcodebuild -license accept' '$w/out'"
+
+# ---------------------------------------------------------------- 7. git fails to unpack the code
+echo "— git cannot unpack the code"
+run clonefail tty
+check 'the real cause is said, on the page and in the terminal' "printf '%s' \"\$(val error)\" | grep -q 'could not unpack weevils: fatal: write error: No space left on device' && grep -q 'No space left on device' '$w/out'"
+check 'no half-made folder is left for the next run' "[ ! -e '$w/Mac&home/weevils' ]"
 
 echo
 echo "$pass passed, $failed failed"

@@ -3,7 +3,7 @@
 # fakes of launchd, Homebrew, the Keychain, sudo… (fake/). One command, ends with PASS or FAIL.
 #
 #   test/macos/run.sh             all scenarios
-#   test/macos/run.sh <name>      one of: brew nobrew password intel ssh
+#   test/macos/run.sh <name>      one of: brew nobrew password intel ssh xcode
 #
 # It installs the HEAD commit of this repo (commit first). KEEP=1 keeps the containers. What it can't prove: node runs
 # as Linux in the container (process.platform is "linux"), so the server's own macOS branches are only unit-tested;
@@ -50,6 +50,12 @@ new_mac() {
 install() {
   local log=$1; shift
   in_mac "cd ~ && { [ -d weevils ] || git clone -q /srv/weevils.git weevils; } && cd weevils && git remote set-url origin /srv/weevils.git && ./install.sh $*" >"$work/$log.log" 2>&1
+  echo $? >"$work/$log.rc"
+}
+# install_here <log> <args…>: ./install.sh of the clone already there (its git commands would refuse on some Macs).
+install_here() {
+  local log=$1; shift
+  in_mac "cd ~/weevils && ./install.sh $*" >"$work/$log.log" 2>&1
   echo $? >"$work/$log.rc"
 }
 rc() { cat "$work/$1.rc"; }
@@ -149,6 +155,29 @@ if [ "$only" = all ] || [ "$only" = ssh ]; then
   in_mac '~/.local/bin/weevils-service start' >/dev/null 2>&1
   check "start: it answers" up
   check "no GNU-only usage" no_gnuisms
+fi
+
+if [ "$only" = all ] || [ "$only" = xcode ]; then
+  say "xcode: Xcode (the full app) whose license was never accepted, Homebrew there"
+  # Cloned first: Apple's git refuses while the license waits.
+  new_mac xcode brew "sudo nopasswd"
+  in_mac 'git clone -q /srv/weevils.git ~/weevils'
+  docker exec -u 0 "$c" /opt/fakemac/ctl xcode license
+  check "git refuses before the install (the trap)" in_mac '! git --version'
+  install_here xcode --agent --lang en
+  check "status=ok" [ "$(sum xcode status)" = ok ]
+  check "  … the license accepted as root, said in one line" sh -c "docker exec $c grep -q 'xcodebuild -license accept (uid 0)' /var/fakemac/calls.root.log && grep -q 'license was never accepted, and git needs it: accepting it for you' '$work/xcode.log'"
+  check "  … Apple's git runs again" in_mac 'git --version'
+  check "weevilsd answers" up
+
+  say "xcode-password: the same Mac, sudo wants a password, run by an agent"
+  new_mac xcodepw brew "sudo nopasswd"
+  in_mac 'git clone -q /srv/weevils.git ~/weevils'
+  docker exec -u 0 "$c" sh -c '/opt/fakemac/ctl xcode license && /opt/fakemac/ctl sudo password'
+  install_here xcodepw --agent --lang en
+  check "exit code 3, status=needs_sudo, needs=Xcode license" [ "$(rc xcodepw) $(sum xcodepw status) $(sum xcodepw needs)" = "3 needs_sudo Xcode license" ]
+  check "retry is the same install, without --agent" sh -c "[ '$(sum xcodepw retry)' = 'cd /Users/mac/weevils && ./install.sh --lang en' ]"
+  check "nothing installed" in_mac '[ ! -e ~/Library/LaunchAgents/com.github.sc4rville.weevilsd.plist ] && [ ! -e ~/.config/weevils/env ]'
 fi
 
 echo

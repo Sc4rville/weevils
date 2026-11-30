@@ -2,6 +2,12 @@
 # /usr/bin/git and /usr/bin/python3 of the fake Mac: the real tool when the Command Line Tools are installed,
 # otherwise the stub macOS has there, which opens an install dialog and fails.
 tool=${0##*/}
+# Xcode's license never accepted (ctl xcode license): every Apple developer tool refuses, as through xcrun.
+if [ -e /var/fakemac/xcode-license ]; then
+  echo "You have not agreed to the Xcode license agreements. Please run 'sudo xcodebuild -license' from within a Terminal window to review and agree to the Xcode and Apple SDKs license." >&2
+  echo "clt-stub $tool (license)" >>/var/fakemac/calls.log
+  exit 69
+fi
 if [ -e /var/fakemac/no-clt ]; then
   echo "xcrun: error: invalid active developer path (/Library/Developer/CommandLineTools), missing xcrun at: /Library/Developer/CommandLineTools/usr/bin/xcrun" >&2
   echo "clt-stub $tool" >>/var/fakemac/calls.log

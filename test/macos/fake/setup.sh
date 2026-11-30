@@ -73,7 +73,7 @@ take sudo "$hidden"
 take crontab "$hidden" 2>/dev/null || true
 take python3 "$real"
 take git "$real"
-for c in uname sw_vers security pmset uuidgen xcode-select caffeinate sudo open crontab curl; do $bb ln -s "$fake/$c" "/usr/bin/$c"; done
+for c in uname sw_vers security pmset uuidgen xcode-select xcrun xcodebuild caffeinate sudo open crontab curl; do $bb ln -s "$fake/$c" "/usr/bin/$c"; done
 # git and python3 come with the Command Line Tools: without them, /usr/bin has stubs that fail (ctl clt off).
 for c in python3 git; do $bb ln -s "$fake/clt-stub" "/usr/bin/$c"; done
 $bb ln -s "$fake/launchctl" /bin/launchctl

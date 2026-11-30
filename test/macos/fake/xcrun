@@ -1,0 +1,13 @@
+#!/bin/bash
+# xcrun of the fake Mac: finds a developer tool, refuses while Xcode's license waits (ctl xcode license).
+echo "xcrun $*" >>/var/fakemac/calls.log
+if [ -e /var/fakemac/no-clt ] && [ ! -e /var/fakemac/xcode ]; then
+  echo "xcrun: error: invalid active developer path (/Library/Developer/CommandLineTools), missing xcrun at: /Library/Developer/CommandLineTools/usr/bin/xcrun" >&2
+  exit 1
+fi
+if [ -e /var/fakemac/xcode-license ]; then
+  echo "You have not agreed to the Xcode license agreements. Please run 'sudo xcodebuild -license' from within a Terminal window to review and agree to the Xcode and Apple SDKs license." >&2
+  exit 69
+fi
+[ "${1:-}" = --find ] && { echo "/usr/bin/${2:-}"; exit 0; }
+echo "fake xcrun: '$*' is not emulated" >&2; exit 65

@@ -633,23 +633,45 @@ a.nx-fx-main { text-decoration: none; }
 
 /* The peek: under the message it belongs to, one tone step deeper than it, the same width; flat, no shadow. */
 .rq-peek {
-  margin-top: 18px; padding: 12px var(--pad) 4px;
+  margin-top: 18px; padding: 10px var(--pad) 6px;
   background: oklch(from var(--c, var(--agent)) calc(l + 2 * var(--dl)) calc(c * 1.1) h); color: var(--ink);
   font-size: .95rem; line-height: 1.4;
 }
-.rq-head { font-weight: 700; }
-.rq-more, .rq-state { font-weight: 400; opacity: .78; }
+.rq-head { display: flex; align-items: baseline; gap: 8px; font-weight: 700; }
+.rq-title { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.rq-more { flex: none; font-weight: 400; font-size: .8125rem; opacity: .78; }
+/* Where it stands: four short flat ticks (read, sent, working, done) and one word. */
+.rq-state { display: flex; align-items: center; gap: 8px; min-height: 22px; font-size: .8125rem; }
+.rq-head + .rq-state { margin-top: 4px; }
+.rq-bar { display: inline-flex; gap: 3px; }
+.rq-bar i { width: 14px; height: 4px; background: oklch(from var(--ink) l c h / .22); }
+.rq-bar i.on { background: var(--ink); }
+.rq-bar i.now { background: var(--ink); animation: rq-now 1.6s steps(2, jump-none) infinite; }
+.rq-state.check .rq-bar i.now { animation: none; background: none; box-shadow: inset 0 0 0 1.5px var(--ink); }
+.rq-state.ask .rq-bar i.now { animation: none; background: var(--warn, oklch(0.8 0.16 75)); }
+.rq-state.off { opacity: .6; }
+.rq-word { opacity: .85; }
+@keyframes rq-now { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .rq-bar i.now { animation: none; } }
 .rq-result { margin-top: 8px; }
-.rq-result p, .rq-note { margin: 0 0 6px; }
-.rq-note { margin-top: 8px; opacity: .85; }
-.rq-fold { display: flex; align-items: center; gap: 6px; min-height: 40px; padding: 0; background: none; border: 0; color: inherit; font: inherit; opacity: .85; cursor: pointer; }
+.rq-result p { margin: 0; cursor: pointer; }
+.rq-clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.rq-commit { display: inline-block; margin-top: 4px; font-size: .75rem; opacity: .7; background: none; padding: 0; }
+.rq-fold { display: flex; align-items: center; gap: 6px; min-height: 40px; padding: 0; background: none; border: 0; color: inherit; font: inherit; font-size: .875rem; opacity: .85; cursor: pointer; }
 .rq-fold .ic { width: 14px; height: 14px; }
-.rq-trace { max-height: min(46vh, 420px); overflow-y: auto; overscroll-behavior: contain; margin: 6px calc(-1 * var(--pad)) 0; padding: 0 var(--pad); }
-.rq-trace .msg { font-size: .9375rem; }
-/* Inside the peek its words read as text on the peek's own band: no band of their own. */
-.rq-trace .msg.band { background: none; box-shadow: none; }
-.rq-trace .msg > .in { padding-inline: 0; }
-.rq-trace > * + * { margin-top: 6px; }
+/* What it did: one short line per stretch of work; a tap opens its actions. */
+.rq-steps { max-height: min(40vh, 320px); overflow-y: auto; overscroll-behavior: contain; margin-top: 6px; }
+.rq-step > summary { display: flex; align-items: center; gap: 10px; min-height: 34px; list-style: none; cursor: pointer; font-size: .9rem; }
+.rq-step > summary::-webkit-details-marker { display: none; }
+.rq-step > summary .text { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.rq-step > summary:focus-visible { outline: var(--focus-halo); }
+.rq-step .rq-dot { flex: none; width: 6px; height: 6px; margin-inline: 4px; background: var(--ink); opacity: .55; }
+.rq-step[open] .rq-dot { opacity: 1; }
+.rq-step .spin { flex: none; display: inline-grid; place-items: center; width: 14px; }
+.rq-step .spin .ic { width: 14px; height: 14px; }
+.rq-n { flex: none; font-size: .75rem; opacity: .6; }
+.rq-acts { padding: 0 0 6px 18px; }
+.rq-earlier { display: block; min-height: 32px; padding: 0; background: none; border: 0; color: inherit; font: inherit; font-size: .8125rem; opacity: .7; cursor: pointer; }
 .rq-links { margin: 2px 0 0; }
 .rq-links .living { display: inline-flex; align-items: center; min-height: 40px; }
 

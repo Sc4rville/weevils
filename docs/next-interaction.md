@@ -320,12 +320,18 @@ two levels at most (what it is, then the detail), never a new screen unless you 
 indicators: a reaction is an indicator, passive, it never asks you anything unless you are needed.
 
 - **A reaction is a request you can follow.** Your message's emoji (server/reactions.ts, from the request ledger) is a
-  button. A tap opens a peek right under the message, in place (Linear's space bar, never a jump): the request's short
-  title and where it stands, then what its session did for it, said in plain steps (the thread's own one-line actions;
-  each opens on its command and output, a second level). While it works the live step stays in view (collapse when done,
-  never while running). Done, the result comes first: what the session said back and the commit that shows it; the
-  steps fold under it. Waiting on you, the question first. « Open » shows that session whole, its conversation as
-  always. A second tap on the emoji, or Escape, closes the peek.
+  button. A tap opens a peek right under the message, in place (Linear's space bar, never a jump), with no filler
+  words: the request's short title; where it stands as four flat ticks (read, sent, working, done) and one word;
+  stopped, the result in three lines at most (a tap shows it whole) and its commit in small; then what its session did,
+  one short plain line per stretch of work (« Editing the code, running tests »), each opening on its actions, command
+  and output. The session's own words stay in « full conversation ». While it works the live line spins at the bottom
+  and only the last five show; stopped, the lines fold under « N steps ». Waiting on you, its question first. A second
+  tap on the emoji, or Escape, closes the peek. (2026-11-30: the first peek replayed the session's prose and said
+  « sent, not started yet » for work already finished; both are gone.)
+- **The emoji follows the session live** (shared/reactions.ts askReaction). 📤 « sent » only until the session touches
+  the request; working 🛠️; worked on it and stopped (it reported, or was active after it was sent) ☑️ « finished, being
+  checked » until weevboss checks it done ✅. The app reads it from the ledger and the sessions' state, so it is right
+  even when the server's emoji lags.
 - **One emoji per thing being done, three at most.** A message that became several requests going to different sessions
   wears one emoji per session, side by side, in the message's order; each opens its own peek. One session, or answered
   right in the thread: one emoji, as before. More than three: the third holds the rest. An emoji an agent set by hand

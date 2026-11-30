@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Ask } from './ledger.ts'
-import { REACTIONS as R, reactionGroups } from './reactions.ts'
+import { REACTIONS as R, askReaction, reactionGroups } from './reactions.ts'
 
 const ask = (id: string, o: Partial<Ask>): Ask => ({ id, text: 't', quote: 'q', src: 'u1', from: 'user', at: Number(id.slice(1)), kind: 'task', status: 'open', dispatches: [], progressAt: 1, ...o })
 const to = (session: string) => ({ status: 'dispatched' as const, dispatches: [{ session, at: 1 }] })
@@ -24,5 +24,16 @@ describe('reaction groups: one emoji per thing being done', () => {
     expect(g[2].asks.map((a) => a.id)).toEqual(['r3', 'r4'])
     expect(g[2].reaction).toBe(R.sent)
     expect(g[2].session).toBeUndefined()
+  })
+})
+
+describe('a request follows its session live', () => {
+  const sent = { status: 'dispatched' as const, kind: 'task' as const }
+  it('« sent » only until the session touches it; worked on and stopped is finished, until weevboss checks it', () => {
+    expect(askReaction({ ...sent, dispatches: [{ session: 'a', at: 1_000 }] }, st({ a: 'idle' }), () => 5_000)).toBe(R.sent)
+    expect(askReaction({ ...sent, dispatches: [{ session: 'a', at: 1_000 }] }, st({ a: 'idle' }), () => 60_000)).toBe(R.finished)
+    expect(askReaction({ ...sent, dispatches: [{ session: 'a', at: 1_000, report: 'did it', reportAt: 2_000 }] }, st({ a: 'done' }))).toBe(R.finished)
+    expect(askReaction({ ...sent, dispatches: [{ session: 'a', at: 1_000, report: 'did it' }] }, st({ a: 'working' }))).toBe(R.working)
+    expect(askReaction({ ...sent, status: 'done', dispatches: [{ session: 'a', at: 1_000 }] }, st({ a: 'idle' }))).toBe(R.done)
   })
 })

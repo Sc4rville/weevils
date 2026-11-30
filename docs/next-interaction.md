@@ -295,16 +295,21 @@ once, and the code follows. Behaviour is never flipped back and forth.
 - **About the interface**: what is sent to weevboss, or to a session working on weevils itself, carries the tag « ui »
   for the improvement loop (Night lens reads it).
 
-## Explain any text (2026-11-27)
+## Explain any text (2026-11-27, 2026-11-30)
 
-- **It rides on the real selection**, the phone's own (a held finger) or the mouse's: when something is selected
-  anywhere in the app (a thread, For you, the side bar, a card), one small « Explain » pill sits just under it. A tap
-  opens the explain bar in its place (explain, ask, copy: the bar of threads and files), answered with the text around
-  it. The pill never takes the selection, never sits over the system's menu (above the selection) and never blocks a
-  tap; with no selection there is nothing.
-- **No mode of its own**: the select button under the camera and its frozen screen are gone (they fought the system's
-  selector). A page cannot add a line to Apple's own menu (Copy, Translate…), so the pill stands beside it.
-- A field's own selection (writing a message) is never explained.
+- **It rides on the real selection**, the browser's own (a held finger on a phone, the mouse on a computer): when
+  something is selected anywhere in the app (a thread, For you, the side bar, a card), the explain bar opens just under
+  it (explain, ask, copy: the bar of threads and files), answered with the text around it. It never takes the
+  selection; on a phone it sits under the selection's end handle, never over the system's menu (above the selection).
+  With no selection there is nothing.
+- **In the app's own colours**: one tone step from the band the text is on (the app's `.tone` recipe), a hard offset of
+  the same hue. No black box, no white line (the 11-27 « Explain » pill had both and is gone).
+- **No selector of weevils' own**: the select button under the camera, its frozen screen and the pill are gone, and a
+  finger in a thread draws no selection of ours (the phone's selector is the only one). A page cannot add a line to
+  Apple's own menu (Copy, Translate…), so the bar stands beside it.
+- **The words can differ by screen**: `PAGE_ACTIONS` in next/src/select.tsx (empty for now: the same words everywhere).
+- A field's own selection (writing a message) is never explained. A file's lines and a thread with its own bar keep it
+  on a computer (where it's used, ask, copy).
 
 ## From the classic app
 

@@ -9,7 +9,7 @@ import { useThreadAsk } from './askthread'
 import { setLang } from '../i18n'
 const state = vi.hoisted(() => ({ word: true, sessions: [] as Session[], optimizers: [] as { id: string; title: string; onSleep?: boolean }[], push: (() => {}) as (p: unknown) => void }))
 vi.mock('./app-context', () => ({ useApp: () => ({ snap: { config: { authors: [], userName: 'Scarville' }, projects: [], machines: [], sessions: state.sessions, optimizers: state.optimizers }, push: (p: unknown) => state.push(p) }) }))
-vi.mock('./ask', () => ({ useAsk: () => ({ reset() {} }), AskVoice: () => null, AskPanel: () => <div data-actions /> }))
+vi.mock('./ask', () => ({ useAsk: () => ({ reset() {} }), AskVoice: () => null, nativeSelection: { explained: false }, AskPanel: () => <div data-actions /> }))
 vi.mock('./textpick', async original => ({ ...await original<typeof import('./textpick')>(), wordUnder: () => state.word ? { col: 0, word: [0, 5] } : null, anchorRow: () => () => {} }))
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 let host: HTMLDivElement, root: Root
@@ -55,6 +55,18 @@ it('does not open contextual actions on an ordinary tap, but opens them after a 
  await act(async () => { pointer('pointerdown', 100); pointer('pointermove', 130); pointer('pointerup', 130) })
  expect(host.querySelector('[data-actions]')).not.toBeNull()
  vi.restoreAllMocks()
+})
+it('draws no selection of its own under a finger where the browser\'s own selection is explained (next)', async () => {
+ const { nativeSelection } = await import('./ask')
+ nativeSelection.explained = true
+ try {
+  await act(async () => root.render(<Selection />))
+  const row = host.querySelector<HTMLElement>('[data-mid]')!
+  const pointer = (type: string, x: number) => row.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 1, isPrimary: true, pointerType: 'touch', button: 0, clientX: x, clientY: 50 }))
+  vi.spyOn(document, 'elementFromPoint').mockReturnValue(row)
+  await act(async () => { pointer('pointerdown', 100); pointer('pointermove', 130); pointer('pointerup', 130) })
+  expect(host.querySelector('[data-actions]')).toBeNull()
+ } finally { nativeSelection.explained = false; vi.restoreAllMocks() }
 })
 it('hides leading agent machine tags without rewriting user words or stored messages', async () => {
  const msgs = [message('u', 'user', '[PC] ma question'), message('a', 'assistant', '[VPS] Résultat prêt.'), message('b', 'orchestrator', '[GPU] Le GPU est arrêté.', { author: 'weevboss' })]

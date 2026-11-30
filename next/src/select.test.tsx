@@ -20,7 +20,8 @@ const select = async (el: Element) => {
   window.getSelection()!.removeAllRanges(); window.getSelection()!.addRange(r)
   await act(async () => { document.dispatchEvent(new Event('selectionchange')); vi.advanceTimersByTime(300) })
 }
-const pill = () => host.querySelector<HTMLButtonElement>('.pick-pill')
+const bar = () => host.querySelector<HTMLElement>('.pick-bar')
+const word = (name: string) => [...bar()!.querySelectorAll<HTMLButtonElement>('.qa-bar .word')].find((b) => b.textContent === name)!
 
 function Page({ go }: { go: () => void }) {
   return (
@@ -33,34 +34,47 @@ function Page({ go }: { go: () => void }) {
   )
 }
 
-it('a real selection anywhere gets one small Explain pill; a tap explains it with what is around it', async () => {
-  const go = vi.fn()
-  await act(async () => root.render(<><Page go={go} /><Select /></>))
-  expect(pill()).toBeNull()
+it('a real selection anywhere opens the bar under it: explain, ask, copy; explain answers with what is around it', async () => {
+  await act(async () => root.render(<><Page go={() => {}} /><Select /></>))
+  expect(bar()).toBeNull()
   await select(host.querySelector('.txt')!)
-  expect(pill()!.textContent).toBe('Explain')
-  // The pill never takes the selection away.
+  expect([...bar()!.querySelectorAll('.qa-bar .word')].map((b) => b.textContent)).toEqual(['explain', 'ask', 'copy'])
+  // The bar never takes the selection away, and draws none of its own.
   expect(String(window.getSelection())).toBe('Night lens found three ideas')
-  await act(async () => { pill()!.click(); vi.useRealTimers(); await new Promise((ok) => setTimeout(ok, 0)) })
+  expect(host.querySelector('.pick-pill, .pick-mark, .pick-freeze')).toBeNull()
+  // A touch on the bar holds it while the browser lets the selection go.
+  await act(async () => { word('explain').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch' })) })
+  window.getSelection()!.removeAllRanges()
+  await act(async () => { document.dispatchEvent(new Event('selectionchange')); vi.advanceTimersByTime(300) })
+  await act(async () => { word('explain').click(); vi.useRealTimers(); await new Promise((ok) => setTimeout(ok, 0)) })
   expect(explain).toHaveBeenCalledWith(expect.objectContaining({ kind: 'ui', mode: 'explain', selection: 'Night lens found three ideas', title: 'For you' }))
-  expect(host.querySelector('.pick-bar')!.textContent).toContain('It opens the post.')
+  expect(bar()!.textContent).toContain('It opens the post.')
 })
 
-it('no selection, no pill: taps and buttons are the page\'s own; a field\'s selection is never explained', async () => {
+it('no selection, no bar: taps and buttons are the page\'s own; a field\'s selection is never explained', async () => {
   const go = vi.fn()
   await act(async () => root.render(<><Page go={go} /><Select /></>))
   await act(async () => host.querySelector<HTMLButtonElement>('.act')!.click())
   expect(go).toHaveBeenCalledTimes(1)
-  expect(pill()).toBeNull()
+  expect(bar()).toBeNull()
   await select(host.querySelector('.field')!)
-  expect(pill()).toBeNull()
+  expect(bar()).toBeNull()
 })
 
-it('the pill goes when the selection does', async () => {
+it('the bar goes when the selection does, and a tap elsewhere lets a held bar go', async () => {
   await act(async () => root.render(<><Page go={() => {}} /><Select /></>))
   await select(host.querySelector('.txt')!)
-  expect(pill()).not.toBeNull()
+  expect(bar()).not.toBeNull()
   window.getSelection()!.removeAllRanges()
   await act(async () => { document.dispatchEvent(new Event('selectionchange')); vi.advanceTimersByTime(300) })
-  expect(pill()).toBeNull()
+  expect(bar()).toBeNull()
+  await select(host.querySelector('.txt')!)
+  await act(async () => { word('ask').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch' })) })
+  await act(async () => { host.querySelector('h2')!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch' })) })
+  expect(bar()).toBeNull()
+})
+
+it('the words can differ by screen; the same everywhere by default', async () => {
+  const { actionsAt } = await import('./select.tsx')
+  expect(actionsAt(null)).toEqual(['explain', 'ask', 'copy'])
 })

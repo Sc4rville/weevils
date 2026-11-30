@@ -2,7 +2,7 @@ import { withoutMachinePrefix } from '../../shared/machine-prefix.ts'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { Message } from '../../shared/api.ts'
 import { useApp } from './app-context'
-import { AskPanel, AskVoice, useAsk, type Ask } from './ask'
+import { AskPanel, AskVoice, nativeSelection, useAsk, type Ask } from './ask'
 import { wordAt } from './codesel'
 import { EDGE } from './codeview'
 import { anchorRow, flatText, offsetOf, pathAt, pathOrWord, rangeOf, wordUnder } from './textpick'
@@ -145,7 +145,7 @@ export function useThreadAsk(messages: Message[], info: ThreadInfo) {
       }
       // Phase de bulle : un geste qui part d'un mot est à nous, la page ne part ni en arrière ni vers les repos.
       const claim = (e: PointerEvent) => {
-        if (g && g.id === e.pointerId && g.word && !g.mouse) e.stopPropagation()
+        if (g && g.id === e.pointerId && g.word && !g.mouse && !nativeSelection.explained) e.stopPropagation()
       }
       const move = (e: PointerEvent) => {
         if (!g || e.pointerId !== g.id || g.mode === 'off' || !g.root) return
@@ -154,7 +154,8 @@ export function useThreadAsk(messages: Message[], info: ThreadInfo) {
         if (g.mode === 'pending') {
           if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return
           // À la souris, glisser garde la sélection native du navigateur (reprise au lâcher) ; au doigt, l'horizontal est à nous.
-          if (g.mouse || !g.word || Math.abs(dy) > Math.abs(dx)) return void (g.mode = 'off')
+          // Where the browser's own selection is explained (next/src/select.tsx), the finger draws no selection of ours.
+          if (g.mouse || !g.word || nativeSelection.explained || Math.abs(dy) > Math.abs(dx)) return void (g.mode = 'off')
           // Pas de capture du pointeur : au doigt, les mouvements restent sur la bulle, qui annule ainsi son appui long.
           g.mode = 'words'
           frozen.current = live.current.sel?.mid ?? null
@@ -207,7 +208,7 @@ export function useThreadAsk(messages: Message[], info: ThreadInfo) {
           }
         }
         if (was.mode !== 'pending' || Date.now() - was.t > LONG) return // appui long : la bulle a copié le message
-        if (live.current.selectionOnly) return choose(null)
+        if (live.current.selectionOnly || (!was.mouse && nativeSelection.explained)) return choose(null)
         const cur = live.current.sel
         const w = was.word
         if (!was.root || !w || (cur && cur.mid === was.root.dataset.mid && cur.s === w[0] && cur.e === w[1])) return choose(null)

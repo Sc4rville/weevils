@@ -1,26 +1,44 @@
-// Explain any text of the app, riding on the real selection (2026-11-27): the phone's own selector (a held finger) or
-// the mouse. When something is selected anywhere (a thread, For you, the side bar, a card), one small « Explain » pill
-// sits just under it, never over the system's menu (which sits above the selection), never taking the selection nor a
-// tap; a tap on it opens the bar of threads and files (src/ui/ask.tsx: explain, ask, copy) in its place, answered with
-// the text around it (server/explain.ts, kind « ui »). No mode, no frozen screen, no button of its own: a page cannot
-// add a line to Apple's own menu, so the pill stands beside it.
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { AskPanel, useAsk } from '../../src/ui/ask.tsx'
-import { useT } from '../../src/i18n/index.ts'
-import SM from '../../src/i18n/select.ts'
+// Explain any text of the app, riding on the real selection (2026-11-30): the browser's own, a held finger on a phone
+// or the mouse on a computer. weevils draws no selector of its own: when something is selected anywhere (a thread, For
+// you, the side bar, a card), the bar of threads and files (src/ui/ask.tsx: explain, ask, copy) opens just under it, in
+// the colours of where the text is, answered with the text around it (server/explain.ts, kind « ui »). On a phone it
+// sits under the selection's end handle, never over Apple's menu (above the selection): a page cannot add a line to
+// that menu, so the bar stands beside it. Files and threads with their own bar keep it on a computer (codeview.tsx,
+// askthread.tsx); a finger there draws no selection of weevils' own any more (nativeSelection).
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
+import { AskPanel, nativeSelection, useAsk, type AskAction } from '../../src/ui/ask.tsx'
 import { mark } from './camera-geometry.ts'
 
-/** The pill and the bar: their own taps, never read as a new selection. */
+/** The bar: its own taps, never read as a new selection. */
 const OWN = '[data-wv-pick]'
 /** A field's own selection (writing, editing) is never something to explain. */
 const FIELD = 'input, textarea, select, [contenteditable]'
+/** These keep their own bar: a file's lines, a bar's answer. A thread with its own bar (askthread.tsx) takes the mouse's
+ *  selection itself (it is gone before it is read here); any other selection is explained here. */
+const HAS_OWN = '.code.lines, .qa'
 const SETTLE_MS = 250
 
-export interface Picked { text: string; rect: { top: number; bottom: number; left: number }; where: string; around: string }
+/** What the bar offers, by where the text is: the first entry whose selector holds the selection, else the default.
+ *  Empty for now, the same words everywhere; a screen adds its own line here. */
+const PAGE_ACTIONS: { where: string; actions: readonly AskAction[] }[] = []
+const DEFAULT_ACTIONS: readonly AskAction[] = ['explain', 'ask', 'copy']
+export const actionsAt = (el: Element | null): readonly AskAction[] =>
+  PAGE_ACTIONS.find((p) => el?.closest(p.where))?.actions ?? DEFAULT_ACTIONS
+
+export interface Picked {
+  text: string
+  rect: { top: number; bottom: number; left: number }
+  where: string
+  around: string
+  /** The colour of the band the text is on, for the bar's own tone. */
+  c: string
+  actions: readonly AskAction[]
+}
 
 const flat = (s: string) => s.replace(/\s+/g, ' ').trim()
 const textOf = (el: Element) => flat((el as HTMLElement).innerText || el.textContent || '')
 const elementOf = (n: Node | null): Element | null => (n instanceof Element ? n : (n?.parentElement ?? null))
+const fine = () => typeof matchMedia !== 'undefined' && matchMedia('(hover: hover) and (pointer: fine)').matches
 
 /** Where the text is and what is around it, as shown: the nearest heading or label, and the block holding it. */
 export function contextOf(node: Node): { where: string; around: string } {
@@ -36,30 +54,28 @@ export function contextOf(node: Node): { where: string; around: string } {
   return { where: where.slice(0, 120), around: around.slice(0, 3000) }
 }
 
-/** The real selection, if it is something to explain: not empty, not in a field, not in the pill or its bar. */
+/** The real selection, if it is something to explain here: not empty, not in a field, not where a bar is already. */
 export function selectionNow(): Picked | null {
   const s = window.getSelection()
   if (!s || s.isCollapsed || !s.rangeCount) return null
   const range = s.getRangeAt(0)
   const text = flat(s.toString())
   const el = elementOf(range.commonAncestorContainer)
-  if (!text || text.length > 2000 || !el || el.closest(OWN) || el.closest(FIELD)) return null
-  // Under its last line: where the selection ends, the system's handle and menu are above or at its start.
+  if (!text || text.length > 2000 || !el || el.closest(OWN) || el.closest(FIELD) || el.closest(HAS_OWN)) return null
+  // Under its last line: where the selection ends; the system's menu is above it or at its start.
   const rects = [...range.getClientRects()].filter((r) => r.width || r.height)
   const all = range.getBoundingClientRect()
   const last = rects.at(-1) ?? all
-  return { text, rect: { top: all.top, bottom: last.bottom, left: last.left }, ...contextOf(range.commonAncestorContainer) }
+  const c = getComputedStyle(el).getPropertyValue('--c').trim()
+  return { text, rect: { top: all.top, bottom: last.bottom, left: rects[0]?.left ?? all.left }, c, actions: actionsAt(el), ...contextOf(range.commonAncestorContainer) }
 }
 
 export function Select() {
-  const t = useT(SM)
   const [picked, setPicked] = useState<Picked | null>(null)
   const pickedRef = useRef(picked)
   pickedRef.current = picked
-  // The pill was tapped: the bar is open, and stays while its answer is read, whatever the selection does.
-  const [open, setOpen] = useState(false)
-  const openRef = useRef(open)
-  openRef.current = open
+  // The bar was touched (a word, the question): it stays while its answer is read, whatever the selection does.
+  const held = useRef(false)
 
   const a = useAsk(() => {
     const p = pickedRef.current
@@ -68,30 +84,41 @@ export function Select() {
   const aRef = useRef(a)
   aRef.current = a
   const close = useCallback(() => {
+    held.current = false
     aRef.current.reset()
-    setOpen(false)
     setPicked(null)
+  }, [])
+
+  useEffect(() => {
+    nativeSelection.explained = true
+    return () => void (nativeSelection.explained = false)
   }, [])
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined
     let down = false
     const read = () => {
-      if (openRef.current) return
-      const p = down ? null : selectionNow()
-      if (p) setPicked((cur) => (cur && cur.text === p.text && cur.rect.bottom === p.rect.bottom ? cur : p))
-      else if (!down) setPicked(null)
+      if (held.current || down) return
+      const p = selectionNow()
+      if (!p) return void (pickedRef.current && close())
+      const cur = pickedRef.current
+      if (cur && cur.text === p.text && cur.rect.bottom === p.rect.bottom && cur.rect.left === p.rect.left) return
+      aRef.current.reset()
+      setPicked(p)
     }
     const later = () => { clearTimeout(timer); timer = setTimeout(read, SETTLE_MS) }
-    // A mouse still dragging is still choosing: read once it is let go.
     const press = (e: PointerEvent) => {
-      if (e.pointerType === 'mouse' && !(e.target as Element | null)?.closest?.(OWN)) down = true
-      // A tap elsewhere while the bar is open closes it (the page's own tap goes on as usual).
-      if (openRef.current && !(e.target as Element | null)?.closest?.(OWN)) close()
+      const own = !!(e.target as Element | null)?.closest?.(OWN)
+      // A touch on the bar holds it, before the browser lets the selection go.
+      if (own) return void (held.current = true)
+      // A tap elsewhere while the bar is held lets it go (the page's own tap goes on as usual).
+      if (held.current) close()
+      // A mouse still dragging is still choosing: read once it is let go.
+      if (e.pointerType === 'mouse') down = true
     }
-    const release = (e: PointerEvent) => { if (e.pointerType === 'mouse') { down = false; later() } }
-    const moved = () => { if (pickedRef.current && !openRef.current) later() }
-    const key = (e: KeyboardEvent) => e.key === 'Escape' && close()
+    const release = (e: PointerEvent) => { if (e.pointerType === 'mouse' && down) { down = false; later() } }
+    const moved = () => { if (pickedRef.current && !held.current) later() }
+    const key = (e: KeyboardEvent) => e.key === 'Escape' && pickedRef.current && close()
     document.addEventListener('selectionchange', later)
     window.addEventListener('pointerdown', press, true)
     window.addEventListener('pointerup', release, true)
@@ -109,23 +136,17 @@ export function Select() {
 
   if (!picked) return null
   const h = window.innerHeight
-  const below = picked.rect.bottom + 12
-  const room = below + (open ? 200 : 40) < h
-  const place = room ? { top: Math.max(8, below) } : { bottom: Math.max(8, h - picked.rect.top + 12) }
-  if (!open) {
-    const left = Math.min(Math.max(8, picked.rect.left), window.innerWidth - 120)
-    return (
-      <button className="pick-pill" data-wv-pick="" {...mark} style={{ ...place, left }}
-        // Never takes the selection away: no focus, no default on the press.
-        onPointerDown={(e) => e.preventDefault()} onMouseDown={(e) => e.preventDefault()}
-        onClick={() => { setOpen(true); void a.ask('explain') }}>
-        {t.explain}
-      </button>
-    )
-  }
+  const w = window.innerWidth
+  const computer = fine()
+  // On a phone, clear of the end handle that hangs under the last line.
+  const below = picked.rect.bottom + (computer ? 10 : 26)
+  const place: CSSProperties = below + 140 < h || picked.rect.top < h / 2 ? { top: Math.max(8, below) } : { bottom: Math.max(8, h - picked.rect.top + 10) }
+  // On a computer, where the selection starts (its width is the bar's own); on a phone, the screen's width.
+  if (computer) place.left = Math.max(8, Math.min(picked.rect.left - 14, w - Math.min(440, w - 32) - 8))
+  const style = { ...place, ...(picked.c ? { '--c': picked.c } : {}) } as CSSProperties
   return (
-    <div className="pick-bar" data-wv-pick="" {...mark} style={place}>
-      <AskPanel a={a} text={picked.text} usage={false} onHit={() => {}} />
+    <div className="pick-bar" data-wv-pick="" {...mark} style={style}>
+      <AskPanel a={a} text={picked.text} usage={false} actions={picked.actions} onHit={() => {}} />
     </div>
   )
 }

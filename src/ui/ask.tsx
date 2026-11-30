@@ -108,6 +108,14 @@ export function AskVoice({ a }: { a: Ask }) {
   )
 }
 
+/** Set while the app explains the browser's own selection everywhere (next/src/select.tsx): threads then draw no
+ *  selection of their own under a finger (askthread.tsx), the phone's selector is the only one. */
+export const nativeSelection = { explained: false }
+
+/** The words of a selection's bar. */
+export type AskAction = 'open' | 'explain' | 'usage' | 'ask' | 'copy'
+const defaultActions = (open: boolean, usage: boolean): AskAction[] => [...(open ? (['open'] as const) : []), 'explain', ...(usage ? (['usage'] as const) : []), 'ask', 'copy']
+
 /**
  * Sous la sélection : la barre de mots (si quelque chose est sélectionné), la question, la réponse.
  * `held` : un geste est en cours, la barre reste en place en retrait.
@@ -120,6 +128,7 @@ export function AskPanel({
   openFile,
   onHit,
   hitLabel = (h) => `${h.path}:${h.line}`,
+  actions,
 }: {
   a: Ask
   /** Texte sélectionné ; null = rien de sélectionné (question dictée sur ce qui est affiché). */
@@ -131,6 +140,8 @@ export function AskPanel({
   openFile?: () => void
   onHit: (h: UsageHit) => void
   hitLabel?: (h: UsageHit) => string
+  /** What the bar offers, in this order; by default open (with a file), explain, where it's used (with a repo), ask, copy. */
+  actions?: readonly AskAction[]
 }) {
   const c = useT(C)
   const [copied, setCopied] = useState(false)
@@ -170,25 +181,31 @@ export function AskPanel({
     <div ref={box} className={held ? 'qa held' : 'qa'}>
       {text != null && (
         <div className="words qa-bar" role="group">
-          {openFile && (
-            <button className="word" onClick={openFile}>
-              {c.openFile}
-            </button>
+          {(actions ?? defaultActions(!!openFile, usage)).map((k) =>
+            k === 'open' ? (
+              openFile && (
+                <button key={k} className="word" onClick={openFile}>
+                  {c.openFile}
+                </button>
+              )
+            ) : k === 'explain' ? (
+              <button key={k} className={`word ${answer?.mode === 'explain' ? 'on' : ''}`} onClick={() => void a.ask('explain')}>
+                {c.explain}
+              </button>
+            ) : k === 'usage' ? (
+              <button key={k} className={`word ${answer?.mode === 'usage' ? 'on' : ''}`} onClick={() => void a.ask('usage')}>
+                {c.usage}
+              </button>
+            ) : k === 'ask' ? (
+              <button key={k} className={`word ${a.asking || answer?.mode === 'ask' ? 'on' : ''}`} onClick={a.open}>
+                {c.ask}
+              </button>
+            ) : (
+              <button key={k} className={`word ${copied ? 'on' : ''}`} onClick={() => void copyText(text).then((ok) => ok && setCopied(true))}>
+                {copied ? c.copied : c.copy}
+              </button>
+            ),
           )}
-          <button className={`word ${answer?.mode === 'explain' ? 'on' : ''}`} onClick={() => void a.ask('explain')}>
-            {c.explain}
-          </button>
-          {usage && (
-            <button className={`word ${answer?.mode === 'usage' ? 'on' : ''}`} onClick={() => void a.ask('usage')}>
-              {c.usage}
-            </button>
-          )}
-          <button className={`word ${a.asking || answer?.mode === 'ask' ? 'on' : ''}`} onClick={a.open}>
-            {c.ask}
-          </button>
-          <button className={`word ${copied ? 'on' : ''}`} onClick={() => void copyText(text).then((ok) => ok && setCopied(true))}>
-            {copied ? c.copied : c.copy}
-          </button>
         </div>
       )}
       {a.asking && (

@@ -1956,6 +1956,18 @@ export class Weevils {
     if (changed) this.bump()
   }
 
+  /** The machine a session was explicitly asked to start on (weevils new/do --on, the app): this one, or a connected
+   *  machine that answers now, by its id or the name its rows carry. An unknown or offline machine is refused in a
+   *  plain sentence, never replaced by this one (2026-11-30: « --on kusaila » started on the VPS). */
+  startOn(machineId: string) {
+    if (machineId === MACHINE.id || machineId === MACHINE.name) return undefined
+    const known = this.remotes.filter((x) => !x.ghost())
+    const r = known.find((x) => x.id === machineId) ?? known.find((x) => x.machineId() === machineId)
+    if (!r) throw new OutboxError(404, tr(M).unknownMachineStart(machineId, [MACHINE.id, ...known.map((x) => x.id)]))
+    if (!r.online) throw new OutboxError(409, tr(M).machineOffline(r.id))
+    return r
+  }
+
   remoteById(machineId?: string) {
     if (!machineId || machineId === MACHINE.id) return undefined
     // By its registration name, else by the id the machine answers with (the one its sessions carry: they differ once
@@ -2402,7 +2414,7 @@ export class Weevils {
     // Your factory: nothing new starts on a machine you turned off, nor with an intelligence you turned off.
     if (this.machineOff(machineId)) throw new OutboxError(409, tr(M).machineOff(this.snapshot().machines.find((m) => m.id === (machineId || MACHINE.id))?.name ?? machineId ?? MACHINE.name))
     if (this.factory.intelOff.includes(input.tool)) throw new OutboxError(409, tr(M).intelOff(input.tool === 'codex' ? 'Codex' : 'Claude'))
-    const remote = input.cwd ? undefined : this.remoteById(machineId)
+    const remote = input.cwd ? undefined : input.machineId ? this.startOn(input.machineId) : this.remoteById(machineId)
     if (remote) return remote.call('POST', '/api/sessions', { ...input, from: undefined, repo: repoGuess, machineId: remote.snap?.machines[0]?.id })
     if (input.cwd && !insideRoots(input.cwd)) throw new Error(tr(M).dirNotFound(input.cwd))
     const repo = repoGuess ?? (this.repoRoot(input.projectId) ? input.projectId : undefined)

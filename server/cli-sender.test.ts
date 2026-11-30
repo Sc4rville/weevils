@@ -18,6 +18,7 @@ const server=http.createServer((req,res)=>{
  if(req.method==='GET'){res.writeHead(200,{'content-type':'application/json'}).end(JSON.stringify({sessions:[{id:'target'}]}));return}
  let data='';req.on('data',chunk=>data+=chunk).on('end',()=>{
   const body=JSON.parse(data)
+  if(body.machineId==='refuse-me'){res.writeHead(404,{'content-type':'application/json'}).end(JSON.stringify({error:'unknown machine: refuse-me. Nothing was started.'}));return}
   const author=trustedFrom(req,body,id=>threadAuthor(id,id=>sources[id],'boss-codex','/orchestrator'))
   seen.push({body,author,signed:author?signAs(author,body.text,trustedSource(req,body,id=>threadAuthor(id,id=>sources[id],'boss-codex','/orchestrator'))):body.text})
   res.writeHead(200,{'content-type':'application/json'}).end(JSON.stringify({id:'target'}))
@@ -59,6 +60,18 @@ it('carries the short line the thread shows (--say) for send, new and do, wherev
  expect(seen.at(-1)?.body).toMatchObject({projectId:'project',tool:'codex',text:'Full brief',say:'Fix the login page'})
  await cli(['do','Install the tool'],{})
  expect(seen.at(-1)?.body).toMatchObject({text:'Install the tool',say:''})
+})
+
+it('carries --on <machine> for new and do, and says the server\'s refusal instead of failing silently', async () => {
+ await cli(['new','divers','A brief','--on','kusaila'],{})
+ expect(seen.at(-1)?.body).toMatchObject({projectId:'divers',text:'A brief',machineId:'kusaila'})
+ await cli(['do','--on=kusaila','Install the tool','codex'],{})
+ expect(seen.at(-1)?.body).toMatchObject({projectId:'',tool:'codex',text:'Install the tool',machineId:'kusaila'})
+ await cli(['new','divers','No machine named'],{})
+ expect(seen.at(-1)?.body.machineId).toBeUndefined()
+ const err=await new Promise<{code:number|null;stderr:string}>((resolve)=>execFile('bash',[path.join(import.meta.dirname,'weevils-cli'),'new','divers','A brief','--on','refuse-me'],{env:{PATH:process.env.PATH,HOME:process.env.HOME,WEEVILS_LANG:'en',WEEVILS_PORT:String(port)}},(e,_out,stderr)=>resolve({code:e?(e as any).code:0,stderr})))
+ expect(err.code).toBe(1)
+ expect(err.stderr).toContain('unknown machine: refuse-me')
 })
 
 it('keeps the actual runtime author and source when safe resumption is requested', async () => {

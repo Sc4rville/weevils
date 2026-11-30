@@ -32,6 +32,8 @@ export default defineMessages({
     oldUnsorted: 'ancienne, non classée',
     conversationNotFound: 'conversation introuvable',
     unknownMachine: (id: string) => `machine inconnue : ${id}`,
+    unknownMachineStart: (id: string, known: string[]) => `machine inconnue : ${id}. Rien n’a été lancé. Machines connues : ${known.join(', ')}.`,
+    machineOffline: (name: string) => `${name} est hors ligne : rien n’a été lancé, ni là-bas ni ici. Relance quand elle répond, ou sans --on pour la machine principale.`,
     sessionNotFound: 'session introuvable',
     emptyMessage: 'message vide',
     /** A test session (its brief starts with [test]) tried to write to weevboss. */
@@ -105,6 +107,8 @@ export default defineMessages({
     oldUnsorted: 'old, unsorted',
     conversationNotFound: 'conversation not found',
     unknownMachine: (id: string) => `unknown machine: ${id}`,
+    unknownMachineStart: (id: string, known: string[]) => `unknown machine: ${id}. Nothing was started. Known machines: ${known.join(', ')}.`,
+    machineOffline: (name: string) => `${name} is offline: nothing was started, there or here. Try again once it answers, or without --on for the main machine.`,
     sessionNotFound: 'session not found',
     emptyMessage: 'empty message',
     testNotInBoss: 'a test never writes to weevboss’s thread',

@@ -206,6 +206,17 @@ fi
 # An empty input (the request before it failed and said why on stderr) ends quietly with an error.
 json() { local code=$1; shift; "$py" -c "import json,sys,os; E=os.environ; raw=sys.stdin.read(); raw.strip() or sys.exit(1); d=json.loads(raw); $code" "$@"; }
 
+# new / do: the session's short id, or the server's own refusal (an unknown or offline machine for --on, a machine
+# turned off…) in one line, and exit 1: never a silent failure, never a start elsewhere than asked.
+start_session() {
+  local out code
+  out=$(curl -s -m 30 -w '\n%{http_code}' -H 'content-type: application/json' --data-binary @- "$base/api/sessions") || { echo "weevils: weevilsd does not answer" >&2; exit 1; }
+  code=${out##*$'\n'}
+  if [ "$code" = 200 ]; then printf '%s' "${out%$'\n'*}" | json "print(E['WVM_NEW']+d['id'][:8])"; return; fi
+  echo "weevils: $(printf '%s' "${out%$'\n'*}" | "$py" -c 'import json,sys,os; print(json.load(sys.stdin).get("error") or os.environ["WVM_ERROR"])' 2>/dev/null || echo "$WVM_ERROR $code")" >&2
+  exit 1
+}
+
 resolve() {
   # Id complet à partir d'un préfixe (8 caractères suffisent).
   curl -sf -m 8 "$base/api/snapshot" | "$py" -c "
@@ -590,7 +601,7 @@ for r in rows:
     text=${3:?$a_first}
     tool=claude; [ "${4:-}" = codex ] && tool=codex
     "$py" -c 'import json,sys; d={"projectId":sys.argv[1],"tool":sys.argv[2],"text":sys.argv[3],"from":sys.argv[4],"sourceThread":sys.argv[5],"say":sys.argv[6]}; sys.argv[7] and d.update(machineId=sys.argv[7]); print(json.dumps(d))' "$project" "$tool" "$text" "$sender_from" "$source_thread" "$say" "$on_machine" \
-      | curl -sf -m 30 -H 'content-type: application/json' --data-binary @- "$base/api/sessions" | json "print(E['WVM_NEW']+d['id'][:8])" ;;
+      | start_session ;;
   project)
     # Le dossier d'un nouveau projet, avec git : <dossier des projets>/<nom>. Rien d'autre (le repo GitHub, le code :
     # une session). Possible dans un tour de weevboss même quand les agents demandent avant d'agir.
@@ -604,7 +615,7 @@ for r in rows:
     text=${2:?$a_job}
     tool=claude; [ "${3:-}" = codex ] && tool=codex
     "$py" -c 'import json,sys; d={"projectId":"","tool":sys.argv[1],"text":sys.argv[2],"from":sys.argv[3],"sourceThread":sys.argv[4],"say":sys.argv[5]}; sys.argv[6] and d.update(machineId=sys.argv[6]); print(json.dumps(d))' "$tool" "$text" "$sender_from" "$source_thread" "$say" "$on_machine" \
-      | curl -sf -m 30 -H 'content-type: application/json' --data-binary @- "$base/api/sessions" | json "print(E['WVM_NEW']+d['id'][:8])" ;;
+      | start_session ;;
   setup)
     # L'état réel de chaque brique (machine, Claude Code, GitHub, voix, diable, e-mail…), la marche à suivre pour
     # installer ce qui manque, ou une puce de branchement postée dans le fil (la réponse arrive au nom de weevboss).

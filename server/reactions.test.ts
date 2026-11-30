@@ -4,7 +4,7 @@ import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { Message } from '../shared/api.ts'
 import type { Ask } from '../shared/ledger.ts'
-import { ExplicitReactions, REACTIONS as R, isEmoji, messageReaction, withBossReactions, withSessionReactions } from './reactions.ts'
+import { ExplicitReactions, REACTIONS as R, isEmoji, isStateReaction, messageReaction, withBossReactions, withSessionReactions } from './reactions.ts'
 
 const ask = (o: Partial<Ask>): Ask => ({ id: 'r1', text: 't', quote: 'q', src: 'u1', from: 'user', at: 1, kind: 'task', status: 'open', dispatches: [], progressAt: 1, ...o })
 const sent = (session: string) => [{ session, at: 1 }]
@@ -31,19 +31,34 @@ describe('reactions, from real state', () => {
     expect(messageReaction([ask({ status: 'done' }), ask({ status: 'dropped' })], s)).toBe(R.done)
     expect(messageReaction([ask({ status: 'done', kind: 'question' }), ask({ status: 'done' })], s)).toBe(R.done)
   })
-  it("weevboss's thread: asks found by their message (whole or in parts), 👀 while received, explicit wins", () => {
+  it("weevboss's thread: asks found by their message (whole or in parts), 👀 while received, state wins over explicit", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'react-'))
     const explicit = new ExplicitReactions(path.join(dir, 'r.json'))
     const msgs = [user('u1'), reply('a1'), user('u2-t', 3), reply('a2', 4), user('u3', 5)]
     const asks = [ask({ src: 'u1', status: 'done' }), ask({ src: 'u2', status: 'dispatched', dispatches: sent('s') })]
     const out = withBossReactions(msgs, { asks, sessionStatus: st({ s: 'working' }), working: true, explicit })
     expect(out.map((m) => m.reaction)).toEqual([R.done, undefined, R.working, undefined, R.seen])
-    explicit.set('u1', '🎉')
-    expect(new ExplicitReactions(path.join(dir, 'r.json')).get('u1')).toBe('🎉')
+    // An explicit one shows where the state says nothing (no request was made of that message, 👀 aside)…
+    explicit.set('u3', '🎉')
+    expect(new ExplicitReactions(path.join(dir, 'r.json')).get('u3')).toBe('🎉')
     const again = withBossReactions(msgs, { asks, sessionStatus: st({ s: 'working' }), working: false, pendingSince: 5, explicit })
-    expect(again.map((m) => m.reaction)).toEqual(['🎉', undefined, R.working, undefined, R.seen])
-    explicit.set('u1', '')
-    expect(withBossReactions(msgs, { asks, sessionStatus: st({}), working: false, explicit })[0].reaction).toBe(R.done)
+    expect(again.map((m) => m.reaction)).toEqual([R.done, undefined, R.working, undefined, '🎉'])
+    // …never over it (2026-11-30: a reaction that was not true to the real state).
+    explicit.set('u2-t', '🎉')
+    expect(withBossReactions(msgs, { asks, sessionStatus: st({ s: 'working' }), working: false, explicit })[2].reaction).toBe(R.working)
+    explicit.set('u3', '')
+    expect(withBossReactions(msgs, { asks, sessionStatus: st({}), working: false, explicit })[4].reaction).toBeUndefined()
+  })
+  it("a request sent to a session reads 🛠️ from that session's real work, not 📤, once it worked on it", () => {
+    const msgs = [user('u1')]
+    const asks = [ask({ src: 'u1', status: 'dispatched', dispatches: sent('pc-session') })]
+    // Unknown here (another machine's session missing from the lookup): 📤. Known and idle after working on it: ☑️.
+    expect(withBossReactions(msgs, { asks, sessionStatus: st({}), working: false })[0].reaction).toBe(R.sent)
+    expect(withBossReactions(msgs, { asks, sessionStatus: st({ 'pc-session': 'idle' }), activeAt: () => 10 * 60_000, working: false })[0].reaction).toBe(R.finished)
+  })
+  it('the state vocabulary is weevils’ own: never set by hand', () => {
+    for (const e of ['📤', '🛠️', '🛠', '✅', '❓', '👀', '☑️']) expect(isStateReaction(e)).toBe(true)
+    for (const e of ['👍', '🎉', '🙏']) expect(isStateReaction(e)).toBe(false)
   })
   it("weevboss's thread: a message waiting on you says which session asks (the thread links to it)", () => {
     const msgs = [user('u1'), reply('a1')]

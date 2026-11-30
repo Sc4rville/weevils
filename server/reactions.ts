@@ -39,11 +39,19 @@ export function isEmoji(s: string): boolean {
   return !!t && [...t].length <= 10 && rest === ''
 }
 
+/** The state vocabulary (📤 🛠️ ✅ ❓…) is weevils' own, read from real state: an agent never sets one by hand (2026-11-30:
+ *  « sent, not started yet » shown on work that was not true to the real state). */
+export function isStateReaction(emoji: string): boolean {
+  const bare = (e: string) => e.replace(/\uFE0F/g, '')
+  return (Object.values(REACTIONS) as string[]).some((r) => bare(r) === bare(emoji.trim()))
+}
+
 /**
- * weevboss's thread: each of the person's messages with its reaction. An explicit one wins; else the asks the ledger
- * made of it; else, for the latest message while weevboss works on it (or it waits in the ledger's inbox), 👀.
+ * weevboss's thread: each of the person's messages with its reaction. The asks the ledger made of it, read against the
+ * sessions' real state, win; else an explicit one (`weevils react`); else, for the latest message while weevboss works
+ * on it (or it waits in the ledger's inbox), 👀.
  */
-export function withBossReactions(msgs: Message[], o: { asks: Ask[]; sessionStatus: (id: string) => SessionStatus | undefined; working: boolean; pendingSince?: number; explicit?: ExplicitReactions }): Message[] {
+export function withBossReactions(msgs: Message[], o: { asks: Ask[]; sessionStatus: (id: string) => SessionStatus | undefined; activeAt?: (id: string) => number | undefined; working: boolean; pendingSince?: number; explicit?: ExplicitReactions }): Message[] {
   const lastUser = msgs.findLastIndex((m) => m.role === 'user')
   return msgs.map((m, i) => {
     if (m.role !== 'user') return m
@@ -51,7 +59,7 @@ export function withBossReactions(msgs: Message[], o: { asks: Ask[]; sessionStat
     // Received and not read into the ledger yet (its turn runs, or the ledger has it waiting): 👀.
     const seen = (i === lastUser && o.working) || (o.pendingSince !== undefined && m.at >= o.pendingSince - 5_000)
     const asks = o.asks.filter((a) => fromSrc(m.id, a.src))
-    const r = explicit ?? messageReaction(asks, o.sessionStatus) ?? (seen ? REACTIONS.seen : undefined)
+    const r = messageReaction(asks, o.sessionStatus, o.activeAt) ?? explicit ?? (seen ? REACTIONS.seen : undefined)
     // Waiting on the person: which session asks, so the thread can say it and open it in one tap.
     const waitingOn = r === REACTIONS.waiting ? asks.map((a) => a.dispatches.at(-1)?.session).find((id) => !!id && o.sessionStatus(id) === 'needs_user') : undefined
     // Its request verified done (a landed commit as evidence): the ✅ arrives with a celebration, once.
@@ -62,7 +70,7 @@ export function withBossReactions(msgs: Message[], o: { asks: Ask[]; sessionStat
 
 /**
  * A session's thread: the person's (or another author's) latest message says what the session does with it: 🛠️ while
- * it works, ❓ when it asks you. Older ones carry only an explicit reaction.
+ * it works, ❓ when it asks you; the session's state wins over an explicit one. Older ones carry only an explicit reaction.
  */
 export function withSessionReactions(msgs: Message[], o: { status: SessionStatus | undefined; explicit?: ExplicitReactions }): Message[] {
   const asked = (m: Message) => m.role === 'user' || m.role === 'orchestrator'
@@ -70,7 +78,7 @@ export function withSessionReactions(msgs: Message[], o: { status: SessionStatus
   return msgs.map((m, i) => {
     if (!asked(m)) return m
     const live = i === last ? (o.status === 'working' ? REACTIONS.working : o.status === 'needs_user' ? REACTIONS.waiting : undefined) : undefined
-    const r = o.explicit?.get(m.id) ?? live
+    const r = live ?? o.explicit?.get(m.id)
     return r ? { ...m, reaction: r } : m
   })
 }

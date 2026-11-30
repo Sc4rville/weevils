@@ -89,7 +89,7 @@ import { failedLine } from '../shared/failed-line.ts'
 import { llmTitles, needsTitle, shortNow, stableTitle, TITLE_RULE, TitleRetry, weakTitle, withoutPlace } from './titles.ts'
 import type { Titled } from './titles.ts'
 import type { Transcript } from './transcripts.ts'
-import { ExplicitReactions, isEmoji, withBossReactions, withSessionReactions } from './reactions.ts'
+import { ExplicitReactions, isEmoji, isStateReaction, withBossReactions, withSessionReactions } from './reactions.ts'
 import type { WvSession } from './mux.ts'
 import { pumpCall, pumpCommand, pumpForget, pumpReady, pumpState, structuredOn } from './pump.ts'
 import { accounts, accountsOn } from './claude-accounts.ts'
@@ -410,6 +410,7 @@ export class Weevils {
   async react(emoji: string, o: { session?: string; message?: string; by?: string }): Promise<{ id: string; emoji: string }> {
     const e = emoji.trim()
     if (e && !isEmoji(e)) throw new Error('one emoji') // i18n-ignore: the CLI's error, for agents
+    if (e && isStateReaction(e)) throw new Error(`${e} is said by weevils itself, from the real state of the request and its sessions: never set by hand`) // i18n-ignore: the CLI's error, for agents
     const msgs = o.session ? (await this.detailAny(o.session))?.messages ?? [] : this.orchestratorMessages()
     const asked = msgs.filter((m) => m.role === 'user' || (o.session && m.role === 'orchestrator'))
     const want = o.message && o.message !== 'last' ? o.message : undefined
@@ -419,10 +420,11 @@ export class Weevils {
     this.bump()
     return { id: m.id, emoji: e }
   }
-  /** The session's status by id, for reactions: read once per call, only when needed. */
-  private statusLookup(): (id: string) => SessionStatus | undefined {
-    let map: Map<string, SessionStatus> | undefined
-    return (id) => (map ??= new Map(this.sessions().map((x) => [x.id, x.status]))).get(id)
+  /** Every session, this machine's and the other machines' (a request sent to the PC reads its real state too), by
+   *  id, for reactions: read once per call, only when needed. Not snapshot(): reactions are read while it is built. */
+  private sessionLookup(): (id: string) => Session | undefined {
+    let map: Map<string, Session> | undefined
+    return (id) => (map ??= new Map([...this.remotes.flatMap((r) => (r.online && r.snap ? r.snap.sessions : [])), ...this.sessions()].map((x) => [x.id, x]))).get(id)
   }
   hooks = new Map<string, HookState>()
   panes: ManagedPane[] = []
@@ -2922,7 +2924,7 @@ export class Weevils {
     const pending = this.ledger?.pending.filter((m) => m.from === 'user').map((m) => m.at) ?? []
     return threadWins(withBossReactions(msgs, {
       asks: this.ledger?.asks('all') ?? [],
-      sessionStatus: this.statusLookup(),
+      ...(() => { const of = this.sessionLookup(); return { sessionStatus: (id: string) => of(id)?.status, activeAt: (id: string) => of(id)?.lastActivityAt } })(),
       working: this.orchestratorWorking(Date.now()),
       pendingSince: pending.length ? Math.min(...pending) : undefined,
       explicit: this.reactions,

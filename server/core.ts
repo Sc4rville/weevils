@@ -309,6 +309,17 @@ export function saveInbox(dir: string, files: { name: string; type: string; data
   return out
 }
 
+/**
+ * A message that is a slash command (« /fast », « /model opus », « /review »), not prose that starts with a path
+ * (« /home/x is broken »): the command, and whether it is one of the setting commands weevils runs (checkCommand).
+ */
+export function slashCommand(text: string): { command: string; allowed: boolean } | null {
+  const c = text.trim()
+  const head = /^\/([a-z][\w:-]*)(?=\s|$)/i.exec(c)
+  if (!head) return null
+  try { return { command: checkCommand(c), allowed: true } } catch { return { command: c.split(/\s/)[0], allowed: false } }
+}
+
 /** Seules les commandes de réglage passent : une ligne, pas de texte libre caché derrière. */
 export function checkCommand(command: string): string {
   const c = command.trim()
@@ -2029,7 +2040,7 @@ export class Weevils {
   private sendQueue = new Map<string, Promise<unknown>>()
   private lastSends = new Map<string, number>()
 
-  async send(id: string, text: string, from?: string, sourceThreadId?: string, origin?: RequestOrigin, safeResume = false): Promise<{ id: string; control?: 'model' }> {
+  async send(id: string, text: string, from?: string, sourceThreadId?: string, origin?: RequestOrigin, safeResume = false): Promise<{ id: string; control?: 'model'; command?: string }> {
     if (from && origin !== 'user') {
       // weevboss now runs as several instances at once (side talks): the server takes their actions one by one, and
       // the same words to the same session within 10 minutes are refused (two instances deciding the same thing).
@@ -2049,7 +2060,7 @@ export class Weevils {
     return this.sendUnqueued(id, text, from, sourceThreadId, origin, safeResume)
   }
 
-  private async sendUnqueued(id: string, text: string, from?: string, sourceThreadId?: string, origin?: RequestOrigin, safeResume = false): Promise<{ id: string; control?: 'model' }> {
+  private async sendUnqueued(id: string, text: string, from?: string, sourceThreadId?: string, origin?: RequestOrigin, safeResume = false): Promise<{ id: string; control?: 'model'; command?: string }> {
     if (this.foryou && !from) return this.foryou.directRequest(text, this.resolveId(id), () => this.sendOne(id, text, from, sourceThreadId, origin, safeResume))
     return this.sendOne(id, text, from, sourceThreadId, origin, safeResume)
   }
@@ -2069,9 +2080,19 @@ export class Weevils {
     throw new OutboxError(409, tr(M).autoNeedsYou)
   }
 
-  private async sendOne(id: string, text: string, from?: string, sourceThreadId?: string, origin?: RequestOrigin, safeResume = false): Promise<{ id: string; control?: 'model' }> {
+  private async sendOne(id: string, text: string, from?: string, sourceThreadId?: string, origin?: RequestOrigin, safeResume = false): Promise<{ id: string; control?: 'model'; command?: string }> {
     if (isModelControl(text)) return {id:this.resolveId(id),control:'model'}
     if (/^\/(?:model|effort)\s+/i.test(text.trim())) { await this.command(id,text);return {id:this.resolveId(id),control:'model'} }
+    // A setting command (/fast, /compact, /clear…) sent as a message is run as a command, never typed after a
+    // signature where it is only words (2026-11-30: weevboss's « /fast » did nothing). From an agent, any other
+    // leading slash command is refused: signed, it would reach the session as prose.
+    const slash = slashCommand(withoutContext(text))
+    if (slash?.allowed) {
+      if (this.isBossTarget(id)) await this.commandMain(slash.command)
+      else await this.command(id, slash.command)
+      return { id: this.resolveId(id), command: slash.command }
+    }
+    if (slash && from) throw new OutboxError(400, tr(M).slashNotMessage(slash.command))
     // Signé par un auteur (weevboss, un agent externe) : le fil le montre comme son message, pas celui de l'utilisateur.
     // Signé ici, avant un éventuel relais : l'autre machine n'a pas besoin de connaître l'auteur.
     const author = normalizeFrom(from)

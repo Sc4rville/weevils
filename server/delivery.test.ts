@@ -250,6 +250,25 @@ describe('attach, key, command', () => {
   })
 })
 
+describe('send : a slash command is a command, never words', () => {
+  it('D13 « /fast » sent by weevboss runs as a command in the pane, unsigned', async () => {
+    const r = await run(w.send('s1', '/fast', 'weevboss'))
+    expect(r).toEqual({ id: 's1', command: '/fast' })
+    expect(textsSent()).toEqual(['/fast'])
+  })
+
+  it('D13b another slash command from an agent is refused before tmux; prose starting with a path still goes', async () => {
+    const r = await run(w.send('s1', '/review the diff', 'weevboss'))
+    expect(r).toBeInstanceOf(Error)
+    expect((r as Error).message).toBe(tr(CO).slashNotMessage('/review'))
+    expect(mux.sendText).not.toHaveBeenCalled()
+    hookAfterSend()
+    const path = await run(w.send('s1', '/home/user/app.ts is broken', 'weevboss'))
+    expect(path).not.toBeInstanceOf(Error)
+    expect(textsSent()[0]).toContain('/home/user/app.ts is broken')
+  })
+})
+
 describe('Codex queued delivery', () => {
   it('queues exactly once using Tab while working, never Escape or a duplicate retry', async () => {
     setup('codex')

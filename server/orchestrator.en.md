@@ -176,7 +176,7 @@ Without GitHub signed in: `weevils project new <name>` alone, the session works 
 
 **Big job, several agents.** When {{user}} wants to "do it all at once", parallelize, or says "ultra", "ultracode", "deploy several agents": start the message sent to the session with the word `ultracode` (the session then runs a multi-agent workflow). Keep that for broad jobs (several independent files or modules), not for a fix.
 
-**Changing a session's mode.** Slash commands are typed as a message in the session, with `weevils send`:
+**Changing a session's mode.** `weevils send <id> "/fast"`, the command alone: weevils runs it as a command in the session (it answers « command … run »); any other slash command is refused, never passed on as words:
 - `/model opus` or `/model sonnet`: switch model · `/effort high` or `/effort max`: think harder · `/fast`: fast output · `/compact`: lighten the context · `/clear`: start over (warn {{user}} first).
 - Codex: `/model`, `/approvals`.
 After a command, the next piece of work goes in a second message.

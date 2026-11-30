@@ -119,7 +119,7 @@ weevils post "texte" [--title "titre"] [--action "libellé::quoi faire"]…   we
   export WVM_NOT_FOUND='session introuvable : ' WVM_AMBIGUOUS='plusieurs sessions commencent par {} : {}' # i18n-ignore
   export WVM_NO_SESSIONS='aucune session ouverte' WVM_NO_MESSAGES='(aucun message)' WVM_USER='utilisateur' # i18n-ignore
   export WVM_ERROR='erreur' WVM_NEW='nouvelle session ' WVM_BACKGROUND='en arrière-plan' # i18n-ignore
-  m_sent='accepté pour livraison à %s (peut être en file)' m_not_sent='NON reçu par %s : %s' m_resumed='%s relancée' # i18n-ignore
+  m_sent='accepté pour livraison à %s (peut être en file)' m_command='%s : commande %s lancée (pas un message)' m_not_sent='NON reçu par %s : %s' m_resumed='%s relancée' # i18n-ignore
   m_decisions_usage='weevils decisions <fichier.json|->   {"text":"une ligne d’intro (facultatif)","decisions":[{"id":"ad-factory","from":"Ad factory","question":"Une question courte ?","note":"une ligne de contexte","session":"<id>","to":"session","ask":"r12","many":false,"choices":[{"label":"Oui","brief":"ce que ce choix demande"},{"label":"Non"}]}],"replaces":["<id de post>"],"drop":["<id de décision>"]}' # i18n-ignore
   m_decisions_posted='posté dans « pour toi » : %s. Dis-le en une ligne à la personne, avec ce lien : [%s](/#foryou)' # i18n-ignore
   export WVM_NO_DECISIONS='(aucune décision)' WVM_DECISION_NONE='aucun' WVM_DECISION_OPEN='en attente' # i18n-ignore
@@ -177,7 +177,7 @@ weevils mem   weevils mem search <words>   weevils mem add [rule|decision|fact] 
   export WVM_NOT_FOUND='no such session: ' WVM_AMBIGUOUS='several sessions start with {}: {}'
   export WVM_NO_SESSIONS='no open sessions' WVM_NO_MESSAGES='(no messages)' WVM_USER='user'
   export WVM_ERROR='error' WVM_NEW='new session ' WVM_BACKGROUND='in background'
-  m_sent='accepted for delivery to %s (may be queued)' m_not_sent='NOT received by %s: %s' m_resumed='%s restarted'
+  m_sent='accepted for delivery to %s (may be queued)' m_command='%s: command %s run (not a message)' m_not_sent='NOT received by %s: %s' m_resumed='%s restarted'
   m_decisions_usage='weevils decisions <file.json|->   {"text":"one line of intro (optional)","decisions":[{"id":"ad-factory","from":"Ad factory","question":"A short question?","note":"one line of context","session":"<id>","to":"session","ask":"r12","many":false,"choices":[{"label":"Yes","brief":"what this pick asks for"},{"label":"No"}]}],"replaces":["<post id>"],"drop":["<decision id>"]}'
   m_decisions_posted='posted in For you: %s. Tell the person in one line, with this link: [%s](/#foryou)'
   export WVM_NO_DECISIONS='(no decision)' WVM_DECISION_NONE='none' WVM_DECISION_OPEN='waiting'
@@ -533,7 +533,10 @@ if not full and len(msgs)>len(shown): print(E['WVM_MORE'].format(s['id'][:8]))
     out=$("$py" -c 'import json,sys; d={"text":sys.argv[1],"from":sys.argv[2],"sourceThread":sys.argv[3],"say":sys.argv[5]}; d.update({"forUser":True} if sys.argv[4]=="1" else {}); d.update({"safeResume":True} if sys.argv[6]=="1" else {}); print(json.dumps(d))' "$text" "$sender_from" "$source_thread" "$for_user" "$say" "$safe_resume" \
       | curl -s -m 40 -w '\n%{http_code}' -H 'content-type: application/json' --data-binary @- "$base/api/sessions/$id/send")
     code=${out##*$'\n'}
-    if [ "$code" = 200 ]; then printf "$m_sent\n" "${id:0:8}"
+    if [ "$code" = 200 ]; then
+      ran=$(printf '%s' "${out%$'\n'*}" | "$py" -c 'import json,sys; print(json.load(sys.stdin).get("command") or "")' 2>/dev/null || true)
+      # shellcheck disable=SC2059
+      if [ -n "$ran" ]; then printf "$m_command\n" "${id:0:8}" "$ran"; else printf "$m_sent\n" "${id:0:8}"; fi
     else printf "$m_not_sent\n" "${id:0:8}" "$(printf '%s' "${out%$'\n'*}" | "$py" -c 'import json,sys,os; print(json.load(sys.stdin).get("error",os.environ["WVM_ERROR"]))' 2>/dev/null || echo "$WVM_ERROR $code")" >&2; exit 1; fi ;;
   decisions)
     # The person's own choices, in one For you post, each answered with a tap that goes back to where it waits

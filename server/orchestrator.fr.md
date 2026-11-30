@@ -177,7 +177,7 @@ Sans GitHub connecté : `weevils project new <nom>` seul, la session travaille e
 
 **Gros chantier, plusieurs agents.** Quand {{user}} veut « tout faire d'un coup », paralléliser, ou dit « ultra », « ultracode », « déploie plusieurs agents » : commence le message envoyé à la session par le mot `ultracode` (la session déploie alors un workflow multi-agents). Réserve ça aux chantiers larges (plusieurs fichiers ou modules indépendants), pas à une correction.
 
-**Changer le mode d'une session.** Les commandes slash se tapent comme un message dans la session, avec `weevils send` :
+**Changer le mode d'une session.** `weevils send <id> "/fast"`, la commande seule : weevils la lance comme une commande dans la session (il répond « commande … lancée ») ; toute autre commande slash est refusée, jamais transmise comme des mots :
 - `/model opus` ou `/model sonnet` : changer de modèle · `/effort high` ou `/effort max` : réflexion plus poussée · `/fast` : sortie rapide · `/compact` : alléger le contexte · `/clear` : repartir à zéro (prévenir {{user}} avant).
 - Codex : `/model`, `/approvals`.
 Après une commande, le travail suivant va dans un second message.

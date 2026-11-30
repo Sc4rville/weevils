@@ -16,6 +16,7 @@ export default defineMessages({
     attached: (image: boolean, path: string) => `(${image ? 'photo' : 'fichier'} : ${path})`,
     longMessage: (path: string) => `[message trop long pour le terminal, la suite et le texte intégral sont dans ${path} : lis-le en entier avant de répondre]`,
     commandRefused: (c: string) => `commande refusée : ${c}`,
+    slashNotMessage: (c: string) => `${c} n’est pas un message : signé, la session ne le lirait que comme des mots. weevils lance lui-même /model, /effort, /fast, /compact, /clear, /new et /approvals ; envoie-les seuls, une commande par message.`,
 
     badRepo: 'repo invalide',
     sourceReadOnly: 'Ce dépôt source est en lecture seule pour weevils. Aucun travail n’a été lancé ; les sessions déjà actives continuent.',
@@ -89,6 +90,7 @@ export default defineMessages({
     attached: (image: boolean, path: string) => `(${image ? 'photo' : 'file'}: ${path})`,
     longMessage: (path: string) => `[message too long for the terminal, the rest and the full text are in ${path}: read all of it before answering]`,
     commandRefused: (c: string) => `command not allowed: ${c}`,
+    slashNotMessage: (c: string) => `${c} is not a message: signed, the session would only read it as words. weevils runs /model, /effort, /fast, /compact, /clear, /new and /approvals itself; send them alone, one command per message.`,
 
     badRepo: 'invalid repo',
     sourceReadOnly: 'This source repository is read-only for weevils. No work was started; existing active sessions continue.',

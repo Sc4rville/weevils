@@ -1257,6 +1257,24 @@ write_handoff() { # write_handoff url mode
   mv -f "$tmp" "$HANDOFF"
 }
 
+# old_copies — the GB taken by weevils data an earlier install left in the Trash (a weevbook: its conversations' copy),
+# empty when there is none. A reinstall never makes a second copy of a weevbook that is still in place, but one moved
+# to the Trash before reinstalling keeps its room until the Trash is emptied (a Mac once kept 19 GB that way). Only
+# measured and said, never deleted: the Trash is the person's. On a Mac the Trash may not be readable from a terminal
+# without Full Disk Access: then nothing is said.
+old_copies() {
+  local t kb=0 d k
+  for t in "$HOME/.Trash" "${XDG_DATA_HOME:-$HOME/.local/share}/Trash/files"; do
+    [ -d "$t" ] || continue
+    while IFS= read -r d; do
+      [ -d "$d/.git" ] || [ -f "$d/README.md" ] || continue
+      k=$(du -sk "$d" 2>/dev/null | cut -f1)
+      kb=$((kb + ${k:-0}))
+    done < <(find "$t" -maxdepth 4 -type d -name weevbook 2>/dev/null)
+  done
+  [ "$kb" -lt 102400 ] || awk -v k="$kb" 'BEGIN { printf "%.1f", k / 1048576 }'
+}
+
 # The summary lines every successful install shares (see summary).
 sum_found() {
   kv claude_installed "$HAVE_CLAUDE"; kv claude_logged "$CLAUDE_OK"
@@ -1273,6 +1291,7 @@ sum_found() {
   # Kept for agents that read it (AGENTS.md): no run switches the choice any more, it lives in the app.
   kv ask_permissions_new no
   kv service "$("$DIR/server/weevils-service" mode 2>/dev/null || echo unknown)"
+  kv leftover_gb "$(old_copies)"
 }
 
 finish() {

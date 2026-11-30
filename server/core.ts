@@ -40,7 +40,7 @@ import { ConversationStore, parseExport, readExportFile } from './conversations.
 import { llmClassify, ruleMatch } from './classify.ts'
 import { Push } from './push.ts'
 import type { CatalogEntry } from './classify.ts'
-import { MISC, familyOf, motherRepos, place, projectLabel } from './projects.ts'
+import { MISC, familyOf, motherRepos, outsideRepo, outsideRepos, place, projectLabel } from './projects.ts'
 import { locale } from '../shared/i18n.ts'
 import M from './i18n/core.ts'
 import type { FactoryState } from './your-factory.ts'
@@ -278,16 +278,6 @@ export function findClaudePid(start: number, read: ProcRead = procRead): number 
   }
   return undefined
 }
-
-const norm = (t: string) =>
-  t
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .replace(/[^a-z0-9 -]+/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-
 
 // ---------------------------------------------------------------- Pièces jointes
 
@@ -608,7 +598,8 @@ export class Weevils {
     const out: Project[] = []
     for (const repo of this.pinnedRepos) {
       const id = familyOf(repo)
-      const cur = existing.find((p) => p.id === id)
+      // The project that holds this folder already (filed under its GitHub name, which may differ), else its family.
+      const cur = existing.find((p) => p.repos.includes(repo)) ?? existing.find((p) => p.id === id)
       if (cur) {
         if (!cur.repos.includes(repo)) {
           cur.repos.push(repo)
@@ -1118,34 +1109,6 @@ export class Weevils {
 
   // ---------------------------------------------------------------- sessions
 
-  /** Rattachement par le contenu, quand le dossier de travail n'est pas un repo (session lancée depuis ~/Documents, /tmp…). */
-  private inferred = new Map<string, { count: number; where: ReturnType<typeof place> | null }>()
-  private inferPlace(t: Transcript): ReturnType<typeof place> | null {
-    const cached = this.inferred.get(t.id)
-    if (cached && cached.count === t.messages.length) return cached.where
-    const repos = new Set<string>(this.allRepos())
-    for (const e of this.catalogCache?.list ?? []) for (const r of e.repos) repos.add(r)
-    const score = new Map<string, number>()
-    const bump = (repo: string, n: number) => score.set(repo, (score.get(repo) ?? 0) + n)
-    const text = t.messages.map((m) => m.text).join('\n')
-    // Chemins : ~/projects/<repo>/… comptent fort.
-    for (const m of text.matchAll(/projects\/(\.night\/)?([A-Za-z0-9][\w.-]*)/g)) if (repos.has(m[2])) bump(m[2], 3)
-    // Noms de repo ou de famille cités dans le fil (≥ 4 lettres, pour éviter le bruit).
-    const low = ` ${norm(text)} `
-    for (const repo of repos) {
-      const fam = familyOf(repo)
-      for (const term of new Set([repo.toLowerCase(), fam])) {
-        if (term.length < 4) continue
-        const n = low.split(` ${term} `).length - 1
-        if (n) bump(repo, n)
-      }
-    }
-    const best = [...score.entries()].sort((a, b) => b[1] - a[1])[0]
-    const where = best && best[1] >= 2 ? { projectId: familyOf(best[0]), projectName: familyOf(best[0]), kind: 'repo' as const, repo: best[0] } : null
-    this.inferred.set(t.id, { count: t.messages.length, where })
-    return where
-  }
-
   /** Ce qu'on sait de la vie d'une session : sa pane, son dernier hook, son processus. alive : vivante et pas fermée (SessionEnd). */
   private lifeOf(t: Transcript, now: number) {
     const pane = this.paneFor(t.id)
@@ -1290,7 +1253,8 @@ export class Weevils {
     if (where.kind === 'invented') {
       const dir=this.installationIdentity.repositoryDirectory,repo=dir?path.basename(dir):null
       const canonical=repo&&this.repoRoot(repo)===path.dirname(dir!) ? this.installationIdentity.classify(t.cwd,familyOf(repo),repo) : undefined
-      where=canonical?{projectId:canonical.target.projectId,projectName:projectLabel(canonical.target.projectId),kind:'repo',repo}:this.inferPlace(t)??where
+      // A conversation in no git repository is never a project (2026-11-30): no guess from the words it holds.
+      if(canonical)where={projectId:canonical.target.projectId,projectName:projectLabel(canonical.target.projectId),kind:'repo',repo}
     }
     const { pane, hook, hookAlive, live, alive } = this.lifeOf(t, now)
 
@@ -2303,7 +2267,8 @@ export class Weevils {
     if (remote) return remote.call('POST', '/api/sessions', { ...input, from: undefined, repo: repoGuess, machineId: remote.snap?.machines[0]?.id })
     if (input.cwd && !insideRoots(input.cwd)) throw new Error(tr(M).dirNotFound(input.cwd))
     const repo = repoGuess ?? (this.repoRoot(input.projectId) ? input.projectId : undefined)
-    const cwd = input.cwd ?? (repo ? path.join(this.repoRoot(repo) ?? PROJECTS_DIR, repo) : PROJECTS_DIR)
+    const root = repo ? this.repoRoot(repo) : undefined
+    const cwd = input.cwd ?? (repo ? (root ? path.join(root, repo) : (outsideRepo(repo) ?? path.join(PROJECTS_DIR, repo))) : PROJECTS_DIR)
     if (!fs.existsSync(cwd)) throw new Error(tr(M).dirNotFound(cwd))
     this.assertSourceExecution(cwd)
     let text = input.text.trim()
@@ -3649,13 +3614,20 @@ export class Weevils {
     const configured=PROJECT_ROOTS.flatMap(root=>[root,...(automationSourceRoot(root)?[automationSourceRoot(root)!]:[])]).find((root) => fs.existsSync(path.join(root, repo)))
     if(configured)return configured
     const own=this.installationIdentity.repositoryDirectory
-    return own&&path.basename(own)===repo ? path.dirname(own) : undefined
+    if(own&&path.basename(own)===repo)return path.dirname(own)
+    // A repository a conversation runs in outside every root (a Mac's Documents, Desktop…): projects.ts repoAt.
+    const out=outsideRepo(repo)
+    return out&&path.basename(out)===repo ? path.dirname(out) : undefined
   }
 
   repoDir(repo: string) {
     if (!/^[\w.@+-]+$/.test(repo) || repo.startsWith('.')) throw new Error(tr(M).badRepo)
     const root = this.repoRoot(repo)
-    if (!root) throw new Error(tr(M).repoNotFound)
+    if (!root) {
+      const out = outsideRepo(repo)
+      if (out) return out
+      throw new Error(tr(M).repoNotFound)
+    }
     return path.join(root, repo)
   }
 
@@ -3669,6 +3641,7 @@ export class Weevils {
     const out = new Set<string>()
     const own=this.installationIdentity.repositoryDirectory
     if(own)out.add(path.basename(own))
+    for(const name of outsideRepos())out.add(name)
     for (const root of PROJECT_ROOTS.flatMap(root=>[root,...(automationSourceRoot(root)?[automationSourceRoot(root)!]:[])])) {
       try {
         for (const e of fs.readdirSync(root, { withFileTypes: true })) if (e.isDirectory() && !e.name.startsWith('.')) {

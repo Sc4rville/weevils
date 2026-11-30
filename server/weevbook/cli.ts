@@ -3,9 +3,10 @@
 // It works on this machine's files directly, in its own process: weevilsd keeps running, and the weevbook's lock
 // lets one of them write at a time.
 //
-//   backfill            every Claude Code and Codex session of this machine into the weevbook (idempotent);
-//                       --since <date> only those active since that day, --match <words> only those whose title or
-//                       first request holds the words
+//   backfill            the Claude Code and Codex sessions of this machine into the weevbook (idempotent): those of
+//                       the last 30 days by default, --all every one, --since <date> only those active since that day,
+//                       --match <words> only those whose title or first request holds the words; it stops when the
+//                       disk budget says so (budget.ts)
 //   check [--repair]    every thread against the invariants of docs/spec; --repair rebuilds thread.md and meta.json
 //   compare [--verbose] what the app shows for each session against what the weevbook holds; exit 1 on a loss
 //   resume <thread> [--wait]   the thread continues on this machine, same provider (step 3, docs/spec/04-resume.md);
@@ -17,7 +18,8 @@
 //   proposals | agree | decline | move | machines     moves between machines, accounts and providers, agreed or ordered
 //                       (07-vault.md, step 4; move-cli.ts)
 //   backfill --once     the import at install: nothing when DATA_DIR/weevbook-backfilled is there, which it writes;
-//                       it takes the --since or --match the join line left in CONFIG_DIR/backfill.json (server/join.sh)
+//                       it takes the --since or --match the join line left in CONFIG_DIR/backfill.json (server/join.sh),
+//                       else the last 30 days
 //
 // Paths can be given for a copy: --data-dir, --claude-dir, --codex-dir (tests, or another machine's files).
 
@@ -56,29 +58,36 @@ export function paths(args: string[]): BookPaths {
   }
 }
 
+/** What an import takes when nothing says otherwise: the conversations of the last 30 days (2026-11-30). A long
+ *  history filled a laptop's disk; older ones come with `--all` or `--since`. */
+export const RECENT_DAYS = 30
+
 /**
  * What a backfill takes: `--since <date>` and `--match <words>` of the command line; for the import at install
- * (`--once`) with neither, what the join line left on this machine (CONFIG_DIR/backfill.json). Null: a date that is
- * not one.
+ * (`--once`) with neither, what the join line left on this machine (CONFIG_DIR/backfill.json); with none of them the
+ * last RECENT_DAYS days, unless `--all`. Null: a date that is not one.
  */
-function backfillFilter(args: string[], configDir = CONFIG_DIR): BackfillFilter | null {
+export function backfillFilter(args: string[], configDir = CONFIG_DIR, now = Date.now()): BackfillFilter | null {
   const opt = (name: string) => {
     const i = args.indexOf(name)
     return i >= 0 ? args[i + 1] : undefined
   }
   let since = opt('--since')
   let match = opt('--match')
+  let all = args.includes('--all')
   if (since === undefined && match === undefined && args.includes('--once')) {
     try {
-      const saved = JSON.parse(fs.readFileSync(path.join(opt('--config-dir') ?? configDir, 'backfill.json'), 'utf8')) as { since?: unknown; match?: unknown }
+      const saved = JSON.parse(fs.readFileSync(path.join(opt('--config-dir') ?? configDir, 'backfill.json'), 'utf8')) as { since?: unknown; match?: unknown; all?: unknown }
+      if (saved.all === true) all = true
       if (typeof saved.since === 'string') since = saved.since
       if (typeof saved.match === 'string') match = saved.match
     } catch {
       /* no choice left: everything */
     }
   }
-  const at = since === undefined ? undefined : Date.parse(since)
+  let at = since === undefined ? undefined : Date.parse(since)
   if (at !== undefined && !Number.isFinite(at)) return null
+  if (at === undefined && match === undefined && !all) at = now - RECENT_DAYS * 86400_000
   return { ...(at !== undefined ? { since: at } : {}), ...(match?.trim() ? { match: match.trim() } : {}) }
 }
 
@@ -120,11 +129,12 @@ export async function main(args: string[], out: (line: string) => void = (l) => 
         if (process.stderr.isTTY) process.stderr.write('\r')
         out(t.backfill(r.sessions, r.created, r.updated, r.unchanged, r.empty))
         if (r.skipped) out(t.skipped(r.skipped))
+        if (r.stopped?.reason) out(t.stopped(r.stopped.reason, r.stopped.size, r.stopped.free))
         out(t.written(r.events, r.lines))
         if (r.refused) out(t.refused(r.refused))
         for (const f of r.failed) out(t.failed(f.file, f.error))
         out(t.main(r.main))
-        if (once) fs.writeFileSync(marker, `${new Date().toISOString()} ${r.sessions} sessions, ${r.failed.length} failed\n`)
+        if (once) fs.writeFileSync(marker, `${new Date().toISOString()} ${r.sessions} sessions, ${r.failed.length} failed${r.stopped ? `, stopped (${r.stopped.reason})` : ''}\n`)
         return r.failed.length ? 1 : 0
       }
       case 'check': {

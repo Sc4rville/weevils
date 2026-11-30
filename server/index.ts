@@ -1092,8 +1092,8 @@ const routes: [string, RegExp, Handler][] = [
     const b = await readBody(req)
     if (!isBrick(b.brick)) return json(res, 400, { error: tr(S).badBrick })
     const again = b.again === true && (b.brick === 'claude' || b.brick === 'codex')
-    // Another computer's line, with what to bring of its history (weevils setup ask machine --since … | --match …).
-    const bring = b.brick === 'machine' ? { since: typeof b.since === 'string' ? b.since : undefined, match: typeof b.match === 'string' ? b.match : undefined } : {}
+    // Another computer's line, with what to bring of its history (weevils setup ask machine --since … | --match … | --all).
+    const bring = b.brick === 'machine' ? { since: typeof b.since === 'string' ? b.since : undefined, match: typeof b.match === 'string' ? b.match : undefined, all: b.all === true } : {}
     // Claude's sign-in on another machine of yours (weevils setup ask claude <machine>): its link, its code pasted here.
     if (b.brick === 'claude' && typeof b.machine === 'string' && b.machine && b.machine !== MACHINE.id) {
       if (!(await setup.claudeOn(b.machine))) return json(res, 400, { error: tr(S).badBrick })

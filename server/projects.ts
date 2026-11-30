@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import { automationSourceRoot } from './automation-workspaces.ts'
 // Où range-t-on une session ? Étage déterministe du classement : dossier → repo → famille de repos.
 
+import os from 'node:os'
 import path from 'node:path'
 import { tr } from './i18n.ts'
 import M from './i18n/projects.ts'
@@ -24,8 +25,32 @@ export function familyOf(repo: string): string {
   return (repo.split(/[-_.]/)[0] || repo).toLowerCase()
 }
 
-/** roots : dossiers de projets de la machine (~/projects, ~/Documents/projects…). */
-export function place(cwd: string, roots: string[]): Placement {
+/** Folders a session may run in that are never the person's project: a test run or a scratch copy in a temporary
+ *  folder (Linux and macOS alike). A git repository found there is not filed as a project. */
+export const THROWAWAY = /^(\/tmp|\/var\/tmp|\/private\/tmp|\/var\/folders|\/private\/var\/folders)(\/|$)/
+
+export interface PlaceOptions {
+  /** Look for the git repository the folder is in when it is outside every root (default: yes). */
+  git?: boolean
+  /** The person's home: never a project itself, even when it is a git repository (dotfiles). */
+  home?: string
+  /** Folders whose repositories are never projects (default THROWAWAY). */
+  skip?: RegExp
+}
+
+/** The project of a repository: its name on GitHub (origin), else its folder's; its parts fold into one product. */
+const productOf = (dir: string, folder: string) => {
+  const origin = cachedOrigin(dir)
+  return familyOf(origin ? origin.split('/').pop()! : folder)
+}
+
+/**
+ * Where a session goes, from its working folder (2026-11-30): its git repository and that repository's GitHub name.
+ * Inside a root (~/projects…) the first folder is the repo, as before; outside every root (a Mac's Documents, Desktop,
+ * Developer, a capitalised Projects) the folder's own git repository is looked up its parents. A folder in no repo
+ * is never a project: MISC, the side bar's strip of loose conversations.
+ */
+export function place(cwd: string, roots: string[], o: PlaceOptions = {}): Placement {
   if (cwd) {
     for(const root of roots){
       const source=automationSourceRoot(root)
@@ -43,16 +68,71 @@ export function place(cwd: string, roots: string[]): Placement {
       const rel = path.relative(root, cwd)
       if (rel.startsWith('..') || path.isAbsolute(rel)) continue
       // On saute les dossiers cachés (.archive/shop → shop).
-      const repo = rel.split(path.sep).find((seg) => seg && !seg.startsWith('.'))
-      if (repo) {
-        const fam = familyOf(repo)
+      const segs = rel.split(path.sep)
+      const at = segs.findIndex((seg) => seg && !seg.startsWith('.'))
+      if (at >= 0) {
+        const repo = segs[at]
+        const fam = productOf(path.join(root, ...segs.slice(0, at + 1)), repo)
         return { projectId: fam, projectName: fam, kind: 'repo', repo }
       }
       return { projectId: MISC, projectName: projectLabel(MISC), kind: 'invented', repo: null }
     }
+    const found = o.git === false ? null : repoAt(cwd, o)
+    if (found) return { projectId: found.project, projectName: found.project, kind: 'repo', repo: found.repo }
   }
   return { projectId: MISC, projectName: projectLabel(MISC), kind: 'invented', repo: null }
 }
+
+/** A repository found outside every root: its top folder, the name weevils gives it (its folder's, made safe), and
+ *  its product (its GitHub name's family). */
+export interface FoundRepo { top: string; repo: string; project: string }
+
+const TTL = 60_000
+const found = new Map<string, { at: number; v: FoundRepo | null }>()
+const origins = new Map<string, { at: number; v: string | undefined }>()
+/** Repositories met outside the roots, by the name weevils gives them: their folder (files, a new conversation). */
+const outside = new Map<string, string>()
+
+function cachedOrigin(dir: string): string | undefined {
+  const c = origins.get(dir)
+  if (c && Date.now() - c.at < TTL) return c.v
+  if (origins.size > 4000) origins.clear()
+  const v = originOf(dir)
+  origins.set(dir, { at: Date.now(), v })
+  return v
+}
+
+/** The git repository `cwd` is in, looked up its parents; null when there is none, when it is the home folder itself
+ *  (a dotfiles repository is no project) or when it sits in a temporary folder. Read again after a minute. */
+export function repoAt(cwd: string, o: Omit<PlaceOptions, 'git'> = {}): FoundRepo | null {
+  const start = path.resolve(cwd)
+  if ((o.skip ?? THROWAWAY).test(start)) return null
+  const c = found.get(start)
+  if (c && Date.now() - c.at < TTL) return c.v
+  if (found.size > 4000) found.clear()
+  const home = path.resolve(o.home ?? os.homedir())
+  let v: FoundRepo | null = null
+  for (let dir = start; ; ) {
+    if (dir === home) break
+    const parent = path.dirname(dir)
+    if (parent === dir) break
+    if (fs.existsSync(path.join(dir, '.git'))) {
+      const folder = path.basename(dir)
+      const repo = folder.replace(/[^\w.@+-]+/g, '-').replace(/^[.-]+/, '') || 'repo'
+      v = { top: dir, repo, project: productOf(dir, repo) }
+      outside.set(repo, dir)
+      break
+    }
+    dir = parent
+  }
+  found.set(start, { at: Date.now(), v })
+  return v
+}
+
+/** The folder of a repository met outside the roots, by the name place() gave it. */
+export const outsideRepo = (repo: string) => outside.get(repo)
+/** Every repository met outside the roots so far, by name. */
+export const outsideRepos = () => [...outside.keys()]
 
 /** A folder an automation works in (auto-<its id>): it belongs to autonomous, never to Projects. */
 export const isAutomationFolder = (name: string) => /^auto-[0-9a-f]{10}$/.test(name)

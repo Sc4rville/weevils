@@ -4,6 +4,25 @@ A short summary of what changed after the first working version.
 
 ## 2026-11-30
 
+### Projects
+- A conversation is filed by its working folder's git repository and that repository's GitHub name (origin), wherever
+  the folder is: a Mac's Documents, Desktop, Developer or Projects, not only `~/projects`. A clone named differently
+  joins its product (`~/code/myclone` pushing to `lastshop` is in `lastshop`). A conversation in no repository is
+  never a project (no more guess from the repo names its text mentions): it stays in the side bar's strip of loose
+  conversations. The home folder (a dotfiles repository) and temporary folders are never projects.
+
+### Disk
+- The weevbook no longer keeps a full copy of each conversation: raw lines get the vault's slim cuts (a tool output over
+  20 KB keeps its two ends) and a pasted image is stored once, as the thread's attachment (the raw line keeps a
+  reference that a resume fills back in).
+- A disk budget before every write: the weevbook stays under 2 GB (`WEEVILS_BOOK_MAX_MB`; an older, bigger one keeps 1
+  GB of room above its size) and the disk keeps 2 GB and 5 % free; past either, writing pauses and
+  `weevbook-budget.json` says why.
+- The import at install takes the last 30 days (`weevils weevbook backfill --all` for everything, `--all` on another
+  computer's line too).
+- A reinstall's summary says when an earlier install's copy of the conversations sits in the Trash (`leftover_gb`),
+  so the agent tells the person that emptying it frees the room.
+
 ### Install
 - The setup site's VPS step copies `git clone -q --depth 1 https://github.com/Sc4rville/weevils weevils-setup && bash
   weevils-setup/get/setup.sh <setup id>`: a fresh server has git but no Node.js for npx, and browsers that guard the

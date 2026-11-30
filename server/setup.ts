@@ -1737,7 +1737,7 @@ export class Setup {
    * ce qui se fait sans rien demander (installer, lancer une connexion). Vrai : le champ du bas pose maintenant les
    * questions de la brique. again (claude, codex) : une session lue « déconnectée » à l'écran, on se reconnecte même si
    * une connexion est enregistrée (elle a expiré). */
-  async ask(brick: Brick, device?: Device, again = false, bring: { since?: string; match?: string } = {}): Promise<boolean> {
+  async ask(brick: Brick, device?: Device, again = false, bring: { since?: string; match?: string; all?: boolean } = {}): Promise<boolean> {
     const s = await this.detect(true)
     const t = tr(M)
     const d = device ?? this.p.device
@@ -2525,12 +2525,13 @@ export function firstRunBrief(s: SetupState, joinable: boolean): string {
   ].join(' ')
 }
 
-/** What the join line adds after its code when the person gave a date or a few words for that computer's history
- * (server/join.sh reads them): nothing else than a day and plain words ever reaches the line they paste. */
-export function joinChoice(o: { since?: string; match?: string }): string {
+/** What the join line adds after its code when the person gave a date or a few words for that computer's history, or
+ * asked for all of it (server/join.sh reads them; with none, that computer brings its last 30 days): nothing else than
+ * a day, plain words and --all ever reaches the line they paste. */
+export function joinChoice(o: { since?: string; match?: string; all?: boolean }): string {
   const since = /^\d{4}-\d{2}-\d{2}$/.test(o.since ?? '') ? ` --since ${o.since}` : ''
   const words = (o.match ?? '').normalize('NFC').replace(/[^\p{L}\p{N} ._-]+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 80)
-  return `${since}${words ? ` --match '${words}'` : ''}`
+  return `${since}${words ? ` --match '${words}'` : ''}${o.all && !since && !words ? ' --all' : ''}`
 }
 
 /** `weevils setup`: where the vault stands, and what weevboss said of it already (its own marks). A vault set up

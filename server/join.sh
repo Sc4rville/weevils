@@ -9,14 +9,15 @@
 # Your conversations: when your weevils keeps them on your GitHub (its vault), this computer's go there too. The script
 #   makes a second key for that only (~/.config/weevils/vault-deploy), your weevils adds it to the vault's repository
 #   and answers with the vault's address and key (~/.config/weevils/vault.json and vault.key, readable by you alone).
-# Usage: curl -fsSL <your weevils>/api/join.sh | bash -s <code> [--since <YYYY-MM-DD> | --match '<words>']
-#   Every conversation already on this computer is brought in; --since keeps those active since that day, --match
-#   those whose title or first request holds the words (weevboss adds them to the line when you ask).
+# Usage: curl -fsSL <your weevils>/api/join.sh | bash -s <code> [--since <YYYY-MM-DD> | --match '<words>' | --all]
+#   The conversations of the last 30 days on this computer are brought in; --all brings every one, --since those
+#   active since that day, --match those whose title or first request holds the words (weevboss adds them to the line
+#   when you ask).
 set -euo pipefail
 
 # Everything in a function: bash reads this script from a pipe, and nothing below may eat the rest of it.
 main() {
-  local base="__BASE__" code="${1:-}" fr=0 since='' match=''
+  local base="__BASE__" code="${1:-}" fr=0 since='' match='' all=''
   case "${LC_ALL:-${LANG:-}}" in fr*) fr=1 ;; esac
   say() { if [ "$fr" = 1 ]; then printf '%s\n' "$1" >&2; else printf '%s\n' "$2" >&2; fi; }
   case "$code" in
@@ -27,6 +28,7 @@ main() {
     case "$1" in
       --since) since=${2:-}; shift || true ;;
       --match) match=${2:-}; shift || true ;;
+      --all) all=1 ;;
     esac
     shift || true
   done
@@ -86,9 +88,10 @@ main() {
   fi
   vkey=''
   # What to bring of this computer's history, when the line said: read once by the first import.
-  if [ -n "$since$match" ]; then
+  if [ -n "$since$match$all" ]; then
     local choice=''
-    [ -z "$since" ] || choice="\"since\":\"$since\""
+    [ -z "$all" ] || choice='"all":true'
+    [ -z "$since" ] || choice="${choice:+$choice,}\"since\":\"$since\""
     [ -z "$match" ] || choice="${choice:+$choice,}\"match\":\"$match\""
     (umask 077; printf '{%s}\n' "$choice" >"$conf/backfill.json")
   fi

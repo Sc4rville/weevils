@@ -3,7 +3,7 @@
 // then followed live gives one thread.
 //
 // One provider session is one thread with one leg, L1, of the engine that ran it. The session's lines go to raw, in
-// order, and through its adapter into events. The raw line count is how far the session has been read: the journal
+// order and lean (lean.ts: big tool results cut, images kept once as attachments), and through its adapter into events. The raw line count is how far the session has been read: the journal
 // and the raw segments are written together (store.ts), and only at a point where every line read is in the events
 // (Adapter.safe). So nothing else needs to remember where the adapter stood: after a restart its lines are read again
 // by the reader alone (feed), and its turn is taken from the journal (restore).
@@ -22,6 +22,7 @@ import type { CheckpointFields } from './checkpoint.ts'
 import { ClaudeAdapter } from './adapters/claude.ts'
 import { CodexAdapter } from './adapters/codex.ts'
 import { slugify, type EventDraft, type Provider } from './journal.ts'
+import { leanLine } from './lean.ts'
 import { redactRawLine } from './redact.ts'
 import type { Weevbook } from './store.ts'
 
@@ -259,6 +260,8 @@ function adapterFor(src: Source, engine: string, mtime: number): Adapter {
   const o = { file: src.file, engine, fallbackAt: mtime }
   return src.provider === 'claude' ? new ClaudeAdapter(o) : new CodexAdapter(o)
 }
+/** The images a line brought as attachments (their bytes go to attachments/): the raw line keeps a reference. */
+const imagesOf = (outs: Out[]) => new Set(outs.flatMap((x) => (x.event.type === 'attachment' && x.content ? [x.event.sha256] : [])))
 const parse = (text: string): { value: unknown } | 'not-json' => {
   try {
     return { value: JSON.parse(text) }
@@ -401,8 +404,9 @@ export async function syncSession(book: Weevbook, sessions: Sessions, src: Sourc
         break
       }
       const p = parse(l.text)
-      f.raw.push(redactRawLine(l.text, p))
-      f.outs.push(...a.line(p === 'not-json' ? undefined : p.value))
+      const outs = a.line(p === 'not-json' ? undefined : p.value)
+      f.raw.push(leanLine(redactRawLine(l.text, p), src.provider, o.machine, imagesOf(outs)))
+      f.outs.push(...outs)
       f.offset = l.end
       bytes += l.text.length
       markIfSafe()
@@ -421,8 +425,9 @@ export async function syncSession(book: Weevbook, sessions: Sessions, src: Sourc
     // A session over for good whose last line was never ended by a line feed: that line too.
     if (hard && partial?.partial.trim()) {
       const p = parse(partial.partial)
-      f.raw.push(redactRawLine(partial.partial, p))
-      f.outs.push(...a.line(p === 'not-json' ? undefined : p.value))
+      const outs = a.line(p === 'not-json' ? undefined : p.value)
+      f.raw.push(leanLine(redactRawLine(partial.partial, p), src.provider, o.machine, imagesOf(outs)))
+      f.outs.push(...outs)
       f.offset = st.size
     }
     f.outs.push(...a.settle(hard))

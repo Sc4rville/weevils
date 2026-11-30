@@ -91,6 +91,7 @@ The summary is `key=value` lines between `--- weevils summary ---` and `--- end 
 | `tailscale`, `tailscale_name` | Tailscale installed; this machine's `…ts.net` name when it is connected |
 | `os`, `arch` | `linux` or `macos`; the processor (`x86_64`, `arm64`…) |
 | `service` | `systemd`, `launchd` (a Mac) or `background` (no service manager reachable, e.g. a Mac over SSH with no session open on its screen: weevils runs until the next restart) |
+| `leftover_gb` | set when an earlier install's copy of the conversations sits in the Trash (in GB, from 0.1): only emptying the Trash frees that room (step 7) |
 | `laptop`, `wsl`, `sudo` | `yes`/`no`; `sudo` is `yes`, `password` (you can't use it) or `no` |
 | `qrencode` | `yes` when you can draw a QR code (step 7); on a Mac it may be in `/opt/homebrew/bin`, outside your PATH |
 | `needs`, `retry` | with `needs_sudo` only: what needs root, and the command that does it all from a terminal |
@@ -159,13 +160,16 @@ language, short (about 6 lines plus the link), in this order:
 3. A QR code, when `mode` is `public` or `lan` and `qrencode=yes`: run `qrencode -t UTF8 -m 2 '<link>'` and paste
    its output unchanged in a code block. Never draw or retype a QR code yourself.
 4. Add it to the home screen: iPhone: Share → Add to Home Screen; Android: ⋮ → Install app.
-5. What's already there, when `projects` > 0 ("your 12 Claude Code projects are already in it"), and the first thing
+5. When `leftover_gb` is set, one plain sentence: an old copy of their conversations from an earlier install is still
+   in the Trash and takes that much room; emptying the Trash frees it (their real conversations are not in it). Never
+   empty it for them.
+6. What's already there, when `projects` > 0 ("your 12 Claude Code projects are already in it"), and the first thing
    to try: open the app and write to weevboss, in the field at the top, "what are my projects up to?" when
    `projects` > 0, otherwise "make me a small notes app".
 
 With `mode=local`, 2 to 4 become the question from step 6 (on a Mac, the Mac one), then "once that's done, I'll give
 you the link for your phone"; still give the link, as one that already works in a browser on this machine, and
-keep 5.
+keep 5 and 6.
 
 Never in this message: commands, file paths, port numbers, IP addresses, settings names (`WEEVILS_*`), options,
 "localhost" or "127.0.0.1" explanations, the installer's technical notes (PATH, permission prompts, SSH tunnels).

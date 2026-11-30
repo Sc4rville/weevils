@@ -10,6 +10,7 @@ import fsp from 'node:fs/promises'
 import path from 'node:path'
 import type { Provider } from './journal.ts'
 import { Weevbook } from './store.ts'
+import { Budget, budgetFile } from './budget.ts'
 import { REF_MS, Sessions, accountOf, codexNames, commitSubject, sessionKey, syncSession, type Follow, type Source, type SyncOptions } from './sync.ts'
 
 export interface WriterOptions {
@@ -32,6 +33,8 @@ export interface WriterOptions {
   now?: () => number
   /** Step 2 (a hub is set): the checkpoint of a turn that ends (hub.ts). */
   checkpoint?: SyncOptions['checkpoint']
+  /** The disk budget (budget.ts); by default the weevbook's own, its state beside it. */
+  budget?: Pick<Budget, 'check' | 'grew'>
 }
 
 const MAX_QUEUE = 256
@@ -64,6 +67,7 @@ export function startWeevbookWriter(o: WriterOptions) {
   const accounts = new Map<Provider, string>()
   let accountsAt = 0
   let idle: Promise<void> = Promise.resolve()
+  const budget = o.budget ?? new Budget({ dir: o.dir, file: budgetFile(path.dirname(o.dir)) })
 
   const once = (key: string, e: unknown) => {
     const line = `[weevbook] ${key}: ${(e as Error)?.message ?? e}`
@@ -107,6 +111,13 @@ export function startWeevbookWriter(o: WriterOptions) {
     const account = (p: Provider) => accounts.get(p) ?? accounts.set(p, accountOf(p, o.home, codexHome)).get(p)!
     for (const [file, src] of queue) {
       if (stopped) return
+      // Room first (budget.ts): past the cap or on a nearly full disk nothing is written; the sessions are read on
+      // from where they stopped once there is room (the queue keeps them, the files keep their lines).
+      const room = await budget.check()
+      if (!room.ok) {
+        once('budget', room.reason === 'disk' ? 'paused, the disk is nearly full (weevbook-budget.json)' : 'paused, the weevbook reached its size cap (weevbook-budget.json)') // i18n-ignore: log line
+        return
+      }
       if (!(await book.lock())) return // the command line holds it: next time
       let wrote = false
       try {
@@ -116,6 +127,7 @@ export function startWeevbookWriter(o: WriterOptions) {
         const r = await syncSession(book, sessions, src, { now: now(), quietMs, staleMs, roots: o.roots, machine: o.machine, account, codexNames: names, checkpoint: o.checkpoint }, follows)
         wrote = r.created || r.events > 0 || r.lines > 0
         dirty ||= wrote
+        if (wrote) budget.grew(st.size - Math.max(0, seen.get(file)?.size ?? 0))
         seen.set(file, { size: st.size, level: levelOf(now() - st.mtimeMs) })
       } catch (e) {
         once(file, e)

@@ -23,6 +23,7 @@ import { HubSync, REMOTE, draft, legCount, openLeg, safeTurns } from './hub.ts'
 import { parseEngine, slugify, type CheckpointEvent, type EventDraft, type JournalEvent, type LegId, type MetaEvent, type Provider } from './journal.ts'
 import { OBSERVE_EVERY, STEAL_BOUND, stealable, type GitRunner, type Intent } from './lease.ts'
 import { Weevbook, writeAtomic } from './store.ts'
+import { inflateImages } from './lean.ts'
 import { Sessions, accountOf as accountHash, machinePart, sessionKey } from './sync.ts'
 import { assign, next, preface, stolen } from './turn.ts'
 import { REDACTED } from './redact.ts'
@@ -227,7 +228,8 @@ export async function rebuild(book: HubSync['book'], thread: string, events: rea
     let leg = ''
     for (const n of segs) leg += await fsp.readFile(path.join(dir, 'raw', n), 'utf8')
     if (!segs.length && vault) for (const n of [...vault.keys()].filter(mine).sort()) leg += vault.get(n)!.toString()
-    const moved = rewritePaths(leg, e.cwd, cwd)
+    // Lean raw (lean.ts): an image the person sent is the thread's attachment, its bytes go back into the line.
+    const moved = rewritePaths(inflateImages(leg, path.join(dir, 'attachments')), e.cwd, cwd)
     text += provider === 'claude' ? mendThinking(moved) : moved
   }
   return text

@@ -186,16 +186,17 @@ A new install that finds an existing vault on the person's GitHub asks for it, i
 On every machine, at install or join, with no question:
 
 1. The writer is on (`WEEVILS_WEEVBOOK` defaults to 1).
-2. `weevils weevbook backfill` runs once in the background, at low priority, over every Claude Code and Codex session
-   still on the machine. The machine's weevbook then pushes it to the vault, oldest last.
+2. `weevils weevbook backfill` runs once in the background, at low priority, over the Claude Code and Codex sessions
+   of the last 30 days (2026-11-30: a whole history filled a laptop's disk; `--all` takes every one). It stops when
+   the disk budget says so (below). The machine's weevbook then pushes it to the vault, oldest last.
 
 Then weevboss says, in the person's language, once the server is ready to carry their work:
 
 > Your server is ready to carry your work. Want me to bring over your whole history, or do you have a date or a few
 > conversations in mind?
 
-- "Everything": nothing more to do on this machine; for another computer, weevboss gives the one line to paste
-  there, and that machine imports its own history.
+- "Everything": `weevils weevbook backfill --all` on this machine; for another computer, weevboss gives the one line
+  to paste there (`weevils setup ask machine --all`), and that machine imports its own history.
 - A date or a few conversations: the backfill of the other computer takes `--since <date>` or `--match <words>`.
 - Claude.ai and ChatGPT: weevboss offers the official export, which weevils already imports.
 

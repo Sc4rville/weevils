@@ -1,7 +1,8 @@
 // `weevils weevbook backfill`: every Claude Code and Codex session of this machine into the weevbook (decision D5 of
 // docs/spec/README.md, taken at step 1: through the same adapters, one thread with one leg each, no checkpoint).
 // Idempotent: a session already read is not read again, and running it twice writes nothing the second time.
-// The default is everything. `--since <date>` keeps the sessions still active on or after that day, `--match <words>`
+// backfill() takes everything it is given; the command line takes the last 30 days by default (cli.ts, 2026-11-30:
+// `--all` for everything). `--since <date>` keeps the sessions still active on or after that day, `--match <words>`
 // those whose title or first request holds every word (docs/spec/07-vault.md, « The history »: a date, or a few
 // conversations the person has in mind for another computer).
 
@@ -15,6 +16,7 @@ import { parseTranscriptText } from '../transcripts.ts'
 import type { Provider } from './journal.ts'
 import { Locked, Weevbook } from './store.ts'
 import { Sessions, accountOf, codexNames, syncSession, type Source, type SyncResult } from './sync.ts'
+import { Budget, budgetFile, type BudgetState } from './budget.ts'
 
 export interface BookPaths {
   /** DATA_DIR/weevbook */
@@ -104,9 +106,12 @@ export interface BackfillReport {
   refused: number
   failed: { file: string; error: string }[]
   main: string | null
+  /** The disk budget stopped the import before its end (budget.ts): why, and the figures then. */
+  stopped?: BudgetState
 }
 
-export async function backfill(p: BookPaths, o: BackfillFilter & { now?: number; onSession?: (r: SyncResult, i: number, n: number) => void } = {}): Promise<BackfillReport> {
+export async function backfill(p: BookPaths, o: BackfillFilter & { now?: number; onSession?: (r: SyncResult, i: number, n: number) => void; budget?: Pick<Budget, 'check' | 'grew'> } = {}): Promise<BackfillReport> {
+  const budget = o.budget ?? new Budget({ dir: p.dir, file: budgetFile(path.dirname(p.dir)) })
   const book = await Weevbook.open(p.dir, p.machine)
   const sessions = new Sessions(p.sessions)
   const codexHome = path.dirname(p.codexDir)
@@ -120,6 +125,12 @@ export async function backfill(p: BookPaths, o: BackfillFilter & { now?: number;
   let i = 0
   for (const src of sources) {
     i++
+    // Room first (budget.ts): past the cap or on a nearly full disk, the import stops here; what it wrote stays.
+    const room = await budget.check()
+    if (!room.ok) {
+      report.stopped = room
+      break
+    }
     // One session at a time under the lock: weevilsd's writer can go on between two.
     if (!(await book.lockWait())) throw new Locked('weevbook.lock')
     let wrote = false
@@ -127,6 +138,7 @@ export async function backfill(p: BookPaths, o: BackfillFilter & { now?: number;
       await sessions.load()
       const r = await syncSession(book, sessions, src, { now: o.now ?? Date.now(), final: true, roots: p.roots, machine: p.machine, account, codexNames: names })
       wrote = r.created || r.events > 0 || r.lines > 0
+      if (wrote) budget.grew((await fsp.stat(src.file).catch(() => null))?.size ?? 0)
       if (r.empty) report.empty++
       else if (r.created) report.created++
       else if (wrote) report.updated++

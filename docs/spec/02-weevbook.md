@@ -86,7 +86,7 @@ A new title or project moves the folder on `main`. The thread's own git ref has 
 | `meta.json` | generated | `renderMeta(events)`: see below. |
 | `handoff.md` | written | The handoff ([04](04-resume.md#the-handoff)). Absent until the first `handoff` event. Its SHA-256 is in that event. |
 | `attachments/<sha256><.ext>` | written | The bytes of one `attachment` event. `<.ext>` is the lower-cased extension of the event's `name`, when it has a plain one. The same file sent twice is stored once. |
-| `raw/<leg>.<provider>.<nnnn>.jsonl` | written | The provider session's lines for that leg, in order, redacted. Segments are numbered from `0001`; a new one starts before the current one would pass 1 MiB (a single line bigger than that stands alone in its own segment). Segments written before 2026-11-22 may reach 16 MiB and stay as they are. Only what the provider wrote during the leg: a leg that resumes a session starts where the previous leg's raw ends. |
+| `raw/<leg>.<provider>.<nnnn>.jsonl` | written | The provider session's lines for that leg, in order, redacted and lean (below). Segments are numbered from `0001`; a new one starts before the current one would pass 1 MiB (a single line bigger than that stands alone in its own segment). Segments written before 2026-11-22 may reach 16 MiB and stay as they are. Only what the provider wrote during the leg: a leg that resumes a session starts where the previous leg's raw ends. |
 
 `meta.json`, for the first sample thread:
 
@@ -134,6 +134,20 @@ move), `paused` (a turn is held or failed: the app says what to do).
   so each commit adds at most 1 MiB of raw, and the weevbook's `git gc --auto` runs on one core at the lowest priority,
   at most once an hour (`gentleGc`, `server/weevbook/gitrun.ts`). The hub's own gc after a push is off
   (`receive.autogc=false`); the machine that keeps the hub tidies it the same way.
+- **Raw is lean, not a full copy** (decided 2026-11-30, `server/weevbook/lean.ts`). A Mac kept two copies of 730
+  conversations, 42 GB: raw held every line whole, and every pasted screenshot twice (in its line and as an
+  attachment). The full lines stay in the provider's own files on the machine that ran the session; raw keeps what a
+  resume elsewhere needs. Each line goes through the vault's slim cuts (`slim.ts`: a tool result over 20 KB keeps its
+  first and last 8 KB and a marker naming the machine, Claude Code's own `toolUseResult` goes over 2 KB), and an image
+  the line brought as an attachment keeps `weevbook:sha256:<hex>` in place of its base64: its bytes are stored once,
+  in `attachments/`. `rebuild` (resume.ts) puts the bytes back; a reference whose file is gone becomes the text block
+  `[image not kept]`. A line with nothing to cut is the same bytes, and one line of the session is still one line of
+  raw (how far the session was read). Segments written before stay as they are.
+- **A disk budget** (`server/weevbook/budget.ts`). Before each write the writer and the import ask: the weevbook,
+  files and history together, stays under its cap (2 GB, `WEEVILS_BOOK_MAX_MB`; a weevbook already bigger the first
+  time it is measured keeps 1 GB of room above that size), and the disk keeps at least 2 GB and 5 % free. Past
+  either, nothing more is written, `DATA_DIR/weevbook-budget.json` says why, and the sessions are read on from where
+  they stopped once there is room. The import at install takes the last 30 days ([07](07-vault.md)).
 - `thread.md` and `meta.json` are rebuilt after every append. When in doubt they are rebuilt: nothing reads them as
   truth.
 - An event the journal refuses (`appendEvent` throws) is not dropped: a `note` of kind `debug` holds it in `data`.

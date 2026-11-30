@@ -336,12 +336,14 @@ indicators: a reaction is an indicator, passive, it never asks you anything unle
   wears one emoji per session, side by side, in the message's order; each opens its own peek. One session, or answered
   right in the thread: one emoji, as before. More than three: the third holds the rest. An emoji an agent set by hand
   (`weevils react`) stays the only one.
-- **Find in the thread** (the magnifier under the menu, glyphs with no ground of their own so the thread passes
-  cleanly under them; Ctrl F / ⌘ F on a computer): the top band becomes one field with
-  a count and two arrows, as in WhatsApp and Telegram. Matches light up live as you type, the current one in ink; the
-  arrows step through them. With the field empty the arrows step through **your own messages**, newest first, the one reached marked with an ink edge: the way back to an
-  earlier prompt, with no second control for it. Escape or the cross gives the band back. It looks through what the
-  thread holds (its latest 40 messages, as the snapshot carries them).
+- **Find in the thread**: always there, no button to open it (2026-11-30, the magnifier is gone). One slim field at
+  the bottom right of the thread, in a row of its own right above the box to write in, under the working stars' column;
+  quiet until used (no label but « find », no frame, no shadow). Matches light up live as you type, the current one in
+  ink, with a small count inside the field; Enter and the arrows step through them, newest first; Escape clears.
+  Ctrl F / ⌘ F goes to it on a computer. Right at its left, one small sign steps back through **your own messages**,
+  newest first (a tap: the one before), the one reached marked with an ink edge; back at the bottom of the thread, it
+  starts again from the newest. It looks through what the thread holds (its latest 40 messages, as the snapshot carries
+  them).
 - **A side talk** (the speech bubble with a « + » under the menu, never a bare « + »: the box to write in already has
   one, for files): a small conversation with weevboss beside the thread, to think something
   through without filling the thread. No box: on a computer the whole thread slides from the centre to the left and

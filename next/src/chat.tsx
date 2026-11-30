@@ -2,7 +2,7 @@
 // steps with their titles, briefs one tap from their spoken line, living links, diagrams, the window of recent
 // messages), its scroll-follow (follow.ts useFollow), its working line, its composer and words (i18n). Added on top,
 // motion only: your message glides up the moment you send it; what arrives opens in place (the app's own Appear).
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { OutboxStatus } from '../../src/ui/outbox-status.tsx'
 import { ThreadPlans } from '../../src/ui/relay.tsx'
 import { Chip, KeyChip, SetupChips, SetupComposer, SyncLine, useFlow, useWelcome, withoutStandIn } from '../../src/ui/setup.tsx'
@@ -12,6 +12,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import type { Message } from '../../shared/api.ts'
 import { Composer as AppComposer, Messages, ReactionSlot, WorkingMark, spring, type Attachment } from '../../src/ui/bits.tsx'
 import { useThreadReactions } from './reactions.tsx'
+import { FindBar } from './find.tsx'
 import { useFollow } from '../../src/ui/follow.ts'
 import { visible } from './data.ts'
 import { userCaption, userPhotos } from '../../src/ui/format.ts'
@@ -62,6 +63,9 @@ export function Chat({ id, messages: thread, working: busy, author, placeholder,
   const shown = useMemo(() => (messages ?? []).filter(visible).slice(-60), [messages])
   // weevboss's thread: each reaction opens what is being done with that message, under it (reactions.tsx).
   const rx = useThreadReactions(id === null ? messages : null)
+  // weevboss's thread: find (find.tsx), always at its bottom right; searching or stepping back shows the whole thread.
+  const [finding, setFinding] = useState(false)
+  const threadEl = useCallback(() => scroll.current?.querySelector<HTMLElement>('.nx-thread') ?? null, [])
   const boss = (main: Message[]) => {
     const chips = bossChips(main)
     return { ...chips, after: (mid: string) => <>{rx.peek(mid)}{chips.after(mid)}</> }
@@ -116,7 +120,7 @@ export function Chat({ id, messages: thread, working: busy, author, placeholder,
           {!loading && shown.length === 0 && !pending.length && empty && <p className="nx-empty">{empty}</p>}
           {messages && rx.wrap(
             <ReactionSlot.Provider value={id === null ? rx.slot : null}>
-              <Messages messages={messages} author={author} working={working} everything={everything} {...(id === null ? boss(messages) : {})} />
+              <Messages messages={messages} author={author} working={working} everything={everything || finding} {...(id === null ? boss(messages) : {})} />
             </ReactionSlot.Provider>,
           )}
           {id === null && <SyncLine />}
@@ -138,6 +142,7 @@ export function Chat({ id, messages: thread, working: busy, author, placeholder,
           <OutboxStatus scope={id === null ? '/api/main' : `/api/sessions/${encodeURIComponent(id)}/`} />
         </div>
       </div>
+      {id === null && <div className="nx-find-row"><FindBar thread={threadEl} onActive={setFinding} /></div>}
       <div className={`nx-composer${remarking ? ' lab-on' : ''}`}>
         {remarking && lab.state && <LabList state={lab.state} />}
         <div className="lab-field">

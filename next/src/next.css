@@ -695,16 +695,30 @@ a.nx-fx-main { text-decoration: none; }
 }
 @media (min-width: 760px) { .nx-boss > .nx-rail { left: 17px; } }
 
-/* Find: the top band becomes one field, a count, two arrows and a cross. */
-.nx-find-band { position: absolute; inset: 0; bottom: auto; height: 52px; z-index: 4; background: var(--agent); display: flex; align-items: center; padding: 0 6px 0 14px; }
-.nx-find { flex: 1; display: flex; align-items: center; gap: 6px; max-width: 760px; margin: 0 auto; min-width: 0; }
-.nx-find > .ic { width: 18px; height: 18px; flex: none; opacity: .8; }
+/* Find: one slim field at the bottom right of weevboss's thread, right above the box to write in, under the working
+   stars' column; the « earlier message » sign at its left. Quiet until used: no label, no frame, no shadow. One slim row
+   of its own between the thread and the box, so it never covers a message. */
+.nx-find-row { flex: none; display: flex; justify-content: flex-end; height: 38px; padding: 0 12px 6px; }
+@media (min-width: 760px) { .nx-find-row { padding-right: 20px; } }
+.nx-find { display: flex; align-items: center; gap: 4px; }
+.nx-find-back { flex: none; width: 32px; height: 32px; display: grid; place-items: center; padding: 0; background: none; border: 0; color: var(--ink); opacity: .7; cursor: pointer; transition: opacity .15s; }
+.nx-find-back .ic { width: 18px; height: 18px; }
+.nx-find-back:disabled { opacity: .25; cursor: default; }
+@media (hover: hover) { .nx-find-back:not(:disabled):hover { opacity: 1; } }
+.nx-find-back:focus-visible { outline: var(--focus-halo); opacity: 1; }
+.nx-find-field { position: relative; display: flex; align-items: center; }
 .nx-find input {
-  flex: 1; min-width: 0; height: 36px; padding: 0 10px; border: 0; border-radius: 0; font: inherit; font-size: 16px; color: var(--ink);
+  width: 132px; height: 30px; padding: 0 10px; border: 0; border-radius: 0; font: inherit; font-size: 16px; color: var(--ink);
   background: oklch(from var(--agent) calc(l + var(--dl)) calc(c * 1.06) h); outline: none;
+  transition: width .18s ease;
 }
-.nx-find input::placeholder { color: color-mix(in oklab, var(--ink) 55%, transparent); }
-.nx-find-count { flex: none; font-size: 13px; font-variant-numeric: tabular-nums; opacity: .8; min-width: 3ch; text-align: right; white-space: nowrap; }
+@media (min-width: 760px) { .nx-find input { width: 168px; font-size: 14px; } }
+.nx-find input:focus, .nx-find.on input { width: 200px; }
+@media (min-width: 760px) { .nx-find input:focus, .nx-find.on input { width: 240px; } }
+.nx-find.on input { padding-right: 52px; }
+.nx-find input::placeholder { color: color-mix(in oklab, var(--ink) 50%, transparent); }
+.nx-find input:focus-visible { outline: var(--focus-halo); }
+.nx-find-count { position: absolute; right: 8px; font-size: 12px; font-variant-numeric: tabular-nums; opacity: .75; white-space: nowrap; pointer-events: none; }
 .nx-find-btn { flex: none; width: 36px; height: 40px; display: grid; place-items: center; padding: 0; background: none; border: 0; color: var(--ink); cursor: pointer; }
 .nx-find-btn:disabled { opacity: .35; cursor: default; }
 .nx-find-btn .ic { width: 18px; height: 18px; }

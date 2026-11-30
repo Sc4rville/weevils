@@ -53,7 +53,6 @@ import { TopWords, useTop } from '../../src/ui/foryou-top.tsx'
 import { ForYouPage } from '../../src/ui/foryou.tsx'
 import { Camera, type Spot } from './camera.tsx'
 import { Select } from './select.tsx'
-import { FindBar } from './find.tsx'
 import { MAX_TALKS, SideTalks, TalkHeads, startTalk, useTalkWidth, useTalks as useSideTalks } from './side-talk.tsx'
 import { TILE } from './tiles.ts'
 import TM from '../../src/i18n/thread.ts'
@@ -464,21 +463,21 @@ function BossInner({ snap, stars, theme, safeT, openSide, ctx, placeholder, labe
     addEventListener(FOCUS_BOSS, on)
     return () => removeEventListener(FOCUS_BOSS, on)
   }, [setTop])
-  // Find in the thread (find.tsx): the top band becomes its field; Ctrl F / ⌘ F on a computer, while this screen is in view.
-  const [finding, setFinding] = useState(false)
-  const thread = useCallback(() => panes.current?.querySelector<HTMLElement>('.nx-thread') ?? null, [])
+  // Find in the thread (find.tsx): its field sits at the bottom right of the thread; Ctrl F / ⌘ F goes to it on a computer.
   const canFind = useRef(false)
   canFind.current = active && top !== 'foryou'
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
       if (!(e.metaKey || e.ctrlKey) || e.altKey || e.key.toLowerCase() !== 'f' || !canFind.current) return
+      const field = panes.current?.querySelector<HTMLInputElement>('.nx-find input')
+      if (!field) return
       e.preventDefault()
-      setFinding(true)
+      field.focus()
+      field.select()
     }
     addEventListener('keydown', on)
     return () => removeEventListener('keydown', on)
   }, [])
-  useEffect(() => { if (top === 'foryou') setFinding(false) }, [top])
   const sideTalks = useSideTalks()
   const tt = useT(TM)
   const dir = top === 'foryou' ? 1 : -1
@@ -495,20 +494,11 @@ function BossInner({ snap, stars, theme, safeT, openSide, ctx, placeholder, labe
           <Icon name="agents" />
         </button>
         {snap.foryou && <div className="nx-words" style={{ top: safeT }}><TopWords active={top} onPick={setTop} /></div>}
-        {/* Find takes the whole band while it is open, as in WhatsApp and Telegram. */}
-        <AnimatePresence>
-          {finding && (
-            <motion.div key="find" className="nx-find-band" style={{ top: safeT }} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }}>
-              <FindBar thread={thread} close={() => setFinding(false)} />
-            </motion.div>
-          )}
-        </AnimatePresence>
       </div>
-      {/* Under the menu (docs/next-interaction.md « follow, find, talk aside »): find in the thread, a new side talk,
-          then one small square per side talk shrunk out of the way. weevboss's thread only. */}
+      {/* Under the menu (docs/next-interaction.md « follow, find, talk aside »): a new side talk, then one small square
+          per side talk shrunk out of the way. weevboss's thread only. */}
       {top !== 'foryou' && (
         <div className="nx-rail" style={{ top: SKY + safeT + 2 }}>
-          {!finding && <button className="nx-rail-btn" aria-label={tt.find} title={tt.find} onClick={() => setFinding(true)}><Icon name="search" /></button>}
           {sideTalks.length < MAX_TALKS && <button className="nx-rail-btn" aria-label={tt.newSide} title={tt.newSide} onClick={() => startTalk()}><Icon name="aside" /></button>}
           <TalkHeads />
         </div>
@@ -523,7 +513,7 @@ function BossInner({ snap, stars, theme, safeT, openSide, ctx, placeholder, labe
             </motion.div>
           ) : (
             <motion.div key="boss" className="nx-pane" custom={dir} variants={PANE} initial="enter" animate="shown" exit="leave" transition={PANEL}>
-              <Chat id={null} messages={snap.main} working={snap.mainWorking} author="weevboss" placeholder={placeholder} label={label} everything={finding}
+              <Chat id={null} messages={snap.main} working={snap.mainWorking} author="weevboss" placeholder={placeholder} label={label}
                 send={(text, files) => (files?.length ? api.mainAttach(text, files) : api.main(text))} />
             </motion.div>
           )}

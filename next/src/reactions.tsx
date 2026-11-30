@@ -87,12 +87,24 @@ export function marksOf(messages: Message[], asks: Row[] | null, snap: Snapshot)
     if (m.role !== 'user' || !m.reaction) continue
     const mine = asks?.filter((a) => fromSrc(m.id, a.src)) ?? []
     const ours = LEDGER.has(m.reaction) && mine.length > 0
-    const groups = ours ? reactionGroups(mine, status, 3, activeAt) : []
-    const emoji = ours ? (messageReaction(mine, status, activeAt) ?? m.reaction) : m.reaction
+    // One state per card: a request the ledger closed while its session still works on it (closed from a first
+    // commit, the rest still coming) shows as being worked on, never ✅ beside a running step.
+    const live = (g: { session?: string; asks: Row[]; reaction: Group['reaction'] }): Group => (g.reaction === '✅' && stillOnIt(g, asks ?? [], status) ? { ...g, reaction: '🛠️' } : g)
+    const groups = ours ? reactionGroups(mine, status, 3, activeAt).map(live) : []
+    const first = ours ? (messageReaction(mine, status, activeAt) ?? m.reaction) : m.reaction
+    const emoji = ours && first === '✅' && groups.some((g) => g.reaction === '🛠️') ? '🛠️' : first
     if (groups.length > 1) out.set(m.id, { groups, emoji })
-    else out.set(m.id, { emoji, groups: [mine.length ? { asks: mine, reaction: emoji as Group['reaction'], ...(groups[0]?.session ? { session: groups[0].session } : {}) } : null] })
+    else out.set(m.id, { emoji, groups: [mine.length ? live({ asks: mine, reaction: emoji as Group['reaction'], ...(groups[0]?.session ? { session: groups[0].session } : {}) }) : null] })
   }
   return out
+}
+
+/** Its session is working, and on it: nothing else was sent there since (what it does now is still this request). */
+export function stillOnIt(g: { session?: string; asks: Row[] }, all: Row[], status: (id: string) => string | undefined): boolean {
+  if (!g.session || status(g.session) !== 'working') return false
+  const mine = new Set(g.asks.map((a) => a.id))
+  const last = Math.max(...g.asks.flatMap((a) => a.dispatches.filter((d) => d.session === g.session).map((d) => d.at)))
+  return !all.some((a) => !mine.has(a.id) && a.dispatches.some((d) => d.session === g.session && d.at > last))
 }
 
 interface Open { id: string; i: number }
@@ -283,6 +295,8 @@ function Steps({ g, folded, working, fallback }: { g: Group; folded: boolean; wo
   const [earlier, setEarlier] = useState(false)
   useFollowFetch(id, snap.version, () => api.session(id), (d) => setMsgs(d.messages))
   const { since, until } = windowOf(g, ledger?.asks ?? null)
+  // The live line only while the session still works on this request; after it, its steps are all finished.
+  const live = working && until === Infinity
   // The brief that sent it is the request itself (its title says it): the session's own work only.
   const mine = useMemo(() => (msgs ?? []).filter((m) => m.at >= since - 2_000 && m.at < until && m.role !== 'user' && m.role !== 'orchestrator'), [msgs, since, until])
   const steps = useMemo(() => stepsOf(mine, w), [mine, w])
@@ -290,14 +304,14 @@ function Steps({ g, folded, working, fallback }: { g: Group; folded: boolean; wo
   const box = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const el = box.current
-    if (el && working) el.scrollTop = el.scrollHeight
-  }, [steps.length, open, working])
+    if (el && live) el.scrollTop = el.scrollHeight
+  }, [steps.length, open, live])
   if (!msgs) return null
   const hidden = earlier ? 0 : Math.max(0, steps.length - SHOWN)
   const list = (
     <div className="rq-steps" ref={box}>
       {hidden > 0 && <button type="button" className="rq-earlier" onClick={() => setEarlier(true)}>{t.earlier(hidden)}</button>}
-      {steps.slice(hidden).map((st, i, all) => <StepLine key={st.id} step={st} live={working && i === all.length - 1} />)}
+      {steps.slice(hidden).map((st, i, all) => <StepLine key={st.id} step={st} live={live && i === all.length - 1} />)}
     </div>
   )
   return (

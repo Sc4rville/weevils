@@ -32,6 +32,19 @@ describe("the thread's emojis", () => {
   })
 })
 
+describe('one state per card', () => {
+  it('a request closed while its session still works on it shows as being worked on; once it stops, or moves on, ✅', () => {
+    const done = { status: 'done' as const, dispatches: [{ session: 'a', at: 10 }] }
+    const working = { sessions: [{ id: 'a', status: 'working' }] } as unknown as Snapshot
+    expect(marksOf([msg('m1', '✅')], [ask('r1', 'm1', done)], working).get('m1')!.emoji).toBe('🛠️')
+    expect(marksOf([msg('m1', '✅')], [ask('r1', 'm1', done)], working).get('m1')!.groups[0]?.reaction).toBe('🛠️')
+    const idle = { sessions: [{ id: 'a', status: 'idle' }] } as unknown as Snapshot
+    expect(marksOf([msg('m1', '✅')], [ask('r1', 'm1', done)], idle).get('m1')!.emoji).toBe('✅')
+    const next = ask('r2', 'm2', { status: 'dispatched', dispatches: [{ session: 'a', at: 20 }] })
+    expect(marksOf([msg('m1', '✅')], [ask('r1', 'm1', done), next], working).get('m1')!.emoji).toBe('✅')
+  })
+})
+
 describe('what a session did, as short lines', () => {
   const ev = (id: string, text: string): Message => ({ id, role: 'event', text, at: 1 })
   const say = (id: string): Message => ({ id, role: 'assistant', text: 'Now the tests.', at: 1 })

@@ -2,6 +2,15 @@
 
 A short summary of what changed after the first working version.
 
+## 2026-11-30
+
+### Install
+- The setup site's VPS step copies `git clone -q --depth 1 https://github.com/Sc4rville/weevils weevils-setup && bash
+  weevils-setup/get/setup.sh <setup id>`: a fresh server has git but no Node.js for npx, and browsers that guard the
+  clipboard (Opera's Paste Protect) block a copied `curl … | bash`. get/setup.sh does what `npx weevils <setup id>`
+  does (the site's install script, downloaded whole, run with the setup id), then the clone is removed. The curl line
+  stays under it, for a server without git.
+
 ## 2026-11-29
 
 ### Install

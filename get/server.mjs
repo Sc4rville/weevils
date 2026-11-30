@@ -54,6 +54,8 @@ export function config(env = process.env) {
     publicCount: env.GET_PUBLIC_COUNT === '1',
     repo: env.GET_REPO || 'https://github.com/Sc4rville/weevils.git',
     /** The public repository the page links to, once GitHub says it is public (the API asked without credentials). */
+    /** The public repository a server's line clones to get in (get/setup.sh), where no Node.js is there for npx. */
+    cloneUrl: (env.GET_CLONE_URL || 'https://github.com/Sc4rville/weevils').replace(/\/$/, ''),
     codeUrl: (env.GET_CODE_URL || 'https://github.com/Sc4rville/weevils').replace(/\/$/, ''),
     githubApi: (env.GET_GITHUB_API || 'https://api.github.com').replace(/\/$/, ''),
     /** A signed git bundle served to the installs this service starts and to their updates (see get/make-bundle.sh). */
@@ -746,9 +748,13 @@ export function createServer(cfg = config(), deps = {}) {
     ...((cfg.npx ?? NPX_PUBLISHED) && { npx: `${cfg.base === 'https://get.scarville.tech' ? '' : `WEEVILS_SITE=${cfg.base} `}npx weevils ${j.sid}` }),
     win: `powershell -c "irm ${cfg.base}/w/${j.sid} | iex"`,
   })
+  // A server's line: a fresh server has git but no Node.js, and browsers that guard the clipboard against « ClickFix »
+  // scams (Opera's Paste Protect) block a copied `curl … | bash`. So it clones the public repository and runs its
+  // get/setup.sh, which does what `npx weevils <sid>` does; the curl line stays under it, for a server without git.
+  const gitLine = (j) => `git clone -q --depth 1 ${cfg.cloneUrl} weevils-setup && ${cfg.base === 'https://get.scarville.tech' ? '' : `WEEVILS_SITE=${cfg.base} `}bash weevils-setup/get/setup.sh ${j.sid}`
   /** What the page needs to start a setup: a computer's commands; a VPS's command to paste on it; the cloud-init of a
    * Hetzner server (the page creates it from the browser, with the person's own token). */
-  const forPage = (j) => (j.kind === 'pc' ? commands(j) : j.kind === 'ssh' ? { command: commands(j).command } : { command: commands(j).command, userData: cloudInit(cfg, j.sid) })
+  const forPage = (j) => (j.kind === 'pc' ? commands(j) : j.kind === 'ssh' ? { command: commands(j).command, git: gitLine(j) } : { command: commands(j).command, userData: cloudInit(cfg, j.sid) })
   const NEEDS_WSL = {
     en: 'weevils runs in Linux, and this Windows has no Linux (WSL) yet. Simplest: go back to the page and pick a server. Or open PowerShell as administrator, type wsl --install, restart the computer, open Ubuntu once, then paste the command again.',
     fr: 'weevils tourne sous Linux, et ce Windows n’a pas encore Linux (WSL). Le plus simple : reviens sur la page et choisis un serveur. Sinon ouvre PowerShell en administrateur, tape wsl --install, redémarre l’ordinateur, ouvre Ubuntu une fois, puis colle à nouveau la commande.',

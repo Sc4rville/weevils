@@ -2,7 +2,7 @@
 // the guards (preview key, SSRF, step allowlist, rate limits). No real network beyond 127.0.0.1.
 // The Mac path, as far as Linux can check it: the script under bash 3.2, the page for a Mac visitor, the Node way of
 // sealing the link. Its branches run for real in get/test-macos.sh (a fake Mac) and get/e2e-mac.mjs (a real one).
-import { execFileSync, spawnSync } from 'node:child_process'
+import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import http from 'node:http'
@@ -723,6 +723,32 @@ describe('the landing', () => {
     expect(buildFlow(page)).toBeTruthy()
     expect(buildFlow(page.replace('function home(notice) {', 'function home2(notice) {'))).toBeNull()
     expect(buildFlow('<p>nothing</p>')).toBeNull()
+  })
+})
+
+describe('a server\'s line', () => {
+  it('clones the public repository and runs get/setup.sh, which fetches the site\'s script whole and runs it with the setup id; curl stays under it', async () => {
+    const job = (await post('/api/job', { kind: 'ssh', pub: pubB64(keyPair().publicKey) })).data
+    expect(job.command).toMatch(new RegExp(`^curl -fsSL \\S+/install\\.sh \\| bash -s ${job.sid}$`))
+    expect(job.git).toMatch(new RegExp(`^git clone -q --depth 1 https://github\\.com/Sc4rville/weevils weevils-setup && WEEVILS_SITE=\\S+ bash weevils-setup/get/setup\\.sh ${job.sid}$`))
+    expect(job.git).not.toMatch(/curl|wget|\| *(ba)?sh/)
+    // The launcher, from a clone named as the line names it: an unknown setup id reaches the site's own script,
+    // which says the link expired (nothing installed), and the clone is gone.
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wv-setup-'))
+    fs.mkdirSync(path.join(dir, 'weevils-setup', 'get'), { recursive: true })
+    fs.copyFileSync(path.join(here, 'setup.sh'), path.join(dir, 'weevils-setup', 'get', 'setup.sh'))
+    // Not spawnSync: this same process serves the site the script fetches.
+    const r = await new Promise<{ status: number | null; stderr: string }>((resolve) => {
+      const c = spawn('bash', ['weevils-setup/get/setup.sh', 'aaaaaaaaaa'], { cwd: dir, env: { ...process.env, WEEVILS_SITE: base } })
+      let stderr = ''
+      c.stderr.on('data', (d) => (stderr += d))
+      c.on('close', (status) => resolve({ status, stderr }))
+    })
+    expect(r.status).toBe(1)
+    expect(r.stderr).toContain('this setup link has expired')
+    expect(fs.existsSync(path.join(dir, 'weevils-setup'))).toBe(false)
+    expect(spawnSync('bash', [path.join(here, 'setup.sh'), 'not-an-id'], { encoding: 'utf8' }).stderr).toContain('usage')
+    fs.rmSync(dir, { recursive: true, force: true })
   })
 })
 

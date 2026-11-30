@@ -234,7 +234,7 @@ const W = FR ? {
   pcRead: 'Lire le script', pcSec: 'Notes de sécurité',
   macNote: 'Sur un Mac, le terminal est l’app Terminal. Elle peut demander une fois le mot de passe du Mac (rien ne s’affiche quand tu le tapes).',
   winNote: 'Sous Windows, colle-la dans PowerShell : weevils s’installe dans Ubuntu (WSL). Un VPS reste le plus simple.',
-  onWindows: 'Sous Windows (PowerShell) :', noNode: 'Pas de Node.js sur cet ordinateur (un Mac tout neuf, par exemple) ? Celle-ci fait exactement la même chose :',
+  onWindows: 'Sous Windows (PowerShell) :', noNode: 'Pas de Node.js sur cet ordinateur (un Mac tout neuf, par exemple) ? Celle-ci fait exactement la même chose :', noGit: 'Pas de git sur ce serveur ? Celle-ci fait exactement la même chose :',
   hzTitle: 'Un serveur rien qu’à toi, chez Hetzner',
   hz1: 'Crée un compte Hetzner, avec un moyen de paiement. Ils vérifient ton identité (une photo de ta pièce d’identité et un selfie), puis valident le compte à la main : reviens ici une fois qu’il l’est.',
   hz1b: 'Créer mon compte Hetzner',
@@ -331,7 +331,7 @@ const W = FR ? {
   pcRead: 'Read the script', pcSec: 'Security notes',
   macNote: 'On a Mac, the terminal is the Terminal app. It may ask for your Mac password once (nothing shows while you type).',
   winNote: 'On Windows, paste it in PowerShell: weevils installs in Ubuntu (WSL). A VPS is still the simplest.',
-  onWindows: 'On Windows (PowerShell):', noNode: 'No Node.js on this computer (a brand-new Mac, say)? This one does exactly the same:',
+  onWindows: 'On Windows (PowerShell):', noNode: 'No Node.js on this computer (a brand-new Mac, say)? This one does exactly the same:', noGit: 'No git on this server? This one does exactly the same:',
   hzTitle: 'A server of your own, at Hetzner',
   hz1: 'Create a Hetzner account, with a payment method. They check your ID (a photo of it and a selfie), then approve the account by hand: come back here once it’s approved.',
   hz1b: 'Create my Hetzner account',
@@ -584,7 +584,7 @@ async function newJob(kind) {
   const view = await viewOf(secret)
   const j = await api('/api/job', { kind, lang: FR ? 'fr' : 'en', pub, tz: TZ, view, wrapped: await wrapKey(secret, jwk) })
   // A service from before resume links picks its own token: then this browser is the only way back.
-  return keep({ sid: j.sid, view: j.view, secret: j.view === view ? secret : '', kind, jwk, command: j.command || '', npx: j.npx || '', win: j.win || '', userData: j.userData || '', at: Date.now() })
+  return keep({ sid: j.sid, view: j.view, secret: j.view === view ? secret : '', kind, jwk, command: j.command || '', npx: j.npx || '', win: j.win || '', git: j.git || '', userData: j.userData || '', at: Date.now() })
 }
 /** A resume link: this browser's copy when it has it, else the setup and its sealed key from the service. */
 async function restore(ref) {
@@ -594,7 +594,7 @@ async function restore(ref) {
   const st = await api('/api/status', { sid: ref.sid, view, full: true })
   let jwk = null
   try { if (st.wrapped) jwk = await unwrapKey(ref.secret, st.wrapped) } catch {}
-  return keep({ sid: ref.sid, view, secret: ref.secret, kind: st.kind, jwk, command: st.command || '', npx: st.npx || '', win: st.win || '', userData: st.userData || '', at: st.created || Date.now() })
+  return keep({ sid: ref.sid, view, secret: ref.secret, kind: st.kind, jwk, command: st.command || '', npx: st.npx || '', win: st.win || '', git: st.git || '', userData: st.userData || '', at: st.created || Date.now() })
 }
 async function unseal(job, sealed) {
   const key = await crypto.subtle.importKey('jwk', job.jwk, { name: 'RSA-OAEP', hash: 'SHA-256' }, false, ['decrypt'])
@@ -955,23 +955,35 @@ function provider(kind, given, lastError, reopened) {
  * follows the install as soon as the command starts. */
 function cmdBox(jobP, err) {
   let job = null
+  // A server: the git line first (no browser flags it when copied, unlike curl … | bash); the curl line under it, for
+  // a server without git. A setup from before the git line: the curl line alone.
   const code = h('code', {}, '…')
   const copy = h('button', { type: 'button' }, W.copy)
-  copy.onclick = async () => {
+  const plain = h('code', {}, '')
+  const plainCopy = h('button', { type: 'button' }, W.copy)
+  const noGit = h('div', { hidden: true }, h('p', { class: 'note' }, W.noGit), h('div', { class: 'cmd alt' }, plain, plainCopy))
+  const copyOf = (btn, el) => async () => {
     if (!job?.command) return
-    try { await navigator.clipboard.writeText(code.textContent) } catch { getSelection().selectAllChildren(code) }
-    copy.textContent = W.copied
-    copy.classList.add('ok')
+    try { await navigator.clipboard.writeText(el.textContent) } catch { getSelection().selectAllChildren(el) }
+    btn.textContent = W.copied
+    btn.classList.add('ok')
     navigator.vibrate?.(8)
-    setTimeout(() => { copy.textContent = W.copy; copy.classList.remove('ok') }, 1600)
+    setTimeout(() => { btn.textContent = W.copy; btn.classList.remove('ok') }, 1600)
   }
+  copy.onclick = copyOf(copy, code)
+  plainCopy.onclick = copyOf(plainCopy, plain)
   jobP.then(async (j) => {
     job = j
-    if (!j.command) j.command = (await api('/api/status', { sid: j.sid, view: j.view, full: true })).command || ''
-    code.textContent = j.command || '…'
+    if (!j.command) {
+      const st = await api('/api/status', { sid: j.sid, view: j.view, full: true })
+      j.command = st.command || ''
+      j.git = st.git || ''
+    }
+    code.textContent = j.git || j.command || '…'
+    if (j.git) (plain.textContent = j.command), (noGit.hidden = false)
     if (!j.started) watch(j, () => progress(j, { push: true }))
   }).catch((e) => showErr(err, e.message))
-  return h('div', { class: 'cmd' }, code, copy)
+  return h('div', {}, h('div', { class: 'cmd' }, code, copy), noGit)
 }
 
 // --- (b) your VPS: the same one-line command as a computer, pasted in the server's own terminal. Nothing secret is

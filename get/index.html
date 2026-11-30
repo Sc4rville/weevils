@@ -90,12 +90,15 @@
   .qr img, .qr svg { width: min(280px, 80vw); height: auto; background: #fff; padding: 10px; border: 2px solid #000; border-radius: 0; }
   .note { font-size: 14px; line-height: 1.4; opacity: .8; margin-top: 12px; }
   .note code { overflow-wrap: anywhere; }
-  /* What the line does: four short lines under the command, the rest in a fold that opens in place. */
-  .what { margin-top: 16px; }
-  .what-title { font-weight: 800; font-size: 16px; margin: 0 0 4px; }
-  .what ul { margin: 0; padding-left: 20px; } .what li { font-size: 15px; line-height: 1.4; margin: 4px 0; }
-  .what details { margin-top: 8px; } .what summary { cursor: pointer; font-size: 15px; font-weight: 700; padding: 6px 0; }
-  .what details li { font-size: 14px; opacity: .85; }
+  /* The install step: one hint, the line with its Copy, then quiet folds (other ways, what it does). */
+  .hint { opacity: .8; }
+  a.agent { display: inline-block; margin-top: 12px; font-weight: 800; text-decoration: underline; cursor: pointer; }
+  .wait { display: flex; align-items: center; gap: 8px; margin-top: 14px; font-size: 15px; opacity: .8; }
+  .wait i { width: 9px; height: 9px; background: currentColor; animation: blink 1.2s step-end infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+  .folds { margin-top: 18px; }
+  .fold summary { cursor: pointer; font-size: 15px; font-weight: 700; padding: 6px 0; opacity: .75; }
+  .fold ul { margin: 4px 0; padding-left: 20px; } .fold li { font-size: 15px; line-height: 1.4; margin: 4px 0; }
   /* The fine print ends the page on the chat's white, quiet, no panel of its own. */
   footer.band { background: #fff; color: #000; padding-top: 8px; padding-bottom: calc(28px + env(safe-area-inset-bottom, 0px)); }
   footer p { font-size: 13px; line-height: 1.45; opacity: .55; margin: 6px 0; }
@@ -220,21 +223,17 @@ const W = FR ? {
   reply: 'weevils tourne sur tes propres abonnements ou clés API, autant que tu veux. Pour commencer, choisis une première machine pour tes agents (tu pourras en ajouter d’autres ensuite) :',
   homes: { here: ['Sur mon PC', 'Une ligne à coller sur ton PC, copiée en un geste. Prêt en 2 minutes, gratuit.'], mac: ['Sur mon Mac', 'Une ligne à coller sur ton Mac, copiée en un geste. Prêt en 2 minutes, gratuit.'], pc: ['Sur mon PC', 'Une ligne à coller sur ton PC ou ton Mac. Prêt en 2 minutes, gratuit.'], vps: ['Sur mon VPS', 'Une ligne à coller sur ton VPS.'], new: ['Crée-moi un VPS', 'Chez Hetzner, facturé à l’heure. Tes agents bossent même PC éteint.'] },
   pcOnly: 'Bon à savoir : avec ton PC seul, tes agents ne travaillent *que quand il est allumé*. Un VPS les fait bosser même PC éteint.',
-  thisPc: 'Colle ça sur ton PC', thisPcMac: 'Colle ça sur ton Mac', thisPcSub: 'Ouvre un terminal, colle la ligne, appuie sur Entrée (ou donne-la à ton assistant IA). Ensuite, un QR code ouvre weevils sur ton téléphone.',
-  // What the line does, said before it is pasted: four lines, the script to read, everything removed in one line; the
-  // rest folded. True of the npx line as of the curl one (npx downloads the same script).
-  whatTitle: 'Ce que fait cette ligne, en clair',
-  whatPc: ['Elle range weevils dans un seul dossier, ~/weevils, et ajoute ce qui manque (git, tmux, Node.js, Claude Code).', 'Elle lance un petit service en fond, et donne à ton téléphone une adresse HTTPS stable vers lui, protégée par ton code d’accès.', 'Elle ne fouille pas tes fichiers, et rien de toi n’est gardé chez nous : la page suit juste l’avancement, et le relais qui relie ton téléphone ne note rien.', 'Pas de mot de passe surprise : s’il en faut un pour un outil système, elle te montre la commande avant.'],
-  whatVps: ['Elle range weevils dans un seul dossier, ~/weevils, et ajoute ce qui manque (git, tmux, Node.js, Claude Code).', 'Elle lance un petit service en fond, et une adresse HTTPS pour ton téléphone, protégée par ton code d’accès.', 'Elle ne fouille pas tes fichiers, et rien de toi ne part chez nous : juste où en est l’installation, pour que cette page suive.', 'Aucun mot de passe ne quitte ton serveur, et tout ce qu’elle fait est noté dans ~/weevils-install.log.'],
-  undo: 'Tout retirer en une ligne :', more: 'Voir le détail',
-  morePc: ['Le code est signé : la ligne vérifie la signature avant de lancer quoi que ce soit.', 'Sur Debian et Ubuntu, les outils manquants sont déballés dans ton dossier perso, sans mot de passe. Node.js (version officielle, vérifiée) y va aussi ; Claude Code vient de l’installateur d’Anthropic.', 'Ton adresse (ton-nom.tryweevils.scarville.tech) passe par le relais weevils : cet ordinateur répond alors depuis Internet, derrière ton code d’accès. Comme tout proxy HTTPS, le relais déchiffre ce qu’il transmet, sans rien en garder. Pour t’en passer, ajoute --no-link à la fin de la ligne : Tailscale (un réseau privé entre tes appareils) pourra relier ton téléphone plus tard.'],
-  moreVps: ['Le code est signé : la ligne vérifie la signature avant de lancer quoi que ce soit.', 'Node.js (version officielle, vérifiée) et les outils manquants viennent des sources officielles ; Claude Code vient de l’installateur d’Anthropic. L’adresse HTTPS passe par Caddy, sur ce serveur.'],
-  moreAll: ['Tes agents tournent sur cette machine, en ton nom, en autonomie par défaut : dans l’app, tu peux leur demander de valider avant d’agir, pour tout ou pour une seule session.', 'weevils lit tes conversations Claude Code et Codex pour te les montrer dans l’app ; elles restent chez toi.', 'weevils se met à jour tout seul, avec des versions signées (ça se coupe dans les réglages).'],
-  moreNpx: 'La ligne npx télécharge ce même script et le lance avec bash, rien de plus.',
   pcRead: 'Lire le script', pcSec: 'Notes de sécurité',
-  macNote: 'Sur un Mac, le terminal est l’app Terminal. Elle peut demander une fois le mot de passe du Mac (rien ne s’affiche quand tu le tapes).',
-  winNote: 'Sous Windows, colle-la dans PowerShell : weevils s’installe dans Ubuntu (WSL). Un VPS reste le plus simple.',
-  onWindows: 'Sous Windows (PowerShell) :', noNode: 'Pas de Node.js sur cet ordinateur (un Mac tout neuf, par exemple) ? Celle-ci fait exactement la même chose :', noGit: 'Pas de git sur ce serveur ? Celle-ci fait exactement la même chose :',
+  // The install step, one focal point: its title, one short hint, the line, then two quiet folds.
+  inMac: 'Installe weevils sur ton Mac', inPc: 'Installe weevils sur ton PC', inComputer: 'Installe weevils sur ton ordinateur', inVps: 'Installe weevils sur ton serveur',
+  hintPc: 'Colle-la dans un terminal, ou donne-la à Claude Code ou Codex.',
+  hintVps: 'Colle-la sur ton serveur, connecté en SSH.',
+  openClaude: 'Ouvrir dans Claude Code', askClaude: (line) => `Installe weevils sur cet ordinateur : lance cette ligne dans un terminal et dis-moi quand c’est fini.\n\n${line}`,
+  waitRun: 'En attente de la ligne', otherWays: 'Autres façons', whatAsk: 'Que fait cette ligne ?',
+  wayNoNode: 'Sans Node.js', wayNode: 'Avec Node.js', wayWin: 'Windows (PowerShell)', wayNoGit: 'Sans git',
+  whatShortPc: ['Installe weevils dans ~/weevils, avec ce qu’il lui faut.', 'Lance un petit service que ton téléphone rejoint, tant que l’ordinateur est allumé.', 'Tes fichiers restent chez toi : rien n’est gardé de notre côté.'],
+  whatShortVps: ['Installe weevils dans ~/weevils, avec ce qu’il lui faut.', 'Lance un petit service, avec une adresse HTTPS pour ton téléphone.', 'Tes fichiers restent chez toi : rien n’est gardé de notre côté.'],
+  removeAll: 'Tout retirer :',
   hzTitle: 'Un serveur rien qu’à toi, chez Hetzner',
   hz1: 'Crée un compte Hetzner, avec un moyen de paiement. Ils vérifient ton identité (une photo de ta pièce d’identité et un selfie), puis valident le compte à la main : reviens ici une fois qu’il l’est.',
   hz1b: 'Créer mon compte Hetzner',
@@ -257,12 +256,7 @@ const W = FR ? {
   createHourly: 'Créer mon serveur · facturé à l’heure',
   createFor: (p) => `Créer mon serveur (${p})`,
   create: 'Créer mon serveur',
-  vpsTitle: 'Colle ça sur ton VPS', vpsCmd: 'Connecte-toi à ton VPS (SSH, en root ou avec sudo ; Ubuntu ou Debian, de préférence tout neuf) et colle cette ligne :',
-  vpsWait: 'Cette page suit l’installation dès que la commande démarre. Aucun mot de passe ne quitte ton serveur.',
-  pcTitle: 'Colle ça sur ton PC', pcIntro: 'Sur ton PC ou ton Mac, ouvre un terminal, colle cette ligne et appuie sur Entrée :',
-  pcPhone: 'Envoie-la-toi pour la coller là-bas :', share: 'M’envoyer la commande', copy: 'Copier', copied: 'Copié ✓',
-  pcWait: 'Cette page suit l’installation dès que la commande démarre.',
-  pcLimit: 'Ton téléphone joindra l’ordinateur tant qu’il est allumé. Pour un lien permanent, weevboss te proposera un VPS ou Tailscale.',
+  share: 'M’envoyer la commande', copy: 'Copier', copied: 'Copié ✓',
   progTitle: 'Installation de weevils', progNote: 'Compte 3 à 8 minutes. Tu peux fermer cette page : l’installation continue sur ta machine, et rouvrir ce lien te ramène ici.',
   asPc: 'Cette machine est un ordinateur, pas un serveur : weevils s’y installe comme sur un ordinateur, avec son propre lien sécurisé, et ton téléphone le joint tant que l’ordinateur est allumé.',
   s_created_hetzner: 'Serveur créé', s_created_ssh: 'Connecté à ton serveur', s_created_pc: 'Commande lancée',
@@ -319,19 +313,16 @@ const W = FR ? {
   reply: 'weevils runs on your own subscriptions or API keys, as many as you like. To start, pick a first machine for your agents (you can add others later):',
   homes: { here: ['On my PC', 'One line to paste on your PC, copied in one tap. Ready in 2 minutes, free.'], mac: ['On my Mac', 'One line to paste on your Mac, copied in one tap. Ready in 2 minutes, free.'], pc: ['On my PC', 'One line to paste on your PC or Mac. Ready in 2 minutes, free.'], vps: ['On my VPS', 'One line to paste on your VPS.'], new: ['Create a VPS for me', 'At Hetzner, billed by the hour. Your agents keep working with your PC off.'] },
   pcOnly: 'Good to know: with your PC alone, your agents work *only while it’s on*. A VPS keeps them working with your PC off.',
-  thisPc: 'Paste this on your PC', thisPcMac: 'Paste this on your Mac', thisPcSub: 'Open a terminal, paste the line, press Enter (or give it to your AI assistant). Then a QR code opens weevils on your phone.',
-  whatTitle: 'What this line does, plainly',
-  whatPc: ['It puts weevils in one folder, ~/weevils, and adds what’s missing (git, tmux, Node.js, Claude Code).', 'It starts a small background service, and gives your phone a stable HTTPS address to it, behind your access code.', 'It doesn’t dig through your files, and nothing of yours is kept on our side: the page only follows the progress, and the relay that links your phone logs nothing.', 'No surprise password: if a system tool needs one, it shows you the command first.'],
-  whatVps: ['It puts weevils in one folder, ~/weevils, and adds what’s missing (git, tmux, Node.js, Claude Code).', 'It starts a small background service, and an HTTPS address for your phone, behind your access code.', 'It doesn’t dig through your files, and nothing of yours goes to us: only how far the install is, so this page can follow.', 'No password leaves your server, and everything it does is written to ~/weevils-install.log.'],
-  undo: 'Remove everything in one line:', more: 'See the details',
-  morePc: ['The code is signed: the line checks the signature before it runs anything.', 'On Debian and Ubuntu, missing tools are unpacked in your home folder, no password. Node.js (the official build, checked) goes there too; Claude Code comes from Anthropic’s installer.', 'Your address (your-name.tryweevils.scarville.tech) goes through the weevils relay: this computer then answers from the Internet, behind your access code. Like any HTTPS proxy, the relay decrypts what it passes on, and keeps none of it. To skip it, add --no-link at the end of the line: Tailscale (a private network between your devices) can link your phone later.'],
-  moreVps: ['The code is signed: the line checks the signature before it runs anything.', 'Node.js (the official build, checked) and missing tools come from their official sources; Claude Code comes from Anthropic’s installer. The HTTPS address goes through Caddy, on this server.'],
-  moreAll: ['Your agents run on this machine, as you, on their own by default: in the app, you can have them check with you before acting, for everything or for one session.', 'weevils reads your Claude Code and Codex conversations to show them in the app; they stay with you.', 'weevils keeps itself up to date with signed versions (you can turn that off in the settings).'],
-  moreNpx: 'The npx line downloads this same script and runs it with bash, nothing more.',
   pcRead: 'Read the script', pcSec: 'Security notes',
-  macNote: 'On a Mac, the terminal is the Terminal app. It may ask for your Mac password once (nothing shows while you type).',
-  winNote: 'On Windows, paste it in PowerShell: weevils installs in Ubuntu (WSL). A VPS is still the simplest.',
-  onWindows: 'On Windows (PowerShell):', noNode: 'No Node.js on this computer (a brand-new Mac, say)? This one does exactly the same:', noGit: 'No git on this server? This one does exactly the same:',
+  inMac: 'Install weevils on your Mac', inPc: 'Install weevils on your PC', inComputer: 'Install weevils on your computer', inVps: 'Install weevils on your server',
+  hintPc: 'Paste it in a terminal, or give it to Claude Code or Codex.',
+  hintVps: 'Paste it on your server, logged in over SSH.',
+  openClaude: 'Open in Claude Code', askClaude: (line) => `Install weevils on this computer: run this line in a terminal and tell me when it is done.\n\n${line}`,
+  waitRun: 'Waiting for the line to run', otherWays: 'Other ways', whatAsk: 'What does this do?',
+  wayNoNode: 'Without Node.js', wayNode: 'With Node.js', wayWin: 'Windows (PowerShell)', wayNoGit: 'Without git',
+  whatShortPc: ['Installs weevils in ~/weevils, with what it needs.', 'Runs a small service your phone connects to, while the computer is on.', 'Your files stay yours: nothing is kept on our side.'],
+  whatShortVps: ['Installs weevils in ~/weevils, with what it needs.', 'Runs a small service, with an HTTPS address for your phone.', 'Your files stay yours: nothing is kept on our side.'],
+  removeAll: 'Remove it all:',
   hzTitle: 'A server of your own, at Hetzner',
   hz1: 'Create a Hetzner account, with a payment method. They check your ID (a photo of it and a selfie), then approve the account by hand: come back here once it’s approved.',
   hz1b: 'Create my Hetzner account',
@@ -354,12 +345,7 @@ const W = FR ? {
   createHourly: 'Create my server · billed by the hour',
   createFor: (p) => `Create my server (${p})`,
   create: 'Create my server',
-  vpsTitle: 'Paste this on your VPS', vpsCmd: 'Log in to your VPS (SSH, as root or with sudo; Ubuntu or Debian, ideally brand new) and paste this line:',
-  vpsWait: 'This page follows the install as soon as the command starts. No password leaves your server.',
-  pcTitle: 'Paste this on your PC', pcIntro: 'On your PC or Mac, open a terminal, paste this line and press Enter:',
-  pcPhone: 'Send it to yourself to paste it there:', share: 'Send me the command', copy: 'Copy', copied: 'Copied ✓',
-  pcWait: 'This page follows the install as soon as the command starts.',
-  pcLimit: 'Your phone reaches the computer while it’s on. For a permanent link, weevboss will offer a VPS or Tailscale.',
+  share: 'Send me the command', copy: 'Copy', copied: 'Copied ✓',
   progTitle: 'Installing weevils', progNote: 'Takes 3 to 8 minutes. You can close this page: the install keeps going on your machine, and opening this link again brings you back here.',
   asPc: 'This machine is a computer, not a server: weevils installs there as on a computer, with its own secure link, and your phone reaches it while the computer is on.',
   s_created_hetzner: 'Server created', s_created_ssh: 'Connected to your server', s_created_pc: 'Command started',
@@ -765,8 +751,7 @@ function home(notice) {
 /** This computer, picked from the conversation: its command right here, copied in one tap. */
 function pcHere() {
   step('computer')
-  const note = os === 'windows' ? W.winNote : os === 'mac' ? W.macNote : ''
-  show(band('b3', h('h2', {}, os === 'mac' ? W.thisPcMac : W.thisPc), h('p', {}, W.thisPcSub), note ? h('p', { class: 'small' }, note) : null, pcBox(true)))
+  show(band('b3', h('h2', {}, pcTitle()), h('p', { class: 'hint' }, W.hintPc), pcBox(true)))
   setBack(() => toStart())
 }
 
@@ -953,111 +938,98 @@ function provider(kind, given, lastError, reopened) {
 
 /** A setup's one-line command, to paste in a terminal on the machine (no secret leaves it), with Copy. The page
  * follows the install as soon as the command starts. */
-function cmdBox(jobP, err) {
-  let job = null
-  // A server: the git line first (no browser flags it when copied, unlike curl … | bash); the curl line under it, for
-  // a server without git. A setup from before the git line: the curl line alone.
-  const code = h('code', {}, '…')
-  const copy = h('button', { type: 'button' }, W.copy)
-  const plain = h('code', {}, '')
-  const plainCopy = h('button', { type: 'button' }, W.copy)
-  const noGit = h('div', { hidden: true }, h('p', { class: 'note' }, W.noGit), h('div', { class: 'cmd alt' }, plain, plainCopy))
-  const copyOf = (btn, el) => async () => {
-    if (!job?.command) return
+// --- the install step, for a computer and for a server: one title, one short hint, the line for this system with one
+// Copy (and, on a computer, « Open in Claude Code »: its claude-cli:// link opens it with the line as a prompt, sent only
+// when the person presses Enter), a live « waiting » line, then two quiet folds: other ways, and what the line does.
+// The pattern of Bun's, Claude Code's and Ollama's install pages: never a wall of commands.
+function lineCopy(get, onCopy) {
+  const btn = h('button', { type: 'button' }, W.copy)
+  btn.onclick = async () => {
+    const el = get()
+    if (!el || !el.textContent || el.textContent === '…') return
+    onCopy?.()
     try { await navigator.clipboard.writeText(el.textContent) } catch { getSelection().selectAllChildren(el) }
     btn.textContent = W.copied
     btn.classList.add('ok')
     navigator.vibrate?.(8)
     setTimeout(() => { btn.textContent = W.copy; btn.classList.remove('ok') }, 1600)
   }
-  copy.onclick = copyOf(copy, code)
-  plainCopy.onclick = copyOf(plainCopy, plain)
+  return btn
+}
+const lineBox = (code, onCopy, alt) => h('div', { class: alt ? 'cmd alt' : 'cmd' }, code, lineCopy(() => code, onCopy))
+/** The install step's body: kind 'pc' or 'ssh'; jobP gives the job (its lines). */
+function installBox(kind, jobP, err, { here, onCopy } = {}) {
+  const code = h('code', {}, '…')
+  const agent = h('a', { class: 'agent', hidden: true }, W.openClaude, ' →')
+  const ways = h('div', { class: 'ways' })
+  const other = h('details', { class: 'fold', hidden: true }, h('summary', {}, W.otherWays), ways)
+  const li = (t) => h('li', {}, t)
+  const what = h('details', { class: 'fold' }, h('summary', {}, W.whatAsk),
+    h('ul', {}, (kind === 'pc' ? W.whatShortPc : W.whatShortVps).map(li)),
+    h('p', { class: 'note' }, h('a', { href: '/install.sh', target: '_blank', rel: 'noopener' }, W.pcRead), ' · ', h('a', { href: '/security', target: '_blank', rel: 'noopener' }, W.pcSec)),
+    h('p', { class: 'note' }, W.removeAll, ' ', h('code', {}, UNDO)))
+  const wait = h('p', { class: 'wait' }, h('i', {}, ''), W.waitRun)
+  const box = h('div', { class: 'install' }, lineBox(code, onCopy), agent, wait, err, h('div', { class: 'folds' }, other, what))
+  agent.onclick = () => onCopy?.()
   jobP.then(async (j) => {
-    job = j
     if (!j.command) {
       const st = await api('/api/status', { sid: j.sid, view: j.view, full: true })
       j.command = st.command || ''
       j.git = st.git || ''
     }
-    code.textContent = j.git || j.command || '…'
-    if (j.git) (plain.textContent = j.command), (noGit.hidden = false)
+    // The line for this system first; every other one behind « Other ways ».
+    let main = j.command
+    const alts = []
+    if (kind === 'ssh') {
+      if (j.git) (main = j.git), alts.push([W.wayNoGit, j.command])
+    } else if (os === 'windows' && j.win) {
+      main = j.win
+      if (j.npx) alts.push([W.wayNode, j.npx])
+    } else {
+      if (j.npx) (main = j.npx), alts.push([W.wayNoNode, j.command])
+      if (j.win) alts.push([W.wayWin, j.win])
+    }
+    code.textContent = main
+    ways.replaceChildren(...alts.map(([label, line]) => h('div', {}, h('p', { class: 'note' }, label), lineBox(h('code', {}, line), onCopy, true))))
+    other.hidden = !alts.length
+    if (kind === 'pc' && os !== 'phone') (agent.href = `claude-cli://open?q=${encodeURIComponent(W.askClaude(main))}`), (agent.hidden = false)
     if (!j.started) watch(j, () => progress(j, { push: true }))
   }).catch((e) => showErr(err, e.message))
-  return h('div', {}, h('div', { class: 'cmd' }, code, copy), noGit)
+  return box
 }
 
-// --- (b) your VPS: the same one-line command as a computer, pasted in the server's own terminal. Nothing secret is
-// ever typed on this page.
+// --- (b) your VPS: one line, pasted in the server's own terminal. Nothing secret is ever typed on this page.
 function ssh(given, reopened) {
   if (!given && !reopened) hit('chose', 'ssh')
   if (!given || reopened) step('vps')
   const err = errBox()
-  show(band('b2', h('h2', {}, W.vpsTitle), h('p', {}, W.vpsCmd), cmdBox(given ? Promise.resolve(given) : newJob('ssh'), err), whatBox('vps'), h('p', { class: 'note' }, W.vpsWait), err))
+  show(band('b2', h('h2', {}, W.inVps), h('p', { class: 'hint' }, W.hintVps), installBox('ssh', given ? Promise.resolve(given) : newJob('ssh'), err)))
   setBack(() => toStart())
 }
 
-// What the line does, before it is pasted: the four lines, the script to read, the one line that removes it all, and the
-// rest folded (a computer, kind 'pc'; a server, 'vps'). npxNote: the fold's npx line, shown once the page has one.
+// The one line that removes everything, in « What does this do? ».
 const UNDO = '~/weevils/install.sh --uninstall --purge && rm -rf ~/weevils'
-function whatBox(kind) {
-  const li = (t) => h('li', {}, t)
-  const npxNote = h('li', { hidden: true }, W.moreNpx)
-  const box = h('div', { class: 'what' },
-    h('p', { class: 'what-title' }, W.whatTitle),
-    h('ul', {}, (kind === 'pc' ? W.whatPc : W.whatVps).map(li)),
-    h('p', { class: 'note' }, h('a', { href: '/install.sh', target: '_blank', rel: 'noopener' }, W.pcRead), ' · ', W.undo, ' ', h('code', {}, UNDO)),
-    h('details', {}, h('summary', {}, W.more),
-      h('ul', {}, [...(kind === 'pc' ? W.morePc : W.moreVps), ...W.moreAll].map(li), npxNote),
-      h('p', { class: 'note' }, h('a', { href: '/security', target: '_blank', rel: 'noopener' }, W.pcSec))))
-  box.npx = () => { npxNote.hidden = false }
-  return box
-}
 
 // --- (c) a computer
 function pcBox(here) {
   const err = errBox()
-  const code = h('code', {}, '…')
-  const copy = h('button', { type: 'button' }, W.copy)
-  const winLine = h('p', { class: 'note' })
-  // npx's line first; under it, the curl line it stands for, for a computer without Node.js (a brand-new Mac).
-  const plain = h('code', {}, '')
-  const plainCopy = h('button', { type: 'button' }, W.copy)
-  const noNode = h('div', { hidden: true }, h('p', { class: 'note' }, W.noNode), h('div', { class: 'cmd alt' }, plain, plainCopy))
-  const what = whatBox('pc')
-  const box = h('div', {}, h('div', { class: 'cmd' }, code, copy), noNode, winLine, err, what)
   let job
-  ;(async () => {
-    try {
-      const s = savedJob()
-      job = s && s.kind === 'pc' && s.command ? s : await newJob('pc')
-      // Windows: its own command (PowerShell, which hands the install to Ubuntu in WSL); a phone shows both.
-      code.textContent = os === 'windows' && job.win ? job.win : job.npx || job.command
-      if (os !== 'windows' && job.npx) (plain.textContent = job.command), (noNode.hidden = false), what.npx()
-      if (os === 'phone' && job.win) winLine.replaceChildren(W.onWindows, ' ', h('code', {}, job.win))
-      // Back here from its install: the same command, no jump forward (the install stays one step ahead).
-      if (!job.started) watch(job, () => progress(job, { push: true }))
-    } catch (e) { showErr(err, e.message) }
+  const jobP = (async () => {
+    const s = savedJob()
+    job = s && s.kind === 'pc' && s.command ? s : await newJob('pc')
+    return job
   })()
   let chose = !here
-  const copyOf = (btn, el) => async () => {
-    if (!job) return
-    if (!chose) (chose = true), hit('chose', 'pc')
-    try { await navigator.clipboard.writeText(el.textContent) } catch { getSelection().selectAllChildren(el) }
-    btn.textContent = W.copied
-    btn.classList.add('ok')
-    navigator.vibrate?.(8)
-    setTimeout(() => { btn.textContent = W.copy; btn.classList.remove('ok') }, 1600)
-  }
-  copy.onclick = copyOf(copy, code)
-  plainCopy.onclick = copyOf(plainCopy, plain)
-  if (!here && navigator.share) box.append(h('button', { class: 'btn light', onclick: () => job && navigator.share({ text: code.textContent }).catch(() => {}) }, W.share))
-  box.append(h('p', { class: 'note' }, W.pcWait), h('p', { class: 'note' }, W.pcLimit))
+  const box = installBox('pc', jobP, err, { here, onCopy: () => { if (!chose) (chose = true), hit('chose', 'pc') } })
+  // A phone: the line goes to the computer, by the phone's own share sheet.
+  if (!here && os === 'phone' && navigator.share) box.append(h('button', { class: 'btn light', onclick: () => job && navigator.share({ text: job.npx || job.command }).catch(() => {}) }, W.share))
   return box
 }
+const pcTitle = () => (os === 'mac' ? W.inMac : os === 'windows' ? W.inPc : W.inComputer)
 function pc(reopened) {
   if (!reopened) hit('chose', 'pc')
   step('computer')
-  show(band('b3', h('h2', {}, W.pcTitle), h('p', {}, W.pcIntro), pcBox(false)))
+  show(band('b3', h('h2', {}, pcTitle()), h('p', { class: 'hint' }, W.hintPc), pcBox(false)))
   setBack(() => toStart())
 }
 

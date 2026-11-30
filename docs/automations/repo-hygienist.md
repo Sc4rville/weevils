@@ -83,11 +83,15 @@ or "fix" a secret yourself, and never touch personal configuration outside the s
 
 ### 2c. Copies of this repository
 
-Each bare mirror in `~/projects/.mirrors/*.git` is a copy of this repository kept elsewhere (none today; each
-is refreshed every 6 h outside your sandbox). Compare its `main` tree with the
-shared selection of `main` from 2b: files only on one side, files that differ, and how many canonical commits it
-lags (its last commit message names the source revision). Run 2b's trace search on the copy too. **Report only**:
-the decision of 2026-11-12 (the owner's decision log, outside the repository) stops syncing copies without an explicit go.
+The copies to compare are the ones the owner granted: each `HYGIENE_COPY: <ref> read-only (…)` line of your brief
+(added by the entrypoint from the automation's own manifest, `access.read`) names a local ref of this repository's
+Git folder, for example a private twin fetched outside the sandbox; plus each bare mirror in `~/projects/.mirrors/*.git`,
+if any. Read them **only** with `git log`, `show`, `ls-tree`, `diff` and `cat-file`: never push to a copy, fetch into
+it, delete or move one of its refs, or change anything on it. Compare its tree with the shared selection of `main`
+from 2b: files only on one side, files that differ, and how far it lags (the date of its last commit; when that ref
+is older than a week, say so). Run 2b's trace search on the copy too. **Report only**: the decision of 2026-11-12
+(the owner's decision log, outside the repository) stops syncing copies without an explicit go. No line and no
+mirror: say the copy check had nothing to compare.
 
 ## 3. Triage
 

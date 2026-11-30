@@ -16,7 +16,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import type { MemoryItem } from '../../shared/api.ts'
 import { api } from '../api'
 import { useApp } from './app-context'
-import { AskPanel, AskVoice, useAsk, type Ask } from './ask'
+import { AskPanel, useAsk, type Ask } from './ask'
 import { Collapse, spring } from './bits'
 import { Shell } from './shell'
 import { getLang, useT } from '../i18n'
@@ -329,7 +329,7 @@ export function MemoryPage() {
       .catch((e) => setNote({ at: id, text: (e as Error).message }))
 
   return (
-    <Shell slot={colors.__foot ?? 'p3'} kicker="weevils" title={t.title} meta={list ? (list.length ? t.count(list.length) : t.empty) : '…'} dock={<AskVoice a={a} />}>
+    <Shell slot={colors.__foot ?? 'p3'} kicker="weevils" title={t.title} meta={list ? (list.length ? t.count(list.length) : t.empty) : '…'}>
       {err && (
         <Notice eventId={noticeKey('error:memory', location.pathname, location.hash, err)} className="band tone calm-note" role="alert">
           <div className="in meta" style={{ paddingBlock: 12 }}>

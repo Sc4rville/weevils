@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from 'react'
 import type { ExplainReply, ExplainRequest, Message, UsageHit } from '../../shared/api.ts'
 import { api } from '../api'
 import { useApp } from './app-context'
-import { VoiceLogo } from './voice'
 import { Icon } from './icons'
 import { plain } from './format'
 import { copyText } from './copy'
@@ -98,15 +97,6 @@ export function useAsk(build: () => AskBase, opts: { onVoice?: () => void } = {}
 }
 
 export type Ask = ReturnType<typeof useAsk>
-
-/** Le logo de weevboss en bas d'une page, sous le pouce : il écoute, sait ce qui est à l'écran, et lit sa réponse. */
-export function AskVoice({ a }: { a: Ask }) {
-  return (
-    <div className="page-voice">
-      <VoiceLogo take={() => ''} onText={a.voiceText} onSend={a.voiceSend} replyKey={a.replyKey} replyText={a.shown} working={a.waiting} />
-    </div>
-  )
-}
 
 /** Set while the app explains the browser's own selection everywhere (next/src/select.tsx): threads then draw no
  *  selection of their own under a finger (askthread.tsx), the phone's selector is the only one. */

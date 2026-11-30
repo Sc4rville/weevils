@@ -24,7 +24,6 @@ import { Fill, chg } from './h24'
 import { AutoMark, Icon } from './icons'
 import { mergePending, type Pending } from './pending'
 import { FootError, Shell } from './shell'
-import { VoiceLogo } from './voice'
 import './h24.css'
 
 /** The newest run's report, unfolded on the page: this much of it. */
@@ -140,7 +139,6 @@ function AutoView({ item: x, opt }: { item: AutoItem; opt: Optimizer | null }) {
     if (wasDraft.current && !opt?.draft) body.current?.scrollTo({ top: 0, behavior: 'smooth' })
     wasDraft.current = !!opt?.draft
   }, [opt?.draft])
-  const heard = useRef('')
   const f = k.flash.get(x.id) ?? []
   // Where it runs: the project's name, else its folder (never both, never an internal id).
   const where = projectName(snap, x) ?? x.repo ?? ''
@@ -211,26 +209,6 @@ function AutoView({ item: x, opt }: { item: AutoItem; opt: Optimizer | null }) {
       foot={
         talkOn ? (
           <>
-            <div className="band tone auto-voice">
-              <VoiceLogo
-                recordingScope={`auto:${x.id}`}
-                take={() => ''}
-                onText={(said) => {
-                  heard.current = heard.current ? `${heard.current} ${said}` : said
-                  setDraft({ text: said, n: ++n.current })
-                }}
-                onSend={() => {
-                  const q = heard.current.trim()
-                  heard.current = ''
-                  if (!q) return
-                  setDraft({ text: '', n: ++n.current, reset: true })
-                  void k.send(x.id, q, true)
-                }}
-                replyKey={k.reply.key}
-                replyText={k.reply.text}
-                working={busy}
-              />
-            </div>
             <FootError text={k.notes.get(x.id) ?? err} />
             <Composer
               draftKey={`auto:${x.id}`}
@@ -586,8 +564,14 @@ function Talk({ o }: { o: Optimizer }) {
   const messages = mergePending(real, pending)
   const last = o.talk?.at(-1)
   const suggestions = o.draft && last?.who === 'auto' ? last.suggestions ?? [] : []
-  // A new automation before you've said anything: one line, nothing else (Scarville, 2026-11-16).
-  if (o.draft && !asking && !k.busy.has(o.id) && !real.some((m) => m.role === 'user')) return <div className="in auto-discuss">{t.letsDiscuss}</div>
+  // A new automation before you've said anything: one opening line, nothing else (Scarville, 2026-11-16), written as
+  // the automation's first message in the thread (same look and column as the replies that follow).
+  if (o.draft && !asking && !k.busy.has(o.id) && !real.some((m) => m.role === 'user'))
+    return (
+      <div className="auto-talk auto-discuss">
+        <Messages messages={[{ id: `hello-${o.id}`, role: 'assistant', text: t.letsDiscuss, at: o.talk?.[0]?.at ?? o.createdAt }]} author={t.title} />
+      </div>
+    )
   if (!messages.length && !k.busy.has(o.id)) return null
   return (
     <div className="auto-talk">

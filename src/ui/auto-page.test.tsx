@@ -164,8 +164,8 @@ describe('automation page', () => {
   it('a new conversation starts with one clear question and turns into the existing proposal after a natural-language reply', async () => {
     const draft = opt({ id: 'new', state: 'proposed', title: 'new automation', draft: true, talk: [{ who: 'auto', text: 'What do you want to automate?', at: NOW }] })
     render(snap([draft]), <AutoPage id="new" />)
-    // One line, nothing else, before you've said anything.
-    expect(host.querySelector('.auto-discuss')!.textContent).toBe('Let’s discuss your automation!')
+    // One opening message, nothing else, before you've said anything.
+    expect(host.querySelector('.auto-discuss')!.textContent).toContain('Let’s discuss your automation! Tell me what should run on its own, and when.')
     expect(host.textContent).not.toContain('What do you want to automate?')
     expect(host.querySelector('.auto-delete')).toBeNull()
     expect(host.querySelector('.auto-decide')).toBeNull()

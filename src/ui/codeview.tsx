@@ -5,7 +5,7 @@ import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRe
 import type { FileContent } from '../api'
 import { useApp } from './app-context'
 import { Shell } from './shell'
-import { AskPanel, AskVoice, askSources, nativeSelection, useAsk } from './ask'
+import { AskPanel, askSources, nativeSelection, useAsk } from './ask'
 import { around, lineRange, selText, spanLines, spanWords, wordAt, type Sel } from './codesel'
 import { anchorRow, caretAt, rangeOf } from './textpick'
 import { reveal } from './follow'
@@ -288,7 +288,6 @@ export function CodeFile({ projectId, repo, path, machine, line, file, err, kick
       kicker={kicker ?? (path.split('/').at(-2) || repo)}
       title={path.split('/').pop()}
       meta={file ? (file.truncated ? t.truncated : undefined) : t.reading}
-      dock={file && !file.binary && !editing ? <AskVoice a={a} /> : undefined}
     >
       {err && (
         <Notice eventId={noticeKey('error:codeview', location.pathname, location.hash, err)} className="band tone calm-note" role="alert">

@@ -2,7 +2,7 @@ import { withoutMachinePrefix } from '../../shared/machine-prefix.ts'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { Message } from '../../shared/api.ts'
 import { useApp } from './app-context'
-import { AskPanel, AskVoice, nativeSelection, useAsk, type Ask } from './ask'
+import { AskPanel, nativeSelection, useAsk, type Ask } from './ask'
 import { wordAt } from './codesel'
 import { EDGE } from './codeview'
 import { anchorRow, flatText, offsetOf, pathAt, pathOrWord, rangeOf, wordUnder } from './textpick'
@@ -306,7 +306,6 @@ export function useThreadAsk(messages: Message[], info: ThreadInfo) {
     ref: attach,
     after,
     a,
-    voice: <AskVoice a={a} />,
     selected: !!sel,
     /** Une barre ou une réponse ouverte sous un message : le fil ne doit pas la pousser hors de l'écran (useFollow `hold`). */
     hold: !!sel || dragging || (!!spot && (a.asking || !!a.answer)),

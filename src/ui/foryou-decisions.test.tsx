@@ -71,7 +71,7 @@ afterEach(() => {
   host.remove()
 })
 
-it('one post: its counted title, then each decision with where it waits, its question and its answers as links', () => {
+it('one post: its counted title, then each decision with where it waits, its question and its answers as chips', () => {
   render(POST)
   expect(host.querySelectorAll('article')).toHaveLength(1)
   expect(host.querySelector('.fy-post-t')?.textContent).toBe('2 decisions for you')
@@ -145,4 +145,22 @@ it('answered on the server: shown as answered; an open post never goes stale, an
   const old = NOW - 10 * 86_400_000
   expect(streamOf([{ ...POST, at: old }], 60, true, NOW).map((i) => i.id)).toEqual(['q:1'])
   expect(streamOf([{ ...answered, at: old }], 60, true, NOW)).toEqual([])
+})
+
+it('answered before this look: folded in one line under the open ones, a tap shows them; answered here: stays in place', async () => {
+  const mixed: ForYouItem = { ...POST, title: '1 decision for you', decisions: [{ ...POST.decisions![0], answer: { choices: ['c2'], at: NOW } }, POST.decisions![1]] }
+  render(mixed)
+  // Only the open one is a card; the answered one is out of sight, behind « 1 answered ».
+  expect(host.querySelectorAll('.fy-decs > section')).toHaveLength(1)
+  expect(section('Resume the ad factory?')).toBeNull()
+  const fold = host.querySelector<HTMLButtonElement>('.fy-dec-fold')!
+  expect(fold.textContent).toBe('✓ 1 answered')
+  expect(fold.getAttribute('aria-expanded')).toBe('false')
+  await tap(fold)
+  expect(fold.getAttribute('aria-expanded')).toBe('true')
+  expect(said(section('Resume the ad factory?'))).toEqual(['✓ Keep it stopped'])
+  // Answered now, the card stays where it is and says what was picked.
+  await tap(button(section('Which of the three ideas should be built?'), 'None of these'))
+  expect(host.querySelector('.fy-decs > section[aria-label="Which of the three ideas should be built?"]')).not.toBeNull()
+  expect(said(section('Which of the three ideas should be built?'))).toEqual(['✓ None of these'])
 })

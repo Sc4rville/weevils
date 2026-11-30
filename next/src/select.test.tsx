@@ -14,7 +14,7 @@ let host: HTMLDivElement, root: Root
 beforeEach(() => { vi.useFakeTimers(); setLang('en'); explain.mockClear(); host = document.createElement('div'); document.body.append(host); root = createRoot(host) })
 afterEach(async () => { window.getSelection()!.removeAllRanges(); await act(async () => root.unmount()); host.remove(); setLang(null); vi.useRealTimers() })
 
-const { Select } = await import('./select.tsx')
+const { Select, onPhone } = await import('./select.tsx')
 const select = async (el: Element) => {
   const r = document.createRange(); r.selectNodeContents(el)
   window.getSelection()!.removeAllRanges(); window.getSelection()!.addRange(r)
@@ -106,4 +106,34 @@ it('a selection inside a side talk opens no bar: it is a talk already, and the b
   await act(async () => root.render(<><section className="nx-talk"><p className="said">It means two decisions wait for you</p></section><Select /></>))
   await select(host.querySelector('.said')!)
   expect(bar()).toBeNull()
+})
+
+it('a finger\'s tap on a word acts when it lifts, once: the browser\'s own click, which Apple\'s menu may swallow, is cancelled', async () => {
+  await act(async () => root.render(<><Page go={() => {}} /><Select /></>))
+  await select(host.querySelector('.txt')!)
+  const w = word('explain')
+  const at = { clientX: 5, clientY: 5 }
+  document.elementFromPoint = () => w
+  const touch = (type: string) => {
+    const e = new Event(type, { bubbles: true, cancelable: true }) as Event & { touches: unknown[]; changedTouches: unknown[] }
+    Object.assign(e, { touches: type === 'touchend' ? [] : [at], changedTouches: [at] })
+    w.dispatchEvent(e)
+    return e
+  }
+  await act(async () => { w.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch' })); touch('touchstart') })
+  let end!: Event
+  await act(async () => { end = touch('touchend'); vi.useRealTimers(); await new Promise((ok) => setTimeout(ok, 0)) })
+  expect(end.defaultPrevented).toBe(true)
+  expect(explain).toHaveBeenCalledTimes(1)
+  expect(bar()!.textContent).toContain('It opens the post.')
+})
+
+it('on a phone the bar is never where Apple\'s menu goes, and stays on screen', () => {
+  // Mid-screen: under the end handle (the menu is above the selection).
+  expect(onPhone({ top: 300, bottom: 320, left: 20 }, 844)).toEqual({ top: 350, maxHeight: 422 })
+  // Near the bottom: above the menu, never on it.
+  const low = onPhone({ top: 760, bottom: 780, left: 20 }, 844)
+  expect(low.bottom).toBe(844 - (760 - 64))
+  // Near the top: the menu goes under the selection, the bar under the menu.
+  expect(onPhone({ top: 70, bottom: 90, left: 20 }, 844).top).toBe(90 + 30 + 64)
 })

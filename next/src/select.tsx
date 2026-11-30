@@ -2,8 +2,8 @@
 // or the mouse on a computer. weevils draws no selector of its own: when something is selected anywhere (a thread, For
 // you, the side bar, a card), the bar of threads and files (src/ui/ask.tsx: explain, ask, copy) opens just under it, in
 // the colours of where the text is, answered with the text around it (server/explain.ts, kind « ui »). On a phone it
-// sits under the selection's end handle, never over Apple's menu (above the selection): a page cannot add a line to
-// that menu, so the bar stands beside it. A file's lines are plain text too, and the bar asks with the file's own
+// sits under the selection's end handle, never over Apple's menu (above the selection, or under it near the top of the
+// screen; onPhone): a page cannot add a line to that menu, so the bar stands beside it. A file's lines are plain text too, and the bar asks with the file's own
 // context (« where it's used »); a thread with its own bar keeps it on a computer (askthread.tsx); a finger draws no
 // selection of weevils' own anywhere (nativeSelection).
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
@@ -86,6 +86,22 @@ export function selectionNow(): Picked | null {
   return { text, rect, c, actions: actionsAt(el), ...contextOf(range.commonAncestorContainer) }
 }
 
+/** Apple's menu (copy, look up…): over the selection, or under it when the selection is too near the top for it. */
+const MENU = 64
+const MENU_UNDER = 110
+/** On a phone the bar takes the screen's width, under the selection's end handle, never where Apple's menu is: under
+ *  that menu when it is under the selection, above it when there is no room below, and always all on screen (its answer
+ *  scrolls inside it). */
+export function onPhone(rect: Picked['rect'], h: number): CSSProperties {
+  const menuUnder = rect.top < MENU_UNDER
+  const below = rect.bottom + 30 + (menuUnder ? MENU : 0)
+  const above = rect.top - (menuUnder ? 10 : MENU)
+  if (h - below >= 150 || (h - below >= above && h - below >= 100)) return { top: below, maxHeight: Math.min(h / 2, h - below - 8) }
+  if (above >= 100) return { bottom: h - above, maxHeight: Math.min(h / 2, above - 8) }
+  // A selection that fills the screen: at its foot, over its last lines rather than over the menu.
+  return { bottom: 'max(8px, env(safe-area-inset-bottom))', maxHeight: '50vh' }
+}
+
 export function Select() {
   const talks = useSideTalksHere()
   const [picked, setPicked] = useState<Picked | null>(null)
@@ -105,6 +121,36 @@ export function Select() {
     aRef.current.reset()
     setPicked(null)
   }, [])
+
+  // A finger's tap on a word of the bar acts at once when it lifts: while Apple's menu is up, the browser's own click may
+  // only put the menu away and never come (one tap, one answer; the click it would send is cancelled).
+  const bar = useRef<HTMLDivElement>(null)
+  const open = !!picked
+  useEffect(() => {
+    const el = bar.current
+    if (!el) return
+    let start: { x: number; y: number } | null = null
+    const touch = (e: TouchEvent) => {
+      const t = e.touches[0]
+      start = e.touches.length === 1 && t ? { x: t.clientX, y: t.clientY } : null
+    }
+    const lift = (e: TouchEvent) => {
+      const s = start
+      start = null
+      const t = e.changedTouches[0]
+      if (!s || !t || Math.hypot(t.clientX - s.x, t.clientY - s.y) > 10) return
+      const b = (e.target as Element | null)?.closest?.('button')
+      if (!b || !el.contains(b) || b.disabled || !b.contains(document.elementFromPoint(t.clientX, t.clientY))) return
+      e.preventDefault()
+      b.click()
+    }
+    el.addEventListener('touchstart', touch, { passive: true })
+    el.addEventListener('touchend', lift, { passive: false })
+    return () => {
+      el.removeEventListener('touchstart', touch)
+      el.removeEventListener('touchend', lift)
+    }
+  }, [open])
 
   useEffect(() => {
     nativeSelection.explained = true
@@ -155,14 +201,16 @@ export function Select() {
   const h = window.innerHeight
   const w = window.innerWidth
   const computer = fine()
-  // On a phone, clear of the end handle that hangs under the last line.
-  const below = picked.rect.bottom + (computer ? 10 : 26)
-  const place: CSSProperties = below + 140 < h || picked.rect.top < h / 2 ? { top: Math.max(8, below) } : { bottom: Math.max(8, h - picked.rect.top + 10) }
-  // On a computer, where the selection starts (its width is the bar's own); on a phone, the screen's width.
-  if (computer) place.left = Math.max(8, Math.min(picked.rect.left - 14, w - Math.min(440, w - 32) - 8))
+  let place: CSSProperties
+  if (computer) {
+    const below = picked.rect.bottom + 10
+    place = below + 140 < h || picked.rect.top < h / 2 ? { top: Math.max(8, below) } : { bottom: Math.max(8, h - picked.rect.top + 10) }
+    // Where the selection starts (its width is the bar's own).
+    place.left = Math.max(8, Math.min(picked.rect.left - 14, w - Math.min(440, w - 32) - 8))
+  } else place = onPhone(picked.rect, h)
   const style = { ...place, ...(picked.c ? { '--c': picked.c } : {}) } as CSSProperties
   return (
-    <div className="pick-bar" data-wv-pick="" {...mark} style={style}>
+    <div className="pick-bar" data-wv-pick="" ref={bar} {...mark} style={style}>
       <AskPanel a={a} text={picked.text} usage={!!(picked.base && picked.source?.usage)} actions={picked.actions}
         onHit={(h) => picked.source?.onHit?.(h)} hitLabel={picked.source?.hitLabel}
         onDiscuss={talks ? () => { startTalk({ quote: picked.text, where: picked.where }); window.getSelection()?.removeAllRanges(); close() } : undefined} />

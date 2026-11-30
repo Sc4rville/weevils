@@ -20,6 +20,7 @@ import { useApp } from './app-context'
 import { chipLabel, chipLabels, type ChipId, dur, inline, isCommand, status, step, userText, userPhotos, userCaption } from './format'
 import { blocks, spans, type Block, type ListItem } from './md'
 import { copyText, useLongPress } from './copy'
+import { nativeSelection } from './ask'
 import { markSeen } from './hints'
 import { flash, reveal } from './follow'
 import C from '../i18n/copy'
@@ -926,6 +927,9 @@ function Bubble({ className, style, who, copy, mid, win, children }: { className
     if (!el) return
     const down = (e: globalThis.PointerEvent) => {
       if (e.pointerType === 'mouse') e.stopPropagation()
+      // Where the app explains the phone's own selection (next), a held finger selects words: it copies nothing whole
+      // (the copy, from a timer, could take the selection away; « copy » is in the bar under it).
+      else if (nativeSelection.explained) return
       live.current.onPointerDown(e)
     }
     const move = (e: globalThis.PointerEvent) => live.current.onPointerMove(e)

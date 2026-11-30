@@ -313,6 +313,11 @@ once, and the code follows. Behaviour is never flipped back and forth.
 - **A file's lines are plain text too** (11-30): no tap on a word, no drag of ours, no line numbers to pick; the
   browser's selection there opens the same bar with the file's own context (explain, where it's used, ask, copy).
 - A field's own selection (writing a message) is never explained. A thread with its own bar keeps it on a computer.
+- **On an iPhone** (11-30, « explain fonctionne pas »): every page is text again under a finger (For you opened as a
+  page could not be selected at all: its swipe turned selection off), the bar never goes where Apple's menu is (above
+  the selection, or under it near the top of the screen: the bar then goes above that menu, or under it) and stays
+  all on screen, a tap on its words acts when the finger lifts (the browser's own click may only put Apple's menu
+  away), and a held finger on a message selects words instead of copying the whole message.
 
 ## weevboss's thread: follow, find, talk aside (2026-11-30)
 

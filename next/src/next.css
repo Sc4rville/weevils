@@ -478,10 +478,11 @@ a.nx-fx-main { text-decoration: none; }
 }
 .pick-bar .qa { padding-bottom: 6px; }
 /* The swipe of a page and of the side bar (motion's drag) turns text selection off on all they hold, inline. On a phone
-   the selection is a held finger, never a swipe: For you and the side bar are text again, so every word there can be
-   selected and explained. A computer keeps them off (a mouse drag there moves the page). */
+   the selection is a held finger, never a swipe: every page (For you, opened from the top or as a page, a session, a
+   file…) and the side bar are text again, so every word there can be selected and explained. A computer keeps them off
+   (a mouse drag there moves the page). */
 @media (pointer: coarse) {
-  .nx-fy .fy-page, .nx-side { -webkit-user-select: text !important; user-select: text !important; }
+  .nx-stage .page, .nx-side { -webkit-user-select: text !important; user-select: text !important; }
 }
 @media (hover: hover) and (pointer: fine) { .pick-bar { right: auto; width: min(440px, calc(100vw - 32px)); } }
 .cam-mark.cam-on { opacity: .9; z-index: 1002; }

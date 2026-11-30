@@ -900,12 +900,15 @@ ${blocks.join('\n\n')}`
         }
       }
       if (!got) return
-      const sessionsOf = (ids: string[] | undefined) => {
+      const sessionsOf = (ids: string[] | undefined, sentOnly = true) => {
         const out: { id: string; label?: string; brief?: string }[] = []
         for (const raw of ids ?? []) {
           const p = String(raw).trim().toLowerCase().slice(0, 36)
           if (p.length < 6) continue
           const act = m.actions.find((a) => a.session && (a.session.startsWith(p) || p.startsWith(a.session)))
+          // Only a session this turn really sent work to (weevils send, new, do): a session the model names without
+          // a send never got the brief, and would read 📤 « sent » there.
+          if (!act && sentOnly) continue
           const s = this.resolve(act?.session && act.session.length > p.length ? act.session : p)
           const id = s?.id ?? act?.session ?? p
           if (!out.some((x) => x.id === id)) out.push({ id, label: s ? this.label(s) : act?.project, brief: act?.brief })
@@ -980,7 +983,7 @@ ${blocks.join('\n\n')}`
       }
       for (const tr of got.trace ?? []) {
         if (!tr?.text?.trim()) continue
-        const sid = tr.session ? sessionsOf([tr.session])[0] : undefined
+        const sid = tr.session ? sessionsOf([tr.session], false)[0] : undefined
         const asks = created.filter((a) => sid && a.dispatches.some((d) => d.session === sid.id)).map((a) => a.id)
         const goal = created.find((a) => asks.includes(a.id) && a.goal)?.goal
         this.trace({ at: m.at, kind: 'dispatch', text: clip(oneLine(tr.text), 400), why: tr.why ? clip(oneLine(tr.why), 300) : undefined, expect: tr.expect ? clip(oneLine(tr.expect), 300) : undefined, session: sid?.id, who: sid?.label, asks, goal, src: m.src })

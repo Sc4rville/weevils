@@ -173,6 +173,13 @@ describe('Ledger', () => {
     await ledger.reconcile(tmp())
     expect(ledger.ask(a.id)).toMatchObject({ status: 'dropped', closedBy: 'user' })
     expect(ledger.ask(b.id)).toMatchObject({ status: 'done', note: 'link is live' })
+    // A session the model names, that this turn sent nothing to, never becomes a dispatch (it would read 📤 « sent »).
+    const c = ledger.add('Render the trailer')
+    reply = answer([{ m: 'M1', requests: [], updates: [{ id: c.id, status: 'dispatched', sessions: ['dddd4444'] }], memory: [], trace: [] }])
+    ledger.capture('et le trailer ?')
+    tick(4 * 60_000)
+    await ledger.reconcile(tmp())
+    expect(ledger.ask(c.id)).toMatchObject({ status: 'open', dispatches: [] })
   })
 
   it('links an older open request named « (r12) » in a brief, whatever the model saw', async () => {

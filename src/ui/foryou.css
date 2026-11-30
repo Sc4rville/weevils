@@ -1739,11 +1739,6 @@ button.fy-hit {
   opacity: 0.82;
   text-align: left;
 }
-button.fy-dec-from {
-  text-decoration: underline;
-  text-decoration-thickness: 1px;
-  text-underline-offset: 3px;
-}
 .fy-dec-q {
   margin: 0;
   font-size: 1.125rem;

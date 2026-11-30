@@ -49,6 +49,7 @@ import { startMailBridge } from './mailbridge.ts'
 import { resetAuthors, setExtraAuthors, threadAuthor } from './authors.ts'
 import { explain, grepRepo, readExplain } from './explain.ts'
 import { brief, detail as infraDetail, listDir, machineInput, readAny, startInfra } from './infra.ts'
+import { DownloadMirror, downloadsText, fetchText, localList as downloadsLocal, sendLocal as sendDownload } from './downloads.ts'
 import { jailedAllowed, jailedPeer, ownPeer, sameUserPeer } from './jail-peer.ts'
 import { answer as machineClaude } from './machine-claude.ts'
 import { Hub, hubRoutes, Runner, runnerRoutes } from './heavy/jobs.ts'
@@ -145,6 +146,9 @@ const bring = new Bring({
   codexHome: path.dirname(CODEX_DIR), dataDir: DATA_DIR, git: realGit, remotes: () => w.remotes, bump: () => w.bump(),
 })
 w.store.broughtAt = bring.broughtAt
+// Shared downloads (server/downloads.ts): each connected machine's new downloads, copied to ~/Downloads/<machine>/ here.
+const downloads = new DownloadMirror({ home: HOME, dataDir: DATA_DIR, remotes: () => w.remotes, log: (l) => console.error(l) })
+downloads.start()
 w.start()
 let threadsApp: ThreadsApp | null = null
 let moves: ReturnType<typeof startMoves> | null = null
@@ -1353,6 +1357,22 @@ const routes: [string, RegExp, Handler][] = [
   ['POST', /^\/api\/bring$/, async (req, res) => {
     const body = await readBody(req)
     json(res, 200, bring.request(String(body.source ?? ''), String(body.key ?? '')))
+  }],
+  // Shared downloads (server/downloads.ts). This machine's own folder, for the main machine through the tunnel (its
+  // token): never a jailed process, never a browser.
+  ['GET', /^\/api\/downloads\/local$/, (req, res) => (isLocal(req) && !jailedPeer(req.socket) ? json(res, 200, downloadsLocal()) : json(res, 403, { error: tr(S).localOnly }))],
+  ['GET', /^\/api\/downloads\/local\/file$/, (req, res, url) => (isLocal(req) && !jailedPeer(req.socket) ? sendDownload(url.searchParams.get('name') ?? '', res) : json(res, 403, { error: tr(S).localOnly }))],
+  // `weevils downloads [machine]`, `weevils fetch <machine>:<name> [folder]`: the other machines' downloads, here.
+  ['GET', /^\/api\/downloads$/, async (req, res, url) => {
+    if (!isLocal(req) || jailedPeer(req.socket)) return json(res, 403, { error: tr(S).localOnly })
+    json(res, 200, { text: await downloadsText(downloads, w.remotes, url.searchParams.get('machine') || undefined) })
+  }],
+  ['POST', /^\/api\/downloads\/fetch$/, async (req, res) => {
+    if (!isLocal(req) || jailedPeer(req.socket)) return json(res, 403, { error: tr(S).localOnly })
+    const b = await readBody(req).catch(() => ({}))
+    const dest = typeof b?.dest === 'string' && path.isAbsolute(b.dest) ? b.dest : undefined
+    const r = await fetchText(downloads, w.remotes, String(b?.spec ?? ''), dest)
+    json(res, r.ok ? 200 : 409, r.ok ? { path: r.text } : { error: r.text })
   }],
   ['GET', /^\/api\/bring\/local$/, (_req, res) => json(res, 200, bring.local())],
   ['GET', /^\/api\/bring\/local\/file$/, (_req, res, url) => bring.sendLocal(url.searchParams.get('key') ?? '', res)],

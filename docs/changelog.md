@@ -4,6 +4,17 @@ A short summary of what changed after the first working version.
 
 ## 2026-11-30
 
+### A file downloaded on one machine is usable on the main one
+- Each connected machine's new downloads (the last day's, up to 200 MB each, finished files only) are copied within a
+  minute to `~/Downloads/<machine>/` on the main machine. Only the downloads folder (`~/Downloads`, the desktop's
+  localised one, the Windows side under WSL), never the rest of the home. `weevils downloads` lists each machine's
+  folder; `weevils fetch <machine>:<name>` brings any other file, binary included. Off with
+  `WEEVILS_SHARE_DOWNLOADS=0`; off by default on a Mac (a folder macOS guards). Details: `server/downloads.ts`.
+- Agents and weevboss learn the rule: a small file goes where the work runs; heavy work on big files, or files that must
+  stay put, runs on that machine (`weevils do|new … --on <machine>`); a machine offline is said plainly, and nothing
+  else is used in place of the person's file.
+- A leftover machine entry that never answered and has no token is no longer listed as an offline machine.
+
 ### One line that works on a new Mac, and that an agent agrees to run
 - The setup page's computer line is `curl -fsSL https://get.scarville.tech/install.sh | bash -s -- --pairing-code
   <code>`: it needs nothing a brand-new Mac lacks (`npx weevils`, which needs Node.js, moves to « Other ways ») and says

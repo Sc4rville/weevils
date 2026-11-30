@@ -13,6 +13,9 @@
 #   weevils new <projet> "message" [codex]   weevils projects
 #   weevils project new <nom>            le dossier d'un nouveau projet (avec git), dans le dossier des projets
 #   weevils do "travail" [codex]         une session qui s'en charge (installer, créer un repo…), et demande d'abord si besoin
+#     new et do : --on <machine> la lance sur cette machine-là (le fichier ou le travail lourd y est)
+#   weevils downloads [<machine>]        le dossier Téléchargements de chaque machine connectée (server/downloads.ts) ;
+#   weevils fetch <machine>:<fichier> [dossier]   en rapporte un ici (~/Downloads/<machine>/ par défaut), binaire compris
 #   weevils setup [install | github | npm | key <NOM> | ask <brique> | mark <id>]   weevils config set <CLÉ> <valeur>
 #   weevils memory [add "souvenir" | rm <id>]   (ce que weevils retient de l'utilisateur, ~/.config/weevils/memory.json)
 #   weevils post "texte" [--title "titre"] [--action "libellé::quoi faire"]…   un post dans « pour toi » (titre en gras en haut)
@@ -85,7 +88,8 @@ if [ "$(wv_lang)" = fr ]; then
   # i18n-ignore : messages français, l'anglais est juste en dessous (même chose dans la branche else)
   usage='weevils sessions                     weevils read <id> [n]        weevils send <id> "message" [--say "phrase courte"]
 weevils resume <id>                  weevils new <projet> "message" [codex]   weevils projects
-weevils project new <nom>            weevils do "travail" [codex]
+weevils project new <nom>            weevils do "travail" [codex]   (new et do : --on <machine> pour la lancer sur cette machine)
+weevils downloads [<machine>]        weevils fetch <machine>:<fichier> [dossier]   les téléchargements des autres machines, ici
 weevils recall <id>                  weevils boss
 weevils setup [install | github | npm | key <NOM> | ask <brique> [--since <date> | --match <mots> | --all] | ask claude [<machine>] | mark <id>]   weevils config set <CLÉ> <valeur>
 weevils memory [add "souvenir" | rm <id>]
@@ -142,7 +146,8 @@ weevils pages · weevils page machine · weevils page rm <slug> · weevils page 
 else
   usage='weevils sessions                     weevils read <id> [n]        weevils send <id> "message" [--say "short line"]
 weevils resume <id>                  weevils new <project> "message" [codex]  weevils projects
-weevils project new <name>           weevils do "job" [codex]
+weevils project new <name>           weevils do "job" [codex]   (new and do: --on <machine> to start it on that machine)
+weevils downloads [<machine>]        weevils fetch <machine>:<file> [folder]   the downloads of the other machines, here
 weevils recall <id>                  weevils boss
 weevils setup [install | github | npm | key <NAME> | ask <brick> [--since <date> | --match <words> | --all] | ask claude [<machine>] | mark <id>]   weevils config set <KEY> <value>
 weevils memory [add "memory" | rm <id>]
@@ -273,7 +278,7 @@ print(json.dumps(e) if e else "null")' "$ev_demo" "$ev_ver" ${ev_limits[@]+"${ev
 
 # send / new / do: --say "…" (anywhere after the command) is the one short line the thread shows in place of a long
 # brief, said like a manager to a colleague; the agent still gets the whole brief (server/brief-says.ts).
-say=''
+say='' on_machine=''
 case "${1:-}" in
   send|new|do)
     args=()
@@ -281,6 +286,8 @@ case "${1:-}" in
       case "$1" in
         --say) say=${2-}; shift $(( $# > 1 ? 2 : 1 )) ;;
         --say=*) say=${1#--say=}; shift ;;
+        --on) on_machine=${2-}; shift $(( $# > 1 ? 2 : 1 )) ;;
+        --on=*) on_machine=${1#--on=}; shift ;;
         *) args+=("$1"); shift ;;
       esac
     done
@@ -434,6 +441,20 @@ for c in d['captures']:
     what=' · '.join(x for x in [c.get('screen'), c.get('sessionTitle') or (c.get('page') or {}).get('title'), c.get('text')] if x)
     print(f\"{c['id']}  {when}  {c['group']:<14} {what}\n          {c['file']}\")
 "; fi ;;
+  downloads)
+    # Each connected machine's Downloads folder; what is already copied here; an offline machine in one plain sentence.
+    out=$(curl -s -m 60 -G --data-urlencode "machine=${2:-}" "$base/api/downloads") || { echo "weevils: weevilsd does not answer" >&2; exit 1; }
+    printf '%s' "$out" | json "print(d.get('text') or d.get('error',''))" ;;
+  fetch)
+    # weevils fetch <machine>:<file> [folder]: that machine's downloaded file, here, binary or not; prints its path.
+    spec=${2:?weevils fetch <machine>:<file> [folder]}
+    dest=''; [ -n "${3:-}" ] && dest=$(cd "$3" 2>/dev/null && pwd) || true
+    [ -z "${3:-}" ] || [ -n "$dest" ] || { echo "weevils fetch: no folder $3" >&2; exit 1; }
+    out=$("$py" -c 'import json,sys; d={"spec":sys.argv[1]}; sys.argv[2] and d.update(dest=sys.argv[2]); print(json.dumps(d))' "$spec" "$dest" \
+      | curl -s -m 3700 -w '\n%{http_code}' -H 'content-type: application/json' --data-binary @- "$base/api/downloads/fetch") || { echo "weevils: weevilsd does not answer" >&2; exit 1; }
+    code=${out##*$'\n'}
+    if [ "$code" = 200 ]; then printf '%s' "${out%$'\n'*}" | json "print(d['path'])"
+    else printf '%s' "${out%$'\n'*}" | json "print(d.get('error',''))" >&2; exit 1; fi ;;
   projects)
     curl -sf -m 8 "$base/api/snapshot" | json "
 for p in d['projects']:
@@ -565,7 +586,7 @@ for r in rows:
     project=${2:?$a_project}
     text=${3:?$a_first}
     tool=claude; [ "${4:-}" = codex ] && tool=codex
-    "$py" -c 'import json,sys; print(json.dumps({"projectId":sys.argv[1],"tool":sys.argv[2],"text":sys.argv[3],"from":sys.argv[4],"sourceThread":sys.argv[5],"say":sys.argv[6]}))' "$project" "$tool" "$text" "$sender_from" "$source_thread" "$say" \
+    "$py" -c 'import json,sys; d={"projectId":sys.argv[1],"tool":sys.argv[2],"text":sys.argv[3],"from":sys.argv[4],"sourceThread":sys.argv[5],"say":sys.argv[6]}; sys.argv[7] and d.update(machineId=sys.argv[7]); print(json.dumps(d))' "$project" "$tool" "$text" "$sender_from" "$source_thread" "$say" "$on_machine" \
       | curl -sf -m 30 -H 'content-type: application/json' --data-binary @- "$base/api/sessions" | json "print(E['WVM_NEW']+d['id'][:8])" ;;
   project)
     # Le dossier d'un nouveau projet, avec git : <dossier des projets>/<nom>. Rien d'autre (le repo GitHub, le code :
@@ -579,7 +600,7 @@ for r in rows:
     # quand les agents demandent avant d'agir.
     text=${2:?$a_job}
     tool=claude; [ "${3:-}" = codex ] && tool=codex
-    "$py" -c 'import json,sys; print(json.dumps({"projectId":"","tool":sys.argv[1],"text":sys.argv[2],"from":sys.argv[3],"sourceThread":sys.argv[4],"say":sys.argv[5]}))' "$tool" "$text" "$sender_from" "$source_thread" "$say" \
+    "$py" -c 'import json,sys; d={"projectId":"","tool":sys.argv[1],"text":sys.argv[2],"from":sys.argv[3],"sourceThread":sys.argv[4],"say":sys.argv[5]}; sys.argv[6] and d.update(machineId=sys.argv[6]); print(json.dumps(d))' "$tool" "$text" "$sender_from" "$source_thread" "$say" "$on_machine" \
       | curl -sf -m 30 -H 'content-type: application/json' --data-binary @- "$base/api/sessions" | json "print(E['WVM_NEW']+d['id'][:8])" ;;
   setup)
     # L'état réel de chaque brique (machine, Claude Code, GitHub, voix, diable, e-mail…), la marche à suivre pour

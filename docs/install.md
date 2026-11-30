@@ -322,6 +322,11 @@ cannot read the file, is recognised by its process namespace and only reaches th
 real browser on the machine, which may claim a device once (`POST /api/login/local`: a browser user agent, not
 automated, and a process of your own user).
 
+Downloads follow too (`server/downloads.ts`): once a minute the main machine copies each connected machine's new
+downloads (the last day's, up to 200 MB each, finished plain files of its downloads folder only) to
+`~/Downloads/<machine>/`; `weevils downloads` and `weevils fetch <machine>:<name>` cover the rest.
+`WEEVILS_SHARE_DOWNLOADS=0` turns it off on a machine (on a Mac it is off unless set to 1).
+
 Conversations already on another computer (Claude Code or Codex, before weevils was there) come over without
 installing anything on it: « bring my conversations » in the app shows one line to paste in that computer's terminal,
 then its conversations, one tap each (`server/bring.ts`). A secondary machine lists its own conversations there by

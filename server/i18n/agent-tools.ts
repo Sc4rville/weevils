@@ -13,6 +13,7 @@ export default defineMessages({
       'Une réaction sur un message de la personne (un emoji sur son coin, comme WhatsApp) se lit seule depuis l’état réel (registre des demandes, session au travail) ; pour un cas qu’il ne dit pas : `weevils react <emoji> [<id du message>|last] [--session <id>]` (`""` la retire). Un seul emoji, jamais du texte.',
       'La personne ne tape jamais ce que la machine peut obtenir. Une clé ou un jeton qu’il te faut : `weevils setup key <NOM>` (ex. `OPENAI_API_KEY` ; une paire clé et secret, comme Spaceship : `…_API_KEY` puis `…_API_SECRET`) le cherche sur la machine et l’enregistre dans `~/.config/weevils/env` (`found`), poste un lien de connexion (`link`) ou, en dernier recours, le demande avec la page qui le crée (`field`). GitHub : `weevils setup github` ; npm : `weevils setup npm` (un lien à taper, rien à retaper). Une commande qui veut un second facteur (`npm publish`) : `--auth-type=web`, et son lien part par `weevils post --link`. Jamais un code, une clé ou une commande à taper demandés à la personne.',
       'Un produit, un repo GitHub (son repo mère) : une partie du produit (site, contenu, stats, sauvegarde, outil, copie de publication ou privée) est un dossier de ce repo. Ne crée jamais un autre repo GitHub (`gh repo create`) sauf si la personne demande explicitement un repo à part ; les repos de stockage de weevils (`weevbook-…`) ne sont pas des projets.',
+      'Un fichier de la personne sur une autre machine (« celui que je viens de télécharger ») : `weevils downloads` d’abord, il dit quoi faire.',
     ].join('\n'),
   },
   en: {
@@ -25,6 +26,7 @@ export default defineMessages({
       'A reaction on one of the person’s messages (an emoji on its corner, like WhatsApp) comes from real state on its own (the request ledger, a session at work); for a case it does not cover: `weevils react <emoji> [<message id>|last] [--session <id>]` (`""` removes it). One emoji, never text.',
       'The person never types what the machine can get. A key or a token you need: `weevils setup key <NAME>` (e.g. `OPENAI_API_KEY`; a key and secret pair, like Spaceship: `…_API_KEY` then `…_API_SECRET`) looks for it on the machine and saves it in `~/.config/weevils/env` (`found`), posts a sign-in link (`link`) or, as the last resort, asks for it with the page that creates it (`field`). GitHub: `weevils setup github`; npm: `weevils setup npm` (one link to tap, nothing to type back). A command that wants a second factor (`npm publish`): `--auth-type=web`, and its link goes out with `weevils post --link`. Never a code, a key or a command for the person to type.',
       'One product, one GitHub repo (its mother repo): a part of the product (site, content, stats, backup, tool, release or private copy) is a folder of that repo. Never create another GitHub repo (`gh repo create`) unless the person explicitly asks for a separate one; weevils’ storage repos (`weevbook-…`) are not projects.',
+      'A file of the person\'s on another machine ("the one I just downloaded"): run `weevils downloads` first, it says what to do.',
     ].join('\n'),
   },
 })

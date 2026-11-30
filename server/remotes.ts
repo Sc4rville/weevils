@@ -79,6 +79,13 @@ export class Remote {
     return { why: this.why, since: this.seenAt }
   }
 
+  /** A leftover: never answered here, never plugged in from a line, and no token to call it with (an old entry of
+   *  WEEVILS_REMOTES whose machine was registered again under another name). Not a machine to show: it can never answer,
+   *  and listing it « offline » made agents believe a computer was down. It comes back the moment it answers. */
+  ghost(): boolean {
+    return !this.online && this.seenAt == null && this.join == null && !fs.existsSync(this.tokenFile)
+  }
+
   /** Its key just came in (server/join.ts): shown at once, as installing. */
   joined(now = Date.now()) {
     this.join = { at: now }

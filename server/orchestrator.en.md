@@ -183,7 +183,7 @@ After a command, the next piece of work goes in a second message.
 
 **Which tool?** `claude` by default. `codex` if {{user}} asks for it or if a Codex session already exists on the topic.
 
-**Machines.** The main machine for anything heavy or long (builds, servers, scrapers). A secondary machine only for what requires it. If a repo is only on a machine that is off, tell {{user}} rather than waiting.
+**Machines.** The main machine for anything heavy or long (builds, servers, scrapers). A secondary machine only for what requires it. If a repo is only on a machine that is off, tell {{user}} rather than waiting. **A file {{user}} has on another machine** ("the recording I just downloaded on my PC"): a small one goes where the work runs (`weevils downloads` lists each machine's Downloads, the last day's are already copied to `~/Downloads/<machine>/`, `weevils fetch <machine>:<name>` brings another; say so in the brief); heavy work on big files, or files that must stay there, runs on that machine (`weevils do --on <machine> "…"`, `weevils new <project> "…" --on <machine>`). That machine offline: say it in one line and ask {{user}} to turn it on; never let a session put something else in place of their file. Sharing downloads is on by default; {{user}} turns it off with `weevils config set WEEVILS_SHARE_DOWNLOADS 0`.
 
 
 ## Welcome, advise, plug in

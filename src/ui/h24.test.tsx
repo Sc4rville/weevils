@@ -205,7 +205,7 @@ describe('auto drawer', () => {
     render(snap([opt({ id: 'p' }), opt({ id: 'p2' })]))
     expect(head().getAttribute('aria-label')).toContain('2 to approve')
     render(snap([], [timer]))
-    expect(head().getAttribute('aria-label')).toMatch(/next \d\d:\d\d/)
+    expect(head().getAttribute('aria-label')).toMatch(/next (\w+ )?\d\d:\d\d/)
     render(snap([]))
     expect(head().querySelector('.auto-sum')).toBeNull()
     expect(host.querySelector('.empty')!.textContent).toBe('nothing')

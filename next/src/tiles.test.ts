@@ -2,11 +2,12 @@ import { describe, expect, it } from 'vitest'
 import { roomFor, talkWidth, tile } from './tiles.ts'
 
 describe('side talk tiles', () => {
-  it('leave the thread half the screen, between its reading width and a bit more', () => {
+  it('leave the thread half the screen beside one talk, 40 % beside more, between its reading width and a bit more', () => {
     expect(talkWidth(1440, 0)).toBe(0)
     expect(talkWidth(1440, 1)).toBe(720)
-    expect(talkWidth(800, 2)).toBe(360)
-    expect(talkWidth(2560, 1)).toBe(1700)
+    expect(talkWidth(1440, 2)).toBe(864)
+    expect(talkWidth(800, 2)).toBe(300)
+    expect(talkWidth(2560, 1)).toBe(1740)
   })
   it('split the last tile across its longer side, as a tiling window manager does', () => {
     const r = { x: 720, y: 0, w: 720, h: 900 }
@@ -17,9 +18,11 @@ describe('side talk tiles', () => {
     // the tiles cover the room exactly
     expect(three.reduce((a, t) => a + t.w * t.h, 0)).toBe(720 * 900)
   })
-  it('hold as many talks as stay roomy: one on a phone, three on a laptop, two on a small screen', () => {
+  it('hold as many talks as stay roomy: one on a phone, three on a laptop, two on a smaller one, one on a narrow window', () => {
     expect(roomFor(390, 844, false)).toBe(1)
     expect(roomFor(1440, 900, true)).toBe(3)
+    expect(roomFor(1280, 800, true)).toBe(2)
     expect(roomFor(1024, 768, true)).toBe(2)
+    expect(roomFor(860, 700, true)).toBe(1)
   })
 })

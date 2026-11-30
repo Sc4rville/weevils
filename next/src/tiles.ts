@@ -10,11 +10,12 @@ export interface Rect { x: number; y: number; w: number; h: number }
 /** A tile, and the side its pane comes in from and leaves by (the outer side of the cut that made it). */
 export interface Tile extends Rect { from: 'right' | 'bottom' }
 
-/** The width the talks take on a screen `w` wide: what the thread's column leaves, the thread keeping half the
- *  screen, never under 440 px (its reading width) nor over 860 px (more would only widen its margins). */
+/** The width the talks take on a screen `w` wide with `open` of them: what the thread's column leaves. The thread keeps
+ *  half the screen beside one talk and 40 % beside more (they need the room more than its margins do), never under
+ *  500 px (its reading width) nor over 820 px (more would only widen its margins). */
 export function talkWidth(w: number, open: number): number {
   if (open <= 0) return 0
-  const main = Math.round(Math.min(860, Math.max(440, w / 2)))
+  const main = Math.round(Math.min(820, Math.max(500, w * (open === 1 ? 0.5 : 0.4))))
   return Math.max(0, w - main)
 }
 
@@ -42,11 +43,13 @@ export function tile(n: number, r: Rect): Tile[] {
 }
 
 /** How many talks a screen `w` × `h` holds open at once: one on a phone (a pane at a time); on a computer as many as
- *  keep every tile roomy enough to read and write in (320 × 280 px), never fewer than two, four at most. */
+ *  keep every tile comfortable to read and write in (400 × 320 px, its box to write in as roomy as the thread's), four
+ *  at most: a narrow window gets fewer talks rather than cramped ones. */
+export const ROOMY = { w: 400, h: 320 }
 export function roomFor(w: number, h: number, wide: boolean): number {
   if (!wide) return 1
-  let n = 2
-  while (n < 4 && tile(n + 1, { x: 0, y: 0, w: talkWidth(w, 1), h }).every((t) => t.w >= 320 && t.h >= 280)) n++
+  let n = 1
+  while (n < 4 && tile(n + 1, { x: 0, y: 0, w: talkWidth(w, n + 1), h }).every((t) => t.w >= ROOMY.w && t.h >= ROOMY.h)) n++
   return n
 }
 

@@ -1958,7 +1958,9 @@ export class Weevils {
 
   remoteById(machineId?: string) {
     if (!machineId || machineId === MACHINE.id) return undefined
-    const r = this.remotes.find((x) => x.id === machineId)
+    // By its registration name, else by the id the machine answers with (the one its sessions carry: they differ once
+    // a machine was registered under another name).
+    const r = this.remotes.find((x) => x.id === machineId) ?? this.remotes.find((x) => x.machineId() === machineId)
     if (!r) throw new Error(tr(M).unknownMachine(machineId))
     return r
   }

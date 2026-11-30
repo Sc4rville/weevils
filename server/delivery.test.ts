@@ -321,6 +321,11 @@ describe('machines follow the config file', () => {
       expect(w.remotes.map((r) => r.id).sort()).toEqual(['joining', 'laptop', 'old-pc'])
       w.followRemotes('laptop=http://127.0.0.1:4193')
       expect(w.remotes.map((r) => r.id).sort()).toEqual(['joining', 'laptop'])
+      // Found by its registration name, or by the id it answers with.
+      expect(w.remoteById('laptop')?.id).toBe('laptop')
+      expect(() => w.remoteById('nowhere')).toThrow()
+      w.remotes.find((r) => r.id === 'laptop')!.snap = { machines: [{ id: 'laptop-host', name: 'laptop-host' }], sessions: [], h24: [] } as never
+      expect(w.remoteById('laptop-host')?.id).toBe('laptop')
       // Moved to another port: followed, same id.
       w.followRemotes('laptop=http://127.0.0.1:4195')
       expect(w.remotes.find((r) => r.id === 'laptop')?.url).toBe('http://127.0.0.1:4195')

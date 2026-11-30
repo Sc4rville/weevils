@@ -6,6 +6,7 @@ import { MotionGlobalConfig } from 'motion/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { diagramSteps, flowLines, flowParagraph, mermaidFlow, ranks } from './diagram'
 import { Prose } from './bits'
+import { layout } from './diagram-view'
 import { setLang } from '../i18n'
 
 const REPORTED = `flowchart LR
@@ -62,6 +63,44 @@ describe('reading a diagram', () => {
     expect(flowParagraph('I moved it → done')).toBeNull()
     expect(flowParagraph('See **this** → that → there')).toBeNull()
     expect(flowParagraph('This sentence is far too long to be a step in any flow, really it is → b → c')).toBeNull()
+  })
+})
+
+const SIDE = 'flowchart LR\n  F[Fil principal] -->|fork, contexte en cache| S1[Side talk 1]\n  F -->|fork| S2[Side talk 2]\n  S1 --> SRV[Serveur : actions une par une, pas de doublon]\n  S2 --> SRV\n  S1 -->|à la fermeture : 1 ligne de résumé| F'
+
+describe('laying out from measured sizes', () => {
+  const touch = (a: { x: number; y: number; w: number; h: number }, b: typeof a) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
+  const measure = (d: NonNullable<ReturnType<typeof mermaidFlow>>) => ({
+    sizes: new Map(d.nodes.map((n) => [n.id, { w: 40 + 8 * Math.min(n.label.length, 18), h: n.sub ? 64 : 40 }])),
+    words: new Map(d.edges.flatMap((e, i) => (e.label ? [[i, { w: Math.min(130, 16 + 7 * e.label.length), h: e.label.length > 16 ? 40 : 22 }] as const] : []))),
+  })
+  for (const dir of ['right', 'down'] as const) {
+    it(`words on arrows never sit on a block or on each other, and the drawing is as large as its content (${dir})`, () => {
+      for (const src of [SIDE, REPORTED]) {
+        const d = mermaidFlow(src)!
+        const { sizes, words } = measure(d)
+        const p = layout(d, ranks(d), dir, sizes, words, 320, false)
+        const blocks = [...p.nodes.values()], said = [...p.labels.values()]
+        expect(said).toHaveLength(d.edges.filter((e) => e.label).length)
+        for (const w of said) for (const b of blocks) expect(touch(w, b)).toBe(false)
+        said.forEach((a, i) => said.slice(i + 1).forEach((b) => expect(touch(a, b)).toBe(false)))
+        blocks.forEach((a, i) => blocks.slice(i + 1).forEach((b) => expect(touch(a, b)).toBe(false)))
+        // Every block keeps its measured size (never cut), and nothing spills out of the drawing or leaves a band.
+        for (const n of d.nodes) { const r = p.nodes.get(n.id)!; expect(r.w).toBeGreaterThanOrEqual(sizes.get(n.id)!.w - 0.01); expect(r.h).toBeGreaterThanOrEqual(sizes.get(n.id)!.h - 0.01) }
+        const all = [...blocks, ...said, ...p.sets.map((x) => x.r)]
+        expect(Math.min(...all.map((r) => r.x))).toBeGreaterThanOrEqual(0)
+        expect(Math.max(...all.map((r) => r.x + r.w))).toBeLessThanOrEqual(p.W)
+        expect(p.W - Math.max(...all.map((r) => r.x + r.w))).toBeLessThan(40)
+        expect(p.H - Math.max(...all.map((r) => r.y + r.h))).toBeLessThan(40)
+      }
+    })
+  }
+  it('a row of siblings too wide for a phone folds into one framed set', () => {
+    const d = mermaidFlow(REPORTED)!
+    const { sizes, words } = measure(d)
+    const p = layout(d, ranks(d), 'down', sizes, words, 320, false)
+    expect(p.sets).toHaveLength(1)
+    expect(p.W).toBeLessThanOrEqual(332)
   })
 })
 

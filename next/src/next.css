@@ -629,7 +629,7 @@ a.nx-fx-main { text-decoration: none; }
 .reaction-btn::after { content: ''; position: absolute; left: 9px; right: 9px; bottom: 1px; height: 3px; background: var(--ink); transform: scaleX(0); transition: transform .18s ease; }
 .reaction-btn.on::after { transform: scaleX(1); }
 @media (hover: hover) { .reaction-btn:hover .reaction-emoji { transform: translateY(-2px); } }
-.reaction-btn:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+.reaction-btn:focus-visible { outline: var(--focus-halo); }
 
 /* The peek: under the message it belongs to, one tone step deeper than it, the same width; flat, no shadow. */
 .rq-peek {

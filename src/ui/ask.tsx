@@ -112,6 +112,23 @@ export function AskVoice({ a }: { a: Ask }) {
  *  selection of their own under a finger (askthread.tsx), the phone's selector is the only one. */
 export const nativeSelection = { explained: false }
 
+/** A part of the page that knows better what its text is (a file: its repo, path and lines). The bar on the browser's
+ *  selection (next/src/select.tsx) then asks with this context, and offers « where it's used » when it can. */
+export interface AskSource {
+  context: (range: Range) => AskBase | null
+  usage?: boolean
+  onHit?: (h: UsageHit) => void
+  hitLabel?: (h: UsageHit) => string
+}
+export const askSources = new WeakMap<Element, AskSource>()
+export function askSourceOf(el: Element | null): AskSource | null {
+  for (let e = el; e; e = e.parentElement) {
+    const s = askSources.get(e)
+    if (s) return s
+  }
+  return null
+}
+
 /** The words of a selection's bar. */
 export type AskAction = 'open' | 'explain' | 'usage' | 'ask' | 'copy'
 const defaultActions = (open: boolean, usage: boolean): AskAction[] => [...(open ? (['open'] as const) : []), 'explain', ...(usage ? (['usage'] as const) : []), 'ask', 'copy']

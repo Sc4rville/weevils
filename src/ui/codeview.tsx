@@ -5,7 +5,7 @@ import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRe
 import type { FileContent } from '../api'
 import { useApp } from './app-context'
 import { Shell } from './shell'
-import { AskPanel, AskVoice, useAsk } from './ask'
+import { AskPanel, AskVoice, askSources, nativeSelection, useAsk } from './ask'
 import { around, lineRange, selText, spanLines, spanWords, wordAt, type Sel } from './codesel'
 import { anchorRow, caretAt, rangeOf } from './textpick'
 import { reveal } from './follow'
@@ -18,7 +18,26 @@ import './codeview.css'
  * plusieurs mots, la marge des numéros prend des lignes entières. Sous la sélection, la barre de ask.tsx : explique,
  * où c'est utilisé, demande. Les réponses arrivent sur place, d'un modèle rapide qui connaît la page.
  * Le logo de weevboss, en haut, écoute aussi : la question dictée porte sur la sélection, ou sur ce qui est affiché.
+ *
+ * Where the app explains the browser's own selection (next, nativeSelection): no gesture of ours, the file is plain
+ * text for the browser's selector, and the bar under that selection (next/src/select.tsx) asks with this file's
+ * context (askSources: its repo, path and lines, « where it's used »).
  */
+
+/** Where (node, offset) of a browser selection falls in the file: its line and column, or null outside the lines. */
+export function posIn(box: HTMLElement, lines: string[], node: Node, offset: number): { line: number; col: number } | null {
+  const el = node instanceof Element ? node : node.parentElement
+  const row = el?.closest<HTMLElement>('[data-l]')
+  if (!row || !box.contains(row)) return null
+  const line = Number(row.dataset.l)
+  const len = (lines[line] ?? '').length
+  const ct = row.querySelector('.ct')
+  if (!ct || !ct.contains(node)) return { line, col: el?.closest('[data-g]') || (node === row && offset === 0) ? 0 : len }
+  const pre = document.createRange()
+  pre.setStart(ct, 0)
+  pre.setEnd(node, offset)
+  return { line, col: Math.min(pre.toString().length, len) }
+}
 
 /** Bord gauche réservé au geste retour (glisser vers la droite depuis le bord). */
 export const EDGE = 22
@@ -112,6 +131,7 @@ export function CodeFile({ projectId, repo, path, machine, line, file, err, kick
   )
   const live = useRef(a)
   live.current = a
+  const native = nativeSelection.explained
 
   // ---- Gestes : tap = un mot ; glissé horizontal = des mots ; marge = des lignes ; glissé vertical = défilement.
   const selRef = useRef(sel)
@@ -129,7 +149,7 @@ export function CodeFile({ projectId, repo, path, machine, line, file, err, kick
   })
   useEffect(() => {
     const el = box.current
-    if (!el) return
+    if (!el || native) return
     let g: { id: number; x: number; y: number; at: NonNullable<ReturnType<typeof hit>>; mode: 'pending' | 'words' | 'lines' | 'off' } | null = null
     const hold = () => {
       frozen.current = selRef.current ? selRef.current.end.line : spotRef.current
@@ -206,7 +226,7 @@ export function CodeFile({ projectId, repo, path, machine, line, file, err, kick
       el.removeEventListener('pointerup', up)
       el.removeEventListener('pointercancel', cancel)
     }
-  }, [lines, editing])
+  }, [lines, editing, native])
 
   // ---- Arrivée depuis « où c'est utilisé » : la ligne visée, au centre, un éclair de couleur. À l'ouverture la page
   // arrive déjà sur la ligne (sans défilement) ; dans le même fichier, un glissé doux montre dans quel sens on va.
@@ -222,7 +242,35 @@ export function CodeFile({ projectId, repo, path, machine, line, file, err, kick
     if (line && lines.length) goLine(Math.min(line, lines.length) - 1)
   }, [line, lines.length, goLine])
 
-  const anchor = dragging ? frozen.current : sel ? sel.end.line : spot
+  // The browser's selection asks with this file's context (next/src/select.tsx).
+  const hitTo = (h: { path: string; line: number }) => (h.path === path ? goLine(h.line - 1, true) : push({ kind: 'file', projectId, repo, path: h.path, line: h.line }))
+  const hitToRef = useRef(hitTo)
+  hitToRef.current = hitTo
+  useEffect(() => {
+    const el = box.current
+    if (!el || !native) return
+    askSources.set(el, {
+      usage: !!repo,
+      onHit: (h) => hitToRef.current(h),
+      hitLabel: (h) => `${h.path === path ? '' : h.path}:${h.line}`,
+      context: (range) => {
+        const s0 = posIn(el, lines, range.startContainer, range.startOffset)
+        const e0 = posIn(el, lines, range.endContainer, range.endOffset)
+        if (!s0 || !e0) return null
+        const text = selText(lines, { start: s0, end: e0 })
+        return { kind: 'file', repo, path, machine, selection: text, from: s0.line + 1, to: e0.line + 1, around: around(lines, s0.line, e0.line) }
+      },
+    })
+    // A mouse drag here selects (the browser's own selection), it never moves the page (motion listens on its stage).
+    const keep = (e: PointerEvent) => e.pointerType === 'mouse' && e.stopPropagation()
+    el.addEventListener('pointerdown', keep)
+    return () => {
+      askSources.delete(el)
+      el.removeEventListener('pointerdown', keep)
+    }
+  }, [native, lines, repo, path, machine, editing])
+
+  const anchor = native ? spot : dragging ? frozen.current : sel ? sel.end.line : spot
   const panel =
     anchor != null ? (
       <AskPanel
@@ -252,9 +300,9 @@ export function CodeFile({ projectId, repo, path, machine, line, file, err, kick
       {file?.editable && file.revision && onSaved && <MarkdownEditor key={`${machine}:${repo}:${path}`} file={file} machine={machine} repo={repo} path={path} onSaved={onSaved} onEditing={setEditing} />}
       {file?.binary && <div className="in meta empty">{t.binary}</div>}
       {file && !file.binary && !editing && (
-        <div ref={box} className={`in code lines ${prose ? '' : 'mono'}`} style={{ ['--gw' as string]: `${String(lines.length).length}ch` }}>
+        <div ref={box} className={`in code lines ${prose ? '' : 'mono'}${native ? ' native' : ''}`} style={{ ['--gw' as string]: `${String(lines.length).length}ch` }}>
           {lines.map((text, i) => {
-            const r = lineRange(sel, i, text.length)
+            const r = native ? null : lineRange(sel, i, text.length)
             return (
               <Fragment key={i}>
                 <CodeLine n={i} text={text} s={r ? r[0] : 0} e={r ? r[1] : 0} whole={!!sel?.lines && !!r} flash={flash === i} />

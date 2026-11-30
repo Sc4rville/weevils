@@ -10,6 +10,20 @@
   -webkit-tap-highlight-color: transparent;
 }
 
+/* Where the browser's own selection is explained (next): plain text for its selector, the numbers left out of it. */
+.code.lines.native {
+  touch-action: auto;
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+}
+.code.lines.native .cg {
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: auto;
+  cursor: default;
+}
+
 .code.lines .cl {
   display: grid;
   grid-template-columns: calc(var(--gw) + 14px) minmax(0, 1fr);

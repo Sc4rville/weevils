@@ -74,6 +74,17 @@ it('the bar goes when the selection does, and a tap elsewhere lets a held bar go
   expect(bar()).toBeNull()
 })
 
+it('a part of the page with its own context (a file) asks with it, and offers where it is used', async () => {
+  const { askSources } = await import('../../src/ui/ask.tsx')
+  await act(async () => root.render(<><div className="file"><p className="txt">const total = sum(rows)</p></div><Select /></>))
+  const hit = vi.fn()
+  askSources.set(host.querySelector('.file')!, { usage: true, onHit: hit, context: () => ({ kind: 'file', repo: 'shop', path: 'src/cart.ts', selection: 'const total = sum(rows)', from: 12, to: 12, around: 'function cart() {}' }) })
+  await select(host.querySelector('.txt')!)
+  expect([...bar()!.querySelectorAll('.qa-bar .word')].map((b) => b.textContent)).toEqual(['explain', 'where it’s used', 'ask', 'copy'])
+  await act(async () => { word('explain').click(); vi.useRealTimers(); await new Promise((ok) => setTimeout(ok, 0)) })
+  expect(explain).toHaveBeenCalledWith(expect.objectContaining({ kind: 'file', repo: 'shop', path: 'src/cart.ts', from: 12, mode: 'explain' }))
+})
+
 it('the words can differ by screen; the same everywhere by default', async () => {
   const { actionsAt } = await import('./select.tsx')
   expect(actionsAt(null)).toEqual(['explain', 'ask', 'copy'])

@@ -308,8 +308,9 @@ once, and the code follows. Behaviour is never flipped back and forth.
   finger in a thread draws no selection of ours (the phone's selector is the only one). A page cannot add a line to
   Apple's own menu (Copy, Translate…), so the bar stands beside it.
 - **The words can differ by screen**: `PAGE_ACTIONS` in next/src/select.tsx (empty for now: the same words everywhere).
-- A field's own selection (writing a message) is never explained. A file's lines and a thread with its own bar keep it
-  on a computer (where it's used, ask, copy).
+- **A file's lines are plain text too** (11-30): no tap on a word, no drag of ours, no line numbers to pick; the
+  browser's selection there opens the same bar with the file's own context (explain, where it's used, ask, copy).
+- A field's own selection (writing a message) is never explained. A thread with its own bar keeps it on a computer.
 
 ## From the classic app
 

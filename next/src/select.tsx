@@ -3,27 +3,31 @@
 // you, the side bar, a card), the bar of threads and files (src/ui/ask.tsx: explain, ask, copy) opens just under it, in
 // the colours of where the text is, answered with the text around it (server/explain.ts, kind « ui »). On a phone it
 // sits under the selection's end handle, never over Apple's menu (above the selection): a page cannot add a line to
-// that menu, so the bar stands beside it. Files and threads with their own bar keep it on a computer (codeview.tsx,
-// askthread.tsx); a finger there draws no selection of weevils' own any more (nativeSelection).
+// that menu, so the bar stands beside it. A file's lines are plain text too, and the bar asks with the file's own
+// context (« where it's used »); a thread with its own bar keeps it on a computer (askthread.tsx); a finger draws no
+// selection of weevils' own anywhere (nativeSelection).
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
-import { AskPanel, nativeSelection, useAsk, type AskAction } from '../../src/ui/ask.tsx'
+import { AskPanel, askSourceOf, nativeSelection, useAsk, type AskAction, type AskBase, type AskSource } from '../../src/ui/ask.tsx'
 import { mark } from './camera-geometry.ts'
 
 /** The bar: its own taps, never read as a new selection. */
 const OWN = '[data-wv-pick]'
 /** A field's own selection (writing, editing) is never something to explain. */
 const FIELD = 'input, textarea, select, [contenteditable]'
-/** These keep their own bar: a file's lines, a bar's answer. A thread with its own bar (askthread.tsx) takes the mouse's
- *  selection itself (it is gone before it is read here); any other selection is explained here. */
-const HAS_OWN = '.code.lines, .qa'
+/** A bar's own answer is never explained again. A thread with its own bar (askthread.tsx) takes the mouse's selection
+ *  itself (it is gone before it is read here); any other selection is explained here, a file's lines too (with the
+ *  file's own context, askSources). */
+const HAS_OWN = '.qa'
 const SETTLE_MS = 250
 
 /** What the bar offers, by where the text is: the first entry whose selector holds the selection, else the default.
  *  Empty for now, the same words everywhere; a screen adds its own line here. */
 const PAGE_ACTIONS: { where: string; actions: readonly AskAction[] }[] = []
 const DEFAULT_ACTIONS: readonly AskAction[] = ['explain', 'ask', 'copy']
-export const actionsAt = (el: Element | null): readonly AskAction[] =>
-  PAGE_ACTIONS.find((p) => el?.closest(p.where))?.actions ?? DEFAULT_ACTIONS
+/** Where the text knows its repo (a file), « where it's used » too. */
+const USAGE_ACTIONS: readonly AskAction[] = ['explain', 'usage', 'ask', 'copy']
+export const actionsAt = (el: Element | null, usage = false): readonly AskAction[] =>
+  PAGE_ACTIONS.find((p) => el?.closest(p.where))?.actions ?? (usage ? USAGE_ACTIONS : DEFAULT_ACTIONS)
 
 export interface Picked {
   text: string
@@ -33,6 +37,9 @@ export interface Picked {
   /** The colour of the band the text is on, for the bar's own tone. */
   c: string
   actions: readonly AskAction[]
+  /** The part of the page that gave its own context (a file), and that context. */
+  source?: AskSource
+  base?: AskBase
 }
 
 const flat = (s: string) => s.replace(/\s+/g, ' ').trim()
@@ -67,7 +74,12 @@ export function selectionNow(): Picked | null {
   const all = range.getBoundingClientRect()
   const last = rects.at(-1) ?? all
   const c = getComputedStyle(el).getPropertyValue('--c').trim()
-  return { text, rect: { top: all.top, bottom: last.bottom, left: rects[0]?.left ?? all.left }, c, actions: actionsAt(el), ...contextOf(range.commonAncestorContainer) }
+  const rect = { top: all.top, bottom: last.bottom, left: rects[0]?.left ?? all.left }
+  const source = askSourceOf(el) ?? undefined
+  const base = source?.context(range) ?? undefined
+  // A file's selection is its exact text (lines and indentation kept, for copy too).
+  if (source && base) return { text: base.selection || text, rect, c, actions: actionsAt(el, !!source.usage), source, base, where: base.path, around: base.around }
+  return { text, rect, c, actions: actionsAt(el), ...contextOf(range.commonAncestorContainer) }
 }
 
 export function Select() {
@@ -79,7 +91,7 @@ export function Select() {
 
   const a = useAsk(() => {
     const p = pickedRef.current
-    return { kind: 'ui', repo: '', path: '', title: p?.where ?? '', selection: p?.text ?? '', from: 0, to: 0, around: p?.around ?? '' }
+    return p?.base ?? { kind: 'ui', repo: '', path: '', title: p?.where ?? '', selection: p?.text ?? '', from: 0, to: 0, around: p?.around ?? '' }
   })
   const aRef = useRef(a)
   aRef.current = a
@@ -146,7 +158,8 @@ export function Select() {
   const style = { ...place, ...(picked.c ? { '--c': picked.c } : {}) } as CSSProperties
   return (
     <div className="pick-bar" data-wv-pick="" {...mark} style={style}>
-      <AskPanel a={a} text={picked.text} usage={false} actions={picked.actions} onHit={() => {}} />
+      <AskPanel a={a} text={picked.text} usage={!!(picked.base && picked.source?.usage)} actions={picked.actions}
+        onHit={(h) => picked.source?.onHit?.(h)} hitLabel={picked.source?.hitLabel} />
     </div>
   )
 }

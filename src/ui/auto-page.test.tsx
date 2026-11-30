@@ -165,7 +165,8 @@ describe('automation page', () => {
     const draft = opt({ id: 'new', state: 'proposed', title: 'new automation', draft: true, talk: [{ who: 'auto', text: 'What do you want to automate?', at: NOW }] })
     render(snap([draft]), <AutoPage id="new" />)
     // One opening message, nothing else, before you've said anything.
-    expect(host.querySelector('.auto-discuss')!.textContent).toContain('Let’s discuss your automation! Tell me what should run on its own, and when.')
+    expect(host.querySelector('.auto-hello-head')!.textContent).toBe('Let’s discuss your automation')
+    expect(host.querySelector('.auto-hello-hint')!.textContent).toBe('Tell me what should run on its own, and when.')
     expect(host.textContent).not.toContain('What do you want to automate?')
     expect(host.querySelector('.auto-delete')).toBeNull()
     expect(host.querySelector('.auto-decide')).toBeNull()
@@ -187,7 +188,7 @@ describe('automation page', () => {
     expect(calls.some((c) => c.startsWith('accept'))).toBe(false)
   })
 
-  it('a new automation shows no suggestions and no settings: only « Let’s discuss your automation! » and the field', async () => {
+  it('a new automation shows no suggestions and no settings: only « Let’s discuss your automation » and the field', async () => {
     const first = { who: 'auto' as const, text: 'What do you want to automate?', at: NOW, suggestions: [{ label: 'Daily summary of myshop', text: 'I would like a daily summary of myshop.' }] }
     const draft = opt({ id: 'new', title: 'new automation', state: 'proposed', draft: true, talk: [first] })
     render(snap([draft]), <AutoPage id="new" />)

@@ -564,12 +564,15 @@ function Talk({ o }: { o: Optimizer }) {
   const messages = mergePending(real, pending)
   const last = o.talk?.at(-1)
   const suggestions = o.draft && last?.who === 'auto' ? last.suggestions ?? [] : []
-  // A new automation before you've said anything: one opening line, nothing else (Scarville, 2026-11-16), written as
-  // the automation's first message in the thread (same look and column as the replies that follow).
+  // A new automation before you've said anything: one opening, nothing else (Scarville, 2026-11-16). Not a message
+  // pinned to the top of an empty band (2026-11-30, « tout dégueu en haut »): the automation's sign, one line that
+  // says it, one that says what to write, standing in the middle of the room the talk will fill.
   if (o.draft && !asking && !k.busy.has(o.id) && !real.some((m) => m.role === 'user'))
     return (
       <div className="auto-talk auto-discuss">
-        <Messages messages={[{ id: `hello-${o.id}`, role: 'assistant', text: t.letsDiscuss, at: o.talk?.[0]?.at ?? o.createdAt }]} author={t.title} />
+        <AutoMark className="auto-hello-mark" />
+        <p className="auto-hello-head">{t.discussHead}</p>
+        <p className="auto-hello-hint">{t.discussHint}</p>
       </div>
     )
   if (!messages.length && !k.busy.has(o.id)) return null

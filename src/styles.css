@@ -4213,3 +4213,16 @@ main.stack {
 @media (prefers-reduced-motion: reduce) {
   .weevil-loading-hop, .weevil-loading-shadow { animation: weevil-breathe 2.4s ease-in-out infinite; }
 }
+
+/* A new automation before anything is said (auto-page.tsx Talk): its sign, one line that says it, one that says what
+   to write, together in the middle of the empty talk, never a lone line pinned to its top (2026-11-30). Flat: ink only. */
+.auto-discuss {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0;
+  min-height: min(58dvh, 560px); padding: 32px var(--pad, 18px); text-align: center; color: var(--ink);
+  animation: auto-hello-in .42s cubic-bezier(.32, .72, 0, 1) both;
+}
+.auto-hello-mark { width: 44px; height: 44px; margin-bottom: 18px; }
+.auto-hello-head { margin: 0; font-size: clamp(1.5rem, 1.2rem + 1.2vw, 2rem); font-weight: 800; line-height: 1.15; letter-spacing: -0.015em; text-wrap: balance; }
+.auto-hello-hint { margin: 10px 0 0; max-width: 38ch; font-size: 1.0625rem; line-height: 1.45; opacity: .72; text-wrap: balance; }
+@keyframes auto-hello-in { from { opacity: 0; transform: translateY(8px); } }
+@media (prefers-reduced-motion: reduce) { .auto-discuss { animation: none; } }

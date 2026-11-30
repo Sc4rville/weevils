@@ -21,6 +21,8 @@ export default defineMessages({
     side: 'discussion à côté',
     newSide: 'nouvelle discussion à côté',
     sidePh: 'on en parle ?',
+    /** Before a side talk's topic, in its head: « side talk · about the landing page ». */
+    about: 'sur',
     shrink: 'réduire',
     back: 'retour au fil',
     drop: 'fermer cette discussion',
@@ -46,6 +48,8 @@ export default defineMessages({
     side: 'side talk',
     newSide: 'new side talk',
     sidePh: 'talk it through',
+    /** Before a side talk's topic, in its head: « side talk · about the landing page ». */
+    about: 'about',
     shrink: 'shrink',
     back: 'back to the thread',
     drop: 'close this side talk',

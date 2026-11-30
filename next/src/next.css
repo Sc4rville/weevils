@@ -57,21 +57,21 @@ body { overflow: hidden; }
    other page that talks (a session, an automation, a thread, a factory talk: the app's Shell `.page-foot`), the box
    a band from edge to edge, standing the phone's bottom inset plus 10px above the screen's edge, never pressed on it. */
 .nx-boss { --c: var(--agent); }
-:is(.nx-composer, .nx-stage .page-foot) { flex: none; padding: 0 0 calc(var(--safe-b) + 10px); }
-:is(.nx-composer, .nx-stage .page-foot) .composer { max-width: none; margin: 0 auto; }
-:is(.nx-composer, .nx-stage .page-foot) .composer > .in { flex-wrap: wrap; align-items: center; gap: 0 2px; padding: 4px 8px 2px 14px; min-height: 0; }
-:is(.nx-composer, .nx-stage .page-foot) .composer textarea {
+:is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) { flex: none; padding: 0 0 calc(var(--safe-b) + 10px); }
+:is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer { max-width: none; margin: 0 auto; }
+:is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer > .in { flex-wrap: wrap; align-items: center; gap: 0 2px; padding: 4px 8px 2px 14px; min-height: 0; }
+:is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer textarea {
   flex: 1 1 100%; order: -1; min-height: 4.4em; max-height: 45dvh; padding: 12px 2px 4px; line-height: 1.4;
   background: transparent; border: 0; outline: 0; color: var(--ink); font: inherit; font-size: 1.0625rem;
 }
-:is(.nx-composer, .nx-stage .page-foot) .composer textarea::placeholder { color: var(--ink); opacity: .5; }
-:is(.nx-composer, .nx-stage .page-foot) .composer .prompt { order: 0; }
-:is(.nx-composer, .nx-stage .page-foot) .composer .tool-btn[aria-pressed] { margin-left: auto; }
-:is(.nx-composer, .nx-stage .page-foot) .composer .send { margin-left: auto; }
-:is(.nx-composer, .nx-stage .page-foot) .composer .tool-btn[aria-pressed] ~ .send { margin-left: 0; }
-:is(.nx-composer, .nx-stage .page-foot) .attach-line { padding: 8px 14px 0; }
+:is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer textarea::placeholder { color: var(--ink); opacity: .5; }
+:is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer .prompt { order: 0; }
+:is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer .tool-btn[aria-pressed] { margin-left: auto; }
+:is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer .send { margin-left: auto; }
+:is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer .tool-btn[aria-pressed] ~ .send { margin-left: 0; }
+:is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .attach-line { padding: 8px 14px 0; }
 /* A secret's field: its label, the provider's page that creates it, and the step, apart (the composer's tight gap glued them). */
-:is(.nx-composer, .nx-stage .page-foot) .setup-form > .attach-line { gap: 4px 16px; }
+:is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .setup-form > .attach-line { gap: 4px 16px; }
 .nx-send {
   flex: none; width: 44px; height: 44px; padding: 0; display: grid; place-items: center;
   background: none; color: var(--ink); border: 0;
@@ -750,8 +750,17 @@ a.nx-fx-main { text-decoration: none; }
 .nx-talk-head .nx-find-btn { opacity: .55; transition: opacity .15s; }
 .nx-talk-head .nx-find-btn:hover, .nx-talk-head .nx-find-btn:focus-visible { opacity: 1; }
 .nx-talk.full .nx-talk-head .nx-find-btn { opacity: .8; width: 44px; height: 44px; }
-.nx-talk-title { flex: 1; min-width: 0; font-size: 15px; font-weight: 800; letter-spacing: -0.005em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.nx-talk-title.quiet { font-weight: 500; opacity: .6; }
+.nx-talk-title { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 8px; font-size: 15px; white-space: nowrap; overflow: hidden; }
+.nx-talk-name { flex: none; font-weight: 800; letter-spacing: -0.005em; }
+/* What the talk is about, in weevils' colours of a real win (styles.css .md strong.win), run through once when it changes. */
+.nx-talk-about { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
+.nx-talk-about b {
+  --win-a: color-mix(in oklab, var(--auto-fluo) 60%, var(--ink)); --win-b: color-mix(in oklab, var(--fluo) 45%, var(--ink));
+  font-weight: 800; background: linear-gradient(90deg, var(--win-a), var(--win-b), var(--win-a)) 0 0 / 200% 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent; -webkit-text-fill-color: transparent;
+}
+.nx-talk-about b.win-shine { animation: win-shine 1.3s cubic-bezier(.45,.05,.25,1); }
+@media (prefers-reduced-motion: reduce) { .nx-talk-about b.win-shine { animation: none; } }
 .nx-talk-dots { flex: none; display: flex; gap: 5px; padding: 0 8px; }
 .nx-talk-dots i { width: 6px; height: 6px; background: var(--ink); opacity: .25; }
 .nx-talk-dots i.on { opacity: .9; }
@@ -764,17 +773,8 @@ a.nx-fx-main { text-decoration: none; }
 .nx-talk-turn.forwarded p, .nx-talk-turn.failed p { font-style: italic; opacity: .85; }
 .nx-talk-hand { margin: 2px 0 0; font-size: .9rem; opacity: .9; }
 .nx-talk-hand .living { display: inline; background-color: transparent; border: 0; padding: 0; font: inherit; font-weight: 800; cursor: pointer; }
-/* The box to write in is the thread's own size and shape (2026-11-30, « les chat box sont trop petites »): several
-   lines of text over the whole width, the send arrow on a row under it at the right. */
-.nx-talk-field { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 0 2px; padding: 4px max(8px, calc((100% - 692px) / 2)) 2px max(14px, calc((100% - 680px) / 2)); margin: 0 0 10px; background: oklch(from var(--c) calc(l + var(--dl) * 0.8) calc(c * 1.06) h); }
-.nx-talk.full .nx-talk-field { margin-bottom: calc(var(--safe-b, 0px) + 10px); }
-.nx-talk-field textarea {
-  flex: 1 1 100%; min-width: 0; resize: none; border: 0; outline: none; background: none; color: var(--ink);
-  font: inherit; font-size: 1.0625rem; line-height: 1.4; padding: 12px 2px 4px; min-height: 4.4em; max-height: 40%; max-height: 30dvh; field-sizing: content;
-}
-.nx-talk-field textarea::placeholder { color: var(--ink); opacity: .5; }
-.nx-talk-send { flex: none; margin-left: auto; width: 44px; height: 44px; display: grid; place-items: center; padding: 0; background: none; border: 0; color: var(--ink); cursor: pointer; }
-.nx-talk-send:disabled { opacity: .35; cursor: default; }
+/* The box to write in is the thread's own composer (2026-11-30, « micro photo tout le tralala »): same component, same
+   size and buttons (the rules for .nx-composer above), its band a step from the talk's own shade. */
 
 /* No native scrollbar anywhere (2026-11-30): beside the side talks, a computer's grey track and arrows stood on the
    seam the shading draws. Wheel, touch and keys still scroll; scroll-hint.ts shows a thin flat thumb while it moves. */
@@ -789,3 +789,5 @@ html ::-webkit-scrollbar { display: none; }
 /* A side talk's weevboss at work: what it is doing, a few quiet words beside its mark (side-talk-data.ts doing). */
 .nx-talk-turn.working { display: flex; align-items: center; gap: 10px; }
 .nx-talk-doing { font-size: .8125rem; opacity: .7; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; min-width: 0; }
+/* A phone's head is narrow: once a talk has its topic, « about … » says it all (the pane is plainly a side talk). */
+.nx-talk.full .nx-talk-title:has(.nx-talk-about) .nx-talk-name { display: none; }

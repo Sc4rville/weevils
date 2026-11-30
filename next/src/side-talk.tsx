@@ -9,7 +9,8 @@ import { AnimatePresence, motion, useDragControls, type PanInfo } from 'motion/r
 import type { SideTalkView } from '../../shared/api.ts'
 import { useT } from '../../src/i18n/index.ts'
 import TM from '../../src/i18n/thread.ts'
-import { Prose, WorkingMark, spring } from '../../src/ui/bits.tsx'
+import { Composer, Prose, UserPhotos, WorkingMark, spring } from '../../src/ui/bits.tsx'
+import { userCaption, userPhotos } from '../../src/ui/format.ts'
 import { TILE, isWide, roomFor, talkWidth, tile, useWide, useWindowSize, type Tile } from './tiles.ts'
 import { Icon } from '../../src/ui/icons.tsx'
 import { closeTalk, say, setRoom, showTalk as show, talkTitle, useTalks, type Talk } from './side-talk-data.ts'
@@ -28,6 +29,22 @@ export function showTalk(id: string, open = true, way = open ? 1 : -1) {
   show(id, open)
 }
 const dropTalk = (id: string) => { heading = -1; closeTalk(id) }
+
+/** A topic after « about »: its first letter small, unless the word is a name (« about Remaking the page » reads as
+ *  « about remaking the page »; « about GitHub sign-in » keeps its capital). */
+export const aboutWords = (topic: string) => (/^\p{Lu}\p{Ll}*(\s|$)/u.test(topic) ? topic.charAt(0).toLowerCase() + topic.slice(1) : topic)
+
+/** What you sent: your words, and the pictures that went with them (their paths ride in the text, as in the thread). */
+function YourTurn({ text }: { text: string }) {
+  const photos = userPhotos(text)
+  const words = userCaption(text)
+  return (
+    <>
+      {words && <p>{words}</p>}
+      <UserPhotos files={photos} />
+    </>
+  )
+}
 
 // ------------------------------------------------------------------ the rail's squares
 
@@ -129,22 +146,13 @@ function TalkPanel({ talk, wide, shade, tile: at, way, style }: {
   talk: Talk; wide: boolean; shade: number; tile?: Tile; way?: { prev?: string; next?: string; at: number; of: number }; style?: React.CSSProperties
 }) {
   const t = useT(TM)
-  const [draft, setDraft] = useState('')
   const waiting = !!talk.working
   const body = useRef<HTMLDivElement>(null)
-  const field = useRef<HTMLTextAreaElement>(null)
-  const title = talkTitle(talk, t.side)
+  const title = talk.topic ?? talkTitle(talk, t.side)
+  // A new talk opens ready to write (the keyboard comes up on a phone: you opened it to write).
+  const [fresh] = useState(() => !talk.turns.length)
 
-  // A new talk: straight to the field (the keyboard comes up on a phone: you opened it to write).
-  useEffect(() => { if (!talk.turns.length) field.current?.focus({ preventScroll: true }) }, []) // eslint-disable-line react-hooks/exhaustive-deps
   useLayoutEffect(() => { const el = body.current; if (el) el.scrollTop = el.scrollHeight }, [talk.turns.length, waiting])
-
-  const ask = () => {
-    const q = draft.trim()
-    if (!q || waiting) return
-    setDraft('')
-    say(talk.id, q)
-  }
   // A phone's pane follows the finger sideways (the talk inside still scrolls up and down): to the right, back to the
   // talk before, or to the thread from the first; to the left, on to the next talk. Far enough, or flung, it goes.
   const drag = useDragControls()
@@ -153,7 +161,6 @@ function TalkPanel({ talk, wide, shade, tile: at, way, style }: {
     else if (way?.next && (i.offset.x < -90 || i.velocity.x < -500)) showTalk(way.next, true, 1)
   }
   const moves = at ? tileMoves(at) : PHONE
-  const quiet = !talk.quote && !talk.turns.some((x) => x.who === 'you')
 
   return (
     <motion.section className={`nx-talk ${wide ? 'tiled' : 'full'}`} style={{ ...style, '--k': shade } as React.CSSProperties} role="region" aria-label={`${t.side}: ${title}`}
@@ -162,30 +169,41 @@ function TalkPanel({ talk, wide, shade, tile: at, way, style }: {
       onPointerDown={(e) => { if (!wide && !(e.target as Element).closest('button, textarea, a')) drag.start(e) }}>
       <header className="nx-talk-head">
         {!wide && <button className="nx-find-btn nx-talk-back" aria-label={t.back} onClick={() => showTalk(talk.id, false)}><Icon name="chevron" dir="left" /></button>}
-        <span className={`nx-talk-title${quiet ? ' quiet' : ''}`} title={title}>{title}</span>
+        <span className="nx-talk-title" title={talk.topic ? `${t.side} · ${t.about} ${talk.topic}` : t.side}>
+          <span className="nx-talk-name">{t.side}</span>
+          {/* What it is about (server/side-talk-topic.ts): written once there is something to name, renamed only when
+              the subject really changes; the new words fade in over the old ones and the colours run through them once. */}
+          <AnimatePresence initial={false} mode="popLayout">
+            {talk.topic && (
+              <motion.span key={talk.topic} className="nx-talk-about" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.45 }}>
+                {t.about} <b className="win win-shine">{aboutWords(talk.topic)}</b>
+              </motion.span>
+            )}
+          </AnimatePresence>
+        </span>
         {way && way.of > 1 && <span className="nx-talk-dots" aria-label={`${way.at + 1} / ${way.of}`}>{Array.from({ length: way.of }, (_, i) => <i key={i} className={i === way.at ? 'on' : ''} />)}</span>}
         {wide && <button className="nx-find-btn" aria-label={t.shrink} title={t.shrink} onClick={() => showTalk(talk.id, false)}><Icon name="minus" /></button>}
         <button className="nx-find-btn" aria-label={t.drop} title={t.drop} onClick={() => dropTalk(talk.id)}><Icon name="close" /></button>
       </header>
-      <div className="nx-talk-body" ref={body}>
+      <div className="nx-talk-body" ref={body}
+        // A picture that arrives after the talk was drawn would push its end out of sight: kept in view when you were there.
+        onLoadCapture={(e) => { const el = body.current; if (el && e.target instanceof HTMLImageElement && el.scrollHeight - el.scrollTop - el.clientHeight < e.target.offsetHeight + 80) el.scrollTop = el.scrollHeight }}>
         {talk.quote && <blockquote className="nx-talk-quote">{talk.quote}</blockquote>}
         {talk.turns.map((x, i) => (
           <div key={i} className={`nx-talk-turn ${x.who}${x.kind ? ` ${x.kind}` : ''}`}>
             <span className="who">{x.who === 'you' ? t.you : 'weevboss'}</span>
-            {x.kind === 'failed' ? <p>{t.failed}</p> : x.who === 'boss' ? <Prose text={x.text} /> : <p>{x.text}</p>}
+            {x.kind === 'failed' ? <p>{t.failed}</p> : x.who === 'boss' ? <Prose text={x.text} /> : <YourTurn text={x.text} />}
           </div>
         ))}
         {waiting && <div className="nx-talk-turn boss working"><WorkingMark author="weevboss" />{talk.doing && <span className="nx-talk-doing">{talk.doing}</span>}</div>}
       </div>
-      <form className="nx-talk-field" onSubmit={(e) => { e.preventDefault(); ask() }}>
-        <textarea ref={field} rows={1} value={draft} placeholder={t.sidePh} aria-label={t.sidePh} enterKeyHint="send"
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); ask() }
-            if (e.key === 'Escape') showTalk(talk.id, false)
-          }} />
-        <button type="submit" className="nx-talk-send" aria-label={t.send} disabled={!draft.trim() || waiting}><Icon name="arrow" /></button>
-      </form>
+      {/* The thread's own box to write in, the same component and the same buttons (files and photos, the camera's
+          capture, dictation): what you send, words and pictures, goes to this talk's weevboss. Escape shrinks it. */}
+      <div className="nx-talk-field" onKeyDown={(e) => { if (e.key === 'Escape') showTalk(talk.id, false) }}>
+        <Composer multiline voice anyFile sayErrors autoFocus={fresh} draftKey={`side:${talk.id}`} placeholder={t.sidePh} label={t.sidePh}
+          captureTo={{ to: 'weevboss', feedback: true }}
+          onSend={(text) => say(talk.id, text)} onAttach={(text, files) => say(talk.id, text, files)} />
+      </div>
     </motion.section>
   )
 }

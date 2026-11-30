@@ -26,3 +26,12 @@ describe('side talks', () => {
     expect(list.map((x) => [x.id, x.open])).toEqual([['b', false], ['draft-1', true]])
   })
 })
+
+describe('a side talk\'s « about »', () => {
+  it('reads on from « about »: a first capital goes small, a name keeps it', async () => {
+    const { aboutWords } = await import('./side-talk.tsx')
+    expect(aboutWords('Remaking the requests page')).toBe('remaking the requests page')
+    expect(aboutWords('GitHub sign-in')).toBe('GitHub sign-in')
+    expect(aboutWords('landing page speed')).toBe('landing page speed')
+  })
+})

@@ -60,10 +60,7 @@ it('Autonomous and Your factory are laid out like weevils and the repos: an icon
   const factory = fs.readFileSync(path.join(root, 'next/src/factory.tsx'), 'utf8')
   // Autonomous: its own icon works, lit and turning while something runs, at rest otherwise; no star on its row.
   expect(main).toMatch(/nx-repo-mark nx-autos-mark[^\n]*\? <AutoMark \/> : <Icon name="cycle" \/>/)
-  // Its icon folds the band, its name opens every automation at a glance (autos.tsx); still no star on its row.
-  const autosHead = /<div className="nx-row nx-project-head nx-repo-row nx-autos-head">[\s\S]*?<\/div>/.exec(main)![0]
-  expect(autosHead).toMatch(/nx-autos-mark" onClick=\{foldAutos\}/)
-  expect(autosHead).toMatch(/nx-autos-open" onClick=\{\(\) => page\(\{ kind: 'autos' \}\)\}/)
+  const autosHead = /<button className="nx-row nx-project-head nx-repo-row" onClick=\{foldAutos\}[\s\S]*?<\/button>/.exec(main)![0]
   expect(autosHead).not.toMatch(/spin fluo|name="star"/)
   expect(factory).toMatch(/nx-project-head nx-repo-row[\s\S]{0,300}<Icon name="factory" \/>/)
 })

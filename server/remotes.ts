@@ -162,17 +162,89 @@ export class Remote {
   }
 
   start() {
-    void this.poll()
-    this.timer = setInterval(() => void this.poll(), 2000)
+    this.look()
+    this.timer = setInterval(() => this.look(), 2000)
+    void this.followEvents()
   }
 
   stop() {
     if (this.timer) clearInterval(this.timer)
     this.timer = null
+    this.events?.abort()
+    this.events = null
   }
 
-  /** One look at the machine: its snapshot when it answers; offline (with its kept rows) when it does not. */
+  private looking = false
+  private lookAgain = false
+  /** One look now, one at a time: asked during a look, one more right after it (never two answers crossing). */
+  look() {
+    if (this.looking) {
+      this.lookAgain = true
+      return
+    }
+    this.looking = true
+    // The weevbook's rows of a machine that does not answer are read aside (git): never holding up the next look.
+    void this.answer().then((up) => { if (!up) void this.refreshBook().catch(() => undefined) }).finally(() => {
+      this.looking = false
+      if (this.lookAgain && this.timer) {
+        this.lookAgain = false
+        this.look()
+      }
+    })
+  }
+
+  private events: AbortController | null = null
+  /** That machine's own live stream (its /api/events, the one the app follows): each new version it announces is looked
+   *  at at once. The 2-second look alone missed a short turn there (2026-11-30: a PC session answered in 2 s, the app
+   *  never showed it working). Silent longer than its 25-second heartbeat: dropped and opened again; the 2-second look
+   *  carries on meanwhile, and alone against an older weevils without the stream. */
+  private async followEvents() {
+    while (this.timer) {
+      const ac = new AbortController()
+      this.events = ac
+      let quiet: NodeJS.Timeout | undefined
+      const hush = () => {
+        clearTimeout(quiet)
+        quiet = setTimeout(() => ac.abort(), 60_000)
+      }
+      try {
+        hush()
+        const res = await fetch(`${this.url}/api/events`, { headers: this.headers(), signal: ac.signal })
+        if (!res.ok || !res.body || !(res.headers.get('content-type') ?? '').includes('text/event-stream')) throw new Error(String(res.status))
+        const reader = res.body.getReader()
+        const dec = new TextDecoder()
+        let buf = ''
+        for (;;) {
+          const { value, done } = await reader.read()
+          if (done) break
+          hush()
+          buf += dec.decode(value, { stream: true })
+          let at: number
+          let moved = false
+          while ((at = buf.indexOf('\n\n')) >= 0) {
+            if (/^event: version$/m.test(buf.slice(0, at))) moved = true
+            buf = buf.slice(at + 2)
+          }
+          if (moved) this.look()
+        }
+      } catch {
+        // offline, restarting, an older weevils: the 2-second look says which
+      } finally {
+        clearTimeout(quiet)
+      }
+      if (this.events !== ac || !this.timer) return
+      await new Promise((r) => setTimeout(r, 5000))
+    }
+  }
+
+  /** One look at the machine: its snapshot when it answers; offline (with its kept rows, and the threads synced here
+   *  that are open there) when it does not. */
   async poll() {
+    if (!(await this.answer())) await this.refreshBook().catch(() => undefined)
+  }
+
+  /** Its snapshot, taken in; false when it does not answer. */
+  private async answer(): Promise<boolean> {
     try {
       const res = await fetch(`${this.url}/api/snapshot`, { headers: this.headers(), signal: AbortSignal.timeout(2500) })
       if (!res.ok) throw Object.assign(new Error(String(res.status)), { status: res.status })
@@ -205,6 +277,7 @@ export class Remote {
         this.bookAt = 0
         this.onChange()
       }
+      return true
     } catch (e) {
       const why = awayWhy(e)
       if (this.online || why !== this.why) {
@@ -218,7 +291,7 @@ export class Remote {
         this.why = why
         this.onChange()
       }
-      await this.refreshBook().catch(() => undefined)
+      return false
     }
   }
 

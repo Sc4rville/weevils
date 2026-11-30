@@ -270,3 +270,59 @@ it('an entry that can never answer is a leftover, not an offline machine', async
   expect(new Remote('seen-pc', 'http://127.0.0.1:4194', vi.fn(), { dataDir, weevbookDir: dataDir }).ghost()).toBe(false)
   fs.rmSync(dataDir, { recursive: true, force: true })
 })
+
+// 2026-11-30: a PC session answered in 2 s and the app never showed it working: the main machine only looked every 2
+// seconds. It now follows that machine's own live stream and looks the moment a new version is announced.
+it('looks at once when the machine announces a new version on its live stream, not at the next 2-second look', async () => {
+  vi.useFakeTimers()
+  const enc = new TextEncoder()
+  let push: (s: string) => void = () => {}
+  let status = 'idle'
+  let version = 1
+  const urls: string[] = []
+  vi.stubGlobal('fetch', vi.fn(async (u: string) => {
+    urls.push(String(u))
+    if (String(u).endsWith('/api/events')) {
+      const body = new ReadableStream<Uint8Array>({ start(c) { push = (s) => c.enqueue(enc.encode(s)) } })
+      return new Response(body, { headers: { 'content-type': 'text/event-stream' } })
+    }
+    return Response.json({ version, machines: [{ id: 'kusaila' }], sessions: [{ id: 's1', machineId: 'kusaila', status }], h24: [] })
+  }))
+  const changed = vi.fn()
+  const r = new Remote('kusaila', 'http://127.0.0.1:4193', changed, { askChoice: () => undefined })
+  r.start()
+  await vi.advanceTimersByTimeAsync(10)
+  expect(r.snap?.sessions[0].status).toBe('idle')
+  push('event: version\ndata: 1\n\n')
+  await vi.advanceTimersByTimeAsync(10)
+  const looks = urls.filter((u) => u.endsWith('/api/snapshot')).length
+  // A turn starts and ends there between two 2-second looks: both states arrive, each within milliseconds.
+  status = 'working'; version = 2
+  push('event: version\ndata: 2\n\n')
+  await vi.advanceTimersByTimeAsync(20)
+  expect(r.snap?.sessions[0].status).toBe('working')
+  status = 'idle'; version = 3
+  push('event: ver')
+  push('sion\ndata: 3\n\n') // split across two chunks
+  await vi.advanceTimersByTimeAsync(20)
+  expect(r.snap?.sessions[0].status).toBe('idle')
+  expect(urls.filter((u) => u.endsWith('/api/snapshot')).length).toBe(looks + 2)
+  expect(changed).toHaveBeenCalledTimes(3)
+  r.stop()
+})
+
+it('an older weevils without the live stream is still looked at every 2 seconds', async () => {
+  vi.useFakeTimers()
+  const urls: string[] = []
+  vi.stubGlobal('fetch', vi.fn(async (u: string) => {
+    urls.push(String(u))
+    if (String(u).endsWith('/api/events')) return Response.json({ error: 'unknown route' }, { status: 404 })
+    return Response.json({ version: 1, machines: [{ id: 'pc' }], sessions: [], h24: [] })
+  }))
+  const r = new Remote('pc', 'http://127.0.0.1:4192', vi.fn(), { askChoice: () => undefined })
+  r.start()
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(urls.filter((u) => u.endsWith('/api/snapshot')).length).toBeGreaterThanOrEqual(5)
+  expect(r.online).toBe(true)
+  r.stop()
+})

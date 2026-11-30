@@ -2153,7 +2153,9 @@ export class Weevils {
     // signature where it is only words (2026-11-30: weevboss's « /fast » did nothing). From an agent, any other
     // leading slash command is refused: signed, it would reach the session as prose.
     const slash = slashCommand(withoutContext(text))
-    if (slash?.allowed) {
+    // Where weevils has a command path: weevboss, another machine, a session in its pane (a Codex session it reaches
+    // through its bridge takes the line as it always did).
+    if (slash?.allowed && (this.isBossTarget(id) || this.remoteFor(id) || this.paneFor(this.resolveId(id)))) {
       if (this.isBossTarget(id)) await this.commandMain(slash.command)
       else await this.command(id, slash.command)
       return { id: this.resolveId(id), command: slash.command }

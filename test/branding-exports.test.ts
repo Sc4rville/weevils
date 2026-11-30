@@ -27,7 +27,7 @@ it('exports the approved logo with correct sizes, the white reference background
    expect(pixels[0]).toBeGreaterThan(245);expect(pixels[1]).toBeGreaterThan(245);expect(pixels[2]).toBeGreaterThan(245)
   }
  }
-})
+}, 60_000) // every pixel of every icon checked: about 2 s alone, 17 s on a busy machine (the setup site's gate)
 it('versions all installed-icon URLs by their bytes without service worker caching',()=>{
  const html=fs.readFileSync('index.html','utf8'),manifest=JSON.parse(fs.readFileSync('public/manifest.webmanifest','utf8')),sw=fs.readFileSync('public/sw.js','utf8')
  for(const name of ['favicon-32.png','icon-180.png'])expect(html).toContain(`/${name}?v=${exports.files[name].sha256.slice(0,12)}`)

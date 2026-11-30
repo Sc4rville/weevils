@@ -236,7 +236,7 @@ describe('an install, end to end through the API', () => {
   })
   it('reports a failure without anything that looks like a login link', async () => {
     const job = (await post('/api/job', { kind: 'pc', lang: 'en', pub: pubB64(keyPair().publicKey) })).data
-    expect(job.command).toBe(`curl -fsSL https://get.example/install.sh | bash -s ${job.sid}`)
+    expect(job.command).toBe(`curl -fsSL https://get.example/install.sh | bash -s -- --pairing-code ${job.sid}`)
     // npx first on the page (npm/: the same script, run by bash) once the package is published; a test service
     // names itself.
     expect(job.npx).toBe(NPX_PUBLISHED ? `WEEVILS_SITE=https://get.example npx weevils ${job.sid}` : undefined)
@@ -358,7 +358,7 @@ describe('coming back to a setup (page closed, another browser, the same token)'
   it('starts the install again on a finished or forgotten server with the same command, pasted in its console', async () => {
     // The page shows Hetzner's new root password itself: the service only gives this setup's command.
     const job = await pageJob('hetzner')
-    expect(job.command).toBe(`curl -fsSL https://get.example/install.sh | bash -s ${job.sid}`)
+    expect(job.command).toBe(`curl -fsSL https://get.example/install.sh | bash -s -- --pairing-code ${job.sid}`)
     expect(job.userData).toContain(`/install.sh | bash -s ${job.sid}`)
     const env = await (await fetch(`${base2}/i/${job.sid}.env`, { headers: { 'x-forwarded-for': '172.30.99.10' } })).text()
     expect(env).toMatch(/^lang=en\nmode=url\nreach=https:\/\/essai\.example\nlink=0\npub=/)
@@ -378,7 +378,7 @@ describe('coming back to a setup (page closed, another browser, the same token)'
 
   it('gives a VPS the same command as a computer: pasted there, it starts, its address from where it asks', async () => {
     const job = await pageJob('ssh')
-    expect(job.command).toBe(`curl -fsSL https://get.example/install.sh | bash -s ${job.sid}`)
+    expect(job.command).toBe(`curl -fsSL https://get.example/install.sh | bash -s -- --pairing-code ${job.sid}`)
     expect(job.win).toBeUndefined()
     expect((await post('/api/status', { sid: job.sid, view: job.view, full: true })).data.command).toBe(job.command)
     expect((await post('/api/status', { sid: job.sid, view: job.view })).data.state).toBe('waiting')
@@ -729,7 +729,7 @@ describe('the landing', () => {
 describe('a server\'s line', () => {
   it('clones the public repository and runs get/setup.sh, which fetches the site\'s script whole and runs it with the setup id; curl stays under it', async () => {
     const job = (await post('/api/job', { kind: 'ssh', pub: pubB64(keyPair().publicKey) })).data
-    expect(job.command).toMatch(new RegExp(`^curl -fsSL \\S+/install\\.sh \\| bash -s ${job.sid}$`))
+    expect(job.command).toMatch(new RegExp(`^curl -fsSL \\S+/install\\.sh \\| bash -s -- --pairing-code ${job.sid}$`))
     expect(job.git).toMatch(new RegExp(`^git clone -q --depth 1 https://github\\.com/Sc4rville/weevils weevils-setup && WEEVILS_SITE=\\S+ bash weevils-setup/get/setup\\.sh ${job.sid}$`))
     expect(job.git).not.toMatch(/curl|wget|\| *(ba)?sh/)
     // The launcher, from a clone named as the line names it: an unknown setup id reaches the site's own script,
@@ -862,7 +862,7 @@ describe('the npx line', () => {
         const r = await fetch(`http://127.0.0.1:${port}/api/job`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ kind: 'pc', lang: 'en', pub: pubB64(keyPair().publicKey) }) })
         const job = await r.json()
         expect(job.npx).toBe(want ? `WEEVILS_SITE=https://get.example npx weevils ${job.sid}` : undefined)
-        expect(job.command).toBe(`curl -fsSL https://get.example/install.sh | bash -s ${job.sid}`)
+        expect(job.command).toBe(`curl -fsSL https://get.example/install.sh | bash -s -- --pairing-code ${job.sid}`)
       } finally {
         made.server.close()
       }
@@ -934,7 +934,7 @@ describe('a Mac', () => {
     const calls: string[] = []
     const fetchStub = async (p: string) => {
       calls.push(p)
-      const body = p === '/api/job' ? { sid: 'abcdefghjk', view: 'v', command: 'curl -fsSL https://get.example/i/abcdefghjk | bash' } : (p === '/api/status' && status) || { state: 'waiting', steps: [] }
+      const body = p === '/api/job' ? { sid: 'abcdefghjk', view: 'v', command: 'curl -fsSL https://get.example/i/abcdefghjk | bash', npx: 'npx weevils abcdefghjk', opera: ['curl -fsSL https://get.example/install.sh -o ~/weevils-setup.sh', 'bash ~/weevils-setup.sh --pairing-code abcdefghjk'] } : (p === '/api/status' && status) || { state: 'waiting', steps: [] }
       return { ok: true, status: 200, json: async () => body }
     }
     const code = /<script>\n([\s\S]*?)<\/script>/.exec(page)![1]
@@ -997,8 +997,15 @@ describe('a Mac', () => {
     await vi.waitFor(() => expect(mac.text()).toContain('curl -fsSL https://get.example/i/abcdefghjk | bash'), { timeout: 20_000 })
     expect(mac.calls).toContain('/api/job')
     expect(mac.text()).toContain('Install weevils on your Mac')
-    // One line on the screen; the others and what it does wait in two folds; Claude Code opens with it as a prompt.
-    expect(mac.app.querySelectorAll('.install > .cmd')).toHaveLength(1)
+    // One line on the screen, the one that needs nothing a new Mac lacks (no Node.js: npx waits in « Other ways »);
+    // the others and what it does wait in two folds; Claude Code opens with it as a prompt that says what it is.
+    const shown = (sc: Awaited<ReturnType<typeof firstScreen>>) => [...sc.app.querySelectorAll('.install > .cmd:not([hidden]) code')].map((c) => c.textContent)
+    expect(shown(mac)).toEqual(['curl -fsSL https://get.example/i/abcdefghjk | bash'])
+    expect(mac.app.querySelector('.fold .ways')?.textContent).toContain('If Node.js is already installednpx weevils abcdefghjk')
+    const ask = decodeURIComponent(mac.app.querySelector('a.agent')?.getAttribute('href') || '')
+    expect(ask).toContain('https://github.com/Sc4rville/weevils')
+    expect(ask).toContain('https://www.npmjs.com/package/weevils')
+    expect(ask).toContain('one-time pairing code')
     expect([...mac.app.querySelectorAll('.fold summary')].map((s) => s.textContent)).toEqual(['Other ways', 'What does this do?'])
     expect(mac.app.querySelectorAll('.fold[open]')).toHaveLength(0)
     expect(mac.app.querySelector('a.agent')?.getAttribute('href')).toMatch(/^claude-cli:\/\/open\?q=Install%20weevils/)
@@ -1008,6 +1015,12 @@ describe('a Mac', () => {
     pick(linux, 'pc')
     await vi.waitFor(() => expect(linux.text()).toContain('curl -fsSL https://get.example/i/abcdefghjk | bash'), { timeout: 20_000 })
     expect(linux.text()).toContain('Install weevils on your computer')
+    // Opera empties a copied « download and run » line: there, the same in two lines, said why.
+    const opera = await firstScreen(`${LINUX} OPR/141.0.0.0`)
+    answer(opera)
+    pick(opera, 'pc')
+    await vi.waitFor(() => expect(shown(opera)).toEqual(['curl -fsSL https://get.example/install.sh -o ~/weevils-setup.sh', 'bash ~/weevils-setup.sh --pairing-code abcdefghjk']), { timeout: 20_000 })
+    expect(opera.text()).toContain('Opera blocks copying a line that downloads and runs a script')
     // French, and no sentence left that sends a Mac away.
     const fr = await firstScreen(MAC, 'fr')
     expect(fr.text()).toContain('Tu veux faire quoi ?')

@@ -1,6 +1,6 @@
 // "My computer" on a real Mac, end to end, without a browser. Starts get/server.mjs on this machine, creates a setup
 // the way the page does (WebCrypto RSA-OAEP key pair, POST /api/job), runs the command the page shows with macOS's
-// own bash (curl …/install.sh | bash -s <setup id>: the shared script, its settings read from the service, the code
+// own bash (curl …/install.sh | bash -s -- --pairing-code <setup id>: the shared script, its settings read from the service, the code
 // checked against the release key the script pins), then checks what the page would get: the install done, the
 // sealed link opened, the tunnel answering.
 // Made for a macOS runner of GitHub Actions (Node 22, nothing else); it also runs on Linux.
@@ -110,7 +110,7 @@ const unseal = async (sealed) => {
   return new TextDecoder().decode(await subtle.decrypt({ name: 'RSA-OAEP' }, key, Buffer.from(sealed, 'base64')))
 }
 const job = await api('/api/job', { kind: 'pc', lang: process.env.WVGET_LANG === 'fr' ? 'fr' : 'en', pub })
-check('the page gets the command to paste', job.command === `curl -fsSL ${base}/install.sh | bash -s ${job.sid}`, job.command)
+check('the page gets the command to paste', job.command === `curl -fsSL ${base}/install.sh | bash -s -- --pairing-code ${job.sid}`, job.command)
 
 // macOS's own bash (3.2), whatever a newer one in the PATH says.
 const bash = fs.existsSync('/bin/bash') ? '/bin/bash' : 'bash'

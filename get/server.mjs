@@ -31,7 +31,7 @@ import { SIZES } from './hetzner.js'
 import { buildFlow } from './landing-flow.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
-/** The npm package `weevils` is published: the page shows `npx weevils <setup id>` first (same switch as
+/** The npm package `weevils` is published: the page offers `npx weevils <setup id>` under « Other ways » (same switch as
  *  shared/paste-line.ts). Never before: an unpublished name could be taken by anyone. */
 export const NPX_PUBLISHED = true
 
@@ -740,11 +740,18 @@ export function createServer(cfg = config(), deps = {}) {
 
   // A computer's command: bash on Linux, a Mac or inside WSL; PowerShell on Windows (any of its terminals: cmd and Git
   // Bash run it too), which hands the same install to Ubuntu in WSL.
-  // npx first where Node.js may be there (the npm package `weevils`, npm/: it downloads this same script and runs it
-  // with bash, nothing else), once it is published (NPX_PUBLISHED); the curl line for a computer without it (a
-  // brand-new Mac). A test service names itself.
+  // The line says what its code is, for the person and for an agent asked to run it (Claude Code refused an opaque
+  // `npx weevils <code>`; asked with the page's prompt, which names the repository and the npm page, it reads the
+  // script and runs the line). No trailing comment: typed in zsh, a Mac's shell, `#` is a word, and with extendedglob
+  // a « bad pattern » that runs nothing. It needs only curl and bash, which every Mac and Linux has: the page shows it
+  // first. `npx weevils`
+  // (the npm package, npm/: it downloads this same script) only for a computer that already has Node.js, once
+  // published (NPX_PUBLISHED). `opera`: the same in two lines, for browsers that empty a copied « download and run »
+  // line (Opera's Paste Protect blocks every such shape, by button and by hand). A test service names itself.
+  const pairing = (sid) => `--pairing-code ${sid}`
   const commands = (j) => ({
-    command: `curl -fsSL ${cfg.base}/install.sh | bash -s ${j.sid}`,
+    command: `curl -fsSL ${cfg.base}/install.sh | bash -s -- ${pairing(j.sid)}`,
+    opera: [`curl -fsSL ${cfg.base}/install.sh -o ~/weevils-setup.sh`, `bash ~/weevils-setup.sh ${pairing(j.sid)}`],
     ...((cfg.npx ?? NPX_PUBLISHED) && { npx: `${cfg.base === 'https://get.scarville.tech' ? '' : `WEEVILS_SITE=${cfg.base} `}npx weevils ${j.sid}` }),
     win: `powershell -c "irm ${cfg.base}/w/${j.sid} | iex"`,
   })

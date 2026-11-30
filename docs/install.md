@@ -13,9 +13,14 @@ git clone https://github.com/Sc4rville/weevils ~/weevils && cd ~/weevils && ./in
 
 `npx weevils` is the npm package in [npm/](../npm/): one file with no dependencies that downloads the same script from
 the same address, whole, and runs it with `bash -s` and your options (`npx weevils --lang fr` is `… | bash -s --
---lang fr`). The setup site's line is `npx weevils <setup id>` (its `install.sh`), weevboss's line for another
-computer `npx weevils join <your weevils> <code>`; each one shows its curl line under it, for a machine without
-Node.js. A fresh server never has Node.js: the site's VPS step shows the curl line only. The npx lines are on because
+--lang fr`). The setup site's computer line is the curl one, `curl -fsSL https://get.scarville.tech/install.sh | bash
+-s -- --pairing-code <setup id>`: a brand-new Mac has curl and bash but no Node.js, and the named code tells the person
+(and an agent asked to run it) what it is; `npx weevils <setup id>` waits under « Other ways », for a computer that
+already has Node.js. In Opera, which empties a copied « download and run » line, the same comes in two lines (download,
+then `bash ~/weevils-setup.sh --pairing-code <setup id>`). Run by an agent (Claude Code, Codex) on a Mac that needs its
+password (Homebrew, Apple's developer tools), the script opens a Terminal window on the same line for the person to
+type it, and stops there. weevboss's line for another computer is `npx weevils join <your weevils> <code>`, its curl
+line under it. A fresh server never has Node.js: the site's VPS step shows the git line, the curl one under it. The npx lines are on because
 the package is published (`NPX_PUBLISHED` in `shared/paste-line.ts` and `get/server.mjs`, kept equal by the tests).
 A new version (`cd npm && npm publish`) is only needed when `bin/weevils.js` changes: the scripts are never in it.
 

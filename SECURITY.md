@@ -53,7 +53,7 @@ their SHA-256, and a revoked key stops working at once. The e-mail bridge is dep
 
 ## What the install does
 
-The command from the setup page is `curl -fsSL https://get.scarville.tech/install.sh | bash -s <setup id>`. Every
+The command from the setup page is `curl -fsSL https://get.scarville.tech/install.sh | bash -s -- --pairing-code <setup id>`. Every
 visitor gets the same script, with its SHA-256 at `/install.sh.sha256`. It begins with a plain list of what it does.
 In short, as you and in your home folder:
 

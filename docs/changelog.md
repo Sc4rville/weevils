@@ -4,6 +4,15 @@ A short summary of what changed after the first working version.
 
 ## 2026-11-30
 
+### One line that works on a new Mac, and that an agent agrees to run
+- The setup page's computer line is `curl -fsSL https://get.scarville.tech/install.sh | bash -s -- --pairing-code
+  <code>`: it needs nothing a brand-new Mac lacks (`npx weevils`, which needs Node.js, moves to « Other ways ») and says
+  what its code is. « Open in Claude Code » hands over a prompt that names the public repository, the npm page and the
+  one-time pairing code. In Opera, which empties a copied « download and run » line, it comes in two lines.
+- Run by Claude Code or Codex on a Mac that needs its password (Homebrew, or Apple's developer tools), the script opens
+  a Terminal window on the same line, where the person types it, instead of stopping with an error.
+- The older form (`… | bash -s <code>`, `npx weevils <code>`) still works.
+
 ### A computer opens to the Internet only if you choose it
 - The setup page asks first how your phone reaches the computer, two cards and nothing preselected: « only on this
   computer, for now » (nothing opened; weevboss can link the phone privately later) or « from anywhere » (its own web

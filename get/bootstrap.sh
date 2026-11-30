@@ -2,9 +2,10 @@
 # weevils — installer started from the setup page, https://tryweevils.scarville.tech. The same file for everyone:
 # https://get.scarville.tech/install.sh (SHA-256: https://get.scarville.tech/install.sh.sha256). Full security notes:
 # https://get.scarville.tech/security (SECURITY.md). Written for bash 3.2 and BSD tools as well as Linux.
-# Usage: curl -fsSL https://get.scarville.tech/install.sh | bash -s <setup id> [--link|--no-link] [--handle=<name>]
-#        [--no-auto-update] [--no-permission-prompts]   (still accepted: agents already work on their own by default)
-# The setup id only lets this script tell the page that opened it how far the install is.
+# Usage: curl -fsSL https://get.scarville.tech/install.sh | bash -s -- --pairing-code <setup id> [--link|--no-link]
+#        [--handle=<name>] [--no-auto-update] [--no-permission-prompts]   (still accepted: agents already work on their
+#        own by default). The setup id alone, without --pairing-code, works too (npx weevils <setup id>, older pages).
+# The pairing code (the setup id) only lets this script tell the page that opened it how far the install is.
 #
 # WHAT IT IS: weevils lets you watch and drive the Claude Code / Codex sessions of this machine from your phone. Its
 # agents run HERE, as you, with your files. They work on their own by default (no permission prompt at each command),
@@ -67,6 +68,7 @@ _weevils_get() {
   # --no-auto-update (never fetch a new version by itself), --no-permission-prompts (agents act without asking: the default now; on a
   # computer as on a server).
   local opt link='' extra=() prompts=1 handle='' picked=0
+  [ "${1:-}" != --pairing-code ] || shift
   for opt in "${@:2}"; do
     case $opt in
       --no-link) link=0 ;;
@@ -91,7 +93,7 @@ _weevils_get() {
   }
   if [ -z "$SID" ]; then
     SID=${1:-}
-    [[ $SID =~ ^[a-z2-9]{10}$ ]] || { printf '  weevils · usage: curl -fsSL %s/install.sh | bash -s <setup id from the page>\n' "$BASE" >&2; exit 1; }
+    [[ $SID =~ ^[a-z2-9]{10}$ ]] || { printf '  weevils · usage: curl -fsSL %s/install.sh | bash -s -- --pairing-code <code from the setup page>\n' "$BASE" >&2; exit 1; }
     local kv k v sd=0
     # What this machine is, so the setup service picks its way in by itself (a server, or a computer with a link of
     # its own for the phone): its system, whether systemd runs it, and own_address. Nothing else (no name, no user).
@@ -244,6 +246,21 @@ _weevils_get() {
     fi
     [ "$(dev_state)" = ok ]
   }
+  # Run by an agent (Claude Code, Codex: it can't type the Mac password, and a prompt would hang its shell) or with no
+  # terminal at all, when the password is needed: the same line, in a Terminal window of its own on this Mac's screen,
+  # where the person types it (a file made here, so no Gatekeeper warning; `open` asks macOS for no permission).
+  open_terminal() { # open_terminal <what needs it> [options of this run]
+    local f=$HOME/.local/share/weevils/finish-install.command why=$1 a q
+    shift
+    command -v open >/dev/null 2>&1 || return 1
+    q=" $SID"
+    for a in "$@"; do case $a in --*) q="$q $(printf '%q' "$a")" ;; esac; done
+    mkdir -p "${f%/*}" || return 1
+    { printf '#!/bin/bash\n# weevils: the rest of its install, in a window where you can type your Mac password.\nrm -f "$0"\n'
+      printf 'curl -fsSL %q | bash -s -- --pairing-code%s\n' "$BASE/install.sh" "$q"; } >"$f" && chmod 700 "$f" || return 1
+    open -a Terminal "$f" >/dev/null 2>&1 || { rm -f "$f"; return 1; }
+    say "one step needs your Mac password ($why), which only you can type: a Terminal window just opened for it. Type it there; the install goes on in that window."
+  }
   # The one command left to the person when it can't be done here.
   dev_hint() {
     if [ "$(dev_state)" = license ]; then echo "git can't run on this Mac yet: Xcode's license was never accepted. Run this once in this terminal (it asks for your Mac password): sudo xcodebuild -license accept   then paste the same line again."
@@ -332,7 +349,11 @@ _weevils_get() {
     ! brew_bin >/dev/null && [ "$(uname -m)" = arm64 ] && need_brew=1
     case $(dev_state) in license | broken) need_dev=1 ;; esac
     if [ "$need_brew$need_dev" != 00 ]; then
-      if ! sudo -n true 2>/dev/null && { : </dev/tty; } 2>/dev/null; then
+      if ! sudo -n true 2>/dev/null && { [ -n "${CLAUDECODE:-}${CODEX_SANDBOX:-}${CODEX_THREAD_ID:-}" ] || ! { : </dev/tty; } 2>/dev/null; }; then
+        local why="Apple's developer tools"; [ "$need_brew" = 0 ] || why=Homebrew
+        open_terminal "$why" "${@:2}" && exit 0
+      fi
+      if ! sudo -n true 2>/dev/null && [ -z "${CLAUDECODE:-}${CODEX_SANDBOX:-}${CODEX_THREAD_ID:-}" ] && { : </dev/tty; } 2>/dev/null; then
         if [ "$need_brew" = 1 ]; then say "Homebrew is missing. Its installer needs your Mac password once (nothing shows while you type):"
         else say "git can't run on this Mac yet: Apple's developer tools need a quick fix. weevils makes it for you: type your Mac password once (nothing shows while you type):"; fi
         sudo -v </dev/tty || true

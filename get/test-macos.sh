@@ -130,6 +130,15 @@ EOF
   # macOS 15's OpenSSH (ssh-keygen -Y checks the code's signature), and its shasum.
   printf '#!/bin/sh\n[ "$1" = -V ] && { echo "OpenSSH_9.8p1, LibreSSL 3.3.6" >&2; exit 0; }\nexit 255\n' | stub "$w/bin/ssh"
   printf '#!/bin/sh\n[ "$1 $2" = "-a 256" ] || exit 1\nshift 2\nPATH=$WVT_REAL exec sha256sum "$@"\n' | stub "$w/bin/shasum"
+  # open: a Terminal window on the Mac's screen runs the file it is given (kept as state/terminal.command); none
+  # over SSH without a session on the screen (nopassword, xcode-notty).
+  stub "$w/bin/open" <<'EOF2'
+#!/bin/sh
+echo "open $*" >>"$WVT/state/calls"
+case $SCENARIO in nopassword | xcode-notty) exit 1 ;; esac
+[ "$1" = -a ] && [ "$2" = Terminal ] && [ -x "$3" ] || exit 1
+cp "$3" "$WVT/state/terminal.command"
+EOF2
   printf '#!/bin/sh\necho "pkill $*" >>"$WVT/state/calls"\nexit 1\n' | stub "$w/bin/pkill"
   printf '#!/bin/sh\necho "[QR of $5]"\n' | stub "$w/bin/qrencode"
   printf '#!/bin/sh\n[ "$SCENARIO" = root ] && [ "${1:-}" = -u ] && { echo 0; exit 0; }\nPATH=$WVT_REAL exec id "$@"\n' | stub "$w/bin/id"
@@ -280,11 +289,11 @@ run() {
   w=$work/$1 rc=0
   fake_mac "$w"
   # A Mac that already has Homebrew and the Command Line Tools.
-  case $1 in bare | tampered | clonefail | private) mkdir -p "$w/brew/bin" && cp "$w/brew-double" "$w/brew/bin/brew" && : >"$w/state/clt" ;; esac
+  case $1 in bare | tampered | clonefail | private | legacy) mkdir -p "$w/brew/bin" && cp "$w/brew-double" "$w/brew/bin/brew" && : >"$w/state/clt" ;; esac
   # An Xcode app as the developer folder: its license never accepted (xcode…), or gone (xcode-stale…, the Command Line
   # Tools there or not). Homebrew missing too (xcode, xcode-stale-fresh), or already there (the others).
-  case $1 in xcode*) echo /Applications/Xcode.app/Contents/Developer >"$w/state/devdir" ;; esac
-  case $1 in xcode | xcode-rerun | xcode-notty | xcode-refused) : >"$w/state/xcode" && : >"$w/state/xcode-license" ;; esac
+  case $1 in xcode* | agent-xcode) echo /Applications/Xcode.app/Contents/Developer >"$w/state/devdir" ;; esac
+  case $1 in xcode | xcode-rerun | xcode-notty | xcode-refused | agent-xcode) : >"$w/state/xcode" && : >"$w/state/xcode-license" ;; esac
   case $1 in xcode-rerun | xcode-notty | xcode-refused | xcode-stale) mkdir -p "$w/brew/bin" && cp "$w/brew-double" "$w/brew/bin/brew" ;; esac
   case $1 in xcode-stale) : >"$w/state/clt" ;; esac
   local cmd
@@ -292,20 +301,28 @@ run() {
   local pick=anywhere; [ "$1" != private ] || pick=none
   cmd=$(PICK=$pick node "$work/page.mjs" new "$base" "$w/job.json")
   printf '%s\n' "$cmd" >"$w/command"
+  [ -z "${LINE_EDIT:-}" ] || cmd=$(printf '%s' "$cmd" | sed "$LINE_EDIT")
+  # An agent asked to run it (Claude Code: CLAUDECODE=1 in its shell), with no terminal.
+  agent=''; case $1 in agent*) agent=1 ;; esac
+  in_mac "$2" "$cmd" "$1" >"$w/out" 2>&1 </dev/null || rc=$?
+  st=$(node "$work/page.mjs" status "$base" "$w/job.json")
+}
+# in_mac <tty|notty> <command> <scenario>: the command in the fake Mac $w (Docker: bash 3.2), as the person or $agent.
+in_mac() {
+  local cmd=$2
   if [ "$docker" = 1 ]; then
-    local t=-t; [ "$2" = tty ] || t=-i
+    local t=-t; [ "$1" = tty ] || t=-i
     # The container's users plus this one: ssh-keygen (the signature check) refuses a uid without a passwd entry.
     [ -f "$work/passwd" ] || { docker run --rm "$image" cat /etc/passwd; printf 'mac:x:%s:%s:mac:/tmp:/bin/bash\n' "$(id -u)" "$(id -g)"; } >"$work/passwd"
     docker run --rm "$t" --network host --user "$(id -u):$(id -g)" -v "$work/passwd:/etc/passwd:ro" -v "$work:$work" -v "$w/usrbin/git:/usr/bin/git:ro" -v "$w/brew:/opt/homebrew" \
-      -e WVT="$w" -e WVT_REAL=/usr/local/bin:/usr/bin:/bin -e WVT_BREW=/opt/homebrew -e SCENARIO="$1" -e HOME="$w/Mac&home" -e PATH="$w/bin:/usr/local/bin:/usr/bin:/bin" \
-      "$image" bash -c "$cmd" >"$w/out" 2>&1 </dev/null || rc=$?
+      -e WVT="$w" -e WVT_REAL=/usr/local/bin:/usr/bin:/bin -e WVT_BREW=/opt/homebrew -e SCENARIO="$3" -e HOME="$w/Mac&home" -e PATH="$w/bin:/usr/local/bin:/usr/bin:/bin" \
+      ${agent:+-e CLAUDECODE=1} "$image" bash -c "$cmd"
   else
     # A terminal of its own (script) or none at all (setsid), like the two Docker runs. Their real paths: the fake
     # Mac's PATH has no setsid.
-    local wrap=("$(command -v setsid)" -w bash -c "$cmd"); [ "$2" != tty ] || wrap=("$(command -v script)" -qec "$cmd" /dev/null)
-    env WVT="$w" WVT_REAL="$real" WVT_BREW="$w/brew" SCENARIO="$1" HOME="$w/Mac&home" PATH="$w/bin:$w/usrbin:$w/brew/bin:$real" "${wrap[@]}" >"$w/out" 2>&1 </dev/null || rc=$?
+    local wrap=("$(command -v setsid)" -w bash -c "$cmd"); [ "$1" != tty ] || wrap=("$(command -v script)" -qec "$cmd" /dev/null)
+    env WVT="$w" WVT_REAL="$real" WVT_BREW="$w/brew" SCENARIO="$3" HOME="$w/Mac&home" PATH="$w/bin:$w/usrbin:$w/brew/bin:$real" ${agent:+CLAUDECODE=1} "${wrap[@]}"
   fi
-  st=$(node "$work/page.mjs" status "$base" "$w/job.json")
 }
 val() { printf '%s\n' "$st" | sed -n "s/^$1=//p"; }
 at() { grep -n -m1 -e "$1" "$w/state/calls" | cut -d: -f1 || true; }
@@ -322,7 +339,7 @@ before() { # before <name> <pattern> <pattern>: both in the doubles' journal, in
 echo "— a Mac without Homebrew or the Command Line Tools, in a terminal"
 run fresh tty
 plist="$w/Mac&home/Library/LaunchAgents/com.github.sc4rville.weevils-link.plist"
-check 'the command is the one the page shows: the shared script and the setup id' "grep -qx 'curl -fsSL $base/install.sh | bash -s [a-z2-9]\\{10\\}' '$w/command'"
+check 'the command is the one the page shows: the shared script and its pairing code, named' "grep -qx 'curl -fsSL $base/install.sh | bash -s -- --pairing-code [a-z2-9]\\{10\\}' '$w/command'"
 is 'the script ends well' "$rc" 0
 is 'the page sees it done' "$(val state)" 'done'
 is 'steps in order: start, each installer title once, the link, done' "$(val steps)" start,s_system,s_source,s_config,s_build,s_service,waiting,tunnel,done
@@ -420,6 +437,34 @@ check 'the Command Line Tools installed without a dialog, then switched to' "[ \
 before '  … switched to before Homebrew' '^xcode-select --switch' '^homebrew installed'
 before '  … and before git' '^xcode-select --switch' '^git clone -q -b main'
 check 'no job noise, no tool a Mac lacks' "! grep -qi 'terminated' '$w/out' && [ ! -s '$w/state/gnu' ]"
+
+# ---------------------------------------------------------------- 9. an agent asked to run the line
+echo "— an agent (Claude Code) runs the line on a new Mac: no Homebrew, no Command Line Tools, no terminal"
+run agent notty
+is 'it stops without an error, the page not told of a failure' "$rc $(val state)" '0 running'
+check 'a Terminal window opens on the same line, for the password' "grep -q '^open -a Terminal .*/finish-install.command' '$w/state/calls' && grep -qx \"curl -fsSL $base/install.sh | bash -s -- --pairing-code \$(sed 's/.* //' '$w/command')\" '$w/state/terminal.command'"
+check 'the agent is told so, in one line it can pass on' "grep -q 'one step needs your Mac password (Homebrew), which only you can type: a Terminal window just opened for it' '$w/out'"
+check 'nothing asked or installed here: no password prompt, no Homebrew, no git' "! grep -q -e '^sudo -v' -e '^homebrew' -e '^git' '$w/state/calls' && [ ! -s '$w/state/gnu' ]"
+echo "— the person types the password in that window"
+# What Terminal runs: the file itself (it removes itself), as the person at the screen (no agent there).
+agent='' in_mac tty "bash '$w/Mac&home/.local/share/weevils/finish-install.command'" agent >"$w/out2" 2>&1 </dev/null || rc=$?
+st=$(node "$work/page.mjs" status "$base" "$w/job.json")
+is 'the install ends well, the page sees it done' "$rc $(val state)" '0 done'
+is 'the password is asked once' "$(grep -c '^sudo -v' "$w/state/calls")" 1
+before 'Homebrew (and the Command Line Tools) before git clones' '^homebrew installed' '^git clone -q -b main'
+check 'the window cleans up its file' "[ ! -e '$w/Mac&home/.local/share/weevils/finish-install.command' ]"
+
+echo "— an agent runs it where Xcode's license was never accepted (no Homebrew either)"
+run agent-xcode notty
+check 'a Terminal window opens for the password, nothing touched here' "[ '$rc' = 0 ] && grep -q '^open -a Terminal' '$w/state/calls' && ! grep -q -e '^xcodebuild' -e '^git' -e '^homebrew' '$w/state/calls'"
+agent='' in_mac tty "bash '$w/Mac&home/.local/share/weevils/finish-install.command'" agent-xcode >"$w/out2" 2>&1 </dev/null || rc=$?
+st=$(node "$work/page.mjs" status "$base" "$w/job.json")
+is 'in that window: done, the password asked once' "$rc $(val state) $(grep -c '^sudo -v' "$w/state/calls")" '0 done 1'
+before 'the license accepted before git' '^xcodebuild -license accept' '^git clone -q -b main'
+
+echo "— the line of an older page (or npx weevils): the pairing code alone"
+LINE_EDIT='s/ -- --pairing-code / /' run legacy tty
+is 'still works' "$rc $(val state)" '0 done'
 
 # ---------------------------------------------------------------- 8. nothing picked on the page: nothing opened
 echo "— a computer whose page picked nothing (or « only on this computer »)"

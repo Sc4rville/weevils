@@ -7,7 +7,7 @@ import '../../src/ui/foryou.css'
 import './next.css'
 import { Fragment, StrictMode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { AnimatePresence, MotionConfig, animate, motion, useMotionValue, useTransform, type PanInfo } from 'motion/react'
+import { AnimatePresence, MotionConfig, animate, motion, useMotionValue, useTransform, type MotionValue, type PanInfo } from 'motion/react'
 import type { Optimizer, Project, Session, Snapshot } from '../../shared/api.ts'
 import { autoOfSession } from '../../src/ui/auto-model.ts'
 import { screenHeight, trackFullHeight } from '../../src/ui/viewport.ts'
@@ -473,7 +473,8 @@ function BossInner({ snap, stars, theme, safeT, openSide, ctx, placeholder, labe
   snap: Snapshot; stars: string[]; theme: Theme; safeT: number; openSide: () => void; ctx: AppCtx; placeholder: string; label: string
   /** The conversation opened last (recent.ts): its strip sits at the very top, the mirror of weevboss's over a session. */
   recent?: Session
-  openRecent: (id: string) => void
+  /** A tap or a pull down on its strip (main.tsx App dropRecent): the conversation comes down over weevboss. */
+  openRecent: (e: React.PointerEvent | null, id: string) => void
   /** Its screen is the one in view (no session, no page over it). */
   active: boolean
   /** What next does for the app's « open weevboss's thread » (everything but showing the thread, done here). */
@@ -523,7 +524,7 @@ function BossInner({ snap, stars, theme, safeT, openSide, ctx, placeholder, labe
   const skyT = recent ? 0 : safeT
   return (
     <>
-      {recent && <RecentStrip snap={snap} s={recent} color={sessionColor(recent.projectId, snap.projects, ctx.colors)} safeT={safeT} open={openRecent} />}
+      {recent && <RecentStrip snap={snap} s={recent} color={sessionColor(recent.projectId, snap.projects, ctx.colors)} safeT={safeT} onPull={openRecent} />}
       <div className="nx-top" style={{ height: SKY + skyT, paddingTop: skyT }}>
         <Sky ids={stars} theme={theme} onTap={openSide} reserve={snap.foryou ? 92 : 0} />
         <button ref={menu} className="nx-menu" style={{ top: skyT + 4 }} aria-label="Open the side bar" onClick={openSide}>
@@ -559,17 +560,29 @@ function BossInner({ snap, stars, theme, safeT, openSide, ctx, placeholder, labe
   )
 }
 /** The conversation you opened last, at the top of weevboss's screen: weevboss's strip over a session, mirrored. Its
- *  repo's colour, its live mark (the green star while it works, the wait mark when it asks), its title; one tap pushes it
- *  in from the right, like any conversation you open. */
-function RecentStrip({ snap, s, color, safeT, open }: { snap: Snapshot; s: Session; color: string; safeT: number; open: (id: string) => void }) {
+ *  repo's colour, its live mark (the green star while it works, the wait mark when it asks), its title, the arrow down.
+ *  A tap or a pull down brings it down over weevboss, the way weevboss's strip comes down over a session (2026-12-01).
+ *  carried: the same strip drawn at the foot of the conversation while it comes down or goes back up (inert). */
+function RecentStrip({ snap, s, color, safeT, onPull, carried }: { snap: Snapshot; s: Session; color: string; safeT: number
+  onPull?: (e: React.PointerEvent | null, id: string) => void
+  carried?: MotionValue<number> }) {
   const t = useT(SR)
   const title = s.title || t.untitled
-  return (
-    <button className="nx-recent" style={{ '--c': color, height: STRIP + safeT, paddingTop: safeT } as React.CSSProperties}
-      onClick={() => open(s.id)} aria-label={`${t.backTo} ${title}`}>
+  const inner = (
+    <>
       <span className="nx-mark"><Sign snap={snap} s={s} /></span>
       <span className="nx-row-title">{title}</span>
-      <span className="nx-right nx-chev"><Icon name="chevron" dir="right" /></span>
+      <span className="nx-right nx-chev"><Icon name="chevron" dir="down" /></span>
+    </>
+  )
+  const style = { '--c': color, height: STRIP + safeT, paddingTop: safeT } as React.CSSProperties
+  if (carried) return <motion.div className="nx-recent nx-recent-carried" aria-hidden style={{ ...style, opacity: carried } as never}>{inner}</motion.div>
+  return (
+    <button className="nx-recent" style={style} aria-label={`${t.backTo} ${title}`}
+      onPointerDown={(e) => onPull?.(e, s.id)}
+      // The keyboard's Enter or Space (no pointer): straight down.
+      onClick={(e) => { if (e.detail === 0) onPull?.(null, s.id) }}>
+      {inner}
     </button>
   )
 }
@@ -611,6 +624,19 @@ function App() {
   const under = useTransform(p, (v) => 0.92 + 0.08 * v)
   const underFade = useTransform(p, (v) => 0.4 + 0.6 * v)
   const [down, setDown] = useState(!session)
+  // The conversation opened last comes down from its strip over weevboss (RecentStrip), the mirror of weevboss coming
+  // down over a session: the session layer's own vertical place, collapsedY (only its foot, the strip, on screen) to 0.
+  const dy = useMotionValue(0)
+  // 0: the conversation is its strip at the top of weevboss; 1: it fills the screen.
+  const q = useTransform(dy, (v) => 1 - Math.min(1, Math.max(0, v / (collapsedY || -1))))
+  const dropWash = useTransform(q, (v) => 0.7 * Math.sin(Math.PI * v))
+  const dropPeek = useTransform(q, [0, 0.3], [1, 0])
+  const bossUnder = useTransform(q, (v) => 1 - 0.08 * v)
+  const bossFade = useTransform(q, (v) => 1 - 0.6 * v)
+  /** It is coming down (or going back up): the layer above weevboss, its strips carried with it. */
+  const [dropping, setDropping] = useState(false)
+  /** This session came down from its strip: its back goes back up. */
+  const dropped = useRef(false)
 
   useEffect(() => {
     if (session) history.replaceState(null, '', `#s=${session}`)
@@ -644,6 +670,7 @@ function App() {
     }
     navigator.vibrate?.(8)
     sideUnder.current = fromSide
+    dropped.current = false
     setSession(id)
     setDown(false)
     setUnderTop(true)
@@ -660,6 +687,21 @@ function App() {
     // Popped like a page: out to the right edge (from where the finger left it), uncovering what was under it: the
     // side bar when it was opened from there, else weevboss.
     const dragged = draggedRight(hostRef.current)
+    // Come down from its strip and left with its chevron: it goes back up into its strip, weevboss under it.
+    if (dropped.current && !dragged) {
+      dropped.current = false
+      y.jump(0)
+      dy.jump(0)
+      setDown(true)
+      setDropping(true)
+      void animate(dy, collapsedY, hgo()).then(() => {
+        setSession(null)
+        setDropping(false)
+        dy.jump(0)
+      })
+      return
+    }
+    dropped.current = false
     y.jump(0)
     setDown(true)
     setUnderTop(true)
@@ -669,7 +711,58 @@ function App() {
       sx.jump(0)
       setUnderTop(false)
     })
-  }, [y, sx]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [y, sx, collapsedY]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** The conversation opened last, down over weevboss: from its strip (a tap) or with the finger (a pull, the same
+   *  rule as weevboss's strip: past 30 % of the screen, never under 140 px, or a real fling). */
+  const dropTo = useCallback(() => {
+    navigator.vibrate?.(8)
+    sideUnder.current = false
+    dropped.current = true
+    setSide(false)
+    setDown(false)
+    setDropping(true)
+    void animate(dy, 0, reduced() ? { duration: 0 } : SLIDE).then(() => {
+      y.jump(collapsedY)
+      setDropping(false)
+    })
+  }, [y, dy, collapsedY]) // eslint-disable-line react-hooks/exhaustive-deps
+  const dropRecent = (e: React.PointerEvent | null, id: string) => {
+    const start = () => { dy.jump(collapsedY); setSession(id); setDropping(true) }
+    // A keyboard press: no finger to follow.
+    if (!e) { start(); dropTo(); return }
+    const x0 = e.clientX
+    const y0 = e.clientY
+    let pulling = false
+    let last = { y: y0, t: performance.now() }
+    let speed = 0
+    const move = (ev: PointerEvent) => {
+      const dx = ev.clientX - x0
+      const d = ev.clientY - y0
+      if (!pulling && d > 10 && d > Math.abs(dx)) { pulling = true; start() }
+      if (!pulling) return
+      const t = performance.now()
+      speed = ((ev.clientY - last.y) / Math.max(1, t - last.t)) * 1000
+      last = { y: ev.clientY, t }
+      dy.set(Math.min(0, collapsedY + Math.max(0, d)))
+    }
+    const up = (ev: PointerEvent) => {
+      removeEventListener('pointermove', move)
+      removeEventListener('pointerup', up)
+      removeEventListener('pointercancel', up)
+      const d = ev.clientY - y0
+      if (!pulling) {
+        if (ev.type === 'pointerup' && Math.abs(d) < 10 && Math.abs(ev.clientX - x0) < 10) { start(); dropTo() }
+        return
+      }
+      if (d > Math.max(140, h * 0.3) || (speed > 700 && d > 40)) dropTo()
+      // Let go too early: back into its strip, weevboss as it was.
+      else void animate(dy, collapsedY, SLIDE).then(() => { setSession(null); setDropping(false); dy.jump(0) })
+    }
+    addEventListener('pointermove', move)
+    addEventListener('pointerup', up)
+    addEventListener('pointercancel', up)
+  }
 
   // The strip pulls weevboss down with the finger; let go past a third (or with a flick) and it comes all the way.
   // Same rule for the strip: it follows the finger only on a mostly vertical drag, and weevboss comes down past 30 % of
@@ -817,6 +910,7 @@ function App() {
   // The band's pages open right now: bold in the pages band.
   const openPages = new Set(pages.flatMap(({ p }) => (p.kind === 'page-studio' ? [p.slug] : p.kind === 'webpage' ? [p.path.split('/').pop() ?? ''] : [])))
   const sColor = projectColor(sProject, colors)
+  const dropSession = session ? snap.sessions.find((s) => s.id === session) : undefined
 
   /** Where the two For you destinations that are not pages lead (reach.ts). */
   const reach: Omit<Reach, 'showThread'> = {
@@ -842,14 +936,18 @@ function App() {
         left as they come in, the thread recentring in what remains, with the panes' own spring. */}
     <motion.div className="nx-stage" style={{ '--sc': sColor } as unknown as React.CSSProperties} initial={false} animate={{ right: talkW }} transition={TILE} onClickCapture={openPhoto}>
       {session && (
-        <motion.div className="nx-under" style={{ x: sx, scale: underTop ? 1 : under, opacity: underTop ? 1 : underFade, zIndex: underTop ? 20 : 1, '--strip': `${STRIP + safeT}px` } as unknown as React.CSSProperties}>
+        <motion.div className="nx-under" style={{ x: sx, y: dropping ? dy : 0, scale: underTop || dropping ? 1 : under, opacity: underTop || dropping ? 1 : underFade, zIndex: underTop || dropping ? 20 : 1, '--strip': `${STRIP + safeT}px` } as unknown as React.CSSProperties}>
           {/* The app's own session page (pages.tsx SessionPage: header, thread, question, errors, composer), every
               display rule in one place; here, its back brings weevboss down. */}
           <Ctx.Provider value={{ ...ctx, back: leave, home: leave,
             replace: (p) => (p.kind === 'session' ? setSession(p.id) : ctx.replace(p)) }}>
             {/* While it slides in or out, the layer carries weevboss's strip with it (the same strip, drawn here): one
                 solid screen moving as one, never a hole at the top showing what is under it. */}
-            {underTop && <div className="nx-peek nx-peek-carried" aria-hidden style={{ height: STRIP + safeT, paddingTop: safeT }}><StripInner working={snap.mainWorking} /></div>}
+            {(underTop || dropping) && <div className="nx-peek nx-peek-carried" aria-hidden style={{ height: STRIP + safeT, paddingTop: safeT }}><StripInner working={snap.mainWorking} /></div>}
+            {/* Coming down from its strip: weevboss's colour washing through it from its leading edge, and the strip it
+                came from at its foot, fading as it comes down (weevboss's own move, mirrored). */}
+            {dropping && <motion.div className="nx-drop-wash" style={{ opacity: dropWash }} />}
+            {dropping && dropSession && <RecentStrip snap={snap} s={dropSession} color={sColor} safeT={safeT} carried={dropPeek} />}
             <div className="nx-session-host" ref={hostRef}>
               {/* Its own entrance (a slide from the right) is skipped here, the layer around it moves instead; inside,
                   every motion of the app's thread stays on (a new message opens in place at the bottom, as in the app). */}
@@ -858,11 +956,11 @@ function App() {
           </Ctx.Provider>
         </motion.div>
       )}
-      <motion.section className="nx-boss" style={{ y }}>
+      <motion.section className="nx-boss" style={{ y, scale: dropping ? bossUnder : 1, opacity: dropping ? bossFade : 1 }}>
         <motion.div className="nx-wash" style={{ opacity: wash }} />
         <BossInner snap={snap} stars={stars} theme={theme} safeT={safeT} openSide={() => setSide(true)} ctx={ctx}
           placeholder={bt.agentPlaceholder} label={bt.agentLabel} reach={reach} active={!session && !pages.length && !side}
-          recent={lastOpened(snap)} openRecent={(id) => open(id)} />
+          recent={lastOpened(snap)} openRecent={dropRecent} />
         <motion.div className="nx-peek" style={{ opacity: peek, height: STRIP + safeT, paddingTop: safeT, pointerEvents: down ? 'none' : 'auto' }}
           onPointerDown={pull}>
           <StripInner working={snap.mainWorking} />

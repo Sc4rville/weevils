@@ -814,3 +814,11 @@ html ::-webkit-scrollbar { display: none; }
 }
 .nx-recent .nx-row-title { font-weight: 800; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nx-recent .nx-mark { width: 26px; flex: none; display: grid; place-items: center; }
+/* Coming down from that strip (main.tsx dropRecent): the strip carried at the session's foot, and weevboss's colour
+   rising through it from that leading edge, gone once it lands (weevboss's own .nx-wash, mirrored). */
+.nx-recent.nx-recent-carried { position: absolute; left: 0; right: 0; bottom: 0; z-index: 31; pointer-events: none; }
+.nx-drop-wash {
+  position: absolute; inset: 0; z-index: 30; pointer-events: none;
+  background: linear-gradient(to top, var(--agent) 0%, color-mix(in oklch, var(--agent) 55%, var(--sc)) 38%, transparent 82%);
+}
+.nx-recent { touch-action: none; }

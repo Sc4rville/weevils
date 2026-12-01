@@ -4,11 +4,9 @@
 // a time, a swipe from the next; on a computer the thread slides left and the talks tile the room it frees, separated
 // by colour alone (tiles.ts). Shrunk, it waits as a small square under the « + ». What a talk is (its turns, its
 // weevboss answering, closing it folds it back into the main thread) lives in side-talk-data.ts; this file draws it.
-// A session has the same talks (its fork answers, server/session-talks.ts), drawn the same way: started from the « + »
-// in the session's header, their shrunk squares beside it (SessionTalkControls).
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion, useDragControls, type PanInfo } from 'motion/react'
-import type { Snapshot } from '../../shared/api.ts'
+import type { SideTalkView } from '../../shared/api.ts'
 import { useT } from '../../src/i18n/index.ts'
 import TM from '../../src/i18n/thread.ts'
 import { FindBar } from './find.tsx'
@@ -16,11 +14,9 @@ import { Composer, Prose, UserPhotos, WorkingMark, spring } from '../../src/ui/b
 import { userCaption, userPhotos } from '../../src/ui/format.ts'
 import { TILE, isWide, roomFor, talkWidth, tile, useWide, useWindowSize, type Tile } from './tiles.ts'
 import { Icon } from '../../src/ui/icons.tsx'
-import { useApp } from '../../src/ui/app-context.tsx'
-import { projectColor } from '../../src/ui/project-color.ts'
-import { MAX_TALKS, closeTalk, say, setRoom, showTalk as show, startTalk, talkTitle, useSideTalksHere, useTalks, type Talk } from './side-talk-data.ts'
+import { closeTalk, say, setRoom, showTalk as show, talkTitle, useTalks, type Talk } from './side-talk-data.ts'
 
-export { MAX_TALKS, setTalkOwner, startTalk, talkTitle, useSideTalksHere, useTalks, type Talk, type Turn } from './side-talk-data.ts'
+export { MAX_TALKS, startTalk, talkTitle, useSideTalksHere, useTalks, type Talk, type Turn } from './side-talk-data.ts'
 
 /** How many talks the screen holds open at once (tiles.ts roomFor). */
 setRoom(() => (typeof innerWidth === 'number' ? roomFor(innerWidth, innerHeight, isWide()) : 1))
@@ -54,7 +50,7 @@ function YourTurn({ text }: { text: string }) {
 // ------------------------------------------------------------------ the rail's squares
 
 /** Under the « + »: one small square per shrunk talk, its first letter; a tap brings it back. */
-export function TalkHeads({ className = 'nx-rail-btn' }: { className?: string } = {}) {
+export function TalkHeads() {
   const list = useTalks()
   const t = useT(TM)
   return (
@@ -62,7 +58,7 @@ export function TalkHeads({ className = 'nx-rail-btn' }: { className?: string } 
       {list.filter((x) => !x.open).sort((a, b) => a.at - b.at).map((x) => {
         const title = talkTitle(x, t.side)
         return (
-          <motion.button key={x.id} className={`${className} nx-shrunk`} aria-label={`${t.side}: ${title}`} title={title}
+          <motion.button key={x.id} className="nx-rail-btn nx-shrunk" aria-label={`${t.side}: ${title}`} title={title}
             initial={{ opacity: 0, scale: 0.6 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.6 }} transition={spring}
             onClick={() => showTalk(x.id)}>
             {[...title][0]?.toUpperCase() ?? '·'}
@@ -92,8 +88,8 @@ function useKeyboardRoom() {
 
 /** The width the open talks take on the right of a computer's screen (0 on a phone, or with none open): main.tsx
  *  narrows the stage by as much, with the same spring, so the thread's column slides left as the panes come in. */
-export function useTalkWidth(snap: Pick<Snapshot, 'sideTalks' | 'sessionTalks'> | null): number {
-  const list = useTalks(snap)
+export function useTalkWidth(server?: readonly SideTalkView[]): number {
+  const list = useTalks(server)
   const wide = useWide()
   const { w } = useWindowSize()
   return wide ? talkWidth(w, list.filter((x) => x.open).length) : 0
@@ -151,11 +147,6 @@ function TalkPanel({ talk, wide, shade, tile: at, way, style }: {
   talk: Talk; wide: boolean; shade: number; tile?: Tile; way?: { prev?: string; next?: string; at: number; of: number }; style?: React.CSSProperties
 }) {
   const t = useT(TM)
-  const { snap, colors } = useApp()
-  // Who answers: weevboss, or the session's own agent (its fork), the pane in the session's colour.
-  const owner = talk.session ? snap.sessions.find((x) => x.id === talk.session) : undefined
-  const who = talk.session ? (owner?.tool ?? 'claude') : 'weevboss'
-  const tint = owner ? { '--agent': projectColor(snap.projects.find((p) => p.id === owner.projectId), colors) } : {}
   const waiting = !!talk.working
   const body = useRef<HTMLDivElement>(null)
   const bodyEl = useCallback(() => body.current, [])
@@ -174,7 +165,7 @@ function TalkPanel({ talk, wide, shade, tile: at, way, style }: {
   const moves = at ? tileMoves(at) : PHONE
 
   return (
-    <motion.section className={`nx-talk ${wide ? 'tiled' : 'full'}`} style={{ ...style, ...tint, '--k': shade } as unknown as React.CSSProperties} role="region" aria-label={`${t.side}: ${title}`}
+    <motion.section className={`nx-talk ${wide ? 'tiled' : 'full'}`} style={{ ...style, '--k': shade } as React.CSSProperties} role="region" aria-label={`${t.side}: ${title}`}
       custom={heading} variants={moves} initial="in" animate="at" exit="out" transition={wide ? TILE : spring}
       {...(wide ? {} : { drag: 'x' as const, dragDirectionLock: true, dragConstraints: { left: 0, right: 0 }, dragElastic: { left: way?.next ? 0.5 : 0.08, right: 0.7 }, dragListener: false, dragControls: drag, onDragEnd: onEnd })}
       onPointerDown={(e) => { if (!wide && !(e.target as Element).closest('button, textarea, input, a')) drag.start(e) }}>
@@ -202,41 +193,23 @@ function TalkPanel({ talk, wide, shade, tile: at, way, style }: {
         {talk.quote && <blockquote className="nx-talk-quote">{talk.quote}</blockquote>}
         {talk.turns.map((x, i) => (
           <div key={i} className={`nx-talk-turn ${x.who}${x.kind ? ` ${x.kind}` : ''}`}>
-            <span className="who">{x.who === 'you' ? t.you : who}</span>
+            <span className="who">{x.who === 'you' ? t.you : 'weevboss'}</span>
             {x.kind === 'failed' ? <p>{t.failed}</p> : x.who === 'boss' ? <Prose text={x.text} /> : <YourTurn text={x.text} />}
           </div>
         ))}
         {/* Its answer as it is written (the server streams it), then the answer itself takes its place. */}
-        {waiting && talk.draft && <div className="nx-talk-turn boss draft"><span className="who">{who}</span><Prose text={talk.draft} /></div>}
-        {waiting && <div className="nx-talk-turn boss working"><WorkingMark author={who} />{talk.doing && <span className="nx-talk-doing">{talk.doing}</span>}</div>}
+        {waiting && talk.draft && <div className="nx-talk-turn boss draft"><span className="who">weevboss</span><Prose text={talk.draft} /></div>}
+        {waiting && <div className="nx-talk-turn boss working"><WorkingMark author="weevboss" />{talk.doing && <span className="nx-talk-doing">{talk.doing}</span>}</div>}
       </div>
       {/* Find in this talk, its signs over the box's own buttons (find.tsx), as in the thread. */}
       <div className="nx-find-row"><FindBar thread={bodyEl} /></div>
       {/* The thread's own box to write in, the same component and the same buttons (files and photos, the camera's
           capture, dictation): what you send, words and pictures, goes to this talk's weevboss. Escape shrinks it. */}
       <div className="nx-talk-field" onKeyDown={(e) => { if (e.key === 'Escape') showTalk(talk.id, false) }}>
-        <Composer multiline voice anyFile sayErrors autoFocus={fresh} draftKey={`side:${talk.id}`} placeholder={talk.session ? t.sideSessionPh : t.sidePh} label={talk.session ? t.sideSessionPh : t.sidePh}
-          captureTo={talk.session ? { to: talk.session, feedback: false } : { to: 'weevboss', feedback: true }}
+        <Composer multiline voice anyFile sayErrors autoFocus={fresh} draftKey={`side:${talk.id}`} placeholder={t.sidePh} label={t.sidePh}
+          captureTo={{ to: 'weevboss', feedback: true }}
           onSend={(text) => say(talk.id, text)} onAttach={(text, files) => say(talk.id, text, files)} />
       </div>
     </motion.section>
-  )
-}
-
-// ------------------------------------------------------------------ a session's entry
-
-/** In a session's header, before its model line (src/ui/pages.tsx SessionTalkSlot): the « + » that opens a side talk
- *  beside it (a read-only fork of its agent), then one small square per talk shrunk out of the way. The same entry as
- *  weevboss's rail, inline in the header's own row. */
-export function SessionTalkControls() {
-  const here = useSideTalksHere()
-  const list = useTalks()
-  const t = useT(TM)
-  if (!here) return null
-  return (
-    <span className="nx-head-talks">
-      <TalkHeads className="nx-head-btn" />
-      {list.length < MAX_TALKS && <button className="nx-head-btn" aria-label={t.newSessionSide} title={t.newSessionSide} onClick={() => startTalk()}><Icon name="aside" /></button>}
-    </span>
   )
 }

@@ -11,7 +11,7 @@ import type { ForkAnswer } from './side-talks.ts'
 /** The stream-json flags a side turn runs with, after the turn's own flags. */
 export const STREAM_FLAGS = ['--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--include-partial-messages']
 
-interface Line { type?: string; subtype?: string; request_id?: string; response?: { request_id?: string; subtype?: string; error?: string }; event?: { type?: string; delta?: { type?: string; text?: string } }; result?: string; is_error?: boolean; total_cost_usd?: number; duration_ms?: number; usage?: { cache_read_input_tokens?: number; cache_creation_input_tokens?: number; input_tokens?: number }; message?: { content?: { type: string; text?: string; name?: string; input?: Record<string, unknown> }[] } }
+interface Line { type?: string; subtype?: string; request_id?: string; response?: { request_id?: string; subtype?: string; error?: string }; event?: { type?: string; delta?: { type?: string; text?: string } }; result?: string; is_error?: boolean; total_cost_usd?: number; duration_ms?: number; usage?: { cache_read_input_tokens?: number; cache_creation_input_tokens?: number; input_tokens?: number }; message?: { content?: { type: string; text?: string }[] } }
 
 export class SideProc {
   readonly id: string
@@ -77,7 +77,7 @@ export class SideProc {
    * waits for the switch to be acknowledged, at most 2 s). `draft` gets the words of the text being written, as they
    * come (the text since the last tool call).
    */
-  run(text: string, o: { effort?: string; draft?: (text: string) => void; tool?: (name: string, input: Record<string, unknown>) => void; timeoutMs?: number } = {}): Promise<ForkAnswer> {
+  run(text: string, o: { effort?: string; draft?: (text: string) => void; timeoutMs?: number } = {}): Promise<ForkAnswer> {
     if (!this.usable) return Promise.reject(new Error('side turn process gone')) // i18n-ignore: internal
     this.used = true
     return new Promise<ForkAnswer>((resolve, reject) => {
@@ -89,7 +89,6 @@ export class SideProc {
           o.draft?.(draft)
         } else if (m.type === 'assistant' && m.message?.content?.some((c) => c.type === 'tool_use')) {
           draft = ''
-          for (const c of m.message.content) if (c.type === 'tool_use' && c.name) o.tool?.(c.name, c.input ?? {})
         } else if (m.type === 'result') {
           clearTimeout(timer)
           this.onLine = null

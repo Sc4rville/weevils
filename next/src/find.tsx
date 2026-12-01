@@ -3,8 +3,7 @@
 // chevron over the send arrow. The chevron steps back through your own messages (a tap: the one before); the magnifier
 // opens a slim field to its left. Matches light up live as you type (the CSS Custom Highlight API: the text itself is
 // never touched), the current one in ink; the chevron, Enter and the arrows step through them, newest first; Escape (or
-// the magnifier again) clears and closes. No label, quiet until used. They never hide: the box's words keep clear of
-// them, and a tap anywhere else on that first line still goes to the box.
+// the magnifier again) clears and closes. No label, quiet until used.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useT } from '../../src/i18n/index.ts'
 import TM from '../../src/i18n/thread.ts'
@@ -88,13 +87,7 @@ function aboveButtons(row: HTMLElement): Placed | null {
   // Where its words start: an open field's words start there too (the field's own inset aside).
   const words = box.querySelector('textarea, input')
   const start = words ? (words.getBoundingClientRect().left - r.left) / (k || 1) - 8 : 14
-  const m = mic ? mid(mic) : s - 44
-  // The words keep clear of the signs: from the magnifier's left edge to the box's right edge of its words.
-  if (words) {
-    const right = (words.getBoundingClientRect().right - r.left) / (k || 1)
-    ;(box as HTMLElement).style.setProperty('--find-room', `${Math.max(0, Math.round(right - (m - 18) + 4))}px`)
-  }
-  return { send: s, mic: m, width: row.offsetWidth, start: Math.max(4, start) }
+  return { send: s, mic: mic ? mid(mic) : s - 44, width: row.offsetWidth, start: Math.max(4, start) }
 }
 
 /** The find signs, laid over the top of a box to write in (the next sibling of their parent, a row of no height). `thread`: what to search; `onActive`: searching or

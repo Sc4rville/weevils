@@ -19,9 +19,9 @@ folder?" only for folders inside your project roots.
 
 On your own computer, weevils works the same way, but its agents can reach everything your user can. There:
 
-- **the computer answers from the Internet, only if you pick « from anywhere ».** The setup page asks how your phone
-  reaches the computer before it shows the line; « only on this computer » (or no pick at all) opens nothing. With
-  « from anywhere », it gets a stable address, `https://<name>.tryweevils.scarville.tech`,
+- **the computer answers from the Internet.** weevils is made to be reached from your phone, anywhere: a new install
+  with no domain of its own (from the setup page, `npx weevils` or `install.sh`) gets a stable address,
+  `https://<name>.tryweevils.scarville.tech`,
   the same after every restart or network change, so the installed app and a chat app's connector (`…/mcp`) keep
   working. weevils keeps one outgoing HTTPS connection to the weevils relay (`server/link-relay.ts`, run by
   Scarville on that domain), which passes the requests for that name, and only those, down it to weevils' port on
@@ -29,11 +29,14 @@ On your own computer, weevils works the same way, but its agents can reach every
   never the token; it logs when a name connects or leaves, never an IP address, a request or its content. Like any
   HTTPS proxy (Cloudflare's tunnel included) it decrypts the traffic it passes on. Each name gets its own
   certificate, so it appears in public certificate logs: expect the login page to be found. Only weevils' app is
-  behind it, and only with your access code (72 random bits; a wrong code waits 800 ms); a browser that logged in
+  behind it, and only with your access code (144 random bits on an install made since 2026-12-01, 72 before; a wrong
+  code waits 800 ms, and after 10 wrong codes from one address, or 50 in all, in 15 minutes, no code is even tried
+  until it calms down, the right one still gets in: `server/login-limit.ts`). The code is never typed: the phone
+  scans or taps its login link, and the installer never writes the code to its log, only to a file of yours; a browser that logged in
   keeps a device cookie for a year (log out, or the "lost a phone" steps in the README, to revoke it). Requests
   through the relay are never taken for the machine itself (they carry `X-Forwarded-For`). `weevils address
-  release` gives the name back (it stops answering at once). `--link` / `--no-link` after the setup id override the
-  page's pick. Without it: weevils stays on this machine until you set up a private way in
+  release` gives the name back (it stops answering at once). `--no-link` (after the setup id, or to `install.sh`), or
+  `WEEVILS_LINK=off`, installs without it: weevils stays on this machine until you set up a private way in
   (Tailscale, a private network between your own devices). If the relay cannot be reached at install time, a
   Cloudflare quick tunnel (`cloudflared`, from Cloudflare's GitHub release, checked against the SHA-256 GitHub
   publishes for it) stands in, with a new `https://….trycloudflare.com` address at each start; weevils moves to a

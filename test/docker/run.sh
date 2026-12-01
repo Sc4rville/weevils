@@ -45,9 +45,9 @@ run_heavy() { if command -v heavy >/dev/null 2>&1; then heavy "$@"; else "$@"; f
 # fake_claude <container> [home of a logged-in user] — a Claude Code stub in /usr/local/bin (the real one is a big
 # download), and a credentials file in that home when given.
 fake_claude() {
-  docker exec "$1" bash -c 'printf "#!/bin/sh\necho \"2.0.0 (Claude Code)\"\n" >/usr/local/bin/claude && chmod 755 /usr/local/bin/claude'
+  docker exec -e WEEVILS_LINK=off "$1" bash -c 'printf "#!/bin/sh\necho \"2.0.0 (Claude Code)\"\n" >/usr/local/bin/claude && chmod 755 /usr/local/bin/claude'
   if [ -n "${2:-}" ]; then
-    docker exec "$1" bash -c "mkdir -p $2/.claude && echo '{}' >$2/.claude/.credentials.json && chown -R \$(stat -c %u:%g $2) $2/.claude"
+    docker exec -e WEEVILS_LINK=off "$1" bash -c "mkdir -p $2/.claude && echo '{}' >$2/.claude/.credentials.json && chown -R \$(stat -c %u:%g $2) $2/.claude"
   fi
 }
 QR='█|▀|▄'
@@ -75,12 +75,12 @@ run_systemd() {
   local c=weevils-test-sd-$tag
   containers+=("$c")
   docker run -d --name "$c" --hostname testbox --privileged --cgroupns=private --tmpfs /run --tmpfs /run/lock "$image" >/dev/null
-  docker exec "$c" systemctl is-system-running --wait >/dev/null 2>&1
+  docker exec -e WEEVILS_LINK=off "$c" systemctl is-system-running --wait >/dev/null 2>&1
   docker cp "$work/weevils.git" "$c:/srv/weevils.git"
   docker cp "$work/weevils" "$c:/home/test/weevils"
-  docker exec "$c" chown -R test:test /srv/weevils.git /home/test/weevils
+  docker exec -e WEEVILS_LINK=off "$c" chown -R test:test /srv/weevils.git /home/test/weevils
   fake_claude "$c" /home/test
-  as_test() { docker exec -u test -w /home/test -e XDG_RUNTIME_DIR=/run/user/1000 "$c" bash -c "$1"; }
+  as_test() { docker exec -e WEEVILS_LINK=off -u test -w /home/test -e XDG_RUNTIME_DIR=/run/user/1000 "$c" bash -c "$1"; }
 
   check "blank: no node, git, curl, tmux" as_test '! command -v node && ! command -v git && ! command -v curl && ! command -v tmux'
   echo "  \$ cd weevils && ./install.sh --yes --name Test --lang en"
@@ -99,9 +99,10 @@ run_systemd() {
   check "commands installed: wv, weevils, weevils-service, hook" as_test 'test -x ~/.local/bin/wv && test -x ~/.local/bin/weevils && test -x ~/.local/bin/weevils-service && test -x ~/.local/bin/weevils-hook'
   check "Claude Code hooks registered" as_test '[ "$(jq "[.hooks[][].hooks[].command | select(endswith(\"weevils-hook\"))] | length" ~/.claude/settings.json)" = 6 ]'
   check "end screen shows the login link" grep -q "localhost:4179/#k=" "$work/install1.log"
-  check "no domain: no QR code, the ways in explained instead" bash -c "! grep -qE '$QR' '$work/install1.log' && grep -q -- '--domain <host>' '$work/install1.log' && grep -q 'tailscale serve --bg 4179' '$work/install1.log' && grep -q -- 'install.sh --lan' '$work/install1.log' && grep -q 'ssh -L 4179:127.0.0.1:4179' '$work/install1.log'"
+  check "no address of its own (WEEVILS_LINK=off): no QR code, no technical ways in, weevboss for the phone" bash -c "! grep -qE '$QR' '$work/install1.log' && ! grep -qE -- '--domain <host>|tailscale serve|install.sh --lan|ssh -L' '$work/install1.log' && grep -q 'your phone comes next: weevboss links it for you' '$work/install1.log'"
+  check "no question asked, the access code never on a line of its own" bash -c "! grep -qE 'your first name|domain for HTTPS|access code :' '$work/install1.log'"
   check "Claude Code logged in: 'weevils is ready', no permission talk, no settings names, no npm words" bash -c "grep -q 'weevils is ready' '$work/install1.log' && ! grep -qiE 'permission|WEEVILS_[A-Z]|npm ci|vite build|Created symlink' '$work/install1.log'"
-  check "end screen ends on the first thing to try (no project yet: a notes app)" bash -c "tail -4 '$work/install1.log' | grep -q 'first thing to try: .*make me a small notes app'"
+  check "end screen ends on the phone, nothing to read after it" bash -c "tail -3 '$work/install1.log' | grep -q 'weevboss links it for you'"
   check "hand-off file: install.json v1, by=script, local, Claude ready" as_test 'jq -e ".v == 1 and (.at | type) == \"number\" and .by == \"script\" and .agent == \"\" and .url == \"http://localhost:4179\" and .mode == \"local\" and .phoneLink == false and .lang == \"en\" and .ready == {\"claude\": true, \"codex\": false, \"gh\": false} and .projects == 0 and .repos == 0" ~/.local/share/weevils/install.json && [ "$(stat -c %a ~/.local/share/weevils/install.json)" = 600 ]'
   check "--yes without a terminal: no summary block" bash -c "! grep -q -- '--- weevils summary ---' '$work/install1.log'"
   check "Claude settings: agents on their own by default (bypass dialog pre-accepted, marked as weevils'), no global env, no WEEVILS_SAFE line" as_test 'jq -e "(.skipDangerousModePermissionPrompt == true) and .env == null" ~/.claude/settings.json && test -f ~/.local/share/weevils/claude-skip-prompt && test -f ~/.claude/settings.json.bak-weevils && ! grep -q "^WEEVILS_SAFE=" ~/.config/weevils/env'
@@ -172,20 +173,20 @@ run_systemd() {
   docker network create "$net" >/dev/null
   docker network connect --alias mainbox "$net" "$c"
   docker run -d --name "$c2" --hostname laptop --network "$net" --privileged --cgroupns=private --tmpfs /run --tmpfs /run/lock "$image" >/dev/null
-  docker exec "$c2" systemctl is-system-running --wait >/dev/null 2>&1
+  docker exec -e WEEVILS_LINK=off "$c2" systemctl is-system-running --wait >/dev/null 2>&1
   # Test harness only: sshd on the main machine and a key for the second one (what "ssh-copy-id" would do).
-  docker exec "$c" bash -c 'DEBIAN_FRONTEND=noninteractive apt-get install -y -qq openssh-server >/dev/null 2>&1 && systemctl start ssh'
+  docker exec -e WEEVILS_LINK=off "$c" bash -c 'DEBIAN_FRONTEND=noninteractive apt-get install -y -qq openssh-server >/dev/null 2>&1 && systemctl start ssh'
   ssh-keygen -q -t ed25519 -N '' -f "$work/key"
-  docker exec "$c" bash -c 'mkdir -p /home/test/.ssh && chmod 700 /home/test/.ssh'
+  docker exec -e WEEVILS_LINK=off "$c" bash -c 'mkdir -p /home/test/.ssh && chmod 700 /home/test/.ssh'
   docker cp "$work/key.pub" "$c:/home/test/.ssh/authorized_keys"
-  docker exec "$c" chown -R test:test /home/test/.ssh
-  docker exec "$c2" bash -c 'mkdir -p /home/test/.ssh'
+  docker exec -e WEEVILS_LINK=off "$c" chown -R test:test /home/test/.ssh
+  docker exec -e WEEVILS_LINK=off "$c2" bash -c 'mkdir -p /home/test/.ssh'
   docker cp "$work/key" "$c2:/home/test/.ssh/id_ed25519"
   docker cp "$work/weevils.git" "$c2:/srv/weevils.git"
   docker cp "$work/weevils" "$c2:/home/test/weevils"
-  docker exec "$c2" bash -c 'chmod 700 /home/test/.ssh && chmod 600 /home/test/.ssh/id_ed25519 && chown -R test:test /home/test/.ssh /srv/weevils.git /home/test/weevils'
+  docker exec -e WEEVILS_LINK=off "$c2" bash -c 'chmod 700 /home/test/.ssh && chmod 600 /home/test/.ssh/id_ed25519 && chown -R test:test /home/test/.ssh /srv/weevils.git /home/test/weevils'
   fake_claude "$c2" /home/test
-  as_2() { docker exec -u test -w /home/test -e XDG_RUNTIME_DIR=/run/user/1000 "$c2" bash -c "$1"; }
+  as_2() { docker exec -e WEEVILS_LINK=off -u test -w /home/test -e XDG_RUNTIME_DIR=/run/user/1000 "$c2" bash -c "$1"; }
   echo "  \$ cd weevils && ./install.sh --yes --name Test --secondary mainbox"
   if as_2 'cd weevils && ./install.sh --yes --name Test --secondary mainbox' >"$work/install4.log" 2>&1; then
     passes=$((passes + 1)); echo "  ok   install.sh --secondary mainbox"; sed 's/^/  │ /' "$work/install4.log"
@@ -201,27 +202,27 @@ run_systemd() {
   local c3=weevils-test-sd3-$tag ip line rc
   containers+=("$c3")
   docker run -d --name "$c3" --hostname desk --network "$net" --privileged --cgroupns=private --tmpfs /run --tmpfs /run/lock "$image" >/dev/null
-  docker exec "$c3" systemctl is-system-running --wait >/dev/null 2>&1
+  docker exec -e WEEVILS_LINK=off "$c3" systemctl is-system-running --wait >/dev/null 2>&1
   # Test harness only: what a desktop already has (curl, ssh), the main machine's name, and Caddy's local CA standing
   # in for a real certificate. No key, no ssh config: the line does that.
-  docker exec "$c3" bash -c 'for i in 1 2 3; do apt-get update -qq >/dev/null 2>&1 && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends curl ca-certificates openssh-client >/dev/null 2>&1 && break; sleep 5; done'
+  docker exec -e WEEVILS_LINK=off "$c3" bash -c 'for i in 1 2 3; do apt-get update -qq >/dev/null 2>&1 && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends curl ca-certificates openssh-client >/dev/null 2>&1 && break; sleep 5; done'
   ip=$(docker inspect -f "{{(index .NetworkSettings.Networks \"$net\").IPAddress}}" "$c")
-  docker exec "$c3" bash -c "echo '$ip weevils.test' >>/etc/hosts"
-  docker exec "$c" cat /var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt >"$work/caddy-root.crt"
+  docker exec -e WEEVILS_LINK=off "$c3" bash -c "echo '$ip weevils.test' >>/etc/hosts"
+  docker exec -e WEEVILS_LINK=off "$c" cat /var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt >"$work/caddy-root.crt"
   docker cp "$work/caddy-root.crt" "$c3:/usr/local/share/ca-certificates/weevils-test.crt"
-  docker exec "$c3" update-ca-certificates >/dev/null 2>&1
+  docker exec -e WEEVILS_LINK=off "$c3" update-ca-certificates >/dev/null 2>&1
   docker cp "$work/weevils.git" "$c3:/srv/weevils.git"
   docker cp "$work/weevils/install.sh" "$c3:/srv/install.sh"
-  docker exec "$c3" chown -R test:test /srv/weevils.git /srv/install.sh
+  docker exec -e WEEVILS_LINK=off "$c3" chown -R test:test /srv/weevils.git /srv/install.sh
   fake_claude "$c3" /home/test
   # This desktop also has Node.js (the official tarball), so it takes the npx line. The `weevils` npm package of this
   # commit stands in for the registry's: installed in its home folder, `npx weevils` there finds it as npx would.
   # Node reads its own CA list: Caddy's test CA through NODE_EXTRA_CA_CERTS (a real certificate needs nothing).
-  docker exec "$c3" bash -c 'f=$(curl -fsSL https://nodejs.org/dist/latest-v22.x/SHASUMS256.txt | awk "/linux-x64.tar.gz\$/ {print \$2; exit}") && curl -fsSL "https://nodejs.org/dist/latest-v22.x/$f" | tar -xz -C /opt && ln -sf /opt/"${f%.tar.gz}"/bin/node /opt/"${f%.tar.gz}"/bin/npm /opt/"${f%.tar.gz}"/bin/npx /usr/local/bin/'
+  docker exec -e WEEVILS_LINK=off "$c3" bash -c 'f=$(curl -fsSL https://nodejs.org/dist/latest-v22.x/SHASUMS256.txt | awk "/linux-x64.tar.gz\$/ {print \$2; exit}") && curl -fsSL "https://nodejs.org/dist/latest-v22.x/$f" | tar -xz -C /opt && ln -sf /opt/"${f%.tar.gz}"/bin/node /opt/"${f%.tar.gz}"/bin/npm /opt/"${f%.tar.gz}"/bin/npx /usr/local/bin/'
   (cd "$work/weevils/npm" && npm pack -q --pack-destination "$work" >/dev/null) && docker cp "$work"/weevils-[0-9]*.tgz "$c3:/srv/weevils-npm.tgz"
-  docker exec -u test -w /home/test "$c3" npm i -q --no-save --no-audit --no-fund /srv/weevils-npm.tgz >/dev/null 2>&1
-  as_3() { docker exec -u test -w /home/test -e XDG_RUNTIME_DIR=/run/user/1000 -e WEEVILS_REPO=/srv/weevils.git -e WEEVILS_INSTALL_SH=/srv/install.sh -e NODE_EXTRA_CA_CERTS=/usr/local/share/ca-certificates/weevils-test.crt "$c3" bash -c "$1"; }
-  # What weevboss runs when asked (its CLI is in ~/.local/bin, which a docker exec shell has no PATH entry for).
+  docker exec -e WEEVILS_LINK=off -u test -w /home/test "$c3" npm i -q --no-save --no-audit --no-fund /srv/weevils-npm.tgz >/dev/null 2>&1
+  as_3() { docker exec -e WEEVILS_LINK=off -u test -w /home/test -e XDG_RUNTIME_DIR=/run/user/1000 -e WEEVILS_REPO=/srv/weevils.git -e WEEVILS_INSTALL_SH=/srv/install.sh -e NODE_EXTRA_CA_CERTS=/usr/local/share/ca-certificates/weevils-test.crt "$c3" bash -c "$1"; }
+  # What weevboss runs when asked (its CLI is in ~/.local/bin, which a docker exec -e WEEVILS_LINK=off shell has no PATH entry for).
   check "main: weevboss's 'weevils setup ask machine' posts one line to paste" as_test '~/.local/bin/weevils setup ask machine && jq -r ".log[-1].text" ~/.local/share/weevils/setup.json | grep -q "^On your other computer"'
   # npx first once the npm package is published (shared/paste-line.ts), then the curl line with the same code for a
   # computer without Node.js; before that, the curl line alone. This desktop runs the first line, whichever it is.
@@ -273,10 +274,10 @@ run_systemd() {
     # Its network goes, the tunnel's ssh is killed meanwhile: the main machine never hears of it and keeps the port.
     local tpid
     # (The tunnel was just restarted: it asks the main machine first, « hold », then opens. Wait for the tunnel itself.)
-    tpid=$(docker exec "$c3" bash -c 'for i in $(seq 30); do p=$(pgrep -u test -f "ssh -T .*-R 127.0.0.1:4193" | head -1); [ -n "$p" ] && { echo "$p"; exit 0; }; sleep 1; done')
+    tpid=$(docker exec -e WEEVILS_LINK=off "$c3" bash -c 'for i in $(seq 30); do p=$(pgrep -u test -f "ssh -T .*-R 127.0.0.1:4193" | head -1); [ -n "$p" ] && { echo "$p"; exit 0; }; sleep 1; done')
     sleep 2
     docker network disconnect "$net" "$c3"
-    docker exec "$c3" kill -9 "$tpid"
+    docker exec -e WEEVILS_LINK=off "$c3" kill -9 "$tpid"
     check "main: the dead connection still holds desk's port" as_test 'grep -q "0100007F:1061 00000000:0000 0A" /proc/net/tcp'
     sleep 3
     docker network connect "$net" "$c3"
@@ -321,23 +322,23 @@ run_systemd() {
     check "main: desk's port now answers as another program (why=port)" away_desk port
     as_3 'systemctl --user start weevils-tunnel'
     check "main: desk online again, on a free port" online_desk
-    check "third: its new port written on both sides, never the taken one" bash -c "p=\$(docker exec -u test $c3 sed -n 's/^WEEVILS_TUNNEL_PORT=//p' /home/test/.config/weevils/service.conf); [ -n \"\$p\" ] && [ \"\$p\" != 4193 ] && docker exec -u test $c grep -q \"permitlisten=\\\"127.0.0.1:\$p\\\".*weevils-join:desk\$\" /home/test/.ssh/authorized_keys && docker exec -u test $c grep -q \"desk=http://127.0.0.1:\$p\" /home/test/.config/weevils/env"
+    check "third: its new port written on both sides, never the taken one" bash -c "p=\$(docker exec -e WEEVILS_LINK=off -u test $c3 sed -n 's/^WEEVILS_TUNNEL_PORT=//p' /home/test/.config/weevils/service.conf); [ -n \"\$p\" ] && [ \"\$p\" != 4193 ] && docker exec -e WEEVILS_LINK=off -u test $c grep -q \"permitlisten=\\\"127.0.0.1:\$p\\\".*weevils-join:desk\$\" /home/test/.ssh/authorized_keys && docker exec -e WEEVILS_LINK=off -u test $c grep -q \"desk=http://127.0.0.1:\$p\" /home/test/.config/weevils/env"
     check "main: the other program left alone" as_test 'kill -0 "$(cat /tmp/preview.pid)" && kill "$(cat /tmp/preview.pid)"'
 
     say "systemd: a fourth machine plugged in while the port its line reserved is taken: listed at once, connected"
     local c4=weevils-test-sd4-$tag line4 port4 jpid
     containers+=("$c4")
     docker run -d --name "$c4" --hostname studio --network "$net" --privileged --cgroupns=private --tmpfs /run --tmpfs /run/lock "$image" >/dev/null
-    docker exec "$c4" systemctl is-system-running --wait >/dev/null 2>&1
-    docker exec "$c4" bash -c 'apt-get update -qq >/dev/null && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends curl ca-certificates openssh-client >/dev/null 2>&1'
-    docker exec "$c4" bash -c "echo '$ip weevils.test' >>/etc/hosts"
+    docker exec -e WEEVILS_LINK=off "$c4" systemctl is-system-running --wait >/dev/null 2>&1
+    docker exec -e WEEVILS_LINK=off "$c4" bash -c 'apt-get update -qq >/dev/null && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends curl ca-certificates openssh-client >/dev/null 2>&1'
+    docker exec -e WEEVILS_LINK=off "$c4" bash -c "echo '$ip weevils.test' >>/etc/hosts"
     docker cp "$work/caddy-root.crt" "$c4:/usr/local/share/ca-certificates/weevils-test.crt"
-    docker exec "$c4" update-ca-certificates >/dev/null 2>&1
+    docker exec -e WEEVILS_LINK=off "$c4" update-ca-certificates >/dev/null 2>&1
     docker cp "$work/weevils.git" "$c4:/srv/weevils.git"
     docker cp "$work/weevils/install.sh" "$c4:/srv/install.sh"
-    docker exec "$c4" chown -R test:test /srv/weevils.git /srv/install.sh
+    docker exec -e WEEVILS_LINK=off "$c4" chown -R test:test /srv/weevils.git /srv/install.sh
     fake_claude "$c4" /home/test
-    as_4() { docker exec -u test -w /home/test -e XDG_RUNTIME_DIR=/run/user/1000 -e WEEVILS_REPO=/srv/weevils.git -e WEEVILS_INSTALL_SH=/srv/install.sh "$c4" bash -c "$1"; }
+    as_4() { docker exec -e WEEVILS_LINK=off -u test -w /home/test -e XDG_RUNTIME_DIR=/run/user/1000 -e WEEVILS_REPO=/srv/weevils.git -e WEEVILS_INSTALL_SH=/srv/install.sh "$c4" bash -c "$1"; }
     as_test '~/.local/bin/weevils setup ask machine >/dev/null'
     # No Node.js on this one: the curl line (under the npx one once the package is published).
     line4=$(as_test 'jq -r ".log[-1].text" ~/.local/share/weevils/setup.json 2>/dev/null' | grep -oE 'curl -fsSL https://weevils\.test/api/join\.sh \| bash -s [A-Za-z0-9_-]{20,}' | head -1 || true)
@@ -356,7 +357,7 @@ run_systemd() {
 
   say "systemd: reboot"
   docker restart "$c" >/dev/null
-  docker exec "$c" systemctl is-system-running --wait >/dev/null 2>&1
+  docker exec -e WEEVILS_LINK=off "$c" systemctl is-system-running --wait >/dev/null 2>&1
   check "weevilsd back after reboot, without login (linger)" as_test 'for i in $(seq 30); do curl -sf http://127.0.0.1:4179/api/me && exit 0; sleep 1; done; exit 1'
 
   say "systemd: --uninstall, then a new install"
@@ -369,7 +370,7 @@ run_systemd() {
   check "Caddy site and import gone, Caddyfile valid, public URL cleared" as_test '! test -e /etc/caddy/weevils.caddy && ! grep -q weevils.caddy /etc/caddy/Caddyfile && sudo caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile && grep -qx "WEEVILS_PUBLIC_URL=" ~/.config/weevils/env'
   check "settings and access code kept" as_test 'grep -qx WEEVILS_USER_NAME=Test ~/.config/weevils/env && test -s ~/.config/weevils/secret'
   check "a new install works, same access code" as_test 'cd weevils && ./install.sh --yes >/dev/null && systemctl --user is-active weevilsd && curl -sf http://127.0.0.1:4179/api/me && [ "$(jq "[.hooks[][].hooks[].command | select(endswith(\"weevils-hook\"))] | length" ~/.claude/settings.json)" = 6 ]'
-  check "same access code" bash -c "[ \"\$(docker exec -u test $c cat /home/test/.config/weevils/secret)\" = \"\$(cat '$work/secret1')\" ]"
+  check "same access code" bash -c "[ \"\$(docker exec -e WEEVILS_LINK=off -u test $c cat /home/test/.config/weevils/secret)\" = \"\$(cat '$work/secret1')\" ]"
 }
 
 # ---------------------------------------------------------------- plain (no systemd)
@@ -379,10 +380,10 @@ run_plain() {
   containers+=("$c")
   docker run -d --name "$c" --hostname plainbox ubuntu:24.04 sleep infinity >/dev/null
   docker cp "$work/weevils.git" "$c:/srv/weevils.git"
-  docker exec "$c" chown -R root:root /srv/weevils.git
-  in_c() { docker exec -w /root "$c" bash -c "$1"; }
+  docker exec -e WEEVILS_LINK=off "$c" chown -R root:root /srv/weevils.git
+  in_c() { docker exec -e WEEVILS_LINK=off -w /root "$c" bash -c "$1"; }
   echo "  \$ bash -s -- --yes --name Test --lang fr < install.sh     (WEEVILS_REPO=/srv/weevils.git: a local copy of the repo)"
-  if ! docker exec -i -w /root -e WEEVILS_REPO=/srv/weevils.git "$c" bash -s -- --yes --name Test --lang fr <"$work/weevils/install.sh" >"$work/plain1.log" 2>&1; then
+  if ! docker exec -e WEEVILS_LINK=off -i -w /root -e WEEVILS_REPO=/srv/weevils.git "$c" bash -s -- --yes --name Test --lang fr <"$work/weevils/install.sh" >"$work/plain1.log" 2>&1; then
     fails=$((fails + 1)); echo "  FAIL piped install exited non-zero"; tail -30 "$work/plain1.log"; return
   fi
   sed 's/^/  │ /' "$work/plain1.log"
@@ -393,19 +394,19 @@ run_plain() {
   check "the fallback is explained" grep -q "grâce à une ligne dans ta crontab" "$work/plain1.log"
   check "Claude Code installed by its official installer" in_c '~/.local/bin/claude --version'
   check "not logged in yet: 'presque fini', weevboss signs Claude in, in the app (no terminal step)" bash -c "grep -q 'presque fini : il reste à connecter Claude Code' '$work/plain1.log' && ! grep -q 'lance claude' '$work/plain1.log'"
-  check "root: WEEVILS_SAFE=1, said in plain words at the start, no bypass in the Claude settings" bash -c "docker exec $c grep -qx WEEVILS_SAFE=1 /root/.config/weevils/env && grep -q 'tes agents te demanderont avant d' '$work/plain1.log' && ! docker exec $c jq -e .skipDangerousModePermissionPrompt /root/.claude/settings.json"
-  count() { docker exec "$c" bash -c 'n=0; for f in /proc/[0-9]*/cmdline; do tr "\0" " " <"$f" 2>/dev/null | grep -q "^[^ ]*node server/index.ts" && n=$((n+1)); done; echo $n'; }
-  check "re-run (piped again) exits 0" docker exec -i -w /root -e WEEVILS_REPO=/srv/weevils.git "$c" bash -s -- --yes --lang fr <"$work/weevils/install.sh"
+  check "root: WEEVILS_SAFE=1, said in plain words at the start, no bypass in the Claude settings" bash -c "docker exec -e WEEVILS_LINK=off $c grep -qx WEEVILS_SAFE=1 /root/.config/weevils/env && grep -q 'tes agents te demanderont avant d' '$work/plain1.log' && ! docker exec -e WEEVILS_LINK=off $c jq -e .skipDangerousModePermissionPrompt /root/.claude/settings.json"
+  count() { docker exec -e WEEVILS_LINK=off "$c" bash -c 'n=0; for f in /proc/[0-9]*/cmdline; do tr "\0" " " <"$f" 2>/dev/null | grep -q "^[^ ]*node server/index.ts" && n=$((n+1)); done; echo $n'; }
+  check "re-run (piped again) exits 0" docker exec -e WEEVILS_LINK=off -i -w /root -e WEEVILS_REPO=/srv/weevils.git "$c" bash -s -- --yes --lang fr <"$work/weevils/install.sh"
   check "still one weevilsd process" test "$(count)" = 1
   check "stop / start" in_c '~/.local/bin/weevils-service stop && ! curl -sf -m 2 http://127.0.0.1:4179/api/me; ~/.local/bin/weevils-service start && for i in $(seq 20); do curl -sf http://127.0.0.1:4179/api/me && exit 0; sleep 0.5; done; exit 1'
   # Leftovers the uninstall takes too, next to a quick tunnel of the person's own (another port), which stays.
   in_c 'touch ~/weevils-install.log ~/.claude/settings.json.bak-weevils && mkdir -p ~/.cache/weevils/quiet ~/.claude/projects/-root--local-share-weevils-orchestrateur ~/.claude/projects/-root-projects-mine && printf "%s" "{\"projects\":{\"/root/.local/share/weevils/orchestrateur\":{\"hasTrustDialogAccepted\":true},\"/root/projects/mine\":{\"hasTrustDialogAccepted\":true}},\"userID\":\"u\"}" >~/.claude.json && chmod 600 ~/.claude.json'
   in_c '(exec -a "cloudflared tunnel --no-autoupdate --url http://127.0.0.1:8080" sleep 300 >/dev/null 2>&1 &) && (exec -a "cloudflared tunnel --no-autoupdate --url http://127.0.0.1:4179" sleep 300 >/dev/null 2>&1 &)'
-  check "--uninstall --purge (piped) exits 0" docker exec -i "$c" bash -s -- --yes --lang fr --uninstall --purge <"$work/weevils/install.sh"
+  check "--uninstall --purge (piped) exits 0" docker exec -e WEEVILS_LINK=off -i "$c" bash -s -- --yes --lang fr --uninstall --purge <"$work/weevils/install.sh"
   check "install log, cache, settings backup, weevils' Claude projects gone; the person's own kept" in_c '! test -e ~/weevils-install.log && ! test -e ~/.cache/weevils && ! test -e ~/.claude/settings.json.bak-weevils && ! test -e ~/.claude/projects/-root--local-share-weevils-orchestrateur && test -d ~/.claude/projects/-root-projects-mine'
   check "~/.claude.json: weevils' trust gone, the rest kept, mode 600" in_c 'jq -e ".projects | keys == [\"/root/projects/mine\"]" ~/.claude.json && jq -e ".userID == \"u\"" ~/.claude.json && [ "$(stat -c %a ~/.claude.json)" = 600 ]'
   check "only weevils' own tunnel stopped, the person's other one still up" in_c 'pgrep -f "[c]loudflared tunnel --no-autoupdate --url http://127.0.0.1:8080" >/dev/null && ! pgrep -f "[c]loudflared tunnel --no-autoupdate --url http://127.0.0.1:4179( |\$)" >/dev/null'
-  check "no weevilsd left, commands, settings and data gone, the clone kept" bash -c "[ '$(count)' = 0 ] && docker exec $c bash -c '! test -e ~/.local/bin/weevils-service && ! test -e ~/.config/weevils && ! test -e ~/.local/share/weevils && test -f ~/weevils/install.sh'"
+  check "no weevilsd left, commands, settings and data gone, the clone kept" bash -c "[ '$(count)' = 0 ] && docker exec -e WEEVILS_LINK=off $c bash -c '! test -e ~/.local/bin/weevils-service && ! test -e ~/.config/weevils && ! test -e ~/.local/share/weevils && test -f ~/weevils/install.sh'"
 }
 
 # ---------------------------------------------------------------- edge cases (no systemd: plain containers)
@@ -417,17 +418,17 @@ box() {
   docker run -d --name "$c" --hostname "$1" ubuntu:24.04 sleep infinity >/dev/null
   docker cp "$work/weevils.git" "$c:/srv/weevils.git"
   docker cp "$work/weevils/install.sh" "$c:/tmp/install.sh"
-  docker exec "$c" chmod -R a+rX /srv/weevils.git /tmp/install.sh
+  docker exec -e WEEVILS_LINK=off "$c" chmod -R a+rX /srv/weevils.git /tmp/install.sh
   # Test harness only: the local "GitHub" belongs to the host's uid, which git would call dubious ownership.
-  docker exec "$c" bash -c 'printf "[safe]\n\tdirectory = *\n" >/etc/gitconfig'
+  docker exec -e WEEVILS_LINK=off "$c" bash -c 'printf "[safe]\n\tdirectory = *\n" >/etc/gitconfig'
   fake_claude "$c"
   if [ -n "${2:-}" ]; then
-    run_heavy docker exec -e DEBIAN_FRONTEND=noninteractive "$c" bash -c "$2" >"$work/setup-$1.log" 2>&1 || { echo "  setup of $1 failed:"; tail -20 "$work/setup-$1.log"; }
+    run_heavy docker exec -e WEEVILS_LINK=off -e DEBIAN_FRONTEND=noninteractive "$c" bash -c "$2" >"$work/setup-$1.log" 2>&1 || { echo "  setup of $1 failed:"; tail -20 "$work/setup-$1.log"; }
   fi
 }
 # A regular user "u" with passwordless sudo (what a VPS provider gives you).
 SUDO_USER_SETUP='apt-get update -qq && apt-get install -y -qq sudo >/dev/null && useradd -m -s /bin/bash u && echo "u ALL=(ALL) NOPASSWD:ALL" >/etc/sudoers.d/u'
-node_major() { docker exec ${2:+-u "$2"} "$1" bash -lc 'node -p "process.versions.node.split(\".\")[0]"'; }
+node_major() { docker exec -e WEEVILS_LINK=off ${2:+-u "$2"} "$1" bash -lc 'node -p "process.versions.node.split(\".\")[0]"'; }
 
 run_edge() {
   local len n c log
@@ -440,123 +441,123 @@ run_edge() {
   for n in $(seq 50 1500 "$len") $(seq $((len - 80)) $((len - 2))); do
     [ "$n" -gt 0 ] && [ "$n" -lt $((len - 1)) ] || continue
     cuts=$((cuts + 1))
-    head -c "$n" "$work/weevils/install.sh" | docker exec -i -e WEEVILS_REPO=/srv/weevils.git "$c" bash -s -- --yes --lang en >/dev/null 2>&1
+    head -c "$n" "$work/weevils/install.sh" | docker exec -e WEEVILS_LINK=off -i -e WEEVILS_REPO=/srv/weevils.git "$c" bash -s -- --yes --lang en >/dev/null 2>&1
   done
-  check "$cuts truncated scripts: no package, no clone, no config" docker exec "$c" bash -c '! command -v git && ! command -v tmux && ! test -e ~/weevils && ! test -e ~/.config/weevils && [ -z "$(ls /var/lib/apt/lists | grep -v -e ^partial$ -e ^lock$)" ]'
+  check "$cuts truncated scripts: no package, no clone, no config" docker exec -e WEEVILS_LINK=off "$c" bash -c '! command -v git && ! command -v tmux && ! test -e ~/weevils && ! test -e ~/.config/weevils && [ -z "$(ls /var/lib/apt/lists | grep -v -e ^partial$ -e ^lock$)" ]'
 
   say "edge: bad options are refused before anything runs"
-  check "--port abc → exit 2" bash -c "docker exec $c bash /tmp/install.sh --yes --port abc >/dev/null 2>&1; [ \$? = 2 ]"
-  check "--lang de → exit 2, says why" bash -c "out=\$(docker exec $c bash /tmp/install.sh --yes --lang de 2>&1); [ \$? = 2 ] && grep -q 'invalid value: --lang de' <<<\"\$out\""
-  check "--domain 'a b{' → exit 2" bash -c "docker exec $c bash /tmp/install.sh --yes --domain 'a b{' >/dev/null 2>&1; [ \$? = 2 ]"
-  check "still nothing installed" docker exec "$c" bash -c '! command -v git && ! test -e ~/.config/weevils'
+  check "--port abc → exit 2" bash -c "docker exec -e WEEVILS_LINK=off $c bash /tmp/install.sh --yes --port abc >/dev/null 2>&1; [ \$? = 2 ]"
+  check "--lang de → exit 2, says why" bash -c "out=\$(docker exec -e WEEVILS_LINK=off $c bash /tmp/install.sh --yes --lang de 2>&1); [ \$? = 2 ] && grep -q 'invalid value: --lang de' <<<\"\$out\""
+  check "--domain 'a b{' → exit 2" bash -c "docker exec -e WEEVILS_LINK=off $c bash /tmp/install.sh --yes --domain 'a b{' >/dev/null 2>&1; [ \$? = 2 ]"
+  check "still nothing installed" docker exec -e WEEVILS_LINK=off "$c" bash -c '! command -v git && ! test -e ~/.config/weevils'
 
   say "edge: no terminal and no --yes: nothing is installed without consent"
-  docker exec -i -e WEEVILS_REPO=/srv/weevils.git "$c" bash -s -- --lang en <"$work/weevils/install.sh" >"$work/notty.log" 2>&1
+  docker exec -e WEEVILS_LINK=off -i -e WEEVILS_REPO=/srv/weevils.git "$c" bash -s -- --lang en <"$work/weevils/install.sh" >"$work/notty.log" 2>&1
   echo $? >"$work/notty.rc"
   check "exits non-zero, says to use --yes or a terminal" bash -c "[ \$(cat '$work/notty.rc') != 0 ] && grep -q 'run with --yes or from a terminal' '$work/notty.log'"
-  check "still nothing installed" docker exec "$c" bash -c '! command -v git && ! test -e ~/.config/weevils'
+  check "still nothing installed" docker exec -e WEEVILS_LINK=off "$c" bash -c '! command -v git && ! test -e ~/.config/weevils'
 
   say "edge: regular user without sudo, tmux missing → clear refusal"
   box nosudo 'apt-get update -qq && apt-get install -y -qq git curl jq python3 ca-certificates >/dev/null && useradd -m -s /bin/bash u'
-  docker exec -i -u u -w /home/u -e WEEVILS_REPO=/srv/weevils.git "$c" bash -s -- --yes --lang en <"$work/weevils/install.sh" >"$work/nosudo.log" 2>&1
+  docker exec -e WEEVILS_LINK=off -i -u u -w /home/u -e WEEVILS_REPO=/srv/weevils.git "$c" bash -s -- --yes --lang en <"$work/weevils/install.sh" >"$work/nosudo.log" 2>&1
   echo $? >"$work/nosudo.rc"
   sed 's/^/  │ /' "$work/nosudo.log"
   check "exits non-zero" test "$(cat "$work/nosudo.rc")" != 0
   check "names tmux and asks for root" bash -c "grep -q 'missing here: tmux' '$work/nosudo.log' && grep -q 'needs root' '$work/nosudo.log'"
-  check "wrote nothing in the home" docker exec -u u "$c" bash -c '! test -e ~/weevils && ! test -e ~/.config/weevils'
+  check "wrote nothing in the home" docker exec -e WEEVILS_LINK=off -u u "$c" bash -c '! test -e ~/weevils && ! test -e ~/.config/weevils'
 
   say "edge: user with sudo, node 20 from NodeSource, cat install.sh | bash, file:// repo, --dir, --lang fr"
   box ns20 "$SUDO_USER_SETUP"' && apt-get install -y -qq curl ca-certificates gnupg >/dev/null && curl -fsSL https://deb.nodesource.com/setup_20.x | bash - >/dev/null && apt-get install -y -qq nodejs >/dev/null'
   check "node 20 before" test "$(node_major "$c" u)" = 20
   echo '  $ cat install.sh | WEEVILS_REPO=file:///srv/weevils.git bash -s -- --yes --name "Ana Maria" --lang fr --dir w'
-  docker exec -u u -w /home/u "$c" bash -c 'cat /tmp/install.sh | WEEVILS_REPO=file:///srv/weevils.git bash -s -- --yes --name "Ana Maria" --lang fr --dir w' >"$work/ns20.log" 2>&1
+  docker exec -e WEEVILS_LINK=off -u u -w /home/u "$c" bash -c 'cat /tmp/install.sh | WEEVILS_REPO=file:///srv/weevils.git bash -s -- --yes --name "Ana Maria" --lang fr --dir w' >"$work/ns20.log" 2>&1
   echo $? >"$work/ns20.rc"
   sed 's/^/  │ /' "$work/ns20.log"
   check "exits 0" test "$(cat "$work/ns20.rc")" = 0
   check "node upgraded to 22" test "$(node_major "$c" u)" = 22
-  check "cloned into ~/w from the file:// repo" docker exec -u u "$c" bash -c 'test -f ~/w/server/index.ts && [ "$(git -C ~/w remote get-url origin)" = file:///srv/weevils.git ]'
-  check "weevilsd answers" docker exec -u u "$c" curl -sf http://127.0.0.1:4179/api/me
-  check "nothing in the home belongs to root" docker exec "$c" bash -c '[ -z "$(find /home/u -user root | head -1)" ]'
-  check "config: name with a space, lang fr, mode 600" docker exec -u u "$c" bash -c 'grep -qx "WEEVILS_USER_NAME=Ana Maria" ~/.config/weevils/env && grep -qx WEEVILS_LANG=fr ~/.config/weevils/env && [ "$(stat -c %a ~/.config/weevils/env)" = 600 ]'
-  check "the server reads the name with its space" docker exec -u u "$c" bash -c 'curl -sf -H @$HOME/.local/share/weevils/local-token http://127.0.0.1:4179/api/snapshot | grep -q "Ana Maria"'
+  check "cloned into ~/w from the file:// repo" docker exec -e WEEVILS_LINK=off -u u "$c" bash -c 'test -f ~/w/server/index.ts && [ "$(git -C ~/w remote get-url origin)" = file:///srv/weevils.git ]'
+  check "weevilsd answers" docker exec -e WEEVILS_LINK=off -u u "$c" curl -sf http://127.0.0.1:4179/api/me
+  check "nothing in the home belongs to root" docker exec -e WEEVILS_LINK=off "$c" bash -c '[ -z "$(find /home/u -user root | head -1)" ]'
+  check "config: name with a space, lang fr, mode 600" docker exec -e WEEVILS_LINK=off -u u "$c" bash -c 'grep -qx "WEEVILS_USER_NAME=Ana Maria" ~/.config/weevils/env && grep -qx WEEVILS_LANG=fr ~/.config/weevils/env && [ "$(stat -c %a ~/.config/weevils/env)" = 600 ]'
+  check "the server reads the name with its space" docker exec -e WEEVILS_LINK=off -u u "$c" bash -c 'curl -sf -H @$HOME/.local/share/weevils/local-token http://127.0.0.1:4179/api/snapshot | grep -q "Ana Maria"'
   check "Claude Code not logged in: 'presque fini', in the app" grep -q "presque fini : il reste à connecter Claude Code" "$work/ns20.log"
   check "--lang fr: no English line" bash -c "! grep -E 'the tools weevils needs|getting weevils|your settings|getting it ready|weevils is ready|access code|login link|starting weevils' '$work/ns20.log'"
 
   say "edge: re-run after editing the config by hand"
-  docker exec -u u "$c" bash -c 'f=~/.config/weevils/env; sed -i "s/^WEEVILS_PORT=.*/WEEVILS_PORT=4185/; s/^WEEVILS_ORCHESTRATOR=.*/WEEVILS_ORCHESTRATOR=0/; s/^OPENAI_API_KEY=.*/OPENAI_API_KEY=sk-test-SECRET42/; s/^WEEVILS_MACHINE_NAME=.*/WEEVILS_MACHINE_NAME=My Box/" $f && echo "# my own note" >>$f && cp $f /tmp/env.before'
-  docker exec -u u -w /home/u "$c" bash -c 'cat /tmp/install.sh | WEEVILS_REPO=file:///srv/weevils.git bash -s -- --yes --dir w' >"$work/ns20b.log" 2>&1
+  docker exec -e WEEVILS_LINK=off -u u "$c" bash -c 'f=~/.config/weevils/env; sed -i "s/^WEEVILS_PORT=.*/WEEVILS_PORT=4185/; s/^WEEVILS_ORCHESTRATOR=.*/WEEVILS_ORCHESTRATOR=0/; s/^OPENAI_API_KEY=.*/OPENAI_API_KEY=sk-test-SECRET42/; s/^WEEVILS_MACHINE_NAME=.*/WEEVILS_MACHINE_NAME=My Box/" $f && echo "# my own note" >>$f && cp $f /tmp/env.before'
+  docker exec -e WEEVILS_LINK=off -u u -w /home/u "$c" bash -c 'cat /tmp/install.sh | WEEVILS_REPO=file:///srv/weevils.git bash -s -- --yes --dir w' >"$work/ns20b.log" 2>&1
   echo $? >"$work/ns20b.rc"
   sed 's/^/  │ /' "$work/ns20b.log"
   check "exits 0" test "$(cat "$work/ns20b.rc")" = 0
-  check "every edited value kept (port, orchestrator, key, name, note)" docker exec -u u "$c" bash -c 'diff /tmp/env.before ~/.config/weevils/env'
-  check "weevilsd moved to the edited port 4185" docker exec -u u "$c" bash -c 'for i in $(seq 20); do curl -sf http://127.0.0.1:4185/api/me >/dev/null && ! curl -sf -m 1 http://127.0.0.1:4179/api/me && exit 0; sleep 0.5; done; exit 1'
+  check "every edited value kept (port, orchestrator, key, name, note)" docker exec -e WEEVILS_LINK=off -u u "$c" bash -c 'diff /tmp/env.before ~/.config/weevils/env'
+  check "weevilsd moved to the edited port 4185" docker exec -e WEEVILS_LINK=off -u u "$c" bash -c 'for i in $(seq 20); do curl -sf http://127.0.0.1:4185/api/me >/dev/null && ! curl -sf -m 1 http://127.0.0.1:4179/api/me && exit 0; sleep 0.5; done; exit 1'
   check "re-run speaks the language of the config (fr) without --lang" grep -q "code d'accès" "$work/ns20b.log"
   check "the API key never shows in the output" bash -c "! grep -q SECRET42 '$work/ns20b.log' '$work/ns20.log'"
-  check "config still mode 600" docker exec -u u "$c" bash -c '[ "$(stat -c %a ~/.config/weevils/env)" = 600 ]'
+  check "config still mode 600" docker exec -e WEEVILS_LINK=off -u u "$c" bash -c '[ "$(stat -c %a ~/.config/weevils/env)" = 600 ]'
 
   say "edge: Ubuntu's own nodejs 18 + npm (apt) → upgraded"
   box apt18 'apt-get update -qq && apt-get install -y -qq nodejs npm curl >/dev/null'
   check "node 18 before" test "$(node_major "$c")" = 18
-  docker exec -i -e WEEVILS_REPO=/srv/weevils.git "$c" bash -s -- --yes --lang en <"$work/weevils/install.sh" >"$work/apt18.log" 2>&1
+  docker exec -e WEEVILS_LINK=off -i -e WEEVILS_REPO=/srv/weevils.git "$c" bash -s -- --yes --lang en <"$work/weevils/install.sh" >"$work/apt18.log" 2>&1
   echo $? >"$work/apt18.rc"
   check "exits 0" bash -c "[ \$(cat '$work/apt18.rc') = 0 ] || { tail -30 '$work/apt18.log'; exit 1; }"
-  check "node 22 now, weevilsd answers" bash -c "[ \$(docker exec $c node -p 'process.versions.node.split(\".\")[0]') = 22 ] && docker exec $c curl -sf http://127.0.0.1:4179/api/me"
+  check "node 22 now, weevilsd answers" bash -c "[ \$(docker exec -e WEEVILS_LINK=off $c node -p 'process.versions.node.split(\".\")[0]') = 22 ] && docker exec -e WEEVILS_LINK=off $c curl -sf http://127.0.0.1:4179/api/me"
 
   say "edge: an older node 20 tarball in /usr/local/bin shadows the system one"
   local arch; case "$(uname -m)" in aarch64) arch=arm64 ;; *) arch=x64 ;; esac
   box tar20 "apt-get update -qq && apt-get install -y -qq curl ca-certificates xz-utils >/dev/null && curl -fsSL https://nodejs.org/dist/latest-v20.x/ | grep -o 'node-v20[0-9.]*-linux-$arch.tar.xz' | head -1 | xargs -I{} curl -fsSL https://nodejs.org/dist/latest-v20.x/{} -o /tmp/n.tar.xz && tar -xJf /tmp/n.tar.xz -C /usr/local --strip-components=1"
-  check "node 20 in /usr/local/bin before" bash -c "[ \$(docker exec $c node -p 'process.versions.node.split(\".\")[0]') = 20 ] && [ \$(docker exec $c bash -c 'command -v node') = /usr/local/bin/node ]"
-  docker exec -i -e WEEVILS_REPO=/srv/weevils.git "$c" bash -s -- --yes --lang en <"$work/weevils/install.sh" >"$work/tar20.log" 2>&1
+  check "node 20 in /usr/local/bin before" bash -c "[ \$(docker exec -e WEEVILS_LINK=off $c node -p 'process.versions.node.split(\".\")[0]') = 20 ] && [ \$(docker exec -e WEEVILS_LINK=off $c bash -c 'command -v node') = /usr/local/bin/node ]"
+  docker exec -e WEEVILS_LINK=off -i -e WEEVILS_REPO=/srv/weevils.git "$c" bash -s -- --yes --lang en <"$work/weevils/install.sh" >"$work/tar20.log" 2>&1
   echo $? >"$work/tar20.rc"
   check "exits 0" bash -c "[ \$(cat '$work/tar20.rc') = 0 ] || { tail -30 '$work/tar20.log'; exit 1; }"
   check "says which node shadows the new one" grep -q "older node comes first in your PATH.*/usr/local/bin/node" "$work/tar20.log"
-  check "weevilsd runs on node 22 from /usr/bin" docker exec "$c" bash -c 'grep -qx "WEEVILS_NODE=/usr/bin/node" ~/.config/weevils/service.conf && curl -sf http://127.0.0.1:4179/api/me'
+  check "weevilsd runs on node 22 from /usr/bin" docker exec -e WEEVILS_LINK=off "$c" bash -c 'grep -qx "WEEVILS_NODE=/usr/bin/node" ~/.config/weevils/service.conf && curl -sf http://127.0.0.1:4179/api/me'
 
   say "edge: --lan, for a phone on the same home network"
   box lan
-  docker exec -i -e WEEVILS_REPO=/srv/weevils.git "$c" bash -s -- --yes --lang en --lan <"$work/weevils/install.sh" >"$work/lan.log" 2>&1
+  docker exec -e WEEVILS_LINK=off -i -e WEEVILS_REPO=/srv/weevils.git "$c" bash -s -- --yes --lang en --lan <"$work/weevils/install.sh" >"$work/lan.log" 2>&1
   echo $? >"$work/lan.rc"
   local ip; ip=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$c")
   sed -n '/weevils is ready\|almost there/,$p' "$work/lan.log" | sed 's/^/  │ /'
-  check "exits 0, WEEVILS_HOST=0.0.0.0" bash -c "[ \$(cat '$work/lan.rc') = 0 ] && docker exec $c grep -qx WEEVILS_HOST=0.0.0.0 /root/.config/weevils/env"
+  check "exits 0, WEEVILS_HOST=0.0.0.0" bash -c "[ \$(cat '$work/lan.rc') = 0 ] && docker exec -e WEEVILS_LINK=off $c grep -qx WEEVILS_HOST=0.0.0.0 /root/.config/weevils/env"
   check "end screen: the LAN address ($ip) with a QR code" bash -c "grep -q 'http://$ip:4179/#k=' '$work/lan.log' && grep -qE '$QR' '$work/lan.log'"
   check "a private address: no warning, but http limits said" bash -c "! grep -q 'not a private network address' '$work/lan.log' && grep -q 'neither the microphone nor notifications' '$work/lan.log'"
-  check "weevilsd answers on the LAN address" docker exec "$c" curl -sf "http://$ip:4179/api/me"
+  check "weevilsd answers on the LAN address" docker exec -e WEEVILS_LINK=off "$c" curl -sf "http://$ip:4179/api/me"
 
   say "edge: nginx already holds ports 80 and 443: --domain installs no Caddy and leaves nginx alone"
   box nginx 'apt-get update -qq && apt-get install -y -qq nginx curl iproute2 >/dev/null && nginx && cp /etc/nginx/sites-enabled/default /tmp/nginx.orig'
-  docker exec -i -e WEEVILS_REPO=/srv/weevils.git "$c" bash -s -- --agent --lang en --domain weevils.test <"$work/weevils/install.sh" >"$work/nginx.log" 2>&1
+  docker exec -e WEEVILS_LINK=off -i -e WEEVILS_REPO=/srv/weevils.git "$c" bash -s -- --agent --lang en --domain weevils.test <"$work/weevils/install.sh" >"$work/nginx.log" 2>&1
   echo $? >"$work/nginx.rc"
   check "exits 0, says nginx holds the ports, once" bash -c "[ \$(cat '$work/nginx.rc') = 0 ] && [ \$(grep -c 'nginx already answers on ports 80/443' '$work/nginx.log') = 1 ] || { tail -30 '$work/nginx.log'; exit 1; }"
-  check "no Caddy installed, no public URL from --domain" docker exec "$c" bash -c '! command -v caddy && ! grep -q "^WEEVILS_PUBLIC_URL=https://weevils.test" /root/.config/weevils/env'
+  check "no Caddy installed, no public URL from --domain" docker exec -e WEEVILS_LINK=off "$c" bash -c '! command -v caddy && ! grep -q "^WEEVILS_PUBLIC_URL=https://weevils.test" /root/.config/weevils/env'
   check "summary: web_server=nginx, mode=local (the setup page then gives it a tunnel)" bash -c "grep -qx web_server=nginx '$work/nginx.log' && grep -qx mode=local '$work/nginx.log'"
-  check "nginx untouched, still answering" docker exec "$c" bash -c 'cmp /tmp/nginx.orig /etc/nginx/sites-enabled/default && curl -sf -o /dev/null http://127.0.0.1/'
+  check "nginx untouched, still answering" docker exec -e WEEVILS_LINK=off "$c" bash -c 'cmp /tmp/nginx.orig /etc/nginx/sites-enabled/default && curl -sf -o /dev/null http://127.0.0.1/'
 
   say "edge: Caddy already serves another site (no systemd)"
   box caddy 'apt-get update -qq && apt-get install -y -qq caddy curl >/dev/null && printf "other.test {\n\ttls internal\n\trespond \"other site\"\n}\n" >/etc/caddy/Caddyfile && cp /etc/caddy/Caddyfile /tmp/Caddyfile.orig && caddy start --config /etc/caddy/Caddyfile >/dev/null 2>&1'
-  other() { docker exec "$c" bash -c 'for i in $(seq 20); do [ "$(curl -sk --resolve other.test:443:127.0.0.1 https://other.test)" = "other site" ] && exit 0; sleep 0.5; done; exit 1'; }
+  other() { docker exec -e WEEVILS_LINK=off "$c" bash -c 'for i in $(seq 20); do [ "$(curl -sk --resolve other.test:443:127.0.0.1 https://other.test)" = "other site" ] && exit 0; sleep 0.5; done; exit 1'; }
   check "the other site answers before" other
-  docker exec -i -e WEEVILS_REPO=/srv/weevils.git -e WEEVILS_CADDY_TLS=internal "$c" bash -s -- --yes --lang en --domain https://weevils.test/ <"$work/weevils/install.sh" >"$work/caddy1.log" 2>&1
+  docker exec -e WEEVILS_LINK=off -i -e WEEVILS_REPO=/srv/weevils.git -e WEEVILS_CADDY_TLS=internal "$c" bash -s -- --yes --lang en --domain https://weevils.test/ <"$work/weevils/install.sh" >"$work/caddy1.log" 2>&1
   echo $? >"$work/caddy1.rc"
   sed -n '/HTTPS/,/waiting/p' "$work/caddy1.log" | sed 's/^/  │ /'
   check "exits 0 (--domain given as a URL)" bash -c "[ \$(cat '$work/caddy1.rc') = 0 ] || { tail -30 '$work/caddy1.log'; exit 1; }"
-  check "Caddyfile: the other site untouched, one import added" docker exec "$c" bash -c '[ "$(diff /tmp/Caddyfile.orig /etc/caddy/Caddyfile | grep "^[<>]" | grep -v "^> *$")" = "> import /etc/caddy/weevils.caddy" ] && cmp /tmp/Caddyfile.orig /etc/caddy/Caddyfile.bak-weevils'
+  check "Caddyfile: the other site untouched, one import added" docker exec -e WEEVILS_LINK=off "$c" bash -c '[ "$(diff /tmp/Caddyfile.orig /etc/caddy/Caddyfile | grep "^[<>]" | grep -v "^> *$")" = "> import /etc/caddy/weevils.caddy" ] && cmp /tmp/Caddyfile.orig /etc/caddy/Caddyfile.bak-weevils'
   check "the other site still answers" other
-  check "weevils answers over HTTPS" docker exec "$c" bash -c 'for i in $(seq 20); do curl -sk --resolve weevils.test:443:127.0.0.1 https://weevils.test/api/me | grep -q "\"authed\":false" && exit 0; sleep 0.5; done; exit 1'
-  docker exec "$c" bash -c 'cp /etc/caddy/Caddyfile /tmp/cf.mid && cp /etc/caddy/weevils.caddy /tmp/wc.mid'
+  check "weevils answers over HTTPS" docker exec -e WEEVILS_LINK=off "$c" bash -c 'for i in $(seq 20); do curl -sk --resolve weevils.test:443:127.0.0.1 https://weevils.test/api/me | grep -q "\"authed\":false" && exit 0; sleep 0.5; done; exit 1'
+  docker exec -e WEEVILS_LINK=off "$c" bash -c 'cp /etc/caddy/Caddyfile /tmp/cf.mid && cp /etc/caddy/weevils.caddy /tmp/wc.mid'
   echo '  $ install.sh --domain other.test     (a domain the other site already has: Caddy must refuse it)'
-  docker exec -i -e WEEVILS_REPO=/srv/weevils.git -e WEEVILS_CADDY_TLS=internal "$c" bash -s -- --yes --lang en --domain other.test <"$work/weevils/install.sh" >"$work/caddy2.log" 2>&1
+  docker exec -e WEEVILS_LINK=off -i -e WEEVILS_REPO=/srv/weevils.git -e WEEVILS_CADDY_TLS=internal "$c" bash -s -- --yes --lang en --domain other.test <"$work/weevils/install.sh" >"$work/caddy2.log" 2>&1
   echo $? >"$work/caddy2.rc"
   check "exits 0 and says Caddy refused" bash -c "[ \$(cat '$work/caddy2.rc') = 0 ] && grep -q 'Caddy refuses the new config' '$work/caddy2.log'"
-  check "both Caddy files exactly as before, config still valid" docker exec "$c" bash -c 'cmp /tmp/cf.mid /etc/caddy/Caddyfile && cmp /tmp/wc.mid /etc/caddy/weevils.caddy && caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null 2>&1'
-  check "public URL back to the working domain" docker exec "$c" grep -qx WEEVILS_PUBLIC_URL=https://weevils.test /root/.config/weevils/env
+  check "both Caddy files exactly as before, config still valid" docker exec -e WEEVILS_LINK=off "$c" bash -c 'cmp /tmp/cf.mid /etc/caddy/Caddyfile && cmp /tmp/wc.mid /etc/caddy/weevils.caddy && caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null 2>&1'
+  check "public URL back to the working domain" docker exec -e WEEVILS_LINK=off "$c" grep -qx WEEVILS_PUBLIC_URL=https://weevils.test /root/.config/weevils/env
   check "end screen shows the working https link" grep -q "https://weevils.test/#k=" "$work/caddy2.log"
   check "the other site still answers" other
   echo '  $ install.sh --port 4199     (no --domain: the site set up before follows the new port)'
-  docker exec -i -e WEEVILS_REPO=/srv/weevils.git "$c" bash -s -- --yes --lang en --port 4199 <"$work/weevils/install.sh" >"$work/caddy3.log" 2>&1
+  docker exec -e WEEVILS_LINK=off -i -e WEEVILS_REPO=/srv/weevils.git "$c" bash -s -- --yes --lang en --port 4199 <"$work/weevils/install.sh" >"$work/caddy3.log" 2>&1
   echo $? >"$work/caddy3.rc"
-  check "exits 0, the Caddy site moved to 4199 (tls internal kept)" bash -c "[ \$(cat '$work/caddy3.rc') = 0 ] && docker exec $c bash -c 'grep -q \"reverse_proxy 127.0.0.1:4199\" /etc/caddy/weevils.caddy && grep -q \"tls internal\" /etc/caddy/weevils.caddy' || { tail -30 '$work/caddy3.log'; exit 1; }"
-  check "weevils answers over HTTPS on the new port" docker exec "$c" bash -c 'for i in $(seq 20); do curl -sk --resolve weevils.test:443:127.0.0.1 https://weevils.test/api/me | grep -q "\"authed\":false" && curl -sf http://127.0.0.1:4199/api/me >/dev/null && exit 0; sleep 0.5; done; exit 1'
+  check "exits 0, the Caddy site moved to 4199 (tls internal kept)" bash -c "[ \$(cat '$work/caddy3.rc') = 0 ] && docker exec -e WEEVILS_LINK=off $c bash -c 'grep -q \"reverse_proxy 127.0.0.1:4199\" /etc/caddy/weevils.caddy && grep -q \"tls internal\" /etc/caddy/weevils.caddy' || { tail -30 '$work/caddy3.log'; exit 1; }"
+  check "weevils answers over HTTPS on the new port" docker exec -e WEEVILS_LINK=off "$c" bash -c 'for i in $(seq 20); do curl -sk --resolve weevils.test:443:127.0.0.1 https://weevils.test/api/me | grep -q "\"authed\":false" && curl -sf http://127.0.0.1:4199/api/me >/dev/null && exit 0; sleep 0.5; done; exit 1'
   check "end screen shows the https link" grep -q "https://weevils.test/#k=" "$work/caddy3.log"
   check "the other site still answers" other
 }

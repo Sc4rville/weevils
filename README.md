@@ -24,10 +24,10 @@ No API cost: weevils drives the official `claude` and `codex` commands you are a
 
 - **It does**: installs in your home folder (`~/weevils`), runs a small service on `127.0.0.1`, adds its hooks to
   `~/.claude/settings.json`, and lets your phone reach that service with a private access code. Agents ask before
-  acting (you answer from the phone) unless you turn that off. On a computer set up from
-  [tryweevils](https://tryweevils.scarville.tech), you pick how the phone reaches it before the install: « only on this
-  computer » (nothing opened; Tailscale later, privately) or « from anywhere », a stable public address through the
-  weevils relay (`https://<name>.tryweevils.scarville.tech`): the computer then answers from the Internet, behind the access code.
+  acting (you answer from the phone) unless you turn that off. A new install with no domain of its own gets a stable
+  public address through the weevils relay (`https://<name>.tryweevils.scarville.tech`), so your phone reaches it from
+  anywhere with no question asked: the machine then answers from the Internet, behind the access code (`--no-link`
+  keeps it to itself; Tailscale later, privately).
 - **It never** sends your files, code, conversations, keys or passwords anywhere, never opens a port on your router
   (on a server with `--domain`, it opens 80 and 443 in an active ufw, after asking), and never updates itself to code that weevils' release key didn't sign: a snapshot from the setup
   page carries the key's signature, and a clone of this repository moves only to the main commit named in a signed

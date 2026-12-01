@@ -19,7 +19,7 @@ WORKDIR /home/me
 # The real installer, no question asked. It starts weevilsd once (background mode, no systemd here): what that first
 # run wrote is thrown away, so the container's first start is the server's very first start. Only the installer's
 # hand-off (install.json) stays: the app picks up where the install stopped, as on a real machine.
-RUN cd weevils && ./install.sh --yes --no-update \
+RUN cd weevils && ./install.sh --yes --no-update --no-link \
  && (~/.local/bin/weevils-service stop || true) \
  && (mv ~/.local/share/weevils/install.json /tmp/install.json 2>/dev/null || true) \
  && rm -rf ~/.local/share/weevils ~/.config/weevils/secret \

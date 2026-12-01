@@ -32,7 +32,6 @@ import PM from '../i18n/plain-steps'
 import { actionTitle, clusters, clusterLine, groupLine } from './plain-steps'
 import D from '../i18n/devil'
 import RM from '../i18n/relay'
-import TM from '../i18n/thread'
 import { threadsOn } from './threads-on'
 import { isUnread, useSeen } from './seen'
 import { AutoMark, G, Icon } from './icons'
@@ -957,16 +956,14 @@ function Bubble({ className, style, who, copy, mid, win, children }: { className
   )
 }
 
-type Group = { kind: 'msg'; m: Message } | { kind: 'steps'; id: string; steps: Message[] } | { kind: 'aside'; m: Message }
+type Group = { kind: 'msg'; m: Message } | { kind: 'steps'; id: string; steps: Message[] }
 
 /** Les actions consécutives de l'agent (lire, modifier, lancer…) forment un seul bloc replié. */
 function group(messages: Message[]): Group[] {
   const out: Group[] = []
   for (const m of messages) {
     const last = out[out.length - 1]
-    // A closed side talk's line (server/session-talks.ts): its own quiet line, between the steps.
-    if (m.aside) out.push({ kind: 'aside', m })
-    else if (m.role === 'event') {
+    if (m.role === 'event') {
       if (last?.kind === 'steps') last.steps.push(m)
       else out.push({ kind: 'steps', id: m.id, steps: [m] })
     } else out.push({ kind: 'msg', m })
@@ -1148,7 +1145,6 @@ export function Messages({
   const reactionSlot = useContext(ReactionSlot)
   const t = useT(M)
   const td = useT(D)
-  const tt = useT(TM)
   const [all, setAll] = useState(false)
   // The window counts what is read (messages), never tool steps: 150 commands no longer push the request out of view.
   const said = useMemo(() => messages.flatMap((m, i) => (m.role === 'event' ? [] : [i])), [messages])
@@ -1161,8 +1157,6 @@ export function Messages({
   const lastAsk = messages.length - 1 - [...messages].reverse().findIndex(asked)
   const pinnedAt = session && cut > 0 ? [...new Set([firstAsk, lastAsk])].filter((i) => i >= 0 && i < cut) : []
   const groups = useMemo(() => group(messages.slice(cut)), [messages, cut])
-  // The live steps: the last group, side talk lines after it aside (one may close while the agent works).
-  const liveAt = groups.length - 1 - [...groups].reverse().findIndex((g) => g.kind !== 'aside')
   const pinned = pinnedAt.map((i) => messages[i])
   const hidden = said.filter((i) => i < cut && !pinnedAt.includes(i)).length
   // Project threads: finished tool steps show nothing; a tap on the message they led to opens them (recorded actions
@@ -1223,15 +1217,9 @@ export function Messages({
         </Line>
       )}
       {groups.map((g, i) =>
-        g.kind === 'aside' ? (
-          <Appear key={g.m.id}>
-            <div className="msg band aside-note" data-mid={g.m.id}>
-              <div className="in"><Icon name="aside" /> <span className="aside-who">{tt.sideNote}{g.m.aside?.topic ? ` · ${g.m.aside.topic}` : ''}</span> {g.m.text}</div>
-            </div>
-          </Appear>
-        ) : g.kind === 'steps' ? (
+        g.kind === 'steps' ? (
           <Appear key={g.id}>
-            {(!plain || (working && i === liveAt)) && <Steps steps={g.steps} live={working && i === liveAt} plain={plain} />}
+            {(!plain || (working && i === groups.length - 1)) && <Steps steps={g.steps} live={working && i === groups.length - 1} plain={plain} />}
             {after?.(g.id)}
           </Appear>
         ) : (

@@ -4209,9 +4209,3 @@ main.stack {
 .auto-hello-hint { margin: 10px 0 0; max-width: 38ch; font-size: 1.0625rem; line-height: 1.45; opacity: .72; text-wrap: balance; }
 @keyframes auto-hello-in { from { opacity: 0; transform: translateY(8px); } }
 @media (prefers-reduced-motion: reduce) { .auto-discuss { animation: none; } }
-
-/* A closed side talk's line in its session's thread (server/session-talks.ts): quiet, one line of its own, never a
-   message: the talk's name, then what came out of it. */
-.msg.band.aside-note > .in { display: block; padding-top: 8px; padding-bottom: 8px; font-size: .88rem; line-height: 1.4; opacity: .8; }
-.msg.band.aside-note .ic { width: 15px; height: 15px; vertical-align: -2px; margin-right: 4px; }
-.msg.band.aside-note .aside-who { font-weight: 700; margin-right: 6px; }

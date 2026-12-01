@@ -68,18 +68,19 @@ beforeEach(() => {
 describe('the hello', () => {
   // The owner, 2026-11-23: a real onboarding, not just « hi I'm weevboss » (it looks like a scam); then: fewer
   // messages, an upbeat first one, and weevils as the place for all their AI agents and machines, not a site maker.
+  // 2026-12-01: « bienvenue sur weevils, tout clean, pas trop de texte »: it opens on the welcome, in fewer words.
   it('two messages: what weevils is and that it stays theirs, then what it sees and what to ask; no button', () => {
     auth.ready = true
     const lines = greeting(state({ projects: 3, projectNames: ['weevils', 'notes', 'site'], machine: { ...machine, kind: 'desktop', others: ['laptop'] } }), both)
     expect(lines).toEqual([
-      'Hi, I’m weevboss! 👋 weevils brings **all your AI agents and all your machines** together in one place, right in your pocket: Claude Code, Codex, your computer, your servers. You call the shots, I keep the whole crew moving 🚀 Your own AI subscription, your code stays home, and weevils is free.',
-      'I can already see your 3 projects (weevils, notes and site), and laptop is plugged in too. Claude is already connected, so let’s start: tell me what you’d like to make, a game, a website, a small tool, a question about your code… Or first, [a one-minute tour](/#do=tour) of the app.',
+      'Welcome to weevils 👋 I’m weevboss: **all your AI agents and all your machines**, in one place. You call the shots, I keep the crew moving. Your code stays home, and weevils is free.',
+      'I can already see your 3 projects (weevils, notes and site), and laptop is plugged in too. Claude is already connected: tell me what you’d like to make, a website, a game, a small tool… Or first, [a one-minute tour](/#do=tour) of the app.',
     ])
     const fr = withLang('fr', () => greeting(state({ projects: 12, projectNames: ['a', 'b', 'c', 'd'] }), both))
-    expect(fr[0]).toBe('Salut, moi c’est weevboss ! 👋 weevils réunit **tous tes agents IA et toutes tes machines** au même endroit, dans ta poche : Claude Code, Codex, ton ordi, tes serveurs. Tu donnes le cap, je fais tourner toute l’équipe 🚀 Ton propre abonnement IA, ton code reste chez toi, et weevils est gratuit.')
-    expect(fr[1]).toBe('Je vois déjà tes 12 projets (a, b, c, d…). Claude est déjà connecté, alors on commence : dis-moi ce que tu veux faire, un jeu, un site, un petit outil, une question sur ton code… Ou d’abord, [un tour d’une minute](/#do=tour) de l’app.')
+    expect(fr[0]).toBe('Bienvenue sur weevils 👋 Moi c’est weevboss : **tous tes agents IA et toutes tes machines**, au même endroit. Tu donnes le cap, je fais tourner l’équipe. Ton code reste chez toi, et weevils est gratuit.')
+    expect(fr[1]).toBe('Je vois déjà tes 12 projets (a, b, c, d…). Claude est déjà connecté : dis-moi ce que tu veux faire, un site, un jeu, un petit outil… Ou d’abord, [un tour d’une minute](/#do=tour) de l’app.')
     // GitHub is the next step, offered on its own once the thread is calm (server/journey.ts): never in the hello.
-    expect(greeting(state({ github: { installed: true, logged: true, login: 'alex' } }), both)[1]).toBe('Claude is already connected, so let’s start: tell me what you’d like to make, a game, a website, a small tool, a question about your code… Or first, [a one-minute tour](/#do=tour) of the app.')
+    expect(greeting(state({ github: { installed: true, logged: true, login: 'alex' } }), both)[1]).toBe('Claude is already connected: tell me what you’d like to make, a website, a game, a small tool… Or first, [a one-minute tour](/#do=tour) of the app.')
     for (const t of [...lines, ...fr]) expect(t).not.toMatch(/\[\[setup:|relay|thread|weevbook|session|fil\b/i)
   })
 
@@ -96,7 +97,7 @@ describe('the hello', () => {
     expect(greeting(state({ claude: { installed: false, logged: false } }), both)[1]).toContain('I’m installing Claude Code on your VPS, the computer where your agents work')
     auth.tool = 'codex'
     expect(greeting(state(), both)[1]).toContain('your ChatGPT account, through Codex')
-    expect(greeting(state(), both)[0]).toContain('Your own AI subscription')
+    expect(greeting(state(), both)[0]).toContain('Your code stays home')
     auth.tool = 'claude'
     expect(greeting(state(), { claude: false, codex: true })[1]).toContain('through Codex')
     expect(withLang('fr', () => greeting(state(), both, 'https://claude.ai/x')[1])).toBe('Pour commencer, mes agents ont besoin d’un abonnement IA, Claude ou ChatGPT, au choix. Claude ? Ouvre [la page de connexion de Claude](https://claude.ai/x), accepte, puis colle ici le code qu’elle affiche. ChatGPT ? [Connecte-le](/#do=codex). Pas encore d’abonnement ? [Choisis une offre Claude](https://claude.com/pricing), puis reviens ici.')
@@ -807,7 +808,7 @@ describe('the journey', () => {
 // « Ask me first » as a link in the sentence (never a button, never a blocking step).
 describe('how agents work, said once on a new install', () => {
   const pc = { os: 'linux' as const, mobile: false, standalone: false }
-  const AUTONOMY = 'Your agents work on their own: they run commands without asking you each time. Rather check first? [Ask me first](/#do=ask), and you can change this any time in your factory.'
+  const AUTONOMY = 'Your agents work on their own, without asking at each command. Rather check first? [Ask me first](/#do=ask).'
 
   it('ready at the hello: right after it; the link switches every machine to asking, and says so', async () => {
     auth.ready = true
@@ -820,7 +821,7 @@ describe('how agents work, said once on a new install', () => {
     expect(await s.act('ask')).toBe(true)
     expect(askFirst).toHaveBeenCalledTimes(1)
     expect(texts().at(-1)).toBe('Got it: your agents ask before acting, you answer from the app. Change it any time in your factory.')
-    expect(withLang('fr', () => tr(M).autonomy)).toBe('Tes agents bossent en autonomie : ils lancent les commandes sans te demander à chaque fois. Tu préfères valider avant ? [Me demander d’abord](/#do=ask), et tu peux changer ça quand tu veux dans ton usine.')
+    expect(withLang('fr', () => tr(M).autonomy)).toBe('Tes agents travaillent seuls, sans te demander à chaque commande. Tu préfères valider avant ? [Me demander d’abord](/#do=ask).')
     for (const l of ['fr', 'en'] as const) expect(withLang(l, () => tr(M).autonomy)).not.toMatch(/\[\[setup:/)
   })
 

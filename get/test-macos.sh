@@ -71,8 +71,6 @@ const api = async (p, body) => (await fetch(base + p, { method: 'POST', headers:
 if (cmd === 'new') {
   const { publicKey, privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 })
   const j = await api('/api/job', { kind: 'pc', lang: 'en', pub: publicKey.export({ type: 'spki', format: 'der' }).toString('base64') })
-  // The person's pick on the page: « from anywhere » unless the scenario picks nothing (PICK=none).
-  if (process.env.PICK !== 'none') await api('/api/reach', { sid: j.sid, view: j.view, link: process.env.PICK || 'anywhere' })
   fs.writeFileSync(file, JSON.stringify({ ...j, key: privateKey.export({ type: 'pkcs8', format: 'pem' }) }))
   console.log(j.command)
 } else {
@@ -298,8 +296,7 @@ run() {
   case $1 in xcode-stale) : >"$w/state/clt" ;; esac
   local cmd
   # The command the page shows, as it is.
-  local pick=anywhere; [ "$1" != private ] || pick=none
-  cmd=$(PICK=$pick node "$work/page.mjs" new "$base" "$w/job.json")
+  cmd=$(node "$work/page.mjs" new "$base" "$w/job.json")
   printf '%s\n' "$cmd" >"$w/command"
   [ -z "${LINE_EDIT:-}" ] || cmd=$(printf '%s' "$cmd" | sed "$LINE_EDIT")
   # An agent asked to run it (Claude Code: CLAUDECODE=1 in its shell), with no terminal.
@@ -348,11 +345,11 @@ is 'the address is the public one of the tunnel' "$(val url) $(val mode)" "$turl
 before 'the password is asked once, before Homebrew' '^sudo -v' '^homebrew installed'
 before 'Homebrew (and the Command Line Tools) before git clones' '^homebrew installed' '^git clone -q -b main'
 check 'the code was checked against the pinned key (ssh-keygen -Y verify), not only its checksum' "grep -q 'weevils.bundle.sig' '$w/state/curl' && ! grep -q 'weevils.bundle.sha256' '$w/state/curl'"
-before 'the code before the installer' '^git -C .* remote set-url origin' '^install.sh --agent --lang en \[GIT_TERMINAL_PROMPT=0\]'
-before 'cloudflared from Homebrew, without a question, after the install' '^install.sh --agent --lang en \[' '^brew install cloudflared \[NONINTERACTIVE=1\]'
+before 'the code before the installer' '^git -C .* remote set-url origin' '^install.sh --agent --no-link --lang en \[GIT_TERMINAL_PROMPT=0\]'
+before 'cloudflared from Homebrew, without a question, after the install' '^install.sh --agent --no-link --lang en \[' '^brew install cloudflared \[NONINTERACTIVE=1\]'
 before 'an earlier link agent is unloaded before the new one is loaded' '^launchctl bootout gui/[0-9]*/com.github.sc4rville.weevils-link' '^launchctl bootstrap gui/[0-9]*$'
 before 'launchd runs the tunnel the file describes' '^launchctl bootstrap' '^cloudflared tunnel --no-autoupdate --url http://127.0.0.1:4179$'
-before 'then the installer learns the public address' '^cloudflared tunnel' "^install.sh --agent --lang en --url $turl --no-update \["
+before 'then the installer learns the public address' '^cloudflared tunnel' "^install.sh --agent --no-link --lang en --url $turl --no-update \["
 check 'the agent file: label, kept alive, values XML-escaped' "grep -q '<string>com.github.sc4rville.weevils-link</string>' '$plist' && grep -q '<key>KeepAlive</key><true/>' '$plist' && grep -q 'Mac&amp;home/.local/share/weevils/link.log</string>' '$plist' && ! grep -q 'Mac&home' '$plist'"
 check 'the tunnel log is where Linux has it' "grep -q '$turl' '$w/Mac&home/.local/share/weevils/link.log'"
 check 'no systemd, no GNU-only flag, no tool a Mac lacks' "[ ! -s '$w/state/gnu' ]"
@@ -466,12 +463,12 @@ echo "— the line of an older page (or npx weevils): the pairing code alone"
 LINE_EDIT='s/ -- --pairing-code / /' run legacy tty
 is 'still works' "$rc $(val state)" '0 done'
 
-# ---------------------------------------------------------------- 8. nothing picked on the page: nothing opened
-echo "— a computer whose page picked nothing (or « only on this computer »)"
-run private tty
+# ---------------------------------------------------------------- 8. --no-link: nothing opened
+echo "— a computer whose line asks for no address of its own (--no-link)"
+LINE_EDIT='s/$/ --no-link/' run private tty
 is 'the script ends well, the page sees it done on this computer only' "$rc $(val state) $(val mode)" '0 done local'
 check 'no link to the Internet: no relay, no tunnel, no cloudflared' "! grep -q -e '^cloudflared' -e '^brew install cloudflared' -e '^launchctl bootstrap' '$w/state/calls' && ! grep -qi -e 'trycloudflare' -e 'tryweevils' '$w/state/curl'"
-check 'no scary notice, and the terminal says it stays here' "! grep -q 'public HTTPS link' '$w/out' && grep -q 'weevils stays on this computer' '$w/out'"
+check 'no scary notice, and the terminal gives the link for this computer' "! grep -q 'public HTTPS link' '$w/out' && grep -q 'open this link on this computer' '$w/out'"
 
 # ---------------------------------------------------------------- 7. git fails to unpack the code
 echo "— git cannot unpack the code"

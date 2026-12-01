@@ -7,8 +7,8 @@
 #   … | bash -s -- --secondary <ssh host of the main machine>      (a second machine, federated by the main one)
 #   ./install.sh --agent      run by an AI agent (see AGENTS.md): no questions, ends with a machine-readable summary
 #
-# Options: --yes  --agent  --name <first name>  --lang en|fr  --domain <host> | --url <https://…> | --lan  --port <n>
-#          --dir <path>  --secondary <ssh-host>  --machine <id>  --no-update  --ask-permissions | --no-ask-permissions  --no-auto-update  --uninstall [--purge]  --help
+# Options: --yes  --agent  --name <first name>  --lang en|fr  --domain <host> | --url <https://…> | --lan | --no-link
+#          --port <n>  --dir <path>  --secondary <ssh-host>  --machine <id>  --no-update  --ask-permissions | --no-ask-permissions  --no-auto-update  --uninstall [--purge]  --help
 # The messages are plain variables read by name in t(): shellcheck can't see that they are used.
 # shellcheck disable=SC2034
 set -euo pipefail
@@ -50,8 +50,8 @@ ORIG_PATH=$PATH
 # One plain variable per message (EN_<key>, FR_<key>), read by t(): bash 3.2 has no associative array.
 EN_title="let's set weevils up on this machine: a few minutes, nothing for you to do"
 FR_title="on installe weevils sur cette machine : quelques minutes, tu n'as rien à faire"
-EN_usage="usage: install.sh [--yes | --agent] [--name <first name>] [--lang en|fr] [--domain <host> | --url <https://…> | --lan] [--port <n>] [--dir <path>] [--secondary <ssh-host>] [--machine <id>] [--no-update] [--ask-permissions | --no-ask-permissions] [--no-auto-update] | --uninstall [--purge]"
-FR_usage="usage : install.sh [--yes | --agent] [--name <prénom>] [--lang en|fr] [--domain <hôte> | --url <https://…> | --lan] [--port <n>] [--dir <dossier>] [--secondary <hôte-ssh>] [--machine <id>] [--no-update] [--ask-permissions | --no-ask-permissions] [--no-auto-update] | --uninstall [--purge]"
+EN_usage="usage: install.sh [--yes | --agent] [--name <first name>] [--lang en|fr] [--domain <host> | --url <https://…> | --lan | --no-link] [--port <n>] [--dir <path>] [--secondary <ssh-host>] [--machine <id>] [--no-update] [--ask-permissions | --no-ask-permissions] [--no-auto-update] | --uninstall [--purge]"
+FR_usage="usage : install.sh [--yes | --agent] [--name <prénom>] [--lang en|fr] [--domain <hôte> | --url <https://…> | --lan | --no-link] [--port <n>] [--dir <dossier>] [--secondary <hôte-ssh>] [--machine <id>] [--no-update] [--ask-permissions | --no-ask-permissions] [--no-auto-update] | --uninstall [--purge]"
 EN_s_system="the tools weevils needs"
 FR_s_system="les outils dont weevils a besoin"
 EN_no_tty="no terminal to ask questions: default answers, and no to anything that installs (run with --yes or from a terminal)"
@@ -122,10 +122,6 @@ EN_not_repo="exists but is not a weevils clone: pick another --dir"
 FR_not_repo="existe mais n'est pas un clone de weevils : choisis un autre --dir"
 EN_s_config="your settings"
 FR_s_config="tes réglages"
-EN_ask_name="your first name (the agents call you by it)"
-FR_ask_name="ton prénom (les agents t'appellent comme ça)"
-EN_ask_domain="domain for HTTPS, pointing to this machine (empty: none, I'll show the other ways in)"
-FR_ask_domain="domaine pour le HTTPS, qui pointe vers cette machine (vide : aucun, je te montrerai les autres accès)"
 EN_port_busy="port taken, weevils uses the next free pair:"
 FR_port_busy="port déjà pris, weevils prend la paire libre suivante :"
 EN_cfg_new="settings saved"
@@ -162,6 +158,20 @@ EN_web_busy="already answers on ports 80/443 of this server: weevils leaves it a
 FR_web_busy="répond déjà sur les ports 80/443 de ce serveur : weevils n'y touche pas et n'installe pas Caddy (pour passer par lui, fais-le renvoyer vers 127.0.0.1:4179, puis relance-moi avec --url https://<ton domaine>)."
 EN_waiting="starting weevils"
 FR_waiting="weevils démarre"
+EN_s_phone="its address for your phone"
+FR_s_phone="son adresse pour ton téléphone"
+EN_phone_ok="your phone reaches it from anywhere, with your link"
+FR_phone_ok="ton téléphone le rejoint de partout, avec ton lien"
+EN_phone_later="not right now: weevils opens on this computer, and weevboss links your phone later"
+FR_phone_later="pas pour l'instant : weevils s'ouvre sur cet ordinateur, et weevboss reliera ton téléphone ensuite"
+EN_on_phone="on your phone, scan this code or open the link (it logs you in: keep it to yourself)"
+FR_on_phone="sur ton téléphone, scanne ce code ou ouvre le lien (il te connecte : garde-le pour toi)"
+EN_opened_here="weevils just opened in your browser"
+FR_opened_here="weevils vient de s'ouvrir dans ton navigateur"
+EN_open_here="open this link in your browser (it logs you in: keep it to yourself)"
+FR_open_here="ouvre ce lien dans ton navigateur (il te connecte : garde-le pour toi)"
+EN_phone_by_boss="your phone comes next: weevboss links it for you"
+FR_phone_by_boss="ton téléphone, ensuite : weevboss le relie pour toi"
 EN_down="weevilsd does not answer. Look at: weevils-service status, weevils-service logs"
 FR_down="weevilsd ne répond pas. Regarde : weevils-service status, weevils-service logs"
 EN_ready="weevils is ready"
@@ -170,14 +180,10 @@ EN_almost_login="almost there: Claude Code still has to be signed in, weevboss d
 FR_almost_login="presque fini : il reste à connecter Claude Code, weevboss le fait avec toi dans l'app"
 EN_almost_install="almost there: Claude Code is still missing, weevboss helps you add it in the app"
 FR_almost_install="presque fini : il manque encore Claude Code, weevboss t'aide à l'ajouter dans l'app"
-EN_no_qr="(no QR code: install qrencode to get one)"
-FR_no_qr="(pas de QR code : installe qrencode pour en avoir un)"
 EN_no_path="~/.local/bin is not in your PATH: wv won't be found. Fix:"
 FR_no_path="~/.local/bin n'est pas dans ton PATH : wv sera introuvable. Pour corriger :"
 EN_address="address"
 FR_address="adresse"
-EN_code="access code"
-FR_code="code d'accès"
 EN_link="login link"
 FR_link="lien de connexion"
 EN_unreachable="your phone can't reach this yet: weevilsd listens on 127.0.0.1 only. Pick a way in:"
@@ -317,7 +323,9 @@ FR_mac_awake="sur un Mac, weevils tourne tant que ta session est ouverte ; il ga
 # ---------------------------------------------------------------- options
 
 YES=0 NAME='' LANG_OPT='' DOMAIN='' URL_OPT='' PORT='' DIR='' SECONDARY='' MACHINE='' NO_UPDATE=${WEEVILS_NO_UPDATE:-0}
-LAN=0 UNINSTALL=0 PURGE=0 AGENT=0 ASK_PERMS='' NO_AUTO_UPDATE=0
+LAN=0 UNINSTALL=0 PURGE=0 AGENT=0 ASK_PERMS='' NO_AUTO_UPDATE=0 NO_LINK=0 FRESH_CONF=0
+# WEEVILS_LINK=off: no address of its own for the phone, like --no-link (the server reads the same setting).
+case "${WEEVILS_LINK:-}" in [Oo][Ff][Ff]) NO_LINK=1 ;; esac
 while [ $# -gt 0 ]; do
   case "$1" in
     -y | --yes) YES=1 ;;
@@ -335,6 +343,7 @@ while [ $# -gt 0 ]; do
     --no-ask-permissions) ASK_PERMS=0 ;;
     --no-auto-update) NO_AUTO_UPDATE=1 ;;
     --lan) LAN=1 ;;
+    --no-link) NO_LINK=1 ;;
     --uninstall) UNINSTALL=1 ;;
     --purge) PURGE=1 ;;
     -h | --help) sed -n 2,11p "${SELF:-/dev/null}" 2>/dev/null | sed 's/^# \{0,1\}//'; HELP=1 ;;
@@ -468,11 +477,6 @@ confirm() { # confirm "question" → 0 = yes. Without a terminal (and without --
   [ "$TTY" = 1 ] || { info "$1 — $(t no_tty_no)"; return 1; }
   local a; printf '  %s?%s %s [%s] ' "$M$B" "$R" "$1" "$(t yes)" >/dev/tty; read -r a </dev/tty || a=''
   case "$a" in '' | y* | Y* | o* | O*) return 0 ;; *) return 1 ;; esac
-}
-ask() { # ask "question" default → answer on stdout
-  if [ "$YES" = 1 ] || [ "$TTY" = 0 ]; then printf '%s' "$2"; return; fi
-  local a; printf '  %s?%s %s%s: ' "$M$B" "$R" "$1" "${2:+ [$2]}" >/dev/tty; read -r a </dev/tty || a=''
-  printf '%s' "${a:-$2}"
 }
 
 # ---------------------------------------------------------------- system
@@ -934,9 +938,9 @@ configure() {
     fresh=1
   fi
   # A flag given now updates its key; otherwise a value already there is never overwritten.
-  local name=$NAME
-  if [ -z "$name" ] && [ -z "$(cfg get WEEVILS_USER_NAME)" ]; then name=$(ask "$(t ask_name)" ""); fi
-  [ -z "$name" ] || cfg set WEEVILS_USER_NAME "$name"
+  # No question here: weevboss asks the first name in the app (--name still sets it).
+  [ -z "$NAME" ] || cfg set WEEVILS_USER_NAME "$NAME"
+  FRESH_CONF=$fresh
   # The app's language: --lang (the get page passes its own), else English; never the machine's locale.
   if [ -n "$LANG_OPT" ]; then cfg set WEEVILS_LANG "$L"; else cfg default WEEVILS_LANG en; fi
   if [ -n "$PORT" ]; then cfg set WEEVILS_PORT "$PORT"; else cfg default WEEVILS_PORT 4179; fi
@@ -965,11 +969,8 @@ configure() {
     cfg set WEEVILS_PUBLIC_URL "$URL_OPT"
     [ "$(cfg get WEEVILS_HOST)" != 0.0.0.0 ] || cfg set WEEVILS_HOST 127.0.0.1
   fi
-  # (Never on a Mac: --domain sets up Caddy, which weevils does not do there.)
-  if [ "$OS" != Darwin ] && [ -z "$SECONDARY" ] && [ -z "$DOMAIN" ] && [ -z "$WEB_BUSY" ] && [ "$LAN" = 0 ] && [ -z "$(cfg get WEEVILS_PUBLIC_URL)" ] && ! site_mine; then
-    DOMAIN=$(ask "$(t ask_domain)" ""); DOMAIN=${DOMAIN#http://}; DOMAIN=${DOMAIN#https://}; DOMAIN=${DOMAIN%%/*}
-    [ -z "$DOMAIN" ] || [[ "$DOMAIN" =~ ^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$ ]] || { warn "$(t bad_opt) $DOMAIN"; DOMAIN=''; }
-  fi
+  # No question about a domain either: without --domain, --url or --lan, a new install gets its own address for the
+  # phone at the end (finish, the weevils relay), and --domain stays there for whoever has one.
   # The HTTPS site needs sudo: refused before the public URL is written.
   [ -z "$DOMAIN" ] || [ -n "$SECONDARY" ] || [ "$SUDO" != none ] || no_root caddy
   PREV_PUBLIC_URL=$(cfg get WEEVILS_PUBLIC_URL)
@@ -980,7 +981,7 @@ configure() {
   elif [ "$fresh" = 1 ] || [ -n "$SECONDARY" ]; then cfg default WEEVILS_MACHINE "${host:-main}"; cfg default WEEVILS_MACHINE_NAME "${host:-main}"; fi
   # The access code (weevilsd would create it too): here, so the end screen always has it.
   local secret=$CONF_DIR/secret
-  [ -s "$secret" ] || (umask 077 && head -c 9 /dev/urandom | base64 | tr '+/' '-_' | tr -d '=\n' >"$secret")
+  [ -s "$secret" ] || (umask 077 && head -c 18 /dev/urandom | base64 | tr '+/' '-_' | tr -d '=\n' >"$secret")
   if [ "$fresh" = 1 ]; then ok "$(t cfg_new)"; else ok "$(t cfg_kept)"; fi
 }
 
@@ -1360,6 +1361,27 @@ sum_found() {
   kv leftover_gb "$(old_copies)"
 }
 
+# claim_address <port> — weevils' own address for the phone, through the weevils relay (POST /api/address/claim,
+# with this machine's local token): its https URL on stdout once it answers, nothing when the relay can't be reached.
+claim_address() {
+  local tok=$HOME/.local/share/weevils/local-token out
+  [ -s "$tok" ] || return 0
+  out=$(curl -s -m 150 -X POST -H "@$tok" -H 'content-type: application/json' --data '{"handle":""}' "http://127.0.0.1:$1/api/address/claim" 2>/dev/null) || return 0
+  printf '%s' "$out" | sed -n 's/.*"url":"\(https:\/\/[^"]*\)".*/\1/p'
+}
+
+# open_browser <link> — opens weevils in this computer's browser, when someone sits at it: a terminal on this
+# machine's own screen (never over SSH, never in a log), a Mac or a Linux desktop (WSL: Windows' browser).
+# WEEVILS_NO_BROWSER=1 never opens it. 0 once opened.
+open_browser() {
+  [ -t 1 ] && [ -z "${WEEVILS_NO_BROWSER:-}" ] && [ -z "${SSH_CONNECTION:-}${SSH_TTY:-}" ] || return 1
+  if [ "$OS" = Darwin ]; then open "$1" >/dev/null 2>&1 && return 0
+  elif [ "$IS_WSL" = 1 ] && command -v wslview >/dev/null; then (wslview "$1" >/dev/null 2>&1 &) && return 0
+  elif [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] && command -v xdg-open >/dev/null; then (xdg-open "$1" >/dev/null 2>&1 &) && return 0
+  fi
+  return 1
+}
+
 finish() {
   local svc="$DIR/server/weevils-service" port code url host_cfg mode=local title=ready ip='' try=try_write it=try_new
   port=$("$svc" config get WEEVILS_PORT); port=${port:-4179}
@@ -1385,6 +1407,14 @@ finish() {
 
   code=$(cat "$CONF_DIR/secret")
   host_cfg=$("$svc" config get WEEVILS_HOST)
+  # weevils is reached from anywhere by default, behind its access code: a new install with no way in of its own
+  # (--domain, --url, --lan) takes an address through the weevils relay, https://<name>.tryweevils.scarville.tech
+  # (server/stable-address.ts; one outgoing connection, nothing opened on the machine). Never on a re-run (an install
+  # left on this machine stays so), never with --no-link or WEEVILS_LINK=off, never on a secondary machine.
+  if [ "$FRESH_CONF" = 1 ] && [ "$NO_LINK" = 0 ] && [ -z "$DOMAIN" ] && [ "$LAN" = 0 ] && [ -z "$("$svc" config get WEEVILS_PUBLIC_URL)" ]; then
+    step "$(t s_phone)"
+    if [ -n "$(claim_address "$port")" ]; then ok "$(t phone_ok)"; else info "$(t phone_later)"; fi
+  fi
   if [ -n "$DOMAIN" ]; then url=https://$DOMAIN mode=public
   elif [ -n "$("$svc" config get WEEVILS_PUBLIC_URL)" ]; then url=$("$svc" config get WEEVILS_PUBLIC_URL) mode=public
   elif [ -n "$host_cfg" ] && [ "$host_cfg" != 127.0.0.1 ] && [ "$host_cfg" != localhost ]; then
@@ -1395,49 +1425,61 @@ finish() {
 
   step "$(t "$title")"
   # The login link, for whoever needs it again: a file of the user's alone, removed by --uninstall --purge. An agent's
-  # run goes to a log file (~/weevils-install.log): the code is never written there, only where the link is.
+  # run goes to a log file (~/weevils-install.log): the code is never written there, only where the link is. A person
+  # at a terminal gets the link itself (a scan or a tap logs the phone in), never the code on a line of its own.
   (umask 077 && mkdir -p "$(dirname "$LINK_FILE")" && printf '%s/#k=%s\n' "$url" "$code" >"$LINK_FILE" && chmod 600 "$LINK_FILE")
-  printf '\n  %s : %s%s%s\n' "$(t address)" "$B" "$url" "$R"
-  if [ "$AGENT" = 1 ]; then printf '  %s : %s\n\n' "$(t link)" "$LINK_FILE"
+  if [ "$AGENT" = 1 ]; then
+    printf '\n  %s : %s%s%s\n' "$(t address)" "$B" "$url" "$R"
+    printf '  %s : %s\n\n' "$(t link)" "$LINK_FILE"
+    if [ "$mode" = local ]; then
+      ip=$(lan_ip)
+      info "$(t unreachable)"
+      local n=1 ts='sudo tailscale'
+      # A Mac: no --domain (no Caddy there), and the Tailscale app's command needs no sudo.
+      if [ "$OS" = Darwin ]; then ts=tailscale
+      else info "  $n. $(t via_domain) $DIR/install.sh --domain <host>"; n=$((n + 1)); fi
+      info "  $n. $(t via_tailscale) $ts serve --bg $port && $DIR/install.sh --url https://${TS_NAME:-<machine>.<tailnet>.ts.net}"; n=$((n + 1))
+      info "  $n. $(t via_lan) $DIR/install.sh --lan"; n=$((n + 1))
+      info "  $n. $(t via_tunnel) ssh -L $port:127.0.0.1:$port ${USER:-$(id -un)}@${ip:-<this-machine>}"
+    fi
+    if [ "$mode" = lan ]; then
+      [ -z "$ip" ] || private_ip "$ip" || printf '  %s! %s%s\n' "$E$B" "$(t lan_public)" "$R"
+      info "$(t lan_https)"
+    fi
+    [ "$IS_WSL" = 0 ] || [ "$mode" = public ] || warn "$(t wsl)"
+    agent_notes
+    [ "$OS" != Darwin ] || info "$(t mac_awake)"
+    [ "$LAPTOP" = no ] || info "$(t laptop)"
+    if [ "$mode" = local ]; then info "$(t next_local)"; else info "$(t next)"; fi
+    # The end: what is already there, and the first thing to try. Voice needs HTTPS (the phone's mic) and a
+    # transcription key in the settings; writing works everywhere.
+    echo
+    if [ "$N_PROJECTS" -gt 1 ]; then star "$(tn have_projects "$N_PROJECTS")"
+    elif [ "$N_PROJECTS" = 1 ]; then star "$(t have_project1)"
+    elif [ "$N_REPOS" -gt 0 ]; then star "$(tn have_repos "$N_REPOS")"; fi
+    [ "$N_PROJECTS" = 0 ] || it=try_projects
+    [ "${url#https://}" = "$url" ] || [ -z "$("$svc" config get OPENAI_API_KEY)" ] || try=try_voice
+    star "$(t "$try") $(t "$it")"
+    echo
   else
-    printf '  %s : %s%s%s\n' "$(t code)" "$B$M" "$code" "$R"
-    printf '  %s : %s\n\n' "$(t link)" "$url/#k=$code"
+    # A person: little to read. The phone scans or taps the link; this computer's browser opens on weevils by itself.
+    local opened=0
+    if open_browser "$url/#k=$code"; then opened=1; fi
+    if [ "$mode" = local ]; then
+      echo
+      if [ "$opened" = 1 ]; then info "$(t opened_here)"; else info "$(t open_here)"; printf '\n  %s\n' "$url/#k=$code"; fi
+      info "$(t phone_by_boss)"
+    else
+      echo
+      info "$(t on_phone)"
+      if command -v qrencode >/dev/null; then echo; qrencode -t ANSIUTF8 -m 2 "$url/#k=$code" | sed 's/^/  /'; fi
+      printf '\n  %s\n' "$url/#k=$code"
+      [ "$opened" = 0 ] || { echo; info "$(t opened_here)"; }
+      [ "$mode" != lan ] || [ -z "$ip" ] || private_ip "$ip" || printf '  %s! %s%s\n' "$E$B" "$(t lan_public)" "$R"
+    fi
+    [ "$IS_WSL" = 0 ] || [ "$mode" = public ] || warn "$(t wsl)"
+    echo
   fi
-  if [ "$mode" = local ]; then
-    # http://localhost on a phone is the phone itself: no QR code, the ways in instead.
-    ip=$(lan_ip)
-    info "$(t unreachable)"
-    local n=1 ts='sudo tailscale'
-    # A Mac: no --domain (no Caddy there), and the Tailscale app's command needs no sudo.
-    if [ "$OS" = Darwin ]; then ts=tailscale
-    else info "  $n. $(t via_domain) $DIR/install.sh --domain <host>"; n=$((n + 1)); fi
-    info "  $n. $(t via_tailscale) $ts serve --bg $port && $DIR/install.sh --url https://${TS_NAME:-<machine>.<tailnet>.ts.net}"; n=$((n + 1))
-    info "  $n. $(t via_lan) $DIR/install.sh --lan"; n=$((n + 1))
-    info "  $n. $(t via_tunnel) ssh -L $port:127.0.0.1:$port ${USER:-$(id -un)}@${ip:-<this-machine>}"
-  elif [ "$AGENT" = 0 ]; then
-    # (An agent shows the QR code itself, from the link: see AGENTS.md.)
-    if command -v qrencode >/dev/null; then qrencode -t ANSIUTF8 -m 2 "$url/#k=$code" | sed 's/^/  /'; echo
-    else info "$(t no_qr)"; fi
-  fi
-  if [ "$mode" = lan ]; then
-    [ -z "$ip" ] || private_ip "$ip" || printf '  %s! %s%s\n' "$E$B" "$(t lan_public)" "$R"
-    info "$(t lan_https)"
-  fi
-  [ "$IS_WSL" = 0 ] || warn "$(t wsl)"
-  agent_notes
-  [ "$OS" != Darwin ] || info "$(t mac_awake)"
-  [ "$LAPTOP" = no ] || info "$(t laptop)"
-  if [ "$mode" = local ]; then info "$(t next_local)"; else info "$(t next)"; fi
-  # The end: what is already there, and the first thing to try. Voice needs HTTPS (the phone's mic) and a
-  # transcription key in the settings; writing works everywhere.
-  echo
-  if [ "$N_PROJECTS" -gt 1 ]; then star "$(tn have_projects "$N_PROJECTS")"
-  elif [ "$N_PROJECTS" = 1 ]; then star "$(t have_project1)"
-  elif [ "$N_REPOS" -gt 0 ]; then star "$(tn have_repos "$N_REPOS")"; fi
-  [ "$N_PROJECTS" = 0 ] || it=try_projects
-  [ "${url#https://}" = "$url" ] || [ -z "$("$svc" config get OPENAI_API_KEY)" ] || try=try_voice
-  star "$(t "$try") $(t "$it")"
-  echo
   [ "$AGENT" = 0 ] || info "$(t agent_next) $DIR/AGENTS.md"
 
   kv role main; kv url "$url"; kv link_file "$LINK_FILE"; kv mode "$mode"

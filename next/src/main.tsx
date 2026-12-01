@@ -13,7 +13,7 @@ import { autoOfSession } from '../../src/ui/auto-model.ts'
 import { screenHeight, trackFullHeight } from '../../src/ui/viewport.ts'
 import { improvingProject, mainProjectRank, selfProject } from '../../src/ui/recursive-identity.ts'
 import { Ctx, THEME_COLOR, colorSlots, isTheme, type AppCtx, type Page, type Theme } from '../../src/ui/app-context.tsx'
-import { PageView, SessionTalkSlot } from '../../src/ui/pages.tsx'
+import { PageView } from '../../src/ui/pages.tsx'
 import { FootBand } from '../../src/ui/bands.tsx'
 import { Collapse, WorkingMark, composerLook, spring, threadLook } from '../../src/ui/bits.tsx'
 
@@ -56,7 +56,7 @@ import { TopWords, useTop } from '../../src/ui/foryou-top.tsx'
 import { ForYouPage } from '../../src/ui/foryou.tsx'
 import { Camera, type Spot } from './camera.tsx'
 import { Select } from './select.tsx'
-import { MAX_TALKS, SessionTalkControls, SideTalks, TalkHeads, setTalkOwner, startTalk, useSideTalksHere, useTalkWidth, useTalks as useSideTalks } from './side-talk.tsx'
+import { MAX_TALKS, SideTalks, TalkHeads, startTalk, useSideTalksHere, useTalkWidth, useTalks as useSideTalks } from './side-talk.tsx'
 import { TILE } from './tiles.ts'
 import TM from '../../src/i18n/thread.ts'
 import { NewPage, PageStudio, PagesSection, type NxPage } from './pages.tsx'
@@ -586,7 +586,7 @@ function App() {
   const { snap } = useSnapshot(auth === 'in')
   const [theme, setTheme] = useTheme((snap as (Snapshot & { theme?: string }) | null)?.theme)
   const { h, safeT } = useScreen()
-  const talkW = useTalkWidth(snap ?? null)
+  const talkW = useTalkWidth(snap?.sideTalks ?? [])
   const [side, setSideRaw] = useState(false)
   const setSide = useCallback((v: boolean) => { setSideRaw(v); if (!v) setSideStill(false) }, [])
   const bt = useT(BM)
@@ -620,9 +620,6 @@ function App() {
   const topPage = pages.at(-1)?.p
   const openedId = topPage?.kind === 'session' ? topPage.id : session
   useEffect(() => { if (openedId) noteOpened(openedId) }, [openedId])
-  // The thread in front owns the side talks on screen (side-talk-data.ts): a session's, or weevboss's once it is down.
-  const talkOwner = topPage?.kind === 'session' ? topPage.id : down ? null : session
-  useEffect(() => setTalkOwner(talkOwner), [talkOwner])
   useEffect(() => { if (session && y.get() !== 0) y.set(collapsedY) }, [collapsedY]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const colors = useMemo(() => colorSlots(snap ? [...new Set(snap.projects.map((x) => x.id))] : []), [snap?.projects.map((x) => x.id).join('|')]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -836,7 +833,6 @@ function App() {
 
   return (
     <Ctx.Provider value={ctx}>
-    <SessionTalkSlot.Provider value={<SessionTalkControls />}>
     <TalkHost>
     {/* On a computer, side talks tile the right of the screen (side-talk.tsx, tiles.ts): the stage narrows to the
         left as they come in, the thread recentring in what remains, with the panes' own spring. */}
@@ -892,7 +888,6 @@ function App() {
     {/* Side talks with weevboss (side-talk.tsx): beside the stage on a computer, over it on a phone. */}
     <SideTalks />
     </TalkHost>
-    </SessionTalkSlot.Provider>
     </Ctx.Provider>
   )
 }

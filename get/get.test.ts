@@ -361,7 +361,7 @@ describe('coming back to a setup (page closed, another browser, the same token)'
     expect(job.command).toBe(`curl -fsSL https://get.example/install.sh | bash -s -- --pairing-code ${job.sid}`)
     expect(job.userData).toContain(`/install.sh | bash -s ${job.sid}`)
     const env = await (await fetch(`${base2}/i/${job.sid}.env`, { headers: { 'x-forwarded-for': '172.30.99.10' } })).text()
-    expect(env).toMatch(/^lang=en\nmode=url\nreach=https:\/\/essai\.example\nlink=0\npub=/)
+    expect(env).toMatch(/^lang=en\nmode=url\nreach=https:\/\/essai\.example\npub=/)
     expect((await post('/api/status', { sid: job.sid, view: job.view })).data).toMatchObject({ state: 'running', step: 'created', server: { ip: '172.30.99.10' } })
   })
 
@@ -383,7 +383,7 @@ describe('coming back to a setup (page closed, another browser, the same token)'
     expect((await post('/api/status', { sid: job.sid, view: job.view, full: true })).data.command).toBe(job.command)
     expect((await post('/api/status', { sid: job.sid, view: job.view })).data.state).toBe('waiting')
     const env = await (await fetch(`${base2}/i/${job.sid}.env`, { headers: { 'x-forwarded-for': '5.75.130.77' } })).text()
-    expect(env).toMatch(/^lang=en\nmode=vps\nreach=5-75-130-77\.sslip\.io\nlink=0\npub=/)
+    expect(env).toMatch(/^lang=en\nmode=vps\nreach=5-75-130-77\.sslip\.io\npub=/)
     expect((await post('/api/status', { sid: job.sid, view: job.view })).data).toMatchObject({ state: 'running', step: 'created', server: { ip: '5.75.130.77' } })
     // Pasted on a machine the Internet can't reach: set up like a computer (a link of its own for the phone).
     const home = await pageJob('ssh')
@@ -399,7 +399,7 @@ describe('coming back to a setup (page closed, another browser, the same token)'
 
     // The report: Claude Code on a Mac at home, asking through the box's public address.
     const mac = await pageJob('ssh')
-    expect(await env(mac.sid, '88.160.81.197', { os: 'Darwin', systemd: '0', own: '' })).toMatch(/^lang=en\nmode=pc\nreach=\nlink=0\npub=/)
+    expect(await env(mac.sid, '88.160.81.197', { os: 'Darwin', systemd: '0', own: '' })).toMatch(/^lang=en\nmode=pc\nreach=\npub=/)
     expect((await post('/api/status', { sid: mac.sid, view: mac.view })).data).toMatchObject({ state: 'running', step: 'created', mode: 'pc', server: null, reach: '' })
     // A VPS: Linux run by systemd, holding the address the service sees.
     const vps = await pageJob('ssh')
@@ -764,22 +764,21 @@ describe('the shared script (a computer)', () => {
     const sum = (await (await fetch(`${base}/install.sh.sha256`)).text()).split(' ')[0]
     expect(sum).toBe(crypto.createHash('sha256').update(sh).digest('hex'))
     expect((await post('/api/status', { sid: job.sid, view: job.view })).data.state).toBe('waiting')
-    // No pick on the page: nothing opened to the Internet (link=0). The pick is the page's own, checked against its view.
-    expect((await post('/api/reach', { sid: job.sid, view: 'x'.repeat(43), link: 'anywhere' })).status).toBe(404)
-    expect((await post('/api/reach', { sid: job.sid, view: job.view, link: 'everywhere' })).status).toBe(400)
-    expect(await (await fetch(`${base}/i/${job.sid}.env`)).text()).toMatch(/^lang=fr\nmode=pc\nreach=\nlink=0\npub=[A-Za-z0-9+/=]{200,800}\n$/)
-    expect((await post('/api/reach', { sid: job.sid, view: job.view, link: 'anywhere' })).data).toEqual({ link: 'anywhere' })
-    expect((await post('/api/status', { sid: job.sid, view: job.view })).data.link).toBe('anywhere')
+    // No choice on the page any more: the route that took one is gone, and the settings carry no « link ».
+    expect((await post('/api/reach', { sid: job.sid, view: job.view, link: 'anywhere' })).status).toBe(404)
     const env = await (await fetch(`${base}/i/${job.sid}.env`)).text()
-    expect(env).toMatch(/^lang=fr\nmode=pc\nreach=\nlink=1\npub=[A-Za-z0-9+/=]{200,800}\n$/)
+    expect(env).toMatch(/^lang=fr\nmode=pc\nreach=\npub=[A-Za-z0-9+/=]{200,800}\n$/)
     expect((await post('/api/status', { sid: job.sid, view: job.view })).data.state).toBe('running')
     expect((await fetch(`${base}/i/zzzzzzzzzz.env`)).status).toBe(404)
   })
 
-  it('opens a computer to the Internet only when the person picked « from anywhere » (or --link); a server always', () => {
-    expect(bootstrap).toContain('link) [[ $v =~ ^[01]$ ]] && picked=$v || true ;;')
-    expect(bootstrap).toContain('if [ -z "$link" ]; then if [ "$MODE" = pc ]; then link=$picked; else link=1; fi; fi')
+  it('gives every machine its address for the phone, with no question; --no-link alone keeps a computer to itself', () => {
+    expect(bootstrap).toContain("local opt link=1 extra=() prompts=1 handle=''")
+    expect(bootstrap).toContain('--no-link) link=0 ;;')
+    expect(bootstrap).not.toContain('picked')
     expect(bootstrap).not.toContain('good to know: your phone will reach this computer through a public HTTPS link')
+    // The installer leaves the address to this script (its handle, the quick tunnel when the relay is out of reach).
+    expect(bootstrap).toContain('./install.sh --agent --no-link --lang "$UI_LANG" "$@"')
   })
 
   it('says what the machine is with its first request, and nothing else: its system, systemd, its own address', () => {
@@ -918,8 +917,8 @@ describe('a Mac', () => {
     expect(after('Darwin', 'vps')).toBe('pc []\n')
     expect(after('Darwin', 'url')).toBe('url [1-2-3-4.sslip.io]\n')
     expect(after('Linux', 'vps')).toBe('vps [1-2-3-4.sslip.io]\n')
-    // Before the computer's phone link is decided, and the install that reads MODE.
-    expect(bootstrap.indexOf(line!)).toBeLessThan(bootstrap.indexOf('if [ -z "$link" ]; then if [ "$MODE" = pc ]'))
+    // Before the install that reads MODE.
+    expect(bootstrap.indexOf(line!)).toBeLessThan(bootstrap.indexOf('./install.sh --agent --no-link'))
   })
 
   // The page's script, run for one visitor: what the first screen shows.
@@ -1061,7 +1060,7 @@ describe('a Mac', () => {
     const note = (s: Awaited<ReturnType<typeof firstScreen>>, start: string) => [...s.app.querySelectorAll('p')].find((p) => p.textContent?.startsWith(start))
     const en = await firstScreen(IPHONE, 'en', 'https://get.example/', { saved, status })
     await vi.waitFor(() => expect(note(en, 'This machine is a computer')?.hidden).toBe(false))
-    expect(note(en, 'This machine is a computer')?.textContent).toBe('This machine is a computer, not a server: weevils installs there as on a computer and stays on it, with nothing opened to the internet. weevboss can link your phone to it privately later.')
+    expect(note(en, 'This machine is a computer')?.textContent).toBe('This machine is a computer, not a server: weevils installs there as on a computer, and your phone reaches it while it is on.')
     expect(en.text()).toContain('Command started')
     expect(en.text()).toContain('Secure link for your phone')
     expect(en.text()).not.toMatch(/Connected to your server|Secure link \(HTTPS\)|on your server/)

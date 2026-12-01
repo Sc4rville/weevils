@@ -52,7 +52,7 @@ umask 077; nohup sh -c 'curl -fsSL https://raw.githubusercontent.com/Sc4rville/w
     even with an error like 502, something serves HTTPS there: `--url`. If the name points to this machine and
     nothing answers yet: `--domain`.
   - `--lan`: the user wants plain http on their home Wi-Fi. Never on a VPS.
-  - none: fine, step 6 decides.
+  - none: fine, the usual case: a new install gets its own address for the phone (step 6).
   - On a Mac, never `--domain`: it sets up Caddy, on Linux only, and the installer refuses it. An address that
     already answers is `--url`; otherwise none.
 - A re-run keeps the earlier settings: pass only what changes.
@@ -119,9 +119,10 @@ Trust the summary; don't re-check by hand.
 
 From `mode`:
 
-- `public`: done, the link works from anywhere.
+- `public`: done, the link works from anywhere. A new install gets this by default: with no domain, it takes its own
+  address through the weevils relay (`https://<name>.tryweevils.scarville.tech`), behind the access code.
 - `lan`: works on the same Wi-Fi only (no microphone, no notifications over http).
-- `local`: the phone can't reach it yet. In this order:
+- `local`: the phone can't reach it yet (the relay was out of reach, `--no-link`, or an older install). In this order:
   1. `tailscale_name` is set: run `sudo -n tailscale serve --bg <port>` (or `tailscale serve --bg <port>` if the user
      is the Tailscale operator, and always on a Mac: no sudo there), then step 4 again with
      `--url https://<tailscale_name>`. The phone needs the Tailscale app, logged in to the same account.

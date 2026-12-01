@@ -240,7 +240,7 @@ export const api = {
   files: (repo: string, machine: string) => call<{ files: string[] }>('GET', `/api/repos/${enc(repo)}/files?machine=${enc(machine)}`),
   explain: (body: ExplainRequest) => call<ExplainReply>('POST', '/api/explain', body),
   /** Side talks (server/side-talks.ts): weevboss again, beside its main thread. */
-  sideTalkNew: (body: { quote?: string; where?: string; session?: string }) => call<{ id: string }>('POST', '/api/side-talks', body),
+  sideTalkNew: (body: { quote?: string; where?: string }) => call<{ id: string }>('POST', '/api/side-talks', body),
   sideTalkSay: (id: string, text: string, files?: { name: string; type: string; data: string }[]) => call<{ ok: true }>('POST', `/api/side-talks/${encodeURIComponent(id)}/say`, { text, ...(files?.length ? { files } : {}) }),
   sideTalkClose: (id: string) => call<{ ok: true }>('POST', `/api/side-talks/${encodeURIComponent(id)}/close`, {}),
   infra: (machine: string) => call<InfraDetail>('GET', `/api/infra?machine=${enc(machine)}`),

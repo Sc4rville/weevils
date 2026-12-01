@@ -115,7 +115,7 @@ export default defineMessages({
     // A turn refused for its login (« Not logged in · Please run /login »): never that line, this one, then the sign-in.
     signInLost: (name: string, kept: boolean): string => `${name} n’est pas connecté sur cet ordinateur, alors je n’ai pas pu ${kept ? 'te répondre' : 'travailler'}. Connecte-le juste en dessous${kept ? ' : je reprends ton message dès que c’est fait' : ''}.`,
     // ---- Accueil (premier lancement, Setup.welcome) : bonjour, ce que weevils voit déjà, puis la seule chose qui manque.
-    welcomeHello: (name: string): string => `Salut${name ? ` ${name}` : ''}, moi c’est weevboss ! 👋 weevils réunit **tous tes agents IA et toutes tes machines** au même endroit, dans ta poche : Claude Code, Codex, ton ordi, tes serveurs. Tu donnes le cap, je fais tourner toute l’équipe 🚀 Ton propre abonnement IA, ton code reste chez toi, et weevils est gratuit.`,
+    welcomeHello: (name: string): string => `Bienvenue sur weevils${name ? `, ${name}` : ''} 👋 Moi c’est weevboss : **tous tes agents IA et toutes tes machines**, au même endroit. Tu donnes le cap, je fais tourner l’équipe. Ton code reste chez toi, et weevils est gratuit.`,
     welcomeSeen: (count: number, names: string[], machines: string[]): string => {
       const shown = names.slice(0, 4)
       const and = (l: string[]) => (l.length > 1 ? `${l.slice(0, -1).join(', ')} et ${l.at(-1)}` : l[0] ?? '')
@@ -124,7 +124,7 @@ export default defineMessages({
       const m = machines.length ? `${machines.length > 1 ? `tes machines ${and(machines)} sont branchées` : `ta machine ${machines[0]} est branchée`} aussi` : ''
       return p && m ? `${p}, et ${m}.` : p ? `${p}.` : m ? `${m[0].toUpperCase()}${m.slice(1)}.` : ''
     },
-    welcomeReady: (name: string): string => `${name} est déjà connecté, alors on commence : dis-moi ce que tu veux faire, un jeu, un site, un petit outil, une question sur ton code…`,
+    welcomeReady: (name: string): string => `${name} est déjà connecté : dis-moi ce que tu veux faire, un site, un jeu, un petit outil…`,
     welcomeClaude: (chatgpt: boolean): string =>
       chatgpt ? 'Pour commencer, mes agents ont besoin d’un abonnement IA, Claude ou ChatGPT, au choix. Claude ?' : 'Pour commencer, mes agents ont besoin d’un abonnement Claude. Tu en as un ?',
     welcomeChatgpt: 'ChatGPT ? [Connecte-le](/#do=codex).',
@@ -203,7 +203,7 @@ export default defineMessages({
     vpsOffer: 'Pour que weevils travaille 24 h/24, même ordinateur éteint, je te conseille un serveur (environ 5 €/mois). Je peux [le mettre en place maintenant](/#do=server), ou [te le rappeler plus tard](/#do=later).',
     vpsLater: 'D’accord, je t’en reparlerai quand ce sera utile.',
     /** First run: agents work on their own by default; the link switches every machine to asking first. */
-    autonomy: 'Tes agents bossent en autonomie : ils lancent les commandes sans te demander à chaque fois. Tu préfères valider avant ? [Me demander d’abord](/#do=ask), et tu peux changer ça quand tu veux dans ton usine.',
+    autonomy: 'Tes agents travaillent seuls, sans te demander à chaque commande. Tu préfères valider avant ? [Me demander d’abord](/#do=ask).',
     askFirstDone: 'C’est noté : tes agents te demandent avant d’agir, tu réponds depuis l’app. Ça se change quand tu veux dans ton usine.',
     recoveryCode: (words: string): string => `Ton code de secours, à garder comme un mot de passe (avec lui, une nouvelle machine récupère toutes tes conversations) :\n\n\`${words}\``,
     recoveryShown: 'Ton code de secours a déjà été montré, plus haut : je ne le réécris pas.',
@@ -416,7 +416,7 @@ export default defineMessages({
     claudeTerminal: (why: string, line: string): string => `I can’t start Claude’s sign-in from here (${why}). In a terminal on this machine, type \`${line}\` and sign in: I’ll notice on my own.`,
     claudeFail: (why: string): string => `Claude doesn’t accept this code (${/wasn.t accepted|invalid|expired/i.test(why) ? 'incomplete, expired or already used' : why}). Here’s a new link:`,
     signInLost: (name: string, kept: boolean): string => `${name} isn’t signed in on this computer, so I couldn’t ${kept ? 'answer you' : 'work'}. Sign it in just below${kept ? ': I’ll pick your message up as soon as it’s done' : ''}.`,
-    welcomeHello: (name: string): string => `Hi${name ? ` ${name}` : ''}, I’m weevboss! 👋 weevils brings **all your AI agents and all your machines** together in one place, right in your pocket: Claude Code, Codex, your computer, your servers. You call the shots, I keep the whole crew moving 🚀 Your own AI subscription, your code stays home, and weevils is free.`,
+    welcomeHello: (name: string): string => `Welcome to weevils${name ? `, ${name}` : ''} 👋 I’m weevboss: **all your AI agents and all your machines**, in one place. You call the shots, I keep the crew moving. Your code stays home, and weevils is free.`,
     welcomeSeen: (count: number, names: string[], machines: string[]): string => {
       const shown = names.slice(0, 4)
       const and = (l: string[]) => (l.length > 1 ? `${l.slice(0, -1).join(', ')} and ${l.at(-1)}` : l[0] ?? '')
@@ -425,7 +425,7 @@ export default defineMessages({
       const m = machines.length ? `${and(machines)} ${machines.length > 1 ? 'are' : 'is'} plugged in too` : ''
       return p && m ? `${p}, and ${m}.` : p ? `${p}.` : m ? `${m[0].toUpperCase()}${m.slice(1)}.` : ''
     },
-    welcomeReady: (name: string): string => `${name} is already connected, so let’s start: tell me what you’d like to make, a game, a website, a small tool, a question about your code…`,
+    welcomeReady: (name: string): string => `${name} is already connected: tell me what you’d like to make, a website, a game, a small tool…`,
     welcomeClaude: (chatgpt: boolean): string =>
       chatgpt ? 'To start, my agents need an AI subscription, Claude or ChatGPT, your pick. Claude?' : 'To start, my agents need a Claude subscription. Got one?',
     welcomeChatgpt: 'ChatGPT? [Connect it](/#do=codex).',
@@ -498,7 +498,7 @@ export default defineMessages({
     syncDone: (n: number): string => `[[win]]**Done**: ${n > 1 ? `your ${n} conversations are` : n === 1 ? 'your conversation is' : 'your conversations are'} yours now, safe on your GitHub. 🎉 Keep your [recovery code](/#do=recovery) somewhere safe: with it, a new machine gets everything back.`,
     vpsOffer: 'To keep weevils working 24/7, even with your computer off, I recommend a server (about €5/month). I can [set it up now](/#do=server), or [remind you later](/#do=later).',
     vpsLater: 'Sure, I’ll bring it up again when it helps.',
-    autonomy: 'Your agents work on their own: they run commands without asking you each time. Rather check first? [Ask me first](/#do=ask), and you can change this any time in your factory.',
+    autonomy: 'Your agents work on their own, without asking at each command. Rather check first? [Ask me first](/#do=ask).',
     askFirstDone: 'Got it: your agents ask before acting, you answer from the app. Change it any time in your factory.',
     recoveryCode: (words: string): string => `Your recovery code, to keep like a password (with it, a new machine gets all your conversations back):\n\n\`${words}\``,
     recoveryShown: 'Your recovery code was already shown, above: I won’t write it again.',

@@ -4,6 +4,18 @@ A short summary of what changed after the first working version.
 
 ## 2026-12-01
 
+### Paste one line, land on « Welcome to weevils »
+- No choice before the install any more: the setup page's « only on this computer / from anywhere » cards are gone.
+  weevils is reached from anywhere, behind its access code; `--no-link` still keeps a machine to itself.
+- `npx weevils` (and `install.sh`) asks nothing: no first name (weevboss asks in the app), no domain (`--domain` is
+  still there). A new install with no way in of its own takes its stable address through the weevils relay, like a
+  computer set up from the site; a re-run never does.
+- Its end is short: on a computer's own screen, weevils opens in the browser by itself; the phone gets a QR code and
+  the login link. No access code on a line of its own, no list of technical ways in. weevboss's first message starts
+  with « Welcome to weevils 👋 », in fewer words.
+- New access codes are 144 random bits (72 before; existing codes are kept). Wrong codes were already slowed and
+  capped (`server/login-limit.ts`).
+
 ### weevboss and side talks answer a « hi » in about 2 seconds
 - Each message from the person is weighed by rule, never by a model (`server/boss-live.ts` turnWeight): a greeting,
   thanks, a laugh, praise, « ça va ? » or the date runs at low effort on a slim context (the live part and the last

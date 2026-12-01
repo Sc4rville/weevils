@@ -24,6 +24,8 @@ export default defineMessages({
     /** weevils runs as root: Claude Code always asks there. */
     agentsRoot: 'cette machine fait tourner weevils en root : Claude Code y demande toujours avant d’agir',
     badMode: 'choix inconnu',
+    /** A local command sent a brief or a message that is only an option (« --help »): nothing was started or sent. */
+    flagOnly: (t: string) => `rien n’a été fait : « ${t} » est une option, pas un texte`,
   },
   en: {
     bodyTooLarge: 'request too large',
@@ -43,5 +45,6 @@ export default defineMessages({
     agentsAppOnly: 'this is changed from the app, in your factory',
     agentsRoot: 'this machine runs weevils as root: Claude Code always asks before acting there',
     badMode: 'unknown choice',
+    flagOnly: (t: string) => `nothing was done: "${t}" is an option, not a text`,
   },
 })

@@ -45,7 +45,7 @@ import CoreM from './i18n/core.ts'
 import { LoadSampler, tipRoutes } from './tips.ts'
 import { Hints, hintRoutes } from './hints.ts'
 import { softwareRoutes, softwareCatalog } from './softwares.ts'
-import { appWriteAllowed, browserSafe, clientAddress, configureLocalAuth, isLocal, localTokenProblem, parseLocalToken, trustedFrom, trustedSource } from './http.ts'
+import { appWriteAllowed, browserSafe, clientAddress, configureLocalAuth, flagOnly, isLocal, localTokenProblem, parseLocalToken, trustedFrom, trustedSource } from './http.ts'
 import { startMailBridge } from './mailbridge.ts'
 import { resetAuthors, setExtraAuthors, threadAuthor } from './authors.ts'
 import { explain, grepRepo, readExplain } from './explain.ts'
@@ -1059,6 +1059,7 @@ const routes: [string, RegExp, Handler][] = [
     door.guard(req, u.pathname, body)
     // « from » (weevils, ou un auteur déclaré) n'est accepté que d'une requête locale (l'orchestrateur, la commande weevils), jamais du téléphone.
     const from = trustedFrom(req, body, sourceAuthor)
+    if (from && flagOnly(String(body.text ?? ''))) return json(res, 400, { error: tr(M).flagOnly(String(body.text).trim().slice(0, 40)) })
     // A signed brief: the thread shows its spoken line (--say), or one written for it (server/brief-says.ts).
     if (from) saysFor(String(body.text ?? ''), body.say)
     json(res, 200, await w.send(decodeURIComponent(id), String(body.text ?? ''), from, trustedSource(req,body,sourceAuthor), requestOrigin(req, body, from), body.safeResume === true))
@@ -1276,6 +1277,8 @@ const routes: [string, RegExp, Handler][] = [
   ['POST', /^\/api\/sessions$/, async (req, res) => {
     const body = await readBody(req)
     const tool = body.tool === 'codex' ? 'codex' : 'claude'
+    // An older weevils command on a machine still takes « --help » for the job: never a session for it.
+    if (trustedFrom(req, body, sourceAuthor) && flagOnly(String(body.text ?? ''))) return json(res, 400, { error: tr(M).flagOnly(String(body.text).trim().slice(0, 40)) })
     if (trustedFrom(req, body, sourceAuthor)) saysFor(String(body.text ?? ''), body.say)
     json(
       res,

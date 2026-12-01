@@ -98,15 +98,52 @@ it('tells what a finished session still asks (settled, a plain sentence, its own
  await expect(cli(['question','target'],{})).rejects.toBeTruthy()
 })
 
-it('« --help » after post or show prints the usage and posts nothing', async () => {
- const before=seen.length
- await expect(cli(['post','--help'],{})).rejects.toBeTruthy()
- await expect(cli(['show','--help'],{})).rejects.toBeTruthy()
- await expect(cli(['post','A real word','-h'],{})).rejects.toBeTruthy()
+const sh=(args:string[])=>new Promise<{code:number;stdout:string;stderr:string}>((resolve)=>execFile('bash',[path.join(import.meta.dirname,'weevils-cli'),...args],{env:{PATH:process.env.PATH,HOME:process.env.HOME,WEEVILS_LANG:'en',WEEVILS_PORT:String(port)}},(e,stdout,stderr)=>resolve({code:e?Number((e as any).code):0,stdout,stderr})))
+
+it('-h, --help or « help » after any command prints its usage and does nothing: no session, no message, no post, no file', async () => {
+ const before=seen.length, calls=tokens.length
+ const commands=[['do'],['do','Install the tool'],['new','divers'],['new','divers','A brief'],['send','target'],['send','target','A message'],['post'],['post','A real word'],['show'],['show','shot.png','A caption'],
+  ['ask','add'],['goal','add','g1'],['goal','note','g1'],['memory','add'],['mem','add'],['trace','add'],['page','.','Title'],['link','p1'],['react','👍'],['question','target'],
+  ['decisions'],['project','new'],['setup','key'],['capture','out.png'],['compare','a.png','b.png'],['diagram','flow.mmd'],['run','--on','kusaila'],['resume'],['weevbook','backfill'],['connector','revoke']]
+ for(const c of commands)for(const h of ['--help','-h']){
+  const r=await sh([...c,h])
+  expect(r.code,`${c.join(' ')} ${h}`).toBe(0)
+  expect(r.stdout,`${c.join(' ')} ${h}`).toContain(`weevils ${c[0]}`)
+  expect(r.stderr).toContain('help only')
+ }
+ for(const c of ['do','new','send','post','show','memory','page','capture']){
+  const r=await sh([c,'help'])
+  expect(r.code,c).toBe(0)
+  expect(r.stdout,c).toContain(`weevils ${c}`)
+ }
+ expect((await sh(['--help'])).stdout).toContain('weevils sessions')
+ expect(fs.existsSync(path.join(process.cwd(),'--help'))).toBe(false)
  expect(seen.length).toBe(before)
+ expect(tokens.length).toBe(calls)
 })
 
-it('publishes the person\'s decisions from a file, as written, and refuses a missing file or « --help » without posting', async () => {
+it('a run\'s own command keeps its --help (after the run\'s options or after --)', async () => {
+ await sh(['run','--on','kusaila','--','ls','--help'])
+ expect(seen.at(-1)?.body).toEqual({cmd:'ls --help',machine:'kusaila'})
+ await sh(['run','grep','-h','x'])
+ expect(seen.at(-1)?.body).toEqual({cmd:'grep -h x'})
+})
+
+it('a brief, a message or a post that is only an option is refused in one line, nothing started or sent', async () => {
+ const before=seen.length
+ for(const c of [['do','--verbose'],['do','--version','codex'],['new','divers','--x'],['new','--x','A brief'],['send','target','--version'],['send','target','  --yes  '],
+  ['post','--foo'],['post','A word','--title','--x'],['memory','add','--x'],['mem','add','--x'],['ask','add','--x'],['goal','note','g1','--x'],['trace','add','--x'],['question','target','--x']]){
+  const r=await sh(c)
+  expect(r.code,c.join(' ')).toBe(1)
+  expect(r.stderr,c.join(' ')).toContain('is an option, not a text')
+ }
+ expect(seen.length).toBe(before)
+ // Words around a flag are a real text.
+ await cli(['do','--verbose please, then report'],{})
+ expect(seen.at(-1)?.body.text).toBe('--verbose please, then report')
+})
+
+it('publishes the person\'s decisions from a file, as written, and refuses a missing file, and only shows its usage for « --help »', async () => {
  const file=path.join(process.env.HOME!,'decisions.json')
  const body={decisions:[{id:'ad-factory',question:'Resume the ad factory?',choices:[{label:'Yes, resume',brief:'resume it'},{label:'Keep it stopped'}]}]}
  fs.writeFileSync(file,JSON.stringify(body))
@@ -114,6 +151,6 @@ it('publishes the person\'s decisions from a file, as written, and refuses a mis
  expect(seen.at(-1)?.body).toEqual(body)
  const before=seen.length
  await expect(cli(['decisions',path.join(process.env.HOME!,'nowhere.json')],{})).rejects.toBeTruthy()
- await expect(cli(['decisions','--help'],{})).rejects.toBeTruthy()
+ expect((await sh(['decisions','--help'])).stdout).toContain('weevils decisions')
  expect(seen.length).toBe(before)
 })

@@ -109,7 +109,8 @@ weevils post "texte" [--title "titre"] [--action "libellé::quoi faire"]…   we
   usage+=$'\n''  preuve d’un résultat (post, show) : --demonstrated "où" --verified "environnement" --limit "non vérifié"…' # i18n-ignore
   usage+=$'\n''weevils weevbook backfill | check [--repair] | compare [--verbose] | resume <fil> [--wait] | sync status | vault setup|push|restore|status' # i18n-ignore
   usage+=$'\n''weevils weevbook proposals | agree [<id>] | decline [<id>] | move <session|fil> --to <machine> [--engine claude|codex] [--account <nom>] [--force] | machines' # i18n-ignore
-  usage+=$'\n''weevils connector [revoke <id>|chatgpt|claude-ai|all]'
+  usage+=$'\n''weevils connector [revoke <id>|chatgpt|claude-ai|all]   weevils address [claim <nom> | release]' # i18n-ignore
+  usage+=$'\n''weevils capture <sortie.png|.mp4> [--open "#s=<id>"] [--theme t] [--seconds N] [--frame]   weevils run [--on <machine>] [--wait <s>] -- <commande>' # i18n-ignore
   export WVM_CONNECTOR_OFF='le connecteur est éteint (WEEVILS_CONNECTOR=1 l’allume)' WVM_CONNECTOR_NONE='aucune app de chat connectée' WVM_CONNECTOR_LINE='{id}  {app}  connectée le {created}, utilisée le {used}' WVM_CONNECTOR_REVOKED='connexions retirées : {}' # i18n-ignore
   m_connector_usage='weevils connector revoke <id>|chatgpt|claude-ai|all' # i18n-ignore
   m_address_usage='weevils address [claim <nom> | release]' # i18n-ignore
@@ -123,7 +124,8 @@ weevils post "texte" [--title "titre"] [--action "libellé::quoi faire"]…   we
   m_decisions_usage='weevils decisions <fichier.json|->   {"text":"une ligne d’intro (facultatif)","decisions":[{"id":"ad-factory","from":"Ad factory","question":"Une question courte ?","note":"une ligne de contexte","session":"<id>","to":"session","ask":"r12","many":false,"choices":[{"label":"Oui","brief":"ce que ce choix demande"},{"label":"Non"}]}],"replaces":["<id de post>"],"drop":["<id de décision>"]}' # i18n-ignore
   m_decisions_posted='posté dans « pour toi » : %s. Dis-le en une ligne à la personne, avec ce lien : [%s](/#foryou)' # i18n-ignore
   export WVM_NO_DECISIONS='(aucune décision)' WVM_DECISION_NONE='aucun' WVM_DECISION_OPEN='en attente' # i18n-ignore
-  m_question_usage='weevils question <id> settled|reset|"phrase claire"' m_question_settled='%s ne demande plus rien' m_question_now='%s demande : %s' m_question_no='%s : %s' m_help_not_posted='rien n’a été posté : --help n’est pas un texte' # i18n-ignore
+  m_question_usage='weevils question <id> settled|reset|"phrase claire"' m_question_settled='%s ne demande plus rien' m_question_now='%s demande : %s' m_question_no='%s : %s' # i18n-ignore
+  m_help_only='(aide seulement : rien n’a été lancé, envoyé, posté ni écrit)' m_flag_text='rien n’a été fait : « %s » est une option, pas un texte (weevils %s --help donne l’usage)' # i18n-ignore
   export WVM_CUT='coupée en plein travail' # i18n-ignore
   export WVM_MORE='(résumé court : weevils read {} 20 pour plus ; une lecture lourde passe par un sous-agent léger)' WVM_NO_LINE='ligne introuvable dans le journal : ' # i18n-ignore
   export WVM_NO_MEMORY='(rien en mémoire)' WVM_NO_MEMORY_HERE='pas de mémoire sur cette machine (elle vit sur la machine principale)' # i18n-ignore
@@ -167,7 +169,8 @@ weevils mem   weevils mem search <words>   weevils mem add [rule|decision|fact] 
   usage+=$'\n''  evidence of a result (post, show): --demonstrated "where" --verified "environment" --limit "not checked"…'
   usage+=$'\n''weevils weevbook backfill | check [--repair] | compare [--verbose] | resume <thread> [--wait] | sync status | vault setup|push|restore|status'
   usage+=$'\n''weevils weevbook proposals | agree [<id>] | decline [<id>] | move <session|thread> --to <machine> [--engine claude|codex] [--account <name>] [--force] | machines'
-  usage+=$'\n''weevils connector [revoke <id>|chatgpt|claude-ai|all]'
+  usage+=$'\n''weevils connector [revoke <id>|chatgpt|claude-ai|all]   weevils address [claim <name> | release]'
+  usage+=$'\n''weevils capture <out.png|.mp4> [--open "#s=<id>"] [--theme t] [--seconds N] [--frame]   weevils run [--on <machine>] [--wait <s>] -- <command>'
   export WVM_CONNECTOR_OFF='the connector is off (WEEVILS_CONNECTOR=1 turns it on)' WVM_CONNECTOR_NONE='no chat app connected' WVM_CONNECTOR_LINE='{id}  {app}  connected {created}, last used {used}' WVM_CONNECTOR_REVOKED='connections revoked: {}'
   m_connector_usage='weevils connector revoke <id>|chatgpt|claude-ai|all'
   m_address_usage='weevils address [claim <name> | release]'
@@ -181,7 +184,8 @@ weevils mem   weevils mem search <words>   weevils mem add [rule|decision|fact] 
   m_decisions_usage='weevils decisions <file.json|->   {"text":"one line of intro (optional)","decisions":[{"id":"ad-factory","from":"Ad factory","question":"A short question?","note":"one line of context","session":"<id>","to":"session","ask":"r12","many":false,"choices":[{"label":"Yes","brief":"what this pick asks for"},{"label":"No"}]}],"replaces":["<post id>"],"drop":["<decision id>"]}'
   m_decisions_posted='posted in For you: %s. Tell the person in one line, with this link: [%s](/#foryou)'
   export WVM_NO_DECISIONS='(no decision)' WVM_DECISION_NONE='none' WVM_DECISION_OPEN='waiting'
-  m_question_usage='weevils question <id> settled|reset|"plain sentence"' m_question_settled='%s no longer asks anything' m_question_now='%s asks: %s' m_question_no='%s: %s' m_help_not_posted='nothing was posted: --help is not a text'
+  m_question_usage='weevils question <id> settled|reset|"plain sentence"' m_question_settled='%s no longer asks anything' m_question_now='%s asks: %s' m_question_no='%s: %s'
+  m_help_only='(help only: nothing was started, sent, posted or written)' m_flag_text='nothing was done: "%s" is an option, not a text (weevils %s --help shows the usage)'
   export WVM_CUT='cut off mid-work'
   export WVM_MORE='(short summary: weevils read {} 20 for more; a heavy read goes through a light subagent)' WVM_NO_LINE='no such line in the log: '
   export WVM_NO_MEMORY='(nothing remembered yet)' WVM_NO_MEMORY_HERE='no memory on this machine (it lives on the main machine)'
@@ -314,6 +318,46 @@ if [ "${WEEVILS_SCOPE:-}" = automation ]; then
   esac
 fi
 
+# Help, never an act: « weevils <command> -h|--help », or « help » right after it, prints that command's usage lines
+# and exits; nothing is started, sent, posted or written (2026-12-01: « weevils do --help » opened a real session titled
+# « Explaining available help options »; « weevils capture --help » had saved a picture named « --help »). A run's
+# words after its own options (or after --) are its command's: « weevils run -- ls --help » runs it.
+wants_help() {
+  local cmd=$1 a; shift
+  [ "${1:-}" = help ] && return 0
+  while [ $# -gt 0 ]; do
+    a=$1; shift
+    case "$a" in
+      -h|--help) return 0 ;;
+      --) return 1 ;;
+      --on|--wait) [ "$cmd" = run ] && [ $# -gt 0 ] && shift ;;
+      -*) ;;
+      *) [ "$cmd" = run ] && return 1 ;;
+    esac
+  done
+  return 1
+}
+case "${1:-}" in
+  '') ;;
+  help|-h|--help) printf '%s\n' "$usage"; exit 0 ;;
+  *)
+    if wants_help "$@"; then
+      lines=$(printf '%s\n' "$usage" | grep -E "weevils ${1}( |\$)" || true)
+      printf '%s\n' "${lines:-$usage}"; echo "$m_help_only" >&2; exit 0
+    fi ;;
+esac
+# A text that is only an option (« --verbose », « --version »: no other word) is a misplaced flag, never a brief, a
+# message, a post or a memory: refused in one line, nothing done.
+no_flag() {
+  local t=${1#"${1%%[![:space:]]*}"}
+  t=${t%"${t##*[![:space:]]}"}
+  case "$t" in --*[[:space:]]*) ;; --*)
+    # shellcheck disable=SC2059
+    printf "$m_flag_text\n" "$t" "$2" >&2; exit 1 ;;
+  esac
+  return 0
+}
+
 case "${1:-}" in
   asks)
     filter=${2:-open}
@@ -334,6 +378,7 @@ show(d['ask'])" ;;
         shift 2; text='' goal=''
         while [ $# -gt 0 ]; do case "$1" in --goal) goal=${2-}; shift; [ $# -gt 0 ] && shift ;; *) [ -n "$text" ] || text=$1; shift ;; esac; done
         [ -n "${text//[[:space:]]/}" ] || { echo "$m_ask_usage" >&2; exit 1; }
+        no_flag "$text" ask
         ledger POST /api/boss/asks "$("$py" -c 'import json,sys; print(json.dumps({"text":sys.argv[1],"goal":sys.argv[2]}))' "$text" "$goal")" | json "$ASK_FMT
 show(d['ask'])" ;;
       link)
@@ -362,9 +407,11 @@ for g in gs:
     case "$verb" in
       add)
         id=${3:?$m_goal_usage} title=${4:?$m_goal_usage}
+        no_flag "$title" goal
         ledger POST /api/boss/goals "$("$py" -c 'import json,sys; print(json.dumps({"id":sys.argv[1],"title":sys.argv[2],"why":sys.argv[3]}))' "$id" "$title" "${5-}")" | json "g=d['goal']; print(g['id']+'  '+g['title'])" ;;
       note)
         id=${3:?$m_goal_usage} text=${4:?$m_goal_usage}
+        no_flag "$text" goal
         ledger POST "/api/boss/goals/$(q "$id")" "$("$py" -c 'import json,sys; print(json.dumps({"action":"note","text":sys.argv[1]}))' "$text")" | json "g=d['goal']; print(g['id']+'  '+(g.get('progress') or ''))" ;;
       done|pause|open)
         id=${3:?$m_goal_usage}
@@ -376,6 +423,7 @@ for g in gs:
       shift 2; text='' goal=''
       while [ $# -gt 0 ]; do case "$1" in --goal) goal=${2-}; shift; [ $# -gt 0 ] && shift ;; *) [ -n "$text" ] || text=$1; shift ;; esac; done
       [ -n "${text//[[:space:]]/}" ] || { echo "$usage" >&2; exit 1; }
+      no_flag "$text" trace
       ledger POST /api/boss/trace "$("$py" -c 'import json,sys; print(json.dumps({"text":sys.argv[1],"goal":sys.argv[2]}))' "$text" "$goal")" >/dev/null && echo "$WVM_OK"
     else
       goal='' n=30
@@ -420,6 +468,7 @@ for x in l: print(f\"{x['id']} {time.strftime('%m-%d %H:%M', time.localtime(x['a
         case "${3:-}" in rule|decision|fact) kind=$3; shift ;; esac
         text=${3-}
         [ -n "${text//[[:space:]]/}" ] || { echo "$m_mem_usage" >&2; exit 1; }
+        no_flag "$text" mem
         ledger POST /api/boss/mem "$("$py" -c 'import json,sys; print(json.dumps({"kind":sys.argv[1],"text":sys.argv[2]}))' "$kind" "$text")" | json "print(E['WVM_MEM_ADDED']+d['item']['id'])" ;;
       rm)
         id=${3:?$m_mem_usage}
@@ -558,6 +607,7 @@ if not full and len(msgs)>len(shown): print(E['WVM_MORE'].format(s['id'][:8]))
   send)
     id=$(resolve "${2:?$a_id}")
     text=${3:?$a_msg}
+    no_flag "$text" send
     # --for-user: weevboss passing on the person's own request (the server checks it is weevboss, in a turn they started).
     # --safe-resume: weevboss resuming an interrupted session on its own (the server refuses anything unsafe).
     for_user=0; safe_resume=0
@@ -584,7 +634,6 @@ for r in rows:
     said=(', '.join(r['answer']) or E['WVM_DECISION_NONE']) if 'answer' in r else E['WVM_DECISION_OPEN']
     print(f\"{r['id']}  {r['question']}  [{said}]\")
 " ;;
-      --help|-h) echo "$m_decisions_usage"; exit 1 ;;
       *)
         [ "$file" = - ] || [ -r "$file" ] || { echo "$m_decisions_usage" >&2; exit 1; }
         out=$(if [ "$file" = - ]; then cat; else cat "$file"; fi | curl -s -m 30 -w '\n%{http_code}' -H 'content-type: application/json' --data-binary @- "$base/api/foryou/decisions") || true
@@ -604,6 +653,7 @@ for r in rows:
     # said again in one plain sentence, or its own words again. Nothing is sent to the agent (server/core.ts question).
     id=$(resolve "${2:?$a_id}")
     say=${3:?$m_question_usage}
+    no_flag "$say" question
     out=$("$py" -c 'import json,sys; w=sys.argv[1]; print(json.dumps({"settled":True} if w in ("settled","done") else {"reset":True} if w=="reset" else {"text":w}))' "$say" \
       | curl -s -m 20 -w '\n%{http_code}' -H 'content-type: application/json' --data-binary @- "$base/api/sessions/$id/question")
     code=${out##*$'\n'}
@@ -620,6 +670,7 @@ for r in rows:
   new)
     project=${2:?$a_project}
     text=${3:?$a_first}
+    no_flag "$project" new; no_flag "$text" new
     tool=claude; [ "${4:-}" = codex ] && tool=codex
     "$py" -c 'import json,sys; d={"projectId":sys.argv[1],"tool":sys.argv[2],"text":sys.argv[3],"from":sys.argv[4],"sourceThread":sys.argv[5],"say":sys.argv[6]}; sys.argv[7] and d.update(machineId=sys.argv[7]); print(json.dumps(d))' "$project" "$tool" "$text" "$sender_from" "$source_thread" "$say" "$on_machine" \
       | start_session ;;
@@ -634,6 +685,7 @@ for r in rows:
     # terminal) : une session dans le dossier des projets s'en charge, et demande d'abord à l'utilisateur dans l'app
     # quand les agents demandent avant d'agir.
     text=${2:?$a_job}
+    no_flag "$text" "do"
     tool=claude; [ "${3:-}" = codex ] && tool=codex
     "$py" -c 'import json,sys; d={"projectId":"","tool":sys.argv[1],"text":sys.argv[2],"from":sys.argv[3],"sourceThread":sys.argv[4],"say":sys.argv[5]}; sys.argv[6] and d.update(machineId=sys.argv[6]); print(json.dumps(d))' "$tool" "$text" "$sender_from" "$source_thread" "$say" "$on_machine" \
       | start_session ;;
@@ -700,6 +752,7 @@ for m in items: print(f\"{m['id']}  {m['text']}\")
         # Nothing (or only blanks) to remember: one clean line, not bash's « line N: 3: … ».
         text=${3-}
         [ -n "${text//[[:space:]]/}" ] || { echo "$m_mem_empty" >&2; exit 1; }
+        no_flag "$text" memory
         out=$("$py" -c 'import json,sys; print(json.dumps({"text":sys.argv[1]}))' "$text" \
           | curl -s -m 10 -w '\n%{http_code}' -H 'content-type: application/json' --data-binary @- "$base/api/memory") || true
         code=${out##*$'\n'} body=${out%$'\n'*}
@@ -735,12 +788,11 @@ else: print(E['WVM_MEM_NOT_FOUND']+want, file=sys.stderr); sys.exit(1)
           case "$a" in ?*::?*) ;; *) echo "$m_action_bad" >&2; exit 1 ;; esac
           actions+=("$a"); shift; [ $# -gt 0 ] && shift ;;
         --demonstrated|--verified|--limit) evidence_flag "$1" "${2-}"; shift; [ $# -gt 0 ] && shift ;;
-        # Asked for help, never a card reading « --help » in the person's stream.
-        --help|-h) echo "$usage"; echo "$m_help_not_posted" >&2; exit 1 ;;
         *) [ -n "$text" ] || text=$1; shift ;;
       esac
     done
     [ -n "${text//[[:space:]]/}" ] || { echo "$m_post_empty" >&2; exit 1; }
+    no_flag "$text" post; no_flag "$title" post
     for_you post "$m_posted" "$("$py" -c 'import json,sys
 acts=[dict(zip(("label","brief"),(p.strip() for p in a.split("::",1)))) for a in sys.argv[8:]]
 d={"text":sys.argv[1],"actions":acts,"from":sys.argv[2]}
@@ -763,11 +815,11 @@ print(json.dumps(d))' "$text" "$from" "$(evidence_json)" "$title" "$caller_sessi
         --demonstrated|--verified|--limit) evidence_flag "$1" "${2-}"; shift; [ $# -gt 0 ] && shift ;;
         # The device or support the media is shown in (shared/mockup.ts); without it, the app picks one.
         --mockup) mockup=${2-}; shift; [ $# -gt 0 ] && shift ;;
-        --help|-h) echo "$usage"; echo "$m_help_not_posted" >&2; exit 1 ;;
         *) n=$((n + 1)); [ $n = 1 ] && file=$1; [ $n = 2 ] && caption=$1; shift ;;
       esac
     done
     [ -n "${file//[[:space:]]/}" ] || { echo "$m_show_no_file" >&2; exit 1; }
+    no_flag "$file" show; no_flag "$caption" show
     case "$file" in /*) ;; "~/"*) file=$HOME/${file#"~/"} ;; *) file=$PWD/$file ;; esac
     # A diagram (backend work) is drawn first, next to its source: the card shows the picture (server/diagram.mjs).
     case "$file" in *.mmd|*.mermaid) file=$("$(wv_node_bin)" "$(wv_server)/diagram.mjs" "$file") || exit 1 ;; esac
@@ -814,6 +866,7 @@ print(json.dumps(d))' "$file" "$caption" "$PWD" "$from" "$(evidence_json)" "$cal
       esac
     done
     [ ${#args[@]} -ge 2 ] || { echo "$m_page_usage" >&2; exit 1; }
+    no_flag "${args[0]}" page; no_flag "${args[1]}" page
     if [ "$build" = library ]; then title=${args[0]}; target=''; roots=("${args[@]:1}"); kind=library
     else target=${args[0]}; title=${args[1]}; roots=(); [ "$build" = list ] && kind=${kind:-opportunities}; fi
     body=$("$py" -c 'import json,sys

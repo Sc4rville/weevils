@@ -160,6 +160,13 @@ export function trustedFrom(req: http.IncomingMessage, body: { from?: unknown; s
   return normalizeFrom(body?.from)
 }
 
+/** A brief or a message that is only an option (« --help », « --version », « -h »: no other word) is a misplaced flag
+ *  from a command line, never work to start or words to send (2026-12-01: « weevils do --help » opened a real session). */
+export function flagOnly(text: string): boolean {
+  const t = text.trim()
+  return t === '-h' || /^--\S*$/.test(t)
+}
+
 /** Only local, known runtime identity can become the source metadata signed before dispatch. */
 export function trustedSource(req:http.IncomingMessage, body:{sourceThread?:unknown}|null|undefined, sourceAuthor:(id:string)=>string|undefined):string|undefined {
   return isLocal(req) && typeof body?.sourceThread==='string' && !!sourceAuthor(body.sourceThread) ? body.sourceThread : undefined

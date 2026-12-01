@@ -1,7 +1,7 @@
 import type http from 'node:http'
 import { describe, expect, it } from 'vitest'
 import { afterEach, beforeEach } from 'vitest'
-import { appWriteAllowed, browserSafe, clientAddress, configureLocalAuth, fromThisMachine, isLocal, localTokenProblem, markInternal, parseLocalToken, trustedFrom, trustedSource } from './http.ts'
+import { appWriteAllowed, browserSafe, clientAddress, configureLocalAuth, flagOnly, fromThisMachine, isLocal, localTokenProblem, markInternal, parseLocalToken, trustedFrom, trustedSource } from './http.ts'
 
 const TOKEN = 'ab'.repeat(32)
 const jailedSockets = new WeakSet<object>()
@@ -199,5 +199,12 @@ describe('a change asked from a browser', () => {
     expect(ask('POST', {})).toBe(true)
     expect(ask('POST', { 'sec-fetch-site': 'same-origin' })).toBe(true)
     expect(ask('POST', { 'sec-fetch-site': 'none' })).toBe(true)
+  })
+})
+
+describe('flagOnly', () => {
+  it('takes a text that is only an option for a misplaced flag, never words around one', () => {
+    for (const t of ['--help', ' --version ', '--', '-h', '--on=kusaila']) expect(flagOnly(t)).toBe(true)
+    for (const t of ['help me install it', '--verbose please', '-1', 'fix the --help output', '', '/help']) expect(flagOnly(t)).toBe(false)
   })
 })

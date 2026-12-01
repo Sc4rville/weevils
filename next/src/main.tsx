@@ -62,6 +62,8 @@ import TM from '../../src/i18n/thread.ts'
 import { NewPage, PageStudio, PagesSection, type NxPage } from './pages.tsx'
 import { TourLayer, useTour } from './tour.tsx'
 import { Syncing } from '../../src/ui/loading.tsx'
+import { lastOpened, noteOpened } from './recent.ts'
+import { sessionColor } from '../../src/ui/project-color.ts'
 
 const THEME_KEY = 'weevils-theme'
 /** One motion for every move in next (docs/next-interaction.md): the app's own page spring (bits.tsx spring), the
@@ -467,8 +469,11 @@ const offNow = (o: Optimizer) => { const s = onOffNow(o); return s === 'paused' 
 /** weevboss's screen: the band (menu, the app's « weevboss · for you » words in the middle, the star rows), then
  *  weevboss's thread or For you. For you is the app's own page (foryou.tsx ForYouPage: its feed, its cards, its fresh
  *  notice), set in place under the band; its swipe back, or a tap on « weevboss », comes back to the thread. */
-function BossInner({ snap, stars, theme, safeT, openSide, ctx, placeholder, label, reach, active }: {
+function BossInner({ snap, stars, theme, safeT, openSide, ctx, placeholder, label, reach, active, recent, openRecent }: {
   snap: Snapshot; stars: string[]; theme: Theme; safeT: number; openSide: () => void; ctx: AppCtx; placeholder: string; label: string
+  /** The conversation opened last (recent.ts): its strip sits at the very top, the mirror of weevboss's over a session. */
+  recent?: Session
+  openRecent: (id: string) => void
   /** Its screen is the one in view (no session, no page over it). */
   active: boolean
   /** What next does for the app's « open weevboss's thread » (everything but showing the thread, done here). */
@@ -513,19 +518,23 @@ function BossInner({ snap, stars, theme, safeT, openSide, ctx, placeholder, labe
     if ((e.target as HTMLElement).closest('textarea, input, button, a, .nx-composer')) return
     followSwipe(e, setTop)
   }
+  // With the strip of the conversation opened last, the strip takes the status bar's inset and the sky sits under it.
+  const strip = recent ? STRIP + safeT : 0
+  const skyT = recent ? 0 : safeT
   return (
     <>
-      <div className="nx-top" style={{ height: SKY + safeT, paddingTop: safeT }}>
+      {recent && <RecentStrip snap={snap} s={recent} color={sessionColor(recent.projectId, snap.projects, ctx.colors)} safeT={safeT} open={openRecent} />}
+      <div className="nx-top" style={{ height: SKY + skyT, paddingTop: skyT }}>
         <Sky ids={stars} theme={theme} onTap={openSide} reserve={snap.foryou ? 92 : 0} />
-        <button ref={menu} className="nx-menu" style={{ top: safeT + 4 }} aria-label="Open the side bar" onClick={openSide}>
+        <button ref={menu} className="nx-menu" style={{ top: skyT + 4 }} aria-label="Open the side bar" onClick={openSide}>
           <Icon name="agents" />
         </button>
-        {snap.foryou && <div className="nx-words" style={{ top: safeT }}><TopWords active={top} onPick={setTop} /></div>}
+        {snap.foryou && <div className="nx-words" style={{ top: skyT }}><TopWords active={top} onPick={setTop} /></div>}
       </div>
       {/* Under the menu (docs/next-interaction.md « follow, find, talk aside »): a new side talk, then one small square
           per side talk shrunk out of the way. weevboss's thread only. */}
       {top !== 'foryou' && (
-        <div className="nx-rail" style={{ top: SKY + safeT + 2 }}>
+        <div className="nx-rail" style={{ top: strip + SKY + skyT + 2 }}>
           {talksHere && sideTalks.length < MAX_TALKS && <button className="nx-rail-btn" aria-label={tt.newSide} title={tt.newSide} onClick={() => startTalk()}><Icon name="aside" /></button>}
           <TalkHeads />
         </div>
@@ -549,6 +558,22 @@ function BossInner({ snap, stars, theme, safeT, openSide, ctx, placeholder, labe
     </>
   )
 }
+/** The conversation you opened last, at the top of weevboss's screen: weevboss's strip over a session, mirrored. Its
+ *  repo's colour, its live mark (the green star while it works, the wait mark when it asks), its title; one tap pushes it
+ *  in from the right, like any conversation you open. */
+function RecentStrip({ snap, s, color, safeT, open }: { snap: Snapshot; s: Session; color: string; safeT: number; open: (id: string) => void }) {
+  const t = useT(SR)
+  const title = s.title || t.untitled
+  return (
+    <button className="nx-recent" style={{ '--c': color, height: STRIP + safeT, paddingTop: safeT } as React.CSSProperties}
+      onClick={() => open(s.id)} aria-label={`${t.backTo} ${title}`}>
+      <span className="nx-mark"><Sign snap={snap} s={s} /></span>
+      <span className="nx-row-title">{title}</span>
+      <span className="nx-right nx-chev"><Icon name="chevron" dir="right" /></span>
+    </button>
+  )
+}
+
 /** The two screens slide side by side, the way the words read: For you comes from the right, weevboss from the left. */
 const PANE = {
   enter: (d: number) => ({ x: `${d * 100}%`, opacity: 0.6 }),
@@ -591,6 +616,10 @@ function App() {
     if (session) history.replaceState(null, '', `#s=${session}`)
     else if (location.hash.startsWith('#s=')) history.replaceState(null, '', location.pathname)
   }, [session])
+  // The conversation opened last (recent.ts): whatever really came on screen, in the session layer or as a page.
+  const topPage = pages.at(-1)?.p
+  const openedId = topPage?.kind === 'session' ? topPage.id : session
+  useEffect(() => { if (openedId) noteOpened(openedId) }, [openedId])
   useEffect(() => { if (session && y.get() !== 0) y.set(collapsedY) }, [collapsedY]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const colors = useMemo(() => colorSlots(snap ? [...new Set(snap.projects.map((x) => x.id))] : []), [snap?.projects.map((x) => x.id).join('|')]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -828,7 +857,8 @@ function App() {
       <motion.section className="nx-boss" style={{ y }}>
         <motion.div className="nx-wash" style={{ opacity: wash }} />
         <BossInner snap={snap} stars={stars} theme={theme} safeT={safeT} openSide={() => setSide(true)} ctx={ctx}
-          placeholder={bt.agentPlaceholder} label={bt.agentLabel} reach={reach} active={!session && !pages.length && !side} />
+          placeholder={bt.agentPlaceholder} label={bt.agentLabel} reach={reach} active={!session && !pages.length && !side}
+          recent={lastOpened(snap)} openRecent={(id) => open(id)} />
         <motion.div className="nx-peek" style={{ opacity: peek, height: STRIP + safeT, paddingTop: safeT, pointerEvents: down ? 'none' : 'auto' }}
           onPointerDown={pull}>
           <StripInner working={snap.mainWorking} />

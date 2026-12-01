@@ -167,6 +167,12 @@ once, and the code follows. Behaviour is never flipped back and forth.
 - **weevboss alone moves vertically.** Over a session, weevboss is a strip at the top. A tap or a pull down on the
   strip brings it down over the session, with the session's colour fading through it. The « weevboss » row in the
   side bar does the same.
+- **The conversation you opened last is a strip at the top of weevboss's screen** (2026-12-01): weevboss's strip over a
+  session, mirrored. Same height, its repo's colour, its live mark (the green star while it works, the wait mark when it
+  asks), its title, a chevron pointing where it comes from; the sky sits under it. One tap pushes it in from the right
+  like any conversation. « Opened last » is what really came on screen on this device (the session layer or a session
+  page), never guessed; weevboss and side talks are not sessions, so never there. Archived or gone: the one opened
+  before it. Nothing opened yet: no strip (next/src/recent.ts).
 - **weevboss · for you** slide sideways, the way the words read: For you comes from the right.
 - **One motion for everything**: the app's page spring (`spring` in src/ui/bits.tsx). The directions are written once,
   in `next/src/moves.ts`, and its tests pin them.

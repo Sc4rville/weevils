@@ -12,6 +12,8 @@ export default defineMessages({
     unpin: 'Désépingler',
     // The rows of conversations started with no repo while they work, under weevboss (next/src/main.tsx LooseRows): their label for screen readers.
     looseRows: 'conversations sans dépôt en cours',
+    // The strip at the top of weevboss's screen (next/src/main.tsx RecentStrip): « Revenir à <title> », for screen readers.
+    backTo: 'Revenir à',
   },
   en: {
     untitled: 'Untitled',
@@ -20,5 +22,6 @@ export default defineMessages({
     hideDone: (_n: number) => 'Hide done',
     unpin: 'Unpin',
     looseRows: 'conversations with no repo, at work',
+    backTo: 'Back to',
   },
 })

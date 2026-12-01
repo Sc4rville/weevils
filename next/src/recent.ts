@@ -1,0 +1,31 @@
+// The conversation you opened last, for the band at the top of weevboss's screen (main.tsx RecentStrip): the mirror of
+// weevboss's strip over a session. Kept on this device from what you really opened (a session pushed in from the side
+// bar, weevboss's thread, For you or a page), never guessed: weevboss itself and side talks are never sessions here.
+import type { Session, Snapshot } from '../../shared/api.ts'
+
+const KEY = 'weevils-next-recent'
+/** A few, newest first: when the last one is deleted or archived, the one opened before it takes its place. */
+const KEEP = 6
+
+export function recentIds(): string[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(KEY) ?? '[]') as unknown
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []
+  } catch { return [] }
+}
+
+/** A conversation was just opened: it goes first. */
+export function noteOpened(id: string): void {
+  const ids = recentIds()
+  if (ids[0] === id) return
+  try { localStorage.setItem(KEY, JSON.stringify([id, ...ids.filter((x) => x !== id)].slice(0, KEEP))) } catch { /* no storage */ }
+}
+
+/** The one the band shows: the newest still in the snapshot and not archived; none when nothing was opened yet. */
+export function lastOpened(snap: Pick<Snapshot, 'sessions'>, ids: readonly string[] = recentIds()): Session | undefined {
+  for (const id of ids) {
+    const s = snap.sessions.find((x) => x.id === id)
+    if (s && !s.archived) return s
+  }
+  return undefined
+}

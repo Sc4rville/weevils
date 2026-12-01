@@ -797,3 +797,13 @@ html ::-webkit-scrollbar { display: none; }
 .nx-talk-doing { font-size: .8125rem; opacity: .7; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; min-width: 0; }
 /* A phone's head is narrow: once a talk has its topic, « about … » says it all (the pane is plainly a side talk). */
 .nx-talk.full .nx-talk-title:has(.nx-talk-about) .nx-talk-name { display: none; }
+
+/* The conversation opened last, at the top of weevboss's screen (main.tsx RecentStrip): weevboss's strip over a session,
+   mirrored. Its repo's colour (weevils' own: its gradient's base), the same height, padding and weight as that strip. */
+.nx-recent {
+  flex: none; display: flex; align-items: center; gap: 10px; width: 100%; min-width: 0;
+  padding-left: var(--pad); padding-right: var(--pad); border: 0; text-align: left;
+  background: var(--c); color: var(--ink); font: inherit; cursor: pointer;
+}
+.nx-recent .nx-row-title { font-weight: 800; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nx-recent .nx-mark { width: 26px; flex: none; display: grid; place-items: center; }

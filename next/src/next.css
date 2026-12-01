@@ -699,10 +699,13 @@ a.nx-fx-main { text-decoration: none; }
 /* Find: one slim field at the bottom right of weevboss's thread, right above the box to write in, under the working
    stars' column; the « earlier message » sign at its left. Quiet until used: no label, no frame, no shadow. One slim row
    of its own between the thread and the box, so it never covers a message. */
-.nx-find-row { flex: none; position: relative; height: 34px; }
-/* Each sign sits right over a button of the box below (find.tsx measures where): the magnifier over the microphone, the
-   chevron over the send arrow. Until measured, the two sit at the right edge. */
-.nx-find { position: absolute; inset: 0; }
+/* No row of its own (2026-12-01: « ça prend de l'espace pour rien »): the two signs sit inside the box to write in, in
+   its top right corner, on the line of its first words, each right over a button of the box (find.tsx measures where):
+   the magnifier over the microphone, the chevron over the send arrow. The box keeps its height. While you write, they
+   step aside (the words take the whole line); an open search stays. Until measured, the two sit at the right edge. */
+.nx-find-row { flex: none; position: relative; height: 0; z-index: 2; }
+.nx-find { position: absolute; left: 0; right: 0; top: 10px; height: 34px; transition: opacity .15s; }
+.nx-find-row:has(+ * textarea:not(:placeholder-shown)) .nx-find:not(.on):not(.open) { opacity: 0; pointer-events: none; }
 .nx-find.unplaced { display: flex; justify-content: flex-end; align-items: center; padding-right: 8px; }
 .nx-find.unplaced > * { position: static; }
 .nx-find-sign { position: absolute; top: 0; width: 36px; height: 34px; display: grid; place-items: center; padding: 0; background: none; border: 0; color: var(--ink); opacity: .6; cursor: pointer; transition: opacity .15s; }
@@ -712,11 +715,12 @@ a.nx-fx-main { text-decoration: none; }
 @media (hover: hover) { .nx-find-sign:not(:disabled):hover { opacity: 1; } }
 .nx-find-sign:focus-visible { outline: var(--focus-halo); opacity: 1; }
 .nx-find-field { position: absolute; top: 2px; display: flex; align-items: center; }
-.nx-find input {
-  width: min(200px, 52vw); height: 30px; padding: 0 10px; border: 0; border-radius: 0; font: inherit; font-size: 16px; color: var(--ink);
+/* Open, the field takes the box's first line up to the magnifier (over the words « tell me what to do »). */
+.nx-find-field input { width: 100%; }
+.nx-find.unplaced .nx-find-field input { width: min(200px, 52vw); }
+.nx-find input { height: 30px; padding: 0 10px; border: 0; border-radius: 0; font: inherit; font-size: 1.0625rem; color: var(--ink);
   background: oklch(from var(--agent) calc(l + var(--dl)) calc(c * 1.06) h); outline: none;
 }
-@media (min-width: 760px) { .nx-find input { width: 240px; font-size: 14px; } }
 .nx-find.on input { padding-right: 52px; }
 .nx-find input::placeholder { color: color-mix(in oklab, var(--ink) 50%, transparent); }
 .nx-find input:focus-visible { outline: var(--focus-halo); }

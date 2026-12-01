@@ -1,5 +1,5 @@
 // Find in weevboss's thread and in a side talk (docs/next-interaction.md « follow, find, talk aside »): two small signs
-// right above the box to write in, each one exactly over a button of that box: a magnifier over the microphone, an up
+// inside the box to write in, in its top right corner, each one exactly over a button of that box: a magnifier over the microphone, an up
 // chevron over the send arrow. The chevron steps back through your own messages (a tap: the one before); the magnifier
 // opens a slim field to its left. Matches light up live as you type (the CSS Custom Highlight API: the text itself is
 // never touched), the current one in ink; the chevron, Enter and the arrows step through them, newest first; Escape (or
@@ -71,8 +71,10 @@ function bring(rect: DOMRect, scroller: Element | null) {
 /** The box to write in under the find row (the row is the find bar's parent). */
 const below = (el: HTMLElement) => el.parentElement?.nextElementSibling ?? null
 
+type Placed = { mic: number; send: number; width: number; start: number }
+
 /** Where, in the row, the box below has its microphone and its send arrow (their centres, in px from the row's left). */
-function aboveButtons(row: HTMLElement): { mic: number; send: number; width: number } | null {
+function aboveButtons(row: HTMLElement): Placed | null {
   const box = below(row)
   const send = box?.querySelector('.send')
   if (!box || !send) return null
@@ -82,22 +84,25 @@ function aboveButtons(row: HTMLElement): { mic: number; send: number; width: num
   const mid = (e: Element) => { const b = e.getBoundingClientRect(); return (b.left + b.width / 2 - r.left) / (k || 1) }
   const mic = box.querySelector('.tool-btn[aria-pressed]')
   const s = mid(send)
-  return { send: s, mic: mic ? mid(mic) : s - 44, width: row.offsetWidth }
+  // Where its words start: an open field's words start there too (the field's own inset aside).
+  const words = box.querySelector('textarea, input')
+  const start = words ? (words.getBoundingClientRect().left - r.left) / (k || 1) - 8 : 14
+  return { send: s, mic: mic ? mid(mic) : s - 44, width: row.offsetWidth, start: Math.max(4, start) }
 }
 
-/** The find row, right above a box to write in (the next sibling of its parent). `thread`: what to search; `onActive`: searching or
+/** The find signs, laid over the top of a box to write in (the next sibling of their parent, a row of no height). `thread`: what to search; `onActive`: searching or
  * stepping (weevboss's whole thread is then shown). */
 export function FindBar({ thread, onActive }: { thread: () => HTMLElement | null; onActive?: (on: boolean) => void }) {
   const t = useT(TM)
   const me = useRef({}).current
   const row = useRef<HTMLDivElement>(null)
   const [open, setOpen] = useState(false)
-  const [at2, setAt2] = useState<{ mic: number; send: number; width: number } | null>(null)
+  const [at2, setAt2] = useState<Placed | null>(null)
   // Over the box's own buttons, again whenever the box or the row changes size.
   useLayoutEffect(() => {
     const el = row.current
     if (!el) return
-    const place = () => { const p = aboveButtons(el); setAt2((o) => (p && (!o || o.mic !== p.mic || o.send !== p.send || o.width !== p.width) ? p : o)) }
+    const place = () => { const p = aboveButtons(el); setAt2((o) => (p && (!o || o.mic !== p.mic || o.send !== p.send || o.width !== p.width || o.start !== p.start) ? p : o)) }
     place()
     const ro = new ResizeObserver(place)
     ro.observe(el)
@@ -184,9 +189,9 @@ export function FindBar({ thread, onActive }: { thread: () => HTMLElement | null
   const shownAt = at === null ? n : at + 1
   const pos = (x: number) => ({ left: x - 18 })
   return (
-    <div ref={row} className={`nx-find${searching ? ' on' : ''}${at2 ? '' : ' unplaced'}`} role="search">
+    <div ref={row} className={`nx-find${searching ? ' on' : ''}${open ? ' open' : ''}${at2 ? '' : ' unplaced'}`} role="search">
       {open && (
-        <label className="nx-find-field" style={at2 ? { right: at2.width - at2.mic + 20 } : undefined}>
+        <label className="nx-find-field" style={at2 ? { left: at2.start, right: at2.width - at2.mic + 20 } : undefined}>
           <input ref={input} autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={t.findPh} aria-label={t.find} enterKeyHint="search"
             onBlur={() => { if (!q.trim()) setOpen(false) }}
             onKeyDown={(e) => {

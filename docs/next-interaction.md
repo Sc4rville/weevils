@@ -343,8 +343,9 @@ indicators: a reaction is an indicator, passive, it never asks you anything unle
   wears one emoji per session, side by side, in the message's order; each opens its own peek. One session, or answered
   right in the thread: one emoji, as before. More than three: the third holds the rest. An emoji an agent set by hand
   (`weevils react`) stays the only one.
-- **Find in the thread** (and in each side talk, the same): two small signs in a slim row right above the box to write
-  in, each exactly over one of its buttons (2026-12-01): a **magnifier** over the microphone, a plain **up chevron**
+- **Find in the thread** (and in each side talk, the same): two small signs inside the box to write in, in its top right
+  corner on the line of its first words (no row of their own: the box keeps its height), each exactly over one of its
+  buttons (2026-12-01); while you write they step aside, an open search stays: a **magnifier** over the microphone, a plain **up chevron**
   over the send arrow (no field shown, no bar under the chevron). The magnifier opens a slim field to its left
   (quiet, no frame, no shadow); matches light up live as you type, the current one in ink, with a small count inside
   the field; the chevron, Enter and the arrows step through them, newest first; Escape or the magnifier again clears

@@ -685,6 +685,20 @@ a.nx-fx-main { text-decoration: none; }
   background: oklch(from var(--agent) calc(l + 2 * var(--dl)) calc(c * 1.1) h); box-shadow: 2px 2px 0 oklch(from var(--agent) calc(l - 0.12) c h);
 }
 @media (min-width: 760px) { .nx-boss > .nx-rail { left: 17px; } }
+/* The same entry in a session's head, inline before its model line: the shrunk talks, then the « + » (no row of its
+   own). */
+.session-header-controls:has(.nx-head-talks) { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+.nx-head-talks { display: inline-flex; align-items: center; gap: 4px; flex: none; }
+.session-header-controls .nx-head-btn {
+  min-height: 0; width: 30px; height: 34px; display: grid; place-items: center; padding: 0; flex: none;
+  background: none; color: inherit; border: 0; cursor: pointer; opacity: .82;
+}
+.session-header-controls .nx-head-btn:hover, .session-header-controls .nx-head-btn:focus-visible { opacity: 1; }
+.session-header-controls .nx-head-btn .ic { width: 17px; height: 17px; }
+.session-header-controls .nx-head-btn.nx-shrunk {
+  width: 26px; height: 26px; opacity: 1; font-weight: 800; font-size: 13px;
+  background: oklch(from var(--agent) calc(l + 2 * var(--dl)) calc(c * 1.1) h); box-shadow: 2px 2px 0 oklch(from var(--agent) calc(l - 0.12) c h);
+}
 
 /* Find: one slim field at the bottom right of weevboss's thread, right above the box to write in, under the working
    stars' column; the « earlier message » sign at its left. Quiet until used: no label, no frame, no shadow. One slim row

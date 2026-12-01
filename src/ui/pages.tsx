@@ -166,6 +166,9 @@ function ErrorBand({ text }: { text: string }) {
 /** Set around a session page by the one that holds it (next's page studio, next/src/pages.tsx): what sits with the
  *  thread instead of the app's preview (always shown), and the word of its back button. */
 export const SessionSide = createContext<{ side: ReactNode; kicker: string; slot?: string } | null>(null)
+/** Set by weevils next (next/src/side-talk.tsx SessionTalkControls): its side talks' entry, in the header's row before
+ *  the model line. */
+export const SessionTalkSlot = createContext<ReactNode>(null)
 
 function SessionPage({ id }: { id: string }) {
   const appLang = useLang()
@@ -183,6 +186,7 @@ function SessionPage({ id }: { id: string }) {
   const [preview, setPreview] = usePreviewState(id)
   const [showSettings, setShowSettings] = useState(false)
   const held = useContext(SessionSide)
+  const talkSlot = useContext(SessionTalkSlot)
   /** Whether the header pill shows its phrase whole (not cut with « … » on a narrow screen). */
 
 
@@ -258,9 +262,9 @@ function SessionPage({ id }: { id: string }) {
       title={s.title}
       scrollHeading
       sessionLayout
-      headerControls={<button className="link inline" onClick={() => setShowSettings((v) => !v)} aria-label={t.changeModel} aria-pressed={showSettings} aria-controls="session-settings">
+      headerControls={<>{talkSlot}<button className="link inline" onClick={() => setShowSettings((v) => !v)} aria-label={t.changeModel} aria-pressed={showSettings} aria-controls="session-settings">
             {modelLine(s.settings?.model, s.settings?.effort) || t.model}
-          </button>}
+          </button></>}
       underHeader={showSettings && (
           <div id="session-settings">
           <ModelPicker key={s.id} id={s.id} onPicked={() => setShowSettings(false)} />

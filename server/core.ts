@@ -61,6 +61,7 @@ import { BOSS_DIR, BOSS_MCP, BOSS_MODELS, BOSS_TURNS, BossTurns, modeSections, o
 import { liveDigest, turnWeight } from './boss-live.ts'
 import { aheadCommand, BOSS_WARM, SPARE_MAX_AGE_MS, SPARE_VERSION, spareWaiting, type Spare } from './boss-warm.ts'
 import { SideProc } from './side-proc.ts'
+import { SideNotes, claudeForkArgs, codexForkArgs, doingOf, runCodexFork, sessionBrief, sessionFoldPrompt } from './session-talks.ts'
 import { commitChanges, LandedCache } from './ledger-evidence.ts'
 
 /** What a Claude Code session can switch to from the app's header (one tap, applied before its next turn). */
@@ -448,6 +449,18 @@ export class Weevils {
     topic: async (talk) => (needsTopic(talk) ? nextTopic(talk, path.join(DATA_DIR, 'side-talk-topics')) : null),
     changed: () => this.bump(),
   }) : null
+  /** Side talks beside a session (server/session-talks.ts): a read-only fork of its agent answers; on every machine,
+   *  for its own sessions (the main one forwards the others'). */
+  sessionTalks = new SideTalks(DATA_DIR, {
+    brief: (talk, text) => sessionBrief(talk, text, this.store.get(this.resolveId(talk.session ?? ''))?.title),
+    fork: (talk, brief, _id, hooks) => this.runSessionFork(talk, brief, hooks),
+    fold: async (talk) => ({ summary: (await haiku(sessionFoldPrompt(talk, this.store.get(this.resolveId(talk.session ?? ''))?.title), 90_000)).trim(), decisions: [], requests: [] }),
+    record: (talk, f) => { if (talk.session && f.summary) this.sideNotes.add({ session: talk.session, talk: talk.id, at: talk.closedAt ?? Date.now(), text: f.summary, ...(talk.topic ? { topic: talk.topic } : {}) }) },
+    topic: async (talk) => (needsTopic(talk) ? nextTopic(talk, path.join(DATA_DIR, 'side-talk-topics')) : null),
+    changed: () => this.bump(),
+  }, 'session-side-talks.json')
+  /** What closed session side talks leave in their session's thread, one line each. */
+  readonly sideNotes = new SideNotes(path.join(DATA_DIR, 'side-notes.json'), () => this.bump())
   private lastWakeScan = 0
   private wakeups = this.loadWakeups()
   private loadWakeups() {
@@ -1641,10 +1654,10 @@ export class Weevils {
       version: this.version,
       now,
       machines: [...new Map([
-        { ...MACHINE, online: true, claude: this.claude },
+        { ...MACHINE, online: true, claude: this.claude, talks: true },
         // Une machine distante : seulement ce qui se calcule (nom, en ligne, son Claude Code), jamais sa description.
         // A leftover entry that never answered (Remote.ghost) is not a machine: never listed, never « offline ».
-        ...this.remotes.filter((r) => r.snap?.machines[0]?.id !== MACHINE.id && !r.ghost?.()).map((r) => ({ id: r.snap?.machines[0]?.id ?? r.id, name: r.snap?.machines[0]?.name ?? r.id, online: r.online, ...(r.online || !r.away ? {} : { away: r.away() }), ...(r.online && r.snap?.machines[0]?.claude ? { claude: r.snap.machines[0].claude } : {}) })),
+        ...this.remotes.filter((r) => r.snap?.machines[0]?.id !== MACHINE.id && !r.ghost?.()).map((r) => ({ id: r.snap?.machines[0]?.id ?? r.id, name: r.snap?.machines[0]?.name ?? r.id, online: r.online, ...(r.online || !r.away ? {} : { away: r.away() }), ...(r.online && r.snap?.machines[0]?.claude ? { claude: r.snap.machines[0].claude } : {}), ...(r.online && r.snap?.sessionTalks !== undefined ? { talks: true } : {}) })),
       ].map((m) => [m.id, { ...m, name: this.factory.names[m.id] || m.name, ...(this.factory.machinesOff.includes(m.id) ? { off: true } : {}) }])).values()],
       projects: this.withConversationProjects(this.projects(sessions, remote.flatMap((r) => r.snap!.projects)), now),
       sessions,
@@ -1656,6 +1669,7 @@ export class Weevils {
       mainWorking: this.orchestratorWorking(now),
       ...(this.mainDraft ? { mainDraft: this.mainDraft.text } : {}),
       ...(this.sideTalks ? { sideTalks: this.sideTalks.view() } : {}),
+      sessionTalks: [...this.sessionTalks.view(), ...remote.flatMap((r) => r.snap!.sessionTalks ?? [])],
       mainSettings: this.orchestratorSettings(),
       mainHasScreen: !!this.orchestratorPane(),
       ...this.mainQuestion(),
@@ -2105,7 +2119,7 @@ export class Weevils {
     const session = this.snapshot().sessions.find((s) => s.id === real && s.machineId === MACHINE.id)
     if (!session) return undefined
     const t = this.store.get(real)
-    return { session, messages: withSessionReactions(this.says.attach(t?.messages ?? []), { status: session?.status, explicit: this.reactions }) }
+    return { session, messages: this.sideNotes.attach(session.id, withSessionReactions(this.says.attach(t?.messages ?? []), { status: session?.status, explicit: this.reactions })) }
   }
 
   /** Détail d'un sous-agent, d'une étape de workflow ou d'une commande d'arrière-plan : ses derniers pas (lus par la fin). */
@@ -3472,6 +3486,47 @@ export class Weevils {
     } finally {
       void this.keepSideSpare()
     }
+  }
+
+  /** A side talk opened beside a session: here for this machine's sessions, on its machine for another's. */
+  async sessionTalkNew(session: string, o: { quote?: string; where?: string }): Promise<{ id: string }> {
+    const remote = this.remoteFor(session)
+    if (remote) return remote.call<{ id: string }>('POST', '/api/side-talks', { ...o, session })
+    const real = this.resolveId(session)
+    const s = this.snapshot().sessions.find((x) => x.id === real && x.machineId === MACHINE.id)
+    if (!s) throw new Error(tr(M).sessionNotFound)
+    // Kept under the id the app knows the session by (a thread's row id stays its id when its engine changes).
+    return { id: this.sessionTalks.create({ ...o, session }).id }
+  }
+
+  /** A message to a side talk, or its closing: weevboss's, this machine's session talks, or the machine that runs it. */
+  async sideTalkAct(id: string, what: 'say' | 'close', text: string): Promise<void> {
+    const local = this.sideTalks?.get(id) ? this.sideTalks : this.sessionTalks.get(id) ? this.sessionTalks : null
+    if (local) {
+      if (what === 'say') local.say(id, text)
+      else void local.close(id)
+      return
+    }
+    const remote = this.remotes.find((r) => r.online && r.snap?.sessionTalks?.some((x) => x.id === id))
+    if (!remote) throw new Error('no such side talk') // i18n-ignore
+    await remote.call('POST', `/api/side-talks/${encodeURIComponent(id)}/${what}`, what === 'say' ? { text } : {})
+  }
+
+  /** One answer of a session's side talk: a fork of that session's agent, read-only, in its own folder, nothing kept
+   *  (server/session-talks.ts). Claude streams its words as they come; Codex hands each message whole. */
+  private async runSessionFork(talk: SideTalk, brief: string, hooks?: ForkHooks) {
+    const real = this.resolveId(talk.session ?? '')
+    const s = this.snapshot().sessions.find((x) => x.id === real && x.machineId === MACHINE.id)
+    if (!s) throw new Error(tr(M).sessionNotFound)
+    const acc = s.tool === 'claude' && accounts()?.on() ? accounts()!.spawnEnv() : {}
+    const env: NodeJS.ProcessEnv = { ...process.env, ...(await sessionPath(s.cwd)), WEEVILS_FROM: s.tool }
+    for (const [k, v] of Object.entries(acc)) { if (v === null) delete env[k]; else env[k] = v }
+    console.log(`[side talk] ${talk.id.slice(0, 8)} · fork of ${s.tool} ${real.slice(0, 8)}`)
+    if (s.tool === 'codex') return runCodexFork({ args: codexForkArgs({ session: real, model: s.settings?.model }), cwd: s.cwd, env, prompt: brief, hooks })
+    if (!claudeLogged()) throw new Error(providerUnavailable('claude'))
+    const [bin, ...args] = claudeForkArgs({ session: real, model: s.settings?.model, effort: s.settings?.effort })
+    const proc = new SideProc({ id: crypto.randomUUID(), key: '', bin, args, cwd: s.cwd, env })
+    return proc.run(brief, { ...(hooks ? { draft: hooks.draft, tool: (n: string, i: Record<string, unknown>) => hooks.doing?.(doingOf(n, i)) } : {}) })
   }
 
   /** A closed side talk, read once by the short summarizer: what it settled. */

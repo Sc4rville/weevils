@@ -384,6 +384,22 @@ indicators: a reaction is an indicator, passive, it never asks you anything unle
   that runs no side talks (an older server) offers none rather than one that fails. The explain bar keeps its quick
   model. Measured on the live view (2026-11-30, Opus, high effort): 12 to 20 s and about $0.40 to $0.60 a message,
   the shared view read from the cache, most of the price being the message's own context and its lookups.
+- **A side talk beside a session** (2026-12-01, server/session-talks.ts): the same talks, panes, box, « about … » and
+  close, beside any Claude Code or Codex conversation. Its entry sits in the session's head, inline before the model
+  line: the speech bubble with a « + », and the shrunk talks' squares beside it (no row of their own). The thread in
+  front owns the talks on screen: a session shows its own, weevboss its own, never another's; on a computer the panes
+  wear the session's colour. Each message forks that conversation as it is at that moment (Claude Code `--resume
+  --fork-session --no-session-persistence`, `codex exec fork --ephemeral`): the side talk knows everything the session
+  knows, its latest steps included, while the main turn keeps running untouched (nothing queued behind it, nothing
+  written in its transcript, no conversation of its own left behind). The talk so far rides in the message. **Read-only
+  by default**: the fork works in the session's own folder while the main turn may be writing there, so it reads,
+  searches, runs read-only commands and explains, and every change is refused (Claude: a PreToolUse hook,
+  server/side-guard.mjs, so its tools and prompt stay the session's and its long prefix comes from the session's
+  prompt cache; Codex: its own read-only sandbox). A change the person wants, the fork words it; they send it to the
+  conversation. Closed, a talk leaves one quiet line in the session's thread (« side talk · topic » and one sentence,
+  written by the quick model), never a message to the agent. Another machine's session: its talk runs there, the
+  main machine forwards it. Measured 2026-12-01 on a 190 k-token Opus session mid-turn: first words in about 7 s,
+  three tool calls, $0.25, 780 k tokens read from the cache.
 - **Discuss** is a word of the explain bar: select any text, « discuss », and a side talk opens with that text quoted on
   top (Medium's respond). In next it takes the place of « ask »: a question about a selection is a side talk's first
   message, so the bar keeps three words (explain, discuss, copy).

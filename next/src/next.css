@@ -694,8 +694,11 @@ a.nx-fx-main { text-decoration: none; }
    the magnifier over the microphone, the chevron over the send arrow. The box keeps its height. While you write, they
    step aside (the words take the whole line); an open search stays. Until measured, the two sit at the right edge. */
 .nx-find-row { flex: none; position: relative; height: 0; z-index: 2; }
-.nx-find { position: absolute; left: 0; right: 0; top: 10px; height: 34px; transition: opacity .15s; }
-.nx-find-row:has(+ * textarea:not(:placeholder-shown)) .nx-find:not(.on):not(.open) { opacity: 0; pointer-events: none; }
+.nx-find { position: absolute; left: 0; right: 0; top: 10px; height: 34px; pointer-events: none; }
+/* The layer lies over the box's first line: only its signs and its field take a tap, the rest goes to the box under it. */
+.nx-find > * { pointer-events: auto; }
+/* The signs stay put whatever you write: the box's words keep clear of them (the room measured by the find row). */
+.nx-find-row + :is(.nx-composer, .nx-talk-field) .composer textarea { padding-right: var(--find-room, 2px); }
 .nx-find.unplaced { display: flex; justify-content: flex-end; align-items: center; padding-right: 8px; }
 .nx-find.unplaced > * { position: static; }
 .nx-find-sign { position: absolute; top: 0; width: 36px; height: 34px; display: grid; place-items: center; padding: 0; background: none; border: 0; color: var(--ink); opacity: .6; cursor: pointer; transition: opacity .15s; }

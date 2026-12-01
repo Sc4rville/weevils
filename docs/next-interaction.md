@@ -351,7 +351,7 @@ indicators: a reaction is an indicator, passive, it never asks you anything unle
   (`weevils react`) stays the only one.
 - **Find in the thread** (and in each side talk, the same): two small signs inside the box to write in, in its top right
   corner on the line of its first words (no row of their own: the box keeps its height), each exactly over one of its
-  buttons (2026-12-01); while you write they step aside, an open search stays: a **magnifier** over the microphone, a plain **up chevron**
+  buttons (2026-12-01); they never hide, the words you write wrap before them and a tap elsewhere on that line still goes to the box: a **magnifier** over the microphone, a plain **up chevron**
   over the send arrow (no field shown, no bar under the chevron). The magnifier opens a slim field to its left
   (quiet, no frame, no shadow); matches light up live as you type, the current one in ink, with a small count inside
   the field; the chevron, Enter and the arrows step through them, newest first; Escape or the magnifier again clears

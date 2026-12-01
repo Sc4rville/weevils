@@ -1670,6 +1670,7 @@ export class Weevils {
       mainWorking: this.orchestratorWorking(now),
       ...(this.mainDraft ? { mainDraft: this.mainDraft.text } : {}),
       ...(this.sideTalks ? { sideTalks: this.sideTalks.view() } : {}),
+      stops: true,
       sessionTalks: [...this.sessionTalks.view(), ...remote.flatMap((r) => r.snap!.sessionTalks ?? [])],
       mainSettings: this.orchestratorSettings(),
       mainHasScreen: !!this.orchestratorPane(),
@@ -2424,6 +2425,15 @@ export class Weevils {
     return this.sendMain(withFiles(text, saveInbox(INBOX_DIR, files)), undefined, origin)
   }
 
+  /** The stop sign in weevboss's box: its turn under way stops the way Escape stops it (key(…, 'esc')): a turn's
+   *  process ends, its words so far stay in the thread; Codex answering in the relay gets its Escape. False: nothing runs. */
+  async stopMain(): Promise<boolean> {
+    const pane = this.orchestratorPane()
+    if (!pane) return false
+    await this.key(pane.sessionId ?? pane.name, 'esc')
+    return true
+  }
+
   async key(id: string, key: string) {
     const remote = this.remoteFor(id)
     if (remote) {
@@ -3050,6 +3060,8 @@ export class Weevils {
     }
     const t = this.orchestratorId ? this.store.get(this.orchestratorId) : undefined
     if (!t) return false
+    // In turns, a turn whose process is gone (stopped, or done) is not working, whatever its last hook said.
+    if (this.bossTurns && this.bossTurns.isTurn(t.id) && !this.paneFor(t.id)) return false
     const hook = this.hooks.get(t.id)
     if (hook && hook.at >= t.lastActivityAt - 2000 && ['UserPromptSubmit', 'PostToolUse'].includes(hook.event)) return true
     if (hook?.event === 'Stop' && hook.at >= t.lastActivityAt - 2000) return false
@@ -3481,6 +3493,7 @@ export class Weevils {
       const args = f.liveEffort ? f.args.map((a, i) => (f.args[i - 1] === '--effort' ? f.liveEffort! : a)) : f.args
       proc = new SideProc({ id, key: '', ...(await this.sideLaunch(args, id)) })
     }
+    hooks?.stoppable?.(() => proc.kill())
     console.log(`[side talk] ${talk.id.slice(0, 8)} · tour ${proc.id.slice(0, 8)} · vue ${f.stableTokens} tokens · ${weight} · ${start}`)
     try {
       return await proc.run(f.prompt, { ...(proc === spare && f.liveEffort ? { effort: f.liveEffort } : {}), ...(hooks ? { draft: hooks.draft } : {}) })
@@ -3501,10 +3514,11 @@ export class Weevils {
   }
 
   /** A message to a side talk, or its closing: weevboss's, this machine's session talks, or the machine that runs it. */
-  async sideTalkAct(id: string, what: 'say' | 'close', text: string): Promise<void> {
+  async sideTalkAct(id: string, what: 'say' | 'close' | 'stop', text: string): Promise<void> {
     const local = this.sideTalks?.get(id) ? this.sideTalks : this.sessionTalks.get(id) ? this.sessionTalks : null
     if (local) {
       if (what === 'say') local.say(id, text)
+      else if (what === 'stop') local.stop(id)
       else void local.close(id)
       return
     }
@@ -3527,6 +3541,7 @@ export class Weevils {
     if (!claudeLogged()) throw new Error(providerUnavailable('claude'))
     const [bin, ...args] = claudeForkArgs({ session: real, model: s.settings?.model, effort: s.settings?.effort })
     const proc = new SideProc({ id: crypto.randomUUID(), key: '', bin, args, cwd: s.cwd, env })
+    hooks?.stoppable?.(() => proc.kill())
     return proc.run(brief, { ...(hooks ? { draft: hooks.draft, tool: (n: string, i: Record<string, unknown>) => hooks.doing?.(doingOf(n, i)) } : {}) })
   }
 

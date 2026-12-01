@@ -33,6 +33,7 @@ export default defineMessages({
     drop: 'fermer cette discussion',
     you: 'toi',
     failed: 'pas de réponse, réessaie',
+    stopped: 'arrêté',
     send: 'envoyer',
   },
   en: {
@@ -65,6 +66,7 @@ export default defineMessages({
     drop: 'close this side talk',
     you: 'you',
     failed: 'no answer, try again',
+    stopped: 'stopped',
     send: 'send',
   },
 })

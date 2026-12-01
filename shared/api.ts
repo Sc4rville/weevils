@@ -605,6 +605,8 @@ export interface Snapshot {
   mainDraft?: string
   /** weevboss's side talks under way (server/side-talks.ts): each one is weevboss again, beside the main thread. */
   sideTalks?: SideTalkView[]
+  /** This server stops weevboss's turn and a side talk's answer on demand (the stop sign; older servers: sessions only). */
+  stops?: true
   /** Side talks beside a session (server/session-talks.ts): a read-only fork of that session's agent, each with its
    *  `session`. Present (maybe empty) when this weevils runs them; the other machines' come merged in. */
   sessionTalks?: SideTalkView[]
@@ -721,7 +723,7 @@ export interface SideTalkView {
   at: number
   /** Shown (true) or shrunk out of the way (false); the same on every device. */
   open: boolean
-  turns: { who: 'you' | 'boss'; text: string; at: number; kind?: 'failed' }[]
+  turns: { who: 'you' | 'boss'; text: string; at: number; kind?: 'failed' | 'stopped' }[]
   /** Beside this session (its fork answers), not beside weevboss's thread. */
   session?: string
   working?: boolean

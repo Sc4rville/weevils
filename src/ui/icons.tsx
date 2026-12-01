@@ -26,6 +26,8 @@ const PATHS = {
   /** Back up to your earlier message (the find row's sign). */
   earlier: 'M5 15l7-7 7 7',
   minus: 'M4 12h16',
+  /** Stop the agent's turn under way (the box's stop sign, left of the mic). */
+  stop: 'M6 6h12v12H6z',
   close: 'M5 5l14 14M19 5L5 19',
   star: 'M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9',
   idle: 'M5 19h14',

@@ -85,6 +85,11 @@ export function PreviewChat({ viewerId, projectId, sessionId, repo, frame }: {
     await deliverFeedback(viewerId, frozen, t.noTarget)
     saved.current = null
   }
+  // The agent this chat last wrote to, while it works: the stop sign beside the mic interrupts it.
+  const watched = watch?.target.sessionId ? snap.sessions.find((x) => x.id === watch.target.sessionId) : undefined
+  const stopWatched = !watch ? undefined
+    : watched ? (watched.status === 'working' && watched.controllable ? () => api.key(watched.id, 'esc').then(() => undefined) : undefined)
+    : snap.mainWorking && snap.stops ? () => api.mainStop().then(() => undefined) : undefined
   return <section ref={panel} className="preview-chat">
     {!!shown.length && <div ref={transcript} className="preview-chat-messages session-thread" onScroll={e => { const el = e.currentTarget; following.current = el.scrollHeight - el.scrollTop - el.clientHeight < 64 }}>
       <Messages session messages={shown} author={watch?.target.sessionId ? author : 'weevboss'} />
@@ -92,6 +97,7 @@ export function PreviewChat({ viewerId, projectId, sessionId, repo, frame }: {
     {watch && <OutboxStatus scope={watch.target.sessionId ? `/api/sessions/${encodeURIComponent(watch.target.sessionId)}/` : '/api/main'} />}
     {error && <div className="in meta" role="alert">{error}</div>}
     {sourceIssue && <div className="in meta" role="status">{sourceIssue}</div>}
-    <Composer draftKey={`preview:${sessionId ?? viewerId}`} placeholder={t.message} label={t.message} onSend={send} disabled={!ready || !!sourceIssue} sayErrors />
+    <Composer draftKey={`preview:${sessionId ?? viewerId}`} placeholder={t.message} label={t.message} onSend={send} disabled={!ready || !!sourceIssue} sayErrors
+      onStop={stopWatched} />
   </section>
 }

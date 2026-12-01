@@ -69,6 +69,9 @@ body { overflow: hidden; }
 :is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer .tool-btn[aria-pressed] { margin-left: auto; }
 :is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer .send { margin-left: auto; }
 :is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer .tool-btn[aria-pressed] ~ .send { margin-left: 0; }
+/* The stop sign, only while the agent works, sits right left of the mic (or of the send arrow with no mic): it takes the push to the right. */
+:is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer .stop-turn { margin-left: auto; }
+:is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer .stop-turn ~ :is(.tool-btn[aria-pressed], .send) { margin-left: 0; }
 :is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .attach-line { padding: 8px 14px 0; }
 /* A secret's field: its label, the provider's page that creates it, and the step, apart (the composer's tight gap glued them). */
 :is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .setup-form > .attach-line { gap: 4px 16px; }
@@ -813,7 +816,7 @@ a.nx-fx-main { text-decoration: none; }
 .nx-talk-turn .who { display: block; font-size: 13px; font-weight: 700; margin-bottom: 1px; }
 .nx-talk-turn p { margin: 0; white-space: pre-wrap; }
 .nx-talk-turn.you { align-self: stretch; padding: 8px 12px; margin-inline: -12px; background: oklch(from var(--c) calc(l + var(--dl) * 0.8) calc(c * 1.06) h); }
-.nx-talk-turn.forwarded p, .nx-talk-turn.failed p { font-style: italic; opacity: .85; }
+.nx-talk-turn.forwarded p, .nx-talk-turn.failed p, .nx-talk-turn .nx-talk-stopped { font-style: italic; opacity: .85; }
 .nx-talk-hand { margin: 2px 0 0; font-size: .9rem; opacity: .9; }
 .nx-talk-hand .living { display: inline; background-color: transparent; border: 0; padding: 0; font: inherit; font-weight: 800; cursor: pointer; }
 /* The box to write in is the thread's own composer (2026-11-30, « micro photo tout le tralala »): same component, same

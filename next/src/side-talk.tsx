@@ -18,7 +18,7 @@ import { TILE, isWide, roomFor, talkWidth, tile, useWide, useWindowSize, type Ti
 import { Icon } from '../../src/ui/icons.tsx'
 import { useApp } from '../../src/ui/app-context.tsx'
 import { projectColor } from '../../src/ui/project-color.ts'
-import { MAX_TALKS, closeTalk, markSeen, say, setRoom, showTalk as show, startTalk, talkTitle, useSideTalksHere, useTalkOwner, useTalks, type Talk } from './side-talk-data.ts'
+import { MAX_TALKS, closeTalk, markSeen, say, setRoom, stopTalk, showTalk as show, startTalk, talkTitle, useSideTalksHere, useTalkOwner, useTalks, type Talk } from './side-talk-data.ts'
 
 export { MAX_TALKS, setTalkOwner, startTalk, talkTitle, useSideTalksHere, useTalks, type Talk, type Turn } from './side-talk-data.ts'
 
@@ -275,6 +275,7 @@ function TalkPanel({ talk, wide, shade, tile: at, way, style }: {
           <div key={i} className={`nx-talk-turn ${x.who}${x.kind ? ` ${x.kind}` : ''}`}>
             <span className="who">{x.who === 'you' ? t.you : who}</span>
             {x.kind === 'failed' ? <p>{t.failed}</p> : x.who === 'boss' ? <Prose text={x.text} /> : <YourTurn text={x.text} />}
+            {x.kind === 'stopped' && <p className="nx-talk-stopped">{t.stopped}</p>}
           </div>
         ))}
         {/* Its answer as it is written (the server streams it), then the answer itself takes its place. */}
@@ -288,7 +289,8 @@ function TalkPanel({ talk, wide, shade, tile: at, way, style }: {
       <div className="nx-talk-field" onKeyDown={(e) => { if (e.key === 'Escape') showTalk(talk.id, false) }}>
         <Composer multiline voice anyFile sayErrors autoFocus={fresh} draftKey={`side:${talk.id}`} placeholder={talk.session ? t.sideSessionPh : t.sidePh} label={talk.session ? t.sideSessionPh : t.sidePh}
           captureTo={talk.session ? { to: talk.session, feedback: false } : { to: 'weevboss', feedback: true }}
-          onSend={(text) => say(talk.id, text)} onAttach={(text, files) => say(talk.id, text, files)} />
+          onSend={(text) => say(talk.id, text)} onAttach={(text, files) => say(talk.id, text, files)}
+          onStop={waiting && snap.stops && !talk.id.startsWith('draft-') ? () => stopTalk(talk.id) : undefined} />
       </div>
     </motion.section>
   )

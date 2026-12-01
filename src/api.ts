@@ -243,6 +243,10 @@ export const api = {
   sideTalkNew: (body: { quote?: string; where?: string; session?: string }) => call<{ id: string }>('POST', '/api/side-talks', body),
   sideTalkSay: (id: string, text: string, files?: { name: string; type: string; data: string }[]) => call<{ ok: true }>('POST', `/api/side-talks/${encodeURIComponent(id)}/say`, { text, ...(files?.length ? { files } : {}) }),
   sideTalkClose: (id: string) => call<{ ok: true }>('POST', `/api/side-talks/${encodeURIComponent(id)}/close`, {}),
+  /** Stops the answer under way in a side talk (its process ends; its words so far stay, marked stopped). */
+  sideTalkStop: (id: string) => call<{ ok: true }>('POST', `/api/side-talks/${encodeURIComponent(id)}/stop`, {}),
+  /** Stops weevboss's turn under way (the same as Escape in its terminal). */
+  mainStop: () => call<{ ok: true; stopped: boolean }>('POST', '/api/main/stop', {}),
   infra: (machine: string) => call<InfraDetail>('GET', `/api/infra?machine=${enc(machine)}`),
   /** A fresh one-time line that plugs a machine of yours back in, pasted on it (server/your-factory.ts). */
   rejoin: (machine: string) => call<{ line: string }>('POST', '/api/factory/rejoin', { machine }),

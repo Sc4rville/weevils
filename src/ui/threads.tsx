@@ -147,7 +147,8 @@ export function ThreadPage({ id, session }: { id: string; session?: Session }) {
       foot={
         <>
           <FootError text={err} />
-          <Composer draftKey={`thread:${id}`} placeholder={t.write} label={t.composerLabel(view?.title ?? '')} onSend={send} voice />
+          <Composer draftKey={`thread:${id}`} placeholder={t.write} label={t.composerLabel(view?.title ?? '')} onSend={send} voice
+            onStop={live?.status === 'working' && live.controllable ? () => api.key(live.id, 'esc').then(() => undefined) : undefined} />
         </>
       }
     >

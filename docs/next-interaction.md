@@ -353,6 +353,13 @@ indicators: a reaction is an indicator, passive, it never asks you anything unle
   wears one emoji per session, side by side, in the message's order; each opens its own peek. One session, or answered
   right in the thread: one emoji, as before. More than three: the third holds the rest. An emoji an agent set by hand
   (`weevils react`) stays the only one.
+- **Stop** (every box to write in: weevboss's thread, a session, a side talk, a thread, a preview's chat; 2026-12-01): while
+  that conversation's agent is working, and only then, a small stop sign sits right left of the mic, the mic's size, in
+  the row of buttons already there (no row of its own). A tap interrupts the turn through the runtime's own interrupt,
+  never a message: a session gets its Escape (Claude Code's interrupt, or the pump's for a structured one), weevboss's
+  turn process ends (its words so far stay), a side talk's answer process is killed and the talk keeps its words so
+  far marked « stopped ». The sign leaves once the agent is seen stopped; still working 8 s later, it takes a tap again.
+  An older server (no `stops` in its snapshot) shows it for sessions only.
 - **Find in the thread** (and in each side talk, the same): two small signs inside the box to write in, in its top right
   corner on the line of its first words (no row of their own: the box keeps its height), each exactly over one of its
   buttons (2026-12-01); they never hide, the words you write wrap before them and a tap elsewhere on that line still goes to the box: a **magnifier** over the microphone, a plain **up chevron**

@@ -392,6 +392,7 @@ export function Composer({
   draftKey,
   captureTo,
   autoFocus = false,
+  onStop,
 }: {
   placeholder: string
   label: string
@@ -425,6 +426,9 @@ export function Composer({
   captureTo?: CaptureTo
   /** Ready to write as soon as it shows (a new conversation opened by its « + »). */
   autoFocus?: boolean
+  /** Given only while this conversation's agent is working: a small stop sign left of the mic interrupts its turn
+   *  (the runtime's own interrupt, never a message). */
+  onStop?: () => void | Promise<void>
 }) {
   const t = useT(M)
   const tc = useT(CM)
@@ -471,6 +475,9 @@ export function Composer({
   useEffect(() => { if (autoFocus) field.current?.focus({ preventScroll: true }) }, [autoFocus])
   const [busy, setBusy] = useState(false)
   const [files, setFiles] = useState<Attachment[]>([])
+  // One tap stops once: the sign waits for the agent to be seen stopped (the caller then takes it away).
+  const [stopping, setStopping] = useState(false)
+  useEffect(() => { if (!onStop) setStopping(false) }, [onStop])
   const rec = useDictation()
   const [err, setErr] = useState<string | null>(null)
   const picker = useRef<HTMLInputElement>(null)
@@ -707,6 +714,16 @@ export function Composer({
               </button>
             )}
           </>
+        )}
+        {onStop && (
+          <button type="button" className="tool-btn stop-turn" disabled={stopping} aria-label={t.stopTurn} title={t.stopTurn}
+            onClick={() => {
+              setStopping(true)
+              // Still working 8 s later: the sign takes a tap again.
+              void Promise.resolve(onStop()).then(() => setTimeout(() => setStopping(false), 8000), (e: Error) => { setStopping(false); setErr(e.message) })
+            }}>
+            <Icon name="stop" />
+          </button>
         )}
         {canVoice && !disabled && (
           <button type="button" className={`tool-btn ${rec === 'on' ? 'rec' : ''}`} onClick={() => void toggleRec()} aria-label={rec === 'on' ? t.stopDictation : t.dictate} aria-pressed={rec === 'on'}>

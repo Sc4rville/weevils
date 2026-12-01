@@ -13,7 +13,7 @@ import type { Attachment } from '../../src/ui/bits.tsx'
 import { userCaption } from '../../src/ui/format.ts'
 import { Ctx } from '../../src/ui/app-context.tsx'
 
-export interface Turn { who: 'you' | 'boss'; text: string; at: number; kind?: 'failed' }
+export interface Turn { who: 'you' | 'boss'; text: string; at: number; kind?: 'failed' | 'stopped' }
 export interface Talk {
   id: string
   /** Beside this session; absent: beside weevboss's thread. */
@@ -190,6 +190,11 @@ export function say(id: string, text: string, files?: Attachment[]) {
   if (files?.length) early.set(turn, files)
   set({ pending: { ...local.pending, [id]: [...(local.pending[id] ?? []), turn] } })
   if (!id.startsWith('draft-')) void send(id, turn)
+}
+
+/** The answer under way stops (its process ends on the server; its words so far stay, marked stopped). */
+export function stopTalk(id: string) {
+  return api.sideTalkStop(id).then(() => undefined)
 }
 
 /** Closed: it leaves at once here, and folds back into weevboss's main thread on the server. */

@@ -1327,6 +1327,11 @@ const routes: [string, RegExp, Handler][] = [
     const body = await readBody(req)
     json(res, 200, await w.command(decodeURIComponent(id), String(body.command ?? '')))
   }],
+  // The stop sign in weevboss's box: its turn under way stops (Escape, as in a session). Only the person stops it.
+  ['POST', /^\/api\/main\/stop$/, async (req, res) => {
+    if (!door.speaksForUser(req)) return json(res, 403, { error: tr(M).bossUserOnly })
+    json(res, 200, { ok: true, stopped: await w.stopMain() })
+  }],
   ['POST', /^\/api\/main\/command$/, async (req, res) => {
     const body = await readBody(req)
     json(res, 200, await w.commandMain(String(body.command ?? '')))
@@ -1456,14 +1461,14 @@ const routes: [string, RegExp, Handler][] = [
     if (!w.sideTalks) return json(res, 409, { error: 'no side talks here' }) // i18n-ignore : the app shows none then
     json(res, 200, { id: w.sideTalks.create(o).id })
   }],
-  ['POST', /^\/api\/side-talks\/([^/]+)\/(say|close)$/, async (req, res, _u, [id, what]) => {
+  ['POST', /^\/api\/side-talks\/([^/]+)\/(say|close|stop)$/, async (req, res, _u, [id, what]) => {
     if (!door.speaksForUser(req) && !fromMainMachine(req)) return json(res, 403, { error: tr(M).bossUserOnly })
     const b = await readBody(req, what === 'say' ? 48 << 20 : 1 << 20)
     const tid = decodeURIComponent(id)
     try {
       // Photos and files ride along the way they do to the main thread (saved in the inbox, their paths in the text).
       const files = what === 'say' && Array.isArray(b.files) ? b.files.filter((f: any) => typeof f?.data === 'string').map((f: any) => ({ name: String(f.name ?? ''), type: String(f.type ?? ''), data: String(f.data) })) : []
-      await w.sideTalkAct(tid, what as 'say' | 'close', what === 'say' ? w.withInbox(String(b.text ?? ''), files) : '')
+      await w.sideTalkAct(tid, what as 'say' | 'close' | 'stop', what === 'say' ? w.withInbox(String(b.text ?? ''), files) : '')
       json(res, 200, { ok: true })
     } catch (e) {
       json(res, 409, { error: (e as Error).message })

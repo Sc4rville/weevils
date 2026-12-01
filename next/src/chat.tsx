@@ -39,7 +39,7 @@ function bossChips(main: Message[]) {
 }
 
 
-export function Chat({ id, messages: thread, working: busy, draft, author, placeholder, label, empty, loading, send, everything = false }: {
+export function Chat({ id, messages: thread, working: busy, draft, author, placeholder, label, empty, loading, send, everything = false, stoppable = true }: {
   id: string | null
   messages: Message[] | null
   working: boolean
@@ -53,6 +53,8 @@ export function Chat({ id, messages: thread, working: busy, draft, author, place
   send: (text: string, files?: Attachment[]) => Promise<unknown>
   /** Every message, never the window of recent ones (a search in the thread is open). */
   everything?: boolean
+  /** Its server can stop the turn under way (false: an older weevilsd, no stop sign). */
+  stoppable?: boolean
 }) {
   const scroll = useRef<HTMLDivElement>(null)
   // The first run is this conversation and nothing else, as in the app (setup.tsx): a new install lands here (weevboss's
@@ -157,7 +159,8 @@ export function Chat({ id, messages: thread, working: busy, draft, author, place
         {flow && id === null && !remarking ? <SetupComposer /> : (
         <AppComposer multiline voice anyFile={id === null} sayErrors draftKey={remarking ? 'lab:remark' : `session:${id ?? '__main'}`} placeholder={remarking ? lt.remark : placeholder} label={remarking ? lt.remark : label}
           captureTo={{ to: id ?? 'weevboss', feedback: id === null }}
-          onSend={(text) => submit(text).then(() => undefined)} onAttach={(text, files) => submit(text, files).then(() => undefined)} />
+          onSend={(text) => submit(text).then(() => undefined)} onAttach={(text, files) => submit(text, files).then(() => undefined)}
+          onStop={busy && stoppable && !remarking ? () => (id === null ? api.mainStop() : api.key(id, 'esc')).then(() => undefined) : undefined} />
         )}
         </div>
       </div>

@@ -23,6 +23,35 @@ describe('side talks: weevboss again, beside its main thread', () => {
     expect(brief.endsWith('The person, now: c koi')).toBe(true)
   })
 
+  it('stopped by the person: its process is killed, its words so far stay marked stopped, the talk takes a message again', async () => {
+    const kill = vi.fn()
+    let finish: (a: { text: string }) => void = () => {}
+    const talks = new SideTalks(dir(), {
+      fork: (_t, _b, _run, hooks) => {
+        hooks?.stoppable?.(kill)
+        hooks?.draft('Looking at the landing')
+        return new Promise((r) => { finish = r })
+      },
+      fold: async () => null, record: () => {}, changed: () => {},
+    })
+    const t = talks.create({})
+    talks.say(t.id, 'why is it slow')
+    expect(talks.view()[0].working).toBe(true)
+    talks.stop(t.id)
+    expect(kill).toHaveBeenCalledOnce()
+    expect(talks.view()[0].working).toBeUndefined()
+    expect(talks.view()[0].turns.at(-1)).toMatchObject({ who: 'boss', text: 'Looking at the landing', kind: 'stopped' })
+    // The killed process ending late changes nothing.
+    finish({ text: 'the whole answer' })
+    await tick()
+    expect(talks.view()[0].turns).toHaveLength(2)
+    expect(() => talks.say(t.id, 'and now?')).not.toThrow()
+    // Nothing running: a stop does nothing.
+    const idle = talks.create({})
+    talks.stop(idle.id)
+    expect(talks.get(idle.id)!.turns).toEqual([])
+  })
+
   it('every instance sees the others in its « right now »: answering, and what it does', () => {
     const talks = new SideTalks(dir(), { fork: () => new Promise(() => {}), fold: async () => null, record: () => {}, doing: () => 'sending to « landing »', changed: () => {} })
     const t = talks.create({})

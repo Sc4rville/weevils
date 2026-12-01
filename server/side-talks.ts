@@ -14,7 +14,8 @@ export interface SideTurn {
   who: 'you' | 'boss'
   text: string
   at: number
-  kind?: 'failed'
+  /** failed: no answer came; stopped: the person stopped it (its words so far, if any, kept). */
+  kind?: 'failed' | 'stopped'
   /** What the answer cost (USD, as Claude Code reports it) and how long it took. */
   cost?: number
   ms?: number
@@ -89,6 +90,8 @@ export interface ForkHooks {
   started: (id: string) => void
   /** What it is doing now, a few plain words (a session's fork tells it from its own tool calls). */
   doing?: (text: string) => void
+  /** How to stop the turn's process (the stop sign in the talk's box): given by whoever runs it, once it runs. */
+  stoppable?: (stop: () => void) => void
 }
 
 export interface SideTalksDeps {
@@ -116,6 +119,8 @@ export class SideTalks {
   /** What each answering turn says it is doing (hooks.doing), when the deps have no other way to tell. */
   private doings = new Map<string, string>()
   private draftTimer: NodeJS.Timeout | null = null
+  /** How to stop each talk's running turn (its process), while it runs. */
+  private stoppers = new Map<string, () => void>()
   private readonly file: string
   private readonly d: SideTalksDeps
 
@@ -200,6 +205,7 @@ export class SideTalks {
         this.doings.set(id, what)
         this.d.changed()
       },
+      stoppable: (stop) => { if (this.get(id)?.running === run) this.stoppers.set(id, stop) },
       started: (real) => {
         const now = this.get(id)
         if (!now || now.running !== run || real === run) return
@@ -230,9 +236,20 @@ export class SideTalks {
     if (!this.draftTimer) this.draftTimer = setTimeout(() => { this.draftTimer = null; this.d.changed() }, 150)
   }
 
+  /** The person stopped the answer under way: its process ends, its words so far stay in the talk, marked stopped. */
+  stop(id: string): void {
+    const t = this.get(id)
+    if (!t?.running) return
+    const words = this.drafts.get(id) ?? ''
+    const stop = this.stoppers.get(id)
+    this.answer(id, t.running, { who: 'boss', text: words, at: this.now(), kind: 'stopped' })
+    try { stop?.() } catch { /* already gone */ }
+  }
+
   private answer(id: string, run: string, turn: SideTurn) {
     const t = this.get(id)
     if (!t || t.running !== run) return
+    this.stoppers.delete(id)
     this.drafts.delete(id)
     this.doings.delete(id)
     t.running = undefined

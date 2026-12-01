@@ -92,6 +92,7 @@ export function runCodexFork(o: { args: string[]; cwd: string; env: NodeJS.Proce
     const lines: string[] = []
     let buf = ''
     const timer = setTimeout(() => { child.kill('SIGTERM'); reject(new Error('side turn timed out')) }, o.timeoutMs ?? 15 * 60_000) // i18n-ignore: internal
+    o.hooks?.stoppable?.(() => child.kill('SIGTERM'))
     child.stdout?.on('data', (d: Buffer) => {
       buf += String(d)
       let i

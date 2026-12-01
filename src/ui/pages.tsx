@@ -306,6 +306,7 @@ function SessionPage({ id }: { id: string }) {
             captureTo={{ to: s.id, feedback: !!project && selfProject(project) }}
             voice
             disabled={!s.controllable || !!sourceIssue}
+            onStop={s.status === 'working' && s.controllable && !sourceIssue ? () => api.key(s.id, 'esc').then(() => undefined) : undefined}
           />
         </>
       }

@@ -227,3 +227,23 @@ it('keeps one draft per conversation: switching and reloading never moves text b
   as('B'); expect(shown()).toBe('draft for B')
   as('A'); expect(shown()).toBe('draft for A')
 })
+
+it('a stop sign shows only while the agent works, right before the send arrow, and stops once per tap', async () => {
+  const stop = vi.fn(async () => {})
+  const box = (onStop?: () => Promise<void>) => act(() => root.render(<Composer label="message" placeholder="message" multiline onSend={send} onStop={onStop} />))
+  box()
+  expect(host.querySelector('.stop-turn')).toBeNull()
+  box(stop)
+  const sign = host.querySelector<HTMLButtonElement>('.stop-turn')!
+  expect(sign.getAttribute('aria-label')).toBe('Stop')
+  // Inline, in the row of buttons, never a row of its own: the mic (when there is one) and the send arrow follow it.
+  expect(sign.parentElement).toBe(host.querySelector('.send')!.parentElement)
+  expect([...sign.parentElement!.children].indexOf(sign)).toBeLessThan([...sign.parentElement!.children].indexOf(host.querySelector('.send')!))
+  await act(async () => { sign.click() })
+  await act(async () => { sign.click() })
+  expect(stop).toHaveBeenCalledOnce()
+  expect(sign.disabled).toBe(true)
+  // The agent seen stopped: the sign leaves.
+  box()
+  expect(host.querySelector('.stop-turn')).toBeNull()
+})

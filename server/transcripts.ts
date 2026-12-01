@@ -561,6 +561,14 @@ export class TranscriptStore {
     this.woken.add(`${id}.jsonl`)
   }
 
+  /** One followed file read now, between scans (weevboss's running turn, every 200 ms); true if it grew. A file the
+   *  scans have not found yet is left to them. */
+  poll(file: string): boolean {
+    const t = this.byFile.get(file)
+    if (!t) return false
+    try { return readMore(t, fs.statSync(file).size) } catch { return false }
+  }
+
   /** Un passage de scan ; renvoie true si au moins un transcript a changé. */
   scan(now: number): boolean {
     let changed = false

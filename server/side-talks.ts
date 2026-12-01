@@ -77,9 +77,21 @@ export function forkBrief(talk: SideTalk, text: string): string {
   ].filter(Boolean).join('\n\n') + `\n\nThe person, now: ${text}`
 }
 
+/** What a side turn hands back while it runs. */
+export interface ForkHooks {
+  /** The person's message alone (the brief wraps it): what it needs is decided on it (server/boss-live.ts turnWeight). */
+  said: string
+  /** The words being written, as they come. */
+  draft: (text: string) => void
+  /** The turn runs under another id than the one asked (a process started ahead keeps its own). */
+  started: (id: string) => void
+}
+
 export interface SideTalksDeps {
   /** Runs one weevboss turn for this talk (its brief as the message) and returns the answer. */
-  fork: (talk: SideTalk, brief: string, id: string) => Promise<ForkAnswer>
+  fork: (talk: SideTalk, brief: string, id: string, hooks?: ForkHooks) => Promise<ForkAnswer>
+  /** A talk was opened or answered: the next answer can be prepared ahead (server/side-proc.ts). */
+  ready?: () => void
   /** Reads what a closed talk settled; then the ledger and the log get it. */
   fold: (talk: SideTalk) => Promise<Fold | null>
   record: (talk: SideTalk, fold: Fold) => void
@@ -93,6 +105,9 @@ export interface SideTalksDeps {
 
 export class SideTalks {
   private talks: SideTalk[] = []
+  /** The words of each answer being written (memory only: a restart loses the answer anyway). */
+  private drafts = new Map<string, string>()
+  private draftTimer: NodeJS.Timeout | null = null
   private readonly file: string
   private readonly d: SideTalksDeps
 
@@ -123,7 +138,7 @@ export class SideTalks {
 
   /** The open ones, as the app shows them. */
   view(): SideTalkView[] {
-    return this.talks.filter((x) => !x.closedAt).map((x) => ({ id: x.id, ...(x.quote ? { quote: x.quote } : {}), ...(x.where ? { where: x.where } : {}), at: x.at, open: x.open, turns: x.turns.map((t) => ({ who: t.who, text: t.text, at: t.at, ...(t.kind ? { kind: t.kind } : {}) })), ...(x.topic ? { topic: x.topic } : {}), ...(x.running ? { working: true, doing: this.d.doing?.(x.running) } : {}) }))
+    return this.talks.filter((x) => !x.closedAt).map((x) => ({ id: x.id, ...(x.quote ? { quote: x.quote } : {}), ...(x.where ? { where: x.where } : {}), at: x.at, open: x.open, turns: x.turns.map((t) => ({ who: t.who, text: t.text, at: t.at, ...(t.kind ? { kind: t.kind } : {}) })), ...(x.topic ? { topic: x.topic } : {}), ...(x.running ? { working: true, doing: this.d.doing?.(x.running), ...(this.drafts.get(x.id) ? { draft: this.drafts.get(x.id) } : {}) } : {}) }))
   }
 
   create(o: { quote?: string; where?: string }): SideTalk {
@@ -137,6 +152,8 @@ export class SideTalks {
     this.talks.push(t)
     this.save()
     if (t.quote) this.retopic(t.id)
+    // Opened to write in: its first answer is prepared now (a process started ahead).
+    this.d.ready?.()
     return t
   }
 
@@ -161,12 +178,22 @@ export class SideTalks {
     if (!q) throw new Error('empty message') // i18n-ignore
     if (t.running) throw new Error('this side talk is still answering') // i18n-ignore
     t.turns = [...t.turns, { who: 'you' as const, text: clip(q, 8000), at: this.now() }].slice(-MAX_TURNS)
-    const run = crypto.randomUUID()
+    let run: string = crypto.randomUUID()
     t.running = run
     t.runningSince = this.now()
     this.save()
     const t0 = this.now()
-    void this.d.fork(t, forkBrief(t, q), run)
+    const hooks: ForkHooks = {
+      said: q,
+      draft: (words) => this.draft(id, run, words),
+      started: (real) => {
+        const now = this.get(id)
+        if (!now || now.running !== run || real === run) return
+        now.running = run = real
+        this.save()
+      },
+    }
+    void this.d.fork(t, forkBrief(t, q), run, hooks)
       .then((a) => {
         // The main thread's markers (a setup chip, a win) mean nothing here: plain words only.
         const text = a.text.replace(/\[\[[a-z:-]+\]\]/gi, '').trim()
@@ -179,13 +206,25 @@ export class SideTalks {
     return t
   }
 
+  /** The words of an answer being written: shown in the talk as they come, at most every 150 ms. */
+  private draft(id: string, run: string, words: string) {
+    const t = this.get(id)
+    if (!t || t.running !== run) return
+    const text = words.replace(/\[\[[a-z:-]+\]\]/gi, '').trim()
+    if (!text || this.drafts.get(id) === text) return
+    this.drafts.set(id, text)
+    if (!this.draftTimer) this.draftTimer = setTimeout(() => { this.draftTimer = null; this.d.changed() }, 150)
+  }
+
   private answer(id: string, run: string, turn: SideTurn) {
     const t = this.get(id)
     if (!t || t.running !== run) return
+    this.drafts.delete(id)
     t.running = undefined
     t.runningSince = undefined
     t.turns = [...t.turns, turn].slice(-MAX_TURNS)
     if (turn.who === 'boss' && !turn.kind) this.retopic(id)
+    this.d.ready?.()
     if (turn.cost !== undefined) console.log(`[side talk] ${id.slice(0, 8)} · ${turn.ms} ms · $${turn.cost.toFixed(4)} · cache ${turn.cached ?? 0} read, ${turn.written ?? 0} written, ${turn.fresh ?? 0} fresh`)
     this.save()
   }
@@ -227,13 +266,6 @@ export class SideTalks {
 }
 
 const pick = (a: ForkAnswer) => Object.fromEntries(Object.entries({ cost: a.cost, cached: a.cached, written: a.written, fresh: a.fresh }).filter(([, v]) => v !== undefined))
-
-/** Claude Code's `--output-format json` result: the answer and what it cost. */
-export function readForkResult(stdout: string): ForkAnswer {
-  const j = JSON.parse(stdout.trim().split('\n').filter(Boolean).at(-1) ?? '{}') as { result?: string; is_error?: boolean; total_cost_usd?: number; duration_ms?: number; usage?: { cache_read_input_tokens?: number; cache_creation_input_tokens?: number; input_tokens?: number } }
-  if (j.is_error) throw new Error(clip(String(j.result ?? 'error'), 300))
-  return { text: String(j.result ?? ''), cost: j.total_cost_usd, ms: j.duration_ms, cached: j.usage?.cache_read_input_tokens, written: j.usage?.cache_creation_input_tokens, fresh: j.usage?.input_tokens }
-}
 
 /** The short summarizer's instructions: what the talk settled, for the main thread and its ledger. */
 export function foldPrompt(t: SideTalk): string {

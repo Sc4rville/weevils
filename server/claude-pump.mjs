@@ -2,7 +2,7 @@
 // Structured Claude session (WEEVILS_STRUCTURED=1, new sessions only). Runs inside the session's tmux pane, so tmux stays
 // the registry and the session outlives weevilsd restarts. It owns `claude -p --input-format stream-json` and:
 //  - takes orders from weevilsd on a unix socket (<dir>/<name>.sock), one JSON line per request:
-//      {op:'send', text}  {op:'interrupt'}  {op:'answer', choice:<option id>}  {op:'model', model}  {op:'state'}
+//      {op:'send', text, effort?}  {op:'interrupt'}  {op:'answer', choice:<option id>}  {op:'model', model}  {op:'state'}
 //  - writes its state to <dir>/<name>.json at every change (working, the open question, queued messages);
 //  - prints a readable log in the pane (what `screen` shows), never something weevils has to parse.
 // When claude exits, the pump exits with its code and the tmux session closes like an ordinary one.
@@ -24,6 +24,18 @@ const ONESHOT = process.env.WEEVILS_PUMP_ONESHOT === '1'
 let sent = 0
 
 const state = { pid: process.pid, sessionId, ready: false, working: false, queued: 0, question: null, exited: null, at: Date.now() }
+/** With --include-partial-messages: the words of the text block being written, in state.draft (at most every 150 ms). */
+const DRAFTS = cmd.includes('--include-partial-messages')
+let draftSaved = 0
+let draftTimer = null
+function saveDraft() {
+  const wait = 150 - (Date.now() - draftSaved)
+  if (wait > 0) { draftTimer ??= setTimeout(() => { draftTimer = null; saveDraft() }, wait); return }
+  draftSaved = Date.now()
+  save()
+}
+/** Control requests waiting for Claude Code's answer (an effort switch before a message). */
+const answered = new Map()
 function save() {
   state.at = Date.now()
   const tmp = stateFile + '.tmp'
@@ -107,7 +119,13 @@ child.stdout.on('data', (d) => {
     const line = buf.slice(0, i); buf = buf.slice(i + 1)
     let m
     try { m = JSON.parse(line) } catch { continue }
+    if (m.type === 'control_response' && answered.has(m.response?.request_id)) { answered.get(m.response.request_id)(); answered.delete(m.response.request_id) }
     if (m.type === 'control_response' && m.response?.request_id === initId) { state.ready = true; save(); log('· ready') }
+    else if (m.type === 'stream_event') {
+      const e = m.event
+      if (DRAFTS && e?.type === 'content_block_start' && e.content_block?.type === 'text') { state.draft = ''; }
+      else if (DRAFTS && e?.type === 'content_block_delta' && e.delta?.type === 'text_delta' && e.delta.text) { state.draft = (state.draft ?? '') + e.delta.text; saveDraft() }
+    }
     else if (m.type === 'system' && m.subtype === 'init') { if (!state.working) { state.working = true; save() } }
     else if (m.type === 'assistant') {
       for (const c of m.message?.content ?? []) {
@@ -115,7 +133,7 @@ child.stdout.on('data', (d) => {
         else if (c.type === 'tool_use') log(`· ${c.name} ${JSON.stringify(c.input ?? {}).slice(0, 100)}`)
       }
     } else if (m.type === 'result') {
-      state.working = false; state.queued = 0; save()
+      state.working = false; state.queued = 0; delete state.draft; save()
       log(`· done${m.is_error ? ' (error)' : ''}`)
       // One-shot (a weevboss turn started ahead of its message, server/boss-warm.ts): one message, one reply, then
       // claude exits like a `claude -p` run and the pane closes.
@@ -125,14 +143,26 @@ child.stdout.on('data', (d) => {
   }
 })
 
-function send(text) {
+/** A control request; resolves on Claude Code's answer or after `ms`. */
+function control(request, ms) {
+  const id = crypto.randomUUID()
+  return new Promise((resolve) => {
+    const t = setTimeout(() => { answered.delete(id); resolve() }, ms)
+    answered.set(id, () => { clearTimeout(t); resolve() })
+    write({ type: 'control_request', request_id: id, request })
+  })
+}
+
+/** `effort`: switch the effort first (small talk in a turn started at a higher one), the message once it is acknowledged. */
+function send(text, effort) {
   if (pending) return answer(undefined, text) // a message while a question is open is its answer
   if (ONESHOT && sent++) throw new Error('one message only')
   if (state.working) state.queued++
   state.working = true
   save()
-  log(`> ${text.replace(/\s+/g, ' ').slice(0, 200)}`)
-  userMessage(text)
+  log(`> ${text.replace(/\s+/g, ' ').slice(0, 200)}${effort ? ` (effort ${effort})` : ''}`)
+  if (effort) void control({ subtype: 'apply_flag_settings', settings: { effortLevel: effort } }, 2000).then(() => userMessage(text))
+  else userMessage(text)
 }
 
 const serve = (c) => {
@@ -144,7 +174,7 @@ const serve = (c) => {
     let req
     try { req = JSON.parse(input.slice(0, i)) } catch { return c.end(JSON.stringify({ ok: false, error: 'bad request' }) + '\n') }
     try {
-      if (req.op === 'send' && typeof req.text === 'string' && req.text.trim()) send(req.text)
+      if (req.op === 'send' && typeof req.text === 'string' && req.text.trim()) send(req.text, typeof req.effort === 'string' && /^[a-z]+$/.test(req.effort) ? req.effort : undefined)
       else if (req.op === 'interrupt') { write({ type: 'control_request', request_id: crypto.randomUUID(), request: { subtype: 'interrupt' } }); log('· interrupted') }
       else if (req.op === 'answer') answer(req.choice)
       else if (req.op === 'model' && typeof req.model === 'string') write({ type: 'control_request', request_id: crypto.randomUUID(), request: { subtype: 'set_model', model: req.model } })

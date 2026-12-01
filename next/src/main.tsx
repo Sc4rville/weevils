@@ -539,7 +539,7 @@ function BossInner({ snap, stars, theme, safeT, openSide, ctx, placeholder, labe
             </motion.div>
           ) : (
             <motion.div key="boss" className="nx-pane" custom={dir} variants={PANE} initial="enter" animate="shown" exit="leave" transition={PANEL}>
-              <Chat id={null} messages={snap.main} working={snap.mainWorking} author="weevboss" placeholder={placeholder} label={label}
+              <Chat id={null} messages={snap.main} working={snap.mainWorking} draft={snap.mainDraft} author="weevboss" placeholder={placeholder} label={label}
                 send={(text, files) => (files?.length ? api.mainAttach(text, files) : api.main(text))} />
             </motion.div>
           )}

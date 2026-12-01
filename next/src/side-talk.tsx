@@ -152,7 +152,7 @@ function TalkPanel({ talk, wide, shade, tile: at, way, style }: {
   // A new talk opens ready to write (the keyboard comes up on a phone: you opened it to write).
   const [fresh] = useState(() => !talk.turns.length)
 
-  useLayoutEffect(() => { const el = body.current; if (el) el.scrollTop = el.scrollHeight }, [talk.turns.length, waiting])
+  useLayoutEffect(() => { const el = body.current; if (el) el.scrollTop = el.scrollHeight }, [talk.turns.length, waiting, talk.draft?.length])
   // A phone's pane follows the finger sideways (the talk inside still scrolls up and down): to the right, back to the
   // talk before, or to the thread from the first; to the left, on to the next talk. Far enough, or flung, it goes.
   const drag = useDragControls()
@@ -195,6 +195,8 @@ function TalkPanel({ talk, wide, shade, tile: at, way, style }: {
             {x.kind === 'failed' ? <p>{t.failed}</p> : x.who === 'boss' ? <Prose text={x.text} /> : <YourTurn text={x.text} />}
           </div>
         ))}
+        {/* Its answer as it is written (the server streams it), then the answer itself takes its place. */}
+        {waiting && talk.draft && <div className="nx-talk-turn boss draft"><span className="who">weevboss</span><Prose text={talk.draft} /></div>}
         {waiting && <div className="nx-talk-turn boss working"><WorkingMark author="weevboss" />{talk.doing && <span className="nx-talk-doing">{talk.doing}</span>}</div>}
       </div>
       {/* The thread's own box to write in, the same component and the same buttons (files and photos, the camera's

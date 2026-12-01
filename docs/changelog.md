@@ -2,6 +2,23 @@
 
 A short summary of what changed after the first working version.
 
+## 2026-12-01
+
+### weevboss and side talks answer a « hi » in about 2 seconds
+- Each message from the person is weighed by rule, never by a model (`server/boss-live.ts` turnWeight): a greeting,
+  thanks, a laugh, praise, « ça va ? » or the date runs at low effort on a slim context (the live part and the last
+  exchanges; no request ledger, no older thread: about 20k fewer tokens to read before the first word); yes, no, a
+  go-ahead or an emoji alone runs at low effort with everything; any other message keeps the chosen effort and
+  everything. Measured on the live thread: a « hi » went from ~5 to 8 s before its first word to ~2 s.
+- The turn started ahead (it waits at the chosen effort) is switched to low effort before it reads small talk, instead
+  of answering a « hi » after a long reflection at high effort; one started by an older weevils is replaced.
+- weevboss's words show while it writes them (the turn's pump streams them, the thread shows them until the message
+  lands), and its running turn's transcript is read every 200 ms instead of at the next 1.5 s scan.
+- The waiting turn's view is checked every 30 s between messages: a ladder that needs rebuilding is rebuilt then, not
+  when the next message comes (it held that message ~7 s).
+- Side talks: the next answer is started ahead while a talk is open (`server/side-proc.ts`, Claude Code in stream-json),
+  the same weighing applies, and the answer's words show while they are written instead of all at once at the end.
+
 ## 2026-11-30
 
 ### A file downloaded on one machine is usable on the main one

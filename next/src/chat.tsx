@@ -10,7 +10,7 @@ import type { ChipId } from '../../src/ui/format.ts'
 import type { Brick } from '../../shared/setup.ts'
 import { AnimatePresence, motion } from 'motion/react'
 import type { Message } from '../../shared/api.ts'
-import { Composer as AppComposer, Messages, ReactionSlot, WorkingMark, spring, type Attachment } from '../../src/ui/bits.tsx'
+import { Composer as AppComposer, Messages, Prose, ReactionSlot, WorkingMark, spring, type Attachment } from '../../src/ui/bits.tsx'
 import { useThreadReactions } from './reactions.tsx'
 import { FindBar } from './find.tsx'
 import { useFollow } from '../../src/ui/follow.ts'
@@ -39,10 +39,12 @@ function bossChips(main: Message[]) {
 }
 
 
-export function Chat({ id, messages: thread, working: busy, author, placeholder, label, empty, loading, send, everything = false }: {
+export function Chat({ id, messages: thread, working: busy, draft, author, placeholder, label, empty, loading, send, everything = false }: {
   id: string | null
   messages: Message[] | null
   working: boolean
+  /** The words being written, before the message lands (weevboss's thread: the server streams them). */
+  draft?: string
   author: string
   placeholder: string
   label: string
@@ -78,7 +80,7 @@ export function Chat({ id, messages: thread, working: busy, author, placeholder,
     if (left.length !== pending.length) setPending(left)
   }, [messages]) // eslint-disable-line react-hooks/exhaustive-deps
   const last = shown.at(-1)
-  const follow = useFollow(scroll, true, 120, `${last?.id}:${last?.text.length}:${pending.length}:${working}`)
+  const follow = useFollow(scroll, true, 120, `${last?.id}:${last?.text.length}:${pending.length}:${working}:${draft?.length ?? 0}`)
   useEffect(() => setPending([]), [id])
   const waiting = working || pending.length > 0
 
@@ -133,6 +135,11 @@ export function Chat({ id, messages: thread, working: busy, author, placeholder,
                 {p.photos.length > 0 && <div className={p.photos.length > 1 ? 'user-photos row' : 'user-photos'}>{p.photos.map((src, i) => <span key={i} className="user-photo"><img src={src} alt="" /></span>)}</div>}
               </motion.div>
             ))}
+            {waiting && draft && (
+              <motion.div key="draft" className="msg band draft" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0 } }} transition={{ duration: 0.15 }}>
+                <div className="in"><span className="who">{author}</span><Prose text={draft} /></div>
+              </motion.div>
+            )}
             {waiting && (
               <motion.div key="working" className="nx-working working" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} transition={spring}>
                 <WorkingMark author={author} />

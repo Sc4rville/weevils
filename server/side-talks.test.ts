@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { SideTalks, forkBrief, readForkResult, type Fold, type SideTalk } from './side-talks.ts'
+import { SideTalks, forkBrief, type Fold, type SideTalk } from './side-talks.ts'
 
 const dir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'side-'))
 const tick = () => new Promise((r) => setTimeout(r, 0))
@@ -54,12 +54,6 @@ describe('side talks: weevboss again, beside its main thread', () => {
     const b = new SideTalks(d, { fork: async () => ({ text: '' }), fold, record: () => {}, changed: () => {} })
     expect(b.view()[0].turns.at(-1)).toMatchObject({ who: 'boss', kind: 'failed' })
     expect(b.view()[0].working).toBeUndefined()
-  })
-
-  it('reads Claude Code’s JSON result, with what it cost and the cache it used', () => {
-    expect(readForkResult('{"type":"result","result":"Bonjour","total_cost_usd":0.031,"duration_ms":5200,"usage":{"cache_read_input_tokens":31000,"cache_creation_input_tokens":900,"input_tokens":12}}'))
-      .toEqual({ text: 'Bonjour', cost: 0.031, ms: 5200, cached: 31000, written: 900, fresh: 12 })
-    expect(() => readForkResult('{"type":"result","is_error":true,"result":"Not logged in"}')).toThrow(/Not logged in/)
   })
 
   it('its brief carries the talk so far, never the message twice', () => {

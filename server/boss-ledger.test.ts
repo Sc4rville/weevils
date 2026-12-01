@@ -451,7 +451,7 @@ describe('BossTurns + ledger', () => {
   it('joins the digest to the hidden block and keeps the capture id through the queue', async () => {
     const dir = tmp()
     const t = new BossTurns(async () => '{"lines":[]}', dir, path.join(dir, 'transcripts'), 8000)
-    t.enqueue('hello', 'c12345678')
+    t.enqueue('fix the link on the landing page', 'c12345678')
     const turn = await t.prepare({ id: 'turn-1', claude: ['claude'], memory: '', ledger: '## Open requests (1 open)\n- r1 [open · 2h] Fix the link', instructions: 'x', summaryMs: 0 })
     const prompt = fs.readFileSync(path.join(dir, 'turns', 'turn-1.txt'), 'utf8')
     expect(prompt).toContain('your request ledger right now')

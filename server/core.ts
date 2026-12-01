@@ -55,9 +55,10 @@ import { keepWarm, warmCues } from './voicepipe.ts'
 import { detectLang } from '../shared/detect-lang.ts'
 import { devilConfig, devilMessages, devilSend, devilWorking } from './devil.ts'
 import { claudeHere, claudeLogged, isLoginCommand, withoutContext, type Setup } from './setup.ts'
-import { BOSS_DIR, BOSS_MODELS, BOSS_TURNS, BossTurns, modeSections, orchTranscriptsDir, queuedCids, type PreparedTurn } from './boss-turns.ts'
-import { liveDigest } from './boss-live.ts'
-import { aheadCommand, BOSS_WARM, SPARE_MAX_AGE_MS, spareWaiting, type Spare } from './boss-warm.ts'
+import { BOSS_DIR, BOSS_MCP, BOSS_MODELS, BOSS_TURNS, BossTurns, modeSections, orchTranscriptsDir, queuedCids, type PreparedTurn } from './boss-turns.ts'
+import { liveDigest, turnWeight } from './boss-live.ts'
+import { aheadCommand, BOSS_WARM, SPARE_MAX_AGE_MS, SPARE_VERSION, spareWaiting, type Spare } from './boss-warm.ts'
+import { SideProc } from './side-proc.ts'
 import { commitChanges, LandedCache } from './ledger-evidence.ts'
 
 /** What a Claude Code session can switch to from the app's header (one tap, applied before its next turn). */
@@ -69,7 +70,7 @@ import { readOrigins, recordOrigin, type BossOrigin } from './boss-origins.ts'
 import { Ledger } from './boss-ledger.ts'
 import { claudeHaiku, haiku } from './fast.ts'
 import { needsTopic, nextTopic } from './side-talk-topic.ts'
-import { FOLD_SCHEMA, SideTalks, foldPrompt, readForkResult, talkTitle, type Fold, type SideTalk } from './side-talks.ts'
+import { FOLD_SCHEMA, SideTalks, foldPrompt, talkTitle, type Fold, type ForkHooks, type SideTalk } from './side-talks.ts'
 import { BriefSays } from './brief-says.ts'
 import type { Memory } from './memory.ts'
 import type { Optimizers } from './optimizers.ts'
@@ -437,7 +438,8 @@ export class Weevils {
   bossTurns: BossTurns | null = ORCHESTRATOR && BOSS_TURNS ? new BossTurns((prompt, schema) => claudeHaiku(prompt, 120_000, schema)) : null
   /** weevboss in parallel, beside its main thread (server/side-talks.ts); with stateless turns only. */
   sideTalks: SideTalks | null = this.bossTurns ? new SideTalks(BOSS_DIR, {
-    fork: (talk, brief, id) => this.runSideTurn(talk, brief, id),
+    fork: (talk, brief, id, hooks) => this.runSideTurn(talk, brief, id, hooks),
+    ready: () => void this.keepSideSpare(),
     fold: (talk) => this.foldSideTalk(talk),
     record: (talk, f) => this.recordSideTalk(talk, f),
     doing: (id) => this.sideDoing(id),
@@ -461,6 +463,13 @@ export class Weevils {
   private spareStarting = false
   /** A turn started ahead that died young waits before the next one (1 min, doubling, at most 30 min). */
   private spareBackoff = { at: 0, n: 0 }
+  /** When the waiting process's view was last checked against the current one. */
+  private spareChecked = 0
+  /** A side talk's next answer, started ahead while a talk is open (server/side-proc.ts). */
+  private sideSpare: SideProc | null = null
+  private sideSpareStarting = false
+  /** weevboss's words while its running turn writes them (the turn's pump draft), until its message is read. */
+  private mainDraft: { text: string; at: number } | null = null
   /** The commits that landed where a session's work ships, for the request ledger (server/ledger-evidence.ts). */
   private landed = new LandedCache()
   /** weevboss's request ledger, goals, work trace and knowledge (server/boss-ledger.ts); on the main machine only. */
@@ -791,7 +800,9 @@ export class Weevils {
     setInterval(() => void this.watchPanes().then(() => this.watchCuts()).then(() => Promise.all([...this.modelWish.keys()].map((id) => this.applyModelWish(id)))), 2500)
     setInterval(() => void this.reapPanes(), 60_000)
     if (this.bossTurns) {
-      setInterval(() => void this.pumpTurns(), 1000)
+      setInterval(() => { void this.pumpTurns(); void this.keepSideSpare() }, 1000)
+      // weevboss's running turn followed closely: its words while they are written, its transcript read at once.
+      setInterval(() => this.followTurn(), 200)
       // The summaries of the whole log, written ahead in the background (Haiku, once per message).
       setTimeout(() => void this.bossTurns?.prewarm().catch(() => undefined), 20_000)
     }
@@ -1637,6 +1648,7 @@ export class Weevils {
       classifier: this.classifier,
       main: this.orchestratorMessages(),
       mainWorking: this.orchestratorWorking(now),
+      ...(this.mainDraft ? { mainDraft: this.mainDraft.text } : {}),
       ...(this.sideTalks ? { sideTalks: this.sideTalks.view() } : {}),
       mainSettings: this.orchestratorSettings(),
       mainHasScreen: !!this.orchestratorPane(),
@@ -3081,7 +3093,10 @@ export class Weevils {
     }
     // Claude Code pas connecté sur cette machine : weevboss ne peut pas répondre. Le message reste dans le fil, et la marche
     // à suivre y arrive à sa place (weevilsd préviendra dès que la connexion est faite).
-    await refreshClaudeStatus()
+    // Known as signed in: Claude Code is asked again in the background, never before the message (`claude auth status`
+    // takes ~0.4 s on a server, seconds on a Mac, and every message after 30 s of quiet waited for it). A sign-in lost
+    // since shows on the turn itself (watchSignIn). Not known, or not signed in: asked now.
+    if (!claudeLogged()) await refreshClaudeStatus()
     if (this.setup && !claudeLogged()) {
       await this.setup.offline(text)
       return { id: 'setup' }
@@ -3263,8 +3278,25 @@ export class Weevils {
   private async keepSpare(now: number) {
     const turns = this.bossTurns
     if (!turns || !BOSS_WARM || this.spareStarting || this.turnStarting || turns.queue.length) return
+    if (this.spare && spareWaiting(this.spare) && now - this.spare.at < SPARE_MAX_AGE_MS) {
+      if (now - this.spareChecked < 30_000) return
+      // Its view may have moved since it started (a memory saved, the thread past its share): rebuilt now, between
+      // messages, and the process replaced, rather than when the next message comes (~7 s of summaries, then a fresh start).
+      this.spareChecked = now
+      this.spareStarting = true
+      let moved = false
+      try {
+        const { key } = await turns.ahead({ id: this.spare.id, claude: bossClaude(), memory: this.memory?.digest() ?? '' })
+        moved = !!this.spare && key + this.spareAccount() + SPARE_VERSION !== this.spare.key
+        if (moved) await this.dropSpare('its view changed')
+      } catch (e) {
+        console.error(`[weevboss] tour d'avance : ${(e as Error).message}`)
+      } finally {
+        this.spareStarting = false
+      }
+      if (!moved) return
+    }
     if (this.spare) {
-      if (spareWaiting(this.spare) && now - this.spare.at < SPARE_MAX_AGE_MS) return
       // Just launched: its pump may not have written its state yet.
       if (now - this.spare.at < 20_000 && !pumpState(this.spare.id)?.exited) return
       if (now - this.spare.at < 120_000) this.spareBackoff = { n: this.spareBackoff.n + 1, at: now + Math.min(30 * 60_000, 60_000 * 2 ** this.spareBackoff.n) }
@@ -3280,7 +3312,7 @@ export class Weevils {
       const id = crypto.randomUUID()
       const { args, key } = await turns.ahead({ id, claude: bossClaude(), memory: this.memory?.digest() ?? '' })
       const name = await this.spawn('claude', ORCH_DIR, 'weevboss', aheadCommand(id, args), id)
-      this.spare = { id, pane: name, key: key + this.spareAccount(), at: Date.now() }
+      this.spare = { id, pane: name, key: key + this.spareAccount() + SPARE_VERSION, at: Date.now() }
       this.persist()
       console.log(`[weevboss] tour ${id.slice(0, 8)} démarré d'avance, attend le prochain message`)
     } catch (e) {
@@ -3317,11 +3349,11 @@ export class Weevils {
    */
   private async takeSpare(s: Spare, turn: PreparedTurn): Promise<boolean> {
     let why: string
-    if (!turn.key || turn.key + this.spareAccount() !== s.key) why = 'view, model or effort changed'
+    if (!turn.key || turn.key + this.spareAccount() + SPARE_VERSION !== s.key) why = 'view, model or effort changed'
     else if (!(await this.spareUp(s))) why = 'its process is gone'
     else {
       try {
-        await pumpCall(s.id, { op: 'send', text: turn.prompt }, 5000)
+        await pumpCall(s.id, { op: 'send', text: turn.prompt, ...(turn.liveEffort ? { effort: turn.liveEffort } : {}) }, 5000)
         if (this.spare?.id === s.id) this.spare = null
         this.spareBackoff = { at: 0, n: 0 }
         turn.start = 'ahead'
@@ -3338,27 +3370,99 @@ export class Weevils {
     return false
   }
 
-  /** The live part of a turn's hidden block: date and time, machines, sessions and their state (server/boss-live.ts). */
-  /** One side talk's answer: a weevboss turn beside the main one (BossTurns.fork), run straight from here (no pane:
-   *  it answers in the talk, never in a terminal), in its own folder so its words stay out of the main thread. */
-  private async runSideTurn(talk: SideTalk, brief: string, id: string) {
+  /**
+   * weevboss's running turn, every 200 ms: its transcript read now (not at the next 1.5 s scan), and the words its pump
+   * hands over while they are written (a turn started ahead, server/boss-warm.ts) shown in the thread until its message
+   * is read. A draft that just ended stays up to 3 s, until the transcript has it (no blink between the two).
+   */
+  private followTurn() {
+    const id = this.orchestratorId
     const turns = this.bossTurns
-    if (!turns) throw new Error('weevboss runs as one conversation here') // i18n-ignore : never shown
-    if (!claudeLogged()) throw new Error(providerUnavailable('claude'))
-    const f = await turns.fork({ id, claude: bossClaude(), memory: this.memory?.digest() ?? '', brief, ledger: this.ledger?.digest() ?? '', live: this.bossLive(Date.now()) })
+    if (!turns) return
+    const now = Date.now()
+    let changed = false
+    let raw = ''
+    let t: Transcript | undefined
+    if (id && turns.isTurn(id)) {
+      changed = this.store.poll(path.join(turns.transcripts, `${id}.jsonl`))
+      const st = pumpState(id)
+      if (st && !st.exited && st.working) raw = (st.draft ?? '').replace(/\[\[[a-z:-]+\]\]/gi, '').trim()
+      t = this.store.get(id)
+    }
+    const flat = (x: string) => x.replace(/\s+/g, ' ').trim()
+    const said = (x: string) => { const k = flat(x).slice(0, 80); return !!t?.messages.some((m) => m.role === 'assistant' && flat(m.text).includes(k)) }
+    let next: { text: string; at: number } | null = null
+    if (raw && !said(raw)) next = { text: raw, at: now }
+    else if (!raw && this.mainDraft && !said(this.mainDraft.text) && now - this.mainDraft.at < 3000) next = this.mainDraft
+    if ((next?.text ?? '') !== (this.mainDraft?.text ?? '')) changed = true
+    this.mainDraft = next
+    if (changed) this.bump()
+  }
+
+  /** How a side talk's turn is launched: its folder, its environment (the account, its id), Claude and its flags. */
+  private async sideLaunch(args: string[], id: string) {
     const cwd = path.join(BOSS_DIR, 'side-talks')
     fs.mkdirSync(cwd, { recursive: true })
     const acc = accounts()?.on() ? accounts()!.spawnEnv() : {}
-    const env: NodeJS.ProcessEnv = { ...process.env, ...(await sessionPath(cwd)), WEEVILS_FROM: 'weevboss', CLAUDE_SESSION_ID: id }
+    const env: NodeJS.ProcessEnv = { ...process.env, ...(await sessionPath(cwd)), WEEVILS_FROM: 'weevboss', CLAUDE_SESSION_ID: id, ...(BOSS_MCP ? {} : { ENABLE_CLAUDEAI_MCP_SERVERS: 'false' }) }
     for (const [k, v] of Object.entries(acc)) { if (v === null) delete env[k]; else env[k] = v }
-    const [bin, ...args] = f.command
-    console.log(`[side talk] ${talk.id.slice(0, 8)} · tour ${id.slice(0, 8)} · vue ${f.stableTokens} tokens`)
-    return new Promise<ReturnType<typeof readForkResult>>((resolve, reject) => {
-      const c = execFile(bin, args, { cwd, env, timeout: 15 * 60_000, maxBuffer: 8 << 20 }, (err, stdout) => {
-        try { resolve(readForkResult(String(stdout ?? ''))) } catch (e) { reject(err ?? e) }
-      })
-      c.stdin?.end()
-    })
+    const [bin, ...rest] = args
+    return { bin, args: rest, cwd, env }
+  }
+
+  /**
+   * While a side talk is open: its next answer started ahead (server/side-proc.ts), with the flags the next one will
+   * get, so Claude Code has started when the person writes. Replaced after SPARE_MAX_AGE_MS or when gone; closed with
+   * the last talk.
+   */
+  private async keepSideSpare() {
+    const turns = this.bossTurns
+    if (!turns || !this.sideTalks || this.sideSpareStarting) return
+    const open = this.sideTalks.view().length > 0
+    const s = this.sideSpare
+    if (s && (!open || !s.usable || Date.now() - s.at >= SPARE_MAX_AGE_MS)) { s.kill(); this.sideSpare = null }
+    if (!open || this.sideSpare || !BOSS_WARM || !claudeLogged() || this.bossTool() !== 'claude') return
+    this.sideSpareStarting = true
+    try {
+      const id = crypto.randomUUID()
+      const { args, key } = await turns.forkAhead({ id, claude: bossClaude(), memory: this.memory?.digest() ?? '' })
+      this.sideSpare = new SideProc({ id, key: key + this.spareAccount(), ...(await this.sideLaunch(args, id)) })
+    } catch (e) {
+      console.error(`[side talk] tour d'avance : ${(e as Error).message}`)
+    } finally {
+      this.sideSpareStarting = false
+    }
+  }
+
+  /** One side talk's answer: a weevboss turn beside the main one (BossTurns.fork), run straight from here (no pane:
+   *  it answers in the talk, never in a terminal), in its own folder so its words stay out of the main thread. It takes
+   *  the turn started ahead when the flags match; its words reach the talk while they are written. */
+  private async runSideTurn(talk: SideTalk, brief: string, id: string, hooks?: ForkHooks) {
+    const turns = this.bossTurns
+    if (!turns) throw new Error('weevboss runs as one conversation here') // i18n-ignore : never shown
+    if (!claudeLogged()) throw new Error(providerUnavailable('claude'))
+    const weight = hooks ? turnWeight(hooks.said) : 'full'
+    const f = await turns.fork({ id, claude: bossClaude(), memory: this.memory?.digest() ?? '', brief, weight, ledger: this.ledger?.digest() ?? '', live: this.bossLive(Date.now()) })
+    const spare = this.sideSpare
+    let proc: SideProc
+    let start = 'fresh'
+    if (spare?.usable && spare.key === f.key + this.spareAccount() && await spare.up(3000)) {
+      this.sideSpare = null
+      proc = spare
+      start = 'ahead'
+      hooks?.started(spare.id)
+    } else {
+      if (spare) start = spare.usable ? 'fresh: view, model or effort changed' : 'fresh: its process is gone'
+      // Started fresh: small talk at low effort from the start.
+      const args = f.liveEffort ? f.args.map((a, i) => (f.args[i - 1] === '--effort' ? f.liveEffort! : a)) : f.args
+      proc = new SideProc({ id, key: '', ...(await this.sideLaunch(args, id)) })
+    }
+    console.log(`[side talk] ${talk.id.slice(0, 8)} · tour ${proc.id.slice(0, 8)} · vue ${f.stableTokens} tokens · ${weight} · ${start}`)
+    try {
+      return await proc.run(f.prompt, { ...(proc === spare && f.liveEffort ? { effort: f.liveEffort } : {}), ...(hooks ? { draft: hooks.draft } : {}) })
+    } finally {
+      void this.keepSideSpare()
+    }
   }
 
   /** A closed side talk, read once by the short summarizer: what it settled. */
@@ -3397,6 +3501,7 @@ export class Weevils {
     return cmd ? `running weevils ${cmd}` : 'looking something up'
   }
 
+  /** The live part of a turn's hidden block: date and time, machines, sessions and their state (server/boss-live.ts). */
   private bossLive(now: number): string {
     try {
       const turns = this.bossTurns

@@ -19,7 +19,7 @@ describe("weevboss's turn started ahead", () => {
     expect(turnKey(a, 'A')).not.toBe(turnKey(a.map((x) => (x === 'high' ? 'low' : x)), 'A'))
   })
 
-  it('takes the next message: same key as the message turn, small talk included (it keeps the chosen effort)', async () => {
+  it('takes the next message: same key as the message turn, small talk included (switched to low effort first)', async () => {
     const turns = setup()
     const ahead = await turns.ahead({ id: 'spare1', claude: ['claude'], memory: '', instructions: '# weevboss' })
     expect(ahead.args).toContain('spare1')
@@ -32,7 +32,8 @@ describe("weevboss's turn started ahead", () => {
     const fast = await turns.prepare({ id: 'other', claude: ['claude'], memory: '', instructions: '# weevboss' })
     expect(fast.fast).toBe(true)
     expect(fast.command[fast.command.indexOf('--effort') + 1]).toBe('low') // started fresh: low effort
-    expect(fast.key).toBe(ahead.key) // taken by a process started ahead: the chosen effort
+    expect(fast.key).toBe(ahead.key) // taken by a process started ahead at the chosen effort…
+    expect(fast.liveEffort).toBe('low') // …switched to low before it reads the message
   })
 
   it('a model change, a wake-up or new instructions do not take it', async () => {
@@ -48,10 +49,10 @@ describe("weevboss's turn started ahead", () => {
     expect((await t.prepare({ id: 's', claude: ['claude'], memory: '', instructions: '# weevboss' })).key).toBeUndefined()
   })
 
-  it('runs claude-pump in one-message mode with stream-json, and is not waiting without a pump', () => {
+  it('runs claude-pump in one-message mode with stream-json (its words handed over while written), and is not waiting without a pump', () => {
     const c = aheadCommand('abc', ['claude', '-p', '--session-id', 'abc'])
     expect(c).toContain('WEEVILS_PUMP_ONESHOT=1')
-    expect(c.join(' ')).toMatch(/claude-pump\.mjs .* abc - -- claude -p --session-id abc --input-format stream-json --output-format stream-json --verbose$/)
+    expect(c.join(' ')).toMatch(/claude-pump\.mjs .* abc - -- claude -p --session-id abc --input-format stream-json --output-format stream-json --verbose --include-partial-messages$/)
     expect(spareWaiting({ id: 'nope-' + Date.now(), pane: 'x', key: '', at: 0 })).toBe(false)
   })
 })

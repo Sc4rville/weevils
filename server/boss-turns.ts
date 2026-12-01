@@ -4,7 +4,7 @@
 
 import { speedMode } from './request-handling.ts'
 import { wakeContext, type Waiting, type WakeEvent } from './boss-wakeups.ts'
-import { isSmallTalk } from './boss-live.ts'
+import { recentTail, turnWeight } from './boss-live.ts'
 import fs from 'node:fs'
 import path from 'node:path'
 import { CLAUDE_DIR, DATA_DIR, ORCH_DIR } from './config.ts'
@@ -115,6 +115,10 @@ export interface PreparedTurn {
   liveTokens?: number
   /** Small talk: run at low effort (server/boss-live.ts). */
   fast?: boolean
+  /** What the message needs (server/boss-live.ts turnWeight): `chat` also runs on a slim context. */
+  weight?: 'chat' | 'ack'
+  /** The effort a process started ahead (at the chosen effort) must switch to before it reads the message. */
+  liveEffort?: string
   rebuilt: boolean
   /** The whole message as the turn reads it (hidden block included), for a turn started ahead (server/boss-warm.ts). */
   prompt: string
@@ -125,6 +129,9 @@ export interface PreparedTurn {
   /** How the turn started: in a process started ahead, or a fresh one (and why). Set by the caller. */
   start?: string
 }
+
+/** What a light turn (a greeting, thanks, a word in passing) is told about what it was not given. */
+export const LIGHT_TURN = 'a light turn (a greeting or a word in passing): answer in a line or two; your request ledger and the older thread are left out of this turn (weevils asks and weevils recall have them if you need them)' // i18n-ignore: model context, never shown
 
 /** A turn's flags with its id left out: two turns with the same key can run in the same process started ahead. */
 export const turnKey = (args: readonly string[], id: string) => JSON.stringify(args.filter((a) => a !== id))
@@ -316,15 +323,20 @@ export class BossTurns {
     this.sealed = q
     const view = await this.view(o)
     const { text, parts } = peelContext(q.text)
-    const recent = view.recent ? `the latest exchanges of your thread before this message, word for word, oldest first (ids work with weevils recall):\n${view.recent}` : ''
+    // What the message needs, by rule (server/boss-live.ts): small talk runs at low effort, a greeting also on a slim
+    // context (the live part and the last exchanges, no ledger): ~20k fewer tokens to read before the first word.
+    const weight = !q.proactive && !q.events?.length ? turnWeight(text) : 'full'
+    const fast = weight !== 'full'
+    const slim = weight === 'chat'
+    const said = slim ? recentTail(view.recent) : view.recent
+    const recent = said ? `the latest exchanges of your thread before this message, word for word, oldest first (ids work with weevils recall)${slim ? ', the last ones only' : ''}:\n${said}` : ''
     // The request ledger's digest (fixed budget): open requests, stale first, goals, the user's rules.
-    const ledger = o.ledger?.trim() ? `your request ledger right now (this message is not in it yet):\n${o.ledger.trim()}` : ''
+    const ledger = !slim && o.ledger?.trim() ? `your request ledger right now (this message is not in it yet):\n${o.ledger.trim()}` : ''
+    const light = slim ? LIGHT_TURN : ''
     const eventContext = q.events?.length ? wakeContext(q.events, speedMode(), o.waiting) : ''
     // Date, machines and sessions as they are now: what the turn used to fetch with a tool call first (server/boss-live.ts).
     const live = o.live?.trim() ?? ''
-    const block = [...parts, eventContext, live, ledger, recent].filter(Boolean).join(' — ').replace(/⟧/g, ']')
-    // Small talk from the user runs at low effort: same model, same context, no long deliberation.
-    const fast = !q.proactive && !q.events?.length && isSmallTalk(text)
+    const block = [...parts, eventContext, live, light, ledger, recent].filter(Boolean).join(' — ').replace(/⟧/g, ']')
     const prompt = block ? `${text} ⟦weevils — ${block}⟧` : text
     const turns = path.join(this.dir, 'turns')
     fs.mkdirSync(turns, { recursive: true })
@@ -335,38 +347,50 @@ export class BossTurns {
       old.sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs).slice(30).forEach((f) => fs.rmSync(f, { force: true }))
     } catch { /* nothing to tidy */ }
     const args = this.turnArgs(o.claude, o.id, view.stableFile, q.proactive ? 'sonnet' : this.model, q.proactive || fast ? 'low' : this.effort, !!q.proactive)
-    // A process started ahead runs at the chosen effort: small talk takes it as it is (a fresh start costs more).
+    // A process started ahead runs at the chosen effort: small talk takes it and switches it to low before the message.
     const key = q.proactive ? undefined : turnKey(this.turnArgs(o.claude, o.id, view.stableFile, this.model, this.effort, false), o.id)
+    const liveEffort = fast && this.effort !== 'low' ? 'low' : undefined
     // The prompt goes through a file (stdin): no tmux command-length limit, the whole message reaches the turn.
     const command = ['env', ...(BOSS_MCP ? [] : ['ENABLE_CLAUDEAI_MCP_SERVERS=false']), 'bash', '-c', 'f=$1; shift; exec "$@" < "$f"', 'weevboss-turn', promptFile, ...args]
     this.save()
-    return { id: o.id, command, prompt, args, ...(key ? { key } : {}), stableTokens: view.stableTokens, recentTokens: view.recentTokens + tokensOf(text) + tokensOf(eventContext), ledgerTokens: tokensOf(ledger), liveTokens: tokensOf(live), ...(fast ? { fast } : {}), rebuilt: view.rebuilt }
+    return { id: o.id, command, prompt, args, ...(key ? { key } : {}), stableTokens: view.stableTokens, recentTokens: tokensOf(said) + tokensOf(text) + tokensOf(eventContext), ledgerTokens: tokensOf(ledger), liveTokens: tokensOf(live), ...(fast ? { fast, weight: weight as 'chat' | 'ack' } : {}), ...(liveEffort ? { liveEffort } : {}), rebuilt: view.rebuilt }
   }
 
   /**
    * A side talk's turn (server/side-talks.ts): weevboss once more, beside the main thread. The same view, built the same
    * way, and the same flags as a main turn, so the long stable prefix is read from the prompt cache; its message is the
    * talk's brief, then the same live part, ledger and latest exchanges a main turn reads. It never enters the queue nor
-   * the turns' list: its words stay in the side talk. The answer comes back as Claude Code's JSON result (with its cost).
+   * the turns' list: its words stay in the side talk. It runs in stream-json (server/side-proc.ts): its words reach the
+   * talk while they are written, and a process started ahead can take it (`key`, as a main turn's). `weight` is the
+   * person's message's (server/boss-live.ts): small talk at low effort (`liveEffort` for a process started ahead), a
+   * greeting without the ledger and the main thread.
    */
-  async fork(o: { id: string; claude: string[]; memory: string; brief: string; ledger?: string; live?: string; instructions?: string; summaryMs?: number; now?: number }): Promise<{ command: string[]; prompt: string; stableTokens: number }> {
+  async fork(o: { id: string; claude: string[]; memory: string; brief: string; weight?: 'chat' | 'ack' | 'full'; ledger?: string; live?: string; instructions?: string; summaryMs?: number; now?: number }): Promise<{ args: string[]; key: string; prompt: string; stableTokens: number; liveEffort?: string }> {
     const view = await this.view(o)
     this.save()
-    const recent = view.recent ? `the latest exchanges of your main thread, word for word, oldest first (ids work with weevils recall):\n${view.recent}` : ''
-    const ledger = o.ledger?.trim() ? `your request ledger right now:\n${o.ledger.trim()}` : ''
-    const block = [o.live?.trim() ?? '', ledger, recent].filter(Boolean).join(' — ').replace(/⟧/g, ']')
+    const slim = o.weight === 'chat'
+    const fast = !!o.weight && o.weight !== 'full'
+    const recent = !slim && view.recent ? `the latest exchanges of your main thread, word for word, oldest first (ids work with weevils recall):\n${view.recent}` : ''
+    const ledger = !slim && o.ledger?.trim() ? `your request ledger right now:\n${o.ledger.trim()}` : ''
+    const block = [o.live?.trim() ?? '', slim ? LIGHT_TURN : '', ledger, recent].filter(Boolean).join(' — ').replace(/⟧/g, ']')
     const prompt = block ? `${o.brief} ⟦weevils — ${block}⟧` : o.brief
     const dir = path.join(this.dir, 'side')
     fs.mkdirSync(dir, { recursive: true })
-    const promptFile = path.join(dir, `${o.id}.txt`)
-    fs.writeFileSync(promptFile, prompt)
+    fs.writeFileSync(path.join(dir, `${o.id}.txt`), prompt)
     try {
       const old = fs.readdirSync(dir).filter((f) => f.endsWith('.txt')).map((f) => path.join(dir, f))
       old.sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs).slice(30).forEach((f) => fs.rmSync(f, { force: true }))
     } catch { /* nothing to tidy */ }
-    const args = [...this.turnArgs(o.claude, o.id, view.stableFile, this.model, this.effort, false), '--output-format', 'json']
-    const command = ['env', ...(BOSS_MCP ? [] : ['ENABLE_CLAUDEAI_MCP_SERVERS=false']), 'bash', '-c', 'f=$1; shift; exec "$@" < "$f"', 'side-talk', promptFile, ...args]
-    return { command, prompt, stableTokens: view.stableTokens }
+    const args = this.turnArgs(o.claude, o.id, view.stableFile, this.model, this.effort, false)
+    return { args, key: turnKey(args, o.id), prompt, stableTokens: view.stableTokens, ...(fast && this.effort !== 'low' ? { liveEffort: 'low' } : {}) }
+  }
+
+  /** The flags of a side talk's turn started ahead of its message (same view and flags as the next fork). */
+  async forkAhead(o: { id: string; claude: string[]; memory: string; instructions?: string; summaryMs?: number; now?: number }): Promise<{ args: string[]; key: string }> {
+    const view = await this.view(o)
+    this.save()
+    const args = this.turnArgs(o.claude, o.id, view.stableFile, this.model, this.effort, false)
+    return { args, key: turnKey(args, o.id) }
   }
 
   /** The head turn is running: it leaves the queue (returned), its id joins the turns. */
@@ -375,7 +399,7 @@ export class BossTurns {
     this.sealed = undefined
     this.s.turns = [...this.s.turns, t.id].slice(-2000)
     this.save()
-    fs.appendFileSync(path.join(this.dir, 'metrics.jsonl'), JSON.stringify({ id: t.id, at: Date.now(), stable: t.stableTokens, recent: t.recentTokens, ledger: t.ledgerTokens ?? 0, live: t.liveTokens ?? 0, ...(t.fast ? { fast: true } : {}), ...(t.start ? { start: t.start } : {}), proactive: !!q?.proactive, events: q?.events?.map((e) => e.key), rebuilt: t.rebuilt }) + '\n')
+    fs.appendFileSync(path.join(this.dir, 'metrics.jsonl'), JSON.stringify({ id: t.id, at: Date.now(), stable: t.stableTokens, recent: t.recentTokens, ledger: t.ledgerTokens ?? 0, live: t.liveTokens ?? 0, ...(t.fast ? { fast: true, weight: t.weight } : {}), ...(t.start ? { start: t.start } : {}), proactive: !!q?.proactive, events: q?.events?.map((e) => e.key), rebuilt: t.rebuilt }) + '\n')
     return q
   }
 

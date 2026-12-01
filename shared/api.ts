@@ -596,6 +596,8 @@ export interface Snapshot {
   /** La conversation avec weevils, l'orchestrateur (sa propre session Claude, cachée des projets). */
   main: Message[]
   mainWorking: boolean
+  /** weevboss's words while it writes them, before its message lands in `main` (a turn started ahead streams them). */
+  mainDraft?: string
   /** weevboss's side talks under way (server/side-talks.ts): each one is weevboss again, beside the main thread. */
   sideTalks?: SideTalkView[]
   /** Réglages connus de la session de l'orchestrateur, et si on peut lui envoyer des commandes (/model…). */
@@ -715,6 +717,8 @@ export interface SideTalkView {
   working?: boolean
   /** What it is doing right now, in a few plain words, while it answers. */
   doing?: string
+  /** The words of its answer while they are being written (gone once the answer is in `turns`). */
+  draft?: string
   /** What it is about, a few words, stable until the subject really changes. */
   topic?: string
 }

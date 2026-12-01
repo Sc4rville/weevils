@@ -121,3 +121,36 @@ test('asking (no skip flag): a tool request is the person\'s question', async ()
   expect(state().question.detail).toBe('find . -name x')
   fs.rmSync(dir, { recursive: true, force: true })
 })
+
+// A fake that logs what it reads, acknowledges an effort switch late, and writes its answer in pieces.
+const STREAMING = `
+const fs=require('fs');let buf='';const log=process.env.FAKE_LOG
+const out=o=>process.stdout.write(JSON.stringify(o)+'\\n')
+const later=(ms,f)=>setTimeout(f,ms)
+process.stdin.on('data',d=>{buf+=d;let i;while((i=buf.indexOf('\\n'))>=0){const m=JSON.parse(buf.slice(0,i));buf=buf.slice(i+1)
+  fs.appendFileSync(log,(m.type==='user'?'user:'+m.message.content:m.request.subtype+(m.request.settings?':'+JSON.stringify(m.request.settings):''))+'\\n')
+  if(m.type==='control_request'&&m.request.subtype==='initialize')out({type:'control_response',response:{subtype:'success',request_id:m.request_id}})
+  else if(m.type==='control_request')later(150,()=>out({type:'control_response',response:{subtype:'success',request_id:m.request_id}}))
+  else if(m.type==='user'){out({type:'stream_event',event:{type:'content_block_start',content_block:{type:'text'}}})
+    later(50,()=>out({type:'stream_event',event:{type:'content_block_delta',delta:{type:'text_delta',text:'Hel'}}}))
+    later(400,()=>out({type:'stream_event',event:{type:'content_block_delta',delta:{type:'text_delta',text:'lo'}}}))
+    later(800,()=>{out({type:'assistant',message:{content:[{type:'text',text:'Hello'}]}});out({type:'result',subtype:'success'})})}
+}})
+process.stdin.on('end',()=>process.exit(0))`
+
+test('small talk in a turn started ahead: the effort switches before the message, and its words are handed over while written', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pump-'))
+  fs.writeFileSync(path.join(dir, 'fake.cjs'), STREAMING)
+  const log = path.join(dir, 'log')
+  child = spawn(process.execPath, [path.join(import.meta.dirname, 'claude-pump.mjs'), dir, 'T2', '-', '--', process.execPath, path.join(dir, 'fake.cjs'), '--session-id', 'T2', '--include-partial-messages'], { stdio: ['ignore', 'pipe', 'inherit'], env: { ...process.env, WEEVILS_PUMP_ONESHOT: '1', FAKE_LOG: log } })
+  const state = () => { try { return JSON.parse(fs.readFileSync(path.join(dir, 'T2.json'), 'utf8')) } catch { return {} } }
+  await until(() => state().ready && !state().working)
+  const exited = new Promise<number | null>((r) => child!.on('exit', (code) => r(code)))
+  expect((await call(path.join(dir, 'T2.sock'), { op: 'send', text: 'hi', effort: 'low' })).ok).toBe(true)
+  await until(() => state().draft === 'Hel')
+  await until(() => state().draft === 'Hello')
+  expect(await exited).toBe(0)
+  expect(state().draft).toBeUndefined()
+  expect(fs.readFileSync(log, 'utf8').trim().split('\n')).toEqual(['initialize', 'apply_flag_settings:{"effortLevel":"low"}', 'user:hi'])
+  fs.rmSync(dir, { recursive: true, force: true })
+})

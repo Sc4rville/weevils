@@ -13,6 +13,8 @@ import { PUMP_DIR, PUMP_SCRIPT, pumpAlive, pumpState } from './pump.ts'
 export const BOSS_WARM = process.env.WEEVILS_BOSS_WARM !== '0'
 /** A process waiting longer is replaced (settings, credentials and Claude Code itself may have changed since). */
 export const SPARE_MAX_AGE_MS = 2 * 3600_000
+/** Part of a waiting process's key: one started by an older weevils (no effort switch, no draft) is replaced. */
+export const SPARE_VERSION = ' spare-v2'
 
 export interface Spare {
   /** The session id it was started with: the turn it becomes keeps it. */
@@ -24,10 +26,11 @@ export interface Spare {
   at: number
 }
 
-/** The pane command: claude-pump in one-message mode around the turn's own flags (stream-json in and out). */
+/** The pane command: claude-pump in one-message mode around the turn's own flags (stream-json in and out), its words
+ *  handed over while they are written (the pump's state `draft`, shown in the thread before the message lands). */
 export function aheadCommand(id: string, args: readonly string[]): string[] {
   fs.mkdirSync(PUMP_DIR, { recursive: true, mode: 0o700 })
-  return ['env', ...(BOSS_MCP ? [] : ['ENABLE_CLAUDEAI_MCP_SERVERS=false']), 'WEEVILS_PUMP_ONESHOT=1', process.execPath, PUMP_SCRIPT, PUMP_DIR, id, '-', '--', ...args, '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose']
+  return ['env', ...(BOSS_MCP ? [] : ['ENABLE_CLAUDEAI_MCP_SERVERS=false']), 'WEEVILS_PUMP_ONESHOT=1', process.execPath, PUMP_SCRIPT, PUMP_DIR, id, '-', '--', ...args, '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--include-partial-messages']
 }
 
 /** Still waiting for its message: its pump runs, has not exited and has not been given one. */

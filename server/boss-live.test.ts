@@ -2,8 +2,8 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { isSmallTalk, liveDigest, nowLine } from './boss-live.ts'
-import { BossTurns } from './boss-turns.ts'
+import { isSmallTalk, liveDigest, nowLine, recentTail, turnWeight } from './boss-live.ts'
+import { BossTurns, LIGHT_TURN } from './boss-turns.ts'
 
 const NOW = Date.UTC(2026, 10, 24, 17, 5)
 const session = (id: string, over: Record<string, unknown> = {}) => ({ id, projectId: 'p1', machineId: 'vps', tool: 'claude', title: `Title ${id}`, status: 'done', lastActivityAt: NOW - 60_000, cwd: '/x', ...over })
@@ -80,5 +80,49 @@ describe('small talk', () => {
     const b = await turns.prepare({ id: 't2', claude: ['claude'], memory: '', instructions: '# weevboss' })
     expect(b.fast).toBeUndefined()
     expect(b.command[b.command.indexOf('--effort') + 1]).toBe('high')
+  })
+
+  it('weighs each message by rule: a greeting is chat, a go-ahead is ack, anything with a task is full', () => {
+    for (const t of ['hi', 'Yo !', 'salut ça va ?', 'merci beaucoup', 'thanks a lot', 'mdr', 'trop bien', 'bonne nuit', 'on est quel jour', 'How are you doing']) expect([t, turnWeight(t)]).toEqual([t, 'chat'])
+    for (const t of ['ok', 'ok vas-y', 'oui merci', "c'est bon", 'yes', 'nope', '👍', 'go']) expect([t, turnWeight(t)]).toEqual([t, 'ack'])
+    for (const t of ['', '?', 'hi, what is running?', 'salut tu peux relancer le build', 'yes merge it', 'c koi npm', 'pk ça rep pas', 'hey 873a024f', 'merci, et la PR 152 ?', 'quoi de neuf']) expect([t, turnWeight(t)]).toEqual([t, 'full'])
+  })
+
+  it('a light turn keeps the last exchanges, a whole message at least, cut on a message line', () => {
+    const lines = Array.from({ length: 40 }, (_, i) => `[a1b2c3${String(i).padStart(2, '0')}] 10:${String(i).padStart(2, '0')} you: ${'word '.repeat(60)}`)
+    const all = lines.join('\n')
+    const tail = recentTail(all, 2000)
+    expect(tail.length).toBeLessThanOrEqual(2000)
+    expect(tail.startsWith('[a1b2c3')).toBe(true)
+    expect(all.endsWith(tail)).toBe(true)
+    expect(recentTail('short', 2000)).toBe('short')
+    const long = `[a1b2c3d4] 10:00 you: ${'x'.repeat(5000)}`
+    expect(recentTail(`[a1b2c3d0] 09:59 boss: hi\n${long}`, 2000)).toBe(long.slice(0, 2000))
+  })
+
+  it('a greeting runs on a slim context (no ledger, the last exchanges), a go-ahead keeps everything; both switch a turn started ahead to low', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'boss-live-'))
+    const turns = new BossTurns(async () => '{}', path.join(dir, 'boss'), path.join(dir, 't'), 20_000)
+    turns.choose('opus', 'high')
+    const ledger = '## Open requests (3 open)\n- r1 make the landing page'
+    turns.enqueue('salut ça va ?')
+    const chat = await turns.prepare({ id: 'c1', claude: ['claude'], memory: '', instructions: '# weevboss', live: 'right now: Tuesday', ledger })
+    expect(chat).toMatchObject({ fast: true, weight: 'chat', liveEffort: 'low' })
+    expect(chat.prompt).toContain(LIGHT_TURN)
+    expect(chat.prompt).not.toContain('Open requests')
+    expect(chat.command[chat.command.indexOf('--effort') + 1]).toBe('low')
+    turns.started(chat)
+    turns.enqueue('ok vas-y')
+    const ack = await turns.prepare({ id: 'c2', claude: ['claude'], memory: '', instructions: '# weevboss', live: 'right now: Tuesday', ledger })
+    expect(ack).toMatchObject({ fast: true, weight: 'ack', liveEffort: 'low' })
+    expect(ack.prompt).toContain('Open requests')
+    expect(ack.prompt).not.toContain(LIGHT_TURN)
+    turns.started(ack)
+    turns.enqueue('relaunch the landing page build on kusaila')
+    const full = await turns.prepare({ id: 'c3', claude: ['claude'], memory: '', instructions: '# weevboss', live: 'right now: Tuesday', ledger })
+    expect(full.fast).toBeUndefined()
+    expect(full.liveEffort).toBeUndefined()
+    expect(full.prompt).toContain('Open requests')
+    expect(full.command[full.command.indexOf('--effort') + 1]).toBe('high')
   })
 })

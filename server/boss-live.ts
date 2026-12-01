@@ -54,24 +54,54 @@ export function liveDigest(snap: Pick<Snapshot, 'sessions' | 'projects' | 'machi
   ].filter(Boolean).join('\n')
 }
 
-/** Words that carry no task on their own: greetings, thanks, yes/no, go-aheads (English and French). */
-const IDLE_WORDS = new Set([
-  'yo', 'hi', 'hey', 'hello', 'salut', 'coucou', 'bonjour', 'bonsoir', 'ok', 'okay', 'oki', 'dac', 'daccord', 'accord', 'merci', 'thanks', 'thank', 'you', 'thx', 'ty', // i18n-ignore
-  'cool', 'top', 'parfait', 'perfect', 'nice', 'great', 'super', 'génial', 'genial', 'bien', 'good', 'oui', 'ouais', 'yes', 'yep', 'yeah', 'non', 'no', 'nope', // i18n-ignore
-  'go', 'vas', 'y', 'vasy', 'allez', 'cest', 'ça', 'ca', 'marche', 'bravo', 'bon', 'bonne', 'nuit', 'journée', 'journee', 'night', 'morning', 'see', 'later', // i18n-ignore
-  'à', 'plus', 'tard', 'lol', 'haha', // i18n-ignore
+/** Greetings, thanks, laughs, praise and goodbyes (English and French, the way people type them on a phone): words that
+ *  ask nothing of the work. */
+const CHAT_WORDS = new Set([
+  'yo', 'hi', 'hey', 'heya', 'hello', 'hola', 'salut', 'slt', 'coucou', 'cc', 'bonjour', 'bjr', 'bonsoir', 'bsr', 're', 'wesh', // i18n-ignore
+  'merci', 'mercii', 'cimer', 'thanks', 'thank', 'you', 'thx', 'ty', 'beaucoup', 'much', 'lot', 'a', 'so', 'very', // i18n-ignore
+  'cool', 'top', 'nice', 'great', 'super', 'génial', 'genial', 'bien', 'good', 'bravo', 'magnifique', 'excellent', 'stylé', 'style', 'nickel', // i18n-ignore
+  'wow', 'waouh', 'trop', 'love', 'it', 'gg', 'lol', 'haha', 'hahaha', 'ahah', 'ahahah', 'hihi', 'mdr', 'mdrr', 'ptdr', 'xd', // i18n-ignore
+  'bonne', 'nuit', 'journée', 'journee', 'soirée', 'soiree', 'night', 'morning', 'evening', 'see', 'later', 'à', 'plus', 'tard', 'ciao', 'bye', // i18n-ignore
+  'ça', 'ca', 'va', 'comment', 'tu', 'vas', 'how', 'are', 'u', 'doing', // i18n-ignore
+])
+/** Yes, no and go-aheads: no task of their own, but they answer what was just proposed, so the turn reads the thread. */
+const ACK_WORDS = new Set([
+  'ok', 'okay', 'okk', 'oki', 'okok', 'dac', 'daccord', 'accord', 'oui', 'ouais', 'ouaip', 'yes', 'yep', 'yup', 'yeah', 'sure', 'non', 'no', 'nope', 'nan', // i18n-ignore
+  'go', 'vas', 'y', 'vasy', 'allez', 'cest', 'bon', 'marche', 'parfait', 'perfect', 'fine', 'tkt', 'np', // i18n-ignore
 ])
 
 /**
- * Small talk and one-word answers (« yo », « ok », « merci », « on est quel jour ») need no deliberation: the turn
- * runs at low effort, same model, same tools and context. Only greetings, thanks, yes/no and go-aheads, or asking the
- * date or time; a short question about the work (« what now? », « on en est où ») keeps the chosen effort.
+ * How much a message from the person needs, decided by rule, never by a model (the same words, the same turn):
+ * - `chat`: a greeting, thanks, a laugh, praise, a goodbye, « ça va ? », asking the date or time. Low effort and a slim
+ *   context (the live part and the last exchanges; no ledger, no older thread): the first words come in about 2 s.
+ * - `ack`: yes, no, a go-ahead, an emoji alone. Low effort, the whole context (it answers what was just proposed).
+ * - `full`: everything else, at the chosen effort with everything.
+ * At most 5 words and 40 characters, nothing that looks like a link, path, id or number.
  */
-export function isSmallTalk(text: string): boolean {
+export function turnWeight(text: string): 'chat' | 'ack' | 'full' {
   const t = text.trim().toLowerCase()
-  if (!t || t.length > 40 || t.startsWith('/')) return false
-  if (/https?:|www\.|[/\\@#`]|\d/.test(t)) return false
-  if (/^(on est quel jour|quel jour (on est|sommes-nous|est-on)|quelle (heure|date)( est-il| il est)?|what (day|time|date) is it( today)?|what'?s the (date|time)( today)?)\s*\??$/.test(t.replace(/[?!.]+$/, '').trim())) return true
+  if (!t || t.length > 40 || t.startsWith('/')) return 'full'
+  if (/https?:|www\.|[/\\@#`]|\d/.test(t)) return 'full'
+  if (/^(on est quel jour|quel jour (on est|sommes-nous|est-on)|quelle (heure|date)( est-il| il est)?|what (day|time|date) is it( today)?|what'?s the (date|time)( today)?)\s*\??$/.test(t.replace(/[?!.]+$/, '').trim())) return 'chat'
   const words = t.replace(/[’']/g, '').split(/[^\p{L}+]+/u).filter(Boolean)
-  return words.length > 0 && words.length <= 5 && words.every((w) => IDLE_WORDS.has(w))
+  // An emoji or punctuation alone (👍, ❤️, ?!): an answer to what was just said.
+  if (!words.length) return /[\p{Extended_Pictographic}]/u.test(t) ? 'ack' : 'full'
+  if (words.length > 5) return 'full'
+  if (words.every((w) => CHAT_WORDS.has(w))) return 'chat'
+  if (words.every((w) => CHAT_WORDS.has(w) || ACK_WORDS.has(w))) return 'ack'
+  return 'full'
+}
+
+/** Small talk and one-word answers need no deliberation: the turn runs at low effort (turnWeight). */
+export const isSmallTalk = (text: string): boolean => turnWeight(text) !== 'full'
+
+/** The last exchanges of the word-for-word part, about `maxChars` (a whole message at least): a light turn's thread. */
+export function recentTail(recent: string, maxChars = 6000): string {
+  if (recent.length <= maxChars) return recent
+  const cut = recent.slice(-maxChars)
+  const i = cut.search(/\n\[\w{4,12}\] /)
+  if (i >= 0) return cut.slice(i + 1)
+  // One message longer than the whole budget: its start, from its own line.
+  const j = recent.lastIndexOf('\n[')
+  return (j >= 0 ? recent.slice(j + 1) : recent).slice(0, maxChars)
 }

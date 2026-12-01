@@ -22,6 +22,8 @@ export interface Talk {
   working?: boolean
   /** What it is doing right now, a few plain words. */
   doing?: string
+  /** Its answer's words while they are being written. */
+  draft?: string
   /** What it is about, a few words (server/side-talk-topic.ts): kept until the subject really changes. */
   topic?: string
 }
@@ -69,6 +71,7 @@ export function mergeTalks(server: readonly SideTalkView[], l: Local = local): T
       at: shown?.at ?? x.at, open: shown?.open ?? true,
       ...((x as Talk).working || mine.some((p) => p.who === 'you' && !p.kind) ? { working: true } : {}),
       ...((x as Talk).doing ? { doing: (x as Talk).doing } : {}),
+      ...((x as Talk).draft ? { draft: (x as Talk).draft } : {}),
       ...(x.topic ? { topic: x.topic } : {}),
     }
   }).sort((a, b) => a.at - b.at)

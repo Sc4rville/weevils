@@ -21,6 +21,8 @@ export interface PumpState {
   question: null | { id: string; name: string; question: string; detail?: string; options: { id: string; label: string }[] }
   exited: null | { code: number; at: number }
   at: number
+  /** With --include-partial-messages (weevboss's turns started ahead): the words of the text being written. */
+  draft?: string
 }
 
 /** The pump's last written state, or undefined when it has none (not started, or its file is gone). */

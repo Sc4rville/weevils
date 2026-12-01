@@ -14,6 +14,7 @@ process.env.WEEVILS_BOSS_PROACTIVE = '0'
 const { Weevils } = await import('./core.ts')
 const { BOSS_DIR } = await import('./boss-turns.ts')
 const { PUMP_DIR } = await import('./pump.ts')
+const { ORCH_DIR } = await import('./config.ts')
 
 let w: any, launch: ReturnType<typeof vi.fn>
 const waiting = (id: string) => {
@@ -51,10 +52,56 @@ describe("weevboss's turn started ahead, in weevilsd", () => {
     w.bossTurns.enqueue('yo')
     await pumpTurns()
     expect(launch).toHaveBeenCalledTimes(1) // no fresh process
-    expect(pump.call).toHaveBeenCalledWith(id, expect.objectContaining({ op: 'send', text: expect.stringMatching(/^yo ⟦weevils — right now/) }), 5000)
+    // Small talk: the process started at the chosen effort is switched to low before it reads the message.
+    expect(pump.call).toHaveBeenCalledWith(id, expect.objectContaining({ op: 'send', effort: 'low', text: expect.stringMatching(/^yo ⟦weevils — right now/) }), 5000)
     expect(w.orchestratorId).toBe(id)
     expect(w.bossTurns.isTurn(id)).toBe(true)
-    expect(metrics().at(-1)).toMatchObject({ id, start: 'ahead' })
+    expect(metrics().at(-1)).toMatchObject({ id, start: 'ahead', fast: true, weight: 'chat' })
+  })
+
+  it('a real request goes in at the chosen effort; a process started by an older weevils is replaced', async () => {
+    await pumpTurns()
+    const id = launch.mock.calls[0][4]
+    waiting(id)
+    w.bossTurns.enqueue('relaunch the landing build on kusaila')
+    await pumpTurns()
+    expect(pump.call).toHaveBeenCalledWith(id, { op: 'send', text: expect.stringMatching(/^relaunch the landing build/) }, 5000)
+    await pumpTurns()
+    const next = launch.mock.calls[1][4]
+    waiting(next)
+    w.spare.key = w.spare.key.replace(' spare-v2', '') // started before the effort switch existed
+    vi.spyOn(w, 'turnOver').mockReturnValue(true)
+    w.bossTurns.enqueue('yo')
+    await pumpTurns()
+    expect(pump.call).toHaveBeenCalledTimes(1)
+    expect(metrics().at(-1).start).toMatch(/^fresh: view, model or effort changed/)
+  })
+
+  it('the running turn is followed closely: its words while written, gone once its message is read', async () => {
+    await pumpTurns()
+    const id = launch.mock.calls[0][4]
+    waiting(id)
+    w.bossTurns.enqueue('yo')
+    await pumpTurns()
+    const st = (draft: string, working = true) => fs.writeFileSync(path.join(PUMP_DIR, `${id}.json`), JSON.stringify({ pid: 1, sessionId: id, ready: true, working, queued: 0, question: null, exited: null, at: Date.now(), draft }))
+    const bump = vi.spyOn(w, 'bump')
+    st('Hey! Nothing')
+    w.followTurn()
+    expect(w.mainDraft?.text).toBe('Hey! Nothing')
+    expect(bump).toHaveBeenCalled()
+    // The block ended: the pump moved on, the transcript does not have it yet: still shown (no blink).
+    st('')
+    w.followTurn()
+    expect(w.mainDraft?.text).toBe('Hey! Nothing')
+    const file = path.join(w.bossTurns.transcripts, `${id}.jsonl`)
+    fs.mkdirSync(path.dirname(file), { recursive: true })
+    fs.writeFileSync(file, [
+      { type: 'user', timestamp: new Date().toISOString(), sessionId: id, cwd: '/x', uuid: 'u1', message: { role: 'user', content: 'yo' } },
+      { type: 'assistant', timestamp: new Date().toISOString(), sessionId: id, cwd: '/x', uuid: 'u2', message: { role: 'assistant', id: 'm1', content: [{ type: 'text', text: 'Hey! Nothing is running.' }] } },
+    ].map((x) => JSON.stringify(x)).join('\n') + '\n')
+    w.store.scan(Date.now())
+    w.followTurn()
+    expect(w.mainDraft).toBeNull()
   })
 
   it('a model or effort change closes it; the message then starts fresh under the same id', async () => {
@@ -85,5 +132,37 @@ describe("weevboss's turn started ahead, in weevilsd", () => {
     await pumpTurns()
     expect(launch).toHaveBeenCalledTimes(2)
     expect(launch.mock.calls[1][3]).toContain('weevboss-turn') // the message never waits for one
+  })
+
+  it('a view that moved between messages is rebuilt then, and the waiting process replaced before the message comes', async () => {
+    await pumpTurns()
+    const id = launch.mock.calls[0][4]
+    waiting(id)
+    w.spareChecked = 0
+    await pumpTurns()
+    expect(launch).toHaveBeenCalledTimes(1) // the same view: it keeps waiting
+    fs.mkdirSync(ORCH_DIR, { recursive: true })
+    fs.writeFileSync(path.join(ORCH_DIR, 'CLAUDE.md'), `# weevboss, new instructions ${Date.now()}`)
+    w.spareChecked = 0
+    await pumpTurns()
+    expect(launch).toHaveBeenCalledTimes(2)
+    const next = launch.mock.calls[1][4]
+    expect(next).not.toBe(id)
+    waiting(next)
+    w.bossTurns.enqueue('relaunch the landing build on kusaila')
+    await pumpTurns()
+    expect(metrics().at(-1)).toMatchObject({ id: next, start: 'ahead', rebuilt: false })
+  })
+
+  it('a message to weevboss never waits for Claude Code to say again that it is signed in', async () => {
+    const { setClaudeStatusCall } = await import('./claude-credentials.ts')
+    setClaudeStatusCall(() => new Promise(() => {})) // `claude auth status` hanging (seen in a copy: 15 s, every message)
+    try {
+      const sent = await Promise.race([w.sendMain('yo').then(() => 'queued'), new Promise((r) => setTimeout(() => r('waited'), 1000))])
+      expect(sent).toBe('queued')
+      expect(w.bossTurns.queue.at(-1)?.text).toMatch(/^yo/)
+    } finally {
+      setClaudeStatusCall()
+    }
   })
 })

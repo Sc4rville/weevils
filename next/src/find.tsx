@@ -1,8 +1,9 @@
-// Find in weevboss's thread (docs/next-interaction.md « follow, find, talk aside »): always there, one slim field at the
-// bottom right of the thread, right above the box to write in, under the working stars' column; to its left one small
-// sign that steps back through your own messages (a tap: the one before). Matches light up live as you type (the CSS
-// Custom Highlight API: the thread's own text is never touched), the current one in ink; Enter and the arrows step
-// through them, newest first; Escape clears. No label, quiet until used.
+// Find in weevboss's thread and in a side talk (docs/next-interaction.md « follow, find, talk aside »): two small signs
+// right above the box to write in, each one exactly over a button of that box: a magnifier over the microphone, an up
+// chevron over the send arrow. The chevron steps back through your own messages (a tap: the one before); the magnifier
+// opens a slim field to its left. Matches light up live as you type (the CSS Custom Highlight API: the text itself is
+// never touched), the current one in ink; the chevron, Enter and the arrows step through them, newest first; Escape (or
+// the magnifier again) clears and closes. No label, quiet until used.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useT } from '../../src/i18n/index.ts'
 import TM from '../../src/i18n/thread.ts'
@@ -32,8 +33,10 @@ export function findIn(texts: string[], query: string): [number, number, number]
   return out
 }
 
-/** Your own messages in the thread, top to bottom. */
-const prompts = (root: Element) => [...root.querySelectorAll<HTMLElement>('.msg.band.tone, .nx-me')]
+/** Your own messages in the thread (or the side talk), top to bottom. */
+const prompts = (root: Element) => [...root.querySelectorAll<HTMLElement>('.msg.band.tone, .nx-me, .nx-talk-turn.you')]
+/** What scrolls: weevboss's thread, or a side talk's body (the talk's own element). */
+const scrollerOf = (root: Element | null) => root?.closest('.nx-scroll, .nx-talk-body') ?? null
 
 function textNodes(root: Element): Text[] {
   const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
@@ -48,7 +51,11 @@ type HL = { set(name: string, h: unknown): void; delete(name: string): void }
 const highlights = (): HL | null => (typeof CSS !== 'undefined' && 'highlights' in CSS ? (CSS as unknown as { highlights: HL }).highlights : null)
 const Highlight = (globalThis as unknown as { Highlight?: new (...r: Range[]) => unknown }).Highlight
 
-function clearMarks() {
+// One page, one set of marks: the find row that drew them last (the thread's or a talk's) is the one that clears them.
+let owner: object | null = null
+function clearMarks(me: object) {
+  if (owner && owner !== me) return
+  owner = null
   highlights()?.delete('wv-find')
   highlights()?.delete('wv-find-now')
   document.querySelectorAll('[data-find-now]').forEach((e) => e.removeAttribute('data-find-now'))
@@ -61,9 +68,45 @@ function bring(rect: DOMRect, scroller: Element | null) {
   scroller.scrollBy({ top: rect.top + rect.height / 2 - (box.top + box.height / 2), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
 }
 
-/** The find row. `thread`: the thread's element; `onActive`: searching or stepping (the whole thread is then shown). */
+/** The box to write in under the find row (the row is the find bar's parent). */
+const below = (el: HTMLElement) => el.parentElement?.nextElementSibling ?? null
+
+/** Where, in the row, the box below has its microphone and its send arrow (their centres, in px from the row's left). */
+function aboveButtons(row: HTMLElement): { mic: number; send: number; width: number } | null {
+  const box = below(row)
+  const send = box?.querySelector('.send')
+  if (!box || !send) return null
+  const r = row.getBoundingClientRect()
+  // A pane on its way in may be scaled: back to the row's own pixels.
+  const k = row.offsetWidth ? r.width / row.offsetWidth : 1
+  const mid = (e: Element) => { const b = e.getBoundingClientRect(); return (b.left + b.width / 2 - r.left) / (k || 1) }
+  const mic = box.querySelector('.tool-btn[aria-pressed]')
+  const s = mid(send)
+  return { send: s, mic: mic ? mid(mic) : s - 44, width: row.offsetWidth }
+}
+
+/** The find row, right above a box to write in (the next sibling of its parent). `thread`: what to search; `onActive`: searching or
+ * stepping (weevboss's whole thread is then shown). */
 export function FindBar({ thread, onActive }: { thread: () => HTMLElement | null; onActive?: (on: boolean) => void }) {
   const t = useT(TM)
+  const me = useRef({}).current
+  const row = useRef<HTMLDivElement>(null)
+  const [open, setOpen] = useState(false)
+  const [at2, setAt2] = useState<{ mic: number; send: number; width: number } | null>(null)
+  // Over the box's own buttons, again whenever the box or the row changes size.
+  useLayoutEffect(() => {
+    const el = row.current
+    if (!el) return
+    const place = () => { const p = aboveButtons(el); setAt2((o) => (p && (!o || o.mic !== p.mic || o.send !== p.send || o.width !== p.width) ? p : o)) }
+    place()
+    const ro = new ResizeObserver(place)
+    ro.observe(el)
+    const box = below(el)
+    if (box) ro.observe(box)
+    // A pane sliding in: once more when it has landed.
+    const late = setTimeout(place, 700)
+    return () => { ro.disconnect(); clearTimeout(late) }
+  }, [])
   const [q, setQ] = useState('')
   const [ranges, setRanges] = useState<Range[]>([])
   const [mine, setMine] = useState<HTMLElement[]>([])
@@ -74,7 +117,7 @@ export function FindBar({ thread, onActive }: { thread: () => HTMLElement | null
   const searching = !!q.trim()
   const active = searching || i !== null
   useEffect(() => { onActive?.(active) }, [active]) // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => clearMarks, [])
+  useEffect(() => () => clearMarks(me), []) // eslint-disable-line react-hooks/exhaustive-deps
 
   // The matches, again as you type and as the thread moves (a new message, a peek opening).
   useEffect(() => {
@@ -100,7 +143,8 @@ export function FindBar({ thread, onActive }: { thread: () => HTMLElement | null
 
   useLayoutEffect(() => {
     const hl = highlights()
-    clearMarks()
+    clearMarks(me)
+    if (searching || at !== null) owner = me
     if (searching && hl && Highlight) {
       hl.set('wv-find', new Highlight(...ranges))
       const cur = at === null ? ranges.at(-1) : ranges[at]
@@ -112,9 +156,9 @@ export function FindBar({ thread, onActive }: { thread: () => HTMLElement | null
   // Back at the bottom of the thread by hand: the back sign starts again from your newest message.
   useEffect(() => {
     if (searching || i === null) return
-    const sc = thread()?.closest('.nx-scroll')
+    const sc = scrollerOf(thread())
     if (!sc) return
-    const on = () => { if (sc.scrollHeight - sc.scrollTop - sc.clientHeight < 8) { setI(null); clearMarks() } }
+    const on = () => { if (sc.scrollHeight - sc.scrollTop - sc.clientHeight < 8) { setI(null); clearMarks(me) } }
     sc.addEventListener('scroll', on, { passive: true })
     return () => sc.removeEventListener('scroll', on)
   }, [searching, i, thread])
@@ -128,31 +172,42 @@ export function FindBar({ thread, onActive }: { thread: () => HTMLElement | null
     const next = Math.max(0, Math.min(n - 1, from + d))
     setI(next)
     const target = list[next]
-    if (target) bring(target.getBoundingClientRect(), thread()?.closest('.nx-scroll') ?? null)
+    if (target) bring(target.getBoundingClientRect(), scrollerOf(thread()))
   }
   // Typing: the newest match comes into view at once.
   useEffect(() => {
     if (!searching || !ranges.length || i !== null) return
-    bring(ranges[ranges.length - 1].getBoundingClientRect(), thread()?.closest('.nx-scroll') ?? null)
+    bring(ranges[ranges.length - 1].getBoundingClientRect(), scrollerOf(thread()))
   }, [ranges]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const clear = () => { setQ(''); setI(null); clearMarks(); input.current?.blur() }
+  const clear = () => { setQ(''); setI(null); clearMarks(me); setOpen(false) }
   const shownAt = at === null ? n : at + 1
+  const pos = (x: number) => ({ left: x - 18 })
   return (
-    <div className={`nx-find${searching ? ' on' : ''}`} role="search">
-      <button type="button" className="nx-find-back" aria-label={t.earlierMine} title={t.earlierMine} disabled={searching || !mine.length || at === 0} onClick={() => step(-1)}>
+    <div ref={row} className={`nx-find${searching ? ' on' : ''}${at2 ? '' : ' unplaced'}`} role="search">
+      {open && (
+        <label className="nx-find-field" style={at2 ? { right: at2.width - at2.mic + 20 } : undefined}>
+          <input ref={input} autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={t.findPh} aria-label={t.find} enterKeyHint="search"
+            onBlur={() => { if (!q.trim()) setOpen(false) }}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') clear()
+              else if (e.key === 'Enter') { e.preventDefault(); step(e.shiftKey ? 1 : -1) }
+              else if (e.key === 'ArrowUp') { e.preventDefault(); step(-1) }
+              else if (e.key === 'ArrowDown') { e.preventDefault(); step(1) }
+            }} />
+          {searching && <span className="nx-find-count" aria-live="polite">{t.count(n ? shownAt : 0, n)}</span>}
+        </label>
+      )}
+      <button type="button" className={`nx-find-sign nx-find-open${open ? ' on' : ''}`} style={at2 ? pos(at2.mic) : undefined} aria-label={t.find} title={t.find} aria-expanded={open}
+        // Keeps the field's focus: a tap on the magnifier closes it, never closes and opens it again.
+        onPointerDown={(e) => e.preventDefault()}
+        onClick={() => (open ? clear() : setOpen(true))}>
+        <Icon name="search" />
+      </button>
+      <button type="button" className="nx-find-sign nx-find-back" style={at2 ? pos(at2.send) : undefined} aria-label={searching ? t.earlierMatch : t.earlierMine} title={searching ? t.earlierMatch : t.earlierMine}
+        disabled={!n || at === 0} onPointerDown={(e) => e.preventDefault()} onClick={() => step(-1)}>
         <Icon name="earlier" />
       </button>
-      <label className="nx-find-field">
-        <input ref={input} value={q} onChange={(e) => setQ(e.target.value)} placeholder={t.findPh} aria-label={t.find} enterKeyHint="search"
-          onKeyDown={(e) => {
-            if (e.key === 'Escape') clear()
-            else if (e.key === 'Enter') { e.preventDefault(); step(e.shiftKey ? 1 : -1) }
-            else if (e.key === 'ArrowUp') { e.preventDefault(); step(-1) }
-            else if (e.key === 'ArrowDown') { e.preventDefault(); step(1) }
-          }} />
-        {searching && <span className="nx-find-count" aria-live="polite">{t.count(n ? shownAt : 0, n)}</span>}
-      </label>
     </div>
   )
 }

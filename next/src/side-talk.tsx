@@ -4,11 +4,12 @@
 // a time, a swipe from the next; on a computer the thread slides left and the talks tile the room it frees, separated
 // by colour alone (tiles.ts). Shrunk, it waits as a small square under the « + ». What a talk is (its turns, its
 // weevboss answering, closing it folds it back into the main thread) lives in side-talk-data.ts; this file draws it.
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion, useDragControls, type PanInfo } from 'motion/react'
 import type { SideTalkView } from '../../shared/api.ts'
 import { useT } from '../../src/i18n/index.ts'
 import TM from '../../src/i18n/thread.ts'
+import { FindBar } from './find.tsx'
 import { Composer, Prose, UserPhotos, WorkingMark, spring } from '../../src/ui/bits.tsx'
 import { userCaption, userPhotos } from '../../src/ui/format.ts'
 import { TILE, isWide, roomFor, talkWidth, tile, useWide, useWindowSize, type Tile } from './tiles.ts'
@@ -148,6 +149,7 @@ function TalkPanel({ talk, wide, shade, tile: at, way, style }: {
   const t = useT(TM)
   const waiting = !!talk.working
   const body = useRef<HTMLDivElement>(null)
+  const bodyEl = useCallback(() => body.current, [])
   const title = talk.topic ?? talkTitle(talk, t.side)
   // A new talk opens ready to write (the keyboard comes up on a phone: you opened it to write).
   const [fresh] = useState(() => !talk.turns.length)
@@ -166,7 +168,7 @@ function TalkPanel({ talk, wide, shade, tile: at, way, style }: {
     <motion.section className={`nx-talk ${wide ? 'tiled' : 'full'}`} style={{ ...style, '--k': shade } as React.CSSProperties} role="region" aria-label={`${t.side}: ${title}`}
       custom={heading} variants={moves} initial="in" animate="at" exit="out" transition={wide ? TILE : spring}
       {...(wide ? {} : { drag: 'x' as const, dragDirectionLock: true, dragConstraints: { left: 0, right: 0 }, dragElastic: { left: way?.next ? 0.5 : 0.08, right: 0.7 }, dragListener: false, dragControls: drag, onDragEnd: onEnd })}
-      onPointerDown={(e) => { if (!wide && !(e.target as Element).closest('button, textarea, a')) drag.start(e) }}>
+      onPointerDown={(e) => { if (!wide && !(e.target as Element).closest('button, textarea, input, a')) drag.start(e) }}>
       <header className="nx-talk-head">
         {!wide && <button className="nx-find-btn nx-talk-back" aria-label={t.back} onClick={() => showTalk(talk.id, false)}><Icon name="chevron" dir="left" /></button>}
         <span className="nx-talk-title" title={talk.topic ? `${t.side} · ${t.about} ${talk.topic}` : t.side}>
@@ -199,6 +201,8 @@ function TalkPanel({ talk, wide, shade, tile: at, way, style }: {
         {waiting && talk.draft && <div className="nx-talk-turn boss draft"><span className="who">weevboss</span><Prose text={talk.draft} /></div>}
         {waiting && <div className="nx-talk-turn boss working"><WorkingMark author="weevboss" />{talk.doing && <span className="nx-talk-doing">{talk.doing}</span>}</div>}
       </div>
+      {/* Find in this talk, its signs over the box's own buttons (find.tsx), as in the thread. */}
+      <div className="nx-find-row"><FindBar thread={bodyEl} /></div>
       {/* The thread's own box to write in, the same component and the same buttons (files and photos, the camera's
           capture, dictation): what you send, words and pictures, goes to this talk's weevboss. Escape shrinks it. */}
       <div className="nx-talk-field" onKeyDown={(e) => { if (e.key === 'Escape') showTalk(talk.id, false) }}>

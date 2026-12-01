@@ -488,17 +488,18 @@ function BossInner({ snap, stars, theme, safeT, openSide, ctx, placeholder, labe
     addEventListener(FOCUS_BOSS, on)
     return () => removeEventListener(FOCUS_BOSS, on)
   }, [setTop])
-  // Find in the thread (find.tsx): its field sits at the bottom right of the thread; Ctrl F / ⌘ F goes to it on a computer.
+  // Find in the thread (find.tsx): a magnifier over the box's microphone; Ctrl F / ⌘ F opens it on a computer.
   const canFind = useRef(false)
   canFind.current = active && top !== 'foryou'
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
       if (!(e.metaKey || e.ctrlKey) || e.altKey || e.key.toLowerCase() !== 'f' || !canFind.current) return
+      // Open (the magnifier), or already open: into its field.
       const field = panes.current?.querySelector<HTMLInputElement>('.nx-find input')
-      if (!field) return
+      const open = panes.current?.querySelector<HTMLButtonElement>('.nx-find-open')
+      if (!field && !open) return
       e.preventDefault()
-      field.focus()
-      field.select()
+      if (field) { field.focus(); field.select() } else open?.click()
     }
     addEventListener('keydown', on)
     return () => removeEventListener('keydown', on)

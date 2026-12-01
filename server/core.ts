@@ -92,7 +92,7 @@ import { judgeAsk } from './asks-judge.ts'
 import { TranscriptStore, borrowedTitle, digestOf, brief, hasBrief, lastMessageOf, placeTitle, realTitle, titleOf } from './transcripts.ts'
 import { emptyBg, subagentSteps } from './background.ts'
 import { failedLine } from '../shared/failed-line.ts'
-import { llmTitles, needsTitle, shortNow, stableTitle, TITLE_RULE, TitleRetry, weakTitle, withoutPlace } from './titles.ts'
+import { askedSince, llmTitles, needsTitle, shortNow, stableTitle, TITLE_RULE, TitleRetry, weakTitle, withoutPlace } from './titles.ts'
 import type { Titled } from './titles.ts'
 import type { Transcript } from './transcripts.ts'
 import { ExplicitReactions, isEmoji, isStateReaction, withBossReactions, withSessionReactions } from './reactions.ts'
@@ -1811,7 +1811,10 @@ export class Weevils {
         const where = place(t.cwd, PROJECT_ROOTS)
         return { id: t.id, previousTitle: realTitle(t.tool === 'codex' ? this.codexBridge.nameOf?.(t.id) : undefined) || realTitle(t.customTitle) || realTitle(this.titles.get(t.id)?.title), tool: t.tool, where: where.repo ?? t.cwd.replace(HOME, '~'), ...digestOf(t) }
       })
-      const out = await llmTitles(items, path.join(DATA_DIR, 'titles'))
+      // Written in the installation's explicit locale (the app's settings), never in the locale of whichever device's
+      // request happened to wake the renamer: each reader gets it translated (titlePresentation).
+      const locale = installationLang()
+      const out = await withLang(locale, () => llmTitles(items, path.join(DATA_DIR, 'titles')))
       if (!out.some(r => todo.some(t => t.id === r.id))) throw new Error('empty title result') // i18n-ignore: internal diagnostic, never returned to the user
       this.titleRetry.succeeded()
       for (const r of out) {
@@ -1819,8 +1822,8 @@ export class Weevils {
         if (t) {
           const previous = this.titles.get(r.id)
           const proposed = withoutPlace(r.title, places(t))
-          const title = realTitle(t.tool === 'codex' ? this.codexBridge.nameOf?.(t.id) : undefined) || realTitle(t.customTitle) || stableTitle(realTitle(previous?.title), proposed, r.topicChanged)
-          this.titles.set(r.id, { title, titleLang: title === previous?.title ? previous.titleLang ?? detectLang(title) ?? undefined : lang(), now: r.now, nowLang: lang(), at: now, messageCount: t.messages.length, rule: TITLE_RULE })
+          const title = realTitle(t.tool === 'codex' ? this.codexBridge.nameOf?.(t.id) : undefined) || realTitle(t.customTitle) || stableTitle(realTitle(previous?.title), proposed, r.topicChanged && askedSince(t.messages, previous?.at))
+          this.titles.set(r.id, { title, titleLang: title === previous?.title ? previous.titleLang ?? detectLang(title) ?? undefined : locale, now: r.now, nowLang: locale, at: now, messageCount: t.messages.length, rule: TITLE_RULE })
         }
       }
       this.persist()

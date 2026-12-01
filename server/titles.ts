@@ -113,10 +113,13 @@ export function needsTitle(prev: Titled | undefined, messageCount: number, live:
   return age >= 2 * 60_000
 }
 
-/** 2 (2026-11-21): a title names the work as a short action (« Remaking the requests page »), never words lifted from
- *  the request (« architecture vision ») nor the project's name in front (« weevils pump reliability »). Titles written
- *  under an older rule are written again once. */
-export const TITLE_RULE = 2
+/** 2 (2026-11-21): never words lifted from the request (« architecture vision ») nor the project's name in front
+ *  (« weevils pump reliability »).
+ *  3 (2026-12-01): a title names the conversation's topic, the whole job (« Billing automations »), never its current
+ *  step: rule 2 asked for « a short action », and a session building billing automations for a client was titled after
+ *  one rule it was fixing (« Fixing the commitment rule »), then drifted with each new request. Titles written under
+ *  an older rule are written again once. */
+export const TITLE_RULE = 3
 
 const words = (s: string) => s.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
 
@@ -143,6 +146,12 @@ export function weakTitle(title: string | undefined, o: { places: (string | unde
 
 /** Micro-actions never rename the topic; only an explicit switch of subject does. */
 export const stableTitle = (previous: string | undefined, proposed: string, topicChanged = false) => previous && !topicChanged ? previous : proposed
+
+/** Only a new request can change a conversation's topic: with no message from the person (or whoever drives the
+ *  session) since the title was written, the agent's own steps, fixes and tests are the same job, whatever the namer
+ *  says (its topicChanged is then ignored). */
+export const askedSince = (messages: { role: string; at?: number }[], since: number | undefined) =>
+  since !== undefined && messages.some((m) => (m.role === 'user' || m.role === 'orchestrator') && (m.at ?? 0) > since)
 
 /** Failed metadata calls must not be retried by every incoming transcript event. */
 export class TitleRetry {

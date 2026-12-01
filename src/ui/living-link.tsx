@@ -81,7 +81,25 @@ export function LivingLink({ href, label }: { href: string; label?: string }) {
  * A link to a place in the app, written by weevboss: `/#s=<session id or its first 8 characters>` opens that session,
  * `/#foryou` opens For you. Same living look as a page link (sessions blue, For you green); a tap stays in the app.
  */
-export function appLink(href: string): { kind: 'session'; id: string } | { kind: 'foryou' } | { kind: 'do'; action: DoAction } | { kind: 'open'; url: string; code: string } | undefined {
+/** An answer written in weevboss's thread under a blocking question (server/blocking-asks.ts): a dialog's option of a
+ *  session (/#ans=s/<session>/<choice>) or a For you decision's choice (/#ans=d/<post>/<decision>/<choice>). */
+export type Answer = { to: 'session'; session: string; choice: string } | { to: 'decision'; item: string; decision: string; choice: string }
+export function readAnswer(hash: string): Answer | undefined {
+  const m = /^#ans=([sd])\/([^/]+)\/([^/]+)(?:\/([^/]+))?$/.exec(hash)
+  if (!m) return undefined
+  let parts: string[]
+  try {
+    parts = [m[2], m[3], m[4]].filter((x): x is string => x !== undefined).map(decodeURIComponent)
+  } catch {
+    return undefined
+  }
+  if (parts.some((x) => !x || x.length > 200)) return undefined
+  if (m[1] === 's' && parts.length === 2 && /^[A-Za-z0-9_-]{4,}$/.test(parts[0])) return { to: 'session', session: parts[0], choice: parts[1] }
+  if (m[1] === 'd' && parts.length === 3) return { to: 'decision', item: parts[0], decision: parts[1], choice: parts[2] }
+  return undefined
+}
+
+export function appLink(href: string): { kind: 'session'; id: string } | { kind: 'foryou' } | { kind: 'do'; action: DoAction } | { kind: 'open'; url: string; code: string } | { kind: 'answer'; answer: Answer } | undefined {
   let u: URL
   try {
     u = new URL(href, 'http://local')
@@ -94,6 +112,8 @@ export function appLink(href: string): { kind: 'session'; id: string } | { kind:
   if (s) return { kind: 'session', id: s[1] }
   const d = /^#do=([a-z]+(?:\.[a-z]+)?|claude\.[A-Za-z0-9_-]{1,64})$/.exec(u.hash)
   if (d && isDoAction(d[1])) return { kind: 'do', action: d[1] }
+  const answer = readAnswer(u.hash)
+  if (answer) return { kind: 'answer', answer }
   // A provider's page that asks for a code (GitHub's and Codex's sign-ins): the tap copies the code and opens the page.
   const open = readCopyLink(u.hash)
   if (open) return { kind: 'open', ...open }
@@ -117,6 +137,7 @@ export function AppLink({ href, label }: { href: string; label: string }) {
     app = useApp()
   } catch {}
   const [busy, setBusy] = useState(false)
+  const [sent, setSent] = useState(false)
   if (link.kind === 'open')
     return (
       // A real link to the provider's page, in a new tab; the code it will ask for is on the clipboard by then.
@@ -126,11 +147,28 @@ export function AppLink({ href, label }: { href: string; label: string }) {
     )
   return (
     <a
-      className={`living ${link.kind === 'session' ? 'lk-preview' : link.kind === 'do' ? 'lk-preview do' : 'lk-opportunities'}${busy ? ' busy' : ''}`}
+      className={`living ${link.kind === 'session' ? 'lk-preview' : link.kind === 'do' || link.kind === 'answer' ? 'lk-preview do' : 'lk-opportunities'}${busy ? ' busy' : ''}${sent ? ' sent' : ''}`}
       href={href}
       aria-busy={busy || undefined}
       onClick={(e) => {
         e.stopPropagation()
+        if (link.kind === 'answer') {
+          // The very answer the session's card or For you would send; refused (the question moved on), its place opens.
+          e.preventDefault()
+          if (busy || sent) return
+          setBusy(true)
+          const a = link.answer
+          void (a.to === 'session' ? api.key(a.session, `choice:${a.choice}`) : api.foryouDecide(a.item, a.decision, [a.choice]))
+            .then(() => setSent(true))
+            .catch(() => {
+              if (!app) return
+              if (a.to === 'decision') return app.push({ kind: 'foryou' })
+              const full = app.snap.sessions.find((x) => x.id === a.session) ?? app.snap.sessions.find((x) => x.id.startsWith(a.session))
+              app.push({ kind: 'session', id: full?.id ?? a.session })
+            })
+            .finally(() => setBusy(false))
+          return
+        }
         if (link.kind === 'do') {
           // Done here, whatever the app around it: the answer comes in weevboss's thread.
           e.preventDefault()
@@ -149,7 +187,7 @@ export function AppLink({ href, label }: { href: string; label: string }) {
         app.push({ kind: 'session', id: full?.id ?? link.id })
       }}
     >
-      {label}
+      {sent ? `${label} ✓` : label}
     </a>
   )
 }

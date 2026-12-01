@@ -19,6 +19,18 @@ A short summary of what changed after the first working version.
 - Side talks: the next answer is started ahead while a talk is open (`server/side-proc.ts`, Claude Code in stream-json),
   the same weighing applies, and the answer's words show while they are written instead of all at once at the end.
 
+### A question only you can answer lands in weevboss's thread too
+- When a session or an automation run waits on you (a live question or approval, a finished run whose last words still
+  ask a real open question, the side bar's « ? »), or a For you decision is unanswered, weevils writes one plain line in
+  weevboss's thread, in its name, and your phone gets it as a notification. Nothing depends on opening For you.
+- The line names the session (a link to it), says the question, and has its answers to tap right there when it has
+  clear choices (a dialog's options, a decision's choices); otherwise « reply there, or just tell me here ».
+- Coded, no model: the same state the app already shows, never twice for the same question, several within a couple of
+  minutes in one message, a question answered meanwhile never written; once answered or settled
+  (`weevils question <id> settled`), its line says « answered ✓ ». A Pause or Standby you chose holds them until the
+  pace is back (a machine that lowers the pace on its own does not); tests, scratch folders and weevboss's own turns
+  never get one. Details: `server/blocking-asks.ts`.
+
 ## 2026-11-30
 
 ### A file downloaded on one machine is usable on the main one

@@ -1230,6 +1230,14 @@ export class ForYou {
     return this.view({ ...item, gone: false }, this.w.snapshot(), true)!
   }
 
+  /** The decisions still waiting on the person, for weevboss's thread (server/blocking-asks.ts): one line each. */
+  openDecisions(): { item: string; id: string; from?: string; question: string; session?: string; many?: boolean; choices: { id: string; label: string }[]; at: number }[] {
+    return this.s.items.filter((i) => !i.gone && i.decisions?.length).flatMap((i) => i.decisions!.filter((d) => !d.answer).map((d) => ({
+      item: i.id, id: d.id, question: d.question, at: i.at, choices: d.choices.map(({ id, label }) => ({ id, label })),
+      ...(d.from ? { from: d.from } : {}), ...(d.session ? { session: d.session } : {}), ...(d.many ? { many: true } : {}),
+    })))
+  }
+
   /** The decisions still open and the ones answered lately, with what was picked: for whoever published them. */
   decisions(): { item: string; id: string; from?: string; question: string; session?: string; ask?: string; answer?: string[]; at?: number }[] {
     return this.s.items.filter((i) => !i.gone && i.decisions?.length).sort((a, b) => b.at - a.at).slice(0, 5).flatMap((i) => i.decisions!.map((d) => ({

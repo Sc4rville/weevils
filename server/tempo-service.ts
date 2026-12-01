@@ -151,6 +151,10 @@ export class TempoService {
   globalMode(): TempoMode {
     return this.last?.effective ?? this.store.choice.global
   }
+  /** The pace the person chose for weevboss's own queue (Pause, Standby…), before what the machine can hold lowers it. */
+  chosenMode(): TempoMode {
+    return lowerOf(this.store.modeOf(NO_REPO), this.store.choice.global)
+  }
   /** What the older « speed mode » readers see (request handling, follow-up wake-ups): weevboss's own queue's mode. */
   speedMode(): TempoMode {
     return this.modeOf(NO_REPO)

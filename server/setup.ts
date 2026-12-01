@@ -791,6 +791,14 @@ export class Setup {
     return (this.lastSaid = id)
   }
   say = (text: string, once = false) => this.add('assistant', text, once)
+  /** A line of weevils' rewritten where it is (a blocking question answered since, server/blocking-asks.ts). */
+  edit(id: string, text: string) {
+    const m = this.p.log.find((x) => x.id === id)
+    if (!m || m.text === text) return
+    m.text = text
+    this.save()
+    this.deps.bump()
+  }
   /** A line that announces a real win, proven by the state that triggers it: the app celebrates it once. */
   sayWin = (text: string, win: Omit<Win, 'at'>) => this.add('assistant', text, false, win)
   userSays = (text: string) => this.add('user', text)

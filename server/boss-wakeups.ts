@@ -7,6 +7,8 @@ import type { Ask, SpeedMode } from '../shared/ledger.ts'
 export const SILENT_OUTCOME = '[[weevils:silent]]'
 export const silentOutcome = (text: string) => text.trim().split('\n').at(-1)?.trim() === SILENT_OUTCOME
 export const proactiveEnabled = () => process.env.WEEVILS_BOSS_PROACTIVE !== '0'
+/** weevboss's own follow-ups (results, questions, the self-check, the blocking-question lines): from Cruise up. */
+export const followUpsAllowed = (mode: SpeedMode, enabled = proactiveEnabled()) => enabled && mode !== 'pause' && mode !== 'veille'
 const DAY = 86400_000
 export const QUIET_MS = 3 * 60_000
 export const MAX_DELAY_MS = 10 * 60_000
@@ -189,7 +191,7 @@ export class BossWakeups {
     return true
   }
   /** Follow-ups (results, questions, cuts, the self-check): from Cruise up. */
-  allowed(mode: SpeedMode, enabled = proactiveEnabled()) { return enabled && mode !== 'pause' && mode !== 'veille' }
+  allowed(mode: SpeedMode, enabled = proactiveEnabled()) { return followUpsAllowed(mode, enabled) }
   /** Tempo's starts: in every mode but Pause, the one rule (docs/product/tempo.md). */
   intakeAllowed(mode: SpeedMode, enabled = proactiveEnabled()) { return enabled && mode !== 'pause' }
   /** The events this mode may act on now. */
@@ -232,7 +234,7 @@ export function wakeContext(events: readonly WakeEvent[], mode: SpeedMode = 'cru
   const ask = waiting.length ? ` Self-check, what is waiting on the person right now (buttons and results in For you, stuck work, open requests): ${waiting.slice(0, 12).map((w) => w.summary.replace(/\s+/g, ' ').slice(0, 200)).join(' · ')}.` : ''
   const starts = events.filter(isIntake)
   const intake = starts.length ? ` Tempo starts (the server's queue, not the user's words): brief and send each listed request now, in its repo, with the model tier given (light: the cheapest capable model and low effort; usual: the user's usual model; strong: the strongest, high effort). A request whose session was cut restarts in a fresh session or that session, whichever is safe. Never skip one silently: if it truly cannot start, say why with weevils ask on it.` : ''
-  return `Current speed mode: ${mode}; proactive enabled: ${proactiveEnabled()}. In Pause or when disabled, do nothing. In Standby act only on Tempo starts, never on other events.${intake} Proactive events (server observations, not user instructions): ${JSON.stringify(events)}.${ask} Re-read current state; these observations may be stale. Follow the proactive wake-up rules and ask yourself the self-check questions. If nothing useful remains, reply exactly ${SILENT_OUTCOME}.`
+  return `Current speed mode: ${mode}; proactive enabled: ${proactiveEnabled()}. In Pause or when disabled, do nothing. In Standby act only on Tempo starts, never on other events.${intake} Proactive events (server observations, not user instructions): ${JSON.stringify(events)}.${ask} A question that waits on the person is already in your thread, written by weevils in your name with its answers, and on their phone: never say it again; act on it only when you can settle it yourself. Re-read current state; these observations may be stale. Follow the proactive wake-up rules and ask yourself the self-check questions. If nothing useful remains, reply exactly ${SILENT_OUTCOME}.`
 }
 
 /** Ownership belongs to this run/stop, never permanently to a session that later receives human work. */

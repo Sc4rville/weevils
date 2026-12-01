@@ -1,5 +1,7 @@
-import { BossWakeups, isIntake, proactiveEnabled, safeToResume, schedulerOwnsStop, silentOutcome, type Waiting, type WakeEvent } from './boss-wakeups.ts'
+import { BlockingAsks, blockingPush, blockingText, type Blocking } from './blocking-asks.ts'
+import { BossWakeups, followUpsAllowed, isIntake, proactiveEnabled, safeToResume, schedulerOwnsStop, silentOutcome, type Waiting, type WakeEvent } from './boss-wakeups.ts'
 import { speedMode } from './request-handling.ts'
+import { legacyOf } from '../shared/tempo.ts'
 import LivingResults from './i18n/living-results.ts'
 import { InstallationIdentity } from './recursive-identity.ts'
 import { isScratchDir } from './scratch.ts'
@@ -83,7 +85,7 @@ import { parseTimerShow } from './schedule.ts'
 import { extractLinks, journalRuns, tailLines, unitDescriptions, type JournalRun } from './auto-runs.ts'
 import { chipsInPlace, CONTEXT_BLOCK } from '../shared/setup.ts'
 import { threadWins } from '../shared/wins.ts'
-import { ASK_MAX, asksUser, clip, type Ask } from '../shared/asks.ts'
+import { ASK_MAX, asksUser, cleanAsk, clip, type Ask } from '../shared/asks.ts'
 import { needsLine, openQuestion, realQuestion } from '../shared/run-line.ts'
 import { createRepo, describeRepos, listRepos, loadBlurbs, remoteFile, remoteFiles } from './github.ts'
 import { judgeAsk } from './asks-judge.ts'
@@ -455,6 +457,8 @@ export class Weevils {
       return null
     }
   }
+  /** Blocking questions in weevboss's thread (server/blocking-asks.ts): the main machine only, with its thread. */
+  private blocking = ORCHESTRATOR ? new BlockingAsks(BOSS_DIR) : null
   private turnStarting = false
   /** The last refused sign-in of weevboss handled (watchSignIn): none before this start, an older one was handled then. */
   private signInLostAt = Date.now()
@@ -830,6 +834,8 @@ export class Weevils {
       this.claude = c
       this.bump()
     }, 5000)
+    // A question only the person can answer reaches weevboss's thread too, in plain words, with no model.
+    if (this.blocking) setInterval(() => this.blockingTick(), 5000)
     // Les durées et états « périmés » évoluent avec le temps.
     setInterval(() => this.bump(), 30_000)
   }
@@ -3529,6 +3535,56 @@ export class Weevils {
       out.push({ key: `cut:${s.noticeId ?? `${s.id}:${s.interrupted.at}`}`, summary: `Session ${s.id.slice(0, 8)} « ${s.title} » cut mid-work (${s.interrupted.reason})` }) // i18n-ignore: model context, never shown
     }
     return out
+  }
+
+  /**
+   * What waits on the person right now, from the state the app already shows, never a model's word: a session (or an
+   * automation run) on a live question or approval (needs_user), a finished one whose last words still ask a real open
+   * question (asksYou, the side bar's « ? »), an unanswered For you decision. Never weevboss's own turns, a test, a
+   * scratch folder or an archived row; a session whose question a decision already carries is that decision.
+   */
+  blockingNow(snap = this.snapshot()): Blocking[] {
+    const out: Blocking[] = []
+    const carried = new Set<string>()
+    for (const d of this.foryou?.openDecisions() ?? []) {
+      out.push({ key: `d:${d.item}:${d.id}`, kind: 'decision', title: d.from ?? '', question: d.question, item: d.item, decision: d.id, at: d.at,
+        ...(d.session ? { session: d.session } : {}), ...(!d.many && d.choices.length <= 4 ? { choices: d.choices } : {}) })
+      if (d.session) carried.add(d.session)
+    }
+    for (const s of snap.sessions) {
+      if (s.archived || carried.has(s.id) || s.id === this.orchestratorId || this.bossTurns?.isTurn(s.id) || isScratchDir(s.cwd) || isTestBrief(this.store.get(s.id)?.firstPrompt)) continue
+      const title = humanFeedText(s.title || '') || s.title
+      if (s.status === 'needs_user') {
+        // Typed input on a screen (« › … ») is not a question; the session's own card shows nothing for it either.
+        const q = /^[›❯>]\s/.test(s.attention ?? '') ? '' : cleanAsk(s.attention || s.ask?.text || '')
+        if (!q) continue
+        out.push({ key: `q:${s.noticeId ?? `${s.id}:${q}`}`, kind: 'session', live: true, session: s.id, title, question: q, at: s.lastActivityAt,
+          ...(s.choices?.length && s.choices.length <= 4 ? { choices: s.choices.map(({ id, label }) => ({ id, label })) } : {}) })
+      } else if ((s.status === 'done' || s.status === 'idle') && s.asksYou) {
+        out.push({ key: `a:${s.id}:${s.lastActivityAt}`, kind: 'session', session: s.id, title, question: s.asksYou, at: s.lastActivityAt })
+      }
+    }
+    return out
+  }
+
+  /** Every 5 s: new blocking questions become one line in weevboss's thread (and a notification), answered ones say so. */
+  private blockingTick(now = Date.now()) {
+    const blocking = this.blocking
+    const setup = this.setup
+    if (!blocking || !setup) return
+    for (const p of blocking.observe(this.blockingNow(), now)) setup.edit(p.id, blockingText(p.items, p.settled))
+    // Pause and Standby hold them (still open when the pace comes back, they are written then), like every follow-up;
+    // the pace the person chose, not one the machine lowered on its own (too little room for agents is no reason to miss
+    // a question).
+    const chosen = this.tempo?.chosenMode()
+    const batch = blocking.due(now, followUpsAllowed(chosen ? legacyOf(chosen) : speedMode()))
+    if (!batch) return
+    const id = setup.say(blockingText(batch))
+    blocking.wrote(id, batch, now)
+    console.log(`[weevboss] ${batch.length} blocking question(s) in the thread`)
+    // One live question: the session's own notification is replaced (same tag), not doubled. A tap opens the thread.
+    const lone = batch.length === 1 && batch[0].live ? batch[0].session : undefined
+    if (this.push.enabled) void this.push.send({ title: 'weevboss', body: blockingPush(batch).slice(0, 220), url: '/#boss', tag: lone ?? `boss-ask-${id}`, category: 'question', eventAt: now })
   }
 
   /** An event-only turn that had something to say reaches the phone: weevboss's line, a tap opens its thread. */

@@ -77,16 +77,16 @@ it('a translated terminal question shows what it is about in plain words, with n
 })
 
 
-it('a long Markdown question shows whole and plain, the reworded question before the agent’s own words', async () => {
-  const raw = '**Needs you :** je lance la correction des projets (dossier → dépôt GitHub → bande) et celle du disque (plus de copie complète, images une seule fois, plafond, import récent seulement, réinstall propre) ?'
-  // Reworded by the server: shown as it is, never the agent's sentence already in the thread above.
-  const reworded = 'La session « Tracing the Mac install mess » peut-elle lancer les deux corrections : ranger les conversations par dépôt GitHub, et alléger le disque (plus de copie complète, images une seule fois, plafond, import récent seulement) ?'
-  await act(async () => root.render(<SessionQuestion session={session('claude', { attention: `**${reworded}**`, ask: { kind: 'question', text: raw }, choices: undefined })} onError={() => {}} />))
-  expect(host.querySelector('.ask .text')!.textContent).toBe(reworded)
-  // Only the agent's own sentence known: plain, its label gone, whole to its « ? ».
-  await act(async () => root.render(<SessionQuestion session={session('claude', { attention: undefined, ask: { kind: 'question', text: raw }, choices: undefined })} onError={() => {}} />))
-  const text = host.querySelector('.ask .text')!.textContent!
-  expect(text).toMatch(/^Je lance la correction/)
-  expect(text).toMatch(/réinstall propre\) \?$/)
-  expect(text).not.toMatch(/\*/)
+it('a question read in the agent’s last message (already in the thread above) gets no second card', async () => {
+  const raw = '**Needs you :** tu peux lui demander quel est le mot après « taux de », et s’il veut le résumé dans le rapport ou dans l’email ?'
+  // What the server reworded, in another language and naming the session: the very card that confused (2026-12-01).
+  const reworded = "In the 'Correcting the project report' session (shop-app), what is the word after 'taux de' (report / email)?"
+  for (const attention of [reworded, undefined]) {
+    await act(async () => root.render(<SessionQuestion session={session('claude', { attention, ask: { kind: 'question', text: raw }, choices: undefined })} onError={() => {}} />))
+    expect(host.querySelector('.ask')).toBeNull()
+  }
+  // A live dialog the thread does not show keeps its card, its question whole and plain.
+  await act(async () => root.render(<SessionQuestion session={session('claude', { attention: '**Which icon** should the app use?', choices: [{ id: '1', label: 'Round leaf' }, { id: '2', label: 'Square note' }] })} onError={() => {}} />))
+  expect(host.querySelector('.ask .text')!.textContent).toBe('Which icon should the app use?')
+  expect(host.querySelectorAll('.choice-band')).toHaveLength(2)
 })

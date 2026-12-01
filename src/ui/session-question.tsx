@@ -17,6 +17,11 @@ export function SessionQuestion({ session: s, onError }: { session: Session; onE
   const choices = s.choices?.map((c) => c.id).join(',')
   useEffect(() => setBusy(false), [s.id, s.status, choices])
   if (s.status !== 'needs_user' || /^[›❯>]\s/.test(s.attention ?? '')) return null
+  // The question read in the agent's own last message (a « Needs you: » line, a « ? » at its end): that message is
+  // right above, its words are the question. A second card repeating it, reworded, only confused (2026-12-01:
+  // « la conclusion écrite était suffisante »). The card stays for what the thread does not show: a live dialog on the
+  // agent's screen, a permission, answers to tap. The side bar's « ? » and weevboss's thread line are unchanged.
+  if (s.ask && !s.choices?.length) return null
   const choose = async (id: string) => {
     if (busy) return
     setBusy(true)
@@ -28,10 +33,9 @@ export function SessionQuestion({ session: s, onError }: { session: Session; onE
     <Notice closable={false} eventId={sessionNoticeKey(s)} about={s.title} className="msg band tone ask">
       <div className="in">
         <span className="who">{t.asks(TOOL_NAME[s.tool] ?? s.tool)}</span>
-        {/* The question reworded for you (the server's attention: one plain sentence ending on its « ? », not the agent's
-            own words already shown just above), whole and without Markdown; the agent's sentence only when it is all. */}
+        {/* What the screen asks (a dialog's question, a permission in plain words), whole and without Markdown. */}
         <div className="text">{cleanAsk(s.attention || s.ask?.text || '') || t.waitingForYou}</div>
-        {!s.ask && s.attentionDetail && (
+        {s.attentionDetail && (
           <details className="step-detail ask-detail">
             <summary className="step-head meta">{t.askDetails}</summary>
             <div className="step-content meta">{s.attentionDetail}</div>

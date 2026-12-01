@@ -3,8 +3,11 @@
 // which ones are open here is this device's own (a phone holds one, a computer a few). What you write shows at once and
 // is sent; the answer comes back with the next snapshot. Closing a talk folds it back into the main thread (its summary,
 // its decisions and requests go to weevboss's log and ledger), so nothing needs handing over.
+// The same talks stand beside a session (server/session-talks.ts): a read-only fork of that session's agent answers,
+// and closing one leaves a line in the session's thread. Which thread is in front (setTalkOwner: a session's id, or
+// null for weevboss's) decides which talks the screen shows and where a new one belongs.
 import { useContext, useMemo, useSyncExternalStore } from 'react'
-import type { SideTalkView } from '../../shared/api.ts'
+import type { SideTalkView, Snapshot } from '../../shared/api.ts'
 import { api } from '../../src/api.ts'
 import type { Attachment } from '../../src/ui/bits.tsx'
 import { userCaption } from '../../src/ui/format.ts'
@@ -13,6 +16,8 @@ import { Ctx } from '../../src/ui/app-context.tsx'
 export interface Turn { who: 'you' | 'boss'; text: string; at: number; kind?: 'failed' }
 export interface Talk {
   id: string
+  /** Beside this session; absent: beside weevboss's thread. */
+  session?: string
   quote?: string
   where?: string
   turns: Turn[]
@@ -43,11 +48,13 @@ interface Local {
   pending: Record<string, Turn[]>
   /** Closed here: gone at once, whatever the next snapshot still says. */
   gone: string[]
+  /** The thread in front: a session's id, or null for weevboss's. Its talks are the ones shown. */
+  owner: string | null
 }
 let local: Local = (() => {
   let shown: Local['shown'] = {}
   try { shown = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Local['shown'] } catch { /* no storage */ }
-  return { shown: shown && typeof shown === 'object' ? shown : {}, drafts: [], pending: {}, gone: [] }
+  return { shown: shown && typeof shown === 'object' ? shown : {}, drafts: [], pending: {}, gone: [], owner: null }
 })()
 const subs = new Set<() => void>()
 function set(next: Partial<Local>) {
@@ -57,16 +64,22 @@ function set(next: Partial<Local>) {
 }
 const subscribe = (f: () => void) => (subs.add(f), () => void subs.delete(f))
 
-/** Every side talk, newest last: the server's, this device's drafts, what you just wrote. */
+/** Which thread is in front (main.tsx): its side talks are the ones shown, a new one is started beside it. */
+export function setTalkOwner(owner: string | null) {
+  if (local.owner !== owner) set({ owner })
+}
+
+/** The side talks of the thread in front, newest last: the server's, this device's drafts, what you just wrote. */
 export function mergeTalks(server: readonly SideTalkView[], l: Local = local): Talk[] {
   const gone = new Set(l.gone)
-  const all = [...server.filter((x) => !gone.has(x.id)), ...l.drafts.filter((d) => !server.some((x) => x.id === d.id))]
+  const mine = (x: { session?: string }) => (x.session ?? null) === (l.owner ?? null)
+  const all = [...server.filter((x) => mine(x) && !gone.has(x.id)), ...l.drafts.filter((d) => mine(d) && !server.some((x) => x.id === d.id))]
   return all.map((x) => {
     // Yours, until the server shows it back (the same words, said at about the same time).
     const mine = (l.pending[x.id] ?? []).filter((p) => p.kind === 'failed' || !x.turns.some((s) => s.who === 'you' && userCaption(s.text) === userCaption(p.text) && s.at >= p.at - 60_000))
     const shown = l.shown[x.id]
     return {
-      id: x.id, ...(x.quote ? { quote: x.quote } : {}), ...(x.where ? { where: x.where } : {}),
+      id: x.id, ...(x.session ? { session: x.session } : {}), ...(x.quote ? { quote: x.quote } : {}), ...(x.where ? { where: x.where } : {}),
       turns: [...x.turns, ...mine].sort((a, b) => a.at - b.at),
       at: shown?.at ?? x.at, open: shown?.open ?? true,
       ...((x as Talk).working || mine.some((p) => p.who === 'you' && !p.kind) ? { working: true } : {}),
@@ -77,16 +90,27 @@ export function mergeTalks(server: readonly SideTalkView[], l: Local = local): T
   }).sort((a, b) => a.at - b.at)
 }
 
-/** This weevils runs side talks (an older server sends none: the app then offers none, rather than one that fails). */
-export const useSideTalksHere = () => useContext(Ctx)?.snap.sideTalks !== undefined
+/** The server's talks beside that thread: weevboss's, or the sessions'. */
+const listFor = (snap: Pick<Snapshot, 'sideTalks' | 'sessionTalks'> | null | undefined, owner: string | null) => (owner ? snap?.sessionTalks : snap?.sideTalks)
+
+/** This weevils runs side talks beside the thread in front (an older server sends none: the app then offers none,
+ *  rather than one that fails); a session's also needs its machine to answer and its agent to be reachable. */
+export function useSideTalksHere(): boolean {
+  const snap = useContext(Ctx)?.snap
+  const { owner } = useSyncExternalStore(subscribe, () => local)
+  if (listFor(snap, owner) === undefined) return false
+  if (!owner) return true
+  const s = snap?.sessions.find((x) => x.id === owner)
+  return !!s && !s.offline && (s.tool === 'claude' || s.tool === 'codex') && !!snap?.machines.find((m) => m.id === s.machineId)?.talks
+}
 
 /** The talks as last drawn: what showTalk weighs when the screen is full. */
 let latest: Talk[] = []
-/** `server`: the snapshot's talks, for a caller above the app's context (main.tsx's stage width); else read from it. */
-export function useTalks(server?: readonly SideTalkView[]): Talk[] {
+/** `snap`: the snapshot, for a caller above the app's context (main.tsx's stage width); else read from it. */
+export function useTalks(snap?: Pick<Snapshot, 'sideTalks' | 'sessionTalks'> | null): Talk[] {
   const l = useSyncExternalStore(subscribe, () => local)
   const ctx = useContext(Ctx)
-  const list = server ?? ctx?.snap.sideTalks
+  const list = listFor(snap === undefined ? ctx?.snap : snap, l.owner)
   return useMemo(() => (latest = mergeTalks(list ?? [], l)), [list, l])
 }
 
@@ -108,10 +132,11 @@ export function showTalk(id: string, open = true) {
 /** A new talk, open at once here; the server gives it its id a moment later. */
 export function startTalk(o: { quote?: string; where?: string } = {}): string {
   const temp = `draft-${crypto.randomUUID()}`
-  const draft: Talk = { id: temp, turns: [], at: Date.now(), open: true, ...(o.quote?.trim() ? { quote: flat(o.quote).slice(0, 1200) } : {}), ...(o.where ? { where: o.where } : {}) }
+  const session = local.owner ?? undefined
+  const draft: Talk = { id: temp, ...(session ? { session } : {}), turns: [], at: Date.now(), open: true, ...(o.quote?.trim() ? { quote: flat(o.quote).slice(0, 1200) } : {}), ...(o.where ? { where: o.where } : {}) }
   set({ drafts: [...local.drafts, draft] })
   showTalk(temp, true)
-  void api.sideTalkNew({ ...(draft.quote ? { quote: draft.quote } : {}), ...(o.where ? { where: o.where } : {}) }).then(({ id }) => {
+  void api.sideTalkNew({ ...(session ? { session } : {}), ...(draft.quote ? { quote: draft.quote } : {}), ...(o.where ? { where: o.where } : {}) }).then(({ id }) => {
     // The draft becomes the server's talk: same place, same state, and what you wrote meanwhile goes with it.
     const shown = { ...local.shown, [id]: local.shown[temp] ?? { open: true, at: draft.at } }
     delete shown[temp]

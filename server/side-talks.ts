@@ -26,6 +26,8 @@ export interface SideTurn {
 
 export interface SideTalk {
   id: string
+  /** Beside this session (server/session-talks.ts: a read-only fork of its agent answers); absent: beside weevboss. */
+  session?: string
   quote?: string
   where?: string
   turns: SideTurn[]
@@ -85,9 +87,13 @@ export interface ForkHooks {
   draft: (text: string) => void
   /** The turn runs under another id than the one asked (a process started ahead keeps its own). */
   started: (id: string) => void
+  /** What it is doing now, a few plain words (a session's fork tells it from its own tool calls). */
+  doing?: (text: string) => void
 }
 
 export interface SideTalksDeps {
+  /** What a turn reads before the person's message; weevboss's own brief (forkBrief) when absent. */
+  brief?: (talk: SideTalk, text: string) => string
   /** Runs one weevboss turn for this talk (its brief as the message) and returns the answer. */
   fork: (talk: SideTalk, brief: string, id: string, hooks?: ForkHooks) => Promise<ForkAnswer>
   /** A talk was opened or answered: the next answer can be prepared ahead (server/side-proc.ts). */
@@ -107,13 +113,15 @@ export class SideTalks {
   private talks: SideTalk[] = []
   /** The words of each answer being written (memory only: a restart loses the answer anyway). */
   private drafts = new Map<string, string>()
+  /** What each answering turn says it is doing (hooks.doing), when the deps have no other way to tell. */
+  private doings = new Map<string, string>()
   private draftTimer: NodeJS.Timeout | null = null
   private readonly file: string
   private readonly d: SideTalksDeps
 
-  constructor(dir: string, d: SideTalksDeps) {
+  constructor(dir: string, d: SideTalksDeps, file = 'side-talks.json') {
     this.d = d
-    this.file = path.join(dir, 'side-talks.json')
+    this.file = path.join(dir, file)
     try {
       const v = JSON.parse(fs.readFileSync(this.file, 'utf8')) as SideTalk[]
       // weevilsd restarted while a turn answered: that answer is lost; say so in the talk.
@@ -138,17 +146,18 @@ export class SideTalks {
 
   /** The open ones, as the app shows them. */
   view(): SideTalkView[] {
-    return this.talks.filter((x) => !x.closedAt).map((x) => ({ id: x.id, ...(x.quote ? { quote: x.quote } : {}), ...(x.where ? { where: x.where } : {}), at: x.at, open: x.open, turns: x.turns.map((t) => ({ who: t.who, text: t.text, at: t.at, ...(t.kind ? { kind: t.kind } : {}) })), ...(x.topic ? { topic: x.topic } : {}), ...(x.running ? { working: true, doing: this.d.doing?.(x.running), ...(this.drafts.get(x.id) ? { draft: this.drafts.get(x.id) } : {}) } : {}) }))
+    return this.talks.filter((x) => !x.closedAt).map((x) => ({ id: x.id, ...(x.session ? { session: x.session } : {}), ...(x.quote ? { quote: x.quote } : {}), ...(x.where ? { where: x.where } : {}), at: x.at, open: x.open, turns: x.turns.map((t) => ({ who: t.who, text: t.text, at: t.at, ...(t.kind ? { kind: t.kind } : {}) })), ...(x.topic ? { topic: x.topic } : {}), ...(x.running ? { working: true, doing: this.d.doing?.(x.running) ?? this.doings.get(x.id), ...(this.drafts.get(x.id) ? { draft: this.drafts.get(x.id) } : {}) } : {}) }))
   }
 
-  create(o: { quote?: string; where?: string }): SideTalk {
-    const open = this.talks.filter((x) => !x.closedAt)
+  create(o: { quote?: string; where?: string; session?: string }): SideTalk {
+    // At most MAX_OPEN beside one thread (weevboss's, or one session's).
+    const open = this.talks.filter((x) => !x.closedAt && x.session === o.session)
     if (open.length >= MAX_OPEN) {
       // Four already: the oldest one that is not answering folds back first.
       const oldest = open.filter((x) => !x.running).sort((a, b) => a.at - b.at)[0]
       if (oldest) void this.close(oldest.id)
     }
-    const t: SideTalk = { id: crypto.randomUUID(), turns: [], at: this.now(), open: true, ...(o.quote?.trim() ? { quote: clip(flat(o.quote), 1200) } : {}), ...(o.where?.trim() ? { where: clip(flat(o.where), 120) } : {}) }
+    const t: SideTalk = { id: crypto.randomUUID(), ...(o.session ? { session: o.session } : {}), turns: [], at: this.now(), open: true, ...(o.quote?.trim() ? { quote: clip(flat(o.quote), 1200) } : {}), ...(o.where?.trim() ? { where: clip(flat(o.where), 120) } : {}) }
     this.talks.push(t)
     this.save()
     if (t.quote) this.retopic(t.id)
@@ -186,6 +195,11 @@ export class SideTalks {
     const hooks: ForkHooks = {
       said: q,
       draft: (words) => this.draft(id, run, words),
+      doing: (what) => {
+        if (this.get(id)?.running !== run || this.doings.get(id) === what) return
+        this.doings.set(id, what)
+        this.d.changed()
+      },
       started: (real) => {
         const now = this.get(id)
         if (!now || now.running !== run || real === run) return
@@ -193,7 +207,7 @@ export class SideTalks {
         this.save()
       },
     }
-    void this.d.fork(t, forkBrief(t, q), run, hooks)
+    void this.d.fork(t, (this.d.brief ?? forkBrief)(t, q), run, hooks)
       .then((a) => {
         // The main thread's markers (a setup chip, a win) mean nothing here: plain words only.
         const text = a.text.replace(/\[\[[a-z:-]+\]\]/gi, '').trim()
@@ -220,6 +234,7 @@ export class SideTalks {
     const t = this.get(id)
     if (!t || t.running !== run) return
     this.drafts.delete(id)
+    this.doings.delete(id)
     t.running = undefined
     t.runningSince = undefined
     t.turns = [...t.turns, turn].slice(-MAX_TURNS)

@@ -6,6 +6,8 @@ import { llmTitles, stableTitle } from './titles.ts'
 
 export interface Topical {
   id: string
+  /** Beside a session rather than weevboss. */
+  session?: string
   quote?: string
   where?: string
   turns: { who: 'you' | 'boss'; text: string; kind?: string }[]
@@ -34,9 +36,9 @@ export async function nextTopic(t: Topical, workdir: string): Promise<{ topic: s
   const first = t.quote ?? said.find((x) => x.who === 'you')?.text ?? ''
   try {
     const [r] = await llmTitles([{
-      id: t.id, tool: 'weevboss side talk', where: t.where ?? 'weevboss', previousTitle: t.topic,
+      id: t.id, tool: t.session ? 'session side talk' : 'weevboss side talk', where: t.where ?? (t.session ? 'session' : 'weevboss'), previousTitle: t.topic,
       debut: clip(t.quote ? `« ${first} »` : first, 600),
-      recents: said.slice(-6).map((x) => `${x.who === 'you' ? 'user' : 'weevboss'}: ${clip(x.text, 300)}`),
+      recents: said.slice(-6).map((x) => `${x.who === 'you' ? 'user' : t.session ? 'agent' : 'weevboss'}: ${clip(x.text, 300)}`),
     }], workdir)
     if (!r?.title) return null
     return { topic: stableTitle(t.topic, r.title, r.topicChanged), topicTurns: said.length }

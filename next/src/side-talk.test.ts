@@ -3,7 +3,7 @@ import type { SideTalkView } from '../../shared/api.ts'
 import { mergeTalks, talkTitle, type Talk } from './side-talk-data.ts'
 
 const talk = (o: Partial<Talk>): Talk => ({ id: 'x', turns: [], at: 1, open: true, ...o })
-const none = { shown: {}, drafts: [], pending: {}, gone: [] }
+const none = { shown: {}, drafts: [], pending: {}, gone: [], owner: null }
 
 describe('side talks', () => {
   it('are named by their quote, else their first message, a few words', () => {
@@ -22,8 +22,15 @@ describe('side talks', () => {
   })
   it('a talk closed here is gone at once; one started here shows before the server knows it; shrunk is this device’s own', () => {
     const server: SideTalkView[] = [{ id: 'a', at: 1, open: true, turns: [] }, { id: 'b', at: 2, open: true, turns: [] }]
-    const list = mergeTalks(server, { shown: { b: { open: false, at: 2 } }, drafts: [talk({ id: 'draft-1', at: 3, quote: 'two decisions' })], pending: {}, gone: ['a'] })
+    const list = mergeTalks(server, { shown: { b: { open: false, at: 2 } }, drafts: [talk({ id: 'draft-1', at: 3, quote: 'two decisions' })], pending: {}, gone: ['a'], owner: null })
     expect(list.map((x) => [x.id, x.open])).toEqual([['b', false], ['draft-1', true]])
+  })
+  it('the thread in front shows its own: weevboss\'s, or one session\'s, never another\'s', () => {
+    const server: SideTalkView[] = [{ id: 'w', at: 1, open: true, turns: [] }, { id: 's1', session: 'S1', at: 2, open: true, turns: [] }, { id: 's2', session: 'S2', at: 3, open: true, turns: [] }]
+    const drafts = [talk({ id: 'draft-1', session: 'S1', at: 4 }), talk({ id: 'draft-2', at: 5 })]
+    expect(mergeTalks(server, { ...none, drafts }).map((x) => x.id)).toEqual(['w', 'draft-2'])
+    expect(mergeTalks(server, { ...none, drafts, owner: 'S1' }).map((x) => [x.id, x.session])).toEqual([['s1', 'S1'], ['draft-1', 'S1']])
+    expect(mergeTalks(server, { ...none, drafts, owner: 'S3' })).toEqual([])
   })
 })
 

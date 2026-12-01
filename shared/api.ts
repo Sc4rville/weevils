@@ -43,6 +43,9 @@ export interface Message {
   at: number
   /** Échange du devil mode (autre modèle, même fil que weevboss). */
   devil?: boolean
+  /** A side talk beside this session closed (server/session-talks.ts): its one-line summary, shown as a quiet line
+   *  of the thread (role event), never sent to the agent. */
+  aside?: { talk: string; topic?: string }
   /** Fil de weevboss : les puces de branchement de ce message ([[setup:x]], retirées du texte), montrées en boutons. */
   chips?: string[]
   /** role orchestrator, long brief: the one spoken line the thread shows in its place (the full text stays a tap away). */
@@ -309,6 +312,8 @@ export interface Machine {
   away?: MachineAway
   /** Claude Code on that machine, as its own weevilsd sees it (absent: not answering, or an older weevils there). */
   claude?: { installed: boolean; logged: boolean }
+  /** Its weevils runs side talks beside its sessions (server/session-talks.ts); absent: an older one there. */
+  talks?: boolean
 }
 
 /** Why another machine does not answer:
@@ -600,6 +605,9 @@ export interface Snapshot {
   mainDraft?: string
   /** weevboss's side talks under way (server/side-talks.ts): each one is weevboss again, beside the main thread. */
   sideTalks?: SideTalkView[]
+  /** Side talks beside a session (server/session-talks.ts): a read-only fork of that session's agent, each with its
+   *  `session`. Present (maybe empty) when this weevils runs them; the other machines' come merged in. */
+  sessionTalks?: SideTalkView[]
   /** Réglages connus de la session de l'orchestrateur, et si on peut lui envoyer des commandes (/model…). */
   mainSettings?: SessionSettings
   mainHasScreen: boolean
@@ -714,6 +722,8 @@ export interface SideTalkView {
   /** Shown (true) or shrunk out of the way (false); the same on every device. */
   open: boolean
   turns: { who: 'you' | 'boss'; text: string; at: number; kind?: 'failed' }[]
+  /** Beside this session (its fork answers), not beside weevboss's thread. */
+  session?: string
   working?: boolean
   /** What it is doing right now, in a few plain words, while it answers. */
   doing?: string

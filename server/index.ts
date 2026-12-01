@@ -130,6 +130,8 @@ try {
 // machine, the hub that sends a busy machine's jobs to an idle one.
 void installShims({ dataDir: DATA_DIR, repo: path.resolve(import.meta.dirname, '..'), port: PORT }).then(setSessionShims)
 const jobsTrusted = (req: http.IncomingMessage) => isLocal(req) && !jailedPeer(req.socket)
+/** A secondary machine hears the main one over their link (a local call, never from a jail): what the person did there. */
+const fromMainMachine = (req: http.IncomingMessage) => !ORCHESTRATOR && isLocal(req) && !jailedPeer(req.socket)
 const runner = new Runner()
 const hub = new Hub({
   remotes: () => w.remotes,
@@ -1441,25 +1443,27 @@ const routes: [string, RegExp, Handler][] = [
   ['GET', /^\/api\/repos\/([^/]+)\/grep$/, async (_req, res, url, [repo]) => json(res, 200, { hits: await grepRepo(w, decodeURIComponent(repo), url.searchParams.get('q') ?? '') })],
   // Vue d'un fichier : explique, où c'est utilisé, demande (haiku, avec le contexte de la page).
   ['POST', /^\/api\/explain$/, async (req, res) => json(res, 200, await explain(w, readExplain(await readBody(req))))],
-  // Side talks (server/side-talks.ts): weevboss again, beside its main thread. Only the person starts one or writes in it.
+  // Side talks (server/side-talks.ts): weevboss again, beside its main thread; with `session`, a read-only fork of that
+  // session's agent beside its conversation (server/session-talks.ts). Only the person starts one or writes in it (or
+  // the main machine, for a session of this one).
   ['POST', /^\/api\/side-talks$/, async (req, res) => {
-    if (!w.sideTalks) return json(res, 409, { error: 'no side talks here' }) // i18n-ignore : the app shows none then
-    if (!door.speaksForUser(req)) return json(res, 403, { error: tr(M).bossUserOnly })
+    if (!door.speaksForUser(req) && !fromMainMachine(req)) return json(res, 403, { error: tr(M).bossUserOnly })
     const b = await readBody(req)
-    const t = w.sideTalks.create({ quote: typeof b.quote === 'string' ? b.quote : undefined, where: typeof b.where === 'string' ? b.where : undefined })
-    json(res, 200, { id: t.id })
+    const o = { quote: typeof b.quote === 'string' ? b.quote : undefined, where: typeof b.where === 'string' ? b.where : undefined }
+    if (typeof b.session === 'string' && b.session) {
+      try { return json(res, 200, await w.sessionTalkNew(b.session, o)) } catch (e) { return json(res, 409, { error: (e as Error).message }) }
+    }
+    if (!w.sideTalks) return json(res, 409, { error: 'no side talks here' }) // i18n-ignore : the app shows none then
+    json(res, 200, { id: w.sideTalks.create(o).id })
   }],
   ['POST', /^\/api\/side-talks\/([^/]+)\/(say|close)$/, async (req, res, _u, [id, what]) => {
-    const talks = w.sideTalks
-    if (!talks) return json(res, 409, { error: 'no side talks here' }) // i18n-ignore
-    if (!door.speaksForUser(req)) return json(res, 403, { error: tr(M).bossUserOnly })
+    if (!door.speaksForUser(req) && !fromMainMachine(req)) return json(res, 403, { error: tr(M).bossUserOnly })
     const b = await readBody(req, what === 'say' ? 48 << 20 : 1 << 20)
     const tid = decodeURIComponent(id)
     try {
       // Photos and files ride along the way they do to the main thread (saved in the inbox, their paths in the text).
       const files = what === 'say' && Array.isArray(b.files) ? b.files.filter((f: any) => typeof f?.data === 'string').map((f: any) => ({ name: String(f.name ?? ''), type: String(f.type ?? ''), data: String(f.data) })) : []
-      if (what === 'say') talks.say(tid, w.withInbox(String(b.text ?? ''), files))
-      else void talks.close(tid)
+      await w.sideTalkAct(tid, what as 'say' | 'close', what === 'say' ? w.withInbox(String(b.text ?? ''), files) : '')
       json(res, 200, { ok: true })
     } catch (e) {
       json(res, 409, { error: (e as Error).message })

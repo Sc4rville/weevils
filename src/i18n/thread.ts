@@ -22,6 +22,10 @@ export default defineMessages({
     side: 'discussion à côté',
     newSide: 'nouvelle discussion à côté',
     sidePh: 'on en parle ?',
+    newSessionSide: 'discussion à côté : une copie de l’agent répond, sans le déranger ni rien modifier',
+    sideSessionPh: 'une question, sans le déranger',
+    /** The line a closed side talk leaves in its session's thread. */
+    sideNote: 'discussion à côté',
     /** Before a side talk's topic, in its head: « side talk · about the landing page ». */
     about: 'sur',
     shrink: 'réduire',
@@ -50,6 +54,10 @@ export default defineMessages({
     side: 'side talk',
     newSide: 'new side talk',
     sidePh: 'talk it through',
+    newSessionSide: 'side talk: a copy of the agent answers, without disturbing it or changing anything',
+    sideSessionPh: 'ask without disturbing it',
+    /** The line a closed side talk leaves in its session's thread. */
+    sideNote: 'side talk',
     /** Before a side talk's topic, in its head: « side talk · about the landing page ». */
     about: 'about',
     shrink: 'shrink',

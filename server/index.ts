@@ -41,6 +41,7 @@ import PM from './i18n/pages.ts'
 import P from './i18n/push.ts'
 import V from './i18n/voice.ts'
 import S from './i18n/setup.ts'
+import CoreM from './i18n/core.ts'
 import { LoadSampler, tipRoutes } from './tips.ts'
 import { Hints, hintRoutes } from './hints.ts'
 import { softwareRoutes, softwareCatalog } from './softwares.ts'
@@ -53,6 +54,7 @@ import { DownloadMirror, downloadsText, fetchText, localList as downloadsLocal, 
 import { jailedAllowed, jailedPeer, ownPeer, sameUserPeer } from './jail-peer.ts'
 import { answer as machineClaude } from './machine-claude.ts'
 import { Hub, hubRoutes, Runner, runnerRoutes } from './heavy/jobs.ts'
+import { runHere, runText, runWait } from './run-on.ts'
 import { installShims } from './heavy/shims.ts'
 import { setSessionShims } from './mux.ts'
 import { loginLimiter } from './login-limit.ts'
@@ -1362,6 +1364,26 @@ const routes: [string, RegExp, Handler][] = [
   // token): never a jailed process, never a browser.
   ['GET', /^\/api\/downloads\/local$/, (req, res) => (isLocal(req) && !jailedPeer(req.socket) ? json(res, 200, downloadsLocal()) : json(res, 403, { error: tr(S).localOnly }))],
   ['GET', /^\/api\/downloads\/local\/file$/, (req, res, url) => (isLocal(req) && !jailedPeer(req.socket) ? sendDownload(url.searchParams.get('name') ?? '', res) : json(res, 403, { error: tr(S).localOnly }))],
+  // « weevils run --on <machine> -- <command> » (server/run-on.ts): one command on any connected machine, no session.
+  // /api/run/local is this machine's own half, for the main machine through the tunnel (its token); never a jailed
+  // process, never a browser.
+  ['POST', /^\/api\/run\/local$/, async (req, res) => {
+    if (!isLocal(req) || jailedPeer(req.socket)) return json(res, 403, { error: tr(S).localOnly })
+    const b = await readBody(req).catch(() => ({}))
+    if (!String(b?.cmd ?? '').trim()) return json(res, 400, { error: 'empty command' }) // i18n-ignore: machine-to-machine
+    if (askPermissions()) return json(res, 403, { error: tr(CoreM).runAsks })
+    json(res, 200, await runHere(String(b.cmd), path.join(DATA_DIR, 'run'), runWait(b.wait)))
+  }],
+  ['POST', /^\/api\/run$/, async (req, res) => {
+    if (!isLocal(req) || jailedPeer(req.socket)) return json(res, 403, { error: tr(S).localOnly })
+    const b = await readBody(req).catch(() => ({}))
+    try {
+      const r = await w.runOn(b?.machine ? String(b.machine) : undefined, String(b?.cmd ?? ''), runWait(b?.wait))
+      json(res, 200, { ...r, text: runText(r, r.machine) })
+    } catch (e) {
+      json(res, e instanceof OutboxError ? e.status : 502, { error: (e as Error).message })
+    }
+  }],
   // `weevils downloads [machine]`, `weevils fetch <machine>:<name> [folder]`: the other machines' downloads, here.
   ['GET', /^\/api\/downloads$/, async (req, res, url) => {
     if (!isLocal(req) || jailedPeer(req.socket)) return json(res, 403, { error: tr(S).localOnly })

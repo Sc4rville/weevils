@@ -212,7 +212,7 @@ start_session() {
   local out code
   out=$(curl -s -m 30 -w '\n%{http_code}' -H 'content-type: application/json' --data-binary @- "$base/api/sessions") || { echo "weevils: weevilsd does not answer" >&2; exit 1; }
   code=${out##*$'\n'}
-  if [ "$code" = 200 ]; then printf '%s' "${out%$'\n'*}" | json "print(E['WVM_NEW']+d['id'][:8])"; return; fi
+  if [ "$code" = 200 ]; then printf '%s' "${out%$'\n'*}" | json "print(E['WVM_NEW']+d['id'][:8]+(' @'+d['machine']+' ('+d.get('why','')+')' if d.get('machine') else ''))"; return; fi
   echo "weevils: $(printf '%s' "${out%$'\n'*}" | "$py" -c 'import json,sys,os; print(json.load(sys.stdin).get("error") or os.environ["WVM_ERROR"])' 2>/dev/null || echo "$WVM_ERROR $code")" >&2
   exit 1
 }
@@ -456,6 +456,27 @@ for c in d['captures']:
     # Each connected machine's Downloads folder; what is already copied here; an offline machine in one plain sentence.
     out=$(curl -s -m 60 -G --data-urlencode "machine=${2:-}" "$base/api/downloads") || { echo "weevils: weevilsd does not answer" >&2; exit 1; }
     printf '%s' "$out" | json "print(d.get('text') or d.get('error',''))" ;;
+  run)
+    # weevils run [--on <machine>] [--wait <s>] -- <command>: the command on that machine now (this one without --on),
+    # in a login shell in its home, a window on its screen; no session. Prints its output; exit code is the command's
+    # (a program still running after the wait, 30 s by default, is left running and its pid printed).
+    shift; machine='' wait=''
+    while [ $# -gt 0 ]; do
+      case "$1" in
+        --on) machine=${2-}; shift $(( $# > 1 ? 2 : 1 )) ;;
+        --on=*) machine=${1#--on=}; shift ;;
+        --wait) wait=${2-}; shift $(( $# > 1 ? 2 : 1 )) ;;
+        --wait=*) wait=${1#--wait=}; shift ;;
+        --) shift; break ;;
+        *) break ;;
+      esac
+    done
+    [ $# -gt 0 ] || { echo "weevils run [--on <machine>] [--wait <seconds>] -- <command>" >&2; exit 1; }
+    out=$("$py" -c 'import json,sys; d={"cmd":" ".join(sys.argv[3:])}; sys.argv[1] and d.update(machine=sys.argv[1]); sys.argv[2] and d.update(wait=sys.argv[2]); print(json.dumps(d))' "$machine" "$wait" "$@" \
+      | curl -s -m 660 -w '\n%{http_code}' -H 'content-type: application/json' --data-binary @- "$base/api/run") || { echo "weevils: weevilsd does not answer" >&2; exit 1; }
+    code=${out##*$'\n'}
+    if [ "$code" = 200 ]; then printf '%s' "${out%$'\n'*}" | "$py" -c 'import json,sys; d=json.load(sys.stdin); d.get("text") and print(d["text"]); sys.exit(0 if d.get("code") in (0,None) else (d["code"] if 0<d["code"]<256 else 1))'
+    else printf '%s' "${out%$'\n'*}" | json "print(d.get('error',''))" >&2; exit 1; fi ;;
   fetch)
     # weevils fetch <machine>:<file> [folder]: that machine's downloaded file, here, binary or not; prints its path.
     spec=${2:?weevils fetch <machine>:<file> [folder]}

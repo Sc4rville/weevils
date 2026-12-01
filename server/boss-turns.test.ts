@@ -133,7 +133,9 @@ describe("weevboss's turns in ask mode", () => {
   it('allows every weevils subcommand its instructions call, and only real ones', () => {
     const cli = new Set([...src('weevils-cli').matchAll(/^ {2}([a-z|]+)\)/gm)].flatMap((m) => m[1].split('|')))
     for (const l of ['en', 'fr']) {
-      const called = calledSubcommands(src(`orchestrator.${l}.md`))
+      // What an ask-mode turn reads: its bypass-mode passages (weevils run on any machine) are not in it.
+      const called = calledSubcommands(modeSections(src(`orchestrator.${l}.md`), true))
+      expect(called.has('run')).toBe(false)
       expect(called.size).toBeGreaterThan(15)
       for (const c of called) {
         expect([l, c, cli.has(c)]).toEqual([l, c, true])
@@ -141,6 +143,8 @@ describe("weevboss's turns in ask mode", () => {
       }
     }
     for (const c of BOSS_WEEVILS) expect([c, cli.has(c)]).toEqual([c, true])
+    // A command on any machine is a blanket shell: never allowed in an ask-mode turn (the server refuses it there too).
+    expect(BOSS_WEEVILS as readonly string[]).not.toContain('run')
   })
 
   it('never read a secret an automation may not read', () => {

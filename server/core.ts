@@ -34,6 +34,9 @@ import path from 'node:path'
 import type { AgentMode, AutoDetail, AutoRun, AutoRunDetail, BandPage, ConversationDetail, ConversationSummary, H24Activity, InterruptReason, Message, Project, RequestOrigin, Session, SessionDetail, Snapshot, Subagent, SubagentDetail, Tool } from '../shared/api.ts'
 import { CLAUDE_DIR, CODEX_DIR, CONFIG_FILE, DATA_DIR, EXPOSE_DOMAIN, PUBLIC_URL, USER_NAME, DONE_AFTER_MS, HOME, KILL_AFTER_MS, INBOX_DIR, insideRoots, internalCwd, madePageCwd, madePageTranscript, LOGS_DIRS, MACHINE, ORCHESTRATOR, ORCH_DIR, PROJECT_ROOTS, PROJECTS_DIR, RECENT_MS, REMOTES, STALE_MS, WEEVBOOK_DIR } from './config.ts'
 import { Remote, parseRemotes } from './remotes.ts'
+import { capacity } from './heavy/jobs.ts'
+import { type Candidate, pickMachine } from './machine-pick.ts'
+import { type RunResult, runHere } from './run-on.ts'
 import { weevbookDetail } from './offline-machines.ts'
 import { SeenThreads } from './seen-threads.ts'
 import { autoPins, firstGithubPins, storageRepo } from './auto-pins.ts'
@@ -1968,6 +1971,56 @@ export class Weevils {
     return r
   }
 
+  /** « weevils run --on <machine> -- <command> » (server/run-on.ts): the command on that machine, now, no session. This
+   *  machine when none is named or it names this one; another connected machine through its link, found as startOn
+   *  finds it (unknown or offline: refused in a sentence, never run here instead); a machine turned off in Your factory
+   *  takes nothing; agents that ask before acting: refused, `weevils do --on` asks in the app instead. */
+  async runOn(machine: string | undefined, cmd: string, waitS: number): Promise<RunResult & { machine: string }> {
+    if (!cmd.trim()) throw new OutboxError(400, tr(M).emptyCommand)
+    // Agents that ask before acting: a command has nobody to ask, it goes to a session that asks in the app.
+    if (askPermissions()) throw new OutboxError(403, tr(M).runAsks)
+    const remote = machine ? this.startOn(machine) : undefined
+    const id = remote ? remote.machineId() : MACHINE.id
+    const name = this.factory.names[id] || (remote ? remote.snap?.machines[0]?.name || remote.id : MACHINE.name)
+    if (this.machineOff(id)) throw new OutboxError(409, tr(M).machineOff(name))
+    if (!remote) return { ...(await runHere(cmd, path.join(DATA_DIR, 'run'), waitS)), machine: name }
+    const r = await remote.call<RunResult>('POST', '/api/run/local', { cmd, wait: waitS }, (waitS + 20) * 1000).catch((e: Error & { status?: number }) => {
+      throw e.status === 404 ? new OutboxError(409, tr(M).runOlder(name)) : e
+    })
+    return { ...r, machine: name }
+  }
+
+  /** Where a session nobody placed starts (server/machine-pick.ts): the connected machines that can run it (online,
+   *  not turned off, holding its repo when it has one, signed in to Claude for a Claude session, already running Codex
+   *  for a Codex one), the least busy by its own load and its sessions working now. Its repo only on machines that do
+   *  not answer: refused in a sentence naming them, nothing started. */
+  async placeSession(tool: Tool, repo: string | undefined, home?: string): Promise<{ remote?: Remote; name: string; why: string; many: boolean } | undefined> {
+    const working = new Map<string, number>()
+    for (const s of this.snapshot().sessions) if (s.status === 'working' && !s.offline) working.set(s.machineId, (working.get(s.machineId) ?? 0) + 1)
+    const has = (r: Remote) => !repo || !!r.snap?.projects.some((p) => p.repos.includes(repo) && !!p.where?.[repo])
+    const runs = (r: Remote) => (tool === 'claude' ? r.snap?.machines[0]?.claude?.logged !== false : !!r.snap?.sessions.some((s) => s.tool === 'codex'))
+    const known = this.remotes.filter((r) => !r.ghost() && r.machineId() !== MACHINE.id && !this.machineOff(r.machineId()) && !this.machineOff(r.id))
+    const remotes = known.filter((r) => r.online && r.snap && has(r) && runs(r))
+    const hereOk = !this.machineOff(MACHINE.id) && (!repo || !!this.repoRoot(repo))
+    if (!remotes.length) {
+      // Nowhere else: here, unless its repo lives only on a machine that does not answer (the old route went there).
+      const away = repo && !this.repoRoot(repo) ? known.find((r) => !r.online && (r.machineId() === home || r.id === home)) : undefined
+      if (away) throw new OutboxError(409, tr(M).repoOnlyOffline(repo!, this.factory.names[away.machineId()] || away.id))
+      if (this.machineOff(MACHINE.id)) throw new OutboxError(409, tr(M).machineOff(this.factory.names[MACHINE.id] || MACHINE.name))
+      return undefined
+    }
+    const cands: (Candidate & { remote?: Remote })[] = await Promise.all([
+      ...(hereOk ? [Promise.resolve({ id: MACHINE.id, name: this.factory.names[MACHINE.id] || MACHINE.name, here: true, working: working.get(MACHINE.id) ?? 0, cap: capacity() })] : []),
+      ...remotes.map(async (r) => ({
+        id: r.machineId(), name: this.factory.names[r.machineId()] || r.snap?.machines[0]?.name || r.id, here: false, working: working.get(r.machineId()) ?? 0, remote: r,
+        cap: await r.call<{ cores: number; load: number; memMb: number }>('GET', '/api/jobs/capacity', undefined, 2500).then((c) => (typeof c?.cores === 'number' && typeof c.load === 'number' ? c : null)).catch(() => null),
+      })),
+    ])
+    const got = pickMachine(cands)!
+    const pick = got.pick as Candidate & { remote?: Remote }
+    return { remote: pick.remote, name: pick.name, why: got.why, many: cands.length > 1 }
+  }
+
   remoteById(machineId?: string) {
     if (!machineId || machineId === MACHINE.id) return undefined
     // By its registration name, else by the id the machine answers with (the one its sessions carry: they differ once
@@ -2404,18 +2457,21 @@ export class Weevils {
 
   /** cwd: a folder of weevils' own (a page of the pages band, server/page-band.ts), set by the server only, never from a
    *  request; it must be inside the projects or weevils' data. */
-  async create(input: { projectId: string; repo?: string; tool: Tool; text: string; machineId?: string; from?: string; sourceThreadId?:string; title?: string; cwd?: string }): Promise<{ id: string }> {
+  async create(input: { projectId: string; repo?: string; tool: Tool; text: string; machineId?: string; from?: string; sourceThreadId?:string; title?: string; cwd?: string }): Promise<{ id: string; machine?: string; why?: string }> {
     const author = normalizeFrom(input.from)
     if (author && input.text) input = { ...input, text: signAs(author, input.text, input.sourceThreadId) }
     const project = this.snapshot().projects.find((p) => p.id === input.projectId)
     if(project?.kind==='installation')throw new OutboxError(403,tr(M).installationReadOnly)
     const repoGuess = input.repo ?? project?.repos[0]
-    const machineId = input.machineId ?? (repoGuess ? project?.where[repoGuess] : undefined)
-    // Your factory: nothing new starts on a machine you turned off, nor with an intelligence you turned off.
-    if (this.machineOff(machineId)) throw new OutboxError(409, tr(M).machineOff(this.snapshot().machines.find((m) => m.id === (machineId || MACHINE.id))?.name ?? machineId ?? MACHINE.name))
+    // Your factory: nothing new starts with an intelligence you turned off, nor on a machine you turned off.
     if (this.factory.intelOff.includes(input.tool)) throw new OutboxError(409, tr(M).intelOff(input.tool === 'codex' ? 'Codex' : 'Claude'))
-    const remote = input.cwd ? undefined : input.machineId ? this.startOn(input.machineId) : this.remoteById(machineId)
-    if (remote) return remote.call('POST', '/api/sessions', { ...input, from: undefined, repo: repoGuess, machineId: remote.snap?.machines[0]?.id })
+    if (input.machineId && this.machineOff(input.machineId)) throw new OutboxError(409, tr(M).machineOff(this.snapshot().machines.find((m) => m.id === input.machineId)?.name ?? input.machineId))
+    // A machine asked (--on, the app) wins; a page band folder is here; otherwise the least busy machine that can run it.
+    const placed = input.cwd || input.machineId ? undefined : await this.placeSession(input.tool, repoGuess, project?.where[repoGuess ?? ''])
+    const remote = input.cwd ? undefined : input.machineId ? this.startOn(input.machineId) : placed?.remote
+    const on = placed && placed.many ? { machine: placed.name, why: placed.why } : {}
+    if (remote) return { ...(await remote.call<{ id: string }>('POST', '/api/sessions', { ...input, from: undefined, repo: repoGuess, machineId: remote.snap?.machines[0]?.id })), ...on }
+    if (placed?.many) console.log(`[sessions] new session here, ${placed.why}`)
     if (input.cwd && !insideRoots(input.cwd)) throw new Error(tr(M).dirNotFound(input.cwd))
     const repo = repoGuess ?? (this.repoRoot(input.projectId) ? input.projectId : undefined)
     const root = repo ? this.repoRoot(repo) : undefined
@@ -2429,7 +2485,7 @@ export class Weevils {
       if (structuredOn()) {
         const id = crypto.randomUUID()
         const name = await this.spawn('claude', cwd, title, [...projectClaude(), '--session-id', id], id, text).catch((e) => { console.error(`[structured] launch refused: ${(e as Error).message}`); return undefined })
-        if (name && await pumpReady(name)) return { id }
+        if (name && await pumpReady(name)) return { id, ...on }
         // Fallback: the structured session did not come up. Close what started and launch the ordinary tmux way,
         // under a new id (the first one may have half a transcript).
         console.error(`[structured] ${name ?? 'session'} did not start, falling back to the tmux path`)
@@ -2441,7 +2497,7 @@ export class Weevils {
       }
       const id = crypto.randomUUID()
       await this.spawn('claude', cwd, title, [...projectClaude(), '--session-id', id, ...(text ? [text] : [])], id)
-      return { id }
+      return { id, ...on }
     }
     const socket = process.env.WEEVILS_CODEX_SOCKET?.trim()
     if (structuredOn() && socket && fs.statSync(socket, { throwIfNoEntry: false })?.isSocket()) {
@@ -2449,12 +2505,12 @@ export class Weevils {
       // its state as messages. If the TUI cannot reach the server it exits at once: then the ordinary tmux launch.
       const name = await this.spawn('codex', cwd, title, ['codex', '--remote', `unix://${socket}`, ...projectCodexFlags(), ...(text ? [text] : [])]).catch(() => undefined)
       await sleep(6000)
-      if (name && (await listWv().catch(() => [])).some((p) => p.name === name)) return { id: name }
+      if (name && (await listWv().catch(() => [])).some((p) => p.name === name)) return { id: name, ...on }
       console.error(`[structured] codex ${name ?? ''} could not use the shared app-server, falling back to the tmux path`)
       if (name) this.panes = this.panes.filter((p) => p.name !== name)
     }
     const name = await this.spawn('codex', cwd, title, ['codex', ...projectCodexFlags(), ...(text ? [text] : [])])
-    return { id: name }
+    return { id: name, ...on }
   }
 
   /** structuredFirst (a string, possibly empty): launch through server/claude-pump.mjs, with this first message. */

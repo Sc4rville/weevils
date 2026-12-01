@@ -18,6 +18,7 @@ const server=http.createServer((req,res)=>{
  if(req.method==='GET'){res.writeHead(200,{'content-type':'application/json'}).end(JSON.stringify({sessions:[{id:'target'}]}));return}
  let data='';req.on('data',chunk=>data+=chunk).on('end',()=>{
   const body=JSON.parse(data)
+  if(req.url==='/api/run'){seen.push({body,author:undefined,signed:''});res.writeHead(200,{'content-type':'application/json'}).end(JSON.stringify({code:2,out:'gone\n',machine:'kusaila',text:'gone\n[exit 2 on kusaila]'}));return}
   if(body.machineId==='refuse-me'){res.writeHead(404,{'content-type':'application/json'}).end(JSON.stringify({error:'unknown machine: refuse-me. Nothing was started.'}));return}
   const author=trustedFrom(req,body,id=>threadAuthor(id,id=>sources[id],'boss-codex','/orchestrator'))
   seen.push({body,author,signed:author?signAs(author,body.text,trustedSource(req,body,id=>threadAuthor(id,id=>sources[id],'boss-codex','/orchestrator'))):body.text})
@@ -72,6 +73,13 @@ it('carries --on <machine> for new and do, and says the server\'s refusal instea
  const err=await new Promise<{code:number|null;stderr:string}>((resolve)=>execFile('bash',[path.join(import.meta.dirname,'weevils-cli'),'new','divers','A brief','--on','refuse-me'],{env:{PATH:process.env.PATH,HOME:process.env.HOME,WEEVILS_LANG:'en',WEEVILS_PORT:String(port)}},(e,_out,stderr)=>resolve({code:e?(e as any).code:0,stderr})))
  expect(err.code).toBe(1)
  expect(err.stderr).toContain('unknown machine: refuse-me')
+})
+
+it('weevils run --on sends the command to the server, prints its output and exits with its code', async () => {
+ const r=await new Promise<{code:number|null;stdout:string}>((resolve)=>execFile('bash',[path.join(import.meta.dirname,'weevils-cli'),'run','--on','kusaila','--wait','5','--','ls','~/Downloads'],{env:{PATH:process.env.PATH,HOME:process.env.HOME,WEEVILS_LANG:'en',WEEVILS_PORT:String(port)}},(e,stdout)=>resolve({code:e?(e as any).code:0,stdout})))
+ expect(seen.at(-1)?.body).toEqual({cmd:'ls ~/Downloads',machine:'kusaila',wait:'5'})
+ expect(r.stdout).toBe('gone\n[exit 2 on kusaila]\n')
+ expect(r.code).toBe(2)
 })
 
 it('keeps the actual runtime author and source when safe resumption is requested', async () => {

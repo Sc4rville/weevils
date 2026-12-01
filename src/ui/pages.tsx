@@ -489,7 +489,8 @@ function NewSessionPage({ projectId }: { projectId: string }) {
     created.current = true
     setErr(null)
     try {
-      const r = await api.create({ projectId: any ? (repo ?? '') : projectId, repo, tool, text, machineId: repo ? project.where[repo] : undefined })
+      // No machine sent: the server takes the least busy connected machine that holds the repo (server/machine-pick.ts).
+      const r = await api.create({ projectId: any ? (repo ?? '') : projectId, repo, tool, text })
       seedPending(r.id, text)
       swapPage()
       replace({ kind: 'session', id: r.id })

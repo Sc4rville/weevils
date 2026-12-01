@@ -5,8 +5,7 @@
 // else: no prompt, no ids, no counters. A small « Conversation » in the header flips to the conversation it runs in
 // (the app's own session page), and its icon flips back, with the app's own swap (a fade).
 // Not accepted yet (a draft, a proposal) or not a task (a timer, a job): the app's own automation page, its talk.
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { createPortal } from 'react-dom'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { AutoDetail, AutoRun, AutoRunDetail } from '../../shared/api.ts'
 import { clip } from '../../shared/asks.ts'
 import { pageLink } from '../../shared/pages.ts'
@@ -26,6 +25,7 @@ import { PageView } from '../../src/ui/pages.tsx'
 import { Shell, swapPage } from '../../src/ui/shell.tsx'
 import { doesLine, dropAuto, droppedNow, flipAuto, onOffNow, recurring, switchable, useAutoFlips } from './auto-state.ts'
 import { Switch } from './factory.tsx'
+import { Flip } from './flip.tsx'
 
 /** GET /api/auto/:id and the newest run's detail (its pages, its report), again when a run starts or ends. */
 function useRuns(id: string, key: string): { detail: AutoDetail | null; newest: AutoRunDetail | null } {
@@ -42,13 +42,6 @@ function useRuns(id: string, key: string): { detail: AutoDetail | null; newest: 
     return () => { off = true }
   }, [id, key])
   return { detail, newest }
-}
-
-/** The small flip, no box: « Conversation » at the bottom right of the overview's head band; on the conversation,
- *  the automation's own icon alone, the last item of the session's head row (its label says « Overview »). */
-function Flip({ host, children, onClick, label }: { host: HTMLElement | null; children: ReactNode; onClick: () => void; label: string }) {
-  if (!host) return null
-  return createPortal(<button className="nx-flip" onClick={onClick} aria-label={label}>{children}</button>, host)
 }
 
 export function NextAutoPage({ id }: { id: string }) {

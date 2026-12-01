@@ -207,6 +207,8 @@ export interface FactoryDeps {
   power?: (id: string, on: boolean) => void
   /** A fresh one-time line that plugs a computer back in (null: other computers cannot reach this one over SSH). */
   rejoin?: () => Promise<string | null>
+  /** The one line that plugs a new computer in (null: other computers cannot reach this one over SSH). */
+  join?: () => Promise<string | null>
   /** Starts the machine's own conversation, with the person's first words. */
   startTalk: (machineId: string, name: string, kind: MachineKind | null, provider: string | undefined, text: string) => Promise<{ id: string }>
 }
@@ -408,6 +410,12 @@ export function factoryRoutes(d: FactoryDeps, json: Json, readBody: ReadBody): [
       const b = await readBody(req)
       if (!known(b.machine) || b.machine === d.hereId) return json(res, 400, { error: t().unknownMachine })
       const line = await d.rejoin?.().catch(() => null)
+      if (!line) return json(res, 409, { error: t().noRejoin })
+      json(res, 200, { line })
+    }],
+    // « + » › a computer: the one line to paste on it, made on the tap (a one-time code, valid an hour).
+    ['POST', /^\/api\/factory\/join$/, async (_req, res) => {
+      const line = await d.join?.().catch(() => null)
       if (!line) return json(res, 409, { error: t().noRejoin })
       json(res, 200, { line })
     }],

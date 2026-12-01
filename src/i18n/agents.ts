@@ -1,6 +1,6 @@
 import { defineMessages } from './index'
 
-// How agents work (shared/api.ts AgentsChoice): Your factory > Intelligence > Agents (next/src/factory.tsx), and a
+// How agents work (shared/api.ts AgentsChoice): Settings › Agents (src/ui/prefs.tsx AgentsLine), and a
 // session's own choice on its page (src/ui/session-agent-mode.tsx).
 export default defineMessages({
   fr: {
@@ -19,6 +19,11 @@ export default defineMessages({
     /** In its status line, when it differs from the global choice; a tap opens its settings. */
     differs: (ask: boolean): string => (ask ? 'me demande avant d’agir' : 'autonome'),
     differsAria: 'Cette session a son propre réglage : le changer',
+    /** Settings: one line, its value on the right; a tap switches it. */
+    settingName: 'agents',
+    settingAuto: 'agissent seuls',
+    settingAsk: 'te demandent d’abord',
+    settingAria: (ask: boolean): string => (ask ? 'Agents : ils te demandent avant d’agir. Toucher pour qu’ils agissent seuls.' : 'Agents : ils agissent seuls. Toucher pour qu’ils te demandent d’abord.'),
   },
   en: {
     title: 'Agents',
@@ -32,5 +37,9 @@ export default defineMessages({
     sessionAuto: 'Autonomous in this session',
     differs: (ask: boolean): string => (ask ? 'asks before acting' : 'autonomous'),
     differsAria: 'This session has its own setting: change it',
+    settingName: 'agents',
+    settingAuto: 'act on their own',
+    settingAsk: 'ask you first',
+    settingAria: (ask: boolean): string => (ask ? 'Agents: they ask before acting. Tap so they act on their own.' : 'Agents: they act on their own. Tap so they ask you first.'),
   },
 })

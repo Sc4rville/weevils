@@ -7,7 +7,33 @@ import { THEMES } from './app-context'
 import { useThemeTry } from './theme-try'
 import { Line } from './bits'
 import { Icon } from './icons'
+import AM from '../i18n/agents'
+import { api } from '../api'
+import type { AgentsChoice } from '../../shared/api'
 import './prefs.css'
+
+/** Settings row: « agents   act on their own ». How every machine's agents work, the same choice as before (on their
+ *  own, the default, or asking first, answered from the app); a tap switches it, applied to their next turns. As root,
+ *  locked to asking: shown, nothing to tap. Moved here from Your factory › Intelligence (2026-12-01). */
+export function AgentsLine({ agents }: { agents: AgentsChoice }) {
+  const t = useT(AM)
+  const [picked, setPicked] = useState<boolean | null>(null)
+  // The snapshot says it now: the tap's own state is forgotten.
+  useEffect(() => { if (picked === agents.ask) setPicked(null) }, [agents.ask, picked])
+  const ask = picked ?? agents.ask
+  const locked = agents.locked === 'root'
+  const flip = () => {
+    if (locked) return
+    navigator.vibrate?.(6)
+    setPicked(!ask)
+    void api.agentsAsk(!ask).catch(() => setPicked(null))
+  }
+  return (
+    <Line ch={<Icon name="agents" />} go={null} value={ask ? t.settingAsk : t.settingAuto} disabled={locked} label={locked ? t.rootLine : t.settingAria(ask)} onClick={flip}>
+      {t.settingName}
+    </Line>
+  )
+}
 
 /** Settings row: « language   English ». A tap opens the choices; only a tap on one of them changes the language
  *  (a stray tap once left the whole app in English), on this device only. */

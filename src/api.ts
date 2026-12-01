@@ -246,6 +246,8 @@ export const api = {
   infra: (machine: string) => call<InfraDetail>('GET', `/api/infra?machine=${enc(machine)}`),
   /** A fresh one-time line that plugs a machine of yours back in, pasted on it (server/your-factory.ts). */
   rejoin: (machine: string) => call<{ line: string }>('POST', '/api/factory/rejoin', { machine }),
+  /** How every machine's agents work: on their own, or asking first (Settings › Agents). */
+  agentsAsk: (ask: boolean) => call<{ ok: true }>('POST', '/api/factory/agents', { ask }),
   fs: (machine: string, path: string) => call<FsListing>('GET', `/api/fs?machine=${enc(machine)}&path=${enc(path)}`),
   fsFile: (machine: string, path: string) => call<FileContent>('GET', `/api/fs/file?machine=${enc(machine)}&path=${enc(path)}`),
   usage: () => call<UsageInfo>('GET', '/api/usage'),

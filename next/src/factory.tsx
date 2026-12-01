@@ -5,14 +5,13 @@
 // Reused from the app: Collapse, Icon, ToolIcon (the providers' monochrome logos), Composer, PageView, Shell, the
 // setup flows (askSetup, openKey: a key found on the machine or signed in by a link is never typed; else the masked field), Tempo (useTempo, TempoBand).
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { createPortal } from 'react-dom'
-import type { AgentsChoice, Project, Session, Snapshot } from '../../shared/api.ts'
+import type { Project, Session, Snapshot } from '../../shared/api.ts'
+import type { InfraDetail } from '../../shared/infra.ts'
 import { DRAWERS, drawerShown, type Drawer } from '../../shared/drawers.ts'
-import { KEYS, type Brand, type FactoryIntel, type FactoryMachine, type FactoryOnDemand, type FactoryView } from '../../shared/your-factory.ts'
+import { KEYS, type Brand, type FactoryIntel, type FactoryMachine, type FactoryView } from '../../shared/your-factory.ts'
 import { TEMPO_MODES, type TempoMode } from '../../shared/tempo.ts'
 import { useT } from '../../src/i18n/index.ts'
 import TM from '../../src/i18n/tempo.ts'
-import AM from '../../src/i18n/agents.ts'
 import { useApp, type Page } from '../../src/ui/app-context.tsx'
 import { selfProject } from '../../src/ui/recursive-identity.ts'
 import { sessionColor } from '../../src/ui/project-color.ts'
@@ -22,11 +21,14 @@ import { G, Icon, Mark, type IconName, type MarkName } from '../../src/ui/icons.
 import { PageView } from '../../src/ui/pages.tsx'
 import { seedPending } from '../../src/ui/pending.ts'
 import { askSetup, openKey } from '../../src/ui/setup.tsx'
-import { Shell } from '../../src/ui/shell.tsx'
+import { Shell, swapPage } from '../../src/ui/shell.tsx'
 import { AwayLine } from '../../src/ui/away.tsx'
 import { AppLink } from '../../src/ui/living-link.tsx'
 import { TempoBand, useTempo } from '../../src/ui/tempo.tsx'
+import { api } from '../../src/api.ts'
 import { call } from './data.ts'
+import { Flip } from './flip.tsx'
+import { machineLine } from './machine-line.ts'
 import { foldPrefs, saveFold } from './fold.ts'
 import { PAGES_SLOT } from './pages.tsx'
 
@@ -244,17 +246,6 @@ export function Switch({ on, label, onChange, small = false }: { on: boolean; la
   )
 }
 
-/** A thin bar: a machine's health (how full it is) or what is left of a subscription (its power). */
-function Bar({ pct, level, power = false }: { pct: number; level: 'ok' | 'warn' | 'crit'; power?: boolean }) {
-  return (
-    <span className={`nx-fx-bar nx-lv-${level} ${power ? 'power' : ''}`} aria-hidden>
-      <i style={{ width: `${Math.max(3, Math.min(100, pct))}%` }} />
-    </span>
-  )
-}
-
-const powerLevel = (left: number) => (left <= 10 ? 'crit' : left <= 25 ? 'warn' : 'ok')
-
 /** A provider's logo, monochrome (the app's ToolIcon: Claude, OpenAI); the others, their initial in a small square. */
 const INITIAL: Partial<Record<Brand, string>> = { gemini: 'G', mistral: 'M', xai: 'x', openrouter: 'R' }
 function Logo({ brand }: { brand: Brand }) {
@@ -305,6 +296,12 @@ function liveMachine(m: FactoryMachine, live: Snapshot['machines']): FactoryMach
   return { ...rest, online: l.online !== false, ...(l.online === false && l.away ? { away: l.away } : {}), ...(l.claude ? { claude: l.claude } : {}) }
 }
 
+/** Sessions at work on a machine now. */
+const workingOn = (snap: Snapshot, id: string) => snap.sessions.filter((s) => !s.archived && s.status === 'working' && (s.machineId ?? snap.machines[0]?.id) === id).length
+
+/** Active: it answers (or is being plugged in) and is switched on. The rest folds behind one quiet line. */
+export const activeMachine = (m: FactoryMachine) => !m.off && (m.online || m.here || m.away?.why === 'joining')
+
 /** Just switched: « connecting… » until it is online (or « switching off… » until it is not), 30 s at most. */
 const switching = new Map<string, { on: boolean; at: number }>()
 const isSwitching = (m: FactoryMachine) => {
@@ -312,6 +309,9 @@ const isSwitching = (m: FactoryMachine) => {
   if (!s || Date.now() - s.at > 30_000 || s.on === m.online) return null
   return s.on ? 'connecting' : 'disconnecting'
 }
+
+/** A computer or a server: the one glyph of its kind (a computer when not known). */
+const kindIcon = (m: { kind: FactoryMachine['kind'] }): IconName => (m.kind === 'server' ? 'server' : 'machine')
 
 function MachineBand({ m, step, busy, onOpen, onPatch }: { m: FactoryMachine; step: number; busy: number; onOpen: () => void; onPatch: (p: Partial<FactoryMachine>) => void }) {
   const [editing, setEditing] = useState(false)
@@ -350,24 +350,21 @@ function MachineBand({ m, step, busy, onOpen, onPatch }: { m: FactoryMachine; st
     onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
     onClick: () => { if (held.current) return void (held.current = false); onOpen() },
   }
-  const dim = m.off || !m.online
+  const active = activeMachine(m)
   return (
     <>
-      <Band step={step} depth={2} className={`${dim ? 'nx-fx-dim' : ''} ${busy ? 'nx-active' : ''}`}>
+      <Band step={step} depth={2} className={`${active ? '' : 'nx-fx-dim'} ${busy ? 'nx-active' : ''}`}>
         {editing ? (
           <form className="nx-fx-main" onSubmit={(e) => { e.preventDefault(); save() }}>
-            <span className="nx-mark"><Icon name={m.kind === 'server' ? 'server' : 'machine'} /></span>
+            <span className="nx-mark"><Icon name={kindIcon(m)} /></span>
             <input className="nx-fx-name" value={name} autoFocus maxLength={40} aria-label="Machine name" onChange={(e) => setName(e.target.value)} onBlur={save}
               onKeyDown={(e) => { if (e.key === 'Escape') { setName(m.name); setEditing(false) } }} />
           </form>
         ) : (
           <button className="nx-fx-main" aria-label={`${m.name}, hold to rename`} {...press}>
-            <span className={`nx-mark nx-fx-icon ${busy && !m.off ? 'nx-fx-busy' : ''}`}><Icon name={m.kind === 'server' ? 'server' : 'machine'} /></span>
-            <span className="nx-row-text nx-fx-text">
-              <span className="nx-row-title">{m.name}</span>
-              {m.load != null && m.online && <Bar pct={m.load} level={m.level} />}
-              {!m.here && <MachineState m={m} />}
-            </span>
+            <span className={`nx-mark nx-fx-icon ${busy && !m.off ? 'nx-fx-busy' : ''}`}><Icon name={kindIcon(m)} /></span>
+            <span className="nx-row-title">{m.name}</span>
+            <MachineState m={m} />
           </button>
         )}
         <Switch on={!m.off} label={`${m.name} on`} onChange={turn} />
@@ -383,28 +380,87 @@ function MachineBand({ m, step, busy, onOpen, onPatch }: { m: FactoryMachine; st
   )
 }
 
-/** One line under the machines, with two or more: a busy machine's tests and builds run on an idle one. */
-function ShareBand({ share, step, onPatch }: { share: NonNullable<FactoryView['share']>; step: number; onPatch: (on: boolean) => void }) {
-  const turn = (on: boolean) => {
-    onPatch(on)
-    void call('POST', '/api/factory/share', { on }).then(load, load)
-  }
-  const away = share.on ? share.away.map((a) => `${a.n} on ${a.name}`).join(', ') : ''
+/** A word on a band only when there is something to say: switching, installing, or why an inactive one is inactive. */
+function MachineState({ m }: { m: FactoryMachine }) {
+  const sw = isSwitching(m)
+  const word = sw === 'connecting' ? 'connecting…' : sw === 'disconnecting' ? 'switching off…' : m.off ? 'off' : m.away?.why === 'joining' ? 'installing…' : !m.online && !m.here ? 'offline' : ''
+  return word ? <span className="nx-fx-val">{word}</span> : null
+}
+
+/** The quiet line under the active bands: « 2 inactive »; a tap unfolds them. */
+function FoldLine({ step, n, word, open, onClick }: { step: number; n: number; word: string; open: boolean; onClick: () => void }) {
   return (
-    <Band step={step} depth={2} className={`${share.on ? '' : 'nx-fx-dim'} ${away ? 'nx-active' : ''}`}>
-      <span className="nx-fx-main">
-        <span className="nx-row-text nx-fx-text"><span className="nx-row-title">{away ? `Tests and builds: ${away}` : 'Tests and builds go to an idle machine'}</span></span>
-      </span>
-      <Switch on={share.on} label="Tests and builds go to an idle machine" onChange={turn} />
+    <Band step={step} depth={2} className="nx-fx-fold">
+      <button className="nx-fx-main" onClick={onClick} aria-expanded={open}>
+        <span className="nx-mark"><Icon name="chevron" dir={open ? 'down' : 'right'} /></span>
+        <span className="nx-row-title">{n} {word}</span>
+      </button>
     </Band>
   )
 }
 
-/** Another machine's state in a word, on its band: connected, connecting…, installing…, off, offline. */
-function MachineState({ m }: { m: FactoryMachine }) {
-  const sw = isSwitching(m)
-  const word = sw === 'connecting' ? 'connecting…' : sw === 'disconnecting' ? 'switching off…' : m.online ? 'connected' : m.off ? 'off' : m.away?.why === 'joining' ? 'installing…' : 'offline'
-  return <span className={`nx-fx-state ${m.online && !sw ? 'on' : ''}`}>{word}</span>
+/** « + »: a computer or a server, then the shortest way in for that one, right there. A computer: the one line to paste
+ *  in its terminal (made on the tap), and it shows up by itself. A server: its address and the password its host
+ *  sent; weevils goes in, and weevboss's screen shows it doing the rest. Nothing else to read. */
+function AddMachine({ step, toBoss }: { step: number; toBoss: () => void }) {
+  const [kind, setKind] = useState<'pc' | 'server' | null>(null)
+  const [line, setLine] = useState<string | null>(null)
+  const [copied, setCopied] = useState(false)
+  const [host, setHost] = useState('')
+  const [password, setPassword] = useState('')
+  // No line from here (an older weevilsd, or this machine is out of SSH's reach): weevboss's own setup takes it.
+  const viaBoss = () => { toBoss(); askSetup('machine') }
+  const pick = (k: 'pc' | 'server') => {
+    navigator.vibrate?.(6)
+    setKind((x) => (x === k ? null : k))
+    if (k === 'pc' && !line) void call<{ line: string }>('POST', '/api/factory/join', {}).then((r) => setLine(r.line), viaBoss)
+  }
+  const copy = () => {
+    if (!line) return
+    void navigator.clipboard?.writeText(line).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2200) }, () => undefined)
+  }
+  const connect = () => {
+    if (!host.trim()) return
+    toBoss()
+    void api.setupApply('machine', { provider: 'other', host: host.trim(), password }).catch(() => undefined)
+  }
+  const none = () => { toBoss(); void api.setupApply('machine', { provider: 'none' }).catch(() => undefined) }
+  const choice = (k: 'pc' | 'server', label: string) => (
+    <Band step={step} depth={3} className={kind && kind !== k ? 'nx-fx-dim' : ''}>
+      <button className="nx-fx-main" onClick={() => pick(k)} aria-expanded={kind === k}>
+        <span className="nx-mark"><Icon name={k === 'server' ? 'server' : 'machine'} /></span>
+        <span className="nx-row-title">{label}</span>
+      </button>
+    </Band>
+  )
+  return (
+    <>
+      {choice('pc', 'A computer')}
+      <Collapse open={kind === 'pc'}>
+        <Band step={step} depth={3} className="nx-fx-steps">
+          <p>On it, open a terminal and paste this line:</p>
+          <button className="nx-fx-line" onClick={copy} aria-label="Copy the line" disabled={!line}>
+            <code>{line ?? '…'}</code>
+            <span className="nx-fx-copy">{copied ? 'copied' : 'copy'}</span>
+          </button>
+          <p className="nx-fx-quiet">It shows up here by itself.</p>
+        </Band>
+      </Collapse>
+      {choice('server', 'A server')}
+      <Collapse open={kind === 'server'}>
+        <Band step={step} depth={3} className="nx-fx-steps">
+          <form onSubmit={(e) => { e.preventDefault(); connect() }}>
+            <input className="nx-fx-field" value={host} onChange={(e) => setHost(e.target.value)} placeholder="Its address" aria-label="The server’s address" autoCapitalize="off" autoCorrect="off" spellCheck={false} inputMode="url" />
+            <input className="nx-fx-field" value={password} onChange={(e) => setPassword(e.target.value)} type="password" placeholder="Its password, from your host’s email" aria-label="The server’s password" autoComplete="off" />
+            <p className="nx-fx-quiet">
+              <button type="submit" className="nx-fx-word strong" disabled={!host.trim()}>Connect</button>
+              <button type="button" className="nx-fx-word" onClick={none}>No server yet?</button>
+            </p>
+          </form>
+        </Band>
+      </Collapse>
+    </>
+  )
 }
 
 // ---------------------------------------------------------------- intelligence
@@ -418,43 +474,9 @@ function IntelBand({ x, step, onOpen, onPatch }: { x: FactoryIntel; step: number
     <Band step={step} depth={2} className={x.off ? 'nx-fx-dim' : ''}>
       <button className="nx-fx-main" onClick={onOpen} disabled={!onOpen} aria-label={x.plan ? `${x.name} ${x.plan}` : x.name}>
         <span className="nx-mark nx-fx-logo"><Logo brand={x.brand} /></span>
-        <span className="nx-row-text nx-fx-text">
-          <span className="nx-row-title">{x.name}{x.plan && <span className="nx-fx-plan"> {planName(x.plan)}</span>}</span>
-          {x.left != null && !x.off && <Bar pct={x.left} level={powerLevel(x.left)} power />}
-        </span>
+        <span className="nx-row-title">{x.name}{x.plan && <span className="nx-fx-plan"> {planName(x.plan)}</span>}</span>
       </button>
       {x.toggle && <Switch on={!x.off} label={`${x.name} on`} onChange={turn} />}
-    </Band>
-  )
-}
-
-/** How agents work on every machine: on their own (the default) or asking first. Two words, the one in use underlined;
- *  one line under it only while they ask (or when root locks it to asking: why). Applied to their next turns. */
-export function AgentsBand({ agents, step }: { agents: AgentsChoice; step: number }) {
-  const t = useT(AM)
-  const [picked, setPicked] = useState<boolean | null>(null)
-  // The snapshot says it now: the tap's own state is forgotten.
-  useEffect(() => { if (picked === agents.ask) setPicked(null) }, [agents.ask, picked])
-  const ask = picked ?? agents.ask
-  const locked = agents.locked === 'root'
-  const pick = (v: boolean) => {
-    if (locked || v === ask) return
-    navigator.vibrate?.(6)
-    setPicked(v)
-    void call('POST', '/api/factory/agents', { ask: v }).catch(() => setPicked(null))
-  }
-  const word = (v: boolean) => (
-    <button type="button" role="radio" aria-checked={ask === v} aria-label={v ? t.askAria : t.autoAria} disabled={locked}
-      className={`nx-fx-word ${ask === v ? 'strong' : ''}`} onClick={(e) => { e.stopPropagation(); pick(v) }}>{v ? t.ask : t.auto}</button>
-  )
-  return (
-    <Band step={step} depth={2} className="nx-fx-agents">
-      <span className="nx-fx-main">
-        <span className="nx-mark"><Icon name="agents" /></span>
-        <span className="nx-row-title">{t.title}</span>
-      </span>
-      <div className="nx-fx-choice" role="radiogroup" aria-label={t.title}>{word(false)}{word(true)}</div>
-      {(locked || ask) && <span className="nx-fx-hint">{locked ? t.rootLine : t.askLine}</span>}
     </Band>
   )
 }
@@ -526,51 +548,6 @@ export function TempoCells({ step }: { step: number }) {
   )
 }
 
-// ---------------------------------------------------------------- on demand
-
-/** Dollars as a provider bills them: « $6.70 ». */
-const usd = (x: number) => `$${x.toFixed(2)}`
-
-/** One on-demand provider: its initial, its name, then one figure from its own meter (per hour while something runs
- *  there, else the credit left), its place in the fallback order when there is more than one, and its switch. No key yet: dimmed, a
- *  tap brings weevboss's screen with the masked field for its key. */
-function OnDemandBand({ p, step, ranked, onKey, onTurn, onFirst }: { p: FactoryOnDemand; step: number; ranked: number; onKey: () => void; onTurn: (on: boolean) => void; onFirst: () => void }) {
-  // One figure, the one that matters now: what runs there costs per hour, else the credit left.
-  const value = !p.connected || p.rank == null ? '' : p.refused ? 'key refused' : p.perHour ? `${usd(p.perHour)}/h` : p.credit != null ? usd(p.credit) : ''
-  const said = [p.credit != null ? `${usd(p.credit)} left` : '', p.perHour ? `${usd(p.perHour)} an hour now` : ''].filter(Boolean).join(', ')
-  return (
-    <Band step={step} depth={3} className={`nx-fx-od ${p.connected && p.rank != null ? '' : 'nx-fx-dim'}`}>
-      {p.connected ? (
-        <a className="nx-fx-main" href={p.console} target="_blank" rel="noreferrer" aria-label={`${p.name}${p.refused ? ', key refused' : said ? `, ${said}` : ''}`}>
-          <span className="nx-mark nx-fx-logo"><span className="nx-fx-initial" aria-hidden>{p.name.slice(0, 1)}</span></span>
-          <span className="nx-row-title">{p.name}</span>
-          {value && <span className={`nx-fx-val ${p.refused ? 'warn' : ''}`}>{value}</span>}
-        </a>
-      ) : (
-        <button className="nx-fx-main" onClick={onKey} aria-label={`Connect ${p.name}`}>
-          <span className="nx-mark nx-fx-logo"><span className="nx-fx-initial" aria-hidden>{p.name.slice(0, 1)}</span></span>
-          <span className="nx-row-title">{p.name}</span>
-        </button>
-      )}
-      {ranked > 1 && p.rank != null && (
-        <button type="button" className="nx-fx-rank" aria-label={p.rank === 1 ? `${p.name} is tried first` : `Try ${p.name} first`} disabled={p.rank === 1} onClick={onFirst}>{p.rank}</button>
-      )}
-      {p.connected && <Switch on={p.rank != null} label={`${p.name} on`} onChange={onTurn} />}
-    </Band>
-  )
-}
-
-/** The on-demand list with one provider moved: switched on (last of the order), off, or first. Ranks renumbered, the
- *  list in the server's order (ranked, then off, then no key): what the side bar shows before the server answers. */
-export function reorder(list: FactoryOnDemand[], id: string, to: 'on' | 'off' | 'first'): FactoryOnDemand[] {
-  const order: string[] = list.filter((x) => x.rank != null && x.id !== id).sort((a, b) => a.rank! - b.rank!).map((x) => x.id)
-  if (to === 'first') order.unshift(id)
-  if (to === 'on') order.push(id)
-  const ranked = list.map((x) => ({ ...x, rank: order.includes(x.id) ? order.indexOf(x.id) + 1 : null }))
-  const place = (x: FactoryOnDemand) => x.rank ?? (x.connected ? 100 : 200)
-  return ranked.sort((a, b) => place(a) - place(b))
-}
-
 // ---------------------------------------------------------------- sessions
 
 const SESSIONS_PAGE = 40
@@ -608,10 +585,12 @@ export function FactorySection({ snap, colors, page, toBoss, openSession }: {
   const [mOpen, mFold] = useFold('__factory_machines')
   const [iOpen, iFold] = useFold('__factory_intel')
   const [pOpen, pFold] = useFold('__factory_projects')
-  const [oOpen, oFold] = useFold('__factory_ondemand')
+  const [offMOpen, offMFold] = useFold('__factory_machines_off')
+  const [offIOpen, offIFold] = useFold('__factory_intel_off')
   const [sOpen, sFold] = useFold('__factory_sessions')
   const [sessionsShown, setSessionsShown] = useState(SESSIONS_PAGE)
   const [adding, setAdding] = useState(false)
+  const [addingMachine, setAddingMachine] = useState(false)
   const [more, setMore] = useState(false)
   const [v, patch] = useFactory(open)
   const [mothers, setMothers] = useState<Mother[] | null>(null)
@@ -628,7 +607,7 @@ export function FactorySection({ snap, colors, page, toBoss, openSession }: {
     void call<{ repos: string[]; mothers?: Mother[] }>('GET', `/api/repos?machine=${encodeURIComponent(here)}`).then((r) => setMothers(r.mothers ?? mothersOf(r.repos)), () => setMothers([]))
   }, [more, here])
 
-  const busyOn = (id: string) => snap.sessions.filter((s) => !s.archived && s.status === 'working' && (s.machineId ?? here) === id).length
+  const busyOn = (id: string) => workingOn(snap, id)
   // Online and why not come from the live snapshot (pushed as they change): a machine switched on shows « connected »
   // within seconds, not at the factory's next read.
   const machines = (v?.machines ?? snap.machines.map((m): FactoryMachine => ({ id: m.id, name: m.name, kind: null, online: m.online !== false, off: !!m.off, here: m.id === here, load: null, level: 'ok' })))
@@ -636,12 +615,11 @@ export function FactorySection({ snap, colors, page, toBoss, openSession }: {
   // Machines plugged in since the factory was read: listed at once.
   for (const m of snap.machines) if (!machines.some((x) => x.id === m.id)) machines.push(liveMachine({ id: m.id, name: m.name, kind: null, online: false, off: !!m.off, here: false, load: null, level: 'ok' }, snap.machines))
   const intel = v?.intelligence ?? []
-  const onDemand = v?.onDemand ?? []
-  const ranked = onDemand.filter((x) => x.rank != null).length
-  const moveOnDemand = (id: string, to: 'on' | 'off' | 'first') => {
-    patch((x) => ({ ...x, onDemand: reorder(x.onDemand ?? [], id, to) }))
-    void call('POST', '/api/factory/on-demand', to === 'first' ? { id, first: true } : { id, off: to === 'off' }).then(load, load)
-  }
+  // Only what works now is listed; the rest folds behind one quiet line (2026-12-01).
+  const activeM = machines.filter(activeMachine)
+  const inactiveM = machines.filter((m) => !activeMachine(m))
+  const activeI = intel.filter((x) => !x.off)
+  const inactiveI = intel.filter((x) => x.off)
   const has = new Set(intel.map((x) => x.id))
   const addable = [
     ...(snap.relay?.accounts ? [{ id: 'account', name: 'Another Claude account', brand: 'claude' as Brand }] : []),
@@ -678,41 +656,25 @@ export function FactorySection({ snap, colors, page, toBoss, openSession }: {
         </button>
       </div>
       <Collapse open={open}>
-        <LevelHead step={step()} name="Machines" mark="gpu" open={mOpen} onFold={mFold} />
+        <LevelHead step={step()} name="Machines" mark="machines" open={mOpen} onFold={mFold} />
         <Collapse open={mOpen}>
-          {machines.map((m) => (
-            <MachineBand key={m.id} m={m} step={step(mOpen)} busy={busyOn(m.id)}
-              onOpen={() => page({ kind: 'machine', projectId: '', machine: m.id })}
-              onPatch={(p) => patch((x) => ({ ...x, machines: x.machines.map((y) => (y.id === m.id ? { ...y, ...p } : y)) }))} />
-          ))}
-          {v?.share && <ShareBand share={v.share} step={step(mOpen)} onPatch={(on) => patch((x) => ({ ...x, share: x.share && { ...x.share, on } }))} />}
-          {/* On demand: compute paid by the hour, one band per provider under its own fold, in the fallback order. */}
-          {onDemand.length > 0 && (
-            <>
-              <Band step={step(mOpen)} depth={2}>
-                <button className="nx-fx-main" onClick={oFold} aria-expanded={oOpen}>
-                  <span className="nx-mark"><Icon name="clock" /></span>
-                  <span className="nx-row-title">on demand</span>
-                </button>
-              </Band>
-              <Collapse open={oOpen}>
-                {onDemand.map((p) => (
-                  <OnDemandBand key={p.id} p={p} step={step(mOpen && oOpen)} ranked={ranked}
-                    onKey={() => { toBoss(); focusBoss({ flash: false }); void openKey(p.key) }}
-                    onTurn={(on) => moveOnDemand(p.id, on ? 'on' : 'off')} onFirst={() => moveOnDemand(p.id, 'first')} />
-                ))}
-              </Collapse>
-            </>
-          )}
-          <PlusBand step={step(mOpen)} label="Add a machine" onClick={() => { toBoss(); askSetup('machine') }} />
+          {activeM.map((m) => machineBand(m, step(mOpen)))}
+          {inactiveM.length > 0 && <FoldLine step={step(mOpen)} n={inactiveM.length} word="inactive" open={offMOpen} onClick={offMFold} />}
+          <Collapse open={offMOpen}>
+            {inactiveM.map((m) => machineBand(m, step(mOpen && offMOpen)))}
+          </Collapse>
+          <PlusBand step={step(mOpen)} label="Add a machine" open={addingMachine} onClick={() => setAddingMachine((a) => !a)} />
+          <Collapse open={addingMachine}>
+            <AddMachine step={step(mOpen && addingMachine)} toBoss={toBoss} />
+          </Collapse>
         </Collapse>
         <LevelHead step={step()} name="Intelligence" mark="brain" open={iOpen} onFold={iFold} />
         <Collapse open={iOpen}>
-          {intel.map((x) => (
-            <IntelBand key={x.id} x={x} step={step(iOpen)} onOpen={x.kind === 'subscription' ? () => page({ kind: 'usage' }) : undefined}
-              onPatch={(p) => patch((y) => ({ ...y, intelligence: y.intelligence.map((z) => (z.id === x.id ? { ...z, ...p } : z)) }))} />
-          ))}
-          {snap.agents && <AgentsBand agents={snap.agents} step={step(iOpen)} />}
+          {activeI.map((x) => intelBand(x, step(iOpen)))}
+          {inactiveI.length > 0 && <FoldLine step={step(iOpen)} n={inactiveI.length} word="off" open={offIOpen} onClick={offIFold} />}
+          <Collapse open={offIOpen}>
+            {inactiveI.map((x) => intelBand(x, step(iOpen && offIOpen)))}
+          </Collapse>
           {addable.length > 0 && <PlusBand step={step(iOpen)} label="Add intelligence" open={adding} onClick={() => setAdding((a) => !a)} />}
           <Collapse open={adding}>
             {addable.map((a) => (
@@ -762,6 +724,21 @@ export function FactorySection({ snap, colors, page, toBoss, openSession }: {
     </section>
   )
 
+  function machineBand(m: FactoryMachine, at: number) {
+    return (
+      <MachineBand key={m.id} m={m} step={at} busy={busyOn(m.id)}
+        onOpen={() => page({ kind: 'machine', projectId: '', machine: m.id })}
+        onPatch={(p) => patch((x) => ({ ...x, machines: x.machines.map((y) => (y.id === m.id ? { ...y, ...p } : y)) }))} />
+    )
+  }
+
+  function intelBand(x: FactoryIntel, at: number) {
+    return (
+      <IntelBand key={x.id} x={x} step={at} onOpen={x.kind === 'subscription' ? () => page({ kind: 'usage' }) : undefined}
+        onPatch={(p) => patch((y) => ({ ...y, intelligence: y.intelligence.map((z) => (z.id === x.id ? { ...z, ...p } : z)) }))} />
+    )
+  }
+
   /** A drawer's band (autonomous, pages; never settings, always in the side bar): its side bar colour and icon, its switch: on pins it there. */
   function drawerBand(id: Drawer, at: number) {
     const on = drawerOn(snap, id)
@@ -809,62 +786,121 @@ export function FactorySection({ snap, colors, page, toBoss, openSession }: {
 
 // ---------------------------------------------------------------- a machine's page
 
-/** Its health in plain figures, and for a server, its host's own dashboard: at the top of its conversation. */
-function MachineStrip({ m }: { m: FactoryMachine | undefined }) {
-  if (!m) return null
-  // Never a bare « Offline »: off, connecting, or why and since when, with the line that brings it back (src/ui/away.tsx).
-  if (!m.online && !m.here) {
-    return (
-      <div className="nx-mx-strip nx-mx-away">
-        <AwayLine name={m.name} away={m.away} off={m.off} connecting={isSwitching(m) === 'connecting'}
-          line={() => call<{ line: string }>('POST', '/api/factory/rejoin', { machine: m.id }).then((r) => r.line)} />
-      </div>
-    )
+const GB = 1024 ** 3
+const size = (b: number) => (b >= 1024 * GB ? `${(b / 1024 / GB).toFixed(1)} TB` : `${Math.round(b / GB)} GB`)
+const pct = (used: number, total: number) => (total > 0 ? Math.round((used / total) * 100) : undefined)
+/** « 25 days », « 7 hours », « 12 min ». */
+function awake(ms: number): [string, string] {
+  const h = ms / 3_600_000
+  if (h >= 48) return [String(Math.floor(h / 24)), 'days']
+  if (h >= 1) return [String(Math.floor(h)), Math.floor(h) === 1 ? 'hour' : 'hours']
+  return [String(Math.max(1, Math.floor(ms / 60_000))), 'min']
+}
+/** « AMD EPYC 9354P », not « AMD EPYC 9354P 32-Core Processor ». */
+const cpuName = (x?: string) => x?.replace(/\(R\)|\(TM\)|\bCPU\b|@.*$|\d+-Core Processor|Processor/gi, '').replace(/\s+/g, ' ').trim()
+
+/** Its live detail (GET /api/infra), read again every 15 s while its screen shows; null until then or when it does
+ *  not answer. */
+function useInfra(id: string, live: boolean): InfraDetail | null {
+  const [d, setD] = useState<InfraDetail | null>(null)
+  useEffect(() => {
+    if (!live) return setD(null)
+    let off = false
+    const read = () => void api.infra(id).then((x) => !off && setD(x), () => undefined)
+    read()
+    const t = setInterval(read, 15_000)
+    return () => { off = true; clearInterval(t) }
+  }, [id, live])
+  return d
+}
+
+/** A machine's screen: one sentence on how it is doing now (machine-line.ts), then what it is, set in type alone: its
+ *  live figures large, its facts small, no box, no card. Offline: why and since when, and the line that brings it back. */
+function MachineOverview({ m, working }: { m: FactoryMachine; working: number }) {
+  const { snap } = useApp()
+  const d = useInfra(m.id, (m.online || m.here) && !m.off)
+  const memPct = m.mem ?? (d ? pct(d.memUsed, d.memTotal) : undefined)
+  const diskPct = m.disk ?? (d ? pct(d.diskUsed, d.diskTotal) : undefined)
+  const line = machineLine({ online: m.online, off: m.off, here: m.here, kind: m.kind, away: m.away, claude: m.claude, working, cpu: m.cpu ?? d?.cpu, mem: memPct, disk: diskPct, diskFree: d ? d.diskTotal - d.diskUsed : undefined })
+  // One measured insight under it, only while nothing more pressing is said (the machine's own advice, from its figures).
+  const insight = (line.tone === 'calm' || line.tone === 'busy') && d?.advice?.[0]
+  const f = d?.facts
+  const figs: [string, string, string][] = []
+  if (m.online || m.here) {
+    if (m.cpu ?? d?.cpu) figs.push([String(m.cpu ?? d!.cpu), '%', d?.cores ? `processor · ${d.cores} cores` : 'processor'])
+    if (memPct != null) figs.push([String(memPct), '%', d ? `memory of ${size(d.memTotal)}` : 'memory'])
+    if (diskPct != null) figs.push([String(diskPct), '%', d ? `disk · ${size(d.diskTotal - d.diskUsed)} free` : 'disk'])
+    figs.push([String(working), '', working === 1 ? 'session at work' : 'sessions at work'])
+    if (d?.uptime) { const [n, u] = awake(d.uptime); figs.push([n, ` ${u}`, 'awake']) }
   }
-  const figs = [m.cpu != null && `CPU ${m.cpu}%`, m.mem != null && `Memory ${m.mem}%`, m.disk != null && `Disk ${m.disk}%`].filter(Boolean).join(' · ')
+  const kind = m.kind === 'server' ? (m.provider || f?.provider ? `Server at ${(m.provider || f!.provider!).replace(/\s+(Operations|Online|GmbH|UAB|SAS|Inc\.?|LLC|Ltd\.?)\b.*$/i, '')}` : 'Server') : f?.laptop ? 'Laptop' : /mac/i.test(f?.os ?? '') ? 'Mac' : 'Computer'
+  const facts: [string, ReactNode][] = [
+    ['kind', kind],
+    ...(f?.os ? [['system', f.os] as [string, ReactNode]] : []),
+    ...(cpuName(f?.cpuModel) ? [['processor', cpuName(f?.cpuModel)] as [string, ReactNode]] : []),
+    ...(f?.city || f?.country ? [['place', [f.city, f.country].filter(Boolean).join(', ')] as [string, ReactNode]] : []),
+    ['reached', m.here ? `${location.host} · weevboss lives here` : `through ${snap.machines[0]?.name ?? 'the main machine'}`],
+    ...(f?.hostname && f.hostname !== m.name ? [['host name', f.hostname] as [string, ReactNode]] : []),
+  ]
   return (
-    <div className="nx-mx-strip">
-      {m.load != null && m.online ? <Bar pct={m.load} level={m.level} /> : null}
-      <span className="nx-mx-figs">{!m.online ? 'Offline' : m.off ? `Off${figs ? ` · ${figs}` : ''}` : figs}</span>
-      {/* Claude not signed in there: a link in the sentence, the sign-in goes on in weevboss's thread (server/machine-claude.ts). */}
-      {m.online && !m.here && m.claude && !m.claude.logged && (
-        <span className="nx-mx-figs">
-          {m.claude.installed ? 'Claude isn’t signed in here: ' : 'Claude Code isn’t here yet: '}
-          <AppLink href={`/#do=claude.${m.id}`} label={m.claude.installed ? 'sign it in' : 'install and sign it in'} />
-        </span>
+    <div className={`nx-mo nx-mo-${line.tone}`}>
+      <p className="nx-mo-line"><span className="nx-mo-hot">{line.hot}</span>{line.rest && <> {line.rest}</>}</p>
+      {insight && <p className="nx-mo-insight">{insight}</p>}
+      {!m.online && !m.here && !m.off && (
+        <div className="nx-mo-away">
+          <AwayLine name={m.name} away={m.away} off={m.off} connecting={isSwitching(m) === 'connecting'}
+            line={() => call<{ line: string }>('POST', '/api/factory/rejoin', { machine: m.id }).then((r) => r.line)} />
+        </div>
       )}
+      {m.online && !m.here && m.claude && !m.claude.logged && (
+        <p className="nx-mo-insight"><AppLink href={`/#do=claude.${m.id}`} label={m.claude.installed ? 'Sign Claude in here' : 'Install Claude Code and sign it in'} /></p>
+      )}
+      {figs.length > 0 && (
+        <div className="nx-mo-figs">
+          {figs.map(([n, unit, label]) => (
+            <div key={label} className="nx-mo-fig">
+              <span className="nx-mo-n">{n}<small>{unit}</small></span>
+              <span className="nx-mo-label">{label}</span>
+            </div>
+          ))}
+        </div>
+      )}
+      <dl className="nx-mo-facts">
+        {facts.map(([k, v]) => (
+          <div key={k}><dt>{k}</dt><dd>{v}</dd></div>
+        ))}
+      </dl>
       {m.panel && (
-        <a className="living nx-mx-panel" href={m.panel} target="_blank" rel="noreferrer">
-          {m.provider ?? 'Host'} <Icon name="external" />
+        <a className="living nx-mo-panel" href={m.panel} target="_blank" rel="noreferrer">
+          {m.provider ?? 'Host'} dashboard <Icon name="external" />
         </a>
       )}
     </div>
   )
 }
 
-/** A machine's own conversation (Your factory, a machine's band): its health and its host's link on top. Before the
- *  first message, the page is the field to write it in; then it is the app's own session page. */
+/** A machine (Your factory, a machine's band): its screen first; « Conversation » in the head flips to its own
+ *  conversation (before the first message, the field to write it in; then the app's own session page), and the
+ *  machine's glyph there flips back (2026-12-01: never an empty conversation first). */
 export function NextMachinePage({ id }: { id: string }) {
   const { snap } = useApp()
   const [v] = useFactory(true)
   const found = v?.machines.find((x) => x.id === id)
-  const m = found && liveMachine(found, snap.machines)
-  const name = m?.name ?? snap.machines.find((x) => x.id === id)?.name ?? id
+  const fromSnap = snap.machines.find((x) => x.id === id)
+  const m = found ? liveMachine(found, snap.machines) : fromSnap ? liveMachine({ id, name: fromSnap.name, kind: null, online: fromSnap.online !== false, off: !!fromSnap.off, here: id === snap.machines[0]?.id, load: null, level: 'ok' }, snap.machines) : undefined
+  const name = m?.name ?? id
+  const [view, setView] = useState<'overview' | 'talk'>('overview')
   const [started, setStarted] = useState<string | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const talk = started ?? m?.talk ?? null
   const session = talk && snap.sessions.some((s) => s.id === talk) ? talk : null
   const box = useRef<HTMLDivElement>(null)
   const [head, setHead] = useState<HTMLElement | null>(null)
-  useLayoutEffect(() => setHead(box.current?.querySelector<HTMLElement>('.page-head') ?? null), [session])
-  if (session) {
-    return (
-      <div ref={box} className="nx-machine">
-        <PageView page={{ kind: 'session', id: session }} />
-        {head && createPortal(<MachineStrip m={m} />, head)}
-      </div>
-    )
-  }
+  useLayoutEffect(() => {
+    const b = box.current
+    setHead(b?.querySelector<HTMLElement>('.session-header-row')?.parentElement ?? b?.querySelector<HTMLElement>('.page-head') ?? null)
+  }, [view, session])
+  const flip = () => { swapPage(); setView((x) => (x === 'overview' ? 'talk' : 'overview')) }
   const send = async (text: string) => {
     setErr(null)
     try {
@@ -876,14 +912,25 @@ export function NextMachinePage({ id }: { id: string }) {
       throw e
     }
   }
+  const body = view === 'overview' ? (
+    <Shell slot="calm" kicker="your factory" title={name}>
+      {m && <MachineOverview m={m} working={workingOn(snap, id)} />}
+    </Shell>
+  ) : session ? (
+    <PageView page={{ kind: 'session', id: session }} />
+  ) : (
+    <Shell slot="calm" kicker="your factory" title={name}
+      foot={talk || (m?.online === false && !m.here) ? undefined : <Composer placeholder={`Talk to ${name}…`} label={`Message to ${name}`} onSend={send} sayErrors />}>
+      {err && <p className="in meta" role="alert">{err}</p>}
+      {talk && <p className="nx-empty"><span className="spin fluo"><Icon name="star" /></span></p>}
+    </Shell>
+  )
   return (
-    <div ref={box} className="nx-machine">
-      <Shell slot="calm" kicker="your factory" title={name}
-        foot={talk || m?.online === false ? undefined : <Composer placeholder={`Talk to ${name}…`} label={`Message to ${name}`} onSend={send} sayErrors />}>
-        <MachineStrip m={m} />
-        {err && <p className="in meta" role="alert">{err}</p>}
-        {talk && <p className="nx-empty"><span className="spin fluo"><Icon name="star" /></span></p>}
-      </Shell>
+    <div ref={box} className={`nx-machine nx-mx-${view}`}>
+      {body}
+      <Flip host={head} onClick={flip} label={view === 'overview' ? `Conversation with ${name}` : `${name} at a glance`}>
+        {view === 'overview' ? <><Icon name="bubble" /><span>Conversation</span></> : <Icon name={m ? kindIcon(m) : 'machine'} />}
+      </Flip>
     </div>
   )
 }

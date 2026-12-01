@@ -1018,6 +1018,16 @@ export class Setup {
     return lines ? (lines.npx ?? lines.curl) : null
   }
 
+  /** The one line for a new computer, asked from Your factory's « + » (a computer): weevboss then says when it shows
+   *  up, as after its own « add a machine » line. Null: other computers cannot reach this one over SSH. */
+  async joinLine(): Promise<string | null> {
+    const lines = await this.joinCommand(await this.detect())
+    if (!lines) return null
+    this.p.joining = { at: Date.now() }
+    this.save()
+    return lines.npx ?? lines.curl
+  }
+
   /** Another computer's key came in through its line (server/join.ts): weevilsd says it, then says when it shows up. */
   joined(id: string) {
     this.p.joining = { at: Date.now(), id }

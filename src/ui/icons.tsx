@@ -104,12 +104,12 @@ export function FilledIcon({ name, label, className = '' }: { name: FilledName; 
 
 /**
  * Marks: solid, rounded where the thing is, the weight of the providers' logos (Claude, Codex: ToolIcon) rather than
- * the line set above. Your factory's levels wear them: a graphics card (Machines), a brain (Intelligence), GitHub's
+ * the line set above. Your factory's levels wear them: a screen (Machines), a brain (Intelligence), GitHub's
  * mark (Projects), a lightning bolt (Tempo). One colour, the ink's; holes cut with evenodd.
  */
 const MARKS = {
-  // A graphics card seen from the side: its bracket, one big fan and its hub, three cooling fins, the connector.
-  gpu: 'M1 3h2.2v18H1zM4.2 4.5h19.3v13H4.2zM10.2 6.2a4.8 4.8 0 1 0 0 9.6a4.8 4.8 0 1 0 0-9.6zM10.2 9.4a1.6 1.6 0 1 0 0 3.2a1.6 1.6 0 1 0 0-3.2zM16.4 7h1.3v8h-1.3zM18.8 7h1.3v8h-1.3zM21.2 7h1.3v8h-1.3zM6.5 17.5h13V20h-13z',
+  // A screen on its foot, solid: plain as the row icons under it (Machines).
+  machines: 'M2 3.5h20v13.5H2zM9 19h6v2.5H9z',
   // A brain from above: one hemisphere with its folds, drawn twice (mirrored), a gap between them.
   brain: 'M11.2 3.6C10.3 2.6 8.6 2.4 7.6 3.3C5.9 3 4.4 4.2 4.4 5.9C2.9 6.5 2.1 8.2 2.7 9.7C1.6 10.9 1.6 12.9 2.8 14C2.3 15.8 3.2 17.6 5 18C5.6 19.8 7.5 20.8 9.2 20.2C9.9 20.9 10.6 21 11.2 20.8ZM5.2 9.4c1.4-.25 2.7.3 3.4 1.4l-1.2.8c-.5-.7-1.3-1-2.2-.9zM7.9 5.7c.25 1.2-.1 2.3-1 3.1l.95 1c1.2-1.1 1.6-2.6 1.4-4.2zM4.7 14.4c1.3.45 2.6.15 3.5-.75l.95 1c-1.3 1.15-2.9 1.55-4.8 1zM8.8 15.6c.65 1 .75 2.1.35 3.2l1.3.45c.55-1.45.4-2.95-.45-4.25z',
   // GitHub's own mark.

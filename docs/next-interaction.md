@@ -94,32 +94,33 @@ once, and the code follows. Behaviour is never flipped back and forth.
 - **Sessions** (2026-11-26): a fifth level of Your factory (a speech bubble), every session, the most recent first,
   one band each in its repo's colour, its title and its state in a word; a tap opens it. Bands of one repo in a row
   are told apart by tone alone, the Autonomous staircase going up three steps and back down: never a line or a strip.
-  - **Machines**: one band per machine: a computer or a server icon (what the machine found out about itself), its
-    name (hold it to rename it in place), a thin health bar under the name (the fullest of processor, memory and disk;
-    ink, then orange, then red; no figures there), and on the right a plain rectangular switch. Off: nothing new starts
-    there (sessions, automations); with agents at work, one short line asks first and they stop. While agents work on
-    it, its icon slowly moves through the colours. A tap opens the machine's own conversation: its health in figures
-    and, for a server whose host is known, a link to the host's dashboard, on top; then the field, and once written to,
-    the app's own session page (run on that machine). « + » brings weevboss's screen with its « add a machine » setup.
-    **on demand** (2026-11-23), the band just above that « + », a square clock: compute paid by the hour (a GPU for a
-    render, a model, a long job). It folds like a level; under it, one band per provider weevils reads (RunPod,
-    Vast.ai), the same height as a machine's, its initial in a small square like a key's under Intelligence. No key yet:
-    dimmed, a tap brings weevboss's screen with the masked field for that key (never typed anywhere else). With its key:
-    on the right, one figure from the provider's own meter, small and regular: « $0.44/h » while something runs there,
-    else the credit left, « $6.70 » (« key refused » in the warning colour when the provider says so); then the switch. Off: the
-    key leaves weevils' environment, never deleted. The bands switched on read in the fallback order (the first is
-    tried first, the next when it has no credit or no free GPU); with more than one on, each carries its place, a plain
-    numeral right of its figures, and a tap on it puts that provider first. The order is the setting
-    `WEEVILS_ON_DEMAND` agents read. A tap on a provider with its key opens its own console.
-  - **Intelligence**: one band per subscription or API key, its provider's logo in monochrome (the app's own), its plan,
-    a power bar under its name (what is left of its fullest window, from the provider's own meter: the working green,
-    then orange, then red) and a switch where turning it off is possible (Codex: never handed work; a key: taken out of
-    weevils' environment, never deleted). Claude has no switch: it carries weevboss. A tap on a subscription opens the
-    app's subscriptions page. « + » unfolds what can be added (another Claude account, Codex, the API keys missing); a
-    tap brings weevboss's screen: a sign-in through weevboss, a key only ever in the masked field. Before « + », one
-    band **Agents**: how every machine's agents work, two words, « Autonomous » (the default: no permission prompt) or
-    « Ask me » (they ask before acting, answered from the app), the one in use underlined; one line under it only while
-    they ask, or, as root, why it is locked to asking (2026-11-26). A session can differ, from its page's settings.
+  - **Machines** (made minimal 2026-12-01): the active machines only (they answer, or are being plugged in, and are
+    switched on), one band each: one plain glyph of its kind (a computer, or a server), its name (hold it to rename
+    it in place) and on the right a plain rectangular switch. Off: nothing new starts there (sessions, automations);
+    with agents at work, one short line asks first and they stop. While agents work on it, its glyph slowly moves
+    through the colours. The others fold behind one quiet line, « 2 inactive », each saying why (offline, off). The
+    level's own mark is a plain screen. No health bar, no « tests and builds » line, no on-demand block there (that
+    setting, `WEEVILS_ON_DEMAND`, still works; weevboss sets it). « + » asks one thing, a computer or a server, and
+    shows the way in right there: a computer, the one line to paste in its terminal (made on the tap, one tap copies
+    it; it shows up by itself); a server, its address and the password its host sent (a masked field), « Connect »,
+    and weevboss's screen shows weevils going in and installing; « No server yet? » brings weevboss's three picks.
+    A tap on a machine opens **its screen** (never an empty conversation): at the top, one sentence on how it is doing
+    now, its first words in the app's living colour (busy: the colours turning; calm: the working green; nearly full:
+    orange or red), read from its own figures and the sessions at work on it (next/src/machine-line.ts: off, away
+    since when, Claude not signed in, disk, memory, processor, busy, calm; never a figure it did not give), with the
+    machine's own measured advice under it when nothing more pressing is said; then its live figures set large
+    (processor, memory, disk, sessions at work, awake for), then its facts small, label over value (kind, system,
+    processor, place, how it is reached, host name), its host's dashboard last. Type only: no box, no card. Offline:
+    why and since when, and the line that brings it back. « Conversation » in the head flips to its own conversation
+    (the field, then the app's session page run on that machine), the machine's glyph there flips back, as an
+    automation's overview does.
+  - **Intelligence**: one band per subscription or API key switched on, its provider's logo in monochrome (the app's
+    own), its plan, and a switch where turning it off is possible (Codex: never handed work; a key: taken out of
+    weevils' environment, never deleted). Claude has no switch: it carries weevboss. Those switched off fold behind one
+    quiet line (« 2 off »), as the inactive machines do. A tap on a subscription opens the app's subscriptions page.
+    « + » unfolds what can be added (another Claude account, Codex, the API keys missing); a tap brings weevboss's
+    screen: a sign-in through weevboss, a key only ever in the masked field. How agents work (on their own or asking
+    first) moved to Settings (2026-12-01).
   - **Projects**: one band per project weevils knows, in its own colour with the repo mark, and a switch: on, it is
     pinned (the app's own pin) and stays in the side bar even with no conversation; off, it leaves the side bar at
     once, whatever its conversations are doing, and stays out (on every device) until switched back on (2026-11-23:
@@ -422,8 +423,9 @@ indicators: a reaction is an indicator, passive, it never asks you anything unle
 
 next takes the classic app's light features as they are, never as copies, so they follow by themselves
 (scripts/next-parity.test.ts keeps them):
-- **Settings**: the app's settings band (theme, language, requests, log out; machines, subscriptions and Tempo are in
-  Your factory); no line to the classic app (2026-11-26: it stays an address away, `?ui=classic`).
+- **Settings**: the app's settings band (theme, language, « agents   act on their own » — a tap switches every
+  machine's agents to asking first and back, as root locked to asking —, requests, log out; machines, subscriptions
+  and Tempo are in Your factory); no line to the classic app (2026-11-26: it stays an address away, `?ui=classic`).
 - **Notifications**: the app's service worker and push subscription; a tap opens its session, or weevboss.
 - **Page links** (/p/…) opened outside the app: the page, once signed in.
 

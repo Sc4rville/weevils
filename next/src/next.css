@@ -295,7 +295,9 @@ body { overflow: hidden; }
 .nx-auto-overview .page-head h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 /* On its conversation, the flip is one more item of the session's own one-row head: never over the title or model. */
 .nx-auto-talk .page-head > .in:has(> .session-header-row) > .nx-flip.nx-flip { position: static; order: 4; flex: none; flex-basis: auto; min-width: 40px; justify-content: center; }
+.nx-mx-talk .page-head > .in:has(> .session-header-row) > .nx-flip.nx-flip { position: static; order: 4; flex: none; flex-basis: auto; min-width: 40px; justify-content: center; }
 .nx-auto-talk .page-head:not(:has(.session-header-row)) > .in { padding-bottom: 44px; }
+.nx-mx-talk .page-head:not(:has(.session-header-row)) > .in { padding-bottom: 44px; }
 /* Its page: the name with its switch, one line of state, one sentence of what it does; then the side bar's own rows
    (its colour, its staircase): when it runs, what its last run made, a quiet fold of earlier runs; a quiet delete. */
 .nx-ao { padding: 26px var(--pad) 20px; }
@@ -448,15 +450,8 @@ a.nx-fx-main { text-decoration: none; }
 .nx-fx-logo .mark { display: block; }
 
 /* A machine's page: its health and host on top, under the head of its conversation. */
-.nx-mx-strip { display: flex; align-items: center; gap: 12px; padding: 0 var(--pad) 10px; font-size: 13px; }
-.nx-mx-strip .nx-fx-bar { flex: 0 1 90px; }
-.nx-mx-figs { flex: 1; min-width: 0; opacity: .8; }
-.nx-mx-away { display: block; font-size: 15px; }
 .nx-fx-state { font-size: 13px; opacity: .7; }
 .nx-fx-state.on { opacity: 1; }
-.nx-mx-panel { flex: none; display: inline-flex; align-items: center; gap: 4px; font-weight: 700; }
-.nx-mx-panel .ic { width: 13px; height: 13px; }
-.page-body > .nx-mx-strip { padding-top: 14px; }
 /* The camera (camera.tsx): a small mark on the right edge, the ink of whatever is under it, never a box. A tap freezes
    the screen (a light veil, a thin frame) and a finger shows the double tap, twice and gone; a drag draws the part to
    take, the rest darkened; the capture then waits in the box to write in (src/ui/held-capture.ts). */
@@ -857,3 +852,47 @@ html ::-webkit-scrollbar { display: none; }
   background: linear-gradient(to top, var(--agent) 0%, color-mix(in oklch, var(--agent) 55%, var(--sc)) 38%, transparent 82%);
 }
 .nx-recent { touch-action: none; }
+
+/* Your factory › Machines (2026-12-01): the active ones, then one quiet line that unfolds the rest; « + » asks a
+   computer or a server, then shows the one way in, right there: a line to paste, or an address and a password. */
+.nx-fx-fold .nx-row-title { font-weight: 400; opacity: .6; }
+.nx-fx-band.nx-fx-steps { display: block; padding-top: 4px; padding-bottom: 16px; padding-left: calc(var(--pad) + 60px); font-size: 15px; line-height: 1.4; }
+.nx-fx-steps p { margin: 6px 0; }
+.nx-fx-quiet { opacity: .7; display: flex; gap: 18px; align-items: center; }
+.nx-fx-line { display: flex; align-items: baseline; gap: 12px; width: 100%; margin: 4px 0; padding: 10px 0; background: none; border: 0;
+  box-shadow: inset 0 -2px 0 color-mix(in oklab, var(--ink) 30%, transparent); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.nx-fx-line code { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 13.5px; line-height: 1.45; }
+.nx-fx-copy { flex: none; font-size: 13px; text-decoration: underline; text-underline-offset: 3px; }
+.nx-fx-field { display: block; width: 100%; margin: 4px 0 10px; padding: 8px 0; font: inherit; color: var(--ink); background: transparent; border: 0; outline: 0;
+  box-shadow: inset 0 -2px 0 color-mix(in oklab, var(--ink) 30%, transparent); }
+.nx-fx-field:focus { box-shadow: inset 0 -2px 0 var(--ink); }
+.nx-fx-field::placeholder { color: color-mix(in oklab, var(--ink) 50%, transparent); }
+.nx-fx-steps .nx-fx-word { padding: 6px 0; }
+.nx-fx-steps .nx-fx-word.strong { text-decoration: underline; text-underline-offset: 3px; }
+.nx-fx-steps .nx-fx-word:disabled { opacity: .4; }
+
+/* A machine's screen (factory.tsx MachineOverview): type alone, no box. One sentence on how it is doing, its first
+   words in the app's living colour; its live figures large; its facts small, label over value. */
+.nx-mo { box-sizing: border-box; width: 100%; max-width: 760px; margin: 0 auto; padding: 30px var(--pad) 48px; }
+.nx-mo-line { margin: 0; max-width: 24ch; font-size: clamp(1.75rem, 5.6vw, 2.6rem); line-height: 1.12; letter-spacing: -0.02em; font-weight: 400; text-wrap: balance; }
+.nx-mo-hot { font-weight: 800; }
+.nx-mo-calm .nx-mo-hot { color: var(--fluo); }
+.nx-mo-busy .nx-mo-hot { color: oklch(0.72 0.2 var(--nx-hue)); animation: nx-hue 6s linear infinite; }
+[data-theme='light'] .nx-mo-busy .nx-mo-hot, [data-theme='zen'] .nx-mo-busy .nx-mo-hot, [data-theme='coastal'] .nx-mo-busy .nx-mo-hot, [data-theme='botanical'] .nx-mo-busy .nx-mo-hot, [data-theme='desert'] .nx-mo-busy .nx-mo-hot, [data-theme='newsprint'] .nx-mo-busy .nx-mo-hot { color: oklch(0.5 0.22 var(--nx-hue)); }
+.nx-mo-warn .nx-mo-hot { color: var(--warn, oklch(0.66 0.17 60)); }
+.nx-mo-crit .nx-mo-hot { color: var(--crit, oklch(0.58 0.19 35)); }
+.nx-mo-away .nx-mo-line { opacity: .75; }
+.nx-mo-insight { margin: 16px 0 0; max-width: 46ch; font-size: 1rem; line-height: 1.45; opacity: .72; }
+.nx-mo-away { margin-top: 16px; font-size: 15px; }
+.nx-mo-figs { display: grid; grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 26px 20px; margin: 44px 0 0; }
+.nx-mo-fig { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.nx-mo-n { font-size: clamp(2.6rem, 9vw, 3.6rem); font-weight: 200; line-height: 1; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+.nx-mo-n small { font-size: .42em; font-weight: 400; letter-spacing: 0; margin-left: 2px; opacity: .7; }
+.nx-mo-label { font-size: 13px; opacity: .65; }
+.nx-mo-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 18px 20px; margin: 44px 0 0; }
+.nx-mo-facts div { min-width: 0; }
+.nx-mo-facts dt { font-size: 13px; letter-spacing: .02em; opacity: .55; }
+.nx-mo-facts dd { margin: 4px 0 0; font-size: 1.0625rem; line-height: 1.35; overflow-wrap: anywhere; }
+.nx-mo-panel { display: inline-flex; align-items: center; gap: 6px; margin-top: 34px; font-weight: 700; }
+.nx-mo-panel .ic { width: 14px; height: 14px; }
+@media (prefers-reduced-motion: reduce) { .nx-mo-busy .nx-mo-hot { animation: none; } }

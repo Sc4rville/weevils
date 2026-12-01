@@ -1695,6 +1695,7 @@ function factoryDeps(): FactoryDeps {
     pin: (repo, pinned) => w.pinRepo(repo, pinned),
     pinned: () => w.pinnedRepos,
     rejoin: () => setup.rejoinLine(),
+    join: () => setup.joinLine(),
     power: machinePower,
     startTalk: (machineId, name, kind, provider, text) =>
       w.create({ projectId: '', machineId, tool: w.factory.intelOff.includes('codex') ? 'claude' : preferredTool(), text: `${text.trim()}\n\n${talkContext(name, kind, provider)}`, title: name }),

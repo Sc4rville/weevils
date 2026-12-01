@@ -34,7 +34,7 @@ import PM from '../i18n/project-screen'
 import TM from '../i18n/threads'
 import { autoOfSession } from './auto-model'
 import { ThreadPlans } from './relay'
-import { LanguageLine, ThemeLine } from './prefs'
+import { AgentsLine, LanguageLine, ThemeLine } from './prefs'
 import { UsageLine } from './infra'
 import { TokenMeter } from './rate'
 import { useDevil } from './devil'
@@ -719,6 +719,7 @@ export function FootBand({ toNext = true, factory = false, mark }: { toNext?: bo
       {!factory && <TempoLine />}
       <ThemeLine />
       <LanguageLine />
+      {snap.agents && <AgentsLine agents={snap.agents} />}
       {snap.asksOpen !== undefined && (
         <Line ch="!" value={snap.asksOpen ? String(snap.asksOpen) : undefined} onClick={() => push({ kind: 'requests' })}>
           {tr(RM).menu}

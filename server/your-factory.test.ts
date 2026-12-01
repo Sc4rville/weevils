@@ -184,6 +184,14 @@ describe('what the factory switches', () => {
     expect(none.status).toBe(409)
     expect(none.out.error).toMatch(/SSH/)
   })
+  it('« + » › a computer: the one line to paste on it, made on the tap; said plainly when none can be made here', async () => {
+    const join = vi.fn(async () => 'npx weevils join CODE')
+    expect((await route(deps({ join }), 'POST', '/api/factory/join', {})).out).toEqual({ line: 'npx weevils join CODE' })
+    expect(join).toHaveBeenCalledTimes(1)
+    const none = await route(deps({ join: async () => null }), 'POST', '/api/factory/join', {})
+    expect(none.status).toBe(409)
+    expect(none.out.error).toMatch(/SSH/)
+  })
   it('the switch drives another machine’s link, never this one’s', async () => {
     const power = vi.fn()
     const d = deps({ power })

@@ -46,13 +46,16 @@ export class Remote {
   private askChoice: () => boolean | undefined
   private askSent: boolean | undefined
   private askAt = 0
+  /** The other machines registered here (Remote.ghost: the same computer under another name). */
+  private peers: () => Remote[]
 
-  constructor(id: string, url: string, onChange: () => void, o: { dataDir?: string; weevbookDir?: string; askChoice?: () => boolean | undefined } = {}) {
+  constructor(id: string, url: string, onChange: () => void, o: { dataDir?: string; weevbookDir?: string; askChoice?: () => boolean | undefined; peers?: () => Remote[] } = {}) {
     this.id = id
     this.url = url.replace(/\/$/, '')
     this.onChange = onChange
     this.tokenFile = remoteTokenFile(id)
     this.askChoice = o.askChoice ?? (() => (ORCHESTRATOR ? askPermissions() : undefined))
+    this.peers = o.peers ?? (() => [])
     this.kept = new KeptRows(path.join(o.dataDir ?? DATA_DIR, 'remotes', `${id.replace(/[^A-Za-z0-9_.-]/g, '_')}.rows.json`))
     this.keptRows = this.kept.load()
     this.gitDir = path.join(o.weevbookDir ?? WEEVBOOK_DIR, '.git')
@@ -79,11 +82,48 @@ export class Remote {
     return { why: this.why, since: this.seenAt }
   }
 
-  /** A leftover: never answered here, never plugged in from a line, and no token to call it with (an old entry of
-   *  WEEVILS_REMOTES whose machine was registered again under another name). Not a machine to show: it can never answer,
-   *  and listing it « offline » made agents believe a computer was down. It comes back the moment it answers. */
-  ghost(): boolean {
-    return !this.online && this.seenAt == null && this.join == null && !fs.existsSync(this.tokenFile)
+  /** A leftover, not a machine to show (the machines list, weevboss's machines line, where a session may start):
+   *  - it never answered here, was never plugged in from a line, and has no token to call it with (an old entry of
+   *    WEEVILS_REMOTES whose machine was registered again under another name);
+   *  - or the same computer answers under another entry (the same token, or the same machine id in its last answer)
+   *    that answers now, or answered more recently: a machine registered again under a new name;
+   *  - or it has been silent for SILENT_MS with no conversation kept from it, and is not being plugged in.
+   *  Listing those « offline » made agents believe a computer was down (2026-11-30, 2026-12-01: « pc », the PC's first
+   *  registration, while it answered as its own hostname). Nothing is deleted: it comes back the moment it answers. */
+  ghost(now = Date.now()): boolean {
+    if (this.online) return false
+    if (this.seenAt == null && this.join == null && !fs.existsSync(this.tokenFile)) return true
+    const sign = this.lastSign()
+    if (this.peers().some((o) => o !== this && this.sameMachine(o) && (o.online || o.lastSign() > sign))) return true
+    return sign > 0 && now - sign > SILENT_MS && this.offlineRows().length === 0
+  }
+
+  /** The last time it gave a sign of life here: it answered, was plugged in from a line, or registered its token. */
+  private lastSign(): number {
+    return Math.max(this.seenAt ?? 0, this.join?.at ?? 0, mtime(this.tokenFile))
+  }
+
+  /** The same weevils install as `o`: the same local token (it lives in that machine's data folder, whatever name it
+   *  was registered under), or the same machine id in what each answered last. */
+  private sameMachine(o: Remote): boolean {
+    const mine = this.key()
+    if (mine && mine === o.key()) return true
+    const id = this.answeredAs()
+    return !!id && id === o.answeredAs()
+  }
+
+  /** The token this machine gave when it registered, as kept here (never shown). */
+  private key(): string {
+    try {
+      return parseLocalToken(fs.readFileSync(this.tokenFile, 'utf8'))
+    } catch {
+      return ''
+    }
+  }
+
+  /** The machine id it answered with, now or in the rows it left (never the registration name alone). */
+  private answeredAs(): string | undefined {
+    return this.snap?.machines[0]?.id ?? this.keptRows[0]?.machineId
   }
 
   /** Its key just came in (server/join.ts): shown at once, as installing. */
@@ -332,6 +372,17 @@ export class Remote {
 
 /** The last time a machine answered: its own file, else when its kept rows were last written (a machine that stopped
  *  before this file existed), else null. */
+/** A machine registered here that has not answered for this long, and left no conversation, is no longer listed. */
+export const SILENT_MS = 14 * 86_400_000
+
+const mtime = (file: string) => {
+  try {
+    return Math.round(fs.statSync(file).mtimeMs)
+  } catch {
+    return 0
+  }
+}
+
 function readSeen(file: string, rows: string): number | null {
   try {
     const n = Number(fs.readFileSync(file, 'utf8').trim())

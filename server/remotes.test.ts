@@ -183,10 +183,10 @@ it('tells a secondary machine the main one\'s permission choice: at once, again 
       asks.push(JSON.parse(String(init?.body)).ask)
       return Response.json({ ok: true })
     }
-    return Response.json({ version: 1, machines: [{ id: 'kusaila' }], sessions: [], h24: [] })
+    return Response.json({ version: 1, machines: [{ id: 'tux-laptop' }], sessions: [], h24: [] })
   }))
   let ask = false
-  const r = new Remote('kusaila', 'http://127.0.0.1:4193', vi.fn(), { askChoice: () => ask })
+  const r = new Remote('tux-laptop', 'http://127.0.0.1:4193', vi.fn(), { askChoice: () => ask })
   r.start()
   await vi.advanceTimersByTimeAsync(10)
   expect(asks).toEqual([]) // an older weevils there: no route yet…
@@ -227,10 +227,10 @@ it('a choice just switched in the app is sent at once, even right after the last
       asks.push(JSON.parse(String(init?.body)).ask)
       return Response.json({ ok: true })
     }
-    return Response.json({ version: 1, machines: [{ id: 'kusaila' }], sessions: [], h24: [] })
+    return Response.json({ version: 1, machines: [{ id: 'tux-laptop' }], sessions: [], h24: [] })
   }))
   let ask = false
-  const r = new Remote('kusaila', 'http://127.0.0.1:4193', vi.fn(), { askChoice: () => ask })
+  const r = new Remote('tux-laptop', 'http://127.0.0.1:4193', vi.fn(), { askChoice: () => ask })
   r.start()
   await vi.advanceTimersByTimeAsync(10)
   expect(asks).toEqual([false])
@@ -245,7 +245,7 @@ it('a choice just switched in the app is sent at once, even right after the last
 })
 
 // 2026-11-30: « pc », a PC's first registration, stayed listed as an offline machine while that same PC answered as
-// « kusaila »; weevboss read it and told the person twice their PC was off. An entry that never answered, kept no row,
+// « tux-laptop »; weevboss read it and told the person twice their PC was off. An entry that never answered, kept no row,
 // was never plugged in from a line and has no key to answer with is a leftover: the machines list leaves it out.
 it('an entry that can never answer is a leftover, not an offline machine', async () => {
   const fs = await import('node:fs')
@@ -271,6 +271,98 @@ it('an entry that can never answer is a leftover, not an offline machine', async
   fs.rmSync(dataDir, { recursive: true, force: true })
 })
 
+// 2026-12-01: « pc » still showed offline beside « tux-laptop », the same PC registered again under its own name. The
+// same computer under another entry, or an entry silent for weeks with no conversation kept, is a leftover too.
+it('the same computer registered again under a new name leaves its old entry out, and so does one silent for weeks', async () => {
+  const fs = await import('node:fs')
+  const os = await import('node:os')
+  const path = await import('node:path')
+  const { remoteTokenFile, SILENT_MS } = await import('./remotes.ts')
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wv-renamed-'))
+  const seenAgo = (id: string, ms: number) => {
+    fs.mkdirSync(path.join(dataDir, 'remotes'), { recursive: true })
+    fs.writeFileSync(path.join(dataDir, 'remotes', `${id}.seen`), String(Date.now() - ms))
+  }
+  // Registered `ago` ms back (its token file's time is a sign of life too).
+  const token = (id: string, t: string, ago = 0) => {
+    fs.mkdirSync(path.dirname(remoteTokenFile(id)), { recursive: true })
+    fs.writeFileSync(remoteTokenFile(id), `x-weevils-local: ${t}\n`)
+    const at = new Date(Date.now() - ago)
+    fs.utimesSync(remoteTokenFile(id), at, at)
+  }
+  const all: Remote[] = []
+  const remote = (id: string) => {
+    const r = new Remote(id, `http://127.0.0.1:${4300 + all.length}`, vi.fn(), { dataDir, weevbookDir: dataDir, peers: () => all })
+    all.push(r)
+    return r
+  }
+  try {
+    // The same token (the PC's data folder, whatever name it registered under): the newer registration is the one listed.
+    seenAgo('old-pc', 2 * 86_400_000)
+    token('old-pc', 'ab'.repeat(32), 30 * 86_400_000)
+    const old = remote('old-pc')
+    expect(old.ghost()).toBe(false) // alone: the machine, offline
+    token('new-pc', 'ab'.repeat(32))
+    const renamed = remote('new-pc')
+    expect(old.ghost()).toBe(true)
+    expect(renamed.ghost()).toBe(false)
+    renamed.online = true
+    expect(old.ghost()).toBe(true)
+    // Neither answers: the entry heard from last is the one listed.
+    renamed.online = false
+    seenAgo('new-pc', 3600_000)
+    const old2 = new Remote('old-pc', old.url, vi.fn(), { dataDir, weevbookDir: dataDir, peers: () => all })
+    const renamed2 = new Remote('new-pc', renamed.url, vi.fn(), { dataDir, weevbookDir: dataDir, peers: () => all })
+    all.splice(0, all.length, old2, renamed2)
+    expect(old2.ghost()).toBe(true)
+    expect(renamed2.ghost()).toBe(false)
+    // Another computer with its own token is never taken for it.
+    token('laptop', 'cd'.repeat(32), 30 * 86_400_000)
+    seenAgo('laptop', 2 * 86_400_000)
+    const laptop = remote('laptop')
+    renamed2.online = true
+    expect(laptop.ghost()).toBe(false)
+    // The same machine id in what each answered last (no token kept for the old one): the same computer.
+    all.splice(0)
+    seenAgo('first-name', 2 * 86_400_000)
+    fs.writeFileSync(path.join(dataDir, 'remotes', 'first-name.rows.json'), JSON.stringify([{ id: 's-1', machineId: 'tux-laptop', title: 't', status: 'idle', lastActivityAt: Date.now() - 2 * 86_400_000 }]))
+    const first = remote('first-name')
+    const again = remote('tux-laptop')
+    again.snap = { machines: [{ id: 'tux-laptop', name: 'tux-laptop' }], sessions: [], h24: [] } as never
+    again.online = true
+    expect(first.machineId()).toBe('tux-laptop')
+    expect(first.ghost()).toBe(true)
+    // A machine being plugged in under a new name is shown, even while its old entry is the one heard from.
+    all.splice(0)
+    seenAgo('was-here', 3600_000)
+    token('was-here', 'ef'.repeat(32), 30 * 86_400_000)
+    const was = remote('was-here')
+    const joining = remote('joining-pc')
+    joining.joined()
+    expect(joining.ghost()).toBe(false)
+    token('joining-pc', 'ef'.repeat(32))
+    expect(joining.ghost()).toBe(false)
+    expect(was.ghost()).toBe(true) // the newer registration of the same computer wins
+
+    // Silent for weeks with nothing kept from it: left out. With its conversations kept: still listed, offline.
+    all.splice(0)
+    seenAgo('gone-pc', SILENT_MS + 86_400_000)
+    expect(remote('gone-pc').ghost()).toBe(true)
+    seenAgo('away-pc', SILENT_MS + 86_400_000)
+    fs.writeFileSync(path.join(dataDir, 'remotes', 'away-pc.rows.json'), JSON.stringify([{ id: 's-2', machineId: 'away-pc', title: 't', status: 'idle', lastActivityAt: Date.now() - SILENT_MS }]))
+    expect(remote('away-pc').ghost()).toBe(false)
+    seenAgo('recent-pc', SILENT_MS - 86_400_000)
+    expect(remote('recent-pc').ghost()).toBe(false)
+    // It answers again: listed at once.
+    const back = all.find((r) => r.id === 'gone-pc')!
+    back.online = true
+    expect(back.ghost()).toBe(false)
+  } finally {
+    for (const id of ['old-pc', 'new-pc', 'laptop', 'was-here', 'joining-pc']) fs.rmSync(remoteTokenFile(id), { force: true })
+    fs.rmSync(dataDir, { recursive: true, force: true })
+  }
+})
+
 // 2026-11-30: a PC session answered in 2 s and the app never showed it working: the main machine only looked every 2
 // seconds. It now follows that machine's own live stream and looks the moment a new version is announced.
 it('looks at once when the machine announces a new version on its live stream, not at the next 2-second look', async () => {
@@ -286,10 +378,10 @@ it('looks at once when the machine announces a new version on its live stream, n
       const body = new ReadableStream<Uint8Array>({ start(c) { push = (s) => c.enqueue(enc.encode(s)) } })
       return new Response(body, { headers: { 'content-type': 'text/event-stream' } })
     }
-    return Response.json({ version, machines: [{ id: 'kusaila' }], sessions: [{ id: 's1', machineId: 'kusaila', status }], h24: [] })
+    return Response.json({ version, machines: [{ id: 'tux-laptop' }], sessions: [{ id: 's1', machineId: 'tux-laptop', status }], h24: [] })
   }))
   const changed = vi.fn()
-  const r = new Remote('kusaila', 'http://127.0.0.1:4193', changed, { askChoice: () => undefined })
+  const r = new Remote('tux-laptop', 'http://127.0.0.1:4193', changed, { askChoice: () => undefined })
   r.start()
   await vi.advanceTimersByTimeAsync(10)
   expect(r.snap?.sessions[0].status).toBe('idle')

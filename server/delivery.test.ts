@@ -335,4 +335,34 @@ describe('machines follow the config file', () => {
       vi.unstubAllGlobals()
     }
   })
+
+  // 2026-12-01: « pc », the PC's first registration, still sat in Your factory and in weevboss's machines line as
+  // offline while the same PC answered as « tux-laptop ». The same token is the same computer: only the answering one.
+  it('the same computer under an old name is neither in the machines list nor in weevboss\'s machines line', async () => {
+    const { remoteTokenFile } = await import('./remotes.ts')
+    const { liveDigest } = await import('./boss-live.ts')
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('fetch failed') }))
+    try {
+      for (const id of ['old-name', 'tux-laptop']) {
+        fs.mkdirSync(path.dirname(remoteTokenFile(id)), { recursive: true })
+        fs.writeFileSync(remoteTokenFile(id), `x-weevils-local: ${'9f'.repeat(32)}\n`)
+      }
+      w.followRemotes('old-name=http://127.0.0.1:4192,tux-laptop=http://127.0.0.1:4193')
+      const pc = w.remotes.find((r) => r.id === 'tux-laptop')!
+      pc.snap = { machines: [{ id: 'tux-laptop', name: 'tux-laptop' }], sessions: [], h24: [], projects: [] } as never
+      pc.online = true
+      w.bump()
+      const snap = w.snapshot()
+      expect(snap.machines.map((m) => m.id)).toContain('tux-laptop')
+      expect(snap.machines.map((m) => m.id)).not.toContain('old-name')
+      const line = liveDigest(snap, Date.now()).split('\n').find((l) => l.startsWith('machines'))
+      expect(line).toContain('tux-laptop (online)')
+      expect(line).not.toContain('old-name')
+    } finally {
+      for (const r of w.remotes) r.stop()
+      w.remotes = []
+      for (const id of ['old-name', 'tux-laptop']) fs.rmSync(remoteTokenFile(id), { force: true })
+      vi.unstubAllGlobals()
+    }
+  })
 })

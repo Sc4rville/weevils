@@ -802,7 +802,7 @@ export class Weevils {
     void this.codexBridge.refresh()
     setInterval(() => void this.codexBridge.refresh(), 10_000)
     void this.push.init()
-    this.remotes = parseRemotes(REMOTES).map(([id, url]) => new Remote(id, url, () => this.bump()))
+    this.remotes = parseRemotes(REMOTES).map(([id, url]) => new Remote(id, url, () => this.bump(), { peers: () => this.remotes }))
     for (const r of this.remotes) r.start()
     // The machines follow the config file while it is where they came from: one taken out of it goes at once, not at
     // the next restart (2026-11-30: a removed « pc » stayed listed as offline until weevilsd restarted).
@@ -1647,7 +1647,7 @@ export class Weevils {
     const now = Date.now()
     const remote = this.remotes.filter((r) => r.online && r.snap && r.snap.machines[0]?.id !== MACHINE.id)
     // A machine that does not answer keeps its conversations in the list, readable, marked offline.
-    const offline = this.remotes.flatMap((r) => (!r.online && r.machineId?.() !== MACHINE.id ? (r.offlineRows?.() ?? []) : []))
+    const offline = this.remotes.flatMap((r) => (!r.online && r.machineId?.() !== MACHINE.id && !r.ghost?.() ? (r.offlineRows?.() ?? []) : []))
     const listed = [...new Map([...offline, ...remote.flatMap((r) => r.snap!.sessions.filter((s) => s.machineId === r.snap!.machines[0]?.id)), ...this.sessions(now)].map((s) => [s.id, this.archived.has(s.id) ? { ...s, archived: true } : s])).values()].sort((a, b) => b.lastActivityAt - a.lastActivityAt)
     const sessions = this.threadRows ? this.threadRows(listed) : listed
     this.snap = {
@@ -1656,7 +1656,8 @@ export class Weevils {
       machines: [...new Map([
         { ...MACHINE, online: true, claude: this.claude, talks: true },
         // Une machine distante : seulement ce qui se calcule (nom, en ligne, son Claude Code), jamais sa description.
-        // A leftover entry that never answered (Remote.ghost) is not a machine: never listed, never « offline ».
+        // A leftover entry (Remote.ghost: never answered, the same computer under another name, silent for weeks) is not a
+        // machine: never listed, never « offline ».
         ...this.remotes.filter((r) => r.snap?.machines[0]?.id !== MACHINE.id && !r.ghost?.()).map((r) => ({ id: r.snap?.machines[0]?.id ?? r.id, name: r.snap?.machines[0]?.name ?? r.id, online: r.online, ...(r.online || !r.away ? {} : { away: r.away() }), ...(r.online && r.snap?.machines[0]?.claude ? { claude: r.snap.machines[0].claude } : {}), ...(r.online && r.snap?.sessionTalks !== undefined ? { talks: true } : {}) })),
       ].map((m) => [m.id, { ...m, name: this.factory.names[m.id] || m.name, ...(this.factory.machinesOff.includes(m.id) ? { off: true } : {}) }])).values()],
       projects: this.withConversationProjects(this.projects(sessions, remote.flatMap((r) => r.snap!.projects)), now),
@@ -1965,7 +1966,7 @@ export class Weevils {
     const old = at >= 0 ? this.remotes[at] : undefined
     if (old && old.url === url.replace(/\/$/, '')) return old
     old?.stop()
-    const r = new Remote(id, url, () => this.bump())
+    const r = new Remote(id, url, () => this.bump(), { peers: () => this.remotes })
     if (old) this.remotes[at] = r
     else this.remotes.push(r)
     r.start()

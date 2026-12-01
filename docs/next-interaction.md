@@ -372,7 +372,14 @@ indicators: a reaction is an indicator, passive, it never asks you anything unle
   gap or shadow. Each pane's head is its topic and, quietly, « — » and the cross. On a phone a talk is the whole
   screen, a pane at a time, sliding in from the right: swiped right it goes back to the talk before, or to the thread
   from the first; swiped left, on to the next (small squares in its head say where you are). « — » (« ‹ » on a phone)
-  shrinks it to a small square under the bubble, with its first letter; a tap brings it back. The cross closes it.
+  shrinks it; the cross closes it. **A shrunk talk is a thin stroke of colour** down the left edge (2026-12-01, it
+  replaced the small squares with an initial: « c'est horrible »), under the bubble: one per talk, stacked, in the
+  colours of its « about » (the same pink-to-green, a step along it per talk), no letter, no box, no shadow, so at
+  rest it reads as a coloured margin, not as buttons. The one with an answer you have not read on this device
+  breathes gently; the others stay still. A tap opens it; a finger sliding along the strokes shows each one's topic in
+  a small bubble, like a phone's alphabet index, and lifting it opens the one under it (the mouse's hover shows the
+  bubble on a computer). Beyond three, they merge into one stroke with their number beside it (each part still opens
+  its own). Each stroke's target is 30 px by 34 though it shows 3 px wide.
 - **A side talk is weevboss in parallel** (2026-11-30, option 2 « forks », server/side-talks.ts). Each message there is
   one more weevboss turn running beside the main one: the same model and effort, the same view built the same way (its
   long stable prefix is the main turns' own file, read from the prompt cache), the same « right now », ledger and latest
@@ -389,7 +396,8 @@ indicators: a reaction is an indicator, passive, it never asks you anything unle
   the shared view read from the cache, most of the price being the message's own context and its lookups.
 - **A side talk beside a session** (2026-12-01, server/session-talks.ts): the same talks, panes, box, « about … » and
   close, beside any Claude Code or Codex conversation. Its entry sits in the session's head, inline before the model
-  line: the speech bubble with a « + », and the shrunk talks' squares beside it (no row of their own). The thread in
+  line: the speech bubble with a « + » (no row of its own); its shrunk talks are strokes down the session thread's
+  left edge, as weevboss's are. The thread in
   front owns the talks on screen: a session shows its own, weevboss its own, never another's; on a computer the panes
   wear the session's colour. Each message forks that conversation as it is at that moment (Claude Code `--resume
   --fork-session --no-session-persistence`, `codex exec fork --ephemeral`): the side talk knows everything the session

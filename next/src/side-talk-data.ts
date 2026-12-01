@@ -31,10 +31,13 @@ export interface Talk {
   draft?: string
   /** What it is about, a few words (server/side-talk-topic.ts): kept until the subject really changes. */
   topic?: string
+  /** An answer came while it was shrunk, not yet read on this device. */
+  news?: boolean
 }
 
 export const MAX_TALKS = 4
 const KEY = 'weevils-side-open'
+const SEEN = 'weevils-side-seen'
 const flat = (s: string) => s.replace(/\s+/g, ' ').trim()
 
 // ------------------------------------------------------------------ this device's part
@@ -50,16 +53,20 @@ interface Local {
   gone: string[]
   /** The thread in front: a session's id, or null for weevboss's. Its talks are the ones shown. */
   owner: string | null
+  /** How many answers of each talk were on screen here: one more since, and its stroke breathes. */
+  seen: Record<string, number>
 }
 let local: Local = (() => {
   let shown: Local['shown'] = {}
+  let seen: Local['seen'] = {}
   try { shown = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Local['shown'] } catch { /* no storage */ }
-  return { shown: shown && typeof shown === 'object' ? shown : {}, drafts: [], pending: {}, gone: [], owner: null }
+  try { seen = JSON.parse(localStorage.getItem(SEEN) ?? '{}') as Local['seen'] } catch { /* no storage */ }
+  return { shown: shown && typeof shown === 'object' ? shown : {}, drafts: [], pending: {}, gone: [], owner: null, seen: seen && typeof seen === 'object' ? seen : {} }
 })()
 const subs = new Set<() => void>()
 function set(next: Partial<Local>) {
   local = { ...local, ...next }
-  try { localStorage.setItem(KEY, JSON.stringify(local.shown)) } catch { /* no storage */ }
+  try { localStorage.setItem(KEY, JSON.stringify(local.shown)); if (next.seen) localStorage.setItem(SEEN, JSON.stringify(local.seen)) } catch { /* no storage */ }
   subs.forEach((f) => f())
 }
 const subscribe = (f: () => void) => (subs.add(f), () => void subs.delete(f))
@@ -67,6 +74,19 @@ const subscribe = (f: () => void) => (subs.add(f), () => void subs.delete(f))
 /** Which thread is in front (main.tsx): its side talks are the ones shown, a new one is started beside it. */
 export function setTalkOwner(owner: string | null) {
   if (local.owner !== owner) set({ owner })
+}
+
+/** Its answers so far (a failure counts: it is news too). */
+const answers = (t: Pick<Talk, 'turns'>) => t.turns.filter((x) => x.who === 'boss').length
+
+/** The talk is on screen with this many answers: read. */
+export function markSeen(id: string, n: number) {
+  if (local.seen[id] !== n) set({ seen: { ...local.seen, [id]: n } })
+}
+
+/** The thread in front: a session's id, or null for weevboss's. */
+export function useTalkOwner(): string | null {
+  return useSyncExternalStore(subscribe, () => local).owner
 }
 
 /** The side talks of the thread in front, newest last: the server's, this device's drafts, what you just wrote. */
@@ -78,10 +98,13 @@ export function mergeTalks(server: readonly SideTalkView[], l: Local = local): T
     // Yours, until the server shows it back (the same words, said at about the same time).
     const mine = (l.pending[x.id] ?? []).filter((p) => p.kind === 'failed' || !x.turns.some((s) => s.who === 'you' && userCaption(s.text) === userCaption(p.text) && s.at >= p.at - 60_000))
     const shown = l.shown[x.id]
+    const open = shown?.open ?? true
+    // Never seen here (a talk from before, or from another device): nothing to call new.
+    const news = !open && l.seen[x.id] !== undefined && answers(x) > l.seen[x.id]
     return {
       id: x.id, ...(x.session ? { session: x.session } : {}), ...(x.quote ? { quote: x.quote } : {}), ...(x.where ? { where: x.where } : {}),
       turns: [...x.turns, ...mine].sort((a, b) => a.at - b.at),
-      at: shown?.at ?? x.at, open: shown?.open ?? true,
+      at: shown?.at ?? x.at, open, ...(news ? { news: true } : {}),
       ...((x as Talk).working || mine.some((p) => p.who === 'you' && !p.kind) ? { working: true } : {}),
       ...((x as Talk).doing ? { doing: (x as Talk).doing } : {}),
       ...((x as Talk).draft ? { draft: (x as Talk).draft } : {}),

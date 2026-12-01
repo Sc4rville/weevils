@@ -668,8 +668,8 @@ a.nx-fx-main { text-decoration: none; }
 .rq-links { margin: 2px 0 0; }
 .rq-links .living { display: inline-flex; align-items: center; min-height: 40px; }
 
-/* Under the menu: find, a new side talk, the shrunk talks. Small squares in the screen's own colour, so the thread
-   passes under them cleanly; a shrunk talk wears the hard ink offset of a thing set aside. */
+/* Under the menu: a new side talk, then the shrunk talks as strokes down the edge (below). The « + » in the screen's own colour, so the thread
+   passes under it cleanly. */
 .nx-boss > .nx-rail { position: absolute; left: 5px; z-index: 3; display: flex; flex-direction: column; gap: 4px; pointer-events: none; }
 /* No ground of their own: on a phone the thread's words start right of them and only a band's colour passes under. */
 .nx-rail-btn {
@@ -679,14 +679,9 @@ a.nx-fx-main { text-decoration: none; }
 .nx-rail-btn:hover, .nx-rail-btn:focus-visible { opacity: 1; }
 .nx-rail-btn .ic { width: 16px; height: 16px; }
 @media (min-width: 760px) { .nx-rail-btn .ic { width: 18px; height: 18px; } }
-.nx-rail-btn.nx-shrunk { width: 28px; height: 28px; }
-.nx-rail-btn.nx-shrunk {
-  opacity: 1; font-weight: 800; font-size: 14px; margin: 2px 0 4px;
-  background: oklch(from var(--agent) calc(l + 2 * var(--dl)) calc(c * 1.1) h); box-shadow: 2px 2px 0 oklch(from var(--agent) calc(l - 0.12) c h);
-}
 @media (min-width: 760px) { .nx-boss > .nx-rail { left: 17px; } }
-/* The same entry in a session's head, inline before its model line: the shrunk talks, then the « + » (no row of its
-   own). */
+/* The same entry in a session's head, inline before its model line: the « + » (no row of its own); its shrunk talks
+   wait down the thread's left edge. */
 .session-header-controls:has(.nx-head-talks) { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
 .nx-head-talks { display: inline-flex; align-items: center; gap: 4px; flex: none; }
 .session-header-controls .nx-head-btn {
@@ -695,10 +690,50 @@ a.nx-fx-main { text-decoration: none; }
 }
 .session-header-controls .nx-head-btn:hover, .session-header-controls .nx-head-btn:focus-visible { opacity: 1; }
 .session-header-controls .nx-head-btn .ic { width: 17px; height: 17px; }
-.session-header-controls .nx-head-btn.nx-shrunk {
-  width: 26px; height: 26px; opacity: 1; font-weight: 800; font-size: 13px;
-  background: oklch(from var(--agent) calc(l + 2 * var(--dl)) calc(c * 1.1) h); box-shadow: 2px 2px 0 oklch(from var(--agent) calc(l - 0.12) c h);
+
+/* Shrunk side talks (side-talk.tsx TalkStrokes): thin strokes of colour down the left edge, one per talk, in the colours
+   of its « about » (the win gradient, a step along it per talk). At rest a coloured margin: no letter, no box, no shadow.
+   Each stroke's target is 30 px by 34, far more than it shows. The one with a new answer breathes; a finger along them
+   (the mouse over them) shows a talk's topic in a small bubble. Beyond three, one stroke and their number. */
+.nx-strokes {
+  --win-a: color-mix(in oklab, var(--auto-fluo) 60%, var(--ink)); --win-b: color-mix(in oklab, var(--fluo) 45%, var(--ink));
+  position: relative; display: flex; flex-direction: column; width: 30px; pointer-events: auto;
+  touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
 }
+.nx-stroke { position: relative; display: block; width: 30px; height: 34px; padding: 0; margin: 0; background: none; border: 0; cursor: pointer; }
+.nx-stroke i {
+  position: absolute; left: 0; top: 5px; bottom: 5px; width: 3px; border-radius: 0;
+  background: color-mix(in oklch, var(--win-a) calc(100% - var(--tone, 50%)), var(--win-b));
+  transition: width .15s, opacity .15s;
+}
+.nx-stroke.on i, .nx-stroke:focus-visible i { width: 5px; }
+.nx-stroke:focus-visible { outline: none; }
+.nx-stroke.news i { animation: nx-breathe 2.8s ease-in-out infinite; }
+@keyframes nx-breathe { 0%, 100% { opacity: 1; } 50% { opacity: .3; } }
+/* Merged: one stroke the height of them all, their number beside its top; each part still holds its own talk. */
+.nx-strokes.merged .nx-stroke { height: 24px; }
+.nx-strokes.merged .nx-stroke i { display: none; }
+.nx-strokes.merged::before {
+  content: ''; position: absolute; left: 0; top: 5px; bottom: 5px; width: 3px; pointer-events: none;
+  background: linear-gradient(in oklch to bottom, var(--win-a), var(--win-b));
+}
+.nx-strokes.merged.news::before { animation: nx-breathe 2.8s ease-in-out infinite; }
+.nx-strokes-n { position: absolute; left: 8px; top: 2px; font-size: 10px; font-weight: 800; line-height: 1; color: var(--ink); opacity: .7; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) {
+  .nx-stroke.news i, .nx-strokes.merged.news::before { animation: none; width: 5px; }
+}
+.nx-stroke-bubble {
+  position: absolute; left: 16px; translate: 0 -50%; z-index: 6; pointer-events: none;
+  max-width: min(260px, 70vw); padding: 5px 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  background: var(--ink); color: var(--c, var(--agent)); font-size: .8125rem; font-weight: 700; line-height: 1.25;
+}
+/* weevboss: under the « + », the strokes against the screen's edge. */
+.nx-rail .nx-strokes { margin: 4px 0 0 -3px; }
+@media (min-width: 760px) { .nx-rail .nx-strokes { margin-left: -15px; } }
+/* A session: down its thread's left edge, under the header, staying put while the thread scrolls. */
+.page-main { position: relative; }
+.page-edge { position: absolute; left: 0; top: 10px; z-index: 5; width: 0; height: 0; }
+.nx-strokes.in-session .nx-stroke i, .nx-strokes.in-session.merged::before { left: 2px; }
 
 /* Find: one slim field at the bottom right of weevboss's thread, right above the box to write in, under the working
    stars' column; the « earlier message » sign at its left. Quiet until used: no label, no frame, no shadow. One slim row

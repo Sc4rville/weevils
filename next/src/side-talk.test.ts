@@ -3,7 +3,7 @@ import type { SideTalkView } from '../../shared/api.ts'
 import { mergeTalks, talkTitle, type Talk } from './side-talk-data.ts'
 
 const talk = (o: Partial<Talk>): Talk => ({ id: 'x', turns: [], at: 1, open: true, ...o })
-const none = { shown: {}, drafts: [], pending: {}, gone: [], owner: null }
+const none = { shown: {}, drafts: [], pending: {}, gone: [], owner: null, seen: {} }
 
 describe('side talks', () => {
   it('are named by their quote, else their first message, a few words', () => {
@@ -22,7 +22,7 @@ describe('side talks', () => {
   })
   it('a talk closed here is gone at once; one started here shows before the server knows it; shrunk is this device’s own', () => {
     const server: SideTalkView[] = [{ id: 'a', at: 1, open: true, turns: [] }, { id: 'b', at: 2, open: true, turns: [] }]
-    const list = mergeTalks(server, { shown: { b: { open: false, at: 2 } }, drafts: [talk({ id: 'draft-1', at: 3, quote: 'two decisions' })], pending: {}, gone: ['a'], owner: null })
+    const list = mergeTalks(server, { shown: { b: { open: false, at: 2 } }, drafts: [talk({ id: 'draft-1', at: 3, quote: 'two decisions' })], pending: {}, gone: ['a'], owner: null, seen: {} })
     expect(list.map((x) => [x.id, x.open])).toEqual([['b', false], ['draft-1', true]])
   })
   it('the thread in front shows its own: weevboss\'s, or one session\'s, never another\'s', () => {
@@ -31,6 +31,14 @@ describe('side talks', () => {
     expect(mergeTalks(server, { ...none, drafts }).map((x) => x.id)).toEqual(['w', 'draft-2'])
     expect(mergeTalks(server, { ...none, drafts, owner: 'S1' }).map((x) => [x.id, x.session])).toEqual([['s1', 'S1'], ['draft-1', 'S1']])
     expect(mergeTalks(server, { ...none, drafts, owner: 'S3' })).toEqual([])
+  })
+  it('a shrunk talk is new once an answer came after the last one read here; open, or never read here, it is not', () => {
+    const answered = (n: number): SideTalkView => ({ id: 'a', at: 1, open: true, turns: Array.from({ length: n }, (_, i) => ({ who: 'boss' as const, text: `r${i}`, at: 10 + i })) })
+    const shrunk = { a: { open: false, at: 1 } }
+    expect(mergeTalks([answered(2)], { ...none, shown: shrunk, seen: { a: 1 } })[0].news).toBe(true)
+    expect(mergeTalks([answered(1)], { ...none, shown: shrunk, seen: { a: 1 } })[0].news).toBeUndefined()
+    expect(mergeTalks([answered(2)], { ...none, seen: { a: 1 } })[0].news).toBeUndefined()
+    expect(mergeTalks([answered(2)], { ...none, shown: shrunk })[0].news).toBeUndefined()
   })
 })
 

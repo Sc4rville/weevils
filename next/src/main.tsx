@@ -13,7 +13,7 @@ import { autoOfSession } from '../../src/ui/auto-model.ts'
 import { screenHeight, trackFullHeight } from '../../src/ui/viewport.ts'
 import { improvingProject, mainProjectRank, selfProject } from '../../src/ui/recursive-identity.ts'
 import { Ctx, THEME_COLOR, colorSlots, isTheme, type AppCtx, type Page, type Theme } from '../../src/ui/app-context.tsx'
-import { PageView, SessionTalkSlot } from '../../src/ui/pages.tsx'
+import { PageView, SessionTalkEdge, SessionTalkSlot } from '../../src/ui/pages.tsx'
 import { FootBand } from '../../src/ui/bands.tsx'
 import { Collapse, WorkingMark, composerLook, spring, threadLook } from '../../src/ui/bits.tsx'
 
@@ -56,7 +56,7 @@ import { TopWords, useTop } from '../../src/ui/foryou-top.tsx'
 import { ForYouPage } from '../../src/ui/foryou.tsx'
 import { Camera, type Spot } from './camera.tsx'
 import { Select } from './select.tsx'
-import { MAX_TALKS, SessionTalkControls, SideTalks, TalkHeads, setTalkOwner, startTalk, useSideTalksHere, useTalkWidth, useTalks as useSideTalks } from './side-talk.tsx'
+import { MAX_TALKS, SessionTalkControls, SideTalks, TalkStrokes, sessionTalkEdge, setTalkOwner, startTalk, useSideTalksHere, useTalkWidth, useTalks as useSideTalks } from './side-talk.tsx'
 import { TILE } from './tiles.ts'
 import TM from '../../src/i18n/thread.ts'
 import { NewPage, PageStudio, PagesSection, type NxPage } from './pages.tsx'
@@ -532,12 +532,12 @@ function BossInner({ snap, stars, theme, safeT, openSide, ctx, placeholder, labe
         </button>
         {snap.foryou && <div className="nx-words" style={{ top: skyT }}><TopWords active={top} onPick={setTop} /></div>}
       </div>
-      {/* Under the menu (docs/next-interaction.md « follow, find, talk aside »): a new side talk, then one small square
-          per side talk shrunk out of the way. weevboss's thread only. */}
+      {/* Under the menu (docs/next-interaction.md « follow, find, talk aside »): a new side talk, then a thin stroke of
+          colour per side talk shrunk out of the way, down the left edge. weevboss's thread only. */}
       {top !== 'foryou' && (
         <div className="nx-rail" style={{ top: strip + SKY + skyT + 2 }}>
           {talksHere && sideTalks.length < MAX_TALKS && <button className="nx-rail-btn" aria-label={tt.newSide} title={tt.newSide} onClick={() => startTalk()}><Icon name="aside" /></button>}
-          <TalkHeads />
+          <TalkStrokes owner={null} />
         </div>
       )}
       <div className="nx-panes" ref={panes} onPointerDown={swipe}>
@@ -931,6 +931,7 @@ function App() {
   return (
     <Ctx.Provider value={ctx}>
     <SessionTalkSlot.Provider value={<SessionTalkControls />}>
+    <SessionTalkEdge.Provider value={sessionTalkEdge}>
     <TalkHost>
     {/* On a computer, side talks tile the right of the screen (side-talk.tsx, tiles.ts): the stage narrows to the
         left as they come in, the thread recentring in what remains, with the panes' own spring. */}
@@ -990,6 +991,7 @@ function App() {
     {/* Side talks with weevboss (side-talk.tsx): beside the stage on a computer, over it on a phone. */}
     <SideTalks />
     </TalkHost>
+    </SessionTalkEdge.Provider>
     </SessionTalkSlot.Provider>
     </Ctx.Provider>
   )

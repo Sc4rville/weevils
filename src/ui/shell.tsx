@@ -137,6 +137,7 @@ export function Shell({
   side,
   dock,
   float,
+  edge,
   bodyRef,
   onSwipeLeft,
   actions,
@@ -159,6 +160,8 @@ export function Shell({
   dock?: ReactNode
   /** Bouton qui flotte en bas à droite du fil, au-dessus de la saisie (« du nouveau en bas »). */
   float?: ReactNode
+  /** Down the thread's left edge, over it, staying put while it scrolls (weevils next: a session's shrunk side talks). */
+  edge?: ReactNode
   /** Le conteneur qui défile (le fil), pour qui doit le garder en bas. */
   bodyRef?: RefObject<HTMLDivElement | null>
   /** La page suivante de la suite des glissés (fil → repos → logiciels) : sans elle, rien ne bouge vers la gauche. */
@@ -258,6 +261,7 @@ export function Shell({
             <div className="fill" />
           </div>
           {dock && !sessionLayout && <div className="page-dock">{dock}</div>}
+          {edge && <div className="page-edge">{edge}</div>}
           {float && <div className={foot ? 'page-float' : 'page-float no-foot'}>{float}</div>}
           {foot && <div className="page-foot">{foot}</div>}
         </div>

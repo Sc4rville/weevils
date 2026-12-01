@@ -169,6 +169,9 @@ export const SessionSide = createContext<{ side: ReactNode; kicker: string; slot
 /** Set by weevils next (next/src/side-talk.tsx SessionTalkControls): its side talks' entry, in the header's row before
  *  the model line. */
 export const SessionTalkSlot = createContext<ReactNode>(null)
+/** Set by weevils next (next/src/side-talk.tsx sessionTalkEdge): the session's shrunk side talks, down the thread's left
+ *  edge. */
+export const SessionTalkEdge = createContext<((session: string) => ReactNode) | null>(null)
 
 function SessionPage({ id }: { id: string }) {
   const appLang = useLang()
@@ -187,6 +190,7 @@ function SessionPage({ id }: { id: string }) {
   const [showSettings, setShowSettings] = useState(false)
   const held = useContext(SessionSide)
   const talkSlot = useContext(SessionTalkSlot)
+  const talkEdge = useContext(SessionTalkEdge)
   /** Whether the header pill shows its phrase whole (not cut with « … » on a narrow screen). */
 
 
@@ -287,6 +291,7 @@ function SessionPage({ id }: { id: string }) {
       }
       float={<FollowDown show={follow.behind} urgent={s.status === 'needs_user'} body={body} toEnd={toEnd} />}
       bodyRef={body}
+      edge={talkEdge?.(s.id)}
       side={held ? held.side : preview.open ? <Preview session={s} project={project} url={previewUrl} suggestions={suggestions} onUrl={(url) => setPreview({ url })} onClose={() => setPreview({ open: false, full: false })} full={preview.full} onFull={(full) => setPreview({ full })} /> : undefined}
       foot={
         <>

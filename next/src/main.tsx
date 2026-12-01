@@ -31,6 +31,7 @@ import { call, useAuth, useSnapshot } from './data.ts'
 import { Sky } from './sky.tsx'
 import { Chat } from './chat.tsx'
 import { useDispatchTrail } from './dispatch.ts'
+import { AUTO_COLOR, projectColor } from '../../src/ui/project-color.ts'
 import { followSwipe } from './swipe.ts'
 import { slide } from './moves.ts'
 import { foldPrefs, saveFold } from './fold.ts'
@@ -418,7 +419,7 @@ function SideBar({ snap: all, colors, current, open, close, page, openPages, sti
               pinned={pinnedProject(snap, p)} />
           ))}
           {autosOn && (
-            <section className="nx-project nx-autos band" style={{ '--c': 'var(--h24)' } as React.CSSProperties}>
+            <section className="nx-project nx-autos band" style={{ '--c': AUTO_COLOR } as React.CSSProperties}>
               {/* A tap on its name folds it, like a project's (same motion, kept from one visit to the next). */}
               <div className="nx-project-line">
                 {/* Laid out like weevils and the repos: its icon in the logo's column, its name under the « w ». No star:
@@ -782,7 +783,7 @@ function App() {
   // gradient (the page itself wears the gradient: shell.tsx identity).
   // The band's pages open right now: bold in the pages band.
   const openPages = new Set(pages.flatMap(({ p }) => (p.kind === 'page-studio' ? [p.slug] : p.kind === 'webpage' ? [p.path.split('/').pop() ?? ''] : [])))
-  const sColor = sProject && selfProject(sProject) ? 'color-mix(in oklch, var(--fy-g1), var(--fy-g2) 30%)' : `var(--${(sProject && colors[sProject.id]) ?? 'p0'})`
+  const sColor = projectColor(sProject, colors)
 
   /** Where the two For you destinations that are not pages lead (reach.ts). */
   const reach: Omit<Reach, 'showThread'> = {

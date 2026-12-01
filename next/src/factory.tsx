@@ -15,6 +15,7 @@ import TM from '../../src/i18n/tempo.ts'
 import AM from '../../src/i18n/agents.ts'
 import { useApp, type Page } from '../../src/ui/app-context.tsx'
 import { selfProject } from '../../src/ui/recursive-identity.ts'
+import { sessionColor } from '../../src/ui/project-color.ts'
 import { Collapse, Composer, ToolIcon } from '../../src/ui/bits.tsx'
 import { focusBoss } from '../../src/ui/follow.ts'
 import { G, Icon, Mark, type IconName, type MarkName } from '../../src/ui/icons.tsx'
@@ -739,7 +740,7 @@ export function FactorySection({ snap, colors, page, toBoss, openSession }: {
           {/* Every session, the most recent first, each in its repo's colour; a run of the same repo steps its tone,
               band after band (the Autonomous staircase), never a line between them. */}
           {sessions.slice(0, sessionsShown).map(({ s: x, run }) => (
-            <Band key={x.id} step={0} depth={2} className="nx-fx-session" style={{ '--c': `var(--${x.projectId === 'divers' ? slotOf(x.id) : (colors[x.projectId] ?? slotOf(x.projectId))})`, '--run': runTone(run) } as CSSProperties}>
+            <Band key={x.id} step={0} depth={2} className="nx-fx-session" style={{ '--c': sessionColor(x.projectId, snap.projects, colors), '--run': runTone(run) } as CSSProperties}>
               <button className="nx-fx-main" onClick={() => openSession(x.id)}>
                 <span className="nx-mark">{x.status === 'working' ? <span className="spin fluo"><Icon name="star" /></span> : <Icon name={STATE_ICON[x.status] ?? 'idle'} />}</span>
                 <span className="nx-row-title">{x.title || 'Untitled'}</span>

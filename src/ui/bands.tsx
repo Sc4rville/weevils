@@ -1,6 +1,7 @@
 import { sourceAccessIssue } from './source-access'
 import { TempoLine } from './tempo'
 import { selfProject, improvingProject } from './recursive-identity'
+import { projectColor } from './project-color'
 import { interceptModelControl, openModelControls } from '../model-controls'
 import { modelLine } from './settings'
 import ModelM from '../i18n/model-controls'
@@ -588,7 +589,7 @@ export function ProjectBand({ project }: { project: Project }) {
     .join(' · ')
 
   return (
-    <motion.section ref={sec} layout="position" transition={tx} className={`band ${recursive ? 'recursive-identity' : ''} ${improving ? 'recursive-active' : ''} ${busy ? 'busy' : ''} ${cut.length ? 'has-cut' : ''}`} style={color(colors[project.id] ?? 'p0')} aria-label={t.projectBand(project.name)} data-project={project.id}>
+    <motion.section ref={sec} layout="position" transition={tx} className={`band ${recursive ? 'recursive-identity' : ''} ${improving ? 'recursive-active' : ''} ${busy ? 'busy' : ''} ${cut.length ? 'has-cut' : ''}`} style={recursive ? color(colors[project.id] ?? 'p0') : ({ '--c': projectColor(project, colors) } as CSSProperties)} aria-label={t.projectBand(project.name)} data-project={project.id}>
       <KeepSessionOrder order={rowKey} within={sec} />
       <motion.div ref={head} className="in head" initial={false} animate={{ minHeight: shown === 'mini' ? 50 : 64, paddingTop: shown === 'mini' ? 0 : 8 }} transition={tx}>
         <button className="head-name" onClick={toggle} aria-expanded={mode === 'open'} aria-controls={`more-${project.id}`}>

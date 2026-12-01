@@ -6,8 +6,8 @@
 // from nothing or 👀 to 📤, 🛠️ or ❓, which it only does once the ask has been sent to a session. Seen live only: the
 // first snapshot, a return to the screen (the app was hidden) and an older message never fire.
 import { useEffect, useRef, type RefObject } from 'react'
-import type { Message, Project, Session, Snapshot } from '../../shared/api.ts'
-import { selfProject } from '../../src/ui/recursive-identity.ts'
+import type { Message, Session, Snapshot } from '../../shared/api.ts'
+import { projectColor } from '../../src/ui/project-color.ts'
 
 /** Reactions that mean the ask reached a session (sent, working on it, waiting on you). */
 const SENT = new Set(['📤', '🛠️', '❓'])
@@ -44,12 +44,6 @@ export function target(moved: ReadonlyMap<string, number>, sessions: readonly Se
     if (t > when || (t === when && best && s.lastActivityAt > best.lastActivityAt)) { best = s; when = t }
   }
   return best
-}
-
-/** A project's colour as the app paints it: its slot, weevils' own repo the base of its gradient. */
-export function projectColor(p: Project | undefined, colors: Record<string, string>): string {
-  if (p && selfProject(p)) return 'color-mix(in oklch, var(--fy-g1), var(--fy-g2) 30%)'
-  return `var(--${(p && colors[p.id]) ?? 'p0'})`
 }
 
 /** Watches weevboss's thread and plays the trail once per real dispatch. */

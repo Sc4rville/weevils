@@ -169,9 +169,10 @@ function line(b: Blocking, settled: boolean, alone: boolean): string {
     return `${b.kind === 'decision' ? forYou : who(b)}: ${q} (${t.answered})`
   }
   const head = b.kind === 'decision' ? t.choice(forYou, b.session ? who(b) : label(b.title)) : t.waits(who(b))
-  const answers = b.choices?.length ? b.choices.map((c) => `[${label(c.label)}](${answerHref(b, c.id)})`).join(' · ') : b.kind === 'decision' ? t.pickThere(forYou) : t.replyThere
-  if (alone) return `${head} ${q} ${answers}`
-  return `${b.kind === 'decision' ? forYou : who(b)}: ${q} ${answers}`
+  // Nothing to tap: the session's link is where to answer (or a word to weevboss right here), no extra sentence.
+  const answers = b.choices?.length ? b.choices.map((c) => `[${label(c.label)}](${answerHref(b, c.id)})`).join(' · ') : b.kind === 'decision' ? t.pickThere(forYou) : ''
+  if (alone) return `${head} ${q} ${answers}`.trim()
+  return `${b.kind === 'decision' ? forYou : who(b)}: ${q} ${answers}`.trim()
 }
 
 /** The whole message: one line for one question, a short list for several; the answered ones say so. */

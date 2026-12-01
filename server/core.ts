@@ -102,7 +102,7 @@ import { accounts, accountsOn } from './claude-accounts.ts'
 import { capture, type ScreenDialog, flatScreen, killWv, listWv, sendKey, sendText, sessionPath, setOpt, spawnWv, wvName } from './mux.ts'
 import TerminalM from './i18n/terminal.ts'
 import { moves, readScreen, redactScreen, screenId, stuckChoices, stuckQuestion, type Hold, type Reading, type TerminalState } from './terminal.ts'
-import { activeRequestLang, installationLang, lang, onLangChange, tr, user, withLang, type Lang } from './i18n.ts'
+import { activeRequestLang, installationLang, lang, onLangChange, readerLang, tr, user, withLang, type Lang } from './i18n.ts'
 import TipsM from './i18n/tips.ts'
 import { normalizeFrom, parseSigned, publicAuthors, signAs } from './authors.ts'
 import { isSecretPath } from './infra.ts'
@@ -3572,6 +3572,10 @@ export class Weevils {
 
   /** Every 5 s: new blocking questions become one line in weevboss's thread (and a notification), answered ones say so. */
   private blockingTick(now = Date.now()) {
+    // Written for the person: in the language their app shows (its titles too), whatever the installation's.
+    withLang(readerLang(), () => this.blockingTickIn(now))
+  }
+  private blockingTickIn(now: number) {
     const blocking = this.blocking
     const setup = this.setup
     if (!blocking || !setup) return

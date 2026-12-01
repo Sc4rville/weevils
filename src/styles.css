@@ -1902,16 +1902,6 @@ button.copy.done {
   height: 0.85em;
 }
 
-.msg.ask > .in {
-  padding-block: 14px 10px;
-}
-
-.msg.ask .text {
-  font-size: 1.125rem;
-  font-weight: 650;
-  margin-bottom: 8px;
-}
-
 .msg.working > .in {
   padding-block: 12px 14px;
 }
@@ -3598,14 +3588,7 @@ button.copy.done {
   flex-direction: column;
 }
 .agent.open #agent-body > .chat { flex: 1; min-height: 0; max-height: none; }
-.choice-band {
-  display: block;
-  width: 100%;
-  padding: 16px 0;
-  text-align: left;
-  border-top: 1px solid currentColor;
-  font-weight: 600;
-}
+.ask-line .choice:disabled { opacity: .55; }
 
 /* The collapsed main feed can scroll when focusing its composer; keep its two navigation words below iOS chrome. */
 html[data-keyboard] .agent:not(.open) .fyt-words {

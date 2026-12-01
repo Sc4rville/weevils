@@ -10,7 +10,7 @@ import { Icon } from './icons'
 /** Ce qu'on met en avant en arrivant en bas : la question qui attend, sinon le dernier message du fil. */
 export function lastBand(body: HTMLElement | null): Element | null {
   if (!body) return null
-  return body.querySelector('.msg.ask') ?? Array.from(body.querySelectorAll('.msg:not(.working)')).at(-1) ?? null
+  return body.querySelector('.msg.ask-line') ?? Array.from(body.querySelectorAll('.msg:not(.working)')).at(-1) ?? null
 }
 
 /**

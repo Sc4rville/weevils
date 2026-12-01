@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { DATA_DIR } from './config.ts'
-import { lang, requestLang, setLang, tr, withInstallLang, withLang } from './i18n.ts'
+import { installationLang, lang, readerLang, requestLang, setLang, tr, withInstallLang, withLang } from './i18n.ts'
 import M from './i18n/tips.ts'
 import S from './i18n/setup.ts'
 
@@ -109,4 +109,17 @@ it('uses only explicit app locale, with legacy query support and no browser/chat
  expect(requestLang({headers:{'x-weevils-locale':'en','accept-language':'fr'},url:'/api/main?lang=fr'})).toBe('en')
  expect(requestLang({headers:{},url:'/api/foryou?lang=fr'})).toBe('fr')
  expect(withLang('en',()=>requestLang({headers:{'accept-language':'fr'},url:'/api/main?text=bonjour'}))).toBe('en')
+})
+
+describe('readerLang: what weevils writes for the person with no request in hand', () => {
+  it('follows the language their app shows, never a test browser’s, and leaves the installation’s alone', () => {
+    const install = installationLang()
+    const other = install === 'fr' ? 'en' : 'fr'
+    requestLang({ headers: { 'x-weevils-locale': other, 'x-weevils-automated': '1' } })
+    expect(readerLang()).toBe(install)
+    requestLang({ headers: { 'x-weevils-locale': other } })
+    expect(readerLang()).toBe(other)
+    expect(installationLang()).toBe(install)
+    expect(lang()).toBe(install)
+  })
 })

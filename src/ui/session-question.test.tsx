@@ -18,30 +18,30 @@ beforeEach(() => {
 })
 afterEach(async () => { await act(async () => root.unmount()); host.remove() })
 const session = (tool: 'codex' | 'claude', over: Partial<Session> = {}) => ({ id: 's1', tool, status: 'needs_user', attention: 'Autoriser cette commande ?', choices: [{ id: 'token:0', label: 'autoriser cette commande' }, { id: 'token:1', label: 'refuser' }], ...over }) as Session
-it.each(['claude', 'codex'] as const)('%s renders labeled choices, never a keyboard; a tap sends one validated choice', async (tool) => {
+const choiceButtons = () => [...host.querySelectorAll<HTMLButtonElement>('.ask-line button.choice')]
+it.each(['claude', 'codex'] as const)('%s: one ordinary line, the question then its answers as links; a tap sends one validated choice', async (tool) => {
   await act(async () => root.render(<SessionQuestion session={session(tool)} onError={() => {}} />))
-  const buttons = [...host.querySelectorAll<HTMLButtonElement>('button.choice-band')]
-  expect(buttons.map((b) => b.textContent)).toEqual(['autoriser cette commande', 'refuser'])
-  expect(host.querySelector('.keys, .key, pre')).toBeNull()
-  await act(async () => buttons[1].click())
-  await act(async () => buttons[1].click())
+  expect(choiceButtons().map((b) => b.textContent)).toEqual(['autoriser cette commande', 'refuser'])
+  expect(host.querySelector('.ask-line .text')!.textContent).toBe('Autoriser cette commande ? autoriser cette commande · refuser')
+  // No card: no header, no tinted band, no big type, no keyboard.
+  expect(host.querySelector('.who, .tone, .ask, .choice-band, .keys, .key, pre')).toBeNull()
+  const second = choiceButtons()[1]
+  await act(async () => second.click())
+  await act(async () => second.click())
   expect(calls.key.mock.calls).toEqual([['s1', 'choice:token:1']])
 })
-it('the header names no agent: just « Question »', async () => {
-  await act(async () => root.render(<SessionQuestion session={session('codex')} onError={() => {}} />))
-  expect(host.querySelector('.who')!.textContent).toBe('Question')
-})
-it('working sessions and ordinary composers never produce an attention band', async () => {
+
+it('working sessions and ordinary composers never produce a line', async () => {
   for (const s of [session('codex', { status: 'working' }), session('claude', { attention: '› nn go' }), session('codex', { attention: '› Ask Codex to do anything' })]) {
     await act(async () => root.render(<SessionQuestion session={s} onError={() => {}} />))
     expect(host.textContent).toBe('')
   }
 })
 
-it('a real question shows its answers without an extra dismissal cross', async () => {
+it('a real question shows its answers without a dismissal cross', async () => {
   await act(async () => root.render(<SessionQuestion session={session('codex')} onError={() => {}} />))
   expect(host.querySelector('.notice-close')).toBeNull()
-  expect(host.querySelectorAll('.choice-band')).toHaveLength(2)
+  expect(choiceButtons()).toHaveLength(2)
   expect(calls.key).not.toHaveBeenCalled()
 })
 
@@ -50,43 +50,38 @@ it.each(['claude', 'codex'] as const)('%s answers retire only after success; fai
   const render = async (value = s) => act(async () => root.render(<SessionQuestion session={value} onError={e => errors.push(e)} />))
   await render()
   calls.key.mockRejectedValueOnce(new Error('offline'))
-  await act(async () => host.querySelector<HTMLButtonElement>('.choice-band')!.click())
+  await act(async () => choiceButtons()[0].click())
   expect(errors.filter(Boolean)).toEqual(['offline'])
-  expect(host.querySelector<HTMLButtonElement>('.choice-band')!.disabled).toBe(false)
-  await act(async () => host.querySelector<HTMLButtonElement>('.choice-band')!.click())
-  expect(host.querySelector('.ask')).toBeNull()
+  expect(choiceButtons()[0].disabled).toBe(false)
+  await act(async () => choiceButtons()[0].click())
+  expect(host.querySelector('.ask-line')).toBeNull()
   await render()
-  expect(host.querySelector('.ask')).toBeNull()
+  expect(host.querySelector('.ask-line')).toBeNull()
   await render({ ...s, noticeId: 'two' })
-  expect(host.querySelector('.ask')).not.toBeNull()
+  expect(host.querySelector('.ask-line')).not.toBeNull()
 })
 
-it('a translated terminal question shows what it is about in plain words, with no terminal text', async () => {
+it('a translated terminal question shows what it is about in plain words, the command folded away', async () => {
   const s = session('claude', {
     attention: 'Claude wants to run a command: remove build output',
     attentionDetail: 'rm -rf build dist · Dangerous rm operation on a path outside the project',
     choices: [{ id: 'abc:0', label: 'Allow' }, { id: 'abc:1', label: 'Deny' }],
   })
   await act(async () => root.render(<SessionQuestion session={s} onError={() => {}} />))
-  expect(host.querySelector('.text')!.textContent).toBe('Claude wants to run a command: remove build output')
+  expect(host.querySelector('.ask-line .text')!.textContent).toBe('Claude wants to run a command: remove build output Allow · Deny')
   const fold = host.querySelector<HTMLDetailsElement>('details.ask-detail')!
   expect(fold.open).toBe(false)
-  expect(fold.querySelector('.step-content')!.textContent).toBe('rm -rf build dist · Dangerous rm operation on a path outside the project')
-  expect([...host.querySelectorAll('button.choice-band')].map((b) => b.textContent)).toEqual(['Allow', 'Deny'])
   expect(host.textContent!.replace(fold.querySelector('.step-content')!.textContent!, '')).not.toMatch(/esc|enter|❯|›|\(y\)|1\.|rm -rf/i)
 })
 
-
-it('a question read in the agent’s last message (already in the thread above) gets no second card', async () => {
+it('no block at all for a question the agent wrote in its message, or one with nothing to tap (2026-12-01)', async () => {
   const raw = '**Needs you :** tu peux lui demander quel est le mot après « taux de », et s’il veut le résumé dans le rapport ou dans l’email ?'
-  // What the server reworded, in another language and naming the session: the very card that confused (2026-12-01).
   const reworded = "In the 'Correcting the project report' session (shop-app), what is the word after 'taux de' (report / email)?"
-  for (const attention of [reworded, undefined]) {
-    await act(async () => root.render(<SessionQuestion session={session('claude', { attention, ask: { kind: 'question', text: raw }, choices: undefined })} onError={() => {}} />))
-    expect(host.querySelector('.ask')).toBeNull()
+  for (const over of [{ attention: reworded, ask: { kind: 'question' as const, text: raw } }, { attention: undefined, ask: { kind: 'question' as const, text: raw } }, { attention: 'Claude needs your permission to use Bash', ask: undefined }]) {
+    await act(async () => root.render(<SessionQuestion session={session('claude', { ...over, choices: undefined })} onError={() => {}} />))
+    expect(host.textContent).toBe('')
   }
-  // A live dialog the thread does not show keeps its card, its question whole and plain.
+  // A live dialog the thread does not show: its line, the question whole and plain.
   await act(async () => root.render(<SessionQuestion session={session('claude', { attention: '**Which icon** should the app use?', choices: [{ id: '1', label: 'Round leaf' }, { id: '2', label: 'Square note' }] })} onError={() => {}} />))
-  expect(host.querySelector('.ask .text')!.textContent).toBe('Which icon should the app use?')
-  expect(host.querySelectorAll('.choice-band')).toHaveLength(2)
+  expect(host.querySelector('.ask-line .text')!.textContent).toBe('Which icon should the app use? Round leaf · Square note')
 })

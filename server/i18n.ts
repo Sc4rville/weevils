@@ -42,10 +42,20 @@ export const installationLang = (): Lang => current
 export const activeRequestLang = (): Lang | undefined => requestLocale.getStore()
 export const lang = (): Lang => requestLocale.getStore() ?? current
 
+// The language the person's app shows them (its own locale, sent with each request), which may differ from the
+// installation's: what weevils writes for them with no request in hand (a line in weevboss's thread, a question
+// reworded for them) follows it. Never a capture or a test browser (x-weevils-automated).
+let reader: Lang | undefined
+/** The language the person reads weevils in: their app's, else the installation's. */
+export const readerLang = (): Lang => reader ?? current
+
 /** Only the explicit app preference/query can select a request locale, never chat text. */
 export function requestLang(req: { headers: Record<string, string | string[] | undefined>; url?: string }): Lang {
   const header = req.headers['x-weevils-locale']
-  if (isLang(header)) return header
+  if (isLang(header)) {
+    if (!req.headers['x-weevils-automated']) reader = header
+    return header
+  }
   const query = new URL(req.url ?? '/', 'http://local').searchParams.get('lang')
   return isLang(query) ? query : lang()
 }

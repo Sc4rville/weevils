@@ -41,16 +41,16 @@ describe('a blocking question reaches weevboss\'s thread', () => {
     expect(log).toEqual([])
     tick(NOW + QUIET_MS)
     expect(log).toHaveLength(1)
-    expect(log[0].text).toBe('[Pli notes](/#s=worker-1234) is waiting for you: Publish version 1.2 to npm? [Yes](/#ans=s/worker-1234/y) · [No](/#ans=s/worker-1234/n)')
+    expect(log[0].text).toBe('The session [Pli notes](/#s=worker-1234) needs you: Publish version 1.2 to npm? [Yes](/#ans=s/worker-1234/y) · [No](/#ans=s/worker-1234/n)')
     expect(send).toHaveBeenCalledTimes(1)
     // The session's own notification is replaced, not doubled; a tap opens the thread.
-    expect(send.mock.calls[0][0]).toMatchObject({ title: 'weevboss', url: '/#boss', tag: 'worker-1234', category: 'question', body: 'Pli notes is waiting for you: Publish version 1.2 to npm? Yes · No' })
+    expect(send.mock.calls[0][0]).toMatchObject({ title: 'weevboss', url: '/#boss', tag: 'worker-1234', category: 'question', body: 'The session Pli notes needs you: Publish version 1.2 to npm? Yes · No' })
     tick(NOW + QUIET_MS + 60_000)
     expect(log).toHaveLength(1)
     sessions = [row({ status: 'working' })]
     tick(NOW + QUIET_MS + 65_000)
     tick(NOW + QUIET_MS + 65_000 + SETTLE_MS)
-    expect(log[0].text).toBe('✓ [Pli notes](/#s=worker-1234) has its answer: Publish version 1.2 to npm?')
+    expect(log[0].text).toBe('✓ The session [Pli notes](/#s=worker-1234) has its answer: Publish version 1.2 to npm?')
     expect(send).toHaveBeenCalledTimes(1)
   })
 
@@ -58,7 +58,7 @@ describe('a blocking question reaches weevboss\'s thread', () => {
     sessions = [row({ status: 'done', asksYou: 'Should I publish the release to npm, or keep it private?', lastActivityAt: NOW - 5000 })]
     tick(NOW)
     tick(NOW + QUIET_MS)
-    expect(log[0].text).toBe('[Pli notes](/#s=worker-1234) is waiting for you: Should I publish the release to npm, or keep it private? Reply there, or just tell me here.')
+    expect(log[0].text).toBe('The session [Pli notes](/#s=worker-1234) needs you: Should I publish the release to npm, or keep it private?')
     expect(send.mock.calls[0][0].tag).toMatch(/^boss-ask-/)
     // `weevils question <id> settled`: its asksYou goes.
     sessions = [row({ status: 'done', lastActivityAt: NOW - 5000 })]
@@ -119,7 +119,7 @@ describe('a blocking question reaches weevboss\'s thread', () => {
     expect(log[0].text.split('\n')).toEqual([
       '2 questions are waiting for you:',
       '- [For you](/#foryou): Buy shop.example for $12 a year? [Buy it](/#ans=d/q-7/domain/c1) · [Not now](/#ans=d/q-7/domain/c2)',
-      '- [Landing page](/#s=other-1234): Which logo, round or square? Reply there, or just tell me here.',
+      '- [Landing page](/#s=other-1234): Which logo, round or square?',
     ])
     expect(send.mock.calls[0][0].tag).toMatch(/^boss-ask-/)
   })

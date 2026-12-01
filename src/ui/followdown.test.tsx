@@ -52,7 +52,7 @@ describe('FollowDown', () => {
     const body = document.createElement('div')
     body.innerHTML = '<div class="msg" id="a"></div><div class="msg" id="b"></div><div class="msg working" id="w"></div>'
     expect(lastBand(body)?.id).toBe('b')
-    body.insertAdjacentHTML('afterbegin', '<div class="msg band tone ask" id="q"></div>')
+    body.insertAdjacentHTML('afterbegin', '<div class="msg band ask-line" id="q"></div>')
     expect(lastBand(body)?.id).toBe('q')
   })
 })

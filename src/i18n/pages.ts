@@ -31,7 +31,6 @@ export default defineMessages({
     subStatus: (s: 'working' | 'done' | 'failed' | 'stopped') => ({ working: 'travaille', done: 'fini', failed: 'arrêté', stopped: 'en pause' })[s],
     /** Lecteur d'écran, ligne de sous-agent : nom, état, durée, déplié ou non. */
     subAria: (label: string, state: string, d: string, open: boolean) => `${label}, ${state}, ${d}, ${open ? 'replier' : 'déplier'}`,
-    asks: (_tool: string) => 'Question',
     waitingForYou: 'la session attend ta réponse',
     askDetails: 'détails',
     /** Session coupée en plein travail : pourquoi, et les deux gestes. */
@@ -83,7 +82,6 @@ export default defineMessages({
     flowDone: 'done',
     subStatus: (s: 'working' | 'done' | 'failed' | 'stopped') => ({ working: 'working', done: 'done', failed: 'stopped', stopped: 'paused' })[s],
     subAria: (label: string, state: string, d: string, open: boolean) => `${label}, ${state}, ${d}, ${open ? 'collapse' : 'expand'}`,
-    asks: (_tool: string) => 'Question',
     waitingForYou: 'the session is waiting for your answer',
     askDetails: 'details',
     folders: 'Folders',

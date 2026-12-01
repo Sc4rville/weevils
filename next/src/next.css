@@ -552,16 +552,6 @@ a.nx-fx-main { text-decoration: none; }
 .held-off .ic { width: 10px; height: 10px; }
 .held-off::after { content: ''; position: absolute; inset: -10px; }
 
-/* A question's answers (the app's session-question.tsx): next draws no thin lines, so no rule above each answer; each
-   one is a step on its own band, one tone step from the question's, with room between them (the For you sheet's
-   steps, foryou.css .fy-sheet-go). */
-.nx-stage .choice-band {
-  border-top: 0; margin-top: 8px; padding: 14px 16px; min-height: 52px;
-  background: oklch(from var(--c) calc(l + var(--dl) * 2.2) calc(c * 1.06) h);
-}
-.nx-stage .choice-band:first-of-type { margin-top: 14px; }
-.nx-stage .choice-band:disabled { opacity: .55; }
-
 /* The pages band (pages.tsx): a new page is a nearly blank screen, a couple of ideas taking turns in its middle, each
    in the living links' drifting colours (no box, no line); one replaces the other with a slow crossfade, in place. */
 .page-body > .nx-ideas {

@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { withLang } from './i18n.ts'
 import { BlockingAsks, FIRST_START_MS, MAX_WAIT_MS, QUIET_MS, SETTLE_MS, answerHref, blockingPush, blockingText, type Blocking } from './blocking-asks.ts'
 
 const NOW = Date.UTC(2026, 11, 1, 12)
@@ -99,12 +100,17 @@ describe('an answered question says so in its line', () => {
 describe('the words', () => {
   it('one live question: who waits (a link to it), the question, its answers to tap', () => {
     const text = blockingText([npm])
-    expect(text).toBe('[Pli notes](/#s=a1b2c3d4e5) is waiting for you: Publish version 1.2 to npm? [Yes](/#ans=s/a1b2c3d4e5/1) · [No](/#ans=s/a1b2c3d4e5/2)')
-    expect(blockingPush([npm])).toBe('Pli notes is waiting for you: Publish version 1.2 to npm? Yes · No')
+    expect(text).toBe('The session [Pli notes](/#s=a1b2c3d4e5) needs you: Publish version 1.2 to npm? [Yes](/#ans=s/a1b2c3d4e5/1) · [No](/#ans=s/a1b2c3d4e5/2)')
+    expect(blockingPush([npm])).toBe('The session Pli notes needs you: Publish version 1.2 to npm? Yes · No')
   })
 
-  it('a question with no choice to tap says where to answer, and that weevboss takes it too', () => {
-    expect(blockingText([logo])).toBe('[Landing page](/#s=f9e8d7c6b5) is waiting for you: Which logo do you prefer, the round one or the square one? Reply there, or just tell me here.')
+  it('a question with no choice to tap is the question alone: the session\'s link is where to answer', () => {
+    expect(blockingText([logo])).toBe('The session [Landing page](/#s=f9e8d7c6b5) needs you: Which logo do you prefer, the round one or the square one?')
+  })
+
+  it('in French: one plain line, the session as a link, the question, nothing else', () => {
+    const fr: Blocking = { ...logo, title: 'Le Mage du SEA', question: 'Ton voisin parlera à son assistant de facturation par WhatsApp, Telegram ou une appli à lui ?' }
+    expect(withLang('fr', () => blockingText([fr]))).toBe('La session [Le Mage du SEA](/#s=f9e8d7c6b5) a besoin de toi : Ton voisin parlera à son assistant de facturation par WhatsApp, Telegram ou une appli à lui ?')
   })
 
   it('a For you decision links For you and answers in one tap', () => {
@@ -116,13 +122,13 @@ describe('the words', () => {
     expect(blockingText([npm, logo]).split('\n')).toEqual([
       '2 questions are waiting for you:',
       '- [Pli notes](/#s=a1b2c3d4e5): Publish version 1.2 to npm? [Yes](/#ans=s/a1b2c3d4e5/1) · [No](/#ans=s/a1b2c3d4e5/2)',
-      '- [Landing page](/#s=f9e8d7c6b5): Which logo do you prefer, the round one or the square one? Reply there, or just tell me here.',
+      '- [Landing page](/#s=f9e8d7c6b5): Which logo do you prefer, the round one or the square one?',
     ])
     const half = blockingText([npm, logo], ['q:n1'])
     expect(half).toContain('- [Pli notes](/#s=a1b2c3d4e5): Publish version 1.2 to npm? (answered ✓)')
     expect(half).not.toContain('#ans=')
     expect(blockingText([npm, logo], ['q:n1', 'a:f9e8d7c6:1']).split('\n')[0]).toBe('✓ The 2 questions that waited for you are answered:')
-    expect(blockingText([npm], ['q:n1'])).toBe('✓ [Pli notes](/#s=a1b2c3d4e5) has its answer: Publish version 1.2 to npm?')
+    expect(blockingText([npm], ['q:n1'])).toBe('✓ The session [Pli notes](/#s=a1b2c3d4e5) has its answer: Publish version 1.2 to npm?')
   })
 
   it('an answer link never breaks its Markdown, whatever the choice id or the label', () => {

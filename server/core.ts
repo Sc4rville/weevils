@@ -47,7 +47,7 @@ import { ConversationStore, parseExport, readExportFile } from './conversations.
 import { llmClassify, ruleMatch } from './classify.ts'
 import { Push } from './push.ts'
 import type { CatalogEntry } from './classify.ts'
-import { MISC, familyOf, motherRepos, outsideRepo, outsideRepos, place, projectLabel } from './projects.ts'
+import { MISC, familyOf, motherRepos, outsideRepo, outsideRepos, place, productOf, projectLabel } from './projects.ts'
 import { locale } from '../shared/i18n.ts'
 import M from './i18n/core.ts'
 import type { FactoryState } from './your-factory.ts'
@@ -400,9 +400,16 @@ export const withAppLocale = (text: string, first: boolean): string =>
 
 export class Weevils {
   private installationIdentity = new InstallationIdentity(path.join(import.meta.dirname,'..'),MACHINE.id)
+  /** A folder's product: its origin's, a worktree's main repository's, else its name's family (another machine's). */
+  private productOfRepo(repo: string): string {
+    const root = this.repoRoot(repo)
+    return root ? productOf(path.join(root, repo), repo) : familyOf(repo)
+  }
   workstreamForRepo(repo:string) {
     const root=this.repoRoot(repo)
-    return root ? this.installationIdentity.classify(path.join(root,repo),familyOf(repo),repo,'automation-target') : undefined
+    // Its product (origin, a worktree's main repository), never its folder's name: a test checkout of weevils named
+    // e2e-signin-new is weevils, not a project « e2e ».
+    return root ? this.installationIdentity.classify(path.join(root,repo),productOf(path.join(root,repo),repo),repo,'automation-target') : undefined
   }
   sourceAccessForRepo(repo:string) {
     const root=this.repoRoot(repo)
@@ -683,7 +690,7 @@ export class Weevils {
   private pinnedProjects(existing: Project[]): Project[] {
     const out: Project[] = []
     for (const repo of this.pinnedRepos) {
-      const id = familyOf(repo)
+      const id = this.productOfRepo(repo)
       // The project that holds this folder already (filed under its GitHub name, which may differ), else its family.
       const cur = existing.find((p) => p.repos.includes(repo)) ?? existing.find((p) => p.id === id)
       if (cur) {
@@ -1885,7 +1892,7 @@ export class Weevils {
     }
     const fam = new Map<string, CatalogEntry>()
     for (const repo of repos) {
-      const id = familyOf(repo)
+      const id = this.productOfRepo(repo)
       const e = fam.get(id) ?? { id, name: id, repos: [] }
       e.repos.push(repo)
       if (!e.about) {

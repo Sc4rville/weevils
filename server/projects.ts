@@ -41,10 +41,28 @@ export interface PlaceOptions {
   platform?: NodeJS.Platform
 }
 
-/** The project of a repository: its name on GitHub (origin), else its folder's; its parts fold into one product. */
-const productOf = (dir: string, folder: string) => {
+/** The project of a repository: its name on GitHub (origin), else its folder's; its parts fold into one product. A git
+ *  worktree is never a project of its own (2026-12-02: two test checkouts of weevils, ~/projects/e2e-signin-new and
+ *  -old, showed up as a project « e2e » in the side bar): it is its main repository's, by that one's origin or folder. */
+export const productOf = (dir: string, folder = path.basename(dir)) => {
   const origin = cachedOrigin(dir)
-  return familyOf(origin ? origin.split('/').pop()! : folder)
+  const main = origin ? null : worktreeOf(dir)
+  return familyOf(origin ? origin.split('/').pop()! : main ? path.basename(main) : folder)
+}
+
+/** The main repository folder of a git worktree (its `.git` is a file pointing into <main>/.git/worktrees/<name>);
+ *  null for anything else (a repository of its own, a submodule, no repository). */
+export function worktreeOf(dir: string): string | null {
+  try {
+    const git = path.join(dir, '.git')
+    if (!fs.statSync(git).isFile()) return null
+    const to = /^gitdir:\s*(.+)$/m.exec(fs.readFileSync(git, 'utf8'))?.[1]?.trim()
+    if (!to) return null
+    const m = /^(.+?)[\\/]\.git[\\/]worktrees[\\/][^\\/]+[\\/]?$/.exec(path.resolve(dir, to))
+    return m ? m[1] : null
+  } catch {
+    return null
+  }
 }
 
 /**
@@ -185,7 +203,8 @@ export function motherRepos(folders: { name: string; dir: string }[]): MotherRep
     if (isAutomationFolder(f.name)) continue
     const origin = originOf(f.dir)
     if (origin === undefined) continue
-    const id = familyOf(origin ? origin.split('/').pop()! : f.name)
+    const main = origin ? null : worktreeOf(f.dir)
+    const id = familyOf(origin ? origin.split('/').pop()! : main ? path.basename(main) : f.name)
     const m = byFamily.get(id) ?? { id, name: id, repos: [] }
     m.repos.push(f.name)
     byFamily.set(id, m)

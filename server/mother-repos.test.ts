@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterAll, expect, it } from 'vitest'
-import { isAutomationFolder, motherRepos, originOf } from './projects.ts'
+import { isAutomationFolder, motherRepos, originOf, place, productOf, worktreeOf } from './projects.ts'
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mothers-'))
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }))
@@ -56,4 +56,27 @@ it('only the mother repos come out: one band per product, its folders folded int
 it('several clones of one remote plus automation folders: exactly one band', () => {
   const m = motherRepos(folders(['game-v3-drop-fin', 'game-trailer', 'game-gpu', 'auto-2061533ece', 'auto-20c9ca36c9']))
   expect(m).toEqual([{ id: 'game', name: 'game', repos: ['game-gpu', 'game-trailer', 'game-v3-drop-fin'] }])
+})
+
+// 2026-12-02: two test checkouts of weevils (git worktrees, detached), ~/projects/e2e-signin-new and -old, showed up as
+// a project « e2e » in the side bar: the canonical-source scan named them by their folder. A worktree is never a
+// project of its own: it is its main repository's, by that one's origin or, with none, its folder's name.
+it('a git worktree is never a project of its own, even named otherwise and with no remote', () => {
+  repo('weevils', 'https://github.com/someone/weevils.git')
+  worktree('e2e-signin-new', 'weevils')
+  worktree('e2e-signin-old', 'weevils')
+  worktree('ants-try', 'ants') // the main repository has no remote: its folder's name
+  expect(worktreeOf(path.join(root, 'e2e-signin-new'))).toBe(path.join(root, 'weevils'))
+  expect(worktreeOf(path.join(root, 'weevils'))).toBeNull()
+  expect(worktreeOf(path.join(root, 'scratch'))).toBeNull()
+  expect(productOf(path.join(root, 'e2e-signin-new'))).toBe('weevils')
+  expect(productOf(path.join(root, 'ants-try'))).toBe('ants')
+  // A session there goes to its main repository's project.
+  expect(place(path.join(root, 'e2e-signin-old', 'server'), [root])).toMatchObject({ projectId: 'weevils', kind: 'repo', repo: 'e2e-signin-old' })
+  expect(place(path.join(root, 'ants-try'), [root]).projectId).toBe('ants')
+  // Your factory: folded into their mother repo, never a band « e2e ».
+  const m = motherRepos(folders(['weevils', 'e2e-signin-new', 'e2e-signin-old', 'ants', 'ants-try']))
+  expect(m.map((x) => x.id)).toEqual(['ants', 'weevils'])
+  expect(m.find((x) => x.id === 'weevils')!.repos).toEqual(['weevils', 'e2e-signin-new', 'e2e-signin-old'])
+  expect(m.find((x) => x.id === 'ants')!.repos).toEqual(['ants', 'ants-try'])
 })

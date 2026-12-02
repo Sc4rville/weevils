@@ -55,6 +55,11 @@ export const room = (): Room => ({ load: os.loadavg()[0], cores: cores(), memMb:
 /** The machine has room for one more heavy job: load under 1.5 × cores and at least 2 GB free. */
 export const hasRoom = (r: Room) => r.load < 1.5 * r.cores && r.memMb >= 2048
 
+/** A heavy job goes to an idle machine of the user's when one is there and this machine's queue is full, or this
+ *  machine is saturated (the HOT signal, server/infra.ts), even with a slot free: a test run never piles onto a machine
+ *  already out of breath while another one waits (2026-12-02). Otherwise it runs here, in its turn. */
+export const sendAway = (o: { queueBusy: boolean; hereHot: boolean; helper: boolean }) => o.helper && (o.queueBusy || o.hereHot)
+
 const alive = (pid: number) => {
   try {
     process.kill(pid, 0)

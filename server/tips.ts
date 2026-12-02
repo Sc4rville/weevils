@@ -146,14 +146,23 @@ export const RULES: Rule[] = [
   },
   {
     rule: 'saturated',
-    check: ({ loads, now }) =>
-      loads.flatMap((m) => {
+    check: ({ loads, now, snap }) => {
+      const often = (id: string) => {
+        const l = loads.find((x) => x.machineId === id)
+        const sat = l && saturation(l, now)
+        return !!sat && sat.share > SATURATED_SHARE
+      }
+      // The machines are one pool (server/machine-pick.ts): while another machine that answers, is not turned off and
+      // can run Claude is not often saturated itself, new work already goes there; a bigger plan is not the answer.
+      const absorbed = (id: string) => snap.machines.some((x) => x.id !== id && x.online !== false && !x.off && x.claude?.logged !== false && !often(x.id))
+      return loads.flatMap((m) => {
         const sat = saturation(m, now)
-        if (!sat || sat.share <= SATURATED_SHARE) return []
+        if (!sat || sat.share <= SATURATED_SHARE || absorbed(m.machineId)) return []
         const t = tr(M)
         // Once per machine: never the same card twice.
         return [{ id: `saturated:${m.machineId}`, rule: 'saturated', personal: true, text: t.saturated(m.name), accept: t.askBoss, action: { kind: 'boss', text: t.saturatedAsk(m.name, Math.round(sat.share * 100), sat.hours) } } satisfies Found]
-      }),
+      })
+    },
   },
   {
     rule: 'unsorted',

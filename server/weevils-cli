@@ -214,7 +214,8 @@ json() { local code=$1; shift; "$py" -c "import json,sys,os; E=os.environ; raw=s
 # turned off…) in one line, and exit 1: never a silent failure, never a start elsewhere than asked.
 start_session() {
   local out code
-  out=$(curl -s -m 30 -w '\n%{http_code}' -H 'content-type: application/json' --data-binary @- "$base/api/sessions") || { echo "weevils: weevilsd does not answer" >&2; exit 1; }
+  # Up to a few minutes: a free machine of the pool may first clone the project (server/repo-clone.ts).
+  out=$(curl -s -m 200 -w '\n%{http_code}' -H 'content-type: application/json' --data-binary @- "$base/api/sessions") || { echo "weevils: weevilsd does not answer" >&2; exit 1; }
   code=${out##*$'\n'}
   if [ "$code" = 200 ]; then printf '%s' "${out%$'\n'*}" | json "print(E['WVM_NEW']+d['id'][:8]+(' @'+d['machine']+' ('+d.get('why','')+')' if d.get('machine') else ''))"; return; fi
   echo "weevils: $(printf '%s' "${out%$'\n'*}" | "$py" -c 'import json,sys,os; print(json.load(sys.stdin).get("error") or os.environ["WVM_ERROR"])' 2>/dev/null || echo "$WVM_ERROR $code")" >&2

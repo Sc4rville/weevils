@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { episodes, levelOf, sizing } from './infra.ts'
+import { episodes, isHot, levelOf, pressure, sizing } from './infra.ts'
 import { claudeWindows, codexWindows } from './usage.ts'
 import type { InfraPoint } from '../shared/infra.ts'
 
@@ -67,5 +67,20 @@ describe('mesures', () => {
     expect(s.target).toBeGreaterThan(s.capacity)
     expect(s.vcpu).toBeGreaterThanOrEqual(2)
     expect(s.ram).toBeGreaterThanOrEqual(8)
+  })
+})
+
+describe('the HOT signal of the machines pool (2026-12-02)', () => {
+  it('saturated = the critical level: CPU at 90 % or more, or memory at 92 % or more', () => {
+    expect(isHot(90, 10)).toBe(true)
+    expect(isHot(10, 92)).toBe(true)
+    expect(isHot(89, 91)).toBe(false)
+    for (const [cpu, mem] of [[95, 20], [50, 50], [70, 93]]) expect(isHot(cpu, mem)).toBe(levelOf(cpu, mem) === 'crit')
+  })
+  it('this machine now: CPU and memory in percent, and whether that is hot', () => {
+    const p = pressure()
+    expect(p.cpu).toBeGreaterThanOrEqual(0)
+    expect(p.mem).toBeGreaterThanOrEqual(0)
+    expect(p.hot).toBe(isHot(p.cpu, p.mem))
   })
 })

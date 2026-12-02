@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { acquire, hasRoom, slotCount, status, tickets } from './queue.ts'
+import { acquire, hasRoom, sendAway, slotCount, status, tickets } from './queue.ts'
 
 let dir: string
 beforeEach(() => {
@@ -94,5 +94,15 @@ describe('heavy-job queue', () => {
     expect(b).toBeNull()
     expect(status(dir).waiting).toEqual([])
     a!.release()
+  })
+})
+
+describe('where a heavy job runs (2026-12-02)', () => {
+  it('an idle helper takes it when the queue here is full, or this machine is saturated even with a slot free', () => {
+    expect(sendAway({ queueBusy: false, hereHot: true, helper: true })).toBe(true)
+    expect(sendAway({ queueBusy: true, hereHot: false, helper: true })).toBe(true)
+    expect(sendAway({ queueBusy: false, hereHot: false, helper: true })).toBe(false)
+    // No idle machine: here, in its turn (the queue holds it while the machine is full).
+    expect(sendAway({ queueBusy: true, hereHot: true, helper: false })).toBe(false)
   })
 })

@@ -37,6 +37,7 @@ import type { AgentMode, AutoDetail, AutoRun, AutoRunDetail, BandPage, Conversat
 import { CLAUDE_DIR, CODEX_DIR, CONFIG_FILE, DATA_DIR, EXPOSE_DOMAIN, PUBLIC_URL, USER_NAME, DONE_AFTER_MS, HOME, KILL_AFTER_MS, INBOX_DIR, insideRoots, internalCwd, madePageCwd, madePageTranscript, LOGS_DIRS, MACHINE, ORCHESTRATOR, ORCH_DIR, PROJECT_ROOTS, PROJECTS_DIR, RECENT_MS, REMOTES, STALE_MS, WEEVBOOK_DIR } from './config.ts'
 import { Remote, parseRemotes } from './remotes.ts'
 import { capacity } from './heavy/jobs.ts'
+import { CLONE_TIMEOUT_MS, originOf } from './repo-clone.ts'
 import { type Candidate, pickMachine } from './machine-pick.ts'
 import { type RunResult, runHere } from './run-on.ts'
 import { weevbookDetail } from './offline-machines.ts'
@@ -106,7 +107,7 @@ import { moves, readScreen, redactScreen, screenId, stuckChoices, stuckQuestion,
 import { activeRequestLang, installationLang, lang, onLangChange, readerLang, tr, user, withLang, type Lang } from './i18n.ts'
 import TipsM from './i18n/tips.ts'
 import { normalizeFrom, parseSigned, publicAuthors, signAs } from './authors.ts'
-import { isSecretPath } from './infra.ts'
+import { isSecretPath, pressure } from './infra.ts'
 import { macGuarded } from './platform.ts'
 
 interface HookState {
@@ -2030,34 +2031,58 @@ export class Weevils {
   }
 
   /** Where a session nobody placed starts (server/machine-pick.ts): the connected machines that can run it (online,
-   *  not turned off, holding its repo when it has one, signed in to Claude for a Claude session, already running Codex
-   *  for a Codex one), the least busy by its own load and its sessions working now. Its repo only on machines that do
-   *  not answer: refused in a sentence naming them, nothing started. */
-  async placeSession(tool: Tool, repo: string | undefined, home?: string): Promise<{ remote?: Remote; name: string; why: string; many: boolean } | undefined> {
+   *  not turned off, signed in to Claude for a Claude session, already running Codex for a Codex one), by their own
+   *  load and their sessions working now. A saturated machine is never picked while another can take it; a machine
+   *  without the repo can, when the repo here has a remote origin: it clones it first (server/repo-clone.ts), and if
+   *  that fails the next machine is tried. Its repo only on machines that do not answer: refused in a sentence naming
+   *  them, nothing started. Only a new session is placed: a session already running is never moved. */
+  async placeSession(tool: Tool, repo: string | undefined, home?: string): Promise<{ remote?: Remote; name: string; why: string; many: boolean; full: boolean; repo?: string } | undefined> {
     const working = new Map<string, number>()
     for (const s of this.snapshot().sessions) if (s.status === 'working' && !s.offline) working.set(s.machineId, (working.get(s.machineId) ?? 0) + 1)
     const has = (r: Remote) => !repo || !!r.snap?.projects.some((p) => p.repos.includes(repo) && !!p.where?.[repo])
     const runs = (r: Remote) => (tool === 'claude' ? r.snap?.machines[0]?.claude?.logged !== false : !!r.snap?.sessions.some((s) => s.tool === 'codex'))
     const known = this.remotes.filter((r) => !r.ghost() && r.machineId() !== MACHINE.id && !this.machineOff(r.machineId()) && !this.machineOff(r.id))
-    const remotes = known.filter((r) => r.online && r.snap && has(r) && runs(r))
-    const hereOk = !this.machineOff(MACHINE.id) && (!repo || !!this.repoRoot(repo))
+    const hereRoot = repo ? this.repoRoot(repo) : undefined
+    const hereOk = !this.machineOff(MACHINE.id) && (!repo || !!hereRoot)
+    // The repo here has a remote origin: a free machine without it can clone it rather than leave it to a busy one.
+    const origin = repo && hereRoot ? await originOf(path.join(hereRoot, repo)) : null
+    const remotes = known.filter((r) => r.online && r.snap && runs(r) && (has(r) || !!origin))
     if (!remotes.length) {
       // Nowhere else: here, unless its repo lives only on a machine that does not answer (the old route went there).
-      const away = repo && !this.repoRoot(repo) ? known.find((r) => !r.online && (r.machineId() === home || r.id === home)) : undefined
+      const away = repo && !hereRoot ? known.find((r) => !r.online && (r.machineId() === home || r.id === home)) : undefined
       if (away) throw new OutboxError(409, tr(M).repoOnlyOffline(repo!, this.factory.names[away.machineId()] || away.id))
       if (this.machineOff(MACHINE.id)) throw new OutboxError(409, tr(M).machineOff(this.factory.names[MACHINE.id] || MACHINE.name))
       return undefined
     }
-    const cands: (Candidate & { remote?: Remote })[] = await Promise.all([
-      ...(hereOk ? [Promise.resolve({ id: MACHINE.id, name: this.factory.names[MACHINE.id] || MACHINE.name, here: true, working: working.get(MACHINE.id) ?? 0, cap: capacity() })] : []),
+    const nameOf = (r: Remote) => this.factory.names[r.machineId()] || r.snap?.machines[0]?.name || r.id
+    let cands: (Candidate & { remote?: Remote })[] = await Promise.all([
+      ...(hereOk ? [Promise.resolve({ id: MACHINE.id, name: this.factory.names[MACHINE.id] || MACHINE.name, here: true, working: working.get(MACHINE.id) ?? 0, cap: { ...capacity(), ...pressure() } })] : []),
       ...remotes.map(async (r) => ({
-        id: r.machineId(), name: this.factory.names[r.machineId()] || r.snap?.machines[0]?.name || r.id, here: false, working: working.get(r.machineId()) ?? 0, remote: r,
-        cap: await r.call<{ cores: number; load: number; memMb: number }>('GET', '/api/jobs/capacity', undefined, 2500).then((c) => (typeof c?.cores === 'number' && typeof c.load === 'number' ? c : null)).catch(() => null),
+        id: r.machineId(), name: nameOf(r), here: false, working: working.get(r.machineId()) ?? 0, remote: r, ...(has(r) ? {} : { clone: true }),
+        cap: await r.call<Candidate['cap']>('GET', '/api/jobs/capacity', undefined, 2500).then((c) => (typeof c?.cores === 'number' && typeof c.load === 'number' ? c : null)).catch(() => null),
       })),
     ])
-    const got = pickMachine(cands)!
-    const pick = got.pick as Candidate & { remote?: Remote }
-    return { remote: pick.remote, name: pick.name, why: got.why, many: cands.length > 1 }
+    for (;;) {
+      const got = pickMachine(cands)!
+      const pick = got.pick as Candidate & { remote?: Remote }
+      const out = { remote: pick.remote, name: pick.name, why: got.why, many: cands.length > 1, full: got.full }
+      if (!pick.clone || !pick.remote || !origin) {
+        console.log(`[sessions] new session on ${pick.name}: ${got.why}`)
+        return out
+      }
+      // Its repo is not there yet: cloned first. Refused (an older weevils, no access, too long): the next machine.
+      const c = await pick.remote.call<{ repo: string; cloned: boolean }>('POST', '/api/repos/clone', { origin, repo }, CLONE_TIMEOUT_MS + 20_000).catch((e: Error) => e)
+      if (!(c instanceof Error) && typeof c?.repo === 'string') {
+        console.log(`[sessions] new session on ${pick.name}, ${c.cloned ? `${repo} cloned there` : `its clone of ${repo} (${c.repo})`}: ${got.why}`)
+        return { ...out, repo: c.repo }
+      }
+      console.error(`[sessions] ${pick.name} could not bring ${repo} (${c instanceof Error ? c.message : 'no answer'}): another machine takes it`)
+      cands = cands.filter((x) => x !== pick)
+      if (!cands.length) {
+        if (this.machineOff(MACHINE.id)) throw new OutboxError(409, tr(M).machineOff(this.factory.names[MACHINE.id] || MACHINE.name))
+        return undefined
+      }
+    }
   }
 
   remoteById(machineId?: string) {
@@ -2518,8 +2543,7 @@ export class Weevils {
     const placed = input.cwd || input.machineId ? undefined : await this.placeSession(input.tool, repoGuess, project?.where[repoGuess ?? ''])
     const remote = input.cwd ? undefined : input.machineId ? this.startOn(input.machineId) : placed?.remote
     const on = placed && placed.many ? { machine: placed.name, why: placed.why } : {}
-    if (remote) return { ...(await remote.call<{ id: string }>('POST', '/api/sessions', { ...input, from: undefined, repo: repoGuess, machineId: remote.snap?.machines[0]?.id })), ...on }
-    if (placed?.many) console.log(`[sessions] new session here, ${placed.why}`)
+    if (remote) return { ...(await remote.call<{ id: string }>('POST', '/api/sessions', { ...input, from: undefined, repo: placed?.remote === remote && placed.repo ? placed.repo : repoGuess, machineId: remote.snap?.machines[0]?.id })), ...on }
     if (input.cwd && !insideRoots(input.cwd)) throw new Error(tr(M).dirNotFound(input.cwd))
     const repo = repoGuess ?? (this.repoRoot(input.projectId) ? input.projectId : undefined)
     const root = repo ? this.repoRoot(repo) : undefined

@@ -132,6 +132,10 @@ export const USAGE_ALERT = 85
 export const DISK_ALERT = 90
 /** A machine is said saturated after this many measures in a row at the critical level (one peak is not an alert). */
 export const HOT_SAMPLES = 2
+/** The pool's calm line (poolLine): one id whatever the machines, so a new episode is one line, not one per machine. */
+export const POOL_LINE = 'insight:pool'
+/** Live lines that inform and ask nothing: shown, never counted as news. */
+const CALM = new Set([POOL_LINE])
 /** A machine offline for less than this is a hiccup of the tunnel. */
 export const OFFLINE_AFTER_MS = 2 * 60_000
 export const FAILED_KEEP_MS = 24 * 3600_000
@@ -1748,6 +1752,28 @@ export class ForYou {
     return out
   }
 
+  /**
+   * A saturated machine (the HOT signal, HOT_SAMPLES measures in a row) is no warning while the pool absorbs it: another
+   * machine that answers, is not turned off in Your factory, can run Claude and is not saturated itself takes the new
+   * work (server/machine-pick.ts), so the feed says it in one calm line that is never news (CALM). Only when every such
+   * machine is full does an alert say so, with what happens then: new sessions go to the least busy, heavy jobs queue.
+   * 2026-12-02: « j'ai tout le temps des "VPS is out of breath" […] mes users vont dire quoi ».
+   */
+  private poolLine(snap: Snapshot): ForYouItem[] {
+    const t = tr(M)
+    const hot = this.machines.filter((m) => (this.hot.get(m.id) ?? 0) >= HOT_SAMPLES)
+    if (!hot.length) return []
+    const can = (m: MachineState) => {
+      const s = snap.machines.find((x) => x.id === m.id)
+      return !s || (s.online !== false && !s.off && s.claude?.logged !== false)
+    }
+    const pool = this.machines.filter(can)
+    const cool = pool.filter((m) => m.level !== 'crit' && !hot.includes(m))
+    if (cool.length) return [{ id: POOL_LINE, kind: 'insight', tone: 'neutral', at: 0, who: 'weevils', text: t.poolAbsorbs(cool.map((m) => m.name), hot.map((m) => m.name)), open: { page: 'machine' }, live: true }]
+    const full = pool.length ? pool : hot
+    return [{ id: 'alert:machines-full', kind: 'alert', tone: 'alert', at: 0, who: 'weevils', text: t.allBusy(full.map((m) => m.name)), open: { page: 'machine' }, live: true }]
+  }
+
   /** Alerts that come from the system (not from a session): each with the place where it is solved. */
   private systemAlerts(snap: Snapshot, now: number): ForYouItem[] {
     const t = tr(M)
@@ -1768,8 +1794,8 @@ export class ForYou {
       const spare = o?.ok && o.windows.length && o.windows.every((w) => w.percent < USAGE_ALERT) ? (other === 'claude' ? 'Claude' : 'Codex') : ''
       raise(`usage:${tool}:${top.kind}:${top.label ?? ''}:${quotaReset(top.resetsAt ?? 0)}`, t.usage(top.kind === 'model' ? '' : tool === 'claude' ? 'Claude' : 'Codex', name.trim(), Math.round(top.percent), spare), { page: 'usage' })
     }
+    out.push(...this.poolLine(snap))
     for (const m of this.machines) {
-      if ((this.hot.get(m.id) ?? 0) >= HOT_SAMPLES) raise(`machine:${m.id}`, t.saturated(m.name), { page: 'machine' })
       if (m.disk !== undefined && m.disk >= DISK_ALERT) raise(`disk:${m.id}`, t.diskFull(m.name, Math.round(m.disk)), { page: 'machine' })
     }
     for (const m of snap.machines) {
@@ -1825,7 +1851,7 @@ export class ForYou {
         const old = Object.keys(this.s.live).find((key) => key !== i.id && canonicalAlertId(key) === i.id)
         if (old) { this.s.live[i.id] = this.s.live[old]; delete this.s.live[old] }
       }
-      const st = (this.s.live[i.id] ??= { at: now, last: now })
+      const st = (this.s.live[i.id] ??= { at: now, last: now, ...(CALM.has(i.id) ? { seen: true } : {}) })
       st.last = now
       if (i.cards) {
         const ids = i.cards.map((c) => c.id)

@@ -30,6 +30,15 @@ describe("a machine's engines.json", () => {
     expect(quotaFrom({ ok: false, source: 't', at: 0, windows: [] }, NOW)).toBeNull()
     expect(accountHash('x')).toMatch(/^[0-9a-f]{6}$/)
   })
+  it('says whether the machine is saturated (the HOT signal); an older file says nothing', async () => {
+    const hot = await machineEngines('vps', ['shop'], [], NOW, true)
+    expect(hot.hot).toBe(true)
+    expect(factsOf(parseEngines(JSON.stringify(hot))!).facts.hot).toBe(true)
+    expect(factsOf(parseEngines(JSON.stringify(await machineEngines('pc', [], [], NOW, false)))!).facts.hot).toBe(false)
+    const older = await machineEngines('old', [], [], NOW)
+    expect('hot' in older).toBe(false)
+    expect('hot' in factsOf(parseEngines(JSON.stringify(older))!).facts).toBe(false)
+  })
   it('goes to refs/engines/<machine> on the hub, replaced each time, and the dispatcher reads them all', async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'weevbook-engines-'))
     tmp.push(root)

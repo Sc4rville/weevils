@@ -59,6 +59,9 @@ export interface MachineFacts {
   repos?: readonly string[]
   /** The engines of this machine; an account is an engine only where it is signed in. */
   engines: readonly { engine: string; signedIn: boolean }[]
+  /** Saturated when it wrote engines.json (the HOT signal, server/infra.ts): rows `new` and `machine` take a machine
+   *  that is not before one that is (the machines are one pool, server/machine-pick.ts). Absent: an older weevils. */
+  hot?: boolean
 }
 export interface Table {
   machines: readonly MachineFacts[]
@@ -171,6 +174,11 @@ class View {
   has(machine: string, project: string | null): boolean {
     return project === null || !!this.machines.get(machine)?.projects.includes(project)
   }
+  /** The machine said it was saturated (0) or not (1): a sort key, never a filter (a saturated machine still takes a
+   *  turn nothing else can take). */
+  hot(machine: string): 0 | 1 {
+    return this.machines.get(machine)?.hot ? 1 : 0
+  }
   /** The machine has a clone of `repo`. */
   hasRepo(machine: string, repo: string | null | undefined): boolean {
     return !!repo && !!this.machines.get(machine)?.repos?.some((r) => sameRepo(r, repo))
@@ -233,9 +241,10 @@ export function decide(i: DecideInput): Decision {
 
   // new: the thread has no leg yet.
   if (!t.last) {
-    const c = v.pick((e) => v.has(e.machine, t.project), ENTER_UNDER, (e) => (e.provider === i.preferred ? 0 : 1))[0]
+    // The preferred provider first; within it, a machine that is not saturated before one that is.
+    const c = v.pick((e) => v.has(e.machine, t.project), ENTER_UNDER, (e) => (e.provider === i.preferred ? 0 : 2) + v.hot(e.machine))[0]
     if (c) {
-      const where = t.project ? `${t.project} is on ${c.machine}` : `the thread has no project; ${c.machine} is alive`
+      const where = (t.project ? `${t.project} is on ${c.machine}` : `the thread has no project; ${c.machine} is alive`) + (v.hot(c.machine) ? ' (saturated, nothing else can take it)' : '')
       return { rule: 'new', engine: c.engine, rung: t.history ? 3 : 0, reason: `${where}; ${v.describe(accountOf(c.engine), true)}`, reserve: reservation(v, c.engine, t.history ? RESERVE_MOVE : RESERVE) }
     }
     return hold(v, t, null)
@@ -283,7 +292,7 @@ export function decide(i: DecideInput): Decision {
   // machine: the same provider on another machine that has the project (or can clone it); the code must travel, or
   // the machine has a clone of the thread's repository and brings the code over itself.
   {
-    const c = v.pick((e) => e.machine !== E.machine && e.provider === E.provider && (kindNone ? v.hasRepo(e.machine, t.repo) : v.has(e.machine, t.project) || t.cloneable), ENTER_UNDER, (e) => (accountOf(e.engine) === eAccount ? 0 : 1))[0]
+    const c = v.pick((e) => e.machine !== E.machine && e.provider === E.provider && (kindNone ? v.hasRepo(e.machine, t.repo) : v.has(e.machine, t.project) || t.cloneable), ENTER_UNDER, (e) => (accountOf(e.engine) === eAccount ? 0 : 2) + v.hot(e.machine))[0]
     if (c) {
       const same = accountOf(c.engine) === eAccount
       const has = kindNone ? `has a clone of ${t.repo}` : v.has(c.machine, t.project) ? `has ${t.project ?? 'the thread'}` : `can clone ${t.project}`

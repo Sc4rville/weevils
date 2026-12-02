@@ -4,15 +4,15 @@
 //   weevils-heavy [--here] -- <command…>   run it when a slot is free here, or on an idle machine of the user's
 //   weevils-heavy --status                 what runs and waits here
 //
-// When this machine is busy (every slot taken, or no room) and another machine of the user's is connected and idle,
-// the command runs there instead, on this session's exact working tree, and its output, exit code and the files it
+// When this machine is busy (every slot taken, or no room) or saturated (the HOT signal, even with a slot free) and
+// another machine of the user's is connected and idle, the command runs there instead, on this session's exact working tree, and its output, exit code and the files it
 // wrote come back here (server/heavy/jobs.ts). --here, WEEVILS_HEAVY_OFFLOAD=0 or Your factory's switch keep it here.
 // Messages go to stderr, in English: they are read by the agent that ran the command.
 import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { acquire, hasRoom, heavyDir, room, slotCount, status } from './queue.ts'
+import { acquire, hasRoom, heavyDir, room, sendAway, slotCount, status } from './queue.ts'
 import { bundle, snapshot } from './snapshot.ts'
 
 const say = (s: string) => process.stderr.write(`[weevils] ${s}\n`)
@@ -61,16 +61,17 @@ async function api<T>(method: string, p: string, body?: unknown, timeout = 30_00
 }
 
 interface Helpers {
-  here: { id: string; name: string }
+  /** hot: this machine is saturated now (the HOT signal). */
+  here: { id: string; name: string; hot?: boolean }
   helpers: { id: string; name: string; idle: boolean }[]
 }
 // An install is for this machine's own folder: it never goes elsewhere.
 const install = /^(npm|pnpm|yarn|bun)$/.test(argv[0] ?? '') && /^(ci|clean-install|install|i|add)$/.test(argv[1] ?? '')
 const offloadOn = !here && !install && process.env.WEEVILS_HEAVY_OFFLOAD !== '0'
-async function idleHelper(): Promise<{ helper: Helpers['helpers'][number]; here: Helpers['here'] } | null> {
+async function idleHelper(ifHot = false): Promise<{ helper: Helpers['helpers'][number]; here: Helpers['here'] } | null> {
   if (!offloadOn || offloadFailed) return null
   try {
-    const h = await api<Helpers>('GET', '/api/jobs/helpers', undefined, 5000)
+    const h = await api<Helpers>('GET', `/api/jobs/helpers${ifHot ? '?ifHot' : ''}`, undefined, 5000)
     const helper = h.helpers.find((x) => x.idle)
     return helper ? { helper, here: h.here } : null
   } catch {
@@ -198,12 +199,11 @@ async function main(): Promise<number> {
   const slots = slotCount()
   const q = status()
   const busy = q.running.length >= slots || q.waiting.length > 0 || (q.running.length > 0 && !hasRoom(room()))
-  if (busy) {
-    const h = await idleHelper()
-    if (h) {
-      const code = await offload(h.helper, h.here.name)
-      if (code !== null) return code
-    }
+  // The main machine's hub says whether this machine is saturated and which machine is idle (null: none, or off).
+  const h = await idleHelper(!busy)
+  if (h && sendAway({ queueBusy: busy, hereHot: !!h.here.hot, helper: true })) {
+    const code = await offload(h.helper, h.here.name)
+    if (code !== null) return code
   }
   let slot
   try {

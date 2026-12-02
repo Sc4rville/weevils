@@ -79,23 +79,39 @@ describe('tips — rules', () => {
   })
 
   it('saturated machine: over 20 % of hot samples, with at least 12 h of data', () => {
-    expect(rules(input({ loads: [load(24 * 60, (k) => k % 3 === 0)] }))).toEqual(['saturated'])
-    expect(rules(input({ loads: [load(24 * 60, (k) => k % 10 === 0)] }))).toEqual([])
+    // The other machine does not answer: nothing takes the work off this one.
+    const alone = (id: string) => snap({ machines: [{ id: 'vps', name: 'vps', online: id === 'vps' }, { id: 'pc', name: 'pc', online: id === 'pc' }] })
+    const vps = (loads: MachineLoad[]) => input({ snap: alone('vps'), loads })
+    expect(rules(vps([load(24 * 60, (k) => k % 3 === 0)]))).toEqual(['saturated'])
+    expect(rules(vps([load(24 * 60, (k) => k % 10 === 0)]))).toEqual([])
     // A fresh install with an hour of samples: no verdict, even fully hot.
-    expect(rules(input({ loads: [load(60, () => true)] }))).toEqual([])
-    expect(rules(input({ loads: [load(MIN_SAMPLES - 1, () => true)] }))).toEqual([])
+    expect(rules(vps([load(60, () => true)]))).toEqual([])
+    expect(rules(vps([load(MIN_SAMPLES - 1, () => true)]))).toEqual([])
     // One 2 h build in the last 12 h: under the share.
-    expect(rules(input({ loads: [load(12 * 60, (k) => k < 120)] }))).toEqual([])
+    expect(rules(vps([load(12 * 60, (k) => k < 120)]))).toEqual([])
     // Low memory counts too; the message gives the real window, not a made-up 24 h.
     const mem: MachineLoad = { machineId: 'pc', name: 'pc', cores: 8, samples: Array.from({ length: 13 * 60 }, (_, k): LoadSample => [NOW - k * 60_000, 0.1, 0.05]) }
-    const [card] = personalTips(input({ loads: [mem] }))
+    const [card] = personalTips(input({ snap: alone('pc'), loads: [mem] }))
     expect(card.id).toBe('saturated:pc')
     expect(card.action).toEqual({ kind: 'boss', text: expect.stringContaining('100% of the time over the last 13 h') })
     expect(card.text).toContain('pc')
     // Same machine a week later: the same card, never shown twice.
-    expect(personalTips(input({ loads: [mem], now: NOW + 7 * 24 * H }))).toEqual([])
+    expect(personalTips(input({ snap: alone('pc'), loads: [mem], now: NOW + 7 * 24 * H }))).toEqual([])
     const later = { ...mem, samples: mem.samples.map(([at, l, f]) => [at + 7 * 24 * H, l, f] as LoadSample) }
-    expect(personalTips(input({ loads: [later], now: NOW + 7 * 24 * H }))[0].id).toBe(card.id)
+    expect(personalTips(input({ snap: alone('pc'), loads: [later], now: NOW + 7 * 24 * H }))[0].id).toBe(card.id)
+  })
+
+  it('a saturated machine whose work the pool takes: no « bigger plan » card', () => {
+    const often = load(24 * 60, (k) => k % 3 === 0)
+    // pc answers, is on and can run Claude: new work already goes there.
+    expect(rules(input({ loads: [often] }))).toEqual([])
+    // pc turned off in Your factory, offline, or signed out of Claude: nothing takes it, the card is back.
+    for (const pc of [{ off: true }, { online: false }, { claude: { installed: true, logged: false } }]) {
+      expect(rules(input({ snap: snap({ machines: [{ id: 'vps', name: 'vps', online: true }, { id: 'pc', name: 'pc', online: true, ...pc }] }), loads: [often] }))).toEqual(['saturated'])
+    }
+    // pc often saturated too: both machines are full, the card stays.
+    const pcOften = { ...load(24 * 60, (k) => k % 2 === 0), machineId: 'pc', name: 'pc' }
+    expect(rules(input({ loads: [often, pcOften] })).filter((r) => r === 'saturated')).toHaveLength(2)
   })
 
   it('saturation ignores samples older than 24 h', () => {

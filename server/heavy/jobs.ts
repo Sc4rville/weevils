@@ -29,6 +29,10 @@ export interface Capacity {
   /** This machine takes jobs from the others (WEEVILS_TAKE_JOBS=0: never). */
   takes: boolean
   idle: boolean
+  /** The machine's HOT signal (server/infra.ts pressure), added by weevilsd: CPU and memory over the last minute. */
+  cpu?: number
+  mem?: number
+  hot?: boolean
 }
 
 export function capacity(env: NodeJS.ProcessEnv = process.env, dir = heavyDir(env)): Capacity {
@@ -458,7 +462,8 @@ export class Hub {
         }
         // A job already sent there and not finished counts as busy, even before its machine's queue shows it.
         const sent = [...this.away.values()].some((a) => a.machine === id && !a.done)
-        return { id, name: this.d.name(id), idle: !!hit.c?.idle && !sent }
+        // A saturated machine takes nothing, whatever its queue says (the HOT signal, server/infra.ts).
+        return { id, name: this.d.name(id), idle: !!hit.c?.idle && !hit.c.hot && !sent }
       }),
     )
   }
@@ -518,10 +523,16 @@ export class Hub {
   }
 }
 
-export function hubRoutes(h: Hub, json: Json, trusted: (req: http.IncomingMessage) => boolean, here: () => { id: string; name: string }): Route[] {
+/** here: this machine, and whether it is saturated now (then weevils-heavy sends its jobs to an idle helper first). */
+export function hubRoutes(h: Hub, json: Json, trusted: (req: http.IncomingMessage) => boolean, here: () => { id: string; name: string; hot?: boolean }): Route[] {
   const guard = (fn: Handler): Handler => (req, res, url, p) => (trusted(req) ? fn(req, res, url, p) : json(res, 403, { error: 'local only' })) // i18n-ignore: machine-to-machine answer
   return [
-    ['GET', /^\/api\/jobs\/helpers$/, guard(async (_q, res) => json(res, 200, { here: here(), helpers: await h.helpers() }))],
+    // ?ifHot: a job whose own queue has room asks only whether this machine is saturated; the others are asked only
+    // then (no round of the machines for every test run of a machine that has room).
+    ['GET', /^\/api\/jobs\/helpers$/, guard(async (_q, res, url) => {
+      const me = here()
+      json(res, 200, { here: me, helpers: url.searchParams.has('ifHot') && !me.hot ? [] : await h.helpers() })
+    })],
     ...(['GET', 'POST'] as const).map((m): Route => [m, /^\/api\/jobs\/at\/([^/]+)\/(.+)$/, guard((req, res, url, [machine, rest]) => h.pass(req, res, decodeURIComponent(machine), rest, url.search))]),
   ]
 }

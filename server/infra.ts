@@ -186,6 +186,8 @@ let prevTicks = new Map<number, number>()
 let prevAt = Date.now()
 let current: Live | null = null
 let minute: Live[] = []
+/** The last minute of measures (4 ticks), for pressure(): kept apart from `minute`, which empties at each flush. */
+let recent: Live[] = []
 let today: InfraPoint[] = []
 let todayKey = ''
 
@@ -312,6 +314,7 @@ export function startInfra() {
   const tick = () => {
     current = measure()
     minute.push(current)
+    recent = [...recent, current].slice(-Math.round(60_000 / TICK))
     const m = Math.floor(current.at / 60_000)
     if (m !== lastMinute) {
       lastMinute = m
@@ -325,6 +328,19 @@ export function startInfra() {
 }
 
 // ---------------------------------------------------------------- ce qu'on montre
+
+/** The HOT signal of the machines pool, one definition for every reader: For you's alert, the placing of a new session
+ *  (server/machine-pick.ts), heavy jobs (server/heavy/cli.ts). Saturated = the critical level of levelOf (CPU at 90 %
+ *  or more, or memory at 92 % or more), averaged over the last minute: one 15-second peak is not a saturated machine. */
+export const isHot = (cpu: number, mem: number) => levelOf(cpu, mem) === 'crit'
+
+/** This machine's pressure now: CPU and memory averaged over the last minute of measures, and whether it is hot. */
+export function pressure(): { cpu: number; mem: number; hot: boolean } {
+  const pts = recent.length ? recent : [current ?? measure()]
+  const cpu = Math.round(pts.reduce((s, l) => s + l.cpu, 0) / pts.length)
+  const mem = Math.round(pts.reduce((s, l) => s + l.mem, 0) / pts.length)
+  return { cpu, mem, hot: isHot(cpu, mem) }
+}
 
 export function brief() {
   const c = current ?? measure()

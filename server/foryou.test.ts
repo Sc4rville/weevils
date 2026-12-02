@@ -12,7 +12,7 @@ import type { Message, Optimizer, Session, Snapshot } from '../shared/api.ts'
 import type { ForYouItem, ForYouKind } from '../shared/foryou.ts'
 import type { UsageInfo } from '../shared/infra.ts'
 import {
-  ForYou, KEEP_MS, LIVE_REACH, MAX_CARDS, MAX_FEED, MAX_ITEMS, MAX_MEDIA, MEDIA_JOIN_MS, OFFLINE_AFTER_MS, REFRESH_MS,
+  ForYou, KEEP_MS, LIVE_REACH, MAX_CARDS, MAX_FEED, MAX_ITEMS, MAX_MEDIA, MEDIA_JOIN_MS, OFFLINE_AFTER_MS, POOL_LINE, REFRESH_MS,
   HEADLINE_MAX, arrange, keepLive, cleanTitle, headline, firstLine, foryouRoutes, lastWords, withoutPaths, type ForYouDeps, type ForYouHost, type MachineState,
   resultTitleLine,
 } from './foryou.ts'
@@ -1020,7 +1020,9 @@ describe('alerts', () => {
     now = T0 + REFRESH_MS + 1
     fy.feed()
     await flush()
-    expect(ids(fy).sort()).toEqual(['alert:auto:bad', 'alert:disk:test', 'alert:machine:test', 'alert:offline:pc'])
+    // The only machine that answers is saturated: every machine is full, said with what happens then.
+    expect(ids(fy).sort()).toEqual(['alert:auto:bad', 'alert:disk:test', 'alert:machines-full', 'alert:offline:pc'])
+    expect(find(fy, 'alert:machines-full')).toMatchObject({ text: 'vps is at full capacity: new sessions still start, tests and builds wait their turn.', open: { page: 'machine' } })
     expect(find(fy, 'alert:offline:pc')).toMatchObject({ text: "I can't reach pc anymore.", open: { page: 'machine' }, at: T0 })
     expect(now - T0).toBeGreaterThanOrEqual(OFFLINE_AFTER_MS)
     states = [{ id: 'test', name: 'vps', level: 'ok', disk: 40 }]
@@ -1030,6 +1032,54 @@ describe('alerts', () => {
     fy.feed()
     await flush()
     expect(fy.feed().items).toEqual([])
+  })
+
+  it('a saturated machine while another takes the new work: no warning, one calm line that is never news', async () => {
+    let states: MachineState[] = [{ id: 'test', name: 'vps', level: 'crit' }, { id: 'pc', name: 'laptop', level: 'ok' }]
+    snap.machines.push({ id: 'pc', name: 'laptop', online: true })
+    const fy = make({ machines: async () => states })
+    fy.feed()
+    await flush()
+    now = T0 + REFRESH_MS + 1
+    fy.feed()
+    await flush()
+    expect(ids(fy)).toEqual([POOL_LINE])
+    expect(find(fy, POOL_LINE)).toMatchObject({ kind: 'insight', tone: 'neutral', text: 'New work goes to laptop while vps is busy.', seen: true })
+    expect(fy.feed().items.some((i) => /out of breath/.test(i.text))).toBe(false)
+    expect(fy.mark(snap).unseen).toBe(0)
+    expect(fy.feed(now, 'fr').items[0].text).toBe('Tant que vps tourne à fond, le nouveau travail part sur laptop.')
+    // laptop full too: one alert for all, with what happens then.
+    states = [{ id: 'test', name: 'vps', level: 'crit' }, { id: 'pc', name: 'laptop', level: 'crit' }]
+    now += REFRESH_MS + 1
+    fy.feed()
+    await flush()
+    now += REFRESH_MS + 1
+    fy.feed()
+    await flush()
+    expect(ids(fy)).toEqual(['alert:machines-full'])
+    expect(find(fy, 'alert:machines-full')!.text).toBe('Every machine is at full capacity (vps and laptop): new sessions go to the least busy one, tests and builds wait their turn.')
+    // Both cool again: nothing.
+    states = [{ id: 'test', name: 'vps', level: 'ok' }, { id: 'pc', name: 'laptop', level: 'warn' }]
+    now += REFRESH_MS + 1
+    fy.feed()
+    await flush()
+    expect(fy.feed().items).toEqual([])
+  })
+
+  it('the other machine cannot take the work (turned off, signed out of Claude): the saturated one is an alert', async () => {
+    const states: MachineState[] = [{ id: 'test', name: 'vps', level: 'crit' }, { id: 'pc', name: 'laptop', level: 'ok' }]
+    for (const pc of [{ off: true }, { claude: { installed: true, logged: false } }]) {
+      snap.machines = [{ id: 'test', name: 'vps', online: true }, { id: 'pc', name: 'laptop', online: true, ...pc }]
+      now = T0
+      const fy = make({ machines: async () => states })
+      fy.feed()
+      await flush()
+      now = T0 + REFRESH_MS + 1
+      fy.feed()
+      await flush()
+      expect(ids(fy)).toEqual(['alert:machines-full'])
+      expect(find(fy, 'alert:machines-full')!.text).toBe('vps is at full capacity: new sessions still start, tests and builds wait their turn.')
+    }
   })
 
   it('seen and dismissed are kept by id, across a restart, while the cause lasts', async () => {

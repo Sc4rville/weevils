@@ -70,6 +70,8 @@ export interface ThreadsOptions {
   /** The projects present here, and the accounts signed in here (engines.json). */
   projects: () => string[]
   sources: () => EngineSource[]
+  /** This machine is saturated now (the HOT signal), said in its engines.json. */
+  hot?: () => boolean
   /** This machine starts an instruction (start.ts, bound to weevilsd). */
   start: (ins: Instruction) => Promise<StartResult>
   /** A message for the turn running here: given to the provider session, which takes it into the turn. */
@@ -188,7 +190,7 @@ export class Threads {
 
   /** This machine's engines.json, written to the hub. */
   async publish() {
-    const j = await machineEngines(this.o.machine, this.o.projects(), this.o.sources(), this.now())
+    const j = await machineEngines(this.o.machine, this.o.projects(), this.o.sources(), this.now(), this.o.hot?.())
     if (await this.o.sync.serial(() => publishEngines(this.o.sync.git, j))) {
       this.published = this.now()
       // The dispatcher knows its own machine from what it just wrote, not from a copy read back later: right after a

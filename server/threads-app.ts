@@ -17,6 +17,7 @@ import { MAIN, accounts } from './claude-accounts.ts'
 import { reposUnder } from './connector/tools.ts'
 import type { Weevils } from './core.ts'
 import { claudeHaiku, relay as codexSmall } from './fast.ts'
+import { pressure } from './infra.ts'
 import { providerStatus } from './provider.ts'
 import { codexQuota, claudeQuota } from './usage.ts'
 import type { Instruction } from './weevbook/dispatcher.ts'
@@ -132,6 +133,7 @@ export function startThreads(o: ThreadsAppOptions): ThreadsApp {
     inboxFile: path.join(o.dataDir, 'threads-inbox.jsonl'),
     projects: () => repos().map((r) => slugify(r)).filter(Boolean),
     sources,
+    hot: () => pressure().hot,
     start,
     deliver: async (session, text) => void (await w.send(session, text)),
     peers,

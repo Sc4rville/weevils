@@ -34,6 +34,8 @@ let repo: string
 let pc: { url: string; close: () => void }
 let main: { url: string; close: () => void }
 let takes = true
+/** The main machine's HOT signal, as its hub says it to weevils-heavy. */
+let vpsHot = false
 const free: Capacity = { cores: 8, load: 0.2, memMb: 9000, running: 0, waiting: 0, takes: true, idle: true }
 
 beforeAll(async () => {
@@ -61,7 +63,7 @@ beforeAll(async () => {
     share: () => true,
     off: () => [],
   })
-  main = await serve(hubRoutes(hub, json, () => true, () => ({ id: 'vps-id', name: 'the VPS' })) as Route[])
+  main = await serve(hubRoutes(hub, json, () => true, () => ({ id: 'vps-id', name: 'the VPS', hot: vpsHot })) as Route[])
 })
 afterAll(() => {
   pc?.close()
@@ -69,11 +71,11 @@ afterAll(() => {
   fs.rmSync(root, { recursive: true, force: true })
 })
 
-/** weevils-heavy, as a session runs it, with this machine's only slot taken by `holder`. */
-function cli(holder: number, home: string, argv = ['sh', 'job.sh']) {
+/** weevils-heavy, as a session runs it, with this machine's only slot taken by `holder` (null: the slot is free). */
+function cli(holder: number | null, home: string, argv = ['sh', 'job.sh']) {
   const q = path.join(home, 'queue')
   fs.mkdirSync(q, { recursive: true })
-  fs.writeFileSync(path.join(q, '00000000000001-1-held.json'), JSON.stringify({ pid: holder, at: 1, cmd: 'npm run check', cwd: '/elsewhere', state: 'running' }))
+  if (holder !== null) fs.writeFileSync(path.join(q, '00000000000001-1-held.json'), JSON.stringify({ pid: holder, at: 1, cmd: 'npm run check', cwd: '/elsewhere', state: 'running' }))
   return new Promise<{ code: number; out: string; err: string }>((resolve) => {
     const p = spawn(process.execPath, ['--no-warnings', path.join(import.meta.dirname, 'cli.ts'), '--', ...argv], {
       cwd: path.join(repo, 'pkg'),
@@ -138,6 +140,24 @@ describe('heavy jobs on another machine', () => {
     expect(r.code).toBe(127)
   }, 60_000)
 
+  it('a saturated machine sends its job to the idle one even with its own slot free (2026-12-02)', async () => {
+    vpsHot = true
+    try {
+      const r = await cli(null, path.join(root, 'vps-home-hot'))
+      expect(r.err).toContain('runs on the PC')
+      expect(r.err).toContain('finished on the PC: exit 3')
+      expect(r.code).toBe(3)
+    } finally {
+      vpsHot = false
+      fs.rmSync(path.join(repo, 'out'), { recursive: true, force: true })
+    }
+    // Not saturated, slot free: it runs here, in its turn, nothing sent away.
+    const here = await cli(null, path.join(root, 'vps-home-cool'))
+    expect(here.err).not.toContain('runs on the PC')
+    expect(here.code).toBe(3)
+    fs.rmSync(path.join(repo, 'out'), { recursive: true, force: true })
+  }, 60_000)
+
   it('calls a machine idle only with nothing heavy of its own and a low load', () => {
     expect(isIdle({ ...free })).toBe(true)
     expect(isIdle({ ...free, running: 1 })).toBe(false)
@@ -161,6 +181,18 @@ describe('heavy jobs on another machine', () => {
 })
 
 describe('the hub', () => {
+  it('never calls a saturated machine idle, whatever its queue says', async () => {
+    let cap: Capacity = { ...free }
+    const hub = new Hub({
+      remotes: () => [{ id: 'pc', url: 'http://pc', online: true, machineId: () => 'pc-id', headers: () => ({}) }],
+      name: () => 'the PC', share: () => true, off: () => [],
+      fetch: (async () => new Response(JSON.stringify(cap))) as unknown as typeof fetch,
+    })
+    expect(await hub.helpers(1)).toEqual([{ id: 'pc-id', name: 'the PC', idle: true }])
+    cap = { ...free, hot: true, cpu: 97, mem: 50 }
+    expect(await hub.helpers(10_000)).toEqual([{ id: 'pc-id', name: 'the PC', idle: false }])
+  })
+
   it('passes only the job protocol to the other machine', async () => {
     const calls: string[] = []
     const hub = new Hub({

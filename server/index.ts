@@ -49,11 +49,11 @@ import { appWriteAllowed, browserSafe, clientAddress, configureLocalAuth, flagOn
 import { startMailBridge } from './mailbridge.ts'
 import { resetAuthors, setExtraAuthors, threadAuthor } from './authors.ts'
 import { explain, grepRepo, readExplain } from './explain.ts'
-import { brief, detail as infraDetail, listDir, machineInput, readAny, startInfra } from './infra.ts'
+import { brief, detail as infraDetail, listDir, machineInput, pressure, readAny, startInfra } from './infra.ts'
 import { DownloadMirror, downloadsText, fetchText, localList as downloadsLocal, sendLocal as sendDownload } from './downloads.ts'
 import { jailedAllowed, jailedPeer, ownPeer, sameUserPeer } from './jail-peer.ts'
 import { answer as machineClaude } from './machine-claude.ts'
-import { Hub, hubRoutes, Runner, runnerRoutes } from './heavy/jobs.ts'
+import { capacity, Hub, hubRoutes, Runner, runnerRoutes } from './heavy/jobs.ts'
 import { runHere, runText, runWait } from './run-on.ts'
 import { installShims } from './heavy/shims.ts'
 import { setSessionShims } from './mux.ts'
@@ -97,6 +97,7 @@ import { MISC } from './projects.ts'
 import { pageLink } from '../shared/pages.ts'
 import type { MachineLoad } from '../shared/tips.ts'
 import { Bring, realGit } from './bring.ts'
+import { cloneHere, CloneError } from './repo-clone.ts'
 import { HubSync, checkpointHook } from './weevbook/hub.ts'
 import { startWeevbookWriter } from './weevbook/writer.ts'
 import { startFirstBackfill } from './weevbook/backfill.ts'
@@ -849,8 +850,9 @@ type Handler = (req: http.IncomingMessage, res: http.ServerResponse, url: URL, p
 const think = new ThinkStore(path.join(DATA_DIR, 'think.json'))
 let thinkLayoutBusy = false
 const routes: [string, RegExp, Handler][] = [
-  ...runnerRoutes(runner, json, jobsTrusted),
-  ...(ORCHESTRATOR ? hubRoutes(hub, json, jobsTrusted, () => ({ id: MACHINE.id, name: w.snapshot().machines[0]?.name ?? MACHINE.id })) : []),
+  // Capacity carries this machine's HOT signal (server/infra.ts pressure): the pool never picks a saturated machine.
+  ...runnerRoutes(runner, json, jobsTrusted, process.env, () => ({ ...capacity(), ...pressure() })),
+  ...(ORCHESTRATOR ? hubRoutes(hub, json, jobsTrusted, () => ({ id: MACHINE.id, name: w.snapshot().machines[0]?.name ?? MACHINE.id, hot: pressure().hot })) : []),
   ['POST', /^\/api\/think\/organise$/, async (req,res) => {
     const body=await readBody(req); const board=think.read();
     if(thinkLayoutBusy)return json(res,429,{error:'think_layout_busy'});
@@ -1377,6 +1379,17 @@ const routes: [string, RegExp, Handler][] = [
   // « weevils run --on <machine> -- <command> » (server/run-on.ts): one command on any connected machine, no session.
   // /api/run/local is this machine's own half, for the main machine through the tunnel (its token); never a jailed
   // process, never a browser.
+  // The pool (server/machine-pick.ts): the main machine asks this one to bring a repo it does not hold yet, so a new
+  // session starts here rather than on a saturated machine (server/repo-clone.ts). Over the link only, never a jail.
+  ['POST', /^\/api\/repos\/clone$/, async (req, res) => {
+    if (!isLocal(req) || jailedPeer(req.socket)) return json(res, 403, { error: tr(S).localOnly })
+    const b = await readBody(req).catch(() => ({}))
+    try {
+      json(res, 200, await cloneHere(String(b?.origin ?? ''), String(b?.repo ?? ''), { projectsDir: PROJECTS_DIR, roots: PROJECT_ROOTS }))
+    } catch (e) {
+      json(res, e instanceof CloneError ? e.status : 500, { error: (e as Error).message })
+    }
+  }],
   ['POST', /^\/api\/run\/local$/, async (req, res) => {
     if (!isLocal(req) || jailedPeer(req.socket)) return json(res, 403, { error: tr(S).localOnly })
     const b = await readBody(req).catch(() => ({}))

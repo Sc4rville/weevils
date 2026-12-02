@@ -101,12 +101,14 @@ First matching row wins. `E` is the engine of the thread's last leg.
 | `back` | Not a retry; `E`'s provider is not the thread's first; the thread finished at least **2** turns since it last changed provider; an engine of the first provider is alive, has the project, and its account is under **50 %** on both windows. | the engine of the first provider's last leg; else the same account; else the most room | 1 or 2 if that provider's session exists (same machine, other machine), else 3 |
 | `stay` | `E` is alive, signed in, and its account is under **97 %**. | `E` | 1 |
 | `account` | `E`'s machine is alive; another account of the same provider is signed in there, under **85 %**. | that account on the same machine; several: the one with the most room | 1 |
-| `machine` | Another machine is alive, has the project (or can clone it), has an account of the same provider under **85 %**, and the thread's last checkpoint is not `kind: none`. | several: `E`'s account first, then the most room | 2 |
+| `machine` | Another machine is alive, has the project (or can clone it), has an account of the same provider under **85 %**, and the thread's last checkpoint is not `kind: none`. | several: `E`'s account first, then a machine that is not saturated, then the most room | 2 |
 | `provider` | An engine of another provider is alive, on a machine that has the project, under **85 %**. | `E`'s machine first, then the most room | 3; 1 or 2 when the thread already has a session of that provider (on that machine, on another) |
 | `hold` | None of the above. | none | — |
-| `new` | The thread has no leg yet. | The rows above without `E`: machines that have the project; the install's preferred provider first; the account with the most room. | 0, or 3 when the thread already has messages |
+| `new` | The thread has no leg yet. | The rows above without `E`: machines that have the project; the install's preferred provider first, then a machine that is not saturated; the account with the most room. | 0, or 3 when the thread already has messages |
 
-Ties are broken by engine id in alphabetical order, so the answer never depends on timing. `back` is checked before
+A saturated machine (engines.json `hot`, the HOT signal of `server/infra.ts`) is a sort key in `new` and `machine`,
+never a filter: it takes a turn only when no machine that is not saturated can (the machines are one pool,
+`server/machine-pick.ts`). Ties are broken by engine id in alphabetical order, so the answer never depends on timing. `back` is checked before
 `stay`: it is the only row that leaves an engine that works, and only between turns. With `kind: none` (the code
 cannot travel), every row keeps to `E`'s machine. `dispatch.ts` implements this table as `decide`, a pure function.
 

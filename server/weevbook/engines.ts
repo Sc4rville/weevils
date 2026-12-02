@@ -24,6 +24,8 @@ export interface EnginesJson {
   engines: { engine: string; signedIn: boolean }[]
   /** Per account (`<provider>:<account>`): the figures read on this machine. */
   quotas: Record<string, { readAt: string; fiveHour: { used: number; resetsAt: string | null }; week: { used: number; resetsAt: string | null } }>
+  /** The machine is saturated now (the HOT signal, server/infra.ts); absent from an older weevils. */
+  hot?: boolean
 }
 
 /** One account of a provider on this machine, as weevilsd knows it. */
@@ -63,7 +65,7 @@ export function quotaFrom(q: QuotaInfo | null | undefined, now: number): Quota |
 
 /** This machine's engines.json, now. An account whose quota cannot be read has none in the file: the dispatcher reads
  *  no room on it until it can. */
-export async function machineEngines(machine: string, projects: readonly string[], sources: readonly EngineSource[], now: number): Promise<EnginesJson> {
+export async function machineEngines(machine: string, projects: readonly string[], sources: readonly EngineSource[], now: number, hot?: boolean): Promise<EnginesJson> {
   const m = machinePart(machine)
   const engines: EnginesJson['engines'] = []
   const quotas: EnginesJson['quotas'] = {}
@@ -76,7 +78,7 @@ export async function machineEngines(machine: string, projects: readonly string[
     const q = quotaFrom(await s.quota().catch(() => null), now)
     if (q) quotas[`${s.provider}:${s.account}`] = { readAt: iso(q.readAt)!, fiveHour: { used: q.fiveHour.used, resetsAt: iso(q.fiveHour.resetsAt) }, week: { used: q.week.used, resetsAt: iso(q.week.resetsAt) } }
   }
-  return { v: 1, machine: m, seen: new Date(now).toISOString(), projects: [...projects].sort(), engines: engines.sort((a, b) => (a.engine < b.engine ? -1 : 1)), quotas }
+  return { v: 1, machine: m, seen: new Date(now).toISOString(), projects: [...projects].sort(), engines: engines.sort((a, b) => (a.engine < b.engine ? -1 : 1)), quotas, ...(hot !== undefined ? { hot } : {}) }
 }
 
 export function parseEngines(text: string): EnginesJson | null {
@@ -97,7 +99,7 @@ export function factsOf(j: EnginesJson): { facts: Omit<MachineFacts, 'seen' | 'a
     if (!Number.isFinite(readAt)) continue
     quotas[acc] = { readAt, fiveHour: { used: Number(q.fiveHour?.used) || 0, resetsAt: ms(q.fiveHour?.resetsAt ?? null) }, week: { used: Number(q.week?.used) || 0, resetsAt: ms(q.week?.resetsAt ?? null) } }
   }
-  return { facts: { machine: j.machine, projects: j.projects, engines: j.engines.filter((e) => typeof e?.engine === 'string').map((e) => ({ engine: e.engine, signedIn: e.signedIn === true })) }, quotas, seen: Date.parse(j.seen) }
+  return { facts: { machine: j.machine, projects: j.projects, engines: j.engines.filter((e) => typeof e?.engine === 'string').map((e) => ({ engine: e.engine, signedIn: e.signedIn === true })), ...(typeof j.hot === 'boolean' ? { hot: j.hot } : {}) }, quotas, seen: Date.parse(j.seen) }
 }
 
 const ENV = { GIT_AUTHOR_NAME: 'weevils', GIT_AUTHOR_EMAIL: 'weevils@weevbook.invalid', GIT_COMMITTER_NAME: 'weevils', GIT_COMMITTER_EMAIL: 'weevils@weevbook.invalid' }

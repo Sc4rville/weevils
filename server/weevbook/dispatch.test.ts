@@ -62,6 +62,16 @@ describe('one test per row of the decision table', () => {
     // Only the laptop has the project: the server's accounts are not candidates.
     expect(decide(input({ ledger: [], table: table({ quotas, server: { projects: [] } }), thread: t })).engine).toBe('claude:a3f9c1@laptop')
   })
+  it('new: within the preferred provider, a machine that is not saturated first (the machines are one pool)', () => {
+    const t = { last: null, first: null, sessions: {}, doneHere: 0 }
+    const quotas = { 'claude:a3f9c1': q(30, 20), 'claude:7b20d4': q(12, 20) }
+    // The server has the most room but says it is saturated: the laptop takes the new thread.
+    expect(decide(input({ ledger: [], table: table({ quotas, server: { hot: true } }), thread: t }))).toMatchObject({ rule: 'new', engine: 'claude:a3f9c1@laptop', reason: 'shop-app is on laptop; claude a3f9c1 is at 30 % of its 5-hour window' })
+    // The provider the install prefers still comes first: a cool machine never turns a Claude install to Codex.
+    expect(decide(input({ ledger: [], table: table({ quotas, laptop: { hot: true } }), preferred: 'codex', thread: t })).engine).toBe('codex:c81d2e@laptop')
+    // Every machine saturated: a sort key, never a filter; it still starts, and says so.
+    expect(decide(input({ ledger: [], table: table({ quotas, laptop: { hot: true }, server: { hot: true } }), thread: t }))).toMatchObject({ engine: 'claude:7b20d4@server', reason: 'shop-app is on server (saturated, nothing else can take it); claude 7b20d4 is at 12 % of its 5-hour window' })
+  })
   it('new: a thread that came from a chat starts on rung 3, and its engine rereads it (20 points)', () => {
     const d = decide(input({ ledger: [], table: table({ quotas: { 'claude:a3f9c1': q(30, 20) } }), thread: { last: null, first: null, sessions: {}, history: true } }))
     expect(d).toMatchObject({ rule: 'new', rung: 3, reserve: { points: 20 } })
@@ -111,6 +121,14 @@ describe('one test per row of the decision table', () => {
     const bare = table({ laptop: { seen: NOW - ALIVE_FOR - 1 }, server: { projects: [] }, quotas: { 'claude:a3f9c1': q(41, 41) } })
     expect(decide(input({ ledger: [], table: bare })).rule).toBe('machine')
     expect(decide(input({ ledger: [], table: bare, thread: { cloneable: false } })).rule).toBe('hold')
+  })
+  it('machine: among the other accounts, a machine that is not saturated before one that is', () => {
+    const three = (serverHot: boolean): Table => {
+      const base = table({ laptop: { seen: NOW - ALIVE_FOR - 1 }, server: { hot: serverHot }, quotas: { 'claude:a3f9c1': q(100, 41), 'claude:7b20d4': q(5, 5), 'claude:e91f55': q(50, 20) } })
+      return { ...base, machines: [...base.machines, machine('box', [['claude:e91f55@box', true]], { seen: NOW - 6_000 })] }
+    }
+    expect(decide(input({ ledger: [], table: three(false) }))).toMatchObject({ rule: 'machine', engine: 'claude:7b20d4@server' })
+    expect(decide(input({ ledger: [], table: three(true) }))).toMatchObject({ rule: 'machine', engine: 'claude:e91f55@box' })
   })
   it('machine: never when the last checkpoint is kind none (the code cannot travel)', () => {
     const silent = table({ laptop: { seen: NOW - ALIVE_FOR - 1 }, quotas: { 'claude:a3f9c1': q(41, 41) } })

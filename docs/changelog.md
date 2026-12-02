@@ -18,6 +18,23 @@ A short summary of what changed after the first working version.
 - Request titles, reports and new requests are written in the language the person's app shows, not the
   installation's; titles written in another language are written again, twenty every 30 s.
 
+### A saturated machine no longer gets new work while another one is free
+- One signal says a machine is saturated (CPU at 90 % or more, or memory at 92 % or more, over the last minute;
+  `server/infra.ts`), and every placement reads it: a new session nobody placed (`weevils new`, `weevils do`, the
+  app, the mail bridge) never goes to a saturated machine while another connected machine can run it
+  (`server/machine-pick.ts`); only when every machine is saturated does it go to the least busy of them.
+- A free machine without the project clones it first from its origin (`server/repo-clone.ts`, a partial clone) rather
+  than leaving the session to the busy one that holds it; a clone that fails or takes over 150 s leaves nothing behind
+  and the next machine is tried.
+- Tests and builds (`weevils-heavy`) of a saturated machine run on an idle machine of the user's even when a slot is
+  free here; a saturated machine takes no one else's job. New threads from the connector prefer a machine that is not
+  saturated.
+- For you no longer warns « … is out of breath » while the pool absorbs the load: one calm line says where new work
+  goes, never counted as news. Only when every machine is full does an alert say so, with what happens: new sessions
+  go to the least busy, tests and builds wait their turn. The « bigger plan » tip is not shown while another machine
+  takes the work.
+- A running session is never moved: only new work is placed.
+
 ## 2026-12-01
 
 ### Paste one line, land on « Welcome to weevils »

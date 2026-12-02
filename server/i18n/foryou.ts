@@ -3,6 +3,9 @@
 // tap or a reply. The curator's prompts (generated items) will live here too.
 import { defineMessages } from '../i18n.ts'
 
+const frList = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} et ${xs[xs.length - 1]}` : xs[0] ?? '')
+const enList = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}` : xs[0] ?? '')
+
 export default defineMessages({
   fr: {
     intentAmbiguous: 'Plusieurs travaux correspondent. Ouvre la conversation concernée pour préciser lequel, sans relancer la demande.',
@@ -41,7 +44,13 @@ export default defineMessages({
     window_session: 'fenêtre de 5 h',
     window_week: 'semaine',
     window_model: (label: string) => `semaine ${label}`,
-    saturated: (machine: string) => `${machine} est à bout de souffle, j’évite de lui en rajouter.`,
+    // The machines pool (server/machine-pick.ts): a saturated machine is a calm line while another takes the new work;
+    // an alert only when every machine is full, saying what happens then.
+    poolAbsorbs: (cool: string[], hot: string[]) => `Tant que ${frList(hot)} ${hot.length > 1 ? 'tournent' : 'tourne'} à fond, le nouveau travail part sur ${frList(cool)}.`,
+    allBusy: (names: string[]) =>
+      names.length > 1
+        ? `Toutes les machines tournent à fond (${frList(names)}) : les nouvelles sessions vont sur la moins chargée, les tests et les builds attendent leur tour.`
+        : `${names[0]} tourne à fond : les nouvelles sessions démarrent quand même, les tests et les builds attendent leur tour.`,
     diskFull: (machine: string, percent: number) => `Le disque de ${machine} est plein à ${percent} %, faudrait faire un peu de ménage.`,
     offline: (machine: string) => `Je n’arrive plus à joindre ${machine}.`,
     autoFailed: (title: string, note: string) => `L’automatisation « ${title} » s’est plantée${note ? ` (${note})` : ''}. On retente ou on laisse tomber ?`,
@@ -116,7 +125,11 @@ export default defineMessages({
     window_session: '5 h window',
     window_week: 'week',
     window_model: (label: string) => `${label} week`,
-    saturated: (machine: string) => `${machine} is out of breath, I'm not piling more on it.`,
+    poolAbsorbs: (cool: string[], hot: string[]) => `New work goes to ${enList(cool)} while ${enList(hot)} ${hot.length > 1 ? 'are' : 'is'} busy.`,
+    allBusy: (names: string[]) =>
+      names.length > 1
+        ? `Every machine is at full capacity (${enList(names)}): new sessions go to the least busy one, tests and builds wait their turn.`
+        : `${names[0]} is at full capacity: new sessions still start, tests and builds wait their turn.`,
     diskFull: (machine: string, percent: number) => `${machine}'s disk is ${percent}% full, time for a little cleanup.`,
     offline: (machine: string) => `I can't reach ${machine} anymore.`,
     autoFailed: (title: string, note: string) => `The automation "${title}" crashed${note ? ` (${note})` : ''}. Retry or drop it?`,

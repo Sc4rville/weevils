@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { ApiError } from '../../src/api.ts'
 import type { SideTalkView } from '../../shared/api.ts'
-import { mergeTalks, talkTitle, type Talk } from './side-talk-data.ts'
+import { mergeTalks, persist, talkTitle, type Talk } from './side-talk-data.ts'
 
 const talk = (o: Partial<Talk>): Talk => ({ id: 'x', turns: [], at: 1, open: true, ...o })
 const none = { shown: {}, drafts: [], pending: {}, gone: [], owner: null, seen: {} }
@@ -59,5 +60,19 @@ describe('a side talk\'s « about »', () => {
     expect(aboutWords('Remaking the requests page')).toBe('remaking the requests page')
     expect(aboutWords('GitHub sign-in')).toBe('GitHub sign-in')
     expect(aboutWords('landing page speed')).toBe('landing page speed')
+  })
+})
+
+describe('a side talk message on its way', () => {
+  it('is tried again while the server cannot be reached (a restart), and given up at once on a refusal no try changes', async () => {
+    let n = 0
+    await expect(persist(async () => { if (++n < 3) throw new TypeError('Failed to fetch'); return 'ok' }, [0, 0, 0])).resolves.toBe('ok')
+    expect(n).toBe(3)
+    n = 0
+    await expect(persist(async () => { n++; throw new ApiError(502, 'Bad Gateway') }, [0, 0])).rejects.toThrow('Bad Gateway')
+    expect(n).toBe(3)
+    n = 0
+    await expect(persist(async () => { n++; throw new ApiError(401, 'signed out') }, [0, 0])).rejects.toThrow('signed out')
+    expect(n).toBe(1)
   })
 })

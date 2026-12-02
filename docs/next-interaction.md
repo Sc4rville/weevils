@@ -386,8 +386,8 @@ indicators: a reaction is an indicator, passive, it never asks you anything unle
   reads idle as soon as Claude Code writes its « interrupted » line (no Stop hook comes after an Escape: it used to
   stay « working » up to 10 min); weevboss's stop ends every turn still running (two can overlap), ends a turn that was
   being prepared as soon as it starts, and weevboss starts no turn of its own for a minute after (your next message
-  still goes at once); a side talk waits only while your message is its last word, so a message lost on the way (a
-  restart) ends in « no answer » without a working sign left behind, and a stop tap clears it if nothing ran.
+  still goes at once); a side talk waits only while your message is its last word, and a stop tap clears it if
+  nothing ran (since the same day a message is no longer lost on the way: « A side talk is weevboss in parallel »).
 - **A reply says which message it answers** (2026-12-02, WhatsApp's reply quote): when a reply of weevboss's answers a
   message of yours the order of the thread does not show (others of yours came in between, a reply to another message
   came in between, or it is a follow-up landing later), it carries the first words of that message, muted, after a
@@ -444,6 +444,11 @@ indicators: a reaction is an indicator, passive, it never asks you anything unle
   that runs no side talks (an older server) offers none rather than one that fails. The explain bar keeps its quick
   model. Measured on the live view (2026-11-30, Opus, high effort): 12 to 20 s and about $0.40 to $0.60 a message,
   the shared view read from the cache, most of the price being the message's own context and its lookups.
+  **No message of yours is ever dropped** (2026-12-02): one the server cannot take yet (a restart, a network blip)
+  is tried again, about three minutes long, under its own id so it is kept once however many tries reach it (and the
+  page does not reload itself for a new build meanwhile); one said while an answer is being written waits, and the
+  next turn answers it with any others waiting; an answer cut by a restart starts again a few seconds after it, told
+  to check what it already did (cut a second time, the talk says « no answer »). Weevboss's talks and a session's alike.
 - **A side talk beside a session** (2026-12-01, server/session-talks.ts): the same talks, panes, box, « about … » and
   close, beside any Claude Code or Codex conversation. Its entry sits in the session's head, inline before the model
   line: the speech bubble with a « + » (no row of its own); its shrunk talks are strokes down the session thread's

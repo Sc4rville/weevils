@@ -3606,17 +3606,17 @@ export class Weevils {
   }
 
   /** A message to a side talk, or its closing: weevboss's, this machine's session talks, or the machine that runs it. */
-  async sideTalkAct(id: string, what: 'say' | 'close' | 'stop', text: string): Promise<void> {
+  async sideTalkAct(id: string, what: 'say' | 'close' | 'stop', text: string, key?: string): Promise<void> {
     const local = this.sideTalks?.get(id) ? this.sideTalks : this.sessionTalks.get(id) ? this.sessionTalks : null
     if (local) {
-      if (what === 'say') local.say(id, text)
+      if (what === 'say') local.say(id, text, key)
       else if (what === 'stop') local.stop(id)
       else void local.close(id)
       return
     }
     const remote = this.remotes.find((r) => r.online && r.snap?.sessionTalks?.some((x) => x.id === id))
     if (!remote) throw new Error('no such side talk') // i18n-ignore
-    await remote.call('POST', `/api/side-talks/${encodeURIComponent(id)}/${what}`, what === 'say' ? { text } : {})
+    await remote.call('POST', `/api/side-talks/${encodeURIComponent(id)}/${what}`, what === 'say' ? { text, ...(key ? { key } : {}) } : {})
   }
 
   /** One answer of a session's side talk: a fork of that session's agent, read-only, in its own folder, nothing kept

@@ -242,7 +242,7 @@ export const api = {
   explain: (body: ExplainRequest) => call<ExplainReply>('POST', '/api/explain', body),
   /** Side talks (server/side-talks.ts): weevboss again, beside its main thread. */
   sideTalkNew: (body: { quote?: string; where?: string; session?: string }) => call<{ id: string }>('POST', '/api/side-talks', body),
-  sideTalkSay: (id: string, text: string, files?: { name: string; type: string; data: string }[]) => call<{ ok: true }>('POST', `/api/side-talks/${encodeURIComponent(id)}/say`, { text, ...(files?.length ? { files } : {}) }),
+  sideTalkSay: (id: string, text: string, files?: { name: string; type: string; data: string }[], key?: string) => call<{ ok: true }>('POST', `/api/side-talks/${encodeURIComponent(id)}/say`, { text, ...(files?.length ? { files } : {}), ...(key ? { key } : {}) }),
   sideTalkClose: (id: string) => call<{ ok: true }>('POST', `/api/side-talks/${encodeURIComponent(id)}/close`, {}),
   /** Stops the answer under way in a side talk (its process ends; its words so far stay, marked stopped). */
   sideTalkStop: (id: string) => call<{ ok: true }>('POST', `/api/side-talks/${encodeURIComponent(id)}/stop`, {}),

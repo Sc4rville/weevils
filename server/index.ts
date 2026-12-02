@@ -1487,7 +1487,9 @@ const routes: [string, RegExp, Handler][] = [
     try {
       // Photos and files ride along the way they do to the main thread (saved in the inbox, their paths in the text).
       const files = what === 'say' && Array.isArray(b.files) ? b.files.filter((f: any) => typeof f?.data === 'string').map((f: any) => ({ name: String(f.name ?? ''), type: String(f.type ?? ''), data: String(f.data) })) : []
-      await w.sideTalkAct(tid, what as 'say' | 'close' | 'stop', what === 'say' ? w.withInbox(String(b.text ?? ''), files) : '')
+      // key: the device's id for the message, so a retry across a restart is kept once (server/side-talks.ts say).
+      const key = what === 'say' && typeof b.key === 'string' && b.key ? b.key : undefined
+      await w.sideTalkAct(tid, what as 'say' | 'close' | 'stop', what === 'say' ? w.withInbox(String(b.text ?? ''), files) : '', key)
       json(res, 200, { ok: true })
     } catch (e) {
       json(res, 409, { error: (e as Error).message })

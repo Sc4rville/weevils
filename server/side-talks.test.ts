@@ -14,7 +14,6 @@ describe('side talks: weevboss again, beside its main thread', () => {
     const t = talks.create({ quote: '2 décisions t’attendent dans For you' })
     talks.say(t.id, 'c koi')
     expect(talks.view()[0]).toMatchObject({ working: true })
-    expect(() => talks.say(t.id, 'encore')).toThrow(/still answering/)
     await tick()
     expect(talks.view()[0].turns.map((x) => x.text)).toEqual(['c koi', 'Deux décisions : la clé Spaceship et le domaine.'])
     expect(talks.get(t.id)!.turns[1].cost).toBe(0.04)
@@ -72,17 +71,64 @@ describe('side talks: weevboss again, beside its main thread', () => {
     expect(talks.live()).toMatch(/« on prend Spaceship », closed \d\d:\d\d UTC: Clé Spaceship choisie\./)
   })
 
-  it('a talk nobody wrote in leaves nothing behind; an answer lost to a restart says so', async () => {
-    const d = dir()
+  it('a talk nobody wrote in leaves nothing behind', async () => {
     const fold = vi.fn(async () => null)
-    const a = new SideTalks(d, { fork: () => new Promise(() => {}), fold, record: () => {}, changed: () => {} })
+    const a = new SideTalks(dir(), { fork: () => new Promise(() => {}), fold, record: () => {}, changed: () => {} })
     await a.close(a.create({}).id)
     expect(fold).not.toHaveBeenCalled()
+  })
+
+  it('a message is never dropped: a restart answers it again, once; a second restart says « no answer »', async () => {
+    const d = dir()
+    const a = new SideTalks(d, { fork: () => new Promise(() => {}), fold: async () => null, record: () => {}, changed: () => {} })
     const t = a.create({})
     a.say(t.id, 'hello')
-    const b = new SideTalks(d, { fork: async () => ({ text: '' }), fold, record: () => {}, changed: () => {} })
-    expect(b.view()[0].turns.at(-1)).toMatchObject({ who: 'boss', kind: 'failed' })
-    expect(b.view()[0].working).toBeUndefined()
+    const briefs: string[] = []
+    const b = new SideTalks(d, { fork: (_t, brief) => { briefs.push(brief); return new Promise(() => {}) }, fold: async () => null, record: () => {}, changed: () => {}, resumeAfter: 0 })
+    // Still waiting on its answer, never « no answer ».
+    expect(b.view()[0].turns.map((x) => x.kind ?? x.text)).toEqual(['hello'])
+    expect(b.view()[0].working).toBe(true)
+    await new Promise((r) => setTimeout(r, 5))
+    expect(briefs).toHaveLength(1)
+    expect(briefs[0]).toMatch(/The person, now: hello\n\n\(Your answer to this was cut off by a restart/)
+    // Cut again: now it says so.
+    const c = new SideTalks(d, { fork: async () => ({ text: 'x' }), fold: async () => null, record: () => {}, changed: () => {}, resumeAfter: 0 })
+    expect(c.view()[0].turns.at(-1)).toMatchObject({ who: 'boss', kind: 'failed' })
+    expect(c.view()[0].working).toBeUndefined()
+  })
+
+  it('a message said while an answer is written waits, and the next turn answers it', async () => {
+    const briefs: string[] = []
+    const done: ((a: { text: string }) => void)[] = []
+    const talks = new SideTalks(dir(), { fork: (_t, b) => { briefs.push(b); return new Promise((r) => done.push(r)) }, fold: async () => null, record: () => {}, changed: () => {} })
+    const t = talks.create({})
+    talks.say(t.id, 'one')
+    talks.say(t.id, 'two')
+    talks.say(t.id, 'three')
+    expect(briefs).toHaveLength(1)
+    done[0]({ text: 'answer one' })
+    await tick()
+    expect(briefs).toHaveLength(2)
+    expect(briefs[1]).toContain('the person: one\nyou: answer one')
+    expect(briefs[1].endsWith('The person, now: two\n\nthree')).toBe(true)
+    done[1]({ text: 'answer two and three' })
+    await tick()
+    expect(talks.view()[0].working).toBeUndefined()
+    expect(briefs).toHaveLength(2)
+  })
+
+  it('the same message sent twice (a retry) is kept once; a stop drops what waited', async () => {
+    const fork = vi.fn(() => new Promise<{ text: string }>(() => {}))
+    const talks = new SideTalks(dir(), { fork, fold: async () => null, record: () => {}, changed: () => {} })
+    const t = talks.create({})
+    talks.say(t.id, 'hello', 'k1')
+    talks.say(t.id, 'hello', 'k1')
+    expect(talks.view()[0].turns).toHaveLength(1)
+    talks.say(t.id, 'and this', 'k2')
+    talks.stop(t.id)
+    expect(fork).toHaveBeenCalledTimes(1)
+    expect(talks.view()[0].turns.map((x) => x.kind ?? x.text)).toEqual(['hello', 'and this', 'stopped'])
+    expect(talks.view()[0].working).toBeUndefined()
   })
 
   it('its brief carries the talk so far, never the message twice', () => {

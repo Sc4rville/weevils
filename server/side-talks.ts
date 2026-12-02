@@ -23,6 +23,13 @@ export interface SideTurn {
   cached?: number
   written?: number
   fresh?: number
+  /** The sending device's own id for your message: the same message sent again (a retry after a restart) is kept once. */
+  key?: string
+  /** Yours, not answered yet: said while an answer was under way, or its answer was cut by a restart. The next turn
+   *  answers it (with any others waiting), so no message of yours is ever dropped. */
+  waiting?: boolean
+  /** Its answer was already started again once after a restart: a second restart then says « no answer ». */
+  retried?: boolean
 }
 
 export interface SideTalk {
@@ -110,6 +117,8 @@ export interface SideTalksDeps {
   topic?: (talk: SideTalk) => Promise<{ topic: string; topicTurns: number } | null>
   changed: () => void
   now?: () => number
+  /** How long after a restart an answer it cut starts again (ms; the rest of the server is up by then). */
+  resumeAfter?: number
 }
 
 export class SideTalks {
@@ -129,9 +138,25 @@ export class SideTalks {
     this.file = path.join(dir, file)
     try {
       const v = JSON.parse(fs.readFileSync(this.file, 'utf8')) as SideTalk[]
-      // weevilsd restarted while a turn answered: that answer is lost; say so in the talk.
-      this.talks = Array.isArray(v) ? v.map((x) => (x.running ? { ...x, running: undefined, runningSince: undefined, turns: [...x.turns, { who: 'boss' as const, text: '', at: this.now(), kind: 'failed' as const }] } : x)) : []
+      this.talks = Array.isArray(v) ? v.map((x) => this.afterRestart(x)) : []
     } catch { /* first run */ }
+    // What a restart cut is answered again, once the rest of the server is up.
+    if (this.talks.some((x) => !x.closedAt && !x.running && x.turns.some((t) => t.waiting))) {
+      setTimeout(() => { for (const x of this.talks) if (!x.closedAt && !x.running && x.turns.some((t) => t.waiting)) this.run(x.id) }, d.resumeAfter ?? 5000).unref?.()
+    }
+  }
+
+  /** weevilsd restarted while a turn answered: the answer is lost, never your message. Your words it was answering are
+   *  answered again (once: cut a second time, the talk says « no answer »). */
+  private afterRestart(x: SideTalk): SideTalk {
+    if (!x.running) return x
+    const lastBoss = x.turns.map((t) => t.who).lastIndexOf('boss')
+    const open = x.turns.map((t, i) => (i > lastBoss && t.who === 'you' && !t.kind ? i : -1)).filter((i) => i >= 0)
+    const base = { ...x, running: undefined, runningSince: undefined }
+    if (x.closedAt || !open.length || open.some((i) => x.turns[i].retried)) {
+      return { ...base, turns: [...x.turns.map((t) => ({ ...t, waiting: undefined })), { who: 'boss' as const, text: '', at: this.now(), kind: 'failed' as const }] }
+    }
+    return { ...base, turns: x.turns.map((t, i) => (open.includes(i) ? { ...t, waiting: true, retried: true } : t)) }
   }
 
   private now() { return this.d.now?.() ?? Date.now() }
@@ -151,7 +176,7 @@ export class SideTalks {
 
   /** The open ones, as the app shows them. */
   view(): SideTalkView[] {
-    return this.talks.filter((x) => !x.closedAt).map((x) => ({ id: x.id, ...(x.session ? { session: x.session } : {}), ...(x.quote ? { quote: x.quote } : {}), ...(x.where ? { where: x.where } : {}), at: x.at, open: x.open, turns: x.turns.map((t) => ({ who: t.who, text: t.text, at: t.at, ...(t.kind ? { kind: t.kind } : {}) })), ...(x.topic ? { topic: x.topic } : {}), ...(x.running ? { working: true, doing: this.d.doing?.(x.running) ?? this.doings.get(x.id), ...(this.drafts.get(x.id) ? { draft: this.drafts.get(x.id) } : {}) } : {}) }))
+    return this.talks.filter((x) => !x.closedAt).map((x) => ({ id: x.id, ...(x.session ? { session: x.session } : {}), ...(x.quote ? { quote: x.quote } : {}), ...(x.where ? { where: x.where } : {}), at: x.at, open: x.open, turns: x.turns.map((t) => ({ who: t.who, text: t.text, at: t.at, ...(t.kind ? { kind: t.kind } : {}) })), ...(x.topic ? { topic: x.topic } : {}), ...(x.running || x.turns.some((t) => t.waiting) ? { working: true, doing: (x.running ? this.d.doing?.(x.running) : undefined) ?? this.doings.get(x.id), ...(this.drafts.get(x.id) ? { draft: this.drafts.get(x.id) } : {}) } : {}) }))
   }
 
   create(o: { quote?: string; where?: string; session?: string }): SideTalk {
@@ -184,14 +209,34 @@ export class SideTalks {
     }).catch((e) => console.error(`[side talk] topic ${id.slice(0, 8)}: ${(e as Error).message}`))
   }
 
-  /** The person's message: kept at once, answered by a weevboss turn of its own (one at a time per talk). */
-  say(id: string, text: string): SideTalk {
+  /** The person's message: kept at once, then answered by a weevboss turn of its own. One turn at a time per talk: a
+   *  message said while an answer is under way waits, and the next turn answers it. `key`: the sending device's id for
+   *  it, so the same message sent again (a retry across a restart) is kept once. */
+  say(id: string, text: string, key?: string): SideTalk {
     const t = this.get(id)
     const q = text.trim()
     if (!t || t.closedAt) throw new Error('no such side talk') // i18n-ignore
     if (!q) throw new Error('empty message') // i18n-ignore
-    if (t.running) throw new Error('this side talk is still answering') // i18n-ignore
-    t.turns = [...t.turns, { who: 'you' as const, text: clip(q, 8000), at: this.now() }].slice(-MAX_TURNS)
+    if (key && t.turns.some((x) => x.key === key)) return t
+    t.turns = [...t.turns, { who: 'you' as const, text: clip(q, 8000), at: this.now(), waiting: true, ...(key ? { key: clip(key, 80) } : {}) }].slice(-MAX_TURNS)
+    if (t.running) this.save()
+    else this.run(id)
+    return t
+  }
+
+  /** One weevboss turn answering every message of yours that waits (one, usually; a few said while the last answer was
+   *  written are read together). */
+  private run(id: string) {
+    const t = this.get(id)
+    if (!t || t.closedAt || t.running) return
+    const asked = t.turns.filter((x) => x.waiting)
+    if (!asked.length) return
+    const resumed = asked.some((x) => x.retried)
+    t.turns = t.turns.map((x) => (x.waiting ? { ...x, waiting: undefined } : x))
+    const q = asked.map((x) => x.text).join('\n\n')
+    // What the brief reads: the talk without these messages, then them as one (a brief puts the last turn apart).
+    const seen: SideTalk = { ...t, turns: [...t.turns.filter((x) => !asked.some((a) => a.at === x.at && a.text === x.text && x.who === 'you')), { who: 'you', text: q, at: asked.at(-1)!.at }] }
+    const said = resumed ? `${q}\n\n(Your answer to this was cut off by a restart of weevils: check what you already did before doing it again.)` : q // i18n-ignore: model context, never shown
     let run: string = crypto.randomUUID()
     t.running = run
     t.runningSince = this.now()
@@ -213,7 +258,7 @@ export class SideTalks {
         this.save()
       },
     }
-    void this.d.fork(t, (this.d.brief ?? forkBrief)(t, q), run, hooks)
+    void this.d.fork(seen, (this.d.brief ?? forkBrief)(seen, said), run, hooks)
       .then((a) => {
         // The main thread's markers (a setup chip, a win) mean nothing here: plain words only.
         const text = a.text.replace(/\[\[[a-z:-]+\]\]/gi, '').trim()
@@ -223,7 +268,6 @@ export class SideTalks {
         console.error(`[side talk] ${id.slice(0, 8)}: ${(e as Error).message}`)
         this.answer(id, run, { who: 'boss', text: '', at: this.now(), kind: 'failed' })
       })
-    return t
   }
 
   /** The words of an answer being written: shown in the talk as they come, at most every 150 ms. */
@@ -242,6 +286,8 @@ export class SideTalks {
     if (!t?.running) return
     const words = this.drafts.get(id) ?? ''
     const stop = this.stoppers.get(id)
+    // A stop ends it all: what you said meanwhile is not answered next.
+    t.turns = t.turns.map((x) => (x.waiting ? { ...x, waiting: undefined } : x))
     this.answer(id, t.running, { who: 'boss', text: words, at: this.now(), kind: 'stopped' })
     try { stop?.() } catch { /* already gone */ }
   }
@@ -259,6 +305,8 @@ export class SideTalks {
     this.d.ready?.()
     if (turn.cost !== undefined) console.log(`[side talk] ${id.slice(0, 8)} · ${turn.ms} ms · $${turn.cost.toFixed(4)} · cache ${turn.cached ?? 0} read, ${turn.written ?? 0} written, ${turn.fresh ?? 0} fresh`)
     this.save()
+    // Said while this answer was written: answered now.
+    this.run(id)
   }
 
   /** Closed: it folds back into the main thread (summary, decisions, requests), then leaves the app. */

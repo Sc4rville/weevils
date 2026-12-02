@@ -8,12 +8,12 @@
 // null for weevboss's) decides which talks the screen shows and where a new one belongs.
 import { useContext, useMemo, useSyncExternalStore } from 'react'
 import type { SideTalkView, Snapshot } from '../../shared/api.ts'
-import { api } from '../../src/api.ts'
+import { api, ApiError } from '../../src/api.ts'
 import type { Attachment } from '../../src/ui/bits.tsx'
 import { userCaption } from '../../src/ui/format.ts'
 import { Ctx } from '../../src/ui/app-context.tsx'
 
-export interface Turn { who: 'you' | 'boss'; text: string; at: number; kind?: 'failed' | 'stopped' }
+export interface Turn { who: 'you' | 'boss'; text: string; at: number; kind?: 'failed' | 'stopped'; /** Yours: this device's id for it, sent along so a retry is kept once. */ key?: string }
 export interface Talk {
   id: string
   /** Beside this session; absent: beside weevboss's thread. */
@@ -157,6 +157,32 @@ export function showTalk(id: string, open = true) {
   set({ shown })
 }
 
+/** How long a send keeps trying while the server cannot be reached (a restart, a network blip), between tries: about
+ *  three minutes in all. The message is never lost on the way: the server keeps it once (its key), however many tries. */
+const RETRY_MS = [1000, 2000, 4000, 8000, 15_000, 30_000, 30_000, 30_000, 30_000, 30_000]
+/** A refusal no try changes (not signed in, too big, a bad request): it fails at once. Anything else is tried again. */
+const final = (e: unknown) => e instanceof ApiError && [400, 401, 403, 413].includes(e.status)
+let sending = 0
+/** A send under way: the page never reloads itself for a new build meanwhile (src/update-guard.ts). */
+function busy(n: number) {
+  sending = Math.max(0, sending + n)
+  try { if (sending) document.documentElement.dataset.sideSending = '1'; else delete document.documentElement.dataset.sideSending } catch { /* no document */ }
+}
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
+/** Tries until the server has it, on the back-off above; throws only once it gave up. */
+export async function persist<T>(f: () => Promise<T>, delays: readonly number[] = RETRY_MS, dropped = () => false): Promise<T> {
+  busy(1)
+  try {
+    for (let i = 0; ; i++) {
+      try { return await f() } catch (e) {
+        if (final(e) || i >= delays.length) throw e
+        await wait(delays[i])
+        if (dropped()) throw e
+      }
+    }
+  } finally { busy(-1) }
+}
+
 /** A new talk, open at once here; the server gives it its id a moment later. */
 export function startTalk(o: { quote?: string; where?: string } = {}): string {
   const temp = `draft-${crypto.randomUUID()}`
@@ -164,7 +190,7 @@ export function startTalk(o: { quote?: string; where?: string } = {}): string {
   const draft: Talk = { id: temp, ...(session ? { session } : {}), turns: [], at: Date.now(), open: true, ...(o.quote?.trim() ? { quote: flat(o.quote).slice(0, 1200) } : {}), ...(o.where ? { where: o.where } : {}) }
   set({ drafts: [...local.drafts, draft] })
   showTalk(temp, true)
-  void api.sideTalkNew({ ...(session ? { session } : {}), ...(draft.quote ? { quote: draft.quote } : {}), ...(o.where ? { where: o.where } : {}) }).then(({ id }) => {
+  void persist(() => api.sideTalkNew({ ...(session ? { session } : {}), ...(draft.quote ? { quote: draft.quote } : {}), ...(o.where ? { where: o.where } : {}) })).then(({ id }) => {
     // The draft becomes the server's talk: same place, same state, and what you wrote meanwhile goes with it.
     const shown = { ...local.shown, [id]: local.shown[temp] ?? { open: true, at: draft.at } }
     delete shown[temp]
@@ -179,11 +205,17 @@ export function startTalk(o: { quote?: string; where?: string } = {}): string {
 
 /** Files waiting for their talk's id (a draft's first message). */
 const early = new Map<Turn, Attachment[]>()
+/** Messages still on their way when the stop sign was tapped: no more tries. */
+const dropped = new Set<Turn>()
 
 function send(id: string, turn: Turn, files = early.get(turn)) {
   early.delete(turn)
-  return api.sideTalkSay(id, turn.text, files?.map((f) => ({ name: f.name, type: f.type, data: f.data }))).catch(() => {
-    set({ pending: { ...local.pending, [id]: [...(local.pending[id] ?? []), { who: 'boss', text: '', at: Date.now(), kind: 'failed' }] } })
+  const sent = files?.map((f) => ({ name: f.name, type: f.type, data: f.data }))
+  return persist(() => api.sideTalkSay(id, turn.text, sent, turn.key), RETRY_MS, () => dropped.has(turn)).catch(() => {
+    // Stopped while on its way: one « stopped » mark (unless the stop already left it), else « no answer ».
+    const own = local.pending[id] ?? []
+    if (dropped.has(turn) && own.at(-1)?.kind === 'stopped') return
+    set({ pending: { ...local.pending, [id]: [...own, { who: 'boss', text: '', at: Date.now(), kind: dropped.has(turn) ? 'stopped' : 'failed' }] } })
   })
 }
 
@@ -191,7 +223,7 @@ function send(id: string, turn: Turn, files = early.get(turn)) {
 export function say(id: string, text: string, files?: Attachment[]) {
   const q = text.trim()
   if (!q && !files?.length) return
-  const turn: Turn = { who: 'you', text: q, at: Date.now() }
+  const turn: Turn = { who: 'you', text: q, at: Date.now(), key: crypto.randomUUID() }
   if (files?.length) early.set(turn, files)
   set({ pending: { ...local.pending, [id]: [...(local.pending[id] ?? []), turn] } })
   if (!id.startsWith('draft-')) void send(id, turn)
@@ -199,8 +231,10 @@ export function say(id: string, text: string, files?: Attachment[]) {
 
 /** The answer under way stops (its process ends on the server; its words so far stay, marked stopped). */
 export function stopTalk(id: string) {
+  // A message of yours still being tried (the server unreachable) is tried no more.
+  for (const p of local.pending[id] ?? []) if (p.who === 'you') dropped.add(p)
   return api.sideTalkStop(id).then(() => {
-    // Nothing ran on the server (your message was lost on the way, a restart): this device stops waiting too.
+    // Nothing ran on the server (your message never reached it): this device stops waiting too.
     const own = local.pending[id] ?? []
     const mine = own.at(-1)
     if (mine?.who === 'you' && !mine.kind && latest.find((t) => t.id === id)?.turns.at(-1) === mine) set({ pending: { ...local.pending, [id]: [...own, { who: 'boss', text: '', at: Date.now(), kind: 'stopped' }] } })

@@ -135,6 +135,27 @@ describe('scan : ce qui ne change pas n’est pas relu', () => {
     expect(store.all()).toHaveLength(2)
   })
 
+  it('a conversation asked for by id is read at once, even too old to follow or before any scan: never an empty thread', () => {
+    const now = Date.now()
+    const f = claudeFile()
+    write(f, [user('redesign the app', now - 5 * DAY), assistant([{ type: 'text', text: 'Done: clean and readable.' }], now - 5 * DAY + 1000)])
+    fs.utimesSync(f, (now - 5 * DAY) / 1000, (now - 5 * DAY) / 1000)
+    store.scan(now)
+    expect(store.get(UUID)).toBeUndefined()
+    expect(store.adopt(UUID)?.messages.map((m) => m.text)).toEqual(['redesign the app', 'Done: clean and readable.'])
+    // Followed from then on: what it writes next comes in with the scans.
+    append(f, [user('here is the reply', now - 100)])
+    expect(store.scan(now)).toBe(true)
+    expect(store.get(UUID)?.messages.map((m) => m.text)).toEqual(['redesign the app', 'Done: clean and readable.', 'here is the reply'])
+    // A Codex one by the id at the end of its file name; nothing for an id with no file, or not an id at all.
+    const cf = codexFile(now)
+    write(cf, [{ type: 'response_item', timestamp: iso(now - 500), payload: { type: 'message', role: 'user', content: [{ type: 'input_text', text: 'hello codex' }] } }])
+    const fresh = new TranscriptStore(claudeDir, codexDir, 3 * DAY)
+    expect(fresh.adopt(CODEX_UUID)?.messages.map((m) => m.text)).toEqual(['hello codex'])
+    expect(fresh.adopt('22222222-2222-4333-8444-555555555555')).toBeUndefined()
+    expect(fresh.adopt('../../etc/passwd')).toBeUndefined()
+  })
+
   it('a file too old to follow is looked at again about every 30 s, or at once when its session gives news', () => {
     const now = Date.now()
     const f = claudeFile()

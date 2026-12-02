@@ -2151,7 +2151,8 @@ export class Weevils {
     // Seulement les sessions de CETTE machine : le snapshot fusionné contient aussi celles du PC, dont le fil est là-bas.
     const session = this.snapshot().sessions.find((s) => s.id === real && s.machineId === MACHINE.id)
     if (!session) return undefined
-    const t = this.store.get(real)
+    // Not read yet by the scans (an old conversation just resumed): its file now, never an empty thread over a full one.
+    const t = this.store.get(real) ?? this.store.adopt(real)
     return { session, messages: this.sideNotes.attach(session.id, withSessionReactions(this.says.attach(t?.messages ?? []), { status: session?.status, explicit: this.reactions })) }
   }
 

@@ -3603,6 +3603,11 @@ html[data-keyboard] .agent:not(.open) .agent-nav .fyt-words {
 .session-thread .msg .who { opacity: .72; margin-bottom: 4px; }
 .session-thread .msg.orch .who { opacity: 1; }
 .session-thread .msg.event .text { font-size: .875rem; }
+/* A thread that did not load (thread-trouble.tsx): one short plain line under what shows, never a blank thread. */
+.thread-trouble { padding: 12px var(--pad); }
+.thread-trouble p { margin: 0; }
+.thread-trouble p + p { margin-top: 8px; }
+.thread-trouble-last { line-height: 1.5; }
 .session-coordination > summary { cursor: pointer; font-size: .875rem; opacity: .75; padding-block: 12px; }
 .session-coordination > summary::marker { font-size: .75em; }
 .session-coordination[open] { border-inline-start: 2px solid color-mix(in oklab, currentColor 22%, transparent); }

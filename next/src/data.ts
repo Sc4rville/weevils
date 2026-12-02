@@ -1,5 +1,6 @@
 // weevils next — the data: only weevilsd's API (/api), like the main app. Nothing faked.
 import { useFollowFetch } from '../../src/ui/newest.ts'
+import { forgetThreads } from '../../src/ui/thread-keep.ts'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Message, SessionDetail, Snapshot } from '../../shared/api.ts'
 
@@ -33,7 +34,7 @@ export function useAuth(): [Auth, (code: string) => Promise<void>, () => void] {
     await call('POST', '/api/login', { secret: code.trim() })
     setAuth('in')
   }, [])
-  const logout = useCallback(() => void call('POST', '/api/logout', {}).finally(() => setAuth('out')), [])
+  const logout = useCallback(() => { forgetThreads(); void call('POST', '/api/logout', {}).finally(() => setAuth('out')) }, [])
   return [auth, login, logout]
 }
 

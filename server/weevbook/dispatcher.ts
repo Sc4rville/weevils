@@ -10,6 +10,7 @@
 import { accountOf, decide, release, reserve, settle, threadFacts, QUOTA_FRESH, type DecideInput, type Decision, type MachineFacts, type Quota, type Reservation, type Table } from './dispatch.ts'
 import { parseEngine, type JournalEvent, type Provider } from './journal.ts'
 import { holdAll, next, type Turn, type TurnChange } from './turn.ts'
+import { userTz } from '../user-time.ts'
 
 /** A turn sent to an engine that has not started within this is placed again. */
 export const START_TIMEOUT = 30_000
@@ -198,7 +199,7 @@ export class Dispatcher {
     if (n.kind !== 'dispatch') return null
     const t = this.engines.table(now, this.ledger, o)
     this.ledger = t.ledger
-    return decide({ now, thread: threadFacts(journal, { project: o.project, cloneable: o.cloneable, retry: n.retry, turn: n.turn }), table: t.table, ledger: this.ledger, preferred: this.preferred })
+    return decide({ now, thread: threadFacts(journal, { project: o.project, cloneable: o.cloneable, retry: n.retry, turn: n.turn }), table: t.table, ledger: this.ledger, preferred: this.preferred, tz: userTz() })
   }
 
   /**
@@ -231,6 +232,7 @@ export class Dispatcher {
         table: t.table,
         ledger: this.ledger,
         preferred: this.preferred,
+        tz: userTz(),
       }
       const d = decide(freeze(input))
       o.record?.({ thread, turn: n.turn, attempt: n.attempt, input, output: d })

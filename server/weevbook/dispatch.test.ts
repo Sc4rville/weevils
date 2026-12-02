@@ -112,7 +112,7 @@ describe('one test per row of the decision table', () => {
     const silent = table({ laptop: { seen: NOW - ALIVE_FOR - 1 }, quotas: { 'claude:a3f9c1': q(41, 41), 'claude:7b20d4': q(5, 5) } })
     expect(decide(input({ ledger: [], table: silent, thread: { retry: true } }))).toMatchObject({
       rule: 'machine', engine: 'claude:a3f9c1@server', rung: 2, reserve: { points: 10 },
-      reason: 'laptop has been silent since 13:50; server has shop-app and the same account: claude a3f9c1 is at 41 %',
+      reason: 'laptop has been silent since 13:50 UTC; server has shop-app and the same account: claude a3f9c1 is at 41 %',
     })
     // E's account is spent: the other account of the server, a change of account.
     const spent = table({ laptop: { seen: NOW - ALIVE_FOR - 1 }, quotas: { 'claude:7b20d4': q(5, 5) } })
@@ -139,6 +139,9 @@ describe('one test per row of the decision table', () => {
     expect(decide(input({ table: codexBoth, thread: { retry: true } })).engine).toBe('codex:c81d2e@laptop')
     expect(decide(input({ table: codexBoth, thread: { retry: true, last: 'claude:a3f9c1@server', sessions: { claude: 'claude:a3f9c1@server' } } })).engine).toBe('codex:c81d2e@server')
   })
+  it('the same reason on the person’s clock when their zone is given (server/user-time.ts)', () => {
+    expect(decide(input({ thread: { retry: true }, tz: 'Europe/Paris' })).reason).toBe('claude a3f9c1 is at its 5-hour limit until 18:00 Paris time; no other claude engine has room; codex c81d2e is at 8 %')
+  })
   it('provider: back to the first provider when forced, on its old session (rung 1 or 2, not 3)', () => {
     const quotas = { 'codex:c81d2e': q(100, 50), 'claude:a3f9c1': q(70, 41) }
     const onCodex = { last: 'codex:c81d2e@laptop', sessions: { claude: 'claude:a3f9c1@laptop', codex: 'codex:c81d2e@laptop' }, retry: true }
@@ -154,7 +157,7 @@ describe('one test per row of the decision table', () => {
     const out = (m: MachineFacts) => ({ engines: m.engines.map((e) => ({ ...e, signedIn: false })) })
     const t = table()
     expect(decide(input({ table: table({ laptop: out(t.machines[0]), server: out(t.machines[1]) }) }))).toMatchObject({ hold: 'not-signed-in' })
-    expect(decide(input({ table: table({ laptop: off }), thread: { checkpoint: 'none' } }))).toMatchObject({ hold: 'only-there', reason: 'the code of this thread can only continue on laptop; laptop has been silent since 13:50; its repository is not known on server' })
+    expect(decide(input({ table: table({ laptop: off }), thread: { checkpoint: 'none' } }))).toMatchObject({ hold: 'only-there', reason: 'the code of this thread can only continue on laptop; laptop has been silent since 13:50 UTC; its repository is not known on server' })
   })
 })
 

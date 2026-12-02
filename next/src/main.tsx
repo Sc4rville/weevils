@@ -65,6 +65,7 @@ import { TourLayer, useTour } from './tour.tsx'
 import { Syncing } from '../../src/ui/loading.tsx'
 import { lastOpened, noteOpened } from './recent.ts'
 import { sessionColor } from '../../src/ui/project-color.ts'
+import { reportTimeZone } from '../../src/time-zone.ts'
 
 const THEME_KEY = 'weevils-theme'
 /** One motion for every move in next (docs/next-interaction.md): the app's own page spring (bits.tsx spring), the
@@ -599,6 +600,8 @@ const PANE = {
 function App() {
   const [auth, login, logout] = useAuth()
   const { snap } = useSnapshot(auth === 'in')
+  // weevboss and the server's lines read the person's clock: this device tells its zone once per visit (src/time-zone.ts).
+  useEffect(() => { if (auth === 'in') reportTimeZone() }, [auth])
   const [theme, setTheme] = useTheme((snap as (Snapshot & { theme?: string }) | null)?.theme)
   const { h, safeT } = useScreen()
   const talkW = useTalkWidth(snap ?? null)

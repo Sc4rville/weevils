@@ -117,6 +117,8 @@ import { agentHttp, agentKeyRoutes } from './agent-api.ts'
 import { startThreads, threadsRoutes, type ThreadsApp } from './threads-app.ts'
 import { startMoves } from './moves-app.ts'
 import { addedThemesIn, liveThemesReader } from './live-themes.ts'
+import { validTz } from './auto-time.ts'
+import { chooseTz, noteDeviceTz, tzState, userTz } from './user-time.ts'
 
 const w = new Weevils()
 // Claude Code's one-time warning about running without prompts follows the choice from the start: an install that
@@ -960,6 +962,25 @@ const routes: [string, RegExp, Handler][] = [
     const changed = setLang(body.lang, chosen)
     if (changed || !isLocal(req)) for (const r of w.remotes) if (r.online) void r.call('POST', '/api/prefs', { lang: body.lang, chosen }).catch(() => undefined)
     json(res, 200, { ok: true })
+  }],
+  // The person's time zone (server/user-time.ts): weevboss's « right now », the thread, the ledger and every « today »
+  // read it. Their app tells its own at each visit (device); Settings may pick one (chosen; null: back to the app's).
+  // Only a signed-in, non-automated browser speaks for them (a test browser runs in the machine's UTC); another machine
+  // takes the main one's, for the times its own commands print.
+  ['GET', /^\/api\/prefs\/tz$/, (_req, res) => json(res, 200, tzState())],
+  ['POST', /^\/api\/prefs\/tz$/, async (req, res) => {
+    const b = await readBody(req)
+    const fromMain = !ORCHESTRATOR && isLocal(req) && !jailedPeer(req.socket)
+    if (!door.speaksForUser(req) && !fromMain) return json(res, 403, { error: tr(M).tzAppOnly })
+    if (b?.device !== undefined && !validTz(b.device)) return json(res, 400, { error: tr(M).badTimeZone })
+    if (b?.chosen !== undefined && b.chosen !== null && !validTz(b.chosen)) return json(res, 400, { error: tr(M).badTimeZone })
+    const was = userTz()
+    if (b?.device !== undefined) noteDeviceTz(b.device)
+    if (b?.chosen !== undefined) chooseTz(b.chosen)
+    if (userTz() !== was) console.log(`[prefs] time zone ${was} → ${userTz()}`)
+    const st = tzState()
+    if (ORCHESTRATOR) for (const r of w.remotes) if (r.online) void r.call('POST', '/api/prefs/tz', { ...(st.device ? { device: st.device } : {}), chosen: st.chosen ? st.tz : null }).catch(() => undefined)
+    json(res, 200, st)
   }],
   // A secondary machine follows the main one's permission choice (server/ask-follow.ts): only the main machine sends it,
   // through the tunnel with this machine's local token; never a jailed process. The main machine keeps its own.

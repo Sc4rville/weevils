@@ -28,6 +28,8 @@ import { parseSigned } from './authors.ts'
 import type { LandedCommit } from './ledger-evidence.ts'
 import { shortId, tokensOf, type Entry } from './boss-view.ts'
 import { looksSecret } from './memory.ts'
+// Times a model reads here are on the person's clock, never the machine's (a VPS runs in UTC).
+import { clock, stamp } from './user-time.ts'
 import { decide, speedMode } from './request-handling.ts'
 
 // ---------------------------------------------------------------- types
@@ -190,10 +192,6 @@ const readJson = <T>(file: string, fallback: T): T => {
   }
 }
 
-const hhmm = (at: number) => {
-  const d = new Date(at)
-  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
-}
 const age = (ms: number) => (ms >= DAY ? `${Math.floor(ms / DAY)}d` : ms >= 3600_000 ? `${Math.floor(ms / 3600_000)}h` : `${Math.max(1, Math.floor(ms / 60_000))}m`)
 
 // ---------------------------------------------------------------- what a turn did
@@ -732,7 +730,7 @@ export class Ledger {
     }
     if (shown < live.length) put(`- …${live.length - shown} more: weevils asks`)
     if (pending.length) {
-      const p = pending.slice(-3).map((m) => `"${clip(oneLine(m.text), 110)}" (${hhmm(m.at)})`).join(' · ')
+      const p = pending.slice(-3).map((m) => `"${clip(oneLine(m.text), 110)}" (${clock(m.at)})`).join(' · ')
       put(`- not split into requests yet (${pending.length}): ${p}`)
     }
     const goals = this.goals().filter((g) => g.status === 'active')
@@ -827,7 +825,7 @@ export class Ledger {
         : `- ledger command: ${clip(a.command, 160)}`
     }
     const blocks = msgs.map((m, i) => [
-      `### M${i + 1} · ${hhmm(m.at)} · ${m.from === 'user' ? user : `agent ${m.from}`}`,
+      `### M${i + 1} · ${clock(m.at)} · ${m.from === 'user' ? user : `agent ${m.from}`}`,
       clip(m.text, 5000),
       m.reply ? `weevboss replied: ${clip(oneLine(m.reply), 1200)}` : 'weevboss replied: (nothing recorded)',
       m.actions.length ? `Actions of that turn:\n${m.actions.map(sessionLine).join('\n')}` : 'Actions of that turn: none',
@@ -1082,7 +1080,6 @@ ${blocks.join('\n\n')}`
       // What the model reads of the commits: per folder, the closest ones of each item by their words (the four
       // closest with their files, the very closest with some of its changed lines), the session's own, then the latest
       // ones by their first line (a request and a commit may not share their words, or their language).
-      const stamp = (at: number) => new Date(at).toISOString().slice(5, 16).replace('T', ' ')
       const folders = [...new Set(items.map((it) => it.s.cwd))].filter((cwd) => landed.get(cwd)?.length)
       const near = items.map((it) => candidates(it).filter(({ r }) => r.hits >= 1).slice(0, 8))
       const close = near.map((list) => list.filter(({ r }) => r.share >= 0.2).slice(0, 4).map(({ c }) => c))

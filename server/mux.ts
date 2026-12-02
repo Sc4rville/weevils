@@ -11,6 +11,7 @@ import type { Tool } from '../shared/api.ts'
 import { tr } from './i18n.ts'
 import M from './i18n/mux.ts'
 import { readScreen, workingOnScreen, type Agent } from './terminal.ts'
+import { userTz } from './user-time.ts'
 
 // weevilsd lancé à la main depuis une pane tmux hérite de $TMUX, qui l'emporte sur TMUX_TMPDIR : il lirait (et son
 // nettoyage fermerait) les sessions wv-* du serveur tmux de cette pane, même avec un autre HOME. Le serveur tmux de
@@ -165,7 +166,11 @@ export async function spawnWv(name: string, cwd: string, tool: Tool, title: stri
   // Plusieurs arguments : tmux lance la commande directement, sans shell (pas d'injection possible) ; env non plus.
   const set = Object.fromEntries(Object.entries(extra).filter((e): e is [string, string] => e[1] !== null))
   const unset = Object.entries(extra).filter(([, v]) => v === null).flatMap(([k]) => ['-u', k])
-  const env = Object.entries({...QUIET_ENV, ...(await sessionPath(cwd)), WEEVILS_FROM:cwd===ORCH_DIR?'weevboss':tool, ...set}).flatMap(([k, v]) => ['-e', `${k}=${v}`])
+  // weevboss on Claude lives on the person's clock (server/user-time.ts): its `date`, and the day Claude Code tells it,
+  // are theirs, not the machine's UTC. Codex keeps the machine's (it files its sessions by the day it reads there, where
+  // weevils looks for them), and so do the agents.
+  const own = cwd === ORCH_DIR ? { WEEVILS_FROM: 'weevboss', ...(tool === 'claude' ? { TZ: userTz() } : {}) } : { WEEVILS_FROM: tool }
+  const env = Object.entries({...QUIET_ENV, ...(await sessionPath(cwd)), ...own, ...set}).flatMap(([k, v]) => ['-e', `${k}=${v}`])
   await tmux(['new-session', '-d', '-s', name, '-x', '120', '-y', '40', '-c', cwd, ...env, ...NO_TMUX, ...unset, ...command], cwd)
   if (mode) await setOpt(name, '@wv_mode', mode)
   await setOpt(name, '@wv_tool', tool)

@@ -6,7 +6,8 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { H24Activity, Machine, Project, Session, Snapshot } from '../../shared/api.ts'
 
-vi.mock('../api', () => ({ api: { usageRate: async () => ({ step: 15_000, end: Date.now(), buckets: [] }) } }))
+const timeZone = vi.fn(async (o: { chosen?: string | null }) => ({ tz: o.chosen ?? 'Europe/Paris', chosen: !!o.chosen, device: 'Europe/Paris', machine: 'UTC' }))
+vi.mock('../api', () => ({ api: { usageRate: async () => ({ step: 15_000, end: Date.now(), buckets: [] }), timeZone } }))
 vi.mock('../push', () => ({ ensurePush: async () => {} }))
 vi.mock('./infra', async (orig) => ({ ...(await orig<typeof import('./infra')>()), UsageLine: () => null }))
 
@@ -64,9 +65,15 @@ afterEach(() => {
 })
 
 describe('settings band', () => {
-  // These read its lines: this device left it open.
-  beforeEach(() => localStorage.setItem('weevils-settings-open', '1'))
-  afterEach(() => localStorage.removeItem('weevils-settings-open'))
+  // These read its lines: this device left it open. The device is in Paris, whatever the machine running the tests.
+  beforeEach(() => {
+    localStorage.setItem('weevils-settings-open', '1')
+    vi.stubEnv('TZ', 'Europe/Paris')
+  })
+  afterEach(() => {
+    localStorage.removeItem('weevils-settings-open')
+    vi.unstubAllEnvs()
+  })
 
   it('folds from its name to its one band, folded by default, and this device remembers it', async () => {
     localStorage.removeItem('weevils-settings-open')
@@ -101,12 +108,12 @@ describe('settings band', () => {
     expect(rows().find((r) => r.includes('vps'))).toContain('offline')
   })
 
-  it('exactly machines, subscriptions, theme, language, requests, agent keys, the new interface and log out: each a label and its value, nothing under it', async () => {
+  it('exactly machines, subscriptions, theme, language, time zone, requests, agent keys, the new interface and log out: each a label and its value, nothing under it', async () => {
     render(<FootBand />, snap([{ id: 'm-7f3a9c', name: 'vps', online: true }], { asksOpen: 3 }))
     // UsageLine is mocked out here (it reads the quotas); the four others are the band.
-    expect(rows()).toEqual(['machinesvps', 'themelight', 'languageEnglish', 'requests3', 'ChatGPT and agents', 'new interface', 'log out'])
+    expect(rows()).toEqual(['machinesvps', 'themelight', 'languageEnglish', 'time zoneParis', 'requests3', 'ChatGPT and agents', 'new interface', 'log out'])
     // Each row keeps its icon.
-    expect(host.querySelectorAll('button.row .st svg')).toHaveLength(7)
+    expect(host.querySelectorAll('button.row .st svg')).toHaveLength(8)
     expect(host.querySelectorAll('button.row .meta')).toHaveLength(0)
     await click([...host.querySelectorAll('button.row')].find((r) => r.textContent!.startsWith('requests')))
     expect(pushed).toEqual([{ kind: 'requests' }])
@@ -114,10 +121,36 @@ describe('settings band', () => {
     expect(pushed).toEqual([{ kind: 'requests' }, { kind: 'agent-keys' }])
   })
 
-  it("weevils next's settings: no line to the old interface, only theme, language, requests, agent keys and log out", () => {
+  it("weevils next's settings: no line to the old interface, only theme, language, time zone, requests, agent keys and log out", () => {
     render(<FootBand toNext={false} factory />, snap([{ id: 'm-7f3a9c', name: 'vps', online: true }], { asksOpen: 3 }))
-    expect(rows()).toEqual(['themelight', 'languageEnglish', 'requests3', 'ChatGPT and agents', 'log out'])
+    expect(rows()).toEqual(['themelight', 'languageEnglish', 'time zoneParis', 'requests3', 'ChatGPT and agents', 'log out'])
     expect(host.textContent).not.toMatch(/classic|interface/)
+  })
+})
+
+describe('time zone line', () => {
+  beforeEach(() => {
+    localStorage.setItem('weevils-settings-open', '1')
+    vi.stubEnv('TZ', 'Europe/Paris')
+    timeZone.mockClear()
+  })
+  afterEach(() => {
+    localStorage.removeItem('weevils-settings-open')
+    vi.unstubAllEnvs()
+  })
+
+  it('shows this device’s zone; a tap offers automatic or another zone, and a pick goes to the server', async () => {
+    render(<FootBand toNext={false} factory />, snap([{ id: 'm-7f3a9c', name: 'vps', online: true }]))
+    await click([...host.querySelectorAll('button.row')].find((r) => r.textContent!.startsWith('time zone')))
+    expect(rows()).toContain('automatic (Paris)')
+    const select = host.querySelector<HTMLSelectElement>('.tz-other select')!
+    expect([...select.querySelectorAll('option')].some((o) => o.value === 'America/New_York')).toBe(true)
+    await act(async () => {
+      select.value = 'America/New_York'
+      select.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    expect(timeZone).toHaveBeenCalledWith({ chosen: 'America/New_York' })
+    expect(rows()).toContain('time zoneNew York')
   })
 })
 

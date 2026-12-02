@@ -18,6 +18,7 @@ import path from 'node:path'
 import { spawn } from 'node:child_process'
 import type { Message } from '../shared/api.ts'
 import type { ForkAnswer, ForkHooks, SideTalk } from './side-talks.ts'
+import { nowLine } from './boss-live.ts'
 
 export const GUARD = path.join(import.meta.dirname, 'side-guard.mjs')
 const flat = (s: string) => s.replace(/\s+/g, ' ').trim()
@@ -41,10 +42,12 @@ export function codexForkArgs(o: { session: string; model?: string }): string[] 
 }
 
 /** What the fork reads: where it is, what it may do, the talk so far, the person's message. */
-export function sessionBrief(talk: SideTalk, text: string, title?: string): string {
+export function sessionBrief(talk: SideTalk, text: string, title?: string, now = Date.now()): string {
   const said = talk.turns.filter((x) => !x.kind).slice(0, -1).slice(-16)
   return [
     `[weevils side talk${title ? ` beside « ${clip(flat(title), 80)} »` : ''}] The person opened a side talk beside this conversation. You are a copy of this agent, forked from the conversation as it is right now and running at the same time as it: the main conversation keeps working on its own, and nothing you say here reaches it.`, // i18n-ignore: model context, never shown
+    // The person's own clock (server/user-time.ts): this machine's may be UTC.
+    `For the person it is now ${nowLine(now)}.`, // i18n-ignore: model context, never shown
     'Answer the person here, short and concrete, in the language they write in. Do not carry on with the main task. Look things up when it helps (files, git, logs, the web) and answer on what you found.', // i18n-ignore: model context, never shown
     'This side talk is read-only: the main conversation may be changing these same files right now, so edits, writes, commits, installs, messages and commands that change anything are refused here. When the person wants a change, say exactly what you would change; they can send it to the main conversation.', // i18n-ignore: model context, never shown
     talk.quote ? `It started on these words${talk.where ? ` (${talk.where})` : ''}: « ${clip(talk.quote, 1200)} »` : '', // i18n-ignore: model context, never shown

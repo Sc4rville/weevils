@@ -21,6 +21,7 @@ import { pipeline } from 'node:stream/promises'
 import { Readable } from 'node:stream'
 import { tr } from './i18n.ts'
 import M from './i18n/downloads.ts'
+import { clock, dayKey, zoneName } from './user-time.ts'
 
 export type DownloadItem = { name: string; size: number; at: number }
 export type DownloadsList = { on: boolean; items: DownloadItem[]; old?: boolean }
@@ -273,7 +274,8 @@ export class DownloadMirror {
 }
 
 const size = (n: number) => (n >= 1024 ** 3 ? `${(n / 1024 ** 3).toFixed(1)} GB` : n >= 1024 ** 2 ? `${(n / 1024 ** 2).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`)
-const when = (at: number) => new Date(at).toISOString().slice(0, 16).replace('T', ' ') + ' UTC'
+/** « 2026-12-02 18:56 (Paris time) »: on the person's clock (server/user-time.ts), the zone named. */
+const when = (at: number) => `${dayKey(at)} ${clock(at)} (${zoneName()})`
 
 /** The machines weevils knows here, but the ones that never were (server/remotes.ts ghost). */
 const known = (remotes: RemoteLike[]) => remotes.filter((r) => !r.ghost?.())

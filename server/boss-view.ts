@@ -17,6 +17,8 @@ import path from 'node:path'
 import { parseSigned } from './authors.ts'
 import { originOf, readOrigins, type BossOrigin } from './boss-origins.ts'
 import { withoutContext } from './setup.ts'
+// Stamps and days on the person's clock, a day cut at their midnight (server/user-time.ts), never the machine's.
+import { dayKey, stamp } from './user-time.ts'
 
 export type EntryRole = 'user' | 'assistant' | 'agent' | 'event'
 export interface Entry {
@@ -306,17 +308,6 @@ export const GROUP = 8
 
 export const groupKey = (k: number, members: Entry[]) => `g${k}:${hash(members.map((e) => e.id).join())}`
 
-const stamp = (at: number) => {
-  const d = new Date(at)
-  const p = (n: number) => String(n).padStart(2, '0')
-  return `${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`
-}
-const dayOf = (at: number) => {
-  const d = new Date(at)
-  const p = (n: number) => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
-}
-
 /** The word-for-word part: entries from `from` on, tool calls folded into one line per run. */
 export function renderRecent(entries: Entry[], perMessage = 6000): string {
   const out: string[] = []
@@ -421,7 +412,7 @@ export async function buildView(i: ViewInputs): Promise<BuiltView> {
   const byDay = new Map<string, Group[]>()
   for (let k = 0; k < s2 / GROUP; k++) {
     const g = groupAt(k)
-    const day = dayOf(g.members[0].at)
+    const day = dayKey(g.members[0].at)
     byDay.set(day, [...(byDay.get(day) ?? []), g])
   }
   const days = [...byDay].map(([day, gs]) => ({ day, key: `d${day}:${hash(gs.map((g) => g.key).join())}`, groups: gs, count: gs.reduce((n, g) => n + g.members.length, 0) }))
@@ -483,7 +474,7 @@ export function recall(entries: Entry[], summaries: BossSummaries, raw: string):
   if (d) {
     const lines: string[] = []
     conv.forEach((e, n) => {
-      if (dayOf(e.at) !== d[1]) return
+      if (dayKey(e.at) !== d[1]) return
       const k = Math.floor(n / GROUP)
       const members = conv.slice(k * GROUP, k * GROUP + GROUP)
       if (!lines.length || !lines[lines.length - 1].startsWith(`[g${k}]`)) lines.push(`[g${k}] ${stamp(e.at)} ${summaries.group(groupKey(k, members), members)}`)

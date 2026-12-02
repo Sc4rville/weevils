@@ -57,6 +57,10 @@ elif [ -n "$(ls -A "$HOME/.local/share/weevils" 2>/dev/null)" ]; then
   else echo "weevils: no local token ($local_token): weevilsd will refuse this. Restart it: weevils-service restart" >&2; fi
 fi
 from=${WEEVILS_FROM:-weevils}
+# Times it prints (trace, recall, captures) are on the person's clock, never the machine's (a VPS runs in UTC): their
+# zone, as weevilsd keeps it (prefs.json « tz », server/user-time.ts).
+user_tz=$(sed -n 's/.*"tz" *: *"\([A-Za-z0-9_+\/-]*\)".*/\1/p' ~/.local/share/weevils/prefs.json 2>/dev/null || true)
+if [ -n "$user_tz" ]; then export TZ=$user_tz; fi
 # A project agent is not weevboss. Session sends/new resolve an available source thread on the local server.
 sender_from=${WEEVILS_FROM:-agent}
 source_thread=${CODEX_THREAD_ID:-${CODEX_SESSION_ID:-${CLAUDE_SESSION_ID:-}}}

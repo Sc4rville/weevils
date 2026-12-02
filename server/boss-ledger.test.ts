@@ -8,6 +8,7 @@ import { chipOf, stateIn, waitingCount } from '../shared/request-chip.ts'
 import type { LandedCommit } from './ledger-evidence.ts'
 import type { Entry } from './boss-view.ts'
 import { BossTurns } from './boss-turns.ts'
+import { chooseTz } from './user-time.ts'
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'boss-ledger-'))
 const T0 = Date.UTC(2026, 10, 14, 8, 0, 0)
@@ -309,10 +310,16 @@ describe('Ledger', () => {
     for (const a of [misc, create, dictation]) r.ledger.link(a.id, id)
     sessions[0] = { ...sessions[0], status: 'idle', lastActivityAt: T0 + 60_000 }
     r.tick(200_000)
-    expect(await r.ledger.closeLoop()).toBe(3)
+    chooseTz('Europe/Paris')
+    try {
+      expect(await r.ledger.closeLoop()).toBe(3)
+    } finally {
+      chooseTz(null)
+    }
     // The commits are in what the model read: the closest named on the item, with its files and changed lines.
     expect(prompts[0]).toContain('closest by their words: c0ffee01')
-    expect(prompts[0]).toContain('- c0ffee01 · 11-14 08:00 · main · feat(sidebar): hide the Misc section when it is empty')
+    // On the person's clock (server/user-time.ts): 08:00 UTC is 09:00 in Paris.
+    expect(prompts[0]).toContain('- c0ffee01 · 11-14 09:00 · main · feat(sidebar): hide the Misc section when it is empty')
     expect(prompts[0]).toContain('files: src/ui/sidebar.tsx')
     expect(prompts[0]).toContain('+ changed by c0ffee01')
     // The commit the session's own commands made is named on every item it may answer.

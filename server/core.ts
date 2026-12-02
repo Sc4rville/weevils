@@ -60,6 +60,7 @@ import { devilConfig, devilMessages, devilSend, devilWorking } from './devil.ts'
 import { claudeHere, claudeLogged, isLoginCommand, withoutContext, type Setup } from './setup.ts'
 import { BOSS_DIR, BOSS_MCP, BOSS_MODELS, BOSS_TURNS, BossTurns, modeSections, orchTranscriptsDir, queuedCids, type PreparedTurn } from './boss-turns.ts'
 import { liveDigest, turnWeight } from './boss-live.ts'
+import { userTz, userTzOr } from './user-time.ts'
 import { aheadCommand, BOSS_WARM, SPARE_MAX_AGE_MS, SPARE_VERSION, spareWaiting, type Spare } from './boss-warm.ts'
 import { SideProc } from './side-proc.ts'
 import { SideNotes, claudeForkArgs, codexForkArgs, doingOf, runCodexFork, sessionBrief, sessionFoldPrompt } from './session-talks.ts'
@@ -3554,7 +3555,7 @@ export class Weevils {
     const cwd = path.join(BOSS_DIR, 'side-talks')
     fs.mkdirSync(cwd, { recursive: true })
     const acc = accounts()?.on() ? accounts()!.spawnEnv() : {}
-    const env: NodeJS.ProcessEnv = { ...process.env, ...(await sessionPath(cwd)), WEEVILS_FROM: 'weevboss', CLAUDE_SESSION_ID: id, ...(BOSS_MCP ? {} : { ENABLE_CLAUDEAI_MCP_SERVERS: 'false' }) }
+    const env: NodeJS.ProcessEnv = { ...process.env, ...(await sessionPath(cwd)), WEEVILS_FROM: 'weevboss', TZ: userTz(), CLAUDE_SESSION_ID: id, ...(BOSS_MCP ? {} : { ENABLE_CLAUDEAI_MCP_SERVERS: 'false' }) }
     for (const [k, v] of Object.entries(acc)) { if (v === null) delete env[k]; else env[k] = v }
     const [bin, ...rest] = args
     return { bin, args: rest, cwd, env }
@@ -3880,7 +3881,7 @@ export class Weevils {
     if (boss?.t?.originator === 'codex-tui' && boss.t.delegationSources?.size) throw new OutboxError(409, tr(CB).unavailable)
     const e = this.relay?.episode()
     const t = tr(R)
-    const until = e?.until ? t.until(clockOf(e.until, Date.now(), e.tz)) : ''
+    const until = e?.until ? t.until(clockOf(e.until, Date.now(), userTzOr(e.tz))) : ''
     const first = (text + joinContext(context, preferredTool() === 'codex' ? this.threadDigest(this.orchestratorMessages().slice(-12)) : t.bossIn(t[`bossWhy_${e?.kind ?? 'limit'}`], until, this.threadDigest(this.orchestratorMessages().slice(-12)), unanswered))).trim()
     const known = boss?.id && boss.t ? boss.id : undefined
     const command = known ? ['codex', 'resume', ...bossCodexFlags(), known, first] : ['codex', ...bossCodexFlags(), first]
@@ -4029,7 +4030,8 @@ export class Weevils {
     if (platform !== 'linux') return this.publishH24(out)
     execFile('systemctl', ['--user', 'list-timers', '--all', '--output=json'], { timeout: 4000 }, (err, stdout) => {
       const t = tr(M)
-      const when = (us: number) => new Date(us / 1000).toLocaleString(locale(lang()))
+      // On the person's clock (server/user-time.ts), never the machine's.
+      const when = (us: number) => new Date(us / 1000).toLocaleString(locale(lang()), { timeZone: userTz() })
       if (!err) {
         try {
           for (const x of JSON.parse(stdout) as { unit: string; next?: number; last?: number; activates: string }[]) {

@@ -60,6 +60,7 @@ import { discoveryHint, isTry, mayOffer, nextStep, stepDone, STEPS, tryBrief, ty
 import J from './i18n/journey.ts'
 import { openaiKey } from './transcribe.ts'
 import { maskPasteCode, pasteLines } from '../shared/paste-line.ts'
+import { dayKey } from './user-time.ts'
 
 const FILE = path.join(DATA_DIR, 'setup.json')
 const LAB_ON = !!process.env.WEEVILS_LAB_DIR?.trim()
@@ -2456,7 +2457,7 @@ export class Setup {
   private discovery(now = Date.now()): string {
     const j = this.p.journey
     if (!j) return ''
-    const day = new Date(now).toISOString().slice(0, 10)
+    const day = dayKey(now)
     const hinted = j.hinted?.day === day ? j.hinted.n : 0
     const hint = discoveryHint(this.journeyFacts(), { now, firstRunAt: this.p.firstRun?.at, hintedToday: hinted })
     if (hint) j.hinted = { day, n: hinted + 1 }

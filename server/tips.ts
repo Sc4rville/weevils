@@ -15,6 +15,7 @@ import { DATA_DIR, KILL_AFTER_MS, MACHINE } from './config.ts'
 import type { Weevils } from './core.ts'
 import { tr, withLang } from './i18n.ts'
 import M from './i18n/tips.ts'
+import { dayStart } from './user-time.ts'
 
 /** One load sample per minute, 24 h kept. */
 export const SAMPLE_MS = 60_000
@@ -83,7 +84,8 @@ const idleUnmanaged = (snap: Snapshot, now: number): Session[] =>
   snap.sessions.filter((s) => s.live && !s.controllable && s.status === 'idle' && now - s.lastActivityAt > IDLE_SESSION_MS)
 
 const beforeToday = (list: Session[], now: number) => {
-  const midnight = new Date(now).setHours(0, 0, 0, 0)
+  // The person's midnight (server/user-time.ts), never the machine's.
+  const midnight = dayStart(now)
   return list.every((s) => s.lastActivityAt < midnight)
 }
 

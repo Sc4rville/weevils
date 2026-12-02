@@ -33,6 +33,7 @@ import { DATA_DIR, MACHINE } from './config.ts'
 import { lang, tr } from './i18n.ts'
 import R from './i18n/relay.ts'
 import type { StopError, Transcript } from './transcripts.ts'
+import { userTz, userTzOr } from './user-time.ts'
 
 export const PREPARE_AT = 90
 export const SWITCH_AT = 97
@@ -108,8 +109,9 @@ export function parseReset(text: string, at: number, defaultTz?: string): { unti
   return { until, tz }
 }
 
-/** « 18 h », « 18 h 30 », or with the day when it is not within the next 20 hours (« jeudi 9 h »). */
-export function clockOf(until: number, now: number, tz?: string): string {
+/** « 18 h », « 18 h 30 », or with the day when it is not within the next 20 hours (« jeudi 9 h »). On the person's
+ *  clock (server/user-time.ts): never the machine's, nor the zone the limit message happened to name. */
+export function clockOf(until: number, now: number, tz = userTz()): string {
   const t = tr(R)
   const w = wall(until, tz)
   const clock = t.clock(w.h, w.mi)
@@ -988,7 +990,7 @@ export class Relay {
 
   private untilText(now: number) {
     const e = this.s.episode
-    return e?.until ? tr(R).until(clockOf(e.until, now, e.tz ?? this.s.tz)) : ''
+    return e?.until ? tr(R).until(clockOf(e.until, now, userTzOr(this.s.tz))) : ''
   }
 
   /** One short notification per episode, then one when plans wait for a yes. */

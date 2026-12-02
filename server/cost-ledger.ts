@@ -8,6 +8,8 @@
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
+// Days are the person's, cut at their midnight (server/user-time.ts), like cost.ts reads them for « today ».
+import { dayKey } from './user-time.ts'
 
 /** One caller's day: calls made, calls answered from the cache, tokens (input + cache + output), weight (≈ relative cost). */
 export interface LedgerEntry {
@@ -24,7 +26,6 @@ export const CACHE_MS = 15 * 60_000
 const CACHE_MAX = 300
 const KEEP_DAYS = 14
 
-const dayKey = (at: number) => new Date(at).toISOString().slice(0, 10)
 const modelFactor = (m: string) => (/haiku/i.test(m) ? 1 / 3 : /opus|fable/i.test(m) ? 5 / 3 : 1)
 
 /** Which file of the server asked (the first stack frame outside fast.ts and this file): « foryou-curator », « titles »… */

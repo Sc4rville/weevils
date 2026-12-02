@@ -4,6 +4,7 @@
 // before a send or a `date` call was one of them in half the turns. Plus the fast path: small talk runs at low effort.
 
 import type { Snapshot } from '../shared/api.ts'
+import { clockLine, machineTz, userTz, utcOffset, zoneName } from './user-time.ts'
 
 /** Rows kept: every session not finished, plus the ones finished in the last hours, newest first. */
 const RECENT_DONE_MS = 6 * 3600_000
@@ -11,12 +12,18 @@ const MAX_ROWS = 24
 
 const ago = (ms: number) => (ms < 90_000 ? 'just now' : ms < 90 * 60_000 ? `${Math.round(ms / 60_000)} min ago` : ms < 36 * 3600_000 ? `${Math.round(ms / 3600_000)} h ago` : `${Math.round(ms / 86400_000)} d ago`) // i18n-ignore: model context, never shown
 
-/** « Tuesday, 24 November 2026, 18:05 (Europe/Paris) », in the machine's own time zone. */
-export function nowLine(now: number, tz = Intl.DateTimeFormat().resolvedOptions().timeZone): string {
-  const d = new Date(now)
-  const date = d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: tz })
-  const time = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: tz })
-  return `${date}, ${time} (${tz})`
+/**
+ * « Tuesday 24 November 2026, 18:05 Paris time (Europe/Paris, UTC+1) »: the person's own clock (server/user-time.ts),
+ * never the machine's (a VPS runs in UTC). When the machine's clock differs, the line says so: a time read from a
+ * command, a log or git on this machine is on that other clock.
+ */
+export function nowLine(now: number, tz = userTz()): string {
+  const line = clockLine(now, tz)
+  const machine = machineTz()
+  const off = utcOffset(now, machine)
+  if (off === utcOffset(now, tz)) return line
+  const other = zoneName(machine) === off ? off : `${zoneName(machine)} (${off})`
+  return `${line}. Every time weevils gives you (thread, ledger, trace, sessions) is on this clock, and so is your shell's; this machine's own clock is ${other}: a time read in a log, in git or in a session's words may be on that one, convert it before you quote it` // i18n-ignore: model context, never shown
 }
 
 /**

@@ -48,6 +48,7 @@ import { nightRecap, recapWorth, type RecapAuto } from './sleep.ts'
 import SM from './i18n/sleep.ts'
 import { ForYouNumbers } from './foryou-numbers.ts'
 import { automationRunDir, saysNothingHappened } from './quiet-run.ts'
+import { dayKey } from './user-time.ts'
 
 type Handler = (req: http.IncomingMessage, res: http.ServerResponse, url: URL, params: string[]) => Promise<void> | void
 type Json = (res: http.ServerResponse, status: number, body: unknown) => void
@@ -602,10 +603,8 @@ export interface NewItem {
 
 const questionKey = (i: Stored) => crypto.createHash('sha256').update(JSON.stringify([i.at, i.text, i.q])).digest('hex').slice(0, 12)
 
-const day = (at: number) => {
-  const d = new Date(at)
-  return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`
-}
+/** The person's day, cut at their midnight (server/user-time.ts); « 2026-12-2 », the form already stored. */
+const day = (at: number) => dayKey(at).replace(/-0/g, '-')
 const newId = (prefix: string) => `${prefix}:${crypto.randomBytes(6).toString('hex')}`
 
 export class ForYou {

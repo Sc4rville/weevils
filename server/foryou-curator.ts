@@ -50,6 +50,8 @@ import M from './i18n/foryou.ts'
 import { redact } from './memory.ts'
 import { isRepeat } from './optimizers.ts'
 import { claudeLogged } from './setup.ts'
+import { parts } from './auto-time.ts'
+import { dayKey as userDayKey, hourOf, userTz } from './user-time.ts'
 
 // ---------------------------------------------------------------- budget and cadence
 
@@ -98,18 +100,18 @@ export function withEvidence(i: ForYouItem, text: string, max: number): string {
   return tag ? `${tag} ${text.slice(0, Math.max(0, max - tag.length - 1))}` : text.slice(0, max)
 }
 
-export const dayKey = (at: number) => {
-  const d = new Date(at)
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
-}
+/** The person's calendar day, cut at their midnight (server/user-time.ts), never the machine's. */
+export const dayKey = (at: number) => userDayKey(at)
+/** The calendar day before « 2026-11-10 »: date arithmetic, the same in every zone. */
 const dayBefore = (key: string) => {
   const [y, m, d] = key.split('-').map(Number)
-  return dayKey(new Date(y, m - 1, d - 1, 12).getTime())
+  const t = new Date(Date.UTC(y, m - 1, d - 1))
+  return `${t.getUTCFullYear()}-${pad(t.getUTCMonth() + 1)}-${pad(t.getUTCDate())}`
 }
-/** ISO week of a local date: 2026-W46. */
+/** ISO week of the person's date: 2026-W46. */
 export function isoWeek(at: number): string {
-  const d = new Date(at)
-  const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()))
+  const d = parts(at, userTz())
+  const t = new Date(Date.UTC(d.y, d.mo - 1, d.d))
   t.setUTCDate(t.getUTCDate() + 4 - (t.getUTCDay() || 7))
   const week = Math.ceil(((t.getTime() - Date.UTC(t.getUTCFullYear(), 0, 1)) / 86_400_000 + 1) / 7)
   return `${t.getUTCFullYear()}-W${pad(week)}`
@@ -303,7 +305,7 @@ export function usagePatterns(items: ForYouItem[], snap: Snapshot, now: number, 
   for (const i of mine) {
     per.set(name(i.projectId), (per.get(name(i.projectId)) ?? 0) + 1)
     if (i.tone !== 'result') continue
-    const h = new Date(i.at).getHours()
+    const h = hourOf(i.at)
     hours[h < 6 ? 'night' : h < 12 ? 'morning' : h < 18 ? 'afternoon' : 'evening']++
   }
   const sessions = snap.sessions.filter(eligible)

@@ -11,6 +11,7 @@ import { CLAUDE_DIR, CODEX_DIR, DATA_DIR, HOME, MACHINE, ORCH_DIR, PROJECT_ROOTS
 import { claudeOauth, forgetClaudeOauth } from './claude-credentials.ts'
 import { tr } from './i18n.ts'
 import M from './i18n/infra.ts'
+import { dayStart as userDayStart } from './user-time.ts'
 
 const CODEX_HOME = process.env.CODEX_HOME ?? path.join(HOME, '.codex')
 
@@ -501,10 +502,10 @@ function refresh() {
   const now = Date.now()
   if (now - lastRefresh < 2000) return
   lastRefresh = now
-  const d = new Date()
-  d.setHours(0, 0, 0, 0)
-  if (d.getTime() !== dayStart) {
-    dayStart = d.getTime()
+  // « Today » starts at the person's midnight (server/user-time.ts), never the machine's.
+  const midnight = userDayStart(now)
+  if (midnight !== dayStart) {
+    dayStart = midnight
     files = new Map()
   }
   const claude: string[] = []

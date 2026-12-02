@@ -39,7 +39,8 @@ import path from 'node:path'
 import type { AutoDetail, AutoMachine, AutoRun, AutoRunDetail, AutoSuggestion, Optimizer, OptimizerField, OptimizerLine, OptimizerTalkReply, Session } from '../shared/api.ts'
 import { detectLang } from '../shared/detect-lang.ts'
 import { RunArchive, blobPath, extractLinks, gitFiles, headOf, mtimeFiles, IMAGE_MIME, MAX_REPORT } from './auto-runs.ts'
-import { fmtLocal, nextRun, nextStart, parseEvery, parseLocal, parseWindow, serverTz, validTz, windowText, MAX_AHEAD_MS, type Window } from './auto-time.ts'
+import { fmtLocal, nextRun, nextStart, parseEvery, parseLocal, parseWindow, validTz, windowText, MAX_AHEAD_MS, type Window } from './auto-time.ts'
+import { userTz } from './user-time.ts'
 import { DATA_DIR, MACHINE, PORT, PROJECT_ROOTS, PROJECTS_DIR, PUBLIC_URL, privateDirs } from './config.ts'
 import type { Weevils } from './core.ts'
 import { claudeAvailable, claudeHaiku, haiku, parseJson, smart, relay as relayAnswer } from './fast.ts'
@@ -1165,7 +1166,7 @@ export class Optimizers {
     // Otherwise its own times, kept as the fallback: it still runs on a night sleep mode never came (sleepHeld()
     // holds the ones that have no times).
     if (o.runNow || o.relaunches || (o.onSleep && this.sleepDue(o, now))) return now
-    return o.notBefore || o.window ? nextStart(o, now, o.tz ?? serverTz()) : now
+    return o.notBefore || o.window ? nextStart(o, now, o.tz ?? userTz()) : now
   }
 
   /** Sleep mode (server/sleep.ts), set at start on the main machine. */
@@ -1325,7 +1326,7 @@ export class Optimizers {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
     const input = raw as Record<string, unknown>
     if (Object.keys(input).some(k => !['title', 'why', 'repo', 'prompt'].includes(k))) return null
-    const p = parsePatch(input, { repos: this.w.allRepos(), tz: o.tz ?? serverTz(), now: Date.now() })
+    const p = parsePatch(input, { repos: this.w.allRepos(), tz: o.tz ?? userTz(), now: Date.now() })
     if (Object.keys(input).some(k => !(k in p) || input[k] !== p[k as keyof Patch])) return null
     const requestHash = crypto.createHash('sha256').update(JSON.stringify([id, expectedRev, expectedTalkAt, p])).digest('hex')
     if (!o.draft && o.proposalPreparation?.requestHash === requestHash && o.rev === o.proposalPreparation.revision) return this.view(o)
@@ -1493,7 +1494,7 @@ export class Optimizers {
     const held = !!this.w.relay?.holdUntil()
     const onCodex = preferredTool() === 'codex' ? providerReady() : held && !!this.w.relay?.autoOnCodex()
     if (Date.now() < (this.talkFailUntil.get(id) ?? 0) || (held && !onCodex) || (!onCodex && !this.sys.logged())) return note('talkFailed')
-    const zone = validTz(tz) ?? o.tz ?? serverTz()
+    const zone = validTz(tz) ?? o.tz ?? userTz()
     this.talking.add(id)
     try {
       let out: { reply?: unknown; patch?: unknown; ready?: unknown; suggestions?: unknown } | null = null

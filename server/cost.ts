@@ -29,6 +29,7 @@ import type { Ledger } from './cost-ledger.ts'
 import type { NewItem } from './foryou.ts'
 import { tr } from './i18n.ts'
 import C from './i18n/cost.ts'
+import { dayKey as userDayKey } from './user-time.ts'
 
 export const RUN_EVERY_MS = 30 * 60_000
 /** A session's context past this is compacted when it rests. */
@@ -81,10 +82,8 @@ export interface FileAgg {
 }
 
 const modelFactor = (m: string) => (/haiku/i.test(m) ? 1 / 3 : /opus|fable/i.test(m) ? 5 / 3 : 1)
-export const dayKey = (at: number) => {
-  const d = new Date(at)
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-}
+/** The person's day, cut at their midnight (server/user-time.ts): « today » on the cards is theirs. */
+export const dayKey = (at: number) => userDayKey(at)
 /** A Bash command reduced to its shape: the same poll with another number reads the same. */
 export const shape = (cmd: string) => cmd.replace(/\s+/g, ' ').replace(/\d+/g, 'N').replace(/(["']).*?\1/g, 'S').trim().slice(0, 120)
 
@@ -547,7 +546,7 @@ export class CostOptimizer {
     const daily = this.scan.daily()
     const days = Array.from({ length: 7 }, (_, i) => dayKey(now - (6 - i) * DAY_MS))
     const max = Math.max(1, ...days.map((d) => daily[d] ?? 0))
-    return days.map((d, i) => ({ label: i === 6 ? t.today : t.weekday(new Date(`${d}T12:00:00`).getDay()), value: daily[d] ?? 0, max, shown: fmtTokens(daily[d] ?? 0), hot: (daily[d] ?? 0) >= max * 0.9 && i === 6 }))
+    return days.map((d, i) => ({ label: i === 6 ? t.today : t.weekday(new Date(`${d}T12:00:00Z`).getUTCDay()), value: daily[d] ?? 0, max, shown: fmtTokens(daily[d] ?? 0), hot: (daily[d] ?? 0) >= max * 0.9 && i === 6 }))
   }
 
   /** Proposals as « for you » cards with one button each, never twice within PROPOSE_AGAIN_MS. Returns report lines. */

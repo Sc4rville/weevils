@@ -68,7 +68,7 @@ describe('side talks: weevboss again, beside its main thread', () => {
     await talks.close(t.id)
     expect(record).toHaveBeenCalledOnce()
     expect(talks.view()).toEqual([])
-    expect(talks.live()).toMatch(/« on prend Spaceship », closed \d\d:\d\d UTC: Clé Spaceship choisie\./)
+    expect(talks.live()).toMatch(/« on prend Spaceship », closed \d\d:\d\d: Clé Spaceship choisie\./)
   })
 
   it('a talk nobody wrote in leaves nothing behind', async () => {

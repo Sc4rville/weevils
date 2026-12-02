@@ -29,6 +29,7 @@ import { assign, next, preface, stolen } from './turn.ts'
 import { REDACTED } from './redact.ts'
 import { hubRunner } from './gitrun.ts'
 import type { VaultSource } from './vault-raw.ts'
+import { userTz } from '../user-time.ts'
 
 export interface Launch {
   provider: Provider
@@ -470,7 +471,7 @@ export async function resumeThread(o: ResumeOptions): Promise<ResumeResult> {
   const tb = await resumeTable(o, { me, at, mine, last, project, events })
   const retry = nx.kind === 'dispatch' && nx.retry
   const facts = { ...threadFacts(events, { project, cloneable: !!ckEvent?.repo, retry, turn: nx.kind === 'dispatch' ? nx.turn : turns.length }), repo: tb.repo }
-  const d = decide({ now: at, thread: unchecked(o, tb, facts), table: { machines: tb.machines, quotas: { [`${provider}:${account(provider)}`]: zero(at) } }, ledger: [], preferred: provider, away: tb.away })
+  const d = decide({ now: at, thread: unchecked(o, tb, facts), table: { machines: tb.machines, quotas: { [`${provider}:${account(provider)}`]: zero(at) } }, ledger: [], preferred: provider, away: tb.away, tz: userTz() })
   if (d.rule === 'hold' || !d.engine) return fail('hold', `${d.hold ?? 'hold'}: ${d.reason}`)
   if (parseEngine(d.engine)?.provider !== provider) return fail('hold', `only ${provider} resumes in step 3`)
   const rung: 1 | 2 = d.rung === 1 ? 1 : 2
@@ -677,7 +678,7 @@ async function resumeFromVault(o: ResumeOptions, t0: number, claimed: { yes: boo
   const tb = await resumeTable(o, { me, at: t, mine, last, project, events })
   const dispatching = nx.kind === 'dispatch'
   const facts = { ...threadFacts(events, { project, cloneable: !!ckEvent?.repo, retry: dispatching && nx.retry, turn: dispatching ? nx.turn : turns.length }), repo: tb.repo }
-  const d = decide({ now: t, thread: unchecked(o, tb, facts), table: { machines: tb.machines, quotas: { [`${provider}:${account(provider)}`]: zero(t) } }, ledger: [], preferred: provider, away: tb.away })
+  const d = decide({ now: t, thread: unchecked(o, tb, facts), table: { machines: tb.machines, quotas: { [`${provider}:${account(provider)}`]: zero(t) } }, ledger: [], preferred: provider, away: tb.away, tz: userTz() })
   if (d.rule === 'hold' || !d.engine) return fail('hold', `${d.hold ?? 'hold'}: ${d.reason}`)
   if (parseEngine(d.engine)?.provider !== provider) return fail('hold', `only ${provider} resumes in step 3`)
   const rung: 1 | 2 = d.rung === 1 ? 1 : 2

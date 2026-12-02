@@ -13,7 +13,7 @@ const snap = (sessions: ReturnType<typeof session>[]) => ({
 
 describe("the live part of weevboss's turn", () => {
   it('says the date and time in the given zone', () => {
-    expect(nowLine(NOW, 'Europe/Paris')).toBe('Tuesday, 24 November 2026, 18:05 (Europe/Paris)')
+    expect(nowLine(NOW, 'Europe/Paris')).toMatch(/^Tuesday 24 November 2026, 18:05 Paris time \(Europe\/Paris, UTC\+1\)/)
   })
 
   it('lists machines and sessions with their state, cut ones first, then newest', () => {
@@ -22,7 +22,7 @@ describe("the live part of weevboss's turn", () => {
       session('bbbbbbbb22', { status: 'interrupted', interrupted: { reason: 'limit' }, lastActivityAt: NOW - 3 * 3600_000 }),
       session('cccccccc33', { status: 'needs_user' }),
     ]), NOW, undefined, 'Europe/Paris')
-    expect(d).toContain('Tuesday, 24 November 2026, 18:05')
+    expect(d).toContain('Tuesday 24 November 2026, 18:05 Paris time')
     expect(d).toContain('vps (this one), pc (offline, last answered 20 min ago)')
     const rows = d.split('\n').filter((l) => l.startsWith('- '))
     expect(rows.map((r) => r.slice(2, 10))).toEqual(['bbbbbbbb', 'cccccccc', 'aaaaaaaa'])

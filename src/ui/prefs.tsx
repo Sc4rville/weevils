@@ -10,6 +10,7 @@ import { Icon } from './icons'
 import AM from '../i18n/agents'
 import { api } from '../api'
 import type { AgentsChoice } from '../../shared/api'
+import { chooseTimeZone, cityOf, deviceTz, useTimeZone, zonesByRegion } from '../time-zone'
 import './prefs.css'
 
 /** Settings row: « agents   act on their own ». How every machine's agents work, the same choice as before (on their
@@ -61,6 +62,52 @@ export function LanguageLine() {
               <span lang={l}>{LANG_NAMES[l]}</span>
             </Line>
           ))}
+        </div>
+      )}
+    </>
+  )
+}
+
+/** Settings row: « time zone   Paris ». weevboss and the lines weevils writes read the person's clock (src/time-zone.ts):
+ *  this device's zone by itself, told at each visit; a tap opens the choice, a zone picked there stays until « automatic ». */
+export function TimeZoneLine() {
+  const t = useT(M)
+  const st = useTimeZone()
+  const [picking, setPicking] = useState(false)
+  const here = st?.device ?? deviceTz()
+  const tz = st?.tz ?? here
+  const chosen = !!st?.chosen
+  const pick = (z: string | null) => {
+    setPicking(false)
+    void chooseTimeZone(z).catch(() => undefined)
+  }
+  if (!tz) return null
+  return (
+    <>
+      <Line ch={<Icon name="clock" />} go={null} value={cityOf(tz)} onClick={() => setPicking((p) => !p)}>
+        {t.timeZone}
+      </Line>
+      {picking && (
+        <div className="lang-pick tz-pick" role="group" aria-label={t.timeZone}>
+          <Line ch={chosen ? '' : '✓'} go={null} onClick={() => pick(null)}>
+            {t.tzAuto(cityOf(deviceTz() || here))}
+          </Line>
+          {/* Hundreds of zones: the phone's own picker, laid over a row that looks like the others. */}
+          <label className="row tz-other">
+            <span className="in">
+              <span className="st" aria-hidden>{chosen ? '✓' : ''}</span>
+              <span className="stack-text"><span className="ellipsis">{t.tzOther}</span></span>
+              {chosen && <span className="val">{cityOf(tz)}</span>}
+            </span>
+            <select aria-label={t.tzOther} value={chosen ? tz : ''} onChange={(e) => e.target.value && pick(e.target.value)}>
+              <option value="" disabled>{t.tzOther}</option>
+              {zonesByRegion().map(([region, zones]) => (
+                <optgroup key={region} label={region}>
+                  {zones.map((z) => <option key={z} value={z}>{z.includes('/') ? z.slice(z.indexOf('/') + 1).replace(/_/g, ' ') : z}</option>)}
+                </optgroup>
+              ))}
+            </select>
+          </label>
         </div>
       )}
     </>

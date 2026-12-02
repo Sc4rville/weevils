@@ -28,6 +28,7 @@ import { FOCUS_BOSS, flash, flashBossMessage, focusBoss, keepInPlace, reveal, ta
 import { ensurePush } from './push'
 import { useT } from './i18n'
 import M from './i18n/app'
+import { reportTimeZone } from './time-zone'
 
 const THEME_KEY = 'weevils-theme'
 
@@ -121,6 +122,8 @@ export default function App() {
   useEffect(() => {
     if (live.authed) void ensurePush().catch(() => undefined)
     if (live.authed) void loadHints()
+    // weevboss and the server's lines read the person's clock: this device tells its zone once per visit.
+    if (live.authed) reportTimeZone()
   }, [live.authed])
 
   // The theme is one for every device and address (server/theme-pref.ts): a pick goes to the server, and the

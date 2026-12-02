@@ -9,6 +9,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
 import type { SideTalkView } from '../shared/api.ts'
+import { sinceWhen } from './user-time.ts'
 
 export interface SideTurn {
   who: 'you' | 'boss'
@@ -328,18 +329,18 @@ export class SideTalks {
     }
   }
 
-  /** For every weevboss instance's « right now »: the talks under way and what they do, the ones closed today. */
+  /** For every weevboss instance's « right now »: the talks under way and what they do, the ones closed today. Times on
+   *  the person's clock, like the « right now » line (server/user-time.ts). */
   live(now = this.now()): string {
     const open = this.talks.filter((x) => !x.closedAt && x.turns.length)
     const closed = this.talks.filter((x) => x.closedAt && x.summary && now - x.closedAt < SEEN_MS)
     if (!open.length && !closed.length) return ''
-    const at = (ms: number) => new Date(ms).toISOString().slice(11, 16)
     const lines = [
       ...open.map((x) => {
         const doing = x.running ? this.d.doing?.(x.running) : undefined
-        return `- « ${talkTitle(x)} »: ${x.running ? `answering now${doing ? `, ${doing}` : ''}` : `open, last word ${at(x.turns.at(-1)!.at)} UTC`}` // i18n-ignore: model context, never shown
+        return `- « ${talkTitle(x)} »: ${x.running ? `answering now${doing ? `, ${doing}` : ''}` : `open, last word ${sinceWhen(x.turns.at(-1)!.at, now)}`}` // i18n-ignore: model context, never shown
       }),
-      ...closed.map((x) => `- « ${talkTitle(x)} », closed ${at(x.closedAt!)} UTC: ${x.summary}`), // i18n-ignore: model context, never shown
+      ...closed.map((x) => `- « ${talkTitle(x)} », closed ${sinceWhen(x.closedAt!, now)}: ${x.summary}`), // i18n-ignore: model context, never shown
     ]
     return `Side talks (other instances of you, beside your main thread; their words are not in your thread):\n${lines.join('\n')}` // i18n-ignore: model context, never shown
   }

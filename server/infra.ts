@@ -13,6 +13,8 @@ import { DATA_DIR, EXPOSE_DOMAIN, EXPOSE_SITES_DIR, HOME, MACHINE, ORCH_DIR, ORC
 import { tr } from './i18n.ts'
 import M from './i18n/infra.ts'
 import { availableMem, type Platform } from './platform.ts'
+// Advice gives times on the person's clock (server/user-time.ts); the history files stay on the machine's days.
+import { clock } from './user-time.ts'
 
 const DIR = path.join(DATA_DIR, 'infra')
 const TICK = 15_000
@@ -412,10 +414,6 @@ export function sizing(points: InfraPoint[], memTotal: number, cores: number) {
   return { perMem, perCpu, capacity, peak, target, vcpu: Math.max(cores, tier(needCpu, VCPU)), ram: Math.max(tier(memTotal / GB - 0.5, RAM), tier(needMem / GB, RAM)) }
 }
 
-const hhmm = (t: number) => {
-  const d = new Date(t)
-  return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`
-}
 
 /** Pente (par jour) d'une série de points (jour, valeur) : moindres carrés. */
 export function slope(xs: [number, number][]): number {
@@ -444,7 +442,7 @@ export function advice({ points, eps, days, mem: m, disk: d, cores, offer: o }: 
   if (eps.length) {
     const culprits = [...new Set(eps.map((e) => e.culprit).filter(Boolean))] as string[]
     const worst = [...eps].sort((a, b) => Math.max(b.cpu, b.mem) - Math.max(a.cpu, a.mem))[0]
-    out.push(t.saturated(eps.length, culprits.slice(0, 2), worst.cpu >= worst.mem ? `${worst.cpu} % CPU` : t.memPct(worst.mem), hhmm(worst.from)))
+    out.push(t.saturated(eps.length, culprits.slice(0, 2), worst.cpu >= worst.mem ? `${worst.cpu} % CPU` : t.memPct(worst.mem), clock(worst.from)))
   }
   if (fs.existsSync('/proc/meminfo') && m.swapTotal === 0) out.push(t.noSwap(m.total >= 8 * GB ? 4 : 2))
   else if (m.swapTotal && m.swapUsed / m.swapTotal > 0.5) out.push(t.swapHigh(Math.round((m.swapUsed / m.swapTotal) * 100)))

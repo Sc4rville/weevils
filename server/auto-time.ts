@@ -20,7 +20,7 @@ export const MIN_EVERY_MS = HOUR
 export const MAX_EVERY_MS = 90 * DAY
 export const MAX_AHEAD_MS = 60 * DAY
 
-/** The server's own zone, when the phone sent none. */
+/** The machine's own zone. What is about the person reads userTz() (server/user-time.ts) instead: a VPS often runs in UTC. */
 export const serverTz = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
 
 /** A zone Intl knows, else null. */
@@ -51,7 +51,7 @@ export const minuteOfDay = (ts: number, tz: string) => {
 }
 
 /** Offset of the zone at that moment (local − UTC), in ms. */
-function offset(ts: number, tz: string): number {
+export function offset(ts: number, tz: string): number {
   const p = parts(ts, tz)
   return Date.UTC(p.y, p.mo - 1, p.d, p.h, p.mi) - Math.floor(ts / MIN) * MIN
 }

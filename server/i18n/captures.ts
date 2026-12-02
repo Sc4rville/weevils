@@ -2,6 +2,10 @@
 // never has to explain what the picture shows.
 import { defineMessages } from '../i18n.ts'
 import type { Capture } from '../captures.ts'
+import { clock, dayKey, userTz } from '../user-time.ts'
+
+/** « 2026-12-02 18:56 (Europe/Paris) »: when it was taken, on the person's clock (server/user-time.ts), never UTC. */
+const taken = (at: number) => `${dayKey(at)} ${clock(at)} (${userTz()})`
 
 const size = (c: Capture) => (c.viewport ? `${c.viewport.w}×${c.viewport.h} @${c.viewport.dpr}x` : '')
 const part = (c: Capture, whole: string, region: string) => (c.region ? `${region} ${c.region.x},${c.region.y} ${c.region.w}×${c.region.h}` : whole)
@@ -18,7 +22,7 @@ export default defineMessages({
       c.theme ? `thème : ${c.theme}` : '',
       size(c) ? `écran du téléphone : ${size(c)}` : '',
       part(c, 'tout l’écran', 'zone choisie'),
-      new Date(c.at).toISOString(),
+      taken(c.at),
       c.build ? `build ${c.build}` : '',
       c.tags.includes('ui') ? `retour sur l’interface de weevils (tag ui), rangée dans ${library} (weevils captures --ui)` : `rangée dans ${library} (weevils captures)`,
     ].filter(Boolean).join(' ; '),
@@ -34,7 +38,7 @@ export default defineMessages({
       c.theme ? `theme: ${c.theme}` : '',
       size(c) ? `phone screen: ${size(c)}` : '',
       part(c, 'whole screen', 'selected region'),
-      new Date(c.at).toISOString(),
+      taken(c.at),
       c.build ? `build ${c.build}` : '',
       c.tags.includes('ui') ? `feedback on the weevils interface (tag ui), kept in ${library} (weevils captures --ui)` : `kept in ${library} (weevils captures)`,
     ].filter(Boolean).join('; '),

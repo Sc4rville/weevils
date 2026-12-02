@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import type { Session } from '../shared/api.ts'
 import type { Ask, SpeedMode } from '../shared/ledger.ts'
+import { dayKey } from './user-time.ts'
 
 export const SILENT_OUTCOME = '[[weevils:silent]]'
 export const silentOutcome = (text: string) => text.trim().split('\n').at(-1)?.trim() === SILENT_OUTCOME
@@ -175,8 +176,9 @@ export class BossWakeups {
   canLaunch(now = Date.now(), id?: string) {
     if (id && this.intakeClaim(id)) return true
     if (!id && this.s.pending.some(isIntake)) return true
-    const day = new Date(now).toISOString().slice(0, 10)
-    return this.s.launches.filter((l) => new Date(l.at).toISOString().slice(0, 10) === day && !this.intakeClaim(l.id)).length < DAILY_LIMIT
+    // The person's day, cut at their midnight (server/user-time.ts), never UTC's.
+    const day = dayKey(now)
+    return this.s.launches.filter((l) => dayKey(l.at) === day && !this.intakeClaim(l.id)).length < DAILY_LIMIT
   }
   reserveLaunch(id: string, now = Date.now()) {
     if (!this.canLaunch(now, id) || this.s.launches.some((l) => l.id === id)) return false
@@ -200,8 +202,8 @@ export class BossWakeups {
     return this.intakeAllowed(mode, enabled) ? this.s.pending.filter(isIntake) : []
   }
   used(now = Date.now()) {
-    const day = new Date(now).toISOString().slice(0, 10)
-    return this.s.claims.filter((c) => c.proactive && !onlyIntake(c.events) && new Date(c.at).toISOString().slice(0, 10) === day).length
+    const day = dayKey(now)
+    return this.s.claims.filter((c) => c.proactive && !onlyIntake(c.events) && dayKey(c.at) === day).length
   }
   ready(mode: SpeedMode, now = Date.now(), enabled = proactiveEnabled()) {
     const usable = this.usable(mode, enabled)

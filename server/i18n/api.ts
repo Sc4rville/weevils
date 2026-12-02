@@ -21,6 +21,9 @@ export default defineMessages({
     bossUserOnly: 'toi seul peux écrire à weevboss : les tests passent par une copie de test',
     /** Agents switched to work on their own by a script or an agent, not from the app. */
     agentsAppOnly: 'ça se change depuis l’app, dans ton usine',
+    /** A script or a test browser tried to set the person's time zone (server/user-time.ts). */
+    tzAppOnly: 'ton fuseau horaire se règle depuis l’app',
+    badTimeZone: 'fuseau horaire inconnu',
     /** weevils runs as root: Claude Code always asks there. */
     agentsRoot: 'cette machine fait tourner weevils en root : Claude Code y demande toujours avant d’agir',
     badMode: 'choix inconnu',
@@ -43,6 +46,8 @@ export default defineMessages({
     clipExpired: 'clip expired',
     bossUserOnly: 'only you can write to weevboss: tests and scripts use a test copy',
     agentsAppOnly: 'this is changed from the app, in your factory',
+    tzAppOnly: 'your time zone is set from the app',
+    badTimeZone: 'unknown time zone',
     agentsRoot: 'this machine runs weevils as root: Claude Code always asks before acting there',
     badMode: 'unknown choice',
     flagOnly: (t: string) => `nothing was done: "${t}" is an option, not a text`,

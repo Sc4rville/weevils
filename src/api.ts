@@ -253,6 +253,9 @@ export const api = {
   rejoin: (machine: string) => call<{ line: string }>('POST', '/api/factory/rejoin', { machine }),
   /** How every machine's agents work: on their own, or asking first (Settings › Agents). */
   agentsAsk: (ask: boolean) => call<{ ok: true }>('POST', '/api/factory/agents', { ask }),
+  /** The person's time zone (server/user-time.ts): this device's, told at each visit, or one picked in Settings (null: back to the device's). */
+  timeZone: (o: { device?: string; chosen?: string | null }) => call<import('./time-zone').TzState>('POST', '/api/prefs/tz', o),
+  timeZoneState: () => call<import('./time-zone').TzState>('GET', '/api/prefs/tz'),
   fs: (machine: string, path: string) => call<FsListing>('GET', `/api/fs?machine=${enc(machine)}&path=${enc(path)}`),
   fsFile: (machine: string, path: string) => call<FileContent>('GET', `/api/fs/file?machine=${enc(machine)}&path=${enc(path)}`),
   usage: () => call<UsageInfo>('GET', '/api/usage'),

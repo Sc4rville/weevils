@@ -6,6 +6,7 @@ import path from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import { DownloadMirror, MIRROR_MAX_BYTES, downloadDirs, downloadsText, fetchText, listDownloads, localList, safeName, sendLocal, sharingOn, type RemoteLike } from './downloads.ts'
 import { Remote, remoteTokenFile } from './remotes.ts'
+import { chooseTz } from './user-time.ts'
 
 const tmps: string[] = []
 const servers: http.Server[] = []
@@ -126,12 +127,14 @@ it('copies the last day’s downloads of a connected machine, binary, once; olde
 })
 
 it('says plainly when the machine is offline, unknown, too old or has sharing off', async () => {
+  chooseTz('Europe/Paris')
   const home = tmp()
   const mirror = new DownloadMirror({ home, dataDir: home, remotes: () => [], on: () => true })
   const off = remote('kusaila', 'http://127.0.0.1:9', false)
   const offline = await fetchText(mirror, [off], 'kusaila:Weevils.wav')
   expect(offline.ok).toBe(false)
-  expect(offline.text).toMatch(/^kusaila: offline since 2026-11-30 14:03 UTC\. .*never use something else in its place/)
+  // On the person's clock (server/user-time.ts), the zone named: 14:03 UTC is 15:03 in Paris.
+  expect(offline.text).toMatch(/^\S+: offline since 2026-11-30 15:03 \(Paris time\)\. .*never use something else in its place/)
   expect(await downloadsText(mirror, [off])).toMatch(/^kusaila: offline since .*\n\nUse the file itself, never a stand-in/)
   expect((await fetchText(mirror, [off], 'laptop:x.wav')).text).toBe('no machine called "laptop" (weevils downloads lists them)')
   expect(await downloadsText(mirror, [remote('old', await machine([], { old: true }))])).toMatch(/too old to share/)

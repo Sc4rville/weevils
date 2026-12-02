@@ -6,6 +6,7 @@
 
 import { sameRepo } from '../bring.ts'
 import { parseEngine, type JournalEvent, type Provider, type TurnEvent } from './journal.ts'
+import { clock, zoneName } from '../user-time.ts'
 
 // ---------------------------------------------------------------- the numbers (docs/spec/README.md, constants)
 
@@ -113,6 +114,8 @@ export interface DecideInput {
   preferred: Provider
   /** A machine the person ordered the thread off (a move): never a candidate, whether it is alive or not. */
   away?: string
+  /** The person's zone, for the times a reason gives (server/user-time.ts userTz); UTC when not given. */
+  tz?: string
 }
 
 export interface Decision {
@@ -138,7 +141,8 @@ interface Engine {
 /** `claude:a3f9c1@laptop` → `claude:a3f9c1`, the key of quotas and reservations. */
 export const accountOf = (engine: string) => engine.slice(0, engine.lastIndexOf('@'))
 const pct = (n: number) => `${Math.round(n)} %`
-const hhmm = (ms: number) => new Date(ms).toISOString().slice(11, 16)
+/** « 18:00 Paris time », « 17:00 UTC »: a time in a reason, on the person's clock. */
+const hhmm = (ms: number, tz = 'UTC') => `${clock(ms, tz)} ${zoneName(tz)}`
 
 /** Turns done, per window, with resets applied: a window past its `resetsAt` counts as 0. */
 function usedNow(w: Window, now: number): number {
@@ -149,10 +153,12 @@ export const reservedOn = (ledger: readonly Reservation[], account: string) => l
 
 class View {
   readonly engines: Engine[]
+  readonly tz?: string
   private readonly machines: Map<string, MachineFacts>
   private readonly i: DecideInput
   constructor(i: DecideInput) {
     this.i = i
+    this.tz = i.tz
     this.machines = new Map(i.table.machines.map((m) => [m.machine, m]))
     this.engines = i.table.machines
       .flatMap((m) => m.engines.map((e) => ({ ...e, p: parseEngine(e.engine) })))
@@ -169,7 +175,7 @@ class View {
     const m = this.machines.get(machine)
     if (m && this.away === machine && this.alive(machine)) return `${machine} is on, and the person moves the thread off it`
     // seen 0: no engines.json read yet (a machine that just joined, or one only asked directly): no time to give.
-    return m ? (m.seen > 0 ? `${machine} has been silent since ${hhmm(m.seen)}` : `${machine} has not answered`) : `${machine} is unknown`
+    return m ? (m.seen > 0 ? `${machine} has been silent since ${hhmm(m.seen, this.tz)}` : `${machine} has not answered`) : `${machine} is unknown`
   }
   has(machine: string, project: string | null): boolean {
     return project === null || !!this.machines.get(machine)?.projects.includes(project)
@@ -207,7 +213,7 @@ class View {
     const u = this.usage(account)
     const who = account.replace(':', ' ')
     if (!u) return `${who} has no quota reading`
-    if (u.five >= 100) return `${who} is at its 5-hour limit${u.resetsAt !== null ? ` until ${hhmm(u.resetsAt)} UTC` : ''}`
+    if (u.five >= 100) return `${who} is at its 5-hour limit${u.resetsAt !== null ? ` until ${hhmm(u.resetsAt, this.tz)}` : ''}`
     const week = u.week >= ENTER_UNDER ? `, ${pct(u.week)} of its week` : ''
     return `${who} is at ${pct(u.five)}${long ? ' of its 5-hour window' : ''}${week}`
   }
@@ -325,7 +331,7 @@ function hold(v: View, t: ThreadFacts, eMachine: string | null): Decision {
   const signed = v.engines.filter((e) => on.includes(e.machine) && e.signedIn)
   if (!signed.length) return out('not-signed-in', `no account is signed in on ${on.join(', ')}`)
   const resets = signed.map((e) => v.usage(accountOf(e.engine))?.resetsAt).filter((r): r is number => typeof r === 'number')
-  const until = resets.length ? ` until ${hhmm(Math.min(...resets))} UTC` : ''
+  const until = resets.length ? ` until ${hhmm(Math.min(...resets), v.tz)}` : ''
   return out('no-room', `every account that can take it is at its limit${until}`)
 }
 

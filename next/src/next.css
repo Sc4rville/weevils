@@ -889,8 +889,8 @@ html ::-webkit-scrollbar { display: none; }
 .nx-mo-away { margin-top: 16px; font-size: 15px; }
 .nx-mo-figs { display: grid; grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 26px 20px; margin: 44px 0 0; }
 .nx-mo-fig { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.nx-mo-n { font-size: clamp(2.6rem, 9vw, 3.6rem); font-weight: 200; line-height: 1; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
-.nx-mo-n small { font-size: .42em; font-weight: 400; letter-spacing: 0; margin-left: 2px; opacity: .7; }
+.nx-mo-n { font-size: clamp(2.6rem, 9vw, 3.6rem); font-weight: 800; line-height: 1; letter-spacing: -0.04em; font-variant-numeric: tabular-nums lining-nums; }
+.nx-mo-n small { font-size: .5em; font-weight: 800; letter-spacing: -0.02em; margin-left: 1px; }
 .nx-mo-label { font-size: 13px; opacity: .65; }
 .nx-mo-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 18px 20px; margin: 44px 0 0; }
 .nx-mo-facts div { min-width: 0; }

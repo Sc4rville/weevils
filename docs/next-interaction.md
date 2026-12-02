@@ -108,7 +108,7 @@ once, and the code follows. Behaviour is never flipped back and forth.
     now, its first words in the app's living colour (busy: the colours turning; calm: the working green; nearly full:
     orange or red), read from its own figures and the sessions at work on it (next/src/machine-line.ts: off, away
     since when, Claude not signed in, disk, memory, processor, busy, calm; never a figure it did not give), with the
-    machine's own measured advice under it when nothing more pressing is said; then its live figures set large
+    machine's own measured advice under it when nothing more pressing is said; then its live figures set large and heavy (weevils’ 800 weight, the % and units in the same weight, 2026-12-02: never thin)
     (processor, memory, disk, sessions at work, awake for), then its facts small, label over value (kind, system,
     processor, place, how it is reached, host name), its host's dashboard last. Type only: no box, no card. Offline:
     why and since when, and the line that brings it back. « Conversation » in the head flips to its own conversation

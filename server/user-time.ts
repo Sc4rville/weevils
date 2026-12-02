@@ -30,9 +30,19 @@ function readPrefs(): Record<string, unknown> {
   }
 }
 
+/** The zone the app already gave the Claude–Codex relay (server/relay.ts, relay.json): the person's until their app
+ *  tells this file its own, so weevboss is on their clock from the first start after an update, not on UTC. */
+function relayTz(): string | undefined {
+  try {
+    return validTz((JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'relay.json'), 'utf8')) as { tz?: unknown }).tz) ?? undefined
+  } catch {
+    return undefined
+  }
+}
+
 let stored: Stored = (() => {
   const p = readPrefs()
-  return { tzDevice: validTz(p.tzDevice) ?? undefined, tzChoice: validTz(p.tzChoice) ?? undefined }
+  return { tzDevice: validTz(p.tzDevice) ?? relayTz(), tzChoice: validTz(p.tzChoice) ?? undefined }
 })()
 
 /** The machine's zone (what a VPS says: often UTC). */
@@ -49,19 +59,24 @@ export function tzState(): { tz: string; chosen: boolean; device?: string; machi
   return { tz: userTz(), chosen: !!stored.tzChoice, ...(stored.tzDevice ? { device: stored.tzDevice } : {}), machine: machineTz() }
 }
 
+function write(next: Stored) {
+  try {
+    const p = readPrefs()
+    for (const k of ['tzDevice', 'tzChoice', 'tz'] as const) delete p[k]
+    fs.mkdirSync(DATA_DIR, { recursive: true })
+    fs.writeFileSync(PREFS_FILE, JSON.stringify({ ...p, ...(next.tzDevice ? { tzDevice: next.tzDevice } : {}), ...(next.tzChoice ? { tzChoice: next.tzChoice } : {}), ...(next.tzDevice || next.tzChoice ? { tz: next.tzChoice ?? next.tzDevice } : {}) }))
+  } catch {
+    /* kept in memory */
+  }
+}
+// Taken from the relay: written down at once, for weevils-cli.
+if (stored.tzDevice && !validTz(readPrefs().tzDevice)) write(stored)
+
 function save(next: Stored): boolean {
   const before = userTz()
   const same = next.tzDevice === stored.tzDevice && next.tzChoice === stored.tzChoice
   stored = next
-  if (!same)
-    try {
-      const p = readPrefs()
-      for (const k of ['tzDevice', 'tzChoice', 'tz'] as const) delete p[k]
-      fs.mkdirSync(DATA_DIR, { recursive: true })
-      fs.writeFileSync(PREFS_FILE, JSON.stringify({ ...p, ...(next.tzDevice ? { tzDevice: next.tzDevice } : {}), ...(next.tzChoice ? { tzChoice: next.tzChoice } : {}), ...(next.tzDevice || next.tzChoice ? { tz: userTz() } : {}) }))
-    } catch {
-      /* kept in memory */
-    }
+  if (!same) write(next)
   return userTz() !== before
 }
 

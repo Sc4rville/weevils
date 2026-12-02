@@ -5,6 +5,7 @@ import { execFile, execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { DATA_DIR } from './config.ts'
 import { exec, which, type Exec, type Platform } from './platform.ts'
 
 export interface ClaudeOauth {
@@ -125,27 +126,46 @@ export function claudeTrace(platform: Platform = process.platform, has: Probe = 
 // there, the login itself was not. weevils said Claude was connected, skipped the sign-in, and every one of weevboss's
 // replies was Claude Code's own « Not logged in · Please run /login ». So a trace is confirmed by Claude Code itself:
 // `claude auth status --json` reads its login the way a turn will (file, Keychain, key, config folder), locally, in a
-// fraction of a second, and says loggedIn true or false. Its answer is kept 30 s and asked again in the background (the
-// check is synchronous and called often); a turn refused for its login (claudeRefused) means no until the login changes.
+// fraction of a second (seconds on a Mac), and says loggedIn true or false. Its answer is kept 30 s and asked again in
+// the background (the check is synchronous and called often); a turn refused for its login (claudeRefused) means no
+// until the login changes, across a restart too.
+//
+// 2026-12-02, the same Mac again: the hello carried the sign-in link, the sign-in did not go through, and weevboss said
+// « Claude is connected ». One call to Claude Code had not answered (a timeout: the Mac was busy, the browser loading
+// the sign-in page), and « could not be asked » let the old trace decide again. Now only Claude Code's own yes counts:
+// a call that fails keeps its last real answer, and with none yet, the answer is no. Only a Claude Code too old to
+// have `auth status` (it says so itself) leaves the decision to the trace, as before.
+// And Claude Code's yes is only local (a token it holds, never checked): weevils says « connected » once a first real
+// turn has answered (server/claude-confirm.ts).
 
 export interface AuthStatus {
   logged: boolean
   /** What changes with a new login (method, expiry, plan): a refusal holds until it changes. Nothing secret. */
   sig: string
 }
-/** Claude Code's answer, or null when it could not be asked (not installed, a timeout, an output it did not give before). */
-export type StatusCall = () => Promise<AuthStatus | null>
+/** Claude Code's answer; 'old': a Claude Code without `auth status` (it said so); null: it could not be asked this
+ *  time (not installed, a timeout, a crash). */
+export type StatusCall = () => Promise<AuthStatus | 'old' | null>
 
-/** The JSON of `claude auth status --json` (printed with exit code 1 when signed out). */
+/** The JSON of `claude auth status --json` (printed with exit code 1 when signed out), even with a line around it. */
 export function parseAuthStatus(out: string): AuthStatus | null {
-  try {
-    const o = JSON.parse(out)
-    if (typeof o?.loggedIn !== 'boolean') return null
-    return { logged: o.loggedIn, sig: [o.authMethod, o.apiProvider, o.loginExpiresAt, o.subscriptionType].map((x) => String(x ?? '')).join('|') }
-  } catch {
-    return null
+  const read = (text: string) => {
+    try {
+      const o = JSON.parse(text)
+      return typeof o?.loggedIn === 'boolean' ? o : null
+    } catch {
+      return null
+    }
   }
+  const a = out.indexOf('{')
+  const b = out.lastIndexOf('}')
+  const o = read(out) ?? (a >= 0 && b > a ? read(out.slice(a, b + 1)) : null)
+  if (!o) return null
+  return { logged: o.loggedIn, sig: [o.authMethod, o.apiProvider, o.loginExpiresAt, o.subscriptionType].map((x) => String(x ?? '')).join('|') }
 }
+
+/** A Claude Code that does not know `auth status` (or its --json) says so in its own words. */
+export const tooOld = (out: string) => /unknown (command|option|subcommand)|too many arguments|did you mean/i.test(out)
 
 /** The real call. WEEVILS_CLAUDE_STATUS=off (the tests) leaves the trace alone, as when Claude Code is not installed. */
 const realCall: StatusCall = () =>
@@ -155,31 +175,47 @@ const realCall: StatusCall = () =>
     if (!bin) return resolve(null)
     // An npm-installed claude is a node script: the node that runs weevils is found first.
     const env = { ...process.env, PATH: [path.dirname(process.execPath), process.env.PATH ?? ''].join(path.delimiter) }
-    execFile(bin, ['auth', 'status', '--json'], { timeout: 15_000, env, maxBuffer: 1 << 20 }, (_err, out) => resolve(parseAuthStatus(String(out ?? ''))))
+    execFile(bin, ['auth', 'status', '--json'], { timeout: 20_000, env, maxBuffer: 1 << 20 }, (err, out, errOut) => {
+      const v = parseAuthStatus(String(out ?? ''))
+      if (v) return resolve(v)
+      // Killed by the timeout, or never started: it could not be asked. It ran and said it has no such command: old.
+      const ran = !!err && typeof (err as { code?: unknown }).code === 'number' && !(err as { killed?: boolean }).killed
+      resolve(ran && tooOld(`${out ?? ''}\n${errOut ?? ''}`) ? 'old' : null)
+    })
   })
 
 const STATUS_TTL = 30_000
 let call: StatusCall = realCall
-let status: { at: number; v: AuthStatus | null } | null = null
+/** The last real answer of Claude Code (null: none yet), and when it was last asked. */
+let status: { at: number; v: AuthStatus | 'old' | null } | null = null
 let asking: Promise<void> | null = null
+interface Refusal { file: string; sig: string | null }
 /** The login a turn was refused with: the credentials file as it was, and Claude Code's answer then (or the first one after). */
-let refused: { file: string; sig: string | null } | null = null
+let refused: Refusal | null = null
+/** Where a refusal is kept across a restart of weevilsd (an update restarts it; the refused login is still there). */
+let refusedFile = path.join(DATA_DIR, 'claude-refused.json')
+let refusedRead = false
 
-/** Tests: another call in place of the real one (none: the real one again); forgets everything known. */
-export function setClaudeStatusCall(c?: StatusCall): void {
+/** Tests: another call in place of the real one (none: the real one again); forgets everything known. With a file:
+ *  a restart, what was kept there is read again; without: a fresh start, nothing kept. */
+export function setClaudeStatusCall(c?: StatusCall, file?: string): void {
   call = c ?? realCall
   status = null
   asking = null
   refused = null
+  refusedRead = false
+  if (file) refusedFile = file
+  else fs.rmSync(refusedFile, { force: true })
 }
 
-/** Asks Claude Code again when its last answer is over 30 s old (force: now). Never rejects. */
+/** Asks Claude Code again when its last answer is over 30 s old (force: now). Never rejects. A failed call never
+ *  replaces a real answer: what Claude Code last said stays, asked again 30 s later. */
 export function refreshClaudeStatus(force = false, now = Date.now()): Promise<void> {
   if (!force && status && now - status.at < STATUS_TTL) return Promise.resolve()
   return (asking ??= call()
     .catch(() => null)
     .then((v) => {
-      status = { at: now, v }
+      status = { at: now, v: v ?? status?.v ?? null }
     })
     .finally(() => {
       asking = null
@@ -195,17 +231,45 @@ const fileStamp = () => {
   }
 }
 
+const answer = () => (status?.v && status.v !== 'old' ? status.v : null)
+function keepRefusal() {
+  try {
+    if (refused) fs.writeFileSync(refusedFile, JSON.stringify(refused), { mode: 0o600 })
+    else fs.rmSync(refusedFile, { force: true })
+  } catch {
+    /* a full disk: kept in memory */
+  }
+}
+function loadRefusal() {
+  if (refusedRead) return
+  refusedRead = true
+  if (refused) return
+  try {
+    const r = JSON.parse(fs.readFileSync(refusedFile, 'utf8')) as Refusal
+    if (typeof r?.file === 'string') refused = { file: r.file, sig: typeof r.sig === 'string' ? r.sig : null }
+  } catch {
+    /* none */
+  }
+}
+
 /** A turn was refused for its login (« Not logged in », « OAuth session expired »): Claude is not logged in, until its
- *  login changes (a new sign-in, from the app or in a terminal). */
+ *  login changes (a new sign-in, from the app or in a terminal). Kept across a restart. */
 export function claudeRefused(): void {
-  refused = { file: fileStamp(), sig: status?.v?.sig ?? null }
+  refusedRead = true
+  refused = { file: fileStamp(), sig: answer()?.sig ?? null }
+  keepRefusal()
 }
 function stillRefused(): boolean {
+  loadRefusal()
   if (!refused) return false
-  const sig = status?.v?.sig ?? null
-  if (refused.sig === null) refused.sig = sig
+  const sig = answer()?.sig ?? null
+  if (refused.sig === null && sig !== null) {
+    refused.sig = sig
+    keepRefusal()
+  }
   if (refused.file === fileStamp() && (sig === null || refused.sig === sig)) return true
   refused = null
+  keepRefusal()
   return false
 }
 
@@ -213,12 +277,18 @@ function stillRefused(): boolean {
  * Claude Code is really logged in: a trace of a login (claudeTrace), confirmed by Claude Code itself (`claude auth
  * status`), and no turn refused since the login last changed. Synchronous: the answer known, asked again in the
  * background when old (refreshClaudeStatus, awaited where it matters: the hello, a message to weevboss, a sign-in).
+ * Not answered yet, or never answered (timeouts): no. Never « connected » on a trace alone.
  */
 export function claudeLoggedIn(platform: Platform = process.platform, has: Probe = probe, now = Date.now(), tokenOnly = false): boolean {
   if (!claudeTrace(platform, has, now, tokenOnly)) return false
   if (stillRefused()) return false
   if (call === realCall && process.env.WEEVILS_CLAUDE_STATUS === 'off') return true
   void refreshClaudeStatus(false, now)
-  // Not answered yet (the first few hundred ms): no, never a « connected » said too early; could not be asked: the trace.
-  return status ? (status.v ? status.v.logged : true) : false
+  const v = status?.v
+  return v === 'old' ? true : !!v?.logged
+}
+
+/** The signature of the login Claude Code holds now ('' when unknown): a first real turn is asked once per login. */
+export function claudeLoginSig(): string {
+  return `${fileStamp()}#${answer()?.sig ?? ''}`
 }

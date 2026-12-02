@@ -27,7 +27,7 @@ vi.mock('./claude-login.ts', () => ({
     return { ok: true }
   }),
 }))
-vi.mock('./claude-credentials.ts', () => ({ claudeLoggedIn: () => auth.ready, refreshClaudeStatus: async () => undefined }))
+vi.mock('./claude-credentials.ts', () => ({ claudeLoggedIn: () => auth.ready, refreshClaudeStatus: async () => undefined, claudeLoginSig: () => 'sig', claudeRefused: () => { auth.ready = false } }))
 const guest = vi.hoisted(() => ({ dir: null as string | null, reply: null as null | { text: string; task: boolean }, asked: [] as Record<string, unknown>[] }))
 vi.mock('./guest-brain.ts', async (orig) => ({
   ...(await orig<typeof import('./guest-brain.ts')>()),

@@ -22,6 +22,7 @@ let setup: SetupType
 let child: EventEmitter & { stdout: EventEmitter; stderr: EventEmitter; exitCode: number | null; kill: ReturnType<typeof vi.fn> }
 beforeEach(() => {
   auth.codex = false; auth.claude = false; auth.spawn.mockReset(); auth.claudeStart.mockClear(); delete process.env.WEEVILS_PROVIDER
+  fs.rmSync(path.join(process.env.HOME!, '.claude', '.credentials.json'), { force: true })
   child = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new EventEmitter(), exitCode: null, kill: vi.fn() })
   auth.spawn.mockReturnValue(child)
   setup = new Setup({ bump() {}, feed: () => ({ machines: [], projects: 0 }), remoteFacts: async () => [], devices: () => 0, push: () => 0, shortcut: () => false, seen: () => [], hasHistory: () => false, startMail() {}, handoff: async () => {} } as SetupDeps)
@@ -49,6 +50,9 @@ it('repeated taps share the same device login instead of killing or duplicating 
 })
 it('« sign in again » from a signed-out session starts a fresh login even with one on file, and never switches the provider', async () => {
   vi.spyOn(setup, 'detect').mockResolvedValue({ codex: { installed: true, logged: true }, claude: { installed: true, logged: true } } as never)
+  // Really signed in (asked live, never from the cached state): Claude Code's token is there.
+  fs.mkdirSync(path.join(process.env.HOME!, '.claude'), { recursive: true })
+  fs.writeFileSync(path.join(process.env.HOME!, '.claude', '.credentials.json'), JSON.stringify({ claudeAiOauth: { accessToken: 't' } }))
   // An ordinary tap: already signed in, nothing to do.
   await setup.ask('claude')
   expect(auth.spawn).not.toHaveBeenCalled()

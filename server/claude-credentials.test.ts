@@ -1,9 +1,10 @@
 // Claude Code's login, read from its file or (on a Mac) from the Keychain. The Mac's side runs here on Linux: the
 // platform and the `security` command are passed in. Nothing touches a real Keychain or the real HOME.
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { claudeLoggedIn, claudeOauth, claudePlanName, claudeRefused, forgetClaudeOauth, parseAuthStatus, parseKeychain, refreshClaudeStatus, setClaudeStatusCall, type AuthStatus, type Probe, type StatusCall } from './claude-credentials.ts'
+import { claudeLoggedIn, claudeOauth, claudePlanName, claudeRefused, forgetClaudeOauth, parseAuthStatus, parseKeychain, refreshClaudeStatus, setClaudeStatusCall, tooOld, type AuthStatus, type Probe, type StatusCall } from './claude-credentials.ts'
 import { which } from './platform.ts'
 import type { Exec } from './platform.ts'
 
@@ -308,11 +309,64 @@ describe('claudeLoggedIn asks Claude Code itself', () => {
     expect(claudeLoggedIn('linux', no, T0)).toBe(true)
   })
 
-  it('Claude Code cannot be asked (missing, too old, a timeout): the trace decides, as before', async () => {
+  // 2026-12-02, the same Mac: Claude Code said signed out, then one call did not answer (a timeout), the old trace
+  // decided again, and weevboss said « Claude is connected ». Could not be asked is never a yes.
+  it('Claude Code cannot be asked (a timeout, a crash) and never answered: not logged in, whatever the trace', async () => {
     answer = null
     inFile(login({ accessToken: 't' }))
     await refreshClaudeStatus(true, T0)
+    expect(claudeLoggedIn('linux', no, T0)).toBe(false)
+    stale()
+    expect(claudeLoggedIn('darwin', () => true, T0)).toBe(false)
+  })
+
+  it('a failed call keeps Claude Code\'s last real answer: a « no » stays no, a « yes » stays yes', async () => {
+    stale()
+    await refreshClaudeStatus(true, T0)
+    expect(claudeLoggedIn('darwin', () => true, T0)).toBe(false)
+    answer = null
+    await refreshClaudeStatus(true, T0 + 31_000)
+    expect(claudeLoggedIn('darwin', () => true, T0 + 31_000)).toBe(false)
+    answer = yes()
+    await refreshClaudeStatus(true, T0 + 62_000)
+    expect(claudeLoggedIn('darwin', () => true, T0 + 62_000)).toBe(true)
+    answer = null
+    await refreshClaudeStatus(true, T0 + 93_000)
+    expect(claudeLoggedIn('darwin', () => true, T0 + 93_000)).toBe(true)
+  })
+
+  it('a Claude Code too old for `auth status` (it says so itself): the trace decides, as before', async () => {
+    call.mockImplementation(async () => 'old')
+    inFile(login({ accessToken: 't' }))
+    await refreshClaudeStatus(true, T0)
     expect(claudeLoggedIn('linux', no, T0)).toBe(true)
+    expect(tooOld("error: unknown option '--json'")).toBe(true)
+    expect(tooOld('error: unknown command \'auth\'')).toBe(true)
+    expect(tooOld('Error: something crashed')).toBe(false)
+  })
+
+  it('the answer read even with a line around its JSON (a notice printed first)', () => {
+    expect(parseAuthStatus(`Update available\n${OUT_IN}\n`)).toEqual(parseAuthStatus(OUT_IN))
+  })
+
+  it('a refusal outlives a restart of weevilsd: the same login is still refused, a new one lifts it', async () => {
+    const file = path.join(os.tmpdir(), `refused-${process.pid}-${Date.now()}.json`)
+    setClaudeStatusCall(call, file)
+    answer = yes()
+    inFile(login({ accessToken: 'sk-ant-oat01-revoked', expiresAt: 4102444800000 }))
+    await refreshClaudeStatus(true, T0)
+    claudeRefused()
+    expect(claudeLoggedIn('linux', no, T0)).toBe(false)
+    // A restart: everything in memory is gone, Claude Code still says yes for that same login.
+    setClaudeStatusCall(call, file)
+    await refreshClaudeStatus(true, T0 + 1000)
+    expect(claudeLoggedIn('linux', no, T0 + 1000)).toBe(false)
+    // Signed in again: a new expiry from Claude Code, a rewritten file.
+    answer = yes('2027-03-03')
+    inFile(login({ accessToken: 'sk-ant-oat01-new', expiresAt: 4102444900000 }))
+    await refreshClaudeStatus(true, T0 + 2000)
+    expect(claudeLoggedIn('linux', no, T0 + 2000)).toBe(true)
+    expect(fs.existsSync(file)).toBe(false)
   })
 
   it('its answer is kept 30 s, then asked again in the background; a sign-in is seen once it has answered', async () => {

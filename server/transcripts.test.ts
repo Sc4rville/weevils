@@ -299,6 +299,28 @@ describe('claude : phases et messages', () => {
   })
 })
 
+describe('claude : tour arrêté par la personne (Escape, le carré stop)', () => {
+  it('le tour est fini, pendant une commande ou pendant qu’il écrit ; un nouveau message le relance', () => {
+    const now = Date.now()
+    const f = claudeFile()
+    write(f, [user('run it', now - 9000), assistant([{ type: 'tool_use', id: 'tu1', name: 'Bash', input: { command: 'sleep 100' } }], now - 8000, { stop_reason: 'tool_use' })])
+    store.scan(now)
+    expect(one().phase).toBe('working')
+    // Claude Code's lines when the stop lands during the command: the refused tool's result, then its own words.
+    append(f, [user([{ type: 'tool_result', tool_use_id: 'tu1', is_error: true, content: "The user doesn't want to proceed with this tool use. The tool use was rejected." }, { type: 'text', text: '[Request interrupted by user for tool use]' }], now - 5000)])
+    store.scan(now)
+    expect(one()).toMatchObject({ phase: 'idle', workStartedAt: null, stoppedAt: now - 5000 })
+    expect(one().messages.map((m) => m.text)).not.toContain('[Request interrupted by user for tool use]')
+    append(f, [user('go on', now - 4000)])
+    store.scan(now)
+    expect(one().phase).toBe('working')
+    // While it writes: a plain « [Request interrupted by user] ».
+    append(f, [user([{ type: 'text', text: '[Request interrupted by user]' }], now - 2000)])
+    store.scan(now)
+    expect(one()).toMatchObject({ phase: 'idle', stoppedAt: now - 2000 })
+  })
+})
+
 describe('claude : file d’attente', () => {
   const queued = (prompt: string, at: number) => ({ type: 'attachment', uuid: `q-${at}`, timestamp: iso(at), attachment: { type: 'queued_command', prompt } })
 

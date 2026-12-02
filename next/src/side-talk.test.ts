@@ -20,6 +20,17 @@ describe('side talks', () => {
     expect(b.turns.map((t) => t.text)).toEqual(['and now?'])
     expect(b.working).toBe(true)
   })
+  it('waits only while what you wrote is the last word: a failure or a stop after it ends the wait (no ghost « working »)', () => {
+    const server: SideTalkView[] = [{ id: 'a', at: 1, open: true, turns: [{ who: 'you', text: 'first', at: 10 }, { who: 'boss', text: '', at: 20, kind: 'failed' }] }]
+    const lost = { who: 'you' as const, text: '??', at: 30 }
+    expect(mergeTalks(server, { ...none, pending: { a: [lost] } })[0].working).toBe(true)
+    // Sending failed (a restart): the failure follows it, nothing is under way any more.
+    expect(mergeTalks(server, { ...none, pending: { a: [lost, { who: 'boss', text: '', at: 31, kind: 'failed' }] } })[0].working).toBeUndefined()
+    // The stop sign tapped while nothing ran on the server: this device's own stop mark ends the wait.
+    expect(mergeTalks(server, { ...none, pending: { a: [lost, { who: 'boss', text: '', at: 40, kind: 'stopped' }] } })[0].working).toBeUndefined()
+    // The server's own answer after it: not waiting either.
+    expect(mergeTalks([{ ...server[0], turns: [...server[0].turns, { who: 'boss', text: 'here', at: 50 }] }], { ...none, pending: { a: [lost] } })[0].working).toBeUndefined()
+  })
   it('a talk closed here is gone at once; one started here shows before the server knows it; shrunk is this device’s own', () => {
     const server: SideTalkView[] = [{ id: 'a', at: 1, open: true, turns: [] }, { id: 'b', at: 2, open: true, turns: [] }]
     const list = mergeTalks(server, { shown: { b: { open: false, at: 2 } }, drafts: [talk({ id: 'draft-1', at: 3, quote: 'two decisions' })], pending: {}, gone: ['a'], owner: null, seen: {} })

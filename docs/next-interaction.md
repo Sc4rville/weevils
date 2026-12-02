@@ -367,7 +367,12 @@ indicators: a reaction is an indicator, passive, it never asks you anything unle
   never a message: a session gets its Escape (Claude Code's interrupt, or the pump's for a structured one), weevboss's
   turn process ends (its words so far stay), a side talk's answer process is killed and the talk keeps its words so
   far marked « stopped ». The sign leaves once the agent is seen stopped; still working 8 s later, it takes a tap again.
-  An older server (no `stops` in its snapshot) shows it for sessions only.
+  An older server (no `stops` in its snapshot) shows it for sessions only. Since 2026-12-02: a session in a terminal
+  reads idle as soon as Claude Code writes its « interrupted » line (no Stop hook comes after an Escape: it used to
+  stay « working » up to 10 min); weevboss's stop ends every turn still running (two can overlap), ends a turn that was
+  being prepared as soon as it starts, and weevboss starts no turn of its own for a minute after (your next message
+  still goes at once); a side talk waits only while your message is its last word, so a message lost on the way (a
+  restart) ends in « no answer » without a working sign left behind, and a stop tap clears it if nothing ran.
 - **Find in the thread** (and in each side talk, the same): two small signs inside the box to write in, in its top right
   corner on the line of its first words (no row of their own: the box keeps its height), each exactly over one of its
   buttons (2026-12-01); they never hide, the words you write wrap before them and a tap elsewhere on that line still goes to the box: a **magnifier** over the microphone, a plain **up chevron**

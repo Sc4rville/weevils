@@ -31,6 +31,9 @@ export interface Transcript {
   workStartedAt: number | null
   /** Dernier état lu dans le fil. */
   phase: 'working' | 'idle'
+  /** claude: when the person last stopped a turn (Escape, the stop sign: « [Request interrupted by user… »). The turn is
+   *  over then, though no Stop hook comes: a hook older than this never says it still works. */
+  stoppedAt?: number
   /** Le dernier tour s'est arrêté sur une erreur (limite d'usage, connexion expirée, erreur d'API, compaction ratée) :
    *  la session n'a pas fini son travail. Effacé dès que le fil repart (nouveau message, nouvelle réponse). */
   stopError?: StopError
@@ -121,6 +124,14 @@ function delegatedMessage(t: Transcript, item: any, at: number): boolean {
 const short = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s)
 const oneLine = (s: string) => s.replace(/\s+/g, ' ').trim()
 /** Bruit : balises système (command-name, local-command-stdout, system-reminder…), interruptions, caveats. Un bloc collé n'en est pas. */
+/** Claude Code's own line when the person stopped the turn (Escape, the stop sign), with or without a tool under way. */
+const STOPPED = /^\[Request interrupted by user/
+/** The turn was stopped by the person: over now (Claude Code writes no end_turn and fires no Stop hook). */
+function stopped(t: Transcript, at: number) {
+  t.phase = 'idle'
+  t.workStartedAt = null
+  t.stoppedAt = at
+}
 const isNoise = (text: string) => {
   const t = unwrapPasted(text)
   return !t || /^</.test(t) || /^\[Request interrupted by user/.test(t) || t.startsWith('Caveat:') || /^#?\s*AGENTS\.md instructions/i.test(t) || t.includes('<INSTRUCTIONS>')
@@ -249,6 +260,7 @@ function claudeLine(t: Transcript, o: any) {
     if (t.queued.length) t.queued = t.queued.filter((q) => q.at >= at)
     const c = o.message?.content
     if (typeof c === 'string') {
+      if (STOPPED.test(c.trim())) return stopped(t, at)
       if (o.isMeta || isNoise(c)) return
       t.firstPrompt ??= c
       t.phase = 'working'
@@ -259,7 +271,8 @@ function claudeLine(t: Transcript, o: any) {
     }
     if (Array.isArray(c)) {
       for (const part of c) {
-        if (part?.type === 'text' && !o.isMeta && !isNoise(part.text ?? '')) {
+        if (part?.type === 'text' && STOPPED.test(String(part.text ?? '').trim())) stopped(t, at)
+        else if (part?.type === 'text' && !o.isMeta && !isNoise(part.text ?? '')) {
           t.firstPrompt ??= part.text
           t.phase = 'working'
           t.workStartedAt = at

@@ -124,6 +124,8 @@ type Cut = { at: number; reason: InterruptReason }
 const CLEAN_END = new Set(['prompt_input_exit', 'clear', 'logout'])
 /** Une coupure plus ancienne que ça, découverte après coup (redémarrage, déploiement), n'est pas annoncée : seulement montrée. */
 const ANNOUNCE_WITHIN_MS = 6 * 3600_000
+/** After the stop sign in weevboss's box: no turn of its own (results, checks) starts for this long. */
+const STOP_HOLD_MS = 60_000
 /** A background command running longer than this after its launch is a watcher (a wait loop, a server), not work in
  *  progress: Claude Code caps a foreground command at 10 minutes, a real build or test run in the background ends well
  *  within it. Past it, the command alone never keeps its session « working ». */
@@ -463,6 +465,8 @@ export class Weevils {
   /** What closed session side talks leave in their session's thread, one line each. */
   readonly sideNotes = new SideNotes(path.join(DATA_DIR, 'side-notes.json'), () => this.bump())
   private lastWakeScan = 0
+  /** When the person last tapped weevboss's stop sign: a turn starting then is ended, no turn of its own starts for a while. */
+  private mainStoppedAt = 0
   private wakeups = this.loadWakeups()
   private loadWakeups() {
     if (!ORCHESTRATOR || !BOSS_TURNS) return null
@@ -1378,7 +1382,7 @@ export class Weevils {
     else if (hook?.event === 'Notification' && hook.at >= t.lastActivityAt - 2000 && !/waiting for your input/i.test(hook.message ?? '')) {
       status = 'needs_user'
       attention = hook.message
-    } else if (hook && hookAlive && hook.at >= t.lastActivityAt - 2000 && ['UserPromptSubmit', 'PostToolUse'].includes(hook.event)) status = 'working'
+    } else if (hook && hookAlive && hook.at >= t.lastActivityAt - 2000 && hook.at > (t.stoppedAt ?? 0) && ['UserPromptSubmit', 'PostToolUse'].includes(hook.event)) status = 'working'
     else if (hook?.event === 'Stop' && hook.at >= t.lastActivityAt - 2000) status = 'idle'
     else if (t.phase === 'working' && now - t.lastActivityAt < 10 * 60_000) status = 'working'
     // Tour fini sur une question ou une demande (lien, valeur à coller, choix), sans réponse depuis : la session attend
@@ -2455,10 +2459,25 @@ export class Weevils {
   /** The stop sign in weevboss's box: its turn under way stops the way Escape stops it (key(…, 'esc')): a turn's
    *  process ends, its words so far stay in the thread; Codex answering in the relay gets its Escape. False: nothing runs. */
   async stopMain(): Promise<boolean> {
+    this.mainStoppedAt = Date.now()
+    // Every turn still running stops, not only the newest: two can overlap (a message delivered to a turn that was
+    // ending while the next one started), and the other one went on and answered after the stop (2026-12-02).
+    const ended = await this.endBossTurns()
     const pane = this.orchestratorPane()
-    if (!pane) return false
-    await this.key(pane.sessionId ?? pane.name, 'esc')
-    return true
+    if (pane && !(this.bossTurns?.isTurn(pane.sessionId))) await this.key(pane.sessionId ?? pane.name, 'esc')
+    this.bump()
+    return ended > 0 || !!pane || this.turnStarting
+  }
+
+  /** Ends the process of every weevboss turn still open (its words so far stay in the thread); how many. */
+  private async endBossTurns(): Promise<number> {
+    const turns = this.bossTurns
+    if (!turns) return 0
+    const open = this.panes.filter((p) => this.isOrchestratorPane(p) && turns.isTurn(p.sessionId))
+    for (const p of open) await killWv(p.name).catch(() => undefined)
+    const gone = new Set(open.map((p) => p.name))
+    this.panes = this.panes.filter((p) => !gone.has(p.name))
+    return open.length
   }
 
   async key(id: string, key: string) {
@@ -3089,7 +3108,7 @@ export class Weevils {
     // In turns, a turn whose process is gone (stopped, or done) is not working, whatever its last hook said.
     if (this.bossTurns && this.bossTurns.isTurn(t.id) && !this.paneFor(t.id)) return false
     const hook = this.hooks.get(t.id)
-    if (hook && hook.at >= t.lastActivityAt - 2000 && ['UserPromptSubmit', 'PostToolUse'].includes(hook.event)) return true
+    if (hook && hook.at >= t.lastActivityAt - 2000 && hook.at > (t.stoppedAt ?? 0) && ['UserPromptSubmit', 'PostToolUse'].includes(hook.event)) return true
     if (hook?.event === 'Stop' && hook.at >= t.lastActivityAt - 2000) return false
     return t.phase === 'working' && now - t.lastActivityAt < 10 * 60_000
   }
@@ -3256,6 +3275,8 @@ export class Weevils {
       this.tellOutcomes(now)
     }
     turns.preferUser()
+    // Just stopped by the person: weevboss starts no turn of its own for a minute (a message of theirs still goes).
+    if (now - this.mainStoppedAt < STOP_HOLD_MS && (!turns.queue.length || turns.queue[0]?.proactive)) return void this.keepSpare(now)
     if (!turns.queue.length && (!canWake() || !wakeups!.ready(speedMode(), now))) return void this.keepSpare(now)
     if (turns.queue[0]?.proactive && (!canWake() || !wakeups!.canLaunch(now))) return
     const pane = this.claudeBossPane()
@@ -3273,6 +3294,7 @@ export class Weevils {
     }
     if (this.bossWorking('codex')) return
     this.turnStarting = true
+    const launchAt = Date.now()
     this.bump()
     let reserved = false
     try {
@@ -3311,6 +3333,8 @@ export class Weevils {
       this.persist()
       console.log(`[weevboss] tour ${id.slice(0, 8)} · vue ${turn.stableTokens} + ${turn.recentTokens} + registre ${turn.ledgerTokens ?? 0} tokens${turn.rebuilt ? ' · paliers reconstruits' : ''} · ${turn.start ?? 'fresh'}`)
       void turns.prewarm(5 * 60_000).catch(() => undefined)
+      // The stop sign was tapped while this turn was being prepared: it ends at once, like one already running.
+      if (this.mainStoppedAt >= launchAt) await this.endBossTurns()
     } catch (e) {
       if (!reserved) turns.failed(e as Error)
       else console.error(`[weevboss] uncertain proactive launch; retained for review: ${(e as Error).message}`)

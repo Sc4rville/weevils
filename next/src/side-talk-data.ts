@@ -101,11 +101,16 @@ export function mergeTalks(server: readonly SideTalkView[], l: Local = local): T
     const open = shown?.open ?? true
     // Never seen here (a talk from before, or from another device): nothing to call new.
     const news = !open && l.seen[x.id] !== undefined && answers(x) > l.seen[x.id]
+    const turns = [...x.turns, ...mine].sort((a, b) => a.at - b.at)
+    // Waiting on this device: only while what you wrote is the last word, not yet back from the server. A failure or a
+    // stop after it ends the wait (it once stayed « working » for good, and the stop sign could not clear it).
+    const last = turns.at(-1)
+    const sent = !!last && last.who === 'you' && !last.kind && mine.includes(last)
     return {
       id: x.id, ...(x.session ? { session: x.session } : {}), ...(x.quote ? { quote: x.quote } : {}), ...(x.where ? { where: x.where } : {}),
-      turns: [...x.turns, ...mine].sort((a, b) => a.at - b.at),
+      turns,
       at: shown?.at ?? x.at, open, ...(news ? { news: true } : {}),
-      ...((x as Talk).working || mine.some((p) => p.who === 'you' && !p.kind) ? { working: true } : {}),
+      ...((x as Talk).working || sent ? { working: true } : {}),
       ...((x as Talk).doing ? { doing: (x as Talk).doing } : {}),
       ...((x as Talk).draft ? { draft: (x as Talk).draft } : {}),
       ...(x.topic ? { topic: x.topic } : {}),
@@ -194,7 +199,12 @@ export function say(id: string, text: string, files?: Attachment[]) {
 
 /** The answer under way stops (its process ends on the server; its words so far stay, marked stopped). */
 export function stopTalk(id: string) {
-  return api.sideTalkStop(id).then(() => undefined)
+  return api.sideTalkStop(id).then(() => {
+    // Nothing ran on the server (your message was lost on the way, a restart): this device stops waiting too.
+    const own = local.pending[id] ?? []
+    const mine = own.at(-1)
+    if (mine?.who === 'you' && !mine.kind && latest.find((t) => t.id === id)?.turns.at(-1) === mine) set({ pending: { ...local.pending, [id]: [...own, { who: 'boss', text: '', at: Date.now(), kind: 'stopped' }] } })
+  })
 }
 
 /** Closed: it leaves at once here, and folds back into weevboss's main thread on the server. */

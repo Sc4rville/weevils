@@ -36,6 +36,9 @@ describe('weevils compare', () => {
       { kind: 'after', src: 'b.png', w: 800, h: 1600, crop: { x: 0, y: 0, w: 600, h: 1200 } },
     ], 'side')
     expect(mixed.map((f: { bw: number }) => f.bw)).toEqual([200, 300])
+    // …and the picture says so with one more pixel on the right, so For you shows it whole (shared/compare-layout.ts).
+    expect(comparePage(mixed, 'side')).toContain('padding:34px 35px 42px 34px')
+    expect(html).toContain('padding:34px 34px 42px 34px')
   })
   it('writes the labels in the app language', () => {
     expect(labelsFor('fr')).toEqual({ before: 'Avant', after: 'Après' })

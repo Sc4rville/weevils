@@ -4,13 +4,15 @@
 // in weevils' type, both at the same scale, cropped and zoomed on what changed. Two clips → one clip laid out the same
 // way, both playing at once (the shorter one holds its last frame). The output name ends in .compare.png /
 // .compare.mp4: `weevils show` knows a before/after made this way. Uses the same playwright-core as `weevils capture`
-// (server/capture.mjs) and ffmpeg for clips.
+// (server/capture.mjs) and ffmpeg for clips. The layout is fixed (shared/compare-layout.ts): For you finds the two frames
+// from the picture's size and floats them on the post's colour, without the ground.
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
 import { browser } from './picture.mjs'
+import { COMPARE, UNEVEN_MARK } from '../shared/compare-layout.ts'
 
 export { browser }
 
@@ -42,12 +44,10 @@ export function layoutFor(a, b, asked = 'auto') {
   return a.h / a.w >= 0.75 && b.h / b.w >= 0.75 ? 'side' : 'stack'
 }
 
-/** Column width (CSS px) per layout: two columns fit a phone's post side by side; a stacked one is wider. */
-const COLUMN = { side: 300, stack: 560 }
 
 /** Each frame's box on the page: both at one scale (the larger crop fills the column), so the two read alike. */
 export function frameBoxes(frames, layout) {
-  const W = COLUMN[layout]
+  const W = COMPARE[layout].column
   const s = W / Math.max(...frames.map((f) => f.crop.w))
   return frames.map((f) => ({ ...f, s, bw: Math.round(f.crop.w * s), bh: Math.round(f.crop.h * s) }))
 }
@@ -55,15 +55,18 @@ export function frameBoxes(frames, layout) {
 /** The page that draws the image. `hole`: the frames are left empty (a clip plays there), `mask`: only their shapes. */
 export function comparePage(frames, layout, { lang = 'en', hole = false, mask = false } = {}) {
   const words = labelsFor(lang)
+  const { pad, label } = COMPARE
+  // Two frames of different sizes: one more pixel on the right says so to For you (shared/compare-layout.ts).
+  const uneven = frames[0].bw !== frames[1].bw || frames[0].bh !== frames[1].bh ? UNEVEN_MARK : 0
   const frame = (f) => {
     const img = hole || mask ? '' : `<img src="${f.src}" style="width:${Math.round(f.w * f.s)}px;left:${-Math.round(f.crop.x * f.s)}px;top:${-Math.round(f.crop.y * f.s)}px">`
     return `<figure><figcaption>${words[f.kind]}</figcaption><div class="frame" data-kind="${f.kind}" style="width:${f.bw}px;height:${f.bh}px">${img}</div></figure>`
   }
   return `<!doctype html><html><head><meta charset="utf-8"><style>
 body{margin:0;background:${mask ? '#000' : CALM};font-family:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Liberation Sans',Helvetica,Arial,system-ui,sans-serif;color:#17171a;display:inline-block;-webkit-font-smoothing:antialiased}
-main{display:flex;flex-direction:${layout === 'side' ? 'row' : 'column'};align-items:flex-start;gap:${layout === 'side' ? 26 : 34}px;padding:34px 34px 42px}
-figure{margin:0;display:flex;flex-direction:column;gap:14px}
-figcaption{font-size:26px;line-height:1;font-weight:700;letter-spacing:-.015em;padding-left:2px${mask ? ';visibility:hidden' : ''}}
+main{display:flex;flex-direction:${layout === 'side' ? 'row' : 'column'};align-items:flex-start;gap:${COMPARE[layout].gap}px;padding:${pad.top}px ${pad.x + uneven}px ${pad.bottom}px ${pad.x}px}
+figure{margin:0;display:flex;flex-direction:column;gap:${label.gap}px}
+figcaption{font-size:${label.size}px;height:${label.size}px;line-height:1;white-space:nowrap;font-weight:700;letter-spacing:-.015em;padding-left:2px${mask ? ';visibility:hidden' : ''}}
 .frame{position:relative;overflow:hidden;border-radius:12px;background:${mask ? '#fff' : hole ? '#111' : '#fff'};${mask ? '' : 'box-shadow:0 0 0 1px rgb(20 20 24 / .07),0 1px 2px rgb(20 20 24 / .06),0 16px 36px -14px rgb(20 20 24 / .32)'}}
 .frame img{position:absolute;max-width:none;display:block}
 </style></head><body><main>${frames.map(frame).join('')}</main></body></html>`
@@ -96,7 +99,7 @@ async function images(before, after, out, o) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'wv-compare-'))
   const b = await browser()
   try {
-    const page = await b.newPage({ deviceScaleFactor: 2 })
+    const page = await b.newPage({ deviceScaleFactor: COMPARE.scale })
     const sizes = []
     for (const f of [before, after]) {
       await page.goto(pathToFileURL(f).href)
@@ -119,7 +122,7 @@ async function clips(before, after, out, o) {
     const layout = layoutFor(frames[0].crop, frames[1].crop, o.layout)
     const boxed = frameBoxes(frames, layout)
     // The still parts drawn once: the ground with its labels and the frames' shadows, and a mask of the frames' shapes.
-    const K = 2
+    const K = COMPARE.scale
     let boxes
     const b = await browser()
     try {

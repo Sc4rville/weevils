@@ -228,8 +228,12 @@ thick border, no 3D block, no tag box) under a plain bold « Before » / « Afte
 cropped on the same area and top-aligned. Side by side unless a crop is wide (height under ¾ of its width: a desktop
 shot, a thin strip): then stacked, so each stays big enough on a phone. Two clips become one clip laid out the same way,
 both playing at once from the start (the shorter holds its last frame, the end holds a beat). The caption says what
-changed, once; the picture carries no caption of its own. In For you it sits in the `pair` mockup: one flat sheet with
-a small radius and one soft shadow, never the diagrams' block. `weevils show` refuses a file whose caption or name says before/after (or avant/après)
+changed, once; the picture carries no caption of its own. In For you the picture's ground never shows: its layout is
+fixed (`shared/compare-layout.ts`), so the app finds the two frames from its size alone and floats them right on the
+post's colour (foryou.tsx `PairFloat`), as wide as the post allows, each a window onto its frame (a clip: both halves
+play the one file in step), with a small radius, a hairline and one soft shadow, under a bold « Before » / « After »
+in the app's language and the post's ink. Frames of two sizes (`--crop-before` ≠ `--crop-after`) add one pixel to the
+picture's width: For you then shows it whole, in the `pair` mockup (one flat sheet, small radius, soft shadow). `weevils show` refuses a file whose caption or name says before/after (or avant/après)
 unless it ends in `.compare.png` / `.compare.mp4`.
 
 **Diagrams** (`server/diagram.mjs`). Backend work (server, API, data flow, sync, security, automation) is shown as a

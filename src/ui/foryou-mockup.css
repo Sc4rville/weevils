@@ -314,3 +314,60 @@
     transition: none;
   }
 }
+
+/* A before/after made by weevils compare (foryou.tsx PairFloat): its two frames float right on the post's colour, as
+   wide as the post allows, each under a bold « Before » / « After » in the post's own ink. No mockup around them and
+   no plate: only a small radius, a hairline and one soft clean shadow per frame. Side by side, or stacked when the
+   picture was (wide captures). Two tall frames never grow taller than the screen allows (--fa: a frame's width / height). */
+.fy-media.fy-paired {
+  padding-inline: 16px;
+}
+.fy-paired .fy-media-hit {
+  perspective: none;
+}
+.fy-pair {
+  display: flex;
+  gap: 14px;
+  width: min(100%, calc(2 * var(--fa) * 62dvh + 14px));
+  margin-inline: auto;
+  text-align: start;
+}
+.fy-pair-stack {
+  flex-direction: column;
+  gap: 22px;
+  width: min(100%, 720px);
+}
+.fy-pair-half {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1 1 0;
+  min-width: 0;
+}
+.fy-pair-label {
+  font-weight: 800;
+  font-size: 1.05rem;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+  color: inherit;
+}
+.fy-pair-frame {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow:
+    0 0 0 1px rgb(0 0 0 / 0.08),
+    0 16px 34px -16px rgb(0 0 0 / 0.5);
+}
+.fy-media.fy-paired .fy-pair-frame > :is(img, video) {
+  position: absolute;
+  display: block;
+  max-width: none;
+  max-height: none;
+  height: auto;
+  object-fit: fill;
+  transform: none;
+  transition: none;
+}

@@ -9,6 +9,7 @@ import { SaveMediaButton, useLongPressSave } from './save-media'
 import { resolveOpen, useForYouOpen } from './foryou-open'
 import { busyOf } from './foryou-busy'
 import { MockupFrame, mockupOf, sideOf } from './foryou-mockup'
+import { compareFrames, type CompareLayout, type FrameBox } from '../../shared/compare-layout.ts'
 import { rawEngineeringNotice } from '../../shared/feed-text.ts'
 import { closableFeedNotice, feedNoticeKey, noticeKey } from '../../shared/notices.ts'
 import { Notice, NoticeClose, useNotice } from './notice'
@@ -155,6 +156,8 @@ function MediaTile({ m, link }: { m: ForYouMedia; link?: PostLink }) {
   // from the top-left corner, so the picture alone fills the screen.
   const area = m.type === 'video' && m.area && size ? m.area : null
   const { kind, sr } = mockupOf(m, area?.w ?? size?.w, area?.h ?? size?.h)
+  // A before/after drawn by weevils compare: its two frames float on the post, without the picture's ground.
+  const pair = kind === 'pair' && !m.mockup && size ? compareFrames(size.w, size.h) : null
   // k: how much wider than the screen the picture's part is drawn so it covers it (the screen's shape may be clamped).
   const k = area ? Math.max(1, sr / (area.h / area.w)) : 1
   const crop = area && size ? { width: `${(k * size.w / area.w) * 100}%`, height: `${(k * size.h / (area.w * sr)) * 100}%`, objectFit: 'fill' as const, objectPosition: '0 0' } : undefined
@@ -183,17 +186,21 @@ function MediaTile({ m, link }: { m: ForYouMedia; link?: PostLink }) {
     }
   }, [inView])
   return (
-    <div ref={tile} className={`fy-media fy-mocked save-media-host${m.type === 'video' ? ' fy-clip' : ''}${playing ? ' fy-playing' : ''}${inView ? ' fy-inview' : ''}${focus?.flat ? ' fy-flat' : ''}`}>
+    <div ref={tile} className={`fy-media fy-mocked save-media-host${pair ? ' fy-paired' : ''}${m.type === 'video' ? ' fy-clip' : ''}${playing ? ' fy-playing' : ''}${inView ? ' fy-inview' : ''}${focus?.flat ? ' fy-flat' : ''}`}>
     <button type="button" className="fy-media-hit" onClickCapture={notOpen} onClick={() => (link ? openPostLink(link, app) : push({ kind: 'media', url: m.url, type: m.type, name: m.name }))} aria-label={link ? t.openLink(linkText(link)) : t.openMedia(m.name)}>
-      <MockupFrame kind={kind} sr={sr} side={sideOf(m.id)}>
-        {m.type === 'video' ? (
-          // #t: the first frame shows even where a poster is missing and nothing plays yet (iPhone).
-          <video ref={video} src={`${m.url}#t=0.001`} poster={crop ? undefined : m.poster} style={crop} playsInline muted loop preload="metadata" onPlaying={() => setPlaying(true)} onPause={() => setPlaying(false)} onLoadedMetadata={(e) => sized(e.currentTarget.videoWidth, e.currentTarget.videoHeight)} />
-        ) : (
-          <img src={m.url} alt="" loading="lazy" decoding="async" draggable={false} style={focus && kind !== 'phone' ? { objectPosition: `50% ${focus.at}%` } : undefined} onLoad={(e) => { const el = e.currentTarget; sized(el.naturalWidth, el.naturalHeight); setFocus(busyOf(el)) }} />
-        )}
-      </MockupFrame>
-      {m.type === 'video' && (
+      {pair ? (
+        <PairFloat m={m} size={size!} layout={pair.layout} frames={pair.frames} inView={inView} />
+      ) : (
+        <MockupFrame kind={kind} sr={sr} side={sideOf(m.id)}>
+          {m.type === 'video' ? (
+            // #t: the first frame shows even where a poster is missing and nothing plays yet (iPhone).
+            <video ref={video} src={`${m.url}#t=0.001`} poster={crop ? undefined : m.poster} style={crop} playsInline muted loop preload="metadata" onPlaying={() => setPlaying(true)} onPause={() => setPlaying(false)} onLoadedMetadata={(e) => sized(e.currentTarget.videoWidth, e.currentTarget.videoHeight)} />
+          ) : (
+            <img src={m.url} alt="" loading="lazy" decoding="async" draggable={false} style={focus && kind !== 'phone' ? { objectPosition: `50% ${focus.at}%` } : undefined} onLoad={(e) => { const el = e.currentTarget; sized(el.naturalWidth, el.naturalHeight); setFocus(busyOf(el)) }} />
+          )}
+        </MockupFrame>
+      )}
+      {m.type === 'video' && !pair && (
         <span className="fy-media-mark" aria-hidden>
           <Icon name="play" />
         </span>
@@ -201,6 +208,65 @@ function MediaTile({ m, link }: { m: ForYouMedia; link?: PostLink }) {
     </button>
     <SaveMediaButton target={target} />
     </div>
+  )
+}
+
+/** A before/after made by weevils compare (shared/compare-layout.ts), floating right on the post's colour: each half
+ *  is a window onto its frame of the picture (or of the clip, both halves playing the one file in step), under a bold
+ *  « Before » / « After » in the post's own ink. No mockup, no plate: the picture's ground never shows. */
+function PairFloat({ m, size, layout, frames, inView }: { m: ForYouMedia; size: { w: number; h: number }; layout: CompareLayout; frames: [FrameBox, FrameBox]; inView: boolean }) {
+  const t = useT(M)
+  const videos = useRef<(HTMLVideoElement | null)[]>([])
+  useEffect(() => {
+    const vs = videos.current.filter((v): v is HTMLVideoElement => !!v)
+    for (const v of vs) {
+      v.muted = true
+      v.defaultMuted = true
+      v.setAttribute('muted', '')
+      v.setAttribute('playsinline', '')
+      v.setAttribute('webkit-playsinline', '')
+    }
+  }, [])
+  useEffect(() => {
+    const [a, b] = videos.current
+    if (!a || !b) return
+    try {
+      if (inView) {
+        for (const v of [a, b]) {
+          if (v.preload !== 'auto') v.preload = 'auto'
+          void v.play()?.catch(() => {})
+        }
+      } else for (const v of [a, b]) v.pause()
+    } catch {
+      /* no player here */
+    }
+    // The second half follows the first: one file, one moment on both sides.
+    const follow = () => {
+      if (Math.abs(b.currentTime - a.currentTime) > 0.15) b.currentTime = a.currentTime
+    }
+    a.addEventListener('timeupdate', follow)
+    return () => a.removeEventListener('timeupdate', follow)
+  }, [inView])
+  const f0 = frames[0]
+  return (
+    <span className={`fy-pair fy-pair-${layout}`} style={{ '--fa': (f0.w * size.w) / (f0.h * size.h) } as CSSProperties}>
+      {frames.map((f, i) => {
+        // The whole picture, drawn so that this frame fills the window: wider by 1 / f.w, moved by the frame's corner.
+        const place: CSSProperties = { width: `${100 / f.w}%`, aspectRatio: `${size.w} / ${size.h}`, left: `${(-f.x / f.w) * 100}%`, top: `${(-f.y / f.h) * 100}%` }
+        return (
+          <span key={i} className="fy-pair-half">
+            <span className="fy-pair-label">{i ? t.pairAfter : t.pairBefore}</span>
+            <span className="fy-pair-frame" style={{ aspectRatio: `${f.w * size.w} / ${f.h * size.h}` }}>
+              {m.type === 'video' ? (
+                <video ref={(el) => { videos.current[i] = el }} src={`${m.url}#t=0.001`} poster={m.poster} style={place} playsInline muted loop preload="metadata" />
+              ) : (
+                <img src={m.url} alt="" loading="lazy" decoding="async" draggable={false} style={place} />
+              )}
+            </span>
+          </span>
+        )
+      })}
+    </span>
   )
 }
 

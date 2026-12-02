@@ -67,6 +67,9 @@ export default defineMessages({
     failed: 'ça n’a pas marché, réessaie',
 
     openMedia: (name: string) => `voir ${name} en grand`,
+    /** Above the two halves of a before/after (weevils compare), floated on the post. */
+    pairBefore: 'Avant',
+    pairAfter: 'Après',
     openLink: (where: string) => `ouvrir ${where}`,
     themeTry: 'Essayer ce thème',
     themeTryNamed: (name: string) => `Essayer ${name}`,
@@ -170,6 +173,8 @@ export default defineMessages({
     failed: 'that didn’t work, try again',
 
     openMedia: (name: string) => `view ${name} full screen`,
+    pairBefore: 'Before',
+    pairAfter: 'After',
     openLink: (where: string) => `open ${where}`,
     themeTry: 'Try this theme',
     themeTryNamed: (name: string) => `Try ${name}`,

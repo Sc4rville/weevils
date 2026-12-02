@@ -237,6 +237,17 @@ once, and the code follows. Behaviour is never flipped back and forth.
   faces the logo's, its shadow a flat block; with reduced motion it only breathes. Requests, a session, a thread, a
   conversation, a software, memory, repos, a chat's history. Big answers from the server come gzipped, and the list of
   requests read once opens at once on the next page that shows it.
+- **A conversation never opens blank while its history exists** (2026-12-02, « pk la conv a sauté »: on a weevils
+  answering in 10 to 16 s, a conversation opened, and opened again after each reload, on its title and « done » alone).
+  The last thread each conversation showed is kept on the device (the 8 opened last, their last 80 messages, bounded in
+  size; forgotten on signing out), and the conversation opens on it at once; the fresh one replaces it when it comes
+  back. With nothing kept, the weevil shows while it loads. A load that fails, or is still unanswered after 30 s, keeps
+  what shows, adds one plain line under it (« Not up to date: the latest messages didn’t load. Trying again… », or with
+  nothing kept, the session's last message and « This conversation didn’t load. Trying again… »), and is tried again
+  on its own (2, 5, 10, then every 20 s), without waiting for anything to move. An empty answer never wipes a thread
+  the device saw with messages, and the server reads a conversation its scans have not reached yet (an old one just
+  resumed) the moment it is asked for (`src/ui/thread-load.ts`, `thread-keep.ts`; `TranscriptStore.adopt`). Session
+  page and calm view, next and classic alike.
 - **Dictation in every box, with the key already saved** (2026-11-23): every box to write a message in has the mic.
   Turning the OpenAI key off in your factory › Intelligence keeps it from the agents; dictation, weevils' own way to
   type, still uses it, so a key saved once in the app is never asked again.

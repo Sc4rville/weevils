@@ -1,4 +1,6 @@
-import { useFollowFetch } from './newest.ts'
+import { useThread } from './thread-load'
+import { ThreadTrouble } from './thread-trouble'
+import { WeevilLoading } from './loading'
 import { sourceAccessIssue, sourceForSession } from './source-access'
 import { interceptModelControl } from '../model-controls'
 import { dismissNotice } from './notice-store'
@@ -6,7 +8,7 @@ import { noticeKey, sessionNoticeKey } from '../../shared/notices.ts'
 import { Notice } from './notice'
 import { motion } from 'motion/react'
 import { useEffect, useMemo, useRef, useState, type TouchEvent } from 'react'
-import type { Message, SessionDetail } from '../../shared/api.ts'
+import type { Message } from '../../shared/api.ts'
 import { api } from '../api'
 import { useT } from '../i18n'
 import { useFollow } from './follow'
@@ -75,16 +77,15 @@ export function CalmConv({ id }: { id: string }) {
   usePageChrome('calm', page)
   const pinch = usePinch(back)
   const main = id === 'main'
-  const [detail, setDetail] = useState<SessionDetail | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const [more, setMore] = useState(false)
   const [preview, setPreview] = usePreviewState(id)
 
-  // One fetch at a time, once more if the snapshot moved meanwhile; every answer is shown (newest.ts).
-  useFollowFetch(id, snap.version, () => api.session(id), (d) => {
-    setDetail(d)
+  // One fetch at a time, once more if the snapshot moved meanwhile; every answer is shown (newest.ts). The thread this
+  // device kept opens at once, a failed load keeps it and says so in one line, and tries again (thread-load.ts).
+  const { detail, fresh, failed } = useThread(id, snap.version, (d) => {
     if (d.session.id !== id) replace({ kind: 'calmconv', id: d.session.id })
-  }, (e) => setErr(e.message), !main)
+  }, !main)
 
   const s = main ? undefined : (snap.sessions.find((x) => x.id === id) ?? detail?.session)
   useEffect(() => {
@@ -189,7 +190,8 @@ export function CalmConv({ id }: { id: string }) {
                 {err}
               </Notice>
             )}
-            <Messages plain={!main} messages={messages} author={author} working={!!working} />
+            {main || fresh || messages.length > 0 ? <Messages plain={!main} messages={messages} author={author} working={!!working} /> : !failed && <WeevilLoading inline />}
+            {!main && failed && <ThreadTrouble shown={messages.length > 0} last={s?.lastMessage} />}
             {working && <Working author={author} since={s?.workStartedAt} />}
             {question && <SessionQuestion session={question} onError={(e) => setErr(e || null)} />}
             {s?.status === 'interrupted' && <CutBand session={s} onError={(e) => setErr(e || null)} />}

@@ -1,4 +1,3 @@
-import { useFollowFetch } from './newest.ts'
 import { sourceAccessIssue, sourceForRepo, sourceForSession } from './source-access'
 import { ThinkGate, LostFeaturesPage } from './lost-features'
 import { ModelControlsPage } from './model-controls'
@@ -10,7 +9,7 @@ import { noticeKey, sessionNoticeKey } from '../../shared/notices.ts'
 import { dismissNotice } from './notice-store'
 import { Notice } from './notice'
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import type { SessionDetail, Tool } from '../../shared/api.ts'
+import type { Tool } from '../../shared/api.ts'
 import { api, type FileContent } from '../api'
 import { useApp, type Page } from './app-context'
 import { Composer, Line, Messages, StatusChar, type Attachment } from './bits'
@@ -51,6 +50,8 @@ import { ForYouPage, MediaPage } from './foryou'
 import { AutoPage, AutoRunPage } from './auto-page'
 import { WebPage } from './living-link'
 import { useLongWait, WeevilLoading } from './loading'
+import { useThread } from './thread-load'
+import { ThreadTrouble } from './thread-trouble'
 
 
 
@@ -179,8 +180,13 @@ function SessionPage({ id }: { id: string }) {
   const t = useT(M)
   const tp = useT(PM)
   const gone = useGoneTitle()
-  const [detail, setDetail] = useState<SessionDetail | null>(null)
-  const [missing, setMissing] = useState(false)
+  // Le fil : celui que cet appareil a gardé s'ouvre tout de suite, le frais le remplace dès qu'il arrive ; un chargement
+  // raté ou trop long garde ce qui est montré, le dit en une ligne et réessaie seul (thread-load.ts : jamais un fil vide).
+  // Le détail suit chaque nouvelle version annoncée par le serveur : une demande à la fois, puis une de plus si ça a
+  // bougé entre-temps, et chaque réponse s'affiche (newest.ts : sinon un weevils occupé ne montrait jamais le fil).
+  const { detail, fresh, failed: missing } = useThread(id, `${snap.version}:${appLang}`, (d) => {
+    if (d.session.id !== id) replace({ kind: 'session', id: d.session.id })
+  })
   const goneForGood = useLongWait(missing && !snap.sessions.some((x) => x.id === id))
   const [err, setErr] = useState<string | null>(null)
   // Le premier message d'une session qu'on vient de lancer est déjà là (pending.ts : seedPending).
@@ -194,13 +200,6 @@ function SessionPage({ id }: { id: string }) {
   /** Whether the header pill shows its phrase whole (not cut with « … » on a narrow screen). */
 
 
-  // Le détail suit chaque nouvelle version annoncée par le serveur : une demande à la fois, puis une de plus si ça a
-  // bougé entre-temps, et chaque réponse s'affiche (newest.ts : sinon un weevils occupé ne montrait jamais le fil).
-  useFollowFetch(id, `${snap.version}:${appLang}`, () => api.session(id), (d) => {
-    setDetail(d)
-    setMissing(false)
-    if (d.session.id !== id) replace({ kind: 'session', id: d.session.id })
-  }, () => setMissing(true))
 
   const s = snap.sessions.find((x) => x.id === id) ?? detail?.session
   // Ouverte : tout ce qu'elle a dit jusqu'ici est lu.
@@ -315,9 +314,13 @@ function SessionPage({ id }: { id: string }) {
         {/* Monté avec le fil chargé : la session s'ouvre posée sur son dernier message, sans tout dérouler. Avant, seulement
             s'il y a déjà une bulle (premier message d'une session lancée) ; remonté au chargement pour que le lot arrive sans
             se dérouler lui non plus. */}
-        {(detail || missing || pending.length > 0) && (
+        {messages.length > 0 || fresh ? (
           <Messages session plain key={detail || missing ? 'loaded' : 'early'} messages={messages} author={s.tool} working={s.turnWorking ?? (s.status === 'working' && !s.background)} after={th.after} />
+        ) : (
+          // Nothing to show yet: the weevil says it is on its way, never a blank thread under the title.
+          !missing && <WeevilLoading inline />
         )}
+        {missing && <ThreadTrouble shown={messages.length > 0} last={s.lastMessage} />}
       </div>
 
       <OutboxStatus scope={`/api/sessions/${encodeURIComponent(id)}/`} seen={messages} />

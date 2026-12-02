@@ -17,6 +17,7 @@ import type { ForYouFeed, ForYouOpen } from '../shared/foryou.ts'
 import type { AgentMode, AutoDetail, AutoRunDetail, ConversationDetail, ExplainReply, ExplainRequest, ConversationSummary, GithubRepo, MemoryItem, Optimizer, OptimizerTalkReply, SessionDetail, SleepState, Snapshot, SubagentDetail, Tool } from '../shared/api.ts'
 import type { LedgerView } from '../shared/ledger.ts'
 import type { AgentKeyCreated, AgentKeysList } from '../shared/agent-keys.ts'
+import { forgetThreads } from './ui/thread-keep'
 
 export class ApiError extends Error {
   status: number
@@ -99,7 +100,7 @@ export const api = {
   /** This machine's own browser, opened without the login link, becomes a device (to write to weevboss). */
   claimLocal: () => call<{ ok: true }>('POST', '/api/login/local', {}),
   login: (secret: string) => call<{ ok: true }>('POST', '/api/login', { secret }),
-  logout: () => call<{ ok: true }>('POST', '/api/logout', {}),
+  logout: () => (forgetThreads(), call<{ ok: true }>('POST', '/api/logout', {})),
   foryouFormats: () => call<{ proposal: import('../shared/foryou').ForYouItem | null; examples?: { result?: string; clip?: string; poster?: string } }>('GET', '/api/foryou/formats'),
   snapshot: () => call<Snapshot>('GET', '/api/snapshot'),
   /** The snapshot's version alone: what the live stream announces, polled when the stream stays silent. */

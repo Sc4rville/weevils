@@ -681,6 +681,27 @@ export class TranscriptStore {
     return [...this.byFile.values()].filter((t) => t.lastActivityAt > 0)
   }
 
+  /** A conversation asked for by id that the scans have not read (an old one just resumed, a file too old to follow,
+   *  a scan not passed yet): its file read now, and followed from then on. Its thread is never answered empty while
+   *  its transcript is on disk (2026-12-02). Undefined when no such file holds a message. */
+  adopt(id: string): Transcript | undefined {
+    const have = this.get(id)
+    if (have || !/^[\w-]+$/.test(id)) return have
+    const name = `${id}.jsonl`
+    const claude = listClaudeFiles(this.claudeDir, this.listings).find((f) => path.basename(f) === name)
+    const file = claude ?? listCodexFiles(this.codexDir, Date.now(), this.recentMs).find((f) => path.basename(f).endsWith(`-${name}`) || path.basename(f) === name)
+    if (!file) return undefined
+    const t = this.byFile.get(file) ?? emptyTranscript(file, claude ? 'claude' : 'codex')
+    try {
+      readMore(t, fs.statSync(file).size)
+    } catch {
+      return undefined
+    }
+    this.byFile.set(file, t)
+    this.cold.delete(file)
+    return t.id === id && t.lastActivityAt > 0 ? t : undefined
+  }
+
   get(id: string): Transcript | undefined {
     return this.all().find((t) => t.id === id)
   }

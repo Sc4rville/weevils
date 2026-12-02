@@ -53,11 +53,15 @@ once, and the code follows. Behaviour is never flipped back and forth.
   there**: never pinned, no pin on them, no switch for them (2026-11-27: settings was a drawer for a day and one stray
   tap on its pin took it away, with the way back to everything; a choice kept for it from then is ignored). **A repo
   is in the side bar only while it is pinned**, whatever its conversations do; it stays in Your factory's
-  **Projects**, one switch away (on pins it with the app's pin, off takes it out). autonomous and pages have the same
-  switch there (shared/drawers.ts: on pins it, off takes it out; never touched, each keeps its own rule: autonomous
-  while it has automations, pages always). They are listed with the products, before « Add a project », and drawn
-  like them (2026-12-02): the factory's own tone, their side bar colour on their icon only, dimmed while out, never a
-  band of their own colour under « + », where an unpinned one read as gone.
+  **Projects**, one switch away (on pins it with the app's pin, off takes it out). autonomous and pages are there too
+  (shared/drawers.ts; never touched, each keeps its own rule: autonomous while it has automations, pages always),
+  listed with the products before « Add a project », each **a green band**: Your factory's own tone at full strength,
+  never dimmed, never a band of its own colour under « + » (2026-12-02, asked twice: « quand elles se désépinglent,
+  elles vont dans My Factory, elles se transforment en banderole verte »). No switch on them: **the side bar's pin**,
+  in the column of the products' switches. Out of the side bar, one tap anywhere on the band pins it back to its
+  place, and its pin shows on hover on a computer, always on a phone (« il n'y a aucun moyen de les ré-épingler »: the
+  only way back was a small switch, and a tap on the band did nothing). In the side bar, its pin stays lit there, and
+  a tap on it takes the drawer out (how a phone unpins it).
 - **The pin shows on hover only** (2026-11-30). On a computer a drawer's pin appears while the pointer is on its row,
   and one tap on it takes the drawer out, with no label nor question. A phone has no hover, so no pin there: Your
   factory's switch unpins. Whatever is out of the side bar stays listed in Your factory with its switch: that is

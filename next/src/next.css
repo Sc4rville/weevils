@@ -439,7 +439,21 @@ body { overflow: hidden; }
 .nx-fx-room-switch { flex: none; width: 34px; }
 .nx-fx-project .nx-mark .ic path { stroke-width: 1.5; }
 /* A drawer's row (autonomous, pages) is a product's row: the same tone, its side bar colour on its icon only. */
-.nx-fx-drawer .nx-mark { color: color-mix(in oklab, var(--pc) 70%, var(--ink)); }
+/* A drawer's band in Your factory (factory.tsx drawerBand): Your factory's green at full strength, never dimmed,
+   and the side bar's pin at the end, where a product's switch stands. Out of the side bar, the whole band pins it
+   back; its pin shows on hover on a computer, always on a phone. In the side bar, the pin stays lit. */
+.nx-fx-drawer .nx-fx-main { cursor: default; }
+.nx-fx-drawer.out .nx-fx-main { cursor: pointer; }
+.nx-fx-pin { position: relative; flex: none; display: flex; align-items: center; justify-content: center; width: 34px; min-height: 36px; padding: 0; background: none; border: 0; color: var(--ink); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.nx-fx-pin::before { content: ''; position: absolute; inset: -4px -10px; }
+.nx-fx-pin .ic { width: 22px; height: 22px; }
+.nx-fx-pin .ic path { stroke-width: 1.6; }
+.nx-fx-drawer.out .nx-fx-pin { opacity: .75; }
+.nx-fx-pin:active { opacity: .4 !important; }
+@media (hover: hover) {
+  .nx-fx-drawer.out .nx-fx-pin { visibility: hidden; }
+  .nx-fx-drawer.out:hover .nx-fx-pin, .nx-fx-drawer.out:has(:focus-visible) .nx-fx-pin { visibility: visible; }
+}
 /* Sessions (factory.tsx): each band in its repo's colour; a run of the same repo steps its tone band after band, the
    Autonomous staircase (--run), never a line or a strip between them. */
 .nx-fx-band.nx-fx-session { background: oklch(from var(--c) calc(l + var(--dl) * var(--run, 0) * 0.3) c h) !important; }

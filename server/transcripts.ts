@@ -34,6 +34,8 @@ export interface Transcript {
   /** claude: when the person last stopped a turn (Escape, the stop sign: « [Request interrupted by user… »). The turn is
    *  over then, though no Stop hook comes: a hook older than this never says it still works. */
   stoppedAt?: number
+  /** claude: each time the person stopped a turn (the last few): the thread shows a quiet « Stopped » line there. */
+  stops?: number[]
   /** Le dernier tour s'est arrêté sur une erreur (limite d'usage, connexion expirée, erreur d'API, compaction ratée) :
    *  la session n'a pas fini son travail. Effacé dès que le fil repart (nouveau message, nouvelle réponse). */
   stopError?: StopError
@@ -131,6 +133,23 @@ function stopped(t: Transcript, at: number) {
   t.phase = 'idle'
   t.workStartedAt = null
   t.stoppedAt = at
+  if (t.stops?.at(-1) !== at) t.stops = [...(t.stops ?? []), at].slice(-STOPS_KEPT)
+}
+const STOPS_KEPT = 20
+
+/** A thread with a quiet « Stopped » line (role event, never sent to the agent) at each time the person stopped a turn. */
+export function weaveStops(messages: Message[], stops: readonly number[] | undefined): Message[] {
+  if (!stops?.length || !messages.length) return messages
+  const out = [...messages]
+  for (const at of stops) {
+    // Before the thread's first message: a stop with nothing to stop in what is shown, left out.
+    if (at < out[0].at) continue
+    const m: Message = { id: `stop:${at}`, role: 'event', text: '', at, stopped: true }
+    const i = out.findIndex((x) => x.at > at)
+    if (i < 0) out.push(m)
+    else out.splice(i, 0, m)
+  }
+  return out
 }
 const isNoise = (text: string) => {
   const t = unwrapPasted(text)

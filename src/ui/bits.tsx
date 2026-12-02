@@ -373,6 +373,59 @@ export const composerLook = { multiline: false }
 /** weevils next only: a session's messages carry their author's name too (« you », « claude »…), as weevboss's do. */
 export const threadLook = { authorsInSessions: false }
 
+/** What a stop sign's call says back: already, the agent had finished before the tap reached it (nothing was cut). */
+export type StopOutcome = { already?: boolean }
+
+/** How long a stop may take to be answered before the sign says so and takes a tap again. */
+export const STOP_ANSWER_MS = 10_000
+/** How long the agent may still be seen working after a stop that was answered before the sign says so. */
+export const STOP_SEEN_MS = 8_000
+
+/** The stop sign's tap (docs/next-interaction.md « Stop »): it answers at once (pressed, then « Stopping… », a slow pulse
+ *  on the sign itself), once per tap; the turn then visibly ends (the caller takes the sign away, the thread says
+ *  « Stopped »). Every other outcome is one short line under the box, never silence: the agent had already finished, the
+ *  stop failed or got no answer (10 s), or the agent still works 8 s after it (the sign takes a tap again). */
+export function useStopSign(onStop: (() => void | Promise<void | StopOutcome>) | undefined, say: (m: string | null) => void) {
+  const t = useT(M)
+  const [stopping, setStopping] = useState(false)
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const live = useRef(onStop)
+  live.current = onStop
+  const tries = useRef(0)
+  // The agent seen stopped: the caller takes the sign away, its state goes with it.
+  useEffect(() => {
+    if (onStop) return
+    clearTimeout(timer.current)
+    setStopping(false)
+  }, [onStop])
+  useEffect(() => () => clearTimeout(timer.current), [])
+  const tap = () => {
+    if (stopping || !onStop) return
+    const n = ++tries.current
+    setStopping(true)
+    say(null)
+    const again = (m: string) => {
+      if (tries.current !== n) return
+      clearTimeout(timer.current)
+      setStopping(false)
+      say(m)
+    }
+    clearTimeout(timer.current)
+    timer.current = setTimeout(() => again(t.stopNoAnswer), STOP_ANSWER_MS)
+    void Promise.resolve(onStop()).then(
+      (r) => {
+        if (tries.current !== n) return
+        clearTimeout(timer.current)
+        if (r && r.already) return again(t.stopAlready)
+        // Still working a while after: say it, and the sign takes a tap again.
+        timer.current = setTimeout(() => { if (live.current) again(t.stopStill) }, STOP_SEEN_MS)
+      },
+      (e: Error) => again(t.stopFailed(e?.message || t.stopNoAnswer)),
+    )
+  }
+  return { stopping, tap }
+}
+
 export function Composer({
   placeholder,
   label,
@@ -429,7 +482,7 @@ export function Composer({
   autoFocus?: boolean
   /** Given only while this conversation's agent is working: a small stop sign left of the mic interrupts its turn
    *  (the runtime's own interrupt, never a message). */
-  onStop?: () => void | Promise<void>
+  onStop?: () => void | Promise<void | StopOutcome>
 }) {
   const t = useT(M)
   const tc = useT(CM)
@@ -476,11 +529,9 @@ export function Composer({
   useEffect(() => { if (autoFocus) field.current?.focus({ preventScroll: true }) }, [autoFocus])
   const [busy, setBusy] = useState(false)
   const [files, setFiles] = useState<Attachment[]>([])
-  // One tap stops once: the sign waits for the agent to be seen stopped (the caller then takes it away).
-  const [stopping, setStopping] = useState(false)
-  useEffect(() => { if (!onStop) setStopping(false) }, [onStop])
   const rec = useDictation()
   const [err, setErr] = useState<string | null>(null)
+  const stop = useStopSign(onStop, setErr)
   const picker = useRef<HTMLInputElement>(null)
   const capture = useCaptureSuggestion(captureSuggestions && !!onAttach && !disabled)
   const canVoice = voice && typeof MediaRecorder !== 'undefined' && !!navigator.mediaDevices?.getUserMedia
@@ -717,12 +768,8 @@ export function Composer({
           </>
         )}
         {onStop && (
-          <button type="button" className="tool-btn stop-turn" disabled={stopping} aria-label={t.stopTurn} title={t.stopTurn}
-            onClick={() => {
-              setStopping(true)
-              // Still working 8 s later: the sign takes a tap again.
-              void Promise.resolve(onStop()).then(() => setTimeout(() => setStopping(false), 8000), (e: Error) => { setStopping(false); setErr(e.message) })
-            }}>
+          <button type="button" className={`tool-btn stop-turn${stop.stopping ? ' stopping' : ''}`} aria-disabled={stop.stopping || undefined}
+            aria-label={stop.stopping ? t.stopping : t.stopTurn} title={stop.stopping ? t.stopping : t.stopTurn} onClick={stop.tap}>
             <Icon name="stop" />
           </button>
         )}
@@ -999,7 +1046,7 @@ function Bubble({ className, style, who, copy, mid, win, quote, children }: { cl
   )
 }
 
-type Group = { kind: 'msg'; m: Message } | { kind: 'steps'; id: string; steps: Message[] } | { kind: 'aside'; m: Message }
+type Group = { kind: 'msg'; m: Message } | { kind: 'steps'; id: string; steps: Message[] } | { kind: 'aside'; m: Message } | { kind: 'stopped'; m: Message }
 
 /** Les actions consécutives de l'agent (lire, modifier, lancer…) forment un seul bloc replié. */
 function group(messages: Message[]): Group[] {
@@ -1008,6 +1055,8 @@ function group(messages: Message[]): Group[] {
     const last = out[out.length - 1]
     // A closed side talk's line (server/session-talks.ts): its own quiet line, between the steps.
     if (m.aside) out.push({ kind: 'aside', m })
+    // The person stopped the turn here: a quiet line of its own (two in a row read as one).
+    else if (m.stopped) { if (last?.kind !== 'stopped') out.push({ kind: 'stopped', m }) }
     else if (m.role === 'event') {
       if (last?.kind === 'steps') last.steps.push(m)
       else out.push({ kind: 'steps', id: m.id, steps: [m] })
@@ -1270,7 +1319,13 @@ export function Messages({
         </Line>
       )}
       {groups.map((g, i) =>
-        g.kind === 'aside' ? (
+        g.kind === 'stopped' ? (
+          <Appear key={g.m.id}>
+            <div className="msg band stop-note" data-mid={g.m.id}>
+              <div className="in"><Icon name="stop" /> <span>{tt.stoppedHere}</span></div>
+            </div>
+          </Appear>
+        ) : g.kind === 'aside' ? (
           <Appear key={g.m.id}>
             <div className="msg band aside-note" data-mid={g.m.id}>
               <div className="in"><Icon name="aside" /> <span className="aside-who">{tt.sideNote}{g.m.aside?.topic ? ` · ${g.m.aside.topic}` : ''}</span> {g.m.text}</div>

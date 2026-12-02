@@ -107,3 +107,11 @@ it('header live note: plain words, 6 max, never a path or a command, calm when n
   expect(note({ status: 'needs_user' })).toEqual({ text: 'waiting for you', state: 'waiting' })
   expect(note({ status: 'interrupted' }).text).toBe('paused')
 })
+it('a stopped turn says so in the thread: one quiet « Stopped » line where it stopped, never a step', async () => {
+  const stopped = [...thread, m('stop:9', 'event', '', { stopped: true, at: 9 }), m('stop:10', 'event', '', { stopped: true, at: 10 }), m('z', 'user', 'go on')]
+  await act(async () => root.render(<Messages session plain messages={stopped} author="claude" />))
+  const lines = host.querySelectorAll('.stop-note')
+  expect(lines).toHaveLength(1)
+  expect(lines[0].textContent).toBe(' Stopped')
+  expect(host.querySelector('.steps-head')).toBeNull()
+})

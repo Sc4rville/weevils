@@ -91,7 +91,7 @@ import { ASK_MAX, asksUser, cleanAsk, clip, type Ask } from '../shared/asks.ts'
 import { needsLine, openQuestion, realQuestion } from '../shared/run-line.ts'
 import { createRepo, describeRepos, listRepos, loadBlurbs, remoteFile, remoteFiles } from './github.ts'
 import { judgeAsk } from './asks-judge.ts'
-import { TranscriptStore, borrowedTitle, digestOf, brief, hasBrief, lastMessageOf, placeTitle, realTitle, titleOf } from './transcripts.ts'
+import { TranscriptStore, weaveStops, borrowedTitle, digestOf, brief, hasBrief, lastMessageOf, placeTitle, realTitle, titleOf } from './transcripts.ts'
 import { emptyBg, subagentSteps } from './background.ts'
 import { failedLine } from '../shared/failed-line.ts'
 import { askedSince, llmTitles, needsTitle, shortNow, stableTitle, TITLE_RULE, TitleRetry, weakTitle, withoutPlace } from './titles.ts'
@@ -2162,7 +2162,7 @@ export class Weevils {
     if (!session) return undefined
     // Not read yet by the scans (an old conversation just resumed): its file now, never an empty thread over a full one.
     const t = this.store.get(real) ?? this.store.adopt(real)
-    return { session, messages: this.sideNotes.attach(session.id, withSessionReactions(this.says.attach(t?.messages ?? []), { status: session?.status, explicit: this.reactions })) }
+    return { session, messages: this.sideNotes.attach(session.id, weaveStops(withSessionReactions(this.says.attach(t?.messages ?? []), { status: session?.status, explicit: this.reactions }), t?.stops)) }
   }
 
   /** Détail d'un sous-agent, d'une étape de workflow ou d'une commande d'arrière-plan : ses derniers pas (lus par la fin). */
@@ -2468,26 +2468,42 @@ export class Weevils {
 
   /** The stop sign in weevboss's box: its turn under way stops the way Escape stops it (key(…, 'esc')): a turn's
    *  process ends, its words so far stay in the thread; Codex answering in the relay gets its Escape. False: nothing runs. */
-  async stopMain(): Promise<boolean> {
-    this.mainStoppedAt = Date.now()
+  async stopMain(): Promise<{ stopped: boolean; already: boolean }> {
+    const at = Date.now()
+    this.mainStoppedAt = at
     // Every turn still running stops, not only the newest: two can overlap (a message delivered to a turn that was
     // ending while the next one started), and the other one went on and answered after the stop (2026-12-02).
-    const ended = await this.endBossTurns()
+    const { ended, running } = await this.endBossTurns()
     const pane = this.orchestratorPane()
-    if (pane && !(this.bossTurns?.isTurn(pane.sessionId))) await this.key(pane.sessionId ?? pane.name, 'esc')
+    const conversation = !!pane && !(this.bossTurns?.isTurn(pane.sessionId))
+    const busy = conversation && this.orchestratorWorking(at)
+    if (pane && conversation) await this.key(pane.sessionId ?? pane.name, 'esc')
+    const stopped = running > 0 || busy || this.turnStarting
+    // The thread says where it stopped; a turn that had already said its last word is not « stopped ».
+    if (stopped) this.bossTurns?.noteStop(at)
+    console.log(`[weevboss] stop: ${running} turn(s) cut, ${ended - running} already over${this.turnStarting ? ', one starting' : ''} · ${Date.now() - at} ms`)
     this.bump()
-    return ended > 0 || !!pane || this.turnStarting
+    // already: the tap came after the reply was written (a busy machine answers a tap seconds late): the app says so.
+    return { stopped, already: !stopped }
   }
 
-  /** Ends the process of every weevboss turn still open (its words so far stay in the thread); how many. */
-  private async endBossTurns(): Promise<number> {
+  /** Ends the process of every weevboss turn still open (its words so far stay in the thread): how many, and how many
+   *  of them were still at work (not past their last word). */
+  private async endBossTurns(): Promise<{ ended: number; running: number }> {
     const turns = this.bossTurns
-    if (!turns) return 0
+    if (!turns) return { ended: 0, running: 0 }
     const open = this.panes.filter((p) => this.isOrchestratorPane(p) && turns.isTurn(p.sessionId))
-    for (const p of open) await killWv(p.name).catch(() => undefined)
+    let running = 0
+    for (const p of open) {
+      const t = p.sessionId ? this.store.get(p.sessionId) : undefined
+      // Its file read now (a busy machine reads it late): a reply written a moment ago counts as written.
+      if (t) this.store.poll(t.file)
+      if (!(p.sessionId && (this.turnOver(p.sessionId) || (t && t.phase === 'idle' && t.messages.some((m) => m.role === 'assistant'))))) running++
+      await killWv(p.name).catch(() => undefined)
+    }
     const gone = new Set(open.map((p) => p.name))
     this.panes = this.panes.filter((p) => !gone.has(p.name))
-    return open.length
+    return { ended: open.length, running }
   }
 
   async key(id: string, key: string) {
@@ -3085,8 +3101,7 @@ export class Weevils {
       for (const m of list) shownOf.set(m.id, turn)
       return list
     })
-    const msgs = [...own, ...devilMessages(), ...(this.setup?.messages() ?? [])]
-      .sort((a, b) => a.at - b.at)
+    const msgs = weaveStops([...own, ...devilMessages(), ...(this.setup?.messages() ?? [])].sort((a, b) => a.at - b.at), this.bossTurns?.stops)
       .slice(-40)
       .map((m) => {
         if (m.role !== 'assistant' || m.devil) return m
@@ -3383,7 +3398,7 @@ export class Weevils {
       console.log(`[weevboss] tour ${id.slice(0, 8)} · vue ${turn.stableTokens} + ${turn.recentTokens} + registre ${turn.ledgerTokens ?? 0} tokens${turn.rebuilt ? ' · paliers reconstruits' : ''} · ${turn.start ?? 'fresh'}`)
       void turns.prewarm(5 * 60_000).catch(() => undefined)
       // The stop sign was tapped while this turn was being prepared: it ends at once, like one already running.
-      if (this.mainStoppedAt >= launchAt) await this.endBossTurns()
+      if (this.mainStoppedAt >= launchAt) { await this.endBossTurns(); this.bossTurns?.noteStop(this.mainStoppedAt) }
     } catch (e) {
       if (!reserved) turns.failed(e as Error)
       else console.error(`[weevboss] uncertain proactive launch; retained for review: ${(e as Error).message}`)

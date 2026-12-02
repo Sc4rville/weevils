@@ -100,6 +100,8 @@ interface TurnsState {
   /** Session ids of the turns, newest last (bounded). */
   turns: string[]
   queue: Queued[]
+  /** When the person stopped a turn (the stop sign), newest last (bounded): the thread shows a « Stopped » line there. */
+  stops?: number[]
   model?: string
   effort?: string
 }
@@ -168,6 +170,12 @@ export class BossTurns {
   get queue(): readonly Queued[] { return this.s.queue }
   isTurn(id: string | undefined) { return !!id && this.s.turns.includes(id) }
   lastTurn(): string | undefined { return this.s.turns.at(-1) }
+  get stops(): readonly number[] { return this.s.stops ?? [] }
+  noteStop(at: number) {
+    if (this.s.stops?.at(-1) === at) return
+    this.s.stops = [...(this.s.stops ?? []), at].slice(-20)
+    this.save()
+  }
 
   enqueue(text: string, cid?: string, events?: WakeEvent[], proactive = false) {
     // A burst (dictated in pieces, a precision, « that's my question »): a message that arrives while the previous one

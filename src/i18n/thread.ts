@@ -26,6 +26,7 @@ export default defineMessages({
     sideSessionPh: 'une question, sans le déranger',
     /** The line a closed side talk leaves in its session's thread. */
     sideNote: 'discussion à côté',
+    stoppedHere: 'Arrêté',
     /** A reply's quote (src/ui/reply-quote.ts): its label for a screen reader, a tap scrolls to that message. */
     replyTo: (text: string) => `répond à : ${text}`,
     /** Before a side talk's topic, in its head: « side talk · about the landing page ». */
@@ -61,6 +62,7 @@ export default defineMessages({
     sideSessionPh: 'ask without disturbing it',
     /** The line a closed side talk leaves in its session's thread. */
     sideNote: 'side talk',
+    stoppedHere: 'Stopped',
     replyTo: (text: string) => `replying to: ${text}`,
     /** Before a side talk's topic, in its head: « side talk · about the landing page ». */
     about: 'about',

@@ -388,6 +388,14 @@ indicators: a reaction is an indicator, passive, it never asks you anything unle
   being prepared as soon as it starts, and weevboss starts no turn of its own for a minute after (your next message
   still goes at once); a side talk waits only while your message is its last word, and a stop tap clears it if
   nothing ran (since the same day a message is no longer lost on the way: « A side talk is weevboss in parallel »).
+  The tap is never silent (2026-12-02, reported « ne réagit pas, aucune UX »: on a saturated machine the tap reached
+  weevboss 3.5 s late, after its reply was written, and nothing on screen moved in between): the sign shrinks under
+  the finger, then reads « Stopping… » and pulses slowly on itself (no row of its own, no second tap taken) until the
+  agent is seen stopped; the thread then shows a quiet « Stopped » line where it stopped (sessions from Claude Code's
+  « interrupted » line, weevboss's from its stop, a side talk's own « stopped » words). Every other outcome is one short
+  line above the box: the agent had already finished before the stop (weevboss's server says so: the reply was written
+  before the tap reached it), the stop failed (why), no answer in 10 s, or still running 8 s after (the sign takes a
+  tap again). The server logs each weevboss stop (« [weevboss] stop: … »).
 - **A reply says which message it answers** (2026-12-02, WhatsApp's reply quote): when a reply of weevboss's answers a
   message of yours the order of the thread does not show (others of yours came in between, a reply to another message
   came in between, or it is a follow-up landing later), it carries the first words of that message, muted, after a

@@ -6,7 +6,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { TranscriptStore, toolSummary, type Transcript } from './transcripts.ts'
+import { TranscriptStore, toolSummary, weaveStops, type Transcript } from './transcripts.ts'
 
 const DAY = 86400_000
 const UUID = '0b6c1d2e-3f40-4a5b-8c6d-7e8f9a0b1c2d'
@@ -339,6 +339,16 @@ describe('claude : tour arrêté par la personne (Escape, le carré stop)', () =
     append(f, [user([{ type: 'text', text: '[Request interrupted by user]' }], now - 2000)])
     store.scan(now)
     expect(one()).toMatchObject({ phase: 'idle', stoppedAt: now - 2000 })
+    // Each stop is kept: the thread shows a quiet « Stopped » line at each one.
+    expect(one().stops).toEqual([now - 5000, now - 2000])
+  })
+
+  it('weaveStops: a « Stopped » line at its time, never before the thread starts', () => {
+    const m = (id: string, at: number) => ({ id, role: 'assistant' as const, text: id, at })
+    const out = weaveStops([m('a', 10), m('b', 30)], [5, 20, 40])
+    expect(out.map((x) => x.stopped ? `stop@${x.at}` : x.id)).toEqual(['a', 'stop@20', 'b', 'stop@40'])
+    expect(out.find((x) => x.stopped)).toMatchObject({ role: 'event', text: '' })
+    expect(weaveStops([m('a', 10)], undefined)).toEqual([m('a', 10)])
   })
 })
 

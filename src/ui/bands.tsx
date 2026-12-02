@@ -363,7 +363,7 @@ export function AgentBand() {
           tap it. Under the field it sat on the keyboard's toolbar and the home indicator, where closing failed. */}
       {/* Thin, like the automations' handle (Scarville, 2026-11-21: « petit et fin comme dans automation »). */}
       <div className="agent-grip" onPointerDown={dr.grab} aria-hidden><span /></div>
-      {flow ? <SetupComposer /> : <Composer placeholder={t.agentPlaceholder} label={t.agentLabel} onSend={send} onAttach={attach} anyFile voice sayErrors horizontal captureSuggestions draft={draft} formRef={form} onStop={snap.mainWorking && snap.stops ? () => api.mainStop().then(() => undefined) : undefined} prompt={snap.mainWorking ? <span className="spin fluo"><Icon name="star" /></span> : <Icon name="chevron" dir="right" />} />}
+      {flow ? <SetupComposer /> : <Composer placeholder={t.agentPlaceholder} label={t.agentLabel} onSend={send} onAttach={attach} anyFile voice sayErrors horizontal captureSuggestions draft={draft} formRef={form} onStop={snap.mainWorking && snap.stops ? () => api.mainStop() : undefined} prompt={snap.mainWorking ? <span className="spin fluo"><Icon name="star" /></span> : <Icon name="chevron" dir="right" />} />}
     </motion.section>
   )
   // Escape the draggable home stack: its transform makes fixed descendants smaller than the viewport. While it is

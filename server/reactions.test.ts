@@ -38,6 +38,12 @@ describe('reactions, from real state', () => {
     const asks = [ask({ src: 'u1', status: 'done' }), ask({ src: 'u2', status: 'dispatched', dispatches: sent('s') })]
     const out = withBossReactions(msgs, { asks, sessionStatus: st({ s: 'working' }), working: true, explicit })
     expect(out.map((m) => m.reaction)).toEqual([R.done, undefined, R.working, undefined, R.seen])
+    // Stopped by the person after it: no 👀 left behind, the « Stopped » line says what happened.
+    const stopped = withBossReactions([...msgs, { id: 'stop:6', role: 'event', text: '', at: 6, stopped: true }], { asks, sessionStatus: st({ s: 'working' }), working: false, pendingSince: 5 })
+    expect(stopped.map((m) => m.reaction)).toEqual([R.done, undefined, R.working, undefined, undefined, undefined])
+    // …even when the request ledger already holds it as a request not started yet.
+    const held = withBossReactions([...msgs, { id: 'stop:6', role: 'event', text: '', at: 6, stopped: true }], { asks: [...asks, ask({ src: 'u3' })], sessionStatus: st({ s: 'working' }), working: false })
+    expect(held.at(-2)?.reaction).toBeUndefined()
     // An explicit one shows where the state says nothing (no request was made of that message, 👀 aside)…
     explicit.set('u3', '🎉')
     expect(new ExplicitReactions(path.join(dir, 'r.json')).get('u3')).toBe('🎉')

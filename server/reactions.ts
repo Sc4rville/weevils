@@ -57,9 +57,12 @@ export function withBossReactions(msgs: Message[], o: { asks: Ask[]; sessionStat
     if (m.role !== 'user') return m
     const explicit = o.explicit?.get(m.id)
     // Received and not read into the ledger yet (its turn runs, or the ledger has it waiting): 👀.
-    const seen = (i === lastUser && o.working) || (o.pendingSince !== undefined && m.at >= o.pendingSince - 5_000)
+    // Stopped by the person after it (a « Stopped » line follows): nothing is being done with it any more, no 👀.
+    const stopped = msgs.slice(i + 1).some((x) => x.stopped)
+    const seen = !stopped && ((i === lastUser && o.working) || (o.pendingSince !== undefined && m.at >= o.pendingSince - 5_000))
     const asks = o.asks.filter((a) => fromSrc(m.id, a.src))
-    const r = messageReaction(asks, o.sessionStatus, o.activeAt) ?? explicit ?? (seen ? REACTIONS.seen : undefined)
+    const found = messageReaction(asks, o.sessionStatus, o.activeAt) ?? explicit ?? (seen ? REACTIONS.seen : undefined)
+    const r = stopped && found === REACTIONS.seen ? undefined : found
     // Waiting on the person: which session asks, so the thread can say it and open it in one tap.
     const waitingOn = r === REACTIONS.waiting ? asks.map((a) => a.dispatches.at(-1)?.session).find((id) => !!id && o.sessionStatus(id) === 'needs_user') : undefined
     // Its request verified done (a landed commit as evidence): the ✅ arrives with a celebration, once.

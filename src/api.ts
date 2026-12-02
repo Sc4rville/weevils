@@ -247,7 +247,7 @@ export const api = {
   /** Stops the answer under way in a side talk (its process ends; its words so far stay, marked stopped). */
   sideTalkStop: (id: string) => call<{ ok: true }>('POST', `/api/side-talks/${encodeURIComponent(id)}/stop`, {}),
   /** Stops weevboss's turn under way (the same as Escape in its terminal). */
-  mainStop: () => call<{ ok: true; stopped: boolean }>('POST', '/api/main/stop', {}),
+  mainStop: () => call<{ ok: true; stopped: boolean; already?: boolean }>('POST', '/api/main/stop', {}),
   infra: (machine: string) => call<InfraDetail>('GET', `/api/infra?machine=${enc(machine)}`),
   /** A fresh one-time line that plugs a machine of yours back in, pasted on it (server/your-factory.ts). */
   rejoin: (machine: string) => call<{ line: string }>('POST', '/api/factory/rejoin', { machine }),

@@ -46,6 +46,9 @@ export interface Message {
   /** A side talk beside this session closed (server/session-talks.ts): its one-line summary, shown as a quiet line
    *  of the thread (role event), never sent to the agent. */
   aside?: { talk: string; topic?: string }
+  /** The person stopped the turn here (the stop sign, Escape): a quiet « Stopped » line of the thread (role event, empty
+   *  text), never sent to the agent. */
+  stopped?: true
   /** Fil de weevboss : les puces de branchement de ce message ([[setup:x]], retirées du texte), montrées en boutons. */
   chips?: string[]
   /** role orchestrator, long brief: the one spoken line the thread shows in its place (the full text stays a tap away). */

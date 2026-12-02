@@ -2073,6 +2073,15 @@ button.copy.done {
   animation: pulse 1s ease-in-out infinite;
 }
 
+/* The stop sign answers the finger at once: pressed (a touch lands the press, no tap highlight), then « Stopping… »
+   on the sign itself, the square filled in and pulsing slowly, until the agent is seen stopped (docs/next-interaction.md « Stop »). */
+.tool-btn.stop-turn { -webkit-tap-highlight-color: transparent; touch-action: manipulation; transition: transform .08s ease-out; }
+.tool-btn.stop-turn:active { transform: scale(.86); }
+.tool-btn.stop-turn.stopping { cursor: default; animation: pulse 1s ease-in-out infinite; }
+.tool-btn.stop-turn.stopping .ic path { fill: currentColor; }
+.tool-btn.stop-turn.stopping:active { transform: none; }
+@media (prefers-reduced-motion: reduce) { .tool-btn.stop-turn.stopping { animation: none; opacity: .5; } }
+
 .attach-line {
   display: flex;
   align-items: center;
@@ -4052,3 +4061,6 @@ main.stack {
 .msg.band.aside-note > .in { display: block; padding-top: 8px; padding-bottom: 8px; font-size: .88rem; line-height: 1.4; opacity: .8; }
 .msg.band.aside-note .ic { width: 15px; height: 15px; vertical-align: -2px; margin-right: 4px; }
 .msg.band.aside-note .aside-who { font-weight: 700; margin-right: 6px; }
+/* The person stopped the turn here: a quiet line, the side talk's own « stopped » words in the main thread too. */
+.msg.band.stop-note > .in { display: block; padding-top: 6px; padding-bottom: 6px; font-size: .88rem; font-style: italic; opacity: .7; }
+.msg.band.stop-note .ic { width: 12px; height: 12px; vertical-align: -1px; margin-right: 4px; }

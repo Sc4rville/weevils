@@ -1332,7 +1332,7 @@ const routes: [string, RegExp, Handler][] = [
   // The stop sign in weevboss's box: its turn under way stops (Escape, as in a session). Only the person stops it.
   ['POST', /^\/api\/main\/stop$/, async (req, res) => {
     if (!door.speaksForUser(req)) return json(res, 403, { error: tr(M).bossUserOnly })
-    json(res, 200, { ok: true, stopped: await w.stopMain() })
+    json(res, 200, { ok: true, ...await w.stopMain() })
   }],
   ['POST', /^\/api\/main\/command$/, async (req, res) => {
     const body = await readBody(req)

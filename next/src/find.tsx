@@ -72,7 +72,7 @@ function bring(rect: DOMRect, scroller: Element | null) {
 /** The box to write in under the find row (the row is the find bar's parent). */
 const below = (el: HTMLElement) => el.parentElement?.nextElementSibling ?? null
 
-type Placed = { mic: number; send: number; width: number; start: number }
+type Placed = { mic: number; send: number; width: number; start: number; drop: number }
 
 /** Where, in the row, the box below has its microphone and its send arrow (their centres, in px from the row's left). */
 function aboveButtons(row: HTMLElement): Placed | null {
@@ -94,7 +94,9 @@ function aboveButtons(row: HTMLElement): Placed | null {
     const right = (words.getBoundingClientRect().right - r.left) / (k || 1)
     ;(box as HTMLElement).style.setProperty('--find-room', `${Math.max(0, Math.round(right - (m - 18) + 4))}px`)
   }
-  return { send: s, mic: m, width: row.offsetWidth, start: Math.max(4, start) }
+  // A line over the box's words (a stop's outcome, an attachment): the signs go down with the words.
+  const line = box.querySelector<HTMLElement>('.attach-line')
+  return { send: s, mic: m, width: row.offsetWidth, start: Math.max(4, start), drop: line ? Math.round(line.offsetHeight / (k || 1)) : 0 }
 }
 
 /** The find signs, laid over the top of a box to write in (the next sibling of their parent, a row of no height). `thread`: what to search; `onActive`: searching or
@@ -109,7 +111,7 @@ export function FindBar({ thread, onActive }: { thread: () => HTMLElement | null
   useLayoutEffect(() => {
     const el = row.current
     if (!el) return
-    const place = () => { const p = aboveButtons(el); setAt2((o) => (p && (!o || o.mic !== p.mic || o.send !== p.send || o.width !== p.width || o.start !== p.start) ? p : o)) }
+    const place = () => { const p = aboveButtons(el); setAt2((o) => (p && (!o || o.mic !== p.mic || o.send !== p.send || o.width !== p.width || o.start !== p.start || o.drop !== p.drop) ? p : o)) }
     place()
     const ro = new ResizeObserver(place)
     ro.observe(el)
@@ -196,7 +198,7 @@ export function FindBar({ thread, onActive }: { thread: () => HTMLElement | null
   const shownAt = at === null ? n : at + 1
   const pos = (x: number) => ({ left: x - 18 })
   return (
-    <div ref={row} className={`nx-find${searching ? ' on' : ''}${open ? ' open' : ''}${at2 ? '' : ' unplaced'}`} role="search">
+    <div ref={row} className={`nx-find${searching ? ' on' : ''}${open ? ' open' : ''}${at2 ? '' : ' unplaced'}`} style={at2?.drop ? { top: 10 + at2.drop } : undefined} role="search">
       {open && (
         <label className="nx-find-field" style={at2 ? { left: at2.start, right: at2.width - at2.mic + 20 } : undefined}>
           <input ref={input} autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={t.findPh} aria-label={t.find} enterKeyHint="search"

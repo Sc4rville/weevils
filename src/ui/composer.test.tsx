@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('../api', () => ({ api: {} }))
-import { Composer, type Attachment } from './bits'
+import { Composer, STOP_ANSWER_MS, STOP_SEEN_MS, type Attachment, type StopOutcome } from './bits'
 import { setLang } from '../i18n'
 import { CAPTURE_OFFER_MS } from './capture-suggestion'
 
@@ -242,8 +242,68 @@ it('a stop sign shows only while the agent works, right before the send arrow, a
   await act(async () => { sign.click() })
   await act(async () => { sign.click() })
   expect(stop).toHaveBeenCalledOnce()
-  expect(sign.disabled).toBe(true)
+  // Pressed, it answers on the sign itself at once: « Stopping… », pulsing, and takes no second tap.
+  expect(sign.classList.contains('stopping')).toBe(true)
+  expect(sign.getAttribute('aria-label')).toBe('Stopping…')
+  expect(sign.getAttribute('aria-disabled')).toBe('true')
   // The agent seen stopped: the sign leaves.
   box()
   expect(host.querySelector('.stop-turn')).toBeNull()
+})
+
+// Reported 2026-12-02 after the stop sign went live: « ne réagit pas, aucune UX ». A tap must never end in silence.
+describe('the stop sign says what happened to the tap', () => {
+  const box = (onStop?: () => Promise<void | StopOutcome>) => act(() => root.render(<Composer label="message" placeholder="message" multiline onSend={send} onStop={onStop} />))
+  const sign = () => host.querySelector<HTMLButtonElement>('.stop-turn')!
+  const line = () => host.querySelector('.attach-line')?.textContent ?? ''
+  const tap = () => act(async () => { sign().click() })
+
+  it('the agent had finished before the tap reached it: one line says so, the sign takes a tap again', async () => {
+    box(async () => ({ already: true }))
+    await tap()
+    expect(line()).toBe('It had already finished before the stop.')
+    expect(sign().classList.contains('stopping')).toBe(false)
+  })
+
+  it('a stop that fails says why and takes a tap again', async () => {
+    const stop = vi.fn(async () => { throw new Error('can’t reach this session') })
+    box(stop)
+    await tap()
+    expect(line()).toBe('Couldn’t stop: can’t reach this session')
+    expect(sign().classList.contains('stopping')).toBe(false)
+    await tap()
+    expect(stop).toHaveBeenCalledTimes(2)
+  })
+
+  it('a stop with no answer says so after 10 s, never a sign stuck on « Stopping… »', async () => {
+    vi.useFakeTimers()
+    box(() => new Promise(() => {}))
+    await tap()
+    expect(sign().classList.contains('stopping')).toBe(true)
+    await act(async () => { vi.advanceTimersByTime(STOP_ANSWER_MS) })
+    expect(line()).toBe('weevils is not answering, try again.')
+    expect(sign().classList.contains('stopping')).toBe(false)
+  })
+
+  it('the agent still working 8 s after a stop it took: one line says so, the sign takes a tap again', async () => {
+    vi.useFakeTimers()
+    box(async () => ({}))
+    await tap()
+    await act(async () => { vi.advanceTimersByTime(STOP_SEEN_MS - 100) })
+    expect(sign().classList.contains('stopping')).toBe(true)
+    expect(line()).toBe('')
+    await act(async () => { vi.advanceTimersByTime(200) })
+    expect(line()).toBe('Still running: tap the square again.')
+    expect(sign().classList.contains('stopping')).toBe(false)
+  })
+
+  it('the agent seen stopped in time: the sign leaves, no line', async () => {
+    vi.useFakeTimers()
+    box(async () => ({}))
+    await tap()
+    box()
+    await act(async () => { vi.advanceTimersByTime(STOP_SEEN_MS + STOP_ANSWER_MS) })
+    expect(host.querySelector('.stop-turn')).toBeNull()
+    expect(line()).toBe('')
+  })
 })

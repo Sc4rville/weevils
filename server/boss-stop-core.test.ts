@@ -43,9 +43,30 @@ it('ends every weevboss turn still running, never a session of a project', async
   asTurn('older'); asTurn('newer')
   w.orchestratorId = 'newer'
   w.panes = [pane('wv-orchestrateur-a', 'older'), pane('wv-orchestrateur-b', 'newer'), pane('wv-demo-c', 'work', path.join(HOME, 'projects', 'demo'))]
-  expect(await w.stopMain()).toBe(true)
+  expect(await w.stopMain()).toEqual({ stopped: true, already: false })
   expect(mux.killWv.mock.calls.map((c) => c[0]).sort()).toEqual(['wv-orchestrateur-a', 'wv-orchestrateur-b'])
   expect(w.panes.map((p: { name: string }) => p.name)).toEqual(['wv-demo-c'])
+  // The thread says where it stopped.
+  expect(w.bossTurns.stops).toHaveLength(1)
+})
+
+// 2026-12-02, live: on a saturated machine the tap reached weevboss 3.5 s late, its reply written 2 s before: the sign
+// said nothing and the reply came, read as « the stop does not work ». The server now says the reply was already there.
+it('a tap that comes after the reply was written: already, and no « Stopped » line in the thread', async () => {
+  asTurn('done')
+  w.orchestratorId = 'done'
+  w.panes = [pane('wv-orchestrateur-d', 'done')]
+  const t = { id: 'done', file: '/nowhere/done.jsonl', phase: 'idle', queued: [], lastActivityAt: Date.now(), messages: [{ role: 'user', text: 'hi' }, { role: 'assistant', text: 'all done' }] }
+  vi.spyOn(w.store, 'get').mockImplementation((id: unknown) => (id === 'done' ? t : undefined))
+  const poll = vi.spyOn(w.store, 'poll').mockReturnValue(false)
+  expect(await w.stopMain()).toEqual({ stopped: false, already: true })
+  expect(poll).toHaveBeenCalledWith('/nowhere/done.jsonl')
+  expect(mux.killWv).toHaveBeenCalledWith('wv-orchestrateur-d')
+  expect(w.bossTurns.stops).toHaveLength(0)
+})
+
+it('nothing running at all: already', async () => {
+  expect(await w.stopMain()).toEqual({ stopped: false, already: true })
 })
 
 it('a turn being prepared when the sign was tapped ends as soon as it has started', async () => {

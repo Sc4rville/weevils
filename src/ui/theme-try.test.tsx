@@ -130,7 +130,7 @@ describe('the theme line of the settings', () => {
     expect(rows()).toEqual(['thèmeclair'])
     await act(async () => void host.querySelector<HTMLElement>('button.row')!.click())
     expect(rows()).toHaveLength(1 + THEMES.length)
-    for (const name of ['clair', 'sombre', 'papier carbone', 'tableau noir', 'atlas', 'cathodique', 'terrazzo', 'estampe', 'départs', 'papier journal']) expect(rows().some((r) => r.endsWith(name))).toBe(true)
+    for (const name of ['clair', 'sombre', 'art déco', 'tableau noir', 'atlas', 'cathodique', 'estampe', 'départs', 'papier journal']) expect(rows().some((r) => r.endsWith(name))).toBe(true)
     expect(host.querySelector('.theme-pick button.row .st:not(:empty)')?.closest('button')?.textContent).toContain('clair')
     expect(host.querySelectorAll('.theme-pick button.row .st:not(:empty)')).toHaveLength(1)
     await tap('estampe')
@@ -140,7 +140,9 @@ describe('the theme line of the settings', () => {
     // In English too.
     act(() => setLang('en'))
     expect(rows().some((r) => r.endsWith('newsprint'))).toBe(true)
-    expect(rows().some((r) => r.endsWith('carbon copy'))).toBe(true)
+    expect(rows().some((r) => r.endsWith('art deco'))).toBe(true)
+    // A retired theme is no longer in the list.
+    expect(rows().some((r) => r.endsWith('carbon copy') || r.endsWith('terrazzo') || r.endsWith('coastal'))).toBe(false)
   })
 
   it('while a theme is only being tried, the first line of the list goes back to the person\'s own', async () => {

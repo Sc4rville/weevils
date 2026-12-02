@@ -101,15 +101,6 @@
   --fy-g4: var(--p15);
 }
 
-/* Terrazzo: the gradient walks the chips, Verona red → Prato green → blue → lilac. */
-:root[data-theme='terrazzo'] {
-  --fy-ok: oklch(from var(--fluo) 0.88 calc(c * 0.35) h);
-  --fy-g1: var(--p0);
-  --fy-g2: var(--p5);
-  --fy-g3: var(--p10);
-  --fy-g4: var(--p15);
-}
-
 /* Woodblock: dark bands; outside authors brought down to the night print; the gradient walks the pigments, indigo → safflower. */
 :root[data-theme='woodblock'] {
   --fy-ok: oklch(from var(--fluo) 0.38 calc(c * 0.45) h);
@@ -136,24 +127,6 @@
 
 /* Newsprint: the gradient walks the kiosk's tinted papers, pink → buff → green → lilac. */
 :root[data-theme='newsprint'] {
-  --fy-ok: oklch(from var(--fluo) 0.88 calc(c * 0.35) h);
-  --fy-g1: var(--p0);
-  --fy-g2: var(--p5);
-  --fy-g3: var(--p10);
-  --fy-g4: var(--p15);
-}
-
-/* Carbon: the gradient walks the form's copies, canary → green → blue → pink. */
-:root[data-theme='carbon'] {
-  --fy-ok: oklch(from var(--fluo) 0.88 calc(c * 0.35) h);
-  --fy-g1: var(--p1);
-  --fy-g2: var(--p5);
-  --fy-g3: var(--p10);
-  --fy-g4: var(--p15);
-}
-
-/* Coastal: the gradient walks the shore, sea foam → turquoise → azure → lavender. */
-:root[data-theme='coastal'] {
   --fy-ok: oklch(from var(--fluo) 0.88 calc(c * 0.35) h);
   --fy-g1: var(--p0);
   --fy-g2: var(--p5);

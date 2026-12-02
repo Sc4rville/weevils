@@ -30,12 +30,13 @@ working star `--fluo`, the 16 project slots `--p0…--p15`, voice logo `--anim-*
 - project colours are slots, not hues: a project keeps its slot in every theme, only the slot's colour changes. Keep
   slots ordered (neighbours close, slots ≥ 2 apart distinct): the For you cards and feed bands rely on it.
 
-- **texture** (optional, encouraged): a theme can lay a matter over the whole window with `--texture` (one or more CSS
-  images: gradients, `repeating-*-gradient`, `conic-gradient`, inline SVG as a `data:` URI with `feTurbulence` for
-  grain), `--texture-size`, `--texture-position`, `--texture-blend` (a `mix-blend-mode`: normal, multiply, screen,
-  overlay, soft-light, darken, lighten) and `--texture-opacity` (≤ 0.12). It sits over everything (`html::after` in
-  `src/styles.css`), never takes a tap, fetches nothing; `test/theme-contrast.test.ts` holds the bounds. Seen in
-  coastal (sand grain and tide ripples, multiply) and deco (gold fan scales in offset rows);
+- **dress** (the way a theme gets its character, 2026-12-02): the same weevils in another outfit, never a pattern over
+  it. A theme may dress its icons in `src/ui/dress.ts` (`DRESS`: the line's width, ends and corners, and its own
+  drawing of the signs with the most character, the working star first; the star sky in next draws the same star),
+  and its type, labels and details in `src/ui/dress.css` (a typeface it ships in `src/fonts`, `--font-display` for
+  titles, `--who-*` for how a speaker's name is set, a caret, a selection, a rule or a seal on what the person wrote).
+  Nothing is laid over the content: no texture, no overlay (`test/theme-contrast.test.ts` refuses `--texture` and any
+  `html::after`), and every colour a detail adds is measured at 4.5:1 there;
 - landing: a theme run's branch merges into main by itself once the checks pass (docs/automations/auto-merge.md).
   The run's post about its themes is held by weevils until they are on main **and** built in the running app, then
   shown with « Try this theme »; a theme that never lands is never announced (« The post », below).
@@ -75,22 +76,26 @@ A page that meets a theme it does not know (in a post, in the address, as the pe
 server's build: it asks for the new one at once (`next/src/fresh.ts` `freshNow`), instead of waiting for its next
 return to the screen.
 
-## The bar for a new theme (from the person, 2026-11-23)
+## The bar for a new theme
 
-« More creative, take risks, play with texture. » A new theme is not a new palette on the same flat bands: it is a
-world. Each run picks at least one bold move and says which:
+From the person, 2026-11-23: « more creative, take risks ». Corrected 2026-12-02, after the textured themes laid one
+fixed pattern over everything (posts and chat boxes included: « c pas une interface ca c du vandalisme ») : a theme is
+**the same person dressed differently** — the same layout, the same square rule, the same structure, and its own
+icons, typeface, palette and small liberties (borders, corner details, separators, the caret, how the star and the
+names look). A new theme brings all of these, together:
 
-- **a texture** that carries the idea (paper fibre, risograph halftone, CRT scanlines, linen, terrazzo, marble veins,
-  brushed metal, blueprint grid, film grain, knit, stained glass leading…);
-- **a typeface** from what the phone already has (`--font`: a system stack such as `ui-serif, Georgia, serif`,
-  `ui-monospace, Menlo, monospace`, `"Avenir Next", Futura, ui-sans-serif`, `"American Typewriter", Courier, monospace`),
-  always with a generic family last; never a downloaded font;
-- **a palette nobody would expect** (clashing pairs, near-monochrome with one scream, two-tone duotone).
+- **an outfit for the icons** in `src/ui/dress.ts`: how the line is drawn, and its own working star at least;
+- **a typeface** that carries the idea, shipped with weevils (`src/fonts`, a latin woff2 under the OFL, its licence
+  added to `src/fonts/LICENSES.md`, its `@font-face` in `src/ui/dress.css`), the phone's own fonts after it, a generic
+  family last; never fetched from elsewhere;
+- **a palette nobody would expect** (clashing pairs, near-monochrome with one scream, two-tone duotone);
+- **one or two details** in `src/ui/dress.css` that never cover text.
 
-Risks are welcome; only the measured floor is not negotiable: the contrast test, slots ≥ 2 apart distinct, the
-texture bounds, both languages, phone and desktop. Each run lands its themes on main by itself (no question to the
-person, no branch left waiting): keep the worktree clean (screenshots and scratch files outside it, in `/tmp`), commit
-everything the themes need, and the checks decide.
+Fewer, excellent themes beat many weak ones: a theme without an identity of its own is not added. Risks are welcome;
+only the measured floor is not negotiable: the contrast tests, slots ≥ 2 apart distinct, both languages, phone and
+desktop. Each run lands its themes on main by itself (no question to the person, no branch left waiting): keep the
+worktree clean (screenshots and scratch files outside it, in `/tmp`), commit everything the themes need, and the
+checks decide.
 
 ## The themes
 
@@ -103,19 +108,34 @@ everything the themes need, and the checks decide.
 | `desert` | désert / desert | light | late-afternoon desert: terracotta top, sage 24/7, sand calm band, umber ink | **powdered earth** sage → ochre → terracotta → clay rose → mauve (180° arc, chroma 0.065: the first *dusty* palette), 4 steps | turquoise-jewel star, cochineal-red AutoMark, burnt-sienna 24/7 title |
 | `synthwave` | synthwave / synthwave | dark | 80s neon night: violet-black top, magenta horizon 24/7, pale-pink ink | **retro sun** violet → magenta → pink → coral → orange → yellow (145° arc through red), 4 neon intensities | grid-cyan star, neon-pink AutoMark, sun-yellow 24/7 title |
 | `botanical` | botanique / botanical | light | herbarium plate: leaf-green top, petal-pink 24/7, cream paper calm band, forest-floor ink | **greens** straw → leaf → fern → eucalyptus → sky (140° arc centred on green, chroma 0.085), 4 steps: the first light theme built on greens | flower-fuchsia star, iris-violet AutoMark, berry 24/7 title |
-| `coastal` | littoral / coastal | light | a day at the seaside: surf-blue top, sand 24/7, sea-spray calm band, navy ink; **texture** wet-sand grain and tide ripples | **blues** sea foam → turquoise → azure → cornflower → lavender (160° arc centred on blue, chroma 0.07), 4 steps: the first light theme centred on blues | buoy-red star, kelp-green AutoMark, harbour-blue 24/7 title |
-| `deco` | art déco / art deco | dark | black lacquer and gold leaf: gilded-black top, emerald 24/7, oxblood devil band, cream ink; **texture** gold fan scales | **metals and patinas** verdigris → malachite → brass → gold → bronze → copper (140° arc, chroma 0.085), 4 steps | gold-leaf star, jade AutoMark, champagne 24/7 title |
+| `deco` | art déco / art deco | dark | black lacquer and gold leaf: gilded-black top, emerald 24/7, oxblood devil band, cream ink; **dress** Josefin Sans, a sunburst star around a diamond, names in spaced gold capitals, gold hairlines on what you wrote | **metals and patinas** verdigris → malachite → brass → gold → bronze → copper (140° arc, chroma 0.085), 4 steps | gold-leaf star, jade AutoMark, champagne 24/7 title |
 | `vaporwave` | vaporwave / vaporwave | dark | pastel dusk of an empty mall: dusk-teal top, powder-pink 24/7, deep indigo calm band, lavender-white ink | **muted pastels** teal → cyan → periwinkle → lavender → orchid → pink (180° cool-to-pink arc, chroma 0.075: dusty, not neon), 4 steps | mint star, bubblegum-pink AutoMark, peach 24/7 title |
-| `carbon` | papier carbone / carbon copy | light | a multi-part order pad typed on a machine: white original top, canary-copy 24/7, pink-copy devil band, green-copy reply, cream calm band; **ink in carbon blue-violet** `#1d2470`, not black; **typeface** monospace (`ui-monospace`, Menlo…); **texture** paper fibre tinted carbon blue and two soft carbon smudges (multiply, 0.12) | **the copies of a form pad** goldenrod → canary → green → blue → lilac → pink (280° arc, chroma 0.055), 4 steps | rubber-stamp red star, ledger-green AutoMark, stamp-red 24/7 title |
-| `chalkboard` | tableau noir / chalkboard | dark | a classroom slate wiped in a hurry: slate green-black top, chalk-tray wood 24/7, red-chalk devil band, deep slate calm band, chalk-white ink; **typeface** Chalkboard SE on iPhone and Mac (rounded, then the system sans elsewhere); **texture** chalk dust and two eraser smears (screen, 0.12) | **coloured chalks smudged on slate**, the whole circle at low chroma (0.055), 4 depths | yellow-chalk star, blue-chalk AutoMark, pink-chalk 24/7 title |
-| `atlas` | atlas / atlas | light | a hand-coloured plate from an old atlas: vellum top, sea-green 24/7, boundary-rose devil band, lowland-green reply, pale vellum calm band, sepia ink; **typeface** the phone's serif (`ui-serif`: New York on iPhone and Mac, Georgia elsewhere), the first serif theme; **texture** contour lines of four hills on two tiles of different sizes, and the graticule of meridians and parallels (multiply, 0.12) | **hypsometric tints**, sea → plains → hills → mountains → peaks: cyan-green → green → straw → ochre → brown → rose-mauve (210° arc descending, chroma 0.06), 4 steps | route-carmine star, Prussian-blue AutoMark, burnt-sienna 24/7 title |
-| `crt` | cathodique / CRT | dark | an amber monochrome monitor in a dark room: warm near-black bands, amber-glow 24/7, red devil band; **ink in P3 amber** `#ffdca0`, the first dark theme whose text is a colour; **texture** scanlines (one line in three), the red-green-blue phosphor grille and the tube's dark corners (normal, 0.12) | **a badly tuned screen**, amber → red → violet → blue → cyan (280° arc, chroma 0.075), 4 dim depths | phosphor-green star (the one scream), cyan AutoMark, hot-amber 24/7 title |
-| `terrazzo` | terrazzo / terrazzo | light | a 1980s Milanese terrazzo floor: **mustard top and lilac 24/7 that clash on purpose**, tomato devil band, mint reply, warm plaster calm band, aubergine ink `#1a0f1e`; **typeface** the phone's rounded sans (`ui-rounded`: SF Pro Rounded on Apple devices), the first rounded theme; **texture** stone chips, irregular polygons in seven stones on two tiles of different sizes (multiply, 0.12) | **marble chips**, the whole circle from Verona red, 4 steps (chroma 0.085) | cobalt star, Prato-green AutoMark, brick 24/7 title |
-| `woodblock` | estampe / woodblock | dark | a Japanese woodblock print at night: Prussian-blue top (the *bero-ai* of the waves), block-wood 24/7, seal-vermilion devil band, verdigris reply, deep indigo calm band, washi-cream ink `#f8eedb`; **typeface** the phone's mincho (Hiragino Mincho on Apple devices, then the system serif); **texture** the grain of the carved block, noise stretched 22:1 horizontally, which reads as wood and as water, plus a *bokashi* glow rising from the bottom (screen, 0.12) | **the print's pigments**, indigo → blue → green → ochre → vermilion → safflower (270° arc descending, chroma 0.07), 4 depths | persimmon star, wave-foam AutoMark, safflower-pink 24/7 title |
-| `departures` | départs / departures | dark | a station's split-flap board at night: **enamel black with no hue at all** on top (the first truly black dark theme), platform-sign blue 24/7, closed-signal red devil band, clear-signal green reply, deeper black calm band, flap-white ink `#f6f2e3`; **typeface** the phone's condensed sans (Avenir Next Condensed on Apple devices, Roboto Condensed on Android, Arial Narrow elsewhere), the first condensed theme; **texture** the flaps themselves: rows of half-flaps lit from above, a hinge through each row, columns 26px apart (normal, 0.12) | **the lines of a network map by night**, the whole circle from blue, descending (chroma 0.065), 4 depths | flap-yellow star, « on time » green AutoMark, header-yellow 24/7 title |
-| `newsprint` | papier journal / newsprint | light | the front page of a daily: warm newsprint grey top, financial-pages salmon 24/7, faded stop-press red devil band, racing-sheet green reply, paler paper calm band, press-black ink `#14110e`; **near-monochrome with one scream**, the masthead red, kept for what works; **typeface** the newspapers' roman (Times New Roman, then the system serif); **texture** the first halftone: a 45° dot screen that fades out in patches, pulp grain, and the paper's fold across the middle of the window (multiply, 0.12) | **the tinted papers of a kiosk**, pink → salmon → buff → yellow → green → blue → lilac (300° arc, chroma 0.045: the palest slots of all), 4 steps | masthead-red star, crossword-ballpoint blue AutoMark, headline-black 24/7 title (the first 24/7 title with no colour) |
+| `chalkboard` | tableau noir / chalkboard | dark | a classroom slate wiped in a hurry: slate green-black top, chalk-tray wood 24/7, red-chalk devil band, deep slate calm band, chalk-white ink; **dress** Kalam (a hand on the board), every icon drawn in chalk, round and a little off true, names underlined in chalk | **coloured chalks smudged on slate**, the whole circle at low chroma (0.055), 4 depths | yellow-chalk star, blue-chalk AutoMark, pink-chalk 24/7 title |
+| `atlas` | atlas / atlas | light | a hand-coloured plate from an old atlas: vellum top, sea-green 24/7, boundary-rose devil band, lowland-green reply, pale vellum calm band, sepia ink; **dress** Alegreya, a compass-rose star, a fletched send arrow and a loupe, names in small capitals, a map's neatline around what you wrote | **hypsometric tints**, sea → plains → hills → mountains → peaks: cyan-green → green → straw → ochre → brown → rose-mauve (210° arc descending, chroma 0.06), 4 steps | route-carmine star, Prussian-blue AutoMark, burnt-sienna 24/7 title |
+| `crt` | cathodique / CRT | dark | an amber monochrome monitor in a dark room: warm near-black bands, amber-glow 24/7, red devil band; **ink in P3 amber** `#ffdca0`, the first dark theme whose text is a colour; **dress** VT323 (the terminal's letters), every key icon in 7 × 7 pixels, names in capitals behind a « > » prompt, a phosphor bar beside what you wrote | **a badly tuned screen**, amber → red → violet → blue → cyan (280° arc, chroma 0.075), 4 dim depths | phosphor-green star (the one scream), cyan AutoMark, hot-amber 24/7 title |
+| `woodblock` | estampe / woodblock | dark | a Japanese woodblock print at night: Prussian-blue top (the *bero-ai* of the waves), block-wood 24/7, seal-vermilion devil band, verdigris reply, deep indigo calm band, washi-cream ink `#f8eedb`; **dress** Shippori Mincho, brush icons and a star of three tapered brush strokes, your name pressed as a red seal | **the print's pigments**, indigo → blue → green → ochre → vermilion → safflower (270° arc descending, chroma 0.07), 4 depths | persimmon star, wave-foam AutoMark, safflower-pink 24/7 title |
+| `departures` | départs / departures | dark | a station's split-flap board at night: **enamel black with no hue at all** on top (the first truly black dark theme), platform-sign blue 24/7, closed-signal red devil band, clear-signal green reply, deeper black calm band, flap-white ink `#f6f2e3`; **dress** Barlow Condensed, names and titles in capitals, solid signage icons (the sign's arrow for send), even figures | **the lines of a network map by night**, the whole circle from blue, descending (chroma 0.065), 4 depths | flap-yellow star, « on time » green AutoMark, header-yellow 24/7 title |
+| `newsprint` | papier journal / newsprint | light | the front page of a daily: warm newsprint grey top, financial-pages salmon 24/7, faded stop-press red devil band, racing-sheet green reply, paler paper calm band, press-black ink `#14110e`; **near-monochrome with one scream**, the masthead red, kept for what works; **dress** Newsreader, the printer's six-teardrop asterisk, hairline icons, names as bylines, For you titles as headlines, a double column rule over the box | **the tinted papers of a kiosk**, pink → salmon → buff → yellow → green → blue → lilac (300° arc, chroma 0.045: the palest slots of all), 4 steps | masthead-red star, crossword-ballpoint blue AutoMark, headline-black 24/7 title (the first 24/7 title with no colour) |
+
+### Retired (2026-12-02)
+
+`coastal`, `carbon` and `terrazzo` left the selector: their identity was the pattern laid over the window (sand
+ripples, carbon smudges, stone chips), and without it nothing of their own was left. A person who wore one, or an old
+link that names one, gets the theme standing for it (`RETIRED_THEMES` in `src/ui/app-context.tsx`: coastal → zen,
+carbon → newsprint, terrazzo → desert); an old post announcing one keeps its words without the try link.
 
 ## Log
+
+### 2026-12-02 — no more textures: the themes get dressed
+
+The person, about the textured themes: « illisible », « c une texture fixe avec weevils transparent », then on a
+terrazzo screenshot « ca fais juste tache … c pas une interface ca c du vandalisme ». What they meant by texture was
+never a pattern: « imagine weevils avec exactement le meme layout la meme regle carree mais icones differentes … comme
+la meme personne mais habillee differemment ». The `html::after` texture layer and every `--texture` are gone; the
+seven themes with an idea of their own got a dress (icons, a shipped typeface, labels, one or two details), the three
+whose idea was the pattern were retired (above). The contrast test now refuses any overlay and measures the colours
+the dress adds.
+
 
 ### Note (2026-11-21): what shipped
 

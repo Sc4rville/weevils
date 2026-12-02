@@ -9,7 +9,7 @@ import { cleanThemeIds, isThemeLink, themeIds, withoutTheme } from '../../shared
 import { useT } from '../i18n'
 import BM from '../i18n/bands'
 import M from '../i18n/foryou'
-import { isTheme, useApp, type Theme } from './app-context'
+import { isTheme, themeOf, useApp, type Theme } from './app-context'
 import './theme-try.css'
 
 const KEY = 'weevils-theme-try'
@@ -61,7 +61,8 @@ export function tried(now: ThemeTry | null, current: Theme, next: Theme, at: num
   return before === next ? null : { before, tried: next, at }
 }
 
-/** The themes a post offers that this app knows: its own list, or a post link that only says « try this theme ». */
+/** The themes a post offers that this app knows: its own list, or a post link that only says « try this theme ». A
+ *  retired theme is no longer offered (an old post that announced it keeps its words, without the try link). */
 export function postThemes(item: Pick<ForYouItem, 'themes' | 'link'>): Theme[] {
   const ids = item.themes?.length ? cleanThemeIds(item.themes) : item.link && isThemeLink(item.link.url) ? themeIds(item.link.url) : []
   return ids.filter(isTheme)
@@ -70,7 +71,7 @@ export function postThemes(item: Pick<ForYouItem, 'themes' | 'link'>): Theme[] {
 /** A post offers a theme this app has never heard of: the app is older than the server's build. */
 export function postThemesUnknown(item: Pick<ForYouItem, 'themes' | 'link'>): boolean {
   const ids = item.themes?.length ? cleanThemeIds(item.themes) : item.link && isThemeLink(item.link.url) ? themeIds(item.link.url) : []
-  return ids.some((t) => !isTheme(t))
+  return ids.some((t) => !themeOf(t))
 }
 
 /** The post's link is only « try this theme »: shown as the try links, never as an address. */
@@ -152,7 +153,7 @@ export function ThemeTryLayer() {
     const apply = () => {
       const ids = themeIds(location.hash)
       if (!ids.length) return
-      const known = ids.find(isTheme)
+      const known = ids.map(themeOf).find((t) => t !== null)
       // A theme this page does not know: a newer build has it. The address is kept, the fresh page applies it.
       if (!known) return void staleApp.check?.()
       history.replaceState(history.state, '', location.pathname + location.search + withoutTheme(location.hash))

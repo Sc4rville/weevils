@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import App from './App'
 import { updateIsBusy } from './update-guard'
 import './styles.css'
+import './ui/dress.css'
 
 // Service worker : notifications et mise à jour (aucun cache). À chaque ouverture et à chaque retour au premier plan, on
 // revérifie sw.js sans cache HTTP : après un build, le nouveau service worker recharge les pages restées sur l'ancien

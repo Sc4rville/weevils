@@ -2,6 +2,7 @@
 // Built from weevils' own identity: its themes (src/styles.css tokens), icons and logo, its message renderer (Prose),
 // the green working star, the magenta automation loop, bold for what is active. Data: the same /api, nothing faked.
 import '../../src/styles.css'
+import '../../src/ui/dress.css'
 import '../../src/ui/living-link.css'
 import '../../src/ui/foryou.css'
 import './next.css'
@@ -12,7 +13,7 @@ import type { Optimizer, Project, Session, Snapshot } from '../../shared/api.ts'
 import { autoOfSession } from '../../src/ui/auto-model.ts'
 import { screenHeight, trackFullHeight } from '../../src/ui/viewport.ts'
 import { improvingProject, mainProjectRank, selfProject } from '../../src/ui/recursive-identity.ts'
-import { Ctx, THEME_COLOR, colorSlots, isTheme, type AppCtx, type Page, type Theme } from '../../src/ui/app-context.tsx'
+import { Ctx, THEME_COLOR, colorSlots, themeOf, type AppCtx, type Page, type Theme } from '../../src/ui/app-context.tsx'
 import { PageView, SessionTalkEdge, SessionTalkSlot } from '../../src/ui/pages.tsx'
 import { FootBand } from '../../src/ui/bands.tsx'
 import { Collapse, WorkingMark, composerLook, spring, threadLook } from '../../src/ui/bits.tsx'
@@ -87,16 +88,17 @@ const SKY = 52
 function useTheme(shared: string | undefined): [Theme, (t: Theme) => void] {
   const [theme, setTheme] = useState<Theme>(() => {
     try {
-      const t = localStorage.getItem(THEME_KEY)
-      if (isTheme(t)) return t
+      const t = themeOf(localStorage.getItem(THEME_KEY))
+      if (t) return t
     } catch { /* no storage */ }
     return matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
   })
   const pickedAt = useRef(0)
   useEffect(() => {
-    if (isTheme(shared) && Date.now() - pickedAt.current > 4000) setTheme(shared)
+    const known = themeOf(shared)
+    if (known && Date.now() - pickedAt.current > 4000) setTheme(known)
     // The person's theme is one this page has never heard of: a newer build has it (fresh.ts loads it).
-    else if (shared && !isTheme(shared)) freshNow()
+    else if (shared && !known) freshNow()
   }, [shared])
   useLayoutEffect(() => {
     document.documentElement.dataset.theme = theme

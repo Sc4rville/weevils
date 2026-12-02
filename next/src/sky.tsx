@@ -1,19 +1,17 @@
 // The star sky at the top of weevboss's screen: one star per agent at work, real sessions only.
-// The star is weevils' own « working » star (icons.tsx `star`: three strokes, square ends, 2.5 on a 24 grid), in the
+// The star is weevils' own « working » star (icons.tsx `star`, or the dressed theme's own drawing of it), in the
 // theme's --fluo, turning and pulsing like `.spin.fluo` (2.6 s a turn, 1.6 s a pulse to 0.35), all in step. They stand
 // in a strict grid from the top right corner, in the order the agents started: one row first, then rows stacked below,
 // all a little smaller with each new star. Each star glides to its new slot when the count changes; a new one grows
 // from nothing in its slot, a finished one shrinks away in place.
 import { useEffect, useRef } from 'react'
 import type { Theme } from '../../src/ui/app-context.tsx'
+import { DRESS, drawn } from '../../src/ui/dress.ts'
 
 type Star = { id: string; x: number; y: number; s: number; born: number; gone?: number }
 
-const STROKES: [number, number, number, number][] = [
-  [12, 3, 12, 21],
-  [4.2, 7.5, 19.8, 16.5],
-  [4.2, 16.5, 19.8, 7.5],
-]
+/** icons.tsx `star`; a dressed theme draws its own (src/ui/dress.ts): a sunburst, a compass rose, pixels… */
+const STAR = 'M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9'
 
 /** reserve: the band's middle kept clear (the « weevboss · for you » words), in px each side of the centre. */
 export function Sky({ ids, theme, onTap, reserve = 0 }: { ids: string[]; theme: Theme; onTap?: () => void; reserve?: number }) {
@@ -28,6 +26,15 @@ export function Sky({ ids, theme, onTap, reserve = 0 }: { ids: string[]; theme: 
     const css = getComputedStyle(document.documentElement)
     const fluo = css.getPropertyValue('--fluo').trim() || '#39ff14'
     const halo = theme === 'light'
+    const dress = DRESS[theme]
+    const star = drawn('star', STAR, theme)
+    const parts = star.parts.map((p) => ({ path: new Path2D(p.d), rot: ((p.rot ?? 0) * Math.PI) / 180 }))
+    const ink = (fn: (path: Path2D) => void) => {
+      for (const { path, rot } of parts) {
+        if (!rot) { fn(path); continue }
+        ctx.save(); ctx.translate(12, 12); ctx.rotate(rot); ctx.translate(-12, -12); fn(path); ctx.restore()
+      }
+    }
     const stars = new Map<string, Star>()
     let raf = 0
     let w = 0
@@ -75,8 +82,8 @@ export function Sky({ ids, theme, onTap, reserve = 0 }: { ids: string[]; theme: 
         st.s += (big - st.s) * 0.12
       })
       ctx.clearRect(0, 0, w, h)
-      ctx.lineCap = 'square'
-      ctx.lineJoin = 'miter'
+      ctx.lineCap = dress?.cap ?? 'square'
+      ctx.lineJoin = dress?.join ?? 'miter'
       for (const st of [...stars.values()]) {
         if (st.gone !== undefined) {
           st.s *= 0.86
@@ -91,12 +98,9 @@ export function Sky({ ids, theme, onTap, reserve = 0 }: { ids: string[]; theme: 
         ctx.scale(sc, sc)
         ctx.translate(-12, -12)
         ctx.globalAlpha = pulse
-        ctx.beginPath()
-        for (const [x1, y1, x2, y2] of STROKES) { ctx.moveTo(x1, y1); ctx.lineTo(x2, y2) }
-        if (halo) { ctx.strokeStyle = '#000'; ctx.lineWidth = 4.5; ctx.stroke() }
-        ctx.strokeStyle = fluo
-        ctx.lineWidth = 2.5
-        ctx.stroke()
+        if (halo) { ctx.strokeStyle = '#000'; ctx.lineWidth = 4.5; ink((p) => ctx.stroke(p)) }
+        if (star.fill) { ctx.fillStyle = fluo; ink((p) => ctx.fill(p)) }
+        else { ctx.strokeStyle = fluo; ctx.lineWidth = dress?.w ?? 2.5; ink((p) => ctx.stroke(p)) }
         ctx.restore()
       }
       raf = requestAnimationFrame(frame)

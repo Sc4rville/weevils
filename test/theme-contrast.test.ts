@@ -3,7 +3,7 @@ import { expect, it } from 'vitest'
 import { THEMES } from '../src/ui/app-context'
 // Themes added by the nightly theme runs (docs/themes.md): every one is held to the same measured bar. The four
 // original themes have their own hand-checked notes in src/styles.css (light's star relies on a halo, for instance).
-const ADDED = ['desert', 'synthwave', 'botanical', 'vaporwave', 'coastal', 'deco', 'carbon', 'chalkboard', 'atlas', 'crt', 'terrazzo', 'woodblock', 'departures', 'newsprint'] as const
+const ADDED = ['desert', 'synthwave', 'botanical', 'vaporwave', 'deco', 'chalkboard', 'atlas', 'crt', 'woodblock', 'departures', 'newsprint'] as const
 const css = ['src/styles.css', 'src/ui/h24.css'].map((f) => fs.readFileSync(f, 'utf8')).join('\n')
 type Lab = [number, number, number]
 const linear = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
@@ -69,13 +69,45 @@ it.each(ADDED)('%s: two project slots at least 2 apart stay distinct (For you ca
     }
 })
 
-// A texture lies over the whole window, text included (src/styles.css html::after): faint enough to leave every
-// contrast above standing, never a tap target, and only the blend modes that keep text legible.
-it.each(THEMES)('%s: its texture, if any, stays a faint matter over the text', (theme) => {
+// Nothing lies over the content (2026-12-02: the textured themes laid one pattern over the whole window, text, posts
+// and boxes included, « du vandalisme »). A theme dresses weevils instead (src/ui/dress.css, src/ui/dress.ts).
+it('no theme lays a texture or an overlay over the window', () => {
+  const all = ['src/styles.css', 'src/ui/dress.css', 'next/src/next.css'].map((f) => fs.readFileSync(f, 'utf8')).join('\n')
+  expect(all).not.toMatch(/--texture/)
+  expect(all).not.toMatch(/(^|[\s,}])(html|body)::(after|before)/)
+})
+
+const dressCss = fs.readFileSync('src/ui/dress.css', 'utf8')
+const DRESSED = { deco: 'Josefin Sans', chalkboard: 'Kalam', atlas: 'Alegreya', crt: 'VT323', woodblock: 'Shippori Mincho', departures: 'Barlow Condensed', newsprint: 'Newsreader' } as const
+
+it.each(Object.entries(DRESSED))('%s wears its own typeface (%s), served by weevils itself', (theme, family) => {
+  expect(vars(theme).font.startsWith(`'${family}'`), `${theme} --font`).toBe(true)
+  const faces = [...dressCss.matchAll(new RegExp(`@font-face \\{ font-family: '${family}'; src: url\\('([^']+)'\\)`, 'g'))].map((m) => m[1])
+  expect(faces.length, `${family} @font-face`).toBeGreaterThan(0)
+  for (const f of faces) expect(fs.existsSync(`src/ui/${f}`), f).toBe(true)
+})
+
+it('the dress fetches nothing from elsewhere', () => {
+  expect(dressCss).not.toMatch(/url\(\s*["']?(https?:|\/\/)/)
+})
+
+/** Every band a speaker's name or a selection can sit on in a theme: the bands and sub-bands of the contrast test. */
+function grounds(theme: string): Lab[] {
   const v = vars(theme)
-  if (!v.texture) return
-  expect(Number(v['texture-opacity']), `${theme} texture opacity`).toBeGreaterThan(0)
-  expect(Number(v['texture-opacity']), `${theme} texture opacity`).toBeLessThanOrEqual(0.12)
-  expect(['normal', 'multiply', 'screen', 'overlay', 'soft-light', 'darken', 'lighten'], `${theme} texture blend`).toContain(v['texture-blend'] ?? 'normal')
-  expect(v.texture, `${theme} texture: CSS images only, nothing fetched`).not.toMatch(/url\(\s*["']?(https?:|\/\/|\.|\/)/)
+  const dl = Number(v.dl)
+  return ['agent', 'h24', 'devil', 'devil-reply', 'calm', ...Array.from({ length: 16 }, (_, i) => `p${i}`)].flatMap((k) => {
+    const base = lab(v[k])
+    return [base, [base[0] + dl, base[1] * 1.06, base[2] * 1.06] as Lab]
+  })
+}
+
+it('dress colours read (WCAG AA, 4.5:1): art déco\'s gold names, the chalk names, the woodblock seal, the selections', () => {
+  for (const theme of ['deco', 'chalkboard']) {
+    const name = dressCss.match(new RegExp(`:root\\[data-theme='${theme}'\\] \\{[^}]*--who-ink: (oklch\\([^)]+\\))`))![1]
+    for (const bg of grounds(theme)) expect(ratio(lab(name), bg), `${theme} names`).toBeGreaterThanOrEqual(4.5)
+  }
+  for (const t of ['deco', 'departures']) expect(ratio(lab(vars(t).fluo), lab(vars(t).calm)), `${t} selection`).toBeGreaterThanOrEqual(4.5)
+  const seal = dressCss.match(/--seal: (oklch\([^)]+\))/)![1]
+  const sealInk = dressCss.match(/--seal-ink: (#[0-9a-f]{6})/)![1]
+  expect(ratio(lab(sealInk), lab(seal)), 'woodblock seal').toBeGreaterThanOrEqual(4.5)
 })

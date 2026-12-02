@@ -15,13 +15,10 @@
 :root[data-theme='synthwave'] { --automated-ink: #ffd36b; }
 :root[data-theme='botanical'] { --automated-ink: #8a1a52; }
 :root[data-theme='vaporwave'] { --automated-ink: #ffcfa8; }
-:root[data-theme='coastal'] { --automated-ink: #0b3d70; }
 :root[data-theme='deco'] { --automated-ink: #f2d49b; }
-:root[data-theme='carbon'] { --automated-ink: #a20222; }
 :root[data-theme='chalkboard'] { --automated-ink: #f7b9d5; }
 :root[data-theme='atlas'] { --automated-ink: #7a3412; }
 :root[data-theme='crt'] { --automated-ink: #ffa63d; }
-:root[data-theme='terrazzo'] { --automated-ink: #8a1f14; }
 :root[data-theme='woodblock'] { --automated-ink: #f5bfd3; }
 :root[data-theme='departures'] { --automated-ink: #fad03e; }
 :root[data-theme='newsprint'] { --automated-ink: #25211d; }

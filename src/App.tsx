@@ -8,7 +8,7 @@ import { Component, useCallback, useEffect, useLayoutEffect, useMemo, useRef, us
 import { flushSync } from 'react-dom'
 import { api, useLive } from './api'
 import { ThemeTryLayer } from './ui/theme-try'
-import { Ctx, THEME_COLOR, colorSlots, isTheme, isSettled, setSettledNow, stableOrder, type AppCtx, type Page, type Theme } from './ui/app-context'
+import { Ctx, THEME_COLOR, colorSlots, themeOf, isSettled, setSettledNow, stableOrder, type AppCtx, type Page, type Theme } from './ui/app-context'
 import { AgentBand, FootBand, ProjectBand } from './ui/bands'
 import { spring } from './ui/bits'
 import { H24Rail } from './ui/h24'
@@ -69,8 +69,8 @@ const smooth = (): ScrollBehavior => (matchMedia('(prefers-reduced-motion: reduc
 
 function initialTheme(): Theme {
   try {
-    const t = localStorage.getItem(THEME_KEY)
-    if (isTheme(t)) return t
+    const t = themeOf(localStorage.getItem(THEME_KEY))
+    if (t) return t
   } catch {
     /* stockage indisponible */
   }
@@ -141,7 +141,8 @@ export default function App() {
   }, [keepTheme])
   const shared = live.snap?.theme
   useEffect(() => {
-    if (isTheme(shared) && Date.now() - pickedAt.current > 4000) keepTheme(shared)
+    const t = themeOf(shared)
+    if (t && Date.now() - pickedAt.current > 4000) keepTheme(t)
   }, [shared, keepTheme])
 
   useEffect(() => {

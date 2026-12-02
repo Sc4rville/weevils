@@ -1,4 +1,6 @@
 import type { ReactNode } from 'react'
+import { DRESS, drawn, useWorn } from './dress'
+import type { Theme } from './app-context'
 
 /**
  * Le jeu d'icônes de weevils : une grille 24 × 24, un seul trait (2,5), des bouts et des angles droits
@@ -142,11 +144,18 @@ const HALO = new Set<IconName>(['star'])
 
 export function Icon({ name, dir = 'up', label, className = '' }: { name: IconName; dir?: Dir; label?: string; className?: string }) {
   const turn = TURN[dir]
-  const transform = turn ? `rotate(${turn} 12 12)` : undefined
+  const theme = useWorn()
+  // A dressed theme (src/ui/dress.ts) draws the line its own way, and some signs with its own drawing.
+  const dress = theme ? DRESS[theme as Theme] : undefined
+  const { parts, fill } = drawn(name, PATHS[name], theme)
+  const at = (rot = 0) => (turn + rot ? `rotate(${turn + rot} 12 12)` : undefined)
   return (
-    <svg className={`ic ${className}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="square" strokeLinejoin="miter" strokeMiterlimit={10} role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true} focusable="false">
-      {HALO.has(name) && <path className="ic-halo" d={PATHS[name]} transform={transform} />}
-      <path d={PATHS[name]} transform={transform} />
+    <svg className={`ic ${className}`} viewBox="0 0 24 24" fill={fill ? 'currentColor' : 'none'} stroke={fill ? 'none' : 'currentColor'}
+      strokeWidth={dress?.w ?? 2.5} strokeLinecap={dress?.cap ?? 'square'} strokeLinejoin={dress?.join ?? 'miter'} strokeMiterlimit={10}
+      shapeRendering={dress?.crisp ? 'crispEdges' : undefined}
+      role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true} focusable="false">
+      {HALO.has(name) && parts.map((p, i) => <path key={`h${i}`} className={fill ? 'ic-halo filled' : 'ic-halo'} d={p.d} transform={at(p.rot)} />)}
+      {parts.map((p, i) => <path key={i} d={p.d} transform={at(p.rot)} />)}
     </svg>
   )
 }

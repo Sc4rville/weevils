@@ -17,7 +17,7 @@ export const LINK_HUES: Record<PageKind, [number, number]> = {
   render: [15, 350],
 }
 
-const APP_THEMES = ['light', 'dark', 'zen', 'graphite', 'desert', 'synthwave', 'botanical', 'vaporwave', 'coastal', 'deco', 'carbon', 'chalkboard', 'atlas', 'crt', 'terrazzo', 'woodblock', 'departures', 'newsprint'] as const
+const APP_THEMES = ['light', 'dark', 'zen', 'graphite', 'desert', 'synthwave', 'botanical', 'vaporwave', 'deco', 'chalkboard', 'atlas', 'crt', 'woodblock', 'departures', 'newsprint'] as const
 export type LinkTheme = (typeof APP_THEMES)[number] | `${(typeof APP_THEMES)[number]}-bubble` | 'page-light' | 'page-dark'
 export const LINK_THEMES: LinkTheme[] = [...APP_THEMES, ...APP_THEMES.map((t) => `${t}-bubble` as const), 'page-light', 'page-dark']
 
@@ -92,13 +92,10 @@ const AGENT: Record<(typeof APP_THEMES)[number], { agent: Rgb; dl: number }> = {
   synthwave: { agent: hexToRgb('#1e0b3a'), dl: 0.06 },
   botanical: { agent: hexToRgb('#a6d2a7'), dl: -0.06 },
   vaporwave: { agent: hexToRgb('#0d3343'), dl: 0.06 },
-  coastal: { agent: hexToRgb('#9fd0e8'), dl: -0.06 },
   deco: { agent: ok(0.2, 0.028, 85), dl: 0.06 },
-  carbon: { agent: hexToRgb('#e2f7ff'), dl: -0.05 },
   chalkboard: { agent: ok(0.27, 0.03, 165), dl: 0.06 },
   atlas: { agent: ok(0.9, 0.055, 85), dl: -0.05 },
   crt: { agent: ok(0.19, 0.03, 65), dl: 0.05 },
-  terrazzo: { agent: ok(0.86, 0.11, 95), dl: -0.05 },
   woodblock: { agent: ok(0.27, 0.075, 258), dl: 0.05 },
   departures: { agent: ok(0.2, 0, 0), dl: 0.05 },
   newsprint: { agent: ok(0.87, 0.02, 90), dl: -0.05 },
@@ -128,20 +125,14 @@ function grounds(theme: LinkTheme): Rgb[] {
       return [AGENT.botanical.agent, ...arc(100, 240, [0.92, 0.86, 0.8, 0.74], 0.085), ok(0.89, 0.045, 350), ok(0.82, 0.07, 30), ok(0.9, 0.04, 100), ok(0.97, 0.016, 105)]
     case 'vaporwave':
       return [AGENT.vaporwave.agent, ...arc(180, 360, [0.22, 0.28, 0.34, 0.4], 0.075), ok(0.34, 0.08, 340), ok(0.33, 0.08, 15), ok(0.3, 0.06, 290), ok(0.18, 0.04, 275)]
-    case 'coastal':
-      return [AGENT.coastal.agent, ...arc(150, 310, [0.86, 0.815, 0.77, 0.725], 0.07), ok(0.9, 0.045, 80), ok(0.82, 0.075, 35), ok(0.92, 0.03, 190), ok(0.965, 0.02, 225)]
     case 'deco':
       return [AGENT.deco.agent, ...arc(175, 35, [0.22, 0.28, 0.34, 0.4], 0.085), ok(0.3, 0.07, 165), ok(0.3, 0.09, 20), ok(0.28, 0.04, 85), ok(0.15, 0.022, 85)]
-    case 'carbon':
-      return [AGENT.carbon.agent, ...arc(75, 355, [0.935, 0.895, 0.855, 0.815], 0.055), ok(0.93, 0.07, 100), ok(0.86, 0.07, 0), ok(0.92, 0.045, 150), ok(0.97, 0.025, 95)]
     case 'chalkboard':
       return [AGENT.chalkboard.agent, ...arc(10, 347.5, [0.265, 0.31, 0.355, 0.4], 0.055), ok(0.31, 0.05, 60), ok(0.32, 0.08, 25), ok(0.3, 0.04, 140), ok(0.21, 0.025, 170)]
     case 'atlas':
       return [AGENT.atlas.agent, ...arc(205, -5, [0.91, 0.86, 0.81, 0.76], 0.06), ok(0.87, 0.04, 185), ok(0.83, 0.07, 25), ok(0.9, 0.05, 135), ok(0.955, 0.03, 88)]
     case 'crt':
       return [AGENT.crt.agent, ...arc(100, -180, [0.2, 0.25, 0.3, 0.35], 0.075), ok(0.29, 0.06, 60), ok(0.29, 0.09, 25), ok(0.28, 0.05, 150), ok(0.15, 0.025, 65)]
-    case 'terrazzo':
-      return [AGENT.terrazzo.agent, ...arc(25, -312.5, [0.91, 0.86, 0.81, 0.76], 0.085), ok(0.85, 0.065, 305), ok(0.8, 0.1, 32), ok(0.9, 0.06, 170), ok(0.955, 0.025, 70)]
     case 'woodblock':
       return [AGENT.woodblock.agent, ...arc(265, -5, [0.22, 0.27, 0.32, 0.37], 0.07), ok(0.3, 0.05, 70), ok(0.33, 0.11, 30), ok(0.3, 0.05, 170), ok(0.17, 0.04, 262)]
     case 'departures':

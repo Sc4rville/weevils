@@ -1,0 +1,121 @@
+/* The dressed themes (docs/themes.md « Dress »): the same weevils, the same layout and square rule, in another outfit.
+   A theme changes its typeface, the way its labels are set, and a few details (a rule, a seal, a caret); its icons are
+   in src/ui/dress.ts. Nothing here paints over a message, a card, a box or the side bar: no pattern, no overlay
+   (2026-12-02, the textured themes were « du vandalisme »). Every colour a detail adds is measured against the bands
+   it sits on (test/theme-contrast.test.ts « dress »).
+
+   The typefaces are Fontsource's latin subsets (src/fonts, SIL OFL 1.1), served by weevils itself; the browser fetches
+   one only while a theme that wears it is on. size-adjust brings each to the app's own reading size. */
+
+@font-face { font-family: 'Josefin Sans'; src: url('../fonts/josefin-sans-latin-400-normal.woff2') format('woff2'); font-weight: 400; font-display: swap; size-adjust: 108%; }
+@font-face { font-family: 'Josefin Sans'; src: url('../fonts/josefin-sans-latin-700-normal.woff2') format('woff2'); font-weight: 600 900; font-display: swap; size-adjust: 108%; }
+@font-face { font-family: 'Kalam'; src: url('../fonts/kalam-latin-400-normal.woff2') format('woff2'); font-weight: 400; font-display: swap; size-adjust: 104%; }
+@font-face { font-family: 'Kalam'; src: url('../fonts/kalam-latin-700-normal.woff2') format('woff2'); font-weight: 600 900; font-display: swap; size-adjust: 104%; }
+@font-face { font-family: 'Alegreya'; src: url('../fonts/alegreya-latin-400-normal.woff2') format('woff2'); font-weight: 400; font-display: swap; size-adjust: 110%; }
+@font-face { font-family: 'Alegreya'; src: url('../fonts/alegreya-latin-700-normal.woff2') format('woff2'); font-weight: 600 900; font-display: swap; size-adjust: 110%; }
+@font-face { font-family: 'VT323'; src: url('../fonts/vt323-latin-400-normal.woff2') format('woff2'); font-weight: 100 900; font-display: swap; size-adjust: 128%; }
+@font-face { font-family: 'Shippori Mincho'; src: url('../fonts/shippori-mincho-latin-400-normal.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'Shippori Mincho'; src: url('../fonts/shippori-mincho-latin-700-normal.woff2') format('woff2'); font-weight: 600 900; font-display: swap; }
+@font-face { font-family: 'Barlow Condensed'; src: url('../fonts/barlow-condensed-latin-400-normal.woff2') format('woff2'); font-weight: 400; font-display: swap; size-adjust: 108%; }
+@font-face { font-family: 'Barlow Condensed'; src: url('../fonts/barlow-condensed-latin-700-normal.woff2') format('woff2'); font-weight: 600 900; font-display: swap; size-adjust: 108%; }
+@font-face { font-family: 'Newsreader'; src: url('../fonts/newsreader-latin-400-normal.woff2') format('woff2'); font-weight: 400; font-display: swap; size-adjust: 106%; }
+@font-face { font-family: 'Newsreader'; src: url('../fonts/newsreader-latin-700-normal.woff2') format('woff2'); font-weight: 600 900; font-display: swap; size-adjust: 106%; }
+
+/* The hooks every dressed theme fills in: the titles' face, and how a speaker's name is set (« weevboss », « you »). */
+.fy-title, .nx-project-name, .nx-ao-name, .nx-talk-name, .page-head, .nx-words {
+  font-family: var(--font-display, var(--font));
+}
+:is(.msg, .nx-msg, .nx-talk-turn) .who {
+  font-family: var(--who-font, inherit);
+  text-transform: var(--who-case, none);
+  letter-spacing: var(--who-track, normal);
+  color: var(--who-ink, inherit);
+}
+:root[data-theme] textarea, :root[data-theme] input { caret-color: var(--caret, auto); }
+
+/* Art déco: Josefin Sans, a 1920s geometric face; names in spaced gold capitals; a gold hairline above and below what
+   you wrote, and on top of the box to write in. */
+:root[data-theme='deco'] {
+  --who-ink: oklch(0.91 0.11 88);
+  --who-case: uppercase;
+  --who-track: 0.16em;
+  --caret: var(--fluo);
+}
+:root[data-theme='deco'] :is(.msg, .nx-msg, .nx-talk-turn) .who { font-size: 0.72rem; }
+:root[data-theme='deco'] :is(.msg.band.tone, .nx-me, .nx-talk-turn.you) {
+  box-shadow: inset 0 1px 0 color-mix(in oklab, var(--fluo) 60%, transparent), inset 0 -1px 0 color-mix(in oklab, var(--fluo) 60%, transparent);
+}
+:root[data-theme='deco'] :is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer {
+  box-shadow: inset 0 1px 0 color-mix(in oklab, var(--fluo) 60%, transparent);
+}
+:root[data-theme='deco'] ::selection { background: var(--fluo); color: var(--calm); }
+
+/* Tableau noir: Kalam, a hand that writes on the board; every icon drawn in chalk; names in peach chalk. */
+:root[data-theme='chalkboard'] {
+  --who-ink: oklch(0.88 0.075 55);
+  --caret: var(--fluo);
+}
+:root[data-theme='chalkboard'] ::selection { background: color-mix(in oklab, var(--ink) 85%, transparent); color: var(--calm); }
+
+/* Atlas: Alegreya, a book face with a pen in it; names in small capitals, like the places on a map; what you wrote
+   framed by a neatline, the fine double border of a map sheet. */
+:root[data-theme='atlas'] {
+  --who-case: lowercase;
+  --caret: var(--fluo);
+}
+:root[data-theme='atlas'] :is(.msg, .nx-msg, .nx-talk-turn) .who { font-variant-caps: all-small-caps; letter-spacing: 0.08em; font-size: 0.95rem; }
+:root[data-theme='atlas'] :is(.msg.band.tone, .nx-me) {
+  outline: 1px solid color-mix(in oklab, var(--ink) 38%, transparent);
+  outline-offset: -4px;
+}
+:root[data-theme='atlas'] ::selection { background: color-mix(in oklab, var(--fluo) 30%, transparent); }
+
+/* Cathodique: VT323, the terminal's own letters; names in capitals behind a prompt; what you wrote marked by the
+   phosphor's bar on its left; the caret in the working green. */
+:root[data-theme='crt'] {
+  --who-case: uppercase;
+  --who-track: 0.06em;
+  --caret: var(--fluo);
+}
+:root[data-theme='crt'] :is(.msg, .nx-msg, .nx-talk-turn) .who::before { content: '> '; }
+:root[data-theme='crt'] :is(.msg.band.tone, .nx-me, .nx-talk-turn.you) { box-shadow: inset 3px 0 0 var(--fluo); }
+:root[data-theme='crt'] ::selection { background: var(--ink); color: var(--calm); }
+
+/* Estampe: Shippori Mincho; your name pressed as a red seal (hanko), cream on vermilion. */
+:root[data-theme='woodblock'] {
+  --seal: oklch(0.47 0.16 30);
+  --seal-ink: #fbf1e0;
+  --caret: var(--fluo);
+}
+:root[data-theme='woodblock'] :is(.msg.band.tone, .nx-me, .nx-talk-turn.you) .who {
+  display: inline-block; width: fit-content; padding: 1px 6px 2px; margin-bottom: 6px;
+  background: var(--seal); color: var(--seal-ink); font-weight: 700; letter-spacing: 0.04em;
+}
+:root[data-theme='woodblock'] ::selection { background: var(--seal); color: var(--seal-ink); }
+
+/* Départs: Barlow Condensed, the face of a station's boards; names and project names in spaced capitals, figures in
+   even columns. */
+:root[data-theme='departures'] {
+  --who-case: uppercase;
+  --who-track: 0.12em;
+  --caret: var(--fluo);
+  font-variant-numeric: tabular-nums;
+}
+:root[data-theme='departures'] .nx-project-name { text-transform: uppercase; letter-spacing: 0.03em; }
+:root[data-theme='departures'] ::selection { background: var(--fluo); color: var(--calm); }
+
+/* Papier journal: Newsreader, set like a paper; names as bylines in small spaced capitals; For you's titles as
+   headlines; a double column rule on top of the box to write in. */
+:root[data-theme='newsprint'] {
+  --who-case: uppercase;
+  --who-track: 0.14em;
+  --caret: var(--fluo);
+}
+:root[data-theme='newsprint'] :is(.msg, .nx-msg, .nx-talk-turn) .who { font-size: 0.7rem; font-weight: 700; }
+:root[data-theme='newsprint'] .fy-title { font-size: 1.3rem; line-height: 1.12; letter-spacing: -0.015em; }
+:root[data-theme='newsprint'] :is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer {
+  /* Drawn in the background, not as a border: the box keeps weevboss's exact shape (test/next-composer-look). */
+  background-image: linear-gradient(var(--ink), var(--ink)), linear-gradient(var(--ink), var(--ink));
+  background-size: 100% 1px; background-position: 0 0, 0 3px; background-repeat: no-repeat;
+}
+:root[data-theme='newsprint'] ::selection { background: color-mix(in oklab, var(--fluo) 28%, transparent); }

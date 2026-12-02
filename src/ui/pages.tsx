@@ -48,7 +48,7 @@ import { AgentKeysPage } from './agent-keys'
 import { ProjectPage } from './project-screen'
 import { ForYouPage, MediaPage } from './foryou'
 import { AutoPage, AutoRunPage } from './auto-page'
-import { WebPage } from './living-link'
+import { PageInApp } from './proposal'
 import { useLongWait, WeevilLoading } from './loading'
 import { useThread } from './thread-load'
 import { ThreadTrouble } from './thread-trouble'
@@ -124,7 +124,8 @@ export function PageView({ page }: { page: Page }) {
     case 'autorun':
       return <AutoRunPage id={page.id} at={page.at} />
     case 'webpage':
-      return <WebPage path={page.path} title={page.title} pageKind={page.pageKind} />
+      // A proposal is drawn here, any other page in its frame (src/ui/proposal.tsx).
+      return <PageInApp path={page.path} title={page.title} pageKind={page.pageKind} />
   }
 }
 

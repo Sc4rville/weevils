@@ -87,6 +87,8 @@ const JAILED_ROUTES: [string, RegExp][] = [
   ['POST', /^\/api\/sessions\/[^/]+\/send$/], // send
   ['POST', /^\/api\/foryou\/(post|media|composition|visual-proposal)$/], // post, show
   ['GET', /^\/api\/pages$/], // pages
+  ['GET', /^\/api\/proposals$/], // page proposal (the list)
+  ['GET', /^\/api\/pages\/[a-z0-9-]{1,80}\/proposal$/], // page proposal <slug>
   ['POST', /^\/api\/pages$/], // page
   ['DELETE', /^\/api\/pages\/[^/]+$/], // page rm
 ]

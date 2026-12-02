@@ -87,6 +87,8 @@ export type ForYouOpen =
   | { page: 'auto'; id?: string }
   | { page: 'usage' }
   | { page: 'machine' }
+  /** One of weevils' pages (shared/pages.ts), opened in the app: a proposal page is drawn there. */
+  | { page: 'page'; path: string; title: string; kind: import('./pages.ts').PageKind }
 
 export interface VisualProposal {
   selected?: string

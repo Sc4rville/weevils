@@ -190,6 +190,10 @@ export const api = {
   foryouDismiss: (id: string, eventId?: string) => call<{ ok: true }>('POST', `/api/foryou/${enc(id)}/dismiss`, { eventId }),
   foryouAct: (id: string, action: string, card?: string, eventId?: string) => send<{ ok: true; open?: ForYouOpen; intentId?: string; existing?: boolean }>(`/api/foryou/${enc(id)}/act${inLang()}`, { action, card, eventId }),
   /** The person's answer to one decision of a « decisions » post: the ids of what was tapped or ticked. */
+  /** A proposal page (shared/proposal.ts): read; the ticked items sent; an item explained, or a follow-up under it. */
+  proposal: (slug: string) => call<import('../shared/proposal').ProposalView>('GET', `/api/pages/${enc(slug)}/proposal`),
+  proposalSend: (slug: string, items: string[]) => call<import('../shared/proposal').ProposalView>('POST', `/api/pages/${enc(slug)}/proposal/send`, { items }),
+  proposalExplain: (slug: string, item: string, text?: string) => call<{ talk: string }>('POST', `/api/pages/${enc(slug)}/proposal/explain`, text ? { item, text } : { item }),
   foryouDecide: (id: string, decision: string, choices: string[]) => call<{ ok: true }>('POST', `/api/foryou/${enc(id)}/decide${inLang()}`, { decision, choices }),
   foryouReply: (id: string, text: string) => send<{ ok: true }>(`/api/foryou/${enc(id)}/reply${inLang()}`, { text }),
   foryouMore: (id: string) => call<{ text: string }>('POST', `/api/foryou/${enc(id)}/more${inLang()}`, {}),

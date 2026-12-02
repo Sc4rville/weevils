@@ -94,7 +94,9 @@ import { geminiKey, liveUpgrade, sameOrigin } from './live.ts'
 import { changedPieces, KEY_RE as PAGE_KEY_RE, PageRefused, Pages } from './pages.ts'
 import { PageBand, pageData, readStylesheet, themeCss } from './page-band.ts'
 import { MISC } from './projects.ts'
-import { pageLink } from '../shared/pages.ts'
+import { appPageHash, pageLink, pagePath } from '../shared/pages.ts'
+import { Proposals } from './proposals.ts'
+import PRM from './i18n/proposals.ts'
 import type { MachineLoad } from '../shared/tips.ts'
 import { Bring, realGit } from './bring.ts'
 import { cloneHere, CloneError } from './repo-clone.ts'
@@ -774,6 +776,34 @@ const pageBand = new PageBand({
   changed: () => w.bump(),
 })
 w.pageBand = () => pageBand.list()
+// Proposal pages (server/proposals.ts): a choice of the person's, drawn by the app; what is ticked goes back where it
+// was asked, through the ledger.
+const proposals = new Proposals({
+  pages,
+  sessions: () => w.snapshot().sessions,
+  resolve: (id) => w.sessionIdOf(id),
+  ledger: () => w.ledger,
+  toSession: (id, text) => w.send(id, text, undefined, undefined, 'user'),
+  toBoss: (text, brief) => w.sendMain(text, brief, 'device', { recorded: true }),
+  talk: async (o) => {
+    if (o.session) return (await w.sessionTalkNew(o.session, o)).id
+    if (!w.sideTalks) throw new PageRefused(tr(PRM).noTalk)
+    return w.sideTalks.create(o).id
+  },
+  say: async (talk, text) => {
+    try {
+      await w.sideTalkAct(talk, 'say', text)
+      return true
+    } catch {
+      return false
+    }
+  },
+  alive: (talk) => !!w.snapshot().sideTalks?.some((x) => x.id === talk) || !!w.snapshot().sessionTalks?.some((x) => x.id === talk),
+  announce: (v) => foryou?.announcePage({ slug: v.slug, path: v.path, title: v.title, why: v.why, count: v.items.length, session: v.from.session }),
+  pin: (slug) => { try { pageBand.add(slug) } catch { /* unpublished meanwhile */ } },
+  changed: () => w.bump(),
+})
+w.proposals = proposals
 let stylesheet: string | null | undefined
 pages.extra = (slug, rest) => {
   if (rest !== '/weevils.json' && rest !== '/weevils.css') return undefined
@@ -881,6 +911,11 @@ const routes: [string, RegExp, Handler][] = [
     const from = trustedFrom(req, b) ?? undefined
     const at = (p: unknown) => path.resolve(typeof b.cwd === 'string' ? b.cwd : process.cwd(), String(p ?? ''))
     try {
+      if (b.build === 'proposal') {
+        // The session that ran the command (its id, as the CLI found it): the choice goes back to it.
+        const v = proposals.publish(b.proposal, { caller: typeof b.session === 'string' ? b.session : undefined, from })
+        return json(res, 200, { slug: v.slug, kind: 'proposal', title: v.title, path: v.path, url: pageUrl(req, v.path) })
+      }
       const page = b.build === 'machine' ? pages.publishMachine(from)
         : b.build === 'list' ? pages.publishList({ source: at(b.path), title: b.title, kind: b.kind, from, slug: b.slug })
         : b.build === 'library' ? pages.publishLibrary({ roots: (Array.isArray(b.roots) ? b.roots : [b.path]).map(at), title: b.title, from, slug: b.slug })
@@ -910,6 +945,22 @@ const routes: [string, RegExp, Handler][] = [
   }],
   ['DELETE', /^\/api\/pages\/band\/([a-z0-9-]{1,80})$/, (_req, res, _url, [slug]) => json(res, 200, { ok: pageBand.drop(slug) })],
   ['GET', /^\/api\/pages\/band\/([a-z0-9-]{1,80})\/stamp$/, (_req, res, _url, [slug]) => json(res, 200, { stamp: pageBand.stamp(slug) })],
+  // A proposal page (server/proposals.ts): read by the app, the CLI (the source, weevboss) and an automation's run;
+  // the choice sent and an item explained by the person only, from the app.
+  ['GET', /^\/api\/proposals$/, (_req, res) => json(res, 200, { proposals: proposals.list() })],
+  ['GET', /^\/api\/pages\/([a-z0-9-]{1,80})\/proposal$/, (_req, res, _url, [slug]) => {
+    const v = proposals.view(slug)
+    json(res, v ? 200 : 404, v ?? { error: tr(PRM).notFound })
+  }],
+  ['POST', /^\/api\/pages\/([a-z0-9-]{1,80})\/proposal\/(send|explain)$/, async (req, res, _url, [slug, what]) => {
+    if (!door.speaksForUser(req)) return json(res, 403, { error: tr(PRM).yours })
+    const b = await readBody(req)
+    try {
+      json(res, 200, what === 'send' ? await proposals.send(slug, b.items) : await proposals.explain(slug, b.item, b.text))
+    } catch (e) {
+      json(res, e instanceof PageRefused ? 400 : e instanceof OutboxError ? e.status : 500, { error: (e as Error).message })
+    }
+  }],
   ['DELETE', /^\/api\/pages\/([a-z0-9-]{1,80})$/, (req, res, _url, [slug]) => {
     if (!isLocal(req)) return json(res, 403, { error: tr(PM).localOnly })
     const ok = pages.remove(slug)
@@ -1494,7 +1545,7 @@ const routes: [string, RegExp, Handler][] = [
   ['POST', /^\/api\/side-talks$/, async (req, res) => {
     if (!door.speaksForUser(req) && !fromMainMachine(req)) return json(res, 403, { error: tr(M).bossUserOnly })
     const b = await readBody(req)
-    const o = { quote: typeof b.quote === 'string' ? b.quote : undefined, where: typeof b.where === 'string' ? b.where : undefined }
+    const o = { quote: typeof b.quote === 'string' ? b.quote : undefined, where: typeof b.where === 'string' ? b.where : undefined, page: typeof b.page === 'string' ? b.page : undefined }
     if (typeof b.session === 'string' && b.session) {
       try { return json(res, 200, await w.sessionTalkNew(b.session, o)) } catch (e) { return json(res, 409, { error: (e as Error).message }) }
     }
@@ -1804,6 +1855,13 @@ const server = http.createServer((req, res) => withLang(requestLang(req), async 
     // A page link: signed in, its keyed files; otherwise the app, which signs in and then opens it.
     const page = req.method === 'GET' || req.method === 'HEAD' ? pageLink(url.pathname) : undefined
     if (page) {
+      // A page the app draws (a proposal): the app's own address, which opens it in place, signed in or once signed in.
+      // Asked by its old kind too (a report republished as a proposal keeps its links).
+      const known = authed(req) ? pages.get(page.slug) : undefined
+      if (page.kind === 'proposal' || known?.kind === 'proposal') {
+        res.writeHead(302, { location: `/${appPageHash(pagePath('proposal', page.slug))}`, 'cache-control': 'no-store' })
+        return void res.end()
+      }
       if (!authed(req) || !pages.get(page.slug)) return serveStatic(req, res, new URL('/', 'http://local'))
       res.writeHead(302, { location: `/api/page/${pages.key(page.slug)}/${page.slug}/`, 'cache-control': 'no-store' })
       return void res.end()

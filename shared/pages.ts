@@ -1,8 +1,9 @@
 // Living links (docs/LINKS.md): a small self-hosted page a session or an automation publishes with `weevils page`,
 // opened at /p/<kind>/<slug> on the weevils host, behind the weevils login. Shared by the server and the app.
 
-/** What a page opens; each kind has its own signature colour in the app (src/ui/living-link.css). */
-export const PAGE_KINDS = ['opportunities', 'library', 'preview', 'report', 'render'] as const
+/** What a page opens; each kind has its own signature colour in the app (src/ui/living-link.css). A « proposal » is
+ *  drawn by the app itself, never in a frame (shared/proposal.ts). */
+export const PAGE_KINDS = ['opportunities', 'library', 'preview', 'report', 'render', 'proposal'] as const
 export type PageKind = (typeof PAGE_KINDS)[number]
 
 export const isPageKind = (k: unknown): k is PageKind => typeof k === 'string' && (PAGE_KINDS as readonly string[]).includes(k)
@@ -21,6 +22,15 @@ const PATH_RE = new RegExp(`^/p/(${PAGE_KINDS.join('|')})/([a-z0-9][a-z0-9-]{0,7
 
 export const pagePath = (kind: PageKind, slug: string) => `/p/${kind}/${slug}`
 
+/** The app's own address for a page: the app opens, then the page in it (a proposal page has no file to show alone).
+ *  /#p=/p/<kind>/<slug> */
+export const appPageHash = (p: string) => `#p=${p}`
+/** The page an app address names (#p=/p/<kind>/<slug>), if it is one. */
+export function pageOfHash(hash: string): { kind: PageKind; slug: string; path: string } | undefined {
+  const m = /^#p=(\/p\/[a-z]+\/[a-z0-9][a-z0-9-]{0,79})$/.exec(hash)
+  return m ? pageLink(m[1]) : undefined
+}
+
 /** A link to a page, whatever host it was written with (the public address, or this machine's when there is none).
  * `hosts`: the hosts that are this weevils (the app's own, its public one). Loopback always counts: a link printed on a
  * machine without a domain is still ours. */
@@ -31,7 +41,9 @@ export function pageLink(href: string, hosts: string[] = []): { kind: PageKind; 
   } catch {
     return undefined
   }
-  const m = PATH_RE.exec(u.pathname)
+  // The page's own address, or the app's address for it (/#p=/p/<kind>/<slug>, where /p/proposal/… lands).
+  const inApp = u.pathname === '/' || u.pathname === '' ? /^#p=(\/p\/[^#?]+)$/.exec(u.hash)?.[1] : undefined
+  const m = PATH_RE.exec(inApp ?? u.pathname)
   if (!m) return undefined
   const host = u.host.toLowerCase()
   const ours = host === 'local' || /^(?:localhost|127\.0\.0\.1)(?::\d+)?$/.test(host) || hosts.some((h) => !!h && h.toLowerCase() === host)

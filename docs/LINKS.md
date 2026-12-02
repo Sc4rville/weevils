@@ -11,6 +11,7 @@ page inside the app.
 weevils page <folder|file> "Title" --kind <kind>      # a folder (its index.html opens) or one file
 weevils page list <items.json> "Title" [--kind opportunities]   # an actionable list, built by weevils
 weevils page library "Title" <folder>…                # a media library that sorts itself
+weevils page proposal <file.json|->                   # options to choose from, drawn by the app (below)
 weevils page machine                                  # this install's « How weevils works » page (always there)
 weevils pages                                         # what is published
 weevils page rm <slug>                                # unpublish
@@ -28,6 +29,7 @@ Kinds and their colours:
 | `preview` | a page or an app to try | blue |
 | `report` | a summary, a table, an audit to read | amber |
 | `render` | a video, a still, a finished piece | red |
+| `proposal` | a pitch, options, a choice that is the person's (below) | teal |
 
 `list` reads a JSON array, or an object with `items` or `leads`. Per item: `title` (or `name`), `url` (or
 `officialUrl`), `source` (or `platform` + `author` / `organisation`), `why` (or `summary`, `fitWhy`, `benefit`),
@@ -94,6 +96,61 @@ next's side bar has a « pages » band: the person's own pages, anything they as
 - The files are served from `/api/page/<key>/<slug>/…`, a key that opens that one page and nothing else, in a
   sandbox without weevils' origin: the page's script cannot reach the API.
 - Hidden files (`.env`, `.git`…) are never served; a library serves only the files it lists.
+
+## Proposals
+
+A pitch, a set of options, any choice the person has to make from several items is one page of kind `proposal`,
+never a report sent as a link. The app draws it itself, inside Pages: the page's one line of why, then each option
+as one plain line with a box to tick and, quietly under it, what it costs; « Explain » unfolds the option in place;
+one action at the bottom, « Build the N I ticked ».
+
+```sh
+weevils page proposal pitch.json        # or - to read it from stdin; prints [Title](https://<weevils host>/p/proposal/<slug>)
+weevils page proposal <slug>            # the page, what was chosen and where each option stands
+weevils page proposal                   # every proposal page, one line each
+```
+
+```json
+{
+  "title": "Anti-fragile weevils",
+  "why": "One line: what there is to choose, and why now.",
+  "items": [
+    {
+      "id": "live-follows-main",
+      "title": "The option in plain words",
+      "what": "One sentence: what the person gets.",
+      "cost": "One line, optional: what it costs or risks.",
+      "details": "Optional: a few plain paragraphs that « Explain » shows first."
+    }
+  ],
+  "session": "optional: the session the choice goes back to (the publishing one by default)",
+  "ask": "optional: the ledger request this page answers (r12)"
+}
+```
+
+At most 20 items. Titles and lines are made plain (no markdown, one line each). Same title: same page, same
+address; publishing again keeps what was already chosen (by item `id`, derived from the title when absent). The
+page joins the pages band, a For you card says « N choices », and weevboss's thread shows it as a line that waits
+until it is answered.
+
+- **Explain.** Unfolding an option shows its `details` at once. With none, or for a follow-up question written
+  under it, weevils asks the intelligence that knows the page: a fork of the session that published it (its whole
+  context, its tools), or weevboss when that session is gone. The talk stays under the option, never in the
+  thread.
+- **Sending.** The ticked items each become a request of the ledger (`src` = `page:<slug>`, quoting the item), sent
+  in one message to the publishing session while it runs, otherwise to weevboss with the requests already
+  recorded. Unticked items become « Not now » (they can be ticked again later). Only the person sends, from the
+  app; automations may read a page, never send it.
+- **State.** Each option then says where it really stands, read from the ledger and the sessions, never written by
+  anyone: Chosen (not started yet), Building (the session doing it, which opens with a tap; « Needs you » when it
+  waits on the person), Done (verified with the commit that landed it), Not now. A session that hands an item to
+  another links it with `weevils ask link <request> <session>`; the page follows.
+- **Where.** `/p/proposal/<slug>` opens the app on the page (`/#p=/p/proposal/<slug>`). A page that was a report
+  before keeps its old address: it opens as the proposal.
+
+`weevils decisions` stays for one or a few quick questions with answers to tap (yes or no, this or that) in a For
+you post; as soon as there is a list of things to build or to weigh, with something to read for each, it is a
+proposal page.
 
 ## Lifecycle
 

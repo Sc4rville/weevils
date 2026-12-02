@@ -92,7 +92,8 @@ export function useTalkOwner(): string | null {
 /** The side talks of the thread in front, newest last: the server's, this device's drafts, what you just wrote. */
 export function mergeTalks(server: readonly SideTalkView[], l: Local = local): Talk[] {
   const gone = new Set(l.gone)
-  const mine = (x: { session?: string }) => (x.session ?? null) === (l.owner ?? null)
+  // A proposal page's explanations live on that page (src/ui/proposal.tsx), never beside a thread.
+  const mine = (x: { session?: string; page?: string }) => !x.page && (x.session ?? null) === (l.owner ?? null)
   const all = [...server.filter((x) => mine(x) && !gone.has(x.id)), ...l.drafts.filter((d) => mine(d) && !server.some((x) => x.id === d.id))]
   return all.map((x) => {
     // Yours, until the server shows it back (the same words, said at about the same time).

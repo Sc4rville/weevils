@@ -78,6 +78,8 @@ export default defineMessages({
     decisionsTitle: (n: number) => (n === 1 ? '1 décision pour toi' : `${n} décisions pour toi`),
     decisionsText: 'Touche une réponse : elle repart tout de suite là où on l’attend.',
     decisionsDone: 'Tout est répondu',
+    /** A proposal page's card: its link. */
+    pageChoices: (n: number) => (n === 1 ? '1 option à choisir' : `${n} options à choisir`),
     decisionsDoneText: 'Chaque réponse est repartie là où on l’attendait.',
     decisionYours: 'seule la personne peut répondre, depuis l’app',
     decisionAnswered: 'déjà répondu',
@@ -152,6 +154,7 @@ export default defineMessages({
     decisionsTitle: (n: number) => (n === 1 ? '1 decision for you' : `${n} decisions for you`),
     decisionsText: 'Tap an answer and it goes straight back to where it waits.',
     decisionsDone: 'All answered',
+    pageChoices: (n: number) => (n === 1 ? '1 option to choose' : `${n} options to choose from`),
     decisionsDoneText: 'Each answer went back to where it was waited for.',
     decisionYours: 'only the person can answer this, from the app',
     decisionAnswered: 'already answered',

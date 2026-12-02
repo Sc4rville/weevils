@@ -27,7 +27,7 @@ export interface PageMeta extends PageInfo {
   /** The file opened at the page's address, relative to root. */
   entry: string
   /** Built pages: what they are made from, so they rebuild themselves. */
-  build?: { type: 'list'; source: string; mtime: number } | { type: 'library'; roots: string[]; at: number } | { type: 'machine' } | { type: 'collection'; source: string }
+  build?: { type: 'list'; source: string; mtime: number } | { type: 'library'; roots: string[]; at: number } | { type: 'machine' } | { type: 'collection'; source: string } | { type: 'data' }
   from?: string
   createdAt: number
 }
@@ -192,6 +192,17 @@ export class Pages {
     return this.save({ kind: 'report', title, root, entry: 'index.html', build: { type: 'collection', source } }, slug)
   }
 
+  /** A page the app draws itself from its data (a proposal, server/proposals.ts): its file in its own folder of
+   *  weevils' data, written by `write`; same kind and title, same page. Never served as a file. */
+  publishData(o: { kind: PageKind; title: unknown; from?: string; slug?: string; file: string; write: (root: string) => void }): PageMeta {
+    const { title, kind } = this.check(o.title, o.kind)
+    const slug = this.slugFor(title, kind, o.slug)
+    const root = path.join(this.dir, slug)
+    fs.mkdirSync(root, { recursive: true })
+    o.write(root)
+    return this.save({ kind, title, root, entry: o.file, from: o.from, build: { type: 'data' } }, slug)
+  }
+
   /** How weevils works: one per install, an explainer of its pieces from the code (docs/LINKS.md). The former
    *  live dashboard (slug weevils-machine, same build type) is retired on the way. */
   publishMachine(from?: string): PageMeta {
@@ -238,7 +249,7 @@ export class Pages {
   /** A built page whose data moved on is rebuilt before it is served (the address never changes). */
   private fresh(page: PageMeta): void {
     const b = page.build
-    if (!b) return
+    if (!b || b.type === 'data') return
     if (b.type === 'machine') return void writeMachinePage(page.root, page.title)
     try {
       if (b.type === 'collection') {
@@ -273,7 +284,8 @@ export class Pages {
       res.end(tr(M).gone)
     }
     const page = this.get(slug)
-    if (!page || !this.keyOk(key, slug)) return gone()
+    // A page the app draws (its data is the app's to read, through its own API): nothing here to open alone.
+    if (!page || !this.keyOk(key, slug) || page.build?.type === 'data') return gone()
     if (rest === undefined || rest === '/') {
       if (rest === undefined) {
         res.writeHead(302, { location: `/api/page/${key}/${slug}/` })

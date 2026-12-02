@@ -25,6 +25,7 @@ export function resolveOpen(target: ForYouOpen | undefined, snap: Pick<Snapshot,
     }
     case 'usage': return { to: 'page', page: { kind: 'usage' } }
     case 'machine': return { to: 'page', page: { kind: 'machine', projectId: projectId ?? '' } }
+    case 'page': return target.path ? { to: 'page', page: { kind: 'webpage', path: target.path, title: target.title, pageKind: target.kind } } : null
     // A destination added to ForYouOpen without a rule above does not compile; one a newer server sends is nowhere.
     default: return nowhere(target)
   }

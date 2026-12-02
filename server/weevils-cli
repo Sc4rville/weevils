@@ -141,7 +141,14 @@ weevils post "texte" [--title "titre"] [--action "libellé::quoi faire"]…   we
   m_link_usage='weevils link <id du post> <https://adresse> ["libellé"]' m_linked='lien ajouté au post' # i18n-ignore
   m_page_usage='weevils page <dossier|fichier> "titre" --kind opportunities|library|preview|report|render
 weevils page list <items.json> "titre" [--kind opportunities] · weevils page library "titre" <dossier>…
-weevils pages · weevils page machine · weevils page rm <slug> · weevils page pin|unpin <slug> (bande « pages »)' # i18n-ignore
+weevils pages · weevils page machine · weevils page rm <slug> · weevils page pin|unpin <slug> (bande « pages »)
+weevils page proposal <fichier.json|->   une proposition, un pitch, un choix : une page de l’app à cocher, ce qui est coché revient ici
+weevils page proposal [<slug>]   ce qui a été choisi et où en est chaque option' # i18n-ignore
+  m_proposal_usage='weevils page proposal <fichier.json|->   {"title":"Titre","why":"une ligne : ce qu’il y a à choisir","items":[{"id":"court-id","title":"l’option en mots simples","what":"une phrase : ce qu’on obtient","cost":"une ligne, facultatif","details":"pour « Expliquer », facultatif"}]}
+weevils page proposal [<slug>]   la page, ses choix et l’état de chaque option' # i18n-ignore
+  m_proposal_posted='page publiée : %s. Mets ce lien dans ta réponse en une phrase ; ce que la personne coche te revient comme son message.' # i18n-ignore
+  export WVM_PROP_NONE='(aucune page de proposition)' WVM_PROP_FROM='de' WVM_PROP_SENT='choix envoyé' WVM_PROP_WAIT='pas encore de choix' # i18n-ignore
+  export WVM_PROP_STATES='{"proposed":"proposée","chosen":"choisie","building":"en cours","done":"faite","declined":"pas maintenant"}' # i18n-ignore
   export WVM_NO_ASKS='(aucune demande)' WVM_STALE='EN PANNE' WVM_PENDING='message(s) pas encore découpé(s) en demandes' WVM_REPORT='retour' WVM_EXPECT='attendu' # i18n-ignore
   export WVM_NO_GOALS='(aucun objectif)' WVM_DONE_OF='faites' WVM_NO_TRACE='(journal vide)' WVM_NO_MEM='(rien en mémoire interne)' WVM_DIGEST='tokens par tour' # i18n-ignore
   export WVM_KNOW='mémoire' WVM_ASKS='demandes' WVM_LOG='journal' WVM_NOTHING='rien trouvé' WVM_OK='ok' # i18n-ignore
@@ -201,7 +208,14 @@ weevils mem   weevils mem search <words>   weevils mem add [rule|decision|fact] 
   m_link_usage='weevils link <post id> <https://address> ["label"]' m_linked='link added to the post'
   m_page_usage='weevils page <folder|file> "title" --kind opportunities|library|preview|report|render
 weevils page list <items.json> "title" [--kind opportunities] · weevils page library "title" <folder>…
-weevils pages · weevils page machine · weevils page rm <slug> · weevils page pin|unpin <slug> (the « pages » band)'
+weevils pages · weevils page machine · weevils page rm <slug> · weevils page pin|unpin <slug> (the « pages » band)
+weevils page proposal <file.json|->   a proposal, a pitch, a choice: a page of the app to tick, what is ticked comes back here
+weevils page proposal [<slug>]   what was chosen and where each option stands'
+  m_proposal_usage='weevils page proposal <file.json|->   {"title":"Title","why":"one line: what there is to choose","items":[{"id":"short-id","title":"the option in plain words","what":"one sentence: what you get","cost":"one line, optional","details":"what Explain shows first, optional"}]}
+weevils page proposal [<slug>]   the page, its choices and where each option stands'
+  m_proposal_posted='page published: %s. Put this link in your reply with one sentence; what the person ticks comes back to you as their message.'
+  export WVM_PROP_NONE='(no proposal page)' WVM_PROP_FROM='from' WVM_PROP_SENT='choice sent' WVM_PROP_WAIT='no choice yet'
+  export WVM_PROP_STATES='{"proposed":"proposed","chosen":"chosen","building":"building","done":"done","declined":"not now"}'
   export WVM_NO_ASKS='(no requests)' WVM_STALE='STALE' WVM_PENDING='message(s) not split into requests yet' WVM_REPORT='report' WVM_EXPECT='expects'
   export WVM_NO_GOALS='(no goals)' WVM_DONE_OF='done' WVM_NO_TRACE='(empty trace)' WVM_NO_MEM='(nothing in the internal memory)' WVM_DIGEST='tokens per turn'
   export WVM_KNOW='memory' WVM_ASKS='requests' WVM_LOG='log' WVM_NOTHING='nothing found' WVM_OK='ok'
@@ -860,6 +874,46 @@ print(json.dumps(d))' "$file" "$caption" "$PWD" "$from" "$(evidence_json)" "$cal
       unpin) [ -n "${2:-}" ] || { echo "$m_page_usage" >&2; exit 1; }
              ledger DELETE "/api/pages/band/$(q "$2")" >/dev/null; exit 0 ;;
       list|library) build=$1; shift ;;
+      proposal)
+        # A proposal page (server/proposals.ts, docs/LINKS.md « Proposals »): a JSON file (or - for stdin) publishes
+        # it, the choice coming back to this session; a slug reads it (what was chosen, where each option stands);
+        # nothing lists them.
+        arg=${2:-}
+        if [ "$arg" = - ] || { [ -n "$arg" ] && [ -f "$arg" ]; }; then
+          [ "$arg" = - ] || [ -r "$arg" ] || { echo "$m_proposal_usage" >&2; exit 1; }
+          body=$(if [ "$arg" = - ]; then cat; else cat "$arg"; fi | "$py" -c 'import json,sys
+try: p=json.load(sys.stdin)
+except Exception: print("{}"); sys.exit(0)
+print(json.dumps({"build":"proposal","proposal":p,"session":sys.argv[1],"from":sys.argv[2]}))' "$caller_session" "$from")
+          [ "$body" != '{}' ] || { echo "$m_proposal_usage" >&2; exit 1; }
+          out=$(ledger POST /api/pages "$body") || { echo "$m_proposal_usage" >&2; exit 1; }
+          # shellcheck disable=SC2059
+          printf "$m_proposal_posted\n" "$(printf '%s' "$out" | json 'print("["+d["title"]+"]("+d["url"]+")")')"
+          exit 0
+        fi
+        PROP_FMT='
+import time
+S=json.loads(E["WVM_PROP_STATES"])
+def show(v, full):
+    sent=time.strftime("%m-%d %H:%M", time.localtime(v["sent"]["at"]/1000))+" → "+v["sent"]["to"] if v.get("sent") else E["WVM_PROP_WAIT"]
+    src=v["from"]["label"]+(" ("+v["from"]["session"][:8]+")" if v["from"].get("session") else "")
+    print("# "+v["title"]+"  "+v["path"]+"  · "+E["WVM_PROP_FROM"]+" "+src+" · "+sent)
+    if not full: return
+    print("  "+v["why"])
+    for i in v["items"]:
+        extra=" · ".join(x for x in [i.get("ask"), (i.get("session") or "")[:8], i.get("commit"), i.get("note")] if x)
+        print("  "+S[i["state"]].ljust(14)+" "+i["id"].ljust(22)+" "+i["title"]+("  ("+extra+")" if extra else ""))
+'
+        if [ -n "$arg" ]; then
+          ledger GET "/api/pages/$(q "$arg")/proposal" | json "$PROP_FMT
+show(d, True)"
+        else
+          ledger GET /api/proposals | json "$PROP_FMT
+ps=d.get('proposals') or []
+if not ps: print(E['WVM_PROP_NONE'])
+for v in ps: show(v, False)"
+        fi
+        exit 0 ;;
       *) build='' ;;
     esac
     kind='' slug='' args=()

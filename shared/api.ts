@@ -740,6 +740,8 @@ export interface SideTalkView {
   turns: { who: 'you' | 'boss'; text: string; at: number; kind?: 'failed' | 'stopped' }[]
   /** Beside this session (its fork answers), not beside weevboss's thread. */
   session?: string
+  /** An item of a proposal page explained (« <slug>/<item> »): drawn on that page, never beside a thread. */
+  page?: string
   working?: boolean
   /** What it is doing right now, in a few plain words, while it answers. */
   doing?: string

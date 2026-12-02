@@ -3,6 +3,7 @@ import { BossWakeups, followUpsAllowed, isIntake, proactiveEnabled, safeToResume
 import { speedMode } from './request-handling.ts'
 import { legacyOf } from '../shared/tempo.ts'
 import LivingResults from './i18n/living-results.ts'
+import { proposalLine, type Proposals } from './proposals.ts'
 import { InstallationIdentity } from './recursive-identity.ts'
 import { isScratchDir } from './scratch.ts'
 import AgentMessages from './i18n/agent-messages.ts'
@@ -555,6 +556,8 @@ export class Weevils {
   threadRows: ((sessions: Session[]) => Session[]) | null = null
   /** next's « pages » band (server/page-band.ts), set by the server. */
   pageBand: (() => BandPage[]) | null = null
+  /** Proposal pages (server/proposals.ts): the ones waiting for the person's choice, and where each stands. */
+  proposals: Pick<Proposals, 'unanswered' | 'list'> | null = null
   private githubCache: Map<string, number> = new Map()
 
   // ---------------------------------------------------------------- repos GitHub
@@ -3189,16 +3192,17 @@ export class Weevils {
   /** L'utilisateur parle à weevboss : le message part dans la session Claude de l'orchestrateur (lancée ou reprise au besoin).
    * « brief » : la marche à suivre d'un bouton de branchement, jointe au bloc ⟦weevils …⟧ (jamais affichée). */
   private bossSendLock: Promise<unknown> = Promise.resolve()
-  async sendMain(text: string, brief?: string, origin: BossOrigin = 'server'): Promise<{ id: string }> {
+  /** `recorded`: what it asks is already in the ledger (a proposal page's choice, server/proposals.ts): not again. */
+  async sendMain(text: string, brief?: string, origin: BossOrigin = 'server', o: { recorded?: boolean } = {}): Promise<{ id: string }> {
     const run = () => {
-      const next = this.bossSendLock.catch(() => undefined).then(() => this.sendMainOne(text, brief, origin))
+      const next = this.bossSendLock.catch(() => undefined).then(() => this.sendMainOne(text, brief, origin, o.recorded))
       this.bossSendLock = next
       return next
     }
     return this.foryou ? this.foryou.directRequest(text, undefined, run) : run()
   }
 
-  private async sendMainOne(text: string, brief?: string, origin: BossOrigin = 'server') {
+  private async sendMainOne(text: string, brief?: string, origin: BossOrigin = 'server', recorded = false) {
     if (isModelControl(text)) return {id:this.bossConversation() ?? '__main',control:'model' as const}
     if (/^\/(?:model|effort)\s+/i.test(text.trim())) { await this.commandMain(text);return {id:this.bossConversation() ?? '__main',control:'model' as const} }
     if (!ORCHESTRATOR) throw new Error(tr(M).orchNotHere)
@@ -3228,7 +3232,7 @@ export class Weevils {
     // The onboarding lab: this step is weevboss's model's, not one weevils plays again (server/lab.ts).
     this.setup?.labLeft()
     // Into the request ledger before anything can fail: what the user asks is never lost (server/boss-ledger.ts).
-    const cid = this.captureAsk(text, brief)
+    const cid = recorded ? null : this.captureAsk(text, brief)
     if (chosen === 'codex') {
       const since = Date.now()
       void this.waitMainReply(since, 300_000).then((r) => r && console.log(`[voix] weevboss (codex) a répondu en ${Date.now() - since} ms`))
@@ -3569,7 +3573,7 @@ export class Weevils {
   private async keepSideSpare() {
     const turns = this.bossTurns
     if (!turns || !this.sideTalks || this.sideSpareStarting) return
-    const open = this.sideTalks.view().length > 0
+    const open = this.sideTalks.besideThread()
     const s = this.sideSpare
     if (s && (!open || !s.usable || Date.now() - s.at >= SPARE_MAX_AGE_MS)) { s.kill(); this.sideSpare = null }
     if (!open || this.sideSpare || !BOSS_WARM || !claudeLogged() || this.bossTool() !== 'claude') return
@@ -3618,7 +3622,7 @@ export class Weevils {
   }
 
   /** A side talk opened beside a session: here for this machine's sessions, on its machine for another's. */
-  async sessionTalkNew(session: string, o: { quote?: string; where?: string }): Promise<{ id: string }> {
+  async sessionTalkNew(session: string, o: { quote?: string; where?: string; page?: string }): Promise<{ id: string }> {
     const remote = this.remoteFor(session)
     if (remote) return remote.call<{ id: string }>('POST', '/api/side-talks', { ...o, session })
     const real = this.resolveId(session)
@@ -3696,13 +3700,19 @@ export class Weevils {
     return cmd ? `running weevils ${cmd}` : 'looking something up'
   }
 
+  /** Proposal pages of the last two weeks, one line each: where their items stand (weevils page proposal <slug>). */
+  private proposalsLive(now: number): string {
+    const list = (this.proposals?.list() ?? []).filter((p) => now - p.updatedAt < 14 * 86400_000).slice(0, 8)
+    return list.length ? `Proposal pages (the person chooses there; weevils page proposal <slug> reads one):\n${list.map((p) => `- ${proposalLine(p)}`).join('\n')}` : '' // i18n-ignore: model context, never shown
+  }
+
   /** The live part of a turn's hidden block: date and time, machines, sessions and their state (server/boss-live.ts). */
   private bossLive(now: number): string {
     try {
       const turns = this.bossTurns
       const live = liveDigest(this.snapshot(), now, (s) => !!turns?.isTurn(s.id) || s.id === this.orchestratorId || isScratchDir(s.cwd) || isTestBrief(this.store.get(s.id)?.firstPrompt), undefined, this.foryou?.sessionLinks())
       // What the other instances of weevboss are doing (side talks), for every one of them, the main one included.
-      return [live, this.sideTalks?.live(now) ?? ''].filter(Boolean).join('\n\n')
+      return [live, this.sideTalks?.live(now) ?? '', this.proposalsLive(now)].filter(Boolean).join('\n\n')
     } catch (e) {
       console.error(`[weevboss] live digest: ${(e as Error).message}`)
       return ''
@@ -3739,6 +3749,11 @@ export class Weevils {
       out.push({ key: `d:${d.item}:${d.id}`, kind: 'decision', title: d.from ?? '', question: d.question, item: d.item, decision: d.id, at: d.at,
         ...(d.session ? { session: d.session } : {}), ...(!d.many && d.choices.length <= 4 ? { choices: d.choices } : {}) })
       if (d.session) carried.add(d.session)
+    }
+    // A proposal page nobody answered yet: its name links to it, the choice is made there (server/proposals.ts).
+    for (const p of this.proposals?.unanswered() ?? []) {
+      out.push({ key: `p:${p.slug}:${p.createdAt}`, kind: 'page', title: p.title, question: p.why, path: p.path, at: p.updatedAt })
+      if (p.from.session) carried.add(p.from.session)
     }
     for (const s of snap.sessions) {
       if (s.archived || carried.has(s.id) || s.id === this.orchestratorId || this.bossTurns?.isTurn(s.id) || isScratchDir(s.cwd) || isTestBrief(this.store.get(s.id)?.firstPrompt)) continue

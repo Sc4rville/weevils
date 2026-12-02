@@ -51,6 +51,10 @@ describe('page addresses', () => {
     expect(pageLink('http://127.0.0.1:4179/p/report/x')?.kind).toBe('report')
     expect(pageLink('https://evil.example.com/p/library/content', ['w.example.com'])).toBeUndefined()
     expect(pageLink('https://w.example.com/p/unknown/content', ['w.example.com'])).toBeUndefined()
+    // The app's own address for a page (where /p/proposal/… lands) is the same page.
+    expect(pageLink('https://w.example.com/#p=/p/proposal/pitch', ['w.example.com'])).toEqual({ kind: 'proposal', slug: 'pitch', path: '/p/proposal/pitch' })
+    expect(pageLink('https://evil.example.com/#p=/p/proposal/pitch', ['w.example.com'])).toBeUndefined()
+    expect(pageLink('https://w.example.com/x#p=/p/proposal/pitch', ['w.example.com'])).toBeUndefined()
   })
 })
 

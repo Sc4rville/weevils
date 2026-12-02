@@ -42,7 +42,7 @@ import { registerWorker, useWorker } from './worker.ts'
 import { installScrollHint } from './scroll-hint.ts'
 import { freshNow, keepFresh } from './fresh.ts'
 import { ThemeTryLayer, staleApp } from '../../src/ui/theme-try.tsx'
-import { pageLink } from '../../shared/pages.ts'
+import { pageLink, pageOfHash } from '../../shared/pages.ts'
 import { automationRun, looseInSideBar } from '../../shared/loose.ts'
 import { toAutos, toBoss, type Reach } from './reach.ts'
 import { FOCUS_BOSS } from '../../src/ui/follow.ts'
@@ -872,7 +872,8 @@ function App() {
   // A page link opened outside the app (/p/<kind>/<slug>, signed in only now): the page, in the app (as App.tsx does).
   useEffect(() => {
     if (auth !== 'in') return
-    const page = pageLink(location.pathname)
+    // …or its app address (/#p=/p/<kind>/<slug>: a proposal page, server/index.ts), the app opened on it.
+    const page = pageLink(location.pathname) ?? pageOfHash(location.hash)
     if (!page) return
     history.replaceState(history.state, '', '/')
     push({ kind: 'webpage', path: page.path, title: page.slug.replace(/-/g, ' '), pageKind: page.kind })

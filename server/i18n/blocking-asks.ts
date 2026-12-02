@@ -16,6 +16,9 @@ export default defineMessages({
     settled: (who: string) => `✓ La session ${who} a sa réponse :`,
     allSettled: (n: number) => `✓ Les ${n} questions qui t’attendaient ont leur réponse :`,
     session: 'une session',
+    /** A proposal page waiting for a choice: its name is the link. */
+    page: (page: string) => `À toi de choisir sur la page ${page} :`,
+    pageSettled: (page: string) => `✓ Ton choix est parti depuis la page ${page}.`,
   },
   en: {
     waits: (who: string) => `The session ${who} needs you:`,
@@ -27,5 +30,7 @@ export default defineMessages({
     settled: (who: string) => `✓ The session ${who} has its answer:`,
     allSettled: (n: number) => `✓ The ${n} questions that waited for you are answered:`,
     session: 'a session',
+    page: (page: string) => `Your choice on the page ${page}:`,
+    pageSettled: (page: string) => `✓ Your choice went out from the page ${page}.`,
   },
 })

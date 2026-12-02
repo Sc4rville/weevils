@@ -1286,6 +1286,29 @@ export class ForYou {
     return { ok: true }
   }
 
+  /**
+   * A proposal page published (server/proposals.ts): one card that opens the page in the app, under its title, with
+   * its one line of why. Published again: the same card says the new words (dismissed, it stays dismissed). Its link is
+   * the page's own path, so every app reads it as one of its pages (src/ui/living-link.tsx), whatever its address.
+   */
+  announcePage(p: { slug: string; path: string; title: string; why: string; count: number; session?: string }): void {
+    const id = `page:${p.slug}`
+    const was = this.get(id)
+    const s = this.sourceSession(p.session)
+    const item: Stored = {
+      id, kind: 'boss', tone: 'question', at: was?.at ?? this.now(), who: s ? 'session' : 'weevboss',
+      title: clip(collapse(p.title), 160), text: clip(collapse(p.why), POST_MAX),
+      link: { url: p.path, label: tr(M).pageChoices(p.count) },
+      open: { page: 'page', path: p.path, title: p.title, kind: 'proposal' },
+      ...(s ? { projectId: s.projectId, sessionId: s.id, tool: s.tool } : {}),
+      reply: s ? 'session' as const : 'boss' as const,
+      ...(was?.gone ? { gone: true } : {}),
+      ...(was?.seen ? { seen: was.seen } : {}),
+    }
+    this.put(item)
+    this.changed()
+  }
+
   /** Explicit editorial publication only. Repeating a key never duplicates or revives a card. */
   publishComposition(raw: unknown): ForYouItem | null {
     const b = raw as Record<string, any>

@@ -23,12 +23,14 @@ import M from './i18n/blocking-asks.ts'
 export interface Blocking {
   /** Stable per question: never written twice. */
   key: string
-  kind: 'session' | 'decision'
+  kind: 'session' | 'decision' | 'page'
   /** The session's (or the run's) title; a decision's « from ». */
   title: string
   /** The question, one plain sentence. */
   question: string
   session?: string
+  /** A proposal page (server/proposals.ts): its path; the choice is made there, never by a tap in the line. */
+  path?: string
   /** A For you decision: its post and its id. */
   item?: string
   decision?: string
@@ -162,6 +164,13 @@ function who(b: Blocking): string {
 /** One question: who waits, the question, then the answers to tap or where to answer. */
 function line(b: Blocking, settled: boolean, alone: boolean): string {
   const t = tr(M)
+  // A proposal page: its name is the link that opens it, its one line of why says what is to choose.
+  if (b.kind === 'page') {
+    const page = `[${label(b.title)}](${b.path})`
+    const q = clip(b.question.replace(/\s+/g, ' ').trim(), 300)
+    if (settled) return alone ? `${t.pageSettled(page)}` : `${page} (${t.answered})`
+    return alone ? `${t.page(page)} ${q}` : `${page}: ${q}`
+  }
   const q = clip(b.question.replace(/\s+/g, ' ').trim(), 300)
   const forYou = `[${t.forYou}](/#foryou)`
   if (settled) {

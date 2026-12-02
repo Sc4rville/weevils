@@ -37,6 +37,9 @@ export interface SideTalk {
   id: string
   /** Beside this session (server/session-talks.ts: a read-only fork of its agent answers); absent: beside weevboss. */
   session?: string
+  /** An item of a proposal page explained (server/proposals.ts): « <slug>/<item> ». It lives on that page, never as a
+   *  talk beside a thread, and never counts among a thread's open talks. */
+  page?: string
   quote?: string
   where?: string
   turns: SideTurn[]
@@ -175,20 +178,27 @@ export class SideTalks {
   /** A Claude Code session id that is one of the talks' turns (signed weevboss, kept out of the session lists). */
   isRun(id: string | undefined) { return !!id && this.talks.some((x) => x.running === id) }
 
-  /** The open ones, as the app shows them. */
-  view(): SideTalkView[] {
-    return this.talks.filter((x) => !x.closedAt).map((x) => ({ id: x.id, ...(x.session ? { session: x.session } : {}), ...(x.quote ? { quote: x.quote } : {}), ...(x.where ? { where: x.where } : {}), at: x.at, open: x.open, turns: x.turns.map((t) => ({ who: t.who, text: t.text, at: t.at, ...(t.kind ? { kind: t.kind } : {}) })), ...(x.topic ? { topic: x.topic } : {}), ...(x.running || x.turns.some((t) => t.waiting) ? { working: true, doing: (x.running ? this.d.doing?.(x.running) : undefined) ?? this.doings.get(x.id), ...(this.drafts.get(x.id) ? { draft: this.drafts.get(x.id) } : {}) } : {}) }))
+  /** A page's talks are open, but nothing waits beside a thread for them (the next answer started ahead). */
+  besideThread(): boolean {
+    return this.talks.some((x) => !x.closedAt && !x.page)
   }
 
-  create(o: { quote?: string; where?: string; session?: string }): SideTalk {
-    // At most MAX_OPEN beside one thread (weevboss's, or one session's).
-    const open = this.talks.filter((x) => !x.closedAt && x.session === o.session)
-    if (open.length >= MAX_OPEN) {
+  /** The open ones, as the app shows them. */
+  view(): SideTalkView[] {
+    return this.talks.filter((x) => !x.closedAt).map((x) => ({ id: x.id, ...(x.session ? { session: x.session } : {}), ...(x.page ? { page: x.page } : {}), ...(x.quote ? { quote: x.quote } : {}), ...(x.where ? { where: x.where } : {}), at: x.at, open: x.open, turns: x.turns.map((t) => ({ who: t.who, text: t.text, at: t.at, ...(t.kind ? { kind: t.kind } : {}) })), ...(x.topic ? { topic: x.topic } : {}), ...(x.running || x.turns.some((t) => t.waiting) ? { working: true, doing: (x.running ? this.d.doing?.(x.running) : undefined) ?? this.doings.get(x.id), ...(this.drafts.get(x.id) ? { draft: this.drafts.get(x.id) } : {}) } : {}) }))
+  }
+
+  create(o: { quote?: string; where?: string; session?: string; page?: string }): SideTalk {
+    // At most MAX_OPEN beside one thread (weevboss's, or one session's). A page's talks are the page's: never counted,
+    // never closed to make room.
+    const open = this.talks.filter((x) => !x.closedAt && x.session === o.session && !x.page)
+    if (!o.page && open.length >= MAX_OPEN) {
       // Four already: the oldest one that is not answering folds back first.
       const oldest = open.filter((x) => !x.running).sort((a, b) => a.at - b.at)[0]
       if (oldest) void this.close(oldest.id)
     }
-    const t: SideTalk = { id: crypto.randomUUID(), ...(o.session ? { session: o.session } : {}), turns: [], at: this.now(), open: true, ...(o.quote?.trim() ? { quote: clip(flat(o.quote), 1200) } : {}), ...(o.where?.trim() ? { where: clip(flat(o.where), 120) } : {}) }
+    const page = typeof o.page === 'string' && /^[a-z0-9-]{1,80}\/[a-z0-9-]{1,60}$/.test(o.page) ? o.page : undefined
+    const t: SideTalk = { id: crypto.randomUUID(), ...(o.session ? { session: o.session } : {}), ...(page ? { page } : {}), turns: [], at: this.now(), open: true, ...(o.quote?.trim() ? { quote: clip(flat(o.quote), 1200) } : {}), ...(o.where?.trim() ? { where: clip(flat(o.where), 120) } : {}) }
     this.talks.push(t)
     this.save()
     if (t.quote) this.retopic(t.id)

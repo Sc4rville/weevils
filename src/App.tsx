@@ -1,5 +1,5 @@
 import { mainProjectRank } from './ui/recursive-identity'
-import { pageLink } from '../shared/pages'
+import { pageLink, pageOfHash } from '../shared/pages'
 import { automationRun, looseInSideBar } from '../shared/loose'
 import { MODEL_CONTROL_EVENT } from './model-controls'
 import { trackViewport } from './ui/viewport'
@@ -376,7 +376,7 @@ export default function App() {
   // something else (a notification's session, a page link) keeps its own destination. Back goes to the home.
   const [entry, setEntry] = useState<'chat' | 'home' | null>(null)
   if (live.snap && entry === null) {
-    const chat = startsInChat(live.snap) && !/^#(s=|relay|formats|foryou)\b/.test(location.hash) && !pageLink(location.pathname)
+    const chat = startsInChat(live.snap) && !/^#(s=|p=|relay|formats|foryou)\b/.test(location.hash) && !pageLink(location.pathname)
     setEntry(chat ? 'chat' : 'home')
     if (chat) setExpanded('agent')
   }
@@ -437,7 +437,7 @@ export default function App() {
     }
     open(location.hash)
     // A page link opened outside the app (/p/<kind>/<slug>, signed in only now): the page, in the app.
-    const page = pageLink(location.pathname)
+    const page = pageLink(location.pathname) ?? pageOfHash(location.hash)
     if (page) {
       history.replaceState(history.state, '', '/')
       push({ kind: 'webpage', path: page.path, title: page.slug.replace(/-/g, ' '), pageKind: page.kind })

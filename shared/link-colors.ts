@@ -15,6 +15,7 @@ export const LINK_HUES: Record<PageKind, [number, number]> = {
   preview: [215, 250],
   report: [70, 40],
   render: [15, 350],
+  proposal: [185, 160],
 }
 
 const APP_THEMES = ['light', 'dark', 'zen', 'graphite', 'desert', 'synthwave', 'botanical', 'vaporwave', 'deco', 'chalkboard', 'chalkdust', 'blueprint', 'film', 'kiln', 'velvet', 'seaglass', 'atlas', 'crt', 'woodblock', 'departures', 'newsprint'] as const

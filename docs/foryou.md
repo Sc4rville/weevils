@@ -190,7 +190,7 @@ whole.
 **Mockups** (`shared/mockup.ts`, `src/ui/foryou-mockup.tsx`). In a post, every picture or clip sits in a mockup drawn
 in CSS, sized to the post, on the post's own colour (no box around it): `phone` (an app on a phone, slightly turned,
 with a stepped edge for its thickness), `browser` (a desktop window), `tablet`, `print` (a still or a render, a
-lifted print), `cinema` (a clip on a screen), `pair` (a before/after: one flat sheet, small radius, one soft shadow), `board` (a diagram, flat, its thickness a solid block like the weevils logo: two flat faces joined on one clean edge, never stacked copies). The
+lifted print), `cinema` (a clip on a screen), `pair` (a before/after it cannot lift into floating frames: the picture alone, nothing added around it), `board` (a diagram, flat, its thickness a solid block like the weevils logo: two flat faces joined on one clean edge, never stacked copies). The
 shelf reads a still's pixel size from its header, so the mockup is sized before the bytes arrive; a clip's size comes
 with its metadata. `pickMockup` decides: `.compare.` files → pair; `.diagram.` files → board; 2:1 or taller → phone (a longer
 capture shows its top); wide and named like a screen (screenshot, capture, desktop, page…) → browser; 4:3 named like
@@ -233,7 +233,7 @@ fixed (`shared/compare-layout.ts`), so the app finds the two frames from its siz
 post's colour (foryou.tsx `PairFloat`), as wide as the post allows, each a window onto its frame (a clip: both halves
 play the one file in step), with a small radius, a hairline and one soft shadow, under a bold « Before » / « After »
 in the app's language and the post's ink. Frames of two sizes (`--crop-before` ≠ `--crop-after`) add one pixel to the
-picture's width: For you then shows it whole, in the `pair` mockup (one flat sheet, small radius, soft shadow). `weevils show` refuses a file whose caption or name says before/after (or avant/après)
+picture's width: For you then shows it whole, in the `pair` mockup (the picture alone: no radius, no shadow, nothing around it). `weevils show` refuses a file whose caption or name says before/after (or avant/après)
 unless it ends in `.compare.png` / `.compare.mp4`.
 
 **Diagrams** (`server/diagram.mjs`). Backend work (server, API, data flow, sync, security, automation) is shown as a

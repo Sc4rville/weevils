@@ -255,8 +255,8 @@
   --rz: 0deg;
 }
 
-/* pair: a before/after made by weevils compare. The picture already holds its two fine mockups on a calm ground, so the
-   post shows it as one flat sheet: small radius, a hairline, one soft clean shadow; no edge, no block, no tilt. */
+/* pair: a before/after made by weevils compare that For you cannot lift into its two floating frames (an older picture,
+   two frames of different sizes). The post adds nothing around it: no radius, no hairline, no shadow, no tilt. */
 .fy-mock-pair {
   --mw: 90cqw;
   --mx: 640px;
@@ -264,14 +264,12 @@
   --ry: 0deg;
   --rx: 0deg;
   --rz: 0deg;
-  border-radius: 14px;
-  box-shadow:
-    0 0 0 1px rgb(0 0 0 / 0.06),
-    0 18px 40px -18px rgb(0 0 0 / 0.38);
+  border-radius: 0;
+  box-shadow: none;
 }
 .fy-mock-pair .fy-mock-screen {
-  border-radius: 14px;
-  background: #e6e6e4;
+  border-radius: 0;
+  background: transparent;
 }
 .fy-mock-pair .fy-mock-screen::after {
   content: none;

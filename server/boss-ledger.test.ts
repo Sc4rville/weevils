@@ -17,7 +17,7 @@ const session = (id: string, o: Partial<Session> = {}): Session => ({
   workStartedAt: null, origin: 'weevils', controllable: true, live: true, hasScreen: true, subagents: [], background: 0, messageCount: 3, queued: 0, ...o,
 }) as Session
 
-function rig(o: { model?: Model; sessions?: Session[]; journal?: Entry[]; running?: Set<string>; requiresVerification?: boolean; messages?: Record<string, { role: string; text: string; at: number }[]>; commits?: () => LandedCommit[] } = {}) {
+function rig(o: { model?: Model; lang?: () => string; baseLang?: () => string; sessions?: Session[]; journal?: Entry[]; running?: Set<string>; requiresVerification?: boolean; messages?: Record<string, { role: string; text: string; at: number }[]>; commits?: () => LandedCommit[] } = {}) {
   const dir = tmp()
   let now = T0
   const calls: { prompt: string; schema: object }[] = []
@@ -27,7 +27,8 @@ function rig(o: { model?: Model; sessions?: Session[]; journal?: Entry[]; runnin
     detail: async (id) => ({ session: (o.sessions ?? []).find((s) => s.id === id)!, messages: (o.messages?.[id] ?? []) as any }),
     turnRunning: (id) => !!o.running?.has(id),
     journal: () => o.journal ?? [],
-    lang: () => 'en',
+    lang: o.lang ?? (() => 'en'),
+    ...(o.baseLang ? { baseLang: o.baseLang } : {}),
     user: () => 'Scarville',
     requiresVerification: () => o.requiresVerification ?? false,
     ...(o.commits ? { commits: async (_s: Session, since: number) => o.commits!().filter((c) => c.at >= since), commitChanges: async (_s: Session, id: string) => `+ changed by ${id}` } : {}),
@@ -565,6 +566,27 @@ describe('request titles', () => {
     fail = false
     expect(await ledger.titleAsks()).toBe(1)
   })
+
+  it('titles in another language than the one the person reads are written again in theirs, the untitled first', async () => {
+    let reads = 'en'
+    const { ledger, calls } = rig({ lang: () => reads, baseLang: () => 'en', model: async (p) => {
+      const ids = [...p.matchAll(/^- (r\d+):/gm)].map((m) => m[1])
+      return JSON.stringify({ items: ids.map((id) => ({ id, title: `${p.includes('in French') ? 'Titre' : 'Title'} ${id}` })) })
+    } })
+    const old = ledger.add('Fix the login page')
+    old.title = 'Login page fix' // made before titles carried their language: the installation's
+    // The person reads English, like the installation: nothing to write again.
+    expect(await ledger.titleAsks()).toBe(0)
+    expect(calls.length).toBe(0)
+    reads = 'fr'
+    const untitled = ledger.add('Speed up the cart')
+    expect(await ledger.titleAsks()).toBe(2)
+    expect(calls.at(-1)!.prompt).toContain('in French')
+    // The untitled one is listed first.
+    expect(calls.at(-1)!.prompt.indexOf(`- ${untitled.id}:`)).toBeLessThan(calls.at(-1)!.prompt.indexOf(`- ${old.id}:`))
+    expect([old.title, old.titleLang, untitled.title, untitled.titleLang]).toEqual([`Titre ${old.id}`, 'fr', `Titre ${untitled.id}`, 'fr'])
+    expect(await ledger.titleAsks()).toBe(0)
+  })
 })
 
 describe('what waits on the person', () => {
@@ -578,27 +600,37 @@ describe('what waits on the person', () => {
     const older = ledger.add('Which price list is the right one?')
     ledger.link(older.id, 'work2222')
     older.dispatches[0].outcome = 'question'
+    older.dispatches[0].report = 'Two price lists disagree: say which one the shop should use, the 2025 or the 2026 one.'
     tick(10 * 60_000)
     const inHand = ledger.add('Fix the checkout link')
     ledger.link(inHand.id, 'work2222')
     ledger.add('Write the welcome page')
+    // Only a chore is left for the person: no decision, it does not wait on them.
+    const chore = ledger.add('Speed up the cart')
+    ledger.link(chore.id, 'rest5555')
+    chore.dispatches[0].outcome = 'question'
+    chore.dispatches[0].report = 'Merged and tested; restart the server to turn it on.'
     const paused = ledger.add('Tidy the settings')
     ledger.link(paused.id, 'gone3333')
     const lost = ledger.add('Choose the photo for the home page')
     ledger.link(lost.id, 'gone4444')
     lost.dispatches[0].outcome = 'question'
+    lost.dispatches[0].report = 'Two photos are ready: pick the one for the home page.'
     const closed = ledger.add('Rename the shop')
     ledger.link(closed.id, 'gone4444')
     closed.dispatches[0].outcome = 'question'
     ledger.setStatus(closed.id, 'done', 'user')
 
-    // A session that needs you, an older question on a session now busy with something else, a question whose session is gone.
-    expect(ledger.waiting(sessions)).toBe(3)
-    expect(ledger.openCount).toBe(6)
+    // A session that needs you, and an older real question on a session now busy with something else; not the chore,
+    // nor a question whose session is gone (nobody is left to take the answer).
+    const withRest = [...sessions, session('rest5555', { status: 'idle' })]
+    expect(ledger.waiting(withRest)).toBe(2)
+    expect(ledger.openCount).toBe(7)
     const rows = ledger.view().asks
-    const state = stateIn(rows, sessions)
-    expect(rows.filter((a) => chipOf(a, state(a)) === 'needs').map((a) => a.text).sort()).toEqual(['Choose the photo for the home page', 'Pick a colour for the shop', 'Which price list is the right one?'])
-    expect(ledger.waiting(sessions)).toBe(waitingCount(rows, sessions))
+    const state = stateIn(rows, withRest)
+    expect(rows.filter((a) => chipOf(a, state(a)) === 'needs').map((a) => a.text).sort()).toEqual(['Pick a colour for the shop', 'Which price list is the right one?'])
+    expect(chipOf(rows.find((a) => a.id === chore.id)!, state(rows.find((a) => a.id === chore.id)!))).toBe('check')
+    expect(ledger.waiting(withRest)).toBe(waitingCount(rows, withRest))
   })
 
   it('still counts an older question once the work in hand on its session is closed (the closed row is read too)', () => {
@@ -607,6 +639,7 @@ describe('what waits on the person', () => {
     const older = ledger.add('Which price list is the right one?')
     ledger.link(older.id, 'work2222')
     older.dispatches[0].outcome = 'question'
+    older.dispatches[0].report = 'Two price lists disagree: which one should the shop use?'
     tick(10 * 60_000)
     const inHand = ledger.add('Fix the checkout link')
     ledger.link(inHand.id, 'work2222')

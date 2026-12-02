@@ -170,11 +170,16 @@ const AGENTS_OWN = new RegExp(
   ].join('|'),
   'iu',
 )
+/** A report that says its question was already settled, or overtaken by a later request. */
+const ANSWERED = /\b(?:superseded|overtaken|already (?:answered|decided|settled|done|chosen)|no longer (?:needed|relevant|open)|déjà (?:répondu|tranché|réglé|décidé)|remplacée? par)\b/iu
+/** Keep it or undo it: a choice on something already done in the person's name (archived, moved, changed). */
+const KEEP_OR_UNDO = /\b(?:confirm|keep|garde[rsz]?|confirme[rsz]?)\b.*\b(?:or|ou)\b.*\b(?:revert\w*|revers\w*|undo(?:ne)?|roll(?:ed)? back|annul\w*|défai\w*)/iu
 // i18n-ignore-end
 
 /** One sentence of a « Needs you: » line that really asks the person: not a note, a nudge, an offer or a technical step. */
 export function realQuestion(sentence: string): boolean {
-  const s = sentence.replace(/\s+/g, ' ').trim()
+  // A question mark in quotes (« the '?' marks ») is a word, not a question.
+  const s = sentence.replace(/['"‘“«]\s*\?\s*['"’”»]/g, ' ').replace(/\s+/g, ' ').trim()
   if (!s || NOT_A_QUESTION.test(s)) return false
   const stakes = STAKES.test(s)
   // « If … » with no question mark: a note on what would happen, unless something is at stake.
@@ -193,4 +198,17 @@ export function openQuestion(text: string): string | null {
   if (!said || ASKED_ELSEWHERE.test(said)) return null
   const asking = said.split(/(?<=[.!?…])\s+(?=\S)/).map((x) => x.replace(/^(?:also|and|plus|aussi|et)\b[,\s]*/iu, '').trim()).find(realQuestion)
   return asking ? capital(asking) : null
+}
+
+/**
+ * A request's report (the sentence or two its judge wrote on what came back, server/boss-ledger.ts) that leaves the
+ * person a real decision of their own, still open: money, publishing, deleting, a choice between options, keeping or
+ * undoing what was done in their name. Not a restart, a sign-in, a try on a device, a technical step the agent owns,
+ * or a question the report itself says is settled or overtaken (2026-12-02: the requests page said « needs you » for
+ * nearly every request). Deterministic, read on the words alone.
+ */
+export function decisionLeft(report: string | undefined): boolean {
+  const s = (report ?? '').replace(/\s+/g, ' ').trim()
+  if (!s || ANSWERED.test(s)) return false
+  return s.split(/(?<=[.!?…;])\s+(?=\S)/).some((x) => realQuestion(x) || (KEEP_OR_UNDO.test(x) && !NOT_A_QUESTION.test(x)))
 }

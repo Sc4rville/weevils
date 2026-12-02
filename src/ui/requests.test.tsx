@@ -83,18 +83,36 @@ it('a small star only on what runs right now, its place kept on every band; a sm
   expect(rows()[0].querySelector('.rc-line')!.getAttribute('aria-label')).toBe('Fix the login page · in progress')
 })
 
-it('a request that waits on the user says so, its session gone and days old included; the commit that shows it is named', async () => {
+it('a request that waits on the user says so, days old included; the commit that shows it is named', async () => {
   const kept = view.asks
-  view.asks = [{ ...view.asks[1], dispatches: [{ session: 'gone', at: NOW - 3 * 86400_000, outcome: 'question', report: 'Merged; restart the server to turn it on.', evidence: 'ab12cd34' }] }]
+  view.asks = [{ ...view.asks[1], dispatches: [{ session: 'aa', at: NOW - 3 * 86400_000, outcome: 'question', report: 'Both headers are ready: blue or green?', evidence: 'ab12cd34' }] }]
   try {
-    await show([])
+    await show([{ id: 'aa', status: 'idle' }])
     expect(rows()[0].querySelector('.rc-bar')).toBeNull()
     expect(rows()[0].querySelector('.rc-waits')!.textContent).toBe('needs you')
     expect(rows()[0].querySelector('.rc-line')!.getAttribute('aria-label')).toBe('Pick a colour · needs you')
     await act(async () => host.querySelectorAll<HTMLButtonElement>('.rc-line')[0].click())
     const text = host.querySelector('.rc-row.open')!.textContent ?? ''
-    expect(text).toContain('Merged; restart the server to turn it on.')
+    expect(text).toContain('Both headers are ready: blue or green?')
     expect(text).toContain('commit ab12cd34')
+  } finally {
+    view.asks = kept
+  }
+})
+
+it('only a chore left (a restart), a session gone, a question the user asked and got answered: never « needs you »', async () => {
+  const kept = view.asks
+  const back = (id: string, title: string, session: string, report: string, o: object = {}) =>
+    ({ ...view.asks[1], id, title, text: title, stale: false, dispatches: [{ session, at: NOW - 3600_000, outcome: 'question' as const, report }], ...o })
+  view.asks = [
+    back('c1', 'Speed up the cart', 'aa', 'Merged; restart the server to turn it on.'),
+    back('c2', 'Choose the photo', 'gone', 'Two photos are ready: which one?'),
+    back('c3', 'Why videos stall', 'aa', 'The phone blocks autoplay; check a clip on your phone.', { kind: 'question' }),
+  ]
+  try {
+    await show([{ id: 'aa', status: 'idle' }])
+    expect(host.querySelector('.rc-waits')).toBeNull()
+    expect(rows().map((r) => r.querySelector('.rc-line')!.getAttribute('aria-label'))).toEqual(['Speed up the cart · to check', 'Choose the photo · paused · 2d', 'Why videos stall · answered'])
   } finally {
     view.asks = kept
   }
@@ -181,14 +199,15 @@ it('nothing is ever cut from the list: 40 bands, then the earlier ones on a tap'
 
 it('what waits on the user is never behind « earlier », nor a request just asked behind them: the page counts the rows after', async () => {
   const day = 86400_000
-  // 41 requests that came back with a question, their sessions gone since: one more than a page.
-  const waiting = Array.from({ length: 41 }, (_, i) => ({ ...view.asks[1], id: `w${i}`, text: `Question ${i}`, at: NOW - (i + 1) * day, dispatches: [{ session: `gone${i}`, at: NOW - (i + 1) * day, outcome: 'question' as const, report: 'Blue or green?' }] }))
+  // 41 requests that came back with a question, their sessions at rest since: one more than a page.
+  const waiting = Array.from({ length: 41 }, (_, i) => ({ ...view.asks[1], id: `w${i}`, text: `Question ${i}`, at: NOW - (i + 1) * day, dispatches: [{ session: `rest${i}`, at: NOW - (i + 1) * day, outcome: 'question' as const, report: 'Blue or green?' }] }))
+  const resting = waiting.map((_, i) => ({ id: `rest${i}`, status: 'idle' }))
   const fresh = { ...view.asks[0], id: 'f1', text: 'Add a price filter', at: NOW - 30_000, more: [] }
   const older = Array.from({ length: 45 }, (_, i) => ({ ...view.asks[2], id: `o${i}`, text: `Thing ${i}`, at: NOW - (i + 1) * 3600_000 }))
   const kept = view.asks
   try {
     view.asks = [...waiting, fresh]
-    await show([])
+    await show(resting)
     expect(titles()).toEqual([...waiting.map((a) => a.text), 'Add a price filter'])
     expect(host.querySelectorAll('.rc-waits')).toHaveLength(41)
     expect(rows()[41].classList.contains('c-queued')).toBe(true)
@@ -199,7 +218,7 @@ it('what waits on the user is never behind « earlier », nor a request just ask
     // With 46 other requests under them: the 41 that wait, a page of 40 others (the fresh one first), « earlier » for
     // the 6 left: it never counts a row that waits.
     view.asks = [...older, ...waiting, fresh]
-    await show([])
+    await show(resting)
     expect(rows()).toHaveLength(41 + 40 + 1)
     expect(titles().slice(0, 41)).toEqual(waiting.map((a) => a.text))
     expect(titles().slice(41, 44)).toEqual(['Add a price filter', 'Thing 0', 'Thing 1'])
@@ -248,7 +267,7 @@ it('the reading of a request\'s state is the shared one (shared/request-chip.ts)
   expect(stateIn).toBe(shared.stateIn)
   expect(waitingCount).toBe(shared.waitingCount)
   // The page's own rows fit it: r9 waits on the user (its question), nothing else does.
-  expect(waitingCount(view.asks, [{ id: '0a1b2c3d4e5f6789', status: 'working' }])).toBe(1)
+  expect(waitingCount(view.asks, [{ id: '0a1b2c3d4e5f6789', status: 'working' }, { id: 'aa', status: 'idle' }])).toBe(1)
 })
 
 it('the order and the bar come from facts', () => {
@@ -258,12 +277,12 @@ it('the order and the bar come from facts', () => {
   expect(col.map((x) => x.a.id)).toEqual(['old-running', 'new', 'idle'])
   // No bar for the two states said in words: what waits on the user, and what is paused (never the quarter bar of
   // work just sent).
-  expect(['queued', 'paused', 'blocked', 'running', 'check', 'needs', 'done', 'dropped'].map((c) => stageOf(c as never))).toEqual([0, null, 1, 2, 3, null, 4, 0])
+  expect(['queued', 'paused', 'blocked', 'running', 'check', 'needs', 'answered', 'done', 'dropped'].map((c) => stageOf(c as never))).toEqual([0, null, 1, 2, 3, null, 4, 4, 0])
 })
 
 it('what runs on top, then what waits on the user, then every other request, the newest first', () => {
   const ask = (id: string, at: number, patch: object = {}) => ({ ...view.asks[3], id, at, dispatches: [{ session: id, at }], ...patch }) as never
-  const question = (id: string, at: number) => ask(id, at, { dispatches: [{ session: id, at, outcome: 'question' }] })
+  const question = (id: string, at: number) => ask(id, at, { dispatches: [{ session: id, at, outcome: 'question', report: 'Blue or green?' }] })
   const asks = [
     ask('newest-queued', 90, { dispatches: [] }),
     ask('done', 80, { status: 'done' }),
@@ -275,7 +294,7 @@ it('what runs on top, then what waits on the user, then every other request, the
     ask('running-new', 50),
     ask('check', 30),
   ]
-  const sessions = [{ id: 'running-old', status: 'working' as const }, { id: 'running-new', status: 'working' as const }, { id: 'asking', status: 'needs_user' as const }, { id: 'check', status: 'idle' as const }, { id: 'paused', status: 'idle' as const }, { id: 'done', status: 'idle' as const }]
+  const sessions = [{ id: 'running-old', status: 'working' as const }, { id: 'running-new', status: 'working' as const }, { id: 'asking', status: 'needs_user' as const }, { id: 'check', status: 'idle' as const }, { id: 'paused', status: 'idle' as const }, { id: 'done', status: 'idle' as const }, { id: 'old-question', status: 'idle' as const }, { id: 'new-question', status: 'idle' as const }]
   expect(columnOf(asks, stateIn(asks, sessions)).map((x) => `${x.a.id}:${x.chip}`)).toEqual([
     'running-new:running', 'running-old:running',
     'new-question:needs', 'asking:needs', 'old-question:needs',
@@ -301,10 +320,13 @@ it('a request on a session that is gone or resting is never « in progress »', 
   expect(chipOf(ask({ stale: true }), 'done')).toBe('paused')
   expect(chipOf(ask({ dispatches: [{ session: 'x', at: 0, outcome: 'failed' }] }), 'done')).toBe('blocked')
   expect(chipOf(ask({ stale: true, dispatches: [{ session: 'x', at: 0, outcome: 'failed' }] }), 'done')).toBe('paused')
-  // What is left is the user's: it reads « needs you », however old, its session gone or not; never once it works again.
-  expect(chipOf(ask({ dispatches: [{ session: 'x', at: 0, outcome: 'question' }] }), 'gone')).toBe('needs')
-  expect(chipOf(ask({ stale: true, dispatches: [{ session: 'x', at: 0, outcome: 'question' }] }), 'idle')).toBe('needs')
-  expect(chipOf(ask({ dispatches: [{ session: 'x', at: 0, outcome: 'question' }] }), 'working')).toBe('running')
+  // A real decision left to the user reads « needs you », however old, while its session exists; never once it works
+  // again, nor once its session is gone (nobody left to take the answer), nor for a chore (a restart).
+  const choice = (o: object = {}) => ask({ dispatches: [{ session: 'x', at: 0, outcome: 'question', report: 'Blue or green?' }], ...o })
+  expect(chipOf(choice(), 'gone')).toBe('paused')
+  expect(chipOf(choice({ stale: true }), 'idle')).toBe('needs')
+  expect(chipOf(choice(), 'working')).toBe('running')
+  expect(chipOf(ask({ dispatches: [{ session: 'x', at: 0, outcome: 'question', report: 'Merged; restart the server to turn it on.' }] }), 'idle')).toBe('check')
   expect(chipOf(ask({}), 'needs_user')).toBe('needs')
   expect(chipOf(ask({ dispatches: [] }))).toBe('queued')
 })
@@ -338,7 +360,7 @@ describe('a repo page groups requests under their sessions', () => {
     expect(g.at(-1)!.rows.map((x) => x.a.id)).toEqual(['d'])
   })
   it('inside a group: what runs, then what waits on the user, then the newest', () => {
-    const sent = (at: number, outcome?: 'question' | 'done') => [{ session: 's1', at, ...(outcome ? { outcome } : {}) }]
+    const sent = (at: number, outcome?: 'question' | 'done') => [{ session: 's1', at, ...(outcome ? { outcome } : {}), ...(outcome === 'question' ? { report: 'Blue or green?' } : {}) }]
     const asks = [
       r('newest', { at: NOW - 10, dispatches: sent(NOW - 3 * 3600_000, 'done') }),
       r('question', { at: NOW - 5 * 86400_000, dispatches: sent(NOW - 5 * 86400_000, 'question') }),
@@ -353,7 +375,7 @@ describe('a repo page groups requests under their sessions', () => {
     const asks = [
       r('stalled', { title: 'Tidy the settings', at: NOW - 4 * 86400_000, dispatches: [{ session: 's1', at: NOW - 4 * 86400_000, outcome: 'done' }], progressAt: NOW - 2 * 86400_000, stale: true }),
       r('back', { title: 'Draw the logo', at: NOW - 3600_000, dispatches: [{ session: 's1', at: NOW - 3600_000, outcome: 'done' }] }),
-      r('asks', { title: 'Pick a colour', at: NOW - 9 * 86400_000, dispatches: [{ session: 's1', at: NOW - 9 * 86400_000, outcome: 'question' }], stale: true }),
+      r('asks', { title: 'Pick a colour', at: NOW - 9 * 86400_000, dispatches: [{ session: 's1', at: NOW - 9 * 86400_000, outcome: 'question', report: 'Blue or green?' }], stale: true }),
     ]
     const groups = groupsOf(asks, [s('s1', NOW)])
     await act(async () => root.render(<Ctx.Provider value={ctxOf([]) as never}><RequestGroups groups={groups} /></Ctx.Provider>))

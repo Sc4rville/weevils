@@ -21,7 +21,7 @@ export default defineMessages({
     sure: 'vraiment ?',
     reopen: '↺ rouvrir',
     close: 'refermer',
-    chip: (k: string) => ({ queued: 'pas commencée', running: 'en cours', blocked: 'bloquée', needs: 't’attend', check: 'à vérifier', paused: 'en pause', done: 'faite', dropped: 'abandonnée' })[k] ?? k,
+    chip: (k: string) => ({ queued: 'pas commencée', running: 'en cours', blocked: 'bloquée', needs: 't’attend', answered: 'répondu', check: 'à vérifier', paused: 'en pause', done: 'faite', dropped: 'abandonnée' })[k] ?? k,
     /** Le commit qui montre la demande faite. */
     commit: (id: string) => `commit ${id}`,
     earlier: (n: number) => `plus anciennes · ${n}`,
@@ -48,7 +48,7 @@ export default defineMessages({
     sure: 'really?',
     reopen: '↺ reopen',
     close: 'close',
-    chip: (k: string) => ({ queued: 'not started', running: 'in progress', blocked: 'stuck', needs: 'needs you', check: 'to check', paused: 'paused', done: 'done', dropped: 'dropped' })[k] ?? k,
+    chip: (k: string) => ({ queued: 'not started', running: 'in progress', blocked: 'stuck', needs: 'needs you', answered: 'answered', check: 'to check', paused: 'paused', done: 'done', dropped: 'dropped' })[k] ?? k,
     commit: (id: string) => `commit ${id}`,
     earlier: (n: number) => `earlier · ${n}`,
     notSent: 'not sent yet',

@@ -499,7 +499,9 @@ export class Weevils {
       detail: (id) => this.detailAny(id),
       turnRunning: (id) => id === this.orchestratorId && (this.turnStarting || this.bossWorking('claude') || !!this.paneFor(id)),
       journal: () => { const j = this.bossTurns?.journal; if (!j) return []; j.sync(); return j.entries() },
-      lang: () => lang(),
+      // The person's app language: the requests page is theirs to read (titles, reports), not the installation's.
+      lang: () => readerLang(),
+      baseLang: () => installationLang(),
       user: () => user(),
       memory: () => this.memory?.asText(60) ?? '',
       requiresVerification: () => BOSS_TURNS,

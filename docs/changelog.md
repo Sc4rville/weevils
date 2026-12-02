@@ -2,6 +2,22 @@
 
 A short summary of what changed after the first working version.
 
+## 2026-12-02
+
+### « needs you » on a request only for a real decision
+- The requests page said « needs you » on nearly every request: the ledger's judge called « question » anything left
+  to the person (a restart, a sign-in, a try on a phone), and that word stayed, however old, even once its session was
+  gone. Now the row reads it only when a session waits on the person right now for that very brief, or when the report
+  leaves them a real decision of their own (money, publishing, deleting, a choice between options, keeping or undoing
+  what was done in their name), read on its words alone, while the session that asked still exists. On the live
+  ledger: 23 rows down to 3.
+- A question the person asked, once it came back, reads « answered »; a request done with only a chore left keeps the
+  bar of work that came back; a real decision whose session is gone rests (« paused »). The side bar's count follows
+  the same rule.
+- The judge itself is told the same: a chore left is « done », a technical choice is not the person's question.
+- Request titles, reports and new requests are written in the language the person's app shows, not the
+  installation's; titles written in another language are written again, twenty every 30 s.
+
 ## 2026-12-01
 
 ### Paste one line, land on « Welcome to weevils »

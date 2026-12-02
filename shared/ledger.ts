@@ -42,6 +42,8 @@ export interface Ask {
   text: string
   /** The request as a short title (2 to 5 words), for lists; older requests get theirs later (boss-ledger titleAsks). */
   title?: string
+  /** The language its title is written in; none: the installation's (titles made before 2026-12-02). */
+  titleLang?: string
   /** The user's exact words. */
   quote: string
   /** The message it came from: a journal id (weevils recall) or a capture id. */

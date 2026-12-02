@@ -93,10 +93,12 @@
   color: var(--ink);
 }
 
-/* Finished or dropped: still there, quieter. */
+/* Finished, answered or dropped: still there, quieter. */
 .rc-row.c-done .rc-title,
+.rc-row.c-answered .rc-title,
 .rc-row.c-dropped .rc-title,
 .rc-row.c-done .rc-bar,
+.rc-row.c-answered .rc-bar,
 .rc-row.c-dropped .rc-bar,
 .rc-more .rc-title {
   opacity: 0.5;

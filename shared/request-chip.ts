@@ -4,14 +4,17 @@
 
 import type { SessionStatus } from './api.ts'
 import type { AskStatus, Outcome } from './ledger.ts'
+import { decisionLeft } from './run-line.ts'
 
-export type Chip = 'queued' | 'running' | 'blocked' | 'needs' | 'check' | 'paused' | 'done' | 'dropped'
+export type Chip = 'queued' | 'running' | 'blocked' | 'needs' | 'answered' | 'check' | 'paused' | 'done' | 'dropped'
 
 /** What the rule reads of a request: a row of the ledger's view fits, and so does the server's own ask (which has no
  *  `stale` of its own: staleness never decides « needs you », read before it). */
 export interface ChipAsk {
   status: AskStatus
-  dispatches: readonly { session: string; at: number; outcome?: Outcome }[]
+  /** 'question': the person asked something (« why… », « how… »), rather than for work. */
+  kind?: 'task' | 'question'
+  dispatches: readonly { session: string; at: number; outcome?: Outcome; report?: string }[]
   stale?: boolean
 }
 
@@ -29,6 +32,12 @@ export type ChipState = SessionStatus | 'gone' | undefined
  * The one word that says where a request stands, read from the real session it was sent to (never from the ledger's
  * « dispatched » alone: a session gone for days is not running). `session`: its state, 'gone' when it no longer
  * exists, undefined when nothing was sent.
+ *
+ * « needs you » is strict (2026-12-02: nearly every row said it, for restarts, sign-ins, tries and questions the person
+ * had asked themselves): only a session that waits on the person right now for this very brief (stateIn), or a report
+ * that leaves them a real decision of their own, still open (decisionLeft: money, publishing, deleting, a choice, keep
+ * or undo), while the session that asked still exists. Everything else reads a neutral word: a question the person
+ * asked that came back is « answered »; a session's part done with only a chore left for them is « to check ».
  */
 export function chipOf(a: ChipAsk, session?: SessionStatus | 'gone'): Chip {
   if (a.status === 'done') return 'done'
@@ -36,8 +45,10 @@ export function chipOf(a: ChipAsk, session?: SessionStatus | 'gone'): Chip {
   const d = a.dispatches.at(-1)
   if (!d) return 'queued'
   if (session === 'working') return 'running'
-  // What is left is the user's (an answer, a restart, a merge): it waits on them however long ago, session gone or not.
-  if (session === 'needs_user' || d.outcome === 'question') return 'needs'
+  if (session === 'needs_user') return 'needs'
+  // Nobody is left to take the answer once the session is gone: the request rests, its report still says what was asked.
+  if (d.outcome === 'question' && session !== 'gone' && decisionLeft(d.report)) return 'needs'
+  if (a.kind === 'question' && (d.outcome === 'done' || d.outcome === 'question')) return 'answered'
   // Its session finished long ago, or no longer exists, and nobody closed it: nothing is happening, said plainly
   // (a failure days old included: it opens with the report).
   if (a.stale || session === 'gone') return 'paused'
@@ -51,7 +62,8 @@ const SAME_BRIEF_MS = 2 * 60_000
 /**
  * The state of the session a request was last sent to, as the list reads it. A working session works on what it was
  * sent last (the latest brief, or anything sent since its current turn began): an older request on that same session
- * is not « running » any more, its turn ended, so it reads as a session at rest (it came back, to check).
+ * is not « running » any more, its turn ended, so it reads as a session at rest (it came back, to check). A session
+ * that waits on the person waits for its latest brief too: an older request on it does not read « needs you ».
  */
 export function stateIn(asks: readonly ChipAsk[], sessions: readonly ChipSession[]): (a: ChipAsk) => ChipState {
   const byId = new Map(sessions.map((x) => [x.id, x]))
@@ -65,9 +77,10 @@ export function stateIn(asks: readonly ChipAsk[], sessions: readonly ChipSession
     if (!d) return undefined
     const s = byId.get(d.session)
     if (!s) return 'gone'
-    if (s.status !== 'working') return s.status
-    const current = d.at >= (latest.get(d.session) ?? 0) - SAME_BRIEF_MS || (!!s.workStartedAt && d.at >= s.workStartedAt - 60_000)
-    return current ? 'working' : 'idle'
+    if (s.status !== 'working' && s.status !== 'needs_user') return s.status
+    // A session that works, or waits on the person, does so for its latest brief: an older request it was sent rests.
+    const current = d.at >= (latest.get(d.session) ?? 0) - SAME_BRIEF_MS || (s.status === 'working' && !!s.workStartedAt && d.at >= s.workStartedAt - 60_000)
+    return current ? s.status : 'idle'
   }
 }
 

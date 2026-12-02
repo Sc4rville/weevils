@@ -80,7 +80,8 @@ it('counts the open requests that need the person, read against the sessions of 
   // s1 waits on a permission, s2 is at work; « gone » was sent to a session that no longer exists.
   add(transcript({ id: 's1' }))
   add(transcript({ id: 's2', phase: 'working' }))
-  w.panes = [pane('s1'), pane('s2')]
+  add(transcript({ id: 's3' }))
+  w.panes = [pane('s1'), pane('s2'), pane('s3')]
   w.hooks.set('s1', { event: 'SessionStart', at: NOW - MIN, pid: ALIVE })
   w.hook({ session_id: 's1', hook_event_name: 'Notification', message: 'Claude needs your permission to use Bash' })
 
@@ -95,6 +96,12 @@ it('counts the open requests that need the person, read against the sessions of 
   const lost = l.add('Choose the photo for the home page')
   l.link(lost.id, 'gone')
   lost.dispatches[0].outcome = 'question'
+  lost.dispatches[0].report = 'Two photos are ready: pick the one for the home page.'
+  // A real choice on a session at rest: it waits on the person.
+  const choice = l.add('Pick the logo')
+  l.link(choice.id, 's3')
+  choice.dispatches[0].outcome = 'question'
+  choice.dispatches[0].report = 'Two logos are ready: which one should the shop use?'
   l.add('Write the welcome page')
   const closed = l.add('Rename the shop')
   l.link(closed.id, 'gone')
@@ -105,14 +112,16 @@ it('counts the open requests that need the person, read against the sessions of 
   const snap = w.snapshot()
   expect(snap.sessions.find((s) => s.id === 's1')?.status).toBe('needs_user')
   expect(snap.sessions.find((s) => s.id === 's2')?.status).toBe('working')
-  expect(snap).toMatchObject({ asksOpen: 5, asksWaiting: 3 })
+  expect(snap.sessions.some((s) => s.id === 's3')).toBe(true)
+  // Not the photo: its session is gone, nobody is left to take the answer.
+  expect(snap).toMatchObject({ asksOpen: 6, asksWaiting: 3 })
   // The same rows the requests list marks « needs you », with the snapshot's own sessions.
   const rows = l.view().asks
   const state = stateIn(rows, snap.sessions)
-  expect(rows.filter((a) => chipOf(a, state(a)) === 'needs').map((a) => a.text).sort()).toEqual(['Choose the photo for the home page', 'Confirm the delivery date', 'Pick a colour for the shop'])
+  expect(rows.filter((a) => chipOf(a, state(a)) === 'needs').map((a) => a.text).sort()).toEqual(['Confirm the delivery date', 'Pick a colour for the shop', 'Pick the logo'])
 
   // Answered: the request closes, the next snapshot counts one fewer.
   l.setStatus(waits.id, 'done', 'user')
   w.bump()
-  expect(w.snapshot()).toMatchObject({ asksOpen: 4, asksWaiting: 2 })
+  expect(w.snapshot()).toMatchObject({ asksOpen: 5, asksWaiting: 2 })
 })

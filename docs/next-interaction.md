@@ -149,7 +149,13 @@ once, and the code follows. Behaviour is never flipped back and forth.
   state; nothing is folded away (2026-11-26: until then a request that needed you sank under every newer one). Two
   states are said in words in place of the bar (2026-11-26): a request that waits on you says « needs you », and one
   where nothing moves any more (no progress for a day, or its session is gone) says « paused » and for how long
-  (« paused · 1d »), quieter. No other status word. What runs and what needs you is always drawn: the list pages
+  (« paused · 1d »), quieter. « needs you » is strict (2026-12-02, `shared/request-chip.ts`): only a session waiting
+  on you right now for that very brief, or a report that leaves you a real decision of your own while its session
+  still exists (money, publishing, deleting, a choice between options, keeping or undoing what was done in your name;
+  `decisionLeft` in `shared/run-line.ts`, read on the words, no model). A restart, a sign-in, a try on your phone, a
+  technical step or a question already overtaken keeps the bar of work that came back; a question you asked yourself,
+  once it came back, reads « answered » with a full bar, quieter. Titles are written in the language the app shows
+  (titles in another language are written again, twenty a tick). What runs and what needs you is always drawn: the list pages
   only the rows after them (« earlier · N » counts those alone), so a request just asked is never hidden behind the
   ones that wait.
   A tap opens a request in place (the whole sentence, your words, where it went, what came back, done / drop). No

@@ -4,7 +4,10 @@ import { chipOf, stateIn, waitingCount, type ChipAsk } from './request-chip.ts'
 const NOW = 1_800_000_000_000
 const MIN = 60_000
 const ask = (o: Partial<ChipAsk> = {}): ChipAsk => ({ status: 'dispatched', dispatches: [], ...o })
-const sent = (session: string, at = NOW - 5 * MIN, outcome?: 'done' | 'question' | 'failed' | 'progress') => [{ session, at, ...(outcome ? { outcome } : {}) }]
+const ASKS_THEM = 'Two logos are ready: which one should the shop use, the round or the square one?'
+/** A dispatch; a 'question' outcome comes with a report that leaves the person a real choice unless one is given. */
+const sent = (session: string, at = NOW - 5 * MIN, outcome?: 'done' | 'question' | 'failed' | 'progress', report?: string) =>
+  [{ session, at, ...(outcome ? { outcome } : {}), ...(outcome === 'question' || report ? { report: report ?? ASKS_THEM } : {}) }]
 
 describe('waitingCount: the requests that wait on the person', () => {
   it('counts a request whose session waits for an answer, and one that came back with a question', () => {
@@ -15,8 +18,10 @@ describe('waitingCount: the requests that wait on the person', () => {
     expect(waitingCount(asks, [{ id: 'asks', status: 'needs_user' }, { id: 'rests', status: 'idle' }])).toBe(2)
   })
 
-  it('a question still waits when its session is gone, however old', () => {
-    expect(waitingCount([ask({ dispatches: sent('gone', NOW - 9 * 86_400_000, 'question'), stale: true })], [])).toBe(1)
+  it('a question whose session is gone waits on nobody: the request rests', () => {
+    const lost = ask({ dispatches: sent('gone', NOW - 9 * 86_400_000, 'question'), stale: true })
+    expect(waitingCount([lost], [])).toBe(0)
+    expect(chipOf(lost, 'gone')).toBe('paused')
   })
 
   it('leaves out what is closed, what runs, and what waits on nobody', () => {
@@ -68,5 +73,57 @@ describe('the server\'s own ask fits the rule', () => {
     const own = { id: 'r1', text: 'Pick a colour', quote: 'which colour', src: 'm1', from: 'user', at: NOW, kind: 'task' as const, status: 'dispatched' as const, dispatches: [{ session: 'aa', label: 'shop-app · claude · Colours', at: NOW, outcome: 'question' as const, report: 'Blue or green?' }], progressAt: NOW }
     expect(chipOf(own, 'idle')).toBe('needs')
     expect(waitingCount([own], [{ id: 'aa', status: 'idle' }])).toBe(1)
+  })
+})
+
+describe('« needs you » only for a real decision of the person\'s own, still open', () => {
+  const back = (report: string, o: Partial<ChipAsk> = {}) => ask({ dispatches: sent('s', NOW - 5 * MIN, 'question', report), ...o })
+  const word = (a: ChipAsk, state: Parameters<typeof chipOf>[1] = 'idle') => chipOf(a, state)
+
+  it('a choice, money, publishing, deleting, or keeping or undoing what was done in their name: it waits on them', () => {
+    for (const r of [
+      'The question blocks are gone, but the label stays inside replies. Do you want it hidden there too?',
+      'A landing commit changed the public site before you validated it. Say whether to keep or revert it.',
+      'The session archived nine repos without your yes. Confirm the archives, or ask for them reversed.',
+      'The bigger plan costs $20 a month: upgrade or stay on the free one?',
+      'The package is ready; publish it to npm now, or wait for the review?',
+    ]) expect(word(back(r)), r).toBe('needs')
+  })
+
+  it('a chore, a sign-in, a try, a technical step, an offer, a settled question: no, the request reads « to check »', () => {
+    for (const r of [
+      'Merged and tested; restart the weevils server to turn it on.',
+      'Sessions are live; the stop for side talks needs your weevils restart.',
+      'Fixed on main, full test suite passes. You must restart weevils on the server and test on a real Mac.',
+      'Package built; publishing needs your npm login.',
+      'Clips now play inside the phone. Check the clip on your iPhone.',
+      'Waiting for your go to merge the branch.',
+      'Superseded by your later request; confirm whether you still want the old model or the new one.',
+      'Nine useless \'?\' cleared; new rule on main; no real questions remain.',
+      '',
+    ]) expect(word(back(r)), r).toBe('check')
+    // A question on record with no report at all: nothing says what to decide.
+    expect(word(ask({ dispatches: [{ session: 's', at: NOW - 5 * MIN, outcome: 'question' }] }))).toBe('check')
+  })
+
+  it('a real decision on a session that is gone waits on nobody: it rests, quietly', () => {
+    expect(word(back('Say whether to keep or revert it.'), 'gone')).toBe('paused')
+  })
+
+  it('a question the person asked, once answered, reads « answered », even when its session is gone', () => {
+    const why = (outcome: 'done' | 'question' | 'progress', report = 'Videos did not play because the phone blocks autoplay.') => ask({ kind: 'question', dispatches: sent('s', NOW - 5 * MIN, outcome, report) })
+    expect(word(why('done'))).toBe('answered')
+    expect(word(why('question', 'Clips now play inside the phone; check one on your iPhone.'), 'gone')).toBe('answered')
+    // Nothing came back yet: not answered.
+    expect(word(why('progress'))).toBe('check')
+    // Its answer leaves them a real choice: that still waits on them.
+    expect(word(why('question', 'Autoplay is blocked: pick whether clips start muted or wait for a tap.'))).toBe('needs')
+  })
+
+  it('a session that waits on the person does so for its latest brief only: an older request on it rests', () => {
+    const older = ask({ dispatches: sent('s', NOW - 5 * 3_600_000, 'done') })
+    const latest = ask({ dispatches: sent('s', NOW - 10 * MIN) })
+    const state = stateIn([older, latest], [{ id: 's', status: 'needs_user' }])
+    expect([older, latest].map((a) => chipOf(a, state(a)))).toEqual(['check', 'needs'])
   })
 })

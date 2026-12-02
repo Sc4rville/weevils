@@ -70,8 +70,11 @@ export interface LedgerHost {
   turnRunning(id: string): boolean
   /** The weevboss log (for search and the backfill). */
   journal(): Entry[]
-  /** The language generated text is written in (the app's locale). */
+  /** The language generated text is written in (the app's locale: the one the person reads it in). */
   lang(): string
+  /** The language titles made before they carried their own were written in (the installation's); none: lang(). A
+   *  title in another language than lang() is written again (titleAsks). */
+  baseLang?(): string
   user(): string
   /** What weevils remembers about the user (to name their goals on the first run). */
   memory?(): string
@@ -941,7 +944,7 @@ ${blocks.join('\n\n')}`
         const a: Ask = {
           id: this.nextAsk(),
           text: clip(oneLine(q.text), 400),
-          ...(askTitle(q.title) ? { title: askTitle(q.title) } : {}),
+          ...(askTitle(q.title) ? { title: askTitle(q.title), titleLang: this.host.lang() } : {}),
           quote,
           src: m.src,
           from: m.from,
@@ -1114,11 +1117,11 @@ ${blocks.join('\n\n')}`
       }
       const user = this.host.user()
       const prompt = `Each numbered item is a request ${user} made, sent by their assistant weevboss to a coding session, then what the session said since, its state, and where to look for the commits that landed since. For each, decide:
-- "outcome": "done" (the request is fully completed), "question" (what is left is on ${user}: an answer, a choice, an approval, or something only they can do, such as a restart, a merge, a login or a try on their own device), "failed" (the session says it could not do it, gave up or is blocked), "progress" (only part of it is done, more work is announced, or nothing shows it yet).
+- "outcome": "done" (the request is fully completed, even when only a chore is left for ${user}: a restart, a sign-in, a try on their own device, a look at the result), "question" (only a real decision of ${user}'s own, still open: spending money, publishing outside, deleting for good, a taste or product choice between options, keeping or undoing what was done in their name, or a direct question to them nobody answered since; never a technical choice the session can settle, an offer, or a question a later request already answers), "failed" (the session says it could not do it, gave up or is blocked), "progress" (only part of it is done, more work is announced, or nothing shows it yet).
 - "commit": a session often ships several requests in a few commits, and its last words are about something else. So read the commits of the item's folder: when one of them, landed after the item was sent, shows by its message, its files or its changed lines that this very request was done (not merely the same screen or area, and never the opposite change), give its id; else "". Never an id that is not listed.
 - The commit is the evidence, not the report: the expected report is only what the session was asked to say back. A screenshot, a clip or a confirmation that never came does not keep a request open when a commit shows the work itself done; then the outcome is "done". A request the commits later undid, or that contradicts a newer one, is "question": ${user} must say which they want.
 - Silence is not failure: a session that says nothing of the request, with no commit for it, is "progress".
-- "report": one plain sentence in ${langName(this.host.lang())}, at most 25 words, saying what came back (the result, a link, a number, the question, what ${user} must do). No session ids, no commit ids.
+- "report": one plain sentence in ${langName(this.host.lang())}, at most 25 words, saying what came back (the result, a link, a number, the decision left to ${user} as a question, what ${user} must do). No session ids, no commit ids.
 Answer for every item with its number "n".
 
 ${items.map(({ a, d, s }, i) => `${i + 1}. Request: ${a.text}${d.expect ? `\nExpected report: ${d.expect}` : ''}\nSession: ${this.label(s)} · state ${s.status}${s.interrupted ? ` (cut: ${s.interrupted.reason})` : ''}\nIt said: ${texts[i] || '(nothing readable)'}\n${commitLine(items[i], i)}`).join('\n\n')}${commitBlock ? `\n\nCommits that landed where the work ships, newest first (id · time · branch · message):\n\n${commitBlock}` : ''}`
@@ -1238,16 +1241,21 @@ ${clip(said, 9000)}`
   }
 
   private titlesFailedAt = 0
-  /** Requests recorded before they had a short title (or whose model gave none): titled in one call, the live ones
-   *  first, while nothing else is read. A failure waits an hour. */
+  /** Requests recorded before they had a short title (or whose model gave none), and titles written in another
+   *  language than the one the person reads (2026-12-02: a French app listed English titles): titled in one call of
+   *  twenty, the untitled first, then the live ones, the newest first, while nothing else is read (one call per tick
+   *  of the ledger, so a whole ledger is retitled once, in a few minutes). A failure waits an hour. */
   async titleAsks(): Promise<number> {
     if (this.busy || this.now() - this.titlesFailedAt < 60 * 60_000) return 0
     const live = (a: Ask) => a.status === 'open' || a.status === 'dispatched'
-    const todo = this.s.asks.filter((a) => !a.title).sort((a, b) => Number(live(b)) - Number(live(a)) || b.at - a.at).slice(0, 20)
+    const want = this.host.lang()
+    const base = this.host.baseLang?.() ?? want
+    const todo = this.s.asks.filter((a) => !a.title || (a.titleLang ?? base) !== want)
+      .sort((a, b) => Number(!b.title) - Number(!a.title) || Number(live(b)) - Number(live(a)) || b.at - a.at).slice(0, 20)
     if (!todo.length) return 0
     this.busy = true
     try {
-      const lang = langName(this.host.lang())
+      const lang = langName(want)
       const prompt = `Give each request below a short title in ${lang}: 2 to 5 words naming the thing, like a heading ("Onboarding via weevboss", "For you feed overhaul"); never a cut sentence, no final punctuation. Answer with "items": [{ "id", "title" }] for every id.
 
 ${todo.map((a) => `- ${a.id}: ${clip(a.text, 300)}`).join('\n')}`
@@ -1257,7 +1265,7 @@ ${todo.map((a) => `- ${a.id}: ${clip(a.text, 300)}`).join('\n')}`
       for (const it of got.items ?? []) {
         const a = todo.find((x) => x.id === it?.id)
         const title = askTitle(it?.title)
-        if (a && title) { a.title = title; n++ }
+        if (a && title) { a.title = title; a.titleLang = want; n++ }
       }
       if (n) this.save()
       return n

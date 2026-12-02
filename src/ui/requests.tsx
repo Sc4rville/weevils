@@ -2,7 +2,7 @@
 //
 // One column, the same everywhere (a repo's page, the page of all requests): one band per request, like the automation
 // rows. A band is a short title, a small star before it while its session works, and a small bar that says how far it
-// is; a request that waits on the user (an answer, a restart, a merge) says so in words instead, never a part-filled
+// is; a request that waits on the user (a real decision of theirs, shared/request-chip.ts) says so in words instead, never a part-filled
 // bar, and so does one where nothing moves any more: « paused » and for how long, quieter. What runs now sits on top,
 // then what waits on the user, then every other request ever asked, the newest first, whatever its state: nothing is
 // folded away or dropped from the list. A tap opens a request in place: the whole sentence, the user's exact words,
@@ -114,12 +114,12 @@ export function AskDetail({ a, onAction }: { a: Row; onAction: (action: 'done' |
 }
 
 /** How far a request is, from facts only (never a guessed percent): 0 not started · 1 sent, nothing moving · 2 being
- *  worked on · 3 it came back, to check · 4 done. Two states have no bar, `null`, and say it in words instead: a
+ *  worked on · 3 it came back, to check · 4 done (or, for a question the user asked, answered). Two states have no bar, `null`, and say it in words instead: a
  *  request that waits on the user, and a paused one (nothing moved for a day, or its session is gone), which a
  *  quarter bar would show as work just sent. Exported for tests. */
 export function stageOf(chip: Chip): 0 | 1 | 2 | 3 | 4 | null {
   if (chip === 'needs' || chip === 'paused') return null
-  if (chip === 'done') return 4
+  if (chip === 'done' || chip === 'answered') return 4
   if (chip === 'check') return 3
   if (chip === 'running') return 2
   return chip === 'queued' || chip === 'dropped' ? 0 : 1
@@ -313,7 +313,7 @@ export function RequestGroups({ groups, onChanged, fill }: { groups: Group[]; on
     count++
     // A session keeps its open requests in view and its last FOLD_AFTER finished ones; the older finished ones fold
     // behind one quiet line, so a long-lived session never pushes the others off the screen.
-    const closed = g.rows.filter((r) => r.chip === 'done' || r.chip === 'dropped')
+    const closed = g.rows.filter((r) => r.chip === 'done' || r.chip === 'answered' || r.chip === 'dropped')
     const folded = unfolded.has(g.key) ? [] : closed.slice(FOLD_AFTER)
     const rows = g.rows.filter((r) => !folded.includes(r))
     for (const { a, chip } of rows) {

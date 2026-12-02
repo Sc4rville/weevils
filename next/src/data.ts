@@ -1,6 +1,7 @@
 // weevils next — the data: only weevilsd's API (/api), like the main app. Nothing faked.
 import { useFollowFetch } from '../../src/ui/newest.ts'
 import { forgetThreads } from '../../src/ui/thread-keep.ts'
+import { noteOwnHosts } from '../../src/ui/own-hosts.ts'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Message, SessionDetail, Snapshot } from '../../shared/api.ts'
 
@@ -48,7 +49,7 @@ export function useSnapshot(enabled: boolean): { snap: Snapshot | null; reload: 
     if (busy.current) return void (again.current = true)
     busy.current = true
     call<Snapshot>('GET', '/api/snapshot')
-      .then((s) => { have.current = s.version; setSnap(s) })
+      .then((s) => { have.current = s.version; noteOwnHosts(s.config); setSnap(s) })
       .catch(() => {})
       .finally(() => {
         busy.current = false

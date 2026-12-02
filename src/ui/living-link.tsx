@@ -15,6 +15,7 @@ import { startTour } from './tour-bus'
 import { TRIES, type Try } from '../../shared/setup'
 import { readCopyLink } from '../../shared/key-sources'
 import { copyText } from './copy'
+import { ownHosts } from './own-hosts'
 
 // The colours of each kind in each theme (shared/link-colors.ts), once per document.
 if (typeof document !== 'undefined' && !document.getElementById('lk-colors')) {
@@ -25,7 +26,7 @@ if (typeof document !== 'undefined' && !document.getElementById('lk-colors')) {
 }
 
 /** A page link written in a message or a post, if it is one of this weevils' pages. */
-export const livingLink = (href: string) => (typeof location === 'undefined' ? pageLink(href) : pageLink(href, [location.host]))
+export const livingLink = (href: string) => pageLink(href, ownHosts())
 
 // The titles of the pages, for a bare link: fetched once, refreshed at most every minute.
 let titles: Map<string, PageInfo> = new Map()
@@ -106,7 +107,7 @@ export function appLink(href: string): { kind: 'session'; id: string } | { kind:
   } catch {
     return undefined
   }
-  const ours = u.host === 'local' || (typeof location !== 'undefined' && u.host === location.host)
+  const ours = u.host === 'local' || ownHosts().includes(u.host.toLowerCase())
   if (!ours || (u.pathname !== '/' && u.pathname !== '')) return undefined
   const s = /^#s=([A-Za-z0-9_-]{4,})$/.exec(u.hash)
   if (s) return { kind: 'session', id: s[1] }

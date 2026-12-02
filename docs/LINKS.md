@@ -79,6 +79,10 @@ next's side bar has a « pages » band: the person's own pages, anything they as
 
 - The address is on the weevils host itself: `https://<your weevils address>/p/<kind>/<slug>`. Without a domain it
   is this machine's address (`http://127.0.0.1:4179/p/…`), which the app still recognises and opens.
+- A link written with any address of this same weevils opens in place: the one the app is open at, its public one
+  (`WEEVILS_PUBLIC_URL`) and the new interface's (`WEEVILS_NEXT_URL`), learnt from the snapshot (`src/ui/own-hosts.ts`).
+  weevboss prints the public address; a person on the other one still stays in the app. Anyone else's address is a
+  link out.
 - A published folder or file stays where it was made; the page follows its updates. It must be inside the projects
   folders or weevils' data folder. Pages built by weevils (`list`, `library`) live in `~/.local/share/weevils/pages/`.
 - Never use a preview domain (`expose`) for these pages: those are public.

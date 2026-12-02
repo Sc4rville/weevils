@@ -6,6 +6,7 @@ import { deliver, awaitDelivery } from './outbox'
 import { automatedBrowser, automatedHeaders } from './automated'
 import OM from './i18n/outbox'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { noteOwnHosts } from './ui/own-hosts'
 import type { AskResult, Brick, Device, KeyAsk } from '../shared/setup.ts'
 import type { BringView } from '../shared/bring.ts'
 import type { LabState } from '../shared/lab.ts'
@@ -314,6 +315,7 @@ export function useLive() {
       const requestedLang = getLang()
       try {
         const s = await api.snapshot()
+        noteOwnHosts(s.config)
         if (stopped || requestedLang !== getLang()) return
         have = s.version
         // The greeting of an empty weevboss thread comes in the server's language: shown in the app's.

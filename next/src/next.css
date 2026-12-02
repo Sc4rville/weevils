@@ -211,6 +211,57 @@ body { overflow: hidden; }
 .nx-fy > .page { position: absolute; inset: 0; top: 0; height: 100%; z-index: auto; background: transparent; }
 .nx-fy .fy-top { display: none; }
 
+/* For you on a computer (fy-side.tsx, 2026-12-02): the posts step a little to the right, and on their left the
+   conversation behind the post being read runs as floating text in a tone of that post's colour: no bubble, no box,
+   each speaker's name in bold, fading out at the top, the app's own box to write in at its foot. Under 1000 px of
+   pane (a phone, side talks open beside it) nothing of this exists. The column wears the post's own colour (its
+   deeper step, or weevils' gradient drawn at the stream's width so it runs on from the post): the post being read
+   and its conversation read as one. */
+.nx-fy { container-type: inline-size; }
+.nx-fy.fy-wide { --fy-side: clamp(320px, 30%, 480px); }
+.nx-fy.fy-wide .fy-body .in,
+.nx-fy.fy-wide .fy-body .fy-post-media { margin-left: max(calc(50% - 380px + 64px), calc(var(--fy-side) + 40px)); margin-right: 24px; }
+.nx-fy.fy-wide .fy-body .fy-post-media .in { margin-inline: auto; }
+.fy-side-host { position: absolute; left: 0; top: 0; bottom: 0; width: var(--fy-side); z-index: 3; pointer-events: none; }
+/* A post's sheet (a post with no conversation of its own, on a computer too) covers the whole screen: the side under
+   it steps away rather than stay drawn over its veil. */
+.nx-fy:has(.fy-sheet-back) .fy-side-host { display: none; }
+.fy-side.band { position: absolute; inset: 0; display: flex; flex-direction: column; pointer-events: auto; }
+.fy-side.band.fy-alt { background-color: oklch(from var(--c) calc(l + var(--dl) * 1.7) calc(c * 1.08) h); }
+.fy-side.band.recursive-identity { background-size: 420cqw 100%; }
+.fy-side.recursive-identity .tone { background: oklch(from var(--c) calc(l + var(--dl)) calc(c * 1.06) h / 0.5); }
+.fy-side-conv { display: contents; }
+.fy-side-head {
+  flex: none; display: flex; align-items: center; gap: 4px; min-width: 0; padding: 16px 28px 4px 24px;
+  background: none; border: 0; color: inherit; font: inherit; font-size: .8125rem; font-weight: 750; text-align: left;
+  opacity: .74; cursor: pointer;
+}
+.fy-side-head:hover { opacity: 1; }
+.fy-side-head .ic { flex: none; width: 14px; height: 14px; }
+.fy-side-flow {
+  flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 min(40%, 240px));
+  mask-image: linear-gradient(to bottom, transparent 0, #000 min(40%, 240px));
+}
+.fy-side-flow::-webkit-scrollbar { display: none; }
+.fy-side-words { box-sizing: border-box; min-height: 100%; display: flex; flex-direction: column; justify-content: flex-end; padding: 48px 28px 12px 24px; }
+.fy-side-m { margin-top: 20px; overflow-wrap: anywhere; }
+.fy-side-who { display: block; margin-bottom: 3px; font-size: .8125rem; font-weight: 800; letter-spacing: .01em; }
+.fy-side-m .text { font-size: .9375rem; line-height: 1.5; }
+.fy-side-m .text > :first-child { margin-top: 0; }
+.fy-side-m .text > :last-child { margin-bottom: 0; }
+.fy-side-said { margin: 0; font-size: .9375rem; font-weight: 600; line-height: 1.5; white-space: pre-wrap; }
+.fy-side-quote { display: block; margin-bottom: 2px; font-size: .8125rem; opacity: .6; }
+.fy-side-working { font-size: .875rem; font-weight: 650; overflow: hidden; }
+.fy-side-choices { margin: 20px 0 0; font-size: .9375rem; }
+.fy-side-choices .living { padding: 0; border: 0; background-color: transparent; font: inherit; font-weight: 800; cursor: pointer; }
+.fy-side-choices .living:disabled { opacity: .5; }
+/* The box is every chat's (« The box to write in » above), quiet here: no band of its own on the column (never a box
+   in a box), its words on the column's left edge, one line tall until you write more. */
+.fy-side .fy-side-box .composer { background: transparent; }
+.fy-side-box .composer > .in { padding-left: 22px; padding-right: 16px; }
+.fy-side-box .composer textarea { min-height: 1.4em; }
+
 /* A photo you sent: a small thumbnail in your bubble, not the whole picture (main.tsx openPhoto opens it whole). */
 .nx-stage .user-photo { margin-top: 10px; border-radius: 12px; overflow: hidden; line-height: 0; -webkit-tap-highlight-color: transparent; }
 .nx-stage .user-photo img { width: auto; height: auto; max-width: min(208px, 100%); max-height: 168px; min-height: 84px; object-fit: cover; border-radius: 12px; }

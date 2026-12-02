@@ -170,6 +170,23 @@ once, and the code follows. Behaviour is never flipped back and forth.
   opens the side bar on its Autonomous section, unfolded. The rule is the app's (`src/ui/foryou-open.ts`); what next
   does for the two that are not pages is written once in `next/src/reach.ts`, and tested. A destination next cannot
   reach draws no button.
+- **For you on a computer: each post's conversation beside it** (2026-12-02, « une traduction du flux de la
+  conversation directement à gauche du post … une petite box en bas pour discuter »; `next/src/fy-side.tsx`). From
+  1000 px of For you's own pane, the posts step a little to the right and the room freed on their left holds the
+  conversation behind the post being read: its session, or weevboss's thread when the post's reply goes to weevboss
+  (a mail, or a post with no conversation, leaves the left empty). Plain floating text, no bubble, no box: each
+  speaker's name small and bold over their words, your own words in bold, the agent's with their structure (the app's
+  Prose), the latest 30 messages, fading out at the top; its working mark at the end, then the post's own choices as
+  coloured links. It wears the post's colour (its deeper step, weevils' gradient drawn at the stream's width), so the
+  post and its conversation read as one; it cross-fades to the next post's as the stream scrolls. The post being read
+  is the one under a line in the upper third (the first post at the top, the last at the end), picked once the scroll
+  settles; it holds while its box has words, and a tap on a post's head brings that post's conversation, the box
+  ready to write in (this replaces the sheet there; a post with no conversation still opens its sheet). Its head, the
+  conversation's title and a chevron, opens it whole. At its foot, the app's own box (stop sign, mic, files), with no
+  band of its own and one line tall until you write more. The first word about a post goes the For you way (its
+  session gets the post quoted on top; weevboss gets the post as context), the next ones are the conversation's own
+  messages; each shows at once and its answer comes into the flow. A phone, or a pane narrowed by side talks, keeps
+  For you exactly as it was.
 - **Backend stays out of the side bar**: the « auto » folder (where automations without a repo run) is never listed;
   A conversation started with no repo is a row of the side bar's strip while recent (2026-11-27). The automation loop shows only on the automation that
   runs and on the conversation it works in, never on a project nor beside the Autonomous name (2026-11-23).

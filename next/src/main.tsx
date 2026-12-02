@@ -55,6 +55,7 @@ import { TalkCtx, useTalk, useTalks } from '../../src/ui/auto-talk.ts'
 import { useApp } from '../../src/ui/app-context.tsx'
 import { TopWords, useTop } from '../../src/ui/foryou-top.tsx'
 import { ForYouPage } from '../../src/ui/foryou.tsx'
+import { ForYouBeside, WIDE } from './fy-side.tsx'
 import { Camera, type Spot } from './camera.tsx'
 import { Select } from './select.tsx'
 import { MAX_TALKS, SessionTalkControls, SideTalks, TalkStrokes, sessionTalkEdge, setTalkOwner, startTalk, useSideTalksHere, useTalkWidth, useTalks as useSideTalks } from './side-talk.tsx'
@@ -130,6 +131,20 @@ function useScreen() {
     return () => { removeEventListener('resize', read); probe.remove() }
   }, [])
   return { h, safeT }
+}
+
+/** An element's width, followed as it changes (0 while there is none). */
+function useWidth(el: HTMLElement | null): number {
+  const [w, setW] = useState(0)
+  useLayoutEffect(() => {
+    if (!el) return setW(0)
+    setW(el.getBoundingClientRect().width)
+    if (typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(() => setW(el.getBoundingClientRect().width))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [el])
+  return w
 }
 
 const working = (s: Session) => s.status === 'working'
@@ -515,6 +530,10 @@ function BossInner({ snap, stars, theme, safeT, openSide, ctx, placeholder, labe
   }, [])
   const sideTalks = useSideTalks()
   const talksHere = useSideTalksHere()
+  // For you's own pane, and whether it is wide enough for a conversation beside its posts (side talks open beside it
+  // leave it its half only).
+  const [fyPane, setFyPane] = useState<HTMLDivElement | null>(null)
+  const fyWide = useWidth(fyPane) >= WIDE
   const tt = useT(TM)
   const dir = top === 'foryou' ? 1 : -1
   // A sideways swipe on the thread switches, like a tap on the other word (swipe.ts: decided where the finger lifts).
@@ -546,9 +565,12 @@ function BossInner({ snap, stars, theme, safeT, openSide, ctx, placeholder, labe
       <div className="nx-panes" ref={panes} onPointerDown={swipe}>
         <AnimatePresence initial={false} custom={dir}>
           {top === 'foryou' && snap.foryou ? (
-            <motion.div key="fy" className="nx-pane nx-fy" custom={dir} variants={PANE} initial="enter" animate="shown" exit="leave" transition={PANEL}>
+            <motion.div key="fy" ref={setFyPane} className={`nx-pane nx-fy${fyWide ? ' fy-wide' : ''}`} custom={dir} variants={PANE} initial="enter" animate="shown" exit="leave" transition={PANEL}>
               <Ctx.Provider value={{ ...ctx, back: () => setTop('boss') }}>
-                <ForYouPage />
+                {/* On a wide pane, the conversation behind the post being read sits on its left (fy-side.tsx). */}
+                <ForYouBeside pane={fyPane} on={fyWide}>
+                  <ForYouPage />
+                </ForYouBeside>
               </Ctx.Provider>
             </motion.div>
           ) : (

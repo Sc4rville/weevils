@@ -348,14 +348,39 @@ function PostMedia({ item }: { item: ForYouItem }) {
 /** Opens a post's sheet (ForYouPage provides it). */
 const SheetCtx = createContext<((item: ForYouItem) => void) | null>(null)
 
+/** Beside the stream on a wide screen (weevils next, next/src/fy-side.tsx): the conversation behind the post in view,
+ *  with its own box to write in. A tap on a post it covers goes there (takes: true) rather than to the post's sheet. */
+export const ForYouSide = createContext<{ takes: (item: ForYouItem) => boolean; tap: (item: ForYouItem) => void } | null>(null)
+
+/** A post's real choices (its actions, or a visual proposal's first two options): the sheet's steps, and on a wide
+ *  screen the links at the end of its conversation. Each one is `fy.act(item.id, id)`. */
+export function postChoices(item: ForYouItem): { id: string; label: string }[] {
+  const vp = item.visualProposal
+  return vp && !item.actions?.length ? vp.options.slice(0, 2).map((o) => ({ id: `choice:${o.id}`, label: o.label })) : (item.actions?.slice(0, 2) ?? [])
+}
+
+/** Words (and files) written about a post, sent where its reply goes (server/foryou.ts reply): back into the session
+ *  it came from, the post quoted on top; otherwise to weevboss, told which post it answers. Rejects on failure (the
+ *  caller gives the text back). */
+export async function replyToPost(item: ForYouItem, words: string, files: Attachment[], fy: Pick<ForYouStore, 'reply' | 'markSeen'>, sessionId: string | undefined, filesAbout: (title: string) => string) {
+  const { title } = postParts(item)
+  if (files.length) {
+    if (sessionId) await api.attach(sessionId, words ? `> ${title}\n\n${words}` : `> ${title}`, files)
+    else await api.mainAttach([words, filesAbout(title)].filter(Boolean).join('\n\n'), files)
+    fy.markSeen([item.id])
+  } else await fy.reply(item.id, words)
+}
+
 function Post({ item, format }: CardProps & { format: ForYouFormat }) {
   const t = useT(M)
   const sheet = useContext(SheetCtx)
+  const side = useContext(ForYouSide)
   const { title, text } = useMemo(() => postParts(item), [item])
   const piece = format === 'piece'
   const [unfolded, setUnfolded] = useState(false)
-  // A piece unfolds in place first; then (and for every other post) a tap opens its sheet: what to do next, a word to write.
-  const tap = piece && !unfolded ? () => setUnfolded(true) : sheet ? () => sheet(item) : undefined
+  // A piece unfolds in place first; then (and for every other post) a tap opens its sheet: what to do next, a word to
+  // write. On a wide screen whose side shows the post's conversation, the tap goes to that conversation's box instead.
+  const tap = piece && !unfolded ? () => setUnfolded(true) : side?.takes(item) ? () => side.tap(item) : sheet ? () => sheet(item) : undefined
   // « Not checked: not checked on a real iPhone » says it twice: the limit keeps its words, without the repeat.
   const limits = (shownEvidence(item.evidence)?.limits ?? []).map((l) => l.replace(/^\s*not (?:checked|tested|verified)\s+/i, ''))
   // A post that announces themes offers each in one tap (theme-try.tsx). One this app does not know: it is older
@@ -382,7 +407,7 @@ function Post({ item, format }: CardProps & { format: ForYouFormat }) {
 }
 
 /** A session's title, short enough for the reply box. */
-const shortTitle = (title: string) => { const t = title.replace(/\s+/g, ' ').trim(); return t.length > 32 ? `${t.slice(0, 31).trimEnd()}…` : t }
+export const shortTitle = (title: string) => { const t = title.replace(/\s+/g, ' ').trim(); return t.length > 32 ? `${t.slice(0, 31).trimEnd()}…` : t }
 
 /** Where « open » goes, said as a person would: the conversation it came from, weevboss's thread, the place it speaks of. */
 function openLabel(item: ForYouItem, t: { openConversation: string; openThread: string; tapLook: string }): string {
@@ -406,8 +431,7 @@ function PostSheet({ item, onClose }: { item: ForYouItem; onClose: () => void })
   const [text, setText] = useState('')
   const [sending, setSending] = useState(false)
   const { title } = postParts(item)
-  const vp = item.visualProposal
-  const actions = vp && !item.actions?.length ? vp.options.slice(0, 2).map((o) => ({ id: `choice:${o.id}`, label: o.label })) : (item.actions?.slice(0, 2) ?? [])
+  const actions = postChoices(item)
   const where = open ? openLabel(item, t) : ''
   const steps: { key: string; label: string; run: () => void }[] = actions.length
     ? actions.map((a) => ({ key: a.id, label: a.label, run: () => { buzz(); void fy.act(item.id, a.id); onClose() } }))
@@ -435,11 +459,7 @@ function PostSheet({ item, onClose }: { item: ForYouItem; onClose: () => void })
     setSending(true)
     buzz()
     try {
-      if (files.length) {
-        if (source) await api.attach(source.id, words ? `> ${title}\n\n${words}` : `> ${title}`, files)
-        else await api.mainAttach([words, t.sheetFilesAbout(title)].filter(Boolean).join('\n\n'), files)
-        fy.markSeen([item.id])
-      } else await fy.reply(item.id, words)
+      await replyToPost(item, words, files, fy, source?.id, t.sheetFilesAbout)
       onClose()
     } catch {
       setSending(false)

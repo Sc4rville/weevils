@@ -55,11 +55,12 @@ once, and the code follows. Behaviour is never flipped back and forth.
   is in the side bar only while it is pinned**, whatever its conversations do; it stays in Your factory's
   **Projects**, one switch away (on pins it with the app's pin, off takes it out). autonomous and pages are there too
   (shared/drawers.ts; never touched, each keeps its own rule: autonomous while it has automations, pages always),
-  listed with the products before « Add a project », each **a green band**: Your factory's own tone at full strength,
-  never dimmed, never a band of its own colour under « + » (2026-12-02, asked twice: « quand elles se désépinglent,
-  elles vont dans My Factory, elles se transforment en banderole verte »). No switch on them: **the side bar's pin**,
-  in the column of the products' switches. Out of the side bar, one tap anywhere on the band pins it back to its
-  place, and its pin shows on hover on a computer, always on a phone (« il n'y a aucun moyen de les ré-épingler »: the
+  listed with the products before « Add a project » while they are in the side bar. **Taken out with their pin, each
+  turns into a green band right under Your factory's name**, folded or not, never dimmed, green whatever the theme
+  (2026-12-02: « quand elles se désépinglent, elles vont dans My Factory, elles se transforment en banderole verte »;
+  first listed at the end of Projects, after a dozen products and behind two folds, they were never seen: « pk je
+  vois tjrs pas automation et pages dans factory »). No switch on them: **the side bar's pin**, always shown there.
+  One tap anywhere on the band pins it back to its place (« il n'y a aucun moyen de les ré-épingler »: the
   only way back was a small switch, and a tap on the band did nothing). In the side bar, its pin stays lit there, and
   a tap on it takes the drawer out (how a phone unpins it).
 - **The pin shows on hover only** (2026-11-30). On a computer a drawer's pin appears while the pointer is on its row,

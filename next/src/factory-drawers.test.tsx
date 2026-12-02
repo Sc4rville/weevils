@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
-// An unpinned drawer (autonomous, pages) goes to Your factory and turns into a green band (2026-12-02, asked twice):
-// listed in Projects with the products, before « Add a project », in Your factory's own tone at full strength, never
-// dimmed, never a band of its own colour under « + ». One tap on it (or on its pin) puts it back in the side bar; the
-// whole round trip, side bar pin → Your factory band → side bar, for both drawers, with the server's answer in between.
+// An unpinned drawer (autonomous, pages) goes to Your factory and turns into a green band (2026-12-02, asked again and
+// again): right under Your factory's name, folded or not, never buried at the end of Projects (where it sat after a
+// dozen products and two folds, and was never seen), never dimmed. One tap on it (or on its pin) puts it back in the
+// side bar; the whole round trip, side bar pin → Your factory band → side bar, for both drawers, with the server's
+// answer in between.
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -92,8 +93,25 @@ const projectsList = () => {
 const band = (id: string) => [...host.querySelectorAll<HTMLElement>('.nx-fx-drawer')].find((b) => b.querySelector('.nx-row-title')?.textContent === id)!
 const inSideBar = (id: string) => !!host.querySelector(`.side-${id}`)
 
-it('unpinned, autonomous and pages are bands in Your factory\'s Projects, before « Add a project »', async () => {
-  await mount(snap({ autonomous: false, pages: false }))
+it('unpinned, autonomous and pages are green bands right under Your factory\'s name, seen without unfolding anything', async () => {
+  // The person's real case: Your factory and Projects folded (nothing kept), a dozen products.
+  localStorage.removeItem('weevils-collapsed')
+  const many = Array.from({ length: 14 }, (_, i) => repo(`product${i}`))
+  await mount({ ...snap({ autonomous: false, pages: false }), projects: many } as Snapshot)
+  const rows = [...host.querySelectorAll<HTMLElement>('.nx-factory .nx-row')].map((b) => (b.querySelector('.nx-row-title')?.textContent ?? '').trim())
+  expect(rows.slice(0, 3)).toEqual(['your factory', 'autonomous', 'pages'])
+  for (const id of DRAWERS) expect(band(id).classList.contains('top')).toBe(true)
+  // Unfolded, they are not listed a second time in Projects.
+  localStorage.setItem('weevils-collapsed', JSON.stringify({ __factory: false, __factory_projects: false }))
+  await act(async () => root.unmount())
+  root = createRoot(host)
+  await mount({ ...snap({ autonomous: false, pages: false }), projects: many } as Snapshot)
+  for (const id of DRAWERS) expect(projectsList()).not.toContain(id)
+  expect(host.querySelectorAll('.nx-fx-drawer')).toHaveLength(2)
+})
+
+it('pinned (or left to its own rule), a drawer stays in Projects, before « Add a project »', async () => {
+  await mount(snap({ pages: true }))
   const list = projectsList()
   for (const id of DRAWERS) {
     expect(list).toContain(id)
@@ -101,12 +119,12 @@ it('unpinned, autonomous and pages are bands in Your factory\'s Projects, before
   }
 })
 
-it('a band of Your factory\'s own green at full strength: never dimmed, no colour of its own, its pin to put it back', async () => {
+it('a green band at full strength: never dimmed, its pin always there to put it back', async () => {
   await mount(snap({ autonomous: false, pages: false }))
   for (const id of DRAWERS) {
     const b = band(id)
     expect(b.classList.contains('nx-fx-dim')).toBe(false)
-    expect(b.style.getPropertyValue('--c')).toBe('')
+    expect(b.classList.contains('top')).toBe(true)
     expect(b.querySelector('[role="switch"]')).toBeNull()
     const pin = b.querySelector<HTMLButtonElement>('button.nx-fx-pin')!
     expect(pin.getAttribute('aria-pressed')).toBe('false')

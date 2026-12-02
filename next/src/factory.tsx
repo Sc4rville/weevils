@@ -642,6 +642,8 @@ export function FactorySection({ snap, colors, page, toBoss, openSession }: {
   const others: ProductRow[] = [...overflow, ...(mothers ?? []).filter((m) => !known.has(m.id) && !m.repos.some((r) => known.has(r)) && !storageRepo({ name: m.id })).map((m) => ({ id: m.id, name: m.name, repos: m.repos, project: null, parts: m.repos.filter((r) => r !== m.id), at: 0, self: false }))]
   const sessions = sOpen ? sessionRuns(snap.sessions) : []
 
+  // The drawers taken out of the side bar by the person (their pin), shown at the top of Your factory.
+  const out = DRAWERS.filter((id) => drawerChoice(snap, id) === false)
   // The staircase: every band one small step from the one above it, counting only what is unfolded (as Autonomous).
   let s = 0
   const step = (shown = true) => (shown ? (s += 0.5) : s)
@@ -654,6 +656,10 @@ export function FactorySection({ snap, colors, page, toBoss, openSession }: {
           <span className="nx-row-title nx-project-name">your factory</span>
         </button>
       </div>
+      {/* Unpinned from the side bar, autonomous and pages turn into green bands right here, under Your factory's
+          name, folded or not: one look and one tap away, never buried at the end of Projects (2026-12-02: listed
+          there, after a dozen products and two folds, they were never seen). */}
+      {out.map((id) => drawerBand(id, 0, true))}
       <Collapse open={open}>
         <LevelHead step={step()} name="Machines" mark="machines" open={mOpen} onFold={mFold} />
         <Collapse open={mOpen}>
@@ -691,7 +697,7 @@ export function FactorySection({ snap, colors, page, toBoss, openSession }: {
           {listed.map((r) => projectBand(r, step(pOpen), 2))}
           {/* The side bar's other drawers, with the products: the person chooses all that is in it (2026-11-26); an
               unpinned one waits here as a green band, one tap from its place in the side bar. */}
-          {DRAWERS.map((id) => drawerBand(id, step(pOpen)))}
+          {DRAWERS.filter((id) => !out.includes(id)).map((id) => drawerBand(id, step(pOpen)))}
           <PlusBand step={step(pOpen)} label="Add a project" open={more} onClick={() => setMore((m) => !m)} />
           <Collapse open={more}>
             {others.map((r) => projectBand(r, step(pOpen && more), 3))}
@@ -739,19 +745,20 @@ export function FactorySection({ snap, colors, page, toBoss, openSession }: {
     )
   }
 
-  /** A drawer's band (autonomous, pages; never settings, always in the side bar), with the products before « + »: a
-   *  band of Your factory's own green, at full strength, never dimmed (2026-12-02, asked twice: « quand elles se
-   *  désépinglent, elles vont dans My Factory, elles se transforment en banderole verte »), and the side bar's own pin
+  /** A drawer's band (autonomous, pages; never settings, always in the side bar). Taken out by the person (top): a
+   *  green band right under Your factory's name, folded or not; otherwise with the products before « + ». Never
+   *  dimmed (2026-12-02: « quand elles se désépinglent, elles vont dans My Factory, elles se transforment en banderole
+   *  verte »; at the end of Projects, behind two folds, they were never seen), and the side bar's own pin
    *  to put it back (« il n'y a aucun moyen de les ré-épingler »: the only way was a small switch, the band itself
    *  did nothing when tapped). Out of the side bar, a tap anywhere on it pins it back to its place; its pin shows on
    *  hover on a computer and always on a phone. In the side bar, its pin stays lit, and a tap on the pin takes it out
    *  (the way a phone unpins: no hover there, so no pin on the side bar's band). */
-  function drawerBand(id: Drawer, at: number) {
+  function drawerBand(id: Drawer, at: number, top = false) {
     const on = drawerOn(snap, id)
     const flip = () => showDrawer(id, !on)
     const label = on ? `Unpin ${id} from the side bar` : `Pin ${id} to the side bar`
     return (
-      <Band key={id} step={at} depth={2} className={`nx-fx-project nx-fx-drawer ${on ? 'on' : 'out'}`}>
+      <Band key={id} step={at} depth={top ? 1 : 2} className={`nx-fx-project nx-fx-drawer ${on ? 'on' : 'out'}${top ? ' top' : ''}`}>
         {on ? (
           <span className="nx-fx-main">
             <span className="nx-mark"><Icon name={DRAWER_ICON[id]} /></span>

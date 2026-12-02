@@ -501,8 +501,13 @@ body { overflow: hidden; }
 .nx-fx-pin .ic path { stroke-width: 1.6; }
 .nx-fx-drawer.out .nx-fx-pin { opacity: .75; }
 .nx-fx-pin:active { opacity: .4 !important; }
+/* Taken out of the side bar: a green band right under Your factory's name, folded or not, its pin always shown. Green
+   whatever the theme (the factory's own lightness, one step brighter, a real green hue), so it reads as a band. */
+.nx-fx-band.nx-fx-drawer.top { --c: oklch(from var(--calm) calc(l + var(--dl) * 1.6) 0.1 150); min-height: 48px; }
+.nx-fx-drawer.top .nx-row-title { font-size: 17px; }
+.nx-fx-drawer.top .nx-fx-pin { opacity: 1; }
 @media (hover: hover) {
-  .nx-fx-drawer.out .nx-fx-pin { visibility: hidden; }
+  .nx-fx-drawer.out:not(.top) .nx-fx-pin { visibility: hidden; }
   .nx-fx-drawer.out:hover .nx-fx-pin, .nx-fx-drawer.out:has(:focus-visible) .nx-fx-pin { visibility: visible; }
 }
 /* Sessions (factory.tsx): each band in its repo's colour; a run of the same repo steps its tone band after band, the

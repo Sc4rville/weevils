@@ -14,7 +14,7 @@ import { useT } from '../../src/i18n/index.ts'
 import TM from '../../src/i18n/tempo.ts'
 import { useApp, type Page } from '../../src/ui/app-context.tsx'
 import { selfProject } from '../../src/ui/recursive-identity.ts'
-import { sessionColor } from '../../src/ui/project-color.ts'
+import { AUTO_COLOR, sessionColor } from '../../src/ui/project-color.ts'
 import { Collapse, Composer, ToolIcon } from '../../src/ui/bits.tsx'
 import { focusBoss } from '../../src/ui/follow.ts'
 import { G, Icon, Mark, type IconName, type MarkName } from '../../src/ui/icons.tsx'
@@ -552,6 +552,8 @@ export function TempoCells({ step }: { step: number }) {
 
 const SESSIONS_PAGE = 40
 const DRAWER_ICON: Record<Drawer, IconName> = { autonomous: 'cycle', pages: 'page' }
+/** A drawer's colour in the side bar (main.tsx AUTO_COLOR, pages.tsx PAGES_SLOT), worn by its icon in Your factory. */
+const DRAWER_INK: Record<Drawer, string> = { autonomous: AUTO_COLOR, pages: `var(--${PAGES_SLOT})` }
 const STATE_ICON: Partial<Record<Session['status'], IconName>> = { needs_user: 'waits', interrupted: 'pause', done: 'check' }
 const STATE_WORD: Partial<Record<Session['status'], string>> = { working: 'working', needs_user: 'needs you', interrupted: 'paused', done: 'done', idle: 'idle' }
 
@@ -690,12 +692,13 @@ export function FactorySection({ snap, colors, page, toBoss, openSession }: {
         <LevelHead step={step()} name="Projects" mark="github" open={pOpen} onFold={pFold} />
         <Collapse open={pOpen}>
           {listed.map((r) => projectBand(r, step(pOpen), 2))}
+          {/* The side bar's other drawers, listed with the products and drawn like them, each with the same switch: the
+              person chooses all that is in it (2026-11-26), and an unpinned one waits here like an unpinned repo. */}
+          {DRAWERS.map((id) => drawerBand(id, step(pOpen)))}
           <PlusBand step={step(pOpen)} label="Add a project" open={more} onClick={() => setMore((m) => !m)} />
           <Collapse open={more}>
             {others.map((r) => projectBand(r, step(pOpen && more), 3))}
           </Collapse>
-          {/* The side bar's other drawers, each with the same switch: the person chooses all that is in it (2026-11-26). */}
-          {DRAWERS.map((id) => drawerBand(id, step(pOpen)))}
         </Collapse>
         <LevelHead step={step()} name="Sessions" mark="chat" open={sOpen} onFold={sFold} />
         <Collapse open={sOpen}>
@@ -739,12 +742,13 @@ export function FactorySection({ snap, colors, page, toBoss, openSession }: {
     )
   }
 
-  /** A drawer's band (autonomous, pages; never settings, always in the side bar): its side bar colour and icon, its switch: on pins it there. */
+  /** A drawer's row (autonomous, pages; never settings, always in the side bar), drawn like a product's (2026-12-02:
+   *  unpinned, it read as a loose band of its own colour under « + », not as something kept in Your factory): the
+   *  factory's own tone, its side bar colour on its icon only, its switch: on pins it there. */
   function drawerBand(id: Drawer, at: number) {
     const on = drawerOn(snap, id)
-    const c = id === 'autonomous' ? 'h24' : PAGES_SLOT
     return (
-      <Band key={id} step={at} depth={2} className={`nx-fx-project ${on ? '' : 'nx-fx-dim'}`} style={{ '--c': `var(--${c})` } as CSSProperties}>
+      <Band key={id} step={at} depth={2} className={`nx-fx-project nx-fx-drawer ${on ? '' : 'nx-fx-dim'}`} style={{ '--pc': DRAWER_INK[id] } as CSSProperties}>
         <span className="nx-fx-main">
           <span className="nx-mark"><Icon name={DRAWER_ICON[id]} /></span>
           <span className="nx-row-title">{id}</span>

@@ -418,6 +418,8 @@ body { overflow: hidden; }
 .nx-fx-parts { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 13px; opacity: .55; }
 .nx-fx-room-switch { flex: none; width: 34px; }
 .nx-fx-project .nx-mark .ic path { stroke-width: 1.5; }
+/* A drawer's row (autonomous, pages) is a product's row: the same tone, its side bar colour on its icon only. */
+.nx-fx-drawer .nx-mark { color: color-mix(in oklab, var(--pc) 70%, var(--ink)); }
 /* Sessions (factory.tsx): each band in its repo's colour; a run of the same repo steps its tone band after band, the
    Autonomous staircase (--run), never a line or a strip between them. */
 .nx-fx-band.nx-fx-session { background: oklch(from var(--c) calc(l + var(--dl) * var(--run, 0) * 0.3) c h) !important; }

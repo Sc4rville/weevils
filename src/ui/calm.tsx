@@ -14,7 +14,7 @@ import { useT } from '../i18n'
 import { useFollow } from './follow'
 import M from '../i18n/calm'
 import { useApp } from './app-context'
-import { Collapse, Composer, Messages, Working, type Attachment } from './bits'
+import { Collapse, Composer, Messages, Working, sentPhotos, type Attachment } from './bits'
 import { mergePending, type Pending } from './pending'
 import { Preview, freshSite, guessPreviewUrl, urlsInMessages, usePreviewState } from './preview'
 import { Settings } from './settings'
@@ -120,8 +120,10 @@ export function CalmConv({ id }: { id: string }) {
     if (sourceIssue) throw new Error(sourceIssue)
     setErr(null)
     const users = raw.filter((m) => m.role === 'user' || m.role === 'orchestrator')
-    const tmp: Pending = { id: `pending-${Date.now()}`, role: 'user', text, at: Date.now(), typed: text, after: raw.at(-1)?.id, known: users.map((m) => m.id) }
-    if (text.trim()) setPending((p) => [...p, tmp])
+    // Its photos show in the bubble at once, as the server's copy will show them (bits.tsx UserPhotos).
+    const photos = sentPhotos(files)
+    const tmp: Pending = { id: `pending-${Date.now()}`, role: 'user', text, at: Date.now(), typed: text, after: raw.at(-1)?.id, known: users.map((m) => m.id), ...(photos.length ? { photos } : {}) }
+    if (text.trim() || photos.length) setPending((p) => [...p, tmp])
     follow.toEnd()
     try {
       if (main) {
@@ -190,7 +192,7 @@ export function CalmConv({ id }: { id: string }) {
                 {err}
               </Notice>
             )}
-            {main || fresh || messages.length > 0 ? <Messages plain={!main} messages={messages} author={author} working={!!working} /> : !failed && <WeevilLoading inline />}
+            {main || fresh || messages.length > 0 ? <Messages plain={!main} sessionId={main ? undefined : id} messages={messages} author={author} working={!!working} /> : !failed && <WeevilLoading inline />}
             {!main && failed && <ThreadTrouble shown={messages.length > 0} last={s?.lastMessage} />}
             {working && <Working author={author} since={s?.workStartedAt} />}
             {question && <SessionQuestion session={question} onError={(e) => setErr(e || null)} />}

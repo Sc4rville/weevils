@@ -246,6 +246,30 @@ it('several photos in one message sit side by side in one row, and a tap opens t
  expect(pushed).toEqual([{ kind: 'media', type: 'image', url: '/api/attachments?path=%2Ftmp%2Fb.png', name: 'b.png', set: ['a', 'b', 'c'].map((n) => ({ url: `/api/attachments?path=%2Ftmp%2F${n}.png`, name: `${n}.png` })) }])
 })
 
+it('a photo in a session shows itself: in the bubble at once while it is sent, then from the server copy, never « (photo) » or its path', async () => {
+ const { mergePending } = await import('./pending')
+ const before = [message('a0', 'assistant', 'Ready.')]
+ const sent = { url: 'data:image/jpeg;base64,AAAA', name: 'image.jpg' }
+ // On its way (the agent busy, a session resumed): the stand-in carries the very picture being sent.
+ const stand = { id: 'pending-1', role: 'user' as const, text: 'he answered this', at: 2, typed: 'he answered this', after: 'a0', known: [], photos: [sent] }
+ await act(async () => root.render(<Messages session plain sessionId="s-far" messages={mergePending(before, [stand])} author="claude" />))
+ expect(host.querySelector('[data-mid="pending-1"] .user-photo img')!.getAttribute('src')).toBe(sent.url)
+ expect(host.querySelector('[data-mid="pending-1"]')!.textContent).not.toContain('photo')
+ // The server's copy (an old message too: the same « (photo: /path) »): the same thumbnail, read through weevils from
+ // the conversation's machine, the words alone above it.
+ const real = [...before, message('u1', 'user', 'he answered this (photo: /home/x/.local/share/weevils/inbox/2026-12-02-image.jpg)', { at: 3 })]
+ await act(async () => root.render(<Messages session plain sessionId="s-far" messages={mergePending(real, [stand])} author="claude" />))
+ expect(host.querySelector('[data-mid="pending-1"]')).toBeNull()
+ const img = host.querySelector('[data-mid="u1"] .user-photo img')!
+ expect(img.getAttribute('src')).toBe('/api/attachments?path=%2Fhome%2Fx%2F.local%2Fshare%2Fweevils%2Finbox%2F2026-12-02-image.jpg&session=s-far')
+ expect(host.querySelector('[data-mid="u1"]')!.textContent).toContain('he answered this')
+ expect(host.querySelector('[data-mid="u1"]')!.textContent).not.toMatch(/\(photo|inbox/)
+ // A photo deleted since leaves no broken picture.
+ await act(async () => { img.dispatchEvent(new Event('error')) })
+ expect(host.querySelector('[data-mid="u1"] .user-photos')).toBeNull()
+ expect(host.querySelector('[data-mid="u1"]')!.textContent).toContain('he answered this')
+})
+
 const autoBrief = 'Background task started by weevils while the machine is free: "Night lens". Nobody answers you live: carry on alone to the end.\n\nRules, no exception:\n- you are in your own git worktree, on the local branch auto/night-lens made for you;\n- never push yourself.\n\nThe brief:\nWalk the app as a builder.'
 it('shows the brief that starts an automation run as one calm line, the whole text only on a deliberate tap', async () => {
  state.optimizers = [{ id: 'e1c5be02a0', title: 'Night lens', onSleep: true }]

@@ -17,7 +17,7 @@ import { pasteFiles, useDropTarget } from './file-drop'
 import type { Author, Message, Session, Win } from '../../shared/api.ts'
 import { celebrateWin } from './celebrate'
 import { useApp } from './app-context'
-import { chipLabel, chipLabels, type ChipId, dur, inline, isCommand, status, step, userText, userPhotos, userCaption } from './format'
+import { attachmentUrl, chipLabel, chipLabels, type ChipId, dur, inline, isCommand, status, step, userText, userPhotos, userCaption } from './format'
 import { blocks, spans, type Block, type ListItem } from './md'
 import { copyText, useLongPress } from './copy'
 import { nativeSelection } from './ask'
@@ -1173,6 +1173,7 @@ export function Messages({
   session = false,
   plain = false,
   everything = false,
+  sessionId,
 }: {
   messages: Message[]
   author: string
@@ -1186,6 +1187,8 @@ export function Messages({
   plain?: boolean
   /** Every message, never the window of recent ones (a search in the thread looks through them all). */
   everything?: boolean
+  /** The conversation these messages are from, when it is a session: its photos are read from its machine. */
+  sessionId?: string
 }) {
   const reactionSlot = useContext(ReactionSlot)
   const t = useT(M)
@@ -1295,7 +1298,7 @@ export function Messages({
               {g.m.role === 'user' ? (
                 <>
                   <Clamp text={userCaption(g.m.text)} full={session} />
-                  <UserPhotos files={userPhotos(g.m.text)} />
+                  <UserPhotos files={userPhotos(g.m.text)} sent={(g.m as { photos?: SentPhoto[] }).photos} session={sessionId} />
                 </>
               ) : g.m.role === 'orchestrator' ? (
                 autoLine(g.m) ? <Clamp text={briefText(g.m.text)} full /> : session ? <Brief text={briefText(g.m.text)} say={g.m.say} full /> : <Clamp text={briefText(g.m.text)} />
@@ -1319,22 +1322,35 @@ export function Messages({
 
 /** The photos a message carries. One: its thumbnail. Several: one row of equal thumbnails, side by side, that scrolls
  *  sideways when they do not fit (2026-11-21: three screenshots stacked filled the screen). A tap opens it whole in
- *  the app's viewer, where a swipe goes from one to the next (foryou.tsx MediaPage, its set). */
-export function UserPhotos({ files }: { files: string[] }) {
+ *  the app's viewer, where a swipe goes from one to the next (foryou.tsx MediaPage, its set).
+ *  The same thumbnails in every thread (weevboss's, a session's on any machine, a side talk), for a message from the
+ *  server (files: the paths its « (photo: /path) » names, read through weevils; session: the conversation they went
+ *  to, see attachmentUrl) and for one still on its way (sent: the pictures this device is sending, shown at once
+ *  rather than a « (photo) » word). A photo that no longer loads (deleted since, its machine gone) leaves no broken
+ *  picture: it is left out. */
+export function UserPhotos({ files = [], sent = [], session }: { files?: string[]; sent?: readonly SentPhoto[]; session?: string }) {
   const { push } = useApp()
-  if (!files.length) return null
-  const set = files.map((file) => ({ url: `/api/attachments?path=${encodeURIComponent(file)}`, name: file.split('/').at(-1) ?? '' }))
+  const [gone, setGone] = useState<ReadonlySet<string>>(() => new Set())
+  const set = [...files.map((file) => ({ url: attachmentUrl(file, session), name: file.split('/').at(-1) ?? '' })), ...sent].filter((p) => !gone.has(p.url))
+  if (!set.length) return null
   return (
     <div className={set.length > 1 ? 'user-photos row' : 'user-photos'}>
       {set.map((p) => (
         <a key={p.url} className="user-photo" href={p.url} target="_blank" rel="noopener noreferrer"
           onClick={(e) => { e.preventDefault(); e.stopPropagation(); push({ kind: 'media', url: p.url, type: 'image', name: p.name, ...(set.length > 1 ? { set } : {}) }) }}>
-          <img src={p.url} alt={p.name} loading="lazy" />
+          <img src={p.url} alt={p.name} loading="lazy" onError={() => setGone((g) => new Set(g).add(p.url))} />
         </a>
       ))}
     </div>
   )
 }
+
+/** A picture being sent from this device, before the server's copy of the message names it: its data, its name. */
+export type SentPhoto = { url: string; name: string }
+
+/** The pictures among files being sent, ready to show (a data: address of the very bytes sent). */
+export const sentPhotos = (files: readonly Attachment[]): SentPhoto[] =>
+  files.filter((f) => f.type.startsWith('image/')).map((f) => ({ url: `data:${f.type};base64,${f.data}`, name: f.name }))
 
 /** Under your message in weevboss's thread, while the session it went to asks you something (❓): who waits, as a link
  *  that opens that session at its question. Nothing else tells a newcomer their project stopped for their OK. */

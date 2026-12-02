@@ -10,13 +10,13 @@ import type { ChipId } from '../../src/ui/format.ts'
 import type { Brick } from '../../shared/setup.ts'
 import { AnimatePresence, motion } from 'motion/react'
 import type { Message, ReplyTo } from '../../shared/api.ts'
-import { Composer as AppComposer, Messages, Prose, ReactionSlot, ReplyQuote, WorkingMark, spring, type Attachment } from '../../src/ui/bits.tsx'
+import { Composer as AppComposer, Messages, Prose, ReactionSlot, ReplyQuote, UserPhotos, WorkingMark, sentPhotos, spring, type Attachment } from '../../src/ui/bits.tsx'
 import { draftQuote } from '../../src/ui/reply-quote.ts'
 import { useThreadReactions } from './reactions.tsx'
 import { FindBar } from './find.tsx'
 import { useFollow } from '../../src/ui/follow.ts'
 import { visible } from './data.ts'
-import { userCaption, userPhotos } from '../../src/ui/format.ts'
+import { attachmentUrl, userCaption, userPhotos } from '../../src/ui/format.ts'
 import { stillPending, type Pending } from './pending.ts'
 import { LabList, LabSwitch, useLab } from './lab.tsx'
 import { api } from '../../src/api.ts'
@@ -130,8 +130,7 @@ export function Chat({ id, messages: thread, working: busy, draft, draftReplyTo,
     // A capture comes as its path in the library and what it shows (held-capture.ts): the stand-in shows it as the thread
     // will, its picture and your words only.
     const typed = userCaption(text)
-    const photos = [...userPhotos(text).map((p) => `/api/attachments?path=${encodeURIComponent(p)}`),
-      ...(files ?? []).filter((f) => f.type.startsWith('image/')).map((f) => `data:${f.type};base64,${f.data}`)]
+    const photos = [...userPhotos(text).map((p) => ({ url: attachmentUrl(p), name: p.split('/').at(-1) ?? '' })), ...sentPhotos(files ?? [])]
     const known = new Set((messages ?? []).filter((m) => m.role === 'user').map((m) => m.id))
     if (typed || photos.length) setPending((p) => [...p, { key, text: typed, photos, known }])
     navigator.vibrate?.(8)
@@ -162,7 +161,7 @@ export function Chat({ id, messages: thread, working: busy, draft, draftReplyTo,
               <motion.div key={p.key} className="nx-msg nx-me" initial={{ opacity: 0, y: 36, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, transition: { duration: 0 } }} transition={spring} style={{ originX: 1, originY: 1 }}>
                 {p.text && <div className="text">{p.text}</div>}
-                {p.photos.length > 0 && <div className={p.photos.length > 1 ? 'user-photos row' : 'user-photos'}>{p.photos.map((src, i) => <span key={i} className="user-photo"><img src={src} alt="" /></span>)}</div>}
+                <UserPhotos sent={p.photos} />
               </motion.div>
             ))}
             {waiting && draft && (

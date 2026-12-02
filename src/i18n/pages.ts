@@ -18,8 +18,6 @@ export default defineMessages({
     /** Une conversation dont la machine ne répond plus : son historique synchronisé, en lecture. */
     offlineOn: (machine: string) => `${machine} est hors ligne : lecture seule`,
     composerLabel: (title: string) => `message à la session ${title}`,
-    /** Bulle provisoire d'un envoi avec photos. */
-    photos: (n: number) => (n > 1 ? `${n} photos` : 'photo'),
     /** Bande du fil : les sous-agents, étapes de workflow et commandes qui tournent à côté de la session. */
     helpers: 'aides',
     helpersWorking: (n: number) => `${n} au travail`,
@@ -74,7 +72,6 @@ export default defineMessages({
     readOnly: 'opened outside weevils: read only',
     offlineOn: (machine: string) => `${machine} is offline: read only`,
     composerLabel: (title: string) => `message to session ${title}`,
-    photos: (n: number) => (n > 1 ? `${n} photos` : 'photo'),
     helpers: 'helpers',
     helpersWorking: (n: number) => `${n} working`,
     helpersDone: 'all done',

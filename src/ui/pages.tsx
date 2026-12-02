@@ -12,7 +12,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, type R
 import type { Tool } from '../../shared/api.ts'
 import { api, type FileContent } from '../api'
 import { useApp, type Page } from './app-context'
-import { Composer, Line, Messages, StatusChar, type Attachment } from './bits'
+import { Composer, Line, Messages, StatusChar, sentPhotos, type Attachment } from './bits'
 import { SessionArchiveAction } from './session-archive'
 import { SessionAgentMark, SessionAgentMode } from './session-agent-mode'
 import NM from '../i18n/notices'
@@ -240,8 +240,11 @@ function SessionPage({ id }: { id: string }) {
     if(interceptModelControl(id,text,files.length))return
     if (sourceIssue) throw new Error(sourceIssue)
     setErr(null)
-    const shown = files.length ? `${text ? `${text} ` : ''}(${t.photos(files.length)})` : text
-    const tmp: Pending = { id: `pending-${Date.now()}`, role: 'user', text: shown, at: Date.now(), typed: text, after: detail?.messages.at(-1)?.id, known: (detail?.messages ?? []).filter((m) => m.role === 'user' || m.role === 'orchestrator').map((m) => m.id) }
+    // Its photos show in the bubble at once, as the server's copy will show them; only other files are a word.
+    const photos = sentPhotos(files)
+    const others = files.length - photos.length
+    const shown = others ? `${text ? `${text} ` : ''}(${t.files(others)})` : text
+    const tmp: Pending = { id: `pending-${Date.now()}`, role: 'user', text: shown, at: Date.now(), typed: text, ...(photos.length ? { photos } : {}), after: detail?.messages.at(-1)?.id, known: (detail?.messages ?? []).filter((m) => m.role === 'user' || m.role === 'orchestrator').map((m) => m.id) }
     setPending((p) => [...p, tmp])
     toEnd()
     try {
@@ -315,7 +318,7 @@ function SessionPage({ id }: { id: string }) {
             s'il y a déjà une bulle (premier message d'une session lancée) ; remonté au chargement pour que le lot arrive sans
             se dérouler lui non plus. */}
         {messages.length > 0 || fresh ? (
-          <Messages session plain key={detail || missing ? 'loaded' : 'early'} messages={messages} author={s.tool} working={s.turnWorking ?? (s.status === 'working' && !s.background)} after={th.after} />
+          <Messages session plain sessionId={s.id} key={detail || missing ? 'loaded' : 'early'} messages={messages} author={s.tool} working={s.turnWorking ?? (s.status === 'working' && !s.background)} after={th.after} />
         ) : (
           // Nothing to show yet: the weevil says it is on its way, never a blank thread under the title.
           !missing && <WeevilLoading inline />

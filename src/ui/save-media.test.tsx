@@ -47,6 +47,9 @@ it('names the file after its real type and always takes the original, never a va
   expect(fileName('photo.jpeg', 'image/jpeg')).toBe('photo.jpeg')
   expect(fileName('a/b:c?.webm', 'video/webm')).toBe('a b c .webm')
   expect(originalUrl('/api/foryou/media/m1?attempt=2')).toBe('/api/foryou/media/m1')
+  // A thread photo is named by its query, a photo still being sent is its bytes: kept whole.
+  expect(originalUrl('/api/attachments?path=%2Fh%2Finbox%2Fa.jpg&session=s1')).toBe('/api/attachments?path=%2Fh%2Finbox%2Fa.jpg&session=s1')
+  expect(originalUrl('data:image/jpeg;base64,AAAA')).toBe('data:image/jpeg;base64,AAAA')
 })
 
 it('a tap hands the full file, with its type and name, to the share sheet (Save Image / Save Video)', async () => {

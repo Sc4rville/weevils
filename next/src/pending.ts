@@ -6,9 +6,11 @@
 // outbox, a reload all keep that order), or when a new user message holds its words among others (a burst weevboss reads
 // as one). The server's copy then sits in its true place, its reply under it.
 import type { Message } from '../../shared/api.ts'
+import type { SentPhoto } from '../../src/ui/bits.tsx'
 import { userCaption } from '../../src/ui/format.ts'
 
-export type Pending = { key: string; text: string; photos: string[]; known: Set<string> }
+/** photos: shown in its bubble as the thread will show them (bits.tsx UserPhotos). */
+export type Pending = { key: string; text: string; photos: SentPhoto[]; known: Set<string> }
 
 /** The words of a message you wrote, without what was attached or added to it. */
 export const words = (text: string) =>

@@ -1,10 +1,14 @@
 // Bulles « envoi en cours » d'une session : affichées sous le fil jusqu'à ce que le transcript montre le message.
 import type { Message } from '../../shared/api.ts'
+import type { SentPhoto } from './bits'
 import { userText } from './format'
 
 export interface Pending extends Message {
-  /** Le texte tapé, sans les pièces jointes : l'agent reçoit « texte (photo : /chemin) », la bulle montre « texte (photo) ». */
+  /** Le texte tapé, sans les pièces jointes : l'agent reçoit « texte (photo : /chemin) », la bulle montre le texte et les
+   *  photos elles-mêmes (photos). */
   typed: string
+  /** The photos being sent with it, shown in its bubble as the server's copy will show them (bits.tsx UserPhotos). */
+  photos?: SentPhoto[]
   /** Dernier message réel connu à l'envoi : seuls ceux d'après peuvent être ce message (pas d'horloge à comparer). */
   after?: string
   /** User messages present before sending; stream updates may move the anchor after the new message. */

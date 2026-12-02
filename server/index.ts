@@ -84,7 +84,7 @@ import { Sleep } from './sleep.ts'
 import { ThemePref } from './theme-pref.ts'
 import { ForYou, foryouRoutes, type MachineState } from './foryou.ts'
 import { ForYouNumbers } from './foryou-numbers.ts'
-import { serveAttachment } from './attachments.ts'
+import { photoSource, relayAttachment, serveAttachment } from './attachments.ts'
 import { Captures } from './captures.ts'
 import CapM from './i18n/captures.ts'
 import { MediaShelf } from './foryou-media.ts'
@@ -1338,8 +1338,14 @@ const routes: [string, RegExp, Handler][] = [
     const body = await readBody(req)
     json(res, 200, await w.commandMain(String(body.command ?? '')))
   }],
-  ['GET', /^\/api\/attachments$/, (_req, res, url) => {
-    serveAttachment(res, url.searchParams.get('path') ?? '', [INBOX_DIR, path.join(DATA_DIR, 'inbox'), captureLibrary.dir])
+  ['GET', /^\/api\/attachments$/, async (_req, res, url) => {
+    const raw = url.searchParams.get('path') ?? ''
+    // A conversation on another machine: its photos are there, asked of it (server/attachments.ts relayAttachment).
+    const at = photoSource(url.searchParams.get('session'), (id) => w.snapshot().sessions.find((s) => s.id === id), MACHINE.id,
+      (id, machine) => [w.remoteFor(id), w.remotes.find((r) => r.id === machine || r.machineId() === machine)].find((r) => r?.online))
+    if (at === null) { res.writeHead(404); res.end(); return }
+    if (at !== 'here') return relayAttachment(res, raw, at)
+    serveAttachment(res, raw, [INBOX_DIR, path.join(DATA_DIR, 'inbox'), captureLibrary.dir])
   }],
   // The app's camera (next/src/camera.tsx, server/captureLibrary.ts): the library, newest first, searchable.
   ['GET', /^\/api\/captures$/, (_req, res, url) => {

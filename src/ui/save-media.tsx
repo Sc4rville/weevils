@@ -23,8 +23,11 @@ const MIME_EXT: Record<string, string> = {
   'video/mp4': 'mp4', 'video/webm': 'webm', 'video/quicktime': 'mov',
 }
 
+/** A photo of a thread is named by its query (/api/attachments?path=…, bits.tsx UserPhotos), and one still being sent
+ *  is its own bytes (data:): their address is kept whole, it has no variant to drop. */
+const whole = (url: string) => /^data:|^\/api\/attachments\?/.test(url)
 /** The original's address: no retry counter or other variant, the very file the server keeps. */
-export const originalUrl = (url: string) => url.split(/[?#]/)[0]
+export const originalUrl = (url: string) => (whole(url) ? url : url.split(/[?#]/)[0])
 
 /** A clean file name with the extension its type calls for (« clip » + video/mp4 → « clip.mp4 »). */
 export function fileName(name: string, mime: string): string {
@@ -108,7 +111,7 @@ const sharesFiles = (f: File) => {
 
 function download(t: SaveTarget) {
   const a = document.createElement('a')
-  a.href = `${originalUrl(t.url)}?download=1`
+  a.href = whole(t.url) ? t.url : `${originalUrl(t.url)}?download=1`
   a.download = fileName(t.name, '')
   a.rel = 'noopener'
   document.body.append(a)

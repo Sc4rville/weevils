@@ -92,7 +92,7 @@ export function PreviewChat({ viewerId, projectId, sessionId, repo, frame }: {
     : snap.mainWorking && snap.stops ? () => api.mainStop().then(() => undefined) : undefined
   return <section ref={panel} className="preview-chat">
     {!!shown.length && <div ref={transcript} className="preview-chat-messages session-thread" onScroll={e => { const el = e.currentTarget; following.current = el.scrollHeight - el.scrollTop - el.clientHeight < 64 }}>
-      <Messages session messages={shown} author={watch?.target.sessionId ? author : 'weevboss'} />
+      <Messages session sessionId={watch?.target.sessionId ?? undefined} messages={shown} author={watch?.target.sessionId ? author : 'weevboss'} />
     </div>}
     {watch && <OutboxStatus scope={watch.target.sessionId ? `/api/sessions/${encodeURIComponent(watch.target.sessionId)}/` : '/api/main'} />}
     {error && <div className="in meta" role="alert">{error}</div>}

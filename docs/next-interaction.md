@@ -228,7 +228,11 @@ once, and the code follows. Behaviour is never flipped back and forth.
   stays on the latest message unless you scrolled up to read.
 - **Photos you sent** are a small rounded thumbnail in your message; several sent together sit side by side in one
   row that scrolls sideways (2026-11-21). A tap opens the app's photo viewer, pushed in like any screen, where a
-  swipe goes from one photo to the next.
+  swipe goes from one photo to the next. The same thumbnail (bits.tsx `UserPhotos`) in weevboss's thread and in every
+  session, from the moment you send (2026-12-02: a session's bubble said « (photo) » until the agent's copy came, a
+  long while when the session had to resume first); a session on another machine has its photos read from that
+  machine through weevils (`/api/attachments?…&session=`), never a path of this one; a photo since deleted leaves no
+  broken picture.
 - **The side bar's bands meet directly and run to the screen's edge** (2026-11-23): no scrollbar strip on a
   computer, no strip of a band's darker base under autonomous or pages, no line or gap at any boundary (weevils, the
   repos, autonomous, pages, your factory, settings). Depth comes from the bands' own tones only.

@@ -4,6 +4,15 @@ A short summary of what changed after the first working version.
 
 ## 2026-12-02
 
+### A photo you send to a session shows itself
+- In a session, the message you had just sent with a photo read « your words (photo) » until the agent's copy came
+  back, which takes a while when the session has to resume first. It now shows the photo itself at once, the same
+  rounded thumbnail as in weevboss's thread (one component everywhere), a tap opening it whole.
+- A session on another computer: its photos were saved there, and the app asked this server for a path it does not
+  have (a broken picture). They are now asked of that computer through weevils, never read from a path here, where
+  another file can have the same name. Old « (photo: …) » messages show their photo too while the file exists; a
+  photo deleted since leaves no broken picture.
+
 ### « needs you » on a request only for a real decision
 - The requests page said « needs you » on nearly every request: the ledger's judge called « question » anything left
   to the person (a restart, a sign-in, a try on a phone), and that word stayed, however old, even once its session was

@@ -207,3 +207,10 @@ export function userPhotos(text: string): string[] {
 export function userCaption(text: string): string {
   return userText(text).replace(/\(photo\s*:\s*\/[^)\n]+\)/g, '').trim()
 }
+
+/** Where the app reads a photo a message names: always through weevils, never the path itself. session: the
+ *  conversation it was sent to, so a conversation on another machine has it asked of that machine (server/attachments.ts
+ *  photoSource), where the file is. */
+export function attachmentUrl(file: string, session?: string): string {
+  return `/api/attachments?path=${encodeURIComponent(file)}${session ? `&session=${encodeURIComponent(session)}` : ''}`
+}

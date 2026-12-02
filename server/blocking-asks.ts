@@ -31,6 +31,8 @@ export interface Blocking {
   session?: string
   /** A proposal page (server/proposals.ts): its path; the choice is made there, never by a tap in the line. */
   path?: string
+  /** A proposal page: how many options wait on it (its line says that, never the page's long why). */
+  options?: number
   /** A For you decision: its post and its id. */
   item?: string
   decision?: string
@@ -167,9 +169,8 @@ function line(b: Blocking, settled: boolean, alone: boolean): string {
   // A proposal page: its name is the link that opens it, its one line of why says what is to choose.
   if (b.kind === 'page') {
     const page = `[${label(b.title)}](${b.path})`
-    const q = clip(b.question.replace(/\s+/g, ' ').trim(), 300)
     if (settled) return alone ? `${t.pageSettled(page)}` : `${page} (${t.answered})`
-    return alone ? `${t.page(page)} ${q}` : `${page}: ${q}`
+    return alone ? t.page(page, b.options ?? 0) : `${page}: ${t.pageOptions(b.options ?? 0)}`
   }
   const q = clip(b.question.replace(/\s+/g, ' ').trim(), 300)
   const forYou = `[${t.forYou}](/#foryou)`

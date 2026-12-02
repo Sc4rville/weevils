@@ -17,7 +17,8 @@ export default defineMessages({
     allSettled: (n: number) => `✓ Les ${n} questions qui t’attendaient ont leur réponse :`,
     session: 'une session',
     /** A proposal page waiting for a choice: its name is the link. */
-    page: (page: string) => `À toi de choisir sur la page ${page} :`,
+    page: (page: string, n: number) => `À toi de choisir sur la page ${page} : ${n === 1 ? 'une option' : `${n} options`} à cocher.`,
+    pageOptions: (n: number) => `${n === 1 ? 'une option' : `${n} options`} à cocher`,
     pageSettled: (page: string) => `✓ Ton choix est parti depuis la page ${page}.`,
   },
   en: {
@@ -30,7 +31,8 @@ export default defineMessages({
     settled: (who: string) => `✓ The session ${who} has its answer:`,
     allSettled: (n: number) => `✓ The ${n} questions that waited for you are answered:`,
     session: 'a session',
-    page: (page: string) => `Your choice on the page ${page}:`,
+    page: (page: string, n: number) => `Your choice on the page ${page}: ${n === 1 ? 'one option' : `${n} options`} to tick.`,
+    pageOptions: (n: number) => `${n === 1 ? 'one option' : `${n} options`} to tick`,
     pageSettled: (page: string) => `✓ Your choice went out from the page ${page}.`,
   },
 })

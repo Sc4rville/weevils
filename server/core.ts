@@ -3752,7 +3752,7 @@ export class Weevils {
     }
     // A proposal page nobody answered yet: its name links to it, the choice is made there (server/proposals.ts).
     for (const p of this.proposals?.unanswered() ?? []) {
-      out.push({ key: `p:${p.slug}:${p.createdAt}`, kind: 'page', title: p.title, question: p.why, path: p.path, at: p.updatedAt })
+      out.push({ key: `p:${p.slug}:${p.createdAt}`, kind: 'page', title: p.title, question: p.why, path: p.path, options: p.items.filter((i) => i.state === 'proposed').length, at: p.updatedAt })
       if (p.from.session) carried.add(p.from.session)
     }
     for (const s of snap.sessions) {

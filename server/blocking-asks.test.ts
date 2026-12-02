@@ -118,6 +118,14 @@ describe('the words', () => {
     expect(blockingText([{ ...dec, choices: undefined }])).toContain('Tick your answer in [For you](/#foryou).')
   })
 
+  it('a proposal page: its name opens it, the line says how many options wait, never its long why', () => {
+    const page: Blocking = { key: 'p:pitch:1', kind: 'page', title: 'Anti-fragile weevils', question: 'A long why that would make the line a wall of text.', path: '/p/proposal/pitch', options: 9, at: NOW }
+    expect(blockingText([page])).toBe('Your choice on the page [Anti-fragile weevils](/p/proposal/pitch): 9 options to tick.')
+    expect(withLang('fr', () => blockingText([{ ...page, options: 1 }]))).toBe('À toi de choisir sur la page [Anti-fragile weevils](/p/proposal/pitch) : une option à cocher.')
+    expect(blockingText([page, logo]).split('\n')[1]).toBe('- [Anti-fragile weevils](/p/proposal/pitch): 9 options to tick')
+    expect(blockingText([page], ['p:pitch:1'])).toBe('✓ Your choice went out from the page [Anti-fragile weevils](/p/proposal/pitch).')
+  })
+
   it('several: a short list; answered ones say so and lose their answer links', () => {
     expect(blockingText([npm, logo]).split('\n')).toEqual([
       '2 questions are waiting for you:',

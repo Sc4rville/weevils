@@ -1,0 +1,251 @@
+// « Claude is connected » is said only when it is true. 2026-12-02, a new user's Mac (Yann's father): the hello carried
+// Claude's sign-in link, he tapped it, the sign-in did not go through, and weevboss said « Claude is connected » anyway;
+// nothing worked after. That Mac had the traces of an old login (the Keychain entry, the account noted in
+// ~/.claude.json). The 2026-11-29 fix asked Claude Code itself (`claude auth status`), but when that call could not
+// answer (a timeout: seconds on a Mac, more while the browser loads the sign-in page), the trace decided again, and a
+// trace said yes. And Claude Code's own yes is local only: a token it holds and the server refuses is a yes too.
+// The rule now, end to end through the real Setup and the real sign-in check (the Mac's Keychain trace is the
+// credentials file here, the same trace for weevils): only Claude Code's own yes counts, and weevboss says
+// « connected » once a first real turn has answered with that login.
+import fs from 'node:fs'
+import path from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { SetupDeps } from './setup.ts'
+import type { Confirmation } from './claude-confirm.ts'
+
+const login = vi.hoisted(() => ({ pending: null as null | { url: string; pid: number; at: number }, n: 0, result: { ok: false, why: 'Invalid code' } as { ok: boolean; why?: string }, onSubmit: null as null | (() => void) }))
+vi.mock('./claude-login.ts', () => ({
+  LOGIN_TTL: 15 * 60_000,
+  start: vi.fn(async () => {
+    if (!login.pending) login.pending = { url: `https://claude.ai/oauth/authorize?code=link${++login.n}`, pid: 1, at: Date.now() }
+    return login.pending.url
+  }),
+  output: () => '',
+  cancel: vi.fn(() => (login.pending = null)),
+  pending: () => login.pending,
+  submit: vi.fn(async () => {
+    login.onSubmit?.()
+    if (login.result.ok) login.pending = null
+    return login.result
+  }),
+  lastLine: () => '',
+}))
+
+const { HOME, DATA_DIR } = await import('./config.ts')
+const { Setup, claudeLogged } = await import('./setup.ts')
+const { setClaudeStatusCall, claudeRefused } = await import('./claude-credentials.ts')
+const { readConfirmation } = await import('./claude-confirm.ts')
+const CREDS = path.join(HOME, '.claude', '.credentials.json')
+const REFUSED_FILE = path.join(DATA_DIR, 'claude-refused.json')
+const SIGNED_OUT = { logged: false, sig: 'none|firstParty||' }
+const SIGNED_IN = { logged: true, sig: 'claude.ai|firstParty|2026-12-30T10:00:00.000Z|pro' }
+
+// What Claude Code answers (`claude auth status`): its answer, or null when it cannot be asked (a timeout).
+let status: { logged: boolean; sig: string } | null | 'hang'
+// What the first real turn says (server/claude-confirm.ts), as Claude Code 2.1 prints it.
+const ANSWERED: Confirmation = readConfirmation(JSON.stringify({ type: 'result', is_error: false, result: 'OK' }))
+const EXPIRED: Confirmation = readConfirmation(JSON.stringify({ type: 'result', is_error: true, result: 'Failed to authenticate: OAuth session expired and could not be refreshed' }), '', 1)
+const NO_PLAN: Confirmation = readConfirmation(JSON.stringify({ type: 'result', is_error: true, result: 'API Error: 403 {"type":"error","error":{"type":"permission_error","message":"This account does not have access to Claude Code. A Pro or Max subscription is required."}}' }), '', 1)
+const TIMEOUT: Confirmation = { v: 'unsure', why: 'timeout', plan: false }
+let turns: Confirmation[]
+const confirm = vi.fn(async (): Promise<Confirmation> => turns.shift() ?? ANSWERED)
+
+const trace = (token = 'sk-ant-oat01-old') => {
+  fs.mkdirSync(path.dirname(CREDS), { recursive: true })
+  fs.writeFileSync(CREDS, JSON.stringify({ claudeAiOauth: { accessToken: token, refreshToken: 'r', expiresAt: 1 } }))
+}
+beforeEach(() => {
+  fs.rmSync(path.join(DATA_DIR, 'setup.json'), { force: true })
+  fs.rmSync(CREDS, { force: true })
+  status = SIGNED_OUT
+  turns = []
+  confirm.mockClear()
+  setClaudeStatusCall(async () => (status === 'hang' ? new Promise(() => {}) : status))
+  login.pending = null
+  login.n = 0
+  login.result = { ok: false, why: 'Invalid code' }
+  login.onSubmit = null
+})
+afterEach(() => setClaudeStatusCall())
+
+const make = () =>
+  new Setup({ bump() {}, feed: () => ({ machines: [], projects: 0 }), remoteFacts: async () => [], devices: () => 0, push: () => 0, shortcut: () => false, seen: () => [], hasHistory: () => false, startMail() {}, handoff: async () => {}, checkKey: async () => 'unknown', confirmClaude: confirm } as unknown as SetupDeps)
+type Inner = { watch(): Promise<void>; p: { log: { text: string }[]; claudeLogged?: boolean } }
+const inner = (s: unknown) => s as Inner
+const said = (s: unknown) => inner(s).p.log.map((m) => m.text).join('\n')
+const CONNECTED = /is connected|is signed in|already connected/i
+const mac = { os: 'mac', mobile: false, standalone: false } as never
+/** Time passes (Claude Code's answer is kept 30 s): watch() runs as its 5-s timer would. */
+async function later(s: unknown, ms = 31_000) {
+  vi.setSystemTime(Date.now() + ms)
+  await inner(s).watch()
+  await new Promise((r) => setImmediate(r))
+  await inner(s).watch()
+}
+beforeEach(() => vi.useFakeTimers({ now: Date.parse('2026-12-02T00:12:00Z'), toFake: ['Date'] }))
+afterEach(() => vi.useRealTimers())
+
+describe('the false « connected » of 2026-12-02', () => {
+  it('a stale login, the link tapped, then Claude Code cannot answer once: never « connected », the link stays', async () => {
+    trace()
+    const s = make()
+    await s.welcome(mac)
+    expect(said(s)).toContain('https://claude.ai/oauth/authorize?code=link1')
+    expect(said(s)).not.toMatch(CONNECTED)
+    status = null
+    await later(s)
+    await later(s)
+    expect(said(s)).not.toMatch(CONNECTED)
+    expect(claudeLogged()).toBe(false)
+    expect(s.messages().map((m) => m.text).join('\n')).toContain('code=link1')
+  })
+})
+
+describe('every way a first sign-in goes', () => {
+  it('link tapped, sign-in not finished (abandoned): nothing said; a later message brings a fresh link back', async () => {
+    const s = make()
+    await s.welcome(mac)
+    expect(said(s)).toContain('code=link1')
+    await later(s)
+    await later(s, 16 * 60_000)
+    expect(said(s)).not.toMatch(CONNECTED)
+    // The pending sign-in expired with the person away; they come back and write.
+    login.pending = null
+    await s.offline('ça marche pas')
+    expect(said(s).split('\n').at(-1)).toContain('code=link2')
+    expect(said(s)).not.toMatch(CONNECTED)
+  })
+
+  it('sign-in failed (a code Claude refuses): said plainly, with a new link; never « connected »', async () => {
+    const s = make()
+    await s.welcome(mac)
+    login.result = { ok: false, why: "Login failed: Invalid code. The code wasn't accepted." }
+    await s.apply('claude', { code: 'abcdefghijklmnopqrstuvwxyz0123456789#state' })
+    const text = said(s)
+    expect(text).toMatch(/doesn’t accept this code/)
+    expect(text).toContain('https://claude.ai/oauth/authorize?code=link')
+    expect(text).not.toMatch(CONNECTED)
+    await later(s)
+    expect(said(s)).not.toMatch(CONNECTED)
+  })
+
+  it('slow Claude Code (its status times out at the hello, then answers): the link, and « connected » only once it is true', async () => {
+    trace()
+    status = null
+    const s = make()
+    await s.welcome(mac)
+    expect(said(s)).toContain('code=link1')
+    expect(said(s)).not.toMatch(CONNECTED)
+    // Still slow: no answer, no yes.
+    status = 'hang'
+    await later(s)
+    expect(said(s)).not.toMatch(CONNECTED)
+    // It answers at last: signed out.
+    status = SIGNED_OUT
+    await later(s, 40_000)
+    expect(said(s)).not.toMatch(CONNECTED)
+  })
+
+  it('slow first turn (no answer twice): « connected » waits for it; the third time, Claude Code\'s own word', async () => {
+    const s = make()
+    await s.welcome(mac)
+    trace('sk-ant-oat01-new')
+    status = SIGNED_IN
+    turns = [TIMEOUT, TIMEOUT]
+    await later(s)
+    expect(said(s)).not.toMatch(CONNECTED)
+    await later(s)
+    expect(said(s)).not.toMatch(CONNECTED)
+    await later(s)
+    expect(said(s)).toMatch(/\*\*Claude is connected\*\*/)
+    expect(confirm).toHaveBeenCalledTimes(3)
+  })
+
+  it('sign-in succeeded: « connected » once, after the first real turn answered', async () => {
+    const s = make()
+    await s.welcome(mac)
+    login.result = { ok: true }
+    login.onSubmit = () => {
+      trace('sk-ant-oat01-new')
+      status = SIGNED_IN
+    }
+    await s.apply('claude', { code: 'abcdefghijklmnopqrstuvwxyz0123456789#state' })
+    expect(confirm).toHaveBeenCalledTimes(1)
+    expect(said(s).match(/\*\*Claude is connected\*\*/g)).toHaveLength(1)
+    await later(s)
+    expect(said(s).match(/\*\*Claude is connected\*\*/g)).toHaveLength(1)
+    expect(claudeLogged()).toBe(true)
+  })
+
+  it('no subscription (Claude Code saved the login, Claude refuses it): said plainly with the plan, a new link, never « connected »', async () => {
+    const s = make()
+    await s.welcome(mac)
+    expect(NO_PLAN).toMatchObject({ v: 'refused', plan: true })
+    turns = [NO_PLAN]
+    login.result = { ok: true }
+    login.onSubmit = () => {
+      trace('sk-ant-oat01-free')
+      status = SIGNED_IN
+    }
+    await s.apply('claude', { code: 'abcdefghijklmnopqrstuvwxyz0123456789#state' })
+    const text = said(s)
+    expect(text).not.toMatch(CONNECTED)
+    expect(text).toContain('Claude’s sign-in didn’t go through')
+    expect(text).toContain('Pro or Max')
+    expect(text.split('\n').at(-1)).toContain('https://claude.ai/oauth/authorize?code=link')
+    expect(claudeLogged()).toBe(false)
+    // Claude Code keeps saying yes for that login: still not connected, nothing said again.
+    await later(s)
+    await later(s)
+    expect(said(s)).toBe(text)
+  })
+
+  it('a sign-in that saved an expired session: same, without the plan sentence', async () => {
+    const s = make()
+    await s.welcome(mac)
+    turns = [EXPIRED]
+    trace('sk-ant-oat01-dead')
+    status = SIGNED_IN
+    await later(s)
+    const text = said(s)
+    expect(text).not.toMatch(CONNECTED)
+    expect(text).toContain('Claude’s sign-in didn’t go through')
+    expect(text).not.toContain('Pro or Max')
+  })
+})
+
+describe('what holds across a restart and at the hello', () => {
+  it('a refused login stays refused after weevilsd restarts (an update): no « connected » on the next start', async () => {
+    const s = make()
+    await s.welcome(mac)
+    trace('sk-ant-oat01-dead')
+    status = SIGNED_IN
+    claudeRefused()
+    expect(fs.existsSync(REFUSED_FILE)).toBe(true)
+    // The restart: the module forgets, the file stays; Claude Code still says yes for the same dead login.
+    setClaudeStatusCall(async () => (status === 'hang' ? new Promise(() => {}) : status), REFUSED_FILE)
+    const again = make()
+    await later(again)
+    expect(said(again)).not.toMatch(CONNECTED)
+    expect(confirm).not.toHaveBeenCalled()
+  })
+
+  it('the hello on a machine whose Claude Code holds a login Claude refuses: the sign-in link, not « already connected »', async () => {
+    trace('sk-ant-oat01-dead')
+    status = SIGNED_IN
+    turns = [EXPIRED]
+    const s = make()
+    await s.welcome(mac)
+    expect(said(s)).not.toMatch(CONNECTED)
+    expect(said(s)).toContain('code=link1')
+  })
+
+  it('the hello on a machine really signed in: « already connected », after its first turn answered', async () => {
+    trace('sk-ant-oat01-live')
+    status = SIGNED_IN
+    const s = make()
+    await s.welcome(mac)
+    expect(confirm).toHaveBeenCalledTimes(1)
+    expect(said(s)).toMatch(/Claude is already connected/)
+  })
+})

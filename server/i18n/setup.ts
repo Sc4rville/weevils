@@ -134,6 +134,8 @@ export default defineMessages({
     welcomeCodex: 'Pour commencer, connecte ton compte ChatGPT, par Codex : le code arrive juste en dessous.',
     welcomeGuest: 'Une question en attendant ? Pose-la-moi.',
     claudeReadyJob: 'Claude est connecté : je lance ce que tu m’as demandé.',
+    claudeNotThrough: (plan: boolean): string =>
+      `La connexion à Claude n’a pas abouti : Claude ne répond pas encore sur cet ordinateur.${plan ? ' Ce compte n’a peut-être pas d’abonnement qui inclut Claude Code (Pro ou Max).' : ''} On recommence avec un nouveau lien, juste en dessous.`,
     claudeReady: 'Claude Code est connecté : je suis prêt. Dis-moi ce que tu veux faire, par exemple « crée un repo pour mon idée de… » ou « où en est mon projet ? ».',
     claudeOk: 'Claude Code est connecté sur cette machine.',
     notLoggedShort: 'Pour tout le reste, il me faut Claude Code connecté sur cette machine.',
@@ -435,6 +437,8 @@ export default defineMessages({
     welcomeCodex: 'To start, connect your ChatGPT account, through Codex: the code comes right below.',
     welcomeGuest: 'Any question meanwhile? Just ask.',
     claudeReadyJob: 'Claude is signed in: I’m starting what you asked.',
+    claudeNotThrough: (plan: boolean): string =>
+      `Claude’s sign-in didn’t go through: Claude doesn’t answer on this computer yet.${plan ? ' This account may not have a plan that includes Claude Code (Pro or Max).' : ''} Let’s try again with a new link, just below.`,
     claudeReady: 'Claude Code is signed in: I’m ready. Tell me what you want to do, like “create a repo for my idea about…” or “where’s my project at?”.',
     claudeOk: 'Claude Code is signed in on this machine.',
     notLoggedShort: 'For everything else, I need Claude Code signed in on this machine.',

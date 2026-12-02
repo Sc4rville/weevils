@@ -61,7 +61,7 @@ body { overflow: hidden; }
 :is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer { max-width: none; margin: 0 auto; }
 :is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer > .in { flex-wrap: wrap; align-items: center; gap: 0 2px; padding: 4px 8px 2px 14px; min-height: 0; }
 :is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer textarea {
-  flex: 1 1 100%; order: -1; min-height: 4.4em; max-height: 45dvh; padding: 12px 2px 4px; line-height: 1.4;
+  flex: 1 1 100%; order: -1; min-height: 4.4em; max-height: 45dvh; padding: 12px var(--find-room, 2px) 4px 2px; line-height: 1.4;
   background: transparent; border: 0; outline: 0; color: var(--ink); font: inherit; font-size: 1.0625rem;
 }
 :is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer textarea::placeholder { color: var(--ink); opacity: .5; }
@@ -766,8 +766,8 @@ a.nx-fx-main { text-decoration: none; }
 .nx-find { position: absolute; left: 0; right: 0; top: 10px; height: 34px; pointer-events: none; }
 /* The layer lies over the box's first line: only its signs and its field take a tap, the rest goes to the box under it. */
 .nx-find > * { pointer-events: auto; }
-/* The signs stay put whatever you write: the box's words keep clear of them (the room measured by the find row). */
-.nx-find-row + :is(.nx-composer, .nx-talk-field) .composer textarea { padding-right: var(--find-room, 2px); }
+/* The signs stay put whatever you write: the box's words keep clear of them (--find-room, measured by the find row on
+   its box, is the right inset of every chat's textarea above; a box with no find row keeps 2px). */
 .nx-find.unplaced { display: flex; justify-content: flex-end; align-items: center; padding-right: 8px; }
 .nx-find.unplaced > * { position: static; }
 .nx-find-sign { position: absolute; top: 0; width: 36px; height: 34px; display: grid; place-items: center; padding: 0; background: none; border: 0; color: var(--ink); opacity: .6; cursor: pointer; transition: opacity .15s; }

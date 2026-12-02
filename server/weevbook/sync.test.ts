@@ -87,7 +87,7 @@ describe('following a session (the writer in weevilsd)', () => {
         expect(shape(got.events)).toEqual(shape(expected.events))
         expect(got.raw).toEqual(expected.raw)
       }
-    })
+    }, 30_000) // a restart at every line: about a second here, far more on a loaded server (its install gate)
   }
 
   it('commits the thread ref when a turn starts and ends, not at every line', async () => {

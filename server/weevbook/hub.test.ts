@@ -130,7 +130,7 @@ describe('sync with the hub', () => {
     await a.sync.round()
     expect(leaseOf(hub, running)).toMatchObject({ holder: 'laptop', state: 'idle' })
     expect(validateJournal(parseJournal(git(hub, 'cat-file', 'blob', `refs/threads/${running}:events.jsonl`)).events)).toEqual([])
-  })
+  }, 30_000) // git pushes to a hub, offline then back: well under a second here, more on a loaded server
 
   it('a weevbook locked for long (a big checkpoint, a backfill) does not stop the renewals', async () => {
     const root = tmp('locked')

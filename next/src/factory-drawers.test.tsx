@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
-// An unpinned drawer (autonomous, pages) goes to Your factory and turns into a green band (2026-12-02, asked again and
-// again): right under Your factory's name, folded or not, never buried at the end of Projects (where it sat after a
-// dozen products and two folds, and was never seen), never dimmed. One tap on it (or on its pin) puts it back in the
-// side bar; the whole round trip, side bar pin → Your factory band → side bar, for both drawers, with the server's
-// answer in between.
+// autonomous and pages are each either a big coloured band of the side bar (pinned) or, out of it, a category of Your
+// factory like Machines or Projects: the same band, the same fold, and the small pin in the column of « + » and « > »
+// to put it back (2026-12-02: « ça devient une catégorie à part entière… quand tu épingles, ça prend une couleur
+// attribuée et ça rentre dans les grosses colonnes, quand tu désépingles, ça se retransforme en ce petit truc »). The
+// whole round trip, side bar pin → category → its pin → side bar, for both, with the server's answer in between.
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -29,7 +29,7 @@ const { Ctx } = await import('../../src/ui/app-context.tsx')
 
 const repo = (id: string) => ({ id, name: id, kind: 'repo', repos: [id], where: {}, lastActivityAt: 1 })
 const snap = (drawers: Record<string, boolean>) => ({
-  version: 1, now: 1, sessions: [], machines: [], optimizers: [], pageBand: [],
+  version: 1, now: 1, sessions: [], machines: [], optimizers: [], pageBand: [{ slug: 'board', title: 'My board', session: 's1' }],
   projects: [repo('shop'), repo('notes')], pinnedRepos: ['shop'], hiddenProjects: [], sideDrawers: drawers,
 }) as unknown as Snapshot
 
@@ -49,8 +49,10 @@ function SideBarDrawers({ snap: s }: { snap: Snapshot }) {
 let root: Root
 let host: HTMLDivElement
 let now: Snapshot
+const opened: unknown[] = []
 beforeEach(() => {
   posts.length = 0
+  opened.length = 0
   // Your factory and its Projects unfolded (false = unfolded in the app's key).
   localStorage.setItem('weevils-collapsed', JSON.stringify({ __factory: false, __factory_projects: false }))
   host = document.createElement('div')
@@ -68,7 +70,8 @@ const mount = async (s: Snapshot) => {
   await act(async () => root.render(
     <Ctx.Provider value={ctx}>
       <SideBarDrawers snap={s} />
-      <FactorySection snap={s} colors={{}} page={() => {}} toBoss={() => {}} openSession={() => {}} />
+      <FactorySection snap={s} colors={{}} page={(p) => void opened.push(p)} toBoss={() => {}} openSession={() => {}}
+        autos={[{ id: 'a1', title: 'Night lens', state: 'idle' } as never]} newAuto={() => void opened.push('new auto')} />
     </Ctx.Provider>,
   ))
   await act(async () => new Promise((r) => setTimeout(r, 0)))
@@ -78,7 +81,9 @@ const serverAnswers = async () => {
   const last = posts.at(-1)!.body as { id: Drawer; shown: boolean }
   await mount({ ...now, sideDrawers: { ...now.sideDrawers, [last.id]: last.shown } } as Snapshot)
 }
-/** Projects' rows in order, from its head to Sessions: a product or a drawer by its name, « + » for Add a project. */
+/** Your factory's categories in order (its level bands): Machines, Intelligence, Projects, Sessions… */
+const categories = () => [...host.querySelectorAll<HTMLElement>('.nx-fx-d1')].map((b) => (b.querySelector('.nx-row-title')?.textContent ?? '').trim())
+/** Every band's title under Projects, up to Sessions. */
 const projectsList = () => {
   const names: string[] = []
   let inside = false
@@ -90,88 +95,79 @@ const projectsList = () => {
   }
   return names
 }
-const band = (id: string) => [...host.querySelectorAll<HTMLElement>('.nx-fx-drawer')].find((b) => b.querySelector('.nx-row-title')?.textContent === id)!
+const NAME: Record<string, string> = { autonomous: 'Autonomous', pages: 'Pages' }
+const head = (id: string) => [...host.querySelectorAll<HTMLElement>('.nx-fx-d1')].find((b) => b.querySelector('.nx-row-title')?.textContent === NAME[id])
+const pinOf = (id: string) => head(id)!.querySelector<HTMLButtonElement>('button.nx-fx-pin')!
 const inSideBar = (id: string) => !!host.querySelector(`.side-${id}`)
 
-it('unpinned, autonomous and pages are green bands right under Your factory\'s name, seen without unfolding anything', async () => {
-  // The person's real case: Your factory and Projects folded (nothing kept), a dozen products.
-  localStorage.removeItem('weevils-collapsed')
-  const many = Array.from({ length: 14 }, (_, i) => repo(`product${i}`))
-  await mount({ ...snap({ autonomous: false, pages: false }), projects: many } as Snapshot)
-  const rows = [...host.querySelectorAll<HTMLElement>('.nx-factory .nx-row')].map((b) => (b.querySelector('.nx-row-title')?.textContent ?? '').trim())
-  expect(rows.slice(0, 3)).toEqual(['your factory', 'autonomous', 'pages'])
-  for (const id of DRAWERS) expect(band(id).classList.contains('top')).toBe(true)
-  // Unfolded, they are not listed a second time in Projects.
-  localStorage.setItem('weevils-collapsed', JSON.stringify({ __factory: false, __factory_projects: false }))
-  await act(async () => root.unmount())
-  root = createRoot(host)
-  await mount({ ...snap({ autonomous: false, pages: false }), projects: many } as Snapshot)
-  for (const id of DRAWERS) expect(projectsList()).not.toContain(id)
-  expect(host.querySelectorAll('.nx-fx-drawer')).toHaveLength(2)
-})
-
-it('pinned (or left to its own rule), a drawer stays in Projects, before « Add a project »', async () => {
-  await mount(snap({ pages: true }))
-  const list = projectsList()
-  for (const id of DRAWERS) {
-    expect(list).toContain(id)
-    expect(list.indexOf('+')).toBeGreaterThan(list.indexOf(id))
-  }
-})
-
-it('a green band at full strength: never dimmed, its pin always there to put it back', async () => {
+it('out of the side bar, autonomous and pages are categories of Your factory like Machines, never rows of Projects', async () => {
   await mount(snap({ autonomous: false, pages: false }))
+  expect(categories().slice(0, 6)).toEqual(['Machines', 'Intelligence', 'Projects', 'Sessions', 'Autonomous', 'Pages'])
   for (const id of DRAWERS) {
-    const b = band(id)
-    expect(b.classList.contains('nx-fx-dim')).toBe(false)
-    expect(b.classList.contains('top')).toBe(true)
-    expect(b.querySelector('[role="switch"]')).toBeNull()
-    const pin = b.querySelector<HTMLButtonElement>('button.nx-fx-pin')!
-    expect(pin.getAttribute('aria-pressed')).toBe('false')
+    expect(projectsList()).not.toContain(id)
+    expect(projectsList()).not.toContain(NAME[id])
+    // The same band as Machines: a level band, its name folds it.
+    expect(head(id)!.classList.contains('nx-fx-d1')).toBe(true)
+    expect(head(id)!.querySelector('button.nx-fx-main')!.getAttribute('aria-expanded')).toBe('false')
+    // The small pin, last in its band (the column of « + » and « > »), always there.
+    const pin = pinOf(id)
     expect(pin.getAttribute('aria-label')).toBe(`Pin ${id} to the side bar`)
-    // The whole band is the gesture too.
-    expect(b.querySelector('button.nx-fx-main')!.getAttribute('aria-label')).toBe(`Pin ${id} to the side bar`)
+    expect(pin.closest('.chars')).not.toBeNull()
+    expect(pin.closest('.chars')!.nextElementSibling).toBeNull()
   }
 })
 
-it('round trip, for both drawers: side bar pin → a band in Your factory → a tap → back in the side bar', async () => {
+it('its fold opens what it holds: the automations, the pages, each with its « + »', async () => {
+  await mount(snap({ autonomous: false, pages: false }))
+  await act(async () => void head('autonomous')!.querySelector<HTMLButtonElement>('button.nx-fx-main')!.click())
+  await act(async () => void head('pages')!.querySelector<HTMLButtonElement>('button.nx-fx-main')!.click())
+  const titles = [...host.querySelectorAll('.nx-fx-d2 .nx-row-title')].map((e) => e.textContent)
+  expect(titles).toContain('Night lens')
+  expect(titles).toContain('My board')
+  await act(async () => void [...host.querySelectorAll<HTMLElement>('.nx-fx-d2 .nx-fx-main')].find((b) => b.textContent === 'My board')!.click())
+  await act(async () => void host.querySelector<HTMLButtonElement>('[aria-label="New automation"]')!.click())
+  await act(async () => void host.querySelector<HTMLButtonElement>('[aria-label="New page"]')!.click())
+  expect(opened[0]).toEqual({ kind: 'page-studio', slug: 'board' })
+  expect(opened.slice(1)).toEqual(['new auto', { kind: 'pages-new' }])
+})
+
+it('pinned, a drawer is only its big band in the side bar: nothing of it in Your factory', async () => {
   await mount(snap({ autonomous: true, pages: true }))
   for (const id of DRAWERS) {
     expect(inSideBar(id)).toBe(true)
-    // Unpinned from the side bar's own pin: gone from it at once, a band in Your factory at once.
+    expect(head(id)).toBeUndefined()
+    expect(projectsList()).not.toContain(id)
+  }
+})
+
+it('autonomous with no automation yet, left to its own rule, is a category too, one pin away from the side bar', async () => {
+  await mount(snap({ pages: true }))
+  expect(inSideBar('autonomous')).toBe(false)
+  expect(head('autonomous')).toBeDefined()
+  await act(async () => void pinOf('autonomous').click())
+  expect(inSideBar('autonomous')).toBe(true)
+  expect(head('autonomous')).toBeUndefined()
+})
+
+it('round trip, for both: side bar pin → a category of Your factory → its pin → back in the side bar', async () => {
+  await mount(snap({ autonomous: true, pages: true }))
+  for (const id of DRAWERS) {
     await act(async () => void host.querySelector<HTMLElement>(`.side-${id} .nx-pin-tap`)!.click())
     expect(inSideBar(id)).toBe(false)
-    expect(band(id).classList.contains('out')).toBe(true)
+    expect(head(id)).toBeDefined()
     await serverAnswers()
     expect(inSideBar(id)).toBe(false)
-    expect(band(id).querySelector('.nx-fx-pin')!.getAttribute('aria-pressed')).toBe('false')
-    // One tap on the band: back in the side bar, with its pin, at once and once the server has it.
-    await act(async () => void band(id).querySelector<HTMLButtonElement>('button.nx-fx-main')!.click())
+    expect(head(id)).toBeDefined()
+    await act(async () => void pinOf(id).click())
     expect(inSideBar(id)).toBe(true)
+    expect(head(id)).toBeUndefined()
     await serverAnswers()
     expect(inSideBar(id)).toBe(true)
+    expect(head(id)).toBeUndefined()
     expect(host.querySelector(`.side-${id} .nx-pin-tap`)).not.toBeNull()
-    expect(band(id).querySelector('.nx-fx-pin')!.getAttribute('aria-pressed')).toBe('true')
   }
   expect(posts.map((p) => p.body)).toEqual([
     { id: 'autonomous', shown: false }, { id: 'autonomous', shown: true },
     { id: 'pages', shown: false }, { id: 'pages', shown: true },
   ])
-})
-
-it('on a phone (no hover, so no pin on the side bar), the band\'s lit pin takes it out, and its pin brings it back', async () => {
-  await mount(snap({ autonomous: false, pages: true }))
-  const pin = () => band('pages').querySelector<HTMLButtonElement>('button.nx-fx-pin')!
-  expect(pin().getAttribute('aria-pressed')).toBe('true')
-  // Pinned, the band itself does nothing: only its pin unpins.
-  expect(band('pages').querySelector('button.nx-fx-main')).toBeNull()
-  await act(async () => void pin().click())
-  expect(inSideBar('pages')).toBe(false)
-  await serverAnswers()
-  await act(async () => void pin().click())
-  expect(inSideBar('pages')).toBe(true)
-  // autonomous, out, is pinned back by its pin alone too.
-  await act(async () => void band('autonomous').querySelector<HTMLButtonElement>('button.nx-fx-pin')!.click())
-  expect(inSideBar('autonomous')).toBe(true)
-  expect(posts.map((p) => p.body)).toEqual([{ id: 'pages', shown: false }, { id: 'pages', shown: true }, { id: 'autonomous', shown: true }])
 })

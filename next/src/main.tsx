@@ -468,7 +468,7 @@ function SideBar({ snap: all, colors, current, open, close, page, openPages, sti
           {/* Pages: the person's own pages, each built in a conversation (pages.tsx). */}
           {drawerOn(snap, 'pages') && <PagesSection snap={all} page={page} openSlugs={openPages} pinned={drawerPinned(snap, 'pages')} onUnpin={() => showDrawer('pages', false)} />}
           {/* Your factory: machines, intelligence, projects and the global Tempo (factory.tsx). */}
-          <FactorySection snap={snap} colors={colors} page={page} toBoss={close} openSession={(id) => open(id)} />
+          <FactorySection snap={snap} colors={colors} page={page} toBoss={close} openSession={(id) => open(id)} autos={autos} newAuto={create} />
           {/* Settings: the app's own band (bands.tsx FootBand), every other line of it, so whatever the app adds there
               shows here too; machines, subscriptions and Tempo live in Your factory; no line to the classic app (an address away). */}
           {/* Always there, like weevils: no pin, no switch (2026-11-27). It is the way back to everything else. */}

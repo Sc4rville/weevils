@@ -53,20 +53,20 @@ once, and the code follows. Behaviour is never flipped back and forth.
   there**: never pinned, no pin on them, no switch for them (2026-11-27: settings was a drawer for a day and one stray
   tap on its pin took it away, with the way back to everything; a choice kept for it from then is ignored). **A repo
   is in the side bar only while it is pinned**, whatever its conversations do; it stays in Your factory's
-  **Projects**, one switch away (on pins it with the app's pin, off takes it out). autonomous and pages are there too
-  (shared/drawers.ts; never touched, each keeps its own rule: autonomous while it has automations, pages always),
-  listed with the products before « Add a project » while they are in the side bar. **Taken out with their pin, each
-  turns into a green band right under Your factory's name**, folded or not, never dimmed, green whatever the theme
-  (2026-12-02: « quand elles se désépinglent, elles vont dans My Factory, elles se transforment en banderole verte »;
-  first listed at the end of Projects, after a dozen products and behind two folds, they were never seen: « pk je
-  vois tjrs pas automation et pages dans factory »). No switch on them: **the side bar's pin**, always shown there.
-  One tap anywhere on the band pins it back to its place (« il n'y a aucun moyen de les ré-épingler »: the
-  only way back was a small switch, and a tap on the band did nothing). In the side bar, its pin stays lit there, and
-  a tap on it takes the drawer out (how a phone unpins it).
+  **Projects**, one switch away (on pins it with the app's pin, off takes it out). autonomous and pages (shared/drawers.ts; never
+  touched, each keeps its own rule: autonomous while it has automations, pages always) are not listed there. **Each is either its own coloured band in the side bar (pinned) or, out of it, a category of Your
+  factory like Machines or Projects** (« Autonomous », « Pages »: the same band, the same fold, which opens its
+  automations or its pages with their « + »), with the small pin in the column of the « + » and « > » of the bands
+  around it; a tap on that pin puts it back in the side bar, in its colour, and it leaves Your factory (2026-12-02:
+  « ça devient une catégorie à part entière… quand tu épingles, ça prend une couleur attribuée et ça rentre dans les
+  grosses colonnes, quand tu désépingles, ça se retransforme en ce petit truc »; before that, rows at the end of
+  Projects, then green bands under Your factory's name, both refused). autonomous with no automation yet, left to its
+  own rule, is such a category too. In the side bar, their pin shows on hover on a computer and always on a phone
+  (the one way a phone takes them out).
 - **The pin shows on hover only** (2026-11-30). On a computer a drawer's pin appears while the pointer is on its row,
-  and one tap on it takes the drawer out, with no label nor question. A phone has no hover, so no pin there: Your
-  factory's switch unpins. Whatever is out of the side bar stays listed in Your factory with its switch: that is
-  always the way back.
+  and one tap on it takes the drawer out, with no label nor question. A phone has no hover, so no pin there for a
+  repo (Your factory's switch unpins it); autonomous and pages keep theirs shown on a phone. Whatever is out of the
+  side bar is in Your factory with its switch or its pin: that is always the way back.
 - **No requests band in the side bar** (2026-11-27; it stood under weevboss's head for a day, never asked for). The
   list of all requests opens from its line in the settings band, with the open count, as before.
 - **One row per automation in a project's band** (2026-11-26). The runs of one automation are one row under the

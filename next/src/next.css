@@ -247,6 +247,26 @@ body { overflow: hidden; }
 .nx-boss .nx-thread { padding-right: 0; }
 .nx-boss .nx-thread > :not(.nx-me):not(:has(.msg.band.tone)) { margin-right: var(--pad); }
 
+/* A reply's quote in the empty room left of the column (chat.tsx useGutter, wide screens): beside the reply, level with
+   its author's name, its line on the side facing it, up to three lines; the column keeps its height. Its message's
+   wrapper (Appear) still clips what grows downward while it opens. */
+.nx-thread.gutter .msg .reply-quote {
+  position: absolute;
+  top: 11px;
+  right: calc(100% + 14px);
+  width: var(--quote-w);
+  max-width: none;
+  padding: 0 9px 0 0;
+  border-inline-start: 0;
+  border-inline-end: 2px solid color-mix(in srgb, currentColor 38%, transparent);
+  text-align: end;
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+.nx-thread.gutter .clip:has(.reply-quote) { overflow-x: visible; overflow-y: clip; }
+
 /* weevils' block head: its logo opens weevboss, its name folds its sessions (main.tsx ProjectGroup). */
 .nx-boss-row .nx-boss-logo, .nx-boss-row .nx-fold { background: none; border: 0; padding: 0; color: inherit; font: inherit; display: flex; align-items: center; gap: 10px; }
 .nx-boss-row .nx-fold { flex: 1; min-width: 0; min-height: 44px; text-align: left; }

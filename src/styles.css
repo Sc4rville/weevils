@@ -1036,6 +1036,30 @@ a, a:hover, a:focus, a:active, a:visited, button, [role='link'] {
   margin-bottom: 2px;
 }
 
+/* A reply's quote (src/ui/reply-quote.ts): the first words of the message it answers, muted, after a thin line, on its
+   author's line, never a row of its own. A tap brings that message under the eyes. In the margin on a wide screen
+   (next.css). */
+.msg .who-line { display: flex; align-items: baseline; gap: 10px; min-width: 0; margin-bottom: 2px; }
+.msg .who-line > .who { flex: none; margin-bottom: 0; }
+.reply-quote {
+  display: block;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+  padding: 0 0 0 7px;
+  border-inline-start: 2px solid color-mix(in srgb, currentColor 38%, transparent);
+  font-size: .8125rem;
+  font-weight: 450;
+  line-height: 1.3;
+  opacity: .6;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: opacity .15s;
+}
+.reply-quote:not(:disabled):hover, .reply-quote:focus-visible { opacity: .95; }
+
 .msg .text {
   /* Firm text on every band: a touch above regular weight so a reply reads at a glance on a coloured band; bold steps
      clearly above it (.md strong, 800). */

@@ -33,7 +33,7 @@ import { execFile, execFileSync } from 'node:child_process'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
-import type { AgentMode, AutoDetail, AutoRun, AutoRunDetail, BandPage, ConversationDetail, ConversationSummary, H24Activity, InterruptReason, Message, Project, RequestOrigin, Session, SessionDetail, Snapshot, Subagent, SubagentDetail, Tool } from '../shared/api.ts'
+import type { AgentMode, AutoDetail, AutoRun, AutoRunDetail, BandPage, ConversationDetail, ConversationSummary, H24Activity, InterruptReason, Message, Project, ReplyTo, RequestOrigin, Session, SessionDetail, Snapshot, Subagent, SubagentDetail, Tool } from '../shared/api.ts'
 import { CLAUDE_DIR, CODEX_DIR, CONFIG_FILE, DATA_DIR, EXPOSE_DOMAIN, PUBLIC_URL, USER_NAME, DONE_AFTER_MS, HOME, KILL_AFTER_MS, INBOX_DIR, insideRoots, internalCwd, madePageCwd, madePageTranscript, LOGS_DIRS, MACHINE, ORCHESTRATOR, ORCH_DIR, PROJECT_ROOTS, PROJECTS_DIR, RECENT_MS, REMOTES, STALE_MS, WEEVBOOK_DIR } from './config.ts'
 import { Remote, parseRemotes } from './remotes.ts'
 import { capacity } from './heavy/jobs.ts'
@@ -97,6 +97,8 @@ import { failedLine } from '../shared/failed-line.ts'
 import { askedSince, llmTitles, needsTitle, shortNow, stableTitle, TITLE_RULE, TitleRetry, weakTitle, withoutPlace } from './titles.ts'
 import type { Titled } from './titles.ts'
 import type { Transcript } from './transcripts.ts'
+import { answersInTranscript, eventsAnswer, replyRef, withReplyTo, type Answered } from './reply-to.ts'
+import type { Ask as LedgerAsk } from '../shared/ledger.ts'
 import { ExplicitReactions, isEmoji, isStateReaction, withBossReactions, withSessionReactions } from './reactions.ts'
 import type { WvSession } from './mux.ts'
 import { pumpCall, pumpCommand, pumpForget, pumpReady, pumpState, structuredOn } from './pump.ts'
@@ -1675,7 +1677,7 @@ export class Weevils {
       classifier: this.classifier,
       main: this.orchestratorMessages(),
       mainWorking: this.orchestratorWorking(now),
-      ...(this.mainDraft ? { mainDraft: this.mainDraft.text } : {}),
+      ...(this.mainDraft ? { mainDraft: this.mainDraft.text, ...this.draftReplyTo() } : {}),
       ...(this.sideTalks ? { sideTalks: this.sideTalks.view() } : {}),
       stops: true,
       sessionTalks: [...this.sessionTalks.view(), ...remote.flatMap((r) => r.snap!.sessionTalks ?? [])],
@@ -3067,11 +3069,15 @@ export class Weevils {
     // Pendant la limite de Claude, Codex répond à sa place : ses échanges sont dans le même fil. Un message qui n'est
     // que du contexte (la reprise d'un message resté sans réponse) ne s'affiche pas.
     // Incoming agent coordination belongs to the recipient transcript, not the user-facing boss chat.
-    const own = this.bossTranscripts()
-      .flatMap((t) => t.messages.filter((m) => m.role !== 'event' && m.role !== 'orchestrator' && (t.tool === 'claude' || m.at >= (boss?.since ?? 0) - 60_000)))
-      .map((m) => (m.role === 'user' ? { ...m, text: withoutContext(m.text).trim() } : m))
-      // Claude Code's « Not logged in · Please run /login » is never weevboss's word: it says it plainly (watchSignIn).
-      .filter((m) => m.text && (m.role !== 'assistant' || (!silentOutcome(m.text) && m.apiError !== 'auth')))
+    // Each reply knows the message it answers (server/reply-to.ts): its turn's own message, or what its follow-up is about.
+    const asks = this.ledger?.asks('all') ?? []
+    const shownOf = new Map<string, { turn: string; list: Message[] }>()
+    const own = this.bossTranscripts().flatMap((t) => {
+      const list = this.bossShown(t, boss?.since)
+      const turn = { turn: t.id, list }
+      for (const m of list) shownOf.set(m.id, turn)
+      return list
+    })
     const msgs = [...own, ...devilMessages(), ...(this.setup?.messages() ?? [])]
       .sort((a, b) => a.at - b.at)
       .slice(-40)
@@ -3084,15 +3090,50 @@ export class Weevils {
     if (!msgs.length && ORCHESTRATOR) {
       return [{ id: 'hello', role: 'assistant', text: tr(M).hello, at: Date.now() }]
     }
+    this.mainUsers = msgs.filter((m) => m.role === 'user')
+    // Only the turns the thread shows are read for their links (a few, never the thousands kept).
+    const answers = new Map<string, Answered>()
+    const claims = new Map((this.wakeups?.claims ?? []).map((c) => [c.id, c.events]))
+    for (const t of new Set(msgs.map((m) => shownOf.get(m.id)).filter((x) => !!x))) {
+      const events = claims.get(t.turn)
+      for (const [k, v] of answersInTranscript(t.list, events ? eventsAnswer(events, asks) : undefined)) answers.set(k, v)
+    }
     // Each of your messages says what is being done with it (server/reactions.ts).
     const pending = this.ledger?.pending.filter((m) => m.from === 'user').map((m) => m.at) ?? []
-    return threadWins(withBossReactions(msgs, {
-      asks: this.ledger?.asks('all') ?? [],
+    return threadWins(withBossReactions(withReplyTo(msgs, answers), {
+      asks,
       ...(() => { const of = this.sessionLookup(); return { sessionStatus: (id: string) => of(id)?.status, activeAt: (id: string) => of(id)?.lastActivityAt } })(),
       working: this.orchestratorWorking(Date.now()),
       pendingSince: pending.length ? Math.min(...pending) : undefined,
       explicit: this.reactions,
     }))
+  }
+
+  /** One of weevboss's transcripts as its thread shows it: your messages and its replies, never its tool calls. */
+  private bossShown(t: Transcript, codexSince = 0): Message[] {
+    return t.messages.filter((m) => m.role !== 'event' && m.role !== 'orchestrator' && (t.tool === 'claude' || m.at >= codexSince - 60_000))
+      .map((m) => (m.role === 'user' ? { ...m, text: withoutContext(m.text).trim() } : m))
+      // Claude Code's « Not logged in · Please run /login » is never weevboss's word: it says it plainly (watchSignIn).
+      .filter((m) => m.text && (m.role !== 'assistant' || (!silentOutcome(m.text) && m.apiError !== 'auth')))
+  }
+
+  /** A follow-up turn (no message of yours started it): the one message of yours its events are about, if one. */
+  private followUpAnswer(turn: string, asks: readonly LedgerAsk[]): Answered | undefined {
+    const claim = this.wakeups?.claims.find((c) => c.id === turn)
+    return claim ? eventsAnswer(claim.events, asks) : undefined
+  }
+
+  /** The user messages of the thread as last built (what a reply's quote points to). */
+  private mainUsers: Message[] = []
+
+  /** The message weevboss's words being written answer: its running turn's, as a reply's (server/reply-to.ts). */
+  private draftReplyTo(): { mainDraftReplyTo?: ReplyTo } {
+    const id = this.orchestratorId
+    const t = id ? this.store.get(id) : undefined
+    if (!id || !t) return {}
+    const mine = this.bossShown(t, this.codexBoss()?.since).findLast((m) => m.role === 'user')
+    const a = mine ? { src: mine.id, text: mine.text } : this.followUpAnswer(id, this.ledger?.asks('all') ?? [])
+    return a ? { mainDraftReplyTo: replyRef(this.mainUsers, a) } : {}
   }
 
   private orchestratorWorking(now: number) {

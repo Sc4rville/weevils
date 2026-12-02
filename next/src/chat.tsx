@@ -9,8 +9,9 @@ import { Chip, KeyChip, SetupChips, SetupComposer, SyncLine, useFlow, useWelcome
 import type { ChipId } from '../../src/ui/format.ts'
 import type { Brick } from '../../shared/setup.ts'
 import { AnimatePresence, motion } from 'motion/react'
-import type { Message } from '../../shared/api.ts'
-import { Composer as AppComposer, Messages, Prose, ReactionSlot, WorkingMark, spring, type Attachment } from '../../src/ui/bits.tsx'
+import type { Message, ReplyTo } from '../../shared/api.ts'
+import { Composer as AppComposer, Messages, Prose, ReactionSlot, ReplyQuote, WorkingMark, spring, type Attachment } from '../../src/ui/bits.tsx'
+import { draftQuote } from '../../src/ui/reply-quote.ts'
 import { useThreadReactions } from './reactions.tsx'
 import { FindBar } from './find.tsx'
 import { useFollow } from '../../src/ui/follow.ts'
@@ -39,12 +40,37 @@ function bossChips(main: Message[]) {
 }
 
 
-export function Chat({ id, messages: thread, working: busy, draft, author, placeholder, label, empty, loading, send, everything = false, stoppable = true }: {
+/** Room left of the reading column, under the side rail: a reply's quote sits there, beside it, on a wide screen (the
+ *  column never gets taller); too narrow, it stays beside the author's name. Its width in px, or 0. */
+function useGutter(scroll: React.RefObject<HTMLDivElement | null>) {
+  const [w, setW] = useState(0)
+  useLayoutEffect(() => {
+    const el = scroll.current
+    const thread = el?.querySelector<HTMLElement>('.nx-thread')
+    if (!el || !thread || typeof ResizeObserver === 'undefined') return
+    const measure = () => {
+      const gutter = thread.getBoundingClientRect().left - el.getBoundingClientRect().left
+      // The rail's buttons (56px) and a gap on each side stay clear.
+      const room = Math.min(240, Math.floor(gutter - 56 - 2 * 16))
+      setW(room >= 150 ? room : 0)
+    }
+    measure()
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    ro.observe(thread)
+    return () => ro.disconnect()
+  }, [scroll])
+  return w
+}
+
+export function Chat({ id, messages: thread, working: busy, draft, draftReplyTo, author, placeholder, label, empty, loading, send, everything = false, stoppable = true }: {
   id: string | null
   messages: Message[] | null
   working: boolean
   /** The words being written, before the message lands (weevboss's thread: the server streams them). */
   draft?: string
+  /** The message those words answer (the running turn's): quoted while messages of yours wait under it. */
+  draftReplyTo?: ReplyTo
   author: string
   placeholder: string
   label: string
@@ -85,6 +111,8 @@ export function Chat({ id, messages: thread, working: busy, draft, author, place
   const follow = useFollow(scroll, true, 120, `${last?.id}:${last?.text.length}:${pending.length}:${working}:${draft?.length ?? 0}`)
   useEffect(() => setPending([]), [id])
   const waiting = working || pending.length > 0
+  const draftQ = draftQuote(messages ?? [], draftReplyTo, pending.length)
+  const quoteW = useGutter(scroll)
 
   // The onboarding lab, when this instance runs it (next/src/lab.tsx): on weevboss's screen only.
   const lab = useLab()
@@ -119,7 +147,7 @@ export function Chat({ id, messages: thread, working: busy, draft, author, place
   return (
     <>
       <div className="nx-scroll" ref={scroll}>
-        <div className="nx-thread">
+        <div className={quoteW ? 'nx-thread gutter' : 'nx-thread'} style={quoteW ? ({ '--quote-w': `${quoteW}px` } as React.CSSProperties) : undefined}>
           {loading && <WeevilLoading />}
           {!loading && shown.length === 0 && !pending.length && empty && <p className="nx-empty">{empty}</p>}
           {messages && rx.wrap(
@@ -139,7 +167,7 @@ export function Chat({ id, messages: thread, working: busy, draft, author, place
             ))}
             {waiting && draft && (
               <motion.div key="draft" className="msg band draft" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0 } }} transition={{ duration: 0.15 }}>
-                <div className="in"><span className="who">{author}</span><Prose text={draft} /></div>
+                <div className="in">{draftQ ? <span className="who-line"><span className="who">{author}</span><ReplyQuote quote={draftQ} /></span> : <span className="who">{author}</span>}<Prose text={draft} /></div>
               </motion.div>
             )}
             {waiting && (

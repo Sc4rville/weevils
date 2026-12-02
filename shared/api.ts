@@ -59,6 +59,15 @@ export interface Message {
   win?: Win
   /** Claude Code's own line when the API refused the turn (a usage limit, a login gone, an error), not the model's words. */
   apiError?: 'quota' | 'auth' | 'api'
+  /** A reply: the person's message it answers, read from the turn that wrote it, never from its words (server/reply-to.ts). */
+  replyTo?: ReplyTo
+}
+
+/** The message a reply answers: its id in the thread (or its ledger source), and its first words only when it is not in
+ *  the same list (out of the window), so the reply can still quote it. */
+export interface ReplyTo {
+  id: string
+  text?: string
 }
 
 /** A real win: a conversation moved to another machine with its history, a machine joining for the first time, a
@@ -603,6 +612,8 @@ export interface Snapshot {
   mainWorking: boolean
   /** weevboss's words while it writes them, before its message lands in `main` (a turn started ahead streams them). */
   mainDraft?: string
+  /** The message weevboss's words being written answer (its running turn's), as on a reply. */
+  mainDraftReplyTo?: ReplyTo
   /** weevboss's side talks under way (server/side-talks.ts): each one is weevboss again, beside the main thread. */
   sideTalks?: SideTalkView[]
   /** This server stops weevboss's turn and a side talk's answer on demand (the stop sign; older servers: sessions only). */

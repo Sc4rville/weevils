@@ -384,6 +384,20 @@ indicators: a reaction is an indicator, passive, it never asks you anything unle
   being prepared as soon as it starts, and weevboss starts no turn of its own for a minute after (your next message
   still goes at once); a side talk waits only while your message is its last word, so a message lost on the way (a
   restart) ends in « no answer » without a working sign left behind, and a stop tap clears it if nothing ran.
+- **A reply says which message it answers** (2026-12-02, WhatsApp's reply quote): when a reply of weevboss's answers a
+  message of yours the order of the thread does not show (others of yours came in between, a reply to another message
+  came in between, or it is a follow-up landing later), it carries the first words of that message, muted, after a
+  thin line in the colour of the text. On a computer with room left of the reading column, the quote sits in that
+  margin, level with the reply's author name, its line on the side facing the reply, up to three lines: the column
+  never gets taller. Narrower, and on a phone, it is one line beside the author's name, cut with « … » (no row of its
+  own). A tap brings that message under the eyes and lights it an instant (opening the older messages when it is among
+  them). Right under the message it answers, and on the next replies to the same message, nothing. The words being
+  written show it too while a message of yours waits under the one they answer. The link is the server's, never the
+  model's (server/reply-to.ts): a reply answers its turn's own message (one turn, one transcript; a burst read as one
+  is one message); a follow-up turn answers the message its events are all about (the request's own message, or the
+  request last sent to the session that finished or asks), and nothing when they are about several or about none
+  (the self-check). Sessions and side talks carry no link yet: a session's transcript only says what came before a
+  reply, not which message it answers, and a side talk answers one message at a time.
 - **Find in the thread** (and in each side talk, the same): two small signs inside the box to write in, in its top right
   corner on the line of its first words (no row of their own: the box keeps its height), each exactly over one of its
   buttons (2026-12-01); they never hide, the words you write wrap before them and a tap elsewhere on that line still goes to the box: a **magnifier** over the microphone, a plain **up chevron**

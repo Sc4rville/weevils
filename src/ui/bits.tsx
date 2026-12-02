@@ -22,7 +22,8 @@ import { blocks, spans, type Block, type ListItem } from './md'
 import { copyText, useLongPress } from './copy'
 import { nativeSelection } from './ask'
 import { markSeen } from './hints'
-import { flash, reveal } from './follow'
+import { flash, reveal, when } from './follow'
+import { quotedReplies, type Quote } from './reply-quote'
 import C from '../i18n/copy'
 import { tr, useT } from '../i18n'
 import M from '../i18n/bits'
@@ -917,7 +918,31 @@ export function Rich({ text, code = true }: { text: string; code?: boolean }) {
 }
 
 /** Une bulle : texte sélectionnable, appui long = tout le message copié (le nom devient « copié » un instant). */
-function Bubble({ className, style, who, copy, mid, win, children }: { className: string; style?: React.CSSProperties; who: string; copy: string; mid?: string; win?: Win; children: ReactNode }) {
+/** A reply's quote (src/ui/reply-quote.ts): the first words of the message it answers, beside its author's name (in the
+ *  margin on a wide screen, next.css). A tap brings that message under the eyes and lights it an instant; `expand`
+ *  first opens the older messages when it is among them. */
+export function ReplyQuote({ quote, expand }: { quote: Quote; expand?: () => void }) {
+  const tt = useT(TM)
+  const go = (e: React.MouseEvent<HTMLButtonElement>) => {
+    e.stopPropagation()
+    const id = quote.id
+    if (!id) return
+    const root = e.currentTarget.closest('.nx-thread, .chat, .session-thread') ?? document
+    const find = () => root.querySelector<HTMLElement>(`[data-mid="${CSS.escape(id)}"]`)
+    // Centred when it fits; a tall one (photos, a long message) shows from its top.
+    const show = (el: HTMLElement | null) => el && reveal(el, { block: el.offsetHeight > window.innerHeight * 0.5 ? 'nearest' : 'center' })
+    if (find()) return show(find())
+    expand?.()
+    when(() => !!find(), () => show(find()), 1500)
+  }
+  return (
+    <button type="button" className="reply-quote" onClick={go} onPointerDown={(e) => e.stopPropagation()} disabled={!quote.id} aria-label={tt.replyTo(quote.text)} title={quote.text}>
+      <span>{quote.text}</span>
+    </button>
+  )
+}
+
+function Bubble({ className, style, who, copy, mid, win, quote, children }: { className: string; style?: React.CSSProperties; who: string; copy: string; mid?: string; win?: Win; quote?: ReactNode; children: ReactNode }) {
   const t = useT(C)
   const [copied, setCopied] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
@@ -967,7 +992,7 @@ function Bubble({ className, style, who, copy, mid, win, children }: { className
   return (
     <div ref={ref} className={`${className} ${copied ? 'copied' : ''}`} style={style} data-mid={mid}>
       <div className="in">
-        {(copied || who) && <span className="who">{copied ? t.copied : who}</span>}
+        {quote && !copied ? <span className="who-line">{who && <span className="who">{who}</span>}{quote}</span> : (copied || who) && <span className="who">{copied ? t.copied : who}</span>}
         {children}
       </div>
     </div>
@@ -1178,6 +1203,8 @@ export function Messages({
   const lastAsk = messages.length - 1 - [...messages].reverse().findIndex(asked)
   const pinnedAt = session && cut > 0 ? [...new Set([firstAsk, lastAsk])].filter((i) => i >= 0 && i < cut) : []
   const groups = useMemo(() => group(messages.slice(cut)), [messages, cut])
+  // A reply answering a message the order does not show: its first words on the reply (weevboss's thread).
+  const quotes = useMemo(() => quotedReplies(messages), [messages])
   // The live steps: the last group, side talk lines after it aside (one may close while the agent works).
   const liveAt = groups.length - 1 - [...groups].reverse().findIndex((g) => g.kind !== 'aside')
   const pinned = pinnedAt.map((i) => messages[i])
@@ -1263,6 +1290,7 @@ export function Messages({
               copy={g.m.role === 'user' ? userText(g.m.text) : g.m.role === 'orchestrator' ? briefText(g.m.text) : chipLabels(withoutMachinePrefix(g.m.text))}
               mid={g.m.id}
               win={g.m.win}
+              quote={quotes.has(g.m.id) ? <ReplyQuote quote={quotes.get(g.m.id)!} expand={() => setAll(true)} /> : undefined}
             >
               {g.m.role === 'user' ? (
                 <>

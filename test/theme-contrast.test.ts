@@ -3,8 +3,8 @@ import { expect, it } from 'vitest'
 import { THEMES } from '../src/ui/app-context'
 // Themes added by the nightly theme runs (docs/themes.md): every one is held to the same measured bar. The four
 // original themes have their own hand-checked notes in src/styles.css (light's star relies on a halo, for instance).
-const ADDED = ['desert', 'synthwave', 'botanical', 'vaporwave', 'deco', 'chalkboard', 'atlas', 'crt', 'woodblock', 'departures', 'newsprint'] as const
-const css = ['src/styles.css', 'src/ui/h24.css'].map((f) => fs.readFileSync(f, 'utf8')).join('\n')
+const ADDED = ['desert', 'synthwave', 'botanical', 'vaporwave', 'deco', 'chalkboard', 'chalkdust', 'atlas', 'crt', 'woodblock', 'departures', 'newsprint'] as const
+const css = ['src/styles.css', 'src/ui/h24.css'].map((f) => fs.readFileSync(f, 'utf8')).join('\n').replace(/\/\*[\s\S]*?\*\//g, '')
 type Lab = [number, number, number]
 const linear = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
 function lab(value: string): Lab {
@@ -33,8 +33,9 @@ const ratio = (x: Lab, y: Lab) => {
 /** Every custom property a theme sets, across its blocks (main block, AutoMark, alert, 24/7 title). */
 function vars(theme: string) {
   const out: Record<string, string> = {}
-  for (const m of css.matchAll(new RegExp(`:root\\[data-theme='${theme}'\\] \\{([^}]*)\\}`, 'g')))
-    for (const v of m[1].matchAll(/--([\w-]+):\s*([^;]+);/g)) out[v[1]] = v[2].trim()
+  for (const m of css.matchAll(/([^{}]+)\{([^}]*)\}/g))
+    if (m[1].split(',').some((sel) => sel.trim() === `:root[data-theme='${theme}']`))
+      for (const v of m[2].matchAll(/--([\w-]+):\s*([^;]+);/g)) out[v[1]] = v[2].trim()
   return out
 }
 
@@ -71,10 +72,17 @@ it.each(ADDED)('%s: two project slots at least 2 apart stay distinct (For you ca
 
 // Nothing lies over the content (2026-12-02: the textured themes laid one pattern over the whole window, text, posts
 // and boxes included, « du vandalisme »). A theme dresses weevils instead (src/ui/dress.css, src/ui/dress.ts).
-it('no theme lays a texture or an overlay over the window', () => {
-  const all = ['src/styles.css', 'src/ui/dress.css', 'next/src/next.css'].map((f) => fs.readFileSync(f, 'utf8')).join('\n')
+// One exception, asked by the person the same day: chalk dust, the chalkboard as it was, grain included (« celui avec
+// le grain la, il etait si beau »). Its grain stays as it was measured then: 12 % at most, never catching a tap.
+it('no theme lays a texture or an overlay over the window, chalk dust\'s grain alone', () => {
+  const all = ['src/styles.css', 'src/ui/dress.css', 'next/src/next.css'].map((f) => fs.readFileSync(f, 'utf8')).join('\n').replace(/\/\*[\s\S]*?\*\//g, '')
   expect(all).not.toMatch(/--texture/)
-  expect(all).not.toMatch(/(^|[\s,}])(html|body)::(after|before)/)
+  expect(all).not.toMatch(/(^|[\s,}])(html|body|:root)::(after|before)/)
+  const overlays = [...all.matchAll(/([^{}]+)::(after|before)\s*\{([^}]*position:\s*fixed[^}]*)\}/g)].filter((m) => /data-theme|^\s*(html|body|:root)/.test(m[1].trim()))
+  expect(overlays.map((m) => m[1].trim())).toEqual([":root[data-theme='chalkdust']"])
+  const grain = overlays[0][3]
+  expect(grain).toMatch(/pointer-events:\s*none/)
+  expect(Number(grain.match(/opacity:\s*([\d.]+)/)![1])).toBeLessThanOrEqual(0.12)
 })
 
 const dressCss = fs.readFileSync('src/ui/dress.css', 'utf8')

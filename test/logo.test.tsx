@@ -12,7 +12,7 @@ it('keeps the same cropped geometry and bounded box for all four themes with uni
   await act(async()=>root.render(<><WeevbossLogo className="voice-svg" title="weevboss"/><WeevbossLogo className="tr-logo"/></>))
   const logo=host.querySelector('svg')!
   const image=logo.querySelector('image')!
-  for(const theme of ['light','dark','zen','graphite','desert','synthwave','botanical','vaporwave','deco','chalkboard','atlas','crt','woodblock','departures','newsprint']) {
+  for(const theme of ['light','dark','zen','graphite','desert','synthwave','botanical','vaporwave','deco','chalkboard','chalkdust','atlas','crt','woodblock','departures','newsprint']) {
    document.documentElement.dataset.theme=theme
    expect(host.querySelector('svg')).toBe(logo)
    expect(logo.getAttribute('viewBox')).toBe('106 126 1046 1046')

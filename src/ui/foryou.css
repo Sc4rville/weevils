@@ -69,7 +69,7 @@
 }
 
 /* Chalkboard: dark bands; outside authors brought down to the slate; the gradient walks the coloured chalks, far apart. */
-:root[data-theme='chalkboard'] {
+:root[data-theme='chalkboard'], :root[data-theme='chalkdust'] {
   --fy-ok: oklch(from var(--fluo) 0.38 calc(c * 0.45) h);
   --fy-who-lm: 0;
   --fy-who-la: 0.36;
@@ -1916,6 +1916,7 @@ button.fy-hit {
 [data-theme='vaporwave'] .fy-sheet-back,
 [data-theme='deco'] .fy-sheet-back,
 [data-theme='chalkboard'] .fy-sheet-back,
+[data-theme='chalkdust'] .fy-sheet-back,
 [data-theme='crt'] .fy-sheet-back,
 [data-theme='woodblock'] .fy-sheet-back,
 [data-theme='departures'] .fy-sheet-back {

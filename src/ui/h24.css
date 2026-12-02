@@ -17,6 +17,7 @@
 :root[data-theme='vaporwave'] { --automated-ink: #ffcfa8; }
 :root[data-theme='deco'] { --automated-ink: #f2d49b; }
 :root[data-theme='chalkboard'] { --automated-ink: #f7b9d5; }
+:root[data-theme='chalkdust'] { --automated-ink: #f7b9d5; }
 :root[data-theme='atlas'] { --automated-ink: #7a3412; }
 :root[data-theme='crt'] { --automated-ink: #ffa63d; }
 :root[data-theme='woodblock'] { --automated-ink: #f5bfd3; }

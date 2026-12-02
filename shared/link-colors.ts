@@ -17,7 +17,7 @@ export const LINK_HUES: Record<PageKind, [number, number]> = {
   render: [15, 350],
 }
 
-const APP_THEMES = ['light', 'dark', 'zen', 'graphite', 'desert', 'synthwave', 'botanical', 'vaporwave', 'deco', 'chalkboard', 'atlas', 'crt', 'woodblock', 'departures', 'newsprint'] as const
+const APP_THEMES = ['light', 'dark', 'zen', 'graphite', 'desert', 'synthwave', 'botanical', 'vaporwave', 'deco', 'chalkboard', 'chalkdust', 'atlas', 'crt', 'woodblock', 'departures', 'newsprint'] as const
 export type LinkTheme = (typeof APP_THEMES)[number] | `${(typeof APP_THEMES)[number]}-bubble` | 'page-light' | 'page-dark'
 export const LINK_THEMES: LinkTheme[] = [...APP_THEMES, ...APP_THEMES.map((t) => `${t}-bubble` as const), 'page-light', 'page-dark']
 
@@ -94,6 +94,7 @@ const AGENT: Record<(typeof APP_THEMES)[number], { agent: Rgb; dl: number }> = {
   vaporwave: { agent: hexToRgb('#0d3343'), dl: 0.06 },
   deco: { agent: ok(0.2, 0.028, 85), dl: 0.06 },
   chalkboard: { agent: ok(0.27, 0.03, 165), dl: 0.06 },
+  chalkdust: { agent: ok(0.27, 0.03, 165), dl: 0.06 },
   atlas: { agent: ok(0.9, 0.055, 85), dl: -0.05 },
   crt: { agent: ok(0.19, 0.03, 65), dl: 0.05 },
   woodblock: { agent: ok(0.27, 0.075, 258), dl: 0.05 },
@@ -128,6 +129,7 @@ function grounds(theme: LinkTheme): Rgb[] {
     case 'deco':
       return [AGENT.deco.agent, ...arc(175, 35, [0.22, 0.28, 0.34, 0.4], 0.085), ok(0.3, 0.07, 165), ok(0.3, 0.09, 20), ok(0.28, 0.04, 85), ok(0.15, 0.022, 85)]
     case 'chalkboard':
+    case 'chalkdust':
       return [AGENT.chalkboard.agent, ...arc(10, 347.5, [0.265, 0.31, 0.355, 0.4], 0.055), ok(0.31, 0.05, 60), ok(0.32, 0.08, 25), ok(0.3, 0.04, 140), ok(0.21, 0.025, 170)]
     case 'atlas':
       return [AGENT.atlas.agent, ...arc(205, -5, [0.91, 0.86, 0.81, 0.76], 0.06), ok(0.87, 0.04, 185), ok(0.83, 0.07, 25), ok(0.9, 0.05, 135), ok(0.955, 0.03, 88)]
@@ -147,7 +149,7 @@ function grounds(theme: LinkTheme): Rgb[] {
 }
 export const LINK_GROUNDS: Record<LinkTheme, Rgb[]> = Object.fromEntries(LINK_THEMES.map((t) => [t, grounds(t)])) as Record<LinkTheme, Rgb[]>
 /** Rows whose grounds are dark: their links are lighter than the grounds, the others darker. */
-const LIGHT_TEXT = new Set<LinkTheme>(['dark', 'dark-bubble', 'synthwave', 'synthwave-bubble', 'vaporwave', 'vaporwave-bubble', 'deco', 'deco-bubble', 'chalkboard', 'chalkboard-bubble', 'crt', 'crt-bubble', 'woodblock', 'woodblock-bubble', 'departures', 'departures-bubble', 'page-dark'])
+const LIGHT_TEXT = new Set<LinkTheme>(['dark', 'dark-bubble', 'synthwave', 'synthwave-bubble', 'vaporwave', 'vaporwave-bubble', 'deco', 'deco-bubble', 'chalkboard', 'chalkboard-bubble', 'chalkdust', 'chalkdust-bubble', 'crt', 'crt-bubble', 'woodblock', 'woodblock-bubble', 'departures', 'departures-bubble', 'page-dark'])
 
 // ---------------------------------------------------------------- the shade of each hue
 

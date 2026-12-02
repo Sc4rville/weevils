@@ -378,7 +378,7 @@
    (Chalkboard SE sur iPhone et Mac, arrondie ailleurs). Projets en craies de couleur estompées sur l'ardoise, tout le
    cercle, quatre crans. Ce qui travaille est craie jaune, ce qui tourne tout seul craie bleue, le titre 24/7 craie
    rose. Habit (src/ui/dress.css, dress.ts) : l'écriture à la main de Kalam, des icônes tracées à la craie. */
-:root[data-theme='chalkboard'] {
+:root[data-theme='chalkboard'], :root[data-theme='chalkdust'] {
   color-scheme: dark;
   --font: 'Kalam', 'Chalkboard SE', Chalkboard, 'Marker Felt', ui-rounded, 'SF Pro Rounded', 'Comic Neue', system-ui, sans-serif;
   --ink: #fbf9f2;
@@ -416,6 +416,28 @@
   --anim-3: oklch(0.95 0.02 95);
   --mix: 10%;
   --dl: 0.06;
+}
+
+/* Poussière de craie (chalkdust) : le tableau noir d'avant le 2026-12-02, rendu tel qu'il était, à la demande de la
+   personne (« celui avec le grain la, il etait si beau ») : les couleurs du tableau noir ci-dessus, la police du
+   tableau (Chalkboard SE sur iPhone et Mac, arrondie ailleurs), les icônes de tout le monde, et son grain : la
+   poussière de craie et deux traces de chiffon, en écran à 12 %, sur toute la fenêtre sans jamais capter un tap.
+   C'est le seul thème à grain (test/theme-contrast.test.ts le garde seul) ; docs/themes.md « chalkdust ». */
+:root[data-theme='chalkdust'] {
+  --font: 'Chalkboard SE', Chalkboard, 'Marker Felt', ui-rounded, 'SF Pro Rounded', 'Comic Neue', system-ui, sans-serif;
+}
+
+:root[data-theme='chalkdust']::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 2147483000;
+  pointer-events: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='d'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.1' numOctaves='2' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 3.2 -1.55'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23d)'/%3E%3C/svg%3E"), radial-gradient(ellipse 42% 16% at 28% 30%, rgba(255, 255, 255, 0.5), transparent 72%), radial-gradient(ellipse 30% 12% at 70% 74%, rgba(255, 255, 255, 0.38), transparent 72%);
+  background-size: 200px 200px, 760px 540px, 760px 540px;
+  background-position: 0 0;
+  mix-blend-mode: screen;
+  opacity: 0.12;
 }
 
 /* Atlas (atlas) : une planche d'atlas ancien, gravée puis coloriée à la main. Bande du haut vélin, 24/7 vert d'eau
@@ -1832,7 +1854,7 @@ button.copy.done {
 }
 
 /* Tableau noir : craie bleue. */
-:root[data-theme='chalkboard'] {
+:root[data-theme='chalkboard'], :root[data-theme='chalkdust'] {
   --auto-fluo: oklch(0.83 0.09 230);
 }
 
@@ -2095,6 +2117,7 @@ button.copy.done {
 [data-theme='vaporwave'] .msg.orch.ext,
 [data-theme='deco'] .msg.orch.ext,
 [data-theme='chalkboard'] .msg.orch.ext,
+[data-theme='chalkdust'] .msg.orch.ext,
 [data-theme='crt'] .msg.orch.ext,
 [data-theme='woodblock'] .msg.orch.ext,
 [data-theme='departures'] .msg.orch.ext,
@@ -2883,6 +2906,7 @@ button.copy.done {
 [data-theme='vaporwave'] .peek-item.orch.ext,
 [data-theme='deco'] .peek-item.orch.ext,
 [data-theme='chalkboard'] .peek-item.orch.ext,
+[data-theme='chalkdust'] .peek-item.orch.ext,
 [data-theme='crt'] .peek-item.orch.ext,
 [data-theme='woodblock'] .peek-item.orch.ext,
 [data-theme='departures'] .peek-item.orch.ext,
@@ -3159,6 +3183,7 @@ button.copy.done {
 [data-theme='vaporwave'] .wv-flash,
 [data-theme='deco'] .wv-flash,
 [data-theme='chalkboard'] .wv-flash,
+[data-theme='chalkdust'] .wv-flash,
 [data-theme='crt'] .wv-flash,
 [data-theme='woodblock'] .wv-flash,
 [data-theme='departures'] .wv-flash,

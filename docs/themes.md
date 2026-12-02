@@ -111,6 +111,7 @@ checks decide.
 | `deco` | art déco / art deco | dark | black lacquer and gold leaf: gilded-black top, emerald 24/7, oxblood devil band, cream ink; **dress** Josefin Sans, a sunburst star around a diamond, names in spaced gold capitals, gold hairlines on what you wrote | **metals and patinas** verdigris → malachite → brass → gold → bronze → copper (140° arc, chroma 0.085), 4 steps | gold-leaf star, jade AutoMark, champagne 24/7 title |
 | `vaporwave` | vaporwave / vaporwave | dark | pastel dusk of an empty mall: dusk-teal top, powder-pink 24/7, deep indigo calm band, lavender-white ink | **muted pastels** teal → cyan → periwinkle → lavender → orchid → pink (180° cool-to-pink arc, chroma 0.075: dusty, not neon), 4 steps | mint star, bubblegum-pink AutoMark, peach 24/7 title |
 | `chalkboard` | tableau noir / chalkboard | dark | a classroom slate wiped in a hurry: slate green-black top, chalk-tray wood 24/7, red-chalk devil band, deep slate calm band, chalk-white ink; **dress** Kalam (a hand on the board), every icon drawn in chalk, round and a little off true, names underlined in chalk | **coloured chalks smudged on slate**, the whole circle at low chroma (0.055), 4 depths | yellow-chalk star, blue-chalk AutoMark, pink-chalk 24/7 title |
+| `chalkdust` | poussière de craie / chalk dust | dark | **the chalkboard as it was before 2026-12-02, kept by request**: the same slate colours, the board's typeface (`Chalkboard SE` on Apple devices, rounded elsewhere), everyone's icons, and its grain: chalk dust and two eraser smears in screen blend at 12 % over the whole window, never catching a tap. The one theme with a grain (the contrast test lets it alone through) | same as chalkboard | same as chalkboard |
 | `atlas` | atlas / atlas | light | a hand-coloured plate from an old atlas: vellum top, sea-green 24/7, boundary-rose devil band, lowland-green reply, pale vellum calm band, sepia ink; **dress** Alegreya, a compass-rose star, a fletched send arrow and a loupe, names in small capitals, a map's neatline around what you wrote | **hypsometric tints**, sea → plains → hills → mountains → peaks: cyan-green → green → straw → ochre → brown → rose-mauve (210° arc descending, chroma 0.06), 4 steps | route-carmine star, Prussian-blue AutoMark, burnt-sienna 24/7 title |
 | `crt` | cathodique / CRT | dark | an amber monochrome monitor in a dark room: warm near-black bands, amber-glow 24/7, red devil band; **ink in P3 amber** `#ffdca0`, the first dark theme whose text is a colour; **dress** VT323 (the terminal's letters), every key icon in 7 × 7 pixels, names in capitals behind a « > » prompt, a phosphor bar beside what you wrote | **a badly tuned screen**, amber → red → violet → blue → cyan (280° arc, chroma 0.075), 4 dim depths | phosphor-green star (the one scream), cyan AutoMark, hot-amber 24/7 title |
 | `woodblock` | estampe / woodblock | dark | a Japanese woodblock print at night: Prussian-blue top (the *bero-ai* of the waves), block-wood 24/7, seal-vermilion devil band, verdigris reply, deep indigo calm band, washi-cream ink `#f8eedb`; **dress** Shippori Mincho, brush icons and a star of three tapered brush strokes, your name pressed as a red seal | **the print's pigments**, indigo → blue → green → ochre → vermilion → safflower (270° arc descending, chroma 0.07), 4 depths | persimmon star, wave-foam AutoMark, safflower-pink 24/7 title |
@@ -135,6 +136,16 @@ la meme personne mais habillee differemment ». The `html::after` texture layer 
 seven themes with an idea of their own got a dress (icons, a shipped typeface, labels, one or two details), the three
 whose idea was the pattern were retired (above). The contrast test now refuses any overlay and measures the colours
 the dress adds.
+
+
+### 2026-12-02 (later) — chalk dust: the old chalkboard comes back
+
+Seeing the dressed chalkboard, the person: « ohhh nn chalkboard etait magnifique remet l ancien theme chalkboard sous
+un autre nom », then « celui avec le grain la, il etait si beau ». `chalkdust` is that theme exactly as it was
+(`src/styles.css` before 75c15ffc): it shares chalkboard's colour blocks, restores the old font stack, and draws the
+old grain as its own `::after` layer, the only one left. The dressed `chalkboard` stays next to it. A grain is no
+longer refused on principle for this one theme, because the person asked for it by name; it stays refused for any
+other theme, and a new theme still gets a dress, not a pattern.
 
 
 ### Note (2026-11-21): what shipped

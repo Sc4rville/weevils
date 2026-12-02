@@ -190,9 +190,9 @@ whole.
 **Mockups** (`shared/mockup.ts`, `src/ui/foryou-mockup.tsx`). In a post, every picture or clip sits in a mockup drawn
 in CSS, sized to the post, on the post's own colour (no box around it): `phone` (an app on a phone, slightly turned,
 with a stepped edge for its thickness), `browser` (a desktop window), `tablet`, `print` (a still or a render, a
-lifted print), `cinema` (a clip on a screen), `board` (a diagram or a before/after, flat, its thickness a solid block like the weevils logo: two flat faces joined on one clean edge, never stacked copies). The
+lifted print), `cinema` (a clip on a screen), `pair` (a before/after: one flat sheet, small radius, one soft shadow), `board` (a diagram, flat, its thickness a solid block like the weevils logo: two flat faces joined on one clean edge, never stacked copies). The
 shelf reads a still's pixel size from its header, so the mockup is sized before the bytes arrive; a clip's size comes
-with its metadata. `pickMockup` decides: `.diagram.` / `.compare.` files → board; 2:1 or taller → phone (a longer
+with its metadata. `pickMockup` decides: `.compare.` files → pair; `.diagram.` files → board; 2:1 or taller → phone (a longer
 capture shows its top); wide and named like a screen (screenshot, capture, desktop, page…) → browser; 4:3 named like
 a screen → tablet; otherwise print for a still, cinema for a clip. `weevils show <file> --mockup <name>` forces one
 (kept for that file). The mockup turns slightly while the post is off-screen and settles almost flat in view
@@ -221,11 +221,15 @@ theme »).
 
 **Before/after** (`server/compare.mjs`). A change shown as two states is one picture or one clip, made by
 `weevils compare <before> <after> <out.compare.png|.mp4> [--crop x,y,w,h] [--crop-before …] [--crop-after …]
-[--layout auto|stack|side]`: a neutral ground (#e9e6df) that stands apart from every theme's band, two frames with a
-black edge, each under a big tag (BEFORE black, AFTER fluo green), cropped on the same area and zoomed to the frame's
-width; stacked for wide crops, side by side when both are tall. Two clips become one: a neutral opening card (the play
-mark has nothing to cover), then before, then after, each tagged. The caption says what changed, once; the picture
-carries no caption of its own. `weevils show` refuses a file whose caption or name says before/after (or avant/après)
+[--layout auto|stack|side] [--lang en|fr]`: the two states side by side on a calm, even neutral ground (#e6e6e4, like a
+studio backdrop), generous even margins, each a fine mockup (12 px radius, a hairline edge, one soft clean shadow; no
+thick border, no 3D block, no tag box) under a plain bold « Before » / « After » in weevils' type (« Avant » /
+« Après » when the app is in French: `weevils compare` passes its language, `--lang` wins), both at the same scale,
+cropped on the same area and top-aligned. Side by side unless a crop is wide (height under ¾ of its width: a desktop
+shot, a thin strip): then stacked, so each stays big enough on a phone. Two clips become one clip laid out the same way,
+both playing at once from the start (the shorter holds its last frame, the end holds a beat). The caption says what
+changed, once; the picture carries no caption of its own. In For you it sits in the `pair` mockup: one flat sheet with
+a small radius and one soft shadow, never the diagrams' block. `weevils show` refuses a file whose caption or name says before/after (or avant/après)
 unless it ends in `.compare.png` / `.compare.mp4`.
 
 **Diagrams** (`server/diagram.mjs`). Backend work (server, API, data flow, sync, security, automation) is shown as a
@@ -235,7 +239,7 @@ write, with three additions: a kind per part (`:::phone`, `:::machine`, `:::serv
 missing), `:::new` / `:::changed` / `:::gone` on what changed, and `==>` for a new flow; a `title:` front matter puts
 a heading with the weevils mark on top. `weevils diagram <flow.mmd> [out.diagram.png]` draws it, `weevils show
 <flow.mmd> "caption"` draws and shows it in one go, `weevils compare <before.mmd> <after.mmd> <out.compare.png>` puts
-two side by side under the BEFORE / AFTER tags. The picture: the compare ground with a black frame (it stands apart
+two side by side under « Before » / « After ». The picture: the compare ground with a black frame (it stands apart
 from every theme), always top to bottom (a phone is taller than wide), white tiles with a black edge and a hard
 shadow, each with its icon from the weevils set on the kind's signature colour, right-angled flows coloured by the
 part they leave (shades at ≥ 4.5:1 on the ground), labels in chips; every tile is a solid block (a side face and a

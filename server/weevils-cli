@@ -19,7 +19,7 @@
 #   weevils setup [install | github | npm | key <NOM> | ask <brique> | mark <id>]   weevils config set <CLÉ> <valeur>
 #   weevils memory [add "souvenir" | rm <id>]   (ce que weevils retient de l'utilisateur, ~/.config/weevils/memory.json)
 #   weevils post "texte" [--title "titre"] [--action "libellé::quoi faire"]…   un post dans « pour toi » (titre en gras en haut)
-#   weevils show <fichier> ["légende"] [--mockup phone|browser|tablet|print|cinema|board]   une image ou une vidéo dans « pour toi », dans sa maquette
+#   weevils show <fichier> ["légende"] [--mockup phone|browser|tablet|print|cinema|board|pair]   une image ou une vidéo dans « pour toi », dans sa maquette
 #     post et show : --link <https://…> [--link-label "libellé"] quand ce qu'ils montrent vit à une adresse (site, aperçu, page) ;
 #     weevils link <id du post> <https://…> ["libellé"] l'ajoute après coup. Jamais localhost ni une adresse privée.
 #     Un thème à essayer : --link '#theme=<id>' (plusieurs : '#theme=a,b') ; le post propose « Essayer ce thème », garde
@@ -94,7 +94,7 @@ weevils recall <id>                  weevils boss
 weevils setup [install | github | npm | key <NOM> | ask <brique> [--since <date> | --match <mots> | --all] | ask claude [<machine>] | mark <id>]   weevils config set <CLÉ> <valeur>
 weevils memory [add "souvenir" | rm <id>]
 weevils page <dossier|fichier> "titre" --kind <type>   weevils page list|library …   weevils pages
-weevils post "texte" [--title "titre"] [--action "libellé::quoi faire"]…   weevils show <fichier> ["Phrase titre. Pourquoi ça compte."] [--mockup phone|browser|tablet|print|cinema|board]' # i18n-ignore
+weevils post "texte" [--title "titre"] [--action "libellé::quoi faire"]…   weevils show <fichier> ["Phrase titre. Pourquoi ça compte."] [--mockup phone|browser|tablet|print|cinema|board|pair]' # i18n-ignore
   usage+=$'\n''  post et show : --link <https://…> [--link-label "libellé"] quand le résultat vit à une adresse (site, aperçu, page), jamais localhost   weevils link <id du post> <https://…>' # i18n-ignore
   usage+=$'\n''weevils diagram <schéma.mmd> [sortie.diagram.png]   weevils compare <avant> <après> <sortie.compare.png>' # i18n-ignore
   usage+=$'\n''weevils question <id> settled|reset|"phrase claire"   ce qu’une session finie demande encore : réglé, ou redit (sans réveiller l’agent)' # i18n-ignore
@@ -153,7 +153,7 @@ weevils downloads [<machine>]        weevils fetch <machine>:<file> [folder]   t
 weevils recall <id>                  weevils boss
 weevils setup [install | github | npm | key <NAME> | ask <brick> [--since <date> | --match <words> | --all] | ask claude [<machine>] | mark <id>]   weevils config set <KEY> <value>
 weevils memory [add "memory" | rm <id>]
-weevils post "text" [--title "title"] [--action "label::what to do"]…      weevils show <file> ["Title sentence. Why it matters."] [--mockup phone|browser|tablet|print|cinema|board]
+weevils post "text" [--title "title"] [--action "label::what to do"]…      weevils show <file> ["Title sentence. Why it matters."] [--mockup phone|browser|tablet|print|cinema|board|pair]
   post and show: --link <https://…> [--link-label "label"] when the result lives at an address (a site, a preview, a page), never localhost   weevils link <post id> <https://…>
 weevils diagram <flow.mmd> [out.diagram.png]   weevils compare <before> <after> <out.compare.png>
 weevils page <folder|file> "title" --kind <kind>   weevils page list|library …   weevils pages
@@ -572,7 +572,7 @@ if not full and len(msgs)>len(shown): print(E['WVM_MORE'].format(s['id'][:8]))
     wv_dir=${wv_dir:-$HOME/weevils}
     WEEVILS_CAPTURE_TOKEN=$tok WEEVILS_CAPTURE_BASE=$base exec "${wv_node:-node}" "$wv_dir/server/capture.mjs" "$@" ;;
   compare)
-    # One before/after a phone reads at a glance: two framed states under big BEFORE / AFTER tags (server/compare.mjs).
+    # One before/after a phone reads at a glance: two states side by side, fine mockups under a plain Before / After in the app's language (server/compare.mjs).
     shift
     svc_conf=$HOME/.config/weevils/service.conf
     # shellcheck disable=SC1090
@@ -580,7 +580,7 @@ if not full and len(msgs)>len(shown): print(E['WVM_MORE'].format(s['id'][:8]))
     # shellcheck disable=SC1090
     wv_node=$( { [ -f "$svc_conf" ] && . "$svc_conf"; } >/dev/null 2>&1; printf '%s' "${WEEVILS_NODE:-}")
     wv_dir=${wv_dir:-$HOME/weevils}
-    exec "${wv_node:-node}" "$wv_dir/server/compare.mjs" "$@" ;;
+    WEEVILS_LANG=$(wv_lang) exec "${wv_node:-node}" "$wv_dir/server/compare.mjs" "$@" ;;
   diagram)
     # A backend result as a designed picture: a mermaid flowchart → icons, coloured flows, what changed lit (server/diagram.mjs).
     shift

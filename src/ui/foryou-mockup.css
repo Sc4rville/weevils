@@ -201,7 +201,7 @@
   --rz: -1deg;
 }
 
-/* board: a diagram or a before/after, black edge; its thickness is a solid block like the weevils logo (two flat
+/* board: a diagram, black edge; its thickness is a solid block like the weevils logo (two flat
    faces, one shade each, joined on one clean edge at the corner), never stacked copies. Flat under the eyes, to be read. */
 .fy-mock-board {
   --mw: 88cqw;
@@ -250,6 +250,33 @@
   content: none;
 }
 .fy-inview .fy-mock-board {
+  --ry: 0deg;
+  --rx: 0deg;
+  --rz: 0deg;
+}
+
+/* pair: a before/after made by weevils compare. The picture already holds its two fine mockups on a calm ground, so the
+   post shows it as one flat sheet: small radius, a hairline, one soft clean shadow; no edge, no block, no tilt. */
+.fy-mock-pair {
+  --mw: 90cqw;
+  --mx: 640px;
+  --cap: 66dvh;
+  --ry: 0deg;
+  --rx: 0deg;
+  --rz: 0deg;
+  border-radius: 14px;
+  box-shadow:
+    0 0 0 1px rgb(0 0 0 / 0.06),
+    0 18px 40px -18px rgb(0 0 0 / 0.38);
+}
+.fy-mock-pair .fy-mock-screen {
+  border-radius: 14px;
+  background: #e6e6e4;
+}
+.fy-mock-pair .fy-mock-screen::after {
+  content: none;
+}
+.fy-inview .fy-mock-pair {
   --ry: 0deg;
   --rx: 0deg;
   --rz: 0deg;

@@ -1,20 +1,26 @@
-// weevils compare: one before/after a phone can read at a glance (docs/foryou.md). Two pictures → one image with two
-// clearly separated frames on a neutral ground, each under a big BEFORE / AFTER tag, cropped and zoomed on what changed
-// (stacked when the crops are wide, side by side when they are tall). Two clips → one clip, before then after, the tag on
-// each part, opening on a neutral card so For you's play mark never sits over text. The output name ends in
-// .compare.png / .compare.mp4: `weevils show` knows a before/after made this way. Uses the same playwright-core as
-// `weevils capture` (server/capture.mjs) and ffmpeg for clips.
+// weevils compare: one before/after a phone can read at a glance (docs/foryou.md). Two pictures → one image: the two
+// states side by side on a calm, even ground (stacked when the captures are wide, so each stays readable on a phone),
+// each a fine mockup (small radius, a hairline edge, one soft clean shadow) under a plain bold « Before » / « After »
+// in weevils' type, both at the same scale, cropped and zoomed on what changed. Two clips → one clip laid out the same
+// way, both playing at once (the shorter one holds its last frame). The output name ends in .compare.png /
+// .compare.mp4: `weevils show` knows a before/after made this way. Uses the same playwright-core as `weevils capture`
+// (server/capture.mjs) and ffmpeg for clips.
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
-import { GROUND, browser } from './picture.mjs'
+import { browser } from './picture.mjs'
 
-export { GROUND, browser }
+export { browser }
 
-export const USAGE = 'usage: weevils compare <before.png|.mp4|.mmd> <after.png|.mp4|.mmd> <out.compare.png|.mp4> [--crop x,y,w,h] [--crop-before x,y,w,h] [--crop-after x,y,w,h] [--layout auto|stack|side]'
-export const TAGS = { before: { bg: '#111111', fg: '#ffffff' }, after: { bg: '#1fd60a', fg: '#000000' } }
+export const USAGE = 'usage: weevils compare <before.png|.mp4|.mmd> <after.png|.mp4|.mmd> <out.compare.png|.mp4> [--crop x,y,w,h] [--crop-before x,y,w,h] [--crop-after x,y,w,h] [--layout auto|stack|side] [--lang en|fr]'
+/** The calm ground: an even, neutral light grey (no warmth, no texture), like a studio backdrop. */
+export const CALM = '#e6e6e4'
+/** The two words, in the app's language (WEEVILS_LANG, given by `weevils compare`; --lang wins). */
+// i18n-ignore: the labels drawn into the picture, both languages here
+export const LABELS = { en: { before: 'Before', after: 'After' }, fr: { before: 'Avant', after: 'Après' } }
+export const labelsFor = (lang) => LABELS[String(lang ?? '').slice(0, 2).toLowerCase()] ?? LABELS.en
 
 /** "x,y,w,h" in the source's pixels → a box, or undefined. */
 export function parseCrop(s) {
@@ -30,27 +36,35 @@ export function checkCrop(c, size, which) {
   return c
 }
 
-/** Stacked for wide crops, side by side when both are taller than wide (two phone screens read well next to each other). */
+/** Side by side unless the captures are wide (a desktop shot, a thin strip): then stacked, so each stays big enough. */
 export function layoutFor(a, b, asked = 'auto') {
   if (asked === 'stack' || asked === 'side') return asked
-  return a.h / a.w > 1.1 && b.h / b.w > 1.1 ? 'side' : 'stack'
+  return a.h / a.w >= 0.75 && b.h / b.w >= 0.75 ? 'side' : 'stack'
 }
 
-/** The page that draws the image: each frame shows only its crop, zoomed to the frame's width. */
-export function comparePage(frames, layout) {
-  const W = layout === 'side' ? 300 : 560
-  const tag = (k) => `<div class="tag ${k}">${k === 'before' ? 'BEFORE' : 'AFTER'}</div>` // i18n-ignore: fixed English labels (app UI language)
+/** Column width (CSS px) per layout: two columns fit a phone's post side by side; a stacked one is wider. */
+const COLUMN = { side: 300, stack: 560 }
+
+/** Each frame's box on the page: both at one scale (the larger crop fills the column), so the two read alike. */
+export function frameBoxes(frames, layout) {
+  const W = COLUMN[layout]
+  const s = W / Math.max(...frames.map((f) => f.crop.w))
+  return frames.map((f) => ({ ...f, s, bw: Math.round(f.crop.w * s), bh: Math.round(f.crop.h * s) }))
+}
+
+/** The page that draws the image. `hole`: the frames are left empty (a clip plays there), `mask`: only their shapes. */
+export function comparePage(frames, layout, { lang = 'en', hole = false, mask = false } = {}) {
+  const words = labelsFor(lang)
   const frame = (f) => {
-    const s = W / f.crop.w
-    return `<figure>${tag(f.kind)}<div class="frame" style="width:${W}px;height:${Math.round(f.crop.h * s)}px"><img src="${f.src}" style="width:${Math.round(f.w * s)}px;left:${-Math.round(f.crop.x * s)}px;top:${-Math.round(f.crop.y * s)}px"></div></figure>`
+    const img = hole || mask ? '' : `<img src="${f.src}" style="width:${Math.round(f.w * f.s)}px;left:${-Math.round(f.crop.x * f.s)}px;top:${-Math.round(f.crop.y * f.s)}px">`
+    return `<figure><figcaption>${words[f.kind]}</figcaption><div class="frame" data-kind="${f.kind}" style="width:${f.bw}px;height:${f.bh}px">${img}</div></figure>`
   }
   return `<!doctype html><html><head><meta charset="utf-8"><style>
-body{margin:0;background:${GROUND};font-family:-apple-system,system-ui,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;display:inline-block}
-main{display:flex;flex-direction:${layout === 'side' ? 'row' : 'column'};gap:28px;padding:22px}
-figure{margin:0}
-.tag{display:inline-block;font-size:26px;font-weight:900;letter-spacing:.06em;padding:6px 14px;line-height:1.1}
-.tag.before{background:${TAGS.before.bg};color:${TAGS.before.fg}}.tag.after{background:${TAGS.after.bg};color:${TAGS.after.fg}}
-.frame{position:relative;overflow:hidden;border:4px solid #111;background:#111}
+body{margin:0;background:${mask ? '#000' : CALM};font-family:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Liberation Sans',Helvetica,Arial,system-ui,sans-serif;color:#17171a;display:inline-block;-webkit-font-smoothing:antialiased}
+main{display:flex;flex-direction:${layout === 'side' ? 'row' : 'column'};align-items:flex-start;gap:${layout === 'side' ? 26 : 34}px;padding:34px 34px 42px}
+figure{margin:0;display:flex;flex-direction:column;gap:14px}
+figcaption{font-size:26px;line-height:1;font-weight:700;letter-spacing:-.015em;padding-left:2px${mask ? ';visibility:hidden' : ''}}
+.frame{position:relative;overflow:hidden;border-radius:12px;background:${mask ? '#fff' : hole ? '#111' : '#fff'};${mask ? '' : 'box-shadow:0 0 0 1px rgb(20 20 24 / .07),0 1px 2px rgb(20 20 24 / .06),0 16px 36px -14px rgb(20 20 24 / .32)'}}
 .frame img{position:absolute;max-width:none;display:block}
 </style></head><body><main>${frames.map(frame).join('')}</main></body></html>`
 }
@@ -58,11 +72,28 @@ figure{margin:0}
 const isDiagram = (f) => /\.(mmd|mermaid)$/i.test(f)
 const isVideo = (f) => /\.(mp4|webm|mov|m4v)$/i.test(f)
 const probe = (f) => {
-  const out = execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', f], { encoding: 'utf8' }).trim().split(',').map(Number)
-  return { w: out[0], h: out[1] }
+  const out = execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height:format=duration', '-of', 'default=nw=1', f], { encoding: 'utf8' })
+  const v = (k) => Number((out.match(new RegExp(`^${k}=([\\d.]+)`, 'm')) ?? [])[1])
+  return { w: v('width'), h: v('height'), d: v('duration') || 0 }
+}
+
+const cropOf = (o, i, size) => checkCrop((i ? o.cropAfter : o.cropBefore) ?? o.crop ?? { x: 0, y: 0, w: size.w, h: size.h }, size, i ? 'after' : 'before')
+
+/** Draws a page from a file next to nothing (the pictures load from disk, no copy in memory) and shoots its body. */
+async function shoot(page, html, out, tmp) {
+  const file = path.join(tmp, `page-${Math.random().toString(36).slice(2)}.html`)
+  fs.writeFileSync(file, html)
+  await page.goto(pathToFileURL(file).href)
+  await page.evaluate(() => document.fonts.ready)
+  await page.waitForFunction(() => [...document.images].every((i) => i.complete))
+  // Whole CSS pixels, so the picture's size is even at ×2 (a clip needs it).
+  await page.evaluate(() => { const r = document.body.getBoundingClientRect(); document.body.style.width = `${Math.ceil(r.width)}px`; document.body.style.height = `${Math.ceil(r.height)}px` })
+  await page.locator('body').screenshot({ path: out })
+  return page.evaluate(() => [...document.querySelectorAll('.frame')].map((e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height } }))
 }
 
 async function images(before, after, out, o) {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'wv-compare-'))
   const b = await browser()
   try {
     const page = await b.newPage({ deviceScaleFactor: 2 })
@@ -71,57 +102,50 @@ async function images(before, after, out, o) {
       await page.goto(pathToFileURL(f).href)
       sizes.push(await page.evaluate(() => { const i = document.querySelector('img'); return { w: i.naturalWidth, h: i.naturalHeight } }))
     }
-    const frames = [before, after].map((f, i) => {
-      const crop = checkCrop((i ? o.cropAfter : o.cropBefore) ?? o.crop ?? { x: 0, y: 0, w: sizes[i].w, h: sizes[i].h }, sizes[i], i ? 'after' : 'before')
-      return { kind: i ? 'after' : 'before', src: pathToFileURL(f).href, w: sizes[i].w, h: sizes[i].h, crop }
-    })
-    // A file page next to nothing: the two pictures load from disk, no copy in memory.
-    const html = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'wv-compare-')), 'compare.html')
-    fs.writeFileSync(html, comparePage(frames, layoutFor(frames[0].crop, frames[1].crop, o.layout)))
-    await page.goto(pathToFileURL(html).href)
-    await page.waitForFunction(() => [...document.images].every((i) => i.complete))
-    fs.rmSync(path.dirname(html), { recursive: true, force: true })
-    await page.locator('body').screenshot({ path: out })
+    const frames = [before, after].map((f, i) => ({ kind: i ? 'after' : 'before', src: pathToFileURL(f).href, w: sizes[i].w, h: sizes[i].h, crop: cropOf(o, i, sizes[i]) }))
+    const layout = layoutFor(frames[0].crop, frames[1].crop, o.layout)
+    await shoot(page, comparePage(frameBoxes(frames, layout), layout, { lang: o.lang }), out, tmp)
   } finally {
     await b.close()
+    fs.rmSync(tmp, { recursive: true, force: true })
   }
 }
 
 async function clips(before, after, out, o) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'wv-compare-'))
   try {
+    const src = [before, after].map((f) => ({ f, ...probe(f) }))
+    const frames = src.map((s, i) => ({ kind: i ? 'after' : 'before', w: s.w, h: s.h, crop: cropOf(o, i, s) }))
+    const layout = layoutFor(frames[0].crop, frames[1].crop, o.layout)
+    const boxed = frameBoxes(frames, layout)
+    // The still parts drawn once: the ground with its labels and the frames' shadows, and a mask of the frames' shapes.
+    const K = 2
+    let boxes
     const b = await browser()
     try {
-      const page = await b.newPage({ deviceScaleFactor: 2 })
-      for (const k of ['before', 'after']) {
-        await page.setContent(`<body style="margin:0;display:inline-block;background:transparent"><div style="font:900 26px/1.1 -apple-system,system-ui,sans-serif;letter-spacing:.06em;padding:6px 14px;background:${TAGS[k].bg};color:${TAGS[k].fg}">${k.toUpperCase()}</div></body>`)
-        await page.locator('div').screenshot({ path: path.join(tmp, `${k}.png`), omitBackground: true })
-      }
+      const page = await b.newPage({ deviceScaleFactor: K })
+      boxes = await shoot(page, comparePage(boxed, layout, { lang: o.lang, hole: true }), path.join(tmp, 'ground.png'), tmp)
+      await shoot(page, comparePage(boxed, layout, { lang: o.lang, mask: true }), path.join(tmp, 'mask.png'), tmp)
     } finally {
       await b.close()
     }
-    const W = 720
-    const parts = [before, after].map((f, i) => {
-      const s = probe(f)
-      const c = checkCrop((i ? o.cropAfter : o.cropBefore) ?? o.crop ?? { x: 0, y: 0, w: s.w, h: s.h }, s, i ? 'after' : 'before')
-      return { f, c, h: Math.round((c.h * W) / c.w / 2) * 2 }
-    })
-    const H = Math.max(...parts.map((p) => p.h)) + 120
-    const g = GROUND.slice(1)
-    const segs = parts.map((p, i) => {
-      const seg = path.join(tmp, `${i}.mp4`)
-      const vf = `[0:v]crop=${p.c.w}:${p.c.h}:${p.c.x}:${p.c.y},scale=${W}:${p.h},pad=${W + 40}:${H}:20:100:0x${g},setsar=1[v];[v][1:v]overlay=20:20`
-      const r = spawnSync('ffmpeg', ['-loglevel', 'error', '-y', '-i', p.f, '-i', path.join(tmp, `${i ? 'after' : 'before'}.png`), '-filter_complex', vf, '-an', '-r', '30', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', seg], { stdio: 'inherit' })
-      if (r.status !== 0) throw new Error(`ffmpeg failed on ${p.f}`)
-      return seg
-    })
-    // A neutral opening card with only the BEFORE tag in its corner: the poster's middle stays empty for the play mark.
-    const card = path.join(tmp, 'card.mp4')
-    spawnSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', `color=c=0x${g}:s=${W + 40}x${H}:d=0.8:r=30`, '-i', path.join(tmp, 'before.png'), '-filter_complex', '[0:v][1:v]overlay=20:20,setsar=1', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', card], { stdio: 'inherit' })
-    const list = path.join(tmp, 'list.txt')
-    fs.writeFileSync(list, [card, ...segs].map((s) => `file '${s}'`).join('\n'))
-    const r = spawnSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', list, '-c', 'copy', '-movflags', '+faststart', out], { stdio: 'inherit' })
-    if (r.status !== 0) throw new Error('ffmpeg could not join the clips')
+    const px = boxes.map((r) => ({ x: Math.round(r.x * K), y: Math.round(r.y * K), w: Math.round(r.w * K), h: Math.round(r.h * K) }))
+    const ground = probe(path.join(tmp, 'ground.png'))
+    // Both play at once from the start; the shorter one holds its last frame, and the end holds a beat.
+    const dur = Math.max(...src.map((s) => s.d)) + 0.6
+    const vf = [
+      ...src.map((s, i) => `[${i + 1}:v]crop=${frames[i].crop.w}:${frames[i].crop.h}:${frames[i].crop.x}:${frames[i].crop.y},scale=${px[i].w}:${px[i].h},setsar=1,fps=30,format=rgba[v${i}]`),
+      `color=c=black:s=${ground.w}x${ground.h}:r=30,format=rgba[c]`,
+      '[c][v0]overlay=' + `${px[0].x}:${px[0].y}:eof_action=repeat[c1]`,
+      '[c1][v1]overlay=' + `${px[1].x}:${px[1].y}:eof_action=repeat[c2]`,
+      '[3:v]format=gray[m]',
+      '[c2][m]alphamerge[clips]',
+      '[0:v]format=rgba[g]',
+      '[g][clips]overlay=0:0,format=yuv420p[out]',
+    ].join(';')
+    const r = spawnSync('ffmpeg', ['-loglevel', 'error', '-y', '-loop', '1', '-framerate', '30', '-i', path.join(tmp, 'ground.png'), '-i', before, '-i', after, '-loop', '1', '-framerate', '30', '-i', path.join(tmp, 'mask.png'),
+      '-filter_complex', vf, '-map', '[out]', '-t', dur.toFixed(2), '-an', '-r', '30', '-c:v', 'libx264', '-crf', '22', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', out], { stdio: 'inherit' })
+    if (r.status !== 0) throw new Error('ffmpeg could not put the two clips together')
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true })
   }
@@ -135,10 +159,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     if (!/\.compare\.(png|mp4)$/i.test(out)) throw new Error('the output name ends in .compare.png or .compare.mp4')
     if (isDiagram(before) !== isDiagram(after)) throw new Error('two diagrams (.mmd) or two pictures, not one of each')
     if ((!isDiagram(before) && isVideo(before) !== isVideo(after)) || isVideo(before) !== /\.mp4$/i.test(out)) throw new Error('two pictures → .compare.png, two clips → .compare.mp4')
-    const o = { crop: parseCrop(opt('crop')), cropBefore: parseCrop(opt('crop-before')), cropAfter: parseCrop(opt('crop-after')), layout: opt('layout') ?? 'auto' }
+    const o = { crop: parseCrop(opt('crop')), cropBefore: parseCrop(opt('crop-before')), cropAfter: parseCrop(opt('crop-after')), layout: opt('layout') ?? 'auto', lang: opt('lang') ?? process.env.WEEVILS_LANG ?? 'en' }
     fs.mkdirSync(path.dirname(path.resolve(out)), { recursive: true })
     if (isDiagram(before) && isDiagram(after)) {
-      // Two backend diagrams (server/diagram.mjs), drawn first, then framed side by side like two screens.
+      // Two backend diagrams (server/diagram.mjs), drawn first, then laid side by side like two screens.
       const { renderDiagram } = await import('./diagram.mjs')
       const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'wv-compare-'))
       try {

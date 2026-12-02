@@ -26,10 +26,11 @@ describe('pickMockup', () => {
     expect(pickMockup(img('cover.jpg', 1200, 1200))).toBe('print')
   })
 
-  it('a diagram or a before/after is a board, whatever its shape', () => {
+  it('a diagram is a board, a before/after a calm pair, whatever its shape', () => {
     expect(pickMockup(img('flow.diagram.png', 900, 1600))).toBe('board')
-    expect(pickMockup(img('feed.compare.png', 1600, 1100))).toBe('board')
-    expect(pickMockup(vid('nav.compare.mp4', 1080, 1920))).toBe('board')
+    expect(pickMockup(img('feed.compare.png', 1600, 1100))).toBe('pair')
+    expect(pickMockup(vid('nav.compare.mp4', 1080, 1920))).toBe('pair')
+    expect(screenRatio('pair', 1988 / 1256)).toBeCloseTo(1988 / 1256)
   })
 
   it('size unknown yet: a still is a print, a clip a screen; a forced mockup always wins', () => {

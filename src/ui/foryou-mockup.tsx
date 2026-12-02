@@ -1,4 +1,4 @@
-// A media of a post inside its mockup (shared/mockup.ts): a phone, a window, a tablet, a print, a screen or a board,
+// A media of a post inside its mockup (shared/mockup.ts): a phone, a window, a tablet, a print, a screen, a board or a pair,
 // drawn in CSS (foryou-mockup.css), sized to the post, on the post's own colour. The media fills the mockup's screen. The
 // side and bottom faces give the board its solid thickness (like the weevils logo); the others do not show them.
 import type { CSSProperties, ReactNode } from 'react'

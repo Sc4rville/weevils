@@ -3,8 +3,9 @@
 // its name (pickMockup); `weevils show <file> --mockup <name>` forces one.
 
 /** phone: an app seen on a phone · browser: a desktop window · tablet · print: a still or a render, as a lifted print ·
- *  cinema: a clip on a screen · board: a diagram or a before/after, flat, on a stepped shadow. */
-export const MOCKUPS = ['phone', 'browser', 'tablet', 'print', 'cinema', 'board'] as const
+ *  cinema: a clip on a screen · board: a diagram, flat, on a solid block · pair: a before/after (weevils compare), flat,
+ *  a calm sheet with one soft shadow (the picture draws its own two mockups). */
+export const MOCKUPS = ['phone', 'browser', 'tablet', 'print', 'cinema', 'board', 'pair'] as const
 export type Mockup = (typeof MOCKUPS)[number]
 
 export const isMockup = (v: unknown): v is Mockup => typeof v === 'string' && (MOCKUPS as readonly string[]).includes(v)
@@ -22,7 +23,8 @@ const TABLET = /(^|[^a-z])(tablet|ipad)([^a-z]|$)/i
 export function pickMockup(m: { type: 'image' | 'video'; name: string; w?: number; h?: number; mockup?: unknown }): Mockup {
   if (isMockup(m.mockup)) return m.mockup
   const name = m.name.toLowerCase()
-  if (/\.(diagram|compare)\.\w+$/.test(name) || /\.(mmd|mermaid)$/.test(name)) return 'board'
+  if (/\.compare\.\w+$/.test(name)) return 'pair'
+  if (/\.diagram\.\w+$/.test(name) || /\.(mmd|mermaid)$/.test(name)) return 'board'
   const known = !!(m.w && m.h && m.w > 0 && m.h > 0)
   const r = known ? m.h! / m.w! : m.type === 'video' ? 9 / 16 : 1
   if (TABLET.test(name)) return 'tablet'
@@ -47,8 +49,9 @@ export function screenRatio(mockup: Mockup, r: number): number {
     case 'tablet': return ok ? Math.min(Math.max(r, 0.56), 1.45) : 1.33
     case 'browser': return ok ? Math.min(Math.max(r, 0.42), 1.1) : 0.625
     case 'cinema': return ok ? Math.min(Math.max(r, 0.42), 1.78) : 0.5625
-    // A diagram runs top to bottom: never cut, it gets narrower instead.
-    case 'board': return ok ? Math.min(Math.max(r, 0.3), 2.6) : 1
+    // A diagram runs top to bottom, a before/after may be stacked: never cut, it gets narrower instead.
+    case 'board':
+    case 'pair': return ok ? Math.min(Math.max(r, 0.3), 2.6) : 1
     default: return ok ? Math.min(Math.max(r, 0.3), 1.8) : 1
   }
 }

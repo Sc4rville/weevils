@@ -18,6 +18,11 @@
 :root[data-theme='deco'] { --automated-ink: #f2d49b; }
 :root[data-theme='chalkboard'] { --automated-ink: #f7b9d5; }
 :root[data-theme='chalkdust'] { --automated-ink: #f7b9d5; }
+:root[data-theme='blueprint'] { --automated-ink: #ffc8b0; }
+:root[data-theme='film'] { --automated-ink: #ffb8a3; }
+:root[data-theme='kiln'] { --automated-ink: #bdeee4; }
+:root[data-theme='velvet'] { --automated-ink: #ffbdd6; }
+:root[data-theme='seaglass'] { --automated-ink: #6a2a55; }
 :root[data-theme='atlas'] { --automated-ink: #7a3412; }
 :root[data-theme='crt'] { --automated-ink: #ffa63d; }
 :root[data-theme='woodblock'] { --automated-ink: #f5bfd3; }

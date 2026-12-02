@@ -408,7 +408,7 @@ body { overflow: hidden; }
 /* A machine at work: its icon takes on colour, slowly moving through the hues. */
 @property --nx-hue { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
 .nx-fx-busy { color: oklch(0.72 0.2 var(--nx-hue)); animation: nx-hue 6s linear infinite; }
-[data-theme='light'] .nx-fx-busy, [data-theme='zen'] .nx-fx-busy, [data-theme='botanical'] .nx-fx-busy, [data-theme='desert'] .nx-fx-busy, [data-theme='atlas'] .nx-fx-busy, [data-theme='newsprint'] .nx-fx-busy { color: oklch(0.55 0.22 var(--nx-hue)); }
+[data-theme='light'] .nx-fx-busy, [data-theme='zen'] .nx-fx-busy, [data-theme='botanical'] .nx-fx-busy, [data-theme='desert'] .nx-fx-busy, [data-theme='atlas'] .nx-fx-busy, [data-theme='newsprint'] .nx-fx-busy, [data-theme='seaglass'] .nx-fx-busy { color: oklch(0.55 0.22 var(--nx-hue)); }
 @keyframes nx-hue { to { --nx-hue: 360deg; } }
 .nx-fx-logo .tool-svg { display: block; }
 .nx-fx-initial { display: grid; place-items: center; width: 18px; height: 18px; border: 2px solid currentColor; font-size: 11px; font-weight: 400; line-height: 1; }
@@ -903,7 +903,7 @@ html ::-webkit-scrollbar { display: none; }
 .nx-mo-hot { font-weight: 800; }
 .nx-mo-calm .nx-mo-hot { color: var(--fluo); }
 .nx-mo-busy .nx-mo-hot { color: oklch(0.72 0.2 var(--nx-hue)); animation: nx-hue 6s linear infinite; }
-[data-theme='light'] .nx-mo-busy .nx-mo-hot, [data-theme='zen'] .nx-mo-busy .nx-mo-hot, [data-theme='botanical'] .nx-mo-busy .nx-mo-hot, [data-theme='desert'] .nx-mo-busy .nx-mo-hot, [data-theme='newsprint'] .nx-mo-busy .nx-mo-hot { color: oklch(0.5 0.22 var(--nx-hue)); }
+[data-theme='light'] .nx-mo-busy .nx-mo-hot, [data-theme='zen'] .nx-mo-busy .nx-mo-hot, [data-theme='botanical'] .nx-mo-busy .nx-mo-hot, [data-theme='desert'] .nx-mo-busy .nx-mo-hot, [data-theme='newsprint'] .nx-mo-busy .nx-mo-hot, [data-theme='seaglass'] .nx-mo-busy .nx-mo-hot { color: oklch(0.5 0.22 var(--nx-hue)); }
 .nx-mo-warn .nx-mo-hot { color: var(--warn, oklch(0.66 0.17 60)); }
 .nx-mo-crit .nx-mo-hot { color: var(--crit, oklch(0.58 0.19 35)); }
 .nx-mo-away .nx-mo-line { opacity: .75; }

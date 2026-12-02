@@ -80,6 +80,59 @@
   --fy-g4: var(--p14);
 }
 
+/* The grain themes (blueprint, film, kiln, velvet: dark bands; sea glass: light): the gradient walks their slots. */
+:root[data-theme='blueprint'] {
+  --fy-ok: oklch(from var(--fluo) 0.38 calc(c * 0.45) h);
+  --fy-who-lm: 0;
+  --fy-who-la: 0.36;
+  --fy-who-k: 0.6;
+  --fy-g1: var(--p2);
+  --fy-g2: var(--p6);
+  --fy-g3: var(--p10);
+  --fy-g4: var(--p14);
+}
+
+:root[data-theme='film'] {
+  --fy-ok: oklch(from var(--fluo) 0.38 calc(c * 0.45) h);
+  --fy-who-lm: 0;
+  --fy-who-la: 0.36;
+  --fy-who-k: 0.6;
+  --fy-g1: var(--p2);
+  --fy-g2: var(--p6);
+  --fy-g3: var(--p10);
+  --fy-g4: var(--p14);
+}
+
+:root[data-theme='kiln'] {
+  --fy-ok: oklch(from var(--fluo) 0.38 calc(c * 0.45) h);
+  --fy-who-lm: 0;
+  --fy-who-la: 0.36;
+  --fy-who-k: 0.6;
+  --fy-g1: var(--p2);
+  --fy-g2: var(--p6);
+  --fy-g3: var(--p10);
+  --fy-g4: var(--p14);
+}
+
+:root[data-theme='velvet'] {
+  --fy-ok: oklch(from var(--fluo) 0.38 calc(c * 0.45) h);
+  --fy-who-lm: 0;
+  --fy-who-la: 0.36;
+  --fy-who-k: 0.6;
+  --fy-g1: var(--p2);
+  --fy-g2: var(--p6);
+  --fy-g3: var(--p10);
+  --fy-g4: var(--p14);
+}
+
+:root[data-theme='seaglass'] {
+  --fy-ok: oklch(from var(--fluo) 0.88 calc(c * 0.35) h);
+  --fy-g1: var(--p0);
+  --fy-g2: var(--p5);
+  --fy-g3: var(--p10);
+  --fy-g4: var(--p15);
+}
+
 /* Atlas: the gradient climbs the relief, sea → plains → hills → peaks. */
 :root[data-theme='atlas'] {
   --fy-ok: oklch(from var(--fluo) 0.88 calc(c * 0.35) h);
@@ -1917,6 +1970,10 @@ button.fy-hit {
 [data-theme='deco'] .fy-sheet-back,
 [data-theme='chalkboard'] .fy-sheet-back,
 [data-theme='chalkdust'] .fy-sheet-back,
+[data-theme='blueprint'] .fy-sheet-back,
+[data-theme='film'] .fy-sheet-back,
+[data-theme='kiln'] .fy-sheet-back,
+[data-theme='velvet'] .fy-sheet-back,
 [data-theme='crt'] .fy-sheet-back,
 [data-theme='woodblock'] .fy-sheet-back,
 [data-theme='departures'] .fy-sheet-back {

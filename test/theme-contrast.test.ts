@@ -3,7 +3,7 @@ import { expect, it } from 'vitest'
 import { THEMES } from '../src/ui/app-context'
 // Themes added by the nightly theme runs (docs/themes.md): every one is held to the same measured bar. The four
 // original themes have their own hand-checked notes in src/styles.css (light's star relies on a halo, for instance).
-const ADDED = ['desert', 'synthwave', 'botanical', 'vaporwave', 'deco', 'chalkboard', 'chalkdust', 'atlas', 'crt', 'woodblock', 'departures', 'newsprint'] as const
+const ADDED = ['desert', 'synthwave', 'botanical', 'vaporwave', 'deco', 'chalkboard', 'chalkdust', 'blueprint', 'film', 'kiln', 'velvet', 'seaglass', 'atlas', 'crt', 'woodblock', 'departures', 'newsprint'] as const
 const css = ['src/styles.css', 'src/ui/h24.css'].map((f) => fs.readFileSync(f, 'utf8')).join('\n').replace(/\/\*[\s\S]*?\*\//g, '')
 type Lab = [number, number, number]
 const linear = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
@@ -72,21 +72,33 @@ it.each(ADDED)('%s: two project slots at least 2 apart stay distinct (For you ca
 
 // Nothing lies over the content (2026-12-02: the textured themes laid one pattern over the whole window, text, posts
 // and boxes included, « du vandalisme »). A theme dresses weevils instead (src/ui/dress.css, src/ui/dress.ts).
-// One exception, asked by the person the same day: chalk dust, the chalkboard as it was, grain included (« celui avec
-// le grain la, il etait si beau »). Its grain stays as it was measured then: 12 % at most, never catching a tap.
-it('no theme lays a texture or an overlay over the window, chalk dust\'s grain alone', () => {
+// One exception, asked by the person the same day: the grain (chalk dust first, the chalkboard as it was: « celui avec
+// le grain la, il etait si beau », then « envoi de autre thems dust »). A grain is a material, never a motif: fine
+// noise (feTurbulence) and soft radial gradients, nothing else, at 12 % at most in screen blend, never catching a tap,
+// and only on the themes listed here.
+const GRAIN = ['chalkdust', 'blueprint', 'film', 'kiln', 'velvet', 'seaglass']
+it('no theme lays a texture or an overlay over the window, the grain themes\' fine grain alone', () => {
   const all = ['src/styles.css', 'src/ui/dress.css', 'next/src/next.css'].map((f) => fs.readFileSync(f, 'utf8')).join('\n').replace(/\/\*[\s\S]*?\*\//g, '')
   expect(all).not.toMatch(/--texture/)
   expect(all).not.toMatch(/(^|[\s,}])(html|body|:root)::(after|before)/)
   const overlays = [...all.matchAll(/([^{}]+)::(after|before)\s*\{([^}]*position:\s*fixed[^}]*)\}/g)].filter((m) => /data-theme|^\s*(html|body|:root)/.test(m[1].trim()))
-  expect(overlays.map((m) => m[1].trim())).toEqual([":root[data-theme='chalkdust']"])
-  const grain = overlays[0][3]
-  expect(grain).toMatch(/pointer-events:\s*none/)
-  expect(Number(grain.match(/opacity:\s*([\d.]+)/)![1])).toBeLessThanOrEqual(0.12)
+  expect(overlays).toHaveLength(1)
+  expect([...overlays[0][1].matchAll(/data-theme='([\w-]+)'/g)].map((m) => m[1])).toEqual(GRAIN)
+  const layer = overlays[0][3]
+  expect(layer).toMatch(/pointer-events:\s*none/)
+  expect(layer).toMatch(/mix-blend-mode:\s*screen/)
+  expect(Number(layer.match(/opacity:\s*([\d.]+)/)![1])).toBeLessThanOrEqual(0.12)
+  const setters = [...all.matchAll(/([^{}]+)\{[^}]*--grain:/g)].map((m) => m[1].trim())
+  expect(setters.sort()).toEqual(GRAIN.map((t) => `:root[data-theme='${t}']`).sort())
+  for (const t of GRAIN) {
+    const grain = vars(t).grain ?? all.match(new RegExp(`:root\\[data-theme='${t}'\\] \\{[^}]*--grain: ([^;]+);`))![1]
+    const layers = grain.split(/,\s*(?=url\(|radial-gradient\()/)
+    for (const l of layers) expect(l, `${t} grain layer`).toMatch(/^(url\("data:image\/svg\+xml,[^"]*feTurbulence[^"]*"\)|radial-gradient\()/)
+  }
 })
 
 const dressCss = fs.readFileSync('src/ui/dress.css', 'utf8')
-const DRESSED = { deco: 'Josefin Sans', chalkboard: 'Kalam', atlas: 'Alegreya', crt: 'VT323', woodblock: 'Shippori Mincho', departures: 'Barlow Condensed', newsprint: 'Newsreader' } as const
+const DRESSED = { deco: 'Josefin Sans', chalkboard: 'Kalam', atlas: 'Alegreya', crt: 'VT323', woodblock: 'Shippori Mincho', departures: 'Barlow Condensed', newsprint: 'Newsreader', blueprint: 'Architects Daughter', film: 'Courier Prime', kiln: 'Fraunces', velvet: 'Cormorant Garamond', seaglass: 'Quicksand' } as const
 
 it.each(Object.entries(DRESSED))('%s wears its own typeface (%s), served by weevils itself', (theme, family) => {
   expect(vars(theme).font.startsWith(`'${family}'`), `${theme} --font`).toBe(true)
@@ -110,11 +122,11 @@ function grounds(theme: string): Lab[] {
 }
 
 it('dress colours read (WCAG AA, 4.5:1): art déco\'s gold names, the chalk names, the woodblock seal, the selections', () => {
-  for (const theme of ['deco', 'chalkboard']) {
+  for (const theme of ['deco', 'chalkboard', 'blueprint', 'film', 'kiln', 'velvet']) {
     const name = dressCss.match(new RegExp(`:root\\[data-theme='${theme}'\\] \\{[^}]*--who-ink: (oklch\\([^)]+\\))`))![1]
     for (const bg of grounds(theme)) expect(ratio(lab(name), bg), `${theme} names`).toBeGreaterThanOrEqual(4.5)
   }
-  for (const t of ['deco', 'departures']) expect(ratio(lab(vars(t).fluo), lab(vars(t).calm)), `${t} selection`).toBeGreaterThanOrEqual(4.5)
+  for (const t of ['deco', 'departures', 'blueprint', 'film', 'kiln', 'velvet']) expect(ratio(lab(vars(t).fluo), lab(vars(t).calm)), `${t} selection`).toBeGreaterThanOrEqual(4.5)
   const seal = dressCss.match(/--seal: (oklch\([^)]+\))/)![1]
   const sealInk = dressCss.match(/--seal-ink: (#[0-9a-f]{6})/)![1]
   expect(ratio(lab(sealInk), lab(seal)), 'woodblock seal').toBeGreaterThanOrEqual(4.5)

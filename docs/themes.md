@@ -112,11 +112,24 @@ checks decide.
 | `vaporwave` | vaporwave / vaporwave | dark | pastel dusk of an empty mall: dusk-teal top, powder-pink 24/7, deep indigo calm band, lavender-white ink | **muted pastels** teal → cyan → periwinkle → lavender → orchid → pink (180° cool-to-pink arc, chroma 0.075: dusty, not neon), 4 steps | mint star, bubblegum-pink AutoMark, peach 24/7 title |
 | `chalkboard` | tableau noir / chalkboard | dark | a classroom slate wiped in a hurry: slate green-black top, chalk-tray wood 24/7, red-chalk devil band, deep slate calm band, chalk-white ink; **dress** Kalam (a hand on the board), every icon drawn in chalk, round and a little off true, names underlined in chalk | **coloured chalks smudged on slate**, the whole circle at low chroma (0.055), 4 depths | yellow-chalk star, blue-chalk AutoMark, pink-chalk 24/7 title |
 | `chalkdust` | poussière de craie / chalk dust | dark | **the chalkboard as it was before 2026-12-02, kept by request**: the same slate colours, the board's typeface (`Chalkboard SE` on Apple devices, rounded elsewhere), everyone's icons, and its grain: chalk dust and two eraser smears in screen blend at 12 % over the whole window, never catching a tap. The one theme with a grain (the contrast test lets it alone through) | same as chalkboard | same as chalkboard |
+| `blueprint` | bleu d'architecte / blueprint | dark | **grain** a cyanotype print: Prussian-blue paper, white lines, paper fibre and two sun-faded patches; Architects Daughter (a draughtsman's hand), names in pale-cyan capitals, the star a centre mark (a cross through a circle), a drafting-pen line | cyan → blue → indigo → violet (145° arc, chroma 0.085), 4 depths | correction-pencil amber star, pale-cyan AutoMark, peach 24/7 title |
+| `film` | pellicule / film stock | dark | **grain** a release print: warm silver black, coarse silver grain, a light leak in a corner and the projector's hot spot; Courier Prime (the screenplay's face), names in amber capitals, the star a four-point projector glint | **two-strip Technicolor**, orange → green-teal (180° arc, chroma 0.065), 4 depths | tungsten-amber star, cyan AutoMark, coral 24/7 title |
+| `kiln` | terre cuite / kiln | dark | **grain** fired terracotta under a turquoise glaze: clay body grain and the light specks of grog; Fraunces (a soft roman), names in turquoise glaze, the star a six-petal potter's stamp | earth glazes, red → ochre → celadon (160° arc, chroma 0.075), 4 depths | turquoise-glaze star, Naples-yellow AutoMark, pale-turquoise 24/7 title |
+| `velvet` | velours / velvet | dark | **grain** an aubergine theatre curtain: a very fine pile and the sheen where light catches crushed velvet; Cormorant Garamond, names in gold small capitals, the star an eight-pointed star in gold thread | jewel tones, amethyst → garnet → topaz (140° arc, chroma 0.08), 4 depths | gold-thread star, emerald AutoMark, rose 24/7 title |
+| `seaglass` | verre de mer / sea glass | light | **grain** glass the sea has tumbled: pale aquamarine, frost and milky clouds; Quicksand (soft, worn round), a round-ended asterisk star, a thick soft line | sea-glass colours, amber → olive → seafoam → cobalt → lavender (240° arc, chroma 0.055), 4 depths | cobalt star, bottle-green AutoMark, amethyst 24/7 title |
 | `atlas` | atlas / atlas | light | a hand-coloured plate from an old atlas: vellum top, sea-green 24/7, boundary-rose devil band, lowland-green reply, pale vellum calm band, sepia ink; **dress** Alegreya, a compass-rose star, a fletched send arrow and a loupe, names in small capitals, a map's neatline around what you wrote | **hypsometric tints**, sea → plains → hills → mountains → peaks: cyan-green → green → straw → ochre → brown → rose-mauve (210° arc descending, chroma 0.06), 4 steps | route-carmine star, Prussian-blue AutoMark, burnt-sienna 24/7 title |
 | `crt` | cathodique / CRT | dark | an amber monochrome monitor in a dark room: warm near-black bands, amber-glow 24/7, red devil band; **ink in P3 amber** `#ffdca0`, the first dark theme whose text is a colour; **dress** VT323 (the terminal's letters), every key icon in 7 × 7 pixels, names in capitals behind a « > » prompt, a phosphor bar beside what you wrote | **a badly tuned screen**, amber → red → violet → blue → cyan (280° arc, chroma 0.075), 4 dim depths | phosphor-green star (the one scream), cyan AutoMark, hot-amber 24/7 title |
 | `woodblock` | estampe / woodblock | dark | a Japanese woodblock print at night: Prussian-blue top (the *bero-ai* of the waves), block-wood 24/7, seal-vermilion devil band, verdigris reply, deep indigo calm band, washi-cream ink `#f8eedb`; **dress** Shippori Mincho, brush icons and a star of three tapered brush strokes, your name pressed as a red seal | **the print's pigments**, indigo → blue → green → ochre → vermilion → safflower (270° arc descending, chroma 0.07), 4 depths | persimmon star, wave-foam AutoMark, safflower-pink 24/7 title |
 | `departures` | départs / departures | dark | a station's split-flap board at night: **enamel black with no hue at all** on top (the first truly black dark theme), platform-sign blue 24/7, closed-signal red devil band, clear-signal green reply, deeper black calm band, flap-white ink `#f6f2e3`; **dress** Barlow Condensed, names and titles in capitals, solid signage icons (the sign's arrow for send), even figures | **the lines of a network map by night**, the whole circle from blue, descending (chroma 0.065), 4 depths | flap-yellow star, « on time » green AutoMark, header-yellow 24/7 title |
 | `newsprint` | papier journal / newsprint | light | the front page of a daily: warm newsprint grey top, financial-pages salmon 24/7, faded stop-press red devil band, racing-sheet green reply, paler paper calm band, press-black ink `#14110e`; **near-monochrome with one scream**, the masthead red, kept for what works; **dress** Newsreader, the printer's six-teardrop asterisk, hairline icons, names as bylines, For you titles as headlines, a double column rule over the box | **the tinted papers of a kiosk**, pink → salmon → buff → yellow → green → blue → lilac (300° arc, chroma 0.045: the palest slots of all), 4 steps | masthead-red star, crossword-ballpoint blue AutoMark, headline-black 24/7 title (the first 24/7 title with no colour) |
+
+### Grain
+
+A grain theme lays a material over the whole window, the way chalk dust does: fine noise (`feTurbulence`) and soft
+radial gradients, never a motif, at 12 % in screen blend, never catching a tap. Each sets `--grain` and `--grain-size`
+(`src/styles.css`); one shared `::after` layer draws them, and `test/theme-contrast.test.ts` holds the list (`GRAIN`)
+and those limits. Under the grain, the theme is measured like any other, and dressed like one: a shipped typeface,
+its own star, names in one of its accents. A pattern (ripples, chips, grids) stays refused.
 
 ### Retired (2026-12-02)
 
@@ -146,6 +159,14 @@ un autre nom », then « celui avec le grain la, il etait si beau ». `chalkdust
 old grain as its own `::after` layer, the only one left. The dressed `chalkboard` stays next to it. A grain is no
 longer refused on principle for this one theme, because the person asked for it by name; it stays refused for any
 other theme, and a new theme still gets a dress, not a pattern.
+
+
+### 2026-12-02 (evening) — five grain themes: blueprint, film stock, kiln, velvet, sea glass
+
+Seeing chalk dust live: « envoi de autre thems dust ils sont trop beau jai envie de voir des folie, des beaux themes
+comme ca ». Five themes in its spirit: a deep material with a fine grain over the whole window, calm colours, bright
+text, a few accents, plus a typeface of their own (Architects Daughter, Courier Prime, Fraunces, Cormorant Garamond,
+Quicksand, all OFL, in `src/fonts`) and their own star. Chalk dust's grain became the shared layer (« Grain » above).
 
 
 ### Note (2026-11-21): what shipped

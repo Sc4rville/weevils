@@ -17,7 +17,7 @@ export const LINK_HUES: Record<PageKind, [number, number]> = {
   render: [15, 350],
 }
 
-const APP_THEMES = ['light', 'dark', 'zen', 'graphite', 'desert', 'synthwave', 'botanical', 'vaporwave', 'deco', 'chalkboard', 'chalkdust', 'atlas', 'crt', 'woodblock', 'departures', 'newsprint'] as const
+const APP_THEMES = ['light', 'dark', 'zen', 'graphite', 'desert', 'synthwave', 'botanical', 'vaporwave', 'deco', 'chalkboard', 'chalkdust', 'blueprint', 'film', 'kiln', 'velvet', 'seaglass', 'atlas', 'crt', 'woodblock', 'departures', 'newsprint'] as const
 export type LinkTheme = (typeof APP_THEMES)[number] | `${(typeof APP_THEMES)[number]}-bubble` | 'page-light' | 'page-dark'
 export const LINK_THEMES: LinkTheme[] = [...APP_THEMES, ...APP_THEMES.map((t) => `${t}-bubble` as const), 'page-light', 'page-dark']
 
@@ -95,6 +95,11 @@ const AGENT: Record<(typeof APP_THEMES)[number], { agent: Rgb; dl: number }> = {
   deco: { agent: ok(0.2, 0.028, 85), dl: 0.06 },
   chalkboard: { agent: ok(0.27, 0.03, 165), dl: 0.06 },
   chalkdust: { agent: ok(0.27, 0.03, 165), dl: 0.06 },
+  blueprint: { agent: ok(0.31, 0.095, 256), dl: 0.06 },
+  film: { agent: ok(0.25, 0.022, 62), dl: 0.06 },
+  kiln: { agent: ok(0.37, 0.1, 42), dl: 0.05 },
+  velvet: { agent: ok(0.25, 0.075, 345), dl: 0.06 },
+  seaglass: { agent: ok(0.86, 0.05, 188), dl: -0.05 },
   atlas: { agent: ok(0.9, 0.055, 85), dl: -0.05 },
   crt: { agent: ok(0.19, 0.03, 65), dl: 0.05 },
   woodblock: { agent: ok(0.27, 0.075, 258), dl: 0.05 },
@@ -131,6 +136,16 @@ function grounds(theme: LinkTheme): Rgb[] {
     case 'chalkboard':
     case 'chalkdust':
       return [AGENT.chalkboard.agent, ...arc(10, 347.5, [0.265, 0.31, 0.355, 0.4], 0.055), ok(0.31, 0.05, 60), ok(0.32, 0.08, 25), ok(0.3, 0.04, 140), ok(0.21, 0.025, 170)]
+    case 'blueprint':
+      return [AGENT.blueprint.agent, ...arc(175, 320, [0.25, 0.3, 0.35, 0.4], 0.085), ok(0.34, 0.07, 228), ok(0.33, 0.1, 18), ok(0.32, 0.06, 195), ok(0.235, 0.08, 258)]
+    case 'film':
+      return [AGENT.film.agent, ...arc(25, 205, [0.24, 0.29, 0.34, 0.39], 0.065), ok(0.31, 0.05, 72), ok(0.31, 0.085, 26), ok(0.29, 0.04, 185), ok(0.175, 0.014, 60)]
+    case 'kiln':
+      return [AGENT.kiln.agent, ...arc(5, 165, [0.29, 0.33, 0.37, 0.41], 0.075), ok(0.36, 0.065, 80), ok(0.31, 0.1, 15), ok(0.33, 0.05, 150), ok(0.28, 0.075, 40)]
+    case 'velvet':
+      return [AGENT.velvet.agent, ...arc(270, 410, [0.23, 0.28, 0.33, 0.38], 0.08), ok(0.29, 0.065, 300), ok(0.3, 0.1, 22), ok(0.28, 0.055, 165), ok(0.175, 0.055, 340)]
+    case 'seaglass':
+      return [AGENT.seaglass.agent, ...arc(60, 300, [0.9, 0.86, 0.82, 0.78], 0.055), ok(0.88, 0.055, 140), ok(0.85, 0.06, 25), ok(0.89, 0.045, 235), ok(0.94, 0.022, 182)]
     case 'atlas':
       return [AGENT.atlas.agent, ...arc(205, -5, [0.91, 0.86, 0.81, 0.76], 0.06), ok(0.87, 0.04, 185), ok(0.83, 0.07, 25), ok(0.9, 0.05, 135), ok(0.955, 0.03, 88)]
     case 'crt':
@@ -149,7 +164,7 @@ function grounds(theme: LinkTheme): Rgb[] {
 }
 export const LINK_GROUNDS: Record<LinkTheme, Rgb[]> = Object.fromEntries(LINK_THEMES.map((t) => [t, grounds(t)])) as Record<LinkTheme, Rgb[]>
 /** Rows whose grounds are dark: their links are lighter than the grounds, the others darker. */
-const LIGHT_TEXT = new Set<LinkTheme>(['dark', 'dark-bubble', 'synthwave', 'synthwave-bubble', 'vaporwave', 'vaporwave-bubble', 'deco', 'deco-bubble', 'chalkboard', 'chalkboard-bubble', 'chalkdust', 'chalkdust-bubble', 'crt', 'crt-bubble', 'woodblock', 'woodblock-bubble', 'departures', 'departures-bubble', 'page-dark'])
+const LIGHT_TEXT = new Set<LinkTheme>(['dark', 'dark-bubble', 'synthwave', 'synthwave-bubble', 'vaporwave', 'vaporwave-bubble', 'deco', 'deco-bubble', 'chalkboard', 'chalkboard-bubble', 'chalkdust', 'chalkdust-bubble', 'blueprint', 'blueprint-bubble', 'film', 'film-bubble', 'kiln', 'kiln-bubble', 'velvet', 'velvet-bubble', 'crt', 'crt-bubble', 'woodblock', 'woodblock-bubble', 'departures', 'departures-bubble', 'page-dark'])
 
 // ---------------------------------------------------------------- the shade of each hue
 

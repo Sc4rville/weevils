@@ -20,6 +20,15 @@
 @font-face { font-family: 'Barlow Condensed'; src: url('../fonts/barlow-condensed-latin-700-normal.woff2') format('woff2'); font-weight: 600 900; font-display: swap; size-adjust: 108%; }
 @font-face { font-family: 'Newsreader'; src: url('../fonts/newsreader-latin-400-normal.woff2') format('woff2'); font-weight: 400; font-display: swap; size-adjust: 106%; }
 @font-face { font-family: 'Newsreader'; src: url('../fonts/newsreader-latin-700-normal.woff2') format('woff2'); font-weight: 600 900; font-display: swap; size-adjust: 106%; }
+@font-face { font-family: 'Architects Daughter'; src: url('../fonts/architects-daughter-latin-400-normal.woff2') format('woff2'); font-weight: 100 900; font-display: swap; size-adjust: 102%; }
+@font-face { font-family: 'Courier Prime'; src: url('../fonts/courier-prime-latin-400-normal.woff2') format('woff2'); font-weight: 400; font-display: swap; size-adjust: 100%; }
+@font-face { font-family: 'Courier Prime'; src: url('../fonts/courier-prime-latin-700-normal.woff2') format('woff2'); font-weight: 600 900; font-display: swap; size-adjust: 100%; }
+@font-face { font-family: 'Fraunces'; src: url('../fonts/fraunces-latin-400-normal.woff2') format('woff2'); font-weight: 400; font-display: swap; size-adjust: 102%; }
+@font-face { font-family: 'Fraunces'; src: url('../fonts/fraunces-latin-700-normal.woff2') format('woff2'); font-weight: 600 900; font-display: swap; size-adjust: 102%; }
+@font-face { font-family: 'Cormorant Garamond'; src: url('../fonts/cormorant-garamond-latin-500-normal.woff2') format('woff2'); font-weight: 400 500; font-display: swap; size-adjust: 116%; }
+@font-face { font-family: 'Cormorant Garamond'; src: url('../fonts/cormorant-garamond-latin-700-normal.woff2') format('woff2'); font-weight: 600 900; font-display: swap; size-adjust: 116%; }
+@font-face { font-family: 'Quicksand'; src: url('../fonts/quicksand-latin-500-normal.woff2') format('woff2'); font-weight: 400 500; font-display: swap; size-adjust: 104%; }
+@font-face { font-family: 'Quicksand'; src: url('../fonts/quicksand-latin-700-normal.woff2') format('woff2'); font-weight: 600 900; font-display: swap; size-adjust: 104%; }
 
 /* The hooks every dressed theme fills in: the titles' face, and how a speaker's name is set (« weevboss », « you »). */
 .fy-title, .nx-project-name, .nx-ao-name, .nx-talk-name, .page-head, .nx-words {
@@ -119,3 +128,15 @@
   background-size: 100% 1px; background-position: 0 0, 0 3px; background-repeat: no-repeat;
 }
 :root[data-theme='newsprint'] ::selection { background: color-mix(in oklab, var(--fluo) 28%, transparent); }
+
+/* The grain themes (docs/themes.md « Grain »): a material over the whole window (src/styles.css --grain), a typeface,
+   their own working star (src/ui/dress.ts), and names in one of their accents. */
+:root[data-theme='blueprint'] { --who-ink: oklch(0.88 0.09 200); --caret: var(--fluo); }
+:root[data-theme='blueprint'] :is(.msg, .nx-msg, .nx-talk-turn) .who { text-transform: uppercase; letter-spacing: 0.06em; }
+:root[data-theme='film'] { --who-ink: oklch(0.88 0.13 84); --who-case: uppercase; --who-track: 0.08em; --caret: var(--fluo); }
+:root[data-theme='kiln'] { --who-ink: oklch(0.86 0.11 190); --caret: var(--fluo); }
+:root[data-theme='velvet'] { --who-ink: oklch(0.87 0.12 86); --who-track: 0.04em; --caret: var(--fluo); }
+:root[data-theme='velvet'] :is(.msg, .nx-msg, .nx-talk-turn) .who { font-variant-caps: all-small-caps; font-size: 1rem; }
+:root[data-theme='seaglass'] { --caret: var(--fluo); }
+:root[data-theme='blueprint'] ::selection, :root[data-theme='film'] ::selection, :root[data-theme='kiln'] ::selection, :root[data-theme='velvet'] ::selection { background: var(--fluo); color: var(--calm); }
+:root[data-theme='seaglass'] ::selection { background: color-mix(in oklab, var(--fluo) 30%, transparent); }

@@ -148,6 +148,10 @@
 [data-theme='deco'] ::highlight(wv-ask),
 [data-theme='chalkboard'] ::highlight(wv-ask),
 [data-theme='chalkdust'] ::highlight(wv-ask),
+[data-theme='blueprint'] ::highlight(wv-ask),
+[data-theme='film'] ::highlight(wv-ask),
+[data-theme='kiln'] ::highlight(wv-ask),
+[data-theme='velvet'] ::highlight(wv-ask),
 [data-theme='crt'] ::highlight(wv-ask),
 [data-theme='woodblock'] ::highlight(wv-ask),
 [data-theme='departures'] ::highlight(wv-ask) {

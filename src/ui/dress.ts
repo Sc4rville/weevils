@@ -116,6 +116,42 @@ export const DRESS: Partial<Record<Theme, Dress>> = {
       mic: 'M9.5 3.5h5v9.5h-5zM9.5 6.5h5M9.5 9.5h5M6 10.5c0 3.5 2.5 5.5 6 5.5s6-2 6-5.5M12 16v5M8.5 21h7',
     },
   },
+  // Blueprint: a drafting pen, fine and round; the star is a draughtsman's centre mark, a cross through a circle.
+  blueprint: {
+    w: 1.5, cap: 'round', join: 'round',
+    icons: {
+      star: 'M12 2v6.2M12 15.8V22M2 12h6.2M15.8 12H22M12 8.2a3.8 3.8 0 1 1 0 7.6 3.8 3.8 0 0 1 0-7.6z',
+      plus: 'M12 3.5v17M3.5 12h17M12 10.5v3M10.5 12h3',
+    },
+  },
+  // Film stock: the projector's glint for a star, a four-point flare.
+  film: {
+    w: 2.25, cap: 'butt', join: 'miter',
+    icons: {
+      star: { parts: [{ d: 'M12 1.5c.7 5.8 2.7 9.8 10.5 10.5-7.8.7-9.8 4.7-10.5 10.5-.7-5.8-2.7-9.8-10.5-10.5 7.8-.7 9.8-4.7 10.5-10.5z' }], fill: true },
+    },
+  },
+  // Kiln: a potter's stamp, six petals pressed in the clay.
+  kiln: {
+    w: 2.25, cap: 'round', join: 'round',
+    icons: {
+      star: { parts: around('M12 11.2c-1.9-1.9-2.4-5.3 0-8 2.4 2.7 1.9 6.1 0 8z', 6) },
+    },
+  },
+  // Velvet: a sharp eight-pointed star, embroidered in gold thread.
+  velvet: {
+    w: 2, cap: 'round', join: 'round',
+    icons: {
+      star: { parts: [{ d: 'M12.00 1.50L13.61 8.12L19.42 4.58L15.88 10.39L22.50 12.00L15.88 13.61L19.42 19.42L13.61 15.88L12.00 22.50L10.39 15.88L4.58 19.42L8.12 13.61L1.50 12.00L8.12 10.39L4.58 4.58L10.39 8.12z' }], fill: true },
+    },
+  },
+  // Sea glass: soft, rounded, worn smooth; the star is a pebble-round asterisk.
+  seaglass: {
+    w: 2.75, cap: 'round', join: 'round',
+    icons: {
+      star: 'M12 4.5v15M5.5 8.25l13 7.5M5.5 15.75l13-7.5',
+    },
+  },
 }
 
 /** A sign as the theme draws it: its own drawing, or the set's line as one part. */

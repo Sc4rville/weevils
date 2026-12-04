@@ -134,6 +134,9 @@ export async function main(args: string[], out: (line: string) => void = (l) => 
         if (r.refused) out(t.refused(r.refused))
         for (const f of r.failed) out(t.failed(f.file, f.error))
         out(t.main(r.main))
+        // --report <file>: the figures for the welcome's pass (backfill.ts startImport), written at the end.
+        const report = args.indexOf('--report')
+        if (report >= 0 && args[report + 1]) fs.writeFileSync(args[report + 1], JSON.stringify({ sessions: r.sessions, created: r.created, updated: r.updated }))
         if (once) fs.writeFileSync(marker, `${new Date().toISOString()} ${r.sessions} sessions, ${r.failed.length} failed${r.stopped ? `, stopped (${r.stopped.reason})` : ''}\n`)
         return r.failed.length ? 1 : 0
       }

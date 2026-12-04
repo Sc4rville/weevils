@@ -10,6 +10,7 @@ fs.writeFileSync(cfg, '# a comment\nWEEVILS_PORT=4179\n#DEVIL_API_URL=\nOPENAI_A
 process.env.WEEVILS_CONFIG = cfg
 const { writeConfig, withoutContext, installPlan, installStatus } = await import('./setup.ts')
 const { default: M } = await import('./i18n/setup.ts')
+const { default: JM } = await import('./i18n/journey.ts')
 
 describe('chips', () => {
   it('takes [[setup:x]] out of the text, keeps known bricks once, in order', () => {
@@ -235,6 +236,7 @@ describe('never a command for the user to type', () => {
   for (const lang of ['fr', 'en'] as const) {
     it(`${lang}: what weevboss writes in the thread`, () => {
       const t = M[lang]
+      const j = JM[lang]
       const texts: string[] = []
       for (const reach of ['local', 'lan', 'public'] as const)
         for (const https of [false, true]) {
@@ -243,7 +245,7 @@ describe('never a command for the user to type', () => {
         }
       for (const kind of ['vps', 'server', 'container', 'vm', 'laptop', 'desktop', 'wsl'] as const) {
         const m = { ...base.machine, kind }
-        texts.push(t.machine(m), t.welcomeClaudeInstall(m.host), t.machineAsk({ ...base, machine: m }))
+        texts.push(t.machine(m), j.step1ClaudeInstall(t.mine(m)), t.vpsOffer(t.mine(m)), t.machineAsk({ ...base, machine: m }))
       }
       // Un Mac (portable ou fixe) : les mêmes phrases, plus celles du chemin Tailscale.
       for (const kind of ['laptop', 'desktop'] as const) {
@@ -256,10 +258,10 @@ describe('never a command for the user to type', () => {
               // Rien n'y demande les droits administrateur, un VPS ou un nom de domaine : le Mac est à son propriétaire.
               for (const x of said) expect(x, x).not.toMatch(/admin rights|droits administrateur|VPS|\bserver|\bserveur|domain|domaine|sudo/i)
               expect(said[0]).toContain('Tailscale')
-              texts.push(...said, t.reachMacDomain('weevils.example.com'), t.machine(m), t.welcomeClaudeInstall(m.host), t.machineAsk(s), t.voiceAsk(s), t.securityAsk(s), t.githubAsk(s), installStatus(s))
+              texts.push(...said, t.reachMacDomain('weevils.example.com'), t.machine(m), j.step1ClaudeInstall(t.mine(m)), t.machineAsk(s), t.voiceAsk(s), t.securityAsk(s), t.githubAsk(s), installStatus(s))
             }
       }
-      texts.push(t.welcomeClaudeLink, t.welcomeCodex, t.welcomeReady('Claude'), t.welcomeSeen(3, ['a', 'b'], ['laptop']), t.claudeLink('https://claude.com/x'), t.claudeFail('expired'), t.codexFail('x'), t.providerLater('Codex'), t.codexCode('https://auth.openai.com/codex/device', 'ABCD-EFGH'), t.machineNone, t.machineIn('root@203.0.113.7', 'Ubuntu'), t.quotaAsk([]), t.mailAsk, t.devilAsk(false, ''), t.joinKey('laptop'), t.joinOnline('laptop'), t.connectorNeedsHttps('http://127.0.0.1:4179'), t.delegated, t.githubDevice('https://github.com/login/device', 'AB12-CD34'), t.githubDeviceFail('expired_token'), t.githubDeviceDone)
+      texts.push(j.step1ClaudeSoon, j.step1Codex, j.step1Done('Claude'), j.step1Claude('https://claude.com/x', true), j.passIntro('your Mac', 3, ['a', 'b', 'c'], 120, 'March'), j.passBlank('your VPS'), j.question, j.convsChoose('your Mac', 340, 40, 'September', 120), j.reposAsk(12, 4, 2), j.offer_side, j.offer_asks, j.offer_auto, j.offer_move('srv'), j.offer_account, t.welcomeSeen(3, ['a', 'b'], ['laptop']), t.claudeLink('https://claude.com/x'), t.claudeFail('expired'), t.codexFail('x'), t.providerLater('Codex'), t.codexCode('https://auth.openai.com/codex/device', 'ABCD-EFGH'), t.machineNone, t.machineIn('root@203.0.113.7', 'Ubuntu'), t.quotaAsk([]), t.mailAsk, t.devilAsk(false, ''), t.joinKey('laptop'), t.joinOnline('laptop'), t.connectorNeedsHttps('http://127.0.0.1:4179'), t.delegated, t.githubDevice('https://github.com/login/device', 'AB12-CD34'), t.githubDeviceFail('expired_token'), t.githubDeviceDone)
       for (const x of texts) expect(x, x).not.toMatch(COMMAND)
     })
     // The only lines the person pastes: the one for another computer, and a sign-in that only works in a terminal.

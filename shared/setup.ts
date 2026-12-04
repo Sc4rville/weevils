@@ -158,5 +158,5 @@ export function chipsInPlace(text: string): { text: string; chips: Brick[] } {
 export const CONTEXT_BLOCK = /\s*⟦weevils[^⟧]*⟧\s*$/
 
 /** The onboarding's examples to try (server/journey.ts): a milestone's link /#do=try.<id> sends that request to weevboss. */
-export const TRIES = ['notes', 'recap', 'status', 'ping', 'machine'] as const
+export const TRIES = ['notes', 'recap', 'status', 'ping', 'machine', 'asks', 'morning', 'move'] as const
 export type Try = (typeof TRIES)[number]

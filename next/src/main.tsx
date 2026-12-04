@@ -12,6 +12,7 @@ import { AnimatePresence, MotionConfig, animate, motion, useMotionValue, useTran
 import type { Optimizer, Project, Session, Snapshot } from '../../shared/api.ts'
 import { autoOfSession } from '../../src/ui/auto-model.ts'
 import { screenHeight, trackFullHeight } from '../../src/ui/viewport.ts'
+import { talkHost } from '../../src/ui/tour-bus.ts'
 import { improvingProject, mainProjectRank, selfProject } from '../../src/ui/recursive-identity.ts'
 import { Ctx, THEME_COLOR, colorSlots, themeOf, type AppCtx, type Page, type Theme } from '../../src/ui/app-context.tsx'
 import { PageView, SessionTalkEdge, SessionTalkSlot } from '../../src/ui/pages.tsx'
@@ -530,6 +531,8 @@ function BossInner({ snap, stars, theme, safeT, openSide, ctx, placeholder, labe
   }, [])
   const sideTalks = useSideTalks()
   const talksHere = useSideTalksHere()
+  // A link in weevboss's thread opens a side talk here (/#do=side, src/ui/tour-bus.ts).
+  useEffect(() => (talksHere ? talkHost(() => void startTalk()) : undefined), [talksHere])
   // For you's own pane, and whether it is wide enough for a conversation beside its posts (side talks open beside it
   // leave it its half only).
   const [fyPane, setFyPane] = useState<HTMLDivElement | null>(null)

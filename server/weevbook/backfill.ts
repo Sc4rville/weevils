@@ -204,3 +204,37 @@ export function startFirstBackfill(o: { dataDir: string; log?: (line: string) =>
   log('[weevbook] first backfill of this machine started, in the background')
   return child
 }
+
+/**
+ * A further import the person chose in the welcome's pass (server/welcome-pass.ts: all of them, since a month, a few
+ * topics): `weevils weevbook backfill <args>` in its own process at the lowest priority, like the first one. It may
+ * run beside it (one session at a time under the weevbook's lock). Resolves with how many conversations it brought in
+ * (null: it did not run to its end).
+ */
+export function startImport(o: { dataDir: string; args: string[]; log?: (line: string) => void }): Promise<number | null> {
+  const log = o.log ?? ((l: string) => console.error(l))
+  const cli = path.join(path.dirname(fileURLToPath(import.meta.url)), 'cli.ts')
+  const report = path.join(o.dataDir, `weevbook-import-${process.pid}-${Date.now()}.json`)
+  return new Promise((resolve) => {
+    const child = spawn(process.execPath, [...process.execArgv, cli, 'backfill', ...o.args, '--report', report, '--data-dir', o.dataDir], { stdio: 'ignore' })
+    if (child.pid) {
+      try {
+        os.setPriority(child.pid, 19)
+      } catch {
+        /* not allowed: it runs at the normal priority */
+      }
+    }
+    child.on('error', (e) => (log(`[weevbook] import ${o.args.join(' ')}: ${e.message}`), resolve(null)))
+    child.on('exit', (code) => {
+      let created: number | null = null
+      try {
+        created = (JSON.parse(fs.readFileSync(report, 'utf8')) as { created?: number }).created ?? null
+      } catch {
+        /* no report: it stopped before its end */
+      }
+      fs.rmSync(report, { force: true })
+      log(`[weevbook] import ${o.args.join(' ')}: ${created === null ? `stopped (${code})` : `${created} new`}`)
+      resolve(created)
+    })
+  })
+}

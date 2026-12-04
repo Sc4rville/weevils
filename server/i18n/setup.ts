@@ -115,7 +115,9 @@ export default defineMessages({
     // A turn refused for its login (« Not logged in · Please run /login »): never that line, this one, then the sign-in.
     signInLost: (name: string, kept: boolean): string => `${name} n’est pas connecté sur cet ordinateur, alors je n’ai pas pu ${kept ? 'te répondre' : 'travailler'}. Connecte-le juste en dessous${kept ? ' : je reprends ton message dès que c’est fait' : ''}.`,
     // ---- Accueil (premier lancement, Setup.welcome) : bonjour, ce que weevils voit déjà, puis la seule chose qui manque.
-    welcomeHello: (name: string): string => `Bienvenue sur weevils${name ? `, ${name}` : ''} 👋 Moi c’est weevboss : **tous tes agents IA et toutes tes machines**, au même endroit. Tu donnes le cap, je fais tourner l’équipe. Ton code reste chez toi, et weevils est gratuit.`,
+    welcomeHello: (name: string): string => `Bienvenue sur weevils${name ? `, ${name}` : ''} 👋 Je suis weevboss : tes agents IA (Claude Code, Codex) bossent pour toi sur tes machines, même quand tu dors, et tout reste au même endroit, chez toi.`,
+    /** The machine weevils runs on, as the newcomer knows it (« ton Mac », « ton VPS »). */
+    mine: (m: Pick<MachineInfo, 'kind' | 'mac'>): string => mineFr(m),
     welcomeSeen: (count: number, names: string[], machines: string[]): string => {
       const shown = names.slice(0, 4)
       const and = (l: string[]) => (l.length > 1 ? `${l.slice(0, -1).join(', ')} et ${l.at(-1)}` : l[0] ?? '')
@@ -124,15 +126,7 @@ export default defineMessages({
       const m = machines.length ? `${machines.length > 1 ? `tes machines ${and(machines)} sont branchées` : `ta machine ${machines[0]} est branchée`} aussi` : ''
       return p && m ? `${p}, et ${m}.` : p ? `${p}.` : m ? `${m[0].toUpperCase()}${m.slice(1)}.` : ''
     },
-    welcomeReady: (name: string): string => `${name} est déjà connecté : dis-moi ce que tu veux faire, un site, un jeu, un petit outil…`,
     welcomeChecking: 'Claude Code a déjà une connexion ici : je vérifie que Claude me répond, quelques secondes…',
-    welcomeClaude: (chatgpt: boolean): string =>
-      chatgpt ? 'Pour commencer, mes agents ont besoin d’un abonnement IA, Claude ou ChatGPT, au choix. Claude ?' : 'Pour commencer, mes agents ont besoin d’un abonnement Claude. Tu en as un ?',
-    welcomeChatgpt: 'ChatGPT ? [Connecte-le](/#do=codex).',
-    welcomeNoClaude: 'Pas encore d’abonnement ? [Choisis une offre Claude](https://claude.com/pricing), puis reviens ici.',
-    welcomeClaudeLink: 'Pour commencer, connecte ton compte Claude, une seule fois : le lien arrive juste en dessous.',
-    welcomeClaudeInstall: (m: MachineInfo): string => `Pour commencer, j’installe Claude Code sur ${mineFr(m)}, l’ordinateur où tes agents travaillent, puis tu connectes ton compte Claude : le lien suit dans une minute.`,
-    welcomeCodex: 'Pour commencer, connecte ton compte ChatGPT, par Codex : le code arrive juste en dessous.',
     welcomeGuest: 'Une question en attendant ? Pose-la-moi.',
     claudeReadyJob: 'Claude est connecté : je lance ce que tu m’as demandé.',
     claudeNotThrough: (plan: boolean): string =>
@@ -206,9 +200,11 @@ export default defineMessages({
     npmMissing: 'npm n’est pas installé sur cette machine',
     githubDeviceFail: (why: string): string => `La connexion à GitHub n’a pas abouti (${why}). Dis-moi quand tu veux réessayer.`,
     githubDeviceDone: 'GitHub est connecté.',
-    syncStart: 'Tu es connecté à GitHub et à Claude. Je synchronise tes conversations pour que tu puisses les reprendre depuis n’importe quelle machine ou abonnement.',
+    syncStart: 'GitHub est connecté ✓ Je mets tes conversations à l’abri dessus, chiffrées : tu les reprends depuis n’importe quelle machine, même si tu changes d’abonnement.',
     syncDone: (n: number): string => `[[win]]**C’est fait** : ${n > 1 ? `tes ${n} conversations sont` : n === 1 ? 'ta conversation est' : 'tes conversations sont'} à toi maintenant, en sécurité sur ton GitHub. 🎉 Garde ton [code de secours](/#do=recovery) en lieu sûr : avec lui, une nouvelle machine récupère tout.`,
-    vpsOffer: 'Pour que weevils travaille 24 h/24, même ordinateur éteint, je te conseille un serveur (environ 5 €/mois). Je peux [le mettre en place maintenant](/#do=server), ou [te le rappeler plus tard](/#do=later).',
+    // Why a VPS (2026-12-04, r962): it never sleeps, and weevils links machines and accounts.
+    vpsOffer: (where: string): string =>
+      `Un truc à savoir : quand ${where} dort, tes agents s’arrêtent. Un **VPS**, c’est un ordinateur loué qui reste allumé 24 h/24, pour environ 5 € par mois : tu lances un travail le soir, il est fini au réveil. Et weevils relie tes machines et tes comptes : une session passe de ${where} au serveur, d’un compte Claude à l’autre, sans rien perdre.\n\n[On le met en place](/#do=server) (10 minutes, je fais tout) · [plus tard](/#do=later)`,
     vpsLater: 'D’accord, je t’en reparlerai quand ce sera utile.',
     /** First run: agents work on their own by default; the link switches every machine to asking first. */
     autonomy: 'Tes agents travaillent seuls, sans te demander à chaque commande. Tu préfères valider avant ? [Me demander d’abord](/#do=ask).',
@@ -424,7 +420,8 @@ export default defineMessages({
     claudeTerminal: (why: string, line: string): string => `I can’t start Claude’s sign-in from here (${why}). In a terminal on this machine, type \`${line}\` and sign in: I’ll notice on my own.`,
     claudeFail: (why: string): string => `Claude doesn’t accept this code (${/wasn.t accepted|invalid|expired/i.test(why) ? 'incomplete, expired or already used' : why}). Here’s a new link:`,
     signInLost: (name: string, kept: boolean): string => `${name} isn’t signed in on this computer, so I couldn’t ${kept ? 'answer you' : 'work'}. Sign it in just below${kept ? ': I’ll pick your message up as soon as it’s done' : ''}.`,
-    welcomeHello: (name: string): string => `Welcome to weevils${name ? `, ${name}` : ''} 👋 I’m weevboss: **all your AI agents and all your machines**, in one place. You call the shots, I keep the crew moving. Your code stays home, and weevils is free.`,
+    welcomeHello: (name: string): string => `Welcome to weevils${name ? `, ${name}` : ''} 👋 I’m weevboss: your AI agents (Claude Code, Codex) work for you on your machines, even while you sleep, and everything stays in one place, on your side.`,
+    mine: (m: Pick<MachineInfo, 'kind' | 'mac'>): string => mineEn(m),
     welcomeSeen: (count: number, names: string[], machines: string[]): string => {
       const shown = names.slice(0, 4)
       const and = (l: string[]) => (l.length > 1 ? `${l.slice(0, -1).join(', ')} and ${l.at(-1)}` : l[0] ?? '')
@@ -433,15 +430,7 @@ export default defineMessages({
       const m = machines.length ? `${and(machines)} ${machines.length > 1 ? 'are' : 'is'} plugged in too` : ''
       return p && m ? `${p}, and ${m}.` : p ? `${p}.` : m ? `${m[0].toUpperCase()}${m.slice(1)}.` : ''
     },
-    welcomeReady: (name: string): string => `${name} is already connected: tell me what you’d like to make, a website, a game, a small tool…`,
     welcomeChecking: 'Claude Code already holds a sign-in here: checking that Claude answers me, a few seconds…',
-    welcomeClaude: (chatgpt: boolean): string =>
-      chatgpt ? 'To start, my agents need an AI subscription, Claude or ChatGPT, your pick. Claude?' : 'To start, my agents need a Claude subscription. Got one?',
-    welcomeChatgpt: 'ChatGPT? [Connect it](/#do=codex).',
-    welcomeNoClaude: 'No subscription yet? [Pick a Claude plan](https://claude.com/pricing), then come back here.',
-    welcomeClaudeLink: 'To start, connect your Claude account, just once: the link comes right below.',
-    welcomeClaudeInstall: (m: MachineInfo): string => `To start, I’m installing Claude Code on ${mineEn(m)}, the computer where your agents work, then you connect your Claude account: the link follows in a minute.`,
-    welcomeCodex: 'To start, connect your ChatGPT account, through Codex: the code comes right below.',
     welcomeGuest: 'Any question meanwhile? Just ask.',
     claudeReadyJob: 'Claude is signed in: I’m starting what you asked.',
     claudeNotThrough: (plan: boolean): string =>
@@ -509,9 +498,10 @@ export default defineMessages({
     npmMissing: 'npm is not installed on this machine',
     githubDeviceFail: (why: string): string => `GitHub didn’t sign in (${why}). Tell me when you want to try again.`,
     githubDeviceDone: 'GitHub is connected.',
-    syncStart: 'You’re connected to GitHub and Claude. I’m syncing your conversations so you can pick them up from any machine or subscription.',
+    syncStart: 'GitHub is connected ✓ I’m putting your conversations safely on it, encrypted: you pick them up from any machine, even if you change subscription.',
     syncDone: (n: number): string => `[[win]]**Done**: ${n > 1 ? `your ${n} conversations are` : n === 1 ? 'your conversation is' : 'your conversations are'} yours now, safe on your GitHub. 🎉 Keep your [recovery code](/#do=recovery) somewhere safe: with it, a new machine gets everything back.`,
-    vpsOffer: 'To keep weevils working 24/7, even with your computer off, I recommend a server (about €5/month). I can [set it up now](/#do=server), or [remind you later](/#do=later).',
+    vpsOffer: (where: string): string =>
+      `One thing to know: when ${where} sleeps, your agents stop. A **VPS** is a rented computer that stays on 24/7, for about €5 a month: start a job in the evening, it’s done when you wake up. And weevils links your machines and accounts: a session moves from ${where} to the server, from one Claude account to another, without losing anything.\n\n[Set it up](/#do=server) (10 minutes, I do it all) · [later](/#do=later)`,
     vpsLater: 'Sure, I’ll bring it up again when it helps.',
     autonomy: 'Your agents work on their own, without asking at each command. Rather check first? [Ask me first](/#do=ask).',
     askFirstDone: 'Got it: your agents ask before acting, you answer from the app. Change it any time in your factory.',

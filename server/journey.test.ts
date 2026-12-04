@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CALM_MS, candidates, discoveryHint, lastOffered, mayOffer, nextStep, stepDone, TRIES, tryBrief, type JourneyFacts } from './journey.ts'
+import { CALM_MS, candidates, discoveryHint, lastOffered, mayOffer, nextStep, passOver, stepDone, stepOrder, TRIES, tryBrief, type JourneyFacts } from './journey.ts'
 
 // The onboarding journey (docs/onboarding.md): one step at a time, a milestone per step passed, and from the second day
 // at most one discovery a day, said by weevboss when it fits.
@@ -9,14 +9,37 @@ const facts = (o: Partial<JourneyFacts> = {}): JourneyFacts => ({
 const H = 3600_000
 
 describe('the steps', () => {
-  it('come in order, each once, and only once a subscription can think', () => {
+  it('come in order, each once, and only once a subscription can think: the pass first, then the next steps, then the features', () => {
     expect(nextStep(facts({ ready: false }))).toBeNull()
-    expect(nextStep(facts())).toBe('tour')
-    expect(nextStep(facts({ marks: { 'offer:tour': 1 } }))).toBe('github')
-    expect(nextStep(facts({ marks: { 'tour:skip': 1 }, github: true }))).toBe('phone')
-    expect(nextStep(facts({ marks: { 'tour:done': 1, 'offer:phone': 1 }, github: true }))).toBe('push')
-    expect(nextStep(facts({ marks: { 'tour:done': 1 }, github: true, devices: 2, push: 1 }))).toBe('machine')
-    expect(nextStep(facts({ marks: { 'tour:done': 1 }, github: true, devices: 2, push: 1, others: 1 }))).toBeNull()
+    expect(nextStep(facts())).toBe('want')
+    expect(nextStep(facts({ marks: { 'offer:want': 1 } }))).toBe('convs')
+    expect(nextStep(facts({ marks: { 'want:phone': 1, 'convs:done': 1 } }))).toBe('github')
+    expect(nextStep(facts({ marks: { 'want:phone': 1, 'convs:done': 1 }, github: true }))).toBe('repos')
+    const pass = { 'want:said': 1, 'convs:done': 1, 'repos:done': 1 }
+    expect(nextStep(facts({ marks: pass, github: true }))).toBe('phone')
+    expect(nextStep(facts({ marks: { ...pass, 'offer:phone': 1 }, github: true }))).toBe('push')
+    expect(nextStep(facts({ marks: pass, github: true, devices: 2, push: 1, alwaysOn: false }))).toBe('machine')
+    // An always-on machine with no other: no server to offer, the features come next, one at a time.
+    expect(nextStep(facts({ marks: pass, github: true, devices: 2, push: 1, others: 1 }))).toBe('side')
+    const tried = { ...pass, 'feat:side': 1, 'try:asks': 1, 'try:morning': 1, 'feat:foryou': 1, 'tour:done': 1, 'try:move': 1, 'feat:account': 1 }
+    expect(nextStep(facts({ marks: tried, github: true, devices: 2, push: 1, others: 1 }))).toBeNull()
+    // Moving a session needs another machine; a step that cannot be offered now is passed over.
+    expect(nextStep(facts({ marks: { ...tried, 'try:move': 0, 'offer:machine': 1 }, github: true, devices: 2, push: 1, others: 0 }))).toBeNull()
+    expect(nextStep(facts({ marks: pass, github: true }), (x) => x === 'phone')).toBe('push')
+  })
+
+  it('« day and night » as the answer brings the server right after the pass (r962)', () => {
+    expect(stepOrder({ 'want:always': 1 }).slice(0, 5)).toEqual(['want', 'convs', 'github', 'repos', 'machine'])
+    expect(stepOrder({}).slice(0, 5)).toEqual(['want', 'convs', 'github', 'repos', 'phone'])
+    const pass = { 'want:always': 1, 'convs:done': 1, 'repos:done': 1 }
+    expect(nextStep(facts({ marks: pass, github: true, alwaysOn: false }))).toBe('machine')
+  })
+
+  it('the pass is over once each of its steps is done or was offered', () => {
+    expect(passOver(facts())).toBe(false)
+    expect(passOver(facts({ marks: { 'offer:want': 1, 'convs:done': 1, 'offer:github': 1, 'offer:repos': 1 } }))).toBe(true)
+    expect(passOver(facts({ marks: { 'want:projects': 1, 'convs:done': 1, 'repos:done': 1 }, github: true }))).toBe(true)
+    expect(passOver(facts({ marks: { 'want:projects': 1, 'convs:done': 1 }, github: true }))).toBe(false)
   })
 
   it('the phone is done by a second device since the hello, or by a first visit from a phone', () => {

@@ -29,7 +29,7 @@ import { CONTEXT_BLOCK, FIELDS, isSecretName, type Brick, type Device, type KeyA
 import { keySource } from '../shared/key-sources.ts'
 import { checkKey, findKey, type FoundKey } from './key-sources.ts'
 import { BOSS, resetAuthors, authors } from './authors.ts'
-import { CONFIG_FILE, DATA_DIR, HOME, HOST, MACHINE, PORT, PUBLIC_URL, USER_NAME, VAULT_KEY_FILE, vaultRemote } from './config.ts'
+import { CLAUDE_DIR, CODEX_DIR, CONFIG_FILE, DATA_DIR, HOME, HOST, MACHINE, PORT, PUBLIC_URL, USER_NAME, VAULT_KEY_FILE, vaultRemote } from './config.ts'
 import { claudeLoggedIn, claudeLoginSig, claudeRefused, refreshClaudeStatus } from './claude-credentials.ts'
 import { confirmClaude, type Confirmation } from './claude-confirm.ts'
 import * as claudeLogin from './claude-login.ts'
@@ -49,14 +49,15 @@ import type { Memory } from './memory.ts'
 import { quotas } from './usage.ts'
 import type { Join } from './join.ts'
 import { isTunnelUrl } from './tunnel-link.ts'
-import { backfillMarker } from './weevbook/backfill.ts'
+import { backfillMarker, startImport } from './weevbook/backfill.ts'
 import { syncProgress } from './sync-progress.ts'
 import { GUEST_TURNS, guestAnswer, guestDir } from './guest-brain.ts'
 import { recoveryCode, readKey } from './weevbook/vault.ts'
 import { vaultMain } from './weevbook/vault-cli.ts'
 import { githubRepo } from './weevbook/vault.ts'
 import { VAULT_REPO, withoutVault } from './weevbook/vault-github.ts'
-import { discoveryHint, isTry, mayOffer, nextStep, stepDone, STEPS, tryBrief, type JourneyFacts, type Step } from './journey.ts'
+import { discoveryHint, isTry, mayOffer, nextStep, PASS, passOver, stepDone, STEPS, tryBrief, WANTS, type JourneyFacts, type Step, type Want } from './journey.ts'
+import { conversationStats, convsAsk, monthName, readTopics, repoCounts, repoHealth, sinceArg, sinceChoice, tidyBrief, type ConversationStats, type RepoHealth } from './welcome-pass.ts'
 import J from './i18n/journey.ts'
 import { openaiKey } from './transcribe.ts'
 import { maskPasteCode, pasteLines } from '../shared/paste-line.ts'
@@ -178,6 +179,11 @@ export interface SetupDeps {
   confirmClaude?: () => Promise<Confirmation>
   /** How long the hello waits for that first turn before saying it is checking (20 s; the tests shorten it). */
   helloWait?: number
+  /** This machine's projects, each its main folder (the welcome's step 3: on GitHub, work saved). */
+  repos?: () => { name: string; dir: string }[]
+  /** The tests: the conversations counted, and an import run, without the disk. */
+  convStats?: () => Promise<ConversationStats>
+  startImport?: (args: string[]) => Promise<number | null>
   /** One call to another machine of yours, through its tunnel with its local token (Claude's sign-in there). */
   machineCall?: <T>(id: string, path: string, body: unknown, timeout: number) => Promise<T>
   /** Asks a provider whether it accepts a key (server/key-sources.ts; tests replace it). */
@@ -935,6 +941,19 @@ export class Setup {
     if (this.p.welcomed) return
     this.labStep({ kind: 'welcome', device })
     this.p.welcomed = true
+    this.welcoming = true
+    try {
+      return await this.hello(device)
+    } finally {
+      this.welcoming = false
+    }
+  }
+
+  /** The hello is being made (its first turn may take 20 s): watch() waits, so it never starts a second first turn, nor
+   *  says « connected » before the hello itself. */
+  private welcoming = false
+
+  private async hello(device: Device): Promise<string | undefined> {
     this.p.device = device
     let s = await this.detect(true)
     // Claude Code says it is signed in: one real turn first, so the hello never says « connected » on a login Claude
@@ -967,14 +986,16 @@ export class Setup {
       // follows on its own: the same sign-in, askClaude below).
       const link = !ready && tool === 'claude' && s.claude.installed ? await Promise.race([this.startClaudeLogin().catch(() => ''), sleep(8000).then(() => '')]) : ''
       if (link) this.linkSaid = link
-      const [first, ...rest] = greeting(s, this.providers(), link, !ready && tool === 'claude' && !!guestDir(), !!checking)
+      // What the pass offers to put in order (server/welcome-pass.ts): counted in a few seconds at most.
+      const convs = await Promise.race([this.convStats().catch(() => undefined), sleep(4000).then(() => undefined)])
+      const [first, ...rest] = greeting(s, this.providers(), link, !ready && tool === 'claude' && !!guestDir(), !!checking, convs)
       mid = this.say(first)
       for (const line of rest) this.say(line)
       this.p.firstRun = { at: Date.now(), turns: 0 }
       this.p.journey = { devices0: this.deps.devices(), offers: [], ignored: 0 }
-      // Ready already: the hello offered the tour, and agents can act now: how they work.
-      if (ready) {
-        this.p.marks['offer:tour'] = Date.now()
+      // Ready already (and proven): the question, then how agents work. Checking: both once Claude answers (wonBrain).
+      if (ready && !checking) {
+        this.askWant()
         this.sayAutonomy()
       }
       if (!ready && !link) void (tool === 'codex' ? this.askCodex(s) : this.askClaude(s, false, true)).catch((e) => console.log(`[setup] ${short(e)}`))
@@ -1471,8 +1492,12 @@ export class Setup {
     console.log(`[setup] GitHub branché (${gh.login ?? ''})`)
     const t = tr(M)
     if (!providerReady()) return void this.say(t.githubOk(gh.login ?? ''))
-    // From the person's own link: the sync line says it all (watch() says it within seconds).
-    if (this.githubForSync) return void this.watch()
+    // From the person's own link: the sync line says it all (watch() says it within seconds), then the pass goes on.
+    if (this.githubForSync) {
+      await this.watch()
+      await this.githubInPass()
+      return
+    }
     await this.deps.handoff(t.githubDeviceDone, githubBrief(gh.login ?? '', (await this.detect(true)).vault.state))
   }
 
@@ -1537,10 +1562,11 @@ export class Setup {
 
   /** Ce qui a changé tout seul (une connexion faite dans un terminal) : dit une fois. */
   private async watch() {
+    let passNext = false
     let changed = this.watchJoin()
     changed = this.watchLinks() || changed
     changed = this.watchRemoteClaude() || changed
-    if (!this.p.welcomed) {
+    if (!this.p.welcomed || this.welcoming) {
       if (changed) this.save()
       return
     }
@@ -1555,11 +1581,15 @@ export class Setup {
       if (gh.logged) {
         this.p.githubLogged = true
         changed = true
-        this.say(tr(M).githubOk(gh.login ?? ''))
+        // In the pass, the sync line says it (watchSync), then the pass goes on; else said here.
+        if (this.p.firstRun && !this.p.marks['pass:done']) passNext = true
+        else this.say(tr(M).githubOk(gh.login ?? ''))
       }
     }
-    if (await this.watchSync().catch((e) => (console.log(`[setup] sync: ${short(e)}`), false))) changed = true
-    else if (await this.watchJourney().catch((e) => (console.log(`[setup] journey: ${short(e)}`), false))) changed = true
+    const synced = await this.watchSync().catch((e) => (console.log(`[setup] sync: ${short(e)}`), false))
+    if (synced) changed = true
+    if (passNext) await this.githubInPass()
+    else if (!synced && (await this.watchJourney().catch((e) => (console.log(`[setup] journey: ${short(e)}`), false)))) changed = true
     if (changed) this.save()
   }
 
@@ -1628,7 +1658,7 @@ export class Setup {
     }
     if (marks['vps:due'] && !marks['vps:offer'] && !marks['vps:later'] && this.worked()) {
       marks['vps:offer'] = Date.now()
-      this.say(t.vpsOffer)
+      this.say(t.vpsOffer(t.mine((await this.detect()).machine)))
       return true
     }
     return false
@@ -1643,9 +1673,13 @@ export class Setup {
     return true
   }
 
-  /** A step that may be offered now: the server costs money, so it waits until weevils has done something for them. */
+  /** A step that may be offered now: the server costs money, so it waits until weevils has done something for them; a
+   *  second account needs this weevils' accounts; the steps after the pass wait for it to be over. */
   private offerable(step: Step, s: SetupState | undefined): boolean {
-    return !(step === 'machine' && !!s && offersServer(s.machine) && !this.worked())
+    if (step === 'machine' && !!s && offersServer(s.machine) && !this.worked()) return false
+    if (step === 'account' && !accounts()?.on()) return false
+    if (!(PASS as readonly string[]).includes(step) && !passOver(this.journeyFacts(s))) return false
+    return true
   }
 
   // ---------------------------------------------------------------- the journey (server/journey.ts)
@@ -1653,8 +1687,10 @@ export class Setup {
   /** What the journey reads of the real state. Quick: the last detection, the devices and notifications as they are. */
   private journeyFacts(s: SetupState | undefined = this.cache?.v): JourneyFacts {
     return {
-      ready: providerReady(),
-      github: !!s?.github.logged || (s ? s.vault.state !== 'none' : !!this.p.githubLogged),
+      // Claude proven by a first answer (never Claude Code's word alone, 2026-12-04), or Codex signed in.
+      ready: providerReady() && (preferredTool() === 'codex' || !!this.p.claudeLogged),
+      // GitHub seen signed in here counts at once, even before the next detection (a cached state may be a minute old).
+      github: !!this.p.githubLogged || !!s?.github.logged || (!!s && s.vault.state !== 'none'),
       first: this.p.device,
       devices: this.deps.devices(),
       devicesAtHello: this.p.journey?.devices0 ?? 1,
@@ -1674,13 +1710,203 @@ export class Setup {
     this.sayWin(text, { id: `step:${step}`, kind: 'step' })
   }
 
-  /** The subscription is in: the first milestone, one example to try (or the request kept meanwhile), then the tour. */
+  /** The subscription is in (and answered): the first milestone, then the question of the pass (or the request kept
+   *  meanwhile starts), then how agents work. No « make me a site » example any more (2026-12-04, r964). */
   private wonBrain(name: string, job: boolean) {
     const j = tr(J)
-    const tour = !stepDone('tour', this.journeyFacts())
-    if (tour && !job) this.p.marks['offer:tour'] = Date.now()
-    this.won('brain', job ? j.wonBrainJob(name) : `${j.wonBrain(name)}${tour ? ` ${j.tourOffer}` : ''}`)
+    this.won('brain', job ? j.wonBrainJob(name) : j.wonBrain(name))
+    if (!job) this.askWant()
     this.sayAutonomy()
+  }
+
+  // ---------------------------------------------------------------- the pass (server/welcome-pass.ts, journey.ts PASS)
+
+  /** The question, once Claude answers: what the person mostly wants (three taps, or their own sentence). Once. */
+  private askWant() {
+    if (this.p.marks['offer:want']) return
+    const j = this.p.journey ?? (this.p.journey = { devices0: this.deps.devices(), offers: [], ignored: 0 })
+    this.p.marks['offer:want'] = Date.now()
+    j.pending = 'want'
+    this.say(tr(J).question)
+  }
+
+  private convCache: { at: number; v: Promise<ConversationStats> } | null = null
+  /** This machine's conversations, counted (kept a minute). */
+  private convStats(): Promise<ConversationStats> {
+    if (this.convCache && Date.now() - this.convCache.at < 60_000) return this.convCache.v
+    const v = (this.deps.convStats ?? (() => conversationStats(CLAUDE_DIR, CODEX_DIR)))()
+    this.convCache = { at: Date.now(), v }
+    v.catch(() => (this.convCache = null))
+    return v
+  }
+
+  private repoCache: { at: number; v: Promise<RepoHealth[]> } | null = null
+  /** This machine's projects, each on GitHub or not, its work saved or not (kept a minute). */
+  private repoHealthNow(): Promise<RepoHealth[]> {
+    if (this.repoCache && Date.now() - this.repoCache.at < 60_000) return this.repoCache.v
+    const v = repoHealth(this.deps.repos?.() ?? [])
+    this.repoCache = { at: Date.now(), v }
+    v.catch(() => (this.repoCache = null))
+    return v
+  }
+
+  /** The answer to the question, tapped: said back in one line, then the next step of the pass at once. */
+  private async wanted(w: Want): Promise<boolean> {
+    if (WANTS.some((x) => this.p.marks[`want:${x}`])) return true
+    this.p.marks[`want:${w}`] = Date.now()
+    this.say(tr(J)[`want_${w}`])
+    await this.nextNow()
+    this.save()
+    this.deps.bump()
+    return true
+  }
+
+  /** Imports chosen and not finished, and how many they brought in so far. */
+  private imports = { running: 0, created: 0 }
+  /** One more import of this machine's conversations (backfill.ts startImport); when the last one ends, said once. */
+  private importConvs(args: string[]) {
+    this.imports.running++
+    const run = this.deps.startImport ?? ((a: string[]) => startImport({ dataDir: DATA_DIR, args: a, log: (l) => console.log(l) }))
+    void run(args)
+      .catch(() => null)
+      .then((created) => {
+        this.imports.created += created ?? 0
+        if (--this.imports.running) return
+        this.say(tr(J).convsDone(this.imports.created))
+        this.imports.created = 0
+        this.save()
+        this.deps.bump()
+      })
+  }
+
+  /** Step 2's answer: which conversations to bring in. Topics wait for the person's words (takeTopics). */
+  private async convsChosen(x: string): Promise<boolean> {
+    const j = tr(J)
+    if (!['all', 'since', 'topics', 'recent'].includes(x)) return false
+    if (this.p.marks['convs:done']) return true
+    const st = await this.convStats()
+    if (x === 'topics') {
+      this.p.marks['topics:wait'] = Date.now()
+      this.say(j.convsTopicsAsk)
+      this.save()
+      this.deps.bump()
+      return true
+    }
+    if (x === 'all') {
+      this.importConvs(['--all'])
+      this.say(j.convsGo(Math.max(1, st.total - st.recent)))
+    } else if (x === 'since') {
+      const at = sinceChoice()
+      this.importConvs(['--since', sinceArg(at)])
+      this.say(j.convsGoSince(monthLabel(at), st.sinceCount))
+    } else this.say(j.convsRecent)
+    this.p.marks['convs:done'] = this.p.marks[`convs:${x}`] = Date.now()
+    await this.nextNow()
+    this.save()
+    this.deps.bump()
+    return true
+  }
+
+  /** The words written after « only some topics »: each topic imported, then the pass goes on. Anything that is not a
+   *  short list of topics goes on to weevboss as usual (one chance: the wait ends either way). */
+  takeTopics(text: string): boolean {
+    const at = this.p.marks['topics:wait']
+    if (!at) return false
+    delete this.p.marks['topics:wait']
+    const topics = Date.now() - at < 30 * 60_000 ? readTopics(withoutContext(text)) : null
+    if (!topics) return this.save(), false
+    this.userSays(text)
+    for (const t of topics) this.importConvs(['--match', t])
+    this.say(tr(J).convsGoTopics(topics.join(', ')))
+    this.p.marks['convs:done'] = this.p.marks['convs:topics'] = Date.now()
+    void this.nextNow()
+      .catch((e) => console.log(`[setup] pass: ${short(e)}`))
+      .finally(() => (this.save(), this.deps.bump()))
+    return true
+  }
+
+  /** Step 3's answer: tidy the projects (an agent, through weevboss), see the list first, or leave them. */
+  private async reposChosen(x: string): Promise<boolean> {
+    const j = tr(J)
+    if (!['tidy', 'list', 'skip'].includes(x)) return false
+    if (x === 'list') {
+      const h = (await this.repoHealthNow()).filter((r) => !r.github || r.unsaved)
+      this.say(j.reposList(h.map((r) => j.repoLine(r.name, !r.github)).join('\n')))
+      return true
+    }
+    if (this.p.marks['repos:done']) return true
+    if (x === 'skip') {
+      this.p.marks['repos:done'] = Date.now()
+      this.say(j.reposSkip)
+      await this.nextNow()
+    } else if (!this.journeyFacts().github) {
+      // GitHub first: the tidying starts as soon as it is connected (watch).
+      this.p.marks['repos:wait'] = Date.now()
+      this.say(j.reposNeedGithub)
+    } else await this.tidy()
+    this.save()
+    this.deps.bump()
+    return true
+  }
+
+  /** The projects tidied by an agent: the person's request, weevboss's exact brief (welcome-pass.ts tidyBrief). */
+  private async tidy() {
+    const j = tr(J)
+    const h = await this.repoHealthNow()
+    delete this.p.marks['repos:wait']
+    this.p.marks['repos:done'] = this.p.marks['repos:tidy'] = Date.now()
+    this.say(j.reposGo)
+    await this.deps.handoff(j.tidyAsk, tidyBrief(h)).catch((e) => console.log(`[setup] tidy: ${short(e)}`))
+    await this.nextNow()
+  }
+
+  /** GitHub just connected in the pass: the projects tidied if the person asked for it before, else its next step. */
+  private async githubInPass() {
+    if (!this.p.firstRun || this.p.marks['pass:done']) return
+    try {
+      if (this.p.marks['repos:wait']) await this.tidy()
+      else await this.nextNow()
+    } catch (e) {
+      console.log(`[setup] pass: ${short(e)}`)
+    }
+    this.save()
+    this.deps.bump()
+  }
+
+  /** After a tap in the pass: its next step at once (no wait for calm), until one waits for the person's answer; once
+   *  every step of the pass is done, said once; the steps after it come by calm (watchJourney). */
+  private async nextNow(): Promise<void> {
+    if (!this.p.firstRun || this.p.marks['pass:done']) return
+    const s = await this.detect().catch(() => undefined)
+    for (let i = 0; i < PASS.length; i++) {
+      const step = nextStep(this.journeyFacts(s), (x) => !this.offerable(x, s))
+      if (!step || !(PASS as readonly string[]).includes(step)) break
+      const line = await this.offer(step, s)
+      if (line) this.say(line)
+      if (!stepDone(step, this.journeyFacts(s))) return
+    }
+    this.passEnd(s)
+  }
+
+  /** The pass's end, once each of its steps is done (an answer tapped, GitHub in): a win, said once. */
+  private passEnd(s: SetupState | undefined) {
+    if (!this.p.firstRun || this.p.marks['pass:done']) return
+    const f = this.journeyFacts(s)
+    if (!PASS.every((x) => stepDone(x, f))) return
+    this.p.marks['pass:done'] = Date.now()
+    this.sayWin(tr(J).passDone, { id: 'step:pass', kind: 'step' })
+  }
+
+  /** Offers the next step that has something to say: a step of the pass with nothing to choose is done at once (its
+   *  line says so, or nothing) and, with nothing said, the next one comes. */
+  private async offerNext(s: SetupState | undefined): Promise<string | null> {
+    for (let i = 0; i < STEPS.length; i++) {
+      const step = nextStep(this.journeyFacts(s), (x) => !this.offerable(x, s))
+      if (!step) return null
+      const line = await this.offer(step, s)
+      if (line) return line
+    }
+    return null
   }
 
   /** A new install, once its agents can act: they work on their own (the default), and a link in the sentence makes
@@ -1691,15 +1917,46 @@ export class Setup {
     this.say(tr(M).autonomy)
   }
 
-  /** The line that offers a step, by what it lets the person do. */
-  private offerLine(step: Step, s: SetupState | undefined): string {
+  /** The line that offers a step, by what it lets the person do, from the real state. A step of the pass with nothing
+   *  to choose (no conversation older than the import took, every project on GitHub and saved) is done at once: its
+   *  line says so (or nothing, null). */
+  private async offerLine(step: Step, s: SetupState | undefined): Promise<string | null> {
     const j = tr(J)
-    if (step === 'machine') return s && offersServer(s.machine) ? tr(M).vpsOffer : j.offer_computer
-    return step === 'tour' ? j.tourOffer : j[`offer_${step}`]
+    const where = s ? tr(M).mine(s.machine) : ''
+    switch (step) {
+      case 'want':
+        return j.question
+      case 'convs': {
+        const st = await this.convStats().catch(() => null)
+        const ask = st ? convsAsk(st) : 'none'
+        if (ask === 'choose' && st) return j.convsChoose(where, st.total, st.recent, monthLabel(sinceChoice()), st.sinceCount)
+        this.p.marks['convs:done'] = Date.now()
+        return ask === 'all-in' && st ? j.convsAllIn(st.total) : null
+      }
+      case 'github':
+        // After conversations chosen, GitHub is where they are kept; else what it brings.
+        return ['all', 'since', 'topics'].some((x) => this.p.marks[`convs:${x}`]) ? j.keepGithub : j.offer_github
+      case 'repos': {
+        const c = repoCounts(await this.repoHealthNow().catch(() => []))
+        if (c.missing + c.unsaved) return j.reposAsk(c.total, c.missing, c.unsaved)
+        this.p.marks['repos:done'] = Date.now()
+        return c.total ? j.reposAllGood(c.total) : j.reposNone
+      }
+      case 'machine':
+        return s && offersServer(s.machine) ? tr(M).vpsOffer(where) : j.offer_computer
+      case 'move':
+        return j.offer_move(s?.machine.others[0] ?? '')
+      case 'foryou':
+        // Opened in the app, never reported: offered once is enough.
+        this.p.marks['feat:foryou'] = Date.now()
+        return j.offer_foryou
+      default:
+        return j[`offer_${step}`]
+    }
   }
 
   /** Offers a step now (once), and remembers it; a server offer is the sync's own (vps:offer). */
-  private offer(step: Step, s: SetupState | undefined): string {
+  private async offer(step: Step, s: SetupState | undefined): Promise<string | null> {
     const j = this.p.journey ?? (this.p.journey = { devices0: 1, offers: [], ignored: 0 })
     this.p.marks[`offer:${step}`] = Date.now()
     if (step === 'machine' && s && offersServer(s.machine)) this.p.marks['vps:offer'] = Date.now()
@@ -1724,20 +1981,23 @@ export class Setup {
       return true
     }
     const thread = this.deps.thread?.() ?? { lastAt: this.p.log.at(-1)?.at ?? 0, working: false, lastUserAt: 0 }
+    // The question answered in the person's own words (to weevboss): the pass goes on at the next calm moment.
+    const asked = this.p.marks['offer:want']
+    if (asked && !stepDone('want', f) && Math.max(thread.lastUserAt ?? 0, this.p.log.findLast((m) => m.role === 'user')?.at ?? 0) > asked) this.p.marks['want:said'] = now
     const lastAt = Math.max(thread.lastAt, this.p.log.at(-1)?.at ?? 0)
     // Only to someone here: they wrote or passed a step since the last offer (the hello's counts). Away, nothing piles up.
     const since = Math.max(first.at, j.offers.at(-1) ?? 0)
     const engaged = Math.max(thread.lastUserAt ?? 0, this.p.log.findLast((m) => m.role === 'user')?.at ?? 0, ...Object.entries(this.p.marks).filter(([k]) => /^(won|tour):/.test(k)).map(([, v]) => v))
     if (engaged <= since) return false
     if (!mayOffer({ now, firstRunAt: first.at, lastThreadAt: lastAt, bossWorking: thread.working, flowOpen: false, offers: j.offers, ignored: j.ignored })) return false
-    const step = nextStep(f)
-    if (!step) return false
-    if (!this.offerable(step, s)) return false
+    if (!nextStep(f, (x) => !this.offerable(x, s))) return false
     // The step offered last: taken (its state is done) or passed by.
     if (j.pending) j.ignored = stepDone(j.pending, f) ? 0 : j.ignored + 1
     if (j.ignored >= 2) return true
     j.offers = [...j.offers.filter((t) => now - t < 86_400_000), now]
-    this.say(this.offer(step, s))
+    const line = await this.offerNext(s)
+    if (line) this.say(line)
+    this.passEnd(s)
     return true
   }
 
@@ -1760,6 +2020,11 @@ export class Setup {
     // Claude's sign-in on another machine of yours (/#do=claude.<machine id>).
     const on = /^claude\.([A-Za-z0-9_-]{1,64})$/.exec(action)?.[1]
     if (on !== undefined) return this.claudeOn(on)
+    // The pass (server/welcome-pass.ts): the question's answers, which conversations, the projects.
+    const [step, answer] = action.split('.')
+    if (step === 'want' && answer !== undefined) return (WANTS as readonly string[]).includes(answer) ? this.wanted(answer as Want) : false
+    if (step === 'convs' && answer !== undefined) return this.convsChosen(answer)
+    if (step === 'repos' && answer !== undefined) return this.reposChosen(answer)
     switch (action) {
       // Sign Claude in again here (« Claude doesn't answer yet »): a new link, whatever Claude Code says it holds.
       case 'claude':
@@ -1796,6 +2061,19 @@ export class Setup {
         this.mark('ask:first')
         this.say(t.askFirstDone)
         return true
+      // A side talk opens in the app that has them (next, src/ui/tour-bus.ts), which says so with « sided »; the
+      // classic app has none: where they live.
+      case 'side':
+        this.say(tr(J).sideClassic)
+        return true
+      case 'sided':
+        this.mark('feat:side')
+        return true
+      // A second Claude account of the person's own (server/claude-accounts.ts).
+      case 'account':
+        this.mark('feat:account')
+        await this.ask('account', device)
+        return true
       // The guided tour (next/src/tour.tsx) is played by the app; the classic app has none: it says where it is.
       case 'tour':
         this.say(tr(J).tourClassic)
@@ -1805,9 +2083,9 @@ export class Setup {
         const j = tr(J)
         // Finished: the next step at once, the person is in the mood for it.
         const s = await this.detect().catch(() => undefined)
-        const next = providerReady() ? nextStep(this.journeyFacts(s)) : null
-        const step = next && this.offerable(next, s) ? next : null
-        this.say(step ? `${j.tourDone} ${this.offer(step, s)}` : `${j.tourDone} ${j.tourEnd}`)
+        const line = this.journeyFacts(s).ready ? await this.offerNext(s) : null
+        this.say(line ? `${j.tourDone} ${line}` : `${j.tourDone} ${j.tourEnd}`)
+        this.passEnd(s)
         return true
       }
       case 'tourskip':
@@ -2300,6 +2578,9 @@ export class Setup {
   /** Le code de la page de connexion de Claude : donné à « claude auth login », qui enregistre la connexion. */
   private async applyClaude(v: Record<string, string>) {
     const t = tr(M)
+    // Said at once: the check (the code, then a first real turn) takes a few seconds.
+    this.say(tr(J).verifying)
+    this.deps.bump()
     const r = await claudeLogin.submit(this.loginDeps(), v.code ?? '')
     this.cache = null
     if (r.ok) {
@@ -2634,24 +2915,31 @@ export const providerTool = (providers: { claude: boolean; codex: boolean }): 'c
  * machine can run it, never assuming they already pay for one: where to get a plan follows; with a lent sign-in,
  * questions are welcome meanwhile).
  * No button. Pure (tested). */
-export function greeting(s: SetupState, providers: { claude: boolean; codex: boolean }, link = '', guest = false, checking = false): string[] {
+export function greeting(s: SetupState, providers: { claude: boolean; codex: boolean }, link = '', guest = false, checking = false, convs?: ConversationStats): string[] {
   const t = tr(M)
+  const j = tr(J)
   const ready = providerReady()
   const codex = (ready ? preferredTool() : providerTool(providers)) === 'codex'
-  const seen = t.welcomeSeen(s.projects, s.projectNames, s.machine.others)
+  const where = t.mine(s.machine)
+  // The pass (server/welcome-pass.ts, 2026-12-04): what weevils finds, and three steps to put it in order. Never
+  // « tell me what you'd like to make, a website, a game… » (r964): the person can build with Claude already.
+  const total = convs?.total ?? 0
+  const intro = s.projects || total ? j.passIntro(where, s.projects, s.projectNames, total, total ? monthLabel(convs!.oldest) : '') : j.passBlank(where)
+  const others = t.welcomeSeen(0, [], s.machine.others)
+  const pass = [intro, others, j.passFree].filter(Boolean).join(' ')
   const ask = guest ? ` ${t.welcomeGuest}` : ''
-  // Ready: what to make, or first the tour (server/journey.ts); GitHub is the next step, offered on its own.
-  // Claude Code says it is signed in but no first turn answered yet: weevils checks, never « already connected ».
-  const next = ready
+  // Step 1: the subscription. Claude Code says it is signed in but no first turn answered yet: weevils checks, never
+  // « already connected ».
+  const step1 = ready
     ? checking && !codex
       ? t.welcomeChecking
-      : `${t.welcomeReady(codex ? 'Codex' : 'Claude')} ${tr(J).tourOffer}`
+      : j.step1Done(codex ? 'ChatGPT' : 'Claude')
     : codex
-      ? t.welcomeCodex
+      ? j.step1Codex
       : link
-        ? `${t.welcomeClaude(providers.codex)} ${t.claudeLink(link)}${providers.codex ? ` ${t.welcomeChatgpt}` : ''} ${t.welcomeNoClaude}${ask}`
-        : `${s.claude.installed ? t.welcomeClaudeLink : t.welcomeClaudeInstall(s.machine)}${ask}`
-  return [t.welcomeHello(USER_NAME), [seen, next].filter(Boolean).join(' ')]
+        ? `${j.step1Claude(link, providers.codex)}${ask}`
+        : `${s.claude.installed ? j.step1ClaudeSoon : j.step1ClaudeInstall(where)}${ask}`
+  return [t.welcomeHello(USER_NAME), pass, step1]
 }
 
 /** What weevboss is told in its first days (every turn: they do not remember): what weevils detected, so it asks none
@@ -2684,7 +2972,7 @@ export function firstRunBrief(s: SetupState, joinable: boolean): string {
           ? 'GitHub not connected → their hello has its link; offer it again once, only when it helps, as this link in your sentence: [Connect your GitHub](/#do=github);'
           : ''
   return [
-    `first days with the user: onboarding is this conversation (no checklist, no screen; the one-minute tour of the interface starts from a link in your thread, [take the tour](/#do=tour), and never blocks). weevils itself says the milestones and offers the next step, one at a time, when your thread is calm: never repeat them. What weevils already detected, so never ask about it: ${facts.join(' · ')}.`,
+    `first days with the user: onboarding is this conversation (no checklist, no screen; the one-minute tour of the interface starts from a link in your thread, [take the tour](/#do=tour), and never blocks). weevils itself runs the welcome's pass (Claude, then the question of what they mostly want, which of their conversations to bring in, GitHub, tidying their projects), says the milestones and offers the next step, one at a time, with links that do it: never repeat, redo or announce any of it. When they answer that question in their own words, answer in one short line that shows you understood and how you will help with it; weevils goes on with the next step by itself. What weevils already detected, so never ask about it: ${facts.join(' · ')}.`,
     'Speak plainly and briefly; never explain how weevils works inside. What only the user can do comes as one sentence at the moment it helps, in this thread:',
     `another computer → \`weevils setup ask machine\` (${joinable ? 'posts the one line to paste in a terminal there' : 'this machine cannot take one from a single line: it posts what to do'});`,
     'ChatGPT or Claude.ai, only when relevant or asked → `weevils setup ask connector` (turns it on, posts the address and the clicks);',
@@ -2758,6 +3046,9 @@ export const sshdUp = (port = 22, host = '127.0.0.1') =>
 export const looksLikeLoginCode = (text: string) => /^[A-Za-z0-9._~-]{20,}(#[A-Za-z0-9._~-]{4,})?$/.test(text) && /\d|#/.test(text)
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
+/** A month as the person reads it, with its year when it is not this one (« septembre », « March 2025 »). */
+const monthLabel = (at: number, now = Date.now()): string =>
+  `${monthName(at, lang())}${new Date(at).getFullYear() !== new Date(now).getFullYear() ? ` ${new Date(at).getFullYear()}` : ''}`
 /** How long before a first turn that gave no answer either way is tried again: 30 s twice, then 2, then 5 minutes. */
 export const unsureWait = (n: number): number => [30_000, 30_000, 120_000][n - 1] ?? 300_000
 

@@ -1,18 +1,27 @@
 // The onboarding journey, after the hello (docs/onboarding.md): weevboss's thread stays the onboarding. Everything here
 // is pure (tested in journey.test.ts); server/setup.ts says it, at the right moment, with no model:
 //
-// - the steps, one at a time, each offered by what it lets the person do: the tour of the interface, GitHub, the phone,
-//   notifications, another machine. A step is offered once, only when the thread is calm; one the person passes by is
-//   not offered again by weevils (weevboss may bring it back another day, see discoveries).
+// - the pass (2026-12-04, r961/r965): once Claude answers, the question of what the person mostly wants, then their
+//   conversations (how many to bring in), GitHub to keep them, their projects (tidied into private repositories). A
+//   tap on a step's answer brings the next one at once; one passed by comes back by calm, like the others.
+// - then the steps, one at a time, each offered by what it lets the person do: the phone, notifications, another
+//   machine (a machine that sleeps: the server, why it runs 24/7, r962), then the real features to try (a side talk,
+//   the requests, an automation, For you, the tour, a session moved, a second account: r963), each with a tap that does
+//   it, so the person leaves their own traces. A step is offered once; one the person passes by is not offered again
+//   by weevils (weevboss may bring it back another day, see discoveries).
 // - the milestones: a step passed is a real win (the app's confetti, once), with the use case it opens and one example
 //   to try, a link that sends that very request to weevboss as the person's own.
 // - the discoveries of the following days: weevboss, not weevils, slips in at most one a day, when it fits what the
 //   person is doing; the hidden block of its turn carries the candidates and how many are left today (none or one).
 import { TRIES, type Device, type Try } from '../shared/setup.ts'
 
-/** The steps of the first session, in the order they are offered. */
-export const STEPS = ['tour', 'github', 'phone', 'push', 'machine'] as const
+/** The steps of the first days, in the order they are offered: the pass, then the next steps, then the features. */
+export const PASS = ['want', 'convs', 'github', 'repos'] as const
+export const STEPS = [...PASS, 'phone', 'push', 'machine', 'side', 'asks', 'auto', 'foryou', 'tour', 'move', 'account'] as const
 export type Step = (typeof STEPS)[number]
+/** The answers to the question (/#do=want.<x>). */
+export const WANTS = ['projects', 'phone', 'always'] as const
+export type Want = (typeof WANTS)[number]
 
 /** What the journey reads of the real state (Setup.detect and its marks). */
 export interface JourneyFacts {
@@ -31,9 +40,27 @@ export interface JourneyFacts {
   marks: Record<string, number>
 }
 
-/** A step is done by the real state; the tour by its own marks (finished or skipped). */
+/** A step is done by the real state; the pass, the tour and the features by their own marks. */
 export function stepDone(step: Step, f: JourneyFacts): boolean {
   switch (step) {
+    case 'want':
+      return !!(f.marks['want:said'] || WANTS.some((w) => f.marks[`want:${w}`]))
+    case 'convs':
+    case 'repos':
+      return !!f.marks[`${step}:done`]
+    case 'side':
+      return !!f.marks['feat:side']
+    case 'asks':
+      return !!f.marks['try:asks']
+    case 'auto':
+      return !!(f.marks['try:morning'] || f.marks['discover:auto'])
+    case 'foryou':
+      return !!f.marks['feat:foryou']
+    // Moving a session needs another machine; a second account, the accounts of this weevils (offerable in setup.ts).
+    case 'move':
+      return f.others === 0 || !!f.marks['try:move']
+    case 'account':
+      return !!f.marks['feat:account']
     case 'tour':
       return !!(f.marks['tour:done'] || f.marks['tour:skip'])
     case 'github':
@@ -49,11 +76,22 @@ export function stepDone(step: Step, f: JourneyFacts): boolean {
   }
 }
 
-/** The next step to offer: the first not done and not offered yet (each is offered once by weevils). */
-export function nextStep(f: JourneyFacts): Step | null {
-  if (!f.ready) return null
-  return STEPS.find((s) => !stepDone(s, f) && !f.marks[`offer:${s}`]) ?? null
+/** The order of the steps: « day and night » as the answer to the question brings the server right after the pass. */
+export function stepOrder(marks: Record<string, number>): Step[] {
+  if (!marks['want:always']) return [...STEPS]
+  const rest = STEPS.filter((s) => s !== 'machine')
+  return [...rest.slice(0, PASS.length), 'machine', ...rest.slice(PASS.length)]
 }
+
+/** The next step to offer: the first not done and not offered yet (each is offered once by weevils). skip: steps that
+ *  cannot be offered now (setup.ts offerable). */
+export function nextStep(f: JourneyFacts, skip: (s: Step) => boolean = () => false): Step | null {
+  if (!f.ready) return null
+  return stepOrder(f.marks).find((s) => !stepDone(s, f) && !f.marks[`offer:${s}`] && !skip(s)) ?? null
+}
+
+/** The pass is over: each of its steps done, or offered and passed by. */
+export const passOver = (f: JourneyFacts): boolean => PASS.every((s) => stepDone(s, f) || !!f.marks[`offer:${s}`])
 
 /** How long the thread stays quiet (no message, weevboss idle) before weevils offers the next step. */
 export const CALM_MS = 90_000
@@ -89,6 +127,9 @@ export function tryBrief(t: Try): string {
     status: `${lead} In three short lines: what their agents are doing right now, what waits on them, what finished; each with its link (/#s=<id>). Nothing running: say so in one line and suggest one thing to start.`,
     ping: `${lead} Start a tiny real job in a session (for example a one-minute check of one of their projects, or a small script that waits 60 seconds then prints done) so its end sends a notification to their phone. Say in one line that it pings them in about a minute, and that they can lock their phone meanwhile.`,
     machine: `${lead} Run \`weevils setup\` and look at the machine that just joined: what it is, its projects, and one concrete thing it is good for (agents running there while this one sleeps, its own conversations now in the app). Three lines at most.`,
+    asks: `${lead} From your request ledger (the open requests in your digest, \`weevils setup\`), say in three short lines what they asked you lately and where each stands (done, in progress with its session link, waiting on them). Nothing yet: say so in one line, and that from now on everything they ask is noted there.`,
+    morning: `${lead} Make it a real automation: every morning at 8:00 their time, a three-line update on their projects (what moved, what waits on them), posted in your thread. Create it the way weevils makes automations, then say in one line when the first one comes and that it shows under Autonomous, where they can pause or change it.`,
+    move: `${lead} Move their most recent session that is not yours to their other machine with weevils' own move (its whole conversation goes with it), then say in one line where it carries on, with its link. Only one machine online: say so in one line.`,
   }[t]
 }
 

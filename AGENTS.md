@@ -164,9 +164,9 @@ language, short (about 6 lines plus the link), in this order:
 5. When `leftover_gb` is set, one plain sentence: an old copy of their conversations from an earlier install is still
    in the Trash and takes that much room; emptying the Trash frees it (their real conversations are not in it). Never
    empty it for them.
-6. What's already there, when `projects` > 0 ("your 12 Claude Code projects are already in it"), and the first thing
-   to try: open the app and write to weevboss, in the field at the top, "what are my projects up to?" when
-   `projects` > 0, otherwise "make me a small notes app".
+6. What's already there, when `projects` > 0 ("your 12 Claude Code projects are already in it"), and what comes next:
+   in the app, weevboss puts their work in order in 3 steps (Claude, their conversations, their projects); then,
+   when `projects` > 0, they can write to it, in the field at the top, "what are my projects up to?".
 
 With `mode=local`, 2 to 4 become the question from step 6 (on a Mac, the Mac one), then "once that's done, I'll give
 you the link for your phone"; still give the link, as one that already works in a browser on this machine, and
@@ -196,7 +196,7 @@ Template (French, local):
 > Dès que c'est fait, je te donne le lien pour ton téléphone. En attendant, il marche déjà dans un navigateur sur
 > cette machine (il te connecte, garde-le pour toi comme un mot de passe) : http://localhost:4179/#k=AbC123xyz
 >
-> Pour commencer, écris à weevboss en haut : « fais-moi une petite app de notes ».
+> Dans l'app, weevboss met ton travail en ordre en 3 étapes : laisse-toi guider.
 
 ## Don't
 

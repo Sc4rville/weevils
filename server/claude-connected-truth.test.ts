@@ -82,7 +82,9 @@ async function later(s: unknown, ms = 31_000) {
   await new Promise((r) => setImmediate(r))
   await inner(s).watch()
 }
-beforeEach(() => vi.useFakeTimers({ now: Date.parse('2026-12-02T00:12:00Z'), toFake: ['Date'] }))
+// setInterval too: each Setup's own 5-s watch never runs by itself here (an earlier test's would call the shared
+// confirm under a loaded run); later() runs it.
+beforeEach(() => vi.useFakeTimers({ now: Date.parse('2026-12-02T00:12:00Z'), toFake: ['Date', 'setInterval', 'clearInterval'] }))
 afterEach(() => vi.useRealTimers())
 
 describe('the false « connected » of 2026-12-02', () => {
@@ -231,7 +233,7 @@ describe('every way a first sign-in goes', () => {
     const text = said(s)
     expect(text).not.toMatch(CONNECTED)
     expect(text).toContain('Claude’s sign-in didn’t go through')
-    expect(text).not.toContain('Pro or Max')
+    expect(text.split('\n').find((l) => l.includes('didn’t go through'))).not.toContain('Pro or Max')
   })
 })
 
@@ -299,12 +301,31 @@ describe('what holds across a restart and at the hello', () => {
     expect(confirm).toHaveBeenCalledTimes(1)
   })
 
+  it('while the hello waits on its first turn, the 5-s watch starts no second one and says nothing before the hello', async () => {
+    trace('sk-ant-oat01-live')
+    status = SIGNED_IN
+    let answer: (c: Confirmation) => void = () => {}
+    confirm.mockImplementationOnce(() => new Promise<Confirmation>((r) => (answer = r)))
+    const s = make()
+    const hello = s.welcome(mac)
+    await vi.waitFor(() => expect(confirm).toHaveBeenCalledTimes(1))
+    await later(s)
+    expect(confirm).toHaveBeenCalledTimes(1)
+    expect(said(s)).toBe('')
+    answer(ANSWERED)
+    await hello
+    expect(said(s).match(CONNECTED)).toHaveLength(1)
+    expect(said(s)).toMatch(/\*\*Step 1 of 3: Claude\*\* ✓ already connected/)
+    await later(s)
+    expect(confirm).toHaveBeenCalledTimes(1)
+  })
+
   it('the hello on a machine really signed in: « already connected », after its first turn answered', async () => {
     trace('sk-ant-oat01-live')
     status = SIGNED_IN
     const s = make()
     await s.welcome(mac)
     expect(confirm).toHaveBeenCalledTimes(1)
-    expect(said(s)).toMatch(/Claude is already connected/)
+    expect(said(s)).toMatch(/\*\*Step 1 of 3: Claude\*\* ✓ already connected, it just answered me\./)
   })
 })

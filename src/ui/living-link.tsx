@@ -11,7 +11,7 @@ import { Icon } from './icons'
 import { Shell } from './shell'
 import './living-link.css'
 import { linkCss } from '../../shared/link-colors'
-import { startTour } from './tour-bus'
+import { startSideTalk, startTour } from './tour-bus'
 import { TRIES, type Try } from '../../shared/setup'
 import { readCopyLink } from '../../shared/key-sources'
 import { copyText } from './copy'
@@ -121,12 +121,17 @@ export function appLink(href: string): { kind: 'session'; id: string } | { kind:
   return /^#foryou$/.test(u.hash) ? { kind: 'foryou' } : undefined
 }
 
-/** What a link in weevboss's own words does where it is (server/setup.ts act): sign GitHub in, pick ChatGPT (Codex)
- *  instead of Claude, set a server up, « later », show the recovery code; the onboarding journey's steps (the tour,
- *  the phone, notifications, another computer), its examples to try (try.<example>, server/journey.ts TRIES), « ask
- *  me first » (agents ask before acting), and Claude's sign-in on another machine of yours (claude.<machine id>,
- *  server/machine-claude.ts), npm's sign-in by link. Never a button: a living link in the sentence (2026-11-22). */
-export const DO_ACTIONS = ['github', 'npm', 'codex', 'claude', 'server', 'later', 'recovery', 'tour', 'phone', 'push', 'computer', 'ask'] as const
+/** What a link in weevboss's own words does where it is (server/setup.ts act): sign GitHub in, sign Claude in again,
+ *  pick ChatGPT (Codex) instead of Claude, set a server up, « later », show the recovery code; the onboarding
+ *  journey's steps (the pass's answers, the tour, the phone, notifications, another computer, a side talk, a second
+ *  account), its examples to try (try.<example>, server/journey.ts TRIES), « ask me first » (agents ask before
+ *  acting), and Claude's sign-in on another machine of yours (claude.<machine id>, server/machine-claude.ts), npm's
+ *  sign-in by link. Never a button: a living link in the sentence (2026-11-22). */
+export const DO_ACTIONS = [
+  'github', 'npm', 'codex', 'claude', 'server', 'later', 'recovery', 'tour', 'phone', 'push', 'computer', 'ask', 'side', 'account',
+  // The welcome's pass (server/welcome-pass.ts): the question's answers, which conversations, the projects.
+  'want.projects', 'want.phone', 'want.always', 'convs.all', 'convs.since', 'convs.topics', 'convs.recent', 'repos.tidy', 'repos.list', 'repos.skip',
+] as const
 export type DoAction = (typeof DO_ACTIONS)[number] | `try.${Try}` | `claude.${string}`
 const isDoAction = (x: string): x is DoAction =>
   (DO_ACTIONS as readonly string[]).includes(x) || (x.startsWith('try.') && (TRIES as readonly string[]).includes(x.slice(4))) || /^claude\.[A-Za-z0-9_-]{1,64}$/.test(x)
@@ -176,6 +181,8 @@ export function AppLink({ href, label }: { href: string; label: string }) {
           if (busy) return
           // The tour plays here when this app has one (next); else the server says where it is.
           if (link.action === 'tour' && startTour()) return
+          // A side talk opens here when this app has them; the server only notes it was tried.
+          if (link.action === 'side' && startSideTalk()) return void api.setupDo('sided', device()).catch(() => undefined)
           setBusy(true)
           void api.setupDo(link.action, device()).catch(() => undefined).finally(() => setBusy(false))
           return

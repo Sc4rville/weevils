@@ -13,3 +13,17 @@ export function tourHost(start: () => void): () => void {
 
 /** Starts the tour here when this app can play it. */
 export const startTour = (): boolean => (host ? (host(), true) : false)
+
+// A side talk (2026-12-04, the welcome's features to try: /#do=side): next opens one in place; the classic app has none.
+let talk: (() => void) | null = null
+
+/** next's side talks register here; returns the unregister. */
+export function talkHost(start: () => void): () => void {
+  talk = start
+  return () => {
+    if (talk === start) talk = null
+  }
+}
+
+/** Opens a side talk here when this app has them. */
+export const startSideTalk = (): boolean => (talk ? (talk(), true) : false)

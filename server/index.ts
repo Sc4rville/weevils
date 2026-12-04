@@ -356,6 +356,14 @@ const setup = new Setup({
   hasHistory: () => w.snapshot().main.some((m) => m.role === 'user'),
   startMail: restartMail,
   handoff: (text, brief) => w.sendMain(text, brief),
+  // The welcome's step 3: each product's main folder (Your factory's Projects).
+  repos: () => w.motherRepos().flatMap((m) => {
+    try {
+      return [{ name: m.name, dir: w.repoDir(m.repos[0]) }]
+    } catch {
+      return []
+    }
+  }),
   // They have seen weevils work: a request of theirs done, or weevboss's real answer. Not any idle session: the ones
   // found on the machine at install count for nothing (a new user got the server offer before a single answer).
   worked: () => w.workedOnce(),
@@ -1194,7 +1202,7 @@ const routes: [string, RegExp, Handler][] = [
     const b = await readBody(req)
     if (typeof b.action !== 'string') return json(res, 400, { error: tr(S).badBrick })
     // An example to try speaks to weevboss as the person: a signed-in browser's tap only (server/boss-door.ts).
-    if (b.action.startsWith('try.') && !door.speaksForUser(req)) return json(res, 403, { error: tr(M).bossUserOnly })
+    if ((b.action.startsWith('try.') || b.action === 'repos.tidy') && !door.speaksForUser(req)) return json(res, 403, { error: tr(M).bossUserOnly })
     const ok = await setup.act(b.action, b.device ? asDevice(b.device) : undefined)
     json(res, ok ? 200 : 400, ok ? { ok: true, said: setup.lastSaid ?? undefined } : { error: tr(S).badBrick })
   }],

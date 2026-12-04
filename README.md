@@ -95,7 +95,8 @@ settings and data). Everything the script does:
 1. Scan the QR code (or open the link) on your phone: you are logged in.
 2. Add it to the home screen (iPhone: Share → Add to Home Screen; Android: Install app).
 3. weevboss greets you at the top with what is left to set up (signing in to Claude Code or Codex, GitHub, voice…),
-   one tap each. Ask it anything from there: "what are my projects up to?", "make me a small notes app".
+   one tap each, and puts your work in order in 3 steps (Claude, your conversations, your projects). Ask it anything
+   from there: "what are my projects up to?".
 4. On the machine, start a session in one of your repos (they live in `~/projects` by default, change it with
    `WEEVILS_PROJECTS`):
    ```sh

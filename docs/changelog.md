@@ -4,6 +4,17 @@ A short summary of what changed after the first working version.
 
 ## 2026-12-04
 
+### One clean line to install weevils, on a Mac and on Linux
+- The line is now `curl -fsSL https://tryweevils.scarville.tech | sh`: nothing after it, no code. It used to be
+  `curl -fsSL https://get.scarville.tech/install.sh | bash -s -- --pairing-code k7m2xq9prt`, which looked odd next to
+  Claude Code's or Ollama's lines.
+- The phone comes after the install: the terminal ends on the phone's link and its QR code, and weevils opens in the
+  computer's browser, where weevboss welcomes the person (and offers the phone again).
+- Nothing to have installed first: weevils brings its own Node.js, a pinned official build from nodejs.org checked
+  against the SHA-256 written in the installer. A Mac always runs weevils on it, so Homebrew's node upgrades no longer
+  move under weevils (Homebrew is still needed on a new Mac for tmux and jq, with the Mac password once).
+- A server, Windows and `npx weevils <code>` keep a line with a setup code: the page follows those installs as before.
+
 ### On a Mac, weevils stops flooding the person with permission prompts
 - Why it happened: on a Mac, every program weevils starts counts as weevils for macOS (the server, every agent in its
   tmux and all their commands), and macOS asks once per kind of private folder. Two things in that family walked the

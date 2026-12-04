@@ -558,7 +558,7 @@ describe('anonymous stats', () => {
     expect(await (await fetch(b + '/')).text()).not.toContain('data-count=')
     const two = createServer(config({ ...env, GET_PUBLIC_COUNT: '1' }), { notifier: null })
     const b2 = `http://127.0.0.1:${await listen(two.server)}`
-    expect(await (await fetch(b2 + '/')).text()).toContain('<html lang="en" data-count="1">')
+    expect(await (await fetch(b2 + '/')).text()).toMatch(/<html lang="en" data-count="1" data-line="curl -fsSL [^"]+ \| sh">/)
     one.server.close()
     two.server.close()
     one.stats.stop()
@@ -684,7 +684,7 @@ describe('guards', () => {
     closed.close()
     opened.close()
     github.close()
-    expect(html).toContain('<html lang="en" data-code="https://github.com/Sc4rville/weevils">')
+    expect(html).toContain('<html lang="en" data-code="https://github.com/Sc4rville/weevils" data-line="curl -fsSL https://tryweevils.scarville.tech | sh">')
     expect(html).toContain('href="https://github.com/Sc4rville/weevils"')
   })
   it('limits job creation per address', async () => {
@@ -773,8 +773,8 @@ describe('the shared script (a computer)', () => {
   })
 
   it('gives every machine its address for the phone, with no question; --no-link alone keeps a computer to itself', () => {
-    expect(bootstrap).toContain("local opt link=1 extra=() prompts=1 handle=''")
-    expect(bootstrap).toContain('--no-link) link=0 ;;')
+    expect(bootstrap).toContain("local link=1 extra=() prompts=1 handle='' given='' opts=() CODELESS=0")
+    expect(bootstrap).toContain('--no-link) link=0; opts+=("$1") ;;')
     expect(bootstrap).not.toContain('picked')
     expect(bootstrap).not.toContain('good to know: your phone will reach this computer through a public HTTPS link')
     // The installer leaves the address to this script (its handle, the quick tunnel when the relay is out of reach).
@@ -896,10 +896,10 @@ describe('a Mac', () => {
     const key = await crypto.subtle.importKey('jwk', jwk, { name: 'RSA-OAEP', hash: 'SHA-256' }, false, ['decrypt'])
     const link = 'https://essai-mac.trycloudflare.com/#k=AbCdEf123456_-xyz'
     // The bootstrap's own shell functions, cut out of the script.
-    const fns = ['seal_openssl', 'seal_node'].map((name) => new RegExp(`^  ${name}\\(\\) \\{\\n[\\s\\S]*?\\n  \\}$`, 'm').exec(bootstrap)?.[0])
+    const fns = ['wv_node', 'seal_openssl', 'seal_node'].map((name) => new RegExp(`^  ${name}\\(\\) \\{\\n[\\s\\S]*?\\n  \\}$`, 'm').exec(bootstrap)?.[0])
     expect(fns.every(Boolean)).toBe(true)
     for (const how of ['seal_node', 'seal_openssl']) {
-      const sealed = execFileSync('bash', ['-euo', 'pipefail', '-c', `${fns.join('\n')}\n${how}`], { input: link, env: { ...process.env, PUB: pub } }).toString()
+      const sealed = execFileSync('bash', ['-euo', 'pipefail', '-c', `${fns.join('\n')}\n${how}`], { input: link, env: { ...process.env, HOME: os.tmpdir(), PUB: pub } }).toString()
       expect(sealed, how).toMatch(/^[A-Za-z0-9+/=]{340,350}$/)
       const opened = new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'RSA-OAEP' }, key, Buffer.from(sealed, 'base64')))
       expect(opened, how).toBe(link)
@@ -922,18 +922,21 @@ describe('a Mac', () => {
   })
 
   // The page's script, run for one visitor: what the first screen shows.
-  async function firstScreen(userAgent: string, lang = 'en', url = 'https://get.example/', { saved, status }: { saved?: object; status?: object } = {}) {
+  async function firstScreen(userAgent: string, lang = 'en', url = 'https://get.example/', { saved, status, line, jobFails }: { saved?: object; status?: object; line?: string; jobFails?: boolean } = {}) {
     const window = new Window({ url, settings: { navigator: { userAgent } } })
     // The page's anonymous counters (/api/hit) go through sendBeacon: no network here.
     Object.defineProperty(window.navigator, 'sendBeacon', { value: () => true, configurable: true })
     const document = window.document
     document.body.innerHTML = /<body>([\s\S]*?)<script src=/.exec(page)![1]
+    // The service puts the line with no code on the page it serves (data-line on <html>).
+    if (line) document.documentElement.dataset.line = line
     window.localStorage.setItem('wvlang', lang)
     if (saved) window.localStorage.setItem('wvget', JSON.stringify(saved))
     const calls: string[] = []
     const fetchStub = async (p: string) => {
       calls.push(p)
-      const body = p === '/api/job' ? { sid: 'abcdefghjk', view: 'v', command: 'curl -fsSL https://get.example/i/abcdefghjk | bash', npx: 'npx weevils abcdefghjk', opera: ['curl -fsSL https://get.example/install.sh -o ~/weevils-setup.sh', 'bash ~/weevils-setup.sh --pairing-code abcdefghjk'] } : (p === '/api/status' && status) || { state: 'waiting', steps: [] }
+      if (p === '/api/job' && jobFails) return { ok: false, status: 429, json: async () => ({ error: 'slow_down' }) }
+      const body = p === '/api/job' ? { sid: 'abcdefghjk', view: 'v', command: 'curl -fsSL https://get.example/i/abcdefghjk | bash', npx: 'npx weevils abcdefghjk', opera: ['curl -fsSL https://get.example/install.sh -o ~/weevils-setup.sh', 'bash ~/weevils-setup.sh --pairing-code abcdefghjk'], line: 'curl -fsSL https://get.example | sh', lineOpera: ['curl -fsSL https://get.example -o ~/weevils-setup.sh', 'sh ~/weevils-setup.sh'] } : (p === '/api/status' && status) || { state: 'waiting', steps: [] }
       return { ok: true, status: 200, json: async () => body }
     }
     const code = /<script>\n([\s\S]*?)<\/script>/.exec(page)![1]
@@ -987,24 +990,28 @@ describe('a Mac', () => {
     expect(hi.text()).toContain('Hi! weevils runs on your own subscriptions or API keys')
   })
 
-  it('gives a computer its command in one tap from the reply, Mac and Linux alike', async () => {
+  it('gives a computer its command in one tap from the reply, Mac and Linux alike: the line with no code', async () => {
     const mac = await firstScreen(MAC)
     expect(mac.calls).not.toContain('/api/job')
     answer(mac)
     expect(mac.text()).toContain('On my Mac')
     pick(mac, 'pc')
-    await vi.waitFor(() => expect(mac.text()).toContain('curl -fsSL https://get.example/i/abcdefghjk | bash'), { timeout: 20_000 })
+    await vi.waitFor(() => expect(mac.text()).toContain('curl -fsSL https://get.example | sh'), { timeout: 20_000 })
     expect(mac.calls).toContain('/api/job')
     expect(mac.text()).toContain('Install weevils on your Mac')
-    // One line on the screen, the one that needs nothing a new Mac lacks (no Node.js: npx waits in « Other ways »);
-    // the others and what it does wait in two folds; Claude Code opens with it as a prompt that says what it is.
+    // One line on the screen, with no code, the one that needs nothing a new Mac lacks (no Node.js: npx waits in
+    // « Other ways », with its setup code, which the page follows); the others and what it does wait in two folds;
+    // Claude Code opens with it as a prompt that says what it is. Its install ends in its own terminal: said under it.
     const shown = (sc: Awaited<ReturnType<typeof firstScreen>>) => [...sc.app.querySelectorAll('.install > .cmd:not([hidden]) code')].map((c) => c.textContent)
-    expect(shown(mac)).toEqual(['curl -fsSL https://get.example/i/abcdefghjk | bash'])
+    expect(shown(mac)).toEqual(['curl -fsSL https://get.example | sh'])
     expect(mac.app.querySelector('.fold .ways')?.textContent).toContain('If Node.js is already installednpx weevils abcdefghjk')
+    expect(mac.app.querySelector('.install .wait')?.textContent).toBe('At the end, your phone’s link and its QR code show in the terminal, and weevils opens on this computer.')
     const ask = decodeURIComponent(mac.app.querySelector('a.agent')?.getAttribute('href') || '')
     expect(ask).toContain('https://github.com/Sc4rville/weevils')
-    expect(ask).toContain('https://www.npmjs.com/package/weevils')
-    expect(ask).toContain('one-time pairing code')
+    expect(ask).toContain('readable at https://get.example/install.sh')
+    expect(ask).toContain('give me the link')
+    expect(ask).not.toContain('pairing code')
+    expect(ask.endsWith('curl -fsSL https://get.example | sh')).toBe(true)
     expect([...mac.app.querySelectorAll('.fold summary')].map((s) => s.textContent)).toEqual(['Other ways', 'What does this do?'])
     expect(mac.app.querySelectorAll('.fold[open]')).toHaveLength(0)
     expect(mac.app.querySelector('a.agent')?.getAttribute('href')).toMatch(/^claude-cli:\/\/open\?q=Install%20weevils/)
@@ -1012,13 +1019,24 @@ describe('a Mac', () => {
     const linux = await firstScreen(LINUX)
     answer(linux)
     pick(linux, 'pc')
-    await vi.waitFor(() => expect(linux.text()).toContain('curl -fsSL https://get.example/i/abcdefghjk | bash'), { timeout: 20_000 })
+    await vi.waitFor(() => expect(shown(linux)).toEqual(['curl -fsSL https://get.example | sh']), { timeout: 20_000 })
     expect(linux.text()).toContain('Install weevils on your computer')
+    // Served by the service, the page has the line before any setup is made, and keeps it when none can be made.
+    const served = await firstScreen(MAC, 'en', 'https://get.example/', { line: 'curl -fsSL https://tryweevils.example | sh', jobFails: true })
+    answer(served)
+    pick(served, 'pc')
+    expect(shown(served)).toEqual(['curl -fsSL https://tryweevils.example | sh'])
+    await vi.waitFor(() => expect(served.calls).toContain('/api/job'))
+    await new Promise((r) => setTimeout(r, 50))
+    expect(shown(served)).toEqual(['curl -fsSL https://tryweevils.example | sh'])
+    expect(served.app.querySelector('.err:not([hidden])')).toBeNull()
+    // Windows keeps its own line (with a code: the page follows it).
+    expect(page).toContain("const LINE = kind === 'pc' && os !== 'windows' ? document.documentElement.dataset.line || '' : ''")
     // Opera empties a copied « download and run » line: there, the same in two lines, said why.
     const opera = await firstScreen(`${LINUX} OPR/141.0.0.0`)
     answer(opera)
     pick(opera, 'pc')
-    await vi.waitFor(() => expect(shown(opera)).toEqual(['curl -fsSL https://get.example/install.sh -o ~/weevils-setup.sh', 'bash ~/weevils-setup.sh --pairing-code abcdefghjk']), { timeout: 20_000 })
+    await vi.waitFor(() => expect(shown(opera)).toEqual(['curl -fsSL https://get.example -o ~/weevils-setup.sh', 'sh ~/weevils-setup.sh']), { timeout: 20_000 })
     expect(opera.text()).toContain('Opera blocks copying a line that downloads and runs a script')
     // French, and no sentence left that sends a Mac away.
     const fr = await firstScreen(MAC, 'fr')
@@ -1097,5 +1115,199 @@ describe('progress reports: one machine per setup', () => {
     } finally {
       made.server.close()
     }
+  })
+})
+
+// 2026-12-04: the install line had a code in it (`curl -fsSL https://get.scarville.tech/install.sh | bash -s --
+// --pairing-code k7m2xq9prt`), which looked odd next to Claude Code's or Ollama's. The line is now
+// `curl -fsSL https://tryweevils.scarville.tech | sh`, the same on a Mac and on Linux: the service starts the setup when
+// it runs, and the install ends in its own terminal (the phone's link, its QR code, weevils opened in the browser).
+describe('the line with no code', () => {
+  /** The inner bash of the served script: what sh hands to bash. */
+  const innerOf = (sh: string) => /\ncat >"\$_wv" <<'WEEVILS_BASH'\n([\s\S]*?)\nWEEVILS_BASH\n/.exec(sh)?.[1] ?? ''
+  // A service of its own (the shared one has made its 12 setups of the hour by now), and its script read once,
+  // before any test blocks the event loop with a whole install run.
+  let own: ReturnType<typeof createServer>
+  let ownBase = ''
+  let sh = ''
+  beforeAll(async () => {
+    own = createServer(config({ GET_BASE: 'https://get.example', GET_TRUST_PROXY: '0', GET_HANDOFF: '' }), { notifier: null })
+    ownBase = `http://127.0.0.1:${await listen(own.server)}`
+    sh = await (await fetch(`${ownBase}/install.sh`)).text()
+  })
+  afterAll(() => own.server.close())
+
+  it('is served to curl and wget at the share address itself; a browser gets the landing, with the line on it', async () => {
+    for (const ua of ['curl/8.7.1', 'Wget/1.21.4']) expect(await (await fetch(`${ownBase}/`, { headers: { 'user-agent': ua } })).text()).toBe(sh)
+    expect(await (await fetch(`${ownBase}/install`)).text()).toBe(sh)
+    const html = await (await fetch(`${ownBase}/`, { headers: { 'user-agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)' } })).text()
+    expect(html).toMatch(/^<!doctype html>/i)
+    // A test service names itself; the real one, the share link's address (config).
+    expect(html).toContain('data-line="curl -fsSL https://get.example | sh"')
+    expect(config({}).lineBase).toBe('https://tryweevils.scarville.tech')
+    expect(config({ GET_BASE: 'https://get.scarville.tech/' }).lineBase).toBe('https://tryweevils.scarville.tech')
+    expect(config({ GET_BASE: 'https://get.example' }).lineBase).toBe('https://get.example')
+    // The line a computer's setup gives, with its two-line form for Opera.
+    const job = (await post('/api/job', { kind: 'pc', lang: 'en', pub: pubB64(keyPair().publicKey) }, ownBase)).data
+    expect(job.line).toBe('curl -fsSL https://get.example | sh')
+    expect(job.lineOpera).toEqual(['curl -fsSL https://get.example -o ~/weevils-setup.sh', 'sh ~/weevils-setup.sh'])
+  })
+
+  it('is read by sh or bash: the script is bash, handed to bash whole from a file of the user’s alone, deleted first', () => {
+    expect(sh.startsWith('#!/bin/sh\n')).toBe(true)
+    const inner = innerOf(sh)
+    expect(inner.startsWith('set -euo pipefail\nrm -f "$0"\n')).toBe(true)
+    expect(inner.trimEnd().endsWith('_weevils_get "$@"')).toBe(true)
+    expect(sh.trimEnd().endsWith('exec bash "$_wv" "$@"')).toBe(true)
+    // Nothing in it ends the here-document early, and both parts parse (POSIX sh outside, bash inside).
+    expect(inner.split('\n')).not.toContain('WEEVILS_BASH')
+    execFileSync('bash', ['-n'], { input: inner })
+    execFileSync('sh', ['-n'], { input: sh })
+    // macOS's bash 3.2 as well, when Docker has its image (never pulled from a test).
+    if (spawnSync('docker', ['image', 'inspect', 'bash:3.2'], { stdio: 'ignore' }).status === 0) {
+      expect(spawnSync('docker', ['run', '--rm', '-i', 'bash:3.2', 'bash', '-n'], { input: inner }).status).toBe(0)
+    }
+    expect(Buffer.byteLength(sh)).toBeLessThan(120_000)
+  })
+
+  /** The served script run for real by sh (or bash), as `curl … | sh -s -- <args>`, in a home of its own and kept away
+   * from this machine: curl is a stand-in that plays the service (its answers below); git refuses to clone, so the
+   * install stops right after it asked for the code and nothing of the installer ever runs; systemctl, launchctl and
+   * sudo answer no, and no user bus is reachable. (2026-12-04: a first version let the real installer run, which
+   * restarted this machine's weevils and stopped its tunnel through the real user bus.) */
+  function runShared(script: string, args: string[], o: { shell?: string; lang?: string; env?: string } = {}) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wv-line-'))
+    const bin = path.join(dir, 'bin')
+    fs.mkdirSync(bin)
+    fs.mkdirSync(path.join(dir, 'home'))
+    fs.writeFileSync(path.join(bin, 'curl'), `#!/bin/bash
+printf '%s\\n' "$*" >>"${dir}/calls"
+case "$*" in
+  *"/i/new.env"*) printf '%s' "${o.env ?? 'sid=newsetup22\\nline=1\\nlang=fr\\nmode=pc\\nreach=\\npub=\\n'}" | sed 's/\\\\n/\\n/g' ;;
+  *"/i/"*".env"*) printf 'lang=en\\nmode=pc\\nreach=\\npub=\\n' ;;
+  *"/ip"*) printf '127.0.0.1' ;;
+  *"/r/"*) : ;;
+  *) exit 7 ;;
+esac
+`, { mode: 0o755 })
+    fs.writeFileSync(path.join(bin, 'git'), `#!/bin/sh\nprintf 'fatal: no network in this test\\n' >&2\nexit 128\n`, { mode: 0o755 })
+    for (const no of ['systemctl', 'launchctl', 'sudo', 'loginctl', 'open', 'xdg-open']) fs.writeFileSync(path.join(bin, no), '#!/bin/sh\nexit 1\n', { mode: 0o755 })
+    const tmp = path.join(dir, 'tmp')
+    fs.mkdirSync(tmp)
+    const r = spawnSync(o.shell ?? 'sh', ['-s', '--', ...args], {
+      input: script, encoding: 'utf8', timeout: 60_000,
+      env: { PATH: `${bin}:/usr/local/bin:/usr/bin:/bin`, HOME: path.join(dir, 'home'), TMPDIR: tmp, LANG: o.lang ?? 'C.UTF-8', XDG_RUNTIME_DIR: path.join(dir, 'no-run'), DBUS_SESSION_BUS_ADDRESS: `unix:path=${dir}/no-bus` },
+    })
+    const calls = fs.existsSync(path.join(dir, 'calls')) ? fs.readFileSync(path.join(dir, 'calls'), 'utf8') : ''
+    const left = fs.readdirSync(tmp)
+    const installed = fs.existsSync(path.join(dir, 'home', 'weevils'))
+    fs.rmSync(dir, { recursive: true, force: true })
+    return { status: r.status, out: (r.stdout || '') + (r.stderr || ''), calls, left, installed }
+  }
+
+  it('with nothing after it: the service starts a setup for this install, which reports under it (sh and bash alike)', () => {
+    for (const shell of ['sh', 'bash']) {
+      const r = runShared(sh, [], { shell, lang: 'fr_FR.UTF-8' })
+      // The terminal's language, what the machine is: nothing else goes with the first request.
+      expect(r.calls, shell).toMatch(/--data-urlencode os=Linux --data-urlencode systemd=[01] --data-urlencode own=\S* --data-urlencode lang=fr https:\/\/get\.example\/i\/new\.env/)
+      // Its reports name the setup the service made, and its failure says why, in the setup's language.
+      expect(r.calls, shell).toContain('-X POST https://get.example/r/newsetup22 --data-urlencode event=start')
+      expect(r.calls, shell).toMatch(/\/r\/newsetup22 --data-urlencode event=failed --data-urlencode error=could not download weevils from https:\/\/github\.com\/Sc4rville\/weevils\.git: fatal: no network in this test/)
+      expect(r.out, shell).toContain('could not download weevils')
+      expect(r.status, shell).toBe(1)
+      expect(r.installed, shell).toBe(false)
+      // The file sh wrote for bash is gone.
+      expect(r.left, shell).toEqual([])
+    }
+    // Options alone, still no code.
+    const opt = runShared(sh, ['--no-link', '--handle=Alex'])
+    expect(opt.calls).toContain('/i/new.env')
+    // The service unreachable: one plain sentence, the line to paste again.
+    const down = runShared(sh, [], { env: '' })
+    expect(down.out).toContain('this setup link has expired')
+  })
+
+  it('a setup code, after --pairing-code or alone (pages that follow an install, npx, Windows): that setup, as before', () => {
+    for (const args of [['--pairing-code', 'abcdefghjk'], ['abcdefghjk'], ['--pairing-code=abcdefghjk', '--no-link']]) {
+      const r = runShared(sh, args, { env: '' })
+      expect(r.calls, args.join(' ')).toContain('https://get.example/i/abcdefghjk.env')
+      expect(r.calls, args.join(' ')).not.toContain('/i/new.env')
+    }
+    // A word that is no setup code: the line to paste instead.
+    const bad = runShared(sh, ['--pairing-code', 'nope'])
+    expect(bad.out).toContain('"nope" is not a setup code. To install, paste this line alone: curl -fsSL https://get.example | sh')
+    expect(bad.calls).toBe('')
+  })
+
+  it('the service: /i/new.env starts a setup with no page key, its reports land on it, and it reads again as itself', async () => {
+    const mine = createServer(config({ GET_BASE: 'https://get.example', GET_TRUST_PROXY: '0', GET_HANDOFF: '' }), { notifier: null }).server
+    const b = `http://127.0.0.1:${await listen(mine)}`
+    try {
+      const env = await (await fetch(`${b}/i/new.env?os=Darwin&systemd=0&own=&lang=fr`)).text()
+      const m = /^sid=([a-z2-9]{10})\nline=1\nlang=fr\nmode=pc\nreach=\npub=\n$/.exec(env)
+      expect(m, env).toBeTruthy()
+      const sid = m![1]
+      // Started as another user (a server's root hands over), or in a window of its own: the same setup.
+      expect(await (await fetch(`${b}/i/${sid}.env`)).text()).toBe(env)
+      await fetch(`${b}/r/${sid}`, { method: 'POST', body: new URLSearchParams({ event: 'start' }) })
+      await fetch(`${b}/r/${sid}`, { method: 'POST', body: new URLSearchParams({ event: 'done', url: 'https://alex.tryweevils.example', mode: 'public', ready: 'yes', sealed: '', version: 'abcdef1' }) })
+      // No page key, nothing sealed: the setup is done, and nobody's page could open a link from it.
+      expect((await fetch(`${b}/k/${sid}`)).status === 200 ? await (await fetch(`${b}/k/${sid}`)).text() : '').toBe('')
+      expect((await fetch(`${b}/i/${sid}.env`)).status).toBe(404)
+      // English when the terminal is not French; at most 12 a hour from one address.
+      expect(await (await fetch(`${b}/i/new.env?os=Linux&systemd=1&own=`)).text()).toMatch(/\nlang=en\n/)
+      const codes: number[] = []
+      for (let i = 0; i < 12; i++) codes.push((await fetch(`${b}/i/new.env`)).status)
+      expect(codes.filter((c) => c === 200)).toHaveLength(10)
+      expect(codes.at(-1)).toBe(429)
+    } finally {
+      mine.close()
+    }
+  })
+
+  it('ends in its own terminal: the phone’s link and its QR code, and weevils opened in this computer’s browser', () => {
+    // The QR code without qrencode: the page's own generator, run by weevils' node, black on white.
+    const fn = (name: string) => new RegExp(`^  ${name}\\(\\) \\{\\n[\\s\\S]*?\\n  \\}$`, 'm').exec(bootstrap)?.[0] ?? ''
+    const link = 'https://alex.tryweevils.scarville.tech/#k=AbCdEfGhIjKlMnOpQrStUvWx'
+    const qr = execFileSync('bash', ['-c', `${fn('qr_here')}\nwv_node() { command -v node; }\ncommand() { if [ "$1" = -v ] && [ "$2" = qrencode ]; then return 1; fi; builtin command "$@"; }\ndir=$1; qr_here "$2"`, 'x', path.join(here, '..'), link]).toString()
+    const rows = qr.trimEnd().split('\n')
+    expect(rows.length).toBeGreaterThan(14)
+    expect(rows[1]).toMatch(/^ {2}\x1b\[30;107m [ █▀▄]+\x1b\[0m$/)
+    // Read back: the same modules as the generator's own matrix for that link.
+    // eslint-disable-next-line no-new-func
+    const q = new Function(fs.readFileSync(path.join(here, 'qrcode.js'), 'utf8') + '\nreturn qrcode')()(0, 'L')
+    q.addData(link)
+    q.make()
+    const n = q.getModuleCount()
+    const drawn = rows.map((r) => r.replace(/\x1b\[[0-9;]*m/g, '').slice(2))
+    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
+      const ch = drawn[Math.floor((r + 2) / 2)][c + 2]
+      const top = (r + 2) % 2 === 0
+      expect(top ? ch === '█' || ch === '▀' : ch === '█' || ch === '▄').toBe(q.isDark(r, c))
+    }
+    // weevils' own node first (service.conf: on a Mac it is out of the PATH), else the PATH's.
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'wv-node-'))
+    fs.mkdirSync(path.join(home, '.config', 'weevils'), { recursive: true })
+    fs.writeFileSync(path.join(home, '.config', 'weevils', 'service.conf'), `WEEVILS_NODE=${process.execPath}\n`)
+    expect(execFileSync('/bin/bash', ['-c', `${fn('wv_node')}\nwv_node`], { env: { ...process.env, HOME: home, PATH: '/nonexistent' } }).toString()).toBe(process.execPath)
+    fs.rmSync(home, { recursive: true, force: true })
+    // The browser: open on a Mac, xdg-open on a Linux desktop; never over SSH, nor without a screen.
+    const seen = path.join(os.tmpdir(), `wv-open-${process.pid}`)
+    const opened = (osName: string, env: Record<string, string>) => {
+      fs.rmSync(seen, { force: true })
+      const rc = execFileSync('bash', ['-c', `${fn('open_here')}\nopen() { echo "open $*" >>"$SEEN"; }\nxdg-open() { echo "xdg-open $*" >>"$SEEN"; }\ncommand() { [ "$2" = xdg-open ] && return 0; builtin command "$@"; }\nOS=$1; open_here 4179; echo "[$?]"; sleep 0.2`, 'x', osName], { env: { PATH: process.env.PATH!, SEEN: seen, ...env } }).toString()
+      const what = fs.existsSync(seen) ? fs.readFileSync(seen, 'utf8') : ''
+      fs.rmSync(seen, { force: true })
+      return what + rc
+    }
+    expect(opened('Darwin', {})).toBe('open http://127.0.0.1:4179/\n[0]\n')
+    expect(opened('Darwin', { SSH_CONNECTION: '1.2.3.4 5 6.7.8.9 22' })).toBe('[1]\n')
+    expect(opened('Linux', { DISPLAY: ':0' })).toBe('xdg-open http://127.0.0.1:4179/\n[0]\n')
+    expect(opened('Linux', {})).toBe('[1]\n')
+    // The end of the script: the link and the QR code for the line with no code, in the setup's language; the page's
+    // sentence for an install a page follows.
+    expect(bootstrap).toContain(`say "weevils is installed ✓ On your phone, scan this QR code or open this link (it logs you in: keep it to yourself, like a password):"`)
+    expect(bootstrap).toMatch(/if \[ "\$MODE" = pc \] && open_here "\$\(sum port\)"; then/)
+    expect(bootstrap).toContain('[ -z "$PUB" ] || for how in $order; do')
   })
 })

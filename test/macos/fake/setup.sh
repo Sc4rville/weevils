@@ -95,6 +95,15 @@ $bb chmod 1777 "$state" "$state/launchd"
 $bb chmod 666 "$state/npmrc"
 echo arm64 >"$state/arch"
 $bb chmod 666 "$state/arch"
+# weevils' own Node.js (install.sh's NODE_PIN) is nodejs.org's darwin build, which can't run here. A stand-in, already
+# unpacked where install.sh puts it: the container's node, answering -v with the pin, so install.sh finds it there and
+# fetches nothing. (run.sh's scenario node takes it away and runs the download, the check and the unpack.)
+pinned=/Users/mac/.local/share/weevils/node
+$bb mkdir -p "$pinned/bin"
+printf '#!/bin/bash\ncase "${1:-}" in -v | --version) echo %s ;; *) exec %s "$@" ;; esac\n' "$($bb cat "$fake/node-pin")" "$cellar/node/bin/node" >"$pinned/bin/node"
+$bb chmod 755 "$pinned/bin/node"
+for c in npm npx; do $bb ln -s "$($bb readlink "$cellar/node/bin/$c")" "$pinned/bin/$c"; done
+$bb chown -R 501:20 /Users/mac/.local
 # The local "GitHub" of the tests is copied in by docker cp, with the uid of the host.
 printf '[safe]\n\tdirectory = *\n' >/etc/gitconfig
 

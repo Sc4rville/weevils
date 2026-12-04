@@ -13,11 +13,15 @@ git clone https://github.com/Sc4rville/weevils ~/weevils && cd ~/weevils && ./in
 
 `npx weevils` is the npm package in [npm/](../npm/): one file with no dependencies that downloads the same script from
 the same address, whole, and runs it with `bash -s` and your options (`npx weevils --lang fr` is `… | bash -s --
---lang fr`). The setup site's computer line is the curl one, `curl -fsSL https://get.scarville.tech/install.sh | bash
--s -- --pairing-code <setup id>`: a brand-new Mac has curl and bash but no Node.js, and the named code tells the person
-(and an agent asked to run it) what it is; `npx weevils <setup id>` waits under « Other ways », for a computer that
-already has Node.js. In Opera, which empties a copied « download and run » line, the same comes in two lines (download,
-then `bash ~/weevils-setup.sh --pairing-code <setup id>`). Run by an agent (Claude Code, Codex) on a Mac that needs its
+--lang fr`). The setup site's computer line, on a Mac and on Linux alike, is `curl -fsSL https://tryweevils.scarville.tech | sh`
+(2026-12-04, as clean as Claude Code's or Ollama's): no code in it, nothing but curl and sh needed (a brand-new Mac has
+no Node.js: weevils brings its own, a pinned build of nodejs.org). curl and wget asking for the site's address get the
+script (`/install`, `/install.sh` too); the service starts a setup when it runs (`/i/new.env`), for its register of
+installs, and the install ends in its own terminal: the phone's link and its QR code, and weevils opened in the
+computer's browser. The lines with a setup code stay for what a page follows: `npx weevils <setup id>` under « Other
+ways », for a computer that already has Node.js, Windows' PowerShell line, a server's line. In Opera, which empties a
+copied « download and run » line, the same comes in two lines (`curl -fsSL https://tryweevils.scarville.tech -o
+~/weevils-setup.sh`, then `sh ~/weevils-setup.sh`). Run by an agent (Claude Code, Codex) on a Mac that needs its
 password (Homebrew, Apple's developer tools), the script opens a Terminal window on the same line for the person to
 type it, and stops there. weevboss's line for another computer is `npx weevils join <your weevils> <code>`, its curl
 line under it. A fresh server never has Node.js: the site's VPS step shows the git line, the curl one under it. The npx lines are on because

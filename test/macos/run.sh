@@ -3,11 +3,13 @@
 # fakes of launchd, Homebrew, the Keychain, sudo… (fake/). One command, ends with PASS or FAIL.
 #
 #   test/macos/run.sh             all scenarios
-#   test/macos/run.sh <name>      one of: brew nobrew password intel ssh xcode
+#   test/macos/run.sh <name>      one of: brew nobrew password intel ssh xcode node
 #
 # It installs the HEAD commit of this repo (commit first). KEEP=1 keeps the containers. What it can't prove: node runs
 # as Linux in the container (process.platform is "linux"), so the server's own macOS branches are only unit-tested;
-# launchd, Homebrew and the Keychain are fakes. docs/ci/macos.yml runs test/macos/real-mac.sh on a real Mac.
+# launchd, Homebrew and the Keychain are fakes. weevils' own Node.js (install.sh's NODE_PIN, nodejs.org's darwin build)
+# can't run here either: each fake Mac starts with a stand-in already unpacked where install.sh puts it (fake/setup.sh),
+# and the scenario node runs install.sh's download, check and unpack of it with the Mac's own tools. docs/ci/macos.yml runs test/macos/real-mac.sh on a real Mac.
 set -uo pipefail
 root=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
 only=${1:-all}
@@ -63,6 +65,7 @@ rc() { cat "$work/$1.rc"; }
 say "building the fake Mac"
 ctx=$work/ctx; mkdir -p "$ctx"
 cp -a "$root/test/macos/Dockerfile" "$root/test/macos/fake" "$root/package.json" "$root/package-lock.json" "$ctx/"
+sed -n 's/^NODE_PIN=//p' "$root/install.sh" >"$ctx/fake/node-pin"
 run_heavy docker build -q -t "$image" "$ctx" >/dev/null || { echo "FAIL docker build"; exit 1; }
 git clone -q --bare "$root" "$work/weevils.git"
 echo "testing $(git -C "$root" log -1 --format='%h %s')"
@@ -80,10 +83,11 @@ assert d["Label"] == "com.github.sc4rville.weevilsd" and d["ProgramArguments"] =
 assert d["KeepAlive"] and d["RunAtLoad"] and d["AbandonProcessGroup"], d
 assert "PATH" not in d["EnvironmentVariables"] and d["EnvironmentVariables"]["LANG"].endswith("UTF-8"), d
 EOF'
-  check "  … service.conf: node from Homebrew, PATH" in_mac '. ~/.config/weevils/service.conf && [ "$WEEVILS_NODE" = /opt/homebrew/bin/node ] && python3 -c "
+  check "  … service.conf: weevils' own node (never Homebrew's), PATH" in_mac '. ~/.config/weevils/service.conf && python3 -c "
 import os, sys
+assert os.path.realpath(sys.argv[2]) == os.path.expanduser(\"~/.local/share/weevils/node/bin/node\"), sys.argv[2]
 p = sys.argv[1].split(\":\")
-assert \"/opt/homebrew/bin\" in p and os.path.expanduser(\"~/.local/bin\") in p and len(p) == len(set(p)), p" "$WEEVILS_PATH"'
+assert \"/opt/homebrew/bin\" in p and os.path.expanduser(\"~/.local/bin\") in p and len(p) == len(set(p)), p" "$WEEVILS_PATH" "$WEEVILS_NODE"'
   check "the update agent: weevils-update every 25 minutes, not at load" in_mac 'python3 - <<EOF
 import plistlib, os
 d = plistlib.load(open(os.path.expanduser("~/Library/LaunchAgents/com.github.sc4rville.weevils-update.plist"), "rb"))
@@ -93,7 +97,8 @@ EOF'
   check "  … loaded in launchd" in_mac 'launchctl print gui/501/com.github.sc4rville.weevils-update >/dev/null'
   check "  … its lock is a folder where flock is missing" in_mac 'command -v flock >/dev/null || { mkdir -p ~/.local/share/weevils/update.lock.d && echo $$ >~/.local/share/weevils/update.lock.d/pid && ~/.local/bin/weevils-update && [ -d ~/.local/share/weevils/update.lock.d ] && rm -rf ~/.local/share/weevils/update.lock.d; }'
   check "weevilsd answers, started by launchd" up
-  check "  … as node's copy named weevils (macOS's prompts say weevils, not node)" in_mac 'p=$(launchctl print gui/501/com.github.sc4rville.weevilsd | sed -n "s/^[[:space:]]*pid = \([0-9]*\).*/\1/p"); [ "$(ps -o comm= -p "$p" | sed "s,.*/,,")" = weevils ] && cmp -s ~/.local/share/weevils/bin/weevils /opt/homebrew/bin/node'
+  # (The stand-in node is a script that runs the container's node: the process is named node here, weevils on a Mac.)
+  check "  … as node's copy named weevils (macOS's prompts say weevils, not node)" in_mac 'p=$(launchctl print gui/501/com.github.sc4rville.weevilsd | sed -n "s/^[[:space:]]*pid = \([0-9]*\).*/\1/p"); ps -o args= -p "$p" | grep -q "server/index.ts" && cmp -s ~/.local/share/weevils/bin/weevils ~/.local/share/weevils/node/bin/node'
   check "weevils-service status: running under launchd" in_mac '~/.local/bin/weevils-service status | grep -q "running (pid [0-9]*, launchd)"'
   check "the hooks are in ~/.claude/settings.json" in_mac 'grep -q weevils-hook ~/.claude/settings.json'
   check "restart: a new pid, answers again" in_mac 'p() { launchctl print gui/501/com.github.sc4rville.weevilsd | sed -n "s/^[[:space:]]*pid = \([0-9]*\).*/\1/p"; }; a=$(p); ~/.local/bin/weevils-service restart >/dev/null; sleep 3; b=$(p); [ -n "$b" ] && [ "$a" != "$b" ]'
@@ -141,7 +146,7 @@ if [ "$only" = all ] || [ "$only" = intel ]; then
   say "intel: Intel Mac, no Homebrew, tools missing"
   new_mac intel "arch x86_64" "sudo nopasswd"
   install intel --agent --lang en
-  check "status=failed, names the missing tools, Homebrew's installer never fetched" sh -c "[ '$(sum intel status)' = failed ] && grep -q 'Missing: tmux jq node' '$work/intel.log' && ! docker exec $c grep -q homebrew-install /var/fakemac/calls.log"
+  check "status=failed, names the missing tools, Homebrew's installer never fetched" sh -c "[ '$(sum intel status)' = failed ] && grep -q 'Missing: tmux jq' '$work/intel.log' && ! grep -q 'Missing: tmux jq node' '$work/intel.log' && ! docker exec $c grep -q homebrew-install /var/fakemac/calls.log"
   check "nothing installed" in_mac '[ ! -e ~/.config/weevils/env ]'
 fi
 
@@ -198,6 +203,17 @@ if [ "$only" = all ] || [ "$only" = xcode ]; then
   check "exit code 3, status=needs_sudo, needs=Apple developer tools" [ "$(rc xcodepw) $(sum xcodepw status) $(sum xcodepw needs)" = "3 needs_sudo Apple developer tools" ]
   check "retry is the same install, without --agent" sh -c "[ '$(sum xcodepw retry)' = 'cd /Users/mac/weevils && ./install.sh --lang en' ]"
   check "nothing installed" in_mac '[ ! -e ~/Library/LaunchAgents/com.github.sc4rville.weevilsd.plist ] && [ ! -e ~/.config/weevils/env ]'
+fi
+
+if [ "$only" = all ] || [ "$only" = node ]; then
+  say "node: weevils' own Node.js, fetched, checked and unpacked with the Mac's own tools"
+  new_mac node
+  in_mac 'rm -rf ~/.local/share/weevils/node && git clone -q /srv/weevils.git ~/weevils'
+  check "a file whose SHA-256 is not the pinned one: refused, nothing unpacked" in_mac '! /opt/fakemac/node-user-check 0000000000000000000000000000000000000000000000000000000000000000 2>/tmp/e && grep -q "checksum mismatch" /tmp/e && [ ! -e ~/.local/share/weevils/node ]'
+  check "downloaded, checked (shasum), unpacked (tar): node, npm and npx in ~/.local/bin" in_mac '/opt/fakemac/node-user-check real && [ "$(~/.local/bin/node -v)" = "$(sed -n "s/^NODE_PIN=//p" ~/weevils/install.sh)" ] && [ -L ~/.local/bin/npm ] && [ -L ~/.local/bin/npx ] && ~/.local/bin/node -e 0'
+  check "  … npm runs with no other node on the Mac, its global packages go there too" in_mac 'grep -qx "prefix=$HOME/.local/share/weevils/node" ~/.npmrc'
+  check "--private (a Mac with a node of its own): nothing in ~/.local/bin" in_mac 'rm -rf ~/.local/share/weevils/node ~/.local/bin ~/.npmrc && /opt/fakemac/node-user-check real --private && [ ! -e ~/.local/bin ] && [ -x ~/.local/share/weevils/node/bin/node ]'
+  check "no GNU-only usage" no_gnuisms
 fi
 
 echo

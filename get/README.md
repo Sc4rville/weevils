@@ -47,8 +47,17 @@ Twitter/X, iMessage or WhatsApp, it shows a share card (Open Graph and Twitter t
    and a cloud server behind 1:1 NAT (AWS, GCP: a tunnel link, safe). A person's Claude Code on a Mac at home refused
    the old rule, rightly: it would have set up Caddy there. That is the whole screen: since 2026-11-17 there is no IP/password form
    any more (people's AI assistants rightly refused to send a root password to a third party).
-   **On this computer** (on my computer) (Mac, Linux, or Windows with WSL): `curl -fsSL https://get.scarville.tech/install.sh | bash -s <id>`
-   in its terminal. Since 2026-11-15 that script is the same file for everyone (`/install.sh`, its SHA-256 at
+   **On this computer** (on my computer) (Mac, Linux, or Windows with WSL): since 2026-12-04, on a Mac and on Linux,
+   `curl -fsSL https://tryweevils.scarville.tech | sh` in its terminal, with no code (Yann: « pourquoi c'est pas clean
+   comme les autres ? »; the pattern of Claude Code's and Ollama's lines). curl and wget asking for `/` get the script
+   (a browser, the landing), which sh hands to bash whole (`| sh` is dash on Ubuntu). With no setup id, the script asks
+   `/i/new.env` for a setup of its own (the register of installs and its progress reports; `sid=` and `line=1` in the
+   answer: no page key, nothing sealed), and ends in its own terminal: the phone's link and its QR code (qrencode, else
+   `get/qrcode.js` run by weevils' node), and weevils opened in the computer's browser at `http://127.0.0.1`, where a
+   browser of the same user signs in without the code; weevboss's welcome offers the phone again. The page shows the
+   line at once (the service puts it on the page, `data-line`) and says what happens at its end; the lines with a setup
+   code (npx, Windows) stay under « Other ways », and the page follows those as before. Before 2026-12-04:
+   `curl -fsSL https://get.scarville.tech/install.sh | bash -s -- --pairing-code <id>`, still served. Since 2026-11-15 that script is the same file for everyone (`/install.sh`, its SHA-256 at
    `/install.sh.sha256`), opens with a plain « what it does / never does / the code it runs / undo in one line » header,
    and reads the setup's settings from `/i/<id>.env` as checked values: people's own AI assistants refused the old
    per-setup URL (unverifiable, looked like it could differ per person). Servers still use `/i/<id>`. On Windows the page shows `powershell -c "irm https://get.scarville.tech/w/<id> | iex"` instead (it works

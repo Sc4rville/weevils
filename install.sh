@@ -302,10 +302,8 @@ EN_mac_root="on macOS, run the installer as your own user, without sudo: Homebre
 FR_mac_root="sur macOS, lance l'installation avec ton utilisateur, sans sudo : Homebrew refuse de tourner en root."
 EN_mac_domain="--domain is not available on macOS (it sets up Caddy on a server). Use --url with something that already serves HTTPS to this Mac (Tailscale serve, your own reverse proxy), or --lan."
 FR_mac_domain="--domain n'existe pas sur macOS (il installe Caddy sur un serveur). Utilise --url avec ce qui sert déjà du HTTPS vers ce Mac (Tailscale serve, ton propre reverse proxy), ou --lan."
-EN_no_brew="Homebrew is missing: weevils uses it to install tmux, jq and Node.js on a Mac."
-FR_no_brew="Homebrew manque : weevils s'en sert pour installer tmux, jq et Node.js sur un Mac."
-EN_ask_node_brew="install Node.js (Homebrew)?"
-FR_ask_node_brew="installer Node.js (Homebrew) ?"
+EN_no_brew="Homebrew is missing: weevils uses it to install tmux and jq on a Mac."
+FR_no_brew="Homebrew manque : weevils s'en sert pour installer tmux et jq sur un Mac."
 EN_ask_brew="Install Homebrew now (its official installer; it asks for your Mac password)?"
 FR_ask_brew="Installer Homebrew maintenant (son installateur officiel ; il demande le mot de passe du Mac) ?"
 EN_brew_hint="install Homebrew first (https://brew.sh), then run this again:"
@@ -669,27 +667,50 @@ pkg_has() {
   esac
 }
 
-# Node 22 for this user only: the official linux tarball from nodejs.org, verified against its SHASUMS256.txt,
-# unpacked in ~/.local/share/weevils/node, its commands linked into ~/.local/bin. No sudo, nothing outside $HOME.
+# Node.js for weevils: an official build of nodejs.org, a version pinned here with the SHA-256 of each file (from the
+# release's SHASUMS256.txt, https://nodejs.org/dist/v22.23.5/): an install gets exactly this build, or none. Like
+# Claude Code's own binary, nothing to have installed first. A Mac always runs weevils on it (Homebrew's node changes
+# under weevils at each upgrade; its node 26 even stopped starting from weevils' copy, 2026-12-04); a Linux computer
+# when it has no node 22.18 or newer. A new pin: the four lines of SHASUMS256.txt for these files, and NODE_PIN.
+NODE_PIN=v22.23.5
+node_sum() {
+  case $1 in
+    darwin-arm64) echo e7131995759b61a0170b646010d2ad35a5d37b4cb0d471f3e8317eac6f742f3d ;;
+    darwin-x64) echo c53383238206b9ae4db23c5d8a63645e2e753bec8ab51a49cc81939aa64e9422 ;;
+    linux-arm64) echo 8bd3dc69eee8f3f226315a80d7d1d4faccf217a4c8fae500168ac2e38f3bdba3 ;;
+    linux-x64) echo c54118104acc524633b5abe106bbf44a53126ec8b4e5fa105cb92b5d7de8a1a1 ;;
+  esac
+}
+# node_user [--private]: that build for this user only, unpacked in ~/.local/share/weevils/node (fetched again only
+# when another version is there). Its commands go in ~/.local/bin; --private (a Mac that has a node of its own) keeps
+# them out of the person's shells: only weevils runs it (service.conf names it). No sudo, nothing outside $HOME.
 node_user() {
-  local arch dist=https://nodejs.org/dist/latest-v22.x sums file tmp dest=$HOME/.local/share/weevils/node
+  local os arch plat file want tmp dest=$HOME/.local/share/weevils/node
+  case $(uname -s) in Darwin) os=darwin ;; Linux) os=linux ;; *) return 1 ;; esac
   case $(uname -m) in x86_64 | amd64) arch=x64 ;; aarch64 | arm64) arch=arm64 ;; *) return 1 ;; esac
-  sums=$(curl -fsSL "$dist/SHASUMS256.txt") || return 1
-  file=$(printf '%s\n' "$sums" | awk -v a="linux-$arch.tar.gz" '$2 ~ ("^node-v22\\.[0-9.]+-" a "$") { print $2; exit }')
-  [ -n "$file" ] || return 1
-  tmp=$(mktemp -d)
-  curl -fsSL "$dist/$file" -o "$tmp/$file" || { rm -rf "$tmp"; return 1; }
-  if [ "$(sha256_of "$tmp/$file")" != "$(printf '%s\n' "$sums" | awk -v f="$file" '$2 == f { print $1 }')" ]; then
-    rm -rf "$tmp"; warn "node: checksum mismatch"; return 1
+  plat=$os-$arch
+  file=node-$NODE_PIN-$plat.tar.gz want=$(node_sum "$plat")
+  [ -n "$want" ] || return 1
+  if [ "$("$dest/bin/node" -v 2>/dev/null || true)" != "$NODE_PIN" ]; then
+    tmp=$(mktemp -d)
+    curl -fsSL "${WEEVILS_NODE_DIST:-https://nodejs.org/dist}/$NODE_PIN/$file" -o "$tmp/$file" || { rm -rf "$tmp"; return 1; }
+    if [ "$(sha256_of "$tmp/$file")" != "$want" ]; then
+      rm -rf "$tmp"; warn "node: checksum mismatch"; return 1
+    fi
+    rm -rf "$dest.new" && mkdir -p "$dest.new" && tar -xzf "$tmp/$file" -C "$dest.new" --strip-components=1 || { rm -rf "$tmp" "$dest.new"; return 1; }
+    rm -rf "$tmp" "$dest" && mv "$dest.new" "$dest"
   fi
-  rm -rf "$dest.new" && mkdir -p "$dest.new" && tar -xzf "$tmp/$file" -C "$dest.new" --strip-components=1 || { rm -rf "$tmp" "$dest.new"; return 1; }
-  rm -rf "$tmp" "$dest" && mv "$dest.new" "$dest"
-  mkdir -p "$HOME/.local/bin"
-  local b
-  for b in node npm npx corepack; do [ ! -e "$dest/bin/$b" ] || ln -sf "$dest/bin/$b" "$HOME/.local/bin/$b"; done
-  # Global npm packages (Codex…) go there too, as the person.
-  "$dest/bin/npm" config set prefix "$dest" >/dev/null 2>&1 || true
-  PATH=$HOME/.local/bin:$PATH; export PATH; hash -r
+  if [ "${1:-}" = --private ]; then
+    PATH=$dest/bin:$PATH
+  else
+    mkdir -p "$HOME/.local/bin"
+    local b
+    for b in node npm npx corepack; do [ ! -e "$dest/bin/$b" ] || ln -sf "$dest/bin/$b" "$HOME/.local/bin/$b"; done
+    # Global npm packages (Codex…) go there too, as the person. (npm finds its node through the PATH.)
+    PATH=$dest/bin:$PATH "$dest/bin/npm" config set prefix "$dest" >/dev/null 2>&1 || true
+    PATH=$HOME/.local/bin:$PATH
+  fi
+  export PATH; hash -r
   node_ok
 }
 sha256_of() { if command -v sha256sum >/dev/null; then sha256sum "$1" | cut -d' ' -f1; else shasum -a 256 "$1" | cut -d' ' -f1; fi; }
@@ -754,8 +775,8 @@ check_system() {
     if brew_bin >/dev/null; then eval "$("$(brew_bin)" shellenv)"; PM=brew
     else
       local miss='' m
+      # (Node.js is weevils' own, from nodejs.org: never a reason for Homebrew.)
       for m in git curl tmux jq python3; do have "$m" || miss="$miss $m"; done
-      { node_ok && command -v npm >/dev/null; } || miss="$miss node"
       if [ -n "$miss" ]; then
         [ "$(uname -m)" = arm64 ] || die "$(t mac_intel)$miss"
         install_brew
@@ -817,20 +838,17 @@ check_system() {
   fi
   ok "git, curl, tmux${tv:+ $tv}, jq, python3"
 
+  # A Mac: weevils' own Node.js, always (node_user), out of the person's shells when they have a node of their own.
+  if [ "$OS" = Darwin ]; then
+    local own=''
+    { [ "$("$HOME/.local/share/weevils/node/bin/node" -v 2>/dev/null || true)" = "$NODE_PIN" ] && [ -x "$HOME/.local/share/weevils/node/bin/npm" ]; } || info "$(t installing) Node.js ${NODE_PIN#v} (nodejs.org)"
+    command -v node >/dev/null 2>&1 && own=--private
+    node_user $own || die "$(t node_hint)"
+  fi
   if ! node_ok; then
     info "$(t node_old) $(node -v 2>/dev/null || echo —))"
-    if [ "$PM" = brew ]; then
-      confirm "$(t ask_node_brew)" || die "$(t node_hint)"
-      pkg_install node
-      hash -r
-      # An older node elsewhere (nvm, a tarball…) may still come first: use Homebrew's.
-      if ! node_ok && [ -x "$HOMEBREW_PREFIX/bin/node" ] && PATH=$HOMEBREW_PREFIX/bin:$PATH node_ok; then
-        warn "$(t node_shadow) $(command -v node)"
-        PATH=$HOMEBREW_PREFIX/bin:$PATH; export PATH; hash -r
-      fi
-      node_ok || die "$(t node_hint)"
-    elif [ "$OS" = Linux ] && [ "$(id -u)" != 0 ] && [ "$PM" != apk ]; then
-      # As the person, no root (not on Alpine: nodejs.org's Linux builds need glibc): Node's official build, checked against nodejs.org's SHA-256 list, in ~/.local.
+    if [ "$OS" = Linux ] && [ "$(id -u)" != 0 ] && [ "$PM" != apk ]; then
+      # As the person, no root (not on Alpine: nodejs.org's Linux builds need glibc): Node's official build, pinned and checked, in ~/.local.
       confirm "$(t ask_node)" || die "$(t node_hint)"
       node_user || die "$(t node_hint)"
     elif [ -n "$PM" ]; then

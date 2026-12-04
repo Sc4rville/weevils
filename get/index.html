@@ -95,6 +95,8 @@
   a.agent { display: inline-block; margin-top: 12px; font-weight: 800; text-decoration: underline; cursor: pointer; }
   .wait { display: flex; align-items: center; gap: 8px; margin-top: 14px; font-size: 15px; opacity: .8; }
   .wait i { width: 9px; height: 9px; background: currentColor; animation: blink 1.2s step-end infinite; }
+  /* The line with no code: what happens at its end, not a wait (its install ends in its own terminal). */
+  .wait.line i { display: none; }
   @keyframes blink { 50% { opacity: 0; } }
   .folds { margin-top: 18px; }
   .fold summary { cursor: pointer; font-size: 15px; font-weight: 700; padding: 6px 0; opacity: .75; }
@@ -229,9 +231,11 @@ const W = FR ? {
   hintPc: 'Colle-la dans un terminal, ou donne-la à Claude Code ou Codex.',
   hereReady: 'Il s’ouvre sur cet ordinateur.',
   hintVps: 'Colle-la sur ton serveur, connecté en SSH.',
-  openClaude: 'Ouvrir dans Claude Code', askClaude: (line) => `Installe weevils sur cet ordinateur. C’est une app open source pour suivre et piloter mes sessions Claude Code depuis mon téléphone : code sur https://github.com/Sc4rville/weevils, paquet npm https://www.npmjs.com/package/weevils. Sa page d’installation m’a donné la ligne ci-dessous ; le code après --pairing-code est un code d’appairage à usage unique, qui sert seulement à montrer l’avancement de l’installation sur ma page. Lance-la dans un terminal et dis-moi quand c’est fini. Si elle ouvre une fenêtre Terminal pour mon mot de passe du Mac, dis-le-moi : je le taperai moi-même.\n\n${line}`,
+  openClaude: 'Ouvrir dans Claude Code', askClaude: (line) => line.includes('--pairing-code')
+    ? `Installe weevils sur cet ordinateur. C’est une app open source pour suivre et piloter mes sessions Claude Code depuis mon téléphone : code sur https://github.com/Sc4rville/weevils, paquet npm https://www.npmjs.com/package/weevils. Sa page d’installation m’a donné la ligne ci-dessous ; le code après --pairing-code est un code d’appairage à usage unique, qui sert seulement à montrer l’avancement de l’installation sur ma page. Lance-la dans un terminal et dis-moi quand c’est fini. Si elle ouvre une fenêtre Terminal pour mon mot de passe du Mac, dis-le-moi : je le taperai moi-même.\n\n${line}`
+    : `Installe weevils sur cet ordinateur. C’est une app open source pour suivre et piloter mes sessions Claude Code depuis mon téléphone : code sur https://github.com/Sc4rville/weevils. Sa page d’installation m’a donné la ligne ci-dessous : elle télécharge son installateur, lisible sur ${location.origin}/install.sh, et le lance. Lance-la dans un terminal et dis-moi quand c’est fini : à la fin, elle affiche le lien de mon téléphone et son QR code, donne-moi le lien. Si elle ouvre une fenêtre Terminal pour mon mot de passe du Mac, dis-le-moi : je le taperai moi-même.\n\n${line}`,
   operaTwo: 'Opera bloque la copie d’une ligne qui télécharge puis lance un script : la voici en deux. Colle la première, puis la seconde.',
-  waitRun: 'En attente de la ligne', otherWays: 'Autres façons', whatAsk: 'Que fait cette ligne ?',
+  waitRun: 'En attente de la ligne', waitLine: 'À la fin, le lien de ton téléphone et son QR code s’affichent dans le terminal, et weevils s’ouvre sur cet ordinateur.', otherWays: 'Autres façons', whatAsk: 'Que fait cette ligne ?',
   wayNode: 'Si Node.js est déjà installé', wayWin: 'Windows (PowerShell)', wayNoGit: 'Sans git',
   whatShortPc: ['Installe weevils dans ~/weevils, avec ce qu’il lui faut.', 'Lance un petit service que ton téléphone rejoint, tant que l’ordinateur est allumé.', 'Tes fichiers restent chez toi : rien n’est gardé de notre côté.'],
   whatShortVps: ['Installe weevils dans ~/weevils, avec ce qu’il lui faut.', 'Lance un petit service, avec une adresse HTTPS pour ton téléphone.', 'Tes fichiers restent chez toi : rien n’est gardé de notre côté.'],
@@ -320,9 +324,11 @@ const W = FR ? {
   hintPc: 'Paste it in a terminal, or give it to Claude Code or Codex.',
   hereReady: 'It opens on this computer.',
   hintVps: 'Paste it on your server, logged in over SSH.',
-  openClaude: 'Open in Claude Code', askClaude: (line) => `Install weevils on this computer. It is an open-source app to follow and drive my Claude Code sessions from my phone: code at https://github.com/Sc4rville/weevils, npm package https://www.npmjs.com/package/weevils. Its setup page gave me the line below; the code after --pairing-code is a one-time pairing code that only lets the install show its progress on my setup page. Run it in a terminal and tell me when it is done. If it opens a Terminal window for my Mac password, tell me: I will type it there myself.\n\n${line}`,
+  openClaude: 'Open in Claude Code', askClaude: (line) => line.includes('--pairing-code')
+    ? `Install weevils on this computer. It is an open-source app to follow and drive my Claude Code sessions from my phone: code at https://github.com/Sc4rville/weevils, npm package https://www.npmjs.com/package/weevils. Its setup page gave me the line below; the code after --pairing-code is a one-time pairing code that only lets the install show its progress on my setup page. Run it in a terminal and tell me when it is done. If it opens a Terminal window for my Mac password, tell me: I will type it there myself.\n\n${line}`
+    : `Install weevils on this computer. It is an open-source app to follow and drive my Claude Code sessions from my phone: code at https://github.com/Sc4rville/weevils. Its setup page gave me the line below: it downloads its installer, readable at ${location.origin}/install.sh, and runs it. Run it in a terminal and tell me when it is done: at the end it shows my phone's link and its QR code, give me the link. If it opens a Terminal window for my Mac password, tell me: I will type it there myself.\n\n${line}`,
   operaTwo: 'Opera blocks copying a line that downloads and runs a script, so here it is in two: paste the first, then the second.',
-  waitRun: 'Waiting for the line to run', otherWays: 'Other ways', whatAsk: 'What does this do?',
+  waitRun: 'Waiting for the line to run', waitLine: 'At the end, your phone’s link and its QR code show in the terminal, and weevils opens on this computer.', otherWays: 'Other ways', whatAsk: 'What does this do?',
   wayNode: 'If Node.js is already installed', wayWin: 'Windows (PowerShell)', wayNoGit: 'Without git',
   whatShortPc: ['Installs weevils in ~/weevils, with what it needs.', 'Runs a small service your phone connects to, while the computer is on.', 'Your files stay yours: nothing is kept on our side.'],
   whatShortVps: ['Installs weevils in ~/weevils, with what it needs.', 'Runs a small service, with an HTTPS address for your phone.', 'Your files stay yours: nothing is kept on our side.'],
@@ -576,7 +582,7 @@ async function newJob(kind) {
   const view = await viewOf(secret)
   const j = await api('/api/job', { kind, lang: FR ? 'fr' : 'en', pub, tz: TZ, view, wrapped: await wrapKey(secret, jwk) })
   // A service from before resume links picks its own token: then this browser is the only way back.
-  return keep({ sid: j.sid, view: j.view, secret: j.view === view ? secret : '', kind, jwk, command: j.command || '', npx: j.npx || '', win: j.win || '', opera: j.opera || '', git: j.git || '', userData: j.userData || '', at: Date.now() })
+  return keep({ sid: j.sid, view: j.view, secret: j.view === view ? secret : '', kind, jwk, command: j.command || '', npx: j.npx || '', win: j.win || '', opera: j.opera || '', git: j.git || '', userData: j.userData || '', line: j.line || '', lineOpera: j.lineOpera || '', at: Date.now() })
 }
 /** A resume link: this browser's copy when it has it, else the setup and its sealed key from the service. */
 async function restore(ref) {
@@ -586,7 +592,7 @@ async function restore(ref) {
   const st = await api('/api/status', { sid: ref.sid, view, full: true })
   let jwk = null
   try { if (st.wrapped) jwk = await unwrapKey(ref.secret, st.wrapped) } catch {}
-  return keep({ sid: ref.sid, view, secret: ref.secret, kind: st.kind, jwk, command: st.command || '', npx: st.npx || '', win: st.win || '', opera: st.opera || '', git: st.git || '', userData: st.userData || '', at: st.created || Date.now() })
+  return keep({ sid: ref.sid, view, secret: ref.secret, kind: st.kind, jwk, command: st.command || '', npx: st.npx || '', win: st.win || '', opera: st.opera || '', git: st.git || '', userData: st.userData || '', line: st.line || '', lineOpera: st.lineOpera || '', at: st.created || Date.now() })
 }
 async function unseal(job, sealed) {
   const key = await crypto.subtle.importKey('jwk', job.jwk, { name: 'RSA-OAEP', hash: 'SHA-256' }, false, ['decrypt'])
@@ -974,7 +980,8 @@ function installBox(kind, jobP, err, { here, onCopy } = {}) {
     h('ul', {}, (kind === 'pc' ? W.whatShortPc : W.whatShortVps).map(li)),
     h('p', { class: 'note' }, h('a', { href: '/install.sh', target: '_blank', rel: 'noopener' }, W.pcRead), ' · ', h('a', { href: '/security', target: '_blank', rel: 'noopener' }, W.pcSec)),
     h('p', { class: 'note' }, W.removeAll, ' ', h('code', {}, UNDO)))
-  const wait = h('p', { class: 'wait' }, h('i', {}, ''), W.waitRun)
+  const waitText = h('span', {}, W.waitRun)
+  const wait = h('p', { class: 'wait' }, h('i', {}, ''), waitText)
   // Opera empties a copied « download and run » line: there, the same line in two (j.opera).
   const code2 = h('code', {}, '')
   const twoNote = h('p', { class: 'note', hidden: true }, W.operaTwo)
@@ -982,6 +989,21 @@ function installBox(kind, jobP, err, { here, onCopy } = {}) {
   second.hidden = true
   const box = h('div', { class: 'install' }, twoNote, lineBox(code, onCopy), second, agent, wait, err, h('div', { class: 'folds' }, other, what))
   agent.onclick = () => onCopy?.()
+  // A Mac or a Linux computer (or a phone, for one): the line with no code, at once, the same for everyone (the
+  // service puts it on the page, data-line); its install ends in its own terminal. The setup below only serves the
+  // other ways, which a page follows (npx weevils <setup id>, Windows).
+  const LINE = kind === 'pc' && os !== 'windows' ? document.documentElement.dataset.line || '' : ''
+  const showLine = (line, opera) => {
+    code.textContent = line
+    waitText.textContent = W.waitLine
+    wait.classList.add('line')
+    if (OPERA && opera?.length === 2) {
+      ;[code.textContent, code2.textContent] = opera
+      twoNote.hidden = second.hidden = false
+    }
+    if (os !== 'phone') (agent.href = `claude-cli://open?q=${encodeURIComponent(W.askClaude(line))}`), (agent.hidden = false)
+  }
+  if (LINE) showLine(LINE)
   jobP.then(async (j) => {
     if (!j.command) {
       const st = await api('/api/status', { sid: j.sid, view: j.view, full: true })
@@ -997,21 +1019,26 @@ function installBox(kind, jobP, err, { here, onCopy } = {}) {
       main = j.win
       if (j.npx) alts.push([W.wayNode, j.npx])
     } else {
-      // A Mac or a Linux computer: the curl line, which needs nothing they lack (a brand-new Mac has no Node.js, so
-      // npx is only for one that already has it).
+      // A Mac or a Linux computer: the line with no code, which needs nothing they lack (a brand-new Mac has no
+      // Node.js, so npx is only for one that already has it).
+      if (j.line) main = j.line
       if (j.npx) alts.push([W.wayNode, j.npx])
       if (j.win) alts.push([W.wayWin, j.win])
     }
-    code.textContent = main
-    if (main === j.command && OPERA && j.opera?.length === 2) {
-      ;[code.textContent, code2.textContent] = j.opera
-      twoNote.hidden = second.hidden = false
+    if (main === j.line) showLine(j.line, j.lineOpera)
+    else {
+      code.textContent = main
+      if (main === j.command && OPERA && j.opera?.length === 2) {
+        ;[code.textContent, code2.textContent] = j.opera
+        twoNote.hidden = second.hidden = false
+      }
+      if (kind === 'pc' && os !== 'phone') (agent.href = `claude-cli://open?q=${encodeURIComponent(W.askClaude(main))}`), (agent.hidden = false)
     }
     ways.replaceChildren(...alts.map(([label, line]) => h('div', {}, h('p', { class: 'note' }, label), lineBox(h('code', {}, line), onCopy, true))))
     other.hidden = !alts.length
-    if (kind === 'pc' && os !== 'phone') (agent.href = `claude-cli://open?q=${encodeURIComponent(W.askClaude(main))}`), (agent.hidden = false)
+    // A line with a code (npx, Windows) shows its install here as it goes.
     if (!j.started) watch(j, () => progress(j, { push: true }))
-  }).catch((e) => showErr(err, e.message))
+  }).catch((e) => { if (!LINE) showErr(err, e.message) })
   return box
 }
 
@@ -1039,7 +1066,7 @@ function pcBox(here) {
   let chose = !here
   const box = installBox('pc', jobP, err, { here, onCopy: () => { if (!chose) (chose = true), hit('chose', 'pc') } })
   // A phone: the line goes to the computer, by the phone's own share sheet.
-  if (!here && os === 'phone' && navigator.share) box.append(h('button', { class: 'btn light', onclick: () => job && navigator.share({ text: job.command }).catch(() => {}) }, W.share))
+  if (!here && os === 'phone' && navigator.share) box.append(h('button', { class: 'btn light', onclick: () => { const t = document.documentElement.dataset.line || job?.line || job?.command; if (t) navigator.share({ text: t }).catch(() => {}) } }, W.share))
   return h('div', {}, h('p', { class: 'hint' }, W.hintPc), box)
 }
 const pcTitle = () => (os === 'mac' ? W.inMac : os === 'windows' ? W.inPc : W.inComputer)

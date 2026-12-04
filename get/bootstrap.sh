@@ -1,11 +1,15 @@
-#!/usr/bin/env bash
-# weevils — installer started from the setup page, https://tryweevils.scarville.tech. The same file for everyone:
-# https://get.scarville.tech/install.sh (SHA-256: https://get.scarville.tech/install.sh.sha256). Full security notes:
-# https://get.scarville.tech/security (SECURITY.md). Written for bash 3.2 and BSD tools as well as Linux.
-# Usage: curl -fsSL https://get.scarville.tech/install.sh | bash -s -- --pairing-code <setup id> [--no-link]
-#        [--handle=<name>] [--no-auto-update] [--no-permission-prompts]   (still accepted: agents already work on their
-#        own by default). The setup id alone, without --pairing-code, works too (npx weevils <setup id>, older pages).
-# The pairing code (the setup id) only lets this script tell the page that opened it how far the install is.
+#!/bin/sh
+# weevils — its installer, the same file for everyone:  curl -fsSL https://tryweevils.scarville.tech | sh
+# (also https://get.scarville.tech/install.sh, SHA-256: https://get.scarville.tech/install.sh.sha256). Full security
+# notes: https://get.scarville.tech/security (SECURITY.md). Read by sh or bash: the script itself is bash, written for
+# bash 3.2 and BSD tools as well as Linux, handed to bash whole (below).
+# Usage: curl -fsSL https://tryweevils.scarville.tech | sh     Nothing to add: at the end, your phone's link and its QR
+#          code are here, in the terminal, and weevils opens in this computer's browser.
+#        … | sh -s -- [--no-link] [--handle=<name>] [--no-auto-update] [--no-permission-prompts]  (still accepted:
+#          agents already work on their own by default)
+#        … | bash -s -- --pairing-code <setup id> [options]   from a setup page that follows the install (a server,
+#          Windows, npx weevils <setup id>). The setup id alone, without --pairing-code, works too (older pages). The
+#          pairing code only lets this script tell the page that opened it how far the install is.
 #
 # WHAT IT IS: weevils lets you watch and drive the Claude Code / Codex sessions of this machine from your phone. Its
 # agents run HERE, as you, with your files. They work on their own by default (no permission prompt at each command),
@@ -13,8 +17,9 @@
 #
 # WHAT IT DOES, as you, in your home folder:
 #   1. Downloads the weevils code, checks its signature against the release key pinned below (refused if it does not
-#      check), puts it in ~/weevils and runs its installer, ~/weevils/install.sh --agent. That adds Node.js 22 (the
-#      official build, checked against nodejs.org's SHA-256 list, in ~/.local/share/weevils/node) and Claude Code
+#      check), puts it in ~/weevils and runs its installer, ~/weevils/install.sh --agent. That adds Node.js 22 (an
+#      official build of nodejs.org, a version pinned in the installer and checked against the SHA-256 written there,
+#      in ~/.local/share/weevils/node: always on a Mac, when missing on Linux) and Claude Code
 #      (Anthropic's installer) if missing, a background service (weevilsd, on 127.0.0.1 only), a few commands in
 #      ~/.local/bin, its hooks in ~/.claude/settings.json, and a timer that installs new signed versions (opt out:
 #      --no-auto-update, or in the app's settings).
@@ -37,10 +42,13 @@
 #      with your access code (144 random bits on a new install; wrong codes wait and are capped) drives your agents, as
 #      you. To avoid it: --no-link (no link, weevils stays on this machine; reach it later through Tailscale, a private
 #      network between your own devices).
-#   4. Tells the setup page how far it is: step names only, then your weevils' address; the login link is sealed with
-#      a key only your open page holds, so the setup service never sees your access code. At the start, so the
-#      service knows a server from a computer: the system's name (uname -s), whether systemd runs it, and whether
-#      the address the service sees is one of this machine's own (yes: that address, which the service just gave it).
+#   4. Tells the setup service how far it is, for its register of installs: step names only, then your weevils'
+#      address, never your access code (with a pairing code, the page that opened it follows along, and gets the login
+#      link sealed with a key only that page holds). At the start, so the service knows a server from a computer: the
+#      system's name (uname -s), whether systemd runs it, whether the address the service sees is one of this
+#      machine's own (yes: that address, which the service just gave it), and the language of this terminal (en/fr).
+#   5. At the end, on a computer: your phone's link and its QR code in this terminal, and weevils opened in this
+#      computer's browser (http://127.0.0.1, where this computer's own browser signs in without the code).
 #   Run as root (that is how a fresh server starts it): it installs for a regular user with passwordless sudo.
 #
 # WHAT IT NEVER DOES: send your files, code, conversations or keys anywhere; open a port on your router or firewall;
@@ -54,27 +62,40 @@
 # UNDO, in one line:  ~/weevils/install.sh --uninstall --purge && rm -rf ~/weevils
 # The installer's full log stays here, in ~/weevils-install.log (without the access code: the login link is in
 # ~/.local/share/weevils/login-link, readable by the user only).
-set -euo pipefail
 
-# The whole script is one function, called on the last line: a download cut short runs nothing.
+# « | sh » runs dash on Ubuntu and bash in its POSIX mode on a Mac, and the script is bash: written whole to a file
+# of this user's alone, then run by bash, which deletes it first. A download cut short runs nothing: bash starts on
+# the last line only. (No « bash -c "$(cat <<…)" »: macOS's bash 3.2 misreads a here-document inside $( ).)
+command -v bash >/dev/null 2>&1 || { printf '  weevils · bash is missing on this machine: install it, then paste the line again.\n' >&2; exit 1; }
+_wv=$(umask 077; mktemp "${TMPDIR:-/tmp}/weevils-install.XXXXXX") || { printf '  weevils · could not write in %s\n' "${TMPDIR:-/tmp}" >&2; exit 1; }
+cat >"$_wv" <<'WEEVILS_BASH'
+set -euo pipefail
+rm -f "$0"
+
+# The whole script is one function, called on the last line.
 _weevils_get() {
   BASE=@BASE@ SID=@SID@ UI_LANG=@LANG@ MODE=@MODE@ REACH=@REACH@ REPO=@REPO@ BUNDLE=@BUNDLE@
-  PUB=@PUB@
-  # The shared copy (get.scarville.tech/install.sh): the setup id comes as the argument, and this setup's settings
-  # are read as plain values, checked one by one (nothing fetched here is run).
-  # Options after the setup id: --no-link (a computer: no web address of its own, weevils stays on this machine),
-  # --no-auto-update (never fetch a new version by itself), --no-permission-prompts (agents act without asking: the default now; on a
-  # computer as on a server).
-  local opt link=1 extra=() prompts=1 handle=''
-  [ "${1:-}" != --pairing-code ] || shift
-  for opt in "${@:2}"; do
-    case $opt in
-      --no-link) link=0 ;;
+  PUB=@PUB@ LINE=@LINE@
+  # The shared copy (get.scarville.tech/install.sh): a setup id, when one comes as an argument, and this setup's
+  # settings are read as plain values, checked one by one (nothing fetched here is run). Without one (the line with no
+  # code), the service starts a setup for this install and says so the same way.
+  # Options: --no-link (a computer: no web address of its own, weevils stays on this machine), --no-auto-update (never
+  # fetch a new version by itself), --no-permission-prompts (agents act without asking: the default now; on a
+  # computer as on a server). opts keeps them, to start this same install again (as another user, in another window).
+  local link=1 extra=() prompts=1 handle='' given='' opts=() CODELESS=0
+  while [ $# -gt 0 ]; do
+    case $1 in
+      --pairing-code) [ $# -lt 2 ] || { given=$2; shift; } ;;
+      --pairing-code=*) given=${1#--pairing-code=} ;;
+      --no-link) link=0; opts+=("$1") ;;
       # The name of the computer's stable address, https://<name>.tryweevils.scarville.tech (else one from the user's name).
-      --handle=*) handle=$(printf '%s' "${opt#--handle=}" | tr -cd 'a-zA-Z0-9-' | tr 'A-Z' 'a-z' | cut -c1-30) ;;
-      --no-auto-update) extra+=(--no-auto-update) ;;
-      --no-permission-prompts) prompts=0 ;;
+      --handle=*) handle=$(printf '%s' "${1#--handle=}" | tr -cd 'a-zA-Z0-9-' | tr 'A-Z' 'a-z' | cut -c1-30); opts+=("$1") ;;
+      --no-auto-update) extra+=(--no-auto-update); opts+=("$1") ;;
+      --no-permission-prompts) prompts=0; opts+=("$1") ;;
+      -*) ;;
+      *) [ -n "$given" ] || given=$1 ;;
     esac
+    shift
   done
   OS=$(uname -s)
   # The address the setup service sees this machine from, when it is on one of the machine's own interfaces: a
@@ -89,22 +110,32 @@ _weevils_get() {
     case " $(printf '%s\n' $addrs | sed 's,/.*,,' | tr '\n' ' ')" in *" $seen "*) printf '%s' "$seen" ;; esac
   }
   if [ -z "$SID" ]; then
-    SID=${1:-}
-    [[ $SID =~ ^[a-z2-9]{10}$ ]] || { printf '  weevils · usage: curl -fsSL %s/install.sh | bash -s -- --pairing-code <code from the setup page>\n' "$BASE" >&2; exit 1; }
-    local kv k v sd=0
+    local kv k v sd=0 here=en made=''
     # What this machine is, so the setup service picks its way in by itself (a server, or a computer with a link of
-    # its own for the phone): its system, whether systemd runs it, and own_address. Nothing else (no name, no user).
+    # its own for the phone): its system, whether systemd runs it, and own_address; for the line with no code, the
+    # language of this terminal too. Nothing else (no name, no user).
     [ ! -d /run/systemd/system ] || sd=1
-    kv=$(curl -fsS -m 30 -G --data-urlencode "os=$OS" --data-urlencode "systemd=$sd" --data-urlencode "own=$(own_address)" "$BASE/i/$SID.env") || { printf '  weevils · this setup link has expired: open the setup page again.\n' >&2; exit 1; }
+    if [ -n "$given" ]; then
+      [[ $given =~ ^[a-z2-9]{10}$ ]] || { printf '  weevils · "%s" is not a setup code. To install, paste this line alone: curl -fsSL %s | sh\n' "$given" "$LINE" >&2; exit 1; }
+      SID=$given
+      kv=$(curl -fsS -m 30 -G --data-urlencode "os=$OS" --data-urlencode "systemd=$sd" --data-urlencode "own=$(own_address)" "$BASE/i/$SID.env") || { printf '  weevils · this setup link has expired: open the setup page again.\n' >&2; exit 1; }
+    else
+      case ${LC_ALL:-${LC_MESSAGES:-${LANG:-}}} in fr*) here=fr ;; esac
+      kv=$(curl -fsS -m 30 -G --data-urlencode "os=$OS" --data-urlencode "systemd=$sd" --data-urlencode "own=$(own_address)" --data-urlencode "lang=$here" "$BASE/i/new.env") || { printf '  weevils · %s does not answer right now: paste the same line again in a minute.\n' "$LINE" >&2; exit 1; }
+    fi
     while IFS='=' read -r k v; do
       case $k in
+        sid) [[ $v =~ ^[a-z2-9]{10}$ ]] && made=$v || true ;;
+        line) [ "$v" != 1 ] || CODELESS=1 ;;
         lang) [[ $v =~ ^(en|fr)$ ]] && UI_LANG=$v || true ;;
         mode) [[ $v =~ ^[a-z]{1,8}$ ]] && MODE=$v || true ;;
         reach) [[ $v =~ ^[A-Za-z0-9.:/_-]{0,200}$ ]] && REACH=$v || true ;;
         pub) [[ $v =~ ^[A-Za-z0-9+/=]+$ ]] && [ ${#v} -ge 200 ] && [ ${#v} -le 800 ] && PUB=$v || true ;; # no {200,800}: macOS caps a repeat at 255
       esac
     done <<<"$kv"
-    [ -n "$MODE" ] && [ -n "$PUB" ] || { printf '  weevils · this setup link has expired: open the setup page again.\n' >&2; exit 1; }
+    [ -n "$SID" ] || SID=$made
+    # A setup from a page has that page's key; a setup of the line with no code has none (nobody's page follows it).
+    [ -n "$SID" ] && [ -n "$MODE" ] && { [ -n "$PUB" ] || [ "$CODELESS" = 1 ]; } || { printf '  weevils · this setup link has expired: open the setup page again.\n' >&2; exit 1; }
   fi
   # A Mac is never a server (Caddy and --domain are Linux only): a server's settings, from a setup decided before the
   # machine said what it is, take a computer's way instead, with a link of its own for the phone.
@@ -285,7 +316,7 @@ _weevils_get() {
     # This same script again, as that user: the copy already running (written out from memory, never fetched again).
     local self a q=''
     self=$(mktemp /tmp/weevils-get.XXXXXX)
-    for a in "$SID" "${@:2}"; do q="$q $(printf '%q' "$a")"; done
+    for a in --pairing-code "$SID" ${opts[@]+"${opts[@]}"}; do q="$q $(printf '%q' "$a")"; done
     { echo 'set -euo pipefail'; declare -f _weevils_get; echo "_weevils_get$q"; } >"$self"
     chmod 644 "$self"
     exec runuser -l "$user" -c "bash $self"
@@ -343,7 +374,7 @@ _weevils_get() {
     if [ "$need_brew$need_dev" != 00 ]; then
       if ! sudo -n true 2>/dev/null && { [ -n "${CLAUDECODE:-}${CODEX_SANDBOX:-}${CODEX_THREAD_ID:-}" ] || ! { : </dev/tty; } 2>/dev/null; }; then
         local why="Apple's developer tools"; [ "$need_brew" = 0 ] || why=Homebrew
-        open_terminal "$why" "${@:2}" && exit 0
+        open_terminal "$why" ${opts[@]+"${opts[@]}"} && exit 0
       fi
       if ! sudo -n true 2>/dev/null && [ -z "${CLAUDECODE:-}${CODEX_SANDBOX:-}${CODEX_THREAD_ID:-}" ] && { : </dev/tty; } 2>/dev/null; then
         if [ "$need_brew" = 1 ]; then say "Homebrew is missing. Its installer needs your Mac password once (nothing shows while you type):"
@@ -409,7 +440,10 @@ _weevils_get() {
   # ------------------------------------------------------------ 3. the install, its step names reported
   run_install() {
     : >"$log"
-    if [ "$UI_LANG" = fr ]; then say "j'installe weevils : quelques minutes, la page suit. Tout est noté dans ~/weevils-install.log." # i18n-ignore
+    if [ "$CODELESS" = 1 ]; then
+      if [ "$UI_LANG" = fr ]; then say "j'installe weevils : quelques minutes. Tout est noté dans ~/weevils-install.log." # i18n-ignore
+      else say "installing weevils: a few minutes. Everything is written to ~/weevils-install.log."; fi
+    elif [ "$UI_LANG" = fr ]; then say "j'installe weevils : quelques minutes, la page suit. Tout est noté dans ~/weevils-install.log." # i18n-ignore
     else say "installing weevils: a few minutes, the page follows along. Everything is written to ~/weevils-install.log."; fi
     # The installer never asks anything; neither does git when the repository is not readable from here. Its own
     # address for the phone (--no-link there) is this script's to set up, below, with the page's handle and fallback.
@@ -593,6 +627,34 @@ EOF
   fi
 
   # ------------------------------------------------------------ 5. done: the address, sealed for the page
+  # The phone's QR code in this terminal: qrencode when it is there, else the setup page's own generator
+  # (get/qrcode.js, in the code just installed) run by weevils' node. Black on white whatever the terminal's colours
+  # (a phone's camera reads dark modules on light), two lines of modules per line of text.
+  qr_here() {
+    local n
+    if command -v qrencode >/dev/null 2>&1; then qrencode -t ANSIUTF8 -m 2 "$1" | sed 's/^/  /' || true; return 0; fi
+    n=$(wv_node) && [ -f "$dir/get/qrcode.js" ] || return 0
+    # Read as a plain script (the repository's package.json makes its .js files ES modules, where it exports nothing).
+    WV_LINK=$1 "$n" -e 'const q = new Function(require("node:fs").readFileSync(process.argv[1], "utf8") + "\nreturn qrcode")()(0, "L")
+      q.addData(process.env.WV_LINK); q.make()
+      const n = q.getModuleCount(), m = 2, dark = (r, c) => r >= 0 && c >= 0 && r < n && c < n && q.isDark(r, c)
+      let out = ""
+      for (let r = -m; r < n + m; r += 2) {
+        let line = ""
+        for (let c = -m; c < n + m; c++) { const t = dark(r, c), b = dark(r + 1, c); line += t && b ? "\u2588" : t ? "\u2580" : b ? "\u2584" : " " }
+        out += "  \x1b[30;107m" + line + "\x1b[0m\n"
+      }
+      process.stdout.write(out + "\n")' "$dir/get/qrcode.js" 2>/dev/null || true
+  }
+  # weevils in this computer's browser, at http://127.0.0.1: a browser of this same user signs in there without the
+  # code (server/index.ts, localClaim). Not over SSH, nor without a screen (a server, a Linux with no desktop).
+  open_here() {
+    local u="http://127.0.0.1:$1/"
+    [ -n "$1" ] && [ -z "${SSH_CONNECTION:-}${SSH_TTY:-}" ] || return 1
+    if [ "$OS" = Darwin ]; then open "$u" >/dev/null 2>&1
+    elif [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] && command -v xdg-open >/dev/null 2>&1; then (xdg-open "$u" >/dev/null 2>&1 &)
+    else return 1; fi
+  }
   # RSA-OAEP with SHA-256, what the page's key opens (WebCrypto), as base64 on one line. The link goes in on stdin,
   # never as an argument. Two ways to the same result: openssl, and Node (the installer made sure it is there).
   seal_openssl() {
@@ -603,25 +665,34 @@ EOF
     rm -f "$key"
     printf '%s' "$out"
   }
+  # weevils' own node (service.conf: on a Mac, its pinned build, kept out of the PATH), else the PATH's.
+  wv_node() {
+    local n
+    n=$( [ -f "$HOME/.config/weevils/service.conf" ] && . "$HOME/.config/weevils/service.conf" 2>/dev/null; printf '%s' "${WEEVILS_NODE:-}") || n=''
+    [ -n "$n" ] && [ -x "$n" ] || n=$(command -v node 2>/dev/null) || return 1
+    printf '%s' "$n"
+  }
   seal_node() {
-    WV_PUB=$PUB node -e 'const c = require("node:crypto")
+    local n; n=$(wv_node) || return 0
+    WV_PUB=$PUB "$n" -e 'const c = require("node:crypto")
       const key = c.createPublicKey({ key: Buffer.from(process.env.WV_PUB, "base64"), format: "der", type: "spki" })
       const link = require("node:fs").readFileSync(0)
       process.stdout.write(c.publicEncrypt({ key, padding: c.constants.RSA_PKCS1_OAEP_PADDING, oaepHash: "sha256" }, link).toString("base64"))' 2>/dev/null || true
   }
-  local url link mode ready enc='' how order='openssl node' cur
+  local url link mode ready enc='' how order='openssl node' cur=''
   # The login link is in a file of the user's alone (the installer's log never holds the access code).
   url=$(sum url) mode=$(sum mode) ready=$(sum ready)
   link=$(cat "$(sum link_file)" 2>/dev/null || true)
   # The key of the page following this setup now: another page may have taken it over (« continue on this one »,
   # after the first one was closed). Public; the one this script came with when the service doesn't answer.
-  cur=$(curl -fsS -m 10 "$BASE/k/$SID" 2>/dev/null || true)
+  [ "$CODELESS" = 1 ] || cur=$(curl -fsS -m 10 "$BASE/k/$SID" 2>/dev/null || true)
   if [ "${#cur}" -ge 200 ] && [ -z "$(printf '%s' "$cur" | tr -d 'A-Za-z0-9+/=')" ]; then PUB=$cur; fi
   # The second is tried when the first is missing, fails or gives nothing. A Mac starts with Node: the openssl that
   # macOS ships is LibreSSL, which may not know these options. Neither works: the install still ends, the link is
   # shown here (a way that stops before reading the link breaks the pipe: that is not an error either).
   [ "$OS" != Darwin ] || order='node openssl'
-  for how in $order; do
+  # Nothing to seal for the line with no code: no page waits for the link.
+  [ -z "$PUB" ] || for how in $order; do
     [ "${#enc}" -ge 100 ] || enc=$(printf '%s' "$link" | "seal_$how") || true
   done
   [ "${#enc}" -ge 100 ] || enc=''
@@ -636,8 +707,26 @@ EOF
   report --data-urlencode event=done --data-urlencode "url=$url" --data-urlencode "mode=$mode" \
     --data-urlencode "ready=$ready" --data-urlencode "sealed=$enc" --data-urlencode "version=$version"
   echo
+  if [ "$CODELESS" = 1 ]; then
+    # The line with no code: nobody's page follows this install. The phone's link and its QR code are here, and
+    # weevils opens in this computer's browser, where weevboss welcomes the person (and offers the phone again).
+    if [ "$mode" = local ]; then
+      # --no-link (or no way out to the relay): weevils works on this computer. The phone comes later, privately.
+      if [ "$UI_LANG" = fr ]; then say "weevils est installé ✓ Ouvre ce lien sur cet ordinateur (il te connecte, garde-le pour toi) :" # i18n-ignore
+      else say "weevils is installed ✓ Open this link on this computer (it logs you in, keep it to yourself):"; fi
+      printf '\n  %s\n\n' "$link"
+    else
+      if [ "$UI_LANG" = fr ]; then say "weevils est installé ✓ Sur ton téléphone, scanne ce QR code ou ouvre ce lien (il te connecte : garde-le pour toi, comme un mot de passe) :" # i18n-ignore
+      else say "weevils is installed ✓ On your phone, scan this QR code or open this link (it logs you in: keep it to yourself, like a password):"; fi
+      printf '\n  %s\n\n' "$link"
+      qr_here "$link"
+    fi
+    if [ "$MODE" = pc ] && open_here "$(sum port)"; then
+      if [ "$UI_LANG" = fr ]; then say "weevils vient de s'ouvrir dans le navigateur de cet ordinateur : weevboss t'y attend." # i18n-ignore
+      else say "weevils just opened in this computer's browser: weevboss is waiting for you there."; fi
+    fi
   # The end: one clear sentence, back to the page (it shows the QR code for the phone), the link as well.
-  if [ -n "$enc" ]; then
+  elif [ -n "$enc" ]; then
     if [ "$UI_LANG" = fr ]; then say "C'est bon ✓ Retourne sur la page weevils : ton téléphone s'y connecte en un geste." # i18n-ignore
     else say "All set ✓ Head back to the weevils page: your phone connects from there in one tap."; fi
   else
@@ -657,3 +746,5 @@ EOF
   fi
 }
 _weevils_get "$@"
+WEEVILS_BASH
+exec bash "$_wv" "$@"

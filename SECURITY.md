@@ -56,16 +56,24 @@ their SHA-256, and a revoked key stops working at once. The e-mail bridge is dep
 
 ## What the install does
 
-The command from the setup page is `curl -fsSL https://get.scarville.tech/install.sh | bash -s -- --pairing-code <setup id>`. Every
-visitor gets the same script, with its SHA-256 at `/install.sh.sha256`. It begins with a plain list of what it does.
+The command from the setup page, on a Mac or a Linux computer, is `curl -fsSL https://tryweevils.scarville.tech | sh`
+(nothing after it). Every visitor gets the same script, also at `https://get.scarville.tech/install.sh`, with its
+SHA-256 at `/install.sh.sha256`. It begins with a plain list of what it does. The setup service starts a setup for each
+run, for its register of installs: the script tells it the system's name, whether systemd runs it, whether the address
+the service sees is one of the machine's own, and the terminal's language (en/fr); then the installer's step names and,
+at the end, the weevils' address, never the access code. The link with the code, and its QR code for the phone, end in
+the terminal, and weevils opens in the computer's browser at `http://127.0.0.1` (where a browser of the same user signs
+in without the code). A server, Windows (`powershell … | iex`) and `npx weevils <setup id>` still get a line with a
+setup code, so that the page that gave it follows the install: that page alone can open the link the install sends it.
 In short, as you and in your home folder:
 
 1. It downloads the weevils code (`/weevils.bundle`, a git bundle) and **checks its signature** against the release
    key pinned in the script (`ssh-keygen -Y verify`, namespace `weevils-release`). Where OpenSSH is older than 8.1,
    it checks the published SHA-256 instead. A bundle that doesn't check is refused, and nothing gets installed.
 2. It runs `~/weevils/install.sh --agent`. That adds whatever is missing:
-   - Node.js 22: the official build, checked against nodejs.org's `SHASUMS256.txt`, in
-     `~/.local/share/weevils/node`.
+   - Node.js 22: an official build of nodejs.org, a version pinned in `install.sh` with the SHA-256 of each file
+     (from that release's `SHASUMS256.txt`), in `~/.local/share/weevils/node`. Always on a Mac (weevils runs on it,
+     out of your shells' PATH if you have a node of your own); on Linux when no node 22.18 or newer is there.
    - Claude Code, through Anthropic's own installer.
    - the `weevilsd` service, listening on `127.0.0.1` only.
    - a few commands in `~/.local/bin`, weevils' hooks in `~/.claude/settings.json`, and an update timer. The
@@ -77,7 +85,7 @@ In short, as you and in your home folder:
    `~/.local/share/weevils/sys`, never installed system-wide. On other distributions, or if that fails, the script
    prints the exact command (for example `sudo dnf install -y tmux jq`), asks your password for that command only,
    then drops it (`sudo -k`). If nothing is missing, no password is asked. On a Mac, root is needed only for
-   Homebrew's own installer, when Homebrew is missing.
+   Homebrew's own installer, when Homebrew is missing (for tmux and jq: Node.js never comes from Homebrew).
 4. When run as root (that is how a fresh server starts it), it creates a regular user with passwordless sudo and
    installs as that user, so agents there can install and configure things (asking you first, unless you turned the
    prompts off). On such a server, the HTTPS site (Caddy) opens ports 80 and 443 in ufw when ufw is active.

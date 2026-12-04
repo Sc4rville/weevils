@@ -40,6 +40,9 @@ export function config(env = process.env) {
     port: Number(env.GET_PORT || 4182),
     host: env.GET_HOST || '127.0.0.1',
     base: (env.GET_BASE || 'https://get.scarville.tech').replace(/\/$/, ''),
+    /** The address in the line with no code, `curl -fsSL <lineBase> | sh`: the share link's, which says weevils (the
+     * same service answers there); a test service's own address. */
+    lineBase: (env.GET_LINE_BASE || (!env.GET_BASE || env.GET_BASE.replace(/\/$/, '') === 'https://get.scarville.tech' ? 'https://tryweevils.scarville.tech' : env.GET_BASE)).replace(/\/$/, ''),
     /** Until the public launch: every page and API call needs this key once (?k=…, then a cookie). */
     previewKey: env.GET_PREVIEW_KEY || '',
     /** Where get keeps its anonymous stats (<data>/stats, one file a day, kept 90 days). */
@@ -729,13 +732,19 @@ export function createServer(cfg = config(), deps = {}) {
 
   const script = (j) => {
     const vals = {
-      BASE: cfg.base, SID: j.sid, LANG: j.lang, MODE: j.mode, REACH: j.reach, REPO: cfg.repo, BUNDLE: cfg.bundle ? '1' : '0', PUB: j.pub, TITLES: titleList, RELEASEKEY: releaseKey,
+      BASE: cfg.base, SID: j.sid, LANG: j.lang, MODE: j.mode, REACH: j.reach, REPO: cfg.repo, BUNDLE: cfg.bundle ? '1' : '0', PUB: j.pub, TITLES: titleList, RELEASEKEY: releaseKey, LINE: cfg.lineBase,
     }
     return bootstrap.replace(/@([A-Z]+)@/g, (m, k) => (k in vals ? sq(vals[k]) : m)).replaceAll('https://get.scarville.tech', cfg.base)
   }
   // The same script for everyone (a computer's command): readable at a stable address, with its checksum. The setup
   // id comes as its argument; its settings are read from /i/<sid>.env as plain values.
   const shared = script({ sid: '', lang: '', mode: '', reach: '', pub: '' })
+  /** A setup's settings for the shared script (/i/<sid>.env, /i/new.env), as key=value lines it checks one by one: sid
+   * (a setup this service started for the line with no code) and line=1 (no page's key: nothing to seal). */
+  const envOf = (j) => {
+    const clean = (v) => String(v ?? '').replace(/[\r\n=]/g, '')
+    return `${j.line ? `sid=${j.sid}\nline=1\n` : ''}lang=${clean(j.lang)}\nmode=${clean(j.mode)}\nreach=${clean(j.reach)}\npub=${String(j.pub).replace(/[\r\n]/g, '')}\n`
+  }
   const sharedSum = crypto.createHash('sha256').update(shared).digest('hex')
 
   // A computer's command: bash on Linux, a Mac or inside WSL; PowerShell on Windows (any of its terminals: cmd and Git
@@ -749,7 +758,12 @@ export function createServer(cfg = config(), deps = {}) {
   // published (NPX_PUBLISHED). `opera`: the same in two lines, for browsers that empty a copied « download and run »
   // line (Opera's Paste Protect blocks every such shape, by button and by hand). A test service names itself.
   const pairing = (sid) => `--pairing-code ${sid}`
+  // The line with no code (2026-12-04), the same on a Mac and on Linux, like Claude Code's or Ollama's: the setup
+  // starts when it runs (/i/new.env) and ends in its own terminal (the phone's link, its QR code, weevils opened in the
+  // browser). The page shows it first on a Mac and on Linux; the lines with a code stay for what follows a setup page.
+  const line = () => ({ line: `curl -fsSL ${cfg.lineBase} | sh`, lineOpera: [`curl -fsSL ${cfg.lineBase} -o ~/weevils-setup.sh`, 'sh ~/weevils-setup.sh'] })
   const commands = (j) => ({
+    ...line(),
     command: `curl -fsSL ${cfg.base}/install.sh | bash -s -- ${pairing(j.sid)}`,
     opera: [`curl -fsSL ${cfg.base}/install.sh -o ~/weevils-setup.sh`, `bash ~/weevils-setup.sh ${pairing(j.sid)}`],
     ...((cfg.npx ?? NPX_PUBLISHED) && { npx: `${cfg.base === 'https://get.scarville.tech' ? '' : `WEEVILS_SITE=${cfg.base} `}npx weevils ${j.sid}` }),
@@ -937,11 +951,29 @@ export function createServer(cfg = config(), deps = {}) {
         }
         return send(res, 200, script(j), 'text/x-shellscript; charset=utf-8')
       }
+      // The line with no code: its setup starts here, for the register of installs and the install's own reports. Nobody's
+      // page follows it (no key: the link is never sealed, it ends in the install's own terminal). A server says so
+      // the way a server's pasted command does (isServer): its name is then the address it asks from.
+      if (url.pathname === '/i/new.env' && req.method === 'GET') {
+        if (!limit.ok(`i:${ip}`, 60, 3600_000) || !limit.ok(`new:${ip}`, 12, 3600_000)) return send(res, 429, 'slow_down\n', 'text/plain; charset=utf-8')
+        const server = isServer(cfg, ip, url.searchParams, false)
+        const j = store.create(server ? 'ssh' : 'pc', url.searchParams.get('lang') === 'fr' ? 'fr' : 'en', '', {})
+        if (!j) return send(res, 503, 'busy\n', 'text/plain; charset=utf-8')
+        Object.assign(j, { line: true, state: 'running', step: 'created', steps: ['created'], scriptFetches: 1, bv: BOOTSTRAP_V })
+        if (server) Object.assign(j, { reach: cfg.targetUrls[ip] || sslip(ip), mode: cfg.targetUrls[ip] ? 'url' : 'vps', server: { ip, name: ip } })
+        stats.step('started', j.kind)
+        return send(res, 200, envOf(j), 'text/plain; charset=utf-8')
+      }
       // The address an install asks from, as seen here: it checks whether that address is on one of its machine's own
       // interfaces (a server's is; a computer at home asks through its box) and sends only that answer (?own).
       if (url.pathname === '/ip' && req.method === 'GET') {
         if (!limit.ok(`ip:${ip}`, 60, 3600_000)) return fail(res, 429, 'slow_down')
         return send(res, 200, ip, 'text/plain; charset=utf-8')
+      }
+      // The line with no code is `curl -fsSL https://tryweevils.scarville.tech | sh`: curl and wget asking for the page
+      // get the install script (a browser, the landing). /install, the same script for anyone.
+      if (req.method === 'GET' && (url.pathname === '/install' || (url.pathname === '/' && /^(curl|wget)\//i.test(String(req.headers['user-agent'] || ''))))) {
+        return send(res, 200, shared, 'text/x-shellscript; charset=utf-8')
       }
       if ((url.pathname === '/install.sh' || url.pathname === '/install.sh.sha256') && req.method === 'GET') {
         return url.pathname === '/install.sh' ? send(res, 200, shared, 'text/x-shellscript; charset=utf-8') : send(res, 200, `${sharedSum}  install.sh\n`, 'text/plain; charset=utf-8')
@@ -973,9 +1005,7 @@ export function createServer(cfg = config(), deps = {}) {
           j.reach = sslip(ip)
           j.server.ip ||= ip
         }
-        const clean = (v) => String(v ?? '').replace(/[\r\n=]/g, '')
-        // link: the person's pick on the page for a computer, « anywhere » (1) or « only here » (0, also with no pick).
-        return send(res, 200, `lang=${clean(j.lang)}\nmode=${clean(j.mode)}\nreach=${clean(j.reach)}\npub=${String(j.pub).replace(/[\r\n]/g, '')}\n`, 'text/plain; charset=utf-8')
+        return send(res, 200, envOf(j), 'text/plain; charset=utf-8')
       }
       // Windows: the PowerShell step before the same install, in WSL. A failed one can be pasted again.
       m = /^\/w\/([a-z2-9]{10})$/.exec(url.pathname)
@@ -1131,8 +1161,9 @@ export function createServer(cfg = config(), deps = {}) {
         const steps = fs.readFileSync(path.join(HERE, 'index.html'), 'utf8')
         let html = buildFlow(steps) ? fs.readFileSync(path.join(HERE, 'landing.html'), 'utf8') : steps
         // The code's link once the public repository is open; « N people already run weevils » with GET_PUBLIC_COUNT=1.
-        const attrs = (codeOpen() ? ` data-code="${cfg.codeUrl}"` : '') + (cfg.publicCount ? ` data-count="${stats.installs()}"` : '')
-        if (attrs) html = html.replace('<html lang="en">', `<html lang="en"${attrs}>`)
+        // The line with no code too, which the install step shows at once (data-line).
+        const attrs = (codeOpen() ? ` data-code="${cfg.codeUrl}"` : '') + (cfg.publicCount ? ` data-count="${stats.installs()}"` : '') + ` data-line="${line().line}"`
+        html = html.replace('<html lang="en">', `<html lang="en"${attrs}>`)
         return send(res, 200, html, PAGE_TYPES['.html'])
       }
       fail(res, 404, 'not_found')

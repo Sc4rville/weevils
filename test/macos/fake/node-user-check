@@ -1,0 +1,28 @@
+#!/bin/bash
+# run.sh's scenario node: install.sh's node_user as it is, under bash 3.2 and the BSD rules of the fake Mac, on a build
+# laid out like nodejs.org's darwin one, served from a folder (WEEVILS_NODE_DIST). The build is a stand-in (nodejs.org's
+# can't run here): a script that runs the container's node and answers -v with the pin. The table of pinned sums
+# (node_sum) answers the stand-in's own SHA-256 (real), or the one given.
+#   node-user-check real|<sha256> [--private]
+sum=$1; shift
+pin=$(sed -n 's/^NODE_PIN=//p' ~/weevils/install.sh)
+[ -n "$pin" ] || { echo "node-user-check: no NODE_PIN in ~/weevils/install.sh" >&2; exit 2; }
+d=$(mktemp -d)
+top=$d/build/node-$pin
+mkdir -p "$top/bin" "$d/$pin" || exit 2
+printf '#!/bin/bash\ncase "${1:-}" in -v | --version) echo %s ;; *) exec /opt/cellar/node/bin/node "$@" ;; esac\n' "$pin" >"$top/bin/node"
+chmod 755 "$top/bin/node"
+# npm and npx as nodejs.org lays them out: links to their scripts, which find node through the PATH (env node).
+for b in npm npx; do ln -s "$(readlink /opt/cellar/node/bin/$b)" "$top/bin/$b" || exit 2; done
+arch=$(uname -m); [ "$arch" = x86_64 ] && arch=x64
+file=$d/$pin/node-$pin-darwin-$arch.tar.gz
+tar -czf "$file" -C "$d/build" "node-$pin" || exit 2
+[ "$sum" != real ] || sum=$(shasum -a 256 "$file" | cut -d' ' -f1)
+{ grep '^sha256_of() {' ~/weevils/install.sh; sed -n '/^node_ok() {/,/^}/p;/^node_user() {/,/^}/p' ~/weevils/install.sh; } >"$d/fns"
+. "$d/fns"
+NODE_PIN=$pin
+# (node_user has its own want: the sum is read from a name of this script only.)
+node_sum() { echo "$sum"; }
+warn() { echo "warn: $*" >&2; }
+export WEEVILS_NODE_DIST=file://$d
+node_user "$@"

@@ -301,6 +301,40 @@ describe('what holds across a restart and at the hello', () => {
     expect(confirm).toHaveBeenCalledTimes(1)
   })
 
+  // The onboarding (server/onboarding.ts) goes on while Claude is checked, and its last line (« You're set ») waits for
+  // Claude's answer: never on Claude Code's word alone; refused, the sign-in comes back and the end does not come.
+  it('the onboarding while Claude is checked: its end only once Claude answered; refused, no end and the sign-in again', async () => {
+    const NONE = async () => ({ claude: 0, codex: 0, total: 0, oldest: 0, sinceCount: 0 })
+    trace('sk-ant-oat01-slow')
+    status = SIGNED_IN
+    let answer: (c: Confirmation) => void = () => {}
+    confirm.mockImplementationOnce(() => new Promise<Confirmation>((r) => (answer = r)))
+    const s = make({ helloWait: 30, devices: () => 2, convStats: NONE })
+    await s.welcome(mac)
+    expect(said(s)).toContain('checking that Claude answers me')
+    await later(s)
+    expect(said(s)).not.toMatch(/You’re set/)
+    answer(ANSWERED)
+    await vi.waitFor(() => expect(said(s)).toMatch(/You’re set/))
+    const lines = inner(s).p.log.map((m) => m.text)
+    expect(lines.findIndex((t) => t.includes('**Claude is connected**'))).toBeLessThan(lines.findIndex((t) => t.includes('You’re set')))
+    // The same, refused: no « connected », no end, the sign-in link.
+    fs.rmSync(path.join(DATA_DIR, 'setup.json'), { force: true })
+    setClaudeStatusCall(async () => (status === 'hang' ? new Promise(() => {}) : status))
+    trace('sk-ant-oat01-dead')
+    let refuse: (c: Confirmation) => void = () => {}
+    confirm.mockImplementationOnce(() => new Promise<Confirmation>((r) => (refuse = r)))
+    const r = make({ helloWait: 30, devices: () => 2, convStats: NONE })
+    await r.welcome(mac)
+    expect(said(r)).toContain('checking that Claude answers me')
+    refuse(EXPIRED)
+    await vi.waitFor(() => expect(said(r)).toContain('Claude’s sign-in didn’t go through'))
+    await later(r)
+    expect(said(r)).not.toMatch(CONNECTED)
+    expect(said(r)).not.toMatch(/You’re set/)
+    await vi.waitFor(() => expect(r.messages().map((m) => m.text).join('\n')).toContain('oauth/authorize'))
+  })
+
   it('while the hello waits on its first turn, the 5-s watch starts no second one and says nothing before the hello', async () => {
     trace('sk-ant-oat01-live')
     status = SIGNED_IN
@@ -315,7 +349,7 @@ describe('what holds across a restart and at the hello', () => {
     answer(ANSWERED)
     await hello
     expect(said(s).match(CONNECTED)).toHaveLength(1)
-    expect(said(s)).toMatch(/\*\*Step 1 of 3: Claude\*\* ✓ already connected/)
+    expect(said(s)).toMatch(/\*\*Step 1 of \d: Claude\*\* ✓ already connected/)
     await later(s)
     expect(confirm).toHaveBeenCalledTimes(1)
   })
@@ -326,6 +360,6 @@ describe('what holds across a restart and at the hello', () => {
     const s = make()
     await s.welcome(mac)
     expect(confirm).toHaveBeenCalledTimes(1)
-    expect(said(s)).toMatch(/\*\*Step 1 of 3: Claude\*\* ✓ already connected, it just answered me\./)
+    expect(said(s)).toMatch(/\*\*Step 1 of \d: Claude\*\* ✓ already connected, it just answered me\./)
   })
 })

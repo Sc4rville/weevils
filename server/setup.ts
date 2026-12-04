@@ -59,12 +59,11 @@ import { recoveryCode, readKey } from './weevbook/vault.ts'
 import { vaultMain } from './weevbook/vault-cli.ts'
 import { githubRepo } from './weevbook/vault.ts'
 import { VAULT_REPO, withoutVault } from './weevbook/vault-github.ts'
-import { discoveryHint, isTry, mayOffer, nextStep, PASS, passOver, stepDone, STEPS, tryBrief, WANTS, type JourneyFacts, type Step, type Want } from './journey.ts'
-import { conversationStats, monthName, repoCounts, repoHealth, sinceChoice, tidyBrief, type ConversationStats, type RepoHealth } from './welcome-pass.ts'
-import J from './i18n/journey.ts'
+import { firstTry, isTry, planSteps, stepDone, stepNumber, tryBrief, type Facts, type Plan, type Step } from './onboarding.ts'
+import { conversationStats, monthName, sinceChoice, type ConversationStats } from './welcome-pass.ts'
+import J from './i18n/onboarding.ts'
 import { openaiKey } from './transcribe.ts'
 import { maskPasteCode, pasteLines } from '../shared/paste-line.ts'
-import { dayKey } from './user-time.ts'
 
 const FILE = path.join(DATA_DIR, 'setup.json')
 const LAB_ON = !!process.env.WEEVILS_LAB_DIR?.trim()
@@ -155,9 +154,6 @@ export interface SetupDeps {
   /** Confie un travail à weevboss : « text » s'affiche dans son fil comme venant de l'utilisateur, « brief » (la marche
    * à suivre exacte) l'accompagne dans le bloc ⟦weevils …⟧, jamais affiché. */
   handoff: (text: string, brief: string) => Promise<unknown>
-  /** The person has seen weevils work: a request of theirs is done, or weevboss answered one for real (the server offer
-   *  waits for it; absent: never). */
-  worked?: () => boolean
   /** Ce que weevils retient de l'utilisateur (server/memory.ts) : null sur une machine secondaire. */
   memory?: () => Memory | null
   /** La conversation de weevboss où ira le prochain message (id de sa session Claude), null quand ce message en ouvrira
@@ -172,9 +168,6 @@ export interface SetupDeps {
   join?: Join
   /** sshd answers here (tests replace the probe). */
   sshd?: () => Promise<boolean>
-  /** weevboss's whole thread (its model's replies too): when the last message came, and whether it is at work. The
-   * journey offers its next step only once it has been quiet for a while (server/journey.ts mayOffer). */
-  thread?: () => { lastAt: number; working: boolean; lastUserAt?: number }
   /** « Ask me first » (the first run's link, /#do=ask): every machine's agents ask before acting from now on, as Your
    *  factory's choice does. False when this machine cannot work without asking anyway (root). Main machine only. */
   askFirst?: () => boolean
@@ -182,8 +175,6 @@ export interface SetupDeps {
   confirmClaude?: () => Promise<Confirmation>
   /** How long the hello waits for that first turn before saying it is checking (20 s; the tests shorten it). */
   helloWait?: number
-  /** This machine's projects, each its main folder (the welcome's step 3: on GitHub, work saved). */
-  repos?: () => { name: string; dir: string }[]
   /** The tests: the conversations counted without the disk. */
   convStats?: () => Promise<ConversationStats>
   /** The person's answer to step 2, written and read (weevbook/consent.ts); the tests keep it in memory. */
@@ -195,6 +186,8 @@ export interface SetupDeps {
   machineCall?: <T>(id: string, path: string, body: unknown, timeout: number) => Promise<T>
   /** Asks a provider whether it accepts a key (server/key-sources.ts; tests replace it). */
   checkKey?: typeof checkKey
+  /** Makes the vault on the person's GitHub (`weevils weevbook vault setup`); tests replace it. Its exit code. */
+  vaultSetup?: (log: (line: string) => void) => Promise<number>
 }
 
 interface Persisted {
@@ -221,10 +214,8 @@ interface Persisted {
   joining?: { at: number; id?: string }
   /** The user's messages that were a sign-in code: never passed on to the model. */
   hidden?: string[]
-  /** The onboarding journey (server/journey.ts): devices signed in at the hello, when weevils offered a step by itself,
-   * the step offered last (passed by or not), how many were passed by in a row, the turns of a day that carried a
-   * discovery for weevboss. */
-  journey?: { devices0: number; offers: number[]; pending?: Step; ignored: number; hinted?: { day: string; n: number } }
+  /** The onboarding (server/onboarding.ts): its steps, decided at the hello, the lines said, when it ended. */
+  onboard?: Plan
   /** Claude's sign-in started on another machine from here, by machine: the code pasted next goes there (server/machine-claude.ts). */
   remoteLogins?: Waiting
 }
@@ -274,6 +265,8 @@ export function staleSignIns<T extends { role: string; text: string }>(log: T[],
 }
 
 let ghCache: { at: number; v: { installed: boolean; logged: boolean; login?: string } } | null = null
+/** GitHub's sign-in asked of gh again on its next check (tests: one test's sign-in is not the next one's). */
+export const forgetGithub = () => void (ghCache = null)
 async function github(force = false) {
   if (!force && ghCache && Date.now() - ghCache.at < 60_000) return ghCache.v
   const gh = which('gh')
@@ -746,7 +739,7 @@ export class Setup {
     this.p = (() => {
       try {
         const raw = JSON.parse(fs.readFileSync(FILE, 'utf8')) as Partial<Persisted>
-        return { log: (raw.log ?? []).filter((m) => !m.id.startsWith('demo-')), marks: raw.marks ?? {}, bossSeenAt: raw.bossSeenAt ?? 0, device: raw.device, welcomed: raw.welcomed, claudeLogged: raw.claudeLogged, codexWaiting: raw.codexWaiting, githubLogged: raw.githubLogged, pending: raw.pending, memorySeen: raw.memorySeen, firstRun: raw.firstRun, joining: raw.joining, hidden: raw.hidden, guestTurns: raw.guestTurns, journey: raw.journey, remoteLogins: raw.remoteLogins }
+        return { log: (raw.log ?? []).filter((m) => !m.id.startsWith('demo-')), marks: raw.marks ?? {}, bossSeenAt: raw.bossSeenAt ?? 0, device: raw.device, welcomed: raw.welcomed, claudeLogged: raw.claudeLogged, codexWaiting: raw.codexWaiting, githubLogged: raw.githubLogged, pending: raw.pending, memorySeen: raw.memorySeen, firstRun: raw.firstRun, joining: raw.joining, hidden: raw.hidden, guestTurns: raw.guestTurns, onboard: raw.onboard, remoteLogins: raw.remoteLogins }
       } catch {
         return { log: [], marks: {}, bossSeenAt: 0 }
       }
@@ -993,19 +986,28 @@ export class Setup {
       // follows on its own: the same sign-in, askClaude below).
       const link = !ready && tool === 'claude' && s.claude.installed ? await Promise.race([this.startClaudeLogin().catch(() => ''), sleep(8000).then(() => '')]) : ''
       if (link) this.linkSaid = link
-      // What the pass offers to put in order (server/welcome-pass.ts): counted in a few seconds at most.
+      // The steps of this install (server/onboarding.ts): a phone already signed in, conversations already kept (a vault,
+      // a hub) or none at all are not asked. Counted in a few seconds at most; not counted in time, the step counts again.
       const convs = await Promise.race([this.convStats().catch(() => undefined), sleep(4000).then(() => undefined)])
-      const [first, ...rest] = greeting(s, this.providers(), link, !ready && tool === 'claude' && !!guestDir(), !!checking, convs)
+      const devices = this.deps.devices()
+      const push = this.deps.push()
+      const plan: Plan = {
+        at: Date.now(),
+        steps: planSteps({ mobile: device.mobile, devices, push, pushable: s.https, kept: !!this.consented(), convs: convs ? convs.total : 1 }),
+        devices0: devices,
+        push0: push,
+        pushable: s.https,
+        mobile: device.mobile,
+        said: { claude: Date.now() },
+      }
+      this.p.onboard = plan
+      const [first, ...rest] = greeting(s, this.providers(), plan, link, !ready && tool === 'claude' && !!guestDir(), !!checking)
       mid = this.say(first)
       for (const line of rest) this.say(line)
       this.p.firstRun = { at: Date.now(), turns: 0 }
-      this.p.journey = { devices0: this.deps.devices(), offers: [], ignored: 0 }
-      // Ready already (and proven): the question, then how agents work. Checking: both once Claude answers (wonBrain).
-      if (ready && !checking) {
-        this.askWant()
-        this.sayAutonomy()
-      }
       if (!ready && !link) void (tool === 'codex' ? this.askCodex(s) : this.askClaude(s, false, true)).catch((e) => console.log(`[setup] ${short(e)}`))
+      // Claude in, or being checked: the next step at once.
+      await this.flowNext()
     }
     this.save()
     this.deps.bump()
@@ -1089,11 +1091,10 @@ export class Setup {
    * weevboss, quand un projet en a besoin : à ce moment-là, la personne a quelque chose à demander. */
   private async claudeReady() {
     this.cache = null
-    const gh = await github().catch(() => ({ logged: true }))
     const job = this.p.pending
-    // A new install: the first milestone, with what it opens and one example (or the request kept meanwhile), then the tour.
-    if (this.p.firstRun && !this.p.marks['won:brain']) this.wonBrain('Claude', !!job)
-    else this.say(job ? tr(M).claudeReadyJob : gh.logged ? tr(M).claudeReady : `${tr(M).claudeReady} ${tr(M).welcomeGithub}`)
+    // A new install: a real win, then its onboarding goes on (or the request kept meanwhile starts, and ends it).
+    if (this.p.firstRun && !this.p.marks['won:brain']) await this.wonBrain('Claude', !!job)
+    else this.say(job ? tr(M).claudeReadyJob : tr(M).claudeReady)
     if (job && providerReady()) {
       this.p.pending = undefined
       this.save()
@@ -1319,7 +1320,7 @@ export class Setup {
     this.cache = null
     if (r.ok) {
       console.log(`[setup] Claude Code signed in on ${id}`)
-      return this.say(`${t.remoteClaudeOk(name)}${this.tryMachine(name)}`)
+      return this.say(t.remoteClaudeOk(name))
     }
     // Saved there, but Claude gave no answer either way: never « connected », checked again (watchRemoteClaude).
     if (r.why === NO_ANSWER) {
@@ -1329,11 +1330,6 @@ export class Setup {
     }
     this.say(t.remoteClaudeFail(name, r.why || t.noAnswer))
     await this.claudeOn(id)
-  }
-
-  /** The example to try on a new machine, when its welcome held it back (Claude was not signed in there yet). */
-  private tryMachine(name: string) {
-    return this.p.firstRun && this.p.marks['won:machine'] && !this.p.marks['try:machine'] ? ` ${tr(J).wonMachine(name)}` : ''
   }
 
   /** When each machine whose sign-in waits may be asked again whether Claude answers there. */
@@ -1359,7 +1355,7 @@ export class Setup {
     const t = tr(M)
     if (a.logged) {
       this.dropRemoteLogin(id)
-      this.say(`${t.remoteClaudeOk(name)}${this.tryMachine(name)}`)
+      this.say(t.remoteClaudeOk(name))
     } else if (a.url) {
       // Refused there: that login is dead, a new sign-in started there.
       this.p.remoteLogins = { ...freshLogins(this.p.remoteLogins), [id]: Date.now() }
@@ -1498,13 +1494,15 @@ export class Setup {
     if (!process.env.WEEVILS_GH_OWNER && gh.login) writeConfig({ WEEVILS_GH_OWNER: gh.login })
     console.log(`[setup] GitHub branché (${gh.login ?? ''})`)
     const t = tr(M)
-    if (!providerReady()) return void this.say(t.githubOk(gh.login ?? ''))
-    // From the person's own link: the sync line says it all (watch() says it within seconds), then the pass goes on.
+    // From the person's own link (the onboarding's, Settings'): the sync line says it when the sync starts, else one
+    // line here; then the onboarding goes on.
     if (this.githubForSync) {
-      await this.watch()
-      await this.githubInPass()
+      if (!(await this.watchSync().catch((e) => (console.log(`[setup] sync: ${short(e)}`), false)))) this.say(t.githubOk(gh.login ?? ''))
+      await this.flowNext()
+      this.save()
       return
     }
+    if (!providerReady()) return void this.say(t.githubOk(gh.login ?? ''))
     await this.deps.handoff(t.githubDeviceDone, githubBrief(gh.login ?? '', (await this.detect(true)).vault.state))
   }
 
@@ -1569,7 +1567,6 @@ export class Setup {
 
   /** Ce qui a changé tout seul (une connexion faite dans un terminal) : dit une fois. */
   private async watch() {
-    let passNext = false
     let changed = this.watchJoin()
     changed = this.watchLinks() || changed
     changed = this.watchRemoteClaude() || changed
@@ -1588,27 +1585,30 @@ export class Setup {
       if (gh.logged) {
         this.p.githubLogged = true
         changed = true
-        // In the pass, the sync line says it (watchSync), then the pass goes on; else said here.
-        if (this.p.firstRun && !this.p.marks['pass:done']) passNext = true
-        else this.say(tr(M).githubOk(gh.login ?? ''))
+        // Conversations to keep in the onboarding: the sync line says it (watchSync); else said here.
+        if (!(this.inFlow() && this.consented())) this.say(tr(M).githubOk(gh.login ?? ''))
       }
     }
     const synced = await this.watchSync().catch((e) => (console.log(`[setup] sync: ${short(e)}`), false))
     if (synced) changed = true
-    if (passNext) await this.githubInPass()
-    else if (!synced && (await this.watchJourney().catch((e) => (console.log(`[setup] journey: ${short(e)}`), false)))) changed = true
+    // The onboarding: the phone that just signed in, notifications turned on, GitHub in: its next line.
+    if (this.inFlow()) {
+      const n = this.p.log.length
+      await this.flowNext().catch((e) => console.log(`[setup] onboarding: ${short(e)}`))
+      if (this.p.log.length !== n) changed = true
+    }
     if (changed) this.save()
   }
 
   /**
-   * The onboarding's sync (docs/spec/07-vault.md « The onboarding »), said by weevils itself, never left to a model:
-   * once Claude and GitHub are both connected, the vault is made and one line says the conversations are syncing (the
-   * app shows « 120 of 340 synced » under it); once every one is in, one line says they are the person's now, with the
-   * recovery code one tap away; then, once the person has seen weevils work and when this machine is not on day and
-   * night, the server offer, as two links (set it up now, remind you later). True when something was said.
+   * The conversations kept on the person's GitHub (docs/spec/07-vault.md « The onboarding »), said by weevils itself,
+   * never left to a model: once they said yes and GitHub is connected, the vault is made and one line says the
+   * conversations are syncing (the app shows « 120 of 340 synced » under it); once every one is in, one line says they
+   * are the person's now, with the recovery code one tap away. Nothing after it (no server offer: only when asked).
+   * True when something was said.
    */
   private async watchSync(): Promise<boolean> {
-    if (!providerReady() || !this.p.githubLogged || this.syncing || Date.now() - this.syncFailedAt < 5 * 60_000) return false
+    if (!this.p.githubLogged || this.syncing || Date.now() - this.syncFailedAt < 5 * 60_000) return false
     const marks = this.p.marks
     const t = tr(M)
     if (!marks['sync:start']) {
@@ -1631,7 +1631,7 @@ export class Setup {
       try {
         const out: string[] = []
         // The recovery code it prints is not kept: the app shows it from the key, when the person taps for it.
-        const code = await vaultMain(['vault', 'setup'], (l) => out.push(l.replace(/^([a-z]+ ){23}[a-z]+$/, '…')))
+        const code = await (this.deps.vaultSetup ?? ((log) => vaultMain(['vault', 'setup'], log)))((l) => out.push(l.replace(/^([a-z]+ ){23}[a-z]+$/, '…')))
         if (code !== 0 && s.vault.state === 'found') {
           marks['sync:found'] = Date.now()
           return true
@@ -1654,90 +1654,141 @@ export class Setup {
       const p = await syncProgress()
       if (p.state !== 'done') return false
       marks['vault:summary'] = Date.now()
-      // A new install: the GitHub milestone, with what it opens (their conversations, to pick up) and one example.
-      const first = !!this.p.firstRun && !marks['won:github']
-      if (first) {
-        marks['won:github'] = Date.now()
-        const j = this.p.journey
-        if (j?.pending === 'github') (j.pending = undefined), (j.ignored = 0)
-      }
-      this.sayWin(`${t.syncDone(p.total)}${first ? ` ${tr(J).wonRecap}` : ''}`, { id: `vault:${marks['vault:summary']}`, kind: 'vault' })
-      const m = (await this.detect()).machine
-      if (offersServer(m)) marks['vps:due'] = Date.now()
-      return true
-    }
-    if (marks['vps:due'] && !marks['vps:offer'] && !marks['vps:later'] && this.worked()) {
-      marks['vps:offer'] = Date.now()
-      this.say(t.vpsOffer(t.mine((await this.detect()).machine)))
+      this.sayWin(t.syncDone(p.total), { id: `vault:${marks['vault:summary']}`, kind: 'vault' })
       return true
     }
     return false
   }
 
-  /** weevils has visibly worked for the person (deps.worked: a request of theirs done, or weevboss's real answer),
-   *  remembered once true. Never assumed: the server offer waits for it. */
-  private worked(): boolean {
-    if (this.p.marks['worked']) return true
-    if (!this.deps.worked?.()) return false
-    this.p.marks['worked'] = Date.now()
-    return true
+  // ---------------------------------------------------------------- the onboarding (server/onboarding.ts)
+
+  /** The onboarding is under way: said at the hello, not over yet (its last line said, or a first real request). */
+  private inFlow(): boolean {
+    return !!this.p.onboard && !this.p.onboard.done
   }
 
-  /** A step that may be offered now: the server costs money, so it waits until weevils has done something for them; a
-   *  second account needs this weevils' accounts; the steps after the pass wait for it to be over. */
-  private offerable(step: Step, s: SetupState | undefined): boolean {
-    if (step === 'machine' && !!s && offersServer(s.machine) && !this.worked()) return false
-    if (step === 'account' && !accounts()?.on()) return false
-    if (!(PASS as readonly string[]).includes(step) && !passOver(this.journeyFacts(s))) return false
-    return true
+  private githubIn(s: SetupState | undefined = this.cache?.v): boolean {
+    return !!this.p.githubLogged || !!s?.github.logged
   }
 
-  // ---------------------------------------------------------------- the journey (server/journey.ts)
-
-  /** What the journey reads of the real state. Quick: the last detection, the devices and notifications as they are. */
-  private journeyFacts(s: SetupState | undefined = this.cache?.v): JourneyFacts {
+  /** What a step reads of the state now. Quick: the last detection, the devices and notifications as they are. */
+  private onboardFacts(s: SetupState | undefined = this.cache?.v): Facts {
+    // Claude proven by a first answer (never Claude Code's word alone, 2026-12-04), or Codex signed in.
+    const ready = providerReady() && (preferredTool() === 'codex' || !!this.p.claudeLogged)
     return {
-      // Claude proven by a first answer (never Claude Code's word alone, 2026-12-04), or Codex signed in.
-      ready: providerReady() && (preferredTool() === 'codex' || !!this.p.claudeLogged),
-      // GitHub seen signed in here counts at once, even before the next detection (a cached state may be a minute old).
-      github: !!this.p.githubLogged || !!s?.github.logged || (!!s && s.vault.state !== 'none'),
-      first: this.p.device,
+      ready,
+      // Claude Code says it holds a sign-in that is being checked: the steps go on, « connected » comes once it answers.
+      checking: !ready && preferredTool() !== 'codex' && claudeLogged(),
       devices: this.deps.devices(),
-      devicesAtHello: this.p.journey?.devices0 ?? 1,
       push: this.deps.push(),
-      others: s?.machine.others.length ?? 0,
-      alwaysOn: s ? s.machine.alwaysOn === true || s.machine.kind === 'vps' || s.machine.kind === 'server' : false,
+      kept: !!this.consented(),
+      github: this.githubIn(s),
       marks: this.p.marks,
     }
   }
 
-  /** A milestone: said once, as a real win the app celebrates. */
-  private won(step: string, text: string) {
-    this.p.marks[`won:${step}`] = Date.now()
-    // The step offered last is taken: weevils may go on offering the next ones.
-    const j = this.p.journey
-    if (j && j.pending === step) (j.pending = undefined), (j.ignored = 0)
-    this.sayWin(text, { id: `step:${step}`, kind: 'step' })
+  /** One walk at a time (a tap and the 5-s watch may come together): never a line said twice. */
+  private flowRun: Promise<void> = Promise.resolve()
+  private flowNext(): Promise<void> {
+    const next = this.flowRun.catch(() => undefined).then(() => this.flowOnce())
+    this.flowRun = next
+    return next
   }
 
-  /** The subscription is in (and answered): the first milestone, then the question of the pass (or the request kept
-   *  meanwhile starts), then how agents work. No « make me a site » example any more (2026-12-04, r964). */
-  private wonBrain(name: string, job: boolean) {
+  /** The onboarding's next line, from where it stands: each step's line once, in order, and its follow-up (the phone
+   *  in: its notifications' tap; a yes to keeping the conversations: GitHub), until a step waits for the person; every
+   *  step behind them, its end. Called after each tap, and by the watch for what the state proves by itself. */
+  private async flowOnce(): Promise<void> {
+    const o = this.p.onboard
+    if (!o || o.done) return
+    // The last detection, never a new one just to look (it asks Claude Code again, and this runs every 5 s): a line to
+    // say detects what it needs itself.
+    const s = this.cache?.v
     const j = tr(J)
-    this.won('brain', job ? j.wonBrainJob(name) : j.wonBrain(name))
-    if (!job) this.askWant()
-    this.sayAutonomy()
+    for (const step of o.steps) {
+      if (!o.said[step]) {
+        o.said[step] = Date.now()
+        const line = await this.stepLine(step, o)
+        if (line) this.say(line)
+      }
+      if (step === 'phone' && !o.mobile && !o.said['phone:in'] && !this.p.marks['skip:phone'] && this.deps.devices() > o.devices0) {
+        o.said['phone:in'] = Date.now()
+        this.say(j.phoneIn('', !!o.pushable))
+      }
+      if (step === 'convs' && !o.said['github'] && this.consented() && !this.githubIn(s)) {
+        o.said['github'] = Date.now()
+        this.say(j.keepGithub)
+      }
+      if (!stepDone(step, o, this.onboardFacts(s))) return this.save()
+    }
+    // Every step behind: the end, once Claude's check (when there is one) has answered.
+    const f = this.onboardFacts(s)
+    if (f.checking && !this.p.marks['skip:claude']) return this.save()
+    await this.flowEnd(f)
   }
 
-  // ---------------------------------------------------------------- the pass (server/welcome-pass.ts, journey.ts PASS)
+  /** A step's line, by what it lets the person do, from the real state. Claude's is the hello's own (greeting). A step
+   *  with nothing to ask any more (conversations kept meanwhile, or none) is done at once and says nothing (null). */
+  private async stepLine(step: Step, o: Plan): Promise<string | null> {
+    const j = tr(J)
+    const { n, of } = stepNumber(o, step)
+    const label = j.label(n, of)
+    switch (step) {
+      case 'claude':
+        return null
+      case 'phone': {
+        // The phone signed in already (before this step came): it says so, with its notifications' tap.
+        if (!o.mobile && this.deps.devices() > o.devices0) {
+          o.said['phone:in'] = Date.now()
+          return j.phoneIn(label, !!o.pushable)
+        }
+        if (!o.mobile) return j.phoneScan(label, (this.cache?.v ?? (await this.detect().catch(() => undefined)))?.reach === 'local')
+        const d = this.p.device
+        return j.pushStep(label, d?.os === 'ios' && !d.standalone)
+      }
+      case 'convs': {
+        // Nothing is copied before this answer (consent.ts).
+        const st = this.consented() ? null : await this.convStats().catch(() => null)
+        if (st?.total) return j.convsChoose(label, st.total, monthLabel(sinceChoice()), st.sinceCount)
+        this.p.marks['convs:done'] = Date.now()
+        return null
+      }
+    }
+  }
 
-  /** The question, once Claude answers: what the person mostly wants (three taps, or their own sentence). Once. */
-  private askWant() {
-    if (this.p.marks['offer:want']) return
-    const j = this.p.journey ?? (this.p.journey = { devices0: this.deps.devices(), offers: [], ignored: 0 })
-    this.p.marks['offer:want'] = Date.now()
-    j.pending = 'want'
-    this.say(tr(J).question)
+  /** The end: what their agents should do first (an example to tap: their past work, or a small app), as a win; Claude
+   *  passed by, the one thing left. Said once; the onboarding is over, nothing of it comes back. */
+  private async flowEnd(f: Facts) {
+    const o = this.p.onboard
+    if (!o || o.done) return
+    o.done = Date.now()
+    const j = tr(J)
+    if (f.ready || f.checking) {
+      this.sayAutonomy()
+      const [s, st] = await Promise.all([this.cache?.v ?? this.detect().catch(() => undefined), this.convStats().catch(() => null)])
+      const id = firstTry({ projects: s?.projects ?? 0, convs: st?.total ?? 0 })
+      this.sayWin(j.endReady(j[`tryLabel_${id}`], id), { id: 'step:onboard', kind: 'step' })
+    } else this.say(j.endWait(preferredTool() === 'codex' ? 'ChatGPT' : 'Claude'))
+    this.save()
+    this.deps.bump()
+  }
+
+  /** The person's first real request reached weevboss (contextFor): the onboarding ends there, wherever it stood. */
+  private flowLeft() {
+    const o = this.p.onboard
+    if (!o || o.done) return
+    o.done = o.said['request'] = Date.now()
+  }
+
+  /** The subscription is in (and answered): a real win, then the onboarding's next step; with a request kept meanwhile,
+   *  that request starts instead, and it ends the onboarding (its first real request). */
+  private async wonBrain(name: string, job: boolean) {
+    const j = tr(J)
+    this.p.marks['won:brain'] = Date.now()
+    this.sayWin(job ? j.wonBrainJob(name) : j.wonBrain(name), { id: 'step:brain', kind: 'step' })
+    if (job) this.flowLeft()
+    if (!this.inFlow()) return this.sayAutonomy()
+    await this.flowNext()
   }
 
   private convCache: { at: number; v: Promise<ConversationStats> } | null = null
@@ -1748,27 +1799,6 @@ export class Setup {
     this.convCache = { at: Date.now(), v }
     v.catch(() => (this.convCache = null))
     return v
-  }
-
-  private repoCache: { at: number; v: Promise<RepoHealth[]> } | null = null
-  /** This machine's projects, each on GitHub or not, its work saved or not (kept a minute). */
-  private repoHealthNow(): Promise<RepoHealth[]> {
-    if (this.repoCache && Date.now() - this.repoCache.at < 60_000) return this.repoCache.v
-    const v = repoHealth(this.deps.repos?.() ?? [])
-    this.repoCache = { at: Date.now(), v }
-    v.catch(() => (this.repoCache = null))
-    return v
-  }
-
-  /** The answer to the question, tapped: said back in one line, then the next step of the pass at once. */
-  private async wanted(w: Want): Promise<boolean> {
-    if (WANTS.some((x) => this.p.marks[`want:${x}`])) return true
-    this.p.marks[`want:${w}`] = Date.now()
-    this.say(tr(J)[`want_${w}`])
-    await this.nextNow()
-    this.save()
-    this.deps.bump()
-    return true
   }
 
   /** The person's answer to « keep your conversations » (weevbook/consent.ts): null until they said yes. */
@@ -1799,8 +1829,8 @@ export class Setup {
     return { items: items.map(({ key, title, project, at, tool }) => ({ key, title, project, at, tool })), kept: c?.mode ?? null, picked: items.filter((i) => picked.has(i.file)).map((i) => i.key) }
   }
 
-  /** Step 2's answer (/#do=convs.<x>): everything, since a date, pick (the list comes; its button is the answer), or
-   *  not now. A yes is written at once, and GitHub comes next. Already kept: a later « everything » widens it. */
+  /** The conversations step's answer (/#do=convs.<x>): everything, since a date, pick (the list comes; its button is the
+   *  answer), or not now. A yes is written at once. Already kept: a later « everything » widens it. */
   private async convsChosen(x: string): Promise<boolean> {
     const j = tr(J)
     if (!['all', 'since', 'pick', 'skip'].includes(x)) return false
@@ -1824,14 +1854,14 @@ export class Setup {
       this.say(j.convsGoSince(monthLabel(at), st.sinceCount))
     }
     this.p.marks['convs:done'] = this.p.marks[`convs:${x}`] = Date.now()
-    await this.nextNow()
+    await this.afterConvs(x !== 'skip')
     this.save()
     this.deps.bump()
     return true
   }
 
-  /** The list's button (POST /api/setup/convs): the conversations ticked, kept (and the new ones), then the pass goes
-   *  on. Keys this machine does not list are left out; none left: nothing is written. */
+  /** The list's button (POST /api/setup/convs): the conversations ticked, kept (and the new ones). Keys this machine
+   *  does not list are left out; none left: nothing is written. */
   async convsPicked(keys: string[]): Promise<boolean> {
     if (this.consented()) return true
     const byKey = new Map(this.convItems().map((i) => [i.key, i.file]))
@@ -1840,204 +1870,42 @@ export class Setup {
     this.keep({ mode: 'pick', picked: files })
     this.say(tr(J).convsGoPick(files.length))
     this.p.marks['convs:done'] = this.p.marks['convs:pick'] = Date.now()
-    await this.nextNow()
+    await this.afterConvs(true)
     this.save()
     this.deps.bump()
     return true
   }
 
-  /** /#do=sync, `weevils setup ask sync`, the settings line: the step to keep the conversations, now, outside the pass;
-   *  already kept, where it stands. */
+  /** After the answer: a yes with GitHub in starts the sync at once (its line comes first); then the onboarding goes on
+   *  (GitHub's link, or its end). Outside it (Settings, /#do=sync), a yes without GitHub gets GitHub's link. */
+  private async afterConvs(yes: boolean) {
+    if (yes && this.githubIn()) await this.watchSync().catch((e) => console.log(`[setup] sync: ${short(e)}`))
+    if (this.inFlow()) return this.flowNext()
+    if (yes && !this.githubIn()) this.say(tr(M).welcomeGithub)
+  }
+
+  /** /#do=sync, `weevils setup ask sync`, the settings line: the step to keep the conversations, now, outside the
+   *  onboarding; already kept, where it stands. */
   private async offerSync(): Promise<void> {
     const j = tr(J)
     if (this.consented()) return void this.say(j.convsKeptNow)
-    const s = await this.detect().catch(() => undefined)
     const st = await this.convStats().catch(() => null)
-    this.say(j.convsChoose(s ? tr(M).mine(s.machine) : '', st?.total ?? 0, monthLabel(sinceChoice()), st?.sinceCount ?? 0, false))
-  }
-
-  /** Step 3's answer: tidy the projects (an agent, through weevboss), see the list first, or leave them. */
-  private async reposChosen(x: string): Promise<boolean> {
-    const j = tr(J)
-    if (!['tidy', 'list', 'skip'].includes(x)) return false
-    if (x === 'list') {
-      const h = (await this.repoHealthNow()).filter((r) => !r.github || r.unsaved)
-      this.say(j.reposList(h.map((r) => j.repoLine(r.name, !r.github)).join('\n')))
-      return true
-    }
-    if (this.p.marks['repos:done']) return true
-    if (x === 'skip') {
-      this.p.marks['repos:done'] = Date.now()
-      this.say(j.reposSkip)
-      await this.nextNow()
-    } else if (!this.journeyFacts().github) {
-      // GitHub first: the tidying starts as soon as it is connected (watch).
-      this.p.marks['repos:wait'] = Date.now()
-      this.say(j.reposNeedGithub)
-    } else await this.tidy()
-    this.save()
-    this.deps.bump()
-    return true
-  }
-
-  /** The projects tidied by an agent: the person's request, weevboss's exact brief (welcome-pass.ts tidyBrief). */
-  private async tidy() {
-    const j = tr(J)
-    const h = await this.repoHealthNow()
-    delete this.p.marks['repos:wait']
-    this.p.marks['repos:done'] = this.p.marks['repos:tidy'] = Date.now()
-    this.say(j.reposGo)
-    await this.deps.handoff(j.tidyAsk, tidyBrief(h)).catch((e) => console.log(`[setup] tidy: ${short(e)}`))
-    await this.nextNow()
-  }
-
-  /** GitHub just connected in the pass: the projects tidied if the person asked for it before, else its next step. */
-  private async githubInPass() {
-    if (!this.p.firstRun || this.p.marks['pass:done']) return
-    try {
-      if (this.p.marks['repos:wait']) await this.tidy()
-      else await this.nextNow()
-    } catch (e) {
-      console.log(`[setup] pass: ${short(e)}`)
-    }
-    this.save()
-    this.deps.bump()
-  }
-
-  /** After a tap in the pass: its next step at once (no wait for calm), until one waits for the person's answer; once
-   *  every step of the pass is done, said once; the steps after it come by calm (watchJourney). */
-  private async nextNow(): Promise<void> {
-    if (!this.p.firstRun || this.p.marks['pass:done']) return
-    const s = await this.detect().catch(() => undefined)
-    for (let i = 0; i < PASS.length; i++) {
-      const step = nextStep(this.journeyFacts(s), (x) => !this.offerable(x, s))
-      if (!step || !(PASS as readonly string[]).includes(step)) break
-      const line = await this.offer(step, s)
-      if (line) this.say(line)
-      if (!stepDone(step, this.journeyFacts(s))) return
-    }
-    this.passEnd(s)
-  }
-
-  /** The pass's end, once each of its steps is done (an answer tapped, GitHub in): a win, said once. */
-  private passEnd(s: SetupState | undefined) {
-    if (!this.p.firstRun || this.p.marks['pass:done']) return
-    const f = this.journeyFacts(s)
-    if (!PASS.every((x) => stepDone(x, f))) return
-    this.p.marks['pass:done'] = Date.now()
-    this.sayWin(tr(J).passDone, { id: 'step:pass', kind: 'step' })
-  }
-
-  /** Offers the next step that has something to say: a step of the pass with nothing to choose is done at once (its
-   *  line says so, or nothing) and, with nothing said, the next one comes. */
-  private async offerNext(s: SetupState | undefined): Promise<string | null> {
-    for (let i = 0; i < STEPS.length; i++) {
-      const step = nextStep(this.journeyFacts(s), (x) => !this.offerable(x, s))
-      if (!step) return null
-      const line = await this.offer(step, s)
-      if (line) return line
-    }
-    return null
+    this.say(j.convsChoose('', st?.total ?? 0, monthLabel(sinceChoice()), st?.sinceCount ?? 0))
   }
 
   /** A new install, once its agents can act: they work on their own (the default), and a link in the sentence makes
-   *  them ask first instead. Said once; not where they ask already (an earlier choice, root) nor on another machine. */
+   *  them ask first instead. Said once, at the onboarding's end; not where they ask already (an earlier choice, root)
+   *  nor on another machine. */
   private sayAutonomy() {
     if (!this.p.firstRun || this.p.marks['say:autonomy'] || !this.deps.askFirst || askPermissions()) return
     this.p.marks['say:autonomy'] = Date.now()
     this.say(tr(M).autonomy)
   }
-
-  /** The line that offers a step, by what it lets the person do, from the real state. A step of the pass with nothing
-   *  to choose (no conversation older than the import took, every project on GitHub and saved) is done at once: its
-   *  line says so (or nothing, null). */
-  private async offerLine(step: Step, s: SetupState | undefined): Promise<string | null> {
-    const j = tr(J)
-    const where = s ? tr(M).mine(s.machine) : ''
-    switch (step) {
-      case 'want':
-        return j.question
-      case 'convs': {
-        // Nothing is copied before this answer (consent.ts); none to keep, or kept already: nothing to ask.
-        const kept = this.consented()
-        const st = kept ? null : await this.convStats().catch(() => null)
-        if (st?.total) return j.convsChoose(where, st.total, monthLabel(sinceChoice()), st.sinceCount, true)
-        this.p.marks['convs:done'] = Date.now()
-        return kept ? j.convsKept : null
-      }
-      case 'github':
-        // Conversations to keep: GitHub is where they go; else what it brings.
-        return this.consented() ? j.keepGithub : j.offer_github
-      case 'repos': {
-        const c = repoCounts(await this.repoHealthNow().catch(() => []))
-        if (c.missing + c.unsaved) return j.reposAsk(c.total, c.missing, c.unsaved)
-        this.p.marks['repos:done'] = Date.now()
-        return c.total ? j.reposAllGood(c.total) : j.reposNone
-      }
-      case 'machine':
-        return s && offersServer(s.machine) ? tr(M).vpsOffer(where) : j.offer_computer
-      case 'move':
-        return j.offer_move(s?.machine.others[0] ?? '')
-      case 'foryou':
-        // Opened in the app, never reported: offered once is enough.
-        this.p.marks['feat:foryou'] = Date.now()
-        return j.offer_foryou
-      default:
-        return j[`offer_${step}`]
-    }
-  }
-
-  /** Offers a step now (once), and remembers it; a server offer is the sync's own (vps:offer). */
-  private async offer(step: Step, s: SetupState | undefined): Promise<string | null> {
-    const j = this.p.journey ?? (this.p.journey = { devices0: 1, offers: [], ignored: 0 })
-    this.p.marks[`offer:${step}`] = Date.now()
-    if (step === 'machine' && s && offersServer(s.machine)) this.p.marks['vps:offer'] = Date.now()
-    j.pending = step
-    return this.offerLine(step, s)
-  }
-
-  /**
-   * In the first days, once the thread is calm: the milestones the state proves by itself (another device signed in:
-   * the phone), then the next step, one at a time. A step offered and passed by counts; after two in a row, weevils
-   * stops offering and weevboss brings them up later, one a day at most (contextFor). True when something was said.
-   */
-  private async watchJourney(now = Date.now()): Promise<boolean> {
-    const first = this.p.firstRun
-    if (!first || !this.p.journey || !providerReady()) return false
-    const s = this.cache?.v ?? (await this.detect().catch(() => undefined))
-    const f = this.journeyFacts(s)
-    const j = this.p.journey
-    // The phone: a second device signed in since the hello (the first one was a computer).
-    if (!this.p.marks['won:phone'] && !f.first?.mobile && stepDone('phone', f)) {
-      this.won('phone', tr(J).wonPhone)
-      return true
-    }
-    const thread = this.deps.thread?.() ?? { lastAt: this.p.log.at(-1)?.at ?? 0, working: false, lastUserAt: 0 }
-    // The question answered in the person's own words (to weevboss): the pass goes on at the next calm moment.
-    const asked = this.p.marks['offer:want']
-    if (asked && !stepDone('want', f) && Math.max(thread.lastUserAt ?? 0, this.p.log.findLast((m) => m.role === 'user')?.at ?? 0) > asked) this.p.marks['want:said'] = now
-    const lastAt = Math.max(thread.lastAt, this.p.log.at(-1)?.at ?? 0)
-    // Only to someone here: they wrote or passed a step since the last offer (the hello's counts). Away, nothing piles up.
-    const since = Math.max(first.at, j.offers.at(-1) ?? 0)
-    const engaged = Math.max(thread.lastUserAt ?? 0, this.p.log.findLast((m) => m.role === 'user')?.at ?? 0, ...Object.entries(this.p.marks).filter(([k]) => /^(won|tour):/.test(k)).map(([, v]) => v))
-    if (engaged <= since) return false
-    if (!mayOffer({ now, firstRunAt: first.at, lastThreadAt: lastAt, bossWorking: thread.working, flowOpen: false, offers: j.offers, ignored: j.ignored })) return false
-    if (!nextStep(f, (x) => !this.offerable(x, s))) return false
-    // The step offered last: taken (its state is done) or passed by.
-    if (j.pending) j.ignored = stepDone(j.pending, f) ? 0 : j.ignored + 1
-    if (j.ignored >= 2) return true
-    j.offers = [...j.offers.filter((t) => now - t < 86_400_000), now]
-    const line = await this.offerNext(s)
-    if (line) this.say(line)
-    this.passEnd(s)
-    return true
-  }
-
   /** A link weevboss wrote in its own words (/#do=…): what the person tapped, done here. */
   async act(action: string, device?: Device): Promise<boolean> {
     this.labStep({ kind: 'do', action, device })
     const t = tr(M)
-    // An example to try (a milestone's link): that very request, sent to weevboss as the person's own.
+    // An example to try (the onboarding's last line): that very request, sent to weevboss as the person's own.
     const tried = /^try\.([a-z]+)$/.exec(action)?.[1]
     if (tried !== undefined) {
       if (!isTry(tried)) return false
@@ -2052,12 +1920,11 @@ export class Setup {
     // Claude's sign-in on another machine of yours (/#do=claude.<machine id>).
     const on = /^claude\.([A-Za-z0-9_-]{1,64})$/.exec(action)?.[1]
     if (on !== undefined) return this.claudeOn(on)
-    // The pass (server/welcome-pass.ts): the question's answers, which conversations, the projects.
+    // The onboarding (server/onboarding.ts): which conversations to keep, a step passed by.
     const [step, answer] = action.split('.')
-    if (step === 'want' && answer !== undefined) return (WANTS as readonly string[]).includes(answer) ? this.wanted(answer as Want) : false
     if (step === 'convs' && answer !== undefined) return this.convsChosen(answer)
+    if (step === 'skip' && answer !== undefined) return this.skip(answer)
     if (action === 'sync') return this.offerSync().then(() => (this.save(), this.deps.bump(), true))
-    if (step === 'repos' && answer !== undefined) return this.reposChosen(answer)
     switch (action) {
       // Sign Claude in again here (« Claude doesn't answer yet »): a new link, whatever Claude Code says it holds.
       case 'claude':
@@ -2111,16 +1978,10 @@ export class Setup {
       case 'tour':
         this.say(tr(J).tourClassic)
         return true
-      case 'toured': {
+      case 'toured':
         this.mark('tour:done')
-        const j = tr(J)
-        // Finished: the next step at once, the person is in the mood for it.
-        const s = await this.detect().catch(() => undefined)
-        const line = this.journeyFacts(s).ready ? await this.offerNext(s) : null
-        this.say(line ? `${j.tourDone} ${line}` : `${j.tourDone} ${j.tourEnd}`)
-        this.passEnd(s)
+        this.say(`${tr(J).tourDone} ${tr(J).tourEnd}`)
         return true
-      }
       case 'tourskip':
         this.mark('tour:skip')
         this.say(tr(J).tourSkip)
@@ -2145,6 +2006,17 @@ export class Setup {
       }
     }
     return false
+  }
+
+  /** A step of the onboarding passed by (« skip »): its next step at once. Claude passed by, the end says it is the one
+   *  thing left; the phone, nothing more of it; GitHub, the conversations wait for it (Settings says so). */
+  private async skip(what: string): Promise<boolean> {
+    if (!['claude', 'phone', 'github'].includes(what)) return false
+    if (!this.p.marks[`skip:${what}`]) this.mark(`skip:${what}`)
+    await this.flowNext()
+    this.save()
+    this.deps.bump()
+    return true
   }
 
   /** Machines seen online since this weevilsd started, when each stopped answering, and those already said. */
@@ -2188,16 +2060,10 @@ export class Setup {
     if (m) {
       this.cache = null
       const name = m.name || m.id
-      // A new install: what it opens, one example to try.
-      const first = !!this.p.firstRun && !this.p.marks['won:machine']
-      if (first) {
-        this.p.marks['won:machine'] = Date.now()
-        if (this.p.journey?.pending === 'machine') (this.p.journey.pending = undefined), (this.p.journey.ignored = 0)
-      }
-      // Claude Code not signed in there (or not installed): one sentence and its link, the example to try once it is.
+      // Claude Code not signed in there (or not installed): one sentence and its link.
       const c = m.claude
       const claude = c && !c.logged ? ` ${c.installed ? tr(M).joinClaude(m.id) : tr(M).joinClaudeInstall(m.id)}` : ''
-      this.sayWin(`${tr(M).joinOnline(name)}${claude || (first ? ` ${tr(J).wonMachine(name)}` : '')}`, { id: `machine:${m.id}:${j.at}`, kind: 'machine' })
+      this.sayWin(`${tr(M).joinOnline(name)}${claude}`, { id: `machine:${m.id}:${j.at}`, kind: 'machine' })
     }
     return true
   }
@@ -2417,7 +2283,7 @@ export class Setup {
     this.save()
     const primary = preferredTool() === 'codex'
     const job = this.p.pending
-    if (primary && this.p.firstRun && !this.p.marks['won:brain']) this.wonBrain('Codex', !!job)
+    if (primary && this.p.firstRun && !this.p.marks['won:brain']) await this.wonBrain('Codex', !!job)
     else this.say(primary ? tr(M).codexPrimaryReady : tr(M).codexReady)
     if (primary && providerReady() && job) {
       this.p.pending = undefined
@@ -2557,14 +2423,14 @@ export class Setup {
     this.save()
   }
 
-  /** Une action faite côté app (notifications activées, adresse Siri copiée) : weevboss le confirme. */
-  done(brick: Brick) {
+  /** Une action faite côté app (notifications activées, adresse Siri copiée) : weevboss le confirme. Notifications on
+   *  during the onboarding (a phone's step): its next step. */
+  async done(brick: Brick) {
     const t = tr(M)
-    // The first time, a milestone: what notifications open, and one example that sends one.
-    if (brick === 'push' && this.p.firstRun && !this.p.marks['won:push'] && providerReady()) this.won('push', tr(J).wonPush)
-    else if (brick === 'push') this.say(t.pushOk)
+    if (brick === 'push') this.say(t.pushOk)
     if (brick === 'shortcut') this.say(t.shortcutOk)
     this.cache = null
+    if (brick === 'push') await this.flowNext().catch((e) => console.log(`[setup] onboarding: ${short(e)}`))
   }
 
   /** Les réponses d'un parcours (champ du bas) : vérifiées, écrites dans la config, confirmées dans le fil. */
@@ -2827,30 +2693,18 @@ export class Setup {
       parts.push(`shown in your thread since your last reply (written by weevils in your name, or the user's answers to a setup flow; secrets never shown): ${lines.join(' | ').slice(0, 2400)}`)
     }
     if (brief) parts.push(`the user tapped a setup button, here is exactly what to do: ${brief}`)
+    // Their first real request: the onboarding ends here, wherever it stood (server/onboarding.ts).
+    this.flowLeft()
     const first = this.p.firstRun
     if (first && Date.now() - first.at < FIRST_RUN_MS && first.turns < FIRST_RUN_TURNS) {
       first.turns++
       const s = this.cache?.v
-      parts.push(s ? firstRunBrief(s, !!this.deps.join && !!joinHost(s)) : 'first days with the user: onboarding is this conversation; run `weevils setup` for what weevils detected, never ask about it')
+      parts.push(s ? firstRunBrief(s, !!this.deps.join && !!joinHost(s)) : 'first days with the user: weevils ran its own first-launch steps in your thread; run `weevils setup` for what weevils detected, never ask about it, and never offer setup on your own')
       void this.detect().catch(() => undefined)
-      this.save()
     }
-    // The days after: at most one discovery a day, when it fits (server/journey.ts).
-    const hint = this.discovery()
-    if (hint) parts.push(hint)
+    this.save()
     if (memory) parts.push(memory)
     return parts.length ? ` ⟦weevils — ${parts.join(' — ').replace(/⟧/g, ']')}⟧` : ''
-  }
-
-  /** The discovery line of this turn, counted: a day's messages carry it eight times at most. */
-  private discovery(now = Date.now()): string {
-    const j = this.p.journey
-    if (!j) return ''
-    const day = dayKey(now)
-    const hinted = j.hinted?.day === day ? j.hinted.n : 0
-    const hint = discoveryHint(this.journeyFacts(), { now, firstRunAt: this.p.firstRun?.at, hintedToday: hinted })
-    if (hint) j.hinted = { day, n: hinted + 1 }
-    return hint
   }
 
   /** weevboss repart d'une conversation vide dans la même pane (/clear, /new) : son prochain message reçoit la mémoire. */
@@ -2880,15 +2734,14 @@ export class Setup {
     return `what weevils remembers about the user (newest first; use it naturally when it helps, never recite it; full list with ids: weevils memory): ${digest.replace(/\n/g, ' ')}`
   }
 
-  /** `weevils setup`: where the onboarding journey stands (server/journey.ts), for weevboss. */
-  private journeyLine(): string {
-    if (!this.p.journey) return ''
-    const f = this.journeyFacts()
+  /** `weevils setup`: where the onboarding stands (server/onboarding.ts), for weevboss: said by weevils, never by it. */
+  private onboardingLine(): string {
+    const o = this.p.onboard
+    if (!o) return ''
+    const f = this.onboardFacts()
     const m = this.p.marks
-    const ago = (t: number) => `${Math.round((Date.now() - t) / 3600_000)}h ago`
-    const steps = STEPS.map((x) => `${x} ${stepDone(x, f) ? 'done' : m[`offer:${x}`] ? `offered ${ago(m[`offer:${x}`])}` : 'not yet'}`).join(', ')
-    const given = Object.keys(m).filter((k) => k.startsWith('discover:')).map((k) => `${k.slice(9)} (${ago(m[k])})`)
-    return `onboarding journey: ${steps}${m['tour:skip'] && !m['tour:done'] ? ' (tour skipped)' : ''} · discoveries given: ${given.join(', ') || 'none'} (one a day at most, offered in your hidden block when one may be said)`
+    const steps = o.steps.map((x) => `${x} ${m[`skip:${x}`] || (x === 'convs' && m['convs:skip']) ? 'skipped' : stepDone(x, o, f) ? 'done' : o.said[x] ? 'waiting on them' : 'not yet'}`).join(', ')
+    return `onboarding (weevils' own first-launch steps, never yours to repeat or offer again): ${steps}${o.done ? ` · over${o.said['request'] ? ' (their first request ended it)' : ''}` : ' · under way'}`
   }
 
   /** « weevils setup » : l'état de chaque brique, les gestes pas encore découverts, les astuces pas encore données. */
@@ -2921,7 +2774,7 @@ export class Setup {
       `proposed already: ${Object.keys(this.p.marks).filter((k) => !k.startsWith('tip:') && !k.startsWith('gesture:')).map((k) => `${k} (${ago(k)})`).join(', ') || 'nothing'}`,
       `gestures not discovered yet: ${GESTURES.filter(([id, h]) => !seen.has(h) && !this.p.marks[`gesture:${id}`]).map(([id, , w]) => `${id} = ${w}`).join(' | ') || 'none'}`,
       `tips not given yet: ${TIPS.filter(([id]) => !this.p.marks[`tip:${id}`]).map(([id, w]) => `${id} = ${w}`).join(' | ') || 'none'}`,
-      this.journeyLine(),
+      this.onboardingLine(),
       `welcomed in the thread: ${yes(!!this.p.welcomed)}${this.p.device ? ` (first opened on ${this.p.device.mobile ? 'a phone' : 'a computer'}, ${this.p.device.os})` : ''}`,
       installedBy(),
     ]
@@ -2937,49 +2790,39 @@ export function otherClaudes(machines: { id: string; name: string; online?: bool
   return `Claude Code on other machines: ${off.map(one).join(' · ')}`
 }
 
-/** The server offer after the sync: only for a machine that is not on day and night (a laptop, a desktop that sleeps). */
-export const offersServer = (m: Pick<MachineInfo, 'alwaysOn' | 'kind'>): boolean => m.alwaysOn !== true && m.kind !== 'vps' && m.kind !== 'server'
-
 /** The subscription weevboss thinks with: Codex when chosen (or the only one this machine can run), else Claude. */
 export const providerTool = (providers: { claude: boolean; codex: boolean }): 'claude' | 'codex' =>
   preferredTool() === 'codex' || (!providers.claude && providers.codex) ? 'codex' : 'claude'
 
-/** weevboss's hello on first launch, two messages: an upbeat first one, what weevils is (all their AI agents and
- * machines in one place, in their pocket) and that it all stays theirs (their own subscription, their code, weevils
- * free), then what weevils already sees and either "tell me what to make" or the one thing it needs, the
- * subscription's sign-in (with Claude's link when there is one, and ChatGPT through Codex as the other pick when this
- * machine can run it, never assuming they already pay for one: where to get a plan follows; with a lent sign-in,
- * questions are welcome meanwhile).
- * No button. Pure (tested). */
-export function greeting(s: SetupState, providers: { claude: boolean; codex: boolean }, link = '', guest = false, checking = false, convs?: ConversationStats): string[] {
-  const t = tr(M)
+/** weevboss's hello on first launch (docs/onboarding.md), two messages: the welcome in a few words (what weevils is,
+ * how many quick steps), then step 1, the subscription: already connected (proven by a first answer), being checked
+ * (Claude Code's word, never « connected » on it), or its sign-in: Claude's link (the code is pasted in the chat), or
+ * the link coming, or Claude Code being installed first; ChatGPT through Codex as the other pick when this machine can
+ * run it, a Claude plan for those who have none, and « skip ». With a lent sign-in, questions are welcome meanwhile.
+ * Pure (tested). */
+export function greeting(s: SetupState, providers: { claude: boolean; codex: boolean }, plan: Pick<Plan, 'steps'>, link = '', guest = false, checking = false): string[] {
   const j = tr(J)
   const ready = providerReady()
   const codex = (ready ? preferredTool() : providerTool(providers)) === 'codex'
-  const where = t.mine(s.machine)
-  // The pass (server/welcome-pass.ts, 2026-12-04): what weevils finds, and three steps to put it in order. Never
-  // « tell me what you'd like to make, a website, a game… » (r964): the person can build with Claude already.
-  const total = convs?.total ?? 0
-  const intro = s.projects || total ? j.passIntro(where, s.projects, s.projectNames, total, total ? monthLabel(convs!.oldest) : '') : j.passBlank(where)
-  const others = t.welcomeSeen(0, [], s.machine.others)
-  const pass = [intro, others, j.passFree].filter(Boolean).join(' ')
-  const ask = guest ? ` ${t.welcomeGuest}` : ''
-  // Step 1: the subscription. Claude Code says it is signed in but no first turn answered yet: weevils checks, never
-  // « already connected ».
+  const { n, of } = stepNumber(plan, 'claude')
+  const label = j.label(n, of)
   const step1 = ready
     ? checking && !codex
-      ? t.welcomeChecking
-      : j.step1Done(codex ? 'ChatGPT' : 'Claude')
+      ? j.claudeChecking(label)
+      : j.claudeDone(label, codex ? 'ChatGPT' : 'Claude', !codex, !codex && s.codex.logged ? 'ChatGPT' : '')
     : codex
-      ? j.step1Codex
+      ? j.codexSoon(label)
       : link
-        ? `${j.step1Claude(link, providers.codex)}${ask}`
-        : `${s.claude.installed ? j.step1ClaudeSoon : j.step1ClaudeInstall(where)}${ask}`
-  return [t.welcomeHello(USER_NAME), pass, step1]
+        ? j.claudeLink(label, link, providers.codex, guest)
+        : s.claude.installed
+          ? j.claudeSoon(label)
+          : j.claudeInstall(label, tr(M).mine(s.machine))
+  return [j.hello(USER_NAME, plan.steps.length), step1]
 }
 
 /** What weevboss is told in its first days (every turn: they do not remember): what weevils detected, so it asks none
- * of it, and how onboarding goes, a conversation. Pure (tested). */
+ * of it; that the onboarding is weevils' own, at first launch, and over after it; and what to do only when asked.
+ * Pure (tested). */
 export function firstRunBrief(s: SetupState, joinable: boolean): string {
   const yes = (b: boolean) => (b ? 'yes' : 'no')
   const m = s.machine
@@ -2993,28 +2836,21 @@ export function firstRunBrief(s: SetupState, joinable: boolean): string {
     `reached at ${s.url} (${s.reach}${s.https ? ', https' : ''})`,
     `agents ask before acting ${yes(s.security.safe)}`,
     `connector for ChatGPT and Claude.ai: ${s.connector ? 'on' : 'off'}`,
-    `their conversations kept on their own GitHub (the vault): ${s.vault.state === 'on' ? `yes (${s.vault.repo})` : s.vault.state === 'found' ? 'a vault exists on their GitHub, not opened on this machine' : s.vault.kept ? 'they chose to keep them, not synced yet' : 'not yet: nothing is copied until they say yes in weevils\' own step'}`,
+    `their conversations kept on their own GitHub (the vault): ${s.vault.state === 'on' ? `yes (${s.vault.repo})` : s.vault.state === 'found' ? 'a vault exists on their GitHub, not opened on this machine' : s.vault.kept ? 'they chose to keep them, not synced yet' : 'not kept: nothing is copied without their yes'}`,
   ]
-  // The vault is part of the welcome (docs/spec/07-vault.md « The onboarding »): weevils says the sync itself; weevboss
-  // only offers GitHub when it is missing, asks for a found vault's code, and offers the chat apps' export once.
-  const keep =
-    s.vault.state === 'found'
-      ? 'a vault of theirs is on their GitHub → ask for their 24-word recovery code here in the chat, then `weevils weevbook vault restore --code "…"`;'
-      : s.vault.state === 'on'
-        ? s.vault.said.includes('summary') && !s.vault.said.includes('export')
-          ? 'their conversations are kept (weevils said so) → offer once their Claude.ai and ChatGPT export, then `weevils setup mark vault:export`;'
-          : ''
-        : !s.github.logged
-          ? 'GitHub not connected → their hello has its link; offer it again once, only when it helps, as this link in your sentence: [Connect your GitHub](/#do=github);'
-          : ''
+  // A vault of theirs found on GitHub needs its recovery code to open here: the one thing left to weevboss.
+  const found = s.vault.state === 'found' ? ['a vault of theirs is on their GitHub → ask for their 24-word recovery code here in the chat, then `weevils weevbook vault restore --code "…"`;'] : []
   return [
-    `first days with the user: onboarding is this conversation (no checklist, no screen; the one-minute tour of the interface starts from a link in your thread, [take the tour](/#do=tour), and never blocks). weevils itself runs the welcome's pass (Claude, then the question of what they mostly want, whether and which of their conversations to keep, GitHub, tidying their projects), says the milestones and offers the next step, one at a time, with links that do it: never repeat, redo or announce any of it. When they answer that question in their own words, answer in one short line that shows you understood and how you will help with it; weevils goes on with the next step by itself. What weevils already detected, so never ask about it: ${facts.join(' · ')}.`,
-    'Speak plainly and briefly; never explain how weevils works inside. What only the user can do comes as one sentence at the moment it helps, in this thread:',
-    `another computer → \`weevils setup ask machine\` (${joinable ? 'posts the one line to paste in a terminal there' : 'this machine cannot take one from a single line: it posts what to do'});`,
-    'ChatGPT or Claude.ai, only when relevant or asked → `weevils setup ask connector` (turns it on, posts the address and the clicks);',
-    ...(keep ? [keep] : []),
-    'a subscription to sign in → `weevils setup ask claude` or `weevils setup ask codex` (posts the link); Claude on another machine of theirs → `weevils setup ask claude <machine id>` (posts that machine\'s link, the code pasted here goes there). A first real request beats any setup: do it first.',
-    'Keeping their conversations on their GitHub is said by weevils itself in your thread (the sync line, “done”, the recovery code, the server offer as links): never repeat or announce any of it.',
+    `first days with the user: weevils ran its own onboarding in your thread at first launch, in one go (Claude, their phone, keeping their conversations, then "what should your agents do first?"), said in your name with no model; it is over once they ask for something real. Never repeat, redo or announce any of it, and never offer setup on your own afterwards: no phone, notifications, GitHub, keeping conversations, another computer, a server or the tour unless they ask, or a request they made truly needs it. What weevils already detected, so never ask about it: ${facts.join(' · ')}.`,
+    'Speak plainly and briefly; never explain how weevils works inside. When they ask, one sentence and the right link, in this thread:',
+    `another computer or a server → \`weevils setup ask machine\` (${joinable ? 'posts the one line to paste in a terminal there' : 'this machine cannot take one from a single line: it posts what to do'});`,
+    'ChatGPT or Claude.ai → `weevils setup ask connector` (turns it on, posts the address and the clicks);',
+    'their phone → `[[setup:phone]]` (the code their phone scans), notifications → `[[setup:push]]`;',
+    'keeping their conversations → the link [keep my conversations](/#do=sync); GitHub → [Connect your GitHub](/#do=github);',
+    'where something is or how the app works → the link [take the tour](/#do=tour);',
+    ...found,
+    'a subscription to sign in → `weevils setup ask claude` or `weevils setup ask codex` (posts the link); Claude on another machine of theirs → `weevils setup ask claude <machine id>` (posts that machine\'s link, the code pasted here goes there). A real request beats any setup: do it first.',
+    'Keeping their conversations on their GitHub is said by weevils itself in your thread (the sync line, “done”, the recovery code): never repeat or announce any of it.',
   ].join(' ')
 }
 

@@ -362,17 +362,6 @@ const setup = new Setup({
   hasHistory: () => w.snapshot().main.some((m) => m.role === 'user'),
   startMail: restartMail,
   handoff: (text, brief) => w.sendMain(text, brief),
-  // The welcome's step 3: each product's main folder (Your factory's Projects).
-  repos: () => w.motherRepos().flatMap((m) => {
-    try {
-      return [{ name: m.name, dir: w.repoDir(m.repos[0]) }]
-    } catch {
-      return []
-    }
-  }),
-  // They have seen weevils work: a request of theirs done, or weevboss's real answer. Not any idle session: the ones
-  // found on the machine at install count for nothing (a new user got the server offer before a single answer).
-  worked: () => w.workedOnce(),
   memory: () => w.memory,
   // Turn mode: the memory sits in every turn's view; the thread only hears when it changed.
   bossId: () => (w.bossTurns ? 'turns' : w.bossConversation()),
@@ -381,11 +370,6 @@ const setup = new Setup({
   join: ORCHESTRATOR ? join : undefined,
   // « Ask me first », the onboarding's link: the same global choice as Your factory's.
   askFirst: ORCHESTRATOR ? () => !chooseAgents(true).refused : undefined,
-  // The onboarding journey offers its next step only once weevboss's whole thread is quiet (server/journey.ts).
-  thread: () => {
-    const snap = w.snapshot()
-    return { lastAt: snap.main.at(-1)?.at ?? 0, working: !!snap.mainWorking, lastUserAt: snap.main.findLast((m) => m.role === 'user')?.at ?? 0 }
-  },
 })
 w.setup = setup
 // The onboarding lab (server/lab.ts): a builder's dev tool, off unless WEEVILS_LAB_DIR is set.
@@ -1221,7 +1205,7 @@ const routes: [string, RegExp, Handler][] = [
     if (typeof b.action !== 'string') return json(res, 400, { error: tr(S).badBrick })
     // An example to try speaks to weevboss as the person: a signed-in browser's tap only (server/boss-door.ts).
     // Keeping the conversations (convs.all, convs.since) is the person's own yes too.
-    if ((b.action.startsWith('try.') || ['repos.tidy', 'convs.all', 'convs.since'].includes(b.action)) && !door.speaksForUser(req)) return json(res, 403, { error: tr(M).bossUserOnly })
+    if ((b.action.startsWith('try.') || ['convs.all', 'convs.since'].includes(b.action)) && !door.speaksForUser(req)) return json(res, 403, { error: tr(M).bossUserOnly })
     const ok = await setup.act(b.action, b.device ? asDevice(b.device) : undefined)
     json(res, ok ? 200 : 400, ok ? { ok: true, said: setup.lastSaid ?? undefined } : { error: tr(S).badBrick })
   }],
@@ -1282,7 +1266,7 @@ const routes: [string, RegExp, Handler][] = [
   ['POST', /^\/api\/setup\/done$/, async (req, res) => {
     const b = await readBody(req)
     if (!isBrick(b.brick)) return json(res, 400, { error: tr(S).badBrick })
-    setup.done(b.brick)
+    await setup.done(b.brick)
     json(res, 200, { ok: true })
   }],
   ['POST', /^\/api\/setup\/mark$/, async (req, res) => {

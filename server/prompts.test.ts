@@ -20,16 +20,18 @@ describe('prompts FR/EN', () => {
 
   // docs/spec/07-vault.md: keeping the person's conversations on their own GitHub is part of the welcome, and it is
   // only talk. Both templates carry the same steps, the commands weevboss runs itself, and the spec's own sentences.
-  it('weevboss learns the vault in both languages: weevils says the sync itself; what is left to it is the GitHub link, a found vault, another computer, the export', () => {
+  it('weevboss learns the vault in both languages: weevils says the sync itself; what is left to it, when asked, is the GitHub link, a found vault, another computer, the export', () => {
     const md = (l: string) => fs.readFileSync(path.join(import.meta.dirname, `orchestrator.${l}.md`), 'utf8')
     for (const l of ['fr', 'en']) {
       for (const x of [
-        '(/#do=github)', '(/#do=server)', '`weevils setup ask machine`', '`--since 2026-10-01`', '`--match "',
+        '(/#do=github)', '`weevils setup ask machine`', '`--since 2026-10-01`', '`--match "',
         'Claude.ai', 'ChatGPT', '`weevils setup mark vault:export`',
         '`vault: found`', '`weevils weevbook vault restore --code "',
       ]) expect(md(l), `${l}: ${x}`).toContain(x)
       // weevboss no longer makes the vault: weevils does, and says so.
       expect(md(l)).not.toContain('`weevils weevbook vault setup`')
+      // The onboarding happens once (2026-12-04): no server offer, no « later », no journey or discovery a day.
+      expect(md(l)).not.toMatch(/\(\/#do=later\)|\(\/#do=server\)|discover:<id>/)
       // By talking only: its own paragraph shows no chip, and names nothing weevboss could not run when agents ask
       // before acting (weevils commands only).
       const bullet = /\n- \*\*(?:Their conversations|Ses conversations)[\s\S]*?(?=\n- \*\*)/.exec(md(l))?.[0] ?? ''
@@ -41,8 +43,9 @@ describe('prompts FR/EN', () => {
     expect(md('fr')).toContain('n\'écris jamais le code de secours')
     // The spec says the onboarding as built, in the owner's words.
     const spec = fs.readFileSync(path.join(import.meta.dirname, '../docs/spec/07-vault.md'), 'utf8').replace(/\s+/g, ' ')
-    expect(spec).toContain('I\'m syncing your conversations so you can pick them up from any machine or subscription.')
-    expect(spec).toContain('I can [set it up now](/#do=server), or [remind you later](/#do=later).')
+    expect(spec).toContain('GitHub is connected ✓ I\'m putting your conversations safely on it, encrypted: you pick them up from any machine, even if you change subscription.')
+    expect(spec).toContain('Nothing after it (2026-12-04: the onboarding happens once, at first launch): no server offer')
+    expect(spec).not.toContain('[remind you later](/#do=later)')
   })
 
   it('les prompts français gardent leurs clés, les anglais demandent l’anglais', () => {

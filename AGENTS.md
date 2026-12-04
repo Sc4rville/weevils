@@ -165,7 +165,7 @@ language, short (about 6 lines plus the link), in this order:
    in the Trash and takes that much room; emptying the Trash frees it (their real conversations are not in it). Never
    empty it for them.
 6. What's already there, when `projects` > 0 ("your 12 Claude Code projects are already in it"), and what comes next:
-   in the app, weevboss puts their work in order in 3 steps (Claude, their conversations, their projects); then,
+   in the app, weevboss sets them up in about a minute (Claude, their phone, their conversations); then,
    when `projects` > 0, they can write to it, in the field at the top, "what are my projects up to?".
 
 With `mode=local`, 2 to 4 become the question from step 6 (on a Mac, the Mac one), then "once that's done, I'll give
@@ -196,7 +196,7 @@ Template (French, local):
 > Dès que c'est fait, je te donne le lien pour ton téléphone. En attendant, il marche déjà dans un navigateur sur
 > cette machine (il te connecte, garde-le pour toi comme un mot de passe) : http://localhost:4179/#k=AbC123xyz
 >
-> Dans l'app, weevboss met ton travail en ordre en 3 étapes : laisse-toi guider.
+> Dans l'app, weevboss te met en route en une minute (Claude, ton téléphone, tes conversations) : laisse-toi guider.
 
 ## Don't
 

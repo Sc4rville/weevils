@@ -110,6 +110,7 @@ export default defineMessages({
     copied: 'copié',
     noQr: 'pas de QR ici : copie le lien et ouvre-le sur ton téléphone',
     pushDenied: 'notifications refusées : autorise-les dans les réglages du navigateur',
+    pushHomeScreen: 'sur iPhone, d’abord Partager → Sur l’écran d’accueil, puis ouvre weevils depuis là',
   },
   en: {
     chip_phone: 'sign-in link',
@@ -206,5 +207,6 @@ export default defineMessages({
     copied: 'copied',
     noQr: 'no QR code here: copy the link and open it on your phone',
     pushDenied: 'notifications blocked: allow them in the browser settings',
+    pushHomeScreen: 'on an iPhone, first Share → Add to Home Screen, then open weevils from there',
   },
 })

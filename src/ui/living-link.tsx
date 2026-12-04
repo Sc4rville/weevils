@@ -122,15 +122,15 @@ export function appLink(href: string): { kind: 'session'; id: string } | { kind:
 }
 
 /** What a link in weevboss's own words does where it is (server/setup.ts act): sign GitHub in, sign Claude in again,
- *  pick ChatGPT (Codex) instead of Claude, set a server up, « later », show the recovery code; the onboarding
- *  journey's steps (the pass's answers, the tour, the phone, notifications, another computer, a side talk, a second
- *  account), its examples to try (try.<example>, server/journey.ts TRIES), « ask me first » (agents ask before
+ *  pick ChatGPT (Codex) instead of Claude, set a server up, « later », show the recovery code; the onboarding's
+ *  answers (which conversations to keep, each step's « skip »), the tour, the phone, notifications, another computer,
+ *  a side talk, a second account, the examples to try (try.<example>, server/onboarding.ts TRIES), « ask me first » (agents ask before
  *  acting), and Claude's sign-in on another machine of yours (claude.<machine id>, server/machine-claude.ts), npm's
  *  sign-in by link. Never a button: a living link in the sentence (2026-11-22). */
 export const DO_ACTIONS = [
   'github', 'npm', 'codex', 'claude', 'server', 'later', 'recovery', 'tour', 'phone', 'push', 'computer', 'ask', 'side', 'account', 'sync',
-  // The welcome's pass (server/welcome-pass.ts): the question's answers, which conversations to keep (or not now), the projects. sync: that question, later (consent.ts).
-  'want.projects', 'want.phone', 'want.always', 'convs.all', 'convs.since', 'convs.pick', 'convs.skip', 'repos.tidy', 'repos.list', 'repos.skip',
+  // The onboarding (server/onboarding.ts): which conversations to keep (or not now), and each step's skip. sync: that question, later (consent.ts).
+  'convs.all', 'convs.since', 'convs.pick', 'convs.skip', 'skip.claude', 'skip.phone', 'skip.github',
 ] as const
 export type DoAction = (typeof DO_ACTIONS)[number] | `try.${Try}` | `claude.${string}`
 const isDoAction = (x: string): x is DoAction =>

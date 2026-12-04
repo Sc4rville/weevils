@@ -4,6 +4,17 @@ A short summary of what changed after the first working version.
 
 ## 2026-12-04
 
+### The onboarding happens once, at first launch, in about a minute
+- Right after the install, weevboss's thread walks the person through it in one go: the welcome, Claude (one tap;
+  already connected is said only once Claude really answered, ChatGPT too when it is there), the phone (one code to
+  scan, then the one tap for notifications in the same step), their conversations (two sentences, then everything,
+  since a date, pick, or not now; nothing is copied before the yes; GitHub by its link when it is needed), then « what
+  should your agents do first? ». Each step is one sentence and one tap, and each can be skipped.
+- Their first real request ends it. Nothing comes back on the following days: no milestones, no daily discoveries, no
+  phone, GitHub, sync or server offered later by itself. Another computer, a server or the guided tour only when asked.
+- An install that already has a phone signed in, its conversations kept or none to keep skips those steps; an install
+  welcomed before gets nothing new. The projects step is gone (weevboss tidies projects when asked).
+
 ### One clean line to install weevils, on a Mac and on Linux
 - The line is now `curl -fsSL https://tryweevils.scarville.tech | sh`: nothing after it, no code. It used to be
   `curl -fsSL https://get.scarville.tech/install.sh | bash -s -- --pairing-code k7m2xq9prt`, which looked odd next to

@@ -4,7 +4,7 @@ import { FIELDS, isBrick, isSecretName, type ApplyResult, type Brick, type Devic
 import { keySource } from '../../shared/key-sources.ts'
 import type { Message, Snapshot } from '../../shared/api.ts'
 import { api } from '../api'
-import { ensurePush } from '../push'
+import { ensurePush, pushSupported } from '../push'
 import { tr, useT } from '../i18n'
 import M from '../i18n/setup'
 import { useApp } from './app-context'
@@ -218,6 +218,8 @@ export function PhoneLink() {
 export async function runBrick(brick: Brick, primary = false): Promise<{ ok: boolean; note?: string }> {
   try {
     if (brick === 'push') {
+      // An iPhone gives notifications to the app on its Home Screen only: in Safari, say so rather than fail quietly.
+      if (!pushSupported() && device().os === 'ios' && !standalone()) return { ok: false, note: tr(M).pushHomeScreen }
       if (!(await ensurePush({ ask: true, test: true }))) return { ok: false, note: tr(M).pushDenied }
       await api.setupDone('push')
     } else if (brick === 'shortcut') {

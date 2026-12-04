@@ -7,10 +7,10 @@ import { expect, it } from 'vitest'
 import { appLink } from '../src/ui/living-link.tsx'
 
 const root = path.resolve(import.meta.dirname, '..')
-const files = ['server/i18n/journey.ts', 'server/i18n/weevbook-move.ts', 'server/orchestrator.en.md', 'server/orchestrator.fr.md']
+const files = ['server/i18n/onboarding.ts', 'server/i18n/weevbook-move.ts', 'server/orchestrator.en.md', 'server/orchestrator.fr.md']
 
 it('every /#do= link in what weevils and weevboss write is one the app knows', () => {
   const actions = new Set(files.flatMap((f) => [...fs.readFileSync(path.join(root, f), 'utf8').matchAll(/\(\/#do=([\w.-]+)\)/g)].map((m) => m[1])))
-  for (const a of ['convs.all', 'convs.since', 'convs.pick', 'convs.skip', 'sync', 'github']) expect(actions).toContain(a)
+  for (const a of ['convs.all', 'convs.since', 'convs.pick', 'convs.skip', 'skip.claude', 'skip.phone', 'skip.github', 'sync', 'github']) expect(actions).toContain(a)
   for (const a of actions) expect(appLink(`/#do=${a}`)?.kind, a).toBe('do')
 })

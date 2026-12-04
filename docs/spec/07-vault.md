@@ -186,8 +186,8 @@ A new install that finds an existing vault on the person's GitHub asks for it, i
 **Consent first** (2026-12-04, after a friend's new Mac showed every conversation being copied at install with no
 word of why). Nothing is copied before the person says yes in the app (`server/weevbook/consent.ts`,
 `server/weevbook/keep.ts`): at install or first start, the writer does not run, no import starts, nothing is written
-under `DATA_DIR` and nothing is logged about it; the hello only counts the session files. The question is step 2 of
-the pass in weevboss's thread (docs/onboarding.md), or `/#do=sync` later (the Settings line « Conversations », the
+under `DATA_DIR` and nothing is logged about it; the hello only counts the session files. The question is a step of
+the onboarding in weevboss's thread (docs/onboarding.md), or `/#do=sync` later (the Settings line « Conversations », the
 link weevboss has when the person asks): what it is for (every conversation kept, picked up again with any agent, on
 any machine), where it goes (encrypted, a private repository on their own GitHub), then **sync everything**, **since
 a date** (three months back), **pick conversations** (a list with title and date, ticked one by one) or **not now**.
@@ -395,24 +395,22 @@ empty text with its signature, so the risk was small; the rule keeps it at none.
         `server/guest-brain.ts`): questions get a short answer as weevboss (no tool, no file, at most 30 answers), a
         request to make something is kept and started the moment their Claude is signed in, and the sign-in link
         comes back when it has scrolled away. Without a loan, every message gets the sign-in link, as before.
-     1. The hello carries « [Connect your GitHub](/#do=github) and I'll keep all your conversations there, yours. »
-        when GitHub is not signed in (and after Claude's sign-in, the same link). The link starts gh's device sign-in
-        and posts its code and link in weevboss's name.
-     2. Once Claude and GitHub are both connected, on a new install (it had the first-run welcome) or from that link,
-        weevils runs `vault setup` itself and says « You're connected to GitHub and Claude. I'm syncing your
-        conversations so you can pick them up from any machine or subscription. » Under it, a small line counts by
+     1. GitHub comes in the onboarding's conversations step, after a yes (2026-12-04, docs/onboarding.md):
+        « [connect it](/#do=github) » starts gh's device sign-in and posts its code and link in weevboss's name;
+        « skip » passes it by (the conversations wait for it, Settings says so).
+     2. Once they said yes and GitHub is connected (in the onboarding, from that link, or in a terminal), weevils runs
+        `vault setup` itself and says « GitHub is connected ✓ I'm putting your conversations safely on it, encrypted:
+        you pick them up from any machine, even if you change subscription. » Under it, a small line counts by
         itself (« 120 of 340 synced »: the first import's progress, `DATA_DIR/weevbook-backfill.json`, against the
         vault's own status) and is gone when done. Nothing to tap, nothing to wait for; the newest come first.
      3. When the import is done and nothing waits for the vault: « Done: your 340 conversations are yours now, safe on
         your GitHub. 🎉 Keep your [recovery code](/#do=recovery) somewhere safe… ». The 24 words are shown once, on
         that tap (from the key, never kept in what weevboss reads); a second tap says they were shown.
-     4. Then, once a session of theirs ended a turn (they have seen weevils work) and only on a machine that is not on
-        day and night: « To keep weevils working 24/7, even with your computer off, I recommend a server (about
-        €5/month). I can [set it up now](/#do=server), or [remind you later](/#do=later). » « set it up now » is the
-        machine setup; « later » is remembered and weevboss offers it again only when it truly helps.
-     weevboss never repeats any of it; what is left to it: the GitHub link once more when useful, a vault found on
-     their GitHub (it asks for the recovery code), another computer's history (`weevils setup ask machine`), and the
-     Claude.ai and ChatGPT export once. An install that ran before this keeps its vault as it is: nothing announced.
+     4. Nothing after it (2026-12-04: the onboarding happens once, at first launch): no server offer; a server only
+        when the person asks.
+     weevboss never repeats any of it; what is left to it, only when the person asks: the GitHub link, a vault found
+     on their GitHub (it asks for the recovery code), another computer's history (`weevils setup ask machine`), and
+     the Claude.ai and ChatGPT export. An install that ran before this keeps its vault as it is: nothing announced.
    - *Deviations.* `handoff.md` is in the vault (the table above said rebuilt). A machine does not fetch the other
      machines' threads into its weevbook by itself: `vault restore` does it when asked, and the summary reads them in
      memory (an automatic restore next to a hub's own sync waits for the lease on GitHub, step 4). The accounts counted

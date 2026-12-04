@@ -1,10 +1,8 @@
 // On a Mac, weevils never looks into the folders macOS guards with a permission prompt (« node would like to access
 // files in your Documents folder »): not on a timer, not in an import, not in a scan of the disk.
-import os from 'node:os'
 import { describe, expect, it } from 'vitest'
 import { duArgs } from './disk-usage.ts'
 import { followLauncher, macGuarded, walkRoot } from './platform.ts'
-import { repoHealth } from './welcome-pass.ts'
 import { repoAt } from './projects.ts'
 
 const home = '/Users/alex'
@@ -50,15 +48,6 @@ describe('walkRoot: a folder whose whole tree runs through the private ones', ()
 })
 
 describe('weevils’ own reads around a project macOS guards', () => {
-  it('never opens its .git (no origin read, no worktree), and the welcome’s git check leaves it out', async () => {
-    const docs = `${os.homedir()}/Documents/My Shop`
-    // On this Linux machine nothing is guarded: the check is the one injected.
-    const seen: string[] = []
-    const out = await repoHealth([{ name: 'shop', dir: docs }, { name: 'site', dir: '/srv/site' }], async (dir) => { seen.push(dir); return null }, (dir) => dir === docs)
-    expect(seen.every((d) => d === '/srv/site')).toBe(true)
-    expect(out.map((r) => r.name)).toEqual(['site'])
-  })
-
   it('a launcher killed outright: the server under it leaves', () => {
     let ppid = 4242
     let left = 0

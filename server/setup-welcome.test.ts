@@ -1,13 +1,15 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { beforeEach, expect, it, vi, describe } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi, describe } from 'vitest'
 import type { SetupDeps, SetupState } from './setup.ts'
 import { NPX_PUBLISHED } from '../shared/paste-line.ts'
+import type { Step } from './onboarding.ts'
 
-// The first run is a conversation with weevboss (server/setup.ts): it speaks first, from what weevils detected, with no
-// button; the subscription's sign-in, another computer and the connector all come as sentences in the chat; what
-// weevboss is told in its first days (firstRunBrief); a job its turn cannot run goes to a session when agents ask.
+// The first run happens in weevboss's thread (server/setup.ts, server/onboarding.ts): weevils speaks first, from what it
+// detected, then the onboarding's steps, each one sentence and one tap, then it is over; the subscription's sign-in,
+// another computer and the connector come as sentences in the chat; what weevboss is told in its first days
+// (firstRunBrief); a job its turn cannot run goes to a session when agents ask.
 const auth = vi.hoisted(() => ({ ready: false, tool: 'claude' as 'claude' | 'codex', pending: null as null | { url: string }, submitted: [] as string[] }))
 vi.mock('./provider.ts', () => ({
   preferredTool: () => auth.tool,
@@ -37,7 +39,7 @@ vi.mock('./guest-brain.ts', async (orig) => ({
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'setup-welcome-'))
 process.env.WEEVILS_CONFIG = path.join(dir, 'env')
 process.env.WEEVILS_LANG = 'en'
-const { Setup, greeting, firstRunBrief, joinHost, looksLikeLoginCode, joinChoice, vaultLine, githubBrief, offersServer, otherClaudes, isLoginCommand } = await import('./setup.ts')
+const { Setup, greeting, firstRunBrief, joinHost, looksLikeLoginCode, joinChoice, vaultLine, githubBrief, otherClaudes, isLoginCommand, forgetGithub } = await import('./setup.ts')
 const { withLang, tr } = await import('./i18n.ts')
 const { default: M } = await import('./i18n/setup.ts')
 const { DATA_DIR } = await import('./config.ts')
@@ -70,88 +72,85 @@ beforeEach(() => {
 })
 
 describe('the hello', () => {
-  // The owner, 2026-11-23: a real onboarding, not just « hi I'm weevboss » (it looks like a scam); then: fewer
-  // messages, an upbeat first one, and weevils as the place for all their AI agents and machines, not a site maker.
-  // 2026-12-01: « bienvenue sur weevils, tout clean, pas trop de texte »: it opens on the welcome, in fewer words.
-  // 2026-12-04 (r961, r964, r965): the hello is the weevils pass, three steps to put the person's work in order, from
-  // what weevils finds; never « tell me what you'd like to make, a website, a game… ».
-  it('three messages: what weevils is, what it finds and the pass in 3 steps, then step 1; no button, no « make a website »', () => {
+  // The owner, 2026-11-23: a real onboarding, not just « hi I'm weevboss » (it looks like a scam); 2026-12-01: « pas
+  // trop de texte ». 2026-12-04 21:55: all of it at first launch, in one go, then over: the welcome in a few words and
+  // how many quick steps, then step 1; never « tell me what you'd like to make, a website, a game… ».
+  const all = { steps: ['claude', 'phone', 'convs'] as Step[] }
+  it('two messages: the welcome and how many quick steps, then step 1; no button, no « make a website »', () => {
     auth.ready = true
-    const convs = { claude: 300, codex: 40, total: 340, oldest: Date.parse('2026-03-10T10:00:00Z'), recent: 40, sinceCount: 120 }
-    const lines = greeting(state({ projects: 3, projectNames: ['weevils', 'notes', 'site'], machine: { ...machine, kind: 'desktop', mac: true, others: ['laptop'] } }), both, '', false, false, convs)
+    const lines = greeting(state(), both, all)
     expect(lines).toEqual([
-      'Welcome to weevils 👋 I’m weevboss: your AI agents (Claude Code, Codex) work for you on your machines, even while you sleep, and everything stays in one place, on your side.',
-      'On your Mac, I can see **3 projects** (weevils, notes and site) and **340 conversations** with your agents, going back to March. Let me put it all in order here, in **3 steps**, 5 minutes: then you can pick any of this work back up, from here or from your phone, and nothing gets lost again. Laptop is plugged in too. You can skip a step or write me something else at any time.',
+      'Welcome to weevils 👋 I’m weevboss: your AI agents work for you on your machines, even while you sleep. **3 quick steps**, about a minute, and you’re set.',
       '**Step 1 of 3: Claude** ✓ already connected, it just answered me.',
     ])
-    const fr = withLang('fr', () => greeting(state({ projects: 12, projectNames: ['a', 'b', 'c', 'd'] }), both, '', false, false, convs))
-    expect(fr[0]).toBe('Bienvenue sur weevils 👋 Je suis weevboss : tes agents IA (Claude Code, Codex) bossent pour toi sur tes machines, même quand tu dors, et tout reste au même endroit, chez toi.')
-    expect(fr[1]).toBe('Sur ton VPS, je vois **12 projets** (a, b, c…) et **340 conversations** avec tes agents, depuis mars. Je te propose de tout ranger ici en **3 étapes**, 5 minutes : ensuite tu reprends n’importe lequel de ces travaux, d’ici ou de ton téléphone, et plus rien ne se perd. Tu peux sauter une étape ou m’écrire autre chose à tout moment.')
-    expect(fr[2]).toBe('**Étape 1 sur 3 : Claude** ✓ déjà connecté, il vient de me répondre.')
-    // A blank machine: from scratch, the same 3 steps.
-    expect(greeting(state(), both)[1]).toBe('On your VPS, we start from scratch: **3 steps**, 3 minutes, and your agents work for you, from here or from your phone. You can skip a step or write me something else at any time.')
-    // A history from another year says it.
-    expect(greeting(state(), both, '', false, false, { ...convs, oldest: Date.parse('2025-03-10T10:00:00Z') })[1]).toContain('going back to March 2025')
-    for (const t of [...lines, ...fr]) expect(t).not.toMatch(/\[\[setup:|relay|weevbook|session|fil\b|website|a game|un site|un jeu|notes app/i)
+    expect(greeting(state({ codex: { installed: true, logged: true } }), both, all)[1]).toBe('**Step 1 of 3: Claude** ✓ already connected, it just answered me. ChatGPT too ✓')
+    // Claude Code's word alone is never « connected » (2026-12-04): weevils checks, and says it once Claude answers.
+    expect(greeting(state(), both, all, '', false, true)[1]).toBe('**Step 1 of 3: Claude.** Claude Code already holds a sign-in here: I’m checking that Claude answers me, a few seconds…')
+    // A single step: no number.
+    expect(greeting(state(), both, { steps: ['claude'] })).toEqual([
+      'Welcome to weevils 👋 I’m weevboss: your AI agents work for you on your machines, even while you sleep. **One quick step**, about a minute, and you’re set.',
+      '**Claude** ✓ already connected, it just answered me.',
+    ])
+    const fr = withLang('fr', () => greeting(state(), both, { steps: ['claude', 'phone'] }))
+    expect(fr).toEqual([
+      'Bienvenue sur weevils 👋 Je suis weevboss : tes agents IA bossent pour toi sur tes machines, même quand tu dors. **2 étapes rapides**, une minute environ, et c’est prêt.',
+      '**Étape 1 sur 2 : Claude** ✓ déjà connecté, il vient de me répondre.',
+    ])
+    for (const t of [...lines, ...fr]) expect(t).not.toMatch(/\[\[setup:|relay|weevbook|session|website|a game|un site|un jeu|notes app/i)
   })
 
-  // The owner, 2026-11-23: « who says they have Claude? »: the sign-in is for those who do, a plan for those who don't.
-  // Then: « why a Claude subscription? start with what you have »: ChatGPT is the other pick, one link away.
-  // 2026-12-04 (r961): the sign-in explained step by step.
-  it('no subscription signed in: step 1 explains Claude\'s sign-in step by step, ChatGPT as the other pick, a plan if they have none', () => {
-    const lines = greeting(state({ projects: 1, projectNames: ['notes'] }), both, 'https://claude.ai/oauth/authorize?code=abc')
-    expect(lines[1]).toBe('On your VPS, I can see **1 project** (notes). Let me put it all in order here, in **3 steps**, 5 minutes: then you can pick any of this work back up, from here or from your phone, and nothing gets lost again. You can skip a step or write me something else at any time.')
-    expect(lines[2]).toBe('**Step 1 of 3: connect Claude.** Your Claude subscription is what makes your agents work; weevils never sees your password.\n1. Open [Claude’s sign-in page](https://claude.ai/oauth/authorize?code=abc) and accept.\n2. Claude shows a code: copy all of it.\n3. Paste it here, in the box below.\n\nNo Pro or Max plan? [Pick one](https://claude.com/pricing), then come back. ChatGPT instead? [Connect it](/#do=codex) instead.')
+  // The owner, 2026-11-23: « who says they have Claude? »: a plan for those who have none; « start with what you have »:
+  // ChatGPT is the other pick, one link away.
+  it('no subscription signed in: step 1 is Claude’s link, the code pasted here; ChatGPT, a plan and skip on a line of their own', () => {
+    const lines = greeting(state(), both, all, 'https://claude.ai/oauth/authorize?code=abc')
+    expect(lines[1]).toBe('**Step 1 of 3: connect Claude.** Open [Claude’s sign-in page](https://claude.ai/oauth/authorize?code=abc), accept, then paste the code it shows here.\n\n[ChatGPT instead](/#do=codex) · [get a Claude plan](https://claude.com/pricing) · [skip](/#do=skip.claude)')
     // A machine that cannot run Codex: Claude only.
-    expect(greeting(state(), { claude: true, codex: false }, 'https://claude.ai/x')[2]).not.toContain('ChatGPT')
+    expect(greeting(state(), { claude: true, codex: false }, all, 'https://claude.ai/x')[1]).not.toContain('ChatGPT')
     // A lent sign-in (server/guest-brain.ts): questions are welcome meanwhile.
-    expect(greeting(state(), both, 'https://claude.ai/x', true)[2]).toMatch(/then come back\. ChatGPT instead\? \[Connect it\]\(\/#do=codex\) instead\. Any question meanwhile\? Just ask\.$/)
-    expect(greeting(state({ claude: { installed: true, logged: false } }), both)[2]).toBe('**Step 1 of 3: connect Claude**, just once: the link comes right below.')
-    expect(greeting(state({ claude: { installed: false, logged: false } }), both)[2]).toBe('**Step 1 of 3: connect Claude.** First I’m installing Claude Code on your VPS, one minute, then the sign-in link follows.')
+    expect(greeting(state(), both, all, 'https://claude.ai/x', true)[1]).toContain('paste the code it shows here. Any question meanwhile? Just ask.\n\n')
+    expect(greeting(state({ claude: { installed: true, logged: false } }), both, all)[1]).toBe('**Step 1 of 3: connect Claude**: the sign-in link comes right below.\n\n[skip](/#do=skip.claude)')
+    expect(greeting(state({ claude: { installed: false, logged: false } }), both, all)[1]).toBe('**Step 1 of 3: connect Claude.** First I’m installing Claude Code on your VPS, about a minute; the sign-in link follows.\n\n[skip](/#do=skip.claude)')
     auth.tool = 'codex'
-    expect(greeting(state(), both)[2]).toBe('**Step 1 of 3: connect ChatGPT**, through Codex: the code comes right below.')
+    expect(greeting(state(), both, all)[1]).toBe('**Step 1 of 3: connect ChatGPT**, through Codex: the code comes right below.\n\n[skip](/#do=skip.claude)')
     auth.tool = 'claude'
-    expect(greeting(state(), { claude: false, codex: true })[2]).toContain('through Codex')
-    expect(withLang('fr', () => greeting(state(), both, 'https://claude.ai/x')[2])).toBe('**Étape 1 sur 3 : connecter Claude.** C’est ton abonnement Claude qui fait bosser tes agents ; weevils ne voit jamais ton mot de passe.\n1. Ouvre [la page de connexion de Claude](https://claude.ai/x) et accepte.\n2. Claude affiche un code : copie-le en entier.\n3. Colle-le ici, dans la case en bas.\n\nPas d’abonnement Pro ou Max ? [Choisis une offre](https://claude.com/pricing), puis reviens. Plutôt ChatGPT ? [Connecte-le](/#do=codex) à la place.')
+    expect(greeting(state(), { claude: false, codex: true }, all)[1]).toContain('through Codex')
+    expect(withLang('fr', () => greeting(state(), both, all, 'https://claude.ai/x')[1])).toBe('**Étape 1 sur 3 : connecte Claude.** Ouvre [la page de connexion de Claude](https://claude.ai/x), accepte, puis colle ici le code qu’elle affiche.\n\n[plutôt ChatGPT](/#do=codex) · [prendre une offre Claude](https://claude.com/pricing) · [passer](/#do=skip.claude)')
   })
 })
 
 describe('what weevboss is told in its first days', () => {
-  it('the detected facts, so it asks none of them, and how each connection is made by talking', () => {
+  it('the detected facts, so it asks none of them; the onboarding is weevils’ own and over; setup only when asked', () => {
     const brief = firstRunBrief(state({ projects: 2, projectNames: ['weevils', 'notes'], others: ['laptop'], codex: { installed: true, logged: true } }), true)
     for (const fact of ['Claude Code signed in no', 'Codex signed in yes', 'GitHub signed in no', 'projects 2 (weevils, notes)', 'other machines: laptop', 'reached at https://weevils.example.com (public, https)', 'agents ask before acting yes', 'connector for ChatGPT and Claude.ai: off'])
       expect(brief).toContain(fact)
     expect(brief).toContain('never ask about it')
-    expect(brief).toContain('onboarding is this conversation')
+    expect(brief).toContain('it is over once they ask for something real')
+    expect(brief).toContain('never offer setup on your own afterwards')
     expect(brief).toContain('`weevils setup ask machine` (posts the one line to paste in a terminal there)')
     expect(brief).toContain('`weevils setup ask connector`')
+    expect(brief).toContain('[take the tour](/#do=tour)')
     expect(brief).toContain('never explain how weevils works inside')
+    // Nothing of the old drip: no discovery a day, no offer « again once ».
+    expect(brief).not.toMatch(/discovery|offer it again|offer once|building block/)
     expect(firstRunBrief(state(), false)).toContain('cannot take one from a single line')
   })
 
-  // docs/spec/07-vault.md: the vault is part of the welcome, and each state has one next step, by talking.
-  it('the vault: weevils says the sync itself; none → the GitHub link; found → the recovery code; on → the export once', () => {
+  // docs/spec/07-vault.md: weevils asks to keep the conversations in its own step and says the sync itself; weevboss
+  // has the link only for when they ask; a vault found needs its recovery code.
+  it('the vault: weevils says the sync itself; its link only when asked; found → the recovery code', () => {
     const none = firstRunBrief(state(), true)
-    expect(none).toContain("their conversations kept on their own GitHub (the vault): not yet: nothing is copied until they say yes in weevils' own step")
-    expect(none).toContain('GitHub not connected → their hello has its link; offer it again once, only when it helps, as this link in your sentence: [Connect your GitHub](/#do=github)')
+    expect(none).toContain('their conversations kept on their own GitHub (the vault): not kept: nothing is copied without their yes')
+    expect(none).toContain('keeping their conversations → the link [keep my conversations](/#do=sync); GitHub → [Connect your GitHub](/#do=github)')
     expect(none).toContain('said by weevils itself in your thread')
     expect(none).not.toContain('vault setup')
-    // GitHub already signed in: weevils starts the sync itself, nothing left to weevboss.
-    const logged = firstRunBrief(state({ github: { installed: true, logged: true, login: 'alex' } }), true)
-    expect(logged).not.toContain('weevils setup github')
-    expect(logged).not.toContain('vault setup')
-    expect(logged).not.toContain('Connect your GitHub')
+    expect(firstRunBrief(state({ vault: { state: 'none', imported: false, without: [], said: [], kept: 'all' } }), true)).toContain('(the vault): they chose to keep them, not synced yet')
     const found = firstRunBrief(state({ vault: { state: 'found', repo: 'alex/weevbook-vault', imported: false, without: [], said: [] } }), true)
     expect(found).toContain('a vault exists on their GitHub, not opened on this machine')
     expect(found).toContain('ask for their 24-word recovery code here in the chat, then `weevils weevbook vault restore --code "…"`')
     expect(found).not.toContain('vault setup')
-    const on = (said: string[]) => firstRunBrief(state({ vault: { state: 'on', repo: 'alex/weevbook-vault', imported: true, without: [], said } }), true)
-    expect(on(['code', 'history'])).toContain('(the vault): yes (alex/weevbook-vault)')
-    expect(on(['code', 'history'])).not.toContain('vault setup')
-    // Said: not again. Then the export, once; then nothing more about it.
-    expect(on(['code', 'history', 'summary'])).not.toContain('vault summary')
-    expect(on(['code', 'history', 'summary'])).toContain('offer once their Claude.ai and ChatGPT export, then `weevils setup mark vault:export`')
-    expect(on(['code', 'history', 'summary', 'export'])).not.toMatch(/vault summary|export/)
+    const on = firstRunBrief(state({ vault: { state: 'on', repo: 'alex/weevbook-vault', imported: true, without: [], said: ['code', 'history', 'summary'] } }), true)
+    expect(on).toContain('(the vault): yes (alex/weevbook-vault)')
+    expect(on).not.toMatch(/vault setup|vault summary|export|recovery code here/)
   })
 
   it('`weevils setup` says where the vault stands, what was said already, and which computers lack it', () => {
@@ -181,13 +180,16 @@ function make(deps: Partial<SetupDeps> = {}, s = state(), kept: Consent | null =
   // The person's answer to « keep your conversations », in memory (weevbook/consent.ts writes it on disk).
   const store = { c: kept as Consent | null }
   const consent = vi.fn((choice: Pick<Consent, 'mode' | 'since' | 'picked'>) => (store.c = { ...choice, at: Date.now(), by: 'person' }))
-  const it = new Setup({ bump() {}, feed: () => ({ machines: [], projects: 0 }), remoteFacts: async () => [], devices: () => 0, push: () => 0, shortcut: () => false, seen: () => [], hasHistory: () => false, startMail() {}, handoff, delegate, checkKey: async () => 'unknown', convStats: async () => NO_CONVS, consent, consented: () => store.c, convList: () => [], repos: () => [], ...deps } as SetupDeps)
-  vi.spyOn(it, 'detect').mockImplementation(async () => {
-    ;(it as unknown as { cache: unknown }).cache = { at: Date.now(), v: s }
-    return s
-  })
+  // The vault's own setup (weevbook) never runs here: it answers « made ».
+  const vaultSetup = vi.fn(async () => 0)
+  const it = new Setup({ bump() {}, feed: () => ({ machines: [], projects: 0 }), remoteFacts: async () => [], devices: () => 0, push: () => 0, shortcut: () => false, seen: () => [], hasHistory: () => false, startMail() {}, handoff, delegate, checkKey: async () => 'unknown', convStats: async () => NO_CONVS, consent, consented: () => store.c, convList: () => [], vaultSetup, ...deps } as SetupDeps)
+  // What weevils detects, changed by the test (GitHub signed in in a terminal…).
+  const cur = { s }
+  const cache = (v: SetupState) => ((it as unknown as { cache: unknown }).cache = { at: Date.now(), v })
+  vi.spyOn(it, 'detect').mockImplementation(async () => (cache(cur.s), cur.s))
   const texts = () => it.messages().map((m) => m.text)
-  return { it, handoff, delegate, texts, consent, store }
+  const set = (next: SetupState) => ((cur.s = next), cache(next))
+  return { it, handoff, delegate, texts, consent, store, vaultSetup, set }
 }
 
 describe('the first run, end to end', () => {
@@ -195,8 +197,10 @@ describe('the first run, end to end', () => {
     const { it: s, texts } = make({}, state({ claude: { installed: true, logged: false }, projects: 1, projectNames: ['notes'] }))
     const mid = await s.welcome({ os: 'linux', mobile: false, standalone: false })
     expect(mid).toBeTruthy()
-    expect(texts()).toHaveLength(3)
-    expect(texts()[2]).toMatch(/^\*\*Step 1 of 3: connect Claude\.\*\* [\s\S]*1\. Open \[Claude’s sign-in page\]\(https:\/\/claude\.ai\/oauth\/authorize\?code=abc\) and accept\./)
+    // No conversation to keep here, no phone yet: Claude, then the phone.
+    expect(texts()).toHaveLength(2)
+    expect(texts()[0]).toContain('**2 quick steps**')
+    expect(texts()[1]).toMatch(/^\*\*Step 1 of 2: connect Claude\.\*\* Open \[Claude’s sign-in page\]\(https:\/\/claude\.ai\/oauth\/authorize\?code=abc\), accept/)
     expect(await s.welcome({ os: 'linux', mobile: false, standalone: false })).toBeUndefined()
     // Something else typed first: the link again, no button.
     await s.offline('hello?')
@@ -207,26 +211,25 @@ describe('the first run, end to end', () => {
     await s.offline(code)
     expect(auth.submitted).toEqual([code])
     expect(texts()).toContain(code)
-    // Said at once, then the first milestone once Claude answered, then the question of the pass (no « notes app »).
+    // Said at once, the win once Claude answered, then the next step at once.
     expect(texts().slice(-3)).toEqual([
       'Thanks, checking with Claude…',
       '[[win]]**Claude is connected** ✓ It just answered me: your agents can work now.',
-      'What do you mostly want to do with weevils? Say it in a sentence, or pick: [pick my projects back up](/#do=want.projects) · [drive my agents from my phone](/#do=want.phone) · [keep them running day and night](/#do=want.always).',
+      '**Step 2 of 2: your phone.** Scan this code with your phone: weevils opens there, already signed in. [[setup:phone]]\n\n[skip](/#do=skip.phone)',
     ])
     expect(s.messages().at(-2)?.win).toMatchObject({ kind: 'step', id: 'step:brain' })
-    for (const t of texts()) expect(t).not.toContain('[[setup:')
     const ctx = s.contextFor()
     expect(ctx).not.toContain(code)
     expect(ctx).toContain('(a sign-in code, not shown)')
-    expect(ctx).toContain('onboarding is this conversation')
+    expect(ctx).toContain('weevils ran its own onboarding in your thread at first launch')
   })
 
   // The owner, 2026-11-23: until their own Claude is in, a newcomer's questions are answered, not met with the link again.
-  it('with a lent sign-in: questions answered as weevboss, a request kept and started once their Claude is in', async () => {
+  it('with a lent sign-in: questions answered as weevboss, a request kept and started once their Claude is in (it ends the onboarding)', async () => {
     guest.dir = '/lent'
     const { it: s, texts, delegate } = make({}, state({ claude: { installed: true, logged: false } }))
     await s.welcome({ os: 'linux', mobile: false, standalone: false })
-    expect(texts()[2]).toMatch(/Any question meanwhile\? Just ask\.$/)
+    expect(texts()[1]).toMatch(/Any question meanwhile\? Just ask\./)
     guest.reply = { text: 'weevils itself is free: you only use your own Claude subscription.', task: false }
     await s.offline('is it free?')
     expect(texts().slice(-2)).toEqual(['is it free?', 'weevils itself is free: you only use your own Claude subscription.'])
@@ -239,6 +242,8 @@ describe('the first run, end to end', () => {
     await s.offline('Xy7_aBcDeFgHiJkLmNoPqRsTuV#st4te-123')
     expect(texts()).toContain('[[win]]**Claude is connected** ✓ I’m starting what you asked.')
     expect(delegate).toHaveBeenCalledWith('make me a snake game', '')
+    // Their first real request: the steps left are not asked any more.
+    expect(texts().some((t) => t.includes('your phone.**'))).toBe(false)
     // No answer from the loan: the sign-in link, as without one.
     guest.dir = null
   })
@@ -255,6 +260,7 @@ describe('the first run, end to end', () => {
     expect(texts()).toEqual([])
   })
 })
+
 
 describe('another computer, by talking', () => {
   it('one line to paste there, its code kept from the model; then the key, then the machine online', async () => {
@@ -668,25 +674,19 @@ describe('agents ask before acting: what weevboss’s turn cannot run goes to a 
   })
 })
 
-describe('the sync said by weevils, then the server offer', () => {
-  it('the lines, with their links in the sentence (never a button)', () => {
-    const t = withLang('en', () => ({ start: tr(M).syncStart, done: tr(M).syncDone(340), one: tr(M).syncDone(1), offer: tr(M).vpsOffer('your Mac') }))
+describe('the sync said by weevils', () => {
+  it('the lines, with their links in the sentence (never a button); a server only when asked', () => {
+    const t = withLang('en', () => ({ start: tr(M).syncStart, done: tr(M).syncDone(340), one: tr(M).syncDone(1) }))
     expect(t.start).toBe('GitHub is connected ✓ I’m putting your conversations safely on it, encrypted: you pick them up from any machine, even if you change subscription.')
     expect(t.done).toBe('[[win]]**Done**: your 340 conversations are yours now, safe on your GitHub. 🎉 Keep your [recovery code](/#do=recovery) somewhere safe: with it, a new machine gets everything back.')
     expect(t.one).toContain('your conversation is yours now')
-    // Why a VPS (r962): it stays on 24/7, and weevils moves sessions between machines and accounts.
-    expect(t.offer).toBe('One thing to know: when your Mac sleeps, your agents stop. A **VPS** is a rented computer that stays on 24/7, for about €5 a month: start a job in the evening, it’s done when you wake up. And weevils links your machines and accounts: a session moves from your Mac to the server, from one Claude account to another, without losing anything.\n\n[Set it up](/#do=server) (10 minutes, I do it all) · [later](/#do=later)')
-    expect(withLang('fr', () => tr(M).vpsOffer('ton Mac'))).toContain('reste allumé 24 h/24, pour environ 5 € par mois')
-    for (const x of Object.values(t)) expect(x).not.toMatch(/\[\[setup:/)
-  })
-  it('the server is offered only to a machine that is not on day and night', () => {
-    expect(offersServer({ kind: 'laptop', alwaysOn: false })).toBe(true)
-    expect(offersServer({ kind: 'desktop', alwaysOn: null })).toBe(true)
-    expect(offersServer({ kind: 'desktop', alwaysOn: true })).toBe(false)
-    expect(offersServer({ kind: 'vps', alwaysOn: true })).toBe(false)
-    expect(offersServer({ kind: 'server', alwaysOn: null })).toBe(false)
+    for (const x of Object.values(t)) expect(x).not.toMatch(/\[\[setup:|VPS|€/)
+    // « later » on an older thread's server offer promises nothing back (2026-12-04: a server only when asked).
+    expect(withLang('en', () => tr(M).vpsLater)).toBe('Sure: ask me whenever you want one.')
+    expect(withLang('fr', () => tr(M).vpsLater)).toBe('D’accord : demande-le-moi quand tu veux.')
   })
 })
+
 
 // 2026-11-29, a new user's Mac: weevils took an old trace for a sign-in, so no sign-in step; then each reply was Claude
 // Code's raw « Not logged in · Please run /login », « /login » typed in the chat did nothing, and the server offer came
@@ -699,7 +699,7 @@ describe('Claude not really signed in', () => {
   it('the hello: its first screen is the « connect your Claude » step with the sign-in link, nothing else first', async () => {
     const { it: s, texts } = make({}, state({ claude: { installed: true, logged: false }, machine: laptop }))
     await s.welcome(pc)
-    expect(texts().at(-1)).toContain('1. Open [Claude’s sign-in page](https://claude.ai/oauth/authorize?code=abc) and accept.')
+    expect(texts().at(-1)).toContain('Open [Claude’s sign-in page](https://claude.ai/oauth/authorize?code=abc), accept, then paste the code it shows here.')
     expect(texts().join('\n')).not.toMatch(/€5|VPS\*\*/)
   })
 
@@ -740,262 +740,202 @@ describe('Claude not really signed in', () => {
     expect(texts().slice(-2)).toEqual(['/login', 'Open [Claude’s sign-in page](https://claude.ai/oauth/authorize?code=abc), accept, then paste the code it shows here.'])
   })
 
-  it('the server offer waits until weevils has done something for them: not on a turn refused, not on old sessions', async () => {
+  it('no server offer by itself: not after the hello, a turn, the sync, nor days later', async () => {
     auth.ready = true
-    let worked = false
-    const thread = { lastAt: 0, working: false, lastUserAt: 0 }
-    const { it: s, texts } = make({ worked: () => worked, devices: () => 2, push: () => 1, thread: () => thread }, state({ github: { installed: true, logged: true }, machine: laptop }))
+    const { it: s, texts } = make({ devices: () => 2, push: () => 1 }, state({ github: { installed: true, logged: true }, machine: laptop }))
     await s.welcome(pc)
-    // The pass done, the features tried, GitHub in, the phone and notifications on: next would be the server.
-    Object.assign((s as unknown as { p: { marks: Record<string, number> } }).p.marks, { 'want:said': 1, 'convs:done': 1, 'repos:done': 1, 'pass:done': 1, 'feat:side': 1, 'try:asks': 1, 'try:morning': 1, 'feat:foryou': 1, 'feat:account': 1 })
-    expect(await s.act('toured')).toBe(true)
-    expect(texts().at(-1)).not.toMatch(/€5/)
+    s.contextFor()
     const t0 = Date.now()
-    vi.spyOn(Date, 'now').mockReturnValue(t0 + 120_000)
-    thread.lastUserAt = t0 + 60_000
-    await (s as unknown as { watch: () => Promise<void> }).watch()
-    expect(texts().join('\n')).not.toMatch(/€5/)
-    // weevboss answered for real: now it may come.
-    worked = true
-    vi.spyOn(Date, 'now').mockReturnValue(t0 + 600_000)
-    thread.lastUserAt = t0 + 500_000
-    await (s as unknown as { watch: () => Promise<void> }).watch()
-    expect(texts().at(-1)).toMatch(/^One thing to know: when your Mac sleeps, your agents stop\. A \*\*VPS\*\*/)
-    vi.restoreAllMocks()
+    const clock = vi.spyOn(Date, 'now')
+    for (const dt of [120_000, 3600_000, 30 * 3600_000, 4 * 86400_000]) {
+      clock.mockReturnValue(t0 + dt)
+      await (s as unknown as { watch: () => Promise<void> }).watch()
+      s.contextFor()
+    }
+    clock.mockRestore()
+    expect(texts().join('\n')).not.toMatch(/€5|VPS|a server/)
+    expect(await s.act('later')).toBe(true)
+    expect(texts().at(-1)).toBe('Sure: ask me whenever you want one.')
   })
 })
 
-// The journey after the hello (server/journey.ts, docs/onboarding.md): the tour, one step at a time when the thread is
-// calm, a milestone per step passed with one example to try, then at most one discovery a day through weevboss.
-describe('the journey', () => {
+// The onboarding (server/onboarding.ts, docs/onboarding.md), decided 2026-12-04 21:55: at first launch, in one go,
+// complete and quick: Claude, the phone (its code, then its notifications), the conversations (GitHub to keep them),
+// each one sentence and one tap, each skippable; then « what should your agents do first? », and it is over. Nothing of
+// it comes back on later days: no milestone, no discovery, no offer by itself.
+describe('the onboarding', () => {
   const pc = { os: 'linux' as const, mobile: false, standalone: false }
-  type Inner = { watch: () => Promise<void>; p: { firstRun?: { at: number; turns: number }; marks: Record<string, number> } }
-  const inner = (s: unknown) => s as Inner
-
-  it('the tour finished: the next step at once, by what it lets them do', async () => {
-    auth.ready = true
-    const { it: s, texts } = make()
-    await s.welcome(pc)
-    expect(await s.act('toured')).toBe(true)
-    expect(texts().at(-1)).toBe('That’s it, you know your way around. Next step, [connect your GitHub](/#do=github): your agents save your code to it, privately.')
-    expect(await s.act('tourskip')).toBe(true)
-    expect(texts().at(-1)).toBe('No problem: ask me for the tour anytime.')
-  })
-
-  it('one step at a time, to someone here, only once the thread is calm and weevboss idle; two passed by and weevils stops', async () => {
-    auth.ready = true
-    const thread = { lastAt: Date.now(), working: false, lastUserAt: 0 }
-    const { it: s, texts } = make({ thread: () => thread }, state({ github: { installed: true, logged: true } }))
-    await s.welcome(pc)
-    const n = texts().length
-    await inner(s).watch()
-    expect(texts()).toHaveLength(n)
-    const t0 = Date.now()
-    vi.spyOn(Date, 'now').mockReturnValue(t0 + 120_000)
-    thread.working = true
-    await inner(s).watch()
-    expect(texts()).toHaveLength(n)
-    thread.working = false
-    // Nobody wrote since the hello: nothing piles up in an empty thread.
-    await inner(s).watch()
-    expect(texts()).toHaveLength(n)
-    // They answered the question in their own words: the pass goes on (no conversation to bring, GitHub in, no project:
-    // each said or done at once), then its end.
-    thread.lastUserAt = t0 + 1000
-    await inner(s).watch()
-    expect(texts().slice(-2)).toEqual(['**Step 3 of 3: your projects.** No project yet: the first one gets its private repository on your GitHub as soon as it’s made.', '[[win]]**The essentials are in place** ✓ Tell me what you want to do, on any of your projects.'])
-    // Nobody wrote since: nothing.
-    vi.spyOn(Date, 'now').mockReturnValue(t0 + 300_000)
-    const quiet = texts().length
-    await inner(s).watch()
-    expect(texts()).toHaveLength(quiet)
-    // They wrote: the phone comes next, then notifications passed by, then the phone passed by: weevils stops.
-    thread.lastUserAt = t0 + 250_000
-    await inner(s).watch()
-    expect(texts().at(-1)).toBe('Next, your phone: start a job on the train, answer an agent from the couch. [Put weevils on your phone](/#do=phone): one QR code to scan, 30 seconds.')
-    vi.spyOn(Date, 'now').mockReturnValue(t0 + 500_000)
-    thread.lastUserAt = t0 + 450_000
-    await inner(s).watch()
-    expect(texts().at(-1)).toMatch(/^Next step, \[turn on notifications\]\(\/#do=push\)/)
-    vi.spyOn(Date, 'now').mockReturnValue(t0 + 700_000)
-    thread.lastUserAt = t0 + 650_000
-    const before = texts().length
-    await inner(s).watch()
-    expect(texts()).toHaveLength(before)
-    vi.restoreAllMocks()
-  })
-
-  it('milestones: the phone (a second device), notifications; each a win with one example to try', async () => {
-    auth.ready = true
-    let devices = 1
-    // GitHub already in (its sign-in in the pass is its own test): only the milestones here.
-    const { it: s, texts } = make({ devices: () => devices, thread: () => ({ lastAt: Date.now(), working: false }) }, state({ github: { installed: true, logged: true } }))
-    await s.welcome(pc)
-    devices = 2
-    await inner(s).watch()
-    expect(texts().at(-1)).toBe('[[win]]**weevils is on your phone**: your agents in your pocket, ask and answer from anywhere. Try it: [what are my agents up to?](/#do=try.status)')
-    expect(s.messages().at(-1)?.win).toMatchObject({ kind: 'step', id: 'step:phone' })
-    await inner(s).watch()
-    expect(texts().filter((t) => t.includes('on your phone**'))).toHaveLength(1)
-    s.done('push')
-    expect(texts().at(-1)).toMatch(/^\[\[win\]\]\*\*Notifications are on\*\*: .*\[ping me when a one-minute job is done\]\(\/#do=try\.ping\)$/)
-    s.done('push')
-    expect(texts().at(-1)).toBe('Notifications are on for this device.')
-  })
-
-  it('an example tapped goes to weevboss as the person’s own request, with its brief; an unknown one does nothing', async () => {
-    auth.ready = true
-    const { it: s, handoff, delegate } = make()
-    await s.welcome(pc)
-    expect(await s.act('try.notes')).toBe(true)
-    expect(handoff).toHaveBeenCalledWith('Make me a small notes app', expect.stringMatching(/^The user tapped an example to try/))
-    expect(delegate).not.toHaveBeenCalled()
-    expect(await s.act('try.rmrf')).toBe(false)
-  })
-
-  it('from the next day, weevboss’s hidden block may carry one discovery; never on the first day, never once one was given', async () => {
-    auth.ready = true
-    const { it: s } = make()
-    await s.welcome(pc)
-    expect(s.contextFor()).not.toContain('one discovery for the user today')
-    inner(s).p.firstRun!.at = Date.now() - 30 * 3600_000
-    for (const k of Object.keys(inner(s).p.marks)) inner(s).p.marks[k] -= 30 * 3600_000
-    expect(s.contextFor()).toContain('one discovery for the user today, at most')
-    s.mark('discover:github')
-    expect(s.contextFor()).not.toContain('one discovery for the user today')
-  })
-})
-
-// Agents work on their own by default (server/agent-launch.ts): a new install hears it once, when they can act, with
-// « Ask me first » as a link in the sentence (never a button, never a blocking step).
-describe('how agents work, said once on a new install', () => {
-  const pc = { os: 'linux' as const, mobile: false, standalone: false }
-  const AUTONOMY = 'Your agents work on their own, without asking at each command. Rather check first? [Ask me first](/#do=ask).'
-
-  it('ready at the hello: right after it; the link switches every machine to asking, and says so', async () => {
-    auth.ready = true
-    process.env.WEEVILS_SAFE = '0'
-    const askFirst = vi.fn(() => true)
-    const { it: s, texts } = make({ askFirst })
-    await s.welcome(pc)
-    // The hello (3 messages), the question, then how agents work.
-    expect(texts()).toHaveLength(5)
-    expect(texts()[3]).toMatch(/^What do you mostly want to do with weevils\?/)
-    expect(texts()[4]).toBe(AUTONOMY)
-    expect(await s.act('ask')).toBe(true)
-    expect(askFirst).toHaveBeenCalledTimes(1)
-    expect(texts().at(-1)).toBe('Got it: your agents ask before acting, you answer from the app. Change it any time in your factory.')
-    expect(withLang('fr', () => tr(M).autonomy)).toBe('Tes agents travaillent seuls, sans te demander à chaque commande. Tu préfères valider avant ? [Me demander d’abord](/#do=ask).')
-    for (const l of ['fr', 'en'] as const) expect(withLang(l, () => tr(M).autonomy)).not.toMatch(/\[\[setup:/)
-  })
-
-  it('signed in later: after the first milestone, once', async () => {
-    delete process.env.WEEVILS_SAFE
-    const { it: s, texts } = make({ askFirst: () => true }, state({ claude: { installed: true, logged: false } }))
-    await s.welcome(pc)
-    expect(texts()).not.toContain(AUTONOMY)
-    auth.pending = { url: 'https://claude.ai/oauth/authorize?code=abc' }
-    await s.offline('Xy7_aBcDeFgHiJkLmNoPqRsTuV#st4te-123')
-    expect(texts().at(-3)).toMatch(/^\[\[win\]\]\*\*Claude is connected\*\*/)
-    expect(texts().at(-2)).toMatch(/^What do you mostly want to do with weevils\?/)
-    expect(texts().at(-1)).toBe(AUTONOMY)
-    ;(s as unknown as { wonBrain: (n: string, j: boolean) => void }).wonBrain('Claude', false)
-    expect(texts().filter((t) => t === AUTONOMY)).toHaveLength(1)
-  })
-
-  it('never where agents ask already (an earlier choice, root), nor on a machine that is not the main one', async () => {
-    auth.ready = true
-    process.env.WEEVILS_SAFE = '1'
-    const asking = make({ askFirst: () => true })
-    await asking.it.welcome(pc)
-    expect(asking.texts()).not.toContain(AUTONOMY)
-    process.env.WEEVILS_SAFE = '0'
-    const secondary = make({})
-    await secondary.it.welcome(pc)
-    expect(secondary.texts()).not.toContain(AUTONOMY)
-    // The link where it cannot apply (root, another machine): nothing done, nothing said.
-    expect(await secondary.it.act('ask')).toBe(false)
-    expect(await make({ askFirst: () => false }).it.act('ask')).toBe(false)
-  })
-})
-
-// The weevils pass (r961, r965): right after the hello, three steps to put the person's work in order, each from what
-// weevils finds, each answered by a tap; weevils itself chains them, never a model.
-describe('the weevils pass', () => {
-  const pc = { os: 'linux' as const, mobile: false, standalone: false }
-  type Inner = { p: { githubLogged?: boolean; marks: Record<string, number> }; githubInPass(): Promise<void> }
+  type Inner = { watch: () => Promise<void>; watchSync: () => Promise<boolean>; p: { githubLogged?: boolean; welcomed?: boolean; claudeLogged?: boolean; onboard?: { done?: number; said: Record<string, number> }; marks: Record<string, number> } }
   const inner = (s: unknown) => s as Inner
   const CONVS = { claude: 300, codex: 40, total: 340, oldest: Date.parse('2025-03-02'), sinceCount: 120 }
   const SINCE = /since [A-Z][a-z]+( \d{4})?/
+  const HELLO3 = 'Welcome to weevils 👋 I’m weevboss: your AI agents work for you on your machines, even while you sleep. **3 quick steps**, about a minute, and you’re set.'
+  const CONVS3 = new RegExp(
+    `^\\*\\*Step 3 of 3: your conversations\\.\\*\\* Syncing keeps all of them \\(\\*\\*340\\*\\* here\\), so you can pick any one up again, with any agent\\. They’re stored encrypted on your own GitHub: nobody else can read them\\.\\n\\n\\[Sync everything\\]\\(/#do=convs\\.all\\) · \\[${SINCE.source}\\]\\(/#do=convs\\.since\\) \\(120\\) · \\[pick conversations\\]\\(/#do=convs\\.pick\\) · \\[not now\\]\\(/#do=convs\\.skip\\)$`,
+  )
+  const GITHUB = 'To keep them on your GitHub, [connect it](/#do=github): one code to copy. No account? You can create one on the same page.\n\n[skip](/#do=skip.github)'
+  const END_RECAP = '[[win]]**You’re set** ✓ What should your agents do first? Write it below, or try: [what was I working on lately?](/#do=try.recap)'
   const LIST = [
     { key: 'claude:a1', tool: 'claude' as const, id: 'a1', title: 'Fix the shop checkout', project: 'shop', at: Date.parse('2026-12-01'), size: 10, file: '/c/shop/a1.jsonl' },
     { key: 'claude:b2', tool: 'claude' as const, id: 'b2', title: 'Invoices export', project: 'books', at: Date.parse('2026-11-20'), size: 10, file: '/c/books/b2.jsonl' },
     { key: 'codex:c3', tool: 'codex' as const, id: 'c3', title: 'Old blog theme', project: 'blog', at: Date.parse('2025-04-02'), size: 10, file: '/x/rollout-c3.jsonl' },
   ]
-
-  it('the question, keeping the conversations (since a date), GitHub to keep them, the projects tidied, then its end', async () => {
-    auth.ready = true
-    const { it: s, texts, handoff, consent, store } = make({ convStats: async () => CONVS, repos: () => [{ name: 'shop', dir: '/nonexistent/shop' }] })
-    await s.welcome(pc)
-    expect(texts()[1]).toMatch(/^On your VPS, I can see \*\*340 conversations\*\* with your agents, going back to March 2025\. Let me put it all in order here, in \*\*3 steps\*\*/)
-    expect(texts().at(-1)).toMatch(/^What do you mostly want to do with weevils\?/)
-    // Nothing kept before the answer.
-    expect(consent).not.toHaveBeenCalled()
-    // The answer, tapped: said back, then step 2 at once: what it is for, where it goes, then the choice.
-    expect(await s.act('want.projects')).toBe(true)
-    expect(texts().at(-2)).toBe('Got it: we put your conversations and projects in order, and you pick up where you left off.')
-    expect(texts().at(-1)).toMatch(/^\*\*Step 2 of 3: keep your conversations\.\*\* I find \*\*340\*\* on your VPS \(Claude Code and Codex\)\. Once synced, they’re all kept and you can pick any of them up again, with any agent, on any machine\. They’re stored encrypted in a private repository on your GitHub: nobody else can read them\.\n\n/)
-    // « since September » on 2026-12-04: three months back, the year added when it is not this one.
-    expect(texts().at(-1)).toMatch(/\[Sync everything\]\(\/#do=convs\.all\) · \[since [A-Z][a-z]+( \d{4})?\]\(\/#do=convs\.since\) \(120\) · \[pick conversations\]\(\/#do=convs\.pick\) · \[not now\]\(\/#do=convs\.skip\)$/)
-    expect(consent).not.toHaveBeenCalled()
-    // A second answer changes nothing.
-    expect(await s.act('want.always')).toBe(true)
-    expect(texts().filter((t) => t.startsWith('Got it: we'))).toHaveLength(1)
-    // Since September: exactly that is kept (weevilsd starts copying it), GitHub comes next, to keep them.
-    expect(await s.act('convs.since')).toBe(true)
-    expect(consent).toHaveBeenCalledTimes(1)
-    expect(store.c).toMatchObject({ mode: 'since', since: sinceChoice(), by: 'person' })
-    expect(texts().at(-2)).toMatch(new RegExp(`^Got it: I’ll sync the ones ${SINCE.source} \\(120\\), and new ones as they come\\.$`))
-    expect(texts().at(-1)).toBe('To keep them on your GitHub, [connect it](/#do=github): one code to copy, nothing else to type. No account? You can create one in a minute on the same page.')
-    // Tapped again (the links stay in the thread): nothing more.
-    expect(await s.act('convs.since')).toBe(true)
-    expect(await s.act('convs.pick')).toBe(true)
-    expect(consent).toHaveBeenCalledTimes(1)
-    // GitHub in: step 3, from what git says of each project.
-    inner(s).p.githubLogged = true
-    await inner(s).githubInPass()
-    expect(texts().at(-1)).toMatch(/^\*\*Step 3 of 3: your projects\.\*\* Of your project, 1 has no GitHub repository\. I can tidy them/)
-    expect(await s.act('repos.list')).toBe(true)
-    expect(texts().at(-1)).toBe('- **shop**: no GitHub repository\n\n[Tidy them](/#do=repos.tidy) · [skip](/#do=repos.skip)')
-    expect(await s.act('repos.tidy')).toBe(true)
-    expect(handoff).toHaveBeenCalledWith('Tidy my projects: a private GitHub repository for each, and the work in progress saved.', expect.stringContaining('- shop: no GitHub repository'))
-    expect(texts().slice(-2)).toEqual([
-      'On it: an agent tidies all of this, privately. You can follow its session, and I’ll tell you when it’s done.',
-      '[[win]]**The essentials are in place** ✓ Tell me what you want to do, on any of your projects.',
-    ])
-    expect(s.messages().at(-1)?.win).toMatchObject({ kind: 'step', id: 'step:pass' })
-    // Said once.
-    await inner(s).githubInPass()
-    expect(texts().filter((t) => t.includes('essentials are in place'))).toHaveLength(1)
+  // GitHub is not signed in here unless a test says so: a gh that is signed in to nothing.
+  let gh: ReturnType<typeof fakeGh>
+  beforeEach(() => {
+    gh = fakeGh()
+    forgetGithub()
+  })
+  afterEach(() => {
+    gh.restore()
+    forgetGithub()
   })
 
-  it('everything: all of them kept, and new ones as they come', async () => {
+  it('from a computer, Claude in: the phone’s code, the phone in and its notifications, the conversations, GitHub, the end; then nothing more', async () => {
     auth.ready = true
-    const { it: s, texts, store } = make({ convStats: async () => CONVS })
+    let devices = 1
+    let push = 0
+    const { it: s, texts, store, vaultSetup, set } = make({ devices: () => devices, push: () => push, convStats: async () => CONVS }, state())
     await s.welcome(pc)
-    await s.act('want.phone')
+    expect(texts()).toEqual([
+      HELLO3,
+      '**Step 1 of 3: Claude** ✓ already connected, it just answered me.',
+      '**Step 2 of 3: your phone.** Scan this code with your phone: weevils opens there, already signed in. [[setup:phone]]\n\n[skip](/#do=skip.phone)',
+    ])
+    // Nothing more until the phone is in.
+    await inner(s).watch()
+    expect(texts()).toHaveLength(3)
+    devices = 2
+    await inner(s).watch()
+    expect(texts().at(-1)).toBe('**weevils is on your phone** ✓ Now turn on notifications there, one tap: [[setup:push]] (on an iPhone, from the app added to your Home Screen).\n\n[skip](/#do=skip.phone)')
+    await inner(s).watch()
+    expect(texts()).toHaveLength(4)
+    // Notifications on (the phone's tap): the conversations.
+    push = 1
+    await s.done('push')
+    expect(texts().at(-2)).toBe('Notifications are on for this device.')
+    expect(texts().at(-1)).toMatch(CONVS3)
+    // Nothing is copied before the yes.
+    expect(store.c).toBeNull()
+    expect(await s.act('convs.since')).toBe(true)
+    expect(store.c).toMatchObject({ mode: 'since', since: sinceChoice(), by: 'person' })
+    expect(texts().at(-2)).toMatch(new RegExp(`^Got it: I’ll sync the ones ${SINCE.source} \\(120\\), and new ones as they come\\.$`))
+    expect(texts().at(-1)).toBe(GITHUB)
+    expect(vaultSetup).not.toHaveBeenCalled()
+    // GitHub signed in: the sync starts and says so, then the end.
+    set(state({ github: { installed: true, logged: true, login: 'alex' } }))
+    inner(s).p.githubLogged = true
+    await inner(s).watch()
+    expect(vaultSetup).toHaveBeenCalledTimes(1)
+    expect(texts().slice(-2)).toEqual(['GitHub is connected ✓ I’m putting your conversations safely on it, encrypted: you pick them up from any machine, even if you change subscription.', END_RECAP])
+    expect(s.messages().at(-1)?.win).toMatchObject({ kind: 'step', id: 'step:onboard' })
+    // Over: nothing comes back, whatever happens and however long after.
+    const n = texts().length
+    devices = 3
+    push = 2
+    const t0 = Date.now()
+    const clock = vi.spyOn(Date, 'now')
+    for (const dt of [60_000, 26 * 3600_000, 3 * 86400_000]) {
+      clock.mockReturnValue(t0 + dt)
+      await inner(s).watch()
+      s.contextFor()
+      await s.done('push')
+    }
+    clock.mockRestore()
+    expect(texts().slice(n).filter((t) => t !== 'Notifications are on for this device.')).toEqual([])
+    expect(await s.report()).toContain('onboarding (weevils\' own first-launch steps, never yours to repeat or offer again): claude done, phone done, convs done · over')
+  })
+
+  it('opened on a phone first: its step is notifications (an iPhone in Safari: the Home Screen first); on already: no such step', async () => {
+    auth.ready = true
+    let push = 0
+    const phone = make({ devices: () => 1, push: () => push }, state())
+    await phone.it.welcome({ os: 'android', mobile: true, standalone: false })
+    expect(phone.texts()[0]).toContain('**2 quick steps**')
+    expect(phone.texts().at(-1)).toBe('**Step 2 of 2: notifications.** One tap, and I tell you the moment an agent finishes or needs you, even with the app closed: [[setup:push]]\n\n[skip](/#do=skip.phone)')
+    push = 1
+    await phone.it.done('push')
+    // No project, no conversation: the example is a small app.
+    expect(phone.texts().at(-1)).toBe('[[win]]**You’re set** ✓ What should your agents do first? Write it below, or try: [make me a small notes app](/#do=try.notes)')
+    fs.rmSync(path.join(DATA_DIR, 'setup.json'), { force: true })
+    const iphone = make({ devices: () => 1 }, state())
+    await iphone.it.welcome({ os: 'ios', mobile: true, standalone: false })
+    expect(iphone.texts().at(-1)).toBe('**Step 2 of 2: notifications.** On an iPhone they come from the app on your Home Screen: Share → Add to Home Screen, open it from there, then tap [[setup:push]]\n\n[skip](/#do=skip.phone)')
+    fs.rmSync(path.join(DATA_DIR, 'setup.json'), { force: true })
+    const on = make({ devices: () => 1, push: () => 1 }, state())
+    await on.it.welcome({ os: 'android', mobile: true, standalone: false })
+    expect(on.texts()).toEqual([expect.stringContaining('**One quick step**'), '**Claude** ✓ already connected, it just answered me.', expect.stringMatching(/^\[\[win\]\]\*\*You’re set\*\*/)])
+    // No https (home Wi-Fi): notifications cannot work; from a computer, the phone's code alone.
+    fs.rmSync(path.join(DATA_DIR, 'setup.json'), { force: true })
+    const lan = make({ devices: () => 1 }, state({ reach: 'lan', https: false, url: 'http://192.168.1.20:4179' }))
+    await lan.it.welcome({ os: 'android', mobile: true, standalone: false })
+    expect(lan.texts()[0]).toContain('**One quick step**')
+    fs.rmSync(path.join(DATA_DIR, 'setup.json'), { force: true })
+    let devices = 1
+    const lanPc = make({ devices: () => devices }, state({ reach: 'lan', https: false, url: 'http://192.168.1.20:4179' }))
+    await lanPc.it.welcome(pc)
+    expect(lanPc.texts().at(-1)).toMatch(/^\*\*Step 2 of 2: your phone\.\*\* Scan this code/)
+    devices = 2
+    await inner(lanPc.it).watch()
+    expect(lanPc.texts().slice(-2)).toEqual(['**weevils is on your phone** ✓ Add it to your Home Screen to open it like an app.', expect.stringMatching(/^\[\[win\]\]\*\*You’re set\*\*/)])
+  })
+
+  it('every step skippable: Claude (the end says it is the one thing left), the phone, GitHub; taps again do nothing', async () => {
+    const { it: s, texts, store } = make({ devices: () => 1, convStats: async () => CONVS }, state({ claude: { installed: true, logged: false } }))
+    await s.welcome(pc)
+    expect(texts()[1]).toMatch(/\[skip\]\(\/#do=skip\.claude\)$/)
+    expect(await s.act('skip.claude')).toBe(true)
+    expect(texts().at(-1)).toMatch(/^\*\*Step 2 of 3: your phone\.\*\*/)
+    expect(await s.act('skip.phone')).toBe(true)
+    expect(texts().at(-1)).toMatch(CONVS3)
     expect(await s.act('convs.all')).toBe(true)
     expect(store.c).toMatchObject({ mode: 'all', by: 'person' })
     expect(store.c?.since).toBeUndefined()
     expect(store.c?.picked).toBeUndefined()
-    expect(texts()).toContain('Got it: I’ll sync your 340 conversations, and new ones as they come.')
+    expect(texts().slice(-2)).toEqual(['Got it: I’ll sync your 340 conversations, and new ones as they come.', GITHUB])
+    expect(await s.act('skip.github')).toBe(true)
+    expect(texts().at(-1)).toBe('**That’s it.** Your agents need Claude to work: [connect it](/#do=claude) whenever you’re ready, then tell me what to do.')
+    // The links stay in the thread: tapped again, nothing more; an unknown one does nothing.
+    const n = texts().length
+    for (const a of ['skip.claude', 'skip.phone', 'skip.github', 'convs.skip', 'convs.since']) expect(await s.act(a)).toBe(true)
+    expect(texts()).toHaveLength(n)
+    expect(await s.act('skip.rm')).toBe(false)
+    // Claude signed in afterwards: its win, nothing of the onboarding again.
+    auth.pending = { url: 'https://claude.ai/oauth/authorize?code=abc' }
+    await s.offline('Xy7_aBcDeFgHiJkLmNoPqRsTuV#st4te-123')
+    expect(texts().at(-1)).toBe('[[win]]**Claude is connected** ✓ It just answered me: your agents can work now.')
+  })
+
+  it('the conversations, not now: nothing kept, no GitHub asked, the end at once; later from Settings, the same step', async () => {
+    auth.ready = true
+    const { it: s, texts, consent, vaultSetup, set } = make({ devices: () => 2, convStats: async () => CONVS }, state())
+    await s.welcome(pc)
+    // A phone in already: Claude, then the conversations.
+    expect(texts()[0]).toContain('**2 quick steps**')
+    expect(texts().at(-1)).toMatch(/^\*\*Step 2 of 2: your conversations\.\*\* Syncing keeps all of them/)
+    expect(await s.act('convs.skip')).toBe(true)
+    expect(consent).not.toHaveBeenCalled()
+    expect(texts().slice(-2)).toEqual(['All right: nothing is copied. Whenever you want, it’s in Settings, under Conversations.', END_RECAP])
+    // GitHub connected later, no yes: the vault is never made, nothing about syncing is said.
+    set(state({ github: { installed: true, logged: true } }))
+    inner(s).p.githubLogged = true
+    expect(await inner(s).watchSync()).toBe(false)
+    expect(vaultSetup).not.toHaveBeenCalled()
+    // From Settings (/#do=sync): the same step, without its number; a yes, the sync at once.
+    expect(await s.act('sync')).toBe(true)
+    expect(texts().at(-1)).toMatch(/^\*\*Your conversations\.\*\* Syncing keeps all of them \(\*\*340\*\* here\)/)
+    expect(await s.act('convs.all')).toBe(true)
+    expect(consent).toHaveBeenCalledWith({ mode: 'all' })
+    expect(vaultSetup).toHaveBeenCalledTimes(1)
+    expect(texts().at(-1)).toMatch(/^GitHub is connected ✓ I’m putting your conversations safely on it/)
+    expect(await s.act('sync')).toBe(true)
+    expect(texts().at(-1)).toBe('Your conversations are kept ✓ Settings shows where the sync stands, under Conversations.')
   })
 
   it('pick conversations: the list (title, folder, date), then exactly the ones ticked are kept', async () => {
     auth.ready = true
-    const { it: s, texts, consent, store } = make({ convStats: async () => CONVS, convList: () => LIST })
+    const { it: s, texts, consent, store } = make({ devices: () => 2, convStats: async () => CONVS, convList: () => LIST })
     await s.welcome(pc)
-    await s.act('want.projects')
     expect(await s.act('convs.pick')).toBe(true)
     // The list comes under the message; nothing is kept yet.
     expect(texts().at(-1)).toBe('Tap the ones to keep, then **Sync**. [[setup:sync]]')
@@ -1010,63 +950,133 @@ describe('the weevils pass', () => {
     expect(consent).not.toHaveBeenCalled()
     expect(await s.convsPicked(['claude:a1', 'codex:c3', 'claude:nope', 'claude:a1'])).toBe(true)
     expect(store.c).toMatchObject({ mode: 'pick', picked: ['/c/shop/a1.jsonl', '/x/rollout-c3.jsonl'], by: 'person' })
-    expect(texts().at(-2)).toBe('Got it: I’ll sync these 2 conversations, and new ones as they come.')
-    expect(texts().at(-1)).toMatch(/^To keep them on your GitHub, \[connect it\]/)
+    expect(texts().slice(-2)).toEqual(['Got it: I’ll sync these 2 conversations, and new ones as they come.', GITHUB])
     expect(s.convsList()).toMatchObject({ kept: 'pick', picked: ['claude:a1', 'codex:c3'] })
     // Asked once: a second list changes nothing.
     expect(await s.convsPicked(['claude:b2'])).toBe(true)
     expect(consent).toHaveBeenCalledTimes(1)
   })
 
-  it('not now: nothing kept, GitHub alone never starts a sync; tidy before GitHub waits for it', async () => {
-    auth.ready = true
-    const { it: s, texts, handoff, consent } = make({ convStats: async () => CONVS, repos: () => [{ name: 'shop', dir: '/nonexistent/shop' }] })
-    await s.welcome(pc)
-    await s.act('want.projects')
-    await s.act('convs.skip')
-    expect(consent).not.toHaveBeenCalled()
-    expect(texts().slice(-2)).toEqual([
-      'All right: nothing is copied. Whenever you want, it’s in Settings, under Conversations.',
-      'Next step, [connect your GitHub](/#do=github): your agents save your code to it, privately.',
-    ])
-    expect(await s.act('repos.tidy')).toBe(true)
-    expect(texts().at(-1)).toBe('For that I need your GitHub: [connect it](/#do=github), I’ll tidy as soon as it’s done.')
-    expect(handoff).not.toHaveBeenCalled()
-    inner(s).p.githubLogged = true
-    await inner(s).githubInPass()
-    expect(handoff).toHaveBeenCalledTimes(1)
-    expect(texts().at(-1)).toBe('[[win]]**The essentials are in place** ✓ Tell me what you want to do, on any of your projects.')
-    // GitHub connected, no yes: the vault is never made, nothing about syncing is said.
-    expect(await (s as unknown as { watchSync(): Promise<boolean> }).watchSync()).toBe(false)
-    expect(texts().some((t) => /syncing|putting your conversations/i.test(t))).toBe(false)
-    // Later, from Settings (/#do=sync): the same step, without its number; then a yes.
-    expect(await s.act('sync')).toBe(true)
-    expect(texts().at(-1)).toMatch(/^\*\*Keep your conversations\.\*\* I find \*\*340\*\*/)
-    expect(await s.act('convs.all')).toBe(true)
-    expect(consent).toHaveBeenCalledWith({ mode: 'all' })
-    expect(await s.act('sync')).toBe(true)
-    expect(texts().at(-1)).toBe('Your conversations are kept ✓ Settings shows where the sync stands, under Conversations.')
-  })
-
-  it('nothing to ask: kept already (an install that synced before), no conversation, every project saved; the pass says so and goes on', async () => {
+  it('an install that has them already: a phone paired, conversations kept (a vault) or none: those steps are not asked', async () => {
     auth.ready = true
     const kept = { mode: 'all' as const, at: 1, by: 'vault' as const }
-    const { it: s, texts, consent } = make({ convStats: async () => ({ ...CONVS, total: 12 }) }, state({ github: { installed: true, logged: true } }), kept)
+    const { it: s, texts, consent } = make({ devices: () => 2, convStats: async () => CONVS }, state({ github: { installed: true, logged: true } }), kept)
     await s.welcome(pc)
-    await s.act('want.always')
-    expect(texts().slice(-4)).toEqual([
-      'Got it: we sort out the essentials, then I show you how your agents keep running day and night.',
-      '**Step 2 of 3: your conversations.** You already keep them ✓',
-      '**Step 3 of 3: your projects.** No project yet: the first one gets its private repository on your GitHub as soon as it’s made.',
-      '[[win]]**The essentials are in place** ✓ Tell me what you want to do, on any of your projects.',
+    expect(texts()).toEqual([
+      'Welcome to weevils 👋 I’m weevboss: your AI agents work for you on your machines, even while you sleep. **One quick step**, about a minute, and you’re set.',
+      '**Claude** ✓ already connected, it just answered me.',
+      END_RECAP,
     ])
     expect(consent).not.toHaveBeenCalled()
-    // No conversation at all (another install): step 2 says nothing, nothing is kept.
+    // GitHub signed in and conversations here, but no yes on this install: nothing is copied, the step is asked.
     fs.rmSync(path.join(DATA_DIR, 'setup.json'), { force: true })
-    const none = make({ convStats: async () => NO_CONVS }, state({ github: { installed: true, logged: true } }))
-    await none.it.welcome(pc)
-    await none.it.act('want.always')
-    expect(none.texts().some((t) => t.includes('Step 2 of 3'))).toBe(false)
-    expect(none.consent).not.toHaveBeenCalled()
+    const asked = make({ devices: () => 2, convStats: async () => CONVS }, state({ github: { installed: true, logged: true } }))
+    await asked.it.welcome(pc)
+    expect(asked.texts().at(-1)).toMatch(/^\*\*Step 2 of 2: your conversations\.\*\*/)
+    // A yes with GitHub in: the sync starts at once, then the end (no GitHub step).
+    await asked.it.act('convs.all')
+    expect(asked.vaultSetup).toHaveBeenCalledTimes(1)
+    expect(asked.texts().slice(-3)).toEqual(['Got it: I’ll sync your 340 conversations, and new ones as they come.', 'GitHub is connected ✓ I’m putting your conversations safely on it, encrypted: you pick them up from any machine, even if you change subscription.', END_RECAP])
+  })
+
+  it('their first real request ends it, wherever it stood: nothing of it comes after', async () => {
+    auth.ready = true
+    let devices = 1
+    const { it: s, texts } = make({ devices: () => devices, convStats: async () => CONVS }, state())
+    await s.welcome(pc)
+    expect(texts().at(-1)).toMatch(/^\*\*Step 2 of 3: your phone\.\*\*/)
+    // A message to weevboss (core.ts hands every one through contextFor).
+    s.contextFor()
+    expect(inner(s).p.onboard).toMatchObject({ done: expect.any(Number), said: { request: expect.any(Number) } })
+    const n = texts().length
+    devices = 2
+    await inner(s).watch()
+    await s.done('push')
+    expect(texts().slice(n)).toEqual(['Notifications are on for this device.'])
+    // The phone signed in, its notifications not on: the step was waiting on them when their request came.
+    expect(await s.report()).toContain('claude done, phone waiting on them, convs not yet · over (their first request ended it)')
+  })
+
+  it('an install welcomed before this onboarding existed gets none of it', async () => {
+    auth.ready = true
+    let devices = 1
+    const { it: s, texts } = make({ devices: () => devices, convStats: async () => CONVS }, state())
+    Object.assign(inner(s).p, { welcomed: true, claudeLogged: true })
+    expect(await s.welcome(pc)).toBeUndefined()
+    devices = 2
+    await inner(s).watch()
+    expect(texts()).toEqual([])
+  })
+
+  it('an example tapped goes to weevboss as the person’s own request, with its brief; an unknown one does nothing', async () => {
+    auth.ready = true
+    const { it: s, handoff, delegate } = make({ devices: () => 2 })
+    await s.welcome(pc)
+    expect(await s.act('try.notes')).toBe(true)
+    expect(handoff).toHaveBeenCalledWith('Make me a small notes app', expect.stringMatching(/^The user tapped an example to try at the end of their onboarding/))
+    expect(delegate).not.toHaveBeenCalled()
+    expect(await s.act('try.rmrf')).toBe(false)
+  })
+
+  it('the tour, only when asked: its end says to write, no next step', async () => {
+    auth.ready = true
+    const { it: s, texts } = make({ devices: () => 2 })
+    await s.welcome(pc)
+    expect(await s.act('toured')).toBe(true)
+    expect(texts().at(-1)).toBe('That’s it, you know your way around. Tell me what you want to do, on any of your projects.')
+    expect(await s.act('tourskip')).toBe(true)
+    expect(texts().at(-1)).toBe('No problem: ask me for the tour anytime.')
+  })
+})
+
+// Agents work on their own by default (server/agent-launch.ts): a new install hears it once, when they can act, with
+// « Ask me first » as a link in the sentence (never a button, never a blocking step): at the onboarding's end.
+describe('how agents work, said once on a new install', () => {
+  const pc = { os: 'linux' as const, mobile: false, standalone: false }
+  const AUTONOMY = 'Your agents work on their own, without asking at each command. Rather check first? [Ask me first](/#do=ask).'
+
+  it('ready at the hello: at the onboarding’s end, before its last line; the link switches every machine to asking, and says so', async () => {
+    auth.ready = true
+    process.env.WEEVILS_SAFE = '0'
+    const askFirst = vi.fn(() => true)
+    const { it: s, texts } = make({ askFirst, devices: () => 2 })
+    await s.welcome(pc)
+    // The hello (2 messages), how agents work, then the end.
+    expect(texts()).toHaveLength(4)
+    expect(texts()[2]).toBe(AUTONOMY)
+    expect(texts()[3]).toMatch(/^\[\[win\]\]\*\*You’re set\*\*/)
+    expect(await s.act('ask')).toBe(true)
+    expect(askFirst).toHaveBeenCalledTimes(1)
+    expect(texts().at(-1)).toBe('Got it: your agents ask before acting, you answer from the app. Change it any time in your factory.')
+    expect(withLang('fr', () => tr(M).autonomy)).toBe('Tes agents travaillent seuls, sans te demander à chaque commande. Tu préfères valider avant ? [Me demander d’abord](/#do=ask).')
+    for (const l of ['fr', 'en'] as const) expect(withLang(l, () => tr(M).autonomy)).not.toMatch(/\[\[setup:/)
+  })
+
+  it('signed in later: once Claude answered, at the end, once', async () => {
+    delete process.env.WEEVILS_SAFE
+    const { it: s, texts } = make({ askFirst: () => true, devices: () => 2 }, state({ claude: { installed: true, logged: false } }))
+    await s.welcome(pc)
+    expect(texts()).not.toContain(AUTONOMY)
+    auth.pending = { url: 'https://claude.ai/oauth/authorize?code=abc' }
+    await s.offline('Xy7_aBcDeFgHiJkLmNoPqRsTuV#st4te-123')
+    expect(texts().at(-3)).toMatch(/^\[\[win\]\]\*\*Claude is connected\*\*/)
+    expect(texts().at(-2)).toBe(AUTONOMY)
+    expect(texts().at(-1)).toMatch(/^\[\[win\]\]\*\*You’re set\*\*/)
+    await (s as unknown as { wonBrain: (n: string, j: boolean) => Promise<void> }).wonBrain('Claude', false)
+    expect(texts().filter((t) => t === AUTONOMY)).toHaveLength(1)
+  })
+  it('never where agents ask already (an earlier choice, root), nor on a machine that is not the main one', async () => {
+    auth.ready = true
+    process.env.WEEVILS_SAFE = '1'
+    const asking = make({ askFirst: () => true })
+    await asking.it.welcome(pc)
+    expect(asking.texts()).not.toContain(AUTONOMY)
+    process.env.WEEVILS_SAFE = '0'
+    const secondary = make({})
+    await secondary.it.welcome(pc)
+    expect(secondary.texts()).not.toContain(AUTONOMY)
+    // The link where it cannot apply (root, another machine): nothing done, nothing said.
+    expect(await secondary.it.act('ask')).toBe(false)
+    expect(await make({ askFirst: () => false }).it.act('ask')).toBe(false)
   })
 })

@@ -1,10 +1,10 @@
-// The weevils pass's own logic (server/welcome-pass.ts): what it counts, what it asks, what it reads of the person's
-// words, what it asks of git. Pure, or a throwaway folder.
+// What the onboarding counts of this machine's conversations (server/welcome-pass.ts), and the date « since <month> »
+// offers. Pure, or a throwaway folder.
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { conversationStats, monthName, repoCounts, repoHealth, sinceChoice, tidyBrief } from './welcome-pass.ts'
+import { conversationStats, monthName, sinceChoice } from './welcome-pass.ts'
 
 const DAY = 86_400_000
 const NOW = Date.parse('2026-12-04T12:00:00Z')
@@ -41,38 +41,3 @@ describe('the conversations of this machine', () => {
   })
 })
 
-describe('the projects', () => {
-  const fake = (answers: Record<string, Record<string, string | null>>) => async (dir: string, args: string[]) => answers[dir]?.[args.join(' ')] ?? null
-
-  it('on GitHub or not, the work saved there or not, asked of git only', async () => {
-    const run = fake({
-      '/p/shop': { 'remote get-url origin': 'git@github.com:alex/shop.git\n', 'status --porcelain --untracked-files=normal': '', 'rev-list --count @{u}..HEAD': '0\n' },
-      '/p/blog': { 'remote get-url origin': 'https://github.com/alex/blog\n', 'status --porcelain --untracked-files=normal': ' M index.html\n', 'rev-list --count @{u}..HEAD': '0\n' },
-      '/p/api': { 'remote get-url origin': 'https://github.com/alex/api\n', 'status --porcelain --untracked-files=normal': '', 'rev-list --count @{u}..HEAD': null },
-      '/p/notes': { 'status --porcelain --untracked-files=normal': '' },
-      '/p/lab': { 'remote get-url origin': 'https://gitlab.com/alex/lab\n', 'status --porcelain --untracked-files=normal': '', 'rev-list --count @{u}..HEAD': '0\n' },
-    })
-    const h = await repoHealth(['shop', 'blog', 'api', 'notes', 'lab'].map((name) => ({ name, dir: `/p/${name}` })), run)
-    expect(h).toEqual([
-      { name: 'shop', github: true, unsaved: false },
-      { name: 'blog', github: true, unsaved: true },
-      // A branch never pushed (no upstream): its work is on this machine only.
-      { name: 'api', github: true, unsaved: true },
-      { name: 'notes', github: false, unsaved: true },
-      { name: 'lab', github: false, unsaved: false },
-    ])
-    expect(repoCounts(h)).toEqual({ total: 5, missing: 2, unsaved: 2 })
-  })
-
-  it('the tidying brief: the exact list and its rules (private, nothing public, nothing deleted, no secret)', () => {
-    const brief = tidyBrief([
-      { name: 'shop', github: true, unsaved: false },
-      { name: 'blog', github: true, unsaved: true },
-      { name: 'notes', github: false, unsaved: true },
-    ])
-    expect(brief).toContain('- blog: work not saved on GitHub\n- notes: no GitHub repository')
-    expect(brief).not.toContain('- shop')
-    expect(brief).toContain('gh repo create --private')
-    expect(brief).toContain('Never make anything public, never delete or rewrite history, never commit a secret')
-  })
-})

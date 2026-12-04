@@ -134,7 +134,7 @@ function readEnds(file: string, size: number): { head: string; tail: string } {
 }
 
 /** This machine's conversations, the most recent first (what another weevils lists when this one is connected to it). */
-function scanLocal(claudeDir: string, codexHome: string): (BringItem & { file: string })[] {
+export function scanLocal(claudeDir: string, codexHome: string): (BringItem & { file: string })[] {
   const files: [Tool, string][] = []
   try {
     for (const d of fs.readdirSync(claudeDir)) {

@@ -101,8 +101,7 @@ import type { MachineLoad } from '../shared/tips.ts'
 import { Bring, realGit } from './bring.ts'
 import { cloneHere, CloneError } from './repo-clone.ts'
 import { HubSync, checkpointHook } from './weevbook/hub.ts'
-import { startWeevbookWriter } from './weevbook/writer.ts'
-import { startFirstBackfill } from './weevbook/backfill.ts'
+import { keepOnConsent } from './weevbook/keep.ts'
 import { syncProgress } from './sync-progress.ts'
 import { Lab } from './lab.ts'
 import { startVaultPusherWhenSet } from './weevbook/vault.ts'
@@ -167,8 +166,10 @@ w.start()
 let threadsApp: ThreadsApp | null = null
 let moves: ReturnType<typeof startMoves> | null = null
 // The weevbook, in shadow (docs/spec, step 1): on unless WEEVILS_WEEVBOOK=0. It reads the same session files as the
-// app, on its own timer, and changes nothing the app shows or does. The first start imports every session of this
-// machine once, in a low-priority process (07-vault.md, the import at install). With a vault (WEEVILS_VAULT, or the
+// app, on its own timer, and changes nothing the app shows or does. Consent first (weevbook/consent.ts, 2026-12-04):
+// it copies nothing until the person said yes in the app (step 2 of the pass, or /#do=sync), then exactly what they
+// chose, and its first import takes that, once, in a low-priority process; before that, nothing runs and nothing is
+// logged. An install that kept its conversations before (a vault, a hub) is taken as a yes. With a vault (WEEVILS_VAULT, or the
 // remote `weevils weevbook vault setup` saved), the threads are encrypted and pushed to it as their refs move; a vault
 // set up while weevilsd runs (weevboss does it in its chat, a join brings it) starts being pushed within a minute.
 // With a hub (WEEVILS_WEEVBOOK_HUB, step 2): each turn's code is checkpointed, threads and checkpoints are pushed to the
@@ -179,14 +180,14 @@ if (WEEVBOOK) {
   const sessions = path.join(DATA_DIR, 'weevbook-sessions.jsonl')
   const vaultOn = process.env.WEEVILS_VAULT?.trim() !== '0'
   const takeCheckpoint = checkpointHook({ dataDir: DATA_DIR, home: HOME, weevbookGitDir: path.join(WEEVBOOK_DIR, '.git'), log: (l) => console.error(l) })
-  startWeevbookWriter({
-    dir: WEEVBOOK_DIR, sessions, machine: MACHINE.id, home: HOME, codexDir: CODEX_DIR, roots: PROJECT_ROOTS,
-    sources: () => [...w.store.byFile.values()].map((t) => ({ file: t.file, provider: t.tool })),
+  keepOnConsent({
+    dataDir: DATA_DIR, dir: WEEVBOOK_DIR, sessions, machine: MACHINE.id, home: HOME, claudeDir: CLAUDE_DIR, codexDir: CODEX_DIR, roots: PROJECT_ROOTS,
+    conversations: () => [...w.store.byFile.values()].map((t) => ({ file: t.file, provider: t.tool, openedAt: t.openedAt, lastActivityAt: t.lastActivityAt })),
+    kept: () => (WEEVBOOK_HUB ? 'hub' : vaultOn && vaultRemote() && fs.existsSync(VAULT_KEY_FILE) ? 'vault' : null),
     // A vault may be set up while weevilsd runs: looked for when a turn ends (two small files).
     ...(WEEVBOOK_HUB ? { checkpoint: takeCheckpoint } : vaultOn ? { checkpoint: async (turn: Parameters<typeof takeCheckpoint>[0]) => (vaultRemote() && fs.existsSync(VAULT_KEY_FILE) ? takeCheckpoint(turn) : null) } : {}),
+    log: (l) => console.log(l),
   })
-  console.log(`[weevbook] shadow writer on: ${WEEVBOOK_DIR}`)
-  startFirstBackfill({ dataDir: DATA_DIR, log: (l) => console.log(l) })
   if (vaultOn) {
     startVaultPusherWhenSet({ dir: WEEVBOOK_DIR, staging: VAULT_STAGING, remote: () => vaultRemote(), keyFile: VAULT_KEY_FILE, deployKey: VAULT_DEPLOY_KEY, machine: MACHINE.id, gh: which('gh') ?? 'gh', hub: !!WEEVBOOK_HUB, log: (l) => console.error(l) })
   }
@@ -1202,12 +1203,25 @@ const routes: [string, RegExp, Handler][] = [
   ['GET', /^\/api\/setup\/sync$/, async (_req, res) => {
     json(res, 200, await syncProgress())
   }],
+  // « Pick conversations » (weevbook/consent.ts): this machine's conversations, title and date, to tick; the button
+  // keeps the ones ticked. Keeping them is the person's own yes: a signed-in browser's tap only, never an agent's call.
+  ['GET', /^\/api\/setup\/convs$/, async (_req, res) => {
+    json(res, 200, setup.convsList())
+  }],
+  ['POST', /^\/api\/setup\/convs$/, async (req, res) => {
+    if (!door.speaksForUser(req)) return json(res, 403, { error: tr(M).bossUserOnly })
+    const b = await readBody(req, 1 << 20)
+    const keys = Array.isArray(b.keys) ? b.keys.filter((k: unknown): k is string => typeof k === 'string').slice(0, 1000) : []
+    const ok = await setup.convsPicked(keys)
+    json(res, ok ? 200 : 400, ok ? { ok: true, said: setup.lastSaid ?? undefined } : { error: tr(S).badBrick })
+  }],
   // A link in weevboss's words (/#do=github | codex | server | later | recovery | tour… | try.<example>): what the person tapped.
   ['POST', /^\/api\/setup\/do$/, async (req, res) => {
     const b = await readBody(req)
     if (typeof b.action !== 'string') return json(res, 400, { error: tr(S).badBrick })
     // An example to try speaks to weevboss as the person: a signed-in browser's tap only (server/boss-door.ts).
-    if ((b.action.startsWith('try.') || b.action === 'repos.tidy') && !door.speaksForUser(req)) return json(res, 403, { error: tr(M).bossUserOnly })
+    // Keeping the conversations (convs.all, convs.since) is the person's own yes too.
+    if ((b.action.startsWith('try.') || ['repos.tidy', 'convs.all', 'convs.since'].includes(b.action)) && !door.speaksForUser(req)) return json(res, 403, { error: tr(M).bossUserOnly })
     const ok = await setup.act(b.action, b.device ? asDevice(b.device) : undefined)
     json(res, ok ? 200 : 400, ok ? { ok: true, said: setup.lastSaid ?? undefined } : { error: tr(S).badBrick })
   }],

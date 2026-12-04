@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { conversationStats, convsAsk, monthName, readTopics, repoCounts, repoHealth, sinceArg, sinceChoice, tidyBrief, type ConversationStats } from './welcome-pass.ts'
+import { conversationStats, monthName, repoCounts, repoHealth, sinceChoice, tidyBrief } from './welcome-pass.ts'
 
 const DAY = 86_400_000
 const NOW = Date.parse('2026-12-04T12:00:00Z')
@@ -26,43 +26,18 @@ describe('the conversations of this machine', () => {
     put(path.join(claude, '-home-a-blog', 'notes.txt'), 1 * DAY)
     put(path.join(codex, '2026', '11', '30', 'rollout-x.jsonl'), 4 * DAY)
     const s = await conversationStats(claude, codex, NOW)
-    expect(s).toEqual({ claude: 3, codex: 1, total: 4, oldest: NOW - 200 * DAY, recent: 2, sinceCount: 3 })
-    expect(convsAsk(s)).toBe('choose')
+    expect(s).toEqual({ claude: 3, codex: 1, total: 4, oldest: NOW - 200 * DAY, sinceCount: 3 })
+    // Counted only: nothing written anywhere, the folders as they were.
+    expect(fs.readdirSync(root).sort()).toEqual(['claude', 'codex'])
     fs.rmSync(root, { recursive: true, force: true })
   })
 
-  it('none, all in already (none older than the import took), or a choice', () => {
-    const s = (total: number, recent: number): ConversationStats => ({ claude: total, codex: 0, total, oldest: 0, recent, sinceCount: total })
-    expect(convsAsk(s(0, 0))).toBe('none')
-    expect(convsAsk(s(12, 12))).toBe('all-in')
-    expect(convsAsk(s(340, 25))).toBe('choose')
-  })
-
-  it('« since <month> » is the first day of the month three months back, as the backfill takes it', () => {
+  it('« since <month> » is the first day of the month three months back', () => {
     const at = sinceChoice(new Date(2026, 11, 4, 12).getTime())
-    expect(sinceArg(at)).toBe('2026-09-01')
-    expect(sinceArg(sinceChoice(new Date(2026, 1, 15).getTime()))).toBe('2025-11-01')
+    expect(at).toBe(new Date(2026, 8, 1).getTime())
+    expect(sinceChoice(new Date(2026, 1, 15).getTime())).toBe(new Date(2025, 10, 1).getTime())
     expect(monthName(at, 'fr')).toBe('septembre')
     expect(monthName(at, 'en')).toBe('September')
-  })
-})
-
-describe('the topics the person writes', () => {
-  it('a short list: each topic its own import, its words kept', () => {
-    expect(readTopics('boutique, facturation')).toEqual(['boutique', 'facturation'])
-    expect(readTopics('the shop and invoicing; Mobile App')).toEqual(['the shop', 'invoicing', 'mobile app'])
-    expect(readTopics('site vitrine ou newsletter')).toEqual(['site vitrine', 'newsletter'])
-    expect(readTopics('  Boutique , boutique ')).toEqual(['boutique'])
-  })
-
-  it('anything else is not a list of topics (it goes to weevboss as usual)', () => {
-    expect(readTopics('')).toBeNull()
-    expect(readTopics('what are my projects up to?')).toBeNull()
-    expect(readTopics('look at https://example.com')).toBeNull()
-    expect(readTopics('a, b, c, d, e, f, g')).toBeNull()
-    expect(readTopics('je voudrais que tu reprennes tout ce que je faisais hier')).toBeNull()
-    expect(readTopics('one\ntwo')).toBeNull()
-    expect(readTopics('x'.repeat(121))).toBeNull()
   })
 })
 

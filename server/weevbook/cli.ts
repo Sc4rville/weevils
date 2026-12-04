@@ -17,9 +17,10 @@
 //   vault setup | push | restore | status | summary   the encrypted copy on the person's GitHub (07-vault.md, vault-cli.ts)
 //   proposals | agree | decline | move | machines     moves between machines, accounts and providers, agreed or ordered
 //                       (07-vault.md, step 4; move-cli.ts)
-//   backfill --once     the import at install: nothing when DATA_DIR/weevbook-backfilled is there, which it writes;
+//   backfill --once     the first import: nothing when DATA_DIR/weevbook-backfilled is there, which it writes;
 //                       it takes the --since or --match the join line left in CONFIG_DIR/backfill.json (server/join.sh),
 //                       else the last 30 days
+//   backfill --consent  only once the person said yes (consent.ts), and exactly what they chose; nothing without it
 //
 // Paths can be given for a copy: --data-dir, --claude-dir, --codex-dir (tests, or another machine's files).
 
@@ -34,6 +35,7 @@ import MV from '../i18n/weevbook-move.ts'
 import type { HubStatus } from './hub.ts'
 import { resumeThread, type Launch } from './resume.ts'
 import { backfill, backfillMarker, backfillProgressFile, type BackfillFilter, type BookPaths } from './backfill.ts'
+import { consentFilter, readConsent } from './consent.ts'
 import { vaultHere, vaultMain } from './vault-cli.ts'
 import { moveMain } from './move-cli.ts'
 import { vaultSource } from './vault-raw.ts'
@@ -102,7 +104,11 @@ export async function main(args: string[], out: (line: string) => void = (l) => 
         const marker = backfillMarker(path.dirname(p.dir))
         const once = args.includes('--once')
         if (once && fs.existsSync(marker)) return 0
-        const filter = backfillFilter(args)
+        // weevilsd's own import: nothing until the person said yes, then exactly their choice (or, for an install that
+        // kept its conversations before, the import's own default below).
+        const consent = args.includes('--consent') ? readConsent(path.dirname(p.dir)) : undefined
+        if (consent === null) return 0
+        const filter = (consent && consentFilter(consent)) ?? backfillFilter(args)
         if (!filter) {
           out(t.badSince)
           return 2

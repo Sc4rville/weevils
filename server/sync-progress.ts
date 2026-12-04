@@ -1,9 +1,11 @@
-// The sync line of the onboarding (docs/spec/07-vault.md « The onboarding »): once GitHub and Claude are connected,
-// weevboss's thread shows « 120 of 340 synced » under its words, by itself, until every conversation of this machine is
-// in the vault. Read from real state only: the first import's progress file and the vault's own status.
+// The sync line of the onboarding (docs/spec/07-vault.md « The onboarding »): once the person chose to keep their
+// conversations and GitHub is connected, weevboss's thread shows « 120 of 340 synced » under its words, by itself,
+// until every chosen conversation is in the vault; Settings shows the same in one calm line (Not synced, Syncing…,
+// Synced). Read from real state only: the person's answer, the first import's progress file, the vault's own status.
 import fs from 'node:fs'
 import { DATA_DIR } from './config.ts'
 import { backfillMarker, backfillProgress } from './weevbook/backfill.ts'
+import { readConsent } from './weevbook/consent.ts'
 import { vaultStatus } from './weevbook/vault.ts'
 import { vaultHere } from './weevbook/vault-cli.ts'
 
@@ -12,14 +14,17 @@ export interface SyncProgress {
   state: 'off' | 'running' | 'done'
   synced: number
   total: number
+  /** The person said yes to keeping their conversations (weevbook/consent.ts); off and kept: GitHub still to connect. */
+  kept: boolean
 }
 
 /** Pure (tested): the line from the import's progress, whether it finished, and the vault's count of what waits. */
-export function syncState(o: { importing: { done: number; total: number } | null; imported: boolean; vault: { threads: number; pending: number } | null }): SyncProgress {
-  if (!o.vault) return { state: 'off', synced: 0, total: 0 }
+export function syncState(o: { importing: { done: number; total: number } | null; imported: boolean; vault: { threads: number; pending: number } | null; kept?: boolean }): SyncProgress {
+  const kept = o.kept ?? !!o.vault
+  if (!o.vault) return { state: 'off', synced: 0, total: 0, kept }
   const total = o.imported ? o.vault.threads : Math.max(o.importing?.total ?? 0, o.vault.threads)
   const synced = Math.min(total, Math.max(0, o.vault.threads - o.vault.pending))
-  return { state: o.imported && o.vault.pending === 0 ? 'done' : 'running', synced, total }
+  return { state: o.imported && o.vault.pending === 0 ? 'done' : 'running', synced, total, kept }
 }
 
 let cache: { at: number; v: SyncProgress } | null = null
@@ -31,9 +36,9 @@ export async function syncProgress(dataDir = DATA_DIR): Promise<SyncProgress> {
   let v: SyncProgress
   try {
     const status = o ? await vaultStatus({ dir: o.dir, staging: o.staging, remote: o.remote, key: true }) : null
-    v = syncState({ importing: backfillProgress(dataDir), imported: fs.existsSync(backfillMarker(dataDir)), vault: status })
+    v = syncState({ importing: backfillProgress(dataDir), imported: fs.existsSync(backfillMarker(dataDir)), vault: status, kept: !!readConsent(dataDir) || !!o })
   } catch {
-    v = { state: 'off', synced: 0, total: 0 }
+    v = { state: 'off', synced: 0, total: 0, kept: !!readConsent(dataDir) }
   }
   cache = { at: Date.now(), v }
   return v

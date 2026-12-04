@@ -7,7 +7,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { H24Activity, Machine, Project, Session, Snapshot } from '../../shared/api.ts'
 
 const timeZone = vi.fn(async (o: { chosen?: string | null }) => ({ tz: o.chosen ?? 'Europe/Paris', chosen: !!o.chosen, device: 'Europe/Paris', machine: 'UTC' }))
-vi.mock('../api', () => ({ api: { usageRate: async () => ({ step: 15_000, end: Date.now(), buckets: [] }), timeZone } }))
+const sync = vi.hoisted(() => ({ now: { state: 'off', synced: 0, total: 0, kept: false } as { state: 'off' | 'running' | 'done'; synced: number; total: number; kept: boolean } }))
+const setupDo = vi.fn(async () => ({ ok: true }))
+vi.mock('../api', () => ({ api: { usageRate: async () => ({ step: 15_000, end: Date.now(), buckets: [] }), timeZone, setupSync: async () => sync.now, setupDo } }))
 vi.mock('../push', () => ({ ensurePush: async () => {} }))
 vi.mock('./infra', async (orig) => ({ ...(await orig<typeof import('./infra')>()), UsageLine: () => null }))
 
@@ -110,10 +112,11 @@ describe('settings band', () => {
 
   it('exactly machines, subscriptions, theme, language, time zone, requests, agent keys, the new interface and log out: each a label and its value, nothing under it', async () => {
     render(<FootBand />, snap([{ id: 'm-7f3a9c', name: 'vps', online: true }], { asksOpen: 3 }))
+    await act(async () => {})
     // UsageLine is mocked out here (it reads the quotas); the four others are the band.
-    expect(rows()).toEqual(['machinesvps', 'themelight', 'languageEnglish', 'time zoneParis', 'requests3', 'ChatGPT and agents', 'new interface', 'log out'])
+    expect(rows()).toEqual(['machinesvps', 'conversationsnot synced', 'themelight', 'languageEnglish', 'time zoneParis', 'requests3', 'ChatGPT and agents', 'new interface', 'log out'])
     // Each row keeps its icon.
-    expect(host.querySelectorAll('button.row .st svg')).toHaveLength(8)
+    expect(host.querySelectorAll('button.row .st svg')).toHaveLength(9)
     expect(host.querySelectorAll('button.row .meta')).toHaveLength(0)
     await click([...host.querySelectorAll('button.row')].find((r) => r.textContent!.startsWith('requests')))
     expect(pushed).toEqual([{ kind: 'requests' }])
@@ -121,10 +124,35 @@ describe('settings band', () => {
     expect(pushed).toEqual([{ kind: 'requests' }, { kind: 'agent-keys' }])
   })
 
-  it("weevils next's settings: no line to the old interface, only theme, language, time zone, requests, agent keys and log out", () => {
+  it("weevils next's settings: no line to the old interface, only conversations, theme, language, time zone, requests, agent keys and log out", async () => {
     render(<FootBand toNext={false} factory />, snap([{ id: 'm-7f3a9c', name: 'vps', online: true }], { asksOpen: 3 }))
-    expect(rows()).toEqual(['themelight', 'languageEnglish', 'time zoneParis', 'requests3', 'ChatGPT and agents', 'log out'])
+    await act(async () => {})
+    expect(rows()).toEqual(['conversationsnot synced', 'themelight', 'languageEnglish', 'time zoneParis', 'requests3', 'ChatGPT and agents', 'log out'])
     expect(host.textContent).not.toMatch(/classic|interface/)
+  })
+
+  // Consent first (server/weevbook/consent.ts, 2026-12-04): where keeping the conversations stands, so nobody wonders.
+  it('conversations: not synced (a tap brings the step), connect GitHub, syncing N of M, N on your GitHub', async () => {
+    const line = () => rows().find((r) => r.startsWith('conversations'))
+    sync.now = { state: 'off', synced: 0, total: 0, kept: false }
+    render(<FootBand toNext={false} factory />, snap([{ id: 'm-7f3a9c', name: 'vps', online: true }]))
+    await act(async () => {})
+    expect(line()).toBe('conversationsnot synced')
+    await click([...host.querySelectorAll('button.row')].find((r) => r.textContent!.startsWith('conversations')))
+    expect(setupDo).toHaveBeenCalledWith('sync', expect.anything())
+    for (const [now, want] of [
+      [{ state: 'off', synced: 0, total: 0, kept: true }, 'conversationsconnect GitHub'],
+      [{ state: 'running', synced: 120, total: 340, kept: true }, 'conversationssyncing 120 of 340'],
+      [{ state: 'done', synced: 340, total: 340, kept: true }, 'conversations340 on your GitHub ✓'],
+    ] as const) {
+      sync.now = now
+      act(() => root.unmount())
+      root = createRoot(host)
+      render(<FootBand toNext={false} factory />, snap([{ id: 'm-7f3a9c', name: 'vps', online: true }]))
+      await act(async () => {})
+      expect(line()).toBe(want)
+    }
+    sync.now = { state: 'off', synced: 0, total: 0, kept: false }
   })
 })
 

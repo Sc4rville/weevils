@@ -469,3 +469,16 @@ describe('weevils weevbook proposals | decline (what weevboss runs)', () => {
     expect(await run('move', tid(9))).toBe(2) // no --to: the usage, nothing asked of weevilsd
   })
 })
+
+// Consent first (consent.ts, 2026-12-04): a machine that keeps nothing (no yes, no vault, no hub) has nothing to carry
+// over; the move says so in words weevboss turns into the person's own link.
+describe('a move before the person keeps their conversations', () => {
+  it('is refused with the link to keep them, nothing asked of any machine', async () => {
+    const data = fs.mkdtempSync(path.join(os.tmpdir(), 'moves-unkept-'))
+    const w = { remotes: [], setup: { say: () => undefined }, push: { enabled: false }, send: async () => undefined, resumeIn: async () => undefined } as unknown as Weevils
+    const moves = startMoves({ w, machine: { id: 'laptop', name: 'laptop' }, dataDir: data, home: data, claudeDir: data, codexDir: data, roots: [], projectsDir: data, vault: () => null, watch: false })
+    expect(await moves.move({ thread: 'abc123', to: 'laptop' })).toEqual({ ok: false, why: 'not-synced', detail: 'their conversations are not kept yet: offer them this link, [keep my conversations](/#do=sync), then try again once it is done' })
+    expect(fs.readdirSync(data)).toEqual([])
+    fs.rmSync(data, { recursive: true, force: true })
+  })
+})

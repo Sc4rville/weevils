@@ -49,7 +49,10 @@ import type { Memory } from './memory.ts'
 import { quotas } from './usage.ts'
 import type { Join } from './join.ts'
 import { isTunnelUrl } from './tunnel-link.ts'
-import { backfillMarker, startImport } from './weevbook/backfill.ts'
+import { backfillMarker } from './weevbook/backfill.ts'
+import { giveConsent, readConsent, type Consent } from './weevbook/consent.ts'
+import { scanLocal } from './bring.ts'
+import type { BringItem } from '../shared/bring.ts'
 import { syncProgress } from './sync-progress.ts'
 import { GUEST_TURNS, guestAnswer, guestDir } from './guest-brain.ts'
 import { recoveryCode, readKey } from './weevbook/vault.ts'
@@ -57,7 +60,7 @@ import { vaultMain } from './weevbook/vault-cli.ts'
 import { githubRepo } from './weevbook/vault.ts'
 import { VAULT_REPO, withoutVault } from './weevbook/vault-github.ts'
 import { discoveryHint, isTry, mayOffer, nextStep, PASS, passOver, stepDone, STEPS, tryBrief, WANTS, type JourneyFacts, type Step, type Want } from './journey.ts'
-import { conversationStats, convsAsk, monthName, readTopics, repoCounts, repoHealth, sinceArg, sinceChoice, tidyBrief, type ConversationStats, type RepoHealth } from './welcome-pass.ts'
+import { conversationStats, monthName, repoCounts, repoHealth, sinceChoice, tidyBrief, type ConversationStats, type RepoHealth } from './welcome-pass.ts'
 import J from './i18n/journey.ts'
 import { openaiKey } from './transcribe.ts'
 import { maskPasteCode, pasteLines } from '../shared/paste-line.ts'
@@ -131,7 +134,7 @@ export interface SetupState {
    * exists on their GitHub and this machine has no key for it (a new install: the recovery code opens it). `imported`:
    * this machine's own history is in its weevbook. `without`: machines plugged in that do not keep theirs there.
    * `said`: what weevboss marked as said in its chat (code, history, summary, export). */
-  vault: { state: 'on' | 'found' | 'none'; repo?: string; imported: boolean; without: string[]; said: string[] }
+  vault: { state: 'on' | 'found' | 'none'; repo?: string; imported: boolean; without: string[]; said: string[]; kept?: Consent['mode'] | null }
 }
 
 export interface SetupDeps {
@@ -181,9 +184,13 @@ export interface SetupDeps {
   helloWait?: number
   /** This machine's projects, each its main folder (the welcome's step 3: on GitHub, work saved). */
   repos?: () => { name: string; dir: string }[]
-  /** The tests: the conversations counted, and an import run, without the disk. */
+  /** The tests: the conversations counted without the disk. */
   convStats?: () => Promise<ConversationStats>
-  startImport?: (args: string[]) => Promise<number | null>
+  /** The person's answer to step 2, written and read (weevbook/consent.ts); the tests keep it in memory. */
+  consent?: (choice: Pick<Consent, 'mode' | 'since' | 'picked'>) => Consent
+  consented?: () => Consent | null
+  /** The conversations of this machine the person can pick from (bring.ts scanLocal); tests replace it. */
+  convList?: () => (BringItem & { file: string })[]
   /** One call to another machine of yours, through its tunnel with its local token (Claude's sign-in there). */
   machineCall?: <T>(id: string, path: string, body: unknown, timeout: number) => Promise<T>
   /** Asks a provider whether it accepts a key (server/key-sources.ts; tests replace it). */
@@ -282,7 +289,7 @@ async function github(force = false) {
 /** The vault of this install: set up here, found on the person's GitHub without its key here, or none. */
 let vaultSeen: { at: number; login: string; there: boolean } | null = null
 async function vault(gh: { logged: boolean; login?: string }, said: string[]): Promise<SetupState['vault']> {
-  const rest = { imported: fs.existsSync(backfillMarker(DATA_DIR)), without: withoutVault(path.join(DATA_DIR, 'vault-machines.json')).map((m) => m.machine), said }
+  const rest = { imported: fs.existsSync(backfillMarker(DATA_DIR)), without: withoutVault(path.join(DATA_DIR, 'vault-machines.json')).map((m) => m.machine), said, kept: readConsent(DATA_DIR)?.mode ?? null }
   const remote = vaultRemote()
   if (remote && fs.existsSync(VAULT_KEY_FILE)) return { state: 'on', repo: githubRepo(remote) ?? remote, ...rest }
   const bin = which('gh')
@@ -1605,8 +1612,11 @@ export class Setup {
     const marks = this.p.marks
     const t = tr(M)
     if (!marks['sync:start']) {
-      // A new install (it had the first-run welcome) or the person's own link; an older install is offered it instead.
-      if (!this.p.firstRun && !this.githubForSync) return false
+      // Only once the person said yes to keeping their conversations (consent.ts): never by GitHub alone. An install
+      // that kept them before (by: vault or hub) has its vault already.
+      const kept = this.consented()
+      if (!kept) return false
+      if (kept.by !== 'person' && !this.p.firstRun && !this.githubForSync) return false
       const s = await this.detect(true)
       if (!s.github.logged) return false
       // A repository already there: a real vault (its recovery code first, weevboss asks for it), or an empty one left by
@@ -1761,45 +1771,58 @@ export class Setup {
     return true
   }
 
-  /** Imports chosen and not finished, and how many they brought in so far. */
-  private imports = { running: 0, created: 0 }
-  /** One more import of this machine's conversations (backfill.ts startImport); when the last one ends, said once. */
-  private importConvs(args: string[]) {
-    this.imports.running++
-    const run = this.deps.startImport ?? ((a: string[]) => startImport({ dataDir: DATA_DIR, args: a, log: (l) => console.log(l) }))
-    void run(args)
-      .catch(() => null)
-      .then((created) => {
-        this.imports.created += created ?? 0
-        if (--this.imports.running) return
-        this.say(tr(J).convsDone(this.imports.created))
-        this.imports.created = 0
-        this.save()
-        this.deps.bump()
-      })
+  /** The person's answer to « keep your conversations » (weevbook/consent.ts): null until they said yes. */
+  consented(): Consent | null {
+    return this.deps.consented ? this.deps.consented() : readConsent(DATA_DIR)
   }
 
-  /** Step 2's answer: which conversations to bring in. Topics wait for the person's words (takeTopics). */
+  /** Their yes, written: weevilsd starts copying exactly that at once (keep.ts keepOnConsent). */
+  private keep(choice: Pick<Consent, 'mode' | 'since' | 'picked'>): Consent {
+    this.cache = null
+    return this.deps.consent ? this.deps.consent(choice) : giveConsent(DATA_DIR, choice, { kept: !!vaultRemote() && fs.existsSync(VAULT_KEY_FILE) })
+  }
+
+  private convCacheList: { at: number; v: (BringItem & { file: string })[] } | null = null
+  /** This machine's conversations to pick from, the most recent first (bring.ts: title, folder, last change; kept a minute). */
+  private convItems(): (BringItem & { file: string })[] {
+    if (this.convCacheList && Date.now() - this.convCacheList.at < 60_000) return this.convCacheList.v
+    const v = this.deps.convList ? this.deps.convList() : scanLocal(CLAUDE_DIR, path.dirname(CODEX_DIR))
+    this.convCacheList = { at: Date.now(), v }
+    return v
+  }
+
+  /** The list « pick conversations » shows (GET /api/setup/convs): title, folder, date; the ones already chosen. */
+  convsList(): { items: { key: string; title: string; project: string; at: number; tool: string }[]; kept: Consent['mode'] | null; picked: string[] } {
+    const c = this.consented()
+    const picked = new Set(c?.picked ?? [])
+    const items = this.convItems()
+    return { items: items.map(({ key, title, project, at, tool }) => ({ key, title, project, at, tool })), kept: c?.mode ?? null, picked: items.filter((i) => picked.has(i.file)).map((i) => i.key) }
+  }
+
+  /** Step 2's answer (/#do=convs.<x>): everything, since a date, pick (the list comes; its button is the answer), or
+   *  not now. A yes is written at once, and GitHub comes next. Already kept: a later « everything » widens it. */
   private async convsChosen(x: string): Promise<boolean> {
     const j = tr(J)
-    if (!['all', 'since', 'topics', 'recent'].includes(x)) return false
-    if (this.p.marks['convs:done']) return true
-    const st = await this.convStats()
-    if (x === 'topics') {
-      this.p.marks['topics:wait'] = Date.now()
-      this.say(j.convsTopicsAsk)
+    if (!['all', 'since', 'pick', 'skip'].includes(x)) return false
+    const before = this.consented()
+    if (before && !(x === 'all' && before.mode !== 'all')) return true
+    if (x === 'skip' && this.p.marks['convs:done']) return true
+    if (x === 'pick') {
+      this.say(j.convsPickAsk, true)
       this.save()
       this.deps.bump()
       return true
     }
-    if (x === 'all') {
-      this.importConvs(['--all'])
-      this.say(j.convsGo(Math.max(1, st.total - st.recent)))
-    } else if (x === 'since') {
+    const st = await this.convStats()
+    if (x === 'skip') this.say(j.convsLater)
+    else if (x === 'all') {
+      this.keep({ mode: 'all' })
+      this.say(j.convsGoAll(st.total))
+    } else {
       const at = sinceChoice()
-      this.importConvs(['--since', sinceArg(at)])
+      this.keep({ mode: 'since', since: at })
       this.say(j.convsGoSince(monthLabel(at), st.sinceCount))
-    } else this.say(j.convsRecent)
+    }
     this.p.marks['convs:done'] = this.p.marks[`convs:${x}`] = Date.now()
     await this.nextNow()
     this.save()
@@ -1807,22 +1830,30 @@ export class Setup {
     return true
   }
 
-  /** The words written after « only some topics »: each topic imported, then the pass goes on. Anything that is not a
-   *  short list of topics goes on to weevboss as usual (one chance: the wait ends either way). */
-  takeTopics(text: string): boolean {
-    const at = this.p.marks['topics:wait']
-    if (!at) return false
-    delete this.p.marks['topics:wait']
-    const topics = Date.now() - at < 30 * 60_000 ? readTopics(withoutContext(text)) : null
-    if (!topics) return this.save(), false
-    this.userSays(text)
-    for (const t of topics) this.importConvs(['--match', t])
-    this.say(tr(J).convsGoTopics(topics.join(', ')))
-    this.p.marks['convs:done'] = this.p.marks['convs:topics'] = Date.now()
-    void this.nextNow()
-      .catch((e) => console.log(`[setup] pass: ${short(e)}`))
-      .finally(() => (this.save(), this.deps.bump()))
+  /** The list's button (POST /api/setup/convs): the conversations ticked, kept (and the new ones), then the pass goes
+   *  on. Keys this machine does not list are left out; none left: nothing is written. */
+  async convsPicked(keys: string[]): Promise<boolean> {
+    if (this.consented()) return true
+    const byKey = new Map(this.convItems().map((i) => [i.key, i.file]))
+    const files = [...new Set(keys.map((k) => byKey.get(k)).filter((f): f is string => !!f))]
+    if (!files.length) return false
+    this.keep({ mode: 'pick', picked: files })
+    this.say(tr(J).convsGoPick(files.length))
+    this.p.marks['convs:done'] = this.p.marks['convs:pick'] = Date.now()
+    await this.nextNow()
+    this.save()
+    this.deps.bump()
     return true
+  }
+
+  /** /#do=sync, `weevils setup ask sync`, the settings line: the step to keep the conversations, now, outside the pass;
+   *  already kept, where it stands. */
+  private async offerSync(): Promise<void> {
+    const j = tr(J)
+    if (this.consented()) return void this.say(j.convsKeptNow)
+    const s = await this.detect().catch(() => undefined)
+    const st = await this.convStats().catch(() => null)
+    this.say(j.convsChoose(s ? tr(M).mine(s.machine) : '', st?.total ?? 0, monthLabel(sinceChoice()), st?.sinceCount ?? 0, false))
   }
 
   /** Step 3's answer: tidy the projects (an agent, through weevboss), see the list first, or leave them. */
@@ -1927,15 +1958,16 @@ export class Setup {
       case 'want':
         return j.question
       case 'convs': {
-        const st = await this.convStats().catch(() => null)
-        const ask = st ? convsAsk(st) : 'none'
-        if (ask === 'choose' && st) return j.convsChoose(where, st.total, st.recent, monthLabel(sinceChoice()), st.sinceCount)
+        // Nothing is copied before this answer (consent.ts); none to keep, or kept already: nothing to ask.
+        const kept = this.consented()
+        const st = kept ? null : await this.convStats().catch(() => null)
+        if (st?.total) return j.convsChoose(where, st.total, monthLabel(sinceChoice()), st.sinceCount, true)
         this.p.marks['convs:done'] = Date.now()
-        return ask === 'all-in' && st ? j.convsAllIn(st.total) : null
+        return kept ? j.convsKept : null
       }
       case 'github':
-        // After conversations chosen, GitHub is where they are kept; else what it brings.
-        return ['all', 'since', 'topics'].some((x) => this.p.marks[`convs:${x}`]) ? j.keepGithub : j.offer_github
+        // Conversations to keep: GitHub is where they go; else what it brings.
+        return this.consented() ? j.keepGithub : j.offer_github
       case 'repos': {
         const c = repoCounts(await this.repoHealthNow().catch(() => []))
         if (c.missing + c.unsaved) return j.reposAsk(c.total, c.missing, c.unsaved)
@@ -2024,6 +2056,7 @@ export class Setup {
     const [step, answer] = action.split('.')
     if (step === 'want' && answer !== undefined) return (WANTS as readonly string[]).includes(answer) ? this.wanted(answer as Want) : false
     if (step === 'convs' && answer !== undefined) return this.convsChosen(answer)
+    if (action === 'sync') return this.offerSync().then(() => (this.save(), this.deps.bump(), true))
     if (step === 'repos' && answer !== undefined) return this.reposChosen(answer)
     switch (action) {
       // Sign Claude in again here (« Claude doesn't answer yet »): a new link, whatever Claude Code says it holds.
@@ -2299,6 +2332,9 @@ export class Setup {
         return false
       case 'history':
         post(t.historyAsk)
+        return false
+      case 'sync':
+        await this.offerSync()
         return false
       case 'connector': {
         // ChatGPT and Claude.ai reach /mcp from the internet, over https only.
@@ -2957,7 +2993,7 @@ export function firstRunBrief(s: SetupState, joinable: boolean): string {
     `reached at ${s.url} (${s.reach}${s.https ? ', https' : ''})`,
     `agents ask before acting ${yes(s.security.safe)}`,
     `connector for ChatGPT and Claude.ai: ${s.connector ? 'on' : 'off'}`,
-    `their conversations kept on their own GitHub (the vault): ${s.vault.state === 'on' ? `yes (${s.vault.repo})` : s.vault.state === 'found' ? 'a vault exists on their GitHub, not opened on this machine' : 'not yet'}`,
+    `their conversations kept on their own GitHub (the vault): ${s.vault.state === 'on' ? `yes (${s.vault.repo})` : s.vault.state === 'found' ? 'a vault exists on their GitHub, not opened on this machine' : s.vault.kept ? 'they chose to keep them, not synced yet' : 'not yet: nothing is copied until they say yes in weevils\' own step'}`,
   ]
   // The vault is part of the welcome (docs/spec/07-vault.md « The onboarding »): weevils says the sync itself; weevboss
   // only offers GitHub when it is missing, asks for a found vault's code, and offers the chat apps' export once.
@@ -2972,7 +3008,7 @@ export function firstRunBrief(s: SetupState, joinable: boolean): string {
           ? 'GitHub not connected → their hello has its link; offer it again once, only when it helps, as this link in your sentence: [Connect your GitHub](/#do=github);'
           : ''
   return [
-    `first days with the user: onboarding is this conversation (no checklist, no screen; the one-minute tour of the interface starts from a link in your thread, [take the tour](/#do=tour), and never blocks). weevils itself runs the welcome's pass (Claude, then the question of what they mostly want, which of their conversations to bring in, GitHub, tidying their projects), says the milestones and offers the next step, one at a time, with links that do it: never repeat, redo or announce any of it. When they answer that question in their own words, answer in one short line that shows you understood and how you will help with it; weevils goes on with the next step by itself. What weevils already detected, so never ask about it: ${facts.join(' · ')}.`,
+    `first days with the user: onboarding is this conversation (no checklist, no screen; the one-minute tour of the interface starts from a link in your thread, [take the tour](/#do=tour), and never blocks). weevils itself runs the welcome's pass (Claude, then the question of what they mostly want, whether and which of their conversations to keep, GitHub, tidying their projects), says the milestones and offers the next step, one at a time, with links that do it: never repeat, redo or announce any of it. When they answer that question in their own words, answer in one short line that shows you understood and how you will help with it; weevils goes on with the next step by itself. What weevils already detected, so never ask about it: ${facts.join(' · ')}.`,
     'Speak plainly and briefly; never explain how weevils works inside. What only the user can do comes as one sentence at the moment it helps, in this thread:',
     `another computer → \`weevils setup ask machine\` (${joinable ? 'posts the one line to paste in a terminal there' : 'this machine cannot take one from a single line: it posts what to do'});`,
     'ChatGPT or Claude.ai, only when relevant or asked → `weevils setup ask connector` (turns it on, posts the address and the clicks);',
@@ -2997,7 +3033,9 @@ export function vaultLine(v: SetupState['vault']): string {
   const yes = (b: boolean) => (b ? 'yes' : 'no')
   const marked = (id: string) => v.said.includes(id)
   const without = v.without.length ? ` · plugged in without it (their line again fixes it): ${v.without.join(', ')}` : ''
-  if (v.state === 'none') return `vault: none (weevils makes it and says so itself once GitHub is connected; GitHub not signed in: the link [Connect your GitHub](/#do=github))${without}`
+  // Nothing is copied before the person's yes (weevbook/consent.ts): weevils asks it itself, never weevboss on its own.
+  if (v.state === 'none' && !v.kept) return `vault: none · their conversations are not kept: nothing is copied until they say yes in weevils' own step (it offers it itself, in your thread). Only when they ask to keep their conversations, or a move needs it: the link [keep my conversations](/#do=sync). Never copy, import or sync any yourself${without}`
+  if (v.state === 'none') return `vault: none yet · they chose to keep their conversations (${v.kept === 'all' ? 'all of them' : v.kept === 'since' ? 'since a date' : 'the ones they picked'}): weevils makes the vault and says so itself once GitHub is connected; GitHub not signed in: the link [Connect your GitHub](/#do=github)${without}`
   if (v.state === 'found') return `vault: found on their GitHub (${v.repo}), not opened on this machine (ask for the recovery code, then weevils weevbook vault restore --code "…")`
   if (!v.said.length) return `vault: on (${v.repo}) · set up outside your chat: nothing to say about it unless asked${without}`
   return `vault: on (${v.repo}) · this machine's history imported ${yes(v.imported)} · recovery code given ${yes(marked('code'))} · history question asked ${yes(marked('history'))} · summary said ${yes(marked('summary'))} · Claude.ai and ChatGPT export offered ${yes(marked('export'))}${without}`

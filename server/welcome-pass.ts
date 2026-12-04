@@ -9,25 +9,20 @@ import fsp from 'node:fs/promises'
 import path from 'node:path'
 import { macGuarded } from './platform.ts'
 
-const DAY = 86_400_000
-/** What the import at install already took (server/weevbook/cli.ts RECENT_DAYS): the last 30 days. */
-export const RECENT_DAYS = 30
-
 export interface ConversationStats {
   claude: number
   codex: number
   total: number
   /** The oldest one's last change (ms), 0 when there is none. */
   oldest: number
-  /** Those changed in the last RECENT_DAYS days: already in weevils since the install. */
-  recent: number
   /** Those changed since `since` (sinceChoice): what « since <month> » brings. */
   sinceCount: number
 }
 
-/** Every Claude Code and Codex conversation file of this machine, counted by its last change (never read). */
+/** Every Claude Code and Codex conversation file of this machine, counted by its last change (never read, never
+ *  copied: nothing is copied before the person's yes, server/weevbook/consent.ts). */
 export async function conversationStats(claudeDir: string, codexDir: string, now = Date.now()): Promise<ConversationStats> {
-  const s: ConversationStats = { claude: 0, codex: 0, total: 0, oldest: 0, recent: 0, sinceCount: 0 }
+  const s: ConversationStats = { claude: 0, codex: 0, total: 0, oldest: 0, sinceCount: 0 }
   const since = sinceChoice(now)
   const count = async (file: string, tool: 'claude' | 'codex') => {
     const st = await fsp.stat(file).catch(() => null)
@@ -35,7 +30,6 @@ export async function conversationStats(claudeDir: string, codexDir: string, now
     s[tool]++
     s.total++
     if (!s.oldest || st.mtimeMs < s.oldest) s.oldest = st.mtimeMs
-    if (now - st.mtimeMs < RECENT_DAYS * DAY) s.recent++
     if (st.mtimeMs >= since) s.sinceCount++
   }
   for (const d of await fsp.readdir(claudeDir).catch(() => [] as string[])) {
@@ -59,34 +53,8 @@ export function sinceChoice(now = Date.now()): number {
   return new Date(d.getFullYear(), d.getMonth() - 3, 1).getTime()
 }
 
-/** That day as the backfill's --since takes it (YYYY-MM-DD). */
-export const sinceArg = (at: number): string => {
-  const d = new Date(at)
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-}
-
 /** A month as the person reads it (« mars », « March »). */
 export const monthName = (at: number, lang: string): string => new Intl.DateTimeFormat(lang === 'fr' ? 'fr-FR' : 'en-GB', { month: 'long' }).format(new Date(at))
-
-/** What step 2 asks: nothing to choose when every conversation is already in (none older than the import took). */
-export type ConvsAsk = 'none' | 'all-in' | 'choose'
-export function convsAsk(s: ConversationStats): ConvsAsk {
-  if (!s.total) return 'none'
-  return s.total > s.recent ? 'choose' : 'all-in'
-}
-
-/** Topics the person wrote for step 2 (« boutique, facturation »): one import per topic, each its own words (a
- *  backfill --match takes every word of one). Null: not a list of topics (a question, a sentence, too long). */
-export function readTopics(text: string): string[] | null {
-  const t = text.normalize('NFC').trim()
-  if (!t || t.length > 120 || /[?!]|\n|https?:/.test(t)) return null
-  const topics = t
-    .split(/[,;]|\s+(?:et|and|ou|or)\s+/i)
-    .map((x) => x.replace(/[^\p{L}\p{N} ._-]+/gu, ' ').replace(/\s+/g, ' ').trim())
-    .filter(Boolean)
-  if (!topics.length || topics.length > 6 || topics.some((x) => x.split(' ').length > 4)) return null
-  return [...new Set(topics.map((x) => x.toLowerCase()))]
-}
 
 // ---------------------------------------------------------------- step 3, the projects
 

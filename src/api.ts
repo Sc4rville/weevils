@@ -157,7 +157,10 @@ export const api = {
   /** A link in weevboss's words (/#do=…): GitHub's sign-in, the server setup, « later », the recovery code. */
   setupDo: (action: string, device: Device) => call<{ ok: true }>('POST', '/api/setup/do', { action, device }),
   /** The onboarding's sync line: how many of this machine's conversations are on the person's GitHub. */
-  setupSync: () => call<{ state: 'off' | 'running' | 'done'; synced: number; total: number }>('GET', '/api/setup/sync'),
+  setupSync: () => call<{ state: 'off' | 'running' | 'done'; synced: number; total: number; kept?: boolean }>('GET', '/api/setup/sync'),
+  /** « Pick conversations »: this machine's conversations (title, folder, date), what is kept; the ones ticked kept. */
+  setupConvs: () => call<{ items: { key: string; title: string; project: string; at: number; tool: string }[]; kept: 'all' | 'since' | 'pick' | null; picked: string[] }>('GET', '/api/setup/convs'),
+  setupConvsKeep: (keys: string[]) => call<{ ok: true; said?: string }>('POST', '/api/setup/convs', { keys }),
   setupLink: () => call<{ link: string }>('GET', '/api/setup/link'),
   /** The onboarding lab (a builder's dev tool, server/lab.ts): its remarks, a remark, undo / keep / start over. */
   lab: () => call<LabState>('GET', '/api/lab'),

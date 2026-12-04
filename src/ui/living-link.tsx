@@ -128,9 +128,9 @@ export function appLink(href: string): { kind: 'session'; id: string } | { kind:
  *  acting), and Claude's sign-in on another machine of yours (claude.<machine id>, server/machine-claude.ts), npm's
  *  sign-in by link. Never a button: a living link in the sentence (2026-11-22). */
 export const DO_ACTIONS = [
-  'github', 'npm', 'codex', 'claude', 'server', 'later', 'recovery', 'tour', 'phone', 'push', 'computer', 'ask', 'side', 'account',
-  // The welcome's pass (server/welcome-pass.ts): the question's answers, which conversations, the projects.
-  'want.projects', 'want.phone', 'want.always', 'convs.all', 'convs.since', 'convs.topics', 'convs.recent', 'repos.tidy', 'repos.list', 'repos.skip',
+  'github', 'npm', 'codex', 'claude', 'server', 'later', 'recovery', 'tour', 'phone', 'push', 'computer', 'ask', 'side', 'account', 'sync',
+  // The welcome's pass (server/welcome-pass.ts): the question's answers, which conversations to keep (or not now), the projects. sync: that question, later (consent.ts).
+  'want.projects', 'want.phone', 'want.always', 'convs.all', 'convs.since', 'convs.pick', 'convs.skip', 'repos.tidy', 'repos.list', 'repos.skip',
 ] as const
 export type DoAction = (typeof DO_ACTIONS)[number] | `try.${Try}` | `claude.${string}`
 const isDoAction = (x: string): x is DoAction =>

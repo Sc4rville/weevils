@@ -60,6 +60,8 @@ export interface BackfillFilter {
   since?: number
   /** Only sessions whose title or first request holds every one of these words (case and accents ignored). */
   match?: string
+  /** Only these session files (the conversations the person picked, consent.ts). */
+  files?: string[]
 }
 
 const plain = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
@@ -119,8 +121,9 @@ export async function backfill(p: BookPaths, o: BackfillFilter & { now?: number;
   const accounts = new Map<Provider, string>()
   const account = (provider: Provider) => accounts.get(provider) ?? accounts.set(provider, accountOf(provider, p.home, codexHome)).get(provider)!
   const every = await allSessions(p.claudeDir, p.codexDir)
+  const only = o.files ? new Set(o.files) : null
   const sources: Source[] = []
-  for (const src of every) if (await wanted(src, o, names)) sources.push(src)
+  for (const src of every) if ((!only || only.has(src.file)) && (await wanted(src, o, names))) sources.push(src)
   const report: BackfillReport = { sessions: sources.length, skipped: every.length - sources.length, created: 0, updated: 0, unchanged: 0, empty: 0, events: 0, lines: 0, refused: 0, failed: [], main: null }
   let i = 0
   for (const src of sources) {
@@ -180,18 +183,28 @@ export function backfillProgress(dataDir: string): { done: number; total: number
   }
 }
 
+interface FirstImport {
+  dataDir: string
+  claudeDir?: string
+  codexDir?: string
+}
+
+/** The first import's command line: once, and only what the person's answer allows (cli.ts --consent). */
+export const firstBackfillArgs = (o: FirstImport): string[] => ['backfill', '--once', '--consent', '--data-dir', o.dataDir, ...(o.claudeDir ? ['--claude-dir', o.claudeDir] : []), ...(o.codexDir ? ['--codex-dir', o.codexDir] : [])]
+
 /**
- * The import at install (docs/spec/07-vault.md#the-history-retroactive-import): when this machine's weevbook was never
- * backfilled, `weevils weevbook backfill --once` runs in its own process at the lowest priority, so weevilsd and the
- * agents keep the CPU. It writes the marker when done; cut short (weevilsd stopped), it runs again next start and
- * reads only what it had not read (backfill is idempotent).
+ * The first import (docs/spec/07-vault.md#the-history-retroactive-import), once the person said yes (consent.ts):
+ * when this machine's weevbook was never backfilled, `weevils weevbook backfill --once --consent` runs in its own
+ * process at the lowest priority, so weevilsd and the agents keep the CPU, and takes exactly what they chose. It writes
+ * the marker when done; cut short (weevilsd stopped), it runs again next start and reads only what it had not read
+ * (backfill is idempotent).
  */
-export function startFirstBackfill(o: { dataDir: string; log?: (line: string) => void }): ChildProcess | null {
+export function startFirstBackfill(o: FirstImport & { log?: (line: string) => void }): ChildProcess | null {
   const log = o.log ?? ((l: string) => console.error(l))
   const marker = backfillMarker(o.dataDir)
   if (fs.existsSync(marker)) return null
   const cli = path.join(path.dirname(fileURLToPath(import.meta.url)), 'cli.ts')
-  const child = spawn(process.execPath, [...process.execArgv, cli, 'backfill', '--once', '--data-dir', o.dataDir], { stdio: 'ignore' })
+  const child = spawn(process.execPath, [...process.execArgv, cli, ...firstBackfillArgs(o)], { stdio: 'ignore' })
   if (child.pid) {
     try {
       os.setPriority(child.pid, 19)
@@ -200,16 +213,15 @@ export function startFirstBackfill(o: { dataDir: string; log?: (line: string) =>
     }
   }
   child.on('error', (e) => log(`[weevbook] first backfill: ${e.message}`))
-  child.on('exit', (code) => log(`[weevbook] first backfill ${fs.existsSync(marker) ? 'done' : `stopped (${code})`}`))
-  log('[weevbook] first backfill of this machine started, in the background')
+  child.on('exit', (code) => log(`[weevbook] chosen conversations ${fs.existsSync(marker) ? 'in' : `paused (${code}), resumed next start`}`))
   return child
 }
 
 /**
- * A further import the person chose in the welcome's pass (server/welcome-pass.ts: all of them, since a month, a few
- * topics): `weevils weevbook backfill <args>` in its own process at the lowest priority, like the first one. It may
- * run beside it (one session at a time under the weevbook's lock). Resolves with how many conversations it brought in
- * (null: it did not run to its end).
+ * A further import, once the person widened what they keep (consent.ts: everything, after a date or a few picked):
+ * `weevils weevbook backfill <args>` in its own process at the lowest priority, like the first one. It may run beside
+ * it (one session at a time under the weevbook's lock). Resolves with how many conversations it brought in (null: it
+ * did not run to its end).
  */
 export function startImport(o: { dataDir: string; args: string[]; log?: (line: string) => void }): Promise<number | null> {
   const log = o.log ?? ((l: string) => console.error(l))

@@ -3237,8 +3237,6 @@ export class Weevils {
     if (isTestBrief(text)) throw new OutboxError(409, tr(M).testNotInBoss)
     // The code of Claude's sign-in on another machine of yours: to that machine, never to the model (server/machine-claude.ts).
     if (this.setup?.takeRemoteCode?.(text)) return { id: 'setup' }
-    // The topics of the welcome's step 2 (« only some topics »): imported by weevils, never sent to the model.
-    if (this.setup?.takeTopics?.(text)) return { id: 'setup' }
     // « /login » typed in the thread: the sign-in of weevboss's subscription, in the chat (never a slash command sent to a model).
     if (this.setup && isLoginCommand(text)) {
       await this.setup.loginAgain(withoutContext(text).trim())

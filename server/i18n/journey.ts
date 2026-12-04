@@ -40,15 +40,16 @@ export default defineMessages({
     want_phone: 'Compris : on range l’essentiel en deux minutes, puis je te mets weevils dans la poche.',
     want_always: 'Compris : on range l’essentiel, puis je te montre comment tes agents tournent jour et nuit.',
     // ---- step 2, the conversations
-    convsChoose: (where: string, total: number, recent: number, since: string, sinceCount: number): string =>
-      `**Étape 2 sur 3 : tes conversations.** J’en trouve **${total}** sur ${where} (Claude Code et Codex) ; celles du dernier mois sont déjà là (${recent}). Je ramène les autres ? Je les garde chiffrées sur ton GitHub : tu les retrouves sur n’importe quelle machine, même si tu changes d’abonnement.\n\n[Toutes](/#do=convs.all) · [depuis ${since}](/#do=convs.since) (${sinceCount}) · [seulement certains sujets](/#do=convs.topics) · [juste le dernier mois](/#do=convs.recent)`,
-    convsAllIn: (total: number): string => `**Étape 2 sur 3 : tes conversations.** ${total > 1 ? `Tes ${total} conversations sont` : 'Ta conversation est'} déjà dans weevils ✓`,
-    convsGo: (k: number): string => `C’est parti : je ramène ${k > 1 ? `tes ${k} conversations` : 'ta conversation'}. Continue pendant ce temps, je te dis quand c’est fait.`,
-    convsGoSince: (since: string, k: number): string => `C’est parti : je ramène tes conversations depuis ${since} (${k}). Continue pendant ce temps, je te dis quand c’est fait.`,
-    convsTopicsAsk: 'Lesquels ? Écris-moi quelques mots, par exemple : boutique, facturation.',
-    convsGoTopics: (topics: string): string => `C’est parti : je ramène les conversations qui parlent de ${topics}. Je te dis quand c’est fait.`,
-    convsRecent: 'D’accord : je garde le dernier mois. Les autres restent sur ta machine, tu me les demandes quand tu veux.',
-    convsDone: (k: number): string => (k ? `C’est fait : **${n(k, 'conversation de plus', 'conversations de plus')}** dans weevils.` : 'C’est fait : rien de plus à ramener, tout était déjà là.'),
+    // Nothing is copied before this answer (server/weevbook/consent.ts): what it is for, where it goes, then the choice.
+    convsChoose: (where: string, total: number, since: string, sinceCount: number, step: boolean): string =>
+      `**${step ? 'Étape 2 sur 3 : garder tes conversations' : 'Garder tes conversations'}.** ${total ? `J’en trouve **${total}** sur ${where} (Claude Code et Codex). ` : ''}Une fois synchronisées, tu les gardes toutes et tu peux reprendre n’importe laquelle, avec n’importe quel agent, sur n’importe quelle machine. Elles sont rangées chiffrées dans un dépôt privé de ton GitHub : personne d’autre ne peut les lire.\n\n[Tout synchroniser](/#do=convs.all)${total ? ` · [depuis ${since}](/#do=convs.since) (${sinceCount}) · [choisir les conversations](/#do=convs.pick)` : ''} · [pas maintenant](/#do=convs.skip)`,
+    convsKept: '**Étape 2 sur 3 : tes conversations.** Tu les gardes déjà ✓',
+    convsKeptNow: 'Tes conversations sont gardées ✓ Les réglages montrent où en est la synchro, à la ligne Conversations.',
+    convsGoAll: (k: number): string => (k ? `C’est noté : je synchronise ${k > 1 ? `tes ${k} conversations` : 'ta conversation'}, et les nouvelles au fur et à mesure.` : 'C’est noté : je garde tes conversations au fur et à mesure.'),
+    convsGoSince: (since: string, k: number): string => `C’est noté : je synchronise celles depuis ${since} (${k}), et les nouvelles au fur et à mesure.`,
+    convsGoPick: (k: number): string => `C’est noté : je synchronise ${k > 1 ? `ces ${k} conversations` : 'cette conversation'}, et les nouvelles au fur et à mesure.`,
+    convsPickAsk: 'Touche celles à garder, puis **Synchroniser**. [[setup:sync]]',
+    convsLater: 'D’accord : rien n’est copié. Quand tu veux, c’est dans les réglages, à la ligne Conversations.',
     keepGithub: 'Pour les garder sur ton GitHub, [connecte-le](/#do=github) : un code à copier, rien d’autre à taper. Pas de compte ? Il se crée en une minute sur la même page.',
     // ---- step 3, the projects
     reposAsk: (total: number, missing: number, unsaved: number): string =>
@@ -65,7 +66,7 @@ export default defineMessages({
     // ---- the next steps, one at a time
     tourOffer: 'Ou d’abord, [un tour d’une minute](/#do=tour) de l’app.',
     offer_tour: 'Envie de voir où est quoi ? [Un tour d’une minute](/#do=tour) de l’app.',
-    offer_github: 'Prochaine étape, [connecte ton GitHub](/#do=github) : tes conversations y sont gardées, à toi pour de bon, et tes agents y rangent ton code.',
+    offer_github: 'Prochaine étape, [connecte ton GitHub](/#do=github) : tes agents y rangent ton code, en privé.',
     offer_phone: 'Ensuite, ton téléphone : tu lances un travail dans le train, tu réponds à un agent depuis le canapé. [Mets weevils sur ton téléphone](/#do=phone) : un QR code à scanner, 30 secondes.',
     offer_push: 'Prochaine étape, [active les notifications](/#do=push) : je te préviens dès qu’un agent a fini ou t’attend, même app fermée.',
     offer_computer: 'Un autre ordinateur ? [Ajoute-le](/#do=computer) : ses projets et ses conversations arrivent ici, et tes agents vont sur la machine la plus libre.',
@@ -114,15 +115,15 @@ export default defineMessages({
     want_projects: 'Got it: we put your conversations and projects in order, and you pick up where you left off.',
     want_phone: 'Got it: we sort out the essentials in two minutes, then I put weevils in your pocket.',
     want_always: 'Got it: we sort out the essentials, then I show you how your agents keep running day and night.',
-    convsChoose: (where: string, total: number, recent: number, since: string, sinceCount: number): string =>
-      `**Step 2 of 3: your conversations.** I find **${total}** of them on ${where} (Claude Code and Codex); last month’s are already here (${recent}). Shall I bring in the others? I keep them encrypted on your GitHub: you find them on any machine, even if you change subscription.\n\n[All of them](/#do=convs.all) · [since ${since}](/#do=convs.since) (${sinceCount}) · [only some topics](/#do=convs.topics) · [just last month](/#do=convs.recent)`,
-    convsAllIn: (total: number): string => `**Step 2 of 3: your conversations.** ${total > 1 ? `Your ${total} conversations are` : 'Your conversation is'} already in weevils ✓`,
-    convsGo: (k: number): string => `On it: bringing in ${k > 1 ? `your ${k} conversations` : 'your conversation'}. Carry on meanwhile, I’ll tell you when it’s done.`,
-    convsGoSince: (since: string, k: number): string => `On it: bringing in your conversations since ${since} (${k}). Carry on meanwhile, I’ll tell you when it’s done.`,
-    convsTopicsAsk: 'Which ones? Write me a few words, for example: shop, invoicing.',
-    convsGoTopics: (topics: string): string => `On it: bringing in the conversations about ${topics}. I’ll tell you when it’s done.`,
-    convsRecent: 'All right: I keep last month. The others stay on your machine, ask me for them anytime.',
-    convsDone: (k: number): string => (k ? `Done: **${n(k, 'more conversation', 'more conversations')}** in weevils.` : 'Done: nothing more to bring in, it was all here already.'),
+    convsChoose: (where: string, total: number, since: string, sinceCount: number, step: boolean): string =>
+      `**${step ? 'Step 2 of 3: keep your conversations' : 'Keep your conversations'}.** ${total ? `I find **${total}** on ${where} (Claude Code and Codex). ` : ''}Once synced, they’re all kept and you can pick any of them up again, with any agent, on any machine. They’re stored encrypted in a private repository on your GitHub: nobody else can read them.\n\n[Sync everything](/#do=convs.all)${total ? ` · [since ${since}](/#do=convs.since) (${sinceCount}) · [pick conversations](/#do=convs.pick)` : ''} · [not now](/#do=convs.skip)`,
+    convsKept: '**Step 2 of 3: your conversations.** You already keep them ✓',
+    convsKeptNow: 'Your conversations are kept ✓ Settings shows where the sync stands, under Conversations.',
+    convsGoAll: (k: number): string => (k ? `Got it: I’ll sync ${k > 1 ? `your ${k} conversations` : 'your conversation'}, and new ones as they come.` : 'Got it: I’ll keep your conversations as they come.'),
+    convsGoSince: (since: string, k: number): string => `Got it: I’ll sync the ones since ${since} (${k}), and new ones as they come.`,
+    convsGoPick: (k: number): string => `Got it: I’ll sync ${k > 1 ? `these ${k} conversations` : 'this conversation'}, and new ones as they come.`,
+    convsPickAsk: 'Tap the ones to keep, then **Sync**. [[setup:sync]]',
+    convsLater: 'All right: nothing is copied. Whenever you want, it’s in Settings, under Conversations.',
     keepGithub: 'To keep them on your GitHub, [connect it](/#do=github): one code to copy, nothing else to type. No account? You can create one in a minute on the same page.',
     reposAsk: (total: number, missing: number, unsaved: number): string =>
       `**Step 3 of 3: your projects.** Of ${total > 1 ? `your ${total} projects` : 'your project'}, ${[missing ? `${missing} ${missing > 1 ? 'have' : 'has'} no GitHub repository` : '', unsaved ? `${unsaved} ${unsaved > 1 ? 'have' : 'has'} work not saved yet` : ''].filter(Boolean).join(' and ')}. I can tidy them: a private repository for each, the work in progress saved. Nothing is made public.\n\n[Tidy them](/#do=repos.tidy) · [show me the list first](/#do=repos.list) · [skip](/#do=repos.skip)`,
@@ -137,7 +138,7 @@ export default defineMessages({
     passDone: '[[win]]**The essentials are in place** ✓ Tell me what you want to do, on any of your projects.',
     tourOffer: 'Or first, [a one-minute tour](/#do=tour) of the app.',
     offer_tour: 'Want to see where everything is? [A one-minute tour](/#do=tour) of the app.',
-    offer_github: 'Next step, [connect your GitHub](/#do=github): your conversations are kept there, yours for good, and your agents save your code to it.',
+    offer_github: 'Next step, [connect your GitHub](/#do=github): your agents save your code to it, privately.',
     offer_phone: 'Next, your phone: start a job on the train, answer an agent from the couch. [Put weevils on your phone](/#do=phone): one QR code to scan, 30 seconds.',
     offer_push: 'Next step, [turn on notifications](/#do=push): I’ll tell you the moment an agent finishes or needs you, even with the app closed.',
     offer_computer: 'Another computer? [Add it](/#do=computer): its projects and conversations show up here, and your agents go to the least busy machine.',

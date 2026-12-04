@@ -6,6 +6,7 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { EventDraft } from './journal.ts'
 import { backfill, backfillMarker, startFirstBackfill, wanted } from './backfill.ts'
+import { giveConsent } from './consent.ts'
 import { check } from './check.ts'
 import { main as weevbookMain } from './cli.ts'
 import { handoffEvent, journalHandoff } from './handoff.ts'
@@ -787,11 +788,16 @@ describe('in weevilsd', () => {
     q.stop()
   })
 
-  it('the first start backfills every session once, in a low-priority process, and writes its marker', async () => {
+  it('the first start backfills every session once, in a low-priority process, and writes its marker; never before a yes', async () => {
     const home = process.env.HOME!
     fs.cpSync(path.join(FX, 'claude'), path.join(home, '.claude'), { recursive: true })
     const data = path.join(tmp, 'data')
     fs.mkdirSync(data)
+    // No answer yet (consent.ts): the real process starts, reads nothing and writes nothing, not even its marker.
+    const early = startFirstBackfill({ dataDir: data, log: () => undefined })!
+    await new Promise((r) => early.on('exit', r))
+    expect(fs.readdirSync(data)).toEqual([])
+    giveConsent(data, { mode: 'all' })
     const child = startFirstBackfill({ dataDir: data, log: () => undefined })!
     expect(child).not.toBeNull()
     await new Promise((r) => child.on('exit', r))

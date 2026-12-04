@@ -4179,6 +4179,35 @@ main.stack {
   width: 14px;
   height: 14px;
 }
+/* Pick conversations to keep (src/ui/sync-pick.tsx): the same lines, a tick in front, the button under them. */
+.sync-pick ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: min(52vh, 420px);
+  overflow-y: auto;
+}
+.sync-check {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border: 1.5px solid currentColor;
+  border-radius: 6px;
+  opacity: 0.45;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.sync-row.on .sync-check {
+  opacity: 1;
+}
+.sync-check .ic {
+  width: 14px;
+  height: 14px;
+}
+.sync-go {
+  display: flex;
+}
 
 /* The request a session works on, pinned above its older messages (src/ui/bits.tsx AskedLine): one line, a tap shows it all. */
 .session-asked-line { display: flex; gap: 6px; align-items: baseline; width: 100%; min-height: 44px; padding-block: 10px; text-align: left; }

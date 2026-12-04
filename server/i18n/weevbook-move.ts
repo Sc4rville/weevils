@@ -30,6 +30,7 @@ export default defineMessages({
     noServer: (why: string) => `weevilsd ne répond pas sur cette machine : ${why}`,
     otherProvider: (provider: string) => `cette conversation tourne avec ${provider} : la continuer avec un autre moteur sur ordre n'est pas encore possible`,
     noAccount: (name: string) => `aucun compte Claude « ${name} » sur cette machine`,
+    notSynced: 'ses conversations ne sont pas encore gardées : propose-lui de les garder avec ce lien, [garder mes conversations](/#do=sync), puis réessaie une fois que c’est fait',
   },
   en: {
     usage: 'usage: weevils weevbook proposals [--json] | agree [<id>] | decline [<id>] | move <session or thread> --to <machine> [--engine claude|codex] [--account <name>] [--force] | machines [--json]',
@@ -55,5 +56,6 @@ export default defineMessages({
     noServer: (why: string) => `weevilsd does not answer on this machine: ${why}`,
     otherProvider: (provider: string) => `this conversation runs on ${provider}: continuing it with another engine on order is not possible yet`,
     noAccount: (name: string) => `no Claude account “${name}” on this machine`,
+    notSynced: 'their conversations are not kept yet: offer them this link, [keep my conversations](/#do=sync), then try again once it is done',
   },
 })

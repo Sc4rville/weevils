@@ -41,7 +41,7 @@ import { useDevil } from './devil'
 import { markSeen, tapHint } from './hints'
 import { flash, keepInPlace, reveal, useFollow } from './follow'
 import { mergePending, type Pending } from './pending'
-import { Chip, KeyChip, SetupChips, SetupComposer, flowVoice, useFlow, useWelcome, withoutStandIn } from './setup'
+import { Chip, KeyChip, SetupChips, SetupComposer, SyncStatusLine, flowVoice, useFlow, useWelcome, withoutStandIn } from './setup'
 import { ForYouPeek, TopWords, useTop, type Top } from './foryou-top'
 import { SleepButton } from './night'
 
@@ -717,6 +717,8 @@ export function FootBand({ toNext = true, factory = false, mark }: { toNext?: bo
       )}
       {!factory && <UsageLine />}
       {!factory && <TempoLine />}
+      {/* Keeping the conversations: where it stands, in one line (src/ui/setup.tsx, server/weevbook/consent.ts). */}
+      <SyncStatusLine />
       <ThemeLine />
       <LanguageLine />
       <TimeZoneLine />

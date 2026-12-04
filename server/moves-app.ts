@@ -16,6 +16,7 @@ import { askMove, clearMoves, moveThread, noteResult, openProposals, settle, sta
 import { currentFolder, readCodeState, readFiles, type CodeState } from './weevbook/code-state.ts'
 import { resumeThread, type Launch, type ResumeResult, type SourceMachine } from './weevbook/resume.ts'
 import { Sessions, accountOf, machinePart } from './weevbook/sync.ts'
+import { readConsent } from './weevbook/consent.ts'
 import { vaultSource } from './weevbook/vault-raw.ts'
 import type { VaultOptions } from './weevbook/vault.ts'
 
@@ -179,7 +180,9 @@ export function startMoves(o: MovesOptions) {
   }
   /** A move done (its history is on the new machine, its lease taken): one line in weevboss's thread, a win the app
    *  celebrates. Said once, by the machine that runs weevboss (the one a move is asked of or forwarded to). */
-  const move = async (r: MoveRequest) => {
+  const move = async (r: MoveRequest): Promise<MoveResult> => {
+    // Conversations not kept (consent.ts: no yes, no vault, no hub): nothing to carry over; weevboss offers the step.
+    if (!readConsent(o.dataDir) && !o.hub && !o.vault()) return { ok: false, why: 'not-synced', detail: tr(M).notSynced }
     const done = await moveThread(host, r)
     if (done.ok && o.announce) w.setup?.sayWin(tr(M).continues(o.title?.(done.thread) ?? '', done.machine), { id: `move:${done.thread}:${Date.now()}`, kind: 'move' })
     return done

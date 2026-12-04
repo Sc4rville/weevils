@@ -43,7 +43,8 @@ const { default: M } = await import('./i18n/setup.ts')
 const { DATA_DIR } = await import('./config.ts')
 const { Join } = await import('./join.ts')
 const { NO_ANSWER } = await import('./machine-claude.ts')
-const { sinceArg, sinceChoice } = await import('./welcome-pass.ts')
+const { sinceChoice } = await import('./welcome-pass.ts')
+type Consent = import('./weevbook/consent.ts').Consent
 
 const machine = { kind: 'vps' as SetupState['machine']['kind'], mac: false, os: 'Ubuntu 24.04', cpus: 2, ramGb: 4, uptimeDays: 3, alwaysOn: true, host: 'box', user: 'user', sshTarget: 'user@203.0.113.7', agents: 2, others: [] as string[], othersAlwaysOn: false }
 const state = (o: Partial<SetupState> & { others?: string[] } = {}): SetupState =>
@@ -57,7 +58,7 @@ const state = (o: Partial<SetupState> & { others?: string[] } = {}): SetupState 
     ...o,
   }) as SetupState
 const both = { claude: true, codex: true }
-const NO_CONVS = { claude: 0, codex: 0, total: 0, oldest: 0, recent: 0, sinceCount: 0 }
+const NO_CONVS = { claude: 0, codex: 0, total: 0, oldest: 0, sinceCount: 0 }
 
 beforeEach(() => {
   fs.rmSync(path.join(DATA_DIR, 'setup.json'), { force: true })
@@ -131,7 +132,7 @@ describe('what weevboss is told in its first days', () => {
   // docs/spec/07-vault.md: the vault is part of the welcome, and each state has one next step, by talking.
   it('the vault: weevils says the sync itself; none → the GitHub link; found → the recovery code; on → the export once', () => {
     const none = firstRunBrief(state(), true)
-    expect(none).toContain('their conversations kept on their own GitHub (the vault): not yet')
+    expect(none).toContain("their conversations kept on their own GitHub (the vault): not yet: nothing is copied until they say yes in weevils' own step")
     expect(none).toContain('GitHub not connected → their hello has its link; offer it again once, only when it helps, as this link in your sentence: [Connect your GitHub](/#do=github)')
     expect(none).toContain('said by weevils itself in your thread')
     expect(none).not.toContain('vault setup')
@@ -154,7 +155,9 @@ describe('what weevboss is told in its first days', () => {
   })
 
   it('`weevils setup` says where the vault stands, what was said already, and which computers lack it', () => {
-    expect(vaultLine({ state: 'none', imported: false, without: [], said: [] })).toBe('vault: none (weevils makes it and says so itself once GitHub is connected; GitHub not signed in: the link [Connect your GitHub](/#do=github))')
+    // Nothing kept before the person's yes: weevboss never copies, it only has the link to offer when asked.
+    expect(vaultLine({ state: 'none', imported: false, without: [], said: [] })).toMatch(/^vault: none · their conversations are not kept: nothing is copied until they say yes in weevils' own step .*\[keep my conversations\]\(\/#do=sync\)\. Never copy, import or sync any yourself$/)
+    expect(vaultLine({ state: 'none', imported: false, without: [], said: [], kept: 'pick' })).toBe('vault: none yet · they chose to keep their conversations (the ones they picked): weevils makes the vault and says so itself once GitHub is connected; GitHub not signed in: the link [Connect your GitHub](/#do=github)')
     expect(vaultLine({ state: 'found', repo: 'alex/weevbook-vault', imported: false, without: [], said: [] })).toContain('found on their GitHub (alex/weevbook-vault), not opened on this machine')
     expect(vaultLine({ state: 'on', repo: 'alex/weevbook-vault', imported: true, without: ['desk'], said: ['code', 'history'] })).toBe(
       'vault: on (alex/weevbook-vault) · this machine\'s history imported yes · recovery code given yes · history question asked yes · summary said no · Claude.ai and ChatGPT export offered no · plugged in without it (their line again fixes it): desk',
@@ -172,16 +175,19 @@ describe('what weevboss is told in its first days', () => {
   })
 })
 
-function make(deps: Partial<SetupDeps> = {}, s = state()) {
+function make(deps: Partial<SetupDeps> = {}, s = state(), kept: Consent | null = null) {
   const handoff = vi.fn(async () => {})
   const delegate = vi.fn(async () => {})
-  const it = new Setup({ bump() {}, feed: () => ({ machines: [], projects: 0 }), remoteFacts: async () => [], devices: () => 0, push: () => 0, shortcut: () => false, seen: () => [], hasHistory: () => false, startMail() {}, handoff, delegate, checkKey: async () => 'unknown', convStats: async () => NO_CONVS, startImport: async () => 0, repos: () => [], ...deps } as SetupDeps)
+  // The person's answer to « keep your conversations », in memory (weevbook/consent.ts writes it on disk).
+  const store = { c: kept as Consent | null }
+  const consent = vi.fn((choice: Pick<Consent, 'mode' | 'since' | 'picked'>) => (store.c = { ...choice, at: Date.now(), by: 'person' }))
+  const it = new Setup({ bump() {}, feed: () => ({ machines: [], projects: 0 }), remoteFacts: async () => [], devices: () => 0, push: () => 0, shortcut: () => false, seen: () => [], hasHistory: () => false, startMail() {}, handoff, delegate, checkKey: async () => 'unknown', convStats: async () => NO_CONVS, consent, consented: () => store.c, convList: () => [], repos: () => [], ...deps } as SetupDeps)
   vi.spyOn(it, 'detect').mockImplementation(async () => {
     ;(it as unknown as { cache: unknown }).cache = { at: Date.now(), v: s }
     return s
   })
   const texts = () => it.messages().map((m) => m.text)
-  return { it, handoff, delegate, texts }
+  return { it, handoff, delegate, texts, consent, store }
 }
 
 describe('the first run, end to end', () => {
@@ -771,7 +777,7 @@ describe('the journey', () => {
     const { it: s, texts } = make()
     await s.welcome(pc)
     expect(await s.act('toured')).toBe(true)
-    expect(texts().at(-1)).toBe('That’s it, you know your way around. Next step, [connect your GitHub](/#do=github): your conversations are kept there, yours for good, and your agents save your code to it.')
+    expect(texts().at(-1)).toBe('That’s it, you know your way around. Next step, [connect your GitHub](/#do=github): your agents save your code to it, privately.')
     expect(await s.act('tourskip')).toBe(true)
     expect(texts().at(-1)).toBe('No problem: ask me for the tour anytime.')
   })
@@ -919,41 +925,42 @@ describe('the weevils pass', () => {
   const pc = { os: 'linux' as const, mobile: false, standalone: false }
   type Inner = { p: { githubLogged?: boolean; marks: Record<string, number> }; githubInPass(): Promise<void> }
   const inner = (s: unknown) => s as Inner
-  const CONVS = { claude: 300, codex: 40, total: 340, oldest: Date.parse('2025-03-02'), recent: 25, sinceCount: 120 }
-  const deferred = () => {
-    let done: (n: number) => void = () => {}
-    const p = new Promise<number>((r) => (done = r))
-    return { p, done }
-  }
+  const CONVS = { claude: 300, codex: 40, total: 340, oldest: Date.parse('2025-03-02'), sinceCount: 120 }
+  const SINCE = /since [A-Z][a-z]+( \d{4})?/
+  const LIST = [
+    { key: 'claude:a1', tool: 'claude' as const, id: 'a1', title: 'Fix the shop checkout', project: 'shop', at: Date.parse('2026-12-01'), size: 10, file: '/c/shop/a1.jsonl' },
+    { key: 'claude:b2', tool: 'claude' as const, id: 'b2', title: 'Invoices export', project: 'books', at: Date.parse('2026-11-20'), size: 10, file: '/c/books/b2.jsonl' },
+    { key: 'codex:c3', tool: 'codex' as const, id: 'c3', title: 'Old blog theme', project: 'blog', at: Date.parse('2025-04-02'), size: 10, file: '/x/rollout-c3.jsonl' },
+  ]
 
-  it('the question, the conversations (since a month), GitHub to keep them, the projects tidied, then its end', async () => {
+  it('the question, keeping the conversations (since a date), GitHub to keep them, the projects tidied, then its end', async () => {
     auth.ready = true
-    const imp = deferred()
-    const startImport = vi.fn(() => imp.p)
-    const { it: s, texts, handoff } = make({ convStats: async () => CONVS, startImport, repos: () => [{ name: 'shop', dir: '/nonexistent/shop' }] })
+    const { it: s, texts, handoff, consent, store } = make({ convStats: async () => CONVS, repos: () => [{ name: 'shop', dir: '/nonexistent/shop' }] })
     await s.welcome(pc)
     expect(texts()[1]).toMatch(/^On your VPS, I can see \*\*340 conversations\*\* with your agents, going back to March 2025\. Let me put it all in order here, in \*\*3 steps\*\*/)
     expect(texts().at(-1)).toMatch(/^What do you mostly want to do with weevils\?/)
-    // The answer, tapped: said back, then step 2 at once.
+    // Nothing kept before the answer.
+    expect(consent).not.toHaveBeenCalled()
+    // The answer, tapped: said back, then step 2 at once: what it is for, where it goes, then the choice.
     expect(await s.act('want.projects')).toBe(true)
-    expect(texts().slice(-2)).toEqual([
-      'Got it: we put your conversations and projects in order, and you pick up where you left off.',
-      expect.stringMatching(/^\*\*Step 2 of 3: your conversations\.\*\* I find \*\*340\*\* of them on your VPS \(Claude Code and Codex\); last month’s are already here \(25\)\./),
-    ])
+    expect(texts().at(-2)).toBe('Got it: we put your conversations and projects in order, and you pick up where you left off.')
+    expect(texts().at(-1)).toMatch(/^\*\*Step 2 of 3: keep your conversations\.\*\* I find \*\*340\*\* on your VPS \(Claude Code and Codex\)\. Once synced, they’re all kept and you can pick any of them up again, with any agent, on any machine\. They’re stored encrypted in a private repository on your GitHub: nobody else can read them\.\n\n/)
     // « since September » on 2026-12-04: three months back, the year added when it is not this one.
-    expect(texts().at(-1)).toMatch(/\[All of them\]\(\/#do=convs\.all\) · \[since [A-Z][a-z]+( \d{4})?\]\(\/#do=convs\.since\) \(120\) · \[only some topics\]\(\/#do=convs\.topics\) · \[just last month\]\(\/#do=convs\.recent\)$/)
+    expect(texts().at(-1)).toMatch(/\[Sync everything\]\(\/#do=convs\.all\) · \[since [A-Z][a-z]+( \d{4})?\]\(\/#do=convs\.since\) \(120\) · \[pick conversations\]\(\/#do=convs\.pick\) · \[not now\]\(\/#do=convs\.skip\)$/)
+    expect(consent).not.toHaveBeenCalled()
     // A second answer changes nothing.
     expect(await s.act('want.always')).toBe(true)
-    expect(texts().filter((t) => t.startsWith('Got it'))).toHaveLength(1)
-    // Since September: the import runs in the background; GitHub comes next, to keep them.
+    expect(texts().filter((t) => t.startsWith('Got it: we'))).toHaveLength(1)
+    // Since September: exactly that is kept (weevilsd starts copying it), GitHub comes next, to keep them.
     expect(await s.act('convs.since')).toBe(true)
-    expect(startImport).toHaveBeenCalledWith(['--since', sinceArg(sinceChoice())])
-    expect(texts().slice(-2)).toEqual([
-      expect.stringMatching(/^On it: bringing in your conversations since [A-Z][a-z]+( \d{4})? \(120\)\. Carry on meanwhile, I’ll tell you when it’s done\.$/),
-      'To keep them on your GitHub, [connect it](/#do=github): one code to copy, nothing else to type. No account? You can create one in a minute on the same page.',
-    ])
-    imp.done(95)
-    await vi.waitFor(() => expect(texts().at(-1)).toBe('Done: **95 more conversations** in weevils.'))
+    expect(consent).toHaveBeenCalledTimes(1)
+    expect(store.c).toMatchObject({ mode: 'since', since: sinceChoice(), by: 'person' })
+    expect(texts().at(-2)).toMatch(new RegExp(`^Got it: I’ll sync the ones ${SINCE.source} \\(120\\), and new ones as they come\\.$`))
+    expect(texts().at(-1)).toBe('To keep them on your GitHub, [connect it](/#do=github): one code to copy, nothing else to type. No account? You can create one in a minute on the same page.')
+    // Tapped again (the links stay in the thread): nothing more.
+    expect(await s.act('convs.since')).toBe(true)
+    expect(await s.act('convs.pick')).toBe(true)
+    expect(consent).toHaveBeenCalledTimes(1)
     // GitHub in: step 3, from what git says of each project.
     inner(s).p.githubLogged = true
     await inner(s).githubInPass()
@@ -972,38 +979,55 @@ describe('the weevils pass', () => {
     expect(texts().filter((t) => t.includes('essentials are in place'))).toHaveLength(1)
   })
 
-  it('only some topics: the words written next, one import each; a sentence instead goes to weevboss', async () => {
+  it('everything: all of them kept, and new ones as they come', async () => {
     auth.ready = true
-    const startImport = vi.fn(async () => 3)
-    const { it: s, texts } = make({ convStats: async () => CONVS, startImport })
+    const { it: s, texts, store } = make({ convStats: async () => CONVS })
     await s.welcome(pc)
     await s.act('want.phone')
-    expect(await s.act('convs.topics')).toBe(true)
-    expect(texts().at(-1)).toBe('Which ones? Write me a few words, for example: shop, invoicing.')
-    expect(s.takeTopics('shop and invoicing')).toBe(true)
-    expect(startImport.mock.calls).toEqual([[['--match', 'shop']], [['--match', 'invoicing']]])
-    expect(texts()).toContain('shop and invoicing')
-    expect(texts()).toContain('On it: bringing in the conversations about shop, invoicing. I’ll tell you when it’s done.')
-    await vi.waitFor(() => expect(texts()).toContain('Done: **6 more conversations** in weevils.'))
-    // Asked once: the next message is the person's own again.
-    expect(s.takeTopics('boutique')).toBe(false)
-    // Another person, another answer: a question is not a list of topics, it goes to weevboss.
-    const other = make({ convStats: async () => CONVS, startImport })
-    await other.it.welcome(pc)
-    await other.it.act('want.projects')
-    await other.it.act('convs.topics')
-    expect(other.it.takeTopics('what are my projects up to?')).toBe(false)
+    expect(await s.act('convs.all')).toBe(true)
+    expect(store.c).toMatchObject({ mode: 'all', by: 'person' })
+    expect(store.c?.since).toBeUndefined()
+    expect(store.c?.picked).toBeUndefined()
+    expect(texts()).toContain('Got it: I’ll sync your 340 conversations, and new ones as they come.')
   })
 
-  it('tidy tapped before GitHub: GitHub first, the tidying starts once it is in', async () => {
+  it('pick conversations: the list (title, folder, date), then exactly the ones ticked are kept', async () => {
     auth.ready = true
-    const { it: s, texts, handoff } = make({ convStats: async () => CONVS, repos: () => [{ name: 'shop', dir: '/nonexistent/shop' }] })
+    const { it: s, texts, consent, store } = make({ convStats: async () => CONVS, convList: () => LIST })
     await s.welcome(pc)
     await s.act('want.projects')
-    await s.act('convs.recent')
+    expect(await s.act('convs.pick')).toBe(true)
+    // The list comes under the message; nothing is kept yet.
+    expect(texts().at(-1)).toBe('Tap the ones to keep, then **Sync**. [[setup:sync]]')
+    expect(consent).not.toHaveBeenCalled()
+    expect(s.convsList()).toEqual({
+      items: LIST.map(({ key, title, project, at, tool }) => ({ key, title, project, at, tool })),
+      kept: null,
+      picked: [],
+    })
+    // Keys this machine does not list are left out; none at all: nothing written.
+    expect(await s.convsPicked(['claude:nope'])).toBe(false)
+    expect(consent).not.toHaveBeenCalled()
+    expect(await s.convsPicked(['claude:a1', 'codex:c3', 'claude:nope', 'claude:a1'])).toBe(true)
+    expect(store.c).toMatchObject({ mode: 'pick', picked: ['/c/shop/a1.jsonl', '/x/rollout-c3.jsonl'], by: 'person' })
+    expect(texts().at(-2)).toBe('Got it: I’ll sync these 2 conversations, and new ones as they come.')
+    expect(texts().at(-1)).toMatch(/^To keep them on your GitHub, \[connect it\]/)
+    expect(s.convsList()).toMatchObject({ kept: 'pick', picked: ['claude:a1', 'codex:c3'] })
+    // Asked once: a second list changes nothing.
+    expect(await s.convsPicked(['claude:b2'])).toBe(true)
+    expect(consent).toHaveBeenCalledTimes(1)
+  })
+
+  it('not now: nothing kept, GitHub alone never starts a sync; tidy before GitHub waits for it', async () => {
+    auth.ready = true
+    const { it: s, texts, handoff, consent } = make({ convStats: async () => CONVS, repos: () => [{ name: 'shop', dir: '/nonexistent/shop' }] })
+    await s.welcome(pc)
+    await s.act('want.projects')
+    await s.act('convs.skip')
+    expect(consent).not.toHaveBeenCalled()
     expect(texts().slice(-2)).toEqual([
-      'All right: I keep last month. The others stay on your machine, ask me for them anytime.',
-      'Next step, [connect your GitHub](/#do=github): your conversations are kept there, yours for good, and your agents save your code to it.',
+      'All right: nothing is copied. Whenever you want, it’s in Settings, under Conversations.',
+      'Next step, [connect your GitHub](/#do=github): your agents save your code to it, privately.',
     ])
     expect(await s.act('repos.tidy')).toBe(true)
     expect(texts().at(-1)).toBe('For that I need your GitHub: [connect it](/#do=github), I’ll tidy as soon as it’s done.')
@@ -1012,18 +1036,37 @@ describe('the weevils pass', () => {
     await inner(s).githubInPass()
     expect(handoff).toHaveBeenCalledTimes(1)
     expect(texts().at(-1)).toBe('[[win]]**The essentials are in place** ✓ Tell me what you want to do, on any of your projects.')
+    // GitHub connected, no yes: the vault is never made, nothing about syncing is said.
+    expect(await (s as unknown as { watchSync(): Promise<boolean> }).watchSync()).toBe(false)
+    expect(texts().some((t) => /syncing|putting your conversations/i.test(t))).toBe(false)
+    // Later, from Settings (/#do=sync): the same step, without its number; then a yes.
+    expect(await s.act('sync')).toBe(true)
+    expect(texts().at(-1)).toMatch(/^\*\*Keep your conversations\.\*\* I find \*\*340\*\*/)
+    expect(await s.act('convs.all')).toBe(true)
+    expect(consent).toHaveBeenCalledWith({ mode: 'all' })
+    expect(await s.act('sync')).toBe(true)
+    expect(texts().at(-1)).toBe('Your conversations are kept ✓ Settings shows where the sync stands, under Conversations.')
   })
 
-  it('nothing to choose: no conversation older than the import, every project saved; the pass says so and goes on', async () => {
+  it('nothing to ask: kept already (an install that synced before), no conversation, every project saved; the pass says so and goes on', async () => {
     auth.ready = true
-    const { it: s, texts } = make({ convStats: async () => ({ ...CONVS, total: 12, recent: 12 }) }, state({ github: { installed: true, logged: true } }))
+    const kept = { mode: 'all' as const, at: 1, by: 'vault' as const }
+    const { it: s, texts, consent } = make({ convStats: async () => ({ ...CONVS, total: 12 }) }, state({ github: { installed: true, logged: true } }), kept)
     await s.welcome(pc)
     await s.act('want.always')
     expect(texts().slice(-4)).toEqual([
       'Got it: we sort out the essentials, then I show you how your agents keep running day and night.',
-      '**Step 2 of 3: your conversations.** Your 12 conversations are already in weevils ✓',
+      '**Step 2 of 3: your conversations.** You already keep them ✓',
       '**Step 3 of 3: your projects.** No project yet: the first one gets its private repository on your GitHub as soon as it’s made.',
       '[[win]]**The essentials are in place** ✓ Tell me what you want to do, on any of your projects.',
     ])
+    expect(consent).not.toHaveBeenCalled()
+    // No conversation at all (another install): step 2 says nothing, nothing is kept.
+    fs.rmSync(path.join(DATA_DIR, 'setup.json'), { force: true })
+    const none = make({ convStats: async () => NO_CONVS }, state({ github: { installed: true, logged: true } }))
+    await none.it.welcome(pc)
+    await none.it.act('want.always')
+    expect(none.texts().some((t) => t.includes('Step 2 of 3'))).toBe(false)
+    expect(none.consent).not.toHaveBeenCalled()
   })
 })

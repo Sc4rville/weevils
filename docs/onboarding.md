@@ -21,11 +21,16 @@ state, said by weevils itself (no model) unless written otherwise. Code: `server
    want (pick their projects back up, drive their agents from their phone, keep them running day and night; or in a
    sentence, to weevboss). « Day and night » brings the server offer right after the pass. A request kept while signed
    out starts instead.
-4. **Step 2, the conversations** (`server/welcome-pass.ts`): how many Claude Code and Codex conversations this machine
-   holds; the install brought last month's. The others: all of them, since a month (three months back), only some
-   topics (the words written next, one import each), or just last month. The import runs in the background
-   (`weevils weevbook backfill`, low priority), and one line says how many came in. Then GitHub, to keep them
-   (encrypted, on any machine, whatever the subscription): one code to copy, an account made on the same page.
+4. **Step 2, keep the conversations** (`server/welcome-pass.ts` counts, `server/weevbook/consent.ts` holds the
+   answer): nothing of their conversations is copied before this answer, not even at install. How many Claude Code
+   and Codex conversations this machine holds, what keeping them is for (every one kept, picked up again with any
+   agent, on any machine) and where they go (encrypted, a private repository on their own GitHub: nobody else can read
+   them), in three sentences. Then: sync everything, since a date (three months back, with its count), pick
+   conversations (a list under the message, title and date, ticked, then « Sync N »), or not now. A yes starts the copy
+   of exactly that (and of new conversations as they come); GitHub comes next, to keep them (one code to copy, an
+   account made on the same page), and the sync line shows « 120 of 340 synced ». « Not now » copies nothing; the
+   Settings line « Conversations » (Not synced · Ready: connect GitHub · Syncing N of M · Synced: N on your GitHub)
+   brings the step back with a tap. No conversation at all, or kept already: step 2 says so in one line, or nothing.
 5. **Step 3, the projects**: each project's main folder asked of git (on GitHub or not, work not saved there). Tidy
    them (an agent, through weevboss, with the exact list and its rules: private repositories, nothing public, nothing
    deleted, no secret), see the list first, or skip. Before GitHub, the tidying waits for it.

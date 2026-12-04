@@ -183,12 +183,28 @@ A new install that finds an existing vault on the person's GitHub asks for it, i
 
 ## The history: retroactive import
 
-On every machine, at install or join, with no question:
+**Consent first** (2026-12-04, after a friend's new Mac showed every conversation being copied at install with no
+word of why). Nothing is copied before the person says yes in the app (`server/weevbook/consent.ts`,
+`server/weevbook/keep.ts`): at install or first start, the writer does not run, no import starts, nothing is written
+under `DATA_DIR` and nothing is logged about it; the hello only counts the session files. The question is step 2 of
+the pass in weevboss's thread (docs/onboarding.md), or `/#do=sync` later (the Settings line « Conversations », the
+link weevboss has when the person asks): what it is for (every conversation kept, picked up again with any agent, on
+any machine), where it goes (encrypted, a private repository on their own GitHub), then **sync everything**, **since
+a date** (three months back), **pick conversations** (a list with title and date, ticked one by one) or **not now**.
+The answer is `DATA_DIR/weevbook-consent.json` (`mode`, `since` or `picked`, `at`, `by`). On it:
 
-1. The writer is on (`WEEVILS_WEEVBOOK` defaults to 1).
-2. `weevils weevbook backfill` runs once in the background, at low priority, over the Claude Code and Codex sessions
-   of the last 30 days (2026-11-30: a whole history filled a laptop's disk; `--all` takes every one). It stops when
-   the disk budget says so (below). The machine's weevbook then pushes it to the vault, oldest last.
+1. The writer follows the conversations the answer allows, and every conversation started after it.
+2. `weevils weevbook backfill --once --consent` runs once in the background, at low priority, over exactly that
+   (everything, since that day, the files picked). It stops when the disk budget says so (below). The machine's
+   weevbook then pushes it to the vault, oldest last, once GitHub is connected (the vault is never made without a
+   yes, GitHub alone starts nothing). A later « everything » widens the answer and imports the rest; nothing narrows.
+3. A copy an earlier weevils made without asking is moved aside (`DATA_DIR/weevbook-before-consent`), never deleted,
+   when less than everything is kept: the vault gets exactly what was chosen.
+
+An install that kept its conversations before the question existed (a vault set up here, a hub, a machine that joined
+an install with a vault) is taken as a yes to everything (`by: vault | hub`), and its import keeps its old default
+(the join line's `--since` / `--match`, else the last 30 days: 2026-11-30, a whole history filled a laptop's disk).
+A move asked of a machine that keeps nothing is refused in words weevboss turns into the person's link.
 
 Then weevboss says, in the person's language, once the server is ready to carry their work:
 

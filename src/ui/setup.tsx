@@ -13,6 +13,8 @@ import { Icon } from './icons'
 import { flash, focusBoss, focusBossSoon } from './follow'
 import { setTop } from './foryou-top'
 import { Bring } from './bring'
+import { SyncPick } from './sync-pick'
+import { Line } from './bits'
 import './living-link' // the living-link colours, for the chips' look
 
 // Accueil et branchements, côté app (contrat : shared/setup.ts, serveur : server/setup.ts).
@@ -321,7 +323,7 @@ export function SetupChips({ chips }: { chips: string[] }) {
   if (!list.length) return null
   return (
     <div className="setup-chips">
-      {list.map((b) => (b === 'phone' ? <PhoneLink key={b} /> : b === 'history' ? <Bring key={b} /> : <Chip key={b} brick={b} />))}
+      {list.map((b) => (b === 'phone' ? <PhoneLink key={b} /> : b === 'history' ? <Bring key={b} /> : b === 'sync' ? <SyncPick key={b} /> : <Chip key={b} brick={b} />))}
     </div>
   )
 }
@@ -505,5 +507,38 @@ export function SyncLine() {
     <p className="sync-line meta" role="status">
       {t.syncLine(p.synced, p.total)}
     </p>
+  )
+}
+
+/** Settings, « conversations »: where keeping them stands, in one calm row, so nobody wonders (2026-12-04): not synced,
+ *  connect GitHub (kept, not sent yet), syncing N of M, N on your GitHub. Not synced or GitHub missing: a tap brings
+ *  the step (or GitHub's sign-in) into weevboss's thread. */
+export function SyncStatusLine() {
+  const t = useT(M)
+  const [p, setP] = useState<{ state: 'off' | 'running' | 'done'; synced: number; total: number; kept?: boolean } | null>(null)
+  useEffect(() => {
+    let live = true
+    const look = () => api.setupSync().then((r) => live && setP(r)).catch(() => undefined)
+    void look()
+    const timer = window.setInterval(look, 10_000)
+    return () => {
+      live = false
+      window.clearInterval(timer)
+    }
+  }, [])
+  if (!p) return null
+  const kept = p.kept ?? p.state !== 'off'
+  const line = !kept ? t.syncOff : p.state === 'off' ? t.syncWaitGithub : p.state === 'running' ? t.syncRunning(p.synced, p.total) : t.syncDoneLine(p.total)
+  const action = !kept ? 'sync' : p.state === 'off' ? 'github' : null
+  const go = action
+    ? () => {
+        setTop('boss')
+        void api.setupDo(action, device()).then(() => focusBossSoon(), () => undefined)
+      }
+    : undefined
+  return (
+    <Line ch={<Icon name="bubble" />} go={null} value={line} label={t.syncAria(line)} onClick={go}>
+      {t.syncConvs}
+    </Line>
   )
 }

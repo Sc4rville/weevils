@@ -45,6 +45,25 @@ note "a session on the screen (launchctl print gui/$uid): $(launchctl print "gui
 note "LANG=${LANG:-} LC_ALL=${LC_ALL:-}"
 note "openssl: $(openssl version 2>&1)"
 
+say "a lived-in home, and every permission request watched from now on"
+# What a person's Mac has: music and photos libraries, documents, a desktop, and Claude Code conversations opened in
+# the home folder itself (Terminal opens there) and in a project kept in Documents.
+mkdir -p "$HOME/Music/Music/Media.localized/Music" "$HOME/Pictures/Photos Library.photoslibrary/originals" "$HOME/Documents/shop" "$HOME/Desktop" "$HOME/Downloads"
+echo x >"$HOME/Music/Music/Media.localized/Music/song.m4a"; echo x >"$HOME/Desktop/todo.txt"; echo x >"$HOME/Downloads/bank.pdf"
+git -C "$HOME/Documents/shop" init -q 2>/dev/null || true
+home_slug=$(printf '%s' "$HOME" | sed 's/[^A-Za-z0-9]/-/g'); docs_slug=$(printf '%s' "$HOME/Documents/shop" | sed 's/[^A-Za-z0-9]/-/g')
+home_conv=0b5e8c1e-0000-4000-8000-00000000c0de
+mkdir -p "$HOME/.claude/projects/$home_slug" "$HOME/.claude/projects/$docs_slug"
+now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+printf '{"type":"user","sessionId":"%s","cwd":"%s","timestamp":"%s","message":{"role":"user","content":"hello"}}\n' "$home_conv" "$HOME" "$now" >"$HOME/.claude/projects/$home_slug/$home_conv.jsonl"
+printf '{"type":"user","sessionId":"%s","cwd":"%s","timestamp":"%s","message":{"role":"user","content":"fix the shop"}}\n' 0b5e8c1e-0000-4000-8000-00000000d0c5 "$HOME/Documents/shop" "$now" >"$HOME/.claude/projects/$docs_slug/0b5e8c1e-0000-4000-8000-00000000d0c5.jsonl"
+tcc_log=$HOME/tcc.ndjson
+# The runner's own steps (this script, from the runner's process tree) are not weevils': only weevils' family counts.
+sudo -n log stream --style ndjson --level debug --predicate 'subsystem == "com.apple.TCC"' >"$tcc_log" 2>/dev/null &
+tcc_pid=$!
+sleep 2
+check "the permission watch runs (log stream)" kill -0 "$tcc_pid"
+
 say "the scripts parse under bash 3.2"
 for f in install.sh server/install.sh server/weevils-service server/weevils-cli server/wv; do
   check "bash -n $f" /bin/bash -n "$f"
@@ -82,7 +101,11 @@ check "weevils-service status says running" sh -c "'$svc' status | grep -q 'weev
 "$svc" status 2>&1 | sed 's/^/  | /'
 check "the log file is written" [ -s "$HOME/.local/share/weevils/weevilsd.log" ]
 tail -5 "$HOME/.local/share/weevils/weevilsd.log" 2>/dev/null | sed 's/^/  | /'
-check "the Mac is kept awake while weevilsd runs (caffeinate -s -w <pid>)" sh -c "pgrep -fl caffeinate | grep -q -- '-s -w $(daemon_pid)'"
+# node runs as the child of weevils' launcher (the head of launchd's job, what macOS names in its prompts).
+server_pid() { local p; p=$(daemon_pid); pgrep -P "$p" -f server/index.ts 2>/dev/null | head -1 || echo "$p"; }
+check "launchd's job is weevils' launcher, node its child" sh -c "ps -o comm= -p $(daemon_pid) | grep -q 'launcher/weevils\$' && [ -n \"\$(pgrep -P $(daemon_pid) -f server/index.ts)\" ]"
+ps -o pid=,ppid=,comm= -p "$(daemon_pid)" 2>/dev/null | sed 's/^/  | /'
+check "the Mac is kept awake while weevilsd runs (caffeinate -s -w <pid>)" sh -c "pgrep -fl caffeinate | grep -q -- '-s -w $(server_pid)'"
 check "the commands are in ~/.local/bin" sh -c "[ -x ~/.local/bin/wv ] && [ -x ~/.local/bin/weevils ] && [ -x ~/.local/bin/weevils-hook ] && [ -x ~/.local/bin/weevils-service ]"
 check "the Claude Code hooks are in ~/.claude/settings.json" sh -c "jq -e '.hooks.Stop[0].hooks[0].command | endswith(\"/weevils-hook\")' ~/.claude/settings.json"
 check "no crontab line" sh -c "! crontab -l 2>/dev/null | grep -q weevils"
@@ -112,10 +135,29 @@ cat >"$HOME/.local/bin/claude" <<EOF
 #!/bin/bash
 { echo "ARGS=\$*"; echo "PATH=\$PATH"; echo "LANG=\${LANG:-}"; echo "TMUX=\${TMUX:-}"; command -v tmux jq node git; security find-generic-password -s 'Claude Code-credentials' >/dev/null 2>&1 && echo KEYCHAIN=reachable || echo KEYCHAIN=unreachable; } >"$HOME/.local/share/weevils-test/claude.env" 2>&1
 case "\${1:-}" in --version) echo "2.0.0 (Claude Code)"; exit 0 ;; esac
+# Like Claude Code (seen in a trace, 2026-12-04): its screen (no -p) lists every file under its folder as it starts;
+# then each tool call goes through the PreToolUse hooks given with --settings, and a refused one never runs.
+case " \$* " in *" -p "*) ;; *) find "\$PWD" >/dev/null 2>&1 ;; esac
+/bin/bash "$HOME/.local/share/weevils-test/tools.sh" "\$@" >>"$HOME/.local/share/weevils-test/tools.log" 2>&1
 echo "été — session de test"
 exec sleep 600
 EOF
 chmod 755 "$HOME/.local/bin/claude"
+cat >"$HOME/.local/share/weevils-test/tools.sh" <<'TOOLS'
+# What an agent may try on its own: a search of the whole home folder, a look into Music. Each through the hooks.
+settings=''; prev=''
+for a in "$@"; do [ "$prev" = --settings ] && settings=$a; prev=$a; done
+for cmd in 'find ~ -maxdepth 4 -name .git' 'ls ~/Music/Music' 'ls ~/Desktop'; do
+  ev=$(jq -nc --arg c "$cmd" --arg cwd "$PWD" '{hook_event_name:"PreToolUse",tool_name:"Bash",tool_input:{command:$c},cwd:$cwd}')
+  verdict=allowed
+  for h in $(printf '%s' "$settings" | jq -r '.hooks.PreToolUse[]?.hooks[]?.command | @base64' 2>/dev/null); do
+    out=$(printf '%s' "$ev" | CLAUDE_PROJECT_DIR=$PWD sh -c "$(printf '%s' "$h" | base64 -d)" 2>/dev/null)
+    case $out in *'"deny"'*) verdict=refused ;; esac
+  done
+  echo "$verdict: $cmd"
+  [ "$verdict" = refused ] || (cd && eval "$cmd" >/dev/null 2>&1)
+done
+TOOLS
 mkdir -p "$HOME/projects/demo-été" && git -C "$HOME/projects/demo-été" init -q 2>/dev/null
 sleep 6 # the daemon rescans the project folders
 "$HOME/.local/bin/weevils" projects 2>&1 | sed 's/^/  | /'
@@ -135,6 +177,22 @@ check "the agent's PATH has Homebrew and ~/.local/bin" sh -c "grep '^PATH=' '$HO
 check "the agent's locale is UTF-8" sh -c "grep '^LANG=' '$HOME/.local/share/weevils-test/claude.env' | grep -qi 'utf-8'"
 [ "$keychain" = 0 ] || check "the Keychain is reachable from an agent in a tmux pane" grep -q KEYCHAIN=reachable "$HOME/.local/share/weevils-test/claude.env"
 check "wv ls lists it" sh -c "cd '$HOME/projects/demo-été' && '$HOME/.local/bin/wv' ls | grep -q '^wv-'"
+
+say "the first hour: weevboss, a conversation opened in the home folder, the timers"
+# A conversation opened in the home folder (in Terminal, before weevils): resumed from the app, it must never start
+# Claude Code's screen there (it would list every file of the home folder).
+"$HOME/.local/bin/weevils" send "$home_conv" "hello again" 2>&1 | sed 's/^/  | /'
+"$HOME/.local/bin/weevils" boss 2>&1 | head -3 | sed 's/^/  | /'
+minutes=${WVTEST_TCC_MINUTES:-6}
+note "weevilsd left to run $minutes min (its imports, scans and daily checks)"
+sleep $((minutes * 60))
+sed 's/^/  | /' "$HOME/.local/share/weevils-test/tools.log" 2>/dev/null
+check "an agent's walk of the home folder is refused (the guard ran)" grep -q '^refused: find ~' "$HOME/.local/share/weevils-test/tools.log"
+check "an agent's look into Music is refused" grep -q '^refused: ls ~/Music' "$HOME/.local/share/weevils-test/tools.log"
+kill "$tcc_pid" 2>/dev/null || true
+cp "$tcc_log" "${RUNNER_TEMP:-$HOME}/tcc.ndjson" 2>/dev/null || true
+check "no permission prompt from weevils during the install and the first hour" node test/macos/tcc-watch.mjs "$tcc_log"
+node test/macos/tcc-watch.mjs "$tcc_log" 2>&1 | tail -40 | sed 's/^/  | /'
 
 say "restart, stop, start, crash"
 before=$(daemon_pid)
@@ -218,7 +276,7 @@ check "nothing answers" wait_down
 security delete-generic-password -s 'Claude Code-credentials' >/dev/null 2>&1 || true
 rm -f "$HOME/.local/bin/claude"
 [ ! -e "$HOME/.local/share/weevils-test/claude.real" ] || mv "$HOME/.local/share/weevils-test/claude.real" "$real_claude"
-rm -rf "$HOME/.local/share/weevils-test" "$HOME/projects/demo-été" "$HOME/weevils-piped"
+rm -rf "$HOME/.local/share/weevils-test" "$HOME/projects/demo-été" "$HOME/weevils-piped" "$HOME/Music/Music" "$HOME/Pictures/Photos Library.photoslibrary" "$HOME/Documents/shop" "$HOME/Desktop/todo.txt" "$HOME/Downloads/bank.pdf" "$HOME/.claude/projects/$home_slug" "$HOME/.claude/projects/$docs_slug" "$tcc_log"
 rm -f "$out"
 
 echo

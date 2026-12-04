@@ -7,6 +7,7 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import crypto from 'node:crypto'
 import type { ForkAnswer } from './side-talks.ts'
+import { withMacGuard } from './agent-launch.ts'
 
 /** The stream-json flags a side turn runs with, after the turn's own flags. */
 export const STREAM_FLAGS = ['--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--include-partial-messages']
@@ -31,7 +32,9 @@ export class SideProc {
   constructor(o: { id: string; key: string; bin: string; args: string[]; cwd: string; env: NodeJS.ProcessEnv; spawnFn?: typeof spawn }) {
     this.id = o.id
     this.key = o.key
-    this.child = (o.spawnFn ?? spawn)(o.bin, [...o.args, ...STREAM_FLAGS], { cwd: o.cwd, env: o.env, stdio: ['pipe', 'pipe', 'ignore'] })
+    // On a Mac, the guard that keeps agents out of the private folders (server/mac-guard.mjs).
+    const [bin, ...args] = withMacGuard([o.bin, ...o.args])
+    this.child = (o.spawnFn ?? spawn)(bin, [...args, ...STREAM_FLAGS], { cwd: o.cwd, env: o.env, stdio: ['pipe', 'pipe', 'ignore'] })
     this.child.stdout?.on('data', (d: Buffer) => this.read(String(d)))
     this.child.on('exit', () => { this.exited = true; this.onLine?.({ type: 'exit' }) })
     this.child.on('error', () => { this.exited = true; this.onLine?.({ type: 'exit' }) })

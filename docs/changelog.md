@@ -2,6 +2,34 @@
 
 A short summary of what changed after the first working version.
 
+## 2026-12-04
+
+### On a Mac, weevils stops flooding the person with permission prompts
+- Why it happened: on a Mac, every program weevils starts counts as weevils for macOS (the server, every agent in its
+  tmux and all their commands), and macOS asks once per kind of private folder. Two things in that family walked the
+  whole home folder. Claude Code's screen lists every file under its folder as it starts (`rg --files --follow
+  --hidden`, seen in a trace): a conversation opened in the home folder (in Terminal, where a new Mac user starts
+  `claude`), resumed from weevils, walked Music, the Photos library, Documents, Desktop, Downloads, iCloud and other
+  apps' data in one go. And agents, weevboss included, could search the home folder themselves (`find ~`, a Glob or
+  Grep there). On top of that, the program macOS named was a copy of Homebrew's node, whose identity changed at every
+  node upgrade: everything was asked again.
+- A conversation in the home folder (or above it, or ~/Library) now resumes without Claude Code's screen (the
+  structured way, `claude -p --input-format stream-json`: no file index); on a Mac, if that cannot start, weevils says
+  so in a sentence rather than open the screen there.
+- Every agent weevils starts on a Mac (sessions, weevboss, side talks, automations; Codex's autonomous sessions when
+  Codex has hooks) carries a guard run before each tool call: no walk from the home folder or above, no look into
+  Music, Photos, Documents, Desktop, Downloads, the Trash, iCloud, other apps' data or a USB drive, unless the person
+  named that folder in their latest messages or the session works there; no AppleScript, Keychain secret or
+  screenshot unasked. The agent reads why and asks the person.
+- weevils' own reads leave alone the projects kept in those folders: their `.git` is not opened (origin, worktree),
+  the welcome's git check, the conversation checkpoints, For you's media and the Softwares view skip them.
+- weevilsd runs node under weevils' launcher, a tiny program built once on the Mac with Apple's compiler: it is what
+  macOS names and remembers, and it never changes when node does, so a permission is asked at most once. Without
+  Apple's compiler, the copy of node as before.
+- The Mac bench (test/macos/real-mac.sh) watches every permission request (tccd's log) from before the install to
+  after the first run, with a lived-in home (music and photos libraries, documents, a conversation opened in the home
+  folder), and fails on any request from weevils' family (test/macos/tcc-watch.mjs).
+
 ## 2026-12-02
 
 ### A photo you send to a session shows itself

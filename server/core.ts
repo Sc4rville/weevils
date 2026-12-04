@@ -7,7 +7,7 @@ import { proposalLine, type Proposals } from './proposals.ts'
 import { InstallationIdentity } from './recursive-identity.ts'
 import { isScratchDir } from './scratch.ts'
 import AgentMessages from './i18n/agent-messages.ts'
-import { askPermissions, bossClaude, bossCodexFlags, launchAsks, projectClaude, projectCodexFlags, runsAsRoot, unattendedCodexFlags } from './agent-launch.ts'
+import { askPermissions, bossClaude, bossCodexFlags, codexMacGuard, launchAsks, projectClaude, projectCodexFlags, runsAsRoot, unattendedCodexFlags, withMacGuard } from './agent-launch.ts'
 import { agentsChoice, effectiveAsk, SessionModes } from './agent-modes.ts'
 import { claudeSkip } from './ask-follow.ts'
 import { trustInClaudeJson } from './claude-json.ts'
@@ -112,7 +112,7 @@ import { activeRequestLang, installationLang, lang, onLangChange, readerLang, tr
 import TipsM from './i18n/tips.ts'
 import { normalizeFrom, parseSigned, publicAuthors, signAs } from './authors.ts'
 import { isSecretPath, pressure } from './infra.ts'
-import { macGuarded } from './platform.ts'
+import { IS_MAC, macGuarded, walkRoot } from './platform.ts'
 
 interface HookState {
   event: string
@@ -1901,6 +1901,7 @@ export class Weevils {
       e.repos.push(repo)
       if (!e.about) {
         try {
+          if (macGuarded(this.repoDir(repo))) throw new Error('guarded')
           const readme = fs.readFileSync(path.join(this.repoDir(repo), 'README.md'), 'utf8')
           e.about = readme
             .split('\n')
@@ -2391,7 +2392,8 @@ export class Weevils {
     const ask = this.askFor(s.id, boss)
     const command = s.tool === 'claude' ? [...(boss ? bossClaude() : projectClaude(undefined, ask)), '--resume', s.id, text] : ['codex', 'resume', ...(boss ? bossCodexFlags() : projectCodexFlags(undefined, ask)), s.id, text]
     const at = Date.now()
-    await this.spawn(s.tool, cwd, s.title, command, s.id)
+    if (s.tool === 'claude' && !boss && walkRoot(cwd)) await this.resumeHeadless(s, cwd, command.slice(0, -1), text)
+    else await this.spawn(s.tool, cwd, s.title, command, s.id)
     // Rouverte : une coupure d'avant est réglée (une nouvelle, plus tard, comptera).
     this.cleared.set(real, at)
     this.closedByUs.delete(real)
@@ -2603,7 +2605,8 @@ export class Weevils {
     const title = input.title?.trim().slice(0, 60) || (text ? (parseSigned(text)?.text ?? text).replace(/\s+/g, ' ').slice(0, 60) : tr(M).newSession)
     text = withAppLocale(text, true)
     if (input.tool === 'claude') {
-      if (structuredOn()) {
+      // In the home folder (or above): without the screen and its file index (resumeHeadless).
+      if (structuredOn() || walkRoot(cwd)) {
         const id = crypto.randomUUID()
         const name = await this.spawn('claude', cwd, title, [...projectClaude(), '--session-id', id], id, text).catch((e) => { console.error(`[structured] launch refused: ${(e as Error).message}`); return undefined })
         if (name && await pumpReady(name)) return { id, ...on }
@@ -2615,6 +2618,7 @@ export class Weevils {
           this.panes = this.panes.filter((p) => p.name !== name)
           pumpForget(name)
         }
+        if (IS_MAC && walkRoot(cwd)) throw new Error(tr(M).homeFolderRefused)
       }
       const id = crypto.randomUUID()
       await this.spawn('claude', cwd, title, [...projectClaude(), '--session-id', id, ...(text ? [text] : [])], id)
@@ -2634,9 +2638,31 @@ export class Weevils {
     return { id: name, ...on }
   }
 
+  /**
+   * A Claude conversation opened in the home folder (or above it, or ~/Library on a Mac: walkRoot), resumed. Claude
+   * Code's screen lists every file under its folder as it starts (`rg --files --follow --hidden <folder>`, seen in a
+   * trace 2026-12-04), so there it would walk Music, Photos, Documents, Desktop, Downloads, iCloud and other apps'
+   * data: on a Mac, one permission prompt each, all naming weevils (a friend's new Mac, the same day). There it runs
+   * without its screen, through the pump (claude -p --input-format stream-json, no file index): the same conversation.
+   * The pump not up: on a Mac nothing else starts (a plain sentence instead); elsewhere the screen, as before.
+   */
+  private async resumeHeadless(s: Session, cwd: string, command: string[], text: string): Promise<void> {
+    const name = await this.spawn('claude', cwd, s.title, command, s.id, text).catch((e) => { console.error(`[sessions] ${s.id.slice(0, 8)} : home folder, headless launch refused: ${(e as Error).message}`); return undefined })
+    if (name && await pumpReady(name)) return
+    if (name) {
+      await killWv(name).catch(() => undefined)
+      this.panes = this.panes.filter((p) => p.name !== name)
+      pumpForget(name)
+    }
+    if (IS_MAC) throw new OutboxError(409, tr(M).homeFolderRefused)
+    await this.spawn('claude', cwd, s.title, [...command, text], s.id)
+  }
+
   /** structuredFirst (a string, possibly empty): launch through server/claude-pump.mjs, with this first message. */
   private async spawn(tool: Tool, cwd: string, title: string, command: string[], sessionId?: string, structuredFirst?: string): Promise<string> {
     this.assertSourceExecution(cwd)
+    // On a Mac, the guard that keeps every agent out of the private folders (server/mac-guard.mjs).
+    command = tool === 'claude' ? withMacGuard(command) : codexMacGuard(command)
     const short = crypto.randomBytes(3).toString('hex')
     const name = wvName(path.basename(cwd), short)
     // No trust dialog when weevils launches a session in the user's project folders (and weevils' own): this exact

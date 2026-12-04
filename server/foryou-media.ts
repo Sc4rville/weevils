@@ -12,6 +12,7 @@ import { tr } from './i18n.ts'
 import M from './i18n/foryou-media.ts'
 import type { ForYouMedia } from '../shared/foryou.ts'
 import { isMockup, type Mockup } from '../shared/mockup.ts'
+import { macGuarded } from './platform.ts'
 
 export type MediaType = 'image' | 'video'
 
@@ -454,6 +455,8 @@ export class MediaShelf {
         for (const candidate of cited.includes('%') ? [cited, decoded(cited)] : [cited]) {
           const abs = this.absolute(candidate, cwd)
           if (!abs) continue
+          // A file in a folder macOS guards (~/Desktop, ~/Music…): not even looked at (a prompt naming weevils).
+          if (macGuarded(abs)) break
           try {
             if (this.hiddenBelowRoot(abs, roots) || this.hiddenBelowRoot(fs.realpathSync(abs), real)) break
             const e = this.add(abs)

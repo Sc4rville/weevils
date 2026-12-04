@@ -7,6 +7,7 @@
 import { execFile } from 'node:child_process'
 import fsp from 'node:fs/promises'
 import path from 'node:path'
+import { macGuarded } from './platform.ts'
 
 const DAY = 86_400_000
 /** What the import at install already took (server/weevbook/cli.ts RECENT_DAYS): the last 30 days. */
@@ -104,7 +105,7 @@ const git: Git = (dir, args) =>
   })
 
 /** Each project's main folder: on GitHub or not, work saved there or not. Asked of git, read only, a few at a time. */
-export async function repoHealth(repos: { name: string; dir: string }[], run: Git = git): Promise<RepoHealth[]> {
+export async function repoHealth(repos: { name: string; dir: string }[], run: Git = git, guarded: (dir: string) => boolean = macGuarded): Promise<RepoHealth[]> {
   const one = async (r: { name: string; dir: string }): Promise<RepoHealth> => {
     const url = (await run(r.dir, ['remote', 'get-url', 'origin']))?.trim() ?? ''
     const github = /github\.com[:/]/i.test(url)
@@ -114,6 +115,9 @@ export async function repoHealth(repos: { name: string; dir: string }[], run: Gi
     return { name: r.name, github, unsaved: dirty || !(ahead === 0) }
   }
   const out: RepoHealth[] = []
+  // A project in a folder macOS guards (~/Documents/X…) is left out: git there would be a permission prompt naming
+  // weevils, on weevils' own initiative (2026-12-04, a friend's new Mac).
+  repos = repos.filter((r) => !guarded(r.dir))
   for (let i = 0; i < Math.min(repos.length, 60); i += 6) out.push(...(await Promise.all(repos.slice(i, i + 6).map(one))))
   return out
 }

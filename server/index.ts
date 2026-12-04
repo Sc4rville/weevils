@@ -18,7 +18,7 @@ import FY from './i18n/foryou.ts'
 // Lancer : node server/index.ts (Node 22, TypeScript natif).
 
 import { execFile, spawn } from 'node:child_process'
-import { Awake } from './platform.ts'
+import { Awake, followLauncher, macGuarded } from './platform.ts'
 import { TunnelFollower, waitServed } from './tunnel-link.ts'
 import { StableAddress } from './stable-address.ts'
 import { retireTunnel } from './tunnel-retire.ts'
@@ -121,6 +121,11 @@ import { startMoves } from './moves-app.ts'
 import { addedThemesIn, liveThemesReader } from './live-themes.ts'
 import { validTz } from './auto-time.ts'
 import { chooseTz, noteDeviceTz, tzState, userTz } from './user-time.ts'
+
+// Under weevils' launcher on a Mac (server/weevils-launcher.c): never a server left behind if the launcher is killed
+// outright (launchd's SIGKILL), holding the port the next start needs. Not passed on to anything this server starts.
+followLauncher(process.env.WEEVILS_LAUNCHER_PID)
+delete process.env.WEEVILS_LAUNCHER_PID
 
 const w = new Weevils()
 // Claude Code's one-time warning about running without prompts follows the choice from the start: an install that
@@ -768,7 +773,7 @@ const SITE_RE = /^\/api\/site\/([\w-]{22})\/([\w.@+-]+)(\/.*)?$/
 
 // Living-link pages (server/pages.ts, docs/LINKS.md): /p/<kind>/<slug> for the signed-in, keyed files for the sandbox.
 const pages = new Pages({ dataDir: DATA_DIR, secret: SECRET, roots: [...PROJECT_ROOTS, INBOX_DIR] })
-pages.collections = collectionReaders({ ledger: () => w.ledger, automations: () => optimizers.recapAutos(), repositories: () => w.allRepos().filter((name) => { try { return fs.existsSync(path.join(w.repoDir(name), '.git')) } catch { return false } }), sessions: () => w.snapshot().sessions })
+pages.collections = collectionReaders({ ledger: () => w.ledger, automations: () => optimizers.recapAutos(), repositories: () => w.allRepos().filter((name) => { try { return macGuarded(w.repoDir(name)) || fs.existsSync(path.join(w.repoDir(name), '.git')) } catch { return false } }), sessions: () => w.snapshot().sessions })
 for (const source of ['requests', 'automations', 'repositories'] as const) {
   try { pages.publishCollection(source, tr(PM)[source]) } catch (e) { console.error('[pages]', source, e) }
 }

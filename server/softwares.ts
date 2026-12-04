@@ -20,7 +20,7 @@ import { haiku } from './fast.ts'
 import { loadBlurbs } from './github.ts'
 import { lang, tr, user } from './i18n.ts'
 import { macListeners, servers, type Run } from './infra.ts'
-import { IS_MAC, which as toolPath, type Platform } from './platform.ts'
+import { IS_MAC, macGuarded, which as toolPath, type Platform } from './platform.ts'
 import { familyOf } from './projects.ts'
 import type { Remote } from './remotes.ts'
 import M from './i18n/softwares.ts'
@@ -576,6 +576,8 @@ const inside = (p: string, dir: string) => p === dir || p.startsWith(dir.endsWit
 /** Chemin réel (racines de projets ou dossiers liés par symlink : /proc donne toujours le chemin réel). Sur un Mac, la
  *  casse du disque aussi (volume insensible à la casse : ~/Projects et ~/projects sont le même dossier, lsof donne la vraie). */
 const real = (p: string) => {
+  // A folder macOS guards (~/Documents/X…) is taken as written, never resolved on disk (a prompt naming weevils).
+  if (macGuarded(p)) return path.resolve(p)
   try {
     return IS_MAC ? fs.realpathSync.native(p) : fs.realpathSync(p)
   } catch {

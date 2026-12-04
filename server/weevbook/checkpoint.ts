@@ -19,6 +19,7 @@ import path from 'node:path'
 import { safeUrl } from '../bring.ts'
 import type { CheckpointEvent } from './journal.ts'
 import { gitOk, runGit } from './gitrun.ts'
+import { macGuarded, walkRoot } from '../platform.ts'
 
 /** An untracked file over this is left out of a checkpoint and named in `skipped` (tracked files are always in). */
 export const MAX_UNTRACKED_BYTES = 5 << 20
@@ -57,7 +58,9 @@ const ok = (c: Ctx, args: string[], input?: string) => gitOk([...SAFE, ...args],
 const lines = (s: string) => s.split('\n').filter(Boolean)
 const isHome = (dir: string, home: string) => {
   const d = path.resolve(dir)
-  return d === path.resolve(home) || d === '/' || /^\/(home|Users)\/[^/]+$|^\/root$/.test(d)
+  // Above it too (/Users, /Volumes, ~/Library on a Mac), and on a Mac a folder it guards (~/Documents/X…): git or a
+  // snapshot there would be a permission prompt naming weevils, on weevils' own (2026-12-04, a friend's new Mac).
+  return d === path.resolve(home) || d === '/' || /^\/(home|Users)\/[^/]+$|^\/root$/.test(d) || walkRoot(d, process.platform, home) || macGuarded(d, process.platform, home)
 }
 
 async function tmpIndex(): Promise<{ file: string; done: () => Promise<void> }> {

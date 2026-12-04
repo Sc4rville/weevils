@@ -12,7 +12,7 @@ export const IS_MAC = process.platform === 'darwin'
 /** Folders of a Mac's home that macOS guards with a permission prompt (« node would like to access files in your
  *  Documents folder »): the person's documents, desktop, downloads and media, and most of ~/Library (iCloud Drive,
  *  Dropbox and the like, Mail, Messages, Safari, other apps' data). Its caches and Xcode's folder are not guarded. */
-const MAC_GUARDED = ['Desktop', 'Documents', 'Downloads', 'Pictures', 'Movies', 'Music', 'Library']
+const MAC_GUARDED = ['Desktop', 'Documents', 'Downloads', 'Pictures', 'Movies', 'Music', 'Library', '.Trash']
 const MAC_LIBRARY_OPEN = ['Caches', 'Developer', 'Logs']
 /** A path macOS would prompt for. weevils never reads one on its own (timers, imports, scans): only an action of the
  *  person in it may (opening its files, starting a session there), when the prompt makes sense. /Volumes too
@@ -26,6 +26,21 @@ export function macGuarded(p: string, platform: Platform = process.platform, hom
   const [top, next] = rel.split(path.sep)
   if (!MAC_GUARDED.includes(top)) return false
   return !(top === 'Library' && next !== undefined && MAC_LIBRARY_OPEN.includes(next)) && !(top === 'Library' && next === undefined)
+}
+
+/** A folder whose whole tree runs through the person's private folders: the home folder itself, one above it (/,
+ *  /Users, /home), /Volumes and, on a Mac, ~/Library as a whole. Listing every file under it (Claude Code's file index
+ *  at the start of its screen, `rg --files --follow --hidden <its folder>`; a `find`, a `du`, `git status` of a repo
+ *  there) walks into Music, Photos, Documents, Desktop, Downloads, iCloud and other apps' data: on a Mac, one
+ *  permission prompt for each (2026-12-04, a friend's new Mac). Same answer on every system: nothing weevils starts
+ *  walks from there. */
+export function walkRoot(p: string, platform: Platform = process.platform, home = os.homedir()): boolean {
+  if (!p) return false
+  const abs = path.resolve(p)
+  const h = path.resolve(home)
+  if (abs === h || abs === '/' || h.startsWith(abs.endsWith(path.sep) ? abs : abs + path.sep)) return true
+  if (abs === '/Volumes') return true
+  return platform === 'darwin' && (abs === path.join(h, 'Library') || abs === path.join(h, 'Library', 'Application Support'))
 }
 
 /** Where Homebrew puts commands: Apple Silicon, then Intel. */
@@ -138,4 +153,14 @@ export class Awake {
     }
     return !!this.child
   }
+}
+
+/** Under weevils' launcher (server/weevils-launcher.c, its pid given): this process leaves as soon as it is no longer
+ *  the launcher's child (the launcher killed outright), so a new start never finds the port taken. Returns the timer. */
+export function followLauncher(pid: string | undefined, parent = () => process.ppid, leave: () => void = () => process.exit(0), everyMs = 2000): NodeJS.Timeout | undefined {
+  const want = Number(pid)
+  if (!Number.isInteger(want) || want <= 1 || parent() !== want) return undefined
+  const t = setInterval(() => { if (parent() !== want) { clearInterval(t); leave() } }, everyMs)
+  t.unref()
+  return t
 }

@@ -53,6 +53,8 @@ export const productOf = (dir: string, folder = path.basename(dir)) => {
 /** The main repository folder of a git worktree (its `.git` is a file pointing into <main>/.git/worktrees/<name>);
  *  null for anything else (a repository of its own, a submodule, no repository). */
 export function worktreeOf(dir: string): string | null {
+  // A folder macOS guards (~/Documents/X…) is never looked into on weevils' own (a prompt naming weevils): no worktree.
+  if (macGuarded(dir)) return null
   try {
     const git = path.join(dir, '.git')
     if (!fs.statSync(git).isFile()) return null
@@ -176,6 +178,8 @@ export const isAutomationFolder = (name: string) => /^auto-[0-9a-f]{10}$/.test(n
 /** The GitHub (or other) repo a git folder pushes to, « owner/name », from its origin; a worktree reads its main
  *  repo's config. undefined: not a git folder; '' a git folder with no origin. */
 export function originOf(dir: string): string | undefined {
+  // A folder macOS guards: counted as a repository named by its folder, its origin unknown, never read (no prompt).
+  if (macGuarded(dir)) return ''
   let git = path.join(dir, '.git')
   try {
     if (fs.statSync(git).isFile()) {
@@ -196,7 +200,7 @@ export interface MotherRepo { id: string; name: string; repos: string[] }
 
 /** Your factory's Projects (2026-11-23): one band per product, its mother repo, never one per folder. A folder counts
  *  only if it is a git repo; its worktrees and clones (the same origin) and its parts (« <product>-<part> », as the
- *  side bar already groups them, familyOf) fold into it; an automation's folders never count. */
+ *  side bar already groups them, familyOf) fold into it; an automation's folders never count. A folder macOS guards counts by its name, never opened (originOf). */
 export function motherRepos(folders: { name: string; dir: string }[]): MotherRepo[] {
   const byFamily = new Map<string, MotherRepo>()
   for (const f of folders) {

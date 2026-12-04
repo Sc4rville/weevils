@@ -87,4 +87,30 @@ case "$1" in -e) exit 0 ;; server/index.ts) basename "$0" >"$HOME/started" ;; es
     expect(m.started()).toBe('weevils')
     expect(fs.existsSync(path.join(m.data, 'lib'))).toBe(false)
   })
+
+  it.skipIf(!fs.existsSync('/usr/bin/cc'))('with Apple’s compiler: node runs under weevils’ launcher, built once, never a copy of node', () => {
+    const m = mac(`#!/bin/bash\ncase "$1" in -e) exit 0 ;; server/index.ts) echo "$(basename "$0") $PPID $WEEVILS_LAUNCHER_PID" >"$HOME/started" ;; esac\n`)
+    const root = path.dirname(m.home)
+    const fake = path.join(root, 'fake')
+    // A Mac: uname says so, Apple's tools are there (xcode-select -p), codesign signs (here: does nothing).
+    fs.writeFileSync(path.join(fake, 'uname'), '#!/bin/sh\necho Darwin\n', { mode: 0o755 })
+    fs.writeFileSync(path.join(fake, 'xcode-select'), '#!/bin/sh\necho /Library/Developer/CommandLineTools\n', { mode: 0o755 })
+    fs.writeFileSync(path.join(fake, 'codesign'), '#!/bin/sh\necho "$@" >>"$HOME/codesign.log"\n', { mode: 0o755 })
+    fs.mkdirSync(path.join(root, 'weevils', 'server'))
+    fs.copyFileSync(path.join(import.meta.dirname, 'weevils-launcher.c'), path.join(root, 'weevils', 'server', 'weevils-launcher.c'))
+    expect(m.run()).toEqual({ ok: true, err: '' })
+    const launcher = path.join(m.data, 'launcher', 'weevils')
+    const [name, ppid, given] = m.started().split(' ')
+    expect(name).toBe('node') // node itself, as the launcher's child
+    expect(ppid).toBe(given) // its parent is the launcher, which said so
+    expect(fs.existsSync(path.join(m.data, 'bin', 'weevils'))).toBe(false) // no copy of node any more
+    expect(fs.readFileSync(path.join(m.home, 'codesign.log'), 'utf8')).toContain('-i com.github.sc4rville.weevils')
+    // Started again (a node upgrade, a login): the same launcher, not built again (macOS keeps its answers).
+    const built = fs.statSync(launcher).mtimeMs
+    fs.rmSync(path.join(m.home, 'started'))
+    expect(m.run().ok).toBe(true)
+    expect(fs.statSync(launcher).mtimeMs).toBe(built)
+    expect(m.started().split(' ')[0]).toBe('node')
+  })
 })
+

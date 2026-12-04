@@ -4,7 +4,10 @@
 //
 // Agents run on their own by default (no permission prompt); the person chooses in the app, once for every machine
 // (Your factory > Intelligence > Agents, server/ask-follow.ts) and per session (server/agent-modes.ts).
+import { execFileSync } from 'node:child_process'
+import path from 'node:path'
 import { installationLang, type Lang } from './i18n.ts'
+import { which, type Platform } from './platform.ts'
 import PlainVoice from './i18n/plain-voice.ts'
 import LivingResults from './i18n/living-results.ts'
 import ReadableReplies from './i18n/readable-replies.ts'
@@ -57,3 +60,63 @@ export const projectCodexFlags = (l?: Lang, ask: boolean = askPermissions()): st
  *  the deny list and the barriers: never the bypass flag, whatever the global choice. Asking: as a project session. */
 export const unattendedCodexFlags = (l?: Lang, ask: boolean = askPermissions()): string[] =>
   ask ? projectCodexFlags(l, true) : ['-a', 'never', '-s', 'workspace-write', '-c', `developer_instructions=${JSON.stringify(projectInstructions(l))}`]
+
+// ---------------------------------------------------------------- on a Mac: agents keep out of the private folders
+
+/** The guard Claude Code (and Codex) runs before each tool call of an agent weevils starts on a Mac (server/mac-guard.mjs):
+ *  no walk from the home folder, no look into Music, Photos, Documents, Desktop, Downloads, iCloud or other apps' data
+ *  unless the person names it, no AppleScript or Keychain secret unasked. Every program weevils starts counts as
+ *  weevils for macOS, so each of those would be a permission prompt naming weevils (2026-12-04, a friend's new Mac). */
+export const MAC_GUARD = path.join(import.meta.dirname, 'mac-guard.mjs')
+
+/** node as the agent's shell finds it (Homebrew's link, which outlives an upgrade), else the one running now. */
+const guardNode = (): string => which('node') ?? process.execPath
+const guardCommand = (node: string): string => `'${node.replace(/'/g, `'\\''`)}' '${MAC_GUARD.replace(/'/g, `'\\''`)}'`
+
+/** A Claude command with the guard: merged into its own --settings when it has one (only one is read), else its own. */
+export function withMacGuard(command: string[], platform: Platform = process.platform, node: string = guardNode()): string[] {
+  if (platform !== 'darwin') return command
+  const at = command.findIndex((a) => a === 'claude' || a.endsWith('/claude'))
+  if (at < 0) return command
+  const hook = { matcher: '*', hooks: [{ type: 'command', command: guardCommand(node), timeout: 10 }] }
+  const s = command.indexOf('--settings', at)
+  if (s >= 0 && s + 1 < command.length) {
+    try {
+      const v = JSON.parse(command[s + 1]) as { hooks?: Record<string, unknown[]> }
+      if (v && typeof v === 'object' && !Array.isArray(v)) {
+        if (JSON.stringify(v.hooks?.PreToolUse ?? []).includes('mac-guard.mjs')) return command
+        const hooks = { ...(v.hooks ?? {}), PreToolUse: [...(v.hooks?.PreToolUse ?? []), hook] }
+        return [...command.slice(0, s + 1), JSON.stringify({ ...v, hooks }), ...command.slice(s + 2)]
+      }
+    } catch {
+      /* a settings file: the guard comes in its own --settings below */
+    }
+  }
+  return [...command.slice(0, at + 1), '--settings', JSON.stringify({ hooks: { PreToolUse: [hook] } }), ...command.slice(at + 1)]
+}
+
+/** Codex's flags for the same guard (Codex's hooks, same format), when this Codex has them. Autonomous sessions only:
+ *  running its hooks takes --dangerously-bypass-hook-trust, which would also run a project's own hooks unasked, no
+ *  more than such an agent may do anyway; a session that asks before acting keeps Codex's hook trust as it is. */
+export function codexMacGuard(command: string[], platform: Platform = process.platform, help: (bin: string) => string = codexTopHelp, node: string = guardNode()): string[] {
+  if (platform !== 'darwin' || !command.includes('--dangerously-bypass-approvals-and-sandbox')) return command
+  const at = command.findIndex((a) => a === 'codex' || a.endsWith('/codex'))
+  if (at < 0 || !/--dangerously-bypass-hook-trust\b/.test(help(command[at])) || command.some((a) => a.includes('mac-guard.mjs'))) return command
+  const hooks = `hooks.PreToolUse=[{matcher="*",hooks=[{type="command",command=${JSON.stringify(guardCommand(node))}}]}]`
+  return [...command.slice(0, at + 1), '--enable', 'codex_hooks', '--dangerously-bypass-hook-trust', '-c', hooks, ...command.slice(at + 1)]
+}
+
+const codexHelps = new Map<string, string>()
+/** `codex --help`, once per binary: an older Codex refuses flags it does not know. */
+function codexTopHelp(bin: string): string {
+  let h = codexHelps.get(bin)
+  if (h === undefined) {
+    try {
+      h = execFileSync(bin, ['--help'], { encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] })
+    } catch {
+      h = ''
+    }
+    codexHelps.set(bin, h)
+  }
+  return h
+}

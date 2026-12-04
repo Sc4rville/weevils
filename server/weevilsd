@@ -8,7 +8,8 @@
 # - the agent's file then never changes when node does (a Homebrew upgrade, another node folder): which node, which
 #   folder and which PATH come from ~/.config/weevils/service.conf (written by server/install.sh), read at each start.
 #   An agent's file rewritten and loaded again is a new background item for macOS, announced again every time;
-# - node runs as a copy named weevils, so macOS's permission prompts name weevils, never "node" (below).
+# - node runs under weevils' launcher (or, without Apple's compiler, as a copy named weevils), so macOS's permission
+#   prompts name weevils, never "node", and keep their answer across node's upgrades (below).
 set -eu
 WEEVILS_DIR='' WEEVILS_NODE='' WEEVILS_PATH=''
 conf=$HOME/.config/weevils/service.conf
@@ -20,8 +21,30 @@ conf=$HOME/.config/weevils/service.conf
 if [ -z "$WEEVILS_NODE" ] || [ ! -x "$WEEVILS_NODE" ]; then
   WEEVILS_NODE=$(command -v node) || { echo "weevilsd: node not found (PATH=$PATH), run install.sh again" >&2; exit 78; }
 fi
-# The program macOS names in its permission prompts is the one that runs: node itself would read « "node" would like
-# to access… ». Its copy named weevils (an APFS clone: no room taken) reads « "weevils" » instead, for weevils and the
+# The program macOS names in its permission prompts, and gives a permission to, is the head of launchd's job: whatever
+# weevils starts asks under its name and identity. That is weevils' launcher (server/weevils-launcher.c), built here
+# once with Apple's compiler and kept: node runs as its child, so node's upgrades never change it and a permission is
+# asked at most once (2026-12-04: the copy of node below changed identity at every Homebrew upgrade, and everything was
+# asked again). Rebuilt only when its source changes; never used if it does not run here.
+if [ "$(uname -s 2>/dev/null)" = Darwin ] && [ -f "$WEEVILS_DIR/server/weevils-launcher.c" ]; then
+  launcher=$HOME/.local/share/weevils/launcher/weevils
+  want=$(cksum <"$WEEVILS_DIR/server/weevils-launcher.c" 2>/dev/null | awk '{print $1 "-" $2}')
+  # xcode-select -p first: without Apple's tools, cc would open the dialog that offers to install them.
+  if [ -n "$want" ] && { [ ! -x "$launcher" ] || [ "$want" != "$(cat "$launcher.src" 2>/dev/null || true)" ]; } && xcode-select -p >/dev/null 2>&1; then
+    if mkdir -p "${launcher%/*}" && cc -O2 -o "$launcher.tmp" "$WEEVILS_DIR/server/weevils-launcher.c" 2>/dev/null \
+      && { codesign -s - -f -i com.github.sc4rville.weevils "$launcher.tmp" >/dev/null 2>&1 || true; } \
+      && "$launcher.tmp" /bin/sh -c 'exit 0' && mv -f "$launcher.tmp" "$launcher"; then
+      printf '%s\n' "$want" >"$launcher.src"
+    else rm -f "$launcher.tmp"; fi
+  fi
+  if [ -x "$launcher" ] && "$launcher" "$WEEVILS_NODE" -e 0 >/dev/null 2>&1; then
+    cd "$WEEVILS_DIR"
+    export NODE_ENV=production
+    exec "$launcher" "$WEEVILS_NODE" server/index.ts
+  fi
+fi
+# Without the launcher (no Apple compiler): the program macOS names is the one that runs: node itself would read
+# « "node" would like to access… ». Its copy named weevils (an APFS clone: no room taken) reads « "weevils" » instead, for weevils and the
 # agents it starts. Made again when node changes (a Homebrew upgrade); node itself if the copy can't be made.
 data=$HOME/.local/share/weevils
 self=$data/bin/weevils

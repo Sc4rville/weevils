@@ -51,12 +51,14 @@ afterAll(() => {
 })
 
 /** A fresh install: HOME with a clone at <at>, a "setup service" folder with a manifest naming <names>, signed by <by>. */
-function install(at: string, names: string, by: string = key) {
+function install(at: string, names: string, by: string = key, folder = 'weevils') {
   const home = fs.mkdtempSync(path.join(root, 'home-'))
-  const dir = path.join(home, 'weevils')
+  const dir = path.join(home, folder)
   git(root, 'clone', '-q', path.join(root, 'origin.git'), dir)
   git(dir, 'reset', '-q', '--hard', commits[at])
   fs.mkdirSync(path.join(home, '.config', 'weevils'), { recursive: true })
+  // server/install.sh records the clone it ran from.
+  fs.writeFileSync(path.join(home, '.config', 'weevils', 'service.conf'), `WEEVILS_ROLE=main\nWEEVILS_DIR=${dir}\n`)
   fs.writeFileSync(path.join(home, '.config', 'weevils', 'env'), `WEEVILS_PORT=${port}\n`)
   const get = path.join(home, 'get')
   fs.mkdirSync(get)
@@ -91,6 +93,17 @@ describe.skipIf(!haveTools)('weevils-update, a git clone: only the signed commit
     const log = update(i)
     expect(git(i.dir, 'rev-parse', 'HEAD')).toBe(commits.c2)
     expect(log).toMatch(/updated to/)
+  })
+  it('a clone kept in another folder (~/projects/weevils): the one the install recorded is updated', () => {
+    const i = install('c1', 'c2', key, path.join('projects', 'weevils'))
+    expect(update(i)).toMatch(/updated to/)
+    expect(git(i.dir, 'rev-parse', 'HEAD')).toBe(commits.c2)
+  })
+  it('an install older than that record (no service.conf): ~/weevils, as before', () => {
+    const i = install('c1', 'c2')
+    fs.rmSync(path.join(i.home, '.config', 'weevils', 'service.conf'))
+    expect(update(i)).toMatch(/updated to/)
+    expect(git(i.dir, 'rev-parse', 'HEAD')).toBe(commits.c2)
   })
   it('a signature by another key: nothing changes', () => {
     const i = install('c1', 'c3', otherKey)

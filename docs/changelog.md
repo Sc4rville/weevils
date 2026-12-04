@@ -2,6 +2,12 @@
 
 A short summary of what changed after the first working version.
 
+## 2026-12-05
+
+### Updates by itself wherever it was installed from
+- An install made from a clone kept somewhere other than `~/weevils` (in `~/projects`, say) never updated by itself:
+  the updater only looked in `~/weevils`. It now updates the folder the install was made from.
+
 ## 2026-12-04
 
 ### The onboarding happens once, at first launch, in about a minute

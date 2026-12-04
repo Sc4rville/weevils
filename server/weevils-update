@@ -72,7 +72,11 @@ if [ -r "$local_token" ] && [ -f "$svc_conf" ] && grep -q '^WEEVILS_ROLE=seconda
   fi
 fi
 
-dir=${WEEVILS_DIR:-$HOME/weevils}
+# The clone it runs from: the one server/install.sh recorded (service.conf), where the install was made (a clone kept in
+# ~/projects, say), else ~/weevils. (2026-12-05: an install from another folder looked in ~/weevils and never updated.)
+# shellcheck disable=SC1090
+dir=${WEEVILS_DIR:-$( { [ -f "$svc_conf" ] && . "$svc_conf"; } >/dev/null 2>&1; printf '%s' "${WEEVILS_DIR:-}")}
+dir=${dir:-$HOME/weevils}
 [ -d "$dir/.git" ] && [ -f "$dir/install.sh" ] && [ -f "$dir/server/install.sh" ] || { say "no weevils in $dir"; exit 0; }
 port=$(cfgv WEEVILS_PORT)
 port=${port:-4179}

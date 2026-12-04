@@ -1309,6 +1309,9 @@ esac
     expect(bootstrap).toContain(`say "weevils is installed ✓ On your phone, scan this QR code or open this link (it logs you in: keep it to yourself, like a password):"`)
     expect(bootstrap).toMatch(/if \[ "\$MODE" = pc \] && open_here "\$\(sum port\)"; then/)
     expect(bootstrap).toContain('[ -z "$PUB" ] || for how in $order; do')
+    // Said once: the page's ending (« or open this link on your phone », its QR code) is not said again after it.
+    // (2026-12-04, a clean Ubuntu container: the link and its QR code came twice.)
+    expect(bootstrap).toContain('  if [ "$CODELESS" = 1 ]; then\n    : # its link and QR code: said just above\n  elif [ "$MODE" = pc ] && [ "$mode" = local ]; then')
   })
 })
 

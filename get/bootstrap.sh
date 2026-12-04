@@ -734,7 +734,9 @@ EOF
     if [ "$UI_LANG" = fr ]; then say "C'est bon ✓ Ton lien de connexion est dans $(sum link_file) (la page n'a pas pu le recevoir)." # i18n-ignore
     else say "All set ✓ Your login link is in $(sum link_file) (the page could not receive it)."; fi
   fi
-  if [ "$MODE" = pc ] && [ "$mode" = local ]; then
+  if [ "$CODELESS" = 1 ]; then
+    : # its link and QR code: said just above
+  elif [ "$MODE" = pc ] && [ "$mode" = local ]; then
     # --no-link (or no way out to the relay): the link works on this computer. The phone comes later, privately.
     if [ "$UI_LANG" = fr ]; then say "ouvre ce lien sur cet ordinateur (il te connecte, garde-le pour toi) :" # i18n-ignore
     else say "open this link on this computer (it logs you in, keep it to yourself):"; fi

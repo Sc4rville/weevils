@@ -3,7 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as login from './claude-login.ts'
-import { answer, waitingFor, fresh, type Here } from './machine-claude.ts'
+import { answer, waitingFor, fresh, NO_ANSWER, type Here } from './machine-claude.ts'
 
 // Claude's sign-in on a secondary machine, driven from the main machine's weevboss thread: what that machine answers.
 
@@ -57,6 +57,36 @@ describe('the routes of the machine that signs in', () => {
     expect((await answer('code', {}, here())).status).toBe(400)
     expect((await answer('code', { code: 'a'.repeat(600) }, here())).status).toBe(400)
     expect((await answer('code', null, here())).status).toBe(400)
+  })
+})
+
+describe('« signed in » there only once Claude answered there (2026-12-04)', () => {
+  const ok = { v: 'ok' as const, why: '', plan: false }
+  const silent = { v: 'unsure' as const, why: 'timeout', plan: false }
+  const dead = { v: 'refused' as const, why: 'Failed to authenticate: OAuth session expired', plan: false }
+
+  it('Claude Code says signed in: a first turn decides; no answer is not « signed in »; refused starts a new sign-in', async () => {
+    expect((await answer('login', {}, here({ signed: true, confirm: async () => ok }))).body).toEqual({ installed: true, logged: true })
+    const quiet = here({ signed: true, confirm: async () => silent })
+    expect((await answer('login', {}, quiet)).body).toEqual({ installed: true, logged: false, why: NO_ANSWER })
+    expect(quiet.start).not.toHaveBeenCalled()
+    const refused = vi.fn()
+    const gone = here({ signed: true, confirm: async () => dead, refused })
+    expect((await answer('login', {}, gone)).body).toEqual({ installed: true, logged: false, url: expect.stringContaining('oauth/authorize') })
+    expect(refused).toHaveBeenCalledTimes(1)
+    expect(gone.start).toHaveBeenCalledWith(true)
+  })
+
+  it('the code: saved by Claude Code, then a first turn; refused or silent is never ok', async () => {
+    expect((await answer('code', { code: 'abcDEF1234567890ghij#KLMN' }, here({ confirm: async () => ok }))).body).toEqual({ ok: true })
+    const refused = vi.fn()
+    expect((await answer('code', { code: 'abcDEF1234567890ghij#KLMN' }, here({ confirm: async () => dead, refused }))).body).toEqual({ ok: false, why: dead.why })
+    expect(refused).toHaveBeenCalledTimes(1)
+    expect((await answer('code', { code: 'abcDEF1234567890ghij#KLMN' }, here({ confirm: async () => silent }))).body).toEqual({ ok: false, why: NO_ANSWER })
+    // A code Claude Code itself refuses: its own words, no turn asked.
+    const confirm = vi.fn(async () => ok)
+    expect((await answer('code', { code: 'abcDEF1234567890ghij#KLMN' }, here({ confirm, submit: async () => ({ ok: false, why: 'Invalid code' }) }))).body).toEqual({ ok: false, why: 'Invalid code' })
+    expect(confirm).not.toHaveBeenCalled()
   })
 })
 

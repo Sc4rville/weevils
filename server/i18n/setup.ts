@@ -125,6 +125,7 @@ export default defineMessages({
       return p && m ? `${p}, et ${m}.` : p ? `${p}.` : m ? `${m[0].toUpperCase()}${m.slice(1)}.` : ''
     },
     welcomeReady: (name: string): string => `${name} est déjà connecté : dis-moi ce que tu veux faire, un site, un jeu, un petit outil…`,
+    welcomeChecking: 'Claude Code a déjà une connexion ici : je vérifie que Claude me répond, quelques secondes…',
     welcomeClaude: (chatgpt: boolean): string =>
       chatgpt ? 'Pour commencer, mes agents ont besoin d’un abonnement IA, Claude ou ChatGPT, au choix. Claude ?' : 'Pour commencer, mes agents ont besoin d’un abonnement Claude. Tu en as un ?',
     welcomeChatgpt: 'ChatGPT ? [Connecte-le](/#do=codex).',
@@ -138,6 +139,9 @@ export default defineMessages({
       `La connexion à Claude n’a pas abouti : Claude ne répond pas encore sur cet ordinateur.${plan ? ' Ce compte n’a peut-être pas d’abonnement qui inclut Claude Code (Pro ou Max).' : ''} On recommence avec un nouveau lien, juste en dessous.`,
     claudeReady: 'Claude Code est connecté : je suis prêt. Dis-moi ce que tu veux faire, par exemple « crée un repo pour mon idée de… » ou « où en est mon projet ? ».',
     claudeOk: 'Claude Code est connecté sur cette machine.',
+    // A first turn that gave no answer either way: never « connected » (2026-12-04).
+    claudeChecking: 'Je vérifie que Claude me répond sur cet ordinateur, quelques secondes…',
+    claudeSilent: 'Claude ne me répond toujours pas sur cet ordinateur. Je réessaie tout seul ; si ça dure, [reconnecte Claude](/#do=claude).',
     notLoggedShort: 'Pour tout le reste, il me faut Claude Code connecté sur cette machine.',
     // ---- Codex
     providerUnavailable: (name: string) => `La connexion à ${name} n’est pas disponible sur cette machine.`,
@@ -177,6 +181,8 @@ export default defineMessages({
     remoteClaudeInstalling: (name: string): string => `J’installe Claude Code sur ${name} (l’installateur officiel), une minute…`,
     remoteClaudeLink: (name: string, url: string): string => `Ouvre [la page de connexion de Claude](${url}) pour ${name}, accepte, puis colle ici le code qu’elle affiche : je le passe à ${name}.`,
     remoteClaudeOk: (name: string): string => `Claude est connecté sur ${name} ✓`,
+    remoteClaudeSilent: (name: string, id: string): string => `Claude ne répond pas encore sur ${name}. Je revérifie dans une minute ; si ça dure, [reconnecte-le](/#do=claude.${id}).`,
+    remoteClaudeNotThrough: (name: string): string => `La connexion de Claude sur ${name} n’a pas abouti : Claude y refuse ce compte.`,
     remoteClaudeFail: (name: string, why: string): string => `Claude n’accepte pas ce code pour ${name} (${/wasn.t accepted|invalid|expired/i.test(why) ? 'incomplet, expiré ou déjà utilisé' : why}). Voici un nouveau lien :`,
     remoteClaudeAway: (name: string): string => `${name} ne répond pas pour l’instant : dès qu’il est de nouveau là, redemande-moi et je connecte Claude dessus.`,
     remoteClaudeNoLink: (name: string, why: string): string => `Je n’arrive pas à lancer la connexion de Claude sur ${name} (${why}). Dans un terminal sur ${name}, tape \`claude\` et connecte-toi.`,
@@ -428,6 +434,7 @@ export default defineMessages({
       return p && m ? `${p}, and ${m}.` : p ? `${p}.` : m ? `${m[0].toUpperCase()}${m.slice(1)}.` : ''
     },
     welcomeReady: (name: string): string => `${name} is already connected: tell me what you’d like to make, a website, a game, a small tool…`,
+    welcomeChecking: 'Claude Code already holds a sign-in here: checking that Claude answers me, a few seconds…',
     welcomeClaude: (chatgpt: boolean): string =>
       chatgpt ? 'To start, my agents need an AI subscription, Claude or ChatGPT, your pick. Claude?' : 'To start, my agents need a Claude subscription. Got one?',
     welcomeChatgpt: 'ChatGPT? [Connect it](/#do=codex).',
@@ -441,6 +448,8 @@ export default defineMessages({
       `Claude’s sign-in didn’t go through: Claude doesn’t answer on this computer yet.${plan ? ' This account may not have a plan that includes Claude Code (Pro or Max).' : ''} Let’s try again with a new link, just below.`,
     claudeReady: 'Claude Code is signed in: I’m ready. Tell me what you want to do, like “create a repo for my idea about…” or “where’s my project at?”.',
     claudeOk: 'Claude Code is signed in on this machine.',
+    claudeChecking: 'Checking that Claude answers me on this computer, a few seconds…',
+    claudeSilent: 'Claude still isn’t answering me on this computer. I’ll keep trying on my own; if it lasts, [sign Claude in again](/#do=claude).',
     notLoggedShort: 'For everything else, I need Claude Code signed in on this machine.',
     providerUnavailable: (name: string) => `Connecting ${name} is not available on this machine.`,
     providerLater: (name: string) => `For the rest, I need ${name} signed in first.`,
@@ -477,6 +486,8 @@ export default defineMessages({
     remoteClaudeInstalling: (name: string): string => `Installing Claude Code on ${name} (the official installer), one minute…`,
     remoteClaudeLink: (name: string, url: string): string => `Open [Claude’s sign-in page](${url}) for ${name}, accept, then paste the code it shows here: I’ll hand it to ${name}.`,
     remoteClaudeOk: (name: string): string => `Claude is signed in on ${name} ✓`,
+    remoteClaudeSilent: (name: string, id: string): string => `Claude isn’t answering on ${name} yet. I’ll check again in a minute; if it lasts, [sign it in again](/#do=claude.${id}).`,
+    remoteClaudeNotThrough: (name: string): string => `Claude’s sign-in on ${name} didn’t go through: Claude refuses that account there.`,
     remoteClaudeFail: (name: string, why: string): string => `Claude doesn’t accept this code for ${name} (${/wasn.t accepted|invalid|expired/i.test(why) ? 'incomplete, expired or already used' : why}). Here’s a new link:`,
     remoteClaudeAway: (name: string): string => `${name} isn’t answering right now: once it’s back, ask me again and I’ll sign Claude in there.`,
     remoteClaudeNoLink: (name: string, why: string): string => `I can’t start Claude’s sign-in on ${name} (${why}). In a terminal on ${name}, type \`claude\` and sign in.`,

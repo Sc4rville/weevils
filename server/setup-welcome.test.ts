@@ -42,6 +42,7 @@ const { withLang, tr } = await import('./i18n.ts')
 const { default: M } = await import('./i18n/setup.ts')
 const { DATA_DIR } = await import('./config.ts')
 const { Join } = await import('./join.ts')
+const { NO_ANSWER } = await import('./machine-claude.ts')
 
 const machine = { kind: 'vps' as SetupState['machine']['kind'], mac: false, os: 'Ubuntu 24.04', cpus: 2, ramGb: 4, uptimeDays: 3, alwaysOn: true, host: 'box', user: 'user', sshTarget: 'user@203.0.113.7', agents: 2, others: [] as string[], othersAlwaysOn: false }
 const state = (o: Partial<SetupState> & { others?: string[] } = {}): SetupState =>
@@ -313,10 +314,13 @@ describe('another computer, by talking', () => {
     expect(await s.act('claude.desk')).toBe(true)
     expect(texts().at(-2)).toBe('Installing Claude Code on desk (the official installer), one minute…')
     expect(machineCall).toHaveBeenCalledWith('desk', '/api/machine/claude/login', { install: true }, 360_000)
-    // Signed in on desk without the code coming here (a terminal there, a lost answer): said once, from its snapshot.
+    // Signed in on desk without the code coming here (a terminal there, a lost answer): its snapshot says so, and
+    // « connected » comes once desk proved it (a first turn there, its login route), said once.
     machines[0].claude = { installed: true, logged: true }
+    machineCall.mockResolvedValueOnce({ installed: true, logged: true } as never)
     await watch(s)
-    expect(texts().at(-1)).toBe('Claude is signed in on desk ✓')
+    await vi.waitFor(() => expect(texts().at(-1)).toBe('Claude is signed in on desk ✓'))
+    expect(machineCall).toHaveBeenLastCalledWith('desk', '/api/machine/claude/login', {}, 120_000)
     await watch(s)
     expect(texts().filter((t) => t === 'Claude is signed in on desk ✓')).toHaveLength(1)
     // Away, or not a machine of yours.
@@ -324,7 +328,35 @@ describe('another computer, by talking', () => {
     expect(await s.act('claude.desk')).toBe(true)
     expect(texts().at(-1)).toBe('desk isn’t answering right now: once it’s back, ask me again and I’ll sign Claude in there.')
     expect(await s.act('claude.nas')).toBe(false)
-    expect(machineCall).toHaveBeenCalledTimes(1)
+    expect(machineCall).toHaveBeenCalledTimes(2)
+  })
+
+  it('another computer whose Claude Code says signed in but Claude does not answer or refuses there: never « connected » (2026-12-04)', async () => {
+    auth.ready = true
+    const machines: Box[] = [{ id: 'desk', name: 'desk', online: true, claude: { installed: true, logged: false } }]
+    const machineCall = vi.fn(async (): Promise<unknown> => ({ installed: true, logged: false, url: 'https://claude.com/cai/oauth/authorize?code=d' }))
+    const { it: s, texts } = make({ feed: () => ({ machines, projects: 0 }), machineCall: machineCall as SetupDeps['machineCall'] })
+    expect(await s.act('claude.desk')).toBe(true)
+    // Its snapshot turns « signed in »; its first turn gives no answer either way: nothing said, asked again a minute later.
+    machines[0].claude = { installed: true, logged: true }
+    machineCall.mockResolvedValueOnce({ installed: true, logged: false, why: NO_ANSWER })
+    await watch(s)
+    await vi.waitFor(() => expect(machineCall).toHaveBeenCalledTimes(2))
+    await watch(s)
+    expect(machineCall).toHaveBeenCalledTimes(2)
+    expect(texts().join('\n')).not.toMatch(/signed in on desk ✓/)
+    // A minute later, Claude refuses that login there: said plainly, with the new sign-in desk started.
+    vi.useFakeTimers({ now: Date.now() + 61_000, toFake: ['Date'] })
+    machineCall.mockResolvedValueOnce({ installed: true, logged: false, url: 'https://claude.com/cai/oauth/authorize?code=d2' })
+    await watch(s)
+    await vi.waitFor(() => expect(texts().at(-1)).toContain('code=d2'))
+    expect(texts().at(-1)).toMatch(/^Claude’s sign-in on desk didn’t go through: Claude refuses that account there\. Open \[Claude’s sign-in page\]/)
+    // The code pasted for it, saved there, and still no answer from Claude: never « connected ».
+    machineCall.mockResolvedValueOnce({ ok: false, why: NO_ANSWER })
+    expect(s.takeRemoteCode('xyzDEF1234567890ghij#KLMN')).toBe(true)
+    await vi.waitFor(() => expect(texts().at(-1)).toBe('Claude isn’t answering on desk yet. I’ll check again in a minute; if it lasts, [sign it in again](/#do=claude.desk).'))
+    expect(texts().join('\n')).not.toMatch(/signed in on desk ✓/)
+    vi.useRealTimers()
   })
 
   it('signed in there already: the welcome says nothing more; weevboss is told which machines still need it', async () => {

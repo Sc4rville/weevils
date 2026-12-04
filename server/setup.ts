@@ -33,7 +33,7 @@ import { CONFIG_FILE, DATA_DIR, HOME, HOST, MACHINE, PORT, PUBLIC_URL, USER_NAME
 import { claudeLoggedIn, claudeLoginSig, claudeRefused, refreshClaudeStatus } from './claude-credentials.ts'
 import { confirmClaude, type Confirmation } from './claude-confirm.ts'
 import * as claudeLogin from './claude-login.ts'
-import { fresh as freshLogins, MACHINE_ID, waitingFor, type CodeAnswer, type Here, type LoginAnswer, type Waiting } from './machine-claude.ts'
+import { fresh as freshLogins, MACHINE_ID, NO_ANSWER, waitingFor, type CodeAnswer, type Here, type LoginAnswer, type Waiting } from './machine-claude.ts'
 import { accounts } from './claude-accounts.ts'
 import AccountsM from './i18n/claude-accounts.ts'
 import { servicePath, which as whichIn } from './platform.ts'
@@ -176,6 +176,8 @@ export interface SetupDeps {
   askFirst?: () => boolean
   /** The first real turn of Claude Code with the login it holds (server/claude-confirm.ts); tests replace it. */
   confirmClaude?: () => Promise<Confirmation>
+  /** How long the hello waits for that first turn before saying it is checking (20 s; the tests shorten it). */
+  helloWait?: number
   /** One call to another machine of yours, through its tunnel with its local token (Claude's sign-in there). */
   machineCall?: <T>(id: string, path: string, body: unknown, timeout: number) => Promise<T>
   /** Asks a provider whether it accepts a key (server/key-sources.ts; tests replace it). */
@@ -937,16 +939,25 @@ export class Setup {
     let s = await this.detect(true)
     // Claude Code says it is signed in: one real turn first, so the hello never says « connected » on a login Claude
     // refuses (an old token Claude Code still holds). Refused: the hello carries the sign-in instead. No answer within
-    // 20 s: Claude Code's own word, the first real turn will tell (Core.watchSignIn).
+    // 20 s, or no answer either way (2026-12-04, the father's Mac again): never « connected » on Claude Code's word; the
+    // hello says weevils is checking, and the turn still running says « connected » when it answers (claudeCameIn).
+    let checking: Promise<Confirmation> | null = null
+    let proven = false
     if (s.claude.logged && preferredTool() !== 'codex') {
-      const r = await Promise.race([this.firstTurn(), sleep(20_000).then(() => null)])
+      const turn = this.firstTurn()
+      const r = await Promise.race([turn, sleep(this.deps.helloWait ?? 20_000).then(() => null)])
       if (r?.v === 'refused') {
         console.log(`[setup] hello: Claude Code holds a login Claude refuses (${r.why})`)
         claudeRefused()
         s = await this.detect(true)
+      } else if (r?.v === 'ok') proven = true
+      else {
+        console.log(`[setup] hello: Claude Code says signed in, its first turn gave no answer yet (${r?.why ?? 'still running after 20 s'})`)
+        checking = r ? Promise.resolve(r) : turn
       }
     }
-    this.p.claudeLogged = s.claude.logged
+    this.p.claudeLogged = preferredTool() === 'codex' ? s.claude.logged : proven
+    if (proven) this.provenSig = claudeLoginSig()
     this.p.githubLogged = s.github.logged
     let mid: string | undefined
     if (!this.deps.hasHistory()) {
@@ -956,7 +967,7 @@ export class Setup {
       // follows on its own: the same sign-in, askClaude below).
       const link = !ready && tool === 'claude' && s.claude.installed ? await Promise.race([this.startClaudeLogin().catch(() => ''), sleep(8000).then(() => '')]) : ''
       if (link) this.linkSaid = link
-      const [first, ...rest] = greeting(s, this.providers(), link, !ready && tool === 'claude' && !!guestDir())
+      const [first, ...rest] = greeting(s, this.providers(), link, !ready && tool === 'claude' && !!guestDir(), !!checking)
       mid = this.say(first)
       for (const line of rest) this.say(line)
       this.p.firstRun = { at: Date.now(), turns: 0 }
@@ -970,6 +981,8 @@ export class Setup {
     }
     this.save()
     this.deps.bump()
+    // The first turn still running (or with no answer either way): « connected » once it answers, never before.
+    if (checking) void this.claudeCameIn(checking).catch((e) => console.log(`[setup] ${short(e)}`))
     return mid
   }
 
@@ -981,25 +994,29 @@ export class Setup {
   /** One first turn at a time (watch() runs every 5 s, a pasted code and a tap may come together). */
   private cameIn: Promise<boolean> | null = null
   /** The login whose first turn gave no answer either way, how many times, and when to ask again. */
-  private unsure = { sig: '', n: 0, at: 0 }
+  private unsure = { sig: '', n: 0, at: 0, said: false }
+  /** The login a first turn answered with (claudeLoginSig): proven, not asked again (another machine's check too). */
+  private provenSig = ''
 
   /**
    * Claude Code says it is signed in (2026-12-02, a father's Mac: « Claude is connected » after a sign-in that had not
    * gone through). weevboss says « connected » only once a first real turn has answered with that login: then the
    * request kept meanwhile goes. Refused: not signed in from now on (claudeRefused, kept across a restart), said
-   * plainly, and the sign-in comes back with a new link. No answer either way (the network, a timeout): asked again
-   * 30 s later, and after three tries Claude Code's own word is taken (the first real turn will tell: Core.watchSignIn).
-   * True: Claude is connected and was said so.
+   * plainly, and the sign-in comes back with a new link. No answer either way (the network, a timeout, a Mac busy or
+   * showing a Keychain prompt): never « connected »; asked again, 30 s apart, then every few minutes, and from the
+   * third time said plainly once, with a link to sign in again (2026-12-04: until then the third try took Claude Code's
+   * own word, and the hello took it after 20 s). turn: a first turn already running (the hello's). True: Claude is
+   * connected and was said so.
    */
-  private claudeCameIn(): Promise<boolean> {
-    return (this.cameIn ??= this.confirmThenSay().finally(() => (this.cameIn = null)))
+  private claudeCameIn(turn?: Promise<Confirmation>): Promise<boolean> {
+    return (this.cameIn ??= this.confirmThenSay(turn).finally(() => (this.cameIn = null)))
   }
 
-  private async confirmThenSay(): Promise<boolean> {
+  private async confirmThenSay(turn?: Promise<Confirmation>): Promise<boolean> {
     if (this.p.claudeLogged) return true
     const sig = claudeLoginSig()
-    if (this.unsure.sig === sig && Date.now() < this.unsure.at) return false
-    const r = await this.firstTurn()
+    if (!turn && this.unsure.sig === sig && Date.now() < this.unsure.at) return false
+    const r = await (turn ?? this.firstTurn())
     if (this.p.claudeLogged) return true
     if (r.v === 'refused') {
       console.log(`[setup] Claude Code says signed in, its first turn was refused: ${r.why}`)
@@ -1007,7 +1024,7 @@ export class Setup {
       await refreshClaudeStatus(true)
       claudeRefused()
       this.cache = null
-      this.unsure = { sig: '', n: 0, at: 0 }
+      this.unsure = { sig: '', n: 0, at: 0, said: false }
       this.say(tr(M).claudeNotThrough(r.plan))
       await this.askClaude(await this.detect(true), true)
       this.save()
@@ -1015,19 +1032,26 @@ export class Setup {
       return false
     }
     if (r.v === 'unsure') {
-      const n = this.unsure.sig === sig ? this.unsure.n + 1 : 1
-      console.log(`[setup] Claude Code says signed in, its first turn gave no answer (${n}/3): ${r.why}`)
-      if (n < 3) {
-        this.unsure = { sig, n, at: Date.now() + 30_000 }
-        return false
+      const same = this.unsure.sig === sig
+      const n = same ? this.unsure.n + 1 : 1
+      console.log(`[setup] Claude Code says signed in, its first turn gave no answer (${n}): ${r.why}`)
+      this.unsure = { sig, n, at: Date.now() + unsureWait(n), said: same && this.unsure.said }
+      // Still no answer the third time: said once for this login, plainly, with a way to sign in again.
+      if (n >= 3 && !this.unsure.said) {
+        this.unsure.said = true
+        this.say(tr(M).claudeSilent)
+        this.save()
+        this.deps.bump()
       }
+      return false
     }
-    this.unsure = { sig: '', n: 0, at: 0 }
+    this.unsure = { sig: '', n: 0, at: 0, said: false }
     // Signed out meanwhile (a refused turn, a logout): nothing to say.
     if (!claudeLogged()) return false
     this.p.claudeLogged = true
+    this.provenSig = claudeLoginSig()
     this.save()
-    console.log(`[setup] Claude Code connecté (${r.v === 'ok' ? 'first turn answered' : 'its own word, no answer from a turn'})`)
+    console.log('[setup] Claude Code connecté (first turn answered)')
     await this.claudeReady()
     this.deps.bump()
     return true
@@ -1167,6 +1191,16 @@ export class Setup {
       start: (fresh) => (fresh ? claudeLogin.start(this.loginDeps(), true) : this.startClaudeLogin()),
       why: () => lastLine(claudeLogin.output(this.loginDeps())),
       submit: (code) => claudeLogin.submit(this.loginDeps(), code),
+      // The main machine says « connected » here only once a first turn answered (asked once per login).
+      confirm: async () => {
+        await refreshClaudeStatus(true)
+        const sig = claudeLoginSig()
+        if (sig === this.provenSig) return { v: 'ok', why: '', plan: false }
+        const r = await this.firstTurn()
+        if (r.v === 'ok') this.provenSig = sig
+        return r
+      },
+      refused: () => claudeRefused(),
     }
   }
 
@@ -1205,10 +1239,12 @@ export class Setup {
       return this.say(t.remoteClaudeNoLink(name, short(e))), true
     }
     if (!a.installed) return this.say(t.remoteClaudeNoInstall(name, a.why || t.noAnswer, installCommand('claude', await this.detect()))), true
+    // « Signed in » there: a first real turn answered there (server/machine-claude.ts answer).
     if (a.logged) {
       this.dropRemoteLogin(id)
       return this.say(t.remoteClaudeOk(name)), true
     }
+    if (!a.url && a.why === NO_ANSWER) return this.say(t.remoteClaudeSilent(name, id)), true
     if (!a.url) return this.say(t.remoteClaudeNoLink(name, a.why || t.noAnswer)), true
     this.p.remoteLogins = { ...freshLogins(this.p.remoteLogins), [id]: Date.now() }
     this.save()
@@ -1247,7 +1283,8 @@ export class Setup {
     const name = this.machineName(id)
     let r: CodeAnswer
     try {
-      r = await this.deps.machineCall!<CodeAnswer>(id, '/api/machine/claude/code', { code }, 90_000)
+      // The code, then a first real turn there (up to a minute): « signed in » only once it answered.
+      r = await this.deps.machineCall!<CodeAnswer>(id, '/api/machine/claude/code', { code }, 180_000)
     } catch (e) {
       r = { ok: false, why: short(e) }
     }
@@ -1255,6 +1292,12 @@ export class Setup {
     if (r.ok) {
       console.log(`[setup] Claude Code signed in on ${id}`)
       return this.say(`${t.remoteClaudeOk(name)}${this.tryMachine(name)}`)
+    }
+    // Saved there, but Claude gave no answer either way: never « connected », checked again (watchRemoteClaude).
+    if (r.why === NO_ANSWER) {
+      this.p.remoteLogins = { ...freshLogins(this.p.remoteLogins), [id]: Date.now() }
+      this.save()
+      return this.say(t.remoteClaudeSilent(name, id))
     }
     this.say(t.remoteClaudeFail(name, r.why || t.noAnswer))
     await this.claudeOn(id)
@@ -1265,17 +1308,38 @@ export class Setup {
     return this.p.firstRun && this.p.marks['won:machine'] && !this.p.marks['try:machine'] ? ` ${tr(J).wonMachine(name)}` : ''
   }
 
-  /** A sign-in waiting on another machine that got done there some other way (a terminal there, a lost answer): said once. */
-  private watchRemoteClaude(): boolean {
-    let changed = false
+  /** When each machine whose sign-in waits may be asked again whether Claude answers there. */
+  private remoteCheck = new Map<string, number>()
+
+  /** A sign-in waiting on another machine that its weevils says is done (a terminal there, a lost answer): « connected »
+   *  only once that machine proved it with a first real turn there (asked at most once a minute), said once. A login
+   *  Claude refuses there comes back with a new link. Says it itself (asynchronous): false. */
+  private watchRemoteClaude(now = Date.now()): boolean {
+    if (!this.deps.machineCall) return false
     for (const id of Object.keys(this.p.remoteLogins ?? {})) {
       const m = this.deps.feed().machines.find((x) => x.id === id)
-      if (!m?.claude?.logged) continue
-      this.dropRemoteLogin(id)
-      this.say(`${tr(M).remoteClaudeOk(m.name || id)}${this.tryMachine(m.name || id)}`)
-      changed = true
+      if (!m?.claude?.logged || (this.remoteCheck.get(id) ?? 0) > now) continue
+      this.remoteCheck.set(id, now + 60_000)
+      void this.verifyRemote(id, m.name || id).catch((e) => console.log(`[setup] ${id}: ${short(e)}`))
     }
-    return changed
+    return false
+  }
+
+  private async verifyRemote(id: string, name: string) {
+    const a = await this.deps.machineCall!<LoginAnswer>(id, '/api/machine/claude/login', {}, 2 * 60_000)
+    if (!this.p.remoteLogins?.[id]) return
+    const t = tr(M)
+    if (a.logged) {
+      this.dropRemoteLogin(id)
+      this.say(`${t.remoteClaudeOk(name)}${this.tryMachine(name)}`)
+    } else if (a.url) {
+      // Refused there: that login is dead, a new sign-in started there.
+      this.p.remoteLogins = { ...freshLogins(this.p.remoteLogins), [id]: Date.now() }
+      this.say(`${t.remoteClaudeNotThrough(name)} ${t.remoteClaudeLink(name, a.url)}`)
+      this.openUrl = a.url
+    } else return
+    this.save()
+    this.deps.bump()
   }
 
   /** Codex : connexion par code (une page OpenAI, un code à y taper) ; weevboss confirme quand c'est fait. */
@@ -1480,7 +1544,8 @@ export class Setup {
       if (changed) this.save()
       return
     }
-    if (!this.p.claudeLogged && claudeLogged() && (await this.claudeCameIn())) changed = true
+    // A first turn already in flight (the hello's) says « connected » itself when it answers: not awaited here.
+    if (!this.p.claudeLogged && !this.cameIn && claudeLogged() && (await this.claudeCameIn())) changed = true
     if (this.p.codexWaiting && codexLogged()) {
       changed = true
       await this.codexReady()
@@ -1696,6 +1761,12 @@ export class Setup {
     const on = /^claude\.([A-Za-z0-9_-]{1,64})$/.exec(action)?.[1]
     if (on !== undefined) return this.claudeOn(on)
     switch (action) {
+      // Sign Claude in again here (« Claude doesn't answer yet »): a new link, whatever Claude Code says it holds.
+      case 'claude':
+        await this.askClaude(await this.detect(true), true)
+        this.save()
+        this.deps.bump()
+        return true
       case 'github': {
         this.githubForSync = true
         if ((await this.githubDevice()) === 'signed-in') void this.watch()
@@ -1972,7 +2043,8 @@ export class Setup {
     // Asked live, never from the state cached for 15 s; « connected » only once a first turn has answered (claudeCameIn).
     if (!again && claudeLogged()) {
       if (this.p.claudeLogged) this.say(t.claudeOk)
-      else await this.claudeCameIn()
+      // Not proven yet and still no answer: said, never left silent (and never « connected »).
+      else if (!(await this.claudeCameIn()) && claudeLogged() && !this.p.claudeLogged) this.say(t.claudeChecking)
       return false
     }
     if (!s.claude.installed) {
@@ -2562,15 +2634,18 @@ export const providerTool = (providers: { claude: boolean; codex: boolean }): 'c
  * machine can run it, never assuming they already pay for one: where to get a plan follows; with a lent sign-in,
  * questions are welcome meanwhile).
  * No button. Pure (tested). */
-export function greeting(s: SetupState, providers: { claude: boolean; codex: boolean }, link = '', guest = false): string[] {
+export function greeting(s: SetupState, providers: { claude: boolean; codex: boolean }, link = '', guest = false, checking = false): string[] {
   const t = tr(M)
   const ready = providerReady()
   const codex = (ready ? preferredTool() : providerTool(providers)) === 'codex'
   const seen = t.welcomeSeen(s.projects, s.projectNames, s.machine.others)
   const ask = guest ? ` ${t.welcomeGuest}` : ''
   // Ready: what to make, or first the tour (server/journey.ts); GitHub is the next step, offered on its own.
+  // Claude Code says it is signed in but no first turn answered yet: weevils checks, never « already connected ».
   const next = ready
-    ? `${t.welcomeReady(codex ? 'Codex' : 'Claude')} ${tr(J).tourOffer}`
+    ? checking && !codex
+      ? t.welcomeChecking
+      : `${t.welcomeReady(codex ? 'Codex' : 'Claude')} ${tr(J).tourOffer}`
     : codex
       ? t.welcomeCodex
       : link
@@ -2683,6 +2758,8 @@ export const sshdUp = (port = 22, host = '127.0.0.1') =>
 export const looksLikeLoginCode = (text: string) => /^[A-Za-z0-9._~-]{20,}(#[A-Za-z0-9._~-]{4,})?$/.test(text) && /\d|#/.test(text)
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
+/** How long before a first turn that gave no answer either way is tried again: 30 s twice, then 2, then 5 minutes. */
+export const unsureWait = (n: number): number => [30_000, 30_000, 120_000][n - 1] ?? 300_000
 
 /** Ce que l'installation a laissé (install.json, écrit par install.sh) : qui l'a faite, il y a combien de temps. */
 function installedBy(): string {

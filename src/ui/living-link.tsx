@@ -126,7 +126,7 @@ export function appLink(href: string): { kind: 'session'; id: string } | { kind:
  *  the phone, notifications, another computer), its examples to try (try.<example>, server/journey.ts TRIES), « ask
  *  me first » (agents ask before acting), and Claude's sign-in on another machine of yours (claude.<machine id>,
  *  server/machine-claude.ts), npm's sign-in by link. Never a button: a living link in the sentence (2026-11-22). */
-export const DO_ACTIONS = ['github', 'npm', 'codex', 'server', 'later', 'recovery', 'tour', 'phone', 'push', 'computer', 'ask'] as const
+export const DO_ACTIONS = ['github', 'npm', 'codex', 'claude', 'server', 'later', 'recovery', 'tour', 'phone', 'push', 'computer', 'ask'] as const
 export type DoAction = (typeof DO_ACTIONS)[number] | `try.${Try}` | `claude.${string}`
 const isDoAction = (x: string): x is DoAction =>
   (DO_ACTIONS as readonly string[]).includes(x) || (x.startsWith('try.') && (TRIES as readonly string[]).includes(x.slice(4))) || /^claude\.[A-Za-z0-9_-]{1,64}$/.test(x)

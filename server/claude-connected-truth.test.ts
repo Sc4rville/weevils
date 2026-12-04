@@ -68,8 +68,8 @@ beforeEach(() => {
 })
 afterEach(() => setClaudeStatusCall())
 
-const make = () =>
-  new Setup({ bump() {}, feed: () => ({ machines: [], projects: 0 }), remoteFacts: async () => [], devices: () => 0, push: () => 0, shortcut: () => false, seen: () => [], hasHistory: () => false, startMail() {}, handoff: async () => {}, checkKey: async () => 'unknown', confirmClaude: confirm } as unknown as SetupDeps)
+const make = (o: Partial<SetupDeps> = {}) =>
+  new Setup({ bump() {}, feed: () => ({ machines: [], projects: 0 }), remoteFacts: async () => [], devices: () => 0, push: () => 0, shortcut: () => false, seen: () => [], hasHistory: () => false, startMail() {}, handoff: async () => {}, checkKey: async () => 'unknown', confirmClaude: confirm, ...o } as unknown as SetupDeps)
 type Inner = { watch(): Promise<void>; p: { log: { text: string }[]; claudeLogged?: boolean } }
 const inner = (s: unknown) => s as Inner
 const said = (s: unknown) => inner(s).p.log.map((m) => m.text).join('\n')
@@ -146,19 +146,40 @@ describe('every way a first sign-in goes', () => {
     expect(said(s)).not.toMatch(CONNECTED)
   })
 
-  it('slow first turn (no answer twice): « connected » waits for it; the third time, Claude Code\'s own word', async () => {
+  it('a first turn that never answers (2026-12-04): never « connected », said plainly once with a way to sign in again; « connected » the day it answers', async () => {
     const s = make()
     await s.welcome(mac)
     trace('sk-ant-oat01-new')
     status = SIGNED_IN
-    turns = [TIMEOUT, TIMEOUT]
+    turns = [TIMEOUT, TIMEOUT, TIMEOUT, TIMEOUT]
+    await later(s)
     await later(s)
     expect(said(s)).not.toMatch(CONNECTED)
+    expect(confirm).toHaveBeenCalledTimes(2)
+    // The third try: still nothing. Claude Code's own word is never taken; said once, plainly.
     await later(s)
-    expect(said(s)).not.toMatch(CONNECTED)
-    await later(s)
-    expect(said(s)).toMatch(/\*\*Claude is connected\*\*/)
     expect(confirm).toHaveBeenCalledTimes(3)
+    expect(said(s)).not.toMatch(CONNECTED)
+    expect(said(s).split('\n').at(-1)).toBe('Claude still isn’t answering me on this computer. I’ll keep trying on my own; if it lasts, [sign Claude in again](/#do=claude).')
+    // Asked again later (every few minutes now), never said twice.
+    await later(s, 121_000)
+    expect(confirm).toHaveBeenCalledTimes(4)
+    expect(said(s).match(/still isn’t answering/g)).toHaveLength(1)
+    expect(said(s)).not.toMatch(CONNECTED)
+    // The day it answers: « connected », once.
+    await later(s, 301_000)
+    expect(said(s).match(/\*\*Claude is connected\*\*/g)).toHaveLength(1)
+  })
+
+  it('« sign Claude in again » from that line: a new sign-in link, even though Claude Code says it holds one', async () => {
+    trace('sk-ant-oat01-stuck')
+    status = SIGNED_IN
+    turns = [TIMEOUT]
+    const s = make()
+    await s.welcome(mac)
+    expect(said(s)).not.toMatch(CONNECTED)
+    expect(await s.act('claude')).toBe(true)
+    expect(said(s).split('\n').at(-1)).toContain('https://claude.ai/oauth/authorize?code=link1')
   })
 
   it('sign-in succeeded: « connected » once, after the first real turn answered', async () => {
@@ -238,6 +259,44 @@ describe('what holds across a restart and at the hello', () => {
     await s.welcome(mac)
     expect(said(s)).not.toMatch(CONNECTED)
     expect(said(s)).toContain('code=link1')
+  })
+
+  it('the hello on the father\'s Mac (2026-12-04): Claude Code says signed in, its first turn gives no answer: never « already connected »', async () => {
+    trace('sk-ant-oat01-old')
+    status = SIGNED_IN
+    turns = [TIMEOUT]
+    const s = make()
+    await s.welcome(mac)
+    expect(confirm).toHaveBeenCalledTimes(1)
+    expect(said(s)).not.toMatch(CONNECTED)
+    expect(said(s)).toContain('checking that Claude answers me')
+    expect(inner(s).p.claudeLogged).toBe(false)
+    // Asking for Claude meanwhile: still checking, never « connected ».
+    await s.offline('connecte claude')
+    expect(said(s)).not.toMatch(CONNECTED)
+  })
+
+  it('the hello whose first turn is still running after 20 s: « checking », then « connected » once it answers', async () => {
+    trace('sk-ant-oat01-slow')
+    status = SIGNED_IN
+    let answer: (c: Confirmation) => void = () => {}
+    confirm.mockImplementationOnce(() => new Promise<Confirmation>((r) => (answer = r)))
+    // The hello's 20 s, shortened.
+    const s = make({ helloWait: 30 })
+    await s.welcome(mac)
+    expect(said(s)).not.toMatch(CONNECTED)
+    expect(said(s)).toContain('checking that Claude answers me')
+    expect(said(s)).not.toContain('oauth/authorize')
+    // watch() meanwhile: the same turn is awaited, no second one.
+    await later(s)
+    expect(confirm).toHaveBeenCalledTimes(1)
+    expect(said(s)).not.toMatch(CONNECTED)
+    // It answers at last: « connected », once, from that very turn.
+    answer(ANSWERED)
+    await vi.waitFor(() => expect(said(s)).toMatch(/\*\*Claude is connected\*\*/))
+    await later(s)
+    expect(said(s).match(/\*\*Claude is connected\*\*/g)).toHaveLength(1)
+    expect(confirm).toHaveBeenCalledTimes(1)
   })
 
   it('the hello on a machine really signed in: « already connected », after its first turn answered', async () => {

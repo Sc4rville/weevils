@@ -12,6 +12,7 @@
 // pastes in weevboss's chat goes to that machine, never to the model.
 import type { Result } from './claude-login.ts'
 import { LOGIN_TTL } from './claude-login.ts'
+import type { Confirmation } from './claude-confirm.ts'
 
 /** Claude Code on this machine, as weevils can drive it. */
 export interface Here {
@@ -24,6 +25,11 @@ export interface Here {
   /** Why the CLI gave no address (its last line). */
   why: () => string
   submit: (code: string) => Promise<Result>
+  /** A first real turn with the login Claude Code holds there (server/claude-confirm.ts): the one proof it answers.
+   *  Absent (tests of the routes alone): Claude Code's word. */
+  confirm?: () => Promise<Confirmation>
+  /** That turn was refused for its login: not signed in there until the login changes (claudeRefused). */
+  refused?: () => void
 }
 
 export interface LoginAnswer {
@@ -35,22 +41,41 @@ export interface LoginAnswer {
 
 export type CodeAnswer = Result
 
-/** What that machine answers the main one. */
+/** Claude gave no answer there either way (a timeout, the network): said as such, never « signed in ». */
+export const NO_ANSWER = 'Claude does not answer there yet' // i18n-ignore: machine-to-machine answer, the main machine words it
+
+/** What that machine answers the main one. « Signed in » (logged, ok) only once a first real turn answered there
+ *  (2026-12-04: Claude Code's own word was enough, and a login Claude refuses was said « connected »). */
 export async function answer(what: 'login' | 'code', body: unknown, here: Here): Promise<{ status: number; body: LoginAnswer | CodeAnswer | { error: string } }> {
   const b = (body && typeof body === 'object' ? body : {}) as { fresh?: unknown; install?: unknown; code?: unknown }
+  const proof = (): Promise<Confirmation> => (here.confirm ? here.confirm() : Promise.resolve({ v: 'ok', why: '', plan: false }))
   if (what === 'code') {
     const code = typeof b.code === 'string' ? b.code.replace(/\s+/g, '') : ''
     if (!code || code.length > 512) return { status: 400, body: { error: 'bad request' } } // i18n-ignore: machine-to-machine answer
-    if (here.logged()) return { status: 200, body: { ok: true } }
-    return { status: 200, body: await here.submit(code) }
+    if (!here.logged()) {
+      const r = await here.submit(code)
+      if (!r.ok) return { status: 200, body: r }
+    }
+    const c = await proof()
+    if (c.v === 'ok') return { status: 200, body: { ok: true } }
+    if (c.v === 'refused') here.refused?.()
+    return { status: 200, body: { ok: false, why: c.v === 'refused' ? c.why || 'refused' : NO_ANSWER } }
   }
   if (!here.installed()) {
     if (b.install !== true) return { status: 200, body: { installed: false, logged: false } }
     const r = await here.install()
     if (!r.ok || !here.installed()) return { status: 200, body: { installed: false, logged: false, why: r.why } }
   }
-  if (here.logged()) return { status: 200, body: { installed: true, logged: true } }
-  const url = await here.start(b.fresh === true)
+  let fresh = b.fresh === true
+  if (here.logged()) {
+    const c = await proof()
+    if (c.v === 'ok') return { status: 200, body: { installed: true, logged: true } }
+    if (c.v === 'unsure') return { status: 200, body: { installed: true, logged: false, why: NO_ANSWER } }
+    // Refused: that login is dead; a new sign-in, from scratch.
+    here.refused?.()
+    fresh = true
+  }
+  const url = await here.start(fresh)
   return { status: 200, body: url ? { installed: true, logged: false, url } : { installed: true, logged: false, why: here.why() } }
 }
 

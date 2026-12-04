@@ -129,11 +129,19 @@ fi
 [ "$(cat "$state/update.failed" 2>/dev/null || true)" != "$to" ] || exit 0
 
 # ---------------------------------------------------------------- calmly
+# weevilsd that does not answer at all (stopped, or crashing at every launch) has no turn to cut: the update goes on,
+# it may be what makes it start again (2026-12-04: a Mac whose weevilsd crashed at launch was told « later » forever).
 if [ "$now" = 0 ]; then
-  working=$(curl -fsS -m 8 ${lt[@]+"${lt[@]}"} "http://127.0.0.1:$port/api/snapshot" 2>/dev/null | python3 -c 'import json,sys
+  if answer=$(curl -fsS -m 8 ${lt[@]+"${lt[@]}"} "http://127.0.0.1:$port/api/snapshot" 2>/dev/null); then
+    working=$(printf '%s' "$answer" | python3 -c 'import json,sys
 d=json.load(sys.stdin)
 print(sum(1 for s in d.get("sessions", []) if s.get("status") == "working" and not s.get("archived")))' 2>/dev/null || echo unknown)
-  [ "$working" = 0 ] || { say "$to is out, a session is working ($working): later"; exit 0; }
+    [ "$working" = 0 ] || { say "$to is out, a session is working ($working): later"; exit 0; }
+  elif curl -s -m 3 -o /dev/null "http://127.0.0.1:$port/api/me" 2>/dev/null; then
+    say "$to is out, weevilsd answers but not with its sessions: later"; exit 0
+  else
+    say "weevilsd does not answer: updating anyway, the new version may be what it needs"
+  fi
 fi
 
 # ---------------------------------------------------------------- the new code

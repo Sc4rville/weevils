@@ -3,6 +3,7 @@
 // installed now. Real git, real ssh-keygen, the manifest served from a file:// "setup service", a stub installer.
 import { execFileSync, spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import fs from 'node:fs'
+import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -131,5 +132,47 @@ describe.skipIf(!haveTools)('weevils-update, a git clone: only the signed commit
     expect(update(i, noFlock)).toMatch(/updated to/)
     expect(git(i.dir, 'rev-parse', 'HEAD')).toBe(commits.c2)
     expect(fs.existsSync(lock)).toBe(false)
+  })
+})
+
+// Calmly: never while a session works. But a weevilsd that does not answer at all (stopped, or crashing at every
+// launch: a Mac on 2026-12-04) has no turn to cut, and the new version may be what makes it start again: it was told
+// « later » forever.
+describe.skipIf(!haveTools)('weevils-update, by itself: never while a session works', { timeout: 30_000 }, () => {
+  const byItself = (i: { home: string; get: string }) => {
+    spawnSync('bash', [UPDATE], { env: { PATH: process.env.PATH, HOME: i.home, WEEVILS_UPDATE_URL: `file://${i.get}`, ...gitEnv }, encoding: 'utf8', timeout: 60_000 })
+    try { return fs.readFileSync(path.join(i.home, '.local', 'share', 'weevils', 'update.log'), 'utf8') } catch { return '' }
+  }
+  const onPort = (i: { home: string }, p: number) => fs.writeFileSync(path.join(i.home, '.config', 'weevils', 'env'), `WEEVILS_PORT=${p}\n`)
+
+  it('weevilsd answers, nothing working: updates', () => {
+    const i = install('c1', 'c2')
+    expect(byItself(i)).toMatch(/updated to/)
+    expect(git(i.dir, 'rev-parse', 'HEAD')).toBe(commits.c2)
+  })
+
+  it('a session working: later', async () => {
+    const busy = spawn(process.execPath, ['-e', `const s=require('http').createServer((q,r)=>r.end('{"sessions":[{"status":"working"}]}'));s.listen(0,'127.0.0.1',()=>console.log(s.address().port))`], { stdio: ['ignore', 'pipe', 'inherit'] })
+    const p = await new Promise<number>((r) => busy.stdout!.once('data', (d) => r(Number(String(d).trim()))))
+    const i = install('c1', 'c2')
+    onPort(i, p)
+    expect(byItself(i)).toMatch(/a session is working \(1\): later/)
+    expect(git(i.dir, 'rev-parse', 'HEAD')).toBe(commits.c1)
+    busy.kill()
+  })
+
+  it('weevilsd not answering at all (crashing at launch): updates anyway', async () => {
+    // A port nothing listens on.
+    const free = await new Promise<number>((r) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const p = (s.address() as net.AddressInfo).port; s.close(() => r(p)) }) })
+    const i = install('c1', 'c2')
+    onPort(i, free)
+    // Run on its own: once updated it waits for the restarted weevilsd (up to a minute), which never comes here.
+    const run = spawn('bash', [UPDATE], { env: { PATH: process.env.PATH, HOME: i.home, WEEVILS_UPDATE_URL: `file://${i.get}`, ...gitEnv }, stdio: 'ignore', detached: true })
+    const logFile = path.join(i.home, '.local', 'share', 'weevils', 'update.log')
+    const read = () => (fs.existsSync(logFile) ? fs.readFileSync(logFile, 'utf8') : '')
+    for (let n = 0; n < 200 && !/updated to|failed|later/.test(read()); n++) await new Promise((r) => setTimeout(r, 100))
+    try { process.kill(-run.pid!, 'SIGKILL') } catch { /* already gone */ }
+    expect(read()).toMatch(/weevilsd does not answer: updating anyway[\s\S]*updated to/)
+    expect(git(i.dir, 'rev-parse', 'HEAD')).toBe(commits.c2)
   })
 })

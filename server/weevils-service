@@ -12,6 +12,8 @@
 #   weevils-service drop <id>                 main machine: cuts that machine's tunnel now (switched off in the app)
 #   weevils-service config get <KEY> | set <KEY> <value> | default <KEY> <value>
 #   weevils-service mode                      systemd, launchd or background
+#   weevils-service health [since] [offset]   what the installer reads while it waits for weevilsd: runs=, alive=,
+#                                             cause= (since: epoch seconds for the journal; offset: bytes of the log)
 set -euo pipefail
 
 # Always ~/.config/weevils (not XDG_CONFIG_HOME): the server and the systemd unit read it there.
@@ -177,6 +179,41 @@ bg_status() {
   for u in $(units); do
     if pid_alive "$u"; then echo "$u: running (pid $(cat "$RUN_DIR/$u.pid"), background)"; else echo "$u: stopped"; fi
   done
+}
+
+# ---------------------------------------------------------------- health, read by the installer while it waits
+
+# log_cause — of the lines on stdin (weevilsd's own output), the last that says why it stopped: a loader that can't
+# find a library, an error thrown, a port taken, a refusal. The routine lines around it (its addresses, a warning
+# printed at every start) never count. The home folder reads ~, the line is kept short.
+log_cause() {
+  grep -v -e 'Vapid subject' -e 'ExperimentalWarning' -e 'node --trace-warnings' -e '^weevilsd → ' -e '^hooks → ' -e '^\[' |
+    grep -E 'dyld|Library not loaded|[A-Za-z]*Error|ERROR|ERR_|EADDRINUSE|EACCES|Cannot find|not found|No such file|denied|not permitted|refused|weevilsd: ' |
+    tail -n 1 | awk -v h="$HOME" '{ while ((i = index($0, h)) > 0) $0 = substr($0, 1, i - 1) "~" substr($0, i + length(h)); print substr($0, 1, 220) }'
+}
+
+# health [since epoch] [log offset] — how many times weevilsd was started (launchd's runs, systemd's restarts, the
+# background process: 1 once started), whether it runs now, and the last line of its own output that says why it
+# stopped (written since that time, or past that many bytes of its log).
+health() {
+  local runs=0 alive=no out since=${1:-0} from=${2:-0} dom
+  if systemd_user && [ -f "$HOME/.config/systemd/user/weevilsd.service" ]; then
+    runs=$(systemctl --user show weevilsd -p NRestarts --value 2>/dev/null || true)
+    [ "$(systemctl --user is-active weevilsd 2>/dev/null || true)" != active ] || alive=yes
+    out=$(journalctl --user -u weevilsd --no-pager -o cat ${since:+--since "@$since"} -n 200 2>/dev/null || true)
+  elif dom=$(launchd_domain) && [ -f "$LAUNCH_DIR/$(label weevilsd).plist" ]; then
+    out=$(launchctl print "$dom/$(label weevilsd)" 2>/dev/null || true)
+    runs=$(printf '%s\n' "$out" | sed -n 's/^[[:space:]]*runs = \([0-9][0-9]*\).*/\1/p' | head -1)
+    ! printf '%s\n' "$out" | grep -q '^[[:space:]]*pid = [0-9]' || alive=yes
+    out=$(tail -c "+$((from + 1))" "$LOG_FILE" 2>/dev/null | tail -n 200 || true)
+  else
+    [ ! -f "$RUN_DIR/weevilsd.pid" ] || runs=1
+    ! pid_alive weevilsd || alive=yes
+    out=$(tail -c "+$((from + 1))" "$LOG_FILE" 2>/dev/null | tail -n 200 || true)
+  fi
+  echo "runs=${runs:-0}"
+  echo "alive=$alive"
+  echo "cause=$(printf '%s\n' "$out" | log_cause)"
 }
 
 # ---------------------------------------------------------------- main machine: register a secondary one
@@ -413,6 +450,8 @@ case "$cmd" in
   drop) shift; drop_remote "$@" ;;
   tunnel) tunnel ;;
   mode) if systemd_user; then echo systemd; elif launchd_domain >/dev/null; then echo launchd; else echo background; fi ;;
+  health) shift; load_service_conf; health "$@" ;;
+  log-cause) log_cause ;;
   start | stop | restart | status | logs)
     load_service_conf
     if systemd_user && [ -f "$HOME/.config/systemd/user/weevilsd.service" ]; then

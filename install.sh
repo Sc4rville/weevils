@@ -39,6 +39,9 @@ case "$OS" in
     exit 1 ;;
 esac
 set -- ${WEEVILS_ARGS[@]+"${WEEVILS_ARGS[@]}"}
+# weevils' own checks on this machine (http://127.0.0.1:…) never go through a proxy set in the terminal (http_proxy,
+# a VPN's, a company's): curl sends even 127.0.0.1 there, and a running weevils looked like one that does not answer.
+export no_proxy="127.0.0.1,localhost,::1${no_proxy:+,$no_proxy}" NO_PROXY="127.0.0.1,localhost,::1${NO_PROXY:+,$NO_PROXY}"
 REPO_URL=${WEEVILS_REPO:-https://github.com/Sc4rville/weevils.git}
 SELF=$WEEVILS_SELF
 ARGS=("$@")
@@ -172,8 +175,16 @@ EN_open_here="open this link in your browser (it logs you in: keep it to yoursel
 FR_open_here="ouvre ce lien dans ton navigateur (il te connecte : garde-le pour toi)"
 EN_phone_by_boss="your phone comes next: weevboss links it for you"
 FR_phone_by_boss="ton téléphone, ensuite : weevboss le relie pour toi"
-EN_down="weevilsd does not answer. Look at: weevils-service status, weevils-service logs"
-FR_down="weevilsd ne répond pas. Regarde : weevils-service status, weevils-service logs"
+EN_down_crash="weevils' background program crashes as soon as it starts, so it never answers"
+FR_down_crash="le programme de fond de weevils plante dès son lancement, il ne répond donc jamais"
+EN_down_port="another program on this machine already uses weevils' port ({n}), so weevils can't start"
+FR_down_port="un autre programme de cette machine utilise déjà le port de weevils ({n}), weevils ne peut donc pas démarrer"
+EN_down_slow="weevils' background program did not answer within 2 minutes"
+FR_down_slow="le programme de fond de weevils n'a pas répondu en 2 minutes"
+EN_down_again="Paste the same line again in a minute: it picks up where it stopped."
+FR_down_again="Recolle la même ligne dans une minute : elle reprend là où elle s'est arrêtée."
+EN_down_tell="Pasting the same line again won't change this: send this message to whoever gave you the link."
+FR_down_tell="Recoller la même ligne n'y changera rien : envoie ce message à la personne qui t'a donné le lien."
 EN_ready="weevils is ready"
 FR_ready="weevils est prêt"
 EN_almost_login="almost there: Claude Code still has to be signed in, weevboss does it with you in the app"
@@ -1020,6 +1031,11 @@ build() {
 service() {
   step "$(t s_service)"
   local role=(main) log=$HOME/.cache/weevils/service.log
+  # What weevilsd writes from here on is this install's (finish reads why it would not answer): the time, for the
+  # journal, and where its log ends now.
+  SVC_SINCE=$(date +%s)
+  SVC_LOG_FROM=0
+  [ ! -f "$HOME/.local/share/weevils/weevilsd.log" ] || SVC_LOG_FROM=$(wc -c <"$HOME/.local/share/weevils/weevilsd.log" | tr -d ' ')
   if [ -n "$SECONDARY" ]; then
     ssh -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=accept-new "$SECONDARY" true 2>/dev/null || {
       warn "$(t ssh_fail)"
@@ -1382,6 +1398,38 @@ open_browser() {
   return 1
 }
 
+# wait_answer <weevils-service> <port> — waits for weevilsd to answer, up to 2 minutes while it is still starting. One
+# that starts again and again (a crash at launch, launchd or systemd restarting it) or stops is caught within seconds,
+# and the install ends on why, in one sentence, with the line of its own output that says it, and whether pasting the
+# same line again can help (2026-12-04: a friend's Mac waited 30 s, then said « weevilsd does not answer. Look at:
+# weevils-service status », a command he did not have; its node could not start).
+wait_answer() {
+  local svc=$1 port=$2 i h runs runs0='' alive cause='' down=0
+  for i in $(seq 1 240); do
+    curl -sf -m 2 "http://127.0.0.1:$port/api/me" >/dev/null 2>&1 && return 0
+    if [ $((i % 4)) = 0 ]; then
+      h=$("$svc" health "${SVC_SINCE:-0}" "${SVC_LOG_FROM:-0}" 2>/dev/null || true)
+      runs=$(printf '%s\n' "$h" | sed -n 's/^runs=//p'); runs=${runs:-0}
+      alive=$(printf '%s\n' "$h" | sed -n 's/^alive=//p')
+      cause=$(printf '%s\n' "$h" | sed -n 's/^cause=//p')
+      [ -n "$runs0" ] || runs0=$runs
+      if [ "$alive" = yes ]; then down=0; else down=$((down + 1)); fi
+      # Started twice more since the first look, or down for 8 s with a reason written: it will not come up by itself.
+      if [ $((runs - runs0)) -ge 2 ] || { [ "$down" -ge 4 ] && [ -n "$cause" ]; }; then break; fi
+    fi
+    sleep 0.5
+  done
+  curl -sf -m 2 "http://127.0.0.1:$port/api/me" >/dev/null 2>&1 && return 0
+  # FR text puts a space before its colon.
+  local sep=': '; [ "$L" != fr ] || sep=' : '
+  if [ "$i" -lt 240 ]; then
+    local why; why=$(t down_crash)
+    case $cause in *EADDRINUSE*) why=$(tn down_port "$port") ;; esac
+    die "$why${cause:+$sep$cause}. $(t down_tell)"
+  fi
+  die "$(t down_slow)${cause:+$sep$cause}. $(t down_again)"
+}
+
 finish() {
   local svc="$DIR/server/weevils-service" port code url host_cfg mode=local title=ready ip='' try=try_write it=try_new
   port=$("$svc" config get WEEVILS_PORT); port=${port:-4179}
@@ -1400,9 +1448,7 @@ finish() {
     return 0
   fi
   step "$(t waiting)"
-  local up=0
-  for _ in $(seq 1 60); do curl -sf -m 2 "http://127.0.0.1:$port/api/me" >/dev/null 2>&1 && { up=1; break; }; sleep 0.5; done
-  [ "$up" = 1 ] || die "$(t down)"
+  wait_answer "$svc" "$port"
   ok "$(t answers)"
 
   code=$(cat "$CONF_DIR/secret")

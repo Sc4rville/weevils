@@ -68,7 +68,10 @@ it('Autonomous and Your factory are laid out like weevils and the repos: an icon
 it('« autonomous » and « your factory » are lowercase wherever they are drawn, like weevils, the repos and settings', () => {
   const dir = path.join(root, 'next/src')
   const src = fs.readdirSync(dir).filter((f) => f.endsWith('.tsx') && !f.includes('.test.')).map((f) => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n')
-  const code = src.replace(/\/\*[\s\S]*?\*\/|\/\/.*$|\{\/\*[\s\S]*?\*\/\}/gm, '')
+  // A category of Your factory takes the categories' case, like Machines and Projects beside it (asked 2026-12-02:
+  // « le même vert et le même dépliant que les autres catégories », next/src/factory.tsx DRAWER_NAME); the bands of
+  // the side bar and the page kickers stay lowercase.
+  const code = src.replace(/\/\*[\s\S]*?\*\/|\/\/.*$|\{\/\*[\s\S]*?\*\/\}/gm, '').replace(/^const DRAWER_NAME: .*$/m, '')
   // Drawn: as a band's name (JSX text) or as a page's kicker; never with a capital.
   expect(code).toMatch(/>autonomous<\/span>/)
   expect(code).toMatch(/>your factory<\/span>/)

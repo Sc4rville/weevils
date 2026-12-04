@@ -46,6 +46,8 @@
 #   weevils weevbook proposals | agree [<id>] | decline [<id>] | move <session|fil> --to <machine> | machines   les déplacements d'une conversation, proposés puis acceptés, ou ordonnés (docs/spec/07-vault.md, étape 4)
 set -euo pipefail
 base="http://127.0.0.1:${WEEVILS_PORT:-4179}"
+# This machine's weevilsd is never asked through a proxy set in the terminal (curl sends even 127.0.0.1 there).
+export no_proxy="127.0.0.1,localhost,::1${no_proxy:+,$no_proxy}" NO_PROXY="127.0.0.1,localhost,::1${NO_PROXY:+,$NO_PROXY}"
 local_token=$HOME/.local/share/weevils/local-token
 if [ -r "$local_token" ]; then
   # The header is read from the file (-H @file): the token never shows in the process list.

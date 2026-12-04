@@ -28,6 +28,21 @@ export interface PushPayload {
 
 const SUBS_FILE = path.join(DATA_DIR, 'push.json')
 
+/** Who sends the notifications, as push services want it (RFC 8292's subject): this install's own address when it is a
+ *  public https one, else weevils' own page. Never localhost nor plain http: Apple's push service refuses them
+ *  (BadJwtToken), and a new install has no public address yet when this is set (2026-12-04, a friend's new Mac). */
+export function vapidSubject(publicUrl: string): string {
+  try {
+    const u = new URL(publicUrl)
+    const h = u.hostname.replace(/^\[|\]$/g, '')
+    const local = h === 'localhost' || h.endsWith('.local') || h === '::1' || /^(127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.)/.test(h) || (h.includes(':') && /^(fc|fd|fe80)/i.test(h))
+    if (u.protocol === 'https:' && !local) return u.origin
+  } catch {
+    /* no address yet */
+  }
+  return 'https://github.com/Sc4rville/weevils'
+}
+
 export class Push {
   private wp: any = null
   private subs: Subscription[] = []
@@ -57,7 +72,7 @@ export class Push {
       keys = this.wp.generateVAPIDKeys()
       fs.writeFileSync(file, JSON.stringify(keys), { mode: 0o600 })
     }
-    this.wp.setVapidDetails(PUBLIC_URL || 'https://localhost', keys.publicKey, keys.privateKey)
+    this.wp.setVapidDetails(vapidSubject(PUBLIC_URL), keys.publicKey, keys.privateKey)
     this.publicKey = keys.publicKey
     try {
       this.subs = JSON.parse(fs.readFileSync(SUBS_FILE, 'utf8'))

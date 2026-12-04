@@ -664,7 +664,7 @@ export function machineBrief(o: { target: string; user: string; host: string; po
       ? `This machine (${m.host}, ${m.kind}) is not always on or not reachable from the internet, so the new machine should become the main one: install weevils there as the main machine (README / docs/install.md in ${o.here.clone}), make this machine its secondary, then give the user the new app address with its sign-in link.`
       : `Install weevils on it as a secondary machine of this one (${m.host}), following "Several machines" in ${o.here.clone}/docs/install.md: it needs to ssh back to this machine without a password, so authorize its key here. Check it shows up under \"other machines\" in \`weevils setup\`.`,
     // Un Mac : jamais systemctl, et personne n'y entre en SSH (« Session à distance » est coupée d'origine).
-    m.mac ? 'This machine is a Mac: weevils runs here as a launchd agent, so use `weevils-service` (start, stop, restart, status, logs), never systemctl, and nothing on it needs admin rights. Do not count on anything reaching this Mac over ssh: Remote Login is off by default, and the user is not to be asked to turn it on.' : '',
+    m.mac ? 'This machine is a Mac: weevils runs here as a launchd agent (label com.github.sc4rville.weevilsd, its output in ~/.local/share/weevils/weevilsd.log), so use `~/.local/bin/weevils-service` (start, stop, restart, status, logs), never systemctl, and nothing on it needs admin rights. Do not count on anything reaching this Mac over ssh: Remote Login is off by default, and the user is not to be asked to turn it on.' : '',
     'Then tell the user in two short sentences what changed.',
   ].filter(Boolean).join(' ')
 }

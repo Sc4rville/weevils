@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { Push, type PushPayload } from './push.ts'
+import { Push, vapidSubject, type PushPayload } from './push.ts'
 let dir: string
 let send: ReturnType<typeof vi.fn>
 const make = () => {
@@ -34,4 +34,15 @@ it('keeps actionable cut warnings and explicit relay approval, not warm-up progr
  expect(send).toHaveBeenCalledTimes(2)
  expect(JSON.parse(send.mock.calls[0][1])).toMatchObject({category:'warning',tag:'session-one',sessionId:'session-one'})
  expect(JSON.parse(send.mock.calls[1][1]).category).toBe('question')
+})
+
+// Apple's push service refuses a localhost or plain-http subject (BadJwtToken): a new install, which has no public
+// address yet when push starts, sent its first notifications to an iPhone with « https://localhost » (2026-12-04).
+it('the VAPID subject: this install’s public https address, else weevils’ own page; never localhost nor http', () => {
+  expect(vapidSubject('https://alex.tryweevils.scarville.tech/')).toBe('https://alex.tryweevils.scarville.tech')
+  expect(vapidSubject('https://mac.tail1234.ts.net')).toBe('https://mac.tail1234.ts.net')
+  expect(vapidSubject('https://fdroid.example.com')).toBe('https://fdroid.example.com')
+  for (const local of ['', 'https://localhost', 'http://localhost:4179', 'http://192.168.1.20:4179', 'https://192.168.1.20', 'https://10.0.0.2', 'https://[::1]:4179', 'https://mac.local', 'http://weevils.example.com']) {
+    expect(vapidSubject(local)).toBe('https://github.com/Sc4rville/weevils')
+  }
 })

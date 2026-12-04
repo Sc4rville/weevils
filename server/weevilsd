@@ -23,14 +23,33 @@ fi
 # The program macOS names in its permission prompts is the one that runs: node itself would read « "node" would like
 # to access… ». Its copy named weevils (an APFS clone: no room taken) reads « "weevils" » instead, for weevils and the
 # agents it starts. Made again when node changes (a Homebrew upgrade); node itself if the copy can't be made.
-self=$HOME/.local/share/weevils/bin/weevils
+data=$HOME/.local/share/weevils
+self=$data/bin/weevils
 src=$(stat -L -f '%z %m' "$WEEVILS_NODE" 2>/dev/null || true)
 if [ -n "$src" ] && { [ ! -x "$self" ] || [ "$src" != "$(cat "$self.src" 2>/dev/null || true)" ]; }; then
   if mkdir -p "${self%/*}" && { cp -c "$WEEVILS_NODE" "$self.tmp" 2>/dev/null || cp "$WEEVILS_NODE" "$self.tmp"; } && mv -f "$self.tmp" "$self"; then
     printf '%s\n' "$src" >"$self.src"
   else rm -f "$self.tmp" "$self"; fi
 fi
-[ ! -x "$self" ] || [ -z "$src" ] || WEEVILS_NODE=$self
+# A node that is not one file on its own looks for its library beside it (2026-12-04, a friend's new Mac: Homebrew's
+# node 26 loads @rpath/libnode.147.dylib from @loader_path/../lib; the copy looked in ~/.local/share/weevils/lib, found
+# nothing, and dyld stopped it at every launch, launchd starting it again every 5 s). That folder is a link to the lib
+# folder of the node the copy was made from (its real place, past any symlink), kept in step with it.
+real=$WEEVILS_NODE n=0
+while [ -L "$real" ] && [ "$n" -lt 40 ]; do
+  t=$(readlink "$real") || break
+  case $t in /*) real=$t ;; *) real=${real%/*}/$t ;; esac
+  n=$((n + 1))
+done
+lib=$(cd "${real%/*}/../lib" 2>/dev/null && pwd -P || true)
+if [ -n "$lib" ] && { [ -L "$data/lib" ] || [ ! -e "$data/lib" ]; }; then
+  [ "$(readlink "$data/lib" 2>/dev/null || true)" = "$lib" ] || ln -sfn "$lib" "$data/lib" 2>/dev/null || true
+fi
+# Never a copy that cannot start: it answers one quick run, or node itself runs (the prompts then name node).
+if [ -x "$self" ] && [ -n "$src" ]; then
+  if "$self" -e 0 >/dev/null 2>&1; then WEEVILS_NODE=$self
+  else echo "weevilsd: the copy of node named weevils does not start here ($("$self" -e 0 2>&1 | grep . | head -1)); node itself runs instead" >&2; fi
+fi
 cd "$WEEVILS_DIR"
 export NODE_ENV=production
 exec "$WEEVILS_NODE" server/index.ts

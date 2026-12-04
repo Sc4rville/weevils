@@ -1311,3 +1311,13 @@ esac
     expect(bootstrap).toContain('[ -z "$PUB" ] || for how in $order; do')
   })
 })
+
+// 2026-12-04, the line in a clean Ubuntu container (no python3): the install went through, then the stable address and
+// the quick tunnel both failed, « could not read cloudflared's release and checksum ». python3 had come from the
+// distribution into the home folder as python3-minimal, which has no json: weevils-cli and the bootstrap read JSON.
+describe('system tools unpacked in the home folder', () => {
+  it('python3 comes with its standard library', () => {
+    const debs = /^  user_debs\(\) \{\n[\s\S]*?\n  \}\n/m.exec(bootstrap)?.[0] ?? ''
+    expect(debs).toContain('python3) pkgs="$pkgs python3-minimal libpython3-stdlib"')
+  })
+})

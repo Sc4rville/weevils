@@ -193,7 +193,8 @@ _weevils_get() {
   user_debs() {
     local root=$sys/root debs=$sys/debs pkgs='' p dep libdirs='' c lib
     mkdir -p "$root" "$debs" "$sys/bin"
-    for c in "$@"; do case $c in python3) pkgs="$pkgs python3-minimal" ;; *) pkgs="$pkgs $c" ;; esac; done
+    # python3 with its standard library: python3-minimal alone has no json, and weevils reads JSON with it.
+    for c in "$@"; do case $c in python3) pkgs="$pkgs python3-minimal libpython3-stdlib" ;; *) pkgs="$pkgs $c" ;; esac; done
     # The packages and every dependency not already installed here.
     for dep in $(apt-cache depends --recurse --no-recommends --no-suggests --no-conflicts --no-breaks --no-replaces --no-enhances $pkgs 2>/dev/null | grep '^[a-z0-9]' | sort -u); do
       dpkg -s "$dep" >/dev/null 2>&1 && continue

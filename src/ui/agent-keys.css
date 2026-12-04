@@ -75,7 +75,7 @@
 }
 
 .ak-mono {
-  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+  font-family: var(--mono);
   font-size: 0.9375rem;
   line-height: 1.4;
   overflow-wrap: anywhere;
@@ -358,7 +358,7 @@
   margin: 4px 0 0;
   padding: 14px 16px;
   overflow-x: auto;
-  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+  font-family: var(--mono);
   font-size: 0.8125rem;
   line-height: 1.6;
   white-space: pre-wrap;

@@ -10,6 +10,11 @@ working star `--fluo`, the 16 project slots `--p0…--p15`, voice logo `--anim-*
 
 - `src/ui/app-context.tsx`: `Theme`, `THEMES` (selector order), `THEME_COLOR` (hex of `--agent`, the iOS status bar);
 - `src/i18n/bands.ts`: the label in fr and en;
+- **fonts**: a theme's text is drawn in a face weevils ships, never one the device happens to have (2026-12-04: chalk
+  dust named Chalkboard SE, so an iPhone showed it in another typeface than a laptop). With no `--font` of its own, a
+  theme wears the app's own, Adwaita Sans; code and the terminal screen wear Noto Sans Mono (`--mono`), both in
+  `src/fonts` with their `@font-face` at the head of `src/styles.css`. A typeface of its own comes the same way (below);
+  `test/theme-fonts.test.ts` checks that the first family of every stack is a shipped face;
 - `src/styles.css`: `--auto-fluo` (AutoMark); never a red `--alert` (2026-11-26: a state is never an alarm, a paused
   session or a failure reads in the theme's own colours; red is only `--destroy`, for something truly destroyed);
   `src/ui/h24.css`: `--automated-ink`; `src/ui/infra.css`:
@@ -86,8 +91,9 @@ names look). A new theme brings all of these, together:
 
 - **an outfit for the icons** in `src/ui/dress.ts`: how the line is drawn, and its own working star at least;
 - **a typeface** that carries the idea, shipped with weevils (`src/fonts`, a latin woff2 under the OFL, its licence
-  added to `src/fonts/LICENSES.md`, its `@font-face` in `src/ui/dress.css`), the phone's own fonts after it, a generic
-  family last; never fetched from elsewhere;
+  added to `src/fonts/LICENSES.md`, its `@font-face` in `src/ui/dress.css`) and first in its stack, the phone's own
+  fonts after it only for characters outside the subset, a generic family last; never fetched from elsewhere, never a
+  font only some devices have (it would look different on each);
 - **a palette nobody would expect** (clashing pairs, near-monochrome with one scream, two-tone duotone);
 - **one or two details** in `src/ui/dress.css` that never cover text.
 
@@ -111,7 +117,7 @@ checks decide.
 | `deco` | art déco / art deco | dark | black lacquer and gold leaf: gilded-black top, emerald 24/7, oxblood devil band, cream ink; **dress** Josefin Sans, a sunburst star around a diamond, names in spaced gold capitals, gold hairlines on what you wrote | **metals and patinas** verdigris → malachite → brass → gold → bronze → copper (140° arc, chroma 0.085), 4 steps | gold-leaf star, jade AutoMark, champagne 24/7 title |
 | `vaporwave` | vaporwave / vaporwave | dark | pastel dusk of an empty mall: dusk-teal top, powder-pink 24/7, deep indigo calm band, lavender-white ink | **muted pastels** teal → cyan → periwinkle → lavender → orchid → pink (180° cool-to-pink arc, chroma 0.075: dusty, not neon), 4 steps | mint star, bubblegum-pink AutoMark, peach 24/7 title |
 | `chalkboard` | tableau noir / chalkboard | dark | a classroom slate wiped in a hurry: slate green-black top, chalk-tray wood 24/7, red-chalk devil band, deep slate calm band, chalk-white ink; **dress** Kalam (a hand on the board), every icon drawn in chalk, round and a little off true, names underlined in chalk | **coloured chalks smudged on slate**, the whole circle at low chroma (0.055), 4 depths | yellow-chalk star, blue-chalk AutoMark, pink-chalk 24/7 title |
-| `chalkdust` | poussière de craie / chalk dust | dark | **the chalkboard as it was before 2026-12-02, kept by request**: the same slate colours, the board's typeface (`Chalkboard SE` on Apple devices, rounded elsewhere), everyone's icons, and its grain: chalk dust and two eraser smears in screen blend at 12 % over the whole window, never catching a tap. The one theme with a grain (the contrast test lets it alone through) | same as chalkboard | same as chalkboard |
+| `chalkdust` | poussière de craie / chalk dust | dark | **the chalkboard as it was before 2026-12-02, kept by request**: the same slate colours, the app's own typeface (Adwaita Sans, shipped: until 2026-12-04 it asked for `Chalkboard SE`, which only Apple devices have, so an iPhone and a laptop showed two different themes; the person kept the laptop's), everyone's icons, and its grain: chalk dust and two eraser smears in screen blend at 12 % over the whole window, never catching a tap. The one theme with a grain (the contrast test lets it alone through) | same as chalkboard | same as chalkboard |
 | `blueprint` | bleu d'architecte / blueprint | dark | **grain** a cyanotype print: Prussian-blue paper, white lines, paper fibre and two sun-faded patches; Architects Daughter (a draughtsman's hand), names in pale-cyan capitals, the star a centre mark (a cross through a circle), a drafting-pen line | cyan → blue → indigo → violet (145° arc, chroma 0.085), 4 depths | correction-pencil amber star, pale-cyan AutoMark, peach 24/7 title |
 | `film` | pellicule / film stock | dark | **grain** a release print: warm silver black, coarse silver grain, a light leak in a corner and the projector's hot spot; Courier Prime (the screenplay's face), names in amber capitals, the star a four-point projector glint | **two-strip Technicolor**, orange → green-teal (180° arc, chroma 0.065), 4 depths | tungsten-amber star, cyan AutoMark, coral 24/7 title |
 | `kiln` | terre cuite / kiln | dark | **grain** fired terracotta under a turquoise glaze: clay body grain and the light specks of grog; Fraunces (a soft roman), names in turquoise glaze, the star a six-petal potter's stamp | earth glazes, red → ochre → celadon (160° arc, chroma 0.075), 4 depths | turquoise-glaze star, Naples-yellow AutoMark, pale-turquoise 24/7 title |
@@ -167,6 +173,20 @@ Seeing chalk dust live: « envoi de autre thems dust ils sont trop beau jai envi
 comme ca ». Five themes in its spirit: a deep material with a fine grain over the whole window, calm colours, bright
 text, a few accents, plus a typeface of their own (Architects Daughter, Courier Prime, Fraunces, Cormorant Garamond,
 Quicksand, all OFL, in `src/fonts`) and their own star. Chalk dust's grain became the shared layer (« Grain » above).
+
+
+### 2026-12-04 — one look on every device: the themes ship their fonts
+
+From an iPhone: « et pk les themes sont pas les memes sur iphone ? ya une autre typo sur le chalkdust », the laptop's
+chalk dust being the one they liked. Chalk dust asked for `Chalkboard SE`, `Chalkboard`, `Marker Felt`, `ui-rounded`,
+then `system-ui`: an iPhone has Chalkboard SE, a Linux laptop has none of them and drew it in its system font (Adwaita
+Sans, GNOME's Inter). Every theme without a dress had the same flaw, milder: the system font, SF Pro on an iPhone,
+Segoe UI on Windows, Adwaita Sans or Noto Sans on Linux; and code fell to each device's monospace (Courier on an
+iPhone). Now the app ships its own faces: Adwaita Sans (variable, every weight and optical size the CSS asks for, roman
+and italic) for every theme without a typeface of its own, chalk dust included, and Noto Sans Mono for code and the
+terminal screen, latin plus a latin-ext file fetched only when a word needs it (`scripts/subset-fonts.py`,
+`src/fonts/LICENSES.md`). The dressed themes already shipped theirs. `test/theme-fonts.test.ts` holds the rule: the
+first family of every font stack is a face weevils serves, never `local()`, never fetched from elsewhere.
 
 
 ### Note (2026-11-21): what shipped

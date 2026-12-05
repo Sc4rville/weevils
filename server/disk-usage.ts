@@ -202,7 +202,10 @@ function statfs(p: string) {
 }
 
 /** What du walks: the whole home, two levels down; on a Mac only what macOS does not guard (each of Desktop,
- *  Documents, Downloads, iCloud Drive… would put up a permission prompt for weevils), one level down from each. */
+ *  Documents, Downloads, iCloud Drive… would put up a permission prompt for weevils), one level down from each, and in
+ *  ~/Library only Xcode's folder. Never ~/Library/Caches: Apple's apps keep theirs there (com.apple.Music,
+ *  AMPLibraryAgent, iTunesCloud), and a du through it asked « weevils would like to access Apple Music » two minutes
+ *  after the first start (2026-12-05, a friend's new Mac; the same walk in OpenAgents' issue 10214). */
 export function duArgs(home: string, platform: NodeJS.Platform = process.platform, list = (d: string) => fs.readdirSync(d)): string[] {
   if (platform !== 'darwin') return ['du', '-x', '-k', '-d', '2', home]
   const paths: string[] = []
@@ -215,11 +218,9 @@ export function duArgs(home: string, platform: NodeJS.Platform = process.platfor
     }
   }
   add(home)
-  // ~/Library is listed, not walked: its caches and Xcode's folder only.
-  if (paths.includes(path.join(home, 'Library'))) {
-    paths.splice(paths.indexOf(path.join(home, 'Library')), 1)
-    add(path.join(home, 'Library'))
-  }
+  // ~/Library is never walked: only Xcode's folder (DerivedData, simulators: often the biggest thing on a Mac).
+  if (paths.includes(path.join(home, 'Library'))) paths.splice(paths.indexOf(path.join(home, 'Library')), 1)
+  try { if (list(path.join(home, 'Library')).includes('Developer')) paths.push(path.join(home, 'Library', 'Developer')) } catch { /* unreadable */ }
   return paths.length ? ['du', '-x', '-k', '-d', '1', ...paths] : ['true']
 }
 

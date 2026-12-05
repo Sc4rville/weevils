@@ -17,7 +17,7 @@ const sh = (cmd: string, extra: Record<string, string> = {}) => shellRefusal(cmd
 
 describe('the guard on agents’ commands', () => {
   it('refuses a walk from the home folder or above, whatever the command', () => {
-    for (const c of ['find ~ -name "*.mp3"', 'find $HOME -maxdepth 3 -name .git', 'du -sh ~/*', 'ls -R ~', 'rg --files ~', 'grep -r token ~', 'tree /Users', 'find / -name x 2>/dev/null', 'cd ~ && find . -type d', 'cd && rg foo', 'fd . ~', 'cp -R ~ /tmp/x', 'zip -r /tmp/h.zip ~'])
+    for (const c of ['find ~ -name "*.mp3"', 'find $HOME -maxdepth 3 -name .git', 'du -sh ~/*', 'ls -R ~', 'rg --files ~', 'grep -r token ~', 'tree /Users', 'find / -name x 2>/dev/null', 'cd ~ && find . -type d', 'cd && rg foo', 'fd . ~', 'cp -R ~ /tmp/x', 'zip -r /tmp/h.zip ~', 'du -sh ~/Library/Caches', 'du -sh ~/Library/Caches/*'])
       expect(sh(c), c).toMatchObject({ why: 'walk' })
     // The session opened in the home folder itself: a plain search there walks it too.
     expect(shellRefusal('rg TODO', { home, cwd: home, own: '', asked: '' })).toMatchObject({ why: 'walk' })
@@ -28,7 +28,7 @@ describe('the guard on agents’ commands', () => {
     for (const [c, place] of [
       ['ls ~/Music', 'Music'], ['cat ~/Documents/notes.txt', 'Documents'], ['ls -la /Users/alex/Desktop', 'Desktop'], ['open ~/Downloads/a.pdf', 'Downloads'],
       ['ls "$HOME/Pictures/Photos Library.photoslibrary"', 'Pictures'], ['sqlite3 ~/Library/Messages/chat.db .tables', 'Messages'], ['ls ~/Library/Containers', 'Containers'],
-      ['ls "/Users/alex/Library/Mobile Documents"', 'Mobile Documents'], ['ls /Volumes/USB', 'USB'], ['du -sh ~/.Trash', 'Trash'],
+      ['ls "/Users/alex/Library/Mobile Documents"', 'Mobile Documents'], ['ls /Volumes/USB', 'USB'], ['du -sh ~/.Trash', 'Trash'], ['ls ~/Library/Caches/com.apple.Music', 'com.apple.Music'],
     ] as const) expect(sh(c), c).toMatchObject({ why: 'guarded', place: expect.stringContaining(place) })
     expect(sh('ls ~/Downloads', { asked: 'regarde dans mes téléchargements le pdf de la banque' })).toBeNull()
     expect(sh('ls ~/Music', { asked: 'put the new song in my music folder' })).toBeNull()
@@ -36,7 +36,7 @@ describe('the guard on agents’ commands', () => {
   })
 
   it('lets the work through: the session’s own folder (even in Documents), the rest of home, ~/Library’s open parts', () => {
-    for (const c of ['ls ~', 'git status', 'rg TODO src', 'find . -name "*.ts"', 'du -sh node_modules', 'npm test', 'cat ~/.zshrc', 'ls ~/.claude/projects', 'ls ~/Library/LaunchAgents', 'cat "$HOME/Library/Application Support/Code/User/settings.json"', 'tail ~/Library/Logs/x.log', 'grep -rn foo .', 'ls ~/projects'])
+    for (const c of ['ls ~', 'git status', 'rg TODO src', 'find . -name "*.ts"', 'du -sh node_modules', 'npm test', 'cat ~/.zshrc', 'ls ~/.claude/projects', 'ls ~/Library/LaunchAgents', 'cat "$HOME/Library/Application Support/Code/User/settings.json"', 'tail ~/Library/Logs/x.log', 'du -sh ~/Library/Caches/ms-playwright', 'grep -rn foo .', 'ls ~/projects'])
       expect(sh(c), c).toBeNull()
     const docs = `${home}/Documents/My Shop`
     expect(shellRefusal('rg --files . && cat README.md', { home, cwd: docs, own: docs, asked: '' })).toBeNull()

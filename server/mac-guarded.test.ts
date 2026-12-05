@@ -12,18 +12,19 @@ describe('macGuarded', () => {
     for (const p of ['Documents', 'Desktop/shop', 'Downloads/x', 'Pictures', 'Movies', 'Music', '.Trash', 'Library/Mobile Documents/com~apple~CloudDocs/a', 'Library/CloudStorage/Dropbox', 'Library/Mail', 'Library/Containers/x'])
       expect(macGuarded(`${home}/${p}`, 'darwin', home), p).toBe(true)
     expect(macGuarded('/Volumes/USB/work', 'darwin', home)).toBe(true)
-    for (const p of ['projects/shop', '.claude/projects', 'weevils', '.local/share/weevils', 'Library', 'Library/Caches/x', 'Library/Developer/Xcode', 'Code/app'])
+    for (const p of ['Library/Caches/com.apple.Music', 'Library/Caches/com.apple.AMPLibraryAgent/x', 'Library/Caches/CloudKit']) expect(macGuarded(`${home}/${p}`, 'darwin', home), p).toBe(true)
+    for (const p of ['projects/shop', '.claude/projects', 'weevils', '.local/share/weevils', 'Library', 'Library/Caches', 'Library/Caches/ms-playwright', 'Library/Developer/Xcode', 'Code/app'])
       expect(macGuarded(`${home}/${p}`, 'darwin', home), p).toBe(false)
     expect(macGuarded(`${home}/Documents/shop`, 'linux', home)).toBe(false)
   })
 })
 
 describe('the disk scan on a Mac', () => {
-  it('walks only what macOS does not guard, never home as a whole', () => {
+  it('walks only what macOS does not guard, never home as a whole, nor ~/Library/Caches (Apple Music’s caches)', () => {
     const tree: Record<string, string[]> = { [home]: ['Desktop', 'Documents', 'Downloads', 'Library', 'Music', 'projects', '.claude', 'big.iso'], [`${home}/Library`]: ['Caches', 'Mail', 'Mobile Documents', 'Developer', 'Containers'] }
     const args = duArgs(home, 'darwin', (d) => tree[d] ?? [])
     expect(args.slice(0, 5)).toEqual(['du', '-x', '-k', '-d', '1'])
-    expect(args.slice(5).sort()).toEqual([`${home}/.claude`, `${home}/Library/Caches`, `${home}/Library/Developer`, `${home}/big.iso`, `${home}/projects`].sort())
+    expect(args.slice(5).sort()).toEqual([`${home}/.claude`, `${home}/Library/Developer`, `${home}/big.iso`, `${home}/projects`].sort())
     expect(duArgs(home, 'linux')).toEqual(['du', '-x', '-k', '-d', '2', home])
   })
 })
@@ -39,8 +40,8 @@ describe('a conversation in a folder macOS guards', () => {
 
 describe('walkRoot: a folder whose whole tree runs through the private ones', () => {
   it('the home folder, above it, /Volumes and ~/Library as a whole; never a project', () => {
-    for (const p of [home, '/Users', '/', '/Volumes', `${home}/Library`, `${home}/Library/Application Support`]) expect(walkRoot(p, 'darwin', home), p).toBe(true)
-    for (const p of [`${home}/projects/shop`, `${home}/Documents/shop`, `${home}/Library/Caches`, `${home}/.local/share/weevils/orchestrateur`, '/tmp']) expect(walkRoot(p, 'darwin', home), p).toBe(false)
+    for (const p of [home, '/Users', '/', '/Volumes', `${home}/Library`, `${home}/Library/Application Support`, `${home}/Library/Caches`]) expect(walkRoot(p, 'darwin', home), p).toBe(true)
+    for (const p of [`${home}/projects/shop`, `${home}/Documents/shop`, `${home}/Library/Caches/ms-playwright`, `${home}/.local/share/weevils/orchestrateur`, '/tmp']) expect(walkRoot(p, 'darwin', home), p).toBe(false)
     // Elsewhere too: the home folder and above (a listing of all of it is never weevils' to start), not ~/Library.
     expect(walkRoot('/home/alex', 'linux', '/home/alex')).toBe(true)
     expect(walkRoot('/home/alex/Library', 'linux', '/home/alex')).toBe(false)

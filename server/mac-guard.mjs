@@ -53,13 +53,19 @@ export function guardedPlace(p, home) {
   if (top !== 'Library' || next === undefined) return null
   if (LIBRARY[next]) return { place: `~/Library/${next} (other apps’ or the system’s data)`, words: LIBRARY[next] }
   if (next === 'Application Support' && third && APP_SUPPORT[third]) return { place: `~/Library/Application Support/${third}`, words: APP_SUPPORT[third] }
+  // Apple's own apps' caches: their sandbox asks for them (com.apple.Music, AMPLibraryAgent, iTunesCloud: « Apple Music »).
+  if (next === 'Caches' && third && appleCache(third)) return { place: `~/Library/Caches/${third} (Apple's apps' data)`, words: [] }
   return null
 }
 
-/** A folder from which listing everything runs through the guarded ones: home, above it, /Volumes, ~/Library. */
+/** A cache folder of Apple's own apps and services, in ~/Library/Caches. */
+export const appleCache = (name) => /^(com\.apple\.|apple|cloudkit)/i.test(name)
+
+/** A folder from which listing everything runs through the guarded ones: home, above it, /Volumes, ~/Library, its
+ *  Application Support and Caches (Apple Music's caches are there: a `du` of it asks for « Apple Music »). */
 export function walkRoot(p, home) {
   const abs = path.resolve(p)
-  return abs === home || abs === '/' || home.startsWith(abs.endsWith('/') ? abs : abs + '/') || abs === '/Volumes' || abs === path.join(home, 'Library') || abs === path.join(home, 'Library', 'Application Support')
+  return abs === home || abs === '/' || home.startsWith(abs.endsWith('/') ? abs : abs + '/') || abs === '/Volumes' || abs === path.join(home, 'Library') || abs === path.join(home, 'Library', 'Application Support') || abs === path.join(home, 'Library', 'Caches')
 }
 
 const inside = (p, dir) => !!dir && (path.resolve(p) === path.resolve(dir) || path.resolve(p).startsWith(path.resolve(dir) + path.sep))

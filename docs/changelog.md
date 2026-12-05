@@ -4,6 +4,14 @@ A short summary of what changed after the first working version.
 
 ## 2026-12-05
 
+### A Mac no longer asks for Apple Music two minutes after the install
+- Two minutes after its first start, weevils measured where the disk space goes, and on a Mac that walked
+  `~/Library/Caches`, where Apple's apps keep theirs (Music, its library agent, iTunes in the cloud): macOS then asked
+  « weevils would like to access Apple Music », and more. The measure now leaves `~/Library` aside except Xcode's
+  folder, and agents are kept out of Apple's caches like the other private folders (a `du` of the caches is refused).
+- `scripts/mac-permissions.sh`, one line to paste in a Mac's Terminal, says which program asked for which permission
+  and in whose name, from macOS's own log: nothing changed, nothing sent.
+
 ### Updates by itself wherever it was installed from
 - An install made from a clone kept somewhere other than `~/weevils` (in `~/projects`, say) never updated by itself:
   the updater only looked in `~/weevils`. It now updates the folder the install was made from.

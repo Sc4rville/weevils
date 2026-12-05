@@ -11,7 +11,9 @@ export const IS_MAC = process.platform === 'darwin'
 
 /** Folders of a Mac's home that macOS guards with a permission prompt (« node would like to access files in your
  *  Documents folder »): the person's documents, desktop, downloads and media, and most of ~/Library (iCloud Drive,
- *  Dropbox and the like, Mail, Messages, Safari, other apps' data). Its caches and Xcode's folder are not guarded. */
+ *  Dropbox and the like, Mail, Messages, Safari, other apps' data). Its caches are not guarded but Apple's own apps'
+ *  ones are (com.apple.Music, AMPLibraryAgent, iTunesCloud: « weevils would like to access Apple Music », 2026-12-05);
+ *  Xcode's folder and the logs are not guarded. */
 const MAC_GUARDED = ['Desktop', 'Documents', 'Downloads', 'Pictures', 'Movies', 'Music', 'Library', '.Trash']
 const MAC_LIBRARY_OPEN = ['Caches', 'Developer', 'Logs']
 /** A path macOS would prompt for. weevils never reads one on its own (timers, imports, scans): only an action of the
@@ -23,13 +25,15 @@ export function macGuarded(p: string, platform: Platform = process.platform, hom
   if (abs === '/Volumes' || abs.startsWith('/Volumes/')) return true
   const rel = path.relative(home, abs)
   if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) return false
-  const [top, next] = rel.split(path.sep)
+  const [top, next, third] = rel.split(path.sep)
   if (!MAC_GUARDED.includes(top)) return false
+  if (top === 'Library' && next === 'Caches' && third !== undefined && /^(com\.apple\.|apple|cloudkit)/i.test(third)) return true
   return !(top === 'Library' && next !== undefined && MAC_LIBRARY_OPEN.includes(next)) && !(top === 'Library' && next === undefined)
 }
 
 /** A folder whose whole tree runs through the person's private folders: the home folder itself, one above it (/,
- *  /Users, /home), /Volumes and, on a Mac, ~/Library as a whole. Listing every file under it (Claude Code's file index
+ *  /Users, /home), /Volumes and, on a Mac, ~/Library as a whole, its Application Support and its Caches (Apple
+ *  Music's caches are in it: weevils' disk view walked it two minutes after its first start, 2026-12-05). Listing every file under it (Claude Code's file index
  *  at the start of its screen, `rg --files --follow --hidden <its folder>`; a `find`, a `du`, `git status` of a repo
  *  there) walks into Music, Photos, Documents, Desktop, Downloads, iCloud and other apps' data: on a Mac, one
  *  permission prompt for each (2026-12-04, a friend's new Mac). Same answer on every system: nothing weevils starts
@@ -40,7 +44,7 @@ export function walkRoot(p: string, platform: Platform = process.platform, home 
   const h = path.resolve(home)
   if (abs === h || abs === '/' || h.startsWith(abs.endsWith(path.sep) ? abs : abs + path.sep)) return true
   if (abs === '/Volumes') return true
-  return platform === 'darwin' && (abs === path.join(h, 'Library') || abs === path.join(h, 'Library', 'Application Support'))
+  return platform === 'darwin' && ['', 'Application Support', 'Caches'].some((d) => abs === path.join(h, 'Library', d))
 }
 
 /** Where Homebrew puts commands: Apple Silicon, then Intel. */

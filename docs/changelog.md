@@ -4,6 +4,19 @@ A short summary of what changed after the first working version.
 
 ## 2026-12-05
 
+### You connect your AI yourself, and nothing looks like plumbing
+- A new install never says « Claude already connected » or « ChatGPT too » because it found a sign-in on the machine,
+  and never uses one before you choose: the first message asks you to connect your AI, Claude or ChatGPT, with one link
+  each. « Claude is connected » comes only after that tap and a real answer. No more « Step 2 of 3 » counters, and no
+  « weevboss » name over each of its own replies.
+- weevboss runs on the AI you connected, never another. When it runs out and the other one is connected too, it moves
+  there quietly: no relay notices, no plan cards in its thread. A small word (« Claude » / « ChatGPT ») shows which AI
+  works where, on weevboss and on each session at work; a tap on weevboss's offers the other one, and Settings has the
+  same choice. Old conversations from before the install stay out of sight unless you asked to bring them.
+- Calmer when something goes wrong: a paused session is one plain sentence with its links (no question, no pills), raw
+  network errors read as a short friendly line, and a screen that trips over a bug reloads quietly instead of going
+  blank.
+
 ### A Mac no longer asks for Apple Music two minutes after the install
 - Two minutes after its first start, weevils measured where the disk space goes, and on a Mac that walked
   `~/Library/Caches`, where Apple's apps keep theirs (Music, its library agent, iTunes in the cloud): macOS then asked

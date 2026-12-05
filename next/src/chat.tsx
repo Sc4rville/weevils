@@ -4,7 +4,6 @@
 // motion only: your message glides up the moment you send it; what arrives opens in place (the app's own Appear).
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { OutboxStatus } from '../../src/ui/outbox-status.tsx'
-import { ThreadPlans } from '../../src/ui/relay.tsx'
 import { Chip, KeyChip, SetupChips, SetupComposer, SyncLine, useFlow, useWelcome, withoutStandIn } from '../../src/ui/setup.tsx'
 import type { ChipId } from '../../src/ui/format.ts'
 import type { Brick } from '../../shared/setup.ts'
@@ -82,6 +81,8 @@ export function Chat({ id, messages: thread, working: busy, draft, draftReplyTo,
   /** Its server can stop the turn under way (false: an older weevilsd, no stop sign). */
   stoppable?: boolean
 }) {
+  // The name over a reply: none in weevboss's own thread (only weevboss talks there).
+  const who = id === null && author === 'weevboss' ? '' : author
   const scroll = useRef<HTMLDivElement>(null)
   // The first run is this conversation and nothing else, as in the app (setup.tsx): a new install lands here (weevboss's
   // screen is next's first one), the hello is asked for and shown being written, never preceded by its stand-in line;
@@ -155,7 +156,6 @@ export function Chat({ id, messages: thread, working: busy, draft, draftReplyTo,
             </ReactionSlot.Provider>,
           )}
           {id === null && <SyncLine />}
-          {id === null && <ThreadPlans />}
           <AnimatePresence initial={false}>
             {pending.map((p) => (
               <motion.div key={p.key} className="nx-msg nx-me" initial={{ opacity: 0, y: 36, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -166,7 +166,8 @@ export function Chat({ id, messages: thread, working: busy, draft, draftReplyTo,
             ))}
             {waiting && draft && (
               <motion.div key="draft" className="msg band draft" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0 } }} transition={{ duration: 0.15 }}>
-                <div className="in">{draftQ ? <span className="who-line"><span className="who">{author}</span><ReplyQuote quote={draftQ} /></span> : <span className="who">{author}</span>}<Prose text={draft} /></div>
+                {/* weevboss's own thread (id null): no name over its reply, as on its finished messages. */}
+                <div className="in">{draftQ ? <span className="who-line">{who && <span className="who">{who}</span>}<ReplyQuote quote={draftQ} /></span> : who && <span className="who">{who}</span>}<Prose text={draft} /></div>
               </motion.div>
             )}
             {waiting && (

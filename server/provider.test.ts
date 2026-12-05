@@ -62,3 +62,22 @@ it('Claude on a Mac: no credentials file, the login is the Keychain entry; witho
  expect(providerStatus('codex').logged).toBe(false)
  fs.rmSync(bin)
 })
+
+// 2026-12-05, a friend's fresh Mac with Codex signed in: weevboss must never think with an engine the person did not
+// connect on purpose (server/ai-consent.ts). An install from before the rule (installedAt 0) keeps what it had.
+it('a fresh install: a signed-in engine is not ready until the person connects it', async () => {
+ const { setInstalledAt } = await import('./config.ts')
+ const { allowAi, forgetAiConsent } = await import('./ai-consent.ts')
+ const bin=path.join(HOME,'bin-consent');fs.mkdirSync(bin,{recursive:true});vi.stubEnv('PATH',bin);vi.stubEnv('WEEVILS_PROVIDER','codex')
+ fs.writeFileSync(path.join(bin,'codex'),'#!/bin/sh\nexit 0\n',{mode:0o700})
+ const auth=path.join(path.dirname(CODEX_DIR),'auth.json');fs.mkdirSync(path.dirname(auth),{recursive:true});fs.writeFileSync(auth,JSON.stringify({tokens:{access_token:'fixture'}}))
+ try {
+  setInstalledAt(Date.now())
+  expect(providerStatus()).toEqual({installed:true,logged:true})
+  expect(providerReady()).toBe(false)
+  allowAi('codex')
+  expect(providerReady()).toBe(true)
+  setInstalledAt(0); forgetAiConsent()
+  expect(providerReady()).toBe(true)
+ } finally { setInstalledAt(0); forgetAiConsent() }
+})

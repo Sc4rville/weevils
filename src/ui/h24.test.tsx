@@ -284,7 +284,7 @@ describe('auto drawer', () => {
     render(snap([task({ id: 'z', paused: true, waiting: 'paused', title: 'Z' }), task({ id: 'f', waiting: 'time', startAt: NOW + 3600_000, every: 86_400_000, runs: [{ at: NOW - 3600_000, startedAt: NOW - 3700_000, ok: false }], title: 'F' })]))
     expect(host.querySelector('[data-h24="z"]')!.classList.contains('paused')).toBe(true)
     expect(host.querySelector('[data-h24="f"] .st .alert')).not.toBeNull()
-    expect(host.querySelector('[data-h24="f"] .auto-hit')!.getAttribute('aria-label')).toContain('failed 1h ago')
+    expect(host.querySelector('[data-h24="f"] .auto-hit')!.getAttribute('aria-label')).toContain('stopped early 1h ago')
   })
 
   it('clears the old fold memory', () => {

@@ -24,6 +24,9 @@ import { deliveryContext, OutboxError, OutboxDeferred } from './outbox.ts'
 import OutboxM from './i18n/outbox.ts'
 import { CodexBridge } from './codex-bridge.ts'
 import { codexRefused, preferredTool, providerReady, providerUnavailable } from './provider.ts'
+import { connectedEngines } from './engines-view.ts'
+import { aiAllowed, allowedEngines } from './ai-consent.ts'
+import { otherEngine } from '../shared/engines.ts'
 import { claudeRefused, refreshClaudeStatus } from './claude-credentials.ts'
 import { notificationText, notificationQuestion } from '../shared/notification-policy.ts'
 import { humanFeedText } from '../shared/feed-text.ts'
@@ -35,7 +38,8 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import type { AgentMode, AutoDetail, AutoRun, AutoRunDetail, BandPage, ConversationDetail, ConversationSummary, H24Activity, InterruptReason, Message, Project, ReplyTo, RequestOrigin, Session, SessionDetail, Snapshot, Subagent, SubagentDetail, Tool } from '../shared/api.ts'
-import { CLAUDE_DIR, CODEX_DIR, CONFIG_FILE, DATA_DIR, EXPOSE_DOMAIN, PUBLIC_URL, USER_NAME, DONE_AFTER_MS, HOME, KILL_AFTER_MS, INBOX_DIR, insideRoots, internalCwd, madePageCwd, madePageTranscript, LOGS_DIRS, MACHINE, ORCHESTRATOR, ORCH_DIR, PROJECT_ROOTS, PROJECTS_DIR, RECENT_MS, REMOTES, STALE_MS, WEEVBOOK_DIR } from './config.ts'
+import { CLAUDE_DIR, CODEX_DIR, CONFIG_FILE, DATA_DIR, EXPOSE_DOMAIN, PUBLIC_URL, USER_NAME, DONE_AFTER_MS, HOME, KILL_AFTER_MS, INBOX_DIR, insideRoots, internalCwd, madePageCwd, madePageTranscript, LOGS_DIRS, MACHINE, ORCHESTRATOR, ORCH_DIR, PROJECT_ROOTS, PROJECTS_DIR, RECENT_MS, REMOTES, STALE_MS, WEEVBOOK_DIR, installedAt } from './config.ts'
+import { allows as syncAllows, readConsent as readSyncConsent } from './weevbook/consent.ts'
 import { Remote, parseRemotes } from './remotes.ts'
 import { capacity } from './heavy/jobs.ts'
 import { CLONE_TIMEOUT_MS, originOf } from './repo-clone.ts'
@@ -1249,11 +1253,14 @@ export class Weevils {
    * Session coupée en plein travail, tant que personne ne l'a reprise ni laissée : tour arrêté par une erreur (limite
    * d'usage, connexion, API, compaction), processus disparu au milieu d'un tour ou de son arrière-plan, ou mort vue au
    * passage (watchCuts : elle travaillait, ou laissait du travail non commité). Une fin voulue n'en est jamais une.
+   * A stop from before this install first started is history, not something to pick back up: a fresh install never
+   * greets the person with « paused, pick it back up? » on conversations it found on the disk (reported 2026-12-05,
+   * a friend's first look at a fresh Mac install: old « resume / dismiss » prompts everywhere).
    */
   private cutOf(t: Transcript, alive: boolean, hook: HookState | undefined, bgRunning: boolean): Session['interrupted'] {
     // Appels ponctuels (claude -p, codex exec) : un script les attend, pas une personne.
     if (t.headless || t.originator === 'codex_exec') return undefined
-    const settled = this.cleared.get(t.id) ?? 0
+    const settled = Math.max(this.cleared.get(t.id) ?? 0, installedAt())
     const clean = !alive && this.endedCleanly(t.id, hook)
     if (t.stopError && t.stopError.at > settled && !clean) return { at: t.stopError.at, reason: t.stopError.reason, detail: t.stopError.text || undefined }
     if (alive || clean) return undefined
@@ -1582,9 +1589,10 @@ export class Weevils {
   }
 
   sessions(now = Date.now()): Session[] {
+    const before = this.beforeInstall()
     const list = this.store
       .all()
-      .filter((t) => (now - Math.max(t.lastActivityAt, this.store.broughtAt?.(t.id) ?? 0) < RECENT_MS || madePageCwd(t.cwd)) && (t.messages.length > 0 || this.paneFor(t.id)) && !internalCwd(t.cwd) && !t.firstPrompt?.startsWith(PLAN_MARKER) && !(this.nested.has(t.id) && !this.paneFor(t.id)))
+      .filter((t) => (now - Math.max(t.lastActivityAt, this.store.broughtAt?.(t.id) ?? 0) < RECENT_MS || madePageCwd(t.cwd)) && (t.messages.length > 0 || this.paneFor(t.id)) && !internalCwd(t.cwd) && !t.firstPrompt?.startsWith(PLAN_MARKER) && !(this.nested.has(t.id) && !this.paneFor(t.id)) && !before(t))
       .map((t) => this.toSession(t, now))
     const known = new Set(list.map((s) => s.id))
     for (const p of this.panes) {
@@ -1594,6 +1602,24 @@ export class Weevils {
     }
     // Les sessions ouvertes dans un terminal que weevils ne pilote pas polluent la liste sans servir : cachées.
     return list.filter((s) => s.controllable || (this.store.get(s.id)?.originator === 'codex-tui' && !!this.store.get(s.id)?.delegationSources?.size)).map((s) => this.withMode(this.archived.has(s.id) ? { ...s, archived: true } : s)).sort((a, b) => b.lastActivityAt - a.lastActivityAt)
+  }
+
+  /**
+   * A fresh install shows only what happened since it started (r996, reported 2026-12-05: a friend's new Mac listed his
+   * old Claude Code and Codex conversations, cut ones with « resume » on them, before he had asked for anything). A
+   * conversation that ended before the install stays out of the list (and so out of cut notices, wake-ups and takeovers)
+   * unless the person asked for it: their conversation-sync answer covers it, or it was brought here on request. An
+   * install from before the rule (installedAt 0) lists everything as it always did.
+   */
+  private beforeInstall(): (t: Transcript) => boolean {
+    const at = installedAt()
+    if (!at) return () => false
+    let asked: ((c: { file: string; openedAt?: number; lastActivityAt?: number }) => boolean) | undefined
+    return (t) => {
+      if (Math.max(t.lastActivityAt, this.store.broughtAt?.(t.id) ?? 0) >= at || this.paneFor(t.id)) return false
+      asked ??= syncAllows(readSyncConsent(DATA_DIR))
+      return !asked({ file: t.file, openedAt: t.openedAt, lastActivityAt: t.lastActivityAt })
+    }
   }
 
   /** A session of this machine with its own permission choice, and whether this machine locks it to asking (root). */
@@ -1670,6 +1696,7 @@ export class Weevils {
     const offline = this.remotes.flatMap((r) => (!r.online && r.machineId?.() !== MACHINE.id && !r.ghost?.() ? (r.offlineRows?.() ?? []) : []))
     const listed = [...new Map([...offline, ...remote.flatMap((r) => r.snap!.sessions.filter((s) => s.machineId === r.snap!.machines[0]?.id)), ...this.sessions(now)].map((s) => [s.id, this.archived.has(s.id) ? { ...s, archived: true } : s])).values()].sort((a, b) => b.lastActivityAt - a.lastActivityAt)
     const sessions = this.threadRows ? this.threadRows(listed) : listed
+    const setupFlags = this.setup?.flags()
     this.snap = {
       version: this.version,
       now,
@@ -1697,7 +1724,9 @@ export class Weevils {
       ...this.mainQuestion(),
       mainQueued: this.orchestratorQueued(now),
       devil: { enabled: !!devilConfig(), working: devilWorking() },
-      setup: this.setup?.flags(),
+      setup: setupFlags,
+      ...(setupFlags ? { engines: connectedEngines({ claude: setupFlags.claude, codex: !!setupFlags.codex }) } : {}),
+      ...this.bossEngine(),
       pinnedRepos: this.pinnedRepos,
       hiddenProjects: this.factory.hidden,
       sideDrawers: this.factory.drawers ?? {},
@@ -2584,6 +2613,12 @@ export class Weevils {
   async create(input: { projectId: string; repo?: string; tool: Tool; text: string; machineId?: string; from?: string; sourceThreadId?:string; title?: string; cwd?: string }): Promise<{ id: string; machine?: string; why?: string }> {
     const author = normalizeFrom(input.from)
     if (author && input.text) input = { ...input, text: signAs(author, input.text, input.sourceThreadId) }
+    // Never an engine the person did not connect (server/ai-consent.ts): asked for one (« claude » by habit, the CLI's
+    // default), the other one they connected; neither: nothing starts.
+    if (!aiAllowed(input.tool)) {
+      if (!aiAllowed(otherEngine(input.tool))) throw new OutboxError(409, providerUnavailable(input.tool))
+      input = { ...input, tool: otherEngine(input.tool) }
+    }
     const project = this.snapshot().projects.find((p) => p.id === input.projectId)
     if(project?.kind==='installation')throw new OutboxError(403,tr(M).installationReadOnly)
     const repoGuess = input.repo ?? project?.repos[0]
@@ -2774,7 +2809,27 @@ export class Weevils {
   private bossTool(): Tool {
     if (this.bossWorking('codex')) return 'codex'
     if (this.bossWorking('claude')) return 'claude'
-    return this.relay?.executionTool?.(preferredTool()) ?? (preferredTool() === 'codex' || this.relay?.bossOn() ? 'codex' : 'claude')
+    return this.bossRoute() ?? preferredTool()
+  }
+
+  /**
+   * The engine weevboss's next turn goes to: the one the person chose (preferredTool, never one they did not connect),
+   * or silently the other connected one while the chosen one is out (server/relay.ts bossTool). null: none can answer.
+   */
+  private bossRoute(): Tool | null {
+    if (this.relay?.bossTool) return this.relay.bossTool(preferredTool())
+    const t = this.relay?.executionTool ? this.relay.executionTool(preferredTool()) : preferredTool() === 'codex' || this.relay?.bossOn() ? 'codex' : 'claude'
+    return t && aiAllowed(t) ? t : null
+  }
+
+  /** What the app shows as weevboss's engine: the one it is actually on now (after a silent switch); absent while no
+   *  engine the person connected can answer. */
+  private bossEngine(): { bossEngine?: Tool; connectedEngines?: Tool[] } {
+    if (!ORCHESTRATOR) return {}
+    const connectedEngines = allowedEngines()
+    const working = (['codex', 'claude'] as const).find((t) => this.bossWorking(t))
+    const t = working ?? this.bossRoute()
+    return { ...(t ? { bossEngine: t } : {}), connectedEngines }
   }
 
   /** La pane où weevboss répond en ce moment : celle de Codex pendant le relais, sinon celle de Claude. */
@@ -3247,7 +3302,8 @@ export class Weevils {
     // Stateless turns never remember it: every turn gets it.
     text = withAppLocale(text, !!this.bossTurns || !this.bossConversation())
     // Claude à sa limite (ou tout près) : weevboss répond par Codex, même dossier, mêmes consignes (server/relay.ts).
-    const chosen = this.relay?.executionTool ? this.relay.executionTool(preferredTool()) : (preferredTool() === 'codex' || this.relay?.bossOn() ? 'codex' : 'claude')
+    // The engine the person chose, or silently the other one they connected while it is out (no word in the thread).
+    const chosen = this.bossRoute()
     if ((!chosen || chosen === 'codex') && preferredTool() === 'codex' && !providerReady()) {
       if (this.setup) { await this.setup.offline(text); return { id: 'setup' } }
       throw new Error(providerUnavailable('codex'))
@@ -3345,7 +3401,7 @@ export class Weevils {
     if (!turns || this.turnStarting || this.spareStarting) return
     const now = Date.now()
     const wakeups = this.wakeups
-    const canWake = () => !!wakeups && (wakeups.allowed(speedMode()) || wakeups.intakeAllowed(speedMode())) && claudeLogged() && preferredTool() !== 'codex'
+    const canWake = () => !!wakeups && (wakeups.allowed(speedMode()) || wakeups.intakeAllowed(speedMode())) && aiAllowed('claude') && claudeLogged() && preferredTool() !== 'codex'
       && !this.relay?.episode?.() && this.relay?.providerReady?.('claude') !== false
       && (!this.relay?.executionTool || this.relay.executionTool('claude') === 'claude')
     if (wakeups && proactiveEnabled() && now - this.lastWakeScan >= 5000) {
@@ -3485,7 +3541,7 @@ export class Weevils {
       try { await this.dropSpare(now - this.spare.at >= SPARE_MAX_AGE_MS ? 'replaced after 2 h' : 'its process is gone') } finally { this.spareStarting = false }
     }
     if (now < this.spareBackoff.at) return
-    if (this.bossTool() !== 'claude' || !claudeLogged() || preferredTool() === 'codex' || this.relay?.episode?.() || this.relay?.providerReady?.('claude') === false) return
+    if (this.bossTool() !== 'claude' || !aiAllowed('claude') || !claudeLogged() || preferredTool() === 'codex' || this.relay?.episode?.() || this.relay?.providerReady?.('claude') === false) return
     const pane = this.claudeBossPane()
     if (pane && (!turns.isTurn(pane.sessionId) || !this.turnOver(pane.sessionId!))) return
     this.spareStarting = true
@@ -3602,7 +3658,7 @@ export class Weevils {
     const open = this.sideTalks.besideThread()
     const s = this.sideSpare
     if (s && (!open || !s.usable || Date.now() - s.at >= SPARE_MAX_AGE_MS)) { s.kill(); this.sideSpare = null }
-    if (!open || this.sideSpare || !BOSS_WARM || !claudeLogged() || this.bossTool() !== 'claude') return
+    if (!open || this.sideSpare || !BOSS_WARM || !aiAllowed('claude') || !claudeLogged() || this.bossTool() !== 'claude') return
     this.sideSpareStarting = true
     try {
       const id = crypto.randomUUID()
@@ -3621,7 +3677,7 @@ export class Weevils {
   private async runSideTurn(talk: SideTalk, brief: string, id: string, hooks?: ForkHooks) {
     const turns = this.bossTurns
     if (!turns) throw new Error('weevboss runs as one conversation here') // i18n-ignore : never shown
-    if (!claudeLogged()) throw new Error(providerUnavailable('claude'))
+    if (!aiAllowed('claude') || !claudeLogged()) throw new Error(providerUnavailable('claude'))
     const weight = hooks ? turnWeight(hooks.said) : 'full'
     const f = await turns.fork({ id, claude: bossClaude(), memory: this.memory?.digest() ?? '', brief, weight, ledger: this.ledger?.digest() ?? '', live: this.bossLive(Date.now()) })
     const spare = this.sideSpare

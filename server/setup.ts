@@ -23,7 +23,7 @@ import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import type { Message, Tool, Win } from '../shared/api.ts'
-import { preferredTool, providerStatus, providerReady, codexLogged } from './provider.ts'
+import { preferredTool, providerStatus, providerReady, codexLogged, codexRefused } from './provider.ts'
 import type { MachineFacts } from '../shared/infra.ts'
 import { CONTEXT_BLOCK, FIELDS, isSecretName, type Brick, type Device, type KeyAsk } from '../shared/setup.ts'
 import { keySource } from '../shared/key-sources.ts'
@@ -32,6 +32,9 @@ import { BOSS, resetAuthors, authors } from './authors.ts'
 import { CLAUDE_DIR, CODEX_DIR, CONFIG_FILE, DATA_DIR, HOME, HOST, MACHINE, PORT, PUBLIC_URL, USER_NAME, VAULT_KEY_FILE, vaultRemote } from './config.ts'
 import { claudeLoggedIn, claudeLoginSig, claudeRefused, refreshClaudeStatus } from './claude-credentials.ts'
 import { confirmClaude, type Confirmation } from './claude-confirm.ts'
+import { aiAllowed, allowAi, readAiConsent } from './ai-consent.ts'
+import { confirmCodex } from './codex-confirm.ts'
+import { ENGINE_NAME } from '../shared/engines.ts'
 import * as claudeLogin from './claude-login.ts'
 import { fresh as freshLogins, MACHINE_ID, NO_ANSWER, waitingFor, type CodeAnswer, type Here, type LoginAnswer, type Waiting } from './machine-claude.ts'
 import { accounts } from './claude-accounts.ts'
@@ -59,7 +62,7 @@ import { recoveryCode, readKey } from './weevbook/vault.ts'
 import { vaultMain } from './weevbook/vault-cli.ts'
 import { githubRepo } from './weevbook/vault.ts'
 import { VAULT_REPO, withoutVault } from './weevbook/vault-github.ts'
-import { firstTry, isTry, planSteps, stepDone, stepNumber, tryBrief, type Facts, type Plan, type Step } from './onboarding.ts'
+import { firstTry, isTry, planSteps, stepDone, tryBrief, type Facts, type Plan, type Step } from './onboarding.ts'
 import { conversationStats, monthName, sinceChoice, type ConversationStats } from './welcome-pass.ts'
 import J from './i18n/onboarding.ts'
 import { openaiKey } from './transcribe.ts'
@@ -173,7 +176,9 @@ export interface SetupDeps {
   askFirst?: () => boolean
   /** The first real turn of Claude Code with the login it holds (server/claude-confirm.ts); tests replace it. */
   confirmClaude?: () => Promise<Confirmation>
-  /** How long the hello waits for that first turn before saying it is checking (20 s; the tests shorten it). */
+  /** The first real turn of Codex with the login it holds (server/codex-confirm.ts); tests replace it. */
+  confirmCodex?: () => Promise<Confirmation>
+  /** How long « Connect Claude » waits for the first turn on the sign-in found before the next step comes (20 s; the tests shorten it). */
   helloWait?: number
   /** The tests: the conversations counted without the disk. */
   convStats?: () => Promise<ConversationStats>
@@ -201,6 +206,8 @@ interface Persisted {
   claudeLogged?: boolean
   /** A Codex device sign-in shown and not finished yet: confirmed by watch() even after a restart of weevilsd. */
   codexWaiting?: boolean
+  /** Codex answered a first real turn with the login it holds (server/codex-confirm.ts): ChatGPT is really connected. */
+  codexProven?: boolean
   githubLogged?: boolean
   /** Un travail pour weevboss qui attend que Claude Code soit connecté (un VPS branché avant la connexion). */
   pending?: { text: string; brief: string }
@@ -739,7 +746,7 @@ export class Setup {
     this.p = (() => {
       try {
         const raw = JSON.parse(fs.readFileSync(FILE, 'utf8')) as Partial<Persisted>
-        return { log: (raw.log ?? []).filter((m) => !m.id.startsWith('demo-')), marks: raw.marks ?? {}, bossSeenAt: raw.bossSeenAt ?? 0, device: raw.device, welcomed: raw.welcomed, claudeLogged: raw.claudeLogged, codexWaiting: raw.codexWaiting, githubLogged: raw.githubLogged, pending: raw.pending, memorySeen: raw.memorySeen, firstRun: raw.firstRun, joining: raw.joining, hidden: raw.hidden, guestTurns: raw.guestTurns, onboard: raw.onboard, remoteLogins: raw.remoteLogins }
+        return { log: (raw.log ?? []).filter((m) => !m.id.startsWith('demo-')), marks: raw.marks ?? {}, bossSeenAt: raw.bossSeenAt ?? 0, device: raw.device, welcomed: raw.welcomed, claudeLogged: raw.claudeLogged, codexWaiting: raw.codexWaiting, codexProven: raw.codexProven, githubLogged: raw.githubLogged, pending: raw.pending, memorySeen: raw.memorySeen, firstRun: raw.firstRun, joining: raw.joining, hidden: raw.hidden, guestTurns: raw.guestTurns, onboard: raw.onboard, remoteLogins: raw.remoteLogins }
       } catch {
         return { log: [], marks: {}, bossSeenAt: 0 }
       }
@@ -771,8 +778,10 @@ export class Setup {
     return this.ask(tool, device)
   }
 
+  /** What the app shows of each engine: signed in, connected by the person (server/ai-consent.ts) and, in an onboarding
+   *  that asks, proven by a first answer; never a sign-in found. */
   flags() {
-    return { provider: preferredTool(), ready: providerReady(), providers: this.providers(), codex: codexLogged(), claude: claudeLogged(), voice: !!(cartesia() || edgeTts()), dictation: !!openaiKey(), github: ghCache?.v.logged ?? true, welcomed: !!this.p.welcomed, syncing: !!this.p.marks['sync:start'] && !this.p.marks['vault:summary'] }
+    return { provider: preferredTool(), ready: providerReady(), providers: this.providers(), codex: codexLogged() && aiAllowed('codex') && (!this.p.onboard?.consent || !!this.p.codexProven), claude: claudeLogged() && aiAllowed('claude') && (!this.p.onboard?.consent || !!this.p.claudeLogged), voice: !!(cartesia() || edgeTts()), dictation: !!openaiKey(), github: ghCache?.v.logged ?? true, welcomed: !!this.p.welcomed, syncing: !!this.p.marks['sync:start'] && !this.p.marks['vault:summary'] }
   }
 
   /**
@@ -955,37 +964,17 @@ export class Setup {
 
   private async hello(device: Device): Promise<string | undefined> {
     this.p.device = device
-    let s = await this.detect(true)
-    // Claude Code says it is signed in: one real turn first, so the hello never says « connected » on a login Claude
-    // refuses (an old token Claude Code still holds). Refused: the hello carries the sign-in instead. No answer within
-    // 20 s, or no answer either way (2026-12-04, the father's Mac again): never « connected » on Claude Code's word; the
-    // hello says weevils is checking, and the turn still running says « connected » when it answers (claudeCameIn).
-    let checking: Promise<Confirmation> | null = null
-    let proven = false
-    if (s.claude.logged && preferredTool() !== 'codex') {
-      const turn = this.firstTurn()
-      const r = await Promise.race([turn, sleep(this.deps.helloWait ?? 20_000).then(() => null)])
-      if (r?.v === 'refused') {
-        console.log(`[setup] hello: Claude Code holds a login Claude refuses (${r.why})`)
-        claudeRefused()
-        s = await this.detect(true)
-      } else if (r?.v === 'ok') proven = true
-      else {
-        console.log(`[setup] hello: Claude Code says signed in, its first turn gave no answer yet (${r?.why ?? 'still running after 20 s'})`)
-        checking = r ? Promise.resolve(r) : turn
-      }
-    }
-    this.p.claudeLogged = preferredTool() === 'codex' ? s.claude.logged : proven
-    if (proven) this.provenSig = claudeLoginSig()
+    const s = await this.detect(true)
+    // Nothing runs on an AI account before the person connects it on purpose (server/ai-consent.ts): no first turn of
+    // Claude, no sign-in started, never « connected » because credentials were found on the machine. Reported again
+    // 2026-12-05 (a friend's fresh Mac: « Claude ✓ already connected, it just answered me. ChatGPT too ✓ », which felt
+    // like « I already hacked all your AIs »). Root cause: the 2026-12-04 fix made the hello itself run a first turn of
+    // Claude on the sign-in it found, then announce it; the friend never chose anything. Now the hello asks, plainly:
+    // « Connect Claude » or « Connect ChatGPT »; the tap is the consent (connect()), the proof comes after it.
+    this.p.claudeLogged = false
     this.p.githubLogged = s.github.logged
     let mid: string | undefined
     if (!this.deps.hasHistory()) {
-      const ready = providerReady()
-      const tool = providerTool(this.providers())
-      // Claude Code here and signed out: its sign-in link goes in the hello itself (a few seconds at most; later, it
-      // follows on its own: the same sign-in, askClaude below).
-      const link = !ready && tool === 'claude' && s.claude.installed ? await Promise.race([this.startClaudeLogin().catch(() => ''), sleep(8000).then(() => '')]) : ''
-      if (link) this.linkSaid = link
       // The steps of this install (server/onboarding.ts): a phone already signed in, conversations already kept (a vault,
       // a hub) or none at all are not asked. Counted in a few seconds at most; not counted in time, the step counts again.
       const convs = await Promise.race([this.convStats().catch(() => undefined), sleep(4000).then(() => undefined)])
@@ -999,21 +988,51 @@ export class Setup {
         pushable: s.https,
         mobile: device.mobile,
         said: { claude: Date.now() },
+        consent: true,
       }
       this.p.onboard = plan
-      const [first, ...rest] = greeting(s, this.providers(), plan, link, !ready && tool === 'claude' && !!guestDir(), !!checking)
+      const [first, ...rest] = greeting(this.providers(), this.may(preferredTool()) && providerReady())
       mid = this.say(first)
       for (const line of rest) this.say(line)
       this.p.firstRun = { at: Date.now(), turns: 0 }
-      if (!ready && !link) void (tool === 'codex' ? this.askCodex(s) : this.askClaude(s, false, true)).catch((e) => console.log(`[setup] ${short(e)}`))
-      // Claude in, or being checked: the next step at once.
       await this.flowNext()
     }
     this.save()
     this.deps.bump()
-    // The first turn still running (or with no answer either way): « connected » once it answers, never before.
-    if (checking) void this.claudeCameIn(checking).catch((e) => console.log(`[setup] ${short(e)}`))
     return mid
+  }
+
+  /** May weevils use this engine's account now: allowed by the install (ai-consent.ts), and, in an onboarding that asks
+   *  for it (every hello since 2026-12-05), tapped by the person. */
+  private may(tool: Tool): boolean {
+    return aiAllowed(tool) && (!this.p.onboard?.consent || !!readAiConsent().engines[tool])
+  }
+
+  /**
+   * The person tapped « Connect Claude » or « Connect ChatGPT »: that tap is their consent (ai-consent.ts), and the
+   * engine they chose is the one weevboss thinks with. A sign-in already on the machine is used only now; Claude says
+   * « connected » once a first real turn has answered (claudeCameIn), never on Claude Code's word. Signed out: the
+   * engine's own sign-in, in the thread.
+   */
+  private async connect(tool: Tool, device?: Device): Promise<boolean> {
+    allowAi(tool)
+    // The setting itself, not preferredTool() (which already falls back to the only engine connected).
+    if ((process.env.WEEVILS_PROVIDER === 'codex' ? 'codex' : 'claude') !== tool) writeConfig({ WEEVILS_PROVIDER: tool })
+    this.cache = null
+    const s = await this.detect(true)
+    if (tool === 'codex') {
+      if (s.codex.installed && s.codex.logged) this.say(tr(J).connecting(ENGINE_NAME.codex))
+      await Promise.race([this.ask('codex', device), sleep(this.deps.helloWait ?? 20_000)])
+    } else if (s.claude.installed && claudeLogged()) {
+      this.say(tr(J).connecting(ENGINE_NAME.claude))
+      // Usually a few seconds: its answer comes before the next step; a slow one says « connected » by itself later.
+      const proof = this.claudeCameIn().catch((e) => (console.log(`[setup] ${short(e)}`), false))
+      await Promise.race([proof, sleep(this.deps.helloWait ?? 20_000)])
+    } else await this.askClaude(s, true)
+    await this.flowNext()
+    this.save()
+    this.deps.bump()
+    return true
   }
 
   /** The first real turn of Claude Code with the login it holds now (server/claude-confirm.ts). */
@@ -1093,7 +1112,7 @@ export class Setup {
     this.cache = null
     const job = this.p.pending
     // A new install: a real win, then its onboarding goes on (or the request kept meanwhile starts, and ends it).
-    if (this.p.firstRun && !this.p.marks['won:brain']) await this.wonBrain('Claude', !!job)
+    if (this.p.firstRun && !this.p.marks['won:brain']) await this.wonBrain(ENGINE_NAME.claude, !!job)
     else this.say(job ? tr(M).claudeReadyJob : tr(M).claudeReady)
     if (job && providerReady()) {
       this.p.pending = undefined
@@ -1124,6 +1143,12 @@ export class Setup {
 
   /** The subscription's sign-in, by talking: Claude's link (the code is pasted in the chat) or Codex's code. */
   private async askProvider(again = false) {
+    // No AI chosen yet (the onboarding asks for it): the choice again, never a sign-in started or a turn run on an account
+    // found on the machine (server/ai-consent.ts).
+    if (this.p.onboard?.consent && !this.may(preferredTool())) {
+      this.say(tr(J).connectFirst(this.providers().codex))
+      return
+    }
     const s = await this.detect()
     if (preferredTool() === 'codex') return this.askCodex(s, again)
     await this.askClaude(s, again)
@@ -1575,7 +1600,7 @@ export class Setup {
       return
     }
     // A first turn already in flight (the hello's) says « connected » itself when it answers: not awaited here.
-    if (!this.p.claudeLogged && !this.cameIn && claudeLogged() && (await this.claudeCameIn())) changed = true
+    if (!this.p.claudeLogged && !this.cameIn && claudeLogged() && this.may('claude') && (await this.claudeCameIn())) changed = true
     if (this.p.codexWaiting && codexLogged()) {
       changed = true
       await this.codexReady()
@@ -1674,11 +1699,16 @@ export class Setup {
   /** What a step reads of the state now. Quick: the last detection, the devices and notifications as they are. */
   private onboardFacts(s: SetupState | undefined = this.cache?.v): Facts {
     // Claude proven by a first answer (never Claude Code's word alone, 2026-12-04), or Codex signed in.
-    const ready = providerReady() && (preferredTool() === 'codex' || !!this.p.claudeLogged)
+    // Never before the person's tap (may): a sign-in found on the machine is not a choice.
+    const chosen = this.may(preferredTool())
+    const proven = preferredTool() === 'codex' ? !this.p.onboard?.consent || (!!this.p.codexProven && !this.proving) : !!this.p.claudeLogged
+    const ready = chosen && providerReady() && proven
     return {
       ready,
       // Claude Code says it holds a sign-in that is being checked: the steps go on, « connected » comes once it answers.
-      checking: !ready && preferredTool() !== 'codex' && claudeLogged(),
+      // Not while its first turn is still running (usually seconds): the next step comes after « connected », never
+      // between « Connecting Claude… » and it.
+      checking: chosen && !ready && preferredTool() !== 'codex' && claudeLogged() && !this.cameIn,
       devices: this.deps.devices(),
       push: this.deps.push(),
       kept: !!this.consented(),
@@ -1713,7 +1743,7 @@ export class Setup {
       }
       if (step === 'phone' && !o.mobile && !o.said['phone:in'] && !this.p.marks['skip:phone'] && this.deps.devices() > o.devices0) {
         o.said['phone:in'] = Date.now()
-        this.say(j.phoneIn('', !!o.pushable))
+        this.say(j.phoneIn(!!o.pushable))
       }
       if (step === 'convs' && !o.said['github'] && this.consented() && !this.githubIn(s)) {
         o.said['github'] = Date.now()
@@ -1731,8 +1761,6 @@ export class Setup {
    *  with nothing to ask any more (conversations kept meanwhile, or none) is done at once and says nothing (null). */
   private async stepLine(step: Step, o: Plan): Promise<string | null> {
     const j = tr(J)
-    const { n, of } = stepNumber(o, step)
-    const label = j.label(n, of)
     switch (step) {
       case 'claude':
         return null
@@ -1740,16 +1768,16 @@ export class Setup {
         // The phone signed in already (before this step came): it says so, with its notifications' tap.
         if (!o.mobile && this.deps.devices() > o.devices0) {
           o.said['phone:in'] = Date.now()
-          return j.phoneIn(label, !!o.pushable)
+          return j.phoneIn(!!o.pushable)
         }
-        if (!o.mobile) return j.phoneScan(label, (this.cache?.v ?? (await this.detect().catch(() => undefined)))?.reach === 'local')
+        if (!o.mobile) return j.phoneScan((this.cache?.v ?? (await this.detect().catch(() => undefined)))?.reach === 'local')
         const d = this.p.device
-        return j.pushStep(label, d?.os === 'ios' && !d.standalone)
+        return j.pushStep(d?.os === 'ios' && !d.standalone)
       }
       case 'convs': {
         // Nothing is copied before this answer (consent.ts).
         const st = this.consented() ? null : await this.convStats().catch(() => null)
-        if (st?.total) return j.convsChoose(label, st.total, monthLabel(sinceChoice()), st.sinceCount)
+        if (st?.total) return j.convsChoose(st.total, monthLabel(sinceChoice()), st.sinceCount)
         this.p.marks['convs:done'] = Date.now()
         return null
       }
@@ -1768,7 +1796,7 @@ export class Setup {
       const [s, st] = await Promise.all([this.cache?.v ?? this.detect().catch(() => undefined), this.convStats().catch(() => null)])
       const id = firstTry({ projects: s?.projects ?? 0, convs: st?.total ?? 0 })
       this.sayWin(j.endReady(j[`tryLabel_${id}`], id), { id: 'step:onboard', kind: 'step' })
-    } else this.say(j.endWait(preferredTool() === 'codex' ? 'ChatGPT' : 'Claude'))
+    } else this.say(j.endWait(ENGINE_NAME[preferredTool()]))
     this.save()
     this.deps.bump()
   }
@@ -1890,7 +1918,7 @@ export class Setup {
     const j = tr(J)
     if (this.consented()) return void this.say(j.convsKeptNow)
     const st = await this.convStats().catch(() => null)
-    this.say(j.convsChoose('', st?.total ?? 0, monthLabel(sinceChoice()), st?.sinceCount ?? 0))
+    this.say(j.convsChoose(st?.total ?? 0, monthLabel(sinceChoice()), st?.sinceCount ?? 0))
   }
 
   /** A new install, once its agents can act: they work on their own (the default), and a link in the sentence makes
@@ -1928,6 +1956,9 @@ export class Setup {
     switch (action) {
       // Sign Claude in again here (« Claude doesn't answer yet »): a new link, whatever Claude Code says it holds.
       case 'claude':
+        // The onboarding's « Connect Claude »: the person's first choice of it (connect()).
+        if (this.p.onboard?.consent && !readAiConsent().engines.claude) return this.connect('claude', device)
+        allowAi('claude')
         await this.askClaude(await this.detect(true), true)
         this.save()
         this.deps.bump()
@@ -1941,7 +1972,10 @@ export class Setup {
         await this.npmLogin()
         return true
       case 'codex':
-        // ChatGPT rather than Claude, from the hello: weevboss thinks with Codex from now on, its code follows here.
+        // The onboarding's « Connect ChatGPT »: the person's first choice of it (connect()).
+        if (this.p.onboard?.consent && !readAiConsent().engines.codex) return this.connect('codex', device)
+        allowAi('codex')
+        // ChatGPT rather than Claude: weevboss thinks with Codex from now on, its code follows here.
         try {
           await this.chooseProvider('codex', device)
         } catch (e) {
@@ -2281,15 +2315,46 @@ export class Setup {
   private async codexReady() {
     this.p.codexWaiting = false
     this.save()
+    // A saved login is not an answer (2026-12-05: « ChatGPT is connected », then weevboss on Codex's sign-in screen):
+    // in an onboarding that asks, ChatGPT is said connected once a first real turn answered.
+    if (this.p.onboard?.consent && !this.p.codexProven && !(await this.proveCodex())) return
     const primary = preferredTool() === 'codex'
     const job = this.p.pending
-    if (primary && this.p.firstRun && !this.p.marks['won:brain']) await this.wonBrain('Codex', !!job)
+    if (primary && this.p.firstRun && !this.p.marks['won:brain']) await this.wonBrain(ENGINE_NAME.codex, !!job)
     else this.say(primary ? tr(M).codexPrimaryReady : tr(M).codexReady)
     if (primary && providerReady() && job) {
       this.p.pending = undefined
       this.save()
       await this.pass(job.text, job.brief).catch((e) => console.log(`[setup] ${short(e)}`))
     }
+  }
+
+  /** One first turn of Codex at a time (a tap, the watch and a finished device sign-in may come together). */
+  private proving: Promise<boolean> | null = null
+  private proveCodex(): Promise<boolean> {
+    return (this.proving ??= this.proveCodexOnce().finally(() => (this.proving = null)))
+  }
+
+  /** Asks Codex one word: answered, ChatGPT is connected; refused, said plainly and its sign-in comes (a device code);
+   *  no answer either way, said plainly with a way to try again or pick Claude. Never silence, never « connected ». */
+  private async proveCodexOnce(): Promise<boolean> {
+    const j = tr(J)
+    const r = await (this.deps.confirmCodex ?? confirmCodex)()
+    if (r.v === 'ok') {
+      this.p.codexProven = true
+      this.save()
+      return true
+    }
+    console.log(`[setup] Codex: its first turn ${r.v === 'refused' ? 'was refused' : 'gave no answer'} (${r.why})`)
+    if (r.v === 'refused') {
+      codexRefused()
+      this.cache = null
+      this.say(j.codexRefused)
+      await this.askCodex(await this.detect(true), true)
+    } else this.say(j.codexSilent)
+    this.save()
+    this.deps.bump()
+    return false
   }
 
   /** Claude Code pas encore connecté : weevboss ne peut pas réfléchir, mais il sait déjà répondre aux questions de
@@ -2794,30 +2859,13 @@ export function otherClaudes(machines: { id: string; name: string; online?: bool
 export const providerTool = (providers: { claude: boolean; codex: boolean }): 'claude' | 'codex' =>
   preferredTool() === 'codex' || (!providers.claude && providers.codex) ? 'codex' : 'claude'
 
-/** weevboss's hello on first launch (docs/onboarding.md), two messages: the welcome in a few words (what weevils is,
- * how many quick steps), then step 1, the subscription: already connected (proven by a first answer), being checked
- * (Claude Code's word, never « connected » on it), or its sign-in: Claude's link (the code is pasted in the chat), or
- * the link coming, or Claude Code being installed first; ChatGPT through Codex as the other pick when this machine can
- * run it, a Claude plan for those who have none, and « skip ». With a lent sign-in, questions are welcome meanwhile.
- * Pure (tested). */
-export function greeting(s: SetupState, providers: { claude: boolean; codex: boolean }, plan: Pick<Plan, 'steps'>, link = '', guest = false, checking = false): string[] {
+/** weevboss's hello on first launch (docs/onboarding.md): the welcome in a few words, then, unless an engine the person
+ * chose already works, one plain line to connect their AI, Claude or ChatGPT (when this machine can run Codex), each a
+ * link they tap on purpose, and « skip ». Never « connected » here: nothing was chosen yet (server/ai-consent.ts), and no
+ * step counter. Pure (tested). */
+export function greeting(providers: { claude: boolean; codex: boolean }, ready = false): string[] {
   const j = tr(J)
-  const ready = providerReady()
-  const codex = (ready ? preferredTool() : providerTool(providers)) === 'codex'
-  const { n, of } = stepNumber(plan, 'claude')
-  const label = j.label(n, of)
-  const step1 = ready
-    ? checking && !codex
-      ? j.claudeChecking(label)
-      : j.claudeDone(label, codex ? 'ChatGPT' : 'Claude', !codex, !codex && s.codex.logged ? 'ChatGPT' : '')
-    : codex
-      ? j.codexSoon(label)
-      : link
-        ? j.claudeLink(label, link, providers.codex, guest)
-        : s.claude.installed
-          ? j.claudeSoon(label)
-          : j.claudeInstall(label, tr(M).mine(s.machine))
-  return [j.hello(USER_NAME, plan.steps.length), step1]
+  return ready ? [j.hello(USER_NAME)] : [j.hello(USER_NAME), j.connect(providers.codex)]
 }
 
 /** What weevboss is told in its first days (every turn: they do not remember): what weevils detected, so it asks none

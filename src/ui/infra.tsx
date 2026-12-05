@@ -16,6 +16,7 @@ import { Shell } from './shell'
 import { askSetup } from './setup'
 import { AwayLine } from './away'
 import './infra.css'
+import { ENGINE_NAME } from '../../shared/engines.ts'
 
 const quotaLevel = (p: number): Level => (p >= 90 ? 'crit' : p >= 75 ? 'warn' : 'ok')
 
@@ -366,7 +367,7 @@ export function UsageLine() {
         {name} {p}%
       </span>
     )
-  const parts = [fig('Claude', cw), fig('Codex', xw)].filter(Boolean)
+  const parts = [fig(ENGINE_NAME.claude, cw), fig(ENGINE_NAME.codex, xw)].filter(Boolean)
   return (
     <Line ch="%" className="usage-line" value={u ? parts.flatMap((x, i) => (i ? [' · ', x] : [x])) : '…'} onClick={() => push({ kind: 'usage' })}>
       {t.usageTitle}
@@ -420,9 +421,9 @@ export function UsagePage() {
   return (
     <Shell slot="agent" kicker="weevils" title={t.usageTitle}>
       <div className="ipage">
-        <Quota name="Claude" q={u?.claude} />
+        <Quota name={ENGINE_NAME.claude} q={u?.claude} />
         <Pace />
-        <Quota name="Codex" q={u?.codex} />
+        <Quota name={ENGINE_NAME.codex} q={u?.codex} />
         {snap.relay && !snap.config?.threads && (
           <Line value={rt[`mode_${snap.relay.mode}`]} onClick={() => push({ kind: 'relay' })}>
             {rt.pref}

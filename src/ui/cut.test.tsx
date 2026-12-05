@@ -161,12 +161,15 @@ describe('session coupée en plein travail', () => {
     expect(text(host.querySelector('.alert-pill'))).toBe('1 en pause')
   })
 
-  it('fil de la session : la bande « En pause, on reprend ? » aux couleurs calmes du thème, avec la raison utile, « reprendre » sur place et « laisser »', async () => {
+  it('fil de la session : une phrase calme, jamais une question ni un bouton, la raison utile, « reprends-la » en lien dans la phrase et « laisser »', async () => {
     render(<PageView page={{ kind: 'session', id: 's1' }} />, [session({ interrupted: { at: NOW - MIN, reason: 'quota', detail: 'Claude usage limit reached' } })])
     await flush() // les bandes d'état arrivent avec le fil (ici : détail absent)
     const band = host.querySelector('.cut-band')!
-    expect(text(band.querySelector('.who'))).toBe('En pause, on reprend ? · la limite d’usage est atteinte pour l’instant')
-    expect(text(band.querySelector('.who'))).not.toContain('—')
+    expect(text(band.querySelector('.cut-line'))).toBe('En pause : la limite d’usage est atteinte pour l’instant. Son travail est gardé : reprends-la quand tu veux.')
+    expect(text(band.querySelector('.cut-line'))).not.toContain('—')
+    // 2026-12-05, « never feel blocked »: no « on reprend ? » question, the way on is a coloured link in the sentence.
+    expect(text(band)).not.toContain('?')
+    expect(band.querySelector('.cut-line .resume')?.classList.contains('living')).toBe(true)
     // The tool's raw error stays one tap away, folded.
     expect(band.querySelector('details.cut-detail')?.hasAttribute('open')).toBe(false)
     expect(text(band.querySelector('.text'))).toBe('Claude usage limit reached')
@@ -177,7 +180,7 @@ describe('session coupée en plein travail', () => {
     expect(host.querySelector('.cut-band')).toBeNull()
     render(<PageView page={{ kind: 'session', id: 's1' }} />, [session({ noticeId: 'another-cut' })])
     await flush()
-    await act(async () => host.querySelector<HTMLButtonElement>('.cut-band .cut-actions .link')!.click())
+    await act(async () => host.querySelector<HTMLButtonElement>('.cut-band .cut-actions .dismiss')!.click())
     await flush()
     expect(calls.dismiss).toEqual(['s1'])
     expect(host.querySelector('.cut-band')).toBeNull()
@@ -185,15 +188,16 @@ describe('session coupée en plein travail', () => {
 })
 
 describe('compte déconnecté', () => {
-  it('« me reconnecter » lance la connexion dans le fil de weevboss, sans changer d’outil ; « reprendre » reste pour après', async () => {
+  it('« Reconnecte ChatGPT » lance la connexion dans le fil de weevboss, sans changer d’outil ; « reprends-la » reste pour après', async () => {
     calls.setup.length = 0
     const out = session({ tool: 'codex', interrupted: { at: NOW - MIN, reason: 'auth', detail: 'Codex needs to be signed in again' } })
     render(<PageView page={{ kind: 'session', id: 's1' }} />, [out])
     await flush()
     const band = host.querySelector('.cut-band')!
-    expect(text(band.querySelector('.who'))).toBe('En pause, on reprend ? · il faut se reconnecter')
+    expect(text(band.querySelector('.cut-line'))).toBe('En pause : il faut se reconnecter. Reconnecte ChatGPT, puis reprends-la.')
     const sign = band.querySelector<HTMLButtonElement>('.sign-in')!
-    expect(text(sign)).toBe('me reconnecter')
+    expect(text(sign)).toBe('Reconnecte ChatGPT')
+    expect(sign.classList.contains('living')).toBe(true)
     expect(band.querySelector('.resume:not(.sign-in)')).not.toBeNull()
     await act(async () => sign.click())
     await flush()

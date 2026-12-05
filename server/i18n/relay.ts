@@ -3,6 +3,11 @@
 import AgentMessages from './agent-messages.ts'
 import MachineProse from './machine-prose.ts'
 import { defineMessages } from '../i18n.ts'
+import { ENGINE_NAME } from '../../shared/engines.ts'
+
+// What the person reads (notifications of mode « ask », plan cards) names the engine as they know it: ChatGPT, never
+// « Codex relay » (shared/engines.ts). What an agent reads (plans, briefs, hidden blocks) keeps the tools' own names.
+const GPT = ENGINE_NAME.codex
 
 type Win = 'session' | 'week' | undefined
 
@@ -17,19 +22,13 @@ export default defineMessages({
     until: (when: string) => ` jusqu'à ${when}`,
     /** Ahead of the limit: plans are ready. */
     warnTitle: 'Claude approche de sa limite',
-    warn: (percent: number, w: Win) => `t'es à ${percent} % de ${w === 'week' ? 'ta semaine' : 'ta fenêtre 5 h'}, je garde Codex au chaud`,
-    warnNoCodex: (percent: number, w: Win) => `t'es à ${percent} % de ${w === 'week' ? 'ta semaine' : 'ta fenêtre 5 h'}, mais Codex ne répond pas : pas de relais prêt`,
+    warn: (percent: number, w: Win) => `t'es à ${percent} % de ${w === 'week' ? 'ta semaine' : 'ta fenêtre 5 h'}, je garde ${GPT} au chaud`,
+    warnNoCodex: (percent: number, w: Win) => `t'es à ${percent} % de ${w === 'week' ? 'ta semaine' : 'ta fenêtre 5 h'}, mais ${GPT} ne répond pas : rien de prêt pour prendre la suite`,
     limitTitle: 'limite Claude atteinte',
     nearTitle: (percent: number, w: Win) => `Claude à ${percent} % de ${w === 'week' ? 'sa semaine' : 'sa fenêtre 5 h'}`,
     downTitle: 'Claude ne répond plus',
-    takesOver: (until: string) => `Codex prend le relais${until}`,
-    plansToCome: (until: string) => `Codex prépare les plans de reprise${until}`,
-    /** The thread of weevboss: one sentence. */
-    said: (title: string, body: string) => `${title[0].toUpperCase()}${title.slice(1)}, ${body}.`,
+    plansToCome: (until: string) => `${GPT} prépare la suite${until}`,
     plansTitle: (n: number) => (n > 1 ? `${n} plans de reprise à valider` : 'un plan de reprise à valider'),
-    plansSaid: (titles: string[]) =>
-      `${titles.length > 1 ? `${titles.length} plans de reprise Codex sont prêts` : 'Un plan de reprise Codex est prêt'} : ${titles.map((x) => `« ${x} »`).join(', ')}. Rien n'est touché tant que tu n'as pas validé.`,
-    backSaid: 'Claude est de retour : je reprends sur Claude.',
     /** Sent to a working Claude session when the switch threshold is reached. */
     stop: (until: string) =>
       `Claude arrive à sa limite d'usage${until}. Finis seulement l'étape en cours, n'en commence pas d'autre, laisse le dossier dans un état cohérent sans interrompre les jobs existants, puis écris en cinq lignes au plus où tu en es : fait, en cours, reste à faire, identifiants des jobs et conditions de surveillance/arrêt. Arrête ton tour ensuite : Codex prend le relais avec ton compte rendu.`,
@@ -76,9 +75,9 @@ export default defineMessages({
     bossWhy_limit: "limite d'usage atteinte",
     bossWhy_near: "limite d'usage presque atteinte",
     bossWhy_down: "l'API ne répond plus",
-    noCodex: "Codex n'est pas installé ou pas connecté sur cette machine",
+    noCodex: `${GPT} n'est pas connecté sur cette machine`,
     noPlan: 'aucun plan de reprise pour cette session',
-    planFailed: "Codex n'a pas pu écrire le plan",
+    planFailed: `${GPT} n'a pas pu écrire le plan`,
     noJail: 'pas de prison bwrap sur cette machine : la tâche attend Claude',
   },
   en: {
@@ -89,18 +88,13 @@ export default defineMessages({
     dayClock: (day: string, clock: string) => `${day} ${clock}`,
     until: (when: string) => ` until ${when}`,
     warnTitle: 'Claude is close to its limit',
-    warn: (percent: number, w: Win) => `you're at ${percent}% of ${w === 'week' ? 'your week' : 'your 5-hour window'}, I'm keeping Codex warm`,
-    warnNoCodex: (percent: number, w: Win) => `you're at ${percent}% of ${w === 'week' ? 'your week' : 'your 5-hour window'}, but Codex does not answer: no relay ready`,
+    warn: (percent: number, w: Win) => `you're at ${percent}% of ${w === 'week' ? 'your week' : 'your 5-hour window'}, I'm keeping ${GPT} warm`,
+    warnNoCodex: (percent: number, w: Win) => `you're at ${percent}% of ${w === 'week' ? 'your week' : 'your 5-hour window'}, but ${GPT} does not answer: nothing ready to carry on`,
     limitTitle: 'Claude limit reached',
     nearTitle: (percent: number, w: Win) => `Claude at ${percent}% of its ${w === 'week' ? 'week' : '5-hour window'}`,
     downTitle: 'Claude stopped answering',
-    takesOver: (until: string) => `Codex takes over${until}`,
-    plansToCome: (until: string) => `Codex is preparing the takeover plans${until}`,
-    said: (title: string, body: string) => `${title[0].toUpperCase()}${title.slice(1)}, ${body}.`,
+    plansToCome: (until: string) => `${GPT} is preparing what comes next${until}`,
     plansTitle: (n: number) => (n > 1 ? `${n} takeover plans to approve` : 'a takeover plan to approve'),
-    plansSaid: (titles: string[]) =>
-      `${titles.length > 1 ? `${titles.length} Codex takeover plans are ready` : 'A Codex takeover plan is ready'}: ${titles.map((x) => `“${x}”`).join(', ')}. Nothing is touched until you approve.`,
-    backSaid: 'Claude is back: I carry on with Claude.',
     stop: (until: string) =>
       `Claude is about to hit its usage limit${until}. Finish only the step you are on, start no other, leave the folder in a consistent state without interrupting existing jobs, then write in five lines at most where you stand: done, in progress, left to do, job IDs and monitoring/shutdown conditions. Then end your turn: Codex takes over with your report.`,
     back: (cwd: string) =>
@@ -141,9 +135,9 @@ export default defineMessages({
     bossWhy_limit: 'usage limit reached',
     bossWhy_near: 'usage limit almost reached',
     bossWhy_down: 'the API no longer answers',
-    noCodex: 'Codex is not installed or not signed in on this machine',
+    noCodex: `${GPT} is not connected on this machine`,
     noPlan: 'no takeover plan for this session',
-    planFailed: 'Codex could not write the plan',
+    planFailed: `${GPT} could not write the plan`,
     noJail: 'no bwrap jail on this machine: the task waits for Claude',
   },
 })

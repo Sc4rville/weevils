@@ -11,14 +11,16 @@ starts from the real state and is said by weevils itself, with no model. Code: `
 ## The steps
 
 1. **Welcome** (`Setup.welcome`, `greeting`): weevboss in one sentence (their AI agents work for them on their
-   machines, even while they sleep) and how many quick steps there are.
-2. **Claude** (step 1, always). Signed out: Claude's sign-in link, the code it shows pasted in the chat; on the line
-   under it, ChatGPT instead (Codex), a Claude plan for those who have none, and « skip ». Claude Code says signed in:
-   « already connected » only once a first real turn answered with that login (`server/claude-confirm.ts`); until then
-   the line says weevils is checking, the next steps go on, and « connected » comes by itself when Claude answers. Never
-   on Claude Code's word alone, not after a 20-s wait, not after three turns without an answer (then it says so, with a
-   link to sign in again). Codex signed in too: « ChatGPT too ✓ ». Signed in during the onboarding: a win (confetti,
-   once), then the next step at once.
+   machines, even while they sleep), and « about a minute ». No step counter, anywhere.
+2. **Connect your AI** (always, see « Consent » below): one plain line, « Connect Claude » · « Connect ChatGPT » (when
+   this machine can run Codex) · « skip », each a link the person taps on purpose. Before that tap nothing runs on any
+   AI account: no first turn, no sign-in started, no token read, never « connected ». A message typed meanwhile gets one
+   line back: an AI is needed first, with the same two links. The tap (`Setup.connect`) records the choice
+   (`server/ai-consent.ts`) and makes that engine weevboss's. A sign-in already on the machine is used only then:
+   « Connecting Claude… », and « Claude is connected ✓ » once a first real turn answered with it
+   (`server/claude-confirm.ts`; never on Claude Code's word, not after three turns without an answer: then it says so,
+   with a link to sign in again). Signed out: the engine's own sign-in (Claude's link and its code pasted in the chat,
+   or ChatGPT's device code). Connected: a win (confetti, once), then the next step at once.
 3. **The phone.** From a computer: one code to scan (`[[setup:phone]]`), weevils opens on the phone already signed in.
    One more device signed in since the hello is the phone: « weevils is on your phone ✓ », and in the same step the
    one tap for notifications (`[[setup:push]]`, from the app on the Home Screen on an iPhone). The step is behind the
@@ -52,7 +54,15 @@ Decided at the hello, from the real state, so an existing install never redoes w
 - conversations already kept (a vault or a hub set up before: `consent.ts`, `by: vault | hub`), or none at all;
 - an install that already talked to weevboss, or was welcomed before, gets no onboarding at all.
 
-The steps are numbered from what is left (« Step 2 of 2 »), with no number when a single step remains.
+## Consent
+
+Reported 2026-12-05 by a newcomer on a fresh Mac where Claude Code and Codex were both signed in: the very first
+message said « Claude ✓ already connected, it just answered me. ChatGPT too ✓ » (« like I already hacked all your
+AIs »). Root cause: the 2026-12-04 fix (« connected » only after a real answer) made the hello itself run a first turn of
+Claude on the sign-in it found, then announce it; nobody had chosen anything. The rule now: credentials found on the
+machine are a fact, never a choice. `server/ai-consent.ts` keeps which engines the person tapped; `providerReady()`
+(`server/provider.ts`) is false for an engine they did not, so weevboss never thinks with it; the hello asks. An install
+from before the rule (`installedAt()` 0) keeps the engines it had.
 
 ## Afterwards: nothing by itself
 

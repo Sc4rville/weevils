@@ -6,6 +6,8 @@ export default defineMessages({
     offline: 'machine injoignable, nouvelle tentative…',
     connecting: 'connexion à ta machine…',
     failed: (_status: number) => 'pas passé, réessaie',
+    /** The machine didn't answer at all (no network, weevils restarting): said plainly, never the browser's words. */
+    unreachable: 'ta machine ne répond pas pour l’instant, réessaie dans quelques secondes',
     uploadInterrupted: 'envoi interrompu',
     pushUnavailable: 'notifications indisponibles sur ta machine',
     pushDenied: 'autorisation refusée (réglages de l’iPhone → weevils → notifications)',
@@ -16,6 +18,7 @@ export default defineMessages({
     offline: 'can’t reach your machine, retrying…',
     connecting: 'connecting to your machine…',
     failed: (_status: number) => 'that didn’t go through, try again',
+    unreachable: 'your machine isn’t answering right now, try again in a few seconds',
     uploadInterrupted: 'upload interrupted',
     pushUnavailable: 'notifications aren’t available on your machine',
     pushDenied: 'permission denied (iPhone Settings → weevils → Notifications)',

@@ -11,6 +11,7 @@ import { askSetup } from './setup'
 import { flash, toTop, when } from './follow'
 import { setTop } from './foryou-top'
 import { CHECK_MS, EMPTY_RETRY_MS, SHOW_MS, markShown, parseState, pick, ready, type TipsState } from './tips-schedule'
+import { failureWords } from '../plain-failure'
 import './tips.css'
 
 // Floating tips and action cards: when you sit idle on the feed, now and then one small card slides in from a random
@@ -96,7 +97,7 @@ const introActive = () => read('weevils-onboarded') !== '1'
 const getJson = async <T,>(method: string, url: string, body?: unknown): Promise<T> => {
   const res = await fetch(url, { method, credentials: 'same-origin', headers: { ...localeHeaders(), ...(body ? { 'content-type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined })
   const data = (await res.json().catch(() => ({}))) as T & { error?: string }
-  if (!res.ok) throw new Error(data.error ?? res.statusText)
+  if (!res.ok) throw new Error(failureWords(data, res.status))
   return data
 }
 

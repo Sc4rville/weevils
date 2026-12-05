@@ -12,9 +12,11 @@ import { Line, Prose, enterSends } from './bits'
 import { Shell } from './shell'
 import { threadsOn } from './threads-on'
 
-// Codex relay while Claude is at its usage limit (server/relay.ts): the alert band of the feed, the grouped view of the
-// takeover plans (approve, adjust or wait for Claude, one by one or all at once), the plan inside a session's page and
-// under weevboss' thread, the setting.
+// When Claude is at its usage limit, ChatGPT carries the sessions on (server/relay.ts). Mode « auto » (a fresh install's)
+// shows nothing at all. Mode « ask »: one calm band while plans wait for a yes, the grouped view of the plans (approve,
+// adjust or wait for Claude, one by one or all at once), the plan inside a session's page, the setting. Never in
+// weevboss's thread, never « weevboss answers through Codex » nor a limit banner (reported 2026-12-05): weevboss
+// switches engines silently.
 
 const MODES: RelayMode[] = ['ask', 'auto', 'never']
 const SWITCHES = [90, 95, 97, 99]
@@ -29,35 +31,30 @@ function useClock() {
   }
 }
 
-/** One line saying where Claude stands: « limite Claude atteinte · jusqu'à 18 h · weevboss répond par Codex ». */
+/** One line saying where Claude stands, on the setting's page only: « limite Claude atteinte · jusqu'à 18 h ». */
 function useStatus() {
   const { snap, now } = useApp()
   const t = useT(M)
   const clock = useClock()
   const r = snap.relay
   if (!r?.limit) return null
-  return [t.limit(r.limit.kind, r.limit.percent), r.limit.until ? t.until(clock(r.limit.until, now)) : '', r.boss ? t.boss : ''].filter(Boolean).join(' · ')
+  return [t.limit(r.limit.kind, r.limit.percent), r.limit.until ? t.until(clock(r.limit.until, now)) : ''].filter(Boolean).join(' · ')
 }
 
-const open = (plans: RelayPlan[]) => plans.filter((p) => !p.resolved && (p.state === 'ready' || p.state === 'failed' || p.state === 'preparing'))
-
-/** In the feed, above the projects: shown only while Claude is unavailable or plans wait for a decision. */
+/** In the feed, above the projects: only in mode « ask », only while plans wait for the person's yes. */
 export function RelayBand() {
   useNotices()
   const { snap, push } = useApp()
   const t = useT(M)
-  const status = useStatus()
   const r = snap.relay
   if (!r || r.mode !== 'ask' || threadsOn(snap)) return null
   const todo = r.plans.filter((p) => !p.resolved && !isNoticeDismissed(relayPlanNoticeKey(p)) && (p.state === 'ready' || p.state === 'failed')).length
-  const coming = r.plans.filter((p) => !p.resolved && p.state === 'preparing').length
-  if (!status && !todo && !coming) return null
+  if (!todo) return null
   return (
-    <Notice eventId={noticeKey("relay", r.limit?.since, r.limit?.window, quotaReset(r.limit?.until ?? 0), r.limit ? null : r.plans.map((p) => [p.sessionId, p.at]))} className="band relay-band" aria-label={t.title}>
+    <Notice eventId={noticeKey("relay", r.limit?.since, r.limit?.window, quotaReset(r.limit?.until ?? 0), r.limit ? null : r.plans.map((p) => [p.sessionId, p.at]))} className="band relay-band" aria-label={t.toApprove(todo)}>
       <button className="relay-band-row" onClick={() => push({ kind: 'relay' })}>
         <span className="in">
-          <span aria-hidden>⇄</span>
-          <span className="relay-band-text">{[status, todo ? t.toApprove(todo) : '', coming ? t.preparing(coming) : ''].filter(Boolean).join(' · ')}</span>
+          <span className="relay-band-text">{t.toApprove(todo)}</span>
           <span aria-hidden>→</span>
         </span>
       </button>
@@ -158,22 +155,6 @@ export function PlanCard({ plan, bare, onError }: { plan: RelayPlan; bare?: bool
         )}
       </div>
     </Notice>
-  )
-}
-
-/** The plans that wait for a decision, under weevboss' thread. */
-export function ThreadPlans() {
-  useNotices()
-  const { snap } = useApp()
-  const list = open(snap.relay?.plans ?? []).filter((p) => !isNoticeDismissed(relayPlanNoticeKey(p)))
-  if (snap.relay?.mode !== 'ask' || !list.length || threadsOn(snap)) return null
-  return (
-    <div className="relay-thread">
-      <AllActions plans={list} />
-      {list.map((p) => (
-        <PlanCard key={p.sessionId} plan={p} />
-      ))}
-    </div>
   )
 }
 

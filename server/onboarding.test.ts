@@ -2,7 +2,7 @@
 // person, its numbering, the example its last line offers. Pure. The flow itself, said in weevboss's thread, is in
 // setup-welcome.test.ts (« the onboarding »).
 import { describe, expect, it } from 'vitest'
-import { firstTry, isTry, planSteps, stepDone, stepNumber, tryBrief, type Facts } from './onboarding.ts'
+import { firstTry, isTry, planSteps, stepDone, tryBrief, type Facts } from './onboarding.ts'
 
 const hello = { mobile: false, devices: 1, push: 0, pushable: true, kept: false, convs: 340 }
 const facts = (o: Partial<Facts> = {}): Facts => ({ ready: true, checking: false, devices: 1, push: 0, kept: false, github: false, marks: {}, ...o })
@@ -25,9 +25,14 @@ describe('the steps of an install', () => {
     expect(planSteps({ ...hello, mobile: true, pushable: false })).toEqual(['claude', 'convs'])
   })
 
-  it('numbered while there is more than one step', () => {
-    expect(stepNumber({ steps: ['claude', 'phone', 'convs'] }, 'convs')).toEqual({ n: 3, of: 3 })
-    expect(stepNumber({ steps: ['claude', 'convs'] }, 'convs')).toEqual({ n: 2, of: 2 })
+  // « Step 2 of 3 » felt like a jerky wizard (reported 2026-12-05): no line of the onboarding counts steps.
+  it('never a step counter in any line, in either language', async () => {
+    const { default: J } = await import('./i18n/onboarding.ts')
+    for (const l of ['fr', 'en'] as const) {
+      const j = J[l]
+      const lines = [j.hello('Alex'), j.connect(true), j.connectFirst(true), j.connecting('Claude'), j.claudeSoon(), j.codexSoon(), j.claudeInstall('x'), j.claudeLink('https://claude.com/x', true, true), j.phoneScan(true), j.phoneIn(true), j.pushStep(false), j.convsChoose(340, 'May', 120)]
+      for (const t of lines) expect(t, t).not.toMatch(/step \d|\d+ of \d+|étape \d|\d+ sur \d+|quick steps|étapes rapides/i)
+    }
   })
 })
 

@@ -19,6 +19,7 @@ import type { AgentMode, AutoDetail, AutoRunDetail, ConversationDetail, ExplainR
 import type { LedgerView } from '../shared/ledger.ts'
 import type { AgentKeyCreated, AgentKeysList } from '../shared/agent-keys.ts'
 import { forgetThreads } from './ui/thread-keep'
+import { failureWords, reach } from './plain-failure'
 
 export class ApiError extends Error {
   status: number
@@ -31,7 +32,7 @@ export class ApiError extends Error {
 let onUnauthorized: (() => void) | null = null
 
 async function call<T>(method: string, url: string, body?: unknown, messageId?: string, signal?: AbortSignal, locale: Lang = getLang(), expectedStatus?: number): Promise<T> {
-  const res = await fetch(url, {
+  const res = await reach(url, {
     method,
     headers: { ...localeHeaders(locale), ...automatedHeaders(), ...(body !== undefined ? { 'content-type': 'application/json' } : {}), ...(messageId ? { 'Idempotency-Key': messageId } : {}) },
     signal,
@@ -41,7 +42,7 @@ async function call<T>(method: string, url: string, body?: unknown, messageId?: 
   const data = await res.json().catch(() => ({}))
   if (!res.ok) {
     if (res.status === 401 && !url.endsWith('/login')) onUnauthorized?.()
-    throw new ApiError(res.status, (data as { error?: string }).error ?? res.statusText)
+    throw new ApiError(res.status, failureWords(data, res.status))
   }
   if (expectedStatus !== undefined && res.status !== expectedStatus) throw new Error(tr(OM).unconfirmed)
   return data as T
@@ -145,6 +146,7 @@ export const api = {
   newRepo: (name: string, description: string) => call<{ name: string }>('POST', '/api/github/repos', { name, description }),
   devil: (text: string) => call<{ id: string }>('POST', '/api/devil', { text }),
   setupWelcome: (device: Device) => call<{ ok: true; mid?: string }>('POST', '/api/setup/welcome', { device }),
+  /** weevboss on the other connected engine (its label's « use … » link, src/ui/engine-label.tsx). */
   setupProvider: (tool: 'claude' | 'codex', device: Device) => call<AskResult>('POST', '/api/setup/provider', { tool, device }),
   /** again: sign in once more (a session found its agent signed out), even when a login is on file. */
   setupAsk: (brick: Brick, device: Device, again = false) => call<AskResult>('POST', '/api/setup/ask', again ? { brick, device, again } : { brick, device }),
@@ -260,6 +262,8 @@ export const api = {
   /** A fresh one-time line that plugs a machine of yours back in, pasted on it (server/your-factory.ts). */
   rejoin: (machine: string) => call<{ line: string }>('POST', '/api/factory/rejoin', { machine }),
   /** How every machine's agents work: on their own, or asking first (Settings › Agents). */
+  /** The engine weevboss runs on (server/boss-engine.ts): only one the person connected (409 otherwise). */
+  bossEngine: (engine: 'claude' | 'codex') => call<{ ok: true; engine: 'claude' | 'codex' }>('POST', '/api/boss/engine', { engine }),
   agentsAsk: (ask: boolean) => call<{ ok: true }>('POST', '/api/factory/agents', { ask }),
   /** The person's time zone (server/user-time.ts): this device's, told at each visit, or one picked in Settings (null: back to the device's). */
   timeZone: (o: { device?: string; chosen?: string | null }) => call<import('./time-zone').TzState>('POST', '/api/prefs/tz', o),

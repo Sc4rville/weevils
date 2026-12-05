@@ -78,8 +78,8 @@ export default defineMessages({
 
     // Session cut off mid-work (status « interrupted »): why, the line posted in weevboss' thread, the resume message.
     cutWhy: (reason: string) =>
-      ({ died: 'arrêt inattendu', dirty: 'changements pas encore enregistrés', quota: 'limite d’usage atteinte', auth: 'déconnectée', api: 'erreur du service' })[reason] ?? 'arrêtée',
-    cutSaid: (title: string, project: string, why: string) => `La session « ${title} » (${project}) a été coupée en plein travail : ${why}.`,
+      ({ died: 'arrêt en route', dirty: 'changements pas encore enregistrés', quota: 'limite d’usage atteinte', auth: 'déconnectée', api: 'le service a fait une pause' })[reason] ?? 'en pause',
+    cutSaid: (title: string, project: string, why: string) => `« ${title} » (${project}) s’est mise en pause en plein travail : ${why}. Son travail est gardé.`,
     /** Several sessions stopped at the same moment (their terminal server closed): resumed by weevils, one calm line. */
     healed: (n: number) => `${n} sessions se sont arrêtées en même temps : weevils les a relancées, elles reprennent là où elles en étaient.`,
     resumePrompt: (why: string, cwd: string) =>
@@ -150,8 +150,8 @@ export default defineMessages({
     cantPause: 'this activity can’t be paused',
 
     cutWhy: (reason: string) =>
-      ({ died: 'unexpected stop', dirty: 'changes not saved yet', quota: 'usage limit reached', auth: 'signed out', api: 'service error' })[reason] ?? 'stopped',
-    cutSaid: (title: string, project: string, why: string) => `The session “${title}” (${project}) was cut off mid-work: ${why}.`,
+      ({ died: 'stopped on the way', dirty: 'changes not saved yet', quota: 'usage limit reached', auth: 'signed out', api: 'the service took a break' })[reason] ?? 'paused',
+    cutSaid: (title: string, project: string, why: string) => `“${title}” (${project}) paused mid-work: ${why}. Its work is kept.`,
     healed: (n: number) => `${n} sessions stopped at the same moment: weevils restarted them and they pick up where they were.`,
     resumePrompt: (why: string, cwd: string) =>
       `Your session was cut off mid-work (${why}). Pick up where you left off: your work is on disk in ${cwd} (git status, git diff, uncommitted files), reread your last messages and restart whatever was running in the background and got killed. Then finish the task; if it was already done, say so in one sentence.`,

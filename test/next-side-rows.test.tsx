@@ -231,3 +231,24 @@ it('the conversations with no repo (no weevils repo here): plain rows like a pro
   act(() => root.render(<LooseRows snap={{ ...snap, sessions: [snap.sessions[3]] }} current={null} open={() => {}} />))
   expect(host.innerHTML).toBe('')
 })
+
+it('the engine at work is a quiet word on the line of a row that works or waits, never on a resting row, never before an engine is connected (r1008)', () => {
+  const list = [
+    s('busy', 1, { status: 'working', tool: 'codex', now: 'Reading the cart' }),
+    s('waits', 2, { status: 'needs_user', tool: 'claude', attention: 'Allow the push?' }),
+    s('quiet', 3, { status: 'working', tool: 'claude' }),
+    s('over', 4, { status: 'idle', tool: 'codex' }),
+  ]
+  const draw = (engines?: string[]) => {
+    const snap = { now: NOW, projects: [project], sessions: list, optimizers: [], ...(engines ? { engines } : {}) } as unknown as Snapshot
+    act(() => root.render(<ProjectGroup snap={snap} project={project} color="p1" current={null} open={() => {}} page={() => {}} />))
+  }
+  draw(['claude', 'codex'])
+  const subs = () => Object.fromEntries(rows().map((r) => [r.querySelector('.nx-row-title')?.textContent, r.querySelector('.nx-row-sub')?.textContent ?? '']))
+  expect(subs()).toEqual({ 'title of busy': 'ChatGPT · Reading the cart', 'title of waits': 'Claude · Allow the push?', 'title of quiet': 'Claude' })
+  expect(host.querySelectorAll('.nx-row-sub .engine-name')).toHaveLength(3)
+  // A fresh install, both sign-ins on the machine, nothing tapped yet: no engine named anywhere.
+  draw([])
+  expect(subs()).toEqual({ 'title of busy': 'Reading the cart', 'title of waits': 'Allow the push?', 'title of quiet': '' })
+  expect(host.querySelector('.engine-name')).toBeNull()
+})

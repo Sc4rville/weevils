@@ -29,7 +29,7 @@ globalThis.fetch = (async () => new Response('{}')) as typeof fetch
 Element.prototype.scrollTo ??= () => {}
 
 const { ThreadPage, WeevbookPage } = await import('./threads')
-const { RelayBand, ThreadPlans, SessionRelay } = await import('./relay')
+const { RelayBand, SessionRelay } = await import('./relay')
 const { SessionRow } = await import('./bits')
 const { PageView } = await import('./pages')
 const { Ctx } = await import('./app-context')
@@ -126,7 +126,6 @@ describe('the conversation view of a thread', () => {
     render(
       <>
         <RelayBand />
-        <ThreadPlans />
         <SessionRelay session={s} onError={() => {}} />
       </>,
       snap(true, [s], relay),
@@ -134,10 +133,10 @@ describe('the conversation view of a thread', () => {
     expect(host.innerHTML).toBe('')
   })
 
-  it('with threads off, a session opens its own page and the relay is as it was', async () => {
+  it('with threads off, a session that carried another one on shows its engine, never a relay word', async () => {
     const s = session({ relayOf: 'x' })
     render(<SessionRow session={s} />, snap(false, [s], relay))
-    expect(host.querySelector('.relay-sign')).not.toBeNull()
+    expect(host.querySelector('.relay-sign')).toBeNull()
     expect(host.querySelector('.tool-svg')).not.toBeNull()
   })
 })

@@ -2,18 +2,19 @@
 import { useFollowFetch } from '../../src/ui/newest.ts'
 import { forgetThreads } from '../../src/ui/thread-keep.ts'
 import { noteOwnHosts } from '../../src/ui/own-hosts.ts'
+import { failureWords, reach } from '../../src/plain-failure.ts'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Message, SessionDetail, Snapshot } from '../../shared/api.ts'
 
 export async function call<T>(method: string, url: string, body?: unknown): Promise<T> {
-  const res = await fetch(url, {
+  const res = await reach(url, {
     method,
     credentials: 'same-origin',
     headers: body !== undefined ? { 'content-type': 'application/json', 'Idempotency-Key': crypto.randomUUID() } : {},
     body: body !== undefined ? JSON.stringify(body) : undefined,
   })
   const data = await res.json().catch(() => ({}))
-  if (!res.ok) throw Object.assign(new Error((data as { error?: string }).error ?? res.statusText), { status: res.status })
+  if (!res.ok) throw Object.assign(new Error(failureWords(data, res.status)), { status: res.status })
   return data as T
 }
 

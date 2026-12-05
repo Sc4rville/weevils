@@ -9,7 +9,8 @@ import './next.css'
 import { Fragment, StrictMode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { AnimatePresence, MotionConfig, animate, motion, useMotionValue, useTransform, type MotionValue, type PanInfo } from 'motion/react'
-import type { Optimizer, Project, Session, Snapshot } from '../../shared/api.ts'
+import type { Optimizer, Project, Session, Snapshot, Tool } from '../../shared/api.ts'
+import { BossEngine, EngineName, sessionEngine } from '../../src/ui/engine-label.tsx'
 import { autoOfSession } from '../../src/ui/auto-model.ts'
 import { screenHeight, trackFullHeight } from '../../src/ui/viewport.ts'
 import { talkHost } from '../../src/ui/tour-bus.ts'
@@ -65,6 +66,7 @@ import TM from '../../src/i18n/thread.ts'
 import { NewPage, PageStudio, PagesSection, type NxPage } from './pages.tsx'
 import { TourLayer, useTour } from './tour.tsx'
 import { Syncing } from '../../src/ui/loading.tsx'
+import { CalmBoundary } from '../../src/ui/calm-boundary.tsx'
 import { lastOpened, noteOpened } from './recent.ts'
 import { sessionColor } from '../../src/ui/project-color.ts'
 import { reportTimeZone } from '../../src/time-zone.ts'
@@ -169,6 +171,17 @@ function Sign({ snap, s }: { snap: Snapshot; s: Session }) {
 }
 const alone = (snap: Snapshot, s: Session) => s.status === 'working' && !!autoOfSession(snap, s.id)
 
+/** The engine that carries a row while it works or waits on you (src/ui/engine-label.tsx); a resting row names none. */
+const liveEngine = (snap: Snapshot, runs: Session[]): Tool | undefined => {
+  const s = runs.find(live)
+  return s ? sessionEngine(snap, s) : undefined
+}
+/** A row's second line: that engine's quiet word first, then what the row does or asks. */
+function RowSub({ sub, engine }: { sub?: string; engine?: Tool }) {
+  if (!sub && !engine) return null
+  return <span className="nx-row-sub">{engine && <><EngineName tool={engine} />{sub ? ' · ' : ''}</>}{sub}</span>
+}
+
 /** One project as on the original home: its band in its colour (weevils itself in the recursive signature), its name
  *  bold while something of it works, and its sessions under it. Done sessions stay folded behind the name. */
 /** boss: this is weevils' own repo, one block with weevboss (they are the same thing: weevils improving itself). Its
@@ -266,7 +279,7 @@ export function ProjectGroup({ snap, project, color, current, open, page, boss, 
                 {many ? (
                   <span className="nx-row-title nx-fold-title"><span className="nx-fold-name">{r.title}</span><span className="nx-fold-count"> · {t.runs(r.runs.length)}</span></span>
                 ) : <span className="nx-row-title">{r.title || t.untitled}</span>}
-                {r.sub && <span className="nx-row-sub">{r.sub}</span>}
+                <RowSub sub={r.sub} engine={liveEngine(snap, r.runs)} />
               </span>
             </button>
             {many && (
@@ -277,7 +290,7 @@ export function ProjectGroup({ snap, project, color, current, open, page, boss, 
                     <span className="nx-mark">{x.state === 'working' ? <AutoMark /> : <StateMark state={x.state} />}</span>
                     <span className="nx-row-text">
                       <span className="nx-row-title">{x.session.title || t.untitled}</span>
-                      <span className="nx-row-sub">{x.sub}</span>
+                      <RowSub sub={x.sub} engine={liveEngine(snap, [x.session])} />
                     </span>
                   </button>
                 ))}
@@ -329,7 +342,7 @@ export function LooseRows({ snap, current, open }: { snap: Snapshot; current: st
         <span className="nx-mark"><Sign snap={snap} s={s} /></span>
         <span className="nx-row-text">
           <span className="nx-row-title">{s.title || t.untitled}</span>
-          {r.sub && <span className="nx-row-sub">{r.sub}</span>}
+          <RowSub sub={r.sub} engine={liveEngine(snap, [s])} />
         </span>
       </button>
     )
@@ -556,6 +569,8 @@ function BossInner({ snap, stars, theme, safeT, openSide, ctx, placeholder, labe
           <Icon name="agents" />
         </button>
         {snap.foryou && <div className="nx-words" style={{ top: skyT }}><TopWords active={top} onPick={setTop} /></div>}
+        {/* The engine weevboss runs on, top right, quiet; a tap offers the other connected one (engine-label.tsx). */}
+        {top !== 'foryou' && <div className="nx-engine" style={{ top: skyT }}><BossEngine /></div>}
       </div>
       {/* Under the menu (docs/next-interaction.md « follow, find, talk aside »): a new side talk, then a thin stroke of
           colour per side talk shrunk out of the way, down the left edge. weevboss's thread only. */}
@@ -1075,4 +1090,4 @@ registerWorker()
 keepFresh()
 installScrollHint()
 staleApp.check = freshNow
-createRoot(document.getElementById('root')!).render(<StrictMode><MotionConfig reducedMotion="user"><App /></MotionConfig></StrictMode>)
+createRoot(document.getElementById('root')!).render(<StrictMode><CalmBoundary><MotionConfig reducedMotion="user"><App /></MotionConfig></CalmBoundary></StrictMode>)

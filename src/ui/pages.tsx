@@ -25,6 +25,7 @@ import { ModelPicker } from './model-controls'
 import { ReposPage } from './repos'
 import { SoftwarePage, SoftwaresPage } from './softwares'
 import { CalmConv, CalmGrid } from './calm'
+import { EngineName, sessionEngine } from './engine-label'
 import { markSeen } from './seen'
 import { dropSeed, mergePending, peekSeed, seedPending, type Pending } from './pending'
 import { FootError, Shell, swapPage } from './shell'
@@ -38,6 +39,7 @@ import { listFiles } from './repofiles'
 import { useThreadAsk } from './askthread'
 import { durLong, status, toolName } from './format'
 import { useLang, useT } from '../i18n'
+import { ENGINE_NAME } from '../../shared/engines.ts'
 import { reveal, useFollow } from './follow'
 import { FollowDown } from './followdown'
 import M from '../i18n/pages'
@@ -234,6 +236,7 @@ function SessionPage({ id }: { id: string }) {
   const project = snap.projects.find((p) => p.id === s.projectId)
   const sourceIssue = sourceAccessIssue(sourceForSession(snap.projects, s))
   const st = status[s.status]
+  const engine = sessionEngine(snap, s)
   const previewUrl = freshSite(preview.url ?? guessPreviewUrl(messages, s, project, snap.config), snap.config.siteKey)
 
 
@@ -270,6 +273,8 @@ function SessionPage({ id }: { id: string }) {
       scrollHeading
       sessionLayout
       headerControls={<>{talkSlot}<button className="link inline" onClick={() => setShowSettings((v) => !v)} aria-label={t.changeModel} aria-pressed={showSettings} aria-controls="session-settings">
+            {/* Which subscription carries it, in the same quiet line as its model (src/ui/engine-label.tsx). */}
+            {engine && <><EngineName tool={engine} />{' · '}</>}
             {modelLine(s.settings?.model, s.settings?.effort) || t.model}
           </button></>}
       underHeader={showSettings && (
@@ -468,7 +473,7 @@ function FilePage({ projectId, repo, path, line }: { projectId: string; repo: st
 // ---------------------------------------------------------------------------
 
 /** Les outils par leur nom, pas leur id. */
-const TOOL_NAME: Record<Tool, string> = { claude: 'Claude', codex: 'Codex' }
+const TOOL_NAME: Record<Tool, string> = ENGINE_NAME
 
 function NewSessionPage({ projectId }: { projectId: string }) {
   const { snap, replace, colors } = useApp()

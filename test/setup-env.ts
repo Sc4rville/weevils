@@ -22,6 +22,9 @@ Object.assign(process.env, {
   // Claude Code's own « am I signed in » (server/claude-credentials.ts) is never asked of the developer's claude: the
   // traces the tests write decide; the tests of that check pass their own answer.
   WEEVILS_CLAUDE_STATUS: 'off',
+  // An install from before the consent rule (server/config.ts installedAt, server/ai-consent.ts): every engine allowed,
+  // history shown as it was. A test of a fresh install calls setInstalledAt(Date.now()).
+  WEEVILS_INSTALLED_AT: '0',
 })
 delete process.env.TMUX
 delete process.env.TMUX_PANE

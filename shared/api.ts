@@ -634,6 +634,16 @@ export interface Snapshot {
   devil: { enabled: boolean; working: boolean }
   /** Ce qui est branché (server/setup.ts) : les bulles renvoient vers weevboss quand un réglage manque. */
   setup?: { provider?: Tool; ready?: boolean; codex?: boolean; providers?: { claude: boolean; codex: boolean }; claude: boolean; voice: boolean; dictation: boolean; github: boolean; welcomed: boolean; /** The onboarding's sync is on its way (its line shows under weevboss's words). */ syncing?: boolean }
+  /** The AI engines the person connected (tapped to connect, and still signed in): the app shows which one works
+   *  where, and offers weevboss the other one, only among these (server/engines-view.ts). Empty before any tap. */
+  engines?: Tool[]
+  /** The engine weevboss is actually running on now: the one the person chose, or the other one they connected while the
+   *  chosen one is out (a silent switch). Absent while no engine the person connected can answer (or off the main
+   *  machine). Name it with shared/engines.ts ENGINE_NAME, never « Codex relay ». */
+  bossEngine?: Tool
+  /** The engines the person connected (server/ai-consent.ts; every engine for an install from before the rule): the
+   *  ones weevboss may be switched to. Main machine only. */
+  connectedEngines?: Tool[]
   /** Repos épinglés au fil des projets (présents même sans session). */
   pinnedRepos: string[]
   /** Projects taken out of the side bar in Your factory (they come back while one of their conversations works or

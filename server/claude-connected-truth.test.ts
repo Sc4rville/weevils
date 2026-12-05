@@ -35,6 +35,7 @@ const { HOME, DATA_DIR } = await import('./config.ts')
 const { Setup, claudeLogged } = await import('./setup.ts')
 const { setClaudeStatusCall, claudeRefused } = await import('./claude-credentials.ts')
 const { readConfirmation } = await import('./claude-confirm.ts')
+const { forgetAiConsent } = await import('./ai-consent.ts')
 const CREDS = path.join(HOME, '.claude', '.credentials.json')
 const REFUSED_FILE = path.join(DATA_DIR, 'claude-refused.json')
 const SIGNED_OUT = { logged: false, sig: 'none|firstParty||' }
@@ -56,6 +57,8 @@ const trace = (token = 'sk-ant-oat01-old') => {
 }
 beforeEach(() => {
   fs.rmSync(path.join(DATA_DIR, 'setup.json'), { force: true })
+  // Nobody chose an AI yet (server/ai-consent.ts): each test taps « Connect Claude » after the hello.
+  forgetAiConsent()
   fs.rmSync(CREDS, { force: true })
   status = SIGNED_OUT
   turns = []
@@ -92,6 +95,7 @@ describe('the false « connected » of 2026-12-02', () => {
     trace()
     const s = make()
     await s.welcome(mac)
+    await s.act('claude')
     expect(said(s)).toContain('https://claude.ai/oauth/authorize?code=link1')
     expect(said(s)).not.toMatch(CONNECTED)
     status = null
@@ -107,6 +111,7 @@ describe('every way a first sign-in goes', () => {
   it('link tapped, sign-in not finished (abandoned): nothing said; a later message brings a fresh link back', async () => {
     const s = make()
     await s.welcome(mac)
+    await s.act('claude')
     expect(said(s)).toContain('code=link1')
     await later(s)
     await later(s, 16 * 60_000)
@@ -121,6 +126,7 @@ describe('every way a first sign-in goes', () => {
   it('sign-in failed (a code Claude refuses): said plainly, with a new link; never « connected »', async () => {
     const s = make()
     await s.welcome(mac)
+    await s.act('claude')
     login.result = { ok: false, why: "Login failed: Invalid code. The code wasn't accepted." }
     await s.apply('claude', { code: 'abcdefghijklmnopqrstuvwxyz0123456789#state' })
     const text = said(s)
@@ -136,6 +142,7 @@ describe('every way a first sign-in goes', () => {
     status = null
     const s = make()
     await s.welcome(mac)
+    await s.act('claude')
     expect(said(s)).toContain('code=link1')
     expect(said(s)).not.toMatch(CONNECTED)
     // Still slow: no answer, no yes.
@@ -151,6 +158,7 @@ describe('every way a first sign-in goes', () => {
   it('a first turn that never answers (2026-12-04): never « connected », said plainly once with a way to sign in again; « connected » the day it answers', async () => {
     const s = make()
     await s.welcome(mac)
+    await s.act('claude')
     trace('sk-ant-oat01-new')
     status = SIGNED_IN
     turns = [TIMEOUT, TIMEOUT, TIMEOUT, TIMEOUT]
@@ -179,6 +187,7 @@ describe('every way a first sign-in goes', () => {
     turns = [TIMEOUT]
     const s = make()
     await s.welcome(mac)
+    await s.act('claude')
     expect(said(s)).not.toMatch(CONNECTED)
     expect(await s.act('claude')).toBe(true)
     expect(said(s).split('\n').at(-1)).toContain('https://claude.ai/oauth/authorize?code=link1')
@@ -187,6 +196,7 @@ describe('every way a first sign-in goes', () => {
   it('sign-in succeeded: « connected » once, after the first real turn answered', async () => {
     const s = make()
     await s.welcome(mac)
+    await s.act('claude')
     login.result = { ok: true }
     login.onSubmit = () => {
       trace('sk-ant-oat01-new')
@@ -203,6 +213,7 @@ describe('every way a first sign-in goes', () => {
   it('no subscription (Claude Code saved the login, Claude refuses it): said plainly with the plan, a new link, never « connected »', async () => {
     const s = make()
     await s.welcome(mac)
+    await s.act('claude')
     expect(NO_PLAN).toMatchObject({ v: 'refused', plan: true })
     turns = [NO_PLAN]
     login.result = { ok: true }
@@ -226,6 +237,7 @@ describe('every way a first sign-in goes', () => {
   it('a sign-in that saved an expired session: same, without the plan sentence', async () => {
     const s = make()
     await s.welcome(mac)
+    await s.act('claude')
     turns = [EXPIRED]
     trace('sk-ant-oat01-dead')
     status = SIGNED_IN
@@ -241,6 +253,7 @@ describe('what holds across a restart and at the hello', () => {
   it('a refused login stays refused after weevilsd restarts (an update): no « connected » on the next start', async () => {
     const s = make()
     await s.welcome(mac)
+    await s.act('claude')
     trace('sk-ant-oat01-dead')
     status = SIGNED_IN
     claudeRefused()
@@ -259,6 +272,7 @@ describe('what holds across a restart and at the hello', () => {
     turns = [EXPIRED]
     const s = make()
     await s.welcome(mac)
+    await s.act('claude')
     expect(said(s)).not.toMatch(CONNECTED)
     expect(said(s)).toContain('code=link1')
   })
@@ -269,9 +283,10 @@ describe('what holds across a restart and at the hello', () => {
     turns = [TIMEOUT]
     const s = make()
     await s.welcome(mac)
+    await s.act('claude')
     expect(confirm).toHaveBeenCalledTimes(1)
     expect(said(s)).not.toMatch(CONNECTED)
-    expect(said(s)).toContain('checking that Claude answers me')
+    expect(said(s)).toContain('Connecting Claude, a few seconds…')
     expect(inner(s).p.claudeLogged).toBe(false)
     // Asking for Claude meanwhile: still checking, never « connected ».
     await s.offline('connecte claude')
@@ -286,8 +301,9 @@ describe('what holds across a restart and at the hello', () => {
     // The hello's 20 s, shortened.
     const s = make({ helloWait: 30 })
     await s.welcome(mac)
+    await s.act('claude')
     expect(said(s)).not.toMatch(CONNECTED)
-    expect(said(s)).toContain('checking that Claude answers me')
+    expect(said(s)).toContain('Connecting Claude, a few seconds…')
     expect(said(s)).not.toContain('oauth/authorize')
     // watch() meanwhile: the same turn is awaited, no second one.
     await later(s)
@@ -311,7 +327,8 @@ describe('what holds across a restart and at the hello', () => {
     confirm.mockImplementationOnce(() => new Promise<Confirmation>((r) => (answer = r)))
     const s = make({ helloWait: 30, devices: () => 2, convStats: NONE })
     await s.welcome(mac)
-    expect(said(s)).toContain('checking that Claude answers me')
+    await s.act('claude')
+    expect(said(s)).toContain('Connecting Claude, a few seconds…')
     await later(s)
     expect(said(s)).not.toMatch(/You’re set/)
     answer(ANSWERED)
@@ -320,13 +337,15 @@ describe('what holds across a restart and at the hello', () => {
     expect(lines.findIndex((t) => t.includes('**Claude is connected**'))).toBeLessThan(lines.findIndex((t) => t.includes('You’re set')))
     // The same, refused: no « connected », no end, the sign-in link.
     fs.rmSync(path.join(DATA_DIR, 'setup.json'), { force: true })
+    forgetAiConsent()
     setClaudeStatusCall(async () => (status === 'hang' ? new Promise(() => {}) : status))
     trace('sk-ant-oat01-dead')
     let refuse: (c: Confirmation) => void = () => {}
     confirm.mockImplementationOnce(() => new Promise<Confirmation>((r) => (refuse = r)))
     const r = make({ helloWait: 30, devices: () => 2, convStats: NONE })
     await r.welcome(mac)
-    expect(said(r)).toContain('checking that Claude answers me')
+    await r.act('claude')
+    expect(said(r)).toContain('Connecting Claude, a few seconds…')
     refuse(EXPIRED)
     await vi.waitFor(() => expect(said(r)).toContain('Claude’s sign-in didn’t go through'))
     await later(r)
@@ -335,31 +354,37 @@ describe('what holds across a restart and at the hello', () => {
     await vi.waitFor(() => expect(r.messages().map((m) => m.text).join('\n')).toContain('oauth/authorize'))
   })
 
-  it('while the hello waits on its first turn, the 5-s watch starts no second one and says nothing before the hello', async () => {
+  // 2026-12-05 (a friend's fresh Mac, both Claude and ChatGPT signed in): the hello itself ran a first turn of Claude
+  // and said « already connected ». A sign-in found on the machine is never used before the person taps « Connect ».
+  it('the hello on a machine signed in: no turn run, nothing « connected », until the person taps « Connect Claude »', async () => {
     trace('sk-ant-oat01-live')
     status = SIGNED_IN
     let answer: (c: Confirmation) => void = () => {}
     confirm.mockImplementationOnce(() => new Promise<Confirmation>((r) => (answer = r)))
-    const s = make()
-    const hello = s.welcome(mac)
-    await vi.waitFor(() => expect(confirm).toHaveBeenCalledTimes(1))
+    const s = make({ helloWait: 30, convStats: async () => ({ claude: 0, codex: 0, total: 0, oldest: 0, sinceCount: 0 }) })
+    await s.welcome(mac)
     await later(s)
+    await later(s)
+    expect(confirm).not.toHaveBeenCalled()
+    expect(said(s)).not.toMatch(CONNECTED)
+    expect(said(s)).toContain('[Connect Claude](/#do=claude)')
+    await s.act('claude')
     expect(confirm).toHaveBeenCalledTimes(1)
-    expect(said(s)).toBe('')
     answer(ANSWERED)
-    await hello
-    expect(said(s).match(CONNECTED)).toHaveLength(1)
-    expect(said(s)).toMatch(/\*\*Step 1 of \d: Claude\*\* ✓ already connected/)
+    await vi.waitFor(() => expect(said(s)).toMatch(/\*\*Claude is connected\*\*/))
     await later(s)
+    expect(said(s).match(CONNECTED)).toHaveLength(1)
     expect(confirm).toHaveBeenCalledTimes(1)
+    expect(said(s)).not.toMatch(/already connected|too ✓/)
   })
 
-  it('the hello on a machine really signed in: « already connected », after its first turn answered', async () => {
+  it('« Connect Claude » on a machine really signed in: « connected », after its first turn answered', async () => {
     trace('sk-ant-oat01-live')
     status = SIGNED_IN
-    const s = make()
+    const s = make({ convStats: async () => ({ claude: 0, codex: 0, total: 0, oldest: 0, sinceCount: 0 }) })
     await s.welcome(mac)
+    await s.act('claude')
     expect(confirm).toHaveBeenCalledTimes(1)
-    expect(said(s)).toMatch(/\*\*Step 1 of \d: Claude\*\* ✓ already connected, it just answered me\./)
+    expect(said(s)).toContain('Connecting Claude, a few seconds…\n[[win]]**Claude is connected** ✓ Your agents can work now.')
   })
 })

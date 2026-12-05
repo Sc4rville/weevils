@@ -9,6 +9,7 @@ import path from 'node:path'
 import type { QuotaInfo, QuotaWindow, TokenRate, UsageModel, UsageRow } from '../shared/infra.ts'
 import { CLAUDE_DIR, CODEX_DIR, DATA_DIR, HOME, MACHINE, ORCH_DIR, PROJECT_ROOTS } from './config.ts'
 import { claudeOauth, forgetClaudeOauth } from './claude-credentials.ts'
+import { aiAllowed } from './ai-consent.ts'
 import { tr } from './i18n.ts'
 import M from './i18n/infra.ts'
 import { dayStart as userDayStart } from './user-time.ts'
@@ -169,6 +170,8 @@ export async function claudeQuota(): Promise<QuotaInfo> {
     return d ? { ok: true, plan: 'fake', windows: claudeWindows(d), source: fake, at: now } : { ok: false, windows: [], source: fake, at: now, error: tr(M).noToken }
   }
   const source = 'api.anthropic.com/api/oauth/usage'
+  // Not connected by the person (server/ai-consent.ts): its token is never read, its usage never asked.
+  if (!aiAllowed('claude')) return { ok: false, windows: [], source, at: Date.now(), error: tr(M).noToken }
   return shared(
     'claude',
     async () => {
@@ -243,6 +246,8 @@ function codexFromRollout(): { windows: QuotaWindow[]; plan?: string; at: number
 }
 
 export async function codexQuota(): Promise<QuotaInfo> {
+  // Not connected by the person (server/ai-consent.ts): its token is never read, its usage never asked.
+  if (!aiAllowed('codex')) return { ok: false, windows: [], source: 'codex', at: Date.now(), error: tr(M).noToken }
   const q = await shared(
     'codex',
     async () => {

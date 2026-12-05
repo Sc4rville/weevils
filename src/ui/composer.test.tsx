@@ -269,7 +269,7 @@ describe('the stop sign says what happened to the tap', () => {
     const stop = vi.fn(async () => { throw new Error('can’t reach this session') })
     box(stop)
     await tap()
-    expect(line()).toBe('Couldn’t stop: can’t reach this session')
+    expect(line()).toBe('Not stopped yet (can’t reach this session): tap the square again.')
     expect(sign().classList.contains('stopping')).toBe(false)
     await tap()
     expect(stop).toHaveBeenCalledTimes(2)

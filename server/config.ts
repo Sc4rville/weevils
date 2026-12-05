@@ -46,6 +46,38 @@ export const REMOTES = process.env.WEEVILS_REMOTES
 export const CLAUDE_DIR = path.join(HOME, '.claude', 'projects')
 export const CODEX_DIR = path.join(process.env.CODEX_HOME ?? path.join(HOME, '.codex'), 'sessions')
 export const DATA_DIR = path.join(HOME, '.local', 'share', 'weevils')
+/**
+ * The first start of this install (docs/onboarding.md « Consent »), written once in DATA_DIR/installed-at. An install
+ * that already ran before that file existed (it has a state of its own: state.json, setup.json or tokens.json) gets 0:
+ * nothing that « fresh » changes applies to it — it keeps the AI engines it had and its history as it showed it.
+ * Computed when this module loads, before anything of this start writes those files. WEEVILS_INSTALLED_AT overrides it
+ * (the tests: 0, an install of before; a test of a fresh install calls setInstalledAt).
+ */
+function firstStart(): number {
+  const env = process.env.WEEVILS_INSTALLED_AT?.trim()
+  if (env && /^\d+$/.test(env)) return Number(env)
+  const file = path.join(DATA_DIR, 'installed-at')
+  try {
+    const n = Number(fs.readFileSync(file, 'utf8').trim())
+    if (Number.isFinite(n) && n >= 0) return n
+  } catch {
+    /* first start, or an install of before */
+  }
+  const before = ['state.json', 'setup.json', 'tokens.json'].some((f) => fs.existsSync(path.join(DATA_DIR, f)))
+  const at = before ? 0 : Date.now()
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true })
+    fs.writeFileSync(file, `${at}\n`)
+  } catch {
+    /* read-only: computed again at the next start */
+  }
+  return at
+}
+let installed = firstStart()
+/** When this install first started (ms), or 0 for an install from before the file existed. */
+export const installedAt = (): number => installed
+/** Tests only: pretend this install first started at `at` (0: an install of before). */
+export function setInstalledAt(at: number): void { installed = at }
 /** The pages of next's « pages » band, one folder each (server/page-band.ts): their conversations are the person's
  *  sessions, unlike everything else that runs under DATA_DIR (weevboss and its helpers). */
 export const MADE_PAGES_DIR = path.join(DATA_DIR, 'made-pages')

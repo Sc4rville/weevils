@@ -65,6 +65,9 @@ it('a stopped session in its focused thread shows why and a way on, never an idl
   const out = { ...session, status: 'interrupted', interrupted: { at: NOW, reason: 'auth' } } as Session
   render('s1', { ...snap, sessions: [out] })
   const band = host.querySelector('.cut-band')!
-  expect(text(band.querySelector('.who'))).toBe('Paused, pick it back up? · it needs a fresh sign-in')
-  expect([...band.querySelectorAll('button')].map(text)).toEqual(['sign in again', 'resume', 'dismiss'])
+  expect(text(band.querySelector('.cut-line'))).toBe('Paused: it needs a fresh sign-in. Sign in to Claude again, then pick it back up.')
+  expect([...band.querySelectorAll('button')].map(text)).toEqual(['Sign in to Claude again', 'pick it back up', 'dismiss'])
+  // Never a question, never a pill: the two ways on are coloured links in the sentence.
+  expect(text(band)).not.toContain('?')
+  expect([...band.querySelectorAll('.cut-line button')].every((b) => b.classList.contains('living'))).toBe(true)
 })

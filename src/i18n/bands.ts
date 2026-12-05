@@ -50,7 +50,7 @@ export default defineMessages({
     running: 'en cours',
     /** ago: « il y a 2 h » (format.ts). */
     lastRun: (ago: string) => `dernier passage ${ago}`,
-    failedRun: (ago: string) => `échoué ${ago}`,
+    failedRun: (ago: string) => `pas abouti ${ago}`,
 
     // Notifications
     testSent: 'notification de test envoyée',
@@ -119,7 +119,7 @@ export default defineMessages({
     h24Label: 'automations',
     running: 'running',
     lastRun: (ago: string) => `last run ${ago}`,
-    failedRun: (ago: string) => `failed ${ago}`,
+    failedRun: (ago: string) => `stopped early ${ago}`,
 
     testSent: 'test notification sent',
     notifications: 'notifications',

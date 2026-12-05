@@ -16,6 +16,9 @@
 #   up --with-claude: Claude Code already signed in, as most newcomers have it — only the current access token of this
 #   machine's login is copied in (never the refresh token: refreshing a copy would sign the original out); it expires
 #   within hours, then the instance is back to "not signed in".
+#   up --with-codex: Codex installed and signed in to ChatGPT as well (the friend's Mac of 2026-12-05: both already
+#   there) — the same way, only the access and id tokens of this machine's Codex login, never its refresh token.
+#   --without-codex: none.
 #   up --guest-claude: the same copy, lent to weevboss only (WEEVILS_GUEST_CLAUDE_DIR): before the newcomer signs in
 #   their own Claude, their questions get real answers instead of the sign-in link again. --no-guest-claude: none.
 #
@@ -29,22 +32,30 @@ conf=$conf_dir/env
 image=$name
 
 mkdir -p "$conf_dir"
-[ -f "$conf" ] || printf 'FRESH_PORT=4177\nFRESH_URL=\nFRESH_HOST=srv-482917\nFRESH_CLAUDE=\nFRESH_GUEST=\nFRESH_LAB=\nFRESH_LAB_DIR=\n' >"$conf"
+[ -f "$conf" ] || printf 'FRESH_PORT=4177\nFRESH_URL=\nFRESH_HOST=srv-482917\nFRESH_CLAUDE=\nFRESH_CODEX=\nFRESH_GUEST=\nFRESH_LAB=\nFRESH_LAB_DIR=\n' >"$conf"
 # shellcheck disable=SC1090
 . "$conf"
 [ -s "$conf_dir/secret" ] || (umask 077 && head -c 9 /dev/urandom | base64 | tr '+/' '-_' | tr -d '=\n' >"$conf_dir/secret")
 secret=$(cat "$conf_dir/secret")
 FRESH_CLAUDE=${FRESH_CLAUDE:-}
+FRESH_CODEX=${FRESH_CODEX:-}
 FRESH_GUEST=${FRESH_GUEST:-}
 FRESH_LAB=${FRESH_LAB:-}
 FRESH_LAB_DIR=${FRESH_LAB_DIR:-}
-save() { printf 'FRESH_PORT=%s\nFRESH_URL=%s\nFRESH_HOST=%s\nFRESH_CLAUDE=%s\nFRESH_GUEST=%s\nFRESH_LAB=%s\nFRESH_LAB_DIR=%s\n' "$FRESH_PORT" "$FRESH_URL" "$FRESH_HOST" "$FRESH_CLAUDE" "$FRESH_GUEST" "$FRESH_LAB" "$FRESH_LAB_DIR" >"$conf"; }
+save() { printf 'FRESH_PORT=%s\nFRESH_URL=%s\nFRESH_HOST=%s\nFRESH_CLAUDE=%s\nFRESH_CODEX=%s\nFRESH_GUEST=%s\nFRESH_LAB=%s\nFRESH_LAB_DIR=%s\n' "$FRESH_PORT" "$FRESH_URL" "$FRESH_HOST" "$FRESH_CLAUDE" "$FRESH_CODEX" "$FRESH_GUEST" "$FRESH_LAB" "$FRESH_LAB_DIR" >"$conf"; }
 
 # The access token of this machine's Claude login, without its refresh token, as a credentials file on stdout.
 claude_login() {
   python3 -c 'import json,os,sys
 o=json.load(open(os.path.expanduser("~/.claude/.credentials.json")))["claudeAiOauth"]
 json.dump({"claudeAiOauth":{k:o[k] for k in ("accessToken","expiresAt","scopes","subscriptionType") if k in o}},sys.stdout)'
+}
+# The same for Codex: its ChatGPT login without the refresh token (a refreshed copy would sign the original out).
+codex_login() {
+  python3 -c 'import json,os,sys
+o=json.load(open(os.path.expanduser("~/.codex/auth.json")))
+t={k:v for k,v in (o.get("tokens") or {}).items() if k!="refresh_token"}
+json.dump({"auth_mode":o.get("auth_mode"),"OPENAI_API_KEY":o.get("OPENAI_API_KEY"),"tokens":t,"last_refresh":o.get("last_refresh")},sys.stdout)'
 }
 run_heavy() { if command -v heavy >/dev/null; then heavy "$@"; else "$@"; fi; }
 
@@ -72,6 +83,10 @@ start() {
     claude_login | docker exec -i "$name" sh -c 'umask 077 && mkdir -p ~/.claude && cat > ~/.claude/.credentials.json'
     docker exec "$name" sh -c 'f=~/.claude.json; [ -s "$f" ] || echo "{}" > "$f"; python3 -c "import json,sys; p=sys.argv[1]; d=json.load(open(p)); d[\"hasCompletedOnboarding\"]=True; json.dump(d,open(p,\"w\"))" "$f"'
   fi
+  if [ "$FRESH_CODEX" = 1 ]; then
+    docker exec -u root "$name" sh -c 'command -v codex >/dev/null || npm i -g --no-audit --no-fund @openai/codex >/dev/null 2>&1'
+    codex_login | docker exec -i "$name" sh -c 'umask 077 && mkdir -p ~/.codex && cat > ~/.codex/auth.json'
+  fi
   if [ "$FRESH_GUEST" = 1 ]; then
     claude_login | docker exec -i "$name" sh -c 'umask 077 && mkdir -p ~/.config/weevils/guest-claude && cat > ~/.config/weevils/guest-claude/.credentials.json'
   fi
@@ -95,6 +110,8 @@ case "$cmd" in
         --host) FRESH_HOST=$2; shift ;;
         --with-claude) FRESH_CLAUDE=1 ;;
         --without-claude) FRESH_CLAUDE='' ;;
+        --with-codex) FRESH_CODEX=1 ;;
+        --without-codex) FRESH_CODEX='' ;;
         --guest-claude) FRESH_GUEST=1 ;;
         --no-guest-claude) FRESH_GUEST='' ;;
         --lab) FRESH_LAB=$2; FRESH_LAB_DIR=$3; shift 2 ;;
@@ -112,5 +129,5 @@ case "$cmd" in
   status) docker ps -a --filter "name=^$name$" --format '{{.Names}}: {{.Status}} ({{.Ports}})' ;;
   logs) exec docker logs -f --tail 100 "$name" ;;
   down) docker rm -f "$name" >/dev/null 2>&1 && echo "stopped" || echo "not running" ;;
-  *) sed -n 2,21p "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+  *) sed -n 2,24p "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac

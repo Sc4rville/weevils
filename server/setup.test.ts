@@ -245,7 +245,7 @@ describe('never a command for the user to type', () => {
         }
       for (const kind of ['vps', 'server', 'container', 'vm', 'laptop', 'desktop', 'wsl'] as const) {
         const m = { ...base.machine, kind }
-        texts.push(t.machine(m), j.claudeInstall('', t.mine(m)), t.machineAsk({ ...base, machine: m }))
+        texts.push(t.machine(m), j.claudeInstall(t.mine(m)), t.machineAsk({ ...base, machine: m }))
       }
       // Un Mac (portable ou fixe) : les mêmes phrases, plus celles du chemin Tailscale.
       for (const kind of ['laptop', 'desktop'] as const) {
@@ -258,10 +258,10 @@ describe('never a command for the user to type', () => {
               // Rien n'y demande les droits administrateur, un VPS ou un nom de domaine : le Mac est à son propriétaire.
               for (const x of said) expect(x, x).not.toMatch(/admin rights|droits administrateur|VPS|\bserver|\bserveur|domain|domaine|sudo/i)
               expect(said[0]).toContain('Tailscale')
-              texts.push(...said, t.reachMacDomain('weevils.example.com'), t.machine(m), j.claudeInstall('', t.mine(m)), t.machineAsk(s), t.voiceAsk(s), t.securityAsk(s), t.githubAsk(s), installStatus(s))
+              texts.push(...said, t.reachMacDomain('weevils.example.com'), t.machine(m), j.claudeInstall(t.mine(m)), t.machineAsk(s), t.voiceAsk(s), t.securityAsk(s), t.githubAsk(s), installStatus(s))
             }
       }
-      texts.push(j.hello('', 3), j.claudeSoon(''), j.codexSoon(j.label(1, 3)), j.claudeDone('', 'Claude', true, 'ChatGPT'), j.claudeChecking(''), j.claudeLink(j.label(1, 2), 'https://claude.com/x', true, true), j.phoneScan('', true), j.phoneIn('', true), j.phoneIn('', false), j.pushStep('', true), j.pushStep('', false), j.convsChoose('', 340, 'September', 120), j.convsChoose('', 0, 'September', 0), j.convsPickAsk, j.convsLater, j.keepGithub, j.endReady(j.tryLabel_notes, 'notes'), j.endWait('Claude'), t.claudeLink('https://claude.com/x'), t.claudeFail('expired'), t.codexFail('x'), t.providerLater('Codex'), t.codexCode('https://auth.openai.com/codex/device', 'ABCD-EFGH'), t.machineNone, t.machineIn('root@203.0.113.7', 'Ubuntu'), t.quotaAsk([]), t.mailAsk, t.devilAsk(false, ''), t.joinKey('laptop'), t.joinOnline('laptop'), t.connectorNeedsHttps('http://127.0.0.1:4179'), t.delegated, t.githubDevice('https://github.com/login/device', 'AB12-CD34'), t.githubDeviceFail('expired_token'), t.githubDeviceDone)
+      texts.push(j.hello(''), j.connect(true), j.connectFirst(true), j.connecting('Claude'), j.claudeSoon(), j.codexSoon(), j.claudeLink('https://claude.com/x', true, true), j.phoneScan(true), j.phoneIn(true), j.phoneIn(false), j.pushStep(true), j.pushStep(false), j.convsChoose(340, 'September', 120), j.convsChoose(0, 'September', 0), j.convsPickAsk, j.convsLater, j.keepGithub, j.endReady(j.tryLabel_notes, 'notes'), j.endWait('Claude'), t.claudeLink('https://claude.com/x'), t.claudeFail('expired'), t.codexFail('x'), t.providerLater('Codex'), t.codexCode('https://auth.openai.com/codex/device', 'ABCD-EFGH'), t.machineNone, t.machineIn('root@203.0.113.7', 'Ubuntu'), t.quotaAsk([]), t.mailAsk, t.devilAsk(false, ''), t.joinKey('laptop'), t.joinOnline('laptop'), t.connectorNeedsHttps('http://127.0.0.1:4179'), t.delegated, t.githubDevice('https://github.com/login/device', 'AB12-CD34'), t.githubDeviceFail('expired_token'), t.githubDeviceDone)
       for (const x of texts) expect(x, x).not.toMatch(COMMAND)
     })
     // The only lines the person pastes: the one for another computer, and a sign-in that only works in a terminal.

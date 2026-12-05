@@ -7,7 +7,7 @@ it('reuses the creation identity after a lost response and module reload, then c
  const fetcher = vi.fn().mockRejectedValueOnce(new TypeError('connection lost')).mockResolvedValueOnce(new Response(JSON.stringify({item:{id:'same-draft'}}),{status:201}))
  vi.stubGlobal('fetch',fetcher)
  let {api} = await import('./api')
- await expect(api.createOptimizer()).rejects.toThrow('connection lost')
+ await expect(api.createOptimizer()).rejects.toThrow('your machine isn’t answering right now')
  const key = sessionStorage.getItem(KEY)
  expect(key).toBeTruthy()
  vi.resetModules(); ({api} = await import('./api'))

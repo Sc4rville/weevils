@@ -2347,7 +2347,9 @@ button.copy.done {
 
 /* The stop sign answers the finger at once: pressed (a touch lands the press, no tap highlight), then « Stopping… »
    on the sign itself, the square filled in and pulsing slowly, until the agent is seen stopped (docs/next-interaction.md « Stop »). */
-.tool-btn.stop-turn { -webkit-tap-highlight-color: transparent; touch-action: manipulation; transition: transform .08s ease-out; }
+/* The stop sign: a small quiet square, as discreet as its neighbours (never a big red button), full ink while it stops. */
+.tool-btn.stop-turn { opacity: .7; -webkit-tap-highlight-color: transparent; touch-action: manipulation; transition: transform .08s ease-out, opacity .15s; }
+.tool-btn.stop-turn:hover, .tool-btn.stop-turn:focus-visible, .tool-btn.stop-turn.stopping { opacity: 1; }
 .tool-btn.stop-turn:active { transform: scale(.86); }
 .tool-btn.stop-turn.stopping { cursor: default; animation: pulse 1s ease-in-out infinite; }
 .tool-btn.stop-turn.stopping .ic path { fill: currentColor; }
@@ -3379,19 +3381,20 @@ button.copy.done {
   display: none;
 }
 
+/* The way on of a paused session (or the quick answer of a waiting one): a coloured link (.living), never a pill
+   nor a filled button (2026-12-05, « never feel blocked »: actions are coloured links, never buttons). */
 .resume {
   min-height: 36px;
-  padding: 6px 14px;
-  border-radius: 999px;
-  background: color-mix(in oklab, currentColor 12%, transparent);
-  color: inherit;
-  font-weight: 650;
+  padding: 6px 0;
+  background-color: transparent; /* never the shorthand: it would wipe the living link's gradient text */
+  font-weight: 750;
   font-size: 0.9375rem;
   white-space: nowrap;
 }
 
-.resume:disabled {
-  opacity: 0.7;
+.resume:disabled,
+.resume[aria-busy] {
+  opacity: 0.55;
 }
 
 .cut-wrap .resume {
@@ -3401,8 +3404,9 @@ button.copy.done {
   transform: translateY(-50%);
 }
 
-/* Fil de la session : la bande « En pause, on reprend ? », puis reprendre / laisser. Sa forme d'avant (pleine largeur,
-   ligne en gras, pastille « reprendre »), dans une couleur calme du thème : un cran de la bande, l'encre dessus. Jamais rouge. */
+/* Fil de la session : la bande d'une session en pause. Une phrase calme (« En pause : … Son travail est gardé :
+   reprends-la quand tu veux. »), ses suites en liens colorés dans la phrase, « laisser » en petit dessous ; un cran de
+   la bande, l'encre dessus. Jamais rouge, jamais une question, jamais un bouton (2026-12-05). */
 .msg.band.cut-band {
   background: oklch(from var(--c) calc(l + var(--dl) * 2) calc(c * 1.1) h);
   color: var(--ink);
@@ -3413,17 +3417,26 @@ button.copy.done {
   flex-wrap: wrap;
   align-items: center;
   gap: 10px 18px;
-  margin-top: 10px;
+  margin-top: 4px;
 }
 
-.cut-band .resume {
-  background: var(--ink);
-  color: var(--c);
-  font-weight: 700;
+.cut-band .cut-line {
+  margin: 0;
+  line-height: 1.45;
+}
+
+/* In the sentence: links of the text's own size, no tap-height of their own (the line gives it room). */
+.cut-band .cut-line :is(.resume, .sign-in) {
+  display: inline;
+  min-height: 0;
+  padding: 4px 0;
+  font-size: inherit;
+  white-space: normal;
 }
 
 .cut-band .link {
   color: inherit;
+  opacity: 0.7;
 }
 
 /* Bande projet : le compteur des sessions en pause, une pastille douce (visible même repliée). */
@@ -3560,11 +3573,6 @@ button.copy.done {
   display: none;
 }
 
-.resume.ask {
-  background: var(--ink);
-  color: var(--c, var(--agent));
-}
-
 /* ---------- Relais Codex pendant la limite de Claude (src/ui/relay.tsx) ---------- */
 
 /* Dans le flux : une bande d'alerte, une ligne, qui ouvre la vue des plans. */
@@ -3594,18 +3602,6 @@ button.copy.done {
 .relay-band-text {
   flex: 1;
   min-width: 0;
-}
-
-/* Le petit signe d'une session Codex qui a pris le relais d'une session Claude. */
-.relay-sign {
-  display: inline-block;
-  margin-left: 0;
-  padding: 0;
-  border: 0;
-  font-size: 0.75rem;
-  font-weight: 500;
-  white-space: nowrap;
-  vertical-align: 0.1em;
 }
 
 /* Un plan de reprise : le texte de Codex tel quel, puis valider / ajuster / attendre Claude. */
@@ -4377,3 +4373,18 @@ main.stack {
 /* The person stopped the turn here: a quiet line, the side talk's own « stopped » words in the main thread too. */
 .msg.band.stop-note > .in { display: block; padding-top: 6px; padding-bottom: 6px; font-size: .88rem; font-style: italic; opacity: .7; }
 .msg.band.stop-note .ic { width: 12px; height: 12px; vertical-align: -1px; margin-right: 4px; }
+
+/* Which AI subscription works where (src/ui/engine-label.tsx, r1008): a quiet word in the meta lines' ink, no box,
+   no glow. Inside a line that is already soft (a row's second line), it takes that line's ink as it is. */
+.engine-name { font-weight: 400; opacity: 0.7; }
+.nx-row-sub .engine-name { opacity: 1; }
+button.engine-tap { background: none; border: 0; padding: 0; margin: 0; color: inherit; font: inherit; cursor: pointer; }
+.boss-engine { font-size: 0.8125rem; white-space: nowrap; }
+.boss-engine .engine-use { font-size: inherit; border: 0; padding: 2px 0; margin: 0; background-color: transparent; cursor: pointer; }
+.boss-engine .engine-err { opacity: 0.75; white-space: normal; }
+.agent.open .agent-model { align-items: baseline; }
+.agent-model > .engine-sep { padding-inline: 0.35em; opacity: 0.7; }
+
+/* The screen tripped over a bug (src/ui/calm-boundary.tsx): one calm line on the theme's own band, centred, never red. */
+.calm-snag { position: fixed; inset: 0; display: grid; place-items: center; padding: var(--pad); text-align: center; }
+.calm-snag p { max-width: 28rem; margin: 0; font-size: 1.0625rem; line-height: 1.5; }

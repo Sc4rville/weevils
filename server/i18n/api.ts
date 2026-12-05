@@ -29,6 +29,7 @@ export default defineMessages({
     badMode: 'choix inconnu',
     /** A local command sent a brief or a message that is only an option (« --help »): nothing was started or sent. */
     flagOnly: (t: string) => `rien n’a été fait : « ${t} » est une option, pas un texte`,
+    /** weevboss asked to run on an engine the person has not connected (or that is signed out). */
   },
   en: {
     bodyTooLarge: 'request too large',

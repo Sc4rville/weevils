@@ -33,7 +33,7 @@ export default defineMessages({
     /** A finished session whose closing words give no whole sentence to show (only code, paths) and no title yet. */
     resultUntitled: 'Terminé. Ouvre pour lire ce qui a été fait.',
     /** A session cut off mid-work; `why` comes from the core catalog (cutWhy). */
-    cut: (why: string) => `Aïe, on m’a coupé en plein travail (${why}). Tu me relances ?`,
+    cut: (why: string) => `En pause en plein travail (${why}). Mon travail est gardé : reprends-moi quand tu veux.`,
     resume: 'Reprendre',
     // ---- quota pace (an insight: a trend and its consequence)
     paceOut: (tool: string, used: number, gone: number, hours: number) => `${tool} : ${used} % de la semaine utilisés en ${gone} % du temps. À ce rythme, plus rien ~${hours} h avant la remise à zéro.`,
@@ -118,7 +118,7 @@ export default defineMessages({
     waiting: 'I need you to keep going.',
     /** A finished session whose closing words give no whole sentence to show (only code, paths) and no title yet. */
     resultUntitled: 'Finished. Open it to read what was done.',
-    cut: (why: string) => `Ouch, I got cut off mid-work (${why}). Want me to pick it back up?`,
+    cut: (why: string) => `Paused mid-work (${why}). My work is kept: pick me back up whenever you like.`,
     resume: 'Resume',
     paceOut: (tool: string, used: number, gone: number, hours: number) => `${tool} has used ${used}% of its week in ${gone}% of the time. At this pace it runs dry ~${hours} h before the reset.`,
     paceRoom: (tool: string, used: number, days: number) => `${tool} has only used ${used}% of its week with ${days} days to the reset. Room for a big job.`,

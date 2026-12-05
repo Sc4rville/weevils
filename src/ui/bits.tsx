@@ -32,7 +32,6 @@ import { hold, heldNow, useHeld, withHeld, type CaptureTo } from './held-capture
 import PM from '../i18n/plain-steps'
 import { actionTitle, clusters, clusterLine, groupLine } from './plain-steps'
 import D from '../i18n/devil'
-import RM from '../i18n/relay'
 import TM from '../i18n/thread'
 import { threadsOn } from './threads-on'
 import { isUnread, useSeen } from './seen'
@@ -153,7 +152,6 @@ export function ToolIcon({ tool, size = 15 }: { tool: string; size?: number }) {
 export function SessionRow({ session }: { session: Session }) {
   const { push, now, snap } = useApp()
   const t = useT(M) // libellé d'état et durée suivent la langue
-  const rt = useT(RM)
   useSeen()
   const unread = isUnread(session)
   // Over, and its last message still asks something (Session.asksYou): the mark and the state of a session that
@@ -188,12 +186,7 @@ export function SessionRow({ session }: { session: Session }) {
         )}
         <span className="title wrap">
           <span className="session-name">{unread && <span className="dot" aria-hidden />}{text}</span>
-          {/* Session Codex ouverte en relais d'une session Claude arrêtée par sa limite d'usage. */}
-          {session.relayOf && !threadsOn(snap) && (
-            <span className="relay-sign" title={rt.signAria}>
-              ⇄ {rt.sign}
-            </span>
-          )}
+          {/* A session that carried on another one at its usage limit: its engine's logo says it, no « relay » word. */}
         </span>
         <span className="act">{when}</span>
       </span>
@@ -235,14 +228,15 @@ export function AskButton({ session }: { session: Session }) {
     }
   }
   return (
-    <button className="resume ask" onClick={() => void go()} disabled={busy} aria-label={err ?? t.askAria(label, ask.text)} title={err ?? ask.text}>
+    <button type="button" className="resume ask living lk-preview" onClick={() => void go()} disabled={busy} aria-label={err ?? t.askAria(label, ask.text)} title={err ?? ask.text}>
       {label}
     </button>
   )
 }
 
-/** Relance une session coupée (--resume et un message qui la renvoie à son travail), puis ouvre son fil. */
-export function ResumeButton({ session, onError, stay }: { session: Session; onError?: (e: string) => void; stay?: boolean }) {
+/** Relance une session coupée (--resume et un message qui la renvoie à son travail), puis ouvre son fil. A coloured
+ *  link, never a pill (2026-12-05): `label` when it sits inside a sentence (the paused band). */
+export function ResumeButton({ session, onError, stay, label }: { session: Session; onError?: (e: string) => void; stay?: boolean; label?: string }) {
   const { push, snap } = useApp()
   const sourceIssue = sourceAccessIssue(sourceForSession(snap.projects, session))
   const t = useT(M)
@@ -266,8 +260,8 @@ export function ResumeButton({ session, onError, stay }: { session: Session; onE
     }
   }
   return (
-    <button className="resume" onClick={() => void go()} disabled={busy || !!sourceIssue} aria-label={t.resumeAria(session.title)} title={err ?? sourceIssue ?? undefined}>
-      {busy ? <span className="spin"><Icon name="star" /></span> : null} {t.resume}
+    <button type="button" className="resume living lk-preview" onClick={() => void go()} disabled={busy || !!sourceIssue} aria-busy={busy || undefined} aria-label={t.resumeAria(session.title)} title={err ?? sourceIssue ?? undefined}>
+      {label ?? t.resume}
     </button>
   )
 }
@@ -1341,10 +1335,11 @@ export function Messages({
             {openSteps.has(g.m.id) && stepsBefore.get(g.m.id) && <Steps steps={stepsBefore.get(g.m.id)!} live={false} plain />}
             <div onClick={(e) => toggleSteps(g.m.id, e)}>
             <Coordination folded={session && g.m.role === 'orchestrator' && !!g.m.coordination && authorOf(g.m.author).id !== 'weevboss'} author={authorOf(g.m.author).name} sourceThreadId={g.m.sourceThreadId} label={autoLine(g.m)}>
+            {/* weevboss's own thread: only weevboss talks there, so its replies carry no name (reported 2026-12-05). */}
             <Bubble
               className={`msg band ${session ? 'session-message' : ''} ${g.m.role === 'user' ? 'tone' : g.m.role === 'orchestrator' ? authorTone(authorOf(g.m.author)).className : ''} ${g.m.devil && g.m.role === 'assistant' ? 'devil' : ''} ${g.m.reaction ? 'has-reaction' : ''}`}
               style={g.m.role === 'orchestrator' ? authorTone(authorOf(g.m.author)).style : undefined}
-              who={`${g.m.role === 'user' ? t.you : g.m.role === 'orchestrator' ? autoOf(g.m)?.name ?? authorOf(g.m.author).name : g.m.devil ? td.devil : session && !threadLook.authorsInSessions ? '' : author}`}
+              who={`${g.m.role === 'user' ? t.you : g.m.role === 'orchestrator' ? autoOf(g.m)?.name ?? authorOf(g.m.author).name : g.m.devil ? td.devil : session ? (threadLook.authorsInSessions ? author : '') : author === 'weevboss' ? '' : author}`}
               copy={g.m.role === 'user' ? userText(g.m.text) : g.m.role === 'orchestrator' ? briefText(g.m.text) : chipLabels(withoutMachinePrefix(g.m.text))}
               mid={g.m.id}
               win={g.m.win}

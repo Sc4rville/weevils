@@ -26,6 +26,9 @@ export interface Plan {
   /** When each line was said (a step's own line, and its follow-ups: `phone:in`, `github`). */
   said: Record<string, number>
   done?: number
+  /** This onboarding asks the person to connect their AI on purpose (every hello since 2026-12-05, server/ai-consent.ts):
+   *  a sign-in found on the machine counts only once they tapped it. */
+  consent?: boolean
 }
 
 /** What the hello knows of this install. */
@@ -40,7 +43,7 @@ export interface HelloFacts {
   convs: number
 }
 
-/** The steps this install goes through. Claude always (signed in already: one line that says so). The phone unless one
+/** The steps this install goes through. Claude always (the person connects their AI on purpose). The phone unless one
  *  is in already (another device signed in at the hello), or, opened on a phone, unless its notifications are on or
  *  cannot be (no https). The conversations unless they are kept already or there is none. */
 export function planSteps(f: HelloFacts): Step[] {
@@ -83,8 +86,6 @@ export function stepDone(step: Step, plan: Pick<Plan, 'devices0' | 'push0' | 'pu
   }
 }
 
-/** « Step 2 of 3: » while there is more than one step. */
-export const stepNumber = (plan: Pick<Plan, 'steps'>, step: Step): { n: number; of: number } => ({ n: plan.steps.indexOf(step) + 1, of: plan.steps.length })
 
 // ---------------------------------------------------------------- the first request
 

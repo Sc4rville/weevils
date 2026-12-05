@@ -17,6 +17,11 @@
 //   linked to the Claude one. « Wait for Claude » resumes the Claude session when the window resets.
 // - At the reset time, everything goes back to Claude.
 //
+// None of it is told in weevboss's thread (reported 2026-12-05: « Codex prend le relais », « Claude est de retour »,
+// plan notices read as plumbing): weevboss's own turn quietly goes to the other engine the person connected
+// (bossTool), sessions are taken over underneath. Only mode « ask », which needs the person's yes on each plan, sends a
+// notification; a fresh install starts in mode « auto ». Never an engine the person did not connect (server/ai-consent.ts).
+//
 // State in DATA_DIR/relay.json.
 
 import { execFile } from 'node:child_process'
@@ -26,10 +31,12 @@ import { ReturnRelay } from './return-relay.ts'
 import { quietCodexArgs } from './quiet-calls.ts'
 import os from 'node:os'
 import path from 'node:path'
-import type { ClaudeAccountLine, RelayMode, RelayPlan, RelayView, Session } from '../shared/api.ts'
+import type { ClaudeAccountLine, RelayMode, RelayPlan, RelayView, Session, Tool } from '../shared/api.ts'
+import { otherEngine } from '../shared/engines.ts'
+import { aiAllowed } from './ai-consent.ts'
 import type { QuotaInfo } from '../shared/infra.ts'
 import { signAs } from './authors.ts'
-import { DATA_DIR, MACHINE } from './config.ts'
+import { DATA_DIR, MACHINE, installedAt } from './config.ts'
 import { lang, tr } from './i18n.ts'
 import R from './i18n/relay.ts'
 import type { StopError, Transcript } from './transcripts.ts'
@@ -313,13 +320,15 @@ const envSwitch = () => {
   return n >= 50 && n <= 100 ? Math.round(n) : SWITCH_AT
 }
 const isMode = (m: unknown): m is RelayMode => m === 'auto' || m === 'ask' || m === 'never'
+/** A fresh install never asks the person to approve a takeover: it just carries on (an older install keeps « ask »). */
+const defaultMode = (): RelayMode => (installedAt() !== 0 ? 'auto' : 'ask')
 /** A session's turn or background is at work. */
 const atWork = (s: Session) => s.status === 'working'
 const STOPPED = new Set(['quota', 'api', 'died'])
 
 export class Relay {
   private returns?: ReturnRelay
-  private s: State = { mode: 'ask', switchAt: envSwitch(), plans: [] }
+  private s: State = { mode: defaultMode(), switchAt: envSwitch(), plans: [] }
   private q: QuotaInfo | null = null
   private quotaAt = 0
   private ticking = false
@@ -343,7 +352,7 @@ export class Relay {
     })
     try {
       const p = JSON.parse(fs.readFileSync(this.file, 'utf8')) as Partial<State>
-      this.s = { ...this.s, ...p, mode: isMode(p.mode) ? p.mode : 'ask', plans: (p.plans ?? []).map((x) => (x.gen === 'running' ? { ...x, gen: 'todo' as const } : x)) }
+      this.s = { ...this.s, ...p, mode: isMode(p.mode) ? p.mode : defaultMode(), plans: (p.plans ?? []).map((x) => (x.gen === 'running' ? { ...x, gen: 'todo' as const } : x)) }
       // State written before « one line per window »: the window already announced stays announced, its plans stay its plans.
       const old = (p as { warned?: number }).warned
       if (typeof old === 'number' && !this.s.prep) {
@@ -393,18 +402,35 @@ export class Relay {
   }
   /** Codex may take over on this machine at all. */
   can() {
-    return this.s.mode !== 'never' && this.deps.codexReady() && (this.deps.health?.canUse('codex') ?? true)
+    return this.s.mode !== 'never' && aiAllowed('codex') && this.deps.codexReady() && (this.deps.health?.canUse('codex') ?? true)
   }
   /** Preserve preferences; choose a temporary available route only under durable automatic authorization. */
   executionTool(preferred: 'claude' | 'codex'): 'claude' | 'codex' | null {
-    if (!this.deps.health) return preferred
-    const usable = (tool: 'claude' | 'codex') => this.deps.health!.canUse(tool) && (tool !== 'claude' || !this.s.episode || this.s.episode.kind === 'near')
+    if (!this.deps.health) return aiAllowed(preferred) ? preferred : null
+    const usable = (tool: 'claude' | 'codex') => aiAllowed(tool) && this.deps.health!.canUse(tool) && (tool !== 'claude' || !this.s.episode || this.s.episode.kind === 'near')
     const wanted = preferred === 'claude' && this.s.episode && this.s.mode === 'auto' ? 'codex' : preferred
     if (usable(wanted)) return wanted
     const other = wanted === 'claude' ? 'codex' : 'claude'
     return this.s.mode === 'auto' && usable(other) ? other : null
   }
-  providerReady(tool: 'claude' | 'codex') { return this.deps.health?.canUse(tool) ?? true }
+  /**
+   * The engine weevboss's own turn runs on: the person's choice while it works; when it is out (usage limit, refused,
+   * down) and the other engine is connected, silently that other one, whatever the mode (the mode is about the
+   * sessions' takeovers, never about weevboss answering). null: neither can answer now. Claude near or at its limit
+   * hands weevboss to Codex before the cut, as before.
+   */
+  bossTool(preferred: Tool): Tool | null {
+    const usable = (tool: Tool) => {
+      if (!aiAllowed(tool)) return false
+      if (this.deps.health ? !this.deps.health.canUse(tool) : tool === 'codex' && !this.deps.codexReady()) return false
+      return tool !== 'claude' || !this.s.episode || this.s.episode.kind === 'near'
+    }
+    const other = otherEngine(preferred)
+    if (preferred === 'claude' && this.s.episode && usable('codex')) return 'codex'
+    if (usable(preferred)) return preferred
+    return usable(other) ? other : null
+  }
+  providerReady(tool: 'claude' | 'codex') { return aiAllowed(tool) && (this.deps.health?.canUse(tool) ?? true) }
   retryAt() { return this.deps.health?.retryAt(this.now()) ?? this.now() + 60_000 }
   deliveryTarget(id: string) {
     let target = id
@@ -761,7 +787,6 @@ export class Relay {
     // Plans written ahead for sessions that never stopped are of no use; the ones waiting for Claude go back to it.
     this.s.plans = this.s.plans.filter((p) => p.phase !== 'draft')
     for (const p of this.s.plans) if (p.phase === 'wait') void this.backToClaude(p)
-    if (e.announced && this.can()) this.host.say(tr(R).backSaid)
     this.changed()
     this.host.autoTick?.()
   }
@@ -831,8 +856,9 @@ export class Relay {
       const ready = !drafts.length || drafts.some((p) => p.text)
       const line = ready ? t.warn(hot.percent, hot.window) : t.warnNoCodex(hot.percent, hot.window)
       console.log(`[relais] ${line} · ${drafts.filter((p) => p.text).length}/${drafts.length} plan(s) écrit(s) d'avance`)
-      this.host.notify(t.warnTitle, line, '/#relay', 'relay-warn')
-      this.host.say([`${line[0].toUpperCase()}${line.slice(1)}.`, this.deps.accounts?.offer()].filter(Boolean).join(' '))
+      // Never in weevboss's thread; a notification only for someone who asked to approve each takeover.
+      if (this.s.mode === 'ask') this.host.notify(t.warnTitle, line, '/#relay', 'relay-warn')
+      this.offerAccount()
     }
     if (dirty) this.changed()
   }
@@ -988,6 +1014,12 @@ export class Relay {
     void this.host.bossRelayCut().catch((err) => console.error(`[relais] weevboss sur Codex : ${(err as Error).message}`))
   }
 
+  /** Several Claude accounts of the person's own: the once-only offer to add one (empty when there is nothing to offer). */
+  private offerAccount() {
+    const offer = this.deps.accounts?.offer()
+    if (offer) this.host.say(offer)
+  }
+
   private untilText(now: number) {
     const e = this.s.episode
     return e?.until ? tr(R).until(clockOf(e.until, now, userTzOr(this.s.tz))) : ''
@@ -1007,9 +1039,10 @@ export class Relay {
       this.s.switched = switches[win] = { window: win, until: e.until ?? now + UNKNOWN_RESET_MS }
       if (same) return this.changed()
       const title = e.kind === 'limit' ? t.limitTitle : e.kind === 'near' ? t.nearTitle(e.percent ?? this.s.switchAt, e.window) : t.downTitle
-      const body = this.s.mode === 'auto' ? t.takesOver(this.untilText(now)) : t.plansToCome(this.untilText(now))
-      this.host.notify(title, body, '/#relay', 'relay') // i18n-ignore : étiquette de notification
-      this.host.say([t.said(title, body), e.kind === 'down' ? '' : this.deps.accounts?.offer()].filter(Boolean).join(' '))
+      console.log(`[relais] ${title} · mode ${this.s.mode}`)
+      // The switch itself is silent: in mode « auto » nothing is told at all; « ask » is told plans are coming.
+      if (this.s.mode === 'ask') this.host.notify(title, t.plansToCome(this.untilText(now)), '/#relay', 'relay') // i18n-ignore : étiquette de notification
+      if (e.kind !== 'down') this.offerAccount()
       this.changed()
     }
     if (this.s.mode !== 'ask') return
@@ -1017,10 +1050,7 @@ export class Relay {
     if (!open.length || open.some((p) => p.gen === 'todo' || p.gen === 'running') || open.every((p) => p.said)) return
     const fresh = open.filter((p) => !p.said && p.text)
     for (const p of open) p.said = true
-    if (fresh.length) {
-      this.host.notify(t.plansTitle(fresh.length), fresh.map((p) => p.title).join(' · ').slice(0, 180), '/#relay', 'relay-plans')
-      this.host.say(t.plansSaid(fresh.map((p) => clip(p.title, 60))))
-    }
+    if (fresh.length) this.host.notify(t.plansTitle(fresh.length), fresh.map((p) => p.title).join(' · ').slice(0, 180), '/#relay', 'relay-plans')
     this.changed()
   }
 }

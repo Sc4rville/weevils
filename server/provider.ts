@@ -8,12 +8,21 @@ import type { Tool } from '../shared/api.ts'
 import { CODEX_DIR } from './config.ts'
 import { claudeLoggedIn } from './claude-credentials.ts'
 import { which } from './platform.ts'
-export const preferredTool = (): Tool => process.env.WEEVILS_PROVIDER === 'codex' ? 'codex' : 'claude'
+import { aiAllowed } from './ai-consent.ts'
+import { ENGINE_NAME, otherEngine } from '../shared/engines.ts'
+/** The engine the person wants weevboss (and new sessions) on: WEEVILS_PROVIDER, but never one they did not connect
+ *  (server/ai-consent.ts): with only the other one connected, that other one. */
+export const preferredTool = (): Tool => {
+ const wanted: Tool = process.env.WEEVILS_PROVIDER === 'codex' ? 'codex' : 'claude'
+ return aiAllowed(wanted) || !aiAllowed(otherEngine(wanted)) ? wanted : otherEngine(wanted)
+}
 let route: ((tool: Tool) => Tool | null) | undefined
 export function setProviderRoute(select: (tool: Tool) => Tool | null) { route = select }
-/** Runtime quota routing does not rewrite the user's configured provider/model/effort. */
+/** Runtime quota routing does not rewrite the user's configured provider/model/effort. Never an engine the person did
+ *  not connect: asked for one of those, the other one when it is connected, otherwise nothing runs. */
 export function availableTool(tool = preferredTool()): Tool {
- const selected = route ? route(tool) : tool
+ const pick = (t: Tool) => { const s = route ? route(t) : t; return s && aiAllowed(s) ? s : null }
+ const selected = pick(tool) ?? (aiAllowed(tool) ? null : pick(otherEngine(tool)))
  if (!selected) throw new Error(tr(P).waiting)
  return selected
 }
@@ -38,6 +47,8 @@ export function providerStatus(tool: Tool = preferredTool()): { installed: boole
  const logged = tool === 'codex' ? codexLogged() : claudeLoggedIn(undefined, undefined, undefined, true)
  return {installed,logged}
 }
-export const providerReady = () => { const s=providerStatus();return s.installed && s.logged }
+/** weevboss can think: the chosen engine is installed, signed in, and the person connected it on purpose (server/ai-consent.ts:
+ *  found credentials are never a choice on a fresh install). */
+export const providerReady = () => { const s=providerStatus();return s.installed && s.logged && aiAllowed(preferredTool()) }
 
-export const providerUnavailable = (tool: Tool = preferredTool()) => tr(P).unavailable(tool === 'codex' ? 'Codex' : 'Claude')
+export const providerUnavailable = (tool: Tool = preferredTool()) => tr(P).unavailable(ENGINE_NAME[tool])

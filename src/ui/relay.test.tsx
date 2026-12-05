@@ -1,7 +1,8 @@
 import { resetNotices } from './notice-store'
 // @vitest-environment happy-dom
-// Relais Codex pendant la limite de Claude : la bande d'alerte du flux, la vue groupée des plans (valider, ajuster,
-// attendre Claude, un par un ou d'un coup), le réglage, le signe « relais » sur la ligne d'une session Codex.
+// ChatGPT carries the sessions on while Claude is at its limit: in mode « ask » one calm band while plans wait for a yes,
+// the grouped view of the plans (approve, adjust, wait for Claude, one by one or all at once), the setting. Never a limit
+// banner, never « weevboss répond par Codex », never « relais » on a session's row (reported 2026-12-05).
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -23,7 +24,7 @@ localStorage.setItem('weevils-language', 'fr')
 for (let p: object | null = HTMLElement.prototype; p; p = Object.getPrototypeOf(p)) if (Object.hasOwn(p, 'animate')) delete (p as { animate?: unknown }).animate
 globalThis.fetch = (async () => new Response('{}')) as typeof fetch
 
-const { RelayBand, RelayPage, ThreadPlans, SessionRelay } = await import('./relay')
+const { RelayBand, RelayPage, SessionRelay } = await import('./relay')
 const { SessionRow } = await import('./bits')
 const { Ctx } = await import('./app-context')
 
@@ -78,26 +79,26 @@ afterEach(() => {
   host.remove()
 })
 
-describe('relais Codex', () => {
-  it('bande du flux : absente quand Claude va bien ou que le relais est coupé ; sinon une ligne qui ouvre la vue', () => {
+describe('quand Claude est à court', () => {
+  it('bande du flux : seulement des plans à valider, sans bandeau de limite ni mot sur weevboss', () => {
     render(<RelayBand />, snap(relay({ limit: undefined, boss: false, plans: [] })))
     expect(host.querySelector('.relay-band')).toBeNull()
     render(<RelayBand />, snap(relay({ mode: 'never' })))
     expect(host.querySelector('.relay-band')).toBeNull()
     render(<RelayBand />, snap(relay()))
-    expect(text(host.querySelector('.relay-band'))).toBe('⇄limite Claude atteinte · jusqu’à 18 h · weevboss répond par Codex · 2 plans à valider→')
+    expect(text(host.querySelector('.relay-band'))).toBe('2 plans à valider→')
     act(() => host.querySelector<HTMLButtonElement>('.relay-band-row')!.click())
     expect(calls.pushed).toEqual([{ kind: 'relay' }])
+    // Claude at its limit, weevboss on the other engine, a plan being written: nothing to tell the person.
     render(<RelayBand />, snap(relay({ limit: { kind: 'near', since: NOW, until: null, percent: 97, window: 'session' }, boss: true, plans: [plan({ state: 'preparing', text: undefined })] })))
-    expect(text(host.querySelector('.relay-band'))).toBe('⇄Claude à 97 % de sa limite · weevboss répond par Codex · 1 plan en préparation→')
+    expect(host.querySelector('.relay-band')).toBeNull()
+    expect(text(host)).not.toMatch(/weevboss|Codex|relais|limite/)
   })
 
   it('automatic relay never asks for approval in the feed, thread or plan page', () => {
     const automatic = snap(relay({ mode: 'auto', limit: { kind: 'near', since: NOW, until: null, percent: 97, window: 'week' }, plans: [plan(), plan({ sessionId: 's2', state: 'preparing', text: undefined }), plan({ sessionId: 's3', state: 'waiting' })] }))
     render(<RelayBand />, automatic)
     expect(host.querySelector('.relay-band')).toBeNull()
-    render(<ThreadPlans />, automatic)
-    expect(host.querySelector('.relay-thread')).toBeNull()
     render(<RelayPage />, automatic)
     expect(host.querySelectorAll('.relay-plan')).toHaveLength(3)
     expect([...host.querySelectorAll('button')].filter((b) => /^(valider|ajuster|attendre Claude|tout valider|tout laisser à Claude)$/.test(text(b)))).toEqual([])
@@ -118,7 +119,7 @@ describe('relais Codex', () => {
     expect(host.querySelector('.relay-band')).not.toBeNull()
   })
   it('plans use their decisions, without a cross on every request', () => {
-    render(<ThreadPlans />, snap(relay()))
+    render(<RelayPage />, snap(relay()))
     expect(host.querySelectorAll('.relay-plan')).toHaveLength(2)
     expect(host.querySelector('.relay-plan .notice-close')).toBeNull()
     expect(calls.decide).toEqual([])
@@ -186,31 +187,28 @@ describe('relais Codex', () => {
     expect(button('97 %').getAttribute('aria-pressed')).toBe('true')
   })
 
-  it('un plan en cours d’écriture ne se valide pas encore ; un plan repris par Codex mène à sa session ; sous le fil de weevboss, seuls ceux à décider', () => {
+  it('un plan en cours d’écriture ne se valide pas encore ; un plan repris par ChatGPT mène à sa session', () => {
     const plans = [plan({ state: 'preparing', text: undefined }), plan({ sessionId: 's2', state: 'running', relayTo: 'c1' }), plan({ sessionId: 's3', state: 'waiting' })]
     render(<RelayPage />, snap(relay({ plans })))
     const cards = [...host.querySelectorAll('.relay-plan')]
     expect(button('valider', cards[0]).disabled).toBe(true)
     expect(text(cards[1])).toContain('attend le retour de Claude')
-    expect(text(cards[2])).toContain('Codex a pris le relais')
+    expect(text(cards[2])).toContain('ChatGPT a pris la suite')
     expect(text(cards[2])).not.toContain('le modèle')
-    act(() => button('voir la session Codex →', cards[2]).click())
+    act(() => button('voir la session ChatGPT →', cards[2]).click())
     expect(calls.pushed.at(-1)).toEqual({ kind: 'session', id: 'c1' })
-    render(<ThreadPlans />, snap(relay({ plans })))
-    expect(host.querySelectorAll('.relay-plan')).toHaveLength(1)
   })
 
-  it('ligne d’une session Codex en relais : le signe « relais »', () => {
+  it('ligne d’une session qui a pris la suite : aucun mot « relais », le logo de son moteur suffit', () => {
     render(<SessionRow session={session({ relayOf: 's1' })} />, snap(relay()))
-    expect(text(host.querySelector('.relay-sign'))).toBe('⇄ relais')
-    render(<SessionRow session={session()} />, snap(relay()))
     expect(host.querySelector('.relay-sign')).toBeNull()
+    expect(text(host)).not.toContain('relais')
   })
 
-  it('dans une session : « demander un plan à Codex » et « reprend « titre » » en mots simples', async () => {
+  it('dans une session : « demander un plan à ChatGPT » et « reprend « titre » » en mots simples', async () => {
     const cut = session({ id: 's1', tool: 'claude', status: 'interrupted' })
     render(<SessionRelay session={cut} onError={() => {}} />, snap(relay({ plans: [] }), [cut]))
-    await act(async () => button('⇄ demander un plan à Codex').click())
+    await act(async () => button('⇄ demander un plan à ChatGPT').click())
     expect(calls.request.at(-1)).toBe('s1')
     render(<SessionRelay session={session({ relayOf: 's1' })} onError={() => {}} />, snap(relay({ plans: [] }), [cut]))
     expect(text(host)).toBe('⇄ reprend « refonte du panier »')

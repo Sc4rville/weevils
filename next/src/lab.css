@@ -16,12 +16,12 @@
 .lab-item .change { display: block; color: #6ee7a6; }
 .lab-item.working .said, .lab-item.waiting .said { animation: lab-fade 1.2s ease-in-out infinite; }
 @keyframes lab-fade { 50% { opacity: .25; } }
-.lab-item.failed .change { color: #ff8a8a; }
+.lab-item.failed .change { color: inherit; opacity: .75; } /* never red (2026-12-05): said calmly, in the text's own colour */
 .lab-item.undone { opacity: .35; }
 .lab-acts { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0; }
-.lab-acts .why { color: #ff8a8a; flex-basis: 100%; }
+.lab-acts .why { opacity: .75; flex-basis: 100%; }
 .lab-act { background: none; border: 0; padding: 4px 0; font: inherit; color: #6ee7a6; text-decoration: none; }
 .lab-item .lab-act { padding: 0; margin-left: 0; }
 .lab-act:disabled { opacity: .4; }
 .lab-act.busy { animation: lab-fade 1.2s ease-in-out infinite; }
-.lab-act.failed { color: #ff8a8a; }
+.lab-act.failed { color: inherit; opacity: .75; }

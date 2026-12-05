@@ -189,7 +189,7 @@ it('subscription: one figure per tool, no lone « ! », no raw error, no machine
     codex: { ok: true, windows: [{ kind: 'week', percent: 3, resetsAt: null }], source: 'x', at: Date.now() },
   } as UsageInfo
   await render(<UsageLine />)
-  expect(host.textContent).toContain('Claude 40% · Codex 3%')
+  expect(host.textContent).toContain('Claude 40% · ChatGPT 3%')
   expect(host.textContent).not.toContain('5 h')
 
   // Nothing ever known (a fresh install, Claude refusing): the page says so.
@@ -274,7 +274,7 @@ it('subscription: a reopened app shows the last figures at once, even while weev
   await act(async () => root.unmount())
   root = createRoot(host)
   await render(<fresh.UsageLine />)
-  expect(host.textContent).toContain('Claude 40% · Codex 3%')
+  expect(host.textContent).toContain('Claude 40% · ChatGPT 3%')
 })
 
 // Never a bare « offline » (src/ui/away.tsx): why and since when in one plain line, then one tap copies a fresh line.

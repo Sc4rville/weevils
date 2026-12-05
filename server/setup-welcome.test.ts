@@ -4,7 +4,6 @@ import path from 'node:path'
 import { afterEach, beforeEach, expect, it, vi, describe } from 'vitest'
 import type { SetupDeps, SetupState } from './setup.ts'
 import { NPX_PUBLISHED } from '../shared/paste-line.ts'
-import type { Step } from './onboarding.ts'
 
 // The first run happens in weevboss's thread (server/setup.ts, server/onboarding.ts): weevils speaks first, from what it
 // detected, then the onboarding's steps, each one sentence and one tap, then it is over; the subscription's sign-in,
@@ -16,6 +15,7 @@ vi.mock('./provider.ts', () => ({
   providerStatus: () => ({ installed: true, logged: auth.ready }),
   providerReady: () => auth.ready,
   codexLogged: () => false,
+  codexRefused: () => {},
 }))
 vi.mock('./claude-login.ts', () => ({
   LOGIN_TTL: 15 * 60_000,
@@ -43,6 +43,7 @@ const { Setup, greeting, firstRunBrief, joinHost, looksLikeLoginCode, joinChoice
 const { withLang, tr } = await import('./i18n.ts')
 const { default: M } = await import('./i18n/setup.ts')
 const { DATA_DIR } = await import('./config.ts')
+const { forgetAiConsent } = await import('./ai-consent.ts')
 const { Join } = await import('./join.ts')
 const { NO_ANSWER } = await import('./machine-claude.ts')
 const { sinceChoice } = await import('./welcome-pass.ts')
@@ -61,9 +62,16 @@ const state = (o: Partial<SetupState> & { others?: string[] } = {}): SetupState 
   }) as SetupState
 const both = { claude: true, codex: true }
 const NO_CONVS = { claude: 0, codex: 0, total: 0, oldest: 0, sinceCount: 0 }
+const HELLO = 'Welcome to weevils 👋 I’m weevboss: your AI agents work for you on your machines, even while you sleep. About a minute, and you’re set.'
+const CONNECT = expect.stringMatching(/^\*\*Connect your AI\.\*\* Your agents think with the one you choose; nothing runs on it until you connect it\.\n\n\[Connect Claude\]\(\/#do=claude\)/)
+const CONNECTING = 'Connecting Claude, a few seconds…'
+const WON = '[[win]]**Claude is connected** ✓ Your agents can work now.'
+const PHONE = '**Your phone.** Scan this code with your phone: weevils opens there, already signed in. [[setup:phone]]\n\n[skip](/#do=skip.phone)'
 
 beforeEach(() => {
   fs.rmSync(path.join(DATA_DIR, 'setup.json'), { force: true })
+  // Nobody connected an AI yet (server/ai-consent.ts): each test taps its own.
+  forgetAiConsent()
   auth.ready = false
   auth.tool = 'claude'
   auth.pending = null
@@ -73,48 +81,28 @@ beforeEach(() => {
 
 describe('the hello', () => {
   // The owner, 2026-11-23: a real onboarding, not just « hi I'm weevboss » (it looks like a scam); 2026-12-01: « pas
-  // trop de texte ». 2026-12-04 21:55: all of it at first launch, in one go, then over: the welcome in a few words and
-  // how many quick steps, then step 1; never « tell me what you'd like to make, a website, a game… ».
-  const all = { steps: ['claude', 'phone', 'convs'] as Step[] }
-  it('two messages: the welcome and how many quick steps, then step 1; no button, no « make a website »', () => {
-    auth.ready = true
-    const lines = greeting(state(), both, all)
+  // trop de texte ». 2026-12-05 (a friend's fresh Mac): never « Claude already connected, ChatGPT too » because a sign-in
+  // was found; the person connects their AI on purpose, by a visible link; no step counter, ever.
+  it('two messages: the welcome, then « Connect your AI » with a link per engine; never « connected », never a counter', () => {
+    const lines = greeting(both)
     expect(lines).toEqual([
-      'Welcome to weevils 👋 I’m weevboss: your AI agents work for you on your machines, even while you sleep. **3 quick steps**, about a minute, and you’re set.',
-      '**Step 1 of 3: Claude** ✓ already connected, it just answered me.',
+      'Welcome to weevils 👋 I’m weevboss: your AI agents work for you on your machines, even while you sleep. About a minute, and you’re set.',
+      '**Connect your AI.** Your agents think with the one you choose; nothing runs on it until you connect it.\n\n[Connect Claude](/#do=claude) · [Connect ChatGPT](/#do=codex) · [skip](/#do=skip.claude)',
     ])
-    expect(greeting(state({ codex: { installed: true, logged: true } }), both, all)[1]).toBe('**Step 1 of 3: Claude** ✓ already connected, it just answered me. ChatGPT too ✓')
-    // Claude Code's word alone is never « connected » (2026-12-04): weevils checks, and says it once Claude answers.
-    expect(greeting(state(), both, all, '', false, true)[1]).toBe('**Step 1 of 3: Claude.** Claude Code already holds a sign-in here: I’m checking that Claude answers me, a few seconds…')
-    // A single step: no number.
-    expect(greeting(state(), both, { steps: ['claude'] })).toEqual([
-      'Welcome to weevils 👋 I’m weevboss: your AI agents work for you on your machines, even while you sleep. **One quick step**, about a minute, and you’re set.',
-      '**Claude** ✓ already connected, it just answered me.',
-    ])
-    const fr = withLang('fr', () => greeting(state(), both, { steps: ['claude', 'phone'] }))
-    expect(fr).toEqual([
-      'Bienvenue sur weevils 👋 Je suis weevboss : tes agents IA bossent pour toi sur tes machines, même quand tu dors. **2 étapes rapides**, une minute environ, et c’est prêt.',
-      '**Étape 1 sur 2 : Claude** ✓ déjà connecté, il vient de me répondre.',
-    ])
-    for (const t of [...lines, ...fr]) expect(t).not.toMatch(/\[\[setup:|relay|weevbook|session|website|a game|un site|un jeu|notes app/i)
-  })
-
-  // The owner, 2026-11-23: « who says they have Claude? »: a plan for those who have none; « start with what you have »:
-  // ChatGPT is the other pick, one link away.
-  it('no subscription signed in: step 1 is Claude’s link, the code pasted here; ChatGPT, a plan and skip on a line of their own', () => {
-    const lines = greeting(state(), both, all, 'https://claude.ai/oauth/authorize?code=abc')
-    expect(lines[1]).toBe('**Step 1 of 3: connect Claude.** Open [Claude’s sign-in page](https://claude.ai/oauth/authorize?code=abc), accept, then paste the code it shows here.\n\n[ChatGPT instead](/#do=codex) · [get a Claude plan](https://claude.com/pricing) · [skip](/#do=skip.claude)')
     // A machine that cannot run Codex: Claude only.
-    expect(greeting(state(), { claude: true, codex: false }, all, 'https://claude.ai/x')[1]).not.toContain('ChatGPT')
-    // A lent sign-in (server/guest-brain.ts): questions are welcome meanwhile.
-    expect(greeting(state(), both, all, 'https://claude.ai/x', true)[1]).toContain('paste the code it shows here. Any question meanwhile? Just ask.\n\n')
-    expect(greeting(state({ claude: { installed: true, logged: false } }), both, all)[1]).toBe('**Step 1 of 3: connect Claude**: the sign-in link comes right below.\n\n[skip](/#do=skip.claude)')
-    expect(greeting(state({ claude: { installed: false, logged: false } }), both, all)[1]).toBe('**Step 1 of 3: connect Claude.** First I’m installing Claude Code on your VPS, about a minute; the sign-in link follows.\n\n[skip](/#do=skip.claude)')
-    auth.tool = 'codex'
-    expect(greeting(state(), both, all)[1]).toBe('**Step 1 of 3: connect ChatGPT**, through Codex: the code comes right below.\n\n[skip](/#do=skip.claude)')
-    auth.tool = 'claude'
-    expect(greeting(state(), { claude: false, codex: true }, all)[1]).toContain('through Codex')
-    expect(withLang('fr', () => greeting(state(), both, all, 'https://claude.ai/x')[1])).toBe('**Étape 1 sur 3 : connecte Claude.** Ouvre [la page de connexion de Claude](https://claude.ai/x), accepte, puis colle ici le code qu’elle affiche.\n\n[plutôt ChatGPT](/#do=codex) · [prendre une offre Claude](https://claude.com/pricing) · [passer](/#do=skip.claude)')
+    expect(greeting({ claude: true, codex: false })[1]).not.toContain('ChatGPT')
+    // An engine the person chose already works: the welcome alone.
+    expect(greeting(both, true)).toEqual([lines[0]])
+    const fr = withLang('fr', () => greeting(both))
+    expect(fr).toEqual([
+      'Bienvenue sur weevils 👋 Je suis weevboss : tes agents IA bossent pour toi sur tes machines, même quand tu dors. Une minute, et c’est prêt.',
+      '**Connecte ton IA.** Tes agents réfléchissent avec celle que tu choisis ; rien ne tourne dessus avant que tu la connectes.\n\n[Connecter Claude](/#do=claude) · [Connecter ChatGPT](/#do=codex) · [passer](/#do=skip.claude)',
+    ])
+    for (const t of [...lines, ...fr]) {
+      expect(t).not.toMatch(/connected ✓|already connected|déjà connecté|too ✓|aussi ✓/i)
+      expect(t).not.toMatch(/step \d+ of \d+|étape \d+ sur \d+|quick steps|étapes rapides/i)
+      expect(t).not.toMatch(/\[\[setup:|relay|weevbook|session|website|a game|un site|un jeu|notes app/i)
+    }
   })
 })
 
@@ -197,13 +185,15 @@ describe('the first run, end to end', () => {
     const { it: s, texts } = make({}, state({ claude: { installed: true, logged: false }, projects: 1, projectNames: ['notes'] }))
     const mid = await s.welcome({ os: 'linux', mobile: false, standalone: false })
     expect(mid).toBeTruthy()
-    // No conversation to keep here, no phone yet: Claude, then the phone.
-    expect(texts()).toHaveLength(2)
-    expect(texts()[0]).toContain('**2 quick steps**')
-    expect(texts()[1]).toMatch(/^\*\*Step 1 of 2: connect Claude\.\*\* Open \[Claude’s sign-in page\]\(https:\/\/claude\.ai\/oauth\/authorize\?code=abc\), accept/)
+    // The welcome, then the choice of AI: nothing started before the tap.
+    expect(texts()).toEqual([HELLO, CONNECT])
     expect(await s.welcome({ os: 'linux', mobile: false, standalone: false })).toBeUndefined()
-    // Something else typed first: the link again, no button.
+    // Something else typed first: the choice again, no sign-in started.
     await s.offline('hello?')
+    expect(texts()).toEqual([HELLO, CONNECT, 'hello?', 'I need an AI to think with first: [connect Claude](/#do=claude) or [ChatGPT](/#do=codex).'])
+    expect(texts().join('\n')).not.toContain('Claude’s sign-in page')
+    // « Connect Claude »: its sign-in link, in the thread.
+    await s.act('claude')
     expect(texts().at(-1)).toContain('Open [Claude’s sign-in page]')
     // The code from Claude's page.
     auth.pending = { url: 'https://claude.ai/oauth/authorize?code=abc' }
@@ -212,11 +202,7 @@ describe('the first run, end to end', () => {
     expect(auth.submitted).toEqual([code])
     expect(texts()).toContain(code)
     // Said at once, the win once Claude answered, then the next step at once.
-    expect(texts().slice(-3)).toEqual([
-      'Thanks, checking with Claude…',
-      '[[win]]**Claude is connected** ✓ It just answered me: your agents can work now.',
-      '**Step 2 of 2: your phone.** Scan this code with your phone: weevils opens there, already signed in. [[setup:phone]]\n\n[skip](/#do=skip.phone)',
-    ])
+    expect(texts().slice(-3)).toEqual(['Thanks, checking with Claude…', WON, PHONE])
     expect(s.messages().at(-2)?.win).toMatchObject({ kind: 'step', id: 'step:brain' })
     const ctx = s.contextFor()
     expect(ctx).not.toContain(code)
@@ -229,7 +215,7 @@ describe('the first run, end to end', () => {
     guest.dir = '/lent'
     const { it: s, texts, delegate } = make({}, state({ claude: { installed: true, logged: false } }))
     await s.welcome({ os: 'linux', mobile: false, standalone: false })
-    expect(texts()[1]).toMatch(/Any question meanwhile\? Just ask\./)
+    await s.act('claude')
     guest.reply = { text: 'weevils itself is free: you only use your own Claude subscription.', task: false }
     await s.offline('is it free?')
     expect(texts().slice(-2)).toEqual(['is it free?', 'weevils itself is free: you only use your own Claude subscription.'])
@@ -699,6 +685,8 @@ describe('Claude not really signed in', () => {
   it('the hello: its first screen is the « connect your Claude » step with the sign-in link, nothing else first', async () => {
     const { it: s, texts } = make({}, state({ claude: { installed: true, logged: false }, machine: laptop }))
     await s.welcome(pc)
+    expect(texts()).toEqual([HELLO, CONNECT])
+    await s.act('claude')
     expect(texts().at(-1)).toContain('Open [Claude’s sign-in page](https://claude.ai/oauth/authorize?code=abc), accept, then paste the code it shows here.')
     expect(texts().join('\n')).not.toMatch(/€5|VPS\*\*/)
   })
@@ -769,9 +757,8 @@ describe('the onboarding', () => {
   const inner = (s: unknown) => s as Inner
   const CONVS = { claude: 300, codex: 40, total: 340, oldest: Date.parse('2025-03-02'), sinceCount: 120 }
   const SINCE = /since [A-Z][a-z]+( \d{4})?/
-  const HELLO3 = 'Welcome to weevils 👋 I’m weevboss: your AI agents work for you on your machines, even while you sleep. **3 quick steps**, about a minute, and you’re set.'
   const CONVS3 = new RegExp(
-    `^\\*\\*Step 3 of 3: your conversations\\.\\*\\* Syncing keeps all of them \\(\\*\\*340\\*\\* here\\), so you can pick any one up again, with any agent\\. They’re stored encrypted on your own GitHub: nobody else can read them\\.\\n\\n\\[Sync everything\\]\\(/#do=convs\\.all\\) · \\[${SINCE.source}\\]\\(/#do=convs\\.since\\) \\(120\\) · \\[pick conversations\\]\\(/#do=convs\\.pick\\) · \\[not now\\]\\(/#do=convs\\.skip\\)$`,
+    `^\\*\\*Your conversations\\.\\*\\* Syncing keeps all of them \\(\\*\\*340\\*\\* here\\), so you can pick any one up again, with any agent\\. They’re stored encrypted on your own GitHub: nobody else can read them\\.\\n\\n\\[Sync everything\\]\\(/#do=convs\\.all\\) · \\[${SINCE.source}\\]\\(/#do=convs\\.since\\) \\(120\\) · \\[pick conversations\\]\\(/#do=convs\\.pick\\) · \\[not now\\]\\(/#do=convs\\.skip\\)$`,
   )
   const GITHUB = 'To keep them on your GitHub, [connect it](/#do=github): one code to copy. No account? You can create one on the same page.\n\n[skip](/#do=skip.github)'
   const END_RECAP = '[[win]]**You’re set** ✓ What should your agents do first? Write it below, or try: [what was I working on lately?](/#do=try.recap)'
@@ -797,19 +784,20 @@ describe('the onboarding', () => {
     let push = 0
     const { it: s, texts, store, vaultSetup, set } = make({ devices: () => devices, push: () => push, convStats: async () => CONVS }, state())
     await s.welcome(pc)
-    expect(texts()).toEqual([
-      HELLO3,
-      '**Step 1 of 3: Claude** ✓ already connected, it just answered me.',
-      '**Step 2 of 3: your phone.** Scan this code with your phone: weevils opens there, already signed in. [[setup:phone]]\n\n[skip](/#do=skip.phone)',
-    ])
+    // A sign-in found on the machine is never « connected » before the tap (2026-12-05), nor used.
+    expect(texts()).toEqual([HELLO, CONNECT])
+    await inner(s).watch()
+    expect(texts()).toEqual([HELLO, CONNECT])
+    await s.act('claude')
+    expect(texts()).toEqual([HELLO, CONNECT, CONNECTING, WON, PHONE])
     // Nothing more until the phone is in.
     await inner(s).watch()
-    expect(texts()).toHaveLength(3)
+    expect(texts()).toHaveLength(5)
     devices = 2
     await inner(s).watch()
     expect(texts().at(-1)).toBe('**weevils is on your phone** ✓ Now turn on notifications there, one tap: [[setup:push]] (on an iPhone, from the app added to your Home Screen).\n\n[skip](/#do=skip.phone)')
     await inner(s).watch()
-    expect(texts()).toHaveLength(4)
+    expect(texts()).toHaveLength(6)
     // Notifications on (the phone's tap): the conversations.
     push = 1
     await s.done('push')
@@ -851,33 +839,66 @@ describe('the onboarding', () => {
     let push = 0
     const phone = make({ devices: () => 1, push: () => push }, state())
     await phone.it.welcome({ os: 'android', mobile: true, standalone: false })
-    expect(phone.texts()[0]).toContain('**2 quick steps**')
-    expect(phone.texts().at(-1)).toBe('**Step 2 of 2: notifications.** One tap, and I tell you the moment an agent finishes or needs you, even with the app closed: [[setup:push]]\n\n[skip](/#do=skip.phone)')
+    await phone.it.act('claude')
+    expect(phone.texts().at(-1)).toBe('**Notifications.** One tap, and I tell you the moment an agent finishes or needs you, even with the app closed: [[setup:push]]\n\n[skip](/#do=skip.phone)')
     push = 1
     await phone.it.done('push')
     // No project, no conversation: the example is a small app.
     expect(phone.texts().at(-1)).toBe('[[win]]**You’re set** ✓ What should your agents do first? Write it below, or try: [make me a small notes app](/#do=try.notes)')
     fs.rmSync(path.join(DATA_DIR, 'setup.json'), { force: true })
+    forgetAiConsent()
     const iphone = make({ devices: () => 1 }, state())
     await iphone.it.welcome({ os: 'ios', mobile: true, standalone: false })
-    expect(iphone.texts().at(-1)).toBe('**Step 2 of 2: notifications.** On an iPhone they come from the app on your Home Screen: Share → Add to Home Screen, open it from there, then tap [[setup:push]]\n\n[skip](/#do=skip.phone)')
+    await iphone.it.act('claude')
+    expect(iphone.texts().at(-1)).toBe('**Notifications.** On an iPhone they come from the app on your Home Screen: Share → Add to Home Screen, open it from there, then tap [[setup:push]]\n\n[skip](/#do=skip.phone)')
     fs.rmSync(path.join(DATA_DIR, 'setup.json'), { force: true })
+    forgetAiConsent()
     const on = make({ devices: () => 1, push: () => 1 }, state())
     await on.it.welcome({ os: 'android', mobile: true, standalone: false })
-    expect(on.texts()).toEqual([expect.stringContaining('**One quick step**'), '**Claude** ✓ already connected, it just answered me.', expect.stringMatching(/^\[\[win\]\]\*\*You’re set\*\*/)])
+    await on.it.act('claude')
+    expect(on.texts()).toEqual([HELLO, CONNECT, CONNECTING, WON, expect.stringMatching(/^\[\[win\]\]\*\*You’re set\*\*/)])
     // No https (home Wi-Fi): notifications cannot work; from a computer, the phone's code alone.
     fs.rmSync(path.join(DATA_DIR, 'setup.json'), { force: true })
+    forgetAiConsent()
     const lan = make({ devices: () => 1 }, state({ reach: 'lan', https: false, url: 'http://192.168.1.20:4179' }))
     await lan.it.welcome({ os: 'android', mobile: true, standalone: false })
-    expect(lan.texts()[0]).toContain('**One quick step**')
+    await lan.it.act('claude')
+    expect(lan.texts().at(-1)).toMatch(/^\[\[win\]\]\*\*You’re set\*\*/)
     fs.rmSync(path.join(DATA_DIR, 'setup.json'), { force: true })
+    forgetAiConsent()
     let devices = 1
     const lanPc = make({ devices: () => devices }, state({ reach: 'lan', https: false, url: 'http://192.168.1.20:4179' }))
     await lanPc.it.welcome(pc)
-    expect(lanPc.texts().at(-1)).toMatch(/^\*\*Step 2 of 2: your phone\.\*\* Scan this code/)
+    await lanPc.it.act('claude')
+    expect(lanPc.texts().at(-1)).toMatch(/^\*\*Your phone\.\*\* Scan this code/)
     devices = 2
     await inner(lanPc.it).watch()
     expect(lanPc.texts().slice(-2)).toEqual(['**weevils is on your phone** ✓ Add it to your Home Screen to open it like an app.', expect.stringMatching(/^\[\[win\]\]\*\*You’re set\*\*/)])
+  })
+
+  // 2026-12-05: a saved ChatGPT login that no longer worked was said « connected », then weevboss sat on Codex's own
+  // sign-in screen. ChatGPT is connected once Codex answered a first real turn.
+  it('« Connect ChatGPT »: never « connected » on a saved login; refused, said plainly and its sign-in comes; answered, connected', async () => {
+    auth.ready = true
+    auth.tool = 'codex'
+    const turns: { v: 'ok' | 'refused' | 'unsure'; why: string; plan: boolean }[] = [{ v: 'refused', why: '401 Unauthorized', plan: false }, { v: 'unsure', why: 'timeout', plan: false }]
+    const confirmCodex = vi.fn(async () => turns.shift() ?? { v: 'ok' as const, why: '', plan: false })
+    const { it: s, texts } = make({ confirmCodex, devices: () => 2 }, state({ codex: { installed: true, logged: true } }))
+    const login = vi.spyOn(s as unknown as { startCodexLogin: () => Promise<boolean> }, 'startCodexLogin').mockResolvedValue(true)
+    await s.welcome(pc)
+    expect(confirmCodex).not.toHaveBeenCalled()
+    await s.act('codex')
+    expect(confirmCodex).toHaveBeenCalledTimes(1)
+    expect(texts().slice(2)).toEqual(['Connecting ChatGPT, a few seconds…', 'ChatGPT’s sign-in on this computer doesn’t work any more: let’s sign in again, the code comes right below.'])
+    expect(login).toHaveBeenCalledTimes(1)
+    // Tried again, no answer: said plainly, with a way on; still never « connected ».
+    await s.act('codex')
+    expect(texts().at(-1)).toBe('ChatGPT isn’t answering me yet. [Try again](/#do=codex), or [connect Claude](/#do=claude) instead.')
+    expect(texts().join('\n')).not.toMatch(/ChatGPT is connected/)
+    // Answered: connected, then the next step.
+    await s.act('codex')
+    expect(texts()).toContain('[[win]]**ChatGPT is connected** ✓ Your agents can work now.')
+    expect(confirmCodex).toHaveBeenCalledTimes(3)
   })
 
   it('every step skippable: Claude (the end says it is the one thing left), the phone, GitHub; taps again do nothing', async () => {
@@ -885,7 +906,7 @@ describe('the onboarding', () => {
     await s.welcome(pc)
     expect(texts()[1]).toMatch(/\[skip\]\(\/#do=skip\.claude\)$/)
     expect(await s.act('skip.claude')).toBe(true)
-    expect(texts().at(-1)).toMatch(/^\*\*Step 2 of 3: your phone\.\*\*/)
+    expect(texts().at(-1)).toMatch(/^\*\*Your phone\.\*\*/)
     expect(await s.act('skip.phone')).toBe(true)
     expect(texts().at(-1)).toMatch(CONVS3)
     expect(await s.act('convs.all')).toBe(true)
@@ -901,18 +922,19 @@ describe('the onboarding', () => {
     expect(texts()).toHaveLength(n)
     expect(await s.act('skip.rm')).toBe(false)
     // Claude signed in afterwards: its win, nothing of the onboarding again.
+    await s.act('claude')
     auth.pending = { url: 'https://claude.ai/oauth/authorize?code=abc' }
     await s.offline('Xy7_aBcDeFgHiJkLmNoPqRsTuV#st4te-123')
-    expect(texts().at(-1)).toBe('[[win]]**Claude is connected** ✓ It just answered me: your agents can work now.')
+    expect(texts().at(-1)).toBe(WON)
   })
 
   it('the conversations, not now: nothing kept, no GitHub asked, the end at once; later from Settings, the same step', async () => {
     auth.ready = true
     const { it: s, texts, consent, vaultSetup, set } = make({ devices: () => 2, convStats: async () => CONVS }, state())
     await s.welcome(pc)
+    await s.act('claude')
     // A phone in already: Claude, then the conversations.
-    expect(texts()[0]).toContain('**2 quick steps**')
-    expect(texts().at(-1)).toMatch(/^\*\*Step 2 of 2: your conversations\.\*\* Syncing keeps all of them/)
+    expect(texts().at(-1)).toMatch(/^\*\*Your conversations\.\*\* Syncing keeps all of them/)
     expect(await s.act('convs.skip')).toBe(true)
     expect(consent).not.toHaveBeenCalled()
     expect(texts().slice(-2)).toEqual(['All right: nothing is copied. Whenever you want, it’s in Settings, under Conversations.', END_RECAP])
@@ -921,7 +943,7 @@ describe('the onboarding', () => {
     inner(s).p.githubLogged = true
     expect(await inner(s).watchSync()).toBe(false)
     expect(vaultSetup).not.toHaveBeenCalled()
-    // From Settings (/#do=sync): the same step, without its number; a yes, the sync at once.
+    // From Settings (/#do=sync): the same step; a yes, the sync at once.
     expect(await s.act('sync')).toBe(true)
     expect(texts().at(-1)).toMatch(/^\*\*Your conversations\.\*\* Syncing keeps all of them \(\*\*340\*\* here\)/)
     expect(await s.act('convs.all')).toBe(true)
@@ -936,6 +958,7 @@ describe('the onboarding', () => {
     auth.ready = true
     const { it: s, texts, consent, store } = make({ devices: () => 2, convStats: async () => CONVS, convList: () => LIST })
     await s.welcome(pc)
+    await s.act('claude')
     expect(await s.act('convs.pick')).toBe(true)
     // The list comes under the message; nothing is kept yet.
     expect(texts().at(-1)).toBe('Tap the ones to keep, then **Sync**. [[setup:sync]]')
@@ -962,17 +985,16 @@ describe('the onboarding', () => {
     const kept = { mode: 'all' as const, at: 1, by: 'vault' as const }
     const { it: s, texts, consent } = make({ devices: () => 2, convStats: async () => CONVS }, state({ github: { installed: true, logged: true } }), kept)
     await s.welcome(pc)
-    expect(texts()).toEqual([
-      'Welcome to weevils 👋 I’m weevboss: your AI agents work for you on your machines, even while you sleep. **One quick step**, about a minute, and you’re set.',
-      '**Claude** ✓ already connected, it just answered me.',
-      END_RECAP,
-    ])
+    await s.act('claude')
+    expect(texts()).toEqual([HELLO, CONNECT, CONNECTING, WON, END_RECAP])
     expect(consent).not.toHaveBeenCalled()
     // GitHub signed in and conversations here, but no yes on this install: nothing is copied, the step is asked.
     fs.rmSync(path.join(DATA_DIR, 'setup.json'), { force: true })
+    forgetAiConsent()
     const asked = make({ devices: () => 2, convStats: async () => CONVS }, state({ github: { installed: true, logged: true } }))
     await asked.it.welcome(pc)
-    expect(asked.texts().at(-1)).toMatch(/^\*\*Step 2 of 2: your conversations\.\*\*/)
+    await asked.it.act('claude')
+    expect(asked.texts().at(-1)).toMatch(/^\*\*Your conversations\.\*\*/)
     // A yes with GitHub in: the sync starts at once, then the end (no GitHub step).
     await asked.it.act('convs.all')
     expect(asked.vaultSetup).toHaveBeenCalledTimes(1)
@@ -984,7 +1006,8 @@ describe('the onboarding', () => {
     let devices = 1
     const { it: s, texts } = make({ devices: () => devices, convStats: async () => CONVS }, state())
     await s.welcome(pc)
-    expect(texts().at(-1)).toMatch(/^\*\*Step 2 of 3: your phone\.\*\*/)
+    await s.act('claude')
+    expect(texts().at(-1)).toMatch(/^\*\*Your phone\.\*\*/)
     // A message to weevboss (core.ts hands every one through contextFor).
     s.contextFor()
     expect(inner(s).p.onboard).toMatchObject({ done: expect.any(Number), said: { request: expect.any(Number) } })
@@ -1041,10 +1064,11 @@ describe('how agents work, said once on a new install', () => {
     const askFirst = vi.fn(() => true)
     const { it: s, texts } = make({ askFirst, devices: () => 2 })
     await s.welcome(pc)
-    // The hello (2 messages), how agents work, then the end.
-    expect(texts()).toHaveLength(4)
-    expect(texts()[2]).toBe(AUTONOMY)
-    expect(texts()[3]).toMatch(/^\[\[win\]\]\*\*You’re set\*\*/)
+    await s.act('claude')
+    // The hello (2 messages), Claude connected, how agents work, then the end.
+    expect(texts()).toHaveLength(6)
+    expect(texts()[4]).toBe(AUTONOMY)
+    expect(texts()[5]).toMatch(/^\[\[win\]\]\*\*You’re set\*\*/)
     expect(await s.act('ask')).toBe(true)
     expect(askFirst).toHaveBeenCalledTimes(1)
     expect(texts().at(-1)).toBe('Got it: your agents ask before acting, you answer from the app. Change it any time in your factory.')
@@ -1057,6 +1081,7 @@ describe('how agents work, said once on a new install', () => {
     const { it: s, texts } = make({ askFirst: () => true, devices: () => 2 }, state({ claude: { installed: true, logged: false } }))
     await s.welcome(pc)
     expect(texts()).not.toContain(AUTONOMY)
+    await s.act('claude')
     auth.pending = { url: 'https://claude.ai/oauth/authorize?code=abc' }
     await s.offline('Xy7_aBcDeFgHiJkLmNoPqRsTuV#st4te-123')
     expect(texts().at(-3)).toMatch(/^\[\[win\]\]\*\*Claude is connected\*\*/)

@@ -1,0 +1,13 @@
+// The engine weevboss runs on, picked by the person (server/boss-engine.ts): the one line it may answer.
+import { defineMessages } from '../i18n.ts'
+
+export default defineMessages({
+  fr: {
+    notConnected: (name: string) => `${name} n’est pas encore connecté : connecte-le d’abord, puis je passe dessus.`,
+    unknown: 'Je connais Claude et ChatGPT.',
+  },
+  en: {
+    notConnected: (name: string) => `${name} isn’t connected yet: connect it first, then I’ll switch to it.`,
+    unknown: 'I know Claude and ChatGPT.',
+  },
+})

@@ -6,16 +6,16 @@ import { useT } from '../i18n'
 import M from '../i18n/cut-band'
 import { dismissNotice } from './notice-store'
 import { Notice } from './notice'
+import { ENGINE_NAME } from '../../shared/engines.ts'
 import { ResumeButton } from './bits'
 import { startSetup } from './setup'
 
-const TOOL_NAME: Record<Session['tool'], string> = { claude: 'Claude', codex: 'Codex' }
-
-/** A session that stopped (crash, usage limit, signed out, service error): its band, in the theme's calm colours
- * (« Paused, pick it back up? », never red), the reason only when it helps, the tool's own words folded away,
- * and always a way on. Signed out, Resume alone would fail again: « sign in again » runs the in-app login in
- * weevboss's thread (a link, then a code to paste), and Resume stays for once it is done. Session page and focused
- * thread show the same band, so a stopped session never looks idle. */
+/** A session that stopped (crash, usage limit, signed out, service error): its band, in the theme's calm colours,
+ * never red, one plain sentence and never a question (« Paused: the usage limit is reached for now. Its work is kept:
+ * pick it back up whenever you like. »), its way on as coloured links in that sentence, never buttons (2026-12-05).
+ * The tool's own words stay folded away. Signed out, resuming alone would fail again: « Sign in to Claude again »
+ * runs the in-app login in weevboss's thread (a link, then a code to paste), then « pick it back up ». Session page
+ * and focused thread show the same band, so a stopped session never looks idle. */
 export function CutBand({ session: s, onError }: { session: Session; onError: (text: string) => void }) {
   const t = useT(M)
   const [signing, setSigning] = useState(false)
@@ -37,10 +37,25 @@ export function CutBand({ session: s, onError }: { session: Session; onError: (t
   return (
     <Notice closable={false} eventId={sessionNoticeKey(s)} about={s.title} className="msg band cut-band">
       <div className="in">
-        <span className="who">
-          {t.paused}
-          {why ? ` · ${why}` : ''}
-        </span>
+        <p className="cut-line">
+          <span className="cut-why">{t.pausedWhy(why)}</span>{' '}
+          {signedOut ? (
+            <>
+              <button type="button" className="living lk-preview sign-in" disabled={signing} aria-busy={signing || undefined} onClick={() => void signIn()} aria-label={t.signInAria(ENGINE_NAME[s.tool])}>
+                {t.signInAgain(ENGINE_NAME[s.tool])}
+              </button>
+              {t.then}
+              <ResumeButton session={s} stay onError={onError} label={t.resumeLink} />
+              {t.end}
+            </>
+          ) : (
+            <>
+              {t.kept}
+              <ResumeButton session={s} stay onError={onError} label={t.resumeLink} />
+              {t.whenever}
+            </>
+          )}
+        </p>
         {s.interrupted?.detail && (
           <details className="cut-detail">
             <summary className="meta">{t.cutDetail}</summary>
@@ -48,13 +63,7 @@ export function CutBand({ session: s, onError }: { session: Session; onError: (t
           </details>
         )}
         <div className="cut-actions">
-          {signedOut && (
-            <button className="resume sign-in" disabled={signing} onClick={() => void signIn()} aria-label={t.signInAria(TOOL_NAME[s.tool])}>
-              {t.signInAgain}
-            </button>
-          )}
-          <ResumeButton session={s} stay onError={onError} />
-          <button className="link" onClick={() => void api.dismiss(s.id).then(() => dismissNotice(sessionNoticeKey(s))).catch((e) => onError((e as Error).message))}>
+          <button type="button" className="link small dismiss" onClick={() => void api.dismiss(s.id).then(() => dismissNotice(sessionNoticeKey(s))).catch((e) => onError((e as Error).message))}>
             {t.dismiss}
           </button>
         </div>

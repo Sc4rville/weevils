@@ -80,9 +80,9 @@ const snap = (sessions: Session[], projects: Project[] = [project]): Snapshot =>
 let root: Root
 let host: HTMLElement
 
-function render(node: React.ReactNode, sessions: Session[], projects?: Project[]) {
+function render(node: React.ReactNode, sessions: Session[], projects?: Project[], extra: Partial<Snapshot> = {}) {
   const ctx = {
-    snap: snap(sessions, projects),
+    snap: { ...snap(sessions, projects), ...extra },
     now: NOW,
     offline: false,
     colors: {},
@@ -223,7 +223,7 @@ describe('files and new session pages', () => {
     expect(all).not.toContain('+ new session')
     expect(all).toContain('who works on it')
     expect(byText('Claude')).toBeTruthy()
-    expect(byText('Codex')).toBeTruthy()
+    expect(byText('ChatGPT')).toBeTruthy()
     expect(all).toContain('project')
     expect(all).not.toMatch(/\brepo\b|\btool\b|vps-machine-42/)
   })
@@ -271,6 +271,19 @@ describe('session page header (r162)', () => {
     expect(meta).not.toMatch(/\bclaude\b|idle|see the app|archive/i)
     expect(meta).toContain('working · 3 min')
     expect(host.querySelector('textarea, input[enterkeyhint]')?.getAttribute('placeholder')).toBe('write a message')
+  })
+
+  it('its settings chip names the subscription that carries it, quietly, once an engine is connected; the status line still names none (r1008)', async () => {
+    render(<PageView page={{ kind: 'session', id: 's1' }} />, [session({ tool: 'codex', status: 'working', workStartedAt: NOW - MIN })], undefined, { engines: ['claude', 'codex'] })
+    await flush()
+    const chip = host.querySelector<HTMLButtonElement>('button[aria-controls="session-settings"]')!
+    expect(chip.querySelector('.engine-name')?.textContent).toBe('ChatGPT')
+    expect(text(chip)).toMatch(/^ChatGPT · /)
+    expect(text(host.querySelector('.session-heading'))).not.toMatch(/chatgpt|codex/i)
+    // Nothing connected yet (a fresh install, sign-ins found on the machine): no engine named.
+    render(<PageView page={{ kind: 'session', id: 's1' }} />, [session({ tool: 'codex' })], undefined, { engines: [] })
+    await flush()
+    expect(host.querySelector('.engine-name')).toBeNull()
   })
 
   it('names the plan as its product does: « prolite » reads Pro Lite, Claude’s « Max 20x » unchanged', async () => {

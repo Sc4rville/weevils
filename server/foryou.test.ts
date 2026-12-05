@@ -550,10 +550,10 @@ describe('sessions that wait or were cut', () => {
     const items = fy.feed().items
     expect(items.map((i) => [i.id, i.tone, i.text, i.at])).toEqual([
       ['s:s1', 'question', M.en.waiting, T0 - 5 * MIN],
-      ['s:s2', 'alert', 'Ouch, I got cut off mid-work (usage limit reached). Want me to pick it back up?', T0 - HOUR],
+      ['s:s2', 'alert', 'Paused mid-work (usage limit reached). My work is kept: pick me back up whenever you like.', T0 - HOUR],
     ])
     expect(items[1].actions).toEqual([{ id: 'resume', label: 'Resume' }])
-    expect(fy.feed('fr' as never, 'fr').items[1]).toMatchObject({ text: 'Aïe, on m’a coupé en plein travail (limite d’usage atteinte). Tu me relances ?', actions: [{ id: 'resume', label: 'Reprendre' }] })
+    expect(fy.feed('fr' as never, 'fr').items[1]).toMatchObject({ text: 'En pause en plein travail (limite d’usage atteinte). Mon travail est gardé : reprends-moi quand tu veux.', actions: [{ id: 'resume', label: 'Reprendre' }] })
     // Dismissed: the same question does not come back at the next read.
     fy.dismiss('s:s1')
     expect(ids(fy)).toEqual(['s:s2'])
@@ -1455,7 +1455,7 @@ describe('wired into core', async () => {
     w.hooks.set('s1', { event: 'PostToolUse', at: T0 - MIN, pid: DEAD })
     w.bump()
     await settle()
-    expect(fy.feed().items).toMatchObject([{ id: 's:s1', tone: 'alert', text: 'Ouch, I got cut off mid-work (unexpected stop). Want me to pick it back up?', actions: [{ id: 'resume', label: 'Resume' }] }])
+    expect(fy.feed().items).toMatchObject([{ id: 's:s1', tone: 'alert', text: 'Paused mid-work (stopped on the way). My work is kept: pick me back up whenever you like.', actions: [{ id: 'resume', label: 'Resume' }] }])
     w.mailed({ author: 'marlow', subject: 'done', text: 'The page is built.', target: 'weevboss', mid: '<m@x>', address: 'g@example.com' })
     expect(fy.feed().items.map((i) => i.kind).sort()).toEqual(['mail', 'session'])
     expect(JSON.stringify(fy.feed())).not.toContain('g@example.com')

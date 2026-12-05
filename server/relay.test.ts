@@ -233,8 +233,9 @@ describe('anticipation', () => {
     expect(x.written[0].prompt).toContain('refais le panier')
     expect(x.written[0].prompt).toContain('M panier.ts')
     expect(x.written[0].prompt).toContain('Tu ne modifies RIEN')
-    expect(x.notes).toEqual([{ title: 'Claude approche de sa limite', body: "t'es à 92 % de ta fenêtre 5 h, je garde Codex au chaud", url: '/#relay' }])
-    expect(x.said).toEqual(["T'es à 92 % de ta fenêtre 5 h, je garde Codex au chaud."])
+    expect(x.notes).toEqual([{ title: 'Claude approche de sa limite', body: "t'es à 92 % de ta fenêtre 5 h, je garde ChatGPT au chaud", url: '/#relay' }])
+    // Never a word in weevboss's thread (reported 2026-12-05).
+    expect(x.said).toEqual([])
     // Écrit d'avance, pas encore montré ; aucun épisode, weevboss reste sur Claude.
     expect(relay.view(NOW).plans).toEqual([])
     expect(relay.view(NOW).limit).toBeUndefined()
@@ -257,7 +258,7 @@ describe('anticipation', () => {
     expect(x.sent).toHaveLength(1)
     expect(x.sent[0]).toMatchObject({ id: 's1', from: 'weevboss' })
     expect(x.sent[0].text).toContain('Finis seulement l\'étape en cours')
-    expect(x.notes.at(-1)).toEqual({ title: 'Claude à 97 % de sa fenêtre 5 h', body: "Codex prépare les plans de reprise jusqu'à 18 h", url: '/#relay' })
+    expect(x.notes.at(-1)).toEqual({ title: 'Claude à 97 % de sa fenêtre 5 h', body: "ChatGPT prépare la suite jusqu'à 18 h", url: '/#relay' })
     // Elle travaille encore : son plan n'est pas encore sur la table.
     expect(relay.view(NOW).plans).toEqual([])
     // Elle s'arrête : le plan écrit d'avance est là tout de suite, et se met à jour (elle a travaillé depuis).
@@ -272,7 +273,7 @@ describe('anticipation', () => {
     // Mode « proposer » : rien n'est lancé, un message dit que le plan attend.
     expect(x.opened).toEqual([])
     expect(x.notes.at(-1)).toMatchObject({ title: 'un plan de reprise à valider', url: '/#relay' })
-    expect(x.said.at(-1)).toContain('Rien n\'est touché tant que tu n\'as pas validé')
+    expect(x.said).toEqual([])
     // Pas deux fois le message d'arrêt.
     expect(x.sent).toHaveLength(1)
     // Aucun appel à Claude dans toute la chaîne.
@@ -292,8 +293,8 @@ describe('un seul message par seuil', () => {
       await run(relay, at + 5000)
       at += 2 * MIN
     }
-    expect(x.notes).toEqual([{ title: 'Claude approche de sa limite', body: "t'es à 90 % de ta semaine, je garde Codex au chaud", url: '/#relay' }])
-    expect(x.said).toEqual(["T'es à 90 % de ta semaine, je garde Codex au chaud."])
+    expect(x.notes).toEqual([{ title: 'Claude approche de sa limite', body: "t'es à 90 % de ta semaine, je garde ChatGPT au chaud", url: '/#relay' }])
+    expect(x.said).toEqual([])
     expect(x.written).toHaveLength(1)
     // La bascule : un second message, un seul, même si l'épisode se referme et se rouvre autour du seuil.
     for (const percent of [97, 98, 91, 97, 99]) {
@@ -302,9 +303,9 @@ describe('un seul message par seuil', () => {
       await run(relay, at + 5000)
       at += 2 * MIN
     }
-    expect(x.said).toHaveLength(2)
-    expect(x.said[1]).toMatch(/^Claude à 97 % de sa semaine, Codex prépare les plans de reprise jusqu'à /)
+    expect(x.said).toEqual([])
     expect(x.notes).toHaveLength(2)
+    expect(x.notes[1]).toMatchObject({ title: 'Claude à 97 % de sa semaine', body: expect.stringMatching(/^ChatGPT prépare la suite jusqu'à /) })
     // Un redémarrage de weevilsd ne redit rien.
     const again = world()
     fs.copyFileSync((relay as unknown as { file: string }).file, (again.relay as unknown as { file: string }).file)
@@ -343,7 +344,7 @@ describe('filet de sécurité', () => {
     await run(relay, NOW)
     await run(relay, NOW + 5000)
     expect(relay.view(NOW).limit).toMatchObject({ kind: 'limit', until: Date.parse('2026-11-10T17:00:00Z') })
-    expect(x.notes[0]).toEqual({ title: 'limite Claude atteinte', body: "Codex prépare les plans de reprise jusqu'à 18 h", url: '/#relay' })
+    expect(x.notes[0]).toEqual({ title: 'limite Claude atteinte', body: "ChatGPT prépare la suite jusqu'à 18 h", url: '/#relay' })
     expect(x.written).toHaveLength(1)
     expect(relay.view(NOW).plans).toMatchObject([{ sessionId: 's1', state: 'ready', text: x.plan }])
     expect(relay.covers(x.sessions[0])).toBe(true)
@@ -368,14 +369,14 @@ describe('filet de sécurité', () => {
     expect(x.opened).toHaveLength(1)
   })
 
-  it('R4 mode automatique : le plan est écrit puis exécuté sans attendre, une seule notification', async () => {
+  it('R4 mode automatique : le plan est écrit puis exécuté sans attendre, sans un mot ni une notification', async () => {
     const { x, relay } = world({ mode: 'auto' })
     x.sessions = [cut('usage limit reached · resets 6pm'), cut('usage limit reached · resets 6pm', { id: 's2', title: 'les tests', cwd: '/work/tests' })]
     await run(relay, NOW)
     await run(relay, NOW + 5000)
     await run(relay, NOW + 10_000)
-    expect(x.notes).toEqual([{ title: 'limite Claude atteinte', body: "Codex prend le relais jusqu'à 18 h", url: '/#relay' }])
-    expect(x.said).toEqual(["Limite Claude atteinte, Codex prend le relais jusqu'à 18 h."])
+    expect(x.notes).toEqual([])
+    expect(x.said).toEqual([])
     expect(x.written).toHaveLength(2)
     expect(x.opened.map((o) => o.cwd).sort()).toEqual(['/work/demo', '/work/tests'])
     expect(x.settled.sort()).toEqual(['s1', 's2'])
@@ -442,7 +443,8 @@ describe('filet de sécurité', () => {
     expect(relay.view(reset + 301_000).limit).toBeUndefined()
     expect(relay.bossOn()).toBe(false)
     expect(x.resumed).toEqual(['s3'])
-    expect(x.said.at(-1)).toBe('Claude est de retour : je reprends sur Claude.')
+    // Claude back: nothing said in weevboss's thread; weevboss is told in a hidden block of its next turn (bossBack).
+    expect(x.said).toEqual([])
     expect(relay.takeBossBack()).toBe(NOW)
     expect(relay.takeBossBack()).toBeUndefined()
     // La même coupure, toujours affichée, ne rouvre pas d'épisode.
@@ -518,7 +520,7 @@ describe('réglage', () => {
     x.sessions = [session({ status: 'idle', workStartedAt: null })]
     await run(relay, NOW + 10_000)
     await run(relay, NOW + 15_000)
-    expect(relay.view(NOW).plans).toMatchObject([{ state: 'failed', error: "Codex n'a pas pu écrire le plan" }])
+    expect(relay.view(NOW).plans).toMatchObject([{ state: 'failed', error: "ChatGPT n'a pas pu écrire le plan" }])
     const again = new Relay(host, deps, file)
     expect(again.view(NOW)).toMatchObject({ mode: 'ask', switchAt: 95, limit: { kind: 'near' } })
     expect(again.view(NOW).plans).toHaveLength(1)
@@ -577,7 +579,7 @@ describe('quota window history', () => {
 
 
 it('remembers each switch across alternating quota episodes and restart', async () => {
-  const { x, relay, file, host, deps } = world({ mode: 'auto' })
+  const { x, relay, file, host, deps } = world()
   let active = relay
   for (const [i, q] of [windows(90, 97), windows(10, 10), windows(98, 90), windows(10, 10), windows(90, 98)].entries()) {
     const at = NOW + i * 6 * MIN

@@ -68,6 +68,8 @@ import { Relay, defaultDeps } from './relay.ts'
 import { ClaudeAccounts, accountsOn, defaultRoot, setAccounts } from './claude-accounts.ts'
 import { ProviderHealth } from './provider-health.ts'
 import { preferredTool, providerStatus, setProviderRoute } from './provider.ts'
+import { aiAllowed } from './ai-consent.ts'
+import { EngineError, chooseEngine } from './boss-engine.ts'
 import type { InfraDetail, MachineBrief, MachineFacts, Reach, TokenRate, UsageToday } from '../shared/infra.ts'
 import { facts } from './discover.ts'
 import { applyKeys, factoryRoutes, keysOff, talkContext, type FactoryDeps } from './your-factory.ts'
@@ -486,8 +488,8 @@ if (foryou) {
 
 let codexSeen = { at: 0, ok: false }
 const codexReady = () => {
-  // Turned off in Your factory: never handed work (server/your-factory.ts).
-  if (w.factory.intelOff.includes('codex')) return false
+  // Turned off in Your factory: never handed work (server/your-factory.ts). Not connected by the person: never used.
+  if (w.factory.intelOff.includes('codex') || !aiAllowed('codex')) return false
   if (Date.now() - codexSeen.at > 30_000) codexSeen = { at: Date.now(), ok: !!which('codex') && fs.existsSync(path.join(path.dirname(CODEX_DIR), 'auth.json')) }
   return codexSeen.ok
 }
@@ -498,7 +500,8 @@ const claudeAccounts = new ClaudeAccounts({
 })
 setAccounts(claudeAccounts)
 const health = new ProviderHealth(path.join(DATA_DIR, 'provider-health.json'), async () => ({ ...(await quotas()), claude: await claudeAccounts.quota() }), tool => {
-  if (w.factory.intelOff.includes(tool)) return false
+  // An engine the person did not connect (server/ai-consent.ts) is never a way out, whatever sign-in the machine has.
+  if (w.factory.intelOff.includes(tool) || !aiAllowed(tool)) return false
   const s = providerStatus(tool)
   return s.installed && s.logged
 })
@@ -1293,6 +1296,19 @@ const routes: [string, RegExp, Handler][] = [
   ['POST', /^\/api\/address\/release$/, async (req, res) => {
     if (!isLocal(req)) return json(res, 403, { error: tr(S).localOnly })
     json(res, 200, { released: await address.release() })
+  }],
+  // The engine weevboss runs on (server/boss-engine.ts): its quiet label (src/ui/engine-label.tsx), the settings line,
+  // or « weevils engine chatgpt » from its turn. No sign-in flow, no word in the thread.
+  ['POST', /^\/api\/boss\/engine$/, async (req, res) => {
+    const b = await readBody(req)
+    try {
+      const engine = chooseEngine(b.engine, writeConfig, (t) => { const s = providerStatus(t); return s.installed && s.logged })
+      w.bump()
+      json(res, 200, { ok: true, engine })
+    } catch (e) {
+      if (!(e instanceof EngineError)) throw e
+      json(res, e.connect ? 409 : 400, { error: e.message, ...(e.connect ? { connect: e.connect } : {}) })
+    }
   }],
   // « weevils config set » : seulement depuis la machine (weevboss), seulement les clés prévues.
   ['POST', /^\/api\/setup\/config$/, async (req, res) => {

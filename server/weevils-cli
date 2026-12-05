@@ -17,6 +17,7 @@
 #   weevils downloads [<machine>]        le dossier Téléchargements de chaque machine connectée (server/downloads.ts) ;
 #   weevils fetch <machine>:<fichier> [dossier]   en rapporte un ici (~/Downloads/<machine>/ par défaut), binaire compris
 #   weevils setup [install | github | npm | key <NOM> | ask <brique> | mark <id>]   weevils config set <CLÉ> <valeur>
+#   weevils engine claude|chatgpt         le moteur de weevboss dès son prochain tour (seulement un que la personne a connecté)
 #   weevils memory [add "souvenir" | rm <id>]   (ce que weevils retient de l'utilisateur, ~/.config/weevils/memory.json)
 #   weevils post "texte" [--title "titre"] [--action "libellé::quoi faire"]…   un post dans « pour toi » (titre en gras en haut)
 #   weevils show <fichier> ["légende"] [--mockup phone|browser|tablet|print|cinema|board|pair]   une image ou une vidéo dans « pour toi », dans sa maquette
@@ -116,6 +117,7 @@ weevils post "texte" [--title "titre"] [--action "libellé::quoi faire"]…   we
   usage+=$'\n''weevils weevbook backfill | check [--repair] | compare [--verbose] | resume <fil> [--wait] | sync status | vault setup|push|restore|status' # i18n-ignore
   usage+=$'\n''weevils weevbook proposals | agree [<id>] | decline [<id>] | move <session|fil> --to <machine> [--engine claude|codex] [--account <nom>] [--force] | machines' # i18n-ignore
   usage+=$'\n''weevils connector [revoke <id>|chatgpt|claude-ai|all]   weevils address [claim <nom> | release]' # i18n-ignore
+  usage+=$'\n''weevils engine claude|chatgpt   le moteur de weevboss (seulement un que la personne a connecté)' # i18n-ignore
   usage+=$'\n''weevils capture <sortie.png|.mp4> [--open "#s=<id>"] [--theme t] [--seconds N] [--frame]   weevils run [--on <machine>] [--wait <s>] -- <commande>' # i18n-ignore
   export WVM_CONNECTOR_OFF='le connecteur est éteint (WEEVILS_CONNECTOR=1 l’allume)' WVM_CONNECTOR_NONE='aucune app de chat connectée' WVM_CONNECTOR_LINE='{id}  {app}  connectée le {created}, utilisée le {used}' WVM_CONNECTOR_REVOKED='connexions retirées : {}' # i18n-ignore
   m_connector_usage='weevils connector revoke <id>|chatgpt|claude-ai|all' # i18n-ignore
@@ -183,6 +185,7 @@ weevils mem   weevils mem search <words>   weevils mem add [rule|decision|fact] 
   usage+=$'\n''weevils weevbook backfill | check [--repair] | compare [--verbose] | resume <thread> [--wait] | sync status | vault setup|push|restore|status'
   usage+=$'\n''weevils weevbook proposals | agree [<id>] | decline [<id>] | move <session|thread> --to <machine> [--engine claude|codex] [--account <name>] [--force] | machines'
   usage+=$'\n''weevils connector [revoke <id>|chatgpt|claude-ai|all]   weevils address [claim <name> | release]'
+  usage+=$'\n''weevils engine claude|chatgpt   the engine weevboss runs on (only one the person connected)'
   usage+=$'\n''weevils capture <out.png|.mp4> [--open "#s=<id>"] [--theme t] [--seconds N] [--frame]   weevils run [--on <machine>] [--wait <s>] -- <command>'
   export WVM_CONNECTOR_OFF='the connector is off (WEEVILS_CONNECTOR=1 turns it on)' WVM_CONNECTOR_NONE='no chat app connected' WVM_CONNECTOR_LINE='{id}  {app}  connected {created}, last used {used}' WVM_CONNECTOR_REVOKED='connections revoked: {}'
   m_connector_usage='weevils connector revoke <id>|chatgpt|claude-ai|all'
@@ -746,6 +749,15 @@ print(json.dumps(o))' "$key" "${3:?}" "${@:4}" \
           | curl -sf -m "$secs" -H 'content-type: application/json' --data-binary @- "$base/api/setup/$2" >/dev/null && echo ok ;;
       *) echo "$usage"; exit 1 ;;
     esac ;;
+  engine)
+    # The engine weevboss runs on from its next turn (server/boss-engine.ts): « claude » or « chatgpt ». Only one the person
+    # connected: otherwise weevils says so (exit 1) and the connection is theirs to tap (weevils setup ask codex|claude).
+    [ -n "${2:-}" ] || { echo "$usage"; exit 1; }
+    out=$("$py" -c 'import json,sys; print(json.dumps({"engine":sys.argv[1]}))' "$2" \
+      | curl -s -m 15 -w '\n%{http_code}' -H 'content-type: application/json' --data-binary @- "$base/api/boss/engine") || true
+    code=${out##*$'\n'}
+    body=${out%$'\n'*}
+    if [ "$code" = 200 ]; then echo ok; else printf '%s\n' "$body" | json "print(d.get('error') or '')" >&2; exit 1; fi ;;
   config)
     [ "${2:-}" = set ] || { echo "$usage"; exit 1; }
     "$py" -c 'import json,sys; print(json.dumps({"key":sys.argv[1],"value":sys.argv[2]}))' "${3:?}" "${4-}" \

@@ -262,7 +262,7 @@ describe('the drawer: one specific status per row, families', () => {
     expect(rowStatus(fromOptimizer(opt({ state: 'running', startedAt: NOW - 14 * MIN }), null, NOW)!, NOW, cond, 'en')).toBe('running 14m')
     expect(rowStatus(fromOptimizer(opt({ waiting: 'time', startAt: NOW + 2 * H, every: DAY }), null, NOW)!, NOW, cond, 'en')).toBe('in 2h')
     expect(rowStatus(fromOptimizer(opt({ waiting: 'time', startAt: NOW + 25 * MIN, every: DAY }), null, NOW)!, NOW, cond, 'en')).toBe('in 25m')
-    expect(rowStatus(fromOptimizer(opt({ waiting: 'time', startAt: NOW + H, every: DAY, runs: [{ at: NOW - 3 * H, startedAt: NOW - 3 * H - MIN, ok: false }] }), null, NOW)!, NOW, cond, 'en')).toBe('failed 3h ago')
+    expect(rowStatus(fromOptimizer(opt({ waiting: 'time', startAt: NOW + H, every: DAY, runs: [{ at: NOW - 3 * H, startedAt: NOW - 3 * H - MIN, ok: false }] }), null, NOW)!, NOW, cond, 'en')).toBe('stopped early 3h ago')
     expect(rowStatus(fromOptimizer(opt({ waiting: 'load' }), null, NOW)!, NOW, cond, 'en')).toBe('machine busy')
     expect(rowStatus(fromOptimizer(opt({ paused: true }), null, NOW)!, NOW, cond, 'en')).toBe('paused')
     // Held for a retry that ends before its own time (Claude logged out, a limit): its own time, not « waiting to retry » on every row.

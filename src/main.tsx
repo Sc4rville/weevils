@@ -1,6 +1,7 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App'
+import { CalmBoundary } from './ui/calm-boundary'
 import { updateIsBusy } from './update-guard'
 import './styles.css'
 import './ui/dress.css'
@@ -31,6 +32,8 @@ if ('serviceWorker' in navigator) {
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    <CalmBoundary>
+      <App />
+    </CalmBoundary>
   </StrictMode>,
 )

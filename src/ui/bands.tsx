@@ -33,8 +33,7 @@ import { KeepSessionOrder } from './session-order'
 import PM from '../i18n/project-screen'
 import TM from '../i18n/threads'
 import { autoOfSession } from './auto-model'
-import { ThreadPlans } from './relay'
-import { AgentsLine, LanguageLine, ThemeLine, TimeZoneLine } from './prefs'
+import { AgentsLine, EngineLine, LanguageLine, ThemeLine, TimeZoneLine } from './prefs'
 import { UsageLine } from './infra'
 import { TokenMeter } from './rate'
 import { useDevil } from './devil'
@@ -44,6 +43,7 @@ import { mergePending, type Pending } from './pending'
 import { Chip, KeyChip, SetupChips, SetupComposer, SyncStatusLine, flowVoice, useFlow, useWelcome, withoutStandIn } from './setup'
 import { ForYouPeek, TopWords, useTop, type Top } from './foryou-top'
 import { SleepButton } from './night'
+import { BossEngine, bossEngine } from './engine-label'
 
 const color = (slot: string) => ({ '--c': `var(--${slot})` }) as CSSProperties
 
@@ -320,7 +320,8 @@ export function AgentBand() {
         )}
       </div>
       <div id="agent-body" hidden={!(open || dr.shown)}>
-        <div className="in agent-model"><MainModelControl model={snap.mainSettings?.model} effort={snap.mainSettings?.effort}/></div>
+        {/* weevboss's engine, then its model: one quiet line (src/ui/engine-label.tsx). */}
+        <div className="in agent-model">{bossEngine(snap) && <><BossEngine /><span className="engine-sep" aria-hidden>·</span></>}<MainModelControl model={snap.mainSettings?.model} effort={snap.mainSettings?.effort}/></div>
         <motion.div
           ref={body}
           className="chat"
@@ -329,7 +330,6 @@ export function AgentBand() {
           <div ref={th.ref} className="ask-thread">
             <Messages messages={main} author="weevboss" working={snap.mainWorking || greeting || !!snap.devil?.working} after={(id) => <>{qa(th.after(id), `${th.a.asking}:${!!th.a.shown}:${th.a.waiting}`)}{chipsOf(id)}</>} chip={chipIn} />
           </div>
-          <ThreadPlans />
           <OutboxStatus scope="/api/main" seen={main} />
           {(snap.mainWorking || greeting) && <Working author="weevboss" />}
           {snap.devil?.working && <Working author="devil" />}
@@ -722,6 +722,7 @@ export function FootBand({ toNext = true, factory = false, mark }: { toNext?: bo
       <ThemeLine />
       <LanguageLine />
       <TimeZoneLine />
+      <EngineLine />
       {snap.agents && <AgentsLine agents={snap.agents} />}
       {snap.asksOpen !== undefined && (
         <Line ch="!" value={snap.asksOpen ? String(snap.asksOpen) : undefined} onClick={() => push({ kind: 'requests' })}>

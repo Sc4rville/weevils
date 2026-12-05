@@ -1,0 +1,78 @@
+/**
+ * Which AI subscriptions the person chose for weevils (docs/onboarding.md « Consent »). Credentials found on the
+ * machine (Claude Code's or Codex's sign-in) are a fact, never a choice: until the person taps to connect an engine,
+ * nothing runs on that account — no model call, no token read, no usage asked, no process started under it — and
+ * nothing says it is « connected ». Reported 2026-12-05 by a newcomer on a fresh Mac: the first message said
+ * « Claude ✓ already connected, it just answered me. ChatGPT too ✓ », which felt like « I already hacked all your AIs ».
+ *
+ * An install from before this rule (installedAt() 0) keeps every engine it had: nothing changes for it.
+ */
+import fs from 'node:fs'
+import path from 'node:path'
+import type { Tool } from '../shared/api.ts'
+import { DATA_DIR, installedAt } from './config.ts'
+
+export interface AiConsent {
+  /** Each engine the person connected, with when (ms). */
+  engines: Partial<Record<Tool, number>>
+}
+
+const file = () => path.join(DATA_DIR, 'ai-consent.json')
+let cache: { stamp: string; v: AiConsent } | null = null
+const stamp = (f: string) => {
+  try {
+    const s = fs.statSync(f)
+    return `${s.mtimeMs}:${s.size}`
+  } catch {
+    return ''
+  }
+}
+
+/** What the person chose (an empty choice when nothing was chosen yet). */
+export function readAiConsent(): AiConsent {
+  const f = file()
+  const st = stamp(f)
+  if (cache && cache.stamp === st) return cache.v
+  let v: AiConsent = { engines: {} }
+  try {
+    const raw = JSON.parse(fs.readFileSync(f, 'utf8'))
+    const engines: AiConsent['engines'] = {}
+    for (const t of ['claude', 'codex'] as const) if (typeof raw?.engines?.[t] === 'number') engines[t] = raw.engines[t]
+    v = { engines }
+  } catch {
+    /* nothing chosen yet */
+  }
+  cache = { stamp: st, v }
+  return v
+}
+
+/** May weevils use this engine's account (call its model, read its token, ask its usage)? */
+export function aiAllowed(tool: Tool): boolean {
+  return installedAt() === 0 || !!readAiConsent().engines[tool]
+}
+
+/** The engines the person connected (every engine for an install from before the rule). */
+export function allowedEngines(): Tool[] {
+  return (['claude', 'codex'] as const).filter(aiAllowed)
+}
+
+/** Has the person connected at least one engine? */
+export const aiChosen = (): boolean => allowedEngines().length > 0
+
+/** The person tapped to connect this engine: from now on weevils may use its account. */
+export function allowAi(tool: Tool, at = Date.now()): void {
+  const v = readAiConsent()
+  if (v.engines[tool]) return
+  const next: AiConsent = { engines: { ...v.engines, [tool]: at } }
+  fs.mkdirSync(DATA_DIR, { recursive: true })
+  const tmp = `${file()}.${process.pid}.tmp`
+  fs.writeFileSync(tmp, JSON.stringify(next) + '\n', { mode: 0o600 })
+  fs.renameSync(tmp, file())
+  cache = null
+}
+
+/** Tests only: forget every choice. */
+export function forgetAiConsent(): void {
+  fs.rmSync(file(), { force: true })
+  cache = null
+}

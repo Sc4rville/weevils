@@ -29,7 +29,7 @@ const judged = async () => {
 vi.mock('./titles.ts', async (orig) => ({ ...(await orig<typeof import('./titles.ts')>()), llmTitles: async () => [] }))
 
 const { Weevils } = await import('./core.ts')
-const { DATA_DIR, HOME } = await import('./config.ts')
+const { DATA_DIR, HOME, setInstalledAt } = await import('./config.ts')
 const { tr } = await import('./i18n.ts')
 const CO = (await import('./i18n/core.ts')).default
 const P = (await import('./i18n/push.ts')).default
@@ -171,6 +171,24 @@ describe('statut', () => {
     t.phase = 'idle'
     expect(one()).toMatchObject({ status: 'done', live: false })
     expect(one()?.interrupted).toBeUndefined()
+  })
+
+  it('L6b a fresh install: a session that stopped before weevils first started is history, never « paused, pick it back up? »', () => {
+    // Reported 2026-12-05: a fresh Mac install greeted the person with old « resume / dismiss » prompts on conversations
+    // found on the disk (a usage limit hit last week, a process gone mid-turn).
+    setInstalledAt(NOW - 60 * MIN)
+    onTestFinished(() => setInstalledAt(0))
+    add(transcript({ id: 'old-limit', lastActivityAt: NOW - 2 * 60 * MIN, stopError: { at: NOW - 2 * 60 * MIN, reason: 'quota', text: 'usage limit reached' } }))
+    add(transcript({ id: 'old-died', phase: 'working', lastActivityAt: NOW - 2 * 60 * MIN }))
+    // Older than the install and not asked for: not even listed (core.ts sessions()), so no prompt can come from it.
+    expect(one('old-limit')).toBeUndefined()
+    expect(one('old-died')).toBeUndefined()
+    // A stop after the install still is one, said calmly with its way on.
+    add(transcript({ id: 'new-limit', lastActivityAt: NOW - 31 * MIN, stopError: { at: NOW - 31 * MIN, reason: 'quota', text: 'usage limit reached' } }))
+    expect(one('new-limit')).toMatchObject({ status: 'interrupted', interrupted: { reason: 'quota' } })
+    // An install from before the rule (0) shows its history as it always did.
+    setInstalledAt(0)
+    expect(one('old-limit')).toMatchObject({ status: 'interrupted', interrupted: { reason: 'quota' } })
   })
 
   it('L7 la file d’attente ne compte que pendant le travail', () => {

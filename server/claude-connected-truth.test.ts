@@ -1,4 +1,4 @@
-// « Claude is connected » is said only when it is true. 2026-12-02, a new user's Mac (Yann's father): the hello carried
+// « Claude is connected » is said only when it is true. 2026-12-02, a new user's Mac: the hello carried
 // Claude's sign-in link, he tapped it, the sign-in did not go through, and weevboss said « Claude is connected » anyway;
 // nothing worked after. That Mac had the traces of an old login (the Keychain entry, the account noted in
 // ~/.claude.json). The 2026-11-29 fix asked Claude Code itself (`claude auth status`), but when that call could not

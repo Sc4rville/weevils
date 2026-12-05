@@ -48,7 +48,7 @@ Twitter/X, iMessage or WhatsApp, it shows a share card (Open Graph and Twitter t
    the old rule, rightly: it would have set up Caddy there. That is the whole screen: since 2026-11-17 there is no IP/password form
    any more (people's AI assistants rightly refused to send a root password to a third party).
    **On this computer** (on my computer) (Mac, Linux, or Windows with WSL): since 2026-12-04, on a Mac and on Linux,
-   `curl -fsSL https://tryweevils.scarville.tech | sh` in its terminal, with no code (Yann: « pourquoi c'est pas clean
+   `curl -fsSL https://tryweevils.scarville.tech | sh` in its terminal, with no code (the owner: « pourquoi c'est pas clean
    comme les autres ? »; the pattern of Claude Code's and Ollama's lines). curl and wget asking for `/` get the script
    (a browser, the landing), which sh hands to bash whole (`| sh` is dash on Ubuntu). With no setup id, the script asks
    `/i/new.env` for a setup of its own (the register of installs and its progress reports; `sid=` and `line=1` in the

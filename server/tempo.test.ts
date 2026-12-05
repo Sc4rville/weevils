@@ -8,7 +8,7 @@ import { capacityOf, clampTo, dueStarts, modesOf, splitOf, TempoStore, type Mach
 const NOW = Date.UTC(2026, 10, 21, 12)
 const H = 3600_000
 const fig = (value: number, confidence: Figure['confidence'] = 'measured'): Figure => ({ value, lo: value * 0.9, hi: value * 1.1, confidence, source: 'test', at: NOW })
-// Yann's setup, measured: one Max 20x (about $1,600 a week), Opus at about $13 an agent-hour, a 4-core / 15 GB VPS.
+// One owner's setup, measured: one Max 20x (about $1,600 a week), Opus at about $13 an agent-hour, a 4-core / 15 GB VPS.
 const vps: MachineInput = { cores: 4, memGb: 15, diskFreeGb: 70, at: NOW, host: { plan: 'KVM 4', nextPlan: 'KVM 8', nextVcpu: 8, nextRamGb: 32, nextPrice: 73.99, currency: 'USD' } }
 const cap = (o: Partial<Parameters<typeof capacityOf>[0]> = {}) =>
   capacityOf({ weekUsd: fig(1600), accounts: 1, usdPerAgentHour: fig(13), tokensPerAgentHour: fig(6e6), machine: vps, claude: { weekPct: 30, weekResets: NOW + 4 * 24 * H, at: NOW }, now: NOW, ...o })

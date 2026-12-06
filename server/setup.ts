@@ -1648,7 +1648,7 @@ export class Setup {
   /**
    * The conversations kept on the person's GitHub (docs/spec/07-vault.md « The onboarding »), said by weevils itself,
    * never left to a model: once they said yes and GitHub is connected, the vault is made and one line says the
-   * conversations are syncing (the app shows « 120 of 340 synced » under it); once every one is in, one line says they
+   * conversations are syncing (the app shows « 35% on your GitHub » under it); once every one is in, one line says they
    * are the person's now, with the recovery code one tap away. Nothing after it (no server offer: only when asked).
    * True when something was said.
    */

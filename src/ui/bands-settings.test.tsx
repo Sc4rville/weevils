@@ -131,8 +131,8 @@ describe('settings band', () => {
     expect(host.textContent).not.toMatch(/classic|interface/)
   })
 
-  // Consent first (server/weevbook/consent.ts, 2026-12-04): where keeping the conversations stands, so nobody wonders.
-  it('conversations: not synced (a tap brings the step), connect GitHub, syncing N of M, N on your GitHub', async () => {
+  // Consent first (server/weevbook/consent.ts, 2026-12-04): a row only while there is something for the person.
+  it('conversations: not synced (a tap brings the step), connect GitHub, the first copy calmly, then no row at all', async () => {
     const line = () => rows().find((r) => r.startsWith('conversations'))
     sync.now = { state: 'off', synced: 0, total: 0, kept: false }
     render(<FootBand toNext={false} factory />, snap([{ id: 'm-7f3a9c', name: 'vps', online: true }]))
@@ -140,19 +140,34 @@ describe('settings band', () => {
     expect(line()).toBe('conversationsnot synced')
     await click([...host.querySelectorAll('button.row')].find((r) => r.textContent!.startsWith('conversations')))
     expect(setupDo).toHaveBeenCalledWith('sync', expect.anything())
-    for (const [now, want] of [
-      [{ state: 'off', synced: 0, total: 0, kept: true }, 'conversationsconnect GitHub'],
-      [{ state: 'running', synced: 120, total: 340, kept: true }, 'conversationssyncing 120 of 340'],
-      [{ state: 'done', synced: 340, total: 340, kept: true }, 'conversations340 on your GitHub ✓'],
+    const first = { welcomed: true, syncing: true } as Snapshot['setup']
+    for (const [now, setup, want] of [
+      [{ state: 'off', synced: 0, total: 0, kept: true }, undefined, 'conversationsconnect GitHub'],
+      // The very first copy the person asked for: a share, never « N of M ».
+      [{ state: 'running', synced: 120, total: 340, kept: true }, first, 'conversations35% on GitHub'],
+      [{ state: 'running', synced: 0, total: 0, kept: true }, first, 'conversationson their way…'],
+      // 2026-12-07, « syncing 1683 of 1684 » for good: the backup after the first copy shows nowhere, whatever it counts.
+      [{ state: 'running', synced: 1683, total: 1684, kept: true }, undefined, undefined],
+      [{ state: 'done', synced: 340, total: 340, kept: true }, undefined, undefined],
+      [{ state: 'done', synced: 340, total: 340, kept: true }, first, undefined],
     ] as const) {
       sync.now = now
       act(() => root.unmount())
       root = createRoot(host)
-      render(<FootBand toNext={false} factory />, snap([{ id: 'm-7f3a9c', name: 'vps', online: true }]))
+      render(<FootBand toNext={false} factory />, snap([{ id: 'm-7f3a9c', name: 'vps', online: true }], { setup }))
+      await act(async () => {})
       await act(async () => {})
       expect(line()).toBe(want)
     }
     sync.now = { state: 'off', synced: 0, total: 0, kept: false }
+  })
+
+  it('the first copy reads in whole percents, 99 at most until the server says done', async () => {
+    const { syncShare } = await import('./setup')
+    expect(syncShare(1683, 1684)).toBe(99)
+    expect(syncShare(1684, 1684)).toBe(99) // the server says done, then the row goes
+    expect(syncShare(120, 340)).toBe(35)
+    expect(syncShare(0, 0)).toBe(null)
   })
 })
 

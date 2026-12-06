@@ -478,59 +478,86 @@ export function SetupComposer() {
   )
 }
 
-/**
- * The onboarding's sync line (docs/spec/07-vault.md « The onboarding »): under weevboss's « I'm syncing your
- * conversations… », a small line that counts by itself (« 120 of 340 synced ») and is gone once they are all on the
- * person's GitHub. Nothing to tap, nothing to wait for. Asked only while the snapshot says the sync is on its way.
- */
-export function SyncLine() {
-  const t = useT(M)
-  let syncing = false
+/** The first copy's progress as a share: whole percents, 99 at most until the server says done (then the line goes),
+ *  null before there is anything to count. Calmer than « 1683 of 1684 », and `useSyncShare` never lets it go back. */
+export const syncShare = (synced: number, total: number): number | null => (total > 0 ? Math.min(99, Math.floor((synced / total) * 100)) : null)
+
+/** The very first copy of the conversations is under way: from the person's yes (and GitHub) to weevboss's « Done »,
+ *  never again after it (server/setup.ts `syncing`: sync:start set, vault:summary not yet). */
+function useFirstSync(): boolean {
   try {
-    syncing = !!useApp().snap.setup?.syncing
+    return !!useApp().snap.setup?.syncing
   } catch {
-    /* outside the app */
+    return false // outside the app
   }
-  const [p, setP] = useState<{ synced: number; total: number } | null>(null)
+}
+
+/** Asks the server how far the first copy is, every few seconds, only while it is under way. */
+function useSyncShare(on: boolean, every: number): number | null | undefined {
+  const [p, setP] = useState<number | null | undefined>(undefined)
   useEffect(() => {
-    if (!syncing) return setP(null)
+    if (!on) return setP(undefined)
     let live = true
+    // Never backwards: a share once shown stays (the total can grow by a conversation started meanwhile).
     const look = () =>
-      api.setupSync().then((r) => live && setP(r.state === 'running' ? { synced: r.synced, total: r.total } : null)).catch(() => undefined)
+      api.setupSync().then((r) => {
+        if (!live) return
+        const now = r.state === 'running' ? syncShare(r.synced, r.total) : undefined
+        setP((was) => (now != null && was != null ? Math.max(was, now) : now))
+      }).catch(() => undefined)
     void look()
-    const timer = window.setInterval(look, 3000)
+    const timer = window.setInterval(look, every)
     return () => {
       live = false
       window.clearInterval(timer)
     }
-  }, [syncing])
-  if (!syncing || !p) return null
+  }, [on, every])
+  return on ? p : undefined
+}
+
+/**
+ * The onboarding's sync line (docs/spec/07-vault.md « The onboarding »): under weevboss's « I'm putting your
+ * conversations safely on it… », a small calm line (« 35% on your GitHub ») that grows by itself during the very first
+ * copy and is gone for good once it is done (weevboss's « Done » says the rest). Nothing to tap, nothing to wait for.
+ */
+export function SyncLine() {
+  const t = useT(M)
+  const p = useSyncShare(useFirstSync(), 3000)
+  if (p === undefined) return null
   return (
     <p className="sync-line meta" role="status">
-      {t.syncLine(p.synced, p.total)}
+      {t.syncLine(p)}
     </p>
   )
 }
 
-/** Settings, « conversations »: where keeping them stands, in one calm row, so nobody wonders (2026-12-04): not synced,
- *  connect GitHub (kept, not sent yet), syncing N of M, N on your GitHub. Not synced or GitHub missing: a tap brings
- *  the step (or GitHub's sign-in) into weevboss's thread. */
+/** Settings, « conversations », only while there is something for the person (2026-12-07, « I don't get its use »):
+ *  not kept yet (a tap brings the step into weevboss's thread), GitHub still to connect (a tap brings its sign-in), or
+ *  the very first copy under way, as calmly as the onboarding's line. Once kept and copied, no row at all: the backup
+ *  of new conversations is silent, and nothing about it shows anywhere. */
 export function SyncStatusLine() {
   const t = useT(M)
-  const [p, setP] = useState<{ state: 'off' | 'running' | 'done'; synced: number; total: number; kept?: boolean } | null>(null)
+  const first = useFirstSync()
+  const [p, setP] = useState<{ state: 'off' | 'running' | 'done'; kept?: boolean } | null>(null)
+  // Asked once, then again only while an answer of the person's is awaited (not kept, GitHub missing): kept and on
+  // its way, the first copy's own share below takes over; kept and done, nothing more to ask.
+  const waiting = !p || p.state === 'off'
   useEffect(() => {
     let live = true
     const look = () => api.setupSync().then((r) => live && setP(r)).catch(() => undefined)
     void look()
+    if (!waiting) return () => void (live = false)
     const timer = window.setInterval(look, 10_000)
     return () => {
       live = false
       window.clearInterval(timer)
     }
-  }, [])
+  }, [waiting, first])
+  const share = useSyncShare(first, 10_000)
   if (!p) return null
   const kept = p.kept ?? p.state !== 'off'
-  const line = !kept ? t.syncOff : p.state === 'off' ? t.syncWaitGithub : p.state === 'running' ? t.syncRunning(p.synced, p.total) : t.syncDoneLine(p.total)
+  const line = !kept ? t.syncOff : p.state === 'off' ? t.syncWaitGithub : share !== undefined ? t.syncValue(share) : null
+  if (line === null) return null
   const action = !kept ? 'sync' : p.state === 'off' ? 'github' : null
   const go = action
     ? () => {

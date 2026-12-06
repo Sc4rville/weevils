@@ -33,8 +33,9 @@ starts from the real state and is said by weevils itself, with no model. Code: `
    then « Sync N »), or not now. **Nothing is copied before this yes**, not even at install. A yes starts the copy of
    exactly that (and of new conversations as they come). GitHub not connected: its sign-in by link (one code to copy,
    an account made on the same page), or « skip »; once it is in, weevils makes the vault and says the sync started
-   (the app shows « 120 of 340 synced »), then « Done » when every one is in. « Not now » copies nothing; Settings'
-   « Conversations » line brings the step back with a tap (`/#do=sync`).
+   (the app shows « 35% on your GitHub »), then « Done » when every one is in. « Not now » copies nothing; Settings'
+   « Conversations » line brings the step back with a tap (`/#do=sync`). Once kept and copied, nothing about it shows
+   anywhere, Settings included: the backup of new conversations is silent (2026-12-07).
 5. **The first request**: « You're set ✓ What should your agents do first? », with one example to tap (their recent work
    when there is some, otherwise a small notes app), sent to weevboss as the person's own request (`/#do=try.<id>`).
    Claude passed by: the end says it is the one thing left, with its link. Agents working on their own by default is

@@ -1189,7 +1189,7 @@ const routes: [string, RegExp, Handler][] = [
     const flow = await setup.ask(b.brick, b.device ? asDevice(b.device) : undefined, again, bring)
     json(res, 200, { ok: true, flow, said: setup.lastSaid ?? undefined, open: setup.takeOpen() })
   }],
-  // The onboarding's sync line (« 120 of 340 synced »): how many of this machine's conversations are in the vault.
+  // The onboarding's sync line (« 35% on your GitHub »): how many of this machine's conversations are in the vault.
   ['GET', /^\/api\/setup\/sync$/, async (_req, res) => {
     json(res, 200, await syncProgress())
   }],

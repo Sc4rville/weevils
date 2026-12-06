@@ -20,7 +20,7 @@ import { DATA_DIR, HOME, MACHINE, VAULT_CONF, VAULT_DEPLOY_KEY, VAULT_KEY_FILE, 
 import { tr } from '../i18n.ts'
 import { which } from '../platform.ts'
 import V from '../i18n/weevbook-vault.ts'
-import { backfillMarker } from './backfill.ts'
+import { backfillMarker, importedAt } from './backfill.ts'
 import { VaultError, keyFromCode, newKey, pushVault, readKey, recoveryCode, remoteHasVault, restoreVault, vaultSsh, vaultStatus, vaultSummary, writeKey, type VaultOptions } from './vault.ts'
 import { VAULT_REPO, addDeployKey, ghLogin, ghRunner, withoutVault } from './vault-github.ts'
 
@@ -152,7 +152,7 @@ export async function vaultMain(args: string[], out: (line: string) => void): Pr
       case 'summary': {
         const remote = savedRemote()
         const key = readKey(files.key)
-        const s = await vaultSummary({ dir, staging: files.staging, remote, key, machine: MACHINE.id, ssh, imported: fs.existsSync(backfillMarker(data)), windowDays: claudeWindow() })
+        const s = await vaultSummary({ dir, staging: files.staging, remote, key, machine: MACHINE.id, ssh, imported: fs.existsSync(backfillMarker(data)), importedAt: importedAt(data), windowDays: claudeWindow() })
         // Machines that joined without the vault (no vault then, or GitHub not signed in here): their line again fixes it.
         const missing = withoutVault(path.join(data, 'vault-machines.json'))
         if (args.includes('--json')) out(JSON.stringify({ ...s, missing }))

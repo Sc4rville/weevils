@@ -694,8 +694,14 @@ export interface VaultStatus {
   remote: string
   key: boolean
   threads: number
-  /** Threads whose last commit is not sealed yet. */
+  /** Threads whose last commit is not sealed yet (a conversation at work always has one: the CLI's count). */
   pending: number
+  /** Threads the vault has never received, not counting one still being written (`writing`): what a person reads as
+   *  « not on GitHub yet ». A thread already in the vault whose newest turns wait for the next push is not one. */
+  unsent: number
+  /** Threads the vault has never received, written in the last two minutes after the first import (`importedAt`): a
+   *  conversation being written, which the pusher's next round takes. Never a number shown to anyone. */
+  writing: number
   /** Thread refs the remote holds, as of the last fetch. */
   remoteThreads: number
   pushedAt: string | null
@@ -705,7 +711,12 @@ export interface VaultStatus {
   checkpointsPending: number
 }
 
-export async function vaultStatus(o: { dir: string; staging: string; remote: string; key: boolean }): Promise<VaultStatus> {
+/** How long a thread's last commit is « being written » for the counts a person reads (the raw lines' quiet, too). */
+const WRITING_MS = 120_000
+
+/** importedAt: when this machine's first import ended (its marker), for `writing`; without it, nothing is « being
+ *  written » (the import commits every thread it brings at the time it reads it). */
+export async function vaultStatus(o: { dir: string; staging: string; remote: string; key: boolean; importedAt?: number | null; now?: number }): Promise<VaultStatus> {
   const book = path.join(path.resolve(o.dir), '.git')
   const sources = fs.existsSync(path.join(book, 'HEAD')) ? await refsUnder(book, 'refs/threads/') : new Map<string, string>()
   const has = fs.existsSync(path.join(o.staging, 'HEAD'))
@@ -715,13 +726,27 @@ export async function vaultStatus(o: { dir: string; staging: string; remote: str
   const local = has ? await refsUnder(o.staging, 'refs/threads/') : new Map<string, string>()
   let pending = 0
   let rawPending = 0
+  const never: string[] = []
   for (const [id, src] of sources) {
     if (state.threads[id] !== src || local.get(id) !== remote.get(id)) pending++
     if (lines.raw[id] !== src) rawPending++
+    if (!remote.has(id)) never.push(id)
+  }
+  // Of the threads the vault never got, the ones written in the last two minutes since the import ended (one git
+  // command, only when there is any).
+  let writing = 0
+  if (never.length && o.importedAt != null) {
+    const since = Math.floor(Math.max(o.importedAt, (o.now ?? Date.now()) - WRITING_MS) / 1000)
+    const at = new Map<string, number>()
+    for (const l of (await text(book, ['for-each-ref', '--format=%(committerdate:unix) %(refname)', 'refs/threads/'])).split('\n')) {
+      const [t, ref] = l.split(' ')
+      if (ref) at.set(ref.slice('refs/threads/'.length), Number(t))
+    }
+    for (const id of never) if ((at.get(id) ?? 0) > since) writing++
   }
   let checkpointsPending = 0
   if (sources.size) for (const [id, tip] of await refsUnder(book, 'refs/checkpoints/')) if (lines.checkpoints[id] !== tip) checkpointsPending++
-  return { remote: o.remote, key: o.key, threads: sources.size, pending, remoteThreads: remote.size, pushedAt: state.pushedAt ?? null, error: state.error ?? null, rawPending, checkpointsPending }
+  return { remote: o.remote, key: o.key, threads: sources.size, pending, unsent: never.length - writing, writing, remoteThreads: remote.size, pushedAt: state.pushedAt ?? null, error: state.error ?? null, rawPending, checkpointsPending }
 }
 
 /** Records the last error of weevilsd's pusher, for `vault status`. */
@@ -1045,7 +1070,7 @@ export const githubRepo = (remote: string) => /^(?:git@github\.com:|ssh:\/\/git@
  * vault's threads that are not here are opened in memory (nothing is written to the weevbook) and their few facts kept
  * by commit in the staging repository, so the next summary only reads what moved.
  */
-export async function vaultSummary(o: { dir: string; staging: string; remote: string | null; key: Buffer | null; machine: string; ssh?: string; imported: boolean; now?: number; windowDays?: number; netMs?: number }): Promise<VaultSummary> {
+export async function vaultSummary(o: { dir: string; staging: string; remote: string | null; key: Buffer | null; machine: string; ssh?: string; imported: boolean; importedAt?: number | null; now?: number; windowDays?: number; netMs?: number }): Promise<VaultSummary> {
   const now = o.now ?? Date.now()
   const book = path.join(path.resolve(o.dir), '.git')
   const facts = new Map<string, Omit<Facts, 'tip'>>()
@@ -1087,7 +1112,8 @@ export async function vaultSummary(o: { dir: string; staging: string; remote: st
       facts.set(id, f)
     }
     await fsp.writeFile(file, JSON.stringify(next)).catch(() => undefined)
-    pending = (await vaultStatus({ dir: o.dir, staging: o.staging, remote: o.remote, key: true })).pending
+    // What a person reads as « not on GitHub yet »: never a conversation at work, whose newest turn waits for a push.
+    pending = (await vaultStatus({ dir: o.dir, staging: o.staging, remote: o.remote, key: true, importedAt: o.importedAt })).unsent
   }
   const byMachine = new Map<string, number>()
   const accounts = new Map<string, Set<string>>()

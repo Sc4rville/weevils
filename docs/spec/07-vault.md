@@ -373,7 +373,8 @@ empty text with its signature, so the risk was small; the rule keeps it at none.
      kept. The restored threads are what `/api/threads` lists (`threadRefs`: title, project, state, `handoff.md`).
    - **`weevils weevbook vault summary [--json]`**: `conversations`, `machines` and `by_machine`, `accounts` by
      provider, `oldest`, `remote` (`owner/repo`), `claude_window`, `import` (`running` or `done`), `pending`,
-     `fetched`, `missing` (machines plugged in without the vault). It fetches the vault and opens the other machines'
+     `fetched`, `missing` (machines plugged in without the vault); `pending` counts what the vault never got, never a
+     conversation at work. It fetches the vault and opens the other machines'
      threads in memory, keeping their few facts by commit in `DATA_DIR/vault.git/weevils-summary.json`; nothing is
      written to the weevbook. `claude_window` is true when the Claude conversation that has been quiet the longest is
      about `cleanupPeriodDays` old (30 by default, read from `~/.claude/settings.json`; 7 days before to 3 days after).
@@ -400,14 +401,20 @@ empty text with its signature, so the risk was small; the rule keeps it at none.
         « skip » passes it by (the conversations wait for it, Settings says so).
      2. Once they said yes and GitHub is connected (in the onboarding, from that link, or in a terminal), weevils runs
         `vault setup` itself and says « GitHub is connected ✓ I'm putting your conversations safely on it, encrypted:
-        you pick them up from any machine, even if you change subscription. » Under it, a small line counts by
-        itself (« 120 of 340 synced »: the first import's progress, `DATA_DIR/weevbook-backfill.json`, against the
-        vault's own status) and is gone when done. Nothing to tap, nothing to wait for; the newest come first.
-     3. When the import is done and nothing waits for the vault: « Done: your 340 conversations are yours now, safe on
+        you pick them up from any machine, even if you change subscription. » Under it, a small line grows by
+        itself (« 35% on your GitHub »: the first import's progress, `DATA_DIR/weevbook-backfill.json`, against the
+        vault's own status; whole percents, never backwards, 99 at most until done) and is gone for good when done.
+        Settings' « conversations » row says the same while it runs, and only then. Nothing to tap, nothing to wait
+        for; the newest come first. What counts (2026-12-07, a « 1683 of 1684 » that never ended): a conversation
+        is on GitHub once the vault has it, even when its newest turn waits for the next push; one the vault never
+        got and written in the last two minutes after the first import is in neither number (`vaultStatus`
+        `unsent` and `writing`; `pending` stays the CLI's count of what is not sealed yet).
+     3. When the import is done and the vault has every conversation (`unsent` 0): « Done: your 340 conversations are yours now, safe on
         your GitHub. 🎉 Keep your [recovery code](/#do=recovery) somewhere safe… ». The 24 words are shown once, on
         that tap (from the key, never kept in what weevboss reads); a second tap says they were shown.
      4. Nothing after it (2026-12-04: the onboarding happens once, at first launch): no server offer; a server only
-        when the person asks.
+        when the person asks. The backup of new conversations is silent: no line, no count, no row in Settings
+        (2026-12-07, the owner: « I don't get its use »).
      weevboss never repeats any of it; what is left to it, only when the person asks: the GitHub link, a vault found
      on their GitHub (it asks for the recovery code), another computer's history (`weevils setup ask machine`), and
      the Claude.ai and ChatGPT export. An install that ran before this keeps its vault as it is: nothing announced.

@@ -11,7 +11,7 @@ import { check } from './check.ts'
 import { main as weevbookMain } from './cli.ts'
 import { handoffEvent, journalHandoff } from './handoff.ts'
 import { Weevbook, threadRefs } from './store.ts'
-import { VaultError, githubRepo, keyFromCode, newKey, open, pushVault, readKey, recoveryCode, restoreVault, seal, startVaultPusher, startVaultPusherWhenSet, vaultSummary, writeKey, type VaultOptions } from './vault.ts'
+import { VaultError, githubRepo, keyFromCode, newKey, open, pushVault, readKey, recoveryCode, restoreVault, seal, startVaultPusher, startVaultPusherWhenSet, vaultStatus, vaultSummary, writeKey, type VaultOptions } from './vault.ts'
 import { vaultMain } from './vault-cli.ts'
 
 const FX = path.resolve(import.meta.dirname, '../../test/fixtures/weevbook/home')
@@ -163,6 +163,25 @@ describe('the vault on a git remote', () => {
     expect(git(remote, 'log', '--format=%an <%ae> %ad %s', `refs/threads/${T1}`)).toBe('vault <vault@weevils.invalid> Sat Jan 1 00:00:00 2000 +0000 vault')
     expect(git(remote, 'ls-tree', '-r', '--name-only', `refs/threads/${T1}`).split('\n').map((p) => p.replace(/[0-9a-f]{64}/, 'H'))).toEqual(['a/H', 'c/H', 'm'])
     expect(git(remote, 'ls-tree', '--name-only', 'refs/heads/main')).toBe('README.md')
+  })
+
+  it('counts as not on GitHub only what the vault never got, never a conversation being written (2026-12-07)', async () => {
+    const book = await makeBook('a')
+    const remote = bareRemote()
+    const key = newKey()
+    const o = opts('a', remote, key)
+    const status = (extra: { importedAt?: number | null; now?: number } = {}) => vaultStatus({ dir: o.dir, staging: o.staging, remote, key: true, ...extra })
+    // Before the first import ended, every thread it brought is just committed: none is « being written ».
+    expect(await status()).toMatchObject({ threads: 2, unsent: 2, writing: 0 })
+    expect(await status({ importedAt: Date.now() + 1000 })).toMatchObject({ unsent: 2, writing: 0 })
+    // After it: written a moment ago and never pushed, a conversation at work; quiet for minutes, really not sent.
+    expect(await status({ importedAt: 0 })).toMatchObject({ unsent: 0, writing: 2 })
+    expect(await status({ importedAt: 0, now: Date.now() + 10 * 60_000 })).toMatchObject({ unsent: 2, writing: 0 })
+    await pushVault(o)
+    expect(await status({ importedAt: 0 })).toMatchObject({ unsent: 0, writing: 0, pending: 0 })
+    // A new turn in a thread the vault has: waits for the next push (the CLI's pending), yet it is on GitHub.
+    await turn(book, T1, 'one more request', 20)
+    expect(await status({ importedAt: 0 })).toMatchObject({ unsent: 0, writing: 0, pending: 1 })
   })
 
   it('VAULT-2 (journals): a fresh machine with the recovery code gets every events.jsonl and attachment byte for byte', async () => {

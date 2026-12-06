@@ -170,6 +170,15 @@ export async function backfill(p: BookPaths, o: BackfillFilter & { now?: number;
 /** DATA_DIR/weevbook-backfilled: written once the first backfill of this machine went through. */
 export const backfillMarker = (dataDir: string) => path.join(dataDir, 'weevbook-backfilled')
 
+/** When this machine's first import ended (its marker's time), null while it has not. */
+export function importedAt(dataDir: string): number | null {
+  try {
+    return fs.statSync(backfillMarker(dataDir)).mtimeMs
+  } catch {
+    return null
+  }
+}
+
 /** DATA_DIR/weevbook-backfill.json: how far the first backfill got ({ done, total, at }), while it runs. */
 export const backfillProgressFile = (dataDir: string) => path.join(dataDir, 'weevbook-backfill.json')
 

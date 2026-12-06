@@ -1,0 +1,80 @@
+# Versions, updates and going back
+
+One scheme for every weevils: how a version is named, how it reaches an install, how an install checks it and goes
+back when it does not work, and how a person's own changes survive it. `server/weevils-update` (the installs),
+`.github/workflows/promote.yml` (the releases) and `server/updates.ts` (what the app shows) follow this page.
+
+## A version
+
+A version is one commit of weevils' `main`. There are two channels, and each install follows one:
+
+| channel | what it gets | signed by | for |
+|---|---|---|---|
+| **stable** (the default) | numbered releases, `v0.MINOR.PATCH` | GitHub Actions, with the stable key (`get/stable-key.pub`) | everyone |
+| **edge** (`WEEVILS_CHANNEL=edge`) | every `main` commit that passed the setup server's checks | the setup server, with the release key (`get/release-key.pub`) | whoever builds weevils and wants each commit first |
+
+- The number goes up by one minor step per release (`0.2.0`, `0.3.0`…); a patch step only for a release cut again
+  from a fix. A release is a git tag `vX.Y.Z` on its commit and a GitHub Release carrying `stable.txt` and its
+  signature, the snapshot (`weevils.bundle`) and its signature.
+- `stable.txt` is one line: `weevils-release stable <40-hex commit> <vX.Y.Z> <unix seconds>`, signed with
+  `ssh-keygen -Y sign -n weevils-release` by the stable key. An edge manifest stays as it was:
+  `weevils-release main <40-hex commit>` (`get/sign-main.sh`), served by the setup server.
+- The app shows a stable version as its number (« 0.4 ») and an edge one as its date and short commit
+  (« edge · 7 Dec · abc1234 »).
+- Until the installed version carries `get/stable-key.pub`, a stable install follows the edge manifest, as every
+  install did before releases existed. Once the key is there, a stable install takes signed releases only, never the
+  setup server's manifest: a stolen setup-server key or a bad merge no longer reaches stable installs.
+
+## From `main` to stable, without a button
+
+1. A commit lands on `main`. The setup server checks it (lint, tests, build: `get/follow-main.sh`) and signs it for
+   edge.
+2. An edge install that reports (`WEEVILS_EDGE_REPORT=1`, the maintainer's own; it needs `gh` signed in with write
+   access to the repository) sets a GitHub commit status `weevils/edge` on the commit it runs: `pending` from its
+   start, `success` once it ran 48 hours with no rollback and no crash, `failure` when it was rolled back or crashed.
+3. `promote.yml` runs every few hours. It takes the newest `main` commit whose `weevils/edge` is `success`, newer than
+   the last release, runs the checks again, builds the snapshot, signs both with the stable key held in the
+   repository's secrets, tags it and publishes the release. Nothing for the maintainer to press.
+4. The maintainer can **hold** every release (the workflow disabled), **skip** one commit (its `weevils/edge` set to
+   `failure`, « skipped »), or **promote now** (the workflow run by hand on a commit). Each is one tap in Settings on
+   the reporting install.
+
+## An install updating
+
+`weevils-update` runs every 20 to 30 minutes (a systemd timer, a launchd agent, a crontab line).
+
+- **When** (`WEEVILS_UPDATE_MODE`): `auto` (the default) downloads quietly and installs only while no agent is
+  working; `ask` downloads and checks, then waits for « Update now » in Settings; `off` never looks.
+  `WEEVILS_AUTO_UPDATE=0`, the older setting, means `off`.
+- **What is accepted**: a manifest whose signature checks against the key of the version installed now, naming a
+  commit that descends from the installed one (never backwards, never sideways), and not a version this install
+  already left (failed, or gone back from).
+- **The person's own changes are kept**: commits made on top of weevils (an agent's change to the interface, say) are
+  carried onto the new version. One that no longer fits it is set aside on a branch `weevils-kept/<date>`, the new
+  version goes in without it, and one calm line says so; weevboss can bring it back. Changes never committed are
+  committed first onto that branch, so nothing is lost. A working copy (other worktrees, another branch) is never
+  moved, and Settings says why its updates wait: never silently.
+- **Health check**: after the installer, weevilsd must answer on its port with the new version within two minutes
+  and still be the same process 30 seconds later. If it does not, the update tries once more without the person's own
+  changes (set aside as above); if that does not start either, it goes back to the version before by itself, and that
+  version is not tried again. One calm line in « for you », never a red alert.
+- **Going back**: Settings → Version → « Go back to 0.3 » (`weevils-update --previous`) installs the version before
+  and skips the one left, so the next look does not come straight back to it. The next newer version installs as
+  usual. The version before is kept in git (`refs/weevils/previous`), so it is there even for a snapshot install.
+- **State**: `~/.local/share/weevils/update.json`, written only by `weevils-update`, read by weevilsd for Settings:
+  channel, mode, the current and previous versions, a version waiting for « Update now », why updates wait, the
+  changes set aside, the last outcome.
+
+## What's new
+
+Never one card per release. At most one « What's new » card in « for you » every 7 days, written while the app is
+open (so a person back after a gap finds it on their next visit), merging every release since the last card into 3
+plain lines from `docs/changelog.md`. Nothing when nothing changed.
+
+## The person's own layer
+
+What a person makes their weevils look and do lives outside the code, so an update never touches it:
+`~/.config/weevils/custom/` holds their themes (`themes/<id>.css`, each a `:root[data-theme='<id>']` block) and
+their touches over every theme (`style.css`); their automations already live in weevils' data folder. That folder is
+backed up with their weevbook on their GitHub. If what it holds stops the app from opening, the app opens once without
+it and says so in one plain line; weevboss can fix it.

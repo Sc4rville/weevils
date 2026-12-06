@@ -82,6 +82,7 @@ import { claudeHaiku, haiku } from './fast.ts'
 import { needsTopic, nextTopic } from './side-talk-topic.ts'
 import { FOLD_SCHEMA, SideTalks, foldPrompt, talkTitle, type Fold, type ForkHooks, type SideTalk } from './side-talks.ts'
 import { BriefSays } from './brief-says.ts'
+import { ThreadDigests } from './thread-digest.ts'
 import type { Memory } from './memory.ts'
 import type { Optimizers } from './optimizers.ts'
 import type { Sleep } from './sleep.ts'
@@ -724,6 +725,8 @@ export class Weevils {
   private directCodexBoss?: { pane?: string; sessionId?: string; since: number }
   titles = new Map<string, Titled>()
   /** The spoken line a thread shows for a long brief (server/brief-says.ts). */
+  /** The few words of a fold of weevboss's thread, what happened while the person was away (server/thread-digest.ts). */
+  readonly digests = new ThreadDigests(path.join(DATA_DIR, 'thread-digests.json'), (prompt) => (process.env.VITEST ? Promise.reject(new Error('no model in tests')) : haiku(prompt, 90_000))) // i18n-ignore: internal
   readonly says = new BriefSays(path.join(DATA_DIR, 'brief-says.json'), (prompt) => (process.env.VITEST ? Promise.reject(new Error('no model in tests')) : haiku(prompt, 90_000))) // i18n-ignore: internal
   private codexBridge = new CodexBridge(process.env.WEEVILS_CODEX_SOCKET ?? '', undefined, () => this.bump(), path.join(DATA_DIR,'session-names.json'), () =>
     this.store.all().filter(t => t.tool === 'codex' && t.originator !== 'codex_exec' && Date.now()-t.lastActivityAt < RECENT_MS).map(t => t.id))
@@ -3173,6 +3176,14 @@ export class Weevils {
       }
     }
     return false
+  }
+
+  /** The few words for messages of weevboss's thread folded by the app (named by id, read from the thread here, in the
+   *  language the person writes in): what weevboss said, never the person's words nor weevils' own notices. */
+  mainDigest(ids: readonly string[]): Promise<string | null> {
+    const want = new Set(ids)
+    const list = this.orchestratorMessages().filter((m) => want.has(m.id) && m.role !== 'user' && !m.notice && !m.stopped && m.text.trim())
+    return list.length < 2 ? Promise.resolve(null) : this.digests.get(list, this.speakerLang())
   }
 
   /** The last messages of weevboss's thread (live voice mode: context for the voice layer). */

@@ -266,6 +266,29 @@ export const claudeLogged = (): boolean => claudeLoggedIn()
 /** Claude Code on this machine, as the snapshot carries it to the main machine (Machine.claude). */
 export const claudeHere = (): { installed: boolean; logged: boolean } => ({ installed: !!which('claude'), logged: claudeLogged() })
 
+/** How weevils said a machine stopped answering, then came back, before 2026-12-07: an alarm with a command to run, then
+ *  « connected again », two bubbles for something that had sorted itself out (both languages, as they were written). */
+const OLD_DOWN = [/^(.+?) has not answered for 10 minutes\. If it is on, run `weevils-service restart` on it\.$/, /^(.+?) ne répond plus depuis 10 minutes\. S’il est allumé, lance `weevils-service restart` dessus\.$/]
+const OLD_BACK = [/^(.+?) is connected again\.$/, /^(.+?) est de nouveau connecté\.$/]
+
+/** The log with those old lines settled (pure, tested): a machine that came back leaves nothing, neither its alarm nor
+ *  its « back »; one still offline keeps a single calm line (`down`, today's words, no command), marked as a notice. */
+export function settleLinks(log: Message[], down: (name: string) => string): Message[] {
+  const old = (m: Message, res: RegExp[]) => (m.role === 'assistant' && !m.notice ? res.map((r) => r.exec(m.text)?.[1]).find((x) => !!x) : undefined)
+  const back = new Map<string, number>()
+  for (const m of log) {
+    const name = old(m, OLD_BACK)
+    if (name) back.set(name, m.at)
+  }
+  if (!back.size && !log.some((m) => old(m, OLD_DOWN))) return log
+  return log.flatMap((m) => {
+    if (old(m, OLD_BACK)) return []
+    const name = old(m, OLD_DOWN)
+    if (!name) return [m]
+    return (back.get(name) ?? 0) > m.at ? [] : [{ ...m, text: down(name), notice: { machine: name } }]
+  })
+}
+
 /** The log without its sign-in prompts for a provider that is signed in now (pure, tested). */
 export function staleSignIns<T extends { role: string; text: string }>(log: T[], logged: { claude: boolean; codex: boolean }): T[] {
   return log.filter((m) => !(m.role === 'assistant' && ((logged.claude && m.text.includes('[[setup:claude]]')) || (logged.codex && m.text.includes('[[setup:codex]]')))))
@@ -766,7 +789,7 @@ export class Setup {
     this.p = (() => {
       try {
         const raw = JSON.parse(fs.readFileSync(FILE, 'utf8')) as Partial<Persisted>
-        return { log: (raw.log ?? []).filter((m) => !m.id.startsWith('demo-')), marks: raw.marks ?? {}, bossSeenAt: raw.bossSeenAt ?? 0, device: raw.device, welcomed: raw.welcomed, claudeLogged: raw.claudeLogged, codexWaiting: raw.codexWaiting, codexProven: raw.codexProven, githubLogged: raw.githubLogged, pending: raw.pending, memorySeen: raw.memorySeen, firstRun: raw.firstRun, joining: raw.joining, hidden: raw.hidden, guestTurns: raw.guestTurns, onboard: raw.onboard, remoteLogins: raw.remoteLogins }
+        return { log: settleLinks((raw.log ?? []).filter((m) => !m.id.startsWith('demo-')), (name) => tr(M).linkDown(name)), marks: raw.marks ?? {}, bossSeenAt: raw.bossSeenAt ?? 0, device: raw.device, welcomed: raw.welcomed, claudeLogged: raw.claudeLogged, codexWaiting: raw.codexWaiting, codexProven: raw.codexProven, githubLogged: raw.githubLogged, pending: raw.pending, memorySeen: raw.memorySeen, firstRun: raw.firstRun, joining: raw.joining, hidden: raw.hidden, guestTurns: raw.guestTurns, onboard: raw.onboard, remoteLogins: raw.remoteLogins }
       } catch {
         return { log: [], marks: {}, bossSeenAt: 0 }
       }
@@ -817,7 +840,7 @@ export class Setup {
    * `once` (les explications d'une brique, ask()) : un texte identique posté il y a peu n'est pas répété ; on renvoie l'id
    * du message existant, que l'app ramène sous les yeux (une brique relancée). Jamais pour le reste : un nouvel essai, une
    * nouvelle coupure, ce que dit l'utilisateur ont leur bulle, en bas du fil (les détections ont leur propre garde). */
-  private add(role: 'user' | 'assistant', text: string, once = false, win?: Omit<Win, 'at'>) {
+  private add(role: 'user' | 'assistant', text: string, once = false, win?: Omit<Win, 'at'>, notice?: Message['notice']) {
     const id = `setup-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
     const same = once ? this.p.log.slice(-12).findLast((m) => m.role === role && m.text === text && Date.now() - m.at < REPEAT_MS) : undefined
     if (same) {
@@ -826,7 +849,7 @@ export class Setup {
     }
     const last = this.p.log.at(-1)?.at ?? 0
     const at = Math.max(Date.now(), last + 1)
-    this.p.log.push({ id, role, text, at, ...(win ? { win: { ...win, at } } : {}) })
+    this.p.log.push({ id, role, text, at, ...(win ? { win: { ...win, at } } : {}), ...(notice ? { notice } : {}) })
     this.save()
     this.deps.bump()
     return (this.lastSaid = id)
@@ -2076,8 +2099,10 @@ export class Setup {
   /** Machines seen online since this weevilsd started, when each stopped answering, and those already said. */
   private links = { seen: new Set<string>(), down: new Map<string, number>(), said: new Set<string>() }
 
-  /** Another machine that was connected and has not answered for 10 minutes: said once, with the one thing to do on
-   * it; said again when it is back. A machine not seen since this weevilsd started says nothing (long unplugged). */
+  /** Another machine that was connected and has not answered for 10 minutes: one calm line, a notice (never a command
+   * for the person to run, never an alarm). Back by itself, that line goes and nothing replaces it: a problem that
+   * sorted itself out is no news (2026-12-07: « the laptop does not answer » then « connected again », twice a night).
+   * A machine not seen since this weevilsd started says nothing (long unplugged). */
   private watchLinks(now = Date.now()): boolean {
     const l = this.links
     let changed = false
@@ -2087,10 +2112,9 @@ export class Setup {
       if (m.online) {
         l.seen.add(m.id)
         l.down.delete(m.id)
-        if (l.said.delete(m.id)) {
-          this.say(tr(M).linkBack(name))
-          changed = true
-        }
+        l.said.delete(m.id)
+        // Also after a restart of weevilsd, when the line was written by the one before.
+        if (this.dropNotices(m.id, name)) changed = true
         continue
       }
       if (!l.seen.has(m.id) || l.said.has(m.id)) continue
@@ -2098,10 +2122,20 @@ export class Setup {
       l.down.set(m.id, since)
       if (now - since < 10 * 60_000) continue
       l.said.add(m.id)
-      this.say(tr(M).linkDown(name))
+      this.add('assistant', tr(M).linkDown(name), false, undefined, { machine: m.id })
       changed = true
     }
     return changed
+  }
+
+  /** The notices about that machine taken out of the thread. True when there was one. */
+  private dropNotices(id: string, name: string): boolean {
+    const left = this.p.log.filter((m) => !(m.notice && (m.notice.machine === id || m.notice.machine === name)))
+    if (left.length === this.p.log.length) return false
+    this.p.log = left
+    this.save()
+    this.deps.bump()
+    return true
   }
 
   /** Another computer plugged in from its line: said once it answers. True when something changed. */

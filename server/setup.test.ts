@@ -3,6 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { chipsInPlace, splitChips } from '../shared/setup.ts'
+import type { Message } from '../shared/api.ts'
 
 // Accueil et branchements (server/setup.ts) : puces, bloc de contexte, fichier de config, marche à suivre.
 const cfg = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'setup-')), 'env')
@@ -283,8 +284,9 @@ describe('never a command for the user to type', () => {
       // Another computer that did not install, or that stopped answering: the one command to run on it.
       expect(t.joinFailed('desk', 'weevils could not install a package it needs on this computer: tmux.', 'sudo pacman -S --needed tmux').match(/`[^`]+`/g)).toEqual(['`sudo pacman -S --needed tmux`'])
       expect(t.joinFailed('desk', 'the installation stopped.', '').match(/`[^`]+`/g)).toBeNull()
-      expect(t.linkDown('desk').match(/`[^`]+`/g)).toEqual(['`weevils-service restart`'])
-      expect(t.linkBack('desk')).not.toMatch(COMMAND)
+      // A machine that stopped answering: a calm fact, no command for the person to run (2026-12-07).
+      expect(t.linkDown('desk')).not.toMatch(COMMAND)
+      expect(t.linkDown('desk')).not.toMatch(/`/)
       // The connector's address is a link to copy, not a command.
       expect(t.connectorHow('https://weevils.example.com/mcp', false).match(/`[^`]+`/g)).toEqual(['`https://weevils.example.com/mcp`'])
     })
@@ -399,7 +401,7 @@ describe('another machine that stops answering', async () => {
   })
   const watch = (now: number) => (setup as unknown as { watchLinks(now: number): boolean }).watchLinks(now)
   const texts = () => setup.messages().map((m) => m.text)
-  it('is said once after 10 minutes, with the command to run on it, and again when it is back', () => {
+  it('is one calm notice after 10 minutes, no command, and it goes by itself when the machine is back', () => {
     const t0 = 1_000_000
     machines = [{ id: 'box', name: 'box', online: true }, { id: 'desk', name: 'desk', online: true }, { id: 'pc', name: 'pc', online: false }]
     expect(watch(t0)).toBe(false)
@@ -407,19 +409,49 @@ describe('another machine that stops answering', async () => {
     expect(watch(t0 + 1000)).toBe(false)
     expect(watch(t0 + 9 * 60_000)).toBe(false)
     expect(watch(t0 + 11 * 60_000)).toBe(true)
-    expect(texts().filter((x) => x.startsWith('desk'))).toEqual([expect.stringContaining('`weevils-service restart`')])
+    const said = setup.messages().filter((m) => m.text.startsWith('desk'))
+    expect(said).toHaveLength(1)
+    expect(said[0].notice).toEqual({ machine: 'desk' })
+    expect(said[0].text).not.toMatch(/`|weevils-service|restart/)
     expect(watch(t0 + 30 * 60_000)).toBe(false)
     // pc never answered since this weevilsd started: unplugged long ago, nothing to say.
     expect(texts().some((x) => x.startsWith('pc'))).toBe(false)
+    // Back by itself: the notice goes, and nothing says it is back.
     machines[1].online = true
     expect(watch(t0 + 31 * 60_000)).toBe(true)
-    expect(texts().filter((x) => x.startsWith('desk')).length).toBe(2)
+    expect(texts().filter((x) => x.startsWith('desk'))).toEqual([])
     // A short blip (under 10 minutes) says nothing.
     machines[1].online = false
     expect(watch(t0 + 32 * 60_000)).toBe(false)
     machines[1].online = true
     expect(watch(t0 + 35 * 60_000)).toBe(false)
-    expect(texts().filter((x) => x.startsWith('desk')).length).toBe(2)
+    expect(texts().filter((x) => x.startsWith('desk'))).toEqual([])
+  })
+})
+
+describe('the old offline / back lines settle (written before 2026-12-07)', async () => {
+  const { settleLinks } = await import('./setup.ts')
+  const calm = (n: string) => `${n} is offline for now.`
+  const line = (id: string, text: string, at: number): Message => ({ id, role: 'assistant', text, at })
+  it('a machine that came back leaves nothing, a pair in either language; one still offline keeps one calm line', () => {
+    const log: Message[] = [
+      { id: 'u', role: 'user', text: 'hi', at: 1 },
+      line('d1', 'laptop has not answered for 10 minutes. If it is on, run `weevils-service restart` on it.', 2),
+      line('a', '**The site is online.**', 3),
+      line('b1', 'laptop is connected again.', 4),
+      line('d2', 'pc ne répond plus depuis 10 minutes. S’il est allumé, lance `weevils-service restart` dessus.', 5),
+      line('b2', 'pc est de nouveau connecté.', 6),
+      line('d3', 'laptop has not answered for 10 minutes. If it is on, run `weevils-service restart` on it.', 7),
+    ]
+    const out = settleLinks(log, calm)
+    expect(out.map((m) => m.id)).toEqual(['u', 'a', 'd3'])
+    expect(out[2]).toMatchObject({ text: 'laptop is offline for now.', notice: { machine: 'laptop' } })
+  })
+  it('a back line alone (its alarm long gone) goes too; anything else is left as it is', () => {
+    const log: Message[] = [line('b', 'desk is connected again.', 1), line('x', 'desk is plugged in: I can run agents there now.', 2)]
+    expect(settleLinks(log, calm).map((m) => m.id)).toEqual(['x'])
+    const plain = [line('y', 'All good.', 1)]
+    expect(settleLinks(plain, calm)).toBe(plain)
   })
 })
 

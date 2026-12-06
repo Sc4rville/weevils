@@ -9,7 +9,7 @@ import { flowParagraph } from './diagram'
 import { DiagramBlock, DiagramView, isDiagram } from './diagram-view'
 import { dismissNotice } from './notice-store'
 import { AnimatePresence, motion, type Transition } from 'motion/react'
-import { createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { api } from '../api'
 import { useCaptureSuggestion } from './capture-suggestion'
@@ -24,8 +24,10 @@ import { nativeSelection } from './ask'
 import { markSeen } from './hints'
 import { flash, reveal, when } from './follow'
 import { quotedReplies, type Quote } from './reply-quote'
+import { usePresence } from './presence'
+import { PAUSE_MS, fallbackLine, folds, overnight, timeLabel, type Fold } from './thread-calm'
 import C from '../i18n/copy'
-import { tr, useT } from '../i18n'
+import { tr, useLang, useT } from '../i18n'
 import M from '../i18n/bits'
 import CM from '../i18n/camera'
 import { hold, heldNow, useHeld, withHeld, type CaptureTo } from './held-capture'
@@ -1059,6 +1061,84 @@ function group(messages: Message[]): Group[] {
   return out
 }
 
+const keyOf = (g: Group) => (g.kind === 'steps' ? g.id : g.m.id)
+const timeOf = (g: Group) => (g.kind === 'steps' ? g.steps[0].at : g.m.at)
+const endOf = (g: Group) => (g.kind === 'steps' ? g.steps[g.steps.length - 1].at : g.m.at)
+
+/** The time over the next message after a pause (src/ui/thread-calm.ts timeLabel): quiet, centred, nothing else. */
+function TimeLine({ at }: { at: number }) {
+  const tt = useT(TM)
+  const lang = useLang()
+  return (
+    <Appear>
+      <div className="thread-time"><time dateTime={new Date(at).toISOString()}>{timeLabel(at, Date.now(), lang, tt.yesterdayAt)}</time></div>
+    </Appear>
+  )
+}
+
+/** Each card's few words, by its key, shared by every view of the thread (the main screen, the For you side). */
+const awayWords = new Map<string, string>()
+const awayAsked = new Map<string, number>()
+const awayOpen = new Set<string>()
+let awayVersion = 0
+const awayListeners = new Set<() => void>()
+const onAway = (l: () => void) => {
+  awayListeners.add(l)
+  return () => void awayListeners.delete(l)
+}
+function askAway(f: Fold) {
+  const asked = awayAsked.get(f.key)
+  if (awayWords.has(f.key) || (asked && Date.now() - asked < 120_000)) return
+  awayAsked.set(f.key, Date.now())
+  void api.mainDigest(f.said.map((m) => m.id)).then((r) => {
+    if (!r.summary) return
+    awayWords.set(f.key, r.summary)
+    awayVersion++
+    for (const l of awayListeners) l()
+  }, () => undefined)
+}
+
+/** What piled up while you were away (src/ui/thread-calm.ts): a few words of what happened, written for it
+ *  (server/thread-digest.ts), its messages one tap away. Its small line says when and how many; a machine still offline
+ *  is one quiet line under the words. A real win among them celebrates on the card, once (celebrate.ts). */
+function AwayCard({ f, children }: { f: Fold; children: ReactNode }) {
+  const tt = useT(TM)
+  useSyncExternalStore(onAway, () => awayVersion, () => awayVersion)
+  const [open, setOpen] = useState(() => awayOpen.has(f.key))
+  const ref = useRef<HTMLDivElement>(null)
+  const listId = useId()
+  useEffect(() => askAway(f), [f.key]) // eslint-disable-line react-hooks/exhaustive-deps
+  const win = [...f.said].reverse().find((m) => m.win)?.win
+  useEffect(() => void celebrateWin(win, ref.current), [win?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  const words = awayWords.get(f.key)
+  const toggle = (e: React.MouseEvent) => {
+    if ((e.target as HTMLElement).closest('a') || getSelection()?.toString()) return
+    if (open) awayOpen.delete(f.key)
+    else awayOpen.add(f.key)
+    setOpen(!open)
+  }
+  const notice = f.notices.at(-1)
+  return (
+    <>
+      <div ref={ref} className={open ? 'msg band away-card open' : 'msg band away-card'} data-mid={f.first}>
+        <div className="in">
+          <button type="button" className="away-head" aria-expanded={open} aria-controls={open ? listId : undefined} onClick={toggle}>
+            <span className="away-when">{overnight(f) ? tt.awayNight : tt.awayDay} · {tt.updates(f.said.length)}</span>
+            <Icon name="chevron" dir={open ? 'up' : 'down'} />
+          </button>
+          <div className={words ? 'away-words' : 'away-words pending'} onClick={toggle}>
+            <Prose text={words ?? fallbackLine(f.said)} />
+          </div>
+          {notice && <p className="away-note">{notice.text}</p>}
+        </div>
+      </div>
+      <Collapse open={open} id={listId}>
+        <div className="away-list">{children}</div>
+      </Collapse>
+    </>
+  )
+}
+
 /** A brief from weevboss or another agent as shown: without the hidden ⟦weevils …⟧ context block (locale, steps) that rides on it. */
 const briefText = (text: string) => userText(withoutMachinePrefix(text))
 
@@ -1217,6 +1297,7 @@ export function Messages({
   plain = false,
   everything = false,
   sessionId,
+  youNamed = false,
 }: {
   messages: Message[]
   author: string
@@ -1232,6 +1313,8 @@ export function Messages({
   everything?: boolean
   /** The conversation these messages are from, when it is a session: its photos are read from its machine. */
   sessionId?: string
+  /** weevboss's thread where your words are not set apart by their colour (the calm page): « you » when you start. */
+  youNamed?: boolean
 }) {
   const reactionSlot = useContext(ReactionSlot)
   const t = useT(M)
@@ -1293,6 +1376,103 @@ export function Messages({
     return { name, line: t.autoStarted(name, !!o && nightTask(o)) }
   }
   const autoLine = (m: Message) => autoOf(m)?.line
+  // Who speaks: a name only when it changes, never over each message (2026-12-07, « weevboss » then « Claude » over every
+  // bubble). weevboss's own thread names nobody but another author: only weevboss talks there and your words are yours.
+  const boss = !session && author === 'weevboss'
+  const speakerOf = (m: Message) => (m.role === 'user' ? 'you' : m.role === 'orchestrator' ? `o:${autoOf(m)?.name ?? authorOf(m.author).id}` : m.devil ? 'devil' : 'agent')
+  const nameOf = (m: Message): string => {
+    if (m.role === 'user') return boss && !youNamed ? '' : t.you
+    if (m.role === 'orchestrator') {
+      const auto = autoOf(m)
+      if (auto) return auto.name
+      const a = authorOf(m.author)
+      return boss && a.id === 'weevboss' ? '' : a.name
+    }
+    if (m.devil) return td.devil
+    return session ? (threadLook.authorsInSessions ? author : '') : boss ? '' : author
+  }
+  // What piled up in weevboss's thread while you were away: one card each (src/ui/thread-calm.ts). Never while searching.
+  const spans = usePresence(boss && !everything)
+  const cards = useMemo(() => (boss && !everything ? folds(messages.slice(cut), spans) : []), [boss, everything, messages, cut, spans])
+  type Item = { kind: 'group'; g: Group; i: number } | { kind: 'card'; f: Fold; inner: { g: Group; i: number }[] }
+  const items: Item[] = []
+  {
+    const held = new Map<string, Fold>()
+    for (const f of cards) for (const id of f.ids) held.set(id, f)
+    const made = new Map<Fold, Extract<Item, { kind: 'card' }>>()
+    groups.forEach((g, i) => {
+      const f = held.get(keyOf(g))
+      if (!f) return void items.push({ kind: 'group', g, i })
+      let card = made.get(f)
+      if (!card) {
+        card = { kind: 'card', f, inner: [] }
+        made.set(f, card)
+        items.push(card)
+      }
+      card.inner.push({ g, i })
+    })
+  }
+  let lastAt: number | undefined
+  let lastBy: string | undefined
+  const renderGroup = (g: Group, i: number, who: string, cont: boolean): ReactNode =>
+    g.kind === 'stopped' ? (
+      <Appear key={g.m.id}>
+        <div className="msg band stop-note" data-mid={g.m.id}>
+          <div className="in"><Icon name="stop" /> <span>{tt.stoppedHere}</span></div>
+        </div>
+      </Appear>
+    ) : g.kind === 'aside' ? (
+      <Appear key={g.m.id}>
+        <div className="msg band aside-note" data-mid={g.m.id}>
+          <div className="in"><Icon name="aside" /> <span className="aside-who">{tt.sideNote}{g.m.aside?.topic ? ` · ${g.m.aside.topic}` : ''}</span> {g.m.text}</div>
+        </div>
+      </Appear>
+    ) : g.kind === 'steps' ? (
+      <Appear key={g.id}>
+        {(!plain || (working && i === liveAt)) && <Steps steps={g.steps} live={working && i === liveAt} plain={plain} />}
+        {after?.(g.id)}
+      </Appear>
+    ) : g.m.notice ? (
+      // weevils' own state (a machine offline): one quiet line, never a bubble; it goes once that state is back.
+      <Appear key={g.m.id}>
+        <div className="msg band notice-note" data-mid={g.m.id}>
+          <div className="in">{g.m.text}</div>
+        </div>
+      </Appear>
+    ) : (
+      <Appear key={g.m.id}>
+        {openSteps.has(g.m.id) && stepsBefore.get(g.m.id) && <Steps steps={stepsBefore.get(g.m.id)!} live={false} plain />}
+        <div onClick={(e) => toggleSteps(g.m.id, e)}>
+        <Coordination folded={session && g.m.role === 'orchestrator' && !!g.m.coordination && authorOf(g.m.author).id !== 'weevboss'} author={authorOf(g.m.author).name} sourceThreadId={g.m.sourceThreadId} label={autoLine(g.m)}>
+        <Bubble
+          className={`msg band ${session ? 'session-message' : ''} ${g.m.role === 'user' ? 'tone' : g.m.role === 'orchestrator' ? authorTone(authorOf(g.m.author)).className : ''} ${g.m.devil && g.m.role === 'assistant' ? 'devil' : ''} ${g.m.reaction ? 'has-reaction' : ''} ${cont ? 'cont' : ''}`}
+          style={g.m.role === 'orchestrator' ? authorTone(authorOf(g.m.author)).style : undefined}
+          who={who}
+          copy={g.m.role === 'user' ? userText(g.m.text) : g.m.role === 'orchestrator' ? briefText(g.m.text) : chipLabels(withoutMachinePrefix(g.m.text))}
+          mid={g.m.id}
+          win={g.m.win}
+          quote={quotes.has(g.m.id) ? <ReplyQuote quote={quotes.get(g.m.id)!} expand={() => setAll(true)} /> : undefined}
+        >
+          {g.m.role === 'user' ? (
+            <>
+              <Clamp text={userCaption(g.m.text)} full={session} />
+              <UserPhotos files={userPhotos(g.m.text)} sent={(g.m as { photos?: SentPhoto[] }).photos} session={sessionId} />
+            </>
+          ) : g.m.role === 'orchestrator' ? (
+            autoLine(g.m) ? <Clamp text={briefText(g.m.text)} full /> : session ? <Brief text={briefText(g.m.text)} say={g.m.say} full /> : <Clamp text={briefText(g.m.text)} />
+          ) : (
+            <ChipSlot.Provider value={chip ? (b) => chip(b, g.m.id) : null}>
+              <Prose text={withoutMachinePrefix(g.m.text)} />
+            </ChipSlot.Provider>
+          )}
+          {g.m.reaction && (reactionSlot ? reactionSlot(g.m) : <Reaction emoji={g.m.reaction} />)}
+        </Bubble>
+        {!session && g.m.waitingOn && <WaitingOn id={g.m.waitingOn} />}
+        {after?.(g.m.id)}
+        </Coordination>
+        </div>
+      </Appear>
+    )
   return (
     <AnimatePresence initial={false}>
       {pinned.map((m) => (
@@ -1312,60 +1492,43 @@ export function Messages({
           <span className="meta">{t.older(hidden)}</span>
         </Line>
       )}
-      {groups.map((g, i) =>
-        g.kind === 'stopped' ? (
-          <Appear key={g.m.id}>
-            <div className="msg band stop-note" data-mid={g.m.id}>
-              <div className="in"><Icon name="stop" /> <span>{tt.stoppedHere}</span></div>
-            </div>
-          </Appear>
-        ) : g.kind === 'aside' ? (
-          <Appear key={g.m.id}>
-            <div className="msg band aside-note" data-mid={g.m.id}>
-              <div className="in"><Icon name="aside" /> <span className="aside-who">{tt.sideNote}{g.m.aside?.topic ? ` · ${g.m.aside.topic}` : ''}</span> {g.m.text}</div>
-            </div>
-          </Appear>
-        ) : g.kind === 'steps' ? (
-          <Appear key={g.id}>
-            {(!plain || (working && i === liveAt)) && <Steps steps={g.steps} live={working && i === liveAt} plain={plain} />}
-            {after?.(g.id)}
-          </Appear>
-        ) : (
-          <Appear key={g.m.id}>
-            {openSteps.has(g.m.id) && stepsBefore.get(g.m.id) && <Steps steps={stepsBefore.get(g.m.id)!} live={false} plain />}
-            <div onClick={(e) => toggleSteps(g.m.id, e)}>
-            <Coordination folded={session && g.m.role === 'orchestrator' && !!g.m.coordination && authorOf(g.m.author).id !== 'weevboss'} author={authorOf(g.m.author).name} sourceThreadId={g.m.sourceThreadId} label={autoLine(g.m)}>
-            {/* weevboss's own thread: only weevboss talks there, so its replies carry no name (reported 2026-12-05). */}
-            <Bubble
-              className={`msg band ${session ? 'session-message' : ''} ${g.m.role === 'user' ? 'tone' : g.m.role === 'orchestrator' ? authorTone(authorOf(g.m.author)).className : ''} ${g.m.devil && g.m.role === 'assistant' ? 'devil' : ''} ${g.m.reaction ? 'has-reaction' : ''}`}
-              style={g.m.role === 'orchestrator' ? authorTone(authorOf(g.m.author)).style : undefined}
-              who={`${g.m.role === 'user' ? t.you : g.m.role === 'orchestrator' ? autoOf(g.m)?.name ?? authorOf(g.m.author).name : g.m.devil ? td.devil : session ? (threadLook.authorsInSessions ? author : '') : author === 'weevboss' ? '' : author}`}
-              copy={g.m.role === 'user' ? userText(g.m.text) : g.m.role === 'orchestrator' ? briefText(g.m.text) : chipLabels(withoutMachinePrefix(g.m.text))}
-              mid={g.m.id}
-              win={g.m.win}
-              quote={quotes.has(g.m.id) ? <ReplyQuote quote={quotes.get(g.m.id)!} expand={() => setAll(true)} /> : undefined}
-            >
-              {g.m.role === 'user' ? (
-                <>
-                  <Clamp text={userCaption(g.m.text)} full={session} />
-                  <UserPhotos files={userPhotos(g.m.text)} sent={(g.m as { photos?: SentPhoto[] }).photos} session={sessionId} />
-                </>
-              ) : g.m.role === 'orchestrator' ? (
-                autoLine(g.m) ? <Clamp text={briefText(g.m.text)} full /> : session ? <Brief text={briefText(g.m.text)} say={g.m.say} full /> : <Clamp text={briefText(g.m.text)} />
-              ) : (
-                <ChipSlot.Provider value={chip ? (b) => chip(b, g.m.id) : null}>
-                  <Prose text={withoutMachinePrefix(g.m.text)} />
-                </ChipSlot.Provider>
-              )}
-              {g.m.reaction && (reactionSlot ? reactionSlot(g.m) : <Reaction emoji={g.m.reaction} />)}
-            </Bubble>
-            {!session && g.m.waitingOn && <WaitingOn id={g.m.waitingOn} />}
-            {after?.(g.m.id)}
-            </Coordination>
-            </div>
-          </Appear>
-        ),
-      )}
+      {items.flatMap((item) => {
+        const out: ReactNode[] = []
+        const at = item.kind === 'card' ? item.f.from : timeOf(item.g)
+        const paused = at > 0 && (lastAt === undefined || at - lastAt >= PAUSE_MS)
+        if (paused) out.push(<TimeLine key={`t-${item.kind === 'card' ? item.f.first : keyOf(item.g)}`} at={at} />)
+        if (item.kind === 'card') {
+          let innerAt: number | undefined
+          let innerBy = lastBy
+          const inner = item.inner.flatMap(({ g, i }) => {
+            const rows: ReactNode[] = []
+            const t0 = timeOf(g)
+            const p = innerAt !== undefined && t0 - innerAt >= PAUSE_MS
+            if (p) rows.push(<TimeLine key={`t-${keyOf(g)}`} at={t0} />)
+            innerAt = endOf(g)
+            if (g.kind !== 'msg') return [...rows, renderGroup(g, i, '', false)]
+            const by = speakerOf(g.m)
+            rows.push(renderGroup(g, i, by === innerBy ? '' : nameOf(g.m), by === innerBy && !p))
+            innerBy = by
+            return rows
+          })
+          out.push(<Appear key={`card-${item.f.first}`}><AwayCard f={item.f}>{inner}</AwayCard></Appear>)
+          lastAt = item.f.to
+          // i18n-ignore: a speaker's key (speakerOf), never shown
+          lastBy = 'agent'
+          return out
+        }
+        const g = item.g
+        lastAt = endOf(g)
+        if (g.kind !== 'msg') {
+          out.push(renderGroup(g, item.i, '', false))
+          return out
+        }
+        const by = speakerOf(g.m)
+        out.push(renderGroup(g, item.i, by === lastBy ? '' : nameOf(g.m), by === lastBy && !paused))
+        lastBy = by
+        return out
+      })}
     </AnimatePresence>
   )
 }

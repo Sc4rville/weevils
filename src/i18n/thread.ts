@@ -27,6 +27,12 @@ export default defineMessages({
     /** The line a closed side talk leaves in its session's thread. */
     sideNote: 'discussion à côté',
     stoppedHere: 'Arrêté',
+    // weevboss's thread folds what piled up while you were away into one card (src/ui/thread-calm.ts): its small line.
+    awayNight: 'Pendant la nuit',
+    awayDay: 'Pendant ton absence',
+    updates: (n: number) => `${n} nouvelle${n > 1 ? 's' : ''}`,
+    /** A thread's time, over messages after a pause: « hier 23:19 ». */
+    yesterdayAt: (time: string) => `hier ${time}`,
     /** A reply's quote (src/ui/reply-quote.ts): its label for a screen reader, a tap scrolls to that message. */
     replyTo: (text: string) => `répond à : ${text}`,
     /** Before a side talk's topic, in its head: « side talk · about the landing page ». */
@@ -63,6 +69,10 @@ export default defineMessages({
     /** The line a closed side talk leaves in its session's thread. */
     sideNote: 'side talk',
     stoppedHere: 'Stopped',
+    awayNight: 'Overnight',
+    awayDay: 'While you were away',
+    updates: (n: number) => `${n} update${n > 1 ? 's' : ''}`,
+    yesterdayAt: (time: string) => `Yesterday ${time}`,
     replyTo: (text: string) => `replying to: ${text}`,
     /** Before a side talk's topic, in its head: « side talk · about the landing page ». */
     about: 'about',

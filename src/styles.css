@@ -4388,3 +4388,24 @@ button.engine-tap { background: none; border: 0; padding: 0; margin: 0; color: i
 /* The screen tripped over a bug (src/ui/calm-boundary.tsx): one calm line on the theme's own band, centred, never red. */
 .calm-snag { position: fixed; inset: 0; display: grid; place-items: center; padding: var(--pad); text-align: center; }
 .calm-snag p { max-width: 28rem; margin: 0; font-size: 1.0625rem; line-height: 1.5; }
+
+/* A thread at every time scale (src/ui/thread-calm.ts, 2026-12-07): a name only when the author changes, the time once
+   after a pause, and in weevboss's thread one card for what piled up while you were away. Quiet type, the thread's own
+   colours, no box, no line, nothing red. */
+.thread-time { text-align: center; font-size: .75rem; font-weight: 600; letter-spacing: .01em; opacity: .5; padding: 8px 0 0; font-variant-numeric: tabular-nums; }
+/* The same author again, close in time: one moment, held together. */
+.msg.band.cont > .in { padding-top: 2px; }
+/* weevils' own state (a machine offline): one quiet line, never a bubble. */
+.msg.band.notice-note { background: transparent; }
+.msg.band.notice-note > .in { padding-block: 2px; font-size: .875rem; line-height: 1.4; opacity: .58; }
+.msg.band.away-card > .in { padding-block: 6px 10px; }
+.away-card .away-head { display: inline-flex; align-items: center; gap: 4px; min-height: 30px; margin: 0 0 2px; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-size: .8125rem; font-weight: 650; opacity: .6; cursor: pointer; }
+.away-card .away-head .ic { width: 13px; height: 13px; }
+.away-card .away-head:hover, .away-card .away-head:focus-visible { opacity: .9; }
+.away-card .away-words { cursor: pointer; }
+.away-card .away-words.pending { opacity: .72; }
+/* Open, the card's words step back: its messages speak for themselves. */
+.away-card.open .away-words { opacity: .6; }
+.away-card .away-note { margin: 6px 0 0; font-size: .875rem; line-height: 1.4; opacity: .58; }
+.away-list { display: flex; flex-direction: column; gap: 12px; padding: 4px 0 6px; }
+.away-list > :has(.msg.band.cont) { margin-top: -8px; }

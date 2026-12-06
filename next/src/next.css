@@ -297,7 +297,7 @@ body { overflow: hidden; }
 .nx-stage .session-page .session-thread > :not(:has(.msg.band.tone)) { margin-right: var(--pad); }
 .nx-stage .session-page .session-thread .msg > .in { padding-block: 10px; }
 .nx-stage .session-page .session-thread .msg .text { font-size: 1.0625rem; line-height: 1.4; }
-.nx-stage .session-page .session-thread .msg .who { opacity: 1; margin-bottom: 2px; }
+.nx-stage .session-page .session-thread .msg .who { opacity: .62; margin-bottom: 2px; }
 .nx-stage .session-page .session-thread .msg.band.tone:not(.orch) { background: oklch(from var(--c) calc(l + var(--dl)) calc(c * 1.06) h); }
 /* A band of the page itself (the pause card): from the column's small gap to its right edge, like your words. */
 .nx-stage .session-page .page-body > .msg.band { border-left: var(--pad) solid transparent; background-clip: padding-box; }
@@ -993,3 +993,13 @@ html ::-webkit-scrollbar { display: none; }
 .nx-mo-panel { display: inline-flex; align-items: center; gap: 6px; margin-top: 34px; font-weight: 700; }
 .nx-mo-panel .ic { width: 14px; height: 14px; }
 @media (prefers-reduced-motion: reduce) { .nx-mo-busy .nx-mo-hot { animation: none; } }
+
+/* A thread at every time scale (src/ui/thread-calm.ts): the same author again, close in time, sits close under the
+   message before it; the time after a pause stands a little apart from what follows. */
+.nx-thread > :has(.msg.band.cont) { margin-top: -10px; }
+.nx-thread > :has(> .thread-time) { margin-bottom: -8px; }
+.nx-thread .away-list { gap: 18px; padding-top: 10px; }
+.nx-thread .away-list > :has(.msg.band.cont) { margin-top: -10px; }
+.nx-stage .session-page .session-thread > :has(.msg.band.cont) { margin-top: 6px; }
+.nx-stage .session-page .session-thread > :has(> .thread-time) + :has(.msg) { margin-top: 6px; }
+.nx-stage .session-page .session-thread > :has(> .thread-time) { margin-top: 14px; }

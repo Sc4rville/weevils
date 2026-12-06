@@ -156,8 +156,8 @@ export default defineMessages({
       `Elle marche une fois, pendant une heure. Je te dis ici quand il est branché.`,
     joinKey: (id: string): string => `${id} se branche : weevils s’installe dessus, quelques minutes.`,
     joinOnline: (name: string): string => `[[win]]**${name} est branché** : je peux y lancer des agents.`,
-    linkDown: (name: string): string => `${name} ne répond plus depuis 10 minutes. S’il est allumé, lance \`weevils-service restart\` dessus.`,
-    linkBack: (name: string): string => `${name} est de nouveau connecté.`,
+    // A machine that stopped answering: a calm fact, never a command (it goes away by itself when the machine is back).
+    linkDown: (name: string): string => `${name} est hors ligne pour l’instant.`,
     // ---- Claude sur un autre ordinateur, connecté depuis ce fil (server/machine-claude.ts).
     joinClaude: (id: string): string => `Il reste à y connecter Claude : [connecte-le d’ici](/#do=claude.${id}), ça prend une minute.`,
     joinClaudeInstall: (id: string): string => `Claude Code n’y est pas encore : [je l’installe et je le connecte](/#do=claude.${id}), quelques minutes.`,
@@ -444,8 +444,7 @@ export default defineMessages({
       `It works once, for an hour. I’ll tell you here when that computer is plugged in.`,
     joinKey: (id: string): string => `${id} is plugging in: weevils is installing there, a few minutes.`,
     joinOnline: (name: string): string => `[[win]]**${name} is plugged in**: I can run agents there now.`,
-    linkDown: (name: string): string => `${name} has not answered for 10 minutes. If it is on, run \`weevils-service restart\` on it.`,
-    linkBack: (name: string): string => `${name} is connected again.`,
+    linkDown: (name: string): string => `${name} is offline for now.`,
     joinClaude: (id: string): string => `One thing left, Claude isn’t signed in there yet: [sign it in from here](/#do=claude.${id}), it takes a minute.`,
     joinClaudeInstall: (id: string): string => `Claude Code isn’t on it yet: [I’ll install it and sign it in](/#do=claude.${id}), a few minutes.`,
     remoteClaudeInstalling: (name: string): string => `Installing Claude Code on ${name} (the official installer), one minute…`,

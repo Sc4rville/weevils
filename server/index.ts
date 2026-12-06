@@ -1144,6 +1144,12 @@ const routes: [string, RegExp, Handler][] = [
     if (from) saysFor(String(body.text ?? ''), body.say)
     json(res, 200, await w.send(decodeURIComponent(id), String(body.text ?? ''), from, trustedSource(req,body,sourceAuthor), requestOrigin(req, body, from), body.safeResume === true))
   }],
+  // What happened in weevboss's thread while the person was away, for the card the app folds it into (server/thread-digest.ts).
+  ['POST', /^\/api\/main\/digest$/, async (req, res) => {
+    const body = await readBody(req)
+    const ids = Array.isArray(body?.ids) ? body.ids.filter((x: unknown): x is string => typeof x === 'string').slice(0, 60) : []
+    json(res, 200, { summary: ids.length ? await w.mainDigest(ids) : null })
+  }],
   ['POST', /^\/api\/sessions\/([^/]+)\/attach$/, async (req, res, u, [id]) => {
     const body = await readBody(req, 24 << 20)
     door.guard(req, u.pathname, body)

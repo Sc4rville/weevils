@@ -64,6 +64,9 @@ export interface Message {
   apiError?: 'quota' | 'auth' | 'api'
   /** A reply: the person's message it answers, read from the turn that wrote it, never from its words (server/reply-to.ts). */
   replyTo?: ReplyTo
+  /** weevboss's thread: a line weevils writes about its own state, not weevboss speaking (a machine of yours offline). One
+   *  quiet line, never a bubble; it goes away by itself once that state is back (server/setup.ts watchLinks). */
+  notice?: { machine: string }
 }
 
 /** The message a reply answers: its id in the thread (or its ledger source), and its first words only when it is not in

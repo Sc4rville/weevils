@@ -43,7 +43,7 @@ import { allows as syncAllows, readConsent as readSyncConsent } from './weevbook
 import { Remote, parseRemotes } from './remotes.ts'
 import { capacity } from './heavy/jobs.ts'
 import { CLONE_TIMEOUT_MS, originOf } from './repo-clone.ts'
-import { type Candidate, pickMachine } from './machine-pick.ts'
+import { BURST_MS, type Candidate, defaultMachine, pickMachine } from './machine-pick.ts'
 import { type RunResult, runHere } from './run-on.ts'
 import { weevbookDetail } from './offline-machines.ts'
 import { SeenThreads } from './seen-threads.ts'
@@ -62,7 +62,7 @@ import { setCartesiaVoice } from './fast.ts'
 import { keepWarm, warmCues } from './voicepipe.ts'
 import { detectLang } from '../shared/detect-lang.ts'
 import { devilConfig, devilMessages, devilSend, devilWorking } from './devil.ts'
-import { claudeHere, claudeLogged, isLoginCommand, withoutContext, type Setup } from './setup.ts'
+import { claudeHere, claudeLogged, isLoginCommand, personalHere, withoutContext, type Setup } from './setup.ts'
 import { BOSS_DIR, BOSS_MCP, BOSS_MODELS, BOSS_TURNS, BossTurns, modeSections, orchTranscriptsDir, queuedCids, type PreparedTurn } from './boss-turns.ts'
 import { liveDigest, turnWeight } from './boss-live.ts'
 import { userTz, userTzOr } from './user-time.ts'
@@ -2082,7 +2082,15 @@ export class Weevils {
    *  load and their sessions working now. A saturated machine is never picked while another can take it; a machine
    *  without the repo can, when the repo here has a remote origin: it clones it first (server/repo-clone.ts), and if
    *  that fails the next machine is tried. Its repo only on machines that do not answer: refused in a sentence naming
-   *  them, nothing started. Only a new session is placed: a session already running is never moved. */
+   *  them, nothing started. Only a new session is placed: a session already running is never moved. The machine this
+   *  install prefers (WEEVILS_PLACEMENT prefer:<machine>) takes it while it has room; sessions placed in the last
+   *  minute count where they went, so a burst spreads (2026-12-07). */
+  private placedAt = new Map<string, number[]>()
+  private placed(id: string, now = Date.now()) {
+    const kept = (this.placedAt.get(id) ?? []).filter((t) => now - t < BURST_MS)
+    this.placedAt.set(id, kept)
+    return kept.length
+  }
   async placeSession(tool: Tool, repo: string | undefined, home?: string): Promise<{ remote?: Remote; name: string; why: string; many: boolean; full: boolean; repo?: string } | undefined> {
     const working = new Map<string, number>()
     for (const s of this.snapshot().sessions) if (s.status === 'working' && !s.offline) working.set(s.machineId, (working.get(s.machineId) ?? 0) + 1)
@@ -2103,24 +2111,27 @@ export class Weevils {
     }
     const nameOf = (r: Remote) => this.factory.names[r.machineId()] || r.snap?.machines[0]?.name || r.id
     let cands: (Candidate & { remote?: Remote })[] = await Promise.all([
-      ...(hereOk ? [Promise.resolve({ id: MACHINE.id, name: this.factory.names[MACHINE.id] || MACHINE.name, here: true, working: working.get(MACHINE.id) ?? 0, cap: { ...capacity(), ...pressure() } })] : []),
+      ...(hereOk ? [Promise.resolve({ id: MACHINE.id, name: this.factory.names[MACHINE.id] || MACHINE.name, here: true, working: working.get(MACHINE.id) ?? 0, recent: this.placed(MACHINE.id), cap: { ...capacity(), ...pressure(), personal: personalHere() } })] : []),
       ...remotes.map(async (r) => ({
-        id: r.machineId(), name: nameOf(r), here: false, working: working.get(r.machineId()) ?? 0, remote: r, ...(has(r) ? {} : { clone: true }),
+        id: r.machineId(), name: nameOf(r), here: false, working: working.get(r.machineId()) ?? 0, recent: this.placed(r.machineId()), remote: r, ...(has(r) ? {} : { clone: true }),
         cap: await r.call<Candidate['cap']>('GET', '/api/jobs/capacity', undefined, 2500).then((c) => (typeof c?.cores === 'number' && typeof c.load === 'number' ? c : null)).catch(() => null),
       })),
     ])
+    const prefer = defaultMachine()
     for (;;) {
-      const got = pickMachine(cands)!
+      const got = pickMachine(cands, prefer)!
       const pick = got.pick as Candidate & { remote?: Remote }
       const out = { remote: pick.remote, name: pick.name, why: got.why, many: cands.length > 1, full: got.full }
       if (!pick.clone || !pick.remote || !origin) {
         console.log(`[sessions] new session on ${pick.name}: ${got.why}`)
+        this.placedAt.get(pick.id)?.push(Date.now())
         return out
       }
       // Its repo is not there yet: cloned first. Refused (an older weevils, no access, too long): the next machine.
       const c = await pick.remote.call<{ repo: string; cloned: boolean }>('POST', '/api/repos/clone', { origin, repo }, CLONE_TIMEOUT_MS + 20_000).catch((e: Error) => e)
       if (!(c instanceof Error) && typeof c?.repo === 'string') {
         console.log(`[sessions] new session on ${pick.name}, ${c.cloned ? `${repo} cloned there` : `its clone of ${repo} (${c.repo})`}: ${got.why}`)
+        this.placedAt.get(pick.id)?.push(Date.now())
         return { ...out, repo: c.repo }
       }
       console.error(`[sessions] ${pick.name} could not bring ${repo} (${c instanceof Error ? c.message : 'no answer'}): another machine takes it`)

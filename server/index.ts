@@ -56,7 +56,7 @@ import { answer as machineClaude } from './machine-claude.ts'
 import { capacity, Hub, hubRoutes, Runner, runnerRoutes } from './heavy/jobs.ts'
 import { runHere, runText, runWait } from './run-on.ts'
 import { installShims } from './heavy/shims.ts'
-import { setSessionShims } from './mux.ts'
+import { setPersonal, setSessionShims } from './mux.ts'
 import { loginLimiter } from './login-limit.ts'
 import { startDiskUsage } from './disk-usage.ts'
 import { anchorFor, entries as spendEntries, logCalibration, summarize } from './spend.ts'
@@ -73,7 +73,7 @@ import { EngineError, chooseEngine } from './boss-engine.ts'
 import type { InfraDetail, MachineBrief, MachineFacts, Reach, TokenRate, UsageToday } from '../shared/infra.ts'
 import { facts } from './discover.ts'
 import { applyKeys, factoryRoutes, keysOff, talkContext, type FactoryDeps } from './your-factory.ts'
-import { Setup, installPlan, shellEnv, which, writeConfig } from './setup.ts'
+import { Setup, installPlan, personalHere, shellEnv, which, writeConfig } from './setup.ts'
 import { followAsk } from './ask-follow.ts'
 import { agentsChoice, isAgentMode } from './agent-modes.ts'
 import { askPermissions } from './agent-launch.ts'
@@ -139,6 +139,9 @@ try {
 // The heavy-job queue (server/heavy): the stand-ins that send the sessions' tests and builds through it, first in the
 // PATH of every session started from now on; the runner that takes jobs from the user's other machines; on the main
 // machine, the hub that sends a busy machine's jobs to an idle one.
+// Someone's own computer: its sessions run gently (server/gentle.ts); read once, in the background.
+setPersonal(personalHere)
+personalHere()
 void installShims({ dataDir: DATA_DIR, repo: path.resolve(import.meta.dirname, '..'), port: PORT }).then(setSessionShims)
 const jobsTrusted = (req: http.IncomingMessage) => isLocal(req) && !jailedPeer(req.socket)
 /** A secondary machine hears the main one over their link (a local call, never from a jail): what the person did there. */
@@ -884,7 +887,7 @@ const think = new ThinkStore(path.join(DATA_DIR, 'think.json'))
 let thinkLayoutBusy = false
 const routes: [string, RegExp, Handler][] = [
   // Capacity carries this machine's HOT signal (server/infra.ts pressure): the pool never picks a saturated machine.
-  ...runnerRoutes(runner, json, jobsTrusted, process.env, () => ({ ...capacity(), ...pressure() })),
+  ...runnerRoutes(runner, json, jobsTrusted, process.env, () => ({ ...capacity(), ...pressure(), personal: personalHere() })),
   ...(ORCHESTRATOR ? hubRoutes(hub, json, jobsTrusted, () => ({ id: MACHINE.id, name: w.snapshot().machines[0]?.name ?? MACHINE.id, hot: pressure().hot })) : []),
   ['POST', /^\/api\/think\/organise$/, async (req,res) => {
     const body=await readBody(req); const board=think.read();

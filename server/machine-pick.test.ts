@@ -2,8 +2,8 @@
 // it, never to the main machine by habit; a machine asked (--on) always wins; an offline one is never picked.
 import fs from 'node:fs'
 import path from 'node:path'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { busy, type Candidate, hot, HOP_MARGIN, pickMachine } from './machine-pick.ts'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { busy, type Candidate, defaultMachine, hot, HOP_MARGIN, PERSONAL_CORES, pickMachine } from './machine-pick.ts'
 
 const c = (id: string, load: number, cores: number, working = 0, here = false, memMb = 8000): Candidate => ({ id, name: id, here, working, cap: { load, cores, memMb } })
 
@@ -65,6 +65,73 @@ describe('pickMachine (pure)', () => {
   })
 })
 
+// 2026-12-07: a per-install preferred machine (WEEVILS_PLACEMENT prefer:<machine>), bursts counted, someone's own
+// computer judged by the cores it lends, not by its idle core count.
+describe('placement (2026-12-07)', () => {
+  const pc = (load = 0.5, recent = 0) => ({ ...c('pc', load, 18), recent, cap: { load, cores: 18, memMb: 30000, personal: true } })
+
+  it('reads the setting: balanced by default, prefer:<machine> names one', () => {
+    expect(defaultMachine({})).toBe('')
+    expect(defaultMachine({ WEEVILS_PLACEMENT: 'balanced' })).toBe('')
+    expect(defaultMachine({ WEEVILS_PLACEMENT: 'nonsense' })).toBe('')
+    expect(defaultMachine({ WEEVILS_PLACEMENT: 'prefer:vps' })).toBe('vps')
+    expect(defaultMachine({ WEEVILS_PLACEMENT: ' Prefer: My Server ' })).toBe('My Server')
+  })
+
+  it('the preferred machine free: it takes the session, even when another looks freer per core', () => {
+    const vps = c('vps', 2, 4, 1, true)
+    const r = pickMachine([vps, pc(0.1)], 'vps')!
+    expect(r.pick.id).toBe('vps')
+    expect(r.why).toMatch(/^default machine: vps load 2\/4 cores, 1 working/)
+    // Named by any case, and a remote too: here does not matter.
+    expect(pickMachine([c('box', 0, 8, 0, true), c('srv', 3, 4)], 'SRV')!.pick.id).toBe('srv')
+    // Nothing preferred (balanced): the least busy rule, as before.
+    expect(pickMachine([c('vps', 3.5, 4, 2, true), c('box', 0.4, 8)])!.pick.id).toBe('box')
+  })
+
+  it('the preferred machine saturated: the least busy of the pool, and the answer says why', () => {
+    const vps = { ...c('vps', 1, 4, 3, true), cap: { load: 1, cores: 4, memMb: 8000, hot: true } }
+    const r = pickMachine([vps, pc(3), c('box', 6, 8, 2)], 'vps')!
+    expect(r.pick.id).toBe('pc')
+    expect(r.full).toBe(false)
+    expect(r.why).toMatch(/^default machine vps saturated, least busy: pc load 3\/18 cores \(personal computer\)/)
+    // Every machine saturated: still the least busy, said as such.
+    const hotPc = { ...pc(30), cap: { load: 30, cores: 18, memMb: 30000, personal: true, hot: true } }
+    expect(pickMachine([vps, hotPc], 'vps')!).toMatchObject({ full: true })
+    // Gone from the pool (offline, turned off): the setting is ignored.
+    expect(pickMachine([c('box', 1, 8, 0, true), pc(0.2)], 'vps')!.why).toMatch(/^least busy/)
+  })
+
+  it('a burst of 3 spreads: sessions just placed count, the preferred machine takes its share, then the pool', () => {
+    // The 2026-12-07 night: a 4-core server at load 2, an 18-core desktop just rebooted, three sessions at once.
+    const burst = (prefer: string) => {
+      const vps = c('vps', 2, 4, 0, true)
+      const desk = pc(0.5)
+      const where: string[] = []
+      for (let i = 0; i < 3; i++) {
+        const got = pickMachine([vps, desk], prefer)!.pick
+        got.recent = (got.recent ?? 0) + 1
+        where.push(got.id)
+      }
+      return where
+    }
+    // Preferred server: two on it (its burst room, one per two cores), the third to the desktop.
+    expect(burst('vps')).toEqual(['vps', 'vps', 'pc'])
+    // Balanced: never all three on the many-core desktop.
+    const balanced = burst('')
+    expect(new Set(balanced).size).toBe(2)
+    expect(balanced.filter((x) => x === 'pc').length).toBeLessThan(3)
+  })
+
+  it("someone's own computer lends at most PERSONAL_CORES cores; the preferred machine, all of its own", () => {
+    expect(busy(pc(2))).toBeCloseTo(2 / PERSONAL_CORES)
+    expect(busy(pc(2), true)).toBeCloseTo(2 / 18)
+    expect(busy(c('srv', 2, 18))).toBeCloseTo(2 / 18) // a server: every core
+    // A desktop at load 3 no longer beats a 4-core server at load 2 for its 18 idle cores.
+    expect(pickMachine([c('vps', 2, 4, 0, true), pc(3)])!.pick.id).toBe('vps')
+  })
+})
+
 // ---------------------------------------------------------------- wired into Weevils.create
 
 const mux = vi.hoisted(() => ({
@@ -91,7 +158,7 @@ const { Weevils } = await import('./core.ts')
 const { DATA_DIR, MACHINE, PROJECTS_DIR } = await import('./config.ts')
 const { OutboxError } = await import('./outbox.ts')
 
-const remote = (id: string, online: boolean, o: { load?: number; cores?: number; repos?: string[]; logged?: boolean; hot?: boolean; clone?: (body: { origin: string; repo: string }) => unknown; sessions?: string[] } = {}) => ({
+const remote = (id: string, online: boolean, o: { load?: number; cores?: number; repos?: string[]; logged?: boolean; hot?: boolean; personal?: boolean; clone?: (body: { origin: string; repo: string }) => unknown; sessions?: string[] } = {}) => ({
   id,
   online,
   snap: online ? { machines: [{ id, claude: { installed: true, logged: o.logged ?? true } }], sessions: [], projects: (o.repos ?? []).map((r) => ({ id: r, repos: [r], where: { [r]: id } })) } : null,
@@ -100,7 +167,7 @@ const remote = (id: string, online: boolean, o: { load?: number; cores?: number;
   has: (sid: string) => !!o.sessions?.includes(sid),
   offlineRows: () => [],
   call: vi.fn(async (method: string, p: string, body?: any) => {
-    if (method === 'GET' && p === '/api/jobs/capacity') return { cores: o.cores ?? 8, load: o.load ?? 0.3, memMb: 12000, ...(o.hot !== undefined ? { hot: o.hot } : {}) }
+    if (method === 'GET' && p === '/api/jobs/capacity') return { cores: o.cores ?? 8, load: o.load ?? 0.3, memMb: 12000, ...(o.hot !== undefined ? { hot: o.hot } : {}), ...(o.personal ? { personal: true } : {}) }
     if (p === '/api/repos/clone') {
       if (!o.clone) throw Object.assign(new Error('HTTP 404'), { status: 404 })
       return o.clone(body)
@@ -173,6 +240,43 @@ describe('a session nobody placed', () => {
     const p = await w.placeSession('claude', undefined)
     expect(p).toMatchObject({ remote: undefined, name: expect.any(String), many: true })
     expect(p!.why).toContain(MACHINE.name)
+  })
+})
+
+describe('the preferred machine, wired (2026-12-07)', () => {
+  const before = process.env.WEEVILS_PLACEMENT
+  afterEach(() => {
+    if (before === undefined) delete process.env.WEEVILS_PLACEMENT
+    else process.env.WEEVILS_PLACEMENT = before
+  })
+
+  it('prefer:<machine> sends a session nobody placed there while it has room', async () => {
+    process.env.WEEVILS_PLACEMENT = 'prefer:srv'
+    here.cap = { ...here.cap, load: 0, cores: 18 }
+    const srv = remote('srv', true, { load: 2, cores: 4, hot: false })
+    w.remotes = [srv] as any
+    const r = await w.create({ projectId: '', tool: 'claude', text: 'job' })
+    expect(r).toMatchObject({ id: 'on-srv', machine: 'srv' })
+    expect(r.why).toMatch(/^default machine: srv/)
+  })
+
+  it('a machine asked (--on) still wins over the preferred one', async () => {
+    process.env.WEEVILS_PLACEMENT = 'prefer:srv'
+    const srv = remote('srv', true, { load: 0, cores: 4 })
+    const box = remote('box', true, { load: 7, cores: 8 })
+    w.remotes = [srv, box] as any
+    expect(await w.create({ projectId: '', tool: 'claude', text: 'there', machineId: 'box' })).toEqual({ id: 'on-box' })
+    expect(srv.call).not.toHaveBeenCalled()
+  })
+
+  it('a burst of 3 through placeSession spreads: the sessions just placed count before they show as working', async () => {
+    delete process.env.WEEVILS_PLACEMENT
+    here.cap = { ...here.cap, load: 2, cores: 4 }
+    const desk = remote('desk', true, { load: 0.5, cores: 18, hot: false, personal: true })
+    w.remotes = [desk] as any
+    const where: string[] = []
+    for (let i = 0; i < 3; i++) where.push((await w.placeSession('claude', undefined))!.name)
+    expect(new Set(where).size).toBe(2)
   })
 })
 

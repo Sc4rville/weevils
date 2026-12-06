@@ -12,6 +12,8 @@ import { tr } from './i18n.ts'
 import M from './i18n/mux.ts'
 import { readScreen, workingOnScreen, type Agent } from './terminal.ts'
 import { userTz } from './user-time.ts'
+import { gentleEnv, gentleOf, gentlePrefix } from './gentle.ts'
+import { which } from './platform.ts'
 
 // weevilsd lancé à la main depuis une pane tmux hérite de $TMUX, qui l'emporte sur TMUX_TMPDIR : il lirait (et son
 // nettoyage fermerait) les sessions wv-* du serveur tmux de cette pane, même avec un autre HOME. Le serveur tmux de
@@ -161,6 +163,10 @@ export async function sessionPath(cwd: string): Promise<Record<string, string>> 
   return { PATH: [shims, ...base.split(':').filter((x) => x && x !== shims)].join(':') }
 }
 
+/** Someone's own computer (server/setup.ts personalHere, set by weevilsd at start): its sessions run gently. */
+let personal: () => boolean | undefined = () => undefined
+export const setPersonal = (f: () => boolean | undefined) => void (personal = f)
+
 /** extra: more environment for the agent; null unsets the variable (the Claude account, server/claude-accounts.ts). */
 export async function spawnWv(name: string, cwd: string, tool: Tool, title: string, command: string[], sessionId?: string, mode?: 'structured', extra: Record<string, string | null> = {}) {
   // Plusieurs arguments : tmux lance la commande directement, sans shell (pas d'injection possible) ; env non plus.
@@ -170,8 +176,11 @@ export async function spawnWv(name: string, cwd: string, tool: Tool, title: stri
   // are theirs, not the machine's UTC. Codex keeps the machine's (it files its sessions by the day it reads there, where
   // weevils looks for them), and so do the agents.
   const own = cwd === ORCH_DIR ? { WEEVILS_FROM: 'weevboss', ...(tool === 'claude' ? { TZ: userTz() } : {}) } : { WEEVILS_FROM: tool }
-  const env = Object.entries({...QUIET_ENV, ...(await sessionPath(cwd)), ...own, ...set}).flatMap(([k, v]) => ['-e', `${k}=${v}`])
-  await tmux(['new-session', '-d', '-s', name, '-x', '120', '-y', '40', '-c', cwd, ...env, ...NO_TMUX, ...unset, ...command], cwd)
+  // On someone's own computer the session and all it starts yield to the desktop (server/gentle.ts); never weevboss.
+  const g = cwd === ORCH_DIR ? { low: false } : gentleOf(process.env.WEEVILS_GENTLE, personal())
+  const env = Object.entries({...QUIET_ENV, ...(await sessionPath(cwd)), ...own, ...gentleEnv(g), ...set}).flatMap(([k, v]) => ['-e', `${k}=${v}`])
+  const gentle = gentlePrefix(g, (bin) => !!which(bin))
+  await tmux(['new-session', '-d', '-s', name, '-x', '120', '-y', '40', '-c', cwd, ...env, ...NO_TMUX, ...unset, ...gentle, ...command], cwd)
   if (mode) await setOpt(name, '@wv_mode', mode)
   await setOpt(name, '@wv_tool', tool)
   await setOpt(name, '@wv_title', title)

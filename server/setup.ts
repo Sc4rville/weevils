@@ -345,7 +345,8 @@ export function machineKind(o: { wsl: boolean; mac: boolean; virt: string; lapto
  * macOS et les apps ouvertes de son propriétaire en prennent bien plus. */
 export const agentRoom = (ramGb: number, mac: boolean) => Math.max(1, Math.floor(ramGb - (mac ? 4 : 1.5)))
 
-async function machine(deps: SetupDeps): Promise<MachineInfo> {
+/** This machine's kind, from what was detected (facts, its battery, WSL). */
+async function kindHere() {
   const f = await facts().catch(() => null)
   const virt = f?.virt ?? ''
   const mac = process.platform === 'darwin'
@@ -359,7 +360,26 @@ async function machine(deps: SetupDeps): Promise<MachineInfo> {
   const wsl = virt === 'wsl' || /microsoft/i.test(read('/proc/version'))
   // (WEEVILS_DISCOVER=0 : discover.ts ne sonde rien ; la batterie d'un Mac se lit quand même, comme /sys ci-dessus.)
   const laptop = mac ? (f?.laptop ?? (await macFacts()).laptop) : !!f?.laptop || battery
-  const kind = machineKind({ wsl, mac, virt, laptop, publicIp: !!f?.publicIp, provider: !!f?.provider })
+  return { f, mac, kind: machineKind({ wsl, mac, virt, laptop, publicIp: !!f?.publicIp, provider: !!f?.provider }) }
+}
+
+let personal: boolean | undefined
+let personalAsked = false
+/** Someone's own computer (a laptop, a desktop, WSL on a PC, any Mac): its owner works at it, so the pool does not
+ *  hand it long work for its idle cores alone (server/machine-pick.ts). Read once, in the background: undefined until
+ *  known (GET /api/jobs/capacity says it as `personal`). */
+export function personalHere(): boolean | undefined {
+  if (!personalAsked) {
+    personalAsked = true
+    kindHere()
+      .then((k) => (personal = k.mac || ['laptop', 'desktop', 'wsl'].includes(k.kind)))
+      .catch(() => {})
+  }
+  return personal
+}
+
+async function machine(deps: SetupDeps): Promise<MachineInfo> {
+  const { f, mac, kind } = await kindHere()
   const uptimeDays = os.uptime() / 86400
   // A Mac is kept awake only while its agents work (caffeinate, server/platform.ts): it sleeps when idle, so its
   // uptime counts sleep too and says nothing about being always on.

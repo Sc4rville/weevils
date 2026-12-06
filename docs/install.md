@@ -331,6 +331,18 @@ downloads (the last day's, up to 200 MB each, finished plain files of its downlo
 `~/Downloads/<machine>/`; `weevils downloads` and `weevils fetch <machine>:<name>` cover the rest.
 `WEEVILS_SHARE_DOWNLOADS=0` turns it off on a machine (on a Mac it is off unless set to 1).
 
+New sessions nobody placed go where `WEEVILS_PLACEMENT` says (`server/machine-pick.ts`, on the main machine):
+`balanced`, the default, picks the least busy connected machine; `prefer:<machine>` (its name or id) sends them to
+that machine while it is not saturated and has room in a burst, and to the least busy of the others only then. Either
+way, sessions started within a minute of each other spread across the machines, and someone's own laptop or desktop is
+judged by a few cores, not by all of its idle ones. A session asked on a machine (`--on`) always goes there.
+
+On someone's own computer (a laptop, a desktop, a Mac), the sessions weevils starts yield to the desktop
+(`server/gentle.ts`): they and every process they start (tests, builds, browsers) run at CPU niceness 10 and idle disk
+priority. `WEEVILS_GENTLE`, set on that machine: `auto` (the default: gentle on a personal computer, normal on a
+server), `on`, `off`, or `cores:<n>` / `cores:half` to also keep its sessions on a few of its cores, so tools that
+size their workers by the cores they may use start fewer. weevboss's own session is never lowered.
+
 Conversations already on another computer (Claude Code or Codex, before weevils was there) come over without
 installing anything on it: « bring my conversations » in the app shows one line to paste in that computer's terminal,
 then its conversations, one tap each (`server/bring.ts`). A secondary machine lists its own conversations there by

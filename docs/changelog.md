@@ -2,6 +2,16 @@
 
 A short summary of what changed after the first working version.
 
+## 2026-12-07
+
+### Sessions land where they should
+- Several sessions started at once no longer pile onto one machine: the ones just started count before they get busy.
+- A laptop or desktop someone works at no longer swallows long work just because it has many idle cores.
+- On a laptop or desktop, sessions and their tests, builds and browsers run at low priority, so the computer stays
+  responsive; a cap on the cores they use can be set on top.
+- Placement is now a setting of each install: balanced across the machines (the default), or a preferred machine, such
+  as an always-on server, the others taking over only when it is full.
+
 ## 2026-12-05
 
 ### You connect your AI yourself, and nothing looks like plumbing

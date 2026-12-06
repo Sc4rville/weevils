@@ -1,6 +1,7 @@
 // La couche tmux : la frontière entre ce que le téléphone envoie et le terminal (saisie littérale, touches permises)
 // et le registre des sessions wv-* partagé avec le lanceur server/wv. tmux est simulé : on regarde les arguments.
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -189,6 +190,41 @@ describe('spawnWv', () => {
       sh.calls.length=0
       await mux.spawnWv('wv-boss',ORCH_DIR,tool,'weevboss',[tool])
       expect(sh.calls[0]).toContain('WEEVILS_FROM=weevboss')
+    }
+  })
+
+  it("on someone's own computer a session runs gently (nice, idle I/O, the core cap asked), weevboss never", async () => {
+    const before = process.env.WEEVILS_GENTLE
+    try {
+      mux.setPersonal(() => true)
+      delete process.env.WEEVILS_GENTLE
+      await mux.spawnWv('wv-x', '/d', 'claude', 't', ['claude', 'hi'])
+      const first = sh.calls[0]
+      const at = first.indexOf('WEEVILS_TMUX_TOKEN') + 1
+      expect(first.slice(at, at + 3)).toEqual(['nice', '-n', '10'])
+      if (process.platform === 'linux') expect(first.slice(at + 3, at + 6)).toEqual(['ionice', '-c', '3'])
+      expect(first.slice(-2)).toEqual(['claude', 'hi'])
+      // A core cap: affinity on the last cores, and the build tools told the job count.
+      sh.calls.length = 0
+      process.env.WEEVILS_GENTLE = 'cores:1'
+      await mux.spawnWv('wv-x', '/d', 'claude', 't', ['claude', 'hi'])
+      expect(sh.calls[0]).toContain('MAKEFLAGS=-j1')
+      if (process.platform === 'linux' && os.availableParallelism() > 1) expect(sh.calls[0]).toContain('taskset')
+      // weevboss is the one the user talks to: never lowered.
+      const { ORCH_DIR } = await import('./config.ts')
+      sh.calls.length = 0
+      await mux.spawnWv('wv-boss', ORCH_DIR, 'claude', 'weevboss', ['claude'])
+      expect(sh.calls[0]).not.toContain('nice')
+      // A server (auto): unchanged.
+      mux.setPersonal(() => false)
+      delete process.env.WEEVILS_GENTLE
+      sh.calls.length = 0
+      await mux.spawnWv('wv-x', '/d', 'claude', 't', ['claude', 'hi'])
+      expect(sh.calls[0]).not.toContain('nice')
+    } finally {
+      mux.setPersonal(() => undefined)
+      if (before === undefined) delete process.env.WEEVILS_GENTLE
+      else process.env.WEEVILS_GENTLE = before
     }
   })
 

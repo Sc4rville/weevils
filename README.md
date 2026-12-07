@@ -10,7 +10,7 @@
 <p align="center"><b>Your own AI team, run from your phone.</b></p>
 
 <p align="center">
-  Talk to one agent, weevboss. It hands the work out to the AI you already pay for,<br>
+  Talk to one agent, weevboss. It hands the work out to the AI you already pay for,
   on every machine you own, and brings the results back to you.
 </p>
 

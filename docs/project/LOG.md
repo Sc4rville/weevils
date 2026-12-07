@@ -4,6 +4,7 @@
 
 ## 2026-12
 
+- 2026-12-07 · Mac install checks on next are never cancelled by a later push (one newest run waits): sessions merging all day had left next untested · r1077 · 72dad5e
 - 2026-12-07 · install.sh brings OpenSSH for update checks on its own, after the required tools: a tool that fails is named alone · r1095 · 6da54cd
 - 2026-12-07 · A new user's Mac install is checked on GitHub's free macOS runners (.github/workflows/mac-install.yml, test/macos/fresh-install.sh): the public line with no Node.js on the PATH, service and logs, an Endpoint Security trace of every file access (no read of Music, Downloads, Desktop, Documents, Pictur · r1077 · 11d2046
 - 2026-12-07 · Install lifecycle scenarios (update, modified install, uninstall, reinstall; Linux public line in containers) in test/lifecycle; weevilsd's systemd unit never gives up restarting; OpenSSH brought at install so updates can be checked; package-manager harness follows the installer's wording · r1095 · f55a4d4

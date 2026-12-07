@@ -234,9 +234,9 @@ sig_ok() { # <public key file> <principal> <file> <signature>
   printf '%s %s\n' "$2" "$(cat "$1")" >"$allowed"
   ssh-keygen -Y verify -f "$allowed" -I "$2" -n weevils-release -s "$4" <"$3" >/dev/null 2>&1
 }
-fetch2() { # <url> <url.sig> → two temp files, or fails
+fetch2() { # <url> <url.sig> [<seconds for the first>] → two temp files, or fails
   f1=$(mktemp) f2=$(mktemp); cleanup+=("$f1" "$f2")
-  { curl -fsSL -m 30 "$1" -o "$f1" && curl -fsSL -m 30 "$2" -o "$f2"; } 2>/dev/null
+  { curl -fsSL -m "${3:-30}" "$1" -o "$f1" && curl -fsSL -m 30 "$2" -o "$f2"; } 2>/dev/null
 }
 
 # ---------------------------------------------------------------- is there a newer version?
@@ -328,7 +328,7 @@ fi
 if [ "$mode_src" = bundle ]; then
   # Signed with the key of the channel, checked against the version installed now: only code signed by the same key
   # replaces it. Stable: the release's snapshot on GitHub; edge: the setup service's.
-  if [ "$use" = stable ]; then fetch2 "$rel/weevils.bundle" "$rel/weevils.bundle.sig" || { save; say "could not download $to_name"; exit 0; }; key=$skey who=weevils-stable
+  if [ "$use" = stable ]; then fetch2 "$rel/weevils.bundle" "$rel/weevils.bundle.sig" 600 || { save; say "could not download $to_name"; exit 0; }; key=$skey who=weevils-stable
   else
     [ -s "$rkey" ] || { S_blocked=nokey; save; say "$to_name: no release key in $dir to check it against, not installed"; exit 0; }
     f1=$(mktemp) f2=$(mktemp); cleanup+=("$f1" "$f2")

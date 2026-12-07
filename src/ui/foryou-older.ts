@@ -81,5 +81,7 @@ export function useForYouOlder(body: RefObject<HTMLElement | null>, feed: readon
   useEffect(() => {
     requestAnimationFrame(next)
   }, [feed, next])
-  return useMemo(() => state, [state])
+  // An empty stream has no history either (the server's stream reaches back past the age limit).
+  const more = state.more && feed?.length !== 0
+  return useMemo(() => ({ items: state.items, more }), [state.items, more])
 }

@@ -29,8 +29,11 @@ try {
   files[name]={width:rendered.width,height:rendered.height,sha256:createHash('sha256').update(data).digest('hex')}
  }
  const version=name=>files[name].sha256.slice(0,12)
- const html=fs.readFileSync('index.html','utf8').replace(/(<link id="app-favicon"[^>]+href=")[^"]+/,`$1/favicon-32.png?v=${version('favicon-32.png')}`).replace(/(rel="apple-touch-icon" href=")[^"]+/,`$1/icon-180.png?v=${version('icon-180.png')}`)
- fs.writeFileSync('index.html',html)
+ // Both apps' pages (the classic one and next, the default): the same icons on a home screen whichever is served.
+ for(const page of ['index.html','next/index.html']){
+  const html=fs.readFileSync(page,'utf8').replace(/(<link id="app-favicon"[^>]+href=")[^"]+/,`$1/favicon-32.png?v=${version('favicon-32.png')}`).replace(/(rel="apple-touch-icon" href=")[^"]+/,`$1/icon-180.png?v=${version('icon-180.png')}`)
+  fs.writeFileSync(page,html)
+ }
  const manifest=JSON.parse(fs.readFileSync('public/manifest.webmanifest','utf8'))
  for(const icon of manifest.icons){const name=icon.src.split('/').at(-1).split('?')[0];if(files[name])icon.src=`/${name}?v=${version(name)}`}
  fs.writeFileSync('public/manifest.webmanifest',JSON.stringify(manifest,null,2)+'\n')

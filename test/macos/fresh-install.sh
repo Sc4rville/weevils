@@ -265,6 +265,22 @@ if [ -x "$chrome" ]; then
   check "the Connect Claude link moves on to Claude's sign-in (a page to open, or connected), no error" sh -c "grep -qiE 'sign-in page|signed in|connected' '$out/connect-claude.txt' && ! grep -qiE 'error|something went wrong|failed' '$out/connect-claude.txt'"
 fi
 
+# An Apple Silicon Mac whose Terminal runs under Rosetta: the same line again, in an Intel shell. weevils must still
+# install as the Mac really is (arm64), never the Intel Node.js nor Homebrew's Intel refusal.
+if [ "$(uname -m)" = arm64 ] && /usr/bin/arch -x86_64 /usr/bin/true 2>/dev/null; then
+  say "the line again, from a Terminal under Rosetta"
+  env -i HOME="$HOME" USER="$user" LOGNAME="$user" SHELL=/bin/zsh TMPDIR="${TMPDIR:-/tmp}" LANG=en_US.UTF-8 TERM=xterm-256color PATH="$line_path" \
+    /usr/bin/arch -x86_64 /bin/sh -c "uname -m; curl -fsSL '$base' | sh$opts" >"$work/rosetta.log" 2>&1
+  rr=$?
+  mask <"$work/rosetta.log" >"$out/rosetta-line.log"
+  note "the shell said $(head -1 "$work/rosetta.log"); exit code $rr; summary arch=$(sum arch) status=$(sum status)"
+  note "weevils' node: $(file -b "$HOME/.local/share/weevils/node/bin/node" 2>&1 | cut -c1-80)"
+  check "under Rosetta, the line still installs for Apple Silicon (status=ok, arch=arm64, an arm64 Node.js)" sh -c "[ $rr = 0 ] && [ '$(sum status)' = ok ] && [ '$(sum arch)' = arm64 ] && file -b '$HOME/.local/share/weevils/node/bin/node' | grep -q arm64"
+  check "and weevils answers again" wait_up 120
+elif [ "$(uname -m)" = arm64 ]; then
+  note "Rosetta is not installed on this runner: the Rosetta case is not checked"
+fi
+
 # The lifecycle checks (updates, reinstall, uninstall: test/lifecycle/, the « Mac & Linux hardening » work) run here when
 # they exist, so they get this same clean Mac without touching the workflow.
 if [ -f test/lifecycle/after-install.sh ]; then

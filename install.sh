@@ -39,6 +39,12 @@ case "$OS" in
     exit 1 ;;
 esac
 set -- ${WEEVILS_ARGS[@]+"${WEEVILS_ARGS[@]}"}
+# An Apple Silicon Mac whose terminal runs under Rosetta (Terminal set to « Open using Rosetta », an Intel shell): every
+# tool here would say x86_64, so it would get the Intel Node.js and Homebrew's Intel refusal. The installer starts again
+# as the Mac really is (sysctl.proc_translated=1: translated; Claude Code's and Bun's installers check the same).
+if [ "$OS" = Darwin ] && [ "$(sysctl -n sysctl.proc_translated 2>/dev/null)" = 1 ] && [ -z "${WEEVILS_NATIVE:-}" ] && [ -f "$0" ] && /usr/bin/arch -arm64 /usr/bin/true 2>/dev/null; then
+  WEEVILS_NATIVE=1 exec /usr/bin/arch -arm64 /bin/bash "$0" "$@"
+fi
 # weevils' own checks on this machine (http://127.0.0.1:…) never go through a proxy set in the terminal (http_proxy,
 # a VPN's, a company's): curl sends even 127.0.0.1 there, and a running weevils looked like one that does not answer.
 export no_proxy="127.0.0.1,localhost,::1${no_proxy:+,$no_proxy}" NO_PROXY="127.0.0.1,localhost,::1${NO_PROXY:+,$NO_PROXY}"

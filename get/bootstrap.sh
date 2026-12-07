@@ -781,4 +781,9 @@ EOF
 }
 _weevils_get "$@"
 WEEVILS_BASH
+# An Apple Silicon Mac whose terminal runs under Rosetta: the script runs as the Mac really is (native arm64), or it
+# would fetch Intel builds and meet Homebrew's Intel refusal (sysctl.proc_translated=1 means translated).
+if [ "$(uname -s)" = Darwin ] && [ "$(sysctl -n sysctl.proc_translated 2>/dev/null)" = 1 ] && /usr/bin/arch -arm64 /usr/bin/true 2>/dev/null; then
+  exec /usr/bin/arch -arm64 /bin/bash "$_wv" "$@"
+fi
 exec bash "$_wv" "$@"

@@ -4,6 +4,7 @@
 // sees it "loaded".
 //
 //   node test/macos/screenshot.mjs <chrome> <url> <out.png> [<out.txt>]     exit 1 when nothing could be captured
+//   … [<out.txt>] --click "<link text>" <then.png> <then.txt>                   then taps that link, and captures again
 //
 // The text of the page goes to <out.txt> (what the check reads). Needs Node 22+ (WebSocket built in).
 import { spawn } from 'node:child_process'
@@ -11,7 +12,10 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
-const [chrome, url, png, txt] = process.argv.slice(2)
+const argv = process.argv.slice(2)
+const ci = argv.indexOf('--click')
+const [clickText, thenPng, thenTxt] = ci >= 0 ? argv.splice(ci, 4).slice(1) : []
+const [chrome, url, png, txt] = argv
 if (!chrome || !url || !png) {
   console.error('usage: screenshot.mjs <chrome> <url> <out.png> [<out.txt>]')
   process.exit(2)
@@ -54,18 +58,34 @@ const text = async () => (await send('Runtime.evaluate', { expression: 'document
 await send('Emulation.setDeviceMetricsOverride', { width: 402, height: 874, deviceScaleFactor: 3, mobile: true })
 await send('Page.enable')
 await send('Page.navigate', { url })
-// Until the text has stayed the same for 3 s (the app's first screen drawn), at most 40 s.
-let last = ''
-let stable = 0
-for (let i = 0; i < 80 && stable < 6; i++) {
-  await sleep(500)
-  const t = await text()
-  stable = t && t === last ? stable + 1 : 0
-  last = t
+// Until the text has stayed the same for 3 s (the app's screen drawn), at most 40 s.
+const settle = async () => {
+  let last = ''
+  let stable = 0
+  for (let i = 0; i < 80 && stable < 6; i++) {
+    await sleep(500)
+    const t = await text()
+    stable = t && t === last ? stable + 1 : 0
+    last = t
+  }
+  return last
 }
-const shot = await send('Page.captureScreenshot', { format: 'png' })
-if (!shot.result?.data) done(1, 'no picture from Chrome')
-fs.writeFileSync(png, Buffer.from(shot.result.data, 'base64'))
-if (txt) fs.writeFileSync(txt, last)
-console.log(`screenshot: ${png} (${fs.statSync(png).size} bytes), ${last.length} characters of text`)
+const capture = async (file, words, textFile) => {
+  const shot = await send('Page.captureScreenshot', { format: 'png' })
+  if (!shot.result?.data) done(1, 'no picture from Chrome')
+  fs.writeFileSync(file, Buffer.from(shot.result.data, 'base64'))
+  if (textFile) fs.writeFileSync(textFile, words)
+  console.log(`screenshot: ${file} (${fs.statSync(file).size} bytes), ${words.length} characters of text`)
+}
+await capture(png, await settle(), txt)
+if (clickText) {
+  // The link a person taps: the innermost element whose own text is exactly that, clicked like a finger would.
+  const expr = `(() => { const want = ${JSON.stringify(clickText)}.trim().toLowerCase();
+    const all = [...document.querySelectorAll('a, button, [role=link], [role=button], span, b, strong')].filter((e) => (e.innerText || '').trim().toLowerCase() === want);
+    const el = all.at(-1); if (!el) return 'missing'; el.scrollIntoView(); el.click(); return 'clicked ' + el.tagName })()`
+  const r = (await send('Runtime.evaluate', { expression: expr, returnByValue: true })).result?.result?.value
+  console.log(`tap « ${clickText} »: ${r}`)
+  if (r === 'missing') done(1, `no link « ${clickText} » on the screen`)
+  await capture(thenPng, await settle(), thenTxt)
+}
 done(0)

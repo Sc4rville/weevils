@@ -23,6 +23,9 @@ cd "$(dirname "$0")/../.." || exit 1
 
 out=${WVCI_OUT:-${RUNNER_TEMP:-/tmp}/mac-install}
 minutes=${WVCI_MINUTES:-5}
+# An Intel Mac gets no ready-made Homebrew packages any more: tmux is compiled there, which takes long. The line gets
+# more time and the watch after it less, to stay within the job's 45 minutes.
+if [ "$(uname -m)" = x86_64 ]; then line_minutes=${WVCI_LINE_MINUTES:-32}; [ "$minutes" -le 2 ] || minutes=2; else line_minutes=${WVCI_LINE_MINUTES:-20}; fi
 mkdir -p "$out"
 work=$(mktemp -d "${TMPDIR:-/tmp}/wvci.XXXXXX")
 fails=0 passes=0 failed='' results=''
@@ -99,6 +102,12 @@ conv() { # conv <dir> <id> <cwd> <ask>
 }
 conv "$HOME/.claude/projects/$home_slug" 0b5e8c1e-0000-4000-8000-00000000c0de "$HOME" "hello"
 conv "$HOME/.claude/projects/$docs_slug" 0b5e8c1e-0000-4000-8000-00000000d0c5 "$HOME/Documents/shop" "fix the shop"
+# And Claude Code already signed in, as most newcomers have it (its login lives in the Keychain on a Mac): weevils must
+# not take it before the person connects it in the onboarding (D-12). A stand-in token, never a real one.
+keychain=0
+security add-generic-password -U -s 'Claude Code-credentials' -a "$user" \
+  -w '{"claudeAiOauth":{"accessToken":"not-a-real-token","refreshToken":"not-a-real-token","subscriptionType":"max","expiresAt":4102444800000,"scopes":["user:inference"]}}' >/dev/null 2>&1 && keychain=1
+note "a Claude sign-in found in the Keychain: $([ "$keychain" = 1 ] && echo planted || echo 'could not be written')"
 note "bait in Music, Pictures, Documents, Desktop, Downloads, Movies, Library/Caches/com.apple.Music; 2 conversations"
 
 say "every file access and permission request watched from now on"
@@ -141,7 +150,7 @@ env -i HOME="$HOME" USER="$user" LOGNAME="$user" SHELL=/bin/zsh TMPDIR="${TMPDIR
   /bin/sh -c "curl -fsSL '$base' | sh$opts" >"$work/line.log" 2>&1 &
 line_pid=$!
 # At most WVCI_LINE_MINUTES (default 20): a hung install leaves what it was doing (its processes, its log) as evidence.
-limit=$(( ${WVCI_LINE_MINUTES:-20} * 60 )) shown=0
+limit=$((line_minutes * 60)) shown=0
 while kill -0 "$line_pid" 2>/dev/null && [ $(($(date +%s) - start)) -lt "$limit" ]; do
   sleep 5
   # The installer's progress, as it goes (its own log, access code masked).
@@ -198,6 +207,8 @@ fi
 check "a screenshot of the first screen was taken" sh -c "[ -s '$out/onboarding.png' ] && [ \$(stat -f %z '$out/onboarding.png') -gt 20000 ]"
 check "the first screen is the onboarding, signed in (not the login, not an error)" sh -c "[ \$(wc -c <'$out/onboarding.txt') -gt 40 ] && ! grep -qiE 'access code|wrong code|something went wrong|cannot GET|error' '$out/onboarding.txt'"
 
+check "no AI shown as connected before the person connects one (Connect Claude offered)" sh -c "grep -q 'Connect Claude' '$out/onboarding.txt' && ! grep -qiE '(claude|chatgpt|codex)( is)? connected|connected to (claude|chatgpt)|already connected' '$out/onboarding.txt'"
+
 say "weevils left on its own for $minutes min (its first scans and imports)"
 sleep $((minutes * 60))
 
@@ -219,6 +230,9 @@ mask <"$data/weevilsd.log" >"$out/weevilsd.log" 2>/dev/null || true
 note "weevils-service logs: $(wc -l <"$out/service-logs.txt" | tr -d ' ') lines"
 grep -nEi 'error|exception|failed|EACCES|EPERM|operation not permitted|uncaught|unhandled|TypeError|ReferenceError|fatal' "$out/weevilsd.log" | head -30 >"$work/log-errors.txt" || true
 sed 's/^/  | /' "$work/log-errors.txt"
+check "no call to Claude or ChatGPT before the person connected one (a sign-in was there to take)" sh -c "! grep -qE '^\[rapide\]' '$out/weevilsd.log'"
+tmux -u -L weevils list-sessions 2>/dev/null | sed 's/^/  | tmux: /'
+check "no agent session started before the person connected an AI (weevils' tmux is empty)" sh -c "! tmux -u -L weevils list-sessions -F '#{session_name}' 2>/dev/null | grep -q ."
 check "weevils-service logs are clean (no error, exception or refused access)" sh -c "[ -s '$out/service-logs.txt' ] && [ ! -s '$work/log-errors.txt' ]"
 
 say "the verdict on file access"
@@ -236,6 +250,20 @@ check "no read of Music, Downloads, Desktop, Documents, Pictures, Movies or priv
 tw=$?
 tail -15 "$out/tcc.txt" | sed 's/^/  | /'
 check "no permission request from weevils in tccd's log" [ "$tw" = 0 ]
+
+say "the access-code page, and the Connect link"
+if [ -x "$chrome" ]; then
+  # Without the login link (a phone that lost it): the page that asks for the code, in a browser never signed in.
+  "$test_node" test/macos/screenshot.mjs "$chrome" "http://127.0.0.1:$port/" "$out/access-code.png" "$work/access-code.txt" 2>&1 | mask | sed 's/^/  | /'
+  mask <"$work/access-code.txt" >"$out/access-code.txt" 2>/dev/null
+  note "access-code page: $(tr '\n' ' ' <"$out/access-code.txt" | cut -c1-300)"
+  check "the access-code page says what to do (sign in, access code), no error" sh -c "grep -qi 'sign in' '$out/access-code.txt' && grep -qi 'access code' '$out/access-code.txt' && ! grep -qiE 'error|something went wrong|cannot GET' '$out/access-code.txt'"
+  # Last, since it gives weevils the right to use Claude: the person taps « Connect Claude » on the first screen.
+  "$test_node" test/macos/screenshot.mjs "$chrome" "$link" "$work/again.png" "$work/again.txt" --click "Connect Claude" "$out/connect-claude.png" "$work/connect.txt" 2>&1 | mask | sed 's/^/  | /'
+  mask <"$work/connect.txt" >"$out/connect-claude.txt" 2>/dev/null
+  note "after the tap: $(tr '\n' ' ' <"$out/connect-claude.txt" | cut -c1-400)"
+  check "the Connect Claude link does something (the screen moves on, no error)" sh -c "[ -s '$out/connect-claude.txt' ] && ! cmp -s '$work/again.txt' '$work/connect.txt' && ! grep -qiE 'error|something went wrong|failed' '$out/connect-claude.txt'"
+fi
 
 # The lifecycle checks (updates, reinstall, uninstall: test/lifecycle/, the « Mac & Linux hardening » work) run here when
 # they exist, so they get this same clean Mac without touching the workflow.

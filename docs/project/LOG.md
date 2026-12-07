@@ -4,6 +4,7 @@
 
 ## 2026-12
 
+- 2026-12-07 · Install lifecycle scenarios (update, modified install, uninstall, reinstall; Linux public line in containers) in test/lifecycle; weevilsd's systemd unit never gives up restarting; OpenSSH brought at install so updates can be checked; package-manager harness follows the installer's wording · r1095 · f55a4d4
 - 2026-12-07 · Scrolling back has no end: weevboss's thread, sessions and For you bring their older part page by page as the top (For you: the end) comes near, with no button and no jump; what the models read is unchanged. Needs a weevilsd restart for the server side. · r1101 r1102 · 91caf7b
 - 2026-12-07 · Phone notifications mask secrets in their title and body, like the threads; the access-code link is untouched (weevsav push-secrets-clear) · 9f8ccec
 - 2026-12-07 · Rare screens, first pass: a machine that doesn't answer is no longer taken for a sign-out (calm line, retries alone), « reconnecting… » when the connection drops, the sign-in in the catalog with plain sentences, deleted page and conversation links say they are gone, For you and requests never blank while loading, a missing picture says so, the home-screen app is named weevils with its icon; the daily « Polish pass » automation carries on until 14 December · r1112 r1113 · b415891

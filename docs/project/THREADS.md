@@ -46,7 +46,7 @@
 
 ## T-9 · Mac & Linux hardening: a daily automation until 21 Dec
 - **Waits on:** agent · since 2026-12-07
-- **Next:** automation 0bf7d64159 runs once a day from 8 Dec 04:30 Paris (first run on 7 Dec): Mac matrix on GitHub's free runners through the ci/mac-hardening branch, Linux harnesses in Docker, relay tests, history and one living page; lifecycle scripts (update, modified install, uninstall/reinstall) land in test/lifecycle/; fixes go to next.
+- **Next:** first run on 7 Dec: Apple Silicon passes all but the onboarding screenshot (fixed on ci/mac-install); Intel Macs take 32+ min because Homebrew compiles tmux (owner's call: a bundled tmux); Linux harnesses fixed and green; next: the Mac workflow reaches next (needs a GitHub permission from the PC), then daily runs from 8 Dec 04:30.
 - **Updated:** 2026-12-07
 
 ## T-10 · Rare screens look designed (empty, error, loading, edge states)

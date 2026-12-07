@@ -51,6 +51,14 @@ describe('calm rules', () => {
   it('one admitted per round', () => {
     expect(admit([c({ key: 'a' }), c({ key: 'b', kind: 'next' })], calm()).map((x) => x.key)).toEqual(['a'])
   })
+  it('the first round after a start fills up to the cap, with no gap; the cap still holds', () => {
+    const history = [{ key: 'x', at: T0 - 3600_000, kind: 'idea' as const }]
+    const cands = [c({ key: 'a' }), c({ key: 'b', kind: 'next' }), c({ key: 'p', kind: 'pattern', projectId: undefined }), c({ key: 'd', kind: 'milestone', projectId: undefined })]
+    expect(admit(cands, calm({ history }), { fill: true }).map((x) => x.key)).toEqual(['a', 'b', 'p'])
+    expect(admit(cands, calm({ history, open: [{ kind: 'idea' }, { kind: 'idea' }] }), { fill: true }).map((x) => x.key)).toEqual(['a'])
+    expect(refusal(c(), calm({ history }), { gap: false })).toBeNull()
+    expect(refusal(c({ kind: 'plain', projectId: undefined }), calm({ open: [{ kind: 'plain' }] }), { gap: false })).toBe('plain')
+  })
 })
 
 describe('generators', () => {
@@ -188,7 +196,11 @@ describe('Talks', () => {
     expect(f).toMatchObject({ kind: 'fork', role: 'product', options: [{ id: 'o1', label: 'Subscriptions' }, { id: 'o2', label: 'One-off orders' }] })
     expect(f.lines.map((l) => l.text).at(-1)).toBe('What do you think?')
     expect(() => t.post({ headline: 'Another one', kind: 'pushback' }, 'weevboss', projects)).toThrow(/less than a day/)
-    now += TALK_GAP_MS + 1
+    // Grounded in facts, an agent's topic comes at once; the cap of three still holds.
+    t.post({ headline: 'Every fix is untested on a real Mac', kind: 'pushback', facts: ['Mac CI is frozen'] }, 'weevboss', projects)
+    t.post({ headline: 'Nobody has heard from the outside installs', kind: 'pushback', facts: ['Three installs connected'] }, 'weevboss', projects)
+    expect(() => t.post({ headline: 'A fourth topic about requests', kind: 'pushback', facts: ['175 open'] }, 'weevboss', projects)).toThrow(/Already 3 open/)
+    now += TALK_FADE_MS + 1 // left unopened, they fade
     const p = t.post({ headline: 'The landing is the wrong fight', kind: 'plain' }, 'weevboss', projects)
     expect(p.headline).toBe('We need to talk.')
     expect(p.lines[0].text).toBe('The landing is the wrong fight')

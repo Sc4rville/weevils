@@ -349,8 +349,10 @@ const PROJECTLESS = new Set<TalkKind>(['first', 'agree', 'idea', 'milestone', 'p
 
 export type Refusal = 'open' | 'plain' | 'gap' | 'seen' | 'quiet' | 'cooldown'
 
-/** Why a talk may not join the stream now, or null when it may. */
-export function refusal(c: Pick<Candidate, 'key' | 'kind' | 'projectId' | 'group'>, s: CalmState): Refusal | null {
+/** Why a talk may not join the stream now, or null when it may. gap: false for a talk exempt from the one-a-day gap
+ *  (an agent's, grounded in facts; the scout's first round after a start). The cap and the one « we need to talk »
+ *  always hold. */
+export function refusal(c: Pick<Candidate, 'key' | 'kind' | 'projectId' | 'group'>, s: CalmState, o: { gap?: boolean } = {}): Refusal | null {
   if (s.open.length >= TALKS_OPEN_MAX) return 'open'
   if (c.kind === 'plain' && s.open.some((o) => o.kind === 'plain')) return 'plain'
   if (s.history.some((h) => h.key === c.key && (forever(h.key) || s.now - h.at <= HISTORY_MS))) return 'seen'
@@ -360,19 +362,21 @@ export function refusal(c: Pick<Candidate, 'key' | 'kind' | 'projectId' | 'group
   } else if (!PROJECTLESS.has(c.kind)) return 'quiet'
   const cool = COOLDOWN[c.kind]
   if (cool && s.history.some((h) => h.kind === c.kind && h.projectId === c.projectId && s.now - h.at < cool)) return 'cooldown'
-  // A new user's first questions come together; everything else, at most one a day.
+  // The scout: a new user's first questions come together; everything else, at most one a day.
+  if (o.gap === false) return null
   const last = Math.max(0, ...s.history.filter((h) => !(c.group === 'first' && h.key.startsWith('first:'))).map((h) => h.at))
   if (s.now - last < TALK_GAP_MS) return 'gap'
   return null
 }
 
-/** The candidates admitted this round: the first that passes, or a new user's first talks together. */
-export function admit(cands: Candidate[], s: CalmState): Candidate[] {
+/** The candidates admitted this round: the first that passes, or a new user's first talks together. fill (the first
+ *  round after weevils starts): every candidate that passes, up to the cap, with no gap between them. */
+export function admit(cands: Candidate[], s: CalmState, o: { fill?: boolean } = {}): Candidate[] {
   const out: Candidate[] = []
   let state = s
   for (const c of cands) {
-    if (out.length && !(c.group === 'first' && out.every((o) => o.group === 'first'))) break
-    if (refusal(c, state)) continue
+    if (!o.fill && out.length && !(c.group === 'first' && out.every((x) => x.group === 'first'))) break
+    if (refusal(c, state, { gap: !o.fill })) continue
     out.push(c)
     state = { ...state, open: [...state.open, c], history: [...state.history, { key: c.key, at: state.now, kind: c.kind, projectId: c.projectId }] }
   }

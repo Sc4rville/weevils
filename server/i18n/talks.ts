@@ -123,7 +123,7 @@ export default defineMessages({
     // ---- refusals (the command prints them)
     refusedOpen: (k: number) => `Already ${n(k)} open talks: bring it once one is settled.`,
     refusedPlain: 'There is already a "we need to talk" open: one at a time.',
-    refusedGap: 'A talk came in less than a day ago: bring it tomorrow.',
+    refusedGap: 'A talk came in less than a day ago: bring it tomorrow, or now with the facts behind it (--fact).',
     refusedSeen: 'That topic was already raised recently.',
     refusedQuiet: 'That project has been quiet: talks are only about what is moving.',
     refusedCooldown: 'A talk like this one came recently for that project.',
@@ -286,7 +286,7 @@ export default defineMessages({
 
     refusedOpen: (k: number) => `Déjà ${n(k)} conversations ouvertes : apporte-la quand l’une sera réglée.`,
     refusedPlain: 'Il y a déjà un « il faut qu’on parle » ouvert : un à la fois.',
-    refusedGap: 'Une conversation est arrivée il y a moins d’un jour : apporte-la demain.',
+    refusedGap: 'Une conversation est arrivée il y a moins d’un jour : apporte-la demain, ou dès maintenant avec les faits qui la fondent (--fact).',
     refusedSeen: 'Ce sujet a déjà été abordé récemment.',
     refusedQuiet: 'Ce projet est calme en ce moment : les conversations ne parlent que de ce qui bouge.',
     refusedCooldown: 'Une conversation de ce genre est venue récemment pour ce projet.',

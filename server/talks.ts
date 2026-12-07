@@ -108,6 +108,8 @@ export class Talks {
   private settling = new Set<string>()
   private chain = new Map<string, Promise<unknown>>()
   private lastScout = 0
+  /** The scout's first round since weevils started fills the stream up to the cap (calm-rules). */
+  private filled = false
 
   constructor(deps: TalksDeps = {}) {
     this.d = deps
@@ -206,7 +208,9 @@ export class Talks {
     const facts = await this.d.facts()
     if (this.firstRaised()) facts.noGoals = false
     // Written in the language the person reads weevils in (their app's), not the installation's.
-    const made = withLang(readerLang(), () => admit(candidates(facts, lang()), this.calm(facts.projects)).map((c, i) => this.create(c, 'scout', i)))
+    const fill = !this.filled
+    this.filled = true
+    const made = withLang(readerLang(), () => admit(candidates(facts, lang()), this.calm(facts.projects), { fill }).map((c, i) => this.create(c, 'scout', i)))
     if (made.length || faded) this.changed()
     return made
   }
@@ -238,7 +242,8 @@ export class Talks {
     // The same topic, reworded or brought by another agent: already open, or raised in the last 60 days.
     const topic = `${raw?.headline ?? ''} ${dek ?? ''}`
     if (this.s.talks.some((x) => x.at > this.now() - HISTORY_MS && sameTopic(`${x.headline} ${x.dek ?? ''}`, topic))) throw new Error(t.refusedSeen)
-    const why = refusal(c, this.calm(projects))
+    // The one-a-day gap is the scout's: a topic an agent grounds in facts may come at once (still capped).
+    const why = refusal(c, this.calm(projects), { gap: !facts.length })
     if (why) throw new Error(refusalText(why))
     const made = this.create(c, by)
     this.changed()

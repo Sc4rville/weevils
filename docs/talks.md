@@ -34,7 +34,9 @@ is weevboss.
 ## Calm by design
 
 - At most three open talks, at most one "We need to talk".
-- At most one new talk a day (`TALK_GAP_MS`); a new user's three first questions come together.
+- The scout raises at most one new talk a day (`TALK_GAP_MS`); a new user's three first questions come together, and its
+  first round after weevils starts fills the stream up to the cap. A topic an agent brings with facts (`weevils talk
+  … --fact`) may come at once; without facts it waits for the daily gap like the scout.
 - Only about projects active in the last two days (a project-less first, agree, idea, milestone or pattern is fine).
 - The same kind about the same project at most once in its cooldown (a briefing weekly); the same topic never twice
   in 60 days, a first question or an agreement never twice.

@@ -55,6 +55,7 @@ import { jailedAllowed, jailedPeer, ownPeer, sameUserPeer } from './jail-peer.ts
 import { answer as machineClaude } from './machine-claude.ts'
 import { capacity, Hub, hubRoutes, Runner, runnerRoutes } from './heavy/jobs.ts'
 import { runHere, runText, runWait } from './run-on.ts'
+import { refreshCommands } from './cli-refresh.ts'
 import { installShims } from './heavy/shims.ts'
 import { setPersonal, setSessionShims } from './mux.ts'
 import { loginLimiter } from './login-limit.ts'
@@ -150,6 +151,11 @@ try {
 setPersonal(personalHere)
 personalHere()
 void installShims({ dataDir: DATA_DIR, repo: path.resolve(import.meta.dirname, '..'), port: PORT }).then(setSessionShims)
+// The `weevils` command and the session hook in ~/.local/bin, brought up to date with this server (server/cli-refresh.ts).
+{
+  const fresh = refreshCommands({ repo: path.resolve(import.meta.dirname, '..'), port: PORT, hookPort: HOOK_PORT })
+  if (fresh.length) console.log(`[commands] refreshed: ${fresh.join(', ')}`) // i18n-ignore: server log
+}
 const jobsTrusted = (req: http.IncomingMessage) => isLocal(req) && !jailedPeer(req.socket)
 /** A secondary machine hears the main one over their link (a local call, never from a jail): what the person did there. */
 const fromMainMachine = (req: http.IncomingMessage) => !ORCHESTRATOR && isLocal(req) && !jailedPeer(req.socket)

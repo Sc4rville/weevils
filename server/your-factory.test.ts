@@ -168,6 +168,12 @@ describe('what the factory switches', () => {
     expect((await route(d, 'POST', '/api/factory/drawer', { id: 'weevils', shown: false })).status).toBe(400)
     expect((await route(d, 'POST', '/api/factory/drawer', { id: 'pages' })).status).toBe(400)
   })
+  it('pins every category of Your factory the same way, and keeps it', async () => {
+    const d = deps()
+    for (const id of ['machines', 'intelligence', 'projects', 'sessions', 'tempo']) await route(d, 'POST', '/api/factory/drawer', { id, shown: true })
+    await route(d, 'POST', '/api/factory/drawer', { id: 'tempo', shown: false })
+    expect(d.st.drawers).toEqual({ machines: true, intelligence: true, projects: true, sessions: true, tempo: false })
+  })
   it('pins a conversation started with no repo in the side bar, its own band, or takes it out', async () => {
     const d = deps()
     await route(d, 'POST', '/api/factory/session', { id: '0c3dea6a-eca6-4dac-aab1-870fdbb63208', pinned: true })

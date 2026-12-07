@@ -72,7 +72,7 @@ once, and the code follows. Behaviour is never flipped back and forth.
   there**: never pinned, no pin on them, no switch for them (2026-11-27: settings was a drawer for a day and one stray
   tap on its pin took it away, with the way back to everything; a choice kept for it from then is ignored). **A repo
   is in the side bar only while it is pinned**, whatever its conversations do; it stays in Your factory's
-  **Projects**, one switch away (on pins it with the app's pin, off takes it out). autonomous and pages (shared/drawers.ts; never
+  **Projects**, one pin away (its pin there pins it with the app's pin, or takes it out). autonomous and pages (shared/drawers.ts; never
   touched, each keeps its own rule: autonomous while it has automations, pages always) are not listed there. **Each is either its own coloured band in the side bar (pinned) or, out of it, a category of Your
   factory like Machines or Projects** (« Autonomous », « Pages »: the same band, the same fold, which opens its
   automations or its pages with their « + »), with the small pin in the column of the « + » and « > » of the bands
@@ -82,10 +82,19 @@ once, and the code follows. Behaviour is never flipped back and forth.
   Projects, then green bands under Your factory's name, both refused). autonomous with no automation yet, left to its
   own rule, is such a category too. In the side bar, their pin shows on hover on a computer and always on a phone
   (the one way a phone takes them out).
+- **One pin for every category of Your factory** (2026-12-07: « je veux le mettre sur toutes les catégories factory…
+  avec une nouvelle couleur quand tu épingles »). Machines, Intelligence, Projects, Sessions and Tempo have the same
+  pin as autonomous and pages (next/src/pin.tsx, the one component): pinned, the category leaves Your factory for a
+  band of its own colour in the side bar, above Your factory, what it holds folded under its name; its pin there takes
+  it back. Never touched, they stay in Your factory. The pin is thin, in the band's ink, while what it holds waits in
+  Your factory; pinned, the same thin line around a body filled with the « do » tap colour (docs/LINKS.md). No box,
+  no label. A repo of Projects has that pin where its switch stood (« tu n'allumes pas ou n'éteins pas un repo »): the
+  switch did exactly this, a repo in the side bar or out, so nothing else changed. Real on/off switches stay
+  switches: a machine on or off, an AI enabled or not.
 - **The pin shows on hover only** (2026-11-30). On a computer a drawer's pin appears while the pointer is on its row,
   and one tap on it takes the drawer out, with no label nor question. A phone has no hover, so no pin there for a
-  repo (Your factory's switch unpins it); autonomous and pages keep theirs shown on a phone. Whatever is out of the
-  side bar is in Your factory with its switch or its pin: that is always the way back.
+  repo (its pin in Your factory's Projects unpins it); the bands that came from Your factory keep theirs shown on a
+  phone. Whatever is out of the side bar is in Your factory with its pin: that is always the way back.
 - **No requests band in the side bar** (2026-11-27; it stood under weevboss's head for a day, never asked for). The
   list of all requests opens from its line in the settings band, with the open count, as before.
 - **One row per automation in a project's band** (2026-11-26). The runs of one automation are one row under the
@@ -149,13 +158,13 @@ once, and the code follows. Behaviour is never flipped back and forth.
     « + » unfolds what can be added (another Claude account, Codex, the API keys missing); a tap brings weevboss's
     screen: a sign-in through weevboss, a key only ever in the masked field. How agents work (on their own or asking
     first) moved to Settings (2026-12-01).
-  - **Projects**: one band per project weevils knows, in its own colour with the repo mark, and a switch: on, it is
-    pinned (the app's own pin) and stays in the side bar even with no conversation; off, it leaves the side bar at
-    once, whatever its conversations are doing, and stays out (on every device) until switched back on (2026-11-23:
-    it no longer comes back by itself while one works). The switch and the side bar change the moment it is flipped.
-    The list keeps a fixed order (weevils' own block excepted) and an off project stays in it, dimmed, even once its
-    last pin is gone, to switch it back on. A project never touched shows while it has conversations. « + » unfolds
-    the other repos of this machine, each with the same switch to pin it.
+  - **Projects**: one band per project weevils knows, in its own colour with the repo mark, and its pin (a switch
+    until 2026-12-07): filled, it is pinned (the app's own pin) and stays in the side bar even with no conversation;
+    thin, it is out of the side bar at once, whatever its conversations are doing, and stays out (on every device)
+    until pinned again (2026-11-23: it no longer comes back by itself while one works). The pin and the side bar
+    change the moment it is tapped. The list keeps a fixed order (weevils' own block excepted) and an unpinned
+    project stays in it, dimmed, to pin it back. A project never touched shows while it has conversations. « + »
+    unfolds the other repos of this machine, each with the same pin.
   - **Tempo**: the global Tempo as six square cells (Standby to Swarm), filled up to the mode in use, each filled cell
     denser in ink than the last: the colour alone says the mode, no glyph in the cells and no mode name under « Tempo »
     (2026-11-23). A tap on a cell sets that mode; a tap on the mode in use pauses (nothing filled). No slider, no drag.
@@ -165,7 +174,7 @@ once, and the code follows. Behaviour is never flipped back and forth.
   **Projects** lists products, never folders (2026-11-23): one band per mother repo. Clones and worktrees of the same
   remote, and a product's « <product>-<part> » repos, fold into it; an automation's folders (auto-…) belong to
   autonomous and never appear; a folder that is not a git repo is not a project (server/projects.ts motherRepos).
-  Each of its bands carries a small, light switch (in the side bar or not), then the side bar's own « / » (its files)
+  Each of its bands carries its pin (in the side bar or not), then the side bar's own « / » (its files)
   and « > » (its page, empty until something is asked there) in the same places as on a repo's row (2026-11-23).
 - **A project's « > » is its requests, one column** (2026-11-21). One band per request, the Automations
   staircase (one colour, one small tone step per band, no lines, no gaps, no shadows). A band is a short title, a

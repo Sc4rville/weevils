@@ -53,7 +53,7 @@ import { FOCUS_BOSS } from '../../src/ui/follow.ts'
 import { NextProjectPage } from './project.tsx'
 import { NextAutoConversation, NextAutoPage } from './auto.tsx'
 import { autoOrder, droppedNow, onOffNow, useAutoFlips } from './auto-state.ts'
-import { drawerOn, drawerPinned, FactorySection, looseSessions, NextMachinePage, pinnedProject, showDrawer, showProject, shownNow, useFlips } from './factory.tsx'
+import { drawerOn, drawerPinned, FactorySection, looseSessions, NextMachinePage, pinnedCategories, pinnedProject, showDrawer, showProject, shownNow, useFlips } from './factory.tsx'
 import { PinMark } from './pin.tsx'
 import { TalkCtx, useTalk, useTalks } from '../../src/ui/auto-talk.ts'
 import { useApp } from '../../src/ui/app-context.tsx'
@@ -512,7 +512,12 @@ function SideBar({ snap: all, colors, current, open, close, page, openPages, sti
           )}
           {/* Pages: the person's own pages, each built in a conversation (pages.tsx). */}
           {drawerOn(snap, 'pages') && <PagesSection snap={all} page={page} openSlugs={openPages} pinned={drawerPinned(snap, 'pages')} onUnpin={() => showDrawer('pages', false)} />}
-          {/* Your factory: machines, intelligence, projects and the global Tempo (factory.tsx). */}
+          {/* The categories of Your factory pinned here (2026-12-07): each a band of its own colour, its pin to take it
+              back into Your factory (factory.tsx FactorySection only). */}
+          {pinnedCategories(snap).map((id) => (
+            <FactorySection key={id} only={id} snap={snap} colors={colors} page={page} toBoss={close} openSession={(sid) => open(sid)} />
+          ))}
+          {/* Your factory: machines, intelligence, projects and the global Tempo (factory.tsx), all those not pinned. */}
           <FactorySection snap={snap} colors={colors} page={page} toBoss={close} openSession={(id) => open(id)} autos={autos} newAuto={create} />
           {/* Settings: the app's own band (bands.tsx FootBand), every other line of it, so whatever the app adds there
               shows here too; machines, subscriptions and Tempo live in Your factory; no line to the classic app (an address away). */}

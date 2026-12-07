@@ -10,6 +10,8 @@ export default defineMessages({
     hideDone: (n: number): string => (n > 1 ? 'Masquer les terminées' : 'Masquer la terminée'),
     // The pin of a drawer in the side bar (next/src/pin.tsx), shown on hover: a tap unpins.
     unpin: 'Désépingler',
+    // The same pin when what it holds waits in Your factory (a category, a repo of Projects): a tap pins it.
+    pin: 'Épingler',
     // The rows of conversations started with no repo while they work, under weevboss (next/src/main.tsx LooseRows): their label for screen readers.
     looseRows: 'conversations sans dépôt en cours',
     // The strip at the top of weevboss's screen (next/src/main.tsx RecentStrip): « Revenir à <title> », for screen readers.
@@ -21,6 +23,7 @@ export default defineMessages({
     done: (n: number) => `${n} done`,
     hideDone: (_n: number) => 'Hide done',
     unpin: 'Unpin',
+    pin: 'Pin',
     looseRows: 'conversations with no repo, at work',
     backTo: 'Back to',
   },

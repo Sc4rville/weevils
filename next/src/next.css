@@ -385,7 +385,7 @@ body { overflow: hidden; }
 .nx-pin.nx-pin-tap::before { content: ''; position: absolute; inset: -16px -9px; }
 .nx-pin.nx-pin-tap:active { opacity: .5; }
 /* A phone has no hover: the pin of autonomous and pages always shows there, the one way to take them out. */
-@media (hover: none) { .nx-autos .nx-pin.nx-pin-tap { visibility: visible; } }
+@media (hover: none) { .nx-autos .nx-pin.nx-pin-tap, .nx-fx-side .nx-pin.nx-pin-tap { visibility: visible; } }
 .nx-repo-mark .nx-pin .ic { width: 15px; height: 15px; }
 .nx-repo-mark .nx-pin .ic path { stroke-width: 1.5; }
 /* The conversations started with no repo, while they work (main.tsx LooseRows): plain session rows under weevboss's
@@ -499,7 +499,7 @@ body { overflow: hidden; }
 /* Locked (the only AI switched on): on, quieter, a tap changes nothing; the word beside it says why. */
 .nx-switch:disabled { opacity: .45; cursor: default; }
 @media (prefers-reduced-motion: reduce) { .nx-switch, .nx-switch i { transition: none; } }
-/* A project's switch (Your factory > Projects): the same switch, smaller and lighter, so the row reads as its name;
+/* The small switch: the same switch, smaller and lighter, so the row reads as its name;
    its tap target stays a finger wide. */
 .nx-switch.small { width: 26px; height: 15px; margin: 0 2px 0 6px; border-width: 1.5px; border-color: color-mix(in oklab, var(--ink) 35%, transparent); }
 .nx-switch.small::before { content: ''; position: absolute; inset: -15px -9px; }
@@ -551,7 +551,12 @@ body { overflow: hidden; }
 .nx-fx-product { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 8px; overflow: hidden; white-space: nowrap; }
 .nx-fx-product .nx-row-title { flex: none; }
 .nx-fx-parts { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 13px; opacity: .55; }
-.nx-fx-room-switch { flex: none; width: 34px; }
+.nx-fx-room-pin { flex: none; width: 36px; }
+/* A repo's pin (2026-12-07, where its switch stood): the side bar's own pin, thin when the repo waits here, filled with
+   the « do » colour when it is pinned. */
+.nx-fx-row-pin.ch { min-width: 36px; padding-inline: 4px; }
+.nx-fx-row-pin .ic { width: 18px; height: 18px; }
+.nx-fx-row-pin .ic path { stroke-width: 1.5; }
 .nx-fx-project .nx-mark .ic path { stroke-width: 1.5; }
 /* A drawer's row (autonomous, pages) is a product's row: the same tone, its side bar colour on its icon only. */
 /* A drawer's band in Your factory (factory.tsx drawerBand): Your factory's green at full strength, never dimmed,
@@ -560,10 +565,20 @@ body { overflow: hidden; }
 /* autonomous and pages out of the side bar: a category like Machines; its small pin in the column of « + » and « > ». */
 .nx-fx-band.nx-fx-drawer { padding-right: 6px; }
 .nx-fx-drawer .chars { display: flex; flex: none; margin-left: auto; }
-.nx-fx-pin.ch { background: none; border: 0; color: var(--ink); cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .nx-fx-pin .ic { width: 22px; height: 22px; }
 .nx-fx-pin .ic path { stroke-width: 1.6; }
-.nx-fx-pin:active { opacity: .4; }
+/* The one pin (pin.tsx): no box, the band's ink. Pinned, the same thin line around a body filled with the « do » colour
+   of the app's tap colours (docs/LINKS.md: .living.lk-do gives --lk-a for the theme), raised to a fill's strength (a
+   link colour is tuned for text: near the ink in a light theme): a clear, discreet difference in every theme. */
+.nx-pin-btn { background: none; border: 0; color: var(--ink); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.nx-pin-btn:active { opacity: .4; }
+.nx-pin-btn.nx-pin-on { color: var(--ink); background-image: none; -webkit-text-fill-color: currentColor; animation: none; font-weight: inherit; }
+.nx-pin-on .ic path { fill: oklch(from var(--lk-a, var(--fluo)) calc(0.39 + l * 0.45) max(c, 0.17) h); }
+/* A category pinned in the side bar (factory.tsx FactorySection only): a band of its own colour like a repo's, what it
+   holds one level up (its rows under its name, as a repo's sessions). */
+.nx-fx-side .nx-fx-d2 { padding-left: var(--pad); }
+.nx-fx-side .nx-fx-d3 { padding-left: calc(var(--pad) + 12px); }
+.nx-fx-tempo-side .nx-fx-tempo { gap: 12px; padding-right: 10px; }
 /* Sessions (factory.tsx): each band in its repo's colour; a run of the same repo steps its tone band after band, the
    Autonomous staircase (--run), never a line or a strip between them. */
 .nx-fx-band.nx-fx-session { background: oklch(from var(--c) calc(l + var(--dl) * var(--run, 0) * 0.3) c h) !important; }

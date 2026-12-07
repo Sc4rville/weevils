@@ -4,6 +4,17 @@ One scheme for every weevils: how a version is named, how it reaches an install,
 back when it does not work, and how a person's own changes survive it. `server/weevils-update` (the installs),
 `docs/ci/promote.yml`, installed as `.github/workflows/promote.yml` (the releases), and `server/updates.ts` (what the app shows) follow this page.
 
+## Three levels, never mixed
+
+| level | what it is | who has it |
+|---|---|---|
+| **One install's own settings** | `~/.config/weevils/env` and the person's own layer: theme, mode, channel, the maintainer's `WEEVILS_CHANNEL=edge` and `WEEVILS_EDGE_REPORT=1` | that install only; never shipped, never in the repository |
+| **edge** (`main`) | every commit that lands on `main` and passes the setup server's checks | the maintainer's own install first (and anyone who picks edge) |
+| **stable** (numbered releases) | an edge commit that ran 48 hours cleanly on the maintainer's install, numbered and signed by GitHub | everyone else, by default |
+
+A change to one's own settings stays on that machine. A change that lands on `main` reaches edge installs within 30
+minutes, and stable installs only once it has proved itself on edge.
+
 ## A version
 
 A version is one commit of weevils' `main`. There are two channels, and each install follows one:
@@ -76,7 +87,28 @@ public half in `get/stable-key.pub`, to commit), and `docs/ci/promote.yml` is co
   drops, so the version before keeps working on it.
 - **State**: `~/.local/share/weevils/update.json`, written only by `weevils-update`, read by weevilsd for Settings:
   channel, mode, the current and previous versions, a version waiting for « Update now », why updates wait, the
-  changes set aside, the last outcome.
+  changes set aside, the last outcome, when it last looked and last updated, and what keeps it behind (`problem`,
+  since when; `busy_since` while agents keep working).
+
+## Never stuck in silence
+
+An install a week behind with nobody knowing (2026-12-07) is the failure this section is for.
+
+- **Every stop says why.** Each look that does not end up to date records a short reason and since when: no release
+  reachable, a signature or note that does not check, a version going sideways, a download that fails, the person's
+  own changes in the way, a version that does not start here, agents always working. Up to date clears it.
+- **The updater is watched.** weevilsd starts the update check itself when it has not run for two hours (a stopped
+  timer or launchd agent), at most once an hour. weevilsd itself, silent at two looks in a row while its service
+  should run, is restarted by the updater (one the person stopped stays stopped).
+- **Stuck is said once, calmly.** A reason that lasts (a day; three for versions that do not start, two for agents
+  always working, six hours without any check) shows in Settings → Version with one button that fixes most causes
+  (« Update now », which runs the check itself and does not wait for a quiet moment; agents keep running), or « Ask
+  weevboss » for the person's own changes; and one line in « for you » per episode, never red, that opens it.
+- **The line repairs.** Running the setup page's install line again on a snapshot install brings today's version,
+  whatever stopped it, the person's changes kept on a branch: the way out for an install whose updater is too old to
+  fix itself.
+- **The maintainer sees it.** Each install linked through the relay reports its version (docs/stable-address.md): one
+  private page lists every install, its version, its last update, and the ones that need a look.
 
 ## What's new
 

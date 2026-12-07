@@ -46,6 +46,13 @@ A short summary of what changed after the first working version.
   aside on a branch, nothing lost, and weevboss can bring it back. A copy of weevils being worked on says why its
   updates wait.
 
+### No install stays behind without anyone knowing
+- An update that can't go through says why and since when; past a day it shows in Settings → Version with a one-tap
+  fix, and once in For you. weevils starts its own update check if its timer stopped, and restarts itself if it went
+  quiet.
+- Running the install line again repairs an install that stopped updating, its own changes kept.
+- The relay's operator sees on one private page which version each install runs and which ones are stuck.
+
 ### Numbered versions for everyone, built and signed by GitHub
 - Every change still reaches the edge channel first. One that ran 48 hours cleanly there becomes a numbered release,
   cut, built and signed by GitHub Actions with its own key, and stable installs take only those. The maintainer can

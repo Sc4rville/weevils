@@ -38,7 +38,11 @@ flowchart LR
   Its operator revokes a name with `node server/link-relay.ts revoke <name>`: the connection closes within seconds
   and weevils stops trying (`weevils address` says `revoked`).
 - **What the relay sees.** Like any HTTPS proxy (Cloudflare's quick tunnel included) it decrypts what it passes on.
-  It logs when a name connects or leaves, never an address, a request or a body. Each name gets its own certificate
+  It logs when a name connects or leaves, never an address, a request or a body. It also asks each weevils, over its
+  own connection, for its version report: the version, its channel and update mode, when it last updated and looked,
+  and whether updates are stuck and why (`server/link-proto.ts` InstallReport). Nothing of the person's: no name but
+  the address's, no network address, no project. The relay keeps the last report next to the name;
+  `WEEVILS_LINK_REPORT=0` keeps it on the computer (the relay then keeps nothing of it either). Each name gets its own certificate
   (Caddy's on-demand TLS), so names appear in public certificate logs.
 
 `weevils address` shows the address and its state (`online`, `connecting`, `offline`, `revoked`); `GET /api/address`
@@ -70,6 +74,12 @@ The official one runs on Scarville's server. Anyone can run their own and point 
    }
    ```
 4. `node server/link-relay.ts list` shows the names; `revoke <name>` takes one back.
+5. Which version each install runs: `serve --page <folder>` keeps `<folder>/index.html` (and `installs.json`) up to
+   date: one line per name, its version, its last update, online or offline since when, and what needs a look first
+   (offline for more than 3 days, updates stuck, or a weevils from before reports, so one that has not updated since).
+   `--hide 'bench-*,…'` leaves test names off. A folder inside weevils' data dir, published once with
+   `weevils page <folder> "weevils installs" --kind report`, is a private page that stays current by itself.
+   `node server/link-relay.ts installs [--json | --html <folder>]` prints the same from the file.
 
 Limits: 10 claims per address per day, 5,000 names (`serve` options in server/link-relay.ts). Let's Encrypt issues
 50 certificates a week per registered domain; past that Caddy falls back to ZeroSSL.

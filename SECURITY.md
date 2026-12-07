@@ -36,7 +36,9 @@ On your own computer, weevils works the same way, but its agents can reach every
   working. weevils keeps one outgoing HTTPS connection to the weevils relay (`server/link-relay.ts`, run by
   Scarville on that domain), which passes the requests for that name, and only those, down it to weevils' port on
   `127.0.0.1`: no port opens on the computer or the router. The relay keeps a SHA-256 hash of the name's token,
-  never the token; it logs when a name connects or leaves, never an IP address, a request or its content. Like any
+  never the token; it logs when a name connects or leaves, never an IP address, a request or its content, and keeps
+  the version report your weevils gives it (version, update mode, last update, stuck or not; `WEEVILS_LINK_REPORT=0`
+  turns it off) so its operator sees which installs are behind. Like any
   HTTPS proxy (Cloudflare's tunnel included) it decrypts the traffic it passes on. Each name gets its own
   certificate, so it appears in public certificate logs: expect the login page to be found. Only weevils' app is
   behind it, and only with your access code (144 random bits on an install made since 2026-12-01, 72 before; a wrong

@@ -81,12 +81,12 @@ them up again on another machine, months later.
 
 ```mermaid
 flowchart LR
-  you(["You, on your phone"]) -->|one message| boss["weevboss"]
+  you(["You, on your phone"]) --> boss["weevboss"]
   boss --> laptop["Your laptop<br>Claude"]
   boss --> server["Your server<br>ChatGPT"]
   boss --> other["Any machine<br>of yours"]
   laptop & server & other --> foryou["For you<br>results and questions"]
-  laptop & server & other -.-> vault[("Your GitHub<br>conversations, encrypted")]
+  boss -.-> vault[("Your GitHub<br>conversations, encrypted")]
 ```
 
 weevils is a small service that runs on each of your machines. It drives the official coding agents you are already

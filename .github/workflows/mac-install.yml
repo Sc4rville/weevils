@@ -20,9 +20,11 @@ on:
         description: claim a phone address on the official relay, as the line does without --no-link
         default: false
         type: boolean
+# On next, a run always finishes (sessions merge all day: cancelling left it never tested); GitHub keeps one waiting
+# run, the newest. Elsewhere a new push replaces the run under way.
 concurrency:
   group: mac-install-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/next' }}
 jobs:
   install:
     strategy:

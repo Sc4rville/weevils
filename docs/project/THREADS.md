@@ -43,9 +43,3 @@
 - **Next:** it runs on Claude or ChatGPT and switches between them; the person picks it in its model picker (engine row above the models, 2026-12-07). Other models the person connects are not supported yet.
 - **Requests:** r1006
 - **Updated:** 2026-12-07
-
-## T-8 · Clean up everything in the stale backlog.
-- **Waits on:** agent · since 2026-12-07
-- **Next:** weevboss la reprend depuis tes demandes.
-- **Requests:** r1069
-- **Updated:** 2026-12-07

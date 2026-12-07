@@ -4,6 +4,8 @@
 
 ## 2026-12
 
+- 2026-12-07 · Stale backlog sweep: 143 requests checked against commits, pages and transcripts; 119 closed, 9 reopened with notes, 15 drop candidates listed for the owner · r1069
+- 2026-12-07 · 143 stale requests checked on evidence: 119 closed, 9 still open (onboarding ones wait on T-3), 15 drop candidates left for the owner; table on the private page stale-backlog-cleanup (closes T-8) · r1069
 - 2026-12-07 · what you write is a compact soft bubble on the right, read normally, and replies are plain text across the column, in every thread and theme (replaces the right-aligned lines of r1056) · r1057 · 3858ab7
 - 2026-12-07 · your messages sit on the right and read from the right in every thread (weevboss, sessions, side talks, For you's conversation), the agents' on the left · r1056 · 9de5593
 - 2026-12-07 · weevboss's band no longer names its engine (the word sat on the stars) and the « use ChatGPT » tag is gone; weevboss's AI is chosen in its model picker, among the engines the person connected, opened from Settings › weevboss runs on · r1052 r1053 r1054 · 4c123d6

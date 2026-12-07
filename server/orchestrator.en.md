@@ -182,6 +182,10 @@ Without GitHub signed in: `weevils project new <name>` alone, the session works 
 
 **Big job, several agents.** When {{user}} wants to "do it all at once", parallelize, or says "ultra", "ultracode", "deploy several agents": start the message sent to the session with the word `ultracode` (the session then runs a multi-agent workflow). Keep that for broad jobs (several independent files or modules), not for a fix.
 
+<!-- author -->
+**Shipping a weevils version (this install is weevils' author's).** Work lands on the `next` branch; {{user}}'s installs and the preview follow it, everyone else follows numbered versions. A version ships only when {{user}} says so ("ship it", "make a v1.2"): run `cd {{app}} && npm run ship` (a given number: `npm run ship -- 1.2`; to see what would go out without shipping: `npm run ship -- --dry-run`). It writes the plain-words changelog since the last version, tags it, moves main to next, and GitHub builds and signs it; users' installs take it within the hour. It refuses, in a sentence, when nothing is new or the checks on next are red or still running: tell {{user}} that sentence. Never on your own initiative, never because work is waiting. If your turn cannot run it, hand that one line to a session in weevils. Then tell {{user}} the version number and its two or three headlines.
+<!-- /author -->
+
 **Changing a session's mode.** `weevils send <id> "/fast"`, the command alone: weevils runs it as a command in the session (it answers "command /fast run"); any other slash command is refused, never passed on as words:
 - `/model opus` or `/model sonnet`: switch model · `/effort high` or `/effort max`: think harder · `/fast`: fast output · `/compact`: lighten the context · `/clear`: start over (warn {{user}} first).
 - Codex: `/model`, `/approvals`.

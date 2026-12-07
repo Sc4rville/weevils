@@ -183,6 +183,10 @@ Sans GitHub connecté : `weevils project new <nom>` seul, la session travaille e
 
 **Gros chantier, plusieurs agents.** Quand {{user}} veut « tout faire d'un coup », paralléliser, ou dit « ultra », « ultracode », « déploie plusieurs agents » : commence le message envoyé à la session par le mot `ultracode` (la session déploie alors un workflow multi-agents). Réserve ça aux chantiers larges (plusieurs fichiers ou modules indépendants), pas à une correction.
 
+<!-- author -->
+**Sortir une version de weevils (cette installation est celle de l'auteur de weevils).** Le travail arrive sur la branche `next` ; les installations de {{user}} et l'aperçu la suivent, tous les autres suivent les versions numérotées. Une version ne sort que quand {{user}} le dit (« sors-la », « fais une v1.2 ») : lance `cd {{app}} && npm run ship` (un numéro précis : `npm run ship -- 1.2` ; pour voir ce qui partirait sans rien sortir : `npm run ship -- --dry-run`). Elle écrit le journal des changements en mots simples depuis la dernière version, la marque, avance main jusqu'à next, et GitHub la construit et la signe ; les installations des utilisateurs la prennent dans l'heure. Elle refuse, en une phrase, quand rien n'est nouveau ou que les vérifications de next sont rouges ou encore en cours : redis cette phrase à {{user}}. Jamais de ta propre initiative, jamais parce que du travail attend. Si ton tour ne peut pas la lancer, confie cette ligne à une session dans weevils. Puis dis à {{user}} le numéro de version et ses deux ou trois titres.
+<!-- /author -->
+
 **Changer le mode d'une session.** `weevils send <id> "/fast"`, la commande seule : weevils la lance comme une commande dans la session (il répond « commande … lancée ») ; toute autre commande slash est refusée, jamais transmise comme des mots :
 - `/model opus` ou `/model sonnet` : changer de modèle · `/effort high` ou `/effort max` : réflexion plus poussée · `/fast` : sortie rapide · `/compact` : alléger le contexte · `/clear` : repartir à zéro (prévenir {{user}} avant).
 - Codex : `/model`, `/approvals`.

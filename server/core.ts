@@ -2768,9 +2768,13 @@ export class Weevils {
       // demandé à gh) et {{projects}} (premier dossier de WEEVILS_PROJECTS, ~/projects par défaut).
       const owner = process.env.WEEVILS_GH_OWNER?.trim() || '$(gh api user -q .login)'
       const projects = PROJECTS_DIR.startsWith(HOME + path.sep) ? '~' + PROJECTS_DIR.slice(HOME.length) : PROJECTS_DIR
+      const appDir = path.resolve(import.meta.dirname, '..')
+      const app = appDir.startsWith(HOME + path.sep) ? '~' + appDir.slice(HOME.length) : appDir
       const text = modeSections(fs.readFileSync(src, 'utf8').replaceAll('{{user}}', withLang(installationLang(), user)).replaceAll('{{owner}}', owner).replaceAll('{{projects}}', projects).replaceAll('{{machineProse}}', MachineProse[installationLang()].rule).replaceAll('{{agentMessages}}', AgentMessages[installationLang()].rule + '\n\n' + AgentMessages[installationLang()].automation + '\n\n' + LivingResults[installationLang()].rule)
         // Several Claude accounts: weevboss hears of them only where the feature is on.
-        .replace(/<!-- claude-accounts -->\n([\s\S]*?)<!-- \/claude-accounts -->\n/g, (_m, body: string) => (accountsOn() ? body : '')), askPermissions())
+        .replace(/<!-- claude-accounts -->\n([\s\S]*?)<!-- \/claude-accounts -->\n/g, (_m, body: string) => (accountsOn() ? body : ''))
+        // Shipping a version (scripts/ship.mjs): only weevils' author's install (WEEVILS_AUTHOR=1) hears of it.
+        .replace(/<!-- author -->\n([\s\S]*?)<!-- \/author -->\n/g, (_m, body: string) => (process.env.WEEVILS_AUTHOR === '1' ? body.replaceAll('{{app}}', app) : '')), askPermissions())
       fs.writeFileSync(path.join(ORCH_DIR, 'CLAUDE.md'), text)
       // Les mêmes consignes pour Codex, qui répond à la place de Claude pendant sa limite d'usage (server/relay.ts).
       fs.writeFileSync(path.join(ORCH_DIR, 'AGENTS.md'), text)

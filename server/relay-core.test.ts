@@ -343,6 +343,25 @@ it('a device locale cannot rewrite the shared orchestrator template in another l
  setLang('fr',true)
 })
 
+it('only the author\'s install hears how to ship a version, with weevils\' own folder',()=>{
+ setLang('en',true)
+ const was=process.env.WEEVILS_AUTHOR
+ try{
+  delete process.env.WEEVILS_AUTHOR
+  ;(w as any).prepareOrchestrator()
+  const user=fs.readFileSync(path.join(ORCH_DIR,'CLAUDE.md'),'utf8')
+  expect(user).not.toContain('npm run ship')
+  expect(user).not.toContain('<!-- author -->')
+  process.env.WEEVILS_AUTHOR='1'
+  ;(w as any).prepareOrchestrator()
+  const author=fs.readFileSync(path.join(ORCH_DIR,'CLAUDE.md'),'utf8')
+  expect(author).toContain('npm run ship')
+  expect(author).not.toMatch(/\{\{app\}\}|<!-- \/?author -->/)
+ }finally{
+  if(was===undefined)delete process.env.WEEVILS_AUTHOR;else process.env.WEEVILS_AUTHOR=was
+ }
+})
+
 it('intercepts bare model controls at normal session send and command entrypoints without typing into a pane', async()=>{
  add(transcript({id:'model-target',tool:'codex'}))
  mux.sendText.mockClear();mux.sendKey.mockClear()

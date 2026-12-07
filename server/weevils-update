@@ -2,10 +2,12 @@
 # weevils-update — keeps this weevils up to date (docs/updates.md): the weevils-update timer runs it every 20 to 30
 # minutes (server/install.sh sets it up: a systemd timer, a launchd agent on a Mac, a crontab line elsewhere).
 #
-# - Which versions (WEEVILS_CHANNEL): stable (the default), numbered releases built and signed by GitHub Actions with
-#   the stable key (get/stable-key.pub), published as GitHub Releases (stable.txt, weevils.bundle); edge, every main
-#   commit the setup service checked and signed with the release key (get/release-key.pub, main.txt). Until the
-#   version installed now carries the stable key, a stable install follows the edge manifest, as before releases.
+# - Which versions (WEEVILS_CHANNEL): stable (the default), the numbered releases the author cuts from next onto main,
+#   built and signed by GitHub Actions with the stable key (get/stable-key.pub), published as GitHub Releases
+#   (stable.txt, weevils.bundle); edge (the default of the author's install, WEEVILS_AUTHOR=1), every next commit the
+#   setup service checked and signed with the release key (get/release-key.pub, next.txt). Until the version installed
+#   now carries the stable key, a stable install follows main as the setup service signs it (main.txt): main moves only
+#   on a release, so it gets the same versions. docs/release-workflow.md.
 # - When (WEEVILS_UPDATE_MODE): auto (the default) installs by itself, never while an agent works; ask downloads and
 #   checks, then waits for « Update now » in Settings (weevils-update --now); off never looks. WEEVILS_AUTO_UPDATE=0,
 #   the older setting, means off.
@@ -44,7 +46,12 @@ case $mode in
   *) mode=auto; [ "$(cfgv WEEVILS_AUTO_UPDATE)" != 0 ] || mode=off ;;
 esac
 channel=$(cfgv WEEVILS_CHANNEL)
+# weevils' author follows next unless they chose otherwise (WEEVILS_AUTHOR=1, docs/release-workflow.md).
+[ -n "$channel" ] || [ "$(cfgv WEEVILS_AUTHOR)" != 1 ] || channel=edge
 [ "$channel" = edge ] || channel=stable
+# The branch this install sits on: edge follows next, stable follows main (which moves only on a release).
+track=main
+[ "$channel" = stable ] || track=next
 
 state=$HOME/.local/share/weevils
 mkdir -p "$state"
@@ -155,6 +162,8 @@ else
 fi
 from_url=${WEEVILS_UPDATE_URL:-$(cfgv WEEVILS_UPDATE_URL)}
 from_url=${from_url:-https://get.scarville.tech}
+src_url=$from_url
+[ "$track" = main ] || src_url=$from_url/$track
 g() { GIT_TERMINAL_PROMPT=0 git -C "$dir" "$@"; }
 # Commits made here (the person's uncommitted changes, carried changes) need a name: theirs, else weevils'.
 gc=()
@@ -164,7 +173,15 @@ vname() { case ${1:-} in v*) printf '%s' "${1#v}" | sed 's/\.0$//' ;; *) printf 
 
 # ---------------------------------------------------------------- a copy being worked on: never moved, never silently
 if [ "$(g worktree list | wc -l)" -gt 1 ]; then S_blocked=worktree; save; say "$dir has other worktrees (a working copy): left alone"; exit 0; fi
-[ "$(g rev-parse --abbrev-ref HEAD)" = main ] || { S_blocked=branch; save; say "not on main: left alone"; exit 0; }
+case $(g rev-parse --abbrev-ref HEAD) in
+  "$track") ;;
+  main | next)
+    # The channel changed: the install moves to its channel's branch where it stands, its own commits with it (the
+    # update below carries them). Going back to stable waits for the first release past what is installed.
+    gw checkout -q -B "$track" || { S_blocked=branch; save; say "could not move to $track: left alone"; exit 0; }
+    say "channel $channel: now on $track" ;;
+  *) S_blocked=branch; save; say "not on main or next: left alone"; exit 0 ;;
+esac
 S_blocked=''
 
 # ---------------------------------------------------------------- the installer and the health check
@@ -278,17 +295,17 @@ if [ "$use" = stable ]; then
   read -r new version < <(sed -n '1s/^weevils-release stable \([0-9a-f]\{40\}\) \(v[0-9]\{1,4\}\.[0-9]\{1,4\}\.[0-9]\{1,4\}\) [0-9]\{1,12\}$/\1 \2/p' "$f1") || true
   [ -n "$new" ] && [ -n "$version" ] || { trouble manifest; save; say "the stable manifest does not name a release: not updated"; exit 0; }
 elif [ -z "$snap" ]; then
-  # Edge, a git clone: only the commit the setup service published after its checks (get/sign-main.sh), never
-  # GitHub's main as it is.
+  # A git clone: only the commit of its branch the setup service published after its checks (get/sign-main.sh:
+  # « weevils-release next <sha> » for edge, « … main … » for main), never GitHub's branch as it is.
   [ -s "$rkey" ] || { S_blocked=nokey; save; say "no release key in $dir to check an update against: not updated"; exit 0; }
-  fetch2 "$from_url/main.txt" "$from_url/main.txt.sig" || { trouble unreachable; save; say "no signed release manifest from $from_url: not updated"; exit 0; }
+  fetch2 "$from_url/$track.txt" "$from_url/$track.txt.sig" || { trouble unreachable; save; say "no signed release manifest from $from_url ($track): not updated"; exit 0; }
   sig_ok "$rkey" weevils-release "$f1" "$f2" || { trouble signature; save; say "the release manifest's signature does not check: not updated"; exit 0; }
-  new=$(sed -n '1s/^weevils-release main \([0-9a-f]\{40\}\)$/\1/p' "$f1")
+  new=$(sed -n "1s/^weevils-release $track \([0-9a-f]\{40\}\)\$/\1/p" "$f1")
   [ -n "$new" ] && [ "$(wc -l <"$f1" | tr -d ' ')" = 1 ] || { trouble manifest; save; say "the release manifest does not name a commit: not updated"; exit 0; }
 else
-  # Edge, a snapshot install: the revision of the snapshot new installs get.
-  new=$(curl -fsS -m 20 "$from_url/version" 2>/dev/null | sed -n 's/.*"rev":"\([0-9a-f]\{40\}\)".*/\1/p' || true)
-  [ -n "$new" ] || { trouble unreachable; save; say "no answer from $from_url"; exit 0; }
+  # A snapshot install: the revision of its branch's snapshot (main's is the one new installs get; next's under /next).
+  new=$(curl -fsS -m 20 "$src_url/version" 2>/dev/null | sed -n 's/.*"rev":"\([0-9a-f]\{40\}\)".*/\1/p' || true)
+  [ -n "$new" ] || { trouble unreachable; save; say "no answer from $src_url"; exit 0; }
 fi
 
 # A version this install left (it failed here, or the person went back from it) is not tried again: the next one is.
@@ -304,9 +321,9 @@ else
   # The weevils version this install sits on, under the person's own commits: the one recorded, else the newest
   # commit it shares with the new one.
   base=$S_current_sha
-  { [ -n "$base" ] && g cat-file -e "$base^{commit}" 2>/dev/null && g merge-base --is-ancestor "$base" HEAD; } || base=$(g merge-base HEAD refs/remotes/origin/main 2>/dev/null || true)
+  { [ -n "$base" ] && g cat-file -e "$base^{commit}" 2>/dev/null && g merge-base --is-ancestor "$base" HEAD; } || base=$(g merge-base HEAD "refs/remotes/origin/$track" 2>/dev/null || true)
   if [ -n "$base" ] && [ "$new" = "$base" ]; then fine; save; exit 0; fi
-  g cat-file -e "$new^{commit}" 2>/dev/null || g fetch -q origin main 2>/dev/null || true
+  g cat-file -e "$new^{commit}" 2>/dev/null || g fetch -q origin "$track" 2>/dev/null || true
   g cat-file -e "$new^{commit}" 2>/dev/null || g fetch -q origin "$new" 2>/dev/null || true
   [ -z "$version" ] || g cat-file -e "$new^{commit}" 2>/dev/null || g fetch -q origin "refs/tags/$version:refs/tags/$version" 2>/dev/null || true
   g cat-file -e "$new^{commit}" 2>/dev/null || { trouble missing; save; say "${new:0:7} (signed) is not in the repository: not updated"; exit 0; }
@@ -362,7 +379,7 @@ if [ "$mode_src" = bundle ]; then
   else
     [ -s "$rkey" ] || { S_blocked=nokey; save; say "$to_name: no release key in $dir to check it against, not installed"; exit 0; }
     f1=$(mktemp) f2=$(mktemp); cleanup+=("$f1" "$f2")
-    curl -fsSL -m 600 "$from_url/weevils.bundle" -o "$f1" 2>/dev/null && curl -fsS -m 30 "$from_url/weevils.bundle.sig" -o "$f2" 2>/dev/null || { trouble download; save; say "could not download $to_name"; exit 0; }
+    curl -fsSL -m 600 "$src_url/weevils.bundle" -o "$f1" 2>/dev/null && curl -fsS -m 30 "$src_url/weevils.bundle.sig" -o "$f2" 2>/dev/null || { trouble download; save; say "could not download $to_name"; exit 0; }
     key=$rkey who=weevils-release
   fi
   sig_ok "$key" "$who" "$f1" "$f2" || { trouble signature; save; say "$to_name: its signature does not check, not installed"; exit 0; }
@@ -393,7 +410,7 @@ set_aside() {
 }
 t0=$(date +%s)
 if [ "$own" -gt 0 ]; then
-  if ! gw rebase -q --onto "$target" "$base" main >/dev/null 2>&1; then
+  if ! gw rebase -q --onto "$target" "$base" "$track" >/dev/null 2>&1; then
     gw rebase --abort >/dev/null 2>&1 || true
     set_aside
     say "your own changes no longer fit $to_name: set aside on $aside"

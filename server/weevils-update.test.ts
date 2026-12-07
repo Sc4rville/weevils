@@ -48,15 +48,17 @@ beforeAll(async () => {
   commit('c4', () => fs.copyFileSync(stableKey + '.pub', path.join(seed, 'get', 'stable-key.pub')))
   commit('c5', () => fs.writeFileSync(path.join(seed, 'v'), '5'))
   commit('c6', () => fs.writeFileSync(path.join(seed, 'broken'), 'this version does not start'))
-  git(seed, 'push', '-q', path.join(root, 'origin.git'), 'main')
+  // next starts where main is (docs/release-workflow.md); a test that needs it ahead pushes it on.
+  git(seed, 'push', '-q', path.join(root, 'origin.git'), 'main', 'main:next')
 })
 afterAll(() => {
   server?.kill()
   fs.rmSync(root, { recursive: true, force: true })
 })
 
-/** A fresh install: HOME with a clone at <at>, a "setup service" folder with a manifest naming <names>, signed by <by>. */
-function install(at: string, names: string, by: string = key, folder = 'weevils') {
+/** A fresh install: HOME with a clone at <at>, a "setup service" folder with a manifest naming <names>, signed by <by>
+ *  (main.txt, and next.txt naming <onNext>, the same commit unless said). */
+function install(at: string, names: string, by: string = key, folder = 'weevils', onNext = names) {
   const home = fs.mkdtempSync(path.join(root, 'home-'))
   const dir = path.join(home, folder)
   git(root, 'clone', '-q', path.join(root, 'origin.git'), dir)
@@ -68,6 +70,7 @@ function install(at: string, names: string, by: string = key, folder = 'weevils'
   const get = path.join(home, 'get')
   fs.mkdirSync(get)
   execFileSync('bash', [SIGN_MAIN, commits[names], path.join(get, 'main.txt')], { env: { ...process.env, WEEVILS_RELEASE_KEY: by, WEEVILS_RELEASE_SIGNER: '' } })
+  execFileSync('bash', [SIGN_MAIN, commits[onNext], path.join(get, 'next.txt'), 'next'], { env: { ...process.env, WEEVILS_RELEASE_KEY: by, WEEVILS_RELEASE_SIGNER: '' } })
   return { home, dir, get }
 }
 /** The health check, short: weevilsd has 3 s to answer and is checked again at once. */
@@ -253,6 +256,33 @@ describe.skipIf(!haveTools)('weevils-update: the stable channel', { timeout: 30_
     expect(update(i)).toMatch(/updated to/)
     expect(head(i)).toBe(commits.c5)
     expect(stateOf(i).channel).toBe('edge')
+  })
+  it('edge follows next as the setup service signs it (next.txt), never main\'s manifest; the install moves to next', () => {
+    const i = install('c2', 'c3', key, 'weevils', 'c5')
+    setConf(i, 'WEEVILS_CHANNEL=edge')
+    const log = update(i)
+    expect(log).toMatch(/channel edge: now on next/)
+    expect(head(i)).toBe(commits.c5)
+    expect(git(i.dir, 'rev-parse', '--abbrev-ref', 'HEAD')).toBe('next')
+    // A manifest of main's served as next's: refused (each names its branch, and is signed with it).
+    const j = install('c2', 'c3', key, 'weevils', 'c3')
+    fs.writeFileSync(path.join(j.get, 'next.txt'), fs.readFileSync(path.join(j.get, 'main.txt')))
+    fs.copyFileSync(path.join(j.get, 'main.txt.sig'), path.join(j.get, 'next.txt.sig'))
+    setConf(j, 'WEEVILS_CHANNEL=edge')
+    expect(update(j)).toMatch(/does not name a commit/)
+    expect(head(j)).toBe(commits.c2)
+  })
+  it('the author\'s install (WEEVILS_AUTHOR=1) is on edge unless it chose a channel', () => {
+    const i = install('c2', 'c3', key, 'weevils', 'c5')
+    setConf(i, 'WEEVILS_AUTHOR=1')
+    update(i)
+    expect(stateOf(i).channel).toBe('edge')
+    expect(head(i)).toBe(commits.c5)
+    const j = install('c2', 'c3', key, 'weevils', 'c5')
+    setConf(j, 'WEEVILS_AUTHOR=1\nWEEVILS_CHANNEL=stable')
+    update(j)
+    expect(stateOf(j).channel).toBe('stable')
+    expect(head(j)).toBe(commits.c3)
   })
 })
 

@@ -88,7 +88,7 @@ export interface TalksDeps {
   /** The person said « do it now » about one of their own requests: weevboss takes it. */
   doNow?: (askId: string) => void | Promise<void>
   /** What the room's model knows beyond the talk's facts (server/talks-context.ts): docs, memory, requests, sessions. */
-  context?: (t: { projectId?: string; topic: string }) => TalkContext
+  context?: (t: { projectId?: string; topic: string; heard?: string }) => TalkContext
   /** Hands an action (or the talk) to weevboss as the person's message: it lands in the request ledger (core sendMain). */
   act?: (said: string, brief: string) => Promise<unknown>
   onChange?: () => void
@@ -210,7 +210,7 @@ export class Talks {
       id, kind: c.kind, role, headline: clip(c.headline, HEAD_MAX), ...(c.dek ? { dek: clip(c.dek, 200) } : {}), ...(c.projectId ? { projectId: c.projectId } : {}),
       ...(c.figure ? { figure: c.figure } : {}), ...(c.quote ? { quote: c.quote } : {}), ...(c.options?.length ? { options: c.options } : {}),
       ...(c.figures?.length ? { figures: c.figures } : {}), ...(c.picture ? { picture: c.picture } : {}), ...(c.mediaId ? { mediaId: c.mediaId } : {}),
-      ...(c.against ? { against: c.against } : {}),
+      ...(c.against ? { against: c.against } : {}), ...(c.action ? { exits: { action: c.action } } : {}),
       at: now, fadesAt: now + TALK_FADE_MS, state: 'open', lines: opening, key: c.key, facts: c.facts.slice(0, 20), by, lastAt: now, lang: lang(),
       ...(c.asks?.length ? { asks: c.asks } : {}), ...(c.propose ? { propose: true } : {}), ...(c.meta ? { meta: c.meta } : {}),
       ...(c.projectId && this.d.projectName?.(c.projectId) ? { projectName: this.d.projectName(c.projectId) } : {}),
@@ -232,7 +232,15 @@ export class Talks {
     // Written in the language the person reads weevils in (their app's), not the installation's.
     const fill = !this.filled
     this.filled = true
-    const made = withLang(readerLang(), () => admit(candidates(facts, lang()), this.calm(facts.projects), { fill }).map((c, i) => this.create(c, 'scout', i)))
+    const made = await withLang(readerLang(), async () => {
+      const picked = admit(candidates(facts, lang()), this.calm(facts.projects), { fill })
+      const out: Stored[] = []
+      for (const [i, c] of picked.entries()) {
+        const ready = c.write ? await this.writePosition(c) : c
+        if (ready) out.push(this.create(ready, 'scout', i))
+      }
+      return out
+    })
     if (made.length || faded) this.changed()
     return made
   }
@@ -302,10 +310,42 @@ export class Talks {
   /** The topic the context and the « in hand » read look for. */
   private topicOf(t: { headline: string; dek?: string; facts: string[] }) { return `${t.headline} ${t.dek ?? ''} ${t.facts.slice(0, 3).join(' ')}` }
 
-  private buildContext(t: { headline: string; dek?: string; facts: string[]; projectId?: string }): TalkContext {
+  private buildContext(t: { headline: string; dek?: string; facts: string[]; projectId?: string }, heard = ''): TalkContext {
     let c: TalkContext = { text: t.projectId ? this.d.docs?.(t.projectId) ?? '' : '', sessions: [], live: false }
-    try { if (this.d.context) c = this.d.context({ projectId: t.projectId, topic: this.topicOf(t) }) } catch (e) { console.error('[talks] context', (e as Error).message) }
+    try { if (this.d.context) c = this.d.context({ projectId: t.projectId, topic: this.topicOf(t), ...(heard ? { heard } : {}) }) } catch (e) { console.error('[talks] context', (e as Error).message) }
     return c
+  }
+
+  /** A briefing written like a CEO who did the homework, from live state (goals and their open requests, the requests
+   *  moving, the sessions at work, the project's docs): one headline that is the position, two or three checked facts,
+   *  a recommendation with its trade-off, one closed question. null when no real position can be backed by facts (no
+   *  card then), or when an answer breaks the bar (a placeholder, a cut sentence, the person in the third person). */
+  async writePosition(c: Candidate): Promise<Candidate | null> {
+    if (!this.d.model) return null
+    const m = tr(M)
+    const ctx = this.buildContext({ headline: c.headline, facts: c.facts, projectId: c.projectId })
+    // Two tries: an answer that breaks the bar (an estimate, a placeholder, a cut sentence) is asked once more, then
+    // there is no card.
+    let r: Position | null = null
+    for (let k = 0; k < 2 && !r; k++) {
+      try {
+        const got = parsePosition(await this.d.model(m.positionPrompt({ facts: c.facts.join('\n'), context: ctx.text, lang: LANG_NAMES[lang()] ?? lang() }), POSITION_SCHEMA))
+        if (!got.position) return null
+        if (positionOk(got)) r = got
+      } catch (e) {
+        console.error('[talks] position', (e as Error).message)
+        return null
+      }
+    }
+    if (!r) return null
+    const facts = r.facts.slice(0, 3)
+    return {
+      ...c, headline: r.headline, dek: r.recommendation, write: undefined,
+      opening: [...facts, r.recommendation, r.question].join('\n'),
+      facts: [...c.facts, ...facts],
+      ...(r.action ? { action: r.action } : {}),
+      ...(r.options.length === 2 ? { options: r.options.map((label, k) => ({ id: `o${k + 1}`, label })) } : {}),
+    }
   }
 
   /** Is this subject already in hand (someone on it now, or already done)? Read by the model from live state, only when
@@ -431,25 +471,37 @@ export class Talks {
     } catch (e) { console.error('[talks] propose', (e as Error).message) }
     this.thinking.delete(t.id)
     this.line(t, { who: 'team', role: t.role, text: (r && spokenLine(r.line)) || withLang(t.lang, () => tr(M).nextFallback) })
-    if (r) this.offer(t, r)
+    if (r) await this.offer(t, r)
     this.changed()
   }
 
   /** The digest the room's model reads (server/talks-context.ts), rebuilt every few minutes. */
-  private context(t: Stored): TalkContext {
+  /** heard: what the person just said, searched too (« what are the onboarding requests? » brings those requests). */
+  private context(t: Stored, heard = ''): TalkContext {
     const hit = this.contexts.get(t.id)
+    if (heard) return this.buildContext(t, heard)
     if (hit && this.now() - hit.at < CONTEXT_MS) return hit.c
     const c = this.buildContext(t)
     this.contexts.set(t.id, { at: this.now(), c })
     return c
   }
 
-  /** The ways out after the team's line: an action (the default), the session on it, weevboss. Only what is real. */
-  private offer(t: Stored, r: Reply) {
+  /** The ways out after the team's line: an action (the default), the session on it, weevboss. Only what is real. An
+   *  action another session already covers is not offered: the team says who has it and offers that session. */
+  private async offer(t: Stored, r: Reply) {
     const sessions = this.context(t).sessions
-    const session = r.exit === 'session' ? sessions.find((x) => x.id === r.session || (r.session.length >= 6 && x.id.startsWith(r.session))) : undefined
+    let session = r.exit === 'session' ? sessions.find((x) => x.id === r.session || (r.session.length >= 6 && x.id.startsWith(r.session))) : undefined
     const said = t.lines.filter((l) => l.who === 'you').length
-    const action = clip(r.action, 120)
+    let action = clip(r.action, 120)
+    if (action) {
+      const probe = { headline: action, facts: [] as string[], projectId: t.projectId }
+      const h = await this.inHand(probe, this.buildContext(probe), t.lang).catch(() => null)
+      if (h) {
+        this.line(t, { who: 'team', role: t.role, text: h.line })
+        action = ''
+        if (h.session) session = h.session
+      }
+    }
     // Without an action after a few exchanges, weevboss is always a way out: the talk never goes round in circles.
     const boss = r.exit === 'boss' || (!action && said >= 3)
     t.exits = { ...(action ? { action } : {}), ...(session ? { session: { id: session.id, name: clip(session.name, 60) } } : {}), ...(boss ? { boss: true } : {}) }
@@ -485,7 +537,7 @@ export class Talks {
       const pending = t.exits?.action
       try {
         if (this.d.model) {
-          const prompt = m.roomPrompt({ role: m.roleName(t.role) || t.role, persona: m.persona(t.role), headline: t.headline, facts: t.facts.join('\n'), context: this.context(t).text, pending: pending ?? '', thread: this.thread(t), lang: LANG_NAMES[t.lang] ?? t.lang })
+          const prompt = m.roomPrompt({ role: m.roleName(t.role) || t.role, persona: m.persona(t.role), headline: t.headline, facts: t.facts.join('\n'), context: this.context(t, text).text, pending: pending ?? '', thread: this.thread(t), lang: LANG_NAMES[t.lang] ?? t.lang })
           r = parseReply(await this.d.model(prompt, REPLY_SCHEMA))
         }
       } catch (e) { console.error('[talks] room', (e as Error).message) }
@@ -494,7 +546,7 @@ export class Talks {
       const go = r?.go ? clip(r.action || pending || '', 120) : ''
       if (go) return this.act(id, { to: 'action', text: go }, { said: true })
       this.line(t, { who: 'team', role: t.role, text: (r && spokenLine(r.line)) || m.fallbackLine })
-      if (r) this.offer(t, r)
+      if (r) await this.offer(t, r)
       this.changed()
       return this.view(id)!
     })
@@ -692,6 +744,37 @@ export function parseReply(raw: string): Reply {
 /** A context without its clock: relative times (« 3 min ago », « for 40 min », « moved 1 h ago ») and a session's
  *  current step (after « · ») removed. */
 export const steady = (text: string) => text.split('\n').map((l) => l.replace(/ · .*$/, '').replace(/,? ?(?:moved |for )?\d+ (?:min|h|d)(?: ago)?/g, '')).join('\n')
+
+/** A CEO's briefing as the model writes it (POSITION_SCHEMA). */
+export interface Position { position: boolean; headline: string; facts: string[]; recommendation: string; question: string; action: string; options: string[] }
+export const POSITION_SCHEMA = {
+  type: 'object', additionalProperties: false, required: ['position', 'headline', 'facts', 'recommendation', 'question', 'action', 'options'],
+  properties: {
+    position: { type: 'boolean' }, headline: { type: 'string' }, facts: { type: 'array', items: { type: 'string' } },
+    recommendation: { type: 'string' }, question: { type: 'string' }, action: { type: 'string' }, options: { type: 'array', items: { type: 'string' } },
+  },
+}
+export function parsePosition(raw: string): Position {
+  let o: any = null
+  const text = String(raw ?? '').trim()
+  try { o = JSON.parse(text) } catch {
+    const j = /\{[\s\S]*\}/.exec(text)
+    if (j) try { o = JSON.parse(j[0]) } catch { /* not JSON */ }
+  }
+  const str = (x: unknown) => (typeof x === 'string' ? plainLine(x.trim()) : '')
+  const list = (x: unknown) => (Array.isArray(x) ? x.map(str).filter(Boolean) : [])
+  if (!o || typeof o !== 'object') return { position: false, headline: '', facts: [], recommendation: '', question: '', action: '', options: [] }
+  return { position: o.position === true, headline: str(o.headline).replace(/[.]+$/, ''), facts: list(o.facts), recommendation: str(o.recommendation), question: str(o.question), action: str(o.action), options: list(o.options).slice(0, 2) }
+}
+/** Placeholders, raw fields and the person spoken of in the third person: a briefing showing any of these is refused. */
+const UNFIT = /\b(?:no date set|not set|the owner|the user|they gave|tbd|n\/a|undefined|null)\b|…|\.\.\.|\{|\}|\(r\d+\)|\b(?:about|around|roughly|some|environ|une? (?:dizaine|trentaine|vingtaine))\s+(?:\d+|a dozen|ten|twenty|thirty|forty|fifty|a hundred)\b/i // i18n-ignore : detection vocabulary
+/** The bar a briefing must clear to be shown (docs/talks.md « A CEO who did the homework »). */
+export function positionOk(r: Position): boolean {
+  const all = [r.headline, ...r.facts, r.recommendation, r.question, r.action, ...r.options]
+  return r.position && r.headline.length >= 12 && r.headline.length <= HEAD_MAX && r.facts.length >= 2
+    && r.facts.every((f) => f.length <= 180) && !!r.recommendation && r.recommendation.length <= 220
+    && /\?$/.test(r.question) && r.question.length <= 80 && !all.some((x) => UNFIT.test(x))
+}
 
 /** What the « already in hand? » read answers (HANDLED_SCHEMA). */
 export const HANDLED_SCHEMA = {

@@ -9,7 +9,7 @@ import type { Session, Snapshot } from '../shared/api.ts'
 import { TALK_FADE_MS, TALK_GAP_MS } from '../shared/talks.ts'
 import { ForYou, arrange } from './foryou.ts'
 import { setLang } from './i18n.ts'
-import { CHECK_MS, HANDLED_FADE_MS, HANDLED_SCHEMA, SETTLE_SCHEMA, Talks, steady, groundedIn, parseExtract, parseReply, spokenLine, talksRoutes } from './talks.ts'
+import { CHECK_MS, HANDLED_FADE_MS, HANDLED_SCHEMA, POSITION_SCHEMA, SETTLE_SCHEMA, Talks, parsePosition, positionOk, steady, groundedIn, parseExtract, parseReply, spokenLine, talksRoutes } from './talks.ts'
 import { docsDigest, talkContext } from './talks-context.ts'
 import { purposeWinning, gatherFacts, docsExcerpt } from './talks-facts.ts'
 import {
@@ -70,16 +70,14 @@ describe('generators', () => {
     expect(out[1].headline).toBe('What does winning look like in 90 days?')
     expect(out.every((x) => x.opening.trim().endsWith('?'))).toBe(true)
   })
-  it('a briefing needs an active project with a goal; figures only from facts', () => {
+  it('a briefing needs an active project with a goal, and is written by the model', () => {
     expect(briefings(facts({ projects: [project()] }))).toEqual([])
     expect(briefings(facts({ projects: [project({ goal: 'x', lastActivityAt: T0 - 3 * DAY })] }))).toEqual([])
+    // Only a frame for the model: no template text, no counters on the card.
     const [b] = briefings(facts({ projects: [project({ goal: '100 paying shops', commits7: 12, done7: 3 })] }))
-    expect(b.headline).toBe('Where shop-app stands')
-    expect(b.dek).toContain('100 paying shops')
-    expect(b.figures).toEqual([{ value: '12', label: 'commits this week' }, { value: '3', label: 'requests done' }])
-    expect(b.opening).toContain('12 commits, 3 requests done')
-    const [noGit] = briefings(facts({ projects: [project({ goal: 'g' })] }))
-    expect(noGit.figures).toBeUndefined()
+    expect(b).toMatchObject({ write: 'briefing', opening: '' })
+    expect(b.figures).toBeUndefined()
+    expect(b.facts).toContain('Goal: 100 paying shops')
   })
   it('a pattern: similar open requests, a failing automation, repeated messages', () => {
     const asks = [ask({ id: 'r1', text: 'Customers cannot change their shipping address' }), ask({ id: 'r2', text: 'Let customers change the shipping address' }), ask({ id: 'r3', text: 'Customers want to change shipping address after ordering' }), ask({ id: 'r4', text: 'Add a dark mode' })]
@@ -584,15 +582,19 @@ describe('the room behaves like a partner, not an interviewer', () => {
   })
 
   it('the context is short, from live state, cached a few minutes', async () => {
-    let built = 0
-    const t = make({ model: async () => '{"line":"Ok.","action":"","go":false,"exit":"none","session":""}', context: () => (built++, { text: 'ctx', sessions: [], live: false }) })
+    const topics: string[] = []
+    const t = make({ model: async () => '{"line":"Ok.","action":"","go":false,"exit":"none","session":""}', context: ({ topic, heard }) => (topics.push(`${heard ?? ''}|${topic}`), { text: 'ctx', sessions: [], live: false }) })
     const f = t.post({ headline: 'A fork', kind: 'fork' })
-    await t.say(f.id, { text: 'a' })
-    await t.say(f.id, { text: 'b' })
-    expect(built).toBe(1)
+    // Each answer searches what the person just said (« what are the onboarding requests? » brings those requests).
+    await t.say(f.id, { text: 'what are the onboarding requests' })
+    expect(topics.some((x) => x.startsWith('what are the onboarding requests|A fork'))).toBe(true)
+    // The ways out and the fresh check read the talk's own context, kept a few minutes.
+    const n = topics.length
+    await t.recheck()
+    expect(topics.length).toBe(n)
     now += 6 * 60_000
-    await t.say(f.id, { text: 'c' })
-    expect(built).toBe(2)
+    await t.recheck()
+    expect(topics.length).toBe(n + 1)
     const c = talkContext({
       topic: 'mac ci billing', now: T0, docs: '### Status\nMac CI back on',
       search: () => ({ knowledge: [{ kind: 'fact', text: 'Billing fixed' }], asks: [{ id: 'r1', status: 'open', text: 'Test on a real Mac', progressAt: T0 - 3_600_000 }], log: [{ role: 'user', text: 'we fixed billing', at: T0 - 60_000 }] }),
@@ -695,8 +697,72 @@ describe('fresh: a talk is re-read against live state before it shows', () => {
     expect(steady('- s1: Mac CI — working, 1 min ago')).not.toBe(steady('- s1: Mac CI — idle, 1 min ago'))
   })
 
+  it('requests in the context say whose words and when; a proposed action a session already covers is not offered', async () => {
+    const c = talkContext({ topic: 'onboarding', now: T0, docs: '', search: () => ({ knowledge: [], asks: [{ id: 'r994', status: 'open', text: 'Onboarding is choppy on a Mac', from: 'user', at: new Date('2026-12-05T18:00:00Z').getTime() }], log: [] }) })
+    expect(c.text).toContain('r994 [open] the person’s own request, 5 Dec: Onboarding is choppy on a Mac')
+    const prompts: string[] = []
+    const t = make({
+      context: () => mac,
+      model: async (p, schema) => {
+        prompts.push(p)
+        if (schema === HANDLED_SCHEMA) return JSON.stringify({ handled: true, line: 'The Mac install session already tests fresh installs, for 40 min now.', session: '491d95aa' })
+        return JSON.stringify({ line: 'Your 5 requests from 5 Dec could be closed after a fresh install test.', action: 'Test the onboarding requests on a fresh install', go: false, exit: 'none', session: '' })
+      },
+    })
+    const f = t.post({ headline: 'Clear stale backlog is done', kind: 'fork', facts: ['f'] })
+    const v = await t.say(f.id, { text: 'what does it mean' })
+    expect(prompts[0]).toMatch(/never "our list"/)
+    expect(v.lines.slice(-2).map((l) => l.text)).toEqual(['Your 5 requests from 5 Dec could be closed after a fresh install test.', 'The Mac install session already tests fresh installs, for 40 min now.'])
+    expect(v.exits).toEqual({ session: { id: '491d95aa-39e4', name: 'Mac install testing on CI' } })
+  })
+
   it('a model that does not answer never blocks a talk', async () => {
     const t = make({ context: () => mac, model: async () => { throw new Error('quota') } })
     expect((await t.bring({ headline: 'Every Mac fix is untested on a real Mac', kind: 'pushback', facts: ['f'] })).state).toBe('open')
+  })
+})
+
+describe('a CEO who did the homework', () => {
+  let now = T0
+  let dir = ''
+  beforeEach(() => { now = T0; dir = fs.mkdtempSync(path.join(os.tmpdir(), 'talks-ceo-')); setLang('en') })
+  const good = { position: true, headline: 'The Mac install is the one thing between us and new users', facts: ['3 of your 5 onboarding requests from 5 Dec are still open.', 'The Mac CI run fails 2 of 20 install checks on cloud Macs.'], recommendation: "I'd put the next 48 hours on Mac and pause new UI work.", question: 'Agree?', action: 'Put the next 48 hours on the Mac install', options: [] }
+  const run = async (answer: object) => {
+    const prompts: string[] = []
+    const t = new Talks({ file: path.join(dir, `t${Math.random()}.json`), now: () => now, model: async (p, schema) => (prompts.push(p), schema === POSITION_SCHEMA ? JSON.stringify(answer) : '{}'),
+      context: () => ({ text: '## Goals and their open requests\n- public-onboarding: one public link to a working weevboss — 11 open of 139', sessions: [], live: false }),
+      facts: async () => facts({ projects: [project({ goal: 'No date set by the owner yet. The goals they gave weevboss: open source', lastActivityAt: now, commits7: 162, done7: 49 })] }) })
+    return { made: await t.scout(true), prompts, t }
+  }
+
+  it('a position, its facts, a recommendation and one closed question, from live state', async () => {
+    const { made, prompts, t } = await run(good)
+    const b = made.find((x) => x.kind === 'briefing')!
+    expect(b.headline).toBe('The Mac install is the one thing between us and new users')
+    expect(b.dek).toBe("I'd put the next 48 hours on Mac and pause new UI work.")
+    expect(b.lines.map((l) => l.text)).toEqual([...good.facts, good.recommendation, 'Agree?'])
+    expect(b.figures).toBeUndefined()
+    expect(prompts[0]).toContain('11 open of 139')
+    expect(t.view(b.id)!.exits).toEqual({ action: 'Put the next 48 hours on the Mac install' })
+  })
+
+  it('no real position, a placeholder, a cut sentence or the person in the third person: no card at all', async () => {
+    for (const bad of [
+      { ...good, position: false },
+      { ...good, facts: ['The goal you set: No date set by the owner yet.', 'x is 3.'] },
+      { ...good, headline: 'Anyone goes from one public li…' },
+      { ...good, facts: ['The goals they gave weevboss are open.', 'Two of them moved.'] },
+      { ...good, question: 'What do you think decides the next stretch' },
+      { ...good, facts: ['Only one fact.'] },
+      { ...good, facts: ['About thirty onboarding requests wait.', '11 are open.'] },
+    ]) {
+      const { made } = await run(bad)
+      expect(made.some((x) => x.kind === 'briefing')).toBe(false)
+    }
+  })
+
+  it('reads an answer strictly', () => {
+    expect(parsePosition('nope').position).toBe(false)
+    expect(positionOk(parsePosition(JSON.stringify(good)))).toBe(true)
   })
 })

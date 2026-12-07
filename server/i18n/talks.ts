@@ -19,17 +19,6 @@ export default defineMessages({
 
     // ---- briefing
     briefingHead: (project: string) => `Where ${project} stands`,
-    briefingDek: (goal: string) => `Against your goal: “${goal}”`,
-    briefingCommits: (k: number): string => (k === 1 ? 'commit this week' : 'commits this week'),
-    briefingDone: (k: number): string => (k === 1 ? 'request done' : 'requests done'),
-    briefingOpen: (o: { project: string; goal: string; commits?: number; done?: number }) => [
-      `Here's the big picture on ${o.project}.`,
-      `The goal you set: ${o.goal}.`,
-      ...(o.commits !== undefined || o.done !== undefined
-        ? [`This week: ${[o.commits !== undefined ? `${n(o.commits)} ${o.commits === 1 ? 'commit' : 'commits'}` : '', o.done ? `${n(o.done)} ${o.done === 1 ? 'request' : 'requests'} done` : ''].filter(Boolean).join(', ')}.`]
-        : []),
-      'What do you think decides the next stretch?',
-    ].join('\n'),
 
     // ---- pattern
     patternAsksHead: (k: number) => `${n(k)} requests say the same thing`,
@@ -173,7 +162,7 @@ export default defineMessages({
         ...(o.pending ? [`The action on the table: ${o.pending}`] : []),
         'The conversation so far (team = you; you = the person):',
         o.thread,
-        `Answer in ${o.lang}. Rules for "line": one or two short spoken sentences, 35 words at most (a third sentence only when it is needed); no greeting, never the person's name; no lists, no markdown. React to what they just said in a few words, then move it forward. Your default move is to propose ONE concrete action the team can do now. Ask at most one question, and only when you truly cannot act without the answer; never ask again what they already answered, never insist. Credit the person's own ideas to them.`,
+        `Answer in ${o.lang}. Rules for "line": one or two short spoken sentences, 35 words at most (a third sentence only when it is needed; up to 60 words when you quote the items the person asked about); no greeting, never the person's name; no lists, no markdown. React to what they just said in a few words, then move it forward. Your default move is to propose ONE concrete action the team can do now. Ask at most one question, and only when you truly cannot act without the answer; never ask again what they already answered, never insist. Credit the person's own ideas to them. Name where everything comes from, in plain words: whose words, when, which item ("your 5 requests from 5 Dec after the Mac test", "the session testing fresh installs since this morning"); never "our list", "the backlog", "the first one" or a bare request id. Before proposing an action, look at the sessions above: when one already does it, say so and send the person there (exit "session") instead of proposing it again. When the person asks what, which or who: quote the concrete items from the context (a request's own words, who asked, the date; "your request of 5 Dec: the app said Claude was already connected"), two or three of them. When they did not understand, never say the same thing again: say it differently, with one concrete example. Never contradict what the team said earlier; if it was wrong, say so in a few words. Give a number only when the context shows it (a goal's open requests, a list you can count), never an estimate.`,
         'Other fields: "action": the concrete action you propose, as the person would ask it, imperative, under 12 words ("Run the Mac CI on main now"), or "" when there is none. "go": true only when the person just agreed to the action on the table (yes, go, do it, let\'s work…); then "action" repeats it. "exit": "session" when a session above is already working on this and the talk should go on there (put its id in "session"), "boss" when weevboss should take it (it needs judgement or work across sessions), else "none".',
       ].join('\n'),
     nextPrompt: (o: { shipped: string; project: string; facts: string; context: string; lang: string }) =>
@@ -183,7 +172,16 @@ export default defineMessages({
         'Facts (true; use no other numbers, dates or names):',
         o.facts || '(none)',
         ...(o.context ? ['Where things stand now:', o.context] : []),
-        `In ${o.lang}. "line": one or two short spoken sentences, "Since that exists now, the next step is …" with one concrete, modest step that follows from it. No question, no greeting, no lists. "action": that step as the person would ask it, imperative, under 12 words. "go": false. "exit": "none". "session": "".`,
+        `In ${o.lang}. "line": one or two short spoken sentences, "Since that exists now, the next step is …" with one concrete, modest step that follows from it. No question, no greeting, no lists. Name where everything comes from, in plain words: whose words, when, which item ("your 5 requests from 5 Dec after the Mac test", "the session testing fresh installs since this morning"); never "our list", "the backlog", "the first one" or a bare request id. Before proposing an action, look at the sessions above: when one already does it, say so and send the person there (exit "session") instead of proposing it again. "action": that step as the person would ask it, imperative, under 12 words. "go": false. "exit": "none". "session": "".`,
+      ].join('\n'),
+    positionPrompt: (o: { facts: string; context: string; lang: string }) =>
+      [
+        'You are the CEO of a small team that works for the person you are writing to. You did the homework: write this week\'s briefing on the project.',
+        'Raw facts (counts may not matter):',
+        o.facts,
+        'Where things stand now (project docs, goals with their open requests, requests at work, sessions at work):',
+        o.context,
+        `Write in ${o.lang}, to the person as "you" (never "the owner", "the user", "they"). "position": true only when the state above lets you take one real position backed by facts; else false and leave the rest empty. The position is about what matters most now for what the person wants (what stands between them and their users, what a real person hit, what keeps failing), not where the most requests pile up: counts back a position, they are not one. "headline": the position itself, a plain claim under 80 characters ("The Mac install is the one thing between us and new users"), never a title like "Where X stands". "facts": two or three checked facts from the state above that back it, each one short sentence with a number that means something ("3 of your 5 onboarding requests from 5 Dec are still open"); never commit or request counters unless they change the decision; numbers only from the live lists (never the docs\' estimates, never "about"), and never two different numbers for the same thing; never an empty field or a placeholder, never a bare request id like "(r1068)"; nothing cut. "recommendation": what you would do, with its trade-off, one sentence ("I'd put the next 48 hours on Mac and pause new UI work"). "question": one closed question answerable in a word ("Agree?") or by picking one of two options. "action": the recommendation as the person would ask it, imperative, under 12 words. "options": [] or exactly two short options when the question is a choice.`,
       ].join('\n'),
     handledPrompt: (o: { headline: string; dek: string; facts: string; context: string; lang: string }) =>
       [
@@ -216,17 +214,6 @@ export default defineMessages({
     firstNeverOpen: ['Toute équipe a des choses qu’elle s’est juré de ne plus faire.', 'Qu’est-ce que tu ne veux plus jamais faire ?'].join('\n'),
 
     briefingHead: (project: string) => `Où en est ${project}`,
-    briefingDek: (goal: string) => `Face à ton objectif : « ${goal} »`,
-    briefingCommits: (k: number): string => (k === 1 ? 'commit cette semaine' : 'commits cette semaine'),
-    briefingDone: (k: number): string => (k === 1 ? 'demande faite' : 'demandes faites'),
-    briefingOpen: (o: { project: string; goal: string; commits?: number; done?: number }) => [
-      `Voici la vue d’ensemble sur ${o.project}.`,
-      `L’objectif que tu as fixé : ${o.goal}.`,
-      ...(o.commits !== undefined || o.done !== undefined
-        ? [`Cette semaine : ${[o.commits !== undefined ? `${n(o.commits)} ${o.commits === 1 ? 'commit' : 'commits'}` : '', o.done ? `${n(o.done)} ${o.done === 1 ? 'demande faite' : 'demandes faites'}` : ''].filter(Boolean).join(', ')}.`]
-        : []),
-      'Selon toi, qu’est-ce qui décide de la suite ?',
-    ].join('\n'),
 
     patternAsksHead: (k: number) => `${n(k)} demandes disent la même chose`,
     patternAsksDek: (sample: string) => `« ${sample} » On y répond une fois, ou on construit quelque chose ?`,
@@ -359,7 +346,7 @@ export default defineMessages({
         ...(o.pending ? [`L’action sur la table : ${o.pending}`] : []),
         'La conversation jusqu’ici (team = toi ; you = la personne) :',
         o.thread,
-        `Réponds en ${o.lang}. Pour "line" : une ou deux phrases orales courtes, 35 mots au plus (une troisième seulement si elle est nécessaire) ; pas de salutation, jamais le prénom de la personne ; sans liste, sans markdown. Réagis en quelques mots à ce qu’elle vient de dire, puis fais avancer. Ton geste par défaut : proposer UNE action concrète que l’équipe peut faire maintenant. Au plus une question, et seulement si tu ne peux vraiment pas agir sans la réponse ; ne redemande jamais ce qui a déjà eu sa réponse, n’insiste jamais. Crédite à la personne ses propres idées.`,
+        `Réponds en ${o.lang}. Pour "line" : une ou deux phrases orales courtes, 35 mots au plus (une troisième seulement si elle est nécessaire ; jusqu’à 60 mots quand tu cites les éléments que la personne a demandés) ; pas de salutation, jamais le prénom de la personne ; sans liste, sans markdown. Réagis en quelques mots à ce qu’elle vient de dire, puis fais avancer. Ton geste par défaut : proposer UNE action concrète que l’équipe peut faire maintenant. Au plus une question, et seulement si tu ne peux vraiment pas agir sans la réponse ; ne redemande jamais ce qui a déjà eu sa réponse, n’insiste jamais. Crédite à la personne ses propres idées. Nomme d’où vient chaque chose, en mots simples : les mots de qui, quand, quel élément (« tes 5 demandes du 5 déc. après le test Mac », « la session qui teste les installations neuves depuis ce matin ») ; jamais « notre liste », « le backlog », « la première » ou un numéro de demande seul. Avant de proposer une action, regarde les sessions ci-dessus : si l’une la fait déjà, dis-le et envoie la personne là-bas (exit "session") au lieu de la proposer encore. Quand la personne demande quoi, lesquelles ou qui : cite les éléments concrets du contexte (les mots mêmes d’une demande, qui l’a faite, la date ; « ta demande du 5 déc. : l’app disait Claude déjà connecté »), deux ou trois. Quand elle n’a pas compris, ne redis jamais la même chose : dis-le autrement, avec un exemple concret. Ne contredis jamais ce que l’équipe a dit avant ; si c’était faux, dis-le en quelques mots. Ne donne un nombre que si le contexte le montre (les demandes ouvertes d’un objectif, une liste que tu peux compter), jamais une estimation.`,
         'Autres champs : "action" : l’action concrète que tu proposes, telle que la personne la demanderait, à l’impératif, moins de 12 mots (« Lance la CI Mac sur main maintenant »), ou "" s’il n’y en a pas. "go" : true seulement si la personne vient d’accepter l’action sur la table (oui, vas-y, fais-le, on y va…) ; "action" la répète alors. "exit" : "session" quand une session ci-dessus travaille déjà là-dessus et que la discussion doit continuer là-bas (son id dans "session"), "boss" quand weevboss doit s’en charger (il faut du jugement ou du travail sur plusieurs sessions), sinon "none".',
       ].join('\n'),
     nextPrompt: (o: { shipped: string; project: string; facts: string; context: string; lang: string }) =>
@@ -369,7 +356,16 @@ export default defineMessages({
         'Faits (vrais ; n’utilise aucun autre nombre, date ou nom) :',
         o.facts || '(aucun)',
         ...(o.context ? ['Où en sont les choses :', o.context] : []),
-        `En ${o.lang}. "line" : une ou deux phrases orales courtes, « Maintenant que ça existe, la suite, c’est … » avec une étape concrète et modeste qui en découle. Pas de question, pas de salutation, sans liste. "action" : cette étape telle que la personne la demanderait, à l’impératif, moins de 12 mots. "go" : false. "exit" : "none". "session" : "".`,
+        `En ${o.lang}. "line" : une ou deux phrases orales courtes, « Maintenant que ça existe, la suite, c’est … » avec une étape concrète et modeste qui en découle. Pas de question, pas de salutation, sans liste. Nomme d’où vient chaque chose, en mots simples : les mots de qui, quand, quel élément (« tes 5 demandes du 5 déc. après le test Mac », « la session qui teste les installations neuves depuis ce matin ») ; jamais « notre liste », « le backlog », « la première » ou un numéro de demande seul. Avant de proposer une action, regarde les sessions ci-dessus : si l’une la fait déjà, dis-le et envoie la personne là-bas (exit "session") au lieu de la proposer encore. "action" : cette étape telle que la personne la demanderait, à l’impératif, moins de 12 mots. "go" : false. "exit" : "none". "session" : "".`,
+      ].join('\n'),
+    positionPrompt: (o: { facts: string; context: string; lang: string }) =>
+      [
+        'Tu es le CEO d’une petite équipe qui travaille pour la personne à qui tu écris. Tu as fait tes devoirs : écris le point de la semaine sur le projet.',
+        'Faits bruts (les compteurs ne comptent pas forcément) :',
+        o.facts,
+        'Où en sont les choses maintenant (docs du projet, objectifs et leurs demandes ouvertes, demandes en cours, sessions au travail) :',
+        o.context,
+        `Écris en ${o.lang}, à la personne en la tutoyant (jamais « le propriétaire », « l’utilisateur », « il »). "position" : true seulement si l’état ci-dessus permet de prendre une vraie position appuyée sur des faits ; sinon false et le reste vide. La position porte sur ce qui compte le plus maintenant pour ce que la personne veut (ce qui la sépare de ses utilisateurs, ce qu’une vraie personne a rencontré, ce qui échoue encore), pas sur l’endroit où s’empilent le plus de demandes : les nombres appuient une position, ils n’en sont pas une. "headline" : la position elle-même, une affirmation simple de moins de 80 caractères (« L’installation Mac est la seule chose entre nous et de nouveaux utilisateurs »), jamais un titre comme « Où en est X ». "facts" : deux ou trois faits vérifiés de l’état ci-dessus qui l’appuient, chacun une phrase courte avec un nombre qui a du sens (« 3 de tes 5 demandes d’onboarding du 5 déc. sont encore ouvertes ») ; jamais de compteurs de commits ou de demandes s’ils ne changent pas la décision ; des nombres seulement tirés des listes en direct (jamais les estimations des docs, jamais « environ »), et jamais deux nombres différents pour la même chose ; jamais de champ vide ni de texte à remplir, jamais un numéro de demande seul comme « (r1068) » ; rien de coupé. "recommendation" : ce que tu ferais, avec son prix, en une phrase (« Je mettrais les 48 prochaines heures sur le Mac et je mettrais en pause le nouveau travail d’interface »). "question" : une question fermée à laquelle on répond d’un mot (« D’accord ? ») ou en choisissant entre deux options. "action" : la recommandation telle que la personne la demanderait, à l’impératif, moins de 12 mots. "options" : [] ou exactement deux options courtes quand la question est un choix.`,
       ].join('\n'),
     handledPrompt: (o: { headline: string; dek: string; facts: string; context: string; lang: string }) =>
       [

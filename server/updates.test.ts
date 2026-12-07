@@ -37,6 +37,16 @@ describe('updates: what the app shows', () => {
     expect(i.kept).toEqual({ branch: 'weevils-kept/x', title: 'my colours', at: 100_000 })
     expect(i.last).toEqual({ outcome: 'rolled-back', at: 200_000, to: { sha: C } })
   })
+  it('changes set aside: where bringing them back stands, only while some are parked; « brought back » as an outcome', () => {
+    const parked = { kept_branch: 'weevils-kept/2026-12-07-100000', kept_title: 'my v', kept_at: '1796600000', last_outcome: 'set-aside', last_at: '1796600000' }
+    const reapply = () => ({ state: 'working' as const, session: 's1' })
+    expect(updateInfo({ state: () => parked, env: {}, dir: '/nonexistent', now: () => 0, installed: false, upSince: 0, reapply }).reapply).toEqual({ state: 'working', session: 's1' })
+    const back = { last_outcome: 'reapplied', last_at: '1796700000' }
+    const i = updateInfo({ state: () => back, env: {}, dir: '/nonexistent', now: () => 0, installed: false, upSince: 0, reapply })
+    expect(i.reapply).toBeUndefined()
+    expect(i.last).toMatchObject({ outcome: 'reapplied', at: 1796700000000 })
+    expect(info({ last_outcome: 'reapply-failed', last_at: '1796700000' }).last?.outcome).toBe('reapply-failed')
+  })
   it('« Go back » with nothing before, or on a working copy: refused, nothing started', () => {
     let kicked = 0
     const kick = { service: () => { kicked++; return true }, detached: () => { kicked++ } }

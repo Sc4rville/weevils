@@ -18,7 +18,7 @@ import type { InstallReport } from './link-proto.ts'
 
 const APP_DIR = path.resolve(import.meta.dirname, '..')
 /** When this weevilsd started (the health check's fresh process, and how long it has been up). */
-const STARTED_AT = Date.now()
+export const STARTED_AT = Date.now()
 const STATE = () => path.join(DATA_DIR, 'update.json')
 const REQUEST = () => path.join(DATA_DIR, 'update.request')
 /** A request older than this is taken as lost (the run never came): the app offers the tap again. */
@@ -75,6 +75,8 @@ export interface UpdatesDeps {
   installed?: boolean
   /** Since when this weevilsd runs (ms). */
   upSince?: number
+  /** Where bringing back a set-aside change stands (server/reapply.ts reapplyOf), from update.json. */
+  reapply?: (s: Record<string, string>) => UpdateInfo['reapply']
 }
 
 const HOUR = 3_600_000
@@ -117,7 +119,7 @@ export function updateInfo(d: UpdatesDeps = {}): UpdateInfo {
   } catch {
     /* none */
   }
-  const last = s.last_outcome && ['updated', 'set-aside', 'rolled-back', 'went-back', 'waiting'].includes(s.last_outcome)
+  const last = s.last_outcome && ['updated', 'set-aside', 'rolled-back', 'went-back', 'waiting', 'reapplied', 'reapply-failed'].includes(s.last_outcome)
     ? { outcome: s.last_outcome as NonNullable<UpdateInfo['last']>['outcome'], at: Number(s.last_at) * 1000 || 0, ...(ref(s.last_to, undefined, dir) ? { to: ref(s.last_to, undefined, dir)! } : {}) }
     : undefined
   return {
@@ -133,6 +135,7 @@ export function updateInfo(d: UpdatesDeps = {}): UpdateInfo {
     ...(Number(s.checked_at) ? { checkedAt: Number(s.checked_at) * 1000 } : {}),
     ...(Number(s.updated_at) ? { updatedAt: Number(s.updated_at) * 1000 } : {}),
     ...(stuck ? { stuck } : {}),
+    ...(s.kept_branch && d.reapply?.(s) ? { reapply: d.reapply(s) } : {}),
   }
 }
 
@@ -181,7 +184,8 @@ export interface Kick {
   /** Starts weevils-update itself, detached from weevilsd. */
   detached: () => void
 }
-function updaterPath() {
+/** weevils-update as the install placed it, else the checkout's own copy. */
+export function updaterPath() {
   const installed = path.join(HOME, '.local', 'bin', 'weevils-update')
   return fs.existsSync(installed) ? installed : path.join(APP_DIR, 'server', 'weevils-update')
 }

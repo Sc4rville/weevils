@@ -24,7 +24,10 @@ export interface UpdateInfo {
   blocked?: UpdateBlocked
   /** The person's own change set aside by an update (it no longer fitted, or kept the new version from starting). */
   kept?: { branch: string; title: string; at: number }
-  last?: { outcome: 'updated' | 'set-aside' | 'rolled-back' | 'went-back' | 'waiting'; at: number; to?: VersionRef }
+  last?: { outcome: 'updated' | 'set-aside' | 'rolled-back' | 'went-back' | 'waiting' | 'reapplied' | 'reapply-failed'; at: number; to?: VersionRef }
+  /** The set-aside change, brought back by the person's own agent (server/reapply.ts): an agent at it now (its session),
+   *  ready for « Reapply my changes », or not possible here (a copy being worked on). */
+  reapply?: { state: 'working'; session: string } | { state: 'ready' } | { state: 'blocked' }
   /** A tap still on its way (the updater runs in the background). */
   request?: 'now' | 'previous'
   checkedAt?: number

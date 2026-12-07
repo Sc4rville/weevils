@@ -82,7 +82,9 @@ import type { ForYouItem } from '../shared/foryou.ts'
 import { outcomeWriter } from './talk-outcomes.ts'
 import TK from './i18n/talks.ts'
 import { Setup, installPlan, personalHere, shellEnv, which, writeConfig } from './setup.ts'
-import { health as updateHealth, installReport, request as requestUpdate, setMode as setUpdateMode, stuckNotice, updateInfo, watchUpdater } from './updates.ts'
+import { health as updateHealth, installReport, readState as updateState, request as requestUpdate, setMode as setUpdateMode, STARTED_AT as UPDATES_SINCE, stuckNotice, updateInfo, updaterPath, watchUpdater } from './updates.ts'
+import { autoReapply, memoFile as reapplyMemoFile, readMemo as readReapplyMemo, reapplyOf, startReapply, type ReapplyDeps } from './reapply.ts'
+import { versionLabel } from '../shared/updates.ts'
 import { whatsNew } from './whats-new.ts'
 import { followAsk } from './ask-follow.ts'
 import { agentsChoice, isAgentMode } from './agent-modes.ts'
@@ -713,13 +715,30 @@ const address = new StableAddress({
   report: () => installReport(),
 })
 void address.start().catch((e) => console.error('[address]', (e as Error).message))
-// The updater watched: a timer or launchd agent that stopped running never leaves this install behind in silence.
+// Settings → Version, with where bringing back a set-aside change stands (server/reapply.ts).
+const reapplyWorking = (id: string) => w.snapshot().sessions.some((x) => x.id === id && !x.archived && (x.status === 'working' || x.status === 'needs_user'))
+const versionInfo = () => updateInfo({ reapply: (st) => reapplyOf(st, readReapplyMemo(reapplyMemoFile(DATA_DIR)), reapplyWorking) })
+/** The person's changes an update set aside, brought back by their own agent in a worktree of this checkout. */
+const reapplyDeps = (): ReapplyDeps => {
+  const cur = updateInfo().current
+  return {
+    dir: path.resolve(import.meta.dirname, '..'),
+    dataDir: DATA_DIR,
+    state: updateState(),
+    version: cur ? versionLabel(cur.version) ?? cur.sha.slice(0, 7) : '',
+    updater: updaterPath(),
+    start: (cwd, title, text) => w.create({ projectId: MISC, tool: preferredTool(), text, title, cwd }),
+  }
+}
+// The updater watched: a timer or launchd agent that stopped running never leaves this install behind in silence. And
+// changes an update set aside get one try from the person's own agent, once the new version has settled.
 setInterval(() => {
   try {
     watchUpdater()
   } catch (e) {
     console.error('[updates]', (e as Error).message)
   }
+  void autoReapply({ ...reapplyDeps(), upSince: UPDATES_SINCE }).then((ok) => ok && w.bump()).catch((e) => console.error('[updates]', (e as Error).message))
 }, 10 * 60_000).unref?.()
 
 const logins = loginLimiter()
@@ -1217,21 +1236,29 @@ const routes: [string, RegExp, Handler][] = [
   }],
   // Settings → Version (server/updates.ts, docs/updates.md): the version, the one before, when updates come; POST
   // { mode: auto | ask | off } (the older { on } still works); « Update now » and « Go back » start weevils-update.
-  ['GET', /^\/api\/updates$/, (_req, res) => json(res, 200, updateInfo())],
+  ['GET', /^\/api\/updates$/, (_req, res) => json(res, 200, versionInfo())],
   ['POST', /^\/api\/updates$/, async (req, res) => {
     const b = await readBody(req).catch(() => ({}))
     const mode = b?.mode === 'auto' || b?.mode === 'ask' || b?.mode === 'off' ? b.mode : b?.on === false ? 'off' : b?.on === true ? 'auto' : null
     if (!mode) return json(res, 400, { error: 'update_mode' })
     setUpdateMode(mode)
     w.bump()
-    json(res, 200, { ...updateInfo(), on: mode !== 'off' })
+    json(res, 200, { ...versionInfo(), on: mode !== 'off' })
   }],
   ['POST', /^\/api\/updates\/(now|previous)$/, (req, res, _url, m) => {
     // A person's tap from a signed-in device, never an agent's process or a capture token.
     if (!hasRealDevice(req) || jailedPeer(req.socket)) return json(res, 403, { error: tr(M).bossUserOnly })
     const r = requestUpdate(m[1] as 'now' | 'previous')
     w.bump()
-    json(res, r.ok ? 202 : 409, r.ok ? updateInfo() : r)
+    json(res, r.ok ? 202 : 409, r.ok ? versionInfo() : r)
+  }],
+  // « Reapply my changes »: the person's own agent brings back what an update set aside (server/reapply.ts). The same
+  // tap rule: a signed-in device, never an agent's process.
+  ['POST', /^\/api\/updates\/reapply$/, async (req, res) => {
+    if (!hasRealDevice(req) || jailedPeer(req.socket)) return json(res, 403, { error: tr(M).bossUserOnly })
+    const r = await startReapply(reapplyDeps(), false)
+    w.bump()
+    json(res, r.ok ? 202 : 409, r.ok ? versionInfo() : r)
   }],
   // The updater's health check: this process and the build it serves (local callers only, server/weevils-update).
   ['GET', /^\/api\/health$/, (req, res) => (isLocal(req) ? json(res, 200, updateHealth(DIST_DIR)) : json(res, 403, { error: tr(PM).localOnly }))],

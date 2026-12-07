@@ -97,7 +97,7 @@ export const api = {
   updateRequest: (what: 'now' | 'previous') => call<UpdateInfo>('POST', `/api/updates/${what}`, {}),
   /** The maintainer's install only (404 elsewhere): the next stable release, and hold, skip, release now. */
   release: () => call<ReleaseView>('GET', '/api/updates/release'),
-  releaseOp: (op: ReleaseOp, sha?: string) => call<ReleaseView>('POST', '/api/updates/release', { op, ...(sha ? { sha } : {}) }),
+  releaseOp: (op: ReleaseOp, sha?: string) => call<{ ok: boolean; error?: string }>('POST', '/api/updates/release', { op, ...(sha ? { sha } : {}) }),
   /** Sleep mode: on before bed, off on wake (the server keeps it, the morning recap follows). */
   setSleep: (on: boolean) => call<SleepState>('POST', '/api/sleep', { on }),
   /** The theme for every device and address of this weevils (server/theme-pref.ts). */

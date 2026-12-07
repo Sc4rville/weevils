@@ -83,6 +83,7 @@ import { outcomeWriter } from './talk-outcomes.ts'
 import TK from './i18n/talks.ts'
 import { Setup, installPlan, personalHere, shellEnv, which, writeConfig } from './setup.ts'
 import { health as updateHealth, request as requestUpdate, setMode as setUpdateMode, updateInfo } from './updates.ts'
+import { whatsNew } from './whats-new.ts'
 import { followAsk } from './ask-follow.ts'
 import { agentsChoice, isAgentMode } from './agent-modes.ts'
 import { askPermissions } from './agent-launch.ts'
@@ -576,6 +577,17 @@ if (foryou) {
   setTimeout(() => foryou.titleRecentResults(), 15_000).unref?.()
   // And a card left untitled later (a title call that failed, a rewrite at the wrong moment) heals without a restart.
   setInterval(() => foryou.titleRecentResults(2), 10 * 60_000).unref?.()
+  // « What's new » (server/whats-new.ts): at most one card a week, while the app looks, never one per update.
+  const news = whatsNew({ changelog: path.join(import.meta.dirname, '..', 'docs', 'changelog.md'), file: path.join(DATA_DIR, 'whats-new.json') })
+  setInterval(() => {
+    try {
+      if (!foryou.wanted()) return
+      const card = news(Date.now())
+      if (card && foryou.add(card)) w.bump()
+    } catch (e) {
+      console.error('[whats-new]', (e as Error).message)
+    }
+  }, 5 * 60_000).unref?.()
 }
 // ---------------------------------------------------------------- relais Codex pendant la limite de Claude (chaque machine, pour ses sessions)
 

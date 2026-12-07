@@ -36,15 +36,19 @@ export interface VersionBrief {
   ready?: boolean
 }
 
-/** The maintainer's own install (WEEVILS_EDGE_REPORT=1, server/edge-report.ts): the next stable release. */
+/** The maintainer's own install (WEEVILS_EDGE_REPORT=1, server/edge-report.ts NextRelease): the commit it runs and
+ *  where it stands on its way to stable. */
 export interface ReleaseView {
-  /** The commit that goes out next, absent when nothing waits. */
-  sha?: string
+  sha: string
   /** Since when it runs here (ms). */
-  since?: number
-  /** When it goes out by itself (ms); absent while paused or not yet clean. */
-  promotesAt?: number
-  held: boolean
+  since: number
+  /** Its standing on edge; 'released' once a stable release holds it. */
+  state: 'pending' | 'success' | 'failure' | 'released' | null
+  /** When it goes out by itself (ms); null when it will not (failed, released, held). */
+  promotesAt: number | null
+  /** Every release held; null when the release workflow is not installed on GitHub yet. */
+  held: boolean | null
+  lastRelease: { version: string; sha: string } | null
 }
 export type ReleaseOp = 'promote' | 'skip' | 'hold' | 'resume'
 

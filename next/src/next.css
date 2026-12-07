@@ -358,6 +358,8 @@ body { overflow: hidden; }
 .nx-face { width: 26px; height: 26px; flex: none; border-radius: 50%; object-fit: cover; display: block; }
 .nx-face-letter { display: grid; place-items: center; box-sizing: border-box; border: 1.5px solid currentColor; font-weight: 800; font-size: 14px; line-height: 1; }
 /* weevils' author: what waits for the next version, on top of weevils' page (own.tsx ReleaseBlock). Plain text. */
+.nx-release > .in, .nx-own-intro { padding-top: 12px; }
+.nx-own-intro { padding-bottom: 8px; }
 .nx-release p { margin: 0 0 4px; }
 .nx-release .nx-release-out { font-weight: 700; }
 .nx-release-notes { margin: 6px 0 2px; padding-left: 1.1em; }

@@ -22,12 +22,16 @@
 #   before by itself, and that version is not tried again.
 # - Going back by hand: weevils-update --previous (Settings → « Go back »): the version before, kept in git
 #   (refs/weevils/previous), and the one left is skipped; the next newer version installs as usual.
+# - Changes set aside, brought back: the person's own agent rebuilds them on the version installed, on a branch
+#   weevils-reapply/<date> (server/reapply.ts), and weevils-update --take <that branch> installs it like an update: the
+#   same installer, the same health check, and back to the version without them if weevils does not start there.
 # - What happened: ~/.local/share/weevils/update.json (flat, every value a string; server/updates.ts reads it for the
 #   app). Never one « for you » card per update (a weekly « What's new » says it, server/whats-new.ts): only a return
 #   to the version before, or a change set aside, is said there, calmly.
 #
-# Usage: weevils-update [--now | --previous]
+# Usage: weevils-update [--now | --previous | --take weevils-reapply/<name>]
 #   --now: also while a session works, and in ask mode (« Update now »)   --previous: go back to the version before
+#   --take: install a branch of the person's own changes rebuilt on the version installed (descending from it)
 set -euo pipefail
 
 # The whole script is one function, read before it runs: the installer replaces this file during the update.
@@ -35,10 +39,11 @@ _weevils_update() {
 
 conf=${WEEVILS_CONFIG:-$HOME/.config/weevils/env}
 cfgv() { sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*[\"']\{0,1\}\([^\"']*\).*/\1/p" "$conf" 2>/dev/null | tail -1; }
-now=0 act=update
+now=0 act=update take=''
 case "${1:-}" in
   --now) now=1 ;;
   --previous) act=previous now=1 ;;
+  --take) act=take now=1 take=${2:-} ;;
 esac
 mode=$(cfgv WEEVILS_UPDATE_MODE)
 case $mode in
@@ -59,7 +64,7 @@ log=$state/update.log
 say() { printf '%s %s\n' "$(date -u +%FT%TZ)" "$*" >>"$log"; [ "$now" = 0 ] || printf '  weevils · %s\n' "$*"; }
 
 # ---------------------------------------------------------------- what the app reads (update.json)
-KEYS="channel mode current_sha current_version current_head previous_sha previous_version previous_head ready_sha ready_version skip blocked kept_branch kept_title kept_at last_at last_outcome last_from last_to checked_at updated_at problem problem_since busy_since down_looks"
+KEYS="channel mode current_sha current_version current_head previous_sha previous_version previous_head ready_sha ready_version skip blocked kept_branch kept_title kept_at kept_base last_at last_outcome last_from last_to checked_at updated_at problem problem_since busy_since down_looks"
 sf=$state/update.json
 sget() { sed -n "s/^  \"$1\": \"\(.*\)\",\{0,1\}\$/\1/p" "$sf" 2>/dev/null | head -1 | sed 's/\\"/"/g; s/\\\\/\\/g'; }
 for k in $KEYS; do printf -v "S_$k" '%s' "$(sget "$k")"; done
@@ -90,17 +95,26 @@ cleanup=()
 trap 'rm -rf ${cleanup[@]+"${cleanup[@]}"}' EXIT
 # One run at a time: flock where there is one, else a lock folder (macOS has no flock; mkdir is atomic). A folder
 # left by a run that died (its process gone) is taken over.
+# --take is run by an agent waiting for its answer: it waits for a run going on (up to 15 minutes), never a silent exit.
+wait_lock=0
+[ "$act" != take ] || wait_lock=900
+busy_lock() { [ "$act" != take ] || say "another update run did not end within 15 minutes: $take not taken, try again later"; exit "$([ "$act" = take ] && echo 1 || echo 0)"; }
 if command -v flock >/dev/null; then
   exec 9>"$state/update.lock"
-  flock -n 9 || exit 0
+  if [ "$wait_lock" = 0 ]; then flock -n 9 || exit 0; else flock -w "$wait_lock" 9 || busy_lock; fi
 else
   lockd=$state/update.lock.d
-  if ! mkdir "$lockd" 2>/dev/null; then
+  waited=0
+  until mkdir "$lockd" 2>/dev/null; do
     held=$(cat "$lockd/pid" 2>/dev/null || true)
-    if [ -n "$held" ] && kill -0 "$held" 2>/dev/null; then exit 0; fi
+    if [ -n "$held" ] && kill -0 "$held" 2>/dev/null; then
+      [ "$waited" -lt "$wait_lock" ] || { [ "$wait_lock" = 0 ] && exit 0; busy_lock; }
+      sleep 5; waited=$((waited + 5)); continue
+    fi
     rm -rf "$lockd"
     mkdir "$lockd" 2>/dev/null || exit 0
-  fi
+    break
+  done
   echo $$ >"$lockd/pid"
   cleanup+=("$lockd")
 fi
@@ -215,6 +229,14 @@ health_ok() {
   second=$(alive_since "$since") || { say "health: weevilsd stopped answering after it started"; return 1; }
   [ "$first" = 0 ] || [ "$first" = "$second" ] || { say "health: weevilsd restarted by itself (crash)"; return 1; }
 }
+# The checkout as it is now, installed and checked: the installer, then weevilsd answering from a fresh process.
+install_checked() { local t; t=$(date +%s); install_ok && health_ok "$t"; }
+# Back on a version that ran here before (the checkout already reset to it): installed again, a slow start only noted.
+reinstall_before() { # <its name>
+  local t; t=$(date +%s)
+  if install_ok; then health_ok "$t" || say "$1 answers slowly after going back (see $run)"
+  else say "the version before did not install again either (see $run)"; fi
+}
 lang=$(sed -n 's/.*"lang" *: *"\(fr\|en\)".*"from" *: *"choice".*/\1/p' "$state/prefs.json" 2>/dev/null || true)
 lang=${lang:-$(cfgv WEEVILS_LANG)}
 post() {
@@ -235,7 +257,7 @@ if [ "$act" = previous ]; then
   if [ -n "$S_current_head" ] && [ "$cur" != "$S_current_head" ]; then
     b="weevils-kept/$(date +%Y-%m-%d-%H%M%S)"
     g branch -f "$b" "$cur"
-    S_kept_branch=$b S_kept_title=$(g log -1 --format=%s "$cur") S_kept_at=$(date +%s)
+    S_kept_branch=$b S_kept_title=$(g log -1 --format=%s "$cur") S_kept_at=$(date +%s) S_kept_base=$S_current_head
   fi
   say "going back: $(vname "$left_v" "$left") → $(vname "$S_previous_version" "$S_previous_sha")"
   t0=$(date +%s)
@@ -253,6 +275,42 @@ if [ "$act" = previous ]; then
   say "the version before did not start here: staying on $(vname "$left_v" "$left") (see $run)"
   g reset -q --hard "$cur"
   install_ok || say "and $(vname "$left_v" "$left") did not install again either (see $run)"
+  save
+  exit 1
+fi
+
+# ---------------------------------------------------------------- the person's changes, taken back (--take)
+# Only a branch weevils-reapply/<name> of this checkout, built on the version installed now (it descends from HEAD), on
+# a clean checkout: installed like an update, with the same health check. If weevils does not start with it, back to
+# the version without it, the branch parked where the app shows it (« Reapply my changes » tries again). Updates never
+# wait for it: a newer version installs as usual, these changes set aside again if they no longer fit.
+if [ "$act" = take ]; then
+  [[ $take =~ ^weevils-reapply/[A-Za-z0-9._-]{1,80}$ ]] || { say "only a weevils-reapply/<name> branch can be taken (got « $take »): nothing changed"; exit 1; }
+  tip=$(g rev-parse -q --verify "refs/heads/$take^{commit}" 2>/dev/null || true)
+  [ -n "$tip" ] || { say "no branch $take in $dir: nothing changed"; exit 1; }
+  [ -z "$(g status --porcelain --untracked-files=no)" ] || { say "changes not committed in $dir: $take not taken, nothing changed"; exit 1; }
+  cur=$(g rev-parse HEAD)
+  here=$(vname "$S_current_version" "${S_current_sha:-$cur}")
+  [ "$tip" != "$cur" ] || { say "$take holds nothing new: nothing to take"; exit 1; }
+  g merge-base --is-ancestor "$cur" "$tip" || { say "$take is not built on the version installed ($here): rebuild it on ${cur:0:7}, nothing changed"; exit 1; }
+  title=$(g log --reverse --format=%s "$cur..$tip" | head -1)
+  say "taking your own changes back ($take) on $here"
+  g merge -q --ff-only "$tip" || { say "$take does not fast-forward: nothing changed"; exit 1; }
+  if install_checked; then
+    S_current_head=$(g rev-parse HEAD)
+    S_kept_branch='' S_kept_title='' S_kept_at='' S_kept_base=''
+    outcome reapplied "${S_current_sha:-$cur}" "${S_current_sha:-$cur}"
+    S_updated_at=$(date +%s)
+    save
+    g branch -D "$take" >/dev/null 2>&1 || true
+    say "your own changes are back on $here"
+    exit 0
+  fi
+  say "$here does not start with your own changes ($take, see $run): back to it without them, the branch kept"
+  g reset -q --hard "$cur"
+  reinstall_before "$here"
+  S_kept_branch=$take S_kept_title=$title S_kept_at=$(date +%s) S_kept_base=$cur
+  outcome reapply-failed "${S_current_sha:-$cur}" "${S_current_sha:-$cur}"
   save
   exit 1
 fi
@@ -406,7 +464,7 @@ set_aside() {
   [ "$own" -gt 0 ] && [ -z "$aside" ] || return 0
   aside="weevils-kept/$(date +%Y-%m-%d-%H%M%S)"
   g branch -f "$aside" "$prev_head"
-  S_kept_branch=$aside S_kept_title=$(g log --reverse --format=%s "$base..$prev_head" | head -1) S_kept_at=$(date +%s)
+  S_kept_branch=$aside S_kept_title=$(g log --reverse --format=%s "$base..$prev_head" | head -1) S_kept_at=$(date +%s) S_kept_base=$base
 }
 t0=$(date +%s)
 if [ "$own" -gt 0 ]; then
@@ -448,8 +506,12 @@ if [ "$ok" = 1 ]; then
   rm -f "$state/update.failed"
   say "updated to $to_name"
   if [ -n "$aside" ]; then
-    if [ "$lang" = fr ]; then post "weevils est à jour ($to_name). Ton changement « $S_kept_title » ne tenait plus avec cette version : il est mis de côté, rien n'est perdu. Demande à weevboss de le remettre." # i18n-ignore
-    else post "weevils is up to date ($to_name). Your own change « $S_kept_title » didn't fit this version, so it's set aside for now, nothing lost. Ask weevboss to bring it back."; fi
+    # What comes next: the person's own agent brings it back by itself (server/reapply.ts), unless they turned that off.
+    if [ "$(cfgv WEEVILS_REAPPLY)" = 0 ]; then
+      if [ "$lang" = fr ]; then post "weevils est à jour ($to_name). Ton changement « $S_kept_title » ne tenait plus avec cette version : il est mis de côté, rien n'est perdu. Réglages → Version le remet en un tap." # i18n-ignore
+      else post "weevils is up to date ($to_name). Your own change « $S_kept_title » didn't fit this version, so it's set aside for now, nothing lost. Settings → Version brings it back in one tap."; fi
+    elif [ "$lang" = fr ]; then post "weevils est à jour ($to_name). Ton changement « $S_kept_title » ne tenait plus avec cette version : il est mis de côté, rien n'est perdu, et ton agent va le remettre dessus." # i18n-ignore
+    else post "weevils is up to date ($to_name). Your own change « $S_kept_title » didn't fit this version, so it's set aside for now, nothing lost: your agent will bring it back onto it."; fi
   fi
   # An install that had never chosen just got the new default: agents ask before acting. Said once, with the way back.
   if grep -q '^ask_permissions_new=yes$' "$run"; then
@@ -462,11 +524,9 @@ fi
 # ---------------------------------------------------------------- back to the version before, by itself
 say "$to_name did not start here (see $run): back to $from_name"
 g reset -q --hard "$prev_head"
-[ -z "$aside" ] || { g branch -D "$aside" >/dev/null 2>&1 || true; S_kept_branch='' S_kept_title='' S_kept_at=''; }
+[ -z "$aside" ] || { g branch -D "$aside" >/dev/null 2>&1 || true; S_kept_branch='' S_kept_title='' S_kept_at='' S_kept_base=''; }
 [ "$dirty_commit" = 0 ] || g reset -q --mixed HEAD~1
-t0=$(date +%s)
-if install_ok; then health_ok "$t0" || say "$from_name answers slowly after going back (see $run)"
-else say "the version before did not install again either (see $run)"; fi
+reinstall_before "$from_name"
 S_skip=$new S_ready_sha='' S_ready_version=''
 outcome rolled-back "$from_sha" "$new"
 trouble failed

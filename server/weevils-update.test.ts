@@ -599,3 +599,97 @@ describe.skipIf(!haveTools)('weevils-update: every stop says why, and weevilsd g
     expect(none.calls()).toBe('')
   })
 })
+
+// ---------------------------------------------------------------- the person's changes, brought back (merge protocol)
+// An update that parks the person's changes never waits for them; their agent rebuilds them on a branch
+// weevils-reapply/<date> (server/reapply.ts) and `--take` installs it like an update, or goes back without it.
+describe.skipIf(!haveTools)('weevils-update --take: the person\'s changes brought back, never in the way of an update', { timeout: 40_000 }, () => {
+  const take = (i: { home: string; get: string }, branch: string) => {
+    const r = spawnSync('bash', [UPDATE, '--take', branch], { env: { PATH: process.env.PATH, HOME: i.home, WEEVILS_UPDATE_URL: `file://${i.get}`, ...health, ...gitEnv }, encoding: 'utf8', timeout: 60_000 })
+    return { status: r.status, out: r.stdout }
+  }
+  /** c1 with a change of their own that c2 does not take (both change « v »), updated: the change set aside. */
+  const parked = () => {
+    const i = install('c1', 'c2')
+    fs.writeFileSync(path.join(i.dir, 'v'), 'mine')
+    git(i.dir, 'commit', '-q', '-am', 'my v')
+    update(i)
+    return i
+  }
+  /** What the agent pushes back: a branch built on the version installed, holding <file> = <text>. */
+  const rebuilt = (i: { dir: string; home: string }, name: string, file: string, text: string, from = 'HEAD') => {
+    const copy = fs.mkdtempSync(path.join(i.home, 'copy-'))
+    git(copy, 'clone', '-q', i.dir, '.')
+    git(copy, 'checkout', '-q', '-B', name, git(i.dir, 'rev-parse', from))
+    fs.writeFileSync(path.join(copy, file), text)
+    git(copy, 'add', file)
+    git(copy, 'commit', '-q', '-m', `my ${file}, again`)
+    git(copy, 'push', '-q', 'origin', name)
+    return git(copy, 'rev-parse', 'HEAD')
+  }
+
+  it('a set-aside records the version the changes sat on, so their commits can be found again', () => {
+    const i = parked()
+    const st = stateOf(i)
+    expect(st).toMatchObject({ last_outcome: 'set-aside', kept_base: commits.c1 })
+    expect(git(i.dir, 'log', '--format=%s', `${st.kept_base}..${st.kept_branch}`)).toBe('my v')
+  })
+  it('a branch rebuilt on the version installed: installed with the health check, the set-aside cleared', () => {
+    const i = parked()
+    // Rebuilt the way the agent is told: the look in a file of its own, out of the way of weevils' changes.
+    const tip = rebuilt(i, 'weevils-reapply/t1', 'mine.css', 'body{}')
+    const r = take(i, 'weevils-reapply/t1')
+    expect(r.status).toBe(0)
+    expect(r.out).toMatch(/your own changes are back/)
+    expect(head(i)).toBe(tip)
+    expect(git(i.dir, 'rev-parse', 'HEAD~1')).toBe(commits.c2)
+    expect(stateOf(i)).toMatchObject({ last_outcome: 'reapplied', kept_branch: '', current_sha: commits.c2, current_head: tip })
+    expect(git(i.dir, 'branch', '--list', 'weevils-reapply/*')).toBe('')
+    // The next version carries them as the person's own commit, like any other.
+    execFileSync('bash', [SIGN_MAIN, commits.c3, path.join(i.get, 'main.txt')], { env: { ...process.env, WEEVILS_RELEASE_KEY: key, WEEVILS_RELEASE_SIGNER: '' } })
+    update(i)
+    expect(head(i)).not.toBe(commits.c3)
+    expect(git(i.dir, 'log', '-1', '--format=%s')).toBe('my mine.css, again')
+    expect(git(i.dir, 'rev-parse', 'HEAD~1')).toBe(commits.c3)
+  })
+  it('a branch weevils does not start with: back to the version without it, the branch parked for another try', async () => {
+    const i = parked()
+    const d = await weevilsd('watch', i.dir)
+    onPortOf(i, d.port)
+    rebuilt(i, 'weevils-reapply/t2', 'broken', 'x')
+    const r = take(i, 'weevils-reapply/t2')
+    expect(r.status).toBe(1)
+    expect(r.out).toMatch(/does not start with your own changes/)
+    expect(head(i)).toBe(commits.c2)
+    expect(stateOf(i)).toMatchObject({ last_outcome: 'reapply-failed', kept_branch: 'weevils-reapply/t2', kept_base: commits.c2, kept_title: 'my broken, again' })
+    d.stop()
+  })
+  it('refused, nothing changed: a branch of another name, one not built on the version installed, a checkout with loose changes', () => {
+    const i = parked()
+    git(i.dir, 'branch', 'mine', commits.c1)
+    expect(take(i, 'mine').out).toMatch(/only a weevils-reapply\/<name> branch/)
+    expect(take(i, 'weevils-kept/x').out).toMatch(/only a weevils-reapply\/<name> branch/)
+    expect(take(i, 'weevils-reapply/none').out).toMatch(/no branch weevils-reapply\/none/)
+    rebuilt(i, 'weevils-reapply/old', 'v', 'mine on 1', commits.c1)
+    expect(take(i, 'weevils-reapply/old').out).toMatch(/is not built on the version installed/)
+    rebuilt(i, 'weevils-reapply/t3', 'v', '2 and mine')
+    fs.writeFileSync(path.join(i.dir, 'v'), 'loose')
+    expect(take(i, 'weevils-reapply/t3').out).toMatch(/changes not committed/)
+    git(i.dir, 'checkout', '-q', '--', 'v')
+    expect(head(i)).toBe(commits.c2)
+    expect(stateOf(i).last_outcome).toBe('set-aside')
+  })
+  it('parked changes never hold an update back: the next signed version (a security fix, say) goes in', () => {
+    const i = parked()
+    rebuilt(i, 'weevils-reapply/t4', 'v', '2 and mine')
+    // An agent still at it, its copy under weevils' data: not a worktree of the checkout, so not a copy being worked on.
+    fs.mkdirSync(path.join(i.home, '.local', 'share', 'weevils', 'reapply', 't5'), { recursive: true })
+    execFileSync('bash', [SIGN_MAIN, commits.c3, path.join(i.get, 'main.txt')], { env: { ...process.env, WEEVILS_RELEASE_KEY: key, WEEVILS_RELEASE_SIGNER: '' } })
+    expect(update(i)).toMatch(/updated to/)
+    expect(head(i)).toBe(commits.c3)
+    expect(stateOf(i)).toMatchObject({ current_sha: commits.c3, blocked: '' })
+    // The parked branch is still there, and the set-aside still shown until it comes back.
+    expect(git(i.dir, 'branch', '--list', 'weevils-reapply/t4')).toContain('weevils-reapply/t4')
+    expect(stateOf(i).kept_branch).toMatch(/^weevils-kept\//)
+  })
+})

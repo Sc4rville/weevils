@@ -18,6 +18,7 @@ import { rawEngineeringNotice } from '../../shared/feed-text.ts'
 import { closableFeedNotice, feedNoticeKey, noticeKey } from '../../shared/notices.ts'
 import { Notice, NoticeClose, useNotice } from './notice'
 import { cleanSubject, formatOf, postParts, streamOf, worthShowing, type ForYouFormat } from './foryou-format'
+import { olderStream, useForYouOlder } from './foryou-older'
 import { short } from './auto-model'
 import { shownEvidence } from '../../shared/evidence.ts'
 // « For you »: the stream next to weevboss, full screen. One single feed, no sections: every post is one colour block,
@@ -790,6 +791,10 @@ export function ForYouPage(_: { who?: string } = {}) {
   const toTop = (smooth: boolean) => body.current?.scrollTo?.({ top: 0, behavior: smooth && !reduced() ? 'smooth' : 'auto' })
   // One single stream: no filter, no section; only items that have a layout, at most STREAM_CAP of them.
   const shown = useMemo(() => streamOf(fy.items), [fy.items])
+  // Near its end, the posts kept as history come in below, as far back as they go (foryou-older.ts).
+  const older = useForYouOlder(body, fy.feed?.items)
+  const history = useMemo(() => olderStream(fy.items, older.items, shown), [fy.items, older.items, shown])
+  const stream = useMemo(() => (history.length ? [...shown, ...history] : shown), [shown, history])
   const [sheet, setSheet] = useState<ForYouItem | null>(null)
   const closeSheet = useCallback(() => setSheet(null), [])
 
@@ -833,11 +838,11 @@ export function ForYouPage(_: { who?: string } = {}) {
           )}
         </AnimatePresence>
         <SheetCtx.Provider value={setSheet}>
-          <Stream items={shown} />
+          <Stream items={stream} />
         </SheetCtx.Provider>
         {/* Before the stream's first answer: the weevil and « syncing… », never a blank page. */}
         {!fy.feed && !shown.length && <WeevilLoading />}
-        {fy.feed &&
+        {fy.feed && !older.more &&
           (shown.length ? (
             <div className="fy-end">
               <div className="in meta">

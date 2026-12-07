@@ -63,6 +63,8 @@ export const MAX_ITEMS = 400
 export const KEEP_MS = 14 * 24 * 3600_000
 /** What GET /api/foryou returns at most. */
 export const MAX_FEED = 60
+/** How many older posts one page of history brings (older()). */
+export const OLDER_POSTS = 20
 /** How many of the newest stored items a view reads at most (hidden ones included), so a view never costs the whole store. */
 export const VIEW_REACH = MAX_FEED * 3
 export const TEXT_MAX = 600
@@ -1990,6 +1992,26 @@ export class ForYou {
     }
   }
 
+  /** GET /api/foryou/older: the posts kept as history, older than `before` (the oldest the app has), newest first, a
+   *  page at a time as the person reaches the end of the stream. Nothing is read again or written. */
+  older(before: number, l?: unknown, limit = OLDER_POSTS): { items: ForYouItem[]; more: boolean } {
+    const snap = this.w.snapshot()
+    return withLang(l, () => {
+      const cur = lang()
+      const kept = (this.deps.extras ? this.s.items : this.s.items.filter((i) => !NOT_POSTS.has(i.kind)))
+        .filter((i) => !i.gone && i.at < before).sort((a, b) => b.at - a.at)
+      const out: { item: ForYouItem; lang?: Lang }[] = []
+      let k = 0
+      for (; k < kept.length && out.length < limit; k++) {
+        const item = this.view(kept[k], snap)
+        if (item && !technicalEvent(item.id, item.text)) out.push({ item, lang: kept[k].lang })
+      }
+      const names = snap.projects.map((p) => p.name)
+      const items = out.map((x) => this.localization.project(projectFeedWorkstream(humanFeedItem(x.item), snap), cur, x.lang, names, true))
+      return { items, more: k < kept.length }
+    })
+  }
+
   /** GET /api/foryou: the stream in the app's language, ordered and paced, and the factory line. */
   feed(now = this.now(), l?: unknown): ForYouFeed {
     this.lastWanted = now
@@ -2342,6 +2364,10 @@ export function foryouRoutes(fy: ForYou, json: Json, readBody: ReadBody): [strin
     ['GET', /^\/api\/foryou$/, async (_req, res, url) => {
       await fy.refreshSoftware()
       json(res, 200, fy.feed(undefined, langOf(url)))
+    }],
+    ['GET', /^\/api\/foryou\/older$/, (_req, res, url) => {
+      const before = Number(url.searchParams.get('before'))
+      json(res, 200, fy.older(Number.isFinite(before) && before > 0 ? before : Date.now(), langOf(url)))
     }],
     ['POST', /^\/api\/foryou\/seen$/, async (req, res) => {
       fy.seen((await readBody(req))?.ids)

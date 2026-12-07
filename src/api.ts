@@ -16,7 +16,7 @@ import M from './i18n/app'
 import type { FsListing, InfraDetail, SpendSummary, TokenRate, UsageInfo, UsageToday } from '../shared/infra.ts'
 import type { ProgressFix, Software, SoftwareList } from '../shared/softwares.ts'
 import type { ForYouFeed, ForYouOpen } from '../shared/foryou.ts'
-import type { AgentMode, AutoDetail, AutoRunDetail, ConversationDetail, ExplainReply, ExplainRequest, ConversationSummary, GithubRepo, MemoryItem, Optimizer, OptimizerTalkReply, SessionDetail, SleepState, Snapshot, SubagentDetail, Tool } from '../shared/api.ts'
+import type { AgentMode, AutoDetail, AutoRunDetail, ConversationDetail, ExplainReply, ExplainRequest, ConversationSummary, GithubRepo, MemoryItem, Optimizer, OptimizerTalkReply, Message, SessionDetail, SleepState, Snapshot, SubagentDetail, Tool } from '../shared/api.ts'
 import type { LedgerView } from '../shared/ledger.ts'
 import type { AgentKeyCreated, AgentKeysList } from '../shared/agent-keys.ts'
 import { forgetThreads } from './ui/thread-keep'
@@ -59,6 +59,8 @@ async function send<T>(url: string, body: unknown, target?: string): Promise<T> 
 const enc = encodeURIComponent
 /** The app's language, for what the server writes for this reader (the stream's texts, its refusals), as GET /api/tips does. */
 const inLang = () => `?lang=${getLang()}`
+/** A page of a thread older than what the app shows, and whether more is left (server/older.ts). */
+export interface OlderPage { messages: Message[]; more: boolean }
 
 export interface FileContent {
   revision?: string
@@ -117,6 +119,9 @@ export const api = {
   version: () => call<{ version: number }>('GET', '/api/version'),
   previewTarget: (input: { projectId: string; sessionId?: string; repo?: string }) => call<{ session: import('../shared/api').Session | null }>('GET', `/api/preview/target?${new URLSearchParams(Object.entries(input).filter((entry): entry is [string, string] => typeof entry[1] === 'string'))}`),
   session: (id: string) => call<SessionDetail>('GET', `/api/sessions/${enc(id)}`),
+  /** The page of a thread before its oldest message shown (server/older.ts): a session's, or weevboss's (id null). */
+  older: (id: string | null, before: Message) =>
+    call<OlderPage>('GET', `${id === null ? '/api/main' : `/api/sessions/${enc(id)}`}/older?before=${enc(before.id)}&at=${before.at}`),
   /** Détail d'un sous-agent, d'une étape de workflow ou d'une commande d'arrière-plan (ses derniers pas). */
   subagent: (id: string, subId: string) => call<SubagentDetail>('GET', `/api/sessions/${enc(id)}/subagents/${enc(subId)}`),
   archive: (id: string, archived: boolean) => call<{ ok: true }>('POST', `/api/sessions/${enc(id)}/archive`, { archived }),
@@ -203,6 +208,8 @@ export const api = {
   revokeAgentKey: (id: string) => call<{ revoked: true }>('DELETE', `/api/agent-keys/${enc(id)}`),
   /** « Pour toi » (shared/foryou.ts) : le flux, puis ce qu'on y fait. */
   foryou: () => call<ForYouFeed>('GET', `/api/foryou${inLang()}`),
+  /** Posts kept as history, older than `before` (ms), a page at a time. */
+  foryouOlder: (before: number) => call<{ items: import('../shared/foryou').ForYouItem[]; more: boolean }>('GET', `/api/foryou/older?before=${before}${inLang().replace('?', '&')}`),
   foryouSeen: (ids: string[]) => call<{ ok: true }>('POST', '/api/foryou/seen', { ids }),
   foryouDismiss: (id: string, eventId?: string) => call<{ ok: true }>('POST', `/api/foryou/${enc(id)}/dismiss`, { eventId }),
   foryouAct: (id: string, action: string, card?: string, eventId?: string) => send<{ ok: true; open?: ForYouOpen; intentId?: string; existing?: boolean }>(`/api/foryou/${enc(id)}/act${inLang()}`, { action, card, eventId }),

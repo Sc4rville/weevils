@@ -100,12 +100,13 @@ import { ASK_MAX, asksUser, cleanAsk, clip, type Ask } from '../shared/asks.ts'
 import { needsLine, openQuestion, realQuestion } from '../shared/run-line.ts'
 import { createRepo, describeRepos, listRepos, loadBlurbs, remoteFile, remoteFiles } from './github.ts'
 import { judgeAsk } from './asks-judge.ts'
-import { TranscriptStore, weaveStops, borrowedTitle, digestOf, brief, hasBrief, lastMessageOf, placeTitle, realTitle, titleOf } from './transcripts.ts'
+import { TranscriptStore, emptyTranscript, readMore, weaveStops, borrowedTitle, digestOf, brief, hasBrief, lastMessageOf, placeTitle, realTitle, titleOf } from './transcripts.ts'
 import { emptyBg, subagentSteps } from './background.ts'
 import { failedLine } from '../shared/failed-line.ts'
 import { askedSince, llmTitles, needsTitle, shortNow, stableTitle, TITLE_RULE, TitleRetry, weakTitle, withoutPlace } from './titles.ts'
 import type { Titled } from './titles.ts'
 import type { Transcript } from './transcripts.ts'
+import { OLDER_SAID, pageBefore, type Before } from './older.ts'
 import { answersInTranscript, eventsAnswer, replyRef, withReplyTo, type Answered } from './reply-to.ts'
 import type { Ask as LedgerAsk } from '../shared/ledger.ts'
 import { ExplicitReactions, isEmoji, isStateReaction, withBossReactions, withSessionReactions } from './reactions.ts'
@@ -2245,6 +2246,30 @@ export class Weevils {
     return { session, messages: this.sideNotes.attach(session.id, weaveStops(withSessionReactions(this.says.attach(t?.messages ?? []), { status: session?.status, explicit: this.reactions }), t?.stops)) }
   }
 
+  /** GET /api/sessions/:id/older: the page of a conversation's thread before the app's oldest message, read on the
+   *  machine that has it (an older weevils there answers nothing more). Its messages as detail() shows them, without the
+   *  live marks of its last message. */
+  async olderAny(id: string, before: Before): Promise<{ messages: Message[]; more: boolean } | undefined> {
+    const real = this.resolveId(id)
+    // Its file on this machine (a row of this machine, or a transcript the scans read here): read here.
+    const session = this.snapshot().sessions.find((s) => s.id === real && s.machineId === MACHINE.id) ?? (this.store.get(real) ? { id: real } : undefined)
+    if (session) {
+      const page = this.store.older(real, before)
+      if (!page) return undefined
+      const t = this.store.get(real)
+      const from = page.messages[0]?.at ?? 0
+      const to = before.at ?? page.messages.at(-1)?.at ?? 0
+      const inPage = (at: number) => at >= from && at <= to
+      const messages = this.sideNotes.attach(session.id, weaveStops(withSessionReactions(this.says.attach(page.messages, false), { status: undefined, explicit: this.reactions }), t?.stops?.filter(inPage)))
+      return { messages: messages.filter((m) => !m.aside || inPage(m.at)), more: page.more }
+    }
+    const r = this.remoteFor(real)
+    if (!r) return { messages: [], more: false }
+    const q = new URLSearchParams({ ...(before.id ? { before: before.id } : {}), ...(before.at ? { at: String(before.at) } : {}) })
+    return r.call<{ messages: Message[]; more: boolean }>('GET', `/api/sessions/${encodeURIComponent(real)}/older?${q}`)
+      .then((p) => (Array.isArray(p?.messages) ? { messages: p.messages, more: !!p.more } : { messages: [], more: false }), () => ({ messages: [], more: false }))
+  }
+
   /** Détail d'un sous-agent, d'une étape de workflow ou d'une commande d'arrière-plan : ses derniers pas (lus par la fin). */
   async subagentAny(id: string, subId: string): Promise<SubagentDetail | undefined> {
     const local = this.subagent(id, subId)
@@ -3271,30 +3296,111 @@ export class Weevils {
     // que du contexte (la reprise d'un message resté sans réponse) ne s'affiche pas.
     // Incoming agent coordination belongs to the recipient transcript, not the user-facing boss chat.
     // Each reply knows the message it answers (server/reply-to.ts): its turn's own message, or what its follow-up is about.
+    const { all, shownOf, asks } = this.bossAll(boss?.since)
+    const msgs = this.bossLook(all.slice(-40), shownOf, asks)
+    if (!msgs.length && ORCHESTRATOR) {
+      return [{ id: 'hello', role: 'assistant', text: tr(M).hello, at: Date.now() }]
+    }
+    this.mainUsers = msgs.filter((m) => m.role === 'user')
+    return msgs
+  }
+
+  /** GET /api/main/older: the page of weevboss's thread before the app's oldest message (src/ui/older-messages.ts), back
+   *  past the conversations still followed when it has to (bossArchive). Only what the person sees: what weevboss reads
+   *  is not touched. */
+  mainOlder(before: Before): { messages: Message[]; more: boolean } {
+    const boss = this.codexBoss()
+    const { all, shownOf, asks } = this.bossAll(boss?.since)
+    let page = pageBefore(all, before, OLDER_SAID)
+    if (this.bossTurns && (page.messages.filter((m) => m.role !== 'event').length < OLDER_SAID || !page.more)) {
+      const end = before.id ? all.find((m) => m.id === before.id)?.at ?? before.at : before.at
+      const older = this.bossArchive(all, end ?? Date.now(), OLDER_SAID)
+      if (older.length) {
+        const ids = new Set(all.map((m) => m.id))
+        const merged = [...older.filter((m) => !ids.has(m.id)), ...all].sort((a, b) => a.at - b.at)
+        for (const m of older) if (!shownOf.has(m.id)) shownOf.set(m.id, { turn: '', list: [m] })
+        page = pageBefore(merged, before, OLDER_SAID)
+        page = { ...page, more: page.more || this.archiveLeft > 0 }
+      }
+    }
+    return { messages: this.bossLook(page.messages, shownOf, asks), more: page.more }
+  }
+
+  /** weevboss's whole thread as followed now (the conversations of the last days), oldest first, before its look. */
+  private bossAll(codexSince?: number) {
     const asks = this.ledger?.asks('all') ?? []
     const shownOf = new Map<string, { turn: string; list: Message[] }>()
     const own = this.bossTranscripts().flatMap((t) => {
-      const list = this.bossShown(t, boss?.since).map((m) => (m.role === 'assistant' ? { ...m, engine: t.tool } : m))
+      const list = this.bossShown(t, codexSince).map((m) => (m.role === 'assistant' ? { ...m, engine: t.tool } : m))
       const turn = { turn: t.id, list }
       for (const m of list) shownOf.set(m.id, turn)
       return list
     })
-    const msgs = weaveStops([...own, ...devilMessages(), ...(this.setup?.messages() ?? [])].sort((a, b) => a.at - b.at), this.bossTurns?.stops)
-      .slice(-40)
+    const all = weaveStops([...own, ...devilMessages(), ...(this.setup?.messages() ?? [])].sort((a, b) => a.at - b.at), this.bossTurns?.stops)
+    return { all, shownOf, asks }
+  }
+
+  /** weevboss's turns no longer followed (written before the recent window), read from their files as the person scrolls
+   *  back: newest first, kept once read. */
+  private bossFiles = { listed: 0, files: [] as { file: string; mtime: number }[], read: new Map<string, Message[]>() }
+  /** Files of weevboss's turns not read yet, older than the last one read. */
+  private archiveLeft = 0
+  /** At least `said` of weevboss's messages older than `end`, read from the files of its turns the scans no longer
+   *  follow, with everything read before (empty when there are none). */
+  private bossArchive(all: readonly Message[], end: number, said: number): Message[] {
+    const dir = this.bossTurns!.transcripts
+    const a = this.bossFiles
+    if (Date.now() - a.listed > 60_000) {
+      const followed = new Set(this.store.all().map((t) => t.file))
+      try {
+        a.files = fs.readdirSync(dir).filter((f) => f.endsWith('.jsonl')).map((f) => path.join(dir, f)).filter((f) => !followed.has(f))
+          .flatMap((file) => { try { return [{ file, mtime: fs.statSync(file).mtimeMs }] } catch { return [] } })
+          .sort((x, y) => y.mtime - x.mtime)
+      } catch {
+        a.files = []
+      }
+      a.listed = Date.now()
+    }
+    const ids = new Set(all.map((m) => m.id))
+    const out: Message[] = []
+    let i = 0
+    for (; i < a.files.length; i++) {
+      const f = a.files[i]
+      // A file is written after its messages: once enough messages are newer than the next file, the page is whole.
+      if (out.filter((m) => m.at < end && m.at > f.mtime).length >= said) break
+      let list = a.read.get(f.file)
+      if (!list) {
+        const t = emptyTranscript(f.file, 'claude')
+        t.maxMessages = Number.POSITIVE_INFINITY
+        t.liveIds = true
+        try {
+          readMore(t, fs.statSync(f.file).size)
+        } catch {
+          continue
+        }
+        list = this.bossShown(t).map((m) => (m.role === 'assistant' ? { ...m, engine: 'claude' as const } : m))
+        a.read.set(f.file, list)
+      }
+      for (const m of list) if (!ids.has(m.id)) out.push(m)
+    }
+    this.archiveLeft = a.files.length - i
+    return out.sort((x, y) => x.at - y.at)
+  }
+
+  /** weevboss's messages as its thread shows them: its chips in place, what each reply answers, the reactions. */
+  private bossLook(window: Message[], shownOf: Map<string, { turn: string; list: Message[] }>, asks: LedgerAsk[]): Message[] {
+    const msgs = window
       .map((m) => {
         if (m.role !== 'assistant' || m.devil) return m
         // Les puces restent à leur place dans la phrase : l'app en fait un bouton (« … via [bouton]. »), pas un trou.
         const { text, chips } = chipsInPlace(m.text)
         return chips.length ? { ...m, text, chips } : m
       })
-    if (!msgs.length && ORCHESTRATOR) {
-      return [{ id: 'hello', role: 'assistant', text: tr(M).hello, at: Date.now() }]
-    }
-    this.mainUsers = msgs.filter((m) => m.role === 'user')
+    if (!msgs.length) return msgs
     // Only the turns the thread shows are read for their links (a few, never the thousands kept).
     const answers = new Map<string, Answered>()
     const claims = new Map((this.wakeups?.claims ?? []).map((c) => [c.id, c.events]))
-    for (const t of new Set(msgs.map((m) => shownOf.get(m.id)).filter((x) => !!x))) {
+    for (const t of new Set(msgs.map((m) => shownOf.get(m.id)).filter((x): x is { turn: string; list: Message[] } => !!x && !!x.turn))) {
       const events = claims.get(t.turn)
       for (const [k, v] of answersInTranscript(t.list, events ? eventsAnswer(events, asks) : undefined)) answers.set(k, v)
     }

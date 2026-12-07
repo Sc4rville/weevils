@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { DATA_DIR } from './config.ts'
 import os from 'node:os'
 import path from 'node:path'
-import { channelFrom, installReport, modeFrom, request, stuckNotice, stuckOf, updateInfo, versionBrief, watchUpdater } from './updates.ts'
+import { channelFrom, installReport, isUpdateOp, modeFrom, request, stuckNotice, stuckOf, updateInfo, updateOp, versionBrief, watchUpdater } from './updates.ts'
 
 const A = 'a'.repeat(40), B = 'b'.repeat(40), C = 'c'.repeat(40)
 const info = (state: Record<string, string>, env: NodeJS.ProcessEnv = {}, now = 0) => updateInfo({ state: () => state, env, dir: '/nonexistent', now: () => now, installed: false, upSince: 0 })
@@ -119,5 +119,39 @@ describe('updates: an install that stops getting new versions says so', () => {
     expect(stuckNotice({ info: stuck, file })).toBeNull()
     expect(stuckNotice({ info: { ...stuck, stuck: { why: 'no-check', since: T } }, file })).not.toBeNull()
     expect(stuckNotice({ info: info({ current_sha: B }), file })).toBeNull()
+  })
+  it('held back by the person\'s own changes: after a day, one post saying so, with « update and keep » and « update without them »', () => {
+    const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'wv-stuck-')), 'update-stuck.json')
+    const state = { current_sha: B, checked_at: sec(T), problem: 'own-changes', problem_since: sec(T - 2 * H) }
+    // Not yet a day: nothing in For you.
+    const early = updateInfo({ state: () => state, env: {}, dir: '/nonexistent', now: () => T, installed: true, upSince: 0 })
+    expect(early.stuck).toBeUndefined()
+    expect(stuckNotice({ info: early, file })).toBeNull()
+    const late = updateInfo({ state: () => ({ ...state, checked_at: sec(T + D) }), env: {}, dir: '/nonexistent', now: () => T + D, installed: true, upSince: 0 })
+    expect(late.stuck).toMatchObject({ why: 'own-changes' })
+    const card = stuckNotice({ info: late, file })!
+    expect(card).toMatchObject({ kind: 'boss', who: 'weevils', tone: 'neutral', title: 'Updates are paused because of your changes', open: { page: 'version' } })
+    expect(card.text).toMatch(/Nothing is lost/)
+    expect(card.actions).toEqual([
+      expect.objectContaining({ label: 'Update and keep my changes', op: 'update:keep' }),
+      expect.objectContaining({ label: 'Update without my changes', op: 'update:drop' }),
+    ])
+    // Once per episode.
+    expect(stuckNotice({ info: late, file })).toBeNull()
+  })
+  it('its taps leave the same request as Settings (keep, drop), refused on a copy being worked on', () => {
+    const calls: string[] = []
+    const kick = { service: () => { calls.push('service'); return true }, detached: () => { calls.push('detached') } }
+    expect(isUpdateOp('update:keep') && isUpdateOp('update:drop') && !isUpdateOp('stop:s1')).toBe(true)
+    updateOp('update:drop', kick, info({ current_sha: B }))
+    expect(fs.readFileSync(`${DATA_DIR}/update.request`, 'utf8')).toBe('drop\n')
+    expect(updateInfo({ state: () => ({ current_sha: B }), env: {}, dir: '/nonexistent' }).request).toBe('now')
+    updateOp('update:keep', kick, info({ current_sha: B }))
+    expect(fs.readFileSync(`${DATA_DIR}/update.request`, 'utf8')).toBe('keep\n')
+    expect(calls).toEqual(['service', 'service'])
+    fs.rmSync(`${DATA_DIR}/update.request`)
+    expect(() => updateOp('update:keep', kick, info({ current_sha: B, blocked: 'worktree' }))).toThrow(/Settings → Version/)
+    expect(() => updateOp('update:other', kick, info({ current_sha: B }))).toThrow()
+    expect(calls).toHaveLength(2)
   })
 })

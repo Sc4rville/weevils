@@ -159,11 +159,27 @@ describe('Settings → Version: stuck, said calmly, fixed in one tap', () => {
     await click(button('Try again now'))
     expect(db.calls).toEqual(['now'])
   })
-  it('their own changes in the way: weevboss sets them aside, nothing lost', async () => {
+  it('their own changes in the way: update and keep them, or update without them, one tap each', async () => {
     db.info = { ...base, stuck: { why: 'own-changes', since: Date.UTC(2026, 11, 1) } }
     render()
     await flush()
+    expect(text()).toContain('updates are paused because of them')
+    expect(text()).not.toContain('Ask weevboss')
+    await click(button('Update and keep my changes'))
+    expect(db.calls).toEqual(['keep'])
+  })
+  it('« Update without my changes » asks the updater to set them aside, then update', async () => {
+    db.info = { ...base, stuck: { why: 'own-changes', since: Date.UTC(2026, 11, 1) } }
+    render()
+    await flush()
+    await click(button('Update without my changes'))
+    expect(db.calls).toEqual(['drop'])
+  })
+  it('weevils lost its own folder: weevboss is asked', async () => {
+    db.info = { ...base, stuck: { why: 'nodir', since: Date.UTC(2026, 11, 1) } }
+    render()
+    await flush()
     await click(button('Ask weevboss'))
-    expect(db.calls[0]).toMatch(/^send __main weevils isn’t updating here \(reason: own-changes\)/)
+    expect(db.calls[0]).toMatch(/^send __main weevils isn’t updating here \(reason: nodir\)/)
   })
 })

@@ -84,7 +84,7 @@ import type { ForYouItem } from '../shared/foryou.ts'
 import { outcomeWriter } from './talk-outcomes.ts'
 import TK from './i18n/talks.ts'
 import { Setup, installPlan, personalHere, shellEnv, which, writeConfig } from './setup.ts'
-import { health as updateHealth, installReport, readState as updateState, request as requestUpdate, setMode as setUpdateMode, STARTED_AT as UPDATES_SINCE, stuckNotice, updateInfo, updaterPath, watchUpdater } from './updates.ts'
+import { health as updateHealth, installReport, readState as updateState, request as requestUpdate, setMode as setUpdateMode, STARTED_AT as UPDATES_SINCE, stuckNotice, updateInfo, updateOp, updaterPath, watchUpdater, isUpdateOp, type UpdateAsk } from './updates.ts'
 import { autoReapply, memoFile as reapplyMemoFile, readMemo as readReapplyMemo, reapplyOf, startReapply, type ReapplyDeps } from './reapply.ts'
 import { versionLabel } from '../shared/updates.ts'
 import { whatsNew } from './whats-new.ts'
@@ -534,7 +534,8 @@ const foryou: ForYou | null = ORCHESTRATOR
       voiceOf: (who) => voices.of(who),
       liveThemes: liveThemesReader([DIST_DIR, NEXT_DIST_DIR]),
       addedThemes: addedThemesIn,
-      op: (op) => cost.op(op),
+      // The cost optimiser's taps, and the own-changes notice's « update and keep / drop them » (server/updates.ts).
+      op: async (op) => { if (isUpdateOp(op)) { updateOp(op); w.bump() } else await cost.op(op) },
       // Each session result card's title, from its whole closing message (subscription haiku, ~2 s).
       title: (prompt) => (claudeAvailable() ? haiku(prompt, 45_000) : Promise.resolve('')),
       // The user's own words: context for the stream, never handed back as weevils' idea.
@@ -1262,10 +1263,10 @@ const routes: [string, RegExp, Handler][] = [
     w.bump()
     json(res, 200, { ...versionInfo(), on: mode !== 'off' })
   }],
-  ['POST', /^\/api\/updates\/(now|previous)$/, (req, res, _url, m) => {
+  ['POST', /^\/api\/updates\/(now|previous|keep|drop)$/, (req, res, _url, m) => {
     // A person's tap from a signed-in device, never an agent's process or a capture token.
     if (!hasRealDevice(req) || jailedPeer(req.socket)) return json(res, 403, { error: tr(M).bossUserOnly })
-    const r = requestUpdate(m[1] as 'now' | 'previous')
+    const r = requestUpdate(m[1] as UpdateAsk)
     w.bump()
     json(res, r.ok ? 202 : 409, r.ok ? versionInfo() : r)
   }],

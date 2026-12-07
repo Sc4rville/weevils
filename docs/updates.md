@@ -89,6 +89,16 @@ promotion.
   « Reapply my changes », which starts the same agent by hand. `WEEVILS_REAPPLY=0` turns the automatic try off; it
   never runs while updates are off. A working copy (other worktrees, another branch) is never moved, and Settings says
   why its updates wait: never silently.
+- **Changes git cannot even commit** (a lock left by a git that died, a conflict half-way) are the one case where the
+  person's own changes hold updates back: the update stops (`own-changes`) and touches nothing. A day later, one post in
+  « for you » says updates are paused because of their changes, with two taps (the owner's choice, 2026-12-07), the
+  same two in Settings → Version: « Update and keep my changes » (`weevils-update --keep`: a lock older than ten
+  minutes goes, their files are taken as they are beside git's index, then carried like any other change, set aside
+  and brought back by their agent if they no longer fit) and « Update without my changes » (`--drop`: everything of
+  theirs kept on a branch `weevils-kept/<date>`, never deleted and never brought back by itself, and the new version
+  goes in clean). A fresh lock (git at work right now) stops either tap with nothing changed, said in « for you ». If
+  the new version does not start, the version before comes back with their changes in place. Only the person's own
+  tap acts, never an agent's.
 - **Health check**: after the installer, weevilsd must answer on its port with the new version within two minutes
   and still be the same process 30 seconds later. If it does not, the update tries once more without the person's own
   changes (set aside as above); if that does not start either, it goes back to the version before by itself, and that
@@ -115,8 +125,9 @@ An install a week behind with nobody knowing (2026-12-07) is the failure this se
   should run, is restarted by the updater (one the person stopped stays stopped).
 - **Stuck is said once, calmly.** A reason that lasts (a day; three for versions that do not start, two for agents
   always working, six hours without any check) shows in Settings → Version with one button that fixes most causes
-  (« Update now », which runs the check itself and does not wait for a quiet moment; agents keep running), or « Ask
-  weevboss » for the person's own changes; and one line in « for you » per episode, never red, that opens it.
+  (« Update now », which runs the check itself and does not wait for a quiet moment; agents keep running), the two
+  choices above for the person's own changes, or « Ask weevboss » when weevils lost its own folder; and one line in
+  « for you » per episode, never red, that opens it (with the two choices on it, for the person's own changes).
 - **The line repairs.** Running the setup page's install line again on a snapshot install brings today's version,
   whatever stopped it, the person's changes kept on a branch: the way out for an install whose updater is too old to
   fix itself.

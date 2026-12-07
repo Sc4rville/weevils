@@ -701,3 +701,100 @@ describe.skipIf(!haveTools)('weevils-update --take: the person\'s changes brough
     expect(stateOf(i).kept_branch).toMatch(/^weevils-kept\//)
   })
 })
+
+// ---------------------------------------------------------------- the owner's choice (2026-12-07): paused by the person's own
+// changes, a day later For you offers « update and keep them » or « update and drop them » (server/updates.ts stuckNotice).
+describe.skipIf(!haveTools)('weevils-update: paused by the person\'s own changes, then their choice (--keep, --drop)', { timeout: 40_000 }, () => {
+  const choose = (i: { home: string; get: string }, arg: '--keep' | '--drop') => {
+    const r = spawnSync('bash', [UPDATE, arg], { env: { PATH: process.env.PATH, HOME: i.home, WEEVILS_UPDATE_URL: `file://${i.get}`, ...health, ...gitEnv }, encoding: 'utf8', timeout: 60_000 })
+    return { status: r.status, out: r.stdout }
+  }
+  /** c1 with a change of the person's own, not committed, and a git left half-way (a stale lock, an hour old): the
+   *  update cannot commit their change, so it waits (problem own-changes). */
+  const paused = (file = path.join('server', 'install.sh'), text = '#!/bin/sh\n# my tweak\n') => {
+    const i = install('c1', 'c2')
+    fs.writeFileSync(path.join(i.dir, file), text)
+    const lock = path.join(i.dir, '.git', 'index.lock')
+    fs.writeFileSync(lock, '')
+    const old = new Date(Date.now() - 3_600_000)
+    fs.utimesSync(lock, old, old)
+    update(i)
+    return { ...i, lock }
+  }
+  const kept = (i: { dir: string }) => git(i.dir, 'branch', '--list', '--format=%(refname:short)', 'weevils-kept/*')
+
+  it('a change that cannot be committed: nothing moves, the change stays, and the stop is named own-changes', () => {
+    const i = paused()
+    expect(head(i)).toBe(commits.c1)
+    expect(fs.readFileSync(path.join(i.dir, 'server', 'install.sh'), 'utf8')).toContain('my tweak')
+    expect(stateOf(i)).toMatchObject({ problem: 'own-changes' })
+    expect(Number(stateOf(i).problem_since)).toBeGreaterThan(0)
+  })
+  it('« Update and keep them »: the new version goes in, the change given back as it was', () => {
+    const i = paused()
+    const r = choose(i, '--keep')
+    expect(r.status).toBe(0)
+    expect(head(i)).toBe(commits.c2)
+    expect(git(i.dir, 'status', '--porcelain', '--untracked-files=no')).toBe('M server/install.sh')
+    expect(fs.readFileSync(path.join(i.dir, 'server', 'install.sh'), 'utf8')).toContain('my tweak')
+    expect(stateOf(i)).toMatchObject({ problem: '', last_outcome: 'updated', current_sha: commits.c2, kept_branch: '' })
+    expect(fs.existsSync(i.lock)).toBe(false)
+  })
+  it('« Update and keep them » with a change that no longer fits: set aside like any other (their agent brings it back)', () => {
+    const i = paused('v', 'mine')
+    expect(choose(i, '--keep').status).toBe(0)
+    expect(head(i)).toBe(commits.c2)
+    const st = stateOf(i)
+    expect(st).toMatchObject({ problem: '', last_outcome: 'set-aside' })
+    expect(git(i.dir, 'show', `${st.kept_branch}:v`)).toBe('mine')
+  })
+  it('« Update and drop them »: the new version goes in clean, the changes kept on a weevils-kept branch, never brought back by themselves', () => {
+    const i = paused()
+    // A commit of their own too: dropped with the rest, kept with the rest.
+    fs.rmSync(i.lock)
+    fs.writeFileSync(path.join(i.dir, 'mine.css'), 'body{}')
+    git(i.dir, 'add', 'mine.css')
+    git(i.dir, 'commit', '-q', '-m', 'my colours')
+    fs.writeFileSync(i.lock, '')
+    const old = new Date(Date.now() - 3_600_000)
+    fs.utimesSync(i.lock, old, old)
+    const r = choose(i, '--drop')
+    expect(r.status).toBe(0)
+    expect(head(i)).toBe(commits.c2)
+    expect(git(i.dir, 'status', '--porcelain', '--untracked-files=no')).toBe('')
+    const b = kept(i)
+    expect(b).toMatch(/^weevils-kept\/\d{4}-\d\d-\d\d-\d{6}$/)
+    expect(git(i.dir, 'show', `${b}:server/install.sh`)).toContain('my tweak')
+    expect(git(i.dir, 'show', `${b}:mine.css`)).toBe('body{}')
+    // Not a set-aside: the person chose to go without them, so their agent does not bring them back.
+    expect(stateOf(i)).toMatchObject({ problem: '', last_outcome: 'updated', current_sha: commits.c2, kept_branch: '' })
+  })
+  it('the tap from the app (a request file) takes the same way', () => {
+    const i = paused()
+    fs.writeFileSync(path.join(i.home, '.local', 'share', 'weevils', 'update.request'), 'drop\n')
+    update(i, process.env.PATH, '')
+    expect(head(i)).toBe(commits.c2)
+    expect(kept(i)).toMatch(/^weevils-kept\//)
+    expect(fs.existsSync(path.join(i.home, '.local', 'share', 'weevils', 'update.request'))).toBe(false)
+  })
+  it('git busy right now (a fresh lock): nothing touched, the choice can be made again', () => {
+    const i = paused()
+    fs.utimesSync(i.lock, new Date(), new Date())
+    const r = choose(i, '--keep')
+    expect(r.status).toBe(1)
+    expect(head(i)).toBe(commits.c1)
+    expect(fs.existsSync(i.lock)).toBe(true)
+    expect(fs.readFileSync(path.join(i.dir, 'server', 'install.sh'), 'utf8')).toContain('my tweak')
+    expect(stateOf(i).problem).toBe('own-changes')
+  })
+  it('« drop » and a version that does not start: back as before, the changes in place, the branch still there', () => {
+    const i = paused()
+    fs.writeFileSync(path.join(i.dir, 'broken-install'), '')
+    choose(i, '--drop')
+    expect(head(i)).toBe(commits.c1)
+    expect(git(i.dir, 'status', '--porcelain', '--untracked-files=no')).toBe('M server/install.sh')
+    expect(fs.readFileSync(path.join(i.dir, 'server', 'install.sh'), 'utf8')).toContain('my tweak')
+    expect(kept(i)).toMatch(/^weevils-kept\//)
+    expect(stateOf(i)).toMatchObject({ last_outcome: 'rolled-back' })
+  })
+})

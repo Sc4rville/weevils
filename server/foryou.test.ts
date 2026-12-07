@@ -673,6 +673,19 @@ describe('posts', () => {
     await expect(fy.act(item.id, 'a1')).rejects.toThrow(M.en.notFound)
   })
 
+  it('« Update and keep / drop my changes » (updates held back by their own changes): only the person’s own tap acts', async () => {
+    const op = vi.fn(async () => undefined)
+    const fy = make({ op })
+    const item = fy.add({ id: 'update-stuck:own-changes:1', kind: 'boss', who: 'weevils', title: 'Updates are paused because of your changes', text: 'Since 1 December…', open: { page: 'version' }, actions: [{ label: 'Update and keep my changes', brief: 'keep', op: 'update:keep' }, { label: 'Update without my changes', brief: 'drop', op: 'update:drop' }] })!
+    expect(JSON.stringify(item.actions)).not.toContain('update:')
+    await expect(fy.act(item.id, 'a2')).rejects.toThrow(M.en.noAction)
+    expect(op).not.toHaveBeenCalled()
+    await fy.act(item.id, 'a2', undefined, undefined, 'user')
+    expect(op).toHaveBeenCalledWith('update:drop')
+    expect(host.sendMain).not.toHaveBeenCalled()
+    await expect(fy.act(item.id, 'a1', undefined, undefined, 'user')).rejects.toThrow(M.en.notFound)
+  })
+
   it('« Land it » under an automation’s work: the person’s own tap hands the run’s session to them with the brief; any other caller is refused', async () => {
     const op = vi.fn(async () => undefined)
     const fy = make({ op })

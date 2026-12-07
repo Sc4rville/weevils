@@ -56,7 +56,7 @@ export function VersionPage() {
     return () => clearInterval(tm)
   }, [info?.request, load])
 
-  const act = async (what: 'now' | 'previous') => {
+  const act = async (what: 'now' | 'previous' | 'keep' | 'drop') => {
     setBusy(true)
     try {
       setInfo(await api.updateRequest(what))
@@ -79,9 +79,11 @@ export function VersionPage() {
     try { setInfo(await api.reapply()) } catch { setErr(true) } finally { setReapplying(false) }
   }
   // Stuck: most causes are fixed by trying now (it skips the wait for a quiet moment and runs the check itself, even
-  // when its timer stopped); the two that need a hand go to weevboss.
+  // when its timer stopped); the person's own changes in the way, their choice: update and keep them, or update without
+  // them (kept on a branch, never deleted), the same two taps as in For you; a lost folder goes to weevboss.
   const stuck = info?.stuck
-  const stuckByHand = stuck?.why === 'own-changes' || stuck?.why === 'nodir'
+  const stuckByHand = stuck?.why === 'nodir'
+  const stuckOwn = stuck?.why === 'own-changes'
   const askStuck = async () => {
     if (!stuck) return
     try { await api.send('__main', t.stuckBrief(stuck.why)); setAsked(true) } catch { setErr(true) }
@@ -113,7 +115,18 @@ export function VersionPage() {
                   <div className="ak-card-title">{t.stuckTitle(new Date(stuck.since).toLocaleDateString(intlLocale(), { day: 'numeric', month: 'long' }))}</div>
                   <p className="ak-card-text">{t.stuckWhy(stuck.why)}</p>
                   <div className="ak-actions">
-                    {stuckByHand ? (
+                    {stuckOwn ? (
+                      <>
+                        <button type="button" className="ak-btn" disabled={busy} onClick={() => void act('keep')}>
+                          <Icon name="check" />
+                          <span>{t.keepMine}</span>
+                        </button>
+                        <button type="button" className="ak-btn" disabled={busy} onClick={() => void act('drop')}>
+                          <Icon name="check" />
+                          <span>{t.dropMine}</span>
+                        </button>
+                      </>
+                    ) : stuckByHand ? (
                       <button type="button" className="ak-btn" disabled={asked} onClick={() => void askStuck()}>
                         <Icon name={asked ? 'check' : 'bubble'} />
                         <span>{t.keptAsk}</span>

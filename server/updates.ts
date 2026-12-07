@@ -208,8 +208,13 @@ export const systemKick: Kick = {
   },
 }
 
-/** « Update now » or « Go back »: the request, then the updater. Refused when there is nothing to do. */
-export function request(what: 'now' | 'previous', kick: Kick = systemKick, info: UpdateInfo = updateInfo()): { ok: boolean; error?: string } {
+/** What a tap asks the updater: « Update now », « Go back », or, when the person's own changes hold updates back,
+ *  « Update and keep them » / « Update and drop them » (weevils-update --keep / --drop). */
+export type UpdateAsk = 'now' | 'previous' | 'keep' | 'drop'
+export const UPDATE_ASKS: readonly UpdateAsk[] = ['now', 'previous', 'keep', 'drop']
+
+/** « Update now », « Go back », keep or drop: the request, then the updater. Refused when there is nothing to do. */
+export function request(what: UpdateAsk, kick: Kick = systemKick, info: UpdateInfo = updateInfo()): { ok: boolean; error?: string } {
   if (what === 'previous' && !info.previous) return { ok: false, error: 'no_previous' }
   if (info.blocked === 'worktree' || info.blocked === 'branch') return { ok: false, error: 'working_copy' }
   fs.mkdirSync(DATA_DIR, { recursive: true })
@@ -247,8 +252,16 @@ export function watchUpdater(o: { now?: number; kick?: Kick; installed?: boolean
   return true
 }
 
+/** A For you tap on the own-changes notice (its op « update:keep » or « update:drop »): the same request as Settings. */
+export const isUpdateOp = (op: string) => op === 'update:keep' || op === 'update:drop'
+export function updateOp(op: string, kick: Kick = systemKick, info?: UpdateInfo): void {
+  const r = isUpdateOp(op) ? request(op.slice(7) as 'keep' | 'drop', kick, info) : { ok: false }
+  if (!r.ok) throw new Error(tr(M).cantNow)
+}
+
 /** One calm line in « for you » when this install gets stuck: once per episode (why and since), never repeated, never
- *  red. The tap opens Settings → Version, where the fix is one button. */
+ *  red. The tap opens Settings → Version, where the fix is one button. Held back by the person's own changes (the
+ *  owner's choice, 2026-12-07): after a day, it says so and offers the two ways on, one tap each, nothing lost. */
 export function stuckNotice(o: { info?: UpdateInfo; file?: string } = {}): NewItem | null {
   const i = o.info ?? updateInfo()
   if (!i.stuck) return null
@@ -264,5 +277,11 @@ export function stuckNotice(o: { info?: UpdateInfo; file?: string } = {}): NewIt
   const w = i.stuck.why
   const why = w === 'unreachable' ? t.unreachable : w === 'own-changes' ? t.ownChanges : w === 'nodir' ? t.nodir : w === 'failed' ? t.failed : w === 'busy' ? t.busy : w === 'no-check' ? t.noCheck : t.checks
   const since = new Date(i.stuck.since).toLocaleDateString(lang() === 'fr' ? 'fr-FR' : 'en-GB', { day: 'numeric', month: 'long' })
+  if (w === 'own-changes') {
+    return {
+      id: `update-stuck:${key}`, kind: 'boss', who: 'weevils', tone: 'neutral', title: t.ownTitle, text: t.ownText(since), open: { page: 'version' },
+      actions: [{ label: t.keep, brief: t.keepBrief, op: 'update:keep' }, { label: t.drop, brief: t.dropBrief, op: 'update:drop' }],
+    }
+  }
   return { id: `update-stuck:${key}`, kind: 'boss', who: 'weevils', tone: 'neutral', title: t.title, text: t.text(since, why), open: { page: 'version' } }
 }

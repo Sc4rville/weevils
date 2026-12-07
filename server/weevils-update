@@ -28,10 +28,15 @@
 # - What happened: ~/.local/share/weevils/update.json (flat, every value a string; server/updates.ts reads it for the
 #   app). Never one « for you » card per update (a weekly « What's new » says it, server/whats-new.ts): only a return
 #   to the version before, or a change set aside, is said there, calmly.
+# - Changes that cannot even be committed (git left half-way: a stale lock, a conflict) stop the update (own-changes).
+#   A day later For you asks the person (server/updates.ts stuckNotice, the owner's choice of 2026-12-07): « Update and
+#   keep them » (--keep: their changes taken as they are, beside git's index, then carried like any other) or « Update
+#   and drop them » (--drop: kept on a branch weevils-kept/<date>, never deleted, and the new version goes in clean).
 #
-# Usage: weevils-update [--now | --previous | --take weevils-reapply/<name>]
+# Usage: weevils-update [--now | --previous | --take weevils-reapply/<name> | --keep | --drop]
 #   --now: also while a session works, and in ask mode (« Update now »)   --previous: go back to the version before
 #   --take: install a branch of the person's own changes rebuilt on the version installed (descending from it)
+#   --keep, --drop: update now, the person's own changes carried onto it, or set aside on a branch (their tap)
 set -euo pipefail
 
 # The whole script is one function, read before it runs: the installer replaces this file during the update.
@@ -39,9 +44,11 @@ _weevils_update() {
 
 conf=${WEEVILS_CONFIG:-$HOME/.config/weevils/env}
 cfgv() { sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*[\"']\{0,1\}\([^\"']*\).*/\1/p" "$conf" 2>/dev/null | tail -1; }
-now=0 act=update take=''
+now=0 act=update take='' choice=''
 case "${1:-}" in
   --now) now=1 ;;
+  --keep) now=1 choice=keep ;;
+  --drop) now=1 choice=drop ;;
   --previous) act=previous now=1 ;;
   --take) act=take now=1 take=${2:-} ;;
 esac
@@ -120,7 +127,7 @@ else
 fi
 
 if [ -z "${1:-}" ] && [ -f "$req" ]; then
-  case $(head -c 16 "$req" 2>/dev/null) in previous*) act=previous now=1 ;; now*) now=1 ;; *) now=0 ;; esac
+  case $(head -c 16 "$req" 2>/dev/null) in previous*) act=previous now=1 ;; now*) now=1 ;; keep*) now=1 choice=keep ;; drop*) now=1 choice=drop ;; *) now=0 ;; esac
   rm -f "$req"
   [ "$mode" != off ] || [ "$now" = 1 ] || { save; exit 0; }
 fi
@@ -182,9 +189,10 @@ from_url=${from_url:-https://get.scarville.tech}
 src_url=$from_url
 [ "$track" = main ] || src_url=$from_url/$track
 g() { GIT_TERMINAL_PROMPT=0 git -C "$dir" "$@"; }
-# Commits made here (the person's uncommitted changes, carried changes) need a name: theirs, else weevils'.
-gc=()
-[ -n "$(g config user.email 2>/dev/null || true)" ] || gc=(-c user.name=weevils -c user.email=weevils@localhost)
+# Commits made here (the person's uncommitted changes, carried changes) need a name: theirs, else weevils'. Never signed:
+# a signing key that asks for a passphrase nobody is there to type would stop them.
+gc=(-c commit.gpgSign=false)
+[ -n "$(g config user.email 2>/dev/null || true)" ] || gc+=(-c user.name=weevils -c user.email=weevils@localhost)
 gw() { g ${gc[@]+"${gc[@]}"} "$@"; }
 vname() { case ${1:-} in v*) printf '%s' "${1#v}" | sed 's/\.0$//' ;; *) printf '%s' "${2:0:7}" ;; esac; }
 
@@ -246,6 +254,14 @@ post() {
   # weevilsd restarts during the install: wait for it, then a word in « for you ».
   for _ in $(seq 1 30); do curl -fsS -m 3 -o /dev/null "http://127.0.0.1:$port/api/me" 2>/dev/null && break; sleep 2; done
   "$HOME/.local/bin/weevils" post "$1" >/dev/null 2>&1 || true
+}
+# The person's choice (--keep, --drop) that could not go through: nothing changed, said where they tapped, and the same
+# choice stays in Settings → Version.
+chosen_stop() { # <log line> <post, en> <post, fr>
+  save
+  say "$1"
+  if [ "$lang" = fr ]; then post "$3"; else post "$2"; fi
+  exit 1
 }
 
 # ---------------------------------------------------------------- going back by hand
@@ -457,13 +473,48 @@ fi
 
 say "updating $from_name → $to_name ($mode_src, $use)"
 prev_head=$cur
+# The person's tap on uncommitted changes git could not commit (a lock left by a git that died, a conflict half-way):
+# a lock older than ten minutes is that, and goes; a fresh one is a git at work right now, never pulled from under it.
+# Their changes are then taken as they are in the files, beside git's own index, as one commit on top.
+# (Its index in a folder made out here: a folder made inside the « $( ) » that calls it would escape the cleanup.)
+own_snapshot() { # <an empty folder>
+  local idx=$1/index tree
+  GIT_INDEX_FILE=$idx g read-tree HEAD && GIT_INDEX_FILE=$idx g add -u && tree=$(GIT_INDEX_FILE=$idx g write-tree) &&
+    gw commit-tree --no-gpg-sign "$tree" -p HEAD -m "My own changes (kept by the update, $(date -u +%F))"
+}
+busy_fr="weevils n'a pas pu se mettre à jour tout de suite : git travaille sur ses fichiers en ce moment. Rien n'a changé, tes changements sont là ; réessaie dans quelques minutes depuis Réglages → Version." # i18n-ignore
+read_fr="weevils n'a pas pu lire tes changements pour les garder : rien n'a changé, ils sont toujours là. Réglages → Version propose à nouveau le choix." # i18n-ignore
 # Uncommitted changes travel like the person's other commits; they are given back uncommitted at the end.
 dirty_commit=0
 if [ "$dirty" = 1 ]; then
-  gw commit -q -a --no-verify -m "My own changes (kept by the update, $(date -u +%F))" || { trouble own-changes; save; say "could not keep the changes made here: not updated"; exit 0; }
+  if [ -z "$choice" ]; then
+    gw commit -q -a --no-verify -m "My own changes (kept by the update, $(date -u +%F))" || { trouble own-changes; save; say "could not keep the changes made here: not updated (For you offers to update and keep them, or drop them, after a day)"; exit 0; }
+  else
+    gd=$(g rev-parse --absolute-git-dir)
+    if [ -e "$gd/index.lock" ]; then
+      [ -n "$(find "$gd/index.lock" -mmin +10 2>/dev/null)" ] ||
+        chosen_stop "git is at work in $dir right now (a fresh index.lock): not updated, nothing changed" \
+          "weevils couldn't update right away: git is working on its files at this moment. Nothing changed, your changes are still there; try again in a few minutes from Settings → Version." "$busy_fr"
+      rm -f "$gd/index.lock"
+      say "a lock left by a git that stopped half-way: removed"
+    fi
+    snapdir=$(mktemp -d); cleanup+=("$snapdir")
+    own_c=$(own_snapshot "$snapdir") && g reset -q --hard "$own_c" ||
+      chosen_stop "could not read the changes made here: not updated, nothing changed" \
+        "weevils couldn't read your changes to keep them, so nothing changed: they're still there. Settings → Version offers the choice again." "$read_fr"
+  fi
   dirty_commit=1 prev_head=$(g rev-parse HEAD)
 fi
 own=$(g rev-list --count "$base..$prev_head" 2>/dev/null || echo 0)
+# « Update and drop them »: everything of the person's own (committed or not) kept on a branch, never deleted and never
+# brought back by itself (not a set-aside: their agent leaves it), and the new version goes in clean.
+dropped=''
+if [ "$choice" = drop ] && [ "$own" -gt 0 ]; then
+  dropped="weevils-kept/$(date +%Y-%m-%d-%H%M%S)"
+  g branch -f "$dropped" "$prev_head"
+  own=0
+  say "your own changes, set aside as you chose: $dropped (nothing deleted)"
+fi
 g update-ref refs/weevils/previous "$prev_head"
 aside=''
 set_aside() {
@@ -502,7 +553,7 @@ fi
 
 if [ "$ok" = 1 ]; then
   # Uncommitted changes are given back as they were (they were the last commit carried over).
-  if [ "$dirty_commit" = 1 ] && [ -z "$aside" ]; then g reset -q --mixed HEAD~1; fi
+  if [ "$dirty_commit" = 1 ] && [ -z "$aside" ] && [ -z "$dropped" ]; then g reset -q --mixed HEAD~1; fi
   S_previous_sha=$from_sha S_previous_version=$from_v S_previous_head=$prev_head
   S_current_sha=$new S_current_version=$version S_current_head=$(g rev-parse HEAD)
   S_ready_sha='' S_ready_version='' S_skip='' S_updated_at=$(date +%s)
@@ -518,6 +569,12 @@ if [ "$ok" = 1 ]; then
       else post "weevils is up to date ($to_name). Your own change « $S_kept_title » didn't fit this version, so it's set aside for now, nothing lost. Settings → Version brings it back in one tap."; fi
     elif [ "$lang" = fr ]; then post "weevils est à jour ($to_name). Ton changement « $S_kept_title » ne tenait plus avec cette version : il est mis de côté, rien n'est perdu, et ton agent va le remettre dessus." # i18n-ignore
     else post "weevils is up to date ($to_name). Your own change « $S_kept_title » didn't fit this version, so it's set aside for now, nothing lost: your agent will bring it back onto it."; fi
+  elif [ -n "$dropped" ]; then
+    if [ "$lang" = fr ]; then post "weevils est à jour ($to_name), sans tes propres changements comme tu l'as choisi. Ils sont mis de côté, rien n'est effacé : demande à weevboss si tu veux les retrouver." # i18n-ignore
+    else post "weevils is up to date ($to_name), without your own changes as you chose. They're saved aside, nothing deleted: ask weevboss if you want them back."; fi
+  elif [ "$choice" = keep ] && [ "$own" -gt 0 ]; then
+    if [ "$lang" = fr ]; then post "weevils est à jour ($to_name), et tes propres changements sont toujours dedans." # i18n-ignore
+    else post "weevils is up to date ($to_name), and your own changes are still in it."; fi
   fi
   # An install that had never chosen just got the new default: agents ask before acting. Said once, with the way back.
   if grep -q '^ask_permissions_new=yes$' "$run"; then

@@ -2253,6 +2253,8 @@ export class ForYou {
         this.changed()
         return
       }
+      // « Update and keep / drop my changes » (server/updates.ts stuckNotice) acts on this install: only the person's tap.
+      if (direct.op!.startsWith('update:') && origin !== 'user') throw new Error(t.noAction)
       if (!this.deps.op) throw new Error(t.noAction)
       await this.deps.op(direct.op!)
       i.gone = true

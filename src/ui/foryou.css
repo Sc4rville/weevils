@@ -1281,6 +1281,9 @@
   object-position: center;
 }
 
+/* A picture or a clip that is no longer there: one calm line in the middle of the stage. */
+.fy-viewer-gone { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: var(--pad); text-align: center; font-size: 1.0625rem; }
+
 /* Photos sent together (MediaPage set): one reel, a swipe from one to the next, each whole and centred. */
 .fy-reel { position: absolute; inset: 0; display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; }
 .fy-reel::-webkit-scrollbar { display: none; }

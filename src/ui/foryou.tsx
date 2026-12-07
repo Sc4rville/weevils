@@ -1,4 +1,5 @@
 import { pageLinks } from '../../shared/pages'
+import { WeevilLoading } from './loading'
 import { LivingLink, livingLink } from './living-link'
 import { linkText, type PostLink } from '../../shared/post-link.ts'
 import { ThemeTryLinks, isTryLink, postThemes, postThemesUnknown, staleApp } from './theme-try'
@@ -834,6 +835,8 @@ export function ForYouPage(_: { who?: string } = {}) {
         <SheetCtx.Provider value={setSheet}>
           <Stream items={shown} />
         </SheetCtx.Provider>
+        {/* Before the stream's first answer: the weevil and « syncing… », never a blank page. */}
+        {!fy.feed && !shown.length && <WeevilLoading />}
         {fy.feed &&
           (shown.length ? (
             <div className="fy-end">
@@ -867,6 +870,9 @@ export function MediaPage({ url, type, name, set }: { url: string; type: 'image'
   const many = type === 'image' && !!set && set.length > 1 ? set : null
   const [at, setAt] = useState(() => Math.max(0, many?.findIndex((p) => p.url === url) ?? 0))
   const shown = many ? many[at] ?? many[0] : { url, name }
+  // A file that is no longer there (moved, cleaned up): one calm line on the page's colour, never the browser's broken
+  // picture or an empty black player.
+  const [broken, setBroken] = useState(false)
   useLayoutEffect(() => {
     const el = reel.current
     if (el) el.scrollLeft = at * el.clientWidth
@@ -887,13 +893,14 @@ export function MediaPage({ url, type, name, set }: { url: string; type: 'image'
         </button>
       </div>
       <div className="fy-stage save-media-host">
-        {type === 'video' ? <video ref={video} src={url} controls autoPlay playsInline loop aria-label={name} />
+        {broken ? <p className="fy-viewer-gone" role="status">{t.mediaGone}</p>
+          : type === 'video' ? <video ref={video} src={url} controls autoPlay playsInline loop aria-label={name} onError={() => setBroken(true)} />
           : many ? (
             <div ref={reel} className="fy-reel" onScroll={(e) => { const el = e.currentTarget; setAt(Math.round(el.scrollLeft / Math.max(1, el.clientWidth))) }}>
               {many.map((p) => <img key={p.url} src={p.url} alt={p.name} draggable={false} />)}
             </div>
-          ) : <img ref={picture} src={url} alt={name} draggable={false} />}
-        <SaveMediaButton target={{ url: shown.url, name: shown.name, type }} />
+          ) : <img ref={picture} src={url} alt={name} draggable={false} onError={() => setBroken(true)} />}
+        {!broken && <SaveMediaButton target={{ url: shown.url, name: shown.name, type }} />}
       </div>
     </motion.div>
   )

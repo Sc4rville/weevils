@@ -4,6 +4,7 @@
 
 ## 2026-12
 
+- 2026-12-07 · Behind the web proxy, a reused idle connection no longer comes back 502 (the cause of a sign-in screen flashing up on a signed-in phone): the server keeps idle connections longer than the proxy does; and the running checkout replays the decisions weevils commits in it instead of freezing on next · 969ff61e
 - 2026-12-07 · The relay is reliable: a long message reaches Codex on the first try (paste, then Enter, Enter again if it stays in the box), no more unknown-screen card, waiting messages go to Codex at once, Codex counts as connected only by its own check, it runs its strongest model at high effort, and weevboss's · r1082 · 99adae2
 - 2026-12-07 · Diego's support issues fixed on next: secrets masked in threads with a copy control, « needs you » answered from For you on a phone, a copy button on session replies, published pages' pictures always show, app links (exp://) tappable; the server half (API masking, pages) waits for a weevilsd restart · r1083 · 40bca34
 - 2026-12-07 · Side talk titles on hover float as thin, small ink words, no box; a feathered page-colour veil only on narrow screens (next branch) · r1091 · abdeb18

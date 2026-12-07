@@ -2197,6 +2197,11 @@ server.on('upgrade', (req, socket, head) => {
   live(req, socket, head, requestLang(req))
 })
 
+// Behind a reverse proxy (Caddy keeps an idle connection 2 minutes), Node's 5-second default closed it under the
+// proxy's feet: the request it was reused for came back 502, and a 502 on /api/me shows the sign-in screen. Idle
+// connections now outlive the proxy's, so the proxy is always the one that closes them.
+server.keepAliveTimeout = 130_000
+server.headersTimeout = 135_000
 server.listen(PORT, HOST, () => console.log(`weevilsd → http://${HOST}:${PORT}`))
 // A Mac goes to sleep on its own: kept awake while one of its agents works or waits for an answer and the Mac is
 // plugged in, then left to sleep (WEEVILS_KEEP_AWAKE=0: never kept awake).

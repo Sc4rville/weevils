@@ -46,7 +46,7 @@
 
 ## T-9 · Mac & Linux hardening: a daily automation until 21 Dec
 - **Waits on:** agent · since 2026-12-07
-- **Next:** first run on 7 Dec: Apple Silicon passes all but the onboarding screenshot (fixed on ci/mac-install); Intel Macs take 32+ min because Homebrew compiles tmux (owner's call: a bundled tmux); Linux harnesses fixed and green; next: the Mac workflow reaches next (needs a GitHub permission from the PC), then daily runs from 8 Dec 04:30.
+- **Next:** day 1 done (7 Dec): Apple Silicon 36/36 on next, Linux lifecycle 64/66 (both failures on the released version only), Intel stops at the 32-min line limit (owner: warn). Waiting: a release for the Mac updater fix (owner: with the next release); the modified-install For you choice (session 45a09525). Daily runs from 8 Dec 04:30 until 21 Dec.
 - **Updated:** 2026-12-07
 
 ## T-10 · Rare screens look designed (empty, error, loading, edge states)

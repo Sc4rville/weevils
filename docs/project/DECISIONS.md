@@ -2,6 +2,18 @@
 
 <!-- Append-only, newest first. Never rewrite the substance of a past decision: supersede it with a new one and mark the old one "superseded by D-n". The heading alone must state the decision. -->
 
+## D-19 · 2026-12-07 · A modified install is never left alone in silence: after a day of paused updates, For you offers to update and keep the person's changes, or update and drop them
+- **Why:** the released updater left edited installs on their version for good, said only in a log; the owner's choice on the hardening card
+- **Instead of:** update anyway (Homebrew's way), or leave it as it is
+- **From:** claude (session 822a2f3c)
+- **Status:** active
+
+## D-18 · 2026-12-07 · Intel Macs keep Homebrew's tmux build; the line says at the start that the first install takes about 40 minutes
+- **Why:** Homebrew has no ready-made tmux for Intel Macs any more (32+ min on GitHub's Intel Mac); the owner chose a warning over shipping a tmux of our own
+- **Instead of:** a bundled tmux like the Node.js, or no Intel support
+- **From:** claude (session 822a2f3c)
+- **Status:** active
+
 ## D-17 · 2026-12-07 · When Codex stands in for Claude it runs the strongest model of the person's own Codex catalog, at high effort (higher when Claude ran higher), never Codex's fast default
 - **Why:** The relay replaces an Opus that was doing the work; Codex's default effort on its newest models is low
 - **From:** claude (session f3c03332)

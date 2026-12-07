@@ -76,7 +76,7 @@ export function SyncPick() {
       )}
       {!kept && items.length > 0 && (
         <div className="sync-go">
-          <button type="button" className={`setup-chip living lk-preview${busy ? ' busy' : ''}`} onClick={keep} disabled={!ticked.size || busy} aria-busy={busy || undefined}>
+          <button type="button" className={`setup-chip living lk-do${busy ? ' busy' : ''}`} onClick={keep} disabled={!ticked.size || busy} aria-busy={busy || undefined}>
             {busy ? <span className="spin"><Icon name="star" /></span> : <Icon name="arrow" dir="right" />} {t.pickSync(ticked.size)}
           </button>
         </div>

@@ -113,7 +113,8 @@ export function blocks(text: string): Block[] {
 }
 
 /** Inline emphasis around the bits Rich already reads (links, `code`, chips): bold and italic, never inside code. */
-/** win: a bold phrase weevboss marked as a verified result (`[[win]]**…**`, shared/wins.ts): coloured, celebrated once. */
+/** win: a bold phrase weevboss marked as a verified result (`[[win]]**…**`, shared/wins.ts): plain bold, its colours
+ *  run through it once while it is celebrated (styles.css .win-shine). */
 export type Span = { kind: 'text' | 'strong' | 'em' | 'win'; s: string }
 
 const EMPH = /(`[^`\n]+`)|\*\*(?=\S)(.+?)(?<=\S)\*\*|__(?=\S)(.+?)(?<=\S)__|(?<![\w*])\*(?=[^\s*])([^*\n]+?)(?<=\S)\*(?![\w*])|(?<![\w_])_(?=[^\s_])([^_\n]+?)(?<=\S)_(?![\w_])/g

@@ -122,11 +122,12 @@ function play(el: HTMLElement, id: string) {
     return
   }
   navigator.vibrate?.([10, 60, 14])
-  // A phrase weevboss marked ([[win]]**…**): its colours run through it once, and the confetti leave from it.
+  // A phrase weevboss marked ([[win]]**…**): colours run through it once and settle back to plain bold (styles.css
+  // .win-shine, 1.8 s), and the confetti leave from it.
   const phrases = [...el.querySelectorAll<HTMLElement>('strong.win')]
   const anchor = phrases[0] ?? el
   for (const ph of phrases) ph.classList.add('win-shine')
-  if (phrases.length) setTimeout(() => phrases.forEach((ph) => ph.classList.remove('win-shine')), 1400)
+  if (phrases.length) setTimeout(() => phrases.forEach((ph) => ph.classList.remove('win-shine')), 1900)
   // Otherwise the sweep: a band of the theme's colours crosses the line, left to right.
   const sweep = document.createElement('span')
   sweep.className = 'win-sweep'

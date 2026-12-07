@@ -139,7 +139,7 @@ export function NewPage() {
         {shown.map((idea, line) => (
           <div key={line} className="nx-idea">
             <AnimatePresence initial={false}>
-              <motion.button key={idea} className={`nx-idea-text living lk-preview ${busy ? 'busy' : ''}`} onClick={() => void start(idea)} disabled={!!busy}
+              <motion.button key={idea} className={`nx-idea-text living lk-do ${busy ? 'busy' : ''}`} onClick={() => void start(idea)} disabled={!!busy}
                 initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 1.4, ease: 'easeInOut' }}>
                 {idea}
               </motion.button>

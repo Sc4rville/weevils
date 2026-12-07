@@ -294,7 +294,7 @@ function Conversation({ item, conv, title, open, author, messages, working, draf
               {choices.map((c, i) => (
                 <Fragment key={c.id}>
                   {i > 0 && ' · '}
-                  <button type="button" className="living" disabled={fy.acting(item.id)} onClick={() => { navigator.vibrate?.(8); void fy.act(item.id, c.id) }}>{c.label}</button>
+                  <button type="button" className="living lk-do" disabled={fy.acting(item.id)} onClick={() => { navigator.vibrate?.(8); void fy.act(item.id, c.id) }}>{c.label}</button>
                 </Fragment>
               ))}
             </p>

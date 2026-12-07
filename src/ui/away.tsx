@@ -90,7 +90,7 @@ function Away({ name, away, line: getLine }: { name: string; away: MachineAway; 
           {line && <code className="away-line">{line}</code>}
         </>
       ) : (
-        <button className="away-copy living" disabled={state === 'busy'} onClick={copy}>
+        <button className="away-copy living lk-do" disabled={state === 'busy'} onClick={copy}>
           {state === 'busy' ? t.copying : t.copy(name)}
         </button>
       )}

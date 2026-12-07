@@ -900,15 +900,10 @@ a.nx-fx-main { text-decoration: none; }
 .nx-talk.full .nx-talk-head .nx-find-btn { opacity: .8; width: 44px; height: 44px; }
 .nx-talk-title { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 8px; font-size: 15px; white-space: nowrap; overflow: hidden; }
 .nx-talk-name { flex: none; font-weight: 800; letter-spacing: -0.005em; }
-/* What the talk is about, in weevils' colours of a real win (styles.css .md strong.win), run through once when it changes. */
+/* What the talk is about: plain bold; weevils' colours of a real win run through it once when it changes, then settle
+   (styles.css .win-shine: the header is not something to tap, so it keeps no colour). */
 .nx-talk-about { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
-.nx-talk-about b {
-  --win-a: color-mix(in oklab, var(--auto-fluo) 60%, var(--ink)); --win-b: color-mix(in oklab, var(--fluo) 45%, var(--ink));
-  font-weight: 800; background: linear-gradient(90deg, var(--win-a), var(--win-b), var(--win-a)) 0 0 / 200% 100%;
-  -webkit-background-clip: text; background-clip: text; color: transparent; -webkit-text-fill-color: transparent;
-}
-.nx-talk-about b.win-shine { animation: win-shine 1.3s cubic-bezier(.45,.05,.25,1); }
-@media (prefers-reduced-motion: reduce) { .nx-talk-about b.win-shine { animation: none; } }
+.nx-talk-about b { font-weight: 800; }
 .nx-talk-dots { flex: none; display: flex; gap: 5px; padding: 0 8px; }
 .nx-talk-dots i { width: 6px; height: 6px; background: var(--ink); opacity: .25; }
 .nx-talk-dots i.on { opacity: .9; }

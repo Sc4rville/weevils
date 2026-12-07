@@ -105,7 +105,7 @@ function Clamp({ text, full = false }: { text: string; full?: boolean }) {
       </div>
       {long && (
         <button
-          className="link small"
+          className="link small living lk-look"
           onClick={() => {
             setOpen((v) => !v)
             // Déplié : la suite (ou, replié, le message) sous les yeux, du plus petit défilement.
@@ -128,7 +128,7 @@ function Brief({ text, say, full }: { text: string; say?: string; full?: boolean
   return (
     <>
       {open ? <Clamp text={text} full /> : <div className="text brief-say">{say || firstSentence(text)}</div>}
-      <button type="button" className="link small" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+      <button type="button" className="link small living lk-look" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
         {open ? t.showLess : t.fullBrief}
       </button>
     </>
@@ -230,7 +230,7 @@ export function AskButton({ session }: { session: Session }) {
     }
   }
   return (
-    <button type="button" className="resume ask living lk-preview" onClick={() => void go()} disabled={busy} aria-label={err ?? t.askAria(label, ask.text)} title={err ?? ask.text}>
+    <button type="button" className={`resume ask living ${ask.kind === 'link' ? 'lk-web' : ask.kind === 'paste' ? 'lk-do' : 'lk-open'}`} onClick={() => void go()} disabled={busy} aria-label={err ?? t.askAria(label, ask.text)} title={err ?? ask.text}>
       {label}
     </button>
   )
@@ -262,7 +262,7 @@ export function ResumeButton({ session, onError, stay, label }: { session: Sessi
     }
   }
   return (
-    <button type="button" className="resume living lk-preview" onClick={() => void go()} disabled={busy || !!sourceIssue} aria-busy={busy || undefined} aria-label={t.resumeAria(session.title)} title={err ?? sourceIssue ?? undefined}>
+    <button type="button" className="resume living lk-do" onClick={() => void go()} disabled={busy || !!sourceIssue} aria-busy={busy || undefined} aria-label={t.resumeAria(session.title)} title={err ?? sourceIssue ?? undefined}>
       {label ?? t.resume}
     </button>
   )
@@ -798,7 +798,7 @@ function Blocks({ parts }: { parts: Block[] }) {
       {parts.map((b, i) =>
         b.kind === 'fold' ? (
           <details key={i} className="md-fold">
-            <summary><Inline text={b.summary} /></summary>
+            <summary><span className="living lk-look"><Inline text={b.summary} /></span></summary>
             <Blocks parts={b.body} />
           </details>
         ) :
@@ -882,7 +882,7 @@ function Snippet({ code }: { code: string }) {
   return (
     <div ref={box} className="snippet">
       <div className="snippet-head">
-        <button className="link" onClick={toggle} aria-expanded={open}>
+        <button className="link living lk-look" onClick={toggle} aria-expanded={open}>
           {t.code(n)}
         </button>
         <CopyButton text={code} />
@@ -919,7 +919,8 @@ export function CopyButton({ text }: { text: string }) {
   )
 }
 
-/** Texte de message : les URL deviennent des liens (navigateur), les `commandes` ont leur bouton copier. */
+/** Texte de message : les URL deviennent des liens (navigateur), les `commandes` ont leur bouton copier. Every link wears
+ *  the colours of what its tap does (shared/link-colors.ts): another site (web), a place in the app, a page. */
 /** Ce qu'une puce de branchement écrite dans un message devient à sa place : un bouton (fourni par le fil de weevboss),
  * sinon (null, ou hors de ce fil) son libellé, pour que la phrase reste lisible. */
 export const ChipSlot = createContext<((b: ChipId) => ReactNode) | null>(null)
@@ -946,7 +947,7 @@ export function Rich({ text, code = true }: { text: string; code?: boolean }) {
         ) : p.kind === 'url' && livingLink(p.href) ? (
           <LivingLink key={i} href={p.href} label={p.label} />
         ) : p.kind === 'url' ? (
-          <a key={i} className="url" href={p.href} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()}>
+          <a key={i} className="url living lk-web" href={p.href} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()}>
             {p.label}
           </a>
         ) : (

@@ -1765,6 +1765,8 @@ button.fy-hit {
   opacity: 0.82;
   text-align: left;
 }
+/* The source as a button opens its conversation: a living link (open), at full strength so its colour reads. */
+button.fy-dec-from { opacity: 1; }
 .fy-dec-q {
   margin: 0;
   font-size: 1.125rem;
@@ -1909,7 +1911,7 @@ button.fy-hit {
   gap: 6px;
   min-height: 44px;
   padding: 0;
-  background: none;
+  background-color: transparent;
   color: inherit;
   font-size: 0.875rem;
   font-weight: 700;

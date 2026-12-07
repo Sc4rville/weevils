@@ -20,7 +20,7 @@ export function FeedText({ text, item }: { text: string; item?: ForYouItem }) {
     else {
       const software = item?.software
       const viewer = software?.state === 'running' && software.url && publicWebUrl(software.url) === link.url
-      parts.push(<a key={`${link.start}:${link.url}`} className="fy-web-link" href={link.url} target={viewer ? undefined : '_blank'} rel="noopener noreferrer"
+      parts.push(<a key={`${link.start}:${link.url}`} className={`fy-web-link living ${viewer ? 'lk-look' : 'lk-web'}`} href={link.url} target={viewer ? undefined : '_blank'} rel="noopener noreferrer"
         onClick={event => {
           event.stopPropagation()
           if (viewer && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
@@ -48,6 +48,6 @@ export function SoftwareResultLink({ item }: { item: ForYouItem }) {
     {software.state === 'running'
       ? <button type="button" className="fy-btn" onClick={() => push({ kind: 'software', id: software.id })}>{t.open(software.name)}</button>
       : <span className="meta" role="status">{t.unavailable}</span>}
-    {leads && <button type="button" className="meta fy-software-conversation" onClick={() => void conversation(item.open!, item.projectId)}>{t.conversation}</button>}
+    {leads && <button type="button" className="meta fy-software-conversation living lk-open" onClick={() => void conversation(item.open!, item.projectId)}>{t.conversation}</button>}
   </div>
 }

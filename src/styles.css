@@ -1350,18 +1350,9 @@ a, a:hover, a:focus, a:active, a:visited, button, [role='link'] {
 .md-h2 { font-size: 1.1563rem; }
 .md-h3 { font-size: 1.0625rem; }
 .md strong { font-weight: 800; }
-/* Bold in a reply from weevboss or a session: its own still gradient, violet to teal, softer than a living link's two
-   drifting shades so it reads as emphasis, never as something to tap. Its shades are computed per theme and band to
-   read at AA (shared/link-colors.ts boldColors, --bd-a / --bd-b). Not on your own messages, not in an outside author's
-   bubble (its colour is its own); a win ([[win]]**…**) keeps its colours and confetti. No motion: a thread is full
-   of bold, and a still gradient costs the phone nothing after the first paint. */
-:where(.msg:not(.tone), .msg.orch:not(.ext)) .md strong:not(.win) {
-  background-image: linear-gradient(100deg, var(--bd-a, currentColor), var(--bd-b, currentColor));
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-}
-.md a strong:not(.win) { background-image: none; -webkit-text-fill-color: inherit; }
+/* Bold is plain bold, in the text's own colour, everywhere: colour means « you can tap this » (src/ui/living-link.css,
+   2026-12-07), so nothing you can't tap wears one. A real win ([[win]]**…**) gets its colours once, while it is
+   celebrated, then settles back to plain bold (.win-shine below). */
 .md ul, .md ol { padding-inline-start: 1.3em; white-space: normal; }
 .md li + li { margin-top: .3em; }
 .md li > ul { margin-top: .3em; }
@@ -1381,7 +1372,7 @@ a, a:hover, a:focus, a:active, a:visited, button, [role='link'] {
 .md tr + tr td, .md tbody tr:first-child td { border-top: 1px solid color-mix(in srgb, currentColor 14%, transparent); }
 .md td { min-width: 5.5em; max-width: 16em; }
 /* A fold in a message (« +++ See the details »): a quiet line that opens in place, its inside a touch smaller. */
-.md-fold > summary { cursor: pointer; opacity: .75; list-style: none; padding-block: 6px; }
+.md-fold > summary { cursor: pointer; list-style: none; padding-block: 6px; }
 .md-fold > summary::-webkit-details-marker { display: none; }
 .md-fold > summary::after { content: ' ›'; }
 .md-fold[open] > summary::after { content: ' ⌄'; }
@@ -1948,10 +1939,8 @@ input:focus-visible {
   font-weight: 800;
 }
 
-/* Lien : en gras, de la couleur du texte, jamais souligné. */
+/* A link to another site: a living link of the « web » category (src/ui/living-link.css), never underlined. */
 a.url {
-  color: inherit;
-  font-weight: 700;
   text-decoration: none;
   overflow-wrap: anywhere;
   -webkit-touch-callout: default;
@@ -4297,20 +4286,24 @@ main.stack {
   will-change: transform, opacity;
 }
 
-/* A result weevboss verified and marked ([[win]]**…**): its bold words in the theme's lively colours, mixed with the
-   text colour so they read on every band and theme; their colours run through them once when it is celebrated. */
-.md strong.win {
+/* A result weevboss verified and marked ([[win]]**…**), or a side talk's new topic: plain bold, like any bold (colour
+   is for what you can tap). While it is celebrated (.win-shine, ui/celebrate.ts), the theme's lively colours, mixed
+   with the text colour so they read on every band, run through its words once, then the text colour comes back over
+   them: a moment, not a mark. With « reduce motion », no animation: it stays plain bold. */
+.win-shine {
   --win-a: color-mix(in oklab, var(--auto-fluo) 60%, var(--ink));
   --win-b: color-mix(in oklab, var(--fluo) 45%, var(--ink));
   background: linear-gradient(90deg, var(--win-a), var(--win-b), var(--win-a)) 0 0 / 200% 100%;
   -webkit-background-clip: text;
   background-clip: text;
-  color: transparent;
-  -webkit-text-fill-color: transparent;
+  animation: win-shine 1.8s cubic-bezier(.45,.05,.25,1) both;
 }
-.md strong.win.win-shine { animation: win-shine 1.3s cubic-bezier(.45,.05,.25,1); }
-@keyframes win-shine { from { background-position: 100% 0; } to { background-position: -100% 0; } }
-@media (prefers-reduced-motion: reduce) { .md strong.win.win-shine { animation: none; } }
+@keyframes win-shine {
+  0% { background-position: 100% 0; -webkit-text-fill-color: transparent; }
+  62% { background-position: -100% 0; -webkit-text-fill-color: transparent; }
+  100% { background-position: -100% 0; -webkit-text-fill-color: currentColor; }
+}
+@media (prefers-reduced-motion: reduce) { .win-shine { animation: none; } }
 
 /* A page on its way (src/ui/loading.tsx): the weevil, big and centred, doing little jumps from the first frame, and a
    small turning « syncing… » line under it. Its faces are the logo's; its shadow a flat block that narrows while it is up. */

@@ -50,7 +50,7 @@ export class CalmBoundary extends Component<{ children: ReactNode; reload?: () =
         ) : (
           <p>
             {t.snag}
-            <a className="living lk-preview" href="/" onClick={(e) => { e.preventDefault(); (this.props.reload ?? (() => location.reload()))() }}>
+            <a className="living lk-do" href="/" onClick={(e) => { e.preventDefault(); (this.props.reload ?? (() => location.reload()))() }}>
               {t.again}
             </a>
             .

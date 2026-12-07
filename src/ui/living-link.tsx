@@ -1,5 +1,6 @@
-// Living links (docs/LINKS.md): a link to a page weevils serves (/p/<kind>/<slug>) is bold, in its kind's colours,
-// slowly drifting; a tap opens the page in place, full width, behind the weevils login.
+// Living links (docs/LINKS.md): what you can tap in a text is bold, in the colours of what the tap does (look, open, do,
+// web: shared/link-colors.ts), slowly drifting; nothing you can't tap wears a colour. A link to a page weevils serves
+// (/p/<kind>/<slug>) is a result to look at: a tap opens the page in place, full width, behind the weevils login.
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { api } from '../api'
 import { device } from './setup'
@@ -17,7 +18,7 @@ import { readCopyLink } from '../../shared/key-sources'
 import { copyText } from './copy'
 import { ownHosts } from './own-hosts'
 
-// The colours of each kind in each theme (shared/link-colors.ts), once per document.
+// The colours of each category in each theme (shared/link-colors.ts), once per document.
 if (typeof document !== 'undefined' && !document.getElementById('lk-colors')) {
   const style = document.createElement('style')
   style.id = 'lk-colors'
@@ -64,7 +65,7 @@ export function LivingLink({ href, label }: { href: string; label?: string }) {
   const text = bare ? known?.title ?? link.slug.replace(/-/g, ' ') : label
   return (
     <a
-      className={`living lk-${link.kind}`}
+      className="living lk-look"
       href={link.path}
       onClick={(e) => {
         e.stopPropagation()
@@ -80,7 +81,8 @@ export function LivingLink({ href, label }: { href: string; label?: string }) {
 
 /**
  * A link to a place in the app, written by weevboss: `/#s=<session id or its first 8 characters>` opens that session,
- * `/#foryou` opens For you. Same living look as a page link (sessions blue, For you green); a tap stays in the app.
+ * `/#foryou` opens For you (both « open », blue); `/#do=…` and an answer do something right there (« do », green); a
+ * provider's sign-in page leaves for its site (« web », amber). A tap on the first ones stays in the app.
  */
 /** An answer written in weevboss's thread under a blocking question (server/blocking-asks.ts): a dialog's option of a
  *  session (/#ans=s/<session>/<choice>) or a For you decision's choice (/#ans=d/<post>/<decision>/<choice>). */
@@ -147,13 +149,13 @@ export function AppLink({ href, label }: { href: string; label: string }) {
   if (link.kind === 'open')
     return (
       // A real link to the provider's page, in a new tab; the code it will ask for is on the clipboard by then.
-      <a className="living lk-preview do" href={link.url} target="_blank" rel="noopener noreferrer" onClick={(e) => (e.stopPropagation(), void copyText(link.code))}>
+      <a className="living lk-web" href={link.url} target="_blank" rel="noopener noreferrer" onClick={(e) => (e.stopPropagation(), void copyText(link.code))}>
         {label}
       </a>
     )
   return (
     <a
-      className={`living ${link.kind === 'session' ? 'lk-preview' : link.kind === 'do' || link.kind === 'answer' ? 'lk-preview do' : 'lk-opportunities'}${busy ? ' busy' : ''}${sent ? ' sent' : ''}`}
+      className={`living ${link.kind === 'do' || link.kind === 'answer' ? 'lk-do' : 'lk-open'}${busy ? ' busy' : ''}${sent ? ' sent' : ''}`}
       href={href}
       aria-busy={busy || undefined}
       onClick={(e) => {

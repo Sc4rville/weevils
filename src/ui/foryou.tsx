@@ -299,7 +299,7 @@ function PostLinkLine({ link }: { link: PostLink }) {
       {livingLink(link.url) ? (
         <LivingLink href={link.url} label={text} />
       ) : (
-        <a className="living lk-preview" href={link.url} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()}>
+        <a className="living lk-web" href={link.url} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()}>
           {text}
         </a>
       )}

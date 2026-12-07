@@ -125,13 +125,13 @@ export function ThemeTryLinks({ themes }: { themes: Theme[] }) {
           return (
             <span key={id} className="fy-theme-on">
               <span className="fy-theme-now">{t.themeTrying(names.themeName(id))}</span>
-              <a className="living lk-preview" href="#" onClick={(e) => { e.preventDefault(); e.stopPropagation(); back() }}>{t.themeBack}</a>
+              <a className="living lk-do" href="#" onClick={(e) => { e.preventDefault(); e.stopPropagation(); back() }}>{t.themeBack}</a>
             </span>
           )
         }
         if (on) return <span key={id} className="fy-theme-now">{t.themeIsYours(names.themeName(id))}</span>
         return (
-          <a key={id} className="living lk-preview" href={`#theme=${id}`} onClick={(e) => { e.preventDefault(); e.stopPropagation(); tryTheme(id) }}>
+          <a key={id} className="living lk-do" href={`#theme=${id}`} onClick={(e) => { e.preventDefault(); e.stopPropagation(); tryTheme(id) }}>
             {themes.length > 1 ? t.themeTryNamed(names.themeName(id)) : t.themeTry}
           </a>
         )
@@ -175,7 +175,7 @@ export function ThemeTryLayer() {
   return (
     <div className="theme-try-line" role="status">
       <span className="theme-try-name">{t.themeTrying(names.themeName(trying.tried))}</span>
-      <a className="living lk-preview" href="#" onClick={(e) => { e.preventDefault(); back() }}>{t.themeBack}</a>
+      <a className="living lk-do" href="#" onClick={(e) => { e.preventDefault(); back() }}>{t.themeBack}</a>
     </div>
   )
 }

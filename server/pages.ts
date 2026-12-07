@@ -179,7 +179,7 @@ export class Pages {
     const items = listItems(source) // refuses an unreadable file now, not at the first visit
     const slug = this.slugFor(title, kind, o.slug)
     const root = path.join(this.dir, slug)
-    writeListPage(root, title, kind, items)
+    writeListPage(root, title, items)
     return this.save({ kind, title, root, entry: 'index.html', from: o.from, build: { type: 'list', source, mtime: fs.statSync(source).mtimeMs } }, slug)
   }
 
@@ -188,7 +188,7 @@ export class Pages {
     if (!read) throw new PageRefused(tr(M).missing)
     const slug = this.slugFor(title, 'report', source)
     const root = path.join(this.dir, slug)
-    writeListPage(root, title, 'report', read(), true)
+    writeListPage(root, title, read(), true)
     return this.save({ kind: 'report', title, root, entry: 'index.html', build: { type: 'collection', source } }, slug)
   }
 
@@ -255,11 +255,11 @@ export class Pages {
       if (b.type === 'collection') {
         const read = this.collections[b.source]
         if (!read) return
-        writeListPage(page.root, page.title, page.kind, read(), true)
+        writeListPage(page.root, page.title, read(), true)
       } else if (b.type === 'list') {
         const m = fs.statSync(b.source).mtimeMs
         if (m === b.mtime) return
-        writeListPage(page.root, page.title, page.kind, listItems(b.source))
+        writeListPage(page.root, page.title, listItems(b.source))
         b.mtime = m
       } else {
         if (Date.now() - b.at < LIBRARY_STALE_MS) return
@@ -430,16 +430,19 @@ export function listItems(source: string): ListItem[] {
 const scriptJson = (v: unknown) => JSON.stringify(v).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029')
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 
-/** Hue pairs of each kind, the same as the app's living links (src/ui/living-link.css). */
+/** A page's colours: the app's link categories (shared/link-colors.ts), shaded for a white and a black page at WCAG
+ *  AA. --a1/--a2 are « look » (the page's accents, what opens in place); a `.live.do` (copy) and a `.live.web` (another
+ *  site) wear their own, as in the app. Colour is for what you can tap: plain text and bold keep the ink. */
+function pageColors(theme: 'page-light' | 'page-dark'): string {
+  const c = linkColors(theme)
+  return `--a1:${c.look[0]};--a2:${c.look[1]};--do1:${c.do[0]};--do2:${c.do[1]};--web1:${c.web[0]};--web2:${c.web[1]}`
+}
 
-function shell(title: string, kind: PageKind, body: string, script: string, data: unknown): string {
-  // The kind's two colours, shaded for a white and a black page at WCAG AA (shared/link-colors.ts).
-  const [l1, l2] = linkColors('page-light')[kind]
-  const [d1, d2] = linkColors('page-dark')[kind]
+function shell(title: string, body: string, script: string, data: unknown): string {
   return `<!doctype html><html lang="${lang()}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>${esc(title)}</title><style>
-:root{--bg:#fff;--ink:#000;--mute:#0009;--a1:${l1};--a2:${l2};color-scheme:light dark}
-@media (prefers-color-scheme:dark){:root{--bg:#000;--ink:#fff;--mute:#fff9;--a1:${d1};--a2:${d2}}}
+:root{--bg:#fff;--ink:#000;--mute:#0009;${pageColors('page-light')};color-scheme:light dark}
+@media (prefers-color-scheme:dark){:root{--bg:#000;--ink:#fff;--mute:#fff9;${pageColors('page-dark')}}}
 *{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 -apple-system,BlinkMacSystemFont,system-ui,'Segoe UI',Roboto,sans-serif;padding:18px 18px calc(28px + env(safe-area-inset-bottom))}
 h1{font-size:22px;line-height:1.15;margin:4px 0 2px;font-weight:800;letter-spacing:-.01em}
@@ -447,6 +450,7 @@ h1{font-size:22px;line-height:1.15;margin:4px 0 2px;font-weight:800;letter-spaci
 a{color:inherit}
 .live{font-weight:800;text-decoration:none;background:linear-gradient(100deg,var(--a1),var(--a2),var(--a1));background-size:200% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:drift 6s ease-in-out infinite alternate}
 @keyframes drift{to{background-position:100% 0}}
+.live.do{--a1:var(--do1);--a2:var(--do2)}.live.web{--a1:var(--web1);--a2:var(--web2)}
 @media (prefers-reduced-motion:reduce){.live{animation:none}}
 button{font:inherit;background:none;border:0;padding:0;color:inherit;cursor:pointer}
 ${body}</style></head><body><h1>${esc(title)}</h1><div class="meta" id="when"></div><main id="m"></main>
@@ -465,7 +469,7 @@ function writeAtomic(file: string, text: string) {
   fs.renameSync(tmp, file)
 }
 
-function writeListPage(root: string, title: string, kind: PageKind, items: ListItem[], refresh = false) {
+function writeListPage(root: string, title: string, items: ListItem[], refresh = false) {
   const t = tr(M)
   const css = `.it{padding:14px 0;border-bottom:1px solid color-mix(in srgb,var(--ink) 12%,transparent)}
 .it .src{color:var(--mute);font-size:12px}.it .tt{display:block;font-weight:700;font-size:16px;margin:2px 0;text-decoration:none}
@@ -473,18 +477,18 @@ function writeListPage(root: string, title: string, kind: PageKind, items: ListI
   // i18n-ignore: the page's script, its words come from T (the catalog above)
   const js = `const m=document.getElementById('m');let current=JSON.stringify(D.items);function render(items){m.replaceChildren();if(!items.length)m.append(el('p','meta',T.empty));
 for(const it of items){const d=el('div','it');d.append(el('div','src',[it.source,it.date,it.checkedAt?T.checked+' '+it.checkedAt:''].filter(Boolean).join(' · ')));
-const a=el(it.url?'a':'span','tt',it.title);if(it.url){a.href=it.url;a.target='_blank';a.rel='noopener noreferrer'}d.append(a);
+const a=el(it.url?'a':'span',it.url?'tt live web':'tt',it.title);if(it.url){a.href=it.url;a.target='_blank';a.rel='noopener noreferrer'}d.append(a);
 if(it.why)d.append(el('div','why',it.why));
 if(it.details){const more=el('details');more.append(el('summary',null,T.details),el('pre',null,it.details));d.append(more)}
-if(it.copy){const b=el('button','act live',T.copyReply);const pre=el('pre',null,it.copy);
-b.onclick=()=>{const done=()=>{b.textContent=T.copied;b.onclick=null;if(it.url){const o=el('a','act live',T.copied);o.href=it.url;o.target='_blank';o.rel='noopener noreferrer';b.replaceWith(o)}};
+if(it.copy){const b=el('button','act live do',T.copyReply);const pre=el('pre',null,it.copy);
+b.onclick=()=>{const done=()=>{b.textContent=T.copied;b.onclick=null;if(it.url){const o=el('a','act live web',T.copied);o.href=it.url;o.target='_blank';o.rel='noopener noreferrer';b.replaceWith(o)}};
 const fb=()=>{const ta=el('textarea');ta.value=it.copy;ta.style.position='fixed';ta.style.opacity='0';document.body.append(ta);ta.select();try{document.execCommand('copy')}catch(e){}ta.remove();done()};
 navigator.clipboard&&navigator.clipboard.writeText?navigator.clipboard.writeText(it.copy).then(done,fb):fb()};d.append(b,pre)}
-else if(it.actionUrl||it.url){const o=el('a','act live',it.actionLabel||T.open);o.href=it.actionUrl||it.url;o.target='_blank';o.rel='noopener noreferrer';d.append(o)}
+else if(it.actionUrl||it.url){const o=el('a','act live web',it.actionLabel||T.open);o.href=it.actionUrl||it.url;o.target='_blank';o.rel='noopener noreferrer';d.append(o)}
 m.append(d)}}render(D.items);
 if(D.refresh)setInterval(async()=>{if(document.hidden||m.querySelector('details[open]')||document.activeElement?.tagName==='BUTTON')return;try{const r=await fetch('./items.json',{cache:'no-store'});if(!r.ok)return;const d=await r.json();if(!Array.isArray(d.items))return;const next=JSON.stringify(d.items);if(next!==current){render(d.items);current=next;document.getElementById('when').textContent=T.updated+' '+ago(Date.now())+' · '+d.items.length}}catch{}},60000);`
   const data = { at: Date.now(), count: items.length, items, refresh, t: { updated: t.updated, open: t.open, details: t.details, checked: t.checked, copyReply: t.copyReply, copied: t.copied, empty: t.empty } }
-  writeAtomic(path.join(root, 'index.html'), shell(title, kind, css, js, data))
+  writeAtomic(path.join(root, 'index.html'), shell(title, css, js, data))
 }
 
 // ---------------------------------------------------------------- library pages
@@ -623,7 +627,7 @@ else{media=el('img');media.loading='lazy';media.src=it.src;media.alt=it.name;med
 c.append(media);const n=el('div','n',it.name);if(it.series){n.append(' ');n.append(el('span','s','· '+it.series))}c.append(n);grid.append(c)}
 m.append(grid)}if(!any)m.append(el('p','meta',T.empty))};draw();`
   const data = { at: Date.now(), count: groups.reduce((n, g) => n + g.items.length, 0), groups, t: { updated: t.updated, empty: t.empty, all: t.all, video: t.video, clip: t.clip, still: t.still, card: t.card } }
-  writeAtomic(path.join(root, 'index.html'), shell(title, 'library', css, js, data))
+  writeAtomic(path.join(root, 'index.html'), shell(title, css, js, data))
 }
 
 // ---------------------------------------------------------------- how weevils works
@@ -714,7 +718,7 @@ const ks=D.rows.map((r,k)=>r.some(x=>on.has(x))?k:-1).filter(k=>k>=0);for(const 
 if(i>=0&&dia.getBoundingClientRect().top<0)dia.scrollIntoView({behavior:'smooth',block:'start'})}
 D.changed={};fetch('state.json',{cache:'no-store'}).then(r=>r.ok?r.json():{}).then(S=>{D.changed=S.changed||{};for(const [id,at] of Object.entries(D.changed))if(nodes[id]&&Date.now()-at<86400000)nodes[id].classList.add('new');if(open)fill(nodes[open].parentNode.nextSibling,open)}).catch(()=>{})`
   const data = { at: Date.now(), rows: ARCH_ROWS, around: ARCH_AROUND, files: ARCH_FILES, steps: ARCH_STEPS, t: { updated: '', lede: t.lede, around: t.around, life: t.life, changed: t.changed, p: Object.fromEntries([...ARCH_ROWS.flat(), ...ARCH_AROUND].map((id) => [id, { name: t[id], body: t[`${id}Body`] }])), steps: ARCH_STEPS.map((_, i) => t[`step${i + 1}`]) } }
-  const html = shell(title, 'report', css, js, data)
+  const html = shell(title, css, js, data)
   const file = path.join(root, 'index.html')
   // Rewritten when opened only if it changed (the words follow the install's language).
   const strip = (x: string) => x.replace(/"at":\d+/, '')

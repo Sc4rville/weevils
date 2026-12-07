@@ -48,7 +48,7 @@ export function Bring() {
         <div className="bring-line">
           <span className="meta">{t.bringLine}</span>
           <code>{line}</code>
-          <button type="button" className="setup-chip" onClick={async () => setCopied(await copyText(line))}>
+          <button type="button" className="setup-chip living lk-do" onClick={async () => setCopied(await copyText(line))}>
             <Icon name={copied ? 'check' : 'copy'} /> {copied ? t.bringCopied : t.bringCopy}
           </button>
           {!sources.some((s) => s.id.startsWith('pc:')) && copied && <span className="meta">{t.bringWaiting}</span>}

@@ -2,8 +2,26 @@
 
 A result with something to look at or act on (leads, deals, a library, a report, a render) lives on a small page
 that weevils serves itself, and weevboss, sessions and automations send its link instead of a text blurb. In the
-weevboss thread and in For you, such a link is bold, in its kind's two colours, slowly drifting; a tap opens the
-page inside the app.
+weevboss thread and in For you, such a link is bold, in two colours, slowly drifting; a tap opens the page inside
+the app.
+
+## Colour means « tap »
+
+In every text of the app (weevboss's thread, session threads, side talks, For you, the onboarding, pages), colour
+is for what you can tap, and only for that (2026-12-07). Bold you can't tap is plain bold, in the text's colour. A
+real win (`[[win]]**…**`) gets its colours once, while it is celebrated, then settles back to plain bold.
+
+What you can tap wears the colours of what the tap does, in four categories, the same everywhere:
+
+| category | a tap… | examples | colours |
+|---|---|---|---|
+| `look` | shows a result, in place | any of weevils' pages (whatever its kind), « read all », a fold | violet |
+| `open` | goes to a place in the app | a conversation, a session, For you | blue |
+| `do` | does something right there | connect, sign in, answer, copy, try, skip, resume, a For you choice | green |
+| `web` | leaves for another site, in a new tab | a site, a provider's sign-in page, a post's source | amber |
+
+In the code: `className="living lk-<category>"` (src/ui/living-link.css); a living element given no category is a
+`do`. The shades are computed per theme and band to read at WCAG AA (shared/link-colors.ts).
 
 ## Publish
 
@@ -20,16 +38,16 @@ weevils page rm <slug>                                # unpublish
 Each command prints a markdown link, `[Title](https://<weevils host>/p/<kind>/<slug>)`: paste it as is in a reply,
 a brief or a `weevils post`. Automations may run `page` and `pages` too.
 
-Kinds and their colours:
+Kinds (every one is a `look` link in the app, violet; the kind names the page above its title):
 
-| kind | opens | colours |
-|---|---|---|
-| `opportunities` | leads, deals, calls to answer: something to act on | green |
-| `library` | media, files, a collection to browse | violet |
-| `preview` | a page or an app to try | blue |
-| `report` | a summary, a table, an audit to read | amber |
-| `render` | a video, a still, a finished piece | red |
-| `proposal` | a pitch, options, a choice that is the person's (below) | teal |
+| kind | opens |
+|---|---|
+| `opportunities` | leads, deals, calls to answer: something to act on |
+| `library` | media, files, a collection to browse |
+| `preview` | a page or an app to try |
+| `report` | a summary, a table, an audit to read |
+| `render` | a video, a still, a finished piece |
+| `proposal` | a pitch, options, a choice that is the person's (below) |
 
 `list` reads a JSON array, or an object with `items` or `leads`. Per item: `title` (or `name`), `url` (or
 `officialUrl`), `source` (or `platform` + `author` / `organisation`), `why` (or `summary`, `fitWhy`, `benefit`),

@@ -41,7 +41,7 @@ export function CutBand({ session: s, onError }: { session: Session; onError: (t
           <span className="cut-why">{t.pausedWhy(why)}</span>{' '}
           {signedOut ? (
             <>
-              <button type="button" className="living lk-preview sign-in" disabled={signing} aria-busy={signing || undefined} onClick={() => void signIn()} aria-label={t.signInAria(ENGINE_NAME[s.tool])}>
+              <button type="button" className="living lk-do sign-in" disabled={signing} aria-busy={signing || undefined} onClick={() => void signIn()} aria-label={t.signInAria(ENGINE_NAME[s.tool])}>
                 {t.signInAgain(ENGINE_NAME[s.tool])}
               </button>
               {t.then}

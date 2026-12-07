@@ -24,7 +24,7 @@ export function LostFeaturesPage() {
       </div>
       <p>{t.description}</p><p className="meta">{t.scope}. {t.preserved}</p>
       {error && <p role="alert">{t.failed}</p>}
-      {enabled && <button type="button" className="setup-chip" onClick={() => push({ kind: 'think' })}>{t.open}</button>}
+      {enabled && <button type="button" className="setup-chip living lk-open" onClick={() => push({ kind: 'think' })}>{t.open}</button>}
     </section>
   </Shell>
 }

@@ -1,26 +1,34 @@
-// The colours of living links (docs/LINKS.md): each kind keeps its two hues, and each theme gets the shade of them
-// that reads on every background a link can sit on there, at WCAG AA (4.5:1) or better. Computed, not hand-picked:
-// a theme's grounds are listed below from src/styles.css, and for each hue the most vivid shade that clears all of
-// them is chosen. The app injects the result as CSS (src/ui/living-link.tsx); the pages weevils builds use the
-// page-light / page-dark rows (server/pages.ts). Tested in shared/link-colors.test.ts. No dependency.
-import type { PageKind } from './pages.ts'
+// The colours of living links (docs/LINKS.md). Colour means « you can tap this », and nothing else wears it: bold is
+// plain bold (2026-12-07). What a tap does is one of four categories, each with its two hues, the same everywhere in
+// the app; each theme gets the shade of them that reads on every background a link can sit on there, at WCAG AA
+// (4.5:1) or better. Computed, not hand-picked: a theme's grounds are listed below from src/styles.css, and for each
+// hue the most vivid shade that clears all of them is chosen. The app injects the result as CSS
+// (src/ui/living-link.tsx); the pages weevils builds use the page-light / page-dark rows (server/pages.ts). Tested in
+// shared/link-colors.test.ts. No dependency.
 
 export type Rgb = [number, number, number] // sRGB, 0..1
 type Lch = [number, number, number] // OKLCH: lightness 0..1, chroma, hue in degrees
 
-/** The two hues of each kind (the gradient runs from the first to the second). */
-export const LINK_HUES: Record<PageKind, [number, number]> = {
-  opportunities: [150, 115],
-  library: [300, 335],
-  preview: [215, 250],
-  report: [70, 40],
-  render: [15, 350],
-  proposal: [185, 160],
+/** What a tap on a coloured word does, in four categories (no more, so they are learnt at a glance):
+ *  look: a result to look at, in place (one of weevils' pages, whatever its kind; the rest of a long message);
+ *  open: a place in the app (a conversation, a session, For you);
+ *  do: something done right there (connect, sign in, answer, copy, try, skip, resume, a For you choice);
+ *  web: another site, in a new tab. */
+export const LINK_CATEGORIES = ['look', 'open', 'do', 'web'] as const
+export type LinkCategory = (typeof LINK_CATEGORIES)[number]
+
+/** The two hues of each category (the gradient runs from the first to the second): violet, blue, green, amber. */
+export const LINK_HUES: Record<LinkCategory, [number, number]> = {
+  look: [300, 335],
+  open: [215, 250],
+  do: [150, 115],
+  web: [70, 40],
 }
 
 const APP_THEMES = ['light', 'dark', 'zen', 'graphite', 'desert', 'synthwave', 'botanical', 'vaporwave', 'deco', 'chalkboard', 'chalkdust', 'blueprint', 'film', 'kiln', 'velvet', 'seaglass', 'atlas', 'crt', 'woodblock', 'departures', 'newsprint'] as const
-export type LinkTheme = (typeof APP_THEMES)[number] | `${(typeof APP_THEMES)[number]}-bubble` | 'page-light' | 'page-dark'
-export const LINK_THEMES: LinkTheme[] = [...APP_THEMES, ...APP_THEMES.map((t) => `${t}-bubble` as const), 'page-light', 'page-dark']
+type AppTheme = (typeof APP_THEMES)[number]
+export type LinkTheme = AppTheme | `${AppTheme}-bubble` | `${AppTheme}-ext` | 'page-light' | 'page-dark'
+export const LINK_THEMES: LinkTheme[] = [...APP_THEMES, ...APP_THEMES.map((t) => `${t}-bubble` as const), ...APP_THEMES.map((t) => `${t}-ext` as const), 'page-light', 'page-dark']
 
 // ---------------------------------------------------------------- colour maths (OKLab, sRGB, WCAG)
 
@@ -107,14 +115,33 @@ const AGENT: Record<(typeof APP_THEMES)[number], { agent: Rgb; dl: number }> = {
   departures: { agent: ok(0.2, 0, 0), dl: 0.05 },
   newsprint: { agent: ok(0.87, 0.02, 90), dl: -0.05 },
 }
+/** Themes whose grounds are dark: their links are lighter than the grounds, the others darker. */
+const DARK = new Set<AppTheme>(['dark', 'synthwave', 'vaporwave', 'deco', 'chalkboard', 'chalkdust', 'blueprint', 'film', 'kiln', 'velvet', 'crt', 'woodblock', 'departures'])
+const baseOf = (theme: LinkTheme) => theme.replace(/-(bubble|ext)$/, '') as AppTheme
+
+/** An outside author's bubble in a session thread (src/styles.css .msg.orch.ext): the author's own colour brought to
+ *  one lightness per theme (0.82, 0.44 on the dark themes, 0.86 on zen), its chroma scaled, then shifted like
+ *  weevboss's bubble. Its grounds: the authors the rendered check uses (scripts/check-living-links.mjs), a blue, a
+ *  pink, a yellow and a violet, plus a grey. */
+const EXT_AUTHORS = ['#3fc1f0', '#ff6b8a', '#ffcc00', '#a020ff', '#808080']
+function extGrounds(theme: AppTheme): Rgb[] {
+  const { dl } = AGENT[theme]
+  const [l, k] = DARK.has(theme) ? [0.44 + dl, 0.95 * 1.1] : theme === 'zen' ? [0.86 + dl * 1.8, 0.35 * 1.1] : [0.82 + dl * 1.8, 0.55 * 1.1]
+  return EXT_AUTHORS.map((hex) => {
+    const [, c, h] = rgbToOklch(hexToRgb(hex))
+    return ok(l, c * k, h)
+  })
+}
+
 /** Every background a living link can sit on: in a theme, the page, the weevboss band, the project bands (--p0…--p15),
  *  the h24, devil and calm bands; in a « -bubble » row, weevboss's message inside a session thread (.msg.orch: its band
- *  shifted by 1.8 × --dl), a mid-tone that gets its own shade. */
+ *  shifted by 1.8 × --dl), a mid-tone that gets its own shade; in an « -ext » row, an outside author's bubble. */
 function grounds(theme: LinkTheme): Rgb[] {
   if (theme.endsWith('-bubble')) {
-    const { agent, dl } = AGENT[theme.replace('-bubble', '') as keyof typeof AGENT]
+    const { agent, dl } = AGENT[baseOf(theme)]
     return [shift(agent, dl * 1.8, 1.1)]
   }
+  if (theme.endsWith('-ext')) return extGrounds(baseOf(theme))
   switch (theme) {
     case 'light':
       return [hexToRgb('#ffffff'), AGENT.light.agent, ...palette(0.8, 0.14), hexToRgb('#ffc64c'), hexToRgb('#ff9a3c'), hexToRgb('#7fe0a0'), ok(0.91, 0.045, 165)]
@@ -165,7 +192,7 @@ function grounds(theme: LinkTheme): Rgb[] {
 }
 export const LINK_GROUNDS: Record<LinkTheme, Rgb[]> = Object.fromEntries(LINK_THEMES.map((t) => [t, grounds(t)])) as Record<LinkTheme, Rgb[]>
 /** Rows whose grounds are dark: their links are lighter than the grounds, the others darker. */
-const LIGHT_TEXT = new Set<LinkTheme>(['dark', 'dark-bubble', 'synthwave', 'synthwave-bubble', 'vaporwave', 'vaporwave-bubble', 'deco', 'deco-bubble', 'chalkboard', 'chalkboard-bubble', 'chalkdust', 'chalkdust-bubble', 'blueprint', 'blueprint-bubble', 'film', 'film-bubble', 'kiln', 'kiln-bubble', 'velvet', 'velvet-bubble', 'crt', 'crt-bubble', 'woodblock', 'woodblock-bubble', 'departures', 'departures-bubble', 'page-dark'])
+const lightText = (theme: LinkTheme) => theme === 'page-dark' || (theme !== 'page-light' && DARK.has(baseOf(theme)))
 
 // ---------------------------------------------------------------- the shade of each hue
 
@@ -191,7 +218,7 @@ function vivid(l: number, h: number, max = MAX_CHROMA): Rgb {
 export function linkShade(theme: LinkTheme, h: number, chroma = MAX_CHROMA): Rgb {
   const gs = LINK_GROUNDS[theme]
   const passes = (c: Rgb) => gs.every((g) => contrast(c, g) >= LINK_MIN_CONTRAST)
-  const light = LIGHT_TEXT.has(theme)
+  const light = lightText(theme)
   for (let i = 0; i <= 100; i++) {
     const l = light ? 0.72 + i * 0.003 : 0.52 - i * 0.004
     const c = vivid(l, h, chroma)
@@ -201,33 +228,27 @@ export function linkShade(theme: LinkTheme, h: number, chroma = MAX_CHROMA): Rgb
 }
 const rgbFromHex = (c: Rgb) => hexToRgb(rgbToHex(c))
 
-/** The two colours of each kind in each theme, as hex. */
-export function linkColors(theme: LinkTheme): Record<PageKind, [string, string]> {
-  return Object.fromEntries(Object.entries(LINK_HUES).map(([k, [a, b]]) => [k, [rgbToHex(linkShade(theme, a)), rgbToHex(linkShade(theme, b))]])) as Record<PageKind, [string, string]>
+/** The two colours of each category in each theme, as hex. */
+export function linkColors(theme: LinkTheme): Record<LinkCategory, [string, string]> {
+  return Object.fromEntries(Object.entries(LINK_HUES).map(([k, [a, b]]) => [k, [rgbToHex(linkShade(theme, a)), rgbToHex(linkShade(theme, b))]])) as Record<LinkCategory, [string, string]>
 }
 
-/** Bold words in a reply (« **…** » from weevboss or a session): a gradient of their own, never a link's. Links are
- *  two close shades of one hue, vivid, drifting; bold runs from violet to teal, softer (chroma at most BOLD_CHROMA)
- *  and still, so it reads as emphasis, not as something to tap. Same grounds, same AA bar as the links. */
-export const BOLD_HUES: [number, number] = [290, 190]
-export const BOLD_CHROMA = 0.12
-export function boldColors(theme: LinkTheme): [string, string] {
-  return [rgbToHex(linkShade(theme, BOLD_HUES[0], BOLD_CHROMA)), rgbToHex(linkShade(theme, BOLD_HUES[1], BOLD_CHROMA))]
-}
-
-/** The app's rules: `[data-theme=…] .living.lk-<kind>` gets its two colours (light is also the default theme), and
- *  inside weevboss's message bubble its own. An outside author's bubble (.msg.orch.ext) has a colour of its own,
- *  unknown here: links there take the text colour, which that bubble is made to carry. */
+/** The app's rules: `[data-theme=…] .living.lk-<category>` gets its two colours (light is also the default theme),
+ *  inside weevboss's message bubble its own, inside an outside author's bubble (.msg.orch.ext) its own. A living
+ *  element given no category is an action (do): a tappable word never falls back to the text colour. */
 export function linkCss(): string {
   const out: string[] = []
+  const rule = (scope: string, theme: LinkTheme) => {
+    for (const [k, [a, b]] of Object.entries(linkColors(theme))) {
+      const sel = `${scope} .living.lk-${k}`
+      out.push(`${k === 'do' ? `${sel},${scope} .living:not([class*='lk-'])` : sel}{--lk-a:${a};--lk-b:${b}}`)
+    }
+  }
   for (const theme of APP_THEMES) {
     const root = theme === 'light' ? ':root' : `:root[data-theme='${theme}']`
-    for (const [k, [a, b]] of Object.entries(linkColors(theme))) out.push(`${root} .living.lk-${k}{--lk-a:${a};--lk-b:${b}}`)
-    for (const [k, [a, b]] of Object.entries(linkColors(`${theme}-bubble`))) out.push(`${root} .msg.orch .living.lk-${k}{--lk-a:${a};--lk-b:${b}}`)
-    const [ba, bb] = boldColors(theme)
-    const [oa, ob] = boldColors(`${theme}-bubble`)
-    out.push(`${root} .msg .md{--bd-a:${ba};--bd-b:${bb}}`, `${root} .msg.orch .md{--bd-a:${oa};--bd-b:${ob}}`)
+    rule(root, theme)
+    rule(`${root} .msg.orch`, `${theme}-bubble`)
+    rule(`${root} .msg.orch.ext`, `${theme}-ext`)
   }
-  out.push(':root .msg.orch.ext .living,:root[data-theme] .msg.orch.ext .living{--lk-a:var(--ink);--lk-b:var(--ink)}')
   return out.join('\n')
 }

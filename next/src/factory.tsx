@@ -913,7 +913,7 @@ function MachineOverview({ m, working }: { m: FactoryMachine; working: number })
         ))}
       </dl>
       {m.panel && (
-        <a className="living nx-mo-panel" href={m.panel} target="_blank" rel="noreferrer">
+        <a className="living lk-web nx-mo-panel" href={m.panel} target="_blank" rel="noreferrer">
           {m.provider ?? 'Host'} dashboard <Icon name="external" />
         </a>
       )}

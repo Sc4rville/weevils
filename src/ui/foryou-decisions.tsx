@@ -41,7 +41,7 @@ function Decision({ item, d, onAnswer }: { item: ForYouItem; d: ForYouDecision; 
   return (
     <section className={`fy-dec${answered ? ' done' : ''}`} aria-label={d.question}>
       {d.from && (d.open
-        ? <button type="button" className="fy-dec-from" onClick={() => open(d.open!, item.projectId)}>{d.from}</button>
+        ? <button type="button" className="fy-dec-from living lk-open" onClick={() => open(d.open!, item.projectId)}>{d.from}</button>
         : <p className="fy-dec-from">{d.from}</p>)}
       <p className="fy-dec-q">{d.question}</p>
       {d.note && !answered && <p className="fy-dec-note">{d.note}</p>}
@@ -95,7 +95,7 @@ export function Decisions({ item }: { item: ForYouItem }) {
       {/* All answered: the post is a record, its answers are what it says. */}
       {!!answered.length && (open.length ? (
         <>
-          <button type="button" className="fy-dec-fold" aria-expanded={unfolded} onClick={() => setUnfolded((v) => !v)}>
+          <button type="button" className="fy-dec-fold living lk-look" aria-expanded={unfolded} onClick={() => setUnfolded((v) => !v)}>
             <span aria-hidden>✓ </span>{t.decisionsAnswered(answered.length)}<span className="fy-dec-fold-mark" aria-hidden />
           </button>
           {unfolded && <div className="fy-dec-past">{said}</div>}

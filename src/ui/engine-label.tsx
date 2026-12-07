@@ -79,7 +79,7 @@ export function BossEngine({ className = '' }: { className?: string }) {
         <span className="engine-offer">
           <span className="engine-sep" aria-hidden> · </span>
           {err ? <span className="engine-err" role="status">{err}</span> : (
-            <button type="button" className="living lk-preview engine-use" disabled={busy} onClick={() => void use()}>{t.use(ENGINE_NAME[other])}</button>
+            <button type="button" className="living lk-do engine-use" disabled={busy} onClick={() => void use()}>{t.use(ENGINE_NAME[other])}</button>
           )}
         </span>
       )}

@@ -200,7 +200,7 @@ export function PhoneLink() {
       {link && (
         <button
           type="button"
-          className="setup-chip"
+          className="setup-chip living lk-do"
           onClick={async () => {
             if (await copyText(link)) setCopied(true)
           }}
@@ -267,7 +267,7 @@ export function Chip({ brick, inline = false }: { brick: Brick; inline?: boolean
   if ((brick === 'claude' || brick === 'codex') && signedIn[brick] && state !== 'done') return null
   return (
     <>
-      <button type="button" className={`setup-chip living lk-preview ${inline ? 'inline' : ''} ${state}`} onClick={() => void go()} disabled={state === 'busy'}>
+      <button type="button" className={`setup-chip living lk-do ${inline ? 'inline' : ''} ${state}`} onClick={() => void go()} disabled={state === 'busy'}>
         {state === 'busy' ? <span className="spin"><Icon name="star" /></span> : state === 'done' ? <Icon name="check" /> : state === 'error' ? <Icon name="bang" /> : <Icon name="arrow" dir="right" />} {t[`chip_${brick}`]}
       </button>
       {note && <span className="meta setup-note">{note}</span>}
@@ -313,7 +313,7 @@ export function KeyChip({ name }: { name: string }) {
     void openKey(name).finally(() => setBusy(false))
   }
   return (
-    <button type="button" className={`setup-chip living lk-preview inline${busy ? ' busy' : ''}`} onClick={go} aria-busy={busy || undefined}>
+    <button type="button" className={`setup-chip living lk-do inline${busy ? ' busy' : ''}`} onClick={go} aria-busy={busy || undefined}>
       {busy ? <span className="spin"><Icon name="star" /></span> : <Icon name={keySource(name).login ? 'arrow' : 'hash'} dir="right" />} {t.keyChip(name)}
     </button>
   )
@@ -415,7 +415,7 @@ export function SetupComposer() {
       <div className="in meta attach-line">
         <span className="strong">{label}</span>
         {page && (
-          <a className="living lk-preview setup-page" href={page} target="_blank" rel="noopener noreferrer">
+          <a className="living lk-web setup-page" href={page} target="_blank" rel="noopener noreferrer">
             {q.name === 'password' ? t.createPassword : t.createKey}
           </a>
         )}
@@ -428,7 +428,7 @@ export function SetupComposer() {
       {q.kind === 'choice' ? (
         <div className="in setup-choices" role="group" aria-label={label}>
           {(q.options ?? []).map((o) => (
-            <button key={o} type="button" className="setup-chip" disabled={busy} onClick={() => void answer(o)}>
+            <button key={o} type="button" className="setup-chip living lk-do" disabled={busy} onClick={() => void answer(o)}>
               {t[`o_${o}` as 'o_none']}
             </button>
           ))}
@@ -462,7 +462,7 @@ export function SetupComposer() {
           enterKeyHint={f.step + 1 < fields.length ? 'next' : 'send'}
         />
         {canPaste && !text && (
-          <button type="button" className="setup-chip living lk-preview setup-paste" onClick={() => void paste()} disabled={busy}>
+          <button type="button" className="setup-chip living lk-do setup-paste" onClick={() => void paste()} disabled={busy}>
             <Icon name="copy" /> {t.paste}
           </button>
         )}

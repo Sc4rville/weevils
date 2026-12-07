@@ -40,7 +40,7 @@ describe('AgentKeyStore', () => {
     expect(k).toMatchObject({ id: 'helper', name: 'Helper', scope: 'boss:messages', createdAt: clock })
     const raw = fs.readFileSync(file, 'utf8')
     expect(raw).not.toContain(k.key)
-    expect(raw).not.toContain(k.key.split('_').at(-1)!)
+    expect(raw).not.toContain(k.key.slice('wva_01234567_'.length))
     expect(fs.statSync(file).mode & 0o777).toBe(0o600)
     // The list never carries a secret or its hash.
     expect(JSON.stringify(s.list())).not.toMatch(/wva_|hash/)
@@ -73,7 +73,7 @@ describe('AgentKeyStore', () => {
 
   it('refuses reserved, empty and taken names', () => {
     const s = make()
-    for (const n of ['weevboss', 'Weevils', 'boss', 'codex', 'Claude', 'agent', 'owner', 'user', 'you', 'me']) {
+    for (const n of ['weevboss', 'Weevils', 'boss', 'owner', 'user', 'you', 'me']) {
       expect(() => s.create(n)).toThrow(AgentKeyError)
     }
     expect(() => s.create('')).toThrow(AgentKeyError)
@@ -81,6 +81,14 @@ describe('AgentKeyStore', () => {
     expect(() => s.create('x'.repeat(41))).toThrow(AgentKeyError)
     s.create('Helper')
     expect(() => s.create('helper')).toThrow(/already exists/)
+  })
+
+  it('« Codex », « Claude » or « Agent » keep their name and take an id of their own', () => {
+    const s = make()
+    expect(s.create('Codex')).toMatchObject({ id: 'codex-agent', name: 'Codex' })
+    expect(s.create('Claude')).toMatchObject({ id: 'claude-agent', name: 'Claude' })
+    expect(s.create('agent')).toMatchObject({ id: 'my-agent', name: 'agent' })
+    expect(() => s.create('codex')).toThrow(/already exists/)
   })
 
   it('a key may take a declared author’s id and speaks as it (its name and colour stay)', () => {

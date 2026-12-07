@@ -975,7 +975,7 @@ const routes: [string, RegExp, Handler][] = [
   ['GET', /^\/api\/connector$/, (_req, res) => json(res, 200, { enabled: !!connector, grants: connectorAuth?.list() ?? [] })],
   ['DELETE', /^\/api\/connector\/([\w-]+)$/, (_req, res, _url, [what]) => json(res, 200, { revoked: connectorAuth?.revoke(what) ?? 0 })],
   // Agent keys (server/agent-api.ts): listed without secrets, created from a signed-in browser only, revoked at once.
-  ...agentKeyRoutes(agentKeys, { json, readBody, base: (req) => baseOf(req, PUBLIC_URL), connector: () => !!connector, enabled: () => ORCHESTRATOR, canCreate: hasRealDevice }),
+  ...agentKeyRoutes(agentKeys, { json, readBody, base: (req) => baseOf(req, PUBLIC_URL), connector: () => !!connector, enabled: () => ORCHESTRATOR, canCreate: hasRealDevice, activity: (id) => agentApi.activity(id) }),
   ['GET', /^\/api\/pages$/, (_req, res) => json(res, 200, { pages: pages.list() })],
   // weevils page (weevils-cli): a session or an automation on this machine publishes; never the phone.
   ['POST', /^\/api\/pages$/, async (req, res) => {

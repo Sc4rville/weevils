@@ -12,6 +12,8 @@ export interface AgentKeyView {
   scope: AgentKeyScope
   createdAt: number
   lastUsedAt?: number
+  /** Its latest message to weevboss (kept a day in memory): when it came, and whether weevboss answered it yet. */
+  lastMessage?: { at: number; status: 'working' | 'answered' | 'timeout' }
 }
 
 /** GET /api/agent-keys */
@@ -21,6 +23,9 @@ export interface AgentKeysList {
   enabled: boolean
   /** This weevils' address, as the app reached it (its public address first). */
   base: string
+  /** `base` answers from anywhere (https, not this machine nor a home network): an agent elsewhere reaches it. Absent from an older
+   *  server (not restarted yet): the app then warns of nothing. */
+  reachable?: boolean
   /** Where an agent posts its messages. */
   endpoint: string
   /** The connector's address for ChatGPT or Claude.ai, when the connector is on. */

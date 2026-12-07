@@ -6,7 +6,7 @@ import os from 'node:os'
 import path from 'node:path'
 /* eslint-disable @typescript-eslint/no-explicit-any -- JSON as the agent reads it */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { agentHttp, agentKeyRoutes } from './agent-api.ts'
+import { agentHttp, agentKeyRoutes, reachableBase } from './agent-api.ts'
 import { AgentKeyStore } from './agent-keys.ts'
 import { parseSigned } from './authors.ts'
 import { isTestBrief } from './core.ts'
@@ -48,7 +48,7 @@ beforeEach(async () => {
     },
     waitReply: (since) => new Promise((resolve) => replies.push({ since, resolve })),
   })
-  const routes = agentKeyRoutes(store, { json: sendJson, readBody, base: () => 'https://weevils.example.com', connector: () => true, enabled: () => enabled, canCreate: () => signedIn })
+  const routes = agentKeyRoutes(store, { json: sendJson, readBody, base: () => 'https://weevils.example.com', connector: () => true, enabled: () => enabled, canCreate: () => signedIn, activity: (id) => api.activity(id) })
   // As weevilsd: the agents' address first, then the app, whose /api asks for a signed-in browser.
   server = http.createServer(async (req, res) => {
     const url = new URL(req.url ?? '/', 'http://local')
@@ -216,9 +216,22 @@ describe('the app’s agent key routes', () => {
   it('lists without secrets, with the endpoint and the connector’s address', async () => {
     store.create('Helper')
     const body = (await (await app('/api/agent-keys')).json()) as any
-    expect(body).toMatchObject({ enabled: true, endpoint: 'https://weevils.example.com/agent/v1/messages', connector: 'https://weevils.example.com/mcp' })
+    expect(body).toMatchObject({ enabled: true, reachable: true, endpoint: 'https://weevils.example.com/agent/v1/messages', connector: 'https://weevils.example.com/mcp' })
     expect(body.keys.map((k: any) => k.id)).toEqual(['helper'])
     expect(JSON.stringify(body)).not.toMatch(/wva_|hash/)
+  })
+
+  it('says when a key’s agent wrote, and when weevboss answered it (« your agent just said hello »)', async () => {
+    const k = store.create('Helper')
+    const keys = async () => ((await (await app('/api/agent-keys')).json()) as any).keys
+    expect((await keys())[0].lastMessage).toBeUndefined()
+    expect((await post(k.key, { text: 'Hello weevboss' })).status).toBe(202)
+    const first = (await keys())[0]
+    expect(first.lastMessage).toMatchObject({ status: 'working' })
+    expect(first.lastUsedAt).toBeGreaterThan(0)
+    replies[0].resolve('Hello Helper')
+    await new Promise((r) => setTimeout(r, 10))
+    expect((await keys())[0].lastMessage).toMatchObject({ status: 'answered' })
   })
 
   it('creates from a signed-in browser only, the key once; revokes', async () => {
@@ -233,5 +246,14 @@ describe('the app’s agent key routes', () => {
     expect(await (await app('/api/agent-keys/helper', { method: 'DELETE' })).json()).toEqual({ revoked: true })
     expect((await app('/api/agent-keys/helper', { method: 'DELETE' })).status).toBe(404)
     expect((await post(created.key, { text: 'hi' })).status).toBe(401)
+  })
+})
+
+describe('reachableBase', () => {
+  it('is an https address elsewhere, never this machine nor a home network', () => {
+    for (const b of ['https://weevils.example.com', 'https://a.b.example.net:8443']) expect(reachableBase(b)).toBe(true)
+    for (const b of ['http://weevils.example.com', 'https://localhost', 'http://localhost:4179', 'https://127.0.0.1', 'https://192.168.1.4', 'https://10.0.0.2', 'https://172.20.1.1', 'https://box.local', 'https://[::1]', 'nonsense']) {
+      expect(reachableBase(b), b).toBe(false)
+    }
   })
 })

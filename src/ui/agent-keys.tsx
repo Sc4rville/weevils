@@ -1,9 +1,14 @@
 // « ChatGPT and agents » (a line of the settings band), in the settings' own colour, one band per part, each one tone
 // step from the one above, like the requests page:
-//   1. ChatGPT or Claude.ai: the connector's address in a card with a real Copy button, and three short steps; when the
-//      connector is off, one button turns it on (weevboss's « connector » brick, server/setup.ts).
-//   2. A key for any other agent: a real field and a real button, each key a row (name, dates, Remove with a second
-//      tap); a new key is shown once, in a card, with Copy.
+//   1. « Which agent is it for? », three plain choices, then the one way that works for it:
+//      - ChatGPT or Claude.ai: a chat app can't use a key (it calls nothing from a chat), so the connector: its address
+//        with a real Copy button and three short steps; when it is off, one button turns it on (server/setup.ts).
+//      - an agent with a terminal (Codex, Claude Code…): its name, then ONE button that copies a self-contained message
+//        (what weevils is, the address, the key, a ready curl, what it may do, « keep it secret »); a bare key means
+//        nothing to an agent and reads as a leak. The screen then listens and says « Scout just said hello », then
+//        that weevboss answered; « remove this key » stays one tap away until it has written.
+//      - a script or a bot: the same message, and the key alone with its own Copy.
+//   2. The agents plugged in, each a row (name, dates, Remove with a second tap).
 //   3. For developers, folded: the API as a code block (server/agent-api.ts, docs/agents.md).
 
 import { useCallback, useEffect, useState, type CSSProperties, type ReactNode } from 'react'
@@ -56,8 +61,8 @@ function Part({ n, title, intro, children }: { n: number; title: string; intro?:
   )
 }
 
-/** ChatGPT or Claude.ai: the address and three steps, or the button that turns the connector on. */
-function ChatPart({ connector, reload }: { connector: string | null; reload: () => Promise<unknown> }) {
+/** ChatGPT or Claude.ai: why not a key, the address and three steps, or the button that turns the connector on. */
+function ChatWay({ connector, reload }: { connector: string | null; reload: () => Promise<unknown> }) {
   const t = useT(M)
   const [busy, setBusy] = useState(false)
   const [tried, setTried] = useState(false)
@@ -74,7 +79,8 @@ function ChatPart({ connector, reload }: { connector: string | null; reload: () 
     }
   }
   return (
-    <Part n={0} title={t.chatTitle} intro={t.chatIntro}>
+    <div className="ak-way">
+      <p className="ak-intro">{t.chatWhy}</p>
       {connector ? (
         <>
           <div className="ak-card">
@@ -109,7 +115,86 @@ function ChatPart({ connector, reload }: { connector: string | null; reload: () 
           )}
         </div>
       )}
-    </Part>
+    </div>
+  )
+}
+
+type Way = 'chat' | 'terminal' | 'script'
+
+/** « Which agent is it for? »: three plain choices, one picked at a time (a radio group made of real buttons). */
+function WhichAgent({ way, setWay }: { way: Way | null; setWay: (w: Way) => void }) {
+  const t = useT(M)
+  const ways: [Way, string, string][] = [
+    ['chat', t.whichChat, t.whichChatHint],
+    ['terminal', t.whichTerminal, t.whichTerminalHint],
+    ['script', t.whichScript, t.whichScriptHint],
+  ]
+  return (
+    <div className="ak-ways" role="radiogroup" aria-label={t.whichTitle}>
+      {ways.map(([w, label, hint]) => (
+        <button key={w} type="button" role="radio" aria-checked={way === w} className={`ak-choice${way === w ? ' on' : ''}`} onClick={() => setWay(w)}>
+          <span className="ak-choice-box" aria-hidden>{way === w && <Icon name="check" />}</span>
+          <span className="ak-choice-text">
+            <span className="ak-choice-label">{label}</span>
+            <span className="ak-choice-hint">{hint}</span>
+          </span>
+        </button>
+      ))}
+    </div>
+  )
+}
+
+/** The new agent's message, shown once: one Copy, then the screen waits for its first message and says when it came. */
+function FreshCard({ fresh, live, base, endpoint, script, onRevoke, onDone }: {
+  fresh: AgentKeyCreated
+  /** The same key as the server sees it now (its first message, weevboss's answer). */
+  live?: AgentKeyView
+  base: string
+  endpoint: string
+  script: boolean
+  onRevoke: () => void
+  onDone: () => void
+}) {
+  const t = useT(M)
+  const said = live?.lastMessage
+  const hello = !!(said || live?.lastUsedAt)
+  return (
+    <div className="ak-card ak-fresh" role="status">
+      <div className="ak-card-title">{t.freshTitle(fresh.name)}</div>
+      <p className="ak-card-text">{t.freshHow}</p>
+      <div className="ak-actions">
+        <CopyButton text={t.handoff({ name: fresh.name, base, endpoint, key: fresh.key })} label={t.copyMessage} />
+      </div>
+      {script && (
+        <div className="ak-raw">
+          <div className="ak-card-label">{t.rawKey}</div>
+          <div className="ak-card-row">
+            <code className="ak-mono ak-secret">{fresh.key}</code>
+            <CopyButton text={fresh.key} quiet />
+          </div>
+        </div>
+      )}
+      <div className={`ak-live${hello ? ' on' : ''}`} aria-live="polite">
+        {hello ? (
+          <>
+            <span className="ak-live-line"><Icon name="check" /><strong>{t.hello(fresh.name)}</strong></span>
+            {said && <span className="ak-live-line sub">{said.status === 'answered' ? t.answered : said.status === 'timeout' ? t.noAnswer : t.answering}</span>}
+          </>
+        ) : (
+          <span className="ak-live-line"><span className="ak-pulse" aria-hidden />{t.waiting(fresh.name)}</span>
+        )}
+      </div>
+      <p className="ak-key-meta">{t.once}</p>
+      <div className="ak-actions">
+        <button type="button" className="ak-btn quiet" onClick={onDone}>{t.done}</button>
+        {!hello && (
+          <span className="ak-wrong">
+            <span>{t.wrongPlace}</span>
+            <button type="button" className="ak-btn quiet small" onClick={onRevoke}>{t.revokeNow}</button>
+          </span>
+        )}
+      </div>
+    </div>
   )
 }
 
@@ -190,16 +275,33 @@ function DevPart({ endpoint }: { endpoint: string }) {
   )
 }
 
+/** How often the page asks whether the new agent wrote, and for how long after its message was made. */
+const LISTEN_MS = 3000
+const LISTEN_FOR_MS = 20 * 60_000
+
 export function AgentKeysPage() {
   const t = useT(M)
   const { colors } = useApp()
   const [list, setList] = useState<AgentKeysList | null>(null)
   const [err, setErr] = useState<string | null>(null)
+  const [way, setWay] = useState<Way | null>(null)
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
-  const [fresh, setFresh] = useState<AgentKeyCreated | null>(null)
+  const [fresh, setFresh] = useState<(AgentKeyCreated & { script: boolean; at: number }) | null>(null)
   const load = useCallback(() => api.agentKeys().then(setList).catch((e) => setErr((e as Error).message)), [])
   useEffect(() => void load(), [load])
+
+  // While a new agent's message is out and weevboss hasn't answered it, listen for it: « Scout just said hello ».
+  const live = fresh ? list?.keys.find((k) => k.id === fresh.id) : undefined
+  const settled = live?.lastMessage && live.lastMessage.status !== 'working'
+  useEffect(() => {
+    if (!fresh || settled) return
+    const tm = setInterval(() => {
+      if (Date.now() - fresh.at > LISTEN_FOR_MS) return clearInterval(tm)
+      if (document.visibilityState !== 'hidden') void load()
+    }, LISTEN_MS)
+    return () => clearInterval(tm)
+  }, [fresh, settled, load])
 
   const create = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -207,7 +309,7 @@ export function AgentKeysPage() {
     setBusy(true)
     setErr(null)
     try {
-      setFresh(await api.createAgentKey(name.trim()))
+      setFresh({ ...(await api.createAgentKey(name.trim())), script: way === 'script', at: Date.now() })
       setName('')
       await load()
     } catch (x) {
@@ -226,8 +328,10 @@ export function AgentKeysPage() {
     await load()
   }
 
-  // The address the agent posts to: the server's (its public address first), else the one this page came from.
-  const endpoint = list?.endpoint || `${location.origin}/agent/v1/messages`
+  // Where the agent writes: the server's address (its public one first), else the one this page came from.
+  const base = list?.base || location.origin
+  const endpoint = list?.endpoint || `${base}/agent/v1/messages`
+  const keyWay = way === 'terminal' || way === 'script'
   return (
     // The settings' own colour, like the requests page opened from the same band.
     <Shell slot={colors.__foot ?? 'p3'} kicker="weevils" title={t.title}>
@@ -237,28 +341,29 @@ export function AgentKeysPage() {
         {list && !list.enabled && <Part n={0} title={t.title} intro={t.notHere}>{null}</Part>}
         {list?.enabled && (
           <>
-            <ChatPart connector={list.connector} reload={load} />
-            <Part n={1} title={t.keysTitle} intro={t.keysIntro}>
-              {fresh && (
-                <div className="ak-card ak-fresh" role="status">
-                  <div className="ak-card-title">{t.newKey(fresh.name)}</div>
-                  <code className="ak-mono ak-secret">{fresh.key}</code>
-                  <p className="ak-card-text">{t.newKeyOnce}</p>
-                  <div className="ak-actions">
-                    <CopyButton text={fresh.key} />
-                    <CopyButton text={t.brief(endpoint, fresh.key)} label={t.copyWithHelp} quiet />
-                    <button type="button" className="ak-btn quiet" onClick={() => setFresh(null)}>{t.done}</button>
-                  </div>
+            <Part n={0} title={t.whichTitle} intro={t.whichIntro}>
+              <WhichAgent way={way} setWay={(w) => { setWay(w); if (fresh && fresh.script !== (w === 'script')) setFresh({ ...fresh, script: w === 'script' }) }} />
+              {way === 'chat' && <ChatWay connector={list.connector} reload={load} />}
+              {keyWay && (
+                <div className="ak-way">
+                  {fresh ? (
+                    <FreshCard fresh={fresh} live={live} base={base} endpoint={endpoint} script={fresh.script} onRevoke={() => void remove(fresh.id)} onDone={() => setFresh(null)} />
+                  ) : (
+                    <form className="ak-new" onSubmit={(e) => void create(e)}>
+                      <label className="ak-ask" htmlFor="ak-name">{t.nameAsk}</label>
+                      <input id="ak-name" className="ak-field" value={name} onChange={(e) => setName(e.target.value)} placeholder={t.namePlaceholder} aria-label={t.nameLabel}
+                        maxLength={40} autoCapitalize="words" autoCorrect="off" spellCheck={false} disabled={busy} enterKeyHint="done" />
+                      <button type="submit" className="ak-btn" disabled={!name.trim() || busy}>
+                        <Icon name="plus" />
+                        <span>{busy ? t.creating : t.create}</span>
+                      </button>
+                    </form>
+                  )}
+                  {list.reachable === false && <p className="ak-key-meta ak-warn">{t.notReachable}</p>}
                 </div>
               )}
-              <form className="ak-new" onSubmit={(e) => void create(e)}>
-                <input className="ak-field" value={name} onChange={(e) => setName(e.target.value)} placeholder={t.namePlaceholder} aria-label={t.nameLabel}
-                  maxLength={40} autoCapitalize="words" autoCorrect="off" spellCheck={false} disabled={busy} enterKeyHint="done" />
-                <button type="submit" className="ak-btn" disabled={!name.trim() || busy}>
-                  <Icon name="plus" />
-                  <span>{busy ? t.creating : t.create}</span>
-                </button>
-              </form>
+            </Part>
+            <Part n={1} title={t.keysTitle}>
               {list.keys.length ? (
                 <ul className="ak-keys">
                   {list.keys.map((k) => <KeyRow key={k.id} k={k} onRemove={() => remove(k.id)} />)}

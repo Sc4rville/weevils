@@ -228,7 +228,7 @@ export default defineMessages({
     devilNoModel: (model: string, list: string): string => `Le serveur répond, mais je ne trouve pas « ${model} » chez lui. Il propose : ${list}. Réessaie avec l’un d’eux :`,
     devilFail: (why: string): string => `Je n’arrive pas à joindre le modèle (${why}). Vérifie l’adresse (elle finit souvent par /v1) et que sa machine est allumée, puis réessaie :`,
     // ---- e-mail
-    agentKeysPitch: 'Pour qu’un autre agent m’écrive, le plus simple est une clé d’agent : dans les réglages, « ChatGPT et agents », donne-lui un nom et colle la clé dans l’agent. Ses messages arrivent signés à son nom, et il lit mes réponses. ChatGPT ou Claude.ai passent plutôt par le connecteur (demande-le-moi).',
+    agentKeysPitch: 'Pour qu’un autre agent m’écrive : dans les réglages, « ChatGPT et agents », choisis ton agent. Pour Codex, Claude Code ou un bot, donne-lui un nom et copie le message prêt à coller : sa clé et le mode d’emploi sont dedans, l’écran te dit quand il m’a écrit. ChatGPT ou Claude.ai passent par le connecteur (demande-le-moi).',
     mailPitch: 'Ton agent ne sait qu’envoyer des mails ? Le pont e-mail reste possible en secours, éteint par défaut : chaque expéditeur que tu autorises m’écrit, signé à son nom, et je lui réponds dans le même fil.',
     mailAsk: `Il faut une boîte Gmail avec la [validation en deux étapes](https://myaccount.google.com/signinoptions/twosv). Je te demande ton adresse Gmail, puis un mot de passe d’application nommé « weevils » : [crée-le sur cette page Google](${GMAIL_APP_PASSWORD}), copie-le et colle-le en bas. Je m’occupe de l’alias +weevils, sans filtre à créer.`,
     mailOk: (alias: string): string =>
@@ -507,7 +507,7 @@ export default defineMessages({
     devilOk: (model: string, ms: number): string => `Plugged in: ${model} answers (${ms} ms). Tap the devil to switch: the band turns orange, its answers come in green, in this same thread.`,
     devilNoModel: (model: string, list: string): string => `The server answers, but it has no “${model}”. It offers: ${list}. Try again with one of them:`,
     devilFail: (why: string): string => `I can’t reach the model (${why}). Check the address (it often ends in /v1) and that its machine is on, then try again:`,
-    agentKeysPitch: 'For another agent to write to me, the simplest way is an agent key: in settings, “ChatGPT and agents”, give it a name and paste the key into the agent. Its messages come signed with its name, and it reads my replies. ChatGPT or Claude.ai rather go through the connector (ask me).',
+    agentKeysPitch: 'For another agent to write to me: in settings, “ChatGPT and agents”, pick your agent. For Codex, Claude Code or a bot, give it a name and copy the ready message: its key and the instructions are inside, and the screen tells you when it wrote to me. ChatGPT or Claude.ai go through the connector (ask me).',
     mailPitch: 'Your agent can only send e-mail? The e-mail bridge is still there as a fallback, off by default: every sender you allow writes to me, signed with their name, and I answer them in the same thread.',
     mailAsk: `You need a Gmail inbox with [2-step verification](https://myaccount.google.com/signinoptions/twosv). I’ll ask for your Gmail address, then an app password named “weevils”: [create it on this Google page](${GMAIL_APP_PASSWORD}), copy it and paste it below. I take care of the +weevils alias, no filter to create.`,
     mailOk: (alias: string): string =>

@@ -4,6 +4,16 @@ A short summary of what changed after the first working version.
 
 ## 2026-12-07
 
+### Giving weevboss to another agent takes one paste
+- Settings → ChatGPT and agents now asks first which agent it is for. ChatGPT or Claude.ai get the connector, the way
+  that works in a chat app (a key pasted there means nothing and reads as a leak).
+- Codex, Claude Code or any agent working on a computer get one button, « Copy the message for your agent »: a short
+  message that stands on its own, with this install's public address, the key, ready commands to write to weevboss and
+  read its reply, what the agent may do and what stays yours, and « keep this key secret ». A script or a bot also
+  gets the key alone.
+- The screen then says when the agent's first message arrives, and when weevboss answered it; until then « Remove this
+  key » sits right there. Naming an agent « Codex » or « Claude » now works.
+
 ### Sessions land where they should
 - Several sessions started at once no longer pile onto one machine: the ones just started count before they get busy.
 - A laptop or desktop someone works at no longer swallows long work just because it has many idle cores.

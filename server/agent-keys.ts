@@ -24,6 +24,9 @@ export const AGENT_KEY_FILE = 'agent-keys.json'
 const ID_RE = /^[a-z0-9_-]{1,32}$/
 /** Ids no key may take: they name weevils itself, its agents or the person. */
 export const RESERVED_IDS = new Set(['weevboss', 'weevils', 'boss', 'codex', 'claude', 'agent', 'owner', 'user', 'you', 'me'])
+/** Reserved ids a person naturally types for the agent they plug in (« Codex », « Claude »): the key takes
+ *  `<id>-agent` (`my-agent` for « Agent ») and keeps the name. The others (weevboss, the person) stay refused. */
+const ENGINE_IDS: Record<string, string> = { codex: 'codex-agent', claude: 'claude-agent', agent: 'my-agent' }
 const KEY_RE = /^wva_([0-9a-f]{8})_([A-Za-z0-9_-]{32,128})$/
 const MAX_NAME = 40
 /** lastUsed is written at most this often per key (it is read at a glance, not an audit trail). */
@@ -132,7 +135,8 @@ export class AgentKeyStore {
     const name = (typeof rawName === 'string' ? rawName : '').replace(/[\u0000-\u001f\u007f|]/g, ' ').replace(/\s+/g, ' ').trim()
     if (!name) throw new AgentKeyError(400, tr(M).nameMissing)
     if (name.length > MAX_NAME) throw new AgentKeyError(400, tr(M).nameTooLong)
-    const id = slugOf(name)
+    const slug = slugOf(name)
+    const id = ENGINE_IDS[slug] ?? slug
     if (!id || !ID_RE.test(id)) throw new AgentKeyError(400, tr(M).nameBad)
     if (RESERVED_IDS.has(id)) throw new AgentKeyError(400, tr(M).nameReserved(id))
     if (this.keys.some((k) => k.id === id && k.hash && !k.revokedAt)) throw new AgentKeyError(409, tr(M).nameTaken(id))

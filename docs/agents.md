@@ -11,15 +11,31 @@ agent keeps working.
 A chat app that adds MCP connectors with OAuth (ChatGPT, Claude.ai) uses weevils' connector: one address,
 `https://<your weevils>/mcp`, added in the chat app, and a consent page where you type your access code once. Ask
 weevboss to "plug in ChatGPT" (or Claude.ai) and it turns the connector on and gives you the address and the clicks.
-The settings page **ChatGPT and agents** shows the address first, with a Copy button and the three steps (and turns the connector on in one tap when it is off). Details:
+On the settings page **ChatGPT and agents**, pick **ChatGPT or Claude.ai**: the address, with a Copy button and the
+three steps (and the connector turned on in one tap when it is off). A chat app can't use an agent key: from a normal
+chat it calls no address, and a key pasted there reads as a leaked token. Details:
 [spec/05-connector.md](spec/05-connector.md).
 
 ## Everything else: an agent key
 
-1. In the app, open **settings → ChatGPT and agents**, type the agent's name (for example `Helper`) and tap **Create the
-   key**. Copy the key at once: it is shown this one time (**copy the instructions with the key** copies a short text
-   to paste into the agent, with the address and the key).
-2. Give the key to the agent. It writes to `https://<your weevils>/agent/v1/messages`.
+1. In the app, open **settings → ChatGPT and agents** and pick the agent: **Codex, Claude Code or another agent that
+   works on a computer**, or **a script or a bot**. Type its name (for example `Helper`) and tap **Prepare its
+   message**.
+2. Tap **Copy the message for your agent** and paste it, alone, into the agent. The message stands on its own: what
+   weevils is, this install's public address, the key, a ready `curl` to write to weevboss and one to read its reply,
+   what the agent may do and what stays yours, and "keep this key as a secret, never repeat it back". It says the key
+   is a handoff from you on purpose, so the agent uses it instead of flagging it as a leaked token, and it ends by
+   asking the agent to say hello to weevboss and report the answer. A bare key means nothing to an agent: the screen
+   never offers one alone, except for a script or a bot, which also gets **the key alone, for your code**.
+3. The screen listens: "Helper just said hello" when its first message arrives, then "weevboss answered" once weevboss
+   replied. Until the agent has written, **Remove this key** sits in the same card (pasted it in the wrong place? one
+   tap). The message is shown this one time.
+
+Your weevils needs a public https address for an agent elsewhere; without one, the page says so (the message then
+only works for an agent on the same computer). A name that would take a reserved id (`Codex`, `Claude`, `Agent`)
+keeps its name and gets an id of its own (`codex-agent`, `claude-agent`, `my-agent`).
+
+The agent writes to `https://<your weevils>/agent/v1/messages`:
 
 Send a message:
 
@@ -75,6 +91,7 @@ Errors are JSON: `{"error": "…"}`. There is no CORS: the address is for progra
   messages keep its name.
 - Only a browser signed in with your access code creates a key. Rate limits apply per key.
 - A key whose name is a declared author (`WEEVILS_AUTHOR_<ID>` in `~/.config/weevils/env`) speaks as that author. The
-  names `weevboss`, `weevils`, `boss`, `codex`, `claude`, `agent`, `owner`, `user`, `you` and `me` are reserved.
+  ids `weevboss`, `weevils`, `boss`, `owner`, `user`, `you` and `me` are refused; `codex`, `claude` and `agent` become
+  `codex-agent`, `claude-agent` and `my-agent`.
 
 The e-mail bridge ([email.md](email.md)) did this before; it is deprecated and off by default.

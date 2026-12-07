@@ -186,6 +186,13 @@ export function agentHttp(o: AgentApiOptions) {
   }
 
   return {
+    /** A key's latest message (when, weevboss answered yet): the app shows « your agent just said hello ». */
+    activity(id: string): AgentKeyView['lastMessage'] {
+      const list = sent.get(id)
+      if (!list?.size) return undefined
+      const last = [...list.values()].at(-1)!
+      return { at: last.at, status: last.status }
+    },
     /** true when the request was one of the agents' addresses (answered here, whatever the outcome). */
     async handle(req: http.IncomingMessage, res: http.ServerResponse, url: URL): Promise<boolean> {
       if (url.pathname !== AGENT_PREFIX && !url.pathname.startsWith(AGENT_PREFIX + '/')) return false
@@ -238,17 +245,37 @@ export interface AgentKeyRoutesOptions {
   enabled: () => boolean
   /** A browser signed in with the access code: only it creates a key. */
   canCreate: (req: http.IncomingMessage) => boolean
+  /** A key's latest message (agentHttp().activity). */
+  activity?: (id: string) => AgentKeyView['lastMessage']
+}
+
+/** An address an agent elsewhere can reach: https, and not this machine, a home network or a `.local` name. */
+export function reachableBase(base: string): boolean {
+  try {
+    const u = new URL(base)
+    const h = u.hostname.toLowerCase().replace(/^\[|\]$/g, '')
+    if (u.protocol !== 'https:') return false
+    if (h === 'localhost' || h.endsWith('.localhost') || h.endsWith('.local') || h === '::1' || /^(fc|fd|fe80)/.test(h)) return false
+    if (/^(127\.|10\.|192\.168\.|169\.254\.|0\.)/.test(h) || /^172\.(1[6-9]|2\d|3[01])\./.test(h)) return false
+    return true
+  } catch {
+    return false
+  }
 }
 
 /**
- * The app's side, behind its own sign-in: GET /api/agent-keys → { keys, enabled, endpoint, connector } ·
+ * The app's side, behind its own sign-in: GET /api/agent-keys → { keys, enabled, base, reachable, endpoint, connector } ·
  * POST /api/agent-keys { name } → { key, id, name, … } (the secret, this once) · DELETE /api/agent-keys/:id → { revoked }
  */
 export function agentKeyRoutes(store: AgentKeyStore, o: AgentKeyRoutesOptions): [string, RegExp, Handler][] {
   return [
     ['GET', /^\/api\/agent-keys$/, (req, res) => {
       const base = o.base(req).replace(/\/$/, '')
-      o.json(res, 200, { keys: store.list(), enabled: o.enabled(), base, endpoint: `${base}${AGENT_PREFIX}/messages`, connector: o.connector() ? `${base}/mcp` : null })
+      const keys = store.list().map((k) => {
+        const last = o.activity?.(k.id)
+        return last ? { ...k, lastMessage: last } : k
+      })
+      o.json(res, 200, { keys, enabled: o.enabled(), base, reachable: reachableBase(base), endpoint: `${base}${AGENT_PREFIX}/messages`, connector: o.connector() ? `${base}/mcp` : null })
     }],
     ['POST', /^\/api\/agent-keys$/, async (req, res) => {
       const body = await o.readBody(req)

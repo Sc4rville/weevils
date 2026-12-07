@@ -77,7 +77,7 @@ import { Talks, talksRoutes } from './talks.ts'
 import { docsExcerpt, gatherFacts } from './talks-facts.ts'
 import type { Facts } from './talks-scout.ts'
 import type { ForYouItem } from '../shared/foryou.ts'
-import { loadProjectDocs, outcomeWriter } from './talk-outcomes.ts'
+import { outcomeWriter } from './talk-outcomes.ts'
 import TK from './i18n/talks.ts'
 import { Setup, installPlan, personalHere, shellEnv, which, writeConfig } from './setup.ts'
 import { followAsk } from './ask-follow.ts'
@@ -91,7 +91,7 @@ import { Optimizers, optimizerRoutes } from './optimizers.ts'
 import { Sleep } from './sleep.ts'
 import { ThemePref } from './theme-pref.ts'
 import { ForYou, foryouRoutes, type MachineState } from './foryou.ts'
-import { docsRoutes } from './project-docs-http.ts'
+import { docsRoutes, projectDocs } from './project-docs-http.ts'
 import { ForYouNumbers } from './foryou-numbers.ts'
 import { photoSource, relayAttachment, serveAttachment } from './attachments.ts'
 import { Captures } from './captures.ts'
@@ -438,7 +438,7 @@ const voices = new Voices({ bossVoice: () => w.voiceId ?? cartesia()?.voice })
 const talks: Talks | null = ORCHESTRATOR
   ? new Talks({
       model: (prompt, schema) => smart(prompt, 90_000, schema),
-      writer: outcomeWriter({ ledger: () => w.ledger, docs: async () => { const f = await loadProjectDocs(); return f ? f(w) : null } }),
+      writer: outcomeWriter({ ledger: () => w.ledger, docs: async () => projectDocs(w, () => lang()) }),
       docs: (projectId) => {
         const repo = w.snapshot().projects.find((p) => p.id === projectId)?.repos[0]
         try { return repo ? docsExcerpt(w.repoDir(repo)) : '' } catch { return '' }

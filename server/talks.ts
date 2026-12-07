@@ -424,6 +424,8 @@ export class Talks {
       const quote = said.reduce((best, l) => (groundedIn(a, l) > groundedIn(a, best) ? l : best), said[0] ?? a)
       const r = writer?.ask(a, quote, from)
       if (r) { out.asks.push({ text: a, ...(r.ref ? { ref: r.ref } : {}) }); places.add(m.placeRequests) }
+      // With a project, the follow-up is an open thread in its docs, linked to the request.
+      if (r && t.projectId && (await writer?.thread(t.projectId, { title: clip(a, 160), next: m.threadNext, ...(r.ref ? { requests: [r.ref] } : {}) }))) places.add(m.placeThreads(project))
     }
     out.written = [...places]
     const wrote = out.decisions.length + out.purpose.length + out.asks.length + (out.choice ? 1 : 0)

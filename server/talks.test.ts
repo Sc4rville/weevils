@@ -15,7 +15,7 @@ import {
   admit, agreements, allowedSetting, briefings, candidates, firstTalks, ideas, milestoneOf, milestones, nextMoves, patterns, refusal, similarGroups, worth,
   type AskFact, type CalmState, type Candidate, type Facts,
 } from './talks-scout.ts'
-import type { OutcomeWriter } from './talk-outcomes.ts'
+import { outcomeWriter, type OutcomeWriter } from './talk-outcomes.ts'
 
 const DAY = 86_400_000
 const T0 = new Date('2026-12-07T10:00:00Z').getTime()
@@ -145,11 +145,12 @@ describe('generators', () => {
 let dir: string
 let now: number
 const writer = () => {
-  const w = { decided: [] as unknown[], purposes: [] as unknown[], asks: [] as unknown[], rules: [] as string[], dropped: [] as string[] }
+  const w = { decided: [] as unknown[], purposes: [] as unknown[], asks: [] as unknown[], rules: [] as string[], dropped: [] as string[], threads: [] as unknown[] }
   const o: OutcomeWriter = {
     decide: async (p, d) => { w.decided.push([p, d.title]); return { ref: 'D-1', to: 'docs' } },
     purpose: async (p, s, t) => { w.purposes.push([p, s, t]); return { ref: 'P', to: 'docs' } },
     ask: (t, q) => { w.asks.push([t, q]); return { ref: 'r50' } },
+    thread: async (p, t) => { w.threads.push([p, t.title, t.requests]); return { ref: 'T-1' } },
     rule: (t) => { w.rules.push(t); return true },
     drop: (id) => { w.dropped.push(id); return true },
   }
@@ -248,6 +249,7 @@ describe('Talks', () => {
     expect(v.state).toBe('settled')
     expect(w.decided.map((d) => (d as string[])[1])).toEqual(['Shops open in one day'])
     expect(w.asks).toEqual([['Write the onboarding checklist', 'Also write the onboarding checklist for them.']])
+    expect(w.threads).toEqual([['shop-app', 'Write the onboarding checklist', ['r50']]])
     expect(w.purposes).toEqual([['shop-app', 'winning', '100 shops open in under a day']])
     expect(v.outcome?.summary).toBe('You want shops that open in a day.')
     // The model gone: the person's own words still fill the section.
@@ -443,5 +445,26 @@ describe('facts', () => {
     expect(f.autos).toEqual([{ id: 'a', title: 'Night', fails7: 1 }])
     expect(f.engines).toMatchObject({ main: 'Claude', other: 'ChatGPT', outs: [T0], mode: 'auto' })
     expect(observed).toContainEqual({ engineOut: true })
+  })
+})
+
+describe('outcomes through the documentation protocol', () => {
+  it('decisions and purpose go to the docs; a refusal there falls back to the ledger', async () => {
+    const calls: unknown[] = []
+    const docs = {
+      decide: async (p: string, d: { title: string }) => (calls.push(['decide', p, d.title]), { id: 'D-3', file: 'docs/project/DECISIONS.md', committed: true }),
+      purpose: async (p: string, s: string) => { if (p === 'bare') throw new Error('no protocol in that repo'); calls.push(['purpose', p, s]); return { file: 'docs/project/PURPOSE.md', committed: true } },
+      thread: async (p: string, t: { title: string }) => (calls.push(['thread', p, t.title]), { id: 'T-2', file: 'docs/project/THREADS.md', committed: false }),
+    }
+    const remembered: string[] = []
+    const ledger = { remember: (_k: string, text: string) => (remembered.push(text), { id: 'k1' }), decide: () => undefined } as never
+    const o = outcomeWriter({ ledger: () => ledger, docs: async () => docs })
+    expect(await o.decide('shop-app', { title: 'Gift page first', why: 'w', from: 'talk t1' })).toEqual({ ref: 'D-3', to: 'docs' })
+    expect(await o.purpose('shop-app', 'winning', '100 shops', 'talk t1')).toEqual({ to: 'docs' })
+    expect(await o.purpose('bare', 'never', 'no launch without tests', 'talk t1')).toEqual({ ref: 'k1', to: 'ledger' })
+    expect(remembered).toEqual(['bare · never: no launch without tests'])
+    expect(await o.thread('shop-app', { title: 'Checklist', next: 'n', requests: ['r50'] })).toEqual({ ref: 'T-2' })
+    expect(await o.thread(undefined, { title: 'Checklist', next: 'n' })).toBeNull()
+    expect(calls).toEqual([['decide', 'shop-app', 'Gift page first'], ['purpose', 'shop-app', 'winning'], ['thread', 'shop-app', 'Checklist']])
   })
 })

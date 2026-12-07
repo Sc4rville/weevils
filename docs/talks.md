@@ -54,16 +54,20 @@ choice.
 ## Nothing said is lost
 
 On settle, the model extracts what the person decided, asked and said about the project's purpose; every line is
-checked against the person's own words (`groundedIn`) and dropped when they did not say it. Then
-`server/talk-outcomes.ts` writes:
+checked against the person's own words (`groundedIn`: their words, and a "no" stays a "no") and dropped when they did
+not say it. An answer like "I don't know, later" writes nothing. Then `server/talk-outcomes.ts` writes, through the
+documentation protocol (docs/project-docs.md, `server/project-docs-http.ts projectDocs`):
 
-- decisions → the project's `docs/project/DECISIONS.md` through the documentation protocol
-  (`server/project-docs-http.ts projectDocs(w).decide`), or weevboss's decision trace until this weevils has it;
-- purpose (first talks: building → summary, 90 days → winning, never again → never) → `PURPOSE.md`
-  (`projectDocs(w).purpose`), or weevboss's notes;
-- asks → the request list (the ledger), the person's words as the quote;
-- an agreement → its setting (only `relay.mode` today: switch on its own, ask first, or wait) or, with no product
-  setting, a rule weevboss follows (machines), plus a decision.
+- decisions → the project's `docs/project/DECISIONS.md` (`decide`, signed `owner`, from `talk <id>`);
+- purpose (first talks: building → summary, 90 days → winning, never again → never) → `PURPOSE.md` (`purpose`);
+- asks → the request list (the ledger), the person's words as the quote, and an open thread in `THREADS.md` linked
+  to the request id (`thread`);
+- an agreement → its setting, from a whitelist (`relay.mode`: switch on its own, ask first, or wait;
+  `WEEVILS_PLACEMENT`: one machine first, or the least busy), or a rule weevboss follows ("ask me each time"), plus a
+  decision.
+
+A project with no repo, or a repo that has not adopted the protocol, falls back to weevboss's ledger (its decision
+trace, its notes). Only weevils' own "let's agree" talks carry a setting: an option an agent brings never does.
 
 The room shows the recap and where it was written.
 

@@ -115,6 +115,8 @@ export default defineMessages({
     placeDecisions: (project: string) => (project ? `${project} · decision log` : 'decision log'),
     placePurpose: (project: string) => (project ? `${project} · purpose` : 'your purpose notes'),
     placeRequests: 'your requests',
+    placeThreads: (project: string) => (project ? `${project} · open threads` : 'open threads'),
+    threadNext: 'weevboss picks it up from your requests.',
     placeNotes: "weevboss's notes",
     placeSettings: 'settings',
 
@@ -277,6 +279,8 @@ export default defineMessages({
     placeDecisions: (project: string) => (project ? `${project} · journal des décisions` : 'journal des décisions'),
     placePurpose: (project: string) => (project ? `${project} · raison d’être` : 'tes notes de raison d’être'),
     placeRequests: 'tes demandes',
+    placeThreads: (project: string) => (project ? `${project} · sujets ouverts` : 'sujets ouverts'),
+    threadNext: 'weevboss la reprend depuis tes demandes.',
     placeNotes: 'les notes de weevboss',
     placeSettings: 'réglages',
 

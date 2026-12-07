@@ -1,5 +1,6 @@
 import type { RequestOrigin } from '../shared/api.ts'
-import { sendJson } from './http-json.ts'
+import { filterJson, sendJson } from './http-json.ts'
+import { redactsFor, SecretVault } from './secret-redact.ts'
 import { collectionReaders } from './page-collections.ts'
 import { markdownFileRoutes } from './markdown-files.ts'
 import { proposeThinkLayout } from './think-ai.ts'
@@ -766,6 +767,9 @@ const hasRealDevice = (req: http.IncomingMessage) => {
   return !!t && tokens.has(t)
 }
 const authed = (req: http.IncomingMessage) => isLocal(req) || hasDevice(req)
+/** Secrets in conversations reach a browser masked, each copied on demand (server/secret-redact.ts). */
+const secrets = new SecretVault()
+filterJson((res, body) => (res.req && redactsFor(res.req.method, res.req.url, !!cookieToken(res.req)) ? secrets.redact(body) : body))
 /** A new device token, as the cookie of this browser. */
 const issueDevice = (req: http.IncomingMessage, res: http.ServerResponse) => {
   const t = crypto.randomBytes(24).toString('base64url')
@@ -1320,6 +1324,12 @@ const routes: [string, RegExp, Handler][] = [
     }
   }],
   ['GET', /^\/api\/snapshot$/, (_req, res) => json(res, 200, w.snapshot())],
+  // A secret masked in a conversation, for the copy control the person tapped (src/ui/secret.tsx): to the clipboard,
+  // never shown. Only a browser signed in with the access code asks it.
+  ['GET', /^\/api\/secret\/([a-z0-9]{4,32})$/, (req, res, _u, [id]) => {
+    const value = hasRealDevice(req) ? secrets.get(id) : undefined
+    value === undefined ? json(res, 404, { error: tr(M).secretGone }) : json(res, 200, { value })
+  }],
   ['GET', /^\/api\/version$/, (_req, res) => json(res, 200, { version: w.version })],
   ['GET', /^\/api\/events$/, (_req, res) => {
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive', 'x-accel-buffering': 'no' })

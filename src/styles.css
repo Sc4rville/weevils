@@ -1972,6 +1972,28 @@ button.copy.done {
   opacity: 1;
 }
 
+/* A whole reply copied in one tap: its top corner, the text flowing beside it (a phone's selection is slow). */
+.msg button.copy.msg-copy {
+  float: inline-end;
+  min-width: 40px;
+  min-height: 40px;
+  margin: -10px -12px 0 6px;
+}
+
+/* A secret (shared/secrets.ts): masked, never shown; its « copy » is a coloured action (src/ui/secret.tsx). */
+.secret {
+  white-space: nowrap;
+}
+.secret-mask {
+  font-family: var(--mono);
+  letter-spacing: 0.08em;
+  opacity: 0.6;
+}
+.secret-copy {
+  margin-inline-start: 0.45em;
+  padding-block: 6px;
+}
+
 .cmd button.copy {
   min-width: 28px;
   min-height: 24px;

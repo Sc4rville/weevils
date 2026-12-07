@@ -197,3 +197,49 @@ describe('how weevils works', () => {
     expect(html).not.toMatch(/loadavg|Claude week/)
   })
 })
+
+describe('pictures on a published page', () => {
+  /** A page whose pictures sit in a linked folder (m/0 → the project's own folder), like a library made by hand. */
+  function linkedPage(html: string) {
+    const pics = path.join(tmp, 'projects/portfolio/inspiration')
+    write('projects/portfolio/inspiration/a.png', 'PNG')
+    const site = path.join(tmp, 'projects/portfolio/page')
+    fs.mkdirSync(path.join(site, 'm'), { recursive: true })
+    fs.symlinkSync(pics, path.join(site, 'm/0'))
+    fs.writeFileSync(path.join(site, 'index.html'), html)
+    const p = pages.publish({ path: site, title: 'Portfolio inspirations', kind: 'report' })
+    return { p, k: pages.key(p.slug), pics }
+  }
+
+  it('serves a picture through a linked folder, readable by the sandboxed page', async () => {
+    const { p, k } = linkedPage('<img src="m/0/a.png">')
+    const r = await get(`/api/page/${k}/${p.slug}/m/0/a.png`)
+    expect([r.status, r.headers.get('content-type'), r.body]).toEqual([200, 'image/png', 'PNG'])
+    // Module scripts, fonts and fetches of the page's own JSON need it: the page has no origin of its own.
+    expect(r.headers.get('access-control-allow-origin')).toBe('*')
+    expect((await get(`/api/page/${k}/${p.slug}/`)).headers.get('access-control-allow-origin')).toBe('*')
+  })
+
+  it('points addresses that would reach the app, or nothing, at the page own files', async () => {
+    const abs = path.join(tmp, 'projects/portfolio/inspiration/a.png')
+    const { p, k } = linkedPage(
+      `<img src="/m/0/a.png"><img src='/p/report/portfolio-inspirations/m/0/a.png'><img src="${abs}"><img src="file://${abs}">` +
+        `<img srcset="/m/0/a.png 1x, m/0/a.png 2x"><div style="background:url('/m/0/a.png')"></div>` +
+        `<a href="https://example.com/x.png">web</a><img src="m/0/a.png"><img src="/etc/hostname"><script src="/api/x"></script>`,
+    )
+    const html = (await get(`/api/page/${k}/${p.slug}/`)).body
+    const base = `/api/page/${k}/${p.slug}`
+    const srcs = [...html.matchAll(/(?:src|srcset|href)=["']([^"']+)["']|url\('([^']+)'\)/g)].map((m) => m[1] ?? m[2])
+    expect(srcs.slice(0, 2)).toEqual([`${base}/m/0/a.png`, `${base}/m/0/a.png`])
+    expect(srcs[2]).toMatch(new RegExp(`^${base}/_file/[\\w-]+\\.[\\w-]{16}$`))
+    expect(srcs[3]).toBe(srcs[2])
+    expect(srcs[4]).toBe(`${base}/m/0/a.png 1x, m/0/a.png 2x`)
+    expect(srcs[5]).toBe(`${base}/m/0/a.png`)
+    // Other sites, relative paths, files outside the page's folders and the app's own API stay as written.
+    expect(srcs.slice(6)).toEqual(['https://example.com/x.png', 'm/0/a.png', '/etc/hostname', '/api/x'])
+    // The signed name serves that picture, and nothing else.
+    expect((await get(srcs[2])).body).toBe('PNG')
+    const forged = `${base}/_file/${Buffer.from('/etc/hostname').toString('base64url')}.${srcs[2].slice(-16)}`
+    expect((await get(forged)).status).toBe(404)
+  })
+})

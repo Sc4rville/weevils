@@ -4,6 +4,7 @@ import { linkText, type PostLink } from '../../shared/post-link.ts'
 import { ThemeTryLinks, isTryLink, postThemes, postThemesUnknown, staleApp } from './theme-try'
 import { InlineMediaFormats } from './foryou-formats'
 import { Decisions } from './foryou-decisions'
+import { AnswerLine, useChoose } from './foryou-answer'
 import { TalkCardView } from './talk-card'
 import { TalkRoomHost } from './talk-room'
 import { OutboxStatus } from './outbox-status'
@@ -401,6 +402,8 @@ function Post({ item, format }: CardProps & { format: ForYouFormat }) {
       {item.link && !isTryLink(item) && <PostLinkLine link={item.link} />}
       <ThemeTryLinks themes={themes} />
       <Decisions item={item} />
+      {/* A « needs you » post: its answers, and where to write, right under it (foryou-answer.tsx). */}
+      <AnswerLine item={item} write={side?.takes(item) ? () => side.tap(item) : sheet ? () => sheet(item) : undefined} />
       {format === 'visual' && <PostMedia item={item} />}
       {!!limits.length && <p className="in fy-post-limit">{t.notChecked(limits.join(' · '))}</p>}
       <div className="in fy-post-foot" />
@@ -435,9 +438,13 @@ function PostSheet({ item, onClose }: { item: ForYouItem; onClose: () => void })
   const { title } = postParts(item)
   const actions = postChoices(item)
   const where = open ? openLabel(item, t) : ''
+  // A session that waits on an answer to tap: those answers first, its conversation after (foryou-answer.tsx).
+  const { live, choose } = useChoose(item)
+  const openStep = open && where ? [{ key: 'open', label: where, run: () => { onClose(); open() } }] : []
   const steps: { key: string; label: string; run: () => void }[] = actions.length
     ? actions.map((a) => ({ key: a.id, label: a.label, run: () => { buzz(); void fy.act(item.id, a.id); onClose() } }))
-    : open && where ? [{ key: 'open', label: where, run: () => { onClose(); open() } }] : []
+    : live ? [...live.choices.map((c) => ({ key: `choice:${c.id}`, label: c.label, run: () => { void choose(c.id); onClose() } })), ...openStep]
+    : openStep
   useEffect(() => {
     const esc = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
     addEventListener('keydown', esc)

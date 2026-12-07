@@ -9,6 +9,7 @@
 //   talk:   a conversation the team brings (shared/talks.ts): a designed card that opens the talk room; talks lead
 // What never makes a post: figures alone (milestones, counters, stats), automated proposals and « ideas », generated
 // trivia, automation bookkeeping, routine runs that did nothing, and work still in progress.
+import { maskSecrets } from '../../shared/secrets.ts'
 import type { ForYouItem } from '../../shared/foryou.ts'
 
 export type ForYouFormat = 'action' | 'visual' | 'note' | 'piece' | 'talk'
@@ -269,7 +270,14 @@ export function shortText(text: string, max = TEXT_MAX): string {
 }
 
 /** What a post says: its bold title on top, then a short text (a piece keeps all of it, unfolded in place). */
+/** A post's title and words, its secrets masked (shared/secrets.ts): a post is read at a glance, its copy is in the
+ *  conversation it comes from. */
 export function postParts(item: ForYouItem): { title: string; text: string } {
+  const mask = (s: string | undefined) => (s ? maskSecrets(s) : s)
+  return rawParts({ ...item, title: mask(item.title), text: maskSecrets(item.text ?? ''), body: mask(item.body), lead: mask(item.lead) })
+}
+
+function rawParts(item: ForYouItem): { title: string; text: string } {
   const f = formatOf(item)
   if (item.kind === 'session' && item.tone === 'question') {
     if (item.lead) return { title: shortLine(item.lead, TITLE_MAX), text: shortText(item.text) }

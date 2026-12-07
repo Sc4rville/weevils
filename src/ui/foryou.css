@@ -1739,6 +1739,28 @@ button.fy-hit {
   overflow-wrap: anywhere;
 }
 
+/* A « needs you » post's answers and « Answer » (foryou-answer.tsx): coloured links in one line, big enough for a thumb. */
+.fy-answer {
+  margin-block: 0;
+  padding-top: 6px;
+  font-size: 1rem;
+  line-height: 1.5;
+}
+.fy-answer button {
+  padding-block: 8px;
+}
+.fy-answer-sep {
+  opacity: 0.5;
+}
+.fy-answer-sent {
+  font-weight: 700;
+}
+.fy-answer-err {
+  margin-block: 0;
+  padding-top: 4px;
+  font-size: 0.8125rem;
+}
+
 /* ---------- A « decisions » post: the person's own choices (foryou-decisions.tsx) ----------
    Each open one is a card of its own, inverted on the band like everything that waits for you (.invert): ink ground,
    the band's colour for the words, so it reads at a glance on every theme. Inside: where it waits (small), the

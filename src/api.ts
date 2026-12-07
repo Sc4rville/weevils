@@ -139,6 +139,8 @@ export const api = {
   attach: (id: string, text: string, files: { name: string; type: string; data: string }[]) => send<{ id: string }>(`/api/sessions/${enc(id)}/attach`, { text, files }, id),
   transcribeInfo: () => call<{ enabled: boolean }>('GET', '/api/transcribe'),
   transcribe: (type: string, data: string, lang: string) => call<{ text: string }>('POST', '/api/transcribe', { type, data, lang }),
+  /** A secret masked in a conversation (server/secret-redact.ts), for the clipboard only. */
+  secret: (id: string) => call<{ value: string }>('GET', `/api/secret/${enc(id)}`),
   key: (id: string, key: string) => call<{ ok: true }>('POST', `/api/sessions/${enc(id)}/key`, { key }),
   create: (body: { projectId: string; repo?: string; tool: Tool; text: string; machineId?: string }) => call<{ id: string }>('POST', '/api/sessions', body),
   main: (text: string) => send<{ id: string }>('/api/main', { text }),

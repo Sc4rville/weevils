@@ -76,14 +76,15 @@ afterEach(() => {
 })
 
 describe('in the stream', () => {
-  it('an open talk is a talk post; settled or faded ones leave the stream; talks lead it', () => {
+  it('an open talk is a talk post; settled or faded ones leave the stream; the stream keeps the server\'s order', () => {
     const t = item('fork')
     expect(formatOf(t)).toBe('talk')
     expect(formatOf({ ...t, talk: { ...t.talk!, state: 'settled' } })).toBeNull()
     expect(formatOf({ ...t, talk: { ...t.talk!, state: 'faded' } })).toBeNull()
     const note: ForYouItem = { id: 'b:1', kind: 'boss', tone: 'neutral', who: 'weevboss', at: NOW, title: 'The landing page shipped', text: 'It is live on the preview with the new hero and the pricing block.' }
-    const out = streamOf([note, t])
-    expect(out.map((i) => i.id)).toEqual([t.id, note.id])
+    // The server decides what leads (server/foryou.ts arrange): a talk it placed below a newer post stays below.
+    expect(streamOf([note, t]).map((i) => i.id)).toEqual([note.id, t.id])
+    expect(streamOf([t, note]).map((i) => i.id)).toEqual([t.id, note.id])
   })
 
   it('each kind has its own layout, signed by its role, about its project', () => {

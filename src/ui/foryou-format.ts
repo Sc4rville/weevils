@@ -179,12 +179,14 @@ const jobOf = (i: ForYouItem) => (i.kind === 'session' && i.tone === 'result' &&
 /** The stream as shown: only posts worth a look, nothing stale, duplicates folded into the richest, repeated results
  * of one job folded into its newest (with how many runs it stands for), at most `cap`. Order: the server's (newest first). */
 export function streamOf(items: ForYouItem[], cap = STREAM_CAP, strict = true, now = Date.now()): ForYouItem[] {
-  // Talks lead the stream (the server keeps them few: shared/talks.ts TALKS_OPEN_MAX), in their own order.
-  const kept: ForYouItem[] = items.filter((i) => formatOf(i) === 'talk').slice(0, cap)
+  // The server's order, talks included: it puts a talk on top only while it waits on the person (server/foryou.ts
+  // arrange, LEAD_MS); hoisting every talk here held opened ones above the newest results (7 Dec).
+  const kept: ForYouItem[] = []
   const jobs = new Map<string, number>()
   for (const i of items) {
     if (kept.length >= cap) break
-    if (!worthShowing(i, strict) || formatOf(i) === 'talk') continue
+    if (formatOf(i) === 'talk') { kept.push(i); continue }
+    if (!worthShowing(i, strict)) continue
     if (strict && formatOf(i) !== 'action' && i.at && now - i.at > STALE_MS) continue
     const job = jobOf(i)
     if (job && jobs.has(job)) {

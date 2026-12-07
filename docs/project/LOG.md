@@ -4,6 +4,7 @@
 
 ## 2026-12
 
+- 2026-12-07 · Diego's support issues fixed on next: secrets masked in threads with a copy control, « needs you » answered from For you on a phone, a copy button on session replies, published pages' pictures always show, app links (exp://) tappable; the server half (API masking, pages) waits for a weevilsd restart · r1083 · 40bca34
 - 2026-12-07 · Side talk titles on hover float as thin, small ink words, no box; a feathered page-colour veil only on narrow screens (next branch) · r1091 · abdeb18
 - 2026-12-07 · Work lands on `next` (the author's installs and the preview follow it); `main` moves only when the author ships a version with `npm run ship` (changelog, tag, GitHub builds and signs), which every other install takes quietly with a health check and rollback; 1.0 tagged as the base; the 48 h auto-promotion is dropped · r1044 r1045 r1046 r1047 r1068 r1074 r1075 · c7f73b11
 - 2026-12-07 · After an update, the person's own changes come back by their own agent (rebased, health-checked; on failure set aside on a named branch with a « Reapply my changes » button, never blocking the update) · r1081 · 36ce35d4

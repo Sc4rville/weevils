@@ -95,6 +95,8 @@ export const api = {
   setUpdateMode: (mode: UpdateMode) => call<UpdateInfo>('POST', '/api/updates', { mode }),
   /** « Update now » or « Go back »: weevils-update runs in the background, weevils restarts. */
   updateRequest: (what: 'now' | 'previous') => call<UpdateInfo>('POST', `/api/updates/${what}`, {}),
+  /** « Reapply my changes »: the person's own agent brings back what an update set aside (server/reapply.ts). */
+  reapply: () => call<UpdateInfo>('POST', '/api/updates/reapply', {}),
   /** Sleep mode: on before bed, off on wake (the server keeps it, the morning recap follows). */
   setSleep: (on: boolean) => call<SleepState>('POST', '/api/sleep', { on }),
   /** The theme for every device and address of this weevils (server/theme-pref.ts). */

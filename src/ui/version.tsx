@@ -9,6 +9,7 @@ import { intlLocale, useT } from '../i18n'
 import M from '../i18n/version'
 import { useApp } from './app-context'
 import { Icon } from './icons'
+import { AppLink } from './living-link'
 import { WeevilLoading } from './loading'
 import { Shell } from './shell'
 import './agent-keys.css'
@@ -71,9 +72,11 @@ export function VersionPage() {
     setInfo({ ...info, mode })
     try { setInfo(await api.setUpdateMode(mode)) } catch { setErr(true); void load() }
   }
-  const askBoss = async () => {
-    if (!info?.kept) return
-    try { await api.send('__main', t.keptBrief(info.kept.title, info.kept.branch)); setAsked(true) } catch { setErr(true) }
+  // « Reapply my changes »: the person's own agent brings back what an update set aside (server/reapply.ts).
+  const [reapplying, setReapplying] = useState(false)
+  const reapply = async () => {
+    setReapplying(true)
+    try { setInfo(await api.reapply()) } catch { setErr(true) } finally { setReapplying(false) }
   }
   // Stuck: most causes are fixed by trying now (it skips the wait for a quiet moment and runs the check itself, even
   // when its timer stopped); the two that need a hand go to weevboss.
@@ -136,16 +139,23 @@ export function VersionPage() {
                   </div>
                 </div>
               )}
+              {/* Changes set aside by an update: one calm line. While the person's agent brings them back, where to
+                  watch it; otherwise one tap that starts it (none on a copy being worked on: it would not be taken). */}
               {info.kept && (
-                <div className="ak-card">
-                  <p className="ak-card-text">{t.kept(info.kept.title)}</p>
-                  <div className="ak-actions">
-                    <button type="button" className="ak-btn quiet" disabled={asked} onClick={() => void askBoss()}>
-                      <Icon name={asked ? 'check' : 'bubble'} />
-                      <span>{t.keptAsk}</span>
-                    </button>
-                  </div>
+                <div className="ak-card version-kept">
+                  <p className="ak-card-text">
+                    {t.keptOn(info.kept.branch)}{' '}
+                    {info.reapply?.state === 'working' ? (
+                      <AppLink href={`/#s=${info.reapply.session}`} label={t.reapplying} />
+                    ) : info.reapply?.state !== 'blocked' && (
+                      <button type="button" className="living lk-do" disabled={reapplying} aria-busy={reapplying || undefined} onClick={() => void reapply()}>{t.reapply}</button>
+                    )}
+                  </p>
+                  {info.last?.outcome === 'reapply-failed' && recent(info.last.at) && <p className="ak-card-text">{t.reapplyFailed}</p>}
                 </div>
+              )}
+              {!info.kept && info.last?.outcome === 'reapplied' && recent(info.last.at) && (
+                <div className="ak-card"><p className="ak-card-text">{t.reapplied}</p></div>
               )}
             </Part>
             <Part n={1} title={t.modeTitle}>

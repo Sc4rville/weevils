@@ -79,18 +79,19 @@ function update(i: { home: string; get: string }, PATH = process.env.PATH, arg =
   spawnSync('bash', [UPDATE, ...(arg ? [arg] : [])], { env: { PATH, HOME: i.home, WEEVILS_UPDATE_URL: `file://${i.get}`, WEEVILS_RELEASES_URL: `file://${i.get}`, ...health, ...gitEnv }, encoding: 'utf8', timeout: 60_000 })
   try { return fs.readFileSync(path.join(i.home, '.local', 'share', 'weevils', 'update.log'), 'utf8') } catch { return '' }
 }
-/** The PATH of a Mac as far as locking goes: every command of this one but flock. */
-function pathWithoutFlock() {
-  const bin = path.join(root, 'noflock')
+/** Every command of this PATH but one (flock: the PATH of a Mac as far as locking goes; ssh-keygen: no OpenSSH). */
+function pathWithout(cmd = 'flock') {
+  const bin = path.join(root, `no-${cmd}`)
   if (fs.existsSync(bin)) return bin
   fs.mkdirSync(bin)
   for (const dir of (process.env.PATH ?? '').split(':')) {
     let names: string[] = []
     try { names = fs.readdirSync(dir) } catch { continue }
-    for (const n of names) if (n !== 'flock' && !fs.existsSync(path.join(bin, n))) try { fs.symlinkSync(path.join(dir, n), path.join(bin, n)) } catch { /* a name taken twice */ }
+    for (const n of names) if (n !== cmd && !fs.existsSync(path.join(bin, n))) try { fs.symlinkSync(path.join(dir, n), path.join(bin, n)) } catch { /* a name taken twice */ }
   }
   return bin
 }
+const pathWithoutFlock = () => pathWithout('flock')
 
 describe.skipIf(!haveTools)('weevils-update, a git clone: only the signed commit', { timeout: 30_000 }, () => {
   it('the manifest is one signed line naming the commit', () => {
@@ -114,6 +115,13 @@ describe.skipIf(!haveTools)('weevils-update, a git clone: only the signed commit
     fs.rmSync(path.join(i.home, '.config', 'weevils', 'service.conf'))
     expect(update(i)).toMatch(/updated to/)
     expect(git(i.dir, 'rev-parse', 'HEAD')).toBe(commits.c2)
+  })
+  it('no ssh-keygen on the machine: nothing changes, and the log says what is missing (not a bad signature)', () => {
+    const i = install('c1', 'c2')
+    const log = update(i, pathWithout('ssh-keygen'))
+    expect(git(i.dir, 'rev-parse', 'HEAD')).toBe(commits.c1)
+    expect(log).toMatch(/no ssh-keygen \(OpenSSH\)/)
+    expect(log).not.toMatch(/signature does not check/)
   })
   it('a signature by another key: nothing changes', () => {
     const i = install('c1', 'c3', otherKey)

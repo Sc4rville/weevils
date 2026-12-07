@@ -801,6 +801,11 @@ check_system() {
     [ -d /run/systemd/system ] && ! dpkg -s dbus-user-session >/dev/null 2>&1 && extra+=(dbus-user-session)
     dpkg -s ca-certificates >/dev/null 2>&1 || extra+=(ca-certificates)
   fi
+  # weevils-update checks each new version's signature with ssh-keygen (OpenSSH): without it, this weevils would never
+  # update (2026-12-07: a server whose git came without OpenSSH). Brought like the other extras, when it is missing.
+  if [ -n "$PM" ] && [ "$PM" != brew ] && ! have ssh-keygen && [[ " ${missing[*]-} " != *" ssh "* ]]; then
+    case $PM in pacman) extra+=(openssh) ;; dnf | zypper) extra+=(openssh-clients) ;; apk) extra+=(openssh-keygen) ;; *) extra+=(openssh-client) ;; esac
+  fi
   if [ -n "$PM" ] && ! command -v qrencode >/dev/null; then
     if [ "$PM" = apk ]; then qr=(libqrencode-tools); else qr=(qrencode); fi
   fi

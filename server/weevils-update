@@ -334,6 +334,9 @@ fi
 # A signature checked against a key of the version installed now; never a key that came with the download.
 sig_ok() { # <public key file> <principal> <file> <signature>
   local allowed
+  # Without OpenSSH nothing can be checked: said as such, never as a signature that does not check (2026-12-07: a
+  # server without OpenSSH never updated, its log blaming the signature). Counted as « no way to check » (nokey).
+  command -v ssh-keygen >/dev/null 2>&1 || { S_blocked=nokey; save; say "no ssh-keygen (OpenSSH) on this machine to check a new version's signature: not updated"; exit 0; }
   allowed=$(mktemp); cleanup+=("$allowed")
   printf '%s %s\n' "$2" "$(cat "$1")" >"$allowed"
   ssh-keygen -Y verify -f "$allowed" -I "$2" -n weevils-release -s "$4" <"$3" >/dev/null 2>&1

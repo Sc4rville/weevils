@@ -328,6 +328,8 @@ EN_xcode_fix="git can't run on this Mac yet: Xcode's license was never accepted.
 FR_xcode_fix="git ne peut pas encore tourner sur ce Mac : la licence de Xcode n'a jamais été acceptée. Lance ceci une fois dans l'app Terminal (il demande le mot de passe du Mac), puis relance la même ligne : sudo xcodebuild -license accept"
 EN_dev_fix="git can't run on this Mac yet: Apple's developer tools point to an Xcode that can't run. Run this once in the Terminal app: xcode-select --install, and once Apple's installer is done: sudo xcode-select --switch /Library/Developer/CommandLineTools (it asks for your Mac password). Then run the same line again."
 FR_dev_fix="git ne peut pas encore tourner sur ce Mac : les outils de développement d'Apple pointent vers un Xcode qui ne peut pas tourner. Lance ceci une fois dans l'app Terminal : xcode-select --install, puis, une fois l'installateur d'Apple fini : sudo xcode-select --switch /Library/Developer/CommandLineTools (il demande le mot de passe du Mac). Relance ensuite la même ligne."
+EN_mac_intel_slow="on an Intel Mac, this first install takes about 40 minutes: Homebrew builds tmux from source there. You can leave it running; it finishes by itself."
+FR_mac_intel_slow="sur un Mac Intel, cette première installation prend environ 40 minutes : Homebrew y compile tmux. Tu peux la laisser tourner, elle finit toute seule."
 EN_mac_intel="Homebrew no longer installs on Intel Macs, and some tools weevils needs are missing here. Install them with MacPorts (https://www.macports.org) or an existing Homebrew (git and python3 also come with Apple's developer tools: xcode-select --install), then run me again. Missing:"
 FR_mac_intel="Homebrew ne s'installe plus sur les Mac Intel, et il manque ici des outils dont weevils a besoin. Installe-les avec MacPorts (https://www.macports.org) ou un Homebrew déjà présent (git et python3 viennent aussi avec les outils de développement d'Apple : xcode-select --install), puis relance-moi. Il manque :"
 EN_mac_bg="no desktop session on this Mac (installed over SSH?): weevils runs in the background until the next restart. Log in on the Mac's screen and run this installer again: launchd then starts it at every login."
@@ -1727,6 +1729,10 @@ main() {
   [ -z "${BAD:-}" ] || { echo "$(t usage)" >&2; summary failed "$(t usage)"; exit 2; }
   if [ "$UNINSTALL" = 1 ]; then printf '%s weevils %s\n' "$Y$B" "$R"; uninstall; exit 0; fi
   printf '%s weevils %s %s\n' "$Y$B" "$R" "$(t title)"
+  # An Intel Mac without tmux: Homebrew has no ready-made tmux for it any more and builds it (and its build tools) from
+  # source, 30 to 40 minutes. Said at the start, so nobody thinks it is stuck (the owner's choice, 2026-12-07). Under
+  # Rosetta the line has already moved to the native architecture above, so x86_64 here is a real Intel Mac.
+  if [ "$OS" = Darwin ] && [ "$(uname -m)" = x86_64 ] && ! command -v tmux >/dev/null 2>&1 && [ ! -x /usr/local/bin/tmux ]; then warn "$(t mac_intel_slow)"; fi
   # Any step that fails on the way (set -e) is said like die says it: what stopped, and the command to run again.
   # ERR only notes the failing command (errtrace: inside functions too); it changes nothing to what stops the script.
   set -o errtrace

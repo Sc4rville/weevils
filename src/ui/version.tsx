@@ -17,10 +17,11 @@ import './agent-keys.css'
 const step = (n: number) => ({ '--step': n }) as CSSProperties
 const day = (at?: number) => (at ? new Date(at).toLocaleDateString(intlLocale(), { day: 'numeric', month: 'short' }) : '')
 
-/** How a version reads: « weevils 0.4 », or an edge commit by its date and short id. */
+/** How a version reads: « weevils 0.4 », or a commit with no number (edge, or before the first release) by its date and
+ *  short id. */
 export function useVersionName() {
   const t = useT(M)
-  return (v: VersionRef) => (versionLabel(v.version) ? t.release(versionLabel(v.version)!) : t.edge(day(v.at), v.sha.slice(0, 7)))
+  return (v: VersionRef) => (versionLabel(v.version) ? t.release(versionLabel(v.version)!) : t.commit(day(v.at), v.sha.slice(0, 7)))
 }
 
 function Part({ n, title, intro, children }: { n: number; title: string; intro?: ReactNode; children?: ReactNode }) {
@@ -145,7 +146,7 @@ export function VersionPage() {
                 ) : (
                   <div className="ak-actions">
                     <button type="button" className="ak-btn quiet" onClick={() => setSure(true)}>
-                      <Icon name="earlier" />
+                      <Icon name="arrow" dir="left" />
                       <span>{t.back(name(info.previous))}</span>
                     </button>
                   </div>

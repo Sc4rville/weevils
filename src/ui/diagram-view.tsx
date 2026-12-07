@@ -387,11 +387,11 @@ function Card({ d, steps, source }: { d: Diagram | null; steps?: Steps; source?:
       {(source || d) && (
         <div className="dg-foot">
           {source && (
-            <button type="button" className="link dg-src" aria-expanded={showSource} onClick={(e) => { e.stopPropagation(); setShowSource((v) => !v) }}>
+            <button type="button" className="link dg-src living lk-look" aria-expanded={showSource} onClick={(e) => { e.stopPropagation(); setShowSource((v) => !v) }}>
               {t.diagramSource}
             </button>
           )}
-          {d && <button type="button" className="link dg-expand" onClick={(e) => { e.stopPropagation(); open() }}>{t.diagramFull}</button>}
+          {d && <button type="button" className="link dg-expand living lk-look" onClick={(e) => { e.stopPropagation(); open() }}>{t.diagramFull}</button>}
         </div>
       )}
       {source && showSource && (

@@ -1433,8 +1433,7 @@ a, a:hover, a:focus, a:active, a:visited, button, [role='link'] {
   font-size: .8125rem; font-weight: 600; background: var(--dg-card); box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 22%, transparent);
 }
 .dg-foot { display: flex; justify-content: flex-end; gap: 16px; margin-top: 2px; font-size: .75rem; }
-.dg-foot .link { min-height: 34px; padding: 0; font-weight: 700; opacity: .7; }
-.dg-foot .link:hover { opacity: 1; }
+.dg-foot .link { min-height: 34px; padding: 0; } /* « source », « full screen »: living links (look), full strength */
 .dg-code { margin: 4px 0 8px; }
 .dg-empty { margin: 4px 0 8px; font-weight: 600; opacity: .8; }
 /* What can't be drawn: its steps, numbered blocks on one line drawn behind the numbers. */

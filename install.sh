@@ -808,14 +808,17 @@ check_system() {
     dpkg -s ca-certificates >/dev/null 2>&1 || extra+=(ca-certificates)
   fi
   # weevils-update checks each new version's signature with ssh-keygen (OpenSSH): without it, this weevils would never
-  # update (2026-12-07: a server whose git came without OpenSSH). Brought like the other extras, when it is missing.
+  # update (2026-12-07: a server whose git came without OpenSSH). Brought on its own after the required tools, like the
+  # QR code's: a failure there never joins the sentence about a required tool (2026-12-07: « jq openssh » when only jq
+  # could not install).
+  local keygen=()
   if [ -n "$PM" ] && [ "$PM" != brew ] && ! have ssh-keygen && [[ " ${missing[*]-} " != *" ssh "* ]]; then
-    case $PM in pacman) extra+=(openssh) ;; dnf | zypper) extra+=(openssh-clients) ;; apk) extra+=(openssh-keygen) ;; *) extra+=(openssh-client) ;; esac
+    case $PM in pacman) keygen=(openssh) ;; dnf | zypper) keygen=(openssh-clients) ;; apk) keygen=(openssh-keygen) ;; *) keygen=(openssh-client) ;; esac
   fi
   if [ -n "$PM" ] && ! command -v qrencode >/dev/null; then
     if [ "$PM" = apk ]; then qr=(libqrencode-tools); else qr=(qrencode); fi
   fi
-  [ "$TTY" = 1 ] || [ "$YES" = 1 ] || extra=() qr=()
+  [ "$TTY" = 1 ] || [ "$YES" = 1 ] || extra=() qr=() keygen=()
   for c in ${missing[@]+"${missing[@]}"}; do
     case "$c:$PM" in
       ssh:pacman) pkgs+=(openssh) ;;
@@ -840,6 +843,7 @@ check_system() {
     [ "$root" = none ] || pkg_install ${pkgs[@]+"${pkgs[@]}"} ${extra[@]+"${extra[@]}"}
     hash -r
   fi
+  if [ ${#keygen[@]} -gt 0 ] && [ "$root" != none ]; then pkg_install "${keygen[@]}" || FAIL_WHY='' FAIL_FIX=''; fi
   if [ ${#qr[@]} -gt 0 ] && [ "$root" != none ]; then pkg_install "${qr[@]}" || FAIL_WHY='' FAIL_FIX=''; fi
   for c in "${need[@]}"; do have "$c" || die "$(t missing) $c"; done
   # weevilsd and wv start sessions with 'tmux new-session -e', which came with tmux 3.2.

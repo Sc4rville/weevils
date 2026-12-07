@@ -177,7 +177,9 @@ export function arrange(items: ForYouItem[], _now: number): ForYouItem[] {
   }
   // The person's own choices still to make sit on top with what blocks: they are a state too, and leave once answered.
   const open = ranked.filter(openDecisions)
-  return [...items.filter((i) => i.kind === 'alert').sort(newest), ...open, ...pace(ranked.filter((i) => !openDecisions(i)))]
+  // The talks the team brings (at most three, server/talks.ts) lead the stream: they are the invitation of the day.
+  const talks = ranked.filter((i) => i.kind === 'talk')
+  return [...items.filter((i) => i.kind === 'alert').sort(newest), ...talks, ...open, ...pace(ranked.filter((i) => !openDecisions(i) && i.kind !== 'talk'))]
 }
 
 /** A « decisions » post with a question still unanswered. */
@@ -190,7 +192,7 @@ export const openDecisions = (i: { decisions?: { answer?: unknown }[] }): boolea
  */
 export const LIVE_REACH = 12
 export function keepLive(list: ForYouItem[], max: number): ForYouItem[] {
-  const waiting = (i: ForYouItem) => (!!i.live && i.kind === 'proposals') || openDecisions(i)
+  const waiting = (i: ForYouItem) => (!!i.live && (i.kind === 'proposals' || i.kind === 'talk')) || openDecisions(i)
   const out = list.filter((i) => !waiting(i))
   list.forEach((i, at) => {
     if (waiting(i)) out.splice(Math.min(at, LIVE_REACH, out.length), 0, i)
@@ -466,6 +468,10 @@ export interface ForYouDeps {
   op?: (op: string) => Promise<void>
   /** A light model (haiku) answering a prompt: writes the title of each session result card from its whole closing message. */
   title?: (prompt: string) => Promise<string>
+  /** The open talks (server/talks.ts items()): live items that lead the stream. */
+  talks?: () => ForYouItem[]
+  /** A talk's card dismissed: the talk is set aside (server/talks.ts aside). */
+  talkAside?: (talkId: string) => void
   /** What weevils remembers of the user (memory item texts): context only, never offered back as weevils' idea (server/own-words.ts). */
   said?: () => string[]
 }
@@ -1860,7 +1866,7 @@ export class ForYou {
     }
     // Only what needs the user now. Figures alone, quota pace and automated proposals are not posts: the usage page and
     // the automations page hold them.
-    const items: ForYouItem[] = [...this.systemAlerts(snap, now)]
+    const items: ForYouItem[] = [...this.systemAlerts(snap, now), ...(this.deps.talks?.() ?? [])]
     if (this.deps.extras) {
       items.push(...this.paceInsights(now), ...(this.deps.numbers?.items(now) ?? []))
       const cards = this.cards(snap, now)
@@ -2062,12 +2068,20 @@ export class ForYou {
       // A late click on yesterday's notification must not dismiss a newer turn of that session.
       if (current && feedNoticeKey(current) !== eventId) return true
     }
+    if (id.startsWith('talk:') && this.deps.talkAside) {
+      this.deps.talkAside(id.slice(5))
+      this.changed()
+      return true
+    }
     if (i) i.gone = true
     else if (st) st.gone = true
     else return false
     this.changed()
     return true
   }
+
+  /** Something the stream shows from outside its store changed (a talk opened, settled, made): the app reads it again. */
+  liveChanged(): void { this.s.rev++; this.save(); this.w.bump() }
 
   /**
    * A button or a card. proposals: accept / refuse one card (the auto task through the auto band, a tip run here or

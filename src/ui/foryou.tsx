@@ -4,6 +4,8 @@ import { linkText, type PostLink } from '../../shared/post-link.ts'
 import { ThemeTryLinks, isTryLink, postThemes, postThemesUnknown, staleApp } from './theme-try'
 import { InlineMediaFormats } from './foryou-formats'
 import { Decisions } from './foryou-decisions'
+import { TalkCardView } from './talk-card'
+import { TalkRoomHost } from './talk-room'
 import { OutboxStatus } from './outbox-status'
 import { SaveMediaButton, useLongPressSave } from './save-media'
 import { resolveOpen, useForYouOpen } from './foryou-open'
@@ -547,6 +549,8 @@ export function ForYouItemView({ item, compact, alt }: { item: ForYouItem; compa
 
   const format = formatOf(item)
   const closable = closableFeedNotice(item)
+  // A talk is its own designed card (talk-card.tsx); a tap opens the talk room.
+  if (format === 'talk' && item.talk && !compact) return <TalkCardView item={item} card={item.talk} />
   if (!format || hidden || rawEngineeringNotice(item.id, item.text) || !worthShowing(item)) return null
   const links = pageLinks([item.text, item.body, item.moreText, item.title].filter(Boolean).join('\n'), [location.host, snap.config.publicHost])
   if (compact) {
@@ -838,6 +842,8 @@ export function ForYouPage(_: { who?: string } = {}) {
         <div className="fill" />
       </div>
       <AnimatePresence>{sheet && <PostSheet key={sheet.id} item={sheet} onClose={closeSheet} />}</AnimatePresence>
+      {/* The open talk's room: over For you's area on a computer, full screen on a phone (talk-room.tsx). */}
+      <TalkRoomHost anchor={page} />
     </motion.div>
   )
 }

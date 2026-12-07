@@ -6,6 +6,7 @@ import type { PostLink } from './post-link.ts'
 import type { Tool, Win, WorkstreamIdentity } from './api.ts'
 import type { ForYouEvidence } from './evidence.ts'
 import type { Mockup } from './mockup.ts'
+import type { TalkCard } from './talks.ts'
 
 /**
  * What an item is. The names are internal (never shown):
@@ -13,9 +14,10 @@ import type { Mockup } from './mockup.ts'
  * mail: a message received from an outside actor (mail bridge author) · proposals: one or more suggested actions ·
  * session: what a session just did, asks, or why it stopped · improve: a way for weevils to work better for this user ·
  * alert: something that needs the user now · insight: something worth knowing about what the agents touch ·
- * milestone: a big number or a first time · stat: where things stand, as bars (a usage window, today's work per project…).
+ * milestone: a big number or a first time · stat: where things stand, as bars (a usage window, today's work per project…) ·
+ * talk: a conversation the team brings the person (shared/talks.ts), a designed card that opens the talk room.
  */
-export type ForYouKind = 'media' | 'boss' | 'mail' | 'proposals' | 'session' | 'improve' | 'alert' | 'insight' | 'milestone' | 'stat'
+export type ForYouKind = 'media' | 'boss' | 'mail' | 'proposals' | 'session' | 'improve' | 'alert' | 'insight' | 'milestone' | 'stat' | 'talk'
 
 /** Picks the colour family: result (green), question (amber), alert (the alert red), neutral (the speaker's own colour), magic (gradient). */
 export type ForYouTone = 'result' | 'question' | 'alert' | 'neutral' | 'magic'
@@ -146,6 +148,8 @@ export interface ForYouRecap {
 }
 
 export interface ForYouItem {
+  /** kind talk: the card's design data (shared/talks.ts); a tap opens the talk room (GET /api/talks/<talk.id>). */
+  talk?: TalkCard
   /** This card announces a real win (work landed on main…): the app celebrates it once. */
   win?: Win
   /** Sleep mode's morning recap: its lines, each backed by a run or a session state. */

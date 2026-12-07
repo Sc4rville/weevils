@@ -109,6 +109,10 @@ weevils post "texte" [--title "titre"] [--action "libellé::quoi faire"]…   we
   usage+=$'\n''weevils decisions <fichier.json|->   les choix de la personne dans un seul post « pour toi », une réponse = un tap   weevils decisions   ce qui est ouvert, ce qui est répondu' # i18n-ignore
   usage+=$'\n''weevils asks [open|all|stale|done]   weevils ask done|drop|open <id> ["note"]'
   usage+=$'\n''weevils react <emoji> [<message>|last] [--session <id>]   une réaction sur un message de la personne' # i18n-ignore
+  usage+=$'\n''weevils talk "titre" [--kind fork|pushback|plain|pattern|next] [--role ceo|product|support|growth|critic|finance|ops] [--project <p>] [--dek "…"] [--option "A"]… [--fact "…"]… [--line "…"]…   un sujet qui mérite une vraie conversation, rare, appuyé sur des faits   weevils talks   les conversations ouvertes' # i18n-ignore
+  m_talk_usage='weevils talk "titre" [--kind fork|pushback|plain|pattern|next] [--role …] [--project <p>] [--dek "…"] [--option "A"]… [--fact "…"]… [--line "…"]…' # i18n-ignore
+  m_talk_posted='conversation apportée dans « pour toi » : %s (%s). Elle s’ouvre quand la personne la touche.' # i18n-ignore
+  export WVM_NO_TALKS='aucune conversation ouverte' # i18n-ignore
   usage+=$'\n''weevils ask add "demande" [--goal <id>]   weevils ask link <id> <session> ["retour attendu"]   weevils ask goal <id> <objectif>' # i18n-ignore
   usage+=$'\n''weevils goals [all]   weevils goal add <id> "titre" ["pourquoi"]   weevils goal note <id> "avancée"   weevils goal done|pause|open <id>' # i18n-ignore
   usage+=$'\n''weevils trace [<objectif>] [n]   weevils trace add "décision" [--goal <id>]' # i18n-ignore
@@ -188,6 +192,10 @@ weevils docs log "what landed" [--request r12] [--commit <rev>]   weevils docs d
 weevils docs thread open "title" --next "…" | update T-4 [--next "…"] | close T-4 ["outcome"]   weevils docs purpose <section> "text" [--replace]
 weevils captures [words] [--ui] [--json]   screens captured with the app camera, newest first
 weevils mem   weevils mem search <words>   weevils mem add [rule|decision|fact] "text"   weevils mem rm <id>'
+  usage+=$'\n''weevils talk "headline" [--kind fork|pushback|plain|pattern|next] [--role ceo|product|support|growth|critic|finance|ops] [--project <p>] [--dek "…"] [--option "A"]… [--fact "…"]… [--line "…"]…   a topic worth a real conversation, rare, grounded in facts   weevils talks   the open talks'
+  m_talk_usage='weevils talk "headline" [--kind fork|pushback|plain|pattern|next] [--role …] [--project <p>] [--dek "…"] [--option "A"]… [--fact "…"]… [--line "…"]…'
+  m_talk_posted='talk brought to For you: %s (%s). It opens when the person taps it.'
+  export WVM_NO_TALKS='no open talks'
   usage+=$'\n''  evidence of a result (post, show): --demonstrated "where" --verified "environment" --limit "not checked"…'
   usage+=$'\n''weevils weevbook backfill | check [--repair] | compare [--verbose] | resume <thread> [--wait] | sync status | vault setup|push|restore|status'
   usage+=$'\n''weevils weevbook proposals | agree [<id>] | decline [<id>] | move <session|thread> --to <machine> [--engine claude|codex] [--account <name>] [--force] | machines'
@@ -684,6 +692,48 @@ for r in rows:
           exit 1
         fi ;;
     esac ;;
+  talk)
+    # A topic worth a real conversation with the person (server/talks.ts, docs/talks.md): a designed card in For you
+    # that opens the talk room. Rare and grounded in facts; the calm rules refuse politely (the answer says why).
+    shift
+    headline='' kind='' role='' project='' dek='' options=() facts=() lines=()
+    while [ $# -gt 0 ]; do
+      case "$1" in
+        --kind) kind=${2-}; shift; [ $# -gt 0 ] && shift ;;
+        --role) role=${2-}; shift; [ $# -gt 0 ] && shift ;;
+        --project) project=${2-}; shift; [ $# -gt 0 ] && shift ;;
+        --dek) dek=${2-}; shift; [ $# -gt 0 ] && shift ;;
+        --option) options+=("${2-}"); shift; [ $# -gt 0 ] && shift ;;
+        --fact) facts+=("${2-}"); shift; [ $# -gt 0 ] && shift ;;
+        --line) lines+=("${2-}"); shift; [ $# -gt 0 ] && shift ;;
+        *) [ -n "$headline" ] || headline=$1; shift ;;
+      esac
+    done
+    [ -n "${headline//[[:space:]]/}" ] || { echo "$m_talk_usage" >&2; exit 1; }
+    no_flag "$headline" talk
+    body=$("$py" -c 'import json,sys
+a=sys.argv
+d={"headline":a[1],"kind":a[2],"role":a[3],"project":a[4],"dek":a[5],"from":a[6]}
+rest=a[7:]
+for k in ("options","facts","lines"):
+    n=int(rest[0]); d[k]=rest[1:1+n]; rest=rest[1+n:]
+print(json.dumps({k:v for k,v in d.items() if v}))' "$headline" "$kind" "$role" "$project" "$dek" "$from" "${#options[@]}" ${options[@]+"${options[@]}"} "${#facts[@]}" ${facts[@]+"${facts[@]}"} "${#lines[@]}" ${lines[@]+"${lines[@]}"})
+    out=$(printf '%s' "$body" | curl -s -m 30 -w '\n%{http_code}' -H 'content-type: application/json' --data-binary @- "$base/api/talks/post") || true
+    code=${out##*$'\n'} body=${out%$'\n'*}
+    if [ "$code" = 200 ]; then
+      # shellcheck disable=SC2059
+      printf "$m_talk_posted\n" "$(printf '%s' "$body" | json "print(d['talk']['headline'])")" "$(printf '%s' "$body" | json "print(d['talk']['id'])")"
+    else
+      printf '%s' "$body" | json "print(d.get('error') or '')" 2>/dev/null | grep . >&2 || echo "$WVM_ERROR $code" >&2
+      exit 1
+    fi ;;
+  talks)
+    # The talks open in For you now (at most three).
+    ledger GET /api/talks | json "
+rows=d.get('talks') or []
+if not rows: print(E['WVM_NO_TALKS'])
+for t in rows: print(f\"{t['id']}  [{t['kind']} · {t['role']}]  {t['headline']}\")
+" ;;
   question)
     # What a finished session's last message still asks (the « ? » on its row), told from outside: settled elsewhere,
     # said again in one plain sentence, or its own words again. Nothing is sent to the agent (server/core.ts question).

@@ -6,11 +6,12 @@
 //   visual: a result to look at (image, clip), the media inside the post
 //   note:   a short result or word, title and a line or two
 //   piece:  a long authored text (the night's piece): title, a few lines, the rest unfolds in place
+//   talk:   a conversation the team brings (shared/talks.ts): a designed card that opens the talk room; talks lead
 // What never makes a post: figures alone (milestones, counters, stats), automated proposals and « ideas », generated
 // trivia, automation bookkeeping, routine runs that did nothing, and work still in progress.
 import type { ForYouItem } from '../../shared/foryou.ts'
 
-export type ForYouFormat = 'action' | 'visual' | 'note' | 'piece'
+export type ForYouFormat = 'action' | 'visual' | 'note' | 'piece' | 'talk'
 
 /** At most this many posts in the stream at once: the page stays light. The server sends at most as many. */
 export const STREAM_CAP = 60
@@ -36,6 +37,8 @@ export function routine(item: ForYouItem): boolean {
 
 /** The layout an item takes in the stream, or null when it is hidden. */
 export function formatOf(item: ForYouItem): ForYouFormat | null {
+  // A talk while it is open (settled and faded ones leave the stream).
+  if (item.talk) return item.talk.state === 'open' ? 'talk' : null
   // The person's own choices: something to do while one is open (never stale), a short record once all are answered.
   if (item.decisions?.length) return item.decisions.some((d) => !d.answer) ? 'action' : 'note'
   if (item.work) {
@@ -146,6 +149,7 @@ export function richness(item: ForYouItem): number {
 export function worthShowing(item: ForYouItem, strict = true): boolean {
   const f = formatOf(item)
   if (!f) return false
+  if (f === 'talk') return true
   if (lifecycleLine(item.text) || lifecycleLine(item.title ?? '')) return false
   if (f === 'visual') return true
   if (routine(item)) return false
@@ -174,11 +178,12 @@ const jobOf = (i: ForYouItem) => (i.kind === 'session' && i.tone === 'result' &&
 /** The stream as shown: only posts worth a look, nothing stale, duplicates folded into the richest, repeated results
  * of one job folded into its newest (with how many runs it stands for), at most `cap`. Order: the server's (newest first). */
 export function streamOf(items: ForYouItem[], cap = STREAM_CAP, strict = true, now = Date.now()): ForYouItem[] {
-  const kept: ForYouItem[] = []
+  // Talks lead the stream (the server keeps them few: shared/talks.ts TALKS_OPEN_MAX), in their own order.
+  const kept: ForYouItem[] = items.filter((i) => formatOf(i) === 'talk').slice(0, cap)
   const jobs = new Map<string, number>()
   for (const i of items) {
     if (kept.length >= cap) break
-    if (!worthShowing(i, strict)) continue
+    if (!worthShowing(i, strict) || formatOf(i) === 'talk') continue
     if (strict && formatOf(i) !== 'action' && i.at && now - i.at > STALE_MS) continue
     const job = jobOf(i)
     if (job && jobs.has(job)) {

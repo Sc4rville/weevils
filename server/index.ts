@@ -30,7 +30,7 @@ import path from 'node:path'
 import { CLAUDE_DIR, CODEX_DIR, CONFIG_DIR, CONFIG_FILE, DATA_DIR, MADE_PAGES_DIR, DIST_DIR, NEXT_DIST_DIR, HOME, HOOK_PORT, HOST, INBOX_DIR, KILL_AFTER_MS, MACHINE, ORCHESTRATOR, ORCH_DIR, PORT, PROJECTS_DIR, PROJECT_ROOTS, PUBLIC_URL, setPublicUrl, WEEVBOOK, WEEVBOOK_DIR, CONNECTOR, WEEVBOOK_HUB, THREADS, VAULT_DEPLOY_KEY, VAULT_KEY_FILE, VAULT_STAGING, vaultRemote } from './config.ts'
 import { openaiKey, transcribe } from './transcribe.ts'
 import { addChunk, clip, cue, finishUpload, logMarks, newShortcutToken, shortcutAuthed, shortcutToken, speakStream, voiceTurn } from './voicepipe.ts'
-import { cartesia, cartesiaVoices, claudeAvailable, haiku, ledger, relay as modelRelay } from './fast.ts'
+import { cartesia, cartesiaVoices, claudeAvailable, haiku, ledger, relay as modelRelay, smart } from './fast.ts'
 import { CostOptimizer, RUN_EVERY_MS as COST_EVERY_MS } from './cost.ts'
 import CostM from './i18n/cost.ts'
 import { Weevils, isTestBrief, joinContext, withFiles } from './core.ts'
@@ -72,7 +72,13 @@ import { aiAllowed } from './ai-consent.ts'
 import { EngineError, chooseEngine } from './boss-engine.ts'
 import type { InfraDetail, MachineBrief, MachineFacts, Reach, TokenRate, UsageToday } from '../shared/infra.ts'
 import { facts } from './discover.ts'
-import { applyKeys, factoryRoutes, keysOff, talkContext, type FactoryDeps } from './your-factory.ts'
+import { applyKeys, factoryRoutes, factoryView, keysOff, talkContext, type FactoryDeps } from './your-factory.ts'
+import { Talks, talksRoutes } from './talks.ts'
+import { docsExcerpt, gatherFacts } from './talks-facts.ts'
+import type { Facts } from './talks-scout.ts'
+import type { ForYouItem } from '../shared/foryou.ts'
+import { loadProjectDocs, outcomeWriter } from './talk-outcomes.ts'
+import TK from './i18n/talks.ts'
 import { Setup, installPlan, personalHere, shellEnv, which, writeConfig } from './setup.ts'
 import { followAsk } from './ask-follow.ts'
 import { agentsChoice, isAgentMode } from './agent-modes.ts'
@@ -427,9 +433,51 @@ const machineStates = async (): Promise<MachineState[]> => {
 let tipLoad: { at: number; loads: MachineLoad[] } = { at: 0, loads: [] }
 // La voix de chacun dans le flux : weevboss garde celle de l'app, chaque auteur extérieur a la sienne (server/foryou-voice.ts).
 const voices = new Voices({ bossVoice: () => w.voiceId ?? cartesia()?.voice })
+// Talks (server/talks.ts, docs/talks.md): the conversations the team brings in For you, from real state only. Main
+// machine only, like For you. Outcomes go into the project's documentation (server/talk-outcomes.ts).
+const talks: Talks | null = ORCHESTRATOR
+  ? new Talks({
+      model: (prompt, schema) => smart(prompt, 90_000, schema),
+      writer: outcomeWriter({ ledger: () => w.ledger, docs: async () => { const f = await loadProjectDocs(); return f ? f(w) : null } }),
+      docs: (projectId) => {
+        const repo = w.snapshot().projects.find((p) => p.id === projectId)?.repos[0]
+        try { return repo ? docsExcerpt(w.repoDir(repo)) : '' } catch { return '' }
+      },
+      voiceOf: (role) => voices.of(`talk-${role}`),
+      // The only settings a talk may change (talks-scout.ts AGREE_SETTINGS).
+      applySetting: (key, value) => {
+        if (key !== 'relay.mode') return false
+        relay.set({ mode: value })
+        return true
+      },
+      projectName: (id) => w.snapshot().projects.find((p) => p.id === id)?.name,
+      doNow: (askId) => {
+        const a = w.ledger?.ask(askId)
+        if (a) void w.sendMain(tr(TK).doNowSaid(a.quote), tr(TK).doNowBrief(a.id)).catch(() => undefined)
+      },
+      onChange: () => foryou?.liveChanged(),
+      facts: (): Promise<Facts> => gatherFacts({
+        snapshot: () => w.snapshot(),
+        eligible: (s): boolean => foryou?.eligible(s) ?? false,
+        ledger: () => w.ledger,
+        repoDir: (repo) => w.repoDir(repo),
+        autos: () => optimizers.recapAutos(),
+        mails: () => (foryou?.recent(['mail'], 60) ?? []).map((i) => ({ who: i.who, subject: i.title ?? '', at: i.at })),
+        landed: () => (foryou?.recent(['boss'], 60) ?? []).filter((i) => i.win?.kind === 'land').map((i) => ({ key: i.win!.id, title: i.title ?? i.text, at: i.at, ...(i.projectId ? { projectId: i.projectId } : {}) })),
+        spend: () => spendEntries(),
+        machines: async () => (await factoryView(factoryDeps())).machines.map((m) => ({ id: m.id, name: m.name, kind: m.kind, load: m.load, online: m.online })),
+        talks: talks!,
+      }),
+    })
+  : null
+/** Projects and the last activity of their real conversations (the talks' calm rules). */
+const talkProjects = () => {
+  const snap = w.snapshot()
+  return snap.projects.map((p) => ({ id: p.id, lastActivityAt: Math.max(0, ...snap.sessions.filter((s) => s.projectId === p.id && (foryou?.eligible(s) ?? false)).map((s) => s.lastActivityAt)) }))
+}
 const captureLibrary = new Captures(DATA_DIR)
 const mediaShelf = new MediaShelf({ file: path.join(DATA_DIR, 'foryou-media.json'), roots: [...PROJECT_ROOTS, INBOX_DIR, DATA_DIR] })
-const foryou = ORCHESTRATOR
+const foryou: ForYou | null = ORCHESTRATOR
   ? new ForYou(w, {
       softwares: () => softwareCatalog(w),
       numbers: new ForYouNumbers({ ledgerFile: path.join(DATA_DIR, 'boss', 'ledger.json'), roots: PROJECT_ROOTS, fr: () => installationLang() === 'fr' }),
@@ -451,6 +499,12 @@ const foryou = ORCHESTRATOR
       title: (prompt) => (claudeAvailable() ? haiku(prompt, 45_000) : Promise.resolve('')),
       // The user's own words: context for the stream, never handed back as weevils' idea.
       said: () => memory.list().map((m) => m.text),
+      // The talks lead the stream; a round of the scout runs while the app looks at For you (at most every 30 min).
+      talks: (): ForYouItem[] => {
+        if (talks && foryou?.wanted()) void talks.scout().catch((e: unknown) => console.error('[talks] scout', (e as Error).message))
+        return talks?.items() ?? []
+      },
+      talkAside: (id) => void talks?.aside(id),
     })
   : null
 w.foryou = foryou
@@ -1774,6 +1828,8 @@ const routes: [string, RegExp, Handler][] = [
   ...optimizerRoutes(optimizers, json, readBody, { detail: (id) => w.h24Detail(id), run: (id, at) => w.h24Run(id, at) }),
   // Le flux « pour toi » vit sur la machine principale seulement.
   ...(foryou ? foryouRoutes(foryou, json, readBody) : []),
+  // The talks (server/talks.ts): read and opened by any signed-in device; a word or a wrap-up only from the person.
+  ...(talks ? talksRoutes(talks, json, readBody, { speaksForUser: (req) => door.speaksForUser(req), projects: talkProjects, from: (req, b) => trustedFrom(req, b) }) : []),
   // ---- Mes logiciels : détectés sur chaque machine, aperçu vivant, lancés d'un tap (server/softwares.ts).
   ...softwareRoutes(w, json, readBody),
   ['POST', /^\/api\/github\/pin$/, async (req, res) => {

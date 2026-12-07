@@ -1,0 +1,403 @@
+// Talks (server/talks.ts, server/talks-scout.ts, docs/talks.md): the calm rules, every generator from real facts, the
+// room, the settle step grounded in the person's own words, the routes' guard and the For you feed.
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type http from 'node:http'
+import type { Session, Snapshot } from '../shared/api.ts'
+import { TALK_FADE_MS, TALK_GAP_MS } from '../shared/talks.ts'
+import { ForYou, arrange } from './foryou.ts'
+import { setLang } from './i18n.ts'
+import { Talks, groundedIn, parseExtract, talksRoutes } from './talks.ts'
+import { purposeWinning, gatherFacts, docsExcerpt } from './talks-facts.ts'
+import {
+  admit, agreements, allowedSetting, briefings, candidates, firstTalks, ideas, milestoneOf, milestones, nextMoves, patterns, refusal, similarGroups, worth,
+  type AskFact, type CalmState, type Candidate, type Facts,
+} from './talks-scout.ts'
+import type { OutcomeWriter } from './talk-outcomes.ts'
+
+const DAY = 86_400_000
+const T0 = new Date('2026-12-07T10:00:00Z').getTime()
+
+const facts = (o: Partial<Facts> = {}): Facts => ({ now: T0, projects: [], noGoals: false, asks: [], shipped: [], requestsDone: 0, autos: [], mails: [], ...o })
+const project = (o: Partial<Facts['projects'][number]> = {}) => ({ id: 'shop-app', name: 'shop-app', lastActivityAt: T0 - 3600_000, ...o })
+const ask = (o: Partial<AskFact> = {}): AskFact => ({ id: 'r1', text: 'Add a dark mode', quote: 'add a dark mode please', at: T0 - DAY, progressAt: T0 - DAY, from: 'user', status: 'open', ...o })
+const calm = (o: Partial<CalmState> = {}): CalmState => ({ now: T0, open: [], history: [], projects: [{ id: 'shop-app', lastActivityAt: T0 - 3600_000 }], ...o })
+
+beforeEach(() => { setLang('en', true) })
+
+describe('calm rules', () => {
+  const c = (o: Partial<Candidate> = {}): Candidate => ({ key: 'k1', kind: 'briefing', role: 'ceo', headline: 'h', opening: 'a', facts: [], projectId: 'shop-app', ...o })
+  it('three open at most, one plain at a time', () => {
+    expect(refusal(c(), calm({ open: [{ kind: 'next' }, { kind: 'idea' }, { kind: 'pattern' }] }))).toBe('open')
+    expect(refusal(c({ kind: 'plain', projectId: undefined }), calm({ open: [{ kind: 'plain' }] }))).toBe('plain')
+  })
+  it('one new talk a day, but a new user’s first questions come together', () => {
+    const history = [{ key: 'x', at: T0 - 3600_000, kind: 'idea' as const }]
+    expect(refusal(c(), calm({ history }))).toBe('gap')
+    expect(refusal(c(), calm({ history: [{ key: 'x', at: T0 - TALK_GAP_MS - 1, kind: 'idea' }] }))).toBeNull()
+    const first = (k: string): Candidate => c({ key: `first:${k}`, kind: 'first', group: 'first' })
+    expect(admit([first('building'), first('winning'), first('never'), c({ key: 'b' })], calm()).map((x) => x.key)).toEqual(['first:building', 'first:winning', 'first:never'])
+  })
+  it('never the same topic twice, only active projects, cooldown per kind and project', () => {
+    expect(refusal(c(), calm({ history: [{ key: 'k1', at: T0 - 30 * DAY, kind: 'briefing' }] }))).toBe('seen')
+    expect(refusal(c(), calm({ history: [{ key: 'k1', at: T0 - 61 * DAY, kind: 'briefing' }] }))).toBeNull()
+    expect(refusal(c({ key: 'agree:engines', kind: 'agree', projectId: undefined }), calm({ history: [{ key: 'agree:engines', at: T0 - 200 * DAY, kind: 'agree' }] }))).toBe('seen')
+    expect(refusal(c(), calm({ projects: [{ id: 'shop-app', lastActivityAt: T0 - 3 * DAY }] }))).toBe('quiet')
+    expect(refusal(c({ projectId: undefined }), calm())).toBe('quiet')
+    expect(refusal(c({ key: 'k2' }), calm({ history: [{ key: 'k1', at: T0 - 3 * DAY, kind: 'briefing', projectId: 'shop-app' }] }))).toBe('cooldown')
+  })
+  it('one admitted per round', () => {
+    expect(admit([c({ key: 'a' }), c({ key: 'b', kind: 'next' })], calm()).map((x) => x.key)).toEqual(['a'])
+  })
+})
+
+describe('generators', () => {
+  it('first talks only for a new user, tied to the most active project', () => {
+    expect(firstTalks(facts(), 'en')).toEqual([])
+    const out = firstTalks(facts({ noGoals: true, projects: [project({ id: 'a', name: 'old', lastActivityAt: T0 - 5 * DAY }), project()] }), 'en')
+    expect(out.map((x) => [x.key, x.role, x.projectId])).toEqual([['first:building', 'product', 'shop-app'], ['first:winning', 'ceo', 'shop-app'], ['first:never', 'critic', 'shop-app']])
+    expect(out[1].headline).toBe('What does winning look like in 90 days?')
+    expect(out.every((x) => x.opening.trim().endsWith('?'))).toBe(true)
+  })
+  it('a briefing needs an active project with a goal; figures only from facts', () => {
+    expect(briefings(facts({ projects: [project()] }))).toEqual([])
+    expect(briefings(facts({ projects: [project({ goal: 'x', lastActivityAt: T0 - 3 * DAY })] }))).toEqual([])
+    const [b] = briefings(facts({ projects: [project({ goal: '100 paying shops', commits7: 12, done7: 3 })] }))
+    expect(b.headline).toBe('Where shop-app stands')
+    expect(b.dek).toContain('100 paying shops')
+    expect(b.figures).toEqual([{ value: '12', label: 'commits this week' }, { value: '3', label: 'requests done' }])
+    expect(b.opening).toContain('12 commits, 3 requests done')
+    const [noGit] = briefings(facts({ projects: [project({ goal: 'g' })] }))
+    expect(noGit.figures).toBeUndefined()
+  })
+  it('a pattern: similar open requests, a failing automation, repeated messages', () => {
+    const asks = [ask({ id: 'r1', text: 'Customers cannot change their shipping address' }), ask({ id: 'r2', text: 'Let customers change the shipping address' }), ask({ id: 'r3', text: 'Customers want to change shipping address after ordering' }), ask({ id: 'r4', text: 'Add a dark mode' })]
+    expect(similarGroups(asks).map((g) => g.map((a) => a.id))).toEqual([['r1', 'r2', 'r3']])
+    const [p] = patterns(facts({ asks }))
+    expect(p.headline).toBe('3 requests say the same thing')
+    expect(p.picture).toMatchObject({ type: 'pile', count: 3 })
+    expect(p.options?.map((o) => o.id)).toEqual(['once', 'system'])
+    expect(patterns(facts({ autos: [{ id: 'a1', title: 'Nightly report', fails7: 2 }] }))).toEqual([])
+    expect(patterns(facts({ autos: [{ id: 'a1', title: 'Nightly report', fails7: 3, lastNote: 'login expired' }] }))[0].role).toBe('ops')
+    const mails = Array.from({ length: 4 }, (_, i) => ({ who: `c${i}`, subject: i ? 'Re: refund for my order' : 'Refund for my order', at: T0 - i * 3600_000 }))
+    const [m] = patterns(facts({ mails }))
+    expect(m.role).toBe('support')
+    expect(m.headline).toBe('4 messages about “Refund for my order”')
+  })
+  it('the next move follows only verified shipped work on an active project', () => {
+    expect(nextMoves(facts({ shipped: [{ key: 'r9', title: 'Gift cards', at: T0 - 3 * DAY }] }))).toEqual([])
+    expect(nextMoves(facts({ projects: [project({ lastActivityAt: T0 - 3 * DAY })], shipped: [{ key: 'r9', title: 'Gift cards', at: T0 - DAY, projectId: 'shop-app' }] }))).toEqual([])
+    const [n] = nextMoves(facts({ projects: [project()], shipped: [{ key: 'r9', title: 'Gift cards', at: T0 - DAY, projectId: 'shop-app' }] }))
+    expect(n.headline).toBe('“Gift cards” is done. What\'s next?')
+    expect(n.propose).toBe(true)
+  })
+  it('the person’s own idea comes back quoted and dated, credited to them', () => {
+    expect(ideas(facts({ asks: [ask({ at: T0 - 5 * DAY, progressAt: T0 - 5 * DAY })] }), 'en')).toEqual([])
+    expect(ideas(facts({ asks: [ask({ at: T0 - 20 * DAY, progressAt: T0 - 20 * DAY, from: 'weevboss' })] }), 'en')).toEqual([])
+    expect(ideas(facts({ asks: [ask({ at: T0 - 20 * DAY, progressAt: T0 - 20 * DAY, status: 'dispatched' })] }), 'en')).toEqual([])
+    const [i] = ideas(facts({ asks: [ask({ at: new Date('2026-11-17T10:00:00Z').getTime(), progressAt: T0 - 20 * DAY })] }), 'en')
+    expect(i.role).toBe('you')
+    expect(i.quote?.text).toBe('add a dark mode please')
+    expect(i.headline).toBe('On Nov 17 you wanted this.')
+  })
+  it('milestones are round numbers of verified counters', () => {
+    expect(milestoneOf(9)).toBeNull()
+    expect(milestoneOf(130)).toBe(100)
+    expect(milestones(facts({ requestsDone: 27 }))[0]).toMatchObject({ key: 'milestone:requests:25', figure: { value: '25', label: 'requests done' } })
+    expect(milestones(facts({ projects: [project({ commitsTotal: 60 })] }))).toEqual([])
+    expect(milestones(facts({ projects: [project({ commitsTotal: 512 })] }))[0].key).toBe('milestone:commits:shop-app:500')
+  })
+  it('is it worth it: a big share of the spend for little output', () => {
+    expect(worth(facts({ projects: [project({ spendShare: 30, commits7: 1 })] }))).toEqual([])
+    expect(worth(facts({ projects: [project({ spendShare: 55, commits7: 9 })] }))).toEqual([])
+    expect(worth(facts({ projects: [project({ spendShare: 55 })] }))).toEqual([])
+    const [w] = worth(facts({ projects: [project({ spendShare: 55.4, commits7: 2 })] }))
+    expect(w.headline).toBe("shop-app took 55% of this week's spend")
+    expect(w.picture).toMatchObject({ type: 'worth', spent: { value: 55 }, out: { value: 2 } })
+  })
+  it('let’s agree: engines that ran out, machines that share badly; settings only from the whitelist', () => {
+    expect(agreements(facts({ engines: { main: 'Claude', other: 'ChatGPT', outs: [T0 - DAY] } }))).toEqual([])
+    expect(agreements(facts({ engines: { main: 'Claude', outs: [T0 - DAY, T0 - 2 * DAY] } }))).toEqual([])
+    const [e] = agreements(facts({ engines: { main: 'Claude', other: 'ChatGPT', outs: [T0 - DAY, T0 - 2 * DAY, T0 - 9 * DAY] } }))
+    expect(e.dek).toBe('Claude ran out 2 times this week.')
+    expect(e.options?.map((o) => o.setting)).toEqual([{ key: 'relay.mode', value: 'auto' }, { key: 'relay.mode', value: 'ask' }, { key: 'relay.mode', value: 'never' }])
+    expect(e.options?.every((o) => allowedSetting(o.setting))).toBe(true)
+    expect(allowedSetting({ key: 'relay.mode', value: 'sometimes' })).toBe(false)
+    expect(allowedSetting({ key: 'WEEVILS_SECRET', value: '1' })).toBe(false)
+    const sameDay = [T0 - 1000, T0 - 2000, T0 - 3000, T0 - 4000]
+    expect(agreements(facts({ machines: { pc: 'laptop', server: 'box', seen: sameDay } }))).toEqual([])
+    const [m] = agreements(facts({ machines: { pc: 'laptop', server: 'box', seen: [...sameDay.slice(0, 3), T0 - DAY - 5000] } }))
+    expect(m.key).toBe('agree:machines')
+    expect(m.options?.some((o) => o.setting)).toBe(false)
+  })
+  it('candidates come in priority order', () => {
+    const all = candidates(facts({ noGoals: true, requestsDone: 10, projects: [project({ goal: 'g' })] }), 'en')
+    expect(all.map((x) => x.kind)).toEqual(['first', 'first', 'first', 'briefing', 'milestone'])
+  })
+})
+
+// ---------------------------------------------------------------- the store and the room
+
+let dir: string
+let now: number
+const writer = () => {
+  const w = { decided: [] as unknown[], purposes: [] as unknown[], asks: [] as unknown[], rules: [] as string[], dropped: [] as string[] }
+  const o: OutcomeWriter = {
+    decide: async (p, d) => { w.decided.push([p, d.title]); return { ref: 'D-1', to: 'docs' } },
+    purpose: async (p, s, t) => { w.purposes.push([p, s, t]); return { ref: 'P', to: 'docs' } },
+    ask: (t, q) => { w.asks.push([t, q]); return { ref: 'r50' } },
+    rule: (t) => { w.rules.push(t); return true },
+    drop: (id) => { w.dropped.push(id); return true },
+  }
+  return { w, o }
+}
+const make = (o: Partial<ConstructorParameters<typeof Talks>[0]> = {}) => new Talks({ file: path.join(dir, 'talks.json'), now: () => now, ...o })
+
+describe('Talks', () => {
+  beforeEach(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'talks-'))
+    now = T0
+  })
+
+  it('the scout makes talks from facts, they lead as For you items, and they fade unopened', async () => {
+    const t = make({ facts: async () => facts({ noGoals: true, projects: [project()] }), projectName: () => 'shop-app' })
+    const made = await t.scout()
+    expect(made.map((x) => x.kind)).toEqual(['first', 'first', 'first'])
+    expect(await t.scout()).toEqual([]) // at most every 30 minutes
+    const items = t.items()
+    expect(items).toHaveLength(3)
+    expect(items[0]).toMatchObject({ kind: 'talk', tone: 'neutral', who: 'weevboss', live: true, projectId: 'shop-app' })
+    expect(items[0].talk?.headline).toBeTruthy()
+    expect((items[0].talk as unknown as Record<string, unknown>).facts).toBeUndefined()
+    // Kept across a restart; first talks are never raised twice.
+    now += 2 * DAY
+    expect(await make({ facts: async () => facts({ noGoals: true, projects: [project({ lastActivityAt: now })] }) }).scout()).toEqual([])
+    now = T0 + TALK_FADE_MS + 1
+    expect(make().items()).toEqual([])
+  })
+
+  it('an agent brings a fork; the calm rules refuse politely', () => {
+    const t = make()
+    const projects = [{ id: 'shop-app', lastActivityAt: T0 }]
+    const f = t.post({ headline: 'Two ways to open the shop', kind: 'fork', project: 'shop-app', options: ['Subscriptions', 'One-off orders'], facts: ['12 people asked for monthly boxes'] }, 'weevboss', projects)
+    expect(f).toMatchObject({ kind: 'fork', role: 'product', options: [{ id: 'o1', label: 'Subscriptions' }, { id: 'o2', label: 'One-off orders' }] })
+    expect(f.lines.map((l) => l.text).at(-1)).toBe('What do you think?')
+    expect(() => t.post({ headline: 'Another one', kind: 'pushback' }, 'weevboss', projects)).toThrow(/less than a day/)
+    now += TALK_GAP_MS + 1
+    const p = t.post({ headline: 'The landing is the wrong fight', kind: 'plain' }, 'weevboss', projects)
+    expect(p.headline).toBe('We need to talk.')
+    expect(p.lines[0].text).toBe('The landing is the wrong fight')
+    now += TALK_GAP_MS + 1
+    expect(() => t.post({ headline: 'x', kind: 'plain' }, 'weevboss', projects)).toThrow(/one at a time/)
+    expect(() => t.post({ headline: 'x', kind: 'fork', options: [{ label: 'a', setting: { key: 'WEEVILS_X', value: '1' } }] }, 'weevboss', projects)).toThrow(/Not a setting/)
+    expect(() => t.post({ headline: '' }, 'weevboss', projects)).toThrow(/headline/)
+  })
+
+  it('the room: the person speaks, the team answers through the model, a failure stays calm', async () => {
+    const model = vi.fn(async (_p: string) => '**Good point.** What would make it obvious?')
+    const t = make({ model })
+    const f = t.post({ headline: 'Two ways', kind: 'fork', options: ['A', 'B'], facts: ['fact one'] })
+    const v = await t.say(f.id, { text: 'I lean towards A', via: 'voice' })
+    expect(v.lines.slice(-2).map((l) => [l.who, l.text, l.via])).toEqual([['you', 'I lean towards A', 'voice'], ['team', 'Good point. What would make it obvious?', undefined]])
+    expect(model.mock.calls[0][0]).toContain('fact one')
+    expect(model.mock.calls[0][0]).toContain('you: I lean towards A')
+    const t2 = make({ model: async () => { throw new Error('quota') } })
+    const g = t2.items()[0].talk!
+    expect((await t2.say(g.id, { text: 'hello' })).lines.at(-1)?.text).toMatch(/didn't catch/)
+    await expect(t2.say(g.id, { text: '  ' })).rejects.toThrow(/Say something/)
+  })
+
+  it('an agreement option sets the whitelisted setting and records the decision at once', async () => {
+    const applied: string[] = []
+    const { w, o } = writer()
+    const t = make({ writer: o, applySetting: (k, v) => (applied.push(`${k}=${v}`), true), facts: async () => facts({ engines: { main: 'Claude', other: 'ChatGPT', outs: [T0 - DAY, T0 - 2 * DAY] } }) })
+    const [a] = await t.scout()
+    const v = await t.say(a.id, { option: 'ask' })
+    expect(applied).toEqual(['relay.mode=ask'])
+    expect(v.state).toBe('settled')
+    expect(v.outcome?.choice).toMatchObject({ option: 'ask', setting: { key: 'relay.mode', value: 'ask' } })
+    expect(v.outcome?.written).toEqual(expect.arrayContaining(['settings', 'decision log']))
+    expect(w.decided).toHaveLength(1)
+    expect(t.items()).toEqual([])
+    await expect(t.say(a.id, { text: 'more' })).rejects.toThrow(/already settled/)
+  })
+
+  it('machines: no product setting, the choice becomes a rule weevboss follows', async () => {
+    const { w, o } = writer()
+    const seen = [T0 - 1000, T0 - 2000, T0 - 3000, T0 - DAY]
+    const t = make({ writer: o, facts: async () => facts({ machines: { pc: 'laptop', server: 'box', seen } }) })
+    const [a] = await t.scout()
+    const v = await t.say(a.id, { option: 'server' })
+    expect(w.rules).toEqual(['Heavy or long jobs run on box by default; laptop stays light.'])
+    expect(v.outcome?.written).toContain("weevboss's notes")
+  })
+
+  it('settle keeps only what the person said; a first talk writes their answer to its purpose section', async () => {
+    const { w, o } = writer()
+    const extract = JSON.stringify({ summary: 'You want shops that open in a day.', decisions: [{ text: 'Shops open in one day', why: '' }, { text: 'Hire a sales team in Berlin', why: '' }], asks: ['Write the onboarding checklist'], purpose: [{ section: 'winning', text: '100 shops open in under a day' }] })
+    const t = make({ writer: o, model: async (_p, schema) => (schema ? extract : 'Nice. What else?'), facts: async () => facts({ noGoals: true, projects: [project()] }) })
+    const made = await t.scout()
+    const winning = made.find((x) => x.key === 'first:winning')!
+    await t.say(winning.id, { text: 'In 90 days, 100 shops open in under a day, and shops open in one day without help.' })
+    await t.say(winning.id, { text: 'Also write the onboarding checklist for them.' })
+    const v = await t.settle(winning.id)
+    expect(v.state).toBe('settled')
+    expect(w.decided.map((d) => (d as string[])[1])).toEqual(['Shops open in one day'])
+    expect(w.asks).toEqual([['Write the onboarding checklist', 'Also write the onboarding checklist for them.']])
+    expect(w.purposes).toEqual([['shop-app', 'winning', '100 shops open in under a day']])
+    expect(v.outcome?.summary).toBe('You want shops that open in a day.')
+    // The model gone: the person's own words still fill the section.
+    const { w: w2, o: o2 } = writer()
+    const t2 = make({ file: path.join(dir, 'b.json'), writer: o2, model: async () => { throw new Error('down') }, facts: async () => facts({ noGoals: true }) })
+    const never = (await t2.scout()).find((x) => x.key === 'first:never')!
+    await t2.say(never.id, { text: 'Never again a launch without tests.' })
+    await t2.settle(never.id)
+    expect(w2.purposes).toEqual([[undefined, 'never', 'Never again a launch without tests.']])
+  })
+
+  it('an idea let go is dropped from the requests; do it now hands it to weevboss', async () => {
+    const { w, o } = writer()
+    const doNow = vi.fn()
+    const old = T0 - 20 * DAY
+    const t = make({ writer: o, doNow, facts: async () => facts({ asks: [ask({ id: 'r7', at: old, progressAt: old })] }) })
+    const [i] = await t.scout()
+    await t.say(i.id, { option: 'drop' })
+    expect(w.dropped).toEqual(['r7'])
+    const t2 = make({ file: path.join(dir, 'c.json'), writer: o, doNow, facts: async () => facts({ asks: [ask({ id: 'r8', at: old, progressAt: old })] }) })
+    const [j] = await t2.scout()
+    await t2.say(j.id, { option: 'now' })
+    expect(doNow).toHaveBeenCalledWith('r8')
+  })
+
+  it('a next move gets its proposal from the model when first opened', async () => {
+    const model = vi.fn(async () => 'Since gift cards exist, the logical next step is a gift page. Shall we?')
+    const t = make({ model, facts: async () => facts({ projects: [project()], shipped: [{ key: 'r9', title: 'Gift cards', at: T0 - 3600_000, projectId: 'shop-app' }] }) })
+    const [n] = await t.scout()
+    t.markOpen(n.id)
+    await vi.waitFor(() => expect(t.view(n.id)!.lines).toHaveLength(2))
+    expect(t.view(n.id)!.lines[1].text).toMatch(/logical next step/)
+    expect(t.view(n.id)!.opened).toBe(true)
+    t.markOpen(n.id)
+    expect(model).toHaveBeenCalledTimes(1)
+  })
+
+  it('a talk set aside leaves and never comes back; a voice per role', async () => {
+    const t = make({ voiceOf: (r) => `voice-${r}` })
+    const f = t.post({ headline: 'A fork', kind: 'fork' })
+    expect(t.view(f.id)?.voices).toEqual({ product: 'voice-product' })
+    expect(t.aside(f.id)).toBe(true)
+    expect(t.items()).toEqual([])
+    expect(t.aside(f.id)).toBe(false)
+  })
+})
+
+describe('grounding and parsing', () => {
+  it('a claim counts only when the person said its words', () => {
+    expect(groundedIn('Shops open in one day', 'I want shops to open in one day')).toBeGreaterThanOrEqual(0.5)
+    expect(groundedIn('Hire a sales team in Berlin', 'I want shops to open in one day')).toBeLessThan(0.5)
+  })
+  it('reads a model answer wrapped in prose, drops bad sections', () => {
+    expect(parseExtract('Here: {"summary":"s","decisions":[{"text":"d"}],"asks":["a",""],"purpose":[{"section":"bogus","text":"x"},{"section":"never","text":"y"}]}')).toEqual({ summary: 's', decisions: [{ text: 'd', why: '' }], asks: ['a'], purpose: [{ section: 'never', text: 'y' }] })
+    expect(parseExtract('nope').decisions).toEqual([])
+  })
+})
+
+describe('routes', () => {
+  beforeEach(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'talks-r-'))
+    now = T0
+  })
+  const call = async (routes: ReturnType<typeof talksRoutes>, method: string, url: string) => {
+    const u = new URL(url, 'http://x')
+    const r = routes.find(([m, re]) => m === method && re.test(u.pathname))!
+    const params = r[1].exec(u.pathname)!.slice(1)
+    await r[2]({ headers: {}, socket: {} } as unknown as http.IncomingMessage, {} as http.ServerResponse, u, params)
+  }
+  it('a word or a wrap-up speaks for the person: refused to a script, open to the app', async () => {
+    const t = make({ model: async () => 'ok?' })
+    const f = t.post({ headline: 'A fork', kind: 'fork' })
+    let speaks = false
+    const got: { status?: number; body?: any } = {}
+    const routes = talksRoutes(t, (_res, status, b) => void ((got.status = status), (got.body = b)), async () => ({ text: 'hi' }), { speaksForUser: () => speaks, projects: () => [], from: () => 'weevboss' })
+    await call(routes, 'POST', `/api/talks/${f.id}/say`)
+    expect(got.status).toBe(403)
+    await call(routes, 'POST', `/api/talks/${f.id}/settle`)
+    expect(got.status).toBe(403)
+    await call(routes, 'POST', `/api/talks/${f.id}/open`)
+    expect(got.status).toBe(200)
+    speaks = true
+    await call(routes, 'POST', `/api/talks/${f.id}/say`)
+    expect(got.status).toBe(200)
+    expect(got.body.lines.at(-1).text).toBe('ok?')
+    await call(routes, 'GET', '/api/talks/nope')
+    expect(got.status).toBe(404)
+    // The command's door: this machine only (a request without the local token is refused).
+    await call(routes, 'POST', '/api/talks/post')
+    expect(got.status).toBe(403)
+  })
+})
+
+describe('For you', () => {
+  it('open talks lead the stream (after alerts), and a dismissed card sets the talk aside', () => {
+    const items = arrange([
+      { id: 'a', kind: 'session', tone: 'result', at: T0, who: 'session', text: 'x' },
+      { id: 'talk:t1', kind: 'talk', tone: 'neutral', at: T0 - DAY, who: 'weevboss', text: 'y', live: true },
+      { id: 'alert:x', kind: 'alert', tone: 'alert', at: T0 - 5, who: 'weevils', text: 'z', live: true },
+    ], T0)
+    expect(items.map((i) => i.id)).toEqual(['alert:x', 'talk:t1', 'a'])
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'talks-fy-'))
+    now = T0
+    const talks = make()
+    const f = talks.post({ headline: 'A fork', kind: 'fork' })
+    const snap = { sessions: [], projects: [], machines: [], optimizers: [] } as unknown as Snapshot
+    const host = { snapshot: () => snap, bump: vi.fn(), detailAny: async () => undefined, send: vi.fn(), sendMain: vi.fn(), resume: vi.fn(), close: vi.fn(), question: vi.fn(), orchestratorId: null }
+    const fy = new ForYou(host as never, { file: path.join(dir, 'foryou.json'), now: () => now, machineId: 'test', later: () => undefined, talks: () => talks.items(), talkAside: (id) => void talks.aside(id) })
+    const feed = fy.feed(now, 'en')
+    expect(feed.items[0]).toMatchObject({ id: `talk:${f.id}`, kind: 'talk', talk: { headline: 'A fork' } })
+    expect(fy.dismiss(`talk:${f.id}`)).toBe(true)
+    expect(talks.items()).toEqual([])
+    expect(fy.feed(now, 'en').items.some((i) => i.kind === 'talk')).toBe(false)
+  })
+})
+
+describe('facts', () => {
+  it('reads “Winning looks like” from PURPOSE.md, and a short excerpt for the room', () => {
+    const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'talks-repo-'))
+    fs.mkdirSync(path.join(repo, 'docs', 'project'), { recursive: true })
+    fs.writeFileSync(path.join(repo, 'docs', 'project', 'PURPOSE.md'), '# Purpose\n\nA shop builder.\n\n## Winning looks like (by 2027-03-01)\n\n- 100 paying shops\n<!-- note -->\n\n## Never\n\n- ads\n')
+    expect(purposeWinning(repo)).toBe('100 paying shops')
+    expect(purposeWinning(path.join(repo, 'nope'))).toBeUndefined()
+    expect(docsExcerpt(repo)).toContain('A shop builder.')
+  })
+  it('gathers projects, goals, spend shares and shipped work from the live state, nothing guessed', async () => {
+    const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'talks-git-'))
+    fs.mkdirSync(path.join(repo, '.git'))
+    const s = (id: string, projectId: string, at: number, extra: Partial<Session> = {}) => ({ id, projectId, lastActivityAt: at, status: 'idle', machineId: 'm1', ...extra }) as unknown as Session
+    const snap = {
+      projects: [{ id: 'shop-app', name: 'shop-app', repos: ['shop-app'], kind: 'repo', where: {}, lastActivityAt: T0 }, { id: 'old', name: 'old', repos: ['old'], kind: 'repo', where: {}, lastActivityAt: T0 }],
+      sessions: [s('s1', 'shop-app', T0 - 3600_000), s('probe', 'old', T0)],
+      machines: [{ id: 'm1', name: 'm1', online: true }], connectedEngines: ['claude', 'codex'], relay: { mode: 'auto', limit: { kind: 'limit', since: T0, until: null } },
+    } as unknown as Snapshot
+    const observed: unknown[] = []
+    const asks = [
+      { id: 'r1', text: 'Gift cards', title: 'Gift cards', quote: 'q', src: '', from: 'user', at: T0 - DAY, kind: 'task', status: 'done', closedAt: T0 - 3600_000, progressAt: T0, goal: 'grow', dispatches: [{ session: 's1', at: T0, evidence: 'abc1234' }] },
+      { id: 'r2', text: 'Logo', quote: 'q', src: '', from: 'user', at: T0 - DAY, kind: 'task', status: 'done', closedAt: T0 - 3600_000, progressAt: T0, dispatches: [{ session: 's1', at: T0 }] },
+    ]
+    const f = await gatherFacts({
+      now: () => T0, snapshot: () => snap, eligible: (x) => x.id !== 'probe',
+      ledger: () => ({ asks: () => asks as never, goals: () => [{ id: 'grow', title: '100 paying shops', status: 'active', at: 0 }] }),
+      repoDir: (r) => (r === 'shop-app' ? repo : '/nowhere'), autos: () => [{ id: 'a', title: 'Night', runs: [{ at: T0 - DAY, ok: false }, { at: T0 - 9 * DAY, ok: false }] }],
+      mails: () => [], landed: () => [], spend: () => [{ at: T0 - DAY, sid: 's1', cost: 3 }, { at: T0 - DAY, sid: 'other', cost: 1 }],
+      machines: async () => [], talks: { observe: (o) => void observed.push(o), observed: () => ({ outs: [T0], machines: [] }) },
+      git: async (_dir, args) => (args.includes('--since=7.days') ? '7\n' : '120\n'),
+    })
+    expect(f.projects).toEqual([{ id: 'shop-app', name: 'shop-app', lastActivityAt: T0 - 3600_000, commits7: 7, commitsTotal: 120, goal: '100 paying shops', done7: 2, spendShare: 75 }])
+    expect(f.noGoals).toBe(false)
+    expect(f.shipped).toEqual([{ key: 'r1', title: 'Gift cards', at: T0 - 3600_000, projectId: 'shop-app' }])
+    expect(f.autos).toEqual([{ id: 'a', title: 'Night', fails7: 1 }])
+    expect(f.engines).toMatchObject({ main: 'Claude', other: 'ChatGPT', outs: [T0], mode: 'auto' })
+    expect(observed).toContainEqual({ engineOut: true })
+  })
+})

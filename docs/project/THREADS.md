@@ -48,3 +48,9 @@
 - **Waits on:** agent · since 2026-12-07
 - **Next:** automation 0bf7d64159 runs once a day from 8 Dec 04:30 Paris (first run on 7 Dec): Mac matrix on GitHub's free runners through the ci/mac-hardening branch, Linux harnesses in Docker, relay tests, history and one living page; lifecycle scripts (update, modified install, uninstall/reinstall) land in test/lifecycle/; fixes go to next.
 - **Updated:** 2026-12-07
+
+## T-10 · Rare screens look designed (empty, error, loading, edge states)
+- **Waits on:** agent · since 2026-12-07
+- **Next:** the first pass landed (LOG 2026-12-07); the « Polish pass » automation takes one to three screens a night until 14 December from its ledger (factory empty drawers and hard-coded words first, once the pins work has landed), then pauses itself.
+- **Requests:** r1112 r1113
+- **Updated:** 2026-12-07

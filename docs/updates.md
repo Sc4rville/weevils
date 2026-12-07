@@ -2,7 +2,7 @@
 
 One scheme for every weevils: how a version is named, how it reaches an install, how an install checks it and goes
 back when it does not work, and how a person's own changes survive it. `server/weevils-update` (the installs),
-`.github/workflows/promote.yml` (the releases) and `server/updates.ts` (what the app shows) follow this page.
+`docs/ci/promote.yml`, installed as `.github/workflows/promote.yml` (the releases), and `server/updates.ts` (what the app shows) follow this page.
 
 ## A version
 
@@ -54,8 +54,8 @@ public half in `get/stable-key.pub`, to commit), and `docs/ci/promote.yml` is co
 
 `weevils-update` runs every 20 to 30 minutes (a systemd timer, a launchd agent, a crontab line).
 
-- **When** (`WEEVILS_UPDATE_MODE`): `auto` (the default) downloads quietly and installs only while no agent is
-  working; `ask` downloads and checks, then waits for « Update now » in Settings; `off` never looks.
+- **When** (`WEEVILS_UPDATE_MODE`): `auto` (the default) installs by itself, only while no agent is working; `ask`
+  checks the signed release, then waits for « Update now » in Settings (Settings → Version); `off` never looks.
   `WEEVILS_AUTO_UPDATE=0`, the older setting, means `off`.
 - **What is accepted**: a manifest whose signature checks against the key of the version installed now, naming a
   commit that descends from the installed one (never backwards, never sideways), and not a version this install
@@ -72,6 +72,8 @@ public half in `get/stable-key.pub`, to commit), and `docs/ci/promote.yml` is co
 - **Going back**: Settings → Version → « Go back to 0.3 » (`weevils-update --previous`) installs the version before
   and skips the one left, so the next look does not come straight back to it. The next newer version installs as
   usual. The version before is kept in git (`refs/weevils/previous`), so it is there even for a snapshot install.
+  Going back assumes the version before still reads today's data: a change to stored data adds, never renames or
+  drops, so the version before keeps working on it.
 - **State**: `~/.local/share/weevils/update.json`, written only by `weevils-update`, read by weevilsd for Settings:
   channel, mode, the current and previous versions, a version waiting for « Update now », why updates wait, the
   changes set aside, the last outcome.
@@ -84,8 +86,15 @@ plain lines from `docs/changelog.md`. Nothing when nothing changed.
 
 ## The person's own layer
 
-What a person makes their weevils look and do lives outside the code, so an update never touches it:
-`~/.config/weevils/custom/` holds their themes (`themes/<id>.css`, each a `:root[data-theme='<id>']` block) and
-their touches over every theme (`style.css`); their automations already live in weevils' data folder. That folder is
-backed up with their weevbook on their GitHub. If what it holds stops the app from opening, the app opens once without
-it and says so in one plain line; weevboss can fix it.
+What a person makes their weevils look like lives outside the code, so an update never touches it
+(`server/custom-layer.ts`, docs/themes.md « A theme of your own »): `~/.config/weevils/custom/` holds their themes
+(`themes/my-<name>.css`, every rule under `[data-theme='my-<name>']`; the `my-` prefix never meets a built-in theme)
+and their touches over every theme (`style.css`). CSS only, checked when it is read: no `@import`, no `url()` but a
+`data:` one, 64 KB a file; a file that breaks a rule is left out whole, with its reason. Their automations and their
+pages band already live in weevils' data folder. The layer is backed up, sealed with the vault key, in their vault on
+their GitHub (`refs/custom/layer`), and brought back on a machine whose layer is empty. If it hides the app, or the
+app does not stay up twice in a row with it, the app opens without it for an hour (or until it changes) and says so
+in one plain, dismissible line; `#safe` in the address does the same by hand.
+
+Changes made to weevils' own code on the machine are a different thing: the updater carries them over, or sets them
+aside on a branch (above). Agents are told to put a person's own look in the layer, never in the code.

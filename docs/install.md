@@ -171,7 +171,7 @@ The same command works on a Mac, Apple Silicon or Intel. What differs from Linux
   node: Login Items lists it as weevilsd. An update or a restart leaves the agent's file as it is and restarts
   weevilsd in place, so macOS does not announce a new background item each time. No crontab line on a Mac.
   Automatic updates are a second agent, `com.github.sc4rville.weevils-update`, which runs `weevils-update` every 25 minutes (as the systemd timer
-  does on Linux; `WEEVILS_AUTO_UPDATE=0` turns it off).
+  does on Linux; `WEEVILS_UPDATE_MODE=off` turns it off, `ask` waits for « Update now »: docs/updates.md).
 - **Over SSH.** With no session open on the Mac's screen there is nowhere to load a launchd agent: weevilsd runs as
   a background process until the next restart of the Mac, and the installer says so. Log in on the Mac's screen and
   run the installer again: launchd then starts it at every login.

@@ -33,6 +33,24 @@ A short summary of what changed after the first working version.
 - weevboss answers « where are we at » from those files first, and writes there the decisions you settle with it about
   a project. `weevils docs` reads and writes them from a terminal; talks in For you will write their outcomes there too.
 
+### Updates come by themselves, checked when weevils restarts, and go back if they don't start
+- A new version installs while no agent is working. weevils then has to answer with a fresh process and stay up; if
+  it doesn't, it goes back to the version before by itself, says so in one calm line, and never tries that version
+  again. Settings → Version shows which version runs, and « Go back » returns to the one before with a second tap.
+- « Ask me » in the same place makes each version wait, checked, for « Update now »; « Never » keeps weevils where it
+  is. No more card for every update: at most one « What's new » a week, three lines for everything since the last.
+
+### Your own changes to weevils no longer stop its updates
+- An update used to wait forever, without a word, as soon as weevils' own code had a change made on the machine. Now
+  the change travels onto the new version; one that no longer fits, or keeps the new version from starting, is set
+  aside on a branch, nothing lost, and weevboss can bring it back. A copy of weevils being worked on says why its
+  updates wait.
+
+### Numbered versions for everyone, built and signed by GitHub
+- Every change still reaches the edge channel first. One that ran 48 hours cleanly there becomes a numbered release,
+  cut, built and signed by GitHub Actions with its own key, and stable installs take only those. The maintainer can
+  pause releases, skip one, or release one early, each in one tap.
+
 ## 2026-12-05
 
 ### You connect your AI yourself, and nothing looks like plumbing

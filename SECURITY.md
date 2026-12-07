@@ -112,13 +112,16 @@ router, and on a computer never touches its firewall. Apart from this script its
   system's name (`uname -s`), whether systemd runs it, and whether the address the setup service sees it from is on
   one of the machine's own interfaces. No machine name, user name or other address.
 - **At your first login**, once: a "claimed" signal, so the setup service stops keeping your sealed link.
-- **Updates**: every 20 to 30 minutes, weevils asks the setup service for its current version. When there is a newer
-  one, it downloads the bundle and checks its signature with the release key of the version you already run. It
-  installs the bundle only if the signature checks. A clone of the GitHub repository instead reads the setup
-  service's release manifest (`/main.txt`, `/main.txt.sig`: the main commit it published after its checks, signed
-  with the same key), checks the signature the same way, and fast-forwards to that exact commit from GitHub, only
-  when it descends from the one installed. Turn updates off with `--no-auto-update` at install time, in the
-  app's settings, or with `weevils config set WEEVILS_AUTO_UPDATE 0`. They then stop entirely.
+- **Updates** (docs/updates.md): every 20 to 30 minutes, weevils looks for a newer version. A stable install reads
+  the latest GitHub Release of its repository (`stable.txt`, `stable.txt.sig`: a numbered release, cut and signed by
+  GitHub Actions with the stable key in `get/stable-key.pub` once a commit ran 48 hours cleanly on the maintainer's
+  own install); until the version you run carries that key, and on the edge channel (`WEEVILS_CHANNEL=edge`), it
+  reads the setup service's manifest instead (`/main.txt`, `/main.txt.sig`, signed with the release key below) or,
+  for a snapshot install, its bundle. Either way the signature is checked against a key of the version you already
+  run, and the new commit must descend from the one installed. By default it installs while no agent is working;
+  after the installer, weevils must answer with a fresh process and stay up, else it goes back to the version before
+  by itself and never tries that version again. `WEEVILS_UPDATE_MODE=ask` waits for « Update now » in Settings;
+  `off` (or `--no-auto-update` at install time, or the older `WEEVILS_AUTO_UPDATE=0`) stops updates entirely.
 - **The computer's phone link**, when there is one: the app's traffic between your phone (or a chat app) and the
   computer goes through the weevils relay (or, as a fallback, Cloudflare's quick tunnel), which carries the HTTPS
   connection.

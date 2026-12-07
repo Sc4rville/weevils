@@ -129,10 +129,10 @@
   padding: calc(var(--safe-t) + 6px) 12px 6px 4px; min-height: 52px;
 }
 .tk-room-top .tk-kicker { flex: 1; min-width: 0; }
-.tk-room-back { width: 44px; height: 44px; display: grid; place-items: center; background: none; border: 0; color: inherit; padding: 0; cursor: pointer; }
+.tk-room-back { width: 44px; height: 44px; display: grid; place-items: center; background-color: transparent; border: 0; color: inherit; padding: 0; cursor: pointer; }
 .tk-room-back svg { width: 22px; height: 22px; }
 .tk-link {
-  background: none; border: 0; padding: 8px 2px; color: inherit; cursor: pointer; font: inherit;
+  background-color: transparent; border: 0; padding: 8px 2px; color: inherit; cursor: pointer; font: inherit;
   font-size: 0.9375rem; font-weight: 850;
 }
 .tk-link:disabled { opacity: 0.45; cursor: default; }
@@ -161,10 +161,29 @@
 .tk-room-options li { display: flex; flex-direction: column; gap: 2px; }
 .tk-room-options li > span { font-size: 0.9375rem; font-weight: 600; opacity: 0.75; }
 .tk-option {
-  align-self: flex-start; background: none; border: 0; padding: 0; color: inherit; cursor: pointer; text-align: left; font: inherit;
+  align-self: flex-start; background-color: transparent; border: 0; padding: 0; color: inherit; cursor: pointer; text-align: left; font: inherit;
   font-size: clamp(1.375rem, 4vw, 1.875rem); font-weight: 850; line-height: 1.2; letter-spacing: -0.02em;
 }
 .tk-option::before { content: '→ '; }
+
+/* Colour means tap (docs/LINKS.md): in the room, what you can tap wears its category's living colours (an option to
+   choose, typing, wrapping up: do; back to For you: open), computed to read on every role colour; what you can't tap
+   (the topic, the team's lines) stays plain bold. « Not now » is the quiet one: the same colours, still. */
+.tk-room .living { color: var(--lk-a, var(--ink)); }
+.tk-room .tk-option.living { font-weight: 850; }
+.tk-room .tk-link.living { font-weight: 850; }
+.tk-room .living.tk-quiet { animation: none; font-weight: 750; }
+.tk-room .tk-room-back.living { animation: none; }
+/* The mic, the room's voice: a key filled with the action colours, slowly drifting, on a hard shadow of the room's own
+   colour; pressed in while it listens. */
+.tk-room .tk-mic.living {
+  color: var(--c); -webkit-text-fill-color: currentColor;
+  background-size: 220% 220%; -webkit-background-clip: border-box; background-clip: border-box;
+  box-shadow: 6px 6px 0 color-mix(in oklab, var(--c) 52%, #000);
+  transition: transform 0.12s ease-out, box-shadow 0.12s ease-out;
+}
+.tk-room .tk-mic.living:active, .tk-room .tk-mic.living.tk-mic-on { transform: translate(4px, 4px); box-shadow: 2px 2px 0 color-mix(in oklab, var(--c) 52%, #000); }
+.tk-room .tk-mic.living.tk-mic-on { animation-duration: 2.4s; }
 
 /* Thinking: three flat squares that take turns. */
 .tk-dots { display: inline-flex; gap: 8px; height: 1em; align-items: center; }
@@ -187,10 +206,10 @@
 .tk-voice .tk-side:first-child { justify-self: start; }
 .tk-voice .tk-side:last-child { justify-self: end; }
 .tk-mic {
-  width: 76px; height: 76px; display: grid; place-items: center; cursor: pointer;
-  background: var(--ink); color: var(--c); border: 0; padding: 0;
+  width: 80px; height: 80px; display: grid; place-items: center; cursor: pointer;
+  background-color: var(--ink); color: var(--c); border: 0; padding: 0;
 }
-.tk-mic svg { width: 30px; height: 30px; }
+.tk-mic svg { width: 32px; height: 32px; }
 .tk-mic:disabled { opacity: 0.5; cursor: default; }
 .tk-mic:focus-visible { outline: var(--focus-halo); outline-offset: 4px; }
 .tk-mic-live { display: flex; gap: 4px; align-items: center; height: 30px; }
@@ -219,4 +238,5 @@
 
 @media (prefers-reduced-motion: reduce) {
   .tk-dots i, .tk-mic-live i { animation: none; opacity: 1; }
+  .tk-room .tk-mic.living { transition: none; }
 }

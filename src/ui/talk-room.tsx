@@ -17,6 +17,7 @@ import { ITEM_SAYS, stopVoice, voiceUrl } from './foryou-voice'
 import { Icon } from './icons'
 import { TalkDrawing, roleName, roleStyle } from './talk-card'
 import { closeTalk, forgetOpenTalk, laterTalk, loadPlace, pickUp, revealed, runsOf, savePlace, sayInTalk, settleTalk, talkAudio, useOpenTalk, useTalk, wordsOf } from './talk-store'
+import './living-link'
 import './talks.css'
 
 /** From this width the room opens in place over For you's area; under it, a full-screen space. */
@@ -302,10 +303,10 @@ function TalkRoom({ id, anchor }: { id: string; anchor: RefObject<HTMLElement | 
       {...drag}
     >
       <div className="tk-room-top">
-        <button type="button" className="tk-room-back" aria-label={t.back} onClick={closeTalk}><Icon name="chevron" dir="left" /></button>
+        <button type="button" className="tk-room-back living lk-open" aria-label={t.back} onClick={closeTalk}><Icon name="chevron" dir="left" /></button>
         {/* The role signs the first line below: up here only the project, so no name is said twice. */}
         <p className="tk-kicker">{project && <span>{project}</span>}</p>
-        {talk && !settled && <button type="button" className="tk-link tk-room-later" onClick={() => void laterTalk(id)}>{t.notNow}</button>}
+        {talk && !settled && <button type="button" className="tk-link tk-room-later living lk-do tk-quiet" onClick={() => void laterTalk(id)}>{t.notNow}</button>}
       </div>
       <div ref={body} className="tk-room-body" data-scroll>
         <div className="tk-room-in">
@@ -325,7 +326,7 @@ function TalkRoom({ id, anchor }: { id: string; anchor: RefObject<HTMLElement | 
             <ul className="tk-room-options">
               {options.map((o) => (
                 <li key={o.id}>
-                  <button type="button" className="tk-option" onClick={() => say(o)}>{o.label}</button>
+                  <button type="button" className="tk-option living lk-do" onClick={() => say(o)}>{o.label}</button>
                   {o.detail && <span>{o.detail}</span>}
                 </li>
               ))}
@@ -350,20 +351,20 @@ function TalkRoom({ id, anchor }: { id: string; anchor: RefObject<HTMLElement | 
                 onChange={(e) => setText(e.target.value)}
                 onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send() } }} />
               <p className="tk-foot-links">
-                {canSpeak && <button type="button" className="tk-link" onClick={() => setTyping(false)}>{t.voice}</button>}
-                {spoke && <button type="button" className="tk-link" disabled={v.wrapping || v.thinking} onClick={() => void settleTalk(id)}>{v.wrapping ? t.wrapping : t.wrapUp}</button>}
-                <button type="submit" className="tk-link tk-send" disabled={!text.trim() || v.thinking || v.wrapping}>{t.send}</button>
+                {canSpeak && <button type="button" className="tk-link living lk-do" onClick={() => setTyping(false)}>{t.voice}</button>}
+                {spoke && <button type="button" className="tk-link living lk-do" disabled={v.wrapping || v.thinking} onClick={() => void settleTalk(id)}>{v.wrapping ? t.wrapping : t.wrapUp}</button>}
+                <button type="submit" className="tk-link tk-send living lk-do" disabled={!text.trim() || v.thinking || v.wrapping}>{t.send}</button>
               </p>
             </form>
           ) : (
             <div className="tk-voice">
-              <button type="button" className="tk-link tk-side" onClick={() => setTyping(true)}>{t.type}</button>
-              <button type="button" className={`tk-mic tk-mic-${mic.rec}`} disabled={mic.rec === 'wait' || v.thinking || v.wrapping} aria-pressed={mic.rec === 'on'}
+              <button type="button" className="tk-link tk-side living lk-do" onClick={() => setTyping(true)}>{t.type}</button>
+              <button type="button" className={`tk-mic tk-mic-${mic.rec} living lk-do`} disabled={mic.rec === 'wait' || v.thinking || v.wrapping} aria-pressed={mic.rec === 'on'}
                 aria-label={mic.rec === 'on' ? t.stopSpeaking : mic.rec === 'wait' ? t.writingDown : t.speak} onClick={tapMic}>
                 {mic.rec === 'on' ? <span className="tk-mic-live" aria-hidden><i /><i /><i /><i /><i /></span> : <Icon name="mic" />}
               </button>
               {spoke ? (
-                <button type="button" className="tk-link tk-side" disabled={v.wrapping || v.thinking || mic.rec !== 'off'} onClick={() => void settleTalk(id)}>{v.wrapping ? t.wrapping : t.wrapUp}</button>
+                <button type="button" className="tk-link tk-side living lk-do" disabled={v.wrapping || v.thinking || mic.rec !== 'off'} onClick={() => void settleTalk(id)}>{v.wrapping ? t.wrapping : t.wrapUp}</button>
               ) : <span className="tk-side" />}
             </div>
           )}
@@ -397,7 +398,7 @@ function Recap({ talk }: { talk: Talk }) {
       {!!o.asks.length && <ul className="tk-kept">{o.asks.map((d) => <li key={d.text}><b>{t.asked}</b> {d.text}{d.ref && <span className="tk-ref"> · {d.ref}</span>}</li>)}</ul>}
       {o.choice && <ul className="tk-kept"><li><b>{t.decided}</b> {o.choice.label}</li></ul>}
       <p className="tk-written">{o.written.length ? `${t.writtenTo} ${o.written.join(' · ')}` : t.nothingWritten}</p>
-      <p><button type="button" className="tk-link" onClick={closeTalk}>{t.close}</button></p>
+      <p><button type="button" className="tk-link living lk-open" onClick={closeTalk}>{t.close}</button></p>
     </section>
   )
 }

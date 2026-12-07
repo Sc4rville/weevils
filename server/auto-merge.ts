@@ -191,12 +191,25 @@ const NEXT_CONFIG = 'next/vite.config.ts'
  * cleanup), the service restarts the way an update restarts it (weevils-service restart: agent sessions live in tmux
  * and go on).
  */
+/** The records weevils commits in this checkout itself (docs/project, server/project-docs.ts commitOnly: a decision
+ *  weevboss or a talk wrote) are never pushed, so the checkout no longer fast-forwards to what landed. Only when every
+ *  commit of its own touches those records: replay them on top (one already upstream, a session's copy, drops out).
+ *  Any other commit of its own, or a conflict, stays a stop. */
+async function replayRecords(app: string, commit: string, git: Git): Promise<boolean> {
+  const files = await git(app, ['log', '--format=', '--name-only', `${commit}..HEAD`])
+  const own = (files ?? '').split('\n').filter(Boolean)
+  if (!own.length || !own.every((f) => f.startsWith('docs/project/'))) return false
+  if ((await git(app, ['rebase', '-q', commit], 60_000)) !== null) return true
+  await git(app, ['rebase', '--abort'])
+  return false
+}
+
 export async function updateLive(app: string, commit: string, git: Git = gitOut, run: Run = runOk, restart?: () => void, exists: (p: string) => boolean = fs.existsSync): Promise<boolean> {
   const land = await landingBranch(app, git)
   if ((await git(app, ['symbolic-ref', '--short', 'HEAD'])) !== land) return false
   if ((await git(app, ['status', '--porcelain', '--untracked-files=no'])) !== '') return false
   if ((await git(app, ['fetch', '-q', 'origin', land], 60_000)) === null) return false
-  if ((await git(app, ['merge', '-q', '--ff-only', commit], 60_000)) === null) return false
+  if ((await git(app, ['merge', '-q', '--ff-only', commit], 60_000)) === null && !(await replayRecords(app, commit, git))) return false
   // weevils' own vite (the app checkout's node_modules, never the run's): the CSS and copy are only bundled.
   if (!(await run(app, 'npx', ['vite', 'build'], 600_000))) return false
   // The default app (next/) bundles the same themes and copy into its own folder: without its build, what just

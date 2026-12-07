@@ -177,6 +177,23 @@ describe('updateLive', () => {
     expect(await updateLive('/app', 'abc', fakeGit({ ...next, 'symbolic-ref --short HEAD': 'main' }).git, async () => (built = true))).toBe(false)
     expect(built).toBe(false)
   })
+  it('a record weevils committed here itself (a decision, never pushed) is replayed on top; any other commit of its own stops it', async () => {
+    const records = { 'symbolic-ref': 'main', status: '', 'merge -q': null, 'log --format= --name-only abc..HEAD': 'docs/project/DECISIONS.md\n' }
+    const on = fakeGit(records)
+    expect(await updateLive('/app', 'abc', on.git, async () => true)).toBe(true)
+    expect(on.calls.map((c) => c.slice(1).join(' '))).toContain('rebase -q abc')
+    // Its own code change: never rebased under the running app.
+    const code = fakeGit({ ...records, 'log --format= --name-only abc..HEAD': 'docs/project/LOG.md\nserver/core.ts\n' })
+    let built = false
+    expect(await updateLive('/app', 'abc', code.git, async () => (built = true))).toBe(false)
+    expect(code.calls.map((c) => c.slice(1).join(' ')).some((c) => c.startsWith('rebase'))).toBe(false)
+    expect(built).toBe(false)
+    // Two different records under the same number: the replay conflicts, is undone, and nothing is built.
+    const clash = fakeGit({ ...records, 'rebase -q': null })
+    expect(await updateLive('/app', 'abc', clash.git, async () => (built = true))).toBe(false)
+    expect(clash.calls.map((c) => c.slice(1).join(' '))).toContain('rebase --abort')
+    expect(built).toBe(false)
+  })
   it.each([
     ['on another branch', { 'symbolic-ref': 'fix/x', status: '' }],
     ['with someone\'s uncommitted work', { 'symbolic-ref': 'main', status: ' M src/App.tsx' }],

@@ -1,23 +1,31 @@
 import { createContext, useContext, useSyncExternalStore } from 'react'
 import type { Snapshot } from '../../shared/api.ts'
+import { isOwnTheme } from '../../shared/own-layer.ts'
+import { ownThemeColor } from '../custom-layer.ts'
 
-export type Theme = 'light' | 'dark' | 'zen' | 'graphite' | 'desert' | 'synthwave' | 'botanical' | 'vaporwave' | 'deco' | 'chalkboard' | 'chalkdust' | 'blueprint' | 'film' | 'kiln' | 'velvet' | 'seaglass' | 'atlas' | 'crt' | 'woodblock' | 'departures' | 'newsprint'
+export type BuiltinTheme = 'light' | 'dark' | 'zen' | 'graphite' | 'desert' | 'synthwave' | 'botanical' | 'vaporwave' | 'deco' | 'chalkboard' | 'chalkdust' | 'blueprint' | 'film' | 'kiln' | 'velvet' | 'seaglass' | 'atlas' | 'crt' | 'woodblock' | 'departures' | 'newsprint'
+/** A theme: one of weevils' own, or one of the person's own layer (`my-<name>`, src/custom-layer.ts). */
+export type Theme = BuiltinTheme | `my-${string}`
 
 /** Ordre du sélecteur (un tap = le suivant). */
-export const THEMES: Theme[] = ['light', 'dark', 'zen', 'graphite', 'desert', 'synthwave', 'botanical', 'vaporwave', 'deco', 'chalkboard', 'chalkdust', 'blueprint', 'film', 'kiln', 'velvet', 'seaglass', 'atlas', 'crt', 'woodblock', 'departures', 'newsprint']
-export const isTheme = (v: unknown): v is Theme => THEMES.includes(v as Theme)
+export const THEMES: BuiltinTheme[] = ['light', 'dark', 'zen', 'graphite', 'desert', 'synthwave', 'botanical', 'vaporwave', 'deco', 'chalkboard', 'chalkdust', 'blueprint', 'film', 'kiln', 'velvet', 'seaglass', 'atlas', 'crt', 'woodblock', 'departures', 'newsprint']
+/** One of weevils' own themes (the person's own: isOwnTheme, shared/own-layer.ts). */
+export const isTheme = (v: unknown): v is BuiltinTheme => THEMES.includes(v as BuiltinTheme)
 
 /** Themes taken out of the selector (2026-12-02: their identity was a pattern laid over the whole window, text
  *  included), and the theme that stands for each: a person who wore one, or a link that names one, gets this one
  *  instead of a page that thinks it is out of date. docs/themes.md « Retired ». */
-export const RETIRED_THEMES: Readonly<Record<string, Theme>> = { coastal: 'zen', carbon: 'newsprint', terrazzo: 'desert' }
+export const RETIRED_THEMES: Readonly<Record<string, BuiltinTheme>> = { coastal: 'zen', carbon: 'newsprint', terrazzo: 'desert' }
 
-/** A theme id as this app wears it: a known one as it is, a retired one as the theme standing for it, else null. */
+/** A theme id as this app wears it: a known one as it is, a retired one as the theme standing for it, one of the
+ *  person's own as it is (its styles come from their layer, not from this build: every build knows it), else null. */
 export const themeOf = (v: unknown): Theme | null =>
-  isTheme(v) ? v : typeof v === 'string' && Object.hasOwn(RETIRED_THEMES, v) ? RETIRED_THEMES[v] : null
+  isTheme(v) || isOwnTheme(v) ? v : typeof v === 'string' && Object.hasOwn(RETIRED_THEMES, v) ? RETIRED_THEMES[v] : null
 
 /** Barre d'état iOS (theme-color) quand aucune page n'est ouverte : la couleur de la bande du haut. */
-export const THEME_COLOR: Record<Theme, string> = { light: '#B39BFF', dark: '#5522B5', zen: '#CFC2D5', graphite: '#C4C4C4', desert: '#D9A07E', synthwave: '#1E0B3A', botanical: '#A6D2A7', vaporwave: '#0D3343', deco: '#1C1507', chalkboard: '#182B23', chalkdust: '#182B23', blueprint: '#082F5F', film: '#291F17', kiln: '#69290C', velvet: '#390F2A', seaglass: '#ACDCD7', atlas: '#EFDCB5', crt: '#1D1105', woodblock: '#0C264A', departures: '#161616', newsprint: '#D9D4C6' }
+export const THEME_COLOR: Record<BuiltinTheme, string> = { light: '#B39BFF', dark: '#5522B5', zen: '#CFC2D5', graphite: '#C4C4C4', desert: '#D9A07E', synthwave: '#1E0B3A', botanical: '#A6D2A7', vaporwave: '#0D3343', deco: '#1C1507', chalkboard: '#182B23', chalkdust: '#182B23', blueprint: '#082F5F', film: '#291F17', kiln: '#69290C', velvet: '#390F2A', seaglass: '#ACDCD7', atlas: '#EFDCB5', crt: '#1D1105', woodblock: '#0C264A', departures: '#161616', newsprint: '#D9D4C6' }
+/** The status bar's colour for a theme: a theme of the person's own gives its --agent (src/custom-layer.ts), else light's. */
+export const themeColor = (t: Theme): string => (isTheme(t) ? THEME_COLOR[t] : ownThemeColor(t) ?? THEME_COLOR.light)
 
 export type Page =
   | { kind: 'think' }

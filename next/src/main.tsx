@@ -16,7 +16,7 @@ import { autoOfSession } from '../../src/ui/auto-model.ts'
 import { screenHeight, trackFullHeight } from '../../src/ui/viewport.ts'
 import { talkHost } from '../../src/ui/tour-bus.ts'
 import { improvingProject, mainProjectRank, selfProject } from '../../src/ui/recursive-identity.ts'
-import { Ctx, THEME_COLOR, colorSlots, themeOf, type AppCtx, type Page, type Theme } from '../../src/ui/app-context.tsx'
+import { Ctx, colorSlots, themeColor, themeOf, type AppCtx, type Page, type Theme } from '../../src/ui/app-context.tsx'
 import { PageView, SessionTalkEdge, SessionTalkSlot } from '../../src/ui/pages.tsx'
 import { FootBand } from '../../src/ui/bands.tsx'
 import { Collapse, WorkingMark, composerLook, spring, threadLook } from '../../src/ui/bits.tsx'
@@ -45,6 +45,7 @@ import { registerWorker, useWorker } from './worker.ts'
 import { installScrollHint } from './scroll-hint.ts'
 import { freshNow, keepFresh } from './fresh.ts'
 import { ThemeTryLayer, staleApp } from '../../src/ui/theme-try.tsx'
+import { OwnLayer } from '../../src/ui/own-layer.tsx'
 import { pageLink, pageOfHash } from '../../shared/pages.ts'
 import { automationRun, looseInSideBar } from '../../shared/loose.ts'
 import { toAutos, toBoss, type Reach } from './reach.ts'
@@ -108,7 +109,7 @@ function useTheme(shared: string | undefined): [Theme, (t: Theme) => void] {
   }, [shared])
   useLayoutEffect(() => {
     document.documentElement.dataset.theme = theme
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', THEME_COLOR[theme])
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', themeColor(theme))
     try { localStorage.setItem(THEME_KEY, theme) } catch { /* no storage */ }
   }, [theme])
   const pick = useCallback((t: Theme) => {
@@ -1051,6 +1052,7 @@ function App() {
       <Select />
       <TourLayer {...tour} />
       <ThemeTryLayer />
+      <OwnLayer />
     </motion.div>
     {/* Side talks with weevboss (side-talk.tsx): beside the stage on a computer, over it on a phone. */}
     <SideTalks />

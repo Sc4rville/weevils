@@ -8,7 +8,8 @@ import { Component, useCallback, useEffect, useLayoutEffect, useMemo, useRef, us
 import { flushSync } from 'react-dom'
 import { api, useLive } from './api'
 import { ThemeTryLayer } from './ui/theme-try'
-import { Ctx, THEME_COLOR, colorSlots, themeOf, isSettled, setSettledNow, stableOrder, type AppCtx, type Page, type Theme } from './ui/app-context'
+import { OwnLayer } from './ui/own-layer'
+import { Ctx, colorSlots, themeColor, themeOf, isSettled, setSettledNow, stableOrder, type AppCtx, type Page, type Theme } from './ui/app-context'
 import { AgentBand, FootBand, ProjectBand } from './ui/bands'
 import { spring } from './ui/bits'
 import { H24Rail } from './ui/h24'
@@ -150,7 +151,7 @@ export default function App() {
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', THEME_COLOR[theme])
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', themeColor(theme))
   }, [theme])
 
   // Sleep mode: the night palette on the whole interface (src/ui/night.css), on every device at once.
@@ -562,6 +563,7 @@ export default function App() {
         <HintBubble />
         <GestureCoach />
         <ThemeTryLayer />
+        <OwnLayer />
       </MotionConfig>
     </Ctx.Provider>
   )

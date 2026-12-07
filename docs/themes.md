@@ -46,6 +46,28 @@ working star `--fluo`, the 16 project slots `--p0…--p15`, voice logo `--anim-*
   The run's post about its themes is held by weevils until they are on main **and** built in the running app, then
   shown with « Try this theme »; a theme that never lands is never announced (« The post », below).
 
+## A theme of your own
+
+The checklist above is for weevils' own themes, shipped to everyone in `src/styles.css`. A theme or a look that one
+person wants for themselves never goes there: in their install it would be a local change to weevils' code, which an
+update has to work around. It goes in **their own layer**, outside the code (`server/custom-layer.ts`,
+docs/updates.md « The person's own layer »):
+
+- `~/.config/weevils/custom/themes/my-<name>.css`: a theme of their own. The id starts with `my-` (so it never takes
+  the place of one of weevils' own) and every rule is scoped under it, `:root[data-theme='my-<name>'] { --agent: …;
+  --ink: …; }` for the colours, `[data-theme='my-<name>'] .band { … }` for the rest; `@media`, `@supports`,
+  `@font-face` and `@keyframes` are fine. A first line `/* name: Sunset */` names it in the list; its `--agent`, when
+  it is a hex colour, colours the phone's status bar.
+- `~/.config/weevils/custom/style.css`: touches over every theme.
+- CSS only, and only what stays on the machine: no `@import`, `url()` only for a `data:` image or font, no escapes
+  outside strings, 64 KB a file. A file that breaks a rule is left out whole; `GET /api/custom` says which and why.
+- It reaches every device within a few seconds (the snapshot carries the layer's revision) and joins the theme list
+  after weevils' own, by its own name. It is kept in the person's vault on their GitHub (`refs/custom/layer`,
+  encrypted, `server/weevbook/vault-custom.ts`) and comes back by itself on a new machine.
+- It can never keep weevils from opening: a device that finds the app hidden after loading it takes it back at once,
+  and one that fell over twice in a row with the same layer opens without it (`src/custom-layer.ts`); the person
+  reads one calm line, never an alert. `#safe` at the end of the address opens without it too.
+
 ## Trying a theme
 
 The person was getting « new theme » posts and could not find the themes (2026-11-27: « je reçois dans le for you et

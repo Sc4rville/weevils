@@ -1,3 +1,4 @@
+import { customLayer } from './custom-layer.ts'
 import { BlockingAsks, blockingPush, blockingText, type Blocking } from './blocking-asks.ts'
 import { BossWakeups, followUpsAllowed, isIntake, proactiveEnabled, safeToResume, schedulerOwnsStop, silentOutcome, type Waiting, type WakeEvent } from './boss-wakeups.ts'
 import { speedMode } from './request-handling.ts'
@@ -211,6 +212,8 @@ const freshFactory = (): FactoryState => ({ names: {}, machinesOff: [], intelOff
 
 const STATE_FILE = path.join(DATA_DIR, 'state.json')
 /** TEMPORARY: the new interface's address, for the shortcut in the settings (src/ui/next-shortcut.tsx). https only. */
+/** The person's own layer in the snapshot (server/custom-layer.ts): nothing while it is empty. */
+const ownLayer = () => { const c = customLayer.config(); return c ? { custom: c } : {} }
 const nextUrl = () => { const u = process.env.WEEVILS_NEXT_URL?.trim() ?? ''; return /^https:\/\/[^\s"'<>]+$/.test(u) ? u : '' }
 /** Dernier appel d'outil, en mots : « Bash · Build and deploy » → « build and deploy ». */
 const stepOf = (t: { messages: { role: string; text: string }[] }) => {
@@ -1747,7 +1750,7 @@ export class Weevils {
       ...(this.theme?.get() ? { theme: this.theme.get() } : {}),
       agents: agentsChoice(),
       ...(this.pageBand ? { pageBand: this.pageBand() } : {}),
-      config: { userName: USER_NAME, exposeDomain: EXPOSE_DOMAIN, publicHost: PUBLIC_URL ? new URL(PUBLIC_URL).host : '', authors: publicAuthors(), siteKey: this.siteKey, autoUpdate: process.env.WEEVILS_AUTO_UPDATE !== '0', ...(cachedBrief() ? { version: cachedBrief() } : {}), ...(this.threadRows ? { threads: true } : {}), ...(nextUrl() ? { nextUrl: nextUrl() } : {}) },
+      config: { userName: USER_NAME, exposeDomain: EXPOSE_DOMAIN, publicHost: PUBLIC_URL ? new URL(PUBLIC_URL).host : '', authors: publicAuthors(), siteKey: this.siteKey, autoUpdate: process.env.WEEVILS_AUTO_UPDATE !== '0', ...(cachedBrief() ? { version: cachedBrief() } : {}), ...(this.threadRows ? { threads: true } : {}), ...(nextUrl() ? { nextUrl: nextUrl() } : {}), ...ownLayer() },
     }
     this.snapLang = locale
     // « Pour toi » : sa marque (révision, non vus) se calcule sur le snapshot qu'on vient de poser, sans rappeler snapshot().

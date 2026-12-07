@@ -94,6 +94,7 @@ import { weevilRoutes } from './weevil.ts'
 import { Optimizers, optimizerRoutes } from './optimizers.ts'
 import { Sleep } from './sleep.ts'
 import { ThemePref } from './theme-pref.ts'
+import { CUSTOM_DIR, customLayer } from './custom-layer.ts'
 import { ForYou, foryouRoutes, type MachineState } from './foryou.ts'
 import { docsRoutes, projectDocs } from './project-docs-http.ts'
 import { ForYouNumbers } from './foryou-numbers.ts'
@@ -214,7 +215,7 @@ if (WEEVBOOK) {
     log: (l) => console.log(l),
   })
   if (vaultOn) {
-    startVaultPusherWhenSet({ dir: WEEVBOOK_DIR, staging: VAULT_STAGING, remote: () => vaultRemote(), keyFile: VAULT_KEY_FILE, deployKey: VAULT_DEPLOY_KEY, machine: MACHINE.id, gh: which('gh') ?? 'gh', hub: !!WEEVBOOK_HUB, log: (l) => console.error(l) })
+    startVaultPusherWhenSet({ dir: WEEVBOOK_DIR, staging: VAULT_STAGING, remote: () => vaultRemote(), keyFile: VAULT_KEY_FILE, deployKey: VAULT_DEPLOY_KEY, machine: MACHINE.id, gh: which('gh') ?? 'gh', hub: !!WEEVBOOK_HUB, ...(ORCHESTRATOR ? { customDir: CUSTOM_DIR } : {}), log: (l) => console.error(l) })
   }
   let sync: HubSync | undefined
   if (WEEVBOOK_HUB) {
@@ -548,6 +549,14 @@ w.foryou = foryou
 const sleep = new Sleep(path.join(DATA_DIR, 'sleep.json'))
 // The theme, one for every device and address (server/theme-pref.ts).
 w.theme = new ThemePref(path.join(DATA_DIR, 'theme.json'))
+// The person's own layer changed (an agent wrote a theme of theirs): every device reloads it with the next snapshot.
+{
+  let rev = customLayer.config()?.rev ?? ''
+  setInterval(() => {
+    const now = customLayer.config()?.rev ?? ''
+    if (now !== rev) { rev = now; w.bump() }
+  }, 5000).unref()
+}
 if (ORCHESTRATOR) {
   w.sleep = sleep
   optimizers.sleep = sleep
@@ -915,7 +924,12 @@ pages.extra = (slug, rest) => {
   if (rest !== '/weevils.json' && rest !== '/weevils.css') return undefined
   if (!pageBand.made(slug)) return undefined
   const snap = w.snapshot()
-  if (rest === '/weevils.css') return { type: 'text/css; charset=utf-8', body: themeCss(snap.theme, stylesheet === undefined ? (stylesheet = readStylesheet()) : stylesheet) }
+  // The person's own themes first (server/custom-layer.ts): a made page wears theirs too.
+  if (rest === '/weevils.css') {
+    const sheet = stylesheet === undefined ? (stylesheet = readStylesheet()) : stylesheet
+    const own = customLayer.themesCss()
+    return { type: 'text/css; charset=utf-8', body: themeCss(snap.theme, own ? `${own}\n${sheet ?? ''}` : sheet) }
+  }
   let requests: unknown[] = []
   try { requests = pages.collections.requests?.() ?? [] } catch { /* the ledger is unreadable for now */ }
   return { type: 'application/json', body: JSON.stringify(pageData(snap, requests)) }
@@ -1225,6 +1239,17 @@ const routes: [string, RegExp, Handler][] = [
     json(res, 200, w.sleep.set(b.on))
   }],
   // The shared theme: { theme } ; POST { theme } (a theme of the app), every device follows through the snapshot.
+  // The person's own layer (server/custom-layer.ts, docs/updates.md): what it holds and why a file was left out, then
+  // its sheets, each served only when it passed the checks. The app loads them after its own (src/custom-layer.ts).
+  ['GET', /^\/api\/custom$/, (_req, res) => json(res, 200, customLayer.manifest(true))],
+  ['GET', /^\/api\/custom\/(style\.css|themes\/my-[a-z0-9][a-z0-9-]{0,20}\.css)$/, (req, res, _url, m) => {
+    const css = customLayer.file(m[1])
+    if (css === null) return json(res, 404, { error: 'not_in_layer' })
+    const etag = `"${crypto.createHash('sha256').update(css).digest('hex').slice(0, 16)}"`
+    if (req.headers['if-none-match'] === etag) { res.writeHead(304, { etag, 'cache-control': 'no-cache' }); return res.end() }
+    res.writeHead(200, { 'content-type': 'text/css; charset=utf-8', 'cache-control': 'no-cache', etag, 'x-content-type-options': 'nosniff' })
+    res.end(css)
+  }],
   ['GET', /^\/api\/theme$/, (_req, res) => json(res, 200, { theme: w.theme?.get() ?? null })],
   ['POST', /^\/api\/theme$/, async (req, res) => {
     const b = await readBody(req).catch(() => ({}))

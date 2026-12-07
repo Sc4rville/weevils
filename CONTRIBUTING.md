@@ -7,7 +7,8 @@ Thanks for helping. Bug reports, small fixes and translations are all welcome.
 - Set up with `npm install`, then work against a throwaway server, never someone's live one ([Setup](#setup)).
 - Run `npm run check` before a pull request ([Before a pull request](#before-a-pull-request)).
 - Work lands on **`next`**, never on `main`: `main` moves only when the author ships a version (`npm run ship`,
-  [the release workflow](docs/release-workflow.md)). Branch from `next`, rebase on `next`, push to `next`.
+  [the release workflow](docs/release-workflow.md)). Branch from `next`, rebase on `next`, push to `next`;
+  a pull request targets `next` too (`gh pr create --base next`).
 - This repository is public: product goes here, generic; anything personal stays in config
   ([Product or personal](#product-or-personal)).
 - Every string the user reads goes through the English and French catalogs ([Rules of the house](#rules-of-the-house)).

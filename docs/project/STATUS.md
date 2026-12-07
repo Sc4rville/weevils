@@ -18,15 +18,17 @@ they can be closed.
 - For you: posts, pictures, clips and decisions; results as living links (`weevils page`).
 - Conversations kept, encrypted, in the person's own GitHub (weevbook vault, steps 1 to 3); one thread across
   engines (step 4) and the chat-app connector (step 5) are built but behind flags (docs/spec/README.md).
+- Versions (docs/updates.md): work lands on `next` (the author's installs, the preview); `main` moves only when the
+  author ships a version (`npm run ship`), taken quietly by every other install, rolled back if it does not start,
+  their own changes brought back by their own agent. Base 1.0; shipping 1.1 waits on the author (T-2). The author's
+  install shows two top columns (weevils, then their own); every other install one, their own.
 - This documentation protocol (docs/project-docs.md): `weevils docs` reads and writes it, session hooks bring it in,
   and talks or weevboss record a decision with `projectDocs(w).decide` (server/project-docs-http.ts) or
-  `weevils docs decide --project <p>`, which lands in that project's DECISIONS.md. weevils and a client project are
-  the pilots.
+  `weevils docs decide --project <p>`, which lands in that project's DECISIONS.md. weevils and a client project pilot it.
 
 ## In progress
 
 - Talks in For you: important conversations with the owner, their outcomes written through this protocol (T-1).
-- Safe versioning: updates the person approves, rollback, one version scheme (T-2).
 - Calmer screens: connection blips that vanish once settled, no odd displays when a bug happens (T-4).
 - The public repo's presentation: the new front page landed, being polished (T-5).
 
@@ -38,8 +40,8 @@ they can be closed.
 
 ## Watch out
 
-- The repo is public and `main` ships to every install: no personal value (names, domains, machines, keys) in code,
-  tests, docs or commit messages. `npm run check` and the pre-push guard refuse them; never `--no-verify`.
+- Public repo, `next` reaches the author's installs, `main` every install: no personal value (names, domains,
+  machines, keys) in code, tests, docs or commits; `npm run check` and the pre-push guard refuse them, never `--no-verify`.
 - The instructions every session gets (server/agent-launch.ts) are near what a terminal command holds (core.ts
   `TERMINAL_MAX`, 6000 bytes per argument through tmux): add nothing there; use hooks or the repo's own files.
 - Never `tmux -L weevils kill-server`, never a test copy by hand next to a real install: `scripts/test-copy.sh`

@@ -50,6 +50,7 @@ pre-push guard checks it), merged onto `next`.
 2. Implement the shared behavior in source and keep user configuration outside it. Run `npm run check` and the
    checks appropriate to the change (including blank installation checks when changing the installer).
 3. Rebase on `next`, then push fast-forward to `next` (`git push <public> HEAD:next`), never to `main`, never forced.
+   A pull request targets `next` (`gh pr create --base next`); GitHub's default stays `main`, what installs clone.
    A memory note or local unpushed fix is not delivery. Then record it (`docs/project/`, CONTRIBUTING.md).
 4. On the author's install, the running weevils takes it from `next` (an automation's landing does it by itself;
    a session that deploys by hand pulls `next` into the live checkout, builds, and restarts only if server code

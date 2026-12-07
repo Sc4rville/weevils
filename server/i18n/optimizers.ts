@@ -147,7 +147,7 @@ export default defineMessages({
     /** The supervisor (optimizers.ts supervise): a run that sat still, and the question it asked, sent to For you. */
     stalled: (min: number) => `immobile depuis ${min} min`,
     askTitle: (t: string) => `« ${t} » a une question`,
-    /** A safe change landed on main and the app was rebuilt (server/auto-merge.ts): said only once it is live. */
+    /** A safe change landed on the landing branch (next, else main) and the app was rebuilt (server/auto-merge.ts): said only once it is live. */
     themesLive: (names: string[]) => names.length > 1 ? `nouveaux thèmes ${names.join(' et ')} dans ton sélecteur` : `nouveau thème ${names[0]} dans ton sélecteur`,
     mergedLive: (t: string) => `« ${t} » est en ligne`,
     /** The person wrote into a running task's session: the run ends there, the session is theirs (core.ts sendOne). */
@@ -160,7 +160,7 @@ export default defineMessages({
     landSecrets: (p: string) => `Ça touche un fichier de clés ou de mots de passe (${p}) : ça reste ta décision.`,
     landInstructions: (p: string) => `Ça change les consignes que lisent les agents (${p}) : ça reste ta décision.`,
     landChecks: 'Ses vérifications ont échoué : une session peut corriger et fusionner.',
-    landMoved: 'main a bougé entre-temps : une session peut le remettre à jour et fusionner.',
+    landMoved: 'la branche d’intégration a bougé entre-temps : une session peut le remettre à jour et fusionner.',
     landOtherRepo: 'C’est dans un autre projet : la fusion attend ton accord.',
     askNudge: "Personne ne peut répondre en direct : ta question est partie dans « pour toi ». Continue le reste de la tâche en prenant l'option la plus sûre, et note ce qui attend une réponse.",
     /** Stopped by Claude itself, back to the queue for later (or failed after a few tries). */
@@ -305,7 +305,7 @@ export default defineMessages({
     landSecrets: (p: string) => `It touches a file with keys or passwords (${p}): that stays your call.`,
     landInstructions: (p: string) => `It changes the instructions agents read (${p}): that stays your call.`,
     landChecks: 'Its checks failed: a session can fix it and land it.',
-    landMoved: 'main moved meanwhile: a session can catch up and land it.',
+    landMoved: 'the landing branch moved meanwhile: a session can catch up and land it.',
     landOtherRepo: 'It is in another project: landing it waits for your OK.',
     askNudge: 'Nobody can answer live: your question went to For you. Carry on with the rest of the task, taking the safest option, and note what waits for an answer.',
     stall_limit: 'usage limit reached',

@@ -69,7 +69,10 @@ most recent: a busy project has a dozen at work, and the one already on the subj
 `POST …/say { text, via, option? }` (the person's line; the team answers), `POST …/act` (a fast exit, below), `POST …/settle` (wrap up),
 `POST …/later` (set aside, never comes back). A word or a wrap-up speaks for the person: only a signed-in browser
 (`server/boss-door.ts speaksForUser`); opening and setting aside are open to any signed-in device. Talks reach the
-app as live For you items (`kind: 'talk'`, `talk: TalkCard`), leading the stream.
+app as live For you items (`kind: 'talk'`, `talk: TalkCard`). A talk not opened yet leads the stream for twelve hours
+(`LEAD_MS`, server/foryou.ts `arrange`), then takes its place in time; once opened it waits on nobody and sits at its
+time like any post, so For you always opens on the newest results. An open choice (« 3 decisions for you ») follows the
+same rule.
 
 Tapping an option of a fork, an agreement, an idea, a pattern or a worth check settles the talk at once with that
 choice. An option of a pushback, a « we need to talk », a next step, a briefing or a milestone (`ACTION_KINDS`) is an

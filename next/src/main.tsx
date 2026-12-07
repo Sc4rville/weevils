@@ -57,7 +57,7 @@ import { drawerOn, drawerPinned, FactorySection, looseSessions, NextMachinePage,
 import { PinMark } from './pin.tsx'
 import { TalkCtx, useTalk, useTalks } from '../../src/ui/auto-talk.ts'
 import { useApp } from '../../src/ui/app-context.tsx'
-import { TopWords, useTop } from '../../src/ui/foryou-top.tsx'
+import { TopWords, setTop as showTop, useTop } from '../../src/ui/foryou-top.tsx'
 import { ForYouPage } from '../../src/ui/foryou.tsx'
 import { ForYouBeside, WIDE } from './fy-side.tsx'
 import { Camera, type Spot } from './camera.tsx'
@@ -935,6 +935,11 @@ function App() {
   // A page link opened outside the app (/p/<kind>/<slug>, signed in only now): the page, in the app (as App.tsx does).
   useEffect(() => {
     if (auth !== 'in') return
+    // « /#foryou » (a link weevboss wrote, a post's link, a capture): the app opens on For you, as App.tsx does.
+    if (/^#foryou\b/.test(location.hash)) {
+      history.replaceState(history.state, '', '/')
+      return showTop('foryou')
+    }
     // …or its app address (/#p=/p/<kind>/<slug>: a proposal page, server/index.ts), the app opened on it.
     const page = pageLink(location.pathname) ?? pageOfHash(location.hash)
     if (!page) return

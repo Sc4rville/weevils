@@ -425,10 +425,10 @@ describe('routes', () => {
 })
 
 describe('For you', () => {
-  it('open talks lead the stream (after alerts), and a dismissed card sets the talk aside', () => {
+  it('a talk not opened yet leads the stream (after alerts), and a dismissed card sets the talk aside', () => {
     const items = arrange([
       { id: 'a', kind: 'session', tone: 'result', at: T0, who: 'session', text: 'x' },
-      { id: 'talk:t1', kind: 'talk', tone: 'neutral', at: T0 - DAY, who: 'weevboss', text: 'y', live: true },
+      { id: 'talk:t1', kind: 'talk', tone: 'neutral', at: T0 - 3 * 3600_000, who: 'weevboss', text: 'y', live: true },
       { id: 'alert:x', kind: 'alert', tone: 'alert', at: T0 - 5, who: 'weevils', text: 'z', live: true },
     ], T0)
     expect(items.map((i) => i.id)).toEqual(['alert:x', 'talk:t1', 'a'])
@@ -441,6 +441,11 @@ describe('For you', () => {
     const fy = new ForYou(host as never, { file: path.join(dir, 'foryou.json'), now: () => now, machineId: 'test', later: () => undefined, talks: () => talks.items(), talkAside: (id) => void talks.aside(id) })
     const feed = fy.feed(now, 'en')
     expect(feed.items[0]).toMatchObject({ id: `talk:${f.id}`, kind: 'talk', talk: { headline: 'A fork' } })
+    // Opened, it waits on nobody: a newer post comes first, the talk keeps its place in time.
+    talks.markOpen(f.id)
+    now += 60_000
+    fy.post('A newer result', undefined, 'agent', undefined, 'Newer')
+    expect(fy.feed(now, 'en').items.map((i) => i.kind)).toEqual(['boss', 'talk'])
     expect(fy.dismiss(`talk:${f.id}`)).toBe(true)
     expect(talks.items()).toEqual([])
     expect(fy.feed(now, 'en').items.some((i) => i.kind === 'talk')).toBe(false)

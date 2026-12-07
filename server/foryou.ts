@@ -177,12 +177,23 @@ export function arrange(items: ForYouItem[], _now: number): ForYouItem[] {
     const slot = Math.max(2, ranked.filter((i) => _now - i.at <= 10 * 60_000).length)
     if (index > slot) ranked.splice(slot, 0, ...ranked.splice(index, 1))
   }
-  // The person's own choices still to make sit on top with what blocks: they are a state too, and leave once answered.
-  const open = ranked.filter(openDecisions)
-  // The talks the team brings (at most three, server/talks.ts) lead the stream: they are the invitation of the day.
-  const talks = ranked.filter((i) => i.kind === 'talk')
-  return [...items.filter((i) => i.kind === 'alert').sort(newest), ...talks, ...open, ...pace(ranked.filter((i) => !openDecisions(i) && i.kind !== 'talk'))]
+  // Above the news, only what waits on the person right now: a talk not opened yet (the invitation of the day), then
+  // their own choices still to make. Opened, answered or older than LEAD_MS, a card takes its place in time like any
+  // other (keepLive still keeps a waiting one within reach): For you always opens on the newest results.
+  const lead = ranked.filter((i) => leads(i, _now))
+  const talks = lead.filter((i) => i.kind === 'talk')
+  const open = lead.filter((i) => i.kind !== 'talk')
+  return [...items.filter((i) => i.kind === 'alert').sort(newest), ...talks, ...open, ...pace(ranked.filter((i) => !lead.includes(i)))]
 }
+
+/** How long a card that waits on the person may stay above the news (a talk not opened, a choice still open). */
+export const LEAD_MS = 12 * 3600_000
+
+/** A talk the person has not opened yet: it waits on them (opened, it was taken up, even if left mid-way). */
+const unopenedTalk = (i: ForYouItem): boolean => i.kind === 'talk' && !!i.live && !i.talk?.opened
+
+/** Sits above the news: waits on the person, and is still recent. */
+export const leads = (i: ForYouItem, now: number): boolean => now - i.at < LEAD_MS && (unopenedTalk(i) || openDecisions(i))
 
 /** A « decisions » post with a question still unanswered. */
 export const openDecisions = (i: { decisions?: { answer?: unknown }[] }): boolean => !!i.decisions?.some((d) => !d.answer)
@@ -194,7 +205,7 @@ export const openDecisions = (i: { decisions?: { answer?: unknown }[] }): boolea
  */
 export const LIVE_REACH = 12
 export function keepLive(list: ForYouItem[], max: number): ForYouItem[] {
-  const waiting = (i: ForYouItem) => (!!i.live && (i.kind === 'proposals' || i.kind === 'talk')) || openDecisions(i)
+  const waiting = (i: ForYouItem) => (!!i.live && i.kind === 'proposals') || unopenedTalk(i) || openDecisions(i)
   const out = list.filter((i) => !waiting(i))
   list.forEach((i, at) => {
     if (waiting(i)) out.splice(Math.min(at, LIVE_REACH, out.length), 0, i)

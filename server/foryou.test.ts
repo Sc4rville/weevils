@@ -1304,6 +1304,41 @@ describe('arrange', () => {
     expect(keepLive([news[0], band, news[1]], 20).map((i) => i.id)).toEqual(['n0', 'proposals', 'n1'])
   })
 
+  it('only what waits on the person leads, and only while recent: For you opens on the newest results (7 Dec)', () => {
+    // The morning it went wrong: three talks (opened hours before) and a choice held the top, the fresh posts sank below.
+    const talk = (id: string, at: number, opened: boolean) => item('talk', { id, at, live: true, talk: { id, headline: id, opened } as never })
+    const choice = (id: string, at: number) => item('boss', { id, at, decisions: [{ id: 'a', question: 'q', choices: [] }] })
+    const posts = Array.from({ length: 6 }, (_, k) => item(k % 2 ? 'session' : 'media', { id: `post${k}`, tone: 'result', at: T0 - (k + 1) * 10 * MIN, seen: true }))
+    const list = [
+      talk('talk:opened-old', T0 - 7 * HOUR, true), talk('talk:opened-new', T0 - 2 * HOUR, true),
+      talk('talk:unopened-stale', T0 - 13 * HOUR, false), talk('talk:unopened', T0 - 3 * HOUR, false),
+      choice('q:stale', T0 - 13 * HOUR), choice('q:open', T0 - 4 * HOUR), ...posts,
+    ]
+    const ids = keepLive(arrange(list, T0), MAX_FEED).map((i) => i.id)
+    // Above the news: the talk not opened yet, then the open choice; the newest post right under them.
+    expect(ids.slice(0, 3)).toEqual(['talk:unopened', 'q:open', 'post0'])
+    // The rest of the posts, newest first.
+    expect(ids.filter((id) => id.startsWith('post'))).toEqual(posts.map((p) => p.id))
+    // Opened talks take their place in time, never above a newer post.
+    expect(ids.indexOf('talk:opened-new')).toBeGreaterThan(ids.indexOf('post5'))
+    expect(ids.indexOf('talk:opened-old')).toBeGreaterThan(ids.indexOf('talk:opened-new'))
+    // Past LEAD_MS, a card still waiting leaves the top but stays within reach.
+    for (const id of ['talk:unopened-stale', 'q:stale']) {
+      expect(ids.indexOf(id)).toBeGreaterThan(ids.indexOf('post0'))
+      expect(ids.indexOf(id)).toBeLessThanOrEqual(LIVE_REACH + 1)
+    }
+    // Nothing is hidden: every item is still in the stream.
+    expect([...ids].sort()).toEqual(list.map((i) => i.id).sort())
+  })
+
+  it('keepLive keeps a talk within reach only while it is not opened', () => {
+    const news = Array.from({ length: 30 }, (_, k) => item('boss', { id: `n${k}` }))
+    const opened = item('talk', { id: 'talk:o', live: true, talk: { id: 'o', opened: true } as never })
+    const fresh = item('talk', { id: 'talk:f', live: true, talk: { id: 'f' } as never })
+    expect(keepLive([...news, fresh], 40).findIndex((i) => i.id === 'talk:f')).toBe(LIVE_REACH)
+    expect(keepLive([...news, opened], 40).at(-1)?.id).toBe('talk:o')
+  })
+
   it('the system alerts sit above, newest first among them', () => {
     const a1 = item('alert', { at: T0 - 60 * MIN })
     const a2 = item('alert', { at: T0 - 30 * MIN })

@@ -5,6 +5,7 @@
 import crypto from 'node:crypto'
 import { ACTIVE_MS, KIND_ROLE, TALK_ROLES, TALKS_OPEN_MAX, TALK_GAP_MS, type TalkCard, type TalkKind, type TalkOption, type TalkPicture, type TalkRole } from '../shared/talks.ts'
 import { similar, terms } from './boss-ledger.ts'
+import { redact } from './memory.ts'
 import { tr } from './i18n.ts'
 import M from './i18n/talks.ts'
 
@@ -63,7 +64,7 @@ export interface Facts {
   /** Engines connected, and when the main one ran out lately (episode starts, the talks' own record). */
   engines?: { main: string; other?: string; outs: number[]; mode?: string }
   /** Machines of yours with their kind, and how often a computer carried heavy work while a server sat idle. */
-  machines?: { pc: string; server: string; seen: number[] }
+  machines?: { pc: string; server: string; seen: number[]; /** The server's machine id (WEEVILS_PLACEMENT prefer:<id>). */ serverId?: string }
 }
 
 export interface Candidate extends Omit<TalkCard, 'id' | 'at' | 'fadesAt' | 'state' | 'opened'> {
@@ -169,8 +170,8 @@ export function patterns(f: Facts): Candidate[] {
     out.push({
       key: `pattern:auto:${a.id}:${isoWeek(f.now)}`, kind: 'pattern', role: 'ops', headline: t.patternAutoHead(clip(a.title, 60), a.fails7), dek: t.patternAutoDek,
       picture: { type: 'pile', count: a.fails7, label: t.patternAutoPile }, options: [opt('fix', t.optFixIt), opt('rest', t.optLetRest)],
-      opening: t.patternAutoOpen(clip(a.title, 60), a.fails7, a.lastNote ? clip(a.lastNote, 120) : ''),
-      facts: [`Automation: ${a.title}`, `Runs that failed in 7 days: ${a.fails7}`, ...(a.lastNote ? [`Last note: ${a.lastNote}`] : [])], // i18n-ignore : model facts
+      opening: t.patternAutoOpen(clip(a.title, 60), a.fails7, a.lastNote ? clip(redact(a.lastNote), 120) : ''),
+      facts: [`Automation: ${a.title}`, `Runs that failed in 7 days: ${a.fails7}`, ...(a.lastNote ? [`Last note: ${redact(a.lastNote)}`] : [])], // i18n-ignore : model facts
     })
   }
   // Outside messages on one subject (the same words, any sender).
@@ -264,11 +265,14 @@ export function worth(f: Facts): Candidate[] {
 }
 
 /** The settings a « let's agree » option may change (and only these values). Applied by the server's host. */
-export const AGREE_SETTINGS: Record<string, readonly string[]> = {
+export const AGREE_SETTINGS: Record<string, (value: string) => boolean> = {
   /** What happens when the main AI runs out (server/relay.ts): the other engine on its own, after asking, or never. */
-  'relay.mode': ['auto', 'ask', 'never'],
+  'relay.mode': (v) => ['auto', 'ask', 'never'].includes(v),
+  /** Where sessions nobody placed go (server/machine-pick.ts WEEVILS_PLACEMENT): the least busy machine, or one machine
+   *  while it has room. */
+  placement: (v) => v === 'balanced' || /^prefer:[\w.-]{1,64}$/.test(v),
 }
-export const allowedSetting = (s: { key: string; value: string } | undefined) => !s || !!AGREE_SETTINGS[s.key]?.includes(s.value)
+export const allowedSetting = (s: { key: string; value: string } | undefined) => !s || !!AGREE_SETTINGS[s.key]?.(s.value)
 
 export function agreements(f: Facts): Candidate[] {
   const t = tr(M)
@@ -295,8 +299,12 @@ export function agreements(f: Facts): Candidate[] {
     const picture: TalkPicture = { type: 'machines', machines: [{ name: m.pc, load: 0.85, heavy: true }, { name: m.server, load: 0.1 }] }
     out.push({
       key: 'agree:machines', kind: 'agree', role: 'ops', headline: t.agreeMachinesHead, dek: t.agreeMachinesDek(m.pc, m.server), picture,
-      // No product setting places new work on a machine yet: the choice becomes a rule weevboss follows (its notes).
-      options: [opt('server', t.optHeavyTo(m.server), t.optHeavyToDetail(m.pc)), opt('keep', t.optKeepWhere), opt('ask', t.optAskEach)], meta: { pc: m.pc, server: m.server },
+      // The first two set where new work goes (WEEVILS_PLACEMENT); « ask me » becomes a rule weevboss follows (its notes).
+      options: [
+        opt('server', t.optHeavyTo(m.server), t.optHeavyToDetail(m.pc), m.serverId ? { key: 'placement', value: `prefer:${m.serverId}` } : undefined),
+        opt('keep', t.optKeepWhere, t.optKeepWhereDetail, { key: 'placement', value: 'balanced' }),
+        opt('ask', t.optAskEach),
+      ], meta: { pc: m.pc, server: m.server },
       opening: t.agreeMachinesOpen(m.pc, m.server),
       facts: [`${m.pc} (a computer) carried heavy work while ${m.server} (a server) sat idle, seen ${seen.length} times on ${days.size} days this week`], // i18n-ignore : model facts
     })

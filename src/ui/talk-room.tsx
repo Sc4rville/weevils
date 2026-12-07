@@ -16,7 +16,7 @@ import { spring } from './bits'
 import { ITEM_SAYS, stopVoice, voiceUrl } from './foryou-voice'
 import { Icon } from './icons'
 import { TalkDrawing, roleName, roleStyle } from './talk-card'
-import { closeTalk, laterTalk, loadPlace, pickUp, revealed, runsOf, savePlace, sayInTalk, settleTalk, talkAudio, useOpenTalk, useTalk, wordsOf } from './talk-store'
+import { closeTalk, forgetOpenTalk, laterTalk, loadPlace, pickUp, revealed, runsOf, savePlace, sayInTalk, settleTalk, talkAudio, useOpenTalk, useTalk, wordsOf } from './talk-store'
 import './talks.css'
 
 /** From this width the room opens in place over For you's area; under it, a full-screen space. */
@@ -30,6 +30,7 @@ const BETWEEN_MS = 380
  *  phone. Rendered by ForYouPage. */
 export function TalkRoomHost({ anchor }: { anchor: RefObject<HTMLElement | null> }) {
   const id = useOpenTalk()
+  useEffect(() => () => forgetOpenTalk(), [])
   if (typeof document === 'undefined') return null
   return createPortal(<AnimatePresence>{id && <TalkRoom key={id} id={id} anchor={anchor} />}</AnimatePresence>, document.body)
 }
@@ -173,12 +174,16 @@ const guard = (s: Rec) => {
 function useMic(onText: (text: string) => void, onFail: (why: 'off' | 'empty') => void) {
   const [rec, setRec] = useState<Rec>('off')
   const cur = useRef<MediaRecorder | null>(null)
-  const set = (s: Rec) => { guard(s); setRec(s) }
+  const alive = useRef(true)
+  useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
+  const set = (s: Rec) => { if (!alive.current && s !== 'off') return; guard(s); setRec(s) }
   const start = async () => {
     if (rec !== 'off') return
     let stream: MediaStream | undefined
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      // The room closed while the phone asked for the mic: nothing records, nothing holds the app.
+      if (!alive.current) { stream.getTracks().forEach((t) => t.stop()); guard('off'); return }
       const type = MIME.find((t) => typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(t))
       const r = new MediaRecorder(stream, type ? { mimeType: type } : undefined)
       const parts: Blob[] = []
@@ -250,7 +255,8 @@ function TalkRoom({ id, anchor }: { id: string; anchor: RefObject<HTMLElement | 
   const lines = talk?.lines ?? []
   const shownLines = lines.slice(0, Math.min(lines.length, reveal.index + 1))
   const runs = talk ? runsOf(shownLines, talk.role) : []
-  const settled = talk?.state === 'settled'
+  // Settled, or set aside / faded meanwhile (another device): nothing more to say in it.
+  const settled = !!talk && talk.state !== 'open'
   const spoke = lines.some((l) => l.who === 'you')
   const allOut = reveal.started && reveal.index >= lines.length
   const options = talk && !settled && !spoke && allOut ? talk.options ?? [] : []
@@ -332,6 +338,7 @@ function TalkRoom({ id, anchor }: { id: string; anchor: RefObject<HTMLElement | 
             </section>
           )}
           {settled && talk?.outcome && <Recap talk={talk} />}
+          {settled && !talk?.outcome && <p className="tk-note" role="status">{t.ended}</p>}
           {(v.error || note) && <p className="tk-note" role="status">{v.error || note}</p>}
         </div>
       </div>
@@ -345,13 +352,13 @@ function TalkRoom({ id, anchor }: { id: string; anchor: RefObject<HTMLElement | 
               <p className="tk-foot-links">
                 {canSpeak && <button type="button" className="tk-link" onClick={() => setTyping(false)}>{t.voice}</button>}
                 {spoke && <button type="button" className="tk-link" disabled={v.wrapping || v.thinking} onClick={() => void settleTalk(id)}>{v.wrapping ? t.wrapping : t.wrapUp}</button>}
-                <button type="submit" className="tk-link tk-send" disabled={!text.trim() || v.thinking}>{t.send}</button>
+                <button type="submit" className="tk-link tk-send" disabled={!text.trim() || v.thinking || v.wrapping}>{t.send}</button>
               </p>
             </form>
           ) : (
             <div className="tk-voice">
               <button type="button" className="tk-link tk-side" onClick={() => setTyping(true)}>{t.type}</button>
-              <button type="button" className={`tk-mic tk-mic-${mic.rec}`} disabled={mic.rec === 'wait' || v.thinking} aria-pressed={mic.rec === 'on'}
+              <button type="button" className={`tk-mic tk-mic-${mic.rec}`} disabled={mic.rec === 'wait' || v.thinking || v.wrapping} aria-pressed={mic.rec === 'on'}
                 aria-label={mic.rec === 'on' ? t.stopSpeaking : mic.rec === 'wait' ? t.writingDown : t.speak} onClick={tapMic}>
                 {mic.rec === 'on' ? <span className="tk-mic-live" aria-hidden><i /><i /><i /><i /><i /></span> : <Icon name="mic" />}
               </button>

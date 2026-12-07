@@ -40,10 +40,32 @@ export function openTalk(id: string, card?: Talk | null) {
   openId = id
   if (card && !view(id).talk) views.set(id, { ...view(id), talk: card })
   emit()
-  void api.talkOpen(id).then((talk) => patch(id, { talk, error: '' }), () => api.talk(id).then((talk) => patch(id, { talk }), () => patch(id, { error: view(id).talk ? '' : tr(M).gone })))
+  // The phone's back button (and the browser's) closes the room before it leaves For you.
+  try { if (history.state?.talk !== id) history.pushState({ ...(history.state ?? {}), talk: id }, '') } catch { /* no history */ }
+  void api.talkOpen(id).then((talk) => { patch(id, { talk, error: '' }); follow(id) }, () => api.talk(id).then((talk) => patch(id, { talk }), () => patch(id, { error: view(id).talk ? '' : tr(M).gone })))
+}
+
+/** While the team writes a line the person did not ask for (a next move's proposal, made when the room opens), the
+ *  room asks again until it is there. */
+function follow(id: string, tries = 0) {
+  if (openId !== id || !view(id).talk?.thinking || tries > 30) return
+  setTimeout(() => {
+    if (openId !== id) return
+    void api.talk(id).then((talk) => { if (!view(id).thinking) patch(id, { talk }); follow(id, tries + 1) }, () => undefined)
+  }, 1500)
 }
 
 export function closeTalk() {
+  if (!openId) return
+  openId = null
+  emit()
+  try { if (history.state?.talk) history.back() } catch { /* no history */ }
+}
+if (typeof window !== 'undefined') addEventListener('popstate', () => { if (openId && history.state?.talk !== openId) { openId = null; emit() } })
+
+/** For you left (the room's host unmounts): the room does not pop up again on the way back. */
+export function forgetOpenTalk() {
+  if (!openId) return
   openId = null
   emit()
 }
@@ -59,7 +81,7 @@ let seq = 0
 export async function sayInTalk(id: string, say: TalkSay) {
   const text = say.text.trim()
   const cur = view(id)
-  if (!text || !cur.talk || cur.thinking) return
+  if (!text || !cur.talk || cur.thinking || cur.wrapping) return
   const mine: TalkLine = { id: `local:${++seq}`, who: 'you', text, at: Date.now(), via: say.via ?? 'text' }
   patch(id, { talk: { ...cur.talk, lines: [...cur.talk.lines, mine] }, thinking: true, error: '', draft: '' })
   try {

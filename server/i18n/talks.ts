@@ -93,8 +93,9 @@ export default defineMessages({
     optHeavyTo: (server: string) => `Heavy work goes to ${server}`,
     optHeavyToDetail: (pc: string) => `${pc} stays light.`,
     optHeavyToRule: (server: string, pc: string) => `Heavy or long jobs run on ${server} by default; ${pc} stays light.`,
-    optKeepWhere: 'Keep work where I start it',
-    optKeepWhereRule: 'Work runs on the machine where the person starts it; never move it on your own.',
+    optKeepWhere: 'Spread it: the least busy machine',
+    optKeepWhereDetail: 'New work goes wherever there is room.',
+    optKeepWhereRule: 'New work goes to the least busy machine.',
     optAskEach: 'Ask me each time',
     optAskEachRule: 'Ask the person which machine should run heavy work, each time.',
 
@@ -257,8 +258,9 @@ export default defineMessages({
     optHeavyTo: (server: string) => `Le travail lourd va sur ${server}`,
     optHeavyToDetail: (pc: string) => `${pc} reste léger.`,
     optHeavyToRule: (server: string, pc: string) => `Les travaux lourds ou longs tournent sur ${server} par défaut ; ${pc} reste léger.`,
-    optKeepWhere: 'Garder le travail là où je le lance',
-    optKeepWhereRule: 'Le travail tourne sur la machine où la personne le lance ; ne jamais le déplacer de toi-même.',
+    optKeepWhere: 'Répartir : la machine la moins chargée',
+    optKeepWhereDetail: 'Le nouveau travail va là où il y a de la place.',
+    optKeepWhereRule: 'Le nouveau travail va sur la machine la moins chargée.',
     optAskEach: 'Me demander à chaque fois',
     optAskEachRule: 'Demander à la personne quelle machine doit faire le travail lourd, à chaque fois.',
 

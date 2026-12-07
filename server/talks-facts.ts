@@ -144,7 +144,7 @@ export async function gatherFacts(host: FactsHost): Promise<Facts> {
     host.talks.observe({ imbalance: !!(busyPc && idleServer) }, now)
     const pc = busyPc ?? list.find((m) => m.kind === 'pc')
     const server = idleServer ?? list.find((m) => m.kind === 'server')
-    if (pc && server) machines = { pc: pc.name, server: server.name, seen: host.talks.observed().machines }
+    if (pc && server) machines = { pc: pc.name, server: server.name, serverId: server.id, seen: host.talks.observed().machines }
   }
 
   return {

@@ -85,15 +85,27 @@ export function groundedIn(claim: string, said: string): number {
   const c = [...new Set(terms(claim).map(stem))]
   if (!c.length) return 0
   const s = new Set(terms(said).map(stem))
+  // « We should not ship it » never grounds « Ship it » (terms() drops the negations as stop words): the sentence of
+  // what was said that matches the claim best must say no exactly when the claim does.
+  const hits = (x: string) => { const w = new Set(terms(x).map(stem)); return c.filter((k) => w.has(k)).length }
+  const best = said.split(/[.!?;\n]+/).reduce((top, x) => (hits(x) > hits(top) ? x : top), '')
+  if (best && negated(claim) !== negated(best)) return 0
   return c.filter((w) => s.has(w)).length / c.length
 }
+/** A sentence that says no: not, never, no, don't… (and the French ne… pas, jamais, aucun). */
+const NEGATION = /(?<!\p{L})(?:not|no|never|none|nothing|pas|jamais|aucun\p{L}*|rien)(?!\p{L})|n['’]t(?!\p{L})/iu // i18n-ignore : detection vocabulary
+const negated = (s: string) => NEGATION.test(s)
 export const GROUNDED = 0.5
+/** Words that answer a question, not a deferral: four words or more, and not « I don't know » / « later ». */
+export const substantive = (s: string) => s.trim().split(/\s+/).length >= 4 && !/^\W*(?:i\s+don['’]?t\s+know|not\s+sure|later|ask\s+me\s+later|je\s+(?:ne\s+)?sais\s+pas|plus\s+tard|aucune\s+idée)\b/i.test(s) // i18n-ignore : detection vocabulary
 
 export class Talks {
   private s: State
   private file: string
   private d: TalksDeps
   private thinking = new Set<string>()
+  /** Talks being wrapped up right now. */
+  private settling = new Set<string>()
   private chain = new Map<string, Promise<unknown>>()
   private lastScout = 0
 
@@ -207,9 +219,10 @@ export class Talks {
     if (!headline) throw new Error(t.refusedEmpty)
     const options: TalkOption[] = (Array.isArray(raw?.options) ? raw.options : []).slice(0, 3).map((o: any, i: number) => {
       const label = clip(typeof o === 'string' ? o : String(o?.label ?? ''), 80)
-      const setting = o && typeof o === 'object' && o.setting ? { key: String(o.setting.key), value: String(o.setting.value) } : undefined
-      if (!allowedSetting(setting)) throw new Error(t.refusedSetting(setting!.key))
-      return { id: `o${i + 1}`, label, ...(o?.detail ? { detail: clip(String(o.detail), 120) } : {}), ...(setting ? { setting } : {}) }
+      // An option an agent brings never changes a setting: only weevils' own « let's agree » talks do (their label
+      // and their setting are written together, from talks-scout.ts AGREE_SETTINGS).
+      if (o && typeof o === 'object' && o.setting) throw new Error(t.refusedSetting(String(o.setting.key ?? '')))
+      return { id: `o${i + 1}`, label, ...(o?.detail ? { detail: clip(String(o.detail), 120) } : {}) }
     }).filter((o: TalkOption) => o.label)
     const facts: string[] = (Array.isArray(raw?.facts) ? raw.facts : []).map((f: unknown) => clip(String(f), 300)).filter(Boolean).slice(0, 12)
     const said: string[] = (Array.isArray(raw?.lines) ? raw.lines : []).map((f: unknown) => clip(String(f), LINE_MAX)).filter(Boolean).slice(0, 4)
@@ -217,11 +230,14 @@ export class Talks {
     const opening = (said.length ? said : [...(kind === 'plain' ? [clip(String(raw?.headline ?? ''), LINE_MAX)].filter(Boolean) : [headline]), ...(kind !== 'plain' && dek ? [dek] : []), t.agentOpenAsk]).join('\n')
     const projectId = typeof raw?.project === 'string' && raw.project.trim() ? raw.project.trim() : undefined
     const c: Candidate = {
-      key: `${kind}:${by}:${crypto.createHash('sha256').update(`${headline}|${projectId ?? ''}|${raw?.headline ?? ''}`).digest('hex').slice(0, 10)}`,
+      key: `${kind}:${crypto.createHash('sha256').update(`${headline}|${projectId ?? ''}|${raw?.headline ?? ''}`).digest('hex').slice(0, 10)}`,
       kind, role: roleOf(kind, raw?.role), headline, ...(kind !== 'plain' && dek ? { dek } : {}), ...(projectId ? { projectId } : {}), ...(options.length ? { options } : {}),
       opening, facts: [...(kind === 'plain' && raw?.headline ? [`Topic: ${raw.headline}`] : []), ...facts], // i18n-ignore : model facts
     }
     this.fade()
+    // The same topic, reworded or brought by another agent: already open, or raised in the last 60 days.
+    const topic = `${raw?.headline ?? ''} ${dek ?? ''}`
+    if (this.s.talks.some((x) => x.at > this.now() - HISTORY_MS && sameTopic(`${x.headline} ${x.dek ?? ''}`, topic))) throw new Error(t.refusedSeen)
     const why = refusal(c, this.calm(projects))
     if (why) throw new Error(refusalText(why))
     const made = this.create(c, by)
@@ -305,7 +321,7 @@ export class Talks {
     const m = tr(M)
     const t = this.get(id)
     if (!t) throw new Error(m.notFound)
-    if (t.state !== 'open') throw new Error(m.notOpen)
+    if (t.state !== 'open' || this.settling.has(id)) throw new Error(m.notOpen)
     const option = typeof raw?.option === 'string' ? t.options?.find((o) => o.id === raw.option) : undefined
     const text = option ? option.label : clip(String(raw?.text ?? ''), LINE_MAX)
     if (!text) throw new Error(m.emptyLine)
@@ -318,6 +334,8 @@ export class Talks {
       return this.view(id)!
     }
     return this.serial(id, async () => {
+      // Wrapped up (or set aside) while this line waited its turn: no answer after the recap.
+      if (t.state !== 'open' || this.settling.has(id)) return this.view(id)!
       this.thinking.add(id)
       this.d.onChange?.()
       let answer = ''
@@ -348,7 +366,15 @@ export class Talks {
     const m = tr(M)
     const t = this.get(id)
     if (!t) throw new Error(m.notFound)
-    if (t.state !== 'open') return this.view(id)!
+    if (t.state !== 'open' || this.settling.has(id)) return this.view(id)!
+    // Marked before the first await: two devices (or a tap racing « wrap up ») never write it twice.
+    this.settling.add(id)
+    try { return await this.wrap(t, picked) } finally { this.settling.delete(id) }
+  }
+
+  private async wrap(t: Stored, picked?: string): Promise<Talk> {
+    const m = tr(M)
+    const id = t.id
     const from = `talk ${t.id}` // i18n-ignore : the source id written beside the entry
     const said = t.lines.filter((l) => l.who === 'you').map((l) => l.text)
     const all = said.join('\n')
@@ -360,8 +386,9 @@ export class Talks {
 
     // What the model makes of the person's words, checked against them (nothing they did not say is written).
     let x: Extracted = { summary: '', decisions: [], asks: [], purpose: [] }
+    let read = false
     if (said.length && this.d.model && !option) {
-      try { x = parseExtract(await this.d.model(m.settlePrompt({ headline: t.headline, kind: t.kind, thread: this.thread(t), lang: LANG_NAMES[t.lang] ?? t.lang }), SETTLE_SCHEMA)) } catch (e) { console.error('[talks] settle', (e as Error).message) }
+      try { x = parseExtract(await this.d.model(m.settlePrompt({ headline: t.headline, kind: t.kind, thread: this.thread(t), lang: LANG_NAMES[t.lang] ?? t.lang }), SETTLE_SCHEMA)); read = true } catch (e) { console.error('[talks] settle', (e as Error).message) }
     }
     x.decisions = x.decisions.filter((d) => groundedIn(d.text, all) >= GROUNDED)
     x.asks = x.asks.filter((a) => groundedIn(a, all) >= GROUNDED)
@@ -369,7 +396,9 @@ export class Talks {
 
     // A first talk always writes the person's answer to its question (their words when the model gave nothing).
     const section = FIRST_SECTION[t.key]
-    if (section && said.length && !x.purpose.some((p) => p.section === section)) x.purpose.unshift({ section, text: clip(all.replace(/\n+/g, ' '), 400) })
+    // A model that read the talk and found no answer (« I don't know, later ») writes nothing: only without a model are
+    // the person's own words kept as they are, when they say something (a few words, not a deferral).
+    if (section && !read && said.length && substantive(all) && !x.purpose.some((p) => p.section === section)) x.purpose.unshift({ section, text: clip(all.replace(/\n+/g, ' '), 400) })
 
     if (option) {
       out.choice = { option: option.id, label: option.label, ...(option.setting ? { setting: option.setting } : {}) }

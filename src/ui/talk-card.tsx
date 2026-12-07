@@ -170,7 +170,7 @@ export function TalkCardView({ item, card }: { item: ForYouItem; card: TalkCard 
   return (
     <article ref={ref} className={`band fy-item fy-post tk-card tk-k-${card.kind}`} style={roleStyle(card.role)} data-fy={item.id} data-fy-format="talk">
       <div className="in tk-in">
-        <p className="tk-kicker"><b>{roleName(t, card.role)}</b>{project && <span>&nbsp;·&nbsp;{project}</span>}</p>
+        <p className="tk-kicker"><b>{roleName(t, card.role)}</b>{project && <span> · {project}</span>}</p>
         <Above card={card} t={t} />
         <h2 className="tk-head">{headline}</h2>
         {!plain && card.dek && <p className="tk-dek">{card.dek}</p>}

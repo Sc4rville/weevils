@@ -446,9 +446,17 @@ const talks: Talks | null = ORCHESTRATOR
       voiceOf: (role) => voices.of(`talk-${role}`),
       // The only settings a talk may change (talks-scout.ts AGREE_SETTINGS).
       applySetting: (key, value) => {
-        if (key !== 'relay.mode') return false
-        relay.set({ mode: value })
-        return true
+        if (key === 'relay.mode') {
+          relay.set({ mode: value })
+          return true
+        }
+        if (key === 'placement') {
+          // Read at each placement (machine-pick.ts placementOf): written to the config and live at once.
+          writeConfig({ WEEVILS_PLACEMENT: value })
+          process.env.WEEVILS_PLACEMENT = value
+          return true
+        }
+        return false
       },
       projectName: (id) => w.snapshot().projects.find((p) => p.id === id)?.name,
       doNow: (askId) => {

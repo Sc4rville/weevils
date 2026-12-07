@@ -20,7 +20,7 @@
   font-size: 0.75rem; letter-spacing: 0.09em; text-transform: uppercase; font-weight: 600; line-height: 1.3;
 }
 .tk-kicker b { font-weight: 850; }
-.tk-kicker span { opacity: 0.72; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tk-kicker span { opacity: 0.72; white-space: pre; overflow: hidden; text-overflow: ellipsis; }
 
 .tk-head {
   margin-top: 14px !important;

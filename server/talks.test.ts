@@ -128,9 +128,11 @@ describe('generators', () => {
     expect(allowedSetting({ key: 'WEEVILS_SECRET', value: '1' })).toBe(false)
     const sameDay = [T0 - 1000, T0 - 2000, T0 - 3000, T0 - 4000]
     expect(agreements(facts({ machines: { pc: 'laptop', server: 'box', seen: sameDay } }))).toEqual([])
-    const [m] = agreements(facts({ machines: { pc: 'laptop', server: 'box', seen: [...sameDay.slice(0, 3), T0 - DAY - 5000] } }))
+    const [m] = agreements(facts({ machines: { pc: 'laptop', server: 'box', serverId: 'box-1', seen: [...sameDay.slice(0, 3), T0 - DAY - 5000] } }))
     expect(m.key).toBe('agree:machines')
-    expect(m.options?.some((o) => o.setting)).toBe(false)
+    expect(m.options?.map((o) => o.setting)).toEqual([{ key: 'placement', value: 'prefer:box-1' }, { key: 'placement', value: 'balanced' }, undefined])
+    expect(allowedSetting({ key: 'placement', value: 'prefer:box-1' })).toBe(true)
+    expect(allowedSetting({ key: 'placement', value: 'prefer:$(rm -rf)' })).toBe(false)
   })
   it('candidates come in priority order', () => {
     const all = candidates(facts({ noGoals: true, requestsDone: 10, projects: [project({ goal: 'g' })] }), 'en')
@@ -283,6 +285,43 @@ describe('Talks', () => {
     expect(model).toHaveBeenCalledTimes(1)
   })
 
+  it('review fixes: agents never carry a setting, a reworded topic is refused, one wrap-up only, nothing after it', async () => {
+    const t = make({})
+    expect(() => t.post({ headline: 'Keep things as they are?', kind: 'fork', options: [{ label: 'Keep', setting: { key: 'relay.mode', value: 'auto' } }] })).toThrow(/Not a setting/)
+    const { w, o } = writer()
+    let release: (s: string) => void = () => undefined
+    const slow = new Promise<string>((r) => { release = r })
+    const extract = JSON.stringify({ summary: 'ok', decisions: [{ text: 'Ship the gift page first', why: '' }], asks: [], purpose: [] })
+    const t2 = make({ file: path.join(dir, 'r.json'), writer: o, model: async (_p, schema) => (schema ? slow.then(() => extract) : 'Fine.') })
+    const f = t2.post({ headline: 'Gift page or loyalty first?', kind: 'fork' })
+    await t2.say(f.id, { text: 'Ship the gift page first.' })
+    const a = t2.settle(f.id)
+    const b = t2.settle(f.id)
+    await expect(t2.say(f.id, { text: 'one more thing' })).rejects.toThrow(/already settled/)
+    release('')
+    await Promise.all([a, b])
+    expect(w.decided).toHaveLength(1)
+    expect(t2.view(f.id)!.lines.at(-1)?.who).toBe('team')
+    const t3 = make({ file: path.join(dir, 's.json') })
+    t3.post({ headline: 'Is the landing page the wrong fight this week?', kind: 'pushback' })
+    expect(() => t3.post({ headline: 'The landing page: the wrong fight this week?', kind: 'pushback' }, 'night-lens')).toThrow(/already raised/)
+  })
+
+  it('a first talk answered with « I don\'t know » writes nothing; a model that found no answer writes nothing', async () => {
+    const { w, o } = writer()
+    const t = make({ writer: o, model: async () => { throw new Error('down') }, facts: async () => facts({ noGoals: true }) })
+    const never = (await t.scout()).find((x) => x.key === 'first:never')!
+    await t.say(never.id, { text: "I don't know, later" })
+    await t.settle(never.id)
+    expect(w.purposes).toEqual([])
+    const { w: w2, o: o2 } = writer()
+    const t2 = make({ file: path.join(dir, 'n.json'), writer: o2, model: async (_p, schema) => (schema ? JSON.stringify({ summary: '', decisions: [], asks: [], purpose: [] }) : 'Ok.'), facts: async () => facts({ noGoals: true }) })
+    const b = (await t2.scout()).find((x) => x.key === 'first:building')!
+    await t2.say(b.id, { text: 'Hmm, let me think about it for a while first' })
+    await t2.settle(b.id)
+    expect(w2.purposes).toEqual([])
+  })
+
   it('a talk set aside leaves and never comes back; a voice per role', async () => {
     const t = make({ voiceOf: (r) => `voice-${r}` })
     const f = t.post({ headline: 'A fork', kind: 'fork' })
@@ -294,6 +333,11 @@ describe('Talks', () => {
 })
 
 describe('grounding and parsing', () => {
+  it('a claim the person said no to is never theirs', () => {
+    expect(groundedIn('Ship the Android app', 'We should not ship the Android app. Let us focus on the web.')).toBe(0)
+    expect(groundedIn('Focus on the web', 'We should not ship the Android app. Let us focus on the web.')).toBeGreaterThanOrEqual(0.5)
+    expect(groundedIn('Never ship on Fridays', 'Never ship on Fridays again')).toBeGreaterThanOrEqual(0.5)
+  })
   it('a claim counts only when the person said its words', () => {
     expect(groundedIn('Shops open in one day', 'I want shops to open in one day')).toBeGreaterThanOrEqual(0.5)
     expect(groundedIn('Hire a sales team in Berlin', 'I want shops to open in one day')).toBeLessThan(0.5)

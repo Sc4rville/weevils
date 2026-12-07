@@ -401,3 +401,76 @@ describe.skipIf(!haveTools)('weevils-update: health check and going back', { tim
     expect(head(i)).toBe(commits.c1)
   })
 })
+
+// A snapshot install (the setup page): one parentless commit « weevils <rev> », replaced by the next snapshot.
+describe.skipIf(!haveTools)('weevils-update: a snapshot install', { timeout: 40_000 }, () => {
+  /** A snapshot of <name>: its own repository with one commit, dated <at> (seconds), bundled into <out>. */
+  function snapshot(name: string, at: number, out: string, keys: { release?: boolean; stable?: boolean } = { release: true }) {
+    const d = fs.mkdtempSync(path.join(root, 'snap-'))
+    git(d, 'init', '-q', '-b', 'main')
+    fs.mkdirSync(path.join(d, 'server'))
+    fs.mkdirSync(path.join(d, 'get'))
+    fs.writeFileSync(path.join(d, 'install.sh'), '#!/bin/sh\nmkdir -p dist && echo app > dist/index.html\necho status=ok\n', { mode: 0o755 })
+    fs.writeFileSync(path.join(d, 'server', 'install.sh'), '#!/bin/sh\n', { mode: 0o755 })
+    fs.writeFileSync(path.join(d, 'v'), name)
+    if (keys.release) fs.copyFileSync(key + '.pub', path.join(d, 'get', 'release-key.pub'))
+    if (keys.stable) fs.copyFileSync(stableKey + '.pub', path.join(d, 'get', 'stable-key.pub'))
+    git(d, 'add', '-A')
+    const date = `${at} +0000`
+    execFileSync('git', ['commit', '-q', '-m', `weevils ${commits[name].slice(0, 7)}`], { cwd: d, env: { ...process.env, ...gitEnv, GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date } })
+    execFileSync('git', ['bundle', 'create', '-q', out, 'HEAD', 'main'], { cwd: d, env: { ...process.env, ...gitEnv } })
+    return git(d, 'rev-parse', 'HEAD')
+  }
+  const sign = (f: string, by = key) => { fs.rmSync(f + '.sig', { force: true }); execFileSync('ssh-keygen', ['-q', '-Y', 'sign', '-n', 'weevils-release', '-f', by, f], { stdio: 'ignore' }) }
+  function snapInstall(keys?: { release?: boolean; stable?: boolean }) {
+    const home = fs.mkdtempSync(path.join(root, 'home-'))
+    const get = path.join(home, 'get')
+    fs.mkdirSync(get)
+    const first = path.join(home, 'first.bundle')
+    snapshot('c1', 1_765_000_000, first, keys)
+    const dir = path.join(home, 'weevils')
+    git(root, 'clone', '-q', first, dir)
+    fs.mkdirSync(path.join(home, '.config', 'weevils'), { recursive: true })
+    fs.writeFileSync(path.join(home, '.config', 'weevils', 'service.conf'), `WEEVILS_ROLE=main\nWEEVILS_DIR=${dir}\n`)
+    fs.writeFileSync(path.join(home, '.config', 'weevils', 'env'), `WEEVILS_PORT=${port}\n`)
+    return { home, dir, get }
+  }
+
+  it('edge: the setup service\'s newer snapshot, signed, replaces it; a commit of the person\'s own is carried onto it', () => {
+    const i = snapInstall()
+    fs.writeFileSync(path.join(i.dir, 'mine.css'), 'body{}')
+    git(i.dir, 'add', 'mine.css')
+    git(i.dir, 'commit', '-q', '-m', 'my colours')
+    const s2 = snapshot('c2', 1_765_100_000, path.join(i.get, 'weevils.bundle'))
+    sign(path.join(i.get, 'weevils.bundle'))
+    fs.writeFileSync(path.join(i.get, 'version'), JSON.stringify({ rev: commits.c2, short: commits.c2.slice(0, 7) }))
+    expect(update(i)).toMatch(/updated to/)
+    expect(git(i.dir, 'rev-parse', 'HEAD~1')).toBe(s2)
+    expect(fs.readFileSync(path.join(i.dir, 'v'), 'utf8')).toBe('c2')
+    expect(fs.existsSync(path.join(i.dir, 'mine.css'))).toBe(true)
+    expect(stateOf(i)).toMatchObject({ current_sha: commits.c2, last_outcome: 'updated' })
+    // « Go back »: the snapshot before, with the person's commit as it was.
+    expect(update(i, process.env.PATH, '--previous')).toMatch(/back on/)
+    expect(fs.readFileSync(path.join(i.dir, 'v'), 'utf8')).toBe('c1')
+    expect(fs.existsSync(path.join(i.dir, 'mine.css'))).toBe(true)
+  })
+  it('edge: a snapshot signed by another key is refused', () => {
+    const i = snapInstall()
+    snapshot('c2', 1_765_100_000, path.join(i.get, 'weevils.bundle'))
+    sign(path.join(i.get, 'weevils.bundle'), otherKey)
+    fs.writeFileSync(path.join(i.get, 'version'), JSON.stringify({ rev: commits.c2 }))
+    expect(update(i)).toMatch(/signature does not check/)
+    expect(fs.readFileSync(path.join(i.dir, 'v'), 'utf8')).toBe('c1')
+  })
+  it('stable: the release\'s snapshot from GitHub, signed by the stable key, never the setup service\'s', () => {
+    const i = snapInstall({ release: true, stable: true })
+    // The setup service offers c3; the release is c2.
+    fs.writeFileSync(path.join(i.get, 'version'), JSON.stringify({ rev: commits.c3 }))
+    const s2 = snapshot('c2', 1_765_100_000, path.join(i.get, 'weevils.bundle'), { release: true, stable: true })
+    sign(path.join(i.get, 'weevils.bundle'), stableKey)
+    release(i, 'c2', 'v0.2.0')
+    expect(update(i)).toMatch(/updated to 0\.2/)
+    expect(head(i)).toBe(s2)
+    expect(stateOf(i)).toMatchObject({ current_sha: commits.c2, current_version: 'v0.2.0' })
+  })
+})

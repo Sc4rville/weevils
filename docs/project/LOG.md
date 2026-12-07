@@ -4,6 +4,7 @@
 
 ## 2026-12
 
+- 2026-12-07 · Side talk titles on hover float as thin, small ink words, no box; a feathered page-colour veil only on narrow screens (next branch) · r1091 · abdeb18
 - 2026-12-07 · Work lands on `next` (the author's installs and the preview follow it); `main` moves only when the author ships a version with `npm run ship` (changelog, tag, GitHub builds and signs), which every other install takes quietly with a health check and rollback; 1.0 tagged as the base; the 48 h auto-promotion is dropped · r1044 r1045 r1046 r1047 r1068 r1074 r1075 · c7f73b11
 - 2026-12-07 · After an update, the person's own changes come back by their own agent (rebased, health-checked; on failure set aside on a named branch with a « Reapply my changes » button, never blocking the update) · r1081 · 36ce35d4
 - 2026-12-07 · The author's install shows two columns at the top of the side bar (weevils: what waits on next and the released version; then their own, under their name and photo); every other install one, their own · r1072 r1073 · b0e86128

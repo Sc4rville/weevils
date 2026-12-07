@@ -52,7 +52,7 @@ log=$state/update.log
 say() { printf '%s %s\n' "$(date -u +%FT%TZ)" "$*" >>"$log"; [ "$now" = 0 ] || printf '  weevils · %s\n' "$*"; }
 
 # ---------------------------------------------------------------- what the app reads (update.json)
-KEYS="channel mode current_sha current_version current_head previous_sha previous_version previous_head ready_sha ready_version skip blocked kept_branch kept_title kept_at last_at last_outcome last_from last_to checked_at"
+KEYS="channel mode current_sha current_version current_head previous_sha previous_version previous_head ready_sha ready_version skip blocked kept_branch kept_title kept_at last_at last_outcome last_from last_to checked_at updated_at problem problem_since busy_since down_looks"
 sf=$state/update.json
 sget() { sed -n "s/^  \"$1\": \"\(.*\)\",\{0,1\}\$/\1/p" "$sf" 2>/dev/null | head -1 | sed 's/\\"/"/g; s/\\\\/\\/g'; }
 for k in $KEYS; do printf -v "S_$k" '%s' "$(sget "$k")"; done
@@ -65,6 +65,12 @@ save() {
     printf '\n}\n'; } >"$sf.tmp" && mv -f "$sf.tmp" "$sf"
 }
 outcome() { S_last_outcome=$1 S_last_from=$2 S_last_to=$3 S_last_at=$(date +%s); }
+# Why this install is not getting the newest version, and since when (Settings → Version, the report the relay keeps
+# for the maintainer): set at every stop that leaves it behind, cleared once it is up to date. Never a silent stop
+# (2026-12-07: a Mac stayed a week on its first version and nobody could tell). A short code, never a sentence.
+trouble() { [ "$S_problem" = "$1" ] || S_problem_since=$(date +%s); S_problem=$1; }
+fine() { S_problem='' S_problem_since='' S_busy_since=''; }
+busy() { [ -n "$S_busy_since" ] || S_busy_since=$(date +%s); }
 
 # « Update now » and « Go back » from the app (server/updates.ts): a request file, then this run started by its service
 # (systemd, launchd) so it outlives weevilsd's restart. Read once the lock is held.
@@ -117,14 +123,36 @@ if [ "$act" = update ] && [ -r "$local_token" ] && [ -f "$svc_conf" ] && grep -q
   fi
 fi
 
+# Every run that gets this far is a look: weevilsd judges a missing look (its timer stopped) by this time.
+S_checked_at=$(date +%s)
+
 # The clone it runs from: the one server/install.sh recorded (service.conf), where the install was made (a clone kept in
 # ~/projects, say), else ~/weevils. (2026-12-05: an install from another folder looked in ~/weevils and never updated.)
 # shellcheck disable=SC1090
 dir=${WEEVILS_DIR:-$( { [ -f "$svc_conf" ] && . "$svc_conf"; } >/dev/null 2>&1; printf '%s' "${WEEVILS_DIR:-}")}
 dir=${dir:-$HOME/weevils}
-[ -d "$dir/.git" ] && [ -f "$dir/install.sh" ] && [ -f "$dir/server/install.sh" ] || { say "no weevils in $dir"; exit 0; }
+[ -d "$dir/.git" ] && [ -f "$dir/install.sh" ] && [ -f "$dir/server/install.sh" ] || { trouble nodir; save; say "no weevils in $dir"; exit 0; }
 port=$(cfgv WEEVILS_PORT)
 port=${port:-4179}
+
+# ---------------------------------------------------------------- weevilsd itself
+# Not answering at two looks in a row while its service is meant to run (its agent loaded in launchd, its unit not
+# stopped in systemd): restarted. A weevils the person stopped stays stopped; one with no service of its own is only
+# noted. (2026-12-07: a Mac's weevils went quiet the night it was installed, and stayed so.)
+if curl -s -m 5 -o /dev/null "http://127.0.0.1:$port/api/me" 2>/dev/null; then S_down_looks=0
+else
+  S_down_looks=$(( ${S_down_looks:-0} + 1 ))
+  if [ "$S_down_looks" -ge 2 ]; then
+    agent=com.github.sc4rville.weevilsd
+    if [ -f "$HOME/Library/LaunchAgents/$agent.plist" ] && launchctl print "gui/$(id -u)/$agent" >/dev/null 2>&1; then
+      launchctl kickstart -k "gui/$(id -u)/$agent" >/dev/null 2>&1 && S_down_looks=0 && say "weevilsd did not answer at two looks in a row: restarted"
+    elif [ -f "$HOME/.config/systemd/user/weevilsd.service" ] && command -v systemctl >/dev/null; then
+      case $(systemctl --user is-active weevilsd 2>/dev/null || true) in
+        active | activating | failed) systemctl --user restart weevilsd >/dev/null 2>&1 && S_down_looks=0 && say "weevilsd did not answer at two looks in a row: restarted" ;;
+      esac
+    fi
+  fi
+fi
 from_url=${WEEVILS_UPDATE_URL:-$(cfgv WEEVILS_UPDATE_URL)}
 from_url=${from_url:-https://get.scarville.tech}
 g() { GIT_TERMINAL_PROMPT=0 git -C "$dir" "$@"; }
@@ -132,7 +160,6 @@ g() { GIT_TERMINAL_PROMPT=0 git -C "$dir" "$@"; }
 gc=()
 [ -n "$(g config user.email 2>/dev/null || true)" ] || gc=(-c user.name=weevils -c user.email=weevils@localhost)
 gw() { g ${gc[@]+"${gc[@]}"} "$@"; }
-S_checked_at=$(date +%s)
 vname() { case ${1:-} in v*) printf '%s' "${1#v}" | sed 's/\.0$//' ;; *) printf '%s' "${2:0:7}" ;; esac; }
 
 # ---------------------------------------------------------------- a copy being worked on: never moved, never silently
@@ -201,6 +228,7 @@ if [ "$act" = previous ]; then
     S_current_sha=$S_previous_sha S_current_version=$S_previous_version S_current_head=$back
     S_previous_sha='' S_previous_version='' S_previous_head='' S_ready_sha='' S_ready_version=''
     outcome went-back "$left" "$S_current_sha"
+    S_updated_at=$(date +%s)
     save
     say "back on $(vname "$S_current_version" "$S_current_sha"); $(vname "$left_v" "$left") will not be installed again"
     exit 0
@@ -244,23 +272,23 @@ fetch2() { # <url> <url.sig> [<seconds for the first>] → two temp files, or fa
 mode_src='' new='' version='' target='' base='' b=''
 if [ "$use" = stable ]; then
   # A numbered release: « weevils-release stable <sha> <vX.Y.Z> <unix time> », signed by GitHub Actions' stable key.
-  fetch2 "$rel/stable.txt" "$rel/stable.txt.sig" || { save; say "no stable release published yet ($rel): not updated"; exit 0; }
-  sig_ok "$skey" weevils-stable "$f1" "$f2" || { save; say "the stable release's signature does not check: not updated"; exit 0; }
-  [ "$(wc -l <"$f1" | tr -d ' ')" = 1 ] || { save; say "the stable manifest is not one line: not updated"; exit 0; }
+  fetch2 "$rel/stable.txt" "$rel/stable.txt.sig" || { trouble unreachable; save; say "no stable release published yet ($rel): not updated"; exit 0; }
+  sig_ok "$skey" weevils-stable "$f1" "$f2" || { trouble signature; save; say "the stable release's signature does not check: not updated"; exit 0; }
+  [ "$(wc -l <"$f1" | tr -d ' ')" = 1 ] || { trouble manifest; save; say "the stable manifest is not one line: not updated"; exit 0; }
   read -r new version < <(sed -n '1s/^weevils-release stable \([0-9a-f]\{40\}\) \(v[0-9]\{1,4\}\.[0-9]\{1,4\}\.[0-9]\{1,4\}\) [0-9]\{1,12\}$/\1 \2/p' "$f1") || true
-  [ -n "$new" ] && [ -n "$version" ] || { save; say "the stable manifest does not name a release: not updated"; exit 0; }
+  [ -n "$new" ] && [ -n "$version" ] || { trouble manifest; save; say "the stable manifest does not name a release: not updated"; exit 0; }
 elif [ -z "$snap" ]; then
   # Edge, a git clone: only the commit the setup service published after its checks (get/sign-main.sh), never
   # GitHub's main as it is.
   [ -s "$rkey" ] || { S_blocked=nokey; save; say "no release key in $dir to check an update against: not updated"; exit 0; }
-  fetch2 "$from_url/main.txt" "$from_url/main.txt.sig" || { save; say "no signed release manifest from $from_url: not updated"; exit 0; }
-  sig_ok "$rkey" weevils-release "$f1" "$f2" || { save; say "the release manifest's signature does not check: not updated"; exit 0; }
+  fetch2 "$from_url/main.txt" "$from_url/main.txt.sig" || { trouble unreachable; save; say "no signed release manifest from $from_url: not updated"; exit 0; }
+  sig_ok "$rkey" weevils-release "$f1" "$f2" || { trouble signature; save; say "the release manifest's signature does not check: not updated"; exit 0; }
   new=$(sed -n '1s/^weevils-release main \([0-9a-f]\{40\}\)$/\1/p' "$f1")
-  [ -n "$new" ] && [ "$(wc -l <"$f1" | tr -d ' ')" = 1 ] || { save; say "the release manifest does not name a commit: not updated"; exit 0; }
+  [ -n "$new" ] && [ "$(wc -l <"$f1" | tr -d ' ')" = 1 ] || { trouble manifest; save; say "the release manifest does not name a commit: not updated"; exit 0; }
 else
   # Edge, a snapshot install: the revision of the snapshot new installs get.
   new=$(curl -fsS -m 20 "$from_url/version" 2>/dev/null | sed -n 's/.*"rev":"\([0-9a-f]\{40\}\)".*/\1/p' || true)
-  [ -n "$new" ] || { save; say "no answer from $from_url"; exit 0; }
+  [ -n "$new" ] || { trouble unreachable; save; say "no answer from $from_url"; exit 0; }
 fi
 
 # A version this install left (it failed here, or the person went back from it) is not tried again: the next one is.
@@ -270,27 +298,27 @@ case $old_failed in ?*) case $new in "$old_failed"*) save; exit 0 ;; esac ;; esa
 
 if [ -n "$snap" ]; then
   mode_src=bundle base=$snapc
-  case $new in "$snap"*) S_current_sha=${S_current_sha:-$new}; [ -n "$S_current_head" ] || S_current_head=$cur; save; exit 0 ;; esac
+  case $new in "$snap"*) S_current_sha=${S_current_sha:-$new}; [ -n "$S_current_head" ] || S_current_head=$cur; fine; save; exit 0 ;; esac
 else
   mode_src=git
   # The weevils version this install sits on, under the person's own commits: the one recorded, else the newest
   # commit it shares with the new one.
   base=$S_current_sha
   { [ -n "$base" ] && g cat-file -e "$base^{commit}" 2>/dev/null && g merge-base --is-ancestor "$base" HEAD; } || base=$(g merge-base HEAD refs/remotes/origin/main 2>/dev/null || true)
-  if [ -n "$base" ] && [ "$new" = "$base" ]; then save; exit 0; fi
+  if [ -n "$base" ] && [ "$new" = "$base" ]; then fine; save; exit 0; fi
   g cat-file -e "$new^{commit}" 2>/dev/null || g fetch -q origin main 2>/dev/null || true
   g cat-file -e "$new^{commit}" 2>/dev/null || g fetch -q origin "$new" 2>/dev/null || true
   [ -z "$version" ] || g cat-file -e "$new^{commit}" 2>/dev/null || g fetch -q origin "refs/tags/$version:refs/tags/$version" 2>/dev/null || true
-  g cat-file -e "$new^{commit}" 2>/dev/null || { save; say "${new:0:7} (signed) is not in the repository: not updated"; exit 0; }
+  g cat-file -e "$new^{commit}" 2>/dev/null || { trouble missing; save; say "${new:0:7} (signed) is not in the repository: not updated"; exit 0; }
   # Never backwards: a version this install already has (an older manifest served again) changes nothing.
   if g merge-base --is-ancestor "$new" HEAD; then
     [ "$cur" != "$new" ] || [ -n "$S_current_sha" ] || { S_current_sha=$new S_current_version=$version S_current_head=$cur; }
-    [ -z "$base" ] || [ "$new" = "$base" ] || say "${new:0:7} is not a descendant of ${base:0:7}: left alone"
+    if [ -z "$base" ] || [ "$new" = "$base" ]; then fine; else trouble sideways; say "${new:0:7} is not a descendant of ${base:0:7}: left alone"; fi
     save; exit 0
   fi
   [ -n "$base" ] || base=$(g merge-base HEAD "$new" 2>/dev/null || true)
   # Never sideways: the new version must descend from the one installed.
-  [ -n "$base" ] && g merge-base --is-ancestor "$base" "$new" || { save; say "${new:0:7} is not a descendant of ${cur:0:7}: left alone"; exit 0; }
+  [ -n "$base" ] && g merge-base --is-ancestor "$base" "$new" || { trouble sideways; save; say "${new:0:7} is not a descendant of ${cur:0:7}: left alone"; exit 0; }
   target=$new
 fi
 from_sha=${S_current_sha:-${base}}
@@ -303,6 +331,7 @@ if [ "$mode" = ask ] && [ "$now" = 0 ]; then
   if [ "$S_ready_sha" != "$new" ]; then say "$to_name is ready: waiting for « Update now »"; fi
   S_ready_sha=$new S_ready_version=$version
   outcome waiting "$from_sha" "$new"
+  fine
   save
   exit 0
 fi
@@ -316,10 +345,10 @@ if answer=$(curl -fsS -m 8 ${lt[@]+"${lt[@]}"} "http://127.0.0.1:$port/api/snaps
     working=$(printf '%s' "$answer" | python3 -c 'import json,sys
 d=json.load(sys.stdin)
 print(sum(1 for s in d.get("sessions", []) if s.get("status") == "working" and not s.get("archived")))' 2>/dev/null || echo unknown)
-    [ "$working" = 0 ] || { save; say "$to_name is out, a session is working ($working): later"; exit 0; }
+    [ "$working" = 0 ] || { busy; save; say "$to_name is out, a session is working ($working): later"; exit 0; }
   fi
 elif curl -s -m 3 -o /dev/null "http://127.0.0.1:$port/api/me" 2>/dev/null; then
-  [ "$now" = 1 ] || { save; say "$to_name is out, weevilsd answers but not with its sessions: later"; exit 0; }
+  [ "$now" = 1 ] || { busy; save; say "$to_name is out, weevilsd answers but not with its sessions: later"; exit 0; }
 else
   was_down=1
   say "weevilsd does not answer: updating anyway, the new version may be what it needs"
@@ -329,20 +358,20 @@ fi
 if [ "$mode_src" = bundle ]; then
   # Signed with the key of the channel, checked against the version installed now: only code signed by the same key
   # replaces it. Stable: the release's snapshot on GitHub; edge: the setup service's.
-  if [ "$use" = stable ]; then fetch2 "$rel/weevils.bundle" "$rel/weevils.bundle.sig" 600 || { save; say "could not download $to_name"; exit 0; }; key=$skey who=weevils-stable
+  if [ "$use" = stable ]; then fetch2 "$rel/weevils.bundle" "$rel/weevils.bundle.sig" 600 || { trouble download; save; say "could not download $to_name"; exit 0; }; key=$skey who=weevils-stable
   else
     [ -s "$rkey" ] || { S_blocked=nokey; save; say "$to_name: no release key in $dir to check it against, not installed"; exit 0; }
     f1=$(mktemp) f2=$(mktemp); cleanup+=("$f1" "$f2")
-    curl -fsSL -m 600 "$from_url/weevils.bundle" -o "$f1" 2>/dev/null && curl -fsS -m 30 "$from_url/weevils.bundle.sig" -o "$f2" 2>/dev/null || { save; say "could not download $to_name"; exit 0; }
+    curl -fsSL -m 600 "$from_url/weevils.bundle" -o "$f1" 2>/dev/null && curl -fsS -m 30 "$from_url/weevils.bundle.sig" -o "$f2" 2>/dev/null || { trouble download; save; say "could not download $to_name"; exit 0; }
     key=$rkey who=weevils-release
   fi
-  sig_ok "$key" "$who" "$f1" "$f2" || { save; say "$to_name: its signature does not check, not installed"; exit 0; }
-  g fetch -q "$f1" main || { save; say "could not read the download"; exit 0; }
+  sig_ok "$key" "$who" "$f1" "$f2" || { trouble signature; save; say "$to_name: its signature does not check, not installed"; exit 0; }
+  g fetch -q "$f1" main || { trouble download; save; say "could not read the download"; exit 0; }
   target=$(g rev-parse FETCH_HEAD)
-  case $(g log -1 --format=%s "$target") in "weevils ${new:0:7}") ;; *) save; say "the snapshot is not the version announced: not installed"; exit 0 ;; esac
+  case $(g log -1 --format=%s "$target") in "weevils ${new:0:7}") ;; *) trouble download; save; say "the snapshot is not the version announced: not installed"; exit 0 ;; esac
   # Never backwards: an older snapshot, even properly signed (served again by a compromised or stale server), is
   # refused. Each snapshot is committed when it is built, so its date only grows.
-  if [ "$(g log -1 --format=%ct "$target")" -lt "$(g log -1 --format=%ct "$base")" ]; then save; say "$to_name is older than $from_name: not installed"; exit 0; fi
+  if [ "$(g log -1 --format=%ct "$target")" -lt "$(g log -1 --format=%ct "$base")" ]; then trouble download; save; say "$to_name is older than $from_name: not installed"; exit 0; fi
 fi
 
 say "updating $from_name → $to_name ($mode_src, $use)"
@@ -350,7 +379,7 @@ prev_head=$cur
 # Uncommitted changes travel like the person's other commits; they are given back uncommitted at the end.
 dirty_commit=0
 if [ "$dirty" = 1 ]; then
-  gw commit -q -a --no-verify -m "My own changes (kept by the update, $(date -u +%F))" || { save; say "could not keep the changes made here: not updated"; exit 0; }
+  gw commit -q -a --no-verify -m "My own changes (kept by the update, $(date -u +%F))" || { trouble own-changes; save; say "could not keep the changes made here: not updated"; exit 0; }
   dirty_commit=1 prev_head=$(g rev-parse HEAD)
 fi
 own=$(g rev-list --count "$base..$prev_head" 2>/dev/null || echo 0)
@@ -395,7 +424,8 @@ if [ "$ok" = 1 ]; then
   if [ "$dirty_commit" = 1 ] && [ -z "$aside" ]; then g reset -q --mixed HEAD~1; fi
   S_previous_sha=$from_sha S_previous_version=$from_v S_previous_head=$prev_head
   S_current_sha=$new S_current_version=$version S_current_head=$(g rev-parse HEAD)
-  S_ready_sha='' S_ready_version='' S_skip=''
+  S_ready_sha='' S_ready_version='' S_skip='' S_updated_at=$(date +%s)
+  fine
   if [ -n "$aside" ]; then outcome set-aside "$from_sha" "$new"; else outcome updated "$from_sha" "$new"; fi
   save
   rm -f "$state/update.failed"
@@ -422,6 +452,7 @@ if install_ok; then health_ok "$t0" || say "$from_name answers slowly after goin
 else say "the version before did not install again either (see $run)"; fi
 S_skip=$new S_ready_sha='' S_ready_version=''
 outcome rolled-back "$from_sha" "$new"
+trouble failed
 save
 if [ "$lang" = fr ]; then post "weevils $to_name n'a pas bien démarré ici : il est revenu tout seul à $from_name. Rien à faire, la version suivante viendra comme d'habitude." # i18n-ignore
 else post "weevils $to_name didn't start well here, so it went back to $from_name by itself. Nothing to do: the next version will come as usual."; fi

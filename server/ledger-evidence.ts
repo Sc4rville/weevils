@@ -40,6 +40,8 @@ export async function shippedRefs(cwd: string, extra = shippedBranches(), git: G
   const origin = (await git(cwd, ['symbolic-ref', '--short', '-q', 'refs/remotes/origin/HEAD']))?.trim().replace(/^origin\//, '')
   if (origin) names.push(origin)
   else names.push('main', 'master')
+  // Where work lands in a repository that keeps one (weevils' own: main moves only on a release).
+  names.push('next')
   // The main checkout's own branch (a linked worktree is side work until it is merged).
   if (dirs[0] === dirs[1]) {
     const head = (await git(cwd, ['symbolic-ref', '--short', '-q', 'HEAD']))?.trim()

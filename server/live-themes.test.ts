@@ -44,14 +44,18 @@ describe('live themes', () => {
     expect(liveThemesReader([path.join(top, 'nowhere')])()).toBeNull()
   })
 
-  it('the themes a checkout adds over main: the blocks its styles have and origin/main has not', () => {
+  it('the themes a checkout adds over its landing branch: the blocks its styles have and origin/next (else origin/main) has not', () => {
     const cwd = path.join(top, 'wt')
     fs.mkdirSync(path.join(cwd, 'src'), { recursive: true })
     fs.writeFileSync(path.join(cwd, 'src', 'styles.css'), '')
     const diff = ['+++ b/src/styles.css', "+:root[data-theme='departures'] {", '+  --ink: #fff;', "-:root[data-theme='gone'] {", "+:root[data-theme='newsprint'] {", "+[data-theme='dark'] .x { color: red }"].join('\n')
     const asked: string[][] = []
+    const noNext = (_c: string, args: string[]) => { asked.push(args); if (args[0] === 'rev-parse') throw new Error('no next'); return diff }
+    expect(addedThemesIn(cwd, noNext)).toEqual(['departures', 'newsprint'])
+    expect(asked.at(-1)).toEqual(['diff', '--unified=0', '--no-color', 'origin/main', '--', 'src/styles.css'])
+    // A repository that keeps next (weevils' own): over next, where the work lands.
     expect(addedThemesIn(cwd, (_c, args) => (asked.push(args), diff))).toEqual(['departures', 'newsprint'])
-    expect(asked[0]).toEqual(['diff', '--unified=0', '--no-color', 'origin/main', '--', 'src/styles.css'])
+    expect(asked.at(-1)).toEqual(['diff', '--unified=0', '--no-color', 'origin/next', '--', 'src/styles.css'])
     expect(addedThemesIn(cwd, () => { throw new Error('not a repository') })).toEqual([])
     // Not a checkout of weevils: nothing, and git is never asked.
     expect(addedThemesIn(path.join(top, 'elsewhere'), () => { throw new Error('asked') })).toEqual([])

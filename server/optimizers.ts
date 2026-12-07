@@ -2,7 +2,7 @@ import { AutomationManifests, AutomationWorkspaces } from './automation-workspac
 import { signAs } from './authors.ts'
 import { pageRef, parseMetrics, scheduleMirror, uniqueName } from '../shared/automation-manifest.ts'
 import { pageLink } from '../shared/pages.ts'
-import { autoMerge, restartWeevils, updateLive, type MergeResult, type Sandbox, type ScopeJudge } from './auto-merge.ts'
+import { autoMerge, landingBranch, restartWeevils, updateLive, type MergeResult, type Sandbox, type ScopeJudge } from './auto-merge.ts'
 import { preferredTool, providerReady } from './provider.ts'
 // The « auto » band that never sleeps: from the memory and the real projects, weevils proposes background tasks
 // (« optimizers »: harden a repo's tests, watch a topic the user cares about, prepare content, explore an idea they
@@ -481,7 +481,7 @@ export interface Sys {
   push: (dir: string, branch: string, base?: string) => Promise<boolean>
   /** Did the run leave work in its worktree (commits since <base>, or tracked changes)? See leftWork. Absent: assumed. */
   leftWork?: (dir: string, base?: string) => Promise<boolean>
-  /** Lands a safe or in-scope change on main by itself (see autoMerge); absent in tests that do not use it. */
+  /** Lands a safe or in-scope change on the landing branch by itself (see autoMerge); absent in tests that do not use it. */
   merge?: (dir: string, box?: Sandbox, judge?: ScopeJudge) => Promise<MergeResult>
   /** Brings the running app up to a merged commit, restarting it when server code changed (see updateLive). */
   live?: (commit: string, restart?: boolean) => Promise<boolean>
@@ -500,13 +500,14 @@ const gitWorktree = (repo: string, dir: string, branch: string, base?: string) =
 const gitOut = (dir: string, args: string[], timeout = 30_000) =>
   new Promise<string | null>((resolve) => execFile('git', ['-C', dir, ...args], { timeout }, (e, out) => resolve(e ? null : String(out).trim())))
 /**
- * The repo's current main, what a task branches from (a task once branched from whatever the checkout had out, and
- * kept that old base for every later run): origin's default branch (main when unknown), fetched first; the local one
- * when it holds origin's (unpushed commits), origin's when it is ahead, the local one when they diverged.
+ * The repo's current landing branch, what a task branches from (a task once branched from whatever the checkout had
+ * out, and kept that old base for every later run): `next` where the repository keeps one, else origin's default
+ * branch, main when unknown (auto-merge.ts landingBranch), fetched first; the local one when it holds origin's
+ * (unpushed commits), origin's when it is ahead, the local one when they diverged.
  */
 export async function mainRef(repo: string, git = gitOut): Promise<string | undefined> {
   if ((await git(repo, ['rev-parse', '--git-dir'])) === null) return undefined
-  const def = (await git(repo, ['symbolic-ref', '--short', 'refs/remotes/origin/HEAD']))?.replace(/^origin\//, '') || 'main'
+  const def = await landingBranch(repo, git)
   await git(repo, ['fetch', '-q', 'origin', def], 60_000)
   const local = (await git(repo, ['rev-parse', '--verify', '-q', `refs/heads/${def}`])) ? def : undefined
   const remote = (await git(repo, ['rev-parse', '--verify', '-q', `refs/remotes/origin/${def}`])) ? `origin/${def}` : undefined

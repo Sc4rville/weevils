@@ -58,6 +58,9 @@ describe('landed commits', () => {
     expect((await shippedRefs(r.side, [])).map(([, name]) => name)).toEqual(['main'])
     execFileSync('git', ['-C', r.main, 'checkout', '-q', '-b', 'dev'])
     expect((await shippedRefs(r.main, [])).map(([, name]) => name)).toEqual(['main', 'dev'])
+    // A next branch, where a repository that keeps one lands its work (weevils' own), ships too.
+    execFileSync('git', ['-C', r.main, 'branch', 'next'])
+    expect((await shippedRefs(r.main, [])).map(([, name]) => name)).toEqual(['main', 'next', 'dev'])
     expect(shippedBranches({ WEEVILS_SHIPPED_BRANCHES: ' staging, preview/next ,--all,' })).toEqual(['staging', 'preview/next'])
     expect(shippedBranches({})).toEqual([])
   })

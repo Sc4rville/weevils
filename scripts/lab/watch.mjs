@@ -172,19 +172,21 @@ async function keep() {
   const f = path.join(lab, 'results', 'keep.json')
   writeJson(f, { status: 'testing', at: Date.now() })
   const fail = (why) => (writeJson(f, { status: 'failed', why: why.slice(0, 300), at: Date.now() }), log(`keep failed: ${why.split('\n')[0]}`))
-  if (git('fetch', '-q', remote, 'main').status) return fail(`fetch ${remote} failed`)
-  if (git('rebase', '-q', `${remote}/main`).status) {
+  // The landing branch: next where the repository keeps one (weevils' own; main moves only on a release), else main.
+  const land = /\trefs\/heads\/next$/m.test(git('ls-remote', '--heads', remote, 'next').stdout || '') ? 'next' : 'main'
+  if (git('fetch', '-q', remote, land).status) return fail(`fetch ${remote} failed`)
+  if (git('rebase', '-q', `${remote}/${land}`).status) {
     git('rebase', '--abort')
-    return fail('main moved in a way that conflicts with these changes')
+    return fail(`${land} moved in a way that conflicts with these changes`)
   }
   for (const [c, a] of [['npm', ['run', '-s', 'lint']], ['npx', ['vitest', 'run']]]) {
     const r = await run(c, a, { timeoutMs: 30 * 60_000 })
     if (r.code) return fail(`${c} ${a.join(' ')} failed: ${r.out.split('\n').filter((l) => /FAIL|error/i.test(l)).slice(0, 3).join(' · ')}`)
   }
-  const p = git('push', '-q', remote, 'HEAD:main')
+  const p = git('push', '-q', remote, `HEAD:${land}`)
   if (p.status) return fail(`push refused: ${(p.stderr || p.stdout).split('\n')[0]}`)
   writeJson(f, { status: 'landed', at: Date.now() })
-  log('kept on main')
+  log(`kept on ${land}`)
 }
 
 /** A blank instance again, from the worktree's code; this device stays signed in (its token is carried over). */

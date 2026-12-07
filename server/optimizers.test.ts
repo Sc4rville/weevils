@@ -2667,5 +2667,10 @@ describe('auto — worktrees follow main, branches are pushed by weevils', () =>
     expect(await pushBranch(wt, 'auto/x-1234', 'main')).toBe(true)
     expect(g(origin, 'log', '--format=%s', '-1', 'auto/x-1234')).toBe('Merge branch \'main\' into auto/x-1234')
     expect(g(origin, 'log', '--format=%s', '-1', 'main')).toBe('from elsewhere')
+    // A repository that keeps a next branch (weevils' own): tasks start from it, main waits for a release.
+    g(other, 'checkout', '-q', '-b', 'next')
+    g(other, 'commit', '-q', '--allow-empty', '-m', 'on next')
+    g(other, 'push', '-q', 'origin', 'next')
+    expect(await mainRef(repo)).toBe('origin/next')
   })
 })

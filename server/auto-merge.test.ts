@@ -93,6 +93,16 @@ describe('autoMerge', () => {
     expect(push.join(' ')).not.toMatch(/-f\b|--force/)
     expect(runs).toEqual(['npm run typecheck', 'npm run i18n:check', 'npx vitest run --retry 2 --changed origin/main --passWithNoTests'])
   })
+  it('a repository that keeps a next branch takes the work there; main waits for a release', async () => {
+    const { git, calls } = fakeGit({ ...ok, 'ls-remote --heads origin next': 'abc1234def\trefs/heads/next' })
+    const runs: string[] = []
+    const r = await autoMerge('/wt', '/app', undefined, git, async (_d, cmd, args) => (runs.push([cmd, ...args].join(' ')), true))
+    expect(r).toMatchObject({ merged: true })
+    expect(calls.map((c) => c.slice(1).join(' '))).toEqual(expect.arrayContaining(['fetch -q origin next', 'rebase -q origin/next']))
+    expect(calls.find((c) => c[1] === 'push')!.slice(1)).toEqual(['push', '-q', 'https://github.com/x/weevils.git', 'HEAD:refs/heads/next'])
+    expect(calls.some((c) => c.join(' ').includes('refs/heads/main'))).toBe(false)
+    expect(runs).toContain('npx vitest run --retry 2 --changed origin/next --passWithNoTests')
+  })
   it('the checks run inside the run’s own jail and environment (they execute what the automation wrote)', async () => {
     const { git } = fakeGit(ok)
     const runs: string[] = []
@@ -157,6 +167,15 @@ describe('updateLive', () => {
     const restart = vi.fn()
     expect(await updateLive('/app', 'abc', git, async (_d, _c, args) => !args.includes('-c'), restart, () => true)).toBe(false)
     expect(restart).not.toHaveBeenCalled()
+  })
+  it('on a repository that keeps next, the running checkout follows next (and is left alone on main)', async () => {
+    const next = { 'ls-remote --heads origin next': 'abc\trefs/heads/next', status: '' }
+    const on = fakeGit({ ...next, 'symbolic-ref --short HEAD': 'next' })
+    expect(await updateLive('/app', 'abc', on.git, async () => true)).toBe(true)
+    expect(on.calls.map((c) => c.slice(1).join(' '))).toContain('fetch -q origin next')
+    let built = false
+    expect(await updateLive('/app', 'abc', fakeGit({ ...next, 'symbolic-ref --short HEAD': 'main' }).git, async () => (built = true))).toBe(false)
+    expect(built).toBe(false)
   })
   it.each([
     ['on another branch', { 'symbolic-ref': 'fix/x', status: '' }],

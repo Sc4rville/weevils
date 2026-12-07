@@ -441,12 +441,13 @@ export function stampStatus(text: string, who: string, commit: string, fallback:
 
 export interface Written { id?: string; file: string; committed: boolean }
 
-/** Commits these files alone, when it is safe: on the default branch, no merge or rebase under way, an identity set.
- *  Anything else, they stay for the next agent's commit. Never a push. */
+/** Commits these files alone, when it is safe: on the default branch or `next` (where a repository that keeps one lands
+ *  its work), no merge or rebase under way, an identity set. Anything else, they stay for the next agent's commit.
+ *  Never a push. */
 export function commitOnly(top: string, files: string[], message: string): boolean {
   const branch = tryGit(top, ['symbolic-ref', '--quiet', '--short', 'HEAD'])
   const def = tryGit(top, ['symbolic-ref', '--quiet', '--short', 'refs/remotes/origin/HEAD']).replace(/^origin\//, '') || (tryGit(top, ['rev-parse', '--verify', '--quiet', 'main']) ? 'main' : 'master')
-  if (!branch || branch !== def) return false
+  if (!branch || (branch !== def && branch !== 'next')) return false
   const gitDir = tryGit(top, ['rev-parse', '--absolute-git-dir'])
   if (!gitDir || ['MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'rebase-merge', 'rebase-apply'].some((f) => fs.existsSync(path.join(gitDir, f)))) return false
   try {

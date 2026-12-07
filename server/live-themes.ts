@@ -46,14 +46,17 @@ export function liveThemesReader(dists: string[], read: (dist: string) => Set<st
 }
 
 /**
- * The themes a checkout adds over main, committed or not: the `:root[data-theme='<id>'] {` blocks its styles have and
- * `origin/main` has not (the same reading as the landing check, server/auto-merge.ts). Empty for anything that is not
- * a checkout of weevils, or when git cannot say.
+ * The themes a checkout adds over its landing branch, committed or not: the `:root[data-theme='<id>'] {` blocks its
+ * styles have and `origin/next` (where weevils' work lands; `origin/main` in a repository without one) has not (the
+ * same reading as the landing check, server/auto-merge.ts). Empty for anything that is not a checkout of weevils, or
+ * when git cannot say.
  */
 export function addedThemesIn(cwd: string, git: (cwd: string, args: string[]) => string = gitSync): string[] {
   if (!cwd || !fs.existsSync(path.join(cwd, 'src', 'styles.css'))) return []
   try {
-    const diff = git(cwd, ['diff', '--unified=0', '--no-color', 'origin/main', '--', 'src/styles.css'])
+    let base = 'origin/main'
+    try { git(cwd, ['rev-parse', '--verify', '-q', 'refs/remotes/origin/next']); base = 'origin/next' } catch { /* no next: main */ }
+    const diff = git(cwd, ['diff', '--unified=0', '--no-color', base, '--', 'src/styles.css'])
     return addedThemes(diff.split('\n').filter((l) => l.startsWith('+') && !l.startsWith('+++')).map((l) => l.slice(1)))
   } catch {
     return []

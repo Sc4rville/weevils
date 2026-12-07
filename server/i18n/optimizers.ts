@@ -155,7 +155,7 @@ export default defineMessages({
     /** A run's work that did not land by itself (optimizers.ts offerLanding): one line and a button in For you. */
     landTitle: (t: string) => `« ${t} » attend ton feu vert`,
     landButton: 'Fusionner',
-    landBrief: 'Fusionne ce travail : remets-le sur le main actuel, lance les vérifications, corrige ce qui échoue, fusionne-le dans main et mets weevils en marche à jour (reconstruis l’app ; redémarre le serveur seulement si son code a changé). Dis-moi en une phrase ce qui a changé.',
+    landBrief: 'Fusionne ce travail : remets-le sur la branche d’intégration actuelle (next quand le dépôt en a une, sinon main), lance les vérifications, corrige ce qui échoue, fusionne-le dans cette branche et mets weevils en marche à jour (reconstruis l’app ; redémarre le serveur seulement si son code a changé). Dis-moi en une phrase ce qui a changé.',
     landScope: 'Ça sort de ce pour quoi tu as créé cette automatisation : ça attend ton accord.',
     landSecrets: (p: string) => `Ça touche un fichier de clés ou de mots de passe (${p}) : ça reste ta décision.`,
     landInstructions: (p: string) => `Ça change les consignes que lisent les agents (${p}) : ça reste ta décision.`,
@@ -300,7 +300,7 @@ export default defineMessages({
     handedOver: 'continued by you',
     landTitle: (t: string) => `"${t}" is waiting for your OK`,
     landButton: 'Land it',
-    landBrief: 'Land this work: put it on the current main, run the checks, fix what fails, merge it into main and bring the running weevils up to date (rebuild the app; restart the server only if its code changed). Tell me in one sentence what changed.',
+    landBrief: 'Land this work: put it on the current landing branch (next when the repository keeps one, else main), run the checks, fix what fails, merge it into that branch and bring the running weevils up to date (rebuild the app; restart the server only if its code changed). Tell me in one sentence what changed.',
     landScope: 'It goes beyond what you set this automation up for: it waits for your OK.',
     landSecrets: (p: string) => `It touches a file with keys or passwords (${p}): that stays your call.`,
     landInstructions: (p: string) => `It changes the instructions agents read (${p}): that stays your call.`,

@@ -350,9 +350,11 @@ export function looseShownNow(snap: Snapshot, current: string | null): Session[]
 }
 
 /** Where weevboss has no repo of its own (anyone else's install): those rows under its row, the same order and fold. */
-export function LooseRows({ snap, current, open }: { snap: Snapshot; current: string | null; open: (id: string | null) => void }) {
+export function LooseRows({ snap, current, open, extra = [] }: { snap: Snapshot; current: string | null; open: (id: string | null) => void
+  /** Ranked with them: the conversations on this install's own weevils, on anyone's but its author's (SideBar). */
+  extra?: Session[] }) {
   const t = useT(SR)
-  const list = looseShownNow(snap, current)
+  const list = [...looseShownNow(snap, current), ...extra]
   const [more, setMore] = useState(() => foldPrefs()['__loose/done'] === false)
   if (!list.length) return null
   const { active, done } = bandRows(snap, '', snap.now, list)
@@ -413,6 +415,9 @@ function SideBar({ snap: all, colors, current, open, close, page, openPages, sti
   const self = snap.projects.find((p) => selfProject(p))
   // weevils' author (a setting of the install, server/own-column.ts): their « weevils » column above their own.
   const author = !!snap.config?.author
+  // Anyone else: weevils itself is no product of theirs. A conversation on their own install (their weevils, changed
+  // for them) is theirs, a row of their own column.
+  const ownWeevils = !author && self ? snap.sessions.filter((s) => !s.archived && s.projectId === self.id) : []
   const [autosFolded, setAutosFolded] = useState(() => !!foldPrefs().__automations)
   const foldAutos = () => setAutosFolded((v) => (saveFold('__automations', !v), !v))
   // A switch just flipped or a delete just confirmed on an automation's page shows here at once (auto-state.ts).
@@ -471,10 +476,10 @@ function SideBar({ snap: all, colors, current, open, close, page, openPages, sti
             </section>
           ))}
           <OwnGroup snap={snap} current={current} open={open} page={page} top={!author} newConversation={() => page({ kind: 'new', projectId: MISC })}
-            busy={looseShownNow(snap, current).some((s) => working(s) && !alone(snap, s))}>
-            <LooseRows snap={snap} current={current} open={open} />
+            busy={[...looseShownNow(snap, current), ...ownWeevils].some((s) => working(s) && !alone(snap, s))}>
+            <LooseRows snap={snap} current={current} open={open} extra={ownWeevils} />
           </OwnGroup>
-          {projects.filter((p) => !(author && p === self)).map((p) => (
+          {projects.filter((p) => p !== self).map((p) => (
             <ProjectGroup key={p.id} snap={snap} project={p} color={colors[p.id] ?? 'p0'} current={current} open={open} page={page}
               pinned={pinnedProject(snap, p)} />
           ))}

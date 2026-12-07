@@ -85,7 +85,7 @@ describe('a conversation started with no repo', () => {
     expect(main).toMatch(/p\.id !== AUTO_DIR && p\.id !== MISC && shownNow\(snap, p\)/)
     expect(main).not.toMatch(/LooseBand|LooseStrip|nx-loose-strip|pinSession|sessionPinned/)
     // The person's own column holds them (own.tsx OwnGroup), on every install; never weevils' column (the author's).
-    expect(main).toMatch(/<OwnGroup[\s\S]*?<LooseRows snap=\{snap\} current=\{current\} open=\{open\} \/>\s*<\/OwnGroup>/)
+    expect(main).toMatch(/<OwnGroup[\s\S]*?<LooseRows snap=\{snap\} current=\{current\} open=\{open\}[^>]*\/>\s*<\/OwnGroup>/)
     expect(main).not.toMatch(/extra=\{looseShownNow/)
     const factory = fs.readFileSync(path.join(import.meta.dirname, '../next/src/factory.tsx'), 'utf8')
     expect(factory).not.toMatch(/looseBand|pinSession|sessionPinned/)

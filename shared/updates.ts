@@ -44,22 +44,6 @@ export interface VersionBrief {
   ready?: boolean
 }
 
-/** The maintainer's own install (WEEVILS_EDGE_REPORT=1, server/edge-report.ts NextRelease): the commit it runs and
- *  where it stands on its way to stable. */
-export interface ReleaseView {
-  sha: string
-  /** Since when it runs here (ms). */
-  since: number
-  /** Its standing on edge; 'released' once a stable release holds it. */
-  state: 'pending' | 'success' | 'failure' | 'released' | null
-  /** When it goes out by itself (ms); null when it will not (failed, released, held). */
-  promotesAt: number | null
-  /** Every release held; null when the release workflow is not installed on GitHub yet. */
-  held: boolean | null
-  lastRelease: { version: string; sha: string } | null
-}
-export type ReleaseOp = 'promote' | 'skip' | 'hold' | 'resume'
-
 /** « 0.4 » for a release (v0.4.0), « 0.4.1 » for a patch; nothing for an edge commit (shown by its date instead). */
 export function versionLabel(v?: string): string | undefined {
   const m = v && /^v(\d+)\.(\d+)\.(\d+)$/.exec(v)

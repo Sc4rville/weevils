@@ -133,7 +133,6 @@ import { startThreads, threadsRoutes, type ThreadsApp } from './threads-app.ts'
 import { startMoves } from './moves-app.ts'
 import { addedThemesIn, liveThemesReader } from './live-themes.ts'
 import { validTz } from './auto-time.ts'
-import { startEdgeReport } from './edge-report.ts'
 import { chooseTz, noteDeviceTz, tzState, userTz } from './user-time.ts'
 
 // Under weevils' launcher on a Mac (server/weevils-launcher.c): never a server left behind if the launcher is killed
@@ -161,9 +160,6 @@ void installShims({ dataDir: DATA_DIR, repo: path.resolve(import.meta.dirname, '
   const fresh = refreshCommands({ repo: path.resolve(import.meta.dirname, '..'), port: PORT, hookPort: HOOK_PORT })
   if (fresh.length) console.log(`[commands] refreshed: ${fresh.join(', ')}`) // i18n-ignore: server log
 }
-// The edge report, on the maintainer's own install only (WEEVILS_EDGE_REPORT=1, docs/updates.md): how the commit running
-// does, told to GitHub for docs/ci/promote.yml, and the release controls of Settings.
-const edge = process.env.WEEVILS_EDGE_REPORT === '1' ? startEdgeReport({ dataDir: DATA_DIR, appDir: path.resolve(import.meta.dirname, '..'), repo: process.env.WEEVILS_EDGE_REPO }) : null
 const jobsTrusted = (req: http.IncomingMessage) => isLocal(req) && !jailedPeer(req.socket)
 /** A secondary machine hears the main one over their link (a local call, never from a jail): what the person did there. */
 const fromMainMachine = (req: http.IncomingMessage) => !ORCHESTRATOR && isLocal(req) && !jailedPeer(req.socket)
@@ -1239,16 +1235,6 @@ const routes: [string, RegExp, Handler][] = [
   }],
   // The updater's health check: this process and the build it serves (local callers only, server/weevils-update).
   ['GET', /^\/api\/health$/, (req, res) => (isLocal(req) ? json(res, 200, updateHealth(DIST_DIR)) : json(res, 403, { error: tr(PM).localOnly }))],
-  // Releases, on the maintainer's edge install (server/edge-report.ts): where the next stable release stands; hold every
-  // release, resume, skip one commit, promote one now. A tap from a signed-in device only, never a process or a jail.
-  ['GET', /^\/api\/updates\/release$/, async (_req, res) => (edge ? json(res, 200, await edge.controls.nextRelease()) : json(res, 404, { error: 'edge_report_off' }))], // i18n-ignore: machine code
-  ['POST', /^\/api\/updates\/release$/, async (req, res) => {
-    if (!edge) return json(res, 404, { error: 'edge_report_off' }) // i18n-ignore: machine code
-    if (!hasRealDevice(req) || jailedPeer(req.socket)) return json(res, 403, { error: tr(M).bossUserOnly })
-    const b = await readBody(req).catch(() => ({}))
-    const r = await edge.controls.act(b?.op, b?.sha)
-    json(res, r.ok ? 200 : 400, r)
-  }],
   // Sleep mode: { on, since, last } ; POST { on: boolean }.
   ['GET', /^\/api\/sleep$/, (_req, res) => (w.sleep ? json(res, 200, w.sleep.state()) : json(res, 404, { error: 'sleep_unavailable' }))],
   ['POST', /^\/api\/sleep$/, async (req, res) => {

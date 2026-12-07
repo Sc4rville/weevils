@@ -10,7 +10,6 @@ import M from '../i18n/version'
 import { useApp } from './app-context'
 import { Icon } from './icons'
 import { WeevilLoading } from './loading'
-import { ReleasePart } from './version-release'
 import { Shell } from './shell'
 import './agent-keys.css'
 
@@ -180,7 +179,6 @@ export function VersionPage() {
                 )
               )}
             </Part>
-            <ReleasePart n={3} />
           </>
         )}
       </div>

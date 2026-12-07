@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Makes the stable key, once (docs/updates.md « A version »): the key GitHub Actions signs stable releases with
-# (docs/ci/promote.yml). The private half goes straight into the repository's secret WEEVILS_STABLE_KEY and is shredded
+# (.github/workflows/release.yml). The private half goes straight into the repository's secret WEEVILS_STABLE_KEY and is shredded
 # here; the public half is written to get/stable-key.pub, for you to commit. Installs that run a version carrying that
 # file take signed releases only. Never run twice: an existing get/stable-key.pub is never replaced (a new key would
 # need every install to trust it first, through a version signed by the old one).
@@ -31,4 +31,4 @@ gh secret set WEEVILS_STABLE_KEY -R "$repo" <"$tmp/stable" >/dev/null
 cp "$tmp/stable.pub" "$pub"
 chmod 644 "$pub"
 echo "stable key made: the secret WEEVILS_STABLE_KEY is set on $repo, its public half is in get/stable-key.pub."
-echo "Next: commit get/stable-key.pub to main, and install the workflow: copy docs/ci/promote.yml to .github/workflows/promote.yml."
+echo "Next: commit get/stable-key.pub to next; the first version shipped with it (npm run ship) is signed by .github/workflows/release.yml."

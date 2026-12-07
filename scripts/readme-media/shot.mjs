@@ -1,0 +1,20 @@
+// node shot.mjs <out.png> [WxH] [hash] [theme] [scale]: one capture of the demo app (EVAL: a script run before it).
+import { playwright, PORT } from './lib.mjs'
+const pw = playwright()
+const [out, size = '390x844', hash = '', theme = 'light', scale = '3'] = process.argv.slice(2)
+const [w, h] = size.split('x').map(Number)
+const phone = w < 700
+const b = await pw.chromium.launch()
+const ctx = await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: Number(scale), isMobile: phone, hasTouch: phone, colorScheme: theme === 'dark' ? 'dark' : 'light', locale: 'en-US' })
+await ctx.addInitScript((t) => { try { localStorage.setItem('weevils-theme', t); localStorage.setItem('weevils-language', 'en') } catch {} }, theme)
+await ctx.addCookies([{ name: 'demo_theme', value: theme, domain: '127.0.0.1', path: '/' }])
+const page = await ctx.newPage()
+page.on('pageerror', (e) => console.error('pageerror', e.message))
+await page.goto(`http://127.0.0.1:${PORT}/` + hash)
+await page.addStyleTag({ content: process.env.CSS ?? '.nx-engine{display:none!important}' })
+await page.waitForTimeout(Number(process.env.WAIT || 3500))
+if (process.env.EVAL) await page.evaluate(process.env.EVAL)
+if (process.env.EVAL) await page.waitForTimeout(1500)
+await page.screenshot({ path: out })
+await b.close()
+console.log(out)

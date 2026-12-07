@@ -2,6 +2,15 @@
 
 Thanks for helping. Bug reports, small fixes and translations are all welcome.
 
+**In short**
+
+- Set up with `npm install`, then work against a throwaway server, never someone's live one ([Setup](#setup)).
+- Run `npm run check` before a pull request ([Before a pull request](#before-a-pull-request)).
+- This repository is public: product goes here, generic; anything personal stays in config
+  ([Product or personal](#product-or-personal)).
+- Every string the user reads goes through the English and French catalogs ([Rules of the house](#rules-of-the-house)).
+- Security issues: privately, never in a public issue ([SECURITY.md](SECURITY.md#reporting-a-problem)).
+
 ## Setup
 
 ```sh
@@ -124,4 +133,5 @@ feature copy. Always distinguish canonical, candidate, tested and running revisi
 ## Security
 
 Anyone who can reach the server with the access code can type into your agents, which is shell access on the
-machine. Please report security issues privately to the maintainer rather than in a public issue.
+machine. Please report security issues privately, as [SECURITY.md](SECURITY.md#reporting-a-problem) explains, rather
+than in a public issue.

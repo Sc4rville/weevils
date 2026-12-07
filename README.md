@@ -1,163 +1,121 @@
-# weevils
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/media/logo-dark.webp">
+    <img src="public/branding/weevboss.svg" width="88" alt="">
+  </picture>
+</p>
 
-<img src="public/branding/weevboss.svg" width="96" alt="weevils">
+<h1 align="center">weevils</h1>
 
-**Watch and drive your Claude Code and Codex sessions from your phone**, on your own machine, with the subscriptions
-you already have.
+<p align="center"><b>Your own AI team, run from your phone.</b></p>
 
-*An AI agent installing this for someone? Clone it and follow [AGENTS.md](AGENTS.md): it installs everything
-without asking them anything first.*
+<p align="center">
+  Talk to one agent, weevboss. It hands the work out to the AI you already pay for,<br>
+  on every machine you own, and brings the results back to you.
+</p>
 
-<img src="docs/first-run.gif" width="280" alt="weevils on a fresh install">
+<p align="center">
+  <a href="https://tryweevils.scarville.tech">Website</a> ·
+  <a href="#install">Install</a> ·
+  <a href="docs/guide.md">Guide</a> ·
+  <a href="SECURITY.md">Security</a> ·
+  <a href="CONTRIBUTING.md">Contributing</a>
+</p>
 
-*Recorded before the current logo refresh. [Branding status and current assets](docs/branding.md).*
-
-- **Every session, sorted by project**: what each agent is doing right now, and the full thread.
-- **Reply from the phone**: write to a session, answer its questions with one tap, send a photo, dictate, start a
-  new session or resume an old one.
-- **weevboss**: one chat at the top that reads your sessions and passes work on to them.
-- **Several machines, one app**: a laptop and a server show up side by side.
-
-No API cost: weevils drives the official `claude` and `codex` commands you are already logged in to.
-
-### What it does, what it never does, how to remove it
-
-- **It does**: installs in your home folder (`~/weevils`), runs a small service on `127.0.0.1`, adds its hooks to
-  `~/.claude/settings.json`, and lets your phone reach that service with a private access code. Agents ask before
-  acting (you answer from the phone) unless you turn that off. A new install with no domain of its own gets a stable
-  public address through the weevils relay (`https://<name>.tryweevils.scarville.tech`), so your phone reaches it from
-  anywhere with no question asked: the machine then answers from the Internet, behind the access code (`--no-link`
-  keeps it to itself; Tailscale later, privately).
-- **It never** sends your files, code, conversations, keys or passwords anywhere, never opens a port on your router
-  (on a server with `--domain`, it opens 80 and 443 in an active ufw, after asking), and never updates itself to code that weevils' release key didn't sign: a snapshot from the setup
-  page carries the key's signature, and a clone of this repository moves only to the main commit named in a signed
-  release manifest. (The code you clone or install the first time is checked by you, or by the setup page's signed
-  script.) The install never asks for a password unless a system tool is missing, and then only for that one
-  command.
-- **Remove it**: `~/weevils/install.sh --uninstall --purge && rm -rf ~/weevils`.
-
-All the details, including what leaves your machine and how to check a release's signature, are in
-[SECURITY.md](SECURITY.md).
-
-## Install it with your AI agent
-
-Paste this into Claude Code or Codex, on the machine that will run weevils:
-
-```text
-install https://github.com/Sc4rville/weevils
-```
-
-It clones the repo, runs the installer without asking you anything first, sets up how your phone reaches the machine
-and hands you the link. The steps it follows are in [AGENTS.md](AGENTS.md).
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/hero-dark.webp">
+  <img src="docs/media/hero-light.webp" alt="weevils on a laptop and a phone: weevboss splits a request into three jobs on three machines, and For you shows the first result with a picture">
+</picture>
 
 ## Install
 
-**AI agents: don't use this section and don't ask the user for these answers: follow [AGENTS.md](AGENTS.md).**
-
-You need a Linux machine (a VPS, a home server, WSL2) or a Mac (Apple Silicon or Intel), with **Claude Code**
-installed and logged in as a regular user (not root). Codex is optional.
+On the computer where your AI already works, a Mac or Linux:
 
 ```sh
-npx weevils
+curl -fsSL https://tryweevils.scarville.tech | sh
 ```
 
-That is the [`weevils` npm package](npm/), one short file that downloads `install.sh` and runs it with bash, nothing
-more. No Node.js yet (a brand-new Mac or server)? These do the same:
+A few minutes later it shows a link and a QR code. Open it on your phone, add it to your home screen, and weevboss
+sets up the rest with you in about a minute. Also: `npx weevils`, or paste `install https://github.com/Sc4rville/weevils`
+into your AI agent (it follows [AGENTS.md](AGENTS.md)). Every option: [docs/install.md](docs/install.md).
 
-```sh
-curl -fsSL https://raw.githubusercontent.com/Sc4rville/weevils/main/install.sh | bash
-git clone https://github.com/Sc4rville/weevils ~/weevils && cd ~/weevils && ./install.sh
+## What it feels like
+
+### Say it once
+
+Write or say what you want. weevboss splits it into jobs, starts each one on the right machine with the right AI, and
+keeps you posted in one calm thread. Tap any job to read along or step in.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/say-dark.webp">
+  <img src="docs/media/say-light.webp" alt="weevboss's thread on a phone, next to the session it started: the checkout work, live">
+</picture>
+
+### Your whole team, at a glance
+
+Every project and every agent, live, whichever machine it runs on. A green star while it works, a question mark when
+it needs you, and the answer is one tap away.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/team-dark.webp">
+  <img src="docs/media/team-light.webp" alt="The side bar with four projects and their agents, next to a session waiting for a yes or no">
+</picture>
+
+### Results come to you
+
+Finished work lands in **For you**: what changed, a picture when there is one, and how far it was checked. Longer
+write-ups become **Pages**. To think something through without stopping the work, open a **side talk** with
+weevboss or with any session.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/foryou-dark.webp">
+  <img src="docs/media/foryou-light.webp" alt="For you: a result with a phone screenshot of the shop, a question, and finished work from other projects">
+</picture>
+
+### Your conversations stay yours
+
+Every conversation, from every machine, is kept encrypted in a private repository on your own GitHub. Pick any of
+them up again on another machine, months later.
+
+## How it works
+
+```mermaid
+flowchart TD
+  you(["You, on your phone"]) -->|one message| boss["weevboss, your one agent"]
+  boss --> laptop["Your laptop: a Claude session"]
+  boss --> server["Your server: a ChatGPT session"]
+  boss --> other["Any other machine of yours"]
+  laptop --> foryou["For you: results, pages, questions"]
+  server --> foryou
+  other --> foryou
+  foryou --> you
+  boss -.-> vault[("Your GitHub: conversations, encrypted")]
 ```
 
-The installer asks for your first name, your language and a domain (optional, see below), then installs what
-is missing (git, tmux, Node 22…, with sudo after asking), sets up the background service and prints a link and a QR
-code. It takes a few minutes. Run it again any time to update; your settings are kept.
+weevils is a small service that runs on each of your machines. It drives the official coding agents you are already
+signed in to (Claude Code and Codex today), so the work runs on your Claude and ChatGPT subscriptions, with no API
+bill. Your phone reaches it with a private access code.
 
-On a Mac, run it as yourself, never with sudo. What is missing comes from [Homebrew](https://brew.sh), which the
-installer sets up too if needed, and weevils runs while your session is open: see [macOS](docs/install.md#macos).
+## Private by design
 
-How the phone reaches the machine:
+- **Self-hosted.** Your code, files and conversations stay on your machines and your own GitHub. Out of the box your
+  phone reaches them through the weevils relay; your own domain or Tailscale keeps even that path yours.
+- **Your subscriptions.** No API key needed, no per-token bill (voice dictation is the one paid extra, and optional).
+- **You decide how much the agents do alone.** They work on their own by default; one switch in the app makes every
+  agent ask you first.
+- **Signed updates.** An install only moves to code signed by the weevils release key.
+- **Easy to leave.** One command removes everything: `~/weevils/install.sh --uninstall --purge && rm -rf ~/weevils`.
 
-| | |
-|---|---|
-| `--domain weevils.example.com` | **recommended** on a server: HTTPS with an automatic certificate (the domain must point to the machine, ports 80/443 open). Needed for the installed app, notifications and the mic. Linux only. |
-| `--lan` | same Wi-Fi, plain http: fine to try at home, never on a VPS |
-| neither | the app stays on 127.0.0.1: use an SSH tunnel from a computer, or [Tailscale](https://tailscale.com) (`tailscale serve --bg 4179`, then `./install.sh --url https://<machine>.<tailnet>.ts.net`): HTTPS too, and the way in on a Mac |
+What leaves your machine, how the phone link works and how to use your own domain instead: [SECURITY.md](SECURITY.md).
 
-Other options: `--yes` (no questions), `--agent` (for an AI agent: no questions, a machine-readable summary at the
-end), `--url <https://…>` (HTTPS already served by something else, like `tailscale serve`), `--name`, `--lang en|fr`, `--port`, `--secondary <ssh host>` (add a second
-machine), `--no-ask-permissions` (agents act without asking, see Security), `--uninstall` (`--purge` also deletes
-settings and data). Everything the script does:
-[docs/install.md](docs/install.md).
+## Learn more
 
-## First session
+- [Guide](docs/guide.md): your first session, the `wv` command, voice, other agents, settings
+- [Install](docs/install.md): options, macOS, several machines, uninstalling
+- [Changelog](docs/changelog.md): what changed lately
 
-1. Scan the QR code (or open the link) on your phone: you are logged in.
-2. Add it to the home screen (iPhone: Share → Add to Home Screen; Android: Install app).
-3. weevboss greets you at the top and sets you up in about a minute, one tap per step (Claude, your phone, your
-   conversations), then it is done. Ask it anything from there: "what are my projects up to?".
-4. On the machine, start a session in one of your repos (they live in `~/projects` by default, change it with
-   `WEEVILS_PROJECTS`):
-   ```sh
-   cd ~/projects/my-app && wv "fix the failing test"
-   ```
-   `wv` alone opens Claude Code, `wv codex` opens Codex, `wv ls` lists sessions, `wv a` attaches to one.
-5. The session shows up under its project. Tap it to read along and reply.
-6. Or skip the terminal: ask weevboss at the top to start one.
+## Contributing and license
 
-Sessions opened in a plain terminal (without `wv`) are hidden: weevils can't write to them safely.
-
-<img src="docs/screenshot.png" alt="weevils with a few sessions running: projects, a session waiting for an answer, weevboss, the machines">
-
-*Historical demo capture; the current logo is shown above.*
-
-## Voice
-
-- **Dictation** (the mic button): needs an OpenAI API key (`OPENAI_API_KEY`, paid per use) and HTTPS.
-- **Spoken replies** (tap the logo to talk to weevboss): free with [edge-tts](https://github.com/rany2/edge-tts)
-  (`pipx install edge-tts`), or nicer with Cartesia (`CARTESIA_API_KEY`).
-
-With an OpenAI key, quick answers and spoken summaries also use OpenAI; without one they use Claude on your
-subscription.
-
-## Other agents
-
-Other agents (a bot, a web agent, a CI job) can write to weevboss and read its replies with an agent key made in the
-app's settings; ChatGPT and Claude.ai go through the connector. How: [docs/agents.md](docs/agents.md). The older
-e-mail bridge ([docs/email.md](docs/email.md)) is deprecated and off by default.
-
-## Settings
-
-One file outside the repo, `~/.config/weevils/env`, created by the installer from [`.env.example`](.env.example),
-which explains every setting. After a change: `weevils-service restart` (for the port or the domain, run
-`./install.sh` again).
-
-## Security
-
-- **The access code is shell access.** Anyone with it can type into your agents. It lives in
-  `~/.config/weevils/secret`; keep it private.
-- **Agents work on their own by default** (`--dangerously-skip-permissions`): they never wait for you, and can run
-  any command as you. In the app, Your factory > Intelligence > Agents > **Ask me** makes them ask first, on every
-  machine (`WEEVILS_SAFE=1`): Claude Code's and Codex's permission prompts then reach your phone and you answer them
-  there. A session can have its own choice, from its page. Claude Code refuses to skip its prompts as root, so a root
-  install always asks. weevils never accepts Claude Code's safety checks for you; it answers "do you trust this
-  folder?" only inside your project folders.
-- **Use HTTPS** (`--domain`, or Tailscale with `--url`) for anything beyond your home network.
-- **Programs on the machine need its local token**: weevils trusts a request from the machine itself without the
-  code only when it carries `~/.local/share/weevils/local-token` (0600), which the `weevils` command, the updater
-  and a second machine's tunnel send. Any other program that opens `127.0.0.1` is asked to sign in. This guards
-  against what cannot read your files (another account, a sandboxed app, a container); a program running as you can
-  read the token, as it can read the access code. If you put a proxy other than the installer's Caddy in front, it
-  must send `X-Forwarded-For` (nginx: `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`).
-- **Lost a phone?** `rm ~/.config/weevils/secret && weevils-service restart`: a new code is made and every device
-  signed in with the old one is signed out. Log in again with the new code (`cat ~/.config/weevils/secret`).
-- The machine page shows a few facts about the machine (CPU, memory, disk). It only looks up the hosting provider
-  online if you set `WEEVILS_DISCOVER=1`. The quota page reads your Claude Code / Codex login to show your usage.
-
-## More
-
-- [docs/install.md](docs/install.md): installer details, macOS, several machines, tests
-- [CONTRIBUTING.md](CONTRIBUTING.md): development setup, checks, how the code is laid out
-- [docs/changelog.md](docs/changelog.md): what changed
-
-English and French throughout. MIT license, see [LICENSE](LICENSE).
+Bug reports, fixes and translations are welcome: start with [CONTRIBUTING.md](CONTRIBUTING.md). Please report
+security issues privately ([SECURITY.md](SECURITY.md#reporting-a-problem)). English and French throughout.
+MIT license, see [LICENSE](LICENSE).

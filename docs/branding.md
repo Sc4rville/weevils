@@ -13,7 +13,7 @@ The approved isometric weevil is the shared mark. Its original proportions and f
 | PWA / notification | `public/icon-192.png`, opaque, 192×192 |
 | Maskable PWA | `public/icon-512.png`, opaque, 512×512; complete mark inside the 40% radius safe circle |
 | Preview | `/logo-preview.html`, four themes, home/session/recording and installed-icon sizes |
-| Existing screenshots / GIF | `docs/screenshot.png`, `docs/first-run.png`, `docs/first-run.gif` are historical captures, pending genuine recapture; never painted over |
+| README and social preview | `docs/media/`: real app captures on demo data, framed as phone and laptop mockups, light and dark variants; README header logo for dark mode `docs/media/logo-dark.webp` (the cutout, unfiltered). How to remake them: `docs/media/README.md` |
 | OSS | Separate owner integrates the same committed exports into `prepare/open-source-sync`; no OSS deployment here |
 | Marketing sources | the content repository (`compose/lib/brand.js`) uses the exported SVG for stills and clip end cards |
 | Marketing renders | Existing captures, posters, videos and gallery copies require recapture/render from source; see that repository's `BRANDING.md` |

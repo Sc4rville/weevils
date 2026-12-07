@@ -1,5 +1,5 @@
 // Signed-in browsers: one random token each, as a year-long cookie, kept in DATA_DIR/tokens.json together with a mark
-// of the access code they signed in with (an HMAC, never the code). A new code (the README's « lost a phone » steps:
+// of the access code they signed in with (an HMAC, never the code). A new code (docs/guide.md's « lost a phone » steps:
 // a new ~/.config/weevils/secret, then a restart) signs every device out, even when tokens.json is left in place.
 import crypto from 'node:crypto'
 import fs from 'node:fs'

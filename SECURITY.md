@@ -1,8 +1,18 @@
 # Security
 
-weevils lets you watch and drive the Claude Code and Codex sessions of one machine from your phone. That machine's
-agents run as you, with your files. This page says what the install does and doesn't do, what leaves your machine,
-and how to turn each part off or remove it. It is served at https://get.scarville.tech/security.
+weevils is your own AI team, run from your phone: weevboss and the coding agents it starts (Claude Code and Codex
+today) run on your machines, as you, with your files. This page says what the install does and doesn't do, what
+leaves your machine, and how to turn each part off or remove it. It is served at https://get.scarville.tech/security.
+
+**In short**
+
+- weevils runs on your machines: your code, files and conversations stay there and in your own GitHub.
+- Your phone signs in with a private access code. Whoever has it can type into your agents: treat it like a password.
+- Out of the box, the phone reaches your machine through the weevils relay, which passes the traffic for your
+  address only. Your own domain or Tailscale avoids it.
+- Agents work on their own by default; one switch in the app makes every agent ask you first.
+- An install only updates to code signed by the weevils release key.
+- One command removes it all ([Remove it](#remove-it)). Found a problem? [Report it privately](#reporting-a-problem).
 
 ## The recommended setup: a server of its own
 
@@ -33,7 +43,7 @@ On your own computer, weevils works the same way, but its agents can reach every
   code waits 800 ms, and after 10 wrong codes from one address, or 50 in all, in 15 minutes, no code is even tried
   until it calms down, the right one still gets in: `server/login-limit.ts`). The code is never typed: the phone
   scans or taps its login link, and the installer never writes the code to its log, only to a file of yours; a browser that logged in
-  keeps a device cookie for a year (log out, or the "lost a phone" steps in the README, to revoke it). Requests
+  keeps a device cookie for a year (log out, or the "lost a phone" steps in [docs/guide.md](docs/guide.md#security-habits), to revoke it). Requests
   through the relay are never taken for the machine itself (they carry `X-Forwarded-For`). `weevils address
   release` gives the name back (it stops answering at once). `--no-link` (after the setup id, or to `install.sh`), or
   `WEEVILS_LINK=off`, installs without it: weevils stays on this machine until you set up a private way in

@@ -2,7 +2,7 @@
 
 <!-- Rewritten (never appended) when where the project stands changes, by the agent that landed the work. 50 lines at most. The italic line says when, by whom and at which commit. -->
 
-_Updated 2026-12-07 by claude (session 42d984bb) · commit 745a60d7_
+_Updated 2026-12-07 by claude (session f3d15855) · commit fcf70cea_
 
 **Health:** on track, with a backlog: about thirty onboarding requests wait for a check on a fresh install before
 they can be closed.

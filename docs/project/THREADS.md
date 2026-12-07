@@ -9,9 +9,9 @@
 - **Updated:** 2026-12-07
 
 ## T-2 · Safe versioning: approved updates, rollback, one version scheme
-- **Waits on:** agent · since 2026-12-07
-- **Next:** a design for updates the person approves (no silent update), a one-tap rollback to a known good version, and one scheme for releases, updates and rollbacks; then answer whether people keep their own config.
-- **Requests:** r1043 r1044 r1045 r1046 r1047
+- **Waits on:** owner · since 2026-12-07
+- **Next:** built and on `next` (LOG 2026-12-07, D-16); the owner says when to ship 1.1 (`npm run ship`), which takes it to every install. After 1.1, the setup server serves /next from its own code: remove the interim Caddy routes for /next.txt and /next/.
+- **Requests:** r1043 r1044 r1045 r1046 r1047 r1068 r1074 r1075 r1081
 - **Updated:** 2026-12-07
 
 ## T-3 · The new-user path, checked on a fresh install

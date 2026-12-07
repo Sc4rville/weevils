@@ -4,6 +4,9 @@
 
 ## 2026-12
 
+- 2026-12-07 · Work lands on `next` (the author's installs and the preview follow it); `main` moves only when the author ships a version with `npm run ship` (changelog, tag, GitHub builds and signs), which every other install takes quietly with a health check and rollback; 1.0 tagged as the base; the 48 h auto-promotion is dropped · r1044 r1045 r1046 r1047 r1068 r1074 r1075 · c7f73b11
+- 2026-12-07 · After an update, the person's own changes come back by their own agent (rebased, health-checked; on failure set aside on a named branch with a « Reapply my changes » button, never blocking the update) · r1081 · 36ce35d4
+- 2026-12-07 · The author's install shows two columns at the top of the side bar (weevils: what waits on next and the released version; then their own, under their name and photo); every other install one, their own · r1072 r1073 · b0e86128
 - 2026-12-07 · Stale backlog sweep: 143 requests checked against commits, pages and transcripts; 119 closed, 9 reopened with notes, 15 drop candidates listed for the owner · r1069
 - 2026-12-07 · 143 stale requests checked on evidence: 119 closed, 9 still open (onboarding ones wait on T-3), 15 drop candidates left for the owner; table on the private page stale-backlog-cleanup (closes T-8) · r1069
 - 2026-12-07 · what you write is a compact soft bubble on the right, read normally, and replies are plain text across the column, in every thread and theme (replaces the right-aligned lines of r1056) · r1057 · 3858ab7

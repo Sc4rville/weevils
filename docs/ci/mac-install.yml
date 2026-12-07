@@ -1,0 +1,49 @@
+# A new user's first install on a clean Mac, on GitHub's macOS runners (free: the repository is public).
+# test/macos/fresh-install.sh runs the public line (curl … | sh) with no Node.js on the PATH, then checks the service,
+# its logs, every file access under the protected folders (Endpoint Security), consent before any copy, and takes a
+# screenshot of the onboarding's first screen. What it cannot prove: docs/ci/mac-install.md.
+name: mac-install
+on:
+  push:
+    branches: [next, 'ci/mac-**']
+  workflow_dispatch:
+    inputs:
+      source:
+        description: "commit: this branch's code through a local setup service; release: the released code from the public address"
+        default: commit
+        type: choice
+        options: [commit, release]
+      minutes:
+        description: minutes weevils runs on its own, watched, after the install
+        default: '5'
+      link:
+        description: claim a phone address on the official relay, as the line does without --no-link
+        default: false
+        type: boolean
+concurrency:
+  group: mac-install-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  install:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: the public line on a clean Mac
+        env:
+          WVCI_OUT: ${{ runner.temp }}/mac-install
+          WVCI_SOURCE: ${{ github.event.inputs.source || 'commit' }}
+          WVCI_MINUTES: ${{ github.event.inputs.minutes || '5' }}
+          WVCI_LINK: ${{ github.event.inputs.link == 'true' && '1' || '0' }}
+        run: /bin/bash test/macos/fresh-install.sh
+      - name: the evidence (screenshot, logs, file accesses)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mac-install-${{ matrix.os }}
+          path: ${{ runner.temp }}/mac-install
+          if-no-files-found: ignore

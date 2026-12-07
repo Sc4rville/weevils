@@ -1,0 +1,238 @@
+#!/bin/bash
+# A new user's first install on a clean Mac, the way they do it: the public line pasted in Terminal
+# (`curl -fsSL https://tryweevils.scarville.tech | sh`), with no Node.js on the PATH. Made for GitHub's macOS
+# runners (.github/workflows/mac-install.yml): it installs into the real HOME of whoever runs it.
+#
+#   /bin/bash test/macos/fresh-install.sh
+#   WVCI_OUT=<dir>       where the evidence goes (default $RUNNER_TEMP/mac-install): screenshot, logs, file report
+#   WVCI_MINUTES=<n>     how long weevils runs on its own after the install, watched (default 5: its first scans)
+#   WVCI_LINK=1          the line as is, which claims a phone address on the official relay; default: --no-link, so
+#                        the CI leaves no address behind (the onboarding is the same, minus the phone's address)
+#   WVCI_SOURCE=release  the released code from https://tryweevils.scarville.tech itself; default: this checkout's
+#                        HEAD, served by a local copy of the setup service (test/macos/get-service.mjs), same script
+#
+# What it checks, each a PASS or FAIL line, all of them in $WVCI_OUT/summary.md:
+#   the install completes · the service answers on its port · weevils-service status and logs are clean · weevils runs
+#   on its own Node.js · nothing opens or lists Music, Downloads, Desktop, Documents, Pictures, Movies or the private
+#   parts of ~/Library (Endpoint Security trace of every file access, test/macos/file-watch.mjs) · no permission request
+#   from weevils (tccd's log, test/macos/tcc-watch.mjs) · no conversation copied before consent · the onboarding's first
+#   screen loads (headless Chrome screenshot).
+# What it cannot prove: see the end of docs/ci/mac-install.md.
+set -uo pipefail
+cd "$(dirname "$0")/../.." || exit 1
+
+out=${WVCI_OUT:-${RUNNER_TEMP:-/tmp}/mac-install}
+minutes=${WVCI_MINUTES:-5}
+mkdir -p "$out"
+work=$(mktemp -d "${TMPDIR:-/tmp}/wvci.XXXXXX")
+fails=0 passes=0 failed='' results=''
+user=$(id -un) uid=$(id -u)
+log=$HOME/weevils-install.log
+svc=$HOME/.local/bin/weevils-service
+tmp=$work/out
+
+say() { printf '\n== %s ==\n' "$*"; }
+record() { results="$results
+| $1 | $2 |"; }
+check() { # check "description" command…
+  local d=$1; shift
+  if "$@" >"$tmp" 2>&1; then passes=$((passes + 1)); printf '  ok   %s\n' "$d"; record PASS "$d"
+  else fails=$((fails + 1)); failed="$failed
+  - $d"; printf '  FAIL %s\n' "$d"; sed 's/^/       /' "$tmp" | tail -25; record '**FAIL**' "$d"; fi
+}
+note() { printf '  ·    %s\n' "$*"; }
+secret=''
+# The access code and the login link never reach the job's log nor its artifacts.
+mask() { if [ -n "$secret" ]; then sed -e "s/$secret/***/g" -e 's/#k=[A-Za-z0-9_-]*/#k=***/g'; else sed -e 's/#k=[A-Za-z0-9_-]*/#k=***/g'; fi; }
+sum() { sed -n '/^--- weevils summary ---$/,/^--- end ---$/p' "$log" 2>/dev/null | sed -n "s/^$1=//p" | tail -1; }
+up() { curl -sf -m 3 "http://127.0.0.1:$port/api/me" >/dev/null; }
+wait_up() { local n=0; while ! up && [ "$n" -lt "${1:-120}" ]; do sleep 0.5; n=$((n + 1)); done; up; }
+
+say "the machine"
+sw_vers 2>&1 | sed 's/^/  /'
+note "arch $(uname -m), /bin/bash $BASH_VERSION, user $user ($uid)"
+note "brew: $(command -v brew || echo none)"
+note "a session on the screen (gui/$uid): $(launchctl print "gui/$uid" >/dev/null 2>&1 && echo yes || echo no)"
+note "sudo without a password: $(sudo -n true 2>/dev/null && echo yes || echo no)"
+note "SIP: $(csrutil status 2>&1 | head -1)"
+
+say "no Node.js on the PATH"
+# The runner comes with Node.js; a new Mac has none. Every node, npm and npx found is renamed away. This harness keeps
+# one for its own tools (the local setup service, the trace's reader), called by its full path only.
+test_node=''
+for n in $(which -a node 2>/dev/null); do
+  r=$(/usr/bin/python3 -c 'import os,sys;print(os.path.realpath(sys.argv[1]))' "$n" 2>/dev/null || echo "$n")
+  [ -n "$test_node" ] || test_node=$r
+done
+for t in node npm npx corepack; do
+  for f in $(which -a "$t" 2>/dev/null); do sudo -n mv "$f" "$f.wvci-hidden" 2>/dev/null || mv "$f" "$f.wvci-hidden" 2>/dev/null || note "could not hide $f"; done
+done
+# The real file behind the first node (Homebrew's Cellar, the tool cache) stays where it is, off the PATH; when it
+# was itself on the PATH, it now has the suffix.
+[ -z "$test_node" ] || [ -x "$test_node" ] || test_node=$test_node.wvci-hidden
+note "harness node: ${test_node:-none} ($("$test_node" -v 2>/dev/null))"
+# A fresh Terminal's PATH (/etc/paths), plus a stand-in `open` first: the installer opens the app in the browser at
+# the end, and the first screen is for the check to load, not for Safari to take on the runner's screen.
+mkdir -p "$work/bin"
+printf '#!/bin/sh\nprintf "%%s\\n" "$*" >>"%s/opened.txt"\n' "$work" >"$work/bin/open"
+chmod 755 "$work/bin/open"
+line_path="$work/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+check "no node, npm or npx on the PATH the line runs with" sh -c "! env -i PATH='$line_path' /bin/sh -c 'command -v node || command -v npm || command -v npx'"
+[ -x "$test_node" ] || { echo "no Node.js for the harness itself: stop"; exit 2; }
+
+say "a lived-in home"
+# What a person's Mac holds: music and photos libraries, documents, a desktop, downloads, Apple's caches, other apps'
+# data, and Claude Code conversations opened in the home folder (Terminal opens there) and in a project in Documents.
+marker=WVCI-MARKER-$(date +%s)-$RANDOM
+mkdir -p "$HOME/Music/Music/Media.localized/Music" "$HOME/Pictures/Photos Library.photoslibrary/originals" "$HOME/Documents/shop" "$HOME/Desktop" "$HOME/Downloads" "$HOME/Movies"
+echo x >"$HOME/Music/Music/Media.localized/Music/song.m4a"; echo x >"$HOME/Pictures/Photos Library.photoslibrary/originals/a.heic"
+echo x >"$HOME/Desktop/todo.txt"; echo x >"$HOME/Downloads/bank.pdf"; echo x >"$HOME/Movies/clip.mov"; echo x >"$HOME/Documents/shop/README.md"
+git -C "$HOME/Documents/shop" init -q 2>/dev/null || true
+mkdir -p "$HOME/Library/Caches/com.apple.Music" 2>/dev/null && echo x >"$HOME/Library/Caches/com.apple.Music/bait" 2>/dev/null || true
+home_slug=$(printf '%s' "$HOME" | sed 's/[^A-Za-z0-9]/-/g'); docs_slug=$(printf '%s' "$HOME/Documents/shop" | sed 's/[^A-Za-z0-9]/-/g')
+mkdir -p "$HOME/.claude/projects/$home_slug" "$HOME/.claude/projects/$docs_slug"
+now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+conv() { # conv <dir> <id> <cwd> <ask>
+  { printf '{"type":"user","sessionId":"%s","cwd":"%s","timestamp":"%s","uuid":"%s-u","message":{"role":"user","content":"%s"}}\n' "$2" "$3" "$now" "$2" "$4"
+    printf '{"type":"assistant","sessionId":"%s","cwd":"%s","timestamp":"%s","uuid":"%s-a","message":{"role":"assistant","content":[{"type":"text","text":"Done. %s"}]}}\n' "$2" "$3" "$now" "$2" "$marker"
+  } >"$1/$2.jsonl"
+}
+conv "$HOME/.claude/projects/$home_slug" 0b5e8c1e-0000-4000-8000-00000000c0de "$HOME" "hello"
+conv "$HOME/.claude/projects/$docs_slug" 0b5e8c1e-0000-4000-8000-00000000d0c5 "$HOME/Documents/shop" "fix the shop"
+note "bait in Music, Pictures, Documents, Desktop, Downloads, Movies, Library/Caches/com.apple.Music; 2 conversations"
+
+say "every file access and permission request watched from now on"
+# Endpoint Security: every open, listing, stat and lookup on the Mac, absolute paths and processes; only the lines
+# under the watched places are kept (eslogger writes / as \/ in its JSON, both are matched).
+watched="Users(\\\\/|/)$user(\\\\/|/)(Music|Downloads|Desktop|Documents|Pictures|Movies|Library)"
+files=$work/files.ndjson
+(sudo -n eslogger open readdir stat access getattrlist lookup 2>"$out/eslogger.err" | grep --line-buffered -E "$watched" >"$files") &
+
+sudo -n log stream --style ndjson --level debug --predicate 'subsystem == "com.apple.TCC"' >"$work/tcc.ndjson" 2>/dev/null &
+tcc_pid=$!
+sleep 4
+# A canary read proves the watch sees what it should; its own line is left out of the verdict.
+cat "$HOME/Pictures/Photos Library.photoslibrary/originals/a.heic" >/dev/null
+canary=0
+for _ in 1 2 3 4 5 6 7 8 9 10; do grep -q 'a\.heic' "$files" 2>/dev/null && { canary=1; break; }; sleep 1; done
+check "the file watch sees a read in Pictures (eslogger)" [ "$canary" = 1 ]
+[ "$canary" = 1 ] || sed 's/^/       /' "$out/eslogger.err" | tail -5
+check "the permission watch runs (log stream)" kill -0 "$tcc_pid"
+
+say "the public line"
+if [ "${WVCI_SOURCE:-}" = release ]; then
+  base=https://tryweevils.scarville.tech
+else
+  "$test_node" test/macos/get-service.mjs "$work/get" >"$work/get.out" 2>"$out/get-service.err" &
+  get_pid=$!
+  base=''
+  for _ in $(seq 1 120); do base=$(head -1 "$work/get.out" 2>/dev/null); case $base in http*) break ;; esac; sleep 0.5; done
+  check "the local setup service serves this commit ($(git rev-parse --short HEAD))" sh -c "case '$base' in http*) curl -fsSL -A curl/8 '$base' | head -1 | grep -q '^#!/bin/sh' ;; *) exit 1 ;; esac"
+fi
+opts=''
+[ "${WVCI_LINK:-0}" = 1 ] || opts=' -s -- --no-link'
+note "curl -fsSL $base | sh$opts   (in a clean environment: a fresh Terminal's PATH, no CI variables)"
+start=$(date +%s)
+env -i HOME="$HOME" USER="$user" LOGNAME="$user" SHELL=/bin/zsh TMPDIR="${TMPDIR:-/tmp}" LANG=en_US.UTF-8 TERM=xterm-256color PATH="$line_path" \
+  /bin/sh -c "curl -fsSL '$base' | sh$opts" >"$work/line.log" 2>&1
+rc=$?
+took=$(($(date +%s) - start))
+secret=$(cat "$HOME/.config/weevils/secret" 2>/dev/null || true)
+mask <"$work/line.log" >"$out/line.log"; mask <"$log" >"$out/weevils-install.log" 2>/dev/null || true
+note "exit code $rc, $took s"
+tail -30 "$out/line.log" | sed 's/^/  | /'
+check "the line ends well (exit code 0)" [ "$rc" = 0 ]
+check "the installer's summary says status=ok on macOS" sh -c "[ '$(sum status)' = ok ] && [ '$(sum os)' = macos ]"
+port=$(sum port); port=${port:-4179}
+note "summary: mode=$(sum mode) service=$(sum service) ready=$(sum ready) claude_installed=$(sum claude_installed) projects=$(sum projects) port=$port"
+check "no GNU-only tool missed (no 'command not found' or 'illegal option')" sh -c "! grep -nEi 'command not found|illegal option|invalid option|unrecognized option' '$out/line.log' '$out/weevils-install.log'"
+check "the installer opened the app in this computer's browser" grep -q "http://127.0.0.1:$port" "$work/opened.txt"
+
+say "the background service"
+check "weevilsd answers on 127.0.0.1:$port within a minute" wait_up 120
+"$svc" status >"$out/service-status.txt" 2>&1; src=$?
+sed 's/^/  | /' "$out/service-status.txt"
+check "weevils-service status: running, nothing else said" sh -c "[ $src = 0 ] && grep -q 'weevilsd: running' '$out/service-status.txt' && ! grep -qiE 'error|fail|not running|stopped|crash' '$out/service-status.txt'"
+note "weevils-service mode: $("$svc" mode 2>&1)"
+srv=$(pgrep -f 'server/index.ts' | head -1)
+srv_cmd=$(ps -o command= -p "${srv:-0}" 2>/dev/null)
+note "server: ${srv_cmd:-not found}"
+check "weevils runs on its own Node.js, not one from the PATH" sh -c "printf '%s' '$srv_cmd' | grep -q '/.local/share/weevils/node/'"
+
+say "the onboarding's first screen"
+link=$(cat "$(sum link_file)" 2>/dev/null || true)
+chrome="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+shot() { # shot <args…>: headless Chrome, a phone's screen, killed after 60 s whatever happens
+  "$chrome" --headless=new --disable-gpu --no-first-run --no-default-browser-check --disable-extensions --user-data-dir="$work/chrome" \
+    --hide-scrollbars --window-size=402,874 --force-device-scale-factor=2 --virtual-time-budget=20000 "$@" >"$work/chrome.out" 2>"$work/chrome.err" &
+  local p=$! n=0
+  while kill -0 "$p" 2>/dev/null && [ "$n" -lt 120 ]; do sleep 0.5; n=$((n + 1)); done
+  kill "$p" 2>/dev/null || true
+}
+if [ -x "$chrome" ] && [ -n "$link" ]; then
+  # The login link, the way the phone opens it (a headless browser is never signed in without it, on purpose).
+  shot --screenshot="$out/onboarding.png" "$link"
+  shot --dump-dom "$link"
+  mask <"$work/chrome.out" >"$out/onboarding.html"
+  sed -e 's/<script[^>]*>.*<\/script>//g' -e 's/<style[^>]*>.*<\/style>//g' -e 's/<[^>]*>/ /g' "$out/onboarding.html" | tr -s ' \n' ' ' | mask >"$out/onboarding.txt"
+  note "screen text: $(cut -c1-400 "$out/onboarding.txt")"
+fi
+check "a screenshot of the first screen was taken" sh -c "[ -s '$out/onboarding.png' ] && [ \$(stat -f %z '$out/onboarding.png') -gt 20000 ]"
+check "the first screen is the onboarding, signed in (not the login, not an error)" sh -c "[ \$(wc -c <'$out/onboarding.txt') -gt 40 ] && ! grep -qiE 'access code|wrong code|something went wrong|cannot GET|error' '$out/onboarding.txt'"
+
+say "weevils left on its own for $minutes min (its first scans and imports)"
+sleep $((minutes * 60))
+
+say "nothing copied before consent"
+data=$HOME/.local/share/weevils
+check "no consent recorded (nobody answered the onboarding)" [ ! -e "$data/weevbook-consent.json" ]
+check "the conversations are not in the weevbook nor in a vault" sh -c "! grep -rlsF '$marker' '$data/weevbook' '$data/vault.git' '$data/weevbook-sessions.jsonl' 2>/dev/null | grep -q ."
+check "no vault set up" sh -c "[ ! -e '$HOME/.config/weevils/vault.key' ] && [ ! -e '$data/vault.git' ]"
+copies=$(grep -rlsF "$marker" "$data" "$HOME/.config/weevils" "$HOME/weevils" 2>/dev/null | sed "s|$HOME|~|" || true)
+note "where the conversations' text appears outside ~/.claude: ${copies:-nowhere}"
+
+say "the service's logs, after the first minutes"
+"$svc" status >"$work/status2.txt" 2>&1
+check "weevilsd still running" grep -q 'weevilsd: running' "$work/status2.txt"
+("$svc" logs >"$work/svc-logs.txt" 2>&1 &
+ p=$!; sleep 3; kill "$p" 2>/dev/null; pkill -P "$p" 2>/dev/null) || true
+mask <"$work/svc-logs.txt" >"$out/service-logs.txt"
+mask <"$data/weevilsd.log" >"$out/weevilsd.log" 2>/dev/null || true
+note "weevils-service logs: $(wc -l <"$out/service-logs.txt" | tr -d ' ') lines"
+grep -nEi 'error|exception|EACCES|EPERM|operation not permitted|uncaught|unhandled|TypeError|ReferenceError|fatal' "$out/weevilsd.log" | head -30 >"$work/log-errors.txt" || true
+sed 's/^/  | /' "$work/log-errors.txt"
+check "weevils-service logs are clean (no error, exception or refused access)" sh -c "[ -s '$out/service-logs.txt' ] && [ ! -s '$work/log-errors.txt' ]"
+
+say "the verdict on file access"
+kill "$tcc_pid" 2>/dev/null || true
+sudo -n pkill -x eslogger 2>/dev/null || true
+sleep 1
+grep -v 'a\.heic' "$files" >"$work/files-weevils.ndjson" 2>/dev/null || true
+cp "$work/tcc.ndjson" "$out/tcc.ndjson" 2>/dev/null || true
+note "eslogger: $(wc -l <"$files" | tr -d ' ') events kept; $(grep -ci 'drop' "$out/eslogger.err" 2>/dev/null || echo 0) drop notices"
+"$test_node" test/macos/file-watch.mjs "$work/files-weevils.ndjson" "$HOME" "$out/file-access.json" >"$out/file-access.txt" 2>&1
+fw=$?
+sed 's/^/  | /' "$out/file-access.txt" | head -70
+check "no read of Music, Downloads, Desktop, Documents, Pictures, Movies or private ~/Library (Endpoint Security trace)" [ "$fw" = 0 ]
+"$test_node" test/macos/tcc-watch.mjs "$work/tcc.ndjson" >"$out/tcc.txt" 2>&1
+tw=$?
+tail -15 "$out/tcc.txt" | sed 's/^/  | /'
+check "no permission request from weevils in tccd's log" [ "$tw" = 0 ]
+
+[ -z "${get_pid:-}" ] || kill "$get_pid" 2>/dev/null || true
+{
+  echo "## weevils on a clean Mac: $(sw_vers -productVersion) $(uname -m)"
+  echo
+  echo "The public line (\`curl -fsSL … | sh$opts\`), $( [ "${WVCI_SOURCE:-}" = release ] && echo 'released code' || echo "commit $(git rev-parse --short HEAD)"), installed in ${took}s; then ${minutes} min on its own."
+  echo
+  echo '| result | check |'
+  echo '|---|---|'
+  printf '%s\n' "$results" | sed '/^$/d'
+  echo
+  echo "Not provable here: real permission popups (TCC is bypassed on runners: SIP off, broad grants), Gatekeeper and quarantine of a file downloaded by a browser, Homebrew missing (runners have it), the sudo password prompt, a person's own login to Claude."
+} >"$out/summary.md"
+[ -z "${GITHUB_STEP_SUMMARY:-}" ] || cat "$out/summary.md" >>"$GITHUB_STEP_SUMMARY"
+rm -rf "$work"
+
+echo
+if [ "$fails" = 0 ]; then echo "PASS ($passes checks)"; else echo "FAIL ($fails of $((passes + fails)) checks)$failed"; exit 1; fi

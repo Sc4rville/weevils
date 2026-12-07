@@ -193,7 +193,10 @@ update_broken() {
   fi
 }
 # Nothing newer out: the step proves only that the run ends calmly, and says why nothing moved.
-not_proved() { printf 'note: nothing newer out on %s, a move is not proved here (%s); ' "$(source_desc)" "$(tr '\n' ' ' <"$LC_TMP/$1.said" | cut -c1-120)"; }
+not_proved() {
+  local w; w=$(tr '\n' ' ' <"$LC_TMP/$1.said" | cut -c1-120)
+  printf 'note: nothing newer out on %s, a move is not proved here (%s); ' "$(source_desc)" "${w:-the updater had nothing to say}"
+}
 
 # ---------------------------------------------------------------- the steps
 s_preflight() {

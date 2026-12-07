@@ -4,6 +4,7 @@
 
 ## 2026-12
 
+- 2026-12-07 · A new user's Mac install is checked on GitHub's free macOS runners (.github/workflows/mac-install.yml, test/macos/fresh-install.sh): the public line with no Node.js on the PATH, service and logs, an Endpoint Security trace of every file access (no read of Music, Downloads, Desktop, Documents, Pictur · r1077 · 11d2046
 - 2026-12-07 · Install lifecycle scenarios (update, modified install, uninstall, reinstall; Linux public line in containers) in test/lifecycle; weevilsd's systemd unit never gives up restarting; OpenSSH brought at install so updates can be checked; package-manager harness follows the installer's wording · r1095 · f55a4d4
 - 2026-12-07 · Scrolling back has no end: weevboss's thread, sessions and For you bring their older part page by page as the top (For you: the end) comes near, with no button and no jump; what the models read is unchanged. Needs a weevilsd restart for the server side. · r1101 r1102 · 91caf7b
 - 2026-12-07 · Phone notifications mask secrets in their title and body, like the threads; the access-code link is untouched (weevsav push-secrets-clear) · 9f8ccec

@@ -16,8 +16,8 @@
 
 ## T-3 · The new-user path, checked on a fresh install
 - **Waits on:** agent · since 2026-12-05
-- **Next:** most of it landed on 2026-12-04/05 (onboarding once, the person connects their own AI); run a blank install end to end, then close each request it proves or say what still fails.
-- **Requests:** r960 r961 r967 r989 r994 r995 r996 r997 r998 r999 r1000 r1005
+- **Next:** On a clean Apple Silicon Mac (GitHub runner, 2026-12-07) the blank install is proven end to end up to Connect Claude: install, service, no protected-folder read, nothing copied or no AI used before consent, first screen, access-code page (mac-install workflow, every push to next). Left: an Intel Mac (tmux compiled from source, 32+ min, T-9 decision), the steps after Connect (a real sign-in), real 
+- **Requests:** r960 r961 r967 r989 r994 r995 r996 r997 r998 r999 r1000 r1005 r1077
 - **Updated:** 2026-12-07
 
 ## T-4 · Calmer screens

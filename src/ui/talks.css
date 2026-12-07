@@ -19,6 +19,9 @@
   display: flex; align-items: baseline; gap: 0; min-width: 0;
   font-size: 0.9375rem; font-weight: 650; line-height: 1.3;
 }
+/* Sentence case at normal tracking everywhere in a talk, whatever the theme dresses elsewhere: never small spaced
+   capitals (test/talks-type.test.ts). */
+:is(.tk-card, .tk-room) :is(p, span, b, h2, li, button, blockquote, footer) { text-transform: none; font-variant-caps: normal; }
 .tk-kicker b { font-weight: 850; }
 .tk-kicker span { opacity: 0.72; white-space: pre; overflow: hidden; text-overflow: ellipsis; }
 
@@ -33,9 +36,14 @@
 }
 .tk-foot {
   margin-top: 22px !important; display: inline-flex; align-items: center; gap: 8px; align-self: flex-start;
-  font-size: 0.9375rem; font-weight: 850; letter-spacing: 0.01em;
+  font-size: 0.9375rem; font-weight: 850;
 }
 .tk-foot svg { width: 16px; height: 16px; }
+.tk-handled {
+  margin-top: 14px !important; display: flex; align-items: flex-start; gap: 8px; max-width: 36em;
+  font-size: 1rem; font-weight: 750; line-height: 1.35;
+}
+.tk-handled svg { flex: none; width: 18px; height: 18px; margin-top: 2px; }
 .tk-media { display: block; width: 100%; margin-top: 18px; aspect-ratio: 16 / 9; object-fit: cover; }
 
 /* A briefing: the front page. A heavy rule, the masthead, then the headline; figures in columns under it. */
@@ -69,7 +77,7 @@
 .tk-k-plain .tk-in { padding-top: 30px; padding-bottom: 26px; min-height: min(62vw, 340px); }
 .tk-k-plain .tk-head { font-size: clamp(3rem, 13vw, 5.5rem); line-height: 0.94; letter-spacing: -0.05em; margin-top: auto !important; padding-top: 28px; }
 
-/* I disagree: the stance first, then the point. */
+/* A pushback: what the team pushes back on (« You said the Mac install is ready. »), then its point. */
 .tk-eyebrow { margin-top: 14px !important; font-size: clamp(1.25rem, 4.4vw, 1.5rem); font-weight: 900; letter-spacing: -0.02em; }
 .tk-k-pushback .tk-head { margin-top: 4px !important; }
 
@@ -143,6 +151,8 @@
 .tk-room-topic {
   font-size: 1rem; font-weight: 850; line-height: 1.25; letter-spacing: -0.01em; opacity: 0.72; text-wrap: balance;
 }
+.tk-room-against { margin: 0 0 4px !important; font-size: 1rem; font-weight: 850; line-height: 1.25; }
+.tk-room .tk-handled { margin-top: 10px !important; font-size: 0.9375rem; }
 .tk-room .tk-draw { margin-top: 18px; }
 
 .tk-run { margin-top: 28px; }

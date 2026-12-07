@@ -9,7 +9,7 @@ import type { Session, Snapshot } from '../shared/api.ts'
 import { TALK_FADE_MS, TALK_GAP_MS } from '../shared/talks.ts'
 import { ForYou, arrange } from './foryou.ts'
 import { setLang } from './i18n.ts'
-import { SETTLE_SCHEMA, Talks, groundedIn, parseExtract, parseReply, spokenLine, talksRoutes } from './talks.ts'
+import { CHECK_MS, HANDLED_FADE_MS, HANDLED_SCHEMA, SETTLE_SCHEMA, Talks, steady, groundedIn, parseExtract, parseReply, spokenLine, talksRoutes } from './talks.ts'
 import { docsDigest, talkContext } from './talks-context.ts'
 import { purposeWinning, gatherFacts, docsExcerpt } from './talks-facts.ts'
 import {
@@ -533,7 +533,7 @@ describe('the room behaves like a partner, not an interviewer', () => {
     let answer = { line: 'Hey Sam, billing is fixed, so the bench can run again. Shall I start it?', action: 'Run the Mac CI on main now', go: false, exit: 'none', session: '' }
     const t = make({
       model: async (p) => (prompts.push(p), JSON.stringify(answer)),
-      context: () => ({ text: '## What weevboss knows on this\n- (fact) The GitHub billing was fixed on 6 December', sessions: [] }),
+      context: () => ({ text: '## What weevboss knows on this\n- (fact) The GitHub billing was fixed on 6 December', sessions: [], live: false }),
       act: async (said, brief) => void sent.push({ said, brief }),
     })
     const f = t.post({ headline: 'Every Mac fix is untested on a real Mac', kind: 'pushback', facts: ['Mac CI is frozen by billing'] })
@@ -558,7 +558,7 @@ describe('the room behaves like a partner, not an interviewer', () => {
     const t = make({
       act: async (said) => void sent.push(said),
       model: async () => JSON.stringify({ line: 'The session on the Mac work is already on it.', action: '', go: false, exit: 'session', session: 'abc123' }),
-      context: () => ({ text: '- abc123def: Mac install — working', sessions: [{ id: 'abc123def', name: 'Mac install' }] }),
+      context: () => ({ text: '- abc123def: Mac install — working', sessions: [{ id: 'abc123def', name: 'Mac install' }], live: true }),
     })
     const p = t.post({ headline: '175 open requests', kind: 'pushback', options: ['Review the stale ones together', 'Archive everything old'], facts: ['175 open'] })
     const v = await t.say(p.id, { text: '', option: 'o2' })
@@ -574,7 +574,7 @@ describe('the room behaves like a partner, not an interviewer', () => {
   })
 
   it('never invents a session, and offers weevboss when the talk goes round without an action', async () => {
-    const t = make({ model: async () => JSON.stringify({ line: 'Hmm.', action: '', go: false, exit: 'session', session: 'zzz999' }), context: () => ({ text: '', sessions: [] }) })
+    const t = make({ model: async () => JSON.stringify({ line: 'Hmm.', action: '', go: false, exit: 'session', session: 'zzz999' }), context: () => ({ text: '', sessions: [], live: false }) })
     const f = t.post({ headline: 'Something vague', kind: 'fork' })
     await t.say(f.id, { text: 'one' })
     await t.say(f.id, { text: 'two' })
@@ -583,7 +583,7 @@ describe('the room behaves like a partner, not an interviewer', () => {
 
   it('the context is short, from live state, cached a few minutes', async () => {
     let built = 0
-    const t = make({ model: async () => '{"line":"Ok.","action":"","go":false,"exit":"none","session":""}', context: () => (built++, { text: 'ctx', sessions: [] }) })
+    const t = make({ model: async () => '{"line":"Ok.","action":"","go":false,"exit":"none","session":""}', context: () => (built++, { text: 'ctx', sessions: [], live: false }) })
     const f = t.post({ headline: 'A fork', kind: 'fork' })
     await t.say(f.id, { text: 'a' })
     await t.say(f.id, { text: 'b' })
@@ -600,6 +600,14 @@ describe('the room behaves like a partner, not an interviewer', () => {
     expect(c.text).toContain('Billing fixed')
     expect(c.text).toContain('r1 [open, moved 1 h ago] Test on a real Mac')
     expect(c.text).toContain('s1: Mac install — working')
+    expect(c.live).toBe(true)
+    expect(talkContext({ topic: 'x', now: T0, docs: 'd', sessions: [{ id: 's2', name: 'Old', state: 'idle', lastAt: T0 - 86_400_000 }] }).live).toBe(false)
+    expect(talkContext({ topic: 'x', now: T0, docs: '', sessions: [{ id: 's3', name: 'Mac CI', state: 'working', lastAt: T0, since: T0 - 27 * 60_000 }] }).text).toContain('s3: Mac CI — working for 27 min')
+    // A busy project: the session already on the topic is in the digest, even behind a dozen more recent ones.
+    const busy = Array.from({ length: 12 }, (_, k) => ({ id: `b${k}`, name: `Other work ${k}`, state: 'working', lastAt: T0 - k * 1000 }))
+    const onIt = talkContext({ topic: 'Every Mac fix we shipped is still untested on a real Mac', now: T0, docs: '', sessions: [...busy, { id: 'mac1', name: 'Mac install testing on CI', state: 'working', lastAt: T0 - 600_000, last: 'fixes Intel startup' }] })
+    expect(onIt.sessions[0]).toEqual({ id: 'mac1', name: 'Mac install testing on CI' })
+    expect(onIt.text).toContain('mac1: Mac install testing on CI — working, 10 min ago · fixes Intel startup')
     expect(c.text.length).toBeLessThan(5300)
     expect(c.sessions).toEqual([{ id: 's1', name: 'Mac install' }])
     const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'docs-'))
@@ -610,5 +618,83 @@ describe('the room behaves like a partner, not an interviewer', () => {
     expect(d).toContain('Shipping.')
     expect(d).toContain('D-9 newest')
     expect(d.length).toBeLessThan(1900)
+  })
+
+  it('a pushback names what it pushes back on, or states no stance', () => {
+    const t = make({})
+    const a = t.post({ headline: 'Not proven yet', kind: 'pushback', against: '  You said the Mac install is **ready**.  ', facts: ['f'] })
+    expect(t.card(a).against).toBe('You said the Mac install is ready.')
+    now += 1
+    const b = t.post({ headline: 'Something else entirely', kind: 'fork', against: 'Ignored on a fork', facts: ['f'] })
+    expect(t.card(b).against).toBeUndefined()
+  })
+})
+
+describe('fresh: a talk is re-read against live state before it shows', () => {
+  let now = T0
+  let dir = ''
+  beforeEach(() => { now = T0; dir = fs.mkdtempSync(path.join(os.tmpdir(), 'talks-fresh-')); setLang('en') })
+  const make = (d: Partial<ConstructorParameters<typeof Talks>[0]>) => new Talks({ file: path.join(dir, 'talks.json'), now: () => now, ...d })
+  const mac = { text: '## Sessions on this project\n- 491d95aa: Mac install testing on CI — working for 27 min, 1 min ago', sessions: [{ id: '491d95aa-39e4', name: 'Mac install testing on CI' }], live: true }
+
+  it('a subject someone is already on is not raised: the answer says who has it', async () => {
+    const schemas: unknown[] = []
+    const t = make({ context: () => mac, model: async (_p, schema) => (schemas.push(schema), JSON.stringify({ handled: true, line: 'A session has been running the full Mac install on cloud Macs for 27 min.', session: '491d95aa' })) })
+    await expect(t.bring({ headline: 'Every Mac fix is untested on a real Mac', kind: 'pushback', facts: ['Mac CI frozen'] })).rejects.toThrow(/Already in hand.*cloud Macs.*Mac install testing on CI/)
+    expect(schemas).toEqual([HANDLED_SCHEMA])
+    expect(t.open()).toHaveLength(0)
+  })
+
+  it('nothing moving on the project: no model read, the talk comes', async () => {
+    let asked = 0
+    const t = make({ context: () => ({ ...mac, live: false }), model: async () => (asked++, '{}') })
+    const made = await t.bring({ headline: 'Every Mac fix is untested on a real Mac', kind: 'pushback', facts: ['Mac CI frozen'] })
+    expect(made.state).toBe('open')
+    expect(asked).toBe(0)
+  })
+
+  it('an open card whose subject got taken says so, offers the session, and leaves soon when never opened', async () => {
+    let handled = false
+    let reads = 0
+    let ctx = { ...mac, live: false }
+    const t = make({ context: () => ctx, model: async () => (reads++, JSON.stringify(handled ? { handled: true, line: 'Hey, a session is running the full Mac install for 27 min.', session: '491d95aa' } : { handled: false, line: '', session: '' })) })
+    const f = await t.bring({ headline: 'Every Mac fix is untested on a real Mac', kind: 'pushback', facts: ['Mac CI frozen'] })
+    expect(reads).toBe(0)
+    // The Mac session starts: the next read (a few minutes on) sees it.
+    ctx = mac
+    handled = true
+    now += CHECK_MS
+    t.items()
+    await t.recheck()
+    const card = t.card(t.open()[0])
+    expect(card.handled).toMatchObject({ line: 'A session is running the full Mac install for 27 min.', session: { id: '491d95aa-39e4', name: 'Mac install testing on CI' } })
+    expect(card.fadesAt).toBe(now + HANDLED_FADE_MS)
+    expect(t.view(f.id)!.exits).toEqual({ session: { id: '491d95aa-39e4', name: 'Mac install testing on CI' } })
+    // Same live state: no new read, however often the stream is built.
+    now += CHECK_MS
+    await t.recheck()
+    expect(reads).toBe(1)
+    // Its subject done and gone from the state: the note goes too.
+    ctx = { ...mac, live: false, text: 'nothing moves' }
+    now += CHECK_MS
+    await t.recheck()
+    expect(t.card(t.open()[0]).handled).toBeUndefined()
+    // Gone from the stream once the note had its hours.
+    ctx = mac
+    now += CHECK_MS
+    await t.recheck()
+    now += HANDLED_FADE_MS + 1
+    expect(t.items()).toHaveLength(0)
+  })
+
+  it('the clock alone never triggers a new read', () => {
+    expect(steady('- s1: Mac CI — working for 27 min, 1 min ago · runs tests\n- r1 [open, moved 2 h ago] Test it'))
+      .toBe(steady('- s1: Mac CI — working for 41 min, 3 min ago · fixes Intel\n- r1 [open, moved 3 h ago] Test it'))
+    expect(steady('- s1: Mac CI — working, 1 min ago')).not.toBe(steady('- s1: Mac CI — idle, 1 min ago'))
+  })
+
+  it('a model that does not answer never blocks a talk', async () => {
+    const t = make({ context: () => mac, model: async () => { throw new Error('quota') } })
+    expect((await t.bring({ headline: 'Every Mac fix is untested on a real Mac', kind: 'pushback', facts: ['f'] })).state).toBe('open')
   })
 })

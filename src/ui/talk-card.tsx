@@ -106,7 +106,8 @@ function Above({ card, t }: { card: TalkCard; t: T }) {
         </blockquote>
       ) : null
     case 'pushback':
-      return <p className="tk-eyebrow">{t.disagree}</p>
+      // What the team pushes back on, in plain words (« You said the Mac install is ready. »): never a bare stance.
+      return card.against ? <p className="tk-eyebrow">{card.against}</p> : null
     default:
       return null
   }
@@ -174,6 +175,7 @@ export function TalkCardView({ item, card }: { item: ForYouItem; card: TalkCard 
         <Above card={card} t={t} />
         <h2 className="tk-head">{headline}</h2>
         {!plain && card.dek && <p className="tk-dek">{card.dek}</p>}
+        {card.handled && <p className="tk-handled"><Icon name="check" /><span>{card.handled.line}</span></p>}
         <Below card={card} t={t} />
         {card.mediaId && <img className="tk-media" src={`/api/foryou/media/${encodeURIComponent(card.mediaId)}`} alt="" loading="lazy" />}
         <p className="tk-foot living lk-open" aria-hidden>{card.opened ? t.pickUp : t.talk}<Icon name="arrow" dir="right" /></p>

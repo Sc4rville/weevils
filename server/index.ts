@@ -476,7 +476,7 @@ const talks: Talks | null = ORCHESTRATOR
         const j = w.bossTurns?.journal
         if (j) j.sync()
         const recent = (j?.entries() ?? []).filter((e) => e.role === 'user' || e.role === 'assistant').slice(-4).map((e) => ({ role: e.role === 'assistant' ? 'weevboss' : 'person', text: e.text, at: e.at }))
-        const sessions = snap.sessions.filter((x) => (projectId ? x.projectId === projectId : true) && !x.id.startsWith('__')).map((x) => ({ id: x.id, name: x.title || x.id.slice(0, 8), state: String(x.status), lastAt: x.lastActivityAt }))
+        const sessions = snap.sessions.filter((x) => (projectId ? x.projectId === projectId : true) && !x.id.startsWith('__')).map((x) => ({ id: x.id, name: x.title || x.id.slice(0, 8), state: String(x.status), lastAt: x.lastActivityAt, ...(x.now ? { last: x.now } : {}), ...(x.workStartedAt ? { since: x.workStartedAt } : {}) }))
         return talkDigest({ topic, now: Date.now(), docs, ...(ledger ? { search: (q: string) => { const h = ledger.search(q, 8); return { knowledge: h.knowledge.map((k) => ({ kind: k.kind, text: k.text })), asks: h.asks.map((a) => ({ id: a.id, status: a.status, text: a.text, progressAt: a.progressAt })), log: h.log } } } : {}), recent, sessions })
       },
       // A fast exit: the action (or the talk) goes to weevboss as the person's message, into the request ledger.

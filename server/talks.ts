@@ -8,7 +8,7 @@ import fs from 'node:fs'
 import type http from 'node:http'
 import path from 'node:path'
 import type { ForYouItem } from '../shared/foryou.ts'
-import { ACTION_KINDS, TALK_FADE_MS, TALKS_OPEN_MAX, type Talk, type TalkAct, type TalkCard, type TalkExits, type TalkKind, type TalkLine, type TalkOption, type TalkOutcome, type TalkRole } from '../shared/talks.ts'
+import { ACTION_KINDS, TALK_FADE_MS, TALKS_OPEN_MAX, type Talk, type TalkAct, type TalkCard, type TalkExits, type TalkHandled, type TalkKind, type TalkLine, type TalkOption, type TalkOutcome, type TalkRole } from '../shared/talks.ts'
 import { LANG_NAMES } from '../shared/i18n.ts'
 import { similar, terms } from './boss-ledger.ts'
 import { DATA_DIR } from './config.ts'
@@ -35,6 +35,12 @@ const MAX_KEPT = 120
 export const SCOUT_MS = 30 * 60_000
 /** The context a talk's model read is rebuilt after this. */
 const CONTEXT_MS = 5 * 60_000
+/** An open talk's subject is re-read against live state at most this often (« Fresh »: already in hand?). */
+export const CHECK_MS = 5 * 60_000
+/** A talk whose subject is in hand and was never opened leaves the stream this soon (it said so meanwhile). */
+export const HANDLED_FADE_MS = 6 * 3_600_000
+/** How long a talk an agent brings waits for that check before it comes anyway (the command's answer stays quick). */
+const VET_MS = 25_000
 
 interface Stored extends Omit<Talk, 'voices' | 'thinking'> {
   key: string
@@ -52,6 +58,8 @@ interface Stored extends Omit<Talk, 'voices' | 'thinking'> {
   projectName?: string
   /** The ways out offered under the team's last line. */
   exits?: TalkExits
+  /** The last « already in hand? » read: when, and on what (a talk is re-read only when its context changed). */
+  checked?: { at: number; sig: string }
 }
 
 interface State {
@@ -121,6 +129,8 @@ export class Talks {
   private contexts = new Map<string, { at: number; c: TalkContext }>()
   /** The scout's first round since weevils started fills the stream up to the cap (calm-rules). */
   private filled = false
+  /** Talks being re-read against live state right now (a second call waits for the same read). */
+  private checking = new Map<string, Promise<void>>()
 
   constructor(deps: TalksDeps = {}) {
     this.d = deps
@@ -200,6 +210,7 @@ export class Talks {
       id, kind: c.kind, role, headline: clip(c.headline, HEAD_MAX), ...(c.dek ? { dek: clip(c.dek, 200) } : {}), ...(c.projectId ? { projectId: c.projectId } : {}),
       ...(c.figure ? { figure: c.figure } : {}), ...(c.quote ? { quote: c.quote } : {}), ...(c.options?.length ? { options: c.options } : {}),
       ...(c.figures?.length ? { figures: c.figures } : {}), ...(c.picture ? { picture: c.picture } : {}), ...(c.mediaId ? { mediaId: c.mediaId } : {}),
+      ...(c.against ? { against: c.against } : {}),
       at: now, fadesAt: now + TALK_FADE_MS, state: 'open', lines: opening, key: c.key, facts: c.facts.slice(0, 20), by, lastAt: now, lang: lang(),
       ...(c.asks?.length ? { asks: c.asks } : {}), ...(c.propose ? { propose: true } : {}), ...(c.meta ? { meta: c.meta } : {}),
       ...(c.projectId && this.d.projectName?.(c.projectId) ? { projectName: this.d.projectName(c.projectId) } : {}),
@@ -242,12 +253,15 @@ export class Talks {
     const facts: string[] = (Array.isArray(raw?.facts) ? raw.facts : []).map((f: unknown) => clip(String(f), 300)).filter(Boolean).slice(0, 12)
     const said: string[] = (Array.isArray(raw?.lines) ? raw.lines : []).map((f: unknown) => clip(String(f), LINE_MAX)).filter(Boolean).slice(0, 4)
     const dek = raw?.dek ? clip(String(raw.dek), 200) : undefined
+    // A pushback names what it pushes back on (« You said the Mac install is ready. »), or states no stance at all.
+    const against = kind === 'pushback' && raw?.against ? plainLine(clip(String(raw.against), 140)) : undefined
     // No generic opener (« What do you think? »): the headline and its dek say it; the options are the ways forward.
     const opening = (said.length ? said : [...(kind === 'plain' ? [clip(String(raw?.headline ?? ''), LINE_MAX)].filter(Boolean) : [headline]), ...(kind !== 'plain' && dek ? [dek] : [])]).join('\n')
     const projectId = typeof raw?.project === 'string' && raw.project.trim() ? raw.project.trim() : undefined
     const c: Candidate = {
       key: `${kind}:${crypto.createHash('sha256').update(`${headline}|${projectId ?? ''}|${raw?.headline ?? ''}`).digest('hex').slice(0, 10)}`,
       kind, role: roleOf(kind, raw?.role), headline, ...(kind !== 'plain' && dek ? { dek } : {}), ...(projectId ? { projectId } : {}), ...(options.length ? { options } : {}),
+      ...(against ? { against } : {}),
       opening, facts: [...(kind === 'plain' && raw?.headline ? [`Topic: ${raw.headline}`] : []), ...facts], // i18n-ignore : model facts
     }
     this.fade()
@@ -271,10 +285,83 @@ export class Talks {
     return made
   }
 
+  /** `weevils talk` through the route: the topic is first re-read against live state. A subject someone is already on
+   *  (a session working on it, a request moving) or that is already done is not raised: the answer says who has it. */
+  async bring(raw: any, by = 'weevboss', projects: CalmState['projects'] = []): Promise<Stored> {
+    const kind: TalkKind = AGENT_KINDS.includes(raw?.kind) ? raw.kind : 'fork'
+    const facts: string[] = (Array.isArray(raw?.facts) ? raw.facts : []).map((f: unknown) => String(f)).filter(Boolean)
+    const probe = { headline: clip(String(raw?.headline ?? ''), HEAD_MAX), dek: raw?.dek ? String(raw.dek) : undefined, facts, projectId: typeof raw?.project === 'string' && raw.project.trim() ? raw.project.trim() : undefined }
+    if (probe.headline && kind !== 'plain') {
+      const timeout = new Promise<null>((ok) => { const k = setTimeout(() => ok(null), VET_MS); k.unref?.() })
+      const h = await Promise.race([this.inHand(probe, this.buildContext(probe)), timeout]).catch(() => null)
+      if (h) throw new Error(tr(M).refusedHandled(h.line, h.session?.name))
+    }
+    return this.post(raw, by, projects)
+  }
+
+  /** The topic the context and the « in hand » read look for. */
+  private topicOf(t: { headline: string; dek?: string; facts: string[] }) { return `${t.headline} ${t.dek ?? ''} ${t.facts.slice(0, 3).join(' ')}` }
+
+  private buildContext(t: { headline: string; dek?: string; facts: string[]; projectId?: string }): TalkContext {
+    let c: TalkContext = { text: t.projectId ? this.d.docs?.(t.projectId) ?? '' : '', sessions: [], live: false }
+    try { if (this.d.context) c = this.d.context({ projectId: t.projectId, topic: this.topicOf(t) }) } catch (e) { console.error('[talks] context', (e as Error).message) }
+    return c
+  }
+
+  /** Is this subject already in hand (someone on it now, or already done)? Read by the model from live state, only when
+   *  something moves on the project. null: not in hand, or no way to tell. */
+  private async inHand(t: { headline: string; dek?: string; facts: string[] }, c: TalkContext, l: Lang = lang()): Promise<Omit<TalkHandled, 'at'> | null> {
+    if (!c.live || !c.text || !this.d.model) return null
+    const prompt = withLang(l, () => tr(M).handledPrompt({ headline: t.headline, dek: t.dek ?? '', facts: t.facts.map((f) => `- ${f}`).join('\n'), context: c.text, lang: LANG_NAMES[l] ?? l }))
+    const raw = await this.d.model(prompt, HANDLED_SCHEMA)
+    const r = parseHandled(raw)
+    if (!r.handled || !r.line) return null
+    const session = r.session ? c.sessions.find((x) => x.id === r.session || (r.session.length >= 6 && x.id.startsWith(r.session))) : undefined
+    return { line: spokenLine(r.line), ...(session ? { session: { id: session.id, name: clip(session.name, 60) } } : {}) }
+  }
+
+  /** Re-reads the open talks against live state (at most every few minutes each, and only when their context changed):
+   *  a subject now in hand says so on its card; one never opened then leaves the stream soon. */
+  recheck(now = this.now()): Promise<void> {
+    const due = this.open().filter((t) => !this.checking.has(t.id) && !this.settling.has(t.id) && t.kind !== 'first' && (!t.checked || now - t.checked.at >= CHECK_MS))
+    const running = [...this.checking.values()]
+    return Promise.all([...running, ...due.map((t) => this.checkOne(t, now))]).then(() => undefined)
+  }
+
+  private checkOne(t: Stored, now: number): Promise<void> {
+    const run = (async () => {
+      await null // registered below before any of it runs
+      try {
+        const c = this.context(t)
+        // What changes the answer, not the clock: times and what a session is doing this minute are left out, so a
+        // talk is read again only when a session starts or stops, a request moves, the docs or memory change.
+        const sig = crypto.createHash('sha256').update(`${c.live}|${steady(c.text)}`).digest('hex').slice(0, 16)
+        const same = t.checked?.sig === sig
+        t.checked = { at: now, sig }
+        if (same) return
+        const h = await this.inHand(t, c, t.lang)
+        if (t.state !== 'open') return
+        const before = JSON.stringify(t.handled ? { ...t.handled, at: 0 } : null)
+        if (h) {
+          t.handled = { ...h, at: t.handled && t.handled.line === h.line ? t.handled.at : now }
+          if (!t.opened) t.fadesAt = Math.min(t.fadesAt, now + HANDLED_FADE_MS)
+        } else delete t.handled
+        if (JSON.stringify(t.handled ? { ...t.handled, at: 0 } : null) !== before) this.changed()
+        else this.save()
+      } catch (e) {
+        console.error('[talks] recheck', (e as Error).message)
+      } finally {
+        this.checking.delete(t.id)
+      }
+    })()
+    this.checking.set(t.id, run)
+    return run
+  }
+
   // ---------------------------------------------------------------- reading
 
   card(t: Stored): TalkCard {
-    const { lines: _l, key: _k, facts: _f, by: _b, lastAt: _a, lang: _g, asks: _s, propose: _p, meta: _m, projectName: _n, outcome: _o, exits: _e, ...card } = t
+    const { lines: _l, key: _k, facts: _f, by: _b, lastAt: _a, lang: _g, asks: _s, propose: _p, meta: _m, projectName: _n, outcome: _o, exits: _e, checked: _c, ...card } = t
     return card
   }
   view(id: string): Talk | null {
@@ -285,7 +372,9 @@ export class Talks {
       const v = this.d.voiceOf?.(r)
       if (v) voices[r] = v
     }
-    return { ...this.card(t), lines: t.lines, ...(t.exits && t.state === 'open' ? { exits: t.exits } : {}), ...(this.thinking.has(id) ? { thinking: true } : {}), ...(t.outcome ? { outcome: t.outcome } : {}), ...(Object.keys(voices).length ? { voices } : {}) }
+    // A subject already in hand offers the session doing it, even before the team said a word.
+    const exits = t.exits ?? (t.handled?.session ? { session: t.handled.session } : undefined)
+    return { ...this.card(t), lines: t.lines, ...(exits && t.state === 'open' ? { exits } : {}), ...(this.thinking.has(id) ? { thinking: true } : {}), ...(t.outcome ? { outcome: t.outcome } : {}), ...(Object.keys(voices).length ? { voices } : {}) }
   }
   has(id: string) { return !!this.get(id) }
 
@@ -293,6 +382,9 @@ export class Talks {
   items(now = this.now()): ForYouItem[] {
     // A talk that faded just leaves the list: For you sees its ids change (never a bump while the snapshot is built).
     this.fade(now)
+    // Each card's subject is re-read against live state before it is shown again (in the background: a change comes
+    // back through onChange).
+    void this.recheck(now)
     return this.open().map((t): ForYouItem => ({
       id: `talk:${t.id}`, kind: 'talk', tone: 'neutral', at: t.at, who: 'weevboss', ...(t.projectId ? { projectId: t.projectId } : {}),
       title: t.headline, text: t.dek ?? t.headline, talk: this.card(t), live: true,
@@ -347,8 +439,7 @@ export class Talks {
   private context(t: Stored): TalkContext {
     const hit = this.contexts.get(t.id)
     if (hit && this.now() - hit.at < CONTEXT_MS) return hit.c
-    let c: TalkContext = { text: t.projectId ? this.d.docs?.(t.projectId) ?? '' : '', sessions: [] }
-    try { if (this.d.context) c = this.d.context({ projectId: t.projectId, topic: `${t.headline} ${t.dek ?? ''} ${t.facts.slice(0, 3).join(' ')}` }) } catch (e) { console.error('[talks] context', (e as Error).message) }
+    const c = this.buildContext(t)
     this.contexts.set(t.id, { at: this.now(), c })
     return c
   }
@@ -596,6 +687,27 @@ export function parseReply(raw: string): Reply {
   return { line: str(o.line), action: plainLine(str(o.action)), go: o.go === true, exit: o.exit === 'session' || o.exit === 'boss' ? o.exit : 'none', session: str(o.session) }
 }
 
+/** A context without its clock: relative times (« 3 min ago », « for 40 min », « moved 1 h ago ») and a session's
+ *  current step (after « · ») removed. */
+export const steady = (text: string) => text.split('\n').map((l) => l.replace(/ · .*$/, '').replace(/,? ?(?:moved |for )?\d+ (?:min|h|d)(?: ago)?/g, '')).join('\n')
+
+/** What the « already in hand? » read answers (HANDLED_SCHEMA). */
+export const HANDLED_SCHEMA = {
+  type: 'object', additionalProperties: false, required: ['handled', 'line', 'session'],
+  properties: { handled: { type: 'boolean' }, line: { type: 'string' }, session: { type: 'string' } },
+}
+export function parseHandled(raw: string): { handled: boolean; line: string; session: string } {
+  let o: any = null
+  const text = String(raw ?? '').trim()
+  try { o = JSON.parse(text) } catch {
+    const j = /\{[\s\S]*\}/.exec(text)
+    if (j) try { o = JSON.parse(j[0]) } catch { /* not JSON */ }
+  }
+  if (!o || typeof o !== 'object') return { handled: false, line: '', session: '' }
+  const str = (x: unknown) => (typeof x === 'string' ? x.trim() : '')
+  return { handled: o.handled === true, line: str(o.line), session: str(o.session) }
+}
+
 export function refusalText(r: Refusal): string {
   const t = tr(M)
   return r === 'open' ? t.refusedOpen(TALKS_OPEN_MAX) : r === 'plain' ? t.refusedPlain : r === 'gap' ? t.refusedGap : r === 'seen' ? t.refusedSeen : r === 'quiet' ? t.refusedQuiet : t.refusedCooldown
@@ -631,7 +743,7 @@ export function talksRoutes(talks: Talks, json: Json, readBody: ReadBody, d: Tal
     ['POST', /^\/api\/talks\/post$/, async (req, res, url) => {
       const b = await readBody(req)
       if (!isLocal(req) || jailedPeer(req.socket)) return json(res, 403, { error: tr(M).localOnly })
-      await run(res, true, () => withLang(langOf(url), () => ({ talk: talks.card(talks.post(b, d.from(req, b) ?? 'weevboss', d.projects())) })))
+      await run(res, true, () => withLang(langOf(url), async () => ({ talk: talks.card(await talks.bring(b, d.from(req, b) ?? 'weevboss', d.projects())) })))
     }],
     ['GET', /^\/api\/talks\/([^/]+)$/, (_req, res, _u, [raw]) => run(res, talks.has(id(raw)), () => talks.view(id(raw)))],
     // Opening and setting aside say nothing in the person's name: any signed-in device (a capture included).

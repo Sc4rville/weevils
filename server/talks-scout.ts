@@ -67,7 +67,7 @@ export interface Facts {
   machines?: { pc: string; server: string; seen: number[]; /** The server's machine id (WEEVILS_PLACEMENT prefer:<id>). */ serverId?: string }
 }
 
-export interface Candidate extends Omit<TalkCard, 'id' | 'at' | 'fadesAt' | 'state' | 'opened'> {
+export interface Candidate extends Omit<TalkCard, 'id' | 'at' | 'fadesAt' | 'state' | 'opened' | 'handled'> {
   /** The topic, for « never twice the same topic ». */
   key: string
   /** The team's first lines in the room, one per line of the text (deterministic, end with a question). */

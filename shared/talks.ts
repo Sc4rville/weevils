@@ -88,6 +88,12 @@ export interface TalkCard {
   picture?: TalkPicture
   /** A picture worth showing (a For you media id), only when it adds something. */
   mediaId?: string
+  /** pushback: the position the team pushes back on, in plain words (« You said the Mac install is ready. »). Without
+   *  it the card states no stance: never a bare « I disagree » with nothing to disagree with. */
+  against?: string
+  /** Re-read from live state before the card shows (docs/talks.md « Fresh »): someone is already on this topic (a
+   *  session working on it, a request moving) or it is already done. The card says so, in one plain line. */
+  handled?: TalkHandled
   at: number
   /** An unopened talk fades on its own after this (calm-rules): nothing piles up. */
   fadesAt: number
@@ -95,6 +101,10 @@ export interface TalkCard {
   /** The person opened it once (the card then reads "pick up where you left"). */
   opened?: boolean
 }
+
+/** A talk whose subject is already in hand: one plain line (« A session has been running the full Mac install on
+ *  cloud Macs for half an hour. »), the session doing it when there is one, and when this was seen. */
+export interface TalkHandled { line: string; session?: { id: string; name: string }; at: number }
 
 /** open: on the stream · settled: wrapped up, its outcome written · faded: left unopened past fadesAt (not shown). */
 export type TalkState = 'open' | 'settled' | 'faded'

@@ -44,6 +44,25 @@ is weevboss.
   in 60 days, a first question or an agreement never twice.
 - An unopened talk fades after four days, a talk left mid-way too. No counter, no red, no badge.
 
+### Fresh (2026-12-07)
+
+A talk's facts may be hours old; the state is not. Before a topic an agent brings is raised (`Talks.bring`, the
+`POST /api/talks/post` route), and again every few minutes while a card is open (`recheck`, kicked off when For you
+reads the talks, only when the topic's context changed), the model reads the topic against the live context below and
+answers one question: is someone already on this exact subject (a session working on it, a request on it sent or
+moving), or is it already done? Only asked when something moves on the project (`TalkContext.live`: a session working
+or active in the last half hour, a request on the topic sent or moved in the last hours), so a quiet project costs no
+read; a model that does not answer never blocks a talk.
+
+- In hand before it is raised: not raised. `weevils talk` answers « Already in hand, no talk needed: … » with the
+  session's name.
+- In hand while open: the card and the room say so in one plain line (`TalkCard.handled`, « A session has been testing
+  the Mac install on CI for 40 minutes. »), the room offers that session as its way out, and a card never opened
+  leaves the stream within six hours (`HANDLED_FADE_MS`). When the state stops showing it, the line goes.
+
+The context lists the sessions on the topic first (its words in their title or in what they are doing now), then the
+most recent: a busy project has a dozen at work, and the one already on the subject must be in it.
+
 ## The room
 
 `GET /api/talks/<id>` (the room's content: lines, options, outcome, a voice per role), `POST …/open`,
@@ -84,7 +103,8 @@ colours, rising from the bottom, the action written large in the room's own colo
 ### Type
 
 Labels in For you and in the room (who speaks, the project, a briefing's masthead, « or ») are sentence case, normal
-tracking, small bold: never small spaced capitals. No underline in the room or on the cards (the typing field is a
+tracking, small bold: never small spaced capitals. The talks' styles reset any theme's capitals on a card or in the room, and
+`test/talks-type.test.ts` keeps it so. No underline in the room or on the cards (the typing field is a
 soft tint, not a rule).
 
 ## Nothing said is lost
@@ -115,4 +135,14 @@ weevils talk "Two ways to open the shop" --kind fork --role product --project sh
 weevils talks
 ```
 
-Rare, grounded in checked facts, signed by the fitting role. The calm rules refuse politely and say why.
+Rare, grounded in checked facts, signed by the fitting role. The calm rules refuse politely and say why, and so does
+the fresh check (a subject already in hand is not raised).
+
+A pushback names the position it pushes back on, in plain words, with `--against`: « You said the Mac install is
+ready. » sits above its headline (« Not proven yet: no Mac fix ran on a real Mac »). Without it the card states no
+stance: never a bare « I disagree » with nothing to disagree with.
+
+```sh
+weevils talk "Not proven yet: no Mac fix ran on a real Mac" --kind pushback --role critic --project weevils \
+  --against "You said the Mac install is ready." --fact "Mac CI is frozen by billing"
+```

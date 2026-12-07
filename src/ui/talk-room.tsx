@@ -327,7 +327,9 @@ function TalkRoom({ id, anchor }: { id: string; anchor: RefObject<HTMLElement | 
       </div>
       <div ref={body} className="tk-room-body" data-scroll>
         <div className="tk-room-in">
+          {talk?.against && <p className="tk-room-against">{talk.against}</p>}
           {headline && <h2 className="tk-room-topic">{headline}</h2>}
+          {talk?.handled && <p className="tk-handled"><Icon name="check" /><span>{talk.handled.line}</span></p>}
           {talk?.picture && talk.picture.type !== 'next' && <TalkDrawing p={talk.picture} />}
           {runs.map((run) => (
             <section key={run.key} className={`tk-run tk-${run.who}`}>

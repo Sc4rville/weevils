@@ -137,6 +137,7 @@ export default defineMessages({
     refusedPlain: 'There is already a "we need to talk" open: one at a time.',
     refusedGap: 'A talk came in less than a day ago: bring it tomorrow, or now with the facts behind it (--fact).',
     refusedSeen: 'That topic was already raised recently.',
+    refusedHandled: (line: string, session?: string) => `Already in hand, no talk needed: ${line}${session ? ` (session « ${session} »)` : ''}`,
     refusedQuiet: 'That project has been quiet: talks are only about what is moving.',
     refusedCooldown: 'A talk like this one came recently for that project.',
     refusedEmpty: 'A talk needs a headline.',
@@ -183,6 +184,16 @@ export default defineMessages({
         o.facts || '(none)',
         ...(o.context ? ['Where things stand now:', o.context] : []),
         `In ${o.lang}. "line": one or two short spoken sentences, "Since that exists now, the next step is …" with one concrete, modest step that follows from it. No question, no greeting, no lists. "action": that step as the person would ask it, imperative, under 12 words. "go": false. "exit": "none". "session": "".`,
+      ].join('\n'),
+    handledPrompt: (o: { headline: string; dek: string; facts: string; context: string; lang: string }) =>
+      [
+        'A team is about to raise a topic with the person (or keeps one on their screen). First check it against where things stand NOW.',
+        `Topic: ${o.headline}${o.dek ? ` — ${o.dek}` : ''}`,
+        'What the topic was based on (may be stale):',
+        o.facts || '(nothing)',
+        'Where things stand now (project docs, weevboss’s memory and thread, requests with their state, sessions with their state):',
+        o.context,
+        `Answer in ${o.lang}. "handled": true only when the state above clearly shows someone is already on this exact subject (a session working on it now, a request on it sent to a session or moving) or that it is already done; a session or request on a merely related subject does not count. "line": when handled, one plain sentence of 20 words at most saying who is on it or what was done, with how long when the state gives it ("A session has been running the full Mac install on cloud Macs for half an hour."); no greeting, no question; else "". "session": the id of the session on it when there is one, else "".`,
       ].join('\n'),
     settlePrompt: (o: { headline: string; kind: string; thread: string; lang: string }) =>
       [
@@ -313,6 +324,7 @@ export default defineMessages({
     refusedPlain: 'Il y a déjà un « il faut qu’on parle » ouvert : un à la fois.',
     refusedGap: 'Une conversation est arrivée il y a moins d’un jour : apporte-la demain, ou dès maintenant avec les faits qui la fondent (--fact).',
     refusedSeen: 'Ce sujet a déjà été abordé récemment.',
+    refusedHandled: (line: string, session?: string) => `Déjà pris en main, pas besoin d’en parler : ${line}${session ? ` (session « ${session} »)` : ''}`,
     refusedQuiet: 'Ce projet est calme en ce moment : les conversations ne parlent que de ce qui bouge.',
     refusedCooldown: 'Une conversation de ce genre est venue récemment pour ce projet.',
     refusedEmpty: 'Une conversation a besoin d’un titre.',
@@ -358,6 +370,16 @@ export default defineMessages({
         o.facts || '(aucun)',
         ...(o.context ? ['Où en sont les choses :', o.context] : []),
         `En ${o.lang}. "line" : une ou deux phrases orales courtes, « Maintenant que ça existe, la suite, c’est … » avec une étape concrète et modeste qui en découle. Pas de question, pas de salutation, sans liste. "action" : cette étape telle que la personne la demanderait, à l’impératif, moins de 12 mots. "go" : false. "exit" : "none". "session" : "".`,
+      ].join('\n'),
+    handledPrompt: (o: { headline: string; dek: string; facts: string; context: string; lang: string }) =>
+      [
+        'Une équipe s’apprête à aborder un sujet avec la personne (ou le garde sur son écran). Vérifie-le d’abord contre où en sont les choses MAINTENANT.',
+        `Sujet : ${o.headline}${o.dek ? ` — ${o.dek}` : ''}`,
+        'Ce sur quoi le sujet s’appuyait (peut être périmé) :',
+        o.facts || '(rien)',
+        'Où en sont les choses maintenant (docs du projet, mémoire et fil de weevboss, demandes et leur état, sessions et leur état) :',
+        o.context,
+        `Réponds en ${o.lang}. "handled" : true seulement si l’état ci-dessus montre clairement que quelqu’un est déjà sur ce sujet précis (une session y travaille maintenant, une demande dessus envoyée à une session ou qui avance) ou que c’est déjà fait ; une session ou une demande sur un sujet seulement voisin ne compte pas. "line" : si c’est pris en main, une phrase simple de 20 mots au plus qui dit qui s’en occupe ou ce qui a été fait, avec depuis quand quand l’état le donne (« Une session fait tourner l’installation Mac complète sur des Mac dans le cloud depuis une demi-heure. ») ; sans salutation ni question ; sinon "". "session" : l’id de la session qui s’en occupe s’il y en a une, sinon "".`,
       ].join('\n'),
     settlePrompt: (o: { headline: string; kind: string; thread: string; lang: string }) =>
       [

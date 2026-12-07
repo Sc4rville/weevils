@@ -15,13 +15,18 @@
 #
 # Steps, each PASS, FAIL or BLOCKED (no outcome within its bound: stopped, the next step runs), with its duration:
 #   preflight             the service answers before anything
-#   update-modified       a tracked file of the install changed by hand, then weevils-update --now: it ends in time, its
-#                         outcome is said somewhere the person sees (For you), the service still answers. Left alone
-#                         with only a line in update.log: FAIL (the install stays on its version for good, silently).
-#                         Runs first so that a newer version, when one is out, is there to be missed.
+#   update-modified       a tracked file of the install changed by hand, then weevils-update --now: it ends in time, the
+#                         service still answers, the install moves when a newer version is out and the change is still
+#                         there after (or set aside, and the person told in For you). Left alone, or set aside silently:
+#                         FAIL. Runs first so that a newer version, when one is out, is there to be missed.
 #   update-untracked      an untracked file added: the update goes on as if nothing (moves when a newer version is out),
 #                         the file is kept, the service answers
-#   update-clean          nothing changed: up to date (or moves), in time, the service answers on its port
+#   update-clean          nothing changed: on the newest version of the install's own source after the run, in time, the
+#                         service answers on its port
+#                         « Newest » is what the install's own update source hands out (its channel, its setup service,
+#                         its releases: what weevils-update reads), never assumed. Nothing published there (a stable
+#                         channel before its first release): PASS with a note, a move not proved. A weevils-update that
+#                         ends with an error code: FAIL.
 #   node-after-update     the server runs on weevils' own Node.js (~/.local/share/weevils/node/)
 #   uninstall             install.sh --uninstall: service, units, commands and hooks gone, port free, the person's
 #                         Claude Code conversations untouched, settings kept
@@ -69,12 +74,36 @@ echo "== weevils after its install: $LC_PLATFORM $LC_ARCH, $dir, port $port =="
 
 want() { case $only in '  ') return 0 ;; *" $1 "*) return 0 ;; *) return 1 ;; esac; }
 g() { GIT_TERMINAL_PROMPT=0 git -C "$dir" "$@"; }
-# The version installed: a snapshot says « weevils <revision> » (get/make-bundle.sh), a clone is its commit.
-version() { local s; s=$(g log -1 --format=%s 2>/dev/null | sed -n 's/^weevils \([0-9a-f]\{7,40\}\)$/\1/p'); [ -n "$s" ] && printf '%s' "$s" || g rev-parse --short HEAD 2>/dev/null; }
-# The newest version the setup service hands out (snapshot installs only; empty when it does not say).
+# Where this install takes its updates from, read the way server/weevils-update reads it: its channel (stable: the
+# numbered releases on GitHub, once the version installed carries the stable key; edge: next, as the setup service
+# signs it), its setup service, its releases. Never assumed: a Mac installed from a test service is not the public main.
 from_url=${WEEVILS_UPDATE_URL:-$(cfgv WEEVILS_UPDATE_URL)}
 from_url=${from_url:-https://get.scarville.tech}
-latest() { curl -fsS -m 20 "$from_url/version" 2>/dev/null | sed -n 's/.*"rev":"\([0-9a-f]\{40\}\)".*/\1/p'; }
+channel=$(cfgv WEEVILS_CHANNEL)
+[ -n "$channel" ] || [ "$(cfgv WEEVILS_AUTHOR)" != 1 ] || channel=edge
+[ "$channel" = edge ] || channel=stable
+track=main
+[ "$channel" = stable ] || track=next
+src_url=$from_url
+[ "$track" = main ] || src_url=$from_url/$track
+rel=${WEEVILS_RELEASES_URL:-$(cfgv WEEVILS_RELEASES_URL)}
+if [ -z "$rel" ]; then
+  repo=$(g remote get-url origin 2>/dev/null | sed -n 's#^\(https://github.com/\|git@github.com:\)\([^/]*/[^/]*\)$#\2#p' | sed 's/\.git$//')
+  rel="https://github.com/${repo:-Sc4rville/weevils}/releases/latest/download"
+fi
+# The snapshot the install sits on (« weevils <revision> », get/make-bundle.sh; the person's commits may be on top).
+snapshot() { g log --format=%s -n 300 2>/dev/null | sed -n 's/^weevils \([0-9a-f]\{7,40\}\)$/\1/p' | head -1; }
+version() { local s; s=$(snapshot); [ -n "$s" ] && printf '%s' "${s:0:7}" || g rev-parse --short HEAD 2>/dev/null; }
+# The newest version that source hands out (a full revision; empty: none published, or no answer), and where it looked.
+stable_src() { [ "$channel" = stable ] && [ -s "$dir/get/stable-key.pub" ]; }
+source_desc() { if stable_src; then printf 'stable, %s' "$rel"; elif [ -n "$(snapshot)" ]; then printf '%s, %s' "$channel" "$src_url"; else printf '%s, %s/%s.txt' "$channel" "$from_url" "$track"; fi; }
+latest() {
+  if stable_src; then curl -fsSL -m 20 "$rel/stable.txt" 2>/dev/null | sed -n '1s/^weevils-release stable \([0-9a-f]\{40\}\) .*/\1/p'
+  elif [ -n "$(snapshot)" ]; then curl -fsS -m 20 "$src_url/version" 2>/dev/null | sed -n 's/.*"rev":"\([0-9a-f]\{40\}\)".*/\1/p'
+  else curl -fsS -m 20 "$from_url/$track.txt" 2>/dev/null | sed -n "1s/^weevils-release $track \([0-9a-f]\{40\}\)\$/\1/p"; fi
+}
+# What the updater recorded for the app (update.json, flat: every value a string; server/updates.ts reads it).
+ustate() { sed -n "s/^  \"$1\": \"\(.*\)\",\{0,1\}\$/\1/p" "$data/update.json" 2>/dev/null | head -1; }
 # The texts of the For you stream (foryou.json, any shape: every "text" of an object with an id).
 foryou_texts() {
   [ -f "$data/foryou.json" ] || return 0
@@ -106,29 +135,35 @@ wait_updater_idle() {
 }
 
 # run_update <label> — weevils-update --now, bounded; what it did lands in $LC_TMP/<label>.*:
-#   .outcome  moved | up-to-date | left-alone | later | not-updated | hung   .said  its new update.log lines
+#   .outcome  moved | up-to-date | left-alone | later | not-updated | error | hung   .said  its new update.log lines
 #   .foryou   new For you posts   .rc  its exit code   .from/.to  the version before and after   .newer  the newest out
+#   .state    what update.json says after (last outcome, problem, set-aside branch)
 run_update() {
   local l=$1 lines0 before rc said
   wait_updater_idle
-  lines0=$(wc -l <"$data/update.log" 2>/dev/null | tr -d ' ' || echo 0)
-  [ -n "$lines0" ] || lines0=0
+  lines0=0
+  [ ! -f "$data/update.log" ] || lines0=$(wc -l <"$data/update.log" | tr -d ' ')
   foryou_texts >"$LC_TMP/$l.fy0"
   before=$(g rev-parse HEAD 2>/dev/null)
   version >"$LC_TMP/$l.from"
   latest >"$LC_TMP/$l.newer"
   lc_bounded $((upd_s - 60)) "$LC_TMP/$l.out" "$HOME/.local/bin/weevils-update" --now
   rc=$?
+  # Its own words, in the step's log.
+  echo "\$ weevils-update --now   (code $rc)"; cat "$LC_TMP/$l.out"
   echo "$rc" >"$LC_TMP/$l.rc"
   version >"$LC_TMP/$l.to"
-  tail -n +"$((lines0 + 1))" "$data/update.log" 2>/dev/null | sed 's/^[0-9T:Z-]* //' >"$LC_TMP/$l.said"
+  : >"$LC_TMP/$l.said"
+  [ ! -f "$data/update.log" ] || tail -n +"$((lines0 + 1))" "$data/update.log" | sed 's/^[0-9T:Z-]* //' >"$LC_TMP/$l.said"
   # A post appears once weevilsd is back (the update restarts it): give it that moment.
   lc_wait_up "$port" 90 || true
   sleep 3
   foryou_texts >"$LC_TMP/$l.fy1"
   grep -vxF -f "$LC_TMP/$l.fy0" "$LC_TMP/$l.fy1" 2>/dev/null | cut -f2 >"$LC_TMP/$l.foryou" || true
+  printf 'last=%s problem=%s blocked=%s kept=%s' "$(ustate last_outcome)" "$(ustate problem)" "$(ustate blocked)" "$(ustate kept_branch)" >"$LC_TMP/$l.state"
   said=$(tr '\n' ' ' <"$LC_TMP/$l.said")
   if [ "$rc" = 124 ]; then echo hung
+  elif [ "$rc" != 0 ]; then echo error
   elif printf '%s' "$said" | grep -q 'updated to'; then echo moved
   elif printf '%s' "$said" | grep -q 'left alone'; then echo left-alone
   elif printf '%s' "$said" | grep -q 'later'; then echo later
@@ -139,36 +174,53 @@ run_update() {
 account() {
   local l=$1 newer
   newer=$(cut -c1-7 "$LC_TMP/$l.newer")
-  printf '%s in %s (code %s); version %s → %s; newest out: %s; update.log: «%s»; For you: «%s»' \
+  printf '%s in %s (code %s); version %s → %s; newest out (%s): %s; update.log: «%s»; update.json: %s; For you: «%s»' \
     "$(cat "$LC_TMP/$l.outcome")" "$2" "$(cat "$LC_TMP/$l.rc")" "$(cat "$LC_TMP/$l.from")" "$(cat "$LC_TMP/$l.to")" \
-    "${newer:-unknown}" "$(tr '\n' ' ' <"$LC_TMP/$l.said" | cut -c1-200)" "$(tr '\n' ' ' <"$LC_TMP/$l.foryou" | cut -c1-160)"
+    "$(source_desc)" "${newer:-none}" "$(tr '\n' ' ' <"$LC_TMP/$l.said" | cut -c1-200)" "$(cat "$LC_TMP/$l.state")" \
+    "$(tr '\n' ' ' <"$LC_TMP/$l.foryou" | cut -c1-160)"
 }
-# Was a newer version out than the one installed before the run?
+# Was a newer version out than the one installed before the run? (Nothing published: no.)
 newer_was_out() { local n f; n=$(cat "$LC_TMP/$1.newer"); f=$(cat "$LC_TMP/$1.from"); [ -n "$n" ] && [ -n "$f" ] && case $n in "$f"*) false ;; *) true ;; esac; }
+# The verdict shared by the three update steps: what must hold whatever the case. Prints a reason when it does not.
+update_broken() {
+  local l=$1 o
+  o=$(cat "$LC_TMP/$l.outcome")
+  if [ "$o" = hung ]; then echo "the update did not end within $((upd_s - 60))s"
+  elif [ "$o" = error ]; then echo "weevils-update ended with code $(cat "$LC_TMP/$l.rc")"
+  elif ! lc_up "$port"; then echo "weevilsd no longer answers on $port after the update"
+  elif newer_was_out "$l" && [ "$o" != moved ]; then echo "a newer version was out and the install did not move to it"
+  elif [ "$o" = moved ] && ! case $(cat "$LC_TMP/$l.newer") in "$(cat "$LC_TMP/$l.to")"*) true ;; *) false ;; esac; then echo "moved, but not to the newest version"
+  fi
+}
+# Nothing newer out: the step proves only that the run ends calmly, and says why nothing moved.
+not_proved() { printf 'note: nothing newer out on %s, a move is not proved here (%s); ' "$(source_desc)" "$(tr '\n' ' ' <"$LC_TMP/$1.said" | cut -c1-120)"; }
 
 # ---------------------------------------------------------------- the steps
 s_preflight() {
-  if lc_wait_up "$port" 60; then lc_pass "weevilsd answers on $port; version $(version) in $dir; updates from $from_url"
+  if lc_wait_up "$port" 60; then lc_pass "weevilsd answers on $port; version $(version) in $dir; updates: $(source_desc)"
   else lc_fail "weevilsd does not answer on $port before the lifecycle starts ($dir)"; fi
 }
 
 s_update_modified() {
-  local f t0
+  local f t0 mark='<!-- changed by hand (lifecycle test) -->'
   [ -x "$HOME/.local/bin/weevils-update" ] || { lc_fail "no ~/.local/bin/weevils-update"; return; }
   for f in README.md LICENSE install.sh; do g ls-files --error-unmatch "$f" >/dev/null 2>&1 && break; done
-  printf '\n<!-- changed by hand (lifecycle test) -->\n' >>"$dir/$f"
+  printf '\n%s\n' "$mark" >>"$dir/$f"
   t0=$(date +%s)
   run_update modified
-  local took=$(($(date +%s) - t0))s o
+  local took=$(($(date +%s) - t0))s o why kept=no
   o=$(cat "$LC_TMP/modified.outcome")
+  grep -qF -- "$mark" "$dir/$f" && kept=yes
   g checkout -q -- "$f" 2>/dev/null || true
   local acc
-  acc="$f changed: $(account modified "$took")"
-  if [ "$o" = hung ]; then lc_fail "the update over a modified install did not end within $((upd_s - 60))s; $acc"
-  elif ! lc_up "$port"; then lc_fail "weevilsd no longer answers after the update; $acc"
-  elif [ "$o" = left-alone ] && [ ! -s "$LC_TMP/modified.foryou" ]; then
-    if newer_was_out modified; then lc_fail "a modified install stays on its version for good and the person is never told (only update.log says it); $acc"
-    else lc_fail "a modified install is left alone for good, said only in update.log (nothing in For you): the next version would never come; $acc"; fi
+  acc="$f changed by hand, still there after: $kept; $(account modified "$took")"
+  why=$(update_broken modified)
+  if [ -n "$why" ]; then lc_fail "$why; $acc"
+  elif [ "$o" = left-alone ] && [ ! -s "$LC_TMP/modified.foryou" ]; then lc_fail "a modified install is left alone, said only in update.log; $acc"
+  elif [ "$o" = moved ] && [ -n "$(ustate kept_branch)" ] && [ ! -s "$LC_TMP/modified.foryou" ]; then lc_fail "the change was set aside on $(ustate kept_branch) and the person was not told; $acc"
+  elif [ "$o" = moved ] && [ -z "$(ustate kept_branch)" ] && [ "$kept" = no ]; then lc_fail "moved, and the change made by hand is gone; $acc"
+  elif ! newer_was_out modified && [ "$kept" = no ]; then lc_fail "the change made by hand is gone; $acc"
+  elif ! newer_was_out modified; then lc_pass "$(not_proved modified)$acc"
   else lc_pass "$acc"; fi
 }
 
@@ -177,34 +229,33 @@ s_update_untracked() {
   echo "a file of the person's own" >"$note"
   t0=$(date +%s)
   run_update untracked
-  local took=$(($(date +%s) - t0))s o kept=yes
+  local took=$(($(date +%s) - t0))s o kept=yes why
   o=$(cat "$LC_TMP/untracked.outcome")
   [ -f "$note" ] || kept=no
   rm -f "$note"
   local acc
   acc="untracked file kept: $kept; $(account untracked "$took")"
-  if [ "$o" = hung ]; then lc_fail "the update did not end within $((upd_s - 60))s; $acc"
-  elif ! lc_up "$port"; then lc_fail "weevilsd no longer answers after the update; $acc"
+  why=$(update_broken untracked)
+  if [ -n "$why" ]; then lc_fail "$why; $acc"
   elif [ "$kept" = no ]; then lc_fail "the update removed a file of the person's own; $acc"
   elif [ "$o" = left-alone ]; then lc_fail "an untracked file alone keeps the install from updating; $acc"
-  elif [ "$o" = not-updated ] || [ "$o" = later ]; then lc_fail "the update did not go through; $acc"
-  elif newer_was_out untracked && [ "$o" != moved ]; then lc_fail "a newer version was out and the update did not move to it; $acc"
+  elif ! newer_was_out untracked; then lc_pass "$(not_proved untracked)$acc"
   else lc_pass "$acc"; fi
 }
 
 s_update_clean() {
-  local t0 n
+  local t0 why
   t0=$(date +%s)
   run_update clean
   local took=$(($(date +%s) - t0))s o
   o=$(cat "$LC_TMP/clean.outcome")
-  n=$(cut -c1-7 "$LC_TMP/clean.newer")
   local acc
   acc=$(account clean "$took")
-  if [ "$o" = hung ]; then lc_fail "the update did not end within $((upd_s - 60))s; $acc"
-  elif ! lc_up "$port"; then lc_fail "weevilsd no longer answers on $port after the update; $acc"
-  elif [ "$o" != up-to-date ] && [ "$o" != moved ]; then lc_fail "the update did not end up to date; $acc"
-  elif [ -n "$n" ] && ! case $(cat "$LC_TMP/clean.to") in "$n"*) true ;; *) false ;; esac; then lc_fail "not on the newest version ($n) after the update; $acc"
+  why=$(update_broken clean)
+  if [ -n "$why" ]; then lc_fail "$why; $acc"
+  elif [ -s "$LC_TMP/clean.newer" ] && ! case $(cat "$LC_TMP/clean.newer") in "$(cat "$LC_TMP/clean.to")"*) true ;; *) false ;; esac; then lc_fail "not on the newest version after the update; $acc"
+  elif [ ! -s "$LC_TMP/clean.newer" ] && [ "$o" != up-to-date ] && [ ! -s "$LC_TMP/clean.said" ]; then lc_fail "nothing newer and no word on why; $acc"
+  elif [ ! -s "$LC_TMP/clean.newer" ]; then lc_pass "$(not_proved clean)$acc"
   else lc_pass "$acc"; fi
 }
 

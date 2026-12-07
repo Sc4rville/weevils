@@ -6,6 +6,8 @@
 //   node test/lifecycle/get-local.mjs serve <work> <checkout> <host> <port> <base>   build, then serve until killed
 //   node test/lifecycle/get-local.mjs publish <work> <checkout>                       a newer version (empty commit), served at once
 //
+// It serves the same snapshot on both channels' paths (/version for main, /next/version for edge): an install set to
+// WEEVILS_CHANNEL=edge and WEEVILS_UPDATE_URL=<base> takes each version published here.
 // Like test/macos/get-service.mjs (the Mac harness), the code is a snapshot of the checkout's HEAD (get/make-bundle.sh)
 // signed with a throwaway key made here, pinned in the script served in place of the release key. One difference:
 // the checkout gets one more commit that puts that throwaway key in get/release-key.pub, so the installed code checks
@@ -26,6 +28,7 @@ const src = path.resolve(srcArg)
 fs.mkdirSync(work, { recursive: true })
 const key = path.join(work, 'release')
 const bundle = path.join(work, 'weevils.bundle')
+const nextDir = path.join(work, 'next')
 // Commits in the scratch clone: a neutral identity, none of the machine's git settings. The clone may belong to another
 // uid than the one this runs as (copied into a container): git is told it is safe.
 const gitEnv = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'safe.directory', GIT_CONFIG_VALUE_0: '*', GIT_AUTHOR_NAME: 'weevils-test', GIT_AUTHOR_EMAIL: 'weevils-test@users.noreply.github.com', GIT_COMMITTER_NAME: 'weevils-test', GIT_COMMITTER_EMAIL: 'weevils-test@users.noreply.github.com' }
@@ -54,6 +57,10 @@ function build() {
   const rev = git('rev-parse', 'HEAD')
   fs.writeFileSync(`${bundle}.rev.tmp`, rev + '\n')
   fs.renameSync(`${bundle}.rev.tmp`, `${bundle}.rev`)
+  // The same snapshot for the edge channel (installs that follow next read /next/version and /next/weevils.bundle).
+  fs.mkdirSync(nextDir, { recursive: true })
+  for (const ext of ['', '.sig', '.sha256', '.rev']) fs.copyFileSync(`${bundle}${ext}`, path.join(nextDir, `weevils.bundle${ext}.tmp`))
+  for (const ext of ['.sig', '.sha256', '', '.rev']) fs.renameSync(path.join(nextDir, `weevils.bundle${ext}.tmp`), path.join(nextDir, `weevils.bundle${ext}`))
   return rev
 }
 
@@ -71,7 +78,7 @@ fs.rmSync(out, { recursive: true, force: true })
 execFileSync('git', ['clone', '-q', '-b', 'main', bundle, out], { env: gitEnv })
 const here = path.dirname(fileURLToPath(import.meta.url))
 const { config, createServer } = await import(path.join(here, '..', '..', 'get', 'server.mjs'))
-const cfg = config({ GET_BASE: base, GET_LINE_BASE: base, GET_BUNDLE: bundle, GET_INSTALLER: path.join(out, 'install.sh'), GET_TRUST_PROXY: '0', GET_RELEASE_KEY: `${key}.pub`, GET_DATA: path.join(work, 'data'), GET_HANDOFF: '', GET_STATS_LOCAL: '0' })
+const cfg = config({ GET_BASE: base, GET_LINE_BASE: base, GET_BUNDLE: bundle, GET_INSTALLER: path.join(out, 'install.sh'), GET_TRUST_PROXY: '0', GET_RELEASE_KEY: `${key}.pub`, GET_DATA: path.join(work, 'data'), GET_NEXT_DIR: nextDir, GET_HANDOFF: '', GET_STATS_LOCAL: '0' })
 const { server } = createServer(cfg)
 await new Promise((r) => server.listen(Number(port), host, r))
 console.log(`${base} ${rev}`)

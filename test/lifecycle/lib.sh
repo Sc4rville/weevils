@@ -136,9 +136,21 @@ lc_server_node() {
       for w in $cmd; do case $w in */node) real=$w; break ;; esac; done
       [ -n "$real" ] && break
     done
-    [ -z "$real" ] || real=$(cd "$(dirname "$real")" 2>/dev/null && pwd -P)/$(basename "$real")
+    # ~/.local/bin/node is a link install.sh makes to weevils' own: the file it points to, past every link.
+    [ -z "$real" ] || real=$(lc_realpath "$real")
   fi
   printf '%s' "$real"
+}
+
+# lc_realpath <file> — its real path, every symlink followed (no realpath on older macOS, no readlink -f on BSD).
+lc_realpath() {
+  local p=$1 t n=0
+  while [ -L "$p" ] && [ "$n" -lt 40 ]; do
+    t=$(readlink "$p") || break
+    case $t in /*) p=$t ;; *) p=$(dirname "$p")/$t ;; esac
+    n=$((n + 1))
+  done
+  printf '%s/%s' "$(cd "$(dirname "$p")" 2>/dev/null && pwd -P)" "$(basename "$p")"
 }
 
 # lc_server_running — any process running the weevils server (server/index.ts).

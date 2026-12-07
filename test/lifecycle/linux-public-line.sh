@@ -87,6 +87,18 @@ need debian-commit && lc_step image-debian "blank debian:12 server image" 900 b_
 need plain-commit && lc_step image-plain "blank ubuntu:24.04 image without systemd" 900 b_plain
 need '*-commit' && lc_step image-get "the local setup service's box" 900 b_get
 
+# The scripts a Mac runs, parsed by its bash (3.2): one that does not parse never runs there at all (2026-12-07: the
+# updater did not parse, and no Mac had updated since 12-05). A syntax check only; the Mac CI runs them for real.
+b_bash32() {
+  local f bad=''
+  for f in install.sh get/bootstrap.sh server/install.sh server/weevils-update server/weevils-service server/weevilsd server/weevils-cli server/wv server/tmux-guard server/join.sh server/bring.sh test/lifecycle/after-install.sh test/lifecycle/lib.sh; do
+    [ -f "$root/$f" ] || continue
+    docker run --rm --network none -v "$root/$f:/s:ro" bash:3.2 bash -n /s >"$LC_TMP/b32.err" 2>&1 || bad="$bad $f: $(head -1 "$LC_TMP/b32.err" | sed 's#^/s: ##');"
+  done
+  if [ -z "$bad" ]; then lc_pass "every script a Mac runs parses under bash 3.2"; else lc_fail "does not parse under macOS's bash 3.2:$bad"; fi
+}
+lc_step bash32 "the Mac's bash 3.2 parses the scripts it runs" 300 b_bash32
+
 # This commit for the local setup service: HEAD's code, the test scripts of the working tree.
 if need '*-commit'; then
   git init -q "$work/src"
@@ -186,7 +198,9 @@ variant() {
   }
   s_newer() {
     # Updates come from the local service from now on (the timer's too), and it hands out a newer version.
-    as_u "echo WEEVILS_UPDATE_URL=$local_base >>\$HOME/.config/weevils/env" || { lc_fail "could not point updates at the local service"; return; }
+    # The edge channel: the one a self-hosted setup service serves (next's snapshot, signed by it); stable comes from
+    # GitHub releases, which this service is not.
+    as_u "printf 'WEEVILS_UPDATE_URL=%s\nWEEVILS_CHANNEL=edge\n' $local_base >>\$HOME/.config/weevils/env" || { lc_fail "could not point updates at the local service"; return; }
     local r
     r=$(docker exec "$h" node /src/test/lifecycle/get-local.mjs publish /work /src 2>&1 | tail -1)
     case $r in [0-9a-f]*) lc_pass "version ${r:0:7} out (an empty commit on top of the installed one)" ;; *) lc_fail "could not publish a newer version: $r" ;; esac

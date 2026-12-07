@@ -4,6 +4,7 @@
 
 ## 2026-12
 
+- 2026-12-07 · Automations: one clean page (centred, one colour, four plain facts: state with its switch, « Every day at 8:00 », the next run as a real time, the last run with its results), Conversation opens the real session where it was made and coded with the automation's name as its back, new or changed automa · r1104 r1105 r1106 r1107 · 905a646
 - 2026-12-07 · Behind the web proxy, a reused idle connection no longer comes back 502 (the cause of a sign-in screen flashing up on a signed-in phone): the server keeps idle connections longer than the proxy does; and the running checkout replays the decisions weevils commits in it instead of freezing on next · 969ff61e
 - 2026-12-07 · The relay is reliable: a long message reaches Codex on the first try (paste, then Enter, Enter again if it stays in the box), no more unknown-screen card, waiting messages go to Codex at once, Codex counts as connected only by its own check, it runs its strongest model at high effort, and weevboss's · r1082 · 99adae2
 - 2026-12-07 · Diego's support issues fixed on next: secrets masked in threads with a copy control, « needs you » answered from For you on a phone, a copy button on session replies, published pages' pictures always show, app links (exp://) tappable; the server half (API masking, pages) waits for a weevilsd restart · r1083 · 40bca34

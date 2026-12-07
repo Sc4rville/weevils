@@ -1,5 +1,6 @@
 import type { ModelControls, ModelSelection } from '../shared/model-controls'
 import type { TempoMode, TempoView } from '../shared/tempo.ts'
+import type { ReleaseOp, ReleaseView, UpdateInfo, UpdateMode } from '../shared/updates.ts'
 // Client de weevilsd : appels REST + flux temps réel (SSE). Aucune donnée fictive.
 
 import { deliver, awaitDelivery } from './outbox'
@@ -89,8 +90,14 @@ function createOptimizer(): Promise<{ item: Optimizer }> {
 }
 
 export const api = {
-  /** Updates by itself, on or off (WEEVILS_AUTO_UPDATE on the server). */
-  setUpdates: (on: boolean) => call<{ on: boolean }>('POST', '/api/updates', { on }),
+  /** Settings → Version: this weevils' version, the one before, how new ones come (server/updates.ts). */
+  updates: () => call<UpdateInfo>('GET', '/api/updates'),
+  setUpdateMode: (mode: UpdateMode) => call<UpdateInfo>('POST', '/api/updates', { mode }),
+  /** « Update now » or « Go back »: weevils-update runs in the background, weevils restarts. */
+  updateRequest: (what: 'now' | 'previous') => call<UpdateInfo>('POST', `/api/updates/${what}`, {}),
+  /** The maintainer's install only (404 elsewhere): the next stable release, and hold, skip, release now. */
+  release: () => call<ReleaseView>('GET', '/api/updates/release'),
+  releaseOp: (op: ReleaseOp, sha?: string) => call<ReleaseView>('POST', '/api/updates/release', { op, ...(sha ? { sha } : {}) }),
   /** Sleep mode: on before bed, off on wake (the server keeps it, the morning recap follows). */
   setSleep: (on: boolean) => call<SleepState>('POST', '/api/sleep', { on }),
   /** The theme for every device and address of this weevils (server/theme-pref.ts). */

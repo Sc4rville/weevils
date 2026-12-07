@@ -82,6 +82,7 @@ import type { ForYouItem } from '../shared/foryou.ts'
 import { outcomeWriter } from './talk-outcomes.ts'
 import TK from './i18n/talks.ts'
 import { Setup, installPlan, personalHere, shellEnv, which, writeConfig } from './setup.ts'
+import { health as updateHealth, request as requestUpdate, setMode as setUpdateMode, updateInfo } from './updates.ts'
 import { followAsk } from './ask-follow.ts'
 import { agentsChoice, isAgentMode } from './agent-modes.ts'
 import { askPermissions } from './agent-launch.ts'
@@ -1169,13 +1170,26 @@ const routes: [string, RegExp, Handler][] = [
     const r = await machineClaude(m[0] as 'login' | 'code', await readBody(req).catch(() => ({})), setup.claudeHereDriver())
     json(res, r.status, r.body)
   }],
-  // Updates by itself (server/weevils-update, every 20 to 30 minutes when nothing is working): on unless turned off here.
+  // Settings → Version (server/updates.ts, docs/updates.md): the version, the one before, when updates come; POST
+  // { mode: auto | ask | off } (the older { on } still works); « Update now » and « Go back » start weevils-update.
+  ['GET', /^\/api\/updates$/, (_req, res) => json(res, 200, updateInfo())],
   ['POST', /^\/api\/updates$/, async (req, res) => {
-    const b = await readBody(req)
-    writeConfig({ WEEVILS_AUTO_UPDATE: b?.on === false ? '0' : '1' })
+    const b = await readBody(req).catch(() => ({}))
+    const mode = b?.mode === 'auto' || b?.mode === 'ask' || b?.mode === 'off' ? b.mode : b?.on === false ? 'off' : b?.on === true ? 'auto' : null
+    if (!mode) return json(res, 400, { error: 'update_mode' })
+    setUpdateMode(mode)
     w.bump()
-    json(res, 200, { on: process.env.WEEVILS_AUTO_UPDATE !== '0' })
+    json(res, 200, { ...updateInfo(), on: mode !== 'off' })
   }],
+  ['POST', /^\/api\/updates\/(now|previous)$/, (req, res, _url, m) => {
+    // A person's tap, never an agent's process.
+    if (jailedPeer(req.socket)) return json(res, 403, { error: tr(PM).localOnly })
+    const r = requestUpdate(m[1] as 'now' | 'previous')
+    w.bump()
+    json(res, r.ok ? 202 : 409, r.ok ? updateInfo() : r)
+  }],
+  // The updater's health check: this process and the build it serves (local callers only, server/weevils-update).
+  ['GET', /^\/api\/health$/, (req, res) => (isLocal(req) ? json(res, 200, updateHealth(DIST_DIR)) : json(res, 403, { error: tr(PM).localOnly }))],
   // Sleep mode: { on, since, last } ; POST { on: boolean }.
   ['GET', /^\/api\/sleep$/, (_req, res) => (w.sleep ? json(res, 200, w.sleep.state()) : json(res, 404, { error: 'sleep_unavailable' }))],
   ['POST', /^\/api\/sleep$/, async (req, res) => {

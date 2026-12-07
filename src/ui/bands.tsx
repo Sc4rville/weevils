@@ -19,6 +19,7 @@ import { tr, useT } from '../i18n'
 import M from '../i18n/bands'
 import RM from '../i18n/requests'
 import AKM from '../i18n/agent-keys'
+import VM from '../i18n/version'
 import D from '../i18n/devil'
 import { prefetchRepo } from './pages'
 import { stableOrder, useApp, useSettled } from './app-context'
@@ -726,6 +727,12 @@ export function FootBand({ toNext = true, factory = false, mark }: { toNext?: bo
       {snap.asksOpen !== undefined && (
         <Line ch="!" value={snap.asksOpen ? String(snap.asksOpen) : undefined} onClick={() => push({ kind: 'requests' })}>
           {tr(RM).menu}
+        </Line>
+      )}
+      {/* The version, and the way back to the one before (src/ui/version.tsx); « ready » when one waits for a tap. */}
+      {snap.config?.version && (
+        <Line ch="v" value={snap.config.version.ready ? `${snap.config.version.label} · ${tr(VM).ready}` : snap.config.version.label} onClick={() => push({ kind: 'version' })}>
+          {tr(VM).menu}
         </Line>
       )}
       {/* Agent keys: a bot or a web agent writes to weevboss with its own key (src/ui/agent-keys.tsx). */}

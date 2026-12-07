@@ -51,6 +51,8 @@ export type Page =
   | { kind: 'requests' }
   /** Agent keys: bots and web agents that write to weevboss (src/ui/agent-keys.tsx, docs/agents.md). */
   | { kind: 'agent-keys' }
+  /** Settings → Version: this weevils' version, how new ones come, the way back (src/ui/version.tsx). */
+  | { kind: 'version' }
   /** « Pour toi » en plein écran ; who : le participant isolé à l'ouverture. */
   | { kind: 'formats' }
   | { kind: 'foryou'; who?: string }

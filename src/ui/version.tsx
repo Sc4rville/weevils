@@ -1,0 +1,161 @@
+// Settings → Version (docs/updates.md): which weevils runs here, how new versions come, and the way back to the one
+// before. In the settings' own colour, one band per part like « ChatGPT and agents » (its styles are reused). Nothing
+// here blocks or alarms: a version that did not start is one plain sentence, « Update now » and « Go back » are
+// ordinary buttons, and « Go back » asks once more in place.
+import { useCallback, useEffect, useState, type CSSProperties, type ReactNode } from 'react'
+import { versionLabel, type UpdateInfo, type UpdateMode, type VersionRef } from '../../shared/updates.ts'
+import { api } from '../api'
+import { intlLocale, useT } from '../i18n'
+import M from '../i18n/version'
+import { useApp } from './app-context'
+import { Icon } from './icons'
+import { WeevilLoading } from './loading'
+import { ReleasePart } from './version-release'
+import { Shell } from './shell'
+import './agent-keys.css'
+
+const step = (n: number) => ({ '--step': n }) as CSSProperties
+const day = (at?: number) => (at ? new Date(at).toLocaleDateString(intlLocale(), { day: 'numeric', month: 'short' }) : '')
+
+/** How a version reads: « weevils 0.4 », or an edge commit by its date and short id. */
+export function useVersionName() {
+  const t = useT(M)
+  return (v: VersionRef) => (versionLabel(v.version) ? t.release(versionLabel(v.version)!) : t.edge(day(v.at), v.sha.slice(0, 7)))
+}
+
+function Part({ n, title, intro, children }: { n: number; title: string; intro?: ReactNode; children?: ReactNode }) {
+  return (
+    <section className="ak-part" style={step(n)}>
+      <div className="in">
+        <h2 className="ak-h">{title}</h2>
+        {intro && <p className="ak-intro">{intro}</p>}
+        {children}
+      </div>
+    </section>
+  )
+}
+
+const MODES: UpdateMode[] = ['auto', 'ask', 'off']
+
+export function VersionPage() {
+  const t = useT(M)
+  const { colors } = useApp()
+  const name = useVersionName()
+  const [info, setInfo] = useState<UpdateInfo | null>(null)
+  const [err, setErr] = useState(false)
+  const [sure, setSure] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [asked, setAsked] = useState(false)
+  const load = useCallback(() => api.updates().then((i) => { setInfo(i); setErr(false) }).catch(() => setErr(true)), [])
+  useEffect(() => { void load() }, [load])
+  // While a tap is on its way, look again now and then: weevils restarts and comes back on the new version.
+  useEffect(() => {
+    if (!info?.request) return
+    const tm = setInterval(() => void load(), 5000)
+    return () => clearInterval(tm)
+  }, [info?.request, load])
+
+  const act = async (what: 'now' | 'previous') => {
+    setBusy(true)
+    try {
+      setInfo(await api.updateRequest(what))
+      setSure(false)
+    } catch {
+      setErr(true)
+    } finally {
+      setBusy(false)
+    }
+  }
+  const choose = async (mode: UpdateMode) => {
+    if (!info || info.mode === mode) return
+    setInfo({ ...info, mode })
+    try { setInfo(await api.setUpdateMode(mode)) } catch { setErr(true); void load() }
+  }
+  const askBoss = async () => {
+    if (!info?.kept) return
+    try { await api.send('__main', t.keptBrief(info.kept.title, info.kept.branch)); setAsked(true) } catch { setErr(true) }
+  }
+
+  const recent = (at?: number) => !!at && Date.now() - at < 7 * 86_400_000
+  return (
+    <Shell slot={colors.__foot ?? 'p3'} kicker="weevils" title={t.title}>
+      <div className="ak-page version-page">
+        {!info && !err && <WeevilLoading inline />}
+        {err && <div className="band tone calm-note" role="status"><div className="in">{t.failed}</div></div>}
+        {info && (
+          <>
+            <Part n={0} title={t.nowTitle} intro={info.current ? undefined : t.unknown}>
+              {info.current && (
+                <div className="ak-card">
+                  <div className="ak-card-title">{name(info.current)}</div>
+                  {info.channel === 'edge' && <p className="ak-card-text">{t.channelEdge}</p>}
+                  {info.request === 'now' && <p className="ak-card-text" role="status">{t.updating}</p>}
+                  {info.request === 'previous' && <p className="ak-card-text" role="status">{t.goingBack}</p>}
+                  {!info.request && info.last?.outcome === 'rolled-back' && recent(info.last.at) && info.last.to && <p className="ak-card-text">{t.rolledBack(name(info.last.to))}</p>}
+                  {!info.request && info.last?.outcome === 'went-back' && recent(info.last.at) && <p className="ak-card-text">{t.wentBack}</p>}
+                  {(info.blocked === 'worktree' || info.blocked === 'branch') && <p className="ak-card-text">{t.blockedWork}</p>}
+                  {info.blocked === 'nokey' && <p className="ak-card-text">{t.blockedKey}</p>}
+                </div>
+              )}
+              {info.ready && !info.request && (
+                <div className="ak-card" role="status">
+                  <div className="ak-card-title">{t.readyTitle(name(info.ready))}</div>
+                  <p className="ak-card-text">{t.readyText}</p>
+                  <div className="ak-actions">
+                    <button type="button" className="ak-btn" disabled={busy} onClick={() => void act('now')}>
+                      <Icon name="check" />
+                      <span>{t.updateNow}</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+              {info.kept && (
+                <div className="ak-card">
+                  <p className="ak-card-text">{t.kept(info.kept.title)}</p>
+                  <div className="ak-actions">
+                    <button type="button" className="ak-btn quiet" disabled={asked} onClick={() => void askBoss()}>
+                      <Icon name={asked ? 'check' : 'bubble'} />
+                      <span>{t.keptAsk}</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+            </Part>
+            <Part n={1} title={t.modeTitle}>
+              <div className="ak-actions version-modes" role="radiogroup" aria-label={t.modeTitle}>
+                {MODES.map((m) => (
+                  <button key={m} type="button" role="radio" aria-checked={info.mode === m} className={`ak-btn${info.mode === m ? '' : ' quiet'}`} onClick={() => void choose(m)}>
+                    {info.mode === m && <Icon name="check" />}
+                    <span>{t[m]}</span>
+                  </button>
+                ))}
+              </div>
+              <p className="ak-intro">{info.mode === 'auto' ? t.autoMeta : info.mode === 'ask' ? t.askMeta : t.offMeta}</p>
+            </Part>
+            <Part n={2} title={t.backTitle} intro={info.previous ? t.backIntro(name(info.previous)) : t.noBack}>
+              {info.previous && !info.request && (
+                sure ? (
+                  <div className="ak-sure" role="group">
+                    <span>{t.backSure}</span>
+                    <span className="ak-actions">
+                      <button type="button" className="ak-btn" disabled={busy} onClick={() => void act('previous')}>{t.confirm}</button>
+                      <button type="button" className="ak-btn quiet" onClick={() => setSure(false)}>{t.cancel}</button>
+                    </span>
+                  </div>
+                ) : (
+                  <div className="ak-actions">
+                    <button type="button" className="ak-btn quiet" onClick={() => setSure(true)}>
+                      <Icon name="earlier" />
+                      <span>{t.back(name(info.previous))}</span>
+                    </button>
+                  </div>
+                )
+              )}
+            </Part>
+            <ReleasePart n={3} />
+          </>
+        )}
+      </div>
+    </Shell>
+  )
+}

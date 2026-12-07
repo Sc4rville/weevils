@@ -47,6 +47,7 @@ import PM from '../i18n/plain-steps'
 import { MemoryPage } from './memory'
 import { RequestsPage } from './requests'
 import { AgentKeysPage } from './agent-keys'
+import { VersionPage } from './version'
 import { ProjectPage } from './project-screen'
 import { ForYouPage, MediaPage } from './foryou'
 import { AutoPage, AutoRunPage } from './auto-page'
@@ -115,6 +116,8 @@ export function PageView({ page }: { page: Page }) {
       return <RequestsPage />
     case 'agent-keys':
       return <AgentKeysPage />
+    case 'version':
+      return <VersionPage />
     case 'formats':
       return <FormatsPage />
     case 'foryou':

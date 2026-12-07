@@ -95,7 +95,7 @@ describe('a session an automation started, written to', () => {
     const [, where, tool, title, command, id] = mux.spawnWv.mock.calls[0] as [unknown, string, string, string, string[], string]
     expect([where, tool, title, id]).toEqual([cwd, 'claude', 'earlier', 's1'])
     expect(command.slice(0, CLAUDE.length + 2)).toEqual([...CLAUDE, '--resume', 's1'])
-    expect(flat(command)).not.toMatch(/bwrap|--settings|WEEVILS_SCOPE|--strict-mcp-config/)
+    expect(flat(command)).not.toMatch(/bwrap|disableClaudeAiConnectors|WEEVILS_SCOPE|--strict-mcp-config/)
     const text = command.at(-1)!
     expect(text.startsWith('merge it into main')).toBe(true)
     expect(text).toContain(tr(CO).autoHandover)

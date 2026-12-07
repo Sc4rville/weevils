@@ -47,9 +47,24 @@ export const plainVoice = (l: Lang = installationLang()): string => PlainVoice[l
 
 export const projectInstructions = (l: Lang = installationLang()): string => plainVoice(l) + '\n\n' + ReadableReplies[l].rule + '\n\n' + AgentTools[l].rule + '\n\n' + LivingResults[l].rule
 
+/** The documentation protocol's hooks (server/docs-hook.mjs, docs/project-docs.md), only in a repo that has
+ *  docs/project: a session starts knowing where the project stands, and one that landed commits without touching its
+ *  docs is asked once to record the work before it stops. Not in the system prompt: the instructions above are already
+ *  near what a terminal command holds (core.ts TERMINAL_MAX), and a repo without the protocol pays nothing. */
+export const DOCS_HOOK = path.join(import.meta.dirname, 'docs-hook.mjs')
+/** The settings a project session's Claude gets on its command line: hooks from here are added to the person's own
+ *  (weevils' state hooks keep running). */
+export function projectSettings(l: Lang = installationLang(), node: string = guardNode()): string {
+  const hook = [{ hooks: [{ type: 'command', command: `${quote(node)} ${quote(DOCS_HOOK)} --lang ${l}`, timeout: 10 }] }]
+  return JSON.stringify({ hooks: { SessionStart: hook, Stop: hook } })
+}
+
 /** A project session's Claude command: the bare one plus the plain-voice rule appended to Claude Code's system prompt.
- *  ask: the session's own mode (server/agent-modes.ts), the global choice by default. */
-export const projectClaude = (l?: Lang, ask: boolean = askPermissions()): string[] => [...claudeCommand(ask), '--append-system-prompt', projectInstructions(l)]
+ *  ask: the session's own mode (server/agent-modes.ts), the global choice by default. docs: the documentation hooks'
+ *  --settings; off for a command that brings its own (an automation's safety settings, optimizers.ts SAFETY_ARGS): with
+ *  two, one would shadow the other. */
+export const projectClaude = (l?: Lang, ask: boolean = askPermissions(), docs = true): string[] =>
+  [...claudeCommand(ask), ...(docs ? ['--settings', projectSettings(l)] : []), '--append-system-prompt', projectInstructions(l)]
 
 /** A project session's Codex flags (after « codex » or « codex resume »): the rule as developer instructions. The value
  *  is TOML; a JSON string is a valid TOML basic string. */
@@ -71,7 +86,8 @@ export const MAC_GUARD = path.join(import.meta.dirname, 'mac-guard.mjs')
 
 /** node as the agent's shell finds it (Homebrew's link, which outlives an upgrade), else the one running now. */
 const guardNode = (): string => which('node') ?? process.execPath
-const guardCommand = (node: string): string => `'${node.replace(/'/g, `'\\''`)}' '${MAC_GUARD.replace(/'/g, `'\\''`)}'`
+const quote = (s: string): string => `'${s.replace(/'/g, `'\\''`)}'`
+const guardCommand = (node: string): string => `${quote(node)} ${quote(MAC_GUARD)}`
 
 /** A Claude command with the guard: merged into its own --settings when it has one (only one is read), else its own. */
 export function withMacGuard(command: string[], platform: Platform = process.platform, node: string = guardNode()): string[] {

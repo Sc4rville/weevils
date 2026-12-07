@@ -105,6 +105,7 @@ it('-h, --help or « help » after any command prints its usage and does nothing
  const commands=[['do'],['do','Install the tool'],['new','divers'],['new','divers','A brief'],['send','target'],['send','target','A message'],['post'],['post','A real word'],['show'],['show','shot.png','A caption'],
   ['ask','add'],['goal','add','g1'],['goal','note','g1'],['memory','add'],['mem','add'],['trace','add'],['page','.','Title'],['link','p1'],['react','👍'],['question','target'],
   ['decisions'],['project','new'],['setup','key'],['capture','out.png'],['compare','a.png','b.png'],['diagram','flow.mmd'],['run','--on','kusaila'],['resume'],['weevbook','backfill'],['connector','revoke']]
+ commands.push(['docs'],['docs','decide','A choice'])
  for(const c of commands)for(const h of ['--help','-h']){
   const r=await sh([...c,h])
   expect(r.code,`${c.join(' ')} ${h}`).toBe(0)

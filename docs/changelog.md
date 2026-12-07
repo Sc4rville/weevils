@@ -12,6 +12,17 @@ A short summary of what changed after the first working version.
 - Placement is now a setting of each install: balanced across the machines (the default), or a preferred machine, such
   as an always-on server, the others taking over only when it is full.
 
+### Any agent picks up any project from its repo
+- A project can keep where it stands in five short files in its repo, under `docs/project/`: what it is for (and what
+  it must never do), where it stands now, the open threads with their request ids, the decisions and why, and what
+  landed. Any agent reads them, Claude, Codex or another model, with or without weevils; a person reads them on a
+  phone ([the protocol](project-docs.md)).
+- A Claude session weevils starts in such a repo begins knowing where the project stands, and when it lands work
+  without writing it down, it is asked once to record it, short and dated, before it stops. Nothing changes in a repo
+  that does not use it.
+- weevboss answers « where are we at » from those files first, and writes there the decisions you settle with it about
+  a project. `weevils docs` reads and writes them from a terminal; talks in For you will write their outcomes there too.
+
 ## 2026-12-05
 
 ### You connect your AI yourself, and nothing looks like plumbing

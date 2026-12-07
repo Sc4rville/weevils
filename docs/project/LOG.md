@@ -1,0 +1,26 @@
+# Log
+
+<!-- What landed, newest first, one line per outcome (not per commit): date · what changed for the project · request ids · commit. Past 150 lines, fold the oldest month into one line. -->
+
+## 2026-12
+
+- 2026-12-07 · Documentation protocol: five files per project in docs/project, `weevils docs`, session hooks, weevboss reads it, an entry point for talks; weevils and a client project are the pilots · r1017
+- 2026-12-07 · Colour means tap: every link wears one of four colours, what does nothing is plain bold (D-15) · r1040 · 745a60d7
+- 2026-12-07 · Each session row in a drawer names its machine, quietly · r1050 · 77eeb79e
+- 2026-12-07 · The public front page: one sentence, the real app on a laptop and a phone, the one-line install; the long parts move to docs/guide.md · r1041 · 3f8dc0dd
+- 2026-12-07 · Calmer threads: a name only when the author changes, the time once after a pause, one card for what piled up while you were away · r1001 r1013 r1021 r1022 · 0edcc149
+- 2026-12-07 · The conversation backup is silent once its first copy is done · r1015 · c7b772fa
+- 2026-12-07 · Placement is a setting of each install; bursts spread; a personal computer stays responsive · r1048 · 5b2f026d
+- 2026-12-05 · The person connects their AI themselves; weevboss runs on it and switches quietly when it runs out; a small word shows which AI works where · r994 r995 r1007 r1008
+- 2026-12-05 · A Mac no longer asks for Apple Music after the install (the disk view leaves ~/Library alone)
+- 2026-12-05 · Updates find the clone the install was made from, wherever it is
+- 2026-12-04 · The onboarding happens once, at first launch, in about a minute · r989
+- 2026-12-04 · One clean install line on Mac and Linux, no code after it · r970
+- 2026-12-04 · On a Mac, agents stop triggering macOS permission prompts
+- 2026-12-02 · A photo sent to a session shows itself; « needs you » only for a real decision; a saturated machine gets no new work
+- 2026-12-01 · Paste one line, land on « Welcome to weevils »; weevboss and side talks answer a « hi » in about 2 seconds
+- 2026-12-01 · A question only the person can answer lands in weevboss's thread too
+
+## Before
+
+- 2026-11-08 → 2026-11-30 · From the first working version to a public install: see [changelog.md](../changelog.md)

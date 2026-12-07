@@ -2,7 +2,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { bossClaude, bossCodexFlags, plainVoice, projectInstructions, projectClaude, projectCodexFlags } from './agent-launch.ts'
+import { bossClaude, bossCodexFlags, DOCS_HOOK, plainVoice, projectInstructions, projectClaude, projectCodexFlags, projectSettings, withMacGuard } from './agent-launch.ts'
 import PlainVoice from './i18n/plain-voice.ts'
 
 const CLAUDE = bossClaude()
@@ -25,8 +25,27 @@ describe('the plain-voice rule', () => {
     for (const l of ['fr', 'en'] as const) {
       const c = projectClaude(l)
       expect(c.slice(0, CLAUDE.length)).toEqual([...CLAUDE])
-      expect(c.slice(CLAUDE.length)).toEqual(['--append-system-prompt', projectInstructions(l)])
+      expect(c.slice(CLAUDE.length)).toEqual(['--settings', projectSettings(l), '--append-system-prompt', projectInstructions(l)])
     }
+  })
+
+  it('Claude: the documentation protocol as hooks added to the person\'s own, never in the system prompt', () => {
+    for (const l of ['fr', 'en'] as const) {
+      expect(projectInstructions(l)).not.toContain('docs/project')
+      // Every argument of a launch goes through tmux, which cuts past core.ts TERMINAL_MAX.
+      expect(Buffer.byteLength(projectInstructions(l))).toBeLessThan(6000)
+      const s = JSON.parse(projectSettings(l, '/usr/bin/node'))
+      expect(Object.keys(s.hooks)).toEqual(['SessionStart', 'Stop'])
+      for (const e of ['SessionStart', 'Stop']) expect(s.hooks[e][0].hooks[0]).toEqual({ type: 'command', command: `'/usr/bin/node' '${DOCS_HOOK}' --lang ${l}`, timeout: 10 })
+      expect(fs.existsSync(DOCS_HOOK)).toBe(true)
+    }
+    // A command that brings its own settings (an automation's deny list) gets none of these: never two --settings.
+    expect(projectClaude('en', false, false)).not.toContain('--settings')
+    expect(src('core.ts')).toMatch(/projectClaude\(undefined, undefined, !args\.includes\('--settings'\)\), \.\.\.args/)
+    // On a Mac, the guard joins the same --settings (only one is read).
+    const mac = withMacGuard(projectClaude('en'), 'darwin', '/opt/homebrew/bin/node')
+    expect(mac.filter((a) => a === '--settings')).toHaveLength(1)
+    expect(Object.keys(JSON.parse(mac[mac.indexOf('--settings') + 1]).hooks).sort()).toEqual(['PreToolUse', 'SessionStart', 'Stop'])
   })
 
   it('Codex: developer instructions, a TOML string that reads back as the rule', () => {

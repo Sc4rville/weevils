@@ -39,6 +39,7 @@
 #   weevils ask done|drop|open <id> ["note"] · ask add "demande" [--goal <id>] · ask link <id> <session> ["retour attendu"] · ask goal <id> <objectif>
 #   weevils goals [all] · goal add <id> "titre" ["pourquoi"] · goal note <id> "avancée" · goal done|pause|open <id>
 #   weevils trace [<objectif>] [n] · trace add "décision" [--goal <id>]   le journal de travail
+#   weevils docs [<projet>] · docs log|decide|thread|purpose|stamp|init|check   la documentation du projet (docs/project-docs.md)
 #   weevils mem [search <mots> | add [rule|decision|fact] "texte" | rm <id>]   la mémoire interne (décisions, règles, faits)
 #   weevils weevbook backfill | check [--repair] | compare [--verbose]   le weevbook (docs/spec, étape 1), sur les fichiers de cette machine
 #   weevils address [claim <nom> | release]   l'adresse fixe https://<nom>.tryweevils.scarville.tech d'un weevils sans domaine (server/stable-address.ts)
@@ -111,6 +112,9 @@ weevils post "texte" [--title "titre"] [--action "libellé::quoi faire"]…   we
   usage+=$'\n''weevils ask add "demande" [--goal <id>]   weevils ask link <id> <session> ["retour attendu"]   weevils ask goal <id> <objectif>' # i18n-ignore
   usage+=$'\n''weevils goals [all]   weevils goal add <id> "titre" ["pourquoi"]   weevils goal note <id> "avancée"   weevils goal done|pause|open <id>' # i18n-ignore
   usage+=$'\n''weevils trace [<objectif>] [n]   weevils trace add "décision" [--goal <id>]' # i18n-ignore
+  usage+=$'\n''weevils docs [<projet>]   l’état d’un projet (docs/project)   weevils docs init | check | stamp | requests' # i18n-ignore
+  usage+=$'\n''weevils docs log "ce qui a abouti" [--request r12] [--commit <rev>]   weevils docs decide "décision" --why "…" [--instead "…"] [--supersedes D-3] [--project <p>]' # i18n-ignore
+  usage+=$'\n''weevils docs thread open "titre" --next "…" | update T-4 [--next "…"] | close T-4 ["résultat"]   weevils docs purpose <section> "texte" [--replace]' # i18n-ignore
   usage+=$'\n''weevils captures [mots] [--ui] [--json]   les écrans pris avec l’appareil photo de l’app, les plus récents d’abord' # i18n-ignore
   usage+=$'\n''weevils mem   weevils mem search <mots>   weevils mem add [rule|decision|fact] "texte"   weevils mem rm <id>' # i18n-ignore
   usage+=$'\n''  preuve d’un résultat (post, show) : --demonstrated "où" --verified "environnement" --limit "non vérifié"…' # i18n-ignore
@@ -179,6 +183,9 @@ weevils react <emoji> [<message>|last] [--session <id>]   a reaction on one of t
 weevils ask add "request" [--goal <id>]   weevils ask link <id> <session> ["expected report"]   weevils ask goal <id> <goal>
 weevils goals [all]   weevils goal add <id> "title" ["why"]   weevils goal note <id> "progress"   weevils goal done|pause|open <id>
 weevils trace [<goal>] [n]   weevils trace add "decision" [--goal <id>]
+weevils docs [<project>]   where a project stands (docs/project)   weevils docs init | check | stamp | requests
+weevils docs log "what landed" [--request r12] [--commit <rev>]   weevils docs decide "decision" --why "…" [--instead "…"] [--supersedes D-3] [--project <p>]
+weevils docs thread open "title" --next "…" | update T-4 [--next "…"] | close T-4 ["outcome"]   weevils docs purpose <section> "text" [--replace]
 weevils captures [words] [--ui] [--json]   screens captured with the app camera, newest first
 weevils mem   weevils mem search <words>   weevils mem add [rule|decision|fact] "text"   weevils mem rm <id>'
   usage+=$'\n''  evidence of a result (post, show): --demonstrated "where" --verified "environment" --limit "not checked"…'
@@ -609,6 +616,11 @@ if not full and len(msgs)>len(shown): print(E['WVM_MORE'].format(s['id'][:8]))
     # A backend result as a designed picture: a mermaid flowchart → icons, coloured flows, what changed lit (server/diagram.mjs).
     shift
     exec "$(wv_node_bin)" "$(wv_server)/diagram.mjs" "$@" ;;
+  docs)
+    # The project's documentation protocol (docs/project-docs.md): the digest, init, log, decide, thread, purpose, stamp
+    # (server/project-docs-cli.ts). In a repo it works there; --project <name> goes through weevilsd, any machine.
+    shift
+    WEEVILS_LANG=$(wv_lang) exec "$(wv_node_bin)" "$(wv_server)/project-docs-cli.ts" "$@" ;;
   recall)
     # A line of weevboss's log (server/boss-view.ts), back to the original word for word.
     want=${2:?$a_id}

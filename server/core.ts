@@ -4327,7 +4327,8 @@ export class Weevils {
     const unset = (env.unset ?? []).filter((k) => /^[A-Za-z_]\w*$/.test(k)).flatMap((k) => ['-u', k])
     const set = Object.entries(env.set ?? {}).filter(([k]) => /^[A-Za-z_]\w*$/.test(k)).map(([k, v]) => `${k}=${v}`)
     const prefix = unset.length || set.length ? ['env', ...unset, ...set] : []
-    await this.spawn('claude', cwd, title, [...(env.wrap ?? []), ...prefix, ...projectClaude(), ...args, '--session-id', id, text], id)
+    // An automation's run brings its own --settings (its deny list): the docs hooks stay out, never a second one.
+    await this.spawn('claude', cwd, title, [...(env.wrap ?? []), ...prefix, ...projectClaude(undefined, undefined, !args.includes('--settings')), ...args, '--session-id', id, text], id)
     return { id }
   }
 

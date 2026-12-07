@@ -85,6 +85,7 @@ import { Optimizers, optimizerRoutes } from './optimizers.ts'
 import { Sleep } from './sleep.ts'
 import { ThemePref } from './theme-pref.ts'
 import { ForYou, foryouRoutes, type MachineState } from './foryou.ts'
+import { docsRoutes } from './project-docs-http.ts'
 import { ForYouNumbers } from './foryou-numbers.ts'
 import { photoSource, relayAttachment, serveAttachment } from './attachments.ts'
 import { Captures } from './captures.ts'
@@ -1572,6 +1573,7 @@ const routes: [string, RegExp, Handler][] = [
     json(res, 200, remote ? await remote.call('GET', `/api/repos/${repo}/files`) : { files: await w.files(decodeURIComponent(repo)) })
   }],
   ...markdownFileRoutes(w, json, readBody),
+  ...docsRoutes(w, json, readBody),
   ['GET', /^\/api\/repos\/([^/]+)\/grep$/, async (_req, res, url, [repo]) => json(res, 200, { hits: await grepRepo(w, decodeURIComponent(repo), url.searchParams.get('q') ?? '') })],
   // Vue d'un fichier : explique, où c'est utilisé, demande (haiku, avec le contexte de la page).
   ['POST', /^\/api\/explain$/, async (req, res) => json(res, 200, await explain(w, readExplain(await readBody(req))))],

@@ -11,6 +11,19 @@ Thanks for helping. Bug reports, small fixes and translations are all welcome.
 - Every string the user reads goes through the English and French catalogs ([Rules of the house](#rules-of-the-house)).
 - Security issues: privately, never in a public issue ([SECURITY.md](SECURITY.md#reporting-a-problem)).
 
+<!-- weevils-docs:start -->
+## Project docs (weevils protocol)
+
+Where this project stands lives in `docs/project/`, short and dated. Read before working:
+- `STATUS.md` first, always: where it stands, what is next, the traps.
+- `THREADS.md` to pick up work: what is open, who it waits on, weevils request ids (r12).
+- `DECISIONS.md` before changing direction, architecture or a convention: settled choices and why. An active decision is not undone without the person: it is superseded.
+- `PURPOSE.md` once: what it is for, for whom, its principles, what it will never be.
+- `LOG.md` to know what landed since a date.
+
+When real work lands (merged, deployed, or a decision settled), before you stop: one dated line in `LOG.md`, its thread opened, updated or closed in `THREADS.md`, a decision in `DECISIONS.md`, and `STATUS.md` rewritten if where it stands changed; in the same commit or right after. Nothing for questions, exploration or unfinished work (a thread note at most). The rules: [the protocol](https://github.com/Sc4rville/weevils/blob/main/docs/project-docs.md). With weevils, `weevils docs` does all of this.
+<!-- weevils-docs:end -->
+
 ## Setup
 
 ```sh

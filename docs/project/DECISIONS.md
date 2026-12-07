@@ -1,0 +1,84 @@
+# Decisions
+
+<!-- Append-only, newest first. Never rewrite the substance of a past decision: supersede it with a new one and mark the old one "superseded by D-n". The heading alone must state the decision. -->
+
+## D-15 · 2026-12-07 · Colour means tap: what can be tapped wears one of four link colours, everything else is plain bold
+- **Why:** the person must see at a glance what acts; four categories the same everywhere: look (violet), open (blue), do (green), web (amber)
+- **Instead of:** bold or coloured text that does nothing
+- **From:** owner's request · 745a60d7 · docs/LINKS.md · r1040 · claude (session 42d984bb)
+- **Status:** active
+
+## D-14 · 2026-12-07 · The protocol reaches Claude sessions through hooks, not their system prompt
+- **Why:** the instructions every session gets are already near what a terminal command holds (6000 bytes per argument through tmux); hooks act only in repos that follow the protocol, so others pay nothing, and they fire at the two moments that matter (start, end of real work).
+- **Instead of:** one more rule in the session instructions (cut by the terminal in French, paid by every session).
+- **From:** r1017 · claude (session 42d984bb)
+- **Status:** active
+
+## D-13 · 2026-12-07 · Projects keep their state in the weevils documentation protocol: five files in docs/project
+- **Why:** any agent, any model, on any machine, resumes a project cold from its repo alone; the files travel with clones; people read them on a phone. Research kept a short always-read entry, append-only decisions and a small stamped status; it set aside memory banks read in full and spec ceremony.
+- **Instead of:** weevils' own data folder (invisible outside weevils), a hidden folder (skipped by search tools), Cline-style memory banks, spec-kit.
+- **From:** r1017 · owner's request, designed by claude (session 42d984bb) · docs/project-docs.md
+- **Status:** active
+
+## D-12 · 2026-12-05 · The person connects their AI themselves; weevils never uses a sign-in it found before they choose
+- **Why:** a new user was told « Claude already connected » when nothing had been connected; connecting has to be a visible, conscious tap.
+- **From:** r994 r995 · changelog 2026-12-05
+- **Status:** active
+
+## D-11 · 2026-12-04 · The onboarding happens once, at first launch, and ends at the first real request
+- **Why:** steps spread over several days (« 2 of 3 », milestones, daily discoveries) felt jerky; one short flow, each step one sentence and one tap, then nothing comes back by itself.
+- **Instead of:** an onboarding over the first days.
+- **From:** r989 r1000 · changelog 2026-12-04
+- **Status:** active
+
+## D-10 · 2026-11-27 · Nobody types what weevils can get
+- **Why:** a field asking for a key or a code loses non-technical people; take it where it is on the machine, else a one-link sign-in, and only then a masked field with the exact page that creates it.
+- **From:** CONTRIBUTING.md « Rules of the house » · server/key-sources.ts
+- **Status:** active
+
+## D-9 · 2026-11-27 · One product, one GitHub repo; its parts are folders
+- **Why:** one place for an agent and a person to find everything; satellite repos scatter history and access.
+- **Instead of:** a repo per site, tool or copy (only when the person explicitly asks for a separate one).
+- **From:** the session rule in server/i18n/agent-tools.ts
+- **Status:** active
+
+## D-8 · 2026-11-21 · Product on main, personal values in the person's config
+- **Why:** merging to main ships to every install; names, domains, machines, keys and feeds belong to one person and live in ~/.config/weevils/env or ~/.local/share/weevils, behind a setting with a sane default.
+- **From:** CONTRIBUTING.md « Product or personal » · enforced by scripts/check-public.mjs and the pre-push guard
+- **Status:** active
+
+## D-7 · 2026-11-20 · Conversations belong to the person: git is the store (the weevbook)
+- **Why:** a conversation should start anywhere and continue anywhere, kept in the person's own private repository, encrypted, outliving a machine or a subscription.
+- **From:** docs/adr/0001-git-as-the-store.md and ADRs 0002 to 0006 (lease, handoff, connector, dispatcher)
+- **Status:** active
+
+## D-6 · 2026-11-09 · Every string the person reads goes through a catalog, English and French side by side
+- **Why:** the app speaks the person's language everywhere; `npm run i18n:check` catches hard-coded strings.
+- **From:** CONTRIBUTING.md
+- **Status:** active
+
+## D-5 · 2026-11-08 · The look: everything is a coloured band
+- **Why:** the phone is the main surface; full-width bands, bold type, one typeface, no boxes, shadows or permanent help text read at a glance.
+- **From:** docs/vision.md (overrides the original design kit)
+- **Status:** active
+
+## D-4 · 2026-11-08 · Sessions are driven through tmux
+- **Why:** sessions survive restarts of weevils' own service, and the server can type into a pane and read its screen.
+- **Instead of:** zellij (the first plan).
+- **From:** docs/plan.md
+- **Status:** active
+
+## D-3 · 2026-11-08 · The server is the source of truth; the phone app is a window onto it
+- **Why:** agents keep working when the phone sleeps; a service on the machine reads transcripts, receives hooks and drives sessions.
+- **From:** docs/plan.md
+- **Status:** active
+
+## D-2 · 2026-11-08 · Security first: nothing writes before authentication
+- **Why:** being able to type into a terminal is remote shell access to the machine.
+- **From:** docs/plan.md · SECURITY.md
+- **Status:** active
+
+## D-1 · 2026-11-08 · Zero extra cost: weevils drives the official claude and codex commands on the person's subscriptions
+- **Why:** personal use of those tools is their normal use; no API key, no per-token bill. Anything that consumes (sorting, background jobs, weevboss) stays frugal within the subscriptions' limits.
+- **From:** docs/plan.md
+- **Status:** active

@@ -1,0 +1,45 @@
+# Open threads
+
+<!-- One block per open thread; a closed thread leaves (its outcome goes to LOG.md). Edit only the lines of the thread you touch. 15 open threads at most. -->
+
+## T-1 · Talks in For you write their outcomes through this protocol
+- **Waits on:** agent · since 2026-12-07
+- **Next:** the talks adapter (server/talk-outcomes.ts) calls `projectDocs(w)` from server/project-docs-http.ts for decisions, purpose and threads, instead of the ledger's trace.
+- **Requests:** r1016 r1023 r1031 r1035 r1037
+- **Updated:** 2026-12-07
+
+## T-2 · Safe versioning: approved updates, rollback, one version scheme
+- **Waits on:** agent · since 2026-12-07
+- **Next:** a design for updates the person approves (no silent update), a one-tap rollback to a known good version, and one scheme for releases, updates and rollbacks; then answer whether people keep their own config.
+- **Requests:** r1043 r1044 r1045 r1046 r1047
+- **Updated:** 2026-12-07
+
+## T-3 · The new-user path, checked on a fresh install
+- **Waits on:** agent · since 2026-12-05
+- **Next:** most of it landed on 2026-12-04/05 (onboarding once, the person connects their own AI); run a blank install end to end, then close each request it proves or say what still fails.
+- **Requests:** r960 r961 r967 r989 r994 r995 r996 r997 r998 r999 r1000 r1005
+- **Updated:** 2026-12-07
+
+## T-4 · Calmer screens
+- **Waits on:** agent · since 2026-12-06
+- **Next:** names, times and the away card landed on 2026-12-07 (0edcc149); one colour system for what can be tapped too (745a60d7, D-15); left: connection blips that vanish once settled, no odd displays when a bug happens.
+- **Requests:** r1004 r1014
+- **Updated:** 2026-12-07
+
+## T-5 · The public repo's presentation
+- **Waits on:** agent · since 2026-12-07
+- **Next:** the new front page landed on 2026-12-07 (3f8dc0dd) and its session is polishing it; close the thread once it reports done.
+- **Requests:** r1041
+- **Updated:** 2026-12-07
+
+## T-6 · Which repos adopt this protocol after the pilot
+- **Waits on:** owner · since 2026-12-07
+- **Next:** weevils and one client project are the pilots; the owner says which projects get `weevils docs init` next, or whether every new project starts with it.
+- **Requests:** r1017
+- **Updated:** 2026-12-07
+
+## T-7 · weevboss on any AI model
+- **Waits on:** agent · since 2026-12-05
+- **Next:** it runs on Claude or ChatGPT and switches between them; other models the person connects are not supported yet.
+- **Requests:** r1006
+- **Updated:** 2026-12-07

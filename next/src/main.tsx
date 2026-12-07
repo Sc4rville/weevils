@@ -51,8 +51,8 @@ import { automationRun, looseInSideBar } from '../../shared/loose.ts'
 import { toAutos, toBoss, type Reach } from './reach.ts'
 import { FOCUS_BOSS } from '../../src/ui/follow.ts'
 import { NextProjectPage } from './project.tsx'
-import { NextAutoPage } from './auto.tsx'
-import { droppedNow, onOffNow, useAutoFlips } from './auto-state.ts'
+import { NextAutoConversation, NextAutoPage } from './auto.tsx'
+import { autoOrder, droppedNow, onOffNow, useAutoFlips } from './auto-state.ts'
 import { drawerOn, drawerPinned, FactorySection, looseSessions, NextMachinePage, pinnedProject, showDrawer, showProject, shownNow, useFlips } from './factory.tsx'
 import { PinMark } from './pin.tsx'
 import { TalkCtx, useTalk, useTalks } from '../../src/ui/auto-talk.ts'
@@ -424,8 +424,8 @@ function SideBar({ snap: all, colors, current, open, close, page, openPages, sti
   useAutoFlips(snap)
   const autos = (snap.optimizers ?? []).filter((o) => o.state !== 'proposed' && o.state !== 'refused' && !droppedNow(o.id))
   const autosOn = drawerOn(snap, 'autonomous')
-  const autoRank = (o: Optimizer) => (o.state === 'running' ? 0 : o.state === 'queued' ? 1 : 2)
-  autos.sort((a, b) => autoRank(a) - autoRank(b))
+  // What works first, then the latest made or changed: a new automation is at the top, never buried at the bottom.
+  autos.sort(autoOrder)
   // « + » as in the app's automations drawer (h24.tsx): a new automation, opened at once on its talk.
   const talks = useTalk()
   const [creating, setCreating] = useState(false)
@@ -1060,11 +1060,11 @@ function App() {
             back out to the right (its chevron, or its swipe following the finger), uncovering what was under it. */}
         <AnimatePresence>
           {pages.map(({ p }, i) => {
-            const key = `${i}:${p.kind}:${p.kind === 'files' ? `${p.repo}/${p.dir}` : p.kind === 'file' ? p.path : p.kind === 'project' ? p.projectId : p.kind === 'session' || p.kind === 'auto' ? p.id : p.kind === 'page-studio' ? p.slug : p.kind === 'webpage' ? p.path : ''}`
+            const key = `${i}:${p.kind}:${p.kind === 'files' ? `${p.repo}/${p.dir}` : p.kind === 'file' ? p.path : p.kind === 'project' ? p.projectId : p.kind === 'session' || p.kind === 'auto' || p.kind === 'auto-conv' ? p.id : p.kind === 'page-studio' ? p.slug : p.kind === 'webpage' ? p.path : ''}`
             if (p.kind === 'pages-new') return <NewPage key={key} />
             if (p.kind === 'page-studio') return <PageStudio key={key} slug={p.slug} />
             if (p.kind === 'own') return <NextOwnPage key={key} />
-            return p.kind === 'project' ? <NextProjectPage key={key} projectId={p.projectId} /> : p.kind === 'auto' ? <NextAutoPage key={key} id={p.id} /> : p.kind === 'machine' && p.machine ? <NextMachinePage key={key} id={p.machine} /> : <PageView key={key} page={p} />
+            return p.kind === 'project' ? <NextProjectPage key={key} projectId={p.projectId} /> : p.kind === 'auto' ? <NextAutoPage key={key} id={p.id} /> : p.kind === 'auto-conv' ? <NextAutoConversation key={key} id={p.id} /> : p.kind === 'machine' && p.machine ? <NextMachinePage key={key} id={p.machine} /> : <PageView key={key} page={p} />
           })}
         </AnimatePresence>
       </div>

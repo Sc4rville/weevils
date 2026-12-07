@@ -411,36 +411,53 @@ body { overflow: hidden; }
 }
 .nx-flip:active { opacity: 0.55; }
 .nx-flip .icon { width: 18px; height: 18px; }
-.nx-auto-overview .page-head h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-/* On its conversation, the flip is one more item of the session's own one-row head: never over the title or model. */
-.nx-auto-talk .page-head > .in:has(> .session-header-row) > .nx-flip.nx-flip { position: static; order: 4; flex: none; flex-basis: auto; min-width: 40px; justify-content: center; }
 .nx-mx-talk .page-head > .in:has(> .session-header-row) > .nx-flip.nx-flip { position: static; order: 4; flex: none; flex-basis: auto; min-width: 40px; justify-content: center; }
-.nx-auto-talk .page-head:not(:has(.session-header-row)) > .in { padding-bottom: 44px; }
 .nx-mx-talk .page-head:not(:has(.session-header-row)) > .in { padding-bottom: 44px; }
-/* Its page: the name with its switch, one line of state, one sentence of what it does; then the side bar's own rows
-   (its colour, its staircase): when it runs, what its last run made, a quiet fold of earlier runs; a quiet delete. */
-.nx-ao { padding: 26px var(--pad) 20px; }
-.nx-ao-top { display: flex; align-items: center; gap: 12px; }
-.nx-ao-name { flex: 1; min-width: 0; font-size: 1.75rem; font-weight: 800; line-height: 1.15; letter-spacing: -0.01em; overflow-wrap: anywhere; }
-.nx-ao-state { margin: 8px 0 0; display: flex; align-items: center; gap: 8px; font-size: 0.9375rem; font-weight: 650; line-height: 1.35; }
-.nx-ao-state .auto-mark { flex: none; width: 18px; height: 18px; }
-.nx-ao-what { margin: 14px 0 0; max-width: 40ch; font-size: 1.0625rem; line-height: 1.45; opacity: 0.85; }
-.nx-ao-failed { margin: 10px 0 0; font-size: 0.9375rem; font-weight: 650; }
-/* Paused or stopped: it rests, calmly dimmed, as its row in the side bar; its switch stays plain to reach. */
-.nx-ao-paused .nx-ao-name, .nx-ao-paused .nx-ao-what, .nx-ao-stopped .nx-ao-name, .nx-ao-stopped .nx-ao-what,
-.nx-ao-paused ~ .nx-ao-rows, .nx-ao-stopped ~ .nx-ao-rows { opacity: 0.55; }
-.nx-ao-rows .nx-ao-row { width: 100%; background: oklch(from var(--c) calc(l + var(--dl) * var(--step, 0) * 0.22) c h); text-align: left; }
-.nx-ao-rows .nx-ao-row .nx-row-title { white-space: normal; overflow-wrap: anywhere; }
-.nx-ao-rows .nx-ao-row.go { cursor: pointer; }
-.nx-ao-said { font-weight: 600; line-height: 1.35; }
-.nx-ao-rows .nx-row-sub { white-space: normal; display: flex; flex-wrap: wrap; column-gap: 10px; }
-.nx-ao-made .living { font-weight: 700; }
-.nx-ao-more .nx-row-title { opacity: 0.75; }
-.nx-ao-run .nx-row-title { white-space: normal; font-weight: 400; }
-.nx-ao-foot { padding: 30px var(--pad) 48px; }
-.nx-ao-ask { margin: 0; line-height: 1.6; }
-.nx-ao-link { padding: 8px 0; margin-right: 18px; background: none; border: 0; color: inherit; font: inherit; opacity: 0.6; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
-.nx-ao-link.strong { opacity: 1; font-weight: 700; }
+/* An automation's page (auto.tsx): in the centred column of every page, under its name and its one sentence (the
+   page's own head): four facts, a label each in the text's colour, the fact itself plain bold; then its conversation
+   (a link, blue: it goes somewhere); delete last, small and quiet. No boxes, no lines, no underline. */
+.nx-ao { width: 100%; box-sizing: border-box; padding-top: 22px; padding-bottom: 48px; }
+.nx-ao-switch .nx-switch { margin: 0; }
+.nx-ao-facts { margin: 0; display: grid; grid-template-columns: minmax(84px, max-content) 1fr; column-gap: 28px; row-gap: 18px; }
+.nx-ao-fact { display: contents; }
+.nx-ao-fact dt { font-size: 0.9375rem; line-height: 1.5; opacity: 0.7; }
+.nx-ao-fact dd { margin: 0; min-width: 0; font-size: 1.0625rem; font-weight: 650; line-height: 1.4; overflow-wrap: anywhere; }
+.nx-ao-switch { display: flex; align-items: center; gap: 12px; }
+.nx-ao-next { display: flex; align-items: center; gap: 8px; }
+.nx-ao-next .auto-mark { flex: none; width: 18px; height: 18px; }
+.nx-ao-said { display: block; }
+.nx-ao-sub { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 14px; row-gap: 2px; margin-top: 4px; font-size: 0.9375rem; font-weight: 400; }
+.nx-ao-sub .living { font-weight: 800; }
+.nx-ao-said + .nx-ao-sub > span:first-child { opacity: 0.75; }
+.nx-ao button.living { padding: 0; background: none; border: 0; font: inherit; font-weight: 800; cursor: pointer; }
+.nx-ao-failed { margin: 16px 0 0; font-size: 0.9375rem; font-weight: 650; }
+/* Paused or stopped: the facts rest, calmly dimmed, as its row in the side bar; its switch stays plain to reach. */
+.nx-ao-paused .nx-ao-fact:not(:first-child) dd, .nx-ao-stopped .nx-ao-fact:not(:first-child) dd { opacity: 0.6; }
+.nx-ao-past { margin-top: 18px; }
+.nx-ao-more { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0; background: none; border: 0; color: inherit; font: inherit; font-size: 0.9375rem; opacity: 0.75; cursor: pointer; }
+.nx-ao-more .icon { width: 16px; height: 16px; }
+.nx-ao-run { display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 8px 0 8px 22px; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.nx-ao-run-said { font-weight: 600; line-height: 1.35; }
+.nx-ao-run-at { font-size: 0.875rem; opacity: 0.7; }
+.nx-ao-conv { display: flex; align-items: flex-start; gap: 14px; width: 100%; margin-top: 34px; padding: 0; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.nx-ao-conv-mark { flex: none; display: grid; place-items: center; width: 24px; height: 28px; }
+.nx-ao-conv-mark .icon { width: 22px; height: 22px; }
+.nx-ao-conv-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.nx-ao-conv-text .living { font-size: 1.125rem; }
+.nx-ao-conv-why { font-size: 0.9375rem; line-height: 1.45; opacity: 0.75; }
+.nx-ao-conv:active { opacity: 0.6; }
+.nx-ao-foot { margin-top: 44px; }
+.nx-ao-delete { padding: 6px 0; background: none; border: 0; color: inherit; font: inherit; font-size: 0.875rem; opacity: 0.5; cursor: pointer; }
+.nx-ao-delete:hover { opacity: 0.8; }
+.nx-ao-ask { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 18px; font-size: 0.9375rem; line-height: 1.5; }
+/* Its conversation: the session's own one-row head, its back naming the automation (back is its overview). */
+.nx-autoconv .page-head > .in > .session-header-row .back { flex: 0 1 auto; min-width: 0; max-width: 46%; }
+.nx-autoconv .page-head > .in > .session-header-row .back .meta { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
+@media (max-width: 520px) {
+  .nx-ao-facts { grid-template-columns: 1fr; row-gap: 2px; }
+  .nx-ao-fact dt { margin-top: 14px; font-size: 0.875rem; }
+  .nx-ao-fact:first-child dt { margin-top: 0; }
+}
 /* In the side bar: a paused or stopped automation's row rests, dimmed, never a warning colour. */
 .nx-autos .nx-row.nx-auto-off .nx-mark, .nx-autos .nx-row.nx-auto-off .nx-row-text { opacity: 0.45; }
 

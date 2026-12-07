@@ -44,6 +44,7 @@ import { fmtLocal, nextRun, nextStart, parseEvery, parseLocal, parseWindow, vali
 import { userTz } from './user-time.ts'
 import { DATA_DIR, MACHINE, PORT, PROJECT_ROOTS, PROJECTS_DIR, PUBLIC_URL, privateDirs } from './config.ts'
 import type { Weevils } from './core.ts'
+import { firstMention, originCandidates, pickOrigin } from '../shared/auto-origin.ts'
 import { claudeAvailable, claudeHaiku, haiku, parseJson, smart, relay as relayAnswer } from './fast.ts'
 import { lang, tr, user, withLang, type Lang } from './i18n.ts'
 import { LANG_NAMES } from '../shared/i18n.ts'
@@ -102,6 +103,10 @@ export const isBlocked = (text: string | undefined): boolean => !!text && BLOCKE
 /** Finished tasks stay in the band this long. */
 export const KEEP_MS = 3 * 24 * 3600_000
 const TICK_MS = 60_000
+/** Its conversation is looked for this long after its creation (the create call's answer is in it by then)… */
+const ORIGIN_WAIT_MS = 15_000
+/** …and given up on after this (made from the app's own talk, or by a session of another machine). */
+const ORIGIN_GIVE_UP_MS = 30 * 60_000
 /** Manifests are brought up to date, and each source read back, this often (and at start). */
 const MANIFEST_SYNC_MS = 10 * 60_000
 /** A run card (PROTOCOL.md, section 6) larger than this is ignored. */
@@ -434,6 +439,8 @@ type Stored = Optimizer & {
   baseCommit?: string
   /** « Run now » (POST …/run): it starts as soon as the machine is free, its schedule unchanged. */
   runNow?: boolean
+  /** Its conversation was looked for and none was found (traceOrigin): never looked for again. */
+  originChecked?: boolean
   /** onSleep: the night (sleep's since) its last run started in; one run per night. */
   sleepRunFor?: number
   /** Relaunches by the supervisor since its last good run (at most MAX_RELAUNCHES in a row). */
@@ -1146,13 +1153,14 @@ export class Optimizers {
   /** A task as the app sees it: without the brief and the runner's bookkeeping; when it may start, if its time holds
    *  it; what its next run will be, when that was rewritten while it runs. */
   view(o: Stored, now = Date.now()): Optimizer {
-    const { prompt: _p, proposalPreparation: _pp, seenWorking: _w, seenAt: _s, tries: _t, held: _h, tool: _tool, branch: _b, pending: _n, limitMs: _l, slotAt: _sl, baseCommit: _c, runNow: _r, runSourceRevision: _sr, runConfigRevision: _cr, creationKey:_ck, lifecycle:_lc, sleepRunFor: _sf, relaunches: _rl, supervision: _sv, askedAt: _ak, ...v } = o
+    const { prompt: _p, proposalPreparation: _pp, seenWorking: _w, seenAt: _s, tries: _t, held: _h, tool: _tool, branch: _b, pending: _n, limitMs: _l, slotAt: _sl, baseCommit: _c, runNow: _r, runSourceRevision: _sr, runConfigRevision: _cr, creationKey:_ck, lifecycle:_lc, sleepRunFor: _sf, relaunches: _rl, supervision: _sv, askedAt: _ak, originChecked: _oc, ...v } = o
     const at = o.state === 'queued' ? this.timeAt(o, now) : now
     const out: Optimizer = at > now ? { ...v, startAt: at } : { ...v }
     const recovery=o.lifecycle?.findLast(event=>event.action==='restore-draft')
     if(recovery)out.recoveredAt=recovery.at
     if(o.repo){out.workstream=this.w.workstreamForRepo?.(o.repo);out.sourceAccess=this.w.sourceAccessForRepo?.(o.repo)}
     if (o.runNow) out.runRequested = true
+    if (!o.origin && o.originChecked) out.origin = null
     // Stored oldest first (older files read the same); the app reads the newest first.
     if (o.runs) out.runs = newestFirst(o.runs)
     // Agreed while it runs, for its next run: shown under its row (the brief itself stays here).
@@ -1723,9 +1731,31 @@ export class Optimizers {
   // ---------------------------------------------------------------- the runner
 
   /** Every minute: follow the running task, say what the queue waits for, start the next one, maybe propose. */
+  /**
+   * Where one automation was made (shared/auto-origin.ts), at most one per tick: the session of this machine that
+   * mentioned its id first, among those open when it was created. Looked for until found, for half an hour after its
+   * creation (an older one: once); then never again. true when something was written.
+   */
+  traceOrigin(now = Date.now()): boolean {
+    const o = this.s.items.find((x) => !x.origin && !x.originChecked && !x.builtin && !x.deletedAt && x.state !== 'refused' && now - x.createdAt >= ORIGIN_WAIT_MS)
+    if (!o) return false
+    const sessions = this.w.snapshot().sessions.filter((s) => s.machineId === MACHINE.id)
+    const found = originCandidates(o, sessions).map((id) => {
+      const d = this.w.detail?.(id)
+      return { id, at: d ? firstMention(d.messages, o.id) : undefined }
+    })
+    const origin = pickOrigin(found)
+    if (origin) o.origin = origin
+    else if (now - o.createdAt >= ORIGIN_GIVE_UP_MS) o.originChecked = true
+    else return false
+    this.changed()
+    return true
+  }
+
   tick(now = Date.now()) {
     if(this.auto)void this.adoptAll()
     let dirty = this.follow(now)
+    this.traceOrigin(now)
     if (now - this.supervisedAt >= SUPERVISE_MS) {
       this.supervisedAt = now
       dirty = this.look(now) || dirty

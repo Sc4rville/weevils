@@ -23,7 +23,7 @@ export const PAGES_SLOT = 'p10'
 /** next's own pages, beside the app's. */
 export type PagesPage = { kind: 'pages-new' } | { kind: 'page-studio'; slug: string }
 /** The person's own column's page, « Just for you » (own.tsx NextOwnPage). */
-export type NxPage = Page | PagesPage | { kind: 'own' }
+export type NxPage = Page | PagesPage | { kind: 'own' } | { kind: 'auto-conv'; id: string }
 
 /** Opens a page of the band: one made here, in its studio; one published elsewhere, as a living link. */
 export function pageOf(p: BandPage): NxPage {

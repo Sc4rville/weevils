@@ -445,6 +445,9 @@ export interface Optimizer {
   userCreated?: boolean
   /** Session de l'agent qui la fait tourner (visible dans son projet). */
   sessionId?: string
+  /** The conversation where it was made (the session that created and coded it, shared/auto-origin.ts): its
+   *  « Conversation ». null: looked for, none (made from the app's own talk). Absent from a server older than 2026-12-07. */
+  origin?: string | null
   /** Its runs' sessions the person took over by writing into them (server/optimizers.ts handOver): ordinary sessions
    *  of theirs since, never folded back under the automation. Absent from an older server. */
   handedOver?: string[]

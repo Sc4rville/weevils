@@ -44,15 +44,22 @@ once, and the code follows. Behaviour is never flipped back and forth.
   under its name, « 1.0 released · 3 waiting on next », and its page opening on the version out and the changelog's
   headlines waiting on next; their own column comes right under it, its photo opening their page (weevboss is
   weevils' logo above). Anyone else has one column at the top, their own: no product column.
-- **An automation row always opens the automation** (2026-11-21). Once accepted, it opens on its page
-  (2026-11-27, replacing the centred overview), in Autonomous's own colour and rows, answering four things at a
-  glance: its name with its **switch** (on, or paused; a recurring one stopped after failed runs switches back on), one
-  line of state (« On · next run 04:52, in 15 min », « Paused until you switch it back on »), what it does in one
-  sentence, then two rows of the side bar's staircase: when it runs, and what its last run said with a link to what it
-  made (a tap opens it). Its earlier runs wait in a closed fold; « Delete this automation » at the bottom asks once, in
-  place. Nothing else: no prompt, no ids, no counts, no « works in ». Paused or stopped, the page and its side bar row
-  rest calmly dimmed, never a warning colour; a switch or a delete shows in both at once. A small « Conversation » in its header (no box) flips, with the app's fade, to the conversation it runs in
-  (to read it or take it over); there it is exactly a session's screen (the same head, thread and box), and the automation's own icon, the last item of that one-row head, flips back to « Overview » (2026-11-23: never drawn over the title or the model). A draft or a proposal opens on the app's own talk page.
+- **An automation row always opens the automation** (2026-11-21; page redone 2026-12-07, replacing the flip between
+  an overview and a blue talk). Once accepted, it opens on **one page**, in the autonomous colour, in the centred
+  column of every page: the page's own head (its back to « autonomous », its name, what it does in one sentence),
+  then four facts, a label each and the fact in plain bold: **State** with its switch (« On », « Paused »), **When**
+  (« Every day at 8:00 », never a window of minutes), **Next run** as a real time (« Tomorrow at 8:00 »; else what it
+  waits for in plain words, « As soon as the computer is free: a run was asked for now », never « machine busy »,
+  load, priority or heavy), **Last run** (what it said, when, and « See the results », a look link). Earlier runs in
+  a quiet fold. Then **Conversation** (an open link, blue, with one line saying why): the session where it was made
+  and coded (Optimizer.origin, shared/auto-origin.ts: the session that mentioned its id first, among those open when
+  it was created), to see what was done and keep shaping it there; made from the app's own talk, that talk. It
+  opens as a page of its own pushed over the overview, in the same colour and frame, its back the overview again,
+  up to date. Delete last, small and quiet, no underline, asks once in place. Paused or stopped, the facts rest
+  calmly dimmed. A draft or a proposal opens on the app's own talk page.
+- **Autonomous lists what works first, then the newest made or changed** (2026-12-07): a new or just changed
+  automation is at the top of the band and of Your factory's Autonomous, never buried at the bottom; a run is not a
+  change (next/src/auto-state.ts autoOrder).
 - **Your factory** (2026-11-23; drawn « your factory », lowercase: briefly « factory » the same day, back to « your factory »): one band right under Autonomous, the same height, the same staircase, folded until
   opened (and remembered). Open, it holds four bands, each one tone step below the last: **Machines**, **Intelligence**,
   **Projects**, and the global **Tempo**. A level's name unfolds its own bands the same way (one per thing, a step

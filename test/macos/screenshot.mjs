@@ -79,11 +79,19 @@ const capture = async (file, words, textFile) => {
 }
 await capture(png, await settle(), txt)
 if (clickText) {
-  // The link a person taps: the innermost element whose own text is exactly that, clicked like a finger would.
+  // The link a person taps: the innermost element whose own text is exactly that, tapped like a finger (a real press
+  // and release at its middle: the app counts the person present from such a touch, never from a scripted click).
   const expr = `(() => { const want = ${JSON.stringify(clickText)}.trim().toLowerCase();
     const all = [...document.querySelectorAll('a, button, [role=link], [role=button], span, b, strong')].filter((e) => (e.innerText || '').trim().toLowerCase() === want);
-    const el = all.at(-1); if (!el) return 'missing'; el.scrollIntoView(); el.click(); return 'clicked ' + el.tagName })()`
-  const r = (await send('Runtime.evaluate', { expression: expr, returnByValue: true })).result?.result?.value
+    const el = all.at(-1); if (!el) return 'missing'; el.scrollIntoView({ block: 'center' }); const b = el.getBoundingClientRect();
+    return JSON.stringify({ x: b.left + b.width / 2, y: b.top + b.height / 2, tag: el.tagName }) })()`
+  const found = (await send('Runtime.evaluate', { expression: expr, returnByValue: true })).result?.result?.value
+  let r = 'missing'
+  if (found && found !== 'missing') {
+    const { x, y, tag } = JSON.parse(found)
+    for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: type === 'mouseMoved' ? 0 : 1, pointerType: 'touch' })
+    r = `tapped ${tag} at ${Math.round(x)},${Math.round(y)}`
+  }
   console.log(`tap « ${clickText} »: ${r}`)
   if (r === 'missing') done(1, `no link « ${clickText} » on the screen`)
   await capture(thenPng, await settle(), thenTxt)

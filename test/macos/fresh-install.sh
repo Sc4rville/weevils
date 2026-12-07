@@ -257,12 +257,12 @@ if [ -x "$chrome" ]; then
   "$test_node" test/macos/screenshot.mjs "$chrome" "http://127.0.0.1:$port/" "$out/access-code.png" "$work/access-code.txt" 2>&1 | mask | sed 's/^/  | /'
   mask <"$work/access-code.txt" >"$out/access-code.txt" 2>/dev/null
   note "access-code page: $(tr '\n' ' ' <"$out/access-code.txt" | cut -c1-300)"
-  check "the access-code page says what to do (sign in, access code), no error" sh -c "grep -qi 'sign in' '$out/access-code.txt' && grep -qi 'access code' '$out/access-code.txt' && ! grep -qiE 'error|something went wrong|cannot GET' '$out/access-code.txt'"
+  check "the access-code page says what to do (the login link, or the access code), no error" sh -c "grep -qi 'login link' '$out/access-code.txt' && grep -qi 'access code' '$out/access-code.txt' && ! grep -qiE 'error|something went wrong|cannot GET' '$out/access-code.txt'"
   # Last, since it gives weevils the right to use Claude: the person taps « Connect Claude » on the first screen.
   "$test_node" test/macos/screenshot.mjs "$chrome" "$link" "$work/again.png" "$work/again.txt" --click "Connect Claude" "$out/connect-claude.png" "$work/connect.txt" 2>&1 | mask | sed 's/^/  | /'
   mask <"$work/connect.txt" >"$out/connect-claude.txt" 2>/dev/null
   note "after the tap: $(tr '\n' ' ' <"$out/connect-claude.txt" | cut -c1-400)"
-  check "the Connect Claude link does something (the screen moves on, no error)" sh -c "[ -s '$out/connect-claude.txt' ] && ! cmp -s '$work/again.txt' '$work/connect.txt' && ! grep -qiE 'error|something went wrong|failed' '$out/connect-claude.txt'"
+  check "the Connect Claude link moves on to Claude's sign-in (a page to open, or connected), no error" sh -c "grep -qiE 'sign-in page|signed in|connected' '$out/connect-claude.txt' && ! grep -qiE 'error|something went wrong|failed' '$out/connect-claude.txt'"
 fi
 
 # The lifecycle checks (updates, reinstall, uninstall: test/lifecycle/, the « Mac & Linux hardening » work) run here when

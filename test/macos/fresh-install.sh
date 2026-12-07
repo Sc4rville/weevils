@@ -138,8 +138,25 @@ opts=''
 note "curl -fsSL $base | sh$opts   (in a clean environment: a fresh Terminal's PATH, no CI variables)"
 start=$(date +%s)
 env -i HOME="$HOME" USER="$user" LOGNAME="$user" SHELL=/bin/zsh TMPDIR="${TMPDIR:-/tmp}" LANG=en_US.UTF-8 TERM=xterm-256color PATH="$line_path" \
-  /bin/sh -c "curl -fsSL '$base' | sh$opts" >"$work/line.log" 2>&1
-rc=$?
+  /bin/sh -c "curl -fsSL '$base' | sh$opts" >"$work/line.log" 2>&1 &
+line_pid=$!
+# At most WVCI_LINE_MINUTES (default 20): a hung install leaves what it was doing (its processes, its log) as evidence.
+limit=$(( ${WVCI_LINE_MINUTES:-20} * 60 )) shown=0
+while kill -0 "$line_pid" 2>/dev/null && [ $(($(date +%s) - start)) -lt "$limit" ]; do
+  sleep 5
+  # The installer's progress, as it goes (its own log, access code masked).
+  n=$(wc -l <"$log" 2>/dev/null | tr -d ' '); n=${n:-0}
+  [ "$n" -le "$shown" ] || { sed -n "$((shown + 1)),${n}p" "$log" | mask | sed 's/^/  > /'; shown=$n; }
+done
+if kill -0 "$line_pid" 2>/dev/null; then
+  note "the line still runs after $((limit / 60)) min: its processes go to ps-at-timeout.txt"
+  ps -axo pid,ppid,etime,stat,command | grep -vE ' (ps|grep) ' | mask >"$out/ps-at-timeout.txt"
+  grep -E 'weevils|brew|curl|node|git|claude|install|tmux|xcode|softwareupdate|sudo' "$out/ps-at-timeout.txt" | grep -v eslogger | cut -c1-220 | sed 's/^/  | /' | head -40
+  kill "$line_pid" 2>/dev/null; pkill -P "$line_pid" 2>/dev/null
+  rc=124
+else
+  wait "$line_pid"; rc=$?
+fi
 took=$(($(date +%s) - start))
 secret=$(cat "$HOME/.config/weevils/secret" 2>/dev/null || true)
 mask <"$work/line.log" >"$out/line.log"; mask <"$log" >"$out/weevils-install.log" 2>/dev/null || true
@@ -169,22 +186,14 @@ check "weevils runs on its own Node.js (the one it brought), not the runner's" s
 say "the onboarding's first screen"
 link=$(cat "$(sum link_file)" 2>/dev/null || true)
 chrome="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
-shot() { # shot <args…>: headless Chrome, a phone's screen, killed after 60 s whatever happens
-  "$chrome" --headless=new --disable-gpu --no-first-run --no-default-browser-check --disable-extensions --user-data-dir="$work/chrome" \
-    --hide-scrollbars --window-size=402,874 --force-device-scale-factor=2 --virtual-time-budget=20000 "$@" >"$work/chrome.out" 2>"$work/chrome.err" &
-  local p=$! n=0
-  while kill -0 "$p" 2>/dev/null && [ "$n" -lt 120 ]; do sleep 0.5; n=$((n + 1)); done
-  kill "$p" 2>/dev/null || true
-  cat "$work/chrome.err" >>"$out/chrome.err" 2>/dev/null
-}
 note "Chrome: $([ -x "$chrome" ] && "$chrome" --version 2>/dev/null || echo missing); login link: $([ -n "$link" ] && echo found || echo missing)"
 if [ -x "$chrome" ] && [ -n "$link" ]; then
-  # The login link, the way the phone opens it (a headless browser is never signed in without it, on purpose).
-  shot --screenshot="$out/onboarding.png" "$link"
-  shot --dump-dom "$link"
-  mask <"$work/chrome.out" >"$out/onboarding.html"
-  sed -e 's/<script[^>]*>.*<\/script>//g' -e 's/<style[^>]*>.*<\/style>//g' -e 's/<[^>]*>/ /g' "$out/onboarding.html" | tr -s ' \n' ' ' | mask >"$out/onboarding.txt"
-  note "screen text: $(cut -c1-400 "$out/onboarding.txt")"
+  # The login link, the way the phone opens it (a headless browser is never signed in without it, on purpose), on an
+  # iPhone-sized screen, once the app's text has settled.
+  "$test_node" test/macos/screenshot.mjs "$chrome" "$link" "$out/onboarding.png" "$work/onboarding.txt" >"$work/shot.out" 2>&1
+  mask <"$work/shot.out" | sed 's/^/  | /' | tail -12
+  mask <"$work/onboarding.txt" >"$out/onboarding.txt" 2>/dev/null
+  note "screen text: $(tr '\n' ' ' <"$out/onboarding.txt" | cut -c1-400)"
 fi
 check "a screenshot of the first screen was taken" sh -c "[ -s '$out/onboarding.png' ] && [ \$(stat -f %z '$out/onboarding.png') -gt 20000 ]"
 check "the first screen is the onboarding, signed in (not the login, not an error)" sh -c "[ \$(wc -c <'$out/onboarding.txt') -gt 40 ] && ! grep -qiE 'access code|wrong code|something went wrong|cannot GET|error' '$out/onboarding.txt'"
@@ -227,6 +236,15 @@ check "no read of Music, Downloads, Desktop, Documents, Pictures, Movies or priv
 tw=$?
 tail -15 "$out/tcc.txt" | sed 's/^/  | /'
 check "no permission request from weevils in tccd's log" [ "$tw" = 0 ]
+
+# The lifecycle checks (updates, reinstall, uninstall: test/lifecycle/, the « Mac & Linux hardening » work) run here when
+# they exist, so they get this same clean Mac without touching the workflow.
+if [ -f test/lifecycle/after-install.sh ]; then
+  say "the lifecycle checks (test/lifecycle/after-install.sh)"
+  WVCI_OUT="$out" WVCI_NODE="$test_node" /bin/bash test/lifecycle/after-install.sh 2>&1 | mask | tee "$out/lifecycle.txt" | sed 's/^/  | /'
+  lc=${PIPESTATUS[0]}
+  check "the lifecycle checks pass" [ "$lc" = 0 ]
+fi
 
 [ -z "${get_pid:-}" ] || kill "$get_pid" 2>/dev/null || true
 {

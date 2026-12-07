@@ -54,6 +54,7 @@ import { AutoPage, AutoRunPage } from './auto-page'
 import { PageInApp } from './proposal'
 import { useLongWait, WeevilLoading } from './loading'
 import { useThread } from './thread-load'
+import { useOlderMessages } from './older-messages'
 import { ThreadTrouble } from './thread-trouble'
 
 
@@ -219,7 +220,9 @@ function SessionPage({ id }: { id: string }) {
   useEffect(() => {
     if (s) markSeen(s.id, s.lastActivityAt)
   }, [s, s?.id, s?.lastActivityAt])
-  const messages = useMemo(() => mergePending(detail?.messages ?? [], pending), [detail, pending])
+  // Scrolling back brings what came before the server's window, page by page (older-messages.ts).
+  const { messages: thread, older } = useOlderMessages(detail?.session.id ?? id, detail?.messages ?? null)
+  const messages = useMemo(() => mergePending(thread ?? [], pending), [thread, pending])
   const body = useRef<HTMLDivElement>(null)
   const sp = snap.projects.find((p) => p.id === s?.projectId)
   const th = useThreadAsk(messages, { selectionOnly: true, title: s?.title ?? '', tool: s?.tool ?? 'claude', project: sp?.name, projectId: s?.projectId, repo: s?.repo ?? undefined, machine: s?.machineId })
@@ -334,7 +337,7 @@ function SessionPage({ id }: { id: string }) {
             s'il y a déjà une bulle (premier message d'une session lancée) ; remonté au chargement pour que le lot arrive sans
             se dérouler lui non plus. */}
         {messages.length > 0 || fresh ? (
-          <Messages session plain sessionId={s.id} key={detail || missing ? 'loaded' : 'early'} messages={messages} author={s.tool} working={s.turnWorking ?? (s.status === 'working' && !s.background)} after={th.after} />
+          <Messages session plain sessionId={s.id} key={detail || missing ? 'loaded' : 'early'} messages={messages} author={s.tool} working={s.turnWorking ?? (s.status === 'working' && !s.background)} after={th.after} older={older} />
         ) : (
           // Nothing to show yet: the weevil says it is on its way, never a blank thread under the title.
           !missing && <WeevilLoading inline />

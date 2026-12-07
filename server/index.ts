@@ -1,4 +1,5 @@
 import type { RequestOrigin } from '../shared/api.ts'
+import { beforeOf } from './older.ts'
 import { filterJson, sendJson } from './http-json.ts'
 import { redactsFor, SecretVault } from './secret-redact.ts'
 import { collectionReaders } from './page-collections.ts'
@@ -1343,6 +1344,12 @@ const routes: [string, RegExp, Handler][] = [
     const d = await w.detailAny(decodeURIComponent(id))
     d ? json(res, 200, d) : json(res, 404, { error: tr(M).sessionNotFound })
   }],
+  // The older part of a thread, a page at a time, as the app scrolls back (server/older.ts).
+  ['GET', /^\/api\/sessions\/([^/]+)\/older$/, async (_req, res, u, [id]) => {
+    const p = await w.olderAny(decodeURIComponent(id), beforeOf(u.searchParams))
+    p ? json(res, 200, p) : json(res, 404, { error: tr(M).sessionNotFound })
+  }],
+  ['GET', /^\/api\/main\/older$/, (_req, res, u) => json(res, 200, w.mainOlder(beforeOf(u.searchParams)))],
   ['GET', /^\/api\/sessions\/([^/]+)\/subagents\/([^/]+)$/, async (_req, res, _u, [id, subId]) => {
     const d = await w.subagentAny(decodeURIComponent(id), decodeURIComponent(subId))
     d ? json(res, 200, d) : json(res, 404, { error: tr(M).subagentNotFound })

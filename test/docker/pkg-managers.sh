@@ -75,8 +75,26 @@ versions() { # name=version of every installed package
 # Packages that were there before and changed version.
 changed() { LC_ALL=C join -t '=' -j1 "$work/before" "$work/after" | awk -F= '$2 != $3 { print $1 " " $2 " -> " $3 }'; }
 tools_there() { as_me 'PATH=$HOME/.local/bin:$PATH; for c in git curl tmux jq python3 node npm; do command -v $c >/dev/null || { echo "missing $c"; exit 1; }; done; tmux -V; node -v'; }
+# The installer's own sentences, read from its catalog: a rewording there never turns these checks red by itself.
+say_en() { sed -n "s/^EN_$1=\"\(.*\)\"\$/\1/p" "$root/install.sh" | head -1; }
+step_failed=$(say_en step_failed)
+pm_failed=$(say_en pm_failed)
 stopped_plainly() { # the run ended on the plain sentence about getting weevils, not on a package
-  [ "$(cat "$work/$1.rc")" != 0 ] && grep -q 'the installation stopped at this step: getting weevils' "$work/$1.out" && ! grep -q 'could not install a package' "$work/$1.out"
+  [ -n "$step_failed" ] && [ -n "$pm_failed" ] && [ "$(cat "$work/$1.rc")" != 0 ] && grep -qF "$step_failed getting weevils" "$work/$1.out" && ! grep -qF "$pm_failed" "$work/$1.out"
+}
+# apt only: a package that changed version did so inside the installer's own `apt-get install` (a newer dependency the
+# packages it added require, like libssl for curl), never through an upgrade of the system.
+apt_deps_only() {
+  local changed_now
+  changed_now=$(changed | cut -d' ' -f1)
+  [ -n "$changed_now" ] || return 0
+  # Only what apt did during the install: the image itself was built with upgrades, earlier in the same log.
+  docker exec "$c" sh -c "tail -n +$((apt_from + 1)) /var/log/apt/history.log" >"$work/apt-history" 2>/dev/null || return 1
+  ! grep -E '^Commandline: .*(full-upgrade|dist-upgrade| upgrade)' "$work/apt-history" || return 1
+  for p in $changed_now; do
+    awk -v p="$p" '/^Commandline:/ { inst = ($0 ~ / install /) } /^Upgrade:/ && inst && index($0, p":") { found = 1 } END { exit !found }' "$work/apt-history" || { echo "$p changed outside an install"; return 1; }
+  done
+  echo "dependencies the new packages required: $changed_now"
 }
 
 # ---------------------------------------------------------------- Arch: a held package, no database yet
@@ -133,7 +151,7 @@ if printf '%s\n' "${which[@]}" | grep -qx arch-conflict && docker image inspect 
     printf "pkgname=blocker\npkgver=1\npkgrel=1\narch=(any)\nconflicts=(jq)\npackage() { mkdir -p \"\$pkgdir/usr/share/blocker\"; }\n" >PKGBUILD
     su me -c "makepkg --noconfirm >/dev/null 2>&1" && pacman -U --noconfirm /build/blocker/*.pkg.tar.zst >/dev/null'
   install arch-conflict
-  check "stops on jq, in one sentence, with the command" bash -c "grep -q 'weevils could not install a package it needs on this computer: jq\.' $work/arch-conflict.out && grep -q 'sudo pacman -S --needed jq\$' $work/arch-conflict.out"
+  check "stops on jq, in one sentence, with the command" bash -c "grep -qF '$pm_failed jq.' $work/arch-conflict.out && grep -q 'sudo pacman -S --needed jq\$' $work/arch-conflict.out"
   check "no pacman output on screen" bash -c "! grep -qiE 'conflict|error:|warning:' $work/arch-conflict.out"
   check "the full output is kept aside" docker exec "$c" grep -qi 'conflict' /home/me/.cache/weevils/packages.log
 fi
@@ -145,10 +163,15 @@ other() { # other <name> <image> <versions kind> <setup>
   say "$1 ($2)"
   start "$1" "$2" "$4" || { echo "  FAIL setup"; fails=$((fails + 1)); return; }
   versions "$3" >"$work/before"
+  apt_from=$(inside 'wc -l </var/log/apt/history.log 2>/dev/null || echo 0')
   install "$1"
   versions "$3" >"$work/after"
   check "git, tmux, jq, python3, node, npm installed" tools_there
-  check "nothing installed before changed version" bash -c "export LC_ALL=C; [ -z \"\$(join -t '=' -j1 $work/before $work/after | awk -F= '\$2 != \$3')\" ] || { join -t '=' -j1 $work/before $work/after | awk -F= '\$2 != \$3'; exit 1; }"
+  if [ "$3" = apt ]; then
+    check "nothing installed before changed version, but for dependencies the new packages require (no system upgrade)" apt_deps_only
+  else
+    check "nothing installed before changed version" bash -c "export LC_ALL=C; [ -z \"\$(join -t '=' -j1 $work/before $work/after | awk -F= '\$2 != \$3')\" ] || { join -t '=' -j1 $work/before $work/after | awk -F= '\$2 != \$3'; exit 1; }"
+  fi
   check "ends on one plain sentence, at getting weevils" stopped_plainly "$1"
 }
 other ubuntu ubuntu:24.04 apt 'apt-get update -qq && apt-get install -y -qq sudo >/dev/null'

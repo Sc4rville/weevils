@@ -4426,3 +4426,6 @@ main.stack {
 .engine-handover .eh-line { flex: 0 0 28px; height: 2px; background: currentColor; opacity: .35; transform-origin: left center; border-radius: 1px; }
 .engine-handover .eh-name { font-weight: 600; opacity: .62; }
 @media (prefers-reduced-motion: reduce) { .engine-handover .eh-line, .engine-handover .eh-name { transition: none !important; } }
+
+/* The top of a thread, where its older messages come in as you scroll back (src/ui/scroll-back.ts): no box, no gap. */
+.older-edge { display: contents; }

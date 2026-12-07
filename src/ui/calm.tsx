@@ -1,4 +1,5 @@
 import { useThread } from './thread-load'
+import { useOlderMessages } from './older-messages'
 import { ThreadTrouble } from './thread-trouble'
 import { WeevilLoading } from './loading'
 import { sourceAccessIssue, sourceForSession } from './source-access'
@@ -91,7 +92,9 @@ export function CalmConv({ id }: { id: string }) {
   useEffect(() => {
     if (s) markSeen(s.id, s.lastActivityAt)
   }, [s, s?.id, s?.lastActivityAt])
-  const raw: Message[] = main ? snap.main : (detail?.messages ?? [])
+  // Scrolling back brings the older part, page by page (older-messages.ts).
+  const { messages: whole, older } = useOlderMessages(main ? null : (detail?.session.id ?? id), main ? snap.main : (detail?.messages ?? null))
+  const raw: Message[] = whole ?? []
   // What you send shows at once in the thread, before the agent writes it in its transcript; gone when it is there.
   const [pending, setPending] = useState<Pending[]>([])
   useEffect(() => setPending([]), [id, main])
@@ -192,7 +195,7 @@ export function CalmConv({ id }: { id: string }) {
                 {err}
               </Notice>
             )}
-            {main || fresh || messages.length > 0 ? <Messages plain={!main} sessionId={main ? undefined : id} messages={messages} author={author} working={!!working} youNamed={main} /> : !failed && <WeevilLoading inline />}
+            {main || fresh || messages.length > 0 ? <Messages plain={!main} sessionId={main ? undefined : id} messages={messages} author={author} working={!!working} youNamed={main} older={older} /> : !failed && <WeevilLoading inline />}
             {!main && failed && <ThreadTrouble shown={messages.length > 0} last={s?.lastMessage} />}
             {working && <Working author={author} since={s?.workStartedAt} />}
             {question && <SessionQuestion session={question} onError={(e) => setErr(e || null)} />}

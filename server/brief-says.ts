@@ -71,13 +71,14 @@ export class BriefSays {
     void this.pump()
   }
 
-  /** Messages as the app reads them: each long signed brief carries its spoken line (asked for when missing). */
-  attach(messages: Message[]): Message[] {
+  /** Messages as the app reads them: each long signed brief carries its spoken line (asked for when missing).
+   *  want: a brief with no line yet asks for one (false for an old page scrolled back to: never a model call for it). */
+  attach(messages: Message[], want = true): Message[] {
     let out: Message[] | undefined
     messages.forEach((m, i) => {
       if (m.role !== 'orchestrator' || !isLongBrief(briefOf(m.text))) return
       const say = this.get(m.text)
-      if (!say) { this.want(m.text); return }
+      if (!say) { if (want) this.want(m.text); return }
       ;(out ??= messages.slice())[i] = { ...m, say }
     })
     return out ?? messages

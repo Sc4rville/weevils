@@ -8,6 +8,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import type { Message, Subagent, Tool } from '../shared/api.ts'
 import { tr } from './i18n.ts'
+import { OLDER_SAID, pageBefore, type Before } from './older.ts'
 import M from './i18n/transcripts.ts'
 import { authorName, parseSigned } from './authors.ts'
 import { backgroundOf, bgLine, emptyBg, procInfo as procInfoOf, type BgState, type ProcInfo } from './background.ts'
@@ -61,6 +62,9 @@ export interface Transcript {
   queued: { key: string; at: number }[]
   /** How many messages are kept (MAX_MESSAGES when absent). The weevbook's comparison reads a whole session. */
   maxMessages?: number
+  /** A whole file read for the older part of its thread (TranscriptStore.older): its messages keep the ids the live
+   *  store gives them (an assistant's id counts at most MAX_MESSAGES messages before it). */
+  liveIds?: boolean
 }
 
 export interface StopError {
@@ -323,7 +327,7 @@ function claudeLine(t: Transcript, o: any) {
       if (part?.type === 'text' && part.text?.trim()) {
         const prev = t.messages[t.messages.length - 1]
         if (prev && prev.role === 'assistant' && t.lastAssistantId === msg.id) prev.text += `\n\n${part.text.trim()}`
-        else push(t, { id: `${msg.id ?? o.uuid}-${t.messages.length}`, role: 'assistant', text: part.text.trim(), at, ...(refusal ? { apiError: refusal.reason } : {}) })
+        else push(t, { id: `${msg.id ?? o.uuid}-${t.liveIds ? Math.min(t.messages.length, MAX_MESSAGES) : t.messages.length}`, role: 'assistant', text: part.text.trim(), at, ...(refusal ? { apiError: refusal.reason } : {}) })
         t.lastAssistantId = msg.id
       } else if (part?.type === 'tool_use') {
         push(t, { id: part.id ?? `${o.uuid}-tool`, role: 'event', text: redactToolText(toolSummary(part.name, part.input)), toolDetails: claudeToolDetails(part.name, part.input), at })
@@ -724,7 +728,76 @@ export class TranscriptStore {
   get(id: string): Transcript | undefined {
     return this.all().find((t) => t.id === id)
   }
+
+  /** Whole files read for the older part of their thread, the last few asked for (by file: the size read, its messages). */
+  private history = new Map<string, { size: number; messages: Message[] }>()
+
+  /** The page of a conversation's thread before `before`, older than the live window when it has to (its file read
+   *  whole, kept for the next pages). Undefined: no such conversation here. */
+  older(id: string, before: Before, said = OLDER_SAID): { messages: Message[]; more: boolean } | undefined {
+    const t = this.get(id) ?? this.adopt(id)
+    if (!t) return undefined
+    // Never cut yet: the live window is the whole thread.
+    if (t.messages.length < (t.maxMessages ?? MAX_MESSAGES)) return pageBefore(t.messages, before, said)
+    let size: number
+    try {
+      size = fs.statSync(t.file).size
+    } catch {
+      return pageBefore(t.messages, before, said)
+    }
+    let h = this.history.get(t.file)
+    // What is older than the page asked for never changes: a file that grew since is read again only when the page's
+    // start is not in what was read.
+    if (!h || (h.size !== size && !(before.id && h.messages.some((m) => m.id === before.id)))) {
+      const whole = emptyTranscript(t.file, t.tool)
+      whole.maxMessages = Number.POSITIVE_INFINITY
+      whole.liveIds = true
+      try {
+        readMore(whole, size)
+      } catch {
+        return pageBefore(t.messages, before, said)
+      }
+      this.projectWhole(whole)
+      h = { size, messages: whole.messages }
+      this.history.delete(t.file)
+      this.history.set(t.file, h)
+      while (this.history.size > HISTORY_KEPT) this.history.delete(this.history.keys().next().value!)
+    }
+    return pageBefore(h.messages, before, said)
+  }
+
+  /** What the scans set on a followed transcript's messages (who wrote a delegated brief, weevboss's own words), set on
+   *  a transcript read whole for its history. */
+  private projectWhole(t: Transcript) {
+    if (t.delegationSources?.size) {
+      const byId = new Map(t.messages.map((m) => [m.id, m]))
+      for (const [id, source] of t.delegationSources) {
+        const message = byId.get(id)
+        if (!message) continue
+        const author = this.authorOfThread?.(source) ?? 'codex'
+        message.author = author
+        const original = t.delegationTexts?.get(id)
+        if (original !== undefined) {
+          const signed = parseSigned(original)
+          message.text = signed?.author === author ? signed.text : original
+        }
+        if (author === 'weevboss') delete message.coordination
+        else message.coordination = true
+      }
+    }
+    for (const message of t.messages) {
+      const origin = this.originOfMessage?.(t.id, message)
+      if (!origin) continue
+      message.role = 'orchestrator'
+      message.author = origin.author
+      message.sourceThreadId = origin.sourceThreadId
+      if (origin.author === 'weevboss') delete message.coordination
+      else message.coordination = true
+    }
+  }
 }
+/** How many whole files the store keeps read for their history. */
+const HISTORY_KEPT = 3
 
 /** weevils' hidden context block (« ⟦weevils — Explicit app locale… ⟧ »), wherever it sits: never material for a title. */
 export const withoutWeevilsBlock = (s: string) => s.replace(/\s*⟦weevils\b[^⟧]*(?:⟧|$)/g, '')

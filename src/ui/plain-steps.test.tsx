@@ -74,7 +74,10 @@ it('the request that started a session stays on top when 150 tool steps and 70 m
   const pinned = host.querySelector('.session-asked-line')!
   expect(pinned.textContent).toContain('Bring old chats into weevils in one tap.')
   expect(pinned.textContent).not.toContain('Then report back')
-  expect(host.textContent).toContain('10 older messages')
+  // The ten older ones wait above, brought in as you scroll back (scroll-back.ts): no line to tap.
+  expect(host.textContent).not.toMatch(/older message/)
+  expect(host.textContent).not.toContain('Update 9 is done.')
+  expect(host.textContent).toContain('Update 10 is done.')
   await act(async () => (pinned as HTMLButtonElement).click())
   expect(host.querySelector('.session-asked-full')!.textContent).toContain('Then report back')
 })

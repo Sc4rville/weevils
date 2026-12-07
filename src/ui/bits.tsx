@@ -32,6 +32,7 @@ import { usePresence } from './presence'
 import { PAUSE_MS, fallbackLine, folds, overnight, timeLabel, type Fold } from './thread-calm'
 import C from '../i18n/copy'
 import { tr, useLang, useT } from '../i18n'
+import { useScrollBack } from './scroll-back'
 import M from '../i18n/bits'
 import CM from '../i18n/camera'
 import { hold, heldNow, useHeld, withHeld, type CaptureTo } from './held-capture'
@@ -78,9 +79,10 @@ export function Collapse({ open, children, id, transition = spring }: { open: bo
 }
 
 /** Apparition d'un élément ajouté à une liste (nouvelle session, nouveau message). */
-export function Appear({ children }: { children: ReactNode }) {
+/** instant: shown as it is, never unfolding (older messages coming in above what you read: nothing may move). */
+export function Appear({ children, instant = false }: { children: ReactNode; instant?: boolean }) {
   return (
-    <motion.div className="clip" initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={spring}>
+    <motion.div className="clip" initial={instant ? false : { height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={spring}>
       {children}
     </motion.div>
   )
@@ -1087,11 +1089,11 @@ const timeOf = (g: Group) => (g.kind === 'steps' ? g.steps[0].at : g.m.at)
 const endOf = (g: Group) => (g.kind === 'steps' ? g.steps[g.steps.length - 1].at : g.m.at)
 
 /** The time over the next message after a pause (src/ui/thread-calm.ts timeLabel): quiet, centred, nothing else. */
-function TimeLine({ at }: { at: number }) {
+function TimeLine({ at, instant }: { at: number; instant?: boolean }) {
   const tt = useT(TM)
   const lang = useLang()
   return (
-    <Appear>
+    <Appear instant={instant}>
       <div className="thread-time"><time dateTime={new Date(at).toISOString()}>{timeLabel(at, Date.now(), lang, tt.yesterdayAt)}</time></div>
     </Appear>
   )
@@ -1271,6 +1273,8 @@ function Coordination({ folded, author, sourceThreadId, label, children }: { fol
 }
 
 const WINDOW = 60
+/** How many more messages each step back shows. */
+const STEP = 40
 
 /** The request a session works on, pinned above its older messages: its first sentence on one line; a tap shows it all. */
 function AskedLine({ text, line, who, tone, style }: { text: string; line?: string; who: string; tone: string; style?: React.CSSProperties }) {
@@ -1319,6 +1323,7 @@ export function Messages({
   everything = false,
   sessionId,
   youNamed = false,
+  older,
 }: {
   messages: Message[]
   author: string
@@ -1336,6 +1341,9 @@ export function Messages({
   sessionId?: string
   /** weevboss's thread where your words are not set apart by their colour (the calm page): « you » when you start. */
   youNamed?: boolean
+  /** Brings the page before the oldest message (older-messages.ts), when the server has more: called as the top comes
+   *  near, once every message held is shown. */
+  older?: () => Promise<unknown>
 }) {
   const reactionSlot = useContext(ReactionSlot)
   const t = useT(M)
@@ -1344,8 +1352,27 @@ export function Messages({
   const tc = useT(C)
   const [all, setAll] = useState(false)
   // The window counts what is read (messages), never tool steps: 150 commands no longer push the request out of view.
+  // It opens on the last WINDOW messages; scrolling back grows it upwards (scroll-back.ts), then from a message held in
+  // place (start): what comes in at the bottom never pushes out what you are reading higher up.
   const said = useMemo(() => messages.flatMap((m, i) => (m.role === 'event' ? [] : [i])), [messages])
-  const cut = all || everything || said.length <= WINDOW ? 0 : said[said.length - WINDOW]
+  const [start, setStart] = useState<string | null>(null)
+  const recentCut = said.length <= WINDOW ? 0 : said[said.length - WINDOW]
+  const startAt = start ? messages.findIndex((m) => m.id === start) : -1
+  const cut = all || everything ? 0 : startAt >= 0 ? startAt : recentCut
+  const above = said.findIndex((i) => i >= cut)
+  const growHere = () => {
+    if (above <= 0) return false
+    setStart(messages[said[Math.max(0, above - STEP)]].id)
+    return true
+  }
+  // A page asked from the server: shown as soon as it is there.
+  const awaiting = useRef(false)
+  useLayoutEffect(() => {
+    if (!awaiting.current) return
+    awaiting.current = false
+    growHere()
+  }, [messages]) // eslint-disable-line react-hooks/exhaustive-deps
+  const edge = useRef<HTMLSpanElement>(null)
 
   // What the session was asked: the request that started it, and the latest one to it, always on top when the window
   // hides them (Scarville, 2026-11-17: « why is there no prompt »).
@@ -1359,7 +1386,22 @@ export function Messages({
   // The live steps: the last group, side talk lines after it aside (one may close while the agent works).
   const liveAt = groups.length - 1 - [...groups].reverse().findIndex((g) => g.kind !== 'aside')
   const pinned = pinnedAt.map((i) => messages[i])
-  const hidden = said.filter((i) => i < cut && !pinnedAt.includes(i)).length
+  // Older messages coming in above (scrolling back, a quote opening the whole thread): shown as they are, never
+  // unfolding, so what you read stays still.
+  const firstKey = groups[0] ? keyOf(groups[0]) : ''
+  const shownFirst = useRef(firstKey)
+  const prevAt = groups.findIndex((g) => keyOf(g) === shownFirst.current)
+  const instantBelow = prevAt > 0 ? prevAt : 0
+  useEffect(() => {
+    shownFirst.current = firstKey
+  })
+  useScrollBack(edge, !all && !everything && (above > 0 || !!older), () => {
+    if (growHere() || !older) return
+    // Held at what shows now: the page joining in front changes nothing until it is shown whole, in one go.
+    if (messages[cut]) setStart(messages[cut].id)
+    awaiting.current = true
+    return older()
+  }, firstKey)
   // Project threads: finished tool steps show nothing; a tap on the message they led to opens them (recorded actions
   // stay inspectable). Only the live one, at the bottom, says what is happening now.
   const [openSteps, setOpenSteps] = useState<Set<string>>(() => new Set())
@@ -1440,31 +1482,31 @@ export function Messages({
   const engineAt = useMemo(() => (boss ? handovers(messages) : new Map<string, Tool>()), [boss, messages])
   const renderGroup = (g: Group, i: number, who: string, cont: boolean): ReactNode =>
     g.kind === 'stopped' ? (
-      <Appear key={g.m.id}>
+      <Appear key={g.m.id} instant={i < instantBelow}>
         <div className="msg band stop-note" data-mid={g.m.id}>
           <div className="in"><Icon name="stop" /> <span>{tt.stoppedHere}</span></div>
         </div>
       </Appear>
     ) : g.kind === 'aside' ? (
-      <Appear key={g.m.id}>
+      <Appear key={g.m.id} instant={i < instantBelow}>
         <div className="msg band aside-note" data-mid={g.m.id}>
           <div className="in"><Icon name="aside" /> <span className="aside-who">{tt.sideNote}{g.m.aside?.topic ? ` · ${g.m.aside.topic}` : ''}</span> {g.m.text}</div>
         </div>
       </Appear>
     ) : g.kind === 'steps' ? (
-      <Appear key={g.id}>
+      <Appear key={g.id} instant={i < instantBelow}>
         {(!plain || (working && i === liveAt)) && <Steps steps={g.steps} live={working && i === liveAt} plain={plain} />}
         {after?.(g.id)}
       </Appear>
     ) : g.m.notice ? (
       // weevils' own state (a machine offline): one quiet line, never a bubble; it goes once that state is back.
-      <Appear key={g.m.id}>
+      <Appear key={g.m.id} instant={i < instantBelow}>
         <div className="msg band notice-note" data-mid={g.m.id}>
           <div className="in">{g.m.text}</div>
         </div>
       </Appear>
     ) : (
-      <Appear key={g.m.id}>
+      <Appear key={g.m.id} instant={i < instantBelow}>
         {engineAt.has(g.m.id) && <EngineHandover tool={engineAt.get(g.m.id)!} />}
         {openSteps.has(g.m.id) && stepsBefore.get(g.m.id) && <Steps steps={stepsBefore.get(g.m.id)!} live={false} plain />}
         <div onClick={(e) => toggleSteps(g.m.id, e)}>
@@ -1501,6 +1543,8 @@ export function Messages({
       </Appear>
     )
   return (
+    <>
+    <span ref={edge} className="older-edge" aria-hidden />
     <AnimatePresence initial={false}>
       {pinned.map((m) => (
         <Appear key={`ask-${m.id}`}>
@@ -1514,16 +1558,12 @@ export function Messages({
           )}
         </Appear>
       ))}
-      {hidden > 0 && (
-        <Line key="older" ch="↑" go={null} onClick={() => setAll(true)}>
-          <span className="meta">{t.older(hidden)}</span>
-        </Line>
-      )}
       {items.flatMap((item) => {
         const out: ReactNode[] = []
         const at = item.kind === 'card' ? item.f.from : timeOf(item.g)
         const paused = at > 0 && (lastAt === undefined || at - lastAt >= PAUSE_MS)
-        if (paused) out.push(<TimeLine key={`t-${item.kind === 'card' ? item.f.first : keyOf(item.g)}`} at={at} />)
+        const firstI = item.kind === 'card' ? item.inner[0].i : item.i
+        if (paused) out.push(<TimeLine key={`t-${item.kind === 'card' ? item.f.first : keyOf(item.g)}`} at={at} instant={firstI < instantBelow} />)
         if (item.kind === 'card') {
           let innerAt: number | undefined
           let innerBy = lastBy
@@ -1531,7 +1571,7 @@ export function Messages({
             const rows: ReactNode[] = []
             const t0 = timeOf(g)
             const p = innerAt !== undefined && t0 - innerAt >= PAUSE_MS
-            if (p) rows.push(<TimeLine key={`t-${keyOf(g)}`} at={t0} />)
+            if (p) rows.push(<TimeLine key={`t-${keyOf(g)}`} at={t0} instant={i < instantBelow} />)
             innerAt = endOf(g)
             if (g.kind !== 'msg') return [...rows, renderGroup(g, i, '', false)]
             const by = speakerOf(g.m)
@@ -1539,7 +1579,7 @@ export function Messages({
             innerBy = by
             return rows
           })
-          out.push(<Appear key={`card-${item.f.first}`}><AwayCard f={item.f}>{inner}</AwayCard></Appear>)
+          out.push(<Appear key={`card-${item.f.first}`} instant={firstI < instantBelow}><AwayCard f={item.f}>{inner}</AwayCard></Appear>)
           lastAt = item.f.to
           // i18n-ignore: a speaker's key (speakerOf), never shown
           lastBy = 'agent'
@@ -1557,6 +1597,7 @@ export function Messages({
         return out
       })}
     </AnimatePresence>
+    </>
   )
 }
 

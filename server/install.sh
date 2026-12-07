@@ -219,6 +219,9 @@ if [ "$("$svc" mode)" = systemd ]; then
 [Unit]
 Description=weevilsd — weevils server ($role): Claude Code / Codex sessions, app API
 After=network.target
+# Never gives up: systemd's default start limit (5 starts in 10 s) would leave a weevilsd that crashes at launch
+# stopped for good, with no one to start it again; it keeps trying every 2 s instead, and starts as soon as it can.
+StartLimitIntervalSec=0
 
 [Service]
 WorkingDirectory=$repo

@@ -14,6 +14,7 @@ import { draftQuote } from '../../src/ui/reply-quote.ts'
 import { useThreadReactions } from './reactions.tsx'
 import { FindBar } from './find.tsx'
 import { useFollow } from '../../src/ui/follow.ts'
+import { useOlderMessages } from '../../src/ui/older-messages.ts'
 import { visible } from './data.ts'
 import { attachmentUrl, userCaption, userPhotos } from '../../src/ui/format.ts'
 import { stillPending, type Pending } from './pending.ts'
@@ -89,7 +90,9 @@ export function Chat({ id, messages: thread, working: busy, draft, draftReplyTo,
   // a setup's questions take the place of the field, one at a time, masked for a secret.
   const greeting = useWelcome()
   const flow = useFlow()
-  const messages = useMemo(() => (thread ? withoutStandIn(thread, greeting) : thread), [thread, greeting])
+  // Scrolling back brings the older part, page by page (src/ui/older-messages.ts): the snapshot only has the last 40.
+  const { messages: fullThread, older } = useOlderMessages(id, thread, !greeting)
+  const messages = useMemo(() => (fullThread ? withoutStandIn(fullThread, greeting) : fullThread), [fullThread, greeting])
   const working = busy || greeting
   const shown = useMemo(() => (messages ?? []).filter(visible).slice(-60), [messages])
   // weevboss's thread: each reaction opens what is being done with that message, under it (reactions.tsx).
@@ -152,7 +155,7 @@ export function Chat({ id, messages: thread, working: busy, draft, draftReplyTo,
           {!loading && shown.length === 0 && !pending.length && empty && <p className="nx-empty">{empty}</p>}
           {messages && rx.wrap(
             <ReactionSlot.Provider value={id === null ? rx.slot : null}>
-              <Messages messages={messages} author={author} working={working} everything={everything || finding} {...(id === null ? boss(messages) : {})} />
+              <Messages messages={messages} author={author} working={working} everything={everything || finding} older={older} {...(id === null ? boss(messages) : {})} />
             </ReactionSlot.Provider>,
           )}
           {id === null && <SyncLine />}

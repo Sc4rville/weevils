@@ -37,6 +37,7 @@ export function talkCards(now = Date.now()): TalkCard[] {
       role: 'critic',
       headline: 'The landing page is the wrong fight this week',
       dek: 'Nobody reaches it yet: every new shop this month came from a referral.',
+      against: 'You said the landing page comes first.',
     }, now),
     card('idea', {
       headline: 'Your idea is ready',

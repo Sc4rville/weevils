@@ -13,6 +13,13 @@ A short summary of what changed after the first working version.
   and the way back as before.
 - The 48-hour automatic promotion is gone: nothing reaches people's installs without the author's word.
 
+### Your own changes come back after an update, by your own agent
+- An update that your changes to weevils no longer fit still goes in (a fix never waits for them), and sets them aside
+  on a branch, as before. Now your own agent then brings them back by itself, once: it rebuilds them on the new
+  version keeping what you wanted and what the update brought, checks them, and weevils installs the result with the
+  same check as an update, going back without them if it does not start.
+- Settings → Version says where they are while they wait, with « Reapply my changes » to try again by hand.
+
 ### Giving weevboss to another agent takes one paste
 - Settings → ChatGPT and agents now asks first which agent it is for. ChatGPT or Claude.ai get the connector, the way
   that works in a chat app (a key pasted there means nothing and reads as a leak).

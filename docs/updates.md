@@ -75,11 +75,20 @@ promotion.
 - **What is accepted**: a manifest whose signature checks against the key of the version installed now, naming a
   commit that descends from the installed one (never backwards, never sideways), and not a version this install
   already left (failed, or gone back from).
-- **The person's own changes are kept**: commits made on top of weevils (an agent's change to the interface, say) are
-  carried onto the new version. One that no longer fits it is set aside on a branch `weevils-kept/<date>`, the new
-  version goes in without it, and one calm line says so; weevboss can bring it back. Changes never committed are
-  committed first onto that branch, so nothing is lost. A working copy (other worktrees, another branch) is never
-  moved, and Settings says why its updates wait: never silently.
+- **The person's own changes are kept, and never hold an update back** (the merge protocol): commits made on top of
+  weevils (an agent's change to the interface, say) are carried onto the new version; changes never committed are
+  committed first, so nothing is ever left loose. One that no longer fits, or with which the new version does not
+  start, is set aside on a branch `weevils-kept/<date>` and the new version goes in without it (a security fix is never
+  kept out by someone's changes); one calm line says so. Then, once, the person's own agent brings them back
+  (`server/reapply.ts`): in a clone of the checkout under weevils' data (never the running checkout), it reads their
+  commits and what the new version changed in the same places, rebuilds them on the version installed keeping both
+  sides (a change of look goes to their own layer instead, below), runs the typecheck, the related tests and the
+  build, pushes the branch `weevils-reapply/<date>` back and hands it to `weevils-update --take`. That installs it
+  exactly like an update, health check included; if weevils does not start with it, it goes back to the version
+  without it and parks the branch. Settings → Version then says « Your own changes are set aside on <branch>. » with
+  « Reapply my changes », which starts the same agent by hand. `WEEVILS_REAPPLY=0` turns the automatic try off; it
+  never runs while updates are off. A working copy (other worktrees, another branch) is never moved, and Settings says
+  why its updates wait: never silently.
 - **Health check**: after the installer, weevilsd must answer on its port with the new version within two minutes
   and still be the same process 30 seconds later. If it does not, the update tries once more without the person's own
   changes (set aside as above); if that does not start either, it goes back to the version before by itself, and that

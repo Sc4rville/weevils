@@ -17,6 +17,7 @@ export default defineMessages({
     readOnly: 'ouverte hors de weevils : lecture seule',
     /** Une conversation dont la machine ne répond plus : son historique synchronisé, en lecture. */
     offlineOn: (machine: string) => `${machine} est hors ligne : lecture seule`,
+    offlineGone: 'sa machine est hors ligne : lecture seule',
     composerLabel: (title: string) => `message à la session ${title}`,
     /** Bande du fil : les sous-agents, étapes de workflow et commandes qui tournent à côté de la session. */
     helpers: 'aides',
@@ -71,6 +72,7 @@ export default defineMessages({
     resumeWith: (_tool: string) => 'resume the session',
     readOnly: 'opened outside weevils: read only',
     offlineOn: (machine: string) => `${machine} is offline: read only`,
+    offlineGone: 'its machine is offline: read only',
     composerLabel: (title: string) => `message to session ${title}`,
     helpers: 'helpers',
     helpersWorking: (n: number) => `${n} working`,

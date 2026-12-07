@@ -30,7 +30,7 @@ import { markSeen } from './seen'
 import { dropSeed, mergePending, peekSeed, seedPending, type Pending } from './pending'
 import { FootError, Shell, swapPage } from './shell'
 import { selfProject } from './recursive-identity'
-import { GoneBack, useGoneTitle } from './gone'
+import { GONE_SOON_MS, GoneBack, useGoneTitle } from './gone'
 import { CodeFile } from './codeview'
 import { FsFilePage, FsPage, InfraPage, UsagePage } from './infra'
 import { RelayPage, SessionRelay } from './relay'
@@ -180,6 +180,11 @@ export const SessionTalkSlot = createContext<ReactNode>(null)
  *  edge. */
 export const SessionTalkEdge = createContext<((session: string) => ReactNode) | null>(null)
 
+/** A session on a machine that is offline: read only, named by the machine's name, never its raw id (a machine that
+ *  left the list since). */
+export const offlinePlaceholder = (t: { offlineOn: (m: string) => string; offlineGone: string }, name: string | undefined) =>
+  name ? t.offlineOn(name) : t.offlineGone
+
 function SessionPage({ id }: { id: string }) {
   const appLang = useLang()
   const { snap, now, replace, colors } = useApp()
@@ -190,10 +195,12 @@ function SessionPage({ id }: { id: string }) {
   // raté ou trop long garde ce qui est montré, le dit en une ligne et réessaie seul (thread-load.ts : jamais un fil vide).
   // Le détail suit chaque nouvelle version annoncée par le serveur : une demande à la fois, puis une de plus si ça a
   // bougé entre-temps, et chaque réponse s'affiche (newest.ts : sinon un weevils occupé ne montrait jamais le fil).
-  const { detail, fresh, failed: missing } = useThread(id, `${snap.version}:${appLang}`, (d) => {
+  const { detail, fresh, failed: missing, notFound } = useThread(id, `${snap.version}:${appLang}`, (d) => {
     if (d.session.id !== id) replace({ kind: 'session', id: d.session.id })
   })
-  const goneForGood = useLongWait(missing && !snap.sessions.some((x) => x.id === id))
+  // weevils itself answering that it has no such conversation (a deleted session's link) says so after a short wait;
+  // a network miss keeps the long one (it reads « syncing… » meanwhile, never a breakdown).
+  const goneForGood = useLongWait(missing && !snap.sessions.some((x) => x.id === id), notFound ? GONE_SOON_MS : undefined)
   const [err, setErr] = useState<string | null>(null)
   // Le premier message d'une session qu'on vient de lancer est déjà là (pending.ts : seedPending).
   const [pending, setPending] = useState<Pending[]>(() => peekSeed(id))
@@ -310,7 +317,7 @@ function SessionPage({ id }: { id: string }) {
           {sourceIssue && <div className="in meta" role="status">{sourceIssue}</div>}
           <Composer
             draftKey={`session:${s.id}`}
-            placeholder={sourceIssue ? '' : s.offline ? t.offlineOn(snap.machines.find((m) => m.id === s.machineId)?.name ?? s.machineId) : s.controllable ? (s.live ? t.writeTo(toolName(s.tool)) : t.resumeWith(toolName(s.tool))) : t.readOnly}
+            placeholder={sourceIssue ? '' : s.offline ? offlinePlaceholder(t, snap.machines.find((m) => m.id === s.machineId)?.name) : s.controllable ? (s.live ? t.writeTo(toolName(s.tool)) : t.resumeWith(toolName(s.tool))) : t.readOnly}
             label={t.composerLabel(s.title)}
             onSend={send}
             onAttach={send}

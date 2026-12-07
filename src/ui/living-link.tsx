@@ -10,6 +10,7 @@ import M from '../i18n/living-link'
 import { useApp } from './app-context'
 import { Icon } from './icons'
 import { Shell } from './shell'
+import { GoneBack, useGoneTitle } from './gone'
 import './living-link.css'
 import { linkCss } from '../../shared/link-colors'
 import { startSideTalk, startTour } from './tour-bus'
@@ -202,9 +203,35 @@ export function AppLink({ href, label }: { href: string; label: string }) {
   )
 }
 
-/** The page itself, in the app: its title, then the page. */
+/** Whether a page still exists, read fresh each time a page opens (a page published a minute ago is there): null
+ *  while asking or when weevils can't say, false only when its list answered without it. */
+export function usePageHere(path: string): boolean | null {
+  const slug = path.split('/').filter(Boolean).pop() ?? ''
+  const [here, setHere] = useState<boolean | null>(null)
+  useEffect(() => {
+    let live = true
+    setHere(null)
+    fetch('/api/pages', { credentials: 'same-origin' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { pages?: { slug: string }[] } | null) => { if (live && Array.isArray(d?.pages)) setHere(d.pages.some((p) => p.slug === slug)) })
+      .catch(() => {})
+    return () => { live = false }
+  }, [slug])
+  return here
+}
+
+/** The page itself, in the app: its title, then the page. A page that was deleted says so in one line and takes the
+ *  reader back, never an empty frame or the browser's « refused to connect ». */
 export function WebPage({ path, title, pageKind }: { path: string; title: string; pageKind: PageKind }) {
   const t = useT(M)
+  const here = usePageHere(path)
+  const goneTitle = useGoneTitle()
+  if (here === false)
+    return (
+      <Shell slot="agent" kicker={t.kind(pageKind)} title={goneTitle}>
+        <GoneBack />
+      </Shell>
+    )
   return (
     <Shell
       slot="agent"

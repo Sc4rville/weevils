@@ -4394,6 +4394,9 @@ main.stack {
 .nx-row-sub .engine-name { opacity: 1; }
 
 /* The screen tripped over a bug (src/ui/calm-boundary.tsx): one calm line on the theme's own band, centred, never red. */
+/* A page whose subject is gone (src/ui/gone.tsx): one plain sentence, then the way back as a link to tap. */
+.in.gone { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding-block: 20px; }
+.in.gone p { margin: 0; font-size: 1.0625rem; line-height: 1.45; }
 .calm-snag { position: fixed; inset: 0; display: grid; place-items: center; padding: var(--pad); text-align: center; }
 .calm-snag p { max-width: 28rem; margin: 0; font-size: 1.0625rem; line-height: 1.5; }
 

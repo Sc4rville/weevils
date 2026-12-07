@@ -212,16 +212,6 @@ body { overflow: hidden; }
 /* « weevboss · for you »: the app's two words (foryou-top.tsx TopWords), in the middle of the thin band. */
 .nx-words { position: absolute; left: 50%; transform: translateX(-50%); height: 52px; display: flex; align-items: center; }
 .nx-words .fyt-words { width: auto; padding: 0; gap: 14px; }
-/* weevboss's engine (src/ui/engine-label.tsx), top right of the band, quiet. Its « use … » link, once tapped, drops
-   just under the word on a flat tag with the ink's hard shadow: never over For you's two words at phone width. */
-.nx-engine { position: absolute; right: 14px; height: 52px; display: flex; align-items: center; z-index: 5; }
-.nx-engine .boss-engine { position: relative; }
-.nx-engine .engine-tap { min-height: 44px; }
-.nx-engine .engine-sep { display: none; }
-.nx-engine .engine-offer {
-  position: absolute; top: calc(100% - 4px); right: -6px; padding: 8px 12px; white-space: nowrap;
-  background: Canvas; box-shadow: 2px 2px 0 var(--ink);
-}
 /* weevboss's thread and For you, side by side, one at a time. */
 .nx-panes { position: relative; flex: 1; min-height: 0; overflow: hidden; }
 .nx-pane { position: absolute; inset: 0; display: flex; flex-direction: column; will-change: transform; }

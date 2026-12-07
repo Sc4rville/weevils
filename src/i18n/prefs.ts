@@ -14,7 +14,6 @@ export default defineMessages({
     updatesOnMeta: 'toutes seules, quand rien ne travaille',
     updatesOffMeta: 'weevils reste sur sa version',
     engine: 'weevboss tourne sur',
-    connect: 'connecter',
   },
   en: {
     language: 'language',
@@ -29,6 +28,5 @@ export default defineMessages({
     updatesOnMeta: 'by itself, when nothing is working',
     updatesOffMeta: 'weevils stays on its version',
     engine: 'weevboss runs on',
-    connect: 'connect',
   },
 })

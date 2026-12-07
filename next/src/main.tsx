@@ -10,7 +10,8 @@ import { Fragment, StrictMode, useCallback, useEffect, useLayoutEffect, useMemo,
 import { createRoot } from 'react-dom/client'
 import { AnimatePresence, MotionConfig, animate, motion, useMotionValue, useTransform, type MotionValue, type PanInfo } from 'motion/react'
 import type { Optimizer, Project, Session, Snapshot, Tool } from '../../shared/api.ts'
-import { BossEngine, EngineName, sessionEngine } from '../../src/ui/engine-label.tsx'
+import { EngineName, sessionEngine } from '../../src/ui/engine-label.tsx'
+import { MODEL_CONTROL_EVENT } from '../../src/model-controls.ts'
 import { autoOfSession } from '../../src/ui/auto-model.ts'
 import { screenHeight, trackFullHeight } from '../../src/ui/viewport.ts'
 import { talkHost } from '../../src/ui/tour-bus.ts'
@@ -578,8 +579,6 @@ function BossInner({ snap, stars, theme, safeT, openSide, ctx, placeholder, labe
           <Icon name="agents" />
         </button>
         {snap.foryou && <div className="nx-words" style={{ top: skyT }}><TopWords active={top} onPick={setTop} /></div>}
-        {/* The engine weevboss runs on, top right, quiet; a tap offers the other connected one (engine-label.tsx). */}
-        {top !== 'foryou' && <div className="nx-engine" style={{ top: skyT }}><BossEngine /></div>}
       </div>
       {/* Under the menu (docs/next-interaction.md « follow, find, talk aside »): a new side talk, then a thin stroke of
           colour per side talk shrunk out of the way, down the left edge. weevboss's thread only. */}
@@ -842,6 +841,16 @@ function App() {
     push({ kind: 'media', url: a.getAttribute('href')!, type: 'image', name: a.querySelector('img')?.alt || 'Photo', ...(all.length > 1 ? { set: all } : {}) })
   }, [push])
   const back = useCallback(() => setPages((s) => s.slice(0, -1)), [])
+  // A model and reasoning picker asked for (settings › « weevboss runs on », a bare « /model »): the app's own page,
+  // where weevboss's AI is chosen too (src/ui/model-controls.tsx), on top like any page from the side bar.
+  useEffect(() => {
+    const on = (e: Event) => {
+      const id = (e as CustomEvent<{ id: string }>).detail?.id
+      if (typeof id === 'string' && id) push({ kind: 'models', id }, true)
+    }
+    addEventListener(MODEL_CONTROL_EVENT, on)
+    return () => removeEventListener(MODEL_CONTROL_EVENT, on)
+  }, [push])
 
   // Plain pointer tracking (one gesture, tap or pull): a tap brings weevboss; a pull follows the finger once it is
   // clearly vertical (10 px, more down than sideways) and decides on release.

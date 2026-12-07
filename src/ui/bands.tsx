@@ -43,7 +43,6 @@ import { mergePending, type Pending } from './pending'
 import { Chip, KeyChip, SetupChips, SetupComposer, SyncStatusLine, flowVoice, useFlow, useWelcome, withoutStandIn } from './setup'
 import { ForYouPeek, TopWords, useTop, type Top } from './foryou-top'
 import { SleepButton } from './night'
-import { BossEngine, bossEngine } from './engine-label'
 
 const color = (slot: string) => ({ '--c': `var(--${slot})` }) as CSSProperties
 
@@ -320,8 +319,8 @@ export function AgentBand() {
         )}
       </div>
       <div id="agent-body" hidden={!(open || dr.shown)}>
-        {/* weevboss's engine, then its model: one quiet line (src/ui/engine-label.tsx). */}
-        <div className="in agent-model">{bossEngine(snap) && <><BossEngine /><span className="engine-sep" aria-hidden>·</span></>}<MainModelControl model={snap.mainSettings?.model} effort={snap.mainSettings?.effort}/></div>
+        {/* weevboss's model, one quiet link: its AI and model are chosen behind it (src/ui/model-controls.tsx). */}
+        <div className="in agent-model"><MainModelControl model={snap.mainSettings?.model} effort={snap.mainSettings?.effort}/></div>
         <motion.div
           ref={body}
           className="chat"

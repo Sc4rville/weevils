@@ -9,10 +9,11 @@ import { Line } from './bits'
 import { Icon } from './icons'
 import AM from '../i18n/agents'
 import { api } from '../api'
-import type { AgentsChoice, Tool } from '../../shared/api'
+import type { AgentsChoice } from '../../shared/api'
 import { ENGINE_NAME } from '../../shared/engines.ts'
 import { useApp } from './app-context'
-import { startSetup } from './setup'
+import { bossEngines } from './engine-label'
+import { openModelControls } from '../model-controls'
 import { chooseTimeZone, cityOf, deviceTz, useTimeZone, zonesByRegion } from '../time-zone'
 import './prefs.css'
 
@@ -40,41 +41,17 @@ export function AgentsLine({ agents }: { agents: AgentsChoice }) {
 }
 
 /** Settings row: « weevboss runs on   Claude » (r1006). The engine it is on right now (after a silent switch, the other
- *  one); a tap opens both engines by the names people know: a connected one becomes weevboss's engine from its next
- *  turn, one not connected yet opens its connection (nothing runs on it before that tap). Main machine only. */
+ *  one), once the person connected one; a tap opens weevboss's model picker, where its AI is chosen among the engines
+ *  they connected (src/ui/model-controls.tsx BossEnginePicker): one place to choose, never two. Main machine only. */
 export function EngineLine() {
   const t = useT(M)
   const { snap } = useApp()
-  const [picking, setPicking] = useState(false)
-  const [picked, setPicked] = useState<Tool | null>(null)
   const on = snap.bossEngine
-  // Connected by the person and signed in on this machine: weevboss can run on it now.
-  const connected = snap.connectedEngines?.filter((t) => snap.setup?.[t] !== false)
-  useEffect(() => { if (picked && picked === snap.setup?.provider) setPicked(null) }, [picked, snap.setup?.provider])
-  if (!connected) return null
-  const chosen = picked ?? (on && connected.includes(on) ? on : undefined)
-  const pick = (tool: Tool) => {
-    setPicking(false)
-    if (!connected.includes(tool)) { void startSetup(tool).catch(() => undefined); return }
-    navigator.vibrate?.(6)
-    setPicked(tool)
-    void api.bossEngine(tool).catch(() => setPicked(null))
-  }
+  if (!on || !bossEngines(snap).includes(on)) return null
   return (
-    <>
-      <Line ch={<Icon name="agents" />} go={null} value={chosen ? ENGINE_NAME[chosen] : t.connect} onClick={() => setPicking((p) => !p)}>
-        {t.engine}
-      </Line>
-      {picking && (
-        <div className="lang-pick engine-pick" role="group" aria-label={t.engine}>
-          {(['claude', 'codex'] as const).map((tool) => (
-            <Line key={tool} ch={tool === chosen ? '✓' : ''} go={null} value={connected.includes(tool) ? undefined : t.connect} onClick={() => pick(tool)}>
-              {ENGINE_NAME[tool]}
-            </Line>
-          ))}
-        </div>
-      )}
-    </>
+    <Line ch={<Icon name="agents" />} value={ENGINE_NAME[on]} onClick={() => openModelControls('__main')}>
+      {t.engine}
+    </Line>
   )
 }
 

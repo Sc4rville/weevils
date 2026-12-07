@@ -1,14 +1,10 @@
 // Which AI subscription works where (r1008, Reported 2026-12-05): a quiet word, « Claude » or « ChatGPT », on a session
-// that works (its row's line in the side bar, its thread's model line) and on weevboss, where one tap offers the other
-// engine as a link (« use ChatGPT »), only when the person connected it. Nothing at all before the person connected an
-// engine: a sign-in found on the machine is never named (server/engines-view.ts).
-import { useEffect, useRef, useState } from 'react'
+// that works (its row's line in the side bar, its thread's model line). weevboss's own AI carries no word on its band
+// (2026-12-07: the word sat over the logo, its « use ChatGPT » link looked like a big button): it is chosen in its model
+// picker, with the engines the person connected (src/ui/model-controls.tsx BossEnginePicker). Nothing at all before the
+// person connected an engine: a sign-in found on the machine is never named (server/engines-view.ts).
 import type { Session, Snapshot, Tool } from '../../shared/api.ts'
-import { ENGINE_NAME, otherEngine } from '../../shared/engines.ts'
-import { api } from '../api'
-import { useT } from '../i18n'
-import M from '../i18n/engine'
-import { useApp } from './app-context'
+import { ENGINE_NAME } from '../../shared/engines.ts'
 
 /** The engines the person connected (absent from an older weevilsd: none, so nothing is named). */
 export const connectedEngines = (snap: Pick<Snapshot, 'engines'>): Tool[] => snap.engines ?? []
@@ -33,56 +29,7 @@ export function EngineName({ tool }: { tool: Tool }) {
   return <span className="engine-name">{ENGINE_NAME[tool]}</span>
 }
 
-/** weevboss's engine. With the other engine connected too, a tap on the word offers it, as one link; without, the word
- *  only says it (nothing to tap that leads nowhere). */
-export function BossEngine({ className = '' }: { className?: string }) {
-  const { snap } = useApp()
-  const t = useT(M)
-  const [open, setOpen] = useState(false)
-  const [busy, setBusy] = useState(false)
-  const [err, setErr] = useState('')
-  const box = useRef<HTMLSpanElement>(null)
-  // Open, a tap anywhere else puts the offer away: it never stays over the thread.
-  useEffect(() => {
-    if (!open) return
-    const away = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false) }
-    addEventListener('pointerdown', away)
-    return () => removeEventListener('pointerdown', away)
-  }, [open])
-  const on = bossEngine(snap)
-  if (!on) return null
-  const other = otherEngine(on)
-  const offer = connectedEngines(snap).includes(other)
-  const name = ENGINE_NAME[on]
-  const use = async () => {
-    setBusy(true)
-    setErr('')
-    try {
-      await api.bossEngine(other)
-      setOpen(false)
-    } catch (e) {
-      setErr((e as Error).message)
-    } finally {
-      setBusy(false)
-    }
-  }
-  return (
-    <span ref={box} className={`boss-engine ${className}`}>
-      {offer ? (
-        <button type="button" className="engine-name engine-tap" aria-label={t.bossOn(name)} aria-expanded={open} onClick={() => (setOpen((v) => !v), setErr(''))}>
-          {name}
-        </button>
-      ) : (
-        <span className="engine-name" aria-label={t.bossOn(name)}>{name}</span>
-      )}
-      {offer && open && (
-        <span className="engine-offer">
-          <span className="engine-sep" aria-hidden> · </span>
-          {err ? <span className="engine-err" role="status">{err}</span> : (
-            <button type="button" className="living lk-do engine-use" disabled={busy} onClick={() => void use()}>{t.use(ENGINE_NAME[other])}</button>
-          )}
-        </span>
-      )}
-    </span>
-  )
-}
+/** The engines weevboss can be moved to now: connected by the person and still signed in on this machine (main machine
+ *  only; empty elsewhere and before any connection). Any engine weevils knows, in the order the server gives them. */
+export const bossEngines = (snap: Pick<Snapshot, 'connectedEngines' | 'setup'>): Tool[] =>
+  (snap.connectedEngines ?? []).filter((t) => snap.setup?.[t] !== false)

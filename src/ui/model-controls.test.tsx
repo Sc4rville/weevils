@@ -2,10 +2,10 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-const api=vi.hoisted(()=>({modelControls:vi.fn(),setModelControls:vi.fn()}))
+const api=vi.hoisted(()=>({modelControls:vi.fn(),setModelControls:vi.fn(),bossEngine:vi.fn()}))
 vi.mock('../api',()=>({api}))
 vi.mock('./shell',()=>({Shell:({children}:any)=>children}))
-import { ModelPicker } from './model-controls'
+import { BossEnginePicker, ModelPicker } from './model-controls'
 import { interceptModelControl, MODEL_CONTROL_EVENT } from '../model-controls'
 const data={threadId:'existing',tool:'codex',models:[{id:'real',label:'Real model',efforts:['low','high'],defaultEffort:'low'},{id:'other',label:'Other model with a rather long display name',efforts:['medium','high'],defaultEffort:'medium'}],selected:{model:'real',effort:'low'},active:true,appliesTo:'next-turn'}
 const deferred=<T,>()=>{let resolve!:(v:T)=>void,reject!:(e:unknown)=>void;const promise=new Promise<T>((a,b)=>{resolve=a;reject=b});return {promise,resolve,reject}}
@@ -95,4 +95,20 @@ it('layout: the picker stays in the page flow and wraps inside its band (no over
  expect(host.querySelector('.model-controls')!.parentElement).toBe(host)
  for (const el of host.querySelectorAll<HTMLElement>('*')) expect(el.getAttribute('style')??'').not.toMatch(/position|width|transform/)
  // The stylesheet half of this contract is in test/model-picker-layout.test.ts.
+})
+
+it('weevboss’s AI: one row of the engines the person connected, a tap moves it; nothing with only one',async()=>{
+ api.bossEngine.mockReset().mockResolvedValue({ok:true,engine:'codex'})
+ await act(async()=>root.render(<BossEnginePicker engines={['claude']} on="claude"/>))
+ expect(host.textContent).toBe('')
+ await act(async()=>root.render(<BossEnginePicker engines={['claude','codex']} on="claude"/>))
+ expect(chip('Claude').getAttribute('aria-pressed')).toBe('true')
+ expect(host.textContent).not.toMatch(/Codex|use /)
+ await tap('ChatGPT')
+ expect(api.bossEngine).toHaveBeenCalledWith('codex')
+ expect(chip('ChatGPT').classList.contains('pending')).toBe(true)
+ // The snapshot says weevboss is on it now: the pending mark goes.
+ await act(async()=>root.render(<BossEnginePicker engines={['claude','codex']} on="codex"/>))
+ expect(chip('ChatGPT').classList.contains('pending')).toBe(false)
+ expect(chip('ChatGPT').getAttribute('aria-pressed')).toBe('true')
 })

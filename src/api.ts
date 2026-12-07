@@ -148,7 +148,7 @@ export const api = {
   newRepo: (name: string, description: string) => call<{ name: string }>('POST', '/api/github/repos', { name, description }),
   devil: (text: string) => call<{ id: string }>('POST', '/api/devil', { text }),
   setupWelcome: (device: Device) => call<{ ok: true; mid?: string }>('POST', '/api/setup/welcome', { device }),
-  /** weevboss on the other connected engine (its label's « use … » link, src/ui/engine-label.tsx). */
+  /** weevboss on another connected engine (its model picker's engine row, src/ui/model-controls.tsx BossEnginePicker). */
   setupProvider: (tool: 'claude' | 'codex', device: Device) => call<AskResult>('POST', '/api/setup/provider', { tool, device }),
   /** again: sign in once more (a session found its agent signed out), even when a login is on file. */
   setupAsk: (brick: Brick, device: Device, again = false) => call<AskResult>('POST', '/api/setup/ask', again ? { brick, device, again } : { brick, device }),

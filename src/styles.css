@@ -4367,15 +4367,9 @@ main.stack {
 .msg.band.stop-note .ic { width: 12px; height: 12px; vertical-align: -1px; margin-right: 4px; }
 
 /* Which AI subscription works where (src/ui/engine-label.tsx, r1008): a quiet word in the meta lines' ink, no box,
-   no glow. Inside a line that is already soft (a row's second line), it takes that line's ink as it is. */
+   no glow, on sessions only (weevboss's AI is chosen in its model picker, never named on its band). Inside a line that is already soft (a row's second line), it takes that line's ink as it is. */
 .engine-name { font-weight: 400; opacity: 0.7; }
 .nx-row-sub .engine-name { opacity: 1; }
-button.engine-tap { background: none; border: 0; padding: 0; margin: 0; color: inherit; font: inherit; cursor: pointer; }
-.boss-engine { font-size: 0.8125rem; white-space: nowrap; }
-.boss-engine .engine-use { font-size: inherit; border: 0; padding: 2px 0; margin: 0; background-color: transparent; cursor: pointer; }
-.boss-engine .engine-err { opacity: 0.75; white-space: normal; }
-.agent.open .agent-model { align-items: baseline; }
-.agent-model > .engine-sep { padding-inline: 0.35em; opacity: 0.7; }
 
 /* The screen tripped over a bug (src/ui/calm-boundary.tsx): one calm line on the theme's own band, centred, never red. */
 .calm-snag { position: fixed; inset: 0; display: grid; place-items: center; padding: var(--pad); text-align: center; }

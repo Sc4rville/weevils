@@ -1,6 +1,7 @@
 /**
  * The engine weevboss runs on, as the person picks it (r1006, reported 2026-12-05): « use ChatGPT » in the chat (weevboss
- * runs `weevils engine chatgpt`) or the settings line (src/ui/prefs.tsx EngineLine). Only an engine the person connected
+ * runs `weevils engine chatgpt`) or its model picker's AI row (src/ui/model-controls.tsx BossEnginePicker, opened from
+ * the settings line src/ui/prefs.tsx EngineLine). Only an engine the person connected
  * (server/ai-consent.ts): asked for another one, nothing changes and the answer says to connect it first. The choice is
  * WEEVILS_PROVIDER in weevils' config, read live by preferredTool (server/provider.ts); while it is out, weevboss quietly
  * answers through the other connected one (server/relay.ts bossTool) and comes back to it by itself.

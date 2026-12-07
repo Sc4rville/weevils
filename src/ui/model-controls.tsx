@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
+import type { Tool } from '../../shared/api'
+import { ENGINE_NAME } from '../../shared/engines'
 import type { ModelControls, ModelSelection } from '../../shared/model-controls'
 import { api } from '../api'
+import { useApp } from './app-context'
+import { bossEngine, bossEngines } from './engine-label'
 import { useT } from '../i18n'
 import M from '../i18n/model-controls'
 import { Shell } from './shell'
@@ -12,7 +16,7 @@ import './model-controls.css'
  * until the readback confirms it; a failed readback puts the confirmed word back and says so in one inline line.
  * Taps made while a change is in flight are kept in order: only the latest one is sent next.
  */
-export function ModelPicker({id,onPicked}:{id:string;onPicked?:()=>void}) {
+export function ModelPicker({id,onPicked,before}:{id:string;onPicked?:()=>void;before?:React.ReactNode}) {
  const t=useT(M)
  const [data,setData]=useState<ModelControls|null>(null)
  const [pending,setPending]=useState<ModelSelection|null>(null)
@@ -46,6 +50,7 @@ export function ModelPicker({id,onPicked}:{id:string;onPicked?:()=>void}) {
  const model=data?.models.find(m=>m.id===shown?.model)
  const chip=(on:boolean,busy:boolean)=>`word${on?' on':''}${busy?' pending':''}`
  return <div className="in model-controls">
+  {before}
   {data&&<>
    <div className="mc-row">
     <div className="words" role="group" aria-label={t.model}>
@@ -68,7 +73,42 @@ export function ModelPicker({id,onPicked}:{id:string;onPicked?:()=>void}) {
    <button type="button" className="link" onClick={()=>setReload(n=>n+1)}>{t.reload}</button></>}
  </div>
 }
+/**
+ * weevboss's AI, as one more row of words above its models (2026-12-07, replacing the word and its « use ChatGPT » link
+ * on the band): only the engines the person connected and that are signed in, any of them; nothing with fewer than two.
+ * A tap moves weevboss there from its next turn; its models below follow (the picker reloads on the new engine).
+ */
+export function BossEnginePicker({engines,on}:{engines:Tool[];on?:Tool}) {
+ const t=useT(M)
+ const [picked,setPicked]=useState<Tool|null>(null),[error,setError]=useState('')
+ // The snapshot says it now: the tap's own mark is forgotten.
+ useEffect(()=>{if(picked&&picked===on)setPicked(null)},[picked,on])
+ if(engines.length<2)return null
+ const shown=picked??on
+ const pick=(tool:Tool)=>{
+  setError('')
+  if(tool===shown)return
+  navigator.vibrate?.(6)
+  setPicked(tool)
+  api.bossEngine(tool).catch(e=>{setPicked(null);setError(e instanceof Error?e.message:t.failed)})
+ }
+ return <div className="mc-engines">
+  <div className="mc-row">
+   <div className="words" role="group" aria-label={t.engine}>
+    {engines.map(tool=>{const sel=tool===shown,busy=sel&&!!picked&&picked!==on
+     return <button type="button" key={tool} className={`word${sel?' on':''}${busy?' pending':''}`} aria-pressed={sel} aria-busy={busy||undefined} onClick={()=>pick(tool)}>{ENGINE_NAME[tool]}</button>})}
+   </div>
+  </div>
+  {error&&<p className="meta mc-error" role="alert">{error}</p>}
+ </div>
+}
+
 export function ModelControlsPage({id}:{id:string}) {
  const t=useT(M)
- return <Shell slot="agent" kicker="weevils" title={t.title}><ModelPicker key={id} id={id}/></Shell>
+ const {snap}=useApp()
+ const boss=id==='__main'
+ const on=boss?bossEngine({engines:bossEngines(snap),setup:snap.setup,bossEngine:snap.bossEngine}):undefined
+ return <Shell slot="agent" kicker="weevils" title={t.title}>
+  <ModelPicker key={`${id}:${on??''}`} id={id} before={boss&&<BossEnginePicker engines={bossEngines(snap)} on={on}/>}/>
+ </Shell>
 }

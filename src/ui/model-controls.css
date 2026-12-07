@@ -8,3 +8,5 @@
 .model-controls .word { max-width: 100%; min-width: 0; text-align: left; white-space: normal; overflow-wrap: anywhere; }
 .model-controls p { overflow-wrap: anywhere; margin: 0; }
 .model-controls .link { min-height: 44px; }
+/* weevboss's AI above its models, inside the same block: the same rows of words, the same gap as between two rows. */
+.model-controls .mc-engines + .mc-row { margin-top: 12px; }

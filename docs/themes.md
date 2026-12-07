@@ -42,8 +42,8 @@ working star `--fluo`, the 16 project slots `--p0…--p15`, voice logo `--anim-*
   titles, `--who-*` for how a speaker's name is set, a caret, a selection, a rule or a seal on what the person wrote).
   Nothing is laid over the content: no texture, no overlay (`test/theme-contrast.test.ts` refuses `--texture` and any
   `html::after`), and every colour a detail adds is measured at 4.5:1 there;
-- landing: a theme run's branch merges into main by itself once the checks pass (docs/automations/auto-merge.md).
-  The run's post about its themes is held by weevils until they are on main **and** built in the running app, then
+- landing: a theme run's branch merges into next by itself once the checks pass (docs/automations/auto-merge.md).
+  The run's post about its themes is held by weevils until they are on next **and** built in the running app, then
   shown with « Try this theme »; a theme that never lands is never announced (« The post », below).
 
 ## A theme of your own
@@ -91,12 +91,12 @@ je peux jamais les tester »). So a theme is one tap away from wherever it is an
 
 A post offers themes when it was given a theme link: `weevils show <picture> "words" --link '#theme=<id>'` (or
 `weevils post … --link`, or `weevils link <post id> '#theme=<id>'` for a post already out; the post keeps its own
-link). An automation's run needs no flag: its post carries the themes its worktree adds over `origin/main`
+link). An automation's run needs no flag: its post carries the themes its worktree adds over `origin/next`
 (`server/live-themes.ts`), whatever its agent wrote.
 
 **A post that offers a theme is shown only when the running app has it**, in the classic app and in the default one
 (read from the built styles, so it can only say what a phone can do). Posted earlier, it waits unseen and appears by
-itself, dated from that moment, when the theme is on main and built; the command answers « held » instead of
+itself, dated from that moment, when the theme is on next and built; the command answers « held » instead of
 « shown ». If the theme never lands, the post never shows. When a run's themes land, its own post stands for the
 news (picture, words, try links); without one, weevils says « new theme X is in your selector » with the same links.
 
@@ -122,7 +122,7 @@ names look). A new theme brings all of these, together:
 
 Fewer, excellent themes beat many weak ones: a theme without an identity of its own is not added. Risks are welcome;
 only the measured floor is not negotiable: the contrast tests, slots ≥ 2 apart distinct, both languages, phone and
-desktop. Each run lands its themes on main by itself (no question to the person, no branch left waiting): keep the
+desktop. Each run lands its themes on next by itself (no question to the person, no branch left waiting): keep the
 worktree clean (screenshots and scratch files outside it, in `/tmp`), commit everything the themes need, and the
 checks decide.
 

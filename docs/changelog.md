@@ -4,6 +4,15 @@ A short summary of what changed after the first working version.
 
 ## 2026-12-07
 
+### Work lands on next; versions ship when the author says so
+- Every change now lands on a `next` branch first: sessions, automations and contributors alike. The author's own
+  weevils follows it within half an hour, so new work is tried there before anyone else gets it.
+- `main` no longer moves by itself. When the author says « ship it », weevboss runs one command (`npm run ship`): it
+  numbers the version (1.1, 1.2…), writes its notes from this changelog, and moves `main` onto it, only once the
+  checks passed on that exact commit. GitHub signs it, and everyone's weevils takes it quietly, with the health check
+  and the way back as before.
+- The 48-hour automatic promotion is gone: nothing reaches people's installs without the author's word.
+
 ### Giving weevboss to another agent takes one paste
 - Settings → ChatGPT and agents now asks first which agent it is for. ChatGPT or Claude.ai get the connector, the way
   that works in a chat app (a key pasted there means nothing and reads as a leak).

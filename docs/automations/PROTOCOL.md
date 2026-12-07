@@ -128,7 +128,7 @@ A run leaves, beside its work (never inside the branch):
 ## 7. How results land
 
 1. **Work on a repository** goes to the automation's own branch (`auto/<slug>-<id>`), pushed by weevils. Inside its
-   scope and green, it lands on main by itself; otherwise one line in For you with **Land it**
+   scope and green, it lands on next (the landing branch) by itself; otherwise one line in For you with **Land it**
    ([auto-merge.md](auto-merge.md)).
 2. **Something to look at** (leads, a report, a library) lives on a weevils page with a stable title and kind, so its
    address never moves: `weevils page <file|folder> "<title>" --kind <kind>`. The manifest names it in

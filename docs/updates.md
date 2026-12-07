@@ -2,64 +2,68 @@
 
 One scheme for every weevils: how a version is named, how it reaches an install, how an install checks it and goes
 back when it does not work, and how a person's own changes survive it. `server/weevils-update` (the installs),
-`docs/ci/promote.yml`, installed as `.github/workflows/promote.yml` (the releases), and `server/updates.ts` (what the app shows) follow this page.
+`scripts/ship.mjs` and `.github/workflows/release.yml` (the releases), and `server/updates.ts` (what the app shows)
+follow this page; [release-workflow.md](release-workflow.md) is the same flow from a contributor's side.
 
 ## Three levels, never mixed
 
 | level | what it is | who has it |
 |---|---|---|
-| **One install's own settings** | `~/.config/weevils/env` and the person's own layer: theme, mode, channel, the maintainer's `WEEVILS_CHANNEL=edge` and `WEEVILS_EDGE_REPORT=1` | that install only; never shipped, never in the repository |
-| **edge** (`main`) | every commit that lands on `main` and passes the setup server's checks | the maintainer's own install first (and anyone who picks edge) |
-| **stable** (numbered releases) | an edge commit that ran 48 hours cleanly on the maintainer's install, numbered and signed by GitHub | everyone else, by default |
+| **One install's own settings** | `~/.config/weevils/env` and the person's own layer: name, photo, theme, mode, channel, the author's `WEEVILS_AUTHOR=1` | that install only; never shipped, never in the repository |
+| **next** (edge) | every commit that lands on `next` (every session's and automation's work) and passes the setup server's checks | the author's own install first (and anyone who picks edge) |
+| **main** (stable, numbered releases) | `next` as it stood when the author said « ship it », numbered (`v1.1`, `v1.2`…) and signed by GitHub | everyone else, by default |
 
-A change to one's own settings stays on that machine. A change that lands on `main` reaches edge installs within 30
-minutes, and stable installs only once it has proved itself on edge.
+A change to one's own settings stays on that machine. A change that lands on `next` reaches the author's install
+within 30 minutes, and everyone else's only once the author ships a version that holds it.
 
 ## A version
 
-A version is one commit of weevils' `main`. There are two channels, and each install follows one:
+A version is one commit of weevils. Work lands on `next`; `main` moves only when the author ships, and every commit
+of `main` is a numbered release. Each install follows one channel:
 
 | channel | what it gets | signed by | for |
 |---|---|---|---|
-| **stable** (the default) | numbered releases, `v0.MINOR.PATCH` | GitHub Actions, with the stable key (`get/stable-key.pub`) | everyone |
-| **edge** (`WEEVILS_CHANNEL=edge`) | every `main` commit that passed the setup server's checks | the setup server, with the release key (`get/release-key.pub`) | whoever builds weevils and wants each commit first |
+| **stable** (the default) | the numbered releases on `main`, `vMAJOR.MINOR.PATCH` | GitHub Actions, with the stable key (`get/stable-key.pub`) | everyone |
+| **edge** (`WEEVILS_CHANNEL=edge`; the default of `WEEVILS_AUTHOR=1`) | every `next` commit that passed the setup server's checks | the setup server, with the release key (`get/release-key.pub`) | the author, and whoever wants each commit first |
 
-- The number goes up by one minor step per release (`0.2.0`, `0.3.0`…); a patch step only for a release cut again
-  from a fix. A release is a git tag `vX.Y.Z` on its commit and a GitHub Release carrying `stable.txt` and its
-  signature, the snapshot (`weevils.bundle`) and its signature.
+- The first version is `v1.0.0`, the `main` of 7 Dec 2026. Each release adds one minor step (`1.1`, `1.2`…) unless
+  the author names another number (`npm run ship -- 2.0`). A release is an annotated git tag `vX.Y.Z` on its commit
+  (its message holds the notes) and a GitHub Release carrying `stable.txt` and its signature, the snapshot
+  (`weevils.bundle`) and its signature.
 - `stable.txt` is one line: `weevils-release stable <40-hex commit> <vX.Y.Z> <unix seconds>`, signed with
-  `ssh-keygen -Y sign -n weevils-release` by the stable key. An edge manifest stays as it was:
-  `weevils-release main <40-hex commit>` (`get/sign-main.sh`), served by the setup server.
-- The app shows a stable version as its number (« 0.4 ») and an edge one as its date and short commit
+  `ssh-keygen -Y sign -n weevils-release` by the stable key. The setup server's manifests name their branch:
+  `weevils-release main <40-hex commit>` (`/main.txt`) and `weevils-release next <40-hex commit>` (`/next.txt`),
+  signed with the release key (`get/sign-main.sh`); next's snapshot is under `/next/`.
+- The app shows a stable version as its number (« 1.1 ») and an edge one as its date and short commit
   (« edge · 7 Dec · abc1234 »).
-- Until the installed version carries `get/stable-key.pub`, a stable install follows the edge manifest, as every
-  install did before releases existed. Once the key is there, a stable install takes signed releases only, never the
-  setup server's manifest: a stolen setup-server key or a bad merge no longer reaches stable installs.
+- Until the installed version carries `get/stable-key.pub`, a stable install follows the setup server's manifest of
+  `main`, as every install did before releases existed: `main` moves only on a release, so it gets the same
+  versions. Once the key is there, a stable install takes signed releases only: a stolen setup-server key or a bad
+  merge no longer reaches stable installs.
+- An edge install sits on a local `next` branch, a stable one on `main`; changing channel moves it there where it
+  stands, its own commits with it. Going back to stable waits for the first release past what is installed.
 
-## From `main` to stable, without a button
+## Shipping a version, on the author's word
 
-1. A commit lands on `main`. The setup server checks it (lint, tests, build: `get/follow-main.sh`) and signs it for
-   edge.
-2. An edge install that reports (`WEEVILS_EDGE_REPORT=1`, the maintainer's own; it needs `gh` signed in with write
-   access to the repository, the checkout's origin or `WEEVILS_EDGE_REPO=<owner>/<repo>`) sets a GitHub commit status
-   `weevils/edge` on the commit it runs (`server/edge-report.ts`): `pending` from its start, `success` once it ran 48
-   hours with no rollback and no crash (restarts allowed: the clock is kept per commit), `failure` when it was rolled
-   back, gone back from by hand, or crashed (a weevilsd of that commit that ended without a stop signal). A failure
-   stays: that commit never goes out.
-3. `promote.yml` runs every 6 hours (`scripts/promote.mjs`). It takes the newest `main` commit whose `weevils/edge` is
-   `success` and whose first `weevils/edge` status is 48 hours old, newer than the last release; runs the checks
-   again on it; builds the snapshot; signs it and `stable.txt` with the stable key held in the repository's secret
-   `WEEVILS_STABLE_KEY`; checks both signatures against that commit's `get/stable-key.pub` (no key, nothing goes
-   out); tags it and publishes the release, its notes being the changelog's sections new since the last release.
-   Nothing for the maintainer to press.
-4. The maintainer can **hold** every release (the workflow disabled), **skip** one commit (its `weevils/edge` set to
-   `failure`, « skipped by the maintainer »), or **promote now** (the workflow run by hand on a commit: it skips the
-   48 hours, never a commit that failed on edge). Each is one tap in Settings on the reporting install
-   (`GET`/`POST /api/updates/release`).
+1. Every session and automation lands its work on `next` (`server/auto-merge.ts` landingBranch: `next` wherever a
+   repository keeps one). The setup server checks each `next` commit (lint, tests, build: `get/follow-main.sh next`,
+   the `weevils-get-next` timer) and signs it for edge; the author's install takes it.
+2. When the author says « ship it » (« take all these changes and ship a 1.1 »), weevboss runs, in weevils'
+   checkout: `npm run ship` (`-- 2.0` for a number of their own, `-- --notes <file>` for their own words,
+   `-- --dry-run` to see first). It refuses when `main` has commits `next` lacks, when `next` has nothing new, or
+   (next to the setup server) when its checks found `next`'s commit red or have not finished. Otherwise it tags `next`'s commit with the notes (the
+   changelog's sections new since the last version, in plain words) and pushes `main` onto it with the tag,
+   together and fast-forward only.
+3. The tag starts `.github/workflows/release.yml`: only a tag on `main`; that commit installs and builds; the
+   snapshot and `stable.txt`, signed with the stable key held in the repository's secret `WEEVILS_STABLE_KEY`, both
+   checked against that commit's `get/stable-key.pub` (no key, nothing goes out); the GitHub Release, its notes the
+   tag's. The setup server's `main` gate publishes the same commit for installs that predate the stable key.
+4. Installs take it by themselves (below): quietly, while no agent works, health check and the way back included, and
+   one « What's new » card a week at most.
 
 Setting it up, once: `get/setup-stable-key.sh` makes the stable key (its private half straight into the secret, its
-public half in `get/stable-key.pub`, to commit), and `docs/ci/promote.yml` is copied to `.github/workflows/promote.yml`
-(pushing a workflow needs a token with the « workflow » scope, like `docs/ci/ci.yml`).
+public half in `get/stable-key.pub`, to commit on `next`). Nothing else ships a version: no schedule, no automatic
+promotion.
 
 ## An install updating
 

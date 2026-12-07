@@ -6,6 +6,8 @@ Thanks for helping. Bug reports, small fixes and translations are all welcome.
 
 - Set up with `npm install`, then work against a throwaway server, never someone's live one ([Setup](#setup)).
 - Run `npm run check` before a pull request ([Before a pull request](#before-a-pull-request)).
+- Work lands on **`next`**, never on `main`: `main` moves only when the author ships a version (`npm run ship`,
+  [the release workflow](docs/release-workflow.md)). Branch from `next`, rebase on `next`, push to `next`.
 - This repository is public: product goes here, generic; anything personal stays in config
   ([Product or personal](#product-or-personal)).
 - Every string the user reads goes through the English and French catalogs ([Rules of the house](#rules-of-the-house)).
@@ -80,10 +82,10 @@ that talks to a live server is opt-in: `WEEVILS_LIVE_TEST=1 npx vitest run test/
 
 ## Product or personal
 
-This repository is public, and merging to `main` ships to every install. So every change answers one question
-first: is this for everyone, or is it mine?
+This repository is public, and what lands on `next` ships to every install with the next version. So every change
+answers one question first: is this for everyone, or is it mine?
 
-- **Product** (here, on `main`): features, UI, behaviour, conventions, prompts, docs. What the owner asks for is
+- **Product** (here, on `next`): features, UI, behaviour, conventions, prompts, docs. What the owner asks for is
   product unless it names something of theirs: build it for every weevils user, generic, with a default that works on
   a blank install.
 - **Personal** (never here): names of people, agents and private projects; domains, addresses, home folders, host
@@ -115,16 +117,18 @@ reason (`gitleaks:allow` for a fake secret); a new neutral example or an accepte
 `scripts/public-guard.json`.
 
 **From private to public.** Work that is not ready, or not for everyone, stays in a private repository (automations
-push their `auto/*` branches there). To publish a piece of it: branch from the public `main`, bring the commits over
+push their `auto/*` branches there). To publish a piece of it: branch from the public `next`, bring the commits over
 (cherry-pick; never a merge of a private history), run `npm run check`, push that branch to the public repository and
-open the pull request there. Nothing reaches public `main` any other way, and nothing is ever force-pushed to it.
+merge it onto `next` (a pull request there for an outside contributor). Nothing reaches public `next` any other way,
+nothing is ever force-pushed, and `main` only ever moves by `npm run ship`.
 
 ## Rules of the house
 
 Session controls, delivery and activity must follow the [shared product contract](docs/product/session-contract.md), for both agents and a fresh profile.
 
 All shared improvements also follow the [canonical release workflow](docs/release-workflow.md): implement, test,
-commit and push in `Sc4rville/weevils`; integrate approved workers' contributions into `main` before the next export.
+commit and push in `Sc4rville/weevils`; integrate approved workers' contributions into `next` (never `main`, which only
+moves when the author ships a version).
 Keep personal configuration and secrets outside source. RC2 is an immutable historical snapshot, not today's product.
 Generate release candidates from a canonical source SHA with `scripts/release.py`; do not maintain a separate OSS
 feature copy. Always distinguish canonical, candidate, tested and running revisions. No publication is implied.

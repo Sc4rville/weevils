@@ -116,10 +116,11 @@ router, and on a computer never touches its firewall. Apart from this script its
 - **At your first login**, once: a "claimed" signal, so the setup service stops keeping your sealed link.
 - **Updates** (docs/updates.md): every 20 to 30 minutes, weevils looks for a newer version. A stable install reads
   the latest GitHub Release of its repository (`stable.txt`, `stable.txt.sig`: a numbered release, cut and signed by
-  GitHub Actions with the stable key in `get/stable-key.pub` once a commit ran 48 hours cleanly on the maintainer's
-  own install); until the version you run carries that key, and on the edge channel (`WEEVILS_CHANNEL=edge`), it
-  reads the setup service's manifest instead (`/main.txt`, `/main.txt.sig`, signed with the release key below) or,
-  for a snapshot install, its bundle. Either way the signature is checked against a key of the version you already
+  GitHub Actions with the stable key in `get/stable-key.pub` when the author ships a version from `next` onto
+  `main`); until the version you run carries that key, it reads the setup service's manifest of `main` instead
+  (`/main.txt`, `/main.txt.sig`, signed with the release key below; `main` moves only on a release) or, for a
+  snapshot install, its bundle. The edge channel (`WEEVILS_CHANNEL=edge`, the author's own) reads next's
+  (`/next.txt`, `/next/…`), same key, same checks. Either way the signature is checked against a key of the version you already
   run, and the new commit must descend from the one installed. By default it installs while no agent is working;
   after the installer, weevils must answer with a fresh process and stay up, else it goes back to the version before
   by itself and never tries that version again. `WEEVILS_UPDATE_MODE=ask` waits for « Update now » in Settings;

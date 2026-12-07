@@ -4,6 +4,7 @@
 
 ## 2026-12
 
+- 2026-12-07 · One pin on every Your factory category (Machines, Intelligence, Projects, Sessions, Tempo, Autonomous, Pages): pinned, a band of its own colour in the side bar, its pin filled with the « do » colour; a repo of Projects has the pin where its switch stood (same effect); pinning the new categories waits for a weevilsd restart · r1110 r1111 · 90cbfdc
 - 2026-12-07 · The next branch now exists on the public repository (from main); a daily Mac & Linux hardening automation is scheduled until 21 Dec 2026 · r1095
 - 2026-12-07 · Automations: one clean page (centred, one colour, four plain facts: state with its switch, « Every day at 8:00 », the next run as a real time, the last run with its results), Conversation opens the real session where it was made and coded with the automation's name as its back, new or changed automa · r1104 r1105 r1106 r1107 · 905a646
 - 2026-12-07 · Behind the web proxy, a reused idle connection no longer comes back 502 (the cause of a sign-in screen flashing up on a signed-in phone): the server keeps idle connections longer than the proxy does; and the running checkout replays the decisions weevils commits in it instead of freezing on next · 969ff61e

@@ -4,6 +4,7 @@
 
 ## 2026-12
 
+- 2026-12-07 · Agents page: « which agent? » first; one copy of a self-contained message for agents with a terminal, the connector for ChatGPT/Claude.ai, live « just said hello »; exposed key revoked · r1051 · 6a81f3f
 - 2026-12-07 · Documentation protocol: five files per project in docs/project, `weevils docs`, session hooks, weevboss reads it, an entry point for talks; weevils and a client project are the pilots · r1017
 - 2026-12-07 · Colour means tap: every link wears one of four colours, what does nothing is plain bold (D-15) · r1040 · 745a60d7
 - 2026-12-07 · Each session row in a drawer names its machine, quietly · r1050 · 77eeb79e

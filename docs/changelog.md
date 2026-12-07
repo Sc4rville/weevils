@@ -20,6 +20,14 @@ A short summary of what changed after the first working version.
   same check as an update, going back without them if it does not start.
 - Settings → Version says where they are while they wait, with « Reapply my changes » to try again by hand.
 
+### Your own column at the top of the side bar
+- The side bar now opens on a column that is yours: your photo (your GitHub picture, or one you choose) and your name,
+  with the conversations you started outside any project. Its photo still opens weevboss.
+- Its page, « Just for you », gathers what is yours alone on this weevils: memory, your requests, your automations and
+  pages, your look. It lives outside weevils' code, so no update touches it.
+- On the install of whoever makes weevils, the « weevils » column stays above it, with the version out and what waits
+  on next for the next one.
+
 ### Giving weevboss to another agent takes one paste
 - Settings → ChatGPT and agents now asks first which agent it is for. ChatGPT or Claude.ai get the connector, the way
   that works in a chat app (a key pasted there means nothing and reads as a leak).

@@ -32,6 +32,18 @@ once, and the code follows. Behaviour is never flipped back and forth.
   the « w » like every other band's; the gap between an icon and its name stays as it is (not tightened).
   Every folded band (weevils, each repo, Autonomous, settings) has one and the same height. The side bar ends with
   its last band: under it, what is behind shows through, never a filler band (2026-11-23).
+- **The top of the side bar: your own column, and weevils' on its author's install** (2026-12-07). Everyone's first
+  column is their own: their photo where weevils' logo stands (their file `~/.config/weevils/avatar.png`, else their
+  GitHub picture, fetched by weevils itself; with neither, the first letter of their name in a thin circle), their name
+  as they set it (`WEEVILS_OWN_NAME`, else their own name), in weevboss's colour. Built like weevils' block: the photo
+  opens weevboss's conversation, the name folds, « > » opens « Just for you » (what is theirs alone on this weevils:
+  memory, their requests, their automations and pages, their look; it lives outside the code, so no update touches
+  it), « + » starts a conversation with no repo, and those conversations are its rows while they work. On weevils'
+  author's install (`WEEVILS_AUTHOR=1`, a setting of the install, never a name in the code) the « weevils » column
+  stays on top as it was — weevboss and weevils' own repo, what goes to next and then to a release — with one quiet row
+  under its name, « 1.0 released · 3 waiting on next », and its page opening on the version out and the changelog's
+  headlines waiting on next; their own column comes right under it, its photo opening their page (weevboss is
+  weevils' logo above). Anyone else has one column at the top, their own: no product column.
 - **An automation row always opens the automation** (2026-11-21). Once accepted, it opens on its page
   (2026-11-27, replacing the centred overview), in Autonomous's own colour and rows, answering four things at a
   glance: its name with its **switch** (on, or paused; a recurring one stopped after failed runs switches back on), one
@@ -87,8 +99,7 @@ once, and the code follows. Behaviour is never flipped back and forth.
   newest run counts, so an old question does not come back at every run; unfolded, the run that asked keeps its mark.
   The band's order: what waits for you live, what works, what still asks, what was cut, what rests.
 - **A conversation started with no repo is never a project** (2026-11-27): no band of its own, no pin, never in
-  Projects. The side bar has one band of them under the projects, in Your factory's calm tone, with no label and no
-  head (2026-11-30): rows exactly like a project's (its sign, its title, what it waits for), only those the person really started,
+  Projects. Its rows sit in the person's own column at the top (2026-12-07; before, under weevboss's head): rows exactly like a project's (its sign, its title, what it waits for), only those the person really started,
   with something in them (never a test run in a temporary folder, an automation's run, an empty one), and recent or
   still open (touched in the last day, working, or waiting for you). After that it is in Your factory's Sessions only.
 - **Never empty**: a repo is pinned once, the first time it shows up in use (the last 3 days), never again after it

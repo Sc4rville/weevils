@@ -4,6 +4,7 @@
 
 ## 2026-12
 
+- 2026-12-07 · what you write is a compact soft bubble on the right, read normally, and replies are plain text across the column, in every thread and theme (replaces the right-aligned lines of r1056) · r1057 · 3858ab7
 - 2026-12-07 · your messages sit on the right and read from the right in every thread (weevboss, sessions, side talks, For you's conversation), the agents' on the left · r1056 · 9de5593
 - 2026-12-07 · weevboss's band no longer names its engine (the word sat on the stars) and the « use ChatGPT » tag is gone; weevboss's AI is chosen in its model picker, among the engines the person connected, opened from Settings › weevboss runs on · r1052 r1053 r1054 · 4c123d6
 - 2026-12-07 · Agents page: « which agent? » first; one copy of a self-contained message for agents with a terminal, the connector for ChatGPT/Claude.ai, live « just said hello »; exposed key revoked · r1051 · 6a81f3f

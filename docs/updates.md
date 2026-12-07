@@ -30,14 +30,25 @@ A version is one commit of weevils' `main`. There are two channels, and each ins
 1. A commit lands on `main`. The setup server checks it (lint, tests, build: `get/follow-main.sh`) and signs it for
    edge.
 2. An edge install that reports (`WEEVILS_EDGE_REPORT=1`, the maintainer's own; it needs `gh` signed in with write
-   access to the repository) sets a GitHub commit status `weevils/edge` on the commit it runs: `pending` from its
-   start, `success` once it ran 48 hours with no rollback and no crash, `failure` when it was rolled back or crashed.
-3. `promote.yml` runs every few hours. It takes the newest `main` commit whose `weevils/edge` is `success`, newer than
-   the last release, runs the checks again, builds the snapshot, signs both with the stable key held in the
-   repository's secrets, tags it and publishes the release. Nothing for the maintainer to press.
+   access to the repository, the checkout's origin or `WEEVILS_EDGE_REPO=<owner>/<repo>`) sets a GitHub commit status
+   `weevils/edge` on the commit it runs (`server/edge-report.ts`): `pending` from its start, `success` once it ran 48
+   hours with no rollback and no crash (restarts allowed: the clock is kept per commit), `failure` when it was rolled
+   back, gone back from by hand, or crashed (a weevilsd of that commit that ended without a stop signal). A failure
+   stays: that commit never goes out.
+3. `promote.yml` runs every 6 hours (`scripts/promote.mjs`). It takes the newest `main` commit whose `weevils/edge` is
+   `success` and whose first `weevils/edge` status is 48 hours old, newer than the last release; runs the checks
+   again on it; builds the snapshot; signs it and `stable.txt` with the stable key held in the repository's secret
+   `WEEVILS_STABLE_KEY`; checks both signatures against that commit's `get/stable-key.pub` (no key, nothing goes
+   out); tags it and publishes the release, its notes being the changelog's sections new since the last release.
+   Nothing for the maintainer to press.
 4. The maintainer can **hold** every release (the workflow disabled), **skip** one commit (its `weevils/edge` set to
-   `failure`, « skipped »), or **promote now** (the workflow run by hand on a commit). Each is one tap in Settings on
-   the reporting install.
+   `failure`, « skipped by the maintainer »), or **promote now** (the workflow run by hand on a commit: it skips the
+   48 hours, never a commit that failed on edge). Each is one tap in Settings on the reporting install
+   (`GET`/`POST /api/updates/release`).
+
+Setting it up, once: `get/setup-stable-key.sh` makes the stable key (its private half straight into the secret, its
+public half in `get/stable-key.pub`, to commit), and `docs/ci/promote.yml` is copied to `.github/workflows/promote.yml`
+(pushing a workflow needs a token with the « workflow » scope, like `docs/ci/ci.yml`).
 
 ## An install updating
 

@@ -11,8 +11,12 @@ commit, runs `npm ci`, `npm run lint`, the tests and the build on it in a throwa
 builds the bundle (`get/make-bundle.sh`: release-policy exclusions, a personal-trace check, signed by the
 `weevils-signer` user) and serves it. A red commit never reaches an install: installs stay on the last good one.
 This repository is the public one, so a merged commit is public at once, before that gate: what may be public is
-checked earlier, at the push (`scripts/check-public.mjs`, CONTRIBUTING.md « Product or personal »). Every install's `weevils-update` then takes it within about 30
-minutes, only if the signature checks and the snapshot is newer than the one installed.
+checked earlier, at the push (`scripts/check-public.mjs`, CONTRIBUTING.md « Product or personal »). That is the **edge** channel: an edge install
+(`WEEVILS_CHANNEL=edge`) takes it within about 30 minutes, only if the signature checks and the snapshot is newer than
+the one installed. Everyone else is on **stable**: numbered releases that GitHub Actions cuts from an edge commit once
+the maintainer's edge install reported it 48 hours clean (`docs/ci/promote.yml`, `server/edge-report.ts`), signed with
+a key the setup server never holds. The whole scheme, with holding, skipping and promoting early, is
+[docs/updates.md](updates.md).
 
 ## Every product change
 

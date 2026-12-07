@@ -133,8 +133,11 @@ once, and the code follows. Behaviour is never flipped back and forth.
     (the field, then the app's session page run on that machine), the machine's glyph there flips back, as an
     automation's overview does.
   - **Intelligence**: one band per subscription or API key switched on, its provider's logo in monochrome (the app's
-    own), its plan, and a switch where turning it off is possible (Codex: never handed work; a key: taken out of
-    weevils' environment, never deleted). Claude has no switch: it carries weevboss. Those switched off fold behind one
+    own), its plan, and a switch on every band (2026-12-07: Claude too, like the others). Claude or Codex off: no new
+    work goes to it, weevboss and new sessions go to the other connected AI (weevboss moves there quietly, no message,
+    and comes back when it is switched on again), nothing is signed out or deleted, sessions at work go on. A key off:
+    taken out of weevils' environment, never deleted. The only AI switched on keeps its switch on and locked, with « Your
+    only AI » beside it. Your other Claude accounts follow Claude's switch. Those switched off fold behind one
     quiet line (« 2 off »), as the inactive machines do. A tap on a subscription opens the app's subscriptions page.
     « + » unfolds what can be added (another Claude account, Codex, the API keys missing); a tap brings weevboss's
     screen: a sign-in through weevboss, a key only ever in the masked field. How agents work (on their own or asking

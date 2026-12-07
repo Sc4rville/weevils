@@ -9,21 +9,22 @@ import type { Tool } from '../shared/api.ts'
 import { CODEX_DIR } from './config.ts'
 import { claudeLoggedIn } from './claude-credentials.ts'
 import { which } from './platform.ts'
-import { aiAllowed } from './ai-consent.ts'
+import { aiAllowed, engineOn } from './ai-consent.ts'
 import { ENGINE_NAME, otherEngine } from '../shared/engines.ts'
 /** The engine the person wants weevboss (and new sessions) on: WEEVILS_PROVIDER, but never one they did not connect
- *  (server/ai-consent.ts): with only the other one connected, that other one. */
+ *  (server/ai-consent.ts) nor one switched off in Your factory: then the other one, quietly. The choice itself stays
+ *  as it is: switched back on, the chosen engine takes its place again. */
 export const preferredTool = (): Tool => {
  const wanted: Tool = process.env.WEEVILS_PROVIDER === 'codex' ? 'codex' : 'claude'
- return aiAllowed(wanted) || !aiAllowed(otherEngine(wanted)) ? wanted : otherEngine(wanted)
+ return engineOn(wanted) || !engineOn(otherEngine(wanted)) ? wanted : otherEngine(wanted)
 }
 let route: ((tool: Tool) => Tool | null) | undefined
 export function setProviderRoute(select: (tool: Tool) => Tool | null) { route = select }
 /** Runtime quota routing does not rewrite the user's configured provider/model/effort. Never an engine the person did
- *  not connect: asked for one of those, the other one when it is connected, otherwise nothing runs. */
+ *  not connect or switched off: asked for one of those, the other one when it can take it, otherwise nothing runs. */
 export function availableTool(tool = preferredTool()): Tool {
- const pick = (t: Tool) => { const s = route ? route(t) : t; return s && aiAllowed(s) ? s : null }
- const selected = pick(tool) ?? (aiAllowed(tool) ? null : pick(otherEngine(tool)))
+ const pick = (t: Tool) => { const s = route ? route(t) : t; return s && engineOn(s) ? s : null }
+ const selected = pick(tool) ?? (engineOn(tool) ? null : pick(otherEngine(tool)))
  if (!selected) throw new Error(tr(P).waiting)
  return selected
 }

@@ -6,7 +6,7 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Tool } from '../shared/api.ts'
 import { setInstalledAt } from './config.ts'
-import { allowAi, forgetAiConsent } from './ai-consent.ts'
+import { allowAi, engineOn, forgetAiConsent, readSwitches } from './ai-consent.ts'
 import { availableTool, preferredTool } from './provider.ts'
 import { chooseEngine, engineOf, EngineError } from './boss-engine.ts'
 import { Relay, type RelayDeps, type RelayHost } from './relay.ts'
@@ -38,7 +38,53 @@ beforeEach(() => {
 afterEach(() => {
   forgetAiConsent()
   setInstalledAt(0)
+  readSwitches(() => [])
   vi.unstubAllEnvs()
+})
+
+// Your factory › Intelligence (2026-12-07: « the Claude band has no on/off switch, unlike every other band »): Claude
+// switched off takes no new work; weevboss, the helpers and new sessions go to the other connected AI, quietly, and
+// the person's choice stays as it was, so switching it back on brings them back.
+describe('an engine switched off in Your factory takes no new work', () => {
+  it('Claude off: weevboss, the helpers and new work go to ChatGPT; the choice itself is not rewritten', () => {
+    readSwitches(() => ['claude'])
+    expect(engineOn('claude')).toBe(false)
+    expect(preferredTool()).toBe('codex')
+    expect(availableTool('claude')).toBe('codex')
+    expect(relay().r.bossTool(preferredTool())).toBe('codex')
+    expect(relay().r.bossTool('claude')).toBe('codex')
+    expect(process.env.WEEVILS_PROVIDER).toBe('')
+    readSwitches(() => [])
+    expect(preferredTool()).toBe('claude')
+  })
+
+  it('ChatGPT chosen for weevboss and switched off: back on Claude', () => {
+    vi.stubEnv('WEEVILS_PROVIDER', 'codex')
+    readSwitches(() => ['codex'])
+    expect(preferredTool()).toBe('claude')
+    expect(relay().r.bossTool(preferredTool())).toBe('claude')
+  })
+
+  it('asked to move weevboss onto an engine switched off: nothing changes, and it says where to switch it on', () => {
+    readSwitches(() => ['claude'])
+    const write = vi.fn()
+    expect(() => chooseEngine('claude', write)).toThrow(EngineError)
+    expect(() => chooseEngine('claude', write)).toThrow(/factory|usine/)
+    expect(write).not.toHaveBeenCalled()
+    expect(chooseEngine('chatgpt', write)).toBe('codex')
+  })
+
+  it('a switch never leaves weevils with no AI: the other one not connected (or off too), the one off still works', () => {
+    fresh('claude')
+    readSwitches(() => ['claude'])
+    expect(engineOn('claude')).toBe(true)
+    expect(preferredTool()).toBe('claude')
+    forgetAiConsent()
+    setInstalledAt(0)
+    readSwitches(() => ['claude', 'codex'])
+    expect(engineOn('claude')).toBe(true)
+    expect(engineOn('codex')).toBe(true)
+  })
 })
 
 describe('weevboss runs on an engine the person connected, never another', () => {

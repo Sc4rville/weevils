@@ -27,7 +27,7 @@ import { CodexBridge } from './codex-bridge.ts'
 import { relayCodexArgs } from './codex-model.ts'
 import { codexRefused, preferredTool, providerReady, providerUnavailable } from './provider.ts'
 import { connectedEngines } from './engines-view.ts'
-import { aiAllowed, allowedEngines } from './ai-consent.ts'
+import { allowedEngines, engineOn, readSwitches } from './ai-consent.ts'
 import { otherEngine } from '../shared/engines.ts'
 import { claudeRefused, refreshClaudeStatus } from './claude-credentials.ts'
 import { notificationText, notificationQuestion } from '../shared/notification-policy.ts'
@@ -774,6 +774,8 @@ export class Weevils {
   private lastSeen = new Map<string, { alive: boolean; status: Session['status'] }>()
 
   constructor() {
+    // Your factory's Intelligence switches decide where new work goes (server/ai-consent.ts engineOn), read live.
+    readSwitches(() => this.factory.intelOff)
     // Preuves de vie de l'arrière-plan d'une session : le processus claude de sa pane, sinon celui que ses hooks ont donné.
     this.store.pidOf = (id) => this.paneFor(id)?.pid ?? this.hooks.get(id)?.pid
     this.store.authorOfThread = (id) => {
@@ -2657,17 +2659,16 @@ export class Weevils {
   async create(input: { projectId: string; repo?: string; tool: Tool; text: string; machineId?: string; from?: string; sourceThreadId?:string; title?: string; cwd?: string }): Promise<{ id: string; machine?: string; why?: string }> {
     const author = normalizeFrom(input.from)
     if (author && input.text) input = { ...input, text: signAs(author, input.text, input.sourceThreadId) }
-    // Never an engine the person did not connect (server/ai-consent.ts): asked for one (« claude » by habit, the CLI's
-    // default), the other one they connected; neither: nothing starts.
-    if (!aiAllowed(input.tool)) {
-      if (!aiAllowed(otherEngine(input.tool))) throw new OutboxError(409, providerUnavailable(input.tool))
+    // Never an engine the person did not connect (server/ai-consent.ts) nor one switched off in Your factory: asked for
+    // one (« claude » by habit, the CLI's default), the other one; neither: nothing starts.
+    if (!engineOn(input.tool)) {
+      if (!engineOn(otherEngine(input.tool))) throw new OutboxError(409, providerUnavailable(input.tool))
       input = { ...input, tool: otherEngine(input.tool) }
     }
     const project = this.snapshot().projects.find((p) => p.id === input.projectId)
     if(project?.kind==='installation')throw new OutboxError(403,tr(M).installationReadOnly)
     const repoGuess = input.repo ?? project?.repos[0]
-    // Your factory: nothing new starts with an intelligence you turned off, nor on a machine you turned off.
-    if (this.factory.intelOff.includes(input.tool)) throw new OutboxError(409, tr(M).intelOff(input.tool === 'codex' ? 'Codex' : 'Claude'))
+    // Your factory: nothing new starts on a machine you turned off.
     if (input.machineId && this.machineOff(input.machineId)) throw new OutboxError(409, tr(M).machineOff(this.snapshot().machines.find((m) => m.id === input.machineId)?.name ?? input.machineId))
     // A machine asked (--on, the app) wins; a page band folder is here; otherwise the least busy machine that can run it.
     const placed = input.cwd || input.machineId ? undefined : await this.placeSession(input.tool, repoGuess, project?.where[repoGuess ?? ''])
@@ -2873,14 +2874,15 @@ export class Weevils {
   private bossRoute(): Tool | null {
     if (this.relay?.bossTool) return this.relay.bossTool(preferredTool())
     const t = this.relay?.executionTool ? this.relay.executionTool(preferredTool()) : preferredTool() === 'codex' || this.relay?.bossOn() ? 'codex' : 'claude'
-    return t && aiAllowed(t) ? t : null
+    return t && engineOn(t) ? t : null
   }
 
   /** What the app shows as weevboss's engine: the one it is actually on now (after a silent switch); absent while no
    *  engine the person connected can answer. */
   private bossEngine(): { bossEngine?: Tool; connectedEngines?: Tool[] } {
     if (!ORCHESTRATOR) return {}
-    const connectedEngines = allowedEngines()
+    // The engines it can be moved to: connected, and not switched off in Your factory.
+    const connectedEngines = allowedEngines().filter(engineOn)
     const working = (['codex', 'claude'] as const).find((t) => this.bossWorking(t))
     const t = working ?? this.bossRoute()
     return { ...(t ? { bossEngine: t } : {}), connectedEngines }
@@ -3489,7 +3491,7 @@ export class Weevils {
     if (!turns || this.turnStarting || this.spareStarting) return
     const now = Date.now()
     const wakeups = this.wakeups
-    const canWake = () => !!wakeups && (wakeups.allowed(speedMode()) || wakeups.intakeAllowed(speedMode())) && aiAllowed('claude') && claudeLogged() && preferredTool() !== 'codex'
+    const canWake = () => !!wakeups && (wakeups.allowed(speedMode()) || wakeups.intakeAllowed(speedMode())) && engineOn('claude') && claudeLogged() && preferredTool() !== 'codex'
       && !this.relay?.episode?.() && this.relay?.providerReady?.('claude') !== false
       && (!this.relay?.executionTool || this.relay.executionTool('claude') === 'claude')
     if (wakeups && proactiveEnabled() && now - this.lastWakeScan >= 5000) {
@@ -3645,7 +3647,7 @@ export class Weevils {
       try { await this.dropSpare(now - this.spare.at >= SPARE_MAX_AGE_MS ? 'replaced after 2 h' : 'its process is gone') } finally { this.spareStarting = false }
     }
     if (now < this.spareBackoff.at) return
-    if (this.bossTool() !== 'claude' || !aiAllowed('claude') || !claudeLogged() || preferredTool() === 'codex' || this.relay?.episode?.() || this.relay?.providerReady?.('claude') === false) return
+    if (this.bossTool() !== 'claude' || !engineOn('claude') || !claudeLogged() || preferredTool() === 'codex' || this.relay?.episode?.() || this.relay?.providerReady?.('claude') === false) return
     const pane = this.claudeBossPane()
     if (pane && (!turns.isTurn(pane.sessionId) || !this.turnOver(pane.sessionId!))) return
     this.spareStarting = true
@@ -3762,7 +3764,7 @@ export class Weevils {
     const open = this.sideTalks.besideThread()
     const s = this.sideSpare
     if (s && (!open || !s.usable || Date.now() - s.at >= SPARE_MAX_AGE_MS)) { s.kill(); this.sideSpare = null }
-    if (!open || this.sideSpare || !BOSS_WARM || !aiAllowed('claude') || !claudeLogged() || this.bossTool() !== 'claude') return
+    if (!open || this.sideSpare || !BOSS_WARM || !engineOn('claude') || !claudeLogged() || this.bossTool() !== 'claude') return
     this.sideSpareStarting = true
     try {
       const id = crypto.randomUUID()
@@ -3781,7 +3783,7 @@ export class Weevils {
   private async runSideTurn(talk: SideTalk, brief: string, id: string, hooks?: ForkHooks) {
     const turns = this.bossTurns
     if (!turns) throw new Error('weevboss runs as one conversation here') // i18n-ignore : never shown
-    if (!aiAllowed('claude') || !claudeLogged()) throw new Error(providerUnavailable('claude'))
+    if (!engineOn('claude') || !claudeLogged()) throw new Error(providerUnavailable('claude'))
     const weight = hooks ? turnWeight(hooks.said) : 'full'
     const f = await turns.fork({ id, claude: bossClaude(), memory: this.memory?.digest() ?? '', brief, weight, ledger: this.ledger?.digest() ?? '', live: this.bossLive(Date.now()) })
     const spare = this.sideSpare

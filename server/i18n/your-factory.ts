@@ -6,6 +6,7 @@ export default defineMessages({
   fr: {
     unknownMachine: 'Machine inconnue.',
     cantSwitch: 'Ceci ne se coupe pas d’ici.',
+    onlyAi: 'C’est ta seule IA allumée : elle reste allumée. Connecte ou rallume l’autre d’abord.',
     noRejoin: 'Cette machine n’est pas joignable par SSH depuis un autre ordinateur : demande à weevboss d’ajouter une machine.',
     server: 'un serveur',
     serverAt: (host: string) => `un serveur chez ${host}`,
@@ -17,6 +18,7 @@ export default defineMessages({
   en: {
     unknownMachine: 'Unknown machine.',
     cantSwitch: 'This one can’t be switched from here.',
+    onlyAi: 'It’s your only AI switched on, so it stays on. Connect or switch on the other one first.',
     noRejoin: 'Other computers can’t reach this one over SSH: ask weevboss to add a machine.',
     server: 'a server',
     serverAt: (host: string) => `a server at ${host}`,

@@ -118,6 +118,21 @@ describe('weevboss on the engine the person connected', () => {
     expect(mux.spawnWv).not.toHaveBeenCalled()
   })
 
+  it('Claude turned off in Your factory: weevboss and new sessions go to ChatGPT quietly, and come back once it is on (2026-12-07)', async () => {
+    w.relay = undefined as never
+    w.setFactory((f) => void (f.intelOff = ['claude']))
+    // The picker offers no engine switched off: with one left, it shows none (src/ui/model-controls.tsx).
+    expect(w.snapshot()).toMatchObject({ bossEngine: 'codex', connectedEngines: ['codex'] })
+    await w.create({ projectId: 'demo', tool: 'claude', text: 'refais le panier', cwd }).catch(() => undefined)
+    const spawned = mux.spawnWv.mock.calls.map((c) => ((c as unknown[])[4] as string[]).join(' '))
+    expect(spawned.some((c) => /^codex(\s|$)/.test(c))).toBe(true)
+    expect(spawned.some((c) => /(^|\s)claude(\s|$)/.test(c))).toBe(false)
+    // Nothing said in weevboss's thread, the person's choice untouched.
+    expect(process.env.WEEVILS_PROVIDER).toBe('')
+    w.setFactory((f) => void (f.intelOff = []))
+    expect(w.snapshot()).toMatchObject({ bossEngine: 'claude', connectedEngines: ['claude', 'codex'] })
+  })
+
   it('a session asked on « claude » by habit starts on the engine the person connected', async () => {
     setInstalledAt(NOW - 10 * MIN)
     allowAi('codex')

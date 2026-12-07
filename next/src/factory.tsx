@@ -237,10 +237,10 @@ export function splitProducts(snap: Snapshot, groups: ProductRow[]): [ProductRow
 // ---------------------------------------------------------------- small parts
 
 /** The switch: a plain rectangle and its square knob, in the band's own ink. */
-export function Switch({ on, label, onChange, small = false }: { on: boolean; label: string; onChange: (on: boolean) => void; small?: boolean }) {
+export function Switch({ on, label, onChange, small = false, locked = false }: { on: boolean; label: string; onChange: (on: boolean) => void; small?: boolean; locked?: boolean }) {
   return (
-    <button type="button" role="switch" aria-checked={on} aria-label={label} className={`nx-switch ${small ? 'small' : ''} ${on ? 'on' : ''}`}
-      onClick={(e) => { e.stopPropagation(); navigator.vibrate?.(6); onChange(!on) }}>
+    <button type="button" role="switch" aria-checked={on} aria-label={label} disabled={locked} className={`nx-switch ${small ? 'small' : ''} ${on ? 'on' : ''}`}
+      onClick={(e) => { e.stopPropagation(); if (locked) return; navigator.vibrate?.(6); onChange(!on) }}>
       <i />
     </button>
   )
@@ -482,6 +482,8 @@ function AddMachine({ step, toBoss }: { step: number; toBoss: () => void }) {
 
 // ---------------------------------------------------------------- intelligence
 
+/** One subscription or key: its logo, its name and plan, its switch. Claude or Codex off takes no new work (weevboss and
+ *  new sessions go to the other one); the only AI switched on keeps its switch on, locked, and says why in two words. */
 function IntelBand({ x, step, onOpen, onPatch }: { x: FactoryIntel; step: number; onOpen?: () => void; onPatch: (p: Partial<FactoryIntel>) => void }) {
   const turn = (on: boolean) => {
     onPatch({ off: !on })
@@ -492,8 +494,9 @@ function IntelBand({ x, step, onOpen, onPatch }: { x: FactoryIntel; step: number
       <button className="nx-fx-main" onClick={onOpen} disabled={!onOpen} aria-label={x.plan ? `${x.name} ${x.plan}` : x.name}>
         <span className="nx-mark nx-fx-logo"><Logo brand={x.brand} /></span>
         <span className="nx-row-title">{x.name}{x.plan && <span className="nx-fx-plan"> {planName(x.plan)}</span>}</span>
+        {x.toggle && x.only && <span className="nx-fx-val">Your only AI</span>}
       </button>
-      {x.toggle && <Switch on={!x.off} label={`${x.name} on`} onChange={turn} />}
+      {x.toggle && <Switch on={!x.off} label={x.only ? `${x.name} on, your only AI` : `${x.name} on`} locked={x.only} onChange={turn} />}
     </Band>
   )
 }

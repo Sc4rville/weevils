@@ -70,7 +70,7 @@ import { Relay, defaultDeps } from './relay.ts'
 import { ClaudeAccounts, accountsOn, defaultRoot, setAccounts } from './claude-accounts.ts'
 import { ProviderHealth } from './provider-health.ts'
 import { codexLogged, preferredTool, providerStatus, setProviderRoute } from './provider.ts'
-import { aiAllowed } from './ai-consent.ts'
+import { aiAllowed, engineOn } from './ai-consent.ts'
 import { EngineError, chooseEngine } from './boss-engine.ts'
 import type { InfraDetail, MachineBrief, MachineFacts, Reach, TokenRate, UsageToday } from '../shared/infra.ts'
 import { facts } from './discover.ts'
@@ -613,7 +613,7 @@ if (foryou) {
 let codexSeen = { at: 0, ok: false }
 const codexReady = () => {
   // Turned off in Your factory: never handed work (server/your-factory.ts). Not connected by the person: never used.
-  if (w.factory.intelOff.includes('codex') || !aiAllowed('codex')) return false
+  if (!engineOn('codex')) return false
   if (Date.now() - codexSeen.at > 30_000) codexSeen = { at: Date.now(), ok: !!which('codex') && codexLogged() }
   return codexSeen.ok
 }
@@ -624,8 +624,9 @@ const claudeAccounts = new ClaudeAccounts({
 })
 setAccounts(claudeAccounts)
 const health = new ProviderHealth(path.join(DATA_DIR, 'provider-health.json'), async () => ({ ...(await quotas()), claude: await claudeAccounts.quota() }), tool => {
-  // An engine the person did not connect (server/ai-consent.ts) is never a way out, whatever sign-in the machine has.
-  if (w.factory.intelOff.includes(tool) || !aiAllowed(tool)) return false
+  // An engine the person did not connect (server/ai-consent.ts), or turned off in Your factory, is never a way out,
+  // whatever sign-in the machine has.
+  if (!engineOn(tool)) return false
   const s = providerStatus(tool)
   return s.installed && s.logged
 })
@@ -2039,6 +2040,11 @@ function factoryDeps(): FactoryDeps {
     quotas: async () => ({ ...(await quotas()), claude: await claudeAccounts.quota() }),
     accounts: () => (accountsOn() ? claudeAccounts.view() : undefined),
     codex: codexReady,
+    ready: (tool) => {
+      if (!aiAllowed(tool)) return false
+      const s = providerStatus(tool)
+      return s.installed && s.logged
+    },
     configFile: CONFIG_FILE,
     writeConfig,
     pin: (repo, pinned) => w.pinRepo(repo, pinned),
@@ -2047,7 +2053,7 @@ function factoryDeps(): FactoryDeps {
     join: () => setup.joinLine(),
     power: machinePower,
     startTalk: (machineId, name, kind, provider, text) =>
-      w.create({ projectId: '', machineId, tool: w.factory.intelOff.includes('codex') ? 'claude' : preferredTool(), text: `${text.trim()}\n\n${talkContext(name, kind, provider)}`, title: name }),
+      w.create({ projectId: '', machineId, tool: preferredTool(), text: `${text.trim()}\n\n${talkContext(name, kind, provider)}`, title: name }),
   }
 }
 

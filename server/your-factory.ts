@@ -4,15 +4,18 @@
 // Nothing here is guessed: a machine's health is its own measurement (server/infra.ts brief), its kind and host come
 // from what it discovered about itself (server/discover.ts facts), what is left of a subscription from the provider's
 // own meter (server/usage.ts). The switches are real: a machine turned off starts nothing new (core.ts create, the
-// automations' queue) and the agents working there are stopped once you confirm; Codex turned off is never handed
-// work; an API key turned off is taken out of weevils' environment (and out of the agents it starts) until it is
-// turned back on, without being deleted. Settings live in state.json (core.ts FactoryState), on the main machine.
+// automations' queue) and the agents working there are stopped once you confirm; Claude or Codex turned off is never
+// handed new work (sessions and weevboss go to the other one, server/ai-consent.ts engineOn; nothing signed out,
+// nothing stopped), and the only one switched on stays on; an API key turned off is taken out of weevils' environment
+// (and out of the agents it starts) until it is turned back on, without being deleted. Settings live in state.json
+// (core.ts FactoryState), on the main machine.
 
 import fs from 'node:fs'
 import type http from 'node:http'
 import { KEYS, ON_DEMAND, ON_DEMAND_VAR, type FactoryIntel, type FactoryMachine, type FactoryOnDemand, type FactoryView, type MachineKind, type OnDemandId } from '../shared/your-factory.ts'
 import type { Level, MachineBrief, MachineFacts, QuotaInfo } from '../shared/infra.ts'
-import type { MachineAway, Session } from '../shared/api.ts'
+import type { MachineAway, Session, Tool } from '../shared/api.ts'
+import { otherEngine } from '../shared/engines.ts'
 import { DRAWERS, type Drawer } from '../shared/drawers.ts'
 import { tr } from './i18n.ts'
 import M from './i18n/your-factory.ts'
@@ -192,6 +195,9 @@ export interface FactoryDeps {
   quotas: () => Promise<{ claude: QuotaInfo; codex: QuotaInfo }>
   accounts: () => { id: string; n: number; label: string; plan?: string; percent: number | null; resetsAt: number | null; logged: boolean }[] | undefined
   codex: () => boolean
+  /** The engine could take work if it were switched on: connected by the person, installed and signed in here
+   *  (absent: Claude yes, Codex as `codex` says). */
+  ready?: (tool: Tool) => boolean
   configFile: string
   /** weevils' environment (process.env), where a key turned on lives. */
   env?: NodeJS.ProcessEnv
@@ -214,6 +220,15 @@ export interface FactoryDeps {
 }
 
 const working = (s: Session) => s.status === 'working' && !s.archived
+
+/** The engines (Claude, Codex) that take new work now: switched on and able to. */
+function engines(d: FactoryDeps, st: FactoryState) {
+  const ready = d.ready ?? ((t: Tool) => t === 'claude' || d.codex())
+  const takes = (t: Tool) => !st.intelOff.includes(t) && ready(t)
+  /** The only AI switched on: its switch stays on, it cannot be turned off (weevils never stays without one). */
+  const only = (t: Tool) => !st.intelOff.includes(t) && !takes(otherEngine(t))
+  return { takes, only }
+}
 
 export async function factoryView(d: FactoryDeps): Promise<FactoryView> {
   const st = d.state()
@@ -244,15 +259,18 @@ export async function factoryView(d: FactoryDeps): Promise<FactoryView> {
   const q = await d.quotas().catch(() => null)
   const intelligence: FactoryIntel[] = []
   const claude = leftOf(q?.claude)
-  intelligence.push({ id: 'claude', kind: 'subscription', brand: 'claude', name: 'Claude', ...(q?.claude.plan ? { plan: q.claude.plan } : {}), left: claude?.left ?? null, resetsAt: claude?.resetsAt ?? null, off: false, toggle: false })
+  const { only } = engines(d, st)
+  const claudeOff = st.intelOff.includes('claude')
+  intelligence.push({ id: 'claude', kind: 'subscription', brand: 'claude', name: 'Claude', ...(q?.claude.plan ? { plan: q.claude.plan } : {}), left: claude?.left ?? null, resetsAt: claude?.resetsAt ?? null, off: claudeOff, toggle: true, ...(only('claude') ? { only: true } : {}) })
+  // Your other Claude accounts follow Claude's switch: off with it, no switch of their own.
   for (const a of d.accounts() ?? []) {
     if (a.n === 1) continue
-    intelligence.push({ id: `account:${a.id}`, kind: 'subscription', brand: 'claude', name: a.label || `Claude ${a.n}`, ...(a.plan ? { plan: a.plan } : {}), left: a.percent == null ? null : Math.max(0, 100 - a.percent), resetsAt: a.resetsAt, off: false, toggle: false })
+    intelligence.push({ id: `account:${a.id}`, kind: 'subscription', brand: 'claude', name: a.label || `Claude ${a.n}`, ...(a.plan ? { plan: a.plan } : {}), left: a.percent == null ? null : Math.max(0, 100 - a.percent), resetsAt: a.resetsAt, off: claudeOff, toggle: false })
   }
   const codexOff = st.intelOff.includes('codex')
   if (d.codex() || codexOff || q?.codex.ok) {
     const c = leftOf(q?.codex)
-    intelligence.push({ id: 'codex', kind: 'subscription', brand: 'openai', name: 'Codex', ...(q?.codex.plan ? { plan: q.codex.plan } : {}), left: c?.left ?? null, resetsAt: c?.resetsAt ?? null, off: codexOff, toggle: true })
+    intelligence.push({ id: 'codex', kind: 'subscription', brand: 'openai', name: 'Codex', ...(q?.codex.plan ? { plan: q.codex.plan } : {}), left: c?.left ?? null, resetsAt: c?.resetsAt ?? null, off: codexOff, toggle: true, ...(only('codex') ? { only: true } : {}) })
   }
   for (const k of KEYS) {
     const id = `key:${k.name}`
@@ -337,11 +355,13 @@ export function factoryRoutes(d: FactoryDeps, json: Json, readBody: ReadBody): [
       })
       json(res, 200, { ok: true })
     }],
-    // A subscription or a key, on / off (Claude carries weevboss itself: it stays on).
+    // A subscription or a key, on / off. Claude or Codex off: no new work goes to it (weevboss and new sessions move to
+    // the other one quietly), nothing is signed out, what runs goes on. The only one switched on stays on.
     ['POST', /^\/api\/factory\/intelligence$/, async (req, res) => {
       const b = await readBody(req)
       const id = String(b.id ?? '')
-      if (!(id === 'codex' || KEYS.some((k) => id === `key:${k.name}`)) || typeof b.off !== 'boolean') return json(res, 400, { error: t().cantSwitch })
+      if (!(id === 'claude' || id === 'codex' || KEYS.some((k) => id === `key:${k.name}`)) || typeof b.off !== 'boolean') return json(res, 400, { error: t().cantSwitch })
+      if (b.off && (id === 'claude' || id === 'codex') && engines(d, d.state()).only(id)) return json(res, 409, { error: t().onlyAi })
       d.change((f) => {
         f.intelOff = f.intelOff.filter((x) => x !== id)
         if (b.off) f.intelOff.push(id)

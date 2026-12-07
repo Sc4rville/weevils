@@ -4,6 +4,13 @@ A short summary of what changed after the first working version.
 
 ## 2026-12-07
 
+### Claude has an on/off switch, like every other AI
+- In your factory › Intelligence, Claude now has the same switch as Codex and the keys. Off, nothing new goes to it:
+  weevboss and new sessions move to your other connected AI, quietly, and come back when you switch it on again.
+  Nothing is signed out, and sessions already at work carry on.
+- The only AI switched on keeps its switch on, locked, with « Your only AI » beside it, so weevils is never left
+  without one.
+
 ### Work lands on next; versions ship when the author says so
 - Every change now lands on a `next` branch first: sessions, automations and contributors alike. The author's own
   weevils follows it within half an hour, so new work is tried there before anyone else gets it.

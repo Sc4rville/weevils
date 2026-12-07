@@ -34,7 +34,7 @@ import os from 'node:os'
 import path from 'node:path'
 import type { ClaudeAccountLine, RelayMode, RelayPlan, RelayView, Session, Tool } from '../shared/api.ts'
 import { otherEngine } from '../shared/engines.ts'
-import { aiAllowed } from './ai-consent.ts'
+import { engineOn } from './ai-consent.ts'
 import type { QuotaInfo } from '../shared/infra.ts'
 import { signAs } from './authors.ts'
 import { DATA_DIR, MACHINE, installedAt } from './config.ts'
@@ -403,12 +403,12 @@ export class Relay {
   }
   /** Codex may take over on this machine at all. */
   can() {
-    return this.s.mode !== 'never' && aiAllowed('codex') && this.deps.codexReady() && (this.deps.health?.canUse('codex') ?? true)
+    return this.s.mode !== 'never' && engineOn('codex') && this.deps.codexReady() && (this.deps.health?.canUse('codex') ?? true)
   }
   /** Preserve preferences; choose a temporary available route only under durable automatic authorization. */
   executionTool(preferred: 'claude' | 'codex'): 'claude' | 'codex' | null {
-    if (!this.deps.health) return aiAllowed(preferred) ? preferred : null
-    const usable = (tool: 'claude' | 'codex') => aiAllowed(tool) && this.deps.health!.canUse(tool) && (tool !== 'claude' || !this.s.episode || this.s.episode.kind === 'near')
+    if (!this.deps.health) return engineOn(preferred) ? preferred : null
+    const usable = (tool: 'claude' | 'codex') => engineOn(tool) && this.deps.health!.canUse(tool) && (tool !== 'claude' || !this.s.episode || this.s.episode.kind === 'near')
     const wanted = preferred === 'claude' && this.s.episode && this.s.mode === 'auto' ? 'codex' : preferred
     if (usable(wanted)) return wanted
     const other = wanted === 'claude' ? 'codex' : 'claude'
@@ -422,7 +422,7 @@ export class Relay {
    */
   bossTool(preferred: Tool): Tool | null {
     const usable = (tool: Tool) => {
-      if (!aiAllowed(tool)) return false
+      if (!engineOn(tool)) return false
       if (this.deps.health ? !this.deps.health.canUse(tool) : tool === 'codex' && !this.deps.codexReady()) return false
       return tool !== 'claude' || !this.s.episode || this.s.episode.kind === 'near'
     }
@@ -431,7 +431,7 @@ export class Relay {
     if (usable(preferred)) return preferred
     return usable(other) ? other : null
   }
-  providerReady(tool: 'claude' | 'codex') { return aiAllowed(tool) && (this.deps.health?.canUse(tool) ?? true) }
+  providerReady(tool: 'claude' | 'codex') { return engineOn(tool) && (this.deps.health?.canUse(tool) ?? true) }
   retryAt() { return this.deps.health?.retryAt(this.now()) ?? this.now() + 60_000 }
   deliveryTarget(id: string) {
     let target = id

@@ -320,19 +320,23 @@ body { overflow: hidden; }
 .nx-boss .nx-thread > :not(.nx-me):not(:has(.msg.band.tone)) { margin-right: var(--pad); }
 
 /* Your words, the agents' words (2026-12-07, redone the same night: right-aligned lines read badly). The pattern every
-   good chat app shares (ChatGPT, Claude, Gemini, Le Chat, Grok, T3 Chat): what you wrote is a compact soft bubble on the
+   good chat app shares (ChatGPT, Claude, Gemini, Le Chat, Grok, T3 Chat): what you wrote is a compact bubble on the
    right, as wide as its words up to about four fifths of the column, its lines read normally from the left, no box
    around it but its own tint; weevboss's and the agents' replies are plain text across the column, no bubble. Here
-   the bubble keeps weevils' own tint (the thread's colour a step lighter) and theme dress, its right edge on the
-   replies' right edge. In weevboss's thread, a session's (weevboss's brief to an agent keeps its author band on the
-   left), a side talk and For you's conversation, on every width. The one sent and not yet read back (.nx-me) has the
-   same shape, so nothing moves when it lands. A theme can square the corners (--bubble-r). */
-:root { --bubble-r: 18px; }
+   the bubble keeps weevils' own tint (the thread's colour a step lighter) and theme dress. In weevboss's thread, a
+   session's (weevboss's brief to an agent keeps its author band on the left), a side talk and For you's conversation,
+   on every width. The one sent and not yet read back (.nx-me) has the same shape, so nothing moves when it lands.
+   Refined at the owner's word (« comme si les messages sortaient du fond, mais juste sur le côté droit »): square
+   corners, a clean edge on the left, and the right side has no edge at all, its tint fading into whatever lies behind
+   over --fade; the words stop before the fade. The tint and the theme's dress (--mine-shadow, --mine-outline in
+   dress.css) are painted on a layer under the words (::before) and only that layer fades, so the words, a reaction
+   astride the edge and a quote in the gutter stay whole. */
+/* Corners: square (the owner's word above); the bubble of someone else's words (below) shares them. */
+:root { --fade: 36px; --bubble-r: 0; }
 :is(.nx-thread, .nx-stage .session-thread) .msg.band.tone:not(.orch) {
-  width: fit-content; max-width: min(80%, 34rem); margin-left: auto; margin-right: calc(2 * var(--pad));
-  border-radius: var(--bubble-r);
+  width: fit-content; max-width: min(80%, 34rem); margin-left: auto; margin-right: var(--pad);
 }
-:is(.nx-thread, .nx-stage .session-thread) .msg.band.tone:not(.orch) > .in { padding: 10px 16px; }
+:is(.nx-thread, .nx-stage .session-thread) .msg.band.tone:not(.orch) > .in { padding: 10px calc(var(--fade) + 6px) 10px 16px; }
 /* The bubble says who wrote it: no « you » over it (its « copied » word still shows after a long press). */
 :is(.nx-thread, .nx-stage .session-thread) .msg.band.tone:not(.orch):not(.copied) > .in > .who { display: none; }
 /* Someone else's words (a connected agent, a connector, another session writing in; bits.tsx peerOf): the same bubble as
@@ -345,11 +349,24 @@ body { overflow: hidden; }
 }
 :is(.nx-thread, .nx-stage .session-page .session-thread) .msg.band.orch.peer > .in { padding: 10px 16px; }
 :is(.nx-thread, .nx-stage .session-page .session-thread) .msg.band.orch.peer .who { opacity: 1; }
-.nx-me { max-width: min(80%, 34rem); padding: 10px 16px; margin-right: calc(2 * var(--pad)); border-radius: var(--bubble-r); }
+.nx-me { max-width: min(80%, 34rem); padding: 10px calc(var(--fade) + 6px) 10px 16px; margin-right: var(--pad); }
 .fy-side-m.me {
-  width: fit-content; max-width: 80%; margin-left: auto; padding: 8px 14px; border-radius: var(--bubble-r);
-  background: color-mix(in oklab, currentColor 10%, transparent);
+  width: fit-content; max-width: 80%; margin-left: auto; padding: 8px calc(var(--fade) + 4px) 8px 14px;
+  --mine-bg: color-mix(in oklab, currentColor 10%, transparent);
 }
+/* The element itself paints nothing (high enough to win over the themes' dress on it); its layer paints the bubble. */
+:root :is(:is(.nx-thread, .nx-stage .session-thread) .msg.band.tone:not(.orch), .nx-me, .fy-side-m.me, .nx-talk-turn.you) {
+  position: relative; isolation: isolate; border-radius: 0; background: transparent; box-shadow: none; outline: none;
+}
+:root :is(:is(.nx-thread, .nx-stage .session-thread) .msg.band.tone:not(.orch), .nx-me, .fy-side-m.me, .nx-talk-turn.you)::before {
+  content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: var(--mine-bg, oklch(from var(--c, var(--agent)) calc(l + var(--dl)) calc(c * 1.06) h));
+  box-shadow: var(--mine-shadow, none); outline: var(--mine-outline, none); outline-offset: -4px;
+  --fade-to: linear-gradient(to right, #000 calc(100% - var(--fade)), rgb(0 0 0 / 0.55) calc(100% - var(--fade) * 0.55), rgb(0 0 0 / 0.18) calc(100% - var(--fade) * 0.22), transparent);
+  -webkit-mask-image: var(--fade-to); mask-image: var(--fade-to);
+}
+/* A reaction sits where the tint is still whole, astride the bottom edge. */
+:is(.nx-thread, .nx-stage .session-thread) .msg.band.tone:not(.orch) :is(.reactions, .reaction) { right: calc(var(--fade) - 6px); }
 
 /* A reply's quote in the empty room left of the column (chat.tsx useGutter, wide screens): beside the reply, level with
    its author's name, its line on the side facing it, up to three lines; the column keeps its height. Its message's
@@ -1018,8 +1035,8 @@ a.nx-fx-main { text-decoration: none; }
 .nx-talk-turn { font-size: 1rem; line-height: 1.42; overflow-wrap: anywhere; }
 .nx-talk-turn .who { display: block; font-size: 13px; font-weight: 700; margin-bottom: 1px; }
 .nx-talk-turn p { margin: 0; white-space: pre-wrap; }
-/* Yours: the same soft bubble as in every thread (see « Your words, the agents' words » above). */
-.nx-talk-turn.you { align-self: flex-end; max-width: min(80%, 34rem); padding: 8px 14px; margin-inline: 0; border-radius: var(--bubble-r); background: oklch(from var(--c) calc(l + var(--dl) * 0.8) calc(c * 1.06) h); }
+/* Yours: the same bubble as in every thread, fading on its right (see « Your words, the agents' words » above). */
+.nx-talk-turn.you { align-self: flex-end; max-width: min(80%, 34rem); padding: 8px calc(var(--fade) + 4px) 8px 14px; margin-inline: 0; --mine-bg: oklch(from var(--c) calc(l + var(--dl) * 0.8) calc(c * 1.06) h); }
 .nx-talk-turn.forwarded p, .nx-talk-turn.failed p, .nx-talk-turn .nx-talk-stopped { font-style: italic; opacity: .85; }
 .nx-talk-hand { margin: 2px 0 0; font-size: .9rem; opacity: .9; }
 .nx-talk-hand .living { display: inline; background-color: transparent; border: 0; padding: 0; font: inherit; font-weight: 800; cursor: pointer; }

@@ -207,6 +207,7 @@ export const api = {
   talkOpen: (id: string) => call<import('../shared/talks').Talk>('POST', `/api/talks/${enc(id)}/open${inLang()}`, {}),
   talkSay: (id: string, say: import('../shared/talks').TalkSay) => call<import('../shared/talks').Talk>('POST', `/api/talks/${enc(id)}/say${inLang()}`, say),
   talkSettle: (id: string) => call<import('../shared/talks').Talk>('POST', `/api/talks/${enc(id)}/settle${inLang()}`, {}),
+  talkAct: (id: string, act: import('../shared/talks').TalkAct) => call<import('../shared/talks').Talk>('POST', `/api/talks/${enc(id)}/act${inLang()}`, act),
   talkLater: (id: string) => call<{ ok: true }>('POST', `/api/talks/${enc(id)}/later${inLang()}`, {}),
   foryouReply: (id: string, text: string) => send<{ ok: true }>(`/api/foryou/${enc(id)}/reply${inLang()}`, { text }),
   foryouMore: (id: string) => call<{ text: string }>('POST', `/api/foryou/${enc(id)}/more${inLang()}`, {}),

@@ -9,7 +9,8 @@ import type { Session, Snapshot } from '../shared/api.ts'
 import { TALK_FADE_MS, TALK_GAP_MS } from '../shared/talks.ts'
 import { ForYou, arrange } from './foryou.ts'
 import { setLang } from './i18n.ts'
-import { Talks, groundedIn, parseExtract, talksRoutes } from './talks.ts'
+import { SETTLE_SCHEMA, Talks, groundedIn, parseExtract, parseReply, spokenLine, talksRoutes } from './talks.ts'
+import { docsDigest, talkContext } from './talks-context.ts'
 import { purposeWinning, gatherFacts, docsExcerpt } from './talks-facts.ts'
 import {
   admit, agreements, allowedSetting, briefings, candidates, firstTalks, ideas, milestoneOf, milestones, nextMoves, patterns, refusal, similarGroups, worth,
@@ -218,7 +219,7 @@ describe('Talks', () => {
     const projects = [{ id: 'shop-app', lastActivityAt: T0 }]
     const f = t.post({ headline: 'Two ways to open the shop', kind: 'fork', project: 'shop-app', options: ['Subscriptions', 'One-off orders'], facts: ['12 people asked for monthly boxes'] }, 'weevboss', projects)
     expect(f).toMatchObject({ kind: 'fork', role: 'product', options: [{ id: 'o1', label: 'Subscriptions' }, { id: 'o2', label: 'One-off orders' }] })
-    expect(f.lines.map((l) => l.text).at(-1)).toBe('What do you think?')
+    expect(f.lines.map((l) => l.text)).toEqual(['Two ways to open the shop']) // no generic « What do you think? »
     expect(() => t.post({ headline: 'Another one', kind: 'pushback' }, 'weevboss', projects)).toThrow(/less than a day/)
     // Grounded in facts, an agent's topic comes at once; the cap of three still holds.
     t.post({ headline: 'Every fix is untested on a real Mac', kind: 'pushback', facts: ['Mac CI is frozen'] }, 'weevboss', projects)
@@ -276,7 +277,7 @@ describe('Talks', () => {
   it('settle keeps only what the person said; a first talk writes their answer to its purpose section', async () => {
     const { w, o } = writer()
     const extract = JSON.stringify({ summary: 'You want shops that open in a day.', decisions: [{ text: 'Shops open in one day', why: '' }, { text: 'Hire a sales team in Berlin', why: '' }], asks: ['Write the onboarding checklist'], purpose: [{ section: 'winning', text: '100 shops open in under a day' }] })
-    const t = make({ writer: o, model: async (_p, schema) => (schema ? extract : 'Nice. What else?'), facts: async () => facts({ noGoals: true, projects: [project()] }) })
+    const t = make({ writer: o, model: async (_p, schema) => (schema === SETTLE_SCHEMA ? extract : 'Nice. What else?'), facts: async () => facts({ noGoals: true, projects: [project()] }) })
     const made = await t.scout()
     const winning = made.find((x) => x.key === 'first:winning')!
     await t.say(winning.id, { text: 'In 90 days, 100 shops open in under a day, and shops open in one day without help.' })
@@ -330,7 +331,7 @@ describe('Talks', () => {
     let release: (s: string) => void = () => undefined
     const slow = new Promise<string>((r) => { release = r })
     const extract = JSON.stringify({ summary: 'ok', decisions: [{ text: 'Ship the gift page first', why: '' }], asks: [], purpose: [] })
-    const t2 = make({ file: path.join(dir, 'r.json'), writer: o, model: async (_p, schema) => (schema ? slow.then(() => extract) : 'Fine.') })
+    const t2 = make({ file: path.join(dir, 'r.json'), writer: o, model: async (_p, schema) => (schema === SETTLE_SCHEMA ? slow.then(() => extract) : 'Fine.') })
     const f = t2.post({ headline: 'Gift page or loyalty first?', kind: 'fork' })
     await t2.say(f.id, { text: 'Ship the gift page first.' })
     const a = t2.settle(f.id)
@@ -353,7 +354,7 @@ describe('Talks', () => {
     await t.settle(never.id)
     expect(w.purposes).toEqual([])
     const { w: w2, o: o2 } = writer()
-    const t2 = make({ file: path.join(dir, 'n.json'), writer: o2, model: async (_p, schema) => (schema ? JSON.stringify({ summary: '', decisions: [], asks: [], purpose: [] }) : 'Ok.'), facts: async () => facts({ noGoals: true }) })
+    const t2 = make({ file: path.join(dir, 'n.json'), writer: o2, model: async (_p, schema) => (schema === SETTLE_SCHEMA ? JSON.stringify({ summary: '', decisions: [], asks: [], purpose: [] }) : 'Ok.'), facts: async () => facts({ noGoals: true }) })
     const b = (await t2.scout()).find((x) => x.key === 'first:building')!
     await t2.say(b.id, { text: 'Hmm, let me think about it for a while first' })
     await t2.settle(b.id)
@@ -407,12 +408,14 @@ describe('routes', () => {
     expect(got.status).toBe(403)
     await call(routes, 'POST', `/api/talks/${f.id}/settle`)
     expect(got.status).toBe(403)
+    await call(routes, 'POST', `/api/talks/${f.id}/act`)
+    expect(got.status).toBe(403)
     await call(routes, 'POST', `/api/talks/${f.id}/open`)
     expect(got.status).toBe(200)
     speaks = true
     await call(routes, 'POST', `/api/talks/${f.id}/say`)
     expect(got.status).toBe(200)
-    expect(got.body.lines.at(-1).text).toBe('ok?')
+    expect(got.body.lines.at(-1).text).toBe('Ok?')
     await call(routes, 'GET', '/api/talks/nope')
     expect(got.status).toBe(404)
     // The command's door: this machine only (a request without the local token is refused).
@@ -502,5 +505,110 @@ describe('outcomes through the documentation protocol', () => {
     expect(await o.thread('shop-app', { title: 'Checklist', next: 'n', requests: ['r50'] })).toEqual({ ref: 'T-2' })
     expect(await o.thread(undefined, { title: 'Checklist', next: 'n' })).toBeNull()
     expect(calls).toEqual([['decide', 'shop-app', 'Gift page first'], ['purpose', 'shop-app', 'winning'], ['thread', 'shop-app', 'Checklist']])
+  })
+})
+
+describe('the room behaves like a partner, not an interviewer', () => {
+  beforeEach(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'talks-'))
+    now = T0
+  })
+
+  it('a line is said without a greeting or a name, in three sentences at most, with one question at most', () => {
+    expect(spokenLine('Hey Sam, the bench is frozen. Want me to check?')).toBe('The bench is frozen. Want me to check?')
+    expect(spokenLine('Hi! Salut Sam — on y va.')).toBe('On y va.')
+    expect(spokenLine('One. Two? Three? Four. Five.')).toBe('One. Two? Four.')
+    expect(spokenLine('**Fine**, "done".')).toBe('Fine, "done".')
+  })
+
+  it('reads a structured answer, or plain words as the line', () => {
+    expect(parseReply('{"line":"Run it.","action":"Run the Mac CI on main now","go":false,"exit":"none","session":""}')).toMatchObject({ line: 'Run it.', action: 'Run the Mac CI on main now', go: false, exit: 'none' })
+    expect(parseReply('Just words?')).toEqual({ line: 'Just words?', action: '', go: false, exit: 'none', session: '' })
+    expect(parseReply('{"line":"x","action":"","go":"yes","exit":"weird","session":""}')).toMatchObject({ go: false, exit: 'none' })
+  })
+
+  it('proposes an action, and a yes sends it to weevboss: a request, the talk settled, the room filled', async () => {
+    const sent: { said: string; brief: string }[] = []
+    const prompts: string[] = []
+    let answer = { line: 'Hey Sam, billing is fixed, so the bench can run again. Shall I start it?', action: 'Run the Mac CI on main now', go: false, exit: 'none', session: '' }
+    const t = make({
+      model: async (p) => (prompts.push(p), JSON.stringify(answer)),
+      context: () => ({ text: '## What weevboss knows on this\n- (fact) The GitHub billing was fixed on 6 December', sessions: [] }),
+      act: async (said, brief) => void sent.push({ said, brief }),
+    })
+    const f = t.post({ headline: 'Every Mac fix is untested on a real Mac', kind: 'pushback', facts: ['Mac CI is frozen by billing'] })
+    const v1 = await t.say(f.id, { text: 'no we fixed the billing with gh' })
+    expect(v1.lines.at(-1)!.text).toBe('Billing is fixed, so the bench can run again. Shall I start it?')
+    expect(v1.exits).toEqual({ action: 'Run the Mac CI on main now' })
+    expect(prompts[0]).toContain('The GitHub billing was fixed on 6 December')
+    expect(prompts[0]).not.toMatch(/end with one question/i)
+    answer = { line: 'On it.', action: 'Run the Mac CI on main now', go: true, exit: 'none', session: '' }
+    const v2 = await t.say(f.id, { text: 'yup lets work' })
+    expect(sent).toHaveLength(1)
+    expect(sent[0].said).toBe('Run the Mac CI on main now')
+    expect(sent[0].brief).toContain('yup lets work')
+    expect(v2.state).toBe('settled')
+    expect(v2.outcome).toMatchObject({ sent: 'Run the Mac CI on main now', asks: [{ text: 'Run the Mac CI on main now' }] })
+    expect(v2.exits).toBeUndefined()
+    await expect(t.say(f.id, { text: 'more' })).rejects.toThrow(/already settled/)
+  })
+
+  it('an agent’s option is an action; the talk can go to a session or to weevboss', async () => {
+    const sent: string[] = []
+    const t = make({
+      act: async (said) => void sent.push(said),
+      model: async () => JSON.stringify({ line: 'The session on the Mac work is already on it.', action: '', go: false, exit: 'session', session: 'abc123' }),
+      context: () => ({ text: '- abc123def: Mac install — working', sessions: [{ id: 'abc123def', name: 'Mac install' }] }),
+    })
+    const p = t.post({ headline: '175 open requests', kind: 'pushback', options: ['Review the stale ones together', 'Archive everything old'], facts: ['175 open'] })
+    const v = await t.say(p.id, { text: '', option: 'o2' })
+    expect(sent).toEqual(['Archive everything old'])
+    expect(v.outcome?.sent).toBe('Archive everything old')
+    now += TALK_FADE_MS + 1
+    const q = t.post({ headline: 'Mac install keeps failing', kind: 'plain', facts: ['f'] })
+    const w = await t.say(q.id, { text: 'where are we on this' })
+    expect(w.exits).toEqual({ session: { id: 'abc123def', name: 'Mac install' } })
+    const b = await t.act(q.id, { to: 'boss' })
+    expect(sent.at(-1)).toMatch(/continue the talk/i)
+    expect(b.outcome).toMatchObject({ boss: true, written: ['weevboss'] })
+  })
+
+  it('never invents a session, and offers weevboss when the talk goes round without an action', async () => {
+    const t = make({ model: async () => JSON.stringify({ line: 'Hmm.', action: '', go: false, exit: 'session', session: 'zzz999' }), context: () => ({ text: '', sessions: [] }) })
+    const f = t.post({ headline: 'Something vague', kind: 'fork' })
+    await t.say(f.id, { text: 'one' })
+    await t.say(f.id, { text: 'two' })
+    expect((await t.say(f.id, { text: 'three' })).exits).toEqual({ boss: true })
+  })
+
+  it('the context is short, from live state, cached a few minutes', async () => {
+    let built = 0
+    const t = make({ model: async () => '{"line":"Ok.","action":"","go":false,"exit":"none","session":""}', context: () => (built++, { text: 'ctx', sessions: [] }) })
+    const f = t.post({ headline: 'A fork', kind: 'fork' })
+    await t.say(f.id, { text: 'a' })
+    await t.say(f.id, { text: 'b' })
+    expect(built).toBe(1)
+    now += 6 * 60_000
+    await t.say(f.id, { text: 'c' })
+    expect(built).toBe(2)
+    const c = talkContext({
+      topic: 'mac ci billing', now: T0, docs: '### Status\nMac CI back on',
+      search: () => ({ knowledge: [{ kind: 'fact', text: 'Billing fixed' }], asks: [{ id: 'r1', status: 'open', text: 'Test on a real Mac', progressAt: T0 - 3_600_000 }], log: [{ role: 'user', text: 'we fixed billing', at: T0 - 60_000 }] }),
+      recent: [{ role: 'weevboss', text: 'x'.repeat(900), at: T0 }],
+      sessions: [{ id: 's1', name: 'Mac install', state: 'working', lastAt: T0 - 120_000 }],
+    })
+    expect(c.text).toContain('Billing fixed')
+    expect(c.text).toContain('r1 [open, moved 1 h ago] Test on a real Mac')
+    expect(c.text).toContain('s1: Mac install — working')
+    expect(c.text.length).toBeLessThan(5300)
+    expect(c.sessions).toEqual([{ id: 's1', name: 'Mac install' }])
+    const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'docs-'))
+    fs.mkdirSync(path.join(repo, 'docs', 'project'), { recursive: true })
+    fs.writeFileSync(path.join(repo, 'docs', 'project', 'STATUS.md'), '# Status\nShipping.')
+    fs.writeFileSync(path.join(repo, 'docs', 'project', 'DECISIONS.md'), 'old '.repeat(400) + 'D-9 newest')
+    const d = docsDigest(repo)
+    expect(d).toContain('Shipping.')
+    expect(d).toContain('D-9 newest')
+    expect(d.length).toBeLessThan(1900)
   })
 })

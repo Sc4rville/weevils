@@ -2,7 +2,7 @@
 // person just said (shown at once, before the team answers), and where they were in the room (kept per talk on the
 // device, so coming back picks up mid-sentence). The room itself is src/ui/talk-room.tsx.
 import { useSyncExternalStore } from 'react'
-import type { Talk, TalkLine, TalkRole, TalkSay } from '../../shared/talks.ts'
+import type { Talk, TalkAct, TalkLine, TalkRole, TalkSay } from '../../shared/talks.ts'
 import { api } from '../api'
 import { tr } from '../i18n'
 import M from '../i18n/talks'
@@ -17,9 +17,13 @@ export interface TalkView {
   error: string
   /** Text given back after a failed send, so nothing said is lost. */
   draft: string
+  /** An action (or the talk) is on its way to weevboss: the room is filling with colour. */
+  acting: '' | 'action' | 'boss'
+  /** The action on its way (shown in the colour while the server takes it). */
+  actText: string
 }
 
-const EMPTY: TalkView = { talk: null, thinking: false, wrapping: false, error: '', draft: '' }
+const EMPTY: TalkView = { talk: null, thinking: false, wrapping: false, error: '', draft: '', acting: '', actText: '' }
 
 let openId: string | null = null
 const views = new Map<string, TalkView>()
@@ -90,6 +94,22 @@ export async function sayInTalk(id: string, say: TalkSay) {
   } catch {
     const now = view(id).talk
     patch(id, { talk: now ? { ...now, lines: now.lines.filter((l) => l.id !== mine.id) } : now, thinking: false, error: tr(M).notReached, draft: text })
+  }
+}
+
+/** A fast exit: the action (or the whole talk) goes to weevboss, a request in the ledger. The room fills with colour at
+ *  once; if it did not get through, the colour leaves and a calm word says so. */
+export async function actInTalk(id: string, act: TalkAct, fallback?: TalkSay) {
+  const cur = view(id)
+  if (!cur.talk || cur.thinking || cur.wrapping || cur.acting) return
+  patch(id, { acting: act.to, actText: act.text ?? '', error: '' })
+  try {
+    const talk = await api.talkAct(id, act)
+    patch(id, { talk, acting: '', actText: '' })
+  } catch {
+    // A server from before fast exits (not restarted yet): an option is then said, as it was.
+    if (fallback) { patch(id, { acting: '', actText: '' }); return sayInTalk(id, fallback) }
+    patch(id, { acting: '', actText: '', error: tr(M).notReached })
   }
 }
 

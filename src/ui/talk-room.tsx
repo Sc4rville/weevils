@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion, useReducedMotion, type PanInfo } from 'motion/react'
-import type { Talk, TalkLine, TalkOption } from '../../shared/talks.ts'
+import { ACTION_KINDS, type Talk, type TalkAct, type TalkLine, type TalkOption, type TalkSay } from '../../shared/talks.ts'
 import { api } from '../api'
 import { getLang, useT } from '../i18n'
 import M from '../i18n/talks'
@@ -16,7 +16,8 @@ import { spring } from './bits'
 import { ITEM_SAYS, stopVoice, voiceUrl } from './foryou-voice'
 import { Icon } from './icons'
 import { TalkDrawing, roleName, roleStyle } from './talk-card'
-import { closeTalk, forgetOpenTalk, laterTalk, loadPlace, pickUp, revealed, runsOf, savePlace, sayInTalk, settleTalk, talkAudio, useOpenTalk, useTalk, wordsOf } from './talk-store'
+import { focusBoss } from './follow'
+import { actInTalk, closeTalk, forgetOpenTalk, laterTalk, loadPlace, pickUp, revealed, runsOf, savePlace, sayInTalk, settleTalk, talkAudio, useOpenTalk, useTalk, wordsOf } from './talk-store'
 import './living-link'
 import './talks.css'
 
@@ -223,7 +224,8 @@ function useMic(onText: (text: string) => void, onFail: (why: 'off' | 'empty') =
 
 function TalkRoom({ id, anchor }: { id: string; anchor: RefObject<HTMLElement | null> }) {
   const t = useT(M)
-  const { snap } = useApp()
+  const app = useApp()
+  const { snap } = app
   const calm = useReducedMotion()
   const v = useTalk(id)
   const talk = v.talk
@@ -261,7 +263,22 @@ function TalkRoom({ id, anchor }: { id: string; anchor: RefObject<HTMLElement | 
   const spoke = lines.some((l) => l.who === 'you')
   const allOut = reveal.started && reveal.index >= lines.length
   const options = talk && !settled && !spoke && allOut ? talk.options ?? [] : []
-  const say = (o: TalkOption) => { setNote(''); void sayInTalk(id, { text: o.label, via: 'text', option: o.id }) }
+  const act = (a: TalkAct, fallback?: TalkSay) => { setNote(''); reveal.finish(); talkAudio()?.pause(); void actInTalk(id, a, fallback) }
+  // On a topic an agent brought, an option is an action: it goes to weevboss at once.
+  const say = (o: TalkOption) => {
+    if (talk && !o.setting && ACTION_KINDS.includes(talk.kind)) return act({ to: 'action', text: o.label }, { text: o.label, via: 'text', option: o.id })
+    setNote('')
+    void sayInTalk(id, { text: o.label, via: 'text', option: o.id })
+  }
+  const exits = talk && !settled && allOut && !v.thinking && !v.acting ? talk.exits : undefined
+  const toSession = (sid: string) => { closeTalk(); app.push({ kind: 'session', id: sid }) }
+  const toBoss = () => { closeTalk(); focusBoss() }
+  // The colour wash: an action (or the talk) sent to weevboss. It plays when it happens here; a talk already sent shows
+  // the colour still.
+  const wasOpen = useRef(talk?.state !== 'settled')
+  const washBoss = v.acting === 'boss' || !!talk?.outcome?.boss
+  const washText = v.acting === 'action' ? v.actText : talk?.outcome?.sent ?? ''
+  const washing = !!v.acting || (settled && (!!talk?.outcome?.sent || !!talk?.outcome?.boss))
   const send = () => {
     const words = text.trim()
     if (!words) return
@@ -332,6 +349,13 @@ function TalkRoom({ id, anchor }: { id: string; anchor: RefObject<HTMLElement | 
               ))}
             </ul>
           )}
+          {exits && (
+            <ul className="tk-room-options tk-exits">
+              {exits.action && <li><button type="button" className="tk-option living lk-do" onClick={() => act({ to: 'action', text: exits.action })}>{exits.action}</button></li>}
+              {exits.session && <li><button type="button" className="tk-exit living lk-open" onClick={() => toSession(exits.session!.id)}>{t.continueIn(exits.session.name)}</button></li>}
+              {exits.boss && <li><button type="button" className="tk-exit living lk-open" onClick={() => act({ to: 'boss' })}>{t.takeToBoss}</button></li>}
+            </ul>
+          )}
           {v.thinking && (
             <section className="tk-run tk-team tk-thinking" aria-live="polite">
               {runs.at(-1)?.who !== 'team' && <p className="tk-who">{roleName(t, role)}</p>}
@@ -369,6 +393,15 @@ function TalkRoom({ id, anchor }: { id: string; anchor: RefObject<HTMLElement | 
             </div>
           )}
           {mic.rec !== 'off' && <p className="tk-hear" role="status">{mic.rec === 'on' ? t.listening : t.writingDown}</p>}
+        </div>
+      )}
+      {washing && (
+        <div className={`tk-wash living lk-do${wasOpen.current && !calm ? ' tk-wash-play' : ''}`} role="status" aria-live="polite">
+          <div className="tk-wash-words">
+            <p className="tk-wash-kicker">{washBoss ? t.washBoss : t.washSent}</p>
+            <p className="tk-wash-line">{washBoss ? headline : washText}</p>
+            {!v.acting && <p><button type="button" className="tk-wash-go" onClick={washBoss ? toBoss : closeTalk}>{washBoss ? t.openBoss : t.backToFy}</button></p>}
+          </div>
         </div>
       )}
     </motion.div>

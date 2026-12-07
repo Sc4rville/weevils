@@ -112,19 +112,40 @@ export interface TalkOutcome {
   purpose: { section: 'summary' | 'forWhom' | 'winning' | 'never' | 'principles'; text: string }[]
   /** agree: the option chosen and the setting it set. */
   choice?: { option: string; label: string; setting?: { key: string; value: string } }
+  /** The action the person sent to weevboss from the talk (it is a request in the ledger now). */
+  sent?: string
+  /** The talk itself was taken to weevboss (it goes on in its thread). */
+  boss?: boolean
   /** Where it was written, in plain words ("weevils · decision log", "your requests"); empty when nothing needed it. */
   written: string[]
+}
+
+/** The ways out the team offers after its last line (fast exits): an action to hand to weevboss (the default move), the
+ *  session where this is already being worked on, or weevboss's own thread. */
+export interface TalkExits {
+  /** A concrete action, written as the person would ask it (« Run the Mac CI on main now »). A tap sends it to weevboss,
+   *  as a request in the ledger. */
+  action?: string
+  /** A session on this topic: a tap opens it (the conversation goes on there). */
+  session?: { id: string; name: string }
+  /** Take it to weevboss: the talk goes on in weevboss's thread. */
+  boss?: boolean
 }
 
 /** GET /api/talks/<id>: the room's whole content. */
 export interface Talk extends TalkCard {
   lines: TalkLine[]
+  /** What the room offers now, under the team's last line. */
+  exits?: TalkExits
   /** The team is writing its next line (the room shows it is thinking). */
   thinking?: boolean
   outcome?: TalkOutcome
   /** The voice each role speaks with (GET /api/speak/stream?voice=…), absent when this server has no speech. */
   voices?: Partial<Record<TalkRole, string>>
 }
+
+/** Kinds whose options are actions: a tap sends the option to weevboss at once (a request), the talk ends there. */
+export const ACTION_KINDS: readonly TalkKind[] = ['pushback', 'plain', 'next', 'briefing', 'milestone']
 
 /** The calm rules (docs/talks.md « Calm by design »), shared so the app and the server say the same thing. */
 export const TALKS_OPEN_MAX = 3
@@ -137,3 +158,6 @@ export const ACTIVE_MS = 2 * 86_400_000
 
 /** POST /api/talks/<id>/say { text, via } → the talk with the person's line and the team's answer. */
 export interface TalkSay { text: string; via?: 'voice' | 'text'; option?: string }
+
+/** POST /api/talks/<id>/act → the talk, settled: the action (or the talk itself, to: 'boss') sent to weevboss. */
+export interface TalkAct { to: 'action' | 'boss'; text?: string }

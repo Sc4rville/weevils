@@ -47,13 +47,45 @@ is weevboss.
 ## The room
 
 `GET /api/talks/<id>` (the room's content: lines, options, outcome, a voice per role), `POST …/open`,
-`POST …/say { text, via, option? }` (the person's line; the team answers), `POST …/settle` (wrap up),
+`POST …/say { text, via, option? }` (the person's line; the team answers), `POST …/act` (a fast exit, below), `POST …/settle` (wrap up),
 `POST …/later` (set aside, never comes back). A word or a wrap-up speaks for the person: only a signed-in browser
 (`server/boss-door.ts speaksForUser`); opening and setting aside are open to any signed-in device. Talks reach the
 app as live For you items (`kind: 'talk'`, `talk: TalkCard`), leading the stream.
 
 Tapping an option of a fork, an agreement, an idea, a pattern or a worth check settles the talk at once with that
-choice.
+choice. An option of a pushback, a « we need to talk », a next step, a briefing or a milestone (`ACTION_KINDS`) is an
+action: it goes to weevboss at once (below).
+
+### How the team talks (2026-12-07)
+
+A partner who gets things done, not an interviewer: one to three short spoken sentences, no greeting and never the
+person's name, at most one question and only when it cannot act without the answer, never asking again. Its default
+move is to propose one concrete action. The model answers in a schema (`REPLY_SCHEMA`: `line`, `action`, `go`,
+`exit`, `session`), and `spokenLine()` holds the line to it whatever the model writes (greetings cut, three sentences,
+one question). An agent's talk opens with its headline and dek only (no generic « What do you think? »).
+
+### In context
+
+Each answer reads a small digest built from live state (`server/talks-context.ts`, about a thousand tokens, rebuilt
+every five minutes per talk, never a transcript): the project's docs (status, open threads, the latest decisions,
+purpose), what weevboss's memory, requests and thread say on the topic (the ledger's search), the latest lines of its
+thread, and the sessions of that project with their state. When it disagrees with the talk's facts, the digest wins.
+
+### Fast exits
+
+Under the team's line the room offers its ways out (`Talk.exits`): the action it proposed (a do link, like an option),
+« Continue in <session> » when a session already works on it (open link: the room closes and the session opens), and
+« Take it to weevboss » when weevboss should take it, or after three exchanges with no action. A tap on the action, or
+the person saying yes to it (`go`), calls `POST …/act { to: 'action' | 'boss', text? }`: the action is sent to
+weevboss as the person's message (core `sendMain`, so it lands in the request ledger like anything they ask), with a
+brief of the talk; the talk is settled with `outcome.sent` (or `outcome.boss`). The room then fills with the action
+colours, rising from the bottom, the action written large in the room's own colour on it (still with reduce motion).
+
+### Type
+
+Labels in For you and in the room (who speaks, the project, a briefing's masthead, « or ») are sentence case, normal
+tracking, small bold: never small spaced capitals. No underline in the room or on the cards (the typing field is a
+soft tint, not a rule).
 
 ## Nothing said is lost
 

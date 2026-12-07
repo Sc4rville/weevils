@@ -17,7 +17,7 @@
 
 .tk-kicker {
   display: flex; align-items: baseline; gap: 0; min-width: 0;
-  font-size: 0.75rem; letter-spacing: 0.09em; text-transform: uppercase; font-weight: 600; line-height: 1.3;
+  font-size: 0.9375rem; font-weight: 650; line-height: 1.3;
 }
 .tk-kicker b { font-weight: 850; }
 .tk-kicker span { opacity: 0.72; white-space: pre; overflow: hidden; text-overflow: ellipsis; }
@@ -42,9 +42,9 @@
 .tk-mast {
   margin-top: 16px !important; padding-top: 8px; border-top: 4px solid var(--ink);
   display: flex; justify-content: space-between; gap: 12px; align-items: baseline;
-  font-size: 0.8125rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase;
+  font-size: 0.9375rem; font-weight: 650;
 }
-.tk-mast b { font-weight: 900; font-size: 0.9375rem; letter-spacing: 0.02em; }
+.tk-mast b { font-weight: 850; }
 .tk-figures { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 20px; border-top: 1.5px solid var(--ink); }
 .tk-figures p { display: flex; flex-direction: column; padding: 10px 10px 0 0; }
 .tk-figures p + p { padding-left: 12px; border-left: 1.5px solid var(--ink); }
@@ -81,7 +81,7 @@
 .tk-path:last-child { text-align: right; align-items: flex-end; }
 .tk-or { position: relative; width: 44px; display: flex; justify-content: center; }
 .tk-or::before { content: ''; position: absolute; top: 0; bottom: 0; left: 50%; border-left: 2px solid var(--ink); }
-.tk-or span { position: relative; align-self: center; background: var(--c); padding: 4px 0; font-size: 0.8125rem; font-weight: 900; text-transform: uppercase; letter-spacing: 0.06em; }
+.tk-or span { position: relative; align-self: center; background: var(--c); padding: 4px 0; font-size: 0.9375rem; font-weight: 800; }
 
 /* The next logical move: what shipped, a line, what comes next. */
 .tk-next { margin-top: 18px !important; display: flex; align-items: center; gap: 10px; font-weight: 850; font-size: 1.0625rem; }
@@ -142,12 +142,11 @@
 .tk-room-in { max-width: 780px; margin: 0 auto; padding: 12px 24px 40px; display: flex; flex-direction: column; }
 .tk-room-topic {
   font-size: 1rem; font-weight: 850; line-height: 1.25; letter-spacing: -0.01em; opacity: 0.72; text-wrap: balance;
-  padding-bottom: 14px; border-bottom: 2px solid color-mix(in oklab, var(--ink) 30%, transparent);
 }
 .tk-room .tk-draw { margin-top: 18px; }
 
 .tk-run { margin-top: 28px; }
-.tk-who { font-size: 0.75rem; font-weight: 900; letter-spacing: 0.09em; text-transform: uppercase; margin-bottom: 6px !important; }
+.tk-who { font-size: 0.9375rem; font-weight: 800; opacity: 0.78; margin-bottom: 4px !important; }
 .tk-line {
   font-size: clamp(1.5rem, 4.4vw, 2.25rem); font-weight: 820; line-height: 1.16; letter-spacing: -0.025em;
   text-wrap: pretty; overflow-wrap: break-word;
@@ -185,6 +184,37 @@
 .tk-room .tk-mic.living:active, .tk-room .tk-mic.living.tk-mic-on { transform: translate(4px, 4px); box-shadow: 2px 2px 0 color-mix(in oklab, var(--c) 52%, #000); }
 .tk-room .tk-mic.living.tk-mic-on { animation-duration: 2.4s; }
 
+/* Fast exits under the team's line: the action (a do, like an option), then the quieter ways out (open). */
+.tk-exits { margin-top: 26px !important; }
+.tk-exit {
+  align-self: flex-start; background-color: transparent; border: 0; padding: 0; cursor: pointer; text-align: left; font: inherit;
+  font-size: clamp(1.0625rem, 3vw, 1.25rem); line-height: 1.25; letter-spacing: -0.01em;
+}
+.tk-room .tk-exit.living { font-weight: 800; }
+.tk-exit::before { content: '↗ '; }
+
+/* Sent: the whole room fills with the action colours, rising from the bottom like a tide, the words in the room's own
+   colour on it. Flat, no glow; with reduce motion it is simply there. */
+.tk-room .tk-wash.living {
+  position: absolute; inset: 0; z-index: 3; display: flex; align-items: center; justify-content: center;
+  color: var(--c); -webkit-text-fill-color: currentColor; -webkit-background-clip: border-box; background-clip: border-box;
+  background-size: 260% 260%; animation: lk-drift 9s ease-in-out infinite alternate;
+  padding: calc(var(--safe-t) + 24px) 28px calc(var(--safe-b) + 24px);
+}
+.tk-wash-play { clip-path: inset(100% 0 0 0); animation: tk-tide 0.9s cubic-bezier(0.2, 0.7, 0.1, 1) forwards, lk-drift 9s ease-in-out 0.9s infinite alternate !important; }
+@keyframes tk-tide { to { clip-path: inset(0 0 0 0); } }
+.tk-wash-words { max-width: 732px; width: 100%; display: flex; flex-direction: column; gap: 12px; }
+.tk-wash-play .tk-wash-words { opacity: 0; transform: translateY(14px); animation: tk-words 0.5s ease-out 0.55s forwards; }
+@keyframes tk-words { to { opacity: 1; transform: none; } }
+.tk-wash-kicker { font-size: 1.0625rem; font-weight: 800; }
+.tk-wash-line { font-size: clamp(2rem, 7vw, 3.25rem); font-weight: 850; line-height: 1.06; letter-spacing: -0.025em; text-wrap: balance; overflow-wrap: break-word; }
+.tk-wash-go {
+  margin-top: 10px; background-color: transparent; border: 0; padding: 8px 0; color: inherit; cursor: pointer; font: inherit;
+  font-size: 1.0625rem; font-weight: 850;
+}
+.tk-wash-go::after { content: ' →'; }
+.tk-wash-go:focus-visible { outline: var(--focus-halo); outline-offset: 4px; }
+
 /* Thinking: three flat squares that take turns. */
 .tk-dots { display: inline-flex; gap: 8px; height: 1em; align-items: center; }
 .tk-dots i { width: 12px; height: 12px; background: var(--ink); opacity: 0.25; animation: tk-step 1.2s steps(1) infinite; }
@@ -219,14 +249,15 @@
 .tk-mic-live i:nth-child(4) { animation-delay: -0.1s; }
 .tk-mic-live i:nth-child(5) { animation-delay: -0.6s; }
 @keyframes tk-level { 0%, 100% { transform: scaleY(0.3); } 50% { transform: scaleY(1); } }
-.tk-hear { text-align: center; margin-top: 8px !important; font-size: 0.875rem; font-weight: 800; letter-spacing: 0.04em; }
+.tk-hear { text-align: center; margin-top: 8px !important; font-size: 0.9375rem; font-weight: 800; }
 
 .tk-type { max-width: 732px; margin: 0 auto; display: flex; flex-direction: column; gap: 4px; }
 .tk-type textarea {
-  width: 100%; resize: none; border: 0; border-bottom: 3px solid var(--ink); background: transparent; color: inherit;
-  font: inherit; font-size: clamp(1.25rem, 3.6vw, 1.625rem); font-weight: 750; line-height: 1.25; padding: 6px 0; outline: none;
+  width: 100%; resize: none; border: 0; background: color-mix(in oklab, var(--ink) 9%, transparent); color: inherit;
+  font: inherit; font-size: clamp(1.25rem, 3.6vw, 1.625rem); font-weight: 750; line-height: 1.25; padding: 10px 14px; outline: none;
 }
 .tk-type textarea::placeholder { color: inherit; opacity: 0.45; }
+.tk-type textarea:focus-visible { outline: var(--focus-halo); }
 .tk-foot-links { display: flex; gap: 20px; justify-content: flex-end; align-items: center; }
 .tk-send { margin-left: auto; }
 
@@ -239,4 +270,5 @@
 @media (prefers-reduced-motion: reduce) {
   .tk-dots i, .tk-mic-live i { animation: none; opacity: 1; }
   .tk-room .tk-mic.living { transition: none; }
+  .tk-room .tk-wash.living { animation: none; }
 }

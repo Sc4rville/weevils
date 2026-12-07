@@ -176,7 +176,7 @@ export function TalkCardView({ item, card }: { item: ForYouItem; card: TalkCard 
         {!plain && card.dek && <p className="tk-dek">{card.dek}</p>}
         <Below card={card} t={t} />
         {card.mediaId && <img className="tk-media" src={`/api/foryou/media/${encodeURIComponent(card.mediaId)}`} alt="" loading="lazy" />}
-        <p className="tk-foot" aria-hidden>{card.opened ? t.pickUp : t.talk}<Icon name="arrow" dir="right" /></p>
+        <p className="tk-foot living lk-open" aria-hidden>{card.opened ? t.pickUp : t.talk}<Icon name="arrow" dir="right" /></p>
       </div>
       {/* One tap anywhere on the card: the button lies over all of it. */}
       <button type="button" className="tk-hit" aria-haspopup="dialog" aria-label={t.openTalk(headline)} onClick={() => { unlockTalkAudio(); openTalk(card.id, { ...card, lines: [] }) }} />

@@ -101,7 +101,6 @@ export default defineMessages({
 
     // ---- brought by an agent
     plainHead: 'We need to talk.',
-    agentOpenAsk: 'What do you think?',
 
     // ---- the room
     fallbackLine: "I didn't catch my thoughts in time. Say that again, or tell me more?",
@@ -109,6 +108,19 @@ export default defineMessages({
     forkChoseLine: (label: string) => `${label} it is. I'm writing it in the decision log.`,
     settledLine: 'Got it. Here is what I wrote down.',
     nothingToWrite: 'Nothing to write down this time.',
+    sentSummary: (action: string) => `Sent to weevboss: ${action}`,
+    bossSummary: 'Taken to weevboss: the talk goes on in its thread.',
+    bossLine: 'Let’s take this to weevboss.',
+    bossSaid: (headline: string) => `Let’s continue the talk about “${headline}” here.`,
+    actBrief: (o: { headline: string; project: string; thread: string; boss: boolean; id: string }) =>
+      [
+        `From a talk in For you (${o.id}${o.project ? `, project ${o.project}` : ''}) about: ${o.headline}.`,
+        o.boss ? 'The person wants to go on here, with you: pick up where the talk stopped, briefly, then move it forward.' : 'The person chose this action at the end of the talk: handle it as their request (send it to the right session, or do it), and report back as usual.',
+        'The talk, last lines (team = the talk agent, you = the person):',
+        o.thread,
+      ].join('\n'),
+    placeBoss: 'weevboss',
+    noBoss: 'weevboss is not on this machine.',
     savedSummary: (k: number): string => (k ? 'Saved what you said.' : 'Nothing needed writing.'),
 
     // ---- where outcomes go (TalkOutcome.written)
@@ -149,27 +161,28 @@ export default defineMessages({
       ops: 'You care about how the setup works day to day: machines, AI subscriptions, what runs where.',
       you: 'You bring back the person’s own earlier words, always credited to them, never as the team’s idea.',
     } as Record<string, string>)[r] ?? '',
-    roomPrompt: (o: { role: string; persona: string; headline: string; facts: string; docs: string; thread: string; lang: string }) =>
+    roomPrompt: (o: { role: string; persona: string; headline: string; facts: string; context: string; pending: string; thread: string; lang: string }) =>
       [
         `You are ${o.role} in a small team that works for the person you are talking to. ${o.persona}`,
-        'This is a live spoken conversation (it is read aloud), a brainstorm between partners, not a chat with an assistant.',
+        'A short spoken conversation (read aloud) between partners who get things done. Not an interview, not an assistant chat.',
         `Topic: ${o.headline}`,
-        'Facts you may use (they are true; use no other numbers, dates or names, and never invent any):',
+        'Facts (true; use no other numbers, dates or names, never invent any):',
         o.facts || '(none)',
-        ...(o.docs ? ['What the project documents say:', o.docs] : []),
+        ...(o.context ? ['Where things stand now (the project docs, weevboss’s memory and thread, requests, sessions). It is more recent than the facts: when they disagree, trust it, and never claim something it says was already done is still open:', o.context] : []),
+        ...(o.pending ? [`The action on the table: ${o.pending}`] : []),
         'The conversation so far (team = you; you = the person):',
         o.thread,
-        `Answer as the team, in ${o.lang}: one to three short spoken sentences, no lists, no markdown, no greeting. React to what the person just said, add one real thought of your own, and end with one question that moves the topic forward. If the person's idea is theirs, say so: never present it as yours.`,
-        'Reply with the line only.',
+        `Answer in ${o.lang}. Rules for "line": one or two short spoken sentences, 35 words at most (a third sentence only when it is needed); no greeting, never the person's name; no lists, no markdown. React to what they just said in a few words, then move it forward. Your default move is to propose ONE concrete action the team can do now. Ask at most one question, and only when you truly cannot act without the answer; never ask again what they already answered, never insist. Credit the person's own ideas to them.`,
+        'Other fields: "action": the concrete action you propose, as the person would ask it, imperative, under 12 words ("Run the Mac CI on main now"), or "" when there is none. "go": true only when the person just agreed to the action on the table (yes, go, do it, let\'s work…); then "action" repeats it. "exit": "session" when a session above is already working on this and the talk should go on there (put its id in "session"), "boss" when weevboss should take it (it needs judgement or work across sessions), else "none".',
       ].join('\n'),
-    nextPrompt: (o: { shipped: string; project: string; facts: string; docs: string; lang: string }) =>
+    nextPrompt: (o: { shipped: string; project: string; facts: string; context: string; lang: string }) =>
       [
         'You are the product lead of a small team that works for the person. Something just shipped and was verified.',
         `Shipped: ${o.shipped}${o.project ? ` (project ${o.project})` : ''}`,
         'Facts (true; use no other numbers, dates or names):',
         o.facts || '(none)',
-        ...(o.docs ? ['What the project documents say:', o.docs] : []),
-        `In ${o.lang}, one or two short spoken sentences: "Since that exists now, the logical next step is …" with one concrete, modest next step that follows from it, then ask what they think. No lists, no markdown. Reply with the line only.`,
+        ...(o.context ? ['Where things stand now:', o.context] : []),
+        `In ${o.lang}. "line": one or two short spoken sentences, "Since that exists now, the next step is …" with one concrete, modest step that follows from it. No question, no greeting, no lists. "action": that step as the person would ask it, imperative, under 12 words. "go": false. "exit": "none". "session": "".`,
       ].join('\n'),
     settlePrompt: (o: { headline: string; kind: string; thread: string; lang: string }) =>
       [
@@ -267,12 +280,24 @@ export default defineMessages({
     optAskEachRule: 'Demander à la personne quelle machine doit faire le travail lourd, à chaque fois.',
 
     plainHead: 'Il faut qu’on parle.',
-    agentOpenAsk: 'Qu’est-ce que tu en penses ?',
 
     fallbackLine: 'Je n’ai pas rassemblé mes idées à temps. Tu peux redire, ou m’en dire plus ?',
     choseLine: (label: string) => `${label}. C’est fait, et noté pour que personne ne redemande.`,
     forkChoseLine: (label: string) => `Va pour ${label}. Je l’écris dans le journal des décisions.`,
     settledLine: 'Compris. Voici ce que j’ai noté.',
+    sentSummary: (action: string) => `Envoyé à weevboss : ${action}`,
+    bossSummary: 'Confié à weevboss : la conversation continue dans son fil.',
+    bossLine: 'Continuons avec weevboss.',
+    bossSaid: (headline: string) => `Continuons ici la discussion sur « ${headline} ».`,
+    actBrief: (o: { headline: string; project: string; thread: string; boss: boolean; id: string }) =>
+      [
+        `Depuis une discussion de « pour toi » (${o.id}${o.project ? `, projet ${o.project}` : ''}) sur : ${o.headline}.`,
+        o.boss ? 'La personne veut continuer ici, avec toi : reprends là où la discussion s’est arrêtée, brièvement, puis fais-la avancer.' : 'La personne a choisi cette action à la fin de la discussion : traite-la comme sa demande (envoie-la à la bonne session, ou fais-la), et rends compte comme d’habitude.',
+        'La discussion, dernières lignes (team = l’agent de la discussion, you = la personne) :',
+        o.thread,
+      ].join('\n'),
+    placeBoss: 'weevboss',
+    noBoss: 'weevboss n’est pas sur cette machine.',
     nothingToWrite: 'Rien à noter cette fois.',
     savedSummary: (k: number): string => (k ? 'Ce que tu as dit est noté.' : 'Rien à noter.'),
 
@@ -311,27 +336,28 @@ export default defineMessages({
       ops: 'Tu t’occupes de comment l’installation marche au quotidien : machines, abonnements IA, ce qui tourne où.',
       you: 'Tu ramènes les propres mots de la personne, toujours crédités à elle, jamais comme une idée de l’équipe.',
     } as Record<string, string>)[r] ?? '',
-    roomPrompt: (o: { role: string; persona: string; headline: string; facts: string; docs: string; thread: string; lang: string }) =>
+    roomPrompt: (o: { role: string; persona: string; headline: string; facts: string; context: string; pending: string; thread: string; lang: string }) =>
       [
         `Tu es ${o.role} dans une petite équipe qui travaille pour la personne à qui tu parles. ${o.persona}`,
-        'C’est une conversation orale en direct (lue à voix haute), un brainstorm entre partenaires, pas un chat avec un assistant.',
+        'Une courte conversation orale (lue à voix haute) entre partenaires qui font avancer les choses. Pas un entretien, pas un chat d’assistant.',
         `Sujet : ${o.headline}`,
-        'Faits utilisables (ils sont vrais ; n’utilise aucun autre nombre, date ou nom, n’en invente jamais) :',
+        'Faits (vrais ; n’utilise aucun autre nombre, date ou nom, n’en invente jamais) :',
         o.facts || '(aucun)',
-        ...(o.docs ? ['Ce que disent les documents du projet :', o.docs] : []),
+        ...(o.context ? ['Où en sont les choses (les docs du projet, la mémoire et le fil de weevboss, les demandes, les sessions). C’est plus récent que les faits : en cas de désaccord, crois-le, et ne dis jamais ouvert ce qu’il dit déjà fait :', o.context] : []),
+        ...(o.pending ? [`L’action sur la table : ${o.pending}`] : []),
         'La conversation jusqu’ici (team = toi ; you = la personne) :',
         o.thread,
-        `Réponds en tant qu’équipe, en ${o.lang} : une à trois phrases orales courtes, sans liste, sans markdown, sans salutation. Réagis à ce que la personne vient de dire, ajoute une vraie idée à toi, et termine par une question qui fait avancer le sujet. Si l’idée vient de la personne, dis-le : ne la présente jamais comme la tienne.`,
-        'Réponds seulement par la réplique.',
+        `Réponds en ${o.lang}. Pour "line" : une ou deux phrases orales courtes, 35 mots au plus (une troisième seulement si elle est nécessaire) ; pas de salutation, jamais le prénom de la personne ; sans liste, sans markdown. Réagis en quelques mots à ce qu’elle vient de dire, puis fais avancer. Ton geste par défaut : proposer UNE action concrète que l’équipe peut faire maintenant. Au plus une question, et seulement si tu ne peux vraiment pas agir sans la réponse ; ne redemande jamais ce qui a déjà eu sa réponse, n’insiste jamais. Crédite à la personne ses propres idées.`,
+        'Autres champs : "action" : l’action concrète que tu proposes, telle que la personne la demanderait, à l’impératif, moins de 12 mots (« Lance la CI Mac sur main maintenant »), ou "" s’il n’y en a pas. "go" : true seulement si la personne vient d’accepter l’action sur la table (oui, vas-y, fais-le, on y va…) ; "action" la répète alors. "exit" : "session" quand une session ci-dessus travaille déjà là-dessus et que la discussion doit continuer là-bas (son id dans "session"), "boss" quand weevboss doit s’en charger (il faut du jugement ou du travail sur plusieurs sessions), sinon "none".',
       ].join('\n'),
-    nextPrompt: (o: { shipped: string; project: string; facts: string; docs: string; lang: string }) =>
+    nextPrompt: (o: { shipped: string; project: string; facts: string; context: string; lang: string }) =>
       [
         'Tu es le responsable produit d’une petite équipe qui travaille pour la personne. Quelque chose vient d’être livré et vérifié.',
         `Livré : ${o.shipped}${o.project ? ` (projet ${o.project})` : ''}`,
         'Faits (vrais ; n’utilise aucun autre nombre, date ou nom) :',
         o.facts || '(aucun)',
-        ...(o.docs ? ['Ce que disent les documents du projet :', o.docs] : []),
-        `En ${o.lang}, une ou deux phrases orales courtes : « Maintenant que ça existe, la suite logique, c’est … » avec une étape suivante concrète et modeste qui en découle, puis demande ce qu’elle en pense. Sans liste, sans markdown. Réponds seulement par la réplique.`,
+        ...(o.context ? ['Où en sont les choses :', o.context] : []),
+        `En ${o.lang}. "line" : une ou deux phrases orales courtes, « Maintenant que ça existe, la suite, c’est … » avec une étape concrète et modeste qui en découle. Pas de question, pas de salutation, sans liste. "action" : cette étape telle que la personne la demanderait, à l’impératif, moins de 12 mots. "go" : false. "exit" : "none". "session" : "".`,
       ].join('\n'),
     settlePrompt: (o: { headline: string; kind: string; thread: string; lang: string }) =>
       [

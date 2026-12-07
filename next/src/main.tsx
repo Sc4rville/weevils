@@ -70,6 +70,7 @@ import { NextOwnPage, OwnGroup, sideLine, useReleaseNotes } from './own.tsx'
 import OM from '../../src/i18n/own-column.ts'
 import { TourLayer, useTour } from './tour.tsx'
 import { Syncing } from '../../src/ui/loading.tsx'
+import { Away, Reconnecting, SignIn } from './calm-screens.tsx'
 import { CalmBoundary } from '../../src/ui/calm-boundary.tsx'
 import { lastOpened, noteOpened } from './recent.ts'
 import { sessionColor } from '../../src/ui/project-color.ts'
@@ -672,8 +673,8 @@ const PANE = {
 }
 
 function App() {
-  const [auth, login, logout] = useAuth()
-  const { snap } = useSnapshot(auth === 'in')
+  const [auth, login, logout, authInfo] = useAuth()
+  const { snap, offline } = useSnapshot(auth === 'in')
   // weevboss and the server's lines read the person's clock: this device tells its zone once per visit (src/time-zone.ts).
   useEffect(() => { if (auth === 'in') reportTimeZone() }, [auth])
   const [theme, setTheme] = useTheme((snap as (Snapshot & { theme?: string }) | null)?.theme)
@@ -984,7 +985,8 @@ function App() {
   const spot = useCallback(() => spotRef.current(), [])
 
   if (auth === 'checking') return <main className="nx-center" />
-  if (auth === 'out') return <SignIn login={login} />
+  if (auth === 'out') return <SignIn login={login} linkFailed={authInfo.linkFailed} />
+  if (auth === 'away') return <Away retry={authInfo.retry} />
   // Before the first snapshot: the small turning « synchronisation… » line, never a blank screen with a lone mark.
   if (!snap) return <main className="nx-center"><Syncing /></main>
 
@@ -1010,7 +1012,7 @@ function App() {
     unfoldAutos: () => saveFold('__automations', false),
   }
   const ctx: AppCtx = {
-    snap, now, offline: false, colors, push, back,
+    snap, now, offline, colors, push, back,
     replace: (p) => setPages((s) => [...s.slice(0, -1), { p, side: s.at(-1)?.side ?? false }]),
     home: () => setPages([]),
     // The app's « open the automations » (its drawer): in next, the side bar on its Autonomous section.
@@ -1082,6 +1084,7 @@ function App() {
     </motion.div>
     {/* Side talks with weevboss (side-talk.tsx): beside the stage on a computer, over it on a phone. */}
     <SideTalks />
+    {offline && <Reconnecting />}
     </TalkHost>
     </SessionTalkEdge.Provider>
     </SessionTalkSlot.Provider>
@@ -1114,22 +1117,6 @@ function StripInner({ working }: { working: boolean }) {
 function TalkHost({ children }: { children: React.ReactNode }) {
   const { snap } = useApp()
   return <TalkCtx.Provider value={useTalks(snap.optimizers)}>{children}</TalkCtx.Provider>
-}
-
-function SignIn({ login }: { login: (code: string) => Promise<void> }) {
-  const [code, setCode] = useState('')
-  const [error, setError] = useState('')
-  return (
-    <main className="nx-signin band" style={{ '--c': 'var(--agent)' } as React.CSSProperties}>
-      <WeevbossLogo className="nx-logo-big" />
-      <p>Open your weevils login link with this address, or type your access code.</p>
-      <form onSubmit={(e) => { e.preventDefault(); login(code).catch((err) => setError((err as Error).message)) }}>
-        <input value={code} onChange={(e) => setCode(e.target.value)} placeholder="Access code" autoComplete="current-password" type="password" />
-        <button className="nx-send" aria-label="Sign in" disabled={!code.trim()}><Icon name="arrow" dir="right" /></button>
-      </form>
-      {error && <p className="nx-error">{error}</p>}
-    </main>
-  )
 }
 
 registerWorker()

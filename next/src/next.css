@@ -134,7 +134,12 @@ body { overflow: hidden; }
    order told by size and colour alone. */
 .nx-factory .nx-fx-band .nx-row-title { font-weight: 400; }
 
-.nx-signin { position: fixed; inset: 0; display: flex; flex-direction: column; justify-content: center; gap: 14px; padding: var(--pad); }
+/* The full-screen calm states (sign-in, a machine that doesn't answer): the weevil, one plain sentence, the one thing
+   to do. One column that never grows wider than a phone's, centred on a computer. */
+.nx-signin { position: fixed; inset: 0; display: flex; flex-direction: column; justify-content: center; align-items: center; padding: var(--pad); }
+.nx-calm { width: 100%; max-width: 26rem; display: flex; flex-direction: column; gap: 14px; }
+.nx-calm p { margin: 0; font-size: 17px; line-height: 1.45; }
+.nx-calm .nx-calm-note { font-size: 15px; font-weight: 700; }
 .nx-signin form { display: flex; gap: 8px; }
 .nx-signin input { flex: 1; font: inherit; font-size: 17px; padding: 10px 12px; border: 0; color: var(--ink);
   background: oklch(from var(--agent) calc(l + var(--dl)) calc(c * 1.06) h); }
@@ -143,7 +148,11 @@ body { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) {
   .nx-wash { display: none; }
 }
-.nx-error { font-size: 14px; font-weight: 700; margin: 0 4px 6px; }
+/* The connection dropped with the app open: a small flat band just under the top bar (never over its words), above
+   everything else, that never takes a tap. */
+.nx-reconnecting { position: fixed; top: calc(env(safe-area-inset-top, 0px) + 58px); left: 50%; transform: translateX(-50%); z-index: 400;
+  pointer-events: none; padding: 6px 12px; color: var(--ink); background: oklch(from var(--agent) calc(l + var(--dl)) calc(c * 1.06) h); }
+.nx-reconnecting .syncing { opacity: .85; }
 
 /* The side bar's bands, as on the original home: weevboss in the recursive signature at the top, then one band per
    project in its colour (weevils itself in the signature too), its sessions under its name, then automations on the

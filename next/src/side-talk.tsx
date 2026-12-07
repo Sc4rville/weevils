@@ -58,7 +58,7 @@ const MERGE_OVER = 3
 
 /** Where the shrunk talks wait: thin strokes of colour down the left edge, one per talk, in the colours of its
  *  « about » (the same win gradient, a step along it per talk). At rest a coloured margin, never buttons; the one with
- *  a new answer breathes. A tap opens it; a finger sliding along them shows each one's topic in a small bubble, like a
+ *  a new answer breathes. A tap opens it; a finger sliding along them shows each one's topic in thin floating words, like a
  *  phone's alphabet index (the mouse's hover does the same), and lifting it opens the one under it. Beyond three, one
  *  stroke and their number. Each stroke's target is far wider and taller than it looks. */
 export function TalkStrokes({ owner, className = '' }: { owner: string | null; className?: string }) {
@@ -132,8 +132,8 @@ export function TalkStrokes({ owner, className = '' }: { owner: string | null; c
         {shown && (
           <motion.span key="bubble" className="nx-stroke-bubble" aria-hidden
             style={{ top: (box.current?.querySelectorAll<HTMLElement>('.nx-stroke')[at!.i]?.offsetTop ?? 0) + (box.current?.querySelectorAll<HTMLElement>('.nx-stroke')[at!.i]?.offsetHeight ?? 0) / 2 }}
-            initial={{ opacity: 0, x: -4 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.12 }}>
-            {aboutWords(shown.topic ?? talkTitle(shown, t.side))}
+            initial={{ opacity: 0, x: -2 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, transition: { duration: 0.12 } }} transition={{ duration: 0.22, ease: 'easeOut' }}>
+            <span>{aboutWords(shown.topic ?? talkTitle(shown, t.side))}</span>
           </motion.span>
         )}
       </AnimatePresence>

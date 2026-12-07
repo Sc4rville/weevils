@@ -243,7 +243,16 @@ export class Talks {
     const topic = `${raw?.headline ?? ''} ${dek ?? ''}`
     if (this.s.talks.some((x) => x.at > this.now() - HISTORY_MS && sameTopic(`${x.headline} ${x.dek ?? ''}`, topic))) throw new Error(t.refusedSeen)
     // The one-a-day gap is the scout's: a topic an agent grounds in facts may come at once (still capped).
-    const why = refusal(c, this.calm(projects), { gap: !facts.length })
+    let why = refusal(c, this.calm(projects), { gap: !facts.length })
+    // A full stream: a topic an agent grounds in facts takes the place of the scout's oldest talk not opened yet (never
+    // a new user's first questions, never another agent's). That talk steps aside and may come back another day.
+    const aside = why === 'open' && facts.length ? this.open().filter((x) => x.by === 'scout' && !x.opened && x.kind !== 'first').sort((x, y) => x.at - y.at)[0] : undefined
+    if (aside) {
+      aside.state = 'faded'
+      why = refusal(c, this.calm(projects), { gap: false })
+      if (why) aside.state = 'open'
+      else this.s.history = this.s.history.filter((h) => !(h.key === aside.key && h.at === aside.at))
+    }
     if (why) throw new Error(refusalText(why))
     const made = this.create(c, by)
     this.changed()

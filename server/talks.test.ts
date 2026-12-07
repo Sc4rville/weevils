@@ -189,6 +189,30 @@ describe('Talks', () => {
     expect(make().items()).toEqual([])
   })
 
+  it('on a full stream, an agent’s grounded topic takes the place of the scout’s oldest unopened talk', () => {
+    const projects = [{ id: 'shop-app', lastActivityAt: T0 }]
+    const t = make()
+    const inside = t as unknown as { s: { talks: { key: string; by: string }[]; history: { key: string }[] } }
+    t.markOpen(t.post({ headline: 'Opened agent topic', kind: 'pushback', facts: ['f'] }, 'weevboss', projects).id)
+    const scout = (headline: string) => {
+      now += 1000
+      const x = t.post({ headline, kind: 'fork', facts: ['f'] }, 'weevboss', projects)
+      inside.s.talks.find((y) => y.key === x.key)!.by = 'scout'
+      return x
+    }
+    const old = scout('Checkout errors keep coming back')
+    scout('Night builds stall on Sundays')
+    now += 1000
+    const b = t.post({ headline: 'Untested on a real Mac', kind: 'pushback', facts: ['Mac CI frozen'] }, 'weevboss', projects)
+    expect(t.open().map((x) => x.headline)).toEqual([b.headline, 'Night builds stall on Sundays', 'Opened agent topic'])
+    expect(inside.s.history.some((h) => h.key === old.key)).toBe(false) // it may come back another day
+    // Without facts, nothing steps aside; an opened talk or another agent's never does.
+    expect(() => t.post({ headline: 'A hunch about the landing', kind: 'pushback' }, 'weevboss', projects)).toThrow(/Already 3 open/)
+    now += 1000
+    t.post({ headline: 'Pricing page converts badly', kind: 'pushback', facts: ['f'] }, 'weevboss', projects)
+    expect(() => t.post({ headline: 'Support inbox is overflowing', kind: 'pushback', facts: ['f'] }, 'weevboss', projects)).toThrow(/Already 3 open/)
+  })
+
   it('an agent brings a fork; the calm rules refuse politely', () => {
     const t = make()
     const projects = [{ id: 'shop-app', lastActivityAt: T0 }]

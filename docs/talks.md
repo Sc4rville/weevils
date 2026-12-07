@@ -37,6 +37,8 @@ is weevboss.
 - The scout raises at most one new talk a day (`TALK_GAP_MS`); a new user's three first questions come together, and its
   first round after weevils starts fills the stream up to the cap. A topic an agent brings with facts (`weevils talk
   … --fact`) may come at once; without facts it waits for the daily gap like the scout.
+- On a full stream, a topic an agent grounds in facts takes the place of the scout's oldest talk not opened yet (never
+  a new user's first questions, never an opened talk or another agent's); that one steps aside and may come back later.
 - Only about projects active in the last two days (a project-less first, agree, idea, milestone or pattern is fine).
 - The same kind about the same project at most once in its cooldown (a briefing weekly); the same topic never twice
   in 60 days, a first question or an agreement never twice.

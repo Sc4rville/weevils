@@ -80,16 +80,13 @@ them up again on another machine, months later.
 ## How it works
 
 ```mermaid
-flowchart TD
-  you(["You, on your phone"]) -->|one message| boss["weevboss, your one agent"]
-  boss --> laptop["Your laptop: a Claude session"]
-  boss --> server["Your server: a ChatGPT session"]
-  boss --> other["Any other machine of yours"]
-  laptop --> foryou["For you: results, pages, questions"]
-  server --> foryou
-  other --> foryou
-  foryou --> you
-  boss -.-> vault[("Your GitHub: conversations, encrypted")]
+flowchart LR
+  you(["You, on your phone"]) -->|one message| boss["weevboss"]
+  boss --> laptop["Your laptop<br>Claude"]
+  boss --> server["Your server<br>ChatGPT"]
+  boss --> other["Any machine<br>of yours"]
+  laptop & server & other --> foryou["For you<br>results and questions"]
+  laptop & server & other -.-> vault[("Your GitHub<br>conversations, encrypted")]
 ```
 
 weevils is a small service that runs on each of your machines. It drives the official coding agents you are already

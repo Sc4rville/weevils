@@ -179,6 +179,14 @@ body { overflow: hidden; }
 .nx-fold-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .nx-fold-count { flex: none; white-space: pre; font-weight: 400; opacity: .75; }
 .nx-row.nx-sub.nx-run { min-height: 42px; padding-left: calc(var(--pad) + 34px); font-size: 15px; }
+/* The machine a session runs on (main.tsx MachineTag, 2026-12-07): a quiet word, not a button (no living colour), the
+   rows' words forming one column whose right edge is the tip of the head's « > »: the line's 6px, then the 44px glyph
+   button's 12px around its 20px icon, then the chevron's tip about 5px inside that icon. The title gives way first:
+   the word never shrinks below its length (a very long name ends in « … »), the row's gap keeps them apart. */
+.nx-row-machine {
+  flex: none; margin-left: auto; margin-right: calc(23px - var(--pad)); max-width: 10em;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 400; opacity: .55;
+}
 .nx-row.nx-current { box-shadow: inset 3px 0 0 var(--ink); }
 
 /* The working line under the last message: the app's `.working` (green star, its three breathing dots). */

@@ -165,3 +165,14 @@ export function runRows(row: SideRow, now: number): RunRow[] {
 
 /** Is the open session this row's, or one of its runs? */
 export const holds = (row: SideRow, sessionId: string | null): boolean => !!sessionId && row.runs.some((s) => s.id === sessionId)
+
+/** The machine a row runs on, by the name Your factory gives it: a quiet word at the row's right (main.tsx MachineTag,
+ *  2026-12-07). None with a single machine (the same word on every row would say nothing), none for a machine this
+ *  install does not know, and none for an automation whose runs went to different machines (each run, unfolded, names
+ *  its own). */
+export function rowMachine(snap: Pick<Snapshot, 'machines'>, runs: Pick<Session, 'machineId'>[]): string | undefined {
+  const machines = snap.machines ?? []
+  const id = runs[0]?.machineId
+  if (machines.length < 2 || !id || runs.some((s) => s.machineId !== id)) return undefined
+  return machines.find((m) => m.id === id)?.name || undefined
+}

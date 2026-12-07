@@ -38,7 +38,7 @@ import { AUTO_COLOR, projectColor } from '../../src/ui/project-color.ts'
 import { followSwipe } from './swipe.ts'
 import { slide } from './moves.ts'
 import { foldPrefs, saveFold } from './fold.ts'
-import { bandRows, holds, runRows, sessionState, type RowState, type SideRow } from './side-rows.ts'
+import { bandRows, holds, rowMachine, runRows, sessionState, type RowState, type SideRow } from './side-rows.ts'
 import { closesSideBar } from './keys.ts'
 import { registerWorker, useWorker } from './worker.ts'
 import { installScrollHint } from './scroll-hint.ts'
@@ -181,6 +181,12 @@ function RowSub({ sub, engine }: { sub?: string; engine?: Tool }) {
   if (!sub && !engine) return null
   return <span className="nx-row-sub">{engine && <><EngineName tool={engine} />{sub ? ' · ' : ''}</>}{sub}</span>
 }
+/** The machine a row runs on (side-rows.ts rowMachine): plain small text, never a button, in one column under the
+ *  head's « > ». Nothing when the machine is not known. */
+function MachineTag({ snap, runs }: { snap: Snapshot; runs: Session[] }) {
+  const name = rowMachine(snap, runs)
+  return name ? <span className="nx-row-machine">{name}</span> : null
+}
 
 /** One project as on the original home: its band in its colour (weevils itself in the recursive signature), its name
  *  bold while something of it works, and its sessions under it. Done sessions stay folded behind the name. */
@@ -281,6 +287,7 @@ export function ProjectGroup({ snap, project, color, current, open, page, boss, 
                 ) : <span className="nx-row-title">{r.title || t.untitled}</span>}
                 <RowSub sub={r.sub} engine={liveEngine(snap, r.runs)} />
               </span>
+              <MachineTag snap={snap} runs={r.runs} />
             </button>
             {many && (
               <Collapse open={unfolded}>
@@ -292,6 +299,7 @@ export function ProjectGroup({ snap, project, color, current, open, page, boss, 
                       <span className="nx-row-title">{x.session.title || t.untitled}</span>
                       <RowSub sub={x.sub} engine={liveEngine(snap, [x.session])} />
                     </span>
+                    <MachineTag snap={snap} runs={[x.session]} />
                   </button>
                 ))}
               </Collapse>
@@ -344,6 +352,7 @@ export function LooseRows({ snap, current, open }: { snap: Snapshot; current: st
           <span className="nx-row-title">{s.title || t.untitled}</span>
           <RowSub sub={r.sub} engine={liveEngine(snap, [s])} />
         </span>
+        <MachineTag snap={snap} runs={[s]} />
       </button>
     )
   }

@@ -3,7 +3,7 @@
 import { expect, it } from 'vitest'
 import type { AutoRun, Optimizer, Session, Snapshot } from '../../shared/api.ts'
 import { at } from '../../src/ui/auto-model.ts'
-import { DONE_SHOWN, asksYou, bandRows, holds, runRows, sessionState, sessionSub, type SideRow } from './side-rows.ts'
+import { DONE_SHOWN, asksYou, bandRows, holds, rowMachine, runRows, sessionState, sessionSub, type SideRow } from './side-rows.ts'
 
 const NOW = Date.parse('2026-11-09T12:00:00Z')
 const MIN = 60_000
@@ -243,4 +243,18 @@ it('a session of the person: over and still asking reads as asking, never while 
   expect(sessionSub({ status: 'needs_user', asksYou: 'Pick one.', attention: 'Allow the push?' })).toBe('Allow the push?')
   expect(sessionSub({ status: 'working', now: 'Running the tests' })).toBe('Running the tests')
   expect(sessionSub({ status: 'done' })).toBeUndefined()
+})
+
+it('a row names the machine it runs on, by its name, only where there is more than one machine and it is known', () => {
+  const two = { machines: [{ id: 'm-1', name: 'vps' }, { id: 'm-2', name: 'laptop' }] }
+  expect(rowMachine(two, [s('a', 5, { machineId: 'm-2' })])).toBe('laptop')
+  // One machine: the same word on every row would say nothing.
+  expect(rowMachine({ machines: [{ id: 'm-1', name: 'vps' }] }, [s('a', 5, { machineId: 'm-1' })])).toBeUndefined()
+  // A machine this install does not know, or none: nothing, never its raw id.
+  expect(rowMachine(two, [s('a', 5, { machineId: 'gone' })])).toBeUndefined()
+  expect(rowMachine(two, [s('a', 5, { machineId: '' })])).toBeUndefined()
+  // An automation's fold: its machine when all its runs went there; when they spread, each run names its own.
+  expect(rowMachine(two, [s('r1', 5, { machineId: 'm-1' }), s('r2', 9, { machineId: 'm-1' })])).toBe('vps')
+  expect(rowMachine(two, [s('r1', 5, { machineId: 'm-1' }), s('r2', 9, { machineId: 'm-2' })])).toBeUndefined()
+  expect(rowMachine(two, [])).toBeUndefined()
 })

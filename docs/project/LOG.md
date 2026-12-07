@@ -4,6 +4,7 @@
 
 ## 2026-12
 
+- 2026-12-07 · Phone notifications mask secrets in their title and body, like the threads; the access-code link is untouched (weevsav push-secrets-clear) · 9f8ccec
 - 2026-12-07 · Rare screens, first pass: a machine that doesn't answer is no longer taken for a sign-out (calm line, retries alone), « reconnecting… » when the connection drops, the sign-in in the catalog with plain sentences, deleted page and conversation links say they are gone, For you and requests never blank while loading, a missing picture says so, the home-screen app is named weevils with its icon; the daily « Polish pass » automation carries on until 14 December · r1112 r1113 · b415891
 - 2026-12-07 · One pin on every Your factory category (Machines, Intelligence, Projects, Sessions, Tempo, Autonomous, Pages): pinned, a band of its own colour in the side bar, its pin filled with the « do » colour; a repo of Projects has the pin where its switch stood (same effect); pinning the new categories waits for a weevilsd restart · r1110 r1111 · 90cbfdc
 - 2026-12-07 · The next branch now exists on the public repository (from main); a daily Mac & Linux hardening automation is scheduled until 21 Dec 2026 · r1095

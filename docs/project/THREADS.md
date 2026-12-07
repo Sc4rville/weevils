@@ -40,6 +40,6 @@
 
 ## T-7 · weevboss on any AI model
 - **Waits on:** agent · since 2026-12-05
-- **Next:** it runs on Claude or ChatGPT and switches between them; other models the person connects are not supported yet.
+- **Next:** it runs on Claude or ChatGPT and switches between them; the person picks it in its model picker (engine row above the models, 2026-12-07). Other models the person connects are not supported yet.
 - **Requests:** r1006
 - **Updated:** 2026-12-07

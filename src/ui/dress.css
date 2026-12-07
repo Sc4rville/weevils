@@ -88,6 +88,8 @@
 }
 :root[data-theme='crt'] :is(.msg, .nx-msg, .nx-talk-turn) .who::before { content: '> '; }
 :root[data-theme='crt'] :is(.msg.band.tone, .nx-me, .nx-talk-turn.you) { box-shadow: inset 3px 0 0 var(--fluo); }
+/* A terminal draws no round corners: what you wrote stays a square block behind the phosphor bar. */
+:root[data-theme='crt'] { --bubble-r: 0; }
 :root[data-theme='crt'] ::selection { background: var(--ink); color: var(--calm); }
 
 /* Estampe: Shippori Mincho; your name pressed as a red seal (hanko), cream on vermilion. */

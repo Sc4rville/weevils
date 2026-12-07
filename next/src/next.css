@@ -306,16 +306,27 @@ body { overflow: hidden; }
 .nx-boss .nx-thread { padding-right: 0; }
 .nx-boss .nx-thread > :not(.nx-me):not(:has(.msg.band.tone)) { margin-right: var(--pad); }
 
-/* Your words on the right, the agents' on the left (2026-12-07, « je bosse à gauche, moi à droite »), like any chat: in
-   weevboss's thread, a session's, a side talk and For you's conversation beside a post, on every width. Your message is
-   only as wide as its words (at most 86 % of the column), against the column's right edge, its lines anchored from the
-   right; a reply keeps the column from the left. The one sent and not yet read back (.nx-me) has the same shape, so
-   nothing moves when it lands. */
-:is(.nx-thread, .nx-stage .session-thread) .msg.band.tone { width: fit-content; max-width: 86%; margin-left: auto; text-align: right; }
-:is(.nx-thread, .nx-stage .session-thread) .msg.band.tone .who-line { justify-content: flex-end; }
-:is(.nx-thread, .nx-stage .session-thread) .msg.band.tone .user-photos.row { justify-content: flex-end; }
-.nx-me { text-align: right; }
-.fy-side-m.me { width: fit-content; max-width: 86%; margin-left: auto; text-align: right; }
+/* Your words, the agents' words (2026-12-07, redone the same night: right-aligned lines read badly). The pattern every
+   good chat app shares (ChatGPT, Claude, Gemini, Le Chat, Grok, T3 Chat): what you wrote is a compact soft bubble on the
+   right, as wide as its words up to about four fifths of the column, its lines read normally from the left, no box
+   around it but its own tint; weevboss's and the agents' replies are plain text across the column, no bubble. Here
+   the bubble keeps weevils' own tint (the thread's colour a step lighter) and theme dress, its right edge on the
+   replies' right edge. In weevboss's thread, a session's (weevboss's brief to an agent keeps its author band on the
+   left), a side talk and For you's conversation, on every width. The one sent and not yet read back (.nx-me) has the
+   same shape, so nothing moves when it lands. A theme can square the corners (--bubble-r). */
+:root { --bubble-r: 18px; }
+:is(.nx-thread, .nx-stage .session-thread) .msg.band.tone:not(.orch) {
+  width: fit-content; max-width: min(80%, 34rem); margin-left: auto; margin-right: calc(2 * var(--pad));
+  border-radius: var(--bubble-r);
+}
+:is(.nx-thread, .nx-stage .session-thread) .msg.band.tone:not(.orch) > .in { padding: 10px 16px; }
+/* The bubble says who wrote it: no « you » over it (its « copied » word still shows after a long press). */
+:is(.nx-thread, .nx-stage .session-thread) .msg.band.tone:not(.orch):not(.copied) > .in > .who { display: none; }
+.nx-me { max-width: min(80%, 34rem); padding: 10px 16px; margin-right: calc(2 * var(--pad)); border-radius: var(--bubble-r); }
+.fy-side-m.me {
+  width: fit-content; max-width: 80%; margin-left: auto; padding: 8px 14px; border-radius: var(--bubble-r);
+  background: color-mix(in oklab, currentColor 10%, transparent);
+}
 
 /* A reply's quote in the empty room left of the column (chat.tsx useGutter, wide screens): beside the reply, level with
    its author's name, its line on the side facing it, up to three lines; the column keeps its height. Its message's
@@ -913,8 +924,8 @@ a.nx-fx-main { text-decoration: none; }
 .nx-talk-turn { font-size: 1rem; line-height: 1.42; overflow-wrap: anywhere; }
 .nx-talk-turn .who { display: block; font-size: 13px; font-weight: 700; margin-bottom: 1px; }
 .nx-talk-turn p { margin: 0; white-space: pre-wrap; }
-/* Yours on the right, as in every thread (see « Your words on the right » above). */
-.nx-talk-turn.you { align-self: flex-end; max-width: 86%; text-align: right; padding: 8px 12px; margin-inline: 0 -12px; background: oklch(from var(--c) calc(l + var(--dl) * 0.8) calc(c * 1.06) h); }
+/* Yours: the same soft bubble as in every thread (see « Your words, the agents' words » above). */
+.nx-talk-turn.you { align-self: flex-end; max-width: min(80%, 34rem); padding: 8px 14px; margin-inline: 0; border-radius: var(--bubble-r); background: oklch(from var(--c) calc(l + var(--dl) * 0.8) calc(c * 1.06) h); }
 .nx-talk-turn.forwarded p, .nx-talk-turn.failed p, .nx-talk-turn .nx-talk-stopped { font-style: italic; opacity: .85; }
 .nx-talk-hand { margin: 2px 0 0; font-size: .9rem; opacity: .9; }
 .nx-talk-hand .living { display: inline; background-color: transparent; border: 0; padding: 0; font: inherit; font-weight: 800; cursor: pointer; }

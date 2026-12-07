@@ -49,8 +49,9 @@ export const projectInstructions = (l: Lang = installationLang()): string => pla
 
 /** The documentation protocol's hooks (server/docs-hook.mjs, docs/project-docs.md), only in a repo that has
  *  docs/project: a session starts knowing where the project stands, and one that landed commits without touching its
- *  docs is asked once to record the work before it stops. Not in the system prompt: the instructions above are already
- *  near what a terminal command holds (core.ts TERMINAL_MAX), and a repo without the protocol pays nothing. */
+ *  docs is asked once to record the work before it stops. Not in the system prompt: the instructions above already
+ *  take a good part of what tmux holds for a whole launch (agent-launch.test.ts), and a repo without the protocol pays
+ *  nothing. */
 export const DOCS_HOOK = path.join(import.meta.dirname, 'docs-hook.mjs')
 /** The settings a project session's Claude gets on its command line: hooks from here are added to the person's own
  *  (weevils' state hooks keep running). */

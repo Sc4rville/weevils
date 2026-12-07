@@ -218,6 +218,10 @@ describe('commits', () => {
     git(d, 'checkout', '-q', '-b', 'feature')
     expect(recordDecision(d, { title: 'A', why: 'b' }, 'en', true).committed).toBe(false)
     git(d, 'checkout', '-q', '-f', 'main')
+    // next, where a repository that keeps one lands its work (main moves only on a release): committed there.
+    git(d, 'checkout', '-q', '-b', 'next')
+    expect(recordDecision(d, { title: 'B', why: 'c' }, 'en', true).committed).toBe(true)
+    git(d, 'checkout', '-q', '-f', 'main')
     fs.appendFileSync(path.join(d, 'docs/project/DECISIONS.md'), '\nhand edit\n')
     expect(recordDecision(d, { title: 'C', why: 'd' }, 'en', true).committed).toBe(false)
     expect(git(d, 'log', '-1', '--format=%s')).toBe('docs')

@@ -10,6 +10,7 @@ import { useT } from '../i18n'
 import BM from '../i18n/bands'
 import M from '../i18n/foryou'
 import { isTheme, themeOf, useApp, type Theme } from './app-context'
+import { themeLabel } from '../custom-layer'
 import './theme-try.css'
 
 const KEY = 'weevils-theme-try'
@@ -34,7 +35,8 @@ function read(): ThemeTry | null {
   let value: ThemeTry | null = null
   try {
     const v = raw ? (JSON.parse(raw) as Partial<ThemeTry>) : null
-    if (v && isTheme(v.before) && isTheme(v.tried) && v.before !== v.tried) value = { before: v.before, tried: v.tried, at: Number(v.at) || 0 }
+    const before = themeOf(v?.before), tried = themeOf(v?.tried)
+    if (v && before === v.before && tried === v.tried && before && tried && before !== tried) value = { before, tried, at: Number(v.at) || 0 }
   } catch { /* not ours */ }
   cached = { raw, value }
   return value
@@ -124,15 +126,15 @@ export function ThemeTryLinks({ themes }: { themes: Theme[] }) {
         if (on && trying) {
           return (
             <span key={id} className="fy-theme-on">
-              <span className="fy-theme-now">{t.themeTrying(names.themeName(id))}</span>
+              <span className="fy-theme-now">{t.themeTrying(themeLabel(id, names.themeName))}</span>
               <a className="living lk-do" href="#" onClick={(e) => { e.preventDefault(); e.stopPropagation(); back() }}>{t.themeBack}</a>
             </span>
           )
         }
-        if (on) return <span key={id} className="fy-theme-now">{t.themeIsYours(names.themeName(id))}</span>
+        if (on) return <span key={id} className="fy-theme-now">{t.themeIsYours(themeLabel(id, names.themeName))}</span>
         return (
           <a key={id} className="living lk-do" href={`#theme=${id}`} onClick={(e) => { e.preventDefault(); e.stopPropagation(); tryTheme(id) }}>
-            {themes.length > 1 ? t.themeTryNamed(names.themeName(id)) : t.themeTry}
+            {themes.length > 1 ? t.themeTryNamed(themeLabel(id, names.themeName)) : t.themeTry}
           </a>
         )
       })}
@@ -174,7 +176,7 @@ export function ThemeTryLayer() {
   if (!trying || now >= until) return null
   return (
     <div className="theme-try-line" role="status">
-      <span className="theme-try-name">{t.themeTrying(names.themeName(trying.tried))}</span>
+      <span className="theme-try-name">{t.themeTrying(themeLabel(trying.tried, names.themeName))}</span>
       <a className="living lk-do" href="#" onClick={(e) => { e.preventDefault(); back() }}>{t.themeBack}</a>
     </div>
   )

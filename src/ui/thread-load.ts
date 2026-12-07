@@ -37,6 +37,8 @@ export interface ThreadState {
   fresh: boolean
   /** The last load failed (or took too long): what shows may be behind, a new try is on its way. */
   failed: boolean
+  /** The last failure was weevils itself saying it has no such conversation (404), not a network miss. */
+  notFound?: boolean
 }
 
 /** One conversation's thread, followed each time `moved` changes (one load at a time, newest.ts), tried again on its
@@ -55,12 +57,12 @@ export function useThread(id: string, moved: unknown, onLoaded?: (d: SessionDeta
     const shown = d.messages?.length || !kept ? d : { ...d, messages: kept.messages }
     setState({ id, detail: shown, fresh: true, failed: false, fails: 0 })
     onLoaded?.(d)
-  }, () => setState((s) => (s.id === id ? { ...s, failed: true, fails: s.fails + 1 } : s)), enabled)
+  }, (e) => setState((s) => (s.id === id ? { ...s, failed: true, fails: s.fails + 1, notFound: (e as { status?: number }).status === 404 } : s)), enabled)
   // After a failure, a new try on its own: the snapshot may not move for a long time (an idle weevils).
   useEffect(() => {
     if (!enabled || !mine.fails) return
     const t = setTimeout(() => setRetry((r) => r + 1), RETRY_MS[Math.min(mine.fails, RETRY_MS.length) - 1])
     return () => clearTimeout(t)
   }, [mine.fails, enabled])
-  return { detail: mine.detail, fresh: mine.fresh, failed: mine.failed }
+  return { detail: mine.detail, fresh: mine.fresh, failed: mine.failed, notFound: mine.failed && !!mine.notFound }
 }

@@ -28,6 +28,7 @@ const { Weevils, joinContext } = await import('./core.ts')
 const { DATA_DIR, HOME, ORCH_DIR, INBOX_DIR } = await import('./config.ts')
 const { setLang, withLang } = await import('./i18n.ts')
 const { bossClaude, projectCodexFlags } = await import('./agent-launch.ts')
+const { relayCodexArgs } = await import('./codex-model.ts')
 const CLAUDE = bossClaude()
 type Transcript = import('./transcripts.ts').Transcript
 
@@ -237,7 +238,9 @@ describe('sessions liées par le relais', () => {
     const sub = path.join(cwd, 'packages', 'cart')
     fs.mkdirSync(sub, { recursive: true })
     const id = await host.openCodex(sub, 'refonte', '[from:weevboss] Tu prends le relais')
-    expect(mux.spawnWv.mock.calls[0].slice(1, 5)).toEqual([sub, 'codex', 'refonte', ['codex', ...projectCodexFlags(), '[from:weevboss] Tu prends le relais']])
+    // Standing in for Claude: Codex's strongest model at a real effort (server/codex-model.ts), never its fast default.
+    expect(mux.spawnWv.mock.calls[0].slice(1, 5)).toEqual([sub, 'codex', 'refonte', ['codex', ...projectCodexFlags(), ...relayCodexArgs(), '[from:weevboss] Tu prends le relais']])
+    expect(relayCodexArgs()).toContain('model_reasoning_effort="high"')
     expect(id).toBe(mux.spawnWv.mock.calls[0][0])
     expect(host.resolve(id)).toBe(id)
   })
@@ -341,6 +344,25 @@ it('a device locale cannot rewrite the shared orchestrator template in another l
  const template=fs.readFileSync(path.join(import.meta.dirname,'orchestrator.en.md'),'utf8').split('{{user}}')[0]
  expect(fs.readFileSync(path.join(ORCH_DIR,'AGENTS.md'),'utf8').startsWith(template)).toBe(true)
  setLang('fr',true)
+})
+
+it('only the author\'s install hears how to ship a version, with weevils\' own folder',()=>{
+ setLang('en',true)
+ const was=process.env.WEEVILS_AUTHOR
+ try{
+  delete process.env.WEEVILS_AUTHOR
+  ;(w as any).prepareOrchestrator()
+  const user=fs.readFileSync(path.join(ORCH_DIR,'CLAUDE.md'),'utf8')
+  expect(user).not.toContain('npm run ship')
+  expect(user).not.toContain('<!-- author -->')
+  process.env.WEEVILS_AUTHOR='1'
+  ;(w as any).prepareOrchestrator()
+  const author=fs.readFileSync(path.join(ORCH_DIR,'CLAUDE.md'),'utf8')
+  expect(author).toContain('npm run ship')
+  expect(author).not.toMatch(/\{\{app\}\}|<!-- \/?author -->/)
+ }finally{
+  if(was===undefined)delete process.env.WEEVILS_AUTHOR;else process.env.WEEVILS_AUTHOR=was
+ }
 })
 
 it('intercepts bare model controls at normal session send and command entrypoints without typing into a pane', async()=>{

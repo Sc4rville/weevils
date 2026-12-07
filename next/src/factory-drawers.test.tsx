@@ -4,6 +4,8 @@
 // to put it back (2026-12-02: « ça devient une catégorie à part entière… quand tu épingles, ça prend une couleur
 // attribuée et ça rentre dans les grosses colonnes, quand tu désépingles, ça se retransforme en ce petit truc »). The
 // whole round trip, side bar pin → category → its pin → side bar, for both, with the server's answer in between.
+// Since 2026-12-07 every category of Your factory has that same pin (« je veux le mettre sur toutes les catégories
+// factory »): Machines, Intelligence, Projects and Sessions too, and a repo of Projects has it where its switch stood.
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -23,7 +25,7 @@ vi.mock('../../src/api', () => ({ api: { tempo: async () => { throw new Error('n
 localStorage.setItem('weevils-language', 'en')
 for (let p: object | null = HTMLElement.prototype; p; p = Object.getPrototypeOf(p)) if (Object.hasOwn(p, 'animate')) delete (p as { animate?: unknown }).animate
 
-const { FactorySection, flipProject, drawerOn, drawerPinned, showDrawer, useFlips } = await import('./factory.tsx')
+const { FactorySection, flipProject, drawerOn, drawerPinned, pinnedCategories, showDrawer, useFlips } = await import('./factory.tsx')
 const { PinMark } = await import('./pin.tsx')
 const { Ctx } = await import('../../src/ui/app-context.tsx')
 
@@ -33,18 +35,24 @@ const snap = (drawers: Record<string, boolean>) => ({
   projects: [repo('shop'), repo('notes')], pinnedRepos: ['shop'], hiddenProjects: [], sideDrawers: drawers,
 }) as unknown as Snapshot
 
-/** The side bar's two drawers, on the very rules main.tsx and pages.tsx draw them with: there while drawerOn, their
- *  pin while drawerPinned, a tap on the pin → showDrawer(id, false). */
+/** The side bar's drawers, on the very rules main.tsx and pages.tsx draw them with: autonomous and pages there while
+ *  drawerOn, their pin while drawerPinned, a tap on the pin → showDrawer(id, false); the other categories as main.tsx
+ *  draws them, FactorySection alone (only) while pinned. */
 function SideBarDrawers({ snap: s }: { snap: Snapshot }) {
   useFlips(s)
   return (
     <nav className="side">
-      {DRAWERS.map((id) => drawerOn(s, id) && (
+      {(['autonomous', 'pages'] as const).map((id) => drawerOn(s, id) && (
         <section key={id} className={`side-${id}`}>{drawerPinned(s, id) && <PinMark name={id} onUnpin={() => showDrawer(id, false)} />}{id}</section>
+      ))}
+      {pinnedCategories(s).map((id) => (
+        <div key={id} className={`side-${id}`}><FactorySection only={id} snap={s} colors={{}} page={() => {}} toBoss={() => {}} openSession={() => {}} /></div>
       ))}
     </nav>
   )
 }
+/** The categories with a fold (Tempo needs the server's tempo, absent here). */
+const CATS = DRAWERS.filter((id) => id !== 'tempo')
 
 let root: Root
 let host: HTMLDivElement
@@ -95,23 +103,25 @@ const projectsList = () => {
   }
   return names
 }
-const NAME: Record<string, string> = { autonomous: 'Autonomous', pages: 'Pages' }
-const head = (id: string) => [...host.querySelectorAll<HTMLElement>('.nx-fx-d1')].find((b) => b.querySelector('.nx-row-title')?.textContent === NAME[id])
+const NAME: Record<string, string> = { autonomous: 'Autonomous', pages: 'Pages', machines: 'Machines', intelligence: 'Intelligence', projects: 'Projects', sessions: 'Sessions' }
+const head = (id: string) => [...host.querySelectorAll<HTMLElement>('nav ~ section .nx-fx-d1')].find((b) => b.querySelector('.nx-row-title')?.textContent === NAME[id])
 const pinOf = (id: string) => head(id)!.querySelector<HTMLButtonElement>('button.nx-fx-pin')!
 const inSideBar = (id: string) => !!host.querySelector(`.side-${id}`)
 
-it('out of the side bar, autonomous and pages are categories of Your factory like Machines, never rows of Projects', async () => {
+it('out of the side bar, every category is one of Your factory with the same pin, never rows of Projects', async () => {
   await mount(snap({ autonomous: false, pages: false }))
   expect(categories().slice(0, 6)).toEqual(['Machines', 'Intelligence', 'Projects', 'Sessions', 'Autonomous', 'Pages'])
-  for (const id of DRAWERS) {
+  for (const id of CATS) {
     expect(projectsList()).not.toContain(id)
     expect(projectsList()).not.toContain(NAME[id])
     // The same band as Machines: a level band, its name folds it.
     expect(head(id)!.classList.contains('nx-fx-d1')).toBe(true)
-    expect(head(id)!.querySelector('button.nx-fx-main')!.getAttribute('aria-expanded')).toBe('false')
+    expect(head(id)!.querySelector('button.nx-fx-main')!.getAttribute('aria-expanded')).toBe(id === 'projects' ? 'true' : 'false')
     // The small pin, last in its band (the column of « + » and « > »), always there.
     const pin = pinOf(id)
-    expect(pin.getAttribute('aria-label')).toBe(`Pin ${id} to the side bar`)
+    expect(pin.getAttribute('aria-label')).toBe(`Pin ${id}`)
+    expect(pin.getAttribute('aria-pressed')).toBe('false')
+    expect(pin.classList.contains('nx-pin-on')).toBe(false)
     expect(pin.closest('.chars')).not.toBeNull()
     expect(pin.closest('.chars')!.nextElementSibling).toBeNull()
   }
@@ -131,9 +141,9 @@ it('its fold opens what it holds: the automations, the pages, each with its « +
   expect(opened.slice(1)).toEqual(['new auto', { kind: 'pages-new' }])
 })
 
-it('pinned, a drawer is only its big band in the side bar: nothing of it in Your factory', async () => {
-  await mount(snap({ autonomous: true, pages: true }))
-  for (const id of DRAWERS) {
+it('pinned, a category is only its big band in the side bar: nothing of it in Your factory', async () => {
+  await mount(snap(Object.fromEntries(CATS.map((id) => [id, true]))))
+  for (const id of CATS) {
     expect(inSideBar(id)).toBe(true)
     expect(head(id)).toBeUndefined()
     expect(projectsList()).not.toContain(id)
@@ -149,9 +159,9 @@ it('autonomous with no automation yet, left to its own rule, is a category too, 
   expect(head('autonomous')).toBeUndefined()
 })
 
-it('round trip, for both: side bar pin → a category of Your factory → its pin → back in the side bar', async () => {
-  await mount(snap({ autonomous: true, pages: true }))
-  for (const id of DRAWERS) {
+it('round trip, for every category: side bar pin → a category of Your factory → its pin → back in the side bar', async () => {
+  await mount(snap(Object.fromEntries(CATS.map((id) => [id, true]))))
+  for (const id of CATS) {
     await act(async () => void host.querySelector<HTMLElement>(`.side-${id} .nx-pin-tap`)!.click())
     expect(inSideBar(id)).toBe(false)
     expect(head(id)).toBeDefined()
@@ -166,8 +176,31 @@ it('round trip, for both: side bar pin → a category of Your factory → its pi
     expect(head(id)).toBeUndefined()
     expect(host.querySelector(`.side-${id} .nx-pin-tap`)).not.toBeNull()
   }
-  expect(posts.map((p) => p.body)).toEqual([
-    { id: 'autonomous', shown: false }, { id: 'autonomous', shown: true },
-    { id: 'pages', shown: false }, { id: 'pages', shown: true },
-  ])
+  expect(posts.map((p) => p.body)).toEqual(CATS.flatMap((id) => [{ id, shown: false }, { id, shown: true }]))
+})
+
+it('a category pinned in the side bar wears its own colour and the filled pin; Machines is in Your factory until pinned', async () => {
+  await mount(snap({}))
+  expect(inSideBar('machines')).toBe(false)
+  await act(async () => void pinOf('machines').click())
+  const band = host.querySelector<HTMLElement>('.side-machines section.nx-fx-side')!
+  expect(band.style.getPropertyValue('--c')).toBe('var(--p8)')
+  const pin = band.querySelector<HTMLElement>('.nx-pin-tap')!
+  expect(pin.getAttribute('aria-label')).toBe('Unpin machines')
+  expect(pin.classList.contains('nx-pin-on')).toBe(true)
+})
+
+it('a repo of Projects has the pin where its switch stood: filled while in the side bar, one tap takes it out or back', async () => {
+  await mount(snap({}))
+  const pinOfRepo = (name: string) => host.querySelector<HTMLButtonElement>(`button.nx-fx-row-pin[aria-label$=" ${name}"]`)!
+  expect(host.querySelector('nav ~ section [role="switch"][aria-label$="in the side bar"]')).toBeNull()
+  expect(pinOfRepo('shop').getAttribute('aria-pressed')).toBe('true')
+  expect(pinOfRepo('shop').getAttribute('aria-label')).toBe('Unpin shop')
+  expect(pinOfRepo('notes').getAttribute('aria-pressed')).toBe('false')
+  await act(async () => void pinOfRepo('shop').click())
+  expect(posts.at(-1)).toEqual({ path: '/api/factory/project', body: { id: 'shop', repos: ['shop'], shown: false } })
+  expect(pinOfRepo('shop').getAttribute('aria-pressed')).toBe('false')
+  await act(async () => void pinOfRepo('notes').click())
+  expect(posts.at(-1)).toEqual({ path: '/api/factory/project', body: { id: 'notes', repos: ['notes'], shown: true } })
+  expect(pinOfRepo('notes').getAttribute('aria-pressed')).toBe('true')
 })

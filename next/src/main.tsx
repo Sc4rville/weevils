@@ -16,7 +16,7 @@ import { autoOfSession } from '../../src/ui/auto-model.ts'
 import { screenHeight, trackFullHeight } from '../../src/ui/viewport.ts'
 import { talkHost } from '../../src/ui/tour-bus.ts'
 import { improvingProject, mainProjectRank, selfProject } from '../../src/ui/recursive-identity.ts'
-import { Ctx, THEME_COLOR, colorSlots, themeOf, type AppCtx, type Page, type Theme } from '../../src/ui/app-context.tsx'
+import { Ctx, colorSlots, themeColor, themeOf, type AppCtx, type Page, type Theme } from '../../src/ui/app-context.tsx'
 import { PageView, SessionTalkEdge, SessionTalkSlot } from '../../src/ui/pages.tsx'
 import { FootBand } from '../../src/ui/bands.tsx'
 import { Collapse, WorkingMark, composerLook, spring, threadLook } from '../../src/ui/bits.tsx'
@@ -45,14 +45,15 @@ import { registerWorker, useWorker } from './worker.ts'
 import { installScrollHint } from './scroll-hint.ts'
 import { freshNow, keepFresh } from './fresh.ts'
 import { ThemeTryLayer, staleApp } from '../../src/ui/theme-try.tsx'
+import { OwnLayer } from '../../src/ui/own-layer.tsx'
 import { pageLink, pageOfHash } from '../../shared/pages.ts'
 import { automationRun, looseInSideBar } from '../../shared/loose.ts'
 import { toAutos, toBoss, type Reach } from './reach.ts'
 import { FOCUS_BOSS } from '../../src/ui/follow.ts'
 import { NextProjectPage } from './project.tsx'
-import { NextAutoPage } from './auto.tsx'
-import { droppedNow, onOffNow, useAutoFlips } from './auto-state.ts'
-import { drawerOn, drawerPinned, FactorySection, looseSessions, NextMachinePage, pinnedProject, showDrawer, showProject, shownNow, useFlips } from './factory.tsx'
+import { NextAutoConversation, NextAutoPage } from './auto.tsx'
+import { autoOrder, droppedNow, onOffNow, useAutoFlips } from './auto-state.ts'
+import { drawerOn, drawerPinned, FactorySection, looseSessions, NextMachinePage, pinnedCategories, pinnedProject, showDrawer, showProject, shownNow, useFlips } from './factory.tsx'
 import { PinMark } from './pin.tsx'
 import { TalkCtx, useTalk, useTalks } from '../../src/ui/auto-talk.ts'
 import { useApp } from '../../src/ui/app-context.tsx'
@@ -65,8 +66,11 @@ import { MAX_TALKS, SessionTalkControls, SideTalks, TalkStrokes, sessionTalkEdge
 import { TILE } from './tiles.ts'
 import TM from '../../src/i18n/thread.ts'
 import { NewPage, PageStudio, PagesSection, type NxPage } from './pages.tsx'
+import { NextOwnPage, OwnGroup, sideLine, useReleaseNotes } from './own.tsx'
+import OM from '../../src/i18n/own-column.ts'
 import { TourLayer, useTour } from './tour.tsx'
 import { Syncing } from '../../src/ui/loading.tsx'
+import { Away, Reconnecting, SignIn } from './calm-screens.tsx'
 import { CalmBoundary } from '../../src/ui/calm-boundary.tsx'
 import { lastOpened, noteOpened } from './recent.ts'
 import { sessionColor } from '../../src/ui/project-color.ts'
@@ -108,7 +112,7 @@ function useTheme(shared: string | undefined): [Theme, (t: Theme) => void] {
   }, [shared])
   useLayoutEffect(() => {
     document.documentElement.dataset.theme = theme
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', THEME_COLOR[theme])
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', themeColor(theme))
     try { localStorage.setItem(THEME_KEY, theme) } catch { /* no storage */ }
   }, [theme])
   const pick = useCallback((t: Theme) => {
@@ -229,6 +233,9 @@ export function ProjectGroup({ snap, project, color, current, open, page, boss, 
   const busy = sessions.some(working)
   const recursive = selfProject(project)
   const improving = improvingProject(project, own)
+  // weevils' author's install: under « weevils », the version out and what waits on next for the next one (own.tsx).
+  const om = useT(OM)
+  const release = useReleaseNotes(!!boss && !!snap.config?.author)
   return (
     <section className={`nx-project band ${recursive ? 'recursive-identity' : ''} ${improving ? 'recursive-active' : ''}`} style={{ '--c': `var(--${color})` } as React.CSSProperties}>
       <div className="nx-project-line">
@@ -262,6 +269,12 @@ export function ProjectGroup({ snap, project, color, current, open, page, boss, 
         </div>
       </div>
       <Collapse open={!folded}>
+      {release && (
+        <button className="nx-row nx-sub nx-more nx-release-row" onClick={() => page({ kind: 'project', projectId: project.id })}>
+          <span className="nx-mark" />
+          <span className="nx-row-text"><span className="nx-row-sub">{sideLine(release, om)}</span></span>
+        </button>
+      )}
       {[...active, ...(more ? done : [])].map((r) => {
         // A row holding several runs unfolds them; any other row opens its session.
         const many = r.runs.length > 1
@@ -338,9 +351,11 @@ export function looseShownNow(snap: Snapshot, current: string | null): Session[]
 }
 
 /** Where weevboss has no repo of its own (anyone else's install): those rows under its row, the same order and fold. */
-export function LooseRows({ snap, current, open }: { snap: Snapshot; current: string | null; open: (id: string | null) => void }) {
+export function LooseRows({ snap, current, open, extra = [] }: { snap: Snapshot; current: string | null; open: (id: string | null) => void
+  /** Ranked with them: the conversations on this install's own weevils, on anyone's but its author's (SideBar). */
+  extra?: Session[] }) {
   const t = useT(SR)
-  const list = looseShownNow(snap, current)
+  const list = [...looseShownNow(snap, current), ...extra]
   const [more, setMore] = useState(() => foldPrefs()['__loose/done'] === false)
   if (!list.length) return null
   const { active, done } = bandRows(snap, '', snap.now, list)
@@ -399,14 +414,19 @@ function SideBar({ snap: all, colors, current, open, close, page, openPages, sti
     .filter((p) => p.id !== AUTO_DIR && p.id !== MISC && shownNow(snap, p))
     .sort((a, b) => mainProjectRank(a, busy(a) ? 0 : 1) - mainProjectRank(b, busy(b) ? 0 : 1) || last(b) - last(a))
   const self = snap.projects.find((p) => selfProject(p))
+  // weevils' author (a setting of the install, server/own-column.ts): their « weevils » column above their own.
+  const author = !!snap.config?.author
+  // Anyone else: weevils itself is no product of theirs. A conversation on their own install (their weevils, changed
+  // for them) is theirs, a row of their own column.
+  const ownWeevils = !author && self ? snap.sessions.filter((s) => !s.archived && s.projectId === self.id) : []
   const [autosFolded, setAutosFolded] = useState(() => !!foldPrefs().__automations)
   const foldAutos = () => setAutosFolded((v) => (saveFold('__automations', !v), !v))
   // A switch just flipped or a delete just confirmed on an automation's page shows here at once (auto-state.ts).
   useAutoFlips(snap)
   const autos = (snap.optimizers ?? []).filter((o) => o.state !== 'proposed' && o.state !== 'refused' && !droppedNow(o.id))
   const autosOn = drawerOn(snap, 'autonomous')
-  const autoRank = (o: Optimizer) => (o.state === 'running' ? 0 : o.state === 'queued' ? 1 : 2)
-  autos.sort((a, b) => autoRank(a) - autoRank(b))
+  // What works first, then the latest made or changed: a new automation is at the top, never buried at the bottom.
+  autos.sort(autoOrder)
   // « + » as in the app's automations drawer (h24.tsx): a new automation, opened at once on its talk.
   const talks = useTalk()
   const [creating, setCreating] = useState(false)
@@ -443,21 +463,23 @@ function SideBar({ snap: all, colors, current, open, close, page, openPages, sti
       <motion.nav className="nx-side" style={{ x }} initial={still ? false : { x: '-100%' }} animate={{ x: 0 }} exit={{ x: '-100%' }} transition={PANEL}
         ref={nav} onPointerDownCapture={() => { dragged.current = false }} onDrag={(_, i) => { if (Math.abs(i.offset.x) > 10) dragged.current = true }} onClickCapture={noTapAfterDrag} drag="x" dragDirectionLock dragConstraints={{ left: -400, right: 0 }} dragElastic={{ left: 0.2, right: 0 }} dragMomentum={false} onDragEnd={onEnd}>
         <div className="nx-side-scroll" onClick={(e) => { if (e.target === e.currentTarget) close() }}>
-          {/* weevboss and weevils' own repo are one block at the top (weevils improving itself). Where weevboss has no
-              repo of its own (anyone else's install), the block is its logo and « weevils » alone. */}
-          {self ? (
-            <ProjectGroup snap={snap} project={self} color={colors[self.id] ?? 'p0'} current={current} open={open} page={page} boss
-              extra={looseShownNow(snap, current)} />
+          {/* The top of the side bar (docs/next-interaction.md): on weevils' author's install (WEEVILS_AUTHOR=1), the
+              « weevils » column — weevboss and weevils' own repo in one block, what goes to next and then a release —
+              and right under it their own column; on anyone else's, their own column alone, first. */}
+          {author && (self ? (
+            <ProjectGroup snap={snap} project={self} color={colors[self.id] ?? 'p0'} current={current} open={open} page={page} boss />
           ) : (
             <section className={`nx-project band nx-boss-band recursive-identity recursive-active`}>
               <button className={`nx-row nx-boss-row ${current === null ? 'nx-active' : ''}`} onClick={() => open(null)} aria-label="weevboss">
                 <WeevbossLogo className="nx-logo" />
                 <span className="nx-row-title">weevils</span>
               </button>
-              {/* The conversations started with no repo, while they work: rows under weevboss, nothing of their own. */}
-              <LooseRows snap={snap} current={current} open={open} />
             </section>
-          )}
+          ))}
+          <OwnGroup snap={snap} current={current} open={open} page={page} top={!author} newConversation={() => page({ kind: 'new', projectId: MISC })}
+            busy={[...looseShownNow(snap, current), ...ownWeevils].some((s) => working(s) && !alone(snap, s))}>
+            <LooseRows snap={snap} current={current} open={open} extra={ownWeevils} />
+          </OwnGroup>
           {projects.filter((p) => p !== self).map((p) => (
             <ProjectGroup key={p.id} snap={snap} project={p} color={colors[p.id] ?? 'p0'} current={current} open={open} page={page}
               pinned={pinnedProject(snap, p)} />
@@ -491,7 +513,12 @@ function SideBar({ snap: all, colors, current, open, close, page, openPages, sti
           )}
           {/* Pages: the person's own pages, each built in a conversation (pages.tsx). */}
           {drawerOn(snap, 'pages') && <PagesSection snap={all} page={page} openSlugs={openPages} pinned={drawerPinned(snap, 'pages')} onUnpin={() => showDrawer('pages', false)} />}
-          {/* Your factory: machines, intelligence, projects and the global Tempo (factory.tsx). */}
+          {/* The categories of Your factory pinned here (2026-12-07): each a band of its own colour, its pin to take it
+              back into Your factory (factory.tsx FactorySection only). */}
+          {pinnedCategories(snap).map((id) => (
+            <FactorySection key={id} only={id} snap={snap} colors={colors} page={page} toBoss={close} openSession={(sid) => open(sid)} />
+          ))}
+          {/* Your factory: machines, intelligence, projects and the global Tempo (factory.tsx), all those not pinned. */}
           <FactorySection snap={snap} colors={colors} page={page} toBoss={close} openSession={(id) => open(id)} autos={autos} newAuto={create} />
           {/* Settings: the app's own band (bands.tsx FootBand), every other line of it, so whatever the app adds there
               shows here too; machines, subscriptions and Tempo live in Your factory; no line to the classic app (an address away). */}
@@ -646,8 +673,8 @@ const PANE = {
 }
 
 function App() {
-  const [auth, login, logout] = useAuth()
-  const { snap } = useSnapshot(auth === 'in')
+  const [auth, login, logout, authInfo] = useAuth()
+  const { snap, offline } = useSnapshot(auth === 'in')
   // weevboss and the server's lines read the person's clock: this device tells its zone once per visit (src/time-zone.ts).
   useEffect(() => { if (auth === 'in') reportTimeZone() }, [auth])
   const [theme, setTheme] = useTheme((snap as (Snapshot & { theme?: string }) | null)?.theme)
@@ -958,7 +985,8 @@ function App() {
   const spot = useCallback(() => spotRef.current(), [])
 
   if (auth === 'checking') return <main className="nx-center" />
-  if (auth === 'out') return <SignIn login={login} />
+  if (auth === 'out') return <SignIn login={login} linkFailed={authInfo.linkFailed} />
+  if (auth === 'away') return <Away retry={authInfo.retry} />
   // Before the first snapshot: the small turning « synchronisation… » line, never a blank screen with a lone mark.
   if (!snap) return <main className="nx-center"><Syncing /></main>
 
@@ -984,7 +1012,7 @@ function App() {
     unfoldAutos: () => saveFold('__automations', false),
   }
   const ctx: AppCtx = {
-    snap, now, offline: false, colors, push, back,
+    snap, now, offline, colors, push, back,
     replace: (p) => setPages((s) => [...s.slice(0, -1), { p, side: s.at(-1)?.side ?? false }]),
     home: () => setPages([]),
     // The app's « open the automations » (its drawer): in next, the side bar on its Autonomous section.
@@ -1039,10 +1067,11 @@ function App() {
             back out to the right (its chevron, or its swipe following the finger), uncovering what was under it. */}
         <AnimatePresence>
           {pages.map(({ p }, i) => {
-            const key = `${i}:${p.kind}:${p.kind === 'files' ? `${p.repo}/${p.dir}` : p.kind === 'file' ? p.path : p.kind === 'project' ? p.projectId : p.kind === 'session' || p.kind === 'auto' ? p.id : p.kind === 'page-studio' ? p.slug : p.kind === 'webpage' ? p.path : ''}`
+            const key = `${i}:${p.kind}:${p.kind === 'files' ? `${p.repo}/${p.dir}` : p.kind === 'file' ? p.path : p.kind === 'project' ? p.projectId : p.kind === 'session' || p.kind === 'auto' || p.kind === 'auto-conv' ? p.id : p.kind === 'page-studio' ? p.slug : p.kind === 'webpage' ? p.path : ''}`
             if (p.kind === 'pages-new') return <NewPage key={key} />
             if (p.kind === 'page-studio') return <PageStudio key={key} slug={p.slug} />
-            return p.kind === 'project' ? <NextProjectPage key={key} projectId={p.projectId} /> : p.kind === 'auto' ? <NextAutoPage key={key} id={p.id} /> : p.kind === 'machine' && p.machine ? <NextMachinePage key={key} id={p.machine} /> : <PageView key={key} page={p} />
+            if (p.kind === 'own') return <NextOwnPage key={key} />
+            return p.kind === 'project' ? <NextProjectPage key={key} projectId={p.projectId} /> : p.kind === 'auto' ? <NextAutoPage key={key} id={p.id} /> : p.kind === 'auto-conv' ? <NextAutoConversation key={key} id={p.id} /> : p.kind === 'machine' && p.machine ? <NextMachinePage key={key} id={p.machine} /> : <PageView key={key} page={p} />
           })}
         </AnimatePresence>
       </div>
@@ -1051,9 +1080,11 @@ function App() {
       <Select />
       <TourLayer {...tour} />
       <ThemeTryLayer />
+      <OwnLayer />
     </motion.div>
     {/* Side talks with weevboss (side-talk.tsx): beside the stage on a computer, over it on a phone. */}
     <SideTalks />
+    {offline && <Reconnecting />}
     </TalkHost>
     </SessionTalkEdge.Provider>
     </SessionTalkSlot.Provider>
@@ -1086,22 +1117,6 @@ function StripInner({ working }: { working: boolean }) {
 function TalkHost({ children }: { children: React.ReactNode }) {
   const { snap } = useApp()
   return <TalkCtx.Provider value={useTalks(snap.optimizers)}>{children}</TalkCtx.Provider>
-}
-
-function SignIn({ login }: { login: (code: string) => Promise<void> }) {
-  const [code, setCode] = useState('')
-  const [error, setError] = useState('')
-  return (
-    <main className="nx-signin band" style={{ '--c': 'var(--agent)' } as React.CSSProperties}>
-      <WeevbossLogo className="nx-logo-big" />
-      <p>Open your weevils login link with this address, or type your access code.</p>
-      <form onSubmit={(e) => { e.preventDefault(); login(code).catch((err) => setError((err as Error).message)) }}>
-        <input value={code} onChange={(e) => setCode(e.target.value)} placeholder="Access code" autoComplete="current-password" type="password" />
-        <button className="nx-send" aria-label="Sign in" disabled={!code.trim()}><Icon name="arrow" dir="right" /></button>
-      </form>
-      {error && <p className="nx-error">{error}</p>}
-    </main>
-  )
 }
 
 registerWorker()

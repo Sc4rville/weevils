@@ -4,6 +4,8 @@ import { tr } from '../i18n'
 import M from '../i18n/format'
 import S from '../i18n/setup'
 import { isBrick, isSecretName, type Brick } from '../../shared/setup.ts'
+import { maskSecrets } from '../../shared/secrets.ts'
+import { markSecrets } from './secret-store'
 
 /** Une puce : « [[setup:mail]] » (une brique) ou « [[setup:key:RUNPOD_API_KEY]] » (un secret demandé). */
 const ANY_CHIP = /\[\[setup:(?:key:([A-Z][A-Z0-9_]{1,63})|([a-z]+))\]\]/g
@@ -13,7 +15,7 @@ export type ChipId = Brick | `key:${string}`
 /** Une puce de branchement écrite dans le texte de weevboss (« [[setup:mail]] »), par son libellé : « brancher le pont e-mail ». */
 export const chipLabel = (c: ChipId): string => (c.startsWith('key:') ? tr(S).keyChip(c.slice(4)) : tr(S)[`chip_${c as Brick}`])
 /** Le texte avec ses puces lues comme leur libellé (aperçus, copie) : la phrase reste lisible, jamais « via . ». */
-export const chipLabels = (text: string): string => withoutWinMarks(text).replace(ANY_CHIP, (m, k: string | undefined, b: string | undefined) => chipOf(k, b) ? chipLabel(chipOf(k, b)!) : m)
+export const chipLabels = (text: string): string => maskSecrets(withoutWinMarks(text)).replace(ANY_CHIP, (m, k: string | undefined, b: string | undefined) => chipOf(k, b) ? chipLabel(chipOf(k, b)!) : m)
 const chipOf = (k: string | undefined, b: string | undefined): ChipId | null => (k ? (isSecretName(k) ? `key:${k}` : null) : isBrick(b) ? b : null)
 
 /** The tool a session runs on, as its product name (« Claude », « Codex »): never the lowercase id. */
@@ -75,12 +77,22 @@ export function plain(text: string, keep = false): string {
 }
 
 /** Morceau d'une ligne de texte : prose, lien, ou commande entre accents graves. */
-export type Inline = { kind: 'text'; s: string } | { kind: 'url'; href: string; label: string } | { kind: 'cmd'; s: string } | { kind: 'chip'; brick: ChipId }
+export type Inline = { kind: 'text'; s: string } | { kind: 'url'; href: string; label: string } | { kind: 'cmd'; s: string } | { kind: 'chip'; brick: ChipId } | { kind: 'secret'; id: string }
+
+/** Schemes never made a link: they run code or open what is on the device (« javascript: », « data: », « file: »…). */
+const UNSAFE_SCHEME = /^(?:javascript|vbscript|livescript|data|file|blob|about|filesystem|view-source|jar|intent|chrome|chrome-extension|moz-extension|safari-extension|ms-[a-z0-9-]*|search-ms|smb|nfs|afp|res|mhtml|cid|mid|ws|wss)$/i
+
+/** An app's address another app opens (« exp://192.168.1.20:8081 » for Expo Go, « myapp://item/3 »): a link, unless
+ *  its scheme runs code or reaches the device's files. Web addresses are not « app » links. */
+export function appScheme(href: string): boolean {
+  const m = /^([a-z][a-z0-9+.-]{1,31}):\/\/[^\s]/i.exec(href)
+  return !!m && !/^https?$/i.test(m[1]) && !UNSAFE_SCHEME.test(m[1]) && !/[\u0000-\u001f\u007f\s<>"'`]/.test(href)
+}
 
 /** Domaines nus reconnus sans https:// (« myaccount.google.com/… ») : seulement des extensions courantes, pour ne pas prendre « core.ts » pour un site. */
 const TLD = 'com|org|net|io|dev|app|tech|fr|ai|co|me|gg|xyz|eu|uk|de|be|ch|ca|us|tv|ly|cloud|site|page'
 const URL_RE = new RegExp(
-  String.raw`\[([^\]\n]+)\]\(([^)\s]*)\)|` + '`([^`\\n]+)`' + String.raw`|(https?:\/\/[^\s<>"'` + '`' + String.raw`]+)|(?<![@\w.\/-])((?:[a-z0-9-]+\.)+(?:${TLD})(?:\/[^\s<>"'` + '`' + String.raw`]*)?)(?![\w@-])`,
+  String.raw`\[([^\]\n]+)\]\(([^)\s]*)\)|` + '`([^`\\n]+)`' + String.raw`|(https?:\/\/[^\s<>"'` + '`' + String.raw`]+)|(?<![@\w.\/-])((?:[a-z0-9-]+\.)+(?:${TLD})(?:\/[^\s<>"'` + '`' + String.raw`]*)?)(?![\w@-])|(?<![\w.+-])([a-z][a-z0-9+.-]{1,31}:\/\/[^\s<>"'` + '`' + String.raw`]+)`,
   'gi',
 )
 
@@ -92,14 +104,24 @@ function trimUrl(u: string): string {
 }
 
 /** Repère les liens (nus ou markdown) et, si `code`, les commandes `…` ; le reste reste du texte. */
+/** A puce, or a secret's marker (shared/secrets.ts), with the backticks an agent may have put around it. */
+const ANY_SLOT = /\[\[setup:(?:key:([A-Z][A-Z0-9_]{1,63})|([a-z]+))\]\]|`?\[\[secret:([a-z0-9]{4,32})\]\]`?/g
+
 export function inline(text: string, code = true): Inline[] {
-  // Les puces de branchement (« [[setup:mail]] ») d'abord, à leur place dans la phrase ; le reste comme avant.
+  // Les puces de branchement (« [[setup:mail]] ») d'abord, à leur place dans la phrase ; le reste comme avant. A secret
+  // still in clear (an older server) is masked here first, then drawn like the server's marker.
+  text = markSecrets(text)
   const out: Inline[] = []
   let last = 0
-  for (const m of text.matchAll(ANY_CHIP)) {
+  for (const m of text.matchAll(ANY_SLOT)) {
+    const i = m.index ?? 0
+    if (m[3]) {
+      out.push(...inlineText(text.slice(last, i), code), { kind: 'secret', id: m[3] })
+      last = i + m[0].length
+      continue
+    }
     const c = chipOf(m[1], m[2])
     if (!c) continue
-    const i = m.index ?? 0
     out.push(...inlineText(text.slice(last, i), code), { kind: 'chip', brick: c })
     last = i + m[0].length
   }
@@ -123,7 +145,7 @@ function inlineText(text: string, code: boolean): Inline[] {
       push(text.slice(last, i))
       // A markdown link: a web or app address is a link; any other target (« (#) », a placeholder, a file name) leaves
       // its label as words, never the raw « [label](target) ».
-      if (/^https?:\/\//i.test(m[2]) || /^\/(?!\/)/.test(m[2])) out.push({ kind: 'url', href: m[2], label: m[1] })
+      if (/^https?:\/\//i.test(m[2]) || /^\/(?!\/)/.test(m[2]) || appScheme(m[2])) out.push({ kind: 'url', href: m[2], label: m[1] })
       else push(m[1])
       last = i + m[0].length
     } else if (m[3] !== undefined) {
@@ -140,6 +162,13 @@ function inlineText(text: string, code: boolean): Inline[] {
       const u = trimUrl(m[5])
       push(text.slice(last, i))
       out.push({ kind: 'url', href: `https://${u}`, label: u })
+      last = i + u.length
+    } else if (m[6]) {
+      const u = trimUrl(m[6])
+      // Not an app's address (an unsafe scheme, a word before « :// »): left as words.
+      if (!appScheme(u)) continue
+      push(text.slice(last, i))
+      out.push({ kind: 'url', href: u, label: u })
       last = i + u.length
     }
   }

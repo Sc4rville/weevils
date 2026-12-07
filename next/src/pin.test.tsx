@@ -3,7 +3,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { setLang } from '../../src/i18n'
-import { PinMark } from './pin.tsx'
+import { Pin, PinMark } from './pin.tsx'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 let host: HTMLDivElement, root: Root
@@ -26,4 +26,21 @@ it('a pin with nothing to unpin is only a mark', async () => {
   await act(async () => root.render(<PinMark />))
   await tap()
   expect(pin().getAttribute('role')).toBeNull()
+})
+
+it('the one pin: thin while what it holds waits, filled with the « do » colour once pinned, one tap swaps them', async () => {
+  const toggle = vi.fn()
+  await act(async () => root.render(<Pin on={false} name="Machines" onToggle={toggle} />))
+  const b = host.querySelector<HTMLButtonElement>('button.nx-pin-btn')!
+  expect(b.getAttribute('aria-label')).toBe('Pin Machines')
+  expect(b.getAttribute('aria-pressed')).toBe('false')
+  expect(b.classList.contains('nx-pin-on')).toBe(false)
+  await act(async () => b.click())
+  expect(toggle).toHaveBeenCalledWith(true)
+  await act(async () => root.render(<Pin on name="Machines" onToggle={toggle} />))
+  expect(b.getAttribute('aria-label')).toBe('Unpin Machines')
+  expect(b.classList.contains('nx-pin-on')).toBe(true)
+  expect(b.classList.contains('lk-do')).toBe(true)
+  await act(async () => b.click())
+  expect(toggle).toHaveBeenLastCalledWith(false)
 })

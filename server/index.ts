@@ -1,5 +1,6 @@
 import type { RequestOrigin } from '../shared/api.ts'
-import { sendJson } from './http-json.ts'
+import { filterJson, sendJson } from './http-json.ts'
+import { redactsFor, SecretVault } from './secret-redact.ts'
 import { collectionReaders } from './page-collections.ts'
 import { markdownFileRoutes } from './markdown-files.ts'
 import { proposeThinkLayout } from './think-ai.ts'
@@ -68,8 +69,8 @@ import { claudeQuota, claudeWindows, quotas, rate as tokenRate, today as usageTo
 import { Relay, defaultDeps } from './relay.ts'
 import { ClaudeAccounts, accountsOn, defaultRoot, setAccounts } from './claude-accounts.ts'
 import { ProviderHealth } from './provider-health.ts'
-import { preferredTool, providerStatus, setProviderRoute } from './provider.ts'
-import { aiAllowed } from './ai-consent.ts'
+import { codexLogged, preferredTool, providerStatus, setProviderRoute } from './provider.ts'
+import { aiAllowed, engineOn } from './ai-consent.ts'
 import { EngineError, chooseEngine } from './boss-engine.ts'
 import type { InfraDetail, MachineBrief, MachineFacts, Reach, TokenRate, UsageToday } from '../shared/infra.ts'
 import { facts } from './discover.ts'
@@ -82,6 +83,10 @@ import type { ForYouItem } from '../shared/foryou.ts'
 import { outcomeWriter } from './talk-outcomes.ts'
 import TK from './i18n/talks.ts'
 import { Setup, installPlan, personalHere, shellEnv, which, writeConfig } from './setup.ts'
+import { health as updateHealth, installReport, readState as updateState, request as requestUpdate, setMode as setUpdateMode, STARTED_AT as UPDATES_SINCE, stuckNotice, updateInfo, updaterPath, watchUpdater } from './updates.ts'
+import { autoReapply, memoFile as reapplyMemoFile, readMemo as readReapplyMemo, reapplyOf, startReapply, type ReapplyDeps } from './reapply.ts'
+import { versionLabel } from '../shared/updates.ts'
+import { whatsNew } from './whats-new.ts'
 import { followAsk } from './ask-follow.ts'
 import { agentsChoice, isAgentMode } from './agent-modes.ts'
 import { askPermissions } from './agent-launch.ts'
@@ -92,6 +97,7 @@ import { weevilRoutes } from './weevil.ts'
 import { Optimizers, optimizerRoutes } from './optimizers.ts'
 import { Sleep } from './sleep.ts'
 import { ThemePref } from './theme-pref.ts'
+import { CUSTOM_DIR, customLayer } from './custom-layer.ts'
 import { ForYou, foryouRoutes, type MachineState } from './foryou.ts'
 import { docsRoutes, projectDocs } from './project-docs-http.ts'
 import { ForYouNumbers } from './foryou-numbers.ts'
@@ -131,6 +137,8 @@ import { startMoves } from './moves-app.ts'
 import { addedThemesIn, liveThemesReader } from './live-themes.ts'
 import { validTz } from './auto-time.ts'
 import { chooseTz, noteDeviceTz, tzState, userTz } from './user-time.ts'
+import { avatarFile, isAuthor, refreshGithubAvatar } from './own-column.ts'
+import { releaseNotes, type ReleaseNotes } from './release-notes.ts'
 
 // Under weevils' launcher on a Mac (server/weevils-launcher.c): never a server left behind if the launcher is killed
 // outright (launchd's SIGKILL), holding the port the next start needs. Not passed on to anything this server starts.
@@ -208,7 +216,7 @@ if (WEEVBOOK) {
     log: (l) => console.log(l),
   })
   if (vaultOn) {
-    startVaultPusherWhenSet({ dir: WEEVBOOK_DIR, staging: VAULT_STAGING, remote: () => vaultRemote(), keyFile: VAULT_KEY_FILE, deployKey: VAULT_DEPLOY_KEY, machine: MACHINE.id, gh: which('gh') ?? 'gh', hub: !!WEEVBOOK_HUB, log: (l) => console.error(l) })
+    startVaultPusherWhenSet({ dir: WEEVBOOK_DIR, staging: VAULT_STAGING, remote: () => vaultRemote(), keyFile: VAULT_KEY_FILE, deployKey: VAULT_DEPLOY_KEY, machine: MACHINE.id, gh: which('gh') ?? 'gh', hub: !!WEEVBOOK_HUB, ...(ORCHESTRATOR ? { customDir: CUSTOM_DIR } : {}), log: (l) => console.error(l) })
   }
   let sync: HubSync | undefined
   if (WEEVBOOK_HUB) {
@@ -467,7 +475,7 @@ const talks: Talks | null = ORCHESTRATOR
       },
       projectName: (id) => w.snapshot().projects.find((p) => p.id === id)?.name,
       // What the room's model knows (server/talks-context.ts): small, from live state, cached per talk.
-      context: ({ projectId, topic }) => {
+      context: ({ projectId, topic, heard }) => {
         const snap = w.snapshot()
         const repo = projectId ? snap.projects.find((p) => p.id === projectId)?.repos[0] : undefined
         let docs = ''
@@ -476,8 +484,9 @@ const talks: Talks | null = ORCHESTRATOR
         const j = w.bossTurns?.journal
         if (j) j.sync()
         const recent = (j?.entries() ?? []).filter((e) => e.role === 'user' || e.role === 'assistant').slice(-4).map((e) => ({ role: e.role === 'assistant' ? 'weevboss' : 'person', text: e.text, at: e.at }))
-        const sessions = snap.sessions.filter((x) => (projectId ? x.projectId === projectId : true) && !x.id.startsWith('__')).map((x) => ({ id: x.id, name: x.title || x.id.slice(0, 8), state: String(x.status), lastAt: x.lastActivityAt }))
-        return talkDigest({ topic, now: Date.now(), docs, ...(ledger ? { search: (q: string) => { const h = ledger.search(q, 8); return { knowledge: h.knowledge.map((k) => ({ kind: k.kind, text: k.text })), asks: h.asks.map((a) => ({ id: a.id, status: a.status, text: a.text, progressAt: a.progressAt })), log: h.log } } } : {}), recent, sessions })
+        const sessions = snap.sessions.filter((x) => (projectId ? x.projectId === projectId : true) && !x.id.startsWith('__')).map((x) => ({ id: x.id, name: x.title || x.id.slice(0, 8), state: String(x.status), lastAt: x.lastActivityAt, ...(x.now ? { last: x.now } : {}), ...(x.workStartedAt ? { since: x.workStartedAt } : {}) }))
+        const goals = (ledger?.goals() ?? []).filter((g) => g.status === 'active').map((g) => { const st = ledger!.goalStats(g.id); return { id: g.id, title: g.title, open: st.open, total: st.total, ...(g.why ? { why: g.why } : {}) } })
+        return talkDigest({ topic, ...(heard ? { heard } : {}), now: Date.now(), docs, goals, ...(ledger ? { search: (q: string) => { const h = ledger.search(q, 200); return { knowledge: h.knowledge.map((k) => ({ kind: k.kind, text: k.text })), asks: h.asks.map((a) => ({ id: a.id, status: a.status, text: a.text, progressAt: a.progressAt, from: a.from, at: a.at, quote: a.quote, ...(a.goal ? { goal: a.goal } : {}) })), log: h.log } } } : {}), recent, sessions })
       },
       // A fast exit: the action (or the talk) goes to weevboss as the person's message, into the request ledger.
       act: (said, brief) => w.sendMain(said, brief, 'device'),
@@ -542,6 +551,14 @@ w.foryou = foryou
 const sleep = new Sleep(path.join(DATA_DIR, 'sleep.json'))
 // The theme, one for every device and address (server/theme-pref.ts).
 w.theme = new ThemePref(path.join(DATA_DIR, 'theme.json'))
+// The person's own layer changed (an agent wrote a theme of theirs): every device reloads it with the next snapshot.
+{
+  let rev = customLayer.config()?.rev ?? ''
+  setInterval(() => {
+    const now = customLayer.config()?.rev ?? ''
+    if (now !== rev) { rev = now; w.bump() }
+  }, 5000).unref()
+}
 if (ORCHESTRATOR) {
   w.sleep = sleep
   optimizers.sleep = sleep
@@ -571,14 +588,34 @@ if (foryou) {
   setTimeout(() => foryou.titleRecentResults(), 15_000).unref?.()
   // And a card left untitled later (a title call that failed, a rewrite at the wrong moment) heals without a restart.
   setInterval(() => foryou.titleRecentResults(2), 10 * 60_000).unref?.()
+  // « What's new » (server/whats-new.ts): at most one card a week, while the app looks, never one per update.
+  const news = whatsNew({ changelog: path.join(import.meta.dirname, '..', 'docs', 'changelog.md'), file: path.join(DATA_DIR, 'whats-new.json') })
+  setInterval(() => {
+    try {
+      if (!foryou.wanted()) return
+      const card = news(Date.now())
+      if (card && foryou.add(card)) w.bump()
+    } catch (e) {
+      console.error('[whats-new]', (e as Error).message)
+    }
+  }, 5 * 60_000).unref?.()
+  // An install that stopped getting new versions says so once, calmly, with the fix one tap away (docs/updates.md).
+  setInterval(() => {
+    try {
+      const card = stuckNotice()
+      if (card && foryou.add(card)) w.bump()
+    } catch (e) {
+      console.error('[updates]', (e as Error).message)
+    }
+  }, 15 * 60_000).unref?.()
 }
 // ---------------------------------------------------------------- relais Codex pendant la limite de Claude (chaque machine, pour ses sessions)
 
 let codexSeen = { at: 0, ok: false }
 const codexReady = () => {
   // Turned off in Your factory: never handed work (server/your-factory.ts). Not connected by the person: never used.
-  if (w.factory.intelOff.includes('codex') || !aiAllowed('codex')) return false
-  if (Date.now() - codexSeen.at > 30_000) codexSeen = { at: Date.now(), ok: !!which('codex') && fs.existsSync(path.join(path.dirname(CODEX_DIR), 'auth.json')) }
+  if (!engineOn('codex')) return false
+  if (Date.now() - codexSeen.at > 30_000) codexSeen = { at: Date.now(), ok: !!which('codex') && codexLogged() }
   return codexSeen.ok
 }
 // Several Claude accounts of the user's own (off unless WEEVILS_CLAUDE_ACCOUNTS=1): tried before the Codex relay.
@@ -588,8 +625,9 @@ const claudeAccounts = new ClaudeAccounts({
 })
 setAccounts(claudeAccounts)
 const health = new ProviderHealth(path.join(DATA_DIR, 'provider-health.json'), async () => ({ ...(await quotas()), claude: await claudeAccounts.quota() }), tool => {
-  // An engine the person did not connect (server/ai-consent.ts) is never a way out, whatever sign-in the machine has.
-  if (w.factory.intelOff.includes(tool) || !aiAllowed(tool)) return false
+  // An engine the person did not connect (server/ai-consent.ts), or turned off in Your factory, is never a way out,
+  // whatever sign-in the machine has.
+  if (!engineOn(tool)) return false
   const s = providerStatus(tool)
   return s.installed && s.logged
 })
@@ -678,8 +716,43 @@ const address = new StableAddress({
   retireTunnel,
   log: (l) => console.log(`[address] ${l}`),
   changed: () => w.bump(),
+  // The version report its relay's operator sees (server/relay-installs.ts); WEEVILS_LINK_REPORT=0 keeps it here.
+  report: () => installReport(),
 })
 void address.start().catch((e) => console.error('[address]', (e as Error).message))
+// Settings → Version, with where bringing back a set-aside change stands (server/reapply.ts).
+const reapplyWorking = (id: string) => w.snapshot().sessions.some((x) => x.id === id && !x.archived && (x.status === 'working' || x.status === 'needs_user'))
+const versionInfo = () => updateInfo({ reapply: (st) => reapplyOf(st, readReapplyMemo(reapplyMemoFile(DATA_DIR)), reapplyWorking) })
+/** The person's changes an update set aside, brought back by their own agent in a worktree of this checkout. */
+const reapplyDeps = (): ReapplyDeps => {
+  const cur = updateInfo().current
+  return {
+    dir: path.resolve(import.meta.dirname, '..'),
+    dataDir: DATA_DIR,
+    state: updateState(),
+    version: cur ? versionLabel(cur.version) ?? cur.sha.slice(0, 7) : '',
+    updater: updaterPath(),
+    start: (cwd, title, text) => w.create({ projectId: MISC, tool: preferredTool(), text, title, cwd }),
+  }
+}
+// The person's GitHub picture for their own column, when they have no photo of their own (server/own-column.ts).
+setTimeout(() => void refreshGithubAvatar().catch(() => undefined), 30_000).unref?.()
+setInterval(() => void refreshGithubAvatar().catch(() => undefined), 86_400_000).unref?.()
+let notesKept: { at: number; notes: ReleaseNotes } | null = null
+const notesNow = () => {
+  if (!notesKept || Date.now() - notesKept.at > 60_000) notesKept = { at: Date.now(), notes: releaseNotes(path.resolve(import.meta.dirname, '..')) }
+  return notesKept.notes
+}
+// The updater watched: a timer or launchd agent that stopped running never leaves this install behind in silence. And
+// changes an update set aside get one try from the person's own agent, once the new version has settled.
+setInterval(() => {
+  try {
+    watchUpdater()
+  } catch (e) {
+    console.error('[updates]', (e as Error).message)
+  }
+  void autoReapply({ ...reapplyDeps(), upSince: UPDATES_SINCE }).then((ok) => ok && w.bump()).catch((e) => console.error('[updates]', (e as Error).message))
+}, 10 * 60_000).unref?.()
 
 const logins = loginLimiter()
 /** `weevils capture`: a few minutes of sign-in for a headless browser on this machine (server/capture-tokens.ts). */
@@ -696,6 +769,9 @@ const hasRealDevice = (req: http.IncomingMessage) => {
   return !!t && tokens.has(t)
 }
 const authed = (req: http.IncomingMessage) => isLocal(req) || hasDevice(req)
+/** Secrets in conversations reach a browser masked, each copied on demand (server/secret-redact.ts). */
+const secrets = new SecretVault()
+filterJson((res, body) => (res.req && redactsFor(res.req.method, res.req.url, !!cookieToken(res.req)) ? secrets.redact(body) : body))
 /** A new device token, as the cookie of this browser. */
 const issueDevice = (req: http.IncomingMessage, res: http.ServerResponse) => {
   const t = crypto.randomBytes(24).toString('base64url')
@@ -898,7 +974,12 @@ pages.extra = (slug, rest) => {
   if (rest !== '/weevils.json' && rest !== '/weevils.css') return undefined
   if (!pageBand.made(slug)) return undefined
   const snap = w.snapshot()
-  if (rest === '/weevils.css') return { type: 'text/css; charset=utf-8', body: themeCss(snap.theme, stylesheet === undefined ? (stylesheet = readStylesheet()) : stylesheet) }
+  // The person's own themes first (server/custom-layer.ts): a made page wears theirs too.
+  if (rest === '/weevils.css') {
+    const sheet = stylesheet === undefined ? (stylesheet = readStylesheet()) : stylesheet
+    const own = customLayer.themesCss()
+    return { type: 'text/css; charset=utf-8', body: themeCss(snap.theme, own ? `${own}\n${sheet ?? ''}` : sheet) }
+  }
   let requests: unknown[] = []
   try { requests = pages.collections.requests?.() ?? [] } catch { /* the ledger is unreadable for now */ }
   return { type: 'application/json', body: JSON.stringify(pageData(snap, requests)) }
@@ -1169,13 +1250,34 @@ const routes: [string, RegExp, Handler][] = [
     const r = await machineClaude(m[0] as 'login' | 'code', await readBody(req).catch(() => ({})), setup.claudeHereDriver())
     json(res, r.status, r.body)
   }],
-  // Updates by itself (server/weevils-update, every 20 to 30 minutes when nothing is working): on unless turned off here.
+  // Settings → Version (server/updates.ts, docs/updates.md): the version, the one before, when updates come; POST
+  // { mode: auto | ask | off } (the older { on } still works); « Update now » and « Go back » start weevils-update.
+  ['GET', /^\/api\/updates$/, (_req, res) => json(res, 200, versionInfo())],
   ['POST', /^\/api\/updates$/, async (req, res) => {
-    const b = await readBody(req)
-    writeConfig({ WEEVILS_AUTO_UPDATE: b?.on === false ? '0' : '1' })
+    const b = await readBody(req).catch(() => ({}))
+    const mode = b?.mode === 'auto' || b?.mode === 'ask' || b?.mode === 'off' ? b.mode : b?.on === false ? 'off' : b?.on === true ? 'auto' : null
+    if (!mode) return json(res, 400, { error: 'update_mode' })
+    setUpdateMode(mode)
     w.bump()
-    json(res, 200, { on: process.env.WEEVILS_AUTO_UPDATE !== '0' })
+    json(res, 200, { ...versionInfo(), on: mode !== 'off' })
   }],
+  ['POST', /^\/api\/updates\/(now|previous)$/, (req, res, _url, m) => {
+    // A person's tap from a signed-in device, never an agent's process or a capture token.
+    if (!hasRealDevice(req) || jailedPeer(req.socket)) return json(res, 403, { error: tr(M).bossUserOnly })
+    const r = requestUpdate(m[1] as 'now' | 'previous')
+    w.bump()
+    json(res, r.ok ? 202 : 409, r.ok ? versionInfo() : r)
+  }],
+  // « Reapply my changes »: the person's own agent brings back what an update set aside (server/reapply.ts). The same
+  // tap rule: a signed-in device, never an agent's process.
+  ['POST', /^\/api\/updates\/reapply$/, async (req, res) => {
+    if (!hasRealDevice(req) || jailedPeer(req.socket)) return json(res, 403, { error: tr(M).bossUserOnly })
+    const r = await startReapply(reapplyDeps(), false)
+    w.bump()
+    json(res, r.ok ? 202 : 409, r.ok ? versionInfo() : r)
+  }],
+  // The updater's health check: this process and the build it serves (local callers only, server/weevils-update).
+  ['GET', /^\/api\/health$/, (req, res) => (isLocal(req) ? json(res, 200, updateHealth(DIST_DIR)) : json(res, 403, { error: tr(PM).localOnly }))],
   // Sleep mode: { on, since, last } ; POST { on: boolean }.
   ['GET', /^\/api\/sleep$/, (_req, res) => (w.sleep ? json(res, 200, w.sleep.state()) : json(res, 404, { error: 'sleep_unavailable' }))],
   ['POST', /^\/api\/sleep$/, async (req, res) => {
@@ -1185,6 +1287,27 @@ const routes: [string, RegExp, Handler][] = [
     json(res, 200, w.sleep.set(b.on))
   }],
   // The shared theme: { theme } ; POST { theme } (a theme of the app), every device follows through the snapshot.
+  // The person's own layer (server/custom-layer.ts, docs/updates.md): what it holds and why a file was left out, then
+  // its sheets, each served only when it passed the checks. The app loads them after its own (src/custom-layer.ts).
+  ['GET', /^\/api\/custom$/, (_req, res) => json(res, 200, customLayer.manifest(true))],
+  ['GET', /^\/api\/custom\/(style\.css|themes\/my-[a-z0-9][a-z0-9-]{0,20}\.css)$/, (req, res, _url, m) => {
+    const css = customLayer.file(m[1])
+    if (css === null) return json(res, 404, { error: 'not_in_layer' })
+    const etag = `"${crypto.createHash('sha256').update(css).digest('hex').slice(0, 16)}"`
+    if (req.headers['if-none-match'] === etag) { res.writeHead(304, { etag, 'cache-control': 'no-cache' }); return res.end() }
+    res.writeHead(200, { 'content-type': 'text/css; charset=utf-8', 'cache-control': 'no-cache', etag, 'x-content-type-options': 'nosniff' })
+    res.end(css)
+  }],
+  // The photo on the person's own column (server/own-column.ts): their own file, else their GitHub picture kept here.
+  ['GET', /^\/api\/me\/avatar$/, (_req, res) => {
+    const a = avatarFile()
+    if (!a) return json(res, 404, { error: 'no_avatar' }) // i18n-ignore: machine code
+    res.writeHead(200, { 'content-type': a.type, 'cache-control': 'private, max-age=604800', 'x-content-type-options': 'nosniff' })
+    fs.createReadStream(a.file).on('error', () => res.destroy()).pipe(res)
+  }],
+  // What waits for the next version, on weevils' author's install only (server/release-notes.ts): the last release
+  // and the changelog's headlines on this checkout since. Kept a minute: git is asked at most that often.
+  ['GET', /^\/api\/release-notes$/, (_req, res) => (isAuthor() ? json(res, 200, notesNow()) : json(res, 404, { error: 'not_author' }))], // i18n-ignore: machine code
   ['GET', /^\/api\/theme$/, (_req, res) => json(res, 200, { theme: w.theme?.get() ?? null })],
   ['POST', /^\/api\/theme$/, async (req, res) => {
     const b = await readBody(req).catch(() => ({}))
@@ -1203,6 +1326,12 @@ const routes: [string, RegExp, Handler][] = [
     }
   }],
   ['GET', /^\/api\/snapshot$/, (_req, res) => json(res, 200, w.snapshot())],
+  // A secret masked in a conversation, for the copy control the person tapped (src/ui/secret.tsx): to the clipboard,
+  // never shown. Only a browser signed in with the access code asks it.
+  ['GET', /^\/api\/secret\/([a-z0-9]{4,32})$/, (req, res, _u, [id]) => {
+    const value = hasRealDevice(req) ? secrets.get(id) : undefined
+    value === undefined ? json(res, 404, { error: tr(M).secretGone }) : json(res, 200, { value })
+  }],
   ['GET', /^\/api\/version$/, (_req, res) => json(res, 200, { version: w.version })],
   ['GET', /^\/api\/events$/, (_req, res) => {
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive', 'x-accel-buffering': 'no' })
@@ -1912,6 +2041,11 @@ function factoryDeps(): FactoryDeps {
     quotas: async () => ({ ...(await quotas()), claude: await claudeAccounts.quota() }),
     accounts: () => (accountsOn() ? claudeAccounts.view() : undefined),
     codex: codexReady,
+    ready: (tool) => {
+      if (!aiAllowed(tool)) return false
+      const s = providerStatus(tool)
+      return s.installed && s.logged
+    },
     configFile: CONFIG_FILE,
     writeConfig,
     pin: (repo, pinned) => w.pinRepo(repo, pinned),
@@ -1920,7 +2054,7 @@ function factoryDeps(): FactoryDeps {
     join: () => setup.joinLine(),
     power: machinePower,
     startTalk: (machineId, name, kind, provider, text) =>
-      w.create({ projectId: '', machineId, tool: w.factory.intelOff.includes('codex') ? 'claude' : preferredTool(), text: `${text.trim()}\n\n${talkContext(name, kind, provider)}`, title: name }),
+      w.create({ projectId: '', machineId, tool: preferredTool(), text: `${text.trim()}\n\n${talkContext(name, kind, provider)}`, title: name }),
   }
 }
 
@@ -2070,6 +2204,11 @@ server.on('upgrade', (req, socket, head) => {
   live(req, socket, head, requestLang(req))
 })
 
+// Behind a reverse proxy (Caddy keeps an idle connection 2 minutes), Node's 5-second default closed it under the
+// proxy's feet: the request it was reused for came back 502, and a 502 on /api/me shows the sign-in screen. Idle
+// connections now outlive the proxy's, so the proxy is always the one that closes them.
+server.keepAliveTimeout = 130_000
+server.headersTimeout = 135_000
 server.listen(PORT, HOST, () => console.log(`weevilsd → http://${HOST}:${PORT}`))
 // A Mac goes to sleep on its own: kept awake while one of its agents works or waits for an answer and the Mac is
 // plugged in, then left to sleep (WEEVILS_KEEP_AWAKE=0: never kept awake).

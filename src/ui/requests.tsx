@@ -12,6 +12,7 @@
 // The word that says where a request stands (chipOf, stateIn) lives in shared/request-chip.ts: the server counts the
 // requests that wait on the user with the very same rule.
 
+import { WeevilLoading } from './loading'
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import type { Session, SessionStatus } from '../../shared/api.ts'
 import type { Dispatch } from '../../shared/ledger.ts'
@@ -383,6 +384,8 @@ export function RequestsPage() {
           <div className="in meta" style={{ paddingBlock: 12 }}>{err}</div>
         </Notice>
       )}
+      {/* Before the ledger's first answer: the weevil and « syncing… », never a blank page. */}
+      {!v && !err && <WeevilLoading />}
       {v && (
         <>
           {v.pending.map((p) => (

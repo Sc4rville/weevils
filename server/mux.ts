@@ -10,7 +10,7 @@ import { ORCH_DIR } from './config.ts'
 import type { Tool } from '../shared/api.ts'
 import { tr } from './i18n.ts'
 import M from './i18n/mux.ts'
-import { readScreen, workingOnScreen, type Agent } from './terminal.ts'
+import { composerDraft, readScreen, workingOnScreen, type Agent } from './terminal.ts'
 import { userTz } from './user-time.ts'
 import { gentleEnv, gentleOf, gentlePrefix } from './gentle.ts'
 import { which } from './platform.ts'
@@ -193,12 +193,47 @@ export const setOpt = (name: string, key: string, value: string) => on(name, ['s
 /** Ferme proprement une session tmux wv-* (l'agent reçoit SIGHUP et s'arrête ; son transcript reste, --resume le reprend). */
 export const killWv = (name: string) => on(name, ['kill-session', '-t', `=${name}:`]).then(() => undefined)
 
-/** Écrit un message puis Entrée. Les retours à la ligne enverraient trop tôt : on les aplatit. */
-export async function sendText(name: string, text: string, submit: 'Enter' | 'Tab' = 'Enter'): Promise<void> {
+let pasteSeq = 0
+/**
+ * Puts a message in the agent's input box as one paste, then submits it once the screen has settled.
+ *
+ * Typed key by key (send-keys -l), a long message reached Codex as a burst it folds into « [Pasted Content N chars] »,
+ * and the Enter sent 150 ms later landed inside that burst: the message sat unsent for hours (a user's weevboss on
+ * Codex, 2026-12-06, 16:56 → 18:24). A bracketed paste (paste-buffer -p) is one event the agent reads whole; Enter goes
+ * only when two captures in a row are the same. Line breaks are flattened as before (an agent without bracketed paste
+ * would send at the first one). Whether it was really sent is the caller's to check (core.ts deliverOne).
+ */
+export async function sendText(name: string, text: string, submit: 'Enter' | 'Tab' = 'Enter', how: 'paste' | 'type' = 'paste'): Promise<void> {
   const flat = text.replace(/\s*\n\s*/g, ' ').trim()
-  await on(name, ['send-keys', '-t', `=${name}:`, '-l', flat])
-  await new Promise((r) => setTimeout(r, 150))
+  // Typed: a slash command (its menu opens on the keys) or the free-text row of a question.
+  if (how === 'type') await on(name, ['send-keys', '-t', `=${name}:`, '-l', flat])
+  else await pasteText(name, flat)
+  await settle(name)
   await on(name, ['send-keys', '-t', `=${name}:`, submit])
+}
+
+/** One bracketed paste of `text` into the pane (plain keys for a one-word answer, which no agent folds). */
+export async function pasteText(name: string, text: string): Promise<void> {
+  if (text.length <= 16) return void (await on(name, ['send-keys', '-t', `=${name}:`, '-l', text]))
+  const buffer = `wv-paste-${process.pid}-${++pasteSeq}`
+  await on(name, ['set-buffer', '-b', buffer, '--', text])
+  await on(name, ['paste-buffer', '-p', '-d', '-b', buffer, '-t', `=${name}:`])
+}
+
+/** Waits until the input box stops changing (two equal reads 120 ms apart; the whole screen when no box is seen), 2.5 s
+ *  at most. Only the box: a turn at work keeps its spinner and timer moving. */
+export async function settle(name: string, max = 2500): Promise<void> {
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
+  const box = async () => { const s = await capture(name).catch(() => ''); return composerDraft(s) ?? s }
+  const start = Date.now()
+  await wait(150)
+  let last = await box()
+  while (Date.now() - start < max) {
+    await wait(120)
+    const now = await box()
+    if (now === last) return
+    last = now
+  }
 }
 
 const KEYS: Record<string, string> = {

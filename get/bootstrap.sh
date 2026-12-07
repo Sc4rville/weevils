@@ -187,6 +187,35 @@ _weevils_get() {
     return $ok
   }
 
+  # refresh_snapshot <dir>: an install from a snapshot (« weevils <rev> », get/make-bundle.sh) brought to today's, so
+  # running the line again repairs an install that stopped updating, whatever stopped it (2026-12-07: a Mac a week
+  # behind, its own updater too old to fix itself). What changed there is kept on a branch weevils-kept/<date>, never
+  # lost; its settings and data are not in this folder. Not a snapshot (a clone of the repository): left to install.sh.
+  refresh_snapshot() {
+    local d=$1 b snapc kept gid=()
+    snapc=$(git -C "$d" log --format='%H %P|%s' -n 300 2>/dev/null | sed -n 's/^\([0-9a-f]\{40\}\) |weevils [0-9a-f]\{7,40\}$/\1/p' | head -1)
+    [ -n "$snapc" ] || return 0
+    b=$(mktemp)
+    if curl -fsSL "$BASE/weevils.bundle?sid=$SID" -o "$b" && verify_bundle "$b" "$BASE" && git -C "$d" fetch -q "$b" main 2>/dev/null; then
+      if [ "$(git -C "$d" log -1 --format=%ct FETCH_HEAD)" -gt "$(git -C "$d" log -1 --format=%ct "$snapc")" ]; then
+        [ -n "$(git -C "$d" config user.email 2>/dev/null || true)" ] || gid=(-c user.name=weevils -c user.email=weevils@localhost)
+        if [ -n "$(git -C "$d" status --porcelain --untracked-files=no)" ]; then
+          git -C "$d" ${gid[@]+"${gid[@]}"} commit -q -a --no-verify -m "My own changes (kept when weevils was installed again, $(date -u +%F))" >/dev/null 2>&1 || true
+        fi
+        if [ "$(git -C "$d" rev-parse HEAD)" != "$snapc" ]; then
+          kept="weevils-kept/$(date +%Y-%m-%d-%H%M%S)"
+          git -C "$d" branch -f "$kept" HEAD
+          if [ "$UI_LANG" = fr ]; then say "tes propres changements de weevils sont gardés sur la branche $kept" # i18n-ignore
+          else say "your own changes to weevils are kept on the branch $kept"; fi
+        fi
+        git -C "$d" checkout -q -B main FETCH_HEAD 2>/dev/null || true
+        git -C "$d" reset -q --hard FETCH_HEAD
+      fi
+    elif [ "$UI_LANG" = fr ]; then say "la version du jour n'a pas pu venir : je réinstalle celle qui est déjà là" # i18n-ignore
+    else say "could not bring today's weevils: installing the version already here again"; fi
+    rm -f "$b"
+  }
+
   # user_debs <command>…: Debian/Ubuntu packages for these commands, and the libraries they need that this system
   # lacks, downloaded by apt as the user (signed by the distribution, checked by apt) and unpacked under $sys/root.
   # Each command gets a small launcher in $sys/bin that points it at those libraries.
@@ -436,6 +465,8 @@ _weevils_get() {
     else
       err=$(git clone -q "$REPO" "$dir" 2>&1) || { rm -rf "$dir"; fail "could not download weevils from $REPO: $(printf '%s\n' "$err" | grep . | tail -1)"; }
     fi
+  elif [ "$BUNDLE" = 1 ]; then
+    refresh_snapshot "$dir"
   fi
 
   # ------------------------------------------------------------ 3. the install, its step names reported

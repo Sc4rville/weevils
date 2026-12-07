@@ -46,3 +46,20 @@ it('the VAPID subject: this install’s public https address, else weevils’ ow
     expect(vapidSubject(local)).toBe('https://github.com/Sc4rville/weevils')
   }
 })
+
+// A password or token an agent prints reached the lock screen in clear: the threads mask secrets (server/secret-redact.ts),
+// but a notification's title and body only went through humanFeedText. The link it opens keeps its access code.
+it('masks the secrets of a notification’s title and body, never its link', async () => {
+  const p = make()
+  const key = 'ghp_' + 'A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8'
+  const url = '/#s=session-one&k=AbC123xyz456'
+  await p.send({ ...payload, url, title: `Shop · key ${key}`, body: `The account is created. Password: hunter2-Xy9 and token ${key}.` })
+  expect(send).toHaveBeenCalledTimes(1)
+  const sent = JSON.parse(send.mock.calls[0][1])
+  expect(sent.body).not.toContain('hunter2-Xy9')
+  expect(sent.body).not.toContain(key)
+  expect(sent.title).not.toContain(key)
+  expect(sent.body).toContain('••••••••')
+  expect(sent.body).toContain('The account is created.')
+  expect(sent.url).toBe(url)
+})

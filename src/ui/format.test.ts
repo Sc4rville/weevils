@@ -141,3 +141,35 @@ it('separates photo previews from the caption without reading paths from injecte
   expect(userCaption(raw)).toBe('Regarde')
   expect(raw).toContain('⟦weevils') // parsing is display-only
 })
+
+describe('app addresses and secrets in a message', () => {
+  it('makes an app address a link (Expo Go), bare or in markdown', () => {
+    expect(inline('Open exp://192.168.1.20:8081 in Expo Go.')).toEqual([
+      { kind: 'text', s: 'Open ' },
+      { kind: 'url', href: 'exp://192.168.1.20:8081', label: 'exp://192.168.1.20:8081' },
+      { kind: 'text', s: ' in Expo Go.' },
+    ])
+    expect(inline('[LifeBook](exp://u.expo.dev/abc?runtime=1)')).toEqual([{ kind: 'url', href: 'exp://u.expo.dev/abc?runtime=1', label: 'LifeBook' }])
+    expect(inline('myapp://item/3')).toEqual([{ kind: 'url', href: 'myapp://item/3', label: 'myapp://item/3' }])
+  })
+
+  it('never makes a link of a scheme that runs code or opens the device', () => {
+    for (const href of ['javascript://%0aalert(1)', 'data://text/html,x', 'file:///etc/passwd', 'intent://scan#Intent;end', 'ms-msdt://x']) {
+      expect(inline(href).some((p) => p.kind === 'url'), href).toBe(false)
+      expect(inline(`[tap](${href})`).some((p) => p.kind === 'url'), href).toBe(false)
+    }
+    expect(inline('[tap](javascript:alert(1))').some((p) => p.kind === 'url')).toBe(false)
+  })
+
+  it('draws a secret as its marker, never in clear, and keeps web links as they were', () => {
+    const parts = inline('Password: Tr4d3r!2026 then https://example.com')
+    expect(JSON.stringify(parts)).not.toContain('Tr4d3r')
+    expect(parts.find((p) => p.kind === 'secret')).toBeTruthy()
+    expect(parts.at(-1)).toEqual({ kind: 'url', href: 'https://example.com', label: 'https://example.com' })
+    expect(inline('the key: `[[secret:abcd1234ef]]`')).toEqual([{ kind: 'text', s: 'the key: ' }, { kind: 'secret', id: 'abcd1234ef' }])
+  })
+
+  it('copies and previews a message with its secrets masked', () => {
+    expect(chipLabels('Password: Tr4d3r!2026 and [[secret:abcd1234]]')).toBe('Password: •••••••• and ••••••••')
+  })
+})

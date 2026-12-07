@@ -67,7 +67,7 @@ export interface Facts {
   machines?: { pc: string; server: string; seen: number[]; /** The server's machine id (WEEVILS_PLACEMENT prefer:<id>). */ serverId?: string }
 }
 
-export interface Candidate extends Omit<TalkCard, 'id' | 'at' | 'fadesAt' | 'state' | 'opened'> {
+export interface Candidate extends Omit<TalkCard, 'id' | 'at' | 'fadesAt' | 'state' | 'opened' | 'handled'> {
   /** The topic, for « never twice the same topic ». */
   key: string
   /** The team's first lines in the room, one per line of the text (deterministic, end with a question). */
@@ -82,6 +82,11 @@ export interface Candidate extends Omit<TalkCard, 'id' | 'at' | 'fadesAt' | 'sta
   propose?: boolean
   /** Names an option's outcome needs (agree machines: pc, server). */
   meta?: Record<string, string>
+  /** Written by the model from live state before it is shown (a briefing: a position, its facts, a recommendation); a
+   *  candidate the model cannot back with facts is never shown. */
+  write?: 'briefing'
+  /** The action on the table from the start (« Agree? » → yes sends it to weevboss). */
+  action?: string
 }
 
 export const isoWeek = (at: number) => {
@@ -122,15 +127,11 @@ export function briefings(f: Facts): Candidate[] {
   return f.projects
     .filter((p) => active(p, f.now) && p.goal)
     .map((p): Candidate => {
-      const goal = clip(p.goal!, 140)
-      const figures = [
-        ...(p.commits7 !== undefined ? [{ value: String(p.commits7), label: t.briefingCommits(p.commits7) }] : []),
-        ...(p.done7 ? [{ value: String(p.done7), label: t.briefingDone(p.done7) }] : []),
-      ]
+      // Only a frame: the CEO's position, its facts and its recommendation are written by the model from live state
+      // (talks.ts writePosition), never a template filled with raw fields; no position, no card.
       return {
-        key: `briefing:${p.id}:${isoWeek(f.now)}`, kind: 'briefing', role: 'ceo', projectId: p.id,
-        headline: t.briefingHead(p.name), dek: t.briefingDek(goal), ...(figures.length ? { figures } : {}),
-        opening: t.briefingOpen({ project: p.name, goal, commits: p.commits7, done: p.done7 }),
+        key: `briefing:${p.id}:${isoWeek(f.now)}`, kind: 'briefing', role: 'ceo', projectId: p.id, write: 'briefing',
+        headline: t.briefingHead(p.name), opening: '',
         // i18n-ignore-next-line : model facts
         facts: [`Project: ${p.name}`, `Goal: ${p.goal}`, ...(p.commits7 !== undefined ? [`Commits in the last 7 days: ${p.commits7}`] : []), ...(p.done7 !== undefined ? [`Requests done in the last 7 days: ${p.done7}`] : [])],
       }

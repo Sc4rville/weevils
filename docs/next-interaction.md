@@ -32,15 +32,34 @@ once, and the code follows. Behaviour is never flipped back and forth.
   the « w » like every other band's; the gap between an icon and its name stays as it is (not tightened).
   Every folded band (weevils, each repo, Autonomous, settings) has one and the same height. The side bar ends with
   its last band: under it, what is behind shows through, never a filler band (2026-11-23).
-- **An automation row always opens the automation** (2026-11-21). Once accepted, it opens on its page
-  (2026-11-27, replacing the centred overview), in Autonomous's own colour and rows, answering four things at a
-  glance: its name with its **switch** (on, or paused; a recurring one stopped after failed runs switches back on), one
-  line of state (« On · next run 04:52, in 15 min », « Paused until you switch it back on »), what it does in one
-  sentence, then two rows of the side bar's staircase: when it runs, and what its last run said with a link to what it
-  made (a tap opens it). Its earlier runs wait in a closed fold; « Delete this automation » at the bottom asks once, in
-  place. Nothing else: no prompt, no ids, no counts, no « works in ». Paused or stopped, the page and its side bar row
-  rest calmly dimmed, never a warning colour; a switch or a delete shows in both at once. A small « Conversation » in its header (no box) flips, with the app's fade, to the conversation it runs in
-  (to read it or take it over); there it is exactly a session's screen (the same head, thread and box), and the automation's own icon, the last item of that one-row head, flips back to « Overview » (2026-11-23: never drawn over the title or the model). A draft or a proposal opens on the app's own talk page.
+- **The top of the side bar: your own column, and weevils' on its author's install** (2026-12-07). Everyone's first
+  column is their own: their photo where weevils' logo stands (their file `~/.config/weevils/avatar.png`, else their
+  GitHub picture, fetched by weevils itself; with neither, the first letter of their name in a thin circle), their name
+  as they set it (`WEEVILS_OWN_NAME`, else their own name), in weevboss's colour. Built like weevils' block: the photo
+  opens weevboss's conversation, the name folds, « > » opens « Just for you » (what is theirs alone on this weevils:
+  memory, their requests, their automations and pages, their look; it lives outside the code, so no update touches
+  it), « + » starts a conversation with no repo, and those conversations are its rows while they work. On weevils'
+  author's install (`WEEVILS_AUTHOR=1`, a setting of the install, never a name in the code) the « weevils » column
+  stays on top as it was — weevboss and weevils' own repo, what goes to next and then to a release — with one quiet row
+  under its name, « 1.0 released · 3 waiting on next », and its page opening on the version out and the changelog's
+  headlines waiting on next; their own column comes right under it, its photo opening their page (weevboss is
+  weevils' logo above). Anyone else has one column at the top, their own: no product column.
+- **An automation row always opens the automation** (2026-11-21; page redone 2026-12-07, replacing the flip between
+  an overview and a blue talk). Once accepted, it opens on **one page**, in the autonomous colour, in the centred
+  column of every page: the page's own head (its back to « autonomous », its name, what it does in one sentence),
+  then four facts, a label each and the fact in plain bold: **State** with its switch (« On », « Paused »), **When**
+  (« Every day at 8:00 », never a window of minutes), **Next run** as a real time (« Tomorrow at 8:00 »; else what it
+  waits for in plain words, « As soon as the computer is free: a run was asked for now », never « machine busy »,
+  load, priority or heavy), **Last run** (what it said, when, and « See the results », a look link). Earlier runs in
+  a quiet fold. Then **Conversation** (an open link, blue, with one line saying why): the session where it was made
+  and coded (Optimizer.origin, shared/auto-origin.ts: the session that mentioned its id first, among those open when
+  it was created), to see what was done and keep shaping it there; made from the app's own talk, that talk. It
+  opens as a page of its own pushed over the overview, in the same colour and frame, its back the overview again,
+  up to date. Delete last, small and quiet, no underline, asks once in place. Paused or stopped, the facts rest
+  calmly dimmed. A draft or a proposal opens on the app's own talk page.
+- **Autonomous lists what works first, then the newest made or changed** (2026-12-07): a new or just changed
+  automation is at the top of the band and of Your factory's Autonomous, never buried at the bottom; a run is not a
+  change (next/src/auto-state.ts autoOrder).
 - **Your factory** (2026-11-23; drawn « your factory », lowercase: briefly « factory » the same day, back to « your factory »): one band right under Autonomous, the same height, the same staircase, folded until
   opened (and remembered). Open, it holds four bands, each one tone step below the last: **Machines**, **Intelligence**,
   **Projects**, and the global **Tempo**. A level's name unfolds its own bands the same way (one per thing, a step
@@ -53,7 +72,7 @@ once, and the code follows. Behaviour is never flipped back and forth.
   there**: never pinned, no pin on them, no switch for them (2026-11-27: settings was a drawer for a day and one stray
   tap on its pin took it away, with the way back to everything; a choice kept for it from then is ignored). **A repo
   is in the side bar only while it is pinned**, whatever its conversations do; it stays in Your factory's
-  **Projects**, one switch away (on pins it with the app's pin, off takes it out). autonomous and pages (shared/drawers.ts; never
+  **Projects**, one pin away (its pin there pins it with the app's pin, or takes it out). autonomous and pages (shared/drawers.ts; never
   touched, each keeps its own rule: autonomous while it has automations, pages always) are not listed there. **Each is either its own coloured band in the side bar (pinned) or, out of it, a category of Your
   factory like Machines or Projects** (« Autonomous », « Pages »: the same band, the same fold, which opens its
   automations or its pages with their « + »), with the small pin in the column of the « + » and « > » of the bands
@@ -63,10 +82,19 @@ once, and the code follows. Behaviour is never flipped back and forth.
   Projects, then green bands under Your factory's name, both refused). autonomous with no automation yet, left to its
   own rule, is such a category too. In the side bar, their pin shows on hover on a computer and always on a phone
   (the one way a phone takes them out).
+- **One pin for every category of Your factory** (2026-12-07: « je veux le mettre sur toutes les catégories factory…
+  avec une nouvelle couleur quand tu épingles »). Machines, Intelligence, Projects, Sessions and Tempo have the same
+  pin as autonomous and pages (next/src/pin.tsx, the one component): pinned, the category leaves Your factory for a
+  band of its own colour in the side bar, above Your factory, what it holds folded under its name; its pin there takes
+  it back. Never touched, they stay in Your factory. The pin is thin, in the band's ink, while what it holds waits in
+  Your factory; pinned, the same thin line around a body filled with the « do » tap colour (docs/LINKS.md). No box,
+  no label. A repo of Projects has that pin where its switch stood (« tu n'allumes pas ou n'éteins pas un repo »): the
+  switch did exactly this, a repo in the side bar or out, so nothing else changed. Real on/off switches stay
+  switches: a machine on or off, an AI enabled or not.
 - **The pin shows on hover only** (2026-11-30). On a computer a drawer's pin appears while the pointer is on its row,
   and one tap on it takes the drawer out, with no label nor question. A phone has no hover, so no pin there for a
-  repo (Your factory's switch unpins it); autonomous and pages keep theirs shown on a phone. Whatever is out of the
-  side bar is in Your factory with its switch or its pin: that is always the way back.
+  repo (its pin in Your factory's Projects unpins it); the bands that came from Your factory keep theirs shown on a
+  phone. Whatever is out of the side bar is in Your factory with its pin: that is always the way back.
 - **No requests band in the side bar** (2026-11-27; it stood under weevboss's head for a day, never asked for). The
   list of all requests opens from its line in the settings band, with the open count, as before.
 - **One row per automation in a project's band** (2026-11-26). The runs of one automation are one row under the
@@ -87,8 +115,7 @@ once, and the code follows. Behaviour is never flipped back and forth.
   newest run counts, so an old question does not come back at every run; unfolded, the run that asked keeps its mark.
   The band's order: what waits for you live, what works, what still asks, what was cut, what rests.
 - **A conversation started with no repo is never a project** (2026-11-27): no band of its own, no pin, never in
-  Projects. The side bar has one band of them under the projects, in Your factory's calm tone, with no label and no
-  head (2026-11-30): rows exactly like a project's (its sign, its title, what it waits for), only those the person really started,
+  Projects. Its rows sit in the person's own column at the top (2026-12-07; before, under weevboss's head): rows exactly like a project's (its sign, its title, what it waits for), only those the person really started,
   with something in them (never a test run in a temporary folder, an automation's run, an empty one), and recent or
   still open (touched in the last day, working, or waiting for you). After that it is in Your factory's Sessions only.
 - **Never empty**: a repo is pinned once, the first time it shows up in use (the last 3 days), never again after it
@@ -122,19 +149,22 @@ once, and the code follows. Behaviour is never flipped back and forth.
     (the field, then the app's session page run on that machine), the machine's glyph there flips back, as an
     automation's overview does.
   - **Intelligence**: one band per subscription or API key switched on, its provider's logo in monochrome (the app's
-    own), its plan, and a switch where turning it off is possible (Codex: never handed work; a key: taken out of
-    weevils' environment, never deleted). Claude has no switch: it carries weevboss. Those switched off fold behind one
+    own), its plan, and a switch on every band (2026-12-07: Claude too, like the others). Claude or Codex off: no new
+    work goes to it, weevboss and new sessions go to the other connected AI (weevboss moves there quietly, no message,
+    and comes back when it is switched on again), nothing is signed out or deleted, sessions at work go on. A key off:
+    taken out of weevils' environment, never deleted. The only AI switched on keeps its switch on and locked, with « Your
+    only AI » beside it. Your other Claude accounts follow Claude's switch. Those switched off fold behind one
     quiet line (« 2 off »), as the inactive machines do. A tap on a subscription opens the app's subscriptions page.
     « + » unfolds what can be added (another Claude account, Codex, the API keys missing); a tap brings weevboss's
     screen: a sign-in through weevboss, a key only ever in the masked field. How agents work (on their own or asking
     first) moved to Settings (2026-12-01).
-  - **Projects**: one band per project weevils knows, in its own colour with the repo mark, and a switch: on, it is
-    pinned (the app's own pin) and stays in the side bar even with no conversation; off, it leaves the side bar at
-    once, whatever its conversations are doing, and stays out (on every device) until switched back on (2026-11-23:
-    it no longer comes back by itself while one works). The switch and the side bar change the moment it is flipped.
-    The list keeps a fixed order (weevils' own block excepted) and an off project stays in it, dimmed, even once its
-    last pin is gone, to switch it back on. A project never touched shows while it has conversations. « + » unfolds
-    the other repos of this machine, each with the same switch to pin it.
+  - **Projects**: one band per project weevils knows, in its own colour with the repo mark, and its pin (a switch
+    until 2026-12-07): filled, it is pinned (the app's own pin) and stays in the side bar even with no conversation;
+    thin, it is out of the side bar at once, whatever its conversations are doing, and stays out (on every device)
+    until pinned again (2026-11-23: it no longer comes back by itself while one works). The pin and the side bar
+    change the moment it is tapped. The list keeps a fixed order (weevils' own block excepted) and an unpinned
+    project stays in it, dimmed, to pin it back. A project never touched shows while it has conversations. « + »
+    unfolds the other repos of this machine, each with the same pin.
   - **Tempo**: the global Tempo as six square cells (Standby to Swarm), filled up to the mode in use, each filled cell
     denser in ink than the last: the colour alone says the mode, no glyph in the cells and no mode name under « Tempo »
     (2026-11-23). A tap on a cell sets that mode; a tap on the mode in use pauses (nothing filled). No slider, no drag.
@@ -144,7 +174,7 @@ once, and the code follows. Behaviour is never flipped back and forth.
   **Projects** lists products, never folders (2026-11-23): one band per mother repo. Clones and worktrees of the same
   remote, and a product's « <product>-<part> » repos, fold into it; an automation's folders (auto-…) belong to
   autonomous and never appear; a folder that is not a git repo is not a project (server/projects.ts motherRepos).
-  Each of its bands carries a small, light switch (in the side bar or not), then the side bar's own « / » (its files)
+  Each of its bands carries its pin (in the side bar or not), then the side bar's own « / » (its files)
   and « > » (its page, empty until something is asked there) in the same places as on a repo's row (2026-11-23).
 - **A project's « > » is its requests, one column** (2026-11-21). One band per request, the Automations
   staircase (one colour, one small tone step per band, no lines, no gaps, no shadows). A band is a short title, a

@@ -81,6 +81,7 @@ export default defineMessages({
     readTranscript: 'Lire la transcription',
     hideTranscript: 'Masquer la transcription',
     back: 'retour',
+    mediaGone: 'Cette image n’est plus là.',
 
     listen: (who: string) => `écouter ${who}`,
     stop: 'arrêter la lecture',
@@ -186,6 +187,7 @@ export default defineMessages({
     readTranscript: 'Read transcript',
     hideTranscript: 'Hide transcript',
     back: 'back',
+    mediaGone: 'This picture is no longer here.',
 
     listen: (who: string) => `listen to ${who}`,
     stop: 'stop playing',

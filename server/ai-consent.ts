@@ -56,6 +56,27 @@ export function allowedEngines(): Tool[] {
   return (['claude', 'codex'] as const).filter(aiAllowed)
 }
 
+/** Your factory's Intelligence switches (core.ts FactoryState.intelOff, server/your-factory.ts), read live once core
+ *  gives them (`readSwitches`); none before. */
+let switches: () => readonly string[] = () => []
+export function readSwitches(read: () => readonly string[]): void {
+  switches = read
+}
+
+/** Switched off in Your factory (whatever else is true of it). */
+export const switchedOff = (tool: Tool): boolean => switches().includes(tool)
+
+/** May new work go to this engine (a session, weevboss's turn, a helper, an automation): connected by the person and
+ *  switched on in Your factory. Switched off, nothing new is handed to it, nothing of it is signed out or deleted, and
+ *  what already runs on it goes on. A switch never leaves weevils with no AI: when the other engine cannot take
+ *  anything either (not connected, or switched off too), the one switched off still does. */
+export function engineOn(tool: Tool): boolean {
+  if (!aiAllowed(tool)) return false
+  if (!switchedOff(tool)) return true
+  const other: Tool = tool === 'claude' ? 'codex' : 'claude'
+  return !aiAllowed(other) || switchedOff(other)
+}
+
 /** Has the person connected at least one engine? */
 export const aiChosen = (): boolean => allowedEngines().length > 0
 

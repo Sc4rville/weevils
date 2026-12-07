@@ -656,6 +656,19 @@ describe('guards', () => {
     fs.writeFileSync(path.join(dir, 'main.txt.sig'), '-----BEGIN SSH SIGNATURE-----\nx\n-----END SSH SIGNATURE-----\n')
     expect(await (await fetch(b + '/main.txt')).text()).toBe(`weevils-release main ${'b'.repeat(40)}\n`)
     expect(await (await fetch(b + '/main.txt.sig')).text()).toContain('BEGIN SSH SIGNATURE')
+    // next (where work lands): its manifest and snapshot, for edge installs, under next/ by the bundle; nothing else
+    // of that folder is served.
+    expect((await fetch(b + '/next.txt')).status).toBe(404)
+    fs.mkdirSync(path.join(dir, 'next'))
+    fs.writeFileSync(path.join(dir, 'next', 'next.txt'), `weevils-release next ${'c'.repeat(40)}\n`)
+    fs.writeFileSync(path.join(dir, 'next', 'weevils.bundle'), 'NEXT')
+    fs.writeFileSync(path.join(dir, 'next', 'weevils.bundle.rev'), 'c'.repeat(40) + '\n')
+    fs.writeFileSync(path.join(dir, 'next', 'private.log'), 'no')
+    expect(await (await fetch(b + '/next.txt')).text()).toBe(`weevils-release next ${'c'.repeat(40)}\n`)
+    expect(await (await fetch(b + '/next/version')).json()).toEqual({ rev: 'c'.repeat(40), short: 'ccccccc' })
+    expect(await (await fetch(b + '/next/weevils.bundle')).text()).toBe('NEXT')
+    expect((await fetch(b + '/next/private.log')).status).toBe(404)
+    expect((await fetch(b + '/next/weevils.bundle.sig')).status).toBe(404)
     const script = await (await fetch(b + '/update')).text()
     own.close()
     expect(script).toContain('weevils-update')
@@ -1322,5 +1335,61 @@ describe('system tools unpacked in the home folder', () => {
   it('python3 comes with its standard library', () => {
     const debs = /^  user_debs\(\) \{\n[\s\S]*?\n  \}\n/m.exec(bootstrap)?.[0] ?? ''
     expect(debs).toContain('python3) pkgs="$pkgs python3-minimal libpython3-stdlib"')
+  })
+})
+
+// ---------------------------------------------------------------- the line again repairs a stranded install (2026-12-07)
+describe('running the line again on a snapshot install', () => {
+  const fn = /^  refresh_snapshot\(\) \{\n[\s\S]*?\n  \}$/m.exec(bootstrap)?.[0]
+  const genv = { GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.com', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.com', GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' }
+  const g = (cwd: string, args: string[], date?: string) => execFileSync('git', args, { cwd, env: { ...process.env, ...genv, ...(date ? { GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date } : {}) }, encoding: 'utf8' }).trim()
+  /** A snapshot: one parentless commit « weevils <rev> », as get/make-bundle.sh makes it. */
+  function snapshot(dir: string, rev: string, v: string, date: string) {
+    fs.mkdirSync(dir, { recursive: true })
+    g(dir, ['init', '-q', '-b', 'main'])
+    fs.writeFileSync(path.join(dir, 'v'), v)
+    g(dir, ['add', '-A'])
+    g(dir, ['commit', '-q', '-m', `weevils ${rev}`], date)
+  }
+  const run = (dir: string, bundle: string, verified = true) =>
+    spawnSync('bash', ['-c', `say() { echo "say: $*"; }\nverify_bundle() { return ${verified ? 0 : 1}; }\ncurl() { while [ $# -gt 0 ]; do [ "$1" = -o ] && cp "$B" "$2"; shift; done; }\nBASE=https://get.example SID=abc UI_LANG=en\n${fn}\nrefresh_snapshot "$1"`, 'x', dir], { env: { ...process.env, ...genv, B: bundle }, encoding: 'utf8' })
+
+  it('brings today\'s snapshot, the person\'s commits and uncommitted changes kept on a branch', () => {
+    expect(fn).toBeTruthy()
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wv-reline-'))
+    const today = path.join(root, 'today')
+    snapshot(today, 'bbbbbbb', 'new', '2026-12-07T10:00:00Z')
+    g(today, ['bundle', 'create', '-q', path.join(root, 'w.bundle'), 'main'])
+    const dir = path.join(root, 'weevils')
+    snapshot(dir, 'aaaaaaa', 'old', '2026-11-30T18:00:00Z')
+    fs.writeFileSync(path.join(dir, 'mine'), 'a change of theirs')
+    g(dir, ['add', 'mine'])
+    g(dir, ['commit', '-q', '-m', 'my theme'])
+    fs.writeFileSync(path.join(dir, 'v'), 'edited by hand')
+    const r = run(dir, path.join(root, 'w.bundle'))
+    expect(r.status).toBe(0)
+    expect(g(dir, ['log', '-1', '--format=%s'])).toBe('weevils bbbbbbb')
+    expect(fs.readFileSync(path.join(dir, 'v'), 'utf8')).toBe('new')
+    expect(g(dir, ['status', '--porcelain'])).toBe('')
+    const kept = g(dir, ['branch', '--list', 'weevils-kept/*', '--format=%(refname:short)'])
+    expect(kept).toMatch(/^weevils-kept\//)
+    expect(g(dir, ['log', '--format=%s', kept])).toMatch(/^My own changes \(kept when weevils was installed again[^\n]*\nmy theme\nweevils aaaaaaa$/)
+    expect(r.stdout).toContain(`say: your own changes to weevils are kept on the branch ${kept}`)
+    fs.rmSync(root, { recursive: true, force: true })
+  })
+  it('a download that does not check, or an older snapshot: nothing moves', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wv-reline-'))
+    const older = path.join(root, 'older')
+    snapshot(older, 'ccccccc', 'older', '2026-11-01T10:00:00Z')
+    g(older, ['bundle', 'create', '-q', path.join(root, 'w.bundle'), 'main'])
+    const dir = path.join(root, 'weevils')
+    snapshot(dir, 'aaaaaaa', 'old', '2026-11-30T18:00:00Z')
+    const head = g(dir, ['rev-parse', 'HEAD'])
+    run(dir, path.join(root, 'w.bundle'))
+    expect(g(dir, ['rev-parse', 'HEAD'])).toBe(head)
+    const r = run(dir, path.join(root, 'w.bundle'), false)
+    expect(g(dir, ['rev-parse', 'HEAD'])).toBe(head)
+    expect(r.stdout).toContain('installing the version already here again')
+    fs.rmSync(root, { recursive: true, force: true })
   })
 })

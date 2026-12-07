@@ -1135,5 +1135,11 @@
   "kind": "hold",
   "reason": "auth",
   "text": "Claude needs to be signed in again on this machine"
+ },
+ "codex-history-12-long-message-folded-into-a-paste-enter-lost.txt": {
+  "kind": "none"
+ },
+ "codex-history-13-paste-placeholder-and-typed-tail-unsent.txt": {
+  "kind": "none"
  }
 }

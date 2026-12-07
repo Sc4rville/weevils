@@ -1,15 +1,18 @@
 #!/usr/bin/env bash
-# Writes and signs the release manifest of a git clone's updates: one line, « weevils-release main <40-hex sha> », the
-# exact main commit this service publishes after its checks (get/follow-main.sh → refresh-bundle.sh). An install
-# cloned from GitHub fast-forwards to that commit only, and only when the signature checks against the release key of
-# the version it runs (server/weevils-update). Signed like the bundle: WEEVILS_RELEASE_SIGNER (get/signer-client.sh,
-# the key held by a dedicated user), else WEEVILS_RELEASE_KEY (default ~/.config/weevils-get/release_ed25519).
-# Nothing is published unsigned. Usage: get/sign-main.sh <sha> <out, e.g. …/main.txt>
+# Writes and signs the release manifest of a git clone's updates: one line, « weevils-release <branch> <40-hex sha> »,
+# the exact commit of that branch this service publishes after its checks (get/follow-main.sh → refresh-bundle.sh):
+# main (it moves only on a release) or next (where work lands, the edge channel). An install cloned from GitHub
+# fast-forwards to that commit only, and only when the signature checks against the release key of the version it
+# runs (server/weevils-update). Signed like the bundle: WEEVILS_RELEASE_SIGNER (get/signer-client.sh, the key held by
+# a dedicated user), else WEEVILS_RELEASE_KEY (default ~/.config/weevils-get/release_ed25519).
+# Nothing is published unsigned. Usage: get/sign-main.sh <sha> <out, e.g. …/main.txt> [main|next]
 set -euo pipefail
 sha=${1:?sha}
 out=${2:?out}
+branch=${3:-main}
 [[ $sha =~ ^[0-9a-f]{40}$ ]] || { echo "sign-main: not a full commit sha: $sha" >&2; exit 1; }
-line="weevils-release main $sha"
+case $branch in main | next) ;; *) echo "sign-main: not a published branch: $branch" >&2; exit 1 ;; esac
+line="weevils-release $branch $sha"
 # Already published for this commit, with its signature: nothing to do.
 [ "$(cat "$out" 2>/dev/null || true)" = "$line" ] && [ -s "$out.sig" ] && exit 0
 mkdir -p "$(dirname "$out")"

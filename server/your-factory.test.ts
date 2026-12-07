@@ -73,7 +73,8 @@ describe('what the factory reads', () => {
     expect(v.machines[1]).toMatchObject({ id: 'laptop', kind: 'pc', load: null })
     expect(v.machines[1].panel).toBeUndefined()
     expect(v.intelligence.map((x) => x.id)).toEqual(['claude', 'codex', 'key:OPENAI_API_KEY'])
-    expect(v.intelligence[0]).toMatchObject({ left: 38, toggle: false, plan: 'max' })
+    expect(v.intelligence[0]).toMatchObject({ left: 38, toggle: true, off: false, plan: 'max' })
+    expect(v.intelligence[0].only).toBeUndefined()
     expect(v.intelligence[1]).toMatchObject({ left: null, toggle: true })
   })
 })
@@ -106,11 +107,42 @@ describe('what the factory switches', () => {
     expect(env.OPENAI_API_KEY).toBe('sk-test')
     expect(fs.readFileSync(d.configFile, 'utf8')).toContain('OPENAI_API_KEY=sk-test')
   })
-  it('never switches Claude off (it carries weevboss), Codex yes', async () => {
+  it('switches Claude off like the others while ChatGPT can take the work, and back on (2026-12-07)', async () => {
     const d = deps()
-    expect((await route(d, 'POST', '/api/factory/intelligence', { id: 'claude', off: true })).status).toBe(400)
+    expect((await route(d, 'POST', '/api/factory/intelligence', { id: 'claude', off: true })).out).toEqual({ ok: true })
+    expect(d.st.intelOff).toEqual(['claude'])
+    // Nothing that runs is stopped: running sessions go on.
+    expect(d.stop).not.toHaveBeenCalled()
+    const v = await factoryView(d)
+    expect(v.intelligence.find((x) => x.id === 'claude')).toMatchObject({ off: true, toggle: true })
+    // Codex is now the only AI switched on: its switch stays on, locked.
+    expect(v.intelligence.find((x) => x.id === 'codex')).toMatchObject({ off: false, only: true })
+    expect((await route(d, 'POST', '/api/factory/intelligence', { id: 'codex', off: true })).status).toBe(409)
+    expect(d.st.intelOff).toEqual(['claude'])
+    await route(d, 'POST', '/api/factory/intelligence', { id: 'claude', off: false })
+    expect(d.st.intelOff).toEqual([])
     await route(d, 'POST', '/api/factory/intelligence', { id: 'codex', off: true })
     expect(d.st.intelOff).toEqual(['codex'])
+  })
+  it('the only AI switched on stays on: Claude alone (ChatGPT not connected or signed out) is locked, said in the view', async () => {
+    const d = deps({ ready: (t) => t === 'claude' })
+    const v = await factoryView(d)
+    expect(v.intelligence.find((x) => x.id === 'claude')).toMatchObject({ off: false, toggle: true, only: true })
+    expect(v.intelligence.find((x) => x.id === 'codex')?.only).toBeUndefined()
+    const r = await route(d, 'POST', '/api/factory/intelligence', { id: 'claude', off: true })
+    expect(r.status).toBe(409)
+    expect(r.out.error).toMatch(/only AI/)
+    expect(d.st.intelOff).toEqual([])
+    // Switching it on is never refused, nor a key off.
+    expect((await route(d, 'POST', '/api/factory/intelligence', { id: 'claude', off: false })).status).toBe(200)
+    expect((await route(d, 'POST', '/api/factory/intelligence', { id: 'key:OPENAI_API_KEY', off: true })).status).toBe(200)
+  })
+  it('your other Claude accounts follow Claude’s switch, with none of their own', async () => {
+    const d = deps({ accounts: () => [{ id: 'main', n: 1, label: 'Claude', percent: 10, resetsAt: null, logged: true }, { id: 'two', n: 2, label: 'Work', percent: 20, resetsAt: null, logged: true }] })
+    d.st.intelOff = ['claude']
+    const v = await factoryView(d)
+    expect(v.intelligence.find((x) => x.id === 'account:two')).toMatchObject({ off: true, toggle: false })
+    expect((await route(d, 'POST', '/api/factory/intelligence', { id: 'account:two', off: false })).status).toBe(400)
   })
   it('pins a project into the side bar with the app’s own pin, and takes it out', async () => {
     const pinned: string[] = []
@@ -135,6 +167,12 @@ describe('what the factory switches', () => {
     expect((await route(d, 'POST', '/api/factory/drawer', { id: 'settings', shown: false })).status).toBe(400)
     expect((await route(d, 'POST', '/api/factory/drawer', { id: 'weevils', shown: false })).status).toBe(400)
     expect((await route(d, 'POST', '/api/factory/drawer', { id: 'pages' })).status).toBe(400)
+  })
+  it('pins every category of Your factory the same way, and keeps it', async () => {
+    const d = deps()
+    for (const id of ['machines', 'intelligence', 'projects', 'sessions', 'tempo']) await route(d, 'POST', '/api/factory/drawer', { id, shown: true })
+    await route(d, 'POST', '/api/factory/drawer', { id: 'tempo', shown: false })
+    expect(d.st.drawers).toEqual({ machines: true, intelligence: true, projects: true, sessions: true, tempo: false })
   })
   it('pins a conversation started with no repo in the side bar, its own band, or takes it out', async () => {
     const d = deps()

@@ -1,5 +1,6 @@
 import type { ModelControls, ModelSelection } from '../shared/model-controls'
 import type { TempoMode, TempoView } from '../shared/tempo.ts'
+import type { UpdateInfo, UpdateMode } from '../shared/updates.ts'
 // Client de weevilsd : appels REST + flux temps réel (SSE). Aucune donnée fictive.
 
 import { deliver, awaitDelivery } from './outbox'
@@ -89,8 +90,15 @@ function createOptimizer(): Promise<{ item: Optimizer }> {
 }
 
 export const api = {
-  /** Updates by itself, on or off (WEEVILS_AUTO_UPDATE on the server). */
-  setUpdates: (on: boolean) => call<{ on: boolean }>('POST', '/api/updates', { on }),
+  /** Settings → Version: this weevils' version, the one before, how new ones come (server/updates.ts). */
+  updates: () => call<UpdateInfo>('GET', '/api/updates'),
+  /** What waits for the next version, on weevils' author's install (server/release-notes.ts). */
+  releaseNotes: () => call<import('../shared/release-notes.ts').ReleaseNotes>('GET', '/api/release-notes'),
+  setUpdateMode: (mode: UpdateMode) => call<UpdateInfo>('POST', '/api/updates', { mode }),
+  /** « Update now » or « Go back »: weevils-update runs in the background, weevils restarts. */
+  updateRequest: (what: 'now' | 'previous') => call<UpdateInfo>('POST', `/api/updates/${what}`, {}),
+  /** « Reapply my changes »: the person's own agent brings back what an update set aside (server/reapply.ts). */
+  reapply: () => call<UpdateInfo>('POST', '/api/updates/reapply', {}),
   /** Sleep mode: on before bed, off on wake (the server keeps it, the morning recap follows). */
   setSleep: (on: boolean) => call<SleepState>('POST', '/api/sleep', { on }),
   /** The theme for every device and address of this weevils (server/theme-pref.ts). */
@@ -131,6 +139,8 @@ export const api = {
   attach: (id: string, text: string, files: { name: string; type: string; data: string }[]) => send<{ id: string }>(`/api/sessions/${enc(id)}/attach`, { text, files }, id),
   transcribeInfo: () => call<{ enabled: boolean }>('GET', '/api/transcribe'),
   transcribe: (type: string, data: string, lang: string) => call<{ text: string }>('POST', '/api/transcribe', { type, data, lang }),
+  /** A secret masked in a conversation (server/secret-redact.ts), for the clipboard only. */
+  secret: (id: string) => call<{ value: string }>('GET', `/api/secret/${enc(id)}`),
   key: (id: string, key: string) => call<{ ok: true }>('POST', `/api/sessions/${enc(id)}/key`, { key }),
   create: (body: { projectId: string; repo?: string; tool: Tool; text: string; machineId?: string }) => call<{ id: string }>('POST', '/api/sessions', body),
   main: (text: string) => send<{ id: string }>('/api/main', { text }),

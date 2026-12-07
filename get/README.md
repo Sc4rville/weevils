@@ -241,6 +241,7 @@ GET_PORT=4182 GET_BASE=https://get.scarville.tech node get/server.mjs
 | `GET_PREVIEW_KEY` | gate everything behind `/?k=<key>` (unset on the official page since the launch) |
 | `GET_REPO` | the repository installs clone (default GitHub) |
 | `GET_BUNDLE` | the signed code snapshot installs and their updates download: a bundle built by `get/make-bundle.sh [<rev>] [<out>] [<checkout>]` (one squashed commit, no history), kept on `origin/main` by `get/refresh-bundle.sh` (the `weevils-get-bundle` timer, every 2 min). It is what every install gets, so it must hold the installer that supports macOS; the file is read at each download, replacing it needs no restart |
+| `GET_NEXT_DIR` | where `get/follow-main.sh next` publishes next's snapshot and `next.txt` for edge installs, and where the service serves them from (`/next.txt`, `/next/…`); default `next/` next to `GET_BUNDLE` |
 | `GET_INSTALLER` | the `install.sh` the allowed step titles are read from, at start (default: this clone's). Same titles as the bundle's |
 | `GET_HETZNER_API` | Hetzner's API base (tests: `get/host-mock.mjs`) |
 | `GET_ALLOW_TARGETS`, `GET_TARGET_URLS` | tests only: a private machine address accepted, and the URL its weevils gets (`ip=url`) |
@@ -263,6 +264,14 @@ moves the checkout to the new main, restarts the service only when what it reads
 `get/bootstrap.sh`, `install.sh`; the page and its assets are read at each request), and rebuilds the bundle. A
 restart cuts nothing: on SIGTERM the service stops taking connections, lets its requests finish (a server being
 created; 20 s at most), then hands its setups in progress to the next run through RAM.
+
+It checks `next` too, where every change lands (docs/release-workflow.md): the `weevils-get-next` timer runs
+`get/follow-main.sh next` every 2 minutes, from a checkout kept for it (`~/.local/share/weevils-get/live-next`, with
+`WEEVILS_GET_FOLLOW_SELF=1` so its own scripts follow next). The same checks on each new `next` commit, and only if they
+pass: next's snapshot and `next.txt` (« weevils-release next <sha> », signed with the release key) in `GET_NEXT_DIR`
+(default `<data>/next`), served as `/next.txt`, `/next.txt.sig`, `/next/version` and `/next/weevils.bundle(.sig)` for
+edge installs (the author's). It never moves the service's checkout, `main`'s bundle or `main.txt`: those change only
+when the author ships a version (`npm run ship`).
 
 ## Tests
 

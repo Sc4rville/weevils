@@ -1281,6 +1281,9 @@
   object-position: center;
 }
 
+/* A picture or a clip that is no longer there: one calm line in the middle of the stage. */
+.fy-viewer-gone { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: var(--pad); text-align: center; font-size: 1.0625rem; }
+
 /* Photos sent together (MediaPage set): one reel, a swipe from one to the next, each whole and centred. */
 .fy-reel { position: absolute; inset: 0; display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; }
 .fy-reel::-webkit-scrollbar { display: none; }
@@ -1737,6 +1740,28 @@ button.fy-hit {
   line-height: 1.4;
   opacity: 0.74;
   overflow-wrap: anywhere;
+}
+
+/* A « needs you » post's answers and « Answer » (foryou-answer.tsx): coloured links in one line, big enough for a thumb. */
+.fy-answer {
+  margin-block: 0;
+  padding-top: 6px;
+  font-size: 1rem;
+  line-height: 1.5;
+}
+.fy-answer button {
+  padding-block: 8px;
+}
+.fy-answer-sep {
+  opacity: 0.5;
+}
+.fy-answer-sent {
+  font-weight: 700;
+}
+.fy-answer-err {
+  margin-block: 0;
+  padding-top: 4px;
+  font-size: 0.8125rem;
 }
 
 /* ---------- A « decisions » post: the person's own choices (foryou-decisions.tsx) ----------

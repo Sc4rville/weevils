@@ -90,6 +90,26 @@ export function workingOnScreen(text: string): boolean {
   return text.trimEnd().split('\n').slice(-14).some((l) => WORKING.test(l))
 }
 
+/**
+ * What sits in the agent's input box, typed and not sent, flattened ('' for an empty box or its grey suggestion, which
+ * a capture cannot tell from text: callers look for their own words in it); undefined: no input box on screen.
+ */
+export function composerDraft(text: string): string | undefined {
+  const lines = text.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '').split('\n').map(clean)
+  while (lines.length && blank(lines[lines.length - 1])) lines.pop()
+  for (let i = lines.length - 1; i >= Math.max(0, lines.length - 24); i--) {
+    if (!composerAt(lines, i)) continue
+    const parts = [lines[i].replace(/^\s*[❯›>]\s?/, '')]
+    for (let k = i + 1; k < lines.length; k++) {
+      const l = lines[k]
+      if (blank(l) || RULE.test(l) || CODEX_STATUS.test(l) || indent(l) < 2) break
+      parts.push(l.trim())
+    }
+    return parts.join(' ').replace(/\s+/g, ' ').trim()
+  }
+  return undefined
+}
+
 /** The ordinary input box: Claude's "❯" between two rules, Codex's "›" over its status line. */
 function composerAt(lines: string[], i: number): boolean {
   const m = MARK.exec(lines[i]) ?? /^(\s*)([❯›>])(\s*)$/.exec(lines[i])
@@ -103,9 +123,30 @@ function composerAt(lines: string[], i: number): boolean {
     const after = lines.slice(i + 1, i + 5).join('\n')
     if (/\? for shortcuts|← for agents|for agents ·|tab to queue|⏎ send|ctrl\+j newline/i.test(after)) return true
     if (/^\s*›\s+Ask Codex to do anything/.test(lines[i])) return true
+    if (m[1].length === 0 && codexDraftAbove(lines, i, m[4] ?? '')) return true
   }
   // The old boxed composer: "│ > text │" with "? for shortcuts" under the box.
   if (m[2] === '>' && /\? for shortcuts/.test(lines.slice(i + 1, i + 4).join('\n'))) return true
+  return false
+}
+
+/** Codex's status line under its input box: « GPT-6.1-Sol high · ~/projects/app · Title » (model, effort, folder). */
+const CODEX_STATUS = /^\s{2}\S.*?\s(?:default|minimal|low|medium|high|xhigh|max|ultra)(?:\s+fast)?\s+·\s/i
+
+/**
+ * Codex's input box holding a draft: while text is typed (or pasted, « [Pasted Content 2048 chars] ») its key hints
+ * leave the screen, so the box is the « › » line, its wrapped lines and blanks, then the status line. Read as nothing
+ * known, a long message left unsent became « Codex is waiting on a screen weevils doesn't know » (2026-12-05) and the
+ * Enter weevils retries never came. Never a menu: no numbered option, no dialog footer on the way down.
+ */
+function codexDraftAbove(lines: string[], i: number, first: string): boolean {
+  if (NUMBER.test(first.trim())) return false
+  for (let k = i + 1; k < Math.min(lines.length, i + 16); k++) {
+    const l = lines[k]
+    if (CODEX_STATUS.test(l)) return true
+    if (blank(l)) continue
+    if (FOOTER.test(l) || NUMBER.test(l.trim()) || MARK.test(l) || indent(l) < 2) return false
+  }
   return false
 }
 

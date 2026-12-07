@@ -2,6 +2,16 @@
 
 <!-- Append-only, newest first. Never rewrite the substance of a past decision: supersede it with a new one and mark the old one "superseded by D-n". The heading alone must state the decision. -->
 
+## D-17 · 2026-12-07 · When Codex stands in for Claude it runs the strongest model of the person's own Codex catalog, at high effort (higher when Claude ran higher), never Codex's fast default
+- **Why:** The relay replaces an Opus that was doing the work; Codex's default effort on its newest models is low
+- **From:** claude (session f3c03332)
+- **Status:** active
+
+## D-16 · 2026-12-07 · Sessions merge into the next branch; main only moves on a release Yann orders (v1.1…); users follow tagged releases. Replaces 48 h auto-promotion.
+- **Why:** Yann wants to see and choose what reaches his users
+- **From:** Yann, 7 Dec 05:58 · claude (session c28ece08)
+- **Status:** active
+
 ## D-15 · 2026-12-07 · Colour means tap: what can be tapped wears one of four link colours, everything else is plain bold
 - **Why:** the person must see at a glance what acts; four categories the same everywhere: look (violet), open (blue), do (green), web (amber)
 - **Instead of:** bold or coloured text that does nothing

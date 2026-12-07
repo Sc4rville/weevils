@@ -317,6 +317,14 @@ export class Pages {
     } catch {
       return gone()
     }
+    // A file the page names by its full path on this machine (« /home/…/shot.png », « file:///… »): served under a
+    // signed name the page's HTML was given (pageHtml below), never any other file.
+    const named = /^\/_file\/([\w-]+)\.([\w-]{16})$/.exec(rel)
+    if (named) {
+      const abs = Buffer.from(named[1], 'base64url').toString('utf8')
+      if (!this.fileSigOk(slug, abs, named[2]) || !this.inside(abs) || !SHOWN_EXT.has(path.extname(abs).toLowerCase()) || !fs.statSync(abs, { throwIfNoEntry: false })?.isFile()) return gone()
+      return sendFile(req, res, abs)
+    }
     if (rel === '/') rel = `/${page.entry}`
     if (rel.split('/').some((seg) => seg.startsWith('.'))) return gone()
     // A library serves only the files it lists, not everything below its folders.
@@ -327,7 +335,24 @@ export class Pages {
     if (file !== root && !file.startsWith(root + path.sep)) return gone()
     if (fs.existsSync(file) && fs.statSync(file).isDirectory()) file = path.join(file, 'index.html')
     if (!fs.existsSync(file)) return gone()
+    // A page's HTML: its addresses that would miss (from the site's root, or a full path on this machine) are made to
+    // point at the page's own files, so its pictures always show (2026-12-07, a page whose 12 pictures got the app).
+    if (/\.html?$/i.test(file) && req.method === 'GET' && fs.statSync(file).size < 8 << 20) {
+      const html = pageHtml(fs.readFileSync(file, 'utf8'), { base: `/api/page/${key}/${slug}`, root, slug, sign: (abs) => (this.inside(abs) ? this.fileSig(slug, abs) : undefined) })
+      return sendText(res, file, html)
+    }
     sendFile(req, res, file)
+  }
+
+  /** The signature of a file a page names by its full path: only the HTML this page served can name it. */
+  private fileSig(slug: string, abs: string): string {
+    return crypto.createHmac('sha256', this.secret).update(`weevils-page-file:${slug}:${abs}`).digest('base64url').slice(0, 16)
+  }
+
+  private fileSigOk(slug: string, abs: string, sig: string): boolean {
+    const a = Buffer.from(sig)
+    const b = Buffer.from(this.fileSig(slug, abs))
+    return a.length === b.length && crypto.timingSafeEqual(a, b)
   }
 
   /** The page's script asks from a sandboxed (opaque) origin: no cookie travels, the key in the address is the access. */
@@ -344,16 +369,75 @@ export class Pages {
   }
 }
 
+/** Every file of a page. The page runs sandboxed, with no origin of its own: what it loads from its own folder with
+ *  CORS (a module script, a font, a fetch of its JSON, an image marked crossorigin) needs `access-control-allow-origin`
+ *  or the browser refuses it and the page stays empty. The key in the address is the access, not the origin. */
+const pageHead = (file: string): Record<string, string> => ({
+  'content-type': MIME[path.extname(file).toLowerCase()] ?? 'application/octet-stream',
+  'cache-control': 'no-cache',
+  'content-security-policy': 'sandbox allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads',
+  'x-content-type-options': 'nosniff',
+  'referrer-policy': 'no-referrer',
+  'access-control-allow-origin': '*',
+})
+
+function sendText(res: http.ServerResponse, file: string, text: string) {
+  const body = Buffer.from(text)
+  res.writeHead(200, { ...pageHead(file), 'content-length': body.length })
+  res.end(body)
+}
+
+/** What a page may show by its full path on this machine: pictures, video, sound, and the files that draw them. */
+const SHOWN_EXT = new Set([...Object.keys(MEDIA_EXT), '.svg', '.css', '.js', '.mjs', '.json', '.woff2', '.pdf', '.ico'])
+
+/**
+ * A page's HTML with the addresses that would miss made to reach its own files. Inside the app a page lives at
+ * /api/page/<key>/<slug>/: an address from the site's root (« /m/0/shot.png », « /assets/app.js ») would reach the app
+ * instead, and a full path on this machine (« /home/…/shot.png », « file:///… ») reaches nothing. So, in src, href,
+ * poster, srcset and CSS url():
+ * - « /p/<kind>/<slug>/x », the page's public address: its file x;
+ * - « /x » where the page's folder has x: that file;
+ * - a full path to a file on this machine that `sign` accepts (inside the folders pages may come from): a signed name;
+ * everything else (other sites, the app's own addresses, relative paths) stays as written.
+ */
+export function pageHtml(html: string, o: { base: string; root: string; slug: string; sign: (abs: string) => string | undefined }): string {
+  const fix = (u: string): string => {
+    const url = u.trim()
+    if (!url || url.startsWith('//') || /^(?:https?|data|blob|mailto|tel|javascript):/i.test(url) || url.startsWith('#')) return u
+    let abs: string | undefined
+    if (/^file:\/\//i.test(url)) {
+      try {
+        abs = decodeURIComponent(new URL(url).pathname)
+      } catch {
+        return u
+      }
+    } else if (url.startsWith('/')) {
+      const [pathPart, tail = ''] = url.split(/(?=[?#])/)
+      const own = new RegExp(`^/p/[a-z]+/${o.slug}(/.*)?$`).exec(pathPart)
+      if (own) return `${o.base}${own[1] ?? '/'}${tail}`
+      if (/^\/api\//.test(pathPart)) return u
+      let local = pathPart
+      try {
+        local = decodeURIComponent(pathPart)
+      } catch {}
+      const inFolder = path.resolve(o.root, `.${local}`)
+      if (inFolder.startsWith(o.root + path.sep) && fs.statSync(inFolder, { throwIfNoEntry: false })?.isFile()) return `${o.base}${pathPart}${tail}`
+      abs = local
+    } else return u
+    if (!abs || !path.isAbsolute(abs) || !SHOWN_EXT.has(path.extname(abs).toLowerCase())) return u
+    if (!fs.statSync(abs, { throwIfNoEntry: false })?.isFile()) return u
+    const sig = o.sign(path.resolve(abs))
+    return sig ? `${o.base}/_file/${Buffer.from(path.resolve(abs)).toString('base64url')}.${sig}` : u
+  }
+  return html
+    .replace(/(\s(?:src|href|poster|data-src)\s*=\s*)(["'])([^"'<>]*)\2/gi, (_m, a: string, q: string, u: string) => `${a}${q}${fix(u)}${q}`)
+    .replace(/(\ssrcset\s*=\s*)(["'])([^"'<>]*)\2/gi, (_m, a: string, q: string, list: string) => `${a}${q}${list.split(',').map((part) => part.replace(/^(\s*)(\S+)/, (_x, sp: string, u: string) => sp + fix(u))).join(',')}${q}`)
+    .replace(/url\(\s*(["']?)([^"')]+)\1\s*\)/gi, (m, q: string, u: string) => (fix(u) === u ? m : `url(${q}${fix(u)}${q})`))
+}
+
 function sendFile(req: http.IncomingMessage, res: http.ServerResponse, file: string) {
   const size = fs.statSync(file).size
-  const head: Record<string, string | number> = {
-    'content-type': MIME[path.extname(file).toLowerCase()] ?? 'application/octet-stream',
-    'cache-control': 'no-cache',
-    'accept-ranges': 'bytes',
-    'content-security-policy': 'sandbox allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads',
-    'x-content-type-options': 'nosniff',
-    'referrer-policy': 'no-referrer',
-  }
+  const head: Record<string, string | number> = { ...pageHead(file), 'accept-ranges': 'bytes' }
   const range = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range ?? ''))
   if (range && size > 0 && (range[1] || range[2])) {
     let start = range[1] ? Number(range[1]) : Math.max(0, size - Number(range[2]))
@@ -687,7 +771,7 @@ function writeMachinePage(root: string, title: string) {
   const t = tr(A) as unknown as Record<string, string>
   // i18n-ignore: style sheet
   const css = `#when{font-size:15px;color:var(--mute);margin:6px 0 4px;max-width:34em}
-h2{font-size:13px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--mute);margin:30px 0 10px}
+h2{font-size:15px;font-weight:800;color:var(--mute);margin:30px 0 10px}
 #dia{margin:22px 0 0}.row{display:flex;justify-content:center;gap:4px 18px;flex-wrap:wrap;text-align:center}
 .nd{font-size:15px;font-weight:500;padding:6px 2px;line-height:1.2;transition:color .3s,opacity .3s;position:relative}
 .nd.on,.nd.lit{font-weight:800;color:var(--a1)}.dim .nd:not(.lit){opacity:.38}

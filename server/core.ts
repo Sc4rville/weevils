@@ -1,3 +1,4 @@
+import { customLayer } from './custom-layer.ts'
 import { BlockingAsks, blockingPush, blockingText, type Blocking } from './blocking-asks.ts'
 import { BossWakeups, followUpsAllowed, isIntake, proactiveEnabled, safeToResume, schedulerOwnsStop, silentOutcome, type Waiting, type WakeEvent } from './boss-wakeups.ts'
 import { speedMode } from './request-handling.ts'
@@ -23,9 +24,10 @@ import { SessionProgressReader } from './session-progress.ts'
 import { deliveryContext, OutboxError, OutboxDeferred } from './outbox.ts'
 import OutboxM from './i18n/outbox.ts'
 import { CodexBridge } from './codex-bridge.ts'
+import { relayCodexArgs } from './codex-model.ts'
 import { codexRefused, preferredTool, providerReady, providerUnavailable } from './provider.ts'
 import { connectedEngines } from './engines-view.ts'
-import { aiAllowed, allowedEngines } from './ai-consent.ts'
+import { allowedEngines, engineOn, readSwitches } from './ai-consent.ts'
 import { otherEngine } from '../shared/engines.ts'
 import { claudeRefused, refreshClaudeStatus } from './claude-credentials.ts'
 import { notificationText, notificationQuestion } from '../shared/notification-policy.ts'
@@ -112,12 +114,14 @@ import { pumpCall, pumpCommand, pumpForget, pumpReady, pumpState, structuredOn }
 import { accounts, accountsOn } from './claude-accounts.ts'
 import { capture, type ScreenDialog, flatScreen, killWv, listWv, sendKey, sendText, sessionPath, setOpt, spawnWv, wvName } from './mux.ts'
 import TerminalM from './i18n/terminal.ts'
-import { moves, readScreen, redactScreen, screenId, stuckChoices, stuckQuestion, type Hold, type Reading, type TerminalState } from './terminal.ts'
+import { composerDraft, moves, readScreen, redactScreen, screenId, stuckChoices, stuckQuestion, type Hold, type Reading, type TerminalState } from './terminal.ts'
 import { activeRequestLang, installationLang, lang, onLangChange, readerLang, tr, user, withLang, type Lang } from './i18n.ts'
 import TipsM from './i18n/tips.ts'
 import { normalizeFrom, parseSigned, publicAuthors, signAs } from './authors.ts'
 import { isSecretPath, pressure } from './infra.ts'
 import { IS_MAC, macGuarded, walkRoot } from './platform.ts'
+import { cachedBrief } from './updates.ts'
+import { ownConfig } from './own-column.ts'
 
 interface HookState {
   event: string
@@ -210,6 +214,8 @@ const freshFactory = (): FactoryState => ({ names: {}, machinesOff: [], intelOff
 
 const STATE_FILE = path.join(DATA_DIR, 'state.json')
 /** TEMPORARY: the new interface's address, for the shortcut in the settings (src/ui/next-shortcut.tsx). https only. */
+/** The person's own layer in the snapshot (server/custom-layer.ts): nothing while it is empty. */
+const ownLayer = () => { const c = customLayer.config(); return c ? { custom: c } : {} }
 const nextUrl = () => { const u = process.env.WEEVILS_NEXT_URL?.trim() ?? ''; return /^https:\/\/[^\s"'<>]+$/.test(u) ? u : '' }
 /** Dernier appel d'outil, en mots : « Bash · Build and deploy » → « build and deploy ». */
 const stepOf = (t: { messages: { role: string; text: string }[] }) => {
@@ -768,6 +774,8 @@ export class Weevils {
   private lastSeen = new Map<string, { alive: boolean; status: Session['status'] }>()
 
   constructor() {
+    // Your factory's Intelligence switches decide where new work goes (server/ai-consent.ts engineOn), read live.
+    readSwitches(() => this.factory.intelOff)
     // Preuves de vie de l'arrière-plan d'une session : le processus claude de sa pane, sinon celui que ses hooks ont donné.
     this.store.pidOf = (id) => this.paneFor(id)?.pid ?? this.hooks.get(id)?.pid
     this.store.authorOfThread = (id) => {
@@ -1054,6 +1062,7 @@ export class Weevils {
         const screen = await capture(p.name)
         const reading = readScreen(screen, p.tool, { trustedFolder: insideRoots(p.cwd), allowAll: !this.paneAsks(p) })
         const state = this.stuckOr(p, screen, reading)
+        if (state.kind === 'none' && reading.composer && !reading.working) this.unsentWatch(p, screen)
         if (state.kind === 'question') {
           dialog = { question: state.question, ...(state.detail ? { detail: state.detail } : {}), options: state.choices, selected: state.menu?.selected ?? -1 }
           screenAttention = state.question
@@ -1153,6 +1162,29 @@ export class Weevils {
     if (t && Date.now() - t.lastActivityAt < STUCK_AFTER_MS) return state
     if (this.isOrchestratorPane(p) && (this.bossTurns?.isTurn(p.sessionId) || p.sessionId === this.spare?.id)) return state
     return stuckQuestion(screen, p.tool)
+  }
+
+  /** Panes weevils typed a message into, and when (the watch below only touches those). */
+  private typedAt = new Map<string, number>()
+  private unsentPushed = new Set<string>()
+  /**
+   * The safety net under deliverOne's own retries: a message weevils typed that still sits in the input box, the screen
+   * unchanged for 12 s, nothing at work (a weevilsd restarted mid-delivery, an Enter lost some other way). Its Enter,
+   * once per screen; never a card asking the person (« a screen weevils doesn't know », 2026-12-05). Only weevboss's
+   * pane, or a pane weevils typed into in the last 5 minutes, and only weevils' own words in the box (its context block,
+   * a folded paste, a signed message): never what someone types in a terminal of their own.
+   */
+  private unsentWatch(p: ManagedPane, screen: string) {
+    if (this.driving.has(p.name) || p.tool !== 'codex' && p.tool !== 'claude') return
+    if (!this.isOrchestratorPane(p) && Date.now() - (this.typedAt.get(p.name) ?? 0) > 5 * 60_000) return
+    const draft = composerDraft(screen)
+    if (!draft || !/⟦weevils|\[pasted (?:content|text)|^\[from:[\w-]+\]/i.test(draft)) return
+    const still = this.stillSince.get(p.name)
+    if (!still || Date.now() - still.since < 12_000 || this.unsentPushed.has(still.id)) return
+    this.unsentPushed.add(still.id)
+    if (this.unsentPushed.size > 200) this.unsentPushed.clear()
+    console.log(`[terminal] ${p.name} · a message weevils typed was still in the input box: Enter`)
+    void sendKey(p.name, 'enter').catch(() => undefined)
   }
 
   /** An unknown screen is kept (redacted) so it gets a proper translation later; once per screen. */
@@ -1746,7 +1778,7 @@ export class Weevils {
       ...(this.theme?.get() ? { theme: this.theme.get() } : {}),
       agents: agentsChoice(),
       ...(this.pageBand ? { pageBand: this.pageBand() } : {}),
-      config: { userName: USER_NAME, exposeDomain: EXPOSE_DOMAIN, publicHost: PUBLIC_URL ? new URL(PUBLIC_URL).host : '', authors: publicAuthors(), siteKey: this.siteKey, autoUpdate: process.env.WEEVILS_AUTO_UPDATE !== '0', ...(this.threadRows ? { threads: true } : {}), ...(nextUrl() ? { nextUrl: nextUrl() } : {}) },
+      config: { userName: USER_NAME, exposeDomain: EXPOSE_DOMAIN, publicHost: PUBLIC_URL ? new URL(PUBLIC_URL).host : '', authors: publicAuthors(), siteKey: this.siteKey, autoUpdate: process.env.WEEVILS_AUTO_UPDATE !== '0', ...(cachedBrief() ? { version: cachedBrief() } : {}), ...(this.threadRows ? { threads: true } : {}), ...(nextUrl() ? { nextUrl: nextUrl() } : {}), ...ownLayer(), ...ownConfig() },
     }
     this.snapLang = locale
     // « Pour toi » : sa marque (révision, non vus) se calcule sur le snapshot qu'on vient de poser, sans rappeler snapshot().
@@ -2629,17 +2661,16 @@ export class Weevils {
   async create(input: { projectId: string; repo?: string; tool: Tool; text: string; machineId?: string; from?: string; sourceThreadId?:string; title?: string; cwd?: string }): Promise<{ id: string; machine?: string; why?: string }> {
     const author = normalizeFrom(input.from)
     if (author && input.text) input = { ...input, text: signAs(author, input.text, input.sourceThreadId) }
-    // Never an engine the person did not connect (server/ai-consent.ts): asked for one (« claude » by habit, the CLI's
-    // default), the other one they connected; neither: nothing starts.
-    if (!aiAllowed(input.tool)) {
-      if (!aiAllowed(otherEngine(input.tool))) throw new OutboxError(409, providerUnavailable(input.tool))
+    // Never an engine the person did not connect (server/ai-consent.ts) nor one switched off in Your factory: asked for
+    // one (« claude » by habit, the CLI's default), the other one; neither: nothing starts.
+    if (!engineOn(input.tool)) {
+      if (!engineOn(otherEngine(input.tool))) throw new OutboxError(409, providerUnavailable(input.tool))
       input = { ...input, tool: otherEngine(input.tool) }
     }
     const project = this.snapshot().projects.find((p) => p.id === input.projectId)
     if(project?.kind==='installation')throw new OutboxError(403,tr(M).installationReadOnly)
     const repoGuess = input.repo ?? project?.repos[0]
-    // Your factory: nothing new starts with an intelligence you turned off, nor on a machine you turned off.
-    if (this.factory.intelOff.includes(input.tool)) throw new OutboxError(409, tr(M).intelOff(input.tool === 'codex' ? 'Codex' : 'Claude'))
+    // Your factory: nothing new starts on a machine you turned off.
     if (input.machineId && this.machineOff(input.machineId)) throw new OutboxError(409, tr(M).machineOff(this.snapshot().machines.find((m) => m.id === input.machineId)?.name ?? input.machineId))
     // A machine asked (--on, the app) wins; a page band folder is here; otherwise the least busy machine that can run it.
     const placed = input.cwd || input.machineId ? undefined : await this.placeSession(input.tool, repoGuess, project?.where[repoGuess ?? ''])
@@ -2733,8 +2764,10 @@ export class Weevils {
     const extra = acc?.spawnEnv() ?? {}
     const mode = structuredFirst !== undefined && tool === 'claude' ? 'structured' as const : undefined
     const asks = launchAsks(command)
-    // Le message de départ (dernier argument) passe lui aussi par tmux ; en mode structuré, par un fichier.
-    command = mode ? pumpCommand(name, command, structuredFirst) : command.map((a) => fitTerminal(a))
+    // Le message de départ (dernier argument) passe lui aussi par tmux ; en mode structuré, par un fichier. Les consignes
+    // de weevils à l'agent (--append-system-prompt, developer_instructions de Codex) passent entières : coupées, l'agent
+    // n'en lirait que le début. agent-launch.test.ts garde la commande, message de départ compris, sous ce que tmux prend.
+    command = mode ? pumpCommand(name, command, structuredFirst) : command.map((a, i, all) => all[i - 1] === '--append-system-prompt' || a.startsWith('developer_instructions=') ? a : fitTerminal(a))
     try {
       await (acc ? spawnWv(name, cwd, tool, title.slice(0, 60), command, sessionId, mode, extra) : mode ? spawnWv(name, cwd, tool, title.slice(0, 60), command, sessionId, mode) : spawnWv(name, cwd, tool, title.slice(0, 60), command, sessionId))
       acc?.noteOwner(sessionId)
@@ -2763,9 +2796,13 @@ export class Weevils {
       // demandé à gh) et {{projects}} (premier dossier de WEEVILS_PROJECTS, ~/projects par défaut).
       const owner = process.env.WEEVILS_GH_OWNER?.trim() || '$(gh api user -q .login)'
       const projects = PROJECTS_DIR.startsWith(HOME + path.sep) ? '~' + PROJECTS_DIR.slice(HOME.length) : PROJECTS_DIR
+      const appDir = path.resolve(import.meta.dirname, '..')
+      const app = appDir.startsWith(HOME + path.sep) ? '~' + appDir.slice(HOME.length) : appDir
       const text = modeSections(fs.readFileSync(src, 'utf8').replaceAll('{{user}}', withLang(installationLang(), user)).replaceAll('{{owner}}', owner).replaceAll('{{projects}}', projects).replaceAll('{{machineProse}}', MachineProse[installationLang()].rule).replaceAll('{{agentMessages}}', AgentMessages[installationLang()].rule + '\n\n' + AgentMessages[installationLang()].automation + '\n\n' + LivingResults[installationLang()].rule)
         // Several Claude accounts: weevboss hears of them only where the feature is on.
-        .replace(/<!-- claude-accounts -->\n([\s\S]*?)<!-- \/claude-accounts -->\n/g, (_m, body: string) => (accountsOn() ? body : '')), askPermissions())
+        .replace(/<!-- claude-accounts -->\n([\s\S]*?)<!-- \/claude-accounts -->\n/g, (_m, body: string) => (accountsOn() ? body : ''))
+        // Shipping a version (scripts/ship.mjs): only weevils' author's install (WEEVILS_AUTHOR=1) hears of it.
+        .replace(/<!-- author -->\n([\s\S]*?)<!-- \/author -->\n/g, (_m, body: string) => (process.env.WEEVILS_AUTHOR === '1' ? body.replaceAll('{{app}}', app) : '')), askPermissions())
       fs.writeFileSync(path.join(ORCH_DIR, 'CLAUDE.md'), text)
       // Les mêmes consignes pour Codex, qui répond à la place de Claude pendant sa limite d'usage (server/relay.ts).
       fs.writeFileSync(path.join(ORCH_DIR, 'AGENTS.md'), text)
@@ -2814,6 +2851,10 @@ export class Weevils {
       if (activity && activity.at >= t.lastActivityAt) return activity.type === 'active' && !activity.waiting
     }
     if (tool === 'claude' && t) {
+      // A turn whose process is gone (done, or cut at the usage limit) works no more, whatever its last hook said: read
+      // as at work, it held every message back from Codex while Claude was out.
+      if (this.bossTurns?.isTurn(t.id) && !this.paneFor(t.id)) return false
+      if (t.stopError && t.stopError.at >= t.lastActivityAt - 2000) return false
       const hook = this.hooks.get(t.id)
       if (hook && hook.at >= t.lastActivityAt - 2000) {
         if (['UserPromptSubmit', 'PostToolUse'].includes(hook.event)) return true
@@ -2835,14 +2876,15 @@ export class Weevils {
   private bossRoute(): Tool | null {
     if (this.relay?.bossTool) return this.relay.bossTool(preferredTool())
     const t = this.relay?.executionTool ? this.relay.executionTool(preferredTool()) : preferredTool() === 'codex' || this.relay?.bossOn() ? 'codex' : 'claude'
-    return t && aiAllowed(t) ? t : null
+    return t && engineOn(t) ? t : null
   }
 
   /** What the app shows as weevboss's engine: the one it is actually on now (after a silent switch); absent while no
    *  engine the person connected can answer. */
   private bossEngine(): { bossEngine?: Tool; connectedEngines?: Tool[] } {
     if (!ORCHESTRATOR) return {}
-    const connectedEngines = allowedEngines()
+    // The engines it can be moved to: connected, and not switched off in Your factory.
+    const connectedEngines = allowedEngines().filter(engineOn)
     const working = (['codex', 'claude'] as const).find((t) => this.bossWorking(t))
     const t = working ?? this.bossRoute()
     return { ...(t ? { bossEngine: t } : {}), connectedEngines }
@@ -3021,7 +3063,7 @@ export class Weevils {
     this.driving.add(pane)
     try {
       await this.clearDialog(pane)
-      await sendText(pane, command)
+      await sendText(pane, command, 'Enter', 'type')
       for (let i = 0; i < 3; i++) {
         await sleep(700)
         const state = this.readPane(await capture(pane).catch(() => ''), pane).state
@@ -3081,7 +3123,7 @@ export class Weevils {
     this.driving.add(pane)
     try {
       for (const key of moves(state.menu, state.typeIndex)) await sendKey(pane, key)
-      await sendText(pane, text)
+      await sendText(pane, text, 'Enter', 'type')
       for (let i = 0; i < 20; i++) {
         await sleep(300)
         const now = this.readPane(await capture(pane).catch(() => ''), pane).state
@@ -3133,7 +3175,9 @@ export class Weevils {
       const t = sessionId ? this.store.get(sessionId) : undefined
       const queued = reading.working || t?.phase === 'working'
       const before = Date.now()
+      this.typedAt.set(pane, Date.now())
       await sendText(pane, fitTerminal(text), queued ? 'Tab' : 'Enter')
+      await this.pushThrough(pane, fitTerminal(text), queued ? 'tab' : 'enter', 'codex')
       // Tab queues in Codex; the transcript is written only at the next turn. No blind resend:
       // an uncertain confirmation must never duplicate a message or interrupt the running turn.
       if (!await this.confirmDelivery(pane, sessionId, text, before, true, screen)) throw new Error(tr(M).noConfirmation)
@@ -3144,9 +3188,36 @@ export class Weevils {
     if (await this.answerByText(pane, text, state)) return
     await this.clearDialog(pane, state)
     const before = Date.now()
+    this.typedAt.set(pane, before)
     await sendText(pane, text)
+    await this.pushThrough(pane, text, 'enter', 'claude', () => { const h = sessionId ? this.hooks.get(sessionId) : undefined; return !!h && h.at > before && h.event === 'UserPromptSubmit' })
     // No confirmation is not proof of rejection. Never submit a second copy.
     if (!await this.confirmDelivery(pane, sessionId, text, before)) throw new Error(tr(M).noConfirmation)
+  }
+
+  /**
+   * The message still sits in the agent's input box after its Enter (lost inside a paste, 2026-12-05/06): the submit key
+   * again, up to three times, never the text. An empty box takes a key as nothing, so a message already gone is never
+   * sent twice; a box holding something else, or a dialog on screen, is left alone.
+   */
+  private async pushThrough(pane: string, text: string, key: 'enter' | 'tab', tool: Tool, delivered: () => boolean = () => false): Promise<void> {
+    const flat = flatScreen(text).trim()
+    const head = flat.slice(0, 24).trim(), tail = flat.slice(-24).trim()
+    const ours = (draft: string) => {
+      const d = flatScreen(draft)
+      return /\[pasted (?:content|text)/.test(d) || (head.length >= 4 && d.includes(head)) || (tail.length >= 4 && d.includes(tail))
+    }
+    for (let i = 0; i < 4; i++) {
+      await sleep(i === 0 ? 400 : 1000)
+      if (delivered()) return
+      const screen = await capture(pane).catch(() => '')
+      const draft = composerDraft(screen)
+      if (draft === undefined || !draft || !ours(draft)) return
+      if (this.readPane(screen, pane, tool).state.kind !== 'none') return
+      if (i === 3) { console.log(`[terminal] ${pane} · the message stays in the input box after three tries`); return }
+      await sendKey(pane, key)
+      console.log(`[terminal] ${pane} · message still in the input box: ${key} again (${i + 1})`)
+    }
   }
 
   private async confirmDelivery(pane: string, sessionId: string | undefined, text: string, before: number, codex = false, previousScreen = ''): Promise<boolean> {
@@ -3205,7 +3276,7 @@ export class Weevils {
     const asks = this.ledger?.asks('all') ?? []
     const shownOf = new Map<string, { turn: string; list: Message[] }>()
     const own = this.bossTranscripts().flatMap((t) => {
-      const list = this.bossShown(t, boss?.since)
+      const list = this.bossShown(t, boss?.since).map((m) => (m.role === 'assistant' ? { ...m, engine: t.tool } : m))
       const turn = { turn: t.id, list }
       for (const m of list) shownOf.set(m.id, turn)
       return list
@@ -3342,10 +3413,7 @@ export class Weevils {
     if (chosen === 'codex') {
       const since = Date.now()
       void this.waitMainReply(since, 300_000).then((r) => r && console.log(`[voix] weevboss (codex) a répondu en ${Date.now() - since} ms`))
-      const claude = this.orchestratorId ? this.store.get(this.orchestratorId) : undefined
-      const codex = this.codexBoss()?.t
-      const previous = claude && codex && claude.lastActivityAt > codex.lastActivityAt ? this.threadDigest(this.orchestratorMessages().slice(-12)) : ''
-      return this.sendBossCodex(text, joinContext(this.setup?.contextFor(brief) ?? '', previous))
+      return this.sendBossCodex(text, joinContext(this.setup?.contextFor(brief) ?? '', this.handoverDigest()))
     }
     // Claude Code pas connecté sur cette machine : weevboss ne peut pas répondre. Le message reste dans le fil, et la marche
     // à suivre y arrive à sa place (weevilsd préviendra dès que la connexion est faite).
@@ -3425,7 +3493,7 @@ export class Weevils {
     if (!turns || this.turnStarting || this.spareStarting) return
     const now = Date.now()
     const wakeups = this.wakeups
-    const canWake = () => !!wakeups && (wakeups.allowed(speedMode()) || wakeups.intakeAllowed(speedMode())) && aiAllowed('claude') && claudeLogged() && preferredTool() !== 'codex'
+    const canWake = () => !!wakeups && (wakeups.allowed(speedMode()) || wakeups.intakeAllowed(speedMode())) && engineOn('claude') && claudeLogged() && preferredTool() !== 'codex'
       && !this.relay?.episode?.() && this.relay?.providerReady?.('claude') !== false
       && (!this.relay?.executionTool || this.relay.executionTool('claude') === 'claude')
     if (wakeups && proactiveEnabled() && now - this.lastWakeScan >= 5000) {
@@ -3450,6 +3518,22 @@ export class Weevils {
       this.tellOutcomes(now)
     }
     turns.preferUser()
+    // Claude out (usage limit, down, refused) while messages of the person waited for its turn: each goes to the engine
+    // standing in, in order, now; never a Claude turn that would be refused at once and leave the message unanswered.
+    if (turns.queue.some((q) => !q.proactive) && this.bossRoute() === 'codex' && !this.handingOver) {
+      this.handingOver = true
+      try {
+        for (let q = turns.takeUser(); q; q = turns.takeUser()) {
+          try { await this.sendBossCodex(q.text, this.handoverDigest()) } catch (e) {
+            turns.putBack(q)
+            console.error(`[relais] weevboss → Codex : ${(e as Error).message}`)
+            break
+          }
+        }
+      } finally { this.handingOver = false }
+      this.bump()
+      return
+    }
     // Just stopped by the person: weevboss starts no turn of its own for a minute (a message of theirs still goes).
     if (now - this.mainStoppedAt < STOP_HOLD_MS && (!turns.queue.length || turns.queue[0]?.proactive)) return void this.keepSpare(now)
     if (!turns.queue.length && (!canWake() || !wakeups!.ready(speedMode(), now))) return void this.keepSpare(now)
@@ -3565,7 +3649,7 @@ export class Weevils {
       try { await this.dropSpare(now - this.spare.at >= SPARE_MAX_AGE_MS ? 'replaced after 2 h' : 'its process is gone') } finally { this.spareStarting = false }
     }
     if (now < this.spareBackoff.at) return
-    if (this.bossTool() !== 'claude' || !aiAllowed('claude') || !claudeLogged() || preferredTool() === 'codex' || this.relay?.episode?.() || this.relay?.providerReady?.('claude') === false) return
+    if (this.bossTool() !== 'claude' || !engineOn('claude') || !claudeLogged() || preferredTool() === 'codex' || this.relay?.episode?.() || this.relay?.providerReady?.('claude') === false) return
     const pane = this.claudeBossPane()
     if (pane && (!turns.isTurn(pane.sessionId) || !this.turnOver(pane.sessionId!))) return
     this.spareStarting = true
@@ -3682,7 +3766,7 @@ export class Weevils {
     const open = this.sideTalks.besideThread()
     const s = this.sideSpare
     if (s && (!open || !s.usable || Date.now() - s.at >= SPARE_MAX_AGE_MS)) { s.kill(); this.sideSpare = null }
-    if (!open || this.sideSpare || !BOSS_WARM || !aiAllowed('claude') || !claudeLogged() || this.bossTool() !== 'claude') return
+    if (!open || this.sideSpare || !BOSS_WARM || !engineOn('claude') || !claudeLogged() || this.bossTool() !== 'claude') return
     this.sideSpareStarting = true
     try {
       const id = crypto.randomUUID()
@@ -3701,7 +3785,7 @@ export class Weevils {
   private async runSideTurn(talk: SideTalk, brief: string, id: string, hooks?: ForkHooks) {
     const turns = this.bossTurns
     if (!turns) throw new Error('weevboss runs as one conversation here') // i18n-ignore : never shown
-    if (!aiAllowed('claude') || !claudeLogged()) throw new Error(providerUnavailable('claude'))
+    if (!engineOn('claude') || !claudeLogged()) throw new Error(providerUnavailable('claude'))
     const weight = hooks ? turnWeight(hooks.said) : 'full'
     const f = await turns.fork({ id, claude: bossClaude(), memory: this.memory?.digest() ?? '', brief, weight, ledger: this.ledger?.digest() ?? '', live: this.bossLive(Date.now()) })
     const spare = this.sideSpare
@@ -4005,7 +4089,10 @@ export class Weevils {
     const until = e?.until ? t.until(clockOf(e.until, Date.now(), userTzOr(e.tz))) : ''
     const first = (text + joinContext(context, preferredTool() === 'codex' ? this.threadDigest(this.orchestratorMessages().slice(-12)) : t.bossIn(t[`bossWhy_${e?.kind ?? 'limit'}`], until, this.threadDigest(this.orchestratorMessages().slice(-12)), unanswered))).trim()
     const known = boss?.id && boss.t ? boss.id : undefined
-    const command = known ? ['codex', 'resume', ...bossCodexFlags(), known, first] : ['codex', ...bossCodexFlags(), first]
+    // Standing in for Claude, or started fresh: Codex's strongest model at a real effort (server/codex-model.ts). A
+    // weevboss the person moved to ChatGPT and resumes keeps the model picked in its picker.
+    const smart = preferredTool() !== 'codex' || !known ? relayCodexArgs(this.bossTurns?.effort) : []
+    const command = known ? ['codex', 'resume', ...bossCodexFlags(), ...smart, known, first] : ['codex', ...bossCodexFlags(), ...smart, first]
     const name = await this.spawn('codex', ORCH_DIR, 'weevboss', command, known)
     void this.acceptTrust(name)
     const registered = { pane: name, sessionId: known, since: boss?.since ?? Date.now() }
@@ -4013,6 +4100,15 @@ export class Weevils {
     else this.relay?.setBoss(registered)
     console.log(`[relais] weevboss répond par Codex (${name})`)
     return { id: known ?? name }
+  }
+
+  /** weevboss's messages handed to Codex while they waited for a Claude turn (pumpTurns): one pass at a time. */
+  private handingOver = false
+  /** What Claude said since Codex last spoke, for Codex taking the thread (hidden context): '' when Codex spoke last. */
+  private handoverDigest(): string {
+    const claude = this.orchestratorId ? this.store.get(this.orchestratorId) : undefined
+    const codex = this.codexBoss()?.t
+    return claude && codex && claude.lastActivityAt > codex.lastActivityAt ? this.threadDigest(this.orchestratorMessages().slice(-12)) : ''
   }
 
   /** Carry context back without terminating a pane that may still own external jobs. */
@@ -4061,7 +4157,7 @@ export class Weevils {
         this.persist()
         this.bump()
       },
-      openCodex: async (cwd, title, text) => (await this.createIn(cwd, title, text, [], {}, 'codex')).id,
+      openCodex: async (cwd, title, text) => (await this.createIn(cwd, title, text, relayCodexArgs(), {}, 'codex')).id,
       openClaude: async (cwd, title, text, id) => (await this.createIn(cwd, title, text, [], {}, 'claude', id)).id,
       autoReturn: (id, text, targetId, tool = 'claude') => this.optimizers!.relayRun(id, text, tool, tool === 'claude' ? targetId : undefined),
       resumeCodex: (id, text, requestId) => deliveryContext.run({ messageId: requestId }, async () => (await this.send(id, text)).id),

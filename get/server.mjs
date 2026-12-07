@@ -63,6 +63,8 @@ export function config(env = process.env) {
     githubApi: (env.GET_GITHUB_API || 'https://api.github.com').replace(/\/$/, ''),
     /** A signed git bundle served to the installs this service starts and to their updates (see get/make-bundle.sh). */
     bundle: env.GET_BUNDLE || '',
+    /** next's signed manifest and snapshot (get/follow-main.sh next), for edge installs: GET_NEXT_DIR, else next/ by the bundle. */
+    nextDir: env.GET_NEXT_DIR || (env.GET_BUNDLE ? path.join(path.dirname(env.GET_BUNDLE), 'next') : ''),
     /** The release key's public half, pinned in the scripts served. Tests only: a throwaway key's (the real one, which
      * signs the bundle, never leaves its machine), to install a bundle the test signed itself. */
     releaseKey: env.GET_RELEASE_KEY || path.join(HERE, 'release-key.pub'),
@@ -1125,6 +1127,24 @@ export function createServer(cfg = config(), deps = {}) {
       if (['/main.txt', '/main.txt.sig'].includes(url.pathname) && req.method === 'GET') {
         const f = cfg.bundle ? path.join(path.dirname(cfg.bundle), url.pathname.slice(1)) : ''
         if (!f || !fs.existsSync(f)) return fail(res, 404, 'no_manifest')
+        return send(res, 200, fs.readFileSync(f), 'text/plain; charset=utf-8')
+      }
+      // The same for next, where work lands (docs/release-workflow.md): edge installs (the author's) take the commit
+      // named in next.txt, « weevils-release next <sha> », or next's own snapshot; both published only after the checks.
+      if (['/next.txt', '/next.txt.sig', '/next/version', '/next/weevils.bundle', '/next/weevils.bundle.sig'].includes(url.pathname) && req.method === 'GET') {
+        const name = url.pathname.startsWith('/next/') ? url.pathname.slice('/next/'.length) : url.pathname.slice(1)
+        const f = cfg.nextDir ? path.join(cfg.nextDir, name === 'version' ? 'weevils.bundle.rev' : name) : ''
+        if (!f || !fs.existsSync(f)) return fail(res, 404, 'no_next')
+        if (name === 'version') {
+          const rev = fs.readFileSync(f, 'utf8').trim()
+          return /^[0-9a-f]{40}$/.test(rev) ? send(res, 200, { rev, short: rev.slice(0, 7) }) : fail(res, 404, 'no_next')
+        }
+        if (name === 'weevils.bundle') {
+          if (!limit.ok(`bn:${ip}`, 6, 3600_000)) return fail(res, 429, 'slow_down')
+          res.writeHead(200, { 'content-type': 'application/octet-stream', ...SECURITY_HEADERS })
+          stats.bundle(true)
+          return fs.createReadStream(f).pipe(res)
+        }
         return send(res, 200, fs.readFileSync(f), 'text/plain; charset=utf-8')
       }
       // What the install does and never does, what leaves the machine, how to remove it (SECURITY.md).

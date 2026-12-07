@@ -2667,5 +2667,42 @@ describe('auto — worktrees follow main, branches are pushed by weevils', () =>
     expect(await pushBranch(wt, 'auto/x-1234', 'main')).toBe(true)
     expect(g(origin, 'log', '--format=%s', '-1', 'auto/x-1234')).toBe('Merge branch \'main\' into auto/x-1234')
     expect(g(origin, 'log', '--format=%s', '-1', 'main')).toBe('from elsewhere')
+    // A repository that keeps a next branch (weevils' own): tasks start from it, main waits for a release.
+    g(other, 'checkout', '-q', '-b', 'next')
+    g(other, 'commit', '-q', '--allow-empty', '-m', 'on next')
+    g(other, 'push', '-q', 'origin', 'next')
+    expect(await mainRef(repo)).toBe('origin/next')
+  })
+})
+
+describe('auto — where an automation was made', () => {
+  const said = (at: number, text: string, output?: string) => ({ id: `m${at}`, role: 'event', text, at, ...(output ? { toolDetails: { commands: ['curl …/api/optimizers'], output } } : {}) })
+  it('finds the session that created it (its first mention), never a later reader, and shows it as its conversation', async () => {
+    const { MACHINE } = await import('./config.ts')
+    const o = make()
+    const id = o.create().id
+    snap.sessions = [
+      session({ id: 'maker', machineId: MACHINE.id, openedAt: T0 - 20 * MIN, lastActivityAt: T0 + 5 * MIN }),
+      session({ id: 'reader', machineId: MACHINE.id, openedAt: T0 - 60 * MIN, lastActivityAt: T0 + 9 * MIN }),
+      session({ id: 'later', machineId: MACHINE.id, openedAt: T0 + 30 * MIN, lastActivityAt: T0 + 40 * MIN }),
+    ]
+    detail.mockImplementation((s: string) => ({
+      maker: { messages: [said(T0 - 5 * MIN, 'Let me build it'), said(T0 + 1000, 'Create the draft', `${id} 0 proposed`)] },
+      reader: { messages: [said(T0 + 4 * MIN, `cat optimizers.json: ${id}`)] },
+      later: { messages: [said(T0 + 31 * MIN, `the automation ${id}`)] },
+    } as Record<string, unknown>)[s])
+    expect(o.traceOrigin(T0 + 5_000)).toBe(false) // too soon: the create call's answer may not be written yet
+    expect(o.traceOrigin(T0 + 30_000)).toBe(true)
+    expect(o.view(o.get(id)!).origin).toBe('maker')
+    expect(detail).not.toHaveBeenCalledWith('later')
+  })
+  it('made from the app (no session mentions it): looked for half an hour, then null for good', async () => {
+    const o = make()
+    const id = o.create().id
+    expect(o.traceOrigin(T0 + 60_000)).toBe(false)
+    expect(o.view(o.get(id)!).origin).toBeUndefined()
+    expect(o.traceOrigin(T0 + 31 * MIN)).toBe(true)
+    expect(o.view(o.get(id)!).origin).toBeNull()
+    expect(o.traceOrigin(T0 + 40 * MIN)).toBe(false)
   })
 })

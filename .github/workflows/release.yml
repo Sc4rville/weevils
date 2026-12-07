@@ -1,0 +1,103 @@
+# A version shipped by the author (`npm run ship`, scripts/ship.mjs, docs/release-workflow.md): its tag `vX.Y.Z` is
+# pushed with main moved onto it. This builds that commit, then the signed snapshot and the stable manifest,
+# and publishes the GitHub Release stable installs take (server/weevils-update). Nothing is released any other way:
+# no schedule, no button here. Run again by hand on a tag whose release failed: gh workflow run release.yml -f tag=v1.1.0
+# Signed with the stable key (secret WEEVILS_STABLE_KEY, made by get/setup-stable-key.sh), checked against
+# get/stable-key.pub of the released commit before anything is published: no key, nothing goes out.
+name: release
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: the version tag to publish again (vX.Y.Z), already on main
+        required: true
+permissions:
+  contents: write
+concurrency:
+  group: release
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: which version
+        id: pick
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          git fetch -q --tags --force origin '+refs/heads/main:refs/remotes/origin/main'
+          [[ $TAG =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "not a version tag: $TAG"; exit 1; }
+          sha=$(git rev-list -n1 "refs/tags/$TAG")
+          # Only what was shipped: a tag on main (scripts/ship.mjs moves main onto it, together).
+          git merge-base --is-ancestor "$sha" origin/main || { echo "$TAG (${sha:0:7}) is not on main: not released"; exit 1; }
+          # The script of the shipped commit, kept apart: the steps below move the checkout.
+          git show "$sha:scripts/ship.mjs" > "$RUNNER_TEMP/ship.mjs"
+          previous=$(node "$RUNNER_TEMP/ship.mjs" previous "$TAG")
+          [ "$previous" = - ] || [[ $previous =~ ^[0-9a-f]{40}$ ]] || { echo "unexpected previous: $previous"; exit 1; }
+          { echo "sha=$sha"; echo "version=$TAG"; echo "previous=$previous"; } >> "$GITHUB_OUTPUT"
+      # The tests ran on the setup server before shipping (scripts/ship.mjs refuses a commit its checks found red or
+      # have not finished): here, that the commit installs and builds as it will on every machine.
+      - name: it builds, on that commit
+        env:
+          SHA: ${{ steps.pick.outputs.sha }}
+        run: |
+          set -euo pipefail
+          git checkout -q --detach "$SHA"
+          npm ci --no-audit --no-fund
+          npm run typecheck
+          npm run build
+      - name: snapshot and manifest, signed with the stable key
+        env:
+          WEEVILS_STABLE_KEY: ${{ secrets.WEEVILS_STABLE_KEY }}
+          SHA: ${{ steps.pick.outputs.sha }}
+          VERSION: ${{ steps.pick.outputs.version }}
+        run: |
+          set -euo pipefail
+          [ -s get/stable-key.pub ] || { echo "no get/stable-key.pub in ${SHA:0:7}: nothing is published (get/setup-stable-key.sh)"; exit 1; }
+          [ -n "$WEEVILS_STABLE_KEY" ] || { echo "the WEEVILS_STABLE_KEY secret is not set (get/setup-stable-key.sh)"; exit 1; }
+          out=$RUNNER_TEMP/release
+          rm -rf "$out" && mkdir -p "$out"
+          key=$(mktemp)
+          chmod 600 "$key"
+          trap 'rm -f "$key"' EXIT
+          printf '%s\n' "$WEEVILS_STABLE_KEY" > "$key"
+          WEEVILS_RELEASE_KEY=$key WEEVILS_RELEASE_SIGNER='' bash get/make-bundle.sh "$SHA" "$out/weevils.bundle"
+          node "$RUNNER_TEMP/ship.mjs" manifest "$SHA" "$VERSION" > "$out/stable.txt"
+          ssh-keygen -q -Y sign -n weevils-release -f "$key" "$out/stable.txt"
+          rm -f "$key"
+          # Checked as an install checks it, against the released commit's own public key: a mismatch publishes nothing.
+          printf 'weevils-stable %s\n' "$(cat get/stable-key.pub)" > "$RUNNER_TEMP/allowed"
+          for f in stable.txt weevils.bundle; do
+            ssh-keygen -Y verify -f "$RUNNER_TEMP/allowed" -I weevils-stable -n weevils-release -s "$out/$f.sig" < "$out/$f"
+          done
+          cat "$out/stable.txt"
+      - name: the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ steps.pick.outputs.sha }}
+          VERSION: ${{ steps.pick.outputs.version }}
+          PREVIOUS: ${{ steps.pick.outputs.previous }}
+        run: |
+          set -euo pipefail
+          out=$RUNNER_TEMP/release
+          # The notes the author shipped with (the tag's message, after its title line), else the changelog's.
+          git tag -l --format='%(contents)' "$VERSION" | tail -n +3 > "$RUNNER_TEMP/notes.md"
+          [ -s "$RUNNER_TEMP/notes.md" ] || node "$RUNNER_TEMP/ship.mjs" notes "${PREVIOUS:--}" "$SHA" > "$RUNNER_TEMP/notes.md"
+          title="weevils $(node -e 'const m=/^v(\d+)\.(\d+)\.(\d+)$/.exec(process.argv[1]);process.stdout.write(m[3]==="0"?`${m[1]}.${m[2]}`:`${m[1]}.${m[2]}.${m[3]}`)' "$VERSION")"
+          if gh release view "$VERSION" >/dev/null 2>&1; then
+            gh release upload "$VERSION" --clobber "$out/stable.txt" "$out/stable.txt.sig" "$out/weevils.bundle" "$out/weevils.bundle.sig" "$out/weevils.bundle.sha256"
+          else
+            gh release create "$VERSION" --verify-tag --title "$title" --notes-file "$RUNNER_TEMP/notes.md" --latest \
+              "$out/stable.txt" "$out/stable.txt.sig" "$out/weevils.bundle" "$out/weevils.bundle.sig" "$out/weevils.bundle.sha256"
+          fi

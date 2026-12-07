@@ -4,6 +4,37 @@ A short summary of what changed after the first working version.
 
 ## 2026-12-07
 
+### Claude has an on/off switch, like every other AI
+- In your factory › Intelligence, Claude now has the same switch as Codex and the keys. Off, nothing new goes to it:
+  weevboss and new sessions move to your other connected AI, quietly, and come back when you switch it on again.
+  Nothing is signed out, and sessions already at work carry on.
+- The only AI switched on keeps its switch on, locked, with « Your only AI » beside it, so weevils is never left
+  without one.
+
+### Work lands on next; versions ship when the author says so
+- Every change now lands on a `next` branch first: sessions, automations and contributors alike. The author's own
+  weevils follows it within half an hour, so new work is tried there before anyone else gets it.
+- `main` no longer moves by itself. When the author says « ship it », weevboss runs one command (`npm run ship`): it
+  numbers the version (1.1, 1.2…), writes its notes from this changelog, and moves `main` onto it, only once the
+  checks passed on that exact commit. GitHub signs it, and everyone's weevils takes it quietly, with the health check
+  and the way back as before.
+- The 48-hour automatic promotion is gone: nothing reaches people's installs without the author's word.
+
+### Your own changes come back after an update, by your own agent
+- An update that your changes to weevils no longer fit still goes in (a fix never waits for them), and sets them aside
+  on a branch, as before. Now your own agent then brings them back by itself, once: it rebuilds them on the new
+  version keeping what you wanted and what the update brought, checks them, and weevils installs the result with the
+  same check as an update, going back without them if it does not start.
+- Settings → Version says where they are while they wait, with « Reapply my changes » to try again by hand.
+
+### Your own column at the top of the side bar
+- The side bar now opens on a column that is yours: your photo (your GitHub picture, or one you choose) and your name,
+  with the conversations you started outside any project. Its photo still opens weevboss.
+- Its page, « Just for you », gathers what is yours alone on this weevils: memory, your requests, your automations and
+  pages, your look. It lives outside weevils' code, so no update touches it.
+- On the install of whoever makes weevils, the « weevils » column stays above it, with the version out and what waits
+  on next for the next one.
+
 ### Giving weevboss to another agent takes one paste
 - Settings → ChatGPT and agents now asks first which agent it is for. ChatGPT or Claude.ai get the connector, the way
   that works in a chat app (a key pasted there means nothing and reads as a leak).
@@ -32,6 +63,31 @@ A short summary of what changed after the first working version.
   that does not use it.
 - weevboss answers « where are we at » from those files first, and writes there the decisions you settle with it about
   a project. `weevils docs` reads and writes them from a terminal; talks in For you will write their outcomes there too.
+
+### Updates come by themselves, checked when weevils restarts, and go back if they don't start
+- A new version installs while no agent is working. weevils then has to answer with a fresh process and stay up; if
+  it doesn't, it goes back to the version before by itself, says so in one calm line, and never tries that version
+  again. Settings → Version shows which version runs, and « Go back » returns to the one before with a second tap.
+- « Ask me » in the same place makes each version wait, checked, for « Update now »; « Never » keeps weevils where it
+  is. No more card for every update: at most one « What's new » a week, three lines for everything since the last.
+
+### Your own changes to weevils no longer stop its updates
+- An update used to wait forever, without a word, as soon as weevils' own code had a change made on the machine. Now
+  the change travels onto the new version; one that no longer fits, or keeps the new version from starting, is set
+  aside on a branch, nothing lost, and weevboss can bring it back. A copy of weevils being worked on says why its
+  updates wait.
+
+### No install stays behind without anyone knowing
+- An update that can't go through says why and since when; past a day it shows in Settings → Version with a one-tap
+  fix, and once in For you. weevils starts its own update check if its timer stopped, and restarts itself if it went
+  quiet.
+- Running the install line again repairs an install that stopped updating, its own changes kept.
+- The relay's operator sees on one private page which version each install runs and which ones are stuck.
+
+### Numbered versions for everyone, built and signed by GitHub
+- Every change still reaches the edge channel first. One that ran 48 hours cleanly there becomes a numbered release,
+  cut, built and signed by GitHub Actions with its own key, and stable installs take only those. The maintainer can
+  pause releases, skip one, or release one early, each in one tap.
 
 ## 2026-12-05
 

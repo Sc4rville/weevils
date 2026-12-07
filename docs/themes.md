@@ -42,9 +42,32 @@ working star `--fluo`, the 16 project slots `--p0…--p15`, voice logo `--anim-*
   titles, `--who-*` for how a speaker's name is set, a caret, a selection, a rule or a seal on what the person wrote).
   Nothing is laid over the content: no texture, no overlay (`test/theme-contrast.test.ts` refuses `--texture` and any
   `html::after`), and every colour a detail adds is measured at 4.5:1 there;
-- landing: a theme run's branch merges into main by itself once the checks pass (docs/automations/auto-merge.md).
-  The run's post about its themes is held by weevils until they are on main **and** built in the running app, then
+- landing: a theme run's branch merges into next by itself once the checks pass (docs/automations/auto-merge.md).
+  The run's post about its themes is held by weevils until they are on next **and** built in the running app, then
   shown with « Try this theme »; a theme that never lands is never announced (« The post », below).
+
+## A theme of your own
+
+The checklist above is for weevils' own themes, shipped to everyone in `src/styles.css`. A theme or a look that one
+person wants for themselves never goes there: in their install it would be a local change to weevils' code, which an
+update has to work around. It goes in **their own layer**, outside the code (`server/custom-layer.ts`,
+docs/updates.md « The person's own layer »):
+
+- `~/.config/weevils/custom/themes/my-<name>.css`: a theme of their own. The id starts with `my-` (so it never takes
+  the place of one of weevils' own) and every rule is scoped under it, `:root[data-theme='my-<name>'] { --agent: …;
+  --ink: …; }` for the colours, `[data-theme='my-<name>'] .band { … }` for the rest; `@media`, `@supports`,
+  `@font-face` and `@keyframes` are fine. A first line `/* name: Sunset */` names it in the list; its `--agent`, when
+  it is a hex colour, colours the phone's status bar.
+- `~/.config/weevils/custom/style.css`: touches over every theme.
+- CSS only, and only what stays on the machine: no `@import`, `url()` only for a `data:` image or font, no escapes
+  outside strings, 64 KB a file. A file that breaks a rule is left out whole; `GET /api/custom` says which and why.
+- It reaches every device within a few seconds (the snapshot carries the layer's revision) and joins the theme list
+  after weevils' own, by its own name. It is kept in the person's vault on their GitHub (`refs/custom/layer`,
+  encrypted, `server/weevbook/vault-custom.ts`) and comes back by itself on a new machine.
+- It can never keep weevils from opening: a device that finds the app hidden after loading it takes it back at once,
+  and one that fell over twice in a row with the same layer opens without it for an hour or until it changes
+  (`src/custom-layer.ts`); the person
+  reads one calm line, never an alert. `#safe` at the end of the address opens without it too.
 
 ## Trying a theme
 
@@ -68,12 +91,12 @@ je peux jamais les tester »). So a theme is one tap away from wherever it is an
 
 A post offers themes when it was given a theme link: `weevils show <picture> "words" --link '#theme=<id>'` (or
 `weevils post … --link`, or `weevils link <post id> '#theme=<id>'` for a post already out; the post keeps its own
-link). An automation's run needs no flag: its post carries the themes its worktree adds over `origin/main`
+link). An automation's run needs no flag: its post carries the themes its worktree adds over `origin/next`
 (`server/live-themes.ts`), whatever its agent wrote.
 
 **A post that offers a theme is shown only when the running app has it**, in the classic app and in the default one
 (read from the built styles, so it can only say what a phone can do). Posted earlier, it waits unseen and appears by
-itself, dated from that moment, when the theme is on main and built; the command answers « held » instead of
+itself, dated from that moment, when the theme is on next and built; the command answers « held » instead of
 « shown ». If the theme never lands, the post never shows. When a run's themes land, its own post stands for the
 news (picture, words, try links); without one, weevils says « new theme X is in your selector » with the same links.
 
@@ -99,7 +122,7 @@ names look). A new theme brings all of these, together:
 
 Fewer, excellent themes beat many weak ones: a theme without an identity of its own is not added. Risks are welcome;
 only the measured floor is not negotiable: the contrast tests, slots ≥ 2 apart distinct, both languages, phone and
-desktop. Each run lands its themes on main by itself (no question to the person, no branch left waiting): keep the
+desktop. Each run lands its themes on next by itself (no question to the person, no branch left waiting): keep the
 worktree clean (screenshots and scratch files outside it, in `/tmp`), commit everything the themes need, and the
 checks decide.
 

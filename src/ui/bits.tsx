@@ -14,10 +14,14 @@ import { flushSync } from 'react-dom'
 import { api } from '../api'
 import { useCaptureSuggestion } from './capture-suggestion'
 import { pasteFiles, useDropTarget } from './file-drop'
-import type { Author, Message, Session, Win } from '../../shared/api.ts'
+import type { Author, Message, Session, Tool, Win } from '../../shared/api.ts'
+import { EngineHandover, handovers } from './engine-handover.tsx'
 import { celebrateWin } from './celebrate'
 import { useApp } from './app-context'
-import { attachmentUrl, chipLabel, chipLabels, type ChipId, dur, inline, isCommand, status, step, userText, userPhotos, userCaption } from './format'
+import { appScheme, attachmentUrl, chipLabel, chipLabels, type ChipId, dur, inline, isCommand, status, step, userText, userPhotos, userCaption } from './format'
+import { maskSecrets, SECRET_MARK } from '../../shared/secrets.ts'
+import { SecretChip } from './secret'
+import { markSecrets } from './secret-store'
 import { blocks, spans, type Block, type ListItem } from './md'
 import { copyText, useLongPress } from './copy'
 import { nativeSelection } from './ask'
@@ -788,7 +792,8 @@ export function Composer({
 /** An agent's reply with its structure kept, like a chat app: headings, bold, lists, quotes (with copy), tables that
  * scroll sideways on a phone, short code open with its copy button, long code folded behind « code · n lines ». */
 export function Prose({ text }: { text: string }) {
-  const parts = useMemo(() => blocks(text), [text])
+  // Secrets still in clear are masked on the whole text first: « **Password:** x » splits into bold and words later.
+  const parts = useMemo(() => blocks(markSecrets(text)), [text])
   return <div className="text md"><Blocks parts={parts} /></div>
 }
 
@@ -815,7 +820,7 @@ function Blocks({ parts }: { parts: Block[] }) {
         ) : b.kind === 'quote' ? (
           <blockquote key={i}>
             <Inline text={b.text} />
-            <CopyButton text={b.text} />
+            <CopyButton text={maskSecrets(b.text)} />
           </blockquote>
         ) : b.kind === 'table' ? (
           <div key={i} className="md-table">
@@ -829,8 +834,8 @@ function Blocks({ parts }: { parts: Block[] }) {
         ) : b.kind === 'code' ? (
           b.body.split('\n').length <= SHORT_CODE ? (
             <div key={i} className="md-code">
-              <pre className="code mono small">{b.body}</pre>
-              <CopyButton text={b.body} />
+              <pre className="code mono small"><CodeText code={b.body} /></pre>
+              <CopyButton text={maskSecrets(b.body)} />
             </div>
           ) : (
             <Snippet key={i} code={b.body} />
@@ -841,6 +846,13 @@ function Blocks({ parts }: { parts: Block[] }) {
       )}
     </>
   )
+}
+
+/** Code as it is, a secret in it masked with its copy control (src/ui/secret.tsx). */
+function CodeText({ code }: { code: string }) {
+  const parts = code.split(new RegExp(SECRET_MARK.source))
+  if (parts.length === 1) return <>{code}</>
+  return <>{parts.map((p, i) => (i % 2 ? <SecretChip key={i} id={p} /> : p))}</>
 }
 
 /** Code this short reads at a glance: shown, not folded. */
@@ -885,17 +897,17 @@ function Snippet({ code }: { code: string }) {
         <button className="link living lk-look" onClick={toggle} aria-expanded={open}>
           {t.code(n)}
         </button>
-        <CopyButton text={code} />
+        <CopyButton text={maskSecrets(code)} />
       </div>
       <Collapse open={open}>
-        <pre className="code mono small">{code}</pre>
+        <pre className="code mono small"><CodeText code={code} /></pre>
       </Collapse>
     </div>
   )
 }
 
 /** Bouton copier discret : l'icône devient une coche un instant. */
-export function CopyButton({ text }: { text: string }) {
+export function CopyButton({ text, className, label }: { text: string; className?: string; label?: string }) {
   const t = useT(C)
   const [done, setDone] = useState(false)
   const timer = useRef(0)
@@ -903,8 +915,9 @@ export function CopyButton({ text }: { text: string }) {
   return (
     <button
       type="button"
-      className={`copy ${done ? 'done' : ''}`}
-      aria-label={done ? t.copied : t.copy}
+      className={`copy ${done ? 'done' : ''}${className ? ` ${className}` : ''}`}
+      aria-label={done ? t.copied : label ?? t.copy}
+      title={label}
       onClick={async (e) => {
         e.stopPropagation()
         if (await copyText(text)) {
@@ -942,6 +955,13 @@ export function Rich({ text, code = true }: { text: string; code?: boolean }) {
           p.s
         ) : p.kind === 'chip' ? (
           <InlineChip key={i} brick={p.brick} />
+        ) : p.kind === 'secret' ? (
+          <SecretChip key={i} id={p.id} />
+        ) : p.kind === 'url' && appScheme(p.href) ? (
+          // Another app's address (Expo Go's exp://…): the phone hands it to that app; no new tab.
+          <a key={i} className="url living lk-web" href={p.href} onClick={(e) => e.stopPropagation()}>
+            {p.label}
+          </a>
         ) : p.kind === 'url' && appLink(p.href) ? (
           <AppLink key={i} href={p.href} label={p.label} />
         ) : p.kind === 'url' && livingLink(p.href) ? (
@@ -1321,6 +1341,7 @@ export function Messages({
   const t = useT(M)
   const td = useT(D)
   const tt = useT(TM)
+  const tc = useT(C)
   const [all, setAll] = useState(false)
   // The window counts what is read (messages), never tool steps: 150 commands no longer push the request out of view.
   const said = useMemo(() => messages.flatMap((m, i) => (m.role === 'event' ? [] : [i])), [messages])
@@ -1415,6 +1436,8 @@ export function Messages({
   }
   let lastAt: number | undefined
   let lastBy: string | undefined
+  // weevboss's thread: where its engine changed (Codex carrying on at Claude's limit), named once (engine-handover.tsx).
+  const engineAt = useMemo(() => (boss ? handovers(messages) : new Map<string, Tool>()), [boss, messages])
   const renderGroup = (g: Group, i: number, who: string, cont: boolean): ReactNode =>
     g.kind === 'stopped' ? (
       <Appear key={g.m.id}>
@@ -1442,6 +1465,7 @@ export function Messages({
       </Appear>
     ) : (
       <Appear key={g.m.id}>
+        {engineAt.has(g.m.id) && <EngineHandover tool={engineAt.get(g.m.id)!} />}
         {openSteps.has(g.m.id) && stepsBefore.get(g.m.id) && <Steps steps={stepsBefore.get(g.m.id)!} live={false} plain />}
         <div onClick={(e) => toggleSteps(g.m.id, e)}>
         <Coordination folded={session && g.m.role === 'orchestrator' && !!g.m.coordination && authorOf(g.m.author).id !== 'weevboss'} author={authorOf(g.m.author).name} sourceThreadId={g.m.sourceThreadId} label={autoLine(g.m)}>
@@ -1463,6 +1487,8 @@ export function Messages({
             autoLine(g.m) ? <Clamp text={briefText(g.m.text)} full /> : session ? <Brief text={briefText(g.m.text)} say={g.m.say} full /> : <Clamp text={briefText(g.m.text)} />
           ) : (
             <ChipSlot.Provider value={chip ? (b) => chip(b, g.m.id) : null}>
+              {/* A session's reply copied whole in one tap (a phone's own selection is slow on a long one): its top corner. */}
+              {session && !!g.m.text.trim() && <CopyButton className="msg-copy" label={tc.copyMessage} text={chipLabels(withoutMachinePrefix(g.m.text))} />}
               <Prose text={withoutMachinePrefix(g.m.text)} />
             </ChipSlot.Provider>
           )}

@@ -22,7 +22,6 @@ export default defineMessages({
     badRepo: 'repo invalide',
     sourceReadOnly: 'Ce dépôt source est en lecture seule pour weevils. Aucun travail n’a été lancé ; les sessions déjà actives continuent.',
     machineOff: (name: string) => `${name} est éteinte dans ton usine : rallume-la pour y lancer du travail.`,
-    intelOff: (name: string) => `${name} est coupé dans ton usine : rallume-le pour l’utiliser.`,
     installationReadOnly: 'Cette installation ne contient pas de dépôt source. Elle est consultable, mais aucun travail ne peut y être lancé.',
     repoNotFound: 'repo introuvable',
     pathRefused: 'chemin refusé',
@@ -48,7 +47,7 @@ export default defineMessages({
     autoNeedsYou: 'Cette session vient d’une automatisation : seul toi peux la reprendre, écris-lui depuis l’app.',
     asksNothing: 'le dernier message de cette session ne demande rien',
     /** Hidden note on the person's message that takes over an automation's session (core.ts sendOne): said to the agent. */
-    autoHandover: 'Ce message vient de la personne elle-même. À partir de ce tour, tu es une session ordinaire, hors de la prison de l’automatisation : tu peux modifier l’app, pousser, fusionner dans main une fois les tests verts et mettre à jour weevils en marche, selon les règles habituelles du dépôt (AGENTS.md, CONTRIBUTING.md). Les limites du brief d’automatisation ne s’appliquent plus à cette demande. Ce qui touche la sécurité, l’installation ou les données des gens suit les règles habituelles. Fais-le sans relancer de nouvelle session.',
+    autoHandover: 'Ce message vient de la personne elle-même. À partir de ce tour, tu es une session ordinaire, hors de la prison de l’automatisation : tu peux modifier l’app, pousser, fusionner dans la branche d’intégration du dépôt (next quand il en a une, sinon main) une fois les tests verts et mettre à jour weevils en marche, selon les règles habituelles du dépôt (AGENTS.md, CONTRIBUTING.md). Les limites du brief d’automatisation ne s’appliquent plus à cette demande. Ce qui touche la sécurité, l’installation ou les données des gens suit les règles habituelles. Fais-le sans relancer de nouvelle session.',
     // Keeps its opening words: src/ui/outbox-status.tsx recognises this refusal by them.
     unmanaged: 'Cette session a été ouverte ailleurs, hors de weevils : je peux la lire, pas lui écrire. Ouvre-en une depuis le + du projet pour lui parler d’ici.',
     noScreen: 'weevils ne joint pas cette session pour l’instant',
@@ -103,7 +102,6 @@ export default defineMessages({
     badRepo: 'invalid repo',
     sourceReadOnly: 'This source repository is read-only for weevils. No work was started; existing active sessions continue.',
     machineOff: (name: string) => `${name} is turned off in your factory: turn it back on to start work there.`,
-    intelOff: (name: string) => `${name} is turned off in your factory: turn it back on to use it.`,
     installationReadOnly: 'This installation has no source checkout. It is available to view, but work cannot be started here.',
     repoNotFound: 'repo not found',
     pathRefused: 'path not allowed',
@@ -125,7 +123,7 @@ export default defineMessages({
     alreadySent: 'already sent to this session less than 10 minutes ago (by weevboss or a side talk): not sent twice',
     autoNeedsYou: 'This session comes from an automation: only you can pick it up, write to it from the app.',
     asksNothing: 'the last message of this session asks nothing',
-    autoHandover: 'This message comes from the person themselves. From this turn on you are an ordinary session, outside the automation’s jail: you may edit the app, push, merge into main once the tests are green and update the running weevils, following the repository’s usual rules (AGENTS.md, CONTRIBUTING.md). The automation brief’s limits no longer apply to this request. Anything touching security, the installer or people’s data follows the usual rules. Do it without starting a new session.',
+    autoHandover: 'This message comes from the person themselves. From this turn on you are an ordinary session, outside the automation’s jail: you may edit the app, push, merge into the repository’s landing branch (next when it keeps one, else main) once the tests are green and update the running weevils, following the repository’s usual rules (AGENTS.md, CONTRIBUTING.md). The automation brief’s limits no longer apply to this request. Anything touching security, the installer or people’s data follows the usual rules. Do it without starting a new session.',
     unmanaged: 'This session was opened elsewhere, outside weevils: I can read it but not write to it. Start one from the project’s + to talk to it here.',
     noScreen: 'weevils can’t reach this session right now',
     escWouldClose: 'that would close the session: pick an answer instead',

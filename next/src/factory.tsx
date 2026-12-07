@@ -4,17 +4,17 @@
 // no box. What it shows is weevils' own: GET /api/factory (server/your-factory.ts), the snapshot, Tempo's own view.
 // Reused from the app: Collapse, Icon, ToolIcon (the providers' monochrome logos), Composer, PageView, Shell, the
 // setup flows (askSetup, openKey: a key found on the machine or signed in by a link is never typed; else the masked field), Tempo (useTempo, TempoBand).
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import type { Optimizer, Project, Session, Snapshot } from '../../shared/api.ts'
 import type { InfraDetail } from '../../shared/infra.ts'
-import { DRAWERS, drawerShown, type Drawer } from '../../shared/drawers.ts'
+import { drawerShown, FACTORY_ONLY, type Drawer } from '../../shared/drawers.ts'
 import { KEYS, type Brand, type FactoryIntel, type FactoryMachine, type FactoryView } from '../../shared/your-factory.ts'
 import { TEMPO_MODES, type TempoMode } from '../../shared/tempo.ts'
 import { useT } from '../../src/i18n/index.ts'
 import TM from '../../src/i18n/tempo.ts'
 import { useApp } from '../../src/ui/app-context.tsx'
 import { selfProject } from '../../src/ui/recursive-identity.ts'
-import { sessionColor } from '../../src/ui/project-color.ts'
+import { AUTO_COLOR, sessionColor } from '../../src/ui/project-color.ts'
 import { Collapse, Composer, ToolIcon } from '../../src/ui/bits.tsx'
 import { focusBoss } from '../../src/ui/follow.ts'
 import { AutoMark, G, Icon, Mark, type IconName, type MarkName } from '../../src/ui/icons.tsx'
@@ -30,7 +30,8 @@ import { call } from './data.ts'
 import { Flip } from './flip.tsx'
 import { machineLine } from './machine-line.ts'
 import { foldPrefs, saveFold } from './fold.ts'
-import { pageOf, type NxPage } from './pages.tsx'
+import { pageOf, PAGES_SLOT, type NxPage } from './pages.tsx'
+import { Pin, PinMark } from './pin.tsx'
 
 // ---------------------------------------------------------------- data
 
@@ -122,7 +123,7 @@ export function showProject(r: { id: string; repos: string[] }, on: boolean) {
   flipProject(r.id, on)
   void call('POST', '/api/factory/project', { id: r.id, repos: r.repos, shown: on }).catch(() => flipProject(r.id, null))
 }
-/** A drawer (autonomous, pages) pinned or taken out, shown at once. */
+/** A drawer (autonomous, pages, a category of Your factory) pinned or taken out, shown at once. */
 export function showDrawer(id: Drawer, on: boolean) {
   flipProject(`drawer:${id}`, on)
   void call('POST', '/api/factory/drawer', { id, shown: on }).catch(() => flipProject(`drawer:${id}`, null))
@@ -148,6 +149,8 @@ export function drawerOn(snap: Snapshot, id: Drawer): boolean {
   return drawerShown(drawerChoice(snap, id), id, drawerFacts(snap))
 }
 export const drawerPinned = (snap: Snapshot, id: Drawer) => drawerChoice(snap, id) === true
+/** The categories of Your factory pinned in the side bar now, in their order (each a band of its own: FactorySection only). */
+export const pinnedCategories = (snap: Snapshot): Drawer[] => CATEGORY_ORDER.filter((id) => FACTORY_ONLY.includes(id) && drawerOn(snap, id))
 
 /** Re-renders on a flip, and forgets the flips the snapshot now agrees with. */
 export function useFlips(snap: Snapshot) {
@@ -237,10 +240,10 @@ export function splitProducts(snap: Snapshot, groups: ProductRow[]): [ProductRow
 // ---------------------------------------------------------------- small parts
 
 /** The switch: a plain rectangle and its square knob, in the band's own ink. */
-export function Switch({ on, label, onChange, small = false }: { on: boolean; label: string; onChange: (on: boolean) => void; small?: boolean }) {
+export function Switch({ on, label, onChange, small = false, locked = false }: { on: boolean; label: string; onChange: (on: boolean) => void; small?: boolean; locked?: boolean }) {
   return (
-    <button type="button" role="switch" aria-checked={on} aria-label={label} className={`nx-switch ${small ? 'small' : ''} ${on ? 'on' : ''}`}
-      onClick={(e) => { e.stopPropagation(); navigator.vibrate?.(6); onChange(!on) }}>
+    <button type="button" role="switch" aria-checked={on} aria-label={label} disabled={locked} className={`nx-switch ${small ? 'small' : ''} ${on ? 'on' : ''}`}
+      onClick={(e) => { e.stopPropagation(); if (locked) return; navigator.vibrate?.(6); onChange(!on) }}>
       <i />
     </button>
   )
@@ -262,35 +265,39 @@ function Band({ step, depth, className = '', children, style }: { step: number; 
   )
 }
 
-/** A level's own band (Machines, Intelligence, Projects): its solid mark, its name, which folds what is under it. */
-function LevelHead({ step, name, mark, open, onFold, sign }: { step: number; name: string; mark: MarkName; open: boolean; onFold: () => void; sign?: ReactNode }) {
-  return (
-    <Band step={step} depth={1}>
-      <button className="nx-fx-main" onClick={onFold} aria-expanded={open}>
-        <span className="nx-mark nx-fx-logo"><Mark name={mark} size={20} /></span>
-        <span className="nx-row-title nx-fx-level">{name}</span>
-        {sign}
-      </button>
-    </Band>
-  )
-}
-
-/** autonomous or pages as a category of Your factory (out of the side bar): a level's band like Machines, its fold,
- *  and the side bar's small pin in the column of the « + » and « > » of the bands around it; a tap on it pins the
- *  drawer back, and it leaves Your factory for its own coloured band in the side bar. */
-function DrawerHead({ step, id, open, onFold }: { step: number; id: Drawer; open: boolean; onFold: () => void }) {
+/** A category of Your factory as it waits there (Machines, Intelligence, Projects, Sessions, Autonomous, Pages): its
+ *  solid mark, its name, which folds what is under it, and the one pin (pin.tsx) in the column of the « + » and « > »
+ *  of the bands around it. A tap on the pin takes the category out of Your factory into a band of its own colour in
+ *  the side bar (2026-12-07: the same pin on every category). */
+function LevelHead({ step, id, open, onFold }: { step: number; id: Drawer; open: boolean; onFold: () => void }) {
+  const c = CATEGORY[id]
   return (
     <Band step={step} depth={1} className="nx-fx-drawer">
       <button className="nx-fx-main" onClick={onFold} aria-expanded={open}>
-        <span className="nx-mark nx-fx-logo"><Icon name={DRAWER_ICON[id]} /></span>
-        <span className="nx-row-title nx-fx-level">{DRAWER_NAME[id]}</span>
+        <span className="nx-mark nx-fx-logo">{c.mark ? <Mark name={c.mark} size={20} /> : <Icon name={c.icon ?? 'page'} />}</span>
+        <span className="nx-row-title nx-fx-level">{c.name}</span>
       </button>
       <div className="chars">
-        <button className="ch nx-fx-pin" aria-label={`Pin ${id} to the side bar`} onClick={() => showDrawer(id, true)}><Icon name="pin" /></button>
+        <Pin on={false} name={c.side} className="ch nx-fx-pin" onToggle={() => showDrawer(id, true)} />
       </div>
     </Band>
   )
 }
+
+/** Each category of Your factory: its name there, its name as a band of the side bar once pinned (lower case, like
+ *  every band there), its sign, and the colour it takes when pinned (« quand tu épingles, ça prend une couleur
+ *  attribuée »): each its own, apart from Your factory's calm green. */
+export const CATEGORY: Record<Drawer, { name: string; side: string; mark?: MarkName; icon?: IconName; color: string }> = {
+  machines: { name: 'Machines', side: 'machines', mark: 'machines', color: 'var(--p8)' },
+  intelligence: { name: 'Intelligence', side: 'intelligence', mark: 'brain', color: 'var(--p13)' },
+  projects: { name: 'Projects', side: 'projects', mark: 'github', color: 'var(--p5)' },
+  sessions: { name: 'Sessions', side: 'sessions', mark: 'chat', color: 'var(--p15)' },
+  autonomous: { name: 'Autonomous', side: 'autonomous', icon: 'cycle', color: AUTO_COLOR },
+  pages: { name: 'Pages', side: 'pages', icon: 'page', color: `var(--${PAGES_SLOT})` },
+  tempo: { name: 'Tempo', side: 'tempo', mark: 'bolt', color: 'var(--p2)' },
+}
+/** Their order in Your factory, and in the side bar once pinned. */
+export const CATEGORY_ORDER: Drawer[] = ['machines', 'intelligence', 'projects', 'sessions', 'autonomous', 'pages', 'tempo']
 
 /** The last band of a level: « + ». */
 function PlusBand({ step, label, onClick, open }: { step: number; label: string; onClick: () => void; open?: boolean }) {
@@ -482,6 +489,8 @@ function AddMachine({ step, toBoss }: { step: number; toBoss: () => void }) {
 
 // ---------------------------------------------------------------- intelligence
 
+/** One subscription or key: its logo, its name and plan, its switch. Claude or Codex off takes no new work (weevboss and
+ *  new sessions go to the other one); the only AI switched on keeps its switch on, locked, and says why in two words. */
 function IntelBand({ x, step, onOpen, onPatch }: { x: FactoryIntel; step: number; onOpen?: () => void; onPatch: (p: Partial<FactoryIntel>) => void }) {
   const turn = (on: boolean) => {
     onPatch({ off: !on })
@@ -492,8 +501,9 @@ function IntelBand({ x, step, onOpen, onPatch }: { x: FactoryIntel; step: number
       <button className="nx-fx-main" onClick={onOpen} disabled={!onOpen} aria-label={x.plan ? `${x.name} ${x.plan}` : x.name}>
         <span className="nx-mark nx-fx-logo"><Logo brand={x.brand} /></span>
         <span className="nx-row-title">{x.name}{x.plan && <span className="nx-fx-plan"> {planName(x.plan)}</span>}</span>
+        {x.toggle && x.only && <span className="nx-fx-val">Your only AI</span>}
       </button>
-      {x.toggle && <Switch on={!x.off} label={`${x.name} on`} onChange={turn} />}
+      {x.toggle && <Switch on={!x.off} label={x.only ? `${x.name} on, your only AI` : `${x.name} on`} locked={x.only} onChange={turn} />}
     </Band>
   )
 }
@@ -510,7 +520,7 @@ function planName(plan: string) {
  *  colour alone says the mode (no glyph, no caption). A tap on a cell sets that mode; a tap on the mode in use pauses
  *  (nothing filled). A locked cell changes nothing and says, for a moment, what opens it. Every mode but Pause keeps
  *  taking requests (docs/product/tempo.md). */
-export function TempoCells({ step }: { step: number }) {
+export function TempoCells({ step, side }: { step: number; side?: ReactNode }) {
   const t = useT(TM)
   const [v, set] = useTempo()
   const [locked, setLocked] = useState<TempoMode | null>(null)
@@ -544,6 +554,30 @@ export function TempoCells({ step }: { step: number }) {
   const lockedView = locked ? v.modes.find((x) => x.id === locked) : undefined
   const u = lockedView?.unlock
   const opens = u ? [u.subscriptions ? t.subs(u.subscriptions) : '', u.cores ? t.vps(u.cores, u.ramGb ?? 0) : '', u.hostPlan ? t.hostPlan(u.hostPlan, u.hostPrice) : ''].filter(Boolean).join(' · ') : ''
+  const cellRow = (
+    <div className="nx-fx-cells" role="radiogroup" aria-label={t.globalAria(t.name(v.global))}>
+      {cells.map((m, i) => (
+        <button key={m} type="button" role="radio" aria-checked={m === v.global} aria-disabled={!open(m)} aria-label={t.name(m)}
+          className={['nx-fx-cell', i <= lit && 'on', !open(m) && 'locked'].filter(Boolean).join(' ')} style={{ '--i': i } as CSSProperties}
+          onClick={(e) => { e.stopPropagation(); tap(m) }} />
+      ))}
+    </div>
+  )
+  const hintLine = locked && opens && <span className="nx-fx-hint">{t.opensWith} {opens}</span>
+  // Pinned (side): a band of its own in the side bar, its sign and its pin in the logo's column, its cells on its line.
+  if (side) return (
+    <>
+      <div className="nx-project-line nx-fx-tempo-side">
+        <div className="nx-row nx-project-head nx-repo-row nx-fx-tempo">
+          <span className="nx-repo-mark"><Mark name="bolt" size={20} />{side}</span>
+          <span className="nx-row-title nx-project-name">{CATEGORY.tempo.side}</span>
+          {cellRow}
+          {hintLine}
+        </div>
+      </div>
+      <TempoBand v={v} mode={band} repo={null} onOpen={() => setBand(null)} />
+    </>
+  )
   return (
     <>
       <Band step={step} depth={1} className="nx-fx-tempo">
@@ -551,14 +585,11 @@ export function TempoCells({ step }: { step: number }) {
           <span className="nx-mark nx-fx-logo"><Mark name="bolt" size={20} /></span>
           <span className="nx-row-title nx-fx-level">{t.title}</span>
         </span>
-        <div className="nx-fx-cells" role="radiogroup" aria-label={t.globalAria(t.name(v.global))}>
-          {cells.map((m, i) => (
-            <button key={m} type="button" role="radio" aria-checked={m === v.global} aria-disabled={!open(m)} aria-label={t.name(m)}
-              className={['nx-fx-cell', i <= lit && 'on', !open(m) && 'locked'].filter(Boolean).join(' ')} style={{ '--i': i } as CSSProperties}
-              onClick={(e) => { e.stopPropagation(); tap(m) }} />
-          ))}
+        {cellRow}
+        <div className="chars">
+          <Pin on={false} name={CATEGORY.tempo.side} className="ch nx-fx-pin" onToggle={() => showDrawer('tempo', true)} />
         </div>
-        {locked && opens && <span className="nx-fx-hint">{t.opensWith} {opens}</span>}
+        {hintLine}
       </Band>
       <TempoBand v={v} mode={band} repo={null} onOpen={() => setBand(null)} />
     </>
@@ -568,9 +599,6 @@ export function TempoCells({ step }: { step: number }) {
 // ---------------------------------------------------------------- sessions
 
 const SESSIONS_PAGE = 40
-const DRAWER_ICON: Record<Drawer, IconName> = { autonomous: 'cycle', pages: 'page' }
-/** Their names as categories of Your factory, written like Machines or Projects. */
-const DRAWER_NAME: Record<Drawer, string> = { autonomous: 'Autonomous', pages: 'Pages' }
 const STATE_ICON: Partial<Record<Session['status'], IconName>> = { needs_user: 'waits', interrupted: 'pause', done: 'check' }
 const STATE_WORD: Partial<Record<Session['status'], string>> = { working: 'working', needs_user: 'needs you', interrupted: 'paused', done: 'done', idle: 'idle' }
 
@@ -591,8 +619,11 @@ export const runTone = (run: number) => { const t = run % 6; return t <= 3 ? t :
 
 // ---------------------------------------------------------------- the band
 
-export function FactorySection({ snap, colors, page, toBoss, openSession, autos = [], newAuto }: {
+export function FactorySection({ snap, colors, page, toBoss, openSession, autos = [], newAuto, only }: {
   snap: Snapshot
+  /** One category pinned in the side bar (machines, intelligence, projects, sessions, tempo): drawn alone, as a band of
+   *  its own colour with its pin; absent, Your factory with every category not pinned. */
+  only?: Drawer
   colors: Record<string, string>
   page: (p: NxPage) => void
   /** The automations, as the side bar's autonomous band lists them (main.tsx): this category's rows when it is out. */
@@ -617,7 +648,8 @@ export function FactorySection({ snap, colors, page, toBoss, openSession, autos 
   const [adding, setAdding] = useState(false)
   const [addingMachine, setAddingMachine] = useState(false)
   const [more, setMore] = useState(false)
-  const [v, patch] = useFactory(open)
+  // Read while Your factory is open, or always for Machines and Intelligence pinned in the side bar.
+  const [v, patch] = useFactory(only ? only === 'machines' || only === 'intelligence' : open)
   const [mothers, setMothers] = useState<Mother[] | null>(null)
   const here = snap.machines[0]?.id
   // The person's GitHub repos, the most recently pushed first: their real projects, listed even before a session ran
@@ -668,11 +700,125 @@ export function FactorySection({ snap, colors, page, toBoss, openSession, autos 
   const others: ProductRow[] = [...overflow, ...(mothers ?? []).filter((m) => !known.has(m.id) && !m.repos.some((r) => known.has(r)) && !storageRepo({ name: m.id })).map((m) => ({ id: m.id, name: m.name, repos: m.repos, project: null, parts: m.repos.filter((r) => r !== m.id), at: 0, self: false }))]
   const sessions = sOpen ? sessionRuns(snap.sessions) : []
 
-  // The drawers not in the side bar: each one a category of Your factory, like Machines (2026-12-02).
-  const out = DRAWERS.filter((id) => !drawerOn(snap, id))
   // The staircase: every band one small step from the one above it, counting only what is unfolded (as Autonomous).
   let s = 0
   const step = (shown = true) => (shown ? (s += 0.5) : s)
+  // What each category holds, the same in Your factory and pinned in the side bar (only then one level up).
+  const folds: Record<Drawer, [boolean, () => void]> = {
+    machines: [mOpen, mFold], intelligence: [iOpen, iFold], projects: [pOpen, pFold], sessions: [sOpen, sFold],
+    autonomous: [aOpen, aFold], pages: [gOpen, gFold], tempo: [true, () => undefined],
+  }
+  const body: Partial<Record<Drawer, () => ReactNode>> = {
+    machines: () => <>
+      {activeM.map((m) => machineBand(m, step(mOpen)))}
+      {inactiveM.length > 0 && <FoldLine step={step(mOpen)} n={inactiveM.length} word="inactive" open={offMOpen} onClick={offMFold} />}
+      <Collapse open={offMOpen}>
+        {inactiveM.map((m) => machineBand(m, step(mOpen && offMOpen)))}
+      </Collapse>
+      <PlusBand step={step(mOpen)} label="Add a machine" open={addingMachine} onClick={() => setAddingMachine((a) => !a)} />
+      <Collapse open={addingMachine}>
+        <AddMachine step={step(mOpen && addingMachine)} toBoss={toBoss} />
+      </Collapse>
+    </>,
+    intelligence: () => <>
+      {activeI.map((x) => intelBand(x, step(iOpen)))}
+      {inactiveI.length > 0 && <FoldLine step={step(iOpen)} n={inactiveI.length} word="off" open={offIOpen} onClick={offIFold} />}
+      <Collapse open={offIOpen}>
+        {inactiveI.map((x) => intelBand(x, step(iOpen && offIOpen)))}
+      </Collapse>
+      {addable.length > 0 && <PlusBand step={step(iOpen)} label="Add intelligence" open={adding} onClick={() => setAdding((a) => !a)} />}
+      <Collapse open={adding}>
+        {addable.map((a) => (
+          <Band key={a.id} step={step(iOpen && adding)} depth={3}>
+            <button className="nx-fx-main" onClick={() => add(a.id)}>
+              <span className="nx-mark nx-fx-logo"><Logo brand={a.brand} /></span>
+              <span className="nx-row-title">{a.name}</span>
+            </button>
+          </Band>
+        ))}
+      </Collapse>
+    </>,
+    projects: () => <>
+      {listed.map((r) => projectBand(r, step(pOpen), 2))}
+      <PlusBand step={step(pOpen)} label="Add a project" open={more} onClick={() => setMore((m) => !m)} />
+      <Collapse open={more}>
+        {others.map((r) => projectBand(r, step(pOpen && more), 3))}
+      </Collapse>
+    </>,
+    sessions: () => <>
+      {/* Every session, the most recent first, each in its repo's colour; a run of the same repo steps its tone,
+          band after band (the Autonomous staircase), never a line between them. */}
+      {sessions.slice(0, sessionsShown).map(({ s: x, run }) => (
+        <Band key={x.id} step={0} depth={2} className="nx-fx-session" style={{ '--c': sessionColor(x.projectId, snap.projects, colors), '--run': runTone(run) } as CSSProperties}>
+          <button className="nx-fx-main" onClick={() => openSession(x.id)}>
+            <span className="nx-mark">{x.status === 'working' ? <span className="spin fluo"><Icon name="star" /></span> : <Icon name={STATE_ICON[x.status] ?? 'idle'} />}</span>
+            <span className="nx-row-title">{x.title || 'Untitled'}</span>
+            <span className="nx-fx-val">{STATE_WORD[x.status] ?? ''}</span>
+          </button>
+        </Band>
+      ))}
+      {sessions.length > sessionsShown && (
+        <Band step={step(sOpen)} depth={2}>
+          <button className="nx-fx-main" onClick={() => setSessionsShown((n) => n + SESSIONS_PAGE)}>
+            <span className="nx-mark" />
+            <span className="nx-row-title nx-fx-plan">{sessions.length - sessionsShown} more</span>
+          </button>
+        </Band>
+      )}
+    </>,
+    autonomous: () => <>
+      {autos.map((o) => (
+        <Band key={o.id} step={step(aOpen)} depth={2} className="nx-fx-project">
+          <button className="nx-fx-main" onClick={() => page({ kind: 'auto', id: o.id })}>
+            <span className="nx-mark">{o.state === 'running' ? <AutoMark /> : <Icon name="cycle" />}</span>
+            <span className="nx-row-title">{o.title}</span>
+          </button>
+        </Band>
+      ))}
+      {newAuto && <PlusBand step={step(aOpen)} label="New automation" onClick={newAuto} />}
+    </>,
+    pages: () => <>
+      {(snap.pageBand ?? []).map((p) => (
+        <Band key={p.slug} step={step(gOpen)} depth={2} className="nx-fx-project">
+          <button className="nx-fx-main" onClick={() => page(pageOf(p))}>
+            <span className="nx-mark"><Icon name="page" /></span>
+            <span className="nx-row-title">{p.title}</span>
+          </button>
+        </Band>
+      ))}
+      <PlusBand step={step(gOpen)} label="New page" onClick={() => page({ kind: 'pages-new' })} />
+    </>,
+  }
+
+  // Pinned: one category alone, a big band of its own colour in the side bar, its pin between its sign and its name
+  // (pin.tsx PinMark: a tap takes it back into Your factory), what it holds folded under its name as in Your factory.
+  if (only) {
+    const c = CATEGORY[only]
+    const unpin = <PinMark name={c.side} onUnpin={() => showDrawer(only, false)} />
+    if (only === 'tempo') {
+      return (
+        <section className="nx-project nx-factory nx-fx-side band" style={{ '--c': c.color } as CSSProperties}>
+          <TempoCells step={0} side={unpin} />
+        </section>
+      )
+    }
+    const [isOpen, onFold] = folds[only]
+    return (
+      <section className="nx-project nx-factory nx-fx-side band" style={{ '--c': c.color } as CSSProperties}>
+        <div className="nx-project-line">
+          <button className="nx-row nx-project-head nx-repo-row" onClick={onFold} aria-expanded={isOpen}>
+            <span className="nx-repo-mark">{c.mark ? <Mark name={c.mark} size={20} /> : <Icon name={c.icon ?? 'page'} />}{unpin}</span>
+            <span className="nx-row-title nx-project-name">{c.side}</span>
+          </button>
+        </div>
+        <Collapse open={isOpen}>{body[only]?.()}</Collapse>
+      </section>
+    )
+  }
+
+  // Every category not pinned: one of Your factory, the same band, fold and pin for all (2026-12-02, then every
+  // category on 2026-12-07: « je veux le mettre sur toutes les catégories factory »).
+  const waiting = CATEGORY_ORDER.filter((id) => !drawerOn(snap, id))
   return (
     <section className="nx-project nx-factory band" style={{ '--c': 'var(--calm)' } as CSSProperties}>
       <div className="nx-project-line">
@@ -683,102 +829,16 @@ export function FactorySection({ snap, colors, page, toBoss, openSession, autos 
         </button>
       </div>
       <Collapse open={open}>
-        <LevelHead step={step()} name="Machines" mark="machines" open={mOpen} onFold={mFold} />
-        <Collapse open={mOpen}>
-          {activeM.map((m) => machineBand(m, step(mOpen)))}
-          {inactiveM.length > 0 && <FoldLine step={step(mOpen)} n={inactiveM.length} word="inactive" open={offMOpen} onClick={offMFold} />}
-          <Collapse open={offMOpen}>
-            {inactiveM.map((m) => machineBand(m, step(mOpen && offMOpen)))}
-          </Collapse>
-          <PlusBand step={step(mOpen)} label="Add a machine" open={addingMachine} onClick={() => setAddingMachine((a) => !a)} />
-          <Collapse open={addingMachine}>
-            <AddMachine step={step(mOpen && addingMachine)} toBoss={toBoss} />
-          </Collapse>
-        </Collapse>
-        <LevelHead step={step()} name="Intelligence" mark="brain" open={iOpen} onFold={iFold} />
-        <Collapse open={iOpen}>
-          {activeI.map((x) => intelBand(x, step(iOpen)))}
-          {inactiveI.length > 0 && <FoldLine step={step(iOpen)} n={inactiveI.length} word="off" open={offIOpen} onClick={offIFold} />}
-          <Collapse open={offIOpen}>
-            {inactiveI.map((x) => intelBand(x, step(iOpen && offIOpen)))}
-          </Collapse>
-          {addable.length > 0 && <PlusBand step={step(iOpen)} label="Add intelligence" open={adding} onClick={() => setAdding((a) => !a)} />}
-          <Collapse open={adding}>
-            {addable.map((a) => (
-              <Band key={a.id} step={step(iOpen && adding)} depth={3}>
-                <button className="nx-fx-main" onClick={() => add(a.id)}>
-                  <span className="nx-mark nx-fx-logo"><Logo brand={a.brand} /></span>
-                  <span className="nx-row-title">{a.name}</span>
-                </button>
-              </Band>
-            ))}
-          </Collapse>
-        </Collapse>
-        <LevelHead step={step()} name="Projects" mark="github" open={pOpen} onFold={pFold} />
-        <Collapse open={pOpen}>
-          {listed.map((r) => projectBand(r, step(pOpen), 2))}
-          {/* The side bar's other drawers, with the products: the person chooses all that is in it (2026-11-26); an
-              unpinned one waits here as a green band, one tap from its place in the side bar. */}
-          <PlusBand step={step(pOpen)} label="Add a project" open={more} onClick={() => setMore((m) => !m)} />
-          <Collapse open={more}>
-            {others.map((r) => projectBand(r, step(pOpen && more), 3))}
-          </Collapse>
-        </Collapse>
-        <LevelHead step={step()} name="Sessions" mark="chat" open={sOpen} onFold={sFold} />
-        <Collapse open={sOpen}>
-          {/* Every session, the most recent first, each in its repo's colour; a run of the same repo steps its tone,
-              band after band (the Autonomous staircase), never a line between them. */}
-          {sessions.slice(0, sessionsShown).map(({ s: x, run }) => (
-            <Band key={x.id} step={0} depth={2} className="nx-fx-session" style={{ '--c': sessionColor(x.projectId, snap.projects, colors), '--run': runTone(run) } as CSSProperties}>
-              <button className="nx-fx-main" onClick={() => openSession(x.id)}>
-                <span className="nx-mark">{x.status === 'working' ? <span className="spin fluo"><Icon name="star" /></span> : <Icon name={STATE_ICON[x.status] ?? 'idle'} />}</span>
-                <span className="nx-row-title">{x.title || 'Untitled'}</span>
-                <span className="nx-fx-val">{STATE_WORD[x.status] ?? ''}</span>
-              </button>
-            </Band>
-          ))}
-          {sessions.length > sessionsShown && (
-            <Band step={step(sOpen)} depth={2}>
-              <button className="nx-fx-main" onClick={() => setSessionsShown((n) => n + SESSIONS_PAGE)}>
-                <span className="nx-mark" />
-                <span className="nx-row-title nx-fx-plan">{sessions.length - sessionsShown} more</span>
-              </button>
-            </Band>
-          )}
-        </Collapse>
-        {/* autonomous and pages out of the side bar: categories like the others, the same band and the same fold, with
-            the small pin in the column of « + » and « > » to put them back (2026-12-02: « ça devient une catégorie à
-            part entière… quand tu épingles, ça prend une couleur attribuée et ça rentre dans les grosses colonnes,
-            quand tu désépingles, ça se retransforme en ce petit truc »). */}
-        {out.includes('autonomous') && <>
-          <DrawerHead step={step()} id="autonomous" open={aOpen} onFold={aFold} />
-          <Collapse open={aOpen}>
-            {autos.map((o) => (
-              <Band key={o.id} step={step(aOpen)} depth={2} className="nx-fx-project">
-                <button className="nx-fx-main" onClick={() => page({ kind: 'auto', id: o.id })}>
-                  <span className="nx-mark">{o.state === 'running' ? <AutoMark /> : <Icon name="cycle" />}</span>
-                  <span className="nx-row-title">{o.title}</span>
-                </button>
-              </Band>
-            ))}
-            {newAuto && <PlusBand step={step(aOpen)} label="New automation" onClick={newAuto} />}
-          </Collapse>
-        </>}
-        {out.includes('pages') && <>
-          <DrawerHead step={step()} id="pages" open={gOpen} onFold={gFold} />
-          <Collapse open={gOpen}>
-            {(snap.pageBand ?? []).map((p) => (
-              <Band key={p.slug} step={step(gOpen)} depth={2} className="nx-fx-project">
-                <button className="nx-fx-main" onClick={() => page(pageOf(p))}>
-                  <span className="nx-mark"><Icon name="page" /></span>
-                  <span className="nx-row-title">{p.title}</span>
-                </button>
-              </Band>
-            ))}
-            <PlusBand step={step(gOpen)} label="New page" onClick={() => page({ kind: 'pages-new' })} />
-          </Collapse>
-        </>}
-        <TempoCells step={step()} />
+        {waiting.map((id) => {
+          if (id === 'tempo') return <TempoCells key={id} step={step()} />
+          const [isOpen, onFold] = folds[id]
+          return (
+            <Fragment key={id}>
+              <LevelHead step={step()} id={id} open={isOpen} onFold={onFold} />
+              <Collapse open={isOpen}>{body[id]?.()}</Collapse>
+            </Fragment>
+          )
+        })}
       </Collapse>
     </section>
   )
@@ -799,7 +859,8 @@ export function FactorySection({ snap, colors, page, toBoss, openSession, autos 
   }
 
   /** A product's row, compact: a small square of its colour, its name, its other repos after it in a quieter line, its
-   *  switch for the side bar (weevils itself is always there: none), then « / » and « > ». */
+   *  pin for the side bar (weevils itself is always there: none), then « / » and « > ». The pin replaced a switch on
+   *  2026-12-07 (« tu n'allumes pas ou n'éteins pas un repo »): it did the same thing, a repo in the side bar or out. */
   function projectBand(r: ProductRow, at: number, depth: number) {
     const on = r.self || (flipped.get(r.id) ?? (r.project ? inSideBar(snap, r.project) : r.repos.some((x) => snap.pinnedRepos.includes(x)) && !snap.hiddenProjects?.includes(r.id)))
     const openPage = () => page({ kind: 'project', projectId: r.id })
@@ -812,7 +873,7 @@ export function FactorySection({ snap, colors, page, toBoss, openSession, autos 
             {r.parts.length > 0 && <span className="nx-fx-parts">{r.parts.join(' · ')}</span>}
           </span>
         </button>
-        {r.self ? <span className="nx-fx-room-switch" aria-hidden /> : <Switch small on={on} label={`${r.name} in the side bar`} onChange={(v2) => showProject(r, v2)} />}
+        {r.self ? <span className="nx-fx-room-pin" aria-hidden /> : <Pin on={on} name={r.name} className="ch nx-fx-row-pin" onToggle={(v2) => showProject(r, v2)} />}
         <div className="chars">
           <button className="ch" aria-label={`Files of ${r.name}`} onClick={() => page({ kind: 'files', projectId: r.id, ...(r.project ? {} : { repo: r.repos[0] ?? r.id }) })}>
             <Icon name="slash" />

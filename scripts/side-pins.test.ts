@@ -78,13 +78,15 @@ describe('every drawer, chosen in Your factory', () => {
 describe('a conversation started with no repo', () => {
   const NOW = 1_800_000_000_000
   const c = (o: Record<string, unknown>) => ({ id: 'a', projectId: 'divers', status: 'done', live: false, cwd: '/home/me', origin: 'weevils', messageCount: 6, queued: 0, lastActivityAt: NOW - 3600_000, ...o }) as never
-  it('is never a band nor a project, never a drawer of its own: rows under weevboss while they work', () => {
+  it('is never a band nor a project, never a drawer of its own: rows of the person\'s own column while they work', () => {
     const s = snap({ sessions: [ses('a', 'divers', 5, 'idle'), ses('b', 'divers', 4), ses('c', 'shop', 3)] as never, pageBand: [{ slug: 'x', session: 'b' }] as never })
     expect(looseSessions(s).map((x) => x.id)).toEqual(['a'])
     const main = fs.readFileSync(path.join(import.meta.dirname, '../next/src/main.tsx'), 'utf8')
     expect(main).toMatch(/p\.id !== AUTO_DIR && p\.id !== MISC && shownNow\(snap, p\)/)
     expect(main).not.toMatch(/LooseBand|LooseStrip|nx-loose-strip|pinSession|sessionPinned/)
-    expect(main).toMatch(/extra=\{looseShownNow\(snap, current\)\}/)
+    // The person's own column holds them (own.tsx OwnGroup), on every install; never weevils' column (the author's).
+    expect(main).toMatch(/<OwnGroup[\s\S]*?<LooseRows snap=\{snap\} current=\{current\} open=\{open\}[^>]*\/>\s*<\/OwnGroup>/)
+    expect(main).not.toMatch(/extra=\{looseShownNow/)
     const factory = fs.readFileSync(path.join(import.meta.dirname, '../next/src/factory.tsx'), 'utf8')
     expect(factory).not.toMatch(/looseBand|pinSession|sessionPinned/)
   })

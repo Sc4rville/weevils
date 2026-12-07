@@ -108,7 +108,15 @@ describe('in the stream', () => {
     expect(agree.querySelector('.tk-machine.heavy .tk-machine-name')?.textContent).toBe('laptop')
     expect(agree.querySelectorAll('.tk-options li')).toHaveLength(3)
     expect(look('pattern').querySelectorAll('.tk-pile i')).toHaveLength(24)
-    expect(look('pushback').querySelector('.tk-eyebrow')?.textContent).toBe('I disagree.')
+    // A pushback names the position it pushes back on; without one it states no stance (never a bare « I disagree »).
+    expect(look('pushback').querySelector('.tk-eyebrow')?.textContent).toBe('You said the landing page comes first.')
+    const bare = item('pushback')
+    render(<ForYouItemView item={{ ...bare, talk: { ...bare.talk!, against: undefined } }} />)
+    expect(host.querySelector('article.tk-card .tk-eyebrow')).toBeNull()
+    expect(host.textContent).not.toMatch(/disagree/i)
+    // A subject already in hand says so, in one plain line.
+    render(<ForYouItemView item={{ ...bare, talk: { ...bare.talk!, handled: { line: 'A session has been running the checkout fix for 20 min.', at: NOW } } }} />)
+    expect(host.querySelector('article.tk-card .tk-handled')?.textContent).toBe('A session has been running the checkout fix for 20 min.')
     expect(look('pushback').querySelector('.tk-kicker b')?.textContent).toBe('The critic')
     expect(look('next').querySelector('.tk-next-to')?.textContent).toBe('Filters')
     expect(look('worth').querySelectorAll('.tk-bar')).toHaveLength(2)

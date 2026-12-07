@@ -9,7 +9,7 @@ import { noticeKey, sessionNoticeKey } from '../../shared/notices.ts'
 import { dismissNotice } from './notice-store'
 import { Notice } from './notice'
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import type { Tool } from '../../shared/api.ts'
+import type { Project, Tool } from '../../shared/api.ts'
 import { api, type FileContent } from '../api'
 import { useApp, type Page } from './app-context'
 import { Composer, Line, Messages, StatusChar, sentPhotos, type Attachment } from './bits'
@@ -30,7 +30,7 @@ import { markSeen } from './seen'
 import { dropSeed, mergePending, peekSeed, seedPending, type Pending } from './pending'
 import { FootError, Shell, swapPage } from './shell'
 import { selfProject } from './recursive-identity'
-import { GoneBack, useGoneTitle } from './gone'
+import { GONE_SOON_MS, GoneBack, useGoneTitle } from './gone'
 import { CodeFile } from './codeview'
 import { FsFilePage, FsPage, InfraPage, UsagePage } from './infra'
 import { RelayPage, SessionRelay } from './relay'
@@ -47,6 +47,7 @@ import PM from '../i18n/plain-steps'
 import { MemoryPage } from './memory'
 import { RequestsPage } from './requests'
 import { AgentKeysPage } from './agent-keys'
+import { VersionPage } from './version'
 import { ProjectPage } from './project-screen'
 import { ForYouPage, MediaPage } from './foryou'
 import { AutoPage, AutoRunPage } from './auto-page'
@@ -115,6 +116,8 @@ export function PageView({ page }: { page: Page }) {
       return <RequestsPage />
     case 'agent-keys':
       return <AgentKeysPage />
+    case 'version':
+      return <VersionPage />
     case 'formats':
       return <FormatsPage />
     case 'foryou':
@@ -177,6 +180,11 @@ export const SessionTalkSlot = createContext<ReactNode>(null)
  *  edge. */
 export const SessionTalkEdge = createContext<((session: string) => ReactNode) | null>(null)
 
+/** A session on a machine that is offline: read only, named by the machine's name, never its raw id (a machine that
+ *  left the list since). */
+export const offlinePlaceholder = (t: { offlineOn: (m: string) => string; offlineGone: string }, name: string | undefined) =>
+  name ? t.offlineOn(name) : t.offlineGone
+
 function SessionPage({ id }: { id: string }) {
   const appLang = useLang()
   const { snap, now, replace, colors } = useApp()
@@ -187,10 +195,12 @@ function SessionPage({ id }: { id: string }) {
   // raté ou trop long garde ce qui est montré, le dit en une ligne et réessaie seul (thread-load.ts : jamais un fil vide).
   // Le détail suit chaque nouvelle version annoncée par le serveur : une demande à la fois, puis une de plus si ça a
   // bougé entre-temps, et chaque réponse s'affiche (newest.ts : sinon un weevils occupé ne montrait jamais le fil).
-  const { detail, fresh, failed: missing } = useThread(id, `${snap.version}:${appLang}`, (d) => {
+  const { detail, fresh, failed: missing, notFound } = useThread(id, `${snap.version}:${appLang}`, (d) => {
     if (d.session.id !== id) replace({ kind: 'session', id: d.session.id })
   })
-  const goneForGood = useLongWait(missing && !snap.sessions.some((x) => x.id === id))
+  // weevils itself answering that it has no such conversation (a deleted session's link) says so after a short wait;
+  // a network miss keeps the long one (it reads « syncing… » meanwhile, never a breakdown).
+  const goneForGood = useLongWait(missing && !snap.sessions.some((x) => x.id === id), notFound ? GONE_SOON_MS : undefined)
   const [err, setErr] = useState<string | null>(null)
   // Le premier message d'une session qu'on vient de lancer est déjà là (pending.ts : seedPending).
   const [pending, setPending] = useState<Pending[]>(() => peekSeed(id))
@@ -307,7 +317,7 @@ function SessionPage({ id }: { id: string }) {
           {sourceIssue && <div className="in meta" role="status">{sourceIssue}</div>}
           <Composer
             draftKey={`session:${s.id}`}
-            placeholder={sourceIssue ? '' : s.offline ? t.offlineOn(snap.machines.find((m) => m.id === s.machineId)?.name ?? s.machineId) : s.controllable ? (s.live ? t.writeTo(toolName(s.tool)) : t.resumeWith(toolName(s.tool))) : t.readOnly}
+            placeholder={sourceIssue ? '' : s.offline ? offlinePlaceholder(t, snap.machines.find((m) => m.id === s.machineId)?.name) : s.controllable ? (s.live ? t.writeTo(toolName(s.tool)) : t.resumeWith(toolName(s.tool))) : t.readOnly}
             label={t.composerLabel(s.title)}
             onSend={send}
             onAttach={send}
@@ -475,6 +485,12 @@ function FilePage({ projectId, repo, path, line }: { projectId: string; repo: st
 /** Les outils par leur nom, pas leur id. */
 const TOOL_NAME: Record<Tool, string> = ENGINE_NAME
 
+/** A conversation with no repo (the reserved « divers » id, server/projects.ts MISC), started from the person's own
+ *  column (next/src/main.tsx OwnGroup): its page all the same before the first one exists, under their column's name. */
+function noRepoProject(id: string, name?: string): Project | undefined {
+  return id === 'divers' ? { id, name: name || 'weevils', kind: 'invented', repos: [], where: {}, lastActivityAt: 0 } : undefined
+}
+
 function NewSessionPage({ projectId }: { projectId: string }) {
   const { snap, replace, colors } = useApp()
   const t = useT(M)
@@ -483,7 +499,7 @@ function NewSessionPage({ projectId }: { projectId: string }) {
   const [allRepos, setAllRepos] = useState<string[] | null>(null)
   const project = any
     ? { id: '__any', name: t.newSession, kind: 'repo' as const, repos: allRepos ?? [], where: Object.fromEntries((allRepos ?? []).map((r) => [r, machine])), lastActivityAt: 0 }
-    : snap.projects.find((p) => p.id === projectId)
+    : snap.projects.find((p) => p.id === projectId) ?? noRepoProject(projectId, snap.config?.own?.name)
   const [tool, setTool] = useState<Tool>(snap.setup?.provider ?? 'claude')
   const [repo, setRepo] = useState<string | undefined>(any ? undefined : project?.repos[0])
   const [err, setErr] = useState<string | null>(null)

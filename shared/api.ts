@@ -51,6 +51,9 @@ export interface Message {
   stopped?: true
   /** Fil de weevboss : les puces de branchement de ce message ([[setup:x]], retirées du texte), montrées en boutons. */
   chips?: string[]
+  /** weevboss's thread, a reply: the engine that wrote it (Claude, or Codex standing in at Claude's limit). The thread
+   *  names it once, where it changes (src/ui/engine-handover.tsx), never on every reply. */
+  engine?: Tool
   /** role orchestrator, long brief: the one spoken line the thread shows in its place (the full text stays a tap away). */
   say?: string
   /** A message the person (or another author) wrote: what is being done with it, one emoji on its corner (server/reactions.ts:
@@ -442,6 +445,9 @@ export interface Optimizer {
   userCreated?: boolean
   /** Session de l'agent qui la fait tourner (visible dans son projet). */
   sessionId?: string
+  /** The conversation where it was made (the session that created and coded it, shared/auto-origin.ts): its
+   *  « Conversation ». null: looked for, none (made from the app's own talk). Absent from a server older than 2026-12-07. */
+  origin?: string | null
   /** Its runs' sessions the person took over by writing into them (server/optimizers.ts handOver): ordinary sessions
    *  of theirs since, never folded back under the automation. Absent from an older server. */
   handedOver?: string[]
@@ -684,7 +690,7 @@ export interface Snapshot {
   /** Réglages de l'utilisateur utiles à l'app (fichier de config du serveur). */
   /** siteKey : clé des pages statiques des repos (/api/site/<clé>/<repo>/), pour le navigateur intégré sans domaine de preview. */
   /** threads: WEEVILS_THREADS is on (docs/spec, step 4): conversations are weevbook threads and nothing shows relays. */
-  config: { userName: string; exposeDomain: string; publicHost: string; authors?: Author[]; siteKey?: string; autoUpdate?: boolean; threads?: boolean; /** TEMPORARY: the new interface's address (WEEVILS_NEXT_URL), src/ui/next-shortcut.tsx. */ nextUrl?: string }
+  config: { userName: string; exposeDomain: string; publicHost: string; authors?: Author[]; siteKey?: string; autoUpdate?: boolean; /** This weevils' version and whether one waits for « Update now » (server/updates.ts). */ version?: import('./updates.ts').VersionBrief; threads?: boolean; /** The person's own layer (server/custom-layer.ts): its rev and their own themes; absent while it is empty. */ custom?: import('./own-layer.ts').CustomConfig; /** TEMPORARY: the new interface's address (WEEVILS_NEXT_URL), src/ui/next-shortcut.tsx. */ nextUrl?: string; /** This install is weevils' author's (WEEVILS_AUTHOR=1): the « weevils » column above their own (server/own-column.ts). */ author?: true; /** The person's own column at the top of the side bar: its name, and its photo's version when there is one (server/own-column.ts). */ own?: { name: string; avatar?: number } }
 }
 
 /** A page of the « pages » band: a living link (shared/pages.ts), and the conversation that builds it when it was made

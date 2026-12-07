@@ -49,23 +49,52 @@ describe('wvName', () => {
 })
 
 describe('sendText', () => {
-  it('saisie littérale (-l), retours à la ligne aplatis, puis Entrée à part', async () => {
+  const sendsAndCaptures = () => sh.calls.filter((c) => c[0] !== 'capture-pane')
+  it('saisie littérale (-l), retours à la ligne aplatis, puis Entrée à part, une fois l\'écran posé', async () => {
     vi.useFakeTimers()
     const p = mux.sendText('wv-a', 'a\n  b ')
-    await vi.advanceTimersByTimeAsync(200)
+    await vi.advanceTimersByTimeAsync(3000)
     await p
-    expect(sh.calls).toEqual([
+    expect(sendsAndCaptures()).toEqual([
       ['send-keys', '-t', '=wv-a:', '-l', 'a b'],
       ['send-keys', '-t', '=wv-a:', 'Enter'],
     ])
+    expect(sh.calls.some((c) => c[0] === 'capture-pane')).toBe(true)
   })
 
   it('un texte qui ressemble à une touche reste du texte', async () => {
     vi.useFakeTimers()
     const p = mux.sendText('wv-a', 'C-c')
-    await vi.advanceTimersByTimeAsync(200)
+    await vi.advanceTimersByTimeAsync(3000)
     await p
     expect(sh.calls[0]).toEqual(['send-keys', '-t', '=wv-a:', '-l', 'C-c'])
+  })
+
+  // A user's weevboss on Codex, 2026-12-06: a long message typed key by key was folded into « [Pasted Content] » and the
+  // Enter sent 150 ms later got lost in it. Now one bracketed paste, then Enter only once the box stopped changing.
+  it('a long message goes as one bracketed paste, then Enter once the input box has settled', async () => {
+    vi.useFakeTimers()
+    const long = 'Please look at the relay and tell me what is left to do before tonight, '.repeat(30)
+    const p = mux.sendText('wv-a', long)
+    await vi.advanceTimersByTimeAsync(3000)
+    await p
+    const calls = sendsAndCaptures()
+    expect(calls[0].slice(0, 2)).toEqual(['set-buffer', '-b'])
+    expect(calls[0].at(-1)).toBe(long.trim())
+    expect(calls[1]).toEqual(['paste-buffer', '-p', '-d', '-b', calls[0][2], '-t', '=wv-a:'])
+    expect(calls[2]).toEqual(['send-keys', '-t', '=wv-a:', 'Enter'])
+    // The screen was read between the paste and the Enter.
+    const order = sh.calls.map((c) => c[0])
+    expect(order.indexOf('capture-pane')).toBeGreaterThan(order.indexOf('paste-buffer'))
+    expect(order.lastIndexOf('capture-pane')).toBeLessThan(order.lastIndexOf('send-keys'))
+  })
+
+  it('a slash command is still typed (its menu opens on the keys)', async () => {
+    vi.useFakeTimers()
+    const p = mux.sendText('wv-a', '/model gpt-6.2-sol high', 'Enter', 'type')
+    await vi.advanceTimersByTimeAsync(3000)
+    await p
+    expect(sendsAndCaptures()[0]).toEqual(['send-keys', '-t', '=wv-a:', '-l', '/model gpt-6.2-sol high'])
   })
 })
 

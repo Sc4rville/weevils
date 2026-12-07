@@ -37,6 +37,7 @@ import { linesDue, pushLines, readLines, type CheckpointsReport, type LinesJob, 
 import { ghRunner, type Gh } from './vault-github.ts'
 import { intentAt, renewVaultLeases, vaultLeases } from './vault-lease.ts'
 import { parseLease, type LeaseClient } from './lease.ts'
+import { syncCustom } from './vault-custom.ts'
 
 // ---------------------------------------------------------------- sealing
 
@@ -44,8 +45,9 @@ const VERSION = 1
 const ZSTD = 1
 const GZIP = 2
 /** m, c, a, h: a thread's manifest, journal chunk, attachment, handoff. Step 3: rm and rc, a thread's raw manifest and
- *  raw chunk; km and kb, its checkpoints' manifest and one bundle; x, a piece of the raw map. Step 4: l, its lease. */
-export type Kind = 'm' | 'c' | 'a' | 'h' | 'rm' | 'rc' | 'km' | 'kb' | 'x' | 'l'
+ *  raw chunk; km and kb, its checkpoints' manifest and one bundle; x, a piece of the raw map. Step 4: l, its lease.
+ *  u: the person's own layer (vault-custom.ts). */
+export type Kind = 'm' | 'c' | 'a' | 'h' | 'rm' | 'rc' | 'km' | 'kb' | 'x' | 'l' | 'u'
 const hasZstd = typeof (zlib as { zstdCompressSync?: unknown }).zstdCompressSync === 'function'
 
 export class VaultError extends Error {}
@@ -794,6 +796,9 @@ export interface PusherOptions {
   /** The priority of the process that pushes the raw lines and the checkpoints: 19, the lowest (a test that waits
    *  for it beside a whole suite runs it at 0). */
   priority?: number
+  /** The person's own layer (~/.config/weevils/custom, server/custom-layer.ts): pushed when it changed, brought back
+   *  once on a machine whose layer is empty (vault-custom.ts). */
+  customDir?: string
 }
 
 /**
@@ -859,6 +864,37 @@ export function startVaultPusher(o: PusherOptions) {
       const msg = (e as Error)?.message ?? String(e)
       if (msg !== leaseError) log(`[vault] leases: ${msg}`)
       leaseError = msg
+    }
+  }
+
+  /** The layer's files as they stand (names, sizes, dates): the layer is looked at only when this changed. */
+  let customStamp = ''
+  let customFailedAt = 0
+  let customError = ''
+  async function custom(now: number) {
+    if (!o.customDir || (customFailedAt && now - customFailedAt < retryMs)) return
+    const dir = o.customDir
+    const parts: string[] = []
+    for (const rel of ['style.css', ...(() => { try { return fs.readdirSync(path.join(dir, 'themes')).sort().map((n) => `themes/${n}`) } catch { return [] } })()]) {
+      try { const st = fs.statSync(path.join(dir, rel)); parts.push(`${rel}:${st.size}:${st.mtimeMs}`) } catch { /* absent */ }
+    }
+    const stamp = parts.join('|') || 'empty'
+    if (stamp === customStamp) return
+    const key = readKey(o.keyFile)
+    if (!key) return
+    try {
+      const r = await syncCustom({ staging: o.staging, remote: o.remote, key, dir, ssh: o.ssh })
+      if (r.restored.length) log(`[vault] your own layer came back from the vault (${r.restored.length} files)`)
+      if (r.pushed) log('[vault] your own layer pushed')
+      customStamp = r.restored.length ? '' : stamp
+      customFailedAt = 0
+      customError = ''
+    } catch (e) {
+      if (e instanceof Locked) return
+      customFailedAt = now
+      const msg = (e as Error)?.message ?? String(e)
+      if (msg !== customError) log(`[vault] your own layer: ${msg}`)
+      customError = msg
     }
   }
 
@@ -947,6 +983,8 @@ export function startVaultPusher(o: PusherOptions) {
           dueAt ||= 1 // the lines and the code are looked at below
           if (r.sealed || r.pushed) log(`[vault] pushed ${r.pushed} refs (${r.sealed} threads, ${r.chunks} chunks, ${r.attachments} attachments)${r.differ.length ? ` · ${r.differ.length} threads differ from the vault` : ''}${r.failed.length ? ` · ${r.failed.length} threads unreadable (${r.failed[0].thread}: ${r.failed[0].error})` : ''}`)
         }
+        // 1b. The person's own layer, when one of its files changed (a few stats) or it was never brought back here.
+        await custom(now)
         // 2. The raw lines and the checkpoints: when the refs moved, when a thread that waited went quiet, after a
         //    failure, and, where the person signed in to GitHub, now and then even when nothing moved here: another
         //    machine may wait for its access to a raw repository (asked of `gh` itself, no network).

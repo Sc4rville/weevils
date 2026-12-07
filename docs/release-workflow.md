@@ -4,32 +4,57 @@ The product and source URL are **https://github.com/Sc4rville/weevils**. Shared 
 repository, including fixes discovered while helping one person.
 Personal configuration, accounts and data are not product source.
 
-## How a change reaches installs
+## Two branches: `next` takes the work, `main` ships
 
-Merging to `main` is releasing. The setup server (`get/follow-main.sh`, every 2 minutes) picks up the new `main`
-commit, runs `npm ci`, `npm run lint`, the tests and the build on it in a throwaway worktree, and only if they pass:
-builds the bundle (`get/make-bundle.sh`: release-policy exclusions, a personal-trace check, signed by the
-`weevils-signer` user) and serves it. A red commit never reaches an install: installs stay on the last good one.
-This repository is the public one, so a merged commit is public at once, before that gate: what may be public is
-checked earlier, at the push (`scripts/check-public.mjs`, CONTRIBUTING.md « Product or personal »). Every install's `weevils-update` then takes it within about 30
-minutes, only if the signature checks and the snapshot is newer than the one installed.
+- **`next`** is where every change lands: every session, every automation, every contributor. Never `main`.
+  `scripts/ship.mjs`, `server/auto-merge.ts` and the onboarding lab find it by themselves (a repository that keeps a
+  `next` branch lands there). The setup server checks each `next` commit (`get/follow-main.sh next`, the
+  `weevils-get-next` timer: `npm ci`, `npm run lint`, the tests, the build, in a throwaway worktree) and only if they
+  pass signs it for the **edge** channel (`/next.txt`, `/next/…`). The author's own install follows it
+  (`WEEVILS_AUTHOR=1`, edge by default), and so does their preview of the interface.
+- **`main`** is the release branch: it moves only when the author says so, and each of its commits is a numbered
+  version (`v1.0`, `v1.1`…). Everyone else's install follows it (the **stable** channel), quietly, with a health
+  check and the way back (docs/updates.md). New installs get it too.
+
+This repository is public, so a commit is public as soon as it lands on `next`, before any gate: what may be public is
+checked earlier, at the push (`scripts/check-public.mjs`, CONTRIBUTING.md « Product or personal »).
+
+## Shipping a version (the author's word only)
+
+When the author says « ship it » (« take all these changes and ship a v1.1 »), weevboss runs, in weevils' checkout:
+
+```sh
+npm run ship                      # the next minor step: v1.1 after v1.0
+npm run ship -- 2.0               # a number of the author's own
+npm run ship -- --notes notes.md  # their own words for the notes
+npm run ship -- --dry-run         # what it would do, nothing changes
+```
+
+It refuses when `main` has commits `next` lacks, when `next` has nothing new, or (run on the setup server's machine,
+as weevboss does) when its checks found `next`'s commit red or have not finished. Otherwise it tags `next`'s commit `vX.Y.Z` with the notes (the changelog's sections new since the
+last version: plain words, as written there) and pushes `main` onto it with the tag, together, fast-forward only.
+GitHub then builds that commit, signs it with the stable key, and publishes the release
+(`.github/workflows/release.yml`); installs take it within about 30 minutes. Nothing else moves `main`: no schedule, no
+automatic promotion, no merge by hand. A fix that must reach everyone at once lands on `next` and ships as a patch
+(`npm run ship -- 1.1.1`).
 
 ## Every product change
 
-Product goes to public `main`, generic; what is personal stays in the person's config or a private repository
-(CONTRIBUTING.md, « Product or personal »). Private work reaches public `main` one way only: a branch cut from public
-`main`, the commits cherry-picked onto it, `npm run check`, a push of that branch to the public repository (the
-pre-push guard checks it), a pull request there.
+Product goes to public `next`, generic; what is personal stays in the person's config or a private repository
+(CONTRIBUTING.md, « Product or personal »). Private work reaches public `next` one way only: a branch cut from public
+`next`, the commits cherry-picked onto it, `npm run check`, a push of that branch to the public repository (the
+pre-push guard checks it), merged onto `next`.
 
-1. Work from current canonical `main`, or an existing feature branch in this repository. Preserve other workers'
+1. Work from current `next`, or an existing feature branch in this repository. Preserve other workers'
    dirty files. Use a separate worktree when needed; do not copy an old release tree back over current product code.
 2. Implement the shared behavior in source and keep user configuration outside it. Run `npm run check` and the
    checks appropriate to the change (including blank installation checks when changing the installer).
-3. Commit and push the owned changes. Give the integrator the branch, exact commit, checks/results and remaining
-   limits. A memory note or local unpushed fix is not delivery. Integrate approved contributions from **all** workers
-   into canonical `main` through normal review/merge before claiming them in the next release.
-4. A release candidate is a fixed snapshot, not a development branch. New canonical commits make an older candidate
-   stale. Continue development in the canonical repository and generate the next candidate from a new source SHA.
+3. Rebase on `next`, then push fast-forward to `next` (`git push <public> HEAD:next`), never to `main`, never forced.
+   A pull request targets `next` (`gh pr create --base next`); GitHub's default stays `main`, what installs clone.
+   A memory note or local unpushed fix is not delivery. Then record it (`docs/project/`, CONTRIBUTING.md).
+4. On the author's install, the running weevils takes it from `next` (an automation's landing does it by itself;
+   a session that deploys by hand pulls `next` into the live checkout, builds, and restarts only if server code
+   changed).
 
 Unmerged work is pending integration, even when its private preview works. Preserve the universal onboarding work
 and approved experience while integrating other fixes; do not silently drop one worker's changes during a release.

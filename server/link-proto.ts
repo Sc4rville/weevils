@@ -12,6 +12,10 @@ export const LINK_PROTOCOL = 'weevils-link'
 /** The path of a stream that carries an HTTP upgrade (a WebSocket), raw, its original request in UPGRADE_HEAD. */
 export const UPGRADE_PATH = '/.weevils-link/upgrade'
 export const UPGRADE_HEAD = 'x-weevils-link-head'
+/** The relay asking a weevils for its version report (REPORT_HEAD: 1): answered by the link itself, never by weevilsd,
+ *  and never for a visitor (REPORT_HEAD is dropped from what visitors send, like UPGRADE_HEAD). */
+export const REPORT_PATH = '/.weevils-link/report'
+export const REPORT_HEAD = 'x-weevils-link-report'
 /** The official relay: every weevils without a domain of its own gets https://<handle>.tryweevils.scarville.tech. */
 export const DEFAULT_RELAY = 'https://relay.tryweevils.scarville.tech'
 
@@ -59,7 +63,7 @@ export function endToEnd(h: Headers, fromClient = false): Record<string, string 
     const key = k.toLowerCase()
     if (v === undefined || key.startsWith(':') || HOP.has(key)) continue
     if (fromClient && SPOOFABLE.has(key)) continue
-    if (key === UPGRADE_HEAD) continue
+    if (key === UPGRADE_HEAD || key === REPORT_HEAD) continue
     out[key] = Array.isArray(v) ? v.map(String) : String(v)
   }
   return out
@@ -84,4 +88,42 @@ export function unpackHead(s: string): UpgradeHead | null {
   } catch {
     return null
   }
+}
+
+/** What a weevils tells its relay about its version, for the relay's operator (docs/stable-address.md « What the
+ *  relay sees »): no name, no address, nothing of the person's; WEEVILS_LINK_REPORT=0 keeps it to itself. */
+export interface InstallReport {
+  /** A release tag (v0.4.0) or a commit (7 to 40 hex). */
+  version: string
+  channel: 'stable' | 'edge'
+  mode: 'auto' | 'ask' | 'off'
+  /** ok: up to date as far as it knows · waiting: a version waits for « Update now » · off: updates turned off ·
+   *  blocked: a copy being worked on · stuck: not getting new versions (why, since). */
+  state: 'ok' | 'waiting' | 'off' | 'blocked' | 'stuck'
+  why?: string
+  since?: number
+  /** When it last installed a version, and when it last looked for one (ms). */
+  updatedAt?: number
+  checkedAt?: number
+}
+const REPORT_STATES = new Set(['ok', 'waiting', 'off', 'blocked', 'stuck'])
+const time = (v: unknown) => (typeof v === 'number' && Number.isInteger(v) && v > 1e12 && v < 1e14 ? v : undefined)
+/** A report as it came over the link, checked field by field; anything else (an older weevils answering with its app's
+ *  page) is null. */
+export function readReport(raw: string): InstallReport | null {
+  if (raw.length > 2048) return null
+  let j: Record<string, unknown>
+  try {
+    j = JSON.parse(raw)
+  } catch {
+    return null
+  }
+  if (!j || typeof j !== 'object' || Array.isArray(j)) return null
+  const version = typeof j.version === 'string' && /^(v\d{1,4}\.\d{1,4}\.\d{1,4}|[0-9a-f]{7,40})$/.test(j.version) ? j.version : ''
+  if (!version || (j.channel !== 'stable' && j.channel !== 'edge') || (j.mode !== 'auto' && j.mode !== 'ask' && j.mode !== 'off') || !REPORT_STATES.has(String(j.state))) return null
+  const why = typeof j.why === 'string' && /^[a-z-]{2,20}$/.test(j.why) ? j.why : undefined
+  const r: InstallReport = { version, channel: j.channel, mode: j.mode, state: j.state as InstallReport['state'] }
+  if (why) r.why = why
+  for (const k of ['since', 'updatedAt', 'checkedAt'] as const) if (time(j[k])) r[k] = time(j[k])
+  return r
 }

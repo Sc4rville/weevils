@@ -9,9 +9,9 @@
 - **Updated:** 2026-12-07
 
 ## T-2 · Safe versioning: approved updates, rollback, one version scheme
-- **Waits on:** agent · since 2026-12-07
-- **Next:** a design for updates the person approves (no silent update), a one-tap rollback to a known good version, and one scheme for releases, updates and rollbacks; then answer whether people keep their own config.
-- **Requests:** r1043 r1044 r1045 r1046 r1047
+- **Waits on:** owner · since 2026-12-07
+- **Next:** built and on `next` (LOG 2026-12-07, D-16); the owner says when to ship 1.1 (`npm run ship`), which takes it to every install. After 1.1, the setup server serves /next from its own code: remove the interim Caddy routes for /next.txt and /next/.
+- **Requests:** r1043 r1044 r1045 r1046 r1047 r1068 r1074 r1075 r1081
 - **Updated:** 2026-12-07
 
 ## T-3 · The new-user path, checked on a fresh install
@@ -40,6 +40,17 @@
 
 ## T-7 · weevboss on any AI model
 - **Waits on:** agent · since 2026-12-05
-- **Next:** it runs on Claude or ChatGPT and switches between them; the person picks it in its model picker (engine row above the models, 2026-12-07). Other models the person connects are not supported yet.
+- **Next:** it runs on Claude or ChatGPT and switches between them; the relay is reliable since 2026-12-07 (r1082: paste delivery with Enter recovery, real Codex sign-in check, strongest model). Other models the person connects are not supported yet.
 - **Requests:** r1006
+- **Updated:** 2026-12-07
+
+## T-9 · Mac & Linux hardening: a daily automation until 21 Dec
+- **Waits on:** agent · since 2026-12-07
+- **Next:** automation 0bf7d64159 runs once a day from 8 Dec 04:30 Paris (first run on 7 Dec): Mac matrix on GitHub's free runners through the ci/mac-hardening branch, Linux harnesses in Docker, relay tests, history and one living page; lifecycle scripts (update, modified install, uninstall/reinstall) land in test/lifecycle/; fixes go to next.
+- **Updated:** 2026-12-07
+
+## T-10 · Rare screens look designed (empty, error, loading, edge states)
+- **Waits on:** agent · since 2026-12-07
+- **Next:** the first pass landed (LOG 2026-12-07); the « Polish pass » automation takes one to three screens a night until 14 December from its ledger (factory empty drawers and hard-coded words first, once the pins work has landed), then pauses itself.
+- **Requests:** r1112 r1113
 - **Updated:** 2026-12-07

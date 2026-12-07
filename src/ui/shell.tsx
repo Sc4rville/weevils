@@ -2,7 +2,7 @@ import { noticeKey } from '../../shared/notices.ts'
 import { Notice } from './notice'
 import { AnimatePresence, motion, useReducedMotion, type Variants } from 'motion/react'
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react'
-import { THEME_COLOR, useApp, type Theme } from './app-context'
+import { themeColor, useApp, type Theme } from './app-context'
 import { Collapse, spring } from './bits'
 import { flash } from './follow'
 import { Icon } from './icons'
@@ -28,7 +28,7 @@ function applyTop(theme: Theme) {
   if (!top) {
     root.style.removeProperty('--page-c')
     delete root.dataset.page
-    meta?.setAttribute('content', THEME_COLOR[theme])
+    meta?.setAttribute('content', themeColor(theme))
     return
   }
   // The page's own colour, never only its slot's: weevils' repo wears its gradient's base, not the slot's hue, and

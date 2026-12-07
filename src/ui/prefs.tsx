@@ -1,9 +1,11 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import { LANGS, LANG_NAMES, installLang, langIsChosen, setLang, useLang, useT, type Lang } from '../i18n'
 import M from '../i18n/prefs'
 import BM from '../i18n/bands'
 import FM from '../i18n/foryou'
 import { THEMES } from './app-context'
+import { ownThemes, subscribeOwnThemes, themeLabel } from '../custom-layer'
+import { isOwnTheme } from '../../shared/own-layer.ts'
 import { useThemeTry } from './theme-try'
 import { Line } from './bits'
 import { Icon } from './icons'
@@ -141,21 +143,24 @@ export function ThemeLine() {
   const f = useT(FM)
   const { theme, trying, back, pick } = useThemeTry()
   const [picking, setPicking] = useState(false)
+  // The person's own themes (their layer, src/custom-layer.ts) after weevils' own, by their own names.
+  const own = useSyncExternalStore(subscribeOwnThemes, ownThemes, ownThemes)
+  const name = (id: string) => themeLabel(id, t.themeName)
   return (
     <>
-      <Line ch="~" go={null} value={t.themeName(theme)} onClick={() => setPicking((p) => !p)}>
+      <Line ch="~" go={null} value={name(theme)} onClick={() => setPicking((p) => !p)}>
         {t.themeLabel}
       </Line>
       {picking && (
         <div className="lang-pick theme-pick" role="group" aria-label={t.themeLabel}>
           {trying && (
             <Line ch="←" go={null} onClick={back}>
-              {f.themeBack} ({t.themeName(trying.before)})
+              {f.themeBack} ({name(trying.before)})
             </Line>
           )}
-          {THEMES.map((id) => (
+          {[...THEMES, ...own.map((o) => o.id).filter(isOwnTheme)].map((id) => (
             <Line key={id} ch={id === theme ? '✓' : ''} go={null} onClick={() => pick(id)}>
-              {t.themeName(id)}
+              {name(id)}
             </Line>
           ))}
         </div>

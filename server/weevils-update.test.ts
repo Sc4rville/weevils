@@ -20,18 +20,20 @@ let port = 0
 const commits: Record<string, string> = {}
 const key = path.join(root, 'release')
 const otherKey = path.join(root, 'other')
+const stableKey = path.join(root, 'stable')
 
 beforeAll(async () => {
   if (!haveTools) return
   server = spawn(process.execPath, ['-e', `const s=require('http').createServer((q,r)=>r.writeHead(200,{'content-type':'application/json'}).end('{"sessions":[]}'));s.listen(0,'127.0.0.1',()=>console.log(s.address().port))`], { stdio: ['ignore', 'pipe', 'inherit'] })
   port = await new Promise<number>((r) => server!.stdout!.once('data', (d) => r(Number(String(d).trim()))))
-  for (const k of [key, otherKey]) execFileSync('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-C', 'weevils-release', '-f', k])
+  for (const k of [key, otherKey, stableKey]) execFileSync('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-C', 'weevils-release', '-f', k])
   // History: c0 (no release key yet), c1 (the key), c2, c3 — origin/main is at c3.
   const seed = path.join(root, 'seed')
   fs.mkdirSync(path.join(seed, 'server'), { recursive: true })
   git(root, 'init', '-q', '--bare', '-b', 'main', 'origin.git')
   git(root, 'init', '-q', '-b', 'main', 'seed')
-  fs.writeFileSync(path.join(seed, 'install.sh'), '#!/bin/sh\necho status=ok\n', { mode: 0o755 })
+  // The installer stand-in builds « the app » and says ok, or fails on purpose when the version carries broken-install.
+  fs.writeFileSync(path.join(seed, 'install.sh'), '#!/bin/sh\nmkdir -p dist && echo app > dist/index.html\nif [ -f broken-install ]; then echo status=failed; else echo status=ok; fi\n', { mode: 0o755 })
   fs.writeFileSync(path.join(seed, 'server', 'install.sh'), '#!/bin/sh\n', { mode: 0o755 })
   const commit = (name: string, change: () => void) => {
     change()
@@ -43,15 +45,20 @@ beforeAll(async () => {
   commit('c1', () => { fs.mkdirSync(path.join(seed, 'get')); fs.copyFileSync(key + '.pub', path.join(seed, 'get', 'release-key.pub')) })
   commit('c2', () => fs.writeFileSync(path.join(seed, 'v'), '2'))
   commit('c3', () => fs.writeFileSync(path.join(seed, 'v'), '3'))
-  git(seed, 'push', '-q', path.join(root, 'origin.git'), 'main')
+  commit('c4', () => fs.copyFileSync(stableKey + '.pub', path.join(seed, 'get', 'stable-key.pub')))
+  commit('c5', () => fs.writeFileSync(path.join(seed, 'v'), '5'))
+  commit('c6', () => fs.writeFileSync(path.join(seed, 'broken'), 'this version does not start'))
+  // next starts where main is (docs/release-workflow.md); a test that needs it ahead pushes it on.
+  git(seed, 'push', '-q', path.join(root, 'origin.git'), 'main', 'main:next')
 })
 afterAll(() => {
   server?.kill()
   fs.rmSync(root, { recursive: true, force: true })
 })
 
-/** A fresh install: HOME with a clone at <at>, a "setup service" folder with a manifest naming <names>, signed by <by>. */
-function install(at: string, names: string, by: string = key, folder = 'weevils') {
+/** A fresh install: HOME with a clone at <at>, a "setup service" folder with a manifest naming <names>, signed by <by>
+ *  (main.txt, and next.txt naming <onNext>, the same commit unless said). */
+function install(at: string, names: string, by: string = key, folder = 'weevils', onNext = names) {
   const home = fs.mkdtempSync(path.join(root, 'home-'))
   const dir = path.join(home, folder)
   git(root, 'clone', '-q', path.join(root, 'origin.git'), dir)
@@ -63,10 +70,13 @@ function install(at: string, names: string, by: string = key, folder = 'weevils'
   const get = path.join(home, 'get')
   fs.mkdirSync(get)
   execFileSync('bash', [SIGN_MAIN, commits[names], path.join(get, 'main.txt')], { env: { ...process.env, WEEVILS_RELEASE_KEY: by, WEEVILS_RELEASE_SIGNER: '' } })
+  execFileSync('bash', [SIGN_MAIN, commits[onNext], path.join(get, 'next.txt'), 'next'], { env: { ...process.env, WEEVILS_RELEASE_KEY: by, WEEVILS_RELEASE_SIGNER: '' } })
   return { home, dir, get }
 }
-function update(i: { home: string; get: string }, PATH = process.env.PATH) {
-  spawnSync('bash', [UPDATE, '--now'], { env: { PATH, HOME: i.home, WEEVILS_UPDATE_URL: `file://${i.get}`, ...gitEnv }, encoding: 'utf8', timeout: 60_000 })
+/** The health check, short: weevilsd has 3 s to answer and is checked again at once. */
+const health = { WEEVILS_HEALTH_WAIT: '3', WEEVILS_HEALTH_HOLD: '0' }
+function update(i: { home: string; get: string }, PATH = process.env.PATH, arg = '--now') {
+  spawnSync('bash', [UPDATE, ...(arg ? [arg] : [])], { env: { PATH, HOME: i.home, WEEVILS_UPDATE_URL: `file://${i.get}`, WEEVILS_RELEASES_URL: `file://${i.get}`, ...health, ...gitEnv }, encoding: 'utf8', timeout: 60_000 })
   try { return fs.readFileSync(path.join(i.home, '.local', 'share', 'weevils', 'update.log'), 'utf8') } catch { return '' }
 }
 /** The PATH of a Mac as far as locking goes: every command of this one but flock. */
@@ -153,7 +163,7 @@ describe.skipIf(!haveTools)('weevils-update, a git clone: only the signed commit
 // « later » forever.
 describe.skipIf(!haveTools)('weevils-update, by itself: never while a session works', { timeout: 30_000 }, () => {
   const byItself = (i: { home: string; get: string }) => {
-    spawnSync('bash', [UPDATE], { env: { PATH: process.env.PATH, HOME: i.home, WEEVILS_UPDATE_URL: `file://${i.get}`, ...gitEnv }, encoding: 'utf8', timeout: 60_000 })
+    spawnSync('bash', [UPDATE], { env: { PATH: process.env.PATH, HOME: i.home, WEEVILS_UPDATE_URL: `file://${i.get}`, ...health, ...gitEnv }, encoding: 'utf8', timeout: 60_000 })
     try { return fs.readFileSync(path.join(i.home, '.local', 'share', 'weevils', 'update.log'), 'utf8') } catch { return '' }
   }
   const onPort = (i: { home: string }, p: number) => fs.writeFileSync(path.join(i.home, '.config', 'weevils', 'env'), `WEEVILS_PORT=${p}\n`)
@@ -180,12 +190,506 @@ describe.skipIf(!haveTools)('weevils-update, by itself: never while a session wo
     const i = install('c1', 'c2')
     onPort(i, free)
     // Run on its own: once updated it waits for the restarted weevilsd (up to a minute), which never comes here.
-    const run = spawn('bash', [UPDATE], { env: { PATH: process.env.PATH, HOME: i.home, WEEVILS_UPDATE_URL: `file://${i.get}`, ...gitEnv }, stdio: 'ignore', detached: true })
+    const run = spawn('bash', [UPDATE], { env: { PATH: process.env.PATH, HOME: i.home, WEEVILS_UPDATE_URL: `file://${i.get}`, ...health, ...gitEnv }, stdio: 'ignore', detached: true })
     const logFile = path.join(i.home, '.local', 'share', 'weevils', 'update.log')
     const read = () => (fs.existsSync(logFile) ? fs.readFileSync(logFile, 'utf8') : '')
     for (let n = 0; n < 200 && !/updated to|failed|later/.test(read()); n++) await new Promise((r) => setTimeout(r, 100))
     try { process.kill(-run.pid!, 'SIGKILL') } catch { /* already gone */ }
     expect(read()).toMatch(/weevilsd does not answer: updating anyway[\s\S]*updated to/)
     expect(git(i.dir, 'rev-parse', 'HEAD')).toBe(commits.c2)
+  })
+})
+
+// ---------------------------------------------------------------- docs/updates.md: channels, modes, health, going back
+const stateOf = (i: { home: string }) => {
+  try { return JSON.parse(fs.readFileSync(path.join(i.home, '.local', 'share', 'weevils', 'update.json'), 'utf8')) as Record<string, string> } catch { return {} }
+}
+const setConf = (i: { home: string }, line: string) => fs.appendFileSync(path.join(i.home, '.config', 'weevils', 'env'), `${line}\n`)
+/** A stable release on « GitHub » (the same folder): stable.txt naming <name> as <version>, signed by <by>. */
+function release(i: { get: string }, name: string, version: string, by = stableKey) {
+  const f = path.join(i.get, 'stable.txt')
+  fs.rmSync(f + '.sig', { force: true })
+  fs.writeFileSync(f, `weevils-release stable ${commits[name]} ${version} 1765000000\n`)
+  execFileSync('ssh-keygen', ['-q', '-Y', 'sign', '-n', 'weevils-release', '-f', by, f], { stdio: 'ignore' })
+}
+/** A weevilsd stand-in of its own: 'watch' answers 503 while <dir> holds « broken » (a version that does not start),
+ *  'crash' gives a new start time at every call (a process restarting by itself), 'stale' an old one (never restarted). */
+async function weevilsd(kind: 'watch' | 'crash' | 'stale', dir = '') {
+  const code = `const fs=require('fs');const s=require('http').createServer((q,r)=>{
+    if(${JSON.stringify(kind)}==='watch'&&fs.existsSync(${JSON.stringify(path.join(dir, 'broken'))}))return r.writeHead(503).end('{}');
+    if(q.url.startsWith('/api/health'))return r.writeHead(200).end(JSON.stringify(${JSON.stringify(kind)}==='crash'?{ok:true,startedAt:Date.now()}:${JSON.stringify(kind)}==='stale'?{ok:true,startedAt:1}:{ok:true}));
+    r.writeHead(200,{'content-type':'application/json'}).end('{"sessions":[]}')});s.listen(0,'127.0.0.1',()=>console.log(s.address().port))`
+  const p = spawn(process.execPath, ['-e', code], { stdio: ['ignore', 'pipe', 'inherit'] })
+  const at = await new Promise<number>((r) => p.stdout!.once('data', (d) => r(Number(String(d).trim()))))
+  return { port: at, stop: () => p.kill() }
+}
+const onPortOf = (i: { home: string }, p: number) => fs.writeFileSync(path.join(i.home, '.config', 'weevils', 'env'), `WEEVILS_PORT=${p}\n`)
+const head = (i: { dir: string }) => git(i.dir, 'rev-parse', 'HEAD')
+
+describe.skipIf(!haveTools)('weevils-update: the stable channel', { timeout: 30_000 }, () => {
+  it('a version carrying the stable key takes the signed release only, and records its number', () => {
+    const i = install('c4', 'c6') // the setup service's edge manifest names c6: not for a stable install
+    release(i, 'c5', 'v0.2.0')
+    expect(update(i)).toMatch(/updated to 0\.2/)
+    expect(head(i)).toBe(commits.c5)
+    expect(stateOf(i)).toMatchObject({ channel: 'stable', current_sha: commits.c5, current_version: 'v0.2.0', previous_sha: commits.c4, last_outcome: 'updated' })
+  })
+  it('a release signed by the setup service key (not the stable key): nothing changes', () => {
+    const i = install('c4', 'c5')
+    release(i, 'c5', 'v0.2.0', key)
+    expect(update(i)).toMatch(/stable release's signature does not check/)
+    expect(head(i)).toBe(commits.c4)
+  })
+  it('no release published yet: waits, never falls back to the edge manifest', () => {
+    const i = install('c4', 'c5')
+    expect(update(i)).toMatch(/no stable release published yet/)
+    expect(head(i)).toBe(commits.c4)
+  })
+  it('before the stable key exists, a stable install follows the edge manifest as before', () => {
+    const i = install('c1', 'c2')
+    expect(update(i)).toMatch(/updated to/)
+    expect(head(i)).toBe(commits.c2)
+  })
+  it('WEEVILS_CHANNEL=edge: the setup service manifest even with the stable key', () => {
+    const i = install('c4', 'c5')
+    setConf(i, 'WEEVILS_CHANNEL=edge')
+    expect(update(i)).toMatch(/updated to/)
+    expect(head(i)).toBe(commits.c5)
+    expect(stateOf(i).channel).toBe('edge')
+  })
+  it('edge follows next as the setup service signs it (next.txt), never main\'s manifest; the install moves to next', () => {
+    const i = install('c2', 'c3', key, 'weevils', 'c5')
+    setConf(i, 'WEEVILS_CHANNEL=edge')
+    const log = update(i)
+    expect(log).toMatch(/channel edge: now on next/)
+    expect(head(i)).toBe(commits.c5)
+    expect(git(i.dir, 'rev-parse', '--abbrev-ref', 'HEAD')).toBe('next')
+    // A manifest of main's served as next's: refused (each names its branch, and is signed with it).
+    const j = install('c2', 'c3', key, 'weevils', 'c3')
+    fs.writeFileSync(path.join(j.get, 'next.txt'), fs.readFileSync(path.join(j.get, 'main.txt')))
+    fs.copyFileSync(path.join(j.get, 'main.txt.sig'), path.join(j.get, 'next.txt.sig'))
+    setConf(j, 'WEEVILS_CHANNEL=edge')
+    expect(update(j)).toMatch(/does not name a commit/)
+    expect(head(j)).toBe(commits.c2)
+  })
+  it('the author\'s install (WEEVILS_AUTHOR=1) is on edge unless it chose a channel', () => {
+    const i = install('c2', 'c3', key, 'weevils', 'c5')
+    setConf(i, 'WEEVILS_AUTHOR=1')
+    update(i)
+    expect(stateOf(i).channel).toBe('edge')
+    expect(head(i)).toBe(commits.c5)
+    const j = install('c2', 'c3', key, 'weevils', 'c5')
+    setConf(j, 'WEEVILS_AUTHOR=1\nWEEVILS_CHANNEL=stable')
+    update(j)
+    expect(stateOf(j).channel).toBe('stable')
+    expect(head(j)).toBe(commits.c3)
+  })
+})
+
+describe.skipIf(!haveTools)('weevils-update: when (auto, ask, off)', { timeout: 30_000 }, () => {
+  const byItself = (i: { home: string; get: string }) => update(i, process.env.PATH, '')
+  it('ask: checked, then waits for « Update now » (--now) without moving', () => {
+    const i = install('c1', 'c2')
+    setConf(i, 'WEEVILS_UPDATE_MODE=ask')
+    expect(byItself(i)).toMatch(/is ready: waiting for « Update now »/)
+    expect(head(i)).toBe(commits.c1)
+    expect(stateOf(i)).toMatchObject({ mode: 'ask', ready_sha: commits.c2, last_outcome: 'waiting' })
+    expect(update(i)).toMatch(/updated to/)
+    expect(head(i)).toBe(commits.c2)
+    expect(stateOf(i).ready_sha).toBe('')
+  })
+  it('off, or the older WEEVILS_AUTO_UPDATE=0: never looks by itself', () => {
+    for (const line of ['WEEVILS_UPDATE_MODE=off', 'WEEVILS_AUTO_UPDATE=0']) {
+      const i = install('c1', 'c2')
+      setConf(i, line)
+      byItself(i)
+      expect(head(i)).toBe(commits.c1)
+      expect(stateOf(i).mode).toBe('off')
+    }
+  })
+})
+
+describe.skipIf(!haveTools)('weevils-update: the person\'s own changes are kept, never a reason to stop', { timeout: 30_000 }, () => {
+  it('a commit of their own is carried onto the new version', () => {
+    const i = install('c1', 'c2')
+    fs.writeFileSync(path.join(i.dir, 'mine.css'), 'body{}')
+    git(i.dir, 'add', 'mine.css')
+    git(i.dir, 'commit', '-q', '-m', 'my colours')
+    expect(update(i)).toMatch(/updated to/)
+    expect(git(i.dir, 'rev-parse', 'HEAD~1')).toBe(commits.c2)
+    expect(git(i.dir, 'log', '-1', '--format=%s')).toBe('my colours')
+    expect(stateOf(i)).toMatchObject({ current_sha: commits.c2, last_outcome: 'updated' })
+  })
+  it('uncommitted changes come back uncommitted, on the new version', () => {
+    const i = install('c1', 'c2')
+    fs.writeFileSync(path.join(i.dir, 'server', 'install.sh'), '#!/bin/sh\n# my tweak\n')
+    expect(update(i)).toMatch(/updated to/)
+    expect(head(i)).toBe(commits.c2)
+    expect(git(i.dir, 'status', '--porcelain', '--untracked-files=no')).toBe('M server/install.sh')
+    expect(fs.readFileSync(path.join(i.dir, 'server', 'install.sh'), 'utf8')).toContain('my tweak')
+  })
+  it('a change that no longer fits is set aside on a branch, and the new version goes in', () => {
+    const i = install('c1', 'c2')
+    fs.writeFileSync(path.join(i.dir, 'v'), 'mine')
+    git(i.dir, 'commit', '-q', '-am', 'my v')
+    const mine = head(i)
+    expect(update(i)).toMatch(/no longer fit/)
+    expect(head(i)).toBe(commits.c2)
+    const st = stateOf(i)
+    expect(st).toMatchObject({ last_outcome: 'set-aside', kept_title: 'my v' })
+    expect(git(i.dir, 'rev-parse', st.kept_branch)).toBe(mine)
+  })
+  it('a change that keeps the new version from starting: in without it, the change set aside', async () => {
+    const i = install('c1', 'c2')
+    const d = await weevilsd('watch', i.dir)
+    onPortOf(i, d.port)
+    fs.writeFileSync(path.join(i.dir, 'broken'), 'x')
+    git(i.dir, 'add', 'broken')
+    git(i.dir, 'commit', '-q', '-m', 'my broken tweak')
+    expect(update(i)).toMatch(/does not start with your own changes: trying without them/)
+    expect(head(i)).toBe(commits.c2)
+    expect(stateOf(i)).toMatchObject({ last_outcome: 'set-aside', current_sha: commits.c2 })
+    d.stop()
+  })
+  it('a copy being worked on (another worktree) is left alone, and says why', () => {
+    const i = install('c1', 'c2')
+    git(i.dir, 'worktree', 'add', '-q', path.join(i.home, 'wt'), '-b', 'work')
+    update(i)
+    expect(head(i)).toBe(commits.c1)
+    expect(stateOf(i).blocked).toBe('worktree')
+  })
+})
+
+describe.skipIf(!haveTools)('weevils-update: health check and going back', { timeout: 40_000 }, () => {
+  it('a version that does not start: back to the one before by itself, and not tried again', async () => {
+    const i = install('c5', 'c6')
+    setConf(i, 'WEEVILS_CHANNEL=edge')
+    const d = await weevilsd('watch', i.dir)
+    onPortOf(i, d.port)
+    setConf(i, 'WEEVILS_CHANNEL=edge')
+    expect(update(i)).toMatch(/did not start here[\s\S]*back to/)
+    expect(head(i)).toBe(commits.c5)
+    expect(stateOf(i)).toMatchObject({ last_outcome: 'rolled-back', skip: commits.c6, last_to: commits.c6 })
+    const before = fs.readFileSync(path.join(i.home, '.local', 'share', 'weevils', 'update.log'), 'utf8').split('updating').length
+    const again = update(i)
+    expect(again.split('updating').length).toBe(before)
+    expect(head(i)).toBe(commits.c5)
+    d.stop()
+  })
+  it('an installer that fails: back to the version before', () => {
+    const i = install('c1', 'c2')
+    // c2 as seen by this install's installer: it fails (broken-install, untracked, stays across the reset).
+    fs.writeFileSync(path.join(i.dir, 'broken-install'), '')
+    expect(update(i)).toMatch(/did not start here/)
+    expect(head(i)).toBe(commits.c1)
+    expect(stateOf(i).skip).toBe(commits.c2)
+  })
+  it('a weevilsd that restarts by itself after the update (a crash): back to the version before', async () => {
+    const i = install('c1', 'c2')
+    const d = await weevilsd('crash')
+    onPortOf(i, d.port)
+    spawnSync('bash', [UPDATE, '--now'], { env: { PATH: process.env.PATH, HOME: i.home, WEEVILS_UPDATE_URL: `file://${i.get}`, WEEVILS_HEALTH_WAIT: '3', WEEVILS_HEALTH_HOLD: '1', ...gitEnv }, encoding: 'utf8', timeout: 60_000 })
+    expect(head(i)).toBe(commits.c1)
+    expect(fs.readFileSync(path.join(i.home, '.local', 'share', 'weevils', 'update.log'), 'utf8')).toMatch(/restarted by itself/)
+    d.stop()
+  })
+  it('a weevilsd never restarted (the old process still answering): not taken for the new version', async () => {
+    const i = install('c1', 'c2')
+    const d = await weevilsd('stale')
+    onPortOf(i, d.port)
+    expect(update(i)).toMatch(/did not answer within/)
+    expect(head(i)).toBe(commits.c1)
+    d.stop()
+  })
+  it('« Go back »: the version before, the one left skipped, the next newer one installs as usual', () => {
+    const i = install('c1', 'c2')
+    expect(update(i)).toMatch(/updated to/)
+    expect(head(i)).toBe(commits.c2)
+    expect(update(i, process.env.PATH, '--previous')).toMatch(/back on/)
+    expect(head(i)).toBe(commits.c1)
+    expect(stateOf(i)).toMatchObject({ last_outcome: 'went-back', skip: commits.c2, current_sha: commits.c1, previous_head: '' })
+    update(i)
+    expect(head(i)).toBe(commits.c1)
+    execFileSync('bash', [SIGN_MAIN, commits.c3, path.join(i.get, 'main.txt')], { env: { ...process.env, WEEVILS_RELEASE_KEY: key, WEEVILS_RELEASE_SIGNER: '' } })
+    expect(update(i)).toMatch(/updated to/)
+    expect(head(i)).toBe(commits.c3)
+  })
+  it('« Go back » keeps what changed since the update on a branch', () => {
+    const i = install('c1', 'c2')
+    update(i)
+    fs.writeFileSync(path.join(i.dir, 'late.txt'), 'x')
+    git(i.dir, 'add', 'late.txt')
+    git(i.dir, 'commit', '-q', '-m', 'made after the update')
+    const late = head(i)
+    update(i, process.env.PATH, '--previous')
+    expect(head(i)).toBe(commits.c1)
+    expect(git(i.dir, 'rev-parse', stateOf(i).kept_branch)).toBe(late)
+  })
+  it('nothing to go back to: says so, changes nothing', () => {
+    const i = install('c1', 'c2')
+    expect(update(i, process.env.PATH, '--previous')).toMatch(/no version before/)
+    expect(head(i)).toBe(commits.c1)
+  })
+})
+
+// A snapshot install (the setup page): one parentless commit « weevils <rev> », replaced by the next snapshot.
+describe.skipIf(!haveTools)('weevils-update: a snapshot install', { timeout: 40_000 }, () => {
+  /** A snapshot of <name>: its own repository with one commit, dated <at> (seconds), bundled into <out>. */
+  function snapshot(name: string, at: number, out: string, keys: { release?: boolean; stable?: boolean } = { release: true }) {
+    const d = fs.mkdtempSync(path.join(root, 'snap-'))
+    git(d, 'init', '-q', '-b', 'main')
+    fs.mkdirSync(path.join(d, 'server'))
+    fs.mkdirSync(path.join(d, 'get'))
+    fs.writeFileSync(path.join(d, 'install.sh'), '#!/bin/sh\nmkdir -p dist && echo app > dist/index.html\necho status=ok\n', { mode: 0o755 })
+    fs.writeFileSync(path.join(d, 'server', 'install.sh'), '#!/bin/sh\n', { mode: 0o755 })
+    fs.writeFileSync(path.join(d, 'v'), name)
+    if (keys.release) fs.copyFileSync(key + '.pub', path.join(d, 'get', 'release-key.pub'))
+    if (keys.stable) fs.copyFileSync(stableKey + '.pub', path.join(d, 'get', 'stable-key.pub'))
+    git(d, 'add', '-A')
+    const date = `${at} +0000`
+    execFileSync('git', ['commit', '-q', '-m', `weevils ${commits[name].slice(0, 7)}`], { cwd: d, env: { ...process.env, ...gitEnv, GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date } })
+    execFileSync('git', ['bundle', 'create', '-q', out, 'HEAD', 'main'], { cwd: d, env: { ...process.env, ...gitEnv } })
+    return git(d, 'rev-parse', 'HEAD')
+  }
+  const sign = (f: string, by = key) => { fs.rmSync(f + '.sig', { force: true }); execFileSync('ssh-keygen', ['-q', '-Y', 'sign', '-n', 'weevils-release', '-f', by, f], { stdio: 'ignore' }) }
+  function snapInstall(keys?: { release?: boolean; stable?: boolean }) {
+    const home = fs.mkdtempSync(path.join(root, 'home-'))
+    const get = path.join(home, 'get')
+    fs.mkdirSync(get)
+    const first = path.join(home, 'first.bundle')
+    snapshot('c1', 1_765_000_000, first, keys)
+    const dir = path.join(home, 'weevils')
+    git(root, 'clone', '-q', first, dir)
+    fs.mkdirSync(path.join(home, '.config', 'weevils'), { recursive: true })
+    fs.writeFileSync(path.join(home, '.config', 'weevils', 'service.conf'), `WEEVILS_ROLE=main\nWEEVILS_DIR=${dir}\n`)
+    fs.writeFileSync(path.join(home, '.config', 'weevils', 'env'), `WEEVILS_PORT=${port}\n`)
+    return { home, dir, get }
+  }
+
+  it('edge: the setup service\'s newer snapshot, signed, replaces it; a commit of the person\'s own is carried onto it', () => {
+    const i = snapInstall()
+    fs.writeFileSync(path.join(i.dir, 'mine.css'), 'body{}')
+    git(i.dir, 'add', 'mine.css')
+    git(i.dir, 'commit', '-q', '-m', 'my colours')
+    const s2 = snapshot('c2', 1_765_100_000, path.join(i.get, 'weevils.bundle'))
+    sign(path.join(i.get, 'weevils.bundle'))
+    fs.writeFileSync(path.join(i.get, 'version'), JSON.stringify({ rev: commits.c2, short: commits.c2.slice(0, 7) }))
+    expect(update(i)).toMatch(/updated to/)
+    expect(git(i.dir, 'rev-parse', 'HEAD~1')).toBe(s2)
+    expect(fs.readFileSync(path.join(i.dir, 'v'), 'utf8')).toBe('c2')
+    expect(fs.existsSync(path.join(i.dir, 'mine.css'))).toBe(true)
+    expect(stateOf(i)).toMatchObject({ current_sha: commits.c2, last_outcome: 'updated' })
+    // « Go back »: the snapshot before, with the person's commit as it was.
+    expect(update(i, process.env.PATH, '--previous')).toMatch(/back on/)
+    expect(fs.readFileSync(path.join(i.dir, 'v'), 'utf8')).toBe('c1')
+    expect(fs.existsSync(path.join(i.dir, 'mine.css'))).toBe(true)
+  })
+  it('edge: a snapshot signed by another key is refused', () => {
+    const i = snapInstall()
+    snapshot('c2', 1_765_100_000, path.join(i.get, 'weevils.bundle'))
+    sign(path.join(i.get, 'weevils.bundle'), otherKey)
+    fs.writeFileSync(path.join(i.get, 'version'), JSON.stringify({ rev: commits.c2 }))
+    expect(update(i)).toMatch(/signature does not check/)
+    expect(fs.readFileSync(path.join(i.dir, 'v'), 'utf8')).toBe('c1')
+  })
+  it('stable: the release\'s snapshot from GitHub, signed by the stable key, never the setup service\'s', () => {
+    const i = snapInstall({ release: true, stable: true })
+    // The setup service offers c3; the release is c2.
+    fs.writeFileSync(path.join(i.get, 'version'), JSON.stringify({ rev: commits.c3 }))
+    const s2 = snapshot('c2', 1_765_100_000, path.join(i.get, 'weevils.bundle'), { release: true, stable: true })
+    sign(path.join(i.get, 'weevils.bundle'), stableKey)
+    release(i, 'c2', 'v0.2.0')
+    expect(update(i)).toMatch(/updated to 0\.2/)
+    expect(head(i)).toBe(s2)
+    expect(stateOf(i)).toMatchObject({ current_sha: commits.c2, current_version: 'v0.2.0' })
+  })
+})
+
+// ---------------------------------------------------------------- never a silent stop (2026-12-07, a Mac a week behind)
+describe.skipIf(!haveTools)('weevils-update: every stop says why, and weevilsd gone quiet is restarted', { timeout: 40_000 }, () => {
+  const byItself = (i: { home: string; get: string }, PATH = process.env.PATH) => {
+    spawnSync('bash', [UPDATE], { env: { PATH, HOME: i.home, WEEVILS_UPDATE_URL: `file://${i.get}`, ...health, ...gitEnv }, encoding: 'utf8', timeout: 60_000 })
+  }
+  const freePort = () => new Promise<number>((r) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const p = (s.address() as net.AddressInfo).port; s.close(() => r(p)) }) })
+
+  it('no manifest: « unreachable » and since when, kept as it was at the next look, cleared once up to date', () => {
+    const i = install('c1', 'c2')
+    fs.renameSync(path.join(i.get, 'main.txt.sig'), path.join(i.get, 'kept.sig'))
+    update(i)
+    const first = stateOf(i)
+    expect(first).toMatchObject({ problem: 'unreachable' })
+    expect(Number(first.problem_since)).toBeGreaterThan(0)
+    update(i)
+    expect(stateOf(i).problem_since).toBe(first.problem_since)
+    fs.renameSync(path.join(i.get, 'kept.sig'), path.join(i.get, 'main.txt.sig'))
+    expect(update(i)).toMatch(/updated to/)
+    expect(stateOf(i)).toMatchObject({ problem: '', problem_since: '', current_sha: commits.c2 })
+    expect(Number(stateOf(i).updated_at)).toBeGreaterThan(0)
+  })
+  it('a signature that does not check, or a version going sideways: named, never silent', () => {
+    const a = install('c1', 'c3', otherKey)
+    update(a)
+    expect(stateOf(a).problem).toBe('signature')
+    const b = install('c2', 'c1')
+    update(b)
+    expect(stateOf(b).problem).toBe('sideways')
+  })
+  it('a session always working: « later », with the time it started waiting, kept until the update goes in', async () => {
+    const busy = spawn(process.execPath, ['-e', `const s=require('http').createServer((q,r)=>r.end('{"sessions":[{"status":"working"}]}'));s.listen(0,'127.0.0.1',()=>console.log(s.address().port))`], { stdio: ['ignore', 'pipe', 'inherit'] })
+    const p = await new Promise<number>((r) => busy.stdout!.once('data', (d) => r(Number(String(d).trim()))))
+    const i = install('c1', 'c2')
+    onPortOf(i, p)
+    byItself(i)
+    const since = stateOf(i).busy_since
+    expect(Number(since)).toBeGreaterThan(0)
+    byItself(i)
+    expect(stateOf(i).busy_since).toBe(since)
+    busy.kill()
+    onPortOf(i, port)
+    byItself(i)
+    expect(head(i)).toBe(commits.c2)
+    expect(stateOf(i).busy_since).toBe('')
+  })
+  it('a version that does not start: « failed » until a newer one goes in', async () => {
+    const i = install('c5', 'c6')
+    setConf(i, 'WEEVILS_CHANNEL=edge')
+    const d = await weevilsd('watch', i.dir)
+    onPortOf(i, d.port)
+    setConf(i, 'WEEVILS_CHANNEL=edge')
+    update(i)
+    expect(stateOf(i)).toMatchObject({ last_outcome: 'rolled-back', problem: 'failed' })
+    d.stop()
+  })
+
+  /** A systemd of its own: is-active answers <state>, every call is noted. */
+  function fakeSystemd(i: { home: string }, state: string) {
+    const bin = path.join(i.home, 'bin')
+    fs.mkdirSync(bin, { recursive: true })
+    fs.writeFileSync(path.join(bin, 'systemctl'), `#!/bin/sh\necho "$*" >> "${path.join(i.home, 'systemctl.calls')}"\ncase "$*" in *is-active*) echo ${state} ;; esac\nexit 0\n`, { mode: 0o755 })
+    const unit = path.join(i.home, '.config', 'systemd', 'user')
+    fs.mkdirSync(unit, { recursive: true })
+    fs.writeFileSync(path.join(unit, 'weevilsd.service'), '[Service]\n')
+    return { PATH: `${bin}:${process.env.PATH}`, calls: () => { try { return fs.readFileSync(path.join(i.home, 'systemctl.calls'), 'utf8') } catch { return '' } } }
+  }
+  it('weevilsd silent at two looks in a row while its service should run: restarted, once', async () => {
+    const i = install('c2', 'c2')
+    onPortOf(i, await freePort())
+    const sd = fakeSystemd(i, 'active')
+    byItself(i, sd.PATH)
+    expect(sd.calls()).not.toMatch(/restart/)
+    expect(stateOf(i).down_looks).toBe('1')
+    byItself(i, sd.PATH)
+    expect(sd.calls()).toMatch(/--user restart weevilsd/)
+    expect(stateOf(i).down_looks).toBe('0')
+    expect(fs.readFileSync(path.join(i.home, '.local', 'share', 'weevils', 'update.log'), 'utf8')).toMatch(/did not answer at two looks in a row: restarted/)
+  })
+  it('a weevilsd the person stopped stays stopped; with no service of its own, nothing is restarted', async () => {
+    const i = install('c2', 'c2')
+    onPortOf(i, await freePort())
+    const sd = fakeSystemd(i, 'inactive')
+    byItself(i, sd.PATH)
+    byItself(i, sd.PATH)
+    expect(sd.calls()).not.toMatch(/restart/)
+    const j = install('c2', 'c2')
+    onPortOf(j, await freePort())
+    const none = fakeSystemd(j, 'active')
+    fs.rmSync(path.join(j.home, '.config', 'systemd'), { recursive: true })
+    byItself(j, none.PATH)
+    byItself(j, none.PATH)
+    expect(none.calls()).toBe('')
+  })
+})
+
+// ---------------------------------------------------------------- the person's changes, brought back (merge protocol)
+// An update that parks the person's changes never waits for them; their agent rebuilds them on a branch
+// weevils-reapply/<date> (server/reapply.ts) and `--take` installs it like an update, or goes back without it.
+describe.skipIf(!haveTools)('weevils-update --take: the person\'s changes brought back, never in the way of an update', { timeout: 40_000 }, () => {
+  const take = (i: { home: string; get: string }, branch: string) => {
+    const r = spawnSync('bash', [UPDATE, '--take', branch], { env: { PATH: process.env.PATH, HOME: i.home, WEEVILS_UPDATE_URL: `file://${i.get}`, ...health, ...gitEnv }, encoding: 'utf8', timeout: 60_000 })
+    return { status: r.status, out: r.stdout }
+  }
+  /** c1 with a change of their own that c2 does not take (both change « v »), updated: the change set aside. */
+  const parked = () => {
+    const i = install('c1', 'c2')
+    fs.writeFileSync(path.join(i.dir, 'v'), 'mine')
+    git(i.dir, 'commit', '-q', '-am', 'my v')
+    update(i)
+    return i
+  }
+  /** What the agent pushes back: a branch built on the version installed, holding <file> = <text>. */
+  const rebuilt = (i: { dir: string; home: string }, name: string, file: string, text: string, from = 'HEAD') => {
+    const copy = fs.mkdtempSync(path.join(i.home, 'copy-'))
+    git(copy, 'clone', '-q', i.dir, '.')
+    git(copy, 'checkout', '-q', '-B', name, git(i.dir, 'rev-parse', from))
+    fs.writeFileSync(path.join(copy, file), text)
+    git(copy, 'add', file)
+    git(copy, 'commit', '-q', '-m', `my ${file}, again`)
+    git(copy, 'push', '-q', 'origin', name)
+    return git(copy, 'rev-parse', 'HEAD')
+  }
+
+  it('a set-aside records the version the changes sat on, so their commits can be found again', () => {
+    const i = parked()
+    const st = stateOf(i)
+    expect(st).toMatchObject({ last_outcome: 'set-aside', kept_base: commits.c1 })
+    expect(git(i.dir, 'log', '--format=%s', `${st.kept_base}..${st.kept_branch}`)).toBe('my v')
+  })
+  it('a branch rebuilt on the version installed: installed with the health check, the set-aside cleared', () => {
+    const i = parked()
+    // Rebuilt the way the agent is told: the look in a file of its own, out of the way of weevils' changes.
+    const tip = rebuilt(i, 'weevils-reapply/t1', 'mine.css', 'body{}')
+    const r = take(i, 'weevils-reapply/t1')
+    expect(r.status).toBe(0)
+    expect(r.out).toMatch(/your own changes are back/)
+    expect(head(i)).toBe(tip)
+    expect(git(i.dir, 'rev-parse', 'HEAD~1')).toBe(commits.c2)
+    expect(stateOf(i)).toMatchObject({ last_outcome: 'reapplied', kept_branch: '', current_sha: commits.c2, current_head: tip })
+    expect(git(i.dir, 'branch', '--list', 'weevils-reapply/*')).toBe('')
+    // The next version carries them as the person's own commit, like any other.
+    execFileSync('bash', [SIGN_MAIN, commits.c3, path.join(i.get, 'main.txt')], { env: { ...process.env, WEEVILS_RELEASE_KEY: key, WEEVILS_RELEASE_SIGNER: '' } })
+    update(i)
+    expect(head(i)).not.toBe(commits.c3)
+    expect(git(i.dir, 'log', '-1', '--format=%s')).toBe('my mine.css, again')
+    expect(git(i.dir, 'rev-parse', 'HEAD~1')).toBe(commits.c3)
+  })
+  it('a branch weevils does not start with: back to the version without it, the branch parked for another try', async () => {
+    const i = parked()
+    const d = await weevilsd('watch', i.dir)
+    onPortOf(i, d.port)
+    rebuilt(i, 'weevils-reapply/t2', 'broken', 'x')
+    const r = take(i, 'weevils-reapply/t2')
+    expect(r.status).toBe(1)
+    expect(r.out).toMatch(/does not start with your own changes/)
+    expect(head(i)).toBe(commits.c2)
+    expect(stateOf(i)).toMatchObject({ last_outcome: 'reapply-failed', kept_branch: 'weevils-reapply/t2', kept_base: commits.c2, kept_title: 'my broken, again' })
+    d.stop()
+  })
+  it('refused, nothing changed: a branch of another name, one not built on the version installed, a checkout with loose changes', () => {
+    const i = parked()
+    git(i.dir, 'branch', 'mine', commits.c1)
+    expect(take(i, 'mine').out).toMatch(/only a weevils-reapply\/<name> branch/)
+    expect(take(i, 'weevils-kept/x').out).toMatch(/only a weevils-reapply\/<name> branch/)
+    expect(take(i, 'weevils-reapply/none').out).toMatch(/no branch weevils-reapply\/none/)
+    rebuilt(i, 'weevils-reapply/old', 'v', 'mine on 1', commits.c1)
+    expect(take(i, 'weevils-reapply/old').out).toMatch(/is not built on the version installed/)
+    rebuilt(i, 'weevils-reapply/t3', 'v', '2 and mine')
+    fs.writeFileSync(path.join(i.dir, 'v'), 'loose')
+    expect(take(i, 'weevils-reapply/t3').out).toMatch(/changes not committed/)
+    git(i.dir, 'checkout', '-q', '--', 'v')
+    expect(head(i)).toBe(commits.c2)
+    expect(stateOf(i).last_outcome).toBe('set-aside')
+  })
+  it('parked changes never hold an update back: the next signed version (a security fix, say) goes in', () => {
+    const i = parked()
+    rebuilt(i, 'weevils-reapply/t4', 'v', '2 and mine')
+    // An agent still at it, its copy under weevils' data: not a worktree of the checkout, so not a copy being worked on.
+    fs.mkdirSync(path.join(i.home, '.local', 'share', 'weevils', 'reapply', 't5'), { recursive: true })
+    execFileSync('bash', [SIGN_MAIN, commits.c3, path.join(i.get, 'main.txt')], { env: { ...process.env, WEEVILS_RELEASE_KEY: key, WEEVILS_RELEASE_SIGNER: '' } })
+    expect(update(i)).toMatch(/updated to/)
+    expect(head(i)).toBe(commits.c3)
+    expect(stateOf(i)).toMatchObject({ current_sha: commits.c3, blocked: '' })
+    // The parked branch is still there, and the set-aside still shown until it comes back.
+    expect(git(i.dir, 'branch', '--list', 'weevils-reapply/t4')).toContain('weevils-reapply/t4')
+    expect(stateOf(i).kept_branch).toMatch(/^weevils-kept\//)
   })
 })

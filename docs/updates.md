@@ -1,0 +1,145 @@
+# Versions, updates and going back
+
+One scheme for every weevils: how a version is named, how it reaches an install, how an install checks it and goes
+back when it does not work, and how a person's own changes survive it. `server/weevils-update` (the installs),
+`scripts/ship.mjs` and `.github/workflows/release.yml` (the releases), and `server/updates.ts` (what the app shows)
+follow this page; [release-workflow.md](release-workflow.md) is the same flow from a contributor's side.
+
+## Three levels, never mixed
+
+| level | what it is | who has it |
+|---|---|---|
+| **One install's own settings** | `~/.config/weevils/env` and the person's own layer: name, photo, theme, mode, channel, the author's `WEEVILS_AUTHOR=1` | that install only; never shipped, never in the repository |
+| **next** (edge) | every commit that lands on `next` (every session's and automation's work) and passes the setup server's checks | the author's own install first (and anyone who picks edge) |
+| **main** (stable, numbered releases) | `next` as it stood when the author said « ship it », numbered (`v1.1`, `v1.2`…) and signed by GitHub | everyone else, by default |
+
+A change to one's own settings stays on that machine. A change that lands on `next` reaches the author's install
+within 30 minutes, and everyone else's only once the author ships a version that holds it.
+
+## A version
+
+A version is one commit of weevils. Work lands on `next`; `main` moves only when the author ships, and every commit
+of `main` is a numbered release. Each install follows one channel:
+
+| channel | what it gets | signed by | for |
+|---|---|---|---|
+| **stable** (the default) | the numbered releases on `main`, `vMAJOR.MINOR.PATCH` | GitHub Actions, with the stable key (`get/stable-key.pub`) | everyone |
+| **edge** (`WEEVILS_CHANNEL=edge`; the default of `WEEVILS_AUTHOR=1`) | every `next` commit that passed the setup server's checks | the setup server, with the release key (`get/release-key.pub`) | the author, and whoever wants each commit first |
+
+- The first version is `v1.0.0`, the `main` of 7 Dec 2026. Each release adds one minor step (`1.1`, `1.2`…) unless
+  the author names another number (`npm run ship -- 2.0`). A release is an annotated git tag `vX.Y.Z` on its commit
+  (its message holds the notes) and a GitHub Release carrying `stable.txt` and its signature, the snapshot
+  (`weevils.bundle`) and its signature.
+- `stable.txt` is one line: `weevils-release stable <40-hex commit> <vX.Y.Z> <unix seconds>`, signed with
+  `ssh-keygen -Y sign -n weevils-release` by the stable key. The setup server's manifests name their branch:
+  `weevils-release main <40-hex commit>` (`/main.txt`) and `weevils-release next <40-hex commit>` (`/next.txt`),
+  signed with the release key (`get/sign-main.sh`); next's snapshot is under `/next/`.
+- The app shows a stable version as its number (« 1.1 ») and an edge one as its date and short commit
+  (« edge · 7 Dec · abc1234 »).
+- Until the installed version carries `get/stable-key.pub`, a stable install follows the setup server's manifest of
+  `main`, as every install did before releases existed: `main` moves only on a release, so it gets the same
+  versions. Once the key is there, a stable install takes signed releases only: a stolen setup-server key or a bad
+  merge no longer reaches stable installs.
+- An edge install sits on a local `next` branch, a stable one on `main`; changing channel moves it there where it
+  stands, its own commits with it. Going back to stable waits for the first release past what is installed.
+
+## Shipping a version, on the author's word
+
+1. Every session and automation lands its work on `next` (`server/auto-merge.ts` landingBranch: `next` wherever a
+   repository keeps one). The setup server checks each `next` commit (lint, tests, build: `get/follow-main.sh next`,
+   the `weevils-get-next` timer) and signs it for edge; the author's install takes it.
+2. When the author says « ship it » (« take all these changes and ship a 1.1 »), weevboss runs, in weevils'
+   checkout: `npm run ship` (`-- 2.0` for a number of their own, `-- --notes <file>` for their own words,
+   `-- --dry-run` to see first). It refuses when `main` has commits `next` lacks, when `next` has nothing new, or
+   (next to the setup server) when its checks found `next`'s commit red or have not finished. Otherwise it tags `next`'s commit with the notes (the
+   changelog's sections new since the last version, in plain words) and pushes `main` onto it with the tag,
+   together and fast-forward only.
+3. The tag starts `.github/workflows/release.yml`: only a tag on `main`; that commit installs and builds; the
+   snapshot and `stable.txt`, signed with the stable key held in the repository's secret `WEEVILS_STABLE_KEY`, both
+   checked against that commit's `get/stable-key.pub` (no key, nothing goes out); the GitHub Release, its notes the
+   tag's. The setup server's `main` gate publishes the same commit for installs that predate the stable key.
+4. Installs take it by themselves (below): quietly, while no agent works, health check and the way back included, and
+   one « What's new » card a week at most.
+
+Setting it up, once: `get/setup-stable-key.sh` makes the stable key (its private half straight into the secret, its
+public half in `get/stable-key.pub`, to commit on `next`). Nothing else ships a version: no schedule, no automatic
+promotion.
+
+## An install updating
+
+`weevils-update` runs every 20 to 30 minutes (a systemd timer, a launchd agent, a crontab line).
+
+- **When** (`WEEVILS_UPDATE_MODE`): `auto` (the default) installs by itself, only while no agent is working; `ask`
+  checks the signed release, then waits for « Update now » in Settings (Settings → Version); `off` never looks.
+  `WEEVILS_AUTO_UPDATE=0`, the older setting, means `off`.
+- **What is accepted**: a manifest whose signature checks against the key of the version installed now, naming a
+  commit that descends from the installed one (never backwards, never sideways), and not a version this install
+  already left (failed, or gone back from).
+- **The person's own changes are kept, and never hold an update back** (the merge protocol): commits made on top of
+  weevils (an agent's change to the interface, say) are carried onto the new version; changes never committed are
+  committed first, so nothing is ever left loose. One that no longer fits, or with which the new version does not
+  start, is set aside on a branch `weevils-kept/<date>` and the new version goes in without it (a security fix is never
+  kept out by someone's changes); one calm line says so. Then, once, the person's own agent brings them back
+  (`server/reapply.ts`): in a clone of the checkout under weevils' data (never the running checkout), it reads their
+  commits and what the new version changed in the same places, rebuilds them on the version installed keeping both
+  sides (a change of look goes to their own layer instead, below), runs the typecheck, the related tests and the
+  build, pushes the branch `weevils-reapply/<date>` back and hands it to `weevils-update --take`. That installs it
+  exactly like an update, health check included; if weevils does not start with it, it goes back to the version
+  without it and parks the branch. Settings → Version then says « Your own changes are set aside on <branch>. » with
+  « Reapply my changes », which starts the same agent by hand. `WEEVILS_REAPPLY=0` turns the automatic try off; it
+  never runs while updates are off. A working copy (other worktrees, another branch) is never moved, and Settings says
+  why its updates wait: never silently.
+- **Health check**: after the installer, weevilsd must answer on its port with the new version within two minutes
+  and still be the same process 30 seconds later. If it does not, the update tries once more without the person's own
+  changes (set aside as above); if that does not start either, it goes back to the version before by itself, and that
+  version is not tried again. One calm line in « for you », never a red alert.
+- **Going back**: Settings → Version → « Go back to 0.3 » (`weevils-update --previous`) installs the version before
+  and skips the one left, so the next look does not come straight back to it. The next newer version installs as
+  usual. The version before is kept in git (`refs/weevils/previous`), so it is there even for a snapshot install.
+  Going back assumes the version before still reads today's data: a change to stored data adds, never renames or
+  drops, so the version before keeps working on it.
+- **State**: `~/.local/share/weevils/update.json`, written only by `weevils-update`, read by weevilsd for Settings:
+  channel, mode, the current and previous versions, a version waiting for « Update now », why updates wait, the
+  changes set aside, the last outcome, when it last looked and last updated, and what keeps it behind (`problem`,
+  since when; `busy_since` while agents keep working).
+
+## Never stuck in silence
+
+An install a week behind with nobody knowing (2026-12-07) is the failure this section is for.
+
+- **Every stop says why.** Each look that does not end up to date records a short reason and since when: no release
+  reachable, a signature or note that does not check, a version going sideways, a download that fails, the person's
+  own changes in the way, a version that does not start here, agents always working. Up to date clears it.
+- **The updater is watched.** weevilsd starts the update check itself when it has not run for two hours (a stopped
+  timer or launchd agent), at most once an hour. weevilsd itself, silent at two looks in a row while its service
+  should run, is restarted by the updater (one the person stopped stays stopped).
+- **Stuck is said once, calmly.** A reason that lasts (a day; three for versions that do not start, two for agents
+  always working, six hours without any check) shows in Settings → Version with one button that fixes most causes
+  (« Update now », which runs the check itself and does not wait for a quiet moment; agents keep running), or « Ask
+  weevboss » for the person's own changes; and one line in « for you » per episode, never red, that opens it.
+- **The line repairs.** Running the setup page's install line again on a snapshot install brings today's version,
+  whatever stopped it, the person's changes kept on a branch: the way out for an install whose updater is too old to
+  fix itself.
+- **The maintainer sees it.** Each install linked through the relay reports its version (docs/stable-address.md): one
+  private page lists every install, its version, its last update, and the ones that need a look.
+
+## What's new
+
+Never one card per release. At most one « What's new » card in « for you » every 7 days, written while the app is
+open (so a person back after a gap finds it on their next visit), merging every release since the last card into 3
+plain lines from `docs/changelog.md`. Nothing when nothing changed.
+
+## The person's own layer
+
+What a person makes their weevils look like lives outside the code, so an update never touches it
+(`server/custom-layer.ts`, docs/themes.md « A theme of your own »): `~/.config/weevils/custom/` holds their themes
+(`themes/my-<name>.css`, every rule under `[data-theme='my-<name>']`; the `my-` prefix never meets a built-in theme)
+and their touches over every theme (`style.css`). CSS only, checked when it is read: no `@import`, no `url()` but a
+`data:` one, 64 KB a file; a file that breaks a rule is left out whole, with its reason. Their automations and their
+pages band already live in weevils' data folder. The layer is backed up, sealed with the vault key, in their vault on
+their GitHub (`refs/custom/layer`), and brought back on a machine whose layer is empty. If it hides the app, or the
+app does not stay up twice in a row with it, the app opens without it for an hour (or until it changes) and says so
+in one plain, dismissible line; `#safe` in the address does the same by hand.
+
+Changes made to weevils' own code on the machine are a different thing: the updater carries them over, or sets them
+aside on a branch (above). Agents are told to put a person's own look in the layer, never in the code.

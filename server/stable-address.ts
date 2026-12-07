@@ -32,6 +32,8 @@ export interface AddressDeps {
   /** Something changed (the app shows the state). */
   changed?: () => void
   makeLink?: (o: ConstructorParameters<typeof StableLink>[0]) => Pick<StableLink, 'start' | 'stop' | 'status'>
+  /** This weevils' version report for the relay's operator (server/updates.ts installReport). */
+  report?: () => import('./link-proto.ts').InstallReport | null
 }
 
 export interface AddressStatus {
@@ -87,6 +89,7 @@ export class StableAddress {
       log: this.d.log,
       onState: () => this.d.changed?.(),
       onRevoked: () => this.d.log?.(`the relay no longer knows ${handle}: weevils address claim <name> takes a new one`),
+      ...(this.d.report ? { report: this.d.report } : {}),
     }
     this.link = (this.d.makeLink ?? ((x) => new StableLink(x)))(o).start()
   }

@@ -48,8 +48,10 @@ export interface FactoryIntel {
   left: number | null
   resetsAt: number | null
   off: boolean
-  /** Whether turning it off is possible here (Claude carries weevboss itself: never). */
+  /** It has a switch (your other Claude accounts follow Claude's: none of their own). */
   toggle: boolean
+  /** The only AI switched on (Claude or Codex): its switch stays on and can't be turned off, said in a word. */
+  only?: boolean
 }
 
 /** On demand: compute paid by the hour (a GPU for a render, a model, a long job), reached with the provider's API key. */

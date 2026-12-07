@@ -85,3 +85,92 @@ export function doesLine(o: Pick<Optimizer, 'why' | 'scope'>): string {
   const text = why || (scope ? scope.charAt(0).toLocaleUpperCase() + scope.slice(1) : '')
   return clip(text.replace(/\s+/g, ' '), 220)
 }
+
+// ---------------------------------------------------------------- the side bar's order
+
+/** When it was last made or changed: created, accepted, rewritten (its talk, its schedule, its scope). A run is not a
+ *  change (a built-in that runs every hour would sit on top). The side bar lists the latest first, so a new or just
+ *  changed automation is at the top, never buried at the bottom. */
+export function autoTouched(o: Pick<Optimizer, 'createdAt' | 'acceptedAt' | 'changed'>): number {
+  return Math.max(o.createdAt ?? 0, o.acceptedAt ?? 0, o.changed?.at ?? 0)
+}
+
+/** Running first (what works first), then the latest moved; the ones that are over at the end. */
+export function autoOrder(a: Optimizer, b: Optimizer): number {
+  const rank = (o: Optimizer) => (o.state === 'running' ? 0 : o.state === 'queued' || o.state === 'proposed' ? 1 : 2)
+  return rank(a) - rank(b) || autoTouched(b) - autoTouched(a)
+}
+
+// ---------------------------------------------------------------- when it runs, in plain words
+
+type Words = typeof import('../../src/i18n/auto-overview.ts').default.en
+const MIN = 60_000
+const HOUR = 60 * MIN
+const DAY = 24 * HOUR
+
+/** A time of day in minutes after midnight: « 8:00 », « 14:30 » (en); « 8 h », « 14 h 30 » (fr). */
+export function clockOf(minutes: number, lang: 'en' | 'fr'): string {
+  const h = Math.floor(minutes / 60) % 24
+  const m = minutes % 60
+  if (lang === 'fr') return m ? `${h} h ${String(m).padStart(2, '0')}` : `${h} h`
+  return `${h}:${String(m).padStart(2, '0')}`
+}
+const minutesOf = (ts: number) => { const d = new Date(ts); return d.getHours() * 60 + d.getMinutes() }
+
+/** A moment to come, as a person says it: « Today at 8:00 », « Tomorrow at 8:00 », « Tuesday at 8:00 », « Tue 15 Dec at 8:00 ». */
+export function dayAt(ts: number, now: number, t: Words, lang: 'en' | 'fr'): string {
+  const time = clockOf(minutesOf(ts), lang)
+  const day = (x: number) => new Date(x).toDateString()
+  if (day(ts) === day(now)) return t.today(time)
+  if (day(ts) === day(now + DAY)) return t.tomorrow(time)
+  const loc = lang === 'fr' ? 'fr-FR' : 'en-GB'
+  const name = ts - now < 6 * DAY
+    ? new Intl.DateTimeFormat(loc, { weekday: 'long' }).format(ts)
+    : new Intl.DateTimeFormat(loc, { weekday: 'short', day: 'numeric', month: 'short' }).format(ts)
+  return t.dayAt(name.charAt(0).toLocaleUpperCase() + name.slice(1), time)
+}
+
+/** When it runs: « Every day at 8:00 », « Every 6 hours, between 22:00 and 6:00 », « Each night, when you go to sleep ». */
+export function whenText(o: Pick<Optimizer, 'every' | 'window' | 'onSleep' | 'notBefore'>, now: number, t: Words, lang: 'en' | 'fr'): string {
+  const w = o.window
+  const anchor = w ? clockOf(w.from, lang) : o.notBefore ? clockOf(minutesOf(o.notBefore), lang) : ''
+  const times = (): string => {
+    const every = o.every
+    if (every && every % DAY === 0) {
+      const n = every / DAY
+      return n === 1 ? (anchor ? t.daily(anchor) : t.dailyAny) : n === 7 ? t.weekly(anchor) : t.everyDays(n, anchor)
+    }
+    if (every) {
+      const head = every % HOUR === 0 ? t.everyHours(every / HOUR) : t.everyMinutes(Math.round(every / MIN))
+      return w ? t.between(head, clockOf(w.from, lang), clockOf(w.to, lang)) : head
+    }
+    if (w) return t.daily(clockOf(w.from, lang))
+    if (o.notBefore) return t.once(dayAt(o.notBefore, now, t, lang).replace(/^./, (c) => c.toLocaleLowerCase()))
+    return t.whenFree
+  }
+  if (o.onSleep) return o.every || w ? t.sleepOr(times()) : t.sleep
+  return times()
+}
+
+/** Its next run, as a real time when there is one; else what it waits for, in plain words (never a machine word). */
+export function nextText(
+  o: Pick<Optimizer, 'state' | 'paused' | 'waiting' | 'every' | 'window' | 'onSleep' | 'startAt' | 'retryAt' | 'runRequested' | 'startedAt'>,
+  state: AutoOnOff,
+  now: number,
+  t: Words,
+  lang: 'en' | 'fr',
+  dur: (ms: number) => string,
+): string {
+  if (o.state === 'running') return t.running(dur(now - (o.startedAt ?? now)))
+  if (state === 'paused') return t.nextPaused
+  if (state === 'stopped') return t.nextStopped
+  if (state === 'over') return t.nextOver
+  if (o.runRequested) return t.asked
+  if (o.waiting === 'sleep') return t.tonight
+  if (o.retryAt && o.retryAt > now && (!o.startAt || o.retryAt >= o.startAt)) return t.retry(dayAt(o.retryAt, now, t, lang).replace(/^./, (c) => c.toLocaleLowerCase()))
+  if (o.startAt && o.startAt > now) return dayAt(o.startAt, now, t, lang)
+  if (o.waiting === 'busy') return t.dueSessions
+  if (o.waiting === 'load' || o.waiting === 'ram') return t.dueFree
+  if (o.waiting === 'queue') return t.dueQueue
+  return t.dueSoon
+}

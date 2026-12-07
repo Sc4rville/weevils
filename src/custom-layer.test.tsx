@@ -54,11 +54,13 @@ describe('a theme of the person\'s own', () => {
 
 describe('the guard', () => {
   it('counts boots with the same layer; the third after two that fell over opens without it', () => {
-    expect(L.bootDecision(null, 'r1', false)).toEqual({ load: true, state: 'on', flag: { rev: 'r1', count: 1 } })
-    expect(L.bootDecision({ rev: 'r1', count: 1 }, 'r1', false)).toEqual({ load: true, state: 'on', flag: { rev: 'r1', count: 2 } })
-    expect(L.bootDecision({ rev: 'r1', count: 2 }, 'r1', false)).toMatchObject({ load: false, state: 'skipped' })
-    // A changed layer starts again.
-    expect(L.bootDecision({ rev: 'r1', count: 2 }, 'r2', false)).toEqual({ load: true, state: 'on', flag: { rev: 'r2', count: 1 } })
+    const now = 1_000_000_000
+    expect(L.bootDecision(null, 'r1', false, now)).toEqual({ load: true, state: 'on', flag: { rev: 'r1', count: 1, at: now } })
+    expect(L.bootDecision({ rev: 'r1', count: 1, at: now }, 'r1', false, now)).toEqual({ load: true, state: 'on', flag: { rev: 'r1', count: 2, at: now } })
+    expect(L.bootDecision({ rev: 'r1', count: 2, at: now }, 'r1', false, now + 60_000)).toMatchObject({ load: false, state: 'skipped' })
+    // A changed layer starts again, and so does the same one an hour later.
+    expect(L.bootDecision({ rev: 'r1', count: 2, at: now }, 'r2', false, now)).toEqual({ load: true, state: 'on', flag: { rev: 'r2', count: 1, at: now } })
+    expect(L.bootDecision({ rev: 'r1', count: 2, at: now }, 'r1', false, now + L.SKIP_MS)).toEqual({ load: true, state: 'on', flag: { rev: 'r1', count: 1, at: now + L.SKIP_MS } })
     expect(L.bootDecision(null, 'r1', true)).toMatchObject({ load: false, state: 'safe' })
   })
 
@@ -69,7 +71,7 @@ describe('the guard', () => {
     expect(links()).toEqual(['/api/custom/themes/my-sunset.css?v=r1', '/api/custom/style.css?v=r1'])
     expect(document.head.lastElementChild?.matches('link[data-own-layer]')).toBe(true)
     expect(L.ownThemes()).toEqual(LAYER.themes)
-    expect(flag()).toEqual({ rev: 'r1', count: 1 })
+    expect(flag()).toMatchObject({ rev: 'r1', count: 1 })
     // The sheets load: nothing hidden, and up long enough.
     document.querySelectorAll('link[data-own-layer]').forEach((l) => l.dispatchEvent(new Event('load')))
     vi.advanceTimersByTime(L.CLEAR_AFTER_MS + 10)
@@ -78,7 +80,7 @@ describe('the guard', () => {
   })
 
   it('two boots in a row that fell over: the next opens without the layer, then the line says so', () => {
-    localStorage.setItem(L.BOOT_KEY, JSON.stringify({ rev: 'r1', count: 2 }))
+    localStorage.setItem(L.BOOT_KEY, JSON.stringify({ rev: 'r1', count: 2, at: Date.now() }))
     const app = { snap: { config: { custom: LAYER } } } as unknown as React.ContextType<typeof Ctx>
     setLang('en')
     act(() => root.render(<Ctx.Provider value={app}><OwnLayer /></Ctx.Provider>))
@@ -107,7 +109,7 @@ describe('the guard', () => {
     document.querySelectorAll('link[data-own-layer]').forEach((l) => l.dispatchEvent(new Event('load')))
     expect(states).toEqual(['on', 'skipped'])
     expect(links()).toEqual([])
-    expect(flag()).toEqual({ rev: 'r1', count: L.FAILED_BOOTS })
+    expect(flag()).toMatchObject({ rev: 'r1', count: L.FAILED_BOOTS })
     style.remove()
     // The next page load with the same layer opens without it, at once.
     L.resetForTests()
@@ -135,7 +137,7 @@ describe('the guard', () => {
   it('a second run for the same page (React\'s strict mode) counts the boot once', () => {
     L.applyLayer(LAYER, { hash: '' })
     L.applyLayer(LAYER, { hash: '' })
-    expect(flag()).toEqual({ rev: 'r1', count: 1 })
+    expect(flag()).toMatchObject({ rev: 'r1', count: 1 })
     expect(links()).toHaveLength(2)
   })
 })

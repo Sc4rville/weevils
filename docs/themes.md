@@ -65,7 +65,8 @@ docs/updates.md « The person's own layer »):
   after weevils' own, by its own name. It is kept in the person's vault on their GitHub (`refs/custom/layer`,
   encrypted, `server/weevbook/vault-custom.ts`) and comes back by itself on a new machine.
 - It can never keep weevils from opening: a device that finds the app hidden after loading it takes it back at once,
-  and one that fell over twice in a row with the same layer opens without it (`src/custom-layer.ts`); the person
+  and one that fell over twice in a row with the same layer opens without it for an hour or until it changes
+  (`src/custom-layer.ts`); the person
   reads one calm line, never an alert. `#safe` at the end of the address opens without it too.
 
 ## Trying a theme

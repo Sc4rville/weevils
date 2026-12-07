@@ -4,8 +4,8 @@
 // Guarded, so their touches can never keep weevils from opening:
 // - a load that hides the app (the page, its body or its root not shown) is taken back at once;
 // - a boot with the layer counts in localStorage until the page has stayed up a few seconds; after FAILED_BOOTS boots in
-//   a row with the same layer that never got that far (a page that keeps falling over and reloading), the next boot
-//   opens without it, until the layer changes;
+//   a row with the same layer that never got that far (a page that keeps falling over and reloading), the next boots
+//   open without it, until the layer changes or an hour has passed;
 // - `#safe` in the address opens without it.
 // Either way the person reads one calm line (src/ui/own-layer.tsx), never an alert.
 import { isOwnTheme, type CustomConfig, type OwnThemeInfo } from '../shared/own-layer.ts'
@@ -16,6 +16,9 @@ const THEMES_KEY = 'wv-own-themes'
 export const CLEAR_AFTER_MS = 8000
 /** Boots in a row that never got that far before the layer is left out. */
 export const FAILED_BOOTS = 2
+/** How long a layer stays out before it gets another chance (a few quick reloads for another reason can look like
+ *  falling over; a layer that really breaks the app is taken back again at once). */
+export const SKIP_MS = 3600_000
 /** How long a stylesheet may take before the layer is looked at anyway. */
 const SETTLE_MS = 5000
 
@@ -59,7 +62,7 @@ export const themeLabel = (id: string, builtin: (id: string) => string): string 
 // ---------------------------------------------------------------- the guard
 
 export type LayerState = 'off' | 'on' | 'skipped' | 'safe'
-export interface BootFlag { rev: string; count: number }
+export interface BootFlag { rev: string; count: number; at?: number }
 
 const readFlag = (): BootFlag | null => {
   try {
@@ -71,10 +74,11 @@ const readFlag = (): BootFlag | null => {
 }
 
 /** Whether this boot loads the layer, and the flag it leaves until it proves good. */
-export function bootDecision(flag: BootFlag | null, rev: string, safe: boolean): { load: boolean; state: LayerState; flag: BootFlag | null } {
+export function bootDecision(flag: BootFlag | null, rev: string, safe: boolean, now = Date.now()): { load: boolean; state: LayerState; flag: BootFlag | null } {
   if (safe) return { load: false, state: 'safe', flag }
-  if (flag?.rev === rev && flag.count >= FAILED_BOOTS) return { load: false, state: 'skipped', flag }
-  return { load: true, state: 'on', flag: { rev, count: flag?.rev === rev ? flag.count + 1 : 1 } }
+  const same = flag?.rev === rev && !(flag.count >= FAILED_BOOTS && now - (flag.at ?? 0) >= SKIP_MS)
+  if (same && flag.count >= FAILED_BOOTS) return { load: false, state: 'skipped', flag }
+  return { load: true, state: 'on', flag: { rev, count: same ? flag.count + 1 : 1, at: now } }
 }
 
 /** The page, its body or its root not shown: what a stylesheet can do to keep weevils from opening. */
@@ -132,7 +136,8 @@ export function applyLayer(c: CustomConfig | undefined, o: ApplyOptions = {}): (
     return stop
   }
   const safe = /(?:^#|&)safe(?:&|$)/.test(o.hash ?? location.hash)
-  const d = counted === c.rev ? { load: true, state: 'on' as const, flag: readFlag() } : bootDecision(readFlag(), c.rev, safe)
+  const now = (o.now ?? Date.now)()
+  const d = counted === c.rev ? { load: true, state: 'on' as const, flag: readFlag() } : bootDecision(readFlag(), c.rev, safe, now)
   if (!d.load) {
     removeLinks(doc)
     setOwnThemes([])
@@ -165,7 +170,7 @@ export function applyLayer(c: CustomConfig | undefined, o: ApplyOptions = {}): (
     if (hidesApp(doc)) {
       removeLinks(doc)
       setOwnThemes([])
-      store.set(BOOT_KEY, JSON.stringify({ rev: c.rev, count: FAILED_BOOTS }))
+      store.set(BOOT_KEY, JSON.stringify({ rev: c.rev, count: FAILED_BOOTS, at: (o.now ?? Date.now)() }))
       emit('skipped')
       return
     }

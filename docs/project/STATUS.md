@@ -40,8 +40,7 @@ they can be closed.
 
 ## Watch out
 
-- Mac installs made since 5 Dec can't update themselves (the released updater doesn't parse in macOS's bash 3.2):
-  fixed on next, it reaches people with the next release; those Macs need the install line once more (T-9).
+- Macs installed since 5 Dec can't self-update (bash 3.2): fixed on next, ships with the next release (T-9).
 - Public repo, `next` reaches the author's installs, `main` every install: no personal value (names, domains,
   machines, keys) in code, tests, docs or commits; `npm run check` and the pre-push guard refuse them, never `--no-verify`.
 - The instructions every session gets (server/agent-launch.ts) are near what a terminal command holds (core.ts

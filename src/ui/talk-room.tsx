@@ -364,7 +364,7 @@ function TalkRoom({ id, anchor }: { id: string; anchor: RefObject<HTMLElement | 
               <p className="tk-line"><span className="tk-dots" role="img" aria-label={t.thinking}><i /><i /><i /></span></p>
             </section>
           )}
-          {settled && talk?.outcome && <Recap talk={talk} />}
+          {settled && talk?.outcome && <Recap />}
           {settled && !talk?.outcome && <p className="tk-note" role="status">{t.ended}</p>}
           {(v.error || note) && <p className="tk-note" role="status">{v.error || note}</p>}
         </div>
@@ -421,19 +421,9 @@ export function Words({ text, shown }: { text: string; shown: number }) {
   )
 }
 
-/** What the talk left: its recap, what was decided, what was added, where it was written. */
-function Recap({ talk }: { talk: Talk }) {
+/** The end of a talk: the team's last line already says what was decided (written to the docs without a word);
+ *  under it, only a quiet way to close. No rule, no list, no « written to ». */
+function Recap() {
   const t = useT(M)
-  const o = talk.outcome!
-  return (
-    <section className="tk-recap" aria-label={t.keep}>
-      <p className="tk-who">{t.keep}</p>
-      <p className="tk-line">{o.summary}</p>
-      {!!o.decisions.length && <ul className="tk-kept">{o.decisions.map((d) => <li key={d.text}><b>{t.decided}</b> {d.text}{d.ref && <span className="tk-ref"> · {d.ref}</span>}</li>)}</ul>}
-      {!!o.asks.length && <ul className="tk-kept">{o.asks.map((d) => <li key={d.text}><b>{t.asked}</b> {d.text}{d.ref && <span className="tk-ref"> · {d.ref}</span>}</li>)}</ul>}
-      {o.choice && <ul className="tk-kept"><li><b>{t.decided}</b> {o.choice.label}</li></ul>}
-      <p className="tk-written">{o.written.length ? `${t.writtenTo} ${o.written.join(' · ')}` : t.nothingWritten}</p>
-      <p><button type="button" className="tk-link living lk-open" onClick={closeTalk}>{t.close}</button></p>
-    </section>
-  )
+  return <p className="tk-recap"><button type="button" className="tk-link living lk-open" onClick={closeTalk}>{t.close}</button></p>
 }

@@ -19,6 +19,12 @@ it('the talks never ask for capitals or spaced letters', () => {
   for (const f of ['talk-card.tsx', 'talk-room.tsx']) expect(fs.readFileSync(path.join(root, 'ui', f), 'utf8')).not.toMatch(CAPS)
 })
 
+it('no separator lines in a talk: no rule above a recap or a masthead, none between figures or paths', () => {
+  // Only drawings keep a stroke: the arrow from what shipped to what comes next, a machine's outline.
+  const rules = talksCss.split('}').filter((r) => /border(?:-(?:top|bottom|left|right))?\s*:\s*[\d.]+px solid/.test(r) && !/\.tk-next-line|\.tk-machine-box/.test(r.split('{')[0] ?? ''))
+  expect(rules.map((r) => r.trim().slice(0, 90))).toEqual([])
+})
+
 it('no theme dresses a talk in capitals, and the talks keep sentence case whatever the theme', () => {
   const themed = files(root).filter((f) => f.endsWith('.css') && !f.endsWith('talks.css'))
     .flatMap((f) => fs.readFileSync(f, 'utf8').split('}').filter((rule) => /\.tk-/.test(rule.split('{')[0] ?? '') && CAPS.test(rule)).map((r) => `${path.relative(root, f)}: ${r.trim().slice(0, 80)}`))

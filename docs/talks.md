@@ -105,7 +105,8 @@ colours, rising from the bottom, the action written large in the room's own colo
 Labels in For you and in the room (who speaks, the project, a briefing's masthead, « or ») are sentence case, normal
 tracking, small bold: never small spaced capitals. The talks' styles reset any theme's capitals on a card or in the room, and
 `test/talks-type.test.ts` keeps it so. No underline in the room or on the cards (the typing field is a
-soft tint, not a rule).
+soft tint, not a rule), and no separator lines: no rule above a masthead or a recap, none between figures or a
+fork's paths (`test/talks-type.test.ts`).
 
 ## Nothing said is lost
 
@@ -125,7 +126,9 @@ documentation protocol (docs/project-docs.md, `server/project-docs-http.ts proje
 A project with no repo, or a repo that has not adopted the protocol, falls back to weevboss's ledger (its decision
 trace, its notes). Only weevils' own "let's agree" talks carry a setting: an option an agent brings never does.
 
-The room shows the recap and where it was written.
+The room ends on the team's last line, which says what was decided (the summary, or « Let it rest. Done… » for a
+choice), and a quiet « Close »: no recap list, no « written to », no rule above it. Where it was written stays in the
+outcome (`TalkOutcome.written`), unsaid.
 
 ## Bringing a talk (agents)
 

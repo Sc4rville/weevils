@@ -289,6 +289,8 @@ describe('Talks', () => {
     expect(w.threads).toEqual([['shop-app', 'Write the onboarding checklist', ['r50']]])
     expect(w.purposes).toEqual([['shop-app', 'winning', '100 shops open in under a day']])
     expect(v.outcome?.summary).toBe('You want shops that open in a day.')
+    // The ending is one line, what was decided: no « here is what I wrote down ».
+    expect(v.lines.at(-1)?.text).toBe('You want shops that open in a day.')
     // The model gone: the person's own words still fill the section.
     const { w: w2, o: o2 } = writer()
     const t2 = make({ file: path.join(dir, 'b.json'), writer: o2, model: async () => { throw new Error('down') }, facts: async () => facts({ noGoals: true }) })

@@ -105,8 +105,8 @@ export default defineMessages({
     // ---- the room
     fallbackLine: "I didn't catch my thoughts in time. Say that again, or tell me more?",
     choseLine: (label: string) => `${label}. Done, and written down so nobody asks again.`,
-    forkChoseLine: (label: string) => `${label} it is. I'm writing it in the decision log.`,
-    settledLine: 'Got it. Here is what I wrote down.',
+    forkChoseLine: (label: string) => `${label} it is.`,
+    settledLine: 'Got it.',
     nothingToWrite: 'Nothing to write down this time.',
     sentSummary: (action: string) => `Sent to weevboss: ${action}`,
     bossSummary: 'Taken to weevboss: the talk goes on in its thread.',
@@ -294,8 +294,8 @@ export default defineMessages({
 
     fallbackLine: 'Je n’ai pas rassemblé mes idées à temps. Tu peux redire, ou m’en dire plus ?',
     choseLine: (label: string) => `${label}. C’est fait, et noté pour que personne ne redemande.`,
-    forkChoseLine: (label: string) => `Va pour ${label}. Je l’écris dans le journal des décisions.`,
-    settledLine: 'Compris. Voici ce que j’ai noté.',
+    forkChoseLine: (label: string) => `Va pour ${label}.`,
+    settledLine: 'Compris.',
     sentSummary: (action: string) => `Envoyé à weevboss : ${action}`,
     bossSummary: 'Confié à weevboss : la conversation continue dans son fil.',
     bossLine: 'Continuons avec weevboss.',

@@ -606,7 +606,9 @@ export class Talks {
     out.summary = clip(x.summary, 300) || m.savedSummary(wrote)
     t.outcome = out
     t.state = 'settled'
-    if (!option) this.line(t, { who: 'team', role: t.role, text: wrote ? m.settledLine : m.nothingToWrite })
+    // The last line is the whole ending: what was decided, in one sentence (the room shows nothing under it but a way
+    // to close; where it was written stays in the outcome, unsaid).
+    if (!option) this.line(t, { who: 'team', role: t.role, text: wrote ? spokenLine(clip(x.summary, 300)) || m.settledLine : m.nothingToWrite })
     this.changed()
     return this.view(id)!
   }

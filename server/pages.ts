@@ -771,7 +771,7 @@ function writeMachinePage(root: string, title: string) {
   const t = tr(A) as unknown as Record<string, string>
   // i18n-ignore: style sheet
   const css = `#when{font-size:15px;color:var(--mute);margin:6px 0 4px;max-width:34em}
-h2{font-size:13px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--mute);margin:30px 0 10px}
+h2{font-size:15px;font-weight:800;color:var(--mute);margin:30px 0 10px}
 #dia{margin:22px 0 0}.row{display:flex;justify-content:center;gap:4px 18px;flex-wrap:wrap;text-align:center}
 .nd{font-size:15px;font-weight:500;padding:6px 2px;line-height:1.2;transition:color .3s,opacity .3s;position:relative}
 .nd.on,.nd.lit{font-weight:800;color:var(--a1)}.dim .nd:not(.lit){opacity:.38}

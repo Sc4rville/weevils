@@ -228,6 +228,9 @@ variant() {
     lc_bounded "$rem" "$ev/after-install.out" docker exec -u "$u" -w "$hm" "${env[@]}" "$c" bash /opt/wvlc/after-install.sh
     [ $? != 124 ] || echo "after-install.sh stopped at the time limit" >>"$ev/after-install.out"
     lc_mask <"$ev/after-install.out" >"$ev/after-install.log" && rm -f "$ev/after-install.out"
+    # A fresh copy each time: into a folder that already exists, docker cp nests it (wvlc-out inside lifecycle) and the
+    # merged table would read the previous run's results (seen 2026-12-07, an evidence folder used twice).
+    rm -rf "$ev/lifecycle"
     docker cp "$c:$hm/wvlc-out" "$ev/lifecycle" >/dev/null 2>&1 || true
   fi
   # What the machine says about itself, masked: its install, update and service logs.

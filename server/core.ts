@@ -120,6 +120,7 @@ import { normalizeFrom, parseSigned, publicAuthors, signAs } from './authors.ts'
 import { isSecretPath, pressure } from './infra.ts'
 import { IS_MAC, macGuarded, walkRoot } from './platform.ts'
 import { cachedBrief } from './updates.ts'
+import { ownConfig } from './own-column.ts'
 
 interface HookState {
   event: string
@@ -1750,7 +1751,7 @@ export class Weevils {
       ...(this.theme?.get() ? { theme: this.theme.get() } : {}),
       agents: agentsChoice(),
       ...(this.pageBand ? { pageBand: this.pageBand() } : {}),
-      config: { userName: USER_NAME, exposeDomain: EXPOSE_DOMAIN, publicHost: PUBLIC_URL ? new URL(PUBLIC_URL).host : '', authors: publicAuthors(), siteKey: this.siteKey, autoUpdate: process.env.WEEVILS_AUTO_UPDATE !== '0', ...(cachedBrief() ? { version: cachedBrief() } : {}), ...(this.threadRows ? { threads: true } : {}), ...(nextUrl() ? { nextUrl: nextUrl() } : {}), ...ownLayer() },
+      config: { userName: USER_NAME, exposeDomain: EXPOSE_DOMAIN, publicHost: PUBLIC_URL ? new URL(PUBLIC_URL).host : '', authors: publicAuthors(), siteKey: this.siteKey, autoUpdate: process.env.WEEVILS_AUTO_UPDATE !== '0', ...(cachedBrief() ? { version: cachedBrief() } : {}), ...(this.threadRows ? { threads: true } : {}), ...(nextUrl() ? { nextUrl: nextUrl() } : {}), ...ownLayer(), ...ownConfig() },
     }
     this.snapLang = locale
     // « Pour toi » : sa marque (révision, non vus) se calcule sur le snapshot qu'on vient de poser, sans rappeler snapshot().

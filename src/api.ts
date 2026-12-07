@@ -92,6 +92,8 @@ function createOptimizer(): Promise<{ item: Optimizer }> {
 export const api = {
   /** Settings → Version: this weevils' version, the one before, how new ones come (server/updates.ts). */
   updates: () => call<UpdateInfo>('GET', '/api/updates'),
+  /** What waits for the next version, on weevils' author's install (server/release-notes.ts). */
+  releaseNotes: () => call<import('../shared/release-notes.ts').ReleaseNotes>('GET', '/api/release-notes'),
   setUpdateMode: (mode: UpdateMode) => call<UpdateInfo>('POST', '/api/updates', { mode }),
   /** « Update now » or « Go back »: weevils-update runs in the background, weevils restarts. */
   updateRequest: (what: 'now' | 'previous') => call<UpdateInfo>('POST', `/api/updates/${what}`, {}),

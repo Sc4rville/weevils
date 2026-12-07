@@ -136,6 +136,8 @@ import { startMoves } from './moves-app.ts'
 import { addedThemesIn, liveThemesReader } from './live-themes.ts'
 import { validTz } from './auto-time.ts'
 import { chooseTz, noteDeviceTz, tzState, userTz } from './user-time.ts'
+import { avatarFile, isAuthor, refreshGithubAvatar } from './own-column.ts'
+import { releaseNotes, type ReleaseNotes } from './release-notes.ts'
 
 // Under weevils' launcher on a Mac (server/weevils-launcher.c): never a server left behind if the launcher is killed
 // outright (launchd's SIGKILL), holding the port the next start needs. Not passed on to anything this server starts.
@@ -730,6 +732,14 @@ const reapplyDeps = (): ReapplyDeps => {
     start: (cwd, title, text) => w.create({ projectId: MISC, tool: preferredTool(), text, title, cwd }),
   }
 }
+// The person's GitHub picture for their own column, when they have no photo of their own (server/own-column.ts).
+setTimeout(() => void refreshGithubAvatar().catch(() => undefined), 30_000).unref?.()
+setInterval(() => void refreshGithubAvatar().catch(() => undefined), 86_400_000).unref?.()
+let notesKept: { at: number; notes: ReleaseNotes } | null = null
+const notesNow = () => {
+  if (!notesKept || Date.now() - notesKept.at > 60_000) notesKept = { at: Date.now(), notes: releaseNotes(path.resolve(import.meta.dirname, '..')) }
+  return notesKept.notes
+}
 // The updater watched: a timer or launchd agent that stopped running never leaves this install behind in silence. And
 // changes an update set aside get one try from the person's own agent, once the new version has settled.
 setInterval(() => {
@@ -1282,6 +1292,16 @@ const routes: [string, RegExp, Handler][] = [
     res.writeHead(200, { 'content-type': 'text/css; charset=utf-8', 'cache-control': 'no-cache', etag, 'x-content-type-options': 'nosniff' })
     res.end(css)
   }],
+  // The photo on the person's own column (server/own-column.ts): their own file, else their GitHub picture kept here.
+  ['GET', /^\/api\/me\/avatar$/, (_req, res) => {
+    const a = avatarFile()
+    if (!a) return json(res, 404, { error: 'no_avatar' }) // i18n-ignore: machine code
+    res.writeHead(200, { 'content-type': a.type, 'cache-control': 'private, max-age=604800', 'x-content-type-options': 'nosniff' })
+    fs.createReadStream(a.file).on('error', () => res.destroy()).pipe(res)
+  }],
+  // What waits for the next version, on weevils' author's install only (server/release-notes.ts): the last release
+  // and the changelog's headlines on this checkout since. Kept a minute: git is asked at most that often.
+  ['GET', /^\/api\/release-notes$/, (_req, res) => (isAuthor() ? json(res, 200, notesNow()) : json(res, 404, { error: 'not_author' }))], // i18n-ignore: machine code
   ['GET', /^\/api\/theme$/, (_req, res) => json(res, 200, { theme: w.theme?.get() ?? null })],
   ['POST', /^\/api\/theme$/, async (req, res) => {
     const b = await readBody(req).catch(() => ({}))

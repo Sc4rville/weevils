@@ -32,8 +32,12 @@ describe('the plain-voice rule', () => {
   it('Claude: the documentation protocol as hooks added to the person\'s own, never in the system prompt', () => {
     for (const l of ['fr', 'en'] as const) {
       expect(projectInstructions(l)).not.toContain('docs/project')
-      // Every argument of a launch goes through tmux, which cuts past core.ts TERMINAL_MAX.
-      expect(Buffer.byteLength(projectInstructions(l))).toBeLessThan(6000)
+      // tmux takes a whole launch in one message (16 KB): weevils' instructions go whole (core.ts spawn), the start
+      // message is cut at TERMINAL_MAX, and the session's environment and the Mac guard need the rest.
+      const size = (a: string[]) => a.reduce((n, x) => n + Buffer.byteLength(x) + 1, 0)
+      const TERMINAL_MAX = Number(/export const TERMINAL_MAX = (\d+)/.exec(src('core.ts'))![1])
+      expect(size(projectClaude(l)) + TERMINAL_MAX).toBeLessThan(14_000)
+      expect(size(projectCodexFlags(l)) + TERMINAL_MAX).toBeLessThan(14_000)
       const s = JSON.parse(projectSettings(l, '/usr/bin/node'))
       expect(Object.keys(s.hooks)).toEqual(['SessionStart', 'Stop'])
       for (const e of ['SessionStart', 'Stop']) expect(s.hooks[e][0].hooks[0]).toEqual({ type: 'command', command: `'/usr/bin/node' '${DOCS_HOOK}' --lang ${l}`, timeout: 10 })

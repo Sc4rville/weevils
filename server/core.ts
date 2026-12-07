@@ -2735,8 +2735,10 @@ export class Weevils {
     const extra = acc?.spawnEnv() ?? {}
     const mode = structuredFirst !== undefined && tool === 'claude' ? 'structured' as const : undefined
     const asks = launchAsks(command)
-    // Le message de départ (dernier argument) passe lui aussi par tmux ; en mode structuré, par un fichier.
-    command = mode ? pumpCommand(name, command, structuredFirst) : command.map((a) => fitTerminal(a))
+    // Le message de départ (dernier argument) passe lui aussi par tmux ; en mode structuré, par un fichier. Les consignes
+    // de weevils à l'agent (--append-system-prompt, developer_instructions de Codex) passent entières : coupées, l'agent
+    // n'en lirait que le début. agent-launch.test.ts garde la commande, message de départ compris, sous ce que tmux prend.
+    command = mode ? pumpCommand(name, command, structuredFirst) : command.map((a, i, all) => all[i - 1] === '--append-system-prompt' || a.startsWith('developer_instructions=') ? a : fitTerminal(a))
     try {
       await (acc ? spawnWv(name, cwd, tool, title.slice(0, 60), command, sessionId, mode, extra) : mode ? spawnWv(name, cwd, tool, title.slice(0, 60), command, sessionId, mode) : spawnWv(name, cwd, tool, title.slice(0, 60), command, sessionId))
       acc?.noteOwner(sessionId)

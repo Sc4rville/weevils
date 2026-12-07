@@ -5,6 +5,7 @@ import fs from 'node:fs'
 import crypto from 'node:crypto'
 import { acknowledgementOnly, humanFeedText } from '../shared/feed-text.ts'
 import { notificationText } from '../shared/notification-policy.ts'
+import { maskSecrets } from '../shared/secrets.ts'
 import path from 'node:path'
 import { CONFIG_DIR, DATA_DIR, PUBLIC_URL } from './config.ts'
 import { tr } from './i18n.ts'
@@ -111,8 +112,11 @@ export class Push {
     if (!p.category || acknowledgementOnly(p.body)) return
     if (!sleepAllowsPush(this.asleep(), p.category)) return console.log(`[push] sommeil · « ${p.title} » gardée pour le réveil`)
     if ((p.category === 'result' || p.category === 'milestone') && !notificationText(p.body)) return
-    p.title = humanFeedText(p.title)
-    p.body = humanFeedText(p.body)
+    // A lock screen shows what an agent printed: its secrets masked like in the threads (shared/secrets.ts), on the
+    // whole text first (a token cut short would no longer look like one), and again on what is left. The link the
+    // notification opens (p.url, with its access code by design) is left as it is.
+    p.title = maskSecrets(humanFeedText(maskSecrets(p.title)))
+    p.body = maskSecrets(humanFeedText(maskSecrets(p.body)))
     if (!p.title || !p.body) return
     if (!this.wp) return console.log(`[push] module web-push absent · « ${p.title} » non envoyée`)
     if (!this.subs.length) return console.log(`[push] aucun appareil abonné · « ${p.title} » non envoyée`)

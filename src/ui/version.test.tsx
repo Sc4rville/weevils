@@ -113,3 +113,30 @@ describe('Settings → Version', () => {
     expect(text()).toContain('No version before yet')
   })
 })
+
+describe('Settings → Version: stuck, said calmly, fixed in one tap', () => {
+  it('agents always busy: since when, why, and « Update now »', async () => {
+    db.info = { ...base, stuck: { why: 'busy', since: Date.UTC(2026, 11, 3) } }
+    render()
+    await flush()
+    expect(text()).toMatch(/No new version since (3 December|December 3)/)
+    expect(text()).toContain('waited over two days for a moment when no agent works')
+    await click(button('Update now'))
+    expect(db.calls).toEqual(['now'])
+  })
+  it('its update check stopped running: « Try again now » runs it', async () => {
+    db.info = { ...base, stuck: { why: 'no-check', since: Date.UTC(2026, 11, 1) } }
+    render()
+    await flush()
+    expect(text()).toContain('no longer runs by itself')
+    await click(button('Try again now'))
+    expect(db.calls).toEqual(['now'])
+  })
+  it('their own changes in the way: weevboss sets them aside, nothing lost', async () => {
+    db.info = { ...base, stuck: { why: 'own-changes', since: Date.UTC(2026, 11, 1) } }
+    render()
+    await flush()
+    await click(button('Ask weevboss'))
+    expect(db.calls[0]).toMatch(/^send __main weevils isn’t updating here \(reason: own-changes\)/)
+  })
+})

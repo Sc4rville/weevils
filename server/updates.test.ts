@@ -2,10 +2,12 @@
 import fs from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { DATA_DIR } from './config.ts'
-import { channelFrom, modeFrom, request, updateInfo, versionBrief } from './updates.ts'
+import os from 'node:os'
+import path from 'node:path'
+import { channelFrom, installReport, modeFrom, request, stuckNotice, stuckOf, updateInfo, versionBrief, watchUpdater } from './updates.ts'
 
 const A = 'a'.repeat(40), B = 'b'.repeat(40), C = 'c'.repeat(40)
-const info = (state: Record<string, string>, env: NodeJS.ProcessEnv = {}) => updateInfo({ state: () => state, env, dir: '/nonexistent', now: () => 0 })
+const info = (state: Record<string, string>, env: NodeJS.ProcessEnv = {}, now = 0) => updateInfo({ state: () => state, env, dir: '/nonexistent', now: () => now, installed: false, upSince: 0 })
 
 describe('updates: what the app shows', () => {
   it('the mode: WEEVILS_UPDATE_MODE, else the older on/off setting, else auto', () => {
@@ -50,5 +52,62 @@ describe('updates: what the app shows', () => {
     expect(fs.readFileSync(`${DATA_DIR}/update.request`, 'utf8')).toBe('now\n')
     expect(updateInfo({ state: () => ({ current_sha: B }), env: {}, dir: '/nonexistent' }).request).toBe('now')
     fs.rmSync(`${DATA_DIR}/update.request`)
+  })
+})
+
+// ---------------------------------------------------------------- never stuck in silence (2026-12-07)
+const H = 3_600_000, D = 24 * H
+const sec = (ms: number) => String(Math.floor(ms / 1000))
+describe('updates: an install that stops getting new versions says so', () => {
+  const T = 100 * D
+  const on = { installed: true, upSince: 0 }
+  it('a stop counts once it lasted: a day for most, three for versions that do not start, two for agents always busy', () => {
+    expect(stuckOf({ checked_at: sec(T), problem: 'unreachable', problem_since: sec(T - 23 * H) }, 'auto', T, on)).toBeUndefined()
+    expect(stuckOf({ checked_at: sec(T), problem: 'unreachable', problem_since: sec(T - 25 * H) }, 'auto', T, on)).toEqual({ why: 'unreachable', since: T - 25 * H })
+    expect(stuckOf({ checked_at: sec(T), problem: 'failed', problem_since: sec(T - 2 * D) }, 'auto', T, on)).toBeUndefined()
+    expect(stuckOf({ checked_at: sec(T), problem: 'failed', problem_since: sec(T - 4 * D) }, 'auto', T, on)?.why).toBe('failed')
+    expect(stuckOf({ checked_at: sec(T), busy_since: sec(T - 47 * H) }, 'auto', T, on)).toBeUndefined()
+    expect(stuckOf({ checked_at: sec(T), busy_since: sec(T - 49 * H) }, 'auto', T, on)?.why).toBe('busy')
+  })
+  it('no update check for six hours on a real install: its timer stopped; a dev checkout is never judged', () => {
+    expect(stuckOf({ checked_at: sec(T - 7 * H) }, 'auto', T, on)).toEqual({ why: 'no-check', since: T - 7 * H })
+    expect(stuckOf({}, 'auto', T, { installed: true, upSince: T - 7 * H })).toEqual({ why: 'no-check', since: T - 7 * H })
+    expect(stuckOf({}, 'auto', T, { installed: false, upSince: 0 })).toBeUndefined()
+  })
+  it('updates turned off, or a copy being worked on: a choice, never « stuck »', () => {
+    expect(stuckOf({ problem: 'unreachable', problem_since: '1' }, 'off', T, on)).toBeUndefined()
+    expect(stuckOf({ blocked: 'worktree', checked_at: '1' }, 'auto', T, on)).toBeUndefined()
+  })
+  it('the report for the relay: the version and how updates go, nothing of the person\'s; WEEVILS_LINK_REPORT=0 keeps it here', () => {
+    const fine = info({ current_sha: B, current_version: 'v0.4.0', checked_at: sec(T), updated_at: sec(T - D) }, {}, T)
+    expect(installReport(fine, {})).toEqual({ version: 'v0.4.0', channel: 'stable', mode: 'auto', state: 'ok', updatedAt: T - D, checkedAt: T })
+    const stuck = { ...fine, stuck: { why: 'busy' as const, since: T - 3 * D } }
+    expect(installReport(stuck, {})).toMatchObject({ state: 'stuck', why: 'busy', since: T - 3 * D })
+    expect(installReport(info({ current_sha: B, blocked: 'branch' }), {})).toMatchObject({ version: B, state: 'blocked', why: 'branch' })
+    expect(installReport(info({ current_sha: B }, { WEEVILS_UPDATE_MODE: 'off' }), {})).toMatchObject({ state: 'off', mode: 'off' })
+    expect(installReport(fine, { WEEVILS_LINK_REPORT: '0' })).toBeNull()
+  })
+  it('weevilsd starts the update check itself when its timer has not run for two hours, at most once an hour', () => {
+    const kicks: string[] = []
+    const kick = { service: () => (kicks.push('service'), false), detached: () => void kicks.push('detached') }
+    const memo = { lastKick: 0 }
+    const w = (now: number, checked: number, installed = true, env: NodeJS.ProcessEnv = {}) => watchUpdater({ now, kick, installed, env, memo, upSince: 0, state: () => ({ checked_at: sec(checked) }) })
+    expect(w(T, T - H)).toBe(false)
+    expect(w(T, T - 3 * H)).toBe(true)
+    expect(kicks).toEqual(['service', 'detached'])
+    expect(w(T + 30 * 60_000, T - 3 * H)).toBe(false)
+    expect(w(T + 2 * H, T - 3 * H)).toBe(true)
+    expect(w(T + 9 * H, T - 3 * H, false)).toBe(false)
+    expect(w(T + 9 * H, T - 3 * H, true, { WEEVILS_UPDATE_MODE: 'off' })).toBe(false)
+  })
+  it('one calm line in « for you » per stuck episode, opening Settings → Version', () => {
+    const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'wv-stuck-')), 'update-stuck.json')
+    const stuck = { ...info({ current_sha: B }), stuck: { why: 'busy' as const, since: T - 3 * D } }
+    const card = stuckNotice({ info: stuck, file })
+    expect(card).toMatchObject({ kind: 'boss', who: 'weevils', tone: 'neutral', open: { page: 'version' } })
+    expect(card!.text).toMatch(/agents/)
+    expect(stuckNotice({ info: stuck, file })).toBeNull()
+    expect(stuckNotice({ info: { ...stuck, stuck: { why: 'no-check', since: T } }, file })).not.toBeNull()
+    expect(stuckNotice({ info: info({ current_sha: B }), file })).toBeNull()
   })
 })

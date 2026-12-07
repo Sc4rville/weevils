@@ -76,6 +76,14 @@ export function VersionPage() {
     if (!info?.kept) return
     try { await api.send('__main', t.keptBrief(info.kept.title, info.kept.branch)); setAsked(true) } catch { setErr(true) }
   }
+  // Stuck: most causes are fixed by trying now (it skips the wait for a quiet moment and runs the check itself, even
+  // when its timer stopped); the two that need a hand go to weevboss.
+  const stuck = info?.stuck
+  const stuckByHand = stuck?.why === 'own-changes' || stuck?.why === 'nodir'
+  const askStuck = async () => {
+    if (!stuck) return
+    try { await api.send('__main', t.stuckBrief(stuck.why)); setAsked(true) } catch { setErr(true) }
+  }
 
   const recent = (at?: number) => !!at && Date.now() - at < 7 * 86_400_000
   return (
@@ -96,6 +104,25 @@ export function VersionPage() {
                   {!info.request && info.last?.outcome === 'went-back' && recent(info.last.at) && <p className="ak-card-text">{t.wentBack}</p>}
                   {(info.blocked === 'worktree' || info.blocked === 'branch') && <p className="ak-card-text">{t.blockedWork}</p>}
                   {info.blocked === 'nokey' && <p className="ak-card-text">{t.blockedKey}</p>}
+                </div>
+              )}
+              {stuck && !info.request && (
+                <div className="ak-card" role="status">
+                  <div className="ak-card-title">{t.stuckTitle(new Date(stuck.since).toLocaleDateString(intlLocale(), { day: 'numeric', month: 'long' }))}</div>
+                  <p className="ak-card-text">{t.stuckWhy(stuck.why)}</p>
+                  <div className="ak-actions">
+                    {stuckByHand ? (
+                      <button type="button" className="ak-btn" disabled={asked} onClick={() => void askStuck()}>
+                        <Icon name={asked ? 'check' : 'bubble'} />
+                        <span>{t.keptAsk}</span>
+                      </button>
+                    ) : (
+                      <button type="button" className="ak-btn" disabled={busy} onClick={() => void act('now')}>
+                        <Icon name="check" />
+                        <span>{stuck.why === 'busy' ? t.updateNow : t.tryAgain}</span>
+                      </button>
+                    )}
+                  </div>
                 </div>
               )}
               {info.ready && !info.request && (

@@ -12,7 +12,7 @@ import http from 'node:http'
 import http2 from 'node:http2'
 import https from 'node:https'
 import net from 'node:net'
-import { DEFAULT_RELAY, endToEnd, handleFrom, handleProblem, LINK_PROTOCOL, safeHeader, unpackHead, UPGRADE_HEAD, UPGRADE_PATH } from './link-proto.ts'
+import { DEFAULT_RELAY, endToEnd, handleFrom, handleProblem, LINK_PROTOCOL, REPORT_HEAD, REPORT_PATH, safeHeader, unpackHead, UPGRADE_HEAD, UPGRADE_PATH, type InstallReport } from './link-proto.ts'
 
 export type LinkState = 'connecting' | 'online' | 'offline' | 'revoked'
 export interface LinkStatus {
@@ -39,6 +39,8 @@ export interface LinkOptions {
   /** How often weevils checks the connection still answers (a network change leaves a dead one that looks open). */
   pingMs?: number
   log?: (line: string) => void
+  /** This weevils' version report, when the relay asks (link-proto InstallReport); null keeps it to itself. */
+  report?: () => InstallReport | null
 }
 
 /** The address a handle gets on a relay: relay.<domain> → https://<handle>.<domain>. */
@@ -188,10 +190,31 @@ export class StableLink {
     return h
   }
 
+  /** The relay's question about this weevils' version: answered here, from the report, never replayed to weevilsd. */
+  private answerReport(stream: http2.ServerHttp2Stream) {
+    let r: InstallReport | null = null
+    try {
+      r = this.o.report?.() ?? null
+    } catch {
+      r = null
+    }
+    try {
+      // 204: it keeps its version to itself (the relay then keeps nothing of it either).
+      if (!r) stream.respond({ ':status': 204, 'cache-control': 'no-store' }, { endStream: true })
+      else {
+        stream.respond({ ':status': 200, 'content-type': 'application/json', 'cache-control': 'no-store' })
+        stream.end(JSON.stringify(r))
+      }
+    } catch {
+      /* the relay went away */
+    }
+  }
+
   private serve(stream: http2.ServerHttp2Stream, headers: http2.IncomingHttpHeaders) {
     stream.on('error', () => undefined)
     const authority = this.st.url.replace(/^https?:\/\//, '')
     if (headers[':path'] === UPGRADE_PATH && typeof headers[UPGRADE_HEAD] === 'string') return this.upgrade(stream, String(headers[UPGRADE_HEAD]), authority)
+    if (headers[':path'] === REPORT_PATH && headers[REPORT_HEAD] === '1') return this.answerReport(stream)
     const up = http.request({
       host: this.o.host ?? '127.0.0.1',
       port: this.o.port,

@@ -82,7 +82,7 @@ import type { ForYouItem } from '../shared/foryou.ts'
 import { outcomeWriter } from './talk-outcomes.ts'
 import TK from './i18n/talks.ts'
 import { Setup, installPlan, personalHere, shellEnv, which, writeConfig } from './setup.ts'
-import { health as updateHealth, request as requestUpdate, setMode as setUpdateMode, updateInfo } from './updates.ts'
+import { health as updateHealth, installReport, request as requestUpdate, setMode as setUpdateMode, stuckNotice, updateInfo, watchUpdater } from './updates.ts'
 import { whatsNew } from './whats-new.ts'
 import { followAsk } from './ask-follow.ts'
 import { agentsChoice, isAgentMode } from './agent-modes.ts'
@@ -597,6 +597,15 @@ if (foryou) {
       console.error('[whats-new]', (e as Error).message)
     }
   }, 5 * 60_000).unref?.()
+  // An install that stopped getting new versions says so once, calmly, with the fix one tap away (docs/updates.md).
+  setInterval(() => {
+    try {
+      const card = stuckNotice()
+      if (card && foryou.add(card)) w.bump()
+    } catch (e) {
+      console.error('[updates]', (e as Error).message)
+    }
+  }, 15 * 60_000).unref?.()
 }
 // ---------------------------------------------------------------- relais Codex pendant la limite de Claude (chaque machine, pour ses sessions)
 
@@ -704,8 +713,18 @@ const address = new StableAddress({
   retireTunnel,
   log: (l) => console.log(`[address] ${l}`),
   changed: () => w.bump(),
+  // The version report its relay's operator sees (server/relay-installs.ts); WEEVILS_LINK_REPORT=0 keeps it here.
+  report: () => installReport(),
 })
 void address.start().catch((e) => console.error('[address]', (e as Error).message))
+// The updater watched: a timer or launchd agent that stopped running never leaves this install behind in silence.
+setInterval(() => {
+  try {
+    watchUpdater()
+  } catch (e) {
+    console.error('[updates]', (e as Error).message)
+  }
+}, 10 * 60_000).unref?.()
 
 const logins = loginLimiter()
 /** `weevils capture`: a few minutes of sign-in for a headless browser on this machine (server/capture-tokens.ts). */

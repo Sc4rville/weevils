@@ -28,7 +28,15 @@ export interface UpdateInfo {
   /** A tap still on its way (the updater runs in the background). */
   request?: 'now' | 'previous'
   checkedAt?: number
+  /** When this install last took a version in (ms). */
+  updatedAt?: number
+  /** Not getting new versions for longer than it should: why, and since when (ms). One calm line, one tap to fix. */
+  stuck?: { why: StuckWhy; since: number }
 }
+
+/** Why this install is not getting new versions (server/weevils-update records it, server/updates.ts judges how long). */
+export type StuckWhy = 'unreachable' | 'signature' | 'manifest' | 'missing' | 'sideways' | 'download' | 'own-changes' | 'nodir' | 'failed' | 'busy' | 'no-check'
+export const STUCK_WHYS: readonly StuckWhy[] = ['unreachable', 'signature', 'manifest', 'missing', 'sideways', 'download', 'own-changes', 'nodir', 'failed', 'busy', 'no-check']
 
 /** The settings band's line: the version, and whether one waits for « Update now ». */
 export interface VersionBrief {

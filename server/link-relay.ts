@@ -22,9 +22,10 @@ import http2 from 'node:http2'
 import os from 'node:os'
 import path from 'node:path'
 import type { Duplex } from 'node:stream'
-import { endToEnd, handleProblem, LINK_PROTOCOL, packHead, UPGRADE_HEAD, UPGRADE_PATH } from './link-proto.ts'
+import { endToEnd, handleProblem, LINK_PROTOCOL, packHead, readReport, REPORT_HEAD, REPORT_PATH, UPGRADE_HEAD, UPGRADE_PATH, type InstallReport } from './link-proto.ts'
+import { hidden, installRows, installsHtml, type InstallRecord } from './relay-installs.ts'
 
-export interface HandleRecord {
+export interface HandleRecord extends InstallRecord {
   hash: string
   created: number
   /** Last time its weevils connected (0: never yet). */
@@ -102,9 +103,32 @@ export class HandleStore {
   seen(h: string, now = Date.now()) {
     const r = this.get(h)
     if (!r) return
-    // Written at most once an hour per handle: a reconnecting laptop does not rewrite the file each time.
-    if (now - r.seen < 3600_000) return
+    // Written at most once an hour per handle: a reconnecting laptop does not rewrite the file each time; a handle back
+    // after a gap is written at once (it is no longer « offline since »).
+    if (now - r.seen < 3600_000 && r.left === undefined) return
     r.seen = now
+    delete r.left
+    this.save()
+  }
+  /** Its connection ended (the page says « offline since »). */
+  left(h: string, now = Date.now()) {
+    const r = this.get(h)
+    if (!r) return
+    r.left = now
+    this.save()
+  }
+  /** What its weevils said about its version when asked; null: no report (an older weevils); 'private': it keeps it
+   *  to itself (WEEVILS_LINK_REPORT=0), and nothing of an earlier report is kept. */
+  report(h: string, rep: InstallReport | null | 'private', now = Date.now()) {
+    const r = this.get(h)
+    if (!r) return
+    delete r.noReport
+    delete r.private
+    if (rep === 'private') {
+      delete r.report
+      r.private = now
+    } else if (rep) r.report = { ...rep, at: now }
+    else r.noReport = now
     this.save()
   }
   remove(h: string): boolean {
@@ -138,6 +162,12 @@ export interface RelayOptions {
   maxHandles?: number
   /** How often the relay pings each connection (a laptop that went to sleep is seen gone after twice that). */
   pingMs?: number
+  /** How often it asks a connected weevils for its version report (and once just after it connects). */
+  reportMs?: number
+  /** A folder where it keeps the operator's page of installs (index.html, installs.json) up to date. */
+  page?: string
+  /** Names left off that page (`mac*,runner-*`: test benches). */
+  hide?: string[]
   log?: (line: string) => void
 }
 
@@ -154,6 +184,60 @@ export function startLinkRelay(o: RelayOptions) {
   const sessions = new Map<string, http2.ClientHttp2Session>()
   const claims = new Map<string, number[]>()
   const pingMs = o.pingMs ?? 20_000
+  const reportMs = o.reportMs ?? 6 * 3600_000
+
+  /** The operator's page of installs, written a moment after anything changed, and every 10 minutes (the ages). */
+  let pageTimer: NodeJS.Timeout | null = null
+  const writePage = () => {
+    if (!o.page) return
+    try {
+      const now = Date.now()
+      const rows = installRows(store.list().filter(([h]) => !hidden(h, o.hide ?? [])), new Set(sessions.keys()), now)
+      fs.mkdirSync(o.page, { recursive: true, mode: 0o700 })
+      for (const [name, body] of [['index.html', installsHtml(rows, now)], ['installs.json', JSON.stringify({ at: now, installs: rows }, null, 1) + '\n']]) {
+        const f = path.join(o.page, name)
+        fs.writeFileSync(`${f}.tmp`, body, { mode: 0o600 })
+        fs.renameSync(`${f}.tmp`, f)
+      }
+    } catch (e) {
+      log(`installs page: ${(e as Error).message}`)
+    }
+  }
+  const pageSoon = () => {
+    if (!o.page || pageTimer) return
+    pageTimer = setTimeout(() => ((pageTimer = null), writePage()), 2000)
+    pageTimer.unref()
+  }
+
+  /** Asks a connected weevils for its version report (server/link-proto.ts): answered by its link, never by a visitor. */
+  const askReport = (h: string, s: http2.ClientHttp2Session) => {
+    if (s.closed || s.destroyed || sessions.get(h) !== s) return
+    let st: http2.ClientHttp2Stream
+    try {
+      st = s.request({ ':method': 'GET', ':path': REPORT_PATH, ':authority': `${h}.${domain}`, ':scheme': 'https', [REPORT_HEAD]: '1' }, { endStream: true })
+    } catch {
+      return
+    }
+    let raw = ''
+    let status = 0
+    let done = false
+    const finish = (rep: InstallReport | null | 'private' | undefined) => {
+      if (done) return
+      done = true
+      // undefined: no answer at all (gone mid-question): nothing learnt.
+      if (rep !== undefined && store.get(h)) store.report(h, rep), pageSoon()
+    }
+    st.setTimeout(15_000, () => st.close(http2.constants.NGHTTP2_CANCEL))
+    st.on('response', (hd) => (status = Number(hd[':status']) || 0))
+    st.setEncoding('utf8')
+    st.on('data', (c: string) => {
+      raw += c
+      if (raw.length > 4096) st.close(http2.constants.NGHTTP2_CANCEL)
+    })
+    st.on('end', () => finish(status === 200 ? readReport(raw) : status === 204 ? 'private' : status ? null : undefined))
+    st.on('close', () => finish(undefined))
+    st.on('error', () => undefined)
+  }
 
   const hostOf = (req: http.IncomingMessage) => String(req.headers.host ?? '').toLowerCase().replace(/:\d+$/, '')
   const handleOf = (host: string) => (host.endsWith(`.${domain}`) ? host.slice(0, -domain.length - 1) : '')
@@ -194,7 +278,9 @@ export function startLinkRelay(o: RelayOptions) {
 
   /** Every few seconds: the admin command's changes (a revoked handle loses its connection at once), and the sweep. */
   let lastSweep = 0
+  let lastPage = 0
   const tick = setInterval(() => {
+    if (o.page && Date.now() - lastPage > 600_000) (lastPage = Date.now()), writePage()
     if (store.reload()) for (const h of [...sessions.keys()]) if (!store.get(h)) drop(h, 'revoked')
     if (Date.now() - lastSweep > 3600_000) {
       lastSweep = Date.now()
@@ -252,6 +338,12 @@ export function startLinkRelay(o: RelayOptions) {
     if (old) old.destroy()
     store.seen(h)
     log(`${h} connected`)
+    pageSoon()
+    // Its version report: shortly after it connects, then every few hours while it stays.
+    const first = setTimeout(() => askReport(h, s), 3000)
+    const again = setInterval(() => askReport(h, s), reportMs)
+    first.unref()
+    again.unref()
     // A ping a while: a computer gone to sleep or off the network leaves a connection that looks open; no answer, closed.
     let waiting = false
     const ping = setInterval(() => {
@@ -268,9 +360,13 @@ export function startLinkRelay(o: RelayOptions) {
     }, pingMs)
     const gone = () => {
       clearInterval(ping)
+      clearTimeout(first)
+      clearInterval(again)
       if (sessions.get(h) === s) {
         sessions.delete(h)
+        store.left(h)
         log(`${h} left`)
+        pageSoon()
       }
     }
     s.on('close', gone)
@@ -287,11 +383,16 @@ export function startLinkRelay(o: RelayOptions) {
   /** The page a visitor sees while the computer is away, in French or English as their browser prefers. */
   function offline(res: http.ServerResponse, h: string, req?: http.IncomingMessage) {
     const fr = /^fr\b/i.test(String(req?.headers['accept-language'] ?? ''))
+    // Away for more than a day: since when, and what brings it back (a week asleep looks like a broken app otherwise).
+    const r = store.get(h)
+    const since = r ? r.left ?? r.seen : 0
+    const long = since > 0 && Date.now() - since > 86400_000
+    const date = long ? new Date(since).toLocaleDateString(fr ? 'fr-FR' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long' }) : ''
     res.writeHead(502, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'retry-after': '10' })
     res.end(
       fr
-        ? page('weevils n’est pas connecté', `L’ordinateur de <b>${h}</b> est éteint, en veille ou hors ligne. Cette adresse revient d’elle-même dès qu’il est rallumé : rien à changer dans ton app ni dans tes apps de chat.`) // i18n-ignore: the relay has no translation tables, both languages are here
-        : page('weevils is not connected right now', `<b>${h}</b>’s computer is off, asleep or offline. This address comes back by itself as soon as it is on again: no need to change anything in your app or your chat apps.`), // i18n-ignore: the relay has no translation tables, both languages are here
+        ? page('weevils n’est pas connecté', `L’ordinateur de <b>${h}</b> est éteint, en veille ou hors ligne${long ? ` depuis ${date}` : ''}. Cette adresse revient d’elle-même dès qu’il est rallumé : rien à changer dans ton app ni dans tes apps de chat.${long ? ' S’il est allumé et que rien ne revient, c’est weevils qui ne démarre plus dessus : relance sur cet ordinateur la ligne d’installation de la page de weevils, elle le répare sans rien perdre.' : ''}`) // i18n-ignore: the relay has no translation tables, both languages are here
+        : page('weevils is not connected right now', `<b>${h}</b>’s computer is off, asleep or offline${long ? ` since ${date}` : ''}. This address comes back by itself as soon as it is on again: no need to change anything in your app or your chat apps.${long ? ' If the computer is on and nothing comes back, weevils no longer starts there: run the install line from weevils’ page again on that computer, it repairs it without losing anything.' : ''}`), // i18n-ignore: the relay has no translation tables, both languages are here
     )
   }
 
@@ -404,6 +505,9 @@ export function startLinkRelay(o: RelayOptions) {
   const ready = new Promise<number>((resolve) => {
     server.listen(o.port ?? 4183, o.host ?? '127.0.0.1', () => resolve((server.address() as { port: number }).port))
   })
+  // Nothing is connected yet at start: every handle that was is « offline since » now, until it connects again.
+  for (const [h, r] of store.list()) if (r.seen && r.left === undefined) store.left(h)
+  writePage()
   return {
     server,
     store,
@@ -412,6 +516,7 @@ export function startLinkRelay(o: RelayOptions) {
     close: () =>
       new Promise<void>((resolve) => {
         clearInterval(tick)
+        if (pageTimer) clearTimeout(pageTimer)
         for (const s of sessions.values()) s.destroy()
         sessions.clear()
         server.closeAllConnections()
@@ -428,9 +533,11 @@ function main(argv: string[]) {
     return i >= 0 && argv[i + 1] ? argv[i + 1] : dflt
   }
   const dataFile = arg('--data', process.env.WEEVILS_RELAY_DATA || path.join(os.homedir(), '.local/share/weevils-relay/handles.json'))
+  const hides = () => arg('--hide', process.env.WEEVILS_RELAY_HIDE || '').split(',').map((x) => x.trim()).filter(Boolean)
   const [cmd, h] = argv
   if (cmd === 'serve') {
-    const r = startLinkRelay({ domain: arg('--domain', process.env.WEEVILS_RELAY_DOMAIN || 'tryweevils.scarville.tech'), dataFile, port: Number(arg('--port', process.env.WEEVILS_RELAY_PORT || '4183')) })
+    const page = arg('--page', process.env.WEEVILS_RELAY_PAGE || '')
+    const r = startLinkRelay({ domain: arg('--domain', process.env.WEEVILS_RELAY_DOMAIN || 'tryweevils.scarville.tech'), dataFile, port: Number(arg('--port', process.env.WEEVILS_RELAY_PORT || '4183')), ...(page ? { page } : {}), hide: hides() })
     void r.ready.then((port) => console.log(`[relay] listening on 127.0.0.1:${port}, ${r.store.count()} handles`))
     const stop = () => void r.close().then(() => process.exit(0))
     process.on('SIGTERM', stop)
@@ -442,11 +549,23 @@ function main(argv: string[]) {
     for (const [name, r] of store.list().sort()) console.log(`${name}\tclaimed ${new Date(r.created).toISOString().slice(0, 10)}\tseen ${r.seen ? new Date(r.seen).toISOString().slice(0, 16) : 'never'}`)
     return
   }
+  if (cmd === 'installs') {
+    // From the file alone (a running relay keeps --page up to date with who is online right now).
+    const rows = installRows(store.list().filter(([n]) => !hidden(n, hides())), new Set(), Date.now())
+    const out = arg('--html', '')
+    if (out) {
+      fs.mkdirSync(out, { recursive: true, mode: 0o700 })
+      fs.writeFileSync(path.join(out, 'index.html'), installsHtml(rows, Date.now()), { mode: 0o600 })
+      console.log(`${rows.length} installs written to ${path.join(out, 'index.html')}`)
+    } else if (argv.includes('--json')) console.log(JSON.stringify(rows, null, 1))
+    else for (const x of rows) console.log(`${x.name}\t${x.version ?? '-'}\t${x.status}${x.attention ? `\t${x.attention}` : ''}`)
+    return
+  }
   if (cmd === 'revoke' && h) {
     console.log(store.remove(h.toLowerCase()) ? `${h} revoked` : `${h}: no such handle`)
     return
   }
-  console.log('usage: node server/link-relay.ts serve [--port 4183] [--domain <domain>] [--data <file>] | list | revoke <handle>')
+  console.log('usage: node server/link-relay.ts serve [--port 4183] [--domain <domain>] [--data <file>] [--page <folder>] [--hide <name*,…>] | list | installs [--json | --html <folder>] [--hide <name*,…>] | revoke <handle>')
   process.exitCode = 2
 }
 

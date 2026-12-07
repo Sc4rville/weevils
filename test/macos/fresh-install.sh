@@ -111,10 +111,14 @@ files=$work/files.ndjson
 sudo -n log stream --style ndjson --level debug --predicate 'subsystem == "com.apple.TCC"' >"$work/tcc.ndjson" 2>/dev/null &
 tcc_pid=$!
 sleep 4
-# A canary read proves the watch sees what it should; its own line is left out of the verdict.
-cat "$HOME/Pictures/Photos Library.photoslibrary/originals/a.heic" >/dev/null
+# A canary read proves the watch sees what it should (eslogger takes a moment to subscribe); its own lines are left
+# out of the verdict.
 canary=0
-for _ in 1 2 3 4 5 6 7 8 9 10; do grep -q 'a\.heic' "$files" 2>/dev/null && { canary=1; break; }; sleep 1; done
+for _ in $(seq 1 40); do
+  cat "$HOME/Pictures/Photos Library.photoslibrary/originals/a.heic" >/dev/null
+  sleep 1
+  grep -q 'a\.heic' "$files" 2>/dev/null && { canary=1; break; }
+done
 check "the file watch sees a read in Pictures (eslogger)" [ "$canary" = 1 ]
 [ "$canary" = 1 ] || sed 's/^/       /' "$out/eslogger.err" | tail -5
 check "the permission watch runs (log stream)" kill -0 "$tcc_pid"
@@ -157,7 +161,10 @@ note "weevils-service mode: $("$svc" mode 2>&1)"
 srv=$(pgrep -f 'server/index.ts' | head -1)
 srv_cmd=$(ps -o command= -p "${srv:-0}" 2>/dev/null)
 note "server: ${srv_cmd:-not found}"
-check "weevils runs on its own Node.js, not one from the PATH" sh -c "printf '%s' '$srv_cmd' | grep -q '/.local/share/weevils/node/'"
+srv_node=$(printf '%s' "$srv_cmd" | tr ' ' '\n' | grep -m1 '/node$')
+srv_real=$(/usr/bin/python3 -c 'import os,sys;print(os.path.realpath(sys.argv[1]))' "${srv_node:-/nonexistent}" 2>/dev/null)
+note "its node: $srv_node → $srv_real"
+check "weevils runs on its own Node.js (the one it brought), not the runner's" sh -c "case '$srv_real' in '$HOME/.local/share/weevils/node/'*) exit 0 ;; *) exit 1 ;; esac"
 
 say "the onboarding's first screen"
 link=$(cat "$(sum link_file)" 2>/dev/null || true)
@@ -168,7 +175,9 @@ shot() { # shot <args…>: headless Chrome, a phone's screen, killed after 60 s 
   local p=$! n=0
   while kill -0 "$p" 2>/dev/null && [ "$n" -lt 120 ]; do sleep 0.5; n=$((n + 1)); done
   kill "$p" 2>/dev/null || true
+  cat "$work/chrome.err" >>"$out/chrome.err" 2>/dev/null
 }
+note "Chrome: $([ -x "$chrome" ] && "$chrome" --version 2>/dev/null || echo missing); login link: $([ -n "$link" ] && echo found || echo missing)"
 if [ -x "$chrome" ] && [ -n "$link" ]; then
   # The login link, the way the phone opens it (a headless browser is never signed in without it, on purpose).
   shot --screenshot="$out/onboarding.png" "$link"
@@ -199,7 +208,7 @@ check "weevilsd still running" grep -q 'weevilsd: running' "$work/status2.txt"
 mask <"$work/svc-logs.txt" >"$out/service-logs.txt"
 mask <"$data/weevilsd.log" >"$out/weevilsd.log" 2>/dev/null || true
 note "weevils-service logs: $(wc -l <"$out/service-logs.txt" | tr -d ' ') lines"
-grep -nEi 'error|exception|EACCES|EPERM|operation not permitted|uncaught|unhandled|TypeError|ReferenceError|fatal' "$out/weevilsd.log" | head -30 >"$work/log-errors.txt" || true
+grep -nEi 'error|exception|failed|EACCES|EPERM|operation not permitted|uncaught|unhandled|TypeError|ReferenceError|fatal' "$out/weevilsd.log" | head -30 >"$work/log-errors.txt" || true
 sed 's/^/  | /' "$work/log-errors.txt"
 check "weevils-service logs are clean (no error, exception or refused access)" sh -c "[ -s '$out/service-logs.txt' ] && [ ! -s '$work/log-errors.txt' ]"
 

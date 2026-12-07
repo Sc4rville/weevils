@@ -1851,6 +1851,8 @@ export class Weevils {
   /** Renomme les sessions dont le fil a avancé : titre = sujet actuel, now = ce qu'elle fait. Lots de 8, une passe à la fois. */
   async retitle() {
     if (this.titling) return
+    // No AI connected yet (a new install before its onboarding, D-12): nothing to ask, so nothing logged as a failure.
+    if (!allowedEngines().length) return
     const now = Date.now()
     if (!this.titleRetry.ready(now)) return
     const recent = this.store.all().filter((t) => now - t.lastActivityAt < RECENT_MS && !t.cwd.startsWith(DATA_DIR) && t.originator !== 'codex_exec')

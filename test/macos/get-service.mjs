@@ -24,7 +24,18 @@ fs.mkdirSync(work, { recursive: true })
 const key = path.join(work, 'release')
 if (!fs.existsSync(key)) execFileSync('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-C', 'weevils-ci', '-f', key])
 const bundle = path.join(work, 'weevils.bundle')
-execFileSync('bash', [path.join(root, 'get/make-bundle.sh'), 'HEAD', bundle, root], { env: { ...process.env, WEEVILS_RELEASE_KEY: key, WEEVILS_RELEASE_SIGNER: '' }, stdio: ['ignore', 'ignore', 'inherit'] })
+// The runner's own git settings (fsmonitor and the like) stay out of it. Its cleanup can trip on a folder macOS is still
+// writing into: once the signed bundle is there, that is not a failure of the bundle.
+try {
+  execFileSync('bash', [path.join(root, 'get/make-bundle.sh'), 'HEAD', bundle, root], { env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', WEEVILS_RELEASE_KEY: key, WEEVILS_RELEASE_SIGNER: '' }, stdio: ['ignore', 'ignore', 'inherit'] })
+} catch (e) {
+  // Signed but stopped before its last moves (an older macOS without sha256sum): the same bundle, moved here.
+  if (!fs.existsSync(bundle) && fs.existsSync(`${bundle}.tmp`) && fs.existsSync(`${bundle}.tmp.sig`)) {
+    fs.renameSync(`${bundle}.tmp.sig`, `${bundle}.sig`)
+    fs.renameSync(`${bundle}.tmp`, bundle)
+  }
+  if (!fs.existsSync(bundle) || !fs.existsSync(`${bundle}.sig`)) throw e
+}
 if (!fs.existsSync(`${bundle}.sig`)) execFileSync('ssh-keygen', ['-q', '-Y', 'sign', '-n', 'weevils-release', '-f', key, bundle])
 fs.writeFileSync(`${bundle}.sha256`, `${createHash('sha256').update(fs.readFileSync(bundle)).digest('hex')}  weevils.bundle\n`)
 // The service reads the installer's step titles from the code it hands out, like in production.

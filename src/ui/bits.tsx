@@ -1358,7 +1358,7 @@ export function Messages({
   const [start, setStart] = useState<string | null>(null)
   const recentCut = said.length <= WINDOW ? 0 : said[said.length - WINDOW]
   const startAt = start ? messages.findIndex((m) => m.id === start) : -1
-  const cut = all || everything ? 0 : startAt >= 0 ? Math.min(startAt, recentCut) : recentCut
+  const cut = all || everything ? 0 : startAt >= 0 ? startAt : recentCut
   const above = said.findIndex((i) => i >= cut)
   const growHere = () => {
     if (above <= 0) return false
@@ -1397,6 +1397,8 @@ export function Messages({
   })
   useScrollBack(edge, !all && !everything && (above > 0 || !!older), () => {
     if (growHere() || !older) return
+    // Held at what shows now: the page joining in front changes nothing until it is shown whole, in one go.
+    if (messages[cut]) setStart(messages[cut].id)
     awaiting.current = true
     return older()
   }, firstKey)

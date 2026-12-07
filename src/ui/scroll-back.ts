@@ -7,7 +7,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, type RefObject } from 
 /** How close to the top (in screens) the older part starts coming in: early enough that a finger rarely meets the top. */
 const AHEAD_SCREENS = 2.5
 /** A growth that changed nothing on screen frees the next one after this long. */
-const RELEASE_MS = 600
+const RELEASE_MS = 2000
 
 /** The element that scrolls `el` (its nearest ancestor that scrolls vertically), or null. */
 export function scrollParent(el: HTMLElement | null): HTMLElement | null {
@@ -19,14 +19,14 @@ export function scrollParent(el: HTMLElement | null): HTMLElement | null {
 }
 
 /** The first thing at the top of the visible part of `sc` (a message), and where it stands. */
-function topAnchor(sc: HTMLElement): { el: Element | null; top: number } {
+function topAnchor(sc: HTMLElement): { el: Element | null; mid: string | null; top: number } {
   const edge = sc.getBoundingClientRect().top
-  for (const el of sc.querySelectorAll('[data-mid], .thread-time')) {
+  for (const el of sc.querySelectorAll('[data-mid]')) {
     const r = el.getBoundingClientRect()
-    if (r.height > 0 && r.bottom > edge) return { el, top: r.top }
+    if (r.height > 0 && r.bottom > edge) return { el, mid: el.getAttribute('data-mid'), top: r.top }
   }
   // Nothing measurable: keep the distance from the bottom.
-  return { el: null, top: sc.scrollHeight - sc.scrollTop }
+  return { el: null, mid: null, top: sc.scrollHeight - sc.scrollTop }
 }
 
 /**
@@ -35,7 +35,7 @@ function topAnchor(sc: HTMLElement): { el: Element | null; top: number } {
  * shown, which changes when more came in at the top (the moment the position is put back).
  */
 export function useScrollBack(edge: RefObject<HTMLElement | null>, can: boolean, grow: () => unknown, first: string) {
-  const state = useRef<{ busy: boolean; anchor: { el: Element | null; top: number } | null; timer: number }>({ busy: false, anchor: null, timer: 0 })
+  const state = useRef<{ busy: boolean; anchor: { el: Element | null; mid: string | null; top: number } | null; timer: number }>({ busy: false, anchor: null, timer: 0 })
   const scroller = useRef<HTMLElement | null>(null)
   const canRef = useRef(can)
   canRef.current = can
@@ -90,8 +90,10 @@ export function useScrollBack(edge: RefObject<HTMLElement | null>, can: boolean,
     const sc = scroller.current
     if (!s.anchor || !sc) return
     const a = s.anchor
-    if (a.el?.isConnected) sc.scrollTop += a.el.getBoundingClientRect().top - a.top
-    else if (!a.el) sc.scrollTop = sc.scrollHeight - a.top
+    // The same message, even drawn anew (a card of what came while you were away may hold it now).
+    const el = a.el?.isConnected ? a.el : a.mid ? sc.querySelector(`[data-mid="${CSS.escape(a.mid)}"]`) : null
+    if (el) sc.scrollTop += el.getBoundingClientRect().top - a.top
+    else if (!a.mid) sc.scrollTop = sc.scrollHeight - a.top
     s.anchor = null
     s.busy = false
     clearTimeout(s.timer)

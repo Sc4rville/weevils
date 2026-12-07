@@ -306,6 +306,17 @@ body { overflow: hidden; }
 .nx-boss .nx-thread { padding-right: 0; }
 .nx-boss .nx-thread > :not(.nx-me):not(:has(.msg.band.tone)) { margin-right: var(--pad); }
 
+/* Your words on the right, the agents' on the left (2026-12-07, « je bosse à gauche, moi à droite »), like any chat: in
+   weevboss's thread, a session's, a side talk and For you's conversation beside a post, on every width. Your message is
+   only as wide as its words (at most 86 % of the column), against the column's right edge, its lines anchored from the
+   right; a reply keeps the column from the left. The one sent and not yet read back (.nx-me) has the same shape, so
+   nothing moves when it lands. */
+:is(.nx-thread, .nx-stage .session-thread) .msg.band.tone { width: fit-content; max-width: 86%; margin-left: auto; text-align: right; }
+:is(.nx-thread, .nx-stage .session-thread) .msg.band.tone .who-line { justify-content: flex-end; }
+:is(.nx-thread, .nx-stage .session-thread) .msg.band.tone .user-photos.row { justify-content: flex-end; }
+.nx-me { text-align: right; }
+.fy-side-m.me { width: fit-content; max-width: 86%; margin-left: auto; text-align: right; }
+
 /* A reply's quote in the empty room left of the column (chat.tsx useGutter, wide screens): beside the reply, level with
    its author's name, its line on the side facing it, up to three lines; the column keeps its height. Its message's
    wrapper (Appear) still clips what grows downward while it opens. */
@@ -902,7 +913,8 @@ a.nx-fx-main { text-decoration: none; }
 .nx-talk-turn { font-size: 1rem; line-height: 1.42; overflow-wrap: anywhere; }
 .nx-talk-turn .who { display: block; font-size: 13px; font-weight: 700; margin-bottom: 1px; }
 .nx-talk-turn p { margin: 0; white-space: pre-wrap; }
-.nx-talk-turn.you { align-self: stretch; padding: 8px 12px; margin-inline: -12px; background: oklch(from var(--c) calc(l + var(--dl) * 0.8) calc(c * 1.06) h); }
+/* Yours on the right, as in every thread (see « Your words on the right » above). */
+.nx-talk-turn.you { align-self: flex-end; max-width: 86%; text-align: right; padding: 8px 12px; margin-inline: 0 -12px; background: oklch(from var(--c) calc(l + var(--dl) * 0.8) calc(c * 1.06) h); }
 .nx-talk-turn.forwarded p, .nx-talk-turn.failed p, .nx-talk-turn .nx-talk-stopped { font-style: italic; opacity: .85; }
 .nx-talk-hand { margin: 2px 0 0; font-size: .9rem; opacity: .9; }
 .nx-talk-hand .living { display: inline; background-color: transparent; border: 0; padding: 0; font: inherit; font-weight: 800; cursor: pointer; }

@@ -1,6 +1,7 @@
 import { tr } from './i18n.ts'
 import P from './i18n/provider.ts'
 /** Local provider choice and credential presence; never logs in or calls an AI. */
+import { execFile } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -32,13 +33,51 @@ const stamp = (file: string) => { try { const s = fs.statSync(file); return `${s
 /** auth.json as it was when a turn of Codex was refused for its sign-in: not signed in until that file changes. */
 let codexRefusedAt: string | null = null
 export function codexRefused(): void { codexRefusedAt = stamp(codexAuth()) }
+/**
+ * Codex signed in, by Codex's own word: `codex login status` (exit 0 « Logged in using ChatGPT / an API key »), asked
+ * in the background, again when its auth.json changes and every 10 minutes. Until that first answer, the sign-in Codex
+ * itself wrote in auth.json. Never a key found in the environment: an OPENAI_API_KEY saved for dictation made weevils
+ * say « Codex is connected » while Codex answered « Not logged in » (reported 2026-12-01), and the switch to Codex then
+ * hung. A turn refused for its sign-in (codexRefused) wins until auth.json changes.
+ */
+let codexCheck: { stamp: string; ok: boolean; at: number } | null = null
+let codexChecking: Promise<boolean> | null = null
+let codexGen = 0
+const CODEX_CHECK_MS = 10 * 60_000
+export function refreshCodexStatus(): Promise<boolean> {
+ if (codexChecking) return codexChecking
+ const at = stamp(codexAuth())
+ const bin = which('codex', process.platform, os.homedir())
+ if (!bin) { codexCheck = { stamp: at, ok: false, at: Date.now() }; return Promise.resolve(false) }
+ const env: NodeJS.ProcessEnv = { ...process.env, CODEX_HOME: path.dirname(codexAuth()) }
+ delete env.OPENAI_API_KEY
+ const gen = codexGen
+ const mine: Promise<boolean> = new Promise<boolean>((resolve) => {
+  execFile(bin, ['login', 'status'], { timeout: 8000, env, maxBuffer: 1 << 20 }, (err, stdout, stderr) => {
+   const said = `${stdout ?? ''}\n${stderr ?? ''}`
+   const timedOut = !!err && ((err as NodeJS.ErrnoException & { killed?: boolean }).killed || (err as NodeJS.ErrnoException).code === 'ETIMEDOUT')
+   // A check that timed out says nothing: the last answer stands.
+   if (timedOut) return resolve(codexCheck?.ok ?? false)
+   const ok = !err && !/not logged in/i.test(said)
+   if (gen === codexGen) codexCheck = { stamp: at, ok, at: Date.now() }
+   resolve(ok)
+  }).stdin?.end()
+ }).finally(() => { if (codexChecking === mine) codexChecking = null })
+ codexChecking = mine
+ return mine
+}
+/** Tests: forget the last answer of `codex login status` (and one still running). */
+export const forgetCodexStatus = () => { codexCheck = null; codexChecking = null; codexGen++ }
 export function codexLogged(): boolean {
+ const now = stamp(codexAuth())
  if (codexRefusedAt !== null) {
-  if (codexRefusedAt === stamp(codexAuth())) return false
+  if (codexRefusedAt === now) return false
   codexRefusedAt = null
  }
+ if (!codexCheck || codexCheck.stamp !== now || Date.now() - codexCheck.at > CODEX_CHECK_MS) void refreshCodexStatus()
+ if (codexCheck && codexCheck.stamp === now) return codexCheck.ok
  const auth = read(codexAuth())
- return !!(auth?.tokens?.access_token || auth?.OPENAI_API_KEY || process.env.OPENAI_API_KEY?.trim())
+ return !!(auth?.tokens?.access_token || auth?.OPENAI_API_KEY)
 }
 export function providerStatus(tool: Tool = preferredTool()): { installed: boolean; logged: boolean } {
  // Same lookup as the setup (Homebrew's folders on a Mac) and the same login check (the Keychain on a Mac).

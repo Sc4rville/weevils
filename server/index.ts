@@ -69,7 +69,7 @@ import { claudeQuota, claudeWindows, quotas, rate as tokenRate, today as usageTo
 import { Relay, defaultDeps } from './relay.ts'
 import { ClaudeAccounts, accountsOn, defaultRoot, setAccounts } from './claude-accounts.ts'
 import { ProviderHealth } from './provider-health.ts'
-import { preferredTool, providerStatus, setProviderRoute } from './provider.ts'
+import { codexLogged, preferredTool, providerStatus, setProviderRoute } from './provider.ts'
 import { aiAllowed } from './ai-consent.ts'
 import { EngineError, chooseEngine } from './boss-engine.ts'
 import type { InfraDetail, MachineBrief, MachineFacts, Reach, TokenRate, UsageToday } from '../shared/infra.ts'
@@ -614,7 +614,7 @@ let codexSeen = { at: 0, ok: false }
 const codexReady = () => {
   // Turned off in Your factory: never handed work (server/your-factory.ts). Not connected by the person: never used.
   if (w.factory.intelOff.includes('codex') || !aiAllowed('codex')) return false
-  if (Date.now() - codexSeen.at > 30_000) codexSeen = { at: Date.now(), ok: !!which('codex') && fs.existsSync(path.join(path.dirname(CODEX_DIR), 'auth.json')) }
+  if (Date.now() - codexSeen.at > 30_000) codexSeen = { at: Date.now(), ok: !!which('codex') && codexLogged() }
   return codexSeen.ok
 }
 // Several Claude accounts of the user's own (off unless WEEVILS_CLAUDE_ACCOUNTS=1): tried before the Codex relay.

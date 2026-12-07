@@ -194,6 +194,21 @@ export class BossTurns {
     this.save()
   }
 
+  /** The first message of the person still waiting for a turn, out of the queue (Claude out: it goes to Codex). */
+  takeUser(): Queued | undefined {
+    const i = this.s.queue.findIndex((q) => !q.proactive)
+    if (i < 0) return undefined
+    const [q] = this.s.queue.splice(i, 1)
+    if (q === this.sealed) this.sealed = undefined
+    this.save()
+    return q
+  }
+  /** A message taken out that could not go: back first in line. */
+  putBack(q: Queued) {
+    this.s.queue.unshift(q)
+    this.save()
+  }
+
   /** A human message received while an event-only turn was preparing gets the events and the next slot. */
   preferUser() {
     if (!this.s.queue[0]?.proactive) return false

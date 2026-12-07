@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { HOME, CODEX_DIR } from './config.ts'
-import { preferredTool, providerStatus, providerReady } from './provider.ts'
+import { codexLogged, forgetCodexStatus, preferredTool, providerStatus, providerReady, refreshCodexStatus } from './provider.ts'
 import { forgetClaudeOauth } from './claude-credentials.ts'
 // A Mac, on this Linux host: while a test sets mac.keychain, Claude's login is checked as on a Mac (platform « darwin »,
 // that answer in place of the real `security`). Otherwise nothing changes: this host's own check.
@@ -11,7 +11,7 @@ vi.mock('./claude-credentials.ts', async (orig) => {
  const real = await orig<typeof import('./claude-credentials.ts')>()
  return { ...real, claudeLoggedIn: (_p?: unknown, _h?: unknown, _n?: unknown, tokenOnly?: boolean) => (mac.keychain ? real.claudeLoggedIn('darwin', mac.keychain, undefined, tokenOnly) : real.claudeLoggedIn(undefined, undefined, undefined, tokenOnly)) }
 })
-afterEach(()=>{vi.unstubAllEnvs();mac.keychain=undefined;forgetClaudeOauth()})
+afterEach(()=>{vi.unstubAllEnvs();mac.keychain=undefined;forgetClaudeOauth();forgetCodexStatus()})
 it('requires the selected CLI and credentials, never substitutes another provider',()=>{
  const bin=path.join(HOME,'bin');fs.mkdirSync(bin,{recursive:true});vi.stubEnv('PATH',bin);vi.stubEnv('WEEVILS_PROVIDER','codex')
  expect(preferredTool()).toBe('codex');expect(providerReady()).toBe(false)
@@ -80,4 +80,32 @@ it('a fresh install: a signed-in engine is not ready until the person connects i
   setInstalledAt(0); forgetAiConsent()
   expect(providerReady()).toBe(true)
  } finally { setInstalledAt(0); forgetAiConsent() }
+})
+
+// Reported 2026-12-01: an OpenAI key saved for dictation made the app say « Codex is connected » while Codex itself said
+// « Not logged in »; the switch to Codex then thought forever. Codex's sign-in is Codex's own word, nothing else.
+it('Codex: connected only by Codex\'s own check, never by a key in the environment', async () => {
+ const bin=path.join(HOME,'bin-codex-check');fs.mkdirSync(bin,{recursive:true});vi.stubEnv('PATH',bin)
+ const auth=path.join(path.dirname(CODEX_DIR),'auth.json');fs.mkdirSync(path.dirname(auth),{recursive:true});fs.rmSync(auth,{force:true})
+ const codex=path.join(bin,'codex')
+ fs.writeFileSync(codex,'#!/bin/sh\n[ "$OPENAI_API_KEY" ] && echo "key leaked to the check" >&2\necho "Not logged in"\nexit 1\n',{mode:0o700})
+ vi.stubEnv('OPENAI_API_KEY','sk-test-dictation-only')
+ expect(codexLogged()).toBe(false)
+ expect(await refreshCodexStatus()).toBe(false)
+ expect(codexLogged()).toBe(false)
+ // auth.json says signed in, Codex says no: Codex wins once it answered.
+ fs.writeFileSync(auth,JSON.stringify({tokens:{access_token:'fixture'}}))
+ expect(codexLogged()).toBe(true)
+ expect(await refreshCodexStatus()).toBe(false)
+ expect(codexLogged()).toBe(false)
+ // Codex says yes.
+ fs.writeFileSync(codex,'#!/bin/sh\necho "Logged in using ChatGPT"\n',{mode:0o700})
+ fs.writeFileSync(auth,JSON.stringify({tokens:{access_token:'fixture2'}}))
+ expect(await refreshCodexStatus()).toBe(true)
+ expect(codexLogged()).toBe(true)
+ // Not installed: not connected, whatever the files say.
+ fs.rmSync(codex); forgetCodexStatus()
+ expect(await refreshCodexStatus()).toBe(false)
+ expect(codexLogged()).toBe(false)
+ fs.rmSync(auth,{force:true})
 })

@@ -28,6 +28,7 @@ const { Weevils, joinContext } = await import('./core.ts')
 const { DATA_DIR, HOME, ORCH_DIR, INBOX_DIR } = await import('./config.ts')
 const { setLang, withLang } = await import('./i18n.ts')
 const { bossClaude, projectCodexFlags } = await import('./agent-launch.ts')
+const { relayCodexArgs } = await import('./codex-model.ts')
 const CLAUDE = bossClaude()
 type Transcript = import('./transcripts.ts').Transcript
 
@@ -237,7 +238,9 @@ describe('sessions liées par le relais', () => {
     const sub = path.join(cwd, 'packages', 'cart')
     fs.mkdirSync(sub, { recursive: true })
     const id = await host.openCodex(sub, 'refonte', '[from:weevboss] Tu prends le relais')
-    expect(mux.spawnWv.mock.calls[0].slice(1, 5)).toEqual([sub, 'codex', 'refonte', ['codex', ...projectCodexFlags(), '[from:weevboss] Tu prends le relais']])
+    // Standing in for Claude: Codex's strongest model at a real effort (server/codex-model.ts), never its fast default.
+    expect(mux.spawnWv.mock.calls[0].slice(1, 5)).toEqual([sub, 'codex', 'refonte', ['codex', ...projectCodexFlags(), ...relayCodexArgs(), '[from:weevboss] Tu prends le relais']])
+    expect(relayCodexArgs()).toContain('model_reasoning_effort="high"')
     expect(id).toBe(mux.spawnWv.mock.calls[0][0])
     expect(host.resolve(id)).toBe(id)
   })

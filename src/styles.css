@@ -4417,3 +4417,9 @@ main.stack {
 .away-card .away-note { margin: 6px 0 0; font-size: .875rem; line-height: 1.4; opacity: .58; }
 .away-list { display: flex; flex-direction: column; gap: 12px; padding: 4px 0 6px; }
 .away-list > :has(.msg.band.cont) { margin-top: -8px; }
+
+/* weevboss's thread: the engine changed here (src/ui/engine-handover.tsx). A flat line and the engine's name, meta ink. */
+.engine-handover { display: flex; align-items: center; gap: 10px; margin: 14px 0 6px; padding-inline: var(--msg-pad, 14px); font-size: .8125rem; line-height: 1; }
+.engine-handover .eh-line { flex: 0 0 28px; height: 2px; background: currentColor; opacity: .35; transform-origin: left center; border-radius: 1px; }
+.engine-handover .eh-name { font-weight: 600; opacity: .62; }
+@media (prefers-reduced-motion: reduce) { .engine-handover .eh-line, .engine-handover .eh-name { transition: none !important; } }

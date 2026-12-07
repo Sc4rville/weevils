@@ -366,3 +366,43 @@ describe('machines follow the config file', () => {
     }
   })
 })
+
+// A user's weevboss on Codex, 2026-12-05/06: a long message folded into « [Pasted Content N chars] », its Enter lost,
+// the message sat in the input box for hours (and showed as « a screen weevils doesn't know »). The screens are the
+// ones recorded live on Codex 0.167 (test/fixtures/terminal/codex-history-12/13).
+describe('Codex: a message left in the input box after its Enter', () => {
+  const FIX = path.join(import.meta.dirname, '..', 'test', 'fixtures', 'terminal')
+  const stuck = fs.readFileSync(path.join(FIX, 'codex-history-13-paste-placeholder-and-typed-tail-unsent.txt'), 'utf8')
+  const empty = '\n› Ask Codex to do anything\n\n  GPT-6.2-Sol high · ~/projects/demo\n  ← for agents · ? for shortcuts'
+  const long = 'Third long relay message number 0 meant to look like a real user request with context. '.repeat(25) + 'Reply only with the word PANG.'
+
+  it('presses Enter again (never the text) until the box is empty, then the transcript confirms it', async () => {
+    setup('codex')
+    mux.sendText.mockImplementation(async () => { mux.capture.mockResolvedValue(stuck) })
+    let enters = 0
+    mux.sendKey.mockImplementation(async (_p: string, key: string) => {
+      if (key !== 'enter' || ++enters < 2) return
+      mux.capture.mockResolvedValue(empty)
+      t.messages.push({ id: 'got', role: 'user', text: long, at: Date.now() })
+    })
+    expect(await run(w.send('s1', long))).toEqual({ id: 's1' })
+    expect(mux.sendText).toHaveBeenCalledTimes(1)
+    expect(mux.sendKey.mock.calls.map((c) => c[1])).toEqual(['enter', 'enter'])
+  })
+
+  it('an input box already empty after the Enter gets no other key: never sent twice', async () => {
+    setup('codex')
+    mux.capture.mockResolvedValue(empty)
+    transcriptAfterSend({ role: 'user', text: long })
+    expect(await run(w.send('s1', long))).toEqual({ id: 's1' })
+    expect(mux.sendText).toHaveBeenCalledTimes(1)
+    expect(mux.sendKey).not.toHaveBeenCalled()
+  })
+
+  it('a box holding something else is left alone', async () => {
+    setup('codex')
+    mux.sendText.mockImplementation(async () => { mux.capture.mockResolvedValue('\n› a draft the person is typing\n\n  GPT-6.2-Sol high · ~/projects/demo') })
+    await run(w.send('s1', long))
+    expect(mux.sendKey).not.toHaveBeenCalled()
+  })
+})

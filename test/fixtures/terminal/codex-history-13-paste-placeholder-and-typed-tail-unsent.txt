@@ -1,0 +1,41 @@
+[captured-live 2026-12-07, Codex 0.167 TUI, a long message typed then Enter 150 ms later: never sent, ANSI stripped]
+› [from:weevboss] This is a long relay message number 0 meant to look like a real user request with context. This is a…
+• PONG                                                                                                                
+                                                                                                                     
+  Worked for 1s • 05:12                                                                                                 
+                                                                                                                   
+                                                   
+› [from:weevboss] Second long relay message number 0 meant to look like a real user request with context. Second long   
+  relay message number 1 meant to look like a real user request with context. Second long relay message number 2 meant
+  to look like a real user request with context. Second long relay message number 3 meant to look like a real user      
+  request with context. Second long relay message number 4 meant to look like a real user request with context. Second
+  long relay message number 5 meant to look like a real user request with context. Second long relay message number 6   
+  meant to look like a real user request with context. Second long relay message number 7 meant to look like a real   
+  user request with context. Second long relay message number 8 meant to look like a real user request with context.  
+  Second long relay message number 9 meant to look like a real user request with context. Second long relay message   
+  number 10 meant to look like a real user request with context. Second long relay message number 11 meant to look like
+  a real user request with context. Second long relay message number 12 meant to look like a real user request with    
+  context. Second long relay message number 13 meant to look like a real user request with context. Second long relay 
+  message number 14 meant to look like a real user request with context. Second long relay message number 15 meant to  
+  look like a real user request with context. Second long relay message number 16 meant to look like a real user      
+  request with context. Second long relay message number 17 meant to look like a real user request with context. Second
+  long relay message number 18 meant to look like a real user request with context. Second long relay message number 19
+  meant to look like a real user request with context. Second long relay message number 20 meant to look like a real   
+  user request with context. Second long relay message number 21 meant to look like a real user request with context.  
+  Second long relay message number 22 meant to look like a real user request with context. Second long relay message   
+  number 23 meant to look like a real user request with context. Second long relay message number 24 meant to look like
+  a real user request with context. Reply only with the word PING.                                                     
+                                                                                                                       
+                                                                                                                       
+• PING                                                                                                                
+                                                                                                                       
+  Worked for 1s • 05:12                                                                                                 
+                                                                                                                       
+                                                                                                                     
+› [Pasted Content 2048 chars]essage number 23 meant to look like a real user request with context. Third long relay     
+  message number 24 meant to look like a real user request with context. Reply only with the word PANG.
+ 
+                             
+ 
+  GPT-6.1-Sol low · ~/projects/demo · Clarify relay request
+                                                                                               ⚠ 1 warning · f2 to view

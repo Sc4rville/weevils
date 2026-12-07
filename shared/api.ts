@@ -51,6 +51,9 @@ export interface Message {
   stopped?: true
   /** Fil de weevboss : les puces de branchement de ce message ([[setup:x]], retirées du texte), montrées en boutons. */
   chips?: string[]
+  /** weevboss's thread, a reply: the engine that wrote it (Claude, or Codex standing in at Claude's limit). The thread
+   *  names it once, where it changes (src/ui/engine-handover.tsx), never on every reply. */
+  engine?: Tool
   /** role orchestrator, long brief: the one spoken line the thread shows in its place (the full text stays a tap away). */
   say?: string
   /** A message the person (or another author) wrote: what is being done with it, one emoji on its corner (server/reactions.ts:

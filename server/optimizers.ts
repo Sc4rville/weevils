@@ -1,4 +1,5 @@
 import { AutomationManifests, AutomationWorkspaces } from './automation-workspaces.ts'
+import { relayCodexArgs } from './codex-model.ts'
 import { signAs } from './authors.ts'
 import { pageRef, parseMetrics, scheduleMirror, uniqueName } from '../shared/automation-manifest.ts'
 import { pageLink } from '../shared/pages.ts'
@@ -2410,7 +2411,7 @@ export class Optimizers {
       if (tool === 'codex' && !wrap.length) throw new Error(this.noJail())
       step = 'start'
       if(o.deletedAt){o.state='refused';return}
-      const { id } = tool === 'codex' ? await this.w.createIn(cwd, o.title, text, [], { ...guardEnv(guard, process.env, this.platform), wrap:executionWrap, unattended: true }, 'codex') : await this.w.createIn(cwd, o.title, text, SAFETY_ARGS, { ...guardEnv(guard, process.env, this.platform), wrap:executionWrap, unattended: true }, 'claude', on.sessionId)
+      const { id } = tool === 'codex' ? await this.w.createIn(cwd, o.title, text, on.relay || preferredTool() !== 'codex' ? relayCodexArgs() : [], { ...guardEnv(guard, process.env, this.platform), wrap:executionWrap, unattended: true }, 'codex') : await this.w.createIn(cwd, o.title, text, SAFETY_ARGS, { ...guardEnv(guard, process.env, this.platform), wrap:executionWrap, unattended: true }, 'claude', on.sessionId)
       o.sessionId = id
       o.seenAt = Date.now()
       console.log(`[auto] lancée : ${o.title} (${cwd})${tool === 'codex' ? ' · sur Codex (Claude à sa limite)' : ''}`)

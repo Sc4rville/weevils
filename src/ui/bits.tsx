@@ -14,7 +14,8 @@ import { flushSync } from 'react-dom'
 import { api } from '../api'
 import { useCaptureSuggestion } from './capture-suggestion'
 import { pasteFiles, useDropTarget } from './file-drop'
-import type { Author, Message, Session, Win } from '../../shared/api.ts'
+import type { Author, Message, Session, Tool, Win } from '../../shared/api.ts'
+import { EngineHandover, handovers } from './engine-handover.tsx'
 import { celebrateWin } from './celebrate'
 import { useApp } from './app-context'
 import { appScheme, attachmentUrl, chipLabel, chipLabels, type ChipId, dur, inline, isCommand, status, step, userText, userPhotos, userCaption } from './format'
@@ -1435,6 +1436,8 @@ export function Messages({
   }
   let lastAt: number | undefined
   let lastBy: string | undefined
+  // weevboss's thread: where its engine changed (Codex carrying on at Claude's limit), named once (engine-handover.tsx).
+  const engineAt = useMemo(() => (boss ? handovers(messages) : new Map<string, Tool>()), [boss, messages])
   const renderGroup = (g: Group, i: number, who: string, cont: boolean): ReactNode =>
     g.kind === 'stopped' ? (
       <Appear key={g.m.id}>
@@ -1462,6 +1465,7 @@ export function Messages({
       </Appear>
     ) : (
       <Appear key={g.m.id}>
+        {engineAt.has(g.m.id) && <EngineHandover tool={engineAt.get(g.m.id)!} />}
         {openSteps.has(g.m.id) && stepsBefore.get(g.m.id) && <Steps steps={stepsBefore.get(g.m.id)!} live={false} plain />}
         <div onClick={(e) => toggleSteps(g.m.id, e)}>
         <Coordination folded={session && g.m.role === 'orchestrator' && !!g.m.coordination && authorOf(g.m.author).id !== 'weevboss'} author={authorOf(g.m.author).name} sourceThreadId={g.m.sourceThreadId} label={autoLine(g.m)}>

@@ -190,7 +190,7 @@ whole.
 **Mockups** (`shared/mockup.ts`, `src/ui/foryou-mockup.tsx`). In a post, every picture or clip sits in a mockup drawn
 in CSS, sized to the post, on the post's own colour (no box around it): `phone` (an app on a phone, slightly turned,
 with a stepped edge for its thickness), `browser` (a desktop window), `tablet`, `print` (a still or a render, a
-lifted print), `cinema` (a clip on a screen), `pair` (a before/after it cannot lift into floating frames: the picture alone, nothing added around it), `board` (a diagram, flat, its thickness a solid block like the weevils logo: two flat faces joined on one clean edge, never stacked copies). The
+lifted print), `cinema` (a clip on a screen), `pair` (a before/after it cannot lift into floating frames: the picture alone, nothing added around it), `board` (a diagram: its light panel floats flat on the post like a before/after frame, a small radius, a hairline and one soft shadow; no edge, no thickness, no tilt). The
 shelf reads a still's pixel size from its header, so the mockup is sized before the bytes arrive; a clip's size comes
 with its metadata. `pickMockup` decides: `.compare.` files → pair; `.diagram.` files → board; 2:1 or taller → phone (a longer
 capture shows its top); wide and named like a screen (screenshot, capture, desktop, page…) → browser; 4:3 named like
@@ -241,13 +241,20 @@ drawn diagram, not a screenshot of a terminal or code. The source is a mermaid f
 write, with three additions: a kind per part (`:::phone`, `:::machine`, `:::server`, `:::agent`, `:::repo`,
 `:::automation`, `:::data`, `:::cloud`, `:::person`, `:::page`, `:::lock`, `:::notify`; guessed from the words when
 missing), `:::new` / `:::changed` / `:::gone` on what changed, and `==>` for a new flow; a `title:` front matter puts
-a heading with the weevils mark on top. `weevils diagram <flow.mmd> [out.diagram.png]` draws it, `weevils show
+a heading on top. `weevils diagram <flow.mmd> [out.diagram.png]` draws it, `weevils show
 <flow.mmd> "caption"` draws and shows it in one go, `weevils compare <before.mmd> <after.mmd> <out.compare.png>` puts
-two side by side under « Before » / « After ». The picture: the compare ground with a black frame (it stands apart
-from every theme), always top to bottom (a phone is taller than wide), white tiles with a black edge and a hard
-shadow, each with its icon from the weevils set on the kind's signature colour, right-angled flows coloured by the
-part they leave (shades at ≥ 4.5:1 on the ground), labels in chips; every tile is a solid block (a side face and a
-bottom face in the logo's shades); what changed gets a NEW tag, a deeper block with green faces and a green glow, a new flow is thick fluo green. At most 8 parts, labels of 28
+two side by side under « Before » / « After ». The picture (redone 2026-12-07, the chunky style was rejected as
+amateur): one light panel with no frame of its own (For you and compare float it), always top to bottom (a phone is
+taller than wide). White cards with a hairline edge and a faint shadow, a fine icon from the weevils set in one
+graphite ink on a pale tile, the label in weevils' type (Adwaita Sans, shipped with the app), thin grey flows with
+rounded corners and small arrowheads. Rows are ordered so flows cross the least and run straight; a flow that skips
+rows runs down a free channel and enters a card by its side; a loop is drawn upwards with its arrow at the top; two
+flows between the same parts, one each way, become one line with an arrow at each end and stacked labels, each after
+↓/↑. Every label sits beside its own line where nothing else is (never on a card, a line or another label, never cut:
+it wraps narrower, then the gap grows). What changed wears one quiet accent, teal (OKLCH hue ≈ 192°, outside the four
+link colours: nothing in a diagram can be tapped): a soft tint and a fine edge on its cards, its flows in that ink, a
+small key at the foot in the app's language; a removed part is a faded dashed outline. No stickers, no spaced
+capitals, no glow, no thick borders, no hard shadows. At most 8 parts, labels of 28
 characters, no ids: the renderer refuses the rest with a plain sentence. A visible UI change stays a screenshot or a
 clip.
 

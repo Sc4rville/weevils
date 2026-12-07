@@ -3,7 +3,7 @@
 // its name (pickMockup); `weevils show <file> --mockup <name>` forces one.
 
 /** phone: an app seen on a phone · browser: a desktop window · tablet · print: a still or a render, as a lifted print ·
- *  cinema: a clip on a screen · board: a diagram, flat, on a solid block · pair: a before/after (weevils compare), flat,
+ *  cinema: a clip on a screen · board: a diagram, a flat light panel (radius, hairline, one soft shadow) · pair: a before/after (weevils compare), flat,
  *  a calm sheet with one soft shadow (the picture draws its own two mockups). */
 export const MOCKUPS = ['phone', 'browser', 'tablet', 'print', 'cinema', 'board', 'pair'] as const
 export type Mockup = (typeof MOCKUPS)[number]

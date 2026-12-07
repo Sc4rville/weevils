@@ -644,9 +644,9 @@ if not full and len(msgs)>len(shown): print(E['WVM_MORE'].format(s['id'][:8]))
     wv_dir=${wv_dir:-$HOME/weevils}
     WEEVILS_LANG=$(wv_lang) exec "${wv_node:-node}" "$wv_dir/server/compare.mjs" "$@" ;;
   diagram)
-    # A backend result as a designed picture: a mermaid flowchart → icons, coloured flows, what changed lit (server/diagram.mjs).
+    # A backend result as a calm picture: a mermaid flowchart → thin cards, fine flows, what changed in one quiet accent (server/diagram.mjs).
     shift
-    exec "$(wv_node_bin)" "$(wv_server)/diagram.mjs" "$@" ;;
+    WEEVILS_LANG=$(wv_lang) exec "$(wv_node_bin)" "$(wv_server)/diagram.mjs" "$@" ;;
   docs)
     # The project's documentation protocol (docs/project-docs.md): the digest, init, log, decide, thread, purpose, stamp
     # (server/project-docs-cli.ts). In a repo it works there; --project <name> goes through weevilsd, any machine.
@@ -941,7 +941,7 @@ print(json.dumps(d))' "$text" "$from" "$(evidence_json)" "$title" "$caller_sessi
     no_flag "$file" show; no_flag "$caption" show
     case "$file" in /*) ;; "~/"*) file=$HOME/${file#"~/"} ;; *) file=$PWD/$file ;; esac
     # A diagram (backend work) is drawn first, next to its source: the card shows the picture (server/diagram.mjs).
-    case "$file" in *.mmd|*.mermaid) file=$("$(wv_node_bin)" "$(wv_server)/diagram.mjs" "$file") || exit 1 ;; esac
+    case "$file" in *.mmd|*.mermaid) file=$(WEEVILS_LANG=$(wv_lang) "$(wv_node_bin)" "$(wv_server)/diagram.mjs" "$file") || exit 1 ;; esac
     # A before/after is one image or clip made by weevils compare (two framed, tagged, cropped states), never a raw pair.
     if printf '%s %s' "$caption" "${file##*/}" | grep -qiE '(^|[^[:alpha:]])(before|after|avant|apr[eè]s)([^[:alpha:]]|$)' && ! printf '%s' "$file" | grep -qiE '\.compare\.(png|mp4)$'; then # i18n-ignore: words matched, not shown
       echo "$m_show_compare" >&2; exit 1

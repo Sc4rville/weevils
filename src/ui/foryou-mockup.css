@@ -201,58 +201,33 @@
   --rz: -1deg;
 }
 
-/* board: a diagram, black edge; its thickness is a solid block like the weevils logo (two flat
-   faces, one shade each, joined on one clean edge at the corner), never stacked copies. Flat under the eyes, to be read. */
+/* board: a diagram (weevils diagram draws one light panel). It floats flat on the post like a before/after frame: a small
+   radius, a hairline and one soft clean shadow; no edge, no thickness, no tilt. */
 .fy-mock-board {
   --mw: 88cqw;
-  --mx: 640px;
-  --cap: 64dvh;
+  --mx: 560px;
+  --cap: 78dvh;
   --ry: 0deg;
-  --rx: 16deg;
+  --rx: 0deg;
   --rz: 0deg;
-  --b: 3px;
-  --d: 12px;
-  border: var(--b) solid #111;
-  /* Under the side face's edge only: no hairline of the post's colour between the edge and its faces. */
-  box-shadow: 1px 1px 0 #49405f;
-}
-/* The faces: only the board has them (the other mockups keep their own look). */
-.fy-mock-side,
-.fy-mock-base {
-  display: none;
-}
-.fy-mock-board > .fy-mock-side,
-.fy-mock-board > .fy-mock-base {
-  display: block;
-  position: absolute;
-  pointer-events: none;
-}
-.fy-mock-board > .fy-mock-side {
-  top: calc(-1 * var(--b));
-  left: calc(100% + var(--b));
-  width: var(--d);
-  height: calc(100% + 2 * var(--b) + var(--d) * 0.75);
-  background: #49405f;
-  clip-path: polygon(0 0, 100% calc(var(--d) * 0.75), 100% 100%, 0 100%);
-}
-.fy-mock-board > .fy-mock-base {
-  top: calc(100% + var(--b));
-  left: calc(-1 * var(--b));
-  width: calc(100% + 2 * var(--b) + var(--d));
-  height: calc(var(--d) * 0.75);
-  background: #211b2e;
-  clip-path: polygon(0 0, calc(100% - var(--d)) 0, 100% 100%, var(--d) 100%);
-}
-.fy-mock-board .fy-mock-screen {
-  background: #e9e6df;
-}
-.fy-mock-board .fy-mock-screen::after {
-  content: none;
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow:
+    0 0 0 1px rgb(0 0 0 / 0.08),
+    0 16px 34px -16px rgb(0 0 0 / 0.5);
 }
 .fy-inview .fy-mock-board {
   --ry: 0deg;
   --rx: 0deg;
   --rz: 0deg;
+  outline: none;
+}
+.fy-mock-board .fy-mock-screen {
+  border-radius: 14px;
+  background: #f7f7f5;
+}
+.fy-mock-board .fy-mock-screen::after {
+  content: none;
 }
 
 /* pair: a before/after made by weevils compare that For you cannot lift into its two floating frames (an older picture,

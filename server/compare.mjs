@@ -169,7 +169,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       const { renderDiagram } = await import('./diagram.mjs')
       const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'wv-compare-'))
       try {
-        const [b, a] = await Promise.all([[before, 'before'], [after, 'after']].map(([f, k]) => renderDiagram(path.resolve(f), path.join(tmp, `${k}.png`))))
+        const [b, a] = await Promise.all([[before, 'before'], [after, 'after']].map(([f, k]) => renderDiagram(path.resolve(f), path.join(tmp, `${k}.png`), { lang: o.lang })))
         await images(b, a, path.resolve(out), { ...o, layout: o.layout === 'auto' ? 'side' : o.layout })
       } finally {
         fs.rmSync(tmp, { recursive: true, force: true })

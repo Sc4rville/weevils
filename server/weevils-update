@@ -146,7 +146,8 @@ run=$state/update-install.log
 # WEEVILS_UPDATING: the install leaves this updater's own launchd agent alone (server/install.sh).
 install_ok() { (cd "$dir" && WEEVILS_NO_UPDATE=1 WEEVILS_UPDATING=1 ./install.sh --agent --no-update) >"$run" 2>&1 || true; grep -q '^status=ok$' "$run"; }
 # weevilsd answers with a process started after <since> (ms): GET /api/health { startedAt }. A weevilsd without that
-# route (older or newer than this script) answers 404 there: /api/me answering is enough then.
+# route (older or newer than this script) answers 404 there, one that does not take this machine's token 401 or 403:
+# /api/me answering is enough then (never a rollback for a question it could not answer).
 hout=$(mktemp); cleanup+=("$hout")
 alive_since() {
   local code s
@@ -155,7 +156,7 @@ alive_since() {
     s=$(sed -n 's/.*"startedAt":\([0-9]\{1,\}\).*/\1/p' "$hout")
     [ -z "$s" ] || [ "$s" -ge "$1" ] || return 1
     printf '%s' "${s:-0}"
-  elif [ "$code" = 404 ] && curl -fsS -m 5 -o /dev/null "http://127.0.0.1:$port/api/me" 2>/dev/null; then printf 0
+  elif { [ "$code" = 404 ] || [ "$code" = 401 ] || [ "$code" = 403 ]; } && curl -fsS -m 5 -o /dev/null "http://127.0.0.1:$port/api/me" 2>/dev/null; then printf 0
   else return 1; fi
 }
 health_ok() {

@@ -31,7 +31,7 @@ export function OwnLayer() {
   return (
     <div className="theme-try-line own-layer-line" role="status">
       <span>{state.s === 'safe' ? t.safe : t.leftOut}</span>
-      <a className="living lk-preview" href="#" onClick={(e) => { e.preventDefault(); setState({ s: state.s, at: 0 }) }}>{t.ok}</a>
+      <a className="living lk-do" href="#" onClick={(e) => { e.preventDefault(); setState({ s: state.s, at: 0 }) }}>{t.ok}</a>
     </div>
   )
 }

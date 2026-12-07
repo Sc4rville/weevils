@@ -66,6 +66,8 @@ import { MAX_TALKS, SessionTalkControls, SideTalks, TalkStrokes, sessionTalkEdge
 import { TILE } from './tiles.ts'
 import TM from '../../src/i18n/thread.ts'
 import { NewPage, PageStudio, PagesSection, type NxPage } from './pages.tsx'
+import { NextOwnPage, OwnGroup, sideLine, useReleaseNotes } from './own.tsx'
+import OM from '../../src/i18n/own-column.ts'
 import { TourLayer, useTour } from './tour.tsx'
 import { Syncing } from '../../src/ui/loading.tsx'
 import { CalmBoundary } from '../../src/ui/calm-boundary.tsx'
@@ -230,6 +232,9 @@ export function ProjectGroup({ snap, project, color, current, open, page, boss, 
   const busy = sessions.some(working)
   const recursive = selfProject(project)
   const improving = improvingProject(project, own)
+  // weevils' author's install: under « weevils », the version out and what waits on next for the next one (own.tsx).
+  const om = useT(OM)
+  const release = useReleaseNotes(!!boss && !!snap.config?.author)
   return (
     <section className={`nx-project band ${recursive ? 'recursive-identity' : ''} ${improving ? 'recursive-active' : ''}`} style={{ '--c': `var(--${color})` } as React.CSSProperties}>
       <div className="nx-project-line">
@@ -263,6 +268,12 @@ export function ProjectGroup({ snap, project, color, current, open, page, boss, 
         </div>
       </div>
       <Collapse open={!folded}>
+      {release && (
+        <button className="nx-row nx-sub nx-more nx-release-row" onClick={() => page({ kind: 'project', projectId: project.id })}>
+          <span className="nx-mark" />
+          <span className="nx-row-text"><span className="nx-row-sub">{sideLine(release, om)}</span></span>
+        </button>
+      )}
       {[...active, ...(more ? done : [])].map((r) => {
         // A row holding several runs unfolds them; any other row opens its session.
         const many = r.runs.length > 1
@@ -400,6 +411,8 @@ function SideBar({ snap: all, colors, current, open, close, page, openPages, sti
     .filter((p) => p.id !== AUTO_DIR && p.id !== MISC && shownNow(snap, p))
     .sort((a, b) => mainProjectRank(a, busy(a) ? 0 : 1) - mainProjectRank(b, busy(b) ? 0 : 1) || last(b) - last(a))
   const self = snap.projects.find((p) => selfProject(p))
+  // weevils' author (a setting of the install, server/own-column.ts): their « weevils » column above their own.
+  const author = !!snap.config?.author
   const [autosFolded, setAutosFolded] = useState(() => !!foldPrefs().__automations)
   const foldAutos = () => setAutosFolded((v) => (saveFold('__automations', !v), !v))
   // A switch just flipped or a delete just confirmed on an automation's page shows here at once (auto-state.ts).
@@ -444,22 +457,24 @@ function SideBar({ snap: all, colors, current, open, close, page, openPages, sti
       <motion.nav className="nx-side" style={{ x }} initial={still ? false : { x: '-100%' }} animate={{ x: 0 }} exit={{ x: '-100%' }} transition={PANEL}
         ref={nav} onPointerDownCapture={() => { dragged.current = false }} onDrag={(_, i) => { if (Math.abs(i.offset.x) > 10) dragged.current = true }} onClickCapture={noTapAfterDrag} drag="x" dragDirectionLock dragConstraints={{ left: -400, right: 0 }} dragElastic={{ left: 0.2, right: 0 }} dragMomentum={false} onDragEnd={onEnd}>
         <div className="nx-side-scroll" onClick={(e) => { if (e.target === e.currentTarget) close() }}>
-          {/* weevboss and weevils' own repo are one block at the top (weevils improving itself). Where weevboss has no
-              repo of its own (anyone else's install), the block is its logo and « weevils » alone. */}
-          {self ? (
-            <ProjectGroup snap={snap} project={self} color={colors[self.id] ?? 'p0'} current={current} open={open} page={page} boss
-              extra={looseShownNow(snap, current)} />
+          {/* The top of the side bar (docs/next-interaction.md): on weevils' author's install (WEEVILS_AUTHOR=1), the
+              « weevils » column — weevboss and weevils' own repo in one block, what goes to next and then a release —
+              and right under it their own column; on anyone else's, their own column alone, first. */}
+          {author && (self ? (
+            <ProjectGroup snap={snap} project={self} color={colors[self.id] ?? 'p0'} current={current} open={open} page={page} boss />
           ) : (
             <section className={`nx-project band nx-boss-band recursive-identity recursive-active`}>
               <button className={`nx-row nx-boss-row ${current === null ? 'nx-active' : ''}`} onClick={() => open(null)} aria-label="weevboss">
                 <WeevbossLogo className="nx-logo" />
                 <span className="nx-row-title">weevils</span>
               </button>
-              {/* The conversations started with no repo, while they work: rows under weevboss, nothing of their own. */}
-              <LooseRows snap={snap} current={current} open={open} />
             </section>
-          )}
-          {projects.filter((p) => p !== self).map((p) => (
+          ))}
+          <OwnGroup snap={snap} current={current} open={open} page={page} top={!author} newConversation={() => page({ kind: 'new', projectId: MISC })}
+            busy={looseShownNow(snap, current).some((s) => working(s) && !alone(snap, s))}>
+            <LooseRows snap={snap} current={current} open={open} />
+          </OwnGroup>
+          {projects.filter((p) => !(author && p === self)).map((p) => (
             <ProjectGroup key={p.id} snap={snap} project={p} color={colors[p.id] ?? 'p0'} current={current} open={open} page={page}
               pinned={pinnedProject(snap, p)} />
           ))}
@@ -1043,6 +1058,7 @@ function App() {
             const key = `${i}:${p.kind}:${p.kind === 'files' ? `${p.repo}/${p.dir}` : p.kind === 'file' ? p.path : p.kind === 'project' ? p.projectId : p.kind === 'session' || p.kind === 'auto' ? p.id : p.kind === 'page-studio' ? p.slug : p.kind === 'webpage' ? p.path : ''}`
             if (p.kind === 'pages-new') return <NewPage key={key} />
             if (p.kind === 'page-studio') return <PageStudio key={key} slug={p.slug} />
+            if (p.kind === 'own') return <NextOwnPage key={key} />
             return p.kind === 'project' ? <NextProjectPage key={key} projectId={p.projectId} /> : p.kind === 'auto' ? <NextAutoPage key={key} id={p.id} /> : p.kind === 'machine' && p.machine ? <NextMachinePage key={key} id={p.machine} /> : <PageView key={key} page={p} />
           })}
         </AnimatePresence>

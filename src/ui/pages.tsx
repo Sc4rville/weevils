@@ -9,7 +9,7 @@ import { noticeKey, sessionNoticeKey } from '../../shared/notices.ts'
 import { dismissNotice } from './notice-store'
 import { Notice } from './notice'
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import type { Tool } from '../../shared/api.ts'
+import type { Project, Tool } from '../../shared/api.ts'
 import { api, type FileContent } from '../api'
 import { useApp, type Page } from './app-context'
 import { Composer, Line, Messages, StatusChar, sentPhotos, type Attachment } from './bits'
@@ -478,6 +478,12 @@ function FilePage({ projectId, repo, path, line }: { projectId: string; repo: st
 /** Les outils par leur nom, pas leur id. */
 const TOOL_NAME: Record<Tool, string> = ENGINE_NAME
 
+/** A conversation with no repo (the reserved « divers » id, server/projects.ts MISC), started from the person's own
+ *  column (next/src/main.tsx OwnGroup): its page all the same before the first one exists, under their column's name. */
+function noRepoProject(id: string, name?: string): Project | undefined {
+  return id === 'divers' ? { id, name: name || 'weevils', kind: 'invented', repos: [], where: {}, lastActivityAt: 0 } : undefined
+}
+
 function NewSessionPage({ projectId }: { projectId: string }) {
   const { snap, replace, colors } = useApp()
   const t = useT(M)
@@ -486,7 +492,7 @@ function NewSessionPage({ projectId }: { projectId: string }) {
   const [allRepos, setAllRepos] = useState<string[] | null>(null)
   const project = any
     ? { id: '__any', name: t.newSession, kind: 'repo' as const, repos: allRepos ?? [], where: Object.fromEntries((allRepos ?? []).map((r) => [r, machine])), lastActivityAt: 0 }
-    : snap.projects.find((p) => p.id === projectId)
+    : snap.projects.find((p) => p.id === projectId) ?? noRepoProject(projectId, snap.config?.own?.name)
   const [tool, setTool] = useState<Tool>(snap.setup?.provider ?? 'claude')
   const [repo, setRepo] = useState<string | undefined>(any ? undefined : project?.repos[0])
   const [err, setErr] = useState<string | null>(null)

@@ -2,7 +2,7 @@
 
 <!-- Rewritten (never appended) when where the project stands changes, by the agent that landed the work. 50 lines at most. The italic line says when, by whom and at which commit. -->
 
-_Updated 2026-12-08 by claude (session cde24fe4) · commit 7955154d_
+_Updated 2026-12-08 by claude (session 6ba59c11) · commit dc89a876_
 
 **Health:** on track, with a backlog: about thirty onboarding requests wait for a check on a fresh install before
 they can be closed.
@@ -28,6 +28,8 @@ they can be closed.
 
 ## In progress
 
+- The core on every machine, one leader (docs/project/core-everywhere.md, T-11): built and tested on two Docker
+  machines, off until switched on (`WEEVILS_LEAD=1`) on the VPS and the PC.
 - Talks in For you: important conversations with the owner, their outcomes written through this protocol (T-1).
 - Calmer screens: connection blips that vanish once settled, no odd displays when a bug happens (T-4).
 - The public repo's presentation: the new front page landed, being polished (T-5).

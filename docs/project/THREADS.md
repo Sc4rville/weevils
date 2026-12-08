@@ -54,3 +54,8 @@
 - **Next:** the first pass landed (LOG 2026-12-07); the « Polish pass » automation takes one to three screens a night until 14 December from its ledger (factory empty drawers and hard-coded words first, once the pins work has landed), then pauses itself.
 - **Requests:** r1112 r1113
 - **Updated:** 2026-12-07
+
+## T-11 · Core on every machine: turn it on, then witness move and lighter witness
+- **Waits on:** agent · since 2026-12-08
+- **Next:** built on next, off by default (WEEVILS_LEAD=1 on both machines after updating, hub restarted first); then moving the witness and re-joining spokes to a new hub (the VPS move), a lighter witness for a starved hub, three-machine relay
+- **Updated:** 2026-12-08

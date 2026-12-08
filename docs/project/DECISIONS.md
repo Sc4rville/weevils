@@ -2,6 +2,12 @@
 
 <!-- Append-only, newest first. Never rewrite the substance of a past decision: supersede it with a new one and mark the old one "superseded by D-n". The heading alone must state the decision. -->
 
+## D-21 · 2026-12-08 · The core runs on every machine; one leads at a time, under a lease kept by a witness on the hub (the machine the others reach over SSH), with its term as fencing token
+- **Why:** a throttled VPS froze the whole app while the PC, with no core of its own, could only show read-only; a witness on the hub's sshd decides between two machines that cannot tell a dead peer from a dead link, without a third-party service, and GitHub keeps the repos and the history so only the core's small state is mirrored
+- **Instead of:** GitHub refs as the witness (a push every 10 s), or majority votes (impossible with two machines)
+- **From:** claude (session 6ba59c11)
+- **Status:** active
+
 ## D-20 · 2026-12-08 · The own column's files are the install's config folder (~/.config/weevils) plus the person's layer (custom/), served by an allow-list: layer, memory, photo and guard list open; settings files names on
 - **Why:** That folder holds keys, so the machine's explorer refuses it entirely; an allow-list keeps any future file secret by default
 - **From:** claude (session fd5273d8)

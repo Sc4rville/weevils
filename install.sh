@@ -1038,8 +1038,11 @@ build() {
   cd "$DIR"
   # The main machine builds the app with vite (a devDependency): include dev deps even if the shell sets
   # NODE_ENV=production or npm omit=dev. A secondary machine only runs the server: no dev deps.
-  local omit=--include=dev stamp
-  [ -n "$SECONDARY" ] && omit=--omit=dev
+  local omit=--include=dev stamp lead
+  # With the core on every machine (WEEVILS_LEAD=1, docs/project/core-everywhere.md), any machine may lead one day and
+  # serve the app: a secondary one builds it too.
+  lead=$("$DIR/server/weevils-service" config get WEEVILS_LEAD 2>/dev/null || true)
+  [ -n "$SECONDARY" ] && [ "$lead" != 1 ] && omit=--omit=dev
   stamp="$(sha256 package-lock.json | cut -c1-16) $(node -v) $omit"
   if [ -f node_modules/.weevils-stamp ] && [ "$(cat node_modules/.weevils-stamp)" = "$stamp" ]; then ok "$(t deps_ok)"
   else
@@ -1047,8 +1050,8 @@ build() {
     echo "$stamp" >node_modules/.weevils-stamp
     ok "$(t deps_done)"
   fi
-  # A secondary machine serves no app: only the main one builds it.
-  [ -z "$SECONDARY" ] || return 0
+  # A secondary machine serves no app: only the main one builds it (or every one, with the core everywhere).
+  [ -z "$SECONDARY" ] || [ "$lead" = 1 ] || return 0
   stamp="$(git rev-parse HEAD 2>/dev/null) $(git status --porcelain 2>/dev/null | sha256 | cut -c1-16)"
   # Two interfaces from one build: weevils next (next/dist/, what the app opens) and the classic app (dist/, its fallback,
   # « ?ui=classic »).

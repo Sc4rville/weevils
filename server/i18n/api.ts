@@ -16,6 +16,7 @@ export default defineMessages({
     localTokenMissing: 'connexion requise : cette commande de la machine n’envoie pas le jeton local de weevils (~/.local/share/weevils/local-token). Mets weevils à jour (~/weevils/install.sh), ou relance la commande.',
     localTokenWrong: 'connexion requise : le jeton local envoyé n’est pas celui de ce weevils (~/.local/share/weevils/local-token).',
     unknownRoute: 'route inconnue',
+    joinOnHub: 'Une autre machine mène weevils en ce moment : une nouvelle machine se branche quand la machine principale reprend la main.',
     /** Siri asked for a voice clip that is no longer kept. */
     clipExpired: 'son expiré',
     /** A script or an automated browser on this machine tried to write to weevboss as the user. */
@@ -46,6 +47,7 @@ export default defineMessages({
     localTokenMissing: 'sign-in required: this command on the machine does not send weevils’ local token (~/.local/share/weevils/local-token). Update weevils (~/weevils/install.sh), or run the command again.',
     localTokenWrong: 'sign-in required: the local token sent is not this weevils’ (~/.local/share/weevils/local-token).',
     unknownRoute: 'unknown route',
+    joinOnHub: 'Another machine leads weevils right now: a new machine joins once the main machine leads again.',
     clipExpired: 'clip expired',
     bossUserOnly: 'only you can write to weevboss: tests and scripts use a test copy',
     agentsAppOnly: 'this is changed from the app, in your factory',

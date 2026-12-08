@@ -60,6 +60,8 @@ export interface JoinDeps {
   machineIds: () => string[]
   /** Something already listens on that port here (default: portBusy). */
   busy?: (port: number) => boolean
+  /** This machine's weevilsd port, opened to the computer's tunnel too (its core may lead one day). */
+  corePort?: number
   now?: () => number
 }
 
@@ -105,11 +107,37 @@ export function portBusy(port: number): boolean {
 /** The tunnel ports the keys here already hold (permitlisten), whether or not their machine is in WEEVILS_REMOTES yet. */
 const keyPorts = (lines: string[]) => lines.flatMap((l) => [...l.matchAll(/permitlisten="127\.0\.0\.1:(\d+)"/g)].map((m) => Number(m[1])))
 
-/** The line that lets the other computer in: its own key, the tunnel's one port both ways, one forced command. */
-export function authorizedLine(service: string, id: string, port: number, key: string): string {
+/** The line that lets the other computer in: its own key, the tunnel's one port both ways, one forced command. With
+ *  `core`, the port of this machine's own weevilsd too: that computer's core reaches this one through its tunnel, the
+ *  day it leads (docs/project/core-everywhere.md). */
+export function authorizedLine(service: string, id: string, port: number, key: string, core?: number): string {
   const [type, blob] = key.split(' ')
-  const opts = `restrict,port-forwarding,permitlisten="127.0.0.1:${port}",permitopen="127.0.0.1:${port}",command="${service} remote-shell ${id} ${port}"`
+  const open = core && core !== port ? `,permitopen="127.0.0.1:${core}"` : ''
+  const opts = `restrict,port-forwarding,permitlisten="127.0.0.1:${port}",permitopen="127.0.0.1:${port}"${open},command="${service} remote-shell ${id} ${port}"`
   return `${opts} ${type} ${blob} ${TAG}${id}`
+}
+
+/** The keys of computers plugged in before the core ran everywhere: each gets the permitopen of this machine's core
+ *  port. Nothing else of any line changes; a file without such a key is not rewritten. Returns how many changed. */
+export function widenJoinKeys(file: string, core: number): number {
+  let text: string
+  try {
+    text = fs.readFileSync(file, 'utf8')
+  } catch {
+    return 0
+  }
+  let n = 0
+  const want = `permitopen="127.0.0.1:${core}"`
+  const lines = text.split('\n').map((l) => {
+    if (!l.includes(` ${TAG}`) || l.includes(want) || !/,permitopen="127\.0\.0\.1:\d+"/.test(l)) return l
+    n++
+    return l.replace(/(,permitopen="127\.0\.0\.1:\d+")/, `$1,${want}`)
+  })
+  if (!n) return 0
+  const tmp = `${file}.weevils.tmp`
+  fs.writeFileSync(tmp, lines.join('\n'), { mode: 0o600 })
+  fs.renameSync(tmp, file)
+  return n
 }
 
 /** known_hosts lines for this machine under the name the other computer uses (read from sshd's public host keys). */
@@ -226,7 +254,7 @@ export class Join {
     }
     fs.mkdirSync(path.dirname(this.d.authorizedKeys), { recursive: true, mode: 0o700 })
     const tmp = `${this.d.authorizedKeys}.weevils.tmp`
-    fs.writeFileSync(tmp, [...kept, authorizedLine(this.d.service, id, c.port, key)].join('\n') + '\n', { mode: 0o600 })
+    fs.writeFileSync(tmp, [...kept, authorizedLine(this.d.service, id, c.port, key, this.d.corePort)].join('\n') + '\n', { mode: 0o600 })
     fs.renameSync(tmp, this.d.authorizedKeys)
     c.used = { id, at: this.now() }
     this.write(codes)

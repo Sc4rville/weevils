@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { servicePath } from './platform.ts'
+import { leadStart } from './lead-role.ts'
 
 export const HOME = os.homedir()
 export const CONFIG_DIR = path.join(HOME, '.config', 'weevils')
@@ -14,6 +15,16 @@ try {
   }
 } catch {
   /* pas de config : valeurs par défaut */
+}
+// The settings the fleet's leader shares (docs/project/core-everywhere.md): written when this machine became leader,
+// they only fill what this machine's own file leaves unset.
+try {
+  for (const line of fs.readFileSync(path.join(CONFIG_DIR, 'fleet.env'), 'utf8').split('\n')) {
+    const m = /^\s*([A-Z][A-Z0-9_]*)\s*=\s*(.*?)\s*$/.exec(line)
+    if (m && process.env[m[1]] === undefined) process.env[m[1]] = m[2].replace(/^["']|["']$/g, '')
+  }
+} catch {
+  /* never led */
 }
 // A Mac: launchd starts a service with a bare PATH. tmux, claude, gh… are found (by us and by the agents we start)
 // only once ~/.local/bin and Homebrew's folders are in it. Linux: untouched (an unset PATH must stay unset: an empty
@@ -41,8 +52,6 @@ export const HOOK_PORT = Number(process.env.WEEVILS_HOOK_PORT || 4180)
 /** Racines des projets de cette machine, séparées par « : » (ex. ~/projects:~/Documents/projects). */
 export const PROJECT_ROOTS = (process.env.WEEVILS_PROJECTS || path.join(HOME, 'projects')).split(':').filter(Boolean)
 export const PROJECTS_DIR = PROJECT_ROOTS[0]
-/** Autres weevilsd à fédérer : « pc=http://127.0.0.1:4192 ». */
-export const REMOTES = process.env.WEEVILS_REMOTES
 export const CLAUDE_DIR = path.join(HOME, '.claude', 'projects')
 export const CODEX_DIR = path.join(process.env.CODEX_HOME ?? path.join(HOME, '.codex'), 'sessions')
 export const DATA_DIR = path.join(HOME, '.local', 'share', 'weevils')
@@ -217,8 +226,16 @@ export function vaultRemote(value = process.env.WEEVILS_VAULT?.trim() ?? ''): st
   }
 }
 
-/** L'orchestrateur (la bande du haut) tourne sur une seule machine : celle qui sert l'app. */
-export const ORCHESTRATOR = (process.env.WEEVILS_ORCHESTRATOR || (process.env.WEEVILS_MACHINE ? '0' : '1')) === '1'
+/**
+ * The core runs on every machine of the fleet; one leads (docs/project/core-everywhere.md, WEEVILS_LEAD=1). Decided here,
+ * before anything starts: the witness confirms a leader at each start (server/lead-role.ts).
+ */
+export const LEAD = leadStart({ dataDir: DATA_DIR, configDir: CONFIG_DIR, me: machine })
+/** L'orchestrateur (la bande du haut) tourne sur une seule machine : celle qui sert l'app (the leader, with WEEVILS_LEAD). */
+export const ORCHESTRATOR = LEAD.on ? LEAD.role === 'leader' : (process.env.WEEVILS_ORCHESTRATOR || (process.env.WEEVILS_MACHINE ? '0' : '1')) === '1'
+/** Autres weevilsd à fédérer : « pc=http://127.0.0.1:4192 ». With WEEVILS_LEAD, the leader federates every other member
+ *  and a follower none. */
+export const REMOTES = LEAD.on ? (LEAD.role === 'leader' ? LEAD.members : '') : process.env.WEEVILS_REMOTES
 export const ORCH_DIR = path.join(DATA_DIR, 'orchestrateur')
 
 /** Sessions plus anciennes : ignorées (on ne relit pas tout l'historique). */

@@ -10,6 +10,8 @@
 #   weevils-service tunnel                    secondary machine: asks the main machine for its port (and waits there
 #                                             while it is switched off), then holds the reverse tunnel (the unit runs it)
 #   weevils-service drop <id>                 main machine: cuts that machine's tunnel now (switched off in the app)
+#   weevils-service lease <member> <op> [term] [to]   the hub: the witness of the leader lease (server/lead-witness.ts);
+#                                             a computer plugged in from a line may only ask it for itself
 #   weevils-service reap                      main machine: ends tunnel processes whose connection is gone
 #   weevils-service config get <KEY> | set <KEY> <value> | default <KEY> <value>
 #   weevils-service mode                      systemd, launchd or background
@@ -153,7 +155,8 @@ bg_start() {
     [ -n "$WEEVILS_DIR" ] || { echo "weevils-service: $SERVICE_CONF is missing, run install.sh again" >&2; exit 1; }
     # A simple command in the background (no "cd &&" list): $! is node itself, and nothing keeps our stdout open.
     (cd "$WEEVILS_DIR" || exit 1
-      PATH=$WEEVILS_PATH NODE_ENV=production detach nohup "$WEEVILS_NODE" server/index.ts >>"$LOG_FILE" 2>&1 </dev/null &
+      # A role change of the core (exit 75, docs/project/core-everywhere.md) starts it again at once, as systemd would.
+      PATH=$WEEVILS_PATH NODE_ENV=production detach nohup sh -c 'while :; do "$0" server/index.ts; [ $? = 75 ] || exit; done' "$WEEVILS_NODE" >>"$LOG_FILE" 2>&1 </dev/null &
       echo $! >"$RUN_DIR/weevilsd.pid")
   fi
   if [ "$(units)" != weevilsd ] && ! pid_alive weevils-tunnel; then
@@ -168,8 +171,8 @@ bg_stop() {
     # Only the daemon dies: the tmux server holding the agent sessions is its own process and keeps running.
     # The tunnel loop is killed with its whole process group (the loop and its ssh).
     if pid_alive "$u"; then
-      if [ "$u" = weevils-tunnel ]; then kill -- "-$(cat "$RUN_DIR/$u.pid")" 2>/dev/null || true
-      else kill "$(cat "$RUN_DIR/$u.pid")" 2>/dev/null || true; fi
+      # weevilsd runs in a small loop (a role change restarts it): the loop and node go together, as a group.
+      kill -- "-$(cat "$RUN_DIR/$u.pid")" 2>/dev/null || kill "$(cat "$RUN_DIR/$u.pid")" 2>/dev/null || true
     fi
     rm -f "$RUN_DIR/$u.pid"
   done
@@ -277,6 +280,9 @@ hold_remote() {
     if listening "$port"; then port=$(move_remote "$id" "$port") || port=$2; fi
   fi
   echo "port $port"
+  # This machine's own core, which that machine's tunnel forwards to (it may lead one day): its port here.
+  load_service_conf
+  echo "core $WEEVILS_PORT"
 }
 
 # remote_token <id> — the secondary machine's local token, one line on stdin (« X-Weevils-Local: <hex> »), kept in
@@ -353,6 +359,14 @@ remote_shell() {
     # The tunnel itself (after hold): stays while the machine is on here.
     'weevils-service tunnel-session') tunnel_session "$id"; exit 0 ;;
   esac
+  # The leader lease (docs/project/core-everywhere.md): that machine asks the witness, for itself only.
+  local lre='^weevils-service lease '"$id"' (read|(take|renew|release) [0-9]{1,12}|give [0-9]{1,12} [a-z0-9][a-z0-9-]{0,39})$'
+  if [[ "$cmd" =~ $lre ]]; then
+    load_service_conf
+    # shellcheck disable=SC2086
+    lease ${cmd#weevils-service lease }
+    return
+  fi
   local re='^WEEVILS_TOKEN_STDIN=1 [^ ]*weevils-service add-remote '"$id"'( http://127\.0\.0\.1:'"$port"')?$'
   if [[ "$cmd" =~ $re ]]; then
     load_service_conf
@@ -361,6 +375,12 @@ remote_shell() {
   fi
   echo "weevils-service: this key only registers $id" >&2
   exit 1
+}
+
+# lease <member> <op> [term] [to] — the witness of the leader lease, on the hub: one line of JSON (server/lead-witness.ts).
+lease() {
+  [ -n "$WEEVILS_DIR" ] && [ -n "$WEEVILS_NODE" ] || { echo '{"ok":false,"why":"bad"}'; return 1; }
+  "$WEEVILS_NODE" "$WEEVILS_DIR/server/lead-witness.ts" "$@"
 }
 
 # tunnel_session <id> — the command a secondary machine's tunnel runs here (its connection's « session »): it notes
@@ -480,8 +500,22 @@ tunnel() {
     ssh -o BatchMode=yes -o ConnectTimeout=10 "$host" weevils-service reclaim </dev/null >/dev/null 2>&1 || true
   fi
   [[ "$port" =~ ^[0-9]+$ ]] || { echo "weevils-service tunnel: no tunnel port in $SERVICE_CONF" >&2; sleep 30; exit 1; }
+  # The main machine's core, reached from here through the same connection (docs/project/core-everywhere.md): a local
+  # port of this machine, on 127.0.0.1 only, written where weevilsd reads it. An older main machine says nothing, and
+  # without WEEVILS_LEAD=1 here nothing needs it: none.
+  local core fwd=() lp
+  core=$(printf '%s\n' "${out:-}" | sed -n 's/^core \([0-9][0-9]*\)$/\1/p' | tail -1)
+  rm -f "$RUN_DIR/hub-forward"
+  if [ -n "$core" ] && [ "$(cfg_get WEEVILS_LEAD)" = 1 ]; then
+    lp=$((here + 20))
+    while listening "$lp" && [ "$lp" -lt $((here + 60)) ]; do lp=$((lp + 1)); done
+    if ! listening "$lp"; then
+      fwd=(-L "127.0.0.1:$lp:127.0.0.1:$core")
+      mkdir -p "$RUN_DIR" && echo "$lp" >"$RUN_DIR/hub-forward"
+    fi
+  fi
   exec ssh -T ${mode[@]+"${mode[@]}"} -o BatchMode=yes -o ConnectTimeout=15 -o ServerAliveInterval=20 -o ServerAliveCountMax=3 -o ExitOnForwardFailure=yes \
-    -R "127.0.0.1:$port:127.0.0.1:$here" "$host" ${session[@]+"${session[@]}"} </dev/null
+    -R "127.0.0.1:$port:127.0.0.1:$here" ${fwd[@]+"${fwd[@]}"} "$host" ${session[@]+"${session[@]}"} </dev/null
 }
 
 # ----------------------------------------------------------------
@@ -498,6 +532,7 @@ case "$cmd" in
   add-remote) shift; load_service_conf; add_remote "$@" ;;
   remote-shell) shift; remote_shell "$@" ;;
   drop) shift; drop_remote "$@" ;;
+  lease) shift; load_service_conf; lease "$@" ;;
   reap) reap_tunnels ;;
   tunnel) tunnel ;;
   mode) if systemd_user; then echo systemd; elif launchd_domain >/dev/null; then echo launchd; else echo background; fi ;;

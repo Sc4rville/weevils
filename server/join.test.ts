@@ -6,7 +6,7 @@ import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { authorizedLine, failText, freePort, Join, JOIN_TTL, joinRoute, knownHosts, portBusy, slugId } from './join.ts'
+import { authorizedLine, failText, freePort, Join, JOIN_TTL, joinRoute, knownHosts, portBusy, slugId, widenJoinKeys } from './join.ts'
 
 const KEY = `ssh-ed25519 ${'A'.repeat(68)} weevils@laptop`
 const KEY2 = `ssh-ed25519 ${'B'.repeat(68)} weevils@desk`
@@ -166,6 +166,58 @@ describe('remote-shell, the forced command', () => {
     ]) expect(() => run(home, cmd), cmd).toThrow()
     expect(() => run(home, 'true', ['../x', '4193'])).toThrow()
     expect(fs.readFileSync(path.join(home, 'env'), 'utf8')).toBe('WEEVILS_REMOTES=laptop=http://127.0.0.1:4193\n')
+  })
+})
+
+describe('the core everywhere (docs/project/core-everywhere.md)', () => {
+  const script = path.join(import.meta.dirname, 'weevils-service')
+  // A port nothing listens on here: hold frees a dead tunnel's port, and must never meet a real one.
+  let PORT = 4993
+  while (portBusy(PORT)) PORT++
+  const run = (home: string, original: string, id = 'laptop') =>
+    execFileSync('bash', [script, 'remote-shell', id, String(PORT)], {
+      env: { PATH: process.env.PATH ?? '/usr/bin:/bin', HOME: home, WEEVILS_CONFIG: path.join(home, 'env'), SSH_ORIGINAL_COMMAND: original },
+      encoding: 'utf8',
+      stdio: 'pipe',
+    })
+  const hub = () => {
+    const home = tmp()
+    fs.mkdirSync(path.join(home, '.config', 'weevils'), { recursive: true })
+    fs.writeFileSync(path.join(home, '.config', 'weevils', 'service.conf'), `WEEVILS_ROLE=main\nWEEVILS_DIR=${path.dirname(import.meta.dirname)}\nWEEVILS_NODE=${process.execPath}\n`)
+    fs.writeFileSync(path.join(home, 'env'), 'WEEVILS_PORT=4179\n')
+    return home
+  }
+
+  it('a joined key opens the main core’s port too, and older keys are widened once', () => {
+    expect(authorizedLine('/s', 'laptop', 4193, KEY, 4179)).toContain('permitopen="127.0.0.1:4193",permitopen="127.0.0.1:4179",command=')
+    expect(authorizedLine('/s', 'laptop', 4193, KEY)).not.toContain('4179')
+    const f = path.join(tmp(), 'authorized_keys')
+    const old = authorizedLine('/s', 'laptop', 4193, KEY)
+    fs.writeFileSync(f, `ssh-ed25519 ${'C'.repeat(68)} me@desk\n${old}\n`)
+    expect(widenJoinKeys(f, 4179)).toBe(1)
+    expect(fs.readFileSync(f, 'utf8')).toBe(`ssh-ed25519 ${'C'.repeat(68)} me@desk\n${authorizedLine('/s', 'laptop', 4193, KEY, 4179)}\n`)
+    expect(widenJoinKeys(f, 4179)).toBe(0)
+  })
+
+  it('the witness answers a joined machine for itself only', () => {
+    const home = hub()
+    const take = JSON.parse(run(home, 'weevils-service lease laptop take 0'))
+    expect(take).toMatchObject({ ok: true, lease: { holder: 'laptop', term: 1 } })
+    expect(JSON.parse(run(home, 'weevils-service lease laptop read')).lease.holder).toBe('laptop')
+    expect(JSON.parse(run(home, 'weevils-service lease laptop give 1 vps')).lease).toMatchObject({ holder: 'vps', term: 2 })
+    for (const cmd of [
+      'weevils-service lease vps renew 2',
+      'weevils-service lease laptop renew 2; cat ~/.config/weevils/secret',
+      'weevils-service lease laptop take x',
+      'weevils-service lease laptop give 2 ../x',
+    ]) expect(() => run(home, cmd), cmd).toThrow()
+    expect(JSON.parse(fs.readFileSync(path.join(home, '.local/share/weevils/lead/lease.json'), 'utf8'))).toMatchObject({ holder: 'vps', term: 2 })
+
+  }, 60_000)
+
+  it('hold tells the tunnel where the main core listens', () => {
+    const home = hub()
+    expect(run(home, 'weevils-service hold').trim().split('\n')).toEqual([`port ${PORT}`, 'core 4179'])
   })
 })
 

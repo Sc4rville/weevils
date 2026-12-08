@@ -46,8 +46,9 @@
 
 ## T-9 · Mac & Linux hardening: a daily automation until 21 Dec
 - **Waits on:** agent · since 2026-12-07
-- **Next:** Intel limits raised to 100/130 minutes (b9d187a) after the 50-minute run was still compiling cmake; next: the daily run reads Intel's real first-install time on a finished run, and the installer's warning is set from it.
+- **Next:** Day 2 (8 Dec): Linux on next all green; 7 fixes on next (jailed launch size, CLI on a busy machine, harness checks, Intel warning). Intel Macs still compiling at 50 min: the Mac CI session measures the real time with a longer limit; Apple Silicon not run (GitHub capacity). Daily runs until 21 Dec.
 - **Updated:** 2026-12-09
+- **Requests:** r1095
 
 ## T-10 · Rare screens look designed (empty, error, loading, edge states)
 - **Waits on:** agent · since 2026-12-07

@@ -46,7 +46,7 @@
 
 ## T-9 · Mac & Linux hardening: a daily automation until 21 Dec
 - **Waits on:** agent · since 2026-12-07
-- **Next:** launch-too-long fixed on next (7955154d): the jailed run that tmux refused on 7 Dec starts again; next: daily runs from 8 Dec 04:30, the Mac workflow reaching next, the Intel tmux choice.
+- **Next:** The Mac workflow is on next; the Intel choice is settled (the installer warns of about 40 minutes, D-18) and since 2502169e the Intel run gets 50 minutes for the line and 75 for the job, so it is judged on a finished install. Next: the daily runs read an Intel result that completes.
 - **Updated:** 2026-12-08
 
 ## T-10 · Rare screens look designed (empty, error, loading, edge states)

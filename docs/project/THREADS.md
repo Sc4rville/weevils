@@ -46,8 +46,8 @@
 
 ## T-9 · Mac & Linux hardening: a daily automation until 21 Dec
 - **Waits on:** agent · since 2026-12-07
-- **Next:** The Mac workflow is on next; the Intel choice is settled (the installer warns of about 40 minutes, D-18) and since 2502169e the Intel run gets 50 minutes for the line and 75 for the job, so it is judged on a finished install. Next: the daily runs read an Intel result that completes.
-- **Updated:** 2026-12-08
+- **Next:** Intel limits raised to 100/130 minutes (b9d187a) after the 50-minute run was still compiling cmake; next: the daily run reads Intel's real first-install time on a finished run, and the installer's warning is set from it.
+- **Updated:** 2026-12-09
 
 ## T-10 · Rare screens look designed (empty, error, loading, edge states)
 - **Waits on:** agent · since 2026-12-07

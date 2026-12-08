@@ -497,7 +497,9 @@ run_edge() {
   check "exits 0" test "$(cat "$work/ns20b.rc")" = 0
   check "every edited value kept (port, orchestrator, key, name, note)" docker exec -e WEEVILS_LINK=off -u u "$c" bash -c 'diff /tmp/env.before ~/.config/weevils/env'
   check "weevilsd moved to the edited port 4185" docker exec -e WEEVILS_LINK=off -u u "$c" bash -c 'for i in $(seq 20); do curl -sf http://127.0.0.1:4185/api/me >/dev/null && ! curl -sf -m 1 http://127.0.0.1:4179/api/me && exit 0; sleep 0.5; done; exit 1'
-  check "re-run speaks the language of the config (fr) without --lang" grep -q "code d'accès" "$work/ns20b.log"
+  # One of the installer's own French sentences, read from its catalog (a rewording never turns this red by itself).
+  fr_kept=$(sed -n 's/^FR_cfg_kept="\(.*\)"$/\1/p' "$root/install.sh" | head -1)
+  check "re-run speaks the language of the config (fr) without --lang" env S="$fr_kept" F="$work/ns20b.log" bash -c '[ -n "$S" ] && grep -qF -- "$S" "$F"'
   check "the API key never shows in the output" bash -c "! grep -q SECRET42 '$work/ns20b.log' '$work/ns20.log'"
   check "config still mode 600" docker exec -e WEEVILS_LINK=off -u u "$c" bash -c '[ "$(stat -c %a ~/.config/weevils/env)" = 600 ]'
 

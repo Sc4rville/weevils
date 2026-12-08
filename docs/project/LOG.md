@@ -4,6 +4,7 @@
 
 ## 2026-12
 
+- 2026-12-08 · Another machine's tunnel no longer outlives its connection: its session on the main machine ends within 2 s when its sshd goes (it looped twice a second for ever: 93 piled up and weevilsd on the VPS restarted 34 times in 30 h, 7–8 Dec); weevilsd ends any left over (weevils-service reap) at start and · ab5e011
 - 2026-12-07 · Updates paused by the person's own changes (git could not commit them): a day later For you says so with « Update and keep my changes » / « Update without my changes » (weevils-update --keep/--drop; drop keeps them on weevils-kept/<date>, never deleted); same taps in Settings → Version; Linux lifecy · 1f97a15
 - 2026-12-07 · The updater parses in macOS's bash 3.2 again (broken since 5 Dec on main: no Mac updated itself), with a test that refuses the construct; an Intel Mac is told its first install takes about 40 min · r1095 · 76b2904
 - 2026-12-07 · For you opens on the newest results: only a talk not opened yet or an open choice leads, for 12 hours at most (server arrange + the app no longer hoists talks); next opens For you on a /#foryou link · r1117 · 329a985

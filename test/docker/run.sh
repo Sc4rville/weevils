@@ -61,8 +61,11 @@ check() { # check "description" command… (runs on the host; use inside/as_test
 }
 
 # A fresh clone of HEAD, as a bare repo (the "GitHub" of the container) and a working clone of it.
+# A detached checkout (a worktree, an automation's clone) has no branch to clone: its commit goes in as main.
 branch=$(git -C "$root" rev-parse --abbrev-ref HEAD)
-git clone -q --bare --branch "$branch" "$root" "$work/weevils.git"
+[ "$branch" != HEAD ] || branch=main
+git init -q --bare "$work/weevils.git"
+git -C "$root" push -q "$work/weevils.git" "HEAD:refs/heads/$branch"
 git -C "$work/weevils.git" symbolic-ref HEAD "refs/heads/$branch"
 git clone -q "$work/weevils.git" "$work/weevils"
 git -C "$work/weevils" remote set-url origin /srv/weevils.git

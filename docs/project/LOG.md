@@ -4,6 +4,7 @@
 
 ## 2026-12
 
+- 2026-12-08 · The weevils command waits up to 60 s for a busy weevilsd and says « slow to answer » instead of a traceback or an empty list; a full session id needs no snapshot; the updater treats a slow weevilsd as busy, never as down (hardening run 2026-12-08, cli-snapshot-timeout) · 4de141f
 - 2026-12-08 · Jailed automations start again on Linux: their launch no longer overflows tmux's 16 KB command (jail options read from a file, start message fitted to the room left, full brief beside the report) · 7955154
 - 2026-12-08 · Another machine's tunnel no longer outlives its connection: its session on the main machine ends within 2 s when its sshd goes (it looped twice a second for ever: 93 piled up and weevilsd on the VPS restarted 34 times in 30 h, 7–8 Dec); weevilsd ends any left over (weevils-service reap) at start and · ab5e011
 - 2026-12-07 · Updates paused by the person's own changes (git could not commit them): a day later For you says so with « Update and keep my changes » / « Update without my changes » (weevils-update --keep/--drop; drop keeps them on weevils-kept/<date>, never deleted); same taps in Settings → Version; Linux lifecy · 1f97a15

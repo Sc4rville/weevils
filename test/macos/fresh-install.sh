@@ -23,9 +23,9 @@ cd "$(dirname "$0")/../.." || exit 1
 
 out=${WVCI_OUT:-${RUNNER_TEMP:-/tmp}/mac-install}
 minutes=${WVCI_MINUTES:-5}
-# An Intel Mac gets no ready-made Homebrew packages any more: tmux is compiled there, which takes long. The line gets
-# more time and the watch after it less, to stay within the job's 45 minutes.
-if [ "$(uname -m)" = x86_64 ]; then line_minutes=${WVCI_LINE_MINUTES:-32}; [ "$minutes" -le 2 ] || minutes=2; else line_minutes=${WVCI_LINE_MINUTES:-20}; fi
+# An Intel Mac gets no ready-made Homebrew packages any more: tmux is compiled there, about 40 minutes (the installer
+# says so). The line gets 50 minutes and the watch after it less, within the Intel job's 75.
+if [ "$(uname -m)" = x86_64 ]; then line_minutes=${WVCI_LINE_MINUTES:-50}; [ "$minutes" -le 2 ] || minutes=2; else line_minutes=${WVCI_LINE_MINUTES:-20}; fi
 mkdir -p "$out"
 work=$(mktemp -d "${TMPDIR:-/tmp}/wvci.XXXXXX")
 fails=0 passes=0 failed='' results=''

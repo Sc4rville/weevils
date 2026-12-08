@@ -35,6 +35,9 @@ export type Page =
   | { kind: 'archived' }
   | { kind: 'files'; projectId: string; repo?: string; dir?: string }
   | { kind: 'file'; projectId: string; repo: string; path: string; line?: number }
+  /** The person's own files (their config folder and their layer, server/own-files.ts), opened from their column. */
+  | { kind: 'own-files'; dir?: string }
+  | { kind: 'own-file'; path: string }
   | { kind: 'machine'; projectId: string; machine?: string }
   /** A project's own page: what runs now, its to-do, its sessions (src/ui/project-screen.tsx). */
   | { kind: 'project'; projectId: string }

@@ -1,5 +1,5 @@
 // The person's own column at the top of next's side bar (docs/next-interaction.md « The top of the side bar »): their
-// photo where weevils' logo stands, their name, and the conversations that are just theirs (main.tsx OwnGroup). This
+// photo where weevils' logo stands, their name, « / » their files, and the conversations that are just theirs (main.tsx OwnGroup). This
 // file: the photo (or the name's first letter), its page « Just for you », and on weevils' author's install what waits
 // for the next version (the « weevils » column's quiet row and the block on top of its page).
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
@@ -55,7 +55,11 @@ export function OwnGroup({ snap, current, open, page, top, busy, newConversation
             {busy && <span className="spin fluo"><Icon name="star" /></span>}
           </button>
         </div>
+        {/* As on every repo's column: « / » their files (their config and their layer), « > » their page. */}
         <div className="chars">
+          <button className="ch" aria-label={t.ownFiles} onClick={() => page({ kind: 'own-files' })}>
+            <Icon name="slash" />
+          </button>
           <button className="ch" aria-label={t.openOwn(name)} onClick={() => page({ kind: 'own' })}>
             <G c=">" />
           </button>
@@ -143,6 +147,7 @@ export function NextOwnPage() {
   return (
     <Shell slot="agent" kicker={ownName(snap, t.you)} title={t.title}>
       <div className="in meta nx-own-intro">{t.intro}</div>
+      <Line ch="/" meta={t.ownFilesMeta} onClick={() => go({ kind: 'own-files' })}>{t.ownFiles}</Line>
       <Line ch="*" meta={t.memoryMeta} onClick={() => go({ kind: 'memory' })}>{t.memory}</Line>
       {snap.asksOpen !== undefined && <Line ch="!" onClick={() => go({ kind: 'requests' })}>{t.requests}</Line>}
       <div className="in label">{t.automations}{autos.length ? ` · ${autos.length}` : ''}</div>

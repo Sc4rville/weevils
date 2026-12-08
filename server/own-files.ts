@@ -1,0 +1,138 @@
+// The person's own files, opened from their column (next/src/own.tsx « / », docs/next-interaction.md « The top of the
+// side bar »): weevils' config folder of this install (~/.config/weevils, CONFIG_DIR) and their own layer (custom/,
+// CUSTOM_DIR, wherever WEEVILS_CUSTOM_DIR puts it). The machine's explorer (/api/fs, server/infra.ts) never opens that
+// folder at all: it holds keys. Here it opens, file by file, under three rules, decided on the server:
+// - open: what is theirs to read and holds no key: their layer (themes, style.css, its README), weevboss's memory,
+//   the public guard's list, their photo;
+// - masked: a settings file (env, env.*, *.env, service.conf): every name, never a value (« NAME=•••••• », an empty one
+//   stays « NAME= »), notes kept, anything in a note that looks like a key masked too;
+// - secret: anything else (keys, tokens, the vault, the remotes, a file weevils does not know yet): its name only.
+// Read-only: nothing here writes. Symlinks and .git folders are left out (a remote's address can carry a token).
+import fs from 'node:fs'
+import path from 'node:path'
+import { CONFIG_DIR } from './config.ts'
+import { CUSTOM_DIR } from './custom-layer.ts'
+
+export type OwnFileKind = 'open' | 'masked' | 'secret'
+
+export interface OwnFile {
+  path: string
+  size: number
+  binary: boolean
+  content: string
+  truncated: boolean
+  /** Values hidden: a settings file shows its names only. */
+  masked?: true
+  /** A key or a file weevils does not know: its name only, never its content. */
+  hidden?: true
+}
+
+export interface OwnDirs {
+  config?: string
+  custom?: string
+}
+
+/** The mark standing for every hidden value: always the same length, so it tells nothing of the value. */
+export const MASK = '••••••'
+const MAX_FILES = 2000
+const MAX_DEPTH = 6
+const MAX_READ = 400_000
+/** A name no rule ever opens, wherever it sits (the same family as the machine explorer's, server/infra.ts). */
+const SECRET_NAME = /^(id_(rsa|dsa|ecdsa|ed25519)\w*|.*\.(pem|key|p12|pfx|keystore|kdbx|pub|token|session)|credentials(\.json)?|secrets?(\.\w+)?|.*recovery.*)$/i
+const OPEN_TOP = new Set(['memory.json', 'public-guard.txt', 'avatar.png', 'avatar.jpg', 'avatar.jpeg', 'avatar.webp'])
+const SETTINGS = /^(env|env\.[\w.-]+|[\w.-]+\.env|service\.conf)$/
+
+const roots = (d: OwnDirs) => {
+  const config = path.resolve(d.config ?? CONFIG_DIR)
+  const custom = path.resolve(d.custom ?? CUSTOM_DIR)
+  return { config, custom }
+}
+
+/** How a file of theirs opens, by its place in the folder (« custom/… » is their layer, wherever it lives). */
+export function ownFileKind(rel: string): OwnFileKind {
+  const parts = rel.split('/')
+  const name = parts.at(-1) ?? ''
+  if (SECRET_NAME.test(name)) return 'secret'
+  if (parts[0] === 'custom' && parts.length > 1) return SETTINGS.test(name) ? 'masked' : 'open'
+  if (parts.length !== 1) return 'secret'
+  if (OPEN_TOP.has(name)) return 'open'
+  if (SETTINGS.test(name)) return 'masked'
+  return 'secret'
+}
+
+const ASSIGN = /^(\s*(?:#\s*)?(?:export\s+)?)([A-Za-z_][A-Za-z0-9_]*)(\s*=)(.*)$/
+/** A word in a note that may be a key: long, with a digit in it. */
+const KEYLIKE = /[^\s"'`()<>«»,;]{20,}/g
+const unquoted = (v: string) => v.trim().replace(/^(['"])(.*)\1$/, '$2').trim()
+
+/** A settings file with its names only: every value masked (an empty one stays empty), notes kept with anything that
+ *  looks like a key in them masked, any other line masked whole. */
+export function maskSettings(text: string): string {
+  return text.split('\n').map((line) => {
+    const a = ASSIGN.exec(line)
+    if (a) return `${a[1]}${a[2]}${a[3]}${unquoted(a[4]) ? MASK : ''}`
+    const t = line.trim()
+    if (!t) return line
+    if (t.startsWith('#')) return line.replace(KEYLIKE, (w) => (/\d/.test(w) ? MASK : w))
+    return MASK
+  }).join('\n')
+}
+
+/** Their files, as the repos' explorer lists a repo: a flat list of paths, folders first by name. */
+export function ownFileList(d: OwnDirs = {}): string[] {
+  const { config, custom } = roots(d)
+  const out: string[] = []
+  const walk = (dir: string, prefix: string, depth: number, skip?: string) => {
+    if (depth > MAX_DEPTH || out.length >= MAX_FILES) return
+    let entries: fs.Dirent[]
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }) } catch { return }
+    for (const e of entries.sort((a, b) => a.name.localeCompare(b.name))) {
+      if (out.length >= MAX_FILES) return
+      if (e.isSymbolicLink() || e.name === '.git' || e.name === skip) continue
+      if (e.isDirectory()) walk(path.join(dir, e.name), `${prefix}${e.name}/`, depth + 1)
+      else if (e.isFile()) out.push(`${prefix}${e.name}`)
+    }
+  }
+  const customInside = custom === path.join(config, 'custom')
+  walk(config, '', 0, customInside ? undefined : 'custom')
+  if (!customInside) walk(custom, 'custom/', 1)
+  return out
+}
+
+/** Where a path of the list lives on disk, or null when it is no file of theirs (escapes, links out, odd names). */
+function locate(rel: string, d: OwnDirs): string | null {
+  if (!rel || rel.length > 500 || rel.includes('\0') || rel.startsWith('/') || rel.split('/').some((p) => !p || p === '.' || p === '..' || p === '.git')) return null
+  const { config, custom } = roots(d)
+  const inCustom = rel.startsWith('custom/')
+  const root = inCustom ? custom : config
+  const full = path.join(root, inCustom ? rel.slice('custom/'.length) : rel)
+  try {
+    const realRoot = fs.realpathSync(root)
+    const real = fs.realpathSync(full)
+    if (real !== full && fs.lstatSync(full).isSymbolicLink()) return null
+    if (!real.startsWith(realRoot + path.sep)) return null
+    if (!fs.statSync(real).isFile()) return null
+    return real
+  } catch {
+    return null
+  }
+}
+
+/** One of their files, as its rule allows: open, masked, or its name only. Throws when it is none of theirs. */
+export function readOwnFile(rel: string, d: OwnDirs = {}): OwnFile {
+  const full = locate(rel, d)
+  if (!full) throw new Error('not found') // i18n-ignore : the app says it cannot open it
+  const kind = ownFileKind(rel)
+  if (kind === 'secret') return { path: rel, size: 0, binary: false, content: '', truncated: false, hidden: true }
+  const size = fs.statSync(full).size
+  const fd = fs.openSync(full, 'r')
+  const buf = Buffer.alloc(Math.min(size, MAX_READ))
+  try { fs.readSync(fd, buf, 0, buf.length, 0) } finally { fs.closeSync(fd) }
+  const binary = buf.subarray(0, 8000).includes(0)
+  if (kind === 'masked') {
+    // A settings file that is no text, or cut short, is not shown at all: a cut could fall inside a value.
+    if (binary || size > MAX_READ) return { path: rel, size: 0, binary: false, content: '', truncated: false, hidden: true }
+    return { path: rel, size, binary: false, content: maskSettings(buf.toString('utf8')), truncated: false, masked: true }
+  }
+  return { path: rel, size, binary, content: binary ? '' : buf.toString('utf8'), truncated: size > MAX_READ }
+}

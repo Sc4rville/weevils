@@ -298,7 +298,9 @@ export function CodeFile({ projectId, repo, path, machine, line, file, err, kick
       )}
       {file?.editable && file.revision && onSaved && <MarkdownEditor key={`${machine}:${repo}:${path}`} file={file} machine={machine} repo={repo} path={path} onSaved={onSaved} onEditing={setEditing} />}
       {file?.binary && <div className="in meta empty">{t.binary}</div>}
-      {file && !file.binary && !editing && (
+      {file?.hidden && <div className="in meta empty">{t.hiddenFile}</div>}
+      {file?.masked && <div className="in meta">{t.maskedFile}</div>}
+      {file && !file.binary && !file.hidden && !editing && (
         <div ref={box} className={`in code lines ${prose ? '' : 'mono'}${native ? ' native' : ''}`} style={{ ['--gw' as string]: `${String(lines.length).length}ch` }}>
           {lines.map((text, i) => {
             const r = native ? null : lineRange(sel, i, text.length)

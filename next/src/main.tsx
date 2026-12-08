@@ -1072,7 +1072,7 @@ function App() {
             back out to the right (its chevron, or its swipe following the finger), uncovering what was under it. */}
         <AnimatePresence>
           {pages.map(({ p }, i) => {
-            const key = `${i}:${p.kind}:${p.kind === 'files' ? `${p.repo}/${p.dir}` : p.kind === 'file' ? p.path : p.kind === 'project' ? p.projectId : p.kind === 'session' || p.kind === 'auto' || p.kind === 'auto-conv' ? p.id : p.kind === 'page-studio' ? p.slug : p.kind === 'webpage' ? p.path : ''}`
+            const key = `${i}:${p.kind}:${p.kind === 'files' ? `${p.repo}/${p.dir}` : p.kind === 'own-files' ? p.dir ?? '' : p.kind === 'file' || p.kind === 'own-file' ? p.path : p.kind === 'project' ? p.projectId : p.kind === 'session' || p.kind === 'auto' || p.kind === 'auto-conv' ? p.id : p.kind === 'page-studio' ? p.slug : p.kind === 'webpage' ? p.path : ''}`
             if (p.kind === 'pages-new') return <NewPage key={key} />
             if (p.kind === 'page-studio') return <PageStudio key={key} slug={p.slug} />
             if (p.kind === 'own') return <NextOwnPage key={key} />

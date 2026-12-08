@@ -80,6 +80,10 @@ export function PageView({ page }: { page: Page }) {
       return <FilesPage projectId={page.projectId} repo={page.repo} dir={page.dir} />
     case 'file':
       return <FilePage projectId={page.projectId} repo={page.repo} path={page.path} line={page.line} />
+    case 'own-files':
+      return <OwnFilesPage dir={page.dir} />
+    case 'own-file':
+      return <OwnFilePage path={page.path} />
     case 'project':
       return <ProjectPage projectId={page.projectId} />
     case 'machine':
@@ -387,8 +391,6 @@ function FilesPage({ projectId, repo, dir = '' }: { projectId: string; repo?: st
   const machine = (theRepo && project?.where[theRepo]) || (snap.machines[0]?.id ?? '')
   const [files, setFiles] = useState<string[] | null>(null)
   const [err, setErr] = useState<string | null>(null)
-  const [shown, setShown] = useState(FILES_STEP)
-  useEffect(() => setShown(FILES_STEP), [theRepo, dir])
   useEffect(() => {
     if (!theRepo) return
     let off = false
@@ -399,21 +401,6 @@ function FilesPage({ projectId, repo, dir = '' }: { projectId: string; repo?: st
       off = true
     }
   }, [theRepo, machine])
-
-  const entries = useMemo(() => {
-    if (!files) return null
-    const prefix = dir ? `${dir}/` : ''
-    const folders = new Map<string, number>()
-    const leaves: string[] = []
-    for (const f of files) {
-      if (!f.startsWith(prefix)) continue
-      const rest = f.slice(prefix.length)
-      const slash = rest.indexOf('/')
-      if (slash >= 0) folders.set(rest.slice(0, slash), (folders.get(rest.slice(0, slash)) ?? 0) + 1)
-      else leaves.push(rest)
-    }
-    return { folders: [...folders].sort((a, b) => a[0].localeCompare(b[0])), leaves: leaves.sort((a, b) => a.localeCompare(b)) }
-  }, [files, dir])
 
   if (!project) return <Missing />
   const slot = colors[projectId] ?? 'agent'
@@ -431,26 +418,56 @@ function FilesPage({ projectId, repo, dir = '' }: { projectId: string; repo?: st
   }
 
   return (
-    <Shell
+    <FileTree
+      files={files}
+      dir={dir}
+      err={err}
       slot={slot}
       kicker={dir ? (dir.split('/').at(-2) ?? theRepo) : project.name}
-      title={dir ? dir.split('/').pop() : theRepo}
-      meta={files ? t.files(files.length) : t.reading}
-    >
+      title={dir ? (dir.split('/').pop() ?? theRepo) : theRepo}
+      folder={(d) => push({ kind: 'files', projectId, repo: theRepo, dir: d })}
+      file={(path) => push({ kind: 'file', projectId, repo: theRepo, path })}
+    />
+  )
+}
+
+/** One folder of a flat list of files, the explorer of a repo and of the person's own files alike: its folders first
+ *  (with how many files each holds), then its files, a long folder in slices. */
+function FileTree({ files, dir, err, slot, kicker, title, folder, file, intro }: {
+  files: string[] | null; dir: string; err: string | null; slot: string; kicker: string; title: string
+  folder: (dir: string) => void; file: (path: string) => void; intro?: ReactNode
+}) {
+  const t = useT(M)
+  const [shown, setShown] = useState(FILES_STEP)
+  useEffect(() => setShown(FILES_STEP), [dir])
+  const entries = useMemo(() => {
+    if (!files) return null
+    const prefix = dir ? `${dir}/` : ''
+    const folders = new Map<string, number>()
+    const leaves: string[] = []
+    for (const f of files) {
+      if (!f.startsWith(prefix)) continue
+      const rest = f.slice(prefix.length)
+      const slash = rest.indexOf('/')
+      if (slash >= 0) folders.set(rest.slice(0, slash), (folders.get(rest.slice(0, slash)) ?? 0) + 1)
+      else leaves.push(rest)
+    }
+    return { folders: [...folders].sort((a, b) => a[0].localeCompare(b[0])), leaves: leaves.sort((a, b) => a.localeCompare(b)) }
+  }, [files, dir])
+  return (
+    <Shell slot={slot} kicker={kicker} title={title} meta={files ? t.files(files.length) : t.reading}>
+      {intro}
       {err && <ErrorBand text={err} />}
       {entries?.folders.map(([name, count]) => (
-        <Line key={name} ch="/" meta={t.files(count)} onClick={() => push({ kind: 'files', projectId, repo: theRepo, dir: dir ? `${dir}/${name}` : name })}>
+        <Line key={name} ch="/" meta={t.files(count)} onClick={() => folder(dir ? `${dir}/${name}` : name)}>
           <span className="strong">{name}</span>
         </Line>
       ))}
-      {entries?.leaves.slice(0, shown).map((name) => {
-        const path = dir ? `${dir}/${name}` : name
-        return (
-          <Line key={name} ch="·" onClick={() => push({ kind: 'file', projectId, repo: theRepo, path })}>
-            {name}
-          </Line>
-        )
-      })}
+      {entries?.leaves.slice(0, shown).map((name) => (
+        <Line key={name} ch="·" onClick={() => file(dir ? `${dir}/${name}` : name)}>
+          {name}
+        </Line>
+      ))}
       {entries && entries.leaves.length > shown && (
         <Line ch="+" go={null} onClick={() => setShown((n) => n + FILES_STEP)}>
           <span className="meta">{t.moreFiles(Math.min(FILES_STEP, entries.leaves.length - shown))}</span>
@@ -459,6 +476,56 @@ function FilesPage({ projectId, repo, dir = '' }: { projectId: string; repo?: st
       {entries && entries.folders.length + entries.leaves.length === 0 && <div className="in meta empty">{t.emptyDir}</div>}
     </Shell>
   )
+}
+
+/** The person's own files (server/own-files.ts), opened from their column: their config folder and their layer, in
+ *  the repos' explorer. The server decides what opens: settings with their names only, keys by their name only. */
+function OwnFilesPage({ dir = '' }: { dir?: string }) {
+  const { snap, push } = useApp()
+  const t = useT(M)
+  const [files, setFiles] = useState<string[] | null>(null)
+  const [err, setErr] = useState<string | null>(null)
+  useEffect(() => {
+    let off = false
+    api.ownFiles()
+      .then((r) => !off && setFiles(r.files))
+      .catch((e) => !off && setErr((e as Error).message))
+    return () => {
+      off = true
+    }
+  }, [])
+  const name = snap.config?.own?.name || t.ownFiles
+  return (
+    <FileTree
+      files={files}
+      dir={dir}
+      err={err}
+      slot="agent"
+      kicker={dir ? (dir.split('/').at(-2) ?? t.ownFiles) : name}
+      title={dir ? (dir.split('/').pop() ?? t.ownFiles) : t.ownFiles}
+      intro={dir ? undefined : <div className="in meta">{t.ownFilesIntro}</div>}
+      folder={(d) => push({ kind: 'own-files', dir: d })}
+      file={(path) => push({ kind: 'own-file', path })}
+    />
+  )
+}
+
+function OwnFilePage({ path }: { path: string }) {
+  const t = useT(M)
+  const [file, setFile] = useState<FileContent | null>(null)
+  const [err, setErr] = useState<string | null>(null)
+  useEffect(() => {
+    let off = false
+    setFile(null)
+    setErr(null)
+    api.ownFile(path)
+      .then((f) => !off && setFile(f))
+      .catch((e) => !off && setErr((e as Error).message))
+    return () => {
+      off = true
+    }
+  }, [path])
+  return <CodeFile key={path} projectId="" repo="" path={path} machine="" file={file} err={err} kicker={path.split('/').at(-2) ?? t.ownFiles} />
 }
 
 function FilePage({ projectId, repo, path, line }: { projectId: string; repo: string; path: string; line?: number }) {

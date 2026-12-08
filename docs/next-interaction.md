@@ -38,7 +38,12 @@ once, and the code follows. Behaviour is never flipped back and forth.
   as they set it (`WEEVILS_OWN_NAME`, else their own name), in weevboss's colour. Built like weevils' block: the photo
   opens weevboss's conversation, the name folds, « > » opens « Just for you » (what is theirs alone on this weevils:
   memory, their requests, their automations and pages, their look; it lives outside the code, so no update touches
-  it), « + » starts a conversation with no repo, and those conversations are its rows while they work. On weevils'
+  it), « / » opens their files (2026-12-08) in the repos' own explorer: this install's config folder
+  (`~/.config/weevils`) and their own layer (`custom/`), read-only, each file under a rule decided by the server
+  (server/own-files.ts): their layer, weevboss's memory and their photo open; a settings file (`env`, its backups,
+  `service.conf`) shows its names only, every value masked; a key, a token or any file weevils does not know shows
+  its name only. The machine's explorer still never opens that folder. « + » starts a conversation with no repo, and
+  those conversations are its rows while they work. On weevils'
   author's install (`WEEVILS_AUTHOR=1`, a setting of the install, never a name in the code) the « weevils » column
   stays on top as it was — weevboss and weevils' own repo, what goes to next and then to a release — with one quiet row
   under its name, « 1.0 released · 3 waiting on next », and its page opening on the version out and the changelog's

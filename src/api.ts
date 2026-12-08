@@ -70,6 +70,10 @@ export interface FileContent {
   binary: boolean
   content: string
   truncated: boolean
+  /** The person's own settings file (server/own-files.ts): its names only, every value masked. */
+  masked?: boolean
+  /** A key of theirs, or a file weevils does not know: its name only, never its content. */
+  hidden?: boolean
 }
 
 const CREATE_OPTIMIZER_KEY = 'weevils-create-optimizer-id'
@@ -297,6 +301,9 @@ export const api = {
   timeZoneState: () => call<import('./time-zone').TzState>('GET', '/api/prefs/tz'),
   fs: (machine: string, path: string) => call<FsListing>('GET', `/api/fs?machine=${enc(machine)}&path=${enc(path)}`),
   fsFile: (machine: string, path: string) => call<FileContent>('GET', `/api/fs/file?machine=${enc(machine)}&path=${enc(path)}`),
+  /** The person's own files, from their column (server/own-files.ts): their config folder and their layer. */
+  ownFiles: () => call<{ files: string[] }>('GET', '/api/me/files'),
+  ownFile: (path: string) => call<FileContent>('GET', `/api/me/file?path=${enc(path)}`),
   usage: () => call<UsageInfo>('GET', '/api/usage'),
   usageToday: () => call<UsageToday>('GET', '/api/usage/today'),
   usageRate: () => call<TokenRate>('GET', '/api/usage/rate'),

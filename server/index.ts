@@ -139,6 +139,7 @@ import { addedThemesIn, liveThemesReader } from './live-themes.ts'
 import { validTz } from './auto-time.ts'
 import { chooseTz, noteDeviceTz, tzState, userTz } from './user-time.ts'
 import { avatarFile, isAuthor, refreshGithubAvatar } from './own-column.ts'
+import { ownFileList, readOwnFile } from './own-files.ts'
 import { releaseNotes, type ReleaseNotes } from './release-notes.ts'
 
 // Under weevils' launcher on a Mac (server/weevils-launcher.c): never a server left behind if the launcher is killed
@@ -1310,6 +1311,16 @@ const routes: [string, RegExp, Handler][] = [
     if (req.headers['if-none-match'] === etag) { res.writeHead(304, { etag, 'cache-control': 'no-cache' }); return res.end() }
     res.writeHead(200, { 'content-type': 'text/css; charset=utf-8', 'cache-control': 'no-cache', etag, 'x-content-type-options': 'nosniff' })
     res.end(css)
+  }],
+  // The person's own files, from their column (server/own-files.ts): their config folder and their layer, each file
+  // open, masked (settings: names only) or its name only (keys). Their app only, never an agent or a script.
+  ['GET', /^\/api\/me\/files$/, (req, res) => {
+    if (!door.speaksForUser(req)) return json(res, 403, { error: tr(PRM).yours })
+    json(res, 200, { files: ownFileList() })
+  }],
+  ['GET', /^\/api\/me\/file$/, (req, res, url) => {
+    if (!door.speaksForUser(req)) return json(res, 403, { error: tr(PRM).yours })
+    try { json(res, 200, readOwnFile(url.searchParams.get('path') ?? '')) } catch (e) { json(res, 404, { error: (e as Error).message }) }
   }],
   // The photo on the person's own column (server/own-column.ts): their own file, else their GitHub picture kept here.
   ['GET', /^\/api\/me\/avatar$/, (_req, res) => {

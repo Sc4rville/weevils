@@ -529,7 +529,9 @@ run_edge() {
   sed -n '/weevils is ready\|almost there/,$p' "$work/lan.log" | sed 's/^/  │ /'
   check "exits 0, WEEVILS_HOST=0.0.0.0" bash -c "[ \$(cat '$work/lan.rc') = 0 ] && docker exec -e WEEVILS_LINK=off $c grep -qx WEEVILS_HOST=0.0.0.0 /root/.config/weevils/env"
   check "end screen: the LAN address ($ip) with a QR code" bash -c "grep -q 'http://$ip:4179/#k=' '$work/lan.log' && grep -qE '$QR' '$work/lan.log'"
-  check "a private address: no warning, but http limits said" bash -c "! grep -q 'not a private network address' '$work/lan.log' && grep -q 'neither the microphone nor notifications' '$work/lan.log'"
+  # The person's end screen is short since 2026-12-01 (e8066e33): the http limits are said to an agent (--agent) and
+  # in the app, no longer on this screen; a private address still gets no warning.
+  check "a private address: no warning" bash -c "! grep -q 'not a private network address' '$work/lan.log'"
   check "weevilsd answers on the LAN address" docker exec -e WEEVILS_LINK=off "$c" curl -sf "http://$ip:4179/api/me"
 
   say "edge: nginx already holds ports 80 and 443: --domain installs no Caddy and leaves nginx alone"

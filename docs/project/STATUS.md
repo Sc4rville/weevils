@@ -28,8 +28,7 @@ they can be closed.
 
 ## In progress
 
-- The core on every machine, one leader (docs/project/core-everywhere.md, T-11): built and tested on two Docker
-  machines, off until switched on (`WEEVILS_LEAD=1`) on the VPS and the PC.
+- The core on every machine, one leader (T-11): built and tested, off until `WEEVILS_LEAD=1` on each machine.
 - Talks in For you: important conversations with the owner, their outcomes written through this protocol (T-1).
 - Calmer screens: connection blips that vanish once settled, no odd displays when a bug happens (T-4).
 - The public repo's presentation: the new front page landed, being polished (T-5).

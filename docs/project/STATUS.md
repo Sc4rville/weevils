@@ -43,8 +43,8 @@ they can be closed.
 - Macs installed since 5 Dec can't self-update (bash 3.2): fixed on next, ships with the next release (T-9).
 - Public repo, `next` reaches the author's installs, `main` every install: no personal value (names, domains,
   machines, keys) in code, tests, docs or commits; `npm run check` and the pre-push guard refuse them, never `--no-verify`.
-- The instructions every session gets (server/agent-launch.ts) are near what a terminal command holds (core.ts
-  `TERMINAL_MAX`, 6000 bytes per argument through tmux): add nothing there; use hooks or the repo's own files.
+- A launch goes through tmux in one 16 KB message (mux.ts `TMUX_COMMAND_MAX`, core.ts fitLaunch); the instructions
+  every session gets (server/agent-launch.ts) take most of it: add nothing there; use hooks or the repo's own files.
 - Never `tmux -L weevils kill-server`, never a test copy by hand next to a real install: `scripts/test-copy.sh`
   (Docker). Live behaviour is checked on a copy, never on the instance someone uses.
 - Run time-sensitive tests with `TZ=UTC` (the install gate runs in UTC). Under the full suite's load, weevbook

@@ -167,8 +167,17 @@ export async function sessionPath(cwd: string): Promise<Record<string, string>> 
 let personal: () => boolean | undefined = () => undefined
 export const setPersonal = (f: () => boolean | undefined) => void (personal = f)
 
-/** extra: more environment for the agent; null unsets the variable (the Claude account, server/claude-accounts.ts). */
-export async function spawnWv(name: string, cwd: string, tool: Tool, title: string, command: string[], sessionId?: string, mode?: 'structured', extra: Record<string, string | null> = {}) {
+/**
+ * tmux sends a whole command to its server in one message of 16 384 bytes: new-session's arguments, each with its
+ * NUL, the agent's command included. Past that (about 16 360 bytes measured with tmux 3.6) it answers « command too
+ * long » and nothing starts. A launch stays under this, with a margin for other tmux versions.
+ */
+export const TMUX_COMMAND_MAX = 16_000
+/** The bytes a list of arguments takes in tmux's message. */
+export const commandBytes = (args: readonly string[]) => args.reduce((n, a) => n + Buffer.byteLength(a) + 1, 0)
+
+/** new-session's arguments up to the agent's command: the session's name, folder, environment and prefixes. */
+async function sessionHead(name: string, cwd: string, tool: Tool, extra: Record<string, string | null>): Promise<string[]> {
   // Plusieurs arguments : tmux lance la commande directement, sans shell (pas d'injection possible) ; env non plus.
   const set = Object.fromEntries(Object.entries(extra).filter((e): e is [string, string] => e[1] !== null))
   const unset = Object.entries(extra).filter(([, v]) => v === null).flatMap(([k]) => ['-u', k])
@@ -180,7 +189,20 @@ export async function spawnWv(name: string, cwd: string, tool: Tool, title: stri
   const g = cwd === ORCH_DIR ? { low: false } : gentleOf(process.env.WEEVILS_GENTLE, personal())
   const env = Object.entries({...QUIET_ENV, ...(await sessionPath(cwd)), ...own, ...gentleEnv(g), ...set}).flatMap(([k, v]) => ['-e', `${k}=${v}`])
   const gentle = gentlePrefix(g, (bin) => !!which(bin))
-  await tmux(['new-session', '-d', '-s', name, '-x', '120', '-y', '40', '-c', cwd, ...env, ...NO_TMUX, ...unset, ...gentle, ...command], cwd)
+  return ['new-session', '-d', '-s', name, '-x', '120', '-y', '40', '-c', cwd, ...env, ...NO_TMUX, ...unset, ...gentle]
+}
+
+/** The bytes left for an agent's command in a new session (TMUX_COMMAND_MAX minus what spawnWv puts around it). */
+export async function commandRoom(name: string, cwd: string, tool: Tool, extra: Record<string, string | null> = {}): Promise<number> {
+  return TMUX_COMMAND_MAX - commandBytes(await sessionHead(name, cwd, tool, extra))
+}
+
+/** extra: more environment for the agent; null unsets the variable (the Claude account, server/claude-accounts.ts). */
+export async function spawnWv(name: string, cwd: string, tool: Tool, title: string, command: string[], sessionId?: string, mode?: 'structured', extra: Record<string, string | null> = {}) {
+  const args = [...(await sessionHead(name, cwd, tool, extra)), ...command]
+  // Said here, with the size, rather than by tmux's bare « command too long ».
+  if (commandBytes(args) > TMUX_COMMAND_MAX) throw new Error(`command too long: ${commandBytes(args)} bytes for tmux (${TMUX_COMMAND_MAX} at most)`) // i18n-ignore : journal technique
+  await tmux(args, cwd)
   if (mode) await setOpt(name, '@wv_mode', mode)
   await setOpt(name, '@wv_tool', tool)
   await setOpt(name, '@wv_title', title)

@@ -113,7 +113,7 @@ import { ExplicitReactions, isEmoji, isStateReaction, withBossReactions, withSes
 import type { WvSession } from './mux.ts'
 import { pumpCall, pumpCommand, pumpForget, pumpReady, pumpState, structuredOn } from './pump.ts'
 import { accounts, accountsOn } from './claude-accounts.ts'
-import { capture, type ScreenDialog, flatScreen, killWv, listWv, sendKey, sendText, sessionPath, setOpt, spawnWv, wvName } from './mux.ts'
+import { capture, commandBytes, commandRoom, type ScreenDialog, flatScreen, killWv, listWv, sendKey, sendText, sessionPath, setOpt, spawnWv, wvName } from './mux.ts'
 import TerminalM from './i18n/terminal.ts'
 import { composerDraft, moves, readScreen, redactScreen, screenId, stuckChoices, stuckQuestion, type Hold, type Reading, type TerminalState } from './terminal.ts'
 import { activeRequestLang, installationLang, lang, onLangChange, readerLang, tr, user, withLang, type Lang } from './i18n.ts'
@@ -380,15 +380,39 @@ export function checkCommand(command: string): string {
 export const TERMINAL_MAX = 6000
 
 /** Un message trop long pour le terminal : le texte intégral va dans l'inbox (fichier .md), l'agent reçoit son début
- * (signature « [from:x] » comprise) et le chemin du fichier. Un message court passe tel quel. */
-export function fitTerminal(text: string, dir = INBOX_DIR): string {
-  if (Buffer.byteLength(text) <= TERMINAL_MAX) return text
+ * (signature « [from:x] » comprise) et le chemin du fichier. Un message court passe tel quel. max : la place qu'il a
+ * (TERMINAL_MAX, ou moins quand le reste de la commande de lancement en prend beaucoup, core.ts spawn) ; dir : un dossier
+ * que l'agent peut lire (une session en prison ne voit pas l'inbox de weevils). */
+export function fitTerminal(text: string, dir = INBOX_DIR, max = TERMINAL_MAX): string {
+  if (Buffer.byteLength(text) <= max) return text
   fs.mkdirSync(dir, { recursive: true })
   const file = path.join(dir, `${new Date().toISOString().slice(0, 10)}-message-${crypto.randomBytes(3).toString('hex')}.md`)
   fs.writeFileSync(file, text)
-  const cut = text.slice(0, 1500)
-  const head = cut.slice(0, Math.max(cut.lastIndexOf(' '), 1000)).trimEnd()
-  return `${head}… ${tr(M).longMessage(file)}`
+  const note = tr(M).longMessage(file)
+  // Its start, up to 1500 bytes, within what is left once the note is there (none at all when there is no room).
+  const room = Math.min(1500, max - Buffer.byteLength(note) - 4)
+  let cut = text.slice(0, Math.max(room, 0))
+  while (cut && Buffer.byteLength(cut) > room) cut = cut.slice(0, -1)
+  const space = cut.lastIndexOf(' ')
+  const head = (space >= room * 2 / 3 ? cut.slice(0, space) : cut).trimEnd()
+  return head ? `${head}… ${note}` : note
+}
+
+/**
+ * A launch command cut to what tmux takes (room: the bytes left for it, mux.ts commandRoom). Weevils' instructions to
+ * the agent (--append-system-prompt, Codex's developer_instructions) go whole: cut, the agent would read only their
+ * start. Any other argument longer than TERMINAL_MAX is cut as a message. The start message (the last argument, when it
+ * is one: not an option, an option's value or the session's id) gets at most what the rest leaves, in one cut: its full
+ * text in one file. An automation's jail, barriers and deny list stay whole; a command still too long then is refused
+ * by spawnWv, with its size.
+ */
+export function fitLaunch(command: string[], room: number, sessionId?: string, dir = INBOX_DIR): string[] {
+  const n = command.length
+  const message = n >= 2 && command[n - 1] !== sessionId && !command[n - 1].startsWith('-') && !command[n - 2].startsWith('-')
+  const kept = (a: string, i: number) => command[i - 1] === '--append-system-prompt' || a.startsWith('developer_instructions=')
+  const rest = command.slice(0, message ? -1 : n).map((a, i) => (kept(a, i) ? a : fitTerminal(a, dir)))
+  if (!message) return rest
+  return [...rest, fitTerminal(command[n - 1], dir, Math.min(TERMINAL_MAX, room - commandBytes(rest) - 1))]
 }
 
 export function withFiles(text: string, saved: { path: string; image: boolean }[]): string {
@@ -2765,8 +2789,9 @@ export class Weevils {
     await this.spawn('claude', cwd, s.title, [...command, text], s.id)
   }
 
-  /** structuredFirst (a string, possibly empty): launch through server/claude-pump.mjs, with this first message. */
-  private async spawn(tool: Tool, cwd: string, title: string, command: string[], sessionId?: string, structuredFirst?: string): Promise<string> {
+  /** structuredFirst (a string, possibly empty): launch through server/claude-pump.mjs, with this first message.
+   *  inbox: where a start message too long for the terminal is written in full (a folder the session can read). */
+  private async spawn(tool: Tool, cwd: string, title: string, command: string[], sessionId?: string, structuredFirst?: string, inbox = INBOX_DIR): Promise<string> {
     this.assertSourceExecution(cwd)
     // On a Mac, the guard that keeps every agent out of the private folders (server/mac-guard.mjs).
     command = tool === 'claude' ? withMacGuard(command) : codexMacGuard(command)
@@ -2792,7 +2817,10 @@ export class Weevils {
     // Le message de départ (dernier argument) passe lui aussi par tmux ; en mode structuré, par un fichier. Les consignes
     // de weevils à l'agent (--append-system-prompt, developer_instructions de Codex) passent entières : coupées, l'agent
     // n'en lirait que le début. agent-launch.test.ts garde la commande, message de départ compris, sous ce que tmux prend.
-    command = mode ? pumpCommand(name, command, structuredFirst) : command.map((a, i, all) => all[i - 1] === '--append-system-prompt' || a.startsWith('developer_instructions=') ? a : fitTerminal(a))
+    // The whole command, wrap, environment and settings included, goes through tmux in one message (mux.ts
+    // TMUX_COMMAND_MAX). An automation brings a lot around its brief (jail, barriers, deny list): the start message
+    // gets what is left, the rest of it in a file (fitLaunch).
+    command = mode ? pumpCommand(name, command, structuredFirst) : fitLaunch(command, await commandRoom(name, cwd, tool, extra), sessionId, inbox)
     try {
       await (acc ? spawnWv(name, cwd, tool, title.slice(0, 60), command, sessionId, mode, extra) : mode ? spawnWv(name, cwd, tool, title.slice(0, 60), command, sessionId, mode) : spawnWv(name, cwd, tool, title.slice(0, 60), command, sessionId))
       acc?.noteOwner(sessionId)
@@ -4517,13 +4545,13 @@ export class Weevils {
    *  devant tout le reste (la prison bwrap de la tâche). unattended : une automatisation, dont Codex garde son bac à sable
    *  (unattendedCodexFlags). Permission prompts: the global choice, as every agent's, never a session's own (the run's
    *  jail — deny list, bwrap, barriers, Codex's sandbox — holds the same either way). */
-  async createIn(cwd: string, title: string, text: string, args: string[] = [], env: { set?: Record<string, string>; unset?: string[]; wrap?: string[]; unattended?: boolean } = {}, tool: Tool = preferredTool(), sessionId?: string): Promise<{ id: string }> {
+  async createIn(cwd: string, title: string, text: string, args: string[] = [], env: { set?: Record<string, string>; unset?: string[]; wrap?: string[]; unattended?: boolean; /** where a brief too long for the terminal goes in full: a folder the jailed session sees */ inbox?: string } = {}, tool: Tool = preferredTool(), sessionId?: string): Promise<{ id: string }> {
     this.assertSourceExecution(cwd)
     if (tool === 'codex') {
       const un = (env.unset ?? []).filter((k) => /^[A-Za-z_]\w*$/.test(k)).flatMap((k) => ['-u', k])
       const st = Object.entries(env.set ?? {}).filter(([k]) => /^[A-Za-z_]\w*$/.test(k)).map(([k, v]) => `${k}=${v}`)
       // Codex ne laisse pas choisir l'identifiant : c'est le nom de la pane, jusqu'à ce que son transcript apparaisse.
-      const name = await this.spawn('codex', cwd, title, [...(env.wrap ?? []), ...(un.length || st.length ? ['env', ...un, ...st] : []), 'codex', ...(env.unattended ? unattendedCodexFlags() : projectCodexFlags()), ...args, text])
+      const name = await this.spawn('codex', cwd, title, [...(env.wrap ?? []), ...(un.length || st.length ? ['env', ...un, ...st] : []), 'codex', ...(env.unattended ? unattendedCodexFlags() : projectCodexFlags()), ...args, text], undefined, undefined, env.inbox)
       void this.acceptTrust(name)
       return { id: name }
     }
@@ -4532,7 +4560,7 @@ export class Weevils {
     const set = Object.entries(env.set ?? {}).filter(([k]) => /^[A-Za-z_]\w*$/.test(k)).map(([k, v]) => `${k}=${v}`)
     const prefix = unset.length || set.length ? ['env', ...unset, ...set] : []
     // An automation's run brings its own --settings (its deny list): the docs hooks stay out, never a second one.
-    await this.spawn('claude', cwd, title, [...(env.wrap ?? []), ...prefix, ...projectClaude(undefined, undefined, !args.includes('--settings')), ...args, '--session-id', id, text], id)
+    await this.spawn('claude', cwd, title, [...(env.wrap ?? []), ...prefix, ...projectClaude(undefined, undefined, !args.includes('--settings')), ...args, '--session-id', id, text], id, undefined, env.inbox)
     return { id }
   }
 

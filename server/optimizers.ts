@@ -401,6 +401,24 @@ export function jailArgs(o: { home: string; hide: string[]; roots: string[]; rw:
   ]
 }
 
+/**
+ * The jail as a short command prefix: bwrap reads its options from a file (--args, NUL-separated) instead of the command
+ * line, so the launch fits in tmux's one message (mux.ts TMUX_COMMAND_MAX) however many folders it hides or binds (a
+ * real home and its private folders: 2.5 KB and more). The same jail, option for option. The file sits in weevils' data
+ * (hidden in the jail, never writable by a task) and is opened by sh before bwrap starts; bwrap reads it whole and
+ * closes it, so the task never holds it. Written to a temporary name then renamed: a jail starting meanwhile (the
+ * checks of a run that ends) reads the old whole file or the new one, never half.
+ */
+export function jailWrap(args: string[], file: string): string[] {
+  const options = args[args.length - 1] === '--' ? args.slice(0, -1) : args
+  if (options.some((a) => a.includes('\0'))) throw new Error('jail: an argument holds a NUL byte') // i18n-ignore : journal technique
+  fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 })
+  const tmp = `${file}.${process.pid}.tmp`
+  fs.writeFileSync(tmp, options.map((a) => a + '\0').join(''), { mode: 0o600 })
+  fs.renameSync(tmp, file)
+  return ['/bin/sh', '-c', 'exec bwrap --args 3 -- "$@" 3<"$0"', file]
+}
+
 /** One decision of the supervisor: relaunched after a failed, blocked or stalled run; gave up after MAX_RELAUNCHES;
  *  sent a run's question to For you. */
 export interface Supervision { at: number; action: 'relaunch' | 'gave-up' | 'asked'; why: string }
@@ -2348,7 +2366,7 @@ export class Optimizers {
       git: repoGit && fs.statSync(repoGit, { throwIfNoEntry: false })?.isDirectory() ? repoGit : undefined,
       show,
     })
-    if (await this.sys.jail(args)) return ['bwrap', ...args]
+    if (await this.sys.jail(args)) return jailWrap(args, path.join(path.dirname(this.file), 'jails', `${o.id}.args`))
     if (!this.noJailSaid) console.log(`[auto] ${this.platform === 'darwin' ? 'pas de prison sur macOS' : 'bwrap absent'} : les tâches tournent sans prison (barrières d'environnement et interdits seuls)`)
     this.noJailSaid = true
     return []
@@ -2441,7 +2459,9 @@ export class Optimizers {
       if (tool === 'codex' && !wrap.length) throw new Error(this.noJail())
       step = 'start'
       if(o.deletedAt){o.state='refused';return}
-      const { id } = tool === 'codex' ? await this.w.createIn(cwd, o.title, text, on.relay || preferredTool() !== 'codex' ? relayCodexArgs() : [], { ...guardEnv(guard, process.env, this.platform), wrap:executionWrap, unattended: true }, 'codex') : await this.w.createIn(cwd, o.title, text, SAFETY_ARGS, { ...guardEnv(guard, process.env, this.platform), wrap:executionWrap, unattended: true }, 'claude', on.sessionId)
+      // A brief too long for the terminal goes in full beside its report: a folder the jailed session reads and writes.
+      const inbox = path.dirname(this.reportFile(o))
+      const { id } = tool === 'codex' ? await this.w.createIn(cwd, o.title, text, on.relay || preferredTool() !== 'codex' ? relayCodexArgs() : [], { ...guardEnv(guard, process.env, this.platform), wrap:executionWrap, unattended: true, inbox }, 'codex') : await this.w.createIn(cwd, o.title, text, SAFETY_ARGS, { ...guardEnv(guard, process.env, this.platform), wrap:executionWrap, unattended: true, inbox }, 'claude', on.sessionId)
       o.sessionId = id
       o.seenAt = Date.now()
       console.log(`[auto] lancée : ${o.title} (${cwd})${tool === 'codex' ? ' · sur Codex (Claude à sa limite)' : ''}`)

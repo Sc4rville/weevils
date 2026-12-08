@@ -15,6 +15,9 @@ import { PORT } from './config.ts'
 import { BACKOFF_MS, DENY, isBlocked, MAX_RELAUNCHES, STALL_MS, SUPERVISE_MS, mainRef, pushBranch, leftWork, refreshWorktree, FIRST_ROUND_MS, IDLE_MS, KEEP_MS, MAX_FAILED_RUNS, MAX_RUN_MS, MAX_RUNS, MAX_TALK, MAX_TRIES, MAX_WAITING, MAC_DENY, MEM_REFRESH_MS, REFILL_GAP_MS, optimizerRoutes, MIN_FREE_BYTES, RETRY_MS, ROUND_EVERY_MS, ROUND_MEMORY_MS, SAFETY_ARGS, TALK_BACKOFF_MS, TALK_CHARS, VANISH_MS, Optimizers, agreedDigest, denyList, freeReason, guardEnv, isRepeat, jailArgs, isStall, memGauge, parsePatch, parseProposals, parseSuggestions, runLimit, slug, stallKind, tidy, tryJail, type Sys } from './optimizers.ts'
 import { availableMem } from './platform.ts'
 
+/** The jail of a wrap (jailWrap): bwrap's options as written in its file, the final « -- » included. */
+const jailIn = (wrap: string[]) => [...fs.readFileSync(wrap[3], 'utf8').split('\0').slice(0, -1), '--']
+
 // Hermetic: no claude CLI, no login check, the language fixed in memory.
 vi.mock('./fast.ts', async (orig) => { const smart = vi.fn(); return { ...(await orig<typeof import('./fast.ts')>()), smart, claudeHaiku: (...a: any[]) => smart(...a), claudeAvailable: () => true, relay: vi.fn() } })
 vi.mock('./setup.ts', () => ({ claudeLogged: vi.fn(() => true) }))
@@ -323,10 +326,12 @@ describe('auto — the runner', () => {
     expect(fs.readdirSync(env.set.GH_CONFIG_DIR)).toEqual([])
     expect(env.set.GIT_SSH_COMMAND).toBe('/bin/false')
     // …and in a jail (bwrap), tried first: its folder writable, the rest of the projects read-only.
-    expect(env.wrap[0]).toBe('bwrap')
-    expect(env.wrap.at(-1)).toBe('--')
-    expect(sys.jail).toHaveBeenCalledWith(env.wrap.slice(1))
-    expect(env.wrap.join(' ')).toContain(`--bind ${path.dirname(cwd)} ${path.dirname(cwd)}`)
+    // bwrap reads its options from a file of weevils' (jailWrap): the launch stays short whatever the jail holds.
+    expect(env.wrap.slice(0, 3)).toEqual(['/bin/sh', '-c', 'exec bwrap --args 3 -- "$@" 3<"$0"'])
+    expect(env.wrap[3]).toBe(path.join(dir, 'jails', `${o.list()[0].id}.args`))
+    const jail = jailIn(env.wrap)
+    expect(sys.jail).toHaveBeenCalledWith(jail)
+    expect(jail.join(' ')).toContain(`--bind ${path.dirname(cwd)} ${path.dirname(cwd)}`)
     expect(env.unset).toEqual(expect.arrayContaining(['GH_TOKEN', 'GITHUB_TOKEN', 'SSH_AUTH_SOCK']))
     let [run, next] = o.list()
     expect(run).toMatchObject({ state: 'running', sessionId: 'sess-1' })
@@ -426,7 +431,8 @@ describe('auto — the runner', () => {
     for (let i = 0; i < 5; i++) await flush()
     const [cwd, box] = vi.mocked(sys.merge).mock.calls[0] as unknown as [string, { wrap: string[]; set: Record<string, string> }]
     expect(cwd).toBe(path.join(dir, 'p', '.auto', 'myshop', o.list()[0].id))
-    expect(box.wrap[0]).toBe('bwrap')
+    expect(box.wrap[0]).toBe('/bin/sh')
+    expect(jailIn(box.wrap)).toContain('--unshare-pid')
     expect(box.set.WEEVILS_SCOPE).toBe('automation')
     expect(add).toHaveBeenCalledTimes(1)
     const card = add.mock.calls[0][0]

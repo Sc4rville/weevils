@@ -280,9 +280,10 @@ hold_remote() {
     if listening "$port"; then port=$(move_remote "$id" "$port") || port=$2; fi
   fi
   echo "port $port"
-  # This machine's own core, which that machine's tunnel forwards to (it may lead one day): its port here.
+  # This machine's own core, which that machine's tunnel forwards to (it may lead one day): its port here. Only with
+  # the core on every machine (WEEVILS_LEAD=1, docs/project/core-everywhere.md).
   load_service_conf
-  echo "core $WEEVILS_PORT"
+  [ "$(cfg_get WEEVILS_LEAD)" != 1 ] || echo "core $WEEVILS_PORT"
 }
 
 # remote_token <id> — the secondary machine's local token, one line on stdin (« X-Weevils-Local: <hex> »), kept in

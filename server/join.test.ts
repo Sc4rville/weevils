@@ -215,8 +215,10 @@ describe('the core everywhere (docs/project/core-everywhere.md)', () => {
 
   }, 60_000)
 
-  it('hold tells the tunnel where the main core listens', () => {
+  it('hold tells the tunnel where the main core listens, with the core everywhere only', () => {
     const home = hub()
+    expect(run(home, 'weevils-service hold').trim()).toBe(`port ${PORT}`)
+    fs.writeFileSync(path.join(home, 'env'), 'WEEVILS_PORT=4179\nWEEVILS_LEAD=1\n')
     expect(run(home, 'weevils-service hold').trim().split('\n')).toEqual([`port ${PORT}`, 'core 4179'])
   })
 })

@@ -436,14 +436,19 @@ fi
 # ---------------------------------------------------------------- calmly
 # weevilsd that does not answer at all (stopped, or crashing at every launch) has no turn to cut: the update goes on,
 # it may be what makes it start again (2026-12-04: a Mac whose weevilsd crashed at launch was told « later » forever).
-was_down=0
-if answer=$(curl -fsS -m 8 ${lt[@]+"${lt[@]}"} "http://127.0.0.1:$port/api/snapshot" 2>/dev/null); then
+# A busy machine's weevilsd answers late (seen: 6 to 13 s for the snapshot under a load of 10 to 17 on 4 cores): it is
+# given time, and one that is listening but too slow (curl's 28) is busy, not down: later, never « updating anyway ».
+was_down=0 snap_rc=0
+answer=$(curl -fsS -m "${WEEVILS_UPDATE_WAIT:-30}" ${lt[@]+"${lt[@]}"} "http://127.0.0.1:$port/api/snapshot" 2>/dev/null) || snap_rc=$?
+if [ "$snap_rc" = 0 ]; then
   if [ "$now" = 0 ]; then
     working=$(printf '%s' "$answer" | python3 -c 'import json,sys
 d=json.load(sys.stdin)
 print(sum(1 for s in d.get("sessions", []) if s.get("status") == "working" and not s.get("archived")))' 2>/dev/null || echo unknown)
     [ "$working" = 0 ] || { busy; save; say "$to_name is out, a session is working ($working): later"; exit 0; }
   fi
+elif [ "$snap_rc" = 28 ]; then
+  [ "$now" = 1 ] || { busy; save; say "$to_name is out, weevilsd is slow to answer (a busy machine): later"; exit 0; }
 elif curl -s -m 3 -o /dev/null "http://127.0.0.1:$port/api/me" 2>/dev/null; then
   [ "$now" = 1 ] || { busy; save; say "$to_name is out, weevilsd answers but not with its sessions: later"; exit 0; }
 else

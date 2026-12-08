@@ -318,6 +318,9 @@ run_systemd() {
     say "systemd: another program takes desk's port on the main machine (a forgotten preview): desk moves by itself"
     as_3 'systemctl --user stop weevils-tunnel'
     desk_is false
+    # A dropped link leaves nothing behind on the main machine: its tunnel's session ends with its sshd (8 Dec 2026: 93
+    # of them looped on there, one per drop, after a few weeks).
+    check "main: desk's link gone, nothing of it left running (within 5 s)" as_test 'for i in $(seq 20); do pgrep -u test -f "weevils-service remote-shell desk " >/dev/null || exit 0; sleep 0.25; done; ps -o pid,ppid,args -u test | grep remote-shell; exit 1'
     as_test 'cd /tmp && (setsid python3 -m http.server 4193 --bind 0.0.0.0 >/tmp/preview.log 2>&1 & echo $! >/tmp/preview.pid)'
     check "main: desk's port now answers as another program (why=port)" away_desk port
     as_3 'systemctl --user start weevils-tunnel'

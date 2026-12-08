@@ -364,6 +364,17 @@ function machinePower(id: string, on: boolean) {
   }
 }
 for (const r of w.remotes) machinePower(r.id, !w.factory.machinesOff.includes(r.id))
+// Another machine's tunnel process whose connection is gone (weevils-service reap): ended at start, then every
+// 10 minutes. Left alone, one more looped at each drop and 93 of them choked a main machine (8 Dec 2026).
+function reapTunnels() {
+  if (!fs.existsSync(SERVICE_BIN)) return
+  execFile(SERVICE_BIN, ['reap'], { timeout: 30_000 }, (_e, out) => {
+    const n = /^reaped (\d+)$/m.exec(String(out ?? ''))?.[1]
+    if (n) console.log(`[machines] ended ${n} tunnel process(es) whose connection was gone`)
+  })
+}
+reapTunnels()
+setInterval(reapTunnels, 10 * 60_000).unref()
 // The vault for a machine that joins (07-vault.md): its deploy key on the vault's repository, the remote and the key back.
 const joinVault = (id: string, pub: string) => shareVault({ remote: vaultRemote(), keyFile: VAULT_KEY_FILE, id, pub, gh: ghRunner(which('gh') ?? 'gh', 20_000), notes: path.join(DATA_DIR, 'vault-machines.json') })
 // weevboss creates projects there, and a job handed to a session (weevils do) runs there.

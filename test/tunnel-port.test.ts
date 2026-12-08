@@ -33,6 +33,10 @@ function home(port: number) {
     `ssh-ed25519 AAAAmine me@box\nrestrict,port-forwarding,permitlisten="127.0.0.1:${port}",permitopen="127.0.0.1:${port}",command="${service} remote-shell desk ${port}" ssh-ed25519 AAAAdesk weevils-join:desk\n`)
   return h
 }
+const until = async (ok: () => boolean, ms: number) => {
+  for (const t0 = Date.now(); Date.now() - t0 < ms; await new Promise((r) => setTimeout(r, 100))) if (ok()) return true
+  return ok()
+}
 const env = (h: string) => ({ PATH: process.env.PATH, HOME: h, SSH_ORIGINAL_COMMAND: 'weevils-service hold' })
 
 it('a port another program holds: the machine gets a free one, in its key and in the remotes, and is told', async () => {
@@ -51,7 +55,7 @@ it('a port another program holds: the machine gets a free one, in its key and in
   expect(r.stderr).toContain(`desk moved from port ${taken} (held by another program) to ${moved}`)
   // Nothing here listens on the new one.
   await expect(listen(moved)).resolves.toBe(moved)
-})
+}, 30_000)
 
 it('a free port: the same one, nothing rewritten', async () => {
   const free = await listen()
@@ -90,9 +94,97 @@ it('the tunnel’s session stays while the machine is on, and ends within a seco
   const done = new Promise<number>((r) => child.once('exit', () => r(Date.now())))
   await new Promise((r) => setTimeout(r, 1500))
   expect(child.exitCode).toBeNull()
-  // Which process serves that connection is noted, for hold and drop to end it.
+  // Which process serves that connection is noted, for hold and drop to end it (a few seconds on a loaded machine).
+  expect(await until(() => fs.existsSync(path.join(remotes, 'desk.session')), 5000)).toBe(true)
   expect(fs.readFileSync(path.join(remotes, 'desk.session'), 'utf8').trim()).toMatch(/^\d+$/)
   const off = Date.now()
   fs.writeFileSync(path.join(remotes, 'desk.off'), '')
   expect((await done) - off).toBeLessThan(1500)
 })
+
+// A connection that drops: sshd goes (a session with no terminal gets no signal from it), and the tunnel's session
+// must go too, by itself. It used to wait for « off » alone and loop twice a second for ever: 93 of them, after weeks
+// of a laptop coming and going, choked a main machine (8 Dec 2026). A stand-in « sshd » (bash under that name) holds
+// the session, straight or through a shell as sshd runs a forced command; it is killed outright, as a dropped link ends.
+const gone = (pid: number) => {
+  const r = spawnSync('ps', ['-o', 'stat=', '-p', String(pid)], { encoding: 'utf8' })
+  return !r.stdout.trim() || r.stdout.trim().startsWith('Z')
+}
+const waitGone = async (pid: number, ms: number) => {
+  const t0 = Date.now()
+  while (Date.now() - t0 < ms) {
+    if (gone(pid)) return Date.now() - t0
+    await new Promise((r) => setTimeout(r, 100))
+  }
+  return -1
+}
+function fakeSshd() {
+  const bin = fs.mkdtempSync(path.join(dir, 'bin-'))
+  fs.symlinkSync(spawnSync('bash', ['-c', 'command -v bash'], { encoding: 'utf8' }).stdout.trim(), path.join(bin, 'sshd'))
+  return path.join(bin, 'sshd')
+}
+/** Starts « sshd » running the service, in the background; resolves with both pids once the service writes its own. */
+function connection(h: string, script: string, args: string[], via: 'direct' | 'shell') {
+  const run = `${script} ${args.join(' ')}`
+  const inner = via === 'shell' ? `bash -c 'bash ${run}; true'` : `bash ${run}`
+  const sshd = spawn(fakeSshd(), ['-c', `${inner} </dev/null >/dev/null 2>&1 & echo $!; wait`],
+    { env: { ...env(h), SSH_ORIGINAL_COMMAND: 'weevils-service tunnel-session' }, stdio: ['ignore', 'pipe', 'ignore'] })
+  return new Promise<{ sshd: number; child: number }>((resolve) => sshd.stdout.once('data', (b: Buffer) => resolve({ sshd: sshd.pid!, child: Number(b.toString().trim()) })))
+}
+const serviceOf = (pid: number) => {
+  // The shell in between (via: shell) is not the service: the service is its child.
+  const r = spawnSync('bash', ['-c', `ps -A -o pid= -o ppid= -o args= | awk '$2 == ${pid} && / remote-shell / { print $1 }'`], { encoding: 'utf8' })
+  return Number(r.stdout.trim().split('\n')[0]) || pid
+}
+
+for (const via of ['direct', 'shell'] as const) {
+  it(`a dropped connection (${via}): the tunnel’s session ends by itself within two seconds, and never loops on`, async () => {
+    const h = home(4997)
+    const c = await connection(h, service, ['remote-shell', 'desk', '4997'], via)
+    const noted = path.join(h, '.config', 'weevils', 'remotes', 'desk.session')
+    expect(await until(() => fs.existsSync(noted), 5000)).toBe(true)
+    await new Promise((r) => setTimeout(r, 1200))
+    const svc = via === 'shell' ? serviceOf(c.child) : c.child
+    expect(gone(svc)).toBe(false)
+    // It noted the « sshd » above it, for hold and drop to end.
+    expect(fs.readFileSync(path.join(h, '.config', 'weevils', 'remotes', 'desk.session'), 'utf8').trim()).toBe(String(c.sshd))
+    process.kill(c.sshd, 'SIGKILL')
+    const took = await waitGone(svc, 5000)
+    expect(took).toBeGreaterThanOrEqual(0)
+    expect(took).toBeLessThan(2600)
+    if (via === 'shell') try { process.kill(c.child) } catch { /* gone with it */ }
+  }, 20_000)
+}
+
+it('reap: a tunnel process whose connection is gone ends; one on a live connection, and a command that merely names it, stay', async () => {
+  const h = home(4996)
+  const bin = fs.mkdtempSync(path.join(dir, 'svc-'))
+  const script = path.join(bin, 'weevils-service')
+  // What an older weevils-service left behind: a session loop that never looks at its connection, its sshd gone.
+  fs.writeFileSync(script, '#!/usr/bin/env bash\nwhile :; do sleep 0.5; done\n', { mode: 0o755 })
+  const spawnOrphan = (cmd: string) => Number(spawnSync('bash', ['-c', `${cmd} </dev/null >/dev/null 2>&1 & echo $!`], { env: env(h), encoding: 'utf8' }).stdout.trim())
+  const orphan = spawnOrphan(`bash ${script} remote-shell desk 4996`)
+  const decoy = spawnOrphan(`bash -c 'sleep 20; : ${script} remote-shell desk 4996'`)
+  // The update: today's service, in a new file at the same place (as install does).
+  fs.copyFileSync(service, `${script}.new`)
+  fs.renameSync(`${script}.new`, script)
+  const held = await connection(h, script, ['remote-shell', 'desk', '4996'], 'direct')
+  const args = (pid: number) => spawnSync('ps', ['-ww', '-o', 'args=', '-p', String(pid)], { encoding: 'utf8' }).stdout
+  try {
+    // Every one started for real (a loaded machine takes its time).
+    expect(await until(() => args(orphan).includes('remote-shell') && args(decoy).includes('sleep 20')
+      && fs.existsSync(path.join(h, '.config', 'weevils', 'remotes', 'desk.session')), 5000)).toBe(true)
+    expect(gone(orphan)).toBe(false)
+    const r = spawnSync('bash', [script, 'reap'], { env: env(h), encoding: 'utf8', timeout: 20_000 })
+    expect(r.status).toBe(0)
+    expect(r.stdout.trim()).toBe('reaped 1')
+    expect(await waitGone(orphan, 3000)).toBeGreaterThanOrEqual(0)
+    expect(gone(held.child)).toBe(false)
+    expect(gone(decoy)).toBe(false)
+    // Nothing left to end: it says nothing.
+    expect(spawnSync('bash', [script, 'reap'], { env: env(h), encoding: 'utf8' }).stdout.trim()).toBe('')
+  } finally {
+    for (const p of [orphan, decoy, held.sshd]) try { process.kill(p, 'SIGKILL') } catch { /* gone */ }
+  }
+  expect(await waitGone(held.child, 5000)).toBeGreaterThanOrEqual(0)
+}, 30_000)

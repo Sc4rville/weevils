@@ -2,6 +2,11 @@
 
 <!-- Append-only, newest first. Never rewrite the substance of a past decision: supersede it with a new one and mark the old one "superseded by D-n". The heading alone must state the decision. -->
 
+## D-20 · 2026-12-08 · The own column's files are the install's config folder (~/.config/weevils) plus the person's layer (custom/), served by an allow-list: layer, memory, photo and guard list open; settings files names on
+- **Why:** That folder holds keys, so the machine's explorer refuses it entirely; an allow-list keeps any future file secret by default
+- **From:** claude (session fd5273d8)
+- **Status:** active
+
 ## D-19 · 2026-12-07 · A modified install is never left alone in silence: after a day of paused updates, For you offers to update and keep the person's changes, or update and drop them
 - **Why:** the released updater left edited installs on their version for good, said only in a log; the owner's choice on the hardening card
 - **Instead of:** update anyway (Homebrew's way), or leave it as it is

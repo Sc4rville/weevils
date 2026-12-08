@@ -4,6 +4,7 @@
 
 ## 2026-12
 
+- 2026-12-08 · The person's own column has « / »: their config folder and their layer in the repos' explorer, read-only; settings show names only, keys their name only (server/own-files.ts). Before, the column had no explorer and the machine's explorer refuses that folder. Needs a weevilsd restart for its two rout · r1131 · b4de448
 - 2026-12-08 · Intel Mac install checks get 50 minutes for the line and 75 for the job: Homebrew compiles tmux there for about 40 minutes, so the old 32-minute limit judged an unfinished install · r1077 · 2502169
 - 2026-12-08 · The weevils command waits up to 60 s for a busy weevilsd and says « slow to answer » instead of a traceback or an empty list; a full session id needs no snapshot; the updater treats a slow weevilsd as busy, never as down (hardening run 2026-12-08, cli-snapshot-timeout) · 4de141f
 - 2026-12-08 · Jailed automations start again on Linux: their launch no longer overflows tmux's 16 KB command (jail options read from a file, start message fitted to the room left, full brief beside the report) · 7955154

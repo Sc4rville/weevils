@@ -32,8 +32,8 @@ jobs:
       matrix:
         os: [macos-latest, macos-15-intel]
     runs-on: ${{ matrix.os }}
-    # Intel compiles tmux (about 40 minutes) before the checks.
-    timeout-minutes: ${{ matrix.os == 'macos-15-intel' && 75 || 45 }}
+    # Intel compiles tmux and its build tools (over 50 minutes) before the checks.
+    timeout-minutes: ${{ matrix.os == 'macos-15-intel' && 130 || 45 }}
     steps:
       - uses: actions/checkout@v4
       - name: the public line on a clean Mac

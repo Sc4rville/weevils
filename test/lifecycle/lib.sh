@@ -128,6 +128,9 @@ lc_server_node() {
       cmd=$(tr '\0' ' ' <"$p/cmdline" 2>/dev/null) || continue
       case $cmd in *' server/index.ts'*) ;; *) continue ;; esac
       real=$(readlink "$p/exe" 2>/dev/null || true)
+      # Without systemd, weevils-service runs the server inside a small sh loop (a role change of the core restarts it):
+      # that loop names server/index.ts too, but the server is its child. Only a program that is not a shell counts.
+      case ${real##*/} in sh|dash|bash|ash|busybox) real=''; continue ;; esac
       [ -n "$real" ] && break
     done
   else

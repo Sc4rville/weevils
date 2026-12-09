@@ -223,11 +223,14 @@ health() {
 # ---------------------------------------------------------------- main machine: register a secondary one
 
 # listening <port> — something already listens on it here, on any address (a program on 0.0.0.0:<port> keeps the
-# tunnel's sshd from binding 127.0.0.1:<port> too). Linux: /proc/net/tcp and tcp6 (no ss needed); a Mac: lsof.
+# tunnel's sshd from binding 127.0.0.1:<port> too). Linux: /proc/net/tcp and tcp6 (no ss needed); a Mac: netstat
+# (never lsof: it walks every open file of every process, which macOS reports as reads of the person's private
+# folders; server/mac-net.ts).
 listening() {
   if [ -r /proc/net/tcp ]; then
     cat /proc/net/tcp /proc/net/tcp6 2>/dev/null | awk -v p="$(printf ':%04X' "$1")" '$4 == "0A" && substr($2, length($2) - 4) == p { f = 1 } END { exit !f }'
-  elif command -v lsof >/dev/null; then lsof -nP -iTCP:"$1" -sTCP:LISTEN >/dev/null 2>&1
+  elif [ -x /usr/sbin/netstat ]; then
+    /usr/sbin/netstat -anl -p tcp 2>/dev/null | awk -v p="$1" '$1 ~ /^tcp/ && $6 == "LISTEN" && substr($4, length($4) - length(p)) == "." p { f = 1 } END { exit !f }'
   else return 1; fi
 }
 
@@ -321,12 +324,24 @@ add_remote() {
   echo "${url##*:}"
 }
 
+# mac_listen_pids <local address> — a Mac: the pid of each socket listening on that address (« 127.0.0.1.4179 »), from
+# netstat -v: « name:pid » on recent macOS (the name may hold spaces), a pid column on older ones.
+mac_listen_pids() {
+  /usr/sbin/netstat -anvl -p tcp 2>/dev/null | awk -v a="$1" '
+    /Local Address/ { col = 0; for (i = 1; i <= NF; i++) if ($i == "pid") col = i - 2; next }
+    $1 ~ /^tcp/ && $4 == a && $6 == "LISTEN" {
+      for (i = 7; i <= NF; i++) if ($i ~ /:[0-9]+$/) { sub(/.*:/, "", $i); print $i; next }
+      if (col && $col ~ /^[0-9]+$/) print $col
+    }' || true
+}
+
 # remote_shell <id> <port> — the forced command of a key server/join.ts authorized (a computer plugged in from one line,
 # docs/install.md). The ssh command it asked for (SSH_ORIGINAL_COMMAND) may only check the connection or register that
 # same machine on that same tunnel port, as install.sh --secondary and weevils-update do. Never a shell, never anything else.
 # reclaim_port <port> — stops the sshd process of this user that listens on 127.0.0.1:<port> (a reverse tunnel's
 # end on this machine). Nothing else: another program on that port, or another user's, is left alone. Linux: the
-# socket's inode in /proc/net/tcp, then the process holding it; elsewhere (a Mac): lsof.
+# socket's inode in /proc/net/tcp, then the process holding it; elsewhere (a Mac): netstat (mac_listen_pids), never
+# lsof (see listening).
 reclaim_port() {
   local port=$1 pids='' inode fd pid comm
   if [ -r /proc/net/tcp ]; then
@@ -336,8 +351,8 @@ reclaim_port() {
         pid=${fd#/proc/}; pids="$pids ${pid%%/*}"
       done
     done
-  elif command -v lsof >/dev/null; then
-    pids=$(lsof -nP -t -iTCP@127.0.0.1:"$port" -sTCP:LISTEN 2>/dev/null || true)
+  elif [ -x /usr/sbin/netstat ]; then
+    pids=$(mac_listen_pids "127.0.0.1.$port")
   fi
   for pid in $(printf '%s\n' $pids | sort -u); do
     comm=$(ps -o comm= -p "$pid" 2>/dev/null || true)

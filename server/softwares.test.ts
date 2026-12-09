@@ -333,22 +333,26 @@ describe('ports à l’écoute', () => {
   })
 })
 
-// macOS has no ss and no /proc: lsof says what listens, ps the process group and the start time. Run on Linux with the
-// platform and the command runner injected; the outputs are canned (written from the documented formats, not captured
-// on a Mac).
+// macOS has no ss and no /proc: netstat says what listens (never lsof: server/mac-net.ts), ps the owner, the process
+// group and the start time. Run on Linux with the platform and the command runner injected; the outputs are canned
+// (written from the documented formats, not captured on a Mac).
 describe('macOS — a server launched from the app is seen listening', () => {
-  const LSOF = ['p61234', 'cnode', 'f23', 'n127.0.0.1:5173', 'f24', 'n[::1]:5173', 'p61240', 'cnode', 'f23', 'n127.0.0.1:5173', 'p700', 'cPython', 'f3', 'n*:8000', ''].join('\n')
+  const row = (local: string, name: string, pid: number) => `tcp4       0      0  ${local.padEnd(45)} ${'*.*'.padEnd(45)} LISTEN                 0            0  131072  131072 ${name.padStart(16)}:${String(pid).padEnd(6)} 00102 00000106`
+  const HEAD = 'Proto Recv-Q Send-Q  Local Address                                 Foreign Address                               (state)          rxbytes      txbytes  rhiwat  shiwat          process:pid    state  options'
+  const NETSTAT = [HEAD, row('127.0.0.1.5173', 'node', 61234), row('::1.5173', 'node', 61234), row('127.0.0.1.5173', 'node', 61240), row('*.8000', 'Python', 700), row('127.0.0.1.9000', '', 0), ''].join('\n')
 
-  it('listeners(): lsof, one entry per address and port with every pid that holds it; ss is never started', async () => {
-    const run = vi.fn(async () => LSOF)
+  it('listeners(): netstat, one entry per address and port with every pid that holds it; ss and lsof are never started', async () => {
+    const run = vi.fn(async (file: string) => (file.endsWith('netstat') ? NETSTAT : ''))
     const l = await listeners('darwin', run)
     expect(l).toEqual([
       { port: 5173, addr: '127.0.0.1', pids: [61234, 61240] },
       { port: 5173, addr: '::1', pids: [61234] },
       { port: 8000, addr: '*', pids: [700] },
+      // A socket netstat names no process for: the port is still taken.
+      { port: 9000, addr: '127.0.0.1', pids: [] },
     ])
-    expect(run.mock.calls).toEqual([['/usr/sbin/lsof', ['-nP', '-iTCP', '-sTCP:LISTEN', '-F', 'pcn']]])
-    // A dev server bound to every interface is still caught (lsof writes the wildcard as *).
+    expect(run.mock.calls.map(([f]) => f)).toEqual(['/usr/sbin/netstat', '/bin/ps'])
+    // A dev server bound to every interface is still caught (netstat writes the wildcard as *).
     expect(l.filter((x) => wildcard(x.addr)).map((x) => x.port)).toEqual([8000])
     expect(await listeners('darwin', async () => '')).toEqual([])
   })
@@ -366,7 +370,7 @@ describe('macOS — a server launched from the app is seen listening', () => {
     const run = vi.fn(async () => PS)
     expect(await pgids([61234, 61240], 'darwin', run)).toEqual(new Map([[61234, 61200], [61240, 61200]]))
     expect(run.mock.calls).toEqual([['/bin/ps', ['-o', 'pid=', '-o', 'pgid=', '-p', '61234,61240']]])
-    const mine = (await listeners('darwin', async () => LSOF)).filter((x) => x.port === 5173)
+    const mine = (await listeners('darwin', async () => NETSTAT)).filter((x) => x.port === 5173)
     // sh -c (pid 61200, the group leader weevils started) → npm → node: the listener is a grandchild, same group.
     expect(await heldBy(mine, 61200, 'darwin', run)).toBe(true)
     expect(await heldBy(mine, 999, 'darwin', run)).toBe(false)

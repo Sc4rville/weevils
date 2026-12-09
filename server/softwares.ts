@@ -574,7 +574,7 @@ const mtime = (f: string) => {
 }
 const inside = (p: string, dir: string) => p === dir || p.startsWith(dir.endsWith('/') ? dir : dir + '/')
 /** Chemin réel (racines de projets ou dossiers liés par symlink : /proc donne toujours le chemin réel). Sur un Mac, la
- *  casse du disque aussi (volume insensible à la casse : ~/Projects et ~/projects sont le même dossier, lsof donne la vraie). */
+ *  casse du disque aussi (volume insensible à la casse : ~/Projects et ~/projects sont le même dossier, le noyau donne la vraie). */
 const real = (p: string) => {
   // A folder macOS guards (~/Documents/X…) is taken as written, never resolved on disk (a prompt naming weevils).
   if (macGuarded(p)) return path.resolve(p)
@@ -640,15 +640,15 @@ export function parseListeners(out: string): { port: number; addr: string; pids:
 }
 /** La sortie d'une commande d'inspection (3 s au plus), même en erreur. Sur un Mac, en locale C : ps y écrit des dates. */
 const runOut: Run = async (cmd, args) => (await sh(cmd, args, IS_MAC ? { timeout: 3000, env: { ...process.env, LC_ALL: 'C' } } : { timeout: 3000 })).out
-/** Ce qui écoute en TCP : ss sous Linux (tout le monde) ; lsof sur un Mac, qui n'a ni ss ni /proc (les processus de cet
- *  utilisateur seulement : un port tenu par un autre compte se voit au moment de lancer, quand il répond). */
+/** Ce qui écoute en TCP, tout le monde : ss sous Linux ; netstat sur un Mac, qui n'a ni ss ni /proc (jamais lsof, qui
+ *  parcourt les fichiers ouverts de chaque processus : server/mac-net.ts). */
 export async function listeners(platform: Platform = process.platform, run: Run = runOut): Promise<{ port: number; addr: string; pids: number[] }[]> {
   if (platform !== 'darwin') return parseListeners(await run('ss', ['-ltnpH']))
   const by = new Map<string, { port: number; addr: string; pids: number[] }>()
   for (const l of await macListeners(run)) {
     const k = `${l.addr} ${l.port}`
     const e = by.get(k) ?? { port: l.port, addr: l.addr, pids: [] }
-    if (!e.pids.includes(l.pid)) e.pids.push(l.pid)
+    if (l.pid && !e.pids.includes(l.pid)) e.pids.push(l.pid)
     by.set(k, e)
   }
   return [...by.values()]

@@ -169,14 +169,15 @@ lc_server_running() {
   pgrep -f 'server/index.ts' >/dev/null 2>&1
 }
 
-# lc_listening <port> — something listens on that TCP port (Linux: /proc/net; elsewhere lsof).
+# lc_listening <port> — something listens on that TCP port (Linux: /proc/net; a Mac: netstat, never lsof, whose walk
+# through every open file macOS reports as reads of private folders: server/mac-net.ts).
 lc_listening() {
   local hex
   if [ -r /proc/net/tcp ]; then
     hex=$(printf '%04X' "$1")
     awk -v p=":$hex" 'substr($2, length($2) - 4) == p && $4 == "0A" { f = 1 } END { exit f ? 0 : 1 }' /proc/net/tcp /proc/net/tcp6 2>/dev/null
-  elif command -v lsof >/dev/null 2>&1; then
-    lsof -nP -iTCP:"$1" -sTCP:LISTEN >/dev/null 2>&1
+  elif [ -x /usr/sbin/netstat ]; then
+    /usr/sbin/netstat -anl -p tcp 2>/dev/null | awk -v p="$1" '$1 ~ /^tcp/ && $6 == "LISTEN" && substr($4, length($4) - length(p)) == "." p { f = 1 } END { exit !f }'
   else
     lc_up "$1"
   fi

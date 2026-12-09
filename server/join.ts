@@ -18,6 +18,7 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import type http from 'node:http'
 import path from 'node:path'
+import { listensOn, NETSTAT, NETSTAT_ARGS } from './mac-net.ts'
 
 export const JOIN_TTL = 60 * 60_000
 export const FIRST_TUNNEL_PORT = 4192
@@ -82,7 +83,7 @@ export function freePort(remotes: string, reserved: number[], busy: (port: numbe
 }
 
 /** Something listens on `port` here, on any address (0.0.0.0:<port> keeps sshd from binding 127.0.0.1:<port> too).
- *  Linux: /proc/net/tcp and tcp6; elsewhere (a Mac): lsof; neither: not known, so free. */
+ *  Linux: /proc/net/tcp and tcp6; elsewhere (a Mac): netstat (never lsof: server/mac-net.ts); neither: not known, so free. */
 export function portBusy(port: number): boolean {
   const hex = `:${port.toString(16).toUpperCase().padStart(4, '0')}`
   let read = false
@@ -100,8 +101,8 @@ export function portBusy(port: number): boolean {
     }
   }
   if (read) return false
-  const r = spawnSync('lsof', ['-nP', `-iTCP:${port}`, '-sTCP:LISTEN'], { timeout: 3000 })
-  return r.status === 0
+  const r = spawnSync(NETSTAT, NETSTAT_ARGS, { timeout: 3000, encoding: 'utf8', maxBuffer: 8 << 20 })
+  return listensOn(String(r.stdout ?? ''), port)
 }
 
 /** The tunnel ports the keys here already hold (permitlisten), whether or not their machine is in WEEVILS_REMOTES yet. */

@@ -30,7 +30,7 @@ import { keySource } from '../shared/key-sources.ts'
 import { checkKey, findKey, type FoundKey } from './key-sources.ts'
 import { BOSS, resetAuthors, authors } from './authors.ts'
 import { CLAUDE_DIR, CODEX_DIR, CONFIG_FILE, DATA_DIR, HOME, HOST, MACHINE, PORT, PUBLIC_URL, USER_NAME, VAULT_KEY_FILE, vaultRemote } from './config.ts'
-import { claudeLoggedIn, claudeLoginSig, claudeRefused, refreshClaudeStatus } from './claude-credentials.ts'
+import { claudeLoggedIn, claudeLoginSig, claudeRefused, claudeStatusKnown, refreshClaudeStatus } from './claude-credentials.ts'
 import { confirmClaude, type Confirmation } from './claude-confirm.ts'
 import { aiAllowed, allowAi, readAiConsent } from './ai-consent.ts'
 import { confirmCodex } from './codex-confirm.ts'
@@ -74,6 +74,8 @@ const LAB_STEP = path.join(DATA_DIR, 'lab-step.json')
 type LabStep = { kind: 'welcome'; device: Device } | { kind: 'say'; text: string } | { kind: 'do'; action: string; device?: Device }
 /** En deçà, un message automatique identique n'est pas reposté (voir Setup.add). */
 const REPEAT_MS = 30 * 60_000
+/** How long « plugged in » waits for that machine's Claude Code to answer there (server/setup.ts watchJoin). */
+export const JOIN_CLAUDE_WAIT = 60_000
 /** The public registry, named so a project's own .npmrc never sends the sign-in elsewhere. */
 const NPM_REGISTRY = 'https://registry.npmjs.org/'
 /** The first days: weevboss's turns get firstRunBrief, for three days or 40 messages. */
@@ -218,7 +220,8 @@ interface Persisted {
   /** Answers given on the lent sign-in before the person's own Claude (server/guest-brain.ts). */
   guestTurns?: number
   /** Another computer's line was given (then its key came in: id): said once it shows up online. */
-  joining?: { at: number; id?: string }
+  /** online: when that machine first answered (in memory), to wait a moment for its Claude Code's own answer. */
+  joining?: { at: number; id?: string; online?: number }
   /** The user's messages that were a sign-in code: never passed on to the model. */
   hidden?: string[]
   /** The onboarding (server/onboarding.ts): its steps, decided at the hello, the lines said, when it ended. */
@@ -263,8 +266,14 @@ export const which = (cmd: string): string | null => whichIn(cmd, process.platfo
 /** Claude Code connecté : les identifiants de /login, une clé dans l'environnement, ou sur un Mac le trousseau (server/claude-credentials.ts). */
 export const claudeLogged = (): boolean => claudeLoggedIn()
 
-/** Claude Code on this machine, as the snapshot carries it to the main machine (Machine.claude). */
-export const claudeHere = (): { installed: boolean; logged: boolean } => ({ installed: !!which('claude'), logged: claudeLogged() })
+/** Claude Code on this machine, as the snapshot carries it to the main machine (Machine.claude). Undefined while
+ *  Claude Code has not answered yet (the first seconds of weevilsd): a machine just plugged in was announced on the main
+ *  one as « Claude isn’t signed in there yet » with a sign-in link, though it was signed in (2026-12-09). */
+export const claudeHere = (): { installed: boolean; logged: boolean } | undefined => {
+  const installed = !!which('claude')
+  const logged = claudeLogged()
+  return installed && !claudeStatusKnown() ? undefined : { installed, logged }
+}
 
 /** How weevils said a machine stopped answering, then came back, before 2026-12-07: an alarm with a command to run, then
  *  « connected again », two bubbles for something that had sorted itself out (both languages, as they were written). */
@@ -2144,6 +2153,12 @@ export class Setup {
     if (!j?.id) return false
     const m = this.deps.feed().machines.find((x) => x.id === j.id && x.online !== false)
     if (!m && Date.now() - j.at < 3 * 3600_000) return false
+    // Its Claude Code not heard yet (weevilsd just started there and asks it): a minute at most, never « not signed in »
+    // for a machine that is (claudeHere).
+    if (m && !m.claude) {
+      j.online ??= Date.now()
+      if (Date.now() - j.online < JOIN_CLAUDE_WAIT) return false
+    }
     this.p.joining = undefined
     if (m) {
       this.cache = null

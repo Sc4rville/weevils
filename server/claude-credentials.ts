@@ -288,6 +288,16 @@ export function claudeLoggedIn(platform: Platform = process.platform, has: Probe
   return v === 'old' ? true : !!v?.logged
 }
 
+/** claudeLoggedIn's answer is Claude Code's own (or needs none: no trace of a login, a refusal, the tests), never the
+ *  « no » it gives before Claude Code was first asked. A machine just started reads « not signed in » for the second
+ *  `auth status` takes; another machine must not take that for an answer (server/core.ts, Machine.claude). */
+export function claudeStatusKnown(platform: Platform = process.platform, has: Probe = probe, now = Date.now()): boolean {
+  if (!claudeTrace(platform, has, now)) return true
+  if (stillRefused()) return true
+  if (call === realCall && process.env.WEEVILS_CLAUDE_STATUS === 'off') return true
+  return status !== null
+}
+
 /** The signature of the login Claude Code holds now ('' when unknown): a first real turn is asked once per login. */
 export function claudeLoginSig(): string {
   return `${fileStamp()}#${answer()?.sig ?? ''}`

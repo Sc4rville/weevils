@@ -43,9 +43,18 @@ say() { printf '\n\e[30;43m %s \e[0m\n' "$*"; }
 # The VPS this runs on has 'heavy' (waits for a calm machine, then nice); anywhere else, the command runs as is.
 run_heavy() { if command -v heavy >/dev/null 2>&1; then heavy "$@"; else "$@"; fi; }
 # fake_claude <container> [home of a logged-in user] — a Claude Code stub in /usr/local/bin (the real one is a big
-# download), and a credentials file in that home when given.
+# download), and a credentials file in that home when given. weevils takes « signed in » from Claude Code's own
+# `claude auth status --json` (server/claude-credentials.ts, install.sh claude_logged): the stub answers it as the real
+# one does, signed in while that home has its credentials file, signed out (exit 1) once it is gone.
 fake_claude() {
-  docker exec -e WEEVILS_LINK=off "$1" bash -c 'printf "#!/bin/sh\necho \"2.0.0 (Claude Code)\"\n" >/usr/local/bin/claude && chmod 755 /usr/local/bin/claude'
+  docker exec -e WEEVILS_LINK=off -i "$1" bash -c 'cat >/usr/local/bin/claude && chmod 755 /usr/local/bin/claude' <<'STUB'
+#!/bin/sh
+if [ "$1" = auth ] && [ "$2" = status ]; then
+  if [ -s "$HOME/.claude/.credentials.json" ]; then echo '{"loggedIn": true, "authMethod": "claude.ai", "apiProvider": "firstParty"}'; exit 0; fi
+  echo '{"loggedIn": false, "authMethod": "none", "apiProvider": "firstParty"}'; exit 1
+fi
+echo "2.0.0 (Claude Code)"
+STUB
   if [ -n "${2:-}" ]; then
     docker exec -e WEEVILS_LINK=off "$1" bash -c "mkdir -p $2/.claude && echo '{}' >$2/.claude/.credentials.json && chown -R \$(stat -c %u:%g $2) $2/.claude"
   fi
@@ -91,7 +100,9 @@ run_systemd() {
     fails=$((fails + 1)); echo "  FAIL install.sh exited non-zero"; tail -30 "$work/install1.log"; return
   fi
   sed 's/^/  │ /' "$work/install1.log"
-  check "node >= 22.18 installed by the script" as_test 'node -p "process.versions.node" && node -e "const [a,b]=process.versions.node.split(\".\").map(Number); process.exit(a>22||(a==22&&b>=18)?0:1)"'
+  # The node weevils runs on is the one service.conf names (a regular user gets weevils' own build in the home folder,
+  # linked in ~/.local/bin, which a docker exec shell has no PATH entry for).
+  check "node >= 22.18 installed by the script" as_test '. ~/.config/weevils/service.conf && test -x "$WEEVILS_NODE" && "$WEEVILS_NODE" -p "process.versions.node" && "$WEEVILS_NODE" -e "const [a,b]=process.versions.node.split(\".\").map(Number); process.exit(a>22||(a==22&&b>=18)?0:1)"'
   check "tmux, jq, git, python3 installed" as_test 'command -v tmux && command -v jq && command -v git && command -v python3'
   check "linger enabled" as_test '[ "$(loginctl show-user test -p Linger --value)" = yes ]'
   check "weevilsd active under systemd --user" as_test 'systemctl --user is-active weevilsd && systemctl --user is-enabled weevilsd'
@@ -142,7 +153,9 @@ run_systemd() {
   check "  … that file: the link, mode 600" as_test 'f=~/.local/share/weevils/login-link; grep -q "^http://localhost:4179/#k=" "$f" && [ "$(stat -c %a "$f")" = 600 ]'
   check "no colours, no QR code" bash -c "! grep -q \$'\\e\\[' '$work/agent1.log' && ! grep -qE '$QR' '$work/agent1.log'"
   check "end screen: the project already in the app, what to ask" grep -q 'already in the app: your Claude Code project.*' "$work/agent1.log"
-  check "install.json: by=agent, one project, two repos" as_test 'jq -e ".by == \"agent\" and .projects == 1 and .repos == 2" ~/.local/share/weevils/install.json'
+  # --agent with no agent detected (no CLAUDECODE, no CODEX_*): by=agent only when the agent is named (install.sh
+  # write_handoff), so weevboss never says « installed by your Claude Code » for an install it cannot attribute.
+  check "install.json: --agent with no agent named, not by=agent; one project, two repos" as_test 'jq -e ".by != \"agent\" and .agent == \"\" and .projects == 1 and .repos == 2" ~/.local/share/weevils/install.json'
   check "CLAUDECODE=1 without a terminal acts as --agent" as_test 'cd weevils && CLAUDECODE=1 ./install.sh </dev/null >/tmp/cc.log 2>&1; grep -qx agent=claude /tmp/cc.log && jq -e ".by == \"agent\" and .agent == \"claude\"" ~/.local/share/weevils/install.json'
   check "a bad option still ends with a summary (status=failed)" as_test 'cd weevils && ./install.sh --agent --port abc >/tmp/bad.log 2>&1; [ $? = 2 ] && grep -qx status=failed /tmp/bad.log'
   as_test 'rm -rf ~/projects ~/.claude/projects'
@@ -322,8 +335,8 @@ run_systemd() {
     as_3 'systemctl --user stop weevils-tunnel'
     desk_is false
     # A dropped link leaves nothing behind on the main machine: its tunnel's session ends with its sshd (8 Dec 2026: 93
-    # of them looped on there, one per drop, after a few weeks).
-    check "main: desk's link gone, nothing of it left running (within 5 s)" as_test 'for i in $(seq 20); do pgrep -u test -f "weevils-service remote-shell desk " >/dev/null || exit 0; sleep 0.25; done; ps -o pid,ppid,args -u test | grep remote-shell; exit 1'
+    # of them looped on there, one per drop, after a few weeks). [w]: the pattern never matches this check's own shell.
+    check "main: desk's link gone, nothing of it left running (within 5 s)" as_test 'for i in $(seq 20); do pgrep -u test -f "[w]eevils-service remote-shell desk " >/dev/null || exit 0; sleep 0.25; done; ps -o pid,ppid,args -u test | grep "[r]emote-shell"; exit 1'
     as_test 'cd /tmp && (setsid python3 -m http.server 4193 --bind 0.0.0.0 >/tmp/preview.log 2>&1 & echo $! >/tmp/preview.pid)'
     check "main: desk's port now answers as another program (why=port)" away_desk port
     as_3 'systemctl --user start weevils-tunnel'
@@ -336,7 +349,9 @@ run_systemd() {
     containers+=("$c4")
     docker run -d --name "$c4" --hostname studio --network "$net" --privileged --cgroupns=private --tmpfs /run --tmpfs /run/lock "$image" >/dev/null
     docker exec -e WEEVILS_LINK=off "$c4" systemctl is-system-running --wait >/dev/null 2>&1
-    docker exec -e WEEVILS_LINK=off "$c4" bash -c 'apt-get update -qq >/dev/null && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends curl ca-certificates openssh-client >/dev/null 2>&1'
+    docker exec -e WEEVILS_LINK=off "$c4" bash -c 'for i in 1 2 3; do apt-get update -qq >/dev/null 2>&1 && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends curl ca-certificates openssh-client >/dev/null 2>&1 && break; sleep 5; done'
+    # A blank image's apt can fail under load (a GPG error from apt-key): said here, never a line « run » without curl.
+    check "fourth: what a desktop already has (curl, ssh, CA certificates), for this test" docker exec "$c4" sh -c 'command -v curl && command -v ssh && test -d /usr/local/share/ca-certificates'
     docker exec -e WEEVILS_LINK=off "$c4" bash -c "echo '$ip weevils.test' >>/etc/hosts"
     docker cp "$work/caddy-root.crt" "$c4:/usr/local/share/ca-certificates/weevils-test.crt"
     docker exec -e WEEVILS_LINK=off "$c4" update-ca-certificates >/dev/null 2>&1

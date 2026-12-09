@@ -39,7 +39,7 @@ vi.mock('./guest-brain.ts', async (orig) => ({
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'setup-welcome-'))
 process.env.WEEVILS_CONFIG = path.join(dir, 'env')
 process.env.WEEVILS_LANG = 'en'
-const { Setup, greeting, firstRunBrief, joinHost, looksLikeLoginCode, joinChoice, vaultLine, githubBrief, otherClaudes, isLoginCommand, forgetGithub } = await import('./setup.ts')
+const { Setup, greeting, firstRunBrief, joinHost, looksLikeLoginCode, joinChoice, vaultLine, githubBrief, otherClaudes, isLoginCommand, forgetGithub, JOIN_CLAUDE_WAIT } = await import('./setup.ts')
 const { withLang, tr } = await import('./i18n.ts')
 const { default: M } = await import('./i18n/setup.ts')
 const { DATA_DIR } = await import('./config.ts')
@@ -253,7 +253,7 @@ describe('another computer, by talking', () => {
     auth.ready = true
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'join-home-'))
     const join = new Join({ file: path.join(home, 'join.json'), authorizedKeys: path.join(home, '.ssh', 'authorized_keys'), service: '/home/user/.local/bin/weevils-service', remotes: () => '', machineIds: () => ['box'] })
-    const machines: { id: string; name: string; online?: boolean }[] = []
+    const machines: { id: string; name: string; online?: boolean; claude?: { installed: boolean; logged: boolean } }[] = []
     const { it: s, texts } = make({ join, sshd: async () => true, feed: () => ({ machines, projects: 0 }) })
     expect(await s.ask('machine')).toBe(false)
     const line = /`(curl -fsSL https:\/\/weevils\.example\.com\/api\/join\.sh \| bash -s ([A-Za-z0-9_-]+))`/.exec(texts().at(-1)!)
@@ -268,7 +268,7 @@ describe('another computer, by talking', () => {
     expect(s.contextFor()).not.toContain(line![2])
     s.joined('laptop')
     expect(texts().at(-1)).toBe('laptop is plugging in: weevils is installing there, a few minutes.')
-    machines.push({ id: 'laptop', name: 'laptop', online: true })
+    machines.push({ id: 'laptop', name: 'laptop', online: true, claude: { installed: true, logged: true } })
     await (s as unknown as { watch: () => Promise<void> }).watch()
     expect(texts().at(-1)).toBe('[[win]]**laptop is plugged in**: I can run agents there now.')
     // A real win (the machine is online): the line carries it, the key's line does not.
@@ -369,6 +369,38 @@ describe('another computer, by talking', () => {
     await vi.waitFor(() => expect(texts().at(-1)).toBe('Claude isn’t answering on desk yet. I’ll check again in a minute; if it lasts, [sign it in again](/#do=claude.desk).'))
     expect(texts().join('\n')).not.toMatch(/signed in on desk ✓/)
     vi.useRealTimers()
+  })
+
+  it('its Claude Code not heard yet (weevilsd just started there): « plugged in » waits for its answer, never « not signed in » before it', async () => {
+    auth.ready = true
+    const machines: Box[] = []
+    const { it: s, texts } = make({ feed: () => ({ machines, projects: 0 }) })
+    s.joined('desk')
+    const before = texts().length
+    machines.push({ id: 'desk', name: 'desk', online: true })
+    await watch(s)
+    expect(texts().length).toBe(before)
+    machines[0].claude = { installed: true, logged: true }
+    await watch(s)
+    expect(texts().at(-1)).toBe('[[win]]**desk is plugged in**: I can run agents there now.')
+  })
+
+  it('its Claude Code silent for a minute: « plugged in » all the same, with no word about Claude', async () => {
+    auth.ready = true
+    vi.useFakeTimers({ now: Date.now(), toFake: ['Date'] })
+    try {
+      const machines: Box[] = []
+      const { it: s, texts } = make({ feed: () => ({ machines, projects: 0 }) })
+      s.joined('desk')
+      machines.push({ id: 'desk', name: 'desk', online: true })
+      await watch(s)
+      expect(texts().at(-1)).not.toMatch(/plugged in\*\*/)
+      vi.setSystemTime(Date.now() + JOIN_CLAUDE_WAIT + 1000)
+      await watch(s)
+      expect(texts().at(-1)).toBe('[[win]]**desk is plugged in**: I can run agents there now.')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('signed in there already: the welcome says nothing more; weevboss is told which machines still need it', async () => {

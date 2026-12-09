@@ -900,13 +900,16 @@ export class Weevils {
     setInterval(() => void this.retitle(), 45_000)
     setTimeout(() => void this.retitle(), 15_000)
     setInterval(() => this.refreshH24(), 10_000)
-    // Claude Code signed in (or installed) here meanwhile: the snapshot says it, the main machine hears it.
-    setInterval(() => {
+    // Claude Code signed in (or installed) here meanwhile: the snapshot says it, the main machine hears it. Its first
+    // answer as soon as it comes (a machine just plugged in is announced once it is known).
+    const claudeTick = () => {
       const c = claudeHere()
-      if (c.installed === this.claude.installed && c.logged === this.claude.logged) return
+      if (!!c === !!this.claude && c?.installed === this.claude?.installed && c?.logged === this.claude?.logged) return
       this.claude = c
       this.bump()
-    }, 5000)
+    }
+    setInterval(claudeTick, 5000)
+    void refreshClaudeStatus().then(claudeTick)
     // A question only the person can answer reaches weevboss's thread too, in plain words, with no model.
     if (this.blocking) setInterval(() => this.blockingTick(), 5000)
     // Les durées et états « périmés » évoluent avec le temps.
@@ -1761,7 +1764,7 @@ export class Weevils {
       version: this.version,
       now,
       machines: [...new Map([
-        { ...MACHINE, online: true, claude: this.claude, talks: true },
+        { ...MACHINE, online: true, ...(this.claude ? { claude: this.claude } : {}), talks: true },
         // Une machine distante : seulement ce qui se calcule (nom, en ligne, son Claude Code), jamais sa description.
         // A leftover entry (Remote.ghost: never answered, the same computer under another name, silent for weeks) is not a
         // machine: never listed, never « offline ».

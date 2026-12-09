@@ -24,7 +24,7 @@ import { SessionProgressReader } from './session-progress.ts'
 import { deliveryContext, OutboxError, OutboxDeferred } from './outbox.ts'
 import OutboxM from './i18n/outbox.ts'
 import { CodexBridge } from './codex-bridge.ts'
-import { relayCodexArgs } from './codex-model.ts'
+import { chosenCodexArgs, codexCatalog, relayCodexArgs, relayEffort, strongestCodex } from './codex-model.ts'
 import { codexRefused, preferredTool, providerReady, providerUnavailable } from './provider.ts'
 import { connectedEngines } from './engines-view.ts'
 import { allowedEngines, engineOn, readSwitches } from './ai-consent.ts'
@@ -115,7 +115,7 @@ import { pumpCall, pumpCommand, pumpForget, pumpReady, pumpState, structuredOn }
 import { accounts, accountsOn } from './claude-accounts.ts'
 import { capture, commandBytes, commandRoom, type ScreenDialog, flatScreen, killWv, listWv, sendKey, sendText, sessionPath, setOpt, spawnWv, wvName } from './mux.ts'
 import TerminalM from './i18n/terminal.ts'
-import { composerDraft, moves, readScreen, redactScreen, screenId, stuckChoices, stuckQuestion, type Hold, type Reading, type TerminalState } from './terminal.ts'
+import { codexModelSwitch, composerDraft, moves, readScreen, redactScreen, screenId, stuckChoices, stuckQuestion, type Hold, type Reading, type TerminalState } from './terminal.ts'
 import { activeRequestLang, installationLang, lang, onLangChange, readerLang, tr, user, withLang, type Lang } from './i18n.ts'
 import TipsM from './i18n/tips.ts'
 import { normalizeFrom, parseSigned, publicAuthors, signAs } from './authors.ts'
@@ -188,6 +188,8 @@ const TOLD_MAX = 400
 
 interface Persisted {
   directCodexBoss?: { pane?: string; sessionId?: string; since: number }
+  /** The model and effort the person picked for weevboss on Codex: its next launches keep them (D-17 is the default). */
+  bossCodexChoice?: { model: string; effort: string }
   hooks?: [string, HookState][]
   titles?: [string, Titled][]
   /** Id de la session Claude de l'orchestrateur (stable : on la reprend après un redémarrage). */
@@ -754,6 +756,7 @@ export class Weevils {
   classifier: Snapshot['classifier'] = { running: false, queued: 0 }
   /** Titres écrits par le renommeur, par session. */
   private directCodexBoss?: { pane?: string; sessionId?: string; since: number }
+  private bossCodexChoice?: { model: string; effort: string }
   titles = new Map<string, Titled>()
   /** The spoken line a thread shows for a long brief (server/brief-says.ts). */
   /** The few words of a fold of weevboss's thread, what happened while the person was away (server/thread-digest.ts). */
@@ -833,6 +836,7 @@ export class Weevils {
       const p = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8')) as Persisted
       this.hooks = new Map(p.hooks ?? [])
       this.directCodexBoss = p.directCodexBoss
+      this.bossCodexChoice = p.bossCodexChoice
       // Titles written from the app-locale block (« Weevils app locale ») are dropped: the renamer writes them again
       // from the session's real subject.
       this.titles = new Map((p.titles ?? []).filter(([, v]: [string, Titled]) => realTitle(v?.title)))
@@ -988,6 +992,7 @@ export class Weevils {
       const data: Persisted = {
         hooks,
         directCodexBoss: this.directCodexBoss,
+        bossCodexChoice: this.bossCodexChoice,
         titles,
         orchestratorId: this.orchestratorId ?? undefined,
         bossSpare: this.spare ?? undefined,
@@ -1574,7 +1579,7 @@ export class Weevils {
       // A long brief as its spoken line (server/brief-says.ts), never its first 120 characters.
       lastMessage: ((m) => (m?.role === 'orchestrator' ? this.says.get(m.text) : undefined))(t.messages.findLast((x) => x.role !== 'event')) ?? lastMessageOf(t),
       messageCount: t.messages.length,
-      settings: (t.model || t.approval || t.effort || this.codexBridge.settingsOf?.(t.id) || this.modelWish.has(t.id) ? { model: t.model, approval: t.approval, effort: t.effort, ...this.codexBridge.settingsOf?.(t.id), ...(this.modelWish.has(t.id) ? this.claudeSelected(t.id) : {}) } : undefined),
+      settings: (t.model || t.approval || t.effort || this.codexBridge.settingsOf?.(t.id) || this.modelWish.has(t.id) ? { model: t.model, approval: t.approval, effort: t.effort, ...this.codexBridge.settingsOf?.(t.id), ...(this.modelWish.has(t.id) ? this.chosen(t.id) : {}) } : undefined),
       // Une file ne survit pas à la fin du tour : si la session ne travaille plus, tout a été traité.
       queued: Math.max(this.codexBridge.queuedOf?.(t.id) ?? 0, turnWorking ? Math.max(t.queued.length, pane?.screenQueued ?? 0) : 0),
       ...(relayOf ? { relayOf } : {}),
@@ -2964,6 +2969,7 @@ export class Weevils {
     const t = (this.bossTool() === 'codex' ? this.codexBoss()?.t : undefined) ?? (this.orchestratorId ? this.store.get(this.orchestratorId) : undefined)
     const confirmed = t ? this.codexBridge.settingsOf?.(t.id) : undefined
     if (confirmed) return {approval:t?.approval,...confirmed}
+    if (t && this.modelWish.has(t.id)) return { approval: t.approval, ...this.chosen(t.id) }
     return t?.model || t?.approval || t?.effort ? { model: t.model, approval: t.approval, effort: t.effort } : undefined
   }
 
@@ -3006,38 +3012,114 @@ export class Weevils {
         this.bump()
         void this.applyModelWish(real)
       }
-      return { threadId: real, tool: 'claude', models: CLAUDE_MODELS, selected: this.claudeSelected(real), active: t.phase === 'working', appliesTo: 'next-turn' }
+      return { threadId: real, tool: 'claude', models: CLAUDE_MODELS, selected: this.chosen(real), active: t.phase === 'working', appliesTo: 'next-turn' }
     }
+    // weevboss on Codex before its first Codex turn: the choice is kept for its launch.
+    if (id === '__main' && !real && this.bossTool() === 'codex') return this.codexBossLaunchControls(selection)
     if (!real || t?.tool !== 'codex') throw new Error(tr(ModelM).unavailable)
-    return this.codexBridge.modelControls(real, selection)
+    // A thread of Codex's own app server (the native bridge) is set through it; one in a terminal pane like Claude's.
+    if (this.codexBridge.can(real) || !this.paneFor(real)) {
+      if (!this.paneFor(real) && !process.env.WEEVILS_CODEX_SOCKET) return { threadId: real, tool: 'codex', models: [], selected: { model: t.model, effort: t.effort }, active: false, appliesTo: 'next-turn', note: tr(ModelM).closed }
+      return this.codexBridge.modelControls(real, selection)
+    }
+    return this.codexPaneControls(real, t, selection)
+  }
+
+  /**
+   * A Codex session in a terminal pane: the models of the account's own Codex catalog (models_cache.json), the choice
+   * kept here and typed between turns as Codex's own session-only command (applyModelWish), confirmed from what Codex
+   * then shows. Until its rollout shows it, the header reads the choice, as for Claude. A choice for weevboss's Codex
+   * is kept for its next launches too (codexBossArgs).
+   */
+  private async codexPaneControls(real: string, t: Transcript, selection?: ModelSelection): Promise<ModelControls> {
+    const models = codexCatalog()
+    const active = t.phase === 'working'
+    if (!models.length) return { threadId: real, tool: 'codex', models, selected: { model: t.model, effort: t.effort }, active, appliesTo: 'next-turn', note: tr(ModelM).noCatalog }
+    if (selection !== undefined) {
+      const m = models.find((x) => x.id === String(selection?.model))
+      const effort = String(selection?.effort)
+      if (!m || !m.efforts.includes(effort)) throw new Error(tr(ModelM).invalid)
+      const prev = this.modelWish.get(real)
+      const from = prev?.applied ? { model: prev.model, effort: prev.effort } : prev ? prev.from : { model: t.model, effort: t.effort }
+      this.modelWish.set(real, { model: m.id, effort, from })
+      this.bump()
+      if ((await this.applyModelWish(real)) === 'refused') throw new Error(tr(ModelM).unconfirmed)
+      if (real === this.codexBoss()?.id) { this.bossCodexChoice = { model: m.id, effort }; this.persist() }
+    }
+    return { threadId: real, tool: 'codex', models, selected: this.chosen(real), active, appliesTo: 'next-turn' }
+  }
+
+  /** weevboss on Codex with no Codex conversation yet: the choice it will be launched with. */
+  private codexBossLaunchControls(selection?: ModelSelection): ModelControls {
+    const models = codexCatalog()
+    const base = { threadId: '__main', tool: 'codex' as const, models, active: false, appliesTo: 'next-turn' as const }
+    if (!models.length) return { ...base, selected: {}, note: tr(ModelM).noCatalog }
+    if (selection !== undefined) {
+      const m = models.find((x) => x.id === String(selection?.model))
+      const effort = String(selection?.effort)
+      if (!m || !m.efforts.includes(effort)) throw new Error(tr(ModelM).invalid)
+      this.bossCodexChoice = { model: m.id, effort }
+      this.persist()
+      this.bump()
+    }
+    const strongest = strongestCodex()
+    return { ...base, selected: chosenCodexArgs(this.bossCodexChoice) ? { ...this.bossCodexChoice } : { model: strongest?.model, effort: relayEffort(strongest?.efforts, this.bossTurns?.effort) } }
+  }
+
+  /** weevboss's Codex launch flags: the person's own choice while the catalog offers it, else D-17's strongest model. */
+  private codexBossArgs(fresh: boolean): string[] {
+    return chosenCodexArgs(this.bossCodexChoice) ?? (fresh ? relayCodexArgs(this.bossTurns?.effort) : [])
   }
 
   /** Model choices made in the app for Claude Code sessions, waiting for (or just past) their switch in the pane. */
   private modelWish = new Map<string, { model: string; effort: string; from: { model?: string; effort?: string }; applied?: boolean }>()
 
-  /** The model and effort a Claude session runs its next turn with: the app's choice until its transcript moves past it. */
-  private claudeSelected(id: string): { model?: string; effort?: string } {
+  /** The model and effort a session runs its next turn with: the app's choice until its transcript moves past it. */
+  private chosen(id: string): { model?: string; effort?: string } {
     const t = this.store.get(id)
     const w = this.modelWish.get(id)
-    if (w && t && w.applied && family(t.model) === w.model && t.effort === w.effort) this.modelWish.delete(id)
+    // Claude's transcript names the full model (claude-opus-…), Codex's rollout the catalog's own slug.
+    const model = t?.tool === 'codex' ? t.model : family(t?.model)
+    if (w && t && w.applied && model === w.model && t.effort === w.effort) this.modelWish.delete(id)
     else if (w) return { model: w.model, effort: w.effort }
-    return { model: family(t?.model), effort: t?.effort }
+    return { model, effort: t?.effort }
   }
 
   /** Types the waiting choice into the session's pane when it is between turns (no work, no question on screen). */
-  private async applyModelWish(id: string) {
+  private async applyModelWish(id: string): Promise<'applied' | 'refused' | undefined> {
     const w = this.modelWish.get(id)
     const pane = this.paneFor(id)
-    if (!w || w.applied || !pane || pane.tool === 'codex' || pane.screenWorking || pane.screenAttention || this.driving.has(pane.name)) return
+    if (!w || w.applied || !pane || pane.screenWorking || pane.screenAttention || this.driving.has(pane.name)) return
     w.applied = true
     try {
+      if (pane.tool === 'codex') {
+        // Codex (0.167+): one session-only command, model and effort together, no picker; its own line confirms it.
+        if (w.model === w.from.model && w.effort === w.from.effort) return 'applied'
+        await this.runCommand(pane.name, `/model ${w.model} --reasoning=${w.effort}`)
+        let said: 'changed' | 'refused' | undefined
+        for (let i = 0; i < 4 && !said; i++) {
+          const screen = await capture(pane.name).catch(() => '')
+          said = codexModelSwitch(screen, w.model, w.effort)
+          // An older Codex opening its picker for the words it does not take: closed, never answered blindly.
+          if (!said && this.readPane(screen, pane.name).state.kind === 'picker') { await sendKey(pane.name, 'esc'); said = 'refused' }
+          if (!said) await sleep(500)
+        }
+        if (said !== 'changed') {
+          if (this.modelWish.get(id) === w) this.modelWish.delete(id)
+          console.log(`[model] ${pane.name} Codex did not confirm ${w.model} ${w.effort}`)
+          return 'refused'
+        }
+        return 'applied'
+      }
       if (w.model !== w.from.model) await this.runCommand(pane.name, `/model ${w.model}`)
       if (w.effort !== w.from.effort) await this.runCommand(pane.name, `/effort ${w.effort}`)
+      return 'applied'
     } catch (e) {
       w.applied = false
       console.log(`[model] ${pane.name} switch failed: ${(e as Error).message}`)
+    } finally {
+      this.bump()
     }
-    this.bump()
   }
 
   /** Commande slash (/model opus, /effort high, /fast, /compact, /clear, /approvals…) tapée dans la pane de la session : pas un message, pas signée. */
@@ -4226,9 +4308,10 @@ export class Weevils {
     const until = e?.until ? t.until(clockOf(e.until, Date.now(), userTzOr(e.tz))) : ''
     const first = (text + joinContext(context, preferredTool() === 'codex' ? this.threadDigest(this.orchestratorMessages().slice(-12)) : t.bossIn(t[`bossWhy_${e?.kind ?? 'limit'}`], until, this.threadDigest(this.orchestratorMessages().slice(-12)), unanswered))).trim()
     const known = boss?.id && boss.t ? boss.id : undefined
-    // Standing in for Claude, or started fresh: Codex's strongest model at a real effort (server/codex-model.ts). A
-    // weevboss the person moved to ChatGPT and resumes keeps the model picked in its picker.
-    const smart = preferredTool() !== 'codex' || !known ? relayCodexArgs(this.bossTurns?.effort) : []
+    // Standing in for Claude, or started fresh: Codex's strongest model at a real effort (server/codex-model.ts, D-17),
+    // unless the person picked one for it in « Model and reasoning »: theirs holds. A weevboss the person moved to
+    // ChatGPT and resumes keeps the model picked in its picker.
+    const smart = this.codexBossArgs(preferredTool() !== 'codex' || !known)
     const command = known ? ['codex', 'resume', ...bossCodexFlags(), ...smart, known, first] : ['codex', ...bossCodexFlags(), ...smart, first]
     const name = await this.spawn('codex', ORCH_DIR, 'weevboss', command, known)
     void this.acceptTrust(name)

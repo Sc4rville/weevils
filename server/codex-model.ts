@@ -9,10 +9,12 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { CODEX_DIR } from './config.ts'
+import type { AvailableModel } from '../shared/model-controls.ts'
 
 const ORDER = ['minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const
 type Effort = (typeof ORDER)[number]
 const SLUG = /^[A-Za-z0-9][\w.:-]{0,63}$/
+const LEVEL = /^[a-z]{1,16}$/
 
 export interface CodexModel { model: string; label: string; efforts: Effort[] }
 
@@ -23,30 +25,50 @@ interface CatalogEntry {
   priority?: unknown
   upgrade?: unknown
   supported_reasoning_levels?: unknown
+  default_reasoning_level?: unknown
 }
 
-/** The strongest model in Codex's catalog for this account; undefined when there is no readable catalog. */
-export function strongestCodex(home = path.dirname(CODEX_DIR)): CodexModel | undefined {
+/** The listed models of Codex's catalog for this account, best ranked first; [] when there is no readable catalog. */
+function listed(home: string) {
   let list: CatalogEntry[]
   try {
     const raw = JSON.parse(fs.readFileSync(path.join(home, 'models_cache.json'), 'utf8')) as { models?: unknown }
     list = Array.isArray(raw.models) ? (raw.models as CatalogEntry[]) : []
   } catch {
-    return undefined
+    return []
   }
-  const usable = list
+  return list
     .filter((m) => typeof m.slug === 'string' && SLUG.test(m.slug) && m.visibility === 'list' && !m.upgrade)
     .map((m) => ({
       model: m.slug as string,
       label: typeof m.display_name === 'string' ? m.display_name : (m.slug as string),
       rank: typeof m.priority === 'number' && Number.isFinite(m.priority) ? m.priority : 1e9,
-      efforts: (Array.isArray(m.supported_reasoning_levels) ? m.supported_reasoning_levels : [])
+      levels: (Array.isArray(m.supported_reasoning_levels) ? m.supported_reasoning_levels : [])
         .map((l) => (l && typeof l === 'object' ? (l as { effort?: unknown }).effort : undefined))
-        .filter((e): e is Effort => (ORDER as readonly unknown[]).includes(e)),
+        .filter((e): e is string => typeof e === 'string' && LEVEL.test(e)),
+      defaultEffort: typeof m.default_reasoning_level === 'string' && LEVEL.test(m.default_reasoning_level) ? m.default_reasoning_level : undefined,
     }))
     .sort((a, b) => a.rank - b.rank)
-  const best = usable[0]
-  return best ? { model: best.model, label: best.label, efforts: best.efforts } : undefined
+}
+/**
+ * What a person may pick for a Codex session in a terminal (server/core.ts modelControls): the models Codex itself
+ * lists in its /model picker, with every effort each one takes (« ultra » included: the person's choice).
+ */
+export function codexCatalog(home = path.dirname(CODEX_DIR)): AvailableModel[] {
+  return listed(home).map((m) => ({ id: m.model, label: m.label, efforts: m.levels, ...(m.defaultEffort ? { defaultEffort: m.defaultEffort } : {}) }))
+}
+
+/** Codex's flags for a choice the person made, while its catalog still offers it; undefined otherwise. */
+export function chosenCodexArgs(choice: { model?: string; effort?: string } | undefined, home?: string): string[] | undefined {
+  const m = choice && codexCatalog(home).find((x) => x.id === choice.model)
+  if (!m || !choice?.effort || !m.efforts.includes(choice.effort)) return undefined
+  return ['-m', m.id, '-c', `model_reasoning_effort="${choice.effort}"`]
+}
+
+/** The strongest model in Codex's catalog for this account; undefined when there is no readable catalog. */
+export function strongestCodex(home = path.dirname(CODEX_DIR)): CodexModel | undefined {
+  const best = listed(home)[0]
+  return best ? { model: best.model, label: best.label, efforts: best.levels.filter((e): e is Effort => (ORDER as readonly string[]).includes(e)) } : undefined
 }
 
 /** The effort to run at: « high », or `claudeEffort` when it is higher; the nearest one the model has, never above. */

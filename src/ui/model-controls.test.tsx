@@ -112,3 +112,11 @@ it('weevboss’s AI: one row of the engines the person connected, a tap moves it
  expect(chip('ChatGPT').classList.contains('pending')).toBe(false)
  expect(chip('ChatGPT').getAttribute('aria-pressed')).toBe('true')
 })
+
+it('nothing to pick (a Codex with no catalog yet): the plain sentence alone, no rows and no « Try again »',async()=>{
+ api.modelControls.mockResolvedValueOnce({...data,models:[],selected:{model:'real',effort:'low'},note:'The model can’t be chosen from here.'})
+ await render()
+ expect(host.textContent).toContain('The model can’t be chosen from here.')
+ expect(host.querySelectorAll('button').length).toBe(0)
+ expect(host.querySelector('[role=alert]')).toBeNull()
+})

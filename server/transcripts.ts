@@ -372,6 +372,8 @@ function codexLine(t: Transcript, o: any) {
   if (o.type === 'turn_context') {
     if (p.cwd) t.cwd = p.cwd
     if (typeof p.model === 'string' && p.model) t.model = p.model
+    // The reasoning effort of the turn: what « Model and reasoning » confirms a choice against (server/core.ts).
+    if (typeof p.effort === 'string' && p.effort) t.effort = p.effort
     if (typeof p.approval_policy === 'string') t.approval = p.approval_policy
   }
   if (o.type === 'event_msg') {

@@ -51,7 +51,8 @@ export function ModelPicker({id,onPicked,before}:{id:string;onPicked?:()=>void;b
  const chip=(on:boolean,busy:boolean)=>`word${on?' on':''}${busy?' pending':''}`
  return <div className="in model-controls">
   {before}
-  {data&&<>
+  {data?.note&&!data.models.length&&<p className="meta mc-note">{data.note}</p>}
+  {data&&data.models.length>0&&<>
    <div className="mc-row">
     <div className="words" role="group" aria-label={t.model}>
      {shown?.model&&!model&&<button type="button" className="word on" aria-pressed disabled>{shown.model}</button>}

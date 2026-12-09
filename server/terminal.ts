@@ -91,6 +91,22 @@ export function workingOnScreen(text: string): boolean {
 }
 
 /**
+ * What Codex said after « /model <model> --reasoning=<effort> » typed between turns (Codex 0.167): « • Model changed to
+ * gpt-x high for this session only » is the switch, an error line (« ■ Unexpected argument… », an older Codex) a refusal.
+ * The newest of them on the screen counts; undefined while it has said neither.
+ */
+export function codexModelSwitch(text: string, model: string, effort: string): 'changed' | 'refused' | undefined {
+  const lines = text.trimEnd().split('\n')
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const l = lines[i].trim()
+    const m = /^[•●]\s+Model changed to (\S+)(?:\s+(?!for\b)(\S+))?/i.exec(l)
+    if (m) return m[1] === model && (m[2] ?? effort) === effort ? 'changed' : 'refused'
+    if (/^■\s/.test(l)) return 'refused'
+  }
+  return undefined
+}
+
+/**
  * What sits in the agent's input box, typed and not sent, flattened ('' for an empty box or its grey suggestion, which
  * a capture cannot tell from text: callers look for their own words in it); undefined: no input box on screen.
  */

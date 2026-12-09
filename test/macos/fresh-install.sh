@@ -129,8 +129,9 @@ for _ in $(seq 1 40); do
   sleep 1
   grep -q 'a\.heic' "$files" 2>/dev/null && { canary=1; break; }
 done
-check "the file watch sees a read in Pictures (eslogger)" [ "$canary" = 1 ]
-[ "$canary" = 1 ] || sed 's/^/       /' "$out/eslogger.err" | tail -5
+# eslogger writes into the pipe through a block buffer: on a quiet, slow runner (Intel) the canary's line can come
+# after this loop. Then it is judged again once eslogger has stopped, with all it wrote.
+if [ "$canary" = 1 ]; then check "the file watch sees a read in Pictures (eslogger)" true; else note "the canary read is not in the watch yet (eslogger's buffer): judged again at the end"; fi
 check "the permission watch runs (log stream)" kill -0 "$tcc_pid"
 
 say "the public line"
@@ -240,6 +241,11 @@ say "the verdict on file access"
 kill "$tcc_pid" 2>/dev/null || true
 sudo -n pkill -x eslogger 2>/dev/null || true
 sleep 1
+if [ "$canary" != 1 ]; then
+  grep -q 'a\.heic' "$files" 2>/dev/null && canary=1
+  check "the file watch sees a read in Pictures (eslogger)" [ "$canary" = 1 ]
+  [ "$canary" = 1 ] || sed 's/^/       /' "$out/eslogger.err" | tail -5
+fi
 grep -v 'a\.heic' "$files" >"$work/files-weevils.ndjson" 2>/dev/null || true
 cp "$work/tcc.ndjson" "$out/tcc.ndjson" 2>/dev/null || true
 note "eslogger: $(wc -l <"$files" | tr -d ' ') events kept; $(grep -ci 'drop' "$out/eslogger.err" 2>/dev/null || echo 0) drop notices"

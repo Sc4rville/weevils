@@ -46,7 +46,7 @@
 
 ## T-9 · Mac & Linux hardening: a daily automation until 21 Dec
 - **Waits on:** agent · since 2026-12-07
-- **Next:** Day 2 (8 Dec): Linux on next all green; 7 fixes on next (jailed launch size, CLI on a busy machine, harness checks, Intel warning). Intel Macs still compiling at 50 min: the Mac CI session measures the real time with a longer limit; Apple Silicon not run (GitHub capacity). Daily runs until 21 Dec.
+- **Next:** Intel now finishes the install (79 min, run 48188605784) and passes every check but the Connect screen, taken too early; since b0b101e1 the check waits past the interim line and logs its length. Next: tomorrow's matrix proves it; over 60 s would be a product finding (slow connect on Intel).
 - **Updated:** 2026-12-09
 - **Requests:** r1095
 

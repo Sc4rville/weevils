@@ -4,6 +4,7 @@
 
 ## 2026-12
 
+- 2026-12-09 · The Mac check waits past the « Connecting Claude, a few seconds… » line after the tap (60 s at most) and logs how long it lasted, so a slow Intel runner is judged on the sign-in screen · r1077 · b0b101e
 - 2026-12-09 · Hardening run of 8 Dec: Linux on next passes every install, update and reinstall check; harness fixes (detached clone, two stale wording checks) and the Intel warning now says an hour or more (still compiling at 50 min) · r1095 · 8cbd171
 - 2026-12-09 · Intel Mac install checks get 100 minutes for the line and 130 for the job: at 50 minutes Homebrew was still compiling cmake, so Intel's real first-install time is measured once on a finished run · r1077 · b9d187a
 - 2026-12-08 · The core on every machine, one leader: lease on a witness on the hub, live mirror, takeover, saturation handover, hand-back; app passed to the leader; tested with two Docker machines (kill, saturation) · dc89a87

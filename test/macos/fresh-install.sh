@@ -260,7 +260,7 @@ if [ -x "$chrome" ]; then
   note "access-code page: $(tr '\n' ' ' <"$out/access-code.txt" | cut -c1-300)"
   check "the access-code page says what to do (the login link, or the access code), no error" sh -c "grep -qi 'login link' '$out/access-code.txt' && grep -qi 'access code' '$out/access-code.txt' && ! grep -qiE 'error|something went wrong|cannot GET' '$out/access-code.txt'"
   # Last, since it gives weevils the right to use Claude: the person taps « Connect Claude » on the first screen.
-  "$test_node" test/macos/screenshot.mjs "$chrome" "$link" "$work/again.png" "$work/again.txt" --click "Connect Claude" "$out/connect-claude.png" "$work/connect.txt" 2>&1 | mask | sed 's/^/  | /'
+  "$test_node" test/macos/screenshot.mjs "$chrome" "$link" "$work/again.png" "$work/again.txt" --click "Connect Claude" "$out/connect-claude.png" "$work/connect.txt" --wait-past "a few seconds" 2>&1 | mask | sed 's/^/  | /'
   mask <"$work/connect.txt" >"$out/connect-claude.txt" 2>/dev/null
   note "after the tap: $(tr '\n' ' ' <"$out/connect-claude.txt" | cut -c1-400)"
   check "the Connect Claude link moves on to Claude's sign-in (a page to open, or connected), no error" sh -c "grep -qiE 'sign-in page|signed in|connected' '$out/connect-claude.txt' && ! grep -qiE 'error|something went wrong|failed' '$out/connect-claude.txt'"

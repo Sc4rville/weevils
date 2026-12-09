@@ -5,6 +5,8 @@
 //
 //   node test/macos/screenshot.mjs <chrome> <url> <out.png> [<out.txt>]     exit 1 when nothing could be captured
 //   … [<out.txt>] --click "<link text>" <then.png> <then.txt>                   then taps that link, and captures again
+//   … --wait-past "<words>"     after the tap, waits (60 s at most) while the screen still shows these words (an
+//                               interim « a few seconds… » line, which a slow Mac holds longer than the 3 s settle)
 //
 // The text of the page goes to <out.txt> (what the check reads). Needs Node 22+ (WebSocket built in).
 import { spawn } from 'node:child_process'
@@ -13,6 +15,8 @@ import os from 'node:os'
 import path from 'node:path'
 
 const argv = process.argv.slice(2)
+const wp = argv.indexOf('--wait-past')
+const waitPast = wp >= 0 ? argv.splice(wp, 2)[1].toLowerCase() : ''
 const ci = argv.indexOf('--click')
 const [clickText, thenPng, thenTxt] = ci >= 0 ? argv.splice(ci, 4).slice(1) : []
 const [chrome, url, png, txt] = argv
@@ -31,7 +35,7 @@ const done = (code, why) => {
   try { fs.rmSync(profile, { recursive: true, force: true }) } catch {}
   process.exit(code)
 }
-setTimeout(() => done(1, 'gave up after 90 s'), 90_000).unref()
+setTimeout(() => done(1, 'gave up after 180 s'), 180_000).unref()
 
 // Chrome writes the port it took into the profile.
 let port = ''
@@ -94,6 +98,14 @@ if (clickText) {
   }
   console.log(`tap « ${clickText} »: ${r}`)
   if (r === 'missing') done(1, `no link « ${clickText} » on the screen`)
+  if (waitPast) {
+    // How long the interim line lasts is itself a finding (a slow connect): said in seconds either way.
+    const t0 = Date.now()
+    await sleep(1000)
+    while ((await text()).toLowerCase().includes(waitPast) && Date.now() - t0 < 60_000) await sleep(500)
+    const s = Math.round((Date.now() - t0) / 1000)
+    console.log((await text()).toLowerCase().includes(waitPast) ? `« ${waitPast} » still on the screen after ${s} s` : `« ${waitPast} » gone after ${s} s`)
+  }
   await capture(thenPng, await settle(), thenTxt)
 }
 done(0)

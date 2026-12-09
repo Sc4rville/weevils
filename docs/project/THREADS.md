@@ -46,7 +46,7 @@
 
 ## T-9 · Mac & Linux hardening: a daily automation until 21 Dec
 - **Waits on:** agent · since 2026-12-07
-- **Next:** Intel now finishes the install (79 min, run 48188605784) and passes every check but the Connect screen, taken too early; since b0b101e1 the check waits past the interim line and logs its length: tomorrow's matrix proves it (over 60 s would be a product finding). 9 Dec: the Linux systemd harness, 7 red, is green again (one real fix, six stale checks).
+- **Next:** Intel now finishes the install (79 min, run 48188605784) and passes every check but the Connect screen, taken too early; since b0b101e1 the check waits past the interim line and logs its length: tomorrow's matrix proves it (over 60 s would be a product finding). 9 Dec: the Linux systemd harness, 7 red, is green again (one real fix, six stale checks); the intermittent lsof reads of private ~/Librar
 - **Updated:** 2026-12-09
 - **Requests:** r1095
 

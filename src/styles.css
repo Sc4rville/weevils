@@ -1305,6 +1305,21 @@ a, a:hover, a:focus, a:active, a:visited, button, [role='link'] {
   margin-bottom: 2px;
 }
 
+/* An assistant's post in a thread (server/thread-posts.ts): its avatar before its name, a small disc of its colour. */
+.msg .who-avatar {
+  display: inline-grid;
+  place-items: center;
+  width: 1.35em;
+  height: 1.35em;
+  margin-right: 6px;
+  border-radius: 50%;
+  vertical-align: -0.3em;
+  font-size: 0.95em;
+  line-height: 1;
+  background: var(--who, var(--agent));
+  color: #fff;
+}
+
 /* A reply's quote (src/ui/reply-quote.ts): the first words of the message it answers, muted, after a thin line, on its
    author's line, never a row of its own. A tap brings that message under the eyes. In the margin on a wide screen
    (next.css). */

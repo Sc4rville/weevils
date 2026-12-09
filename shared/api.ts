@@ -39,6 +39,9 @@ export interface Message {
   role: 'user' | 'assistant' | 'orchestrator' | 'event'
   /** role orchestrator : id de l'auteur (Snapshot.config.authors) ; absent = weevboss. */
   author?: string
+  /** role orchestrator: posted in this thread by another assistant the person connected (server/thread-posts.ts):
+   *  shown as its author's band with its avatar, never sent to the agent, never a request to it. */
+  post?: true
   text: string
   at: number
   /** Échange du devil mode (autre modèle, même fil que weevboss). */
@@ -96,6 +99,9 @@ export interface Author {
   name: string
   /** Couleur CSS de ses messages ; vide = le violet de weevboss. */
   color: string
+  /** An assistant that posts in threads (server/thread-posts.ts): one emoji or one or two letters; empty or absent, the
+   *  first letter of its name. */
+  avatar?: string
 }
 
 /**

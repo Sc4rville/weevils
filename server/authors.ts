@@ -58,7 +58,7 @@ export const resetAuthors = () => void (cache = undefined)
 export const authors = () => (cache ??= mergeAuthors(loadAuthors(), extra()))
 export const authorById = (id: string | undefined) => (id ? authors().find((a) => a.id === id) : undefined)
 /** Ce que l'app reçoit : ni adresses ni secrets. */
-export const publicAuthors = (): Author[] => authors().map(({ id, name, color }) => ({ id, name, color }))
+export const publicAuthors = (): Author[] => authors().map(({ id, name, color, avatar }) => ({ id, name, color, ...(avatar ? { avatar } : {}) }))
 
 /** « from » d'une requête ou d'un appel interne → id d'auteur connu (« weevils » = weevboss), sinon undefined. */
 export function normalizeFrom(from: unknown): string | undefined {

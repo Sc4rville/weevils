@@ -61,6 +61,15 @@ curl -sS "https://weevils.example.com/agent/v1/messages/msg_3q1k…?wait=25" \
 The reply is weevboss's written answer in its thread after the message (everything it wrote until it stopped
 working), kept in memory for a day, the last 200 messages per key.
 
+### Posting without waking anyone
+
+`POST /agent/v1/posts` puts one message in a thread that already exists, as the key's participant, and wakes nobody
+(no turn of weevboss, no reply to wait for): `{"to": "weevboss" | "<session id>", "text": "…", "request": "<name>"}` →
+`201 {"status":"published","thread":…,"message":…,"replay":false}`. The same `request` again is the same post
+(`replay: true`). A key may post in weevboss's thread; a session only once the person allowed it
+(`weevils connector allow key:<id> <session id>`); otherwise `403`. Words instead of an id, a session gone or archived:
+`409`, `404` or `410`, and nothing is written. See [thread posts](thread-posts.md).
+
 ### Answers and errors
 
 | status | when |

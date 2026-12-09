@@ -1,8 +1,9 @@
 # 05 · Connector
 
 The connector is one address you add to a chat app (ChatGPT, Claude.ai): `https://<your weevils>/mcp`. It is an
-[MCP](https://modelcontextprotocol.io) server with five tools. With it, a chat becomes a thread of your weevbook, an
-engine can continue it, and a thread born elsewhere can be read back into the chat.
+[MCP](https://modelcontextprotocol.io) server with seven tools. With it, a chat becomes a thread of your weevbook, an
+engine can continue it, a thread born elsewhere can be read back into the chat, and one message can be posted in a
+thread that already exists (weevboss's, or a session the person allowed: [thread posts](../thread-posts.md)).
 
 ```mermaid
 sequenceDiagram
@@ -58,9 +59,11 @@ Then the request for an engine:
                  "instruction": "Implement the tile cache we discussed, with the 40 MB cap and the progress bar." } }
 ```
 
-## The five tools
+## The seven tools
 
-Five and no more: a model chooses badly among thirty. Below, each tool as the chat app receives it: its description
+Seven and no more: a model chooses badly among thirty. `post_message` and `list_destinations` are described in
+[thread posts](../thread-posts.md): one message, word for word, in an existing thread, signed by the grant's
+participant, with no export and no wake-up. Below, each tool as the chat app receives it: its description
 and its input schema. `$thread` stands for `{ "type": "string", "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$" }`,
 `$conversation` for `{ "type": "string", "pattern": "^[a-z0-9-]{8,80}$", "description": "A name you choose once for
 this chat and reuse in every call about it." }` and `$app` for `{ "enum": ["chatgpt", "claude-ai"] }`.
@@ -182,7 +185,7 @@ What each step does exactly, and what ChatGPT and Claude.ai require of it, is in
 
 To be tested at step 5 against a fake MCP client.
 
-- **CONN-1** The connector offers exactly five tools, with the names above.
+- **CONN-1** The connector offers exactly seven tools, with the names above.
 - **CONN-2** Sending the same part twice leaves the journal byte for byte the same.
 - **CONN-3** Sending a chat in N parts gives the same `message` events as sending it in one, apart from `id` and
   `at`.

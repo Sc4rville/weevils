@@ -1,4 +1,4 @@
-// The connector's five tools against a weevbook in a temporary folder (docs/spec/05-connector.md, CONN-1 to CONN-5
+// The connector's tools against a weevbook in a temporary folder (docs/spec/05-connector.md, CONN-1 to CONN-5
 // and CONN-8): parts, replays, a chat sent again later, refused calls, redaction, and the limits of every result.
 import fs from 'node:fs'
 import os from 'node:os'
@@ -49,15 +49,15 @@ async function threads() {
 }
 const messages = (events: JournalEvent[]) => events.filter((e) => e.type === 'message')
 
-describe('the five tools (CONN-1)', () => {
-  it('are exactly the five of the spec, with their required arguments', () => {
-    expect(TOOLS.map((t) => t.name)).toEqual(['send_to_weevboss', 'continue_with_agent', 'search_weevbook', 'read_thread', 'thread_status'])
+describe('the seven tools (CONN-1)', () => {
+  it('are exactly the seven of the spec, with their required arguments', () => {
+    expect(TOOLS.map((t) => t.name)).toEqual(['send_to_weevboss', 'continue_with_agent', 'search_weevbook', 'read_thread', 'thread_status', 'post_message', 'list_destinations'])
     const send = TOOLS[0].inputSchema as { required: string[]; anyOf: unknown[]; properties: { messages: { maxItems: number; items: { properties: { text: { maxLength: number } } } } } }
     expect(send.required).toEqual(['app', 'offset', 'messages', 'final'])
     expect(send.anyOf).toEqual([{ required: ['conversation'] }, { required: ['thread'] }])
     expect(send.properties.messages.maxItems).toBe(40)
     expect(send.properties.messages.items.properties.text.maxLength).toBe(20_000)
-    expect(TOOLS.filter((t) => t.annotations.readOnlyHint).map((t) => t.name)).toEqual(['search_weevbook', 'read_thread', 'thread_status'])
+    expect(TOOLS.filter((t) => t.annotations.readOnlyHint).map((t) => t.name)).toEqual(['search_weevbook', 'read_thread', 'thread_status', 'list_destinations'])
   })
 })
 

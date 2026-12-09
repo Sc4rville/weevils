@@ -70,6 +70,7 @@ import { liveDigest, turnWeight } from './boss-live.ts'
 import { userTz, userTzOr } from './user-time.ts'
 import { aheadCommand, BOSS_WARM, SPARE_MAX_AGE_MS, SPARE_VERSION, spareWaiting, type Spare } from './boss-warm.ts'
 import { SideProc } from './side-proc.ts'
+import { Participants, ThreadPosts, BOSS_TARGET, destinationsAs, postAs, type PostDeps, type Via } from './thread-posts.ts'
 import { SideNotes, claudeForkArgs, codexForkArgs, doingOf, runCodexFork, sessionBrief, sessionFoldPrompt } from './session-talks.ts'
 import { commitChanges, LandedCache } from './ledger-evidence.ts'
 
@@ -118,7 +119,7 @@ import TerminalM from './i18n/terminal.ts'
 import { composerDraft, moves, readScreen, redactScreen, screenId, stuckChoices, stuckQuestion, type Hold, type Reading, type TerminalState } from './terminal.ts'
 import { activeRequestLang, installationLang, lang, onLangChange, readerLang, tr, user, withLang, type Lang } from './i18n.ts'
 import TipsM from './i18n/tips.ts'
-import { normalizeFrom, parseSigned, publicAuthors, signAs } from './authors.ts'
+import { authorName, normalizeFrom, parseSigned, publicAuthors, resetAuthors, signAs } from './authors.ts'
 import { isSecretPath, pressure } from './infra.ts'
 import { IS_MAC, macGuarded, walkRoot } from './platform.ts'
 import { cachedBrief } from './updates.ts'
@@ -511,6 +512,11 @@ export class Weevils {
   }, 'session-side-talks.json')
   /** What closed session side talks leave in their session's thread, one line each. */
   readonly sideNotes = new SideNotes(path.join(DATA_DIR, 'side-notes.json'), () => this.bump())
+  /** Other assistants the person connected (a chat app, an agent key): who each speaks as, where it may post
+   *  (server/thread-posts.ts). */
+  readonly participants = new Participants(path.join(DATA_DIR, 'participants.json'), () => { resetAuthors(); this.bump() })
+  /** Their messages posted in threads that exist: weevboss's and sessions'. Shown live (bump), never typed into an agent. */
+  readonly threadPosts = new ThreadPosts(path.join(DATA_DIR, 'thread-posts.json'), { changed: () => this.bump() })
   private lastWakeScan = 0
   /** When the person last tapped weevboss's stop sign: a turn starting then is ended, no turn of its own starts for a while. */
   private mainStoppedAt = 0
@@ -2217,7 +2223,49 @@ export class Weevils {
     return r
   }
 
+  /** What other assistants posted in weevboss's thread since its last turn: context joined to the person's message. */
+  private postsContext(): string {
+    return this.threadPosts.takeUnseen(BOSS_TARGET, (a) => authorName(a))
+  }
+
+  /** Where posts may go (server/thread-posts.ts): the sessions the app shows, weevboss's thread when it runs here, and
+   *  how an old id continues (a relay, a pane's name). */
+  private readonly postDeps: PostDeps = {
+    participants: this.participants,
+    posts: this.threadPosts,
+    scope: () => {
+      const sessions = this.snapshot().sessions
+      return { sessions, boss: !!ORCHESTRATOR, successor: (id: string) => sessions.find((s) => s.relayOf === id)?.id ?? (this.resolveId(id) !== id ? this.resolveId(id) : undefined) }
+    },
+  }
+
+  /** list_destinations (server/connector/tools.ts, the agents' address): the threads this credential may post in. */
+  postDestinations(via: Via, query: string) {
+    return destinationsAs(this.postDeps, via, query)
+  }
+
+  /** post_message: one message in a thread that exists, as the credential's participant; nobody is woken. */
+  postMessage(via: Via, to: string, text: string, request: string) {
+    const r = postAs(this.postDeps, via, to, text, request)
+    if (r.ok && !r.replay) console.log(`[posts] ${r.participant.id} → ${r.post.target === BOSS_TARGET ? 'weevboss' : r.post.target.slice(0, 12)} (${r.post.id})`)
+    return r
+  }
+
   async detailAny(id: string): Promise<SessionDetail | undefined> {
+    const d = await this.detailAnyBare(id)
+    return d ? this.withPosts(d) : d
+  }
+
+  /** A session's thread with the messages other assistants posted in it (server/thread-posts.ts), from its page's first
+   *  message on (older posts come with the older pages). */
+  private withPosts(d: SessionDetail): SessionDetail {
+    const id = d.session?.id
+    if (!id) return d
+    const first = d.messages.find((m) => !m.post)?.at
+    return { ...d, messages: this.threadPosts.attach(id, d.messages, first !== undefined ? { from: first } : {}) }
+  }
+
+  private async detailAnyBare(id: string): Promise<SessionDetail | undefined> {
     const local = this.detail(id)
     if (local) return local
     const r = this.remoteFor(id)
@@ -2290,7 +2338,7 @@ export class Weevils {
       const to = before.at ?? page.messages.at(-1)?.at ?? 0
       const inPage = (at: number) => at >= from && at <= to
       const messages = this.sideNotes.attach(session.id, weaveStops(withSessionReactions(this.says.attach(page.messages, false), { status: undefined, explicit: this.reactions }), t?.stops?.filter(inPage)))
-      return { messages: messages.filter((m) => !m.aside || inPage(m.at)), more: page.more }
+      return { messages: this.threadPosts.attach(session.id, messages.filter((m) => !m.aside || inPage(m.at)), { from: page.more ? from : undefined, to }), more: page.more }
     }
     const r = this.remoteFor(real)
     if (!r) return { messages: [], more: false }
@@ -3369,7 +3417,9 @@ export class Weevils {
       for (const m of list) shownOf.set(m.id, turn)
       return list
     })
-    const all = weaveStops([...own, ...devilMessages(), ...(this.setup?.messages() ?? [])].sort((a, b) => a.at - b.at), this.bossTurns?.stops)
+    // Other assistants' posts in weevboss's thread (server/thread-posts.ts): their own bands, never a turn of weevboss.
+    const posts = ORCHESTRATOR ? this.threadPosts.messages(BOSS_TARGET) : []
+    const all = weaveStops([...own, ...devilMessages(), ...(this.setup?.messages() ?? []), ...posts].sort((a, b) => a.at - b.at), this.bossTurns?.stops)
     return { all, shownOf, asks }
   }
 
@@ -3550,7 +3600,7 @@ export class Weevils {
     if (chosen === 'codex') {
       const since = Date.now()
       void this.waitMainReply(since, 300_000).then((r) => r && console.log(`[voix] weevboss (codex) a répondu en ${Date.now() - since} ms`))
-      return this.sendBossCodex(text, joinContext(this.setup?.contextFor(brief) ?? '', this.handoverDigest()))
+      return this.sendBossCodex(text, joinContext(joinContext(this.setup?.contextFor(brief) ?? '', this.handoverDigest()), this.postsContext()))
     }
     // Claude Code pas connecté sur cette machine : weevboss ne peut pas répondre. Le message reste dans le fil, et la marche
     // à suivre y arrive à sa place (weevilsd préviendra dès que la connexion est faite).
@@ -3564,7 +3614,7 @@ export class Weevils {
     }
     this.prepareOrchestrator()
     // Ce que weevilsd a écrit en son nom depuis sa dernière réponse (accueil, branchements) : joint au message.
-    text = text + joinContext(this.setup?.contextFor(brief) ?? '', this.bossBackContext())
+    text = text + joinContext(joinContext(this.setup?.contextFor(brief) ?? '', this.bossBackContext()), this.postsContext())
     if (this.bossTurns) {
       // One stateless turn per message, in order; a message that arrives during a turn waits for the next one.
       this.bossTurns.enqueue(text, cid ?? undefined)

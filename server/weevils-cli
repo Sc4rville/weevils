@@ -127,8 +127,8 @@ weevils post "texte" [--title "titre"] [--action "libellé::quoi faire"]…   we
   usage+=$'\n''weevils connector [revoke <id>|chatgpt|claude-ai|all]   weevils address [claim <nom> | release]' # i18n-ignore
   usage+=$'\n''weevils engine claude|chatgpt   le moteur de weevboss (seulement un que la personne a connecté)' # i18n-ignore
   usage+=$'\n''weevils capture <sortie.png|.mp4> [--open "#s=<id>"] [--theme t] [--seconds N] [--frame]   weevils run [--on <machine>] [--wait <s>] -- <commande>' # i18n-ignore
-  export WVM_CONNECTOR_OFF='le connecteur est éteint (WEEVILS_CONNECTOR=1 l’allume)' WVM_CONNECTOR_NONE='aucune app de chat connectée' WVM_CONNECTOR_LINE='{id}  {app}  connectée le {created}, utilisée le {used}' WVM_CONNECTOR_REVOKED='connexions retirées : {}' # i18n-ignore
-  m_connector_usage='weevils connector revoke <id>|chatgpt|claude-ai|all' # i18n-ignore
+  export WVM_CONNECTOR_OFF='le connecteur est éteint (WEEVILS_CONNECTOR=1 l’allume)' WVM_CONNECTOR_NONE='aucune app de chat connectée' WVM_CONNECTOR_LINE='{id}  {app}  connectée le {created}, utilisée le {used}' WVM_CONNECTOR_REVOKED='connexions retirées : {}' WVM_PARTICIPANT_LINE='{name} ({id}) {avatar}  parle pour : {via}  peut poster dans : {may}' WVM_PARTICIPANT_NOWHERE='aucun fil' # i18n-ignore
+  m_connector_usage='weevils connector revoke <id>|chatgpt|claude-ai|all · name <app|grant> <nom> [couleur] [avatar] · allow|deny <app|grant> weevboss|<session> · who' # i18n-ignore
   m_address_usage='weevils address [claim <nom> | release]' # i18n-ignore
   export WVM_ADDRESS_NONE='pas d’adresse fixe (weevils address claim <nom> en prend une)' WVM_ADDRESS_RELEASED='adresse rendue' # i18n-ignore
   a_id='id de session' a_msg='message' a_project='projet' a_first='premier message' a_name='nom du projet' a_job='le travail à faire' # i18n-ignore
@@ -204,8 +204,8 @@ weevils mem   weevils mem search <words>   weevils mem add [rule|decision|fact] 
   usage+=$'\n''weevils connector [revoke <id>|chatgpt|claude-ai|all]   weevils address [claim <name> | release]'
   usage+=$'\n''weevils engine claude|chatgpt   the engine weevboss runs on (only one the person connected)'
   usage+=$'\n''weevils capture <out.png|.mp4> [--open "#s=<id>"] [--theme t] [--seconds N] [--frame]   weevils run [--on <machine>] [--wait <s>] -- <command>'
-  export WVM_CONNECTOR_OFF='the connector is off (WEEVILS_CONNECTOR=1 turns it on)' WVM_CONNECTOR_NONE='no chat app connected' WVM_CONNECTOR_LINE='{id}  {app}  connected {created}, last used {used}' WVM_CONNECTOR_REVOKED='connections revoked: {}'
-  m_connector_usage='weevils connector revoke <id>|chatgpt|claude-ai|all'
+  export WVM_CONNECTOR_OFF='the connector is off (WEEVILS_CONNECTOR=1 turns it on)' WVM_CONNECTOR_NONE='no chat app connected' WVM_CONNECTOR_LINE='{id}  {app}  connected {created}, last used {used}' WVM_CONNECTOR_REVOKED='connections revoked: {}' WVM_PARTICIPANT_LINE='{name} ({id}) {avatar}  speaks for: {via}  may post in: {may}' WVM_PARTICIPANT_NOWHERE='no thread'
+  m_connector_usage='weevils connector revoke <id>|chatgpt|claude-ai|all · name <app|grant> <name> [colour] [avatar] · allow|deny <app|grant> weevboss|<session> · who'
   m_address_usage='weevils address [claim <name> | release]'
   export WVM_ADDRESS_NONE='no stable address (weevils address claim <name> takes one)' WVM_ADDRESS_RELEASED='address given back'
   a_id='session id' a_msg='message' a_project='project' a_first='first message' a_name='project name' a_job='the job to do'
@@ -1046,7 +1046,22 @@ print(json.dumps(d))' "$build" "$kind" "$slug" "$title" "$target" "$PWD" "$from"
     esac ;;
   connector)
     # The chat apps connected to the weevbook (docs/spec/05-connector.md): listed, and revoked one by one, by app or all.
-    if [ "${2:-}" = revoke ]; then
+    # Who each chat app (or agent key: key:<id>) speaks as when it posts in a thread, and where it may post
+    # (server/thread-posts.ts): `name claude-ai Nova '#7c5cff' 🕷`, `allow claude-ai <session id>`, `who`.
+    part_line='for p in d["participants"] if "participants" in d else [d["participant"]]: print(E["WVM_PARTICIPANT_LINE"].format(id=p["id"], name=p["name"], avatar=p.get("avatar") or "", via=", ".join(p["via"]), may=", ".join(p["may"]) or E["WVM_PARTICIPANT_NOWHERE"]))'
+    via_of() { case "$1" in connector:*|key:*) printf '%s' "$1" ;; *) printf 'connector:%s' "$1" ;; esac; }
+    if [ "${2:-}" = name ]; then
+      [ -n "${3:-}" ] && [ -n "${4:-}" ] || { echo "$m_connector_usage" >&2; exit 1; }
+      ledger POST /api/participants "$("$py" -c 'import json,sys; a=sys.argv[1:]; d={"via":a[0],"name":a[1]}
+if len(a)>2 and a[2]: d["color"]=a[2]
+if len(a)>3 and a[3]: d["avatar"]=a[3]
+print(json.dumps(d))' "$(via_of "$3")" "$4" "${5:-}" "${6:-}")" | json "$part_line"
+    elif [ "${2:-}" = allow ] || [ "${2:-}" = deny ]; then
+      [ -n "${3:-}" ] && [ -n "${4:-}" ] || { echo "$m_connector_usage" >&2; exit 1; }
+      ledger POST /api/participants "$("$py" -c 'import json,sys; print(json.dumps({"via":sys.argv[1], sys.argv[2]:sys.argv[3]}))' "$(via_of "$3")" "$2" "$4")" | json "$part_line"
+    elif [ "${2:-}" = who ]; then
+      ledger GET /api/participants | json "$part_line"
+    elif [ "${2:-}" = revoke ]; then
       [ -n "${3:-}" ] || { echo "$m_connector_usage" >&2; exit 1; }
       ledger DELETE "/api/connector/$(q "$3")" | json 'print(E["WVM_CONNECTOR_REVOKED"].format(d["revoked"]))'
     else

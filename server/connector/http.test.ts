@@ -190,10 +190,11 @@ describe('sign-in, end to end', () => {
     const ir = JSON.parse(init.text).result
     expect(ir.protocolVersion).toBe('2025-06-18')
     expect(ir.capabilities).toEqual({ tools: { listChanged: false } })
-    expect(ir.instructions).toContain('send this to weevboss')
+    expect(ir.instructions).toContain('Send this chat to weevboss')
+    expect(ir.instructions).toContain('post_message')
     expect((await rpc(tokens.access_token, { jsonrpc: '2.0', method: 'notifications/initialized' })).status).toBe(202)
     const list = JSON.parse((await rpc(tokens.access_token, { jsonrpc: '2.0', id: 2, method: 'tools/list' })).text).result.tools
-    expect(list.map((t: { name: string }) => t.name)).toEqual(['send_to_weevboss', 'continue_with_agent', 'search_weevbook', 'read_thread', 'thread_status'])
+    expect(list.map((t: { name: string }) => t.name)).toEqual(['send_to_weevboss', 'continue_with_agent', 'search_weevbook', 'read_thread', 'thread_status', 'post_message', 'list_destinations'])
     const sent = JSON.parse((await rpc(tokens.access_token, { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'send_to_weevboss', arguments: { conversation: 'from-the-fake-app', app: 'chatgpt', offset: 0, final: true, title: 'Fake chat', messages: [{ role: 'user', text: 'hello' }, { role: 'assistant', text: 'hi there' }] } } })).text)
     expect(sent.result.content[0].text).toMatch(new RegExp(`^Saved 2 messages to "Fake chat"\\. ${base.replace(/[.]/g, '\\.')}/t/[0-9A-Z]{26}$`))
     // The token was given to Claude: the chat is Claude's, whatever the call said.

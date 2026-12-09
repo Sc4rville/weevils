@@ -1,4 +1,5 @@
-// The connector's five tools (docs/spec/05-connector.md), over the local weevbook (server/weevbook/store.ts).
+// The connector's seven tools (docs/spec/05-connector.md): five over the local weevbook (server/weevbook/store.ts),
+// two that post one message in a thread that already exists (server/thread-posts.ts, docs/thread-posts.md).
 //
 // A chat app (ChatGPT, Claude.ai) calls them through /mcp with a token the person approved (oauth.ts, http.ts). The
 // token says which app it is: that app is the `app` of every key a call writes, whatever the call's own argument says.
@@ -8,6 +9,9 @@
 //   search_weevbook      threads by words of their title or project
 //   read_thread          a thread's handoff or summary, or its last messages
 //   thread_status        where a thread stands
+//   post_message         one message, word for word, in weevboss's thread or a session the person allowed: no new
+//                        thread, no export of this chat, nobody woken
+//   list_destinations    the threads this chat app may post in, with their stable ids
 //
 // Every message has a key built from the call (`conn:<app>:<conversation>:<ordinal>:<hash>`), so a call repeated by a
 // model, a network retry or the person asking twice writes nothing the second time. The key is the mapping: the thread
@@ -26,6 +30,7 @@ import { ulid } from '../weevbook/adapters/adapter.ts'
 import { deriveMeta, slugify, type App, type EventDraft, type JournalEvent, type MessageEvent, type ThreadMeta } from '../weevbook/journal.ts'
 import { redactText } from '../weevbook/redact.ts'
 import { Weevbook, type IndexEntry } from '../weevbook/store.ts'
+import { BOSS_TARGET, POST_TEXT_MAX, type Destination, type Participant, type Post, type Via } from '../thread-posts.ts'
 
 export const APPS: readonly App[] = ['chatgpt', 'claude-ai']
 export const APP_NAMES: Record<App, string> = { chatgpt: 'ChatGPT', 'claude-ai': 'Claude' }
@@ -33,7 +38,7 @@ export const APP_NAMES: Record<App, string> = { chatgpt: 'ChatGPT', 'claude-ai':
 export const PART_MAX = 40
 export const TEXT_MAX = 20_000
 /** The longest result of each tool (CONN-5). */
-export const LIMITS = { part: 200, final: 300, replay: 300, continue: 300, search: 10, read: 12_000, status: 600, error: 300 } as const
+export const LIMITS = { part: 200, final: 300, replay: 300, continue: 300, search: 10, read: 12_000, status: 600, error: 300, post: 400, destinations: 12 } as const
 
 // ---------------------------------------------------------------- the tools as the chat app receives them
 
@@ -135,10 +140,35 @@ export const TOOLS: readonly ToolDef[] = [
       properties: { thread: THREAD, conversation: CONVERSATION, app: APP },
     },
   },
+  {
+    name: 'post_message',
+    title: 'Post a message in a thread', // i18n-ignore
+    description: 'Post one message, word for word, in a thread that already exists in weevils: weevboss\'s thread (to: "weevboss") or a session the user allowed (to: its id from list_destinations). Use it when the user says "send to weevboss: …" or "send in session X: …". It is signed with your name. It does not save this chat, make a thread, wake the agent or start any work. Never guess `to`: unsure, call list_destinations and ask the user.', // i18n-ignore
+    annotations: write,
+    inputSchema: {
+      type: 'object', additionalProperties: false,
+      required: ['to', 'text', 'request'],
+      properties: {
+        to: { type: 'string', minLength: 1, maxLength: 100, description: '"weevboss", or a session id from list_destinations.' }, // i18n-ignore
+        text: { type: 'string', minLength: 1, maxLength: POST_TEXT_MAX, description: 'The message, exactly as the user wants it.' }, // i18n-ignore
+        request: { type: 'string', pattern: '^[a-z0-9-]{4,60}$', description: 'A short name for this message. Reuse it only to retry the same call: the message is then not posted twice.' }, // i18n-ignore
+      },
+    },
+  },
+  {
+    name: 'list_destinations',
+    title: 'Threads you may post in', // i18n-ignore
+    description: 'List the existing threads you may post in with post_message (weevboss\'s, and the sessions the user allowed), with their ids. `query`: words of a session\'s title or project.', // i18n-ignore
+    annotations: read,
+    inputSchema: {
+      type: 'object', additionalProperties: false,
+      properties: { query: { type: 'string', maxLength: 200 } },
+    },
+  },
 ]
 
 /** What the chat app's model reads first (MCP `instructions`): its first 512 characters stand alone. */
-export const INSTRUCTIONS = 'weevils keeps the user\'s conversations in their weevbook, where coding agents on their own machines can continue them. When the user says "send this to weevboss" (or to weevils), call send_to_weevboss with every message of this chat, in order, in parts of at most 40, the last with final: true. Choose one conversation name for this chat and reuse it in every later call, so that a later send extends the same thread. Use continue_with_agent only when the user asks for an agent to do the work.' // i18n-ignore
+export const INSTRUCTIONS = 'weevils keeps the user\'s conversations, where coding agents on their own machines continue them. "Send to weevboss: <message>" or "send in session X: <message>": call post_message with that message word for word, to "weevboss" or the session\'s id (list_destinations), nothing else. "Send this chat to weevboss": call send_to_weevboss with every message of this chat, in order, in parts of at most 40, the last with final: true. Choose one conversation name for this chat and reuse it in every later call, so that a later send extends the same thread. Use continue_with_agent only when the user asks for an agent to do the work.' // i18n-ignore
 
 // ---------------------------------------------------------------- arguments
 
@@ -338,10 +368,20 @@ export interface ConnectorOptions {
   /** How long after a part without `final` main is composed anyway. */
   composeMs?: number
   log?: (line: string) => void
+  /** Posting in threads that already exist (server/thread-posts.ts, wired by weevilsd to its sessions and weevboss). */
+  posts?: PostDoor
+}
+
+/** weevilsd's side of post_message and list_destinations: who the credential is, where it may post, the post. */
+export interface PostDoor {
+  destinations(via: Via, query: string): { participant: Participant; list: Destination[] }
+  post(via: Via, to: string, text: string, request: string): { ok: true; replay: boolean; post: Post; name: string; participant: Participant } | { ok: false; text: string }
 }
 export interface CallContext {
   /** The chat app the token was given to. */
   app: App
+  /** The grant behind the token (oauth.ts): who posts is the participant of this grant or its app (thread-posts.ts). */
+  grant?: string
   /** This weevils' public address, for links: https://host */
   base: string
 }
@@ -401,6 +441,15 @@ export class Connector {
     const a = (args ?? {}) as Record<string, unknown>
     const bad = invalid(tool.inputSchema, a)
     if (bad) return fail(bad)
+    // Posting reads and writes no weevbook: no lock, still one call at a time.
+    if (name === 'post_message' || name === 'list_destinations') return this.serial(async () => {
+      try {
+        return this.postTool(name, a, ctx)
+      } catch (e) {
+        this.log(`[connector] ${name}: ${(e as Error).stack ?? e}`)
+        return fail('The message could not be written. Nothing was posted: try again in a minute.') // i18n-ignore
+      }
+    })
     return this.serial(async () => {
       try {
         const r = await this.locked(async (book) => {
@@ -419,6 +468,30 @@ export class Connector {
         return fail(FAILED)
       }
     })
+  }
+
+  // -------------------------------------------------------------- posting in a thread that exists
+
+  private postTool(name: string, a: Record<string, unknown>, ctx: CallContext): ToolResult {
+    const door = this.o.posts
+    if (!door) return fail('Posting in threads is not available on this weevils.') // i18n-ignore
+    if (!ctx.grant) return fail('This connection cannot post: connect the chat app again.') // i18n-ignore
+    const via: Via = { kind: 'connector', app: ctx.app, grant: ctx.grant }
+    if (name === 'list_destinations') {
+      const { participant: p, list } = door.destinations(via, typeof a.query === 'string' ? a.query : '')
+      if (!list.length) return ok(cut(a.query ? `No thread ${p.name} may post in matches "${String(a.query).slice(0, 80)}".` : `${p.name} may post in no thread yet: the user allows threads in weevils.`, LIMITS.error)) // i18n-ignore
+      const lines = list.slice(0, LIMITS.destinations).map((d) => (d.id === BOSS_TARGET ? `weevboss · weevboss's thread` : cut(`${d.id} · ${d.name}${d.project ? ` · ${d.project}` : ''}`, 160))) // i18n-ignore
+      return ok([`${p.name} may post in:`, ...lines].join('\n')) // i18n-ignore
+    }
+    const r = door.post(via, String(a.to), String(a.text), String(a.request))
+    if (!r.ok) return fail(r.text)
+    const where = r.post.target === BOSS_TARGET ? "weevboss's thread" : `the session "${cut(r.name, 60)}"` // i18n-ignore
+    const link = r.post.target === BOSS_TARGET ? `${ctx.base}/` : `${ctx.base}/#s=${encodeURIComponent(r.post.target)}`
+    const ids = `thread ${r.post.target}, message ${r.post.id}`
+    const text = r.replay
+      ? `Already published in ${where} (${ids}): nothing new was posted.` // i18n-ignore
+      : `Published in ${where} as ${r.participant.name} (${ids}). Nobody was woken and no work was started.` // i18n-ignore
+    return ok(withLink(text, link, LIMITS.post))
   }
 
   // -------------------------------------------------------------- which thread

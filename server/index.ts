@@ -832,7 +832,9 @@ function connectorOn() {
   connectorAuth = new ConnectorAuth({ file: path.join(DATA_DIR, 'connector.json'), fingerprint: codeFingerprint(SECRET) })
   connector = connectorHttp({
     auth: connectorAuth, publicUrl: () => PUBLIC_URL, hasDevice, limiter: logins, checkCode: (code) => sameCode(code, SECRET),
-    tools: new Connector({ dir: WEEVBOOK_DIR, machine: MACHINE.id, projects: reposUnder(PROJECT_ROOTS), ...(threadsApp ? { accept: (thread, m) => threadsApp!.threads.accept(thread, { ...m, source: 'connector' }).then(() => undefined) } : {}) }),
+    tools: new Connector({ dir: WEEVBOOK_DIR, machine: MACHINE.id, projects: reposUnder(PROJECT_ROOTS), ...(threadsApp ? { accept: (thread, m) => threadsApp!.threads.accept(thread, { ...m, source: 'connector' }).then(() => undefined) } : {}),
+      // post_message / list_destinations: one message in a thread that exists, as the grant's participant (server/thread-posts.ts).
+      posts: { destinations: (via, q) => w.postDestinations(via, q), post: (via, to, text, request) => w.postMessage(via, to, text, request) } }),
   })
   console.log('[connector] on: /mcp')
 }
@@ -841,11 +843,25 @@ if (CONNECTOR) connectorOn()
 // Agent keys (docs/agents.md): a bot or a web agent writes to weevboss at /agent/v1 with its own key, made in the app's
 // settings; its author (the key's name) is known to the app like a WEEVILS_AUTHOR_* line.
 const agentKeys = new AgentKeyStore({ file: path.join(DATA_DIR, AGENT_KEY_FILE) })
-setExtraAuthors(() => agentKeys.authors())
+/** The participant a credential speaks as now (its default when the person named none), or null for an unknown one. */
+function participantBase(via: string) {
+  const app = /^connector:(chatgpt|claude-ai)$/.exec(via)?.[1] as 'chatgpt' | 'claude-ai' | undefined
+  if (app) return w.participants.of({ kind: 'connector', app, grant: '-' })
+  const grant = /^connector:(g-[0-9a-f]{12})$/.exec(via)?.[1]
+  const g = grant ? connectorAuth?.list().find((x) => x.id === grant) : undefined
+  if (g) return w.participants.of({ kind: 'connector', app: g.app, grant: g.id })
+  const key = /^key:([a-z0-9_-]{1,32})$/.exec(via)?.[1]
+  const k = key ? agentKeys.authors().find((a) => a.id === key) : undefined
+  if (k) return w.participants.of({ kind: 'key', id: k.id, name: k.name, color: k.color })
+  return null
+}
+// The participants the person named (server/thread-posts.ts) first: a key that speaks as one keeps its name, colour, avatar.
+setExtraAuthors(() => [...w.participants.authors(), ...agentKeys.authors()])
 const agentApi = agentHttp({
   store: agentKeys, enabled: () => ORCHESTRATOR,
   send: (text) => w.sendMain(text, undefined, 'server'),
   waitReply: (since, ms) => w.waitMainReply(since, ms),
+  post: (key, to, text, request) => w.postMessage({ kind: 'key', id: key.id, name: key.name, color: key.color }, to, text, request),
   replyTimeoutMs: (Number(process.env.WEEVILS_MAIL_REPLY_MIN) || 45) * 60_000,
 })
 
@@ -1109,6 +1125,25 @@ const routes: [string, RegExp, Handler][] = [
   // The chat apps connected to the weevbook (docs/spec/05-connector.md): listed, and revoked one by one, by app or all.
   ['GET', /^\/api\/connector$/, (_req, res) => json(res, 200, { enabled: !!connector, grants: connectorAuth?.list() ?? [] })],
   ['DELETE', /^\/api\/connector\/([\w-]+)$/, (_req, res, _url, [what]) => json(res, 200, { revoked: connectorAuth?.revoke(what) ?? 0 })],
+  // Who the other assistants speak as in threads and where each may post (server/thread-posts.ts, docs/thread-posts.md):
+  // the person names a chat app's or a key's participant (« Nova », its colour, its avatar) and allows threads one by
+  // one. `via`: connector:chatgpt | connector:claude-ai | connector:<grant id> | key:<agent key id>.
+  ['GET', /^\/api\/participants$/, (_req, res) => json(res, 200, { participants: w.participants.all(), grants: connectorAuth?.list() ?? [] })],
+  ['POST', /^\/api\/participants$/, async (req, res) => {
+    const b = (await readBody(req)) as { via?: unknown; name?: unknown; color?: unknown; avatar?: unknown; allow?: unknown; deny?: unknown }
+    const via = typeof b?.via === 'string' ? b.via : ''
+    const base = participantBase(via)
+    if (!base) return json(res, 400, { error: `unknown credential: ${via}` }) // i18n-ignore: CLI/API error
+    try {
+      const str = (v: unknown) => (typeof v === 'string' ? v : undefined)
+      let p = str(b.name) !== undefined || str(b.color) !== undefined || str(b.avatar) !== undefined ? w.participants.set(via, { name: str(b.name), color: str(b.color), avatar: str(b.avatar) }, base) : base
+      if (typeof b.allow === 'string') p = w.participants.allow(via, b.allow, true, p)
+      if (typeof b.deny === 'string') p = w.participants.allow(via, b.deny, false, p)
+      json(res, 200, { participant: p })
+    } catch (e) {
+      json(res, 400, { error: (e as Error).message })
+    }
+  }],
   // Agent keys (server/agent-api.ts): listed without secrets, created from a signed-in browser only, revoked at once.
   ...agentKeyRoutes(agentKeys, { json, readBody, base: (req) => baseOf(req, PUBLIC_URL), connector: () => !!connector, enabled: () => ORCHESTRATOR, canCreate: hasRealDevice, activity: (id) => agentApi.activity(id) }),
   ['GET', /^\/api\/pages$/, (_req, res) => json(res, 200, { pages: pages.list() })],

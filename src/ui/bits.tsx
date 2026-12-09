@@ -1008,7 +1008,7 @@ export function ReplyQuote({ quote, expand }: { quote: Quote; expand?: () => voi
   )
 }
 
-function Bubble({ className, style, who, copy, mid, win, quote, children }: { className: string; style?: React.CSSProperties; who: string; copy: string; mid?: string; win?: Win; quote?: ReactNode; children: ReactNode }) {
+function Bubble({ className, style, who, avatar, copy, mid, win, quote, children }: { className: string; style?: React.CSSProperties; who: string; avatar?: ReactNode; copy: string; mid?: string; win?: Win; quote?: ReactNode; children: ReactNode }) {
   const t = useT(C)
   const [copied, setCopied] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
@@ -1058,7 +1058,7 @@ function Bubble({ className, style, who, copy, mid, win, quote, children }: { cl
   return (
     <div ref={ref} className={`${className} ${copied ? 'copied' : ''}`} style={style} data-mid={mid}>
       <div className="in">
-        {quote && !copied ? <span className="who-line">{who && <span className="who">{who}</span>}{quote}</span> : (copied || who) && <span className="who">{copied ? t.copied : who}</span>}
+        {quote && !copied ? <span className="who-line">{who && <span className="who">{avatar}{who}</span>}{quote}</span> : (copied || who) && <span className="who">{!copied && avatar}{copied ? t.copied : who}</span>}
         {children}
       </div>
     </div>
@@ -1308,6 +1308,13 @@ export function useAuthors() {
   }, [list, autos])
 }
 
+/** An assistant's avatar beside its name, on a message it posted (server/thread-posts.ts): its emoji or letters, else
+ *  the first letter of its name, in a small disc of its colour. */
+export function AuthorAvatar({ a }: { a: Author }) {
+  const mark = a.avatar || [...a.name.trim()][0]?.toUpperCase() || '?'
+  return <span className="who-avatar" aria-hidden>{mark}</span>
+}
+
 /** Classe et style d'une bulle signée : le violet de weevboss, ou la couleur de l'agent externe. */
 export const authorTone = (a: Author) => (a.color ? { className: 'tone orch ext', style: { '--who': a.color } as React.CSSProperties } : { className: 'tone orch', style: undefined })
 
@@ -1376,7 +1383,8 @@ export function Messages({
 
   // What the session was asked: the request that started it, and the latest one to it, always on top when the window
   // hides them (Scarville, 2026-11-17: « why is there no prompt »).
-  const asked = (m: Message) => m.role === 'user' || m.role === 'orchestrator'
+  // A post by another assistant (server/thread-posts.ts) asked the session nothing: never pinned as its request.
+  const asked = (m: Message) => m.role === 'user' || (m.role === 'orchestrator' && !m.post)
   const firstAsk = messages.findIndex(asked)
   const lastAsk = messages.length - 1 - [...messages].reverse().findIndex(asked)
   const pinnedAt = session && cut > 0 ? [...new Set([firstAsk, lastAsk])].filter((i) => i >= 0 && i < cut) : []
@@ -1431,7 +1439,7 @@ export function Messages({
   // The brief weevils wrote to start an automation's run is plumbing (rules, worktree, commands): one calm line says
   // the run started, the whole text opens on a deliberate tap. Signed messages only: never one the person wrote.
   const autoOf = (m: Message) => {
-    if (m.role !== 'orchestrator') return undefined
+    if (m.role !== 'orchestrator' || m.post) return undefined
     const title = autoBriefTitle(briefText(m.text))
     if (title === null) return undefined
     const o = snap.optimizers?.find((x) => x.id === m.author)
@@ -1512,9 +1520,10 @@ export function Messages({
         <div onClick={(e) => toggleSteps(g.m.id, e)}>
         <Coordination folded={session && g.m.role === 'orchestrator' && !!g.m.coordination && authorOf(g.m.author).id !== 'weevboss'} author={authorOf(g.m.author).name} sourceThreadId={g.m.sourceThreadId} label={autoLine(g.m)}>
         <Bubble
-          className={`msg band ${session ? 'session-message' : ''} ${g.m.role === 'user' ? 'tone' : g.m.role === 'orchestrator' ? authorTone(authorOf(g.m.author)).className : ''} ${g.m.devil && g.m.role === 'assistant' ? 'devil' : ''} ${g.m.reaction ? 'has-reaction' : ''} ${cont ? 'cont' : ''}`}
+          className={`msg band ${session ? 'session-message' : ''} ${g.m.role === 'user' ? 'tone' : g.m.role === 'orchestrator' ? authorTone(authorOf(g.m.author)).className : ''} ${g.m.post ? 'post' : ''} ${g.m.devil && g.m.role === 'assistant' ? 'devil' : ''} ${g.m.reaction ? 'has-reaction' : ''} ${cont ? 'cont' : ''}`}
           style={g.m.role === 'orchestrator' ? authorTone(authorOf(g.m.author)).style : undefined}
           who={who}
+          avatar={g.m.post ? <AuthorAvatar a={authorOf(g.m.author)} /> : undefined}
           copy={g.m.role === 'user' ? userText(g.m.text) : g.m.role === 'orchestrator' ? briefText(g.m.text) : chipLabels(withoutMachinePrefix(g.m.text))}
           mid={g.m.id}
           win={g.m.win}
@@ -1525,6 +1534,9 @@ export function Messages({
               <Clamp text={userCaption(g.m.text)} full={session} />
               <UserPhotos files={userPhotos(g.m.text)} sent={(g.m as { photos?: SentPhoto[] }).photos} session={sessionId} />
             </>
+          ) : g.m.post ? (
+            // Another assistant's words, exactly as posted: read in full in a session, clamped in weevboss's thread.
+            <Clamp text={g.m.text} full={session} />
           ) : g.m.role === 'orchestrator' ? (
             autoLine(g.m) ? <Clamp text={briefText(g.m.text)} full /> : session ? <Brief text={briefText(g.m.text)} say={g.m.say} full /> : <Clamp text={briefText(g.m.text)} />
           ) : (

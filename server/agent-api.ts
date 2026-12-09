@@ -3,6 +3,9 @@
 //
 //   POST /agent/v1/messages            {"text": "…"} (or text/plain) → 202 {id, status: "sent"}
 //   GET  /agent/v1/messages/:id?wait=N  → {id, status: "working" | "answered" | "timeout", reply?}; wait ≤ 25 s long-polls
+//   POST /agent/v1/posts               {"to": "weevboss" | <session id>, "text": "…", "request": "<name>"} → 201
+//                                      {status: "published", thread, message, replay}: one message in a thread that
+//                                      exists, as the key's participant, waking nobody (server/thread-posts.ts)
 //
 // Authorization: Bearer <agent key>, and nothing else: no cookie, no access code, no CORS (server to server). The key
 // never opens /api, and nothing here opens anything but these two addresses. The message reaches weevboss the way the
@@ -34,6 +37,8 @@ export interface AgentApiOptions {
   enabled: () => boolean
   /** Into weevboss's thread, as the app's messages go (Weevils.sendMain with origin 'server'). */
   send: (text: string) => Promise<unknown>
+  /** POST /posts: one message in a thread that exists, as the key's participant (Weevils.postMessage). */
+  post?: (key: AgentKeyView, to: string, text: string, request: string) => { ok: true; replay: boolean; post: { id: string; target: string } } | { ok: false; code?: string; text: string }
   /** weevboss's written reply to what was sent at `since` (Weevils.waitMainReply). */
   waitReply: (since: number, timeoutMs: number) => Promise<string | null>
   /** How long a reply is awaited (WEEVILS_MAIL_REPLY_MIN's default: 45 min). */
@@ -172,6 +177,28 @@ export function agentHttp(o: AgentApiOptions) {
     send(res, 202, { id, status: 'sent' })
   }
 
+  /** One message in a thread that exists: published, nobody woken, no reply awaited. A retry with the same request is
+   *  the same post (201 again, replay: true). */
+  async function publish(req: http.IncomingMessage, res: http.ServerResponse, key: AgentKeyView) {
+    if (!o.post) return send(res, 404, { error: tr(M).unknownRoute })
+    const t = now()
+    const wait = minute.take(key.id, t) || hour.take(key.id, t)
+    if (wait) return send(res, 429, { error: tr(M).rateLimited }, { 'retry-after': String(wait) })
+    const raw = await readRaw(req, MAX_BODY)
+    if (raw === null) return send(res, 413, { error: tr(M).tooLong(MAX_TEXT) })
+    let body: { to?: unknown; text?: unknown; request?: unknown }
+    try {
+      body = JSON.parse(raw) as typeof body
+    } catch {
+      return send(res, 400, { error: tr(M).badJson })
+    }
+    if (!body || typeof body.to !== 'string' || typeof body.text !== 'string' || typeof body.request !== 'string') return send(res, 400, { error: tr(M).badJson })
+    const r = o.post(key, body.to, body.text, body.request)
+    if (!r.ok) return send(res, ({ forbidden: 403, unknown: 404, stale: 410, invalid: 400, unavailable: 503, failed: 503 } as Record<string, number>)[r.code ?? ''] ?? 409, { error: r.text, code: r.code ?? 'refused' })
+    log(`[agent] post · from ${key.id} → ${r.post.target.slice(0, 12)}${r.replay ? ' (again)' : ''}`)
+    send(res, 201, { status: 'published', thread: r.post.target, message: r.post.id, replay: r.replay })
+  }
+
   async function get(res: http.ServerResponse, url: URL, key: AgentKeyView, id: string) {
     prune(now())
     const entry = sent.get(key.id)?.get(id)
@@ -213,6 +240,11 @@ export function agentHttp(o: AgentApiOptions) {
         if (rest === '/messages') {
           if (req.method !== 'POST') return send(res, 405, { error: tr(M).badMethod }, { allow: 'POST' }), true
           await post(req, res, key)
+          return true
+        }
+        if (rest === '/posts') {
+          if (req.method !== 'POST') return send(res, 405, { error: tr(M).badMethod }, { allow: 'POST' }), true
+          await publish(req, res, key)
           return true
         }
         if (one) {

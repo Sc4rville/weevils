@@ -4,6 +4,7 @@
 
 ## 2026-12
 
+- 2026-12-09 · Hardening run of 9 Dec: the lifecycle Node.js check looks past the restart loop that wraps the server without systemd (three false failures); with the Mac lsof fix, the systemd harness fix and the Mac test's Connect and canary waits, the day's red results are fixed on next, to be proved by tomorrow' · r1095 · 23a4835
 - 2026-12-09 · On a Mac weevils no longer runs lsof's walk through every open file of the person's processes (Photos, Messages, Safari… read as stats on the Mac CI): netstat and ps say what listens and who is on a connection, lsof only reads the working folder of named dev servers; a test refuses any other lsof ca · 6a3d184
 - 2026-12-09 · The Mac check's eslogger canary, when missed in its first 40 s, is judged again on eslogger's whole output: its buffer held the line on quiet Intel runners (false failures 7–9 Dec) · r1077 · 2c43d35
 - 2026-12-09 · Linux systemd harness green again (118/118): a newly plugged-in machine is announced only once its Claude Code has answered there (it was offered a sign-in it did not need); six checks read today's product (weevils' own Node.js, install.json by, auth-status stub, self-matching pgrep, flaky apt on th · 0240c80

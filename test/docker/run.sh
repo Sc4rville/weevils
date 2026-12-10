@@ -411,7 +411,9 @@ run_plain() {
   check "cloned into ~/weevils" in_c 'test -f ~/weevils/server/index.ts && git -C ~/weevils log -1 --oneline'
   check "background mode, weevilsd running" in_c '~/.local/bin/weevils-service status | grep -q "weevilsd: running"'
   check "GET /api/me answers, app served" in_c 'curl -sf http://127.0.0.1:4179/api/me && curl -sf http://127.0.0.1:4179/ | grep -qi "<div id=\"root\""'
-  check "messages in French" grep -q "code d'accès" "$work/plain1.log"
+  # One of the installer's own French sentences, read from its catalog (a rewording never turns this red by itself).
+  fr_cfg=$(sed -n 's/^FR_cfg_new="\(.*\)"$/\1/p' "$root/install.sh" | head -1)
+  check "messages in French" env S="$fr_cfg" F="$work/plain1.log" bash -c '[ -n "$S" ] && grep -qF -- "$S" "$F"'
   check "the fallback is explained" grep -q "grâce à une ligne dans ta crontab" "$work/plain1.log"
   check "Claude Code installed by its official installer" in_c '~/.local/bin/claude --version'
   check "not logged in yet: 'presque fini', weevboss signs Claude in, in the app (no terminal step)" bash -c "grep -q 'presque fini : il reste à connecter Claude Code' '$work/plain1.log' && ! grep -q 'lance claude' '$work/plain1.log'"

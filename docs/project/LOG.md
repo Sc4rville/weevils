@@ -4,6 +4,7 @@
 
 ## 2026-12
 
+- 2026-12-10 · Hardening run of 10 Dec: Apple Silicon fully green (no protected read, second clean run after the lsof fix); next's code green on every Linux container; the plain harness's French check reads the installer's catalog (447b57dc); the Intel Mac's Connect wait and file watch fixed and proved on both Mac · r1095 · 924d351
 - 2026-12-10 · The Mac check's file watch is proven live (a new canary file each second, then one every 20 s, a drain before stopping), measures what eslogger loses (test/macos/es-filter.mjs) and calls a clean trace PARTIAL when events were lost or cut off; lookups left out (eslogger fell minutes behind with them) · 924d351
 - 2026-12-09 · A Codex session in a terminal, and weevboss on Codex, now offer the model and reasoning choice like Claude sessions (account's own catalog, switched between turns, confirmed from Codex's screen); the person's pick for weevboss holds over D-17's default; no catalog shows a plain sentence · 107df85
 - 2026-12-09 · Hardening run of 9 Dec: the lifecycle Node.js check looks past the restart loop that wraps the server without systemd (three false failures); with the Mac lsof fix, the systemd harness fix and the Mac test's Connect and canary waits, the day's red results are fixed on next, to be proved by tomorrow' · r1095 · 23a4835

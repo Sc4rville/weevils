@@ -46,7 +46,7 @@
 
 ## T-9 · Mac & Linux hardening: a daily automation until 21 Dec
 - **Waits on:** agent · since 2026-12-07
-- **Next:** 10 Dec: Intel's canary and Connect checks pass again (924d3519); the file watch now says how much eslogger lost and is PARTIAL when it lost or cut off events. Next: on Intel eslogger runs up to 36 min behind the compile even without lookups (29 of 132 canaries seen): measure a higher priority for eslogger and its reader, or --select on the install's program paths.
+- **Next:** 10 Dec: Apple Silicon green; Intel green but its file-watch verdict is partial (eslogger lost ~2 % of events while Homebrew compiled): next idea, raise eslogger's priority or narrow the watch; the released line's two failures wait on the next release (T-2). Daily runs until 21 Dec.
 - **Updated:** 2026-12-10
 - **Requests:** r1095
 

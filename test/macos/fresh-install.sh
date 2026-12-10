@@ -45,6 +45,9 @@ check() { # check "description" command…
   - $d"; printf '  FAIL %s\n' "$d"; sed 's/^/       /' "$tmp" | tail -25; record '**FAIL**' "$d"; fi
 }
 note() { printf '  ·    %s\n' "$*"; }
+partials=0
+# A check whose evidence was incomplete: no failure seen, but not a plain pass either (the summary says PARTIAL).
+partial() { partials=$((partials + 1)); printf '  part %s\n' "$1"; record PARTIAL "$1"; }
 secret=''
 # The access code and the login link never reach the job's log nor its artifacts.
 mask() { if [ -n "$secret" ]; then sed -e "s/$secret/***/g" -e 's/#k=[A-Za-z0-9_-]*/#k=***/g'; else sed -e 's/#k=[A-Za-z0-9_-]*/#k=***/g'; fi; }
@@ -112,26 +115,53 @@ note "a Claude sign-in found in the Keychain: $([ "$keychain" = 1 ] && echo plan
 note "bait in Music, Pictures, Documents, Desktop, Downloads, Movies, Library/Caches/com.apple.Music; 2 conversations"
 
 say "every file access and permission request watched from now on"
-# Endpoint Security: every open, listing, stat and lookup on the Mac, absolute paths and processes; only the lines
-# under the watched places are kept (eslogger writes / as \/ in its JSON, both are matched).
+# Endpoint Security: every open, listing, stat and lookup on the Mac, absolute paths and processes. eslogger has no
+# path filter: its whole stream goes through test/macos/es-filter.mjs, which keeps the lines under the watched places
+# (eslogger writes / as \/ in its JSON, both are matched) and counts what Endpoint Security lost on the way (gaps in
+# its sequence numbers: a client that falls behind loses events silently). The reader must keep up: eslogger waiting on
+# its pipe is one way to fall behind.
 watched="Users(\\\\/|/)$user(\\\\/|/)(Music|Downloads|Desktop|Documents|Pictures|Movies|Library)"
 files=$work/files.ndjson
-(sudo -n eslogger open readdir stat access getattrlist lookup 2>"$out/eslogger.err" | grep --line-buffered -E "$watched" >"$files") &
+es_stats=$work/es-stats.json
+# The types: open, readdir, stat, getattrlist and access are the reads that raise a permission prompt. lookup would also
+# catch a mere probe (an existence check of a path that may not exist leaves only a lookup), but it is by far the
+# noisiest, and eslogger cannot keep up with it: under a build-like load on the Intel runner it fell 219 s behind and 45
+# of 88 canary reads never came through (without it: 21 s at most, every canary seen); through a real install on Apple
+# Silicon, 3 million lookups of 4.1 million events, 427 s behind, 15 of 24 canaries unseen (2026-12-10). A watch that
+# misses reads is worth less than one without lookups. WVCI_ES_EVENTS overrides.
+es_events=${WVCI_ES_EVENTS:-open readdir stat access getattrlist}
+es_t0=$(date +%s)
+# shellcheck disable=SC2086 # one word per event type
+(sudo -n eslogger $es_events 2>"$out/eslogger.err" | "$test_node" test/macos/es-filter.mjs "$watched" "$files" "$es_stats") &
 
 sudo -n log stream --style ndjson --level debug --predicate 'subsystem == "com.apple.TCC"' >"$work/tcc.ndjson" 2>/dev/null &
 tcc_pid=$!
-sleep 4
-# A canary read proves the watch sees what it should (eslogger takes a moment to subscribe); its own lines are left
-# out of the verdict.
+es() { # es <key>: a number from the filter's stats ('' when there are none yet)
+  "$test_node" -e 'try { const s = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")); const v = process.argv[2].split(".").reduce((o, k) => o?.[k], s); console.log(typeof v === "object" ? JSON.stringify(v) : v ?? "") } catch { console.log("") }' "$es_stats" "$1"
+}
+# A canary read proves the watch sees what it should, before the line starts: a new file in Pictures, written and read,
+# a new one every second until one's event comes through (3 min at most: eslogger can take long to subscribe on a slow
+# runner). A new file each time: a probe on both runners (2026-12-10) saw rereads of one same file go unseen for 3 min
+# while every new file's read came through. The canaries' own lines are left out of the verdict.
+canary_dir="$HOME/Pictures/Photos Library.photoslibrary/originals"
+canaries=0
+canary_read() { canaries=$((canaries + 1)); echo x >"$canary_dir/wvci-canary-$canaries.heic"; cat "$canary_dir/wvci-canary-$canaries.heic" >/dev/null; }
 canary=0
-for _ in $(seq 1 40); do
-  cat "$HOME/Pictures/Photos Library.photoslibrary/originals/a.heic" >/dev/null
+while [ $(($(date +%s) - es_t0)) -lt 180 ]; do
+  canary_read
   sleep 1
-  grep -q 'a\.heic' "$files" 2>/dev/null && { canary=1; break; }
+  grep -q 'wvci-canary-[0-9]*\.heic' "$files" 2>/dev/null && { canary=1; break; }
 done
-# eslogger writes into the pipe through a block buffer: on a quiet, slow runner (Intel) the canary's line can come
-# after this loop. Then it is judged again once eslogger has stopped, with all it wrote.
-if [ "$canary" = 1 ]; then check "the file watch sees a read in Pictures (eslogger)" true; else note "the canary read is not in the watch yet (eslogger's buffer): judged again at the end"; fi
+# And one every 20 s during the install and after: how many of them came through measures the watch under load.
+(while :; do sleep 20; canaries=$((canaries + 1)); echo x >"$canary_dir/wvci-canary-$canaries.heic"; cat "$canary_dir/wvci-canary-$canaries.heic" >/dev/null; echo "$canaries" >"$work/canaries"; done) &
+canary_pid=$!
+es_first=$(es firstAtMs)
+note "eslogger ($es_events): $( [ -n "$es_first" ] && echo "first event $((es_first / 1000 - es_t0)) s after its start (stamped $(es firstEventTime))" || echo 'no event yet'); $(es events) events, $(es lost) lost so far, up to $(es maxLagS) s behind"
+if [ "$canary" = 1 ]; then
+  check "the file watch sees a read in Pictures (eslogger, after $(($(date +%s) - es_t0)) s)" true
+else
+  note "the canary read is not in the watch after 3 min: judged again at the end, on all eslogger wrote"
+fi
 check "the permission watch runs (log stream)" kill -0 "$tcc_pid"
 
 say "the public line"
@@ -238,21 +268,46 @@ check "no agent session started before the person connected an AI (weevils' tmux
 check "weevils-service logs are clean (no error, exception or refused access)" sh -c "[ -s '$out/service-logs.txt' ] && [ ! -s '$work/log-errors.txt' ]"
 
 say "the verdict on file access"
-kill "$tcc_pid" 2>/dev/null || true
+kill "$tcc_pid" "$canary_pid" 2>/dev/null || true
+canaries=$(cat "$work/canaries" 2>/dev/null || echo "$canaries")
+# eslogger may run behind: a last canary, waited for (90 s at most), so what is still in its queue is not cut off.
+canary_read
+drain=0
+while [ "$drain" -lt 90 ] && ! grep -q "wvci-canary-$canaries\.heic" "$files" 2>/dev/null; do sleep 1; drain=$((drain + 1)); done
+drained=1
+grep -q "wvci-canary-$canaries\.heic" "$files" 2>/dev/null || drained=0
+note "the last canary came through after $drain s$([ "$drained" = 1 ] || echo ' (it did not: what eslogger still held is cut off)')"
 sudo -n pkill -x eslogger 2>/dev/null || true
-sleep 1
+# The filter ends with eslogger's stream and writes its last count.
+for _ in $(seq 1 20); do [ "$(es 'done')" = true ] && break; sleep 0.5; done
 if [ "$canary" != 1 ]; then
-  grep -q 'a\.heic' "$files" 2>/dev/null && canary=1
+  grep -q 'wvci-canary-[0-9]*\.heic' "$files" 2>/dev/null && canary=1
   check "the file watch sees a read in Pictures (eslogger)" [ "$canary" = 1 ]
   [ "$canary" = 1 ] || sed 's/^/       /' "$out/eslogger.err" | tail -5
 fi
-grep -v 'a\.heic' "$files" >"$work/files-weevils.ndjson" 2>/dev/null || true
+canaries_seen=$(grep -o 'wvci-canary-[0-9]*\.heic' "$files" 2>/dev/null | sort -u | wc -l | tr -d ' ')
+note "canary reads seen by the watch: $canaries_seen of $canaries (one every 20 s through the install)"
+grep -v 'wvci-canary-' "$files" >"$work/files-weevils.ndjson" 2>/dev/null || true
 cp "$work/tcc.ndjson" "$out/tcc.ndjson" 2>/dev/null || true
-note "eslogger: $(wc -l <"$files" | tr -d ' ') events kept; $(grep -ci 'drop' "$out/eslogger.err" 2>/dev/null || echo 0) drop notices"
+cp "$es_stats" "$out/eslogger-stats.json" 2>/dev/null || true
+es_total=$(es events) es_lost=$(es lost)
+if [ -z "$es_total" ]; then es_said="eslogger's stream was not counted (no stats from the filter)"; es_lost=''
+elif [ "$(es noSeq)" = "$es_total" ] && [ "$es_total" != 0 ]; then es_said="eslogger: $es_total events, losses unknown (no sequence numbers in its output)"; es_lost=''
+else es_said="eslogger lost $es_lost events of $((es_total + es_lost)), $canaries_seen of $canaries canary reads seen (gaps in its sequence numbers; by type: $(es byType)); $(es kept) kept under the home folder; up to $(es maxLagS) s behind"; fi
+note "$es_said; $(grep -ci 'drop' "$out/eslogger.err" 2>/dev/null || echo 0) drop notices"
 "$test_node" test/macos/file-watch.mjs "$work/files-weevils.ndjson" "$HOME" "$out/file-access.json" >"$out/file-access.txt" 2>&1
 fw=$?
 sed 's/^/  | /' "$out/file-access.txt" | head -70
-check "no read of Music, Downloads, Desktop, Documents, Pictures, Movies or private ~/Library (Endpoint Security trace)" [ "$fw" = 0 ]
+fw_check="no read of Music, Downloads, Desktop, Documents, Pictures, Movies or private ~/Library (Endpoint Security trace)"
+# What eslogger lost, or still held when it stopped (it runs behind under load), may hold a read: then a clean trace is
+# a partial verdict, said so, not a plain pass.
+if [ "$fw" = 0 ] && { [ "${es_lost:-x}" != 0 ] || [ "$drained" = 0 ]; }; then
+  why=$( [ -n "$es_lost" ] && echo "eslogger lost $es_lost events" || echo 'its losses are unknown')
+  [ "$drained" = 1 ] || why="$why, and was still $(es lastLagS) s behind when it stopped ($canaries_seen of $canaries canary reads seen)"
+  partial "$fw_check: partial, $why"
+else
+  check "$fw_check" [ "$fw" = 0 ]
+fi
 "$test_node" test/macos/tcc-watch.mjs "$work/tcc.ndjson" >"$out/tcc.txt" 2>&1
 tw=$?
 tail -15 "$out/tcc.txt" | sed 's/^/  | /'
@@ -307,10 +362,12 @@ fi
   echo '|---|---|'
   printf '%s\n' "$results" | sed '/^$/d'
   echo
+  echo "File watch: ${es_said:-eslogger was not counted}."
+  echo
   echo "Not provable here: real permission popups (TCC is bypassed on runners: SIP off, broad grants), Gatekeeper and quarantine of a file downloaded by a browser, Homebrew missing (runners have it), the sudo password prompt, a person's own login to Claude."
 } >"$out/summary.md"
 [ -z "${GITHUB_STEP_SUMMARY:-}" ] || cat "$out/summary.md" >>"$GITHUB_STEP_SUMMARY"
 rm -rf "$work"
 
 echo
-if [ "$fails" = 0 ]; then echo "PASS ($passes checks)"; else echo "FAIL ($fails of $((passes + fails)) checks)$failed"; exit 1; fi
+if [ "$fails" = 0 ]; then echo "PASS ($passes checks$([ "$partials" = 0 ] || echo ", $partials partial"))"; else echo "FAIL ($fails of $((passes + fails)) checks)$failed"; exit 1; fi

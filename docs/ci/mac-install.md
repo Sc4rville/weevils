@@ -11,7 +11,13 @@ branch's code, or the released code from the public address). The repository is 
 2. Fills the home folder with bait: files in Music, Pictures, Documents (a git project), Desktop, Downloads, Movies,
    Apple's caches, and two Claude Code conversations opened in the home folder and in Documents.
 3. Starts two watches: Endpoint Security (`eslogger`: every open, listing, stat and lookup, with its process) and
-   tccd's log (every permission request).
+   tccd's log (every permission request). eslogger has no path filter: its whole stream goes through
+   `test/macos/es-filter.mjs`, which keeps the lines under the home folder's watched places and counts what Endpoint
+   Security lost (a client that falls behind loses events silently; the gaps in their sequence numbers tell how many).
+   On Intel, lookups are left out: under the hour of compiling, eslogger fell minutes behind with them (a probe on
+   2026-12-10). A canary, a new file in Pictures written and read every second until its event comes through (3
+   minutes at most), proves the watch live before the line starts; then one every 20 s measures it through the install
+   (« N of M canary reads seen »), and a last one drains what eslogger still holds before it stops.
 4. Runs the public line, `curl -fsSL <address> | sh -s -- --no-link`. The address is a local copy of the setup service
    (`test/macos/get-service.mjs`) serving this commit, signed with a throwaway key it pins in the script, so `next` is
    tested before a release; the script itself is the production one. `--no-link` keeps the runner from claiming a
@@ -24,7 +30,7 @@ branch's code, or the released code from the public address). The repository is 
    - after five minutes on its own: no consent recorded, nothing of the conversations in the weevbook or a vault;
    - no open or listing of Music, Downloads, Desktop, Documents, Pictures, Movies or the private parts of `~/Library`
      by weevils or anything it runs (`test/macos/file-watch.mjs`; Apple's daemons and the check's browser are listed,
-     not counted);
+     not counted); when eslogger lost events, a clean trace is PARTIAL, not PASS, and the summary says how many;
    - no permission request from weevils in tccd's log (`test/macos/tcc-watch.mjs`).
 6. Uploads the evidence: screenshot, logs (access code masked), the file-access report.
 

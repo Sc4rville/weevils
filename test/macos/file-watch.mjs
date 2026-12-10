@@ -5,7 +5,7 @@
 // person's Mac each such read is a permission prompt naming weevils (2026-12-04: Apple Music, Photos, Documents…).
 // GitHub's macOS runners never show those prompts (SIP off, broad grants), so the reads themselves are what we check.
 //
-//   sudo eslogger open readdir stat access getattrlist lookup | grep -F "$HOME/" > files.ndjson &
+//   sudo eslogger open readdir stat access getattrlist lookup | node test/macos/es-filter.mjs "<home regex>" files.ndjson stats.json &
 //   … install, first minutes …
 //   node test/macos/file-watch.mjs files.ndjson <home> [report.json]     exit 1 when weevils touched one
 //

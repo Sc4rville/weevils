@@ -5,8 +5,9 @@
 //
 //   node test/macos/screenshot.mjs <chrome> <url> <out.png> [<out.txt>]     exit 1 when nothing could be captured
 //   … [<out.txt>] --click "<link text>" <then.png> <then.txt>                   then taps that link, and captures again
-//   … --wait-past "<words>"     after the tap, waits (60 s at most) while the screen still shows these words (an
-//                               interim « a few seconds… » line, which a slow Mac holds longer than the 3 s settle)
+//   … --wait-past "<words>"     after the tap, waits for the screen to change or show these words (20 s at most: a
+//                               slow Mac draws the interim « a few seconds… » line late), then while it still shows
+//                               them (60 s at most), before the 3 s settle
 //
 // The text of the page goes to <out.txt> (what the check reads). Needs Node 22+ (WebSocket built in).
 import { spawn } from 'node:child_process'
@@ -89,6 +90,7 @@ if (clickText) {
     const all = [...document.querySelectorAll('a, button, [role=link], [role=button], span, b, strong')].filter((e) => (e.innerText || '').trim().toLowerCase() === want);
     const el = all.at(-1); if (!el) return 'missing'; el.scrollIntoView({ block: 'center' }); const b = el.getBoundingClientRect();
     return JSON.stringify({ x: b.left + b.width / 2, y: b.top + b.height / 2, tag: el.tagName }) })()`
+  const before = await text()
   const found = (await send('Runtime.evaluate', { expression: expr, returnByValue: true })).result?.result?.value
   let r = 'missing'
   if (found && found !== 'missing') {
@@ -99,12 +101,29 @@ if (clickText) {
   console.log(`tap « ${clickText} »: ${r}`)
   if (r === 'missing') done(1, `no link « ${clickText} » on the screen`)
   if (waitPast) {
-    // How long the interim line lasts is itself a finding (a slow connect): said in seconds either way.
+    // Two waits, each said in seconds (how long the interim line lasts is itself a finding: a slow connect). First the
+    // tap's effect: a slow Mac shows the interim line seconds after the tap, and a screen still as it was is not
+    // past it yet (20 s at most). Then while the line stays (60 s at most): a line that never leaves is a real finding,
+    // the check after this fails on it.
     const t0 = Date.now()
-    await sleep(1000)
-    while ((await text()).toLowerCase().includes(waitPast) && Date.now() - t0 < 60_000) await sleep(500)
-    const s = Math.round((Date.now() - t0) / 1000)
-    console.log((await text()).toLowerCase().includes(waitPast) ? `« ${waitPast} » still on the screen after ${s} s` : `« ${waitPast} » gone after ${s} s`)
+    const has = (t) => t.toLowerCase().includes(waitPast)
+    // Past it without the words: a screen that changed, then stayed the same 3 s (a fast Mac straight at the sign-in).
+    let now = await text()
+    let changedAt = Date.now()
+    while (!has(now) && Date.now() - t0 < 20_000 && !(now !== before && Date.now() - changedAt >= 3000)) {
+      await sleep(250)
+      const t = await text()
+      if (t !== now) changedAt = Date.now()
+      now = t
+    }
+    const s1 = ((Date.now() - t0) / 1000).toFixed(1)
+    console.log(has(now) ? `« ${waitPast} » on the screen after ${s1} s` : now !== before ? `the screen changed after ${s1} s, without « ${waitPast} »` : `the screen did not change in ${s1} s after the tap`)
+    const seen = has(now)
+    const t1 = Date.now()
+    while (has(now) && Date.now() - t1 < 60_000) { await sleep(500); now = await text() }
+    const s2 = Math.round((Date.now() - t1) / 1000)
+    if (has(now)) console.log(`« ${waitPast} » still on the screen after ${s2} s`)
+    else if (seen) console.log(`« ${waitPast} » gone ${s2} s later`)
   }
   await capture(thenPng, await settle(), thenTxt)
 }

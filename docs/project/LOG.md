@@ -4,6 +4,7 @@
 
 ## 2026-12
 
+- 2026-12-10 · The Mac check's file watch is proven live (a new canary file each second, then one every 20 s, a drain before stopping), measures what eslogger loses (test/macos/es-filter.mjs) and calls a clean trace PARTIAL when events were lost or cut off; lookups left out (eslogger fell minutes behind with them) · 924d351
 - 2026-12-09 · A Codex session in a terminal, and weevboss on Codex, now offer the model and reasoning choice like Claude sessions (account's own catalog, switched between turns, confirmed from Codex's screen); the person's pick for weevboss holds over D-17's default; no catalog shows a plain sentence · 107df85
 - 2026-12-09 · Hardening run of 9 Dec: the lifecycle Node.js check looks past the restart loop that wraps the server without systemd (three false failures); with the Mac lsof fix, the systemd harness fix and the Mac test's Connect and canary waits, the day's red results are fixed on next, to be proved by tomorrow' · r1095 · 23a4835
 - 2026-12-09 · On a Mac weevils no longer runs lsof's walk through every open file of the person's processes (Photos, Messages, Safari… read as stats on the Mac CI): netstat and ps say what listens and who is on a connection, lsof only reads the working folder of named dev servers; a test refuses any other lsof ca · 6a3d184

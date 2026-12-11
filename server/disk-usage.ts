@@ -206,7 +206,7 @@ function statfs(p: string) {
  *  ~/Library only Xcode's folder. Never ~/Library/Caches: Apple's apps keep theirs there (com.apple.Music,
  *  AMPLibraryAgent, iTunesCloud), and a du through it asked « weevils would like to access Apple Music » two minutes
  *  after the first start (2026-12-05, a friend's new Mac; the same walk in OpenAgents' issue 10214). */
-export function duArgs(home: string, platform: NodeJS.Platform = process.platform, list = (d: string) => fs.readdirSync(d)): string[] {
+export function duArgs(home: string, platform: NodeJS.Platform = process.platform, list = (d: string) => fs.readdirSync(d), exists = (p: string) => fs.existsSync(p)): string[] {
   if (platform !== 'darwin') return ['du', '-x', '-k', '-d', '2', home]
   const paths: string[] = []
   const add = (dir: string) => {
@@ -218,9 +218,10 @@ export function duArgs(home: string, platform: NodeJS.Platform = process.platfor
     }
   }
   add(home)
-  // ~/Library is never walked: only Xcode's folder (DerivedData, simulators: often the biggest thing on a Mac).
+  // ~/Library is never walked, nor even listed (a listing of it is what the Mac's file watch flags as a walk, 2026-12-11):
+  // only Xcode's folder (DerivedData, simulators: often the biggest thing on a Mac), looked up by its name.
   if (paths.includes(path.join(home, 'Library'))) paths.splice(paths.indexOf(path.join(home, 'Library')), 1)
-  try { if (list(path.join(home, 'Library')).includes('Developer')) paths.push(path.join(home, 'Library', 'Developer')) } catch { /* unreadable */ }
+  if (exists(path.join(home, 'Library', 'Developer'))) paths.push(path.join(home, 'Library', 'Developer'))
   return paths.length ? ['du', '-x', '-k', '-d', '1', ...paths] : ['true']
 }
 

@@ -21,8 +21,12 @@ describe('macGuarded', () => {
 
 describe('the disk scan on a Mac', () => {
   it('walks only what macOS does not guard, never home as a whole, nor ~/Library/Caches (Apple Music’s caches)', () => {
-    const tree: Record<string, string[]> = { [home]: ['Desktop', 'Documents', 'Downloads', 'Library', 'Music', 'projects', '.claude', 'big.iso'], [`${home}/Library`]: ['Caches', 'Mail', 'Mobile Documents', 'Developer', 'Containers'] }
-    const args = duArgs(home, 'darwin', (d) => tree[d] ?? [])
+    const tree: Record<string, string[]> = { [home]: ['Desktop', 'Documents', 'Downloads', 'Library', 'Music', 'projects', '.claude', 'big.iso'] }
+    const listed: string[] = []
+    const args = duArgs(home, 'darwin', (d) => (listed.push(d), tree[d] ?? []), (p) => p === `${home}/Library/Developer`)
+    // ~/Library itself is never listed: Xcode's folder is looked up by its name.
+    expect(listed).toEqual([home])
+    expect(duArgs(home, 'darwin', (d) => tree[d] ?? [], () => false)).not.toContain(`${home}/Library/Developer`)
     expect(args.slice(0, 5)).toEqual(['du', '-x', '-k', '-d', '1'])
     expect(args.slice(5).sort()).toEqual([`${home}/.claude`, `${home}/Library/Developer`, `${home}/big.iso`, `${home}/projects`].sort())
     expect(duArgs(home, 'linux')).toEqual(['du', '-x', '-k', '-d', '2', home])

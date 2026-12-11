@@ -14,6 +14,10 @@ branch's code, or the released code from the public address). The repository is 
    tccd's log (every permission request). eslogger has no path filter: its whole stream goes through
    `test/macos/es-filter.mjs`, which keeps the lines under the home folder's watched places and counts what Endpoint
    Security lost (a client that falls behind loses events silently; the gaps in their sequence numbers tell how many).
+   The gaps are not the reader nor eslogger falling behind (2026-12-11, `test/macos/es-bench.sh`, both runners): one
+   client per event type loses more than one for all (16 % against 7 %), a raised priority or a disk sink changes
+   nothing, and an eslogger subscribed to opens alone, 0.2 s behind and nearly idle, still showed 58 % of its opens as
+   gaps. The kernel drops them before eslogger gets them; the summary names the programs around the biggest gaps.
    Lookups are left out: eslogger fell minutes behind with them and missed reads (2026-12-10, both runners). A canary,
    a new file in Pictures written and read every second until its event comes through (3 minutes at most), proves the
    watch live before the line starts; then one every 20 s measures it through the install (« N of M canary reads

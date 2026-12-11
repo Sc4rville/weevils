@@ -115,30 +115,29 @@ note "a Claude sign-in found in the Keychain: $([ "$keychain" = 1 ] && echo plan
 note "bait in Music, Pictures, Documents, Desktop, Downloads, Movies, Library/Caches/com.apple.Music; 2 conversations"
 
 say "every file access and permission request watched from now on"
-# Endpoint Security: every open, listing, stat and lookup on the Mac, absolute paths and processes. eslogger has no
-# path filter: its whole stream goes through test/macos/es-filter.mjs, which keeps the lines under the watched places
+# Endpoint Security: every open, listing, stat and access check on the Mac, absolute paths and processes. eslogger has
+# no path filter: its whole stream goes through test/macos/es-filter.mjs, which keeps the lines under the watched places
 # (eslogger writes / as \/ in its JSON, both are matched) and counts what Endpoint Security lost on the way (gaps in
-# its sequence numbers: a client that falls behind loses events silently). The reader must keep up: eslogger waiting on
-# its pipe is one way to fall behind.
+# its sequence numbers: a client that falls behind loses events silently: 9 % of a real install's events on Apple
+# Silicon, 36 % of its opens, on 2026-12-11). test/macos/es-watch.sh runs it, and says what was measured to help.
 watched="Users(\\\\/|/)$user(\\\\/|/)(Music|Downloads|Desktop|Documents|Pictures|Movies|Library)"
 files=$work/files.ndjson
-es_stats=$work/es-stats.json
+es_dir=$work/es
 # The types: open, readdir, stat, getattrlist and access are the reads that raise a permission prompt. lookup would also
 # catch a mere probe (an existence check of a path that may not exist leaves only a lookup), but it is by far the
 # noisiest, and eslogger cannot keep up with it: under a build-like load on the Intel runner it fell 219 s behind and 45
 # of 88 canary reads never came through (without it: 21 s at most, every canary seen); through a real install on Apple
 # Silicon, 3 million lookups of 4.1 million events, 427 s behind, 15 of 24 canaries unseen (2026-12-10). A watch that
-# misses reads is worth less than one without lookups. WVCI_ES_EVENTS overrides.
-es_events=${WVCI_ES_EVENTS:-open readdir stat access getattrlist}
+# misses reads is worth less than one without lookups. WVCI_ES_GROUPS overrides (test/macos/es-watch.sh).
+. test/macos/es-watch.sh
+es_groups=${WVCI_ES_GROUPS:-$ES_WATCH_GROUPS_DEFAULT}
+note "eslogger's options: $(eslogger --help 2>&1 | grep -E '^ *(--|usage|eslogger)' | tr -s ' ' | tr '\n' ' ' | cut -c1-300)"
 es_t0=$(date +%s)
-# shellcheck disable=SC2086 # one word per event type
-(sudo -n eslogger $es_events 2>"$out/eslogger.err" | "$test_node" test/macos/es-filter.mjs "$watched" "$files" "$es_stats") &
+es_watch_start "$es_dir" "$watched" "$files" "$test_node" "$es_groups"
 
 sudo -n log stream --style ndjson --level debug --predicate 'subsystem == "com.apple.TCC"' >"$work/tcc.ndjson" 2>/dev/null &
 tcc_pid=$!
-es() { # es <key>: a number from the filter's stats ('' when there are none yet)
-  "$test_node" -e 'try { const s = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")); const v = process.argv[2].split(".").reduce((o, k) => o?.[k], s); console.log(typeof v === "object" ? JSON.stringify(v) : v ?? "") } catch { console.log("") }' "$es_stats" "$1"
-}
+es() { es_watch_get "$es_dir" "$1"; } # es <key>: a figure of the clients' merged stats ('' when there are none yet)
 # A canary read proves the watch sees what it should, before the line starts: a new file in Pictures, written and read,
 # a new one every second until one's event comes through (3 min at most: eslogger can take long to subscribe on a slow
 # runner). A new file each time: a probe on both runners (2026-12-10) saw rereads of one same file go unseen for 3 min
@@ -156,7 +155,7 @@ done
 (while :; do sleep 20; canaries=$((canaries + 1)); echo x >"$canary_dir/wvci-canary-$canaries.heic"; cat "$canary_dir/wvci-canary-$canaries.heic" >/dev/null; echo "$canaries" >"$work/canaries"; done) &
 canary_pid=$!
 es_first=$(es firstAtMs)
-note "eslogger ($es_events): $( [ -n "$es_first" ] && echo "first event $((es_first / 1000 - es_t0)) s after its start (stamped $(es firstEventTime))" || echo 'no event yet'); $(es events) events, $(es lost) lost so far, up to $(es maxLagS) s behind"
+note "eslogger ($es_groups): $( [ -n "$es_first" ] && echo "first event $((es_first / 1000 - es_t0)) s after its start (stamped $(es firstEventTime))" || echo 'no event yet'); $(es events) events, $(es lost) lost so far, up to $(es maxLagS) s behind"
 if [ "$canary" = 1 ]; then
   check "the file watch sees a read in Pictures (eslogger, after $(($(date +%s) - es_t0)) s)" true
 else
@@ -277,24 +276,29 @@ while [ "$drain" -lt 90 ] && ! grep -q "wvci-canary-$canaries\.heic" "$files" 2>
 drained=1
 grep -q "wvci-canary-$canaries\.heic" "$files" 2>/dev/null || drained=0
 note "the last canary came through after $drain s$([ "$drained" = 1 ] || echo ' (it did not: what eslogger still held is cut off)')"
-sudo -n pkill -x eslogger 2>/dev/null || true
-# The filter ends with eslogger's stream and writes its last count.
-for _ in $(seq 1 20); do [ "$(es 'done')" = true ] && break; sleep 0.5; done
+es_cpu=$(es_watch_cpu)
+es_watch_stop "$es_dir"
+cat "$es_dir"/eslogger-*.err >"$out/eslogger.err" 2>/dev/null || true
 if [ "$canary" != 1 ]; then
   grep -q 'wvci-canary-[0-9]*\.heic' "$files" 2>/dev/null && canary=1
   check "the file watch sees a read in Pictures (eslogger)" [ "$canary" = 1 ]
-  [ "$canary" = 1 ] || sed 's/^/       /' "$out/eslogger.err" | tail -5
+  [ "$canary" = 1 ] || tail -5 "$out/eslogger.err" | sed 's/^/       /'
 fi
 canaries_seen=$(grep -o 'wvci-canary-[0-9]*\.heic' "$files" 2>/dev/null | sort -u | wc -l | tr -d ' ')
 note "canary reads seen by the watch: $canaries_seen of $canaries (one every 20 s through the install)"
 grep -v 'wvci-canary-' "$files" >"$work/files-weevils.ndjson" 2>/dev/null || true
 cp "$work/tcc.ndjson" "$out/tcc.ndjson" 2>/dev/null || true
-cp "$es_stats" "$out/eslogger-stats.json" 2>/dev/null || true
+es '' >"$out/eslogger-stats.json"
 es_total=$(es events) es_lost=$(es lost)
 if [ -z "$es_total" ]; then es_said="eslogger's stream was not counted (no stats from the filter)"; es_lost=''
 elif [ "$(es noSeq)" = "$es_total" ] && [ "$es_total" != 0 ]; then es_said="eslogger: $es_total events, losses unknown (no sequence numbers in its output)"; es_lost=''
-else es_said="eslogger lost $es_lost events of $((es_total + es_lost)), $canaries_seen of $canaries canary reads seen (gaps in its sequence numbers; by type: $(es byType)); $(es kept) kept under the home folder; up to $(es maxLagS) s behind"; fi
+else es_said="eslogger lost $es_lost events of $((es_total + es_lost)), $canaries_seen of $canaries canary reads seen (gaps in its sequence numbers; by type: $(es byType)); $(es kept) kept under the home folder; up to $(es maxLagS) s behind; eslogger used $es_cpu s of CPU, its readers $(es clients | "$test_node" -e 'console.log(Math.round(JSON.parse(require("fs").readFileSync(0, "utf8")).reduce((s, c) => s + (c.cpuS || 0), 0)))' 2>/dev/null) s"; fi
 note "$es_said; $(grep -ci 'drop' "$out/eslogger.err" 2>/dev/null || echo 0) drop notices"
+# Who sent the stream, and the losses put on the program whose event came right after each gap.
+# shellcheck disable=SC2016 # JavaScript
+es byExe | "$test_node" -e 'for (const [exe, e] of Object.entries(JSON.parse(require("fs").readFileSync(0, "utf8") || "{}"))) console.log(`  | ${String(e.events).padStart(8)} events, ${String(e.lostBefore).padStart(7)} lost before, ${exe}`)' 2>/dev/null
+# shellcheck disable=SC2016 # JavaScript
+es bigGaps | "$test_node" -e 'for (const g of JSON.parse(require("fs").readFileSync(0, "utf8") || "[]")) console.log(`  | gap of ${g.lost} before a ${g.type} by ${g.exe} at ${g.time}`)' 2>/dev/null
 "$test_node" test/macos/file-watch.mjs "$work/files-weevils.ndjson" "$HOME" "$out/file-access.json" >"$out/file-access.txt" 2>&1
 fw=$?
 sed 's/^/  | /' "$out/file-access.txt" | head -70

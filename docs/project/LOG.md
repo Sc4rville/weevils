@@ -4,6 +4,7 @@
 
 ## 2026-12
 
+- 2026-12-11 · Mac file watch measured client by client (es-watch.sh, es-bench.sh, who sends the stream and where the gaps fall): eslogger's gaps come from the kernel (a nearly idle opens-only client still shows 55-58 % gaps; split clients 16 % vs one 7 %; priority and disk sink change nothing), so one client stay · 3649058
 - 2026-12-10 · Hardening run of 10 Dec: Apple Silicon fully green (no protected read, second clean run after the lsof fix); next's code green on every Linux container; the plain harness's French check reads the installer's catalog (447b57dc); the Intel Mac's Connect wait and file watch fixed and proved on both Mac · r1095 · 924d351
 - 2026-12-10 · The Mac check's file watch is proven live (a new canary file each second, then one every 20 s, a drain before stopping), measures what eslogger loses (test/macos/es-filter.mjs) and calls a clean trace PARTIAL when events were lost or cut off; lookups left out (eslogger fell minutes behind with them) · 924d351
 - 2026-12-09 · A Codex session in a terminal, and weevboss on Codex, now offer the model and reasoning choice like Claude sessions (account's own catalog, switched between turns, confirmed from Codex's screen); the person's pick for weevboss holds over D-17's default; no catalog shows a plain sentence · 107df85

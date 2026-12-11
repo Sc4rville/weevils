@@ -46,8 +46,8 @@
 
 ## T-9 · Mac & Linux hardening: a daily automation until 21 Dec
 - **Waits on:** agent · since 2026-12-07
-- **Next:** 10 Dec: Apple Silicon green; Intel green but its file-watch verdict is partial (eslogger lost ~2 % of events while Homebrew compiled): next idea, raise eslogger's priority or narrow the watch; the released line's two failures wait on the next release (T-2). Daily runs until 21 Dec.
-- **Updated:** 2026-12-10
+- **Next:** 11 Dec (mac-watch-lossless): eslogger's losses are kernel-side gaps, not a slow reader; no client setup removes them, so the Mac file check stays PARTIAL on both runners (proof run 48718840218: arm 27 pass + 1 partial, Intel 25 + 1 partial, 45 min behind during the tmux build). Reads of files opened just before the watch never show (0 of 4000 in es-bench): bait made right before the watch may hide
+- **Updated:** 2026-12-11
 - **Requests:** r1095
 
 ## T-10 · Rare screens look designed (empty, error, loading, edge states)

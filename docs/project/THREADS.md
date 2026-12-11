@@ -46,7 +46,7 @@
 
 ## T-9 · Mac & Linux hardening: a daily automation until 21 Dec
 - **Waits on:** agent · since 2026-12-07
-- **Next:** 11 Dec: eslogger's gaps are kernel-side, no client setup removes them; the Mac file check stays PARTIAL (run 48718840218: arm 27 pass, Intel 25, 1 partial each). Reads of files opened just before the watch never show: make the bait earlier. Released line's failures wait on T-2. Daily runs to 21 Dec.
+- **Next:** 11 Dec: the Mac file check has a per-process witness (Seatbelt trace of weevils' service, PASS on both Macs, run 48731109123); the install line itself is still only in eslogger's partial watch (Homebrew cannot run sandboxed), and eslogger is blind to reads of files older than its start. Released line's failures wait on T-2. Daily runs to 21 Dec.
 - **Updated:** 2026-12-11
 - **Requests:** r1095
 

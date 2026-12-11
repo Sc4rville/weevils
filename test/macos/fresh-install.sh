@@ -251,7 +251,8 @@ say "weevils' service, traced process by process (Seatbelt)"
 # Homebrew sandboxes its own steps, and a sandbox inside this one fails on the Intel runner).
 sb_prof=$work/watch.sb sb_plant=$work/plant.sh sb_label=com.github.sc4rville.weevilsd
 sb_plist=$HOME/Library/LaunchAgents/$sb_label.plist
-"$test_node" test/macos/seatbelt-watch.mjs profile "$HOME" >"$sb_prof"
+# shellcheck disable=SC2046 # one path per word: the system's setuid programs have no spaces
+"$test_node" test/macos/seatbelt-watch.mjs profile "$HOME" $(find /bin /sbin /usr/bin /usr/sbin /usr/libexec -perm -4000 -type f 2>/dev/null) >"$sb_prof"
 cp "$sb_prof" "$out/seatbelt-profile.sb"
 cat >"$sb_plant" <<PLANT
 #!/bin/sh

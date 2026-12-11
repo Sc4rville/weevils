@@ -16,6 +16,8 @@ describe('the Seatbelt witness', () => {
     expect(p).toContain('(literal "/Users/runner/Library/Caches")')
     expect(p).toContain(String.raw`(regex #"^/Users/runner/Library/Caches/com\.apple\.")`)
     expect(p).not.toContain('deny')
+    expect(p).not.toContain('process-exec')
+    expect(profile(home, ['/bin/ps', '/usr/bin/sudo'])).toContain('(allow process-exec (with no-sandbox)\n  (literal "/bin/ps")\n  (literal "/usr/bin/sudo"))')
   })
 
   it('fails on a protected read, ignores a mere stat of a folder, and proves itself with the planted reads', () => {

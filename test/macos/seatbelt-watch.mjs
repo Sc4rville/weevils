@@ -6,13 +6,14 @@
 // Macs, and never showed reads of files made before it started). Reports land in the unified log
 // (subsystem com.apple.sandbox.reporting): « Sandbox: cat(2860) allow file-read-data /Users/runner/Pictures/… ».
 //
-//   node test/macos/seatbelt-watch.mjs profile <home>                 the profile (SBPL), on stdout
+//   node test/macos/seatbelt-watch.mjs profile <home> [setuid program…]   the profile (SBPL), on stdout
 //   node test/macos/seatbelt-watch.mjs verdict <home> <report.json> <log.ndjson>…   exit 1 when the service read one
 //
 // Measured on both runners (test/macos/trace-probe.sh, 2026-12-11): open, read, stat, listing, xattr reports come
 // through, from a launchd job too; access() never reports (eslogger stays the only, partial, witness of it); a
 // sandbox inside this one fails to start on the Intel runner (sandbox_apply: Operation not permitted), so the install
-// line, whose Homebrew sandboxes its own steps, is not run under it. The planted reads (`wvci-aged-s-<n>`) are made
+// line, whose Homebrew sandboxes its own steps, is not run under it; a setuid program (/bin/ps, sudo) is refused
+// inside it, so those run outside it, untraced (they read no file of the person's). The planted reads (`wvci-aged-s-<n>`) are made
 // by a child of the service, from files made before any watch: all of them must show, or the witness is not live.
 
 import fs from 'node:fs'
@@ -22,8 +23,10 @@ export const PLANTED = /wvci-aged-s-(\d+)\./
 const q = (s) => `"${s.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`
 const re = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
-/** Allow everything; report reads under the protected places (and listings of the folders a walk starts from). */
-export function profile(home) {
+/** Allow everything; report reads under the protected places (and listings of the folders a walk starts from). The
+ * system's setuid programs (/bin/ps, sudo…) run outside the sandbox: a sandboxed process may not start them
+ * (« Operation not permitted »: 2026-12-11, weevils' software scan failed on /bin/ps and the onboarding changed). */
+export function profile(home, setuid = []) {
   const h = home.replace(/\/$/, '')
   const sub = [...TCC_FOLDERS.map((f) => `${h}/${f}`), ...PRIVATE_LIBRARY.map((p) => `${h}/Library/${p}`)]
   const walks = WALK_SIGNS.map((w) => `${h}/Library${w ? `/${w}` : ''}`)
@@ -32,6 +35,7 @@ export function profile(home) {
     '(allow default)',
     `(allow file-read* (with report)\n  ${sub.map((p) => `(subpath ${q(p)})`).join('\n  ')}\n  (regex #"^${re(h)}/Library/Caches/com\\.apple\\."))`,
     `(allow file-read-data (with report)\n  ${walks.map((p) => `(literal ${q(p)})`).join('\n  ')})`,
+    ...(setuid.length ? [`(allow process-exec (with no-sandbox)\n  ${setuid.map((p) => `(literal ${q(p)})`).join('\n  ')})`] : []),
     '',
   ].join('\n')
 }
@@ -79,7 +83,7 @@ export function verdict(reports, planted) {
 if (import.meta.url === `file://${process.argv[1]}`) {
   const [cmd, home, ...rest] = process.argv.slice(2)
   if (cmd === 'profile' && home) {
-    process.stdout.write(profile(home))
+    process.stdout.write(profile(home, rest))
   } else if (cmd === 'verdict' && home && rest.length >= 2) {
     const [report, ...logs] = rest
     const planted = Number(process.env.WVCI_PLANTED || 0)

@@ -15,11 +15,11 @@
 
 import fs from 'node:fs'
 
-const TCC_FOLDERS = ['Music', 'Downloads', 'Desktop', 'Documents', 'Pictures', 'Movies']
+export const TCC_FOLDERS = ['Music', 'Downloads', 'Desktop', 'Documents', 'Pictures', 'Movies']
 /** Under ~/Library: what macOS guards (each read is a prompt or a refusal), or another app's own data. */
-const PRIVATE_LIBRARY = ['Containers', 'Group Containers', 'Mail', 'Messages', 'Safari', 'Calendars', 'Reminders', 'Mobile Documents', 'Cookies', 'HomeKit', 'Photos', 'Suggestions', 'Biome', 'Metadata', 'Accounts', 'IdentityServices', 'PersonalizationPortrait', 'Sharing', 'Application Support/AddressBook', 'Application Support/CallHistoryDB', 'Application Support/CallHistoryTransactions', 'Application Support/com.apple.TCC', 'Application Support/Knowledge', 'Application Support/MobileSync', 'Application Support/com.apple.sharedfilelist', 'Application Support/FileProvider', 'Application Support/CloudDocs']
+export const PRIVATE_LIBRARY = ['Containers', 'Group Containers', 'Mail', 'Messages', 'Safari', 'Calendars', 'Reminders', 'Mobile Documents', 'Cookies', 'HomeKit', 'Photos', 'Suggestions', 'Biome', 'Metadata', 'Accounts', 'IdentityServices', 'PersonalizationPortrait', 'Sharing', 'Application Support/AddressBook', 'Application Support/CallHistoryDB', 'Application Support/CallHistoryTransactions', 'Application Support/com.apple.TCC', 'Application Support/Knowledge', 'Application Support/MobileSync', 'Application Support/com.apple.sharedfilelist', 'Application Support/FileProvider', 'Application Support/CloudDocs']
 /** Folders whose listing means a walk (du, find, rg over them): every child of theirs is someone else's. */
-const WALK_SIGNS = ['', 'Caches', 'Application Support', 'Containers', 'Group Containers']
+export const WALK_SIGNS = ['', 'Caches', 'Application Support', 'Containers', 'Group Containers']
 
 const S_IFMT = 0o170000
 const S_IFDIR = 0o040000

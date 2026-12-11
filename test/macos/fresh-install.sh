@@ -14,7 +14,9 @@
 # What it checks, each a PASS or FAIL line, all of them in $WVCI_OUT/summary.md:
 #   the install completes · the service answers on its port · weevils-service status and logs are clean · weevils runs
 #   on its own Node.js · nothing opens or lists Music, Downloads, Desktop, Documents, Pictures, Movies or the private
-#   parts of ~/Library (Endpoint Security trace of every file access, test/macos/file-watch.mjs) · no permission request
+#   parts of ~/Library: weevils' service traced process by process (a Seatbelt profile that only reports, in this CI
+#   copy, test/macos/seatbelt-watch.mjs: PASS only when its planted reads all show), and the whole Mac, install
+#   included, through Endpoint Security (test/macos/file-watch.mjs: PARTIAL when it lost events) · no permission request
 #   from weevils (tccd's log, test/macos/tcc-watch.mjs) · no conversation copied before consent · the onboarding's first
 #   screen loads (headless Chrome screenshot).
 # What it cannot prove: see the end of docs/ci/mac-install.md.
@@ -63,30 +65,6 @@ note "a session on the screen (gui/$uid): $(launchctl print "gui/$uid" >/dev/nul
 note "sudo without a password: $(sudo -n true 2>/dev/null && echo yes || echo no)"
 note "SIP: $(csrutil status 2>&1 | head -1)"
 
-say "no Node.js on the PATH"
-# The runner comes with Node.js; a new Mac has none. Every node, npm and npx found is renamed away. This harness keeps
-# one for its own tools (the local setup service, the trace's reader), called by its full path only.
-test_node=''
-for n in $(which -a node 2>/dev/null); do
-  r=$(/usr/bin/python3 -c 'import os,sys;print(os.path.realpath(sys.argv[1]))' "$n" 2>/dev/null || echo "$n")
-  [ -n "$test_node" ] || test_node=$r
-done
-for t in node npm npx corepack; do
-  for f in $(which -a "$t" 2>/dev/null); do sudo -n mv "$f" "$f.wvci-hidden" 2>/dev/null || mv "$f" "$f.wvci-hidden" 2>/dev/null || note "could not hide $f"; done
-done
-# The real file behind the first node (Homebrew's Cellar, the tool cache) stays where it is, off the PATH; when it
-# was itself on the PATH, it now has the suffix.
-[ -z "$test_node" ] || [ -x "$test_node" ] || test_node=$test_node.wvci-hidden
-note "harness node: ${test_node:-none} ($("$test_node" -v 2>/dev/null))"
-# A fresh Terminal's PATH (/etc/paths), plus a stand-in `open` first: the installer opens the app in the browser at
-# the end, and the first screen is for the check to load, not for Safari to take on the runner's screen.
-mkdir -p "$work/bin"
-printf '#!/bin/sh\nprintf "%%s\\n" "$*" >>"%s/opened.txt"\n' "$work" >"$work/bin/open"
-chmod 755 "$work/bin/open"
-line_path="$work/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
-check "no node, npm or npx on the PATH the line runs with" sh -c "! env -i PATH='$line_path' /bin/sh -c 'command -v node || command -v npm || command -v npx'"
-[ -x "$test_node" ] || { echo "no Node.js for the harness itself: stop"; exit 2; }
-
 say "a lived-in home"
 # What a person's Mac holds: music and photos libraries, documents, a desktop, downloads, Apple's caches, other apps'
 # data, and Claude Code conversations opened in the home folder (Terminal opens there) and in a project in Documents.
@@ -112,7 +90,38 @@ keychain=0
 security add-generic-password -U -s 'Claude Code-credentials' -a "$user" \
   -w '{"claudeAiOauth":{"accessToken":"not-a-real-token","refreshToken":"not-a-real-token","subscriptionType":"max","expiresAt":4102444800000,"scopes":["user:inference"]}}' >/dev/null 2>&1 && keychain=1
 note "a Claude sign-in found in the Keychain: $([ "$keychain" = 1 ] && echo planted || echo 'could not be written')"
-note "bait in Music, Pictures, Documents, Desktop, Downloads, Movies, Library/Caches/com.apple.Music; 2 conversations"
+# And files for planted reads, made now with the bait, long before any watch starts: a probe of eslogger (2026-12-11)
+# never showed a read of files made just before it started (0 of 4 000), so the bait's age is part of the test. The
+# harness reads the `wvci-aged-h-` ones during the run (how many eslogger sees measures that blind spot), a child of
+# weevils' service the `wvci-aged-s-` ones (the proof that the per-process witness, below, is live).
+canary_dir="$HOME/Pictures/Photos Library.photoslibrary/originals"
+for i in $(seq 1 400); do echo x >"$canary_dir/wvci-aged-h-$i.heic"; echo x >"$canary_dir/wvci-aged-s-$i.heic"; done
+bait_t=$(date +%s)
+note "bait in Music, Pictures, Documents, Desktop, Downloads, Movies, Library/Caches/com.apple.Music; 2 conversations; 800 files for planted reads"
+
+say "no Node.js on the PATH"
+# The runner comes with Node.js; a new Mac has none. Every node, npm and npx found is renamed away. This harness keeps
+# one for its own tools (the local setup service, the trace's reader), called by its full path only.
+test_node=''
+for n in $(which -a node 2>/dev/null); do
+  r=$(/usr/bin/python3 -c 'import os,sys;print(os.path.realpath(sys.argv[1]))' "$n" 2>/dev/null || echo "$n")
+  [ -n "$test_node" ] || test_node=$r
+done
+for t in node npm npx corepack; do
+  for f in $(which -a "$t" 2>/dev/null); do sudo -n mv "$f" "$f.wvci-hidden" 2>/dev/null || mv "$f" "$f.wvci-hidden" 2>/dev/null || note "could not hide $f"; done
+done
+# The real file behind the first node (Homebrew's Cellar, the tool cache) stays where it is, off the PATH; when it
+# was itself on the PATH, it now has the suffix.
+[ -z "$test_node" ] || [ -x "$test_node" ] || test_node=$test_node.wvci-hidden
+note "harness node: ${test_node:-none} ($("$test_node" -v 2>/dev/null))"
+# A fresh Terminal's PATH (/etc/paths), plus a stand-in `open` first: the installer opens the app in the browser at
+# the end, and the first screen is for the check to load, not for Safari to take on the runner's screen.
+mkdir -p "$work/bin"
+printf '#!/bin/sh\nprintf "%%s\\n" "$*" >>"%s/opened.txt"\n' "$work" >"$work/bin/open"
+chmod 755 "$work/bin/open"
+line_path="$work/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+check "no node, npm or npx on the PATH the line runs with" sh -c "! env -i PATH='$line_path' /bin/sh -c 'command -v node || command -v npm || command -v npx'"
+[ -x "$test_node" ] || { echo "no Node.js for the harness itself: stop"; exit 2; }
 
 say "every file access and permission request watched from now on"
 # Endpoint Security: every open, listing, stat and access check on the Mac, absolute paths and processes. eslogger has
@@ -132,17 +141,25 @@ es_dir=$work/es
 . test/macos/es-watch.sh
 es_groups=${WVCI_ES_GROUPS:-$ES_WATCH_GROUPS_DEFAULT}
 note "eslogger's options: $(eslogger --help 2>&1 | grep -E '^ *(--|usage|eslogger)' | tr -s ' ' | tr '\n' ' ' | cut -c1-300)"
+# The bait ages before the watch starts (WVCI_BAIT_AGE seconds, default 120).
+age=$(($(date +%s) - bait_t)); bait_age=${WVCI_BAIT_AGE:-120}
+[ "$age" -ge "$bait_age" ] || { note "the bait ages $((bait_age - age)) s more before the watch starts"; sleep $((bait_age - age)); }
+note "the bait was made $(($(date +%s) - bait_t)) s before the watch starts"
 es_t0=$(date +%s)
 es_watch_start "$es_dir" "$watched" "$files" "$test_node" "$es_groups"
 
 sudo -n log stream --style ndjson --level debug --predicate 'subsystem == "com.apple.TCC"' >"$work/tcc.ndjson" 2>/dev/null &
 tcc_pid=$!
+# The per-process witness's reports (test/macos/seatbelt-watch.mjs): the kernel's sandbox reports, from now on.
+sb_start=$(date '+%Y-%m-%d %H:%M:%S')
+# shellcheck disable=SC2024 # the file is the user's own: only log needs root
+sudo -n log stream --style ndjson --level debug --predicate 'subsystem == "com.apple.sandbox.reporting"' >"$work/sandbox.ndjson" 2>"$work/sandbox.err" &
+sb_log_pid=$!
 es() { es_watch_get "$es_dir" "$1"; } # es <key>: a figure of the clients' merged stats ('' when there are none yet)
 # A canary read proves the watch sees what it should, before the line starts: a new file in Pictures, written and read,
 # a new one every second until one's event comes through (3 min at most: eslogger can take long to subscribe on a slow
 # runner). A new file each time: a probe on both runners (2026-12-10) saw rereads of one same file go unseen for 3 min
 # while every new file's read came through. The canaries' own lines are left out of the verdict.
-canary_dir="$HOME/Pictures/Photos Library.photoslibrary/originals"
 canaries=0
 canary_read() { canaries=$((canaries + 1)); echo x >"$canary_dir/wvci-canary-$canaries.heic"; cat "$canary_dir/wvci-canary-$canaries.heic" >/dev/null; }
 canary=0
@@ -152,7 +169,9 @@ while [ $(($(date +%s) - es_t0)) -lt 180 ]; do
   grep -q 'wvci-canary-[0-9]*\.heic' "$files" 2>/dev/null && { canary=1; break; }
 done
 # And one every 20 s during the install and after: how many of them came through measures the watch under load.
-(while :; do sleep 20; canaries=$((canaries + 1)); echo x >"$canary_dir/wvci-canary-$canaries.heic"; cat "$canary_dir/wvci-canary-$canaries.heic" >/dev/null; echo "$canaries" >"$work/canaries"; done) &
+# Each time, a file made long before the watch is read too (wvci-aged-h-<n>): the blind spot measured.
+(aged=0; while :; do sleep 20; canaries=$((canaries + 1)); echo x >"$canary_dir/wvci-canary-$canaries.heic"; cat "$canary_dir/wvci-canary-$canaries.heic" >/dev/null; echo "$canaries" >"$work/canaries"
+  [ "$aged" -ge 400 ] || { aged=$((aged + 1)); cat "$canary_dir/wvci-aged-h-$aged.heic" >/dev/null; echo "$aged" >"$work/aged-h"; }; done) &
 canary_pid=$!
 es_first=$(es firstAtMs)
 note "eslogger ($es_groups): $( [ -n "$es_first" ] && echo "first event $((es_first / 1000 - es_t0)) s after its start (stamped $(es firstEventTime))" || echo 'no event yet'); $(es events) events, $(es lost) lost so far, up to $(es maxLagS) s behind"
@@ -223,6 +242,47 @@ srv_real=$(/usr/bin/python3 -c 'import os,sys;print(os.path.realpath(sys.argv[1]
 note "its node: $srv_node → $srv_real"
 check "weevils runs on its own Node.js (the one it brought), not the runner's" sh -c "case '$srv_real' in '$HOME/.local/share/weevils/node/'*) exit 0 ;; *) exit 1 ;; esac"
 
+say "weevils' service, traced process by process (Seatbelt)"
+# The per-process witness (test/macos/seatbelt-watch.mjs): in this CI copy only, the service's launchd agent is given
+# again with its command under sandbox-exec and a profile that allows everything but reports each read under the
+# protected places; every process the service starts inherits it. Its first process starts, as its own child, the
+# planted reads: a file made before any watch, read every 20 s (wvci-aged-s-<n>), then becomes the service (exec).
+# The service started by the line ran untraced until here (eslogger's watch covers that span, and the line itself:
+# Homebrew sandboxes its own steps, and a sandbox inside this one fails on the Intel runner).
+sb_prof=$work/watch.sb sb_plant=$work/plant.sh sb_label=com.github.sc4rville.weevilsd
+sb_plist=$HOME/Library/LaunchAgents/$sb_label.plist
+"$test_node" test/macos/seatbelt-watch.mjs profile "$HOME" >"$sb_prof"
+cp "$sb_prof" "$out/seatbelt-profile.sb"
+cat >"$sb_plant" <<PLANT
+#!/bin/sh
+# Inside the sandbox, as the service's first process: one planted reader only (a restart of the service finds it), then
+# the service itself in its place.
+if ! kill -0 "\$(cat '$work/plant.pid' 2>/dev/null)" 2>/dev/null; then
+  (n=\$(cat '$work/plant.n' 2>/dev/null || echo 0)
+   while [ ! -e '$work/plant.stop' ] && [ "\$n" -lt 400 ]; do n=\$((n + 1)); cat "$canary_dir/wvci-aged-s-\$n.heic" >/dev/null; echo "\$n" >'$work/plant.n'; sleep 20; done) &
+  echo \$! >'$work/plant.pid'
+fi
+exec "\$@"
+PLANT
+chmod 755 "$sb_plant"
+sb_wrapped=0
+if [ -f "$sb_plist" ] && pb=/usr/libexec/PlistBuddy && [ "$("$pb" -c 'Print :ProgramArguments:0' "$sb_plist" 2>/dev/null)" = "$HOME/.local/bin/weevilsd" ]; then
+  cp "$sb_plist" "$work/weevilsd.plist.orig"
+  "$pb" -c 'Delete :ProgramArguments' -c 'Add :ProgramArguments array' -c 'Add :ProgramArguments:0 string /usr/bin/sandbox-exec' \
+    -c 'Add :ProgramArguments:1 string -f' -c "Add :ProgramArguments:2 string $sb_prof" -c 'Add :ProgramArguments:3 string /bin/sh' \
+    -c "Add :ProgramArguments:4 string $sb_plant" -c "Add :ProgramArguments:5 string $HOME/.local/bin/weevilsd" "$sb_plist" &&
+    launchctl bootout "gui/$uid/$sb_label" 2>/dev/null
+  for _ in $(seq 1 30); do launchctl print "gui/$uid/$sb_label" >/dev/null 2>&1 || break; sleep 0.5; done
+  launchctl bootstrap "gui/$uid" "$sb_plist" 2>&1 | sed 's/^/  | /'
+  sb_t0=$(date +%s)
+  wait_up 120 && sb_wrapped=1
+fi
+note "the service's command now: $(/usr/libexec/PlistBuddy -c 'Print :ProgramArguments' "$sb_plist" 2>/dev/null | tr -s ' \n' ' ' | sed "s|$HOME|~|g")"
+check "weevils' service runs again under the per-process trace, and answers" [ "$sb_wrapped" = 1 ]
+sb_first=0
+for _ in $(seq 1 60); do grep -q 'wvci-aged-s-1\.heic' "$work/sandbox.ndjson" 2>/dev/null && { sb_first=1; break; }; sleep 1; done
+note "the trace's first planted read (a child of the service): $([ "$sb_first" = 1 ] && echo "seen $(($(date +%s) - sb_t0)) s after the restart" || echo 'not seen yet, judged at the end')"
+
 say "the onboarding's first screen"
 link=$(cat "$(sum link_file)" 2>/dev/null || true)
 chrome="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
@@ -286,13 +346,16 @@ if [ "$canary" != 1 ]; then
 fi
 canaries_seen=$(grep -o 'wvci-canary-[0-9]*\.heic' "$files" 2>/dev/null | sort -u | wc -l | tr -d ' ')
 note "canary reads seen by the watch: $canaries_seen of $canaries (one every 20 s through the install)"
-grep -v 'wvci-canary-' "$files" >"$work/files-weevils.ndjson" 2>/dev/null || true
+aged_h=$(cat "$work/aged-h" 2>/dev/null || echo 0)
+aged_seen=$(grep -o 'wvci-aged-h-[0-9]*\.heic' "$files" 2>/dev/null | sort -u | wc -l | tr -d ' ')
+note "reads of files made $((es_t0 - bait_t)) s or more before the watch, seen by it: $aged_seen of $aged_h (new files: $canaries_seen of $canaries)"
+grep -vE 'wvci-(canary|aged)-' "$files" >"$work/files-weevils.ndjson" 2>/dev/null || true
 cp "$work/tcc.ndjson" "$out/tcc.ndjson" 2>/dev/null || true
 es '' >"$out/eslogger-stats.json"
 es_total=$(es events) es_lost=$(es lost)
 if [ -z "$es_total" ]; then es_said="eslogger's stream was not counted (no stats from the filter)"; es_lost=''
 elif [ "$(es noSeq)" = "$es_total" ] && [ "$es_total" != 0 ]; then es_said="eslogger: $es_total events, losses unknown (no sequence numbers in its output)"; es_lost=''
-else es_said="eslogger lost $es_lost events of $((es_total + es_lost)), $canaries_seen of $canaries canary reads seen (gaps in its sequence numbers; by type: $(es byType)); $(es kept) kept under the home folder; up to $(es maxLagS) s behind; eslogger used $es_cpu s of CPU, its readers $(es clients | "$test_node" -e 'console.log(Math.round(JSON.parse(require("fs").readFileSync(0, "utf8")).reduce((s, c) => s + (c.cpuS || 0), 0)))' 2>/dev/null) s"; fi
+else es_said="eslogger lost $es_lost events of $((es_total + es_lost)), $canaries_seen of $canaries canary reads seen, $aged_seen of $aged_h reads of files made before the watch (gaps in its sequence numbers; by type: $(es byType)); $(es kept) kept under the home folder; up to $(es maxLagS) s behind; eslogger used $es_cpu s of CPU, its readers $(es clients | "$test_node" -e 'console.log(Math.round(JSON.parse(require("fs").readFileSync(0, "utf8")).reduce((s, c) => s + (c.cpuS || 0), 0)))' 2>/dev/null) s"; fi
 note "$es_said; $(grep -ci 'drop' "$out/eslogger.err" 2>/dev/null || echo 0) drop notices"
 # Who sent the stream, and the losses put on the program whose event came right after each gap.
 # shellcheck disable=SC2016 # JavaScript
@@ -302,7 +365,7 @@ es bigGaps | "$test_node" -e 'for (const g of JSON.parse(require("fs").readFileS
 "$test_node" test/macos/file-watch.mjs "$work/files-weevils.ndjson" "$HOME" "$out/file-access.json" >"$out/file-access.txt" 2>&1
 fw=$?
 sed 's/^/  | /' "$out/file-access.txt" | head -70
-fw_check="no read of Music, Downloads, Desktop, Documents, Pictures, Movies or private ~/Library (Endpoint Security trace)"
+fw_check="no read of Music, Downloads, Desktop, Documents, Pictures, Movies or private ~/Library, install included (Endpoint Security trace of the whole Mac)"
 # What eslogger lost, or still held when it stopped (it runs behind under load), may hold a read: then a clean trace is
 # a partial verdict, said so, not a plain pass.
 if [ "$fw" = 0 ] && { [ "${es_lost:-x}" != 0 ] || [ "$drained" = 0 ]; }; then
@@ -329,6 +392,26 @@ if [ -x "$chrome" ]; then
   mask <"$work/connect.txt" >"$out/connect-claude.txt" 2>/dev/null
   note "after the tap: $(tr '\n' ' ' <"$out/connect-claude.txt" | cut -c1-400)"
   check "the Connect Claude link moves on to Claude's sign-in (a page to open, or connected), no error" sh -c "grep -qiE 'sign-in page|signed in|connected' '$out/connect-claude.txt' && ! grep -qiE 'error|something went wrong|failed' '$out/connect-claude.txt'"
+fi
+
+say "the verdict of the per-process witness (weevils' service, Seatbelt)"
+# Last planted read: stop the reader, give the log a few seconds, then everything the stream and the log store hold.
+touch "$work/plant.stop"
+planted=$(cat "$work/plant.n" 2>/dev/null || echo 0)
+sleep 5
+kill "$sb_log_pid" 2>/dev/null || true
+# shellcheck disable=SC2024 # the file is the user's own
+sudo -n log show --style ndjson --start "$sb_start" --predicate 'subsystem == "com.apple.sandbox.reporting" AND eventMessage CONTAINS " allow file-read"' >"$work/sandbox-show.ndjson" 2>/dev/null || true
+grep -h ' allow file-read' "$work/sandbox.ndjson" "$work/sandbox-show.ndjson" 2>/dev/null >"$out/sandbox-reads.ndjson" || true
+WVCI_PLANTED=$planted "$test_node" test/macos/seatbelt-watch.mjs verdict "$HOME" "$out/seatbelt-access.json" "$work/sandbox.ndjson" "$work/sandbox-show.ndjson" >"$out/seatbelt-access.txt" 2>&1
+sw=$?
+sed 's/^/  | /' "$out/seatbelt-access.txt" | head -50
+sb_said="the service traced for $(($(date +%s) - ${sb_t0:-$(date +%s)})) s, $(sed -n 's/.*planted reads seen: \([0-9]* of [0-9]*\).*/\1/p' "$out/seatbelt-access.txt") planted reads seen"
+sb_check="no read of Music, Downloads, Desktop, Documents, Pictures, Movies or private ~/Library by weevils' service (Seatbelt trace of its process tree, proven by its planted reads)"
+if [ "$sw" = 3 ] || { [ "$sw" = 0 ] && [ "$sb_wrapped" != 1 ]; }; then
+  partial "$sb_check: partial, the witness is not proven live ($sb_said)"
+else
+  check "$sb_check: $sb_said" [ "$sw" = 0 ]
 fi
 
 # An Apple Silicon Mac whose Terminal runs under Rosetta: the same line again, in an Intel shell. weevils must still
@@ -366,7 +449,7 @@ fi
   echo '|---|---|'
   printf '%s\n' "$results" | sed '/^$/d'
   echo
-  echo "File watch: ${es_said:-eslogger was not counted}."
+  echo "File watch: weevils' service, per process (Seatbelt): ${sb_said:-not run}. The whole Mac (eslogger, partial: macOS drops its events): ${es_said:-eslogger was not counted}."
   echo
   echo "Not provable here: real permission popups (TCC is bypassed on runners: SIP off, broad grants), Gatekeeper and quarantine of a file downloaded by a browser, Homebrew missing (runners have it), the sudo password prompt, a person's own login to Claude."
 } >"$out/summary.md"

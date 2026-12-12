@@ -2,6 +2,11 @@
 
 <!-- Append-only, newest first. Never rewrite the substance of a past decision: supersede it with a new one and mark the old one "superseded by D-n". The heading alone must state the decision. -->
 
+## D-22 · 2026-12-12 · Dictation sends by itself only where weevboss reads it; boxes whose agents act on what they read (sessions, session talks, automations) keep dictate-then-send
+- **Why:** A misheard voice note to weevboss costs a reply; a misheard instruction to an autonomous agent costs work done wrong, so the words are read over first there
+- **From:** claude (session 71f389bb)
+- **Status:** active
+
 ## D-21 · 2026-12-08 · The core runs on every machine; one leads at a time, under a lease kept by a witness on the hub (the machine the others reach over SSH), with its term as fencing token
 - **Why:** a throttled VPS froze the whole app while the PC, with no core of its own, could only show read-only; a witness on the hub's sshd decides between two machines that cannot tell a dead peer from a dead link, without a third-party service, and GitHub keeps the repos and the history so only the core's small state is mirrored
 - **Instead of:** GitHub refs as the witness (a push every 10 s), or majority votes (impossible with two machines)

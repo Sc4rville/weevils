@@ -4,6 +4,7 @@
 
 ## 2026-12
 
+- 2026-12-12 · A dictation to weevboss is sent once its words are written, no third tap (its thread, For you side, side talks, the classic voice logo); a small cancel beside the mic throws a recording away, or keeps the words unsent while they are written. Sessions, session talks and automations keep the two steps · r1137 · 92c454c
 - 2026-12-11 · Mac CI: weevils' service is now traced process by process (a reporting Seatbelt profile in the CI copy, proven by planted reads of a child of the service); both Macs pass it (run 48731109123: arm 21/21, Intel 29/29 planted reads, no protected read). eslogger stays as the partial whole-Mac witness: i · 1da92b9
 - 2026-12-11 · Mac file watch measured client by client (es-watch.sh, es-bench.sh, who sends the stream and where the gaps fall): eslogger's gaps come from the kernel (a nearly idle opens-only client still shows 55-58 % gaps; split clients 16 % vs one 7 %; priority and disk sink change nothing), so one client stay · 3649058
 - 2026-12-10 · Hardening run of 10 Dec: Apple Silicon fully green (no protected read, second clean run after the lsof fix); next's code green on every Linux container; the plain harness's French check reads the installer's catalog (447b57dc); the Intel Mac's Connect wait and file watch fixed and proved on both Mac · r1095 · 924d351

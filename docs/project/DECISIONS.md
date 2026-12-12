@@ -2,6 +2,11 @@
 
 <!-- Append-only, newest first. Never rewrite the substance of a past decision: supersede it with a new one and mark the old one "superseded by D-n". The heading alone must state the decision. -->
 
+## D-23 · 2026-12-12 · A person's running sites open in the app sandboxed (no weevils origin), through a per-site key, with weevils rewriting the site's addresses — never same-origin, never a public preview address
+- **Why:** Same origin would let any site's script drive weevils (and its shell); a separate origin needs a second host per access mode (relay, domain, Tailscale); a sandboxed frame gets no Referer on Chrome and cannot change its path on Safari, so the marker must be in every address
+- **From:** r1136 · claude (session b86f1d4a)
+- **Status:** active
+
 ## D-22 · 2026-12-12 · Dictation sends by itself only where weevboss reads it; boxes whose agents act on what they read (sessions, session talks, automations) keep dictate-then-send
 - **Why:** A misheard voice note to weevboss costs a reply; a misheard instruction to an autonomous agent costs work done wrong, so the words are read over first there
 - **From:** claude (session 71f389bb)

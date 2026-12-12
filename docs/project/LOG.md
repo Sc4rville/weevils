@@ -4,6 +4,7 @@
 
 ## 2026-12
 
+- 2026-12-12 · Running sites open inside the app: « Open the site » under a project, through weevils' own address and login, sandboxed, any machine (server/site-proxy.ts, site-rewrite.ts, next/src/sites.tsx); server side waits for the weevilsd update · r1136 · fd02002
 - 2026-12-12 · A dictation to weevboss is sent once its words are written, no third tap (its thread, For you side, side talks, the classic voice logo); a small cancel beside the mic throws a recording away, or keeps the words unsent while they are written. Sessions, session talks and automations keep the two steps · r1137 · 92c454c
 - 2026-12-11 · Mac CI: weevils' service is now traced process by process (a reporting Seatbelt profile in the CI copy, proven by planted reads of a child of the service); both Macs pass it (run 48731109123: arm 21/21, Intel 29/29 planted reads, no protected read). eslogger stays as the partial whole-Mac witness: i · 1da92b9
 - 2026-12-11 · Mac file watch measured client by client (es-watch.sh, es-bench.sh, who sends the stream and where the gaps fall): eslogger's gaps come from the kernel (a nearly idle opens-only client still shows 55-58 % gaps; split clients 16 % vs one 7 %; priority and disk sink change nothing), so one client stay · 3649058

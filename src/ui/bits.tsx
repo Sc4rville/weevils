@@ -44,7 +44,7 @@ import { threadsOn } from './threads-on'
 import { isUnread, useSeen } from './seen'
 import { AutoMark, G, Icon } from './icons'
 import { WeevbossLogo } from './logo'
-import { mountBox, startDictation, stopDictation, useDictation } from './dictation'
+import { cancelDictation, mountBox, startDictation, stopDictation, useDictation, useDictationSends } from './dictation'
 import { AppLink, LivingLink, appLink, livingLink } from './living-link'
 import { autoOfSession, slotOf } from './auto-model'
 
@@ -438,6 +438,7 @@ export function Composer({
   className = 'tone',
   disabled,
   voice = true,
+  voiceSends = false,
   anyFile = false,
   draft,
   formRef,
@@ -461,6 +462,11 @@ export function Composer({
   disabled?: boolean
   /** Dictation, one tap to record and one to transcribe into the box: in every box to write a message in, unless a box says otherwise (2026-11-23). */
   voice?: boolean
+  /** weevboss's box (2026-12-12, like the ChatGPT and Claude apps): the tap that stops a dictation sends it once written,
+   *  no third tap. A small cancel beside the mic throws a recording away, or keeps the words unsent while they are
+   *  written. Sessions and automations keep the two steps: their agents act on what they read, so the words are read
+   *  over first. */
+  voiceSends?: boolean
   /** Toute pièce jointe (PDF, zip…), pas seulement des photos. */
   anyFile?: boolean
   /** Texte posé dans le champ de l'extérieur (dictée par le logo) ; n change à chaque nouveau texte. */
@@ -532,6 +538,7 @@ export function Composer({
   const [busy, setBusy] = useState(false)
   const [files, setFiles] = useState<Attachment[]>([])
   const rec = useDictation()
+  const willSend = useDictationSends()
   const [err, setErr] = useState<string | null>(null)
   const stop = useStopSign(onStop, setErr)
   const picker = useRef<HTMLInputElement>(null)
@@ -641,7 +648,15 @@ export function Composer({
 
   // The recording belongs to the page (./dictation.ts): it goes on when this box unmounts or shows another
   // conversation, and the words land in the box that stops it.
-  useEffect(() => mountBox(key, { put: (heard) => setText((cur) => (cur ? `${cur.replace(/\s+$/, '')} ${heard}` : heard)) }), [key])
+  useEffect(() => mountBox(key, {
+    put: (heard, send) => {
+      const add = (cur: string) => (cur ? `${cur.replace(/\s+$/, '')} ${heard}` : heard)
+      if (!send || !formEl.current) return setText(add)
+      // Stopped in a box that sends (voiceSends): the words go into it, then out like a tap on send.
+      flushSync(() => setText(add))
+      formEl.current?.requestSubmit()
+    },
+  }), [key])
   const toggleRec = async () => {
     if (rec === 'wait') return
     if (rec === 'on') return stopDictation(key, (m) => {
@@ -649,7 +664,7 @@ export function Composer({
       if (!alive.current) return
       setErr(m)
       setTimeout(() => setErr((cur) => (cur === m ? null : cur)), 4000)
-    })
+    }, voiceSends)
     setErr(null)
     try {
       await startDictation(key)
@@ -711,7 +726,7 @@ export function Composer({
             onTouchMove={(e) => e.stopPropagation()}
             onTouchEnd={(e) => e.stopPropagation()}
             onPointerDown={(e) => e.stopPropagation()}
-            placeholder={rec === 'on' ? t.listening : rec === 'wait' ? t.transcribing : placeholder}
+            placeholder={rec === 'on' ? t.listening : rec === 'wait' ? (willSend ? t.transcribingSends : t.transcribing) : placeholder}
             aria-label={label}
             enterKeyHint="send"
             autoComplete="off"
@@ -732,7 +747,7 @@ export function Composer({
               e.preventDefault()
               e.currentTarget.form?.requestSubmit()
             }}
-            placeholder={rec === 'on' ? t.listening : rec === 'wait' ? t.transcribing : placeholder}
+            placeholder={rec === 'on' ? t.listening : rec === 'wait' ? (willSend ? t.transcribingSends : t.transcribing) : placeholder}
             aria-label={label}
             autoComplete="off"
             disabled={disabled}
@@ -744,7 +759,7 @@ export function Composer({
             onChange={(e) => setText(e.target.value)}
             onFocus={onFocus}
             onPaste={onPaste}
-            placeholder={rec === 'on' ? t.listening : rec === 'wait' ? t.transcribing : placeholder}
+            placeholder={rec === 'on' ? t.listening : rec === 'wait' ? (willSend ? t.transcribingSends : t.transcribing) : placeholder}
             aria-label={label}
             enterKeyHint="send"
             autoComplete="off"
@@ -775,8 +790,14 @@ export function Composer({
             <Icon name="stop" />
           </button>
         )}
+        {canVoice && !disabled && voiceSends && (rec === 'on' || (rec === 'wait' && willSend)) && (
+          <button type="button" className="tool-btn voice-cancel" onClick={cancelDictation}
+            aria-label={rec === 'on' ? t.cancelRecording : t.keepUnsent} title={rec === 'on' ? t.cancelRecording : t.keepUnsent}>
+            <Icon name="close" />
+          </button>
+        )}
         {canVoice && !disabled && (
-          <button type="button" className={`tool-btn ${rec === 'on' ? 'rec' : ''}`} onClick={() => void toggleRec()} aria-label={rec === 'on' ? t.stopDictation : t.dictate} aria-pressed={rec === 'on'}>
+          <button type="button" className={`tool-btn ${rec === 'on' ? 'rec' : ''}`} onClick={() => void toggleRec()} aria-label={rec === 'on' ? (voiceSends ? t.stopAndSend : t.stopDictation) : t.dictate} aria-pressed={rec === 'on'}>
             {rec === 'wait' ? <span className="spin"><Icon name="star" /></span> : <Icon name="mic" />}
           </button>
         )}

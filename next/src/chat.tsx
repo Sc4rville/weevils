@@ -188,7 +188,7 @@ export function Chat({ id, messages: thread, working: busy, draft, draftReplyTo,
         <div className="lab-field">
         {id === null && lab.state && <LabSwitch on={lab.on} busy={lab.busy} toggle={lab.toggle} />}
         {flow && id === null && !remarking ? <SetupComposer /> : (
-        <AppComposer multiline voice anyFile={id === null} sayErrors draftKey={remarking ? 'lab:remark' : `session:${id ?? '__main'}`} placeholder={remarking ? lt.remark : placeholder} label={remarking ? lt.remark : label}
+        <AppComposer multiline voice voiceSends={id === null} anyFile={id === null} sayErrors draftKey={remarking ? 'lab:remark' : `session:${id ?? '__main'}`} placeholder={remarking ? lt.remark : placeholder} label={remarking ? lt.remark : label}
           captureTo={{ to: id ?? 'weevboss', feedback: id === null }}
           onSend={(text) => submit(text).then(() => undefined)} onAttach={(text, files) => submit(text, files).then(() => undefined)}
           onStop={busy && stoppable && !remarking ? () => (id === null ? api.mainStop() : api.key(id, 'esc').then(() => undefined)) : undefined} />

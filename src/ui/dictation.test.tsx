@@ -117,3 +117,92 @@ it('takes back at once what this very tab was recording when it reloaded', async
   await settle(() => expect(host.querySelector('textarea')!.value).toBe('the whole long message'))
   expect(sessionStorage.getItem('weevils-dictating')).toBeNull()
 })
+
+// weevboss's box (voiceSends, 2026-12-12): the tap that stops a dictation sends it once written, like the ChatGPT and
+// Claude apps; a small cancel beside the mic throws a recording away, or keeps the words unsent while they are written.
+const sent = vi.fn()
+const bossBox = () => <Composer label="message" placeholder="message" multiline voiceSends draftKey="session:__main" onSend={sent} />
+const cancel = () => host.querySelector<HTMLButtonElement>('button.voice-cancel')
+beforeEach(() => sent.mockReset())
+
+it('weevboss’s box sends the dictation once written: two taps, no third', async () => {
+  act(() => root.render(bossBox()))
+  expect(cancel()).toBeNull()
+  await act(async () => mic().click())
+  expect(mic().getAttribute('aria-label')).toBe('stop and send')
+  expect(cancel()!.getAttribute('aria-label')).toBe('cancel: nothing is sent')
+  Recorder.last.slice()
+  await act(async () => mic().click())
+  await settle(() => expect(sent).toHaveBeenCalledWith('the whole long message'))
+  expect(sent).toHaveBeenCalledOnce()
+  expect(host.querySelector('textarea')!.value).toBe('')
+  expect(cancel()).toBeNull()
+  expect(document.documentElement.dataset.dictation).toBeUndefined()
+})
+
+it('its cancel while recording throws the recording away: nothing written, nothing sent, never taken back', async () => {
+  act(() => root.render(bossBox()))
+  await act(async () => mic().click())
+  Recorder.last.slice()
+  await act(async () => cancel()!.click())
+  await settle(() => expect(document.documentElement.dataset.dictation).toBeUndefined())
+  expect(stopTrack).toHaveBeenCalled()
+  expect(api.transcribe).not.toHaveBeenCalled()
+  expect(sent).not.toHaveBeenCalled()
+  expect(host.querySelector('textarea')!.value).toBe('')
+  // Closed in the journal: the next box with a mic does not transcribe it into a draft.
+  expect([...journal.rows.values()].every((r) => r.insertedAt)).toBe(true)
+  act(() => root.render(<p>elsewhere</p>))
+  act(() => root.render(bossBox()))
+  await act(async () => { await new Promise((r) => setTimeout(r, 30)) })
+  expect(api.transcribe).not.toHaveBeenCalled()
+})
+
+it('its cancel while the words are written keeps them in the box, unsent', async () => {
+  act(() => root.render(bossBox()))
+  await act(async () => mic().click())
+  let release!: (v: { text: string }) => void
+  api.transcribe.mockImplementationOnce(() => new Promise((r) => { release = r }))
+  Recorder.last.slice()
+  await act(async () => mic().click())
+  await settle(() => expect(release).toBeTypeOf('function'))
+  expect(host.querySelector('textarea')!.placeholder).toBe('transcribing, then sending…')
+  expect(cancel()!.getAttribute('aria-label')).toBe('don’t send: keep it in the box')
+  await act(async () => cancel()!.click())
+  expect(cancel()).toBeNull()
+  await act(async () => release({ text: 'let me check this first' }))
+  await settle(() => expect(host.querySelector('textarea')!.value).toBe('let me check this first'))
+  expect(sent).not.toHaveBeenCalled()
+})
+
+it('an empty transcript sends nothing and says so quietly', async () => {
+  act(() => root.render(bossBox()))
+  await act(async () => mic().click())
+  api.transcribe.mockResolvedValueOnce({ text: '  ' })
+  Recorder.last.slice()
+  await act(async () => mic().click())
+  await settle(() => expect(host.textContent).toContain('nothing heard: nothing was sent'))
+  expect(sent).not.toHaveBeenCalled()
+  expect(host.querySelector('textarea')!.value).toBe('')
+})
+
+it('a failed transcript sends nothing and says so', async () => {
+  act(() => root.render(bossBox()))
+  await act(async () => mic().click())
+  api.transcribe.mockRejectedValueOnce(new Error('connection lost'))
+  Recorder.last.slice()
+  await act(async () => mic().click())
+  await settle(() => expect(host.textContent).toContain('not sent: connection lost'))
+  expect(sent).not.toHaveBeenCalled()
+})
+
+it('a session’s box keeps the two steps: the words wait in the box, no cancel beside the mic', async () => {
+  act(() => root.render(<Composer label="message" placeholder="message" multiline draftKey="session:abc" onSend={sent} />))
+  await act(async () => mic().click())
+  expect(cancel()).toBeNull()
+  expect(mic().getAttribute('aria-label')).toBe('stop and transcribe')
+  Recorder.last.slice()
+  await act(async () => mic().click())
+  await settle(() => expect(host.querySelector('textarea')!.value).toBe('the whole long message'))
+  expect(sent).not.toHaveBeenCalled()
+})

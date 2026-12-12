@@ -4,7 +4,10 @@
 // The text lands in the box that stopped it (the one in front of the person), or in that box's kept draft when it is
 // gone by the time the words come back. Each second of audio is kept in the browser (src/voice-recordings.ts) as it is
 // recorded: a page that dies mid-recording (closed, crashed) leaves its audio there, and the next box with a mic that
-// shows transcribes it into the draft it belongs to. Nothing is ever sent by itself. While it records or transcribes,
+// shows transcribes it into the draft it belongs to. Nothing is sent by itself, except from a box that asks for it
+// (`voiceSends`: weevboss's own, since 2026-12-12): stopped there, the words are sent as soon as they are written, like
+// the ChatGPT and Claude apps; its cancel (cancelDictation) throws a recording away, or keeps the words in the box
+// unsent while they are being written. A recovered recording is never sent. While it records or transcribes,
 // the app never reloads itself onto a new build (src/update-guard.ts reads `data-dictation` on the page). Before
 // 2026-11-27 the recorder lived in the box: a new build landed while someone dictated from another window, the page
 // reloaded when they came back, and the whole message was gone; a tap to another page lost it too.
@@ -37,7 +40,7 @@ export const dictationState = () => state
 export const useDictation = () => useSyncExternalStore(subscribe, dictationState, dictationState)
 
 /** The boxes on screen, by the key their draft is kept under (`weevils-draft:…`): where the words go back. */
-type Box = { put: (text: string) => void }
+type Box = { put: (text: string, send: boolean) => void }
 const boxes = new Map<string, Box[]>()
 export function mountBox(key: string, box: Box): () => void {
   boxes.set(key, [...(boxes.get(key) ?? []), box])
@@ -50,9 +53,9 @@ export function mountBox(key: string, box: Box): () => void {
 }
 const appended = (cur: string, heard: string) => (cur.trim() ? `${cur.replace(/\s+$/, '')} ${heard}` : heard)
 /** A box showing this draft takes the words; none: they join the kept draft, read when the box shows again. */
-function deliver(key: string, heard: string) {
+function deliver(key: string, heard: string, send = false) {
   const box = boxes.get(key)?.at(-1)
-  if (box) return box.put(heard)
+  if (box) return box.put(heard, send)
   try { sessionStorage.setItem(key, appended(sessionStorage.getItem(key) ?? '', heard)) } catch { /* no storage: lost to the draft, kept in the journal */ }
 }
 
@@ -70,7 +73,15 @@ async function transcribe(item: VoiceRecording, parts: Blob[]): Promise<string> 
   return (await api.transcribe(blob.type, await blobToB64(blob), item.lang)).text.trim()
 }
 
-let current: { r: MediaRecorder; stop?: { key: string; fail: (m: string) => void } } | null = null
+type Stop = { key: string; fail: (m: string) => void; send: boolean }
+type Run = { r: MediaRecorder; stop?: Stop; discard?: boolean }
+let current: Run | null = null
+/** The recording whose words are being written, stopped from a box that sends them (its cancel keeps them unsent). */
+let finishing: Run | null = null
+const notify = () => { for (const l of listeners) l() }
+const sends = () => !!finishing?.stop?.send
+/** True while the words being written will be sent by themselves: the box offers to keep them unsent. */
+export const useDictationSends = () => useSyncExternalStore(subscribe, sends, sends)
 
 /** Starts recording. Throws when the mic is refused or missing (the box says it). */
 export async function startDictation(key: string): Promise<void> {
@@ -103,19 +114,30 @@ export async function startDictation(key: string): Promise<void> {
       if (current === me) current = null
       try { if (sessionStorage.getItem(MINE) === item.id) sessionStorage.removeItem(MINE) } catch { /* no storage */ }
       const to = me.stop?.key ?? key
-      set('wait')
       item = { ...item, scope: SCOPE + to, stoppedAt: Date.now() }
+      if (me.discard) {
+        // Cancelled: never written, never sent, and closed in the journal so no page takes it back.
+        await kept
+        await saveRecording({ ...item, text: '', insertedAt: Date.now() }).catch(() => undefined)
+        return set('off')
+      }
+      finishing = me
+      set('wait')
       try {
         await kept
         await saveRecording(item).catch(() => undefined)
         const heard = await transcribe(item, parts)
         item = { ...item, text: heard }
-        if (heard) deliver(to, heard)
+        // Read at the last moment: a cancel while the words were written keeps them in the box.
+        const send = !!me.stop?.send
+        if (heard) deliver(to, heard, send)
+        else if (send) me.stop?.fail(tr(M).nothingHeardSent)
         await saveRecording({ ...item, insertedAt: Date.now() }).catch(() => undefined)
       } catch (e) {
         // The audio stays in the journal: the next page's first box tries again.
-        me.stop?.fail((e as Error).message)
+        me.stop?.fail(me.stop.send ? tr(M).notSent((e as Error).message) : (e as Error).message)
       } finally {
+        finishing = null
         set('off')
       }
     }
@@ -129,11 +151,26 @@ export async function startDictation(key: string): Promise<void> {
   }
 }
 
-/** Stops it from the box with this draft key: the words go there. `fail` says a failed transcription in that box. */
-export function stopDictation(key: string, fail: (m: string) => void) {
+/** Stops it from the box with this draft key: the words go there, and are sent once written when `send` (weevboss's
+ *  box). `fail` says a failed transcription, or with `send` an empty one, in that box. */
+export function stopDictation(key: string, fail: (m: string) => void, send = false) {
   if (!current || current.r.state === 'inactive') return
-  current.stop = { key, fail }
+  current.stop = { key, fail, send }
   current.r.stop()
+}
+
+/** The cancel by a box that sends its dictation: while recording, the recording is thrown away (nothing written,
+ *  nothing sent); while its words are written, they land in the box unsent. */
+export function cancelDictation() {
+  if (current && current.r.state !== 'inactive') {
+    current.discard = true
+    current.r.stop()
+    return
+  }
+  if (finishing?.stop?.send) {
+    finishing.stop.send = false
+    notify()
+  }
 }
 
 // ---- What a page that died mid-recording left behind, into the draft it belongs to.
@@ -168,6 +205,7 @@ async function recoverOnce() {
 /** Tests only. */
 export function resetDictation() {
   current = null
+  finishing = null
   recovered.clear()
   recovering = false
   boxes.clear()

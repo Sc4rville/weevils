@@ -287,7 +287,7 @@ function TalkPanel({ talk, wide, shade, tile: at, way, style }: {
       {/* The thread's own box to write in, the same component and the same buttons (files and photos, the camera's
           capture, dictation): what you send, words and pictures, goes to this talk's weevboss. Escape shrinks it. */}
       <div className="nx-talk-field" onKeyDown={(e) => { if (e.key === 'Escape') showTalk(talk.id, false) }}>
-        <Composer multiline voice anyFile sayErrors autoFocus={fresh} draftKey={`side:${talk.id}`} placeholder={talk.session ? t.sideSessionPh : t.sidePh} label={talk.session ? t.sideSessionPh : t.sidePh}
+        <Composer multiline voice voiceSends={!talk.session} anyFile sayErrors autoFocus={fresh} draftKey={`side:${talk.id}`} placeholder={talk.session ? t.sideSessionPh : t.sidePh} label={talk.session ? t.sideSessionPh : t.sidePh}
           captureTo={talk.session ? { to: talk.session, feedback: false } : { to: 'weevboss', feedback: true }}
           onSend={(text) => say(talk.id, text)} onAttach={(text, files) => say(talk.id, text, files)}
           onStop={waiting && snap.stops && !talk.id.startsWith('draft-') ? () => stopTalk(talk.id) : undefined} />

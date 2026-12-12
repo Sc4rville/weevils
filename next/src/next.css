@@ -72,6 +72,10 @@ body { overflow: hidden; }
 /* The stop sign, only while the agent works, sits right left of the mic (or of the send arrow with no mic): it takes the push to the right. */
 :is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer .stop-turn { margin-left: auto; }
 :is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer .stop-turn ~ :is(.tool-btn[aria-pressed], .send) { margin-left: 0; }
+/* weevboss's dictation cancel (voiceSends), only while it records or writes words that will be sent: right left of the mic. */
+:is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer .voice-cancel { margin-left: auto; }
+:is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer .stop-turn ~ .voice-cancel,
+:is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer .voice-cancel ~ :is(.tool-btn[aria-pressed], .send) { margin-left: 0; }
 :is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .attach-line { padding: 8px 14px 0; }
 /* A secret's field: its label, the provider's page that creates it, and the step, apart (the composer's tight gap glued them). */
 :is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .setup-form > .attach-line { gap: 4px 16px; }

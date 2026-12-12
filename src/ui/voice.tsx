@@ -15,9 +15,10 @@ import { useApp } from './app-context'
 import { ITEM_SAYS, LOGO_SAYS } from './foryou-voice'
 
 /**
- * Le logo de weevboss est le bouton vocal, en trois taps qui s'enchaînent vite :
- * 1. enregistre ; 2. arrête et transcrit dans le champ ; 3. envoie.
- * Un tap pendant la transcription est retenu : le message part dès que le texte est là.
+ * weevboss's logo is its voice button (since 2026-12-12, like the ChatGPT and Claude apps): 1. records; 2. stops, and
+ * the message is sent as soon as its words are written (they show in the field meanwhile). A tap while they are
+ * written cancels the send: the words stay in the field, and a tap sends them. An empty transcript sends nothing and
+ * says so briefly. A recovered recording (an earlier page's) only ever goes into the field.
  */
 
 type Phase = 'idle' | 'rec' | 'wait' | 'ready'
@@ -207,6 +208,9 @@ export function VoiceLogo({ onText, onSend, replyKey, replyText, working, take, 
     }
   }, [])
   const sendAfter = useRef(false)
+  /** Mirrors sendAfter for the label: the words being written will be sent. */
+  const [willSend, setWillSend] = useState(false)
+  const armSend = (on: boolean) => { sendAfter.current = on; setWillSend(on) }
   const lastReply = useRef(replyKey)
   // Jamais de voix pendant que l'utilisateur parle : une seule réponse en attente (la dernière), lue dès que le micro est coupé.
   const phaseRef = useRef<Phase>('idle')
@@ -300,7 +304,7 @@ export function VoiceLogo({ onText, onSend, replyKey, replyText, working, take, 
     starting.current = true
     setArming(true)
     setErr(null)
-    sendAfter.current = false
+    armSend(false)
     let stream: MediaStream | undefined
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true })
@@ -357,7 +361,8 @@ export function VoiceLogo({ onText, onSend, replyKey, replyText, working, take, 
           await uploaded
           if (uploadError) throw uploadError
           const text = (await api.voiceFinish(id, item.lang, parts.length)).text.trim()
-          if (!text) throw quiet()
+          // Spoken, but nothing came out: said briefly when it was going to be sent (it was not).
+          if (!text) throw sendAfter.current ? new Error(tr(M).nothingSent) : quiet()
           item = { ...item, text }
           await saveRecording(item)
           mark('text')
@@ -376,6 +381,7 @@ export function VoiceLogo({ onText, onSend, replyKey, replyText, working, take, 
             setSaved(rows => [item, ...rows.filter(row => row.id !== id)])
           }
         } finally {
+          if (alive.current) armSend(false)
           if (storageError) volatileVoiceRecordings.set(id, { recording: item, parts })
           else memory.current.delete(id)
           void refreshSaved()
@@ -413,12 +419,13 @@ export function VoiceLogo({ onText, onSend, replyKey, replyText, working, take, 
     }
     if (phase === 'idle') void start()
     else if (phase === 'rec') {
+      armSend(true)
       setPhase('wait')
       micStopped.current = Date.now()
       for (const k of Object.keys(marks)) delete marks[k]
       mark('stop')
       rec.current?.stop()
-    } else if (phase === 'wait') sendAfter.current = true
+    } else if (phase === 'wait') armSend(!sendAfter.current)
     else {
       send()
       setPhase('idle')
@@ -427,7 +434,7 @@ export function VoiceLogo({ onText, onSend, replyKey, replyText, working, take, 
 
   const errorId = noticeKey('error:voice', currentRecording.current?.id, err)
   const { hidden: errorHidden } = useNotice(errorId)
-  const label = phase === 'idle' ? t.dictate : phase === 'rec' ? t.stopAndTranscribe : phase === 'wait' ? t.sendWhenReady : t.send
+  const label = phase === 'idle' ? t.dictate : phase === 'rec' ? t.stopAndSend : phase === 'wait' ? (willSend ? t.keepUnsent : t.sendWhenReady) : t.send
   return (
     <div className="voice" data-voice-busy={arming || phase === 'rec' || phase === 'wait' || !!err && !!currentRecording.current}>
       <button

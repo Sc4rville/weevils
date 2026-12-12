@@ -51,7 +51,7 @@ it.each(['light','dark','zen','graphite','desert','synthwave','botanical','vapor
  expect(host.querySelector('button')!.getAttribute('aria-pressed')).toBe('false')
  await act(async()=>accept(stream()))
  expect(coloured()).toBe(true)
- expect(host.querySelector('button')!.getAttribute('aria-label')).toBe('stop and transcribe')
+ expect(host.querySelector('button')!.getAttribute('aria-label')).toBe('stop and send')
  expect(host.querySelector('button')!.classList.contains('rec')).toBe(true)
  await click()
  expect(coloured()).toBe(false)
@@ -66,23 +66,51 @@ it('does not colour the logo when permission is denied',async()=>{
  expect(host.textContent).toContain('mic blocked')
  expect(onText).not.toHaveBeenCalled();expect(onSend).not.toHaveBeenCalled()
 })
-it('returns to normal during transcription and sends only on the existing third tap',async()=>{
+const speak=async()=>{
+ await act(async()=>{recorder.ondataavailable?.({data:new Blob(['a'.repeat(1024)])});await new Promise(resolve=>setTimeout(resolve,10))})
+}
+it('sends by itself once the words are written: two taps, no third',async()=>{
  let now=1000;vi.spyOn(Date,'now').mockImplementation(()=>now)
  permission.mockResolvedValue(stream());api.voiceChunk.mockResolvedValue({})
  let finish!:(value:{text:string})=>void
  api.voiceFinish.mockReturnValue(new Promise(resolve=>{finish=resolve}))
- await render();await click()
- await act(async()=>{recorder.ondataavailable?.({data:new Blob(['a'.repeat(1024)])});await new Promise(resolve=>setTimeout(resolve,10))})
+ await render();await click();await speak()
  now=2000
  await click()
  expect(coloured()).toBe(false)
- expect(host.querySelector('button')!.getAttribute('aria-label')).toBe('send once transcribed')
- await act(async()=>finish({text:'A real transcript fixture'}))
+ expect(host.querySelector('button')!.getAttribute('aria-label')).toBe('don’t send: keep it in the box')
+ await act(async()=>{finish({text:'A real transcript fixture'});await new Promise(resolve=>setTimeout(resolve,60))})
  expect(onText).toHaveBeenCalledWith('A real transcript fixture')
+ expect(onSend).toHaveBeenCalledOnce()
+ expect(host.querySelector('button')!.getAttribute('aria-label')).toBe('talk to weevboss')
+})
+it('a tap while the words are written cancels the send: they stay in the field, a tap sends them',async()=>{
+ let now=1000;vi.spyOn(Date,'now').mockImplementation(()=>now)
+ permission.mockResolvedValue(stream());api.voiceChunk.mockResolvedValue({})
+ let finish!:(value:{text:string})=>void
+ api.voiceFinish.mockReturnValue(new Promise(resolve=>{finish=resolve}))
+ await render();await click();await speak()
+ now=2000
+ await click()
+ await click()
+ expect(host.querySelector('button')!.getAttribute('aria-label')).toBe('send once transcribed')
+ await act(async()=>{finish({text:'Not quite right'});await new Promise(resolve=>setTimeout(resolve,60))})
+ expect(onText).toHaveBeenCalledWith('Not quite right')
  expect(onSend).not.toHaveBeenCalled()
+ expect(host.querySelector('button')!.getAttribute('aria-label')).toBe('send')
  await click()
  expect(onSend).toHaveBeenCalledOnce()
- expect(coloured()).toBe(false)
+})
+it('an empty transcript sends nothing and says so briefly',async()=>{
+ let now=1000;vi.spyOn(Date,'now').mockImplementation(()=>now)
+ permission.mockResolvedValue(stream());api.voiceChunk.mockResolvedValue({})
+ api.voiceFinish.mockResolvedValue({text:'  '})
+ await render();await click();await speak()
+ now=2000
+ await click()
+ await act(async()=>{await vi.waitFor(()=>expect(host.querySelector('.voice-err')).not.toBeNull())})
+ expect(host.textContent).toContain('nothing heard: nothing was sent')
+ expect(onText).not.toHaveBeenCalled();expect(onSend).not.toHaveBeenCalled()
 })
 it('clears recording on a recorder stop outside the button and releases tracks on unmount',async()=>{
  permission.mockResolvedValue(stream())

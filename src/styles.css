@@ -2355,6 +2355,10 @@ button.copy.done {
   animation: pulse 1s ease-in-out infinite;
 }
 
+/* The cancel beside the mic of a box that sends its dictation (weevboss's): quiet, like the stop sign. */
+.tool-btn.voice-cancel { opacity: .7; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+.tool-btn.voice-cancel:hover, .tool-btn.voice-cancel:focus-visible { opacity: 1; }
+
 /* The stop sign answers the finger at once: pressed (a touch lands the press, no tap highlight), then « Stopping… »
    on the sign itself, the square filled in and pulsing slowly, until the agent is seen stopped (docs/next-interaction.md « Stop »). */
 /* The stop sign: a small quiet square, as discreet as its neighbours (never a big red button), full ink while it stops. */

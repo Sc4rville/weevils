@@ -1092,3 +1092,11 @@ html ::-webkit-scrollbar { display: none; }
 .nx-stage .session-page .session-thread > :has(.msg.band.cont) { margin-top: 6px; }
 .nx-stage .session-page .session-thread > :has(> .thread-time) + :has(.msg) { margin-top: 6px; }
 .nx-stage .session-page .session-thread > :has(> .thread-time) { margin-top: 14px; }
+
+/* A project's running site, inside the app (sites.tsx): the site fills its page on the white a site is drawn for
+   (a site with no background of its own would otherwise sit on the theme), fading in once loaded. */
+.nx-site-frame iframe { background: #fff; opacity: 0; transition: opacity 0.25s ease; }
+.nx-site-frame iframe.ready { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .nx-site-frame iframe { transition: none; } }
+.nx-site-note { margin: 0; padding: 18px var(--pad, 20px); opacity: 0.7; }
+.nx-site-opening { position: absolute; inset: 0 0 auto 0; }

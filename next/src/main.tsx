@@ -66,6 +66,7 @@ import { MAX_TALKS, SessionTalkControls, SideTalks, TalkStrokes, sessionTalkEdge
 import { TILE } from './tiles.ts'
 import TM from '../../src/i18n/thread.ts'
 import { NewPage, PageStudio, PagesSection, type NxPage } from './pages.tsx'
+import { NextSitePage, SiteRows } from './sites.tsx'
 import { NextOwnPage, OwnGroup, sideLine, useReleaseNotes } from './own.tsx'
 import OM from '../../src/i18n/own-column.ts'
 import { TourLayer, useTour } from './tour.tsx'
@@ -206,7 +207,7 @@ const MISC = 'divers'
  *  each time a run is opened, and going through an automation's runs one by one is the point of unfolding it). */
 const unfoldedRuns = new Set<string>()
 
-export function ProjectGroup({ snap, project, color, current, open, page, boss, pinned = false, extra = [] }: { snap: Snapshot; project: Project; color: string; current: string | null; open: (id: string | null) => void; page: (p: Page) => void; boss?: boolean; pinned?: boolean
+export function ProjectGroup({ snap, project, color, current, open, page, boss, pinned = false, extra = [] }: { snap: Snapshot; project: Project; color: string; current: string | null; open: (id: string | null) => void; page: (p: NxPage) => void; boss?: boolean; pinned?: boolean
   /** Sessions of no project shown in this band too, ranked with its own (weevboss's block: the conversations with no
    *  repo while they work, looseShownNow). */
   extra?: Session[] }) {
@@ -268,6 +269,8 @@ export function ProjectGroup({ snap, project, color, current, open, page, boss, 
           </button>
         </div>
       </div>
+      {/* Its running site, if it has one: one row to open it inside the app (sites.tsx). */}
+      <SiteRows project={project} page={page} />
       <Collapse open={!folded}>
       {release && (
         <button className="nx-row nx-sub nx-more nx-release-row" onClick={() => page({ kind: 'project', projectId: project.id })}>
@@ -1072,10 +1075,11 @@ function App() {
             back out to the right (its chevron, or its swipe following the finger), uncovering what was under it. */}
         <AnimatePresence>
           {pages.map(({ p }, i) => {
-            const key = `${i}:${p.kind}:${p.kind === 'files' ? `${p.repo}/${p.dir}` : p.kind === 'own-files' ? p.dir ?? '' : p.kind === 'file' || p.kind === 'own-file' ? p.path : p.kind === 'project' ? p.projectId : p.kind === 'session' || p.kind === 'auto' || p.kind === 'auto-conv' ? p.id : p.kind === 'page-studio' ? p.slug : p.kind === 'webpage' ? p.path : ''}`
+            const key = `${i}:${p.kind}:${p.kind === 'files' ? `${p.repo}/${p.dir}` : p.kind === 'own-files' ? p.dir ?? '' : p.kind === 'file' || p.kind === 'own-file' ? p.path : p.kind === 'project' ? p.projectId : p.kind === 'session' || p.kind === 'auto' || p.kind === 'auto-conv' ? p.id : p.kind === 'page-studio' ? p.slug : p.kind === 'webpage' ? p.path : p.kind === 'site' ? p.id : ''}`
             if (p.kind === 'pages-new') return <NewPage key={key} />
             if (p.kind === 'page-studio') return <PageStudio key={key} slug={p.slug} />
             if (p.kind === 'own') return <NextOwnPage key={key} />
+            if (p.kind === 'site') return <NextSitePage key={key} id={p.id} />
             return p.kind === 'project' ? <NextProjectPage key={key} projectId={p.projectId} /> : p.kind === 'auto' ? <NextAutoPage key={key} id={p.id} /> : p.kind === 'auto-conv' ? <NextAutoConversation key={key} id={p.id} /> : p.kind === 'machine' && p.machine ? <NextMachinePage key={key} id={p.machine} /> : <PageView key={key} page={p} />
           })}
         </AnimatePresence>

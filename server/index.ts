@@ -47,6 +47,9 @@ import CoreM from './i18n/core.ts'
 import { LoadSampler, tipRoutes } from './tips.ts'
 import { Hints, hintRoutes } from './hints.ts'
 import { softwareRoutes, softwareCatalog } from './softwares.ts'
+import { SiteProxy, withMarker } from './site-proxy.ts'
+import { localSites, runningSites } from './project-sites.ts'
+import type { LocalSite, RunningSites } from '../shared/sites.ts'
 import { appWriteAllowed, browserSafe, clientAddress, configureLocalAuth, flagOnly, isLocal, localTokenProblem, parseLocalToken, trustedFrom, trustedSource } from './http.ts'
 import { startMailBridge } from './mailbridge.ts'
 import { resetAuthors, setExtraAuthors, threadAuthor } from './authors.ts'
@@ -960,6 +963,22 @@ const refreshSiteKey = () => {
 refreshSiteKey()
 setInterval(refreshSiteKey, 60_000).unref()
 const SITE_RE = /^\/api\/site\/([\w-]{22})\/([\w.@+-]+)(\/.*)?$/
+
+// The person's running sites, opened in the app (server/site-proxy.ts, docs/LINKS.md « Your running sites »): weevils
+// carries a dev server of any of their machines through its own address, keyed per site, sandboxed. Nothing published.
+const siteProxy = new SiteProxy({
+  secret: SECRET,
+  machine: MACHINE.id,
+  forbidden: [PORT, HOOK_PORT],
+  remote: (m) => {
+    const r = w.remotes.find((x) => x.machineId() === m || x.id === m)
+    return r ? (r.online ? { url: r.url, headers: r.headers() } : null) : undefined
+  },
+  // The main machine, on its link with this machine's token; never an automation's jail.
+  trusted: jobsTrusted,
+})
+/** Sites running on this machine (its software catalog, pages that answer in HTML). */
+const sitesHere = async (): Promise<LocalSite[]> => localSites((await softwareCatalog(w)).items, [PORT, HOOK_PORT])
 
 // Living-link pages (server/pages.ts, docs/LINKS.md): /p/<kind>/<slug> for the signed-in, keyed files for the sandbox.
 const pages = new Pages({ dataDir: DATA_DIR, secret: SECRET, roots: [...PROJECT_ROOTS, INBOX_DIR] })
@@ -2043,6 +2062,15 @@ const routes: [string, RegExp, Handler][] = [
   ...(foryou ? foryouRoutes(foryou, json, readBody) : []),
   // The talks (server/talks.ts): read and opened by any signed-in device; a word or a wrap-up only from the person.
   ...(talks ? talksRoutes(talks, json, readBody, { speaksForUser: (req) => door.speaksForUser(req), projects: talkProjects, from: (req, b) => trustedFrom(req, b) }) : []),
+  // ---- Running sites to open in the app: this machine's (?local=1, for the main one), or every machine's with their
+  // project and a fresh address (server/project-sites.ts).
+  ['GET', /^\/api\/web\/sites$/, async (_req, res, url) => {
+    const here = await sitesHere()
+    if (url.searchParams.has('local')) return json(res, 200, { sites: here })
+    const far = await Promise.all(w.remotes.filter((r) => r.online).map((r) => r.call<{ sites?: LocalSite[] }>('GET', '/api/web/sites?local=1', undefined, 6000).then((d) => d.sites ?? []).catch(() => [] as LocalSite[])))
+    const sites = runningSites([...here, ...far.flat()], w.snapshot().projects, (s) => withMarker('/', siteProxy.marker({ machine: s.machine, port: s.port })))
+    json(res, 200, { sites } satisfies RunningSites)
+  }],
   // ---- Mes logiciels : détectés sur chaque machine, aperçu vivant, lancés d'un tap (server/softwares.ts).
   ...softwareRoutes(w, json, readBody),
   ['POST', /^\/api\/github\/pin$/, async (req, res) => {
@@ -2168,6 +2196,8 @@ const server = http.createServer((req, res) => withLang(requestLang(req), async 
         return lead.proxy(req, res, clientAddress(req))
       }
     }
+    // A running site's request (its key in the address or its page's): the site's, before anything of weevils'.
+    if (siteProxy.handle(req, res)) return
     // The connector's own addresses (/mcp…, /.well-known/oauth-…), with their own sign-in.
     if (connector && (await connector.handle(req, res, url))) return
     // The agents' address (/agent/v1…): an agent key only, never the app's cookie, never /api.
@@ -2258,6 +2288,8 @@ const live = liveUpgrade({
   user,
 })
 server.on('upgrade', (req, socket, head) => {
+  // A running site's WebSocket (its key in the address, server/site-proxy.ts).
+  if (siteProxy.upgrade(req, socket, head)) return
   const url = new URL(req.url ?? '/', 'http://local')
   if (lead && lead.role !== 'leader' && !isLocal(req)) return lead.proxyUpgrade(req, socket, head, clientAddress(req))
   // Live voice speaks as the user: a signed-in browser only, never a script on this machine (2026-11-14: a test played

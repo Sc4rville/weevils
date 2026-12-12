@@ -115,6 +115,30 @@ next's side bar has a « pages » band: the person's own pages, anything they as
   sandbox without weevils' origin: the page's script cannot reach the API.
 - Hidden files (`.env`, `.git`…) are never served; a library serves only the files it lists.
 
+## Your running sites
+
+A site the person runs on any of their machines (a dev server on `127.0.0.1:<port>`: a dashboard, an app being
+built) opens as a page of the app, on the phone as on a computer, instead of a browser tab per project. Its project
+gets one row in the side bar, « Open the site » (a `look` link); a project running several names each. Nothing is
+published: no `expose`, no public address, no other host; the site is reached through weevils' own address and login.
+
+- Which sites: what weevils already finds running (server/softwares.ts) on a port whose root answers a page, on every
+  machine (`GET /api/web/sites`, server/project-sites.ts), tied to the project holding its repo on that machine.
+- Its address, `/?__wv=<marker>`, comes from that list, signed in: the marker is a key for one machine and one port,
+  good 12 to 24 hours. Without it, nothing reaches the site; weevils' own port is never opened.
+- In a sandbox without weevils' origin (server/site-proxy.ts), like pages: its script cannot reach the API or the app.
+  What would refuse the frame or act on weevils is dropped from its answers (X-Frame-Options, its CSP, Set-Cookie,
+  HSTS, Clear-Site-Data…); weevils' cookies and token never reach it.
+- A sandboxed page has nothing but its address to say which site it belongs to (Chrome sends it no Referer, Safari
+  keeps it from changing its path): weevils puts the marker on every address of the site, in its pages, its
+  stylesheets, an import map for its modules, and a small script for what its code asks later (fetch, WebSocket,
+  history, elements it adds, links it follows). Storage and cookies are lent in memory. server/site-rewrite.ts.
+- Another machine's site goes through that machine's weevils, on its link (`/api/web-proxy/<port>/…`, local token
+  only). That machine needs a weevils with this route; until it updates, the frame says so.
+- Limits: the site's own cookies and storage last only while its page is open (a login of its own does not stay);
+  Safari turns its in-place route changes into real page loads; web workers do not start in a sandbox; a site that
+  builds its addresses in ways none of the above sees (CSS-in-JS with root paths, say) may miss a file.
+
 ## Proposals
 
 A pitch, a set of options, any choice the person has to make from several items is one page of kind `proposal`,

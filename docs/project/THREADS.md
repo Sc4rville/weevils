@@ -60,3 +60,8 @@
 - **Waits on:** agent · since 2026-12-08
 - **Next:** built on next, off by default (WEEVILS_LEAD=1 on both machines after updating, hub restarted first); then moving the witness and re-joining spokes to a new hub (the VPS move), a lighter witness for a starved hub, three-machine relay
 - **Updated:** 2026-12-08
+
+## T-12 · next has 13 red tests that block every automation landing
+- **Waits on:** agent · since 2026-12-13
+- **Next:** scripts/side-pins.test.ts and test/next-auto-{manage,overview,talk}.test.tsx fail on next since at least 7 Dec (13 tests, clean env too); any landing that runs them fails. Polish pass's session was sent to fix them on 13 Dec; check it landed, else fix them on next.
+- **Updated:** 2026-12-13

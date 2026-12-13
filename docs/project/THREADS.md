@@ -52,9 +52,9 @@
 
 ## T-10 · Rare screens look designed (empty, error, loading, edge states)
 - **Waits on:** agent · since 2026-12-07
-- **Next:** the first pass landed (LOG 2026-12-07); the « Polish pass » automation takes one to three screens a night until 14 December from its ledger (factory empty drawers and hard-coded words first, once the pins work has landed), then pauses itself.
+- **Next:** Polish pass runs again since 13 Dec 03:12 Paris (it had sat failed since 9 Dec on a launch bug fixed but never deployed); its ledger takes the next screens until 14 December, then it pauses itself.
 - **Requests:** r1112 r1113
-- **Updated:** 2026-12-07
+- **Updated:** 2026-12-13
 
 ## T-11 · Core on every machine: turn it on, then witness move and lighter witness
 - **Waits on:** agent · since 2026-12-08

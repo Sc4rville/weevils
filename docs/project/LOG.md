@@ -4,6 +4,7 @@
 
 ## 2026-12
 
+- 2026-12-13 · Automations heal themselves: a recurring one always takes its next slot, a one-off rests then retries, a start weevils failed is retried at start; no more failure talks (the open one leaves); updates go ahead beside other worktrees; the next check has a 3 h limit. Polish pass restarted on 13 Dec (it · r1140 · f8b608a
 - 2026-12-12 · Running sites open inside the app: « Open the site » under a project, through weevils' own address and login, sandboxed, any machine (server/site-proxy.ts, site-rewrite.ts, next/src/sites.tsx); server side waits for the weevilsd update · r1136 · fd02002
 - 2026-12-12 · A dictation to weevboss is sent once its words are written, no third tap (its thread, For you side, side talks, the classic voice logo); a small cancel beside the mic throws a recording away, or keeps the words unsent while they are written. Sessions, session talks and automations keep the two steps · r1137 · 92c454c
 - 2026-12-11 · Mac CI: weevils' service is now traced process by process (a reporting Seatbelt profile in the CI copy, proven by planted reads of a child of the service); both Macs pass it (run 48731109123: arm 21/21, Intel 29/29 planted reads, no protected read). eslogger stays as the partial whole-Mac witness: i · 1da92b9

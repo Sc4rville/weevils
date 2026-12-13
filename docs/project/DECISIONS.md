@@ -2,6 +2,17 @@
 
 <!-- Append-only, newest first. Never rewrite the substance of a past decision: supersede it with a new one and mark the old one "superseded by D-n". The heading alone must state the decision. -->
 
+## D-25 · 2026-12-13 · Other worktrees never hold weevils-update back: it moves the install's checkout only; a checkout on another branch still waits
+- **Why:** The author's install always has worktrees (agents, automations), so it stayed six days on an old version and missed the fix for Polish pass
+- **Instead of:** Any other worktree blocked the update (working copy)
+- **From:** claude (session cec906b5)
+- **Status:** active
+
+## D-24 · 2026-12-13 · A failure weevils can get past by itself never stops a task for good and never becomes a card asking the person; a card about a problem appears only when the fix truly needs them (a payment, a passwor
+- **Why:** the owner, 13 Dec: a card saying something is broken is useless, if it is broken weevils makes it work. Polish pass sat failed four nights behind a Fix it / Let it rest card for a bug already fixed
+- **From:** claude (session cec906b5)
+- **Status:** active
+
 ## D-23 · 2026-12-12 · A person's running sites open in the app sandboxed (no weevils origin), through a per-site key, with weevils rewriting the site's addresses — never same-origin, never a public preview address
 - **Why:** Same origin would let any site's script drive weevils (and its shell); a separate origin needs a second host per access mode (relay, domain, Tailscale); a sandboxed frame gets no Referer on Chrome and cannot change its path on Safari, so the marker must be in every address
 - **From:** r1136 · claude (session b86f1d4a)

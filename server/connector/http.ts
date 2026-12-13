@@ -14,7 +14,7 @@
 
 import type http from 'node:http'
 import { appWriteAllowed, clientAddress } from '../http.ts'
-import { APP_NAMES, INSTRUCTIONS, TOOLS, type Connector } from './tools.ts'
+import { APP_NAMES, INSTRUCTIONS, TOOLS, type CallContext, type Connector } from './tools.ts'
 import { ConnectorAuth, SCOPE, type OAuthError } from './oauth.ts'
 import { consentPage, messagePage } from './consent.ts'
 
@@ -185,7 +185,7 @@ export function connectorHttp(o: ConnectorHttpOptions) {
 
   type Msg = { jsonrpc?: unknown; id?: unknown; method?: unknown; params?: Record<string, unknown> }
   const rpcError = (id: unknown, code: number, message: string) => ({ jsonrpc: '2.0', id: id ?? null, error: { code, message } })
-  async function rpc(m: Msg, ctx: { app: 'chatgpt' | 'claude-ai'; base: string }): Promise<object | null> {
+  async function rpc(m: Msg, ctx: CallContext): Promise<object | null> {
     if (!m || typeof m !== 'object' || m.jsonrpc !== '2.0' || typeof m.method !== 'string') return rpcError(m?.id, -32600, 'Invalid Request') // i18n-ignore: protocol text
     if (m.id === undefined) return null // a notification (notifications/initialized…): nothing to answer
     const result = (r: unknown) => ({ jsonrpc: '2.0', id: m.id, result: r })
@@ -242,7 +242,7 @@ export function connectorHttp(o: ConnectorHttpOptions) {
     } catch {
       return send(res, 400, rpcError(null, -32700, 'Parse error')) // i18n-ignore: protocol text
     }
-    const ctx = { app: grant.app, base: b }
+    const ctx: CallContext = { app: grant.app, base: b, grant: grant.id }
     if (Array.isArray(payload)) {
       const out = []
       for (const m of payload.slice(0, 20)) {

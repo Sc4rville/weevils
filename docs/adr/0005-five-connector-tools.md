@@ -1,6 +1,6 @@
 # ADR 0005 · The connector has five tools
 
-Status: proposed (step 0) · Specified in [05 Connector](../spec/05-connector.md)
+Status: replaced by [ADR 0007](0007-connector-agents-act-through-weevils.md) (2026-12-13) · Specified in [05 Connector](../spec/05-connector.md)
 
 ## Context
 

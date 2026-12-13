@@ -1325,7 +1325,13 @@ export function useAuthors() {
     const byId = new Map<string, Author>([...(autos ?? []).map((o) => [o.id, { id: o.id, name: o.title, color: `var(--${slotOf(o.id)})` }] as const), ...(list ?? []).map((a) => [a.id, a] as const)])
     // Un auteur inconnu de la config (agent externe retiré, démo du pont e-mail) : une couleur stable de la palette.
     const tint = (id: string) => `var(--p${[...id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % 16})`
-    return (id?: string): Author => byId.get(id ?? 'weevboss') ?? { id: id ?? 'weevboss', name: id ?? 'weevboss', color: id && id !== 'weevboss' ? tint(id) : '' }
+    // Every author but weevboss has a colour of its own: one declared with none (a config line without its colour) takes
+    // the same stable one from the palette.
+    return (id?: string): Author => {
+      const a = byId.get(id ?? 'weevboss')
+      if (!a) return { id: id ?? 'weevboss', name: id ?? 'weevboss', color: id && id !== 'weevboss' ? tint(id) : '' }
+      return a.color || a.id === 'weevboss' ? a : { ...a, color: tint(a.id) }
+    }
   }, [list, autos])
 }
 
@@ -1461,6 +1467,9 @@ export function Messages({
     return { name, line: t.autoStarted(name, !!o && nightTask(o)) }
   }
   const autoLine = (m: Message) => autoOf(m)?.line
+  // Someone else writing in this thread (a connected agent, a connector, another session): never weevboss, never an
+  // automation's brief. Their words are a bubble like yours, against the left edge, in their own colour (next.css .peer).
+  const peerOf = (m: Message) => m.role === 'orchestrator' && authorOf(m.author).id !== 'weevboss' && !autoOf(m) && !snap.optimizers?.some((o) => o.id === m.author)
   // Who speaks: a name only when it changes, never over each message (2026-12-07, « weevboss » then « Claude » over every
   // bubble). weevboss's own thread names nobody but another author: only weevboss talks there and your words are yours.
   const boss = !session && author === 'weevboss'
@@ -1533,7 +1542,7 @@ export function Messages({
         <div onClick={(e) => toggleSteps(g.m.id, e)}>
         <Coordination folded={session && g.m.role === 'orchestrator' && !!g.m.coordination && authorOf(g.m.author).id !== 'weevboss'} author={authorOf(g.m.author).name} sourceThreadId={g.m.sourceThreadId} label={autoLine(g.m)}>
         <Bubble
-          className={`msg band ${session ? 'session-message' : ''} ${g.m.role === 'user' ? 'tone' : g.m.role === 'orchestrator' ? authorTone(authorOf(g.m.author)).className : ''} ${g.m.devil && g.m.role === 'assistant' ? 'devil' : ''} ${g.m.reaction ? 'has-reaction' : ''} ${cont ? 'cont' : ''}`}
+          className={`msg band ${session ? 'session-message' : ''} ${g.m.role === 'user' ? 'tone' : g.m.role === 'orchestrator' ? `${authorTone(authorOf(g.m.author)).className}${peerOf(g.m) ? ' peer' : ''}` : ''} ${g.m.devil && g.m.role === 'assistant' ? 'devil' : ''} ${g.m.reaction ? 'has-reaction' : ''} ${cont ? 'cont' : ''}`}
           style={g.m.role === 'orchestrator' ? authorTone(authorOf(g.m.author)).style : undefined}
           who={who}
           copy={g.m.role === 'user' ? userText(g.m.text) : g.m.role === 'orchestrator' ? briefText(g.m.text) : chipLabels(withoutMachinePrefix(g.m.text))}

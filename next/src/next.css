@@ -335,6 +335,16 @@ body { overflow: hidden; }
 :is(.nx-thread, .nx-stage .session-thread) .msg.band.tone:not(.orch) > .in { padding: 10px 16px; }
 /* The bubble says who wrote it: no « you » over it (its « copied » word still shows after a long press). */
 :is(.nx-thread, .nx-stage .session-thread) .msg.band.tone:not(.orch):not(.copied) > .in > .who { display: none; }
+/* Someone else's words (a connected agent, a connector, another session writing in; bits.tsx peerOf): the same bubble as
+   yours, mirrored against the left edge (its left edge on the replies' text), in its author's own colour (.msg.orch.ext,
+   the palette's stable one when none is declared). Its author's name in it, only when the author changes. weevboss's
+   briefs and an automation's keep their band. */
+:is(.nx-thread, .nx-stage .session-page .session-thread) .msg.band.orch.peer {
+  width: fit-content; max-width: min(80%, 34rem); margin-left: var(--pad); margin-right: auto;
+  border-radius: var(--bubble-r); border-inline: 0;
+}
+:is(.nx-thread, .nx-stage .session-page .session-thread) .msg.band.orch.peer > .in { padding: 10px 16px; }
+:is(.nx-thread, .nx-stage .session-page .session-thread) .msg.band.orch.peer .who { opacity: 1; }
 .nx-me { max-width: min(80%, 34rem); padding: 10px 16px; margin-right: calc(2 * var(--pad)); border-radius: var(--bubble-r); }
 .fy-side-m.me {
   width: fit-content; max-width: 80%; margin-left: auto; padding: 8px 14px; border-radius: var(--bubble-r);

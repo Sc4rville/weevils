@@ -12,7 +12,8 @@ import { isLocal } from '../http.ts'
 import { loginLimiter } from '../login-limit.ts'
 import { connectorHttp, baseOf } from './http.ts'
 import { ConnectorAuth, codeFingerprint, ACCESS_MS } from './oauth.ts'
-import { Connector } from './tools.ts'
+import type { ConnectorHost } from './agents.ts'
+import { Connector, TOOLS } from './tools.ts'
 
 const CODE = 'Abc123xyz'
 const CLAUDE_CB = 'https://claude.ai/api/mcp/auth_callback'
@@ -25,6 +26,7 @@ let auth: ConnectorAuth
 let tools: Connector
 let clock: number
 let signedIn: Set<string>
+let toBoss: string[]
 let limiter = loginLimiter()
 const logins = { attempt: (who: string, right: boolean) => limiter.attempt(who, right) }
 
@@ -34,7 +36,12 @@ beforeEach(async () => {
   limiter = loginLimiter(() => clock)
   signedIn = new Set()
   auth = new ConnectorAuth({ file: path.join(dir, 'connector.json'), fingerprint: codeFingerprint(CODE), now: () => clock })
-  tools = new Connector({ dir: path.join(dir, 'weevbook'), machine: 'laptop', log: () => {}, composeMs: 10 })
+  toBoss = []
+  const host: ConnectorHost = {
+    toBoss: async (t) => void toBoss.push(t), bossReply: () => new Promise(() => {}), bossBusy: () => false,
+    projects: () => [], sessions: () => [], start: async () => ({ id: 's1' }), send: async () => {}, lastReply: async () => null,
+  }
+  tools = new Connector({ dir: path.join(dir, 'weevbook'), machine: 'laptop', log: () => {}, composeMs: 10, host, agentsFile: path.join(dir, 'connector-agents.json') })
   const connector = connectorHttp({
     auth, tools, hasDevice: (req) => signedIn.has(/wv=([\w-]+)/.exec(req.headers.cookie ?? '')?.[1] ?? ''),
     checkCode: (c) => c === CODE, limiter: logins, pauseMs: 0, now: () => clock, log: () => {},
@@ -176,7 +183,8 @@ describe('sign-in, end to end', () => {
     expect(client.client_secret).toMatch(/^wvs_/)
     // The consent page: which app, what it may do, the access code field, and no framing.
     expect(html).toContain('Connect Claude to weevils')
-    expect(html).toContain('It cannot read your files, run commands or change your settings.')
+    expect(html).toContain('start agent sessions in your projects')
+    expect(html).toContain('nothing it asks spends, publishes or deletes without you.')
     expect(html).toContain('name="code"')
     expect(html).toContain('Then you go back to claude.ai.')
     expect(page.headers.get('x-frame-options')).toBe('DENY')
@@ -190,12 +198,21 @@ describe('sign-in, end to end', () => {
     const ir = JSON.parse(init.text).result
     expect(ir.protocolVersion).toBe('2025-06-18')
     expect(ir.capabilities).toEqual({ tools: { listChanged: false } })
-    expect(ir.instructions).toContain('send this to weevboss')
+    expect(ir.instructions).toContain('ask_weevboss')
     expect((await rpc(tokens.access_token, { jsonrpc: '2.0', method: 'notifications/initialized' })).status).toBe(202)
     const list = JSON.parse((await rpc(tokens.access_token, { jsonrpc: '2.0', id: 2, method: 'tools/list' })).text).result.tools
-    expect(list.map((t: { name: string }) => t.name)).toEqual(['send_to_weevboss', 'continue_with_agent', 'search_weevbook', 'read_thread', 'thread_status'])
+    expect(list.map((t: { name: string }) => t.name)).toEqual(TOOLS.map((t) => t.name))
     const sent = JSON.parse((await rpc(tokens.access_token, { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'send_to_weevboss', arguments: { conversation: 'from-the-fake-app', app: 'chatgpt', offset: 0, final: true, title: 'Fake chat', messages: [{ role: 'user', text: 'hello' }, { role: 'assistant', text: 'hi there' }] } } })).text)
-    expect(sent.result.content[0].text).toMatch(new RegExp(`^Saved 2 messages to "Fake chat"\\. ${base.replace(/[.]/g, '\\.')}/t/[0-9A-Z]{26}$`))
+    expect(sent.result.content[0].text).toMatch(new RegExp(`^Saved 2 messages to "Fake chat"\\. Handed to weevboss: .+ ${base.replace(/[.]/g, '\\.')}/t/[0-9A-Z]{26}$`))
+    // weevboss got it, signed by the token's app (Claude), never by what the call said.
+    expect(toBoss).toHaveLength(1)
+    expect(toBoss[0]).toMatch(/^\[from:claude-ai\] I saved a chat for you in the weevbook: "Fake chat", 2 messages\. Read it here: http:\/\/127\.0\.0\.1:\d+\/t\/[0-9A-Z]{26} \(file: .+thread\.md\)\.$/)
+    // The name an agent gives once is kept for its grant's later calls.
+    const named = JSON.parse((await rpc(tokens.access_token, { jsonrpc: '2.0', id: 6, method: 'tools/call', params: { name: 'ask_weevboss', arguments: { message: 'Hello weevboss', request: 'say-hello', agent_name: 'Juniper' } } })).text)
+    expect(named.result.content[0].text).toContain('signed Juniper (Claude.ai)')
+    await rpc(tokens.access_token, { jsonrpc: '2.0', id: 7, method: 'tools/call', params: { name: 'ask_weevboss', arguments: { message: 'Again', request: 'say-again' } } })
+    expect(toBoss.slice(1)).toEqual(['[from:claude-ai-juniper] Hello weevboss', '[from:claude-ai-juniper] Again'])
+    expect(tools.authors().map((a) => [a.id, a.name])).toEqual([['claude-ai', 'Claude.ai'], ['claude-ai-juniper', 'Juniper (Claude.ai)']])
     // The token was given to Claude: the chat is Claude's, whatever the call said.
     const journal = fs.readFileSync(fs.readdirSync(path.join(dir, 'weevbook', 'projects'), { recursive: true, withFileTypes: true }).find((f) => f.name === 'events.jsonl')!.parentPath + '/events.jsonl', 'utf8')
     expect(journal).toContain('"key":"conn:claude-ai:from-the-fake-app:0:')

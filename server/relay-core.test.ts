@@ -413,3 +413,17 @@ it('never falls back to a pane or another writer after a daemon send became unce
  await expect(w.sendMain('same request')).rejects.toThrow('uncertain')
  expect(mux.spawnWv).not.toHaveBeenCalled();expect(mux.sendText).not.toHaveBeenCalled()
 })
+
+it('shows a message from outside (an agent key, a connected chat app) in main as its author\'s, coordination still out', () => {
+ w.orchestratorId = 'boss'
+ add(transcript({id:'boss',cwd:ORCH_DIR,messages:[
+  {id:'asked',role:'orchestrator',author:'chatgpt-atlas',text:'Make the repository.\n\n⟦weevils — Explicit app locale: English (en).⟧',at:NOW-4000},
+  {id:'bridge-return',role:'orchestrator',author:'codex',text:'rapport interne',at:NOW-3000},
+  {id:'relayed',role:'orchestrator',author:'scout',sourceThreadId:'s-1',text:'from a session',at:NOW-2500},
+  {id:'flagged',role:'orchestrator',author:'scout',coordination:true,text:'coordination',at:NOW-2200},
+  {id:'answer',role:'assistant',text:'On it.',at:NOW-1000},
+ ]}))
+ const main = w.snapshot().main
+ expect(main.map(m=>m.id)).toEqual(['asked','answer'])
+ expect(main[0]).toMatchObject({role:'orchestrator',author:'chatgpt-atlas',text:'Make the repository.'})
+})

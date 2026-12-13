@@ -136,6 +136,8 @@ import { remoteTokenFile } from './remotes.ts'
 import { newProjectFolder } from './project-folder.ts'
 import { ConnectorAuth, codeFingerprint } from './connector/oauth.ts'
 import { baseOf, connectorHttp } from './connector/http.ts'
+import { THREAD_LINK_RE, threadPage } from './connector/thread-page.ts'
+import type { ConnectorHost } from './connector/agents.ts'
 import { AgentKeyStore, AGENT_KEY_FILE } from './agent-keys.ts'
 import { agentHttp, agentKeyRoutes } from './agent-api.ts'
 import { startThreads, threadsRoutes, type ThreadsApp } from './threads-app.ts'
@@ -825,18 +827,46 @@ const issueDevice = (req: http.IncomingMessage, res: http.ServerResponse) => {
 
 // The connector (docs/spec/05-connector.md, step 5): off unless WEEVILS_CONNECTOR=1. ChatGPT or Claude.ai reaches /mcp
 // with a token the person gave it on the consent page (the access code, or this browser signed in). The token opens
-// /mcp only: the weevbook's five tools, never /api. Changing the access code drops every connector token.
+// /mcp only: the connector's tools, never /api. Changing the access code drops every connector token.
 // weevboss turns it on when the person asks to plug in a chat app (server/setup.ts, brick "connector"): at once, and
 // WEEVILS_CONNECTOR=1 in the config keeps it on at the next start.
+// Where weevboss runs, what a chat app sends reaches weevboss's thread and the sessions (server/connector/agents.ts),
+// signed by weevils with the agent's name, like an agent key's messages: weevboss takes them as a colleague's.
 let connectorAuth: ConnectorAuth | null = null
 let connector: ReturnType<typeof connectorHttp> | null = null
+let connectorTools: Connector | null = null
+const connectorRepos = reposUnder(PROJECT_ROOTS)
+const connectorHost = (): ConnectorHost => ({
+  toBoss: async (signed) => void (await w.sendMain(signed, undefined, 'server')),
+  bossReply: (since, ms) => w.waitMainReply(since, ms),
+  bossBusy: () => !!w.snapshot().mainWorking,
+  // The app's projects, then the repositories under the project roots no session has opened yet (Weevils.create
+  // takes a repository's folder name as its project).
+  projects: () => {
+    const known = w.snapshot().projects.filter((p) => p.kind !== 'installation')
+    const taken = new Set(known.flatMap((p) => [p.id, ...p.repos]))
+    return [...known.map((p) => ({ id: p.id, name: p.name })), ...connectorRepos().filter((r) => !taken.has(r)).map((r) => ({ id: r, name: r }))]
+  },
+  sessions: () => w.snapshot().sessions,
+  start: (o) => w.create({ projectId: o.projectId, tool: o.tool ?? preferredTool(), text: o.text, from: o.from }),
+  send: async (id, text, from) => void (await w.send(id, text, from)),
+  lastReply: async (id) => (await w.detailAny(id))?.messages.findLast((m) => m.role === 'assistant')?.text ?? null,
+})
 function connectorOn() {
   if (connector) return
   connectorAuth = new ConnectorAuth({ file: path.join(DATA_DIR, 'connector.json'), fingerprint: codeFingerprint(SECRET) })
+  connectorTools = new Connector({
+    dir: WEEVBOOK_DIR, machine: MACHINE.id, projects: connectorRepos,
+    ...(threadsApp ? { accept: (thread, m) => threadsApp!.threads.accept(thread, { ...m, source: 'connector' }).then(() => undefined) } : {}),
+    ...(ORCHESTRATOR ? { host: connectorHost() } : {}),
+    agentsFile: path.join(DATA_DIR, 'connector-agents.json'), onAuthors: resetAuthors,
+    replyMs: (Number(process.env.WEEVILS_MAIL_REPLY_MIN) || 45) * 60_000,
+  })
   connector = connectorHttp({
     auth: connectorAuth, publicUrl: () => PUBLIC_URL, hasDevice, limiter: logins, checkCode: (code) => sameCode(code, SECRET),
-    tools: new Connector({ dir: WEEVBOOK_DIR, machine: MACHINE.id, projects: reposUnder(PROJECT_ROOTS), ...(threadsApp ? { accept: (thread, m) => threadsApp!.threads.accept(thread, { ...m, source: 'connector' }).then(() => undefined) } : {}) }),
+    tools: connectorTools,
   })
+  resetAuthors()
   console.log('[connector] on: /mcp')
 }
 if (CONNECTOR) connectorOn()
@@ -844,7 +874,7 @@ if (CONNECTOR) connectorOn()
 // Agent keys (docs/agents.md): a bot or a web agent writes to weevboss at /agent/v1 with its own key, made in the app's
 // settings; its author (the key's name) is known to the app like a WEEVILS_AUTHOR_* line.
 const agentKeys = new AgentKeyStore({ file: path.join(DATA_DIR, AGENT_KEY_FILE) })
-setExtraAuthors(() => agentKeys.authors())
+setExtraAuthors(() => [...agentKeys.authors(), ...(connectorTools?.authors() ?? [])])
 const agentApi = agentHttp({
   store: agentKeys, enabled: () => ORCHESTRATOR,
   send: (text) => w.sendMain(text, undefined, 'server'),
@@ -2202,6 +2232,14 @@ const server = http.createServer((req, res) => withLang(requestLang(req), async 
     if (connector && (await connector.handle(req, res, url))) return
     // The agents' address (/agent/v1…): an agent key only, never the app's cookie, never /api.
     if (await agentApi.handle(req, res, url)) return
+    // A weevbook thread's link (the connector gives it): signed in, the thread to read; otherwise the app, to sign in.
+    const threadLink = req.method === 'GET' || req.method === 'HEAD' ? THREAD_LINK_RE.exec(url.pathname) : null
+    if (threadLink) {
+      const html = authed(req) ? await threadPage(WEEVBOOK_DIR, threadLink[1]) : null
+      if (!html) return serveStatic(req, res, new URL('/', 'http://local'))
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'" })
+      return void res.end(req.method === 'HEAD' ? undefined : html)
+    }
     // A page link: signed in, its keyed files; otherwise the app, which signs in and then opens it.
     const page = req.method === 'GET' || req.method === 'HEAD' ? pageLink(url.pathname) : undefined
     if (page) {

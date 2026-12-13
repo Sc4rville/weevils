@@ -438,6 +438,11 @@ export const joinContext = (block: string, extra: string): string => {
 export const withAppLocale = (text: string, first: boolean): string =>
   first && activeRequestLang() && text.trim() && !text.trimStart().startsWith('/') && !text.includes('⟦weevils') ? text + joinContext('', tr(M).appLocale) : text
 
+/** A signed message in weevboss's thread from someone outside it (an agent key, a connected chat app, a declared
+ *  author): shown to the person as that author's bubble. Agent coordination (a session's report, a relay's return,
+ *  weevboss's own signature) stays out of the thread, as before (c0e69bed). */
+export const fromOutside = (m: Message) => !!m.author && !['weevboss', 'codex', 'claude', 'agent'].includes(m.author) && !m.coordination && !m.sourceThreadId
+
 export class Weevils {
   private installationIdentity = new InstallationIdentity(path.join(import.meta.dirname,'..'),MACHINE.id)
   /** A folder's product: its origin's, a worktree's main repository's, else its name's family (another machine's). */
@@ -3532,8 +3537,8 @@ export class Weevils {
 
   /** One of weevboss's transcripts as its thread shows it: your messages and its replies, never its tool calls. */
   private bossShown(t: Transcript, codexSince = 0): Message[] {
-    return t.messages.filter((m) => m.role !== 'event' && m.role !== 'orchestrator' && (t.tool === 'claude' || m.at >= codexSince - 60_000))
-      .map((m) => (m.role === 'user' ? { ...m, text: withoutContext(m.text).trim() } : m))
+    return t.messages.filter((m) => m.role !== 'event' && (m.role !== 'orchestrator' || fromOutside(m)) && (t.tool === 'claude' || m.at >= codexSince - 60_000))
+      .map((m) => (m.role === 'user' || m.role === 'orchestrator' ? { ...m, text: withoutContext(m.text).trim() } : m))
       // Claude Code's « Not logged in · Please run /login » is never weevboss's word: it says it plainly (watchSignIn).
       .filter((m) => m.text && (m.role !== 'assistant' || (!silentOutcome(m.text) && m.apiError !== 'auth')))
   }

@@ -2,6 +2,11 @@
 
 <!-- Append-only, newest first. Never rewrite the substance of a past decision: supersede it with a new one and mark the old one "superseded by D-n". The heading alone must state the decision. -->
 
+## D-26 · 2026-12-13 · A chat app's agent acts through the connector under its own name: it prompts weevboss and starts or writes into sessions, signed by weevils [from:<app>-<name>], with an agent key's limits; results rep
+- **Why:** 13 Dec: a ChatGPT mandate stopped in the weevbook as a held turn while the chat app said an agent was working; the owner asked for agents that really act, named and honestly reported
+- **From:** claude (session a4a344bb)
+- **Status:** active
+
 ## D-25 · 2026-12-13 · Other worktrees never hold weevils-update back: it moves the install's checkout only; a checkout on another branch still waits
 - **Why:** The author's install always has worktrees (agents, automations), so it stayed six days on an old version and missed the fix for Polish pass
 - **Instead of:** Any other worktree blocked the update (working copy)

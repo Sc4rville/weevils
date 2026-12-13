@@ -2,6 +2,12 @@
 
 <!-- Append-only, newest first. Never rewrite the substance of a past decision: supersede it with a new one and mark the old one "superseded by D-n". The heading alone must state the decision. -->
 
+## D-29 · 2026-12-14 · System is weevils' default look: neutral grounds, colour only for what it says (the working star, what runs alone, what can be tapped, your own words in weevils' violet), held to 7:1 text; it follows 
+- **Why:** The owner asked for the most important theme: the one that pleases anyone and stays unmistakably weevils; the old default was a saturated screen picked once from the device and never followed it again
+- **Instead of:** A new device took light or dark from the device at first launch and kept it
+- **From:** r1205 · claude (session fc24f6bb)
+- **Status:** active
+
 ## D-28 · 2026-12-13 · What the person sees of a connected agent is the agent's own words and links on plain words; whatever another agent needs (addresses, paths, ids, guards) rides in the message's hidden ⟦weevils⟧ block
 - **Why:** A chat handed to weevboss read like backend output (raw address, file path, id, message count); weevils speaks human language, agents still need the details
 - **From:** claude (session a4a344bb)

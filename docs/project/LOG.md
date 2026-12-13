@@ -4,7 +4,7 @@
 
 ## 2026-12
 
-- 2026-12-13 · Connector agents reach weevboss and sessions under their own name, with honest status; outside authors' messages show in weevboss's thread as left coloured bubbles; /t/<thread> reads a weevbook thread (needs a weevilsd restart for the server part) · r1142 r1144 r1145 r1146 · 949fca7
+- 2026-12-13 · Connector agents reach weevboss and sessions under their own name, with honest status; outside authors' messages show in weevboss's thread as left coloured bubbles; /t/<thread> reads a weevbook thread (needs a weevilsd restart for the server part) · r1142 r1144 r1145 r1146 · 7d2727e
 - 2026-12-13 · Automations heal themselves: a recurring one always takes its next slot, a one-off rests then retries, a start weevils failed is retried at start; no more failure talks (the open one leaves); updates go ahead beside other worktrees; the next check has a 3 h limit. Polish pass restarted on 13 Dec (it · r1140 · f8b608a
 - 2026-12-12 · Running sites open inside the app: « Open the site » under a project, through weevils' own address and login, sandboxed, any machine (server/site-proxy.ts, site-rewrite.ts, next/src/sites.tsx); server side waits for the weevilsd update · r1136 · fd02002
 - 2026-12-12 · A dictation to weevboss is sent once its words are written, no third tap (its thread, For you side, side talks, the classic voice logo); a small cancel beside the mic throws a recording away, or keeps the words unsent while they are written. Sessions, session talks and automations keep the two steps · r1137 · 92c454c

@@ -18,6 +18,7 @@ import { TRIES, type Try } from '../../shared/setup'
 import { readCopyLink } from '../../shared/key-sources'
 import { copyText } from './copy'
 import { ownHosts } from './own-hosts'
+import { showWhatItSays } from './follow'
 
 // The colours of each category in each theme (shared/link-colors.ts), once per document.
 if (typeof document !== 'undefined' && !document.getElementById('lk-colors')) {
@@ -147,6 +148,13 @@ export function AppLink({ href, label }: { href: string; label: string }) {
   } catch {}
   const [busy, setBusy] = useState(false)
   const [sent, setSent] = useState(false)
+  // A do-link the server refused or never answered: it blinks twice, tap it again.
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    if (!failed) return
+    const t = window.setTimeout(() => setFailed(false), 2500)
+    return () => window.clearTimeout(t)
+  }, [failed])
   if (link.kind === 'open')
     return (
       // A real link to the provider's page, in a new tab; the code it will ask for is on the clipboard by then.
@@ -156,7 +164,7 @@ export function AppLink({ href, label }: { href: string; label: string }) {
     )
   return (
     <a
-      className={`living ${link.kind === 'do' || link.kind === 'answer' ? 'lk-do' : 'lk-open'}${busy ? ' busy' : ''}${sent ? ' sent' : ''}`}
+      className={`living ${link.kind === 'do' || link.kind === 'answer' ? 'lk-do' : 'lk-open'}${busy ? ' busy' : ''}${sent ? ' sent' : ''}${failed ? ' failed' : ''}`}
       href={href}
       aria-busy={busy || undefined}
       onClick={(e) => {
@@ -186,8 +194,14 @@ export function AppLink({ href, label }: { href: string; label: string }) {
           if (link.action === 'tour' && startTour()) return
           // A side talk opens here when this app has them; the server only notes it was tried.
           if (link.action === 'side' && startSideTalk()) return void api.setupDo('sided', device()).catch(() => undefined)
+          // At once: the link breathes while it is done (and a phone ticks); then what weevils says comes under the eyes.
           setBusy(true)
-          void api.setupDo(link.action, device()).catch(() => undefined).finally(() => setBusy(false))
+          setFailed(false)
+          navigator.vibrate?.(8)
+          const show = showWhatItSays(e.currentTarget)
+          void api.setupDo(link.action, device())
+            .then((r) => show(r.said), () => (show(), setFailed(true)))
+            .finally(() => setBusy(false))
           return
         }
         if (!app || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return

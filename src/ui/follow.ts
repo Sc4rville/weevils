@@ -333,5 +333,45 @@ export function flashBossMessage(mid?: string) {
   )
 }
 
+/** What a tapped link makes weevils say in weevboss's thread (a /#do= link, living-link.tsx AppLink), brought under the
+ *  eyes and lit up a moment: weevils' first new line the moment it lands while the tap is being done (an install there
+ *  says so at once, its link minutes later), then the line the server names (`said`), which for a link tapped again is
+ *  the very line already there (server/setup.ts sayOnTap). A link outside the thread (a machine's card) opens the thread
+ *  first. Never a tap that seems to do nothing (2026-12-13: « sign it in from here » tapped seven times, each answer
+ *  landing out of sight under the reply being read). Call at the tap; the function it gives back takes `said`. */
+export function showWhatItSays(link: Element | null): (said?: string) => void {
+  const thread = link?.closest<HTMLElement>('.nx-scroll, .chat') ?? null
+  if (!thread) focusBoss({ flash: false })
+  const shownHere = (e: HTMLElement) => e.getClientRects().length > 0
+  const lines = () => Array.from((thread ?? document).querySelectorAll<HTMLElement>('[data-mid^="setup-"]')).filter(shownHere)
+  const before = new Set(lines().map((e) => e.dataset.mid))
+  let lit: string | undefined
+  const light = (el: HTMLElement) => {
+    lit = el.dataset.mid
+    // It has just unfolded (Appear): brought into view once it stands.
+    window.setTimeout(() => reveal(el, { block: 'nearest' }), 260)
+  }
+  const until = Date.now() + 7 * 60_000
+  const look = window.setInterval(() => {
+    const el = lines().find((e) => !before.has(e.dataset.mid))
+    if (el || Date.now() > until) window.clearInterval(look)
+    if (el) light(el)
+  }, 150)
+  return (said) => {
+    window.clearInterval(look)
+    if (!said || said === lit) return
+    const sel = `[data-mid="${CSS.escape(said)}"]`
+    const find = (root: ParentNode) => Array.from(root.querySelectorAll<HTMLElement>(sel)).find(shownHere)
+    // In the link's own thread; else weevboss's thread, opened for it (a side talk, a card).
+    const here = thread && find(thread)
+    if (here) return light(here)
+    if (thread) focusBoss({ flash: false })
+    when(() => !!find(document), () => {
+      const el = find(document)
+      if (el) light(el)
+    }, 3000)
+  }
+}
+
 /** Fait défiler la fenêtre (le flux des bandes) en douceur jusqu'en haut, où vit weevboss. */
 export const toTop = () => window.scrollTo({ top: 0, behavior: behavior() })

@@ -1138,3 +1138,14 @@ html ::-webkit-scrollbar { display: none; }
 @media (prefers-reduced-motion: reduce) { .nx-site-frame iframe { transition: none; } }
 .nx-site-note { margin: 0; padding: 18px var(--pad, 20px); opacity: 0.7; }
 .nx-site-opening { position: absolute; inset: 0 0 auto 0; }
+
+/* A line brought under the eyes (src/ui/follow.ts reveal: what a tapped link made weevils say, a message a post points
+   to): weevboss's lines have no bubble here, so a brightness pulse would not show; a soft tint behind it, fading. */
+.nx-thread .wv-flash { animation: nx-said 1.6s cubic-bezier(0.22, 1, 0.36, 1); border-radius: 10px; }
+@keyframes nx-said {
+  0%, 100% { background-color: transparent; box-shadow: 0 0 0 0 transparent; }
+  18% { background-color: color-mix(in oklab, var(--ink) 14%, transparent); box-shadow: 0 0 0 8px color-mix(in oklab, var(--ink) 14%, transparent); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nx-thread .wv-flash { animation: none; }
+}

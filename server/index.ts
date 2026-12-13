@@ -1535,6 +1535,9 @@ const routes: [string, RegExp, Handler][] = [
     // An example to try speaks to weevboss as the person: a signed-in browser's tap only (server/boss-door.ts).
     // Keeping the conversations (convs.all, convs.since) is the person's own yes too.
     if ((b.action.startsWith('try.') || ['convs.all', 'convs.since'].includes(b.action)) && !door.speaksForUser(req)) return json(res, 403, { error: tr(M).bossUserOnly })
+    // said: the line this tap made weevils write, or the one it points at again (the app brings it into view); never
+    // one left from an earlier tap when this one says nothing.
+    setup.lastSaid = null
     const ok = await setup.act(b.action, b.device ? asDevice(b.device) : undefined)
     json(res, ok ? 200 : 400, ok ? { ok: true, said: setup.lastSaid ?? undefined } : { error: tr(S).badBrick })
   }],

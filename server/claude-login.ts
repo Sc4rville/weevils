@@ -13,7 +13,14 @@ import { spawn, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 
-const ANSI = /\x1b\[[0-9;?]*[a-zA-Z]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g
+// What a terminal program writes besides its words: CSI (colours, the cursor), OSC (titles, hyperlinks), the two-character
+// escapes (ESC 7 / ESC 8 keep and bring back the cursor, a charset picked), then any other control character but line ends
+// and tabs. Each removed whole, so nothing of it sticks to the address (an ESC left there went into the link).
+const ANSI = /\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[()*+][ -~]|[0-~])|[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g
+/** A hyperlink (OSC 8) to the sign-in page, closed: its target is the whole address, whatever its visible text. */
+const LINKED = /\x1b\]8;[^;\x07\x1b]*;(https:\/\/[^\x07\x1b\s]*oauth\/authorize\?[^\x07\x1b\s]+)(?:\x07|\x1b\\)/
+/** What an address is made of, and nothing else (no space): a line of only that may be the rest of a cut address. */
+const URL_CHARS = /^[A-Za-z0-9\-._~:/?#[\]@!$&'()*+,;=%]+$/
 
 export interface LoginDeps {
   /** Folder of the pending login (fifo, log, state.json). */
@@ -35,11 +42,48 @@ const alive = (pid: number) => {
 }
 const files = (d: LoginDeps) => ({ fifo: path.join(d.dir, 'in'), log: path.join(d.dir, 'out.log'), state: path.join(d.dir, 'state.json') })
 
-/** The sign-in address in the CLI's output, once it is complete (the line after it has started), escapes removed. */
+/** An address that cannot have been cut short: Claude Code's short form (…/oauth/authorize?z-<its 43-character PKCE
+ *  challenge>, from 2.1.34x; claude.ai redirects it to the long one), or the long one with its client, its return
+ *  address, and its PKCE challenge and state whole. */
+export function wholeLoginUrl(url: string): boolean {
+  if (/\/oauth\/authorize\?z-[A-Za-z0-9_-]{43,}$/.test(url)) return true
+  let q: URLSearchParams
+  try {
+    q = new URL(url).searchParams
+  } catch {
+    return false
+  }
+  return !!q.get('client_id') && !!q.get('redirect_uri') && (q.get('code_challenge') ?? '').length >= 43 && (q.get('state') ?? '').length >= 43
+}
+
+/** The sign-in address in the CLI's output, once it is complete (its line has ended), escapes removed. Cut by a
+ *  terminal's width, it goes on over the next lines: those are joined while the address is not whole and each is nothing
+ *  but address characters (« Paste code here » never is). '' while it is still being written. */
 export function loginUrl(out: string): string {
-  const clean = out.replace(ANSI, '')
-  const m = /https:\/\/\S*oauth\/authorize\?\S+?(?=\s)/.exec(clean)
-  return m?.[0] ?? ''
+  const linked = LINKED.exec(out)?.[1]
+  if (linked) return linked
+  const lines = out.replace(ANSI, '').split(/\r\n|\r|\n/)
+  // The last piece has no line end yet: still being written.
+  const last = lines.length - 1
+  const sign = (url: string) => /^https:\/\/\S*oauth\/authorize\?\S/.test(url)
+  for (let i = 0; i < last; i++) {
+    const line = lines[i].trimEnd()
+    for (const m of line.matchAll(/https:\/\/\S*/g)) {
+      let url = m[0]
+      // Up to the end of its line: maybe cut there (even before « oauth/authorize »), the rest on the next lines, each
+      // nothing but address characters and never an address of its own.
+      if (m.index + url.length === line.length) {
+        for (let j = i + 1; j <= last && !wholeLoginUrl(url); j++) {
+          const more = lines[j].trim()
+          if (!URL_CHARS.test(more) || /^https?:\/\//.test(more)) break
+          if (j === last) return ''
+          url += more
+        }
+      }
+      if (sign(url)) return url
+    }
+  }
+  return ''
 }
 
 export const lastLine = (out: string) => out.replace(ANSI, '').split('\n').map((l) => l.trim()).filter(Boolean).pop()?.slice(0, 140) ?? ''

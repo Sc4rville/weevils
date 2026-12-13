@@ -315,6 +315,60 @@ describe('another computer, by talking', () => {
     expect(s.takeRemoteCode('qqqDEF1234567890ghij#KLMN')).toBe(false)
   })
 
+  it('the link tapped again and again: one sign-in line, each tap pointing at it; copies left from before go (2026-12-13)', async () => {
+    auth.ready = true
+    const machines: Box[] = [{ id: 'desk', name: 'desk', online: true, claude: { installed: true, logged: false } }]
+    const url = 'https://claude.ai/oauth/authorize?z-eLgM4mvhQXFhSBpBQ6LBGdpQrKYnRPoJo5CoLwxRueA'
+    const machineCall = vi.fn(async (): Promise<unknown> => ({ installed: true, logged: false, url }))
+    const { it: s, texts } = make({ feed: () => ({ machines, projects: 0 }), machineCall: machineCall as SetupDeps['machineCall'] })
+    s.joined('desk')
+    await watch(s)
+    const before = texts().length
+    const said: (string | null)[] = []
+    for (let i = 0; i < 7; i++) {
+      s.lastSaid = null
+      expect(await s.act('claude.desk')).toBe(true)
+      said.push(s.lastSaid)
+    }
+    expect(texts().slice(before)).toEqual([`Open [Claude’s sign-in page](${url}) for desk, accept, then paste the code it shows here: I’ll hand it to desk.`])
+    // Each tap names that very line: the app brings it into view.
+    const line = s.messages().at(-1)!.id
+    expect(said).toEqual(Array(7).fill(line))
+    // A wrong code, then the new link under what was said about it: a new line, never pointed back up.
+    machineCall.mockResolvedValueOnce({ ok: false, why: "That code wasn't accepted." })
+    machineCall.mockResolvedValueOnce({ installed: true, logged: false, url: `${url}2` })
+    expect(s.takeRemoteCode('abcDEF1234567890ghij#KLMN')).toBe(true)
+    await vi.waitFor(() => expect(texts().at(-1)).toContain(`${url}2`))
+    // Signed in there since: each tap says so once, then points at it.
+    machineCall.mockResolvedValue({ installed: true, logged: true })
+    await s.act('claude.desk')
+    await s.act('claude.desk')
+    expect(texts().filter((t) => t === 'Claude is signed in on desk ✓')).toHaveLength(1)
+    expect(texts().at(-1)).toBe('Claude is signed in on desk ✓')
+  })
+
+  it('copies of one line posted back to back are gone once the thread is read again; the first stays', async () => {
+    const { dropRepeats } = await import('./setup.ts')
+    const at = 1_797_135_699_888
+    const link = 'Open [Claude’s sign-in page](https://claude.ai/oauth/authorize?z-x) for contabo, accept, then paste the code it shows here: I’ll hand it to contabo.'
+    const log = [
+      { id: 'a', role: 'assistant', text: 'contabo is plugged in', at: at - 60_000 },
+      ...[0, 2813, 4652, 5332, 5626, 6022, 6753].map((d, i) => ({ id: `c${i}`, role: 'assistant', text: link, at: at + d })),
+      { id: 'u', role: 'user', text: 'code', at: at + 140_000 },
+      { id: 'ok', role: 'assistant', text: 'Claude is signed in on contabo ✓', at: at + 146_000 },
+      // The same words much later, or after something else: kept.
+      { id: 'ok2', role: 'assistant', text: 'Claude is signed in on contabo ✓', at: at + 3_600_000 },
+      { id: 'u2', role: 'user', text: 'code', at: at + 3_700_000 },
+      { id: 'u3', role: 'user', text: 'code', at: at + 3_700_100 },
+    ]
+    expect(dropRepeats(log).map((m) => m.id)).toEqual(['a', 'c0', 'u', 'ok', 'ok2', 'u2', 'u3'])
+    // Read from disk: the copies are gone from the thread.
+    fs.mkdirSync(DATA_DIR, { recursive: true })
+    fs.writeFileSync(path.join(DATA_DIR, 'setup.json'), JSON.stringify({ log, marks: {}, bossSeenAt: 0, welcomed: true }))
+    const { it: s } = make()
+    expect(s.messages().filter((m) => m.text === link).map((m) => m.id)).toEqual(['c0'])
+  })
+
   it('Claude Code not on that computer: installed there first; signed in there some other way, said once; away, said', async () => {
     auth.ready = true
     const machines: Box[] = [{ id: 'desk', name: 'desk', online: true, claude: { installed: false, logged: false } }]

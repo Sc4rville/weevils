@@ -299,6 +299,12 @@ export function settleLinks(log: Message[], down: (name: string) => string): Mes
 }
 
 /** The log without its sign-in prompts for a provider that is signed in now (pure, tested). */
+/** Copies of one line of weevils' posted back to back within minutes (a link tapped again and again before sayOnTap,
+ *  2026-12-13): the first stays, the copies go when the thread is read from disk. */
+export function dropRepeats<T extends { role: string; text: string; at: number }>(log: T[], within = 5 * 60_000): T[] {
+  return log.filter((m, i) => !(i > 0 && m.role === 'assistant' && log[i - 1].role === 'assistant' && log[i - 1].text === m.text && m.at - log[i - 1].at < within))
+}
+
 export function staleSignIns<T extends { role: string; text: string }>(log: T[], logged: { claude: boolean; codex: boolean }): T[] {
   return log.filter((m) => !(m.role === 'assistant' && ((logged.claude && m.text.includes('[[setup:claude]]')) || (logged.codex && m.text.includes('[[setup:codex]]')))))
 }
@@ -798,7 +804,7 @@ export class Setup {
     this.p = (() => {
       try {
         const raw = JSON.parse(fs.readFileSync(FILE, 'utf8')) as Partial<Persisted>
-        return { log: settleLinks((raw.log ?? []).filter((m) => !m.id.startsWith('demo-')), (name) => tr(M).linkDown(name)), marks: raw.marks ?? {}, bossSeenAt: raw.bossSeenAt ?? 0, device: raw.device, welcomed: raw.welcomed, claudeLogged: raw.claudeLogged, codexWaiting: raw.codexWaiting, codexProven: raw.codexProven, githubLogged: raw.githubLogged, pending: raw.pending, memorySeen: raw.memorySeen, firstRun: raw.firstRun, joining: raw.joining, hidden: raw.hidden, guestTurns: raw.guestTurns, onboard: raw.onboard, remoteLogins: raw.remoteLogins }
+        return { log: settleLinks(dropRepeats((raw.log ?? []).filter((m) => !m.id.startsWith('demo-'))), (name) => tr(M).linkDown(name)), marks: raw.marks ?? {}, bossSeenAt: raw.bossSeenAt ?? 0, device: raw.device, welcomed: raw.welcomed, claudeLogged: raw.claudeLogged, codexWaiting: raw.codexWaiting, codexProven: raw.codexProven, githubLogged: raw.githubLogged, pending: raw.pending, memorySeen: raw.memorySeen, firstRun: raw.firstRun, joining: raw.joining, hidden: raw.hidden, guestTurns: raw.guestTurns, onboard: raw.onboard, remoteLogins: raw.remoteLogins }
       } catch {
         return { log: [], marks: {}, bossSeenAt: 0 }
       }
@@ -864,6 +870,15 @@ export class Setup {
     return (this.lastSaid = id)
   }
   say = (text: string, once = false) => this.add('assistant', text, once)
+  /** What a tapped link makes weevils say (/#do=…, act): tapped again while that line is still weevils' latest one, the
+   *  very line is pointed at again (lastSaid: the app brings it into view and lights it up), never a copy under it
+   *  (2026-12-13: seven taps on « sign it in from here », seven identical sign-in links under a reply, none seen). */
+  private sayOnTap(text: string) {
+    const tail = this.p.log.findLast((m) => m.role === 'assistant')
+    if (tail?.text !== text || Date.now() - tail.at >= REPEAT_MS) return this.say(text)
+    this.deps.bump()
+    return (this.lastSaid = tail.id)
+  }
   /** A line of weevils' rewritten where it is (a blocking question answered since, server/blocking-asks.ts). */
   edit(id: string, text: string) {
     const m = this.p.log.find((x) => x.id === id)
@@ -1335,27 +1350,27 @@ export class Setup {
     const m = this.deps.feed().machines.find((x) => x.id === id)
     if (!m || !MACHINE_ID.test(id)) return false
     const name = m.name || m.id
-    if (m.online === false || !this.deps.machineCall) return this.say(t.remoteClaudeAway(name)), true
+    if (m.online === false || !this.deps.machineCall) return this.sayOnTap(t.remoteClaudeAway(name)), true
     const install = m.claude?.installed === false
-    if (install) this.say(t.remoteClaudeInstalling(name))
+    if (install) this.sayOnTap(t.remoteClaudeInstalling(name))
     let a: LoginAnswer
     try {
       a = await this.deps.machineCall<LoginAnswer>(id, '/api/machine/claude/login', { install: true }, install ? 6 * 60_000 : 2 * 60_000)
     } catch (e) {
-      return this.say(t.remoteClaudeNoLink(name, short(e))), true
+      return this.sayOnTap(t.remoteClaudeNoLink(name, short(e))), true
     }
-    if (!a.installed) return this.say(t.remoteClaudeNoInstall(name, a.why || t.noAnswer, installCommand('claude', await this.detect()))), true
+    if (!a.installed) return this.sayOnTap(t.remoteClaudeNoInstall(name, a.why || t.noAnswer, installCommand('claude', await this.detect()))), true
     // « Signed in » there: a first real turn answered there (server/machine-claude.ts answer).
     if (a.logged) {
       this.dropRemoteLogin(id)
-      return this.say(t.remoteClaudeOk(name)), true
+      return this.sayOnTap(t.remoteClaudeOk(name)), true
     }
-    if (!a.url && a.why === NO_ANSWER) return this.say(t.remoteClaudeSilent(name, id)), true
-    if (!a.url) return this.say(t.remoteClaudeNoLink(name, a.why || t.noAnswer)), true
+    if (!a.url && a.why === NO_ANSWER) return this.sayOnTap(t.remoteClaudeSilent(name, id)), true
+    if (!a.url) return this.sayOnTap(t.remoteClaudeNoLink(name, a.why || t.noAnswer)), true
     this.p.remoteLogins = { ...freshLogins(this.p.remoteLogins), [id]: Date.now() }
     this.save()
     console.log(`[setup] Claude sign-in started on ${id}`)
-    this.say(t.remoteClaudeLink(name, a.url))
+    this.sayOnTap(t.remoteClaudeLink(name, a.url))
     this.openUrl = a.url
     return true
   }

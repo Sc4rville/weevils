@@ -34,4 +34,13 @@
   border: 0;
   background: transparent;
 }
-.living.busy { opacity: 0.55; }
+/* A do-link being done (living-link.tsx AppLink): it breathes from the tap until weevils has answered; refused or
+   unanswered, it blinks twice, quickly (never underlined: test/no-underline.test.ts). */
+.living.busy { cursor: progress; animation: lk-drift 7s ease-in-out infinite alternate, lk-busy 0.6s ease-in-out infinite alternate; }
+@keyframes lk-busy { from { opacity: 0.9; } to { opacity: 0.3; } }
+.living.failed { animation: lk-drift 7s ease-in-out infinite alternate, lk-no 0.35s ease-in-out 2; }
+@keyframes lk-no { 50% { opacity: 0.15; } }
+@media (prefers-reduced-motion: reduce) {
+  .living.busy { animation: none; opacity: 0.5; }
+  .living.failed { animation: none; opacity: 0.6; }
+}

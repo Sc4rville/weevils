@@ -179,7 +179,8 @@ export const api = {
   setupKeyAsk: (name: string) => call<KeyAsk>('POST', '/api/setup/key/ask', { name }),
   setupDone: (brick: Brick) => call<{ ok: true }>('POST', '/api/setup/done', { brick }),
   /** A link in weevboss's words (/#do=…): GitHub's sign-in, the server setup, « later », the recovery code. */
-  setupDo: (action: string, device: Device) => call<{ ok: true }>('POST', '/api/setup/do', { action, device }),
+  /** said: the line it made weevils write, or the one already there it points at (a link tapped again). */
+  setupDo: (action: string, device: Device) => call<{ ok: true; said?: string }>('POST', '/api/setup/do', { action, device }),
   /** The onboarding's sync line: how many of this machine's conversations are on the person's GitHub. */
   setupSync: () => call<{ state: 'off' | 'running' | 'done'; synced: number; total: number; kept?: boolean }>('GET', '/api/setup/sync'),
   /** « Pick conversations »: this machine's conversations (title, folder, date), what is kept; the ones ticked kept. */

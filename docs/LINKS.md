@@ -23,6 +23,11 @@ What you can tap wears the colours of what the tap does, in four categories, the
 In the code: `className="living lk-<category>"` (src/ui/living-link.css); a living element given no category is a
 `do`. The shades are computed per theme and band to read at WCAG AA (shared/link-colors.ts).
 
+A `do` link in weevboss's words (`/#do=…`) answers in weevboss's thread, so its tap is never silent (2026-12-13): the
+link breathes from the tap until weevils has answered, then the line it made weevils write is brought into view and
+lit up (src/ui/follow.ts showWhatItSays; from a machine's card, the thread opens first). Tapped again, weevils points
+at that same line instead of writing a copy (server/setup.ts sayOnTap). Refused or unanswered, the link blinks twice.
+
 ## Publish
 
 ```sh

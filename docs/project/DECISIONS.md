@@ -2,6 +2,11 @@
 
 <!-- Append-only, newest first. Never rewrite the substance of a past decision: supersede it with a new one and mark the old one "superseded by D-n". The heading alone must state the decision. -->
 
+## D-27 · 2026-12-13 · A request is done only when its commit is on next (or the default branch) and, for weevils' own code, in what the install serves; weevils landed <commit> checks it, weevils ask done refuses otherwise
+- **Why:** 13 Dec: work reported live on next sat on the next-ui side branch for six days, and work on next waited days for the install to rebuild; the owner never saw it
+- **From:** r1166 · claude (session bed82123)
+- **Status:** active
+
 ## D-26 · 2026-12-13 · A chat app's agent acts through the connector under its own name: it prompts weevboss and starts or writes into sessions, signed by weevils [from:<app>-<name>], with an agent key's limits; results rep
 - **Why:** 13 Dec: a ChatGPT mandate stopped in the weevbook as a held turn while the chat app said an agent was working; the owner asked for agents that really act, named and honestly reported
 - **From:** claude (session a4a344bb)

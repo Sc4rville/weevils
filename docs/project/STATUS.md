@@ -2,10 +2,9 @@
 
 <!-- Rewritten (never appended) when where the project stands changes, by the agent that landed the work. 50 lines at most. The italic line says when, by whom and at which commit. -->
 
-_Updated 2026-12-08 by claude (session 6ba59c11) · commit dc89a876_
+_Updated 2026-12-13 by claude (session bed82123) · commit 77a2933e_
 
-**Health:** on track, with a backlog: about thirty onboarding requests wait for a check on a fresh install before
-they can be closed.
+**Health:** on track; every open request was checked against what is served on 13 Dec (r1166), the rest is listed.
 
 ## Now
 
@@ -22,9 +21,8 @@ they can be closed.
   author ships a version (`npm run ship`), taken quietly by every other install, rolled back if it does not start,
   their own changes brought back by their own agent. Base 1.0; shipping 1.1 waits on the author (T-2). The author's
   install shows two top columns (weevils, then their own); every other install one, their own.
-- This documentation protocol (docs/project-docs.md): `weevils docs` reads and writes it, session hooks bring it in,
-  and talks or weevboss record a decision with `projectDocs(w).decide` (server/project-docs-http.ts) or
-  `weevils docs decide --project <p>`, which lands in that project's DECISIONS.md. weevils and a client project pilot it.
+- This documentation protocol (docs/project-docs.md): `weevils docs` reads and writes it (`--project <p>` from
+  anywhere, `projectDocs(w)` in server/project-docs-http.ts), session hooks bring it in; two pilot projects.
 
 ## In progress
 
@@ -41,6 +39,7 @@ they can be closed.
 
 ## Watch out
 
+- « Done » means on `next` and served: check with `weevils landed <commit>` (D-27). `next-ui` is a dead branch: never commit there.
 - Macs installed since 5 Dec can't self-update (bash 3.2): fixed on next, ships with the next release (T-9).
 - Public repo, `next` reaches the author's installs, `main` every install: no personal value (names, domains,
   machines, keys) in code, tests, docs or commits; `npm run check` and the pre-push guard refuse them, never `--no-verify`.
@@ -48,5 +47,4 @@ they can be closed.
   every session gets (server/agent-launch.ts) take most of it: add nothing there; use hooks or the repo's own files.
 - Never `tmux -L weevils kill-server`, never a test copy by hand next to a real install: `scripts/test-copy.sh`
   (Docker). Live behaviour is checked on a copy, never on the instance someone uses.
-- Run time-sensitive tests with `TZ=UTC` (the install gate runs in UTC). Under the full suite's load, weevbook
-  threads/sync/vault tests can fail on timing: rerun them alone before calling it a regression.
+- Tests with `TZ=UTC`; under full load weevbook threads/sync/vault tests can fail on timing: rerun them alone.

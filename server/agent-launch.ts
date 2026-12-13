@@ -71,6 +71,12 @@ export const projectClaude = (l?: Lang, ask: boolean = askPermissions(), docs = 
  *  is TOML; a JSON string is a valid TOML basic string. */
 export const projectCodexFlags = (l?: Lang, ask: boolean = askPermissions()): string[] => [...codexFlags(ask), '-c', `developer_instructions=${JSON.stringify(projectInstructions(l))}`]
 
+/** A Codex session on Codex's shared app-server (WEEVILS_CODEX_SOCKET). The TUI connected with --remote does not send
+ *  its own folder: without -C its thread starts in the server's folder, so the session works elsewhere and its
+ *  transcript never matches its pane (13/12: a session launched in ~/projects/moves ran in ~/projects/weevils). */
+export const remoteCodexCommand = (socket: string, cwd: string, flags: string[], text?: string): string[] =>
+  ['codex', '--remote', `unix://${socket}`, '-C', cwd, ...flags, ...(text ? [text] : [])]
+
 /** Codex in an unattended run (an automation, server/optimizers.ts): working on its own, it never waits for an approval
  *  nobody would give, and it keeps Codex's own sandbox (writes in its folder only), part of the run's jail with bwrap,
  *  the deny list and the barriers: never the bypass flag, whatever the global choice. Asking: as a project session. */

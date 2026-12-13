@@ -8,7 +8,7 @@ import { proposalLine, type Proposals } from './proposals.ts'
 import { InstallationIdentity } from './recursive-identity.ts'
 import { isScratchDir } from './scratch.ts'
 import AgentMessages from './i18n/agent-messages.ts'
-import { askPermissions, bossClaude, bossCodexFlags, codexMacGuard, launchAsks, projectClaude, projectCodexFlags, runsAsRoot, unattendedCodexFlags, withMacGuard } from './agent-launch.ts'
+import { askPermissions, bossClaude, bossCodexFlags, codexMacGuard, launchAsks, projectClaude, projectCodexFlags, remoteCodexCommand, runsAsRoot, unattendedCodexFlags, withMacGuard } from './agent-launch.ts'
 import { agentsChoice, effectiveAsk, SessionModes } from './agent-modes.ts'
 import { claudeSkip } from './ask-follow.ts'
 import { trustInClaudeJson } from './claude-json.ts'
@@ -1139,15 +1139,25 @@ export class Weevils {
     if (changed) this.bump()
   }
 
-  /** Codex ne permet pas de choisir l'identifiant : on relie la pane au transcript qui apparaît dans le même dossier. */
+  /**
+   * Codex ne permet pas de choisir l'identifiant : on relie la pane au transcript qui apparaît après elle dans le même
+   * dossier. Failing that, to the one that opened within 10 minutes with the pane's own brief, in a folder no other
+   * waiting Codex pane has: a pane on Codex's shared app-server launched without `-C` got a thread in the server's
+   * folder, never matched, and weevils showed it twice (13/12, « moves »: an empty row, the conversation beside it).
+   */
   private linkCodexPanes() {
-    for (const p of this.panes) {
-      if (p.sessionId || p.tool !== 'codex') continue
+    const waiting = this.panes.filter((p) => !p.sessionId && p.tool === 'codex')
+    if (!waiting.length) return
+    const flat = (s: string) => s.replace(/\s+/g, ' ').trim()
+    for (const p of waiting) {
       const taken = new Set(this.panes.map((x) => x.sessionId).filter(Boolean))
-      const t = this.store
+      const after = this.store
         .all()
-        .filter((x) => x.tool === 'codex' && x.cwd === p.cwd && x.openedAt >= p.createdAt - 15_000 && !taken.has(x.id))
-        .sort((a, b) => a.openedAt - b.openedAt)[0]
+        .filter((x) => x.tool === 'codex' && x.openedAt >= p.createdAt - 15_000 && !taken.has(x.id))
+        .sort((a, b) => a.openedAt - b.openedAt)
+      const head = flat(p.title)
+      const sameBrief = (x: Transcript) => head.length >= 20 && x.openedAt <= p.createdAt + 10 * 60_000 && !waiting.some((o) => o !== p && o.cwd === x.cwd) && flat(brief(x) ?? '').startsWith(head)
+      const t = after.find((x) => x.cwd === p.cwd) ?? after.find(sameBrief)
       if (t) {
         p.sessionId = t.id
         if (this.archived.delete(p.name)) { this.archived.add(t.id); this.persist() }
@@ -2782,7 +2792,7 @@ export class Weevils {
     if (structuredOn() && socket && fs.statSync(socket, { throwIfNoEntry: false })?.isSocket()) {
       // Through Codex's shared app-server, explicitly: the bridge (server/codex-bridge.ts) then sends, queues and reads
       // its state as messages. If the TUI cannot reach the server it exits at once: then the ordinary tmux launch.
-      const name = await this.spawn('codex', cwd, title, ['codex', '--remote', `unix://${socket}`, ...projectCodexFlags(), ...(text ? [text] : [])]).catch(() => undefined)
+      const name = await this.spawn('codex', cwd, title, remoteCodexCommand(socket, cwd, projectCodexFlags(), text)).catch(() => undefined)
       await sleep(6000)
       if (name && (await listWv().catch(() => [])).some((p) => p.name === name)) return { id: name, ...on }
       console.error(`[structured] codex ${name ?? ''} could not use the shared app-server, falling back to the tmux path`)

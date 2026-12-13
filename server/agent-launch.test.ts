@@ -125,6 +125,15 @@ describe('permission prompts', () => {
     expect(unattendedCodexFlags('en', false).join(' ')).not.toMatch(/dangerously/)
     expect(unattendedCodexFlags('en', true)).toEqual(projectCodexFlags('en', true))
   })
+  it('a Codex session on the shared app-server starts its thread in its own folder, not the server\'s', async () => {
+    // 13/12: launched in ~/projects/moves, the thread took the server's folder (~/projects/weevils) and weevils showed
+    // an empty row beside the conversation. The TUI connected with --remote only sends a folder given with -C.
+    const { remoteCodexCommand } = await import('./agent-launch.ts')
+    const cmd = remoteCodexCommand('/tmp/codex.sock', '/home/u/projects/moves', projectCodexFlags('en'), 'build it')
+    expect(cmd.slice(0, 5)).toEqual(['codex', '--remote', 'unix:///tmp/codex.sock', '-C', '/home/u/projects/moves'])
+    expect(cmd.at(-1)).toBe('build it')
+    expect(remoteCodexCommand('/tmp/codex.sock', '/p', [], '')).toEqual(['codex', '--remote', 'unix:///tmp/codex.sock', '-C', '/p'])
+  })
   it('a launched command says how it was launched', async () => {
     const { launchAsks } = await import('./agent-launch.ts')
     expect(launchAsks([...projectClaude('en', true), '--resume', 'x', 'hi'])).toBe(true)

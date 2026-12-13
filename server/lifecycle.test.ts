@@ -326,6 +326,44 @@ describe('registre tmux', () => {
     expect(w.detail('wv-demo-aaaaaa')?.session.id).toBe('c1')
   })
 
+  it('L12b one Codex conversation is one row: a thread that took another folder joins its pane by its brief', () => {
+    // 13/12 (« moves »): a pane on Codex's shared app-server, launched in a new folder, got its thread in the server's
+    // folder. Matched on the folder only, it stayed a row of its own (« working », no messages) beside the conversation.
+    const moves = path.join(HOME, 'projects', 'moves')
+    const said = '[from:weevboss] Model: use gpt-6.3-astra (Yann wants to test the new Astra 6.3). Then build the app.'
+    w.panes = [pane({ name: 'wv-moves-03ef49', tool: 'codex', sessionId: undefined, cwd: moves, title: 'Model: use gpt-6.3-astra (Yann wants to test the new Astra 6', createdAt: NOW - 12 * MIN })]
+    // Another conversation of the same minute, in that other folder too, about something else: never taken.
+    add(transcript({ id: 'other', tool: 'codex', openedAt: NOW - 12 * MIN + 1000, firstPrompt: 'Fix the login page', messages: [{ id: 'o', role: 'user', text: 'Fix the login page', at: NOW - 12 * MIN }] }))
+    add(transcript({ id: 'cx-moves', tool: 'codex', openedAt: NOW - 12 * MIN + 3000, firstPrompt: said, messages: [
+      { id: 'u', role: 'user', text: said, at: NOW - 12 * MIN },
+      { id: 'a', role: 'assistant', text: 'The private repo is created.', at: NOW - MIN },
+    ] }))
+    ;(w as any).linkCodexPanes()
+    expect(w.panes[0].sessionId).toBe('cx-moves')
+    expect(mux.setOpt.mock.calls).toEqual([['wv-moves-03ef49', '@wv_session_id', 'cx-moves']])
+    const rows = w.sessions(Date.now())
+    expect(rows.find((s) => s.id === 'wv-moves-03ef49')).toBeUndefined()
+    expect(rows.filter((s) => s.id === 'cx-moves')).toHaveLength(1)
+    expect(w.detail('wv-moves-03ef49')?.session.id).toBe('cx-moves')
+    expect(w.detail('cx-moves')?.messages.map((m) => m.text)).toContain('The private repo is created.')
+  })
+
+  it('L12c the brief never steals: not a thread in another waiting pane\'s folder, not one opened long after', () => {
+    const title = 'Model: use gpt-6.3-astra (Yann wants to test the new Astra 6'
+    const said = `${title}.3). Then build the app.`
+    const elsewhere = path.join(HOME, 'projects', 'moves')
+    w.panes = [
+      pane({ name: 'wv-moves-aaaaaa', tool: 'codex', sessionId: undefined, cwd: elsewhere, title, createdAt: NOW - 30 * MIN }),
+      pane({ name: 'wv-demo-bbbbbb', tool: 'codex', sessionId: undefined, title, createdAt: NOW - 30 * MIN }),
+    ]
+    // Same brief, in the demo pane's folder: it is the demo pane's conversation.
+    add(transcript({ id: 'demo-thread', tool: 'codex', openedAt: NOW - 30 * MIN + 2000, firstPrompt: said }))
+    // Same brief, another folder, but 20 minutes after the pane: not its first message.
+    add(transcript({ id: 'late', tool: 'codex', cwd: HOME, openedAt: NOW - 10 * MIN, firstPrompt: said }))
+    ;(w as any).linkCodexPanes()
+    expect(w.panes.map((p) => p.sessionId)).toEqual([undefined, 'demo-thread'])
+  })
+
   it('L13 relecture : id gardé si tmux ne l’a pas encore, dialogue lu à l’écran, pane disparue retirée', async () => {
     w.panes = [pane(), pane({ name: 'wv-gone-000000', sessionId: 'gone' })]
     mux.listWv.mockResolvedValue([pane({ sessionId: undefined })])

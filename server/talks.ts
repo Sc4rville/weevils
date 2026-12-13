@@ -166,6 +166,8 @@ export class Talks {
     let any = false
     for (const t of this.s.talks) {
       if (t.state !== 'open') continue
+      // An automation's failures are never a talk anymore (weevils retries them itself): one raised before, gone.
+      if (t.key.startsWith('pattern:auto:')) { t.state = 'faded'; any = true; continue }
       if ((!t.opened && now > t.fadesAt) || (t.opened && now - t.lastAt > TALK_FADE_MS)) { t.state = 'faded'; any = true }
     }
     const keep = this.s.history.filter((h) => forever(h.key) || now - h.at <= HISTORY_MS)

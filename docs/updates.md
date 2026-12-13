@@ -87,8 +87,9 @@ promotion.
   exactly like an update, health check included; if weevils does not start with it, it goes back to the version
   without it and parks the branch. Settings → Version then says « Your own changes are set aside on <branch>. » with
   « Reapply my changes », which starts the same agent by hand. `WEEVILS_REAPPLY=0` turns the automatic try off; it
-  never runs while updates are off. A working copy (other worktrees, another branch) is never moved, and Settings says
-  why its updates wait: never silently.
+  never runs while updates are off. A working copy (another branch) is never moved, and Settings says why its updates
+  wait: never silently. Other worktrees (an agent's or an automation's copy) never hold an update back: it moves this
+  checkout only, never them.
 - **Changes git cannot even commit** (a lock left by a git that died, a conflict half-way) are the one case where the
   person's own changes hold updates back: the update stops (`own-changes`) and touches nothing. A day later, one post in
   « for you » says updates are paused because of their changes, with two taps (the owner's choice, 2026-12-07), the

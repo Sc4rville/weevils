@@ -18,7 +18,7 @@ export default defineMessages({
     stoppedOnWake: 'arrêtée à ton réveil',
     /** The supervisor's decisions on a run line (optimizers.ts supervise). */
     relaunched: (n: number, why: string) => `relancée (${n === 1 ? '1re' : `${n}e`} fois) après : ${why}`,
-    gaveUp: (why: string) => `toujours en échec après les relances : ${why}`,
+    gaveUp: (why: string) => `encore en échec après les relances, réessaiera plus tard tout seul : ${why}`,
     asked: (q: string) => `question envoyée dans « pour toi » : ${q}`,
   },
   en: {
@@ -35,7 +35,7 @@ export default defineMessages({
     recapTitle: 'While you slept',
     stoppedOnWake: 'stopped when you woke up',
     relaunched: (n: number, why: string) => `relaunched (${n === 1 ? '1st' : n === 2 ? '2nd' : n === 3 ? '3rd' : `${n}th`} time) after: ${why}`,
-    gaveUp: (why: string) => `still failing after its relaunches: ${why}`,
+    gaveUp: (why: string) => `still failing after its relaunches, tries again later on its own: ${why}`,
     asked: (q: string) => `question sent to For you: ${q}`,
   },
 })

@@ -38,8 +38,12 @@ if [ "$new" != "$old" ] && [ "${WEEVILS_GET_REQUIRE_CI:-1}" != 0 ]; then
     # It lowers their priority itself (niceness 10, as before): no second nice inside, which made it 19 and the
     # tests slow enough to time out behind the agents.
     heavy=$HOME/.local/bin/weevils-heavy; q="nice -n 10"; [ -x "$heavy" ] && q="$heavy --here --"
+    # A time limit on the checks (WEEVILS_GET_CI_LIMIT seconds, 3 h by default, its wait in the heavy queue included):
+    # a test run that never exits (2026-12-08: vitest done, a handle left open) held every next commit back for four
+    # days. Past it: red for that commit, killed with all it started, and the next commit gets its own try.
+    lim=${WEEVILS_GET_CI_LIMIT:-10800}; t=''; command -v timeout >/dev/null && t="timeout -k 60 $lim"
     # shellcheck disable=SC2086
-    if (cd "$wt" && $q sh -c 'npm ci --no-audit --no-fund && npm run lint && npx vitest run --retry 2 && npm run build') >"$verdicts/$new.log" 2>&1; then v=green; else v=red; fi
+    if (cd "$wt" && $t $q sh -c 'npm ci --no-audit --no-fund && npm run lint && npx vitest run --retry 2 && npm run build') >"$verdicts/$new.log" 2>&1; then v=green; else v=red; fi
     git -C "$live" worktree remove --force "$wt" || rm -rf "$wt"
     echo "$v" >"$verdicts/$new"
     ls -1t "$verdicts" | tail -n +41 | sed "s|^|$verdicts/|" | xargs -r rm -f

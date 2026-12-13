@@ -372,12 +372,23 @@ describe.skipIf(!haveTools)('weevils-update: the person\'s own changes are kept,
     expect(stateOf(i)).toMatchObject({ last_outcome: 'set-aside', current_sha: commits.c2 })
     d.stop()
   })
-  it('a copy being worked on (another worktree) is left alone, and says why', () => {
+  it('other worktrees (an agent\'s, an automation\'s copy) never hold an update back, and stay as they were', () => {
     const i = install('c1', 'c2')
-    git(i.dir, 'worktree', 'add', '-q', path.join(i.home, 'wt'), '-b', 'work')
+    const wt = path.join(i.home, 'wt')
+    git(i.dir, 'worktree', 'add', '-q', wt, '-b', 'work')
+    fs.writeFileSync(path.join(wt, 'mine'), 'in progress')
+    expect(update(i)).toMatch(/updated to/)
+    expect(head(i)).toBe(commits.c2)
+    expect(stateOf(i).blocked).toBe('')
+    expect(git(wt, 'rev-parse', 'HEAD')).toBe(commits.c1)
+    expect(fs.readFileSync(path.join(wt, 'mine'), 'utf8')).toBe('in progress')
+  })
+  it('a checkout on another branch is still left alone, and says why', () => {
+    const i = install('c1', 'c2')
+    git(i.dir, 'checkout', '-q', '-b', 'my-work')
     update(i)
-    expect(head(i)).toBe(commits.c1)
-    expect(stateOf(i).blocked).toBe('worktree')
+    expect(git(i.dir, 'rev-parse', 'HEAD')).toBe(commits.c1)
+    expect(stateOf(i).blocked).toBe('branch')
   })
 })
 

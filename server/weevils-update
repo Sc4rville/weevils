@@ -16,7 +16,9 @@
 # - The person's own changes are kept: commits on top of weevils are carried onto the new version; uncommitted ones
 #   are committed first, then given back as they were. One that no longer fits, or that keeps the new version from
 #   starting, is set aside on a branch weevils-kept/<date> and the new version goes in without it. A copy being worked
-#   on (other worktrees, another branch) is never moved, and the app says why it waits.
+#   on (another branch) is never moved, and the app says why it waits. Other worktrees never hold it back: the update
+#   moves this checkout only, never them (2026-12-13: an author's install, where agents and automations always work in
+#   worktrees, stayed six days on an old version and its automations failed on a bug already fixed).
 # - Then the installer, as on a re-run (`./install.sh --agent --no-update`), and a health check: weevilsd answers with
 #   the new version within two minutes and is still the same process 30 seconds later. If not, back to the version
 #   before by itself, and that version is not tried again.
@@ -197,7 +199,6 @@ gw() { g ${gc[@]+"${gc[@]}"} "$@"; }
 vname() { case ${1:-} in v*) printf '%s' "${1#v}" | sed 's/\.0$//' ;; *) printf '%s' "${2:0:7}" ;; esac; }
 
 # ---------------------------------------------------------------- a copy being worked on: never moved, never silently
-if [ "$(g worktree list | wc -l)" -gt 1 ]; then S_blocked=worktree; save; say "$dir has other worktrees (a working copy): left alone"; exit 0; fi
 case $(g rev-parse --abbrev-ref HEAD) in
   "$track") ;;
   main | next)

@@ -5,7 +5,6 @@
 import crypto from 'node:crypto'
 import { ACTIVE_MS, KIND_ROLE, TALK_ROLES, TALKS_OPEN_MAX, TALK_GAP_MS, type TalkCard, type TalkKind, type TalkOption, type TalkPicture, type TalkRole } from '../shared/talks.ts'
 import { similar, terms } from './boss-ledger.ts'
-import { redact } from './memory.ts'
 import { tr } from './i18n.ts'
 import M from './i18n/talks.ts'
 
@@ -167,14 +166,8 @@ export function patterns(f: Facts): Candidate[] {
       opening: t.patternAsksOpen(g.length, sample), facts: g.map((a) => `Request ${a.id}: ${a.text}`), // i18n-ignore : model facts
     })
   }
-  for (const a of f.autos.filter((x) => x.fails7 >= 3)) {
-    out.push({
-      key: `pattern:auto:${a.id}:${isoWeek(f.now)}`, kind: 'pattern', role: 'ops', headline: t.patternAutoHead(clip(a.title, 60), a.fails7), dek: t.patternAutoDek,
-      picture: { type: 'pile', count: a.fails7, label: t.patternAutoPile }, options: [opt('fix', t.optFixIt), opt('rest', t.optLetRest)],
-      opening: t.patternAutoOpen(clip(a.title, 60), a.fails7, a.lastNote ? clip(redact(a.lastNote), 120) : ''),
-      facts: [`Automation: ${a.title}`, `Runs that failed in 7 days: ${a.fails7}`, ...(a.lastNote ? [`Last note: ${redact(a.lastNote)}`] : [])], // i18n-ignore : model facts
-    })
-  }
+  // Never an automation's failures: weevils retries them on its own (server/optimizers.ts REST_MS), and a failure it
+  // can get past is not the person's to solve.
   // Outside messages on one subject (the same words, any sender).
   const mails = f.mails.filter((m) => f.now - m.at <= WEEK && m.subject.trim())
   const seen = new Set<number>()

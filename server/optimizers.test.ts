@@ -12,7 +12,7 @@ import { execFile as execFileCb, execFileSync, spawnSync } from 'node:child_proc
 import { Writable } from 'node:stream'
 import { nightRecap } from './sleep.ts'
 import { PORT } from './config.ts'
-import { BACKOFF_MS, DENY, isBlocked, MAX_RELAUNCHES, STALL_MS, SUPERVISE_MS, mainRef, pushBranch, leftWork, refreshWorktree, FIRST_ROUND_MS, IDLE_MS, KEEP_MS, MAX_FAILED_RUNS, MAX_RUN_MS, MAX_RUNS, MAX_TALK, MAX_TRIES, MAX_WAITING, MAC_DENY, MEM_REFRESH_MS, REFILL_GAP_MS, optimizerRoutes, MIN_FREE_BYTES, RETRY_MS, ROUND_EVERY_MS, ROUND_MEMORY_MS, SAFETY_ARGS, TALK_BACKOFF_MS, TALK_CHARS, VANISH_MS, Optimizers, agreedDigest, denyList, freeReason, guardEnv, isRepeat, jailArgs, isStall, memGauge, parsePatch, parseProposals, parseSuggestions, runLimit, slug, stallKind, tidy, tryJail, type Sys } from './optimizers.ts'
+import { BACKOFF_MS, DENY, isBlocked, MAX_RELAUNCHES, STALL_MS, SUPERVISE_MS, mainRef, pushBranch, leftWork, refreshWorktree, FIRST_ROUND_MS, IDLE_MS, KEEP_MS, MAX_RESTS, MAX_RUN_MS, REST_MS, HEAL_WITHIN_MS, MAX_RUNS, MAX_TALK, MAX_TRIES, MAX_WAITING, MAC_DENY, MEM_REFRESH_MS, REFILL_GAP_MS, optimizerRoutes, MIN_FREE_BYTES, RETRY_MS, ROUND_EVERY_MS, ROUND_MEMORY_MS, SAFETY_ARGS, TALK_BACKOFF_MS, TALK_CHARS, VANISH_MS, Optimizers, agreedDigest, denyList, freeReason, guardEnv, isRepeat, jailArgs, isStall, memGauge, parsePatch, parseProposals, parseSuggestions, runLimit, slug, stallKind, tidy, tryJail, type Sys } from './optimizers.ts'
 import { availableMem } from './platform.ts'
 
 /** The jail of a wrap (jailWrap): bwrap's options as written in its file, the final « -- » included. */
@@ -667,7 +667,6 @@ describe('auto — the runner', () => {
     held = o.list().find((x) => x.id === first.id)!
     expect(held).toMatchObject({ state: 'running', sessionId: 'sess-3' })
     expect(held.retryAt).toBeUndefined()
-    // After MAX_TRIES stops in a row: failed, with the reason.
     for (let i = 1; i < MAX_TRIES; i++) {
       snap.sessions = [session({ id: o.get(first.id)!.sessionId!, status: 'idle', messageCount: 2, lastMessage: 'API Error: 529 Overloaded' })]
       now += VANISH_MS + MIN
@@ -679,7 +678,9 @@ describe('auto — the runner', () => {
         await flush()
       }
     }
-    expect(o.get(first.id)).toMatchObject({ state: 'failed', lastEvent: 'Claude API error' })
+    // After MAX_TRIES stops in a row: not failed for good, it rested REST_MS (a limit passes on its own) and came back.
+    expect(o.get(first.id)).toMatchObject({ state: 'running', rests: 1 })
+    expect(o.get(first.id)!.supervision).toBeUndefined()
   })
 
   it('tells a stall from a summary', () => {
@@ -1187,25 +1188,29 @@ describe('auto — talking a task over (the negotiation)', () => {
     expect(createIn).toHaveBeenCalledTimes(2)
     expect(sys.worktree).toHaveBeenCalledTimes(1)
     expect(createIn.mock.calls[1][2]).toBe(createIn.mock.calls[0][2])
-    // Fails MAX_FAILED_RUNS times in a row: it stops coming back.
+    // Fails, is relaunched, fails again: never left failed, it takes its next day (nobody is asked what to do).
     let t = day2
-    for (let i = 0; i < MAX_FAILED_RUNS; i++) {
+    for (let i = 0; i <= MAX_RELAUNCHES; i++) {
       snap.sessions = [session({ id: 'sess-1', status: 'idle', lastMessage: 'x', messageCount: 1 })]
       o.tick(t + 20 * MIN)
       v = o.list(t + 20 * MIN)[0]
-      if (i < MAX_FAILED_RUNS - 1) {
+      expect(v.state).toBe('queued')
+      if (i < MAX_RELAUNCHES) {
         // Relaunched by the supervisor SUPERVISE_MS later (its next day stays its next day).
-        expect(v.state).toBe('queued')
         t = (o.get(id) as { retryAt?: number }).retryAt ?? v.startAt!
         o.tick(t)
         await flush()
         expect(o.list(t)[0].state).toBe('running')
       }
     }
-    expect(v.state).toBe('failed')
+    expect(v).toMatchObject({ state: 'queued', startAt: T0 + 2 * 24 * 60 * MIN })
     // Newest first in the app (stored oldest first).
     expect(v.runs!.map((r) => r.ok)).toEqual([false, false, false, true])
     expect(v.runCount).toBe(4)
+    // Its next day, it runs again.
+    o.tick(T0 + 2 * 24 * 60 * MIN)
+    await flush()
+    expect(o.list()[0].state).toBe('running')
   })
 
   it('talking to a running task never touches its session: conditions now, a new scope at its next run', async () => {
@@ -1601,20 +1606,51 @@ describe('auto — runs, their outputs, the automation page', () => {
     expect(o.pause('nope', true)).toBe(false)
   })
 
-  it('a recurring task stopped after failed runs: switched on again, it waits for its next slot; switched off, nothing changes', () => {
-    const o = seed({ state: 'failed', every: DAY, slotAt: T0 - DAY, startedAt: T0 - DAY, endedAt: T0 - DAY + 60 * MIN, tries: 2 })
-    expect(o.pause('a1b2c3', true)).toBe(true)
-    expect(o.list()[0].state).toBe('failed')
-    expect(o.pause('a1b2c3', false)).toBe(true)
+  it('a recurring task an older weevils left failed takes its next slot when weevils starts, never asked about', () => {
+    const o = seed({ state: 'failed', every: DAY, slotAt: T0 - DAY, startedAt: T0 - DAY, endedAt: T0 - DAY + 60 * MIN, tries: 2, lastEvent: 'could not start' })
     const back = o.list()[0]
     expect(back).toMatchObject({ state: 'queued' })
     expect(back.paused).toBeUndefined()
     expect(back.notBefore).toBeGreaterThanOrEqual(T0)
     // Kept across a restart: a new runner reads it queued.
     expect(make().list()[0].state).toBe('queued')
-    // A one-off that failed stays as it ended: there is no next run to switch on.
-    const once = seed({ state: 'failed' })
+    // A one-off that failed on its own work stays as it ended: there is no next run to switch on.
+    const once = seed({ state: 'failed', lastEvent: 'ended without any answer', endedAt: T0 - DAY })
+    expect(once.list()[0].state).toBe('failed')
     expect(once.pause('a1b2c3', false)).toBe(false)
+  })
+
+  it('a one-off task weevils itself could not start goes back to the queue when weevils starts (a new version may fix it)', () => {
+    expect(seed({ state: 'failed', lastEvent: 'could not start', endedAt: T0 - DAY, relaunches: 2, rests: 3 }).get('a1b2c3')).toMatchObject({ state: 'queued', waiting: 'later', retryAt: T0 + SUPERVISE_MS })
+    expect(seed({ state: 'failed', lastEvent: 'could not make its branch', endedAt: T0 - DAY }).list()[0].state).toBe('queued')
+    // Long ago, or deleted: left as it is.
+    expect(seed({ state: 'failed', lastEvent: 'could not start', endedAt: T0 - HEAL_WITHIN_MS - DAY }).get('a1b2c3')!.state).toBe('failed')
+    seed({ state: 'failed', lastEvent: 'could not start', endedAt: T0 - DAY, deletedAt: T0 - DAY })
+    expect(JSON.parse(fs.readFileSync(path.join(dir, 'optimizers.json'), 'utf8')).items[0].state).toBe('failed')
+  })
+
+  it('a nightly automation whose launch keeps failing (« command too long ») is relaunched, then waits for its next night: never failed', async () => {
+    const o = seed({ every: DAY, notBefore: T0 })
+    createIn.mockRejectedValue(new Error('command too long: 17500 bytes for tmux (16384 at most)'))
+    let t = T0 + IDLE_MS
+    o.tick(t)
+    await flush()
+    for (let i = 0; i < MAX_RELAUNCHES; i++) {
+      expect(o.get('a1b2c3')).toMatchObject({ state: 'queued', waiting: 'later', lastEvent: 'could not start' })
+      t += SUPERVISE_MS
+      o.tick(t)
+      await flush()
+    }
+    const v = o.get('a1b2c3') as { state: string; notBefore?: number; supervision?: { action: string }[] }
+    expect(v.supervision!.map((x) => x.action)).toEqual(['relaunch', 'relaunch', 'gave-up'])
+    expect(v.state).toBe('queued')
+    expect(v.notBefore).toBe(T0 + DAY)
+    expect(createIn).toHaveBeenCalledTimes(1 + MAX_RELAUNCHES)
+    // Fixed by then (a new weevils): the next night it starts.
+    createIn.mockResolvedValue({ id: 'sess-1' })
+    o.tick(T0 + DAY + IDLE_MS)
+    await flush()
+    expect(o.get('a1b2c3')!.state).toBe('running')
   })
 
   it('a recurring task paused while it runs ends its run, then waits paused', async () => {
@@ -2515,7 +2551,7 @@ describe('auto — the supervisor: every unattended run runs, at any hour', () =
     expect(o.get('ad5f4c')!.state).toBe('running')
     o.tick(S + 2 * MIN + STALL_MS + MIN)
     expect(o.get('ad5f4c')).toMatchObject({ state: 'queued', relaunches: 1, lastEvent: O.en.stalled(46) })
-    // Two failed relaunches: it gives up, says so, and stays failed.
+    // Two failed relaunches: it gives up for now, says so, and rests before a fresh round (never failed for good).
     let t = S + 2 * MIN + STALL_MS + MIN
     for (let i = 0; i < MAX_RELAUNCHES; i++) {
       t += SUPERVISE_MS
@@ -2528,12 +2564,42 @@ describe('auto — the supervisor: every unattended run runs, at any hour', () =
       t += 20 * MIN
       o.tick(t)
     }
-    const v = o.get('ad5f4c') as { state: string; supervision?: { action: string }[] }
-    expect(v.state).toBe('failed')
+    const v = o.get('ad5f4c') as { state: string; retryAt?: number; rests?: number; supervision?: { action: string }[] }
+    expect(v).toMatchObject({ state: 'queued', rests: 1, retryAt: t + REST_MS })
     expect(v.supervision!.map((x) => x.action)).toEqual(['relaunch', 'relaunch', 'gave-up'])
     expect(createIn).toHaveBeenCalledTimes(1 + MAX_RELAUNCHES)
     const { recap } = nightRecap({ from: T0, to: t, sessions: [], autos: o.recapAutos() })
-    expect(recap.lines[0]).toMatchObject({ state: 'failed', detail: 'still failing after its relaunches: ended without any answer' })
+    expect(recap.lines[0]).toMatchObject({ state: 'failed', detail: 'still failing after its relaunches, tries again later on its own: ended without any answer' })
+    // Rested, it gets a fresh round.
+    snap.sessions = []
+    o.tick(t + REST_MS)
+    await flush()
+    expect(o.get('ad5f4c')!.state).toBe('running')
+    expect(createIn).toHaveBeenCalledTimes(2 + MAX_RELAUNCHES)
+  })
+
+  it('a one-off task rests at most MAX_RESTS times (longer each time), then stops quietly', async () => {
+    const S = T0 + IDLE_MS
+    const o = seed()
+    let t = S
+    let rests = 0
+    // Every launch fails at once: relaunches, then a rest, MAX_RESTS + 1 rounds.
+    createIn.mockRejectedValue(new Error('tmux down'))
+    for (;;) {
+      vi.setSystemTime(t)
+      o.tick(t)
+      await flush()
+      const v = o.get('ad5f4c') as { state: string; retryAt?: number; rests?: number }
+      if (v.state !== 'queued') break
+      if ((v.rests ?? 0) > rests) {
+        rests = v.rests!
+        expect(v.retryAt).toBe(t + REST_MS * rests)
+      }
+      t = v.retryAt ?? t + SUPERVISE_MS
+    }
+    expect(rests).toBe(MAX_RESTS)
+    expect(o.get('ad5f4c')!.state).toBe('failed')
+    expect(createIn).toHaveBeenCalledTimes((MAX_RESTS + 1) * (1 + MAX_RELAUNCHES))
   })
 
   it('tells a blocked run from a result, and from a refusal that stays on purpose', () => {

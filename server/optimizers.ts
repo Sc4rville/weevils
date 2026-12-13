@@ -120,9 +120,18 @@ export const TALK_CHARS = 500
 const TALK_TIMEOUT_MS = 120_000
 /** After a failed turn, the same task waits this long before the model is asked again (never a loop). */
 export const TALK_BACKOFF_MS = 20_000
-/** A task keeps this many runs (and their archives); this many failures in a row and a recurring one stops coming back. */
+/** A task keeps this many runs (and their archives). */
 export const MAX_RUNS = 30
-export const MAX_FAILED_RUNS = 3
+/**
+ * A failure weevils can get past by itself never stops a task for good, and never asks the person what to do (a
+ * machine under load, a limit, weevils' own bug fixed by an update): a recurring task always takes its next slot, a
+ * one-off one rests REST_MS (then twice, three times that) and comes back with a fresh round of relaunches, MAX_RESTS
+ * times; a start that weevils itself failed is tried again when weevils starts (healOnStart: a new version may fix it).
+ */
+export const REST_MS = 6 * 3600_000
+export const MAX_RESTS = 3
+/** How long after its last run a one-off task that weevils could not start is still tried again at weevils' start. */
+export const HEAL_WITHIN_MS = 7 * 24 * 3600_000
 /** What a rewrite may change, in the order the app shows them. */
 const SCOPE = ['title', 'why', 'kind', 'repo', 'prompt'] as const
 const TERMS = ['est', 'priority', 'heavy', 'notBefore', 'window', 'every', 'onSleep', 'stopOnWake'] as const
@@ -463,6 +472,8 @@ type Stored = Optimizer & {
   sleepRunFor?: number
   /** Relaunches by the supervisor since its last good run (at most MAX_RELAUNCHES in a row). */
   relaunches?: number
+  /** A one-off task's rests after its relaunches failed (at most MAX_RESTS; a good run resets it). */
+  rests?: number
   /** What the supervisor did and why (the last 20): the morning recap and the log read it. */
   supervision?: Supervision[]
   /** The question of the run in progress was sent to For you (once per run). */
@@ -967,6 +978,35 @@ export class Optimizers {
       }
     })()
     memory.onChange(() => (this.memChangedAt = Date.now()))
+    if (this.healOnStart(Date.now())) this.save()
+  }
+
+  /**
+   * At weevils' start, nothing it can retry stays failed (a run that failed before this rule, or a start weevils itself
+   * failed: this version may have fixed it). A recurring task takes its next slot; a one-off one weevils could not start
+   * (its branch or its session) in the last HEAL_WITHIN_MS goes back to the queue. true: something changed.
+   */
+  private healOnStart(now: number): boolean {
+    const startFailed = new Set([O.fr, O.en].flatMap((l) => [l.startFailed, l.branchFailed]))
+    let any = false
+    for (const o of this.s.items) {
+      if (o.state !== 'failed' || o.deletedAt || o.builtin) continue
+      if (o.every || o.onSleep) {
+        o.state = 'queued'
+        if (o.every) o.notBefore = Math.max(nextRun(o.slotAt ?? o.startedAt ?? now, o.every, now), o.notBefore ?? 0)
+      } else if (startFailed.has(o.lastEvent ?? '') && now - (o.endedAt ?? 0) <= HEAL_WITHIN_MS) {
+        o.state = 'queued'
+        o.retryAt = now + SUPERVISE_MS
+        o.waiting = 'later'
+      } else continue
+      delete o.paused
+      delete o.tries
+      delete o.relaunches
+      delete o.rests
+      console.log(`[auto] « ${o.title} » : de nouveau en file au démarrage (${o.lastEvent ?? 'échec'})`)
+      any = true
+    }
+    return any
   }
 
   /** Proposal rounds and the runner loop (main machine only). */
@@ -1925,8 +1965,9 @@ export class Optimizers {
   /**
    * A run just ended. Failed (not stopped on wake, deleted, or out of quota: those wait on their own) or blocked (it says
    * a permission or the sandbox stopped it): back to the queue, relaunched SUPERVISE_MS later through the normal queue
-   * (machine load, memory, quota holds all apply), MAX_RELAUNCHES times in a row at most, then reported as still
-   * failing. A « when I sleep » task relaunches too, sleep mode on or off. A good run resets the count.
+   * (machine load, memory, quota holds all apply), MAX_RELAUNCHES times in a row at most; then finish() takes over: a
+   * recurring task waits for its next slot, a one-off one rests (REST_MS), never a question to the person. A « when I
+   * sleep » task relaunches too, sleep mode on or off. A good run resets the count.
    * true: the supervisor decided the task's state.
    */
   private supervise(o: Stored, now: number, ok: boolean, note: string): boolean {
@@ -1934,6 +1975,7 @@ export class Optimizers {
     const blocked = isBlocked(note) || (ok && isBlocked(said?.slice(0, 2000)))
     if (ok && !blocked) {
       delete o.relaunches
+      delete o.rests
       return false
     }
     // Stopped by Claude itself (limit, login, API): later() already retried it MAX_TRIES times, spaced out.
@@ -1944,7 +1986,7 @@ export class Optimizers {
     if ((o.relaunches ?? 0) >= MAX_RELAUNCHES) {
       log('gave-up')
       delete o.relaunches
-      console.log(`[auto] superviseur : « ${o.title} » toujours en échec après ${MAX_RELAUNCHES} relances (${why})`)
+      console.log(`[auto] superviseur : « ${o.title} » toujours en échec après ${MAX_RELAUNCHES} relances (${why}) · ${o.every || o.onSleep ? 'au prochain passage' : 'repos, puis nouvel essai'}`)
       return false
     }
     o.relaunches = (o.relaunches ?? 0) + 1
@@ -2090,33 +2132,44 @@ export class Optimizers {
     o.endedAt = now
     o.lastEvent = note
     // Whatever recording meets, the task leaves « running »: a runner wedged on one task would start no other.
-    let runs: AutoRun[]
     try {
-      runs = this.record(o, now, ok, note)
+      this.record(o, now, ok, note)
     } catch (e) {
       console.error(`[auto] passage de « ${o.title} » non enregistré : ${(e as Error).message}`)
-      runs = o.runs ?? []
     }
     this.pushRun(o)
     if (this.supervise(o, now, ok, note)) return true
+    // A recurring task, whatever its last runs did, takes its next slot: never left failed (REST_MS).
     if (!o.deletedAt && (o.every || o.onSleep)) {
-      const streak = runs.slice(-MAX_FAILED_RUNS)
-      // A run stopped on wake is no failure of the task.
-      const stopped = tr(SM).stoppedOnWake
-      if (ok || streak.length < MAX_FAILED_RUNS || streak.some((r) => r.ok || r.note === stopped)) {
-        this.takePending(o)
-        o.state = 'queued'
-        // From the slot it was due at, not from when it could start: a busy evening never drifts the next nights.
-        // « When I sleep »: the next night is its next time, its own period the fallback.
-        if (o.every) o.notBefore = Math.max(nextRun(o.slotAt ?? o.startedAt ?? now, o.every, now), o.notBefore ?? 0)
-        delete o.waiting
-        delete o.retryAt
-        delete o.tries
-        delete o.seenWorking
-        delete o.seenAt
-        console.log(`[auto] « ${o.title} » ${ok ? 'faite' : 'échouée'} · prochain passage ${o.onSleep ? `à la prochaine nuit${o.notBefore ? ` ou au plus tard ${new Date(o.notBefore).toISOString()}` : ''}` : new Date(o.notBefore ?? now).toISOString()}`)
-        return true
-      }
+      this.takePending(o)
+      o.state = 'queued'
+      // From the slot it was due at, not from when it could start: a busy evening never drifts the next nights.
+      // « When I sleep »: the next night is its next time, its own period the fallback.
+      if (o.every) o.notBefore = Math.max(nextRun(o.slotAt ?? o.startedAt ?? now, o.every, now), o.notBefore ?? 0)
+      delete o.waiting
+      delete o.retryAt
+      delete o.tries
+      delete o.seenWorking
+      delete o.seenAt
+      console.log(`[auto] « ${o.title} » ${ok ? 'faite' : 'échouée'} · prochain passage ${o.onSleep ? `à la prochaine nuit${o.notBefore ? ` ou au plus tard ${new Date(o.notBefore).toISOString()}` : ''}` : new Date(o.notBefore ?? now).toISOString()}`)
+      return true
+    }
+    // A one-off task its relaunches (or its tries past a limit) did not get through: it rests, then a fresh round.
+    if (!ok && !o.deletedAt && !o.builtin && note !== tr(SM).stoppedOnWake && (o.rests ?? 0) < MAX_RESTS) {
+      o.rests = (o.rests ?? 0) + 1
+      this.takePending(o)
+      delete o.paused
+      delete o.runNow
+      delete o.tries
+      delete o.relaunches
+      delete o.seenWorking
+      delete o.seenAt
+      delete o.askedAt
+      o.state = 'queued'
+      o.retryAt = now + REST_MS * o.rests
+      o.waiting = 'later'
+      console.log(`[auto] « ${o.title} » échouée (${note}) · repos ${o.rests}/${MAX_RESTS}, nouvel essai ${new Date(o.retryAt).toISOString()}`)
+      return true
     }
     delete o.pending
     delete o.paused

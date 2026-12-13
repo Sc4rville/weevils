@@ -20,7 +20,7 @@ PURPOSE/STATUS documents, told to use no other numbers.
 |---|---|---|---|
 | first | product / CEO / critic | a new user: no goal in the ledger, no PURPOSE.md anywhere | "Tell me what you're building", "What does winning look like in 90 days?", "What do you never want to do again?" |
 | briefing | CEO | an active project with a stated goal, once a week | PURPOSE.md "Winning looks like", else the ledger goal its requests serve; commits of the week (git), requests done |
-| pattern | product / ops / support | ≥3 open requests saying nearly the same thing; an automation that failed ≥3 times in a week; ≥4 outside messages on one subject | the ledger, the automations' runs, the mail bridge |
+| pattern | product / ops / support | ≥3 open requests saying nearly the same thing; ≥4 outside messages on one subject | the ledger, the mail bridge |
 | next | product | something verified as shipped in the last two days | requests closed done with a landed commit, work landed on main by itself; the room proposes the logical next step |
 | idea | you | the person's own request, open and untouched for two weeks | quoted verbatim, with its date |
 | milestone | growth | a round number reached (10, 25, 50, 100…) | requests done; commits of an active project (from 100) |
@@ -43,6 +43,11 @@ is weevboss.
 - The same kind about the same project at most once in its cooldown (a briefing weekly); the same topic never twice
   in 60 days, a first question or an agreement never twice.
 - An unopened talk fades after four days, a talk left mid-way too. No counter, no red, no badge.
+- Never a failure weevils can get past by itself (2026-12-13): an automation that keeps failing, a start that did not
+  happen, a limit, a busy machine. weevils retries on its own (server/optimizers.ts `REST_MS`: a recurring automation at
+  its next slot, a one-off after a rest, a start it failed again when weevils starts) and the night recap says it in
+  one line. A card about a problem appears only when the fix truly needs the person (a payment, a password only they
+  have, a taste choice), and it says that one thing. A failure talk raised before this rule leaves at once.
 
 ### Fresh (2026-12-07)
 

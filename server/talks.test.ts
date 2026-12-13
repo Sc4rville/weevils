@@ -79,7 +79,7 @@ describe('generators', () => {
     expect(b.figures).toBeUndefined()
     expect(b.facts).toContain('Goal: 100 paying shops')
   })
-  it('a pattern: similar open requests, a failing automation, repeated messages', () => {
+  it('a pattern: similar open requests, repeated messages; never a failing automation (weevils retries it itself)', () => {
     const asks = [ask({ id: 'r1', text: 'Customers cannot change their shipping address' }), ask({ id: 'r2', text: 'Let customers change the shipping address' }), ask({ id: 'r3', text: 'Customers want to change shipping address after ordering' }), ask({ id: 'r4', text: 'Add a dark mode' })]
     expect(similarGroups(asks).map((g) => g.map((a) => a.id))).toEqual([['r1', 'r2', 'r3']])
     const [p] = patterns(facts({ asks }))
@@ -87,7 +87,7 @@ describe('generators', () => {
     expect(p.picture).toMatchObject({ type: 'pile', count: 3 })
     expect(p.options?.map((o) => o.id)).toEqual(['once', 'system'])
     expect(patterns(facts({ autos: [{ id: 'a1', title: 'Nightly report', fails7: 2 }] }))).toEqual([])
-    expect(patterns(facts({ autos: [{ id: 'a1', title: 'Nightly report', fails7: 3, lastNote: 'login expired' }] }))[0].role).toBe('ops')
+    expect(patterns(facts({ autos: [{ id: 'a1', title: 'Polish pass', fails7: 3, lastNote: 'could not start' }, { id: 'a2', title: 'Night lens', fails7: 9 }] }))).toEqual([])
     const mails = Array.from({ length: 4 }, (_, i) => ({ who: `c${i}`, subject: i ? 'Re: refund for my order' : 'Refund for my order', at: T0 - i * 3600_000 }))
     const [m] = patterns(facts({ mails }))
     expect(m.role).toBe('support')
@@ -186,6 +186,19 @@ describe('Talks', () => {
     expect(await make({ facts: async () => facts({ noGoals: true, projects: [project({ lastActivityAt: now })] }) }).scout()).toEqual([])
     now = T0 + TALK_FADE_MS + 1
     expect(make().items()).toEqual([])
+  })
+
+  it('a failure talk raised before the rule (« Fix it / Let it rest ») leaves the stream at once', () => {
+    const projects = [{ id: 'shop-app', lastActivityAt: T0 }]
+    const t = make()
+    const inside = t as unknown as { s: { talks: { key: string; state: string }[] } }
+    const kept = t.post({ headline: 'Two ways to open the shop', kind: 'fork', facts: ['f'] }, 'weevboss', projects)
+    const old = t.post({ headline: '“Polish pass” stumbled 3 times this week', kind: 'pattern', facts: ['Automation: Polish pass'] }, 'weevboss', projects)
+    inside.s.talks.find((x) => x.key === old.key)!.key = 'pattern:auto:0cd4625286:2026-W50'
+    expect(t.fade()).toBe(true)
+    expect(t.open().map((x) => x.headline)).toEqual([kept.headline])
+    // Kept across a restart.
+    expect(make().open().map((x) => x.headline)).toEqual([kept.headline])
   })
 
   it('on a full stream, an agent’s grounded topic takes the place of the scout’s oldest unopened talk', () => {

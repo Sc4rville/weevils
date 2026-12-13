@@ -4,6 +4,8 @@
 
 ## 2026-12
 
+- 2026-12-13 · the tap on a site opened nothing on the author's preview address: its proxy now passes the site's requests to weevils (server config, outside the repo) · r1162 · 80cd4cc
+- 2026-12-13 · « See the site » is a quiet coloured link inside an unfolded project, no icon, nothing when folded; on a preview address that serves the static app and passes only /api and /p to weevils, the site requests (/__wv/…, ?__wv=, their Referer, framed navigations) must reach weevils too, else the tap open · r1161 · 80cd4cc
 - 2026-12-13 · Agent bubbles already in a thread (the old « I saved a chat… » notices) read as plain words from the transcript; in next an agent's bubble mirrors yours, square with its left side fading into the page · r1169 · 4f01c59
 - 2026-12-13 · A connected agent's message in weevboss's thread and in sessions now shows its own words (send_to_weevboss takes a note) and « The full chat » as a link; the address, file path and guard ride in the hidden block, never in a bubble; /t/ reads as a chat · r1169 · 9616d60
 - 2026-12-13 · Stranded work landed: the square bubble fading on its right (r1088 r1089) and the thin backend diagrams (r1087) sat on the dead next-ui branch since 7 Dec; now on next. The other 40 next-ui commits were already on next. Guard: weevils landed <commit>, and a done naming a commit is refused until it is on next and served · r1166 r1088 r1089 r1087 · 77a2933

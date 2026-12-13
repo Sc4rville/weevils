@@ -1470,14 +1470,17 @@ export class Weevils {
   }
 
   private toSession(t: Transcript, now: number): Session {
-    let where = place(t.cwd, PROJECT_ROOTS)
+    const { pane, hook, hookAlive, live, alive } = this.lifeOf(t, now)
+    // A Codex pane weevils launched in a folder: its conversation belongs to that folder's project, whatever folder the
+    // thread reports (13/12: launched in ~/projects/moves, a thread on the shared app-server said ~/projects/weevils).
+    const home = t.tool === 'codex' && pane?.cwd && pane.cwd !== t.cwd ? pane.cwd : t.cwd
+    let where = place(home, PROJECT_ROOTS)
     if (where.kind === 'invented') {
       const dir=this.installationIdentity.repositoryDirectory,repo=dir?path.basename(dir):null
-      const canonical=repo&&this.repoRoot(repo)===path.dirname(dir!) ? this.installationIdentity.classify(t.cwd,familyOf(repo),repo) : undefined
+      const canonical=repo&&this.repoRoot(repo)===path.dirname(dir!) ? this.installationIdentity.classify(home,familyOf(repo),repo) : undefined
       // A conversation in no git repository is never a project (2026-11-30): no guess from the words it holds.
       if(canonical)where={projectId:canonical.target.projectId,projectName:projectLabel(canonical.target.projectId),kind:'repo',repo}
     }
-    const { pane, hook, hookAlive, live, alive } = this.lifeOf(t, now)
 
     const observedDaemon = t.tool === 'codex' ? this.codexBridge.activityOf?.(t.id) : undefined
     // A cached runtime sample must not override a newer recorded turn transition.
@@ -1586,7 +1589,7 @@ export class Weevils {
       ...(ask && status === 'needs_user' ? { ask } : {}),
       ...(asksYou ? { asksYou } : {}),
       ...(interrupted ? { interrupted } : {}),
-      cwd: t.cwd,
+      cwd: home,
       branch: t.branch,
       openedAt: t.openedAt,
       lastActivityAt: t.lastActivityAt,

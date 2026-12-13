@@ -330,6 +330,7 @@ describe('registre tmux', () => {
     // 13/12 (« moves »): a pane on Codex's shared app-server, launched in a new folder, got its thread in the server's
     // folder. Matched on the folder only, it stayed a row of its own (« working », no messages) beside the conversation.
     const moves = path.join(HOME, 'projects', 'moves')
+    fs.mkdirSync(moves, { recursive: true })
     const said = '[from:weevboss] Model: use gpt-6.3-astra (Yann wants to test the new Astra 6.3). Then build the app.'
     w.panes = [pane({ name: 'wv-moves-03ef49', tool: 'codex', sessionId: undefined, cwd: moves, title: 'Model: use gpt-6.3-astra (Yann wants to test the new Astra 6', createdAt: NOW - 12 * MIN })]
     // Another conversation of the same minute, in that other folder too, about something else: never taken.
@@ -344,6 +345,8 @@ describe('registre tmux', () => {
     const rows = w.sessions(Date.now())
     expect(rows.find((s) => s.id === 'wv-moves-03ef49')).toBeUndefined()
     expect(rows.filter((s) => s.id === 'cx-moves')).toHaveLength(1)
+    // Filed where weevils launched it, not in the folder the thread reported.
+    expect(rows.find((s) => s.id === 'cx-moves')).toMatchObject({ projectId: 'moves', cwd: moves, hasScreen: true })
     expect(w.detail('wv-moves-03ef49')?.session.id).toBe('cx-moves')
     expect(w.detail('cx-moves')?.messages.map((m) => m.text)).toContain('The private repo is created.')
   })

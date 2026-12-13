@@ -4,6 +4,7 @@
 
 ## 2026-12
 
+- 2026-12-13 · A connected agent's message in weevboss's thread and in sessions now shows its own words (send_to_weevboss takes a note) and « The full chat » as a link; the address, file path and guard ride in the hidden block, never in a bubble; /t/ reads as a chat · r1169 · 9616d60
 - 2026-12-13 · Stranded work landed: the square bubble fading on its right (r1088 r1089) and the thin backend diagrams (r1087) sat on the dead next-ui branch since 7 Dec; now on next. The other 40 next-ui commits were already on next. Guard: weevils landed <commit>, and a done naming a commit is refused until it is on next and served · r1166 r1088 r1089 r1087 · 77a2933
 - 2026-12-13 · Devil mode is back in next: a small devil under the side-talk button on weevboss's screen, only where a devil model is plugged in (DEVIL_API_URL in the install's own settings); on, messages go to that model in the same thread. · r1165 · 7633c7d
 - 2026-12-13 · A run's work that did not land no longer asks the person when weevils can fix it: failed checks, a moved branch or uncommitted work send the run's own session back to fix it (2 rounds), then it lands; a landing a restart cut resumes at start. Only work outside the job, secrets, instructions or anoth · r1140 · c356ae2

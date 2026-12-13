@@ -118,6 +118,7 @@ weevils post "texte" [--title "titre"] [--action "libellé::quoi faire"]…   we
   usage+=$'\n''weevils trace [<objectif>] [n]   weevils trace add "décision" [--goal <id>]' # i18n-ignore
   usage+=$'\n''weevils docs [<projet>]   l’état d’un projet (docs/project)   weevils docs init | check | stamp | requests' # i18n-ignore
   usage+=$'\n''weevils docs log "ce qui a abouti" [--request r12] [--commit <rev>]   weevils docs decide "décision" --why "…" [--instead "…"] [--supersedes D-3] [--project <p>]' # i18n-ignore
+  usage+=$'\n''weevils landed <commit>   ce commit est-il sur next (ou la branche par défaut) et servi par cette installation ? À lancer avant de dire « livré »' # i18n-ignore
   usage+=$'\n''weevils docs thread open "titre" --next "…" | update T-4 [--next "…"] | close T-4 ["résultat"]   weevils docs purpose <section> "texte" [--replace]' # i18n-ignore
   usage+=$'\n''weevils captures [mots] [--ui] [--json]   les écrans pris avec l’appareil photo de l’app, les plus récents d’abord' # i18n-ignore
   usage+=$'\n''weevils mem   weevils mem search <mots>   weevils mem add [rule|decision|fact] "texte"   weevils mem rm <id>' # i18n-ignore
@@ -191,6 +192,7 @@ weevils goals [all]   weevils goal add <id> "title" ["why"]   weevils goal note 
 weevils trace [<goal>] [n]   weevils trace add "decision" [--goal <id>]
 weevils docs [<project>]   where a project stands (docs/project)   weevils docs init | check | stamp | requests
 weevils docs log "what landed" [--request r12] [--commit <rev>]   weevils docs decide "decision" --why "…" [--instead "…"] [--supersedes D-3] [--project <p>]
+weevils landed <commit>   is it on next (or the default branch) and served by this install? Run it before saying « landed » or « live »
 weevils docs thread open "title" --next "…" | update T-4 [--next "…"] | close T-4 ["outcome"]   weevils docs purpose <section> "text" [--replace]
 weevils captures [words] [--ui] [--json]   screens captured with the app camera, newest first
 weevils mem   weevils mem search <words>   weevils mem add [rule|decision|fact] "text"   weevils mem rm <id>'
@@ -647,6 +649,14 @@ if not full and len(msgs)>len(shown): print(E['WVM_MORE'].format(s['id'][:8]))
     # A backend result as a calm picture: a mermaid flowchart → thin cards, fine flows, what changed in one quiet accent (server/diagram.mjs).
     shift
     WEEVILS_LANG=$(wv_lang) exec "$(wv_node_bin)" "$(wv_server)/diagram.mjs" "$@" ;;
+  landed)
+    # Is a commit really there (server/landed.ts)? On a branch that ships (next, the default branch) and, for weevils'
+    # own code, in what this install serves. Say « landed » or « live » only after it passes.
+    shift
+    sc=$(curl -s -m 5 "$base/api/health" 2>/dev/null | "$py" -c 'import json,sys
+try: print(json.load(sys.stdin).get("serverCommit") or "")
+except Exception: print("")' 2>/dev/null)
+    exec "$(wv_node_bin)" "$(wv_server)/landed-cli.ts" "$@" ${sc:+--server-commit "$sc"} ;;
   docs)
     # The project's documentation protocol (docs/project-docs.md): the digest, init, log, decide, thread, purpose, stamp
     # (server/project-docs-cli.ts). In a repo it works there; --project <name> goes through weevilsd, any machine.

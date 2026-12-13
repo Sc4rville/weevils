@@ -21,6 +21,7 @@ import {
   PURPOSE_SECTIONS, type PurposeSection, type Written,
 } from './project-docs.ts'
 import { execFileSync } from 'node:child_process'
+import { landedSentence, landedState } from './landed.ts'
 
 const lang: Lang = isLang(process.env.WEEVILS_LANG) ? process.env.WEEVILS_LANG : 'en'
 const m = T[lang]
@@ -139,7 +140,13 @@ async function main() {
     }
     case 'log': {
       const t = top()
-      return done(appendLog(t, { text: pos.join(' '), requests, commit: rev(t, flags.commit) }, lang))
+      const commit = rev(t, flags.commit)
+      // A log line says work landed: a commit still on a side branch is said so (server/landed.ts), never silently.
+      if (commit) {
+        const l = await landedState(t, commit, { install: null })
+        if (l.sha && !l.on) console.error(landedSentence(commit, l))
+      }
+      return done(appendLog(t, { text: pos.join(' '), requests, commit }, lang))
     }
     case 'decide': {
       const d = { title: pos.join(' '), why: flags.why ?? '', instead: flags.instead, requests, from: flags.from, by: flags.by ?? who(), supersedes: flags.supersedes }

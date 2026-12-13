@@ -42,7 +42,12 @@ export function ledgerRoutes(ledger: Ledger, json: Json, readBody: ReadBody, isL
       const b = await readBody(req)
       const note = b.note ? text(b.note) : undefined
       switch (b.action) {
-        case 'done': return json(res, 200, { ask: ledger.setStatus(id, 'done', by(req), note) }) // i18n-ignore : status ids
+        case 'done': {
+          // A commit named as proof must really be there: on next (or the default branch), and served (server/landed.ts).
+          const refused = by(req) === 'user' ? undefined : await ledger.unlanded(id, note)
+          if (refused) return json(res, 409, { error: refused })
+          return json(res, 200, { ask: ledger.setStatus(id, 'done', by(req), note) }) // i18n-ignore : status ids
+        }
         case 'drop': return json(res, 200, { ask: ledger.setStatus(id, 'dropped', by(req), note) }) // i18n-ignore : status ids
         case 'open': return json(res, 200, { ask: ledger.setStatus(id, 'open', by(req), note) }) // i18n-ignore : status ids
         case 'link':

@@ -26,6 +26,7 @@ import type { Ask, Dispatch, Goal, Knowledge, KnowledgeKind, LedgerView, Outcome
 import { waitingCount, type ChipSession } from '../shared/request-chip.ts'
 import { parseSigned } from './authors.ts'
 import type { LandedCommit } from './ledger-evidence.ts'
+import { commitsIn, isThere, landedSentence, type Landed } from './landed.ts'
 import { shortId, tokensOf, type Entry } from './boss-view.ts'
 import { looksSecret } from './memory.ts'
 // Times a model reads here are on the person's clock, never the machine's (a VPS runs in UTC).
@@ -87,6 +88,8 @@ export interface LedgerHost {
   commits?(s: Session, since: number): Promise<LandedCommit[]>
   /** Some of the lines one of those commits changed. */
   commitChanges?(s: Session, id: string): Promise<string>
+  /** Where a commit stands (server/landed.ts), in this session's repository, or this install's own with no session. */
+  landed?(s: Session | undefined, commit: string): Promise<Landed>
 }
 
 // ---------------------------------------------------------------- small helpers
@@ -557,6 +560,27 @@ export class Ledger {
     this.trace({ kind: 'status', status, text: note ? oneLine(note) : a.text, asks: [a.id], goal: a.goal, who: by })
     this.save()
     return a
+  }
+
+  /** A « done » from weevboss or a session whose note names a commit holds only when that commit is really there: on a
+   *  branch that ships and, for weevils' own code, in what this install serves (server/landed.ts). The reason it is
+   *  refused, or nothing. A commit none of the request's repositories knows is not judged here. */
+  async unlanded(id: string, note?: string): Promise<string | undefined> {
+    const a = this.ask(id)
+    if (!a || !note || !this.host.landed) return undefined
+    const ids = commitsIn(note)
+    if (!ids.length) return undefined
+    const sessions: (Session | undefined)[] = a.dispatches.map((d) => this.resolve(d.session)).filter((s): s is Session => !!s)
+    if (!sessions.length) sessions.push(undefined)
+    for (const c of ids) {
+      for (const s of sessions) {
+        const l = await this.host.landed(s, c).catch(() => ({}) as Landed)
+        if (!l.sha) continue
+        if (!isThere(l)) return `${a.id} is not done: ${landedSentence(c, l)}` // i18n-ignore : read by weevboss through the CLI
+        break
+      }
+    }
+    return undefined
   }
 
   link(id: string, session: string, expect?: string, brief?: string): Ask {
@@ -1149,6 +1173,12 @@ ${items.map(({ a, d, s }, i) => `${i + 1}. Request: ${a.text}${d.expect ? `\nExp
         else delete d.evidence
         a.note = proof ? clip(`${proof.id} · ${d.report}`, 400) : d.report
         this.trace({ kind: 'report', text: a.note, asks: [a.id], goal: a.goal, session: s.id, who: this.label(s) })
+        // Landed is not enough for weevils' own code: it must be in what this install serves (server/landed.ts).
+        const waits = proof && v.outcome === 'done' && this.host.landed ? await this.host.landed(s, proof.id).catch(() => undefined) : undefined
+        if (waits?.sha && !isThere(waits)) {
+          a.note = clip(`${proof!.id} · ${landedSentence(proof!.id, waits)}`, 400)
+          continue
+        }
         // A commit that shows it closes it. A report alone closes nothing while weevboss verifies results itself.
         if (v.outcome === 'done' && !this.busyOn(a, sessions) && (proof || (!this.host.requiresVerification?.() && a.dispatches.every((x) => x.outcome === 'done')))) {
           a.status = 'done'

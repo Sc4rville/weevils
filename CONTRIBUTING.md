@@ -9,6 +9,10 @@ Thanks for helping. Bug reports, small fixes and translations are all welcome.
 - Work lands on **`next`**, never on `main`: `main` moves only when the author ships a version (`npm run ship`,
   [the release workflow](docs/release-workflow.md)). Branch from `next`, rebase on `next`, push to `next`;
   a pull request targets `next` too (`gh pr create --base next`).
+- « Landed », « on next », « live »: only after `weevils landed <commit>` says so (the commit is an ancestor of `next`
+  and, for weevils' own code, in what the install serves: both built apps and the running server). No other branch is
+  « next »: a commit on a side branch (the old `next-ui` was one, 2026-12-13) has not landed, whatever a screen showed.
+  `weevils ask done` refuses a note whose commit is not there yet (server/landed.ts).
 - This repository is public: product goes here, generic; anything personal stays in config
   ([Product or personal](#product-or-personal)).
 - Every string the user reads goes through the English and French catalogs ([Rules of the house](#rules-of-the-house)).

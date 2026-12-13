@@ -15,6 +15,7 @@ import M from './i18n/updates.ts'
 import type { NewItem } from './foryou.ts'
 import { STUCK_WHYS, versionLabel, type StuckWhy, type UpdateBlocked, type UpdateChannel, type UpdateInfo, type UpdateMode, type VersionBrief, type VersionRef } from '../shared/updates.ts'
 import type { InstallReport } from './link-proto.ts'
+import { SERVER_COMMIT } from './landed.ts'
 
 const APP_DIR = path.resolve(import.meta.dirname, '..')
 /** When this weevilsd started (the health check's fresh process, and how long it has been up). */
@@ -223,7 +224,7 @@ export function request(what: UpdateAsk, kick: Kick = systemKick, info: UpdateIn
   return { ok: true }
 }
 
-/** GET /api/health: this process and the build it serves, for the updater's health check (local callers only). */
+/** GET /api/health: this process, the commit it started from (server/landed.ts) and the build it serves, for the updater's health check (local callers only). */
 export function health(dist: string) {
   let commit: string | undefined
   try {
@@ -231,7 +232,7 @@ export function health(dist: string) {
   } catch {
     /* a dev server */
   }
-  return { ok: true, startedAt: STARTED_AT, pid: process.pid, ...(commit ? { commit } : {}) }
+  return { ok: true, startedAt: STARTED_AT, pid: process.pid, ...(commit ? { commit } : {}), ...(SERVER_COMMIT ? { serverCommit: SERVER_COMMIT } : {}) }
 }
 
 /** weevilsd watching its updater (docs/updates.md « Never stuck in silence »): on a real install, an update check older

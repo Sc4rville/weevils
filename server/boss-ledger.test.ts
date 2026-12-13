@@ -18,7 +18,7 @@ const session = (id: string, o: Partial<Session> = {}): Session => ({
   workStartedAt: null, origin: 'weevils', controllable: true, live: true, hasScreen: true, subagents: [], background: 0, messageCount: 3, queued: 0, ...o,
 }) as Session
 
-function rig(o: { model?: Model; lang?: () => string; baseLang?: () => string; sessions?: Session[]; journal?: Entry[]; running?: Set<string>; requiresVerification?: boolean; messages?: Record<string, { role: string; text: string; at: number }[]>; commits?: () => LandedCommit[] } = {}) {
+function rig(o: { model?: Model; lang?: () => string; baseLang?: () => string; sessions?: Session[]; journal?: Entry[]; running?: Set<string>; requiresVerification?: boolean; messages?: Record<string, { role: string; text: string; at: number }[]>; commits?: () => LandedCommit[]; landed?: LedgerHost['landed'] } = {}) {
   const dir = tmp()
   let now = T0
   const calls: { prompt: string; schema: object }[] = []
@@ -33,6 +33,7 @@ function rig(o: { model?: Model; lang?: () => string; baseLang?: () => string; s
     user: () => 'Scarville',
     requiresVerification: () => o.requiresVerification ?? false,
     ...(o.commits ? { commits: async (_s: Session, since: number) => o.commits!().filter((c) => c.at >= since), commitChanges: async (_s: Session, id: string) => `+ changed by ${id}` } : {}),
+    ...(o.landed ? { landed: o.landed } : {}),
   }
   const ledger = new Ledger({ dir, host, model: async (p, s) => { calls.push({ prompt: p, schema: s }); return model(p, s) }, now: () => now })
   return { dir, ledger, calls, tick: (ms: number) => (now += ms), at: () => now }
@@ -668,3 +669,40 @@ describe('what waits on the person', () => {
     expect(ledger.waiting([session('ask11111', { status: 'needs_user' })])).toBe(0)
   })
 })
+
+describe('a done that names a commit (server/landed.ts)', () => {
+  // r1088 (2026-12-13): « live on next » for a commit that sat on next-ui; then work on next that the install never served.
+  const where: Record<string, { sha?: string; on?: string; served?: { needs: ('app' | 'server')[]; missing: ('app' | 'server')[] } }> = {
+    a1837a10: { sha: 'a1837a10'.padEnd(40, '0') },
+    c356ae2e: { sha: 'c356ae2e'.padEnd(40, '0'), on: 'next', served: { needs: ['app'], missing: ['app'] } },
+    dac490be: { sha: 'dac490be'.padEnd(40, '0'), on: 'next', served: { needs: ['app'], missing: [] } },
+  }
+  const id = 'bbbb2222-0000-0000-0000-000000000000'
+  const make = () => rig({ sessions: [session(id, { status: 'idle' })], landed: async (_s, c) => where[c] ?? {} })
+
+  it('is refused while the commit waits on a side branch, or is not served yet, and passes once it is', async () => {
+    const r = make()
+    const a = r.ledger.add('Square corners on my bubble')
+    r.ledger.link(a.id, id)
+    expect(await r.ledger.unlanded(a.id, 'a1837a10 · live on next')).toMatch(/is not done: a1837a10 is on no branch that ships/)
+    expect(await r.ledger.unlanded(a.id, 'c356ae2e · done')).toMatch(/on next, but not yet in the app this install serves/)
+    expect(await r.ledger.unlanded(a.id, 'dac490be · done')).toBeUndefined()
+    // No commit named, or one no repository knows: not judged here.
+    expect(await r.ledger.unlanded(a.id, 'answered in the thread')).toBeUndefined()
+    expect(await r.ledger.unlanded(a.id, 'fe11a5ee0 · elsewhere')).toBeUndefined()
+  })
+
+  it('the judge does not close on a commit the install does not serve yet', async () => {
+    const model: Model = async () => JSON.stringify({ items: [{ n: 1, outcome: 'done', report: 'Corners are square.', commit: 'c356ae2e' }] })
+    const commit: LandedCommit = { id: 'c356ae2e', at: T0 + 30_000, subject: 'fix(next): square corners', body: '', files: ['next/src/next.css'], branch: 'next' }
+    const sessions = [session(id, { status: 'idle', lastActivityAt: T0 + 60_000 })]
+    const r = rig({ requiresVerification: true, sessions, model, commits: () => [commit], landed: async (_s, c) => where[c] ?? {} })
+    const a = r.ledger.add('Square corners on my bubble')
+    r.ledger.link(a.id, id)
+    r.tick(200_000)
+    await r.ledger.closeLoop()
+    expect(r.ledger.ask(a.id)!.status).toBe('dispatched')
+    expect(r.ledger.ask(a.id)!.note).toMatch(/c356ae2e · c356ae2e is on next, but not yet in the app/)
+  })
+})
+

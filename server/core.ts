@@ -72,6 +72,7 @@ import { aheadCommand, BOSS_WARM, SPARE_MAX_AGE_MS, SPARE_VERSION, spareWaiting,
 import { SideProc } from './side-proc.ts'
 import { SideNotes, claudeForkArgs, codexForkArgs, doingOf, runCodexFork, sessionBrief, sessionFoldPrompt } from './session-talks.ts'
 import { commitChanges, LandedCache } from './ledger-evidence.ts'
+import { landedState, thisInstall } from './landed.ts'
 
 /** What a Claude Code session can switch to from the app's header (one tap, applied before its next turn). */
 const CLAUDE_EFFORTS = ['low', 'medium', 'high', 'max']
@@ -567,6 +568,7 @@ export class Weevils {
       // Evidence is read on this machine only: another machine's folder is not here.
       commits: async (s, since) => (s.machineId === MACHINE.id && s.cwd ? this.landed.get(s.cwd, since) : []),
       commitChanges: async (s, id) => (s.machineId === MACHINE.id && s.cwd ? commitChanges(s.cwd, id) : ''),
+      landed: async (s, c) => (s ? (s.machineId === MACHINE.id && s.cwd ? landedState(s.cwd, c) : {}) : landedState(thisInstall().root, c)),
     },
   }) : null
   h24: H24Activity[] = []

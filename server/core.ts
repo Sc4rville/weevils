@@ -433,11 +433,19 @@ export const joinContext = (block: string, extra: string): string => {
   return block.trim() ? block.replace(/⟧\s*$/, ` — ${more}⟧`) : ` ⟦weevils — ${more}⟧`
 }
 
+/** A message's own hidden block (a connected agent's link to a chat, a capture's note) and weevils' context for weevboss,
+ *  as one block at the end: never two, which a display would strip only in part. */
+export const withContext = (text: string, block: string): string => {
+  const extra = block.match(/⟦weevils — ([^⟧]*)⟧/)?.[1] ?? ''
+  const own = text.match(CONTEXT_BLOCK)
+  return own ? text.slice(0, own.index) + joinContext(own[0], extra) : text + joinContext('', extra)
+}
+
 /** The app-locale instruction rides on a session's first brief only: never on a slash command (« /effort high ⟦…⟧ » is no
  *  longer a command), never twice (every message ended with it, sessions answered « no task in this message yet » and
- *  were all titled after it). */
+ *  were all titled after it). A message with its own hidden block (a connected agent's) gets it inside that block. */
 export const withAppLocale = (text: string, first: boolean): string =>
-  first && activeRequestLang() && text.trim() && !text.trimStart().startsWith('/') && !text.includes('⟦weevils') ? text + joinContext('', tr(M).appLocale) : text
+  first && activeRequestLang() && text.trim() && !text.trimStart().startsWith('/') && !text.includes(tr(M).appLocale) ? withContext(text, joinContext('', tr(M).appLocale)) : text
 
 /** A signed message in weevboss's thread from someone outside it (an agent key, a connected chat app, a declared
  *  author): shown to the person as that author's bubble. Agent coordination (a session's report, a relay's return,
@@ -3653,7 +3661,7 @@ export class Weevils {
     }
     this.prepareOrchestrator()
     // Ce que weevilsd a écrit en son nom depuis sa dernière réponse (accueil, branchements) : joint au message.
-    text = text + joinContext(this.setup?.contextFor(brief) ?? '', this.bossBackContext())
+    text = withContext(text, joinContext(this.setup?.contextFor(brief) ?? '', this.bossBackContext()))
     if (this.bossTurns) {
       // One stateless turn per message, in order; a message that arrives during a turn waits for the next one.
       this.bossTurns.enqueue(text, cid ?? undefined)
@@ -4300,12 +4308,12 @@ export class Weevils {
     this.prepareOrchestrator()
     const boss = this.codexBoss()
     if (boss?.id && (this.codexBridge.can(boss.id) || await this.codexBridge.reachable?.(boss.id))) {
-      await this.codexBridge.send(boss.id, (text + joinContext(context, unanswered ? tr(R).bossUnanswered : '')).trim())
+      await this.codexBridge.send(boss.id, withContext(text, joinContext(context, unanswered ? tr(R).bossUnanswered : '')).trim())
       this.bump()
       return { id: boss.id }
     }
     if (boss?.pane) {
-      await this.deliver(boss.pane.name, boss.pane.sessionId, (text + joinContext(context, unanswered ? tr(R).bossUnanswered : '')).trim())
+      await this.deliver(boss.pane.name, boss.pane.sessionId, withContext(text, joinContext(context, unanswered ? tr(R).bossUnanswered : '')).trim())
       this.bump()
       return { id: boss.id ?? boss.pane.name }
     }
@@ -4313,7 +4321,7 @@ export class Weevils {
     const e = this.relay?.episode()
     const t = tr(R)
     const until = e?.until ? t.until(clockOf(e.until, Date.now(), userTzOr(e.tz))) : ''
-    const first = (text + joinContext(context, preferredTool() === 'codex' ? this.threadDigest(this.orchestratorMessages().slice(-12)) : t.bossIn(t[`bossWhy_${e?.kind ?? 'limit'}`], until, this.threadDigest(this.orchestratorMessages().slice(-12)), unanswered))).trim()
+    const first = withContext(text, joinContext(context, preferredTool() === 'codex' ? this.threadDigest(this.orchestratorMessages().slice(-12)) : t.bossIn(t[`bossWhy_${e?.kind ?? 'limit'}`], until, this.threadDigest(this.orchestratorMessages().slice(-12)), unanswered))).trim()
     const known = boss?.id && boss.t ? boss.id : undefined
     // Standing in for Claude, or started fresh: Codex's strongest model at a real effort (server/codex-model.ts, D-17),
     // unless the person picked one for it in « Model and reasoning »: theirs holds. A weevboss the person moved to

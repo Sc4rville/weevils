@@ -4,7 +4,7 @@
 // token says which app it is: that app is the `app` of every key a call writes, whatever the call's own argument says.
 //
 //   send_to_weevboss     a chat, in parts of at most 40 messages, into the thread of its conversation; once complete,
-//                        handed to weevboss (a line in its thread, with the link)
+//                        handed to weevboss (the agent's note in its thread, with « The full chat » as a link)
 //   continue_with_agent  a request about a saved chat: to weevboss's thread (held for a dispatcher where weevboss
 //                        does not run)
 //   ask_weevboss         a message or a task for weevboss, in its thread
@@ -61,6 +61,12 @@ const APP: Schema = { enum: [...APPS] }
 const AGENT_NAME: Schema = { type: 'string', maxLength: NAME_MAX, description: 'Your own name, as the user calls you (the name they gave you, if any). weevils shows it, with the app\'s, on everything you send; give it once, it is kept.' } // i18n-ignore
 const REQUEST: Schema = { type: 'string', pattern: '^[a-z0-9-]{4,60}$', description: 'A short name for this request. Reuse it only to retry the same call, or to check it.' } // i18n-ignore
 
+/** An agent's own words as weevils shows them. Never a hidden ⟦weevils …⟧ block of its own: weevboss would read what
+ *  the person cannot see. */
+export const said = (text: string) => text.trim().replace(/⟦/g, '[').replace(/⟧/g, ']')
+/** What rides under a message for the agent that reads it, never shown in the app (shared/setup.ts CONTEXT_BLOCK). */
+export const hidden = (text: string) => ` ⟦weevils — ${text.replace(/⟧/g, ']').trim()}⟧`
+
 export interface ToolDef {
   name: string
   title: string
@@ -76,7 +82,7 @@ export const TOOLS: readonly ToolDef[] = [
   {
     name: 'send_to_weevboss',
     title: 'Save this chat and hand it to weevboss', // i18n-ignore
-    description: 'Save this chat in the user\'s weevbook (their notebook of conversations) and, once complete, hand it to weevboss: a line in its thread with the link. Send every message in order. More than 40 messages: send several parts, each with the offset of its first message, and `final: true` on the last. To have something done, also call ask_weevboss (or continue_with_agent) with the task itself.', // i18n-ignore
+    description: 'Save this chat in the user\'s weevbook (their notebook of conversations) and, once complete, hand it to weevboss: your note (in your own words) in its thread, with a link to the chat. Send every message in order. More than 40 messages: send several parts, each with the offset of its first message, and `final: true` on the last. To have something done, also call ask_weevboss (or continue_with_agent) with the task itself.', // i18n-ignore
     annotations: write,
     inputSchema: {
       type: 'object', additionalProperties: false,
@@ -95,6 +101,7 @@ export const TOOLS: readonly ToolDef[] = [
           },
         },
         final: { type: 'boolean' },
+        note: { type: 'string', maxLength: 2000, description: 'With final: true, what you tell weevboss about this chat, in your own words: weevils shows it as your message, with a link to the chat. To have something done, use ask_weevboss.' }, // i18n-ignore
         agent_name: AGENT_NAME,
       },
     },
@@ -224,7 +231,7 @@ export const TOOLS: readonly ToolDef[] = [
 ]
 
 /** What the chat app's model reads first (MCP `instructions`): its first 512 characters stand alone. */
-export const INSTRUCTIONS = 'weevils runs the user\'s coding agents and their assistant, weevboss. To get anything done, call ask_weevboss with the task (or start_session / send_to_session for one project), then check_request: everything you send is signed with your name (give agent_name once). Report only what check_request says. send_to_weevboss only saves this chat in the weevbook (all messages, parts of at most 40, the last final: true, one conversation name reused) and hands weevboss the link.' // i18n-ignore
+export const INSTRUCTIONS = 'weevils runs the user\'s coding agents and their assistant, weevboss. To get anything done, call ask_weevboss with the task (or start_session / send_to_session for one project), then check_request: everything you send is signed with your name (give agent_name once). Report only what check_request says. send_to_weevboss only saves this chat in the weevbook (all messages, parts of at most 40, the last final: true, one conversation name reused) and hands it to weevboss with your note.' // i18n-ignore
 
 // ---------------------------------------------------------------- arguments
 
@@ -720,7 +727,8 @@ export class Connector {
     return ok(withLink(`Saved ${plural(total, 'message', 'messages')} to "${cut(after.title || 'Untitled', 120)}"${where}.${note}${handed}`, link, LIMITS.final)) // i18n-ignore
   }
 
-  /** A complete chat, handed to weevboss: a line in its thread, signed by the agent, with the link and the file. The
+  /** A complete chat, handed to weevboss: the agent's note (else one plain sentence) in its thread, signed by the agent,
+   *  with a link on plain words; the address and the file for weevboss in the hidden block. The
    *  sentence the result adds: handed, already handed, or why not (the next final part tries again). */
   private async handOver(book: Weevbook, id: string, prefix: string, a: SendArgs, ctx: CallContext): Promise<string> {
     if (!this.o.host) return ''
@@ -731,12 +739,19 @@ export class Connector {
     if (this.limited(who.id)) return ' Not handed to weevboss yet: too many messages this minute. Send the last part again in a minute.' // i18n-ignore
     const m = deriveMeta(events)
     try {
-      await this.o.host.toBoss(signAs(who.id, tr(CM).savedChat(cut(m.title || 'Untitled', 120), m.project ?? '', total, `${ctx.base}/t/${id}`, this.fileOf(book, id)))) // i18n-ignore: the title's fallback, like thread.md
+      const title = cut(m.title || 'Untitled', 120) // i18n-ignore: the title's fallback, like thread.md
+      await this.o.host.toBoss(signAs(who.id, `${a.note?.trim() ? said(a.note) : tr(CM).sharedChat(title)}${this.chatLink(book, id, title, total, ctx)}`))
     } catch (e) {
       return ` Not handed to weevboss: ${this.why(e)}. Send the last part again later.` // i18n-ignore
     }
     this.handed.set(id, total)
     return ' Handed to weevboss: it shows in its thread in weevils. Nothing has started: to have something done, call ask_weevboss with the task.' // i18n-ignore
+  }
+
+  /** Under an agent's words in weevboss's thread: « The full chat » as a link for the person (never a bare address, a
+   *  path or an id in a bubble), the address and the readable file for weevboss in the hidden block. */
+  private chatLink(book: Weevbook, id: string, title: string, n: number, ctx: CallContext) {
+    return `\n\n[${tr(CM).fullChat}](/t/${id})${hidden(tr(CM).chatContext(title, n, `${ctx.base}/t/${id}`, this.fileOf(book, id)))}`
   }
 
   /** The thread's readable file, for weevboss (it reads the files of its machine). */
@@ -812,7 +827,7 @@ export class Connector {
     const m = deriveMeta(before)
     const n = before.filter((e) => e.type === 'message').length
     try {
-      await this.o.host!.toBoss(signAs(who.id, `${a.instruction.trim()}\n\n${tr(CM).aboutThread(cut(m.title || 'Untitled', 120), n, link, this.fileOf(book, id))}`)) // i18n-ignore: the title's fallback
+      await this.o.host!.toBoss(signAs(who.id, `${said(a.instruction)}${this.chatLink(book, id, cut(m.title || 'Untitled', 120), n, ctx)}`)) // i18n-ignore: the title's fallback
     } catch (e) {
       throw new Refusal(`Not delivered to weevboss: ${this.why(e)}. Nothing was sent; try again later.`) // i18n-ignore
     }
@@ -901,7 +916,7 @@ export class Connector {
     const who = this.names.resolve(ctx.app, ctx.grant, a.agent_name)
     if (this.limited(who.id)) return fail(LIMITED)
     try {
-      await host.toBoss(signAs(who.id, a.message.trim()))
+      await host.toBoss(signAs(who.id, said(a.message)))
     } catch (e) {
       return fail(`Not delivered to weevboss: ${this.why(e)}. Nothing was sent; try again later.`) // i18n-ignore
     }
@@ -935,7 +950,7 @@ export class Connector {
     if (this.limited(who.id)) return fail(LIMITED)
     let r: { id: string; machine?: string }
     try {
-      r = await host.start({ projectId: project.id, ...(a.engine ? { tool: a.engine } : {}), text: signAs(who.id, `${a.brief.trim()}\n\n${tr(CM).sessionGuard(who.name)}`), from: who.id })
+      r = await host.start({ projectId: project.id, ...(a.engine ? { tool: a.engine } : {}), text: signAs(who.id, `${said(a.brief)}${hidden(tr(CM).sessionGuard(who.name))}`), from: who.id })
     } catch (e) {
       return fail(`Not started: ${this.why(e)}. No session was started.`) // i18n-ignore
     }
@@ -953,7 +968,7 @@ export class Connector {
     const who = this.names.resolve(ctx.app, ctx.grant, a.agent_name)
     if (this.limited(who.id)) return fail(LIMITED)
     try {
-      await host.send(s.id, signAs(who.id, `${a.message.trim()}\n\n${tr(CM).sessionGuard(who.name)}`), who.id)
+      await host.send(s.id, signAs(who.id, `${said(a.message)}${hidden(tr(CM).sessionGuard(who.name))}`), who.id)
     } catch (e) {
       return fail(`Not delivered: ${this.why(e)}. Nothing was sent.`) // i18n-ignore
     }
@@ -1050,6 +1065,7 @@ interface SendArgs {
   offset: number
   messages: { role: 'user' | 'assistant'; text: string }[]
   final: boolean
+  note?: string
   agent_name?: string
 }
 interface ContinueArgs {

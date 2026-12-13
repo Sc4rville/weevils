@@ -206,7 +206,7 @@ describe('sign-in, end to end', () => {
     expect(sent.result.content[0].text).toMatch(new RegExp(`^Saved 2 messages to "Fake chat"\\. Handed to weevboss: .+ ${base.replace(/[.]/g, '\\.')}/t/[0-9A-Z]{26}$`))
     // weevboss got it, signed by the token's app (Claude), never by what the call said.
     expect(toBoss).toHaveLength(1)
-    expect(toBoss[0]).toMatch(/^\[from:claude-ai\] I saved a chat for you in the weevbook: "Fake chat", 2 messages\. Read it here: http:\/\/127\.0\.0\.1:\d+\/t\/[0-9A-Z]{26} \(file: .+thread\.md\)\.$/)
+    expect(toBoss[0]).toMatch(/^\[from:claude-ai\] Here is our chat, "Fake chat"\.\n\n\[The full chat\]\(\/t\/[0-9A-Z]{26}\) ⟦weevils — the chat saved in the weevbook "Fake chat" \(2 messages\): http:\/\/127\.0\.0\.1:\d+\/t\/[0-9A-Z]{26}, file .+thread\.md⟧$/)
     // The name an agent gives once is kept for its grant's later calls.
     const named = JSON.parse((await rpc(tokens.access_token, { jsonrpc: '2.0', id: 6, method: 'tools/call', params: { name: 'ask_weevboss', arguments: { message: 'Hello weevboss', request: 'say-hello', agent_name: 'Juniper' } } })).text)
     expect(named.result.content[0].text).toContain('signed Juniper (Claude.ai)')

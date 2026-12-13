@@ -9,6 +9,8 @@
 
 /* ---------- A large word, a fine activity line, then the drawer ---------- */
 :root[data-theme] { --automated-size: clamp(2.5rem, calc((100vw - 86px) / 5.6), 6.75rem); --rail: max(96px, calc(var(--automated-size) + 44px)); }
+:root[data-theme='system'] { --automated-ink: #a8124f; }
+:root[data-theme='system-dark'] { --automated-ink: #ff9ec4; }
 :root[data-theme='light'] { --automated-ink: #ce005f; }
 :root[data-theme='dark'] { --automated-ink: #ceff39; }
 :root[data-theme='desert'] { --automated-ink: #7a2a14; }

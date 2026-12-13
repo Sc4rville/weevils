@@ -3,12 +3,13 @@ import type { Snapshot } from '../../shared/api.ts'
 import { isOwnTheme } from '../../shared/own-layer.ts'
 import { ownThemeColor } from '../custom-layer.ts'
 
-export type BuiltinTheme = 'light' | 'dark' | 'zen' | 'graphite' | 'desert' | 'synthwave' | 'botanical' | 'vaporwave' | 'deco' | 'chalkboard' | 'chalkdust' | 'blueprint' | 'film' | 'kiln' | 'velvet' | 'seaglass' | 'atlas' | 'crt' | 'woodblock' | 'departures' | 'newsprint'
+export type BuiltinTheme = 'system' | 'light' | 'dark' | 'zen' | 'graphite' | 'desert' | 'synthwave' | 'botanical' | 'vaporwave' | 'deco' | 'chalkboard' | 'chalkdust' | 'blueprint' | 'film' | 'kiln' | 'velvet' | 'seaglass' | 'atlas' | 'crt' | 'woodblock' | 'departures' | 'newsprint'
 /** A theme: one of weevils' own, or one of the person's own layer (`my-<name>`, src/custom-layer.ts). */
 export type Theme = BuiltinTheme | `my-${string}`
 
-/** Ordre du sélecteur (un tap = le suivant). */
-export const THEMES: BuiltinTheme[] = ['light', 'dark', 'zen', 'graphite', 'desert', 'synthwave', 'botanical', 'vaporwave', 'deco', 'chalkboard', 'chalkdust', 'blueprint', 'film', 'kiln', 'velvet', 'seaglass', 'atlas', 'crt', 'woodblock', 'departures', 'newsprint']
+/** Ordre du sélecteur (un tap = le suivant). `system` first: weevils' own look, the one a new install wears, light or
+ *  dark with the device (docs/themes.md « System »). */
+export const THEMES: BuiltinTheme[] = ['system', 'light', 'dark', 'zen', 'graphite', 'desert', 'synthwave', 'botanical', 'vaporwave', 'deco', 'chalkboard', 'chalkdust', 'blueprint', 'film', 'kiln', 'velvet', 'seaglass', 'atlas', 'crt', 'woodblock', 'departures', 'newsprint']
 /** One of weevils' own themes (the person's own: isOwnTheme, shared/own-layer.ts). */
 export const isTheme = (v: unknown): v is BuiltinTheme => THEMES.includes(v as BuiltinTheme)
 
@@ -23,9 +24,32 @@ export const themeOf = (v: unknown): Theme | null =>
   isTheme(v) || isOwnTheme(v) ? v : typeof v === 'string' && Object.hasOwn(RETIRED_THEMES, v) ? RETIRED_THEMES[v] : null
 
 /** Barre d'état iOS (theme-color) quand aucune page n'est ouverte : la couleur de la bande du haut. */
-export const THEME_COLOR: Record<BuiltinTheme, string> = { light: '#B39BFF', dark: '#5522B5', zen: '#CFC2D5', graphite: '#C4C4C4', desert: '#D9A07E', synthwave: '#1E0B3A', botanical: '#A6D2A7', vaporwave: '#0D3343', deco: '#1C1507', chalkboard: '#182B23', chalkdust: '#182B23', blueprint: '#082F5F', film: '#291F17', kiln: '#69290C', velvet: '#390F2A', seaglass: '#ACDCD7', atlas: '#EFDCB5', crt: '#1D1105', woodblock: '#0C264A', departures: '#161616', newsprint: '#D9D4C6' }
+export const THEME_COLOR: Record<BuiltinTheme, string> = { system: '#F8F8FC', light: '#B39BFF', dark: '#5522B5', zen: '#CFC2D5', graphite: '#C4C4C4', desert: '#D9A07E', synthwave: '#1E0B3A', botanical: '#A6D2A7', vaporwave: '#0D3343', deco: '#1C1507', chalkboard: '#182B23', chalkdust: '#182B23', blueprint: '#082F5F', film: '#291F17', kiln: '#69290C', velvet: '#390F2A', seaglass: '#ACDCD7', atlas: '#EFDCB5', crt: '#1D1105', woodblock: '#0C264A', departures: '#161616', newsprint: '#D9D4C6' }
 /** The status bar's colour for a theme: a theme of the person's own gives its --agent (src/custom-layer.ts), else light's. */
-export const themeColor = (t: Theme): string => (isTheme(t) ? THEME_COLOR[t] : ownThemeColor(t) ?? THEME_COLOR.light)
+export const themeColor = (t: Theme, dark = deviceDark()): string =>
+  t === 'system' && dark ? SYSTEM_DARK_COLOR : isTheme(t) ? THEME_COLOR[t] : ownThemeColor(t) ?? THEME_COLOR.light
+
+/** The theme a new device wears until the person picks one: weevils' own, following the device. */
+export const DEFAULT_THEME: BuiltinTheme = 'system'
+/** `system` is one pick with two halves: the page wears `system` on a light device and this id on a dark one, each a
+ *  whole theme in the styles (its own block, its own place in every light or dark rule). Never a pick, never stored. */
+export const SYSTEM_DARK = 'system-dark'
+const SYSTEM_DARK_COLOR = '#111116'
+const DARK_DEVICE = '(prefers-color-scheme: dark)'
+/** Whether the device asks for dark (false where it cannot say: a test, an old browser). */
+export const deviceDark = (): boolean => {
+  try { return typeof matchMedia === 'function' && matchMedia(DARK_DEVICE).matches } catch { return false }
+}
+/** What `data-theme` carries for a pick: the pick itself, `system` on a dark device as its dark half. */
+export const wornTheme = (t: Theme, dark = deviceDark()): string => (t === 'system' && dark ? SYSTEM_DARK : t)
+const subscribeDevice = (f: () => void) => {
+  let mq: MediaQueryList | null = null
+  try { mq = typeof matchMedia === 'function' ? matchMedia(DARK_DEVICE) : null } catch { /* cannot say */ }
+  mq?.addEventListener?.('change', f)
+  return () => mq?.removeEventListener?.('change', f)
+}
+/** The device's light or dark, live: `system` turns with it, at sunset or when the person flips their phone's setting. */
+export const useDeviceDark = (): boolean => useSyncExternalStore(subscribeDevice, deviceDark, () => false)
 
 export type Page =
   | { kind: 'think' }

@@ -7,6 +7,7 @@
   --crit: #b34700;
 }
 [data-theme='dark'],
+:root[data-theme='system-dark'],
 :root[data-theme='synthwave'],
 :root[data-theme='vaporwave'],
 :root[data-theme='deco'],
@@ -21,6 +22,10 @@
 :root[data-theme='departures'] {
   --warn: #ffa347;
   --crit: #ffc27a;
+}
+:root[data-theme='system'] {
+  --warn: oklch(0.52 0.15 55);
+  --crit: oklch(0.44 0.13 48);
 }
 :root[data-theme='zen'] {
   --warn: oklch(0.56 0.12 55);

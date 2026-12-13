@@ -25,7 +25,7 @@ export const LINK_HUES: Record<LinkCategory, [number, number]> = {
   web: [70, 40],
 }
 
-const APP_THEMES = ['light', 'dark', 'zen', 'graphite', 'desert', 'synthwave', 'botanical', 'vaporwave', 'deco', 'chalkboard', 'chalkdust', 'blueprint', 'film', 'kiln', 'velvet', 'seaglass', 'atlas', 'crt', 'woodblock', 'departures', 'newsprint'] as const
+const APP_THEMES = ['system', 'system-dark', 'light', 'dark', 'zen', 'graphite', 'desert', 'synthwave', 'botanical', 'vaporwave', 'deco', 'chalkboard', 'chalkdust', 'blueprint', 'film', 'kiln', 'velvet', 'seaglass', 'atlas', 'crt', 'woodblock', 'departures', 'newsprint'] as const
 type AppTheme = (typeof APP_THEMES)[number]
 export type LinkTheme = AppTheme | `${AppTheme}-bubble` | `${AppTheme}-ext` | 'page-light' | 'page-dark'
 export const LINK_THEMES: LinkTheme[] = [...APP_THEMES, ...APP_THEMES.map((t) => `${t}-bubble` as const), ...APP_THEMES.map((t) => `${t}-ext` as const), 'page-light', 'page-dark']
@@ -93,6 +93,8 @@ const palette = (l: number, c: number) => Array.from({ length: 16 }, (_, i) => o
 const arc = (h0: number, h1: number, ls: number[], c: number) => Array.from({ length: 16 }, (_, i) => ok(ls[i % ls.length], c, (((h0 + ((h1 - h0) * i) / 15) % 360) + 360) % 360))
 /** Each app theme's weevboss band (--agent) and its --dl. */
 const AGENT: Record<(typeof APP_THEMES)[number], { agent: Rgb; dl: number }> = {
+  system: { agent: ok(0.98, 0.005, 290), dl: -0.045 },
+  'system-dark': { agent: ok(0.18, 0.01, 285), dl: 0.045 },
   light: { agent: hexToRgb('#b39bff'), dl: -0.075 },
   dark: { agent: hexToRgb('#5522b5'), dl: 0.07 },
   zen: { agent: ok(0.83, 0.03, 315), dl: -0.06 },
@@ -115,8 +117,12 @@ const AGENT: Record<(typeof APP_THEMES)[number], { agent: Rgb; dl: number }> = {
   departures: { agent: ok(0.2, 0, 0), dl: 0.05 },
   newsprint: { agent: ok(0.87, 0.02, 90), dl: -0.05 },
 }
+/** System's light slots (src/styles.css): each hue as pale as a screen shows it while slots 2 apart stay distinct. */
+const SYSTEM_LIGHT_SLOTS = [0.88, 0.875, 0.92, 0.915, 0.96, 0.955, 0.92, 0.91, 0.96, 0.95, 0.92, 0.91, 0.88, 0.87, 0.94, 0.93]
+/** System's tint under the person's own words in weevboss's thread (src/ui/dress.css --mine-bg): weevils' violet. */
+const SYSTEM_MINE = { light: ok(0.92, 0.05, 293), dark: ok(0.31, 0.075, 290) }
 /** Themes whose grounds are dark: their links are lighter than the grounds, the others darker. */
-const DARK = new Set<AppTheme>(['dark', 'synthwave', 'vaporwave', 'deco', 'chalkboard', 'chalkdust', 'blueprint', 'film', 'kiln', 'velvet', 'crt', 'woodblock', 'departures'])
+const DARK = new Set<AppTheme>(['system-dark', 'dark', 'synthwave', 'vaporwave', 'deco', 'chalkboard', 'chalkdust', 'blueprint', 'film', 'kiln', 'velvet', 'crt', 'woodblock', 'departures'])
 const baseOf = (theme: LinkTheme) => theme.replace(/-(bubble|ext)$/, '') as AppTheme
 
 /** An outside author's bubble in a session thread (src/styles.css .msg.orch.ext): the author's own colour brought to
@@ -126,12 +132,15 @@ const baseOf = (theme: LinkTheme) => theme.replace(/-(bubble|ext)$/, '') as AppT
 const EXT_AUTHORS = ['#3fc1f0', '#ff6b8a', '#ffcc00', '#a020ff', '#808080']
 function extGrounds(theme: AppTheme): Rgb[] {
   const { dl } = AGENT[theme]
-  const [l, k] = DARK.has(theme) ? [0.44 + dl, 0.95 * 1.1] : theme === 'zen' ? [0.86 + dl * 1.8, 0.35 * 1.1] : [0.82 + dl * 1.8, 0.55 * 1.1]
+  const [l, k] = theme === 'system' ? [0.9 + dl * 1.8, 0.3 * 1.1] : theme === 'system-dark' ? [0.3 + dl, 0.5 * 1.1] : DARK.has(theme) ? [0.44 + dl, 0.95 * 1.1] : theme === 'zen' ? [0.86 + dl * 1.8, 0.35 * 1.1] : [0.82 + dl * 1.8, 0.55 * 1.1]
   return EXT_AUTHORS.map((hex) => {
     const [, c, h] = rgbToOklch(hexToRgb(hex))
     return ok(l, c * k, h)
   })
 }
+
+/** Each ground and its sub-band (the app's `.tone`: one --dl deeper or brighter, same hue). */
+const tones = (gs: Rgb[], dl: number): Rgb[] => gs.flatMap((g) => [g, shift(g, dl, 1.06)])
 
 /** Every background a living link can sit on: in a theme, the page, the weevboss band, the project bands (--p0…--p15),
  *  the h24, devil and calm bands; in a « -bubble » row, weevboss's message inside a session thread (.msg.orch: its band
@@ -139,10 +148,16 @@ function extGrounds(theme: AppTheme): Rgb[] {
 function grounds(theme: LinkTheme): Rgb[] {
   if (theme.endsWith('-bubble')) {
     const { agent, dl } = AGENT[baseOf(theme)]
-    return [shift(agent, dl * 1.8, 1.1)]
+    // System: weevboss's words in a session sit on its own paper (src/ui/dress.css), someone else's on the shifted tone.
+    return baseOf(theme).startsWith('system') ? [shift(agent, dl * 1.8, 1.1), agent] : [shift(agent, dl * 1.8, 1.1)]
   }
   if (theme.endsWith('-ext')) return extGrounds(baseOf(theme))
   switch (theme) {
+    // System holds a link at 4.5:1 on the sub-bands too (a pause card, a toned row): each ground and its `.tone`.
+    case 'system':
+      return tones([AGENT.system.agent, ...arc(5, 342.5, SYSTEM_LIGHT_SLOTS, 0.045), ok(0.925, 0.045, 85), ok(0.87, 0.075, 55), ok(0.9, 0.06, 150), ok(0.95, 0.022, 165), SYSTEM_MINE.light], AGENT.system.dl)
+    case 'system-dark':
+      return tones([AGENT['system-dark'].agent, ...arc(5, 342.5, [0.25, 0.27, 0.29, 0.31], 0.045), ok(0.3, 0.045, 85), ok(0.33, 0.08, 50), ok(0.31, 0.06, 150), ok(0.24, 0.022, 165), SYSTEM_MINE.dark], AGENT['system-dark'].dl)
     case 'light':
       return [hexToRgb('#ffffff'), AGENT.light.agent, ...palette(0.8, 0.14), hexToRgb('#ffc64c'), hexToRgb('#ff9a3c'), hexToRgb('#7fe0a0'), ok(0.91, 0.045, 165)]
     case 'dark':

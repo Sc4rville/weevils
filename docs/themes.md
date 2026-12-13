@@ -32,6 +32,8 @@ working star `--fluo`, the 16 project slots `--p0…--p15`, voice logo `--anim-*
   `test/theme-contrast.test.ts` (ink ≥ 6:1, working star, AutoMark and 24/7 title ≥ 3:1 on every band and sub-band,
   no `--alert` of its own, project slots ≥ 2 apart at ΔOK ≥ 0.05); `test/logo-palette.test.ts` checks the logo and the
   recording colour;
+- **System comes first.** `system` is the theme a new install wears and the first in the selector; everything above
+  applies to it twice, once per half (« System », below). A theme added later never takes its place as the default;
 - project colours are slots, not hues: a project keeps its slot in every theme, only the slot's colour changes. Keep
   slots ordered (neighbours close, slots ≥ 2 apart distinct): the For you cards and feed bands rely on it.
 
@@ -45,6 +47,39 @@ working star `--fluo`, the 16 project slots `--p0…--p15`, voice logo `--anim-*
 - landing: a theme run's branch merges into next by itself once the checks pass (docs/automations/auto-merge.md).
   The run's post about its themes is held by weevils until they are on next **and** built in the running app, then
   shown with « Try this theme »; a theme that never lands is never announced (« The post », below).
+
+## System
+
+The theme most people see and keep (2026-12-13, from the person: « le thème le plus important de weevils, le plus
+neutre en même temps signature … qui va plaire à n'importe qui en gardant notre typo signature »). It is weevils with
+everything loud taken away, never weevils made generic:
+
+- **what stays**, because it is weevils: the typeface (Adwaita Sans, the app's own), the square rule, the flat bands,
+  your words as a square bubble whose right side fades into the page, the asterisk that turns while something works,
+  the same icons (no dress in `src/ui/dress.ts`), and each project's own hue, the very hues of light and dark;
+- **what goes**: saturated grounds. The page is paper (or near-black) with a breath of weevils' violet; a project's
+  band is a whisper of its hue. Colour is kept for what it says, and each says one thing: the green star (it works),
+  the magenta AutoMark (it runs alone), the four link colours (you can tap), and weevils' violet under your own words
+  in weevboss's thread, in the caret and in a selection;
+- **two halves, one pick.** The person picks `system`; the page wears `system` on a light device and `system-dark` on
+  a dark one, and turns with the device (`wornTheme`, `useDeviceDark` in `src/ui/app-context.tsx`). Each half is a
+  whole theme in the styles: its own block, its place in every light or dark rule, its row in
+  `shared/link-colors.ts`. `system-dark` is never offered, stored or linked: only `system` is. The first paint wears
+  it too (the small script in `index.html` and `next/index.html`), so nobody sees another theme's colour flash by;
+- **a new device wears it** (`DEFAULT_THEME`). An install where someone picked a theme keeps that pick; the earlier
+  default (light or dark, chosen once from the device and then frozen) is still in the list, for who liked it;
+- **the bar is higher than for any other theme** (`test/theme-contrast.test.ts` « system »): text at 7:1 on every band
+  and sub-band, the signs at 3:1, a link at 4.5:1 on the sub-bands too, and the quiet words the app dims (a machine's
+  name, a time, a plan, who wrote a line, a placeholder) held at 4.5:1 by a floor of its own in `src/ui/dress.css`;
+  states that dim a whole thing (off, resting, paused, disabled) keep their dimming;
+- **the slots.** Light half: chroma 0.045, each hue as pale as a screen can show it at that strength while two slots
+  at least 2 apart stay distinct (ΔOK ≥ 0.05) and none leaves the sRGB gamut, so the yellows and aquas sit nearest
+  the paper and the violets a step deeper, as hues do by nature (L 0.87 to 0.96). Dark half: the same hues at four
+  even depths (L 0.25 to 0.31). Change one and the test says which pair, or which slot's gamut, broke;
+- **a trap, and its fix**: the build turns `oklch()` into `lab()`, and a colour as close to grey as System's grounds
+  then loses its hue wherever a shade is derived from it (`oklch(from var(--agent) …)`: the composer came out pink
+  on a violet-white page). Its `--agent` is said once more inside `@supports (color: oklch(from red l c h))`, which
+  the build leaves alone; the test checks both say the same.
 
 ## A theme of your own
 
@@ -130,6 +165,7 @@ checks decide.
 
 | id | fr / en | kind | idea | project slots | what moves |
 |---|---|---|---|---|---|
+| `system` | système / system | light **and** dark, with the device | weevils with everything loud taken away: paper or near-black with a breath of violet, ink `#17151d` / `#f3f1f8`; weevils' violet under your own words; the default (« System », above) | the hues of light and dark as whispers: chroma 0.045, L 0.87–0.96 (as pale as each hue goes) / four depths L 0.25–0.31 | forest-green star on paper, neon green on black; magenta AutoMark; rose 24/7 title |
 | `light` | clair / light | light | vivid, black text | full rainbow, L 0.80 | green star, magenta AutoMark |
 | `dark` | sombre / dark | dark | deep but warm, white text | full rainbow, L 0.44 | neon green, pink |
 | `zen` | zen / zen | light | paper, sand, stone; reading | full rainbow, earthy pastel L 0.84 C 0.05 | muted green, plum |
@@ -168,6 +204,18 @@ link that names one, gets the theme standing for it (`RETIRED_THEMES` in `src/ui
 carbon → newsprint, terrazzo → desert); an old post announcing one keeps its words without the try link.
 
 ## Log
+
+### 2026-12-13 — System: the default, neutral and still weevils
+
+Asked as the most important theme: the one that pleases anyone and stays unmistakably weevils (« System », above).
+Until now a new install took light or dark from the device once and kept it for good, both of them loud (a lavender
+or deep-violet screen, saturated bands). What was audited on the running app, phone and laptop, and what System does
+about it: grounds too loud to sit in all day (paper and near-black); sixteen saturated bands stacked in the side bar
+(whispers of the same hues); weevboss's brief a grey slab inside a session (a sheet of its paper); quiet labels at
+3.3:1 (held at 4.5:1); a composer that came out pink on a violet-white page (the `@supports` fix); a default that
+never followed the device after the first day (it does now, live). Checked: the theme tests, both apps built, the
+real app's thread, a session, the side bar, settings, your factory and For you, light and dark, at 390 px and
+1440 px, every visible text measured in the page. Not checked: a real iPhone or Android phone, a Mac's Safari.
 
 ### 2026-12-02 — no more textures: the themes get dressed
 

@@ -9,7 +9,7 @@ import { flushSync } from 'react-dom'
 import { api, useLive } from './api'
 import { ThemeTryLayer } from './ui/theme-try'
 import { OwnLayer } from './ui/own-layer'
-import { Ctx, colorSlots, themeColor, themeOf, isSettled, setSettledNow, stableOrder, type AppCtx, type Page, type Theme } from './ui/app-context'
+import { Ctx, DEFAULT_THEME, colorSlots, themeColor, themeOf, useDeviceDark, wornTheme, isSettled, setSettledNow, stableOrder, type AppCtx, type Page, type Theme } from './ui/app-context'
 import { AgentBand, FootBand, ProjectBand } from './ui/bands'
 import { spring } from './ui/bits'
 import { H24Rail } from './ui/h24'
@@ -76,7 +76,7 @@ function initialTheme(): Theme {
   } catch {
     /* stockage indisponible */
   }
-  return matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+  return DEFAULT_THEME
 }
 
 export default function App() {
@@ -149,10 +149,11 @@ export default function App() {
     if (t && Date.now() - pickedAt.current > 4000) keepTheme(t)
   }, [shared, keepTheme])
 
+  const deviceIsDark = useDeviceDark()
   useEffect(() => {
-    document.documentElement.dataset.theme = theme
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', themeColor(theme))
-  }, [theme])
+    document.documentElement.dataset.theme = wornTheme(theme, deviceIsDark)
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', themeColor(theme, deviceIsDark))
+  }, [theme, deviceIsDark])
 
   // Sleep mode: the night palette on the whole interface (src/ui/night.css), on every device at once.
   useNightChrome(!!live.snap?.sleep?.on)

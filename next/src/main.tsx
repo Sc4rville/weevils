@@ -16,7 +16,7 @@ import { autoOfSession } from '../../src/ui/auto-model.ts'
 import { screenHeight, trackFullHeight } from '../../src/ui/viewport.ts'
 import { talkHost } from '../../src/ui/tour-bus.ts'
 import { improvingProject, mainProjectRank, selfProject } from '../../src/ui/recursive-identity.ts'
-import { Ctx, colorSlots, themeColor, themeOf, type AppCtx, type Page, type Theme } from '../../src/ui/app-context.tsx'
+import { Ctx, DEFAULT_THEME, colorSlots, themeColor, themeOf, useDeviceDark, wornTheme, type AppCtx, type Page, type Theme } from '../../src/ui/app-context.tsx'
 import { PageView, SessionTalkEdge, SessionTalkSlot } from '../../src/ui/pages.tsx'
 import { FootBand } from '../../src/ui/bands.tsx'
 import { Collapse, WorkingMark, composerLook, spring, threadLook } from '../../src/ui/bits.tsx'
@@ -104,8 +104,9 @@ function useTheme(shared: string | undefined): [Theme, (t: Theme) => void] {
       const t = themeOf(localStorage.getItem(THEME_KEY))
       if (t) return t
     } catch { /* no storage */ }
-    return matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+    return DEFAULT_THEME
   })
+  const dark = useDeviceDark()
   const pickedAt = useRef(0)
   useEffect(() => {
     const known = themeOf(shared)
@@ -114,10 +115,10 @@ function useTheme(shared: string | undefined): [Theme, (t: Theme) => void] {
     else if (shared && !known) freshNow()
   }, [shared])
   useLayoutEffect(() => {
-    document.documentElement.dataset.theme = theme
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', themeColor(theme))
+    document.documentElement.dataset.theme = wornTheme(theme, dark)
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', themeColor(theme, dark))
     try { localStorage.setItem(THEME_KEY, theme) } catch { /* no storage */ }
-  }, [theme])
+  }, [theme, dark])
   const pick = useCallback((t: Theme) => {
     pickedAt.current = Date.now()
     setTheme(t)

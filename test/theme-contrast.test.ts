@@ -131,3 +131,84 @@ it('dress colours read (WCAG AA, 4.5:1): art déco\'s gold names, the chalk name
   const sealInk = dressCss.match(/--seal-ink: (#[0-9a-f]{6})/)![1]
   expect(ratio(lab(sealInk), lab(seal)), 'woodblock seal').toBeGreaterThanOrEqual(4.5)
 })
+
+// System (docs/themes.md « System »): the theme a new install wears, light or dark with the device, held to a higher
+// bar than the others because most people keep it: text at 7:1 (AAA) on every band and sub-band, the signs at 3:1,
+// quiet words at 4.5:1 once dimmed, slots apart like everyone's, and its dark half in every dark-theme rule.
+const SYSTEM = ['system', 'system-dark'] as const
+const appCss = ['src/styles.css', 'src/ui/dress.css', 'src/ui/h24.css', 'src/ui/infra.css', 'src/ui/hints.css', 'src/ui/ask.css', 'src/ui/foryou.css', 'next/src/next.css'].map((f) => fs.readFileSync(f, 'utf8')).join('\n').replace(/\/\*[\s\S]*?\*\//g, '')
+const over = (fg: Lab, bg: Lab, a: number) => fg.map((x, i) => x * a + bg[i] * (1 - a)) as Lab
+
+it('system is the first theme of the selector and the one a new device wears; its dark half is worn, never picked', async () => {
+  const { DEFAULT_THEME, SYSTEM_DARK, wornTheme, themeColor, isTheme } = await import('../src/ui/app-context')
+  expect(THEMES[0]).toBe('system')
+  expect(DEFAULT_THEME).toBe('system')
+  expect(isTheme(SYSTEM_DARK)).toBe(false)
+  expect([wornTheme('system', false), wornTheme('system', true), wornTheme('dark', false), wornTheme('light', true)]).toEqual(['system', 'system-dark', 'dark', 'light'])
+  // The status bar wears each half's own ground (the hex of its --agent).
+  for (const [dark, id] of [[false, 'system'], [true, 'system-dark']] as const) {
+    const [a, b] = [lab(themeColor('system', dark).toLowerCase()), lab(vars(id).agent)]
+    expect(Math.hypot(...a.map((x, i) => x - b[i])), `${id} status bar`).toBeLessThan(0.012)
+  }
+  // The first paint wears it too, before the app loads (index.html of both apps).
+  for (const f of ['index.html', 'next/index.html']) {
+    const html = fs.readFileSync(f, 'utf8')
+    expect(html, f).toContain("localStorage.getItem('weevils-theme')")
+    expect(html, f).toContain("t = 'system-dark'")
+  }
+})
+
+it.each(SYSTEM)('%s: text at 7:1 on every band and sub-band, signs at 3:1, quiet words at 4.5:1, no alert of its own', (theme) => {
+  const v = vars(theme)
+  const mine = lab(dressCss.match(new RegExp(`:root\\[data-theme='${theme}'\\] \\{[^}]*--mine-violet: (oklch\\([^)]+\\))`))![1])
+  const quiet = Number(dressCss.match(/\.nx-row-machine,[\s\S]*?\{ opacity: ([\d.]+); \}/)![1])
+  for (const bg of [...grounds(theme), mine]) {
+    expect(ratio(lab(v.ink), bg), `${theme} ink`).toBeGreaterThanOrEqual(7)
+    expect(ratio(over(lab(v.ink), bg, quiet), bg), `${theme} quiet words`).toBeGreaterThanOrEqual(4.5)
+    expect(ratio(lab(v.fluo), bg), `${theme} working star`).toBeGreaterThanOrEqual(3)
+    expect(ratio(lab(v['auto-fluo']), bg), `${theme} AutoMark`).toBeGreaterThanOrEqual(3)
+    expect(ratio(lab(v['automated-ink']), bg), `${theme} 24/7 title`).toBeGreaterThanOrEqual(3)
+  }
+  const caret = lab(dressCss.match(new RegExp(`:root\\[data-theme='${theme}'\\] \\{[^}]*--caret: (oklch\\([^)]+\\))`))![1])
+  for (const bg of grounds(theme)) expect(ratio(caret, bg), `${theme} caret`).toBeGreaterThanOrEqual(3)
+  expect(v.alert, `${theme} sets no alert colour`).toBeUndefined()
+  expect(v.font, `${theme} wears the app's own face`).toBeUndefined()
+})
+
+it.each(SYSTEM)('%s: two project slots at least 2 apart stay distinct, and every slot stays in the screen\'s gamut', (theme) => {
+  const v = vars(theme)
+  const slots = Array.from({ length: 16 }, (_, i) => lab(v[`p${i}`]))
+  for (let i = 0; i < 16; i++)
+    for (let j = i + 2; j < 16; j++) expect(Math.hypot(...slots[i].map((x, k) => x - slots[j][k])), `${theme} p${i} / p${j}`).toBeGreaterThanOrEqual(0.05)
+  // A project keeps the hue it has in light and dark: System only whispers it.
+  for (let i = 0; i < 16; i++) expect(v[`p${i}`], `${theme} p${i} hue`).toMatch(new RegExp(` ${5 + 22.5 * i}\\)$`))
+  // In gamut (sRGB), with a hair of tolerance: a clipped slot would be closer to its neighbours than measured above.
+  for (const [L, a, b] of slots) {
+    const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3
+    const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3
+    const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3
+    for (const ch of [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s]) {
+      expect(ch, `${theme} slot in gamut`).toBeGreaterThanOrEqual(-0.004)
+      expect(ch, `${theme} slot in gamut`).toBeLessThanOrEqual(1.004)
+    }
+  }
+})
+
+it('system-dark stands in every rule made for the dark themes, system in every one made for the light ones', () => {
+  let dark = 0
+  let light = 0
+  for (const m of appCss.matchAll(/(?:^|[{}])([^{}]+)\{/g)) {
+    const sels = m[1].split(',').map((s) => s.trim())
+    if (sels.length < 2) continue
+    const rest = (id: string) => sels.filter((s) => s.includes(`[data-theme='${id}']`)).map((s) => s.replace(/^:root/, '').replace(`[data-theme='${id}']`, ''))
+    if (rest('dark').length && rest('synthwave').length) { dark++; expect(rest('system-dark'), m[1].trim().slice(0, 60)).toEqual(rest('dark')) }
+    if (rest('light').length && rest('zen').length) { light++; expect(rest('system'), m[1].trim().slice(0, 60)).toEqual(rest('light')) }
+  }
+  expect(dark).toBeGreaterThanOrEqual(7)
+  expect(light).toBeGreaterThanOrEqual(2)
+})
+
+it('system\'s grounds are said once more as oklch where shades are derived from them, with the very same values', () => {
+  const again = fs.readFileSync('src/styles.css', 'utf8').match(/@supports \(color: oklch\(from red l c h\)\) \{([\s\S]*?)\n\}/)![1]
+  for (const theme of SYSTEM) expect(again).toContain(`:root[data-theme='${theme}'] { --agent: ${vars(theme).agent}; }`)
+})

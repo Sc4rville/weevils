@@ -140,3 +140,25 @@
 :root[data-theme='seaglass'] { --caret: var(--fluo); }
 :root[data-theme='blueprint'] ::selection, :root[data-theme='film'] ::selection, :root[data-theme='kiln'] ::selection, :root[data-theme='velvet'] ::selection { background: var(--fluo); color: var(--calm); }
 :root[data-theme='seaglass'] ::selection { background: color-mix(in oklab, var(--fluo) 30%, transparent); }
+
+/* System (docs/themes.md « System »): weevils' own face and its own icons, nothing added. Its one touch of dress is
+   where weevils' violet lives: under your own words in weevboss's thread (the bubble's tint, square, fading on its
+   right like everywhere), in the caret and in a selection. A session keeps its project's tint under your words. */
+:root[data-theme='system'] { --mine-violet: oklch(0.92 0.05 293); --caret: oklch(0.5 0.2 293); }
+:root[data-theme='system-dark'] { --mine-violet: oklch(0.31 0.075 290); --caret: oklch(0.78 0.15 293); }
+:root:is([data-theme='system'], [data-theme='system-dark']) .nx-boss :is(.msg.band.tone:not(.orch), .nx-me) { --mine-bg: var(--mine-violet); }
+/* weevboss's own words inside a session: a sheet of its paper on the project's tint, not a grey slab. */
+:root:is([data-theme='system'], [data-theme='system-dark']) .session-thread .msg.orch:not(.ext):not(.peer) { --orch-bg: var(--agent); }
+:root:is([data-theme='system'], [data-theme='system-dark']) ::selection { background: var(--mine-violet); }
+/* Quiet words stay words: what the app says in a low voice (a machine's name, a time, a plan, a note, who wrote a
+   line, the words waiting in a box) holds 4.5:1 on System's pale bands and its deep ones; at the app's usual .5 to .62
+   they fell to 3.3:1 there. States that dim a whole thing (off, resting, paused, disabled) keep their dimming. */
+:root:is([data-theme='system'], [data-theme='system-dark']) :is(
+  .nx-row-machine, .nx-fx-plan, .nx-fx-parts, .nx-fx-fold .nx-row-title, .nx-mo-label, .nx-mo-facts dt, .rq-n, .nx-tour-count, .nx-empty,
+  .fy-side-quote, .nx-stage .session-page .session-thread .msg .who, .page.calm .msg .who, .thread-time, .msg.band.notice-note > .in,
+  .away-card .away-note, .engine-handover .eh-name, .reply-quote, .step-raw .meta, .session-now, .session-now[data-state="calm"],
+  .bring-when, .fy-line-more, .fy-no
+) { opacity: .7; }
+:root:is([data-theme='system'], [data-theme='system-dark']) ::placeholder,
+:root:is([data-theme='system'], [data-theme='system-dark']) :is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer textarea::placeholder,
+:root:is([data-theme='system'], [data-theme='system-dark']) .fy-sheet-say input::placeholder { opacity: .7; }

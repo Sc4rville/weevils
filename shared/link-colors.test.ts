@@ -32,7 +32,7 @@ describe('living link colours', () => {
   it('gives the app one rule per category and theme, one inside weevboss bubbles, one inside an outside author\'s', () => {
     for (const kind of LINK_CATEGORIES) {
       expect(css).toContain(`:root .living.lk-${kind}`)
-      for (const t of ['dark', 'zen', 'graphite', 'desert', 'synthwave', 'botanical', 'vaporwave', 'deco', 'chalkboard', 'chalkdust', 'blueprint', 'film', 'kiln', 'velvet', 'seaglass', 'atlas', 'crt', 'woodblock', 'departures', 'newsprint']) expect(css).toContain(`:root[data-theme='${t}'] .living.lk-${kind}`)
+      for (const t of ['system', 'system-dark', 'dark', 'zen', 'graphite', 'desert', 'synthwave', 'botanical', 'vaporwave', 'deco', 'chalkboard', 'chalkdust', 'blueprint', 'film', 'kiln', 'velvet', 'seaglass', 'atlas', 'crt', 'woodblock', 'departures', 'newsprint']) expect(css).toContain(`:root[data-theme='${t}'] .living.lk-${kind}`)
       expect(css).toContain(`:root[data-theme='graphite'] .msg.orch .living.lk-${kind}`)
       expect(css).toContain(`:root[data-theme='graphite'] .msg.orch.ext .living.lk-${kind}`)
     }

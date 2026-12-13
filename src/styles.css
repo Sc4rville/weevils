@@ -91,6 +91,90 @@
   --dl: 0.07;
 }
 
+/* System (the theme a new install wears, docs/themes.md « System »): weevils with everything loud taken away. Paper
+   and ink with a breath of weevils' violet, the same typeface, the same square rule. Each project keeps its hue (the
+   very hues of light and dark) as a whisper of it: on the light half every hue is as pale as a screen can show it at
+   that strength while two slots at least 2 apart stay distinct, so yellows and aquas sit nearest the paper, violets
+   a step deeper, as hues do by nature; on the dark half, four even depths. Colour is kept for what it says: the star
+   that works, what runs alone, what can be tapped, and your own words, in weevils' violet (src/ui/dress.css). Two
+   halves, one pick: `system` on a light device, `system-dark` on a dark one (app-context.tsx wornTheme).
+   Measured in test/theme-contrast.test.ts: text ≥ 7:1 on every band and sub-band, signs ≥ 3:1, slots in gamut. */
+:root[data-theme='system'] {
+  color-scheme: light;
+  --ink: #17151d;
+  --logo-filter: brightness(.46);
+  --agent: oklch(0.98 0.005 290);
+  --devil: oklch(0.87 0.075 55);
+  --devil-reply: oklch(0.9 0.06 150);
+  --h24: oklch(0.925 0.045 85);
+  --calm: oklch(0.95 0.022 165);
+  --calm-soft: 0.03;
+  --fluo: oklch(0.5 0.17 146);
+  --p0: oklch(0.88 0.045 5);
+  --p1: oklch(0.875 0.045 27.5);
+  --p2: oklch(0.92 0.045 50);
+  --p3: oklch(0.915 0.045 72.5);
+  --p4: oklch(0.96 0.045 95);
+  --p5: oklch(0.955 0.045 117.5);
+  --p6: oklch(0.92 0.045 140);
+  --p7: oklch(0.91 0.045 162.5);
+  --p8: oklch(0.96 0.045 185);
+  --p9: oklch(0.95 0.045 207.5);
+  --p10: oklch(0.92 0.045 230);
+  --p11: oklch(0.91 0.045 252.5);
+  --p12: oklch(0.88 0.045 275);
+  --p13: oklch(0.87 0.045 297.5);
+  --p14: oklch(0.94 0.045 320);
+  --p15: oklch(0.93 0.045 342.5);
+  --anim-rec: oklch(0.5 0.19 25);
+  --anim-wait: oklch(0.5 0.17 146);
+  --anim-ready: oklch(0.5 0.17 146);
+  --anim-1: oklch(0.5 0.2 293);
+  --anim-2: oklch(0.5 0.14 240);
+  --anim-3: oklch(0.5 0.2 345);
+  --mix: 9%;
+  --dl: -0.045;
+}
+
+:root[data-theme='system-dark'] {
+  color-scheme: dark;
+  --ink: #f3f1f8;
+  --logo-filter: grayscale(1) brightness(.3) invert(1);
+  --agent: oklch(0.18 0.01 285);
+  --devil: oklch(0.33 0.08 50);
+  --devil-reply: oklch(0.31 0.06 150);
+  --h24: oklch(0.3 0.045 85);
+  --calm: oklch(0.24 0.022 165);
+  --calm-soft: -0.03;
+  --fluo: #39ff14;
+  --p0: oklch(0.25 0.045 5);
+  --p1: oklch(0.27 0.045 27.5);
+  --p2: oklch(0.29 0.045 50);
+  --p3: oklch(0.31 0.045 72.5);
+  --p4: oklch(0.25 0.045 95);
+  --p5: oklch(0.27 0.045 117.5);
+  --p6: oklch(0.29 0.045 140);
+  --p7: oklch(0.31 0.045 162.5);
+  --p8: oklch(0.25 0.045 185);
+  --p9: oklch(0.27 0.045 207.5);
+  --p10: oklch(0.29 0.045 230);
+  --p11: oklch(0.31 0.045 252.5);
+  --p12: oklch(0.25 0.045 275);
+  --p13: oklch(0.27 0.045 297.5);
+  --p14: oklch(0.29 0.045 320);
+  --p15: oklch(0.31 0.045 342.5);
+  --mix: 10%;
+  --dl: 0.045;
+}
+
+/* System's grounds once more, as oklch, for the browsers that derive a shade from them (`oklch(from var(--agent) …)`:
+   the composer, a sub-band): the build turns the blocks above into lab(), and a colour this close to grey loses its hue
+   there, so the derived shade came out pink on a violet-white page. Inside @supports the build leaves it alone. */
+@supports (color: oklch(from red l c h)) {
+  :root[data-theme='system'] { --agent: oklch(0.98 0.005 290); }
+  :root[data-theme='system-dark'] { --agent: oklch(0.18 0.01 285); }
+}
+
 /* Zen (lecture) : papier, sable, pierre. Texte anthracite, projets en pastel terreux, accents assourdis.
    Contrastes vérifiés (WCAG AA) : texte ≥ 6,4:1 sur toutes les bandes, étoile verte ≥ 4,1:1, logo animé ≥ 3,3:1.
    :root en plus : passe devant les :root plus bas (--fluo, palette du logo) qui ont sinon la même spécificité. */
@@ -2083,6 +2167,14 @@ button.copy.done {
   --auto-fluo: #e600c4;
 }
 
+:root[data-theme='system'] {
+  --auto-fluo: oklch(0.55 0.24 345);
+}
+
+:root[data-theme='system-dark'] {
+  --auto-fluo: #ff5cf4;
+}
+
 :root[data-theme='zen'] {
   --auto-fluo: oklch(0.52 0.17 335);
 }
@@ -2413,6 +2505,7 @@ button.copy.done {
   --who-c: oklch(from var(--who) 0.82 calc(c * 0.55) h);
 }
 [data-theme='dark'] .msg.orch.ext,
+[data-theme='system-dark'] .msg.orch.ext,
 [data-theme='vaporwave'] .msg.orch.ext,
 [data-theme='deco'] .msg.orch.ext,
 [data-theme='chalkboard'] .msg.orch.ext,
@@ -2432,6 +2525,15 @@ button.copy.done {
 }
 [data-theme='zen'] .msg.orch.ext {
   --who-c: oklch(from var(--who) 0.86 calc(c * 0.35) h);
+}
+/* System: an outside author's colour as a whisper on its pale bands; on its dark half, deep like its slots. */
+:root[data-theme='system'] .msg.orch.ext {
+  --who-c: oklch(from var(--who) 0.9 calc(c * 0.3) h);
+}
+:root[data-theme='system-dark'] .msg.orch.ext {
+  --who-c: oklch(from var(--who) 0.3 calc(c * 0.5) h);
+  --orch-bg: oklch(from var(--who-c) calc(l + var(--dl)) calc(c * 1.1) h);
+  background: var(--orch-bg);
 }
 
 /* ---------- Ligne de session : une seule ligne, l'activité à droite ---------- */
@@ -3207,6 +3309,7 @@ button.copy.done {
 }
 
 [data-theme='dark'] .peek-item.orch.ext,
+[data-theme='system-dark'] .peek-item.orch.ext,
 [data-theme='vaporwave'] .peek-item.orch.ext,
 [data-theme='deco'] .peek-item.orch.ext,
 [data-theme='chalkboard'] .peek-item.orch.ext,
@@ -3224,6 +3327,12 @@ button.copy.done {
 
 [data-theme='zen'] .peek-item.orch.ext {
   --who-c: oklch(from var(--who) 0.86 calc(c * 0.35) h);
+}
+:root[data-theme='system'] .peek-item.orch.ext {
+  --who-c: oklch(from var(--who) 0.9 calc(c * 0.3) h);
+}
+:root[data-theme='system-dark'] .peek-item.orch.ext {
+  --who-c: oklch(from var(--who) 0.3 calc(c * 0.5) h);
 }
 
 .peek-item.devil {
@@ -3499,6 +3608,7 @@ button.copy.done {
 }
 
 [data-theme='dark'] .wv-flash,
+[data-theme='system-dark'] .wv-flash,
 [data-theme='vaporwave'] .wv-flash,
 [data-theme='deco'] .wv-flash,
 [data-theme='chalkboard'] .wv-flash,

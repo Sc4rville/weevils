@@ -2,6 +2,17 @@
 
 A short summary of what changed after the first working version.
 
+## 2026-12-13
+
+### System: weevils' own look, calm, for everyone
+- A new theme, **system**, first in the list and the one a new install wears. It is weevils with everything loud
+  taken away: a paper page (near-black at night) instead of a coloured screen, each project a whisper of its colour,
+  the same typeface, square corners and bubbles. Colour is kept for what it tells you: the star that works, what runs
+  alone, what you can tap, and your own words, in weevils' violet.
+- It follows your device: light by day, dark when your phone or computer goes dark, by itself.
+- Text is easier to read than in any other theme, small grey words included.
+- Your current theme does not change. To try it: Settings → theme → system.
+
 ## 2026-12-07
 
 ### Claude has an on/off switch, like every other AI

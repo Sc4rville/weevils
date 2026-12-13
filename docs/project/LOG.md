@@ -4,6 +4,7 @@
 
 ## 2026-12
 
+- 2026-12-13 · Devil mode is back in next: a small devil under the side-talk button on weevboss's screen, only where a devil model is plugged in (DEVIL_API_URL in the install's own settings); on, messages go to that model in the same thread. The owner's install talks to abliteration.ai (abliterated-model-large-v2) · r1165 · 7633c7d
 - 2026-12-13 · A run's work that did not land no longer asks the person when weevils can fix it: failed checks, a moved branch or uncommitted work send the run's own session back to fix it (2 rounds), then it lands; a landing a restart cut resumes at start. Only work outside the job, secrets, instructions or anoth · r1140 · c356ae2
 - 2026-12-13 · Connector agents reach weevboss and sessions under their own name, with honest status; outside authors' messages show in weevboss's thread as left coloured bubbles; /t/<thread> reads a weevbook thread (needs a weevilsd restart for the server part) · r1142 r1144 r1145 r1146 · 7d2727e
 - 2026-12-13 · Automations heal themselves: a recurring one always takes its next slot, a one-off rests then retries, a start weevils failed is retried at start; no more failure talks (the open one leaves); updates go ahead beside other worktrees; the next check has a 3 h limit. Polish pass restarted on 13 Dec (it · r1140 · f8b608a

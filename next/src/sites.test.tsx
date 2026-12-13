@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// A project's running site inside the app (sites.tsx, server/site-proxy.ts): one row under its project to open it, and
+// A project's running site inside the app (sites.tsx, server/site-proxy.ts): one quiet link inside its unfolded project to open it, and
 // its page with the site filling it, sandboxed, on a phone's width.
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
@@ -47,12 +47,13 @@ it('a project with nothing running has no site row', async () => {
   expect(asked).toEqual(['/api/web/sites'])
 })
 
-it('a running site gets one row, in a link colour, that opens it in the app', async () => {
+it('a running site gets one quiet link, in a link colour, no icon, that opens it in the app', async () => {
   list = [site()]
   await mount(<SiteRows project={trading} page={(p) => void did.push(p)} />)
   const row = host.querySelector<HTMLButtonElement>('.nx-site-row')!
-  expect(row.textContent).toBe('Open the site')
+  expect(row.textContent).toBe('See the site')
   expect(row.querySelector('.living.lk-look')).not.toBeNull()
+  expect(row.querySelector('svg')).toBeNull()
   await act(async () => row.click())
   expect(did).toEqual([{ kind: 'site', id: 'mac:trading' }])
 })

@@ -1,7 +1,7 @@
 // A project's running site, inside the app (server/site-proxy.ts, docs/LINKS.md « Your running sites »): a dev server
-// on any of the person's machines gets one row under its project, « Open the site », and opens as a page of the app,
+// on any of the person's machines gets one quiet link inside its unfolded project, « See the site », and opens as a page of the app,
 // behind the weevils login, sandboxed. No new tab, nothing published. The list is asked while the app is in view.
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { Project } from '../../shared/api.ts'
 import type { RunningSite, RunningSites } from '../../shared/sites.ts'
 import { useApp } from '../../src/ui/app-context.tsx'
@@ -66,17 +66,17 @@ export function useSites(): RunningSite[] | null {
 export const sitesOf = (all: readonly RunningSite[] | null, project: Pick<Project, 'id' | 'name'>): RunningSite[] =>
   (all ?? []).filter((s) => s.projectId === project.id).sort((a, b) => Number(b.name === project.name) - Number(a.name === project.name) || a.port - b.port)
 
-/** Under a project's name in the side bar: one row per running site, the one way to open it. */
+/** Inside a project unfolded in the side bar, first under its name: one quiet coloured link per running site, « See the
+ *  site », no icon and no box (folded, nothing of it shows). The one way to open it. */
 export function SiteRows({ project, page }: { project: Project; page: (p: NxPage) => void }) {
   const t = useT(M)
   const mine = sitesOf(useSites(), project)
   if (!mine.length) return null
   return (
     <>
-      {mine.map((s, i) => (
-        <button key={s.id} className="nx-row nx-sub nx-site-row" style={{ '--step': i } as CSSProperties} onClick={() => page({ kind: 'site', id: s.id })}>
-          <span className="nx-mark"><Icon name="page" /></span>
-          <span className="nx-row-text"><span className="nx-row-title living lk-look">{mine.length > 1 ? t.openNamed(s.name) : t.open}</span></span>
+      {mine.map((s) => (
+        <button key={s.id} type="button" className="nx-site-row" onClick={() => page({ kind: 'site', id: s.id })}>
+          <span className="living lk-look">{mine.length > 1 ? t.openNamed(s.name) : t.open}</span>
         </button>
       ))}
     </>

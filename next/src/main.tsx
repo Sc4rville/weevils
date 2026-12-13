@@ -271,9 +271,9 @@ export function ProjectGroup({ snap, project, color, current, open, page, boss, 
           </button>
         </div>
       </div>
-      {/* Its running site, if it has one: one row to open it inside the app (sites.tsx). */}
-      <SiteRows project={project} page={page} />
       <Collapse open={!folded}>
+      {/* Its running site, if it has one: a quiet link to open it inside the app, unfolded only (sites.tsx). */}
+      <SiteRows project={project} page={page} />
       {release && (
         <button className="nx-row nx-sub nx-more nx-release-row" onClick={() => page({ kind: 'project', projectId: project.id })}>
           <span className="nx-mark" />

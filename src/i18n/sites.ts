@@ -3,10 +3,10 @@ import { defineMessages } from './index'
 // A project's running site, opened inside the app (next/src/sites.tsx, server/site-proxy.ts).
 export default defineMessages({
   fr: {
-    /** The row under a project with one site running. */
-    open: 'Ouvrir le site',
+    /** The link inside an unfolded project with one site running. */
+    open: 'Voir le site',
     /** The row when the project runs several. */
-    openNamed: (name: string) => `Ouvrir ${name}`,
+    openNamed: (name: string) => `Voir ${name}`,
     kicker: 'site',
     frame: 'site',
     reload: 'recharger',
@@ -16,8 +16,8 @@ export default defineMessages({
     goneLine: 'Il s’est arrêté. Demande à sa conversation de le relancer : il revient ici tout seul.',
   },
   en: {
-    open: 'Open the site',
-    openNamed: (name: string) => `Open ${name}`,
+    open: 'See the site',
+    openNamed: (name: string) => `See ${name}`,
     kicker: 'site',
     frame: 'site',
     reload: 'reload',

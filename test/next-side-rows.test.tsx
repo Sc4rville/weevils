@@ -16,6 +16,12 @@ vi.mock('react-dom/client', async (orig) => {
 vi.mock('../next/src/worker.ts', () => ({ registerWorker() {}, useWorker: () => null }))
 vi.mock('../next/src/fresh.ts', () => ({ keepFresh() {}, freshNow() {} }))
 vi.mock('../src/api', () => ({ api: {} }))
+// The running sites the side bar asks for (next/src/sites.tsx): one for « shop » when a test sets it.
+const siteList: { id: string; name: string; machine: string; port: number; projectId: string; open: string }[] = []
+vi.mock('../next/src/data.ts', async (orig) => {
+  const real = await orig<typeof import('../next/src/data.ts')>()
+  return { ...real, call: (m: string, url: string, ...rest: unknown[]) => (url === '/api/web/sites' ? Promise.resolve({ sites: siteList }) : (real.call as (...a: unknown[]) => unknown)(m, url, ...rest)) }
+})
 
 localStorage.setItem('weevils-language', 'en')
 const { MotionGlobalConfig } = await import('motion/react')
@@ -251,4 +257,25 @@ it('the engine at work is a quiet word on the line of a row that works or waits,
   draw([])
   expect(subs()).toEqual({ 'title of busy': 'Reading the cart', 'title of waits': 'Allow the push?', 'title of quiet': '' })
   expect(host.querySelector('.engine-name')).toBeNull()
+})
+
+it('a project\'s running site: nothing while the project is folded; unfolded, one quiet coloured link « See the site », no icon, that opens it in the app', async () => {
+  siteList.splice(0, siteList.length, { id: 'mac:shop', name: 'shop', machine: 'mac', port: 5173, projectId: 'shop', open: '/?__wv=k5173.mac' })
+  const pages: unknown[] = []
+  const snap = { now: NOW, projects: [project], sessions: [s('a', 5)], optimizers: [] } as unknown as Snapshot
+  const draw = () => act(() => root.render(<ProjectGroup snap={snap} project={project} color="p1" current={null} open={() => {}} page={(p) => pages.push(p)} />))
+  draw()
+  await act(async () => new Promise((r) => setTimeout(r, 0)))
+  const link = host.querySelector<HTMLElement>('.nx-site-row')!
+  expect(link.textContent).toBe('See the site')
+  expect(link.querySelector('.living.lk-look')).not.toBeNull()
+  expect(link.querySelector('svg, .nx-mark')).toBeNull()
+  expect(link.classList.contains('nx-row')).toBe(false)
+  await tap(link)
+  expect(pages).toEqual([{ kind: 'site', id: 'mac:shop' }])
+  // Folded by a tap on its name: the link goes with its sessions.
+  await tap(host.querySelector('.nx-project-head'))
+  expect(host.querySelector('.nx-site-row')).toBeNull()
+  expect(host.textContent).not.toContain('See the site')
+  siteList.length = 0
 })

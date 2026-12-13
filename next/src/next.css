@@ -1134,6 +1134,11 @@ html ::-webkit-scrollbar { display: none; }
 .nx-stage .session-page .session-thread > :has(> .thread-time) + :has(.msg) { margin-top: 6px; }
 .nx-stage .session-page .session-thread > :has(> .thread-time) { margin-top: 14px; }
 
+/* « See the site », inside an unfolded project (sites.tsx SiteRows): a coloured link on the line of its sessions' titles,
+   no icon, no box, no band; the tap area stays a finger's height. */
+.nx-site-row { display: block; width: 100%; min-height: 40px; padding: 8px var(--pad) 8px calc(var(--pad) + 34px); border: 0; background: none; text-align: left; font: inherit; font-size: 15px; cursor: pointer; }
+.nx-site-row .living { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
+
 /* A project's running site, inside the app (sites.tsx): the site fills its page on the white a site is drawn for
    (a site with no background of its own would otherwise sit on the theme), fading in once loaded. */
 .nx-site-frame iframe { background: #fff; opacity: 0; transition: opacity 0.25s ease; }

@@ -39,7 +39,8 @@ it.each(['light','dark','zen','graphite','desert','synthwave','botanical','vapor
     expect(bubble.textContent).not.toContain('[from:')
     // Check the session-specific cascade: continuous reading must not erase author colour again.
     const rules=[...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(m=>m[1].includes('.session-thread') && m[1].trim().split(',').some(s=>{try{return bubble.matches(s.trim())}catch{return false}}))
-    const backgrounds=rules.map(m=>m[2].match(/background:\s*([^;]+)/)?.[1]).filter(Boolean)
+    // The tint is named (--orch-bg, painted by background or by a bubble's own layer in next.css).
+    const backgrounds=rules.map(m=>(m[2].match(/--orch-bg:\s*([^;]+)/)??m[2].match(/background:\s*([^;]+)/))?.[1]).filter(Boolean)
     expect(backgrounds.at(-1)).toContain('var(--who-c, var(--agent))')
     // Only the person's own words sit on the right; someone else's prompt is their mirror: its edge line on the left.
     expect(rules.some(m=>m[2].includes('border-inline-start: 3px solid currentColor'))).toBe(true)

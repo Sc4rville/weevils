@@ -11,6 +11,7 @@ import { tr } from './i18n.ts'
 import { OLDER_SAID, pageBefore, type Before } from './older.ts'
 import M from './i18n/transcripts.ts'
 import { authorName, parseSigned } from './authors.ts'
+import { plainAgentText } from './connector/plain.ts'
 import { backgroundOf, bgLine, emptyBg, procInfo as procInfoOf, type BgState, type ProcInfo } from './background.ts'
 
 export interface Transcript {
@@ -99,8 +100,9 @@ export const unwrapPasted = (text: string) => text.replace(/<pasted_content\b[^>
 const userMsg = (id: string, raw: string, at: number): Message => {
   const text = unwrapPasted(raw)
   // Signé « [from:<id>] » (ou l'ancien « [weevils] ») : écrit par weevboss ou un agent externe, pas par l'utilisateur.
+  // A connected agent's older notice reads as it would be written today (connector/plain.ts).
   const signed = parseSigned(text)
-  return signed ? { id, role: 'orchestrator', author: signed.author, ...(signed.sourceThreadId ? {sourceThreadId:signed.sourceThreadId} : {}), text: signed.text, at, ...(['codex','claude','agent'].includes(signed.author) ? {coordination:true} : {}) } : { id, role: 'user', text, at }
+  return signed ? { id, role: 'orchestrator', author: signed.author, ...(signed.sourceThreadId ? {sourceThreadId:signed.sourceThreadId} : {}), text: plainAgentText(signed.text), at, ...(['codex','claude','agent'].includes(signed.author) ? {coordination:true} : {}) } : { id, role: 'user', text, at }
 }
 /** Only the bridge's deliberate human input, never arbitrary tool output or system context. */
 export function delegationInput(raw: unknown): { source: string; text: string } | null {

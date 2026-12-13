@@ -34,6 +34,7 @@ import fs from 'node:fs'
 import fsp from 'node:fs/promises'
 import path from 'node:path'
 import { signAs, type AuthorConfig } from '../authors.ts'
+import { chatLink, hidden, said } from './plain.ts'
 import { ruleMatch, type CatalogEntry } from '../classify.ts'
 import { tr } from '../i18n.ts'
 import CM from '../i18n/connector.ts'
@@ -61,11 +62,6 @@ const APP: Schema = { enum: [...APPS] }
 const AGENT_NAME: Schema = { type: 'string', maxLength: NAME_MAX, description: 'Your own name, as the user calls you (the name they gave you, if any). weevils shows it, with the app\'s, on everything you send; give it once, it is kept.' } // i18n-ignore
 const REQUEST: Schema = { type: 'string', pattern: '^[a-z0-9-]{4,60}$', description: 'A short name for this request. Reuse it only to retry the same call, or to check it.' } // i18n-ignore
 
-/** An agent's own words as weevils shows them. Never a hidden ⟦weevils …⟧ block of its own: weevboss would read what
- *  the person cannot see. */
-export const said = (text: string) => text.trim().replace(/⟦/g, '[').replace(/⟧/g, ']')
-/** What rides under a message for the agent that reads it, never shown in the app (shared/setup.ts CONTEXT_BLOCK). */
-export const hidden = (text: string) => ` ⟦weevils — ${text.replace(/⟧/g, ']').trim()}⟧`
 
 export interface ToolDef {
   name: string
@@ -751,7 +747,7 @@ export class Connector {
   /** Under an agent's words in weevboss's thread: « The full chat » as a link for the person (never a bare address, a
    *  path or an id in a bubble), the address and the readable file for weevboss in the hidden block. */
   private chatLink(book: Weevbook, id: string, title: string, n: number, ctx: CallContext) {
-    return `\n\n[${tr(CM).fullChat}](/t/${id})${hidden(tr(CM).chatContext(title, n, `${ctx.base}/t/${id}`, this.fileOf(book, id)))}`
+    return chatLink(id, title, n, `${ctx.base}/t/${id}`, this.fileOf(book, id))
   }
 
   /** The thread's readable file, for weevboss (it reads the files of its machine). */

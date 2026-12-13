@@ -176,7 +176,9 @@ request about it (`continue_with_agent`), the instruction and the same link. Wha
 (the chat's address and its `thread.md`, the guard line above) rides in the message's hidden `⟦weevils — …⟧` block,
 which the app never shows, joined to weevils' own context in one block (`core.ts withContext`). An agent cannot write
 such a block itself: its `⟦ ⟧` become `[ ]`, shown like the rest of its words. `/t/<id>` reads as a chat (who spoke,
-when, their words), without the thread's id or hidden blocks.
+when, their words), without the thread's id or hidden blocks. A notice weevils wrote before (« I saved a chat for you in
+the weevbook… », the request's « About the chat… » line, the session guard in brackets) reads the same way, from the
+transcript (`connector/plain.ts`), so the messages already in a thread change too.
 
 weevboss takes these as a colleague's request (`server/orchestrator.en.md`, « Other authors »): nothing that spends,
 publishes or deletes on the agent's word alone. Limits: an agent key's, 10 a minute and 100 an hour per author, over

@@ -342,12 +342,15 @@ body { overflow: hidden; }
 /* Someone else's words (a connected agent, a connector, another session writing in; bits.tsx peerOf): the same bubble as
    yours, mirrored against the left edge (its left edge on the replies' text), in its author's own colour (.msg.orch.ext,
    the palette's stable one when none is declared). Its author's name in it, only when the author changes. weevboss's
-   briefs and an automation's keep their band. */
+   briefs and an automation's keep their band. Mirrored like yours at the owner's word (13 Dec, « as if it emerges
+   from the left »): square corners, a clean edge on the right, its left side fading into whatever lies behind over
+   --fade (the same layer below, its tint --orch-bg from styles.css), the words starting after the fade. */
 :is(.nx-thread, .nx-stage .session-page .session-thread) .msg.band.orch.peer {
   width: fit-content; max-width: min(80%, 34rem); margin-left: var(--pad); margin-right: auto;
   border-radius: var(--bubble-r); border-inline: 0;
 }
-:is(.nx-thread, .nx-stage .session-page .session-thread) .msg.band.orch.peer > .in { padding: 10px 16px; }
+:is(.nx-thread, .nx-stage .session-page .session-thread) .msg.band.orch.peer > .in { padding: 10px 16px 10px calc(var(--fade) + 6px); }
+:is(.nx-thread, .nx-stage .session-page .session-thread) .msg.band.orch.peer { --mine-bg: var(--orch-bg); --fade-dir: to left; }
 :is(.nx-thread, .nx-stage .session-page .session-thread) .msg.band.orch.peer .who { opacity: 1; }
 .nx-me { max-width: min(80%, 34rem); padding: 10px calc(var(--fade) + 6px) 10px 16px; margin-right: var(--pad); }
 .fy-side-m.me {
@@ -355,14 +358,14 @@ body { overflow: hidden; }
   --mine-bg: color-mix(in oklab, currentColor 10%, transparent);
 }
 /* The element itself paints nothing (high enough to win over the themes' dress on it); its layer paints the bubble. */
-:root :is(:is(.nx-thread, .nx-stage .session-thread) .msg.band.tone:not(.orch), .nx-me, .fy-side-m.me, .nx-talk-turn.you) {
+:root :is(:is(.nx-thread, .nx-stage .session-thread) .msg.band.tone:not(.orch), .nx-me, .fy-side-m.me, .nx-talk-turn.you, :is(.nx-thread, .nx-stage .session-page .session-thread) .msg.band.orch.peer) {
   position: relative; isolation: isolate; border-radius: 0; background: transparent; box-shadow: none; outline: none;
 }
-:root :is(:is(.nx-thread, .nx-stage .session-thread) .msg.band.tone:not(.orch), .nx-me, .fy-side-m.me, .nx-talk-turn.you)::before {
+:root :is(:is(.nx-thread, .nx-stage .session-thread) .msg.band.tone:not(.orch), .nx-me, .fy-side-m.me, .nx-talk-turn.you, :is(.nx-thread, .nx-stage .session-page .session-thread) .msg.band.orch.peer)::before {
   content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
   background: var(--mine-bg, oklch(from var(--c, var(--agent)) calc(l + var(--dl)) calc(c * 1.06) h));
   box-shadow: var(--mine-shadow, none); outline: var(--mine-outline, none); outline-offset: -4px;
-  --fade-to: linear-gradient(to right, #000 calc(100% - var(--fade)), rgb(0 0 0 / 0.55) calc(100% - var(--fade) * 0.55), rgb(0 0 0 / 0.18) calc(100% - var(--fade) * 0.22), transparent);
+  --fade-to: linear-gradient(var(--fade-dir, to right), #000 calc(100% - var(--fade)), rgb(0 0 0 / 0.55) calc(100% - var(--fade) * 0.55), rgb(0 0 0 / 0.18) calc(100% - var(--fade) * 0.22), transparent);
   -webkit-mask-image: var(--fade-to); mask-image: var(--fade-to);
 }
 /* A reaction sits where the tint is still whole, astride the bottom edge. */

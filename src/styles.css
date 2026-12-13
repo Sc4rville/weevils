@@ -2402,7 +2402,9 @@ button.copy.done {
 
 /* Message de l'orchestrateur dans le fil d'une session : signé weevils, bulle d'une teinte légèrement différente (son violet), rien d'autre. */
 .msg.orch {
-  background: oklch(from var(--who-c, var(--agent)) calc(l + var(--dl) * 1.8) calc(c * 1.1) h);
+  /* Named, so a bubble that paints it on a layer of its own (next.css, someone else's words) takes the same tint. */
+  --orch-bg: oklch(from var(--who-c, var(--agent)) calc(l + var(--dl) * 1.8) calc(c * 1.1) h);
+  background: var(--orch-bg);
 }
 
 /* Agent externe (un auteur déclaré dans la config du serveur) : même bulle, sa couleur (config du serveur). En sombre, la même teinte assombrie comme la palette. */
@@ -2425,7 +2427,8 @@ button.copy.done {
 [data-theme='synthwave'] .msg.orch.ext {
   --who-c: oklch(from var(--who) 0.44 calc(c * 0.95) h);
   /* Keep the external bubble dark enough for its white text and living links. */
-  background: oklch(from var(--who-c) calc(l + var(--dl)) calc(c * 1.1) h);
+  --orch-bg: oklch(from var(--who-c) calc(l + var(--dl)) calc(c * 1.1) h);
+  background: var(--orch-bg);
 }
 [data-theme='zen'] .msg.orch.ext {
   --who-c: oklch(from var(--who) 0.86 calc(c * 0.35) h);
@@ -3944,7 +3947,8 @@ html[data-keyboard] .agent:not(.open) .agent-nav .fyt-words {
    the left edge (2026-11-22, replacing « on the right » of 2026-11-21). Its author's name and colour stay, its edge
    line on the left. */
 .session-thread .msg.band.orch {
-  background: oklch(from var(--who-c, var(--agent)) calc(l + var(--dl) * 1.8) calc(c * 1.1) h);
+  --orch-bg: oklch(from var(--who-c, var(--agent)) calc(l + var(--dl) * 1.8) calc(c * 1.1) h);
+  background: var(--orch-bg);
   color: var(--ink);
   margin-left: 0;
   margin-right: calc(var(--pad) * 2.5);

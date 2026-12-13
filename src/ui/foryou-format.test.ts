@@ -37,6 +37,12 @@ describe('formatOf', () => {
 })
 
 describe('a post: title on top, short text under it', () => {
+  it('a raw web address never shows in a post\'s words (its link is drawn under it): never « Tech/p/… » cut on its dots', () => {
+    expect(postParts(it0({ text: '1 new lead worth a reply: https://weevils.example.com/p/opportunities/opportunity-hunter-leads' }))).toEqual({ title: '1 new lead worth a reply', text: '' })
+    const p = postParts(it0({ kind: 'session', tone: 'result', text: 'The menu is live (https://shop.example.com/menu). Prices come from the sheet, see www.example.com/prices for the list.' }))
+    expect(p.title).toBe('The menu is live')
+    expect(`${p.title} ${p.text}`).not.toMatch(/https?:|www\.|example\.com|\/menu|\(\s*\)/)
+  })
   it('a caption splits into its title sentence and the rest', () => {
     const p = postParts(it0({ kind: 'media', media, title: 'Video cards lost their white boxes. Save is a plain icon now, play fades away.', text: '' }))
     expect(p).toEqual({ title: 'Video cards lost their white boxes', text: 'Save is a plain icon now, play fades away.' })

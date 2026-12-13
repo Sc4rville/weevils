@@ -82,6 +82,9 @@ export function plainLine(text: string): string {
     .replace(/`([^`]*)`/g, '$1')
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/(\*\*|__|\*|~~)/g, '')
+    // Web addresses never reach a card either (its link, when it has one, is drawn under it): « …: https://x/p/y »,
+    // « (www.x.com/a) ». Left in, the sentence cutting below broke them on their dots (« Tech/p/… » as a post's text).
+    .replace(/\s*[:–—-]?\s*\(?\b(?:https?:\/\/|www\.)[^\s<>()\]]+\)?/gi, (_, at: number, all: string) => (/^[.,;!?]/.test(all.slice(at + _.length)) ? '' : ' '))
     // File paths never reach a card: « ~/x/y.ts », « src/ui/a.tsx », « ./run.sh ».
     .replace(/(?<=^|\s)(?:(?:~|\.{1,2})?\/(?:[\w.-]+\/?)+|(?:[\w.-]+\/)+[\w-]+\.[a-z]{1,5})(?=[\s,;:)]|$)/g, ' ')
     .replace(/^\s*(?:#{1,6}|[-*•>]|\d+[.)])\s+/gm, '')

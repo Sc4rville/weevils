@@ -176,9 +176,8 @@ body { overflow: hidden; }
 .nx-settings .settings-band { padding-bottom: 0; }
 .nx-settings .settings-band > .in.head { min-height: var(--band-h); padding-top: 0; padding-bottom: 0; display: flex; align-items: center; box-sizing: border-box; gap: var(--mark-gap); }
 .nx-settings .settings-band > .in.head > .h2 { flex: 1; min-width: 0; }
-/* Its icon and its name in the columns of Your factory's rows right above it (Sessions, Tempo): the same mark width. */
-.nx-settings .settings-band > .in.head .nx-repo-mark { width: 22px; flex: none; }
-.nx-settings .settings-band > .in.head .nx-repo-mark .ic { width: 20px; height: 20px; }
+/* Its icon and its name in the columns of every band head above it (weevils, each project, your factory): the same
+   mark width and icon size (.nx-repo-mark), its name starting where theirs do. */
 .nx-project-name { font-size: 20px; letter-spacing: -0.01em; }
 /* The working star of a project sits in one column, just left of its « / », whatever the name's length: the name
    takes the room, the star ends the row's tap area (2026-11-23). */
@@ -205,8 +204,8 @@ body { overflow: hidden; }
 /* The working line under the last message: the app's `.working` (green star, its three breathing dots). */
 .nx-working { font-size: 14px; font-weight: 650; overflow: hidden; }
 .nx-me { transform-origin: 100% 100%; }
-/* Its name reads like the other section names (Autonomous): bold in the side bar means active, never a static label. */
-.nx-settings .settings-band .head .h2 { font-size: 20px; font-weight: 400; letter-spacing: -0.01em; }
+/* Its name reads like a resting band's name (a project, your factory): bold in the side bar means active, never a static label. */
+.nx-settings .settings-band .head .h2 { font-size: 20px; font-weight: 500; letter-spacing: -0.01em; }
 
 /* A project's line in the side bar: its name (folds its sessions), then the app's « / » and « > » (.chars .ch). */
 .nx-project-line { display: flex; align-items: center; padding-right: 6px; }

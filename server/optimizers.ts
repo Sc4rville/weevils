@@ -2092,9 +2092,9 @@ export class Optimizers {
       })
       .catch((e) => console.error(`[auto] push de « ${title} » : ${(e as Error).message}`))
       .finally(() => {
-        const now = this.get(id)
-        if (now?.landPending === startedAt) {
-          delete now.landPending
+        const cur = this.get(id)
+        if (cur && cur.landPending === startedAt) {
+          delete cur.landPending
           this.save()
         }
       })

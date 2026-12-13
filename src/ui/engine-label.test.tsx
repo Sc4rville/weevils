@@ -56,7 +56,7 @@ describe('engine label', () => {
   it('a session names its own engine once one is connected, with the words a person uses', () => {
     expect(sessionEngine(snapOf(['claude']), { tool: 'codex' })).toBe('codex')
     render(<EngineName tool="codex" />, snapOf(['claude']))
-    expect(host.textContent).toBe('ChatGPT')
+    expect(host.textContent).toBe('Codex')
     render(<EngineName tool="claude" />, snapOf(['claude']))
     expect(host.textContent).toBe('Claude')
   })

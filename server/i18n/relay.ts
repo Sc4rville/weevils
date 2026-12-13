@@ -5,7 +5,7 @@ import MachineProse from './machine-prose.ts'
 import { defineMessages } from '../i18n.ts'
 import { ENGINE_NAME } from '../../shared/engines.ts'
 
-// What the person reads (notifications of mode « ask », plan cards) names the engine as they know it: ChatGPT, never
+// What the person reads (notifications of mode « ask », plan cards) names the engine as they know it: Codex, never
 // « Codex relay » (shared/engines.ts). What an agent reads (plans, briefs, hidden blocks) keeps the tools' own names.
 const GPT = ENGINE_NAME.codex
 

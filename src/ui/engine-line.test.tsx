@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // Settings › « weevboss tourne sur » (prefs.tsx EngineLine, r1006): the engine weevboss is on now, named as people know
-// it (Claude, ChatGPT, never Codex); a tap opens weevboss's model picker, the one place its AI is chosen (2026-12-07).
+// it (Claude, Codex); a tap opens weevboss's model picker, the one place its AI is chosen (2026-12-07).
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it } from 'vitest'
@@ -33,8 +33,8 @@ const text = (el: Element) => (el.textContent ?? '').replace(/\s+/g, ' ').trim()
 it('the engine weevboss is on, by its people name', async () => {
   await mount('codex', ['claude', 'codex'])
   expect(text(rows()[0])).toContain('weevboss tourne sur')
-  expect(text(rows()[0])).toContain('ChatGPT')
-  expect(host.textContent).not.toContain('Codex')
+  expect(text(rows()[0])).toContain('Codex')
+  expect(host.textContent).not.toContain('ChatGPT')
 })
 
 it('a tap opens weevboss’s model picker, no second list of engines here', async () => {

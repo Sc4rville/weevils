@@ -125,9 +125,9 @@ describe('generators', () => {
     expect(w.picture).toMatchObject({ type: 'worth', spent: { value: 55 }, out: { value: 2 } })
   })
   it('let’s agree: engines that ran out, machines that share badly; settings only from the whitelist', () => {
-    expect(agreements(facts({ engines: { main: 'Claude', other: 'ChatGPT', outs: [T0 - DAY] } }))).toEqual([])
+    expect(agreements(facts({ engines: { main: 'Claude', other: 'Codex', outs: [T0 - DAY] } }))).toEqual([])
     expect(agreements(facts({ engines: { main: 'Claude', outs: [T0 - DAY, T0 - 2 * DAY] } }))).toEqual([])
-    const [e] = agreements(facts({ engines: { main: 'Claude', other: 'ChatGPT', outs: [T0 - DAY, T0 - 2 * DAY, T0 - 9 * DAY] } }))
+    const [e] = agreements(facts({ engines: { main: 'Claude', other: 'Codex', outs: [T0 - DAY, T0 - 2 * DAY, T0 - 9 * DAY] } }))
     expect(e.dek).toBe('Claude ran out 2 times this week.')
     expect(e.options?.map((o) => o.setting)).toEqual([{ key: 'relay.mode', value: 'auto' }, { key: 'relay.mode', value: 'ask' }, { key: 'relay.mode', value: 'never' }])
     expect(e.options?.every((o) => allowedSetting(o.setting))).toBe(true)
@@ -263,7 +263,7 @@ describe('Talks', () => {
   it('an agreement option sets the whitelisted setting and records the decision at once', async () => {
     const applied: string[] = []
     const { w, o } = writer()
-    const t = make({ writer: o, applySetting: (k, v) => (applied.push(`${k}=${v}`), true), facts: async () => facts({ engines: { main: 'Claude', other: 'ChatGPT', outs: [T0 - DAY, T0 - 2 * DAY] } }) })
+    const t = make({ writer: o, applySetting: (k, v) => (applied.push(`${k}=${v}`), true), facts: async () => facts({ engines: { main: 'Claude', other: 'Codex', outs: [T0 - DAY, T0 - 2 * DAY] } }) })
     const [a] = await t.scout()
     const v = await t.say(a.id, { option: 'ask' })
     expect(applied).toEqual(['relay.mode=ask'])
@@ -500,7 +500,7 @@ describe('facts', () => {
     expect(f.noGoals).toBe(false)
     expect(f.shipped).toEqual([{ key: 'r1', title: 'Gift cards', at: T0 - 3600_000, projectId: 'shop-app' }])
     expect(f.autos).toEqual([{ id: 'a', title: 'Night', fails7: 1 }])
-    expect(f.engines).toMatchObject({ main: 'Claude', other: 'ChatGPT', outs: [T0], mode: 'auto' })
+    expect(f.engines).toMatchObject({ main: 'Claude', other: 'Codex', outs: [T0], mode: 'auto' })
     expect(observed).toContainEqual({ engineOut: true })
   })
 })

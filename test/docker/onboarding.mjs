@@ -131,7 +131,7 @@ try {
       ok('the hello: 3 quick steps, step 1 Claude’s sign-in')
       check(has(t, /\*\*3 quick steps\*\*/), 'the welcome says how many steps')
       check(has(t, /claude\.(ai|com)\/oauth\/authorize/), 'Claude’s real sign-in link is in step 1')
-      check(has(t, /\[skip\]\(\/#do=skip\.claude\)/) && has(t, /\[ChatGPT instead\]/) && has(t, /\[get a Claude plan\]/), 'step 1 has ChatGPT, a plan and skip on their own line')
+      check(has(t, /\[skip\]\(\/#do=skip\.claude\)/) && has(t, /\[Codex instead\]/) && has(t, /\[get a Claude plan\]/), 'step 1 has Codex, a plan and skip on their own line')
       check(!has(t, /already connected|is connected/i), 'never « connected » while signed out')
     }
     await shot(pc, '1-hello')

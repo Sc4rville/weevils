@@ -1,6 +1,6 @@
 import { resetNotices } from './notice-store'
 // @vitest-environment happy-dom
-// ChatGPT carries the sessions on while Claude is at its limit: in mode « ask » one calm band while plans wait for a yes,
+// Codex carries the sessions on while Claude is at its limit: in mode « ask » one calm band while plans wait for a yes,
 // the grouped view of the plans (approve, adjust, wait for Claude, one by one or all at once), the setting. Never a limit
 // banner, never « weevboss répond par Codex », never « relais » on a session's row (reported 2026-12-05).
 import { act } from 'react'
@@ -187,15 +187,15 @@ describe('quand Claude est à court', () => {
     expect(button('97 %').getAttribute('aria-pressed')).toBe('true')
   })
 
-  it('un plan en cours d’écriture ne se valide pas encore ; un plan repris par ChatGPT mène à sa session', () => {
+  it('un plan en cours d’écriture ne se valide pas encore ; un plan repris par Codex mène à sa session', () => {
     const plans = [plan({ state: 'preparing', text: undefined }), plan({ sessionId: 's2', state: 'running', relayTo: 'c1' }), plan({ sessionId: 's3', state: 'waiting' })]
     render(<RelayPage />, snap(relay({ plans })))
     const cards = [...host.querySelectorAll('.relay-plan')]
     expect(button('valider', cards[0]).disabled).toBe(true)
     expect(text(cards[1])).toContain('attend le retour de Claude')
-    expect(text(cards[2])).toContain('ChatGPT a pris la suite')
+    expect(text(cards[2])).toContain('Codex a pris la suite')
     expect(text(cards[2])).not.toContain('le modèle')
-    act(() => button('voir la session ChatGPT →', cards[2]).click())
+    act(() => button('voir la session Codex →', cards[2]).click())
     expect(calls.pushed.at(-1)).toEqual({ kind: 'session', id: 'c1' })
   })
 
@@ -205,10 +205,10 @@ describe('quand Claude est à court', () => {
     expect(text(host)).not.toContain('relais')
   })
 
-  it('dans une session : « demander un plan à ChatGPT » et « reprend « titre » » en mots simples', async () => {
+  it('dans une session : « demander un plan à Codex » et « reprend « titre » » en mots simples', async () => {
     const cut = session({ id: 's1', tool: 'claude', status: 'interrupted' })
     render(<SessionRelay session={cut} onError={() => {}} />, snap(relay({ plans: [] }), [cut]))
-    await act(async () => button('⇄ demander un plan à ChatGPT').click())
+    await act(async () => button('⇄ demander un plan à Codex').click())
     expect(calls.request.at(-1)).toBe('s1')
     render(<SessionRelay session={session({ relayOf: 's1' })} onError={() => {}} />, snap(relay({ plans: [] }), [cut]))
     expect(text(host)).toBe('⇄ reprend « refonte du panier »')

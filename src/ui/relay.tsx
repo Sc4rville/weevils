@@ -12,7 +12,7 @@ import { Line, Prose, enterSends } from './bits'
 import { Shell } from './shell'
 import { threadsOn } from './threads-on'
 
-// When Claude is at its usage limit, ChatGPT carries the sessions on (server/relay.ts). Mode « auto » (a fresh install's)
+// When Claude is at its usage limit, Codex carries the sessions on (server/relay.ts). Mode « auto » (a fresh install's)
 // shows nothing at all. Mode « ask »: one calm band while plans wait for a yes, the grouped view of the plans (approve,
 // adjust or wait for Claude, one by one or all at once), the plan inside a session's page, the setting. Never in
 // weevboss's thread, never « weevboss answers through Codex » nor a limit banner (reported 2026-12-05): weevboss

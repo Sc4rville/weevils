@@ -233,7 +233,7 @@ describe('anticipation', () => {
     expect(x.written[0].prompt).toContain('refais le panier')
     expect(x.written[0].prompt).toContain('M panier.ts')
     expect(x.written[0].prompt).toContain('Tu ne modifies RIEN')
-    expect(x.notes).toEqual([{ title: 'Claude approche de sa limite', body: "t'es à 92 % de ta fenêtre 5 h, je garde ChatGPT au chaud", url: '/#relay' }])
+    expect(x.notes).toEqual([{ title: 'Claude approche de sa limite', body: "t'es à 92 % de ta fenêtre 5 h, je garde Codex au chaud", url: '/#relay' }])
     // Never a word in weevboss's thread (reported 2026-12-05).
     expect(x.said).toEqual([])
     // Écrit d'avance, pas encore montré ; aucun épisode, weevboss reste sur Claude.
@@ -258,7 +258,7 @@ describe('anticipation', () => {
     expect(x.sent).toHaveLength(1)
     expect(x.sent[0]).toMatchObject({ id: 's1', from: 'weevboss' })
     expect(x.sent[0].text).toContain('Finis seulement l\'étape en cours')
-    expect(x.notes.at(-1)).toEqual({ title: 'Claude à 97 % de sa fenêtre 5 h', body: "ChatGPT prépare la suite jusqu'à 18 h", url: '/#relay' })
+    expect(x.notes.at(-1)).toEqual({ title: 'Claude à 97 % de sa fenêtre 5 h', body: "Codex prépare la suite jusqu'à 18 h", url: '/#relay' })
     // Elle travaille encore : son plan n'est pas encore sur la table.
     expect(relay.view(NOW).plans).toEqual([])
     // Elle s'arrête : le plan écrit d'avance est là tout de suite, et se met à jour (elle a travaillé depuis).
@@ -293,7 +293,7 @@ describe('un seul message par seuil', () => {
       await run(relay, at + 5000)
       at += 2 * MIN
     }
-    expect(x.notes).toEqual([{ title: 'Claude approche de sa limite', body: "t'es à 90 % de ta semaine, je garde ChatGPT au chaud", url: '/#relay' }])
+    expect(x.notes).toEqual([{ title: 'Claude approche de sa limite', body: "t'es à 90 % de ta semaine, je garde Codex au chaud", url: '/#relay' }])
     expect(x.said).toEqual([])
     expect(x.written).toHaveLength(1)
     // La bascule : un second message, un seul, même si l'épisode se referme et se rouvre autour du seuil.
@@ -305,7 +305,7 @@ describe('un seul message par seuil', () => {
     }
     expect(x.said).toEqual([])
     expect(x.notes).toHaveLength(2)
-    expect(x.notes[1]).toMatchObject({ title: 'Claude à 97 % de sa semaine', body: expect.stringMatching(/^ChatGPT prépare la suite jusqu'à /) })
+    expect(x.notes[1]).toMatchObject({ title: 'Claude à 97 % de sa semaine', body: expect.stringMatching(/^Codex prépare la suite jusqu'à /) })
     // Un redémarrage de weevilsd ne redit rien.
     const again = world()
     fs.copyFileSync((relay as unknown as { file: string }).file, (again.relay as unknown as { file: string }).file)
@@ -344,7 +344,7 @@ describe('filet de sécurité', () => {
     await run(relay, NOW)
     await run(relay, NOW + 5000)
     expect(relay.view(NOW).limit).toMatchObject({ kind: 'limit', until: Date.parse('2026-11-10T17:00:00Z') })
-    expect(x.notes[0]).toEqual({ title: 'limite Claude atteinte', body: "ChatGPT prépare la suite jusqu'à 18 h", url: '/#relay' })
+    expect(x.notes[0]).toEqual({ title: 'limite Claude atteinte', body: "Codex prépare la suite jusqu'à 18 h", url: '/#relay' })
     expect(x.written).toHaveLength(1)
     expect(relay.view(NOW).plans).toMatchObject([{ sessionId: 's1', state: 'ready', text: x.plan }])
     expect(relay.covers(x.sessions[0])).toBe(true)
@@ -520,7 +520,7 @@ describe('réglage', () => {
     x.sessions = [session({ status: 'idle', workStartedAt: null })]
     await run(relay, NOW + 10_000)
     await run(relay, NOW + 15_000)
-    expect(relay.view(NOW).plans).toMatchObject([{ state: 'failed', error: "ChatGPT n'a pas pu écrire le plan" }])
+    expect(relay.view(NOW).plans).toMatchObject([{ state: 'failed', error: "Codex n'a pas pu écrire le plan" }])
     const again = new Relay(host, deps, file)
     expect(again.view(NOW)).toMatchObject({ mode: 'ask', switchAt: 95, limit: { kind: 'near' } })
     expect(again.view(NOW).plans).toHaveLength(1)

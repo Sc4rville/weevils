@@ -4338,7 +4338,7 @@ export class Weevils {
     const known = boss?.id && boss.t ? boss.id : undefined
     // Standing in for Claude, or started fresh: Codex's strongest model at a real effort (server/codex-model.ts, D-17),
     // unless the person picked one for it in « Model and reasoning »: theirs holds. A weevboss the person moved to
-    // ChatGPT and resumes keeps the model picked in its picker.
+    // Codex and resumes keeps the model picked in its picker.
     const smart = this.codexBossArgs(preferredTool() !== 'codex' || !known)
     const command = known ? ['codex', 'resume', ...bossCodexFlags(), ...smart, known, first] : ['codex', ...bossCodexFlags(), ...smart, first]
     const name = await this.spawn('codex', ORCH_DIR, 'weevboss', command, known)

@@ -208,7 +208,7 @@ interface Persisted {
   claudeLogged?: boolean
   /** A Codex device sign-in shown and not finished yet: confirmed by watch() even after a restart of weevilsd. */
   codexWaiting?: boolean
-  /** Codex answered a first real turn with the login it holds (server/codex-confirm.ts): ChatGPT is really connected. */
+  /** Codex answered a first real turn with the login it holds (server/codex-confirm.ts): Codex is really connected. */
   codexProven?: boolean
   githubLogged?: boolean
   /** Un travail pour weevboss qui attend que Claude Code soit connecté (un VPS branché avant la connexion). */
@@ -1037,7 +1037,7 @@ export class Setup {
     // 2026-12-05 (a friend's fresh Mac: « Claude ✓ already connected, it just answered me. ChatGPT too ✓ », which felt
     // like « I already hacked all your AIs »). Root cause: the 2026-12-04 fix made the hello itself run a first turn of
     // Claude on the sign-in it found, then announce it; the friend never chose anything. Now the hello asks, plainly:
-    // « Connect Claude » or « Connect ChatGPT »; the tap is the consent (connect()), the proof comes after it.
+    // « Connect Claude » or « Connect Codex »; the tap is the consent (connect()), the proof comes after it.
     this.p.claudeLogged = false
     this.p.githubLogged = s.github.logged
     let mid: string | undefined
@@ -1076,7 +1076,7 @@ export class Setup {
   }
 
   /**
-   * The person tapped « Connect Claude » or « Connect ChatGPT »: that tap is their consent (ai-consent.ts), and the
+   * The person tapped « Connect Claude » or « Connect Codex »: that tap is their consent (ai-consent.ts), and the
    * engine they chose is the one weevboss thinks with. A sign-in already on the machine is used only now; Claude says
    * « connected » once a first real turn has answered (claudeCameIn), never on Claude Code's word. Signed out: the
    * engine's own sign-in, in the thread.
@@ -2039,10 +2039,10 @@ export class Setup {
         await this.npmLogin()
         return true
       case 'codex':
-        // The onboarding's « Connect ChatGPT »: the person's first choice of it (connect()).
+        // The onboarding's « Connect Codex »: the person's first choice of it (connect()).
         if (this.p.onboard?.consent && !readAiConsent().engines.codex) return this.connect('codex', device)
         allowAi('codex')
-        // ChatGPT rather than Claude: weevboss thinks with Codex from now on, its code follows here.
+        // Codex rather than Claude: weevboss thinks with Codex from now on, its code follows here.
         try {
           await this.chooseProvider('codex', device)
         } catch (e) {
@@ -2400,7 +2400,7 @@ export class Setup {
     this.p.codexWaiting = false
     this.save()
     // A saved login is not an answer (2026-12-05: « ChatGPT is connected », then weevboss on Codex's sign-in screen):
-    // in an onboarding that asks, ChatGPT is said connected once a first real turn answered.
+    // in an onboarding that asks, Codex is said connected once a first real turn answered.
     if (this.p.onboard?.consent && !this.p.codexProven && !(await this.proveCodex())) return
     const primary = preferredTool() === 'codex'
     const job = this.p.pending
@@ -2419,7 +2419,7 @@ export class Setup {
     return (this.proving ??= this.proveCodexOnce().finally(() => (this.proving = null)))
   }
 
-  /** Asks Codex one word: answered, ChatGPT is connected; refused, said plainly and its sign-in comes (a device code);
+  /** Asks Codex one word: answered, Codex is connected; refused, said plainly and its sign-in comes (a device code);
    *  no answer either way, said plainly with a way to try again or pick Claude. Never silence, never « connected ». */
   private async proveCodexOnce(): Promise<boolean> {
     const j = tr(J)
@@ -2944,7 +2944,7 @@ export const providerTool = (providers: { claude: boolean; codex: boolean }): 'c
   preferredTool() === 'codex' || (!providers.claude && providers.codex) ? 'codex' : 'claude'
 
 /** weevboss's hello on first launch (docs/onboarding.md): the welcome in a few words, then, unless an engine the person
- * chose already works, one plain line to connect their AI, Claude or ChatGPT (when this machine can run Codex), each a
+ * chose already works, one plain line to connect their AI, Claude or Codex (when this machine can run Codex), each a
  * link they tap on purpose, and « skip ». Never « connected » here: nothing was chosen yet (server/ai-consent.ts), and no
  * step counter. Pure (tested). */
 export function greeting(providers: { claude: boolean; codex: boolean }, ready = false): string[] {

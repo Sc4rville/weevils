@@ -12,7 +12,7 @@ starts from the real state and is said by weevils itself, with no model. Code: `
 
 1. **Welcome** (`Setup.welcome`, `greeting`): weevboss in one sentence (their AI agents work for them on their
    machines, even while they sleep), and « about a minute ». No step counter, anywhere.
-2. **Connect your AI** (always, see « Consent » below): one plain line, « Connect Claude » · « Connect ChatGPT » (when
+2. **Connect your AI** (always, see « Consent » below): one plain line, « Connect Claude » · « Connect Codex » (when
    this machine can run Codex) · « skip », each a link the person taps on purpose. Before that tap nothing runs on any
    AI account: no first turn, no sign-in started, no token read, never « connected ». A message typed meanwhile gets one
    line back: an AI is needed first, with the same two links. The tap (`Setup.connect`) records the choice
@@ -20,7 +20,7 @@ starts from the real state and is said by weevils itself, with no model. Code: `
    « Connecting Claude… », and « Claude is connected ✓ » once a first real turn answered with it
    (`server/claude-confirm.ts`; never on Claude Code's word, not after three turns without an answer: then it says so,
    with a link to sign in again). Signed out: the engine's own sign-in (Claude's link and its code pasted in the chat,
-   or ChatGPT's device code). Connected: a win (confetti, once), then the next step at once.
+   or Codex's device code). Connected: a win (confetti, once), then the next step at once.
 3. **The phone.** From a computer: one code to scan (`[[setup:phone]]`), weevils opens on the phone already signed in.
    One more device signed in since the hello is the phone: « weevils is on your phone ✓ », and in the same step the
    one tap for notifications (`[[setup:push]]`, from the app on the Home Screen on an iPhone). The step is behind the

@@ -245,7 +245,7 @@ it('the engine at work is a quiet word on the line of a row that works or waits,
   }
   draw(['claude', 'codex'])
   const subs = () => Object.fromEntries(rows().map((r) => [r.querySelector('.nx-row-title')?.textContent, r.querySelector('.nx-row-sub')?.textContent ?? '']))
-  expect(subs()).toEqual({ 'title of busy': 'ChatGPT · Reading the cart', 'title of waits': 'Claude · Allow the push?', 'title of quiet': 'Claude' })
+  expect(subs()).toEqual({ 'title of busy': 'Codex · Reading the cart', 'title of waits': 'Claude · Allow the push?', 'title of quiet': 'Claude' })
   expect(host.querySelectorAll('.nx-row-sub .engine-name')).toHaveLength(3)
   // A fresh install, both sign-ins on the machine, nothing tapped yet: no engine named anywhere.
   draw([])

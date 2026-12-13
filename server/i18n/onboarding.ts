@@ -4,6 +4,7 @@
 // notifications' tap are the app's own ([[setup:phone]], [[setup:push]]). `[[win]]**…**` marks a real win (confetti
 // once). Decided 2026-12-04 21:55: complete, and quick for the person; nothing of it comes back on later days.
 import { defineMessages } from '../i18n.ts'
+import { ENGINE_NAME } from '../../shared/engines.ts'
 
 // No step counter, ever (« Step 2 of 3 » felt like a jerky wizard, reported 2026-12-05): each line just says its thing.
 
@@ -14,19 +15,19 @@ export default defineMessages({
       `Bienvenue sur weevils${name ? `, ${name}` : ''} 👋 Je suis weevboss : tes agents IA bossent pour toi sur tes machines, même quand tu dors. Une minute, et c’est prêt.`,
     // ---- the AI: chosen by the person, on purpose (server/ai-consent.ts). Never « connected » before their tap.
     connect: (chatgpt: boolean): string =>
-      `**Connecte ton IA.** Tes agents réfléchissent avec celle que tu choisis ; rien ne tourne dessus avant que tu la connectes.\n\n${['[Connecter Claude](/#do=claude)', chatgpt ? '[Connecter ChatGPT](/#do=codex)' : '', '[passer](/#do=skip.claude)'].filter(Boolean).join(' · ')}`,
+      `**Connecte ton IA.** Tes agents réfléchissent avec celle que tu choisis ; rien ne tourne dessus avant que tu la connectes.\n\n${['[Connecter Claude](/#do=claude)', chatgpt ? '[Connecter Codex](/#do=codex)' : '', '[passer](/#do=skip.claude)'].filter(Boolean).join(' · ')}`,
     connecting: (name: string): string => `Je connecte ${name}, quelques secondes…`,
     connectFirst: (chatgpt: boolean): string =>
-      `Il me faut d’abord une IA pour réfléchir : ${['[connecte Claude](/#do=claude)', chatgpt ? '[ChatGPT](/#do=codex)' : ''].filter(Boolean).join(' ou ')}.`,
+      `Il me faut d’abord une IA pour réfléchir : ${['[connecte Claude](/#do=claude)', chatgpt ? '[Codex](/#do=codex)' : ''].filter(Boolean).join(' ou ')}.`,
     // ---- Claude
     claudeLink: (url: string, chatgpt: boolean, guest: boolean): string =>
-      `**Connecte Claude.** Ouvre [la page de connexion de Claude](${url}), accepte, puis colle ici le code qu’elle affiche.${guest ? ' Une question en attendant ? Demande.' : ''}\n\n${[chatgpt ? '[plutôt ChatGPT](/#do=codex)' : '', '[prendre une offre Claude](https://claude.com/pricing)', '[passer](/#do=skip.claude)'].filter(Boolean).join(' · ')}`,
+      `**Connecte Claude.** Ouvre [la page de connexion de Claude](${url}), accepte, puis colle ici le code qu’elle affiche.${guest ? ' Une question en attendant ? Demande.' : ''}\n\n${[chatgpt ? '[plutôt Codex](/#do=codex)' : '', '[prendre une offre Claude](https://claude.com/pricing)', '[passer](/#do=skip.claude)'].filter(Boolean).join(' · ')}`,
     claudeSoon: (): string => `**Connecte Claude** : le lien de connexion arrive juste en dessous.\n\n[passer](/#do=skip.claude)`,
     claudeInstall: (where: string): string => `**Connecte Claude.** J’installe d’abord Claude Code sur ${where}, une minute environ ; le lien de connexion suit.\n\n[passer](/#do=skip.claude)`,
-    codexSoon: (): string => `**Connecte ChatGPT** : le code arrive juste en dessous.\n\n[passer](/#do=skip.claude)`,
+    codexSoon: (): string => `**Connecte Codex** : le code arrive juste en dessous.\n\n[passer](/#do=skip.claude)`,
     verifying: 'Merci, je vérifie avec Claude…',
-    codexRefused: 'La connexion à ChatGPT de cet ordinateur ne passe plus : on la refait, le code arrive juste en dessous.',
-    codexSilent: 'ChatGPT ne me répond pas encore. [Réessayer](/#do=codex), ou [connecter Claude](/#do=claude) à la place.',
+    codexRefused: 'La connexion à Codex de cet ordinateur ne passe plus : on la refait, le code arrive juste en dessous.',
+    codexSilent: 'Codex ne me répond pas encore. [Réessayer](/#do=codex), ou [connecter Claude](/#do=claude) à la place.',
     wonBrain: (name: string): string => `[[win]]**${name} est connecté** ✓ Tes agents peuvent bosser.`,
     wonBrainJob: (name: string): string => `[[win]]**${name} est connecté** ✓ Je lance ce que tu m’as demandé.`,
     // ---- the phone
@@ -52,7 +53,7 @@ export default defineMessages({
     keepGithub: 'Pour les garder sur ton GitHub, [connecte-le](/#do=github) : un code à copier. Pas de compte ? Il se crée sur la même page.\n\n[passer](/#do=skip.github)',
     // ---- the end: the first request
     endReady: (label: string, id: string): string => `[[win]]**C’est prêt** ✓ Qu’est-ce que tes agents font en premier ? Écris-le en bas, ou essaie : [${label}](/#do=try.${id})`,
-    endWait: (name: string): string => `**C’est tout.** Tes agents ont besoin de ${name} pour bosser : [connecte-le](/#do=${name === 'ChatGPT' ? 'codex' : 'claude'}) quand tu veux, puis dis-moi quoi faire.`,
+    endWait: (name: string): string => `**C’est tout.** Tes agents ont besoin de ${name} pour bosser : [connecte-le](/#do=${name === ENGINE_NAME.codex ? 'codex' : 'claude'}) quand tu veux, puis dis-moi quoi faire.`,
     tryLabel_recap: 'sur quoi je travaillais ces derniers temps ?',
     tryLabel_notes: 'fais-moi une petite app de notes',
     // ---- the examples, as the person's own words (older threads carry the others)
@@ -75,18 +76,18 @@ export default defineMessages({
     hello: (name: string): string =>
       `Welcome to weevils${name ? `, ${name}` : ''} 👋 I’m weevboss: your AI agents work for you on your machines, even while you sleep. About a minute, and you’re set.`,
     connect: (chatgpt: boolean): string =>
-      `**Connect your AI.** Your agents think with the one you choose; nothing runs on it until you connect it.\n\n${['[Connect Claude](/#do=claude)', chatgpt ? '[Connect ChatGPT](/#do=codex)' : '', '[skip](/#do=skip.claude)'].filter(Boolean).join(' · ')}`,
+      `**Connect your AI.** Your agents think with the one you choose; nothing runs on it until you connect it.\n\n${['[Connect Claude](/#do=claude)', chatgpt ? '[Connect Codex](/#do=codex)' : '', '[skip](/#do=skip.claude)'].filter(Boolean).join(' · ')}`,
     connecting: (name: string): string => `Connecting ${name}, a few seconds…`,
     connectFirst: (chatgpt: boolean): string =>
-      `I need an AI to think with first: ${['[connect Claude](/#do=claude)', chatgpt ? '[ChatGPT](/#do=codex)' : ''].filter(Boolean).join(' or ')}.`,
+      `I need an AI to think with first: ${['[connect Claude](/#do=claude)', chatgpt ? '[Codex](/#do=codex)' : ''].filter(Boolean).join(' or ')}.`,
     claudeLink: (url: string, chatgpt: boolean, guest: boolean): string =>
-      `**Connect Claude.** Open [Claude’s sign-in page](${url}), accept, then paste the code it shows here.${guest ? ' Any question meanwhile? Just ask.' : ''}\n\n${[chatgpt ? '[ChatGPT instead](/#do=codex)' : '', '[get a Claude plan](https://claude.com/pricing)', '[skip](/#do=skip.claude)'].filter(Boolean).join(' · ')}`,
+      `**Connect Claude.** Open [Claude’s sign-in page](${url}), accept, then paste the code it shows here.${guest ? ' Any question meanwhile? Just ask.' : ''}\n\n${[chatgpt ? '[Codex instead](/#do=codex)' : '', '[get a Claude plan](https://claude.com/pricing)', '[skip](/#do=skip.claude)'].filter(Boolean).join(' · ')}`,
     claudeSoon: (): string => `**Connect Claude**: the sign-in link comes right below.\n\n[skip](/#do=skip.claude)`,
     claudeInstall: (where: string): string => `**Connect Claude.** First I’m installing Claude Code on ${where}, about a minute; the sign-in link follows.\n\n[skip](/#do=skip.claude)`,
-    codexSoon: (): string => `**Connect ChatGPT**: the code comes right below.\n\n[skip](/#do=skip.claude)`,
+    codexSoon: (): string => `**Connect Codex**: the code comes right below.\n\n[skip](/#do=skip.claude)`,
     verifying: 'Thanks, checking with Claude…',
-    codexRefused: 'ChatGPT’s sign-in on this computer doesn’t work any more: let’s sign in again, the code comes right below.',
-    codexSilent: 'ChatGPT isn’t answering me yet. [Try again](/#do=codex), or [connect Claude](/#do=claude) instead.',
+    codexRefused: 'Codex’s sign-in on this computer doesn’t work any more: let’s sign in again, the code comes right below.',
+    codexSilent: 'Codex isn’t answering me yet. [Try again](/#do=codex), or [connect Claude](/#do=claude) instead.',
     wonBrain: (name: string): string => `[[win]]**${name} is connected** ✓ Your agents can work now.`,
     wonBrainJob: (name: string): string => `[[win]]**${name} is connected** ✓ I’m starting what you asked.`,
     phoneScan: (local: boolean): string =>
@@ -109,7 +110,7 @@ export default defineMessages({
     convsLater: 'All right: nothing is copied. Whenever you want, it’s in Settings, under Conversations.',
     keepGithub: 'To keep them on your GitHub, [connect it](/#do=github): one code to copy. No account? You can create one on the same page.\n\n[skip](/#do=skip.github)',
     endReady: (label: string, id: string): string => `[[win]]**You’re set** ✓ What should your agents do first? Write it below, or try: [${label}](/#do=try.${id})`,
-    endWait: (name: string): string => `**That’s it.** Your agents need ${name} to work: [connect it](/#do=${name === 'ChatGPT' ? 'codex' : 'claude'}) whenever you’re ready, then tell me what to do.`,
+    endWait: (name: string): string => `**That’s it.** Your agents need ${name} to work: [connect it](/#do=${name === ENGINE_NAME.codex ? 'codex' : 'claude'}) whenever you’re ready, then tell me what to do.`,
     tryLabel_recap: 'what was I working on lately?',
     tryLabel_notes: 'make me a small notes app',
     try_notes: 'Make me a small notes app',

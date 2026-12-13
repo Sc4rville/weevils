@@ -103,14 +103,14 @@ it('weevboss’s AI: one row of the engines the person connected, a tap moves it
  expect(host.textContent).toBe('')
  await act(async()=>root.render(<BossEnginePicker engines={['claude','codex']} on="claude"/>))
  expect(chip('Claude').getAttribute('aria-pressed')).toBe('true')
- expect(host.textContent).not.toMatch(/Codex|use /)
- await tap('ChatGPT')
+ expect(host.textContent).not.toMatch(/ChatGPT|use /)
+ await tap('Codex')
  expect(api.bossEngine).toHaveBeenCalledWith('codex')
- expect(chip('ChatGPT').classList.contains('pending')).toBe(true)
+ expect(chip('Codex').classList.contains('pending')).toBe(true)
  // The snapshot says weevboss is on it now: the pending mark goes.
  await act(async()=>root.render(<BossEnginePicker engines={['claude','codex']} on="codex"/>))
- expect(chip('ChatGPT').classList.contains('pending')).toBe(false)
- expect(chip('ChatGPT').getAttribute('aria-pressed')).toBe('true')
+ expect(chip('Codex').classList.contains('pending')).toBe(false)
+ expect(chip('Codex').getAttribute('aria-pressed')).toBe('true')
 })
 
 it('nothing to pick (a Codex with no catalog yet): the plain sentence alone, no rows and no « Try again »',async()=>{

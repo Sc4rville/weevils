@@ -1,4 +1,4 @@
-// When Claude is at its usage limit, ChatGPT carries on (src/ui/relay.tsx): the plans to approve for someone who asked
+// When Claude is at its usage limit, Codex carries on (src/ui/relay.tsx): the plans to approve for someone who asked
 // to be asked, and the setting. Named as the person knows the engines (shared/engines.ts): never « Codex relay », and
 // nothing about weevboss itself, which switches silently (reported 2026-12-05).
 import { defineMessages } from './index'

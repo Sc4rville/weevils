@@ -134,7 +134,7 @@ export default defineMessages({
     codexInstalling: (m: MachineInfo): string => `J’installe Codex sur ${mineFr(m)}, l’ordinateur où tes agents travaillent…`,
     codexTerminal: (why: string, line: string): string => `Je n’arrive pas à connecter Codex d’ici (${why}). Dans un terminal sur cette machine, tape \`${line}\` : je le verrai tout seul.`,
     codexCode: (url: string, code: string): string =>
-      `Pour connecter Codex à ton compte ChatGPT : [ouvre cette page](${copyLink(url, code)}), connecte-toi et colle le code, déjà copié par ce tap : **${code}** (valable 15 minutes). Je te fais signe dès que c’est bon.`,
+      `Pour connecter Codex : [ouvre cette page](${copyLink(url, code)}), connecte-toi et colle le code, déjà copié par ce tap : **${code}** (valable 15 minutes). Je te fais signe dès que c’est bon.`,
     codexFail: (why: string): string => `La connexion de Codex n’a pas abouti (${why}). Dis-moi quand tu veux réessayer.`,
     // ---- Un autre ordinateur, d'une ligne (server/join.ts) ; le connecteur ; un travail confié à une session.
     // Ce que fait la ligne, dit avant qu'on la colle (server/join.sh puis install.sh --secondary) : quatre lignes, le
@@ -423,7 +423,7 @@ export default defineMessages({
     codexInstalling: (m: MachineInfo): string => `Installing Codex on ${mineEn(m)}, the computer where your agents work…`,
     codexTerminal: (why: string, line: string): string => `I can’t sign Codex in from here (${why}). In a terminal on this machine, type \`${line}\`: I’ll notice on my own.`,
     codexCode: (url: string, code: string): string =>
-      `To sign Codex in to your ChatGPT account: [open this page](${copyLink(url, code)}), sign in and paste the code, already copied by that tap: **${code}** (valid 15 minutes). I’ll let you know as soon as it’s done.`,
+      `To connect Codex: [open this page](${copyLink(url, code)}), sign in and paste the code, already copied by that tap: **${code}** (valid 15 minutes). I’ll let you know as soon as it’s done.`,
     codexFail: (why: string): string => `Codex didn’t sign in (${why}). Tell me when you want to try again.`,
     // What the line does, said before it is pasted (server/join.sh, then install.sh --secondary): four lines, the script
     // to read, everything removed in one line; the rest folded. True of the npx line as of the curl one.

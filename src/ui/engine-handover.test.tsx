@@ -34,7 +34,7 @@ it('marks only the replies where the engine changed, never the first one nor wee
 it('weevboss\'s thread names the engine once at each change, above that reply', async () => {
   await act(async () => root.render(<Messages messages={thread} author="weevboss" />))
   const marks = [...host.querySelectorAll('.engine-handover')]
-  expect(marks.map((m) => m.textContent)).toEqual(['ChatGPT', 'Claude'])
+  expect(marks.map((m) => m.textContent)).toEqual(['Codex', 'Claude'])
   // Right above the reply it introduces, and plain: nothing to tap.
   expect(marks[0].nextElementSibling?.textContent).toContain('On it: the checkout test runs now.')
   expect(host.querySelector('.engine-handover a, .engine-handover button')).toBeNull()

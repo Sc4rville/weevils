@@ -107,7 +107,7 @@ describe('what the factory switches', () => {
     expect(env.OPENAI_API_KEY).toBe('sk-test')
     expect(fs.readFileSync(d.configFile, 'utf8')).toContain('OPENAI_API_KEY=sk-test')
   })
-  it('switches Claude off like the others while ChatGPT can take the work, and back on (2026-12-07)', async () => {
+  it('switches Claude off like the others while Codex can take the work, and back on (2026-12-07)', async () => {
     const d = deps()
     expect((await route(d, 'POST', '/api/factory/intelligence', { id: 'claude', off: true })).out).toEqual({ ok: true })
     expect(d.st.intelOff).toEqual(['claude'])
@@ -124,7 +124,7 @@ describe('what the factory switches', () => {
     await route(d, 'POST', '/api/factory/intelligence', { id: 'codex', off: true })
     expect(d.st.intelOff).toEqual(['codex'])
   })
-  it('the only AI switched on stays on: Claude alone (ChatGPT not connected or signed out) is locked, said in the view', async () => {
+  it('the only AI switched on stays on: Claude alone (Codex not connected or signed out) is locked, said in the view', async () => {
     const d = deps({ ready: (t) => t === 'claude' })
     const v = await factoryView(d)
     expect(v.intelligence.find((x) => x.id === 'claude')).toMatchObject({ off: false, toggle: true, only: true })

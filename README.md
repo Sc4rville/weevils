@@ -83,14 +83,14 @@ them up again on another machine, months later.
 flowchart LR
   you(["You, on your phone"]) --> boss["weevboss"]
   boss --> laptop["Your laptop<br>Claude"]
-  boss --> server["Your server<br>ChatGPT"]
+  boss --> server["Your server<br>Codex"]
   boss --> other["Any machine<br>of yours"]
   laptop & server & other --> foryou["For you<br>results and questions"]
   boss -.-> vault[("Your GitHub<br>conversations, encrypted")]
 ```
 
 weevils is a small service that runs on each of your machines. It drives the official coding agents you are already
-signed in to (Claude Code and Codex today), so the work runs on your Claude and ChatGPT subscriptions, with no API
+signed in to (Claude Code and Codex today), so the work runs on your Claude and Codex subscriptions, with no API
 bill. Your phone reaches it with a private access code.
 
 ## Private by design

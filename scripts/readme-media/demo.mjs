@@ -28,7 +28,7 @@ export function demo(themeArg) {
   const s = (n) => `/#s=a1000000-0000-4000-8000-00000000000${n}`
   const main = [
     { id: 'u1', role: 'user', text: 'Get the shop ready for the Black Friday sale.', at: t(42), reaction: '✅' },
-    { id: 'b1', role: 'assistant', replyTo: { id: 'u1' }, at: t(41), text: `On it. I split it in three, on three machines:\n\n- [Faster checkout](${s(1)}) on your laptop, with Claude\n- [the sale banner](${s(2)}) on the VPS, with ChatGPT\n- [a load test](${s(3)}) on the studio PC, once the checkout is in\n\nI'll post each result in [For you](/#foryou).` },
+    { id: 'b1', role: 'assistant', replyTo: { id: 'u1' }, at: t(41), text: `On it. I split it in three, on three machines:\n\n- [Faster checkout](${s(1)}) on your laptop, with Claude\n- [the sale banner](${s(2)}) on the VPS, with Codex\n- [a load test](${s(3)}) on the studio PC, once the checkout is in\n\nI'll post each result in [For you](/#foryou).` },
     { id: 'u2', role: 'user', text: 'Also write this week’s newsletter from the changelog.', at: t(6), reaction: '👀' },
     { id: 'b2', role: 'assistant', replyTo: { id: 'u2' }, at: t(5), text: `Started [the newsletter](${s(4)}) on the VPS. The checkout is in its last tests, and the load test only needs your go: [one tap](${s(3)}).` },
   ]

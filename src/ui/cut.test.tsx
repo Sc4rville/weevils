@@ -188,15 +188,15 @@ describe('session coupée en plein travail', () => {
 })
 
 describe('compte déconnecté', () => {
-  it('« Reconnecte ChatGPT » lance la connexion dans le fil de weevboss, sans changer d’outil ; « reprends-la » reste pour après', async () => {
+  it('« Reconnecte Codex » lance la connexion dans le fil de weevboss, sans changer d’outil ; « reprends-la » reste pour après', async () => {
     calls.setup.length = 0
     const out = session({ tool: 'codex', interrupted: { at: NOW - MIN, reason: 'auth', detail: 'Codex needs to be signed in again' } })
     render(<PageView page={{ kind: 'session', id: 's1' }} />, [out])
     await flush()
     const band = host.querySelector('.cut-band')!
-    expect(text(band.querySelector('.cut-line'))).toBe('En pause : il faut se reconnecter. Reconnecte ChatGPT, puis reprends-la.')
+    expect(text(band.querySelector('.cut-line'))).toBe('En pause : il faut se reconnecter. Reconnecte Codex, puis reprends-la.')
     const sign = band.querySelector<HTMLButtonElement>('.sign-in')!
-    expect(text(sign)).toBe('Reconnecte ChatGPT')
+    expect(text(sign)).toBe('Reconnecte Codex')
     expect(sign.classList.contains('living')).toBe(true)
     expect(band.querySelector('.resume:not(.sign-in)')).not.toBeNull()
     await act(async () => sign.click())

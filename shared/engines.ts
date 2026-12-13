@@ -1,7 +1,8 @@
 import type { Message, Tool } from './api.ts'
 
-/** What a person calls each engine: Codex runs on a ChatGPT subscription, so the app says ChatGPT. */
-export const ENGINE_NAME: Record<Tool, string> = { claude: 'Claude', codex: 'ChatGPT' }
+/** What a person calls each engine: Claude and Codex, by their own names (13/12, the owner: « why is it ChatGPT, it's
+ *  Codex »). « ChatGPT » is only ever the chat app that reaches weevils through the connector (server/connector/). */
+export const ENGINE_NAME: Record<Tool, string> = { claude: 'Claude', codex: 'Codex' }
 
 /** The other engine, the one weevboss quietly falls back to when the chosen one is out. */
 export const otherEngine = (tool: Tool): Tool => (tool === 'claude' ? 'codex' : 'claude')

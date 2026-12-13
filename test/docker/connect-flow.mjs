@@ -108,7 +108,7 @@ await phone.screenshot({ path: path.join(out, 'before-tap-phone.png') })
 let after = before
 let s1 = s0
 if (pick !== 'none') {
-  const label = pick === 'chatgpt' ? 'Connect ChatGPT' : 'Connect Claude'
+  const label = pick === 'chatgpt' ? 'Connect Codex' : 'Connect Claude'
   const link = phone.getByText(label, { exact: true }).first()
   await link.click({ timeout: 15_000 })
   await settle(pc, 90, 10)

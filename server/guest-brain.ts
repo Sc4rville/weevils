@@ -25,9 +25,9 @@ export interface GuestReply {
 
 // i18n-ignore: for the model, never shown
 const ABOUT = `weevils, in facts (say only what is here):
-- weevils is an app for the phone (a web app, added to the home screen) to make things with AI agents: the person says what they want (a game, a website, a small tool, a change in their code), weevboss hands it to an agent (Claude Code, or Codex with a ChatGPT subscription) that works on their own machine, and they follow it in the app, step by step, approving what matters.
+- weevils is an app for the phone (a web app, added to the home screen) to make things with AI agents: the person says what they want (a game, a website, a small tool, a change in their code), weevboss hands it to an agent (Claude Code, or Codex) that works on their own machine, and they follow it in the app, step by step, approving what matters.
 - weevboss is the assistant at the top of the app: it talks with the person, starts and follows the agents' sessions, and reports.
-- It runs on the person's own machine (their computer, or a server of theirs), with their own Claude subscription (Pro or Max) or ChatGPT subscription. weevils itself is free and open source; it never sees their password and adds no cost.
+- It runs on the person's own machine (their computer, or a server of theirs), with their own Claude subscription (Pro or Max) or Codex subscription. weevils itself is free and open source; it never sees their password and adds no cost.
 - Their code stays on their machine; their conversations with the agents are copied, encrypted, to a private repository on their own GitHub (once GitHub is connected), so they keep them whatever machine or subscription they use later.
 - A small always-on server (about €5/month) is optional: it keeps working when their computer is off. weevboss offers it later; nothing to decide now.
 - To start, the person signs in to their Claude once, with the link weevils shows in this conversation.`

@@ -1,4 +1,4 @@
-// Which AI subscription works where (r1008, Reported 2026-12-05): a quiet word, « Claude » or « ChatGPT », on a session
+// Which AI subscription works where (r1008, Reported 2026-12-05): a quiet word, « Claude » or « Codex », on a session
 // that works (its row's line in the side bar, its thread's model line). weevboss's own AI carries no word on its band
 // (2026-12-07: the word sat over the logo, its « use ChatGPT » link looked like a big button): it is chosen in its model
 // picker, with the engines the person connected (src/ui/model-controls.tsx BossEnginePicker). Nothing at all before the

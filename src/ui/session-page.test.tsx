@@ -223,7 +223,7 @@ describe('files and new session pages', () => {
     expect(all).not.toContain('+ new session')
     expect(all).toContain('who works on it')
     expect(byText('Claude')).toBeTruthy()
-    expect(byText('ChatGPT')).toBeTruthy()
+    expect(byText('Codex')).toBeTruthy()
     expect(all).toContain('project')
     expect(all).not.toMatch(/\brepo\b|\btool\b|vps-machine-42/)
   })
@@ -277,8 +277,8 @@ describe('session page header (r162)', () => {
     render(<PageView page={{ kind: 'session', id: 's1' }} />, [session({ tool: 'codex', status: 'working', workStartedAt: NOW - MIN })], undefined, { engines: ['claude', 'codex'] })
     await flush()
     const chip = host.querySelector<HTMLButtonElement>('button[aria-controls="session-settings"]')!
-    expect(chip.querySelector('.engine-name')?.textContent).toBe('ChatGPT')
-    expect(text(chip)).toMatch(/^ChatGPT · /)
+    expect(chip.querySelector('.engine-name')?.textContent).toBe('Codex')
+    expect(text(chip)).toMatch(/^Codex · /)
     expect(text(host.querySelector('.session-heading'))).not.toMatch(/chatgpt|codex/i)
     // Nothing connected yet (a fresh install, sign-ins found on the machine): no engine named.
     render(<PageView page={{ kind: 'session', id: 's1' }} />, [session({ tool: 'codex' })], undefined, { engines: [] })

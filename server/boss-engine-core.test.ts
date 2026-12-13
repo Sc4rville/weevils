@@ -82,7 +82,7 @@ afterEach(() => {
 })
 
 describe('weevboss on the engine the person connected', () => {
-  it('Claude out: the turn goes to ChatGPT at once (even when sessions wait for a yes), with no word in the thread', async () => {
+  it('Claude out: the turn goes to Codex at once (even when sessions wait for a yes), with no word in the thread', async () => {
     w.relay = fakeRelay('codex', null) as never
     const before = w.snapshot().main.length
     await w.sendMain('où en est le panier ?')
@@ -100,7 +100,7 @@ describe('weevboss on the engine the person connected', () => {
     expect(w.snapshot()).toMatchObject({ bossEngine: 'claude', connectedEngines: ['claude', 'codex'] })
   })
 
-  it('fresh install, only Claude connected, ChatGPT asked for in the config: weevboss stays on Claude', () => {
+  it('fresh install, only Claude connected, Codex asked for in the config: weevboss stays on Claude', () => {
     setInstalledAt(NOW - 10 * MIN)
     allowAi('claude')
     vi.stubEnv('WEEVILS_PROVIDER', 'codex')
@@ -118,7 +118,7 @@ describe('weevboss on the engine the person connected', () => {
     expect(mux.spawnWv).not.toHaveBeenCalled()
   })
 
-  it('Claude turned off in Your factory: weevboss and new sessions go to ChatGPT quietly, and come back once it is on (2026-12-07)', async () => {
+  it('Claude turned off in Your factory: weevboss and new sessions go to Codex quietly, and come back once it is on (2026-12-07)', async () => {
     w.relay = undefined as never
     w.setFactory((f) => void (f.intelOff = ['claude']))
     // The picker offers no engine switched off: with one left, it shows none (src/ui/model-controls.tsx).

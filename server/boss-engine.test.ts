@@ -46,7 +46,7 @@ afterEach(() => {
 // switched off takes no new work; weevboss, the helpers and new sessions go to the other connected AI, quietly, and
 // the person's choice stays as it was, so switching it back on brings them back.
 describe('an engine switched off in Your factory takes no new work', () => {
-  it('Claude off: weevboss, the helpers and new work go to ChatGPT; the choice itself is not rewritten', () => {
+  it('Claude off: weevboss, the helpers and new work go to Codex; the choice itself is not rewritten', () => {
     readSwitches(() => ['claude'])
     expect(engineOn('claude')).toBe(false)
     expect(preferredTool()).toBe('codex')
@@ -58,7 +58,7 @@ describe('an engine switched off in Your factory takes no new work', () => {
     expect(preferredTool()).toBe('claude')
   })
 
-  it('ChatGPT chosen for weevboss and switched off: back on Claude', () => {
+  it('Codex chosen for weevboss and switched off: back on Claude', () => {
     vi.stubEnv('WEEVILS_PROVIDER', 'codex')
     readSwitches(() => ['codex'])
     expect(preferredTool()).toBe('claude')
@@ -88,7 +88,7 @@ describe('an engine switched off in Your factory takes no new work', () => {
 })
 
 describe('weevboss runs on an engine the person connected, never another', () => {
-  it('fresh install, only ChatGPT connected: weevboss, the helpers and new work go to it, even with Claude asked for', () => {
+  it('fresh install, only Codex connected: weevboss, the helpers and new work go to it, even with Claude asked for', () => {
     fresh('codex')
     expect(preferredTool()).toBe('codex')
     expect(availableTool('claude')).toBe('codex')
@@ -104,7 +104,7 @@ describe('weevboss runs on an engine the person connected, never another', () =>
     expect(relay().r.bossTool(preferredTool())).toBeNull()
   })
 
-  it('fresh install, Claude out and ChatGPT never connected: weevboss waits, it never borrows ChatGPT', () => {
+  it('fresh install, Claude out and Codex never connected: weevboss waits, it never borrows Codex', () => {
     fresh('claude')
     expect(relay({ blocked: ['claude'] }).r.bossTool('claude')).toBeNull()
     expect(relay({ episode: true }).r.bossTool('claude')).toBeNull()
@@ -129,14 +129,14 @@ describe('weevboss runs on an engine the person connected, never another', () =>
 })
 
 describe('silent fallback: the chosen engine is out, the other connected one answers, with no word in the thread', () => {
-  it('Claude at its limit: weevboss goes to ChatGPT even in mode « ask » (the mode is about sessions, not weevboss)', () => {
+  it('Claude at its limit: weevboss goes to Codex even in mode « ask » (the mode is about sessions, not weevboss)', () => {
     fresh('claude', 'codex')
     const { r, said } = relay({ episode: true, mode: 'ask' })
     expect(r.bossTool('claude')).toBe('codex')
     expect(said).toEqual([])
   })
 
-  it('ChatGPT refused or at its limit: weevboss goes to Claude', () => {
+  it('Codex refused or at its limit: weevboss goes to Claude', () => {
     fresh('claude', 'codex')
     expect(relay({ blocked: ['codex'] }).r.bossTool('codex')).toBe('claude')
   })
@@ -176,8 +176,8 @@ describe('the switch the person asks for', () => {
     try { chooseEngine('chatgpt', write) } catch (e) { err = e }
     expect(err).toBeInstanceOf(EngineError)
     expect((err as EngineError).connect).toBe('codex')
-    expect((err as Error).message).toContain('ChatGPT')
-    expect((err as Error).message).not.toContain('Codex')
+    expect((err as Error).message).toContain('Codex')
+    expect((err as Error).message).not.toContain('ChatGPT')
     expect(write).not.toHaveBeenCalled()
     expect(() => chooseEngine('gemini', write)).toThrow(EngineError)
     // Connected once, but not installed or signed in on this machine any more: nothing changes either.

@@ -986,7 +986,7 @@ describe('a Mac', () => {
     // A computer alone works only while it is on: said plainly, with what a VPS changes.
     expect(t).toContain('with your PC alone, your agents work only while it’s on. A VPS keeps them working with your PC off.')
     // Everything in one place: said in the hello, and shown with our blocks joining weevboss's.
-    expect(t).toContain('weevils plugs into all your AI: your Claude and ChatGPT subscriptions, your API keys, as many as you have')
+    expect(t).toContain('weevils plugs into all your AI: your Claude and Codex subscriptions, your API keys, as many as you have')
     expect([...phone.app.querySelectorAll('.all .blk')].map((b) => b.textContent)).toEqual(['Claude Code', 'Codex', 'your PC', 'your servers', 'your projects', 'weevboss'])
     // weevils has no rounded corners.
     expect(page).not.toMatch(/border-radius: (?!0;)/)

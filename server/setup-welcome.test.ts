@@ -87,16 +87,16 @@ describe('the hello', () => {
     const lines = greeting(both)
     expect(lines).toEqual([
       'Welcome to weevils 👋 I’m weevboss: your AI agents work for you on your machines, even while you sleep. About a minute, and you’re set.',
-      '**Connect your AI.** Your agents think with the one you choose; nothing runs on it until you connect it.\n\n[Connect Claude](/#do=claude) · [Connect ChatGPT](/#do=codex) · [skip](/#do=skip.claude)',
+      '**Connect your AI.** Your agents think with the one you choose; nothing runs on it until you connect it.\n\n[Connect Claude](/#do=claude) · [Connect Codex](/#do=codex) · [skip](/#do=skip.claude)',
     ])
     // A machine that cannot run Codex: Claude only.
-    expect(greeting({ claude: true, codex: false })[1]).not.toContain('ChatGPT')
+    expect(greeting({ claude: true, codex: false })[1]).not.toContain('Codex')
     // An engine the person chose already works: the welcome alone.
     expect(greeting(both, true)).toEqual([lines[0]])
     const fr = withLang('fr', () => greeting(both))
     expect(fr).toEqual([
       'Bienvenue sur weevils 👋 Je suis weevboss : tes agents IA bossent pour toi sur tes machines, même quand tu dors. Une minute, et c’est prêt.',
-      '**Connecte ton IA.** Tes agents réfléchissent avec celle que tu choisis ; rien ne tourne dessus avant que tu la connectes.\n\n[Connecter Claude](/#do=claude) · [Connecter ChatGPT](/#do=codex) · [passer](/#do=skip.claude)',
+      '**Connecte ton IA.** Tes agents réfléchissent avec celle que tu choisis ; rien ne tourne dessus avant que tu la connectes.\n\n[Connecter Claude](/#do=claude) · [Connecter Codex](/#do=codex) · [passer](/#do=skip.claude)',
     ])
     for (const t of [...lines, ...fr]) {
       expect(t).not.toMatch(/connected ✓|already connected|déjà connecté|too ✓|aussi ✓/i)
@@ -190,7 +190,7 @@ describe('the first run, end to end', () => {
     expect(await s.welcome({ os: 'linux', mobile: false, standalone: false })).toBeUndefined()
     // Something else typed first: the choice again, no sign-in started.
     await s.offline('hello?')
-    expect(texts()).toEqual([HELLO, CONNECT, 'hello?', 'I need an AI to think with first: [connect Claude](/#do=claude) or [ChatGPT](/#do=codex).'])
+    expect(texts()).toEqual([HELLO, CONNECT, 'hello?', 'I need an AI to think with first: [connect Claude](/#do=claude) or [Codex](/#do=codex).'])
     expect(texts().join('\n')).not.toContain('Claude’s sign-in page')
     // « Connect Claude »: its sign-in link, in the thread.
     await s.act('claude')
@@ -962,9 +962,9 @@ describe('the onboarding', () => {
     expect(lanPc.texts().slice(-2)).toEqual(['**weevils is on your phone** ✓ Add it to your Home Screen to open it like an app.', expect.stringMatching(/^\[\[win\]\]\*\*You’re set\*\*/)])
   })
 
-  // 2026-12-05: a saved ChatGPT login that no longer worked was said « connected », then weevboss sat on Codex's own
-  // sign-in screen. ChatGPT is connected once Codex answered a first real turn.
-  it('« Connect ChatGPT »: never « connected » on a saved login; refused, said plainly and its sign-in comes; answered, connected', async () => {
+  // 2026-12-05: a saved Codex login that no longer worked was said « connected », then weevboss sat on Codex's own
+  // sign-in screen. Codex is connected once Codex answered a first real turn.
+  it('« Connect Codex »: never « connected » on a saved login; refused, said plainly and its sign-in comes; answered, connected', async () => {
     auth.ready = true
     auth.tool = 'codex'
     const turns: { v: 'ok' | 'refused' | 'unsure'; why: string; plan: boolean }[] = [{ v: 'refused', why: '401 Unauthorized', plan: false }, { v: 'unsure', why: 'timeout', plan: false }]
@@ -975,15 +975,15 @@ describe('the onboarding', () => {
     expect(confirmCodex).not.toHaveBeenCalled()
     await s.act('codex')
     expect(confirmCodex).toHaveBeenCalledTimes(1)
-    expect(texts().slice(2)).toEqual(['Connecting ChatGPT, a few seconds…', 'ChatGPT’s sign-in on this computer doesn’t work any more: let’s sign in again, the code comes right below.'])
+    expect(texts().slice(2)).toEqual(['Connecting Codex, a few seconds…', 'Codex’s sign-in on this computer doesn’t work any more: let’s sign in again, the code comes right below.'])
     expect(login).toHaveBeenCalledTimes(1)
     // Tried again, no answer: said plainly, with a way on; still never « connected ».
     await s.act('codex')
-    expect(texts().at(-1)).toBe('ChatGPT isn’t answering me yet. [Try again](/#do=codex), or [connect Claude](/#do=claude) instead.')
-    expect(texts().join('\n')).not.toMatch(/ChatGPT is connected/)
+    expect(texts().at(-1)).toBe('Codex isn’t answering me yet. [Try again](/#do=codex), or [connect Claude](/#do=claude) instead.')
+    expect(texts().join('\n')).not.toMatch(/Codex is connected/)
     // Answered: connected, then the next step.
     await s.act('codex')
-    expect(texts()).toContain('[[win]]**ChatGPT is connected** ✓ Your agents can work now.')
+    expect(texts()).toContain('[[win]]**Codex is connected** ✓ Your agents can work now.')
     expect(confirmCodex).toHaveBeenCalledTimes(3)
   })
 

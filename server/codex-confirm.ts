@@ -1,8 +1,8 @@
-// The first real turn of Codex after « Connect ChatGPT »: the one proof that ChatGPT answers on this machine.
+// The first real turn of Codex after « Connect Codex »: the one proof that Codex answers on this machine.
 //
 // Codex's auth.json only says a login was saved: found 2026-12-05 on a fresh install whose auth.json held an old
 // login, weevils said « ChatGPT is connected » and weevboss then sat on Codex's own sign-in screen, answering nothing
-// (« it was running on nothing », a friend's report). So before weevboss says ChatGPT is connected, weevils asks Codex
+// (« it was running on nothing », a friend's report). So before weevboss says Codex is connected, weevils asks Codex
 // one word (codex exec, ephemeral, read-only, none of the user's settings: server/quiet-calls.ts), as it does for
 // Claude (server/claude-confirm.ts). Once, at the tap; a few seconds; a few tokens of the subscription.
 import { execFile } from 'node:child_process'

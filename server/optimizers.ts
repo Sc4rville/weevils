@@ -474,6 +474,8 @@ type Stored = Optimizer & {
   relaunches?: number
   /** A one-off task's rests after its relaunches failed (at most MAX_RESTS; a good run resets it). */
   rests?: number
+  /** The run (its startedAt) whose landing (checks, merge, push) is under way: one cut by a restart resumes at start. */
+  landPending?: number
   /** What the supervisor did and why (the last 20): the morning recap and the log read it. */
   supervision?: Supervision[]
   /** The question of the run in progress was sent to For you (once per run). */
@@ -1013,6 +1015,8 @@ export class Optimizers {
   start() {
     this.auto = true
     void this.adoptAll()
+    // A landing a restart cut (weevils restarted while it checked a run's work): it resumes, never left in silence.
+    for (const o of this.s.items) if (o.landPending && o.landPending === o.startedAt && o.state !== 'running') this.pushRun(o)
     setInterval(() => this.tick(), TICK_MS).unref?.()
   }
 
@@ -2038,6 +2042,8 @@ export class Optimizers {
     if (!place?.cwd || !fs.existsSync(place.cwd)) return
     const { branch, baseCommit, startedAt, id, title, sessionId } = o
     const cwd = place.cwd
+    o.landPending = startedAt
+    this.save()
     let left: { merged: false; why: string } | undefined
     // The checks run what the automation wrote: inside its own jail and environment, like the run itself.
     const box = async (): Promise<Sandbox> => {
@@ -2085,6 +2091,13 @@ export class Optimizers {
         if (left && left.why !== 'off' && left.why !== 'nothing to merge' && sessionId && (await Promise.resolve(this.sys.leftWork?.(cwd, baseCommit) ?? true).catch(() => true))) this.offerLanding(id, startedAt ?? Date.now(), title, sessionId, left.why)
       })
       .catch((e) => console.error(`[auto] push de « ${title} » : ${(e as Error).message}`))
+      .finally(() => {
+        const now = this.get(id)
+        if (now?.landPending === startedAt) {
+          delete now.landPending
+          this.save()
+        }
+      })
   }
 
   /**

@@ -440,6 +440,30 @@ describe('auto — the runner', () => {
     expect(card.actions).toEqual([{ label: O.en.landButton, brief: O.en.landBrief, op: 'land:sess-1' }])
   })
 
+  it('a landing a restart cut (its checks still running) resumes when weevils starts again, once', async () => {
+    sys.merge = vi.fn(() => new Promise<never>(() => undefined))
+    const o = await accepted(1)
+    o.tick(T0 + IDLE_MS)
+    await flush()
+    snap.sessions = [session({ id: 'sess-1', status: 'idle', lastMessage: 'Done: four empty screens fixed.' })]
+    o.tick(T0 + IDLE_MS + 20 * MIN)
+    for (let i = 0; i < 5; i++) await flush()
+    expect(sys.merge).toHaveBeenCalledTimes(1)
+    // weevils restarts while the checks run: the new runner takes the landing up again.
+    sys.merge = vi.fn(async () => ({ merged: true as const, commit: 'beef1234', kinds: ['scope' as const], themes: [] }))
+    sys.live = vi.fn(async () => true)
+    const again = make()
+    again.start()
+    for (let i = 0; i < 5; i++) await flush()
+    expect(sys.merge).toHaveBeenCalledTimes(1)
+    expect(again.list()[0].runs?.at(-1)?.merged).toBe('beef1234')
+    // Settled: the next start leaves it alone.
+    const third = make()
+    third.start()
+    for (let i = 0; i < 5; i++) await flush()
+    expect(sys.merge).toHaveBeenCalledTimes(1)
+  })
+
   it('a run that changed nothing (skipped, stopped) leaves no « Land it » card, whatever the merge said', async () => {
     const add = vi.fn()
     sys.merge = vi.fn(async () => ({ merged: false as const, why: 'not weevils' }))

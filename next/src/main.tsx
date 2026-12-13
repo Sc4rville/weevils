@@ -28,7 +28,9 @@ threadLook.authorsInSessions = true
 import { useT } from '../../src/i18n/index.ts'
 import BM from '../../src/i18n/bands.ts'
 import SR from '../../src/i18n/side-rows.ts'
-import { AutoMark, G, Icon } from '../../src/ui/icons.tsx'
+import { AutoMark, FilledIcon, G, Icon } from '../../src/ui/icons.tsx'
+import { setDevil, useDevil } from '../../src/ui/devil.ts'
+import DM from '../../src/i18n/devil.ts'
 import { WeevbossLogo } from '../../src/ui/logo.tsx'
 import { api } from '../../src/api.ts'
 import { call, useAuth, useSnapshot } from './data.ts'
@@ -584,6 +586,12 @@ function BossInner({ snap, stars, theme, safeT, openSide, ctx, placeholder, labe
   }, [])
   const sideTalks = useSideTalks()
   const talksHere = useSideTalksHere()
+  // Devil mode (server/devil.ts): only where a devil model is plugged in (DEVIL_API_URL in the install's own settings),
+  // a small imp in the rail under the side-talk button. On, what you write goes to that model, in this same thread, and
+  // the screen takes the devil's colour; off, back to weevboss. Remembered on the device (src/ui/devil.ts).
+  const td = useT(DM)
+  const devilOn = useDevil(!!snap.devil?.enabled)
+  const devilWorking = !!snap.devil?.working
   // A link in weevboss's thread opens a side talk here (/#do=side, src/ui/tour-bus.ts).
   useEffect(() => (talksHere ? talkHost(() => void startTalk()) : undefined), [talksHere])
   // For you's own pane, and whether it is wide enough for a conversation beside its posts (side talks open beside it
@@ -615,6 +623,11 @@ function BossInner({ snap, stars, theme, safeT, openSide, ctx, placeholder, labe
       {top !== 'foryou' && (
         <div className="nx-rail" style={{ top: strip + SKY + skyT + 2 }}>
           {talksHere && sideTalks.length < MAX_TALKS && <button className="nx-rail-btn" aria-label={tt.newSide} title={tt.newSide} onClick={() => startTalk()}><Icon name="aside" /></button>}
+          {snap.devil?.enabled && (
+            <button className={`nx-rail-btn nx-devil${devilOn ? ' on' : ''}`} aria-pressed={devilOn} aria-label={devilOn ? td.on : td.off} title={devilOn ? td.on : td.off} onClick={() => setDevil(!devilOn)}>
+              <FilledIcon name="devil" />
+            </button>
+          )}
           <TalkStrokes owner={null} />
         </div>
       )}
@@ -630,9 +643,10 @@ function BossInner({ snap, stars, theme, safeT, openSide, ctx, placeholder, labe
               </Ctx.Provider>
             </motion.div>
           ) : (
-            <motion.div key="boss" className="nx-pane" custom={dir} variants={PANE} initial="enter" animate="shown" exit="leave" transition={PANEL}>
-              <Chat id={null} messages={snap.main} working={snap.mainWorking} stoppable={!!snap.stops} draft={snap.mainDraft} draftReplyTo={snap.mainDraftReplyTo} author="weevboss" placeholder={placeholder} label={label}
-                send={(text, files) => (files?.length ? api.mainAttach(text, files) : api.main(text))} />
+            <motion.div key="boss" className={`nx-pane${devilOn ? ' devil-on' : ''}`} custom={dir} variants={PANE} initial="enter" animate="shown" exit="leave" transition={PANEL}>
+              <Chat id={null} messages={snap.main} working={snap.mainWorking || devilWorking} stoppable={!!snap.stops && !devilWorking} draft={snap.mainDraft} draftReplyTo={snap.mainDraftReplyTo} author="weevboss"
+                placeholder={devilOn ? td.placeholder : placeholder} label={devilOn ? td.placeholder : label}
+                send={(text, files) => (devilOn ? api.devil(text) : files?.length ? api.mainAttach(text, files) : api.main(text))} />
             </motion.div>
           )}
         </AnimatePresence>

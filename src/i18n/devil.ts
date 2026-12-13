@@ -5,10 +5,12 @@ export default defineMessages({
     on: 'devil mode activé',
     off: 'devil mode désactivé',
     devil: 'devil',
+    placeholder: 'dis-le au diable…',
   },
   en: {
     on: 'devil mode on',
     off: 'devil mode off',
     devil: 'devil',
+    placeholder: 'tell the devil…',
   },
 })

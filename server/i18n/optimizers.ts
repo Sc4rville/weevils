@@ -161,6 +161,7 @@ export default defineMessages({
     landInstructions: (p: string) => `Ça change les consignes que lisent les agents (${p}) : ça reste ta décision.`,
     landChecks: 'Ses vérifications ont échoué : une session peut corriger et fusionner.',
     landMoved: 'la branche d’intégration a bougé entre-temps : une session peut le remettre à jour et fusionner.',
+    fixLanding: (why: string) => `weevils n’a pas pu fusionner ton travail (${why}). Corrige-le sur ta branche, sans en changer : remets-la sur la branche d’intégration si elle a bougé, lance les vérifications qui ont échoué (typecheck, i18n:check, les tests liés), corrige ce qui échoue, même un test déjà rouge avant toi s’il bloque, et fais un commit. Ne pousse rien : quand tu t’arrêtes, weevils refait les vérifications et fusionne. Dis en une phrase ce que tu as corrigé.`,
     landOtherRepo: 'C’est dans un autre projet : la fusion attend ton accord.',
     askNudge: "Personne ne peut répondre en direct : ta question est partie dans « pour toi ». Continue le reste de la tâche en prenant l'option la plus sûre, et note ce qui attend une réponse.",
     /** Stopped by Claude itself, back to the queue for later (or failed after a few tries). */
@@ -306,6 +307,7 @@ export default defineMessages({
     landInstructions: (p: string) => `It changes the instructions agents read (${p}): that stays your call.`,
     landChecks: 'Its checks failed: a session can fix it and land it.',
     landMoved: 'the landing branch moved meanwhile: a session can catch up and land it.',
+    fixLanding: (why: string) => `weevils could not land your work (${why}). Fix it on your branch, staying on it: rebase it on the landing branch if that moved, run the checks that failed (typecheck, i18n:check, the related tests), fix what fails, even a test that was already red before you if it blocks, and commit. Push nothing: when you stop, weevils runs the checks again and lands it. Say in one sentence what you fixed.`,
     landOtherRepo: 'It is in another project: landing it waits for your OK.',
     askNudge: 'Nobody can answer live: your question went to For you. Carry on with the rest of the task, taking the safest option, and note what waits for an answer.',
     stall_limit: 'usage limit reached',

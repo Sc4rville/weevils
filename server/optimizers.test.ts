@@ -12,7 +12,7 @@ import { execFile as execFileCb, execFileSync, spawnSync } from 'node:child_proc
 import { Writable } from 'node:stream'
 import { nightRecap } from './sleep.ts'
 import { PORT } from './config.ts'
-import { BACKOFF_MS, DENY, isBlocked, MAX_RELAUNCHES, STALL_MS, SUPERVISE_MS, mainRef, pushBranch, leftWork, refreshWorktree, FIRST_ROUND_MS, IDLE_MS, KEEP_MS, MAX_RESTS, MAX_RUN_MS, REST_MS, HEAL_WITHIN_MS, MAX_RUNS, MAX_TALK, MAX_TRIES, MAX_WAITING, MAC_DENY, MEM_REFRESH_MS, REFILL_GAP_MS, optimizerRoutes, MIN_FREE_BYTES, RETRY_MS, ROUND_EVERY_MS, ROUND_MEMORY_MS, SAFETY_ARGS, TALK_BACKOFF_MS, TALK_CHARS, VANISH_MS, Optimizers, agreedDigest, denyList, freeReason, guardEnv, isRepeat, jailArgs, isStall, memGauge, parsePatch, parseProposals, parseSuggestions, runLimit, slug, stallKind, tidy, tryJail, type Sys } from './optimizers.ts'
+import { BACKOFF_MS, DENY, isBlocked, MAX_RELAUNCHES, STALL_MS, SUPERVISE_MS, mainRef, pushBranch, leftWork, refreshWorktree, FIRST_ROUND_MS, IDLE_MS, KEEP_MS, MAX_FIXES, MAX_RESTS, MAX_RUN_MS, REST_MS, HEAL_WITHIN_MS, MAX_RUNS, MAX_TALK, MAX_TRIES, MAX_WAITING, MAC_DENY, MEM_REFRESH_MS, REFILL_GAP_MS, optimizerRoutes, MIN_FREE_BYTES, RETRY_MS, ROUND_EVERY_MS, ROUND_MEMORY_MS, SAFETY_ARGS, TALK_BACKOFF_MS, TALK_CHARS, VANISH_MS, Optimizers, agreedDigest, denyList, freeReason, guardEnv, isRepeat, jailArgs, isStall, memGauge, parsePatch, parseProposals, parseSuggestions, runLimit, slug, stallKind, tidy, tryJail, type Sys } from './optimizers.ts'
 import { availableMem } from './platform.ts'
 
 /** The jail of a wrap (jailWrap): bwrap's options as written in its file, the final « -- » included. */
@@ -464,6 +464,52 @@ describe('auto — the runner', () => {
     expect(sys.merge).toHaveBeenCalledTimes(1)
   })
 
+  it('checks that failed are never « waiting for your OK »: the run\'s own session fixes them, then weevils lands it', async () => {
+    const add = vi.fn()
+    sys.merge = vi.fn().mockResolvedValueOnce({ merged: false as const, why: 'tests failed' }).mockResolvedValue({ merged: true as const, commit: 'cafe1234', kinds: ['scope' as const], themes: [] })
+    sys.live = vi.fn(async () => true)
+    const o = await accepted(1, { foryou: { add } })
+    o.tick(T0 + IDLE_MS)
+    await flush()
+    snap.sessions = [session({ id: 'sess-1', status: 'idle', lastMessage: 'Done: four empty screens fixed.' })]
+    o.tick(T0 + IDLE_MS + 20 * MIN)
+    for (let i = 0; i < 5; i++) await flush()
+    expect(add).not.toHaveBeenCalled()
+    const id = o.list()[0].id
+    expect(o.get(id)).toMatchObject({ state: 'running', sessionId: 'sess-1', fixes: 1 })
+    expect(send).toHaveBeenCalledWith('sess-1', expect.stringContaining('could not land your work (tests failed)'))
+    // It fixes them; its turn ends; weevils lands it this time.
+    snap.sessions = [session({ id: 'sess-1', status: 'working' })]
+    o.tick(T0 + IDLE_MS + 22 * MIN)
+    snap.sessions = [session({ id: 'sess-1', status: 'idle', lastMessage: 'Fixed the two red tests.' })]
+    o.tick(T0 + IDLE_MS + 30 * MIN)
+    for (let i = 0; i < 5; i++) await flush()
+    // Newest first: the fix round's run is the one that landed.
+    expect(o.list()[0].runs?.[0]).toMatchObject({ note: 'Fixed the two red tests.', merged: 'cafe1234' })
+    expect(o.get(id)!.fixes).toBeUndefined()
+    expect(add).not.toHaveBeenCalled()
+  })
+
+  it('a landing still failing after MAX_FIXES rounds stays on its branch for the next run: still no card', async () => {
+    const add = vi.fn()
+    sys.merge = vi.fn(async () => ({ merged: false as const, why: 'npm run typecheck failed' }))
+    const o = await accepted(1, { foryou: { add } })
+    o.tick(T0 + IDLE_MS)
+    await flush()
+    let t = T0 + IDLE_MS + 20 * MIN
+    for (let i = 0; i <= MAX_FIXES; i++) {
+      snap.sessions = [session({ id: 'sess-1', status: 'working' })]
+      o.tick(t - MIN)
+      snap.sessions = [session({ id: 'sess-1', status: 'idle', lastMessage: 'Tried.' })]
+      o.tick(t)
+      for (let k = 0; k < 5; k++) await flush()
+      t += 10 * MIN
+    }
+    expect(send).toHaveBeenCalledTimes(MAX_FIXES)
+    expect(o.list()[0].state).toBe('done')
+    expect(add).not.toHaveBeenCalled()
+  })
+
   it('a run that changed nothing (skipped, stopped) leaves no « Land it » card, whatever the merge said', async () => {
     const add = vi.fn()
     sys.merge = vi.fn(async () => ({ merged: false as const, why: 'not weevils' }))
@@ -488,7 +534,7 @@ describe('auto — the runner', () => {
     expect(await leftWork('/w', undefined, git('0', ''))).toBe(true)
   })
 
-  it('a push refused (the branch moved on the remote) still hands the work over: « Land it » in For you', async () => {
+  it('work left uncommitted (its push refused too) is never left in silence nor asked about: its session is sent back to commit it', async () => {
     const add = vi.fn()
     sys.merge = vi.fn(async () => ({ merged: false as const, why: 'uncommitted changes' }))
     sys.push = vi.fn(async () => false)
@@ -498,8 +544,8 @@ describe('auto — the runner', () => {
     snap.sessions = [session({ id: 'sess-1', status: 'idle', lastMessage: 'Done: two themes on the branch.' })]
     o.tick(T0 + IDLE_MS + 20 * MIN)
     for (let i = 0; i < 5; i++) await flush()
-    expect(add).toHaveBeenCalledTimes(1)
-    expect(add.mock.calls[0][0].actions).toEqual([{ label: O.en.landButton, brief: O.en.landBrief, op: 'land:sess-1' }])
+    expect(add).not.toHaveBeenCalled()
+    expect(send).toHaveBeenCalledWith('sess-1', expect.stringContaining('(uncommitted changes)'))
     expect(o.list()[0].runs?.at(-1)?.pushed).toBeUndefined()
   })
 

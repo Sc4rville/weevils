@@ -129,6 +129,15 @@ export const MAX_RUNS = 30
  * times; a start that weevils itself failed is tried again when weevils starts (healOnStart: a new version may fix it).
  */
 export const REST_MS = 6 * 3600_000
+/**
+ * A run's work that did not land: only what the person alone decides gets a card (work outside its job, secrets, the
+ * agents' instructions, another repo). Checks that failed, a landing branch that moved, work left uncommitted: weevils
+ * sends the run's own session back to fix it, MAX_FIXES times per run, then lands it; past that, the next run tries
+ * again from the same branch. Never « waiting for your OK » for a failure weevils can fix.
+ */
+export const landNeedsPerson = (why: string): boolean => why.startsWith('scope:') || why.startsWith('review:') || why === 'not weevils' || why === 'needs review'
+export const landFixable = (why: string): boolean => /failed$/.test(why) || why.startsWith('conflicts with') || why.startsWith('push refused') || why === 'uncommitted changes'
+export const MAX_FIXES = 2
 export const MAX_RESTS = 3
 /** How long after its last run a one-off task that weevils could not start is still tried again at weevils' start. */
 export const HEAL_WITHIN_MS = 7 * 24 * 3600_000
@@ -476,6 +485,8 @@ type Stored = Optimizer & {
   rests?: number
   /** The run (its startedAt) whose landing (checks, merge, push) is under way: one cut by a restart resumes at start. */
   landPending?: number
+  /** Rounds the run's session was sent back to fix what kept its work from landing (at most MAX_FIXES per run). */
+  fixes?: number
   /** What the supervisor did and why (the last 20): the morning recap and the log read it. */
   supervision?: Supervision[]
   /** The question of the run in progress was sent to For you (once per run). */
@@ -2057,11 +2068,11 @@ export class Optimizers {
           left = m
           return void (m.why !== 'off' && m.why !== 'not weevils' && console.log(`[auto] « ${title} » reste une branche : ${m.why}`))
         }
-        const r = this.get(id)?.runs?.find((x) => x.startedAt === startedAt)
-        if (r) {
-          r.merged = m.commit
-          this.changed()
-        }
+        const landed = this.get(id)
+        if (landed) delete landed.fixes
+        const r = landed?.runs?.find((x) => x.startedAt === startedAt)
+        if (r) r.merged = m.commit
+        this.changed()
         console.log(`[auto] « ${title} » fusionnée dans main (${m.kinds.join(', ')}) : ${m.commit.slice(0, 7)}`)
         if (!(await this.sys.live?.(m.commit, m.restart).catch(() => false))) return void console.log(`[auto] « ${title} » : l'app en marche n'a pas pu être mise à jour`)
         // The automation's own job, done: it lands without a card (the run's line records it). A new theme says so.
@@ -2088,7 +2099,10 @@ export class Optimizers {
         // non-fast-forward used to hide it): one plain line in For you, and a button that hands the run's own session
         // to the person to land it (core.ts sendOne, origin 'user'); the work is in the run's worktree either way.
         // A run that changed nothing (skipped, stopped, nothing new) leaves nothing to land: no card at all.
-        if (left && left.why !== 'off' && left.why !== 'nothing to merge' && sessionId && (await Promise.resolve(this.sys.leftWork?.(cwd, baseCommit) ?? true).catch(() => true))) this.offerLanding(id, startedAt ?? Date.now(), title, sessionId, left.why)
+        if (left && left.why !== 'off' && left.why !== 'nothing to merge' && sessionId && (await Promise.resolve(this.sys.leftWork?.(cwd, baseCommit) ?? true).catch(() => true))) {
+          if (landNeedsPerson(left.why)) this.offerLanding(id, startedAt ?? Date.now(), title, sessionId, left.why)
+          else if (!(landFixable(left.why) && startedAt !== undefined && this.fixLanding(id, startedAt, sessionId, left.why))) console.log(`[auto] « ${title} » : le travail attend sur ${branch}, le prochain passage le refusionne (${left.why})`)
+        }
       })
       .catch((e) => console.error(`[auto] push de « ${title} » : ${(e as Error).message}`))
       .finally(() => {
@@ -2119,6 +2133,33 @@ export class Optimizers {
   }
 
   /** For you: « <title> » waits for your OK, why in plain words, and « Land it » (foryou.ts act, op land:<session>). */
+  /**
+   * The run's own session (still alive in its pane, still in its jail) is sent back to fix what kept its work from
+   * landing; the task runs again on that session, and when its turn ends the run is recorded and landed as any other.
+   * false: not possible (deleted, running again, a newer run, MAX_FIXES reached, its session gone).
+   */
+  private fixLanding(id: string, startedAt: number, sessionId: string, why: string): boolean {
+    const o = this.get(id)
+    if (!o || o.deletedAt || o.state === 'running' || o.startedAt !== startedAt || (o.fixes ?? 0) >= MAX_FIXES) return false
+    const sid = this.w.sessionIdOf?.(sessionId) ?? sessionId
+    if (!this.w.snapshot().sessions.some((x) => x.id === sid && x.live)) return false
+    const now = Date.now()
+    o.fixes = (o.fixes ?? 0) + 1
+    o.state = 'running'
+    o.startedAt = now
+    o.sessionId = sid
+    o.seenAt = now
+    delete o.seenWorking
+    delete o.askedAt
+    delete o.waiting
+    this.changed()
+    void Promise.resolve()
+      .then(() => this.w.send(sid, signAs(o.id, tr(O).fixLanding(why))))
+      .catch((e) => console.error(`[auto] correction de « ${o.title} » : ${(e as Error).message}`))
+    console.log(`[auto] « ${o.title} » : pas fusionnée (${why}) · sa session corrige (${o.fixes}/${MAX_FIXES})`)
+    return true
+  }
+
   private offerLanding(id: string, startedAt: number, title: string, sessionId: string, why: string) {
     const t = tr(O)
     const text = landingWhy(why)
@@ -2139,7 +2180,7 @@ export class Optimizers {
   /**
    * A run is over. A one-off task ends there (done or failed). A recurring one keeps the run's line and goes back to
    * the queue for its next occurrence (one period after the slot it was due at, with the scope agreed while it ran),
-   * unless its last runs all failed.
+   * whatever its last runs did (REST_MS).
    */
   private finish(o: Stored, now: number, ok: boolean, note: string): true {
     o.endedAt = now
@@ -2455,6 +2496,7 @@ export class Optimizers {
     if (o.runNow && !o.every) delete o.notBefore
     delete o.runNow
     delete o.baseCommit
+    delete o.fixes
     delete o.waiting
     delete o.lastEvent
     delete o.retryAt

@@ -2,6 +2,11 @@
 // bookings of the agents weevils started, answers the app (GET/POST /api/tempo), admits each new agent (core.ts
 // create(), the one door every start goes through) and tells weevboss which queued requests to start (core.ts,
 // intake wake-ups). The arithmetic is in server/tempo.ts; this file only gathers its inputs and remembers.
+//
+// The unit (meter percent per agent-hour, per plan and model) is learned here from what the meters do while agents
+// work on every machine: each tick counts the agents working on every machine of the snapshot (sub-agents included),
+// by account and model; two readings of the same window give the meter's rise over the hours worked meanwhile. An
+// account-wide meter is never divided by one machine's spend any more.
 
 import crypto from 'node:crypto'
 import fs from 'node:fs'
@@ -14,30 +19,35 @@ import {
   type ClaudeModel, type Effort, type MeterView, type MeterWindow, type ModelId, type Priority, type Provider, type TaskKind, type TempoMode, type TempoView,
 } from '../shared/tempo.ts'
 import {
-  TempoStore, adjustSeats, baseSeatsOf, book, brakes, effortOf, estimatePct, learnRate, mainMeter, modeSeats, modelOf, namedModelOf, plan, providerError, ratesOf,
-  refill, relax, rollDay, seatsNow, seatsOf, todayOf, admit,
-  type Account, type Backoff, type Booking, type Bucket, type MachineSeats, type MeterRead, type PlannedStart, type Queued, type RateSample, type Refusal, type RepoState, type SeatAdjust, type TempoState,
+  TempoStore, adjustSeats, admit, baseSeatsOf, book, brakes, effortOf, estimatePct, learnRate, mainMeter, modeSeats, modelOf, namedModelOf, placeStart, plan,
+  providerError, ratesOf, refill, relax, rollDay, seatsNow, seatsOf, todayOf,
+  type Account, type Backoff, type Booking, type Bucket, type MachineSeats, type MeterRead, type PlannedStart, type Queued, type RateSample, type Refusal, type RepoState,
+  type SeatAdjust, type TempoState,
 } from './tempo.ts'
 
 const MIN = 60_000
 const HOUR = 3600_000
+const DAY = 86400_000
 /** Requests about no repo (a question to weevboss, the machine) are weevboss's own queue, on the global mode. */
 export const NO_REPO = 'weevboss'
 /** A start handed to weevboss and not made yet is forgotten after this (it is raised again later). */
 const PENDING_MS = 20 * MIN
 /** An agent no longer working this long gives its booking back. */
 const IDLE_MS = 2 * MIN
+/** Work counted between two ticks, at most (a sleeping server does not count its sleep as work). */
+const ACCRUE_MAX = 10 * MIN
+/** Samples of the unit kept: four weeks. */
+const SAMPLES_MS = 28 * DAY
 
-// ---------------------------------------------------------------- inputs (read in server/tempo-meters.ts, server/tempo-fleet.ts)
+// ---------------------------------------------------------------- inputs
 
-/** One account's meters: what was read now, and the last good reading of each window (to estimate an unreadable one). */
-export interface AccountMeters {
+/** One account's meters as read now (pct null: unreadable now). */
+export interface AccountReading {
   provider: Provider
   /** The account's label ('' for the only one). */
   id: string
   plan?: string
   reads: MeterRead[]
-  last: MeterRead[]
 }
 /** One machine as Tempo counts its seats. */
 export interface MachineReading {
@@ -56,23 +66,36 @@ export interface MachineReading {
 
 export interface TempoDeps {
   dir: string
-  accounts: () => Promise<AccountMeters[]>
-  /** Stretches between meter readings with the work done meanwhile on every machine (the last 4 weeks). */
-  rateSamples: (now: number) => RateSample[]
-  /** Hours of work per model since a time on every machine, for one provider (estimates an unreadable meter). */
-  hoursSince?: (provider: Provider, since: number, now: number) => Partial<Record<ModelId, number>>
-  /** What an hour of each model weighs against an hour of Opus, measured (dollars per agent-hour); defaults otherwise. */
-  modelWeight?: () => Partial<Record<ModelId, number>>
+  accounts: () => Promise<AccountReading[]>
   machines: () => Promise<MachineReading[]>
+  /** Every session on every machine (the snapshot). */
   sessions: () => Session[]
   projects: () => { id: string; name: string }[]
+  /** The Claude account a session runs under ('' with one account). */
+  accountOf?: (s: Session) => string
   /** A line to a running agent (the brake, the resume): typed between its steps. */
   nudge?: (session: string, text: string) => Promise<unknown>
   /** Fable's own cap reached: the agent carries on with Opus. */
   switchModel?: (session: string, model: ClaudeModel) => Promise<unknown>
-  /** Dollars spent this month beyond the plans (fast mode, GPU pods, extra usage): server/money.ts. */
-  moneySpent?: () => number
+  /** Dollars spent beyond the plans since a time (fast mode, GPU pods, extra usage): index.ts. */
+  paidSince?: (since: number, now: number) => Promise<number> | number
 }
+
+// ---------------------------------------------------------------- what a session is, for Tempo
+
+/** The model a session runs, from its settings (a full id or an alias); unknown: Opus (the costlier guess). */
+export function modelIdOf(model: string | undefined, tool: string | undefined): ModelId {
+  if (tool === 'codex') return 'gpt'
+  const m = (model ?? '').toLowerCase()
+  if (/fable|mythos/.test(m)) return 'fable'
+  if (/haiku/.test(m)) return 'haiku'
+  if (/sonnet/.test(m)) return 'sonnet'
+  return 'opus'
+}
+export const providerOf = (tool: string | undefined): Provider => (tool === 'codex' ? 'codex' : 'claude')
+/** Agents a working session counts for: itself and its sub-agents still working. */
+export const agentsIn = (s: Pick<Session, 'status' | 'subagents'>): number =>
+  s.status === 'working' ? 1 + (s.subagents ?? []).filter((a) => a.kind !== 'shell' && a.status === 'working').length : 0
 
 // ---------------------------------------------------------------- the queue, from the request ledger
 
@@ -80,15 +103,18 @@ export interface RepoQueue {
   id: string
   priority: Priority
   queued: { ask: string; since: number; text: string; word: boolean }[]
-  /** Sessions working in the repo now (any: the person's own, sub-agents). */
+  /** Agents working in the repo now (any: the person's own, sub-agents). */
   running: number
   /** Since when nothing has run there (null: something runs). */
   freeSince: number | null
 }
 
+/** The person's own word on a request: their « now », or a model they named. */
+export const isWord = (a: Pick<Ask, 'why' | 'text'>) => a.why === 'you-said-now' || !!namedModelOf(a.text)
+
 /**
  * Each repo's queue: requests never sent (not « later » in the person's own words) and requests whose session was
- * cut; running: every session working in the repo. Exported for tests.
+ * cut; running: every agent working in the repo (any session, its sub-agents). Exported for tests.
  */
 export function queuesOf(asks: readonly Ask[], sessions: readonly Session[], projects: readonly { id: string; name: string }[], priorityOf: (repo: string) => Priority): RepoQueue[] {
   const byId = new Map(sessions.map((s) => [s.id, s]))
@@ -103,7 +129,7 @@ export function queuesOf(asks: readonly Ask[], sessions: readonly Session[], pro
     const r = repo(projectOfAsk(a, projects, byId) ?? NO_REPO)
     const last = a.dispatches.at(-1)
     const s = last ? byId.get(last.session) : undefined
-    const word = a.why === 'you-said-now' || !!namedModelOf(a.text)
+    const word = isWord(a)
     if (!last) {
       if (a.why === 'you-said-later') continue
       r.queued.push({ ask: a.id, since: a.at, text: a.text, word })
@@ -115,7 +141,7 @@ export function queuesOf(asks: readonly Ask[], sessions: readonly Session[], pro
     if (!s.projectId) continue
     const r = repos.get(s.projectId)
     if (!r) continue
-    if (s.status === 'working') r.running++
+    if (s.status === 'working') r.running += agentsIn(s)
     else r.freeSince = Math.max(r.freeSince ?? 0, s.lastActivityAt)
   }
   for (const r of repos.values()) if (r.running) r.freeSince = null
@@ -130,9 +156,9 @@ export function retryAfter(mode: TempoMode, times: number): number {
 
 // ---------------------------------------------------------------- what the brake and the resume say
 
-const BRAKE_TEXT =
+export const BRAKE_TEXT =
   'Tempo: this subscription reached the line of the current mode. Finish the step you are on, write in two lines where you stopped and what is left, then end your turn. You will be told to carry on when the window reopens.' // i18n-ignore: model context
-const RESUME_TEXT = 'Tempo: the window has room again. Carry on where you stopped.' // i18n-ignore: model context
+export const RESUME_TEXT = 'Tempo: the window has room again. Carry on where you stopped.' // i18n-ignore: model context
 
 export interface IntakeStart extends PlannedStart {
   mode: TempoMode
@@ -142,12 +168,46 @@ export type AdmitResult =
   | { ok: true; booking: string; provider: Provider; model: ModelId; claudeModel: ClaudeModel | null; effort: Effort | null; kind: TaskKind }
   | { ok: false; why: Refusal | 'hold'; retryAt: number | null }
 
+/** One window's last live reading, with the work counted up to it (cum: hours per model since weevils started counting). */
+interface LastRead {
+  pct: number
+  resetsAt: number | null
+  at: number
+  cum: Partial<Record<ModelId, number>>
+}
+
 interface Saved {
   bookings: Booking[]
   paused: { ask: string; session: string; repo: string; kind: TaskKind; at: number }[]
   dayStarts: Record<string, { daysLeft: number; pct: number }>
   backoff: Partial<Record<Provider, Backoff>>
   adjust: Record<string, SeatAdjust>
+  /** Hours worked per account (provider:id) and model, since weevils started counting. */
+  cum: Record<string, Partial<Record<ModelId, number>>>
+  /** Hours worked per account, day (UTC) and model: the last 8 days (estimates a meter never read). */
+  days: Record<string, Record<string, Partial<Record<ModelId, number>>>>
+  /** Each account's last live reading per window. */
+  last: Record<string, Partial<Record<MeterWindow, LastRead>>>
+  /** The unit's samples: a meter's rise over the work done meanwhile. */
+  samples: (RateSample & { at: number })[]
+  accruedAt: number
+  /** Provider errors already counted, by session (its interruption time). */
+  errors: Record<string, number>
+  /** Money spent beyond the plans this month (UTC month), and up to when it was counted. */
+  money: { month: string; usd: number; at: number }
+}
+
+const accKey = (provider: Provider, id: string) => `${provider}:${id}`
+const monthOf = (t: number) => new Date(t).toISOString().slice(0, 7)
+const dayOf = (t: number) => new Date(t).toISOString().slice(0, 10)
+const addHours = (into: Partial<Record<ModelId, number>>, model: ModelId, h: number) => void (into[model] = (into[model] ?? 0) + h)
+const minus = (a: Partial<Record<ModelId, number>>, b: Partial<Record<ModelId, number>>) => {
+  const out: Partial<Record<ModelId, number>> = {}
+  for (const [m, x] of Object.entries(a)) {
+    const d = (x ?? 0) - (b[m as ModelId] ?? 0)
+    if (d > 0) out[m as ModelId] = d
+  }
+  return out
 }
 
 export class TempoService {
@@ -166,10 +226,10 @@ export class TempoService {
     this.d = d
     this.store = new TempoStore(d.dir, env)
     this.file = path.join(d.dir, 'tempo-state.json')
-    this.s = { bookings: [], paused: [], dayStarts: {}, backoff: {}, adjust: {} }
+    this.s = { bookings: [], paused: [], dayStarts: {}, backoff: {}, adjust: {}, cum: {}, days: {}, last: {}, samples: [], accruedAt: 0, errors: {}, money: { month: '', usd: 0, at: 0 } }
     try {
       const j = JSON.parse(fs.readFileSync(this.file, 'utf8'))
-      this.s = { ...this.s, ...j }
+      if (j && typeof j === 'object') this.s = { ...this.s, ...j }
     } catch {
       /* first start */
     }
@@ -200,12 +260,14 @@ export class TempoService {
     return this.mode()
   }
 
-  /** Every 2 minutes: the meters of every account, the unit learned, the machines' seats; the view recomputed. */
+  /** Every 2 minutes: the work done since the last tick, the meters of every account, the unit learned, the machines'
+   *  seats, the provider errors, the money; the view recomputed. */
   async tick(now = Date.now()): Promise<TempoView> {
+    this.accrue(now)
     const [acc, mach] = await Promise.all([this.d.accounts().catch(() => null), this.d.machines().catch(() => null)])
     if (acc) this.accounts = this.accountsOf(acc, now)
     else this.accounts = this.accounts.map((a) => rollDay(a, now))
-    for (const a of this.accounts) if (a.dayStart) this.s.dayStarts[`${a.provider}:${a.id}`] = a.dayStart
+    for (const a of this.accounts) if (a.dayStart) this.s.dayStarts[accKey(a.provider, a.id)] = a.dayStart
     if (mach) {
       this.machines = mach.map((m) => {
         const base = baseSeatsOf(m)
@@ -214,39 +276,115 @@ export class TempoService {
         return { id: m.id, name: m.name, online: m.online, cores: m.cores, memGb: m.memGb, ...(m.baseMemGb != null ? { baseMemGb: m.baseMemGb } : {}), gentle: m.gentle, working: m.working, adjust: adj.adjust }
       })
     }
+    this.watchErrors(now)
+    await this.countMoney(now)
     this.settle(now)
     this.save()
     this.last = this.compute(now)
     return this.last
   }
 
+  /** The agents working on every machine since the last tick, counted by account and model (sub-agents included). */
+  private accrue(now: number) {
+    const dt = this.s.accruedAt ? Math.min(ACCRUE_MAX, Math.max(0, now - this.s.accruedAt)) / HOUR : 0
+    this.s.accruedAt = now
+    if (dt <= 0) return
+    const day = dayOf(now)
+    for (const s of this.d.sessions()) {
+      const n = agentsIn(s)
+      if (!n) continue
+      const provider = providerOf(s.tool)
+      const key = accKey(provider, provider === 'claude' ? (this.d.accountOf?.(s) ?? '') : '')
+      const model = modelIdOf(s.settings?.model, s.tool)
+      addHours((this.s.cum[key] ??= {}), model, n * dt)
+      addHours(((this.s.days[key] ??= {})[day] ??= {}), model, n * dt)
+    }
+    const keep = new Set(Array.from({ length: 8 }, (_, i) => dayOf(now - i * DAY)))
+    for (const k of Object.keys(this.s.days)) for (const d of Object.keys(this.s.days[k])) if (!keep.has(d)) delete this.s.days[k][d]
+  }
+
+  /** The hours worked on an account over the last 7 days. */
+  private weekHours(key: string, now: number): Partial<Record<ModelId, number>> {
+    const out: Partial<Record<ModelId, number>> = {}
+    const days = this.s.days[key] ?? {}
+    for (let i = 0; i < 7; i++) for (const [m, h] of Object.entries(days[dayOf(now - i * DAY)] ?? {})) addHours(out, m as ModelId, h ?? 0)
+    return out
+  }
+
   /** The accounts as Tempo counts them: each window's percent (live, or estimated), the unit learned from every machine. */
-  private accountsOf(list: AccountMeters[], now: number): Account[] {
-    const samples = this.d.rateSamples(now)
-    const weight = this.d.modelWeight?.()
+  private accountsOf(list: AccountReading[], now: number): Account[] {
+    // New live readings first: each against the last one of the same window gives a sample of the unit.
+    for (const m of list) {
+      const key = accKey(m.provider, m.id)
+      const cum = { ...(this.s.cum[key] ?? {}) }
+      const last = (this.s.last[key] ??= {})
+      for (const r of m.reads) {
+        if (r.pct == null) continue
+        const prev = last[r.window]
+        const same = prev && (prev.resetsAt == null || r.resetsAt == null || Math.abs(prev.resetsAt - r.resetsAt) < HOUR)
+        if (prev && same && r.at > prev.at) {
+          const hours = minus(cum, prev.cum)
+          if (Object.keys(hours).length && r.pct >= prev.pct) this.s.samples.push({ provider: m.provider, window: r.window, ...(m.plan ? { plan: m.plan } : {}), dPct: r.pct - prev.pct, hours, at: now })
+        }
+        if (!prev || r.at > prev.at || !same) last[r.window] = { pct: r.pct, resetsAt: r.resetsAt, at: r.at, cum }
+      }
+    }
+    this.s.samples = this.s.samples.filter((x) => now - x.at < SAMPLES_MS).slice(-600)
     return list.map((m) => {
-      const mine = samples.filter((x) => x.provider === m.provider)
+      const key = accKey(m.provider, m.id)
+      // The unit is learned per provider and plan (two accounts on the same plan teach each other).
+      const mine = this.s.samples.filter((x) => x.provider === m.provider && (x.plan ?? '') === (m.plan ?? ''))
       const learned: Partial<Record<MeterWindow, number | null>> = {
-        week: learnRate(mine.filter((x) => x.window === 'week'), weight),
-        five: learnRate(mine.filter((x) => x.window === 'five'), weight),
+        week: learnRate(mine.filter((x) => x.window === 'week')),
+        five: learnRate(mine.filter((x) => x.window === 'five')),
         fable: learnRate(mine.filter((x) => x.window === 'fable'), { fable: 1 }),
       }
-      const rates = ratesOf(m.provider, m.plan, learned, weight)
+      const rates = ratesOf(m.provider, m.plan, learned)
       const meters: Account['meters'] = {}
+      const cum = this.s.cum[key] ?? {}
       for (const w of ['week', 'five', 'fable'] as MeterWindow[]) {
         const read = m.reads.find((r) => r.window === w) ?? null
-        const last = m.last.find((r) => r.window === w) ?? null
+        const lr = this.s.last[key]?.[w]
+        const last: MeterRead | null = lr ? { window: w, pct: lr.pct, resetsAt: lr.resetsAt, at: lr.at } : null
         if (!read && !last && w !== 'week') continue
+        if (w === 'fable' && m.provider !== 'claude') continue
         let workPct = 0
-        if ((!read || read.pct == null) && last && this.d.hoursSince) {
-          const h = this.d.hoursSince(m.provider, last.at, now)
-          for (const [model, x] of Object.entries(h)) workPct += (x ?? 0) * (rates[w][model as ModelId] ?? 0)
+        if (!read || read.pct == null) {
+          // Unreadable: the work since the last reading at the learned rate; never read: the last 7 days' work.
+          const since = lr ? minus(cum, lr.cum) : this.weekHours(key, now)
+          for (const [model, x] of Object.entries(since)) workPct += (x ?? 0) * (rates[w][model as ModelId] ?? 0)
         }
         meters[w] = estimatePct({ read, last, workPct, window: w, now })
       }
-      const key = `${m.provider}:${m.id}`
       return rollDay({ provider: m.provider, id: m.id, ...(m.plan ? { plan: m.plan } : {}), meters, rates, ...(this.s.dayStarts[key] ? { dayStart: this.s.dayStarts[key] } : {}) }, now)
     })
+  }
+
+  /** A session newly cut by its provider (a limit, an API error): that provider's agents are halved. */
+  private watchErrors(now: number) {
+    for (const s of this.d.sessions()) {
+      const cut = s.interrupted
+      if (!cut || (cut.reason !== 'quota' && cut.reason !== 'api') || now - cut.at > 30 * MIN) continue
+      if (this.s.errors[s.id] === cut.at) continue
+      this.s.errors[s.id] = cut.at
+      this.providerError(providerOf(s.tool), Math.max(cut.at, now - MIN), false)
+    }
+    for (const [k, at] of Object.entries(this.s.errors)) if (now - at > DAY) delete this.s.errors[k]
+  }
+
+  /** Money spent beyond the plans this month: what was spent since the last count, added; a new month starts at 0. */
+  private async countMoney(now: number) {
+    const month = monthOf(now)
+    if (this.s.money.month !== month) this.s.money = { month, usd: 0, at: Math.max(this.s.money.at, Date.parse(`${month}-01T00:00:00Z`)) }
+    if (!this.d.paidSince) return
+    const since = this.s.money.at || now
+    try {
+      const usd = await this.d.paidSince(since, now)
+      if (Number.isFinite(usd) && usd > 0) this.s.money.usd += usd
+      this.s.money.at = now
+    } catch {
+      /* read again at the next tick */
+    }
   }
 
   private state(now: number): TempoState {
@@ -260,7 +398,10 @@ export class TempoService {
       else delete this.s.backoff[p]
     }
     const runningOn: Partial<Record<Provider, number>> = {}
-    for (const s of this.d.sessions()) if (s.status === 'working') runningOn[s.tool === 'codex' ? 'codex' : 'claude'] = (runningOn[s.tool === 'codex' ? 'codex' : 'claude'] ?? 0) + 1
+    for (const s of this.d.sessions()) {
+      const n = agentsIn(s)
+      if (n) runningOn[providerOf(s.tool)] = (runningOn[providerOf(s.tool)] ?? 0) + n
+    }
     return { mode, accounts: this.accounts, machines: this.machines, bookings: this.s.bookings, bucket: this.bucket, backoff: this.s.backoff, runningOn, now }
   }
 
@@ -274,7 +415,7 @@ export class TempoService {
       if (s.status === 'working' || s.status === 'needs_user') return true
       return now - Math.max(s.lastActivityAt, b.at) < IDLE_MS
     })
-    this.s.paused = this.s.paused.filter((p) => now - p.at < 7 * 24 * HOUR)
+    this.s.paused = this.s.paused.filter((p) => now - p.at < 7 * DAY)
   }
 
   private compute(now: number): TempoView {
@@ -306,7 +447,7 @@ export class TempoService {
         machines: this.machines.map((m) => ({ id: m.id, name: m.name, seats: seatsOf(m), working: m.online ? m.working : 0, online: m.online, gentle: m.gentle })),
       },
       priorities: { ...this.store.choice.priorities },
-      money: { capUsd: this.store.choice.moneyCapUsd, spentUsd: Math.round((this.d.moneySpent?.() ?? 0) * 100) / 100 },
+      money: { capUsd: this.store.choice.moneyCapUsd, spentUsd: Math.round(this.moneySpent() * 100) / 100 },
       at: now,
     }
   }
@@ -319,6 +460,7 @@ export class TempoService {
 
   async setMode(mode: TempoMode, now = Date.now()): Promise<TempoView> {
     this.store.setMode(mode, now)
+    this.bucket = undefined
     this.last = this.compute(now)
     return this.last
   }
@@ -335,16 +477,20 @@ export class TempoService {
   priorityOf(repo: string): Priority {
     return this.store.priorityOf(repo)
   }
+  /** Dollars spent beyond the plans this month. */
+  moneySpent(now = Date.now()): number {
+    return this.s.money.month === monthOf(now) ? this.s.money.usd : 0
+  }
   /** Dollars left this month under the person's cap (0: nothing paid may start). */
-  moneyLeft(): number {
-    return Math.max(0, this.store.choice.moneyCapUsd - (this.d.moneySpent?.() ?? 0))
+  moneyLeft(now = Date.now()): number {
+    return Math.max(0, this.store.choice.moneyCapUsd - this.moneySpent(now))
   }
 
   /** A provider answered with an error or a limit: its agents are halved, then come back one per calm quarter hour. */
-  providerError(provider: Provider, now = Date.now()) {
-    const running = this.d.sessions().filter((s) => s.status === 'working' && (s.tool === 'codex' ? 'codex' : 'claude') === provider).length
+  providerError(provider: Provider, now = Date.now(), save = true) {
+    const running = this.d.sessions().reduce((n, s) => n + (providerOf(s.tool) === provider ? agentsIn(s) : 0), 0)
     this.s.backoff[provider] = providerError(this.s.backoff[provider], running, now)
-    this.save()
+    if (save) this.save()
   }
 
   /**
@@ -352,27 +498,37 @@ export class TempoService {
    * request handed to weevboss) takes its booking with the kind weevboss rated; any other needs a seat, a step, room
    * in its repo and under the line, unless it is the person's own word. A Hold repo starts nothing but their word.
    */
-  admitStart(o: { repo: string; tool: Provider; kind?: TaskKind; model?: ClaudeModel; effort?: Effort; ask?: string; word: boolean; parent?: string; text?: string }, now = Date.now()): AdmitResult {
+  admitStart(o: { repo: string; tool: Provider; kind?: TaskKind; model?: ClaudeModel; effort?: Effort; ask?: string; word: boolean; parent?: string }, now = Date.now()): AdmitResult {
     const mode = this.mode()
     const kind = o.kind ?? 'usual'
-    const named = o.model ?? (o.word ? namedModelOf(o.text) : undefined)
+    const named = o.model
     const pending = o.ask ? this.s.bookings.find((b) => b.ask === o.ask && !b.session) : undefined
+    const st = this.state(now)
     if (pending) {
-      const model: ModelId = pending.provider === 'codex' ? 'gpt' : (named ?? (pending.model === 'opus' && modelOf(mode, kind) === 'fable' ? 'opus' : modelOf(mode, kind)))
-      Object.assign(pending, { kind, model })
+      // Planned by Tempo: its seat and step are taken; the model follows the kind weevboss rated (Fable without room
+      // in its own cap: Opus).
+      let model: ModelId = pending.model
+      if (pending.provider === 'claude') {
+        const want = modelOf(mode, kind, named)
+        if (want !== pending.model) {
+          const others = { ...st, bookings: st.bookings.filter((b) => b.id !== pending.id) }
+          const p = placeStart(others, { repo: pending.repo, kind, ...(named ? { named } : {}), word: pending.word || o.word, provider: 'claude' })
+          model = p && p.a.id === pending.account ? p.model : want === 'fable' ? 'opus' : want
+        }
+      }
+      Object.assign(pending, { kind, model, word: pending.word || o.word })
       this.save()
       return { ok: true, booking: pending.id, provider: pending.provider, model, claudeModel: isClaudeModel(model) ? model : null, effort: effortOf(kind, o.effort), kind }
     }
     if (!o.word && this.store.priorityOf(o.repo) === 'hold') return { ok: false, why: 'hold', retryAt: null }
-    const st = this.state(now)
-    const running = this.d.sessions().filter((s) => s.status === 'working' && s.projectId === o.repo).length
+    const running = this.d.sessions().reduce((n, s) => n + (s.projectId === o.repo ? agentsIn(s) : 0), 0)
     const wish = { repo: o.repo, kind, ...(named ? { named } : {}), word: o.word, provider: o.tool, ...(o.parent ? { parent: o.parent } : {}) }
     const a = admit({ ...st, bookings: padRepo(st.bookings, o.repo, running, now) }, wish)
     if (!a.ok) return a
     const b: Booking = { id: crypto.randomUUID(), ...(o.ask ? { ask: o.ask } : {}), repo: o.repo, provider: a.provider, account: a.account, model: a.model, kind, hours: a.hours, word: o.word, ...(o.parent ? { parent: o.parent } : {}), at: now }
     const next = book(st, b)
     this.bucket = next.bucket
-    this.s.bookings = [...next.bookings]
+    this.s.bookings = [...this.s.bookings, b]
     this.save()
     return { ok: true, booking: b.id, provider: a.provider, model: a.model, claudeModel: isClaudeModel(a.model) ? a.model : null, effort: effortOf(kind, o.effort), kind }
   }
@@ -383,6 +539,15 @@ export class TempoService {
     if (!b) return
     b.session = session
     this.save()
+  }
+  /** A start that did not happen after all (the launch failed): its booking and its step given back. */
+  cancel(booking: string) {
+    const before = this.s.bookings.length
+    this.s.bookings = this.s.bookings.filter((x) => x.id !== booking || !!x.session)
+    if (this.s.bookings.length !== before) {
+      if (this.bucket) this.bucket = { ...this.bucket, tokens: this.bucket.tokens + 1 }
+      this.save()
+    }
   }
 
   /**
@@ -427,8 +592,7 @@ export class TempoService {
       queue.push({ ask: p.ask, repo: p.repo, since: p.at, kind: p.kind, word: false })
       repos[p.repo] ??= { priority: this.store.priorityOf(p.repo), running: 0, freeSince: null }
     }
-    const st = { ...st0, bookings: this.s.bookings }
-    const out = plan(st, queue, repos, { newId: () => crypto.randomUUID() })
+    const out = plan({ ...st0, bookings: this.s.bookings }, queue, repos, { newId: () => crypto.randomUUID() })
     this.bucket = out.state.bucket
     this.s.bookings = [...out.state.bookings]
     const names = new Map(projects.map((p) => [p.id, p.name]))
@@ -452,7 +616,7 @@ export class TempoService {
       this.raised.set(s.ask, { at: now, n: (r?.n ?? 0) + 1 })
       res.push({ ...s, mode: this.mode(), project: names.get(s.repo) ?? s.repo })
     }
-    for (const [k, r] of this.raised) if (now - r.at > 3 * 86400_000) this.raised.delete(k)
+    for (const [k, r] of this.raised) if (now - r.at > 3 * DAY) this.raised.delete(k)
     this.save()
     this.last = this.compute(now)
     return res
@@ -466,3 +630,4 @@ function padRepo(bookings: readonly Booking[], repo: string, running: number, no
   const pad: Booking[] = Array.from({ length: running - have }, (_, i) => ({ id: `pad-${i}`, repo, provider: 'claude', account: '\u0000', model: 'sonnet', kind: 'light', hours: 0, word: false, at: now }))
   return [...bookings, ...pad]
 }
+

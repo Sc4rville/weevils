@@ -2,7 +2,9 @@ import { customLayer } from './custom-layer.ts'
 import { BlockingAsks, blockingPush, blockingText, type Blocking } from './blocking-asks.ts'
 import { BossWakeups, followUpsAllowed, isIntake, proactiveEnabled, safeToResume, schedulerOwnsStop, silentOutcome, type Waiting, type WakeEvent } from './boss-wakeups.ts'
 import { speedMode } from './request-handling.ts'
-import { legacyOf } from '../shared/tempo.ts'
+import { LINE, isClaudeModel, isEffort, isTaskKind, legacyOf, type ClaudeModel, type Effort, type TaskKind } from '../shared/tempo.ts'
+import { NO_REPO, isWord } from './tempo-service.ts'
+import { namedModelOf } from './tempo.ts'
 import LivingResults from './i18n/living-results.ts'
 import { proposalLine, type Proposals } from './proposals.ts'
 import { InstallationIdentity } from './recursive-identity.ts'
@@ -2778,7 +2780,12 @@ export class Weevils {
 
   /** cwd: a folder of weevils' own (a page of the pages band, server/page-band.ts), set by the server only, never from a
    *  request; it must be inside the projects or weevils' data. */
-  async create(input: { projectId: string; repo?: string; tool: Tool; text: string; machineId?: string; from?: string; sourceThreadId?:string; title?: string; cwd?: string }): Promise<{ id: string; machine?: string; why?: string }> {
+  /**
+   * A new agent session. model / effort: a model the caller names (`weevils new --model`), always honoured; kind: how
+   * hard the task is as weevboss rated it (light, usual, hard: Tempo's table turns it into a model); ask: the request it
+   * serves (rN); parentSession: the agent that asked for it (a sub-agent).
+   */
+  async create(input: { projectId: string; repo?: string; tool: Tool; text: string; machineId?: string; from?: string; sourceThreadId?:string; title?: string; cwd?: string; model?: string; effort?: string; kind?: string; ask?: string; parentSession?: string }): Promise<{ id: string; machine?: string; why?: string }> {
     const author = normalizeFrom(input.from)
     if (author && input.text) input = { ...input, text: signAs(author, input.text, input.sourceThreadId) }
     // Never an engine the person did not connect (server/ai-consent.ts) nor one switched off in Your factory: asked for
@@ -2792,11 +2799,53 @@ export class Weevils {
     const repoGuess = input.repo ?? project?.repos[0]
     // Your factory: nothing new starts on a machine you turned off.
     if (input.machineId && this.machineOff(input.machineId)) throw new OutboxError(409, tr(M).machineOff(this.snapshot().machines.find((m) => m.id === input.machineId)?.name ?? input.machineId))
+    // Tempo (server/tempo-service.ts): the one door every new agent goes through, on the main machine. Agents and
+    // weevboss start under the mode's line, seats, steps and the repo's limit, with the model its table gives for the
+    // task's kind; the person's own word (a start from the app, a request where they said « now » or named a model)
+    // skips the line up to the real limit. The other machine's create() below is not asked again.
+    const t = this.tempoAdmit(input, author)
+    try {
+      const made = await this.createAdmitted({ ...input, ...(t.model ? { model: t.model } : {}), ...(t.effort ? { effort: t.effort } : {}) }, project, repoGuess)
+      if (t.booking) this.tempo?.started(t.booking, made.id)
+      return made
+    } catch (e) {
+      if (t.booking) this.tempo?.cancel(t.booking)
+      throw e
+    }
+  }
+
+  /** Tempo's answer for a new agent: its booking and model, or a deferral (429) that says why in the mode's words. */
+  private tempoAdmit(input: { projectId: string; tool: Tool; model?: string; effort?: string; kind?: string; ask?: string; parentSession?: string; sourceThreadId?: string }, author: string | undefined): { booking?: string; model?: ClaudeModel; effort?: Effort } {
+    const named = isClaudeModel(input.model) ? input.model : undefined
+    const effort = isEffort(input.effort) && input.effort !== 'xhigh' ? input.effort : undefined
+    if (!this.tempo) return { ...(named ? { model: named } : {}), ...(effort ? { effort } : {}) }
+    const ask = input.ask ? this.ledger?.view().asks.find((a) => a.id === input.ask) : undefined
+    // The person's word: a start with no agent author (the app, a talk on their behalf), or a request of theirs that
+    // says « now » or names a model.
+    const word = !author || (!!ask && isWord(ask))
+    const kind: TaskKind | undefined = isTaskKind(input.kind) ? input.kind : undefined
+    const model = named ?? (ask ? namedModelOf(ask.text) : undefined)
+    const parent = author && author !== 'weevboss' ? (input.parentSession || input.sourceThreadId) : undefined
+    const r = this.tempo.admitStart({ repo: input.projectId || NO_REPO, tool: input.tool, ...(kind ? { kind } : {}), ...(model ? { model } : {}), ...(effort ? { effort } : {}), ...(ask ? { ask: ask.id } : {}), word, ...(parent ? { parent } : {}) })
+    if (!r.ok) {
+      const mode = this.tempo.mode()
+      const at = r.retryAt ? new Date(r.retryAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: userTz() }) : null
+      throw new OutboxDeferred(r.retryAt ?? Date.now() + 15 * 60_000, tr(M).tempoWaits(r.why, mode[0].toUpperCase() + mode.slice(1), LINE[mode], at))
+    }
+    // The person's own start keeps their usual model unless they named one; an agent's or weevboss's gets the table's.
+    const pick = named ?? (author && input.tool === 'claude' ? (r.claudeModel ?? undefined) : model)
+    const eff = effort ?? (author && input.tool === 'claude' ? (r.effort ?? undefined) : undefined)
+    return { booking: r.booking, ...(pick ? { model: pick } : {}), ...(eff ? { effort: eff } : {}) }
+  }
+
+  private async createAdmitted(input: { projectId: string; repo?: string; tool: Tool; text: string; machineId?: string; from?: string; sourceThreadId?:string; title?: string; cwd?: string; model?: string; effort?: string; kind?: string; ask?: string; parentSession?: string }, project: Project | undefined, repoGuess: string | undefined): Promise<{ id: string; machine?: string; why?: string }> {
     // A machine asked (--on, the app) wins; a page band folder is here; otherwise the least busy machine that can run it.
     const placed = input.cwd || input.machineId ? undefined : await this.placeSession(input.tool, repoGuess, project?.where[repoGuess ?? ''])
     const remote = input.cwd ? undefined : input.machineId ? this.startOn(input.machineId) : placed?.remote
     const on = placed && placed.many ? { machine: placed.name, why: placed.why } : {}
     if (remote) return { ...(await remote.call<{ id: string }>('POST', '/api/sessions', { ...input, from: undefined, repo: placed?.remote === remote && placed.repo ? placed.repo : repoGuess, machineId: remote.snap?.machines[0]?.id })), ...on }
+    // The model and effort the start gets (Tempo's table, or the one named): Claude's own flags.
+    const chosen = input.tool === 'claude' ? [...(isClaudeModel(input.model) ? ['--model', input.model] : []), ...(isEffort(input.effort) && CLAUDE_EFFORTS.includes(input.effort) ? ['--effort', input.effort] : [])] : []
     if (input.cwd && !insideRoots(input.cwd)) throw new Error(tr(M).dirNotFound(input.cwd))
     const repo = repoGuess ?? (this.repoRoot(input.projectId) ? input.projectId : undefined)
     const root = repo ? this.repoRoot(repo) : undefined
@@ -2810,7 +2859,7 @@ export class Weevils {
       // In the home folder (or above): without the screen and its file index (resumeHeadless).
       if (structuredOn() || walkRoot(cwd)) {
         const id = crypto.randomUUID()
-        const name = await this.spawn('claude', cwd, title, [...projectClaude(), '--session-id', id], id, text).catch((e) => { console.error(`[structured] launch refused: ${(e as Error).message}`); return undefined })
+        const name = await this.spawn('claude', cwd, title, [...projectClaude(), ...chosen, '--session-id', id], id, text).catch((e) => { console.error(`[structured] launch refused: ${(e as Error).message}`); return undefined })
         if (name && await pumpReady(name)) return { id, ...on }
         // Fallback: the structured session did not come up. Close what started and launch the ordinary tmux way,
         // under a new id (the first one may have half a transcript).
@@ -2823,7 +2872,7 @@ export class Weevils {
         if (IS_MAC && walkRoot(cwd)) throw new Error(tr(M).homeFolderRefused)
       }
       const id = crypto.randomUUID()
-      await this.spawn('claude', cwd, title, [...projectClaude(), '--session-id', id, ...(text ? [text] : [])], id)
+      await this.spawn('claude', cwd, title, [...projectClaude(), ...chosen, '--session-id', id, ...(text ? [text] : [])], id)
       return { id, ...on }
     }
     const socket = process.env.WEEVILS_CODEX_SOCKET?.trim()
@@ -3186,8 +3235,16 @@ export class Weevils {
   }
 
   /** Commande slash (/model opus, /effort high, /fast, /compact, /clear, /approvals…) tapée dans la pane de la session : pas un message, pas signée. */
+  /** Fast mode bills usage credits, outside the plan: only under the person's monthly money cap (Tempo). « /fast off »
+   *  always passes. */
+  private assertMoneyFor(command: string) {
+    if (!/^\/fast(?:\s+on)?\s*$/i.test(command.trim())) return
+    if (!this.tempo || this.tempo.moneyLeft() <= 0) throw new OutboxError(402, tr(M).fastNeedsMoney)
+  }
+
   async command(id: string, command: string): Promise<{ ok: true; control?: 'model' }> {
     const c = checkCommand(command)
+    this.assertMoneyFor(c)
     if (isModelControl(c)) return {ok:true,control:'model'}
     const thread = this.store.get(this.resolveId(id))
     if (thread?.tool === 'codex' && /^\/(?:model|effort)\s/.test(c)) {
@@ -3232,6 +3289,7 @@ export class Weevils {
 
   /** La même chose pour la session de l'orchestrateur. */
   async commandMain(command: string): Promise<{ ok: true; control?: 'model' }> {
+    this.assertMoneyFor(command)
     const owner=this.bossConversation()
     if (isModelControl(command)) return {ok:true,control:'model'}
     if(owner && this.store.get(owner)?.tool==='codex' && /^\/(?:model|effort)\s/.test(command.trim()))return this.command(owner,command)
@@ -3271,6 +3329,12 @@ export class Weevils {
         // The confirmation the command itself asks ("Switch model?"), answered yes; a menu is left to the app.
         const yes = state.kind === 'auto' ? state.pick : state.kind === 'question' && state.menu ? state.menu.options.findIndex((o) => /^yes\b/i.test(o.raw)) : -1
         if ((state.kind !== 'auto' && state.kind !== 'question') || yes === -1) break
+        // A confirmation that bills money outside the plan (fast mode's usage credits, extra usage) is never answered
+        // yes here: that is the person's own decision, under their monthly cap (Tempo).
+        if (/credit|extra usage|billed|paid|pay-as-you-go|usage-based/i.test(state.kind === 'question' ? `${state.question} ${state.menu?.options.map((o) => o.raw).join(' ') ?? ''}` : String(state.name ?? ''))) {
+          console.log(`[terminal] ${pane} ${command} · a paid confirmation, left to the person`)
+          break
+        }
         console.log(`[terminal] ${pane} ${command} · confirmed: ${state.kind === 'question' ? state.question : state.name}`)
         if (yes === 'enter' || !state.menu) await sendKey(pane, 'enter')
         else await this.pick(pane, state.menu, yes)
@@ -3794,7 +3858,7 @@ export class Weevils {
           const a = asks.find((x) => x.id === st.ask)
           if (!a) continue
           wakeups.intake({ key: `intake:${st.ask}:${Math.floor(now / 3600_000)}`, at: now, request: st.ask, project: st.repo, source: a.src, author: a.from,
-            summary: `Tempo ${st.mode} in ${st.project}: start request ${st.ask} now, ${st.tier} tier${st.why === 'floor' ? ' (it waited its limit)' : ''}: ${a.text}` }) // i18n-ignore: model context, never shown
+            summary: `Tempo ${st.mode} in ${st.project}: start request ${st.ask} now (weevils new … --ask ${st.ask} --kind light|usual|hard as you rate it; Tempo's table picks the model, ${st.model} for a ${st.kind} task${st.effort ? `, effort ${st.effort}` : ''})${st.why === 'floor' ? ' (it waited its limit)' : st.why === 'word' ? ' (the person said so)' : ''}: ${a.text}` }) // i18n-ignore: model context, never shown
         }
       }
       this.tellOutcomes(now)

@@ -55,7 +55,7 @@ import { appWriteAllowed, browserSafe, clientAddress, configureLocalAuth, flagOn
 import { startMailBridge } from './mailbridge.ts'
 import { resetAuthors, setExtraAuthors, threadAuthor } from './authors.ts'
 import { explain, grepRepo, readExplain } from './explain.ts'
-import { brief, detail as infraDetail, listDir, machineInput, pressure, readAny, startInfra } from './infra.ts'
+import { brief, detail as infraDetail, listDir, pressure, readAny, seatsHere, startInfra } from './infra.ts'
 import { DownloadMirror, downloadsText, fetchText, localList as downloadsLocal, sendLocal as sendDownload } from './downloads.ts'
 import { jailedAllowed, jailedPeer, ownPeer, sameUserPeer } from './jail-peer.ts'
 import { answer as machineClaude } from './machine-claude.ts'
@@ -63,13 +63,15 @@ import { capacity, Hub, hubRoutes, Runner, runnerRoutes } from './heavy/jobs.ts'
 import { runHere, runText, runWait } from './run-on.ts'
 import { refreshCommands } from './cli-refresh.ts'
 import { installShims } from './heavy/shims.ts'
-import { setPersonal, setSessionShims } from './mux.ts'
+import { setMoneyLeft, setPersonal, setSessionShims } from './mux.ts'
 import { loginLimiter } from './login-limit.ts'
 import { startDiskUsage } from './disk-usage.ts'
 import { anchorFor, entries as spendEntries, logCalibration, summarize } from './spend.ts'
-import { TempoService } from './tempo-service.ts'
+import { TempoService, agentsIn, type AccountReading, type MachineReading } from './tempo-service.ts'
+import type { MeterRead } from './tempo.ts'
+import { gentleOf } from './gentle.ts'
 import { setSpeedModeSource } from './request-handling.ts'
-import { isTempoMode, legacyOf } from '../shared/tempo.ts'
+import { MAX_MONEY_CAP_USD, isPriority, isTempoMode, legacyOf } from '../shared/tempo.ts'
 import { claudeQuota, claudeWindows, quotas, rate as tokenRate, today as usageToday } from './usage.ts'
 import { Relay, defaultDeps } from './relay.ts'
 import { ClaudeAccounts, accountsOn, defaultRoot, setAccounts } from './claude-accounts.ts'
@@ -77,9 +79,9 @@ import { ProviderHealth } from './provider-health.ts'
 import { codexLogged, preferredTool, providerStatus, setProviderRoute } from './provider.ts'
 import { aiAllowed, engineOn } from './ai-consent.ts'
 import { EngineError, chooseEngine } from './boss-engine.ts'
-import type { InfraDetail, MachineBrief, MachineFacts, Reach, TokenRate, UsageToday } from '../shared/infra.ts'
+import type { InfraDetail, MachineBrief, MachineFacts, QuotaInfo, Reach, TokenRate, UsageToday } from '../shared/infra.ts'
 import { facts } from './discover.ts'
-import { applyKeys, factoryRoutes, factoryView, keysOff, talkContext, type FactoryDeps } from './your-factory.ts'
+import { applyKeys, factoryRoutes, factoryView, keysOff, readMeter, talkContext, type FactoryDeps } from './your-factory.ts'
 import { Talks, talksRoutes } from './talks.ts'
 import { docsExcerpt, gatherFacts } from './talks-facts.ts'
 import { docsDigest, talkContext as talkDigest } from './talks-context.ts'
@@ -677,32 +679,99 @@ const health = new ProviderHealth(path.join(DATA_DIR, 'provider-health.json'), a
 })
 const relay = new Relay(w.relayHost(), { ...defaultDeps(() => claudeAccounts.quota(), codexReady), health, ...(accountsOn() ? { accounts: claudeAccounts } : {}) })
 // With threads (WEEVILS_THREADS), the dispatcher moves a thread between accounts and providers: no relay runs.
-// Tempo (docs/product/tempo.md): the modes per repo and the global ceiling, the spend ledger behind their numbers, and
-// the starts of queued requests. The main machine only: it is where weevboss and the request ledger live.
+// Tempo (docs/product/tempo.md): one global mode, a line on every meter of every account, seats from every machine
+// online, the starts of queued requests and the one door every new agent goes through (core.ts create). The main
+// machine only: it is where weevboss and the request ledger live.
+/** A provider's answer as Tempo reads it: the 5-hour window, the week, Fable's own cap; a reading that failed for a
+ *  quarter of an hour is unreadable (Tempo then estimates it from the work done since). */
+const meterReads = (q: QuotaInfo | null | undefined, now = Date.now()): MeterRead[] => {
+  if (!q?.ok || !q.windows.length) return []
+  const unreadable = !!q.stale && now - q.at > 15 * 60_000
+  const out: MeterRead[] = []
+  for (const x of q.windows) {
+    const window = x.kind === 'session' ? 'five' : x.kind === 'week' ? 'week' : x.kind === 'model' && /fable|mythos/i.test(x.label ?? '') ? 'fable' : null
+    if (window && !out.some((r) => r.window === window)) out.push({ window, pct: unreadable ? null : x.percent, resetsAt: x.resetsAt ?? null, at: q.at })
+  }
+  return out
+}
+/** Every subscription Tempo counts: each Claude account (one, or each of WEEVILS_CLAUDE_ACCOUNTS), and Codex. */
+const tempoAccounts = async (): Promise<AccountReading[]> => {
+  const out: AccountReading[] = []
+  if (engineOn('claude')) {
+    if (accountsOn()) {
+      for (const f of claudeAccounts.folders()) {
+        if (!f.logged) continue
+        const q = await claudeAccounts.quotaOf(f.id).catch(() => null)
+        out.push({ provider: 'claude', id: f.id, ...(q?.plan ? { plan: q.plan } : {}), reads: meterReads(q) })
+      }
+    } else {
+      const q = (await quotas()).claude
+      out.push({ provider: 'claude', id: '', ...(q?.plan ? { plan: q.plan } : {}), reads: meterReads(q) })
+    }
+  }
+  if (engineOn('codex') && codexReady()) {
+    const q = (await quotas()).codex
+    out.push({ provider: 'codex', id: '', ...(q?.plan ? { plan: q.plan } : {}), reads: meterReads(q) })
+  }
+  return out
+}
+/** Every machine Tempo counts seats on: this one, and each other one (asleep, off or silent: none). */
+const tempoMachines = async (): Promise<MachineReading[]> => {
+  const snap = w.snapshot()
+  const working = new Map<string, number>()
+  for (const s of snap.sessions) if (!s.offline) working.set(s.machineId ?? MACHINE.id, (working.get(s.machineId ?? MACHINE.id) ?? 0) + agentsIn(s))
+  const here = seatsHere(gentleOf(process.env.WEEVILS_GENTLE, personalHere()).low)
+  const out: MachineReading[] = [{ id: MACHINE.id, name: snap.machines[0]?.name ?? MACHINE.name, online: true, ...here, working: working.get(MACHINE.id) ?? 0 }]
+  await Promise.all(w.remotes.filter((r) => !r.ghost()).map(async (r) => {
+    const id = r.machineId() ?? r.id
+    const name = snap.machines.find((m) => m.id === id)?.name ?? id
+    const none: MachineReading = { id, name, online: false, cores: 0, memGb: 0, gentle: false, working: 0, hot: false }
+    if (!r.online || w.machineOff(id)) return void out.push(none)
+    type Seats = { cores: number; memGb: number; baseMemGb?: number; gentle: boolean; hot: boolean }
+    // An older weevils there answers only its heavy-job capacity: its cores, and its free memory as a floor.
+    const m = await r.call<Seats>('GET', '/api/machine/seats', undefined, 2500).then((x) => (typeof x?.cores === 'number' ? x : null)).catch(() => null)
+      ?? await r.call<{ cores: number; memMb: number; hot?: boolean; personal?: boolean }>('GET', '/api/jobs/capacity', undefined, 2500)
+        .then((c) => (typeof c?.cores === 'number' ? { cores: c.cores, memGb: (c.memMb ?? 0) / 1024 + (working.get(id) ?? 0) * 0.6, baseMemGb: 0, gentle: !!c.personal, hot: !!c.hot } : null)).catch(() => null)
+    out.push(m ? { id, name, online: true, cores: m.cores, memGb: m.memGb, ...(m.baseMemGb != null ? { baseMemGb: m.baseMemGb } : {}), gentle: !!m.gentle, hot: !!m.hot, working: working.get(id) ?? 0 } : none)
+  }))
+  return out
+}
+/** Money spent beyond the plans since a time: fast mode in this machine's transcripts, and what the GPU pods of the
+ *  providers with a key cost per hour (read at most every 10 minutes). */
+let podRate = { at: 0, perHour: 0 }
+const paidSince = async (since: number, now: number): Promise<number> => {
+  let usd = 0
+  for (const e of spendEntries()) if (e.fast && e.at > since && e.at <= now) usd += e.cost
+  if (now - podRate.at > 10 * 60_000) {
+    let perHour = 0
+    for (const [id, key] of [['runpod', 'RUNPOD_API_KEY'], ['vast', 'VAST_API_KEY']] as const) {
+      const k = process.env[key]
+      if (k) perHour += (await readMeter(id, k).catch(() => null))?.perHour ?? 0
+    }
+    podRate = { at: now, perHour }
+  }
+  return usd + (podRate.perHour * Math.max(0, now - since)) / 3600_000
+}
 const tempo = ORCHESTRATOR
   ? new TempoService({
       dir: DATA_DIR,
-      entries: () => spendEntries(),
-      quotas: async () => ({ ...(await quotas()), claude: await claudeAccounts.quota() }),
-      machine: machineInput,
-      accounts: () => (accountsOn() ? Math.max(1, claudeAccounts.folders().filter((f) => f.logged).length) : 1),
+      accounts: tempoAccounts,
+      machines: tempoMachines,
       sessions: () => w.snapshot().sessions,
       projects: () => w.snapshot().projects,
-      calibrationFile: process.env.WEEVILS_SPEND_LOG ?? path.join(DATA_DIR, 'spend-calibration.jsonl'),
-      calibrate: async () => {
-        const q = (await quotas()).claude
-        const es = spendEntries()
-        const first = summarize(es, q)
-        logCalibration(summarize(es, q, Date.now(), anchorFor(first.week.end) ?? undefined), es, q)
-      },
+      accountOf: (s) => (accountsOn() && (!s.machineId || s.machineId === MACHINE.id) ? claudeAccounts.ownerOf(s.id) : accountsOn() ? 'main' : ''),
+      nudge: (sid, text) => w.send(sid, text, 'weevils'),
+      switchModel: (sid, model) => w.command(sid, `/model ${model}`),
+      paidSince,
     })
   : null
 if (tempo) {
   w.tempo = tempo
+  setMoneyLeft(() => tempo.moneyLeft())
   setSpeedModeSource(() => legacyOf(tempo.speedMode()))
   const tick = () => void tempo.tick().catch((e) => console.error(`[tempo] ${(e as Error).message}`))
   setTimeout(tick, 20_000).unref()
-  setInterval(tick, 10 * 60_000).unref()
+  setInterval(tick, 2 * 60_000).unref()
 }
 if (!THREADS) {
   w.relay = relay
@@ -1140,6 +1209,8 @@ let thinkLayoutBusy = false
 const routes: [string, RegExp, Handler][] = [
   // Capacity carries this machine's HOT signal (server/infra.ts pressure): the pool never picks a saturated machine.
   ...runnerRoutes(runner, json, jobsTrusted, process.env, () => ({ ...capacity(), ...pressure(), personal: personalHere() })),
+  // Tempo's seats: this machine's size, what its own work takes, gentle or not, hot or not (the main machine asks).
+  ['GET', /^\/api\/machine\/seats$/, (req, res) => (jobsTrusted(req) ? json(res, 200, seatsHere(gentleOf(process.env.WEEVILS_GENTLE, personalHere()).low)) : json(res, 403, { error: 'local only' }))], // i18n-ignore: machine-to-machine answer
   ...(ORCHESTRATOR ? hubRoutes(hub, json, jobsTrusted, () => ({ id: MACHINE.id, name: w.snapshot().machines[0]?.name ?? MACHINE.id, hot: pressure().hot })) : []),
   ['POST', /^\/api\/think\/organise$/, async (req,res) => {
     const body=await readBody(req); const board=think.read();
@@ -1722,6 +1793,13 @@ const routes: [string, RegExp, Handler][] = [
         ...(typeof body.title === 'string' && body.title.trim() ? { title: body.title } : {}),
         from: trustedFrom(req, body, sourceAuthor),
         sourceThreadId: trustedSource(req,body,sourceAuthor),
+        // Tempo: a model and effort named (always honoured), the task's kind, the request it serves, the agent that
+        // asked for it (only a local caller can say who its parent is).
+        ...(typeof body.model === 'string' && /^[a-z0-9.-]{2,40}$/i.test(body.model) ? { model: body.model.toLowerCase() } : {}),
+        ...(typeof body.effort === 'string' && /^[a-z]{2,10}$/.test(body.effort) ? { effort: body.effort } : {}),
+        ...(typeof body.kind === 'string' && /^[a-z]{2,10}$/.test(body.kind) ? { kind: body.kind } : {}),
+        ...(typeof body.ask === 'string' && /^r\d{1,7}$/.test(body.ask) ? { ask: body.ask } : {}),
+        ...(trustedFrom(req, body, sourceAuthor) && typeof body.parentSession === 'string' && /^[a-zA-Z0-9_-]{1,100}$/.test(body.parentSession) ? { parentSession: body.parentSession } : {}),
       }),
     )
   }],
@@ -2046,20 +2124,30 @@ const routes: [string, RegExp, Handler][] = [
     logCalibration(s, es, q)
     json(res, 200, { ...s, week: { ...s.week, bySession: s.week.bySession.slice(0, 10) } })
   }],
-  // Tempo: the modes, what each would use (from the spend ledger, with sources and confidence), and setting one.
+  // Tempo: the mode, its line on every meter, the seats of every machine; the person sets the mode, a repo's priority
+  // (Normal, Focus, Hold) and the monthly money cap (only the person: weevboss can never raise it).
   ...(tempo ? ([
     ['GET', /^\/api\/tempo$/, async (_req, res) => json(res, 200, await tempo.view())],
     ['POST', /^\/api\/tempo$/, async (req, res) => {
       const b = await readBody(req)
-      if (!isTempoMode(b?.mode)) return json(res, 400, { error: 'tempo_mode_unknown' })
-      const repo = typeof b?.repo === 'string' && b.repo ? b.repo : null
-      try {
-        const v = await tempo.set(b.mode, repo)
+      if (b?.moneyCapUsd !== undefined) {
+        const usd = Number(b.moneyCapUsd)
+        if (!Number.isFinite(usd) || usd < 0 || usd > MAX_MONEY_CAP_USD) return json(res, 400, { error: 'tempo_money_cap' })
+        if (!door.speaksForUser(req)) return json(res, 403, { error: tr(M).moneyCapAppOnly })
+        const v = await tempo.setMoneyCap(usd)
         w.bump()
-        json(res, 200, v)
-      } catch {
-        json(res, 409, { error: 'tempo_mode_locked' })
+        return json(res, 200, v)
       }
+      if (typeof b?.repo === 'string' && b.repo) {
+        if (!isPriority(b?.priority)) return json(res, 400, { error: 'tempo_priority_unknown' })
+        const v = await tempo.setPriority(b.repo, b.priority)
+        w.bump()
+        return json(res, 200, v)
+      }
+      if (!isTempoMode(b?.mode)) return json(res, 400, { error: 'tempo_mode_unknown' })
+      const v = await tempo.setMode(b.mode)
+      w.bump()
+      json(res, 200, v)
     }],
   ] as [string, RegExp, Handler][]) : []),
   ['GET', /^\/api\/usage\/today$/, async (_req, res, url) => {

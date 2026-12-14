@@ -425,6 +425,10 @@ function place(s: TempoState, w: StartWish, rooms: Map<string, Room>, line: numb
   }
   return null
 }
+/** Where a start would go now (account and model), seats and steps aside: the pending start whose kind changed. */
+export function placeStart(s: TempoState, w: StartWish): { a: Account; model: ModelId; hours: number } | null {
+  return place(s, w, new Map(), LINE[s.mode])
+}
 const pctOf = (a: Account) => Math.max(a.meters.week?.pct ?? 0, a.meters.five?.pct ?? 0)
 /** Room seen through a looser check: the start needs only a fifth of its quarter hour (the person's word). */
 const scaleRoom = (r: Room, k: number): Room => ({ today: r.today / k, week: r.week / k, five: r.five / k, fable: r.fable / k })

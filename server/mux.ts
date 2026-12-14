@@ -163,6 +163,12 @@ export async function sessionPath(cwd: string): Promise<Record<string, string>> 
   return { PATH: [shims, ...base.split(':').filter((x) => x && x !== shims)].join(':') }
 }
 
+/** Dollars left this month under the person's money cap (Tempo, the main machine; elsewhere 0). Every session is told
+ *  (WEEVILS_MONEY_LEFT), and while nothing is left Claude Code's fast mode, billed to usage credits, is switched off. */
+let moneyLeft: () => number = () => 0
+export const setMoneyLeft = (f: () => number) => void (moneyLeft = f)
+export const moneyEnv = (left = moneyLeft()): Record<string, string> => ({ WEEVILS_MONEY_LEFT: String(Math.max(0, Math.floor(left))), ...(left > 0 ? {} : { CLAUDE_CODE_DISABLE_FAST_MODE: '1' }) })
+
 /** Someone's own computer (server/setup.ts personalHere, set by weevilsd at start): its sessions run gently. */
 let personal: () => boolean | undefined = () => undefined
 export const setPersonal = (f: () => boolean | undefined) => void (personal = f)
@@ -187,7 +193,7 @@ async function sessionHead(name: string, cwd: string, tool: Tool, extra: Record<
   const own = cwd === ORCH_DIR ? { WEEVILS_FROM: 'weevboss', ...(tool === 'claude' ? { TZ: userTz() } : {}) } : { WEEVILS_FROM: tool }
   // On someone's own computer the session and all it starts yield to the desktop (server/gentle.ts); never weevboss.
   const g = cwd === ORCH_DIR ? { low: false } : gentleOf(process.env.WEEVILS_GENTLE, personal())
-  const env = Object.entries({...QUIET_ENV, ...(await sessionPath(cwd)), ...own, ...gentleEnv(g), ...set}).flatMap(([k, v]) => ['-e', `${k}=${v}`])
+  const env = Object.entries({...QUIET_ENV, ...moneyEnv(), ...(await sessionPath(cwd)), ...own, ...gentleEnv(g), ...set}).flatMap(([k, v]) => ['-e', `${k}=${v}`])
   const gentle = gentlePrefix(g, (bin) => !!which(bin))
   return ['new-session', '-d', '-s', name, '-x', '120', '-y', '40', '-c', cwd, ...env, ...NO_TMUX, ...unset, ...gentle]
 }

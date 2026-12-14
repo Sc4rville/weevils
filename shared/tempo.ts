@@ -133,6 +133,8 @@ export const nextPriority = (p: Priority): Priority => (p === 'normal' ? 'focus'
 /** Money weevils may spend in a month beyond the plans (fast mode, GPU pods, extra usage), in dollars. Starts at 0:
  *  only the person switches it on. */
 export const MONEY_CAP_DEFAULT = 0
+/** The highest cap the app accepts, dollars a month. */
+export const MAX_MONEY_CAP_USD = 10_000
 
 // ---------------------------------------------------------------- older words
 

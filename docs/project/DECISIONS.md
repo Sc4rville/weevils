@@ -2,6 +2,11 @@
 
 <!-- Append-only, newest first. Never rewrite the substance of a past decision: supersede it with a new one and mark the old one "superseded by D-n". The heading alone must state the decision. -->
 
+## D-32 · 2026-12-14 · Every conversation moves through one shared layer (src/ui/convo/), and its standard is docs/conversation-life.md: motion only from real state, opacity and a short move, nothing in a thread animates he
+- **Why:** the owner found threads flat (« just blocks that arrive ») and asked for one excellent, standard experience for weevboss, every session and side talks; five views each had their own pending, draft and working markup
+- **From:** claude (session c2b172a5)
+- **Status:** active
+
 ## D-30 · 2026-12-14 · Every box that takes attachments takes any kind of file: a session's box too, never photos only
 - **Why:** The owner answered the UX audit's open question (F9, asked since 22 Nov): a session's box picked photos only while paste and drop already sent any file, and weevboss's and side talks' boxes took anything
 - **Instead of:** Photos only in a session's (and a For you conversation's) file picker, « attach a photo »

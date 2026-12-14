@@ -65,3 +65,9 @@
 - **Waits on:** agent · since 2026-12-13
 - **Next:** scripts/side-pins.test.ts and test/next-auto-{manage,overview,talk}.test.tsx fail on next since at least 7 Dec (13 tests, clean env too); any landing that runs them fails. Polish pass's session was sent to fix them on 13 Dec; check it landed, else fix them on next.
 - **Updated:** 2026-12-13
+
+## T-13 · The living conversation: what is left
+- **Waits on:** owner · since 2026-12-14
+- **Next:** Landed 14 Dec (6baafb34, D-32). Left: the owner's look on a real phone (60 fps, the flight, the resting caret, the mic level were only seen in a headless browser); talks of other machines still come by snapshots (the hub's follower ignores draft deltas); Claude and Codex sessions run in a terminal have no partial text, their replies are paced whole; inline talks (D-31) build on the layer.
+- **Updated:** 2026-12-14
+- **Requests:** r1215 r1216

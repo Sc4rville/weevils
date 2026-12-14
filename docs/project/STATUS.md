@@ -2,7 +2,7 @@
 
 <!-- Rewritten (never appended) when where the project stands changes, by the agent that landed the work. 50 lines at most. The italic line says when, by whom and at which commit. -->
 
-_Updated 2026-12-14 by claude (session fc24f6bb) · commit 6709dfdf_
+_Updated 2026-12-14 by claude (session 9cfa82d2) · commit a14915b8_
 
 **Health:** on track; every open request was checked against what is served on 13 Dec (r1166), the rest is listed.
 
@@ -14,7 +14,7 @@ _Updated 2026-12-14 by claude (session fc24f6bb) · commit 6709dfdf_
   tunnel); new work goes to the least busy machine, or to a preferred one (a setting of each install).
 - weevboss at the top: a request ledger that never loses an ask (`weevils asks`), goals, the person's own choices
   gathered in For you, wake-ups on events; it runs on the AI the person connected and switches quietly when it runs out.
-- For you: posts, pictures, clips, decisions; results as living links (`weevils page`). Look: System by default (D-29), five worlds to pick (D-36).
+- For you: a picture on every post, decisions, living links; a talk is one card answered in place, told at a mental age (D-31). Looks: D-29, D-36.
 - Conversations move the same everywhere: one layer, `src/ui/convo/`, never a per-view copy (D-32, conversation-life.md).
 - Conversations kept, encrypted, in the person's own GitHub (weevbook vault, steps 1 to 3); one thread across
   engines (step 4) and the chat-app connector (step 5) are built but behind flags (docs/spec/README.md).
@@ -28,7 +28,7 @@ _Updated 2026-12-14 by claude (session fc24f6bb) · commit 6709dfdf_
 ## In progress
 
 - The core on every machine, one leader (T-11): built and tested, off until `WEEVILS_LEAD=1` on each machine.
-- Talks in For you: important conversations with the owner, their outcomes written through this protocol (T-1).
+- Talks and made pictures, landed 14 Dec: a real iPhone, Codex as the engine and what the scout raises are open (T-1, T-14).
 - Calmer screens: connection blips that vanish once settled, no odd displays when a bug happens (T-4).
 - The public repo's presentation: the new front page landed, being polished (T-5).
 

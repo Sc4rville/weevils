@@ -4,9 +4,9 @@
 
 ## T-1 · Talks in For you write their outcomes through this protocol
 - **Waits on:** agent · since 2026-12-07
-- **Next:** the talks adapter (server/talk-outcomes.ts) calls `projectDocs(w)` from server/project-docs-http.ts for decisions, purpose and threads, instead of the ledger's trace.
+- **Next:** Talks are now one card in For you (D-31, 14 Dec): outcomes still go through server/talk-outcomes.ts on « Wrap up » and by themselves after 30 minutes. Left: check on a real talk that a decision lands in DECISIONS.md; what the scout raises (templates next, milestone, briefing, idea got no answer on the owner's install: research in r1224) is the next lever, not the card.
 - **Requests:** r1016 r1023 r1031 r1035 r1037
-- **Updated:** 2026-12-07
+- **Updated:** 2026-12-14
 
 ## T-2 · Safe versioning: approved updates, rollback, one version scheme
 - **Waits on:** owner · since 2026-12-07
@@ -71,3 +71,8 @@
 - **Next:** Landed 14 Dec (6baafb34, D-32). Left: the owner's look on a real phone (60 fps, the flight, the resting caret, the mic level were only seen in a headless browser); talks of other machines still come by snapshots (the hub's follower ignores draft deltas); Claude and Codex sessions run in a terminal have no partial text, their replies are paced whole; inline talks (D-31) build on the layer.
 - **Updated:** 2026-12-14
 - **Requests:** r1215 r1216
+
+## T-14 · Inline talks and made pictures: what is not proven yet
+- **Waits on:** agent · since 2026-12-14
+- **Next:** On a real iPhone: the mental-age dial under a finger and the keyboard pushing the card (only tried in a phone-sized browser). Codex as the engine answering talks (a fake only). Pictures: no diagram and no page photo was chosen on the owner's feed (rules are strict); an action stored on a post (« Land it ») shows only in its sheet, not on the card.
+- **Updated:** 2026-12-14

@@ -33,7 +33,10 @@
 @keyframes roll-in { from { opacity: 0; transform: translateY(0.6em); } }
 
 /* The live step line of a session (bits.tsx PlainSteps, RawSteps): the spinning star, then the words that roll. */
-.steps-head .text.live-line { display: flex; align-items: center; gap: 0.35em; }
+:is(.steps-head, .work-line) .text.live-line { display: flex; align-items: center; gap: 0.35em; }
+/* The line at work of a session's thread (bits.tsx Messages): the step line's own frame, without being a step. */
+.work-line { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; }
+.work-line .text { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .live-line > * { flex: none; }
 .live-line > .roll { flex: 0 1 auto; }
 

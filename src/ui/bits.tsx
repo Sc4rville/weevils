@@ -1841,7 +1841,7 @@ export function Messages({
         <Arrive key="at-work" cut instant>
           <div className={`msg band event plain working at-work${working || turn.done ? '' : ' at-rest'}`} aria-hidden={!working && !turn.done || undefined}>
             {/* The live step line's own frame (PlainSteps): the two read as one line whose words change. */}
-            <div className="in steps-head"><span className="text live-line">{working ? <Presence author={author} queued={queued} since={since} /> : turn.done ? <Done tookMs={turn.tookMs} /> : '\u00a0'}</span></div>
+            <div className="in work-line"><span className="text live-line">{working ? <Presence author={author} queued={queued} since={since} /> : turn.done ? <Done tookMs={turn.tookMs} /> : '\u00a0'}</span></div>
           </div>
         </Arrive>
       )}

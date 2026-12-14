@@ -11,7 +11,7 @@
  *  first: a first question for a new user (what you build, winning in 90 days, never again) · briefing: where an active
  *  project stands against its goal · pattern: something piling up that deserves a decision · next: the logical next
  *  step after something verified as shipped · fork: two real directions to talk through · pushback: a teammate
- *  respectfully disagrees · plain: "we need to talk", no summary · idea: the person's own earlier words, credited and
+ *  respectfully disagrees · plain: something serious to talk through, « we need to talk » · idea: the person's own earlier words, credited and
  *  dated · milestone: a verified win, then "what does it unlock?" · worth: what was spent against what came out ·
  *  agree: a setup choice that depends on how the person works ("let's agree on this") · news: an announcement, something
  *  that just happened and is worth telling (« the tests passed »), brought by an agent with its facts. */
@@ -34,7 +34,8 @@ export const KIND_ROLE: Record<TalkKind, TalkRole> = {
 }
 
 /** A line of the talk's thread, inside its card. team: the role speaking (weevboss underneath) · you: what the person
- *  wrote or dictated. A team line is light markdown: its key words in **bold**, nothing else. */
+ *  wrote or dictated. A team line is light markdown: its key words in **bold**, nothing else (never a link). The
+ *  person's line is plain text kept as they wrote it: its line breaks are part of it. */
 export interface TalkLine {
   id: string
   who: 'team' | 'you'
@@ -46,7 +47,7 @@ export interface TalkLine {
   via?: 'voice' | 'text'
 }
 
-/** A choice offered in the room (a fork's two paths, a "let's agree" option): said, or tapped as a coloured link. */
+/** A choice offered in the card (a fork's two paths, a "let's agree" option): written, or tapped as a coloured link. */
 export interface TalkOption {
   id: string
   label: string
@@ -56,7 +57,7 @@ export interface TalkOption {
   setting?: { key: string; value: string }
 }
 
-/** A small drawing the card and the room show (designed-cards): no picture needed. */
+/** A small drawing the card shows (designed-cards): no picture needed. */
 export type TalkPicture =
   /** Machines and how loaded each one was (0..1), the one that carried the heavy work marked. */
   | { type: 'machines'; machines: { name: string; load: number; heavy?: boolean }[] }
@@ -88,7 +89,7 @@ export interface TalkCard {
   id: string
   kind: TalkKind
   role: TalkRole
-  /** The headline, bold and large. For plain: "We need to talk" (the topic stays inside). */
+  /** The headline, bold and large. Every kind shows its own (a « we need to talk » too: the card is the talk). */
   headline: string
   /** One line under it (the dek), when it helps. */
   dek?: string
@@ -121,7 +122,8 @@ export interface TalkCard {
    *  it never reaches weevboss, the requests or the docs, and it is never raised as a notification. */
   test?: boolean
   at: number
-  /** An unopened talk fades on its own after this (calm-rules): nothing piles up. */
+  /** An unopened talk fades on its own after this (calm-rules): nothing piles up. News moves it closer once the
+   *  person saw the card (it asked nothing: it leaves a few hours later). */
   fadesAt: number
   state: TalkState
   /** The person wrote in it (or tapped one of its choices) once. */
@@ -207,6 +209,8 @@ export interface TalkSay { text: string; via?: 'voice' | 'text'; option?: string
 export interface TalkAct { to: 'action' | 'boss'; text?: string }
 
 /** POST /api/talks/age { age } → { age }: the person's mental age, for every talk (any signed-in device: it says
- *  nothing in the person's name). POST /api/talks/<id>/telling { age } → the talk told at that age, written now when
- *  it is not kept yet (its words stream under `telling:<talk id>`). */
+ *  nothing in the person's name). `age` must be a number (400 otherwise: the setting never moves on an empty body).
+ *  POST /api/talks/<id>/telling { age } → the talk told at that age (the person's own without `age`), written now
+ *  when it is not kept yet (its words stream under `telling:<talk id>`; the last age asked is the one the key carries).
+ *  400 { error } with a plain sentence when the model cannot write it; asked again within a minute, the same answer. */
 export interface TalkAge { age: number }

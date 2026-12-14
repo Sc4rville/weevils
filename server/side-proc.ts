@@ -12,7 +12,7 @@ import { withMacGuard } from './agent-launch.ts'
 /** The stream-json flags a side turn runs with, after the turn's own flags. */
 export const STREAM_FLAGS = ['--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--include-partial-messages']
 
-interface Line { type?: string; subtype?: string; request_id?: string; response?: { request_id?: string; subtype?: string; error?: string }; event?: { type?: string; delta?: { type?: string; text?: string } }; result?: string; is_error?: boolean; total_cost_usd?: number; duration_ms?: number; usage?: { cache_read_input_tokens?: number; cache_creation_input_tokens?: number; input_tokens?: number }; message?: { content?: { type: string; text?: string; name?: string; input?: Record<string, unknown> }[] } }
+interface Line { type?: string; subtype?: string; request_id?: string; response?: { request_id?: string; subtype?: string; error?: string }; event?: { type?: string; delta?: { type?: string; text?: string } }; result?: string; is_error?: boolean; total_cost_usd?: number; duration_ms?: number; usage?: { cache_read_input_tokens?: number; cache_creation_input_tokens?: number; input_tokens?: number; output_tokens?: number }; message?: { content?: { type: string; text?: string; name?: string; input?: Record<string, unknown> }[] } }
 
 export class SideProc {
   readonly id: string
@@ -85,7 +85,8 @@ export class SideProc {
     this.used = true
     return new Promise<ForkAnswer>((resolve, reject) => {
       let draft = ''
-      const timer = setTimeout(() => { this.kill(); reject(new Error('side turn timed out')) }, o.timeoutMs ?? 15 * 60_000) // i18n-ignore: internal
+      // Timed out: nothing it still writes is handed over (words may be on their way in the pipe).
+      const timer = setTimeout(() => { this.onLine = null; this.kill(); reject(new Error('side turn timed out')) }, o.timeoutMs ?? 15 * 60_000) // i18n-ignore: internal
       this.onLine = (m) => {
         if (m.type === 'stream_event' && m.event?.type === 'content_block_delta' && m.event.delta?.type === 'text_delta' && m.event.delta.text) {
           draft += m.event.delta.text
@@ -98,7 +99,7 @@ export class SideProc {
           this.onLine = null
           this.child.stdin?.end()
           if (m.is_error) return reject(new Error(String(m.result ?? 'error').slice(0, 300)))
-          resolve({ text: String(m.result ?? ''), cost: m.total_cost_usd, ms: m.duration_ms, cached: m.usage?.cache_read_input_tokens, written: m.usage?.cache_creation_input_tokens, fresh: m.usage?.input_tokens })
+          resolve({ text: String(m.result ?? ''), cost: m.total_cost_usd, ms: m.duration_ms, cached: m.usage?.cache_read_input_tokens, written: m.usage?.cache_creation_input_tokens, fresh: m.usage?.input_tokens, out: m.usage?.output_tokens })
         } else if (m.type === 'exit') {
           clearTimeout(timer)
           reject(new Error('side turn ended without an answer')) // i18n-ignore: internal

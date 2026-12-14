@@ -81,6 +81,8 @@ import type { InfraDetail, MachineBrief, MachineFacts, Reach, TokenRate, UsageTo
 import { facts } from './discover.ts'
 import { applyKeys, factoryRoutes, factoryView, keysOff, talkContext, type FactoryDeps } from './your-factory.ts'
 import { Talks, talksRoutes } from './talks.ts'
+import { TalkModel } from './talk-model.ts'
+import { talkMaterial } from './talk-material.ts'
 import { docsExcerpt, gatherFacts } from './talks-facts.ts'
 import { docsDigest, talkContext as talkDigest } from './talks-context.ts'
 import type { Facts } from './talks-scout.ts'
@@ -493,15 +495,30 @@ let tipLoad: { at: number; loads: MachineLoad[] } = { at: 0, loads: [] }
 const voices = new Voices({ bossVoice: () => w.voiceId ?? cartesia()?.voice })
 // Talks (server/talks.ts, docs/talks.md): the conversations the team brings in For you, from real state only. Main
 // machine only, like For you. Outcomes go into the project's documentation (server/talk-outcomes.ts).
+// What the person reads in a talk (the team's answers, the tellings) is written by a strong, fast model and reaches
+// the app while it is written (server/talk-model.ts); the structured reads stay on smart().
+const talkModel = new TalkModel()
+process.once('exit', () => talkModel.close())
 const talks: Talks | null = ORCHESTRATOR
   ? new Talks({
       model: (prompt, schema) => smart(prompt, 90_000, schema),
+      write: (prompt, o) => talkModel.ask(prompt, { ...(o.warm ? { warm: o.warm } : {}), ...(o.onWords ? { onWords: o.onWords } : {}), caller: `talk-${o.kind}` }),
+      warm: (id) => void talkModel.warm(id),
+      // The words being written travel as deltas on the open event stream (server/draft-stream.ts), never as a new
+      // For you stream for each growth.
+      drafted: (key, text) => liveEvents.draft(key, text),
+      // For a talk told in depth: the commit a fact names, the own words of the requests it is about.
+      material: ({ projectId, text, asks }) => {
+        const repo = projectId ? w.snapshot().projects.find((p) => p.id === projectId)?.repos[0] : undefined
+        let repoDir: string | undefined
+        try { repoDir = repo ? w.repoDir(repo) : undefined } catch { /* not on this machine */ }
+        return talkMaterial({ text, ...(asks ? { asks } : {}), ...(repoDir ? { repoDir } : {}), ask: (id) => { const a = w.ledger?.ask(id); return a ? { text: a.text, quote: a.quote, at: a.at, status: a.status } : undefined } })
+      },
       writer: outcomeWriter({ ledger: () => w.ledger, docs: async () => projectDocs(w, () => lang()) }),
       docs: (projectId) => {
         const repo = w.snapshot().projects.find((p) => p.id === projectId)?.repos[0]
         try { return repo ? docsExcerpt(w.repoDir(repo)) : '' } catch { return '' }
       },
-      voiceOf: (role) => voices.of(`talk-${role}`),
       // The only settings a talk may change (talks-scout.ts AGREE_SETTINGS).
       applySetting: (key, value) => {
         if (key === 'relay.mode') {
@@ -517,7 +534,7 @@ const talks: Talks | null = ORCHESTRATOR
         return false
       },
       projectName: (id) => w.snapshot().projects.find((p) => p.id === id)?.name,
-      // What the room's model knows (server/talks-context.ts): small, from live state, cached per talk.
+      // What the talks' model knows (server/talks-context.ts): small, from live state, cached per talk.
       context: ({ projectId, topic, heard }) => {
         const snap = w.snapshot()
         const repo = projectId ? snap.projects.find((p) => p.id === projectId)?.repos[0] : undefined
@@ -2092,7 +2109,8 @@ const routes: [string, RegExp, Handler][] = [
   ...optimizerRoutes(optimizers, json, readBody, { detail: (id) => w.h24Detail(id), run: (id, at) => w.h24Run(id, at) }),
   // Le flux « pour toi » vit sur la machine principale seulement.
   ...(foryou ? foryouRoutes(foryou, json, readBody) : []),
-  // The talks (server/talks.ts): read and opened by any signed-in device; a word or a wrap-up only from the person.
+  // The talks (server/talks.ts): read, seen, told at an age by any signed-in device; a word or a wrap-up only from the
+  // person (a test talk: any signed-in device).
   ...(talks ? talksRoutes(talks, json, readBody, { speaksForUser: (req) => door.speaksForUser(req), projects: talkProjects, from: (req, b) => trustedFrom(req, b) }) : []),
   // ---- Running sites to open in the app: this machine's (?local=1, for the main one), or every machine's with their
   // project and a fresh address (server/project-sites.ts).

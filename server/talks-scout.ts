@@ -69,15 +69,16 @@ export interface Facts {
 export interface Candidate extends Omit<TalkCard, 'id' | 'at' | 'fadesAt' | 'state' | 'opened' | 'handled'> {
   /** The topic, for « never twice the same topic ». */
   key: string
-  /** The team's first lines in the room, one per line of the text (deterministic, end with a question). */
+  /** What the team would say first, one per line of the text (deterministic, ends with a question): the model reads
+   *  it before the thread and a telling is written from it; the card's announcement says it, never a line. */
   opening: string
-  /** True facts the room's model may use (never shown as such). */
+  /** True facts the model may use (never shown as such). */
   facts: string[]
   /** The first talks of a new user come together. */
   group?: 'first'
   /** idea: the request it quotes; pattern: the requests it gathers. */
   asks?: string[]
-  /** The team should add one model line when the talk is first opened (next move). */
+  /** The team adds one line written by the model when the card is first seen (next move). */
   propose?: boolean
   /** Names an option's outcome needs (agree machines: pc, server). */
   meta?: Record<string, string>
@@ -339,7 +340,7 @@ export const COOLDOWN: Partial<Record<TalkKind, number>> = { briefing: 6 * DAY, 
 /** Topics never raised twice, whatever the time (a settled agreement, a first question). */
 export const forever = (key: string) => key.startsWith('first:') || key.startsWith('agree:')
 /** Kinds that may speak of no project (the rest is only about active projects). */
-const PROJECTLESS = new Set<TalkKind>(['first', 'agree', 'idea', 'milestone', 'pattern', 'fork', 'pushback', 'plain'])
+const PROJECTLESS = new Set<TalkKind>(['first', 'agree', 'idea', 'milestone', 'pattern', 'fork', 'pushback', 'plain', 'news'])
 
 export type Refusal = 'open' | 'plain' | 'gap' | 'seen' | 'quiet' | 'cooldown'
 

@@ -63,7 +63,7 @@ export interface SideTalk {
 }
 
 /** One answer of a side talk's weevboss turn. */
-export interface ForkAnswer { text: string; cost?: number; ms?: number; cached?: number; written?: number; fresh?: number }
+export interface ForkAnswer { text: string; cost?: number; ms?: number; cached?: number; written?: number; fresh?: number; /** Tokens written as the answer. */ out?: number }
 /** What a closed talk leaves behind (read by a short summarizer). */
 export interface Fold { summary: string; decisions: string[]; requests: { text: string; done: boolean }[] }
 

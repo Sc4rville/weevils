@@ -19,9 +19,9 @@ const COMMIT_MS = 32
 
 /**
  * How many characters of `text` are shown now. `from`: how many already were when this reply took over (0: a new
- * one). `whole`: nothing more will be added. Ticks on animation frames only while something is left to show.
+ * one). Ticks on animation frames only while something is left to show.
  */
-export function useReveal(text: string, whole: boolean, from = 0): number {
+export function useReveal(text: string, from = 0): number {
   const still = reduced()
   const pace = useRef<Pace | null>(null)
   if (!pace.current) pace.current = startPace(typeof performance !== 'undefined' ? performance.now() : 0, Math.min(from, text.length))
@@ -140,7 +140,7 @@ export function LiveText({ text, whole, conv, from = 0, onDone, children }: {
   onDone?: () => void
   children: (shown: string, live: boolean) => ReactNode
 }) {
-  const shown = useReveal(text, whole, from)
+  const shown = useReveal(text, from)
   const done = whole && shown >= text.length
   const part = useMemo(() => (done ? text : shownText(text, shown, whole)), [text, shown, whole, done])
   // What mounts in the first paint of a carried reply was already on screen.

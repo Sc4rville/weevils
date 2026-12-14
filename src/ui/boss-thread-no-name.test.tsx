@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 // weevboss's own thread: only weevboss talks there, so its replies carry no « weevboss » name over them (reported
-// 2026-12-05 by a friend on a fresh install: « weevboss » over every message). A session still names its agent.
+// 2026-12-05 by a friend on a fresh install: « weevboss » over every message). A session names its agent only when a third voice is in the thread
+// (docs/conversation-life.md: the lone « claude » over a reply was noise).
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MotionGlobalConfig } from 'motion/react'
@@ -27,8 +28,15 @@ it('weevboss’s replies in its own thread carry no name', async () => {
   expect(host.textContent).not.toMatch(/weevboss/)
 })
 
-it('a session still says which agent wrote', async () => {
+it('a session where only you and its agent talk names nobody: the page says who answers', async () => {
   threadLook.authorsInSessions = true
   await act(async () => root.render(<Messages session messages={said} author="claude" />))
+  expect([...host.querySelectorAll('.who')].map((w) => w.textContent)).not.toContain('claude')
+})
+
+it('a session names its agent once another voice is in the thread', async () => {
+  threadLook.authorsInSessions = true
+  const withBrief: Message[] = [{ id: 'o', role: 'orchestrator', text: 'Please check the build.', at: 0 }, ...said]
+  await act(async () => root.render(<Messages session messages={withBrief} author="claude" />))
   expect([...host.querySelectorAll('.who')].map((w) => w.textContent)).toContain('claude')
 })

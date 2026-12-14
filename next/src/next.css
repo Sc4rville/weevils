@@ -1163,3 +1163,9 @@ html ::-webkit-scrollbar { display: none; }
 @media (prefers-reduced-motion: reduce) {
   .nx-thread .wv-flash { animation: none; }
 }
+
+/* ---- The living conversation (docs/conversation-life.md, src/ui/convo/life.css): what is next's own. ---- */
+/* weevboss's thread says when something arrived under what you read: the app's own mark (followdown.tsx), in the
+   middle of the thread's foot, clear of find's signs on its right. */
+.nx-more { flex: none; position: relative; height: 0; z-index: 2; }
+.nx-more .follow-down { right: auto; left: calc(50% - 20px); bottom: 10px; }

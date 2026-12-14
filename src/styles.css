@@ -4547,3 +4547,18 @@ main.stack {
 
 /* The top of a thread, where its older messages come in as you scroll back (src/ui/scroll-back.ts): no box, no gap. */
 .older-edge { display: contents; }
+
+/* ---- The living conversation (docs/conversation-life.md): a thread's items (convo/thread.tsx Arrive). ---- */
+/* Nothing unfolds in height any more, so nothing has to be clipped: a message of yours may come from under its
+   place, where the box is. */
+.clip.arrive { overflow: visible; }
+/* A whole reply's « copy » is not on every paragraph all the time: it shows under the pointer, with the keyboard, or
+   while a finger is held on the reply (bits.tsx Bubble), in the reply's top corner, over nothing but its margin. */
+.msg.session-message { position: relative; }
+.msg button.copy.msg-copy {
+  float: none; position: absolute; top: 0; inset-inline-end: 0; margin: 0; z-index: 1;
+  background: oklch(from var(--c) calc(l + var(--dl)) c h);
+  opacity: 0; pointer-events: none; transition: opacity var(--life-fast, 160ms) linear;
+}
+.msg.held button.copy.msg-copy, .msg button.copy.msg-copy:focus-visible, .msg button.copy.msg-copy.done { opacity: 1; pointer-events: auto; }
+@media (hover: hover) { .msg:hover button.copy.msg-copy { opacity: 1; pointer-events: auto; } }

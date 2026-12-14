@@ -9,7 +9,7 @@ import { flowParagraph } from './diagram'
 import { DiagramBlock, DiagramView, isDiagram } from './diagram-view'
 import { dismissNotice } from './notice-store'
 import { AnimatePresence, motion, type Transition } from 'motion/react'
-import { createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
+import { createContext, memo, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { api } from '../api'
 import { useCaptureSuggestion } from './capture-suggestion'
@@ -47,6 +47,8 @@ import { WeevbossLogo } from './logo'
 import { cancelDictation, mountBox, startDictation, stopDictation, useDictation, useDictationSends } from './dictation'
 import { AppLink, LivingLink, appLink, livingLink } from './living-link'
 import { autoOfSession, slotOf } from './auto-model'
+import { LiveBlock, Words, useFresh } from './convo/live'
+import { Arrive, Reply, continues, isStandIn, useMine, useWatched } from './convo/thread'
 
 /** Ressort commun : léger dépassement, pour que les bandes aient de l'inertie. */
 export const spring: Transition = { type: 'spring', stiffness: 420, damping: 32, mass: 0.9 }
@@ -847,20 +849,20 @@ function Blocks({ parts }: { parts: Block[] }) {
             <CopyButton text={maskSecrets(b.text)} />
           </blockquote>
         ) : b.kind === 'table' ? (
-          <div key={i} className="md-table">
+          <LiveBlock key={i} className="md-table">
             <table>
               <thead><tr>{b.head.map((c, j) => <th key={j}><Inline text={c} /></th>)}</tr></thead>
               <tbody>{b.rows.map((r, j) => <tr key={j}>{b.head.map((_, k) => <td key={k}><Inline text={r[k] ?? ''} /></td>)}</tr>)}</tbody>
             </table>
-          </div>
+          </LiveBlock>
         ) : b.kind === 'code' && isDiagram(b.lang, b.body) ? (
           <DiagramBlock key={i} lang={b.lang} code={b.body} />
         ) : b.kind === 'code' ? (
           b.body.split('\n').length <= SHORT_CODE ? (
-            <div key={i} className="md-code">
+            <LiveBlock key={i} className="md-code">
               <pre className="code mono small"><CodeText code={b.body} /></pre>
               <CopyButton text={maskSecrets(b.body)} />
-            </div>
+            </LiveBlock>
           ) : (
             <Snippet key={i} code={b.body} />
           )
@@ -882,17 +884,18 @@ function CodeText({ code }: { code: string }) {
 /** Code this short reads at a glance: shown, not folded. */
 const SHORT_CODE = 8
 
-function Item({ item }: { item: ListItem }) {
+// Memoised: in a reply being written only the paragraph that grows is drawn again (convo/live.tsx).
+const Item = memo(function Item({ item }: { item: ListItem }) {
   return (
     <li>
       <Inline text={item.text} />
       {item.sub.length > 0 && <ul>{item.sub.map((s, k) => <li key={k}><Inline text={s} /></li>)}</ul>}
     </li>
   )
-}
+}, (a, b) => a.item.text === b.item.text && a.item.sub.length === b.item.sub.length && a.item.sub.every((s, i) => s === b.item.sub[i]))
 
 /** One line of a reply: bold and italic around what Rich reads (links, `commands`, chips). */
-function Inline({ text }: { text: string }) {
+const Inline = memo(function Inline({ text }: { text: string }) {
   const parts = useMemo(() => spans(text), [text])
   return (
     <>
@@ -902,12 +905,14 @@ function Inline({ text }: { text: string }) {
       )}
     </>
   )
-}
+})
 
 function Snippet({ code }: { code: string }) {
   const t = useT(M)
   const [open, setOpen] = useState(false)
   const box = useRef<HTMLDivElement>(null)
+  // In a reply being written, it comes whole (convo/live.tsx).
+  const fresh = useFresh()
   const n = code.split('\n').length
   const toggle = () => {
     // Le code s'ouvre vers le bas (le fil ne le repousse pas, src/ui/follow.ts) ; une fois déplié, on l'amène sous les
@@ -916,7 +921,7 @@ function Snippet({ code }: { code: string }) {
     setOpen((v) => !v)
   }
   return (
-    <div ref={box} className="snippet">
+    <div ref={box} className={fresh ? 'snippet life-in' : 'snippet'}>
       <div className="snippet-head">
         <button className="link living lk-look" onClick={toggle} aria-expanded={open}>
           {t.code(n)}
@@ -976,7 +981,8 @@ export function Rich({ text, code = true }: { text: string; code?: boolean }) {
     <>
       {parts.map((p, i) =>
         p.kind === 'text' ? (
-          p.s
+          // A span per word only in a reply being written (convo/live.tsx); anywhere else, the words themselves.
+          <Words key={i} s={p.s} />
         ) : p.kind === 'chip' ? (
           <InlineChip key={i} brick={p.brick} />
         ) : p.kind === 'secret' ? (
@@ -1030,10 +1036,17 @@ export function ReplyQuote({ quote, expand }: { quote: Quote; expand?: () => voi
   )
 }
 
-function Bubble({ className, style, who, copy, mid, win, quote, children }: { className: string; style?: React.CSSProperties; who: string; copy: string; mid?: string; win?: Win; quote?: ReactNode; children: ReactNode }) {
+function Bubble({ className, style, who, copy, mid, win, quote, mine, children }: { className: string; style?: React.CSSProperties; who: string; copy: string; mid?: string; win?: Win; quote?: ReactNode; /** A message of yours: on its way (its stand-in), or in the thread. It leaves the box and settles (convo/thread.tsx). */ mine?: 'sending' | 'sent'; children: ReactNode }) {
   const t = useT(C)
   const [copied, setCopied] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
+  const life = useMine(ref, mine)
+  // A finger held on a reply shows its « copy » for a moment (a computer shows it under the pointer): never on every
+  // paragraph all the time.
+  const [held, setHeld] = useState(false)
+  const holdTimer = useRef(0)
+  const holdAt = useRef({ x: 0, y: 0 })
+  useEffect(() => () => window.clearTimeout(holdTimer.current), [])
   // A real win announced here (server-set, shared/api.ts Win): its celebration, once (ui/celebrate.ts).
   useEffect(() => void celebrateWin(win, ref.current), [win?.id]) // eslint-disable-line react-hooks/exhaustive-deps
   const timer = useRef(0)
@@ -1058,14 +1071,24 @@ function Bubble({ className, style, who, copy, mid, win, quote, children }: { cl
     if (!el) return
     const down = (e: globalThis.PointerEvent) => {
       if (e.pointerType === 'mouse') e.stopPropagation()
+      else {
+        window.clearTimeout(holdTimer.current)
+        holdAt.current = { x: e.clientX, y: e.clientY }
+        holdTimer.current = window.setTimeout(() => {
+          setHeld(true)
+          holdTimer.current = window.setTimeout(() => setHeld(false), 6000)
+        }, 450)
+      }
       // Where the app explains the phone's own selection (next), a held finger selects words: it copies nothing whole
       // (the copy, from a timer, could take the selection away; « copy » is in the bar under it).
-      else if (nativeSelection.explained) return
+      if (e.pointerType !== 'mouse' && nativeSelection.explained) return
       live.current.onPointerDown(e)
     }
-    const move = (e: globalThis.PointerEvent) => live.current.onPointerMove(e)
-    const up = () => live.current.onPointerUp()
-    const cancel = () => live.current.onPointerCancel()
+    // A finger that moves is scrolling, one lifted early was a tap: neither is a hold.
+    const notHeld = () => setHeld((h) => { if (!h) window.clearTimeout(holdTimer.current); return h })
+    const move = (e: globalThis.PointerEvent) => { if (Math.abs(e.clientX - holdAt.current.x) + Math.abs(e.clientY - holdAt.current.y) > 8) notHeld(); live.current.onPointerMove(e) }
+    const up = () => { notHeld(); live.current.onPointerUp() }
+    const cancel = () => { notHeld(); live.current.onPointerCancel() }
     el.addEventListener('pointerdown', down)
     el.addEventListener('pointermove', move)
     el.addEventListener('pointerup', up)
@@ -1078,7 +1101,7 @@ function Bubble({ className, style, who, copy, mid, win, quote, children }: { cl
     }
   }, [])
   return (
-    <div ref={ref} className={`${className} ${copied ? 'copied' : ''}`} style={style} data-mid={mid}>
+    <div ref={ref} className={`${className} ${copied ? 'copied' : ''}${held ? ' held' : ''}${life.className}`} style={life.style ? { ...style, ...life.style } : style} data-mid={mid}>
       <div className="in">
         {quote && !copied ? <span className="who-line">{who && <span className="who">{who}</span>}{quote}</span> : (copied || who) && <span className="who">{copied ? t.copied : who}</span>}
         {children}
@@ -1115,9 +1138,9 @@ function TimeLine({ at, instant }: { at: number; instant?: boolean }) {
   const tt = useT(TM)
   const lang = useLang()
   return (
-    <Appear instant={instant}>
+    <Arrive instant={instant}>
       <div className="thread-time"><time dateTime={new Date(at).toISOString()}>{timeLabel(at, Date.now(), lang, tt.yesterdayAt)}</time></div>
-    </Appear>
+    </Arrive>
   )
 }
 
@@ -1352,6 +1375,7 @@ export function Messages({
   sessionId,
   youNamed = false,
   older,
+  conv,
 }: {
   messages: Message[]
   author: string
@@ -1372,6 +1396,9 @@ export function Messages({
   /** Brings the page before the oldest message (older-messages.ts), when the server has more: called as the top comes
    *  near, once every message held is shown. */
   older?: () => Promise<unknown>
+  /** The conversation this thread is (convo/live.tsx's ledger): a reply that takes the place of the words it was
+   *  drafted with carries on from them. A session's id or weevboss's thread by default. */
+  conv?: string
 }) {
   const reactionSlot = useContext(ReactionSlot)
   const t = useT(M)
@@ -1474,6 +1501,25 @@ export function Messages({
   // Who speaks: a name only when it changes, never over each message (2026-12-07, « weevboss » then « Claude » over every
   // bubble). weevboss's own thread names nobody but another author: only weevboss talks there and your words are yours.
   const boss = !session && author === 'weevboss'
+  // What shows up while this thread is on screen arrives (convo/thread.tsx); what was there when it opened is still.
+  const cameLater = useWatched()
+  const convKey = conv ?? sessionId ?? (boss ? 'main' : undefined)
+  // Your message's stand-in and the server's copy of it are one element: the copy takes the stand-in's place under
+  // the same key, so its flight from the box is never cut short and nothing is drawn twice.
+  const alias = useRef(new Map<string, string>())
+  const before = useRef<{ standIns: string[]; yours: Set<string> }>({ standIns: [], yours: new Set() })
+  {
+    const standIns = messages.filter((m) => isStandIn(m.id)).map((m) => m.id)
+    const left = before.current.standIns.filter((id) => !standIns.includes(id))
+    if (left.length) {
+      const copies = messages.filter((m) => m.role === 'user' && !isStandIn(m.id) && !before.current.yours.has(m.id) && !alias.current.has(m.id))
+      left.forEach((id, k) => { if (copies[k]) alias.current.set(copies[k].id, alias.current.get(id) ?? id) })
+    }
+  }
+  useEffect(() => {
+    before.current = { standIns: messages.filter((m) => isStandIn(m.id)).map((m) => m.id), yours: new Set(messages.filter((m) => m.role === 'user' && !isStandIn(m.id)).map((m) => m.id)) }
+  }, [messages])
+  const others = useMemo(() => session && messages.some((m) => (m.role === 'orchestrator' && !m.coordination) || m.devil), [session, messages])
   const speakerOf = (m: Message) => (m.role === 'user' ? 'you' : m.role === 'orchestrator' ? `o:${autoOf(m)?.name ?? authorOf(m.author).id}` : m.devil ? 'devil' : 'agent')
   const nameOf = (m: Message): string => {
     if (m.role === 'user') return boss && !youNamed ? '' : t.you
@@ -1484,7 +1530,9 @@ export function Messages({
       return boss && a.id === 'weevboss' ? '' : a.name
     }
     if (m.devil) return td.devil
-    return session ? (threadLook.authorsInSessions ? author : '') : boss ? '' : author
+    // A session where only you and its agent talk names nobody: the page's head already says who answers, and your
+    // words have their own shape. The agent is named once another voice is in the thread (weevboss, another agent).
+    return session ? (threadLook.authorsInSessions && others ? author : '') : boss ? '' : author
   }
   // What piled up in weevboss's thread while you were away: one card each (src/ui/thread-calm.ts). Never while searching.
   const spans = usePresence(boss && !everything)
@@ -1513,31 +1561,33 @@ export function Messages({
   const engineAt = useMemo(() => (boss ? handovers(messages) : new Map<string, Tool>()), [boss, messages])
   const renderGroup = (g: Group, i: number, who: string, cont: boolean): ReactNode =>
     g.kind === 'stopped' ? (
-      <Appear key={g.m.id} instant={i < instantBelow}>
+      <Arrive key={g.m.id} instant={i < instantBelow}>
         <div className="msg band stop-note" data-mid={g.m.id}>
           <div className="in"><Icon name="stop" /> <span>{tt.stoppedHere}</span></div>
         </div>
-      </Appear>
+      </Arrive>
     ) : g.kind === 'aside' ? (
-      <Appear key={g.m.id} instant={i < instantBelow}>
+      <Arrive key={g.m.id} instant={i < instantBelow}>
         <div className="msg band aside-note" data-mid={g.m.id}>
           <div className="in"><Icon name="aside" /> <span className="aside-who">{tt.sideNote}{g.m.aside?.topic ? ` · ${g.m.aside.topic}` : ''}</span> {g.m.text}</div>
         </div>
-      </Appear>
+      </Arrive>
     ) : g.kind === 'steps' ? (
-      <Appear key={g.id} instant={i < instantBelow}>
+      <Arrive key={g.id} instant={i < instantBelow}>
         {(!plain || (working && i === liveAt)) && <Steps steps={g.steps} live={working && i === liveAt} plain={plain} />}
         {after?.(g.id)}
-      </Appear>
+      </Arrive>
     ) : g.m.notice ? (
       // weevils' own state (a machine offline): one quiet line, never a bubble; it goes once that state is back.
-      <Appear key={g.m.id} instant={i < instantBelow}>
+      <Arrive key={g.m.id} instant={i < instantBelow}>
         <div className="msg band notice-note" data-mid={g.m.id}>
           <div className="in">{g.m.text}</div>
         </div>
-      </Appear>
+      </Arrive>
     ) : (
-      <Appear key={g.m.id} instant={i < instantBelow}>
+      // In place at once: an older page, the server's copy of a message whose stand-in was there, and a reply that
+      // takes over from the words it was drafted with.
+      <Arrive key={alias.current.get(g.m.id) ?? g.m.id} cut={isStandIn(g.m.id)} instant={i < instantBelow || alias.current.has(g.m.id) || (g.m.role === 'assistant' && i >= groups.length - 2 && continues(convKey, withoutMachinePrefix(g.m.text)))}>
         {engineAt.has(g.m.id) && <EngineHandover tool={engineAt.get(g.m.id)!} />}
         {openSteps.has(g.m.id) && stepsBefore.get(g.m.id) && <Steps steps={stepsBefore.get(g.m.id)!} live={false} plain />}
         <div onClick={(e) => toggleSteps(g.m.id, e)}>
@@ -1550,6 +1600,7 @@ export function Messages({
           mid={g.m.id}
           win={g.m.win}
           quote={quotes.has(g.m.id) ? <ReplyQuote quote={quotes.get(g.m.id)!} expand={() => setAll(true)} /> : undefined}
+          mine={g.m.role === 'user' ? (isStandIn(g.m.id) ? 'sending' : 'sent') : undefined}
         >
           {g.m.role === 'user' ? (
             <>
@@ -1562,7 +1613,9 @@ export function Messages({
             <ChipSlot.Provider value={chip ? (b) => chip(b, g.m.id) : null}>
               {/* A session's reply copied whole in one tap (a phone's own selection is slow on a long one): its top corner. */}
               {session && !!g.m.text.trim() && <CopyButton className="msg-copy" label={tc.copyMessage} text={chipLabels(withoutMachinePrefix(g.m.text))} />}
-              <Prose text={withoutMachinePrefix(g.m.text)} />
+              <Reply id={g.m.id} text={withoutMachinePrefix(g.m.text)} at={g.m.at} conv={convKey} watched={i >= instantBelow && cameLater(g.m.id)} growing={!!g.m.devil && working && i === groups.length - 1}>
+                {(shown) => <Prose text={shown} />}
+              </Reply>
             </ChipSlot.Provider>
           )}
           {g.m.reaction && (reactionSlot ? reactionSlot(g.m) : <Reaction emoji={g.m.reaction} />)}
@@ -1571,7 +1624,7 @@ export function Messages({
         {after?.(g.m.id)}
         </Coordination>
         </div>
-      </Appear>
+      </Arrive>
     )
   return (
     <>
@@ -1610,7 +1663,7 @@ export function Messages({
             innerBy = by
             return rows
           })
-          out.push(<Appear key={`card-${item.f.first}`} instant={firstI < instantBelow}><AwayCard f={item.f}>{inner}</AwayCard></Appear>)
+          out.push(<Arrive key={`card-${item.f.first}`} instant={firstI < instantBelow}><AwayCard f={item.f}>{inner}</AwayCard></Arrive>)
           lastAt = item.f.to
           // i18n-ignore: a speaker's key (speakerOf), never shown
           lastBy = 'agent'

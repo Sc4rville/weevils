@@ -6,13 +6,16 @@
 // weevboss answering, closing it folds it back into the main thread) lives in side-talk-data.ts; this file draws it.
 // A session has the same talks (its fork answers, server/session-talks.ts), drawn the same way: started from the « + »
 // in the session's header (SessionTalkControls), their shrunk strokes down the session thread's left edge.
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion, useDragControls, type PanInfo } from 'motion/react'
 import type { Snapshot } from '../../shared/api.ts'
 import { useT } from '../../src/i18n/index.ts'
 import TM from '../../src/i18n/thread.ts'
 import { FindBar } from './find.tsx'
 import { Composer, Prose, UserPhotos, WorkingMark, spring } from '../../src/ui/bits.tsx'
+import { Draft, Mine, Reply, useWatched } from '../../src/ui/convo/thread.tsx'
+import { useFollow } from '../../src/ui/follow.ts'
+import { FollowDown } from '../../src/ui/followdown.tsx'
 import { userCaption, userPhotos } from '../../src/ui/format.ts'
 import { TILE, isWide, roomFor, talkWidth, tile, useWide, useWindowSize, type Tile } from './tiles.ts'
 import { FilledIcon, Icon } from '../../src/ui/icons.tsx'
@@ -239,7 +242,11 @@ function TalkPanel({ talk, wide, shade, tile: at, way, style }: {
   // A new talk opens ready to write (the keyboard comes up on a phone: you opened it to write).
   const [fresh] = useState(() => !talk.turns.length)
 
-  useLayoutEffect(() => { const el = body.current; if (el) el.scrollTop = el.scrollHeight }, [talk.turns.length, waiting, talk.draft?.length])
+  // The thread's own life (src/ui/convo/, docs/conversation-life.md): its end is followed while it is written unless
+  // you read above (then a mark says there is more), your words leave the box, an answer's words come in.
+  const follow = useFollow(body, true, 80, `${talk.turns.length}:${waiting}:${talk.draft?.length ?? 0}`)
+  const cameLater = useWatched()
+  const conv = `side:${talk.id}`
   // On screen: its answers are read (shrunk, the next one makes its stroke breathe).
   const answered = talk.turns.filter((x) => x.who === 'boss').length
   useEffect(() => markSeen(talk.id, answered), [talk.id, answered])
@@ -279,17 +286,26 @@ function TalkPanel({ talk, wide, shade, tile: at, way, style }: {
         // A picture that arrives after the talk was drawn would push its end out of sight: kept in view when you were there.
         onLoadCapture={(e) => { const el = body.current; if (el && e.target instanceof HTMLImageElement && el.scrollHeight - el.scrollTop - el.clientHeight < e.target.offsetHeight + 80) el.scrollTop = el.scrollHeight }}>
         {talk.quote && <blockquote className="nx-talk-quote">{talk.quote}</blockquote>}
-        {talk.turns.map((x, i) => (
-          <div key={i} className={`nx-talk-turn ${x.who}${x.kind ? ` ${x.kind}` : ''}${x.devil ? ' devil' : ''}`}>
-            <span className="who">{x.who === 'you' ? t.you : x.devil ? td.devil : who}</span>
-            {x.kind === 'failed' ? <p>{t.failed}</p> : x.who === 'boss' ? <Prose text={x.text} /> : <YourTurn text={x.text} />}
-            {x.kind === 'stopped' && <p className="nx-talk-stopped">{t.stopped}</p>}
-          </div>
-        ))}
-        {/* Its answer as it is written (the server streams it), then the answer itself takes its place. */}
-        {waiting && talk.draft && <div className={`nx-talk-turn boss draft${devilAnswers ? ' devil' : ''}`}><span className="who">{answerer}</span><Prose text={talk.draft} /></div>}
+        {talk.turns.map((x, i) => {
+          const came = cameLater(`${talk.id}:${i}`)
+          const cls = `nx-talk-turn ${x.who}${x.kind ? ` ${x.kind}` : ''}${x.devil ? ' devil' : ''}`
+          const inner = (
+            <>
+              <span className="who">{x.who === 'you' ? t.you : x.devil ? td.devil : who}</span>
+              {x.kind === 'failed' ? <p>{t.failed}</p> : x.who === 'boss' ? (
+                <Reply id={`${talk.id}:${i}`} text={x.text} at={came ? Date.now() : 0} conv={conv} watched={came}>{(part) => <Prose text={part} />}</Reply>
+              ) : <YourTurn text={x.text} />}
+              {x.kind === 'stopped' && <p className="nx-talk-stopped">{t.stopped}</p>}
+            </>
+          )
+          return x.who === 'you' ? <Mine key={i} className={cls} flies={came}>{inner}</Mine> : <div key={i} className={cls}>{inner}</div>
+        })}
+        {/* Its answer as it is written (the server streams it), then the answer itself takes its place and carries on
+            from the same word. */}
+        {waiting && talk.draft && <div className={`nx-talk-turn boss draft${devilAnswers ? ' devil' : ''}`}><span className="who">{answerer}</span><Draft text={talk.draft} conv={conv}>{(part) => <Prose text={part} />}</Draft></div>}
         {waiting && <div className="nx-talk-turn boss working"><WorkingMark author={answerer} />{talk.doing && <span className="nx-talk-doing">{talk.doing}</span>}</div>}
       </div>
+      <div className="nx-more"><FollowDown show={follow.behind} body={body} toEnd={follow.toEnd} /></div>
       {/* Find in this talk, its signs over the box's own buttons (find.tsx), as in the thread. */}
       <div className="nx-find-row"><FindBar thread={bodyEl} /></div>
       {/* The thread's own box to write in, the same component and the same buttons (files and photos, the camera's

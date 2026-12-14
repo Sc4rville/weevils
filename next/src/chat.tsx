@@ -1,7 +1,9 @@
 // weevboss's conversation in weevils next. Every display rule is the app's: its message list (bits.tsx Messages: tool
 // steps with their titles, briefs one tap from their spoken line, living links, diagrams, the window of recent
 // messages), its scroll-follow (follow.ts useFollow), its working line, its composer and words (i18n). Added on top,
-// motion only: your message glides up the moment you send it; what arrives opens in place (the app's own Appear).
+// only what is weevboss's own: its setup buttons, its reactions, find. How the thread moves (your message leaving the box,
+// words coming in, a reply taking the place of its draft, what arrived while you read above) is the shared layer's,
+// the same in a session and a side talk (src/ui/convo/, docs/conversation-life.md).
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { OutboxStatus } from '../../src/ui/outbox-status.tsx'
 import { Chip, KeyChip, SetupChips, SetupComposer, SyncLine, useFlow, useWelcome, withoutStandIn } from '../../src/ui/setup.tsx'
@@ -9,7 +11,9 @@ import type { ChipId } from '../../src/ui/format.ts'
 import type { Brick } from '../../shared/setup.ts'
 import { AnimatePresence, motion } from 'motion/react'
 import type { Message, ReplyTo } from '../../shared/api.ts'
-import { Composer as AppComposer, Messages, Prose, ReactionSlot, ReplyQuote, UserPhotos, WorkingMark, sentPhotos, spring, type Attachment } from '../../src/ui/bits.tsx'
+import { Composer as AppComposer, Messages, Prose, ReactionSlot, ReplyQuote, WorkingMark, sentPhotos, spring, type Attachment } from '../../src/ui/bits.tsx'
+import { Draft } from '../../src/ui/convo/thread.tsx'
+import { FollowDown } from '../../src/ui/followdown.tsx'
 import { draftQuote } from '../../src/ui/reply-quote.ts'
 import { useThreadReactions } from './reactions.tsx'
 import { FindBar } from './find.tsx'
@@ -111,6 +115,13 @@ export function Chat({ id, messages: thread, working: busy, draft, draftReplyTo,
     const left = stillPending(pending, messages ?? [])
     if (left.length !== pending.length) setPending(left)
   }, [messages]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Your messages on their way are in the thread like the others, at its end (bits.tsx Messages draws a stand-in and
+  // lets the server's copy take its place without a move).
+  // Read against the thread in the same paint: the copy arrives and its stand-in leaves together, never both on screen.
+  const withMine = useMemo(() => {
+    const onWay = messages && pending.length ? stillPending(pending, messages) : []
+    return messages && onWay.length ? [...messages, ...onWay.map((p) => ({ id: `pending-${p.key}`, role: 'user' as const, text: p.text, at: p.at ?? 0, photos: p.photos }))] : messages
+  }, [messages, pending])
   const last = shown.at(-1)
   const follow = useFollow(scroll, true, 120, `${last?.id}:${last?.text.length}:${pending.length}:${working}:${draft?.length ?? 0}`)
   useEffect(() => setPending([]), [id])
@@ -136,7 +147,7 @@ export function Chat({ id, messages: thread, working: busy, draft, draftReplyTo,
     const typed = userCaption(text)
     const photos = [...userPhotos(text).map((p) => ({ url: attachmentUrl(p), name: p.split('/').at(-1) ?? '' })), ...sentPhotos(files ?? [])]
     const known = new Set((messages ?? []).filter((m) => m.role === 'user').map((m) => m.id))
-    if (typed || photos.length) setPending((p) => [...p, { key, text: typed, photos, known }])
+    if (typed || photos.length) setPending((p) => [...p, { key, text: typed, photos, known, at: Date.now() }])
     navigator.vibrate?.(8)
     follow.toEnd()
     try {
@@ -155,22 +166,15 @@ export function Chat({ id, messages: thread, working: busy, draft, draftReplyTo,
           {!loading && shown.length === 0 && !pending.length && empty && <p className="nx-empty">{empty}</p>}
           {messages && rx.wrap(
             <ReactionSlot.Provider value={id === null ? rx.slot : null}>
-              <Messages messages={messages} author={author} working={working} everything={everything || finding} older={older} {...(id === null ? boss(messages) : {})} />
+              <Messages messages={withMine ?? messages} author={author} working={working} everything={everything || finding} older={older} {...(id === null ? boss(messages) : {})} />
             </ReactionSlot.Provider>,
           )}
           {id === null && <SyncLine />}
           <AnimatePresence initial={false}>
-            {pending.map((p) => (
-              <motion.div key={p.key} className="nx-msg nx-me" initial={{ opacity: 0, y: 36, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, transition: { duration: 0 } }} transition={spring} style={{ originX: 1, originY: 1 }}>
-                {p.text && <div className="text">{p.text}</div>}
-                <UserPhotos sent={p.photos} />
-              </motion.div>
-            ))}
             {waiting && draft && (
               <motion.div key="draft" className="msg band draft" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0 } }} transition={{ duration: 0.15 }}>
                 {/* weevboss's own thread (id null): no name over its reply, as on its finished messages. */}
-                <div className="in">{draftQ ? <span className="who-line">{who && <span className="who">{who}</span>}<ReplyQuote quote={draftQ} /></span> : who && <span className="who">{who}</span>}<Prose text={draft} /></div>
+                <div className="in">{draftQ ? <span className="who-line">{who && <span className="who">{who}</span>}<ReplyQuote quote={draftQ} /></span> : who && <span className="who">{who}</span>}<Draft text={draft} conv={id ?? 'main'}>{(part) => <Prose text={part} />}</Draft></div>
               </motion.div>
             )}
             {waiting && (
@@ -182,6 +186,8 @@ export function Chat({ id, messages: thread, working: busy, draft, draftReplyTo,
           <OutboxStatus scope={id === null ? '/api/main' : `/api/sessions/${encodeURIComponent(id)}/`} />
         </div>
       </div>
+      {/* Something arrived under what you read: said at the foot of the thread, one tap glides down to it. */}
+      <div className="nx-more"><FollowDown show={follow.behind} body={scroll} toEnd={follow.toEnd} /></div>
       {id === null && <div className="nx-find-row"><FindBar thread={threadEl} onActive={setFinding} /></div>}
       <div className={`nx-composer${remarking ? ' lab-on' : ''}`}>
         {remarking && lab.state && <LabList state={lab.state} />}

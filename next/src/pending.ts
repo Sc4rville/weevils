@@ -10,7 +10,8 @@ import type { SentPhoto } from '../../src/ui/bits.tsx'
 import { userCaption } from '../../src/ui/format.ts'
 
 /** photos: shown in its bubble as the thread will show them (bits.tsx UserPhotos). */
-export type Pending = { key: string; text: string; photos: SentPhoto[]; known: Set<string> }
+/** at: when you sent it. */
+export type Pending = { key: string; text: string; photos: SentPhoto[]; known: Set<string>; at?: number }
 
 /** The words of a message you wrote, without what was attached or added to it. */
 export const words = (text: string) =>

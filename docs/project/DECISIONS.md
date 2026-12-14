@@ -2,6 +2,11 @@
 
 <!-- Append-only, newest first. Never rewrite the substance of a past decision: supersede it with a new one and mark the old one "superseded by D-n". The heading alone must state the decision. -->
 
+## D-34 · 2026-12-14 · A session row is working only while something runs: a thread's « working » stands over a session that ended its turn for 10 minutes after the thread last moved, never longer
+- **Why:** 14 Dec: a journal that could not write a turn's end kept two finished video sessions working for hours; state must come from observed runtime, not a record
+- **From:** claude (session 0afe0cd1)
+- **Status:** active
+
 ## D-33 · 2026-12-14 · Live refreshes wait for a drawn frame: a window the system does not draw (background tab, other workspace, minimised) fetches and renders nothing and catches up at its first frame back (src/ui/on-scre
 - **Why:** Motion's exit animations only end on a frame: rendering in an undrawn window piled up every departing message, 5-7 GB per renderer after a day (r1225).
 - **From:** claude (session 163e94b5)

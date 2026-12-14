@@ -283,7 +283,7 @@ decides whether a post shows nor what it says: the stream judges the post as it 
    (it asks → a question at a door; it was cut → a pause sign; it is a mail → an envelope), else the subject its own
    first line names first (checks, a link, a file, a screen, a machine…), drawn *plain*: the subject only, never an
    outcome. A post that just arrived is held back for the time to draw it (about a second; `HOLD_MS`, 4 s at most,
-   then it shows as before); an older one is never held.
+   then it shows as before); an older one is never held, nor an alert.
 2. **Page**: the post links somewhere a browser can open (its `link`, or an address in its title or text; never the
    sources its long report lists): a phone-sized screenshot (390 × 844 @2x), shown in the phone mockup, a tap opens
    the page. One of weevils' own pages (`/p/<kind>/<slug>`) is photographed on this machine, signed in with a
@@ -332,6 +332,9 @@ line instead of the model's sentence. The fallback never shows an outcome.
 
 **Kept** per post and content (`contentKey`: kind, tone, title, text, the first lines of the report, the link): a
 session's report that changes gets a new picture, the old one shown for the seconds the new instant cover takes.
+Only the post's own words count: the words weevils writes around some posts in the reader's language (why a
+session was cut, an alert's sentence, the heading of a list of choices) are left out, so the same post read in
+French and in English is one picture and one model call.
 Each picture is a real entry of the media shelf (`ForYouMedia.made: 'page' | 'diagram' | 'cover'`, with `alt`), so
 both apps show it and it opens like any picture; made entries never take the room of what agents published (the
 shelf's cap counts those only). Files live in `<data>/foryou-covers/` with their index (`covers.json`), and leave

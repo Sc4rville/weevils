@@ -123,6 +123,8 @@ interface Pic {
 interface Kept {
   /** The content the pictures below were made from. */
   key: string
+  /** Other keys this same content was read under (its words in another reader's language): not a new content. */
+  also?: string[]
   /** The post's own date, for « newest first » and for the cap. */
   at: number
   /** Last time the stream held this post. */
@@ -147,9 +149,18 @@ export function needsPicture(i: ForYouItem): boolean {
   return !!(collapse(i.title) || collapse(i.text))
 }
 
-/** What a picture is made from: when any of it changes, the post gets a new one. */
+/**
+ * What a picture is made from: when any of it changes, the post gets a new one. Only words the post itself carries
+ * count. The words weevils writes around some posts in the reader's language (why a session was cut, an alert's
+ * sentence, the heading of a list of choices) are left out: the same post read in French and in English is one
+ * content, one picture, one model call.
+ */
 export function contentKey(i: ForYouItem): string {
-  return sha(JSON.stringify([i.kind, i.tone, collapse(i.title), collapse(i.lead), collapse(i.text), collapse(i.body).slice(0, BODY_LINES), i.link?.url ?? '', !!i.actions?.length, i.decisions?.map((d) => !!d.answer) ?? []])).slice(0, 16)
+  const written = i.kind === 'alert' || i.tone === 'alert' || !!i.decisions?.length
+  const words = written
+    ? [i.kind === 'alert' || i.decisions?.length ? '' : collapse(i.title), i.sessionId ?? '', i.decisions?.map((d) => [collapse(d.question), !!d.answer]) ?? []]
+    : [collapse(i.title), collapse(i.lead), collapse(i.text), collapse(i.body).slice(0, BODY_LINES)]
+  return sha(JSON.stringify([i.kind, i.tone, words, i.link?.url ?? '', !!i.actions?.length])).slice(0, 16)
 }
 
 /** What the post is about, in its own first line: a session's outcome is in its words (its title names the session),
@@ -179,6 +190,7 @@ export function lookOf(i: ForYouItem, slots: Record<string, string>): { hue: num
 }
 
 const hash = (s: string) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7)
+const sameContent = (k: { key: string; also?: string[] }, key: string) => k.key === key || !!k.also?.includes(key)
 
 // ---------------------------------------------------------------- the model's part
 
@@ -365,11 +377,12 @@ export class Covers {
       if (!k) { this.s.posts[i.id] = { key, at: i.at, last: now }; dirty = true; continue }
       k.last = now
       k.at = i.at
-      if (k.key !== key) {
-        // New content: the old picture bridges the seconds until the new instant cover.
+      if (!sameContent(k, key)) {
+        // New content: the old picture bridges the seconds until the new instant cover. The key it leaves is kept:
+        // two readers in two languages make a post's words go back and forth, never its picture.
         const prev = k.better ?? k.instant ?? k.prev
         for (const p of [k.better, k.instant, k.prev]) if (p && p !== prev) this.remove(p)
-        this.s.posts[i.id] = { key, at: i.at, last: now, ...(prev ? { prev } : {}) }
+        this.s.posts[i.id] = { key, also: [k.key, ...(k.also ?? [])].slice(0, 3), at: i.at, last: now, ...(prev ? { prev } : {}) }
         dirty = true
       }
     }
@@ -385,7 +398,7 @@ export class Covers {
     for (const i of items.filter(needsPicture)) {
       const key = contentKey(i)
       const k = this.s.posts[i.id]
-      if (k && k.key === key) { k.last = now; continue }
+      if (k && sameContent(k, key)) { k.last = now; continue }
       if (!k) this.s.posts[i.id] = { key, at: i.at, last: now }
       if (!this.older.some((o) => o.id === i.id)) this.older.push(i)
       added = true
@@ -405,7 +418,8 @@ export class Covers {
     const media = pic ? this.media(pic) : null
     if (media) return { ...i, media: [media] }
     const now = this.now()
-    if (this.ready !== true || now - i.at > HOLD_FRESH_MS) return i
+    // Never what needs the person now: an alert shows at once, its picture follows.
+    if (this.ready !== true || i.kind === 'alert' || now - i.at > HOLD_FRESH_MS) return i
     const met = this.met.get(i.id) ?? now
     this.met.set(i.id, met)
     if (now - met >= HOLD_MS) return i
@@ -434,9 +448,16 @@ export class Covers {
 
   /** A file's entry on the shelf: registered once, then looked up (a read of the stream never writes the shelf). */
   private entry(file: string): ShelfEntry | null {
-    const id = this.onShelf.get(file)
-    const known = id ? this.d.shelf.get(id) : null
-    if (known) return known
+    // The shelf names an entry by its real path: after a restart it is found there, not registered a second time.
+    let id = this.onShelf.get(file)
+    if (!id) {
+      try { id = sha(fs.realpathSync(file)).slice(0, 16) } catch { return null }
+    }
+    const known = this.d.shelf.get(id)
+    if (known) {
+      this.onShelf.set(file, known.id)
+      return known
+    }
     try {
       const e = this.d.shelf.add(file, undefined, undefined, true)
       this.onShelf.set(file, e.id)
@@ -547,7 +568,7 @@ export class Covers {
   private async instants(): Promise<boolean> {
     const due = [...this.list, ...this.older].filter((i) => {
       const k = this.s.posts[i.id]
-      return k && k.key === contentKey(i) && !k.instant && !k.better && !this.failed.has(`${i.id}:${k.key}`)
+      return k && sameContent(k, contentKey(i)) && !k.instant && !k.better && !this.failed.has(`${i.id}:${k.key}`)
     }).slice(0, BATCH)
     this.older = this.older.filter((i) => !due.includes(i) && !this.s.posts[i.id]?.instant)
     if (!due.length) return false
@@ -574,7 +595,7 @@ export class Covers {
       const r = results[n], k = this.s.posts[i.id], job = jobs[n]
       const ok = !!r?.ok && fs.existsSync(job.out)
       this.d.onEvent?.({ type: 'instant', id: i.id, scene: spec.scene, ms: r?.ms ?? 0, ok, ...(ok ? { file: job.out } : {}) })
-      if (!k || k.key !== contentKey(i)) return
+      if (!k || !sameContent(k, contentKey(i))) return
       if (!ok) {
         // Not drawn: the post shows as before; this content is not drawn again in a loop.
         this.failed.add(`${i.id}:${k.key}`)
@@ -599,7 +620,7 @@ export class Covers {
     const budget = this.d.model && this.hourly > 0 && this.s.calls.filter((t) => now - t < 3600_000).length < this.hourly
     const next = this.list.find((i) => {
       const k = this.s.posts[i.id]
-      if (!k || k.better || k.tried || k.key !== contentKey(i) || (shown && !shown.has(i.id))) return false
+      if (!k || k.better || k.tried || !sameContent(k, contentKey(i)) || (shown && !shown.has(i.id))) return false
       // Nothing to try without a model call left, unless the post has an address to look at.
       return budget || (!this.paged.has(`${i.id}:${k.key}`) && addressesOf(i).length > 0)
     })

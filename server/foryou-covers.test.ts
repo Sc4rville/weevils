@@ -355,6 +355,42 @@ describe('kept per post and content', () => {
     expect(contentKey(item({ link: { url: 'https://shop.example.com' } }))).not.toBe(contentKey(item()))
   })
 
+  it('is one content whatever language weevils words it in: a cut session, an alert, a list of choices', async () => {
+    const cut = (text: string) => item({ id: 's:cut', tone: 'alert', title: 'Trimming texts', text })
+    expect(contentKey(cut('Paused mid-work (stopped on the way).'))).toBe(contentKey(cut('En pause en plein travail (arrêtée en route).')))
+    const alert = (text: string) => item({ id: 'alert:usage', kind: 'alert', tone: 'alert', title: undefined, text })
+    expect(contentKey(alert('the usage window is at 92 %'))).toBe(contentKey(alert('la fenêtre d’usage est à 92 %')))
+    const choices = (title: string, answered = false) => item({ id: 'q:1', kind: 'boss', tone: 'question', title, text: '', decisions: [{ id: 'd', question: 'Ship the menu?', choices: [], ...(answered ? { answer: { choices: ['y'], at: 1 } } : {}) }] })
+    expect(contentKey(choices('1 choice is yours'))).toBe(contentKey(choices('1 choix à faire')))
+    // Answering it is a change.
+    expect(contentKey(choices('All answered', true))).not.toBe(contentKey(choices('1 choice is yours')))
+    // Read in one language then the other, a cut session keeps its picture and costs one model call.
+    const c = make()
+    wanted = true
+    await settle(c, [cut('Paused mid-work (stopped on the way).')])
+    const first = made(c, cut('x'))!.id
+    await settle(c, [cut('En pause en plein travail (arrêtée en route).')])
+    expect(made(c, cut('x'))!.id).toBe(first)
+    expect(calls).toHaveLength(1)
+  })
+
+  it('a post whose own words are read back and forth in two versions keeps the picture of the latest, never a third', async () => {
+    const c = make()
+    const en = item({ text: 'I fixed the checkout button.' }), other = item({ text: 'The checkout button is fixed now.' })
+    wanted = true
+    await settle(c, [en])
+    await settle(c, [other])
+    expect(calls).toHaveLength(2)
+    const kept = made(c, other)!.id
+    const drawn = jobs.length
+    // The first version again: known, nothing is redrawn or asked.
+    await settle(c, [en])
+    await settle(c, [other])
+    expect(jobs).toHaveLength(drawn)
+    expect(calls).toHaveLength(2)
+    expect(made(c, en)!.id).toBe(kept)
+  })
+
   it('survives a restart: nothing drawn again, no second model call, the same picture', async () => {
     const c = make()
     const i = item(), j = item({ id: 's:two', at: T0 - MIN })
@@ -369,7 +405,10 @@ describe('kept per post and content', () => {
     await settle(back, [i, j])
     expect(jobs).toHaveLength(drawn)
     expect(calls).toHaveLength(2)
+    // Found on the shelf where they were: not registered a second time (a read of the stream never rewrites the shelf).
+    const written = fs.statSync(path.join(dir, 'shelf.json')).mtimeMs
     expect([made(back, i)!.id, made(back, j)!.id]).toEqual(before)
+    expect(fs.statSync(path.join(dir, 'shelf.json')).mtimeMs).toBe(written)
   })
 
   it('draws again a picture whose file is gone', async () => {
@@ -533,12 +572,13 @@ describe('a post that just arrived waits for its first picture, a few seconds at
     expect(c.dress(fresh)).toBe(fresh)
   })
 
-  it('never holds a post that is not new: an older one shows at once and gets its cover when it is drawn', async () => {
+  it('never holds a post that is not new, nor an alert: they show at once and get their cover when it is drawn', async () => {
     const c = make({ draw: () => new Promise(() => {}) })
-    const old = item({ at: now - 10 * MIN })
-    c.see([old])
+    const old = item({ at: now - 10 * MIN }), alert = item({ id: 'alert:disk', kind: 'alert', tone: 'alert', at: now, title: undefined, text: 'the disk is nearly full' })
+    c.see([old, alert])
     await new Promise((r) => setTimeout(r, 20))
     expect(c.dress(old)).toBe(old)
+    expect(c.dress(alert)).toBe(alert)
   })
 })
 

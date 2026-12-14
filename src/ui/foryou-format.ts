@@ -6,11 +6,12 @@
 //   visual: a result to look at (image, clip), the media inside the post
 //   note:   a short result or word, title and a line or two
 //   piece:  a long authored text (the night's piece): title, a few lines, the rest unfolds in place
-//   talk:   a conversation the team brings (shared/talks.ts): a designed card that opens the talk room; talks lead
+//   talk:   a conversation the team brings (shared/talks.ts): its card is the whole conversation (talk-card.tsx)
 // What never makes a post: figures alone (milestones, counters, stats), automated proposals and « ideas », generated
 // trivia, automation bookkeeping, routine runs that did nothing, and work still in progress.
 import { maskSecrets } from '../../shared/secrets.ts'
 import type { ForYouItem } from '../../shared/foryou.ts'
+import { endedHere } from './talk-ended.ts'
 
 export type ForYouFormat = 'action' | 'visual' | 'note' | 'piece' | 'talk'
 
@@ -38,8 +39,9 @@ export function routine(item: ForYouItem): boolean {
 
 /** The layout an item takes in the stream, or null when it is hidden. */
 export function formatOf(item: ForYouItem): ForYouFormat | null {
-  // A talk while it is open (settled and faded ones leave the stream).
-  if (item.talk) return item.talk.state === 'open' ? 'talk' : null
+  // A talk while it is open (settled and faded ones leave the stream); one that ended under the person's eyes stays
+  // for this visit (talk-ended.ts).
+  if (item.talk) return item.talk.state === 'open' || (item.talk.state === 'settled' && endedHere(item.talk.id)) ? 'talk' : null
   // The person's own choices: something to do while one is open (never stale), a short record once all are answered.
   if (item.decisions?.length) return item.decisions.some((d) => !d.answer) ? 'action' : 'note'
   if (item.work) {

@@ -76,6 +76,9 @@ const dirs = new Map<string, 1 | -1>()
 const lefts = new Map<string, Left>()
 /** Buttons handed to weevboss here, until the server's item says so itself: the card shows « sent » at once. */
 const handed = new Map<string, { action: string; intentId: string }>()
+/** Talks that ended under the person's eyes (talk-store.ts): the server drops a settled talk from the stream at once;
+ *  here it keeps its place, with its last line, until For you is left. */
+const stay = new Map<string, { item: ForYouItem; after: string | null; at: number }>()
 /** The language the stream was last asked in: the server's texts depend on it. */
 let lang: string | undefined
 let reading = false
@@ -116,8 +119,20 @@ function rebuild() {
   for (const l of listeners) l()
 }
 
+/** The server's items, with the talks that ended here put back where they stood. */
+function withStay(items: ForYouItem[]): ForYouItem[] {
+  if (!stay.size) return items
+  const out = [...items]
+  for (const [id, s] of stay) {
+    if (out.some((i) => i.id === id)) continue
+    const after = s.after === null ? -1 : out.findIndex((i) => i.id === s.after)
+    out.splice(s.after === null ? 0 : after >= 0 ? after + 1 : Math.min(s.at, out.length), 0, s.item)
+  }
+  return out
+}
+
 function adopt(f: ForYouFeed) {
-  f = { ...f, items: f.items.filter((i) => !rawEngineeringNotice(i.id, i.text)).map(humanFeedItem) }
+  f = { ...f, items: withStay(f.items.filter((i) => !rawEngineeringNotice(i.id, i.text)).map(humanFeedItem)) }
   retainVoice(new Set(f.items.map((i) => i.id)))
   const first = !feed
   feed = f
@@ -322,6 +337,32 @@ function showFresh() {
   rebuild()
 }
 
+/** A talk that ended while its card was on screen keeps its place in the stream for this visit (`item`: the stream's
+ *  item with the talk as it ended). */
+export function keepInStream(item: ForYouItem) {
+  const at = order.indexOf(item.id)
+  stay.set(item.id, { item, after: at > 0 ? order[at - 1] : null, at: Math.max(0, at) })
+  if (feed) feed = { ...feed, items: feed.items.map((i) => (i.id === item.id ? item : i)) }
+  rebuild()
+}
+
+/** For you is left: what only stayed for the visit goes. */
+export function endVisit() {
+  if (!stay.size) return
+  const ids = new Set(stay.keys())
+  stay.clear()
+  if (feed) feed = { ...feed, items: feed.items.filter((i) => !ids.has(i.id) || i.talk?.state === 'open') }
+  order = order.filter((id) => !ids.has(id) || feed?.items.some((i) => i.id === id))
+  rebuild()
+}
+
+/** A talk set aside (« Not now »): its card leaves to the left at once. `back`: the server did not take it, the card
+ *  returns. */
+export function leaveStream(id: string, back = false) {
+  if (back) { gone.delete(id); dirs.delete(id) } else { gone.add(id); dirs.set(id, -1) }
+  rebuild()
+}
+
 const error = (id: string) => errors.get(id)
 const leaving = (id: string): 1 | -1 | 0 => dirs.get(id) ?? 0
 const leftAs = (id: string): Left | undefined => lefts.get(id)
@@ -358,7 +399,7 @@ export function resetForYou() {
   order = []
   held = new Set()
   for (const s of [gone, goneCards, seen, seenQueue]) s.clear()
-  for (const m of [moreTexts, moreFlights, errors, dirs, lefts, handed]) m.clear()
+  for (const m of [moreTexts, moreFlights, errors, dirs, lefts, handed, stay]) m.clear()
   lang = undefined
   reading = false
   enabled = false

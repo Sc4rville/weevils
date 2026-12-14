@@ -39,7 +39,7 @@ vi.mock('../api', () => {
 })
 
 const { Ctx, setSettledNow } = await import('./app-context')
-const { useForYou, resetForYou, itemSlot, itemWho, participants, matchesWho, WHO_ALL } = await import('./foryou-store')
+const { useForYou, resetForYou, itemSlot, itemWho, participants, matchesWho, WHO_ALL, keepInStream, endVisit, leaveStream } = await import('./foryou-store')
 const { setLang } = await import('../i18n')
 type Store = ReturnType<typeof useForYou>
 
@@ -457,4 +457,37 @@ it('FR→EN→FR keeps items while rejecting a late response in the previous loc
  expect(ids()).toEqual(original)
  expect(fy.items[0].text).toBe('bonjour encore')
  expect(fy.fresh).toBe(0)
+})
+
+describe('talks in the stream (talk-store.ts)', () => {
+  const talk = (id: string, state: 'open' | 'settled' = 'open') => ({ id, kind: 'news', role: 'product', headline: id, at: NOW, fadesAt: NOW + 1, state, lines: [] }) as NonNullable<ForYouItem['talk']>
+  const t = (id: string, state: 'open' | 'settled' = 'open') => item({ id: `talk:${id}`, kind: 'talk', talk: talk(id, state) })
+
+  it('a talk that ended under the eyes keeps its place when the server drops it, until the visit ends', async () => {
+    await serve(1, [item({ id: 'a' }), t('t1'), item({ id: 'b' })])
+    act(() => keepInStream(t('t1', 'settled')))
+    expect(fy.items.find((i) => i.id === 'talk:t1')?.talk?.state).toBe('settled')
+    // The server's next stream no longer lists it (a settled talk leaves it), and brings a newcomer on top.
+    await serve(2, [item({ id: 'n' }), item({ id: 'a' }), item({ id: 'b' })])
+    expect(ids()).toEqual(['n', 'a', 'talk:t1', 'b'])
+    expect(fy.items[2].talk?.state).toBe('settled')
+    // Its neighbour above gone too: it stays where it stood.
+    await serve(3, [item({ id: 'n' }), item({ id: 'b' })])
+    expect(ids()).toEqual(['n', 'talk:t1', 'b'])
+    act(() => endVisit())
+    expect(ids()).toEqual(['n', 'b'])
+    await serve(4, [item({ id: 'n' }), item({ id: 'b' })])
+    expect(ids()).toEqual(['n', 'b'])
+  })
+
+  it('a talk set aside leaves to the left at once, and comes back if the server did not take it', async () => {
+    await serve(1, [t('t1'), item({ id: 'a' })])
+    act(() => leaveStream('talk:t1'))
+    expect(ids()).toEqual(['a'])
+    expect(fy.leaving('talk:t1')).toBe(-1)
+    expect(fy.leftAs('talk:t1')).toBeUndefined()
+    act(() => leaveStream('talk:t1', true))
+    expect(ids()).toEqual(['talk:t1', 'a'])
+    expect(fy.leaving('talk:t1')).toBe(0)
+  })
 })

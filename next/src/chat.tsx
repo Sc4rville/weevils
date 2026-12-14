@@ -11,7 +11,7 @@ import type { ChipId } from '../../src/ui/format.ts'
 import type { Brick } from '../../shared/setup.ts'
 import { AnimatePresence, motion } from 'motion/react'
 import type { Message, ReplyTo } from '../../shared/api.ts'
-import { Composer as AppComposer, Messages, Prose, ReactionSlot, ReplyQuote, WorkingMark, sentPhotos, spring, type Attachment } from '../../src/ui/bits.tsx'
+import { Composer as AppComposer, Messages, Prose, ReactionSlot, ReplyQuote, WorkingMark, sentPhotos, type Attachment } from '../../src/ui/bits.tsx'
 import { Draft } from '../../src/ui/convo/thread.tsx'
 import { FollowDown } from '../../src/ui/followdown.tsx'
 import { draftQuote } from '../../src/ui/reply-quote.ts'
@@ -170,19 +170,25 @@ export function Chat({ id, messages: thread, working: busy, draft, draftReplyTo,
             </ReactionSlot.Provider>,
           )}
           {id === null && <SyncLine />}
-          <AnimatePresence initial={false}>
-            {waiting && draft && (
-              <motion.div key="draft" className="msg band draft" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0 } }} transition={{ duration: 0.15 }}>
-                {/* weevboss's own thread (id null): no name over its reply, as on its finished messages. */}
-                <div className="in">{draftQ ? <span className="who-line">{who && <span className="who">{who}</span>}<ReplyQuote quote={draftQ} /></span> : who && <span className="who">{who}</span>}<Draft text={draft} conv={id ?? 'main'}>{(part) => <Prose text={part} />}</Draft></div>
-              </motion.div>
-            )}
-            {waiting && (
-              <motion.div key="working" className="nx-working working" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} transition={spring}>
-                <WorkingMark author={author} />
-              </motion.div>
-            )}
-          </AnimatePresence>
+          {/* Its words as they are written. Not held by any exit animation: the reply takes this place in the same paint
+              and carries on from the same word (src/ui/convo/live.tsx). */}
+          {waiting && draft && (
+            <div className="msg band draft">
+              {/* weevboss's own thread (id null): no name over its reply, as on its finished messages. */}
+              <div className="in">{draftQ ? <span className="who-line">{who && <span className="who">{who}</span>}<ReplyQuote quote={draftQ} /></span> : who && <span className="who">{who}</span>}<Draft text={draft} conv={id ?? 'main'}>{(part) => <Prose text={part} />}</Draft></div>
+            </div>
+          )}
+          {/* The line at work keeps its place at the foot of the thread, someone working or not: nothing in the thread
+              moves when a turn starts or ends. */}
+          <div className="nx-working working nx-presence">
+            <AnimatePresence initial={false}>
+              {waiting && (
+                <motion.div key="working" initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }}>
+                  <WorkingMark author={author} />
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
           <OutboxStatus scope={id === null ? '/api/main' : `/api/sessions/${encodeURIComponent(id)}/`} />
         </div>
       </div>

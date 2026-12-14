@@ -76,7 +76,7 @@ function LiveWords({ s, live }: { s: string; live: Live }) {
   const parts = useMemo(() => s.match(/\s*\S+\s*/g) ?? [s], [s])
   // The words that were there when this run of text first showed are not new.
   const [born] = useState(() => (live.fresh() ? 0 : parts.length))
-  return parts.map((w, i) => <span key={i} className={i >= born ? 'lw in' : 'lw'}>{w}</span>)
+  return parts.map((w, i) => <span key={i} className={i >= born ? 'lw lw-new' : 'lw'}>{w}</span>)
 }
 
 /** A block that only reads whole (code, a table, a diagram, a fold): it comes in one piece, with one fade. */

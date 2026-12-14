@@ -1169,3 +1169,5 @@ html ::-webkit-scrollbar { display: none; }
    middle of the thread's foot, clear of find's signs on its right. */
 .nx-more { flex: none; position: relative; height: 0; z-index: 2; }
 .nx-more .follow-down { right: auto; left: calc(50% - 20px); bottom: 10px; }
+/* The line at work has its place whether someone works or not (chat.tsx): a turn starting or ending moves nothing. */
+.nx-presence { min-height: 26px; overflow: visible; }

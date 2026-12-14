@@ -47,6 +47,11 @@ export interface ForYouMedia {
    *  the address the post links to · diagram, what the post says drawn as a flow (server/diagram.mjs) · cover, a drawn
    *  cover. No post but a talk is ever shown without a picture. */
   made?: 'page' | 'diagram' | 'cover'
+  /** What the picture shows, in a sentence: its accessible label (a made picture says what it drew). */
+  alt?: string
+  /** The same picture for a dark theme (a drawn cover has a night twin): the app shows it when the theme it wears is
+   *  dark. A diagram and a page have none. */
+  dark?: string
 }
 
 /** A bar of a « stat » item (or under any item): where something stands. value/max draw the bar; shown is the figure in words (« 71 % », « 12 sur 18 »). */

@@ -7,7 +7,6 @@ import { InlineMediaFormats } from './foryou-formats'
 import { Decisions } from './foryou-decisions'
 import { AnswerLine, useChoose } from './foryou-answer'
 import { TalkCardView } from './talk-card'
-import { TalkRoomHost } from './talk-room'
 import { OutboxStatus } from './outbox-status'
 import { SaveMediaButton, useLongPressSave } from './save-media'
 import { resolveOpen, useForYouOpen } from './foryou-open'
@@ -30,7 +29,8 @@ import { useApp } from './app-context'
 import { spring, toAttachment, useAuthors, type Attachment } from './bits'
 import { api } from '../api'
 import { pasteHandler, useDropTarget } from './file-drop'
-import { itemSlot, itemWho, useForYou, type ForYouStore } from './foryou-store'
+import { endVisit, itemSlot, itemWho, useForYou, type ForYouStore } from './foryou-store'
+import { forgetEnded } from './talk-ended'
 import { markSeen as gestureSeen } from './hints'
 import { Icon } from './icons'
 import { usePageChrome } from './shell'
@@ -559,8 +559,8 @@ export function ForYouItemView({ item, compact, alt }: { item: ForYouItem; compa
 
   const format = formatOf(item)
   const closable = closableFeedNotice(item)
-  // A talk is its own designed card (talk-card.tsx); a tap opens the talk room.
-  if (format === 'talk' && item.talk && !compact) return <TalkCardView item={item} card={item.talk} />
+  // A talk is its own card (talk-card.tsx): the whole conversation lives in it, nothing opens.
+  if (format === 'talk' && item.talk && !compact) return <TalkCardView item={item} alt={alt} />
   if (!format || hidden || rawEngineeringNotice(item.id, item.text) || !worthShowing(item)) return null
   const links = pageLinks([item.text, item.body, item.moreText, item.title].filter(Boolean).join('\n'), [location.host, snap.config.publicHost])
   if (compact) {
@@ -748,7 +748,8 @@ function Stream({ items }: { items: ForYouItem[] }) {
   }, [])
   const { colors } = useApp()
   const authors = useAuthors()
-  const alts = useMemo(() => altsOf(items, (i) => String((itemSlot(i, colors, authors) as Record<string, unknown>)['--c'] ?? '')), [items, colors, authors])
+  // A talk stands on the page's own ground (talks.css), whatever its project's colour: so does a post of weevboss's.
+  const alts = useMemo(() => altsOf(items, (i) => (i.talk ? 'var(--agent)' : String((itemSlot(i, colors, authors) as Record<string, unknown>)['--c'] ?? ''))), [items, colors, authors])
   return (
     <AnimatePresence>
       {items.map((it, i) => (
@@ -779,6 +780,8 @@ export function ForYouPage(_: { who?: string } = {}) {
     setReading(y > 48)
     return () => setReading(false)
   }, [showFresh, setReading])
+  // The visit ends with the page: a talk that ended under the person's eyes stayed until now (talk-ended.ts).
+  useEffect(() => () => { forgetEnded(); endVisit() }, [])
 
   const toTop = (smooth: boolean) => body.current?.scrollTo?.({ top: 0, behavior: smooth && !reduced() ? 'smooth' : 'auto' })
   // One single stream: no filter, no section; only items that have a layout, at most STREAM_CAP of them.
@@ -843,8 +846,6 @@ export function ForYouPage(_: { who?: string } = {}) {
         <div className="fill" />
       </div>
       <AnimatePresence>{sheet && <PostSheet key={sheet.id} item={sheet} onClose={closeSheet} />}</AnimatePresence>
-      {/* The open talk's room: over For you's area on a computer, full screen on a phone (talk-room.tsx). */}
-      <TalkRoomHost anchor={page} />
     </motion.div>
   )
 }

@@ -1,6 +1,7 @@
 // Talks are set in sentence case at normal tracking (2026-12-07): never small spaced capitals (« SUPPORT · WEEVILS »)
-// on a talk card or in the room, in any theme. The talks' own styles never ask for them, no theme dresses a talk
-// that way, and the talks' reset keeps a theme's capitals out.
+// on a talk card, its thread or its dial, in any theme. The talks' own styles never ask for them, no theme dresses a
+// talk that way, and the talks' reset keeps a theme's capitals out. The card is flat like the rest of the app: no
+// shadow, no glow, no rounded corner, no rule; what can be tapped in it is a living link, never a button shape.
 import fs from 'node:fs'
 import path from 'node:path'
 import { expect, it } from 'vitest'
@@ -16,7 +17,7 @@ it('the talks never ask for capitals or spaced letters', () => {
   // Letter-spacing only ever tightens a big headline; it never spreads letters apart.
   const spread = lines.filter(([, l]) => [...l.matchAll(/letter-spacing\s*:\s*([^;}]+)/g)].some((m) => !/^(?:-|0\b|normal)/.test(m[1].trim()))).map(([n, l]) => `${n}: ${l.trim()}`)
   expect(spread).toEqual([])
-  for (const f of ['talk-card.tsx', 'talk-room.tsx']) expect(fs.readFileSync(path.join(root, 'ui', f), 'utf8')).not.toMatch(CAPS)
+  for (const f of ['talk-card.tsx', 'talk-age.tsx']) expect(fs.readFileSync(path.join(root, 'ui', f), 'utf8')).not.toMatch(CAPS)
 })
 
 it('no separator lines in a talk: no rule above a recap or a masthead, none between figures or paths', () => {
@@ -29,5 +30,23 @@ it('no theme dresses a talk in capitals, and the talks keep sentence case whatev
   const themed = files(root).filter((f) => f.endsWith('.css') && !f.endsWith('talks.css'))
     .flatMap((f) => fs.readFileSync(f, 'utf8').split('}').filter((rule) => /\.tk-/.test(rule.split('{')[0] ?? '') && CAPS.test(rule)).map((r) => `${path.relative(root, f)}: ${r.trim().slice(0, 80)}`))
   expect(themed).toEqual([])
-  expect(talksCss).toMatch(/:is\(\.tk-card, \.tk-room\) :is\([^)]*\) \{ text-transform: none; font-variant-caps: normal; \}/)
+  expect(talksCss).toMatch(/\.tk-card :is\([^)]*\) \{ text-transform: none; font-variant-caps: normal; \}/)
+})
+
+it('the card is flat: no shadow, no glow, no blur, no rounded corner', () => {
+  const rules = talksCss.replace(/\/\*[\s\S]*?\*\//g, '').split('}')
+  const dressed = rules.filter((r) => /(?:box-shadow|text-shadow)\s*:(?!\s*none)|filter\s*:\s*(?:blur|drop-shadow)|border-radius\s*:(?!\s*0\b)/.test(r.split('{')[1] ?? ''))
+  expect(dressed.map((r) => r.trim().slice(0, 90))).toEqual([])
+})
+
+it('what can be tapped in a talk is a living link or the app\'s own box: the card draws no button shape of its own', () => {
+  const card = ['talk-card.tsx', 'talk-age.tsx'].map((f) => fs.readFileSync(path.join(root, 'ui', f), 'utf8')).join('\n')
+  // Every <button> of the card wears the living-link colours, but the dial's own « Mental age 5 » (plain words and a number).
+  const buttons = [...card.matchAll(/<button\b[^>]*className=(?:"([^"]*)"|\{`([^`]*)`\})/g)].map((m) => m[1] ?? m[2])
+  expect(buttons.length).toBeGreaterThan(5)
+  expect(buttons.filter((c) => !/\bliving lk-(?:do|open)\b/.test(c) && c !== 'tk-age')).toEqual([])
+  // No tap opens the card: no hit area over it, no dialog.
+  expect(card).not.toMatch(/tk-hit|aria-haspopup/)
+  // Its buttons have no fill, no frame, no padding of their own.
+  expect(talksCss).toMatch(/\.tk-card button\.living \{ background-color: transparent; border: 0; padding: 0;/)
 })

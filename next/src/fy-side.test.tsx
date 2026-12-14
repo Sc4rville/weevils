@@ -51,6 +51,8 @@ describe('the conversation behind a post', () => {
     expect(conversationOf(FROM_SESSION, [])).toEqual({ kind: 'session', id: 's1', box: true })
     expect(conversationOf(FROM_BOSS, [])).toEqual({ kind: 'boss', box: true })
     expect(conversationOf(MAIL, [])).toBeNull()
+    // A talk is its own conversation, in its card: nothing runs beside it, whatever it says of a session.
+    expect(conversationOf(post({ id: 'talk:t1', kind: 'talk', who: 'weevboss', sessionId: 's1', reply: 'session' }), [{ id: 's1' }])).toBeNull()
     expect(conversationOf(post({ id: 'x', kind: 'insight', who: 'weevils' }), [])).toBeNull()
   })
   it('a session whose channel is down shows its words, with no box to write in', () => {

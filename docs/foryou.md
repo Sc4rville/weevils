@@ -279,82 +279,130 @@ decides whether a post shows nor what it says: the stream judges the post as it 
 
 **The order of preference**, per post:
 
-1. **Instant cover**, at once, with no model: a scene drawn from the post alone (`fallbackSpec`): what the item is
-   (it asks → a question at a door; it was cut → a pause sign; it is a mail → an envelope), else the subject its own
-   first line names first (checks, a link, a file, a screen, a machine…), drawn *plain*: the subject only, never an
-   outcome. A post that just arrived is held back for the time to draw it (about a second; `HOLD_MS`, 4 s at most,
-   then it shows as before); an older one is never held, nor an alert.
-2. **Page**: the post links somewhere a browser can open (its `link`, or an address in its title or text; never the
-   sources its long report lists): a phone-sized screenshot (390 × 844 @2x), shown in the phone mockup, a tap opens
-   the page. One of weevils' own pages (`/p/<kind>/<slug>`) is photographed on this machine, signed in with a
-   short-lived capture token (`server/capture-tokens.ts`); the app itself is never a post's picture. Refused, and the
-   next step tried: an address that is not http(s), or private, loopback, link-local or local by name, or that
-   resolves to one (every request of the capture browser, redirects included, goes through a proxy that checks the
-   host and connects to the very address it checked: `server/cover-address.mjs`, `guardProxy`); a page that fails,
-   asks to sign in, is nearly blank, is not made for a phone, or whose first screen is a wall of text
-   (`WALL_OF_TEXT`); a page that is already another post's picture (a job that links the same report run after run).
-3. Otherwise **one model call** (`smart()`, a JSON schema: Sonnet on Claude, the person's Codex otherwise; never a
-   Haiku-class model) reads the post (project, kind, title, text, the first lines of its report) and answers:
-   - a **scene** from the catalogue with its parameters and an `alt` sentence in the post's language, always;
+1. **Instant cover**, at once, with no model: a scene drawn from the post alone (`fallbackSpec`). What the item is
+   chooses first: it asks → a question at a door; its session was cut → a pause sign; it is a mail → an envelope; it
+   is one of weevils' own warnings → what the warning is about (a level for a quota or a disk, a machine, a failure),
+   never paused work. Otherwise the subject its own first line names first (checks, a link, a file, a screen, a
+   machine…), in English or in French, drawn *plain*: the subject only, never an outcome, unless the post states that
+   outcome in so many words (« could not finish », « nothing to do »). A word the post negates names nothing (« no
+   new messages » is no envelope), and everyday words (« app », « page ») count only when nothing more precise was
+   named. A post that just arrived is held back for the time to draw it (about a second; `HOLD_MS`, 4 s at most,
+   then it shows as before); an older one is never held, nor an alert, nor a post whose cover could not be drawn.
+   Instant covers have their own lane: one never waits behind a page being photographed or a model call.
+2. **Page**: the post links somewhere a browser can open: a phone-sized screenshot (390 × 844 @2x), shown in the
+   phone mockup, with a night twin when the page has a dark look of its own; a tap opens the page
+   (`ForYouMedia.page`). Which addresses (`addressesOf`): the post's `link`, set on purpose, then the ones written
+   in its title and text (never the sources its long report lists); **never a mail's**, and never one that looks
+   one-time (`oneTime`: a sign-in in the address, a path that verifies, confirms, unsubscribes, invites, resets or
+   pays, a piece that looks like a secret, and for an address found in words anything after a « ? » or a « # »):
+   opening such a link may spend it or act for the person. Only while the post is fresh (`PAGE_FRESH_MS`, 6 h), or
+   for one of weevils' own pages that has not changed since the post was written: a page that lives on says
+   something else a day later. One of weevils' own pages (`/p/<kind>/<slug>`) is photographed on this machine,
+   signed in with a short-lived capture token (`server/capture-tokens.ts`), only when it exists and is served as
+   files: the app itself is never a post's picture (a proposal, a page that is gone, any address of weevils that is
+   not that page or its files is refused, in the pipeline and again in the browser). Refused, and the next step
+   tried: an address that is not http(s), or private, loopback, link-local, local by name, **an address of this
+   machine itself**, or that resolves to one (every request of the capture browser, redirects included, goes
+   through a proxy that checks the host and connects to the very address it checked: `server/cover-address.mjs`,
+   `guardProxy`; weevils' own origin is let out only for the job that photographs one of its pages; WebRTC, which
+   would go around the proxy, is closed); a page that fails, asks to sign in, is nearly blank (also around its one
+   picture), is not made for a phone, or whose first screen is words alone: more than `WALL_OF_TEXT` characters, or
+   more than `TEXT_ALONE` with less than a fifth of the screen under pictures and blocks of colour (`firstScreen`);
+   a page that is already another post's picture. At most `PAGE_HOURLY` pages an hour, and a content's pages are
+   looked at once, a restart included.
+3. Otherwise **one model call** (`smart()`, a JSON schema every engine accepts: each object lists all its
+   properties as required and what the model leaves out is null; Sonnet on Claude, the person's Codex otherwise;
+   never a Haiku-class model) reads the post (project, kind, title, text, the first lines of its report; a mail's
+   summary only) and answers:
+   - a **scene** from the catalogue with its parameters, always;
    - a **diagram** too, only for the rare post that is backend work and itself reads as a flow (three named parts at
      least and what goes from one to another): a small mermaid flowchart in the subset `server/diagram.mjs` draws,
-     3 to 8 parts with their kinds, what changed marked `:::new`.
-   The diagram is drawn when it parses and draws; else the scene; else (an answer that does not validate, a model
-   that did not answer) the instant cover simply stays. The content is never asked about twice.
+     3 to 8 parts with their kinds, what changed marked `:::new`. Never for a mail.
+   The diagram is drawn when it parses, is held to the post's words (`diagramHolds`) and draws; else the scene; else
+   (an answer that does not validate) the instant cover simply stays. A content the model answered about is never
+   asked about twice. A model that does **not** answer (a usage limit, no network, no engine free) leaves the post
+   untried and costs nothing of the hour: nothing is asked for a while (`MODEL_BACKOFF_MS`, doubling up to an hour),
+   then again.
 
-**Bounded.** Instant covers cost no model and are drawn for the newest posts of the stream (`COVER_REACH`), many in
-one browser. The better picture is made one post at a time, newest first, only while someone looks at For you
-(`wanted()`), only for posts the app's stream really shows (`streamOf`: routine runs, duplicates and folded jobs get
-no model call), and under a ceiling of model calls an hour.
+**Words settle first.** A session's result has its line rewritten seconds after it arrives, a mail its summary
+written: the better picture is made once a content is `SETTLE_MS` (45 s) old, so one model call is spent, on the
+final words. When the words of a post that already had a better picture change, that picture stands in until the
+new better one is made (`BRIDGE_MS` at most): never a step back to an instant cover in between.
+
+**Bounded.** Instant covers cost no model and are drawn for the newest posts of the stream (`COVER_REACH`) and for
+what never sinks in it (an alert, a live item, choices still to make), many in one browser. The better picture is
+made one post at a time, newest first, only while someone looks at For you (`wanted()`), only for posts the app's
+stream really shows (the feed's own order, then `streamOf`: routine runs, duplicates and folded jobs get no model
+call), and under a ceiling of model calls an hour.
 
 **The scenes** (`server/cover-scenes.mjs`): one vocabulary of objects in the weevils line (a 24-grid stroke, square
-ends, flat fills; no gradient, no shadow, no glow, no emoji), composed into 28 generic scenes, each
-parameterised and never bespoke to one post: `screen-detail` (a row, a button, a text fixed), `checks` (N passed of
-M), `mail-in`, `inbox-empty`, `question-door`, `files-in`, `link-jump`, `rename` (the one scene with words),
-`build-once`, `machine` (waiting, costing, busy, asleep, ready), `playing`, `light-dark`, `idea`, `audit`, `route`,
-`lock`, `clock`, `bars`, `document`, `magnifier`, `merge`, `parcel`, `speech`, `pause`, `sync`, `data-stack`,
-`two-into-one`, and `subject` (one plain object) when nothing fits. Every scene has a second composition, taken
-when the same scene sits right above or below in the stream; the accent sits a step aside from the hue from post to
-post, so the posts of one project are a family, not one card ten times. A cover is 1200 × 900, in the hue the app
-paints the post's band with (the project's colour slot, `shared/color-slots.ts`; weevboss's violet, the amber of a
-question): on paper where the band has that hue, on the hue's own tint where the band is near white. Every cover has
-a **night twin** (`ForYouMedia.dark`), shown when the theme worn is dark (its `color-scheme`, not the device's);
-`light-dark` holds both halves itself. To add a scene: one entry of `SCENES` (`about` and `params` are what the
-model reads, `clean` clamps, `draw(p, v)` draws both compositions and the plain form, `keys` names it for the
-fallback, `counts` / `verbatim` / `needs` hold it to the post).
+ends, flat fills; no gradient, no shadow, no glow, no emoji), composed into 35 generic scenes, each
+parameterised and never bespoke to one post: `screen-detail` (a row, a button, a text), `checks` (N passed of M),
+`mail-in`, `inbox-empty` (mail only), `question-door`, `files-in`, `link-jump`, `rename` (the one scene with words,
+sized to fit its tag from its measured width, on two lines when long), `build-once`, `machine` (alone, waiting,
+costing, busy, asleep, ready), `playing`, `light-dark`, `idea`, `audit`, `route`, `lock`, `clock`, `bars`,
+`document`, `magnifier`, `merge`, `parcel`, `speech`, `pause`, `sync`, `data-stack`, `two-into-one`, `blocked`
+(something failed), `online` (a site put online), `cleanup` (something removed), `money`, `research` (a
+comparison), `level` (a quota, a disk), `all-clear` (checked, nothing to do), and `subject` (one plain object) when
+nothing fits. Every scene has a second composition, taken when the same scene sits right above or below in the
+stream; the accent and the planes lean a step aside from the hue from post to post (the ground keeps it), so the
+posts of one project are a family, not one card ten times. A cover is 1200 × 900, in the hue the app paints the
+post's band with (the project's colour slot, `shared/color-slots.ts`; weevboss's violet, the amber of a question):
+on paper where the band has that hue, on the hue's own tint where the band is near white. Every cover has a **night
+twin** (`ForYouMedia.dark`), shown when the theme worn is dark (its `color-scheme`, not the device's); `light-dark`
+holds both halves itself. To add a scene: one entry of `SCENES` (`about` and `params` are what the model reads,
+`clean` clamps, `draw(p, v)` draws both compositions and the plain form, `keys` / `loose` / `lead` name it for the
+fallback, `counts` / `stated` / `verbatim` / `needs` / `says` / `claims` hold it to the post), and its sentence in
+`server/i18n/covers.ts`.
 
 **Honesty** is held in code, never left to the model (`cleanSpec`, `groundSpec`): every parameter is clamped to what
-its scene can draw; a count is drawn only when the post states that number (in digits or in words), otherwise the
-scene draws itself without it (a total without « how many passed » ticks nothing); words are drawn only when the
-post holds them letter for letter, three at most; a scene left without what it needs (`bars` without the post's
-figures, `rename` without its words) is refused; when a count was dropped the picture is named by the post's own
-line instead of the model's sentence. The fallback never shows an outcome.
+its scene can draw; a count is drawn only when the post states that number (in digits or in words; an hour as an
+hour, a percentage with its sign), otherwise the scene draws itself without it (a total without « how many passed »
+ticks nothing); words are drawn only when the post holds them letter for letter, three at most; a scene that
+asserts an outcome (`says`: paused, failed, online, nothing to do, an empty mailbox…) and a state that does
+(`claims`: a machine ready, a cause found, a run that passed) are kept only when the words the post shows say so;
+a scene left without what it needs (`bars` without the post's figures, `rename` without its words) is refused. No
+default reads as a fact: no finding framed on a review that counts none, no hands on a clock without an hour (a
+calendar instead), no pile of older letters under a new one, one pile of coins for a cost. A check that did not
+pass is marked in ink, never in the accent (which may be green). The fallback never shows an outcome the post does
+not state.
+
+**The picture's sentence** (`ForYouMedia.alt`) is written in code, never by the model: for a drawn cover, from its
+scene, its parameters and its composition (`coverAlt`, `server/i18n/covers.ts`), so it says what is in the picture
+and nothing else; for a page or a diagram, the post's own line. It is written when the feed is read, in the
+language of the reader. What is drawn *into* a picture once (a diagram's legend, one of weevils' pages) is in the
+language the person read For you in when it was made.
 
 **Kept** per post and content (`contentKey`: kind, tone, title, text, the first lines of the report, the link): a
-session's report that changes gets a new picture, the old one shown for the seconds the new instant cover takes.
-Only the post's own words count: the words weevils writes around some posts in the reader's language (why a
-session was cut, an alert's sentence, the heading of a list of choices) are left out, so the same post read in
-French and in English is one picture and one model call.
-Each picture is a real entry of the media shelf (`ForYouMedia.made: 'page' | 'diagram' | 'cover'`, with `alt`), so
-both apps show it and it opens like any picture; made entries never take the room of what agents published (the
-shelf's cap counts those only). Files live in `<data>/foryou-covers/` with their index (`covers.json`), and leave
-with their post (two days after it left the stream). A restart draws nothing again and spends no second model call
-for the same content; the posts already in the feed get theirs at the first read (newest first).
+session's report that changes gets a new picture. Only the post's own words count: the words weevils writes around
+some posts in the reader's language (why a session was cut, an alert's sentence, the heading of a list of choices)
+are left out, so the same post read in French and in English is one picture and one model call.
+Each picture is a real entry of the media shelf (`ForYouMedia.made: 'page' | 'diagram' | 'cover'`), so both apps
+show it and it opens like any picture; made entries never take the room of what agents published (the shelf's cap
+counts those only). Files live in `<data>/foryou-covers/` with their index (`covers.json`), and leave with their
+post (two days after the app last showed it). The folder holds only what the index names: at start and once a day,
+anything else is swept (the jobs file of a draw that was stopped, half a picture, pictures the index never learned
+of, and their shelf entries). A restart draws nothing again and spends no second model call for the same content;
+the posts already in the feed get theirs at the first read (newest first).
 
 **In the app**: a cover is shown as what it is, a flat print of the post (the `cover` mockup: no device, no tilt, no
 edge, no shadow, square corners, 4:3, as wide as the post's words); a page sits in the phone, a diagram on its
-board. The made picture goes right under the post's words, above what it asks (choices, answers), with no caption
-and no save button (a long press still saves it); the better picture takes the instant cover's place in a short
-cross-fade, opacity only (`src/ui/foryou-made.tsx`).
+board. The made picture goes right under the post's words and their links (its link field, and the pages its words
+name), above what it asks (its answers), with no caption and no save button (a long press still saves it); a post
+made of its choices keeps them right under the heading that announces them, the picture after the list. The better
+picture takes the instant cover's place in a short cross-fade, opacity only (`src/ui/foryou-made.tsx`).
 
 **Settings.** `WEEVILS_COVER_HOURLY` (default 40): model calls an hour for these pictures; `0` turns the model part
 off and keeps the instant covers (a linked page is still photographed). `WEEVILS_SMART_MODEL` chooses the model, as
 for every `smart()` call.
 
-**Without a renderer** (no playwright-core or no Chromium on this machine: `weevils capture` installs both the first
-time it runs): nothing is held, nothing is asked of a model, posts show as before, and one line in the server log
-says why, once (asked again once an hour). weevilsd never loads a browser itself: drawing runs in a child process
-(`node server/cover.mjs --batch`), one at a time, niced, with a timeout, killed when weevilsd exits.
+**When a picture cannot be made.** No renderer (no playwright-core or no Chromium on this machine: `weevils
+capture` installs both the first time it runs): nothing is held, nothing is asked of a model, posts show as before,
+and one line in the server log says why, once (asked again once an hour). A draw that fails: the post shows as
+before, the log says why once per cause, and the cover is drawn again after `RETRY_MS`, `DRAW_TRIES` times in all;
+when a whole batch fails the renderer is asked about again. weevilsd never loads a browser itself: drawing runs in
+a child process (`node server/cover.mjs --batch`), niced, with a timeout, killed when weevilsd exits; at most two
+at a time (an instant batch, and the better picture in hand).
 
 ### 3.4 weevboss (`server/weevils-cli`, `server/orchestrator.{fr,en}.md`)
 

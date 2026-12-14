@@ -105,9 +105,20 @@ while the team writes, and the `outcome` once settled. `GET /api/talks/<id>` ans
   (`server/boss-door.ts speaksForUser`). Seeing a card, the caret in its field, asking for a telling, the mental age
   and setting a talk aside say nothing in their name: any signed-in device.
 
-A talk nobody wrote in yet leads the stream for twelve hours (`LEAD_MS`, server/foryou.ts `arrange`), then takes its
-place in time; once the person wrote in it (`opened`) it waits on nobody and sits at its time like any post, so For
-you always opens on the newest results. An open choice (« 3 decisions for you ») follows the same rule.
+A talk the person has not seen yet leads the stream, for twelve hours at most (`LEAD_MS`, server/foryou.ts
+`arrange`). Seen (`seenAt`: their own browser kept the card in view, never an agent's capture of the app), it keeps
+its place for half an hour, and again for half an hour after each line (`TALK_HOLD_MS`): a card never slides away
+under the eyes or in the middle of an answer. Then it sits at its time like any post: a talk read and left never
+holds the top, and For you opens on the newest results. An open choice (« 3 decisions for you ») leads the same
+twelve hours.
+
+In the app (src/ui/talk-card.tsx, talk-store.ts, talk-age.tsx): the card draws from its item alone, on the page's
+own ground, the role's colour as one accent. The thread is the living conversation layer (src/ui/convo/,
+docs/conversation-life.md): your line leaves the field and lands as your own bubble, the answer's words come in as
+they are written, then the line takes their place from the same word. The field is the shared box to write in,
+dressed quiet, never focused by itself on a phone. A talk that ends under the eyes (wrapped up, a yes that sent an
+action: the card then says what it started, in the request's own words) stays for the visit. A long talk found again
+shows its last four lines, the earlier ones behind one quiet link.
 
 Tapping an option of a fork, an agreement, an idea, a pattern or a worth check settles the talk at once with that
 choice. An option of a pushback, a « we need to talk », a next step, a briefing or a milestone (`ACTION_KINDS`) is an
@@ -242,8 +253,9 @@ says a word about the level.
   the current age as soon as it is kept, and shows its plain headline and dek until then.
 - It is written from the talk's facts, its headline and dek, its kind, what the team would say first, its options and
   the live digest; from age 10, also from closer material when it is at hand (`server/talk-material.ts`: the commit a
-  fact names, its message and the files it touched, and the own words of the requests it is about). Never a
-  transcript.
+  fact names, its message and the files it touched, and the own words of the requests it is about); at 13 and 14 the
+  change itself is read too, the start of that commit's patch (`PATCH_MAX`, no lock files), so the mechanism told is
+  the real one. Never a transcript.
 - Every level says what happened and whether anything is wanted from the person; when the talk asks them something,
   the telling ends on that question. A pushback says at every level that the team does not agree and asks to talk it
   over; a « we need to talk » says the team wants to decide it with them; a next step an agent brings (`--kind next`)

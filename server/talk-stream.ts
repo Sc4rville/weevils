@@ -6,8 +6,9 @@
 //
 // The tail is a few tags between double brackets: [[action: …]] (the one concrete action it proposes, as the person
 // would ask it), [[go]] (the person just agreed to the action on the table), [[session: <id>]] (a session already on
-// it: the talk goes on there), [[boss]] (weevboss should take it). The words end where the first « [[ » begins, so
-// cutting them from a stream is one indexOf, and a half-written tag never leaves.
+// it: the talk goes on there), [[boss]] (weevboss should take it). Only the run of whole tags that ends the answer is
+// its tail: a tag the model merely quotes in a sentence says nothing (it is not shown either), and other brackets
+// (« if [[ -f x ]] », « array[0] ») are plain words. A tag still being written never leaves.
 //
 // Every guard here is a pure function of the text so far, and what it shows only ever grows: what was shown stays as
 // it was (the app's reply carries on from its draft word for word), the end alone may still be cut.
@@ -17,7 +18,15 @@ export interface Tail { action: string; go: boolean; exit: 'none' | 'session' | 
 /** An answer as the talk keeps it: the line the person reads, and the tail. */
 export interface Reply extends Tail { line: string }
 
-const TAIL = '[['
+/** The tags a tail may hold. */
+const TAGS = ['action', 'go', 'session', 'boss', 'exit']
+const TAG = `\\[\\[\\s*(?:${TAGS.join('|')})\\b[^\\[\\]\\n]*\\]\\]`
+/** One whole tag, wherever it is. */
+const ONE_TAG = new RegExp(TAG, 'gi')
+/** The tail: the run of whole tags that ends the answer, nothing but space between them and after them. */
+const TAIL_RUN = new RegExp(`(?:\\s*${TAG})+\\s*$`, 'i')
+/** A tag that may still be being written, at the end of the text so far: « [ », « [[ », « [[ac », « [[action: Run the ». */
+const HALF_TAG = new RegExp(`\\[(?:\\[\\s*(?:${TAGS.flatMap((t) => Array.from(t, (_c, k) => t.slice(0, k + 1))).join('|')}|(?:${TAGS.join('|')})\\b[^\\[\\]\\n]*\\]?)?)?$`, 'i')
 /** Emoji never belong in a talk: dropped as they come (text symbols like → or © stay). */
 const EMOJI = /[\p{Emoji_Presentation}\u{FE0F}\u{200D}]/gu
 const GREETS = ['hey', 'hi', 'hello', 'hiya', 'yo', 'salut', 'coucou', 'bonjour', 'bonsoir'] // i18n-ignore: detection vocabulary
@@ -26,23 +35,49 @@ const GREET_WORD = new RegExp(`^(?:${GREETS.join('|')})(?!\\p{L})`, 'iu')
 const GREETING = new RegExp(`^(?:${GREETS.join('|')})(?!\\p{L})[^,.!?:;—–\\-\\n]{0,24}[,.!?:;—–-]+\\s*`, 'iu')
 const GREET_STOP = /[,.!?:;—–\-\n]/
 
-/** The words of an answer, without its tail: up to the first « [[ »; a lone « [ » at the end may be half of one. */
-export function wordsOf(raw: string): string {
-  const text = String(raw ?? '')
-  const i = text.indexOf(TAIL)
-  const w = i >= 0 ? text.slice(0, i) : text
-  return i < 0 && w.endsWith('[') ? w.slice(0, -1) : w
+/** The words of an answer, without its tags. final false: the answer is still being written, a tag that may be
+ *  half-written at its end is held back. */
+export function wordsOf(raw: string, final = true): string {
+  const w = String(raw ?? '').replace(ONE_TAG, '')
+  return final ? w : w.replace(HALF_TAG, '')
+}
+
+/** A markdown link, or a picture. */
+const LINK = /!?\[([^\]\n]*)\]\([^)\n]*\)/g
+/** A link that may still be being written, at the end of the text so far: « [Sign in », « [Sign in] », « [Sign in](https://… ». */
+const HALF_LINK = /!?\[[^\]\n]{0,80}(?:\](?:\([^)\n]{0,400})?)?$/
+/** A bare address, without the punctuation that ends its sentence. */
+const ADDRESS = /<?(?:https?:\/\/|www\.)[^\s<>]*[^\s<>.,;:!?)\]"'»”*_]>?/gi
+/** What may open a word before an address (« (https://… », « **https://… »): it stays, the address after it goes. */
+const OPENERS = /^[("'«“*_]*/
+
+/**
+ * No link in a talk: the team's words are read, never tapped (the card draws them through the app's prose, where a
+ * link is something to tap, and a fact or a mail's subject may carry an address nobody on the team wrote). A markdown
+ * link keeps its label only, a bare address is dropped. final false: a link or an address that may still be being
+ * written at the end is held back, so what is shown only ever grows.
+ */
+export function unlinked(text: string, final = true): string {
+  let w = text.replace(LINK, '$1')
+  if (!final) {
+    w = w.replace(HALF_LINK, '')
+    // The word being written: held while it is, or may become, an address.
+    const held = (/\S+$/.exec(w)?.[0] ?? '').replace(OPENERS, '')
+    const word = held.replace(/^</, '').toLowerCase()
+    if (held && (/^(?:https?:\/\/|www\.)/.test(word) || ['https://', 'http://', 'www.'].some((a) => a.startsWith(word)))) w = w.slice(0, w.length - held.length)
+  }
+  return w.replace(ADDRESS, '')
 }
 
 const plain = (s: string) => s.replace(/[*_`#>]+/g, '').replace(/\s+/g, ' ').trim()
 
-/** The tail's tags, read strictly: an unknown tag, an unclosed one or a second action is ignored. */
+/** The tail's tags, read strictly: only the run of whole tags that ends the answer; an unknown tag, an unclosed one
+ *  or a second action is ignored, and a tag followed by more words is no tag at all. */
 export function parseTail(raw: string): Tail {
-  const text = String(raw ?? '')
-  const i = text.indexOf(TAIL)
   const out: Tail = { action: '', go: false, exit: 'none', session: '' }
-  if (i < 0) return out
-  for (const m of text.slice(i).matchAll(/\[\[\s*([a-z]+)\s*(?::\s*([^[\]\n]*))?\]\]/gi)) {
+  const run = TAIL_RUN.exec(String(raw ?? ''))?.[0]
+  if (!run) return out
+  for (const m of run.matchAll(/\[\[\s*([a-z]+)\s*(?::\s*([^[\]\n]*))?\]\]/gi)) {
     const key = m[1].toLowerCase()
     const value = (m[2] ?? '').trim()
     const no = /^(?:no|none|false|0)$/i.test(value)
@@ -105,7 +140,7 @@ export function sentences(w: string, final: boolean): { done: string[]; open: st
 const asks = (sentence: string) => /\?[.!?…"”»)\]*_]*\s*$/.test(sentence)
 
 /**
- * The line of an answer as it may be shown now, from all the model wrote so far: its tail cut, no emoji, no greeting
+ * The line of an answer as it may be shown now, from all the model wrote so far: its tags cut, no emoji, no link, no greeting
  * and no name opening it, `max` sentences at most, one question at most (a second one is left out, what follows it
  * stays), `limit` characters at most. final: the answer is whole. While it is being written, a sentence shows word by
  * word until the first question was asked; after it, each sentence waits until it is whole (it may be a second
@@ -114,7 +149,7 @@ const asks = (sentence: string) => /\?[.!?…"”»)\]*_]*\s*$/.test(sentence)
 export function spokenLine(raw: string, o: { max?: number; limit?: number; final?: boolean } = {}): string {
   const final = o.final !== false
   const max = o.max ?? 5
-  let w = wordsOf(raw).replace(EMOJI, '').replace(/\r/g, '').replace(/```[\s\S]*?(?:```|$)/g, ' ').replace(/^\s+/, '')
+  let w = unlinked(wordsOf(raw, final).replace(EMOJI, '').replace(/\r/g, '').replace(/```[\s\S]*?(?:```|$)/g, ' '), final).replace(/^\s+/, '')
   // Quotes around the whole line are not part of it.
   const quoted = /^["“«]/.test(w)
   if (quoted) w = w.replace(/^["“«]\s*/, '')
@@ -163,12 +198,12 @@ export function parseReply(raw: string, o: { max?: number; limit?: number } = {}
 
 /**
  * A telling as it may be shown while it is written: the headline on the first line, a blank line, then the text. No
- * emoji, no heading marks or bold around the headline (the card sets it bold itself), one blank line between the two,
+ * emoji, no link, no heading marks or bold around the headline (the card sets it bold itself), one blank line between the two,
  * `limit` characters at most.
  */
 export function tellingDraft(raw: string, o: { limit?: number; final?: boolean } = {}): string {
   const final = o.final !== false
-  let w = String(raw ?? '').replace(EMOJI, '').replace(/\r/g, '').replace(/^[\s#>]+/, '')
+  const w = unlinked(String(raw ?? '').replace(EMOJI, '').replace(/\r/g, ''), final).replace(/^[\s#>]+/, '')
   const nl = w.indexOf('\n')
   let head = nl < 0 ? w : w.slice(0, nl)
   // A lone « * » at the end of the headline being written may be half of « ** ».

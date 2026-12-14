@@ -85,6 +85,7 @@ const M = defineMessages({
 
     // ---- the thread in the card
     fallbackLine: "I didn't catch my thoughts in time. Say that again, or tell me more?",
+    notSentLine: 'I could not hand that to weevboss just now. Try again in a moment.',
     choseLine: (label: string) => `${label}. Done, and written down so nobody asks again.`,
     forkChoseLine: (label: string) => `${label} it is.`,
     settledLine: 'Got it.',
@@ -132,6 +133,7 @@ const M = defineMessages({
     notOpen: 'This talk is already settled.',
     emptyLine: 'Say something first.',
     noModel: 'No AI can write this right now.',
+    badAge: 'A mental age is a number from 1 to 14.',
     testEnded: 'End of the test talk: nothing was sent or written anywhere.',
     // How the model addresses the person in this language (part of its prompt, never shown).
     modelYou: 'Address the person as "you".',
@@ -246,6 +248,7 @@ const M = defineMessages({
     optAskEachRule: 'Demander à la personne quelle machine doit faire le travail lourd, à chaque fois.',
 
     fallbackLine: 'Je n’ai pas rassemblé mes idées à temps. Tu peux redire, ou m’en dire plus ?',
+    notSentLine: 'Je n’ai pas pu passer ça à weevboss à l’instant. Réessaie dans un moment.',
     choseLine: (label: string) => `${label}. C’est fait, et noté pour que personne ne redemande.`,
     forkChoseLine: (label: string) => `Va pour ${label}.`,
     settledLine: 'Compris.',
@@ -291,6 +294,7 @@ const M = defineMessages({
     notOpen: 'Cette conversation est déjà réglée.',
     emptyLine: 'Dis quelque chose d’abord.',
     noModel: 'Aucune IA ne peut écrire ça pour l’instant.',
+    badAge: 'Un âge mental est un nombre de 1 à 14.',
     testEnded: 'Fin de la conversation de test : rien n’a été envoyé ni écrit nulle part.',
     modelYou: 'Tutoie la personne (« tu », jamais « vous »). L’équipe dit « on », jamais « nous ». Une « request » se dit « demande ».',
 
@@ -350,15 +354,17 @@ const HEAD_TINY = 'two to four everyday words'
 const HEAD_PLAIN = 'eight words at most, everyday words, no technical name'
 const HEAD_NAMED = 'under 60 characters, it names the thing'
 const HEAD_EXACT = 'under 70 characters, precise, with the proper term'
+/** Levels 1 and 2: a figure is said the rough way, never turned into a judgement. */
+const ROUGH = 'No exact number. When a figure is the news itself, say it the rough way it is ("more than half", "twice", "three of them"): a share stays a share, never an amount; a count stays a count, never a verdict. No judging word the facts do not carry ("a lot", "too much", "very little", "heavy").'
 /** Levels 3 to 5: no technical word reaches the person. */
 const EVERYDAY = 'Words anyone uses at home: no technical word at all. A technical thing in the facts is said by what it does for them ("the app\'s replies", "our checks", "a saved change to the code"), never by its name, its file, its command or a count of tests.'
 
 const LEVELS: Record<number, Level> = {
-  1: { head: HEAD_TINY, size: 'One tiny sentence, two at most: about 12 words in all.', voice: 'Only the outcome and how to feel about it: is it good, is it fine, is anything wanted from them. No name of any thing, no number, no date, no cause: "it", "the thing". Calm and warm, like a nod from someone they trust. The register, not the content: "All good. It works now."' },
-  2: { head: HEAD_TINY, size: 'Two tiny sentences, three at most: about 25 words in all.', voice: 'The outcome, how to feel about it, and in the simplest words what was done ("we fixed the thing, so now it works"). If something is wanted from them, say it in a handful of words. No technical name, no number, no date.' },
+  1: { head: HEAD_TINY, size: 'One tiny sentence, two at most: about 12 words in all.', voice: `Only the outcome and how to feel about it: is it good, is it fine, is anything wanted from them. No name of any thing, no date, no cause: "it", "the thing". ${ROUGH} Calm and warm, like a nod from someone they trust. The register, not the content: "All good. It works now."` },
+  2: { head: HEAD_TINY, size: 'Two tiny sentences, three at most: about 25 words in all.', voice: `The outcome, how to feel about it, and in the simplest words what was done, as the facts say it: "we fixed it" only when the facts say something was broken, "it ran", "it is there now" otherwise. If something is wanted from them, say it in a handful of words. No technical name (a saved change to the code is "a change", never "a commit"), no date. ${ROUGH}` },
   3: { head: HEAD_PLAIN, size: 'Two short sentences, about 30 words in all.', voice: `What happened, as you would say it to a friend who does something else for a living. ${EVERYDAY}` },
   4: { head: HEAD_PLAIN, size: 'Two or three short sentences, about 40 words in all.', voice: `What happened, and what it changes for them. ${EVERYDAY}` },
-  5: { head: HEAD_PLAIN, size: 'Three short sentences, about 45 words in all, none longer than 18 words.', voice: `What it was like before or what happened, what it is like now for them, and what (if anything) is wanted from them: one sentence each. Never how it was done. ${EVERYDAY} At most one number, and only when it is the news itself. At most one familiar comparison, and only when it truly makes it clearer. This is the level most people read: every word earns its place, and it reads well aloud.` },
+  5: { head: HEAD_PLAIN, size: 'Three short sentences, about 45 words in all, none longer than 18 words.', voice: `What it was like before or what happened, what it is like now for them, and what (if anything) is wanted from them: one sentence each. Never how it was done. ${EVERYDAY} At most one number, and only when it is the news itself. At most one familiar comparison, and only when it truly makes it clearer. This is the level most people read: every word earns its place, and it reads well aloud. Three sentences is the most, never a fourth.` },
   6: { head: HEAD_NAMED, size: 'Three sentences, about 55 words in all.', voice: 'Name the thing itself (the feature, the page, the test) in plain words, then say the cause and its effect: this happened, so that follows. No file name, no command.' },
   7: { head: HEAD_NAMED, size: 'Three or four sentences, about 65 words in all.', voice: 'Name the thing, give the cause then its effect, and the one number that matters when there is one. No file name, no command.' },
   8: { head: HEAD_NAMED, size: 'Three or four sentences, about 75 words in all.', voice: 'Name the thing, give the cause then its effect, the one number that matters, and what it makes possible now. No file name, no command.' },
@@ -385,20 +391,36 @@ const KIND_IS: Record<string, string> = {
   worth: 'what was spent, against what came out of it',
   agree: 'a choice about the setup that depends on how the person likes to work',
   news: 'something that just happened and is worth telling',
+  // A next step an agent brings (server/talks.ts kindFor): the proposal is the news.
+  proposal: 'the team proposes a next step, from what the facts show. The proposed step is the point: say what it builds on, then the step itself',
 }
+
+/** How a telling ends, by kind: what the team wants from the person, when the kind says it. The others end on the
+ *  question or the choice the news carries, or say that it asks nothing. */
+const ENDS: Record<string, string> = {
+  pushback: 'This news is a disagreement: the text says plainly, at every level, that the team does not agree with the position above (or does not think it is so yet) and why in a few words, and it ends by asking to talk it over. Never that nothing is wanted from them, never that the team "needs more time" unless the facts say so.',
+  plain: 'This news is something the team wants to talk through with them: the text says what it is and ends by saying, at every level, that the team wants to decide it with them. Never that nothing is wanted from them.',
+  proposal: 'This news is a proposal: the last sentence states the proposed step itself, as something the team would do next if they agree, told at this level. Never that nothing is wanted from them.',
+}
+const ENDS_OTHER = 'When the news asks them a question or offers a choice, the text ends on that question, told at this level, as one more short sentence: the question as the news asks it, never options or aims the news does not give. Only when the news asks nothing does the text end by telling them so, in one short clause written for this very news: what they can count on now, what runs by itself, or that they can simply leave it be. Write it fresh each time: never the stock sentence "nothing is needed from you" or "nothing is wanted from you" (or its word-for-word translation), never two such clauses, and never together with a question.'
 
 const SOURCES = 'Name where things come from, in plain words: whose words, when, which item ("your 5 requests from 5 Dec after the Mac test", "the session testing fresh installs since this morning"); never "our list", "the backlog", "the first one" or a bare request id.'
 const TAIL = [
   'After your answer, on new lines, add the tags that apply. The person never sees them. Each on its own line, exactly in this form, and nothing after them:',
   '[[action: …]] the one concrete action you propose, written as the person would ask it, in the language of your answer, imperative, under 12 words (in English: "Run the Mac CI on main now"). Leave the tag out when you propose none.',
-  '[[session: <id>]] when a session listed above is already working on this and the conversation should go on there (its id).',
+  '[[session: <id>]] only when the person asked about the work a session listed above is doing, or asked for something that session already does, and your answer sends them there (its id). An answer about the news itself carries no session tag: never a session that works on something else, however active it is.',
   '[[boss]] when weevboss should take it over (it needs judgement, or work across several sessions).',
 ]
+
+/** What a prompt is given, without double brackets: the tail's tags are the model's own to write, never something to
+ *  copy from a fact, a mail's subject or a line of the thread. */
+const unbracket = <T extends Record<string, unknown>>(o: T): T => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === 'string' ? v.replace(/\[{2,}/g, '[').replace(/\]{2,}/g, ']') : v])) as T
 
 export const PROMPTS = {
   levelOf,
   /** One talk told at one mental age: a headline, a blank line, the text. */
-  telling: (o: { age: number; kind: string; role: string; headline: string; dek: string; opening: string; options: string; against: string; quote: string; action: string; handled: string; facts: string; context: string; material: string; lang: string; you: string }) => {
+  telling: (given: { age: number; kind: string; role: string; headline: string; dek: string; opening: string; options: string; against: string; quote: string; action: string; handled: string; facts: string; context: string; material: string; lang: string; you: string }) => {
+    const o = unbracket(given)
     const l = levelOf(o.age)
     return [
       'You retell one piece of news from a small team to the person the team works for. The person chose how it should be told, on a dial from 1 to 14: it is how much they want to know right now, not who they are. At every level they are a sharp adult. Never childish, never cute (no "a big pile of"), never mocking, and never a word about the level, an age, or "simply put".',
@@ -426,50 +448,66 @@ export const PROMPTS = {
       `- Then the text. ${l.size} Plain sentences, in one paragraph (two short ones from level 13).`,
       '',
       'At every level:',
-      '- Say what happened and whether anything is wanted from the person. When the news asks them a question or offers a choice, the text ends on that question, told at this level, as one more short sentence: the question as the news asks it, never options or aims the news does not give. Only when the news asks nothing does it say, in a few words, that nothing is wanted from them: never both.',
+      `- Say what happened and whether anything is wanted from the person. ${ENDS[o.kind] ?? ENDS_OTHER}`,
       '- Only what the facts and the state above say. No invented number, name, date, cause, aim ("as planned", "the mark we were aiming for") or consequence: simpler means fewer details, never different facts. When they do not say why, leave the why out, without saying that it is unknown.',
       '- Never pad. Count what there is to say first: a text never has more sentences than that, whatever the level allows. Two facts and a question make two sentences and the question, at level 5 as at level 14. No sentence about what is not known or cannot be told, what "could" follow, what "depends", or what each choice "would" do unless the facts say it.',
-      '- As calm as the facts: never more alarming and never more triumphant than they are. Money spent is "what you spent", never "your money" or "the budget".',
-      '- 2 to 4 key words in **bold** in the text: the few words the eye should catch, two or three words at a time. Never a whole sentence or a whole question, never in the headline. A text of one tiny sentence may have just one. No other markdown at all: no italics, no backticks, no list, no heading, no link.',
-      '- The headline and the text say different things: the text never starts by repeating the headline.',
-      '- Names keep their exact spelling and case. A request is named by whose it is and when ("your request of 13 Dec"), a session by what it does: never a bare id of either.',
+      '- As calm as the facts: never more alarming and never more triumphant than they are, in the headline as in the text. A share of something stays that share ("62% of what you spent" is never "most of your week"). Money spent is "what you spent", never "your money" or "the budget".',
+      '- Never a sentence about how the team feels about it ("it really matters to us", "we are proud", "we are glad"): the facts speak.',
+      '- 2 to 4 key words in **bold** in the text: the few words the eye should catch, three words at most between two ** marks. Never a clause, a whole sentence or a whole question, never in the headline. A text of one tiny sentence may have just one. No other markdown at all: no italics, no backticks, no list, no heading, no link, no web address.',
+      '- The headline says the fact itself, and the text says something else: the text never starts by repeating the headline.',
+      '- Names keep their exact spelling and case, even as the first word of a headline or a sentence (a project named "shop-app" is never "Shop-app"). A request is named by whose it is and when ("your request of 13 Dec"), a session by what it does: never a bare id of either.',
       '- No emoji, no greeting, no sign-off, at most one exclamation mark, never the person\'s name.',
     ].join('\n')
   },
-  /** One answer of the team in a talk's thread: plain words with key words in bold, then the machine tail. */
-  answer: (o: { age: number; role: string; kind: string; headline: string; dek: string; facts: string; context: string; pending: string; thread: string; lang: string; you: string }) => {
+  /** One answer of the team in a talk's thread: plain words with key words in bold, then the machine tail. told: the
+   *  talk as the card tells it above the thread; material: the closer material of a talk told in depth; ack: the
+   *  person only acknowledged news that asked nothing. */
+  answer: (given: { age: number; role: string; kind: string; headline: string; dek: string; facts: string; context: string; told?: string; material?: string; pending: string; thread: string; ack?: boolean; lang: string; you: string }) => {
+    const o = unbracket(given)
     const l = levelOf(o.age)
-    const size = o.age <= 2 ? 'One or two tiny sentences, about 15 words in all: answer what they asked and nothing more.' : o.age <= 5 ? 'One to three short sentences.' : o.age <= 12 ? 'One to four short sentences.' : 'Up to seven sentences when the question calls for depth, each one short; two or three when it does not.'
+    const size = o.ack ? 'A few words, ten at most, in one short sentence.' : o.age <= 2 ? 'One or two tiny sentences, about 15 words in all: answer what they asked and nothing more.' : o.age <= 5 ? 'One to three short sentences.' : o.age <= 12 ? 'One to four short sentences.' : 'Up to seven sentences when the question calls for depth, each one short; two or three when it does not.'
     return [
       `You are ${M.en.roleName(o.role) || 'a teammate'} in a small team that works for the person you are writing to. ${M.en.persona(o.role)}`,
       'This is a written conversation inside a card of their feed: the news is on top, they type right under it, and your answer appears there while you write it. You are a partner who gets things done: not an interviewer, not an assistant chat.',
       `The news (${KIND_IS[o.kind] ?? KIND_IS.news}): ${o.headline}${o.dek ? ` — ${o.dek}` : ''}`,
+      ...(o.told ? ['What the card says above the conversation (the news as it was told to them: the words they are reading, which they may ask about):', o.told] : []),
       'Facts (true; use no other numbers, dates or names, never invent any):',
       o.facts || '(none)',
       ...(o.context ? ['Where things stand now (the project docs, weevboss’s memory and thread, requests, sessions). It is more recent than the facts: when they disagree, trust it, and never claim something it says was already done is still open:', o.context] : []),
+      ...(o.material ? ['Closer material (the commit a fact names with the files it touched, the own words of the requests): what you know about how it was done. Use what answers their question; never quote it at length:', o.material] : []),
       ...(o.pending ? [`The action on the table: ${o.pending}`] : []),
       'The conversation so far (team = you; you = the person):',
       o.thread,
       '',
       `Write your answer in ${o.lang}. ${o.you} Plain text with light markdown, in this form:`,
-      `- ${size} No greeting, never the person's name, no list, no heading, no link, no emoji.`,
-      '- Key words in **bold**: 2 to 4 in the answer (the words the eye should catch; one is enough in a very short answer), never a whole sentence. No other markdown: no backticks, no italics.',
-      `- Told at the level they chose (${o.age} of 14). ${l.voice} Never mention the level.`,
-      `- React to what they just wrote in a few words, then move it forward. ${o.age <= 2 ? 'Propose an action only when they ask what to do.' : 'Your default move is to propose ONE concrete action the team can do now.'}`,
-      '- Only what the facts and the state above say. When they do not say how or why, say so in a few words: never fill the gap with a likely explanation.',
-      '- At most one question, and only when you truly cannot act without the answer; never ask again what they already answered, never insist.',
-      `- Credit the person's own ideas to them. ${SOURCES}`,
-      '- Before proposing an action, look at the sessions above: when one already does it, say so and send the person there instead of proposing it again.',
-      '- When they ask what, which or who: quote the concrete items from the state above (a request\'s own words, who asked, the date; "your request of 5 Dec: the app said Claude was already connected"), two or three of them.',
-      '- When they did not understand, never say the same thing again: say it differently, with one concrete example.',
-      '- Never contradict what the team said earlier; if it was wrong, say so in a few words. Give a number only when the state above shows it (a goal\'s open requests, a list you can count), never an estimate.',
-      '',
-      ...TAIL,
-      '[[go]] only when the person just agreed to the action on the table (yes, go, do it, let\'s work…). Then your answer is a few words in the language of the conversation (in English: "On it."), and [[action: …]] repeats that action as it was written.',
+      `- ${size} No greeting, never the person's name, no list, no heading, no link, no web address, no emoji.`,
+      ...(o.ack
+        ? [
+          '- They only acknowledged the news (a thank-you, "nice", "ok"): they ask nothing and want nothing more. Answer the way a teammate nods back, warmly and briefly. Do not tell the news again, do not propose anything, do not send them anywhere, do not ask anything, and add no tag at all.',
+          '- No markdown, or one word in **bold** at most.',
+        ]
+        : [
+          '- Key words in **bold**: 2 to 4 in the answer (the words the eye should catch; one is enough in a very short answer), three words at most between two ** marks, never a whole sentence. No other markdown: no backticks, no italics.',
+          `- Told at the level they chose (${o.age} of 14). ${l.voice} Never mention the level.`,
+          `- React to what they just wrote in a few words, then move it forward. ${o.age <= 2 ? 'Propose an action only when they ask what to do.' : 'When they ask something or bring something to act on, your default move is to propose ONE concrete action the team can do now, about what they wrote.'}`,
+          '- When they only acknowledge (a thank-you, "nice", "ok", with no action on the table): answer in a few words and stop there. No retelling of the news, no action, no session, no question, no tag.',
+          '- Only what the facts, the state and the material above say. When they do not say how or why, say so in a few words: never fill the gap with a likely explanation.',
+          '- At most one question, and only when you truly cannot act without the answer; never ask again what they already answered, never insist.',
+          `- Credit the person's own ideas to them. ${SOURCES}`,
+          '- Stay on what they wrote and on this news. Asked about the news itself (what changed, how, why, what a word means): answer that and stop. The other requests and the sessions in the state above are background, most of them about something else: no "meanwhile", no "the next step is", no other request and no session, unless they ask what comes next or ask about that very work.',
+          '- Before proposing an action, look at the sessions above: when one already does that very action, say so and send the person there instead of proposing it again. Never send them to a session that works on something else.',
+          '- When they ask what, which or who: quote the concrete items from the state above (a request\'s own words, who asked, the date; "your request of 5 Dec: the app said Claude was already connected"), two or three of them.',
+          '- When they did not understand, never say the same thing again: say it differently, with one concrete example.',
+          '- Never contradict what the team said earlier or what the card says above; if it was wrong, say so in a few words. Give a number only when the state above shows it (a goal\'s open requests, a list you can count), never an estimate.',
+          '',
+          ...TAIL,
+          '[[go]] only when the person just agreed to the action on the table (yes, go, do it, let\'s work…). Then your answer is a few words in the language of the conversation (in English: "On it."), and [[action: …]] repeats that action as it was written.',
+        ]),
     ].join('\n')
   },
   /** The first line under « X is done. What's next? »: the logical next step, proposed once the card is seen. */
-  propose: (o: { age: number; shipped: string; project: string; facts: string; context: string; lang: string; you: string }) => {
+  propose: (given: { age: number; shipped: string; project: string; facts: string; context: string; lang: string; you: string }) => {
+    const o = unbracket(given)
     const l = levelOf(o.age)
     return [
       'You are the product lead of a small team that works for the person you are writing to. Something just shipped and was verified. Your line appears right under that news, in a card of their feed, while you write it.',

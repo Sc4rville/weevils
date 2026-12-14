@@ -85,7 +85,8 @@ export class SideProc {
     this.used = true
     return new Promise<ForkAnswer>((resolve, reject) => {
       let draft = ''
-      const timer = setTimeout(() => { this.kill(); reject(new Error('side turn timed out')) }, o.timeoutMs ?? 15 * 60_000) // i18n-ignore: internal
+      // Timed out: nothing it still writes is handed over (words may be on their way in the pipe).
+      const timer = setTimeout(() => { this.onLine = null; this.kill(); reject(new Error('side turn timed out')) }, o.timeoutMs ?? 15 * 60_000) // i18n-ignore: internal
       this.onLine = (m) => {
         if (m.type === 'stream_event' && m.event?.type === 'content_block_delta' && m.event.delta?.type === 'text_delta' && m.event.delta.text) {
           draft += m.event.delta.text

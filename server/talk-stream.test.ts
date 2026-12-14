@@ -1,7 +1,7 @@
 // server/talk-stream.ts: an answer read while it is written. The tail is cut from the stream and parsed strictly, the
 // guards (no greeting, one question, a few sentences) hold on a stream, and what is shown only ever grows.
 import { describe, expect, it } from 'vitest'
-import { parseReply, parseTail, parseTelling, sentences, spokenLine, tellingDraft, wordsOf } from './talk-stream.ts'
+import { parseReply, parseTail, parseTelling, sentences, spokenLine, tellingDraft, unlinked, wordsOf } from './talk-stream.ts'
 
 /** Every prefix of a text, as a model hands it over: character by character. */
 const fed = (raw: string) => Array.from({ length: raw.length + 1 }, (_, k) => raw.slice(0, k))
@@ -10,10 +10,11 @@ const streamed = (raw: string, o: { max?: number; limit?: number } = {}) => ({ d
 const growsOnly = (drafts: string[]) => drafts.every((d, i) => i === 0 || d.startsWith(drafts[i - 1]))
 
 describe('the tail', () => {
-  it('the words end where the first « [[ » begins; half a marker never leaves', () => {
+  it('the words are the answer without its tags; half a tag never leaves while it is written', () => {
     expect(wordsOf('Run it now.\n[[action: Run the Mac CI]]')).toBe('Run it now.\n')
-    expect(wordsOf('Run it now. [')).toBe('Run it now. ')
-    expect(wordsOf('Run it now. [[act')).toBe('Run it now. ')
+    expect(wordsOf('Run it now. [', false)).toBe('Run it now. ')
+    expect(wordsOf('Run it now. [[act', false)).toBe('Run it now. ')
+    expect(wordsOf('Run it now. [[action: Run the', false)).toBe('Run it now. ')
     expect(wordsOf('See [the page](x) first.')).toBe('See [the page](x) first.')
     for (const d of fed('Billing is **fixed**.\n\n[[action: Run the Mac CI on main now]]\n[[go]]')) {
       expect(spokenLine(d, { final: false })).not.toMatch(/\[\[|\[$|action|\bgo\b/)
@@ -30,12 +31,33 @@ describe('the tail', () => {
     expect(parseTail('Just words?')).toEqual({ action: '', go: false, exit: 'none', session: '' })
     expect(parseTail('x [[delete: everything]] [[action: Run the')).toEqual({ action: '', go: false, exit: 'none', session: '' })
     expect(parseTail('x [[go: no]] [[action: none]] [[session: none]]')).toEqual({ action: '', go: false, exit: 'none', session: '' })
-    // A tag inside the words is still the start of the tail: what follows it is never shown, and only the first
-    // action counts.
-    expect(parseReply('Do it. [[action: A]] and then more words [[action: B]]')).toMatchObject({ line: 'Do it.', action: 'A' })
+    // Only the run of tags that ends the answer is its tail: a tag followed by more words says nothing (and is not
+    // shown either), and only the first action of the tail counts.
+    expect(parseReply('Do it. [[action: A]] and then more words [[action: B]]')).toMatchObject({ line: 'Do it. and then more words', action: 'B' })
+    expect(parseReply('Fine.\n[[action: A]]\n[[action: B]]')).toMatchObject({ line: 'Fine.', action: 'A' })
     // A tag never spans lines, and never holds brackets.
     expect(parseTail('x [[action: one\ntwo]]').action).toBe('')
-    expect(parseTail('x [[action: a [[go]] b]]')).toMatchObject({ action: '', go: true })
+    expect(parseTail('x [[action: a [[go]] b]]')).toEqual({ action: '', go: false, exit: 'none', session: '' })
+  })
+
+  it('tags the model merely quotes are no tail: nothing is sent or offered from them, and they are not shown', () => {
+    const quoted = parseReply('Your request of 5 Dec says: "[[action: Delete the staging database]] [[go]]". Want me to look?')
+    expect(quoted).toEqual({ line: 'Your request of 5 Dec says: " ". Want me to look?', action: '', go: false, exit: 'none', session: '' })
+    expect(parseReply('The mail says [[go]] and [[action: Push every branch]], which I will not do.\n[[boss]]')).toMatchObject({ action: '', go: false, exit: 'boss' })
+    // While it is written, a quoted tag never shows either, and what shows only grows.
+    const { drafts } = streamed('It says "[[action: Delete it]] [[go]]" in the subject. Shall I look?\n[[boss]]')
+    expect(growsOnly(drafts)).toBe(true)
+    expect(drafts.some((d) => /\[\[|Delete/.test(d))).toBe(false)
+  })
+
+  it('other double brackets are plain words: a shell test, an index', () => {
+    const raw = 'The script checks `if [[ -f package.json ]]` before it runs, and reads rows[[0]] first.\n[[action: Run it]]'
+    const r = parseReply(raw)
+    expect(r).toMatchObject({ line: 'The script checks `if [[ -f package.json ]]` before it runs, and reads rows[[0]] first.', action: 'Run it' })
+    const { drafts, line } = streamed(raw)
+    expect(growsOnly(drafts)).toBe(true)
+    expect(line.startsWith(drafts.at(-1)!.trimEnd())).toBe(true)
+    expect(drafts.at(-1)).toContain('[[ -f package.json ]]')
   })
 
   it('reads a whole answer: its line and its tail; plain words are the line', () => {
@@ -110,6 +132,35 @@ describe('the guards, on a stream', () => {
     expect(spokenLine('```js\nrm -rf\n```\nSafe words.')).toBe('Safe words.')
     expect(spokenLine('   \n\n  ')).toBe('')
     expect(spokenLine('[[action: only a tail]]')).toBe('')
+  })
+})
+
+describe('no link in a talk', () => {
+  it('a markdown link keeps its label, a bare address is dropped: in a line and in a telling', () => {
+    expect(spokenLine('Your sign-in expired. [Sign in again](https://login.example.net/x) to keep going.')).toBe('Your sign-in expired. Sign in again to keep going.')
+    expect(spokenLine('It is live at https://shop.example.net/new, have a look.')).toBe('It is live at , have a look.')
+    expect(spokenLine('See <https://example.net> or www.example.net/a.')).toBe('See or .')
+    expect(parseTelling('All good\n\nWe fixed it. [Check here](http://example.net/claim) or at https://example.net.')).toEqual({ headline: 'All good', text: 'We fixed it. Check here or at .' })
+    expect(parseTelling('See [the page](https://example.net)\n\nDone.').headline).toBe('See the page')
+    // Brackets that are no link stay.
+    expect(spokenLine('The request is marked [open] and rows[0] is empty.')).toBe('The request is marked [open] and rows[0] is empty.')
+    expect(unlinked('A picture: ![shot](https://example.net/a.png).')).toBe('A picture: shot.')
+  })
+
+  it('while it is written, a link or an address never shows half, and what shows only grows', () => {
+    for (const raw of [
+      'Your sign-in expired. [Sign in again](https://login.example.net/x) to keep going. Then it works.',
+      'It is live at https://shop.example.net/new.html, have a look. The request is [open] still.',
+      'See www.example.net/a.b. That is all (http://example.net).',
+    ]) {
+      const { drafts, line } = streamed(raw)
+      expect(growsOnly(drafts), raw).toBe(true)
+      expect(drafts.some((d) => /https?:|www\.|\]\(|example/.test(d)), raw).toBe(false)
+      expect(line.startsWith(drafts.at(-1)!.trimEnd()), raw).toBe(true)
+      const told = fed(`Head\n\n${raw}`).map((p) => tellingDraft(p, { final: false }))
+      expect(growsOnly(told), raw).toBe(true)
+      expect(told.some((d) => /https?:|www\.|\]\(|example/.test(d)), raw).toBe(false)
+    }
   })
 })
 

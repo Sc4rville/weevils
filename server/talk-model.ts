@@ -18,16 +18,32 @@ import { quietClaude } from './quiet-calls.ts'
 import { SideProc } from './side-proc.ts'
 
 export const TALK_MODEL_DEFAULT = 'sonnet'
+/** A Haiku-class model, by its name. */
+const SMALL = /haiku|instant/i
 /** WEEVILS_TALK_MODEL, or Sonnet. A Haiku-class value is refused: a talk is never answered by a small model. */
 export function talkModel(env = process.env.WEEVILS_TALK_MODEL): string {
   const m = env?.trim()
-  return !m || /haiku|instant/i.test(m) ? TALK_MODEL_DEFAULT : m
+  return !m || SMALL.test(m) ? TALK_MODEL_DEFAULT : m
+}
+
+/** The names Claude Code reads a model from in its environment: the one a session runs on, and what the « sonnet » and
+ *  « opus » aliases stand for. */
+const MODEL_VARS = ['ANTHROPIC_MODEL', 'ANTHROPIC_DEFAULT_SONNET_MODEL', 'ANTHROPIC_DEFAULT_OPUS_MODEL']
+/** The environment of a talk's process: a setting that points an alias at a Haiku-class model (a common way to spend
+ *  less in one's own sessions) is left out, so « sonnet » is Sonnet here whatever the person's sessions run on. */
+export function talkEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const out = { ...env }
+  for (const k of MODEL_VARS) if (SMALL.test(out[k] ?? '')) delete out[k]
+  return out
 }
 
 /** How long a process started ahead waits for its answer before it is ended. */
 export const WARM_MS = 90_000
 /** Processes started ahead at once, at most (a third one ends the oldest). */
 export const WARM_MAX = 2
+/** Starts ahead are paced: no more than WARM_MAX of them in this stretch, however often a caret moves from field to
+ *  field (each one is a whole CLI process: the answer of a talk that got none simply starts cold). */
+export const WARM_PACE_MS = 10_000
 /** Answers and tellings written at once, at most: the next ones wait their turn. */
 export const RUN_MAX = 4
 
@@ -61,6 +77,7 @@ export interface TalkModelDeps {
   /** Counts an answer's usage (the cost ledger). */
   record?: (caller: string, model: string, usage: Record<string, number | undefined>) => void
   warmMs?: number
+  now?: () => number
 }
 
 export class TalkModel {
@@ -71,6 +88,8 @@ export class TalkModel {
   private running = new Set<SideProc>()
   private waiting: (() => void)[] = []
   private busy = 0
+  /** When the last processes were started ahead (WARM_PACE_MS). */
+  private started: number[] = []
 
   constructor(deps: TalkModelDeps = {}) {
     this.d = deps
@@ -98,10 +117,15 @@ export class TalkModel {
       had.timer = this.expire(id)
       return true
     }
+    const now = this.d.now?.() ?? Date.now()
+    this.started = this.started.filter((at) => now - at < WARM_PACE_MS)
+    // Too many started just now (a caret hopping between cards, a script): nothing is ended, nothing is started.
+    if (this.started.length >= WARM_MAX) return false
     if (had) this.drop(id)
     while (this.ahead.size >= WARM_MAX) this.drop(this.ahead.keys().next().value!)
     let proc: SideProc
     try { proc = this.start() } catch (e) { console.error('[talks] start ahead', (e as Error).message); return false }
+    this.started.push(now)
     this.ahead.set(id, { proc, timer: this.expire(id) })
     return true
   }
@@ -192,7 +216,7 @@ export class TalkModel {
 
 function defaultLaunch() {
   const q = quietClaude()
-  return { bin: toolCommand('claude'), args: talkArgs(talkModel(), q.args), cwd: q.cwd, env: q.env }
+  return { bin: toolCommand('claude'), args: talkArgs(talkModel(), q.args), cwd: q.cwd, env: talkEnv(q.env) }
 }
 
 function codexAnswer(prompt: string, timeoutMs: number): Promise<string> {

@@ -29,7 +29,6 @@ import { markSeen } from './hints'
 import { flash, reveal, when } from './follow'
 import { quotedReplies, type Quote } from './reply-quote'
 import { usePresence } from './presence'
-import { LIFE_OUT, Presence, Rolling } from './convo/presence'
 import { PAUSE_MS, fallbackLine, folds, overnight, timeLabel, type Fold } from './thread-calm'
 import C from '../i18n/copy'
 import { tr, useLang, useT } from '../i18n'
@@ -49,6 +48,7 @@ import { AppLink, LivingLink, appLink, livingLink } from './living-link'
 import { autoOfSession, slotOf } from './auto-model'
 import { LiveBlock, Words, useFresh } from './convo/live'
 import { Arrive, Reply, continues, isStandIn, useMine, useWatched } from './convo/thread'
+import { Done, LIFE_OUT, Presence, Rolling, useTurnEnd } from './convo/presence'
 
 /** Ressort commun : léger dépassement, pour que les bandes aient de l'inertie. */
 export const spring: Transition = { type: 'spring', stiffness: 420, damping: 32, mass: 0.9 }
@@ -1515,6 +1515,8 @@ export function Messages({
   youNamed = false,
   older,
   conv,
+  queued = false,
+  since,
 }: {
   messages: Message[]
   author: string
@@ -1538,6 +1540,10 @@ export function Messages({
   /** The conversation this thread is (convo/live.tsx's ledger): a reply that takes the place of the words it was
    *  drafted with carries on from them. A session's id or weevboss's thread by default. */
   conv?: string
+  /** A session's thread: your message waits behind the turn under way (Session.queued), and when that turn began
+   *  (Session.workStartedAt): said on the line at work (convo/presence.tsx). */
+  queued?: boolean
+  since?: number | null
 }) {
   const reactionSlot = useContext(ReactionSlot)
   const t = useT(M)
@@ -1642,6 +1648,10 @@ export function Messages({
   const boss = !session && author === 'weevboss'
   // What shows up while this thread is on screen arrives (convo/thread.tsx); what was there when it opened is still.
   const cameLater = useWatched()
+  // A session's thread ends with the line at work, whether its agent works or not (its place is kept: nothing moves
+  // when a turn starts or ends); a long turn that ends while you look says so there for a moment.
+  const foot = session && plain
+  const turn = useTurnEnd(foot && working, since)
   const convKey = conv ?? sessionId ?? (boss ? 'main' : undefined)
   // Your message's stand-in and the server's copy of it are one element: the copy takes the stand-in's place under
   // the same key, so its flight from the box is never cut short and nothing is drawn twice.
@@ -1822,9 +1832,11 @@ export function Messages({
       })}
       {/* A session at work with no step to tell yet (it reads your message, it thinks, it writes): the same line, at
           the same place as the live step that will follow it. A thread is never still while its agent works. */}
-      {session && plain && working && groups[liveAt]?.kind !== 'steps' && (
-        <Arrive key="at-work" cut>
-          <div className="msg band event plain working at-work"><div className="in"><WorkingMark author={author} /></div></div>
+      {foot && !(working && groups[liveAt]?.kind === 'steps') && (
+        <Arrive key="at-work" cut instant>
+          <div className={`msg band event plain working at-work${working || turn.done ? '' : ' at-rest'}`} aria-hidden={!working && !turn.done || undefined}>
+            <div className="in">{working ? <Presence author={author} queued={queued} since={since} /> : turn.done ? <Done tookMs={turn.tookMs} /> : <span className="who presence">{'\u00a0'}</span>}</div>
+          </div>
         </Arrive>
       )}
     </AnimatePresence>

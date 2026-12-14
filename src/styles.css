@@ -4561,3 +4561,6 @@ main.stack {
 }
 .msg.held button.copy.msg-copy, .msg button.copy.msg-copy:focus-visible, .msg button.copy.msg-copy.done { opacity: 1; pointer-events: auto; }
 @media (hover: hover) { .msg:hover button.copy.msg-copy { opacity: 1; pointer-events: auto; } }
+/* A session's thread ends with the line at work, its place kept while nobody works (bits.tsx Messages): a turn that
+   starts or ends moves nothing. */
+.msg.at-work.at-rest { visibility: hidden; }

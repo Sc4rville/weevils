@@ -11,8 +11,9 @@ import type { ChipId } from '../../src/ui/format.ts'
 import type { Brick } from '../../shared/setup.ts'
 import { AnimatePresence, motion } from 'motion/react'
 import type { Message, ReplyTo } from '../../shared/api.ts'
-import { Composer as AppComposer, Messages, Prose, ReactionSlot, ReplyQuote, WorkingMark, sentPhotos, type Attachment } from '../../src/ui/bits.tsx'
+import { Composer as AppComposer, Messages, Prose, ReactionSlot, ReplyQuote, sentPhotos, type Attachment } from '../../src/ui/bits.tsx'
 import { Draft } from '../../src/ui/convo/thread.tsx'
+import { Done, Presence, useTurnEnd } from '../../src/ui/convo/presence.tsx'
 import { FollowDown } from '../../src/ui/followdown.tsx'
 import { draftQuote } from '../../src/ui/reply-quote.ts'
 import { useThreadReactions } from './reactions.tsx'
@@ -67,7 +68,7 @@ function useGutter(scroll: React.RefObject<HTMLDivElement | null>) {
   return w
 }
 
-export function Chat({ id, messages: thread, working: busy, draft, draftReplyTo, author, placeholder, label, empty, loading, send, everything = false, stoppable = true }: {
+export function Chat({ id, messages: thread, working: busy, draft, draftReplyTo, author, placeholder, label, empty, loading, send, everything = false, stoppable = true, queued = false }: {
   id: string | null
   messages: Message[] | null
   working: boolean
@@ -85,6 +86,8 @@ export function Chat({ id, messages: thread, working: busy, draft, draftReplyTo,
   everything?: boolean
   /** Its server can stop the turn under way (false: an older weevilsd, no stop sign). */
   stoppable?: boolean
+  /** A message of yours waits behind the turn under way (Snapshot.mainQueued): said on the line at work. */
+  queued?: boolean
 }) {
   // The name over a reply: none in weevboss's own thread (only weevboss talks there).
   const who = id === null && author === 'weevboss' ? '' : author
@@ -126,6 +129,8 @@ export function Chat({ id, messages: thread, working: busy, draft, draftReplyTo,
   const follow = useFollow(scroll, true, 120, `${last?.id}:${last?.text.length}:${pending.length}:${working}:${draft?.length ?? 0}`)
   useEffect(() => setPending([]), [id])
   const waiting = working || pending.length > 0
+  // A long turn that ends while you look says so for a moment, where the line at work was (convo/presence.tsx).
+  const turn = useTurnEnd(working)
   const draftQ = draftQuote(messages ?? [], draftReplyTo, pending.length)
   const quoteW = useGutter(scroll)
 
@@ -181,12 +186,17 @@ export function Chat({ id, messages: thread, working: busy, draft, draftReplyTo,
           {/* The line at work keeps its place at the foot of the thread, someone working or not: nothing in the thread
               moves when a turn starts or ends. */}
           <div className="nx-working working nx-presence">
-            <AnimatePresence initial={false}>
-              {waiting && (
-                <motion.div key="working" initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }}>
-                  <WorkingMark author={author} />
+            {/* Only while it really works: a message on its way says so itself (lighter until the server has it). */}
+            <AnimatePresence initial={false} mode="wait">
+              {working ? (
+                <motion.div key="working" initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.16, ease: [0.23, 1, 0.32, 1] }}>
+                  <Presence author={author} writing={!!draft} queued={queued} />
                 </motion.div>
-              )}
+              ) : turn.done ? (
+                <motion.div key="done" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.16 }}>
+                  <Done tookMs={turn.tookMs} />
+                </motion.div>
+              ) : null}
             </AnimatePresence>
           </div>
           <OutboxStatus scope={id === null ? '/api/main' : `/api/sessions/${encodeURIComponent(id)}/`} />

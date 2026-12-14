@@ -341,7 +341,7 @@ function SessionPage({ id }: { id: string }) {
             s'il y a déjà une bulle (premier message d'une session lancée) ; remonté au chargement pour que le lot arrive sans
             se dérouler lui non plus. */}
         {messages.length > 0 || fresh ? (
-          <Messages session plain sessionId={s.id} key={detail || missing ? 'loaded' : 'early'} messages={messages} author={s.tool} working={s.turnWorking ?? (s.status === 'working' && !s.background)} after={th.after} older={older} />
+          <Messages session plain sessionId={s.id} key={detail || missing ? 'loaded' : 'early'} messages={messages} author={s.tool} working={s.turnWorking ?? (s.status === 'working' && !s.background)} after={th.after} older={older} queued={s.queued > 0} since={s.workStartedAt} />
         ) : (
           // Nothing to show yet: the weevil says it is on its way, never a blank thread under the title.
           !missing && <WeevilLoading inline />

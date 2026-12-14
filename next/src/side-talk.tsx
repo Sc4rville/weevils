@@ -12,7 +12,8 @@ import type { Snapshot } from '../../shared/api.ts'
 import { useT } from '../../src/i18n/index.ts'
 import TM from '../../src/i18n/thread.ts'
 import { FindBar } from './find.tsx'
-import { Composer, Prose, UserPhotos, WorkingMark, spring } from '../../src/ui/bits.tsx'
+import { Composer, Prose, UserPhotos, spring } from '../../src/ui/bits.tsx'
+import { Presence } from '../../src/ui/convo/presence.tsx'
 import { Draft, Mine, Reply, useWatched } from '../../src/ui/convo/thread.tsx'
 import { useFollow } from '../../src/ui/follow.ts'
 import { FollowDown } from '../../src/ui/followdown.tsx'
@@ -303,7 +304,8 @@ function TalkPanel({ talk, wide, shade, tile: at, way, style }: {
         {/* Its answer as it is written (the server streams it), then the answer itself takes its place and carries on
             from the same word. */}
         {waiting && talk.draft && <div className={`nx-talk-turn boss draft${devilAnswers ? ' devil' : ''}`}><span className="who">{answerer}</span><Draft text={talk.draft} conv={conv}>{(part) => <Prose text={part} />}</Draft></div>}
-        {waiting && <div className="nx-talk-turn boss working"><WorkingMark author={answerer} />{talk.doing && <span className="nx-talk-doing">{talk.doing}</span>}</div>}
+        {/* The line at work: what it does now in its own words (the fork's real tool step), rolling when they change. */}
+        {waiting && <div className="nx-talk-turn boss working life-arrive"><Presence author={answerer} words={talk.doing || undefined} writing={!!talk.draft} /></div>}
       </div>
       <div className="nx-more"><FollowDown show={follow.behind} body={body} toEnd={follow.toEnd} /></div>
       {/* Find in this talk, its signs over the box's own buttons (find.tsx), as in the thread. */}

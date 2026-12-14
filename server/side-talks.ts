@@ -31,6 +31,8 @@ export interface SideTurn {
   waiting?: boolean
   /** Its answer was already started again once after a restart: a second restart then says « no answer ». */
   retried?: boolean
+  /** Sent to the devil model (server/devil.ts, shown as « obliterated »), and its answer: no weevboss turn. */
+  devil?: true
 }
 
 export interface SideTalk {
@@ -48,6 +50,8 @@ export interface SideTalk {
   /** The weevboss turn answering right now (its Claude Code session id), and since when. */
   running?: string
   runningSince?: number
+  /** That answer comes from the devil model (a turn sent to it), not from a weevboss turn. */
+  runningDevil?: true
   /** What it is about, a few words, kept until the subject really changes (the layout's « about … »), and how many
    *  turns it had when that was last asked. */
   topic?: string
@@ -112,6 +116,8 @@ export interface SideTalksDeps {
   fork: (talk: SideTalk, brief: string, id: string, hooks?: ForkHooks) => Promise<ForkAnswer>
   /** A talk was opened or answered: the next answer can be prepared ahead (server/side-proc.ts). */
   ready?: () => void
+  /** Answers a turn sent to the devil model (server/devil.ts devilTalk): absent, such a turn goes to `fork` like any. */
+  devil?: (talk: SideTalk, text: string, hooks: ForkHooks) => Promise<ForkAnswer>
   /** Reads what a closed talk settled; then the ledger and the log get it. */
   fold: (talk: SideTalk) => Promise<Fold | null>
   record: (talk: SideTalk, fold: Fold) => void
@@ -156,7 +162,7 @@ export class SideTalks {
     if (!x.running) return x
     const lastBoss = x.turns.map((t) => t.who).lastIndexOf('boss')
     const open = x.turns.map((t, i) => (i > lastBoss && t.who === 'you' && !t.kind ? i : -1)).filter((i) => i >= 0)
-    const base = { ...x, running: undefined, runningSince: undefined }
+    const base = { ...x, running: undefined, runningSince: undefined, runningDevil: undefined }
     if (x.closedAt || !open.length || open.some((i) => x.turns[i].retried)) {
       return { ...base, turns: [...x.turns.map((t) => ({ ...t, waiting: undefined })), { who: 'boss' as const, text: '', at: this.now(), kind: 'failed' as const }] }
     }
@@ -185,7 +191,7 @@ export class SideTalks {
 
   /** The open ones, as the app shows them. */
   view(): SideTalkView[] {
-    return this.talks.filter((x) => !x.closedAt).map((x) => ({ id: x.id, ...(x.session ? { session: x.session } : {}), ...(x.page ? { page: x.page } : {}), ...(x.quote ? { quote: x.quote } : {}), ...(x.where ? { where: x.where } : {}), at: x.at, open: x.open, turns: x.turns.map((t) => ({ who: t.who, text: t.text, at: t.at, ...(t.kind ? { kind: t.kind } : {}) })), ...(x.topic ? { topic: x.topic } : {}), ...(x.running || x.turns.some((t) => t.waiting) ? { working: true, doing: (x.running ? this.d.doing?.(x.running) : undefined) ?? this.doings.get(x.id), ...(this.drafts.get(x.id) ? { draft: this.drafts.get(x.id) } : {}) } : {}) }))
+    return this.talks.filter((x) => !x.closedAt).map((x) => ({ id: x.id, ...(x.session ? { session: x.session } : {}), ...(x.page ? { page: x.page } : {}), ...(x.quote ? { quote: x.quote } : {}), ...(x.where ? { where: x.where } : {}), at: x.at, open: x.open, turns: x.turns.map((t) => ({ who: t.who, text: t.text, at: t.at, ...(t.kind ? { kind: t.kind } : {}), ...(t.devil ? { devil: true as const } : {}) })), ...(x.topic ? { topic: x.topic } : {}), ...(x.running || x.turns.some((t) => t.waiting) ? { working: true, doing: (x.running ? this.d.doing?.(x.running) : undefined) ?? this.doings.get(x.id), ...(this.drafts.get(x.id) ? { draft: this.drafts.get(x.id) } : {}) } : {}) }))
   }
 
   create(o: { quote?: string; where?: string; session?: string; page?: string }): SideTalk {
@@ -223,13 +229,13 @@ export class SideTalks {
   /** The person's message: kept at once, then answered by a weevboss turn of its own. One turn at a time per talk: a
    *  message said while an answer is under way waits, and the next turn answers it. `key`: the sending device's id for
    *  it, so the same message sent again (a retry across a restart) is kept once. */
-  say(id: string, text: string, key?: string): SideTalk {
+  say(id: string, text: string, key?: string, devil = false): SideTalk {
     const t = this.get(id)
     const q = text.trim()
     if (!t || t.closedAt) throw new Error('no such side talk') // i18n-ignore
     if (!q) throw new Error('empty message') // i18n-ignore
     if (key && t.turns.some((x) => x.key === key)) return t
-    t.turns = [...t.turns, { who: 'you' as const, text: clip(q, 8000), at: this.now(), waiting: true, ...(key ? { key: clip(key, 80) } : {}) }].slice(-MAX_TURNS)
+    t.turns = [...t.turns, { who: 'you' as const, text: clip(q, 8000), at: this.now(), waiting: true, ...(key ? { key: clip(key, 80) } : {}), ...(devil ? { devil: true as const } : {}) }].slice(-MAX_TURNS)
     if (t.running) this.save()
     else this.run(id)
     return t
@@ -240,10 +246,13 @@ export class SideTalks {
   private run(id: string) {
     const t = this.get(id)
     if (!t || t.closedAt || t.running) return
-    const asked = t.turns.filter((x) => x.waiting)
+    // Messages for the devil model and for weevboss are answered apart, in the order they were said.
+    const waiting = t.turns.filter((x) => x.waiting)
+    const devil = !!waiting[0]?.devil && !!this.d.devil
+    const asked = waiting.filter((_, i) => waiting.slice(0, i + 1).every((y) => !!y.devil === !!waiting[0].devil))
     if (!asked.length) return
     const resumed = asked.some((x) => x.retried)
-    t.turns = t.turns.map((x) => (x.waiting ? { ...x, waiting: undefined } : x))
+    t.turns = t.turns.map((x) => (asked.includes(x) ? { ...x, waiting: undefined } : x))
     const q = asked.map((x) => x.text).join('\n\n')
     // What the brief reads: the talk without these messages, then them as one (a brief puts the last turn apart).
     const seen: SideTalk = { ...t, turns: [...t.turns.filter((x) => !asked.some((a) => a.at === x.at && a.text === x.text && x.who === 'you')), { who: 'you', text: q, at: asked.at(-1)!.at }] }
@@ -251,6 +260,7 @@ export class SideTalks {
     let run: string = crypto.randomUUID()
     t.running = run
     t.runningSince = this.now()
+    t.runningDevil = devil ? true : undefined
     this.save()
     const t0 = this.now()
     const hooks: ForkHooks = {
@@ -269,15 +279,17 @@ export class SideTalks {
         this.save()
       },
     }
-    void this.d.fork(seen, (this.d.brief ?? forkBrief)(seen, said), run, hooks)
+    const mark = devil ? { devil: true as const } : {}
+    const asking = devil ? this.d.devil!({ ...seen, turns: seen.turns.slice(0, -1) }, q, hooks) : this.d.fork(seen, (this.d.brief ?? forkBrief)(seen, said), run, hooks)
+    void asking
       .then((a) => {
         // The main thread's markers (a setup chip, a win) mean nothing here: plain words only.
-        const text = a.text.replace(/\[\[[a-z:-]+\]\]/gi, '').trim()
-        this.answer(id, run, { who: 'boss', text, at: this.now(), ms: a.ms ?? this.now() - t0, ...(text ? {} : { kind: 'failed' as const }), ...pick(a) })
+        const text = devil ? a.text.trim() : a.text.replace(/\[\[[a-z:-]+\]\]/gi, '').trim()
+        this.answer(id, run, { who: 'boss', text, at: this.now(), ms: a.ms ?? this.now() - t0, ...(text ? {} : { kind: 'failed' as const }), ...pick(a), ...mark })
       })
       .catch((e) => {
         console.error(`[side talk] ${id.slice(0, 8)}: ${(e as Error).message}`)
-        this.answer(id, run, { who: 'boss', text: '', at: this.now(), kind: 'failed' })
+        this.answer(id, run, { who: 'boss', text: '', at: this.now(), kind: 'failed', ...mark })
       })
   }
 
@@ -299,7 +311,7 @@ export class SideTalks {
     const stop = this.stoppers.get(id)
     // A stop ends it all: what you said meanwhile is not answered next.
     t.turns = t.turns.map((x) => (x.waiting ? { ...x, waiting: undefined } : x))
-    this.answer(id, t.running, { who: 'boss', text: words, at: this.now(), kind: 'stopped' })
+    this.answer(id, t.running, { who: 'boss', text: words, at: this.now(), kind: 'stopped', ...(t.runningDevil ? { devil: true as const } : {}) })
     try { stop?.() } catch { /* already gone */ }
   }
 
@@ -311,6 +323,7 @@ export class SideTalks {
     this.doings.delete(id)
     t.running = undefined
     t.runningSince = undefined
+    t.runningDevil = undefined
     t.turns = [...t.turns, turn].slice(-MAX_TURNS)
     if (turn.who === 'boss' && !turn.kind) this.retopic(id)
     this.d.ready?.()

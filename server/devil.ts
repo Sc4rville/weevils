@@ -64,42 +64,10 @@ export async function devilSend(text: string, history: Message[], bump: () => vo
     return { id: reply.id }
   }
   void (async () => {
-    const t0 = Date.now()
     try {
-      const res = await fetch(`${cfg.url}/chat/completions`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', ...(cfg.key ? { authorization: `Bearer ${cfg.key}` } : {}) },
-        body: JSON.stringify({ model: cfg.model, stream: true, messages: [...context, { role: 'user', content: t }] }),
-        signal: AbortSignal.timeout(180_000),
-      })
-      if (!res.ok || !res.body) throw new Error(`${res.status} ${(await res.text().catch(() => '')).slice(0, 160)}`)
-      let buf = ''
-      let last = 0
-      const dec = new TextDecoder()
-      for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) {
-        buf += dec.decode(chunk, { stream: true })
-        const lines = buf.split('\n')
-        buf = lines.pop() ?? ''
-        for (const line of lines) {
-          const m = /^data: (.*)$/.exec(line.trim())
-          if (!m || m[1] === '[DONE]') continue
-          try {
-            reply.text += JSON.parse(m[1]).choices?.[0]?.delta?.content ?? ''
-          } catch {
-            /* ligne partielle */
-          }
-        }
-        if (Date.now() - last > 150) {
-          last = Date.now()
-          bump()
-        }
-      }
-      console.log(`[devil] réponse en ${Date.now() - t0} ms`)
+      await devilStream(cfg, [...context, { role: 'user', content: t }], (all) => { reply.text = all }, bump)
     } catch (e) {
-      // Injoignable (PC éteint, adresse vide) : une phrase simple dans le fil, pas l'erreur brute.
-      const unreachable = /fetch failed|ECONNREFUSED|ENOTFOUND|EHOSTUNREACH|ETIMEDOUT|timeout/i.test(`${(e as Error).message} ${String((e as { cause?: unknown }).cause ?? '')}`)
-      reply.text = reply.text || (unreachable ? tr(M).notReady : tr(M).failed((e as Error).message))
-      console.error(`[devil] ${(e as Error).message}`)
+      reply.text = reply.text || devilTrouble(e)
     } finally {
       working = false
       save()
@@ -107,4 +75,69 @@ export async function devilSend(text: string, history: Message[], bump: () => vo
     }
   })()
   return { id: reply.id }
+}
+
+type Chat = { role: 'user' | 'assistant'; content: string }
+
+/** One answer of the devil model, streamed: `words` gets the whole answer so far, `tick` at most every 150 ms. */
+async function devilStream(cfg: NonNullable<ReturnType<typeof devilConfig>>, messages: Chat[], words: (all: string) => void, tick: () => void, signal?: AbortSignal): Promise<string> {
+  const t0 = Date.now()
+  const res = await fetch(`${cfg.url}/chat/completions`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...(cfg.key ? { authorization: `Bearer ${cfg.key}` } : {}) },
+    body: JSON.stringify({ model: cfg.model, stream: true, messages }),
+    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(180_000)]) : AbortSignal.timeout(180_000),
+  })
+  if (!res.ok || !res.body) throw new Error(`${res.status} ${(await res.text().catch(() => '')).slice(0, 160)}`)
+  let all = ''
+  let buf = ''
+  let last = 0
+  const dec = new TextDecoder()
+  for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) {
+    buf += dec.decode(chunk, { stream: true })
+    const lines = buf.split('\n')
+    buf = lines.pop() ?? ''
+    for (const line of lines) {
+      const m = /^data: (.*)$/.exec(line.trim())
+      if (!m || m[1] === '[DONE]') continue
+      try {
+        all += JSON.parse(m[1]).choices?.[0]?.delta?.content ?? ''
+      } catch {
+        /* ligne partielle */
+      }
+    }
+    words(all)
+    if (Date.now() - last > 150) {
+      last = Date.now()
+      tick()
+    }
+  }
+  console.log(`[devil] réponse en ${Date.now() - t0} ms`)
+  return all
+}
+
+/** Injoignable (PC éteint, adresse vide) : une phrase simple, pas l'erreur brute. */
+function devilTrouble(e: unknown): string {
+  const unreachable = /fetch failed|ECONNREFUSED|ENOTFOUND|EHOSTUNREACH|ETIMEDOUT|timeout/i.test(`${(e as Error).message} ${String((e as { cause?: unknown }).cause ?? '')}`)
+  console.error(`[devil] ${(e as Error).message}`)
+  return unreachable ? tr(M).notReady : tr(M).failed((e as Error).message)
+}
+
+/** A side talk's turn sent to the devil model (server/side-talks.ts, a turn marked devil): the talk so far as context,
+ *  its words streamed into the talk as they come; the stop sign aborts it, its words so far kept. */
+export async function devilTalk(turns: { who: 'you' | 'boss'; text: string; kind?: string }[], text: string, hooks: { draft: (t: string) => void; stoppable?: (stop: () => void) => void }): Promise<{ text: string; ms: number }> {
+  const t0 = Date.now()
+  const cfg = devilConfig()
+  if (!cfg) return { text: tr(M).notReady, ms: 0 }
+  const context: Chat[] = turns.filter((x) => !x.kind && x.text).slice(-20).map((x) => ({ role: x.who === 'you' ? 'user' : 'assistant', content: x.text.slice(0, 4000) }))
+  const stop = new AbortController()
+  hooks.stoppable?.(() => stop.abort())
+  let words = ''
+  try {
+    words = await devilStream(cfg, [...context, { role: 'user', content: text }], (all) => { words = all; hooks.draft(all) }, () => undefined, stop.signal)
+  } catch (e) {
+    if (stop.signal.aborted) return { text: words, ms: Date.now() - t0 }
+    words = words || devilTrouble(e)
+  }
+  return { text: words, ms: Date.now() - t0 }
 }

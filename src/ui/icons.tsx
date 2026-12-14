@@ -85,9 +85,6 @@ const PATHS = {
   clock: 'M3 3h18v18H3zM12 7v5h4',
   // Sleep mode: three « z », staggered up to the right, the last one smaller.
   sleep: 'M2 14h7l-7 7h7M11 7h7l-7 7h7M18 2h4l-4 4h4',
-  // The imp in line (next's « obliterated » switch, under the side-talk « + »): a square head, two horns pointing out,
-  // frowning eyes and a flat grin, with the same stroke as its neighbours.
-  imp: 'M4 20.5V8.5L3 3.5l5.5 3h7l5.5-3-1 5v12zM7.5 11.5l3 2M16.5 11.5l-3 2M9.5 17h5',
 } as const
 
 export type IconName = keyof typeof PATHS

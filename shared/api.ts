@@ -639,8 +639,9 @@ export interface Snapshot {
   /** A question on weevboss's own screen (a permission, a menu), as plain words and answers; answered with its id. */
   mainQuestion?: { id: string; attention: string; attentionDetail?: string; choices: { id: string; label: string }[] }
   mainQueued: number
-  /** Devil mode : modèle branché (DEVIL_API_URL) et réponse en cours. */
-  devil: { enabled: boolean; working: boolean }
+  /** Devil mode : modèle branché (DEVIL_API_URL) et réponse en cours ; talks : les side talks lui envoient aussi (un
+   *  serveur plus ancien enverrait leurs messages à weevboss, l'app n'y propose alors pas l'interrupteur). */
+  devil: { enabled: boolean; working: boolean; talks?: true }
   /** Ce qui est branché (server/setup.ts) : les bulles renvoient vers weevboss quand un réglage manque. */
   setup?: { provider?: Tool; ready?: boolean; codex?: boolean; providers?: { claude: boolean; codex: boolean }; claude: boolean; voice: boolean; dictation: boolean; github: boolean; welcomed: boolean; /** The onboarding's sync is on its way (its line shows under weevboss's words). */ syncing?: boolean }
   /** The AI engines the person connected (tapped to connect, and still signed in): the app shows which one works
@@ -756,7 +757,8 @@ export interface SideTalkView {
   at: number
   /** Shown (true) or shrunk out of the way (false); the same on every device. */
   open: boolean
-  turns: { who: 'you' | 'boss'; text: string; at: number; kind?: 'failed' | 'stopped' }[]
+  /** devil: sent to the devil model (shown as « obliterated »), or its answer. */
+  turns: { who: 'you' | 'boss'; text: string; at: number; kind?: 'failed' | 'stopped'; devil?: true }[]
   /** Beside this session (its fork answers), not beside weevboss's thread. */
   session?: string
   /** An item of a proposal page explained (« <slug>/<item> »): drawn on that page, never beside a thread. */

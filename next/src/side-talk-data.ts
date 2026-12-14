@@ -13,7 +13,7 @@ import type { Attachment } from '../../src/ui/bits.tsx'
 import { userCaption } from '../../src/ui/format.ts'
 import { Ctx } from '../../src/ui/app-context.tsx'
 
-export interface Turn { who: 'you' | 'boss'; text: string; at: number; kind?: 'failed' | 'stopped'; /** Yours: this device's id for it, sent along so a retry is kept once. */ key?: string }
+export interface Turn { who: 'you' | 'boss'; text: string; at: number; kind?: 'failed' | 'stopped'; /** Yours: this device's id for it, sent along so a retry is kept once. */ key?: string; /** Sent to the devil model (« obliterated »), or its answer. */ devil?: true }
 export interface Talk {
   id: string
   /** Beside this session; absent: beside weevboss's thread. */
@@ -38,6 +38,7 @@ export interface Talk {
 export const MAX_TALKS = 4
 const KEY = 'weevils-side-open'
 const SEEN = 'weevils-side-seen'
+const DEVIL = 'weevils-side-devil'
 const flat = (s: string) => s.replace(/\s+/g, ' ').trim()
 
 // ------------------------------------------------------------------ this device's part
@@ -55,21 +56,36 @@ interface Local {
   owner: string | null
   /** How many answers of each talk were on screen here: one more since, and its stroke breathes. */
   seen: Record<string, number>
+  /** The talks whose box sends to the devil model (« obliterated », server/devil.ts), on this device. */
+  devil?: Record<string, true>
 }
 let local: Local = (() => {
   let shown: Local['shown'] = {}
   let seen: Local['seen'] = {}
+  let devil: Local['devil'] = {}
+  try { devil = JSON.parse(localStorage.getItem(DEVIL) ?? '{}') as Local['devil'] } catch { /* no storage */ }
   try { shown = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Local['shown'] } catch { /* no storage */ }
   try { seen = JSON.parse(localStorage.getItem(SEEN) ?? '{}') as Local['seen'] } catch { /* no storage */ }
-  return { shown: shown && typeof shown === 'object' ? shown : {}, drafts: [], pending: {}, gone: [], owner: null, seen: seen && typeof seen === 'object' ? seen : {} }
+  return { shown: shown && typeof shown === 'object' ? shown : {}, drafts: [], pending: {}, gone: [], owner: null, seen: seen && typeof seen === 'object' ? seen : {}, devil: devil && typeof devil === 'object' ? devil : {} }
 })()
 const subs = new Set<() => void>()
 function set(next: Partial<Local>) {
   local = { ...local, ...next }
-  try { localStorage.setItem(KEY, JSON.stringify(local.shown)); if (next.seen) localStorage.setItem(SEEN, JSON.stringify(local.seen)) } catch { /* no storage */ }
+  try { localStorage.setItem(KEY, JSON.stringify(local.shown)); if (next.seen) localStorage.setItem(SEEN, JSON.stringify(local.seen)); if (next.devil) localStorage.setItem(DEVIL, JSON.stringify(local.devil)) } catch { /* no storage */ }
   subs.forEach((f) => f())
 }
 const subscribe = (f: () => void) => (subs.add(f), () => void subs.delete(f))
+
+/** This talk's box sends to the devil model (« obliterated »): its switch, remembered on this device. */
+export function useTalkDevil(id: string): boolean {
+  return !!useSyncExternalStore(subscribe, () => local).devil?.[id]
+}
+export function setTalkDevil(id: string, on: boolean) {
+  const devil: Record<string, true> = { ...local.devil }
+  if (on) devil[id] = true
+  else delete devil[id]
+  set({ devil })
+}
 
 /** Which thread is in front (main.tsx): its side talks are the ones shown, a new one is started beside it. */
 export function setTalkOwner(owner: string | null) {
@@ -198,7 +214,9 @@ export function startTalk(o: { quote?: string; where?: string } = {}): string {
     const early = local.pending[temp] ?? []
     const pending = { ...local.pending }
     delete pending[temp]
-    set({ shown, pending, drafts: local.drafts.map((d) => (d.id === temp ? { ...d, id } : d)) })
+    const devil: Record<string, true> = { ...local.devil }
+    if (devil[temp]) { devil[id] = true; delete devil[temp] }
+    set({ shown, pending, devil, drafts: local.drafts.map((d) => (d.id === temp ? { ...d, id } : d)) })
     for (const p of early) if (p.who === 'you' && !p.kind) void send(id, p)
   }).catch(() => set({ pending: { ...local.pending, [temp]: [...(local.pending[temp] ?? []), { who: 'boss', text: '', at: Date.now(), kind: 'failed' }] } }))
   return temp
@@ -212,7 +230,7 @@ const dropped = new Set<Turn>()
 function send(id: string, turn: Turn, files = early.get(turn)) {
   early.delete(turn)
   const sent = files?.map((f) => ({ name: f.name, type: f.type, data: f.data }))
-  return persist(() => api.sideTalkSay(id, turn.text, sent, turn.key), RETRY_MS, () => dropped.has(turn)).catch(() => {
+  return persist(() => api.sideTalkSay(id, turn.text, sent, turn.key, turn.devil), RETRY_MS, () => dropped.has(turn)).catch(() => {
     // Stopped while on its way: one « stopped » mark (unless the stop already left it), else « no answer ».
     const own = local.pending[id] ?? []
     if (dropped.has(turn) && own.at(-1)?.kind === 'stopped') return
@@ -221,10 +239,10 @@ function send(id: string, turn: Turn, files = early.get(turn)) {
 }
 
 /** What you write (and the photos or files with it): shown at once, then answered by that talk's weevboss. */
-export function say(id: string, text: string, files?: Attachment[]) {
+export function say(id: string, text: string, files?: Attachment[], devil = false) {
   const q = text.trim()
   if (!q && !files?.length) return
-  const turn: Turn = { who: 'you', text: q, at: Date.now(), key: crypto.randomUUID() }
+  const turn: Turn = { who: 'you', text: q, at: Date.now(), key: crypto.randomUUID(), ...(devil ? { devil: true as const } : {}) }
   if (files?.length) early.set(turn, files)
   set({ pending: { ...local.pending, [id]: [...(local.pending[id] ?? []), turn] } })
   if (!id.startsWith('draft-')) void send(id, turn)

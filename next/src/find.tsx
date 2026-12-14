@@ -83,7 +83,7 @@ function aboveButtons(row: HTMLElement): Placed | null {
   // A pane on its way in may be scaled: back to the row's own pixels.
   const k = row.offsetWidth ? r.width / row.offsetWidth : 1
   const mid = (e: Element) => { const b = e.getBoundingClientRect(); return (b.left + b.width / 2 - r.left) / (k || 1) }
-  const mic = box.querySelector('.tool-btn[aria-pressed]')
+  const mic = box.querySelector('.tool-btn[aria-pressed]:not(.talk-devil)')
   const s = mid(send)
   // Where its words start: an open field's words start there too (the field's own inset aside).
   const words = box.querySelector('textarea, input')

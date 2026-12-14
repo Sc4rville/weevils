@@ -51,6 +51,29 @@ describe('side talks: weevboss again, beside its main thread', () => {
     expect(talks.get(idle.id)!.turns).toEqual([])
   })
 
+  it('a message for the devil model (« obliterated ») goes to it with the talk so far, never to a weevboss turn; its answer is marked', async () => {
+    const fork = vi.fn(async () => ({ text: 'weevboss here' }))
+    let seen: { talk: SideTalk; text: string } | null = null
+    const talks = new SideTalks(dir(), {
+      fork,
+      devil: async (talk, text, hooks) => { seen = { talk, text }; hooks.draft('the devil wr'); return { text: 'the devil writes' } },
+      fold: async () => null, record: () => {}, changed: () => {},
+    })
+    const t = talks.create({})
+    talks.say(t.id, 'first, to weevboss')
+    await tick()
+    talks.say(t.id, 'now to the devil', undefined, true)
+    await tick()
+    expect(fork).toHaveBeenCalledOnce()
+    expect(seen!.text).toBe('now to the devil')
+    expect(seen!.talk.turns.map((x) => x.text)).toEqual(['first, to weevboss', 'weevboss here'])
+    expect(talks.view()[0].turns.slice(2)).toEqual([
+      expect.objectContaining({ who: 'you', text: 'now to the devil', devil: true }),
+      expect.objectContaining({ who: 'boss', text: 'the devil writes', devil: true }),
+    ])
+    expect(talks.get(t.id)!.runningDevil).toBeUndefined()
+  })
+
   it('every instance sees the others in its « right now »: answering, and what it does', () => {
     const talks = new SideTalks(dir(), { fork: () => new Promise(() => {}), fold: async () => null, record: () => {}, doing: () => 'sending to « landing »', changed: () => {} })
     const t = talks.create({})

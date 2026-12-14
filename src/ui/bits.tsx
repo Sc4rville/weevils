@@ -449,6 +449,7 @@ export function Composer({
   captureTo,
   autoFocus = false,
   onStop,
+  tools,
 }: {
   placeholder: string
   label: string
@@ -488,6 +489,8 @@ export function Composer({
   /** Given only while this conversation's agent is working: a small stop sign left of the mic interrupts its turn
    *  (the runtime's own interrupt, never a message). */
   onStop?: () => void | Promise<void | StopOutcome>
+  /** A box's own buttons, after the files' « + » (a side talk's « obliterated » switch). */
+  tools?: ReactNode
 }) {
   const t = useT(M)
   const tc = useT(CM)
@@ -781,6 +784,7 @@ export function Composer({
             )}
           </>
         )}
+        {tools}
         {onStop && (
           <button type="button" className={`tool-btn stop-turn${stop.stopping ? ' stopping' : ''}`} aria-disabled={stop.stopping || undefined}
             aria-label={stop.stopping ? t.stopping : t.stopTurn} title={stop.stopping ? t.stopping : t.stopTurn} onClick={stop.tap}>

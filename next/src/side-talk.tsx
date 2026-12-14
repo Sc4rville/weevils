@@ -15,10 +15,11 @@ import { FindBar } from './find.tsx'
 import { Composer, Prose, UserPhotos, WorkingMark, spring } from '../../src/ui/bits.tsx'
 import { userCaption, userPhotos } from '../../src/ui/format.ts'
 import { TILE, isWide, roomFor, talkWidth, tile, useWide, useWindowSize, type Tile } from './tiles.ts'
-import { Icon } from '../../src/ui/icons.tsx'
+import { FilledIcon, Icon } from '../../src/ui/icons.tsx'
+import DM from '../../src/i18n/devil.ts'
 import { useApp } from '../../src/ui/app-context.tsx'
 import { projectColor } from '../../src/ui/project-color.ts'
-import { MAX_TALKS, closeTalk, markSeen, say, setRoom, stopTalk, showTalk as show, startTalk, talkTitle, useSideTalksHere, useTalkOwner, useTalks, type Talk } from './side-talk-data.ts'
+import { MAX_TALKS, closeTalk, markSeen, say, setRoom, setTalkDevil, stopTalk, showTalk as show, startTalk, talkTitle, useSideTalksHere, useTalkDevil, useTalkOwner, useTalks, type Talk } from './side-talk-data.ts'
 
 export { MAX_TALKS, setTalkOwner, startTalk, talkTitle, useSideTalksHere, useTalks, type Talk, type Turn } from './side-talk-data.ts'
 
@@ -225,6 +226,13 @@ function TalkPanel({ talk, wide, shade, tile: at, way, style }: {
   const who = talk.session ? (owner?.tool ?? 'claude') : 'weevboss'
   const tint = owner ? { '--agent': projectColor(snap.projects.find((p) => p.id === owner.projectId), colors) } : {}
   const waiting = !!talk.working
+  // « obliterated » (server/devil.ts): where a devil model is plugged in, the box has its switch; on, what you send goes
+  // to that model, its answers in this talk under its name, the box in the devil's colour (as weevboss's box).
+  const td = useT(DM)
+  const devilHere = !!snap.devil?.enabled && !!snap.devil.talks
+  const devilOn = useTalkDevil(talk.id) && devilHere
+  const devilAnswers = !!talk.turns.filter((x) => x.who === 'you').at(-1)?.devil
+  const answerer = waiting && devilAnswers ? td.devil : who
   const body = useRef<HTMLDivElement>(null)
   const bodyEl = useCallback(() => body.current, [])
   const title = talk.topic ?? talkTitle(talk, t.side)
@@ -245,7 +253,7 @@ function TalkPanel({ talk, wide, shade, tile: at, way, style }: {
   const moves = at ? tileMoves(at) : PHONE
 
   return (
-    <motion.section className={`nx-talk ${wide ? 'tiled' : 'full'}`} style={{ ...style, ...tint, '--k': shade } as unknown as React.CSSProperties} role="region" aria-label={`${t.side}: ${title}`}
+    <motion.section className={`nx-talk ${wide ? 'tiled' : 'full'}${devilOn ? ' devil-on' : ''}`} style={{ ...style, ...tint, '--k': shade } as unknown as React.CSSProperties} role="region" aria-label={`${t.side}: ${title}`}
       custom={heading} variants={moves} initial="in" animate="at" exit="out" transition={wide ? TILE : spring}
       {...(wide ? {} : { drag: 'x' as const, dragDirectionLock: true, dragConstraints: { left: 0, right: 0 }, dragElastic: { left: way?.next ? 0.5 : 0.08, right: 0.7 }, dragListener: false, dragControls: drag, onDragEnd: onEnd })}
       onPointerDown={(e) => { if (!wide && !(e.target as Element).closest('button, textarea, input, a')) drag.start(e) }}>
@@ -272,24 +280,29 @@ function TalkPanel({ talk, wide, shade, tile: at, way, style }: {
         onLoadCapture={(e) => { const el = body.current; if (el && e.target instanceof HTMLImageElement && el.scrollHeight - el.scrollTop - el.clientHeight < e.target.offsetHeight + 80) el.scrollTop = el.scrollHeight }}>
         {talk.quote && <blockquote className="nx-talk-quote">{talk.quote}</blockquote>}
         {talk.turns.map((x, i) => (
-          <div key={i} className={`nx-talk-turn ${x.who}${x.kind ? ` ${x.kind}` : ''}`}>
-            <span className="who">{x.who === 'you' ? t.you : who}</span>
+          <div key={i} className={`nx-talk-turn ${x.who}${x.kind ? ` ${x.kind}` : ''}${x.devil ? ' devil' : ''}`}>
+            <span className="who">{x.who === 'you' ? t.you : x.devil ? td.devil : who}</span>
             {x.kind === 'failed' ? <p>{t.failed}</p> : x.who === 'boss' ? <Prose text={x.text} /> : <YourTurn text={x.text} />}
             {x.kind === 'stopped' && <p className="nx-talk-stopped">{t.stopped}</p>}
           </div>
         ))}
         {/* Its answer as it is written (the server streams it), then the answer itself takes its place. */}
-        {waiting && talk.draft && <div className="nx-talk-turn boss draft"><span className="who">{who}</span><Prose text={talk.draft} /></div>}
-        {waiting && <div className="nx-talk-turn boss working"><WorkingMark author={who} />{talk.doing && <span className="nx-talk-doing">{talk.doing}</span>}</div>}
+        {waiting && talk.draft && <div className={`nx-talk-turn boss draft${devilAnswers ? ' devil' : ''}`}><span className="who">{answerer}</span><Prose text={talk.draft} /></div>}
+        {waiting && <div className="nx-talk-turn boss working"><WorkingMark author={answerer} />{talk.doing && <span className="nx-talk-doing">{talk.doing}</span>}</div>}
       </div>
       {/* Find in this talk, its signs over the box's own buttons (find.tsx), as in the thread. */}
       <div className="nx-find-row"><FindBar thread={bodyEl} /></div>
       {/* The thread's own box to write in, the same component and the same buttons (files and photos, the camera's
           capture, dictation): what you send, words and pictures, goes to this talk's weevboss. Escape shrinks it. */}
       <div className="nx-talk-field" onKeyDown={(e) => { if (e.key === 'Escape') showTalk(talk.id, false) }}>
-        <Composer multiline voice voiceSends={!talk.session} sayErrors autoFocus={fresh} draftKey={`side:${talk.id}`} placeholder={talk.session ? t.sideSessionPh : t.sidePh} label={talk.session ? t.sideSessionPh : t.sidePh}
+        <Composer multiline voice voiceSends={!talk.session} sayErrors autoFocus={fresh} draftKey={`side:${talk.id}`} placeholder={devilOn ? td.placeholder : talk.session ? t.sideSessionPh : t.sidePh} label={devilOn ? td.placeholder : talk.session ? t.sideSessionPh : t.sidePh}
           captureTo={talk.session ? { to: talk.session, feedback: false } : { to: 'weevboss', feedback: true }}
-          onSend={(text) => say(talk.id, text)} onAttach={(text, files) => say(talk.id, text, files)}
+          onSend={(text) => say(talk.id, text, undefined, devilOn)} onAttach={(text, files) => say(talk.id, text, files, devilOn)}
+          tools={devilHere && (
+            <button type="button" className={`tool-btn talk-devil${devilOn ? ' on' : ''}`} aria-pressed={devilOn} aria-label={td.devil} title={td.devil} onClick={() => setTalkDevil(talk.id, !devilOn)}>
+              <FilledIcon name="devil" />
+            </button>
+          )}
           onStop={waiting && snap.stops && !talk.id.startsWith('draft-') ? () => stopTalk(talk.id) : undefined} />
       </div>
     </motion.section>

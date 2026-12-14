@@ -881,11 +881,11 @@ a.nx-fx-main { text-decoration: none; }
 .nx-rail-btn .ic { width: 16px; height: 16px; }
 @media (min-width: 760px) { .nx-rail-btn .ic { width: 18px; height: 18px; } }
 @media (min-width: 760px) { .nx-boss > .nx-rail { left: 17px; } }
-/* Devil mode, shown as « obliterated » (main.tsx BossInner): the imp under the side-talk button. Off, it looks like
-   its neighbours (the same box, size, stroke and ink as the « + » above); on, the same imp in ink on a small square of
+/* Devil mode, shown as « obliterated » (main.tsx BossInner): the pixel imp under the side-talk button. Off, it sits level
+   with its neighbours (the same box, size and ink as the « + » above); on, the same imp in ink on a small square of
    the devil's colour (the colour alone is too dark on some themes), and the box to write in takes that colour (only
    it: weevboss's replies are bands of --c too); the devil's replies keep their own tint (styles.css .msg.devil), all
-   in the same thread. Only where a devil model is plugged in. */
+   in the same thread. Only where a devil model is plugged in. Side talks have the same switch in their box. */
 .nx-rail-btn.nx-devil.on { opacity: 1; }
 .nx-rail-btn.nx-devil.on .ic { width: 22px; height: 22px; padding: 3px; background: var(--devil); }
 @media (min-width: 760px) { .nx-rail-btn.nx-devil.on .ic { width: 24px; height: 24px; } }
@@ -1044,6 +1044,13 @@ a.nx-fx-main { text-decoration: none; }
 .nx-talk-hand .living { display: inline; background-color: transparent; border: 0; padding: 0; font: inherit; font-weight: 800; cursor: pointer; }
 /* The box to write in is the thread's own composer (2026-11-30, « micro photo tout le tralala »): same component, same
    size and buttons (the rules for .nx-composer above), its band a step from the talk's own shade. */
+
+/* « obliterated » in a side talk (side-talk.tsx): its switch beside the files' « + », the imp at the box's icon size, in
+   ink on the devil's colour when on; on, the box takes that colour and the devil's answers keep their own tint. */
+:is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer .tool-btn.talk-devil[aria-pressed] { margin-left: 0; }
+.nx-talk-field .composer .tool-btn.talk-devil.on .ic { padding: 3px; background: var(--devil); box-sizing: content-box; }
+.nx-talk.devil-on .nx-talk-field { --c: var(--devil); }
+.nx-talk-turn.boss.devil { align-self: flex-start; max-width: min(88%, 38rem); padding: 8px 14px; border-radius: var(--bubble-r); background: var(--devil-reply); }
 
 /* No native scrollbar anywhere (2026-11-30): beside the side talks, a computer's grey track and arrows stood on the
    seam the shading draws. Wheel, touch and keys still scroll; scroll-hint.ts shows a thin flat thumb while it moves. */

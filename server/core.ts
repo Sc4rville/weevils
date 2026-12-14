@@ -63,7 +63,7 @@ import P from './i18n/push.ts'
 import { setCartesiaVoice } from './fast.ts'
 import { keepWarm, warmCues } from './voicepipe.ts'
 import { detectLang } from '../shared/detect-lang.ts'
-import { devilConfig, devilMessages, devilSend, devilWorking } from './devil.ts'
+import { devilConfig, devilMessages, devilSend, devilTalk, devilWorking } from './devil.ts'
 import { claudeHere, claudeLogged, isLoginCommand, personalHere, withoutContext, type Setup } from './setup.ts'
 import { BOSS_DIR, BOSS_MCP, BOSS_MODELS, BOSS_TURNS, BossTurns, modeSections, orchTranscriptsDir, queuedCids, type PreparedTurn } from './boss-turns.ts'
 import { liveDigest, turnWeight } from './boss-live.ts'
@@ -508,6 +508,7 @@ export class Weevils {
   /** weevboss in parallel, beside its main thread (server/side-talks.ts); with stateless turns only. */
   sideTalks: SideTalks | null = this.bossTurns ? new SideTalks(BOSS_DIR, {
     fork: (talk, brief, id, hooks) => this.runSideTurn(talk, brief, id, hooks),
+    devil: (talk, text, hooks) => devilTalk(talk.turns, text, hooks),
     ready: () => void this.keepSideSpare(),
     fold: (talk) => this.foldSideTalk(talk),
     record: (talk, f) => this.recordSideTalk(talk, f),
@@ -520,6 +521,7 @@ export class Weevils {
   sessionTalks = new SideTalks(DATA_DIR, {
     brief: (talk, text) => sessionBrief(talk, text, this.store.get(this.resolveId(talk.session ?? ''))?.title),
     fork: (talk, brief, _id, hooks) => this.runSessionFork(talk, brief, hooks),
+    devil: (talk, text, hooks) => devilTalk(talk.turns, text, hooks),
     fold: async (talk) => ({ summary: (await haiku(sessionFoldPrompt(talk, this.store.get(this.resolveId(talk.session ?? ''))?.title), 90_000)).trim(), decisions: [], requests: [] }),
     record: (talk, f) => { if (talk.session && f.summary) this.sideNotes.add({ session: talk.session, talk: talk.id, at: talk.closedAt ?? Date.now(), text: f.summary, ...(talk.topic ? { topic: talk.topic } : {}) }) },
     topic: async (talk) => (needsTopic(talk) ? nextTopic(talk, path.join(DATA_DIR, 'side-talk-topics')) : null),
@@ -1819,7 +1821,7 @@ export class Weevils {
       mainHasScreen: !!this.orchestratorPane(),
       ...this.mainQuestion(),
       mainQueued: this.orchestratorQueued(now),
-      devil: { enabled: !!devilConfig(), working: devilWorking() },
+      devil: { enabled: !!devilConfig(), working: devilWorking(), talks: true },
       setup: setupFlags,
       ...(setupFlags ? { engines: connectedEngines({ claude: setupFlags.claude, codex: !!setupFlags.codex }) } : {}),
       ...this.bossEngine(),
@@ -4070,17 +4072,17 @@ export class Weevils {
   }
 
   /** A message to a side talk, or its closing: weevboss's, this machine's session talks, or the machine that runs it. */
-  async sideTalkAct(id: string, what: 'say' | 'close' | 'stop', text: string, key?: string): Promise<void> {
+  async sideTalkAct(id: string, what: 'say' | 'close' | 'stop', text: string, key?: string, devil = false): Promise<void> {
     const local = this.sideTalks?.get(id) ? this.sideTalks : this.sessionTalks.get(id) ? this.sessionTalks : null
     if (local) {
-      if (what === 'say') local.say(id, text, key)
+      if (what === 'say') local.say(id, text, key, devil)
       else if (what === 'stop') local.stop(id)
       else void local.close(id)
       return
     }
     const remote = this.remotes.find((r) => r.online && r.snap?.sessionTalks?.some((x) => x.id === id))
     if (!remote) throw new Error('no such side talk') // i18n-ignore
-    await remote.call('POST', `/api/side-talks/${encodeURIComponent(id)}/${what}`, what === 'say' ? { text, ...(key ? { key } : {}) } : {})
+    await remote.call('POST', `/api/side-talks/${encodeURIComponent(id)}/${what}`, what === 'say' ? { text, ...(key ? { key } : {}), ...(devil ? { devil: true } : {}) } : {})
   }
 
   /** One answer of a session's side talk: a fork of that session's agent, read-only, in its own folder, nothing kept

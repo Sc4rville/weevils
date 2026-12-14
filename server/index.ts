@@ -2,6 +2,7 @@ import type { RequestOrigin } from '../shared/api.ts'
 import { beforeOf } from './older.ts'
 import { filterJson, sendJson } from './http-json.ts'
 import { redactsFor, SecretVault } from './secret-redact.ts'
+import { LiveEvents } from './draft-stream.ts'
 import { collectionReaders } from './page-collections.ts'
 import { markdownFileRoutes } from './markdown-files.ts'
 import { proposeThinkLayout } from './think-ai.ts'
@@ -1121,16 +1122,14 @@ function serveSite(res: http.ServerResponse, key: string, repo: string, rest: st
 
 // ---------------------------------------------------------------- flux temps réel
 
-const sseClients = new Set<http.ServerResponse>()
-w.onChange(() => {
-  const data = `event: version\ndata: ${w.version}\n\n`
-  for (const res of sseClients) res.write(data)
-})
+// Each stream hears « version »; one opened with ?d=1 also hears the words being written as small deltas, masked like
+// the snapshot (server/draft-stream.ts), and no version for a change that is only a draft growing.
+const liveEvents = new LiveEvents(() => w.version, (text) => secrets.mask(text))
+w.onChange((draftOnly) => liveEvents.changed(draftOnly))
+w.onDraft((k, text) => liveEvents.draft(k, text))
 // A heartbeat the app sees (a comment would not reach it): a stream silent longer than this is one the link holds
 // back, and the app falls back to asking for the version (src/api.ts).
-setInterval(() => {
-  for (const res of sseClients) res.write(`event: version\ndata: ${w.version}\n\n`)
-}, 25_000)
+setInterval(() => liveEvents.beat(), 25_000)
 
 // ---------------------------------------------------------------- API
 
@@ -1430,11 +1429,10 @@ const routes: [string, RegExp, Handler][] = [
     value === undefined ? json(res, 404, { error: tr(M).secretGone }) : json(res, 200, { value })
   }],
   ['GET', /^\/api\/version$/, (_req, res) => json(res, 200, { version: w.version })],
-  ['GET', /^\/api\/events$/, (_req, res) => {
+  ['GET', /^\/api\/events$/, (_req, res, u) => {
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive', 'x-accel-buffering': 'no' })
-    res.write(`event: version\ndata: ${w.version}\n\n`)
-    sseClients.add(res)
-    _req.on('close', () => sseClients.delete(res))
+    liveEvents.open(res, u.searchParams.get('d') === '1')
+    _req.on('close', () => liveEvents.close(res))
   }],
   ['GET', /^\/api\/sessions\/([^/]+)$/, async (_req, res, _u, [id]) => {
     const d = await w.detailAny(decodeURIComponent(id))

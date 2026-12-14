@@ -4,6 +4,7 @@ import { useLongWait } from '../../src/ui/loading.tsx'
 import { forgetThreads } from '../../src/ui/thread-keep.ts'
 import { noteOwnHosts } from '../../src/ui/own-hosts.ts'
 import { failureWords, reach } from '../../src/plain-failure.ts'
+import { applyDraftEvent, syncSnapshot } from '../../src/ui/convo/drafts.ts'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Message, SessionDetail, Snapshot } from '../../shared/api.ts'
 
@@ -98,7 +99,7 @@ export function useSnapshot(enabled: boolean): { snap: Snapshot | null; reload: 
     if (busy.current) return void (again.current = true)
     busy.current = true
     call<Snapshot>('GET', '/api/snapshot')
-      .then((s) => { have.current = s.version; noteOwnHosts(s.config); setSnap(s); setLost(false) })
+      .then((s) => { have.current = s.version; noteOwnHosts(s.config); syncSnapshot(s); setSnap(s); setLost(false) })
       // Only a missing answer is a lost connection; a refusal (signed out) is the sign-in's business.
       .catch((e) => { if (authOfFailure(e) === 'away') setLost(true) })
       .finally(() => {
@@ -111,7 +112,9 @@ export function useSnapshot(enabled: boolean): { snap: Snapshot | null; reload: 
     let es: EventSource | null = null
     let reopen: ReturnType<typeof setTimeout> | undefined
     const open = () => {
-      es = new EventSource('/api/events')
+      // d=1: the words being written come as deltas (src/ui/convo/drafts.ts), and their growth alone sends no version
+      // (an older server ignores it and pings as before).
+      es = new EventSource('/api/events?d=1')
       es.onopen = () => { setLost(false); load() }
       es.onerror = () => {
         setLost(true)
@@ -122,6 +125,7 @@ export function useSnapshot(enabled: boolean): { snap: Snapshot | null; reload: 
       es.addEventListener('version', (e) => {
         if (Number((e as MessageEvent).data) > have.current) load()
       })
+      es.addEventListener('draft', (e) => { applyDraftEvent(String((e as MessageEvent).data)) })
     }
     open()
     // iOS drops the stream when the app goes to the background: reopen and refresh when it comes back.

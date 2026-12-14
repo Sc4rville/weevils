@@ -39,8 +39,10 @@ function save() {
   }
 }
 
-/** Le texte part au modèle avec l'historique récent du fil ; la réponse arrive en flux et s'écrit au fur et à mesure. */
-export async function devilSend(text: string, history: Message[], bump: () => void): Promise<{ id: string }> {
+/** Le texte part au modèle avec l'historique récent du fil ; la réponse arrive en flux et s'écrit au fur et à mesure.
+ *  words: its answer's text as it grows (undefined once done), for the live stream; given, it replaces the bump of each
+ *  growth (whoever gives it bumps). */
+export async function devilSend(text: string, history: Message[], bump: () => void, words?: (id: string, text: string | undefined) => void): Promise<{ id: string }> {
   const cfg = devilConfig()
   const t = text.trim()
   if (!t) throw new Error(tr(M).empty)
@@ -65,12 +67,13 @@ export async function devilSend(text: string, history: Message[], bump: () => vo
   }
   void (async () => {
     try {
-      await devilStream(cfg, [...context, { role: 'user', content: t }], (all) => { reply.text = all }, bump)
+      await devilStream(cfg, [...context, { role: 'user', content: t }], (all) => { reply.text = all }, words ? () => words(reply.id, reply.text) : bump)
     } catch (e) {
       reply.text = reply.text || devilTrouble(e)
     } finally {
       working = false
       save()
+      words?.(reply.id, undefined)
       bump()
     }
   })()

@@ -125,7 +125,10 @@ export interface SideTalksDeps {
   doing?: (runId: string) => string | undefined
   /** Its topic, when it is time to ask again (null: keep the one it has). */
   topic?: (talk: SideTalk) => Promise<{ topic: string; topicTurns: number } | null>
-  changed: () => void
+  /** draftOnly: the only change is the words of answers being written growing (each was already being written). */
+  changed: (draftOnly?: boolean) => void
+  /** The words of a talk's answer being written, each time they change (undefined: done), for the live stream. */
+  drafted?: (id: string, text: string | undefined) => void
   now?: () => number
   /** How long after a restart an answer it cut starts again (ms; the rest of the server is up by then). */
   resumeAfter?: number
@@ -138,6 +141,8 @@ export class SideTalks {
   /** What each answering turn says it is doing (hooks.doing), when the deps have no other way to tell. */
   private doings = new Map<string, string>()
   private draftTimer: NodeJS.Timeout | null = null
+  /** The talks whose words changed since the last tick, and whether each was already being written then. */
+  private drafting = new Map<string, boolean>()
   /** How to stop each talk's running turn (its process), while it runs. */
   private stoppers = new Map<string, () => void>()
   private readonly file: string
@@ -299,8 +304,20 @@ export class SideTalks {
     if (!t || t.running !== run) return
     const text = words.replace(/\[\[[a-z:-]+\]\]/gi, '').trim()
     if (!text || this.drafts.get(id) === text) return
+    if (!this.drafting.has(id)) this.drafting.set(id, this.drafts.has(id))
     this.drafts.set(id, text)
-    if (!this.draftTimer) this.draftTimer = setTimeout(() => { this.draftTimer = null; this.d.changed() }, 150)
+    if (!this.draftTimer) this.draftTimer = setTimeout(() => this.draftTick(), 150)
+  }
+
+  /** The words written meanwhile, at most every 150 ms: to the live stream, then the change (only growth when each
+   *  talk was already being written: its first words ping every app). */
+  private draftTick() {
+    this.draftTimer = null
+    const grew = this.drafting.size > 0 && [...this.drafting.values()].every(Boolean)
+    for (const id of this.drafting.keys()) if (this.drafts.has(id)) this.d.drafted?.(id, this.drafts.get(id))
+    this.drafting.clear()
+    if (grew) this.d.changed(true)
+    else this.d.changed()
   }
 
   /** The person stopped the answer under way: its process ends, its words so far stay in the talk, marked stopped. */
@@ -319,7 +336,8 @@ export class SideTalks {
     const t = this.get(id)
     if (!t || t.running !== run) return
     this.stoppers.delete(id)
-    this.drafts.delete(id)
+    if (this.drafts.delete(id)) this.d.drafted?.(id, undefined)
+    this.drafting.delete(id)
     this.doings.delete(id)
     t.running = undefined
     t.runningSince = undefined

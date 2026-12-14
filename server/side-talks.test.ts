@@ -51,6 +51,36 @@ describe('side talks: weevboss again, beside its main thread', () => {
     expect(talks.get(idle.id)!.turns).toEqual([])
   })
 
+  it('its words being written reach the live stream every 150 ms; their growth alone is a draft change, their start is not', async () => {
+    vi.useFakeTimers()
+    try {
+      let words: (t: string) => void = () => {}
+      let finish: (a: { text: string }) => void = () => {}
+      const changed = vi.fn()
+      const drafted: [string, string | undefined][] = []
+      const talks = new SideTalks(dir(), {
+        fork: (_t, _b, _run, hooks) => { words = hooks!.draft; return new Promise((r) => { finish = r }) },
+        fold: async () => null, record: () => {}, changed, drafted: (id, text) => drafted.push([id, text]),
+      })
+      const t = talks.create({})
+      talks.say(t.id, 'why is it slow')
+      changed.mockClear()
+      words('Looking')
+      words('Looking at the')
+      await vi.advanceTimersByTimeAsync(150)
+      expect(changed).toHaveBeenLastCalledWith() // its first words
+      words('Looking at the landing')
+      await vi.advanceTimersByTimeAsync(150)
+      expect(changed).toHaveBeenLastCalledWith(true)
+      expect(drafted).toEqual([[t.id, 'Looking at the'], [t.id, 'Looking at the landing']])
+      finish({ text: 'Looking at the landing: the images are heavy.' })
+      await vi.advanceTimersByTimeAsync(0)
+      expect(drafted.at(-1)).toEqual([t.id, undefined])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('a message for the devil model (« obliterated ») goes to it with the talk so far, never to a weevboss turn; its answer is marked', async () => {
     const fork = vi.fn(async () => ({ text: 'weevboss here' }))
     let seen: { talk: SideTalk; text: string } | null = null

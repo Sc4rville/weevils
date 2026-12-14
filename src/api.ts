@@ -20,6 +20,7 @@ import type { AgentMode, AutoDetail, AutoRunDetail, ConversationDetail, ExplainR
 import type { LedgerView } from '../shared/ledger.ts'
 import type { AgentKeyCreated, AgentKeysList } from '../shared/agent-keys.ts'
 import { forgetThreads } from './ui/thread-keep'
+import { applyDraftEvent, syncSnapshot } from './ui/convo/drafts'
 import { failureWords, reach } from './plain-failure'
 
 export class ApiError extends Error {
@@ -367,6 +368,7 @@ export function useLive() {
         // The greeting of an empty weevboss thread comes in the server's language: shown in the app's.
         s.main = s.main.map((m) => (m.id === 'hello' ? { ...m, text: tr(M).hello } : m))
         if (!stopped) {
+          syncSnapshot(s)
           setSnap(s)
           setOffline(false)
         }
@@ -402,11 +404,17 @@ export function useLive() {
     }
     const listen = () => {
       opened = Date.now()
-      es = new EventSource('/api/events')
+      // d=1: the words being written come as deltas (src/ui/convo/drafts.ts), and their growth alone sends no version
+      // (an older server ignores it and pings as before).
+      es = new EventSource('/api/events?d=1')
       es.addEventListener('version', (e) => {
         heard = Date.now()
         wanted = Number((e as MessageEvent).data)
         if (wanted > have) void load()
+      })
+      es.addEventListener('draft', (e) => {
+        heard = Date.now()
+        applyDraftEvent(String((e as MessageEvent).data))
       })
       es.onerror = () => void check()
       es.onopen = () => {

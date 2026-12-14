@@ -83,13 +83,74 @@ const sends = () => !!finishing?.stop?.send
 /** True while the words being written will be sent by themselves: the box offers to keep them unsent. */
 export const useDictationSends = () => useSyncExternalStore(subscribe, sends, sends)
 
+// ---- The recording's level, for the mic's bars (src/ui/bits.tsx's MicLevel): read from the recording's own stream
+// through an analyser, never from a second microphone. Where the browser has no Web Audio, or it fails, there is no
+// level and the mic keeps its slow pulse.
+type Meter = { ctx: AudioContext; an: AnalyserNode; bins: Uint8Array<ArrayBuffer> }
+let meter: Meter | null = null
+const metered = () => !!meter
+/** True while the recording's level can be read (readLevels). */
+export const useDictationLevel = () => useSyncExternalStore(subscribe, metered, metered)
+/** The voice's bands the bars stand for, in Hz: its low tone, the vowels, their bright part, the consonants. */
+const BANDS = [[80, 300], [300, 900], [900, 2200], [2200, 5000]] as const
+/** Writes each band's level now (0 silence, 1 loud) into `out`; false when there is no level to read. */
+export function readLevels(out: number[]): boolean {
+  if (!meter) return false
+  const { ctx, an, bins } = meter
+  an.getByteFrequencyData(bins)
+  const hz = ctx.sampleRate / an.fftSize
+  BANDS.forEach(([lo, hi], i) => {
+    const from = Math.max(1, Math.floor(lo / hz)), to = Math.min(bins.length - 1, Math.ceil(hi / hz))
+    let sum = 0
+    for (let k = from; k <= to; k++) sum += bins[k]
+    out[i] = to >= from ? Math.min(1, sum / ((to - from + 1) * 255)) : 0
+  })
+  return true
+}
+/** Made inside the tap that starts the recording: a phone lets sound run only from a gesture. */
+function audioContext(): AudioContext | undefined {
+  const AC = globalThis.AudioContext ?? (globalThis as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+  try { return AC ? new AC() : undefined } catch { return undefined }
+}
+function openMeter(ctx: AudioContext | undefined, stream: MediaStream) {
+  if (!ctx) return
+  try {
+    const an = ctx.createAnalyser()
+    // The level of speech: from a quiet room (-85 dB) to a voice close to the phone (-25 dB), a little smoothed.
+    an.fftSize = 512
+    an.minDecibels = -85
+    an.maxDecibels = -25
+    an.smoothingTimeConstant = 0.55
+    ctx.createMediaStreamSource(stream).connect(an)
+    // Led to the speakers through a silent gain: some browsers never run an analyser that leads nowhere.
+    const mute = ctx.createGain()
+    mute.gain.value = 0
+    an.connect(mute)
+    mute.connect(ctx.destination)
+    void ctx.resume?.().catch(() => undefined)
+    meter = { ctx, an, bins: new Uint8Array(an.frequencyBinCount) }
+    notify()
+  } catch {
+    void ctx.close?.().catch(() => undefined)
+  }
+}
+function closeMeter(ctx: AudioContext | undefined) {
+  const open = meter?.ctx ?? ctx
+  const had = !!meter
+  meter = null
+  if (open && open.state !== 'closed') void open.close?.().catch(() => undefined)
+  if (had) notify()
+}
+
 /** Starts recording. Throws when the mic is refused or missing (the box says it). */
 export async function startDictation(key: string): Promise<void> {
   if (state !== 'off') return
   set('on')
   let stream: MediaStream | undefined
+  const ctx = audioContext()
   try {
     stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+    openMeter(ctx, stream)
     const type = MIME.find((t) => MediaRecorder.isTypeSupported(t))
     const r = new MediaRecorder(stream, type ? { mimeType: type } : undefined)
     const tracks = stream
@@ -110,6 +171,7 @@ export async function startDictation(key: string): Promise<void> {
     current = me
     // Stopped by a tap, or on its own (the mic unplugged, the phone took it back): what was heard goes back all the same.
     r.onstop = async () => {
+      closeMeter(ctx)
       tracks.getTracks().forEach((t) => t.stop())
       if (current === me) current = null
       try { if (sessionStorage.getItem(MINE) === item.id) sessionStorage.removeItem(MINE) } catch { /* no storage */ }
@@ -144,6 +206,7 @@ export async function startDictation(key: string): Promise<void> {
     // A slice every second: what was said is in the browser's storage within a second, whatever happens to the page.
     r.start(1000)
   } catch (e) {
+    closeMeter(ctx)
     stream?.getTracks().forEach((t) => t.stop())
     current = null
     set('off')
@@ -204,6 +267,7 @@ async function recoverOnce() {
 }
 /** Tests only. */
 export function resetDictation() {
+  closeMeter(undefined)
   current = null
   finishing = null
   recovered.clear()

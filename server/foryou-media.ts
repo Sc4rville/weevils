@@ -37,9 +37,6 @@ export interface ShelfEntry {
   area?: { w: number; h: number }
   /** The file's mtime when `area` was looked for (looked for once per version of the file). */
   areaOf?: number
-  /** A picture weevils made itself for a post that came with none (server/foryou-covers.ts): kept and dropped by that
-   *  pipeline with its post, never counted against the room for what agents published. */
-  made?: true
 }
 
 /** Sampled frame width for the padding check: enough to find an edge, cheap to read. */
@@ -298,6 +295,9 @@ export class MediaShelf {
     try {
       const raw = JSON.parse(fs.readFileSync(this.file, 'utf8')) as { entries?: ShelfEntry[] }
       for (const e of raw.entries ?? []) {
+        // weevils once drew a cover for every post that came with no picture and kept them here (« made »): those are
+        // gone for good, and never take the room of what agents published.
+        if (e && (e as { made?: unknown }).made) continue
         if (e && typeof e.id === 'string' && typeof e.path === 'string' && (e.type === 'image' || e.type === 'video')) this.entries.set(e.id, e)
       }
     } catch {
@@ -372,9 +372,8 @@ export class MediaShelf {
     }
   }
 
-  /** `mockup`: the one asked for by `weevils show --mockup`; an unknown name is refused, none keeps the app's pick.
-   *  `made`: a picture weevils made itself (its pipeline drops it with its post: `drop`). */
-  add(p: string, cwd?: string, mockup?: unknown, made = false): ShelfEntry {
+  /** `mockup`: the one asked for by `weevils show --mockup`; an unknown name is refused, none keeps the app's pick. */
+  add(p: string, cwd?: string, mockup?: unknown): ShelfEntry {
     const t = tr(M)
     const abs = this.absolute(p, cwd)
     if (!abs) throw new MediaRefused('missing', t.missing)
@@ -401,13 +400,11 @@ export class MediaShelf {
     const size = this.sizeOf(real, kind.type)
     // Shown again without --mockup: the earlier choice for this file stays.
     const chosen = isMockup(mockup) ? mockup : this.entries.get(id)?.mockup
-    const entry: ShelfEntry = { id, path: real, type: kind.type, bytes: st.size, mtime: Math.round(st.mtimeMs), name: path.basename(real), at: Date.now(), ...(size ?? { w: 0, h: 0 }), ...(chosen ? { mockup: chosen } : {}), ...(made ? { made: true as const } : {}) }
+    const entry: ShelfEntry = { id, path: real, type: kind.type, bytes: st.size, mtime: Math.round(st.mtimeMs), name: path.basename(real), at: Date.now(), ...(size ?? { w: 0, h: 0 }), ...(chosen ? { mockup: chosen } : {}) }
     this.entries.delete(id)
     this.entries.set(id, entry)
-    // The room is for what agents published: a picture weevils made never pushes one of theirs out.
-    const published = [...this.entries.values()].filter((e) => !e.made)
-    if (published.length > MAX_ENTRIES) {
-      const old = published.sort((a, b) => a.at - b.at).slice(0, published.length - MAX_ENTRIES)
+    if (this.entries.size > MAX_ENTRIES) {
+      const old = [...this.entries.values()].sort((a, b) => a.at - b.at).slice(0, this.entries.size - MAX_ENTRIES)
       for (const e of old) this.entries.delete(e.id)
     }
     this.save()
@@ -504,13 +501,6 @@ export class MediaShelf {
       this.save()
       return null
     }
-  }
-
-  /** Forgets entries (pictures weevils made, dropped with their post): the files are their owner's to remove. */
-  drop(ids: string[]): void {
-    let n = 0
-    for (const id of ids) if (this.entries.delete(id)) n++
-    if (n) this.save()
   }
 
   /** Every entry whose file is still there, newest first (the gone ones are dropped). */

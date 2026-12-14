@@ -114,8 +114,7 @@ export function FormatsPage() {
   const t = useT(M)
   const fy = useForYou()
   const items = fy.feed?.items ?? []
-  // The person's own pictures and clips: never one weevils made for a post that came with none.
-  const media = items.flatMap(i => (i.media ?? []).filter(m => !m.made))
+  const media = items.flatMap(i => i.media ?? [])
   const [example, setExample] = useState<ForYouItem | null>(null)
   const [pinned, setPinned] = useState<{ result?: string; clip?: string; poster?: string }>({})
   useEffect(() => { let live = true; void api.foryouFormats().then(r => { if (live) { setExample(r.proposal); setPinned(r.examples ?? {}) } }).catch(() => {}); return () => { live = false } }, [appLang])

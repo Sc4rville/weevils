@@ -367,6 +367,16 @@ describe('MediaShelf store', () => {
     expect(w.shelf().list()).toEqual([])
   })
 
+  it('a cover weevils once drew for a post (an entry marked « made ») is forgotten at start; what agents published stays', () => {
+    const w = world()
+    const a = w.shelf().add(w.put(path.join(w.game, 'a.png'), PNG))
+    const cover = { ...a, id: 'c0ver', path: w.put(path.join(w.game, 'x.cover.png'), PNG), name: 'x.cover.png', made: true }
+    fs.writeFileSync(w.file, JSON.stringify({ entries: [a, cover] }))
+    const again = w.shelf()
+    expect(again.list().map((e) => e.id)).toEqual([a.id])
+    expect(again.get('c0ver')).toBeNull()
+  })
+
   it('get: null when unknown, when the file is gone, when it is no longer that kind of media, when a link took its place', () => {
     const w = world()
     const s = w.shelf()

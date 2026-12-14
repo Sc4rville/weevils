@@ -1,7 +1,7 @@
 // « For you » as a feed of posts: every legacy kind maps to a post format or is hidden; titles and texts stay whole.
 import { describe, expect, it } from 'vitest'
 import type { ForYouItem } from '../../shared/foryou.ts'
-import { cardLine, cleanSubject, formatOf, LINE_MAX, madePicture, postParts, richness, routine, shortLine, shortText, STALE_MS, STREAM_CAP, streamOf, worthShowing } from './foryou-format'
+import { cardLine, cleanSubject, formatOf, LINE_MAX, postParts, routine, shortLine, shortText, STALE_MS, STREAM_CAP, streamOf } from './foryou-format'
 
 const NOW = 10 * 86_400_000
 const it0 = (o: Partial<ForYouItem>): ForYouItem => ({ id: 'b:x', kind: 'boss', tone: 'neutral', at: NOW - 60_000, who: 'weevils', text: 'Something.', ...o })
@@ -34,64 +34,6 @@ describe('formatOf', () => {
     ['work in progress is chatter', { work: { intentId: 'i', status: 'running' } }, null],
     ['work done is a note', { work: { intentId: 'i', status: 'completed' } }, 'note'],
   ])('%s', (_, o, want) => expect(formatOf(it0(o))).toBe(want))
-})
-
-describe('a picture weevils made for a post that came with none', () => {
-  const cover = [{ id: 'c', type: 'image' as const, url: '/c', name: 's.abc.cover.png', bytes: 1, made: 'cover' as const, dark: '/d', alt: 'A phone, its button in place' }]
-  const page = [{ ...cover[0], made: 'page' as const }]
-
-  it.each<[string, Partial<ForYouItem>]>([
-    ['a result', { kind: 'session', tone: 'result' }],
-    ['a mail', { kind: 'mail' }],
-    ['a word of weevboss', { kind: 'boss' }],
-    ['a question', { kind: 'session', tone: 'question' }],
-    ['a cut session', { kind: 'session', tone: 'alert' }],
-    ['an alert', { kind: 'alert', tone: 'alert' }],
-    ['weevboss asking with buttons', { kind: 'boss', id: 'b:1', actions: [{ id: 'a', label: 'do' }] }],
-    ['choices still open', { kind: 'boss', tone: 'question', decisions: [{ id: 'd', question: 'Ship?', choices: [{ id: 'y', label: 'Yes' }] }] }],
-    ['choices all answered', { kind: 'boss', tone: 'question', decisions: [{ id: 'd', question: 'Ship?', choices: [{ id: 'y', label: 'Yes' }], answer: { choices: ['y'], at: 1 } }] }],
-    ['work that is finished', { kind: 'boss', work: { intentId: 'w', status: 'completed' } }],
-  ])('%s with a made picture is a post to look at', (_name, over) => {
-    expect(formatOf(it0({ ...over, media: cover }))).toBe('visual')
-    expect(formatOf(it0({ ...over, media: page }))).toBe('visual')
-    expect(madePicture(it0({ ...over, media: cover }))?.id).toBe('c')
-  })
-
-  it('never shows a post that would not have shown without it', () => {
-    for (const hidden of [
-      it0({ kind: 'proposals', cards: [{ id: 'c', title: 'T', why: '', source: 'tip', kind: 'k' }] }),
-      it0({ kind: 'session', tone: 'neutral' }),
-      it0({ kind: 'mail', title: '[weevboss] ACTION — brief' }),
-      it0({ id: 'auto:go:1', kind: 'boss' }),
-      it0({ kind: 'boss', work: { intentId: 'w', status: 'running' } }),
-      it0({ kind: 'talk', talk: { state: 'settled' } as never }),
-    ]) expect(formatOf({ ...hidden, media: cover })).toBeNull()
-    // A routine run, a bare title, a stale result: weevils' picture does not make them news.
-    expect(routine(it0({ kind: 'session', tone: 'result', text: 'Run skipped: no new batch.', media: cover }))).toBe(true)
-    expect(worthShowing(it0({ kind: 'session', tone: 'result', text: 'Run skipped: no new batch.', media: cover }))).toBe(false)
-    expect(worthShowing(it0({ kind: 'boss', text: 'Ideas index.', media: cover }))).toBe(false)
-    expect(stream([it0({ kind: 'session', tone: 'result', text: 'I fixed the checkout button on the shop page.', at: NOW - STALE_MS - 1, media: cover })])).toEqual([])
-    // A question waits however old it is, picture or not.
-    expect(stream([it0({ kind: 'session', tone: 'question', text: 'Should I keep the old cookie for the login?', at: NOW - STALE_MS - 1, media: cover })])).toHaveLength(1)
-  })
-
-  it('a talk stays a talk, and a piece keeps its own reading (it unfolds in place)', () => {
-    expect(formatOf(it0({ kind: 'talk', talk: { state: 'open' } as never, media: cover }))).toBe('talk')
-    expect(formatOf(it0({ kind: 'boss', title: 'The night', text: 'x '.repeat(300), media: cover }))).toBe('piece')
-  })
-
-  it('does not change what the post says, nor make it richer than a post with a picture of its own', () => {
-    const plain = it0({ kind: 'session', tone: 'result', title: 'Checkout fixes', text: 'I fixed the checkout button. It now lines up with the others.' })
-    expect(postParts({ ...plain, media: cover })).toEqual(postParts(plain))
-    expect(richness({ ...plain, media: cover })).toBe(richness(plain))
-    expect(richness({ ...plain, media })).toBeGreaterThan(richness({ ...plain, media: cover }))
-  })
-
-  it('a post with a picture of its own has no made picture', () => {
-    expect(madePicture(it0({ kind: 'media', media }))).toBeUndefined()
-    expect(madePicture(it0({ kind: 'media', media: [...media, ...cover] }))).toBeUndefined()
-    expect(madePicture(it0({ kind: 'boss' }))).toBeUndefined()
-  })
 })
 
 describe('a post: title on top, short text under it', () => {

@@ -38,7 +38,7 @@ import { CostOptimizer, RUN_EVERY_MS as COST_EVERY_MS } from './cost.ts'
 import CostM from './i18n/cost.ts'
 import { Weevils, isTestBrief, joinContext, withFiles } from './core.ts'
 import { uiChoice, uiDirs, UI_COOKIE } from './ui-choice.ts'
-import { lang, requestLang, withLang, setLang, tr, withInstallLang, user, installationLang, readerLang } from './i18n.ts'
+import { lang, requestLang, withLang, setLang, tr, withInstallLang, user, installationLang } from './i18n.ts'
 import M from './i18n/api.ts'
 import PM from './i18n/pages.ts'
 import P from './i18n/push.ts'
@@ -107,16 +107,13 @@ import { Optimizers, optimizerRoutes } from './optimizers.ts'
 import { Sleep } from './sleep.ts'
 import { ThemePref } from './theme-pref.ts'
 import { CUSTOM_DIR, customLayer } from './custom-layer.ts'
-import { ForYou, MAX_FEED, arrange, foryouRoutes, keepLive, type MachineState } from './foryou.ts'
+import { ForYou, foryouRoutes, type MachineState } from './foryou.ts'
 import { docsRoutes, projectDocs } from './project-docs-http.ts'
 import { ForYouNumbers } from './foryou-numbers.ts'
 import { photoSource, relayAttachment, serveAttachment } from './attachments.ts'
 import { Captures } from './captures.ts'
 import CapM from './i18n/captures.ts'
 import { MediaShelf } from './foryou-media.ts'
-import { Covers, childAble, childDraw } from './foryou-covers.ts'
-import { colorSlots } from '../shared/color-slots.ts'
-import { streamOf } from '../shared/foryou-format.ts'
 import { Curator } from './foryou-curator.ts'
 import { Voices, voiceParam } from './foryou-voice.ts'
 import { geminiKey, liveUpgrade, sameOrigin } from './live.ts'
@@ -581,36 +578,9 @@ const talkProjects = () => {
 }
 const captureLibrary = new Captures(DATA_DIR)
 const mediaShelf = new MediaShelf({ file: path.join(DATA_DIR, 'foryou-media.json'), roots: [...PROJECT_ROOTS, INBOX_DIR, DATA_DIR] })
-// No For you post without a picture (server/foryou-covers.ts): a post that came with none gets one weevils makes itself,
-// drawn in a child process, never on the way of a request. The model part: at most WEEVILS_COVER_HOURLY calls an hour
-// (40 by default, 0 keeps the instant covers only), while the app looks at For you.
-const COVERS_DIR = path.join(DATA_DIR, 'foryou-covers')
-const covers: Covers | null = ORCHESTRATOR
-  ? new Covers({
-      dir: COVERS_DIR,
-      shelf: mediaShelf,
-      draw: childDraw(COVERS_DIR),
-      able: childAble,
-      model: (prompt, timeout, schema) => smart(prompt, timeout, schema),
-      wanted: () => foryou?.wanted() ?? false,
-      changed: () => foryou?.pictured(),
-      // Asked off the snapshot's own build (the drawing runs later): the app's own colour rule, on the same projects.
-      slots: () => colorSlots(w.snapshot().projects.map((p) => p.id)),
-      projectName: (id) => w.snapshot().projects.find((p) => p.id === id)?.name,
-      // Only what the app's stream really shows is worth a model call (routine runs and duplicates are left out
-      // there), judged on the feed's own order: what streamOf folds and where it stops depend on it.
-      shown: (items) => streamOf(keepLive(arrange(items, Date.now()), MAX_FEED)),
-      // weevils' own pages are photographed on this machine, signed in for a few minutes (server/capture-tokens.ts).
-      own: () => ({ hosts: [PUBLIC_URL ? new URL(PUBLIC_URL).host : '', `127.0.0.1:${PORT}`, `localhost:${PORT}`].filter(Boolean).map((h) => h.toLowerCase()), origin: `http://127.0.0.1:${PORT}`, token: () => captures.mint() }),
-      // Only a page that exists and is served as files: a proposal is drawn by the app, which is never a picture.
-      ownPage: (kind, slug) => {
-        const page = pages.get(slug)
-        return page && kind !== 'proposal' && page.kind !== 'proposal' ? { changedAt: page.updatedAt } : null
-      },
-      // What is written into a picture (a diagram's legend, one of weevils' pages) is in the language the person reads.
-      lang: () => readerLang(),
-    })
-  : null
+// The covers weevils once drew for posts that came with no picture: their folder goes (a post shows a picture only
+// when it has a real one: what an agent published, a capture, a compare).
+fs.rm(path.join(DATA_DIR, 'foryou-covers'), { recursive: true, force: true }, () => {})
 const foryou: ForYou | null = ORCHESTRATOR
   ? new ForYou(w, {
       softwares: () => softwareCatalog(w),
@@ -640,7 +610,6 @@ const foryou: ForYou | null = ORCHESTRATOR
         return talks?.items() ?? []
       },
       talkAside: (id) => void talks?.aside(id),
-      covers,
     })
   : null
 w.foryou = foryou

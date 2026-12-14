@@ -2112,54 +2112,6 @@ describe('older stored tiles', () => {
 
 // ---------------------------------------------------------------- automation runs that did nothing
 
-describe('a picture on every post (server/foryou-covers.ts plugs in here)', () => {
-  const picture = (id: string) => ({ id: `c-${id}`, type: 'image' as const, url: `/api/foryou/media/c-${id}`, name: 'x.cover.png', bytes: 1, made: 'cover' as const })
-
-  it('shows the pipeline the posts as recorded, and sends each one out with the picture made for it', () => {
-    const seen: string[][] = []
-    const fy = make({ covers: { see: (items) => void seen.push(items.map((i) => i.id)), seeOlder: () => {}, dress: (i) => (i.media?.length ? i : { ...i, media: [picture(i.id)] }) } })
-    const post = fy.post('The checkout button now lines up with the others.')
-    shelf.known.add('/home/u/projects/myshop/shot.png')
-    const shown = fy.addMedia({ path: '/home/u/projects/myshop/shot.png', caption: 'The new title screen' })
-    const items = fy.feed().items
-    expect(items.find((i) => i.id === post.id)?.media).toEqual([picture(post.id)])
-    // A post with a picture of its own goes out as it is.
-    expect(items.find((i) => i.id === shown.id)?.media?.[0].made).toBeUndefined()
-    // What the pipeline is shown has no picture of ours yet: it judges the post as it came.
-    expect(seen.at(-1)).toEqual(expect.arrayContaining([post.id, shown.id]))
-  })
-
-  it('leaves out, for the seconds its first picture takes, a post the pipeline holds back; it comes when the pipeline says so', () => {
-    let held = true
-    const fy = make({ covers: { see: () => {}, seeOlder: () => {}, dress: (i) => (held ? null : { ...i, media: [picture(i.id)] }) } })
-    const post = fy.post('The checkout button now lines up with the others.')
-    expect(ids(fy)).not.toContain(post.id)
-    held = false
-    const rev = fy.feed().rev
-    const bumps = host.bump.mock.calls.length
-    // The picture arrived: a new revision, the app reads the stream again.
-    fy.pictured()
-    expect(fy.feed().rev).toBeGreaterThan(rev)
-    expect(host.bump.mock.calls.length).toBeGreaterThan(bumps)
-    expect(find(fy, post.id)?.media?.[0].made).toBe('cover')
-  })
-
-  it('dresses the older pages of the history too', () => {
-    const older: string[] = []
-    const fy = make({ covers: { see: () => {}, seeOlder: (items) => void older.push(...items.map((i) => i.id)), dress: (i) => ({ ...i, media: [picture(i.id)] }) } })
-    const post = fy.post('The checkout button now lines up with the others.')
-    const page = fy.older(now + 1)
-    expect(page.items.find((i) => i.id === post.id)?.media?.[0].made).toBe('cover')
-    expect(older).toContain(post.id)
-  })
-
-  it('without the pipeline (a machine that is not the main one, a test), the stream is as before', () => {
-    const fy = make()
-    const post = fy.post('The checkout button now lines up with the others.')
-    expect(find(fy, post.id)?.media).toBeUndefined()
-  })
-})
-
 describe('an automation run that did nothing is never a card', () => {
   const run = (over: Partial<Session> = {}) => session({ id: 'run-1', title: 'Building the ad factory', cwd: '/home/u/projects/.auto/myshop-ads/a1b2c3d4e5', ...over })
 

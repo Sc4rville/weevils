@@ -12,12 +12,11 @@ import { SaveMediaButton, useLongPressSave } from './save-media'
 import { resolveOpen, useForYouOpen } from './foryou-open'
 import { busyOf } from './foryou-busy'
 import { MockupFrame, mockupOf, sideOf } from './foryou-mockup'
-import { MadeSwap, madeSrc, useDarkTheme } from './foryou-made'
 import { compareFrames, type CompareLayout, type FrameBox } from '../../shared/compare-layout.ts'
 import { rawEngineeringNotice } from '../../shared/feed-text.ts'
 import { closableFeedNotice, feedNoticeKey, noticeKey } from '../../shared/notices.ts'
 import { Notice, NoticeClose, useNotice } from './notice'
-import { cleanSubject, formatOf, madePicture, postParts, streamOf, worthShowing, type ForYouFormat } from './foryou-format'
+import { cleanSubject, formatOf, postParts, streamOf, worthShowing, type ForYouFormat } from './foryou-format'
 import { olderStream, useForYouOlder } from './foryou-older'
 import { short } from './auto-model'
 import { shownEvidence } from '../../shared/evidence.ts'
@@ -135,9 +134,7 @@ function MediaTile({ m, link }: { m: ForYouMedia; link?: PostLink }) {
   const tile = useRef<HTMLDivElement>(null)
   const video = useRef<HTMLVideoElement>(null)
   const inView = useInView(tile, 0.6)
-  // A cover weevils drew has a night twin: the one for the theme worn is the picture shown, opened and saved.
-  const src = madeSrc(m, useDarkTheme())
-  const target = { url: src, name: m.name, type: m.type }
+  const target = { url: m.url, name: m.name, type: m.type }
   const notOpen = useLongPressSave(tile, target)
   // The size the server read from the file's header, else the one the browser finds once it loads.
   const [size, setSize] = useState<{ w: number; h: number } | null>(m.w && m.h ? { w: m.w, h: m.h } : null)
@@ -179,9 +176,8 @@ function MediaTile({ m, link }: { m: ForYouMedia; link?: PostLink }) {
     }
   }, [inView])
   return (
-    <div ref={tile} className={`fy-media fy-mocked save-media-host${pair ? ' fy-paired' : ''}${m.type === 'video' ? ' fy-clip' : ''}${playing ? ' fy-playing' : ''}${inView ? ' fy-inview' : ''}${focus?.flat ? ' fy-flat' : ''}${kind === 'cover' ? ' fy-covered' : ''}${m.made ? ` fy-made fy-made-${m.made}` : ''}`}>
-    {/* A made picture that says what it shows is named by that sentence (its alt), not by a file name of weevils' own. */}
-    <button type="button" className="fy-media-hit" onClickCapture={notOpen} onClick={() => (link ? openPostLink(link, app) : push({ kind: 'media', url: src, type: m.type, name: m.name }))} aria-label={link ? t.openLink(linkText(link)) : m.made && m.alt ? undefined : t.openMedia(m.name)}>
+    <div ref={tile} className={`fy-media fy-mocked save-media-host${pair ? ' fy-paired' : ''}${m.type === 'video' ? ' fy-clip' : ''}${playing ? ' fy-playing' : ''}${inView ? ' fy-inview' : ''}${focus?.flat ? ' fy-flat' : ''}`}>
+    <button type="button" className="fy-media-hit" onClickCapture={notOpen} onClick={() => (link ? openPostLink(link, app) : push({ kind: 'media', url: m.url, type: m.type, name: m.name }))} aria-label={link ? t.openLink(linkText(link)) : t.openMedia(m.name)}>
       {pair ? (
         <PairFloat m={m} size={size!} layout={pair.layout} frames={pair.frames} inView={inView} />
       ) : (
@@ -190,8 +186,7 @@ function MediaTile({ m, link }: { m: ForYouMedia; link?: PostLink }) {
             // #t: the first frame shows even where a poster is missing and nothing plays yet (iPhone).
             <video ref={video} src={`${m.url}#t=0.001`} poster={crop ? undefined : m.poster} style={crop} playsInline muted loop preload="metadata" onPlaying={() => setPlaying(true)} onPause={() => setPlaying(false)} onLoadedMetadata={(e) => sized(e.currentTarget.videoWidth, e.currentTarget.videoHeight)} />
           ) : (
-            // A picture weevils made is shown whole, as drawn: never judged flat, never re-centred.
-            <img src={src} alt={m.alt ?? ''} loading="lazy" decoding="async" draggable={false} style={focus && kind !== 'phone' ? { objectPosition: `50% ${focus.at}%` } : undefined} onLoad={(e) => { const el = e.currentTarget; sized(el.naturalWidth, el.naturalHeight); if (!m.made) setFocus(busyOf(el)) }} />
+            <img src={m.url} alt="" loading="lazy" decoding="async" draggable={false} style={focus && kind !== 'phone' ? { objectPosition: `50% ${focus.at}%` } : undefined} onLoad={(e) => { const el = e.currentTarget; sized(el.naturalWidth, el.naturalHeight); setFocus(busyOf(el)) }} />
           )}
         </MockupFrame>
       )}
@@ -201,8 +196,7 @@ function MediaTile({ m, link }: { m: ForYouMedia; link?: PostLink }) {
         </span>
       )}
     </button>
-    {/* Nothing of the person's to keep in a picture weevils made: no save button (a long press still saves it). */}
-    {!m.made && <SaveMediaButton target={target} />}
+    <SaveMediaButton target={target} />
     </div>
   )
 }
@@ -336,18 +330,7 @@ function PostMedia({ item }: { item: ForYouItem }) {
   if (!media.length) return null
   // A link that only says « try this theme » is the line under the title: a tap on the picture shows the picture.
   const link = isTryLink(item) ? undefined : item.link
-  // The picture weevils made for a post that came with none: one tile, its better version fading in over the instant
-  // one. A tap opens the page it is a picture of (the address that was photographed, wherever the post wrote it); a
-  // drawn cover or a diagram opens like any picture.
-  const made = madePicture(item)
-  if (made) return <div className="fy-post-media"><div className="fy-media-strip"><MadeSwap m={made}>{(m) => <MediaTile m={m} link={m.made === 'page' ? (m.page && m.page !== link?.url ? { url: m.page } : link) : undefined} />}</MadeSwap></div></div>
   return <div className="fy-post-media">{media.length === 2 ? <div className="fy-two">{media.map((m) => <MediaTile key={m.id} m={m} link={link} />)}</div> : <MediaStrip media={media} link={link} />}</div>
-}
-
-/** The pages of weevils a post's words name, each a living link on its own line. */
-function PageLinks({ links }: { links: { href: string; label?: string }[] }) {
-  if (!links.length) return null
-  return <div className="in fy-page-links">{links.map((link) => <p key={link.href}><LivingLink {...link} /></p>)}</div>
 }
 
 /** Opens a post's sheet (ForYouPage provides it). */
@@ -376,7 +359,7 @@ export async function replyToPost(item: ForYouItem, words: string, files: Attach
   } else await fy.reply(item.id, words)
 }
 
-function Post({ item, format, links = [] }: CardProps & { format: ForYouFormat; links?: { href: string; label?: string }[] }) {
+function Post({ item, format }: CardProps & { format: ForYouFormat }) {
   const t = useT(M)
   const sheet = useContext(SheetCtx)
   const side = useContext(ForYouSide)
@@ -391,11 +374,6 @@ function Post({ item, format, links = [] }: CardProps & { format: ForYouFormat; 
   const themes = useMemo(() => postThemes(item), [item])
   const stale = postThemesUnknown(item)
   useEffect(() => { if (stale) staleApp.check?.() }, [stale])
-  // The picture weevils made goes right under the words and their links, above what the post asks: its answers stay
-  // last, where the thumb is. A post made of its choices keeps them right under the heading that announces them: its
-  // picture comes after the list. (A picture of the post's own keeps its place, under everything.)
-  const made = !!madePicture(item)
-  const listed = !!item.decisions?.length
   return (
     <>
       <button type="button" className="in fy-post-head fy-hit" onClick={tap} disabled={!tap} aria-haspopup="dialog">
@@ -406,14 +384,10 @@ function Post({ item, format, links = [] }: CardProps & { format: ForYouFormat; 
       </button>
       {item.link && !isTryLink(item) && <PostLinkLine link={item.link} />}
       <ThemeTryLinks themes={themes} />
-      {/* The pages its words name, at the same place as its link: above the picture, never under it. */}
-      {made && <PageLinks links={links} />}
-      {made && !listed && <PostMedia item={item} />}
       <Decisions item={item} />
-      {made && listed && <PostMedia item={item} />}
       {/* A « needs you » post: its answers, and where to write, right under it (foryou-answer.tsx). */}
       <AnswerLine item={item} write={side?.takes(item) ? () => side.tap(item) : sheet ? () => sheet(item) : undefined} />
-      {format === 'visual' && !made && <PostMedia item={item} />}
+      {format === 'visual' && <PostMedia item={item} />}
       {/* Nothing under it: what was not checked lives in the post opened (PostLimits), never as a line on the card. */}
       <div className="in fy-post-foot" />
     </>
@@ -604,8 +578,8 @@ export function ForYouItemView({ item, compact, alt }: { item: ForYouItem; compa
   return (
     <article ref={band} className={`${bandClass(item, format)} fy-item fy-post${alt ? ' fy-alt' : ''}${closable ? ' notice-shell' : ''}${inView ? ' fy-inview' : ''}`} style={style} data-fy={item.id} data-fy-format={format}>
       {closable && <NoticeClose about={item.title ?? item.text} onClose={() => { dismiss(); void fy.dismiss(item.id) }} />}
-      <Post item={item} fy={fy} format={format} links={links} />
-      {!madePicture(item) && <PageLinks links={links} />}
+      <Post item={item} fy={fy} format={format} />
+      {!!links.length && <div className="in fy-page-links">{links.map((link) => <p key={link.href}><LivingLink {...link} /></p>)}</div>}
       <OutboxStatus scope={`/api/foryou/${encodeURIComponent(item.id)}/`} eventId={feedNoticeKey(item)} />
       {err && (
         <Notice eventId={noticeKey('error:foryou', location.pathname, location.hash, err)} className="fy-err" role="alert">

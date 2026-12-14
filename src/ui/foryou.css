@@ -1737,37 +1737,6 @@ button.fy-hit {
   margin: 0;
 }
 
-/* A picture weevils made for the post (foryou-made.tsx): when the better one replaces the instant cover, a short
-   cross-fade, opacity only; the one leaving lies over the one arriving and takes no tap. */
-.fy-made-swap {
-  position: relative;
-  /* It stands where the tile stood, the strip's one full-width item (a tile sizes itself from its container: left to
-     shrink to its content, it would have no width at all). */
-  flex: 0 0 100%;
-  min-width: 0;
-}
-.fy-made-swap.swapping > .fy-made-in {
-  animation: fy-made-in 220ms ease-out both;
-}
-.fy-made-out {
-  position: absolute;
-  inset: 0 0 auto;
-  pointer-events: none;
-  animation: fy-made-out 220ms ease-out both;
-}
-@keyframes fy-made-in {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-@keyframes fy-made-out {
-  from { opacity: 1; }
-  to { opacity: 0; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .fy-made-swap.swapping > .fy-made-in { animation: none; }
-  .fy-made-out { display: none; }
-}
-
 /* A post's direct link (shared/post-link.ts), under its words: where what it shows lives, one tap away. */
 .fy-post-link {
   /* Vertical margins only: .in centres it in the post's column, like the title above (a wide screen included). */

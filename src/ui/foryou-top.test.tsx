@@ -232,16 +232,6 @@ describe('l’aperçu de « pour toi »', () => {
     expect(host.textContent).not.toMatch(/\b(session|mail|boss|proposals|media)\b/)
   })
 
-  it('a picture weevils made for a post is not a thumb of this strip: a line keeps what it had, its voice included', async () => {
-    const cover = { id: 'c1', type: 'image' as const, url: '/api/foryou/media/c1', name: 's.abc.cover.png', bytes: 10, made: 'cover' as const }
-    net.feed = feedOf([item('a', { kind: 'session', who: 'weevboss', text: 'La page est prête.', voice: 'nova', media: [cover] })])
-    render(snap({ rev: 1, unseen: 1 }), <ForYouPeek />)
-    await flush()
-    const line = host.querySelector('.fyt-item[data-fy="a"]')!
-    expect(line.querySelector('.fyt-thumb')).toBeNull()
-    expect(line.querySelector('.fyt-wave')).toBeTruthy()
-  })
-
   it('les médias achevés gardent leurs vignettes, les propositions ne deviennent pas des notifications', async () => {
     net.feed = feedOf([
       item('i', { kind: 'media', who: 'session', projectId: 'p', text: 'Le rendu est prêt.', media: [{ id: 'm1', type: 'image', url: '/api/foryou/media/m1', name: 'rendu.png', bytes: 10 }] }),

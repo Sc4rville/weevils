@@ -10,7 +10,7 @@
 // What never makes a post: figures alone (milestones, counters, stats), automated proposals and « ideas », generated
 // trivia, automation bookkeeping, routine runs that did nothing, and work still in progress.
 import { maskSecrets } from './secrets.ts'
-import type { ForYouItem, ForYouMedia } from './foryou.ts'
+import type { ForYouItem } from './foryou.ts'
 
 /** Talks that ended under the person's eyes during this visit (the app's own memory, src/ui/talk-ended.ts): the app
  *  plugs it in; the server, which reads these rules too (which posts are worth a picture), knows of none. */
@@ -32,11 +32,7 @@ export const TEXT_MAX = 170
 /** An authored text this long is a piece (read in place), not a note. */
 export const PIECE_MIN = 420
 
-/** Something of its own to look at (what an agent published): never a picture weevils made for it. */
-const hasVisual = (i: ForYouItem) => !!i.media?.some((m) => !m.made) || !!i.composition || !!i.resultGroup?.final
-
-/** The picture weevils made for a post that came with none (server/foryou-covers.ts), when it has nothing of its own. */
-export const madePicture = (i: ForYouItem): ForYouMedia | undefined => (hasVisual(i) ? undefined : i.media?.find((m) => m.made))
+const hasVisual = (i: ForYouItem) => !!i.media?.length || !!i.composition || !!i.resultGroup?.final
 
 /** A run that did nothing worth a look (« skipped this run », « nothing new », « still paused »): routine, not news. */
 export function routine(item: ForYouItem): boolean {
@@ -45,17 +41,8 @@ export function routine(item: ForYouItem): boolean {
   return /\b(?:skipp?(?:ed|ing)?|nothing (?:new|to (?:do|report))|no (?:new|change|batch|update)s?\b|still (?:paused|stopped|waiting)|run skipped)\b/i.test(head)
 }
 
-/** The layout an item takes in the stream, or null when it is hidden. A post weevils gave a picture is a post to look
- *  at (« visual ») whatever it was: a note, a mail, a question with its choices. Only a piece keeps its own reading (it
- *  unfolds in place), with the picture under its words. The picture never decides whether a post shows, nor what it
- *  says: that is read from the post as it came (ownFormat). */
+/** The layout an item takes in the stream, or null when it is hidden. */
 export function formatOf(item: ForYouItem): ForYouFormat | null {
-  const f = ownFormat(item)
-  return f && f !== 'talk' && f !== 'piece' && madePicture(item) ? 'visual' : f
-}
-
-/** The layout of an item as it came, before any picture weevils made for it. */
-function ownFormat(item: ForYouItem): ForYouFormat | null {
   // A talk while it is open (settled and faded ones leave the stream); one that ended under the person's eyes stays
   // for this visit (talk-ended.ts).
   if (item.talk) return item.talk.state === 'open' || (item.talk.state === 'settled' && endedHere(item.talk.id)) ? 'talk' : null
@@ -170,7 +157,7 @@ export function richness(item: ForYouItem): number {
 
 /** Shown at all: a layout, words that say something (not a bare 3-word title, not bookkeeping, not a routine run). */
 export function worthShowing(item: ForYouItem, strict = true): boolean {
-  const f = ownFormat(item)
+  const f = formatOf(item)
   if (!f) return false
   if (f === 'talk') return true
   if (lifecycleLine(item.text) || lifecycleLine(item.title ?? '')) return false
@@ -209,7 +196,7 @@ export function streamOf(items: ForYouItem[], cap = STREAM_CAP, strict = true, n
     if (kept.length >= cap) break
     if (formatOf(i) === 'talk') { kept.push(i); continue }
     if (!worthShowing(i, strict)) continue
-    if (strict && ownFormat(i) !== 'action' && i.at && now - i.at > STALE_MS) continue
+    if (strict && formatOf(i) !== 'action' && i.at && now - i.at > STALE_MS) continue
     const job = jobOf(i)
     if (job && jobs.has(job)) {
       const at = jobs.get(job)!

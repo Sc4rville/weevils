@@ -246,6 +246,16 @@ once, and the code follows. Behaviour is never flipped back and forth.
 - **One motion for everything**: the app's page spring (`spring` in src/ui/bits.tsx). The directions are written once,
   in `next/src/moves.ts`, and its tests pin them.
 - **Reduced motion**: nothing slides. Every screen simply appears.
+- **Inside a conversation, one standard** (2026-12-14, « it's just blocks that arrive »): how a thread moves — your
+  message leaving the box, the line at work, words coming in, a reply landing, what arrived while you read above —
+  is written in [conversation-life.md](conversation-life.md) and lives in `src/ui/convo/`, the same for weevboss's
+  thread, a Claude or Codex session and a side talk. Nothing in a thread unfolds in height any more (this replaces
+  the app's `Appear` there): what arrives is at its full height at once and settles from just under its place. The
+  page spring above stays the one motion of screens; a thread's own moves are short, flat and never overshoot.
+- **A whole reply's « copy » is not on every paragraph** (2026-12-14): it shows under the pointer on a computer, and
+  while a finger is held on the reply on a phone. **A session where only you and its agent talk names nobody** (its
+  head says who answers; the lone « claude » over a reply was noise); the agent is named once another voice is in
+  the thread (weevboss's brief, another agent).
 
 ## What a conversation shows: the classic app's own components
 

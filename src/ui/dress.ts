@@ -158,15 +158,20 @@ export const DRESS: Partial<Record<Theme, Dress>> = {
   paper: { w: 1.6, cap: 'round', join: 'round', icons: {} },
   console: { w: 1.5, cap: 'square', join: 'miter', icons: {} },
   aurora: { w: 1.75, cap: 'round', join: 'round', icons: {} },
+  frost: { w: 1.75, cap: 'round', join: 'round', icons: {} },
   toy: { w: 3, cap: 'round', join: 'round', icons: {} },
 }
 
 /** The worlds: themes that change the shape of things (src/ui/worlds.css) and keep weevils' own signs. */
-export const WORLDS: Theme[] = ['swiss', 'paper', 'console', 'aurora', 'toy']
+export const WORLDS: Theme[] = ['swiss', 'paper', 'console', 'aurora', 'frost', 'toy']
+
+/** A theme's dress by what the page wears: the dark half of a pick (`frost-dark`, app-context.tsx wornTheme) is
+ *  dressed like its pick. */
+export const dressOf = (worn: string | undefined): Dress | undefined => (worn ? DRESS[worn.replace(/-dark$/, '') as Theme] : undefined)
 
 /** A sign as the theme draws it: its own drawing, or the set's line as one part. */
 export function drawn(name: IconName, base: string, theme: string | undefined): Drawing {
-  const own = theme ? DRESS[theme as Theme]?.icons[name] : undefined
+  const own = dressOf(theme)?.icons[name]
   if (!own) return { parts: [{ d: base }] }
   return typeof own === 'string' ? { parts: [{ d: own }] } : own
 }

@@ -34,7 +34,7 @@ theme each (src/ui/worlds.css, docs/themes.md « Worlds »):
 - `archivo` (swiss)
 - `literata` (paper), roman and italic
 - `geist-mono` (console), roman and italic
-- `figtree` (aurora)
+- `figtree` (aurora, frost)
 - `nunito` (toy)
 
 ## @fontsource/alegreya

@@ -6,7 +6,7 @@
 // from nothing in its slot, a finished one shrinks away in place.
 import { useEffect, useRef } from 'react'
 import type { Theme } from '../../src/ui/app-context.tsx'
-import { DRESS, drawn } from '../../src/ui/dress.ts'
+import { dressOf, drawn } from '../../src/ui/dress.ts'
 
 type Star = { id: string; x: number; y: number; s: number; born: number; gone?: number }
 
@@ -26,7 +26,7 @@ export function Sky({ ids, theme, onTap, reserve = 0 }: { ids: string[]; theme: 
     const css = getComputedStyle(document.documentElement)
     const fluo = css.getPropertyValue('--fluo').trim() || '#39ff14'
     const halo = theme === 'light'
-    const dress = DRESS[theme]
+    const dress = dressOf(theme)
     const star = drawn('star', STAR, theme)
     const parts = star.parts.map((p) => ({ path: new Path2D(p.d), rot: ((p.rot ?? 0) * Math.PI) / 180 }))
     const ink = (fn: (path: Path2D) => void) => {

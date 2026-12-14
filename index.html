@@ -19,6 +19,7 @@
         var t = localStorage.getItem('weevils-theme')
         if (!/^[a-z][a-z0-9-]{1,23}$/.test(t || '')) t = 'system'
         if (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches) t = 'system-dark'
+        if (t === 'frost' && matchMedia('(prefers-color-scheme: dark)').matches) t = 'frost-dark'
         document.documentElement.dataset.theme = t
         if (t.indexOf('system') === 0) document.querySelector('meta[name="theme-color"]').content = t === 'system' ? '#F8F8FC' : '#111116'
       } catch (e) {}

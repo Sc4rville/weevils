@@ -2,6 +2,15 @@
 
 A short summary of what changed after the first working version.
 
+## 2026-12-15
+
+### Frost: aurora's glass, without the colours
+- A new theme, **frost**, right after **aurora** in the list. It is aurora's design, unchanged: the frosted glass, the
+  round panes, the line of light on their edge, the same depth and the same typeface. Only the colours go: soft greys
+  instead of a coloured sky, each project a whisper of its hue, one quiet blue for the star that works.
+- It follows your device, like system: graphite when your phone is dark, warm off-white when it is light.
+- Aurora itself has not changed.
+
 ## 2026-12-14
 
 ### Five themes that are really different

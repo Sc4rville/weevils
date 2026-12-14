@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react'
-import { DRESS, drawn, useWorn } from './dress'
-import type { Theme } from './app-context'
+import { dressOf, drawn, useWorn } from './dress'
 
 /**
  * Le jeu d'icônes de weevils : une grille 24 × 24, un seul trait (2,5), des bouts et des angles droits
@@ -153,7 +152,7 @@ export function Icon({ name, dir = 'up', label, className = '' }: { name: IconNa
   const turn = TURN[dir]
   const theme = useWorn()
   // A dressed theme (src/ui/dress.ts) draws the line its own way, and some signs with its own drawing.
-  const dress = theme ? DRESS[theme as Theme] : undefined
+  const dress = dressOf(theme)
   const { parts, fill } = drawn(name, PATHS[name], theme)
   const at = (rot = 0) => (turn + rot ? `rotate(${turn + rot} 12 12)` : undefined)
   return (

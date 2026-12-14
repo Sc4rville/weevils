@@ -1,8 +1,9 @@
 /* The worlds (docs/themes.md « Worlds », 2026-12-14): themes that keep weevils' skeleton, the same layout, the same
    components, everything working exactly the same, and change everything else. Where a dressed theme (dress.css) is
    the same person in another outfit, a world has its own shape language, depth, surface, rhythm and motion: a poster's
-   rules, a pen's outlines, a terminal's hairlines, sheets of glass, keys to press. What says weevils in each of them:
-   the asterisk that turns while something works (never redrawn here), weevils' mark, the lowercase names.
+   rules, a pen's outlines, a terminal's hairlines, sheets of glass (coloured in aurora, neutral in frost), keys to
+   press. What says weevils in each of them: the asterisk that turns while something works (never redrawn here),
+   weevils' mark, the lowercase names.
 
    The rules that hold for every theme hold here too: nothing is laid over the content (no pattern, no overlay,
    test/theme-contrast.test.ts), every face is shipped (src/fonts), and the colours are measured: text at 7:1 on every
@@ -45,31 +46,31 @@
 
 /* Each block of the side bar and each For you post stands alone, with room around it and its own corners (--card-r);
    the box to write in floats over the foot of the page. What a card is made of is each world's own. */
-:root:is([data-theme='paper'], [data-theme='aurora'], [data-theme='toy']) .nx-side-scroll { padding-inline: 10px; background: var(--side-bg, var(--agent)); }
-:root:is([data-theme='paper'], [data-theme='aurora'], [data-theme='toy']) .nx-side-scroll > :is(.nx-project, .nx-settings, div:has(> .band)) { margin-bottom: var(--card-gap, 10px); }
-:root:is([data-theme='paper'], [data-theme='aurora'], [data-theme='toy']) .nx-side :is(.nx-project.band, .nx-settings > .band) { border-radius: var(--card-r); overflow: clip; }
-:root:is([data-theme='paper'], [data-theme='aurora'], [data-theme='toy']) .fy-body .fy-slot { margin: 0 10px var(--card-gap, 10px); }
-:root:is([data-theme='paper'], [data-theme='aurora'], [data-theme='toy']) .fy-body .fy-item.band { border-radius: var(--card-r); overflow: clip; }
-:root:is([data-theme='paper'], [data-theme='aurora'], [data-theme='toy']) :is(.nx-composer, .nx-stage .page-foot) { padding-inline: 10px; }
-:root:is([data-theme='paper'], [data-theme='aurora'], [data-theme='toy']) :is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer { border-radius: var(--box-r, var(--card-r)); }
-:root:is([data-theme='paper'], [data-theme='aurora'], [data-theme='toy']) :is(:is(.nx-thread, .nx-stage .session-thread) .msg.band.tone:not(.orch), .nx-me, .fy-side-m.me, .nx-talk-turn.you), :root:is([data-theme='paper'], [data-theme='aurora'], [data-theme='toy']) :is(.nx-thread, .nx-stage .session-page .session-thread) .msg.band.orch.peer { --fade: 0px; --mine-mask: none; }
-:root:is([data-theme='paper'], [data-theme='aurora'], [data-theme='toy']) :is(.nx-thread, .nx-stage .session-thread) .msg.band.tone:not(.orch) > .in, :root:is([data-theme='paper'], [data-theme='aurora'], [data-theme='toy']) .nx-me { padding: 10px 16px; }
-:root:is([data-theme='paper'], [data-theme='aurora'], [data-theme='toy']) :is(.nx-thread, .nx-stage .session-page .session-thread) .msg.band.orch.peer > .in { padding: 10px 16px; }
-:root:is([data-theme='paper'], [data-theme='aurora'], [data-theme='toy']) :is(.nx-thread, .nx-stage .session-thread) .msg.band.tone:not(.orch) :is(.reactions, .reaction) { right: 8px; }
+:root:is([data-theme='paper'], [data-theme='aurora'], [data-theme='frost'], [data-theme='frost-dark'], [data-theme='toy']) .nx-side-scroll { padding-inline: 10px; background: var(--side-bg, var(--agent)); }
+:root:is([data-theme='paper'], [data-theme='aurora'], [data-theme='frost'], [data-theme='frost-dark'], [data-theme='toy']) .nx-side-scroll > :is(.nx-project, .nx-settings, div:has(> .band)) { margin-bottom: var(--card-gap, 10px); }
+:root:is([data-theme='paper'], [data-theme='aurora'], [data-theme='frost'], [data-theme='frost-dark'], [data-theme='toy']) .nx-side :is(.nx-project.band, .nx-settings > .band) { border-radius: var(--card-r); overflow: clip; }
+:root:is([data-theme='paper'], [data-theme='aurora'], [data-theme='frost'], [data-theme='frost-dark'], [data-theme='toy']) .fy-body .fy-slot { margin: 0 10px var(--card-gap, 10px); }
+:root:is([data-theme='paper'], [data-theme='aurora'], [data-theme='frost'], [data-theme='frost-dark'], [data-theme='toy']) .fy-body .fy-item.band { border-radius: var(--card-r); overflow: clip; }
+:root:is([data-theme='paper'], [data-theme='aurora'], [data-theme='frost'], [data-theme='frost-dark'], [data-theme='toy']) :is(.nx-composer, .nx-stage .page-foot) { padding-inline: 10px; }
+:root:is([data-theme='paper'], [data-theme='aurora'], [data-theme='frost'], [data-theme='frost-dark'], [data-theme='toy']) :is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer { border-radius: var(--box-r, var(--card-r)); }
+:root:is([data-theme='paper'], [data-theme='aurora'], [data-theme='frost'], [data-theme='frost-dark'], [data-theme='toy']) :is(:is(.nx-thread, .nx-stage .session-thread) .msg.band.tone:not(.orch), .nx-me, .fy-side-m.me, .nx-talk-turn.you), :root:is([data-theme='paper'], [data-theme='aurora'], [data-theme='frost'], [data-theme='frost-dark'], [data-theme='toy']) :is(.nx-thread, .nx-stage .session-page .session-thread) .msg.band.orch.peer { --fade: 0px; --mine-mask: none; }
+:root:is([data-theme='paper'], [data-theme='aurora'], [data-theme='frost'], [data-theme='frost-dark'], [data-theme='toy']) :is(.nx-thread, .nx-stage .session-thread) .msg.band.tone:not(.orch) > .in, :root:is([data-theme='paper'], [data-theme='aurora'], [data-theme='frost'], [data-theme='frost-dark'], [data-theme='toy']) .nx-me { padding: 10px 16px; }
+:root:is([data-theme='paper'], [data-theme='aurora'], [data-theme='frost'], [data-theme='frost-dark'], [data-theme='toy']) :is(.nx-thread, .nx-stage .session-page .session-thread) .msg.band.orch.peer > .in { padding: 10px 16px; }
+:root:is([data-theme='paper'], [data-theme='aurora'], [data-theme='frost'], [data-theme='frost-dark'], [data-theme='toy']) :is(.nx-thread, .nx-stage .session-thread) .msg.band.tone:not(.orch) :is(.reactions, .reaction) { right: 8px; }
 
 /* ---------- Shared: quiet words stay words ---------- */
 
 /* Like System (dress.css): what the app says in a low voice (a machine's name, a time, a plan, who wrote a line, the
    words waiting in a box) holds 4.5:1 in every world; states that dim a whole thing keep their dimming. */
-:root:is([data-theme='swiss'], [data-theme='paper'], [data-theme='console'], [data-theme='aurora'], [data-theme='toy']) :is(
+:root:is([data-theme='swiss'], [data-theme='paper'], [data-theme='console'], [data-theme='aurora'], [data-theme='frost'], [data-theme='frost-dark'], [data-theme='toy']) :is(
   .nx-row-machine, .nx-fx-plan, .nx-fx-parts, .nx-fx-fold .nx-row-title, .nx-mo-label, .nx-mo-facts dt, .rq-n, .nx-tour-count, .nx-empty,
   .nx-stage .session-page .session-thread .msg .who, .page.calm .msg .who, .thread-time, .msg.band.notice-note > .in,
   .away-card .away-note, .engine-handover .eh-name, .reply-quote, .step-raw .meta, .session-now, .session-now[data-state="calm"],
   .bring-when, .fy-line-more, .fy-no, .fy-src, .nx-row-sub, .fyt-word:not(.on)
 ) { opacity: .75; }
-:root:is([data-theme='swiss'], [data-theme='paper'], [data-theme='console'], [data-theme='aurora'], [data-theme='toy']) ::placeholder,
-:root:is([data-theme='swiss'], [data-theme='paper'], [data-theme='console'], [data-theme='aurora'], [data-theme='toy']) :is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer textarea::placeholder,
-:root:is([data-theme='swiss'], [data-theme='paper'], [data-theme='console'], [data-theme='aurora'], [data-theme='toy']) .fy-sheet-say input::placeholder { opacity: .7; }
+:root:is([data-theme='swiss'], [data-theme='paper'], [data-theme='console'], [data-theme='aurora'], [data-theme='frost'], [data-theme='frost-dark'], [data-theme='toy']) ::placeholder,
+:root:is([data-theme='swiss'], [data-theme='paper'], [data-theme='console'], [data-theme='aurora'], [data-theme='frost'], [data-theme='frost-dark'], [data-theme='toy']) :is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer textarea::placeholder,
+:root:is([data-theme='swiss'], [data-theme='paper'], [data-theme='console'], [data-theme='aurora'], [data-theme='frost'], [data-theme='frost-dark'], [data-theme='toy']) .fy-sheet-say input::placeholder { opacity: .7; }
 
 /* ---------- Swiss ---------- */
 
@@ -204,51 +205,103 @@
 :root[data-theme='paper'] .msg.orch { --orch-bg: var(--agent); background: var(--agent); border: 1.5px dashed var(--ink); border-radius: 12px; }
 :root[data-theme='paper'] :is(.nx-thread, .nx-stage .session-page .session-thread) .msg.band.orch.peer { --mine-bg: var(--agent); --mine-border: var(--pen); --mine-r: 14px 14px 14px 3px; border: 0; }
 
-/* ---------- Aurora ---------- */
+/* ---------- Glass: aurora, frost ---------- */
 
-/* Depth instead of bands: a night sky lit from three sides is the ground of everything (never over anything), and
-   what you touch floats on it as glass: round, translucent, a line of light on its upper edge. As on the systems this
-   comes from, glass is for what you handle (the side bar, the cards, the box to write in); words you read sit on
-   near-solid tints. */
+/* Depth instead of bands: a sky lit from three sides is the ground of everything (never over anything), and what you
+   touch floats on it as glass: round, translucent, a line of light on its upper edge. As on the systems this comes
+   from, glass is for what you handle (the side bar, the cards, the box to write in); words you read sit on
+   near-solid tints.
+   One design, two skies. Aurora's is a coloured night. Frost's is neutral, for who wants the glass without the
+   colours: graphite on a dark device, warm off-white on a light one (`frost` and `frost-dark`, two halves of one pick
+   like System's), one quiet blue for what works. The shapes, the depth and the motion are written once, below; each
+   theme only says what its sky and its glass are made of. */
 :root[data-theme='aurora'] {
   --sky: radial-gradient(120% 70% at 0% 0%, oklch(0.36 0.12 290), transparent 62%), radial-gradient(100% 60% at 100% 28%, oklch(0.33 0.09 215), transparent 60%), radial-gradient(110% 70% at 30% 105%, oklch(0.33 0.11 345), transparent 62%), oklch(0.17 0.045 280);
   --glass-edge: inset 0 1px 0 rgb(255 255 255 / 0.2), inset 0 0 0 1px rgb(255 255 255 / 0.07);
+  --glass: rgb(255 255 255 / 0.1);
+  --glass-head: rgb(255 255 255 / 0.07);
+  --glass-brief: rgb(255 255 255 / 0.09);
+  --glass-hot: rgb(255 255 255 / 0.12);
+  --glass-line: rgb(255 255 255 / 0.14);
+  --glass-rule: rgb(255 255 255 / 0.1);
+  --pane-shadow: 0 10px 28px rgb(0 0 0 / 0.22);
+  --box-shadow: 0 12px 32px rgb(0 0 0 / 0.28);
+  --star-glow: drop-shadow(0 0 5px color-mix(in oklab, var(--fluo) 70%, transparent));
+  --alt-dl: 0.04;
+}
+:root[data-theme='frost-dark'] {
+  --sky: radial-gradient(120% 70% at 0% 0%, oklch(0.31 0.012 265), transparent 62%), radial-gradient(100% 60% at 100% 28%, oklch(0.27 0.01 220), transparent 60%), radial-gradient(110% 70% at 30% 105%, oklch(0.28 0.014 55), transparent 62%), oklch(0.165 0.005 270);
+  --glass-edge: inset 0 1px 0 rgb(255 255 255 / 0.18), inset 0 0 0 1px rgb(255 255 255 / 0.06);
+  --glass: rgb(255 255 255 / 0.09);
+  --glass-head: rgb(255 255 255 / 0.06);
+  --glass-brief: rgb(255 255 255 / 0.08);
+  --glass-hot: rgb(255 255 255 / 0.11);
+  --glass-line: rgb(255 255 255 / 0.12);
+  --glass-rule: rgb(255 255 255 / 0.09);
+  --pane-shadow: 0 10px 28px rgb(0 0 0 / 0.26);
+  --box-shadow: 0 12px 32px rgb(0 0 0 / 0.32);
+  --star-glow: drop-shadow(0 0 5px color-mix(in oklab, var(--fluo) 50%, transparent));
+  --alt-dl: 0.04;
+}
+/* On a light sky, glass is whiter than what lies behind it: light on its upper edge, a hair of shade around it. */
+:root[data-theme='frost'] {
+  --sky: radial-gradient(120% 70% at 0% 0%, oklch(0.975 0.006 90), transparent 62%), radial-gradient(100% 60% at 100% 28%, oklch(0.87 0.014 250), transparent 60%), radial-gradient(110% 70% at 30% 105%, oklch(0.89 0.022 65), transparent 62%), oklch(0.915 0.008 85);
+  --glass-edge: inset 0 1px 0 rgb(255 255 255 / 0.95), inset 0 0 0 1px rgb(255 255 255 / 0.5), 0 0 0 1px rgb(40 40 60 / 0.05);
+  --glass: rgb(255 255 255 / 0.62);
+  --glass-head: rgb(255 255 255 / 0.4);
+  --glass-brief: rgb(255 255 255 / 0.55);
+  --glass-hot: rgb(255 255 255 / 0.7);
+  --glass-line: rgb(40 40 60 / 0.08);
+  --glass-rule: rgb(40 40 60 / 0.07);
+  --pane-shadow: 0 10px 28px rgb(50 50 70 / 0.1);
+  --box-shadow: 0 12px 32px rgb(50 50 70 / 0.14);
+  --star-glow: drop-shadow(0 0 4px color-mix(in oklab, var(--fluo) 30%, transparent));
+  --pane-veil: linear-gradient(rgb(255 255 255 / 0.4), rgb(255 255 255 / 0.4));
+  --alt-dl: -0.04;
+}
+:root:is([data-theme='aurora'], [data-theme='frost'], [data-theme='frost-dark']) {
   --card-r: 24px;
   --card-gap: 10px;
   --box-r: 28px;
   --side-bg: color-mix(in oklab, var(--agent) 58%, transparent);
   --caret: var(--fluo);
 }
-:root[data-theme='aurora'] ::selection { background: color-mix(in oklab, var(--fluo) 40%, transparent); }
-:root[data-theme='aurora'] :is(.nx-boss, .nx-center, .nx-stage) { background: var(--sky); }
+:root:is([data-theme='aurora'], [data-theme='frost'], [data-theme='frost-dark']) ::selection { background: color-mix(in oklab, var(--fluo) 40%, transparent); }
+:root:is([data-theme='aurora'], [data-theme='frost'], [data-theme='frost-dark']) :is(.nx-boss, .nx-center, .nx-stage) { background: var(--sky); }
 /* A wide window shows weevboss beside a page: one sky behind both. */
-@media (min-width: 900px) { :root[data-theme='aurora'] :is(.nx-boss, .nx-stage) { background-attachment: fixed; } }
-:root[data-theme='aurora'] .spin.fluo { filter: drop-shadow(0 0 5px color-mix(in oklab, var(--fluo) 70%, transparent)); }
+@media (min-width: 900px) { :root:is([data-theme='aurora'], [data-theme='frost'], [data-theme='frost-dark']) :is(.nx-boss, .nx-stage) { background-attachment: fixed; } }
+:root:is([data-theme='aurora'], [data-theme='frost'], [data-theme='frost-dark']) .spin.fluo { filter: var(--star-glow); }
 /* Type: light and open. */
-:root[data-theme='aurora'] .msg .text { font-weight: 400; }
-:root[data-theme='aurora'] :is(.fyt-word.on, .nx-project-name, .nx-boss-row .nx-row-title, .fy-post-t, .session-heading .h2) { font-weight: 650; letter-spacing: -0.015em; }
+:root:is([data-theme='aurora'], [data-theme='frost'], [data-theme='frost-dark']) .msg .text { font-weight: 400; }
+:root:is([data-theme='aurora'], [data-theme='frost'], [data-theme='frost-dark']) :is(.fyt-word.on, .nx-project-name, .nx-boss-row .nx-row-title, .fy-post-t, .session-heading .h2) { font-weight: 650; letter-spacing: -0.015em; }
 /* The side bar: a sheet of frosted glass, its blocks tinted panes. */
-:root[data-theme='aurora'] .nx-side-scroll { -webkit-backdrop-filter: blur(28px) saturate(1.6); backdrop-filter: blur(28px) saturate(1.6); }
-:root[data-theme='aurora'] .nx-side :is(.nx-project.band, .nx-settings > .band), :root[data-theme='aurora'] .fy-body .fy-item.band {
-  background: color-mix(in oklab, var(--c) 66%, transparent); background-image: none;
-  box-shadow: var(--glass-edge), 0 10px 28px rgb(0 0 0 / 0.22);
+:root:is([data-theme='aurora'], [data-theme='frost'], [data-theme='frost-dark']) .nx-side-scroll { -webkit-backdrop-filter: blur(28px) saturate(1.6); backdrop-filter: blur(28px) saturate(1.6); }
+:root:is([data-theme='aurora'], [data-theme='frost'], [data-theme='frost-dark']) .nx-side :is(.nx-project.band, .nx-settings > .band), :root:is([data-theme='aurora'], [data-theme='frost'], [data-theme='frost-dark']) .fy-body .fy-item.band {
+  background: color-mix(in oklab, var(--c) 66%, transparent); background-image: var(--pane-veil, none);
+  box-shadow: var(--glass-edge), var(--pane-shadow);
 }
-:root[data-theme='aurora'] .nx-side :is(.nx-row.nx-sub, .nx-fx-band, .nx-fx-band.nx-fx-session) { background: transparent !important; }
-:root[data-theme='aurora'] .nx-side .nx-row.nx-current { box-shadow: none; background: rgb(255 255 255 / 0.12) !important; }
+:root:is([data-theme='aurora'], [data-theme='frost'], [data-theme='frost-dark']) .nx-side :is(.nx-row.nx-sub, .nx-fx-band, .nx-fx-band.nx-fx-session) { background: transparent !important; }
+:root:is([data-theme='aurora'], [data-theme='frost'], [data-theme='frost-dark']) .nx-side .nx-row.nx-current { box-shadow: none; background: var(--glass-hot) !important; }
 /* A session's page: the same sky seen through its project's colour. */
 :root[data-theme='aurora'] :is(.page, .nx-session) { background: radial-gradient(120% 70% at 0% 0%, oklch(from var(--c) 0.38 calc(c * 1.5) h), transparent 62%), radial-gradient(110% 70% at 100% 100%, oklch(from var(--c) 0.3 calc(c * 1.2) calc(h + 50)), transparent 62%), oklch(from var(--c) 0.17 calc(c * 0.6) h); }
-:root[data-theme='aurora'] .page-head.band { background: rgb(255 255 255 / 0.07); box-shadow: inset 0 -1px 0 rgb(255 255 255 / 0.1); }
+:root[data-theme='frost-dark'] :is(.page, .nx-session) { background: radial-gradient(120% 70% at 0% 0%, oklch(from var(--c) 0.31 c h), transparent 62%), radial-gradient(110% 70% at 100% 100%, oklch(from var(--c) 0.27 calc(c * 0.8) calc(h + 50)), transparent 62%), oklch(from var(--c) 0.165 calc(c * 0.4) h); }
+:root[data-theme='frost'] :is(.page, .nx-session) { background: radial-gradient(120% 70% at 0% 0%, oklch(from var(--c) 0.975 calc(c * 0.5) h), transparent 62%), radial-gradient(110% 70% at 100% 100%, oklch(from var(--c) 0.87 c calc(h + 50)), transparent 62%), oklch(from var(--c) 0.915 calc(c * 0.6) h); }
+:root:is([data-theme='aurora'], [data-theme='frost'], [data-theme='frost-dark']) .page-head.band { background: var(--glass-head); box-shadow: inset 0 -1px 0 var(--glass-rule); }
 /* The box to write in: a capsule of glass over the foot of the page. */
-:root[data-theme='aurora'] :is(.nx-composer, .nx-stage .page-foot) { padding-bottom: 10px; }
-:root[data-theme='aurora'] :is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer { background: rgb(255 255 255 / 0.1); box-shadow: var(--glass-edge), 0 12px 32px rgb(0 0 0 / 0.28); }
+:root:is([data-theme='aurora'], [data-theme='frost'], [data-theme='frost-dark']) :is(.nx-composer, .nx-stage .page-foot) { padding-bottom: 10px; }
+:root:is([data-theme='aurora'], [data-theme='frost'], [data-theme='frost-dark']) :is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer { background: var(--glass); box-shadow: var(--glass-edge), var(--box-shadow); }
 /* What you wrote, a brief, someone else's words: near-solid tints, round, one corner turned toward their author. */
 :root[data-theme='aurora'] :is(:is(.nx-thread, .nx-stage .session-thread) .msg.band.tone:not(.orch), .nx-me, .fy-side-m.me, .nx-talk-turn.you) { --mine-bg: oklch(from var(--c, var(--agent)) 0.38 calc(c * 1.3 + 0.02) h / 0.92); --mine-border: 1px solid rgb(255 255 255 / 0.14); --mine-r: 20px 20px 6px 20px; }
-:root[data-theme='aurora'] .msg.orch:not(.peer) { --orch-bg: rgb(255 255 255 / 0.09); background: var(--orch-bg); border-radius: 18px; box-shadow: var(--glass-edge); }
-:root[data-theme='aurora'] :is(.nx-thread, .nx-stage .session-page .session-thread) .msg.band.orch.peer { --mine-border: 1px solid rgb(255 255 255 / 0.14); --mine-r: 20px 20px 20px 6px; }
+:root[data-theme='frost-dark'] :is(:is(.nx-thread, .nx-stage .session-thread) .msg.band.tone:not(.orch), .nx-me, .fy-side-m.me, .nx-talk-turn.you) { --mine-bg: oklch(from var(--c, var(--agent)) 0.36 c h / 0.92); --mine-border: 1px solid var(--glass-line); --mine-r: 20px 20px 6px 20px; }
+:root[data-theme='frost'] :is(:is(.nx-thread, .nx-stage .session-thread) .msg.band.tone:not(.orch), .nx-me, .fy-side-m.me, .nx-talk-turn.you) { --mine-bg: oklch(from var(--c, var(--agent)) 0.985 calc(c * 0.4) h / 0.92); --mine-border: 1px solid var(--glass-line); --mine-r: 20px 20px 6px 20px; --mine-shadow: 0 6px 18px rgb(50 50 70 / 0.08); }
+:root:is([data-theme='aurora'], [data-theme='frost'], [data-theme='frost-dark']) .msg.orch:not(.peer) { --orch-bg: var(--glass-brief); background: var(--orch-bg); border-radius: 18px; box-shadow: var(--glass-edge); }
+:root:is([data-theme='aurora'], [data-theme='frost'], [data-theme='frost-dark']) :is(.nx-thread, .nx-stage .session-page .session-thread) .msg.band.orch.peer { --mine-border: 1px solid var(--glass-line); --mine-r: 20px 20px 20px 6px; }
 :root[data-theme='aurora'] :is(.nx-recent, .nx-peek) { background: oklch(from var(--c, var(--agent)) 0.26 calc(c * 0.9) h); box-shadow: var(--glass-edge); }
+:root[data-theme='frost-dark'] :is(.nx-recent, .nx-peek) { background: oklch(from var(--c, var(--agent)) 0.26 c h); box-shadow: var(--glass-edge); }
+:root[data-theme='frost'] :is(.nx-recent, .nx-peek) { background: oklch(from var(--c, var(--agent)) 0.975 calc(c * 0.6) h); box-shadow: var(--glass-edge); }
 /* A reply is read on the sky itself: its band paints nothing. */
-:root[data-theme='aurora'] :is(.nx-thread, .session-thread) .msg.band:not(.tone):not(.orch), :root[data-theme='aurora'] :is(.nx-thread, .session-thread) .band:not(.msg):not(.tone) { background: transparent; }
-:root[data-theme='aurora'] .fy-post.fy-alt { background: color-mix(in oklab, oklch(from var(--c) calc(l + 0.04) c h) 66%, transparent); }
+:root:is([data-theme='aurora'], [data-theme='frost'], [data-theme='frost-dark']) :is(.nx-thread, .session-thread) .msg.band:not(.tone):not(.orch), :root:is([data-theme='aurora'], [data-theme='frost'], [data-theme='frost-dark']) :is(.nx-thread, .session-thread) .band:not(.msg):not(.tone) { background: transparent; }
+:root:is([data-theme='aurora'], [data-theme='frost'], [data-theme='frost-dark']) .fy-post.fy-alt { background: color-mix(in oklab, oklch(from var(--c) calc(l + var(--alt-dl)) c h) 66%, transparent); }
 
 /* ---------- Toy ---------- */
 

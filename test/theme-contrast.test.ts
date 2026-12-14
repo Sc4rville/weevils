@@ -217,10 +217,10 @@ it('system\'s grounds are said once more as oklch where shades are derived from 
 // The worlds (docs/themes.md « Worlds », src/ui/worlds.css): themes that keep the skeleton and change the shape of
 // things. Held like System: text at 7:1 on every band and sub-band and on every ground a world paints by itself (its
 // sky, what you wrote, a brief), each in a face weevils ships, System still the default, and weevils' asterisk kept.
-const WORLD_FACES = { swiss: 'Archivo', paper: 'Literata', console: 'Geist Mono', aurora: 'Figtree', toy: 'Nunito' } as const
+const WORLD_FACES = { swiss: 'Archivo', paper: 'Literata', console: 'Geist Mono', aurora: 'Figtree', frost: 'Figtree', toy: 'Nunito' } as const
 const worldsCss = fs.readFileSync('src/ui/worlds.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
 it('the worlds come right after System in the selector, and System stays the theme a new install wears', () => {
-  expect(THEMES.slice(0, 6)).toEqual(['system', ...Object.keys(WORLD_FACES)])
+  expect(THEMES.slice(0, 7)).toEqual(['system', ...Object.keys(WORLD_FACES)])
   expect(DEFAULT_THEME).toBe('system')
   expect([...WORLDS].sort()).toEqual(Object.keys(WORLD_FACES).sort())
 })
@@ -263,5 +263,104 @@ it('a world is CSS over the same skeleton: no overlay, nothing fetched, quiet wo
   expect(worldsCss).not.toMatch(/position:\s*fixed/)
   const floor = worldsCss.match(/:root:is\(([^)]*)\) :is\(\s*\.nx-row-machine[^{]*\{ opacity: ([\d.]+); \}/)!
   expect(Number(floor[2])).toBeGreaterThanOrEqual(0.7)
-  for (const t of Object.keys(WORLD_FACES)) expect(floor[1]).toContain(`[data-theme='${t}']`)
+  for (const t of [...Object.keys(WORLD_FACES), 'frost-dark']) expect(floor[1]).toContain(`[data-theme='${t}']`)
+})
+
+// Frost (docs/themes.md « Worlds »): aurora's glass on a neutral sky, one pick with two halves like System (`frost` on
+// a light device, `frost-dark` on a dark one). Aurora's design is written once for both (the same rules, each theme
+// only naming what its sky and its glass are made of); frost is held like System for what is read, and to its own
+// bar for colour: neutral first, a project's hue only a whisper.
+const FROST = ['frost', 'frost-dark'] as const
+const GLASS = `:root:is([data-theme='aurora'], [data-theme='frost'], [data-theme='frost-dark'])`
+const worldBlock = (theme: string) => worldsCss.match(new RegExp(`:root\\[data-theme='${theme}'\\] \\{([^}]*)\\}`))![1]
+it('frost is one pick next to aurora; a dark device wears its dark half, from the first paint on', async () => {
+  const { wornTheme, themeColor, isTheme } = await import('../src/ui/app-context')
+  expect(THEMES[THEMES.indexOf('aurora') + 1]).toBe('frost')
+  expect(isTheme('frost-dark')).toBe(false)
+  expect([wornTheme('frost', false), wornTheme('frost', true), wornTheme('aurora', true)]).toEqual(['frost', 'frost-dark', 'aurora'])
+  for (const [dark, id] of [[false, 'frost'], [true, 'frost-dark']] as const) {
+    const [a, b] = [lab(themeColor('frost', dark).toLowerCase()), lab(vars(id).agent)]
+    expect(Math.hypot(...a.map((x, i) => x - b[i])), `${id} status bar`).toBeLessThan(0.012)
+  }
+  for (const f of ['index.html', 'next/index.html']) expect(fs.readFileSync(f, 'utf8'), f).toContain("t = 'frost-dark'")
+})
+it.each(FROST)('%s: text at 7:1 on every band, every light of its sky and its own words; signs at 3:1, quiet words at 4.5:1', (theme) => {
+  const v = vars(theme)
+  const sky = [...worldBlock(theme).match(/--sky: ([^;]+);/)![1].matchAll(/oklch\([\d. ]+\)/g)].map((m) => lab(m[0]))
+  expect(sky).toHaveLength(4)
+  // What you wrote: one lightness whatever the slot, never more colour than the slot has.
+  const mine = worldsCss.match(new RegExp(`:root\\[data-theme='${theme}'\\] [^{]*\\{ --mine-bg: oklch\\(from var\\(--c, var\\(--agent\\)\\) ([\\d.]+) `))![1]
+  const quiet = Number(worldsCss.match(/\.nx-row-machine,[\s\S]*?\{ opacity: ([\d.]+); \}/)![1])
+  for (const bg of [...grounds(theme), ...sky, lab(`oklch(${mine} 0.018 290)`)]) {
+    expect(ratio(lab(v.ink), bg), `${theme} ink`).toBeGreaterThanOrEqual(7)
+    expect(ratio(over(lab(v.ink), bg, quiet), bg), `${theme} quiet words`).toBeGreaterThanOrEqual(4.5)
+    expect(ratio(lab(v.fluo), bg), `${theme} working star`).toBeGreaterThanOrEqual(3)
+    expect(ratio(lab(v['auto-fluo']), bg), `${theme} AutoMark`).toBeGreaterThanOrEqual(3)
+    expect(ratio(lab(v['automated-ink']), bg), `${theme} 24/7 title`).toBeGreaterThanOrEqual(3)
+  }
+  expect(v.alert, `${theme} sets no alert colour`).toBeUndefined()
+  expect(v.font.startsWith(`'Figtree'`), `${theme} wears aurora's face`).toBe(true)
+})
+it.each(FROST)('%s is neutral: a project keeps its hue as a whisper, the sky and the page next to grey, one accent', (theme) => {
+  const v = vars(theme)
+  for (let i = 0; i < 16; i++) {
+    expect(v[`p${i}`], `${theme} p${i} hue`).toMatch(new RegExp(` ${5 + 22.5 * i}\\)$`))
+    const [L, a, b] = lab(v[`p${i}`])
+    expect(Math.hypot(a, b), `${theme} p${i} chroma`).toBeLessThanOrEqual(0.02)
+    const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3
+    const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3
+    const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3
+    for (const ch of [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s]) {
+      expect(ch, `${theme} slot in gamut`).toBeGreaterThanOrEqual(-0.004)
+      expect(ch, `${theme} slot in gamut`).toBeLessThanOrEqual(1.004)
+    }
+  }
+  // Panes are told apart by their step of lightness (and their edge and shadow), four of them.
+  expect(new Set(Array.from({ length: 16 }, (_, i) => lab(v[`p${i}`])[0])).size).toBe(4)
+  for (const k of ['agent', 'calm']) expect(Math.hypot(...lab(v[k]).slice(1)), `${theme} ${k}`).toBeLessThanOrEqual(0.01)
+  for (const c of worldBlock(theme).match(/--sky: ([^;]+);/)![1].matchAll(/oklch\([\d. ]+\)/g)) expect(Math.hypot(...lab(c[0]).slice(1)), `${theme} sky ${c[0]}`).toBeLessThanOrEqual(0.025)
+  // The one accent: what works, and nothing else of the theme's own is as vivid.
+  expect(Math.hypot(...lab(v.fluo).slice(1))).toBeLessThanOrEqual(0.14)
+  for (const k of ['auto-fluo', 'automated-ink', 'h24', 'devil', 'devil-reply']) expect(Math.hypot(...lab(v[k]).slice(1)), `${theme} ${k}`).toBeLessThanOrEqual(0.065)
+})
+it('frost is aurora\'s design: the shapes, the depth and the motion are written once for both, aurora\'s own values untouched', () => {
+  // Every rule that shapes the glass is shared; a theme's own rules only name colours (its block, a session's sky,
+  // what you wrote, the strip of recent messages).
+  const own = (theme: string) => [...worldsCss.matchAll(new RegExp(`(?:^|\\})\\s*:root\\[data-theme='${theme}'\\]([^{]*)\\{([^}]*)\\}`, 'g'))].map((m) => [m[1].trim(), m[2]] as const)
+  for (const theme of ['aurora', ...FROST]) {
+    for (const [sel, body] of own(theme)) {
+      if (sel === '') continue
+      for (const prop of [...body.matchAll(/(?:^|;)\s*([\w-]+):/g)].map((m) => m[1])) expect(['background', 'box-shadow', '--mine-bg', '--mine-border', '--mine-r', '--mine-shadow'], `${theme} ${sel.slice(0, 40)} ${prop}`).toContain(prop)
+    }
+    const names = (t: string) => own(t).map(([sel]) => sel).filter(Boolean).sort()
+    expect(names(theme), theme).toEqual(names('aurora'))
+  }
+  for (const shared of ['.nx-side-scroll { -webkit-backdrop-filter: blur(28px) saturate(1.6); backdrop-filter: blur(28px) saturate(1.6); }', '--card-r: 24px;', '--box-r: 28px;']) expect(worldsCss).toContain(shared)
+  expect(worldsCss).toContain(`${GLASS} .nx-side-scroll {`)
+  // Aurora itself, as it was.
+  const a = worldBlock('aurora')
+  for (const kept of ['oklch(0.36 0.12 290)', 'oklch(0.33 0.09 215)', 'oklch(0.33 0.11 345)', 'oklch(0.17 0.045 280)', '--glass: rgb(255 255 255 / 0.1);', '--glass-edge: inset 0 1px 0 rgb(255 255 255 / 0.2), inset 0 0 0 1px rgb(255 255 255 / 0.07);', '--pane-shadow: 0 10px 28px rgb(0 0 0 / 0.22);']) expect(a).toContain(kept)
+  expect(vars('aurora').agent).toBe('oklch(0.2 0.055 285)')
+  expect(vars('aurora').fluo).toBe('oklch(0.9 0.13 170)')
+})
+it('frost-dark stands in every rule made for the dark themes, frost in every one made for the light ones', () => {
+  const all = appCss
+  let dark = 0
+  let light = 0
+  for (const m of all.matchAll(/(?:^|[{}])([^{}]+)\{/g)) {
+    const sels = m[1].split(',').map((s) => s.trim())
+    if (sels.length < 2) continue
+    const rest = (id: string) => sels.filter((s) => s.includes(`[data-theme='${id}']`)).map((s) => s.replace(/^:root/, '').replace(`[data-theme='${id}']`, ''))
+    if (rest('dark').length && rest('synthwave').length) { dark++; expect(rest('frost-dark'), m[1].trim().slice(0, 60)).toEqual(rest('dark')) }
+    if (rest('system').length && rest('paper').length && rest('toy').length) { light++; expect(rest('frost'), m[1].trim().slice(0, 60)).toEqual(rest('paper')) }
+  }
+  expect(dark).toBeGreaterThanOrEqual(7)
+  expect(light).toBeGreaterThanOrEqual(2)
+})
+it('frost says its near-grey grounds again as oklch, the same values, where the build leaves them alone', () => {
+  const blocks = [...fs.readFileSync('src/styles.css', 'utf8').matchAll(/@supports \(color: oklch\(from red l c h\)\) \{([\s\S]*?)\n\}/g)].map((m) => m[1]).join('\n')
+  for (const theme of FROST) {
+    const again = blocks.match(new RegExp(`:root\\[data-theme='${theme}'\\] \\{([^}]*)\\}`))![1]
+    for (const k of ['agent', 'calm']) expect(again).toContain(`--${k}: ${vars(theme)[k]};`)
+  }
 })

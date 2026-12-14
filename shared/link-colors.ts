@@ -25,7 +25,7 @@ export const LINK_HUES: Record<LinkCategory, [number, number]> = {
   web: [70, 40],
 }
 
-const APP_THEMES = ['system', 'system-dark', 'swiss', 'paper', 'console', 'aurora', 'toy', 'light', 'dark', 'zen', 'graphite', 'desert', 'synthwave', 'botanical', 'vaporwave', 'deco', 'chalkboard', 'chalkdust', 'blueprint', 'film', 'kiln', 'velvet', 'seaglass', 'atlas', 'crt', 'woodblock', 'departures', 'newsprint'] as const
+const APP_THEMES = ['system', 'system-dark', 'swiss', 'paper', 'console', 'aurora', 'frost', 'frost-dark', 'toy', 'light', 'dark', 'zen', 'graphite', 'desert', 'synthwave', 'botanical', 'vaporwave', 'deco', 'chalkboard', 'chalkdust', 'blueprint', 'film', 'kiln', 'velvet', 'seaglass', 'atlas', 'crt', 'woodblock', 'departures', 'newsprint'] as const
 type AppTheme = (typeof APP_THEMES)[number]
 export type LinkTheme = AppTheme | `${AppTheme}-bubble` | `${AppTheme}-ext` | 'page-light' | 'page-dark'
 export const LINK_THEMES: LinkTheme[] = [...APP_THEMES, ...APP_THEMES.map((t) => `${t}-bubble` as const), ...APP_THEMES.map((t) => `${t}-ext` as const), 'page-light', 'page-dark']
@@ -99,6 +99,8 @@ const AGENT: Record<(typeof APP_THEMES)[number], { agent: Rgb; dl: number }> = {
   paper: { agent: ok(0.975, 0.008, 85), dl: -0.04 },
   console: { agent: ok(0.145, 0, 0), dl: 0.04 },
   aurora: { agent: ok(0.2, 0.055, 285), dl: 0.05 },
+  frost: { agent: ok(0.95, 0.006, 85), dl: -0.05 },
+  'frost-dark': { agent: ok(0.2, 0.006, 270), dl: 0.05 },
   toy: { agent: ok(0.957, 0.02, 292), dl: -0.05 },
   light: { agent: hexToRgb('#b39bff'), dl: -0.075 },
   dark: { agent: hexToRgb('#5522b5'), dl: 0.07 },
@@ -127,11 +129,14 @@ const SYSTEM_LIGHT_SLOTS = [0.88, 0.875, 0.92, 0.915, 0.96, 0.955, 0.92, 0.91, 0
 /** System's tint under the person's own words in weevboss's thread (src/ui/dress.css --mine-bg): weevils' violet. */
 const SYSTEM_MINE = { light: ok(0.92, 0.05, 293), dark: ok(0.31, 0.075, 290) }
 /** Themes whose grounds are dark: their links are lighter than the grounds, the others darker. */
-const DARK = new Set<AppTheme>(['system-dark', 'console', 'aurora', 'dark', 'synthwave', 'vaporwave', 'deco', 'chalkboard', 'chalkdust', 'blueprint', 'film', 'kiln', 'velvet', 'crt', 'woodblock', 'departures'])
+const DARK = new Set<AppTheme>(['system-dark', 'console', 'aurora', 'frost-dark', 'dark', 'synthwave', 'vaporwave', 'deco', 'chalkboard', 'chalkdust', 'blueprint', 'film', 'kiln', 'velvet', 'crt', 'woodblock', 'departures'])
 /** The worlds (src/ui/worlds.css): the 16 slots walk the whole circle like light's, at four lightnesses. */
 const world = (ls: number[], c: number) => arc(5, 342.5, ls, c)
+/** Frost's glass over its sky (src/ui/worlds.css): a veil of white over the lightest and the deepest light of each
+ *  half's sky, the range a brief, the box to write in or an outside author's words really sit on. */
+const FROST_GLASS = { light: [hexToRgb('#ffffff'), ok(0.94, 0.008, 250)], dark: [ok(0.24, 0.005, 270), ok(0.37, 0.012, 265)] }
 /** What a world puts under weevboss's brief in a session, besides its page. */
-const WORLD_BRIEF: Partial<Record<AppTheme, Rgb[]>> = { swiss: [], paper: [], console: [], aurora: [ok(0.3, 0.05, 285)], toy: [hexToRgb('#ffffff')] }
+const WORLD_BRIEF: Partial<Record<AppTheme, Rgb[]>> = { swiss: [], paper: [], console: [], aurora: [ok(0.3, 0.05, 285)], frost: FROST_GLASS.light, 'frost-dark': FROST_GLASS.dark, toy: [hexToRgb('#ffffff')] }
 const baseOf = (theme: LinkTheme) => theme.replace(/-(bubble|ext)$/, '') as AppTheme
 
 /** An outside author's bubble in a session thread (src/styles.css .msg.orch.ext): the author's own colour brought to
@@ -141,6 +146,9 @@ const baseOf = (theme: LinkTheme) => theme.replace(/-(bubble|ext)$/, '') as AppT
 const EXT_AUTHORS = ['#3fc1f0', '#ff6b8a', '#ffcc00', '#a020ff', '#808080']
 function extGrounds(theme: AppTheme): Rgb[] {
   const { dl } = AGENT[theme]
+  // Frost draws an outside author's words on the same glass as a brief, whoever the author.
+  if (theme === 'frost') return FROST_GLASS.light
+  if (theme === 'frost-dark') return FROST_GLASS.dark
   const [l, k] = theme === 'system' ? [0.9 + dl * 1.8, 0.3 * 1.1] : theme === 'system-dark' ? [0.3 + dl, 0.5 * 1.1] : DARK.has(theme) ? [0.44 + dl, 0.95 * 1.1] : theme === 'zen' ? [0.86 + dl * 1.8, 0.35 * 1.1] : [0.82 + dl * 1.8, 0.55 * 1.1]
   return EXT_AUTHORS.map((hex) => {
     const [, c, h] = rgbToOklch(hexToRgb(hex))
@@ -180,6 +188,12 @@ function grounds(theme: LinkTheme): Rgb[] {
       return tones([AGENT.console.agent, ...world([0.2, 0.22, 0.24, 0.26], 0.045), ok(0.25, 0.045, 80), ok(0.27, 0.08, 35), ok(0.25, 0.05, 150), ok(0.115, 0, 0), ok(0.175, 0, 0), ok(0.2, 0, 0)], AGENT.console.dl)
     case 'aurora':
       return tones([AGENT.aurora.agent, ...world([0.27, 0.3, 0.33, 0.36], 0.075), ok(0.34, 0.075, 75), ok(0.36, 0.11, 35), ok(0.34, 0.08, 160), ok(0.19, 0.045, 250), ok(0.17, 0.045, 280), ok(0.36, 0.12, 290), ...world([0.38], 0.12)], AGENT.aurora.dl)
+    // Frost: aurora's grounds on a neutral sky. Each half's page, its slots (a whisper of each hue), its
+    // bands, the four lights of its sky, a session's sky through a slot, and what you wrote.
+    case 'frost':
+      return tones([AGENT.frost.agent, ...world([0.935, 0.95, 0.965, 0.915], 0.018), ok(0.93, 0.03, 85), ok(0.9, 0.04, 45), ok(0.92, 0.03, 155), ok(0.94, 0.006, 250), ok(0.975, 0.006, 90), ok(0.87, 0.014, 250), ok(0.89, 0.022, 65), ok(0.915, 0.008, 85), ...world([0.87], 0.018), hexToRgb('#ffffff')], AGENT.frost.dl)
+    case 'frost-dark':
+      return tones([AGENT['frost-dark'].agent, ...world([0.26, 0.285, 0.31, 0.335], 0.018), ok(0.31, 0.03, 80), ok(0.33, 0.05, 40), ok(0.31, 0.035, 160), ok(0.185, 0.006, 250), ok(0.165, 0.005, 270), ok(0.31, 0.012, 265), ok(0.27, 0.01, 220), ok(0.28, 0.014, 55), ...world([0.36], 0.018), ...FROST_GLASS.dark], AGENT['frost-dark'].dl)
     case 'toy':
       return tones([AGENT.toy.agent, ...world([0.92, 0.89, 0.86, 0.83], 0.08), ok(0.92, 0.1, 95), ok(0.87, 0.075, 50), ok(0.89, 0.09, 155), ok(0.95, 0.035, 210), hexToRgb('#ffffff'), ok(0.9, 0.075, 292), ...world([0.87, 0.84, 0.81, 0.78], 0.16)], AGENT.toy.dl)
     case 'light':

@@ -26,6 +26,8 @@ working star `--fluo`, the 16 project slots `--p0…--p15`, voice logo `--anim-*
   themes it knows;
 - `shared/link-colors.ts`: the theme's grounds (agent band, 16 slots, h24, devil, calm) so living links get a shade
   that reads on it; a dark theme also goes in `LIGHT_TEXT`;
+- a pick with **two halves** (System, frost): its dark half is a second block with its own id (`<id>-dark`), listed
+  in `DARK_HALF` (`src/ui/app-context.tsx`) and in the first-paint script of both `index.html`, never in `THEMES`;
 - `next/src/next.css`: a light theme belongs in the `.nx-fx-busy` list; outside the theme kinds, so a nightly run
   leaves it to the person (it would stop the run landing by itself);
 - tests: add the id to the theme lists in the tests (`grep -rn "'graphite'" src test`) and to `ADDED` in
@@ -100,6 +102,7 @@ as from weevils' own look:
 | `paper` | e-ink tablets and writing apps (reMarkable, Daylight, iA Writer) | warm paper, soft black | every block a card drawn with one pen line, soft corners, the project's colour on its tab | none: outlines only | Literata, a book face, a little looser | a pen's blue; nothing shimmers, the star turns in steps |
 | `console` | the quiet luxury of developer tools (Linear, Vercel's Geist, Raycast) | true near-black | hairlines at 13 % of the ink, 8px corners, nothing filled; a project's name is written in its colour | none | Geist Mono for everything | green for what works; what you wrote stands behind a violet prompt; the star ticks like a spinner |
 | `aurora` | spatial interfaces (Apple's materials and Liquid Glass, visionOS) | a night sky lit from three sides | very round (24px), no borders: a line of light on the upper edge | translucent panes over the sky, the side bar frosted | Figtree, light and open | mint star with a glow |
+| `frost` | aurora itself, on neutral grounds (Apple's light and dark materials) | a sky next to grey: graphite on a dark device, warm off-white on a light one | aurora's, the very same rules | aurora's; on the light half the glass is whiter than the sky behind it | Figtree, like aurora | one quiet blue for what works |
 | `toy` | tactile learning apps (Duolingo's keys, Headspace) | sugar colours on a violet-white page | everything round (22px); each block a key on a lip a step darker than itself | the lip, and the key goes down under the finger | Nunito, labels in small capitals | deep green star |
 
 What they share, and what holds them:
@@ -119,7 +122,33 @@ What they share, and what holds them:
 - **measured**: text at 7:1 on every ground a world really paints, the signs at 3:1, a link at 4.8:1 on those grounds
   and their sub-bands (`shared/link-colors.ts`), quiet words held at 4.5:1 by the same floor as System; glass is for
   what you handle, the words you read sit on near-solid tints (Apple's own rule for its materials);
-- **one mode each**: swiss, paper and toy are light, console and aurora dark. Only System follows the device.
+- **one mode each**: swiss, paper and toy are light, console and aurora dark. System follows the device, and so does
+  frost (below).
+
+**Frost, aurora's sibling** (2026-12-15, from the person: « la même chose, le même design, mais sans des couleurs
+aussi laides … un nouveau thème plus neutre qui garde les mêmes éléments de design : le verre dépoli, les formes »).
+Aurora stays as it is; frost is its design on a neutral palette:
+
+- **one design, written once**: every rule that shapes the glass (the radii, the blur, the edge of light, the depth,
+  the weights, the bubbles' corners) is one rule for `aurora`, `frost` and `frost-dark` in `src/ui/worlds.css`. A theme
+  of the family only names what its sky and its glass are made of (`--sky`, `--glass-edge`, `--glass`, `--glass-head`,
+  `--glass-brief`, `--glass-hot`, `--glass-line`, `--glass-rule`, `--pane-shadow`, `--box-shadow`, `--star-glow`,
+  `--alt-dl`, `--pane-veil`), plus the three grounds derived from a block's own colour (a session's sky, what you
+  wrote, the strip of recent messages). A test holds this: a theme of the family may not shape anything by itself;
+- **two halves, one pick**, like System: `frost` on a light device, `frost-dark` on a dark one (`DARK_HALF` in
+  `src/ui/app-context.tsx`, the first paint in both `index.html`). `frost-dark` is never a pick and never stored; it
+  is a whole theme in the styles, in every dark-theme list, `frost` in the light ones. An icon's line is found by
+  what the page wears (`dressOf` in `src/ui/dress.ts`);
+- **neutral first**: the sky and the page stay next to grey (chroma ≤ 0.025), a project keeps its hue as a whisper
+  (chroma 0.018), four steps of lightness. So frost is **not** held to the distance the other themes keep between two
+  slots (0.05): no palette this quiet can hold it (searched: none exists under chroma 0.03), and in a world of cards a
+  pane stands apart by its edge, its shadow and the room around it, not by its fill. One accent, a quiet blue, for
+  what works; what runs alone is a warm grey;
+- **on a light sky glass is whiter than what lies behind it**: a veil of white in each pane (`--pane-veil`), light on
+  the upper edge, a hair of shade around it, a soft shadow under what you wrote;
+- **measured like System**: text at 7:1 on every band, every light of each sky and your own words, quiet words at
+  4.5:1, the signs at 3:1; links on the real grounds, the glass over the sky included (`FROST_GLASS` in
+  `shared/link-colors.ts`).
 
 Cut, on purpose (fewer and excellent): **neo-brutalism** (thick outlines, hard offset shadows: it overlaps swiss on one
 side and toy's lips on the other, and is the least calm of the lot), **an instrument panel** (hardware greys and one
@@ -218,6 +247,7 @@ checks decide.
 | `paper` | papier / paper | light, **world** | an e-ink page: warm paper, cards drawn with a pen, Literata | the muted colours of colour e-ink (chroma 0.04, L 0.82–0.94), on each card's tab | pen-blue star, sanguine AutoMark, ink 24/7 title |
 | `console` | console / console | dark, **world** | a developer's tool at night: near-black, hairlines, Geist Mono | four depths just above black (chroma 0.045, L 0.2–0.26); a project's name in its colour | terminal-green star, violet AutoMark and prompt, amber 24/7 title |
 | `aurora` | aurore / aurora | dark, **world** | panes of glass over a night sky: round, translucent, Figtree | deep jewel tints for the glass (chroma 0.075, L 0.27–0.36) | mint star, rose AutoMark, pale-gold 24/7 title |
+| `frost` | givre / frost | light **and** dark, with the device, **world** | aurora's glass without its colours: graphite at night, warm off-white by day, Figtree | a whisper of each hue (chroma 0.018), four steps: L 0.915–0.965 light, 0.26–0.335 dark | quiet-blue star, warm-grey AutoMark and 24/7 title |
 | `toy` | jouet / toy | light, **world** | keys to press: sugar colours, everything round, a lip under each block, Nunito | sugar pastels (chroma 0.08, L 0.83–0.92) | deep-green star, grape AutoMark, caramel 24/7 title |
 | `light` | clair / light | light | vivid, black text | full rainbow, L 0.80 | green star, magenta AutoMark |
 | `dark` | sombre / dark | dark | deep but warm, white text | full rainbow, L 0.44 | neon green, pink |
@@ -257,6 +287,19 @@ link that names one, gets the theme standing for it (`RETIRED_THEMES` in `src/ui
 carbon → newsprint, terrazzo → desert); an old post announcing one keeps its words without the try link.
 
 ## Log
+
+### 2026-12-15 — frost: aurora's glass, neutral
+
+Asked for an alternative to aurora, « le même design, mais sans des couleurs aussi laides », aurora kept (« Frost,
+aurora's sibling », above). Aurora's rules became the rules of a family of three ids, its own values moved into
+variables unchanged; frost adds two token blocks and three one-line grounds per half. First palette tried: System's
+pale slots under the glass (chroma 0.045), which still read as candy panes on a light sky; the quiet one (0.018)
+cannot hold the 0.05 distance between slots, so frost has its own test instead (hue kept, chroma capped, in gamut,
+four steps). Checked: the theme, font, logo, dress and link-colour tests, type check, both languages, the public
+guard; on the real app's data at 390 px, both halves on weevboss's thread, the side bar, settings, a session and For
+you; aurora captured before and after on the same screens. Not checked: a real iPhone or Android phone, Safari, a
+side talk, pages, devil mode. Lesson: a capture taken while the side bar is still coming in shows a link without its
+ink (the gradient is not painted yet): wait 3 s after opening it.
 
 ### 2026-12-14 — five worlds: swiss, paper, console, aurora, toy
 

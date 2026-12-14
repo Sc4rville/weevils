@@ -2,7 +2,7 @@
 
 <!-- Rewritten (never appended) when where the project stands changes, by the agent that landed the work. 50 lines at most. The italic line says when, by whom and at which commit. -->
 
-_Updated 2026-12-14 by claude (session b04542c7) · commit e210eccd_
+_Updated 2026-12-14 by claude (session fc24f6bb) · commit 6709dfdf_
 
 **Health:** on track; every open request was checked against what is served on 13 Dec (r1166), the rest is listed.
 
@@ -14,7 +14,7 @@ _Updated 2026-12-14 by claude (session b04542c7) · commit e210eccd_
   tunnel); new work goes to the least busy machine, or to a preferred one (a setting of each install).
 - weevboss at the top: a request ledger that never loses an ask (`weevils asks`), goals, the person's own choices
   gathered in For you, wake-ups on events; it runs on the AI the person connected and switches quietly when it runs out.
-- For you: posts, pictures, clips, decisions; results as living links (`weevils page`). Look: System by default (D-29).
+- For you: posts, pictures, clips, decisions; results as living links (`weevils page`). Look: System by default (D-29), five worlds to pick (D-36).
 - Conversations move the same everywhere: one layer, `src/ui/convo/`, never a per-view copy (D-32, conversation-life.md).
 - Conversations kept, encrypted, in the person's own GitHub (weevbook vault, steps 1 to 3); one thread across
   engines (step 4) and the chat-app connector (step 5) are built but behind flags (docs/spec/README.md).

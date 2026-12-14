@@ -2,6 +2,11 @@
 
 <!-- Append-only, newest first. Never rewrite the substance of a past decision: supersede it with a new one and mark the old one "superseded by D-n". The heading alone must state the decision. -->
 
+## D-36 · 2026-12-14 · There are two kinds of theme: a dressed theme is the same weevils in another outfit; a world keeps only the skeleton (layout, components, behaviour) and may change the shape of everything else, in CSS
+- **Why:** the person asked for themes that are really different, so that everyone can pick the one that feels cleanest to them; the dressed themes all shared one shape
+- **From:** claude (session fc24f6bb)
+- **Status:** active
+
 ## D-35 · 2026-12-14 · Tempo is a line on the providers' own meters: weevils' own work never crosses the mode's line (25/50/75/90 %), the person's word goes to the limit, paid extras start at 0
 - **Why:** the owner's request of 13 Dec (r1151 to r1159): the old tank counted list-price dollars against a learned plan size and never the meters the providers enforce; seven modes, three locked, said nothing a person could check. Money beyond the plans is raised only by the person, from the app
 - **From:** claude (session b04542c7)

@@ -1,6 +1,7 @@
-// Talks (docs/talks.md): the important conversations a person's team brings them, in For you. A talk is a designed
-// card in the stream ("we need to talk about this") that opens a calm room: big bold lines, voice first, one topic.
-// Contract between weevilsd (server/talks.ts, main machine only) and the app (src/ui/talk-card.tsx, talk-room.tsx).
+// Talks (docs/talks.md): the important conversations a person's team brings them, in For you. A talk is one card of
+// the stream: the news, told at the person's « mental age », and right under it a field to write in. The whole
+// conversation lives in that card, which grows downward as it goes: no other page, no room, no modal.
+// Contract between weevilsd (server/talks.ts, main machine only) and the app (src/ui/talk-card.tsx, talk-store.ts).
 //
 // Talks are made by weevils from real state (the request ledger, goals, sessions, commits, spend, machines) or brought
 // by an agent with `weevils talk`; never invented facts, never the person's own idea presented as the team's. Every
@@ -31,7 +32,8 @@ export const KIND_ROLE: Record<TalkKind, TalkRole> = {
   idea: 'you', milestone: 'growth', worth: 'finance', agree: 'ops',
 }
 
-/** A line of the room. team: the role speaking (weevboss underneath) · you: what the person said or typed. */
+/** A line of the talk's thread, inside its card. team: the role speaking (weevboss underneath) · you: what the person
+ *  wrote or dictated. A team line is light markdown: its key words in **bold**, nothing else. */
 export interface TalkLine {
   id: string
   who: 'team' | 'you'
@@ -66,6 +68,20 @@ export type TalkPicture =
   /** From what shipped to the next step. */
   | { type: 'next'; from: string; to?: string }
 
+/** « Mental age »: how a talk is told, from 1 (told like to a toddler: « all good, we fixed the thing ») to 14 (what
+ *  really happened, almost down to the atom). One setting per person, kept by the server, shown discreetly on top of
+ *  every talk card; every level must be worth reading. */
+export const AGE_MIN = 1
+export const AGE_MAX = 14
+/** What a person who never touched the dial reads. */
+export const AGE_DEFAULT = 5
+export const clampAge = (n: unknown): number => { const v = Math.round(Number(n)); return Number.isFinite(v) ? Math.min(AGE_MAX, Math.max(AGE_MIN, v)) : AGE_DEFAULT }
+
+/** A talk told at one mental age: what the card says in place of its plain headline and dek. Written on demand by a
+ *  strong model from the talk's facts only, kept per talk and age (server/talks.ts). `text` is light markdown: short
+ *  paragraphs, key words in **bold**. */
+export interface TalkTelling { age: number; headline: string; text: string }
+
 /** What the For you card shows: everything the design needs, nothing more. */
 export interface TalkCard {
   id: string
@@ -94,11 +110,20 @@ export interface TalkCard {
   /** Re-read from live state before the card shows (docs/talks.md « Fresh »): someone is already on this topic (a
    *  session working on it, a request moving) or it is already done. The card says so, in one plain line. */
   handled?: TalkHandled
+  /** The person's mental age (AGE_MIN..AGE_MAX), the same on every card: what the dial shows. */
+  age?: number
+  /** The talk told at that age, when it is already written. Absent: the card shows headline and dek, asks for the
+   *  telling when it comes into view (POST /api/talks/<id>/telling) and shows its words as they are written (the
+   *  draft stream's key `telling:<talk id>`). */
+  telling?: TalkTelling
+  /** A talk made to try the feature on a real install (`weevils talk --test`): any signed-in device may write in it,
+   *  it never reaches weevboss, the requests or the docs, and it is never raised as a notification. */
+  test?: boolean
   at: number
   /** An unopened talk fades on its own after this (calm-rules): nothing piles up. */
   fadesAt: number
   state: TalkState
-  /** The person opened it once (the card then reads "pick up where you left"). */
+  /** The person wrote in it (or tapped one of its choices) once. */
   opened?: boolean
 }
 
@@ -142,17 +167,24 @@ export interface TalkExits {
   boss?: boolean
 }
 
-/** GET /api/talks/<id>: the room's whole content. */
+/** A whole talk: its card and its thread. It rides in the For you item (`ForYouItem.talk`), so the conversation is
+ *  drawn in the stream itself; GET /api/talks/<id> answers the same. */
 export interface Talk extends TalkCard {
   lines: TalkLine[]
-  /** What the room offers now, under the team's last line. */
+  /** What the card offers now, under the team's last line. */
   exits?: TalkExits
-  /** The team is writing its next line (the room shows it is thinking). */
+  /** The team is writing its next line. */
   thinking?: boolean
+  /** While it writes: its words so far (the snapshot's copy; the freshest come as deltas on the event stream under the
+   *  key `talk:<talk id>`, src/ui/convo/drafts.ts). '' until the first word. */
+  writing?: string
   outcome?: TalkOutcome
-  /** The voice each role speaks with (GET /api/speak/stream?voice=…), absent when this server has no speech. */
-  voices?: Partial<Record<TalkRole, string>>
 }
+
+/** The draft stream's keys (server/draft-stream.ts, src/ui/convo/drafts.ts): a talk's answer being written, and its
+ *  telling at another mental age being written. */
+export const talkDraftKey = (id: string) => `talk:${id}`
+export const tellingDraftKey = (id: string) => `telling:${id}`
 
 /** Kinds whose options are actions: a tap sends the option to weevboss at once (a request), the talk ends there. */
 export const ACTION_KINDS: readonly TalkKind[] = ['pushback', 'plain', 'next', 'briefing', 'milestone']
@@ -166,8 +198,14 @@ export const TALK_GAP_MS = 20 * 3_600_000
 /** A project counts as active when one of its conversations moved in the last two days. */
 export const ACTIVE_MS = 2 * 86_400_000
 
-/** POST /api/talks/<id>/say { text, via } → the talk with the person's line and the team's answer. */
+/** POST /api/talks/<id>/say { text, via } → the talk with the person's line and the team's answer (its words reach
+ *  the app meanwhile, on the event stream). */
 export interface TalkSay { text: string; via?: 'voice' | 'text'; option?: string }
 
 /** POST /api/talks/<id>/act → the talk, settled: the action (or the talk itself, to: 'boss') sent to weevboss. */
 export interface TalkAct { to: 'action' | 'boss'; text?: string }
+
+/** POST /api/talks/age { age } → { age }: the person's mental age, for every talk (any signed-in device: it says
+ *  nothing in the person's name). POST /api/talks/<id>/telling { age } → the talk told at that age, written now when
+ *  it is not kept yet (its words stream under `telling:<talk id>`). */
+export interface TalkAge { age: number }

@@ -6,7 +6,7 @@ import type { PostLink } from './post-link.ts'
 import type { Tool, Win, WorkstreamIdentity } from './api.ts'
 import type { ForYouEvidence } from './evidence.ts'
 import type { Mockup } from './mockup.ts'
-import type { TalkCard } from './talks.ts'
+import type { Talk } from './talks.ts'
 
 /**
  * What an item is. The names are internal (never shown):
@@ -15,7 +15,7 @@ import type { TalkCard } from './talks.ts'
  * session: what a session just did, asks, or why it stopped · improve: a way for weevils to work better for this user ·
  * alert: something that needs the user now · insight: something worth knowing about what the agents touch ·
  * milestone: a big number or a first time · stat: where things stand, as bars (a usage window, today's work per project…) ·
- * talk: a conversation the team brings the person (shared/talks.ts), a designed card that opens the talk room.
+ * talk: a conversation the team brings the person (shared/talks.ts): one card, the whole conversation inside it.
  */
 export type ForYouKind = 'media' | 'boss' | 'mail' | 'proposals' | 'session' | 'improve' | 'alert' | 'insight' | 'milestone' | 'stat' | 'talk'
 
@@ -43,6 +43,10 @@ export interface ForYouMedia {
   poster?: string
   /** What the picture shows, when someone reviewed it for this feed. */
   caption?: { title: string; description: string }
+  /** weevils made this picture itself, for a post that came with none (server/foryou-covers.ts): page, a screenshot of
+   *  the address the post links to · diagram, what the post says drawn as a flow (server/diagram.mjs) · cover, a drawn
+   *  cover. No post but a talk is ever shown without a picture. */
+  made?: 'page' | 'diagram' | 'cover'
 }
 
 /** A bar of a « stat » item (or under any item): where something stands. value/max draw the bar; shown is the figure in words (« 71 % », « 12 sur 18 »). */
@@ -150,8 +154,8 @@ export interface ForYouRecap {
 }
 
 export interface ForYouItem {
-  /** kind talk: the card's design data (shared/talks.ts); a tap opens the talk room (GET /api/talks/<talk.id>). */
-  talk?: TalkCard
+  /** kind talk: the whole talk (shared/talks.ts), its card and its thread: the conversation is drawn in the stream. */
+  talk?: Talk
   /** This card announces a real win (work landed on main…): the app celebrates it once. */
   win?: Win
   /** Sleep mode's morning recap: its lines, each backed by a run or a session state. */

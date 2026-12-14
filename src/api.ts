@@ -226,13 +226,18 @@ export const api = {
   proposalSend: (slug: string, items: string[]) => call<import('../shared/proposal').ProposalView>('POST', `/api/pages/${enc(slug)}/proposal/send`, { items }),
   proposalExplain: (slug: string, item: string, text?: string) => call<{ talk: string }>('POST', `/api/pages/${enc(slug)}/proposal/explain`, text ? { item, text } : { item }),
   foryouDecide: (id: string, decision: string, choices: string[]) => call<{ ok: true }>('POST', `/api/foryou/${enc(id)}/decide${inLang()}`, { decision, choices }),
-  /** Talks (shared/talks.ts): the room's content, opened, a line said (the team's answer comes back with it), wrapped up, set aside. */
+  /** Talks (shared/talks.ts): a talk whole, a line said in it (the team's answer comes back with it), wrapped up, set aside. */
   talk: (id: string) => call<import('../shared/talks').Talk>('GET', `/api/talks/${enc(id)}${inLang()}`),
   talkOpen: (id: string) => call<import('../shared/talks').Talk>('POST', `/api/talks/${enc(id)}/open${inLang()}`, {}),
   talkSay: (id: string, say: import('../shared/talks').TalkSay) => call<import('../shared/talks').Talk>('POST', `/api/talks/${enc(id)}/say${inLang()}`, say),
   talkSettle: (id: string) => call<import('../shared/talks').Talk>('POST', `/api/talks/${enc(id)}/settle${inLang()}`, {}),
   talkAct: (id: string, act: import('../shared/talks').TalkAct) => call<import('../shared/talks').Talk>('POST', `/api/talks/${enc(id)}/act${inLang()}`, act),
   talkLater: (id: string) => call<{ ok: true }>('POST', `/api/talks/${enc(id)}/later${inLang()}`, {}),
+  /** The person's mental age, for every talk; and one talk told at an age (written now when not kept yet). */
+  talkAge: (age: number) => call<import('../shared/talks').TalkAge>('POST', '/api/talks/age', { age }),
+  talkTelling: (id: string, age: number) => call<import('../shared/talks').TalkTelling>('POST', `/api/talks/${enc(id)}/telling${inLang()}`, { age }),
+  /** The person is about to write in this talk (its field took the focus): the answer's model may be started ahead. */
+  talkWarm: (id: string) => call<{ ok: true }>('POST', `/api/talks/${enc(id)}/warm`, {}),
   foryouReply: (id: string, text: string) => send<{ ok: true }>(`/api/foryou/${enc(id)}/reply${inLang()}`, { text }),
   foryouMore: (id: string) => call<{ text: string }>('POST', `/api/foryou/${enc(id)}/more${inLang()}`, {}),
   deleteAutomation: (id: string) => call<{ ok: true; running: boolean }>('DELETE', `/api/auto/${enc(id)}`),

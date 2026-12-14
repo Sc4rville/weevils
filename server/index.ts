@@ -38,7 +38,7 @@ import { CostOptimizer, RUN_EVERY_MS as COST_EVERY_MS } from './cost.ts'
 import CostM from './i18n/cost.ts'
 import { Weevils, isTestBrief, joinContext, withFiles } from './core.ts'
 import { uiChoice, uiDirs, UI_COOKIE } from './ui-choice.ts'
-import { lang, requestLang, withLang, setLang, tr, withInstallLang, user, installationLang } from './i18n.ts'
+import { lang, requestLang, withLang, setLang, tr, withInstallLang, user, installationLang, readerLang } from './i18n.ts'
 import M from './i18n/api.ts'
 import PM from './i18n/pages.ts'
 import P from './i18n/push.ts'
@@ -103,7 +103,7 @@ import { Optimizers, optimizerRoutes } from './optimizers.ts'
 import { Sleep } from './sleep.ts'
 import { ThemePref } from './theme-pref.ts'
 import { CUSTOM_DIR, customLayer } from './custom-layer.ts'
-import { ForYou, foryouRoutes, type MachineState } from './foryou.ts'
+import { ForYou, MAX_FEED, arrange, foryouRoutes, keepLive, type MachineState } from './foryou.ts'
 import { docsRoutes, projectDocs } from './project-docs-http.ts'
 import { ForYouNumbers } from './foryou-numbers.ts'
 import { photoSource, relayAttachment, serveAttachment } from './attachments.ts'
@@ -578,11 +578,18 @@ const covers: Covers | null = ORCHESTRATOR
       // Asked off the snapshot's own build (the drawing runs later): the app's own colour rule, on the same projects.
       slots: () => colorSlots(w.snapshot().projects.map((p) => p.id)),
       projectName: (id) => w.snapshot().projects.find((p) => p.id === id)?.name,
-      // Only what the app's stream really shows is worth a model call (routine runs and duplicates are left out there).
-      shown: (items) => streamOf(items),
+      // Only what the app's stream really shows is worth a model call (routine runs and duplicates are left out
+      // there), judged on the feed's own order: what streamOf folds and where it stops depend on it.
+      shown: (items) => streamOf(keepLive(arrange(items, Date.now()), MAX_FEED)),
       // weevils' own pages are photographed on this machine, signed in for a few minutes (server/capture-tokens.ts).
       own: () => ({ hosts: [PUBLIC_URL ? new URL(PUBLIC_URL).host : '', `127.0.0.1:${PORT}`, `localhost:${PORT}`].filter(Boolean).map((h) => h.toLowerCase()), origin: `http://127.0.0.1:${PORT}`, token: () => captures.mint() }),
-      lang: () => installationLang(),
+      // Only a page that exists and is served as files: a proposal is drawn by the app, which is never a picture.
+      ownPage: (kind, slug) => {
+        const page = pages.get(slug)
+        return page && kind !== 'proposal' && page.kind !== 'proposal' ? { changedAt: page.updatedAt } : null
+      },
+      // What is written into a picture (a diagram's legend, one of weevils' pages) is in the language the person reads.
+      lang: () => readerLang(),
     })
   : null
 const foryou: ForYou | null = ORCHESTRATOR

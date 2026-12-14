@@ -3,6 +3,7 @@
 // and from mail: an address in them must never make this machine fetch its own network.
 import http from 'node:http'
 import net from 'node:net'
+import os from 'node:os'
 import { afterEach, describe, expect, it } from 'vitest'
 // @ts-expect-error plain JS, no types
 import { allowedAddress, privateIp } from './cover-address.mjs'
@@ -55,6 +56,30 @@ describe('allowedAddress', () => {
   })
 })
 
+describe('this machine\'s own addresses', () => {
+  // A server whose public address sits on its interface: a service bound to every interface and closed from outside
+  // by a firewall still answers a request that comes from the machine itself.
+  const interfaces = () => ['127.0.0.1', '::1', '203.0.113.7', '2001:db8::7', 'fe80::1%eth0']
+  const lookup = async (host: string) => (host === 'me.example.com' ? ['203.0.113.7'] : host === 'me6.example.com' ? ['2001:db8:0:0:0:0:0:7'] : ['93.184.216.34'])
+
+  it('refuses them, written as an address or reached by a name, in IPv4 and IPv6', async () => {
+    expect(await allowedAddress('http://203.0.113.7:9000/', { interfaces })).toEqual({ ok: false, why: 'an address of this machine' })
+    expect(await allowedAddress('http://[2001:db8::7]:9000/', { interfaces })).toMatchObject({ ok: false })
+    expect(await allowedAddress('http://[::ffff:203.0.113.7]/', { interfaces })).toMatchObject({ ok: false })
+    expect(await allowedAddress('https://me.example.com/', { interfaces, lookup })).toEqual({ ok: false, why: 'resolves to an address of this machine' })
+    expect(await allowedAddress('https://me6.example.com/', { interfaces, lookup })).toMatchObject({ ok: false })
+    // Anything else public is still open, and weevils' own origin still is for its own pages.
+    expect(await allowedAddress('https://shop.example.com/', { interfaces, lookup })).toMatchObject({ ok: true, ip: '93.184.216.34' })
+    expect(await allowedAddress('http://203.0.113.8/', { interfaces })).toMatchObject({ ok: true })
+    expect(await allowedAddress('http://127.0.0.1:4179/p/report/week', { interfaces, own: ['http://127.0.0.1:4179'] })).toEqual({ ok: true, own: true })
+  })
+
+  it('reads the real interfaces by default: no address of this machine is open', async () => {
+    const mine = Object.values(os.networkInterfaces()).flatMap((list) => (list ?? []).map((a) => a.address))
+    for (const ip of mine) expect((await allowedAddress(`http://${ip.includes(':') ? `[${ip.replace(/%.*$/, '')}]` : ip}/`)).ok, ip).toBe(false)
+  })
+})
+
 describe('the proxy every request of the capture browser goes through', () => {
   const open: { close: () => unknown }[] = []
   afterEach(async () => { for (const s of open.splice(0)) await s.close() })
@@ -87,6 +112,20 @@ describe('the proxy every request of the capture browser goes through', () => {
     expect(await through(proxy.url, bounced.location!)).toMatchObject({ status: 403, body: '' })
     expect((await through(proxy.url, 'http://169.254.169.254/latest/meta-data/')).status).toBe(403)
     expect((await through(proxy.url, 'http://localhost:1/')).status).toBe(403)
+  })
+
+  it('lets weevils\' own origin out only for the job that photographs one of its pages', async () => {
+    const own = await serve((_q, r) => r.end('the app, signed in'))
+    // The origins of the job in hand: a public page's job has none.
+    let job: string[] = []
+    const proxy = await guardProxy({ own: () => job })
+    open.push(proxy)
+    // A public page that redirects to (or asks for) weevils on this machine: refused like any local address.
+    expect(await through(proxy.url, `${own.origin}/`)).toMatchObject({ status: 403, body: '' })
+    job = [own.origin]
+    expect(await through(proxy.url, `${own.origin}/`)).toMatchObject({ status: 200, body: 'the app, signed in' })
+    job = []
+    expect((await through(proxy.url, `${own.origin}/`)).status).toBe(403)
   })
 
   it('refuses a tunnel to a private address, and a name that resolves to one', async () => {

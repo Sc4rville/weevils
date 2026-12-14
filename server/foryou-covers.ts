@@ -2,15 +2,18 @@
 // came with no picture of its own gets one made by weevils, in this order:
 //   at once   the instant cover: a scene drawn from the post alone, no model (server/cover-scenes.mjs fallbackSpec).
 //             The post is held back only for the time to draw it, a few seconds at most, then shows as before.
-//   later     the better picture, one post at a time, only while someone looks at For you, newest first:
-//             page    — the post links somewhere a browser can open: a phone-sized screenshot (guarded addresses);
+//             Instant covers have their own lane: one never waits behind a page being photographed or a model call.
+//   later     the better picture, one post at a time, only while someone looks at For you, newest first, once the
+//             post's words have settled (a result's line is rewritten in its first seconds):
+//             page    — the post links somewhere a browser can open: a phone-sized screenshot (guarded addresses,
+//                       never a one-time link, only while the post is fresh);
 //             diagram — backend work that reads as a flow, written by a strong model, drawn by server/diagram.mjs;
 //             cover   — a scene from the catalogue, chosen by the same model call, held to what the post says.
 // Every picture is a real entry of the feed's media shelf (ForYouMedia.made), kept per post and content (a report
-// that changes gets a new picture), in <data>/foryou-covers, pruned with its post. A restart draws nothing again and
-// spends no second model call for the same content. No renderer on this machine: nothing is held, posts show as
-// before, one line in the log says why. weevilsd never loads a browser: drawing runs in a child (server/cover.mjs),
-// one at a time, niced, with a timeout, killed when weevilsd exits.
+// that changes gets a new picture), in <data>/foryou-covers, pruned with its post, the folder swept of anything the
+// index does not name. A restart draws nothing again and spends no second model call for the same content. No
+// renderer on this machine: nothing is held, posts show as before, one line in the log says why. weevilsd never
+// loads a browser: drawing runs in a child (server/cover.mjs), niced, with a timeout, killed when weevilsd exits.
 
 import { spawn, type ChildProcess } from 'node:child_process'
 import crypto from 'node:crypto'
@@ -19,8 +22,9 @@ import path from 'node:path'
 import type { ForYouItem, ForYouMedia } from '../shared/foryou.ts'
 import { slotHue } from '../shared/color-slots.ts'
 import { pageLink } from '../shared/pages.ts'
-import { detectLang } from '../shared/detect-lang.ts'
 import type { MediaShelf, ShelfEntry } from './foryou-media.ts'
+import { tr } from './i18n.ts'
+import ALT, { type CoverParams } from './i18n/covers.ts'
 // @ts-expect-error plain JS, no types
 import * as scenesJs from './cover-scenes.mjs'
 // @ts-expect-error plain JS, no types
@@ -31,11 +35,12 @@ import * as diagramJs from './diagram.mjs'
 // The plain-JS modules the drawing child shares with weevilsd (it runs them without a type step), typed here.
 const SCENES = scenesJs.SCENES as Record<string, { about: string; params: Record<string, string>; counts?: string[] }>
 const SCENE_NAMES = scenesJs.SCENE_NAMES as string[]
+const cleanSpec = scenesJs.cleanSpec as (raw: unknown) => CoverSpec
 const fallbackSpec = scenesJs.fallbackSpec as (post: { id: string; kind: string; tone: string; title: string; text: string; asks: boolean }, look: { hue: number | string; print: string }) => CoverSpec
-const groundSpec = scenesJs.groundSpec as (raw: unknown, text: string) => CoverSpec | null
+const groundSpec = scenesJs.groundSpec as (raw: unknown, text: string, shown?: string) => CoverSpec | null
 const allowedAddress = addressJs.allowedAddress as (url: string, o?: { own?: string[]; lookup?: (host: string) => Promise<string[]> }) => Promise<{ ok: boolean; own?: boolean; why?: string }>
 const MAX_NODES = diagramJs.MAX_NODES as number
-const parseDiagram = diagramJs.parseDiagram as (src: string) => { nodes: unknown[]; edges: unknown[] }
+const parseDiagram = diagramJs.parseDiagram as (src: string) => { nodes: { label: string; sub?: string }[]; edges: { label?: string }[] }
 
 /** Model calls an hour at most (WEEVILS_COVER_HOURLY); 0 turns the model part off and keeps the instant covers. */
 export const COVER_HOURLY = 40
@@ -49,6 +54,27 @@ export const COVER_REACH = 60
 export const BATCH = 24
 /** A post that left the stream keeps its pictures this long (it may come back: a session's next turn). */
 export const KEEP_GONE_MS = 2 * 24 * 3600_000
+/** A post's words settle before its better picture is made: a session's result has its line rewritten, a mail its
+ *  summary written, seconds after it arrives. A model call spent on the first words would be thrown away. */
+export const SETTLE_MS = 45_000
+/** A better picture of the words before stands in this long at most while the new one is made (never a step back to
+ *  an instant cover in between). */
+export const BRIDGE_MS = 3 * 60_000
+/** Pages opened an hour at most. */
+export const PAGE_HOURLY = 12
+/** A page is photographed for a post this fresh: later, the page may say something else than the post did. */
+export const PAGE_FRESH_MS = 6 * 3600_000
+/** A cover that could not be drawn is tried again after this long, DRAW_TRIES times in all. */
+export const RETRY_MS = 5 * 60_000
+export const DRAW_TRIES = 3
+/** The model did not answer (a usage limit, no network): nothing is asked for this long, doubling up to an hour. */
+export const MODEL_BACKOFF_MS = 5 * 60_000
+/** One post is asked about this many times at most when the model keeps failing on it. */
+export const ASK_TRIES = 3
+/** The folder is swept of what the index does not name this often. */
+const SWEEP_MS = 24 * 3600_000
+/** A file younger than this may still be written by a draw in flight: a sweep leaves it. */
+const SWEEP_SPARE_MS = 10 * 60_000
 const DRAW_TIMEOUT_MS = 60_000
 const PAGE_TIMEOUT_MS = 50_000
 const MODEL_TIMEOUT_MS = 90_000
@@ -60,7 +86,7 @@ export type Made = NonNullable<ForYouMedia['made']>
 export type CoverJob =
   | { kind: 'cover'; spec: CoverSpec; out: string; dark: string }
   | { kind: 'diagram'; source: string; out: string; lang?: string }
-  | { kind: 'page'; url: string; out: string; own: string[]; cookie?: string; lang?: string }
+  | { kind: 'page'; url: string; out: string; dark?: string; own: string[]; cookie?: string; lang?: string }
 export interface DrawResult { ok: boolean; ms: number; why?: string; note?: string }
 /** Draws the jobs in order with one browser; one result per job. Rejects when no renderer could be started. */
 export type Draw = (jobs: CoverJob[], timeoutMs: number) => Promise<DrawResult[]>
@@ -74,7 +100,7 @@ export interface OwnSite { hosts: string[]; origin: string; token: () => string 
 export interface CoversDeps {
   /** Where the pictures and their index live (<data>/foryou-covers). */
   dir: string
-  shelf: Pick<MediaShelf, 'add' | 'get' | 'view' | 'drop'>
+  shelf: Pick<MediaShelf, 'add' | 'get' | 'view' | 'drop'> & Partial<Pick<MediaShelf, 'list'>>
   draw: Draw
   /** A renderer can be started on this machine (asked once, then once an hour while it cannot). */
   able: () => Promise<{ ok: boolean; why?: string }>
@@ -89,12 +115,16 @@ export interface CoversDeps {
   /** Each project's colour slot (shared/color-slots.ts colorSlots of the snapshot's projects). */
   slots: () => Record<string, string>
   projectName?: (id: string) => string | undefined
-  /** Which of these items the app's stream really shows (src/ui/foryou-format.ts streamOf): only those are worth a
-   *  model call. Default: all. */
+  /** Which of these items the app's stream really shows (the feed's order, then src/ui/foryou-format.ts streamOf):
+   *  only those are worth a model call. They come newest first, alerts on top. Default: all. */
   shown?: (items: ForYouItem[]) => ForYouItem[]
   own?: () => OwnSite | null
+  /** One of weevils' own pages, served as files (never a page the app draws itself): when it last changed; null
+   *  when there is no such page. Absent: no own page is photographed. */
+  ownPage?: (kind: string, slug: string) => { changedAt: number } | null
   /** Host → its addresses, for the address guard (default: the system's resolver). */
   lookup?: (host: string) => Promise<string[]>
+  /** The language the person reads For you in: a diagram's legend and one of weevils' own pages are made in it. */
   lang?: () => string
   now?: () => number
   later?: (fn: () => void, ms: number) => void
@@ -110,14 +140,17 @@ export type CoverEvent =
 
 interface Pic {
   made: Made
-  /** The light file (the only one for a page or a diagram). */
+  /** The light file (the only one for a diagram). */
   file: string
   dark?: string
-  alt: string
+  /** A drawn cover: its scene, composition and parameters, which is all its sentence is written from (coverAlt). */
   scene?: string
   v?: number
+  params?: Record<string, unknown>
   /** A page: the address that was photographed (one page is one post's picture, never two posts' at once). */
   src?: string
+  /** A page: its address as the post gives it (a tap on the picture opens it). */
+  page?: string
 }
 
 interface Kept {
@@ -129,15 +162,23 @@ interface Kept {
   at: number
   /** Last time the stream held this post. */
   last: number
+  /** When this content was first met (a post already old then: its own date): what « settled » counts from. */
+  since?: number
   instant?: Pic
   better?: Pic
-  /** The better picture was tried for this content (a page looked at, a model call spent): never tried again. */
+  /** The better picture was tried for this content (the model answered, whatever came of it): never tried again. */
   tried?: boolean
+  /** The pages this content links to were looked at: never opened a second time, a restart included. */
+  paged?: boolean
+  /** Model calls that failed for this content. */
+  asks?: number
   /** The picture of the content before, shown for the seconds the new instant cover takes. */
   prev?: Pic
+  /** `prev` was a better picture: it stands in until the new better one is made (BRIDGE_MS at most). */
+  bridge?: boolean
 }
 
-interface State { posts: Record<string, Kept>; calls: number[] }
+interface State { posts: Record<string, Kept>; calls: number[]; pages: number[] }
 
 const sha = (s: string) => crypto.createHash('sha256').update(s).digest('hex')
 const collapse = (s: string | undefined) => String(s ?? '').replace(/\s+/g, ' ').trim()
@@ -172,6 +213,8 @@ export function headlineOf(i: ForYouItem): string {
 
 /** The post's own words, all of them: what a count or a name on its cover must be found in. */
 export const wordsOf = (i: ForYouItem) => [i.title, i.lead, i.text, i.body].map(collapse).filter(Boolean).join('\n')
+/** The words the post shows next to its picture (not the long report behind it): what an outcome must be said in. */
+export const shownOf = (i: ForYouItem) => [i.title, i.lead, i.text].map(collapse).filter(Boolean).join('\n')
 
 /**
  * The hue of a post's picture and its print: the hue the app paints the post's band with (src/ui/foryou-store.ts
@@ -195,22 +238,37 @@ const sameContent = (k: { key: string; also?: string[] }, key: string) => k.key 
 // ---------------------------------------------------------------- the model's part
 
 const PARAM_NAMES = [...new Set(SCENE_NAMES.flatMap((n) => Object.keys(SCENES[n].params)))]
+const LISTS: Record<string, string> = { values: 'number', files: 'string' }
 
-/** One answer for both drawn pictures: a scene always (what is drawn when the diagram cannot be), a diagram sometimes. */
+/**
+ * One answer for both drawn pictures: a scene always (what is drawn when the diagram cannot be), a diagram sometimes.
+ * Strict for every engine: each object lists all its properties as required (Codex refuses a schema that does not),
+ * and what the model leaves out is null. No sentence is asked for: the picture's label is written in code.
+ */
 export const COVER_SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['scene', 'params', 'alt'],
+  required: ['scene', 'params', 'diagram'],
   properties: {
     scene: { type: 'string', enum: SCENE_NAMES },
     params: {
       type: 'object',
       additionalProperties: false,
-      properties: Object.fromEntries(PARAM_NAMES.map((k) => [k, k === 'values' || k === 'files' ? { type: 'array', items: { type: k === 'values' ? 'number' : 'string' }, maxItems: 6 } : { type: ['string', 'number', 'boolean'] }])),
+      required: PARAM_NAMES,
+      properties: Object.fromEntries(PARAM_NAMES.map((k) => [k, LISTS[k]
+        ? { anyOf: [{ type: 'array', items: { type: LISTS[k] } }, { type: 'null' }] }
+        : { anyOf: [{ type: 'string' }, { type: 'number' }, { type: 'boolean' }, { type: 'null' }] }])),
     },
-    alt: { type: 'string', maxLength: 160 },
-    diagram: { type: 'string', maxLength: 1600 },
+    diagram: { anyOf: [{ type: 'string' }, { type: 'null' }] },
   },
+}
+
+/** What a post is, said to the model in a few words. */
+function natureOf(i: ForYouItem): string {
+  if (i.tone === 'question') return ' (it asks the person something)'
+  if (i.kind === 'alert') return ' (a warning weevils raises itself: a usage limit, a disk, a machine, a job that failed)'
+  if (i.tone === 'alert') return ' (its session was cut mid-work)'
+  return ''
 }
 
 /** What the model reads (English: model context, never shown). */
@@ -219,8 +277,14 @@ export function coverPrompt(i: ForYouItem, project: string | undefined): string 
     const params = Object.entries(SCENES[n].params).map(([k, v]) => `${k}: ${v}`).join('; ')
     return `- ${n}: ${SCENES[n].about}${params ? ` (${params})` : ''}`
   }).join('\n')
-  // The alt is read with the post: in the language the post is written in.
-  const language = (detectLang(wordsOf(i)) ?? 'en') === 'fr' ? 'French' : 'English'
+  // A mail's words are its sender's: its summary is enough to choose a scene, and it never gets a diagram.
+  const mail = i.kind === 'mail'
+  // i18n-ignore-next-line: model context, never shown
+  const flow = mail ? '2. "diagram": null for this post.' : `2. "diagram": null, except for the rare post that is backend work and itself reads as a flow: it names at least three parts (a server, an API, a store of data, a sync, a security check, an automation) and says what goes from one to another. Most posts are not: a fix, a result, a status, a list of things done, an interface, a text, a mail, an idea are never a diagram. When in doubt, null. Only then, write a small mermaid flowchart, 3 to ${MAX_NODES} parts, using only parts and links the post states, each named with the post's own words:
+flowchart TD
+  a[Phone]:::phone --> b[weevils server]:::server
+  b ==> c[New store]:::data:::new
+Each part has a short plain label (28 characters at most, no file names, no ids) and one kind among :::phone :::machine :::server :::agent :::repo :::automation :::data :::cloud :::person :::page :::lock :::notify. Mark what the post says is new or changed with :::new and its flow with ==>. A link label is 3 words at most.`
   // i18n-ignore-next-line: model context, never shown
   return `You choose the picture of one post in a feed that tells a person what their AI agents did. The picture is small, read at a glance on a phone, next to the post's own words. It must show what THIS post is about, and nothing the post does not say.
 
@@ -229,80 +293,138 @@ Answer with JSON only.
 1. "scene": the one scene of this catalogue that fits best, with its "params". Pick by what the post is mainly about (its first sentence, its outcome), not by a detail. "subject" only when nothing else fits.
 ${scenes}
 
-Rules for params: give a parameter only when the post supports it. A count (how many checks, mails, machines, things found) only when the post states that number; otherwise leave it out. Words ("words") only copied letter for letter from the post. Never an outcome the post does not claim (do not say something passed, was found, was fixed or ran unless the post says so).
+Rules for params: every parameter of the schema is present; null for each one that is not the chosen scene's, and for each one the post does not support. A count (how many checks, mails, machines, things found, a percentage, an hour) only when the post states that number; otherwise null. Words ("words") only copied letter for letter from the post. Never an outcome the post does not claim: a scene or a state that says something stopped, failed, passed, was found, is ready, is online or needs nothing only when the post says so in its own words.
 
-2. "alt": one plain sentence in ${language}, saying what the picture shows (for someone who cannot see it). No technical words.
-
-3. "diagram": leave it out, except for the rare post that is backend work and itself reads as a flow: it names at least three parts (a server, an API, a store of data, a sync, a security check, an automation) and says what goes from one to another. Most posts are not: a fix, a result, a status, a list of things done, an interface, a text, a mail, an idea are never a diagram. When in doubt, no diagram. Only then, also write a small mermaid flowchart, 3 to ${MAX_NODES} parts, using only parts and links the post states:
-flowchart TD
-  a[Phone]:::phone --> b[weevils server]:::server
-  b ==> c[New store]:::data:::new
-Each part has a short plain label (28 characters at most, no file names, no ids) and one kind among :::phone :::machine :::server :::agent :::repo :::automation :::data :::cloud :::person :::page :::lock :::notify. Mark what the post says is new or changed with :::new and its flow with ==>. A link label is 3 words at most.
+${flow}
 
 The post:
 project: ${project ?? '(none)'}
-kind: ${i.kind}${i.tone === 'question' ? ' (it asks the person something)' : i.tone === 'alert' ? ' (it was cut mid-work)' : ''}
+kind: ${i.kind}${natureOf(i)}
 title: ${collapse(i.title) || '(none)'}
 text: ${collapse(i.lead) ? `${collapse(i.lead)} — ` : ''}${collapse(i.text)}
-${i.body ? `first lines of the full report:\n${String(i.body).slice(0, BODY_LINES)}` : ''}`
+${i.body && !mail ? `first lines of the full report:\n${String(i.body).slice(0, BODY_LINES)}` : ''}`
 }
 
-/** The model's answer, read: a scene held to the post's words (null: not one), and a diagram that parses (else none). */
-export function readAnswer(raw: string, i: ForYouItem, look: { hue: number | string; print: string }): { spec: CoverSpec | null; diagram?: string } {
+const LABEL_WORDS = /[\p{L}\d][\p{L}\d'’-]*/gu
+/** Words too small or too common to say anything: never what a label is judged on. */
+const SMALL = new Set(['the', 'and', 'for', 'new', 'old', 'its', 'with', 'from', 'into', 'les', 'des', 'une', 'aux', 'pour', 'avec', 'dans', 'sur'])
+/** The same word, to within an ending (« server » and « servers », « store » and « stored »). */
+function near(a: string, b: string): boolean {
+  if (a === b) return true
+  const n = Math.max(4, Math.min(a.length, b.length) - 1)
+  return Math.min(a.length, b.length) >= 4 && a.slice(0, n) === b.slice(0, n)
+}
+
+/**
+ * A diagram held to its post, as a scene is: every part and every link is named with words the post itself (or its
+ * project's name) uses. A label the post never wrote, a part it never mentions: no diagram, the scene is drawn.
+ */
+export function diagramHolds(d: { nodes: { label: string; sub?: string }[]; edges: { label?: string }[] }, said: string): boolean {
+  const known = [...new Set((said.match(LABEL_WORDS) ?? []).map((w) => w.toLowerCase()))]
+  const holds = (label: string | undefined) => (String(label ?? '').match(LABEL_WORDS) ?? []).map((w) => w.toLowerCase()).filter((w) => w.length >= 3 && !SMALL.has(w)).every((w) => known.some((k) => near(w, k)))
+  return d.nodes.every((n) => holds(n.label) && holds(n.sub)) && d.edges.every((e) => holds(e.label))
+}
+
+/** The model's answer, read: a scene held to the post's words (null: not one), and a diagram that parses and is held
+ *  to them too (else none). `project`: its name, which a diagram may use although the post's words leave it out. */
+export function readAnswer(raw: string, i: ForYouItem, look: { hue: number | string; print: string }, project?: string): { spec: CoverSpec | null; diagram?: string } {
   let o: Record<string, unknown> | null = null
   try {
     const m = /\{[\s\S]*\}/.exec(raw)
     o = m ? JSON.parse(m[0]) : null
   } catch { o = null }
   if (!o || typeof o !== 'object') return { spec: null }
-  const own = headlineOf(i).slice(0, 160)
-  const alt = collapse(typeof o.alt === 'string' ? o.alt : '').slice(0, 160) || own
-  let spec = typeof o.scene === 'string' && SCENE_NAMES.includes(o.scene)
-    ? groundSpec({ scene: o.scene, params: o.params, alt, ...look, shift: [-26, 0, 26][hash(i.id) % 3], v: hash(`${i.id}v`) % 2 }, wordsOf(i))
+  // What the model left out came back as null: not given.
+  const given = o.params && typeof o.params === 'object' && !Array.isArray(o.params) ? Object.fromEntries(Object.entries(o.params as Record<string, unknown>).filter(([, v]) => v !== null)) : {}
+  const spec = typeof o.scene === 'string' && SCENE_NAMES.includes(o.scene)
+    ? groundSpec({ scene: o.scene, params: given, alt: '', ...look, shift: [-26, 0, 26][hash(i.id) % 3], v: hash(`${i.id}v`) % 2 }, wordsOf(i), shownOf(i))
     : null
-  // A count the model gave and the post does not state was not drawn: its sentence may still say it. The post's own
-  // line then names the picture.
-  const given = o.params && typeof o.params === 'object' ? (o.params as Record<string, unknown>) : {}
-  if (spec && (SCENES[spec.scene].counts ?? []).some((k) => given[k] !== undefined && given[k] !== null && JSON.stringify(spec!.params[k]) !== JSON.stringify(given[k]))) spec = { ...spec, alt: own }
   let diagram: string | undefined
-  if (typeof o.diagram === 'string' && /^\s*(?:flowchart|graph)\b/i.test(o.diagram)) {
+  // Never for a mail: its words are its sender's.
+  if (i.kind !== 'mail' && typeof o.diagram === 'string' && /^\s*(?:flowchart|graph)\b/i.test(o.diagram)) {
     try {
       const d = parseDiagram(o.diagram)
-      if (d.nodes.length >= 3 && d.edges.length >= 2) diagram = o.diagram
+      if (d.nodes.length >= 3 && d.edges.length >= 2 && diagramHolds(d, `${wordsOf(i)}\n${project ?? ''}\nweevils`)) diagram = o.diagram
     } catch { /* not the subset the renderer draws: the scene */ }
   }
   return { spec, ...(diagram ? { diagram } : {}) }
 }
 
+/** What a cover weevils drew shows, in one sentence, in the language of the request in hand: written from its scene,
+ *  its parameters and its composition (server/i18n/covers.ts), never by a model. */
+export function coverAlt(p: { scene?: string; v?: number; params?: Record<string, unknown> }): string {
+  if (!p.scene) return ''
+  const say = (tr(ALT) as unknown as Record<string, ((params: CoverParams, v: number) => string) | undefined>)[p.scene]
+  // An entry kept from before the parameters were: the scene's own defaults.
+  const spec = cleanSpec({ scene: p.scene, params: p.params ?? {} })
+  return say ? say(spec.params as CoverParams, p.v === 1 ? 1 : 0) : ''
+}
+
 // ---------------------------------------------------------------- addresses a post links to
 
-/** The addresses of a post a browser could open, best first: its link, then the ones in its title and text. */
+/** A path that does something when it is opened, or that only its reader should open: never by weevils. */
+const ACTS = /^(?:verify|verification|confirm\w*|unsubscribe|opt-?out|invit\w*|reset|activat\w*|magic|tokens?|sign-?in|sign-?up|log-?in|log-?out|auth|authori[sz]e|authenticate|oauth2?|sso|callback|accept|approve|delete|remove|pay|checkout|download|share|join|redeem|claim)(?:$|[._-])/i
+const SECRET_KEY = /token|key|code|sig|auth|session|secret|pass|invit|confirm|verif|unsubscrib|otp|ticket|nonce|state|magic|jwt|hash/i
+/** A piece of an address that looks like a secret: long, letters and digits mixed (an id in a path, a signed value). */
+const tokenLike = (s: string) => (s.length >= 20 && /^[\w.~%-]+$/.test(s) && /\d/.test(s) && /[a-z]/i.test(s)) || /^[0-9a-f]{16,}$/i.test(s)
+
+/**
+ * An address weevils must not open by itself: opening it may spend it or do something (a sign-in link, a
+ * confirmation, an unsubscription, an invitation), or tell its site the person looked. `written`: the address was
+ * found in the post's words, not set as its link on purpose: then anything after a « ? » or a « # » refuses it.
+ */
+export function oneTime(url: string, written = false): boolean {
+  let u: URL
+  try { u = new URL(url) } catch { return true }
+  if (u.username || u.password) return true
+  // weevils' own page, opened inside the app: its address is the whole fragment.
+  const fragment = /^#p=\/p\/[\w/-]+$/.test(u.hash) ? '' : u.hash.slice(1)
+  if (written && (u.search || fragment)) return true
+  if (fragment.includes('=') || tokenLike(fragment)) return true
+  for (const [k, v] of u.searchParams) if (SECRET_KEY.test(k) || v.length >= 16 || tokenLike(v)) return true
+  // Judged a segment at a time: « /verify/… », « /confirm-email », never a word inside a title (« /blog/the-new-checkout »).
+  return u.pathname.split('/').some((part) => ACTS.test(part) || tokenLike(part))
+}
+
+/**
+ * The addresses of a post weevils may photograph, best first: its link (set on purpose, `--link`), then the ones
+ * written in its title and text. Never a mail's (its words are its sender's), never one that looks one-time.
+ */
 export function addressesOf(i: ForYouItem): string[] {
+  if (i.kind === 'mail') return []
   const out: string[] = []
-  const add = (u: string | undefined) => { if (u && !out.includes(u)) out.push(u) }
-  add(i.link?.url)
+  const add = (u: string | undefined, written: boolean) => { if (u && !out.includes(u) && !oneTime(u, written)) out.push(u) }
+  add(i.link?.url, false)
   // Its shown words only: the full report behind a post lists its sources, which are not what the post shows.
-  for (const m of [i.title, i.text].filter(Boolean).join('\n').matchAll(/https?:\/\/[^\s<>"')\]]+/g)) add(m[0].replace(/[.,;:!?]+$/, ''))
-  return out.slice(0, 3)
+  for (const m of [i.title, i.text].filter(Boolean).join('\n').matchAll(/https?:\/\/[^\s<>"')\]]+/g)) add(m[0].replace(/[.,;:!?]+$/, ''), true)
+  return out.slice(0, 2)
 }
 
 /**
  * Where the capture really goes for an address, or null when it must not be opened. One of weevils' own pages
- * (/p/<kind>/<slug> on a host that is this weevils) is opened on this machine, signed in; the app itself is never a
- * post's picture. Anything else must be a public http(s) address (server/cover-address.mjs).
+ * (/p/<kind>/<slug> on a host that is this weevils) is opened on this machine, signed in, only when it exists and is
+ * served as files (`ownPage`): the app itself is never a post's picture. Anything else must be a public http(s)
+ * address (server/cover-address.mjs).
  */
-export async function captureTarget(url: string, own: OwnSite | null, lookup?: (host: string) => Promise<string[]>): Promise<{ url: string; own: boolean } | null> {
+export async function captureTarget(url: string, own: OwnSite | null, lookup?: (host: string) => Promise<string[]>, ownPage?: CoversDeps['ownPage']): Promise<{ url: string; own: boolean; changedAt?: number } | null> {
   let u: URL
   try { u = new URL(url) } catch { return null }
   if (own && (own.hosts.includes(u.host.toLowerCase()) || u.origin === own.origin)) {
     const page = pageLink(u.pathname, [])
-    return page ? { url: own.origin + page.path, own: true } : null
+    // A proposal is drawn by the app; a page that is gone or mistyped is answered by the app too.
+    const known = page && page.kind !== 'proposal' ? ownPage?.(page.kind, page.slug) : null
+    return page && known ? { url: own.origin + page.path, own: true, changedAt: known.changedAt } : null
   }
   const a = await allowedAddress(url, lookup ? { lookup } : {})
   return a.ok ? { url: u.href, own: false } : null
 }
 
 // ---------------------------------------------------------------- the pipeline
+
+/** The stream's own order, near enough to judge what it shows: what blocks right now on top, then newest first. */
+const feedOrder = (a: ForYouItem, b: ForYouItem) => Number(b.kind === 'alert') - Number(a.kind === 'alert') || b.at - a.at
+/** What never sinks in the stream however much comes in: an alert, a live item, choices still to make. */
+const stays = (i: ForYouItem) => i.kind === 'alert' || !!i.live || !!i.decisions?.some((d) => !d.answer)
 
 export class Covers {
   private d: CoversDeps
@@ -313,34 +435,47 @@ export class Covers {
   /** null: not asked yet. */
   private ready: boolean | null = null
   private asked = 0
+  private asking: Promise<boolean> | null = null
   private told = false
-  /** Drawing or thinking for one thing at a time. */
-  private busy = false
-  /** The posts of the last read, newest first (the work's order). */
+  /** Two lanes, each doing one thing at a time: the instant covers, and the better pictures (a page, a model call). */
+  private drawing = false
+  private thinking = false
+  /** The posts of the last read that get a picture, newest first (the work's order). */
   private list: ForYouItem[] = []
   /** First time a post was met without any picture: what the hold counts from. */
   private met = new Map<string, number>()
   private holding = new Set<string>()
   private timer = false
-  /** Everything the stream holds, pictures of their own included: what « shown » is judged on. */
+  private settling = false
+  /** Everything the stream holds, pictures of their own included, in the feed's order: what « shown » is judged on. */
   private stream: ForYouItem[] = []
+  /** Covers that could not be drawn, by post and content: how many times, and when last. */
+  private failed = new Map<string, { n: number; at: number }>()
+  /** The causes already said in the log. */
+  private causes = new Set<string>()
+  /** The model did not answer: nothing is asked before this time. */
+  private modelOffUntil = 0
+  private modelFails = 0
+  private swept = 0
 
   constructor(deps: CoversDeps) {
     this.d = deps
     this.file = path.join(deps.dir, 'covers.json')
     this.now = deps.now ?? Date.now
     this.later = deps.later ?? ((fn, ms) => void setTimeout(fn, ms).unref?.())
-    this.s = { posts: {}, calls: [] }
+    this.s = { posts: {}, calls: [], pages: [] }
     try {
       const raw = JSON.parse(fs.readFileSync(this.file, 'utf8')) as Partial<State>
       if (raw.posts && typeof raw.posts === 'object') this.s.posts = raw.posts
       if (Array.isArray(raw.calls)) this.s.calls = raw.calls.filter((t) => typeof t === 'number')
+      if (Array.isArray(raw.pages)) this.s.pages = raw.pages.filter((t) => typeof t === 'number')
     } catch { /* no index yet */ }
     // A picture whose file is gone was never made: it is drawn (and, for the better one, tried) again.
     for (const k of Object.values(this.s.posts)) {
       for (const slot of ['instant', 'better', 'prev'] as const) if (k[slot] && !fs.existsSync(k[slot]!.file)) delete k[slot]
-      if (k.tried && !k.better && !k.instant) delete k.tried
+      if (k.tried && !k.better && !k.instant) { delete k.tried; delete k.paged }
     }
+    this.sweep()
   }
 
   get hourly(): number {
@@ -359,36 +494,88 @@ export class Covers {
 
   private log(line: string) { (this.d.log ?? ((l) => console.log(l)))(`[covers] ${line}`) }
 
+  /**
+   * The folder holds only what the index names. Left behind otherwise, for good: the jobs file of a draw that
+   * weevilsd was stopped in the middle of (it carries a sign-in), a picture half written by a child killed at its
+   * timeout, pictures written right before a restart that the index never learned of; and on the shelf, entries of
+   * pictures that are gone. At start, then once a day.
+   */
+  private sweep() {
+    const now = this.now()
+    this.swept = now
+    const named = new Set<string>()
+    for (const k of Object.values(this.s.posts)) for (const p of [k.instant, k.better, k.prev]) for (const f of [p?.file, p?.dark]) if (f) named.add(path.resolve(f))
+    let names: string[] = []
+    try { names = fs.readdirSync(this.d.dir) } catch { return }
+    for (const name of names) {
+      const file = path.join(this.d.dir, name)
+      if (file === this.file || named.has(path.resolve(file))) continue
+      if (!/^\.jobs-.*\.json$|\.tmp$|\.png$/.test(name)) continue
+      try {
+        // A draw in flight is writing it.
+        if (now - fs.statSync(file).mtimeMs < SWEEP_SPARE_MS && (this.drawing || this.thinking)) continue
+        fs.rmSync(file, { force: true })
+      } catch { /* gone meanwhile */ }
+    }
+    // The shelf's entries of weevils' own pictures that live in this folder and that no post has any more.
+    let real = ''
+    try { real = fs.realpathSync(this.d.dir) } catch { return }
+    const known = new Set([...named].map((f) => { try { return fs.realpathSync(f) } catch { return f } }))
+    const gone = (this.d.shelf.list?.() ?? []).filter((e) => e.made && path.dirname(e.path) === real && !known.has(e.path)).map((e) => e.id)
+    if (gone.length) this.d.shelf.drop(gone)
+  }
+
   // -------------------------------------------------------------- what the stream asks
 
   /**
-   * The posts the stream holds right now (as they are, before any picture of ours). Notes which ones need a picture,
-   * forgets the pictures of posts long gone, and starts the drawing. Cheap when nothing is new: called at every read.
+   * The posts the stream holds right now (as they are, before any picture of ours, in no order). Notes which ones
+   * need a picture, forgets the pictures of posts long gone, and starts the drawing. Cheap when nothing is new:
+   * called at every read.
    */
   see(items: ForYouItem[]): void {
     const now = this.now()
     const need = items.filter(needsPicture).sort((a, b) => b.at - a.at)
-    this.stream = items
-    this.list = need.slice(0, COVER_REACH)
+    // The stream reads newest first: « shown » folds a job's runs into the first one it meets.
+    this.stream = [...items].sort(feedOrder)
+    // The newest, and what the stream keeps in reach whatever its age (it would otherwise lose its picture for good).
+    this.list = [...need.slice(0, COVER_REACH), ...need.slice(COVER_REACH).filter(stays)]
     let dirty = false
     for (const i of this.list) {
       const key = contentKey(i)
       const k = this.s.posts[i.id]
-      if (!k) { this.s.posts[i.id] = { key, at: i.at, last: now }; dirty = true; continue }
+      // A post already old when it is met has settled long ago; one that just arrived counts from now.
+      if (!k) { this.s.posts[i.id] = { key, at: i.at, last: now, since: i.at > 0 ? Math.min(now, i.at) : now }; dirty = true; continue }
       k.last = now
       k.at = i.at
       if (!sameContent(k, key)) {
-        // New content: the old picture bridges the seconds until the new instant cover. The key it leaves is kept:
-        // two readers in two languages make a post's words go back and forth, never its picture.
-        const prev = k.better ?? k.instant ?? k.prev
+        // New content. The old picture bridges the time until the new one: the seconds of an instant cover, or,
+        // when it was a better picture, until the new better one is made (never a step back to an instant cover in
+        // between). The key it leaves is kept: two readers in two languages make a post's words go back and forth,
+        // never its picture.
+        const standing = this.bridging(k, now) ? k.prev : undefined
+        const prev = k.better ?? standing ?? k.instant ?? k.prev
+        const bridge = !!prev && (prev === k.better || prev === standing)
         for (const p of [k.better, k.instant, k.prev]) if (p && p !== prev) this.remove(p)
-        this.s.posts[i.id] = { key, also: [k.key, ...(k.also ?? [])].slice(0, 3), at: i.at, last: now, ...(prev ? { prev } : {}) }
+        this.s.posts[i.id] = { key, also: [k.key, ...(k.also ?? [])].slice(0, 3), at: i.at, last: now, since: now, ...(prev ? { prev } : {}), ...(bridge ? { bridge } : {}) }
+        if (bridge) this.later(() => this.d.changed(), BRIDGE_MS + 50)
+        dirty = true
+      } else if (k.prev && k.bridge && k.instant && !this.bridging(k, now)) {
+        // The bridge ended with no better picture: the instant cover of the new words takes over.
+        this.remove(k.prev)
+        delete k.prev
+        delete k.bridge
         dirty = true
       }
     }
     if (this.prune(now)) dirty = true
+    if (now - this.swept >= SWEEP_MS) this.sweep()
     if (dirty) this.save()
     this.kick()
+  }
+
+  /** The better picture of the words before still stands in for this content. */
+  private bridging(k: Kept, now: number): boolean {
+    return !!k.prev && !!k.bridge && !k.better && !k.tried && now - (k.since ?? 0) < BRIDGE_MS
   }
 
   /** Further down the history (GET /api/foryou/older): these get their instant cover too, never a model call. */
@@ -399,7 +586,7 @@ export class Covers {
       const key = contentKey(i)
       const k = this.s.posts[i.id]
       if (k && sameContent(k, key)) { k.last = now; continue }
-      if (!k) this.s.posts[i.id] = { key, at: i.at, last: now }
+      if (!k) this.s.posts[i.id] = { key, at: i.at, last: now, since: i.at > 0 ? Math.min(now, i.at) : now }
       if (!this.older.some((o) => o.id === i.id)) this.older.push(i)
       added = true
     }
@@ -409,17 +596,21 @@ export class Covers {
 
   /**
    * The item as the app gets it: with its picture when it has one; null when it just arrived and its instant cover is
-   * being drawn (held back, HOLD_MS at most); untouched otherwise.
+   * being drawn (held back, HOLD_MS at most); untouched otherwise. Called in the request's language: the picture's
+   * sentence is written in it.
    */
   dress(i: ForYouItem): ForYouItem | null {
     if (!needsPicture(i)) return i
-    const k = this.s.posts[i.id]
-    const pic = k?.better ?? k?.instant ?? k?.prev
-    const media = pic ? this.media(pic) : null
-    if (media) return { ...i, media: [media] }
     const now = this.now()
-    // Never what needs the person now: an alert shows at once, its picture follows.
-    if (this.ready !== true || i.kind === 'alert' || now - i.at > HOLD_FRESH_MS) return i
+    const k = this.s.posts[i.id]
+    // Still under someone's eyes: its pictures are kept, however old the post.
+    if (k) k.last = now
+    const pic = k ? (k.better ?? (this.bridging(k, now) ? k.prev : undefined) ?? k.instant ?? k.prev) : undefined
+    const media = pic ? this.media(pic, i) : null
+    if (media) return { ...i, media: [media] }
+    // Never what needs the person now: an alert shows at once, its picture follows. Nor a post whose cover could not
+    // be drawn: it shows as before.
+    if (this.ready !== true || i.kind === 'alert' || now - i.at > HOLD_FRESH_MS || (k && this.failed.has(`${i.id}:${k.key}`))) return i
     const met = this.met.get(i.id) ?? now
     this.met.set(i.id, met)
     if (now - met >= HOLD_MS) return i
@@ -468,12 +659,14 @@ export class Covers {
   }
   private onShelf = new Map<string, string>()
 
-  private media(p: Pic): ForYouMedia | null {
+  private media(p: Pic, i: ForYouItem): ForYouMedia | null {
     const e = this.entry(p.file)
     if (!e) return null
     const dark = p.dark ? this.entry(p.dark) : null
     const v = this.d.shelf.view(e)
-    return { ...v, made: p.made, ...(p.made === 'cover' ? { mockup: 'cover' as const } : {}), ...(p.alt ? { alt: p.alt } : {}), ...(dark ? { dark: this.d.shelf.view(dark).url } : {}) }
+    // A drawn cover says what it drew; a page or a diagram is named by the post's own line, as the reader sees it.
+    const alt = p.made === 'cover' ? coverAlt(p) : (p.made === 'page' && collapse(i.link?.label)) || headlineOf(i).slice(0, 160)
+    return { ...v, made: p.made, ...(p.made === 'cover' ? { mockup: 'cover' as const } : {}), ...(alt ? { alt } : {}), ...(dark ? { dark: this.d.shelf.view(dark).url } : {}), ...(p.made === 'page' && p.page ? { page: p.page } : {}) }
   }
 
   private remove(p: Pic) {
@@ -503,44 +696,68 @@ export class Covers {
       this.met.delete(id)
       cut = true
     }
+    for (const [name, f] of this.failed) if (now - f.at > KEEP_GONE_MS) this.failed.delete(name)
     const hour = now - 3600_000
     if (this.s.calls.some((t) => t < hour)) { this.s.calls = this.s.calls.filter((t) => t >= hour); cut = true }
+    if (this.s.pages.some((t) => t < hour)) { this.s.pages = this.s.pages.filter((t) => t >= hour); cut = true }
     return cut
   }
 
   // -------------------------------------------------------------- the work
 
   private kick() {
-    if (this.timer || this.busy) return
+    if (this.timer) return
     this.timer = true
-    this.later(() => { this.timer = false; void this.step() }, 30)
+    this.later(() => {
+      this.timer = false
+      void this.instantLane()
+      void this.betterLane()
+    }, 30)
   }
 
   /** A renderer on this machine? Asked once; while there is none, once an hour, and said once in the log. */
-  private async able(): Promise<boolean> {
+  private able(): Promise<boolean> {
     const now = this.now()
-    if (this.ready === true || (this.ready === false && now - this.asked < 3600_000)) return this.ready
-    this.asked = now
-    const a = await this.d.able().catch((e: unknown) => ({ ok: false, why: (e as Error).message }))
-    this.ready = a.ok
-    if (!a.ok && !this.told) {
-      this.told = true
-      this.log(`no picture renderer on this machine (${a.why ?? 'no headless browser'}): posts show as before, without a picture of weevils' own`)
-    }
-    return a.ok
+    if (this.ready === true || (this.ready === false && now - this.asked < 3600_000)) return Promise.resolve(this.ready)
+    // Both lanes ask at the first read: one probe.
+    this.asking ??= (async () => {
+      this.asked = now
+      const a = await this.d.able().catch((e: unknown) => ({ ok: false, why: (e as Error).message }))
+      this.ready = a.ok
+      if (!a.ok && !this.told) {
+        this.told = true
+        this.log(`no picture renderer on this machine (${a.why ?? 'no headless browser'}): posts show as before, without a picture of weevils' own`)
+      }
+      this.asking = null
+      return a.ok
+    })()
+    return this.asking
   }
 
-  private async step(): Promise<void> {
-    if (this.busy) return
-    this.busy = true
+  private async instantLane(): Promise<void> {
+    if (this.drawing) return
+    this.drawing = true
     let again = false
     try {
-      if (!(await this.able())) return
-      again = (await this.instants()) || (await this.better())
+      again = (await this.able()) && (await this.instants())
     } catch (e) {
       this.log(`stopped on an error: ${(e as Error).message}`)
     } finally {
-      this.busy = false
+      this.drawing = false
+    }
+    if (again) this.kick()
+  }
+
+  private async betterLane(): Promise<void> {
+    if (this.thinking) return
+    this.thinking = true
+    let again = false
+    try {
+      again = (await this.able()) && (await this.better())
+    } catch (e) {
+      this.log(`stopped on an error: ${(e as Error).message}`)
+    } finally {
+      this.thinking = false
     }
     if (again) this.kick()
   }
@@ -564,17 +781,34 @@ export class Covers {
     return this.neighbours(id).some((n) => n.scene === spec.scene && n.v === spec.v) ? { ...spec, v: spec.v ? 0 : 1 } : spec
   }
 
+  /** A draw that failed: counted for its post and content, and said in the log once per cause. */
+  private drawFailed(id: string, key: string, why: string | undefined) {
+    const name = `${id}:${key}`
+    this.failed.set(name, { n: (this.failed.get(name)?.n ?? 0) + 1, at: this.now() })
+    const cause = (why || 'no result').slice(0, 160)
+    if (this.causes.has(cause) || this.causes.size >= 20) return
+    this.causes.add(cause)
+    this.log(`a cover could not be drawn (${cause}): the post shows without it, drawn again in a few minutes`)
+  }
+
+  /** A cover that failed is drawn again after a while, a few times at most: never in a loop, never given up at once. */
+  private mayDraw(id: string, key: string, now: number): boolean {
+    const f = this.failed.get(`${id}:${key}`)
+    return !f || (f.n < DRAW_TRIES && now - f.at >= RETRY_MS)
+  }
+
   /** Instant covers for every post that has no picture for its content yet: one child, one browser. */
   private async instants(): Promise<boolean> {
+    const now = this.now()
     const due = [...this.list, ...this.older].filter((i) => {
       const k = this.s.posts[i.id]
-      return k && sameContent(k, contentKey(i)) && !k.instant && !k.better && !this.failed.has(`${i.id}:${k.key}`)
+      return k && sameContent(k, contentKey(i)) && !k.instant && !k.better && this.mayDraw(i.id, k.key, now)
     }).slice(0, BATCH)
     this.older = this.older.filter((i) => !due.includes(i) && !this.s.posts[i.id]?.instant)
     if (!due.length) return false
     const slots = this.d.slots()
     const jobs: (CoverJob & { kind: 'cover' })[] = []
-    const made: { i: ForYouItem; spec: CoverSpec }[] = []
+    const made: { i: ForYouItem; spec: CoverSpec; key: string }[] = []
     for (const i of due) {
       const k = this.s.posts[i.id]
       // What the item is, known without reading it: it asks (choices still open), it was cut. Choices all answered ask nothing.
@@ -585,46 +819,76 @@ export class Covers {
       const before = made[made.length - 1]
       if (before && this.list.indexOf(before.i) === this.list.indexOf(i) - 1 && before.spec.scene === spec.scene && before.spec.v === spec.v) spec = { ...spec, v: spec.v ? 0 : 1 }
       else spec = this.apart(i.id, spec)
-      made.push({ i, spec })
+      made.push({ i, spec, key: k.key })
       jobs.push({ kind: 'cover', spec, out: this.fileOf(i.id, k.key, 'i.cover.png'), dark: this.fileOf(i.id, k.key, 'i.cover.dark.png') })
     }
     let results: DrawResult[] = []
-    try { results = await this.d.draw(jobs, DRAW_TIMEOUT_MS) } catch (e) { this.log(`drawing failed: ${(e as Error).message}`) }
-    let any = false
-    made.forEach(({ i, spec }, n) => {
+    let broke = ''
+    try { results = await this.d.draw(jobs, DRAW_TIMEOUT_MS) } catch (e) { broke = (e as Error).message }
+    let any = false, ended = false, moved = false
+    made.forEach(({ i, spec, key }, n) => {
       const r = results[n], k = this.s.posts[i.id], job = jobs[n]
       const ok = !!r?.ok && fs.existsSync(job.out)
       this.d.onEvent?.({ type: 'instant', id: i.id, scene: spec.scene, ms: r?.ms ?? 0, ok, ...(ok ? { file: job.out } : {}) })
-      if (!k || !sameContent(k, contentKey(i))) return
       if (!ok) {
-        // Not drawn: the post shows as before; this content is not drawn again in a loop.
-        this.failed.add(`${i.id}:${k.key}`)
+        // Not drawn: the post shows as before (its hold ends here), and its cover is tried again later.
+        this.drawFailed(i.id, key, r?.why ?? broke)
+        ended = true
+      }
+      // The words changed while it was drawn: this picture is of the old ones, and the new ones get their own.
+      if (!k || k.key !== key) {
+        if (ok) for (const f of [job.out, job.dark]) fs.rmSync(f, { force: true })
+        moved = true
         return
       }
-      k.instant = { made: 'cover', file: job.out, dark: fs.existsSync(job.dark) ? job.dark : undefined, alt: spec.alt, scene: spec.scene, v: spec.v }
-      if (k.prev) { this.remove(k.prev); delete k.prev }
+      if (!ok) return
+      k.instant = { made: 'cover', file: job.out, dark: fs.existsSync(job.dark) ? job.dark : undefined, scene: spec.scene, v: spec.v, params: spec.params }
+      this.failed.delete(`${i.id}:${key}`)
+      // The picture of the words before leaves, unless it is a better one still standing in.
+      if (k.prev && !this.bridging(k, this.now())) { this.remove(k.prev); delete k.prev; delete k.bridge }
       any = true
     })
+    // Nothing of a whole batch came out: the renderer itself may be gone (a browser replaced by an update, a full
+    // disk). It is asked about again, and nothing is held meanwhile.
+    if (!any && made.length && made.every((_m, n) => !results[n]?.ok)) this.ready = null
     this.save()
-    // A failed draw ends the hold of its post too.
-    this.d.changed()
-    return any
+    if (any || ended) this.d.changed()
+    // More may be due: the next batch, or the new words of a post that changed meanwhile.
+    return any || moved
   }
-  private failed = new Set<string>()
+
+  /** Whether a page may still be this post's picture: the post is fresh, or the page has not changed since the post
+   *  was written (a report that lives on says something else a day later). */
+  private pageFresh(i: ForYouItem, target: { own: boolean; changedAt?: number }, now: number): boolean {
+    if (now - i.at <= PAGE_FRESH_MS) return true
+    return target.own && target.changedAt !== undefined && target.changedAt <= i.at + 10 * 60_000
+  }
 
   /** One better picture: the newest post that has none and was not tried, while someone looks. */
   private async better(): Promise<boolean> {
     if (!this.d.wanted()) return false
     const shown = this.d.shown ? new Set(this.d.shown(this.stream).map((i) => i.id)) : null
     const now = this.now()
-    const budget = this.d.model && this.hourly > 0 && this.s.calls.filter((t) => now - t < 3600_000).length < this.hourly
+    const budget = !!this.d.model && this.hourly > 0 && now >= this.modelOffUntil && this.s.calls.filter((t) => now - t < 3600_000).length < this.hourly
+    const pages = this.s.pages.filter((t) => now - t < 3600_000).length < PAGE_HOURLY
+    let soon = Infinity
     const next = this.list.find((i) => {
       const k = this.s.posts[i.id]
       if (!k || k.better || k.tried || !sameContent(k, contentKey(i)) || (shown && !shown.has(i.id))) return false
+      // Its words may still be rewritten: it waits (the instant cover shows meanwhile).
+      const wait = (k.since ?? 0) + SETTLE_MS - now
+      if (wait > 0) { soon = Math.min(soon, wait); return false }
       // Nothing to try without a model call left, unless the post has an address to look at.
-      return budget || (!this.paged.has(`${i.id}:${k.key}`) && addressesOf(i).length > 0)
+      return budget || (pages && !k.paged && addressesOf(i).length > 0)
     })
-    if (!next) return false
+    if (!next) {
+      // Nothing is read again by itself when a post settles: the work comes back for it.
+      if (soon < Infinity && !this.settling) {
+        this.settling = true
+        this.later(() => { this.settling = false; this.kick() }, soon + 50)
+      }
+      return false
+    }
     const k = this.s.posts[next.id], key = k.key
     const done = (pic: Pic | null, tried: boolean) => {
       const cur = this.s.posts[next.id]
@@ -635,29 +899,39 @@ export class Covers {
         // The instant cover gave its place: its files go.
         if (cur.instant) { this.remove(cur.instant); delete cur.instant }
       }
+      // The better picture of the words before stood in until now.
+      if ((pic || tried) && cur.prev && cur.bridge) {
+        if (pic || cur.instant) { this.remove(cur.prev); delete cur.prev }
+        delete cur.bridge
+      }
       this.save()
-      if (pic) this.d.changed()
+      if (pic || tried) this.d.changed()
     }
 
-    // (a) a page to look at.
-    if (!this.paged.has(`${next.id}:${key}`)) {
-      this.paged.add(`${next.id}:${key}`)
+    // (a) a page to look at: once per content, a restart included.
+    if (!k.paged && pages) {
+      k.paged = true
+      this.save()
       const own = this.d.own?.() ?? null
       for (const address of addressesOf(next)) {
-        const target = await captureTarget(address, own, this.d.lookup).catch(() => null)
-        if (!target) continue
+        const target = await captureTarget(address, own, this.d.lookup, this.d.ownPage).catch(() => null)
+        if (!target || !this.pageFresh(next, target, now)) continue
         // One page is one post's picture: a job that links the same page run after run does not fill the stream with it.
         if (Object.entries(this.s.posts).some(([id, o]) => id !== next.id && o.better?.made === 'page' && o.better.src === target.url)) continue
-        const out = this.fileOf(next.id, key, 'page.png')
-        const job: CoverJob = { kind: 'page', url: target.url, out, own: own ? [own.origin] : [], ...(target.own && own ? { cookie: own.token() } : {}), ...(this.d.lang ? { lang: this.d.lang() } : {}) }
+        const out = this.fileOf(next.id, key, 'page.png'), dark = this.fileOf(next.id, key, 'page.dark.png')
+        // weevils' own origin is let out of the capture browser for one of its own pages only: a public page that
+        // redirects or reaches for 127.0.0.1 is refused like any private address.
+        const job: CoverJob = { kind: 'page', url: target.url, out, dark, own: target.own && own ? [own.origin] : [], ...(target.own && own ? { cookie: own.token() } : {}), ...(this.d.lang ? { lang: this.d.lang() } : {}) }
+        this.s.pages.push(now)
         const [r] = await this.d.draw([job], PAGE_TIMEOUT_MS).catch((): DrawResult[] => [])
         const ok = !!r?.ok && fs.existsSync(out)
         this.d.onEvent?.({ type: 'better', id: next.id, made: 'page', ms: r?.ms ?? 0, ok, ...(r?.why ? { why: r.why } : {}), ...(ok ? { file: out } : {}) })
         if (ok) {
-          done({ made: 'page', file: out, src: target.url, alt: collapse(next.link?.label) || headlineOf(next).slice(0, 160) }, true)
+          done({ made: 'page', file: out, dark: fs.existsSync(dark) ? dark : undefined, src: target.url, page: address }, true)
           return true
         }
       }
+      this.save()
     }
     if (!budget) return true
 
@@ -665,19 +939,38 @@ export class Covers {
     this.s.calls.push(now)
     this.save()
     const t0 = Date.now()
+    const project = next.projectId ? this.d.projectName?.(next.projectId) : undefined
     let raw = ''
-    try { raw = await this.d.model!(coverPrompt(next, next.projectId ? this.d.projectName?.(next.projectId) : undefined), MODEL_TIMEOUT_MS, COVER_SCHEMA) } catch (e) { this.log(`the model did not answer for a post: ${(e as Error).message}`) }
+    let why = ''
+    try { raw = await this.d.model!(coverPrompt(next, project), MODEL_TIMEOUT_MS, COVER_SCHEMA) } catch (e) { why = (e as Error).message }
     this.d.onEvent?.({ type: 'model', id: next.id, ms: Date.now() - t0, ok: !!raw })
+    if (!raw.trim()) {
+      // No answer (a usage limit, no network, no engine free): the post is not « tried », the hour's budget is not
+      // spent on it, and nothing is asked for a while, longer each time. One post that keeps failing is left alone.
+      const at = this.s.calls.lastIndexOf(now)
+      if (at >= 0) this.s.calls.splice(at, 1)
+      this.modelFails++
+      this.modelOffUntil = this.now() + Math.min(3600_000, MODEL_BACKOFF_MS * 2 ** (this.modelFails - 1))
+      const cur = this.s.posts[next.id]
+      if (cur && cur.key === key) {
+        cur.asks = (cur.asks ?? 0) + 1
+        if (cur.asks >= ASK_TRIES) return (done(null, true), true)
+      }
+      this.save()
+      if (this.modelFails === 1) this.log(`the model did not answer for a post (${why || 'an empty answer'}): asked again in a few minutes`)
+      this.later(() => this.kick(), this.modelOffUntil - this.now() + 50)
+      return true
+    }
+    this.modelFails = 0
     const look = lookOf(next, this.d.slots())
-    const answer = raw ? readAnswer(raw, next, look) : { spec: null }
+    const answer = readAnswer(raw, next, look, project)
     if (answer.diagram) {
       const out = this.fileOf(next.id, key, 'diagram.png')
       const [r] = await this.d.draw([{ kind: 'diagram', source: answer.diagram, out, ...(this.d.lang ? { lang: this.d.lang() } : {}) }], DRAW_TIMEOUT_MS).catch((): DrawResult[] => [])
       const ok = !!r?.ok && fs.existsSync(out)
       this.d.onEvent?.({ type: 'better', id: next.id, made: 'diagram', ms: r?.ms ?? 0, ok, ...(r?.why ? { why: r.why } : {}), ...(ok ? { file: out } : {}) })
       if (ok) {
-        // The alt the model wrote describes its scene: a diagram is named by the post's own line.
-        done({ made: 'diagram', file: out, alt: headlineOf(next).slice(0, 160) }, true)
+        done({ made: 'diagram', file: out }, true)
         return true
       }
     }
@@ -688,20 +981,20 @@ export class Covers {
       const ok = !!r?.ok && fs.existsSync(out)
       this.d.onEvent?.({ type: 'better', id: next.id, made: 'cover', scene: spec.scene, ms: r?.ms ?? 0, ok, ...(r?.why ? { why: r.why } : {}), ...(ok ? { file: out } : {}) })
       if (ok) {
-        done({ made: 'cover', file: out, dark: fs.existsSync(dark) ? dark : undefined, alt: spec.alt, scene: spec.scene, v: spec.v }, true)
+        done({ made: 'cover', file: out, dark: fs.existsSync(dark) ? dark : undefined, scene: spec.scene, v: spec.v, params: spec.params }, true)
         return true
       }
     }
-    // Nothing better could be made: the instant cover simply stays, and this content is not asked about again.
+    // The model answered and nothing better came of it: the instant cover simply stays, and this content is not
+    // asked about again.
     done(null, true)
     return true
   }
-  private paged = new Set<string>()
 
   /** For the tests and the proof run: resolves once nothing is left to do right now. */
   async idle(): Promise<void> {
     for (let n = 0; n < 4000; n++) {
-      if (!this.busy && !this.timer) return
+      if (!this.drawing && !this.thinking && !this.timer) return
       await new Promise((r) => setTimeout(r, 5))
     }
   }

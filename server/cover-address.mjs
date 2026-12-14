@@ -2,9 +2,12 @@
 // on this machine). A post's words are written by agents and by mail: an address in them must never make this machine
 // fetch its own network. Only http(s), only a host that resolves to public addresses; the one exception is weevils'
 // own origin (its pages, on 127.0.0.1), named by the caller. The browser checks every request and every redirect with
-// the same rule, so a public page cannot bounce the capture to a private one.
+// the same rule, so a public page cannot bounce the capture to a private one. An address of this machine itself is
+// refused too, public or not: what its firewall hides from outside (a service bound to every interface) answers a
+// request that comes from the machine.
 import dns from 'node:dns/promises'
 import net from 'node:net'
+import os from 'node:os'
 
 /** An IP literal no outside page should reach: loopback, private, link-local, carrier NAT, multicast, unspecified. */
 export function privateIp(ip) {
@@ -43,6 +46,19 @@ function expand(ip) {
   return out.every((g) => Number.isInteger(g) && g >= 0 && g <= 0xffff) ? out : null
 }
 
+/** An address written one way: lower case, no brackets, no zone, an IPv4 carried in IPv6 as that IPv4. */
+function plain(ip) {
+  const raw = String(ip ?? '').toLowerCase().replace(/^\[|\]$/g, '').replace(/%.*$/, '')
+  if (!net.isIPv6(raw)) return raw
+  const g = expand(raw)
+  if (!g) return raw
+  if (g.slice(0, 5).every((x) => x === 0) && g[5] === 0xffff) return `${g[6] >> 8}.${g[6] & 255}.${g[7] >> 8}.${g[7] & 255}`
+  return g.map((x) => x.toString(16)).join(':')
+}
+
+/** The addresses this machine holds on its interfaces right now (read at each check: an interface comes and goes). */
+const ownAddresses = () => Object.values(os.networkInterfaces()).flatMap((list) => (list ?? []).map((a) => a.address))
+
 /** A name only this machine or its network answers to. */
 const localName = (h) => h === 'localhost' || /\.(localhost|local|internal|lan|home\.arpa|test|invalid)$/.test(h) || (!h.includes('.') && !h.includes(':'))
 
@@ -51,9 +67,12 @@ const lookupAll = async (host) => (await dns.lookup(host, { all: true, verbatim:
 /**
  * May the capture open this address? → { ok: true, own, ip? } or { ok: false, why }.
  * own: origins that are weevils itself (« http://127.0.0.1:4179 »): allowed although local, and told apart so the
- * caller signs the browser in for them only. lookup: host → its addresses (injected in tests).
+ * caller signs the browser in for them only. lookup: host → its addresses; interfaces: this machine's own addresses
+ * (both injected in tests).
  */
-export async function allowedAddress(raw, { own = [], lookup = lookupAll } = {}) {
+export async function allowedAddress(raw, { own = [], lookup = lookupAll, interfaces = ownAddresses } = {}) {
+  let mine
+  const here = (ip) => (mine ??= new Set(interfaces().map(plain))).has(plain(ip))
   let u
   try { u = new URL(String(raw)) } catch { return { ok: false, why: 'not an address' } }
   if (u.protocol !== 'http:' && u.protocol !== 'https:') return { ok: false, why: 'not http(s)' }
@@ -61,12 +80,13 @@ export async function allowedAddress(raw, { own = [], lookup = lookupAll } = {})
   if (own.includes(u.origin)) return { ok: true, own: true }
   const host = u.hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '')
   if (!host) return { ok: false, why: 'no host' }
-  if (net.isIP(host)) return privateIp(host) ? { ok: false, why: 'a private address' } : { ok: true, own: false, ip: host }
+  if (net.isIP(host)) return privateIp(host) ? { ok: false, why: 'a private address' } : here(host) ? { ok: false, why: 'an address of this machine' } : { ok: true, own: false, ip: host }
   if (localName(host)) return { ok: false, why: 'a local name' }
   let ips
   try { ips = await lookup(host) } catch { return { ok: false, why: 'does not resolve' } }
   if (!Array.isArray(ips) || !ips.length) return { ok: false, why: 'does not resolve' }
   // Every address it resolves to: one private answer among public ones is how a name is turned against its reader.
   // ip: the address that was checked, for a caller that connects itself (it must not resolve the name again).
-  return ips.some((ip) => privateIp(ip)) ? { ok: false, why: 'resolves to a private address' } : { ok: true, own: false, ip: ips[0] }
+  if (ips.some((ip) => privateIp(ip))) return { ok: false, why: 'resolves to a private address' }
+  return ips.some(here) ? { ok: false, why: 'resolves to an address of this machine' } : { ok: true, own: false, ip: ips[0] }
 }

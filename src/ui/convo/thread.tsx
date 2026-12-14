@@ -122,6 +122,21 @@ export function Draft({ text, conv, children }: { text: string; conv: string; ch
   return <LiveText text={text} whole={false} conv={conv}>{(shown) => children(shown)}</LiveText>
 }
 
+/** The draft under key `k` of the open stream (./drafts.ts), fresher than the snapshot's copy `snap`; nothing when the
+ *  snapshot has none. A component of its own: a few words arriving redraw this bubble, never the thread around it. */
+export function StreamedDraft({ k, snap, conv, frame, children }: {
+  k: string
+  snap: string | undefined
+  conv: string
+  /** What goes around the words (the bubble), drawn only while there is a draft. */
+  frame: (words: ReactNode) => ReactNode
+  children: (shown: string) => ReactNode
+}) {
+  const text = useDraft(k, snap)
+  if (!text) return null
+  return frame(<Draft text={text} conv={conv}>{children}</Draft>)
+}
+
 /** Which of a list's items showed up after it was first drawn: the function it returns is false for those there at
  *  the start, true (for good) for those that came while you watched. */
 export function useWatched() {

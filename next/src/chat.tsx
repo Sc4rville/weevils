@@ -12,9 +12,8 @@ import type { Brick } from '../../shared/setup.ts'
 import { AnimatePresence, motion } from 'motion/react'
 import type { Message, ReplyTo } from '../../shared/api.ts'
 import { Composer as AppComposer, Messages, Prose, ReactionSlot, ReplyQuote, sentPhotos, type Attachment } from '../../src/ui/bits.tsx'
-import { Draft } from '../../src/ui/convo/thread.tsx'
+import { StreamedDraft } from '../../src/ui/convo/thread.tsx'
 import { Done, Presence, useTurnEnd } from '../../src/ui/convo/presence.tsx'
-import { useDraft } from '../../src/ui/convo/drafts.ts'
 import { FollowDown } from '../../src/ui/followdown.tsx'
 import { draftQuote } from '../../src/ui/reply-quote.ts'
 import { useThreadReactions } from './reactions.tsx'
@@ -69,7 +68,7 @@ function useGutter(scroll: React.RefObject<HTMLDivElement | null>) {
   return w
 }
 
-export function Chat({ id, messages: thread, working: busy, draft: snapDraft, draftReplyTo, author, placeholder, label, empty, loading, send, everything = false, stoppable = true, queued = false }: {
+export function Chat({ id, messages: thread, working: busy, draft, draftReplyTo, author, placeholder, label, empty, loading, send, everything = false, stoppable = true, queued = false }: {
   id: string | null
   messages: Message[] | null
   working: boolean
@@ -90,9 +89,6 @@ export function Chat({ id, messages: thread, working: busy, draft: snapDraft, dr
   /** A message of yours waits behind the turn under way (Snapshot.mainQueued): said on the line at work. */
   queued?: boolean
 }) {
-  // The words being written, as fresh as the open stream brings them (a few words at a time, src/ui/convo/drafts.ts);
-  // the snapshot's copy when the stream has none.
-  const draft = useDraft(id === null ? 'main' : `chat:${id}`, snapDraft)
   // The name over a reply: none in weevboss's own thread (only weevboss talks there).
   const who = id === null && author === 'weevboss' ? '' : author
   const scroll = useRef<HTMLDivElement>(null)
@@ -183,11 +179,17 @@ export function Chat({ id, messages: thread, working: busy, draft: snapDraft, dr
           {id === null && <SyncLine />}
           {/* Its words as they are written. Not held by any exit animation: the reply takes this place in the same paint
               and carries on from the same word (src/ui/convo/live.tsx). */}
-          {waiting && draft && (
-            <div className="msg band draft">
-              {/* weevboss's own thread (id null): no name over its reply, as on its finished messages. */}
-              <div className="in">{draftQ ? <span className="who-line">{who && <span className="who">{who}</span>}<ReplyQuote quote={draftQ} /></span> : who && <span className="who">{who}</span>}<Draft text={draft} conv={id ?? 'main'}>{(part) => <Prose text={part} />}</Draft></div>
-            </div>
+          {waiting && (
+            // As fresh as the open stream brings them, a few words at a time (src/ui/convo/drafts.ts): only this
+            // bubble is drawn again as they come, never the thread.
+            <StreamedDraft k={id === null ? 'main' : `chat:${id}`} snap={draft} conv={id ?? 'main'} frame={(words) => (
+              <div className="msg band draft">
+                {/* weevboss's own thread (id null): no name over its reply, as on its finished messages. */}
+                <div className="in">{draftQ ? <span className="who-line">{who && <span className="who">{who}</span>}<ReplyQuote quote={draftQ} /></span> : who && <span className="who">{who}</span>}{words}</div>
+              </div>
+            )}>
+              {(part) => <Prose text={part} />}
+            </StreamedDraft>
           )}
           {/* The line at work keeps its place at the foot of the thread, someone working or not: nothing in the thread
               moves when a turn starts or ends. */}

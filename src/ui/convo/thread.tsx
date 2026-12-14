@@ -4,6 +4,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { MotionGlobalConfig, motion } from 'motion/react'
 import { LiveText, carried, justWritten } from './live'
+import { useDraft } from './drafts'
 import './life.css'
 
 const reduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -86,7 +87,7 @@ const revealed = new Set<string>()
  * other time (a thread opening, an older message) the text is simply there. `growing`: more may still be added to it
  * (another model's answer written straight into the thread).
  */
-export function Reply({ id, text, at, conv, watched, growing = false, children }: {
+export function Reply({ id, text: given, at, conv, watched, growing = false, stream, children }: {
   id: string
   text: string
   at: number
@@ -94,8 +95,11 @@ export function Reply({ id, text, at, conv, watched, growing = false, children }
   conv?: string
   watched: boolean
   growing?: boolean
+  /** While it grows: the key its words travel under on the open stream (./drafts.ts), fresher than the thread's copy. */
+  stream?: string
   children: (shown: string) => ReactNode
 }) {
+  const text = useDraft(stream ?? `reply:${id}`, growing && stream ? given : undefined) ?? given
   const [from] = useState<number | null>(() => {
     if (!watched || still() || revealed.has(id)) return null
     const c = carried(conv, text)

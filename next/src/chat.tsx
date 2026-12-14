@@ -14,6 +14,7 @@ import type { Message, ReplyTo } from '../../shared/api.ts'
 import { Composer as AppComposer, Messages, Prose, ReactionSlot, ReplyQuote, sentPhotos, type Attachment } from '../../src/ui/bits.tsx'
 import { Draft } from '../../src/ui/convo/thread.tsx'
 import { Done, Presence, useTurnEnd } from '../../src/ui/convo/presence.tsx'
+import { useDraft } from '../../src/ui/convo/drafts.ts'
 import { FollowDown } from '../../src/ui/followdown.tsx'
 import { draftQuote } from '../../src/ui/reply-quote.ts'
 import { useThreadReactions } from './reactions.tsx'
@@ -68,7 +69,7 @@ function useGutter(scroll: React.RefObject<HTMLDivElement | null>) {
   return w
 }
 
-export function Chat({ id, messages: thread, working: busy, draft, draftReplyTo, author, placeholder, label, empty, loading, send, everything = false, stoppable = true, queued = false }: {
+export function Chat({ id, messages: thread, working: busy, draft: snapDraft, draftReplyTo, author, placeholder, label, empty, loading, send, everything = false, stoppable = true, queued = false }: {
   id: string | null
   messages: Message[] | null
   working: boolean
@@ -89,6 +90,9 @@ export function Chat({ id, messages: thread, working: busy, draft, draftReplyTo,
   /** A message of yours waits behind the turn under way (Snapshot.mainQueued): said on the line at work. */
   queued?: boolean
 }) {
+  // The words being written, as fresh as the open stream brings them (a few words at a time, src/ui/convo/drafts.ts);
+  // the snapshot's copy when the stream has none.
+  const draft = useDraft(id === null ? 'main' : `chat:${id}`, snapDraft)
   // The name over a reply: none in weevboss's own thread (only weevboss talks there).
   const who = id === null && author === 'weevboss' ? '' : author
   const scroll = useRef<HTMLDivElement>(null)

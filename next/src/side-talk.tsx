@@ -14,6 +14,7 @@ import TM from '../../src/i18n/thread.ts'
 import { FindBar } from './find.tsx'
 import { Composer, Prose, UserPhotos, spring } from '../../src/ui/bits.tsx'
 import { Presence } from '../../src/ui/convo/presence.tsx'
+import { useDraft } from '../../src/ui/convo/drafts.ts'
 import { Draft, Mine, Reply, useWatched } from '../../src/ui/convo/thread.tsx'
 import { useFollow } from '../../src/ui/follow.ts'
 import { FollowDown } from '../../src/ui/followdown.tsx'
@@ -245,9 +246,11 @@ function TalkPanel({ talk, wide, shade, tile: at, way, style }: {
 
   // The thread's own life (src/ui/convo/, docs/conversation-life.md): its end is followed while it is written unless
   // you read above (then a mark says there is more), your words leave the box, an answer's words come in.
-  const follow = useFollow(body, true, 80, `${talk.turns.length}:${waiting}:${talk.draft?.length ?? 0}`)
+  const follow = useFollow(body, true, 80, `${talk.turns.length}:${waiting}`)
   const cameLater = useWatched()
   const conv = `side:${talk.id}`
+  // Its answer's words, as fresh as the open stream brings them (src/ui/convo/drafts.ts).
+  const draft = useDraft(conv, talk.draft)
   // On screen: its answers are read (shrunk, the next one makes its stroke breathe).
   const answered = talk.turns.filter((x) => x.who === 'boss').length
   useEffect(() => markSeen(talk.id, answered), [talk.id, answered])
@@ -303,9 +306,9 @@ function TalkPanel({ talk, wide, shade, tile: at, way, style }: {
         })}
         {/* Its answer as it is written (the server streams it), then the answer itself takes its place and carries on
             from the same word. */}
-        {waiting && talk.draft && <div className={`nx-talk-turn boss draft${devilAnswers ? ' devil' : ''}`}><span className="who">{answerer}</span><Draft text={talk.draft} conv={conv}>{(part) => <Prose text={part} />}</Draft></div>}
+        {waiting && draft && <div className={`nx-talk-turn boss draft${devilAnswers ? ' devil' : ''}`}><span className="who">{answerer}</span><Draft text={draft} conv={conv}>{(part) => <Prose text={part} />}</Draft></div>}
         {/* The line at work: what it does now in its own words (the fork's real tool step), rolling when they change. */}
-        {waiting && <div className="nx-talk-turn boss working life-arrive"><Presence author={answerer} words={talk.doing || undefined} writing={!!talk.draft} /></div>}
+        {waiting && <div className="nx-talk-turn boss working life-arrive"><Presence author={answerer} words={talk.doing || undefined} writing={!!draft} /></div>}
       </div>
       <div className="nx-more"><FollowDown show={follow.behind} body={body} toEnd={follow.toEnd} /></div>
       {/* Find in this talk, its signs over the box's own buttons (find.tsx), as in the thread. */}

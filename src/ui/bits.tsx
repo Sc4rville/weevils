@@ -1768,7 +1768,7 @@ export function Messages({
             <ChipSlot.Provider value={chip ? (b) => chip(b, g.m.id) : null}>
               {/* A session's reply copied whole in one tap (a phone's own selection is slow on a long one): its top corner. */}
               {session && !!g.m.text.trim() && <CopyButton className="msg-copy" label={tc.copyMessage} text={chipLabels(withoutMachinePrefix(g.m.text))} />}
-              <Reply id={g.m.id} text={withoutMachinePrefix(g.m.text)} at={g.m.at} conv={convKey} watched={i >= instantBelow && cameLater(g.m.id)} growing={!!g.m.devil && working && i === groups.length - 1}>
+              <Reply id={g.m.id} text={withoutMachinePrefix(g.m.text)} at={g.m.at} conv={convKey} watched={i >= instantBelow && cameLater(g.m.id)} growing={!!g.m.devil && working && i === groups.length - 1} stream={g.m.devil ? `devil:${g.m.id}` : undefined}>
                 {(shown) => <Prose text={shown} />}
               </Reply>
             </ChipSlot.Provider>

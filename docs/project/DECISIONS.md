@@ -2,6 +2,12 @@
 
 <!-- Append-only, newest first. Never rewrite the substance of a past decision: supersede it with a new one and mark the old one "superseded by D-n". The heading alone must state the decision. -->
 
+## D-30 · 2026-12-14 · Every box that takes attachments takes any kind of file: a session's box too, never photos only
+- **Why:** The owner answered the UX audit's open question (F9, asked since 22 Nov): a session's box picked photos only while paste and drop already sent any file, and weevboss's and side talks' boxes took anything
+- **Instead of:** Photos only in a session's (and a For you conversation's) file picker, « attach a photo »
+- **From:** ux audit F9 · claude (UX check session)
+- **Status:** active
+
 ## D-29 · 2026-12-14 · System is weevils' default look: neutral grounds, colour only for what it says (the working star, what runs alone, what can be tapped, your own words in weevils' violet), held to 7:1 text; it follows 
 - **Why:** The owner asked for the most important theme: the one that pleases anyone and stays unmistakably weevils; the old default was a saturated screen picked once from the device and never followed it again
 - **Instead of:** A new device took light or dark from the device at first launch and kept it

@@ -2,6 +2,12 @@
 
 A short summary of what changed after the first working version.
 
+## 2026-12-14
+
+### Any file in any conversation
+- The « + » in a session's box now takes any kind of file (a PDF, a zip, a text file…), not photos only, like
+  weevboss's box already did. Pasting or dropping a file works the same everywhere.
+
 ## 2026-12-13
 
 ### System: weevils' own look, calm, for everyone

@@ -166,7 +166,8 @@ function wholeOnly(line: string, l: Line, k: number, known: boolean): number {
   inside(/`[^`\n]+`/g)
   if (!known) {
     // Still being written: what has opened and not closed yet may be one of them.
-    for (const re of [/\[\[[^\]\n]*$/, /\[[^\]\n]*\]\([^)\s]*$/, /`[^`\n]*$/]) {
+    // (A « [ » may still become a link until what follows its « ] » is known.)
+    for (const re of [/\[\[[^\]\n]*$/, /\[[^\]\n]*(?:\](?:\([^)\s]*)?)?$/, /`[^`\n]*$/]) {
       const open = re.exec(line.replace(/`[^`\n]+`/g, (c) => ' '.repeat(c.length)))
       if (open && open.index < rel) rel = open.index
     }
@@ -190,19 +191,31 @@ function closers(text: string, l: Line, k: number, whole: boolean): string {
       const inner = (m[2] ?? m[3] ?? m[4] ?? m[5])!
       if (at - a <= mark.length || at > a + mark.length + inner.length) return false
       within(inner, at - a - mark.length)
-      out += mark
+      out += out ? `\u2060${mark}` : mark
       return true
     }
     return false
   }
-  if (within(line, rel) || known) return out
-  // Still being written: the mark that would close what the shown part opened.
+  within(line, rel)
   const shown = line.slice(0, rel)
-  for (const mark of ['**', '__', '*', '_']) {
-    const tried = shown + mark
-    for (const m of tried.matchAll(EMPH)) {
-      if (!m[1] && (m.index ?? 0) + m[0].length === tried.length && m[0].length > 2 * mark.length) return mark
-    }
+  // Two closings in a row, or one right after a star of the text, would be read as one run: a word joiner keeps them apart.
+  const joined = (have: string, mark: string) => (/[*_]$/.test(have) ? `\u2060${mark}` : mark)
+  if (out && /[*_]$/.test(shown)) out = `\u2060${out}`
+  if (known) return out
+  // Still being written: whatever the shown part opened and the line has not closed yet is closed too, the innermost
+  // first (a single mark before a double one), as it will most likely read once written.
+  let all = out
+  for (let round = 0; round < 3; round++) {
+    const have = shown + all
+    const next = ['*', '_', '**', '__'].find((mark) => {
+      const tried = have + joined(have, mark)
+      for (const m of tried.matchAll(EMPH)) {
+        if (!m[1] && (m.index ?? 0) + m[0].length === tried.length && m[0].length > 2 * mark.length + 1) return true
+      }
+      return false
+    })
+    if (!next) break
+    all += joined(have, next)
   }
-  return ''
+  return all
 }

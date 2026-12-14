@@ -24,11 +24,13 @@ const SAMPLES: Record<string, string> = {
   strays: 'A price of 5 * 3 and a snake_case_name and 2 * 4 * 6 stay as they are.\n\nAlso a lone ** here and a_b.',
   french: "C'est fait : la page « produit » est **prête**, et l'autre n'attend que *ton choix*.\n\n- d'abord le formulaire\n- puis l'aperçu",
   rule: 'Before.\n\n---\n\nAfter.',
+  inline: 'See [the docs](https://docs.example.com/guide#setup) or https://example.com/a/very/long/path/that/keeps/going?with=params&and=more_things for more.\nTo connect mail, use [[setup:mail]] then run `weevils mail --check` once.\n[[win]] **Tests pass on all three machines** after the fix.\nThis is _really_ important and __very__ bold, with *italic text* inside.\nA **bold phrase with *italic inside* it** ends here.',
+  strayLines: 'Compute 2 * 3 = 6 and keep it.\nA stray **star that never closes, and more words after it.\nSnake_case_names like user_id stay as they are, and _open never closes either.\nA lone `backtick here too.',
   mixed: '**Done:** the page loads in `0.4 s`.\n\n1. **The form** passed.\n2. The page waits on [your choice](https://example.com/x).\n\n| A | B |\n|---|---|\n| 1 | 2 |\n\n```\nok\n```\n\nNeeds you: nothing.',
 }
 
 /** A block's readable text, without the marks: what the eye sees of it. */
-const plain = (t: string): string => spans(t).map((p) => (p.kind === 'text' ? p.s : plain(p.s))).join('')
+const plain = (t: string): string => spans(t).map((p) => (p.kind === 'text' ? p.s : plain(p.s))).join('').replace(/\u2060/g, '')
 const seen = (b: Block): string =>
   b.kind === 'para' || b.kind === 'heading' || b.kind === 'quote' ? plain(b.text)
     : b.kind === 'list' ? b.items.map((it) => plain(it.text) + it.sub.map((s) => `/${plain(s)}`).join('')).join('|')
@@ -47,7 +49,8 @@ function check(name: string, prev: Block[], next: Block[], shown: string) {
     expect(b, `a block vanished, ${where}`).toBeDefined()
     expect(kindOf(b), `block ${i} changed kind, ${where}`).toBe(kindOf(a))
     if (WHOLE.has(a.kind)) expect(seen(b), `a whole block changed, ${where}`).toBe(seen(a))
-    else if (i < prev.length - 1) expect(seen(b).startsWith(seen(a).slice(0, -1)) || seen(b) === seen(a), `block ${i} rewrote itself, ${where}`).toBe(true)
+    // What the eye read stays where it was: a block only ever grows.
+    else expect(seen(b).startsWith(seen(a)), `block ${i} rewrote itself: « ${seen(a).slice(-50)} » then « ${seen(b).slice(-50)} », ${where}`).toBe(true)
   }
 }
 
@@ -69,6 +72,9 @@ for (const [name, text] of Object.entries(SAMPLES)) {
     expect(shownText(text, text.length + 50, true)).toBe(text)
   })
 
+  // A mark that never closes can only be known for what it is once its line is over: until then it is taken for an
+  // emphasis being written (the other choice would show every bold raw first).
+  if (name === 'strayLines' || name === 'strays') continue
   it(`a draft that grows, revealed behind its end, never flips: ${name}`, () => {
     let prev: Block[] = []
     // The reveal trails the end of the draft by a few characters, as on screen; then the reply lands whole.

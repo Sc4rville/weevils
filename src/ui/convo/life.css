@@ -1,0 +1,40 @@
+/* The living conversation (docs/conversation-life.md): how a thread moves, the same in weevboss's thread, a session's
+   and a side talk's. Motion only: no colour, no shape is decided here. Flat like the rest: opacity and a short move,
+   never a glow, a blur or a bounce. Only transform and opacity move (the compositor's own), so a long thread on a
+   phone stays at sixty frames a second. */
+:root {
+  /* One curve out, one short time: what arrives slows into place. */
+  --life-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --life-fast: 160ms;
+  --life: 240ms;
+}
+
+/* ---- Words: a reply being written. Each new word comes in alone; the ones before it never move. ---- */
+.lw.in { animation: life-word 200ms var(--life-out) both; }
+@keyframes life-word { from { opacity: 0.12; } }
+/* What only reads whole (code, a table, a diagram) comes in one piece. */
+.life-in { animation: life-rise var(--life) var(--life-out) both; }
+@keyframes life-rise { from { opacity: 0; transform: translateY(6px); } }
+
+/* ---- A message arriving at the end of the thread: it is there at once (nothing is pushed, no height unfolds), and
+   settles from just under its place. ---- */
+.life-arrive { animation: life-rise var(--life) var(--life-out) both; }
+/* A reply whose words come in one by one is its own arrival: the line is there, the words do the rest. */
+.life-arrive.worded { animation: none; }
+
+/* ---- Your message: it leaves the box and settles in the thread (convo/thread.tsx sets where it comes from). Until
+   the server has it, it is a touch lighter: sent, not yet received. ---- */
+.life-mine { transform-origin: 100% 100%; }
+.life-mine.flying { animation: life-fly 320ms var(--life-out) both; }
+@keyframes life-fly {
+  from { opacity: 0.4; transform: translate(var(--fly-x, 0px), var(--fly-y, 28px)) scale(var(--fly-s, 0.98)); }
+}
+.life-mine.sending > * { opacity: 0.62; }
+.life-mine > * { transition: opacity var(--life) var(--life-out); }
+
+@media (prefers-reduced-motion: reduce) {
+  .lw.in { animation: none; }
+  .life-in, .life-arrive { animation: life-fade var(--life-fast) linear both; }
+  .life-mine.flying { animation: life-fade var(--life-fast) linear both; }
+  @keyframes life-fade { from { opacity: 0; } }
+}

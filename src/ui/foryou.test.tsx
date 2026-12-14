@@ -21,6 +21,8 @@ vi.mock('../api', () => {
   return {
     api: {
       foryou: async () => (srv.calls.push('feed'), srv.feed),
+      // The end of the stream asks for older posts (foryou-older.ts): none here.
+      foryouOlder: async () => ({ items: [], more: false }),
       foryouSeen: (ids: string[]) => run(`seen ${ids.join(',')}`),
       foryouDismiss: (id: string) => run(`dismiss ${id}`),
       foryouAct: (id: string, action: string, card?: string) => run(`act ${id} ${action}${card ? ` ${card}` : ''}`),
@@ -279,6 +281,122 @@ describe('for you: figures, the line, media mockups', () => {
     const video = band('me').querySelector<HTMLVideoElement>('.fy-mock video')!
     expect(video.getAttribute('poster')).toBe('/api/foryou/media/v2/poster')
     expect(video.closest<HTMLElement>('.fy-mock')!.dataset.mockup).toBe('phone')
+  })
+})
+
+describe('for you: a picture weevils made for a post that came with none', () => {
+  const cover = { id: 'c1', type: 'image' as const, url: '/api/foryou/media/c1', name: 's-1.abc.i.cover.png', bytes: 1, w: 1200, h: 900, made: 'cover' as const, mockup: 'cover' as const, alt: 'A phone, its button in place', dark: '/api/foryou/media/c1d' }
+  const note: ForYouItem = { ...base, id: 'note', kind: 'boss', who: 'weevboss', text: 'The checkout button now lines up with the others on every screen.', media: [cover] }
+  afterEach(() => {
+    document.documentElement.style.removeProperty('color-scheme')
+    delete document.documentElement.dataset.theme
+  })
+
+  it('a text post shows its cover flat, as wide as its words: no device, no save button, named by what it shows', async () => {
+    await open([note])
+    const post = band('note')
+    expect(post.dataset.fyFormat).toBe('visual')
+    const tile = post.querySelector('.fy-media')!
+    expect(tile.className).toContain('fy-made fy-made-cover')
+    expect(tile.classList.contains('fy-covered')).toBe(true)
+    const mock = tile.querySelector<HTMLElement>('.fy-mock')!
+    expect(mock.dataset.mockup).toBe('cover')
+    expect(Number(mock.style.getPropertyValue('--sr'))).toBe(0.75)
+    const img = mock.querySelector('img')!
+    expect(img.getAttribute('src')).toBe('/api/foryou/media/c1')
+    expect(img.getAttribute('alt')).toBe('A phone, its button in place')
+    // Nothing of the person's to keep: no save button; the picture's own sentence names what a tap opens.
+    expect(post.querySelector('.save-media')).toBeNull()
+    expect(tile.querySelector('.fy-media-hit')!.hasAttribute('aria-label')).toBe(false)
+    // No caption, no small note under it.
+    expect(post.querySelector('.fy-post-media')!.textContent).toBe('')
+    await click(tile.querySelector('.fy-media-hit'))
+    expect(pushed.at(-1)).toEqual({ kind: 'media', url: '/api/foryou/media/c1', type: 'image', name: 's-1.abc.i.cover.png' })
+  })
+
+  it('wears its night twin when the theme worn is dark: the theme\'s own colour scheme, not the device\'s', async () => {
+    await open([note])
+    const src = () => band('note').querySelector('.fy-mock img')!.getAttribute('src')
+    expect(src()).toBe('/api/foryou/media/c1')
+    document.documentElement.style.setProperty('color-scheme', 'dark')
+    await act(async () => { document.documentElement.dataset.theme = 'system-dark' })
+    await flush()
+    expect(src()).toBe('/api/foryou/media/c1d')
+    // The dark picture is the one a tap opens.
+    await click(band('note').querySelector('.fy-media-hit'))
+    expect(pushed.at(-1)).toMatchObject({ kind: 'media', url: '/api/foryou/media/c1d' })
+    document.documentElement.style.setProperty('color-scheme', 'light')
+    await act(async () => { document.documentElement.dataset.theme = 'system' })
+    await flush()
+    expect(src()).toBe('/api/foryou/media/c1')
+  })
+
+  it('a page weevils photographed sits in a phone and a tap opens the page; a diagram is a board', async () => {
+    const page = { id: 'p9', type: 'image' as const, url: '/api/foryou/media/p9', name: 's-1.abc.page.png', bytes: 1, w: 780, h: 1688, made: 'page' as const, alt: 'The new menu' }
+    const board = { id: 'd9', type: 'image' as const, url: '/api/foryou/media/d9', name: 's-2.abc.diagram.png', bytes: 1, w: 1125, h: 1500, made: 'diagram' as const, alt: 'Orders reach the new store' }
+    await open([{ ...note, id: 'linked', link: { url: 'https://shop.example.com/menu' }, media: [page] }, { ...note, id: 'flow', text: 'Orders now reach the new store before the server answers the phone.', media: [board] }])
+    const linked = band('linked')
+    expect(linked.querySelector<HTMLElement>('.fy-mock')!.dataset.mockup).toBe('phone')
+    expect(linked.querySelector('.fy-media')!.classList.contains('fy-covered')).toBe(false)
+    expect(linked.querySelector('.save-media')).toBeNull()
+    expect(labelled(t().openLink('shop.example.com/menu'), linked)).toBeTruthy()
+    expect(band('flow').querySelector<HTMLElement>('.fy-mock')!.dataset.mockup).toBe('board')
+    expect(band('flow').querySelector('.save-media')).toBeNull()
+  })
+
+  it('goes above what the post asks: its choices stay last, and still work', async () => {
+    const asks: ForYouItem = { ...ITEMS.find((i) => i.id === 'se')!, media: [cover] }
+    const decides: ForYouItem = { ...base, id: 'de', kind: 'boss', tone: 'question', who: 'weevboss', text: 'Two choices are yours.', media: [cover], decisions: [{ id: 'd1', question: 'Ship the new menu today?', choices: [{ id: 'y', label: 'Ship it' }, { id: 'n', label: 'Not yet' }] }] }
+    srv.feed = feed([asks, decides])
+    const s = snap()
+    s.sessions = [{ id: 's1', projectId: 'myshop', title: 'fix the login', status: 'needs_user', attention: 'Keep the old cookie?', choices: [{ id: '1', label: 'Keep it' }, { id: '2', label: 'Drop it' }], lastActivityAt: NOW, controllable: true } as never]
+    render(<ForYouPage />, s)
+    await flush()
+    const before = (a: Element, b: Element) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
+    for (const id of ['se', 'de']) {
+      const post = band(id)
+      expect(post.dataset.fyFormat).toBe('visual')
+      const picture = post.querySelector('.fy-post-media')!
+      expect(picture.querySelector('.fy-made-cover')).toBeTruthy()
+      expect(before(post.querySelector('.fy-post-head')!, picture)).toBe(true)
+    }
+    const answers = band('se').querySelector('.fy-answer')!
+    expect(before(band('se').querySelector('.fy-post-media')!, answers)).toBe(true)
+    expect([...answers.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Keep it', 'Drop it', t().tapAnswer])
+    const choices = [...band('de').querySelectorAll('button')].filter((b) => /Ship it|Not yet/.test(b.textContent ?? ''))
+    expect(choices).toHaveLength(2)
+    expect(before(band('de').querySelector('.fy-post-media')!, choices[0])).toBe(true)
+  })
+
+  it('a post with a picture of its own keeps it, with its save button, under its words as before', async () => {
+    await open()
+    const post = band('me')
+    expect(post.querySelector('.fy-made')).toBeNull()
+    expect(post.querySelector('.save-media')).toBeTruthy()
+    expect(post.querySelector('.fy-made-swap')).toBeNull()
+  })
+
+  it('the better picture takes the instant cover\'s place in a short cross-fade: both drawn, then the old one gone', async () => {
+    const { MadeSwap, madeSrc } = await import('./foryou-made')
+    expect(madeSrc(cover, false)).toBe('/api/foryou/media/c1')
+    expect(madeSrc(cover, true)).toBe('/api/foryou/media/c1d')
+    expect(madeSrc({ url: '/x' }, true)).toBe('/x')
+    const better = { ...cover, id: 'c2', url: '/api/foryou/media/c2' }
+    const draw = (m: typeof cover) => act(() => root.render(<MadeSwap m={m}>{(x) => <img src={x.url} alt="" />}</MadeSwap>))
+    draw(cover)
+    expect([...host.querySelectorAll('img')].map((i) => i.getAttribute('src'))).toEqual(['/api/foryou/media/c1'])
+    expect(host.querySelector('.fy-made-out')).toBeNull()
+    draw(better)
+    expect(host.querySelector('.fy-made-swap')!.classList.contains('swapping')).toBe(true)
+    expect(host.querySelector('.fy-made-in img')!.getAttribute('src')).toBe('/api/foryou/media/c2')
+    const leaving = host.querySelector('.fy-made-out')!
+    expect(leaving.querySelector('img')!.getAttribute('src')).toBe('/api/foryou/media/c1')
+    // The one leaving takes no tap and is not read out.
+    expect(leaving.getAttribute('aria-hidden')).toBe('true')
+    expect(leaving.hasAttribute('inert')).toBe(true)
+    await act(() => new Promise((r) => setTimeout(r, 400)))
+    expect([...host.querySelectorAll('img')].map((i) => i.getAttribute('src'))).toEqual(['/api/foryou/media/c2'])
+    expect(host.querySelector('.fy-made-swap')!.classList.contains('swapping')).toBe(false)
   })
 })
 

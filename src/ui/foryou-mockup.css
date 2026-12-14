@@ -255,6 +255,34 @@
   --rz: 0deg;
 }
 
+/* cover: a cover weevils drew itself for a post that came with no picture (server/cover.mjs). Shown as what it is, a
+   flat print of the post: no device, no tilt, no edge, no shadow, square corners, 4:3, as wide as the post's words and
+   aligned with them. */
+.fy-mock-cover {
+  --mw: 100cqw;
+  --mx: 600px;
+  --cap: 100dvh;
+  --ry: 0deg;
+  --rx: 0deg;
+  --rz: 0deg;
+  --k: 1;
+  transform: none;
+  transition: none;
+}
+.fy-mock-cover .fy-mock-screen {
+  background: transparent;
+}
+.fy-mock-cover .fy-mock-screen::after {
+  content: none;
+}
+.fy-media.fy-mocked.fy-covered {
+  padding-block: 8px 20px;
+}
+.fy-covered .fy-media-hit {
+  justify-content: flex-start;
+  perspective: none;
+}
+
 /* A clip never turns in 3D: iPhone may leave a video blank inside a 3D-turned block. Its mockup stays the same, it only
    grows in, flat. */
 .fy-clip .fy-media-hit {

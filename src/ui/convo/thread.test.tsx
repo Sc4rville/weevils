@@ -98,6 +98,10 @@ it('the server’s copy of your message takes its stand-in’s place: the same e
   const el = host.querySelector('[data-mid="pending-1"]')
   expect(el).not.toBeNull()
   expect(el!.className).toContain('sending')
+  // The server says it has it: whole at once, the same element still.
+  await act(async () => root.render(<Messages messages={[...before, { ...standIn, accepted: true } as Message]} author="weevboss" />))
+  expect(host.querySelector('[data-mid="pending-1"]')).toBe(el)
+  expect(el!.className).not.toContain('sending')
   await act(async () => root.render(<Messages messages={[...before, { id: 'u1', role: 'user', text: 'Ship it', at: 3 }]} author="weevboss" />))
   expect(host.querySelector('[data-mid="pending-1"]')).toBeNull()
   const copy = host.querySelector('[data-mid="u1"]')

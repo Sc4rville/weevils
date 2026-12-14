@@ -1159,11 +1159,11 @@ export function ReplyQuote({ quote, expand }: { quote: Quote; expand?: () => voi
   )
 }
 
-function Bubble({ className, style, who, copy, mid, win, quote, mine, children }: { className: string; style?: React.CSSProperties; who: string; copy: string; mid?: string; win?: Win; quote?: ReactNode; /** A message of yours: on its way (its stand-in), or in the thread. It leaves the box and settles (convo/thread.tsx). */ mine?: 'sending' | 'sent'; children: ReactNode }) {
+function Bubble({ className, style, who, copy, mid, win, quote, mine, flies, children }: { className: string; style?: React.CSSProperties; who: string; copy: string; mid?: string; win?: Win; quote?: ReactNode; /** A message of yours: on its way (its stand-in), or in the thread. It leaves the box and settles (convo/thread.tsx). */ mine?: 'sending' | 'sent'; /** It is the stand-in you just sent: it comes from the box. */ flies?: boolean; children: ReactNode }) {
   const t = useT(C)
   const [copied, setCopied] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
-  const life = useMine(ref, mine)
+  const life = useMine(ref, mine, !!flies)
   // A finger held on a reply shows its « copy » for a moment (a computer shows it under the pointer): never on every
   // paragraph all the time.
   const [held, setHeld] = useState(false)
@@ -1752,7 +1752,10 @@ export function Messages({
           mid={g.m.id}
           win={g.m.win}
           quote={quotes.has(g.m.id) ? <ReplyQuote quote={quotes.get(g.m.id)!} expand={() => setAll(true)} /> : undefined}
-          mine={g.m.role === 'user' ? (isStandIn(g.m.id) ? 'sending' : 'sent') : undefined}
+          // On its way until the server says it has it (a stand-in's `accepted`), then whole: received, even while the
+          // agent is still busy with something else.
+          mine={g.m.role === 'user' ? (isStandIn(g.m.id) && !(g.m as { accepted?: boolean }).accepted ? 'sending' : 'sent') : undefined}
+          flies={isStandIn(g.m.id)}
         >
           {g.m.role === 'user' ? (
             <>
@@ -1837,7 +1840,8 @@ export function Messages({
       {foot && !(working && groups[liveAt]?.kind === 'steps') && (
         <Arrive key="at-work" cut instant>
           <div className={`msg band event plain working at-work${working || turn.done ? '' : ' at-rest'}`} aria-hidden={!working && !turn.done || undefined}>
-            <div className="in">{working ? <Presence author={author} queued={queued} since={since} /> : turn.done ? <Done tookMs={turn.tookMs} /> : <span className="who presence">{'\u00a0'}</span>}</div>
+            {/* The live step line's own frame (PlainSteps): the two read as one line whose words change. */}
+            <div className="in steps-head"><span className="text live-line">{working ? <Presence author={author} queued={queued} since={since} /> : turn.done ? <Done tookMs={turn.tookMs} /> : '\u00a0'}</span></div>
           </div>
         </Arrive>
       )}

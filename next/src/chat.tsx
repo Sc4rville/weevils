@@ -123,7 +123,7 @@ export function Chat({ id, messages: thread, working: busy, draft, draftReplyTo,
   // Read against the thread in the same paint: the copy arrives and its stand-in leaves together, never both on screen.
   const withMine = useMemo(() => {
     const onWay = messages && pending.length ? stillPending(pending, messages) : []
-    return messages && onWay.length ? [...messages, ...onWay.map((p) => ({ id: `pending-${p.key}`, role: 'user' as const, text: p.text, at: p.at ?? 0, photos: p.photos }))] : messages
+    return messages && onWay.length ? [...messages, ...onWay.map((p) => ({ id: `pending-${p.key}`, role: 'user' as const, text: p.text, at: p.at ?? 0, photos: p.photos, accepted: p.accepted }))] : messages
   }, [messages, pending])
   const last = shown.at(-1)
   const follow = useFollow(scroll, true, 120, `${last?.id}:${last?.text.length}:${pending.length}:${working}:${draft?.length ?? 0}`)
@@ -157,6 +157,8 @@ export function Chat({ id, messages: thread, working: busy, draft, draftReplyTo,
     follow.toEnd()
     try {
       await send(text, files)
+      // The server has it: its bubble is whole, even before the thread shows the server's own copy.
+      setPending((p) => p.map((x) => (x.key === key ? { ...x, accepted: true } : x)))
     } catch (e) {
       setPending((p) => p.filter((x) => x.key !== key))
       throw e

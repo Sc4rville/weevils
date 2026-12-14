@@ -65,3 +65,11 @@
   .presence.done .presence-mark { animation: presence-fade var(--life-fast) linear both; }
   @keyframes presence-fade { from { opacity: 0; } }
 }
+
+/* ---- In a session's thread (bits.tsx Messages, .at-work): the line at work wears the live step line's own type, so
+   « claude is working », then « Running command », then « done in 2 min » read as one line whose words change. ---- */
+/* (:root and the doubled classes: a theme quiets every speaker's name with more weight than a plain rule; this line is
+   not a name, it reads like the step line it turns into.) */
+:root .msg.band.at-work.at-work .live-line > .who.presence.presence { display: inline-flex; flex: 0 1 auto; font: inherit; opacity: 1; margin: 0; gap: 0.6em; }
+.msg.band.at-work .presence-time { margin-left: -0.25em; }
+.at-work .presence .dots { font-style: normal; }

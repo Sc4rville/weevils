@@ -11,7 +11,7 @@ import { userCaption } from '../../src/ui/format.ts'
 
 /** photos: shown in its bubble as the thread will show them (bits.tsx UserPhotos). */
 /** at: when you sent it. */
-export type Pending = { key: string; text: string; photos: SentPhoto[]; known: Set<string>; at?: number }
+export type Pending = { key: string; text: string; photos: SentPhoto[]; known: Set<string>; at?: number; /** The server answered that it has it. */ accepted?: boolean }
 
 /** The words of a message you wrote, without what was attached or added to it. */
 export const words = (text: string) =>

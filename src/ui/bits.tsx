@@ -430,6 +430,62 @@ export function useStopSign(onStop: (() => void | Promise<void | StopOutcome>) |
   return { stopping, tap }
 }
 
+// ---- The box alive (convo/composer.css): what moves in it, and when it may take the focus by itself.
+import './convo/life.css'
+import './convo/composer.css'
+import { readLevels, useDictationLevel } from './dictation'
+
+/** The person asked for less motion: nothing moves by script (the CSS stills the rest). */
+const lessMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+const OUT = 'cubic-bezier(0.23, 1, 0.32, 1)'
+
+/** A box takes the focus by itself only when nothing else holds the person: no other field being written in, no
+ *  dialog over it, no selection open (being copied), and the box in sight. */
+function mayTakeFocus(form: HTMLFormElement): boolean {
+  const a = document.activeElement
+  if (a && a !== document.body && !form.contains(a) && a.matches('input, textarea, select, [contenteditable]:not([contenteditable="false"])')) return false
+  const sel = typeof getSelection === 'function' ? getSelection() : null
+  if (sel?.type === 'Range' && !(sel.anchorNode && form.contains(sel.anchorNode))) return false
+  for (const d of document.querySelectorAll('dialog[open], [role="dialog"], [role="alertdialog"], [aria-modal="true"]')) {
+    if (!d.contains(form) && d.getClientRects().length) return false
+  }
+  const r = form.getBoundingClientRect()
+  return r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < innerHeight
+}
+/** Boxes that show in the same moment (a list of them) can't tell which one is in front: none takes the focus. */
+let showing: (() => void)[] = []
+function askFocus(take: () => void): () => void {
+  showing.push(take)
+  if (showing.length === 1) queueMicrotask(() => { const all = showing; showing = []; if (all.length === 1) all[0]() })
+  return () => { showing = showing.filter((t) => t !== take) }
+}
+
+/** The mic while it records: four square bars, one per band of the voice, as tall as what the recording hears
+ *  (dictation.ts reads its own stream). About thirty looks a second, written straight on the bars (scaleY, nothing
+ *  re-renders), riding the page's frames: hidden, the tab gives none and the loop rests. */
+function MicLevel() {
+  const bars = useRef<(HTMLSpanElement | null)[]>([])
+  useEffect(() => {
+    const levels = [0, 0, 0, 0]
+    const shown = ['', '', '', '']
+    let frame = 0
+    let last = 0
+    const tick = (now: number) => {
+      frame = requestAnimationFrame(tick)
+      if (now - last < 30 || !readLevels(levels)) return
+      last = now
+      levels.forEach((v, i) => {
+        const s = `scaleY(${(0.2 + 0.8 * v).toFixed(2)})`
+        const bar = bars.current[i]
+        if (bar && s !== shown[i]) { bar.style.transform = s; shown[i] = s }
+      })
+    }
+    frame = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(frame)
+  }, [])
+  return <span className="mic-level" aria-hidden>{[0, 1, 2, 3].map((i) => <span key={i} ref={(el) => { bars.current[i] = el }} />)}</span>
+}
+
 export function Composer({
   placeholder,
   label,
@@ -546,7 +602,10 @@ export function Composer({
   const picker = useRef<HTMLInputElement>(null)
   const capture = useCaptureSuggestion(captureSuggestions && !!onAttach && !disabled)
   const canVoice = voice && typeof MediaRecorder !== 'undefined' && !!navigator.mediaDevices?.getUserMedia
-  useEffect(() => {
+  // The roomy box grows with the text, measured before the frame is painted: never a frame at the old height with the
+  // new line hidden, then a jump. Its height is set at once, not eased: an eased height would fight this measure at
+  // each key and move the thread above for a while after every line (and height never moves in this app).
+  useLayoutEffect(() => {
     const box = field.current
     if (!roomy || !box) return
     box.style.height = 'auto'
@@ -563,6 +622,13 @@ export function Composer({
   const [sending, setSending] = useState(0)
   const alive = useRef(true)
   useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
+  // The arrow fires once as the message leaves: a short move up, and back, in the frame the box empties.
+  const sendBtn = useRef<HTMLButtonElement>(null)
+  const fire = () => {
+    const arrow = sendBtn.current?.firstElementChild
+    if (!arrow || typeof arrow.animate !== 'function' || lessMotion()) return
+    arrow.animate([{ transform: 'none', easing: OUT }, { transform: 'translateY(-5px)', offset: 0.4, easing: OUT }, { transform: 'none' }], { duration: 300 })
+  }
   const submit = (e: FormEvent) => {
     e.preventDefault()
     const form = e.currentTarget as HTMLFormElement
@@ -580,6 +646,12 @@ export function Composer({
     // thread shows the message at once (its pending bubble); the outbox keeps it across a reload. A second submit
     // event from the same tap finds the box already empty.
     flushSync(() => { setText(''); setFiles([]); setErr(null); setSending((n) => n + 1) })
+    fire()
+    // On a computer the caret is back in the box at once, even when the arrow was clicked (it took the focus).
+    if (keyboardSends()) {
+      const a = document.activeElement, box = field.current
+      if (box && a !== box && (!a || a === document.body || form.contains(a))) box.focus({ preventScroll: true })
+    }
     if (sentHeld) hold(null)
     const go = async () => {
       try {
@@ -648,6 +720,56 @@ export function Composer({
   const formEl = useRef<HTMLFormElement | null>(null)
   useDropTarget(formEl, take, canTake)
 
+  // On a computer the box in front is ready to write in as it shows (or shows another conversation), without moving
+  // the page; never taken from another field, a dialog or a selection. On a phone the keyboard never comes up by itself.
+  useEffect(() => {
+    if (autoFocus || !keyboardSends()) return
+    return askFocus(() => {
+      const box = field.current, form = formEl.current
+      if (!box || !form || box.disabled || document.activeElement === box || !mayTakeFocus(form)) return
+      box.focus({ preventScroll: true })
+    })
+  }, [key])
+  // On a phone, an empty box nobody writes in shows a resting caret where the text will start (convo/composer.css).
+  const resting = !keyboardSends() && !text && !disabled && rec === 'off'
+  const restCaret = useRef<HTMLSpanElement>(null)
+  useLayoutEffect(() => {
+    const bar = restCaret.current, box = field.current
+    if (!resting || !bar || !box) return
+    const place = () => {
+      const cs = getComputedStyle(box)
+      const px = (v: string) => parseFloat(v) || 0
+      const size = px(cs.fontSize) || 17
+      const line = px(cs.lineHeight) || size * 1.25
+      const high = Math.round(size * 1.2)
+      // A one-line input centres its line in its box; a textarea starts at its top.
+      const room = box.tagName === 'INPUT' ? box.clientHeight - px(cs.paddingTop) - px(cs.paddingBottom) : line
+      const x = box.offsetLeft + box.clientLeft + px(cs.paddingLeft)
+      const y = box.offsetTop + box.clientTop + px(cs.paddingTop) + (room - high) / 2
+      bar.style.height = `${high}px`
+      bar.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`
+    }
+    place()
+    if (typeof ResizeObserver !== 'function') return
+    const watch = new ResizeObserver(place)
+    watch.observe(box)
+    return () => watch.disconnect()
+  }, [resting, roomy, !!held])
+  // Each file joining the box comes in a beat after the one before (three beats at most); one already there keeps
+  // its place and its beat, so it never moves again (its key follows the file, not its rank).
+  const joins = useRef(new WeakMap<Attachment, { id: number; lag: number }>())
+  const joinCount = useRef(0)
+  const joined = (list: Attachment[]) => {
+    let fresh = 0
+    return list.map((f) => {
+      let j = joins.current.get(f)
+      if (!j) joins.current.set(f, (j = { id: ++joinCount.current, lag: Math.min(fresh++, 2) * 40 }))
+      return { f, ...j, style: j.lag ? { animationDelay: `${j.lag}ms` } : undefined }
+    })
+  }
+  const level = useDictationLevel()
+  const leveled = rec === 'on' && level && !lessMotion()
+
   // The recording belongs to the page (./dictation.ts): it goes on when this box unmounts or shows another
   // conversation, and the words land in the box that stops it.
   useEffect(() => mountBox(key, {
@@ -682,7 +804,7 @@ export function Composer({
           {files.length > 0 && (
             <>
               <span className="attach-thumbs" aria-hidden>
-                {files.map((f, i) => f.type.startsWith('image/') ? <img key={i} src={`data:${f.type};base64,${f.data}`} alt="" /> : <span key={i} className="attach-file ellipsis">{f.name}</span>)}
+                {joined(files).map(({ f, id, style }) => f.type.startsWith('image/') ? <img key={id} style={style} src={`data:${f.type};base64,${f.data}`} alt="" /> : <span key={id} style={style} className="attach-file ellipsis">{f.name}</span>)}
               </span>
               <span className="strong">
                 {t.attached(files.length, files.every((f) => f.type.startsWith('image/')))}
@@ -768,6 +890,7 @@ export function Composer({
             disabled={disabled}
           />
         )}
+        {resting && <span className="rest-caret" aria-hidden ref={restCaret} />}
         {onAttach && !disabled && (
           <>
             <input ref={picker} type="file" multiple hidden onChange={(e) => void pick(e.target.files)} />
@@ -800,11 +923,11 @@ export function Composer({
           </button>
         )}
         {canVoice && !disabled && (
-          <button type="button" className={`tool-btn ${rec === 'on' ? 'rec' : ''}`} onClick={() => void toggleRec()} aria-label={rec === 'on' ? (voiceSends ? t.stopAndSend : t.stopDictation) : t.dictate} aria-pressed={rec === 'on'}>
-            {rec === 'wait' ? <span className="spin"><Icon name="star" /></span> : <Icon name="mic" />}
+          <button type="button" className={`tool-btn ${rec === 'on' ? 'rec' : ''}${leveled ? ' leveled' : ''}`} onClick={() => void toggleRec()} aria-label={rec === 'on' ? (voiceSends ? t.stopAndSend : t.stopDictation) : t.dictate} aria-pressed={rec === 'on'}>
+            {rec === 'wait' ? <span className="spin"><Icon name="star" /></span> : leveled ? <MicLevel /> : <Icon name="mic" />}
           </button>
         )}
-        <button className="send" type="submit" disabled={(!text.trim() && !files.length && !held) || busy || disabled} aria-label={t.send}>
+        <button ref={sendBtn} className="send" type="submit" disabled={(!text.trim() && !files.length && !held) || busy || disabled} aria-label={t.send}>
           <Icon name="arrow" />
         </button>
       </div>

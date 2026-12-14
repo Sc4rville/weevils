@@ -1,0 +1,97 @@
+/* The box to write in, alive (docs/conversation-life.md): the same box in every chat, weevboss's, a session's, a side
+   talk's. It answers what the person does and what really happens, nothing else: the arrow wakes when there is
+   something to send and fires once when it leaves, every button goes down under the finger like a key, a file that
+   joins comes in from just below, the mic shows the voice it hears. Motion only (transform and opacity), the flat way:
+   no glow, no bounce, no colour or shape decided here. The tokens are convo/life.css's. `form.composer` outweighs the
+   older rules of styles.css whatever order the two files load in. */
+
+/* The sending star and the resting caret are placed over the row, never in it: the text never moves sideways. */
+form.composer > .in { position: relative; }
+
+/* ---- The send arrow: resting while the box is empty, awake (2px up, full ink) the moment there is something to
+   send, back down when the box empties. The opacities stay styles.css's; only their change is eased here. ---- */
+form.composer .send {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  transition: opacity var(--life-fast) var(--life-out), transform var(--life-fast) var(--life-out);
+}
+form.composer .send:not(:disabled) { transform: translateY(-2px); }
+
+/* ---- Every button of the box goes down 1px under the finger, like a key, and comes back as it is let go. A touch
+   lands the press at once (a short press-in), the release eases out. ---- */
+form.composer .tool-btn {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  transition: transform var(--life-fast) var(--life-out), opacity var(--life-fast) var(--life-out);
+}
+form.composer .tool-btn:active:not(:disabled, [aria-disabled="true"]) { transform: translateY(1px); transition-duration: 60ms; }
+form.composer .send:active:not(:disabled) { transform: translateY(-1px); transition-duration: 60ms; }
+/* A sign already stopping takes no second press: it does not go down either. */
+form.composer .tool-btn.stop-turn.stopping:active { transform: none; }
+/* On a touch screen a tapped button keeps its hover: the quiet ones stay quiet, only a keyboard's focus lights them. */
+@media (hover: none) {
+  form.composer .tool-btn:is(.stop-turn:not(.stopping), .voice-cancel):hover:not(:focus-visible) { opacity: .7; }
+}
+
+/* ---- The sending star, while a message is on its way: in the gutter left of the text (the classic box), so the
+   field keeps its place. weevils next's roomy box keeps it in its row of buttons, under the text. ---- */
+form.composer:not(:is(.nx-composer *, .nx-stage .page-foot *, .nx-talk-field *)) > .in > .prompt {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: var(--pad, 18px);
+  display: grid;
+  place-items: center;
+  font-size: 1rem;
+  pointer-events: none;
+}
+
+/* ---- What joins the box (a photo, a file, a held capture) comes in from 6px below, a beat after the one before
+   (the delay is set per file, three beats at most). Already there, it never moves again. ---- */
+form.composer .attach-thumbs > *,
+form.composer .held-capture { animation: composer-join var(--life) var(--life-out) both; }
+@keyframes composer-join { from { opacity: 0; transform: translateY(6px); } }
+
+/* ---- The resting caret: on a phone, an empty box nobody is writing in shows where to write, a thin ink bar where
+   the text will start, blinking slowly like a caret for a few seconds, then still. It goes the moment the box takes
+   the focus (the real caret is there) or holds text. Placed by the Composer (it measures where the text starts). */
+form.composer .rest-caret {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 2px;
+  height: 1.2em;
+  background: currentColor;
+  pointer-events: none;
+  animation: rest-caret-blink 1200ms linear 8;
+}
+form.composer :is(input, textarea):focus + .rest-caret { display: none; }
+@keyframes rest-caret-blink { 0%, 49.9% { opacity: 1; } 50%, 100% { opacity: 0; } }
+
+/* ---- The mic while it records: four square bars, one per band of the voice, standing as tall as what the
+   recording hears (the Composer sets each scaleY from the recording's own stream). They replace the slow pulse. ---- */
+form.composer .tool-btn.rec.leveled { animation: none; }
+form.composer .mic-level { display: inline-flex; align-items: center; gap: 2px; height: 18px; }
+form.composer .mic-level > span {
+  display: block;
+  width: 3px;
+  height: 18px;
+  background: currentColor;
+  transform: scaleY(0.2);
+  transition: transform 100ms var(--life-out);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  form.composer .send,
+  form.composer .tool-btn { transition: opacity var(--life-fast) linear; }
+  form.composer .send:not(:disabled),
+  form.composer .send:active:not(:disabled),
+  form.composer .tool-btn:active:not(:disabled, [aria-disabled="true"]) { transform: none; }
+  form.composer .attach-thumbs > *,
+  form.composer .held-capture { animation: composer-fade var(--life-fast) linear both; }
+  @keyframes composer-fade { from { opacity: 0; } }
+  /* The caret stays, still; the recording mic stays lit, without its pulse (the bars are not drawn then). */
+  form.composer .rest-caret { animation: none; }
+  form.composer .tool-btn.rec { animation: none; }
+}

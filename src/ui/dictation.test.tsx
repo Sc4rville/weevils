@@ -206,3 +206,39 @@ it('a session’s box keeps the two steps: the words wait in the box, no cancel 
   await settle(() => expect(host.querySelector('textarea')!.value).toBe('the whole long message'))
   expect(sent).not.toHaveBeenCalled()
 })
+
+// The mic shows the real level of what the recording hears: read from the recording's own stream, never a second mic.
+it('while recording, the mic shows four bars fed by the recording’s own stream, and lets the audio go at the stop', async () => {
+  const sources: unknown[] = []
+  const close = vi.fn(async () => {})
+  class Ctx {
+    state = 'running'
+    sampleRate = 48000
+    destination = {}
+    resume = vi.fn(async () => {})
+    close = close
+    createAnalyser() {
+      return { fftSize: 0, minDecibels: 0, maxDecibels: 0, smoothingTimeConstant: 0, frequencyBinCount: 256, connect() {}, getByteFrequencyData: (b: Uint8Array) => b.fill(200) }
+    }
+    createGain() { return { gain: { value: 1 }, connect() {} } }
+    createMediaStreamSource(stream: unknown) { sources.push(stream); return { connect() {} } }
+  }
+  vi.stubGlobal('AudioContext', Ctx)
+  const { readLevels } = await import('./dictation')
+  act(() => root.render(box('session:abc')))
+  expect(readLevels([0, 0, 0, 0])).toBe(false)
+  await act(async () => mic().click())
+  expect(navigator.mediaDevices.getUserMedia).toHaveBeenCalledOnce()
+  expect(sources).toEqual([Recorder.last.stream])
+  await settle(() => expect(mic().querySelectorAll('.mic-level > span')).toHaveLength(4))
+  expect(mic().classList.contains('leveled')).toBe(true)
+  const levels = [0, 0, 0, 0]
+  expect(readLevels(levels)).toBe(true)
+  expect(levels.every((v) => v > 0.7 && v < 0.8)).toBe(true)
+  Recorder.last.slice()
+  await act(async () => mic().click())
+  expect(close).toHaveBeenCalledOnce()
+  expect(readLevels(levels)).toBe(false)
+  await settle(() => expect(host.querySelector('textarea')!.value).toBe('the whole long message'))
+  expect(mic().querySelector('.mic-level')).toBeNull()
+})

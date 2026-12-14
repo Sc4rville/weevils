@@ -2370,15 +2370,14 @@ button.copy.done {
   animation-delay: 0.4s;
 }
 
+/* The dots breathe in place, by opacity only: no jump. */
 @keyframes breathe {
   0%,
   100% {
     opacity: 0.25;
-    transform: translateY(0);
   }
   50% {
     opacity: 1;
-    transform: translateY(-2px);
   }
 }
 

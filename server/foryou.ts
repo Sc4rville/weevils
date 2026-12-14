@@ -487,6 +487,10 @@ export interface ForYouDeps {
   talkAside?: (talkId: string) => void
   /** What weevils remembers of the user (memory item texts): context only, never offered back as weevils' idea (server/own-words.ts). */
   said?: () => string[]
+  /** The pictures weevils makes itself for a post that came with none (server/foryou-covers.ts). see: the posts the
+   *  stream holds, as recorded · dress: the post with its picture, or null while a post that just arrived waits a few
+   *  seconds for its first one. */
+  covers?: { see(items: ForYouItem[]): void; seeOlder(items: ForYouItem[]): void; dress(item: ForYouItem): ForYouItem | null } | null
 }
 
 // ---------------------------------------------------------------- the store
@@ -1990,7 +1994,21 @@ export class ForYou {
     // Found while answering the app, not while building the snapshot: the snapshot's mark has to follow.
     if (moved && !inBuild) this.w.bump()
     this.dirty = false
+    // A post without a picture gets one made (it is drawn off this path, the read never waits for it).
+    this.deps.covers?.see(out.map((x) => x.item))
     return out
+  }
+
+  /** A picture weevils made arrived (or a post stopped waiting for one): the app reads the stream again. */
+  pictured() {
+    this.changed()
+  }
+
+  /** The posts as the app gets them: each with the picture weevils made for it; one that just arrived and whose first
+   *  picture is being drawn is left out for those few seconds. */
+  private dressed(items: ForYouItem[]): ForYouItem[] {
+    const covers = this.deps.covers
+    return covers ? items.flatMap((i) => covers.dress(i) ?? []) : items
   }
 
   private pulse(snap: Snapshot, now: number): ForYouPulse {
@@ -2018,7 +2036,8 @@ export class ForYou {
         if (item && !technicalEvent(item.id, item.text)) out.push({ item, lang: kept[k].lang })
       }
       const names = snap.projects.map((p) => p.name)
-      const items = out.map((x) => this.localization.project(projectFeedWorkstream(humanFeedItem(x.item), snap), cur, x.lang, names, true))
+      this.deps.covers?.seeOlder(out.map((x) => x.item))
+      const items = this.dressed(out.map((x) => this.localization.project(projectFeedWorkstream(humanFeedItem(x.item), snap), cur, x.lang, names, true)))
       return { items, more: k < kept.length }
     })
   }
@@ -2041,7 +2060,7 @@ export class ForYou {
         if (!grouped.some(i => i.id === spec.anchor)) continue
         grouped = groupResult(grouped, spec, resultFinal(spec, this.shelf, this.s.items.find(i => i.id === spec.anchor)?.cwd), cur)
       }
-      return { rev: this.s.rev, items: grouped, pulse: this.pulse(snap, now) }
+      return { rev: this.s.rev, items: this.dressed(grouped), pulse: this.pulse(snap, now) }
     })
   }
 

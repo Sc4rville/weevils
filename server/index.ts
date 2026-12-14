@@ -110,6 +110,9 @@ import { photoSource, relayAttachment, serveAttachment } from './attachments.ts'
 import { Captures } from './captures.ts'
 import CapM from './i18n/captures.ts'
 import { MediaShelf } from './foryou-media.ts'
+import { Covers, childAble, childDraw } from './foryou-covers.ts'
+import { colorSlots } from '../shared/color-slots.ts'
+import { streamOf } from '../src/ui/foryou-format.ts'
 import { Curator } from './foryou-curator.ts'
 import { Voices, voiceParam } from './foryou-voice.ts'
 import { geminiKey, liveUpgrade, sameOrigin } from './live.ts'
@@ -559,6 +562,29 @@ const talkProjects = () => {
 }
 const captureLibrary = new Captures(DATA_DIR)
 const mediaShelf = new MediaShelf({ file: path.join(DATA_DIR, 'foryou-media.json'), roots: [...PROJECT_ROOTS, INBOX_DIR, DATA_DIR] })
+// No For you post without a picture (server/foryou-covers.ts): a post that came with none gets one weevils makes itself,
+// drawn in a child process, never on the way of a request. The model part: at most WEEVILS_COVER_HOURLY calls an hour
+// (40 by default, 0 keeps the instant covers only), while the app looks at For you.
+const COVERS_DIR = path.join(DATA_DIR, 'foryou-covers')
+const covers: Covers | null = ORCHESTRATOR
+  ? new Covers({
+      dir: COVERS_DIR,
+      shelf: mediaShelf,
+      draw: childDraw(COVERS_DIR),
+      able: childAble,
+      model: (prompt, timeout, schema) => smart(prompt, timeout, schema),
+      wanted: () => foryou?.wanted() ?? false,
+      changed: () => foryou?.pictured(),
+      // Asked off the snapshot's own build (the drawing runs later): the app's own colour rule, on the same projects.
+      slots: () => colorSlots(w.snapshot().projects.map((p) => p.id)),
+      projectName: (id) => w.snapshot().projects.find((p) => p.id === id)?.name,
+      // Only what the app's stream really shows is worth a model call (routine runs and duplicates are left out there).
+      shown: (items) => streamOf(items),
+      // weevils' own pages are photographed on this machine, signed in for a few minutes (server/capture-tokens.ts).
+      own: () => ({ hosts: [PUBLIC_URL ? new URL(PUBLIC_URL).host : '', `127.0.0.1:${PORT}`, `localhost:${PORT}`].filter(Boolean).map((h) => h.toLowerCase()), origin: `http://127.0.0.1:${PORT}`, token: () => captures.mint() }),
+      lang: () => installationLang(),
+    })
+  : null
 const foryou: ForYou | null = ORCHESTRATOR
   ? new ForYou(w, {
       softwares: () => softwareCatalog(w),
@@ -588,6 +614,7 @@ const foryou: ForYou | null = ORCHESTRATOR
         return talks?.items() ?? []
       },
       talkAside: (id) => void talks?.aside(id),
+      covers,
     })
   : null
 w.foryou = foryou

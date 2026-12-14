@@ -17,7 +17,7 @@ export default defineMessages({
     // live conversations (2026-12-07). Under weevboss's « je mets tes conversations à l’abri », and in the Settings row.
     syncLine: (pct: number | null) => (pct === null ? 'en route…' : `${pct} % sur ton GitHub`),
     chip_voice: 'brancher la voix',
-    chip_devil: 'brancher le diable',
+    chip_devil: 'brancher obliterated',
     chip_mail: 'brancher le pont e-mail',
     chip_author: 'autoriser quelqu’un',
     chip_quota: 'voir mon quota',
@@ -124,7 +124,7 @@ export default defineMessages({
     chip_github: 'plug in github',
     syncLine: (pct: number | null) => (pct === null ? 'on their way…' : `${pct}% on your GitHub`),
     chip_voice: 'plug in the voice',
-    chip_devil: 'plug in the devil',
+    chip_devil: 'plug in obliterated',
     chip_mail: 'plug in the e-mail bridge',
     chip_author: 'allow someone',
     chip_quota: 'see my quota',

@@ -28,7 +28,7 @@ threadLook.authorsInSessions = true
 import { useT } from '../../src/i18n/index.ts'
 import BM from '../../src/i18n/bands.ts'
 import SR from '../../src/i18n/side-rows.ts'
-import { AutoMark, FilledIcon, G, Icon } from '../../src/ui/icons.tsx'
+import { AutoMark, G, Icon } from '../../src/ui/icons.tsx'
 import { setDevil, useDevil } from '../../src/ui/devil.ts'
 import DM from '../../src/i18n/devil.ts'
 import { WeevbossLogo } from '../../src/ui/logo.tsx'
@@ -625,8 +625,8 @@ function BossInner({ snap, stars, theme, safeT, openSide, ctx, placeholder, labe
         <div className="nx-rail" style={{ top: strip + SKY + skyT + 2 }}>
           {talksHere && sideTalks.length < MAX_TALKS && <button className="nx-rail-btn" aria-label={tt.newSide} title={tt.newSide} onClick={() => startTalk()}><Icon name="aside" /></button>}
           {snap.devil?.enabled && (
-            <button className={`nx-rail-btn nx-devil${devilOn ? ' on' : ''}`} aria-pressed={devilOn} aria-label={devilOn ? td.on : td.off} title={devilOn ? td.on : td.off} onClick={() => setDevil(!devilOn)}>
-              <FilledIcon name="devil" />
+            <button className={`nx-rail-btn nx-devil${devilOn ? ' on' : ''}`} aria-pressed={devilOn} aria-label={td.devil} title={td.devil} onClick={() => setDevil(!devilOn)}>
+              <Icon name="imp" />
             </button>
           )}
           <TalkStrokes owner={null} />

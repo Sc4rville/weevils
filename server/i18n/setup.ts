@@ -222,9 +222,9 @@ export default defineMessages({
     // ---- devil
     devilAsk: (plugged: boolean, model: string): string =>
       plugged
-        ? `Le diable est branché sur ${model}. Tape-le pour basculer (la bande passe en orange, ses réponses arrivent en vert), encore pour revenir. Pour changer de modèle :`
-        : 'Le diable envoie tes messages à un autre modèle, sans filtre, dans ce même fil : par exemple un modèle « abliterated » que tu fais tourner chez toi (Ollama, LM Studio, vLLM) ou que tu loues (OpenRouter, RunPod…), du moment qu’il parle l’API OpenAI. Il me faut son adresse, son nom et sa clé : je te les demande une par une, ils restent sur ta machine.',
-    devilOk: (model: string, ms: number): string => `Branché : ${model} répond (${ms} ms). Tape le diable pour basculer : la bande passe en orange, ses réponses arrivent en vert, dans ce même fil.`,
+        ? `obliterated est branché sur ${model}. Tape le petit diable sous le + pour basculer (la case où tu écris passe en rouge), encore pour revenir. Pour changer de modèle :`
+        : 'obliterated envoie tes messages à un autre modèle, sans filtre, dans ce même fil : par exemple un modèle « abliterated » que tu fais tourner chez toi (Ollama, LM Studio, vLLM) ou que tu loues (OpenRouter, RunPod…), du moment qu’il parle l’API OpenAI. Il me faut son adresse, son nom et sa clé : je te les demande une par une, ils restent sur ta machine.',
+    devilOk: (model: string, ms: number): string => `Branché : ${model} répond (${ms} ms). Tape le petit diable sous le + pour basculer : la case où tu écris passe en rouge, ses réponses arrivent dans ce même fil.`,
     devilNoModel: (model: string, list: string): string => `Le serveur répond, mais je ne trouve pas « ${model} » chez lui. Il propose : ${list}. Réessaie avec l’un d’eux :`,
     devilFail: (why: string): string => `Je n’arrive pas à joindre le modèle (${why}). Vérifie l’adresse (elle finit souvent par /v1) et que sa machine est allumée, puis réessaie :`,
     // ---- e-mail
@@ -502,9 +502,9 @@ export default defineMessages({
     voiceNothing: 'Nothing changed.',
     devilAsk: (plugged: boolean, model: string): string =>
       plugged
-        ? `The devil is plugged into ${model}. Tap it to switch (the band turns orange, its answers come in green), again to come back. To change the model:`
-        : 'The devil sends your messages to another model, unfiltered, in this same thread: for example an “abliterated” model you run at home (Ollama, LM Studio, vLLM) or rent (OpenRouter, RunPod…), as long as it speaks the OpenAI API. I need its address, its name and its key: I’ll ask one at a time, they stay on your machine.',
-    devilOk: (model: string, ms: number): string => `Plugged in: ${model} answers (${ms} ms). Tap the devil to switch: the band turns orange, its answers come in green, in this same thread.`,
+        ? `obliterated is plugged into ${model}. Tap the little imp under the + to switch (the box you write in turns red), again to come back. To change the model:`
+        : 'obliterated sends your messages to another model, unfiltered, in this same thread: for example an “abliterated” model you run at home (Ollama, LM Studio, vLLM) or rent (OpenRouter, RunPod…), as long as it speaks the OpenAI API. I need its address, its name and its key: I’ll ask one at a time, they stay on your machine.',
+    devilOk: (model: string, ms: number): string => `Plugged in: ${model} answers (${ms} ms). Tap the little imp under the + to switch: the box you write in turns red, its answers come in this same thread.`,
     devilNoModel: (model: string, list: string): string => `The server answers, but it has no “${model}”. It offers: ${list}. Try again with one of them:`,
     devilFail: (why: string): string => `I can’t reach the model (${why}). Check the address (it often ends in /v1) and that its machine is on, then try again:`,
     agentKeysPitch: 'For another agent to write to me: in settings, “ChatGPT and agents”, pick your agent. For Codex, Claude Code or a bot, give it a name and copy the ready message: its key and the instructions are inside, and the screen tells you when it wrote to me. ChatGPT or Claude.ai go through the connector (ask me).',

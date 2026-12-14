@@ -881,14 +881,14 @@ a.nx-fx-main { text-decoration: none; }
 .nx-rail-btn .ic { width: 16px; height: 16px; }
 @media (min-width: 760px) { .nx-rail-btn .ic { width: 18px; height: 18px; } }
 @media (min-width: 760px) { .nx-boss > .nx-rail { left: 17px; } }
-/* Devil mode (main.tsx BossInner): the pixel imp under the side-talk button, pale while it sleeps, in the devil's colour
-   when on. On, the box to write in takes that colour (only it: weevboss's replies are bands of --c too), the devil's
-   replies keep their own tint (styles.css .msg.devil), all in the same thread. Only where a devil model is plugged in. */
-.nx-rail-btn.nx-devil { opacity: .5; }
-.nx-rail-btn.nx-devil .ic { width: 14px; height: 14px; }
-/* On: the imp in ink on a small square of the devil's colour (the colour alone is too dark on some themes). */
+/* Devil mode, shown as « obliterated » (main.tsx BossInner): the imp under the side-talk button. Off, it looks like
+   its neighbours (the same box, size, stroke and ink as the « + » above); on, the same imp in ink on a small square of
+   the devil's colour (the colour alone is too dark on some themes), and the box to write in takes that colour (only
+   it: weevboss's replies are bands of --c too); the devil's replies keep their own tint (styles.css .msg.devil), all
+   in the same thread. Only where a devil model is plugged in. */
 .nx-rail-btn.nx-devil.on { opacity: 1; }
-.nx-rail-btn.nx-devil.on .ic { width: 22px; height: 22px; padding: 4px; background: var(--devil); }
+.nx-rail-btn.nx-devil.on .ic { width: 22px; height: 22px; padding: 3px; background: var(--devil); }
+@media (min-width: 760px) { .nx-rail-btn.nx-devil.on .ic { width: 24px; height: 24px; } }
 .nx-pane.devil-on .nx-composer { --c: var(--devil); }
 .nx-thread .msg.band.devil { border-radius: var(--bubble-r); margin-right: calc(2 * var(--pad)); }
 .nx-thread .msg.band.devil > .in { padding: 10px 16px; }

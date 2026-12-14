@@ -47,5 +47,4 @@ _Updated 2026-12-14 by claude (session 163e94b5) · commit baaf1279_
   every session gets (server/agent-launch.ts) take most of it: add nothing there; use hooks or the repo's own files.
 - Never `tmux -L weevils kill-server`, never a test copy by hand next to a real install: `scripts/test-copy.sh`
   (Docker). Live behaviour is checked on a copy, never on the instance someone uses.
-- Live refreshes go through `whenDrawn` (D-33): an undrawn window renders nothing; test/memory-soak.test.ts guards it.
 - Tests with `TZ=UTC`; under full load weevbook threads/sync/vault tests can fail on timing: rerun them alone.

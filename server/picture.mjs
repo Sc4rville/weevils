@@ -27,8 +27,9 @@ function chromiumPath() {
   }
   return undefined
 }
-export async function browser() {
+/** args: switches for the browser itself (server/cover.mjs closes WebRTC's way around its proxy with one). */
+export async function browser({ args = [] } = {}) {
   const pw = loadPlaywright()
   if (!pw) throw new Error('playwright-core is missing: run « weevils capture » once, it installs it')
-  try { return await pw.chromium.launch() } catch { return pw.chromium.launch({ executablePath: chromiumPath() }) }
+  try { return await pw.chromium.launch({ args }) } catch { return pw.chromium.launch({ executablePath: chromiumPath(), args }) }
 }

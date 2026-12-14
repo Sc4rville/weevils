@@ -33,6 +33,21 @@ describe('pickMockup', () => {
     expect(screenRatio('pair', 1988 / 1256)).toBeCloseTo(1988 / 1256)
   })
 
+  it('a cover weevils drew is shown flat, as a print of the post: by what it is, or by its file name; never a file merely called cover', () => {
+    expect(pickMockup({ ...img('s-1.abc.png', 1200, 900), made: 'cover' })).toBe('cover')
+    expect(pickMockup(img('s-1.abc.cover.png', 1200, 900))).toBe('cover')
+    expect(pickMockup(img('s-1.abc.i.cover.dark.png', 1200, 900))).toBe('cover')
+    expect(pickMockup(img('cover.png', 1200, 900))).toBe('print')
+    // The two other pictures weevils makes keep the mockup their shape calls for: a page is a phone, a diagram a board.
+    expect(pickMockup({ ...img('s-1.abc.page.png', 780, 1688), made: 'page' })).toBe('phone')
+    expect(pickMockup({ ...img('s-1.abc.diagram.png', 1125, 1500), made: 'diagram' })).toBe('board')
+    expect(isMockup('cover')).toBe(true)
+    // Drawn 4:3; unknown size yet, the same shape (nothing jumps when the bytes arrive).
+    expect(screenRatio('cover', 900 / 1200)).toBe(0.75)
+    expect(screenRatio('cover', 0)).toBe(0.75)
+    expect(screenRatio('cover', 3)).toBe(1)
+  })
+
   it('size unknown yet: a still is a print, a clip a screen; a forced mockup always wins', () => {
     expect(pickMockup(img('picture.png'))).toBe('print')
     expect(pickMockup(vid('clip.mp4'))).toBe('cinema')

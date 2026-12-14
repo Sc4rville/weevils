@@ -4,8 +4,10 @@
 
 /** phone: an app seen on a phone · browser: a desktop window · tablet · print: a still or a render, as a lifted print ·
  *  cinema: a clip on a screen · board: a diagram, a flat light panel (radius, hairline, one soft shadow) · pair: a before/after (weevils compare), flat,
- *  a calm sheet with one soft shadow (the picture draws its own two mockups). */
-export const MOCKUPS = ['phone', 'browser', 'tablet', 'print', 'cinema', 'board', 'pair'] as const
+ *  a calm sheet with one soft shadow (the picture draws its own two mockups) · cover: a cover weevils drew itself for a
+ *  post that came with no picture (server/cover.mjs), shown as what it is, a flat print of the post: no device, no tilt,
+ *  no edge, no shadow, square corners, as wide as the post's words. */
+export const MOCKUPS = ['phone', 'browser', 'tablet', 'print', 'cinema', 'board', 'pair', 'cover'] as const
 export type Mockup = (typeof MOCKUPS)[number]
 
 export const isMockup = (v: unknown): v is Mockup => typeof v === 'string' && (MOCKUPS as readonly string[]).includes(v)
@@ -20,9 +22,11 @@ const TABLET = /(^|[^a-z])(tablet|ipad)([^a-z]|$)/i
  * name). Shape first (a tall screen is a phone), the name second (a wide screen capture is a window), else a print
  * for a still and a screen for a clip: the fallback always looks right.
  */
-export function pickMockup(m: { type: 'image' | 'video'; name: string; w?: number; h?: number; mockup?: unknown }): Mockup {
+export function pickMockup(m: { type: 'image' | 'video'; name: string; w?: number; h?: number; mockup?: unknown; made?: unknown }): Mockup {
   if (isMockup(m.mockup)) return m.mockup
   const name = m.name.toLowerCase()
+  // A cover weevils drew (ForYouMedia.made, or its file's name): never a device around a drawing.
+  if (m.made === 'cover' || /\.cover(\.dark)?\.png$/.test(name)) return 'cover'
   if (/\.compare\.\w+$/.test(name)) return 'pair'
   if (/\.diagram\.\w+$/.test(name) || /\.(mmd|mermaid)$/.test(name)) return 'board'
   const known = !!(m.w && m.h && m.w > 0 && m.h > 0)
@@ -52,6 +56,8 @@ export function screenRatio(mockup: Mockup, r: number): number {
     // A diagram runs top to bottom, a before/after may be stacked: never cut, it gets narrower instead.
     case 'board':
     case 'pair': return ok ? Math.min(Math.max(r, 0.3), 2.6) : 1
+    // Drawn 4:3; a picture forced into it keeps its own shape within reason.
+    case 'cover': return ok ? Math.min(Math.max(r, 0.5), 1) : 0.75
     default: return ok ? Math.min(Math.max(r, 0.3), 1.8) : 1
   }
 }

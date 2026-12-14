@@ -9,8 +9,8 @@ import './foryou-mockup.css'
 const hash = (s: string) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7)
 
 /** The mockup of a media and the shape of its screen (height / width), from what is known of it so far. */
-export function mockupOf(m: Pick<ForYouMedia, 'type' | 'name' | 'mockup'>, w?: number, h?: number): { kind: Mockup; sr: number } {
-  const kind = pickMockup({ type: m.type, name: m.name, w, h, mockup: m.mockup })
+export function mockupOf(m: Pick<ForYouMedia, 'type' | 'name' | 'mockup' | 'made'>, w?: number, h?: number): { kind: Mockup; sr: number } {
+  const kind = pickMockup({ type: m.type, name: m.name, w, h, mockup: m.mockup, made: m.made })
   return { kind, sr: screenRatio(kind, w && h ? h / w : 0) }
 }
 

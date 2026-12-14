@@ -2,6 +2,15 @@
 
 <!-- Append-only, newest first. Never rewrite the substance of a past decision: supersede it with a new one and mark the old one "superseded by D-n". The heading alone must state the decision. -->
 
+## D-32 · 2026-12-14 · Every conversation moves through one shared layer (src/ui/convo/), and its standard is docs/conversation-life.md: motion only from real state, opacity and a short move, nothing in a thread animates he
+- **Why:** the owner found threads flat (« just blocks that arrive ») and asked for one excellent, standard experience for weevboss, every session and side talks; five views each had their own pending, draft and working markup
+- **From:** claude (session c2b172a5)
+## D-31 · 2026-12-14 · Talks live in the For you card: the news told at a « mental age » (1 to 14), a field right under it, answers streamed in the card on a strong fast model; no talk page; every other post has a picture
+- **Why:** The owner found a separate talk page annoying and piles of text unreadable: a talk is read and answered where it is, the dial lets anyone choose how deep an explanation goes, and a feed of pictures is read at a glance
+- **Instead of:** A talk card that opened a separate voice-first room; text-only posts in For you
+- **From:** claude (session 8f95e4d0)
+- **Status:** active
+
 ## D-30 · 2026-12-14 · Every box that takes attachments takes any kind of file: a session's box too, never photos only
 - **Why:** The owner answered the UX audit's open question (F9, asked since 22 Nov): a session's box picked photos only while paste and drop already sent any file, and weevboss's and side talks' boxes took anything
 - **Instead of:** Photos only in a session's (and a For you conversation's) file picker, « attach a photo »

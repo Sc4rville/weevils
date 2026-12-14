@@ -50,10 +50,10 @@
 /* The reply is being written: its words are the sign of life, the mark rests. */
 .presence.writing .working-logo.weevboss-logo { animation: none; }
 /* Nobody looks at a hidden tab: every loop on the line stops where it is. */
-.presence.away .working-logo,
-.presence.away .spin,
-.presence.away .fluo,
-.presence.away .dots i { animation-play-state: paused; }
+.presence.presence-away .working-logo,
+.presence.presence-away .spin,
+.presence.presence-away .fluo,
+.presence.presence-away .dots i { animation-play-state: paused; }
 
 /* ---- Done (presence.tsx Done): a check settles where the star was, the words come in, then the line goes. ---- */
 .presence.done { animation: presence-go var(--life) var(--life-out) 1360ms both; }

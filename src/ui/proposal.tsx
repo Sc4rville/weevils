@@ -14,6 +14,7 @@ import { useT } from '../i18n'
 import M from '../i18n/proposal'
 import { useApp } from './app-context'
 import { Collapse, Composer, Prose } from './bits'
+import { StreamedDraft } from './convo/thread'
 import { WebPage } from './living-link'
 import { Shell } from './shell'
 import './proposal.css'
@@ -259,7 +260,13 @@ function Talk({ talk, words, asked, waiting }: { talk?: SideTalkView; words?: st
         : x.kind === 'failed' && !x.text ? <p key={n} className="pp-dim">{t.noAnswer}</p>
         : <div key={n} className="pp-a"><Prose text={x.text} /></div>)}
       {mine.map((a) => <p key={a.at} className="pp-q">{a.text}</p>)}
-      {working && (talk?.draft ? <div className="pp-a"><Prose text={talk.draft} /></div> : <p className="pp-dim pp-thinking"><span className="pp-dots" aria-hidden><i /><i /><i /></span>{talk?.doing ?? t.thinking}</p>)}
+      {/* Its answer as it is written, read from the open stream like every draft (convo/drafts.ts). */}
+      {working && talk?.draft && (
+        <StreamedDraft k={`side:${talk.id}`} snap={talk.draft} conv={`side:${talk.id}`} frame={(words) => <div className="pp-a">{words}</div>}>
+          {(part) => <Prose text={part} />}
+        </StreamedDraft>
+      )}
+      {working && (talk?.draft ? null : <p className="pp-dim pp-thinking"><span className="pp-dots" aria-hidden><i /><i /><i /></span>{talk?.doing ?? t.thinking}</p>)}
     </div>
   )
 }

@@ -25,7 +25,7 @@
 /* ---- Your message: it leaves the box and settles in the thread (convo/thread.tsx sets where it comes from). Until
    the server has it, it is a touch lighter: sent, not yet received. ---- */
 .life-mine { transform-origin: 100% 100%; }
-.life-mine.flying { animation: life-fly 320ms var(--life-out) both; }
+.life-mine.flying { animation: life-fly 260ms var(--life-out) both; }
 @keyframes life-fly {
   from { opacity: 0.4; transform: translate(var(--fly-x, 0px), var(--fly-y, 28px)) scale(var(--fly-s, 0.98)); }
 }

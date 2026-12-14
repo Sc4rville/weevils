@@ -144,9 +144,10 @@ export function Presence({ author, words, writing = false, queued = false, since
   const time = useElapsed(since, hidden)
   const said = queued ? p.queued : words?.trim() || (boss ? '' : t.working(author))
   const sign = boss ? <WeevbossLogo className="working-logo" /> : mark ?? <span className="spin fluo"><Icon name="star" /></span>
-  const cls = ['who', 'presence', boss && 'boss-working', writing && 'writing', hidden && 'away'].filter(Boolean).join(' ')
+  const cls = ['who', 'presence', boss && 'boss-working', writing && 'writing', hidden && 'presence-away'].filter(Boolean).join(' ')
+  // Read out: who works and, when they say it, what they do (the caller's own words, not each frame of the roll).
   return (
-    <span className={cls} role="status" aria-label={p.label(t.working(author), queued)}>
+    <span className={cls} role="status" aria-label={p.label(words?.trim() || t.working(author), queued)}>
       <span className="presence-mark" aria-hidden>{sign}</span>
       <Rolling text={said} quiet />
       {time && <span className="presence-time" aria-hidden>{said ? `· ${time}` : time}</span>}

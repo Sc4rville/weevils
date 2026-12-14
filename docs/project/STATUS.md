@@ -2,7 +2,7 @@
 
 <!-- Rewritten (never appended) when where the project stands changes, by the agent that landed the work. 50 lines at most. The italic line says when, by whom and at which commit. -->
 
-_Updated 2026-12-14 by claude (session fc24f6bb) · commit a76515c2_
+_Updated 2026-12-14 by claude (session c2b172a5) · commit bb66bf71_
 
 **Health:** on track; every open request was checked against what is served on 13 Dec (r1166), the rest is listed.
 
@@ -15,6 +15,7 @@ _Updated 2026-12-14 by claude (session fc24f6bb) · commit a76515c2_
 - weevboss at the top: a request ledger that never loses an ask (`weevils asks`), goals, the person's own choices
   gathered in For you, wake-ups on events; it runs on the AI the person connected and switches quietly when it runs out.
 - For you: posts, pictures, clips, decisions; results as living links (`weevils page`). Look: System by default (D-29).
+- Conversations move the same everywhere: one layer, `src/ui/convo/`, never a per-view copy (D-32, conversation-life.md).
 - Conversations kept, encrypted, in the person's own GitHub (weevbook vault, steps 1 to 3); one thread across
   engines (step 4) and the chat-app connector (step 5) are built but behind flags (docs/spec/README.md).
 - Versions (docs/updates.md): work lands on `next` (the author's installs, the preview); `main` moves only when the
@@ -41,8 +42,7 @@ _Updated 2026-12-14 by claude (session fc24f6bb) · commit a76515c2_
 
 - « Done » means on `next` and served: check with `weevils landed <commit>` (D-27). `next-ui` is a dead branch: never commit there.
 - Macs installed since 5 Dec can't self-update (bash 3.2): fixed on next, ships with the next release (T-9).
-- Public repo, `next` reaches the author's installs, `main` every install: no personal value (names, domains,
-  machines, keys) in code, tests, docs or commits; `npm run check` and the pre-push guard refuse them, never `--no-verify`.
+- Public repo: no personal value (names, domains, machines, keys) in code, tests, docs or commits; `npm run check` and the pre-push guard refuse them, never `--no-verify`.
 - A launch goes through tmux in one 16 KB message (mux.ts `TMUX_COMMAND_MAX`, core.ts fitLaunch); the instructions
   every session gets (server/agent-launch.ts) take most of it: add nothing there; use hooks or the repo's own files.
 - Never `tmux -L weevils kill-server`, never a test copy by hand next to a real install: `scripts/test-copy.sh`

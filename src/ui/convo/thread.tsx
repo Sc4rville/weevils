@@ -9,6 +9,7 @@ import { shownText } from './cut'
 import './life.css'
 
 const reduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+const hidden = () => typeof document !== 'undefined' && document.visibilityState === 'hidden'
 /** Nothing moves: reduced motion, or a test that asked for stillness. */
 export const still = () => reduced() || MotionGlobalConfig.skipAnimations === true
 
@@ -54,7 +55,7 @@ export function flightFrom(el: HTMLElement): CSSProperties | null {
   const r = el.getBoundingClientRect()
   // Down to the box, whatever the distance (capped: a tall screen is not a runway); sideways only a hint of where the
   // words were, never a sweep across a wide screen.
-  const y = Math.max(12, Math.min(from.top - r.top, 180))
+  const y = Math.max(12, Math.min(from.top - r.top, 120))
   const x = Math.max(-36, Math.min(0, from.left - r.left))
   return { '--fly-x': `${x}px`, '--fly-y': `${y}px` } as CSSProperties
 }
@@ -102,14 +103,13 @@ export function Reply({ id, text: given, at, conv, watched, growing = false, str
 }) {
   const text = useDraft(stream ?? `reply:${id}`, growing && stream ? given : undefined) ?? given
   const [from] = useState<number | null>(() => {
-    if (!watched || still() || revealed.has(id)) return null
+    if (!watched || still() || hidden() || revealed.has(id)) return null
     const c = carried(conv, text)
     return c ?? (justWritten(at) ? 0 : null)
   })
-  const [done, setDone] = useState(from === null)
   useEffect(() => { if (from !== null) revealed.add(id) }, [from, id])
-  if (done && !growing) return children(text)
-  return <LiveText text={text} whole={!growing} conv={conv} from={from ?? text.length} onDone={() => setDone(true)}>{(shown) => children(shown)}</LiveText>
+  // One element whatever its state: a reveal that ends, or a text that starts growing, never rebuilds the reply.
+  return <LiveText text={text} whole={!growing} conv={conv} from={from ?? text.length} plain={from === null && !growing}>{(shown) => children(shown)}</LiveText>
 }
 
 /** True when this reply takes the place of what was being written in `conv`: it is not a new arrival. */

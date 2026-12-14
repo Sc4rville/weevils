@@ -9,7 +9,7 @@
 // Reduced motion, a hidden tab: the words are all there at once.
 import { createContext, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { caughtUp, startPace, stepPace, type Pace } from './pace'
-import { shownText } from './cut'
+import { shownText, shownUpTo } from './cut'
 import './life.css'
 
 const reduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -19,33 +19,46 @@ const COMMIT_MS = 32
 
 /**
  * How many characters of `text` are shown now. `from`: how many already were when this reply took over (0: a new
- * one). Ticks on animation frames only while something is left to show.
+ * one). `plain`: no pace at all, the text is there (a message that was already on screen). Ticks on animation frames
+ * only while something is left to show.
  */
-export function useReveal(text: string, from = 0): number {
-  const still = reduced()
+export function useReveal(text: string, from = 0, plain = false): number {
+  const still = plain || reduced()
   const pace = useRef<Pace | null>(null)
   if (!pace.current) pace.current = startPace(typeof performance !== 'undefined' ? performance.now() : 0, Math.min(from, text.length))
-  const [shown, setShown] = useState(() => (still ? text.length : Math.floor(pace.current!.shown)))
+  const [shown, setShown] = useState(() => (still || hidden() ? text.length : Math.floor(pace.current!.shown)))
   const length = useRef(text.length)
   length.current = text.length
+  /** The loop is at rest (everything shown): its clock is old, the next arrival starts from now. */
+  const resting = useRef(true)
   useEffect(() => {
     if (still) return
+    // Nobody watches a hidden tab (and it gets no frame): what arrived there is simply shown, and it has caught up
+    // when it comes back.
+    const catchUp = () => {
+      pace.current = { ...pace.current!, shown: length.current, at: performance.now() }
+      resting.current = true
+      setShown(length.current)
+    }
+    if (hidden()) { catchUp(); document.addEventListener('visibilitychange', catchUp); return () => document.removeEventListener('visibilitychange', catchUp) }
     let raf = 0
     let last = 0
+    if (resting.current) pace.current = { ...pace.current!, at: performance.now() }
+    resting.current = false
     const tick = (now: number) => {
-      const p = stepPace(pace.current!, length.current, now)
-      // Nobody watches a hidden tab: its words are there when it comes back.
-      pace.current = hidden() ? { ...p, shown: length.current } : p
+      pace.current = stepPace(pace.current!, length.current, now)
       const n = Math.floor(pace.current.shown)
-      if (now - last >= COMMIT_MS || caughtUp(pace.current, length.current)) {
+      const over = caughtUp(pace.current, length.current)
+      if (now - last >= COMMIT_MS || over) {
         last = now
         setShown((cur) => (cur === n ? cur : n))
       }
-      if (!caughtUp(pace.current, length.current)) raf = requestAnimationFrame(tick)
-      else raf = 0
+      if (over) { raf = 0; resting.current = true } else raf = requestAnimationFrame(tick)
     }
     raf = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(raf)
+    const away = () => { if (hidden()) { cancelAnimationFrame(raf); catchUp() } }
+    document.addEventListener('visibilitychange', away)
+    return () => { cancelAnimationFrame(raf); document.removeEventListener('visibilitychange', away) }
     // Restarted when more arrives: the loop stops by itself once everything is shown.
   }, [text.length, still])
   return still ? text.length : Math.min(shown, text.length)
@@ -126,33 +139,40 @@ export const justWritten = (at: number) => Date.now() - at < RECENT_MS
 
 // ---------------------------------------------------------------------------
 
+/** How long the spans of a finished reveal stay: the last words' fade plays to its end, then the text is plain. */
+const SETTLE_MS = 240
+
 /**
- * A reply being written or just arrived. `text`: what is there so far. `whole`: nothing more will come (a finished
- * message; false for a draft). `conv`: the conversation (the ledger's key). `from`: characters already shown (carried).
- * `children` draws the text (bits.tsx Prose): given the part to show.
+ * A reply's text, drawn by `children` (bits.tsx Prose), which is given the part to show. `text`: what is there so far.
+ * `whole`: nothing more will come (a finished message; false for a draft). `conv`: the conversation (the ledger's
+ * key). `from`: characters already shown (carried). `plain`: no reveal at all, the text as it is (history). The same
+ * element whatever its state: a reveal that ends, or a text that grows again, never rebuilds what it drew.
  */
-export function LiveText({ text, whole, conv, from = 0, onDone, children }: {
+export function LiveText({ text, whole, conv, from = 0, plain = false, children }: {
   text: string
   whole: boolean
   conv?: string
   from?: number
-  /** Everything is shown and nothing more will come. */
-  onDone?: () => void
+  plain?: boolean
   children: (shown: string, live: boolean) => ReactNode
 }) {
-  const shown = useReveal(text, from)
-  const done = whole && shown >= text.length
-  const part = useMemo(() => (done ? text : shownText(text, shown, whole)), [text, shown, whole, done])
+  const shown = useReveal(text, from, plain)
+  const reached = plain || (whole && shown >= text.length)
+  // Where the shown part really ends: the pace may be past what only shows whole (a table still being written).
+  const upTo = useMemo(() => (reached ? text.length : shownUpTo(text, shown, whole)), [text, shown, whole, reached])
+  const part = useMemo(() => (reached ? text : shownText(text, shown, whole)), [text, shown, whole, reached])
+  // The spans stay until the last words' fade has played; then the reply is plain text again.
+  const [settled, setSettled] = useState(reached)
+  useEffect(() => {
+    if (!reached) return setSettled(false)
+    if (plain) return setSettled(true)
+    const id = setTimeout(() => setSettled(true), SETTLE_MS)
+    return () => clearTimeout(id)
+  }, [reached, plain])
   // What mounts in the first paint of a carried reply was already on screen.
   const started = useRef(from === 0)
   useEffect(() => { started.current = true }, [])
   const live = useMemo<Live>(() => ({ fresh: () => started.current }), [])
-  useLayoutEffect(() => { if (conv) note(conv, text, shown) }, [conv, text, shown])
-  const told = useRef(false)
-  useEffect(() => {
-    if (!done || told.current) return
-    told.current = true
-    onDone?.()
-  }, [done]) // eslint-disable-line react-hooks/exhaustive-deps
-  return <LiveCtx.Provider value={done ? null : live}>{children(part, !done)}</LiveCtx.Provider>
+  useLayoutEffect(() => { if (conv && !plain) note(conv, text, upTo) }, [conv, text, upTo, plain])
+  return <LiveCtx.Provider value={plain || (reached && settled) ? null : live}>{children(part, !reached)}</LiveCtx.Provider>
 }

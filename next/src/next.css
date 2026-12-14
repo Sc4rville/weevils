@@ -1169,3 +1169,6 @@ html ::-webkit-scrollbar { display: none; }
 .nx-more .follow-down { right: auto; left: calc(50% - 20px); bottom: 10px; }
 /* The line at work has its place whether someone works or not (chat.tsx): a turn starting or ending moves nothing. */
 .nx-presence { min-height: 26px; overflow: visible; }
+.nx-talk-turn.working.at-rest { visibility: hidden; }
+.nx-talk-turn.working { min-height: 26px; }
+.fy-side-working.at-rest { visibility: hidden; }

@@ -7,8 +7,11 @@
 // of the text the app must already hold (0: take add as the whole text, a start or a replacement); add is what
 // follows. Each delta is cut from the whole draft masked (server/secret-redact.ts, the same masking as the snapshot),
 // and only up to its last space while it is being written: a secret is a run without spaces, so half of one never
-// leaves before it is whole enough to be recognised and masked. When masking changes text already sent, the whole
+// leaves before it is whole enough to be recognised and masked; a secret given in quotes may hold spaces, so nothing
+// leaves from its opening quote until the closing one is written. When masking changes text already sent, the whole
 // masked text goes again with base 0.
+
+import { withoutOpenSecret } from '../shared/secrets.ts'
 
 /** One growth of a draft, as the event stream sends it. */
 export type DraftDelta = { k: string; base: number; add: string }
@@ -32,7 +35,9 @@ export class DraftStream {
       this.sent.delete(k)
       return null
     }
-    const next = sendable(this.mask(text))
+    // A secret's quoted value still open (« password: "correct horse »): nothing from its quote leaves until it closes
+    // and the whole of it can be masked.
+    const next = sendable(this.mask(withoutOpenSecret(text)))
     const prev = this.sent.get(k)
     if (prev === undefined && !next) return null
     if (next === prev) return null

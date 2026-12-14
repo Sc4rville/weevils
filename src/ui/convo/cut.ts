@@ -14,13 +14,21 @@ import { flowParagraph } from '../diagram'
  *  (a finished message); false while it is still being written (what follows its end is unknown). */
 export function shownText(text: string, upTo: number, whole: boolean): string {
   if (whole && upTo >= text.length) return text
-  const n = Math.max(0, Math.min(Math.floor(upTo), text.length))
-  const lines = linesOf(text)
-  const at = cutAt(text, lines, n, whole)
+  const at = place(text, upTo, whole)
   if (at.k <= 0) return ''
   const head = text.slice(0, at.k)
   return at.line ? head + closers(text, at.line, at.k, whole) : head
 }
+
+/** How many characters of `text` shownText really shows (before what it adds to close an emphasis): where a reply
+ *  that takes over from this one carries on. */
+export function shownUpTo(text: string, upTo: number, whole: boolean): number {
+  if (whole && upTo >= text.length) return text.length
+  return Math.max(0, place(text, upTo, whole).k)
+}
+
+const place = (text: string, upTo: number, whole: boolean) =>
+  cutAt(text, linesOf(text), Math.max(0, Math.min(Math.floor(upTo), text.length)), whole)
 
 type Line = { s: number; e: number; /** A line break follows it in the text. */ nl: boolean }
 

@@ -136,5 +136,6 @@ it('is cheap: a long reply cut a thousand times', () => {
   expect(long.length).toBeGreaterThan(6000)
   const t0 = performance.now()
   for (let i = 0; i < 1000; i++) shownText(long, (i * 7) % long.length, true)
-  expect(performance.now() - t0).toBeLessThan(400)
+  // A generous bound (it takes about 50 ms): it catches a cut that rereads everything, not a busy machine.
+  expect(performance.now() - t0).toBeLessThan(3000)
 })

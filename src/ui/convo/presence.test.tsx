@@ -84,10 +84,10 @@ it('the presence line: the author’s default words, its label read once, the ti
   expect(host.querySelector('.presence-time')!.textContent).toBe('· 10 s')
   await wait(120_000)
   expect(host.querySelector('.presence-time')!.textContent).toBe('· 2 min')
-  // What it does now changes the words, never the label.
+  // What it does now is what a screen reader hears too (the words on screen are hidden from it: they roll).
   render(<Presence author="claude" since={Date.now()} words="Running the tests" />)
   expect(shown()).toBe('Running the tests')
-  expect(host.querySelector('.presence')!.getAttribute('aria-label')).toBe('claude is working')
+  expect(host.querySelector('.presence')!.getAttribute('aria-label')).toBe('Running the tests')
 })
 
 it('weevboss: its logo, no words; a queued message is said, in words and in the label; writing rests the mark', () => {

@@ -44,15 +44,28 @@ describe('a draft as deltas', () => {
     expect(wire).not.toContain('api03')
   })
 
-  it('masking that changes words already sent sends the whole masked text again', () => {
+  it('a secret given in quotes never leaves word by word: nothing from its opening quote until it closes', () => {
     const vault = new SecretVault()
     const d = new DraftStream((t) => vault.mask(t))
-    const first = d.update('main', 'Set password: "correct horse')
-    expect(first?.base).toBe(0)
-    expect(first?.add).toMatch(/^Set password: \[\[secret:[a-z0-9]+\]\] $/)
-    const again = d.update('main', 'Set password: "correct horse battery" then go')
-    expect(again).toEqual({ k: 'main', base: 0, add: expect.stringMatching(/^Set password: "\[\[secret:[a-z0-9]+\]\]" then $/) })
-    expect(JSON.stringify([first, again])).not.toMatch(/correct|horse|battery/)
+    const sent = [
+      d.update('main', 'Set password: "correct'),
+      d.update('main', 'Set password: "correct horse'),
+      d.update('main', 'Set password: "correct horse battery'),
+      d.update('main', 'Set password: "correct horse battery staple" then go'),
+      d.update('main', 'Le mot de passe : « ma phrase'),
+      d.update('main', 'Le mot de passe : « ma phrase secrète'),
+      d.update('main', 'Le mot de passe : « ma phrase secrète » et voilà'),
+    ]
+    expect(JSON.stringify(sent)).not.toMatch(/correct|horse|battery|staple|phrase|secrète/)
+    expect(sent[0]?.add).toBe('Set password: ')
+    expect(sent[3]?.add).toMatch(/^"\[\[secret:[a-z0-9]+\]\]" then $/)
+    expect(sent.at(-1)?.add).toMatch(/\[\[secret:[a-z0-9]+\]\]/)
+  })
+
+  it('masking that changes words already sent sends the whole masked text again', () => {
+    const d = new DraftStream((t) => t.replace(/alpha beta/g, '[[masked]]'))
+    expect(d.update('main', 'say alpha now')).toEqual({ k: 'main', base: 0, add: 'say alpha ' })
+    expect(d.update('main', 'say alpha beta now')).toEqual({ k: 'main', base: 0, add: 'say [[masked]] ' })
   })
 
   it('sendable keeps up to the last whitespace', () => {

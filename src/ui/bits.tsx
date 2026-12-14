@@ -1650,7 +1650,9 @@ export function Messages({
   const cameLater = useWatched()
   // A session's thread ends with the line at work, whether its agent works or not (its place is kept: nothing moves
   // when a turn starts or ends); a long turn that ends while you look says so there for a moment.
-  const foot = session && plain
+  // (Only where a turn can be under way: the page that knows since when its agent works. A thread read elsewhere
+  // ends on its last message.)
+  const foot = session && plain && since !== undefined
   const turn = useTurnEnd(foot && working, since)
   const convKey = conv ?? sessionId ?? (boss ? 'main' : undefined)
   // Your message's stand-in and the server's copy of it are one element: the copy takes the stand-in's place under

@@ -10,7 +10,9 @@ import type { Message, Session } from '../../shared/api.ts'
 import type { ForYouItem } from '../../shared/foryou.ts'
 import { withoutMachinePrefix } from '../../shared/machine-prefix.ts'
 import { useApp } from '../../src/ui/app-context.tsx'
-import { Composer as AppComposer, Prose, UserPhotos, WorkingMark, sentPhotos, spring, useAuthors, type Attachment } from '../../src/ui/bits.tsx'
+import { Composer as AppComposer, Prose, UserPhotos, sentPhotos, spring, useAuthors, type Attachment } from '../../src/ui/bits.tsx'
+import { Reply, StreamedDraft, useWatched } from '../../src/ui/convo/thread.tsx'
+import { Presence } from '../../src/ui/convo/presence.tsx'
 import { ForYouSide, PostLimits, postChoices, replyToPost, shortTitle } from '../../src/ui/foryou.tsx'
 import { itemSlot, useForYou } from '../../src/ui/foryou-store.ts'
 import { useFollow } from '../../src/ui/follow.ts'
@@ -242,6 +244,10 @@ function Conversation({ item, opened, conv, title, open, author, messages, worki
   const last = shown.at(-1)
   const follow = useFollow(flow, true, 120, `${last?.id}:${last?.text.length}:${pending.length}:${working}:${draft?.length ?? 0}`)
   const waiting = working || pending.length > 0
+  // The thread's own life, as everywhere (src/ui/convo/, docs/conversation-life.md): a reply's words come in, its
+  // draft is read from the open stream, the line at work keeps its place.
+  const cameLater = useWatched()
+  const convKey = conv.kind === 'boss' ? 'main' : conv.id
   const choices = postChoices(item)
   const submit = async (text: string, files: Attachment[] = []) => {
     const key = crypto.randomUUID()
@@ -270,7 +276,7 @@ function Conversation({ item, opened, conv, title, open, author, messages, worki
           <AnimatePresence initial={false}>
             {shown.map((m) => (
               <motion.div key={m.id} className={`fy-side-m${m.role === 'user' ? ' me' : ''}`} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={spring}>
-                <Said m={m} author={author} session={conv.kind === 'session' ? conv.id : undefined} />
+                <Said m={m} author={author} session={conv.kind === 'session' ? conv.id : undefined} conv={convKey} watched={cameLater(m.id)} />
               </motion.div>
             ))}
             {pending.map((p) => (
@@ -280,18 +286,16 @@ function Conversation({ item, opened, conv, title, open, author, messages, worki
                 <UserPhotos sent={p.photos} />
               </motion.div>
             ))}
-            {waiting && draft && (
-              <motion.div key="draft" className="fy-side-m" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0 } }}>
-                <Who name={author} />
-                <Prose text={draft} />
-              </motion.div>
-            )}
-            {waiting && (
-              <motion.div key="working" className="fy-side-m fy-side-working working" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} transition={spring}>
-                <WorkingMark author={author} />
-              </motion.div>
-            )}
           </AnimatePresence>
+          {waiting && (
+            <StreamedDraft k={convKey === 'main' ? 'main' : `chat:${convKey}`} snap={draft} conv={convKey} frame={(words) => <div className="fy-side-m"><Who name={author} />{words}</div>}>
+              {(part) => <Prose text={part} />}
+            </StreamedDraft>
+          )}
+          {/* Its place is kept while nobody works: a turn that starts or ends moves nothing. */}
+          <div className={`fy-side-m fy-side-working working${working ? '' : ' at-rest'}`} aria-hidden={!working || undefined}>
+            {working ? <Presence author={author} writing={!!draft} /> : <span className="who presence">{'\u00a0'}</span>}
+          </div>
           {opened && <PostLimits item={item} className="fy-side-limits" />}
           {choices.length > 0 && (
             <p className="fy-side-choices">
@@ -321,8 +325,10 @@ function Who({ name }: { name: string | null }) {
 
 /** One message as floating text: the person's words plain (the post they answer quoted on top is left out: the
  *  post is right there in the stream), an agent's with their structure (the app's Prose), a brief by its spoken line. */
-function Said({ m, author, session }: { m: Message; author: string; session?: string }) {
+function Said({ m, author, session, conv, watched }: { m: Message; author: string; session?: string; conv: string; watched: boolean }) {
   const authorOf = useAuthors()
+  // Another model's answer is written straight into the thread: it grows while that model works.
+  const growingDevil = useApp().snap.devil?.working
   if (m.role === 'user') {
     const caption = userCaption(m.text)
     const quoted = /^>\s?([^\n]*)\n\n([\s\S]*)$/.exec(caption)
@@ -346,7 +352,9 @@ function Said({ m, author, session }: { m: Message; author: string; session?: st
   return (
     <>
       <Who name={author} />
-      <Prose text={withoutMachinePrefix(m.text)} />
+      <Reply id={m.id} text={withoutMachinePrefix(m.text)} at={m.at} conv={conv} watched={watched} growing={!!m.devil && !!growingDevil} stream={m.devil ? `devil:${m.id}` : undefined}>
+        {(part) => <Prose text={part} />}
+      </Reply>
     </>
   )
 }

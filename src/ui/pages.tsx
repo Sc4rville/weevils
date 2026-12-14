@@ -360,7 +360,8 @@ function SessionPage({ id }: { id: string }) {
 
         <SessionQuestion session={s} onError={setErr} />
 
-        {/* No helpers row and no « working » row: the status line at the top says it, so the last message sent stays last. */}
+        {/* No helpers row here. The line at work is the thread's own foot (bits.tsx Messages, docs/conversation-life.md):
+            its place is kept while nobody works, so a turn that starts or ends moves nothing. */}
 
         <SessionRelay session={s} onError={setErr} />
 

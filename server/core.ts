@@ -118,6 +118,7 @@ import { capture, commandBytes, commandRoom, type ScreenDialog, flatScreen, kill
 import TerminalM from './i18n/terminal.ts'
 import { codexModelSwitch, composerDraft, moves, readScreen, redactScreen, screenId, stuckChoices, stuckQuestion, type Hold, type Reading, type TerminalState } from './terminal.ts'
 import { activeRequestLang, installationLang, lang, onLangChange, readerLang, tr, user, withLang, type Lang } from './i18n.ts'
+import { withoutOpenSecret } from '../shared/secrets.ts'
 import TipsM from './i18n/tips.ts'
 import { normalizeFrom, parseSigned, publicAuthors, signAs } from './authors.ts'
 import { isSecretPath, pressure } from './infra.ts'
@@ -1844,7 +1845,8 @@ export class Weevils {
       classifier: this.classifier,
       main: this.orchestratorMessages(),
       mainWorking: this.orchestratorWorking(now),
-      ...(this.mainDraft ? { mainDraft: this.mainDraft.text, ...this.draftReplyTo() } : {}),
+      // (Without a secret's quoted value still open: its words can't be masked until its closing quote is written.)
+      ...(this.mainDraft ? { mainDraft: withoutOpenSecret(this.mainDraft.text), ...this.draftReplyTo() } : {}),
       ...(this.sideTalks ? { sideTalks: this.sideTalks.view() } : {}),
       stops: true,
       sessionTalks: [...this.sessionTalks.view(), ...remote.flatMap((r) => r.snap!.sessionTalks ?? [])],

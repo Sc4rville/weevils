@@ -117,6 +117,29 @@ export function secretSpans(text: string): SecretSpan[] {
   return out
 }
 
+/** In a text still being written: where a secret's quoted value has opened and not closed yet (« password: "correct
+ *  horse »), or -1. Until its closing quote is written, its words can't be told from the sentence's: what streams the
+ *  text out as it grows (server/draft-stream.ts) holds everything from there. */
+export function unclosedSecretAt(text: string): number {
+  const CLOSE: Record<string, string> = { '`': '`', '"': '"', "'": "'", '«': '»' }
+  for (const m of text.matchAll(LABEL)) {
+    const at = m.index! + m[0].length
+    const close = CLOSE[text[at]]
+    if (!close) continue
+    const end = text.indexOf(close, at + 1)
+    const line = text.indexOf('\n', at)
+    // Closed on its line: the whole value is there to be masked. A line that ended without it: not a quoted value.
+    if (end < 0 && line < 0 && text.length - at <= 220) return at
+  }
+  return -1
+}
+
+/** A text still being written, without a secret's quoted value that has not closed yet (unclosedSecretAt). */
+export function withoutOpenSecret(text: string): string {
+  const at = unclosedSecretAt(text)
+  return at < 0 ? text : text.slice(0, at)
+}
+
 /** The text with each secret replaced by what `swap` gives for it (a marker, a mask). */
 export function replaceSecrets(text: string, swap: (secret: string) => string): string {
   const spans = secretSpans(text)

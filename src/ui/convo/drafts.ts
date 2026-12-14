@@ -10,6 +10,9 @@ import type { Snapshot } from '../../../shared/api.ts'
 
 export type DraftDelta = { k: string; base: number; add: string }
 
+/** How long the stream's copy of a finished draft is kept. */
+const FORGET_MS = 30_000
+
 type Entry = {
   /** The text as the stream gave it, delta after delta (its own copy: a snapshot never changes it). */
   sent?: string
@@ -59,7 +62,13 @@ export function applyDraftEvent(data: string): boolean {
 export function syncDraft(k: string, text: string | undefined) {
   const e = entries.get(k) ?? {}
   const held = e.held
-  if (text === undefined) return set(k, { sent: e.sent })
+  if (text === undefined) {
+    // Over. The stream's copy stays a moment (a snapshot fetched before the draft began may land after its first
+    // deltas: the next one must still fit), then the key is forgotten: nothing piles up over days.
+    set(k, { sent: e.sent })
+    if (e.sent !== undefined) setTimeout(() => { if (entries.get(k)?.held === undefined) entries.delete(k) }, FORGET_MS)
+    return
+  }
   if (held === undefined || text.length > held.length || !held.startsWith(text)) set(k, { ...e, held: text })
 }
 

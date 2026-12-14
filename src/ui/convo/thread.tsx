@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import { MotionGlobalConfig, motion } from 'motion/react'
 import { LiveText, carried, justWritten } from './live'
 import { useDraft } from './drafts'
+import { shownText } from './cut'
 import './life.css'
 
 const reduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -116,7 +117,8 @@ export const continues = (conv: string | undefined, text: string) => carried(con
 
 /** The words of a reply while they are written (the draft the server streams): the same reveal, never whole. */
 export function Draft({ text, conv, children }: { text: string; conv: string; children: (shown: string) => ReactNode }) {
-  if (still()) return children(text)
+  // No pace when stillness is asked for, but still never cut where its markdown would show raw.
+  if (still()) return children(shownText(text, text.length, false))
   return <LiveText text={text} whole={false} conv={conv}>{(shown) => children(shown)}</LiveText>
 }
 

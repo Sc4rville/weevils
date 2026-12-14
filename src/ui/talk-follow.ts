@@ -3,6 +3,9 @@
 // in view, above a phone's keyboard. The logic of a thread's useFollow (follow.ts), applied to one card of a longer
 // page: only the person's own gesture lets go (they scrolled the card's end out of sight), and coming back to the end,
 // or writing again, takes it up again. It only ever scrolls down, never against a scroll the person is making.
+// And when the person reads further down the page while a card above them grows (the team answers, a longer telling
+// comes in), what they read stays where it is: most browsers hold it by themselves (scroll anchoring); where they do
+// not, the growth is added to the scroll here.
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
 
 const reduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -15,6 +18,23 @@ export const END_STICK = 72
 /** How far the scroller must go down for `end` (its bottom, from the viewport's top) to show above `floor` (the
  *  lowest visible line: the scroller's own bottom or the keyboard's top). 0: it shows already. */
 export const scrollNeeded = (end: number, floor: number, room = END_ROOM) => Math.max(0, Math.ceil(end + room - floor))
+
+/**
+ * How far the page must scroll for what is under the eyes to stay put when a card grew (or shrank) above them.
+ * `foot` is the card's end (its thread and its field) after the change, `dHead` / `dFoot` how much the part over the
+ * end and the end itself changed, `top` the first visible line. A part that was wholly above that line moved everything
+ * under the eyes by its change; a part in view, or under it, moved nothing the page should answer for.
+ */
+export function growthAbove(foot: { top: number; bottom: number }, dHead: number, dFoot: number, top: number): number {
+  let d = 0
+  // Where each part ended before the change: the page has not moved since.
+  if (dHead && foot.top - dHead <= top) d += dHead
+  if (dFoot && foot.bottom - dHead - dFoot <= top) d += dFoot
+  return d
+}
+
+/** The browser keeps what is read in place by itself when the page grows above it. */
+const anchors = () => typeof CSS !== 'undefined' && typeof CSS.supports === 'function' && CSS.supports('overflow-anchor', 'auto')
 
 /** The end is where the eyes are: on screen (not above the top), whole or nearly. */
 export const endInSight = (end: number, top: number, floor: number, stick = END_STICK) => end > top + 24 && end <= floor + stick
@@ -93,10 +113,24 @@ export function useEndInView(card: RefObject<HTMLElement | null>, end: RefObject
     }
     // The person writes (or put the caret in the field): they are here, whatever they scrolled to before.
     const here = () => { st.away = false; st.until = 0; requestAnimationFrame(pin) }
+    // What grows above the eyes (the person reads further down the page) is made up for where the browser does not
+    // do it itself, and never under a finger or while their scroll still glides: a scroll set then fights theirs.
+    const holds = anchors()
+    let was = { card: el.offsetHeight, foot: foot.offsetHeight }
+    const grew = () => {
+      const now = { card: el.offsetHeight, foot: foot.offsetHeight }
+      const dFoot = now.foot - was.foot
+      const dHead = now.card - was.card - dFoot
+      was = now
+      if (holds || st.touching || Date.now() < st.until || (!dFoot && !dHead)) return
+      const d = growthAbove(foot.getBoundingClientRect(), dHead, dFoot, top())
+      if (d) scroller.scrollTop += d
+    }
     // Only what grows at the end is followed (the thread, the field): the announcement told again, or the dial opening
     // at the top of the card, never move the page under the person.
-    const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => pin()) : null
+    const ro = typeof ResizeObserver === 'function' ? new ResizeObserver((seen) => { grew(); if (seen.some((e) => e.target === foot)) pin() }) : null
     ro?.observe(foot)
+    ro?.observe(el)
     const keyboard = () => { if (writing()) pin() }
     scroller.addEventListener('touchstart', down, { passive: true })
     scroller.addEventListener('touchmove', move, { passive: true })

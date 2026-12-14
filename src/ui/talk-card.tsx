@@ -24,7 +24,7 @@ import { useForYou } from './foryou-store'
 import { Icon } from './icons'
 import { AgeDial, AgeToggle } from './talk-age'
 import { useEndInView } from './talk-follow'
-import { actInTalk, askTelling, chooseInTalk, clearTalkError, freshTalk, laterTalk, pairStandIns, sayInTalk, seenTalk, settleTalk, streamTalk, tellingBusy, tellingOf, tookBack, useAge, useTalkLocal, useTalksRev, warmTalk, type TalkLocal } from './talk-store'
+import { actInTalk, askTelling, awaitsAnswer, chooseInTalk, clearTalkError, freshTalk, laterTalk, pairStandIns, sayInTalk, seenTalk, settleTalk, streamTalk, tellingBusy, tellingFailed, tellingOf, tookBack, useAge, useTalkLocal, useTalksRev, warmTalk, type TalkLocal } from './talk-store'
 import './living-link'
 import './talks.css'
 
@@ -143,7 +143,9 @@ function Below({ card, live, busy, pick }: { card: TalkCard; live: boolean; busy
       return options.length >= 2 ? (
         <div className="tk-paths">
           {options.slice(0, 2).map((o) => (
+            // The whole path is the target: the label's hit area covers the lines around it (talks.css .tk-path).
             <div key={o.id} className="tk-path">
+              {o.eyebrow && <span className="tk-path-n">{o.eyebrow}</span>}
               <Choice o={o} live={live} busy={busy} pick={pick} />
               {o.detail && <span>{o.detail}</span>}
             </div>
@@ -218,13 +220,22 @@ function Told({ headline, text, old }: { headline: string; text: string; old?: s
 /** What the card says: the talk told at the person's age when it is written, its plain headline and dek until then.
  *  While a telling is being written (asked by this card: `busy`), the words step back, then the new ones come in as
  *  they are written (the stream's key `telling:<talk id>`), and the telling itself carries on from the same word. */
-function Announcement({ talk, age, have, busy, back }: { talk: Talk; age: number; have: TalkTelling | undefined; busy: boolean; /** The words shown are about to be replaced. */ back: boolean }) {
+function Announcement({ talk, age, have, busy, back, onWriting }: {
+  talk: Talk; age: number; have: TalkTelling | undefined; busy: boolean
+  /** The words shown are about to be replaced. */
+  back: boolean
+  /** The first words of the telling at this age show (or, undefined, none is being written any more): the card sets
+   *  its type for that age from then, while the old words are stepped back, never when the last word lands. */
+  onWriting: (age: number | undefined) => void
+}) {
   const key = tellingDraftKey(talk.id)
   // The last telling shown: it stays, stepped back, while the next one is on its way.
   const [last, setLast] = useState<TalkTelling | undefined>(have ?? talk.telling)
   if (have && have !== last) setLast(have)
   const shown = have ?? last
   const written = useDraft(key, busy && !have ? '' : undefined)
+  const coming = written ? age : undefined
+  useLayoutEffect(() => { onWriting(coming) }, [coming, onWriting])
   // The tellings whose words came in under the person's eyes: they carry on from their draft, the others are just there.
   const watched = useRef(new Set<number>())
   if (busy) watched.current.add(age)
@@ -256,11 +267,11 @@ const Dots = () => <span className="tk-dots" aria-hidden><i /><i /><i /></span>
 
 /** The line at work under the answer being written. Its own component: the words arriving redraw this line and the
  *  draft above it, never the thread. */
-function AtWork({ id, role, snap, since, t }: { id: string; role: string; snap: string; since: number; t: T }) {
+function AtWork({ id, role, snap, doing, since, t }: { id: string; role: string; snap: string; /** What the team is on, when the talk says it (« Reading discounts.ts »). */ doing?: string; since: number; t: T }) {
   const writing = !!useDraft(talkDraftKey(id), snap)
   return (
     <div className="tk-at life-arrive">
-      <Presence author={role} words={writing ? t.writing : t.thinking} writing={writing} since={since || null} mark={<Dots />} />
+      <Presence author={role} words={doing?.trim() || (writing ? t.writing : t.thinking)} writing={writing} since={since || null} mark={<Dots />} />
     </div>
   )
 }
@@ -325,34 +336,32 @@ const Thread = memo(function Thread({ item, talk, local, thinking }: { item: For
           {(part) => <Prose text={part} />}
         </StreamedDraft>
       )}
-      {thinking && <AtWork id={talk.id} role={roleName(t, talk.role)} snap={talk.writing ?? ''} since={since} t={t} />}
+      {thinking && <AtWork id={talk.id} role={roleName(t, talk.role)} snap={talk.writing ?? ''} doing={talk.doing} since={since} t={t} />}
     </div>
   )
 })
 
 // ------------------------------------------------------------------ the field
 
-/** When the person last put a finger, the mouse or a key down: a field that took the focus by itself (a computer
- *  readies the box in front) is not yet someone about to write. */
-let actedAt = 0
-if (typeof document !== 'undefined') {
-  const mark = () => void (actedAt = Date.now())
-  document.addEventListener('pointerdown', mark, true)
-  document.addEventListener('keydown', mark, true)
-}
+/** Where the person last put a finger or the mouse down, and when. A field that took the focus by itself (a computer
+ *  readies the box in front, right after the click that opened the page) is not yet someone about to write: only a
+ *  tap in the field itself is. */
+let tapped: { at: number; on: EventTarget | null } = { at: 0, on: null }
+if (typeof document !== 'undefined') document.addEventListener('pointerdown', (e) => void (tapped = { at: Date.now(), on: e.target }), true)
 
 /** The field: the app's own box to write in (the same dictation, the same keys), dressed as a quiet line of the page.
  *  What is sent shows at once in the thread; a line that did not get through comes back here. */
 function Field({ item, id, back }: { item: ForYouItem; id: string; back: TalkLocal['back'] }) {
   const t = useT(M)
-  // Once per focus: the model that will answer may be started ahead. A focus nobody asked for waits for the first key.
+  // Once per focus: the model that will answer may be started ahead. A focus that does not follow a tap in the field
+  // (taken by the box itself, or reached with Tab) waits for the first key.
   const warmed = useRef(false)
   const warm = () => { if (!warmed.current) { warmed.current = true; warmTalk(id) } }
   // Words given back after a failed send go into the box once (the box keeps them from there).
   useEffect(() => { if (back) tookBack(id) }, [back, id])
   return (
     <div className="tk-field"
-      onFocus={(e) => { if (!(e.target instanceof HTMLTextAreaElement)) return; warmed.current = false; if (Date.now() - actedAt < 1500) warm() }}
+      onFocus={(e) => { if (!(e.target instanceof HTMLTextAreaElement)) return; warmed.current = false; if (Date.now() - tapped.at < 1500 && tapped.on instanceof Node && e.currentTarget.contains(tapped.on)) warm() }}
       onInput={() => { warm(); clearTalkError(id) }}>
       <Composer multiline voice voiceSends sayErrors className="tk-box" draftKey={`talk:${id}`} placeholder="" label={t.writeHere}
         draft={back ? { text: back.text, n: back.n } : undefined}
@@ -416,10 +425,18 @@ export function TalkCardView({ item, alt }: { item: ForYouItem; alt?: boolean })
   }, [under, open, item.id, item.seen, id, opened, markSeen])
 
   // The answer being written: the stream's deltas travel under the talk's key, which no snapshot knows; the card keeps
-  // the draft store in step with what the talk says, and ends the draft when the line has landed.
-  const thinking = open && (!!talk.thinking || local.saying > 0)
+  // the draft store in step with what the talk says, and ends the draft when its line has landed. A line landing is
+  // the end of its draft whatever else is on its way (a second line sent, a call still open): the server sends
+  // nothing when a draft ends, and the same words must never show twice, as the line and as its draft.
+  const thinking = open && (!!talk.thinking || awaitsAnswer(talk.lines, local.flights))
   const writing = talk.writing
-  useEffect(() => { syncDraft(talkDraftKey(id), thinking ? writing ?? '' : undefined) }, [id, thinking, writing])
+  const teamLast = talk.lines.reduce<string | undefined>((at, l) => (l.who === 'team' ? l.id : at), undefined)
+  const landed = useRef(teamLast)
+  useLayoutEffect(() => {
+    const key = talkDraftKey(id)
+    if (landed.current !== teamLast) { landed.current = teamLast; syncDraft(key, undefined) }
+    syncDraft(key, thinking ? writing ?? '' : undefined)
+  }, [id, thinking, writing, teamLast])
 
   // The mental age, and the talk told at it: asked once the card is in view and the finger has let go of the dial.
   const { age, moving, touched } = useAge()
@@ -435,8 +452,13 @@ export function TalkCardView({ item, alt }: { item: ForYouItem; alt?: boolean })
   // The age the words on the card were told at (none: its plain headline).
   const [toldAt, setToldAt] = useState<number | undefined>(have?.age ?? talk.telling?.age)
   if (have && have.age !== toldAt) setToldAt(have.age)
-  // The words step back while the finger is on another age, and while the telling the person asked for is awaited.
-  const back = (moving && age !== toldAt) || (busy && touched)
+  // The age whose words are coming in, from their first one: the type is set for it from then on.
+  const [comingAt, setComingAt] = useState<number>()
+  const setAt = comingAt ?? toldAt
+  // The words step back while the dial is on another age, and from the choice until the telling asked for shows:
+  // one step back, held (never back to full ink between the release and the call). A telling that could not be
+  // written leaves the words as they were.
+  const back = open && age !== toldAt && (moving || (touched && !have && !tellingFailed(id, age)))
 
   const toggleDial = () => { if (!dial) warmTalk(id); setDial((v) => !v) }
   const closeDial = (focus?: boolean) => { setDial(false); if (focus) ageBtn.current?.focus({ preventScroll: true }) }
@@ -457,7 +479,7 @@ export function TalkCardView({ item, alt }: { item: ForYouItem; alt?: boolean })
   const project = talk.projectId ? snap.projects.find((p) => p.id === talk.projectId)?.name ?? talk.projectId : ''
   const pick = (o: TalkOption) => void chooseInTalk(item, o)
   const hold = local.wrapping || !!local.acting
-  const cls = ['band', 'fy-item', 'fy-post', 'tk-card', `tk-k-${talk.kind}`, alt && 'fy-alt', dial && 'dial-open', toldAt !== undefined && toldAt <= 2 && 'age-low', toldAt !== undefined && toldAt >= 13 && 'age-high', !open && 'tk-over']
+  const cls = ['band', 'fy-item', 'fy-post', 'tk-card', `tk-k-${talk.kind}`, alt && 'fy-alt', dial && 'dial-open', setAt !== undefined && setAt <= 2 && 'age-low', setAt !== undefined && setAt >= 13 && 'age-high', !open && 'tk-over']
   let end: ReactNode = null
   if (!open) {
     const o = talk.outcome
@@ -474,7 +496,7 @@ export function TalkCardView({ item, alt }: { item: ForYouItem; alt?: boolean })
         </div>
         {open && dial && <AgeDial id={dialId} onClose={closeDial} />}
         <Above card={talk} t={t} />
-        <Announcement talk={talk} age={age} have={have} busy={busy} back={back} />
+        <Announcement talk={talk} age={age} have={have} busy={busy} back={back} onWriting={setComingAt} />
         {talk.handled && <p className="tk-handled"><Icon name="check" /><span>{talk.handled.line}</span></p>}
         <Below card={talk} live={open && !spoke} busy={hold} pick={pick} />
         {talk.mediaId && <img className="tk-media" src={`/api/foryou/media/${encodeURIComponent(talk.mediaId)}`} alt="" loading="lazy" />}

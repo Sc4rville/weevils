@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 // Talks in For you (shared/talks.ts, docs/talks.md): the card is the talk. Each kind draws from its item alone; the
 // thread lives in the card on the living conversation layer (a line sent shows at once and pairs with the server's
-// copy, a failed one gives its words back, the draft store follows the talk); the mental age dial changes every card
-// at once and is sent once, on release; tellings are asked only for the cards in view; a talk that ended here stays
-// for the visit.
+// copy, an answer never shows twice, a line that did not reach the server gives its words back, the draft store
+// follows the talk); the mental age dial changes every card at once and is sent once per choice (on release, or when
+// the keys rest); tellings are asked only for the cards in view; a talk that ended here stays for the visit.
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -56,8 +56,8 @@ const { NEWS_TELLINGS, talkCards, talkFixture, talkItem, talkTest, talkThinking,
 const store = await import('./talk-store')
 const { endedHere, forgetEnded } = await import('./talk-ended')
 const { splitTelling, tellingText } = await import('./talk-card')
-const { ageWords } = await import('./talk-age')
-const { endInSight, scrollNeeded } = await import('./talk-follow')
+const { ageAt, ageWords, FOLD_MS, IDLE_MS } = await import('./talk-age')
+const { endInSight, growthAbove, scrollNeeded } = await import('./talk-follow')
 const { FOCUS_BOSS } = await import('./follow')
 const M = (await import('../i18n/talks')).default
 
@@ -112,7 +112,7 @@ const you = (id: string, n: number, text: string): TalkLine => ({ id: `${id}-s${
 const team = (id: string, n: number, text: string): TalkLine => ({ id: `${id}-s${n}`, who: 'team', role: 'product', text, at: NOW })
 
 beforeEach(() => {
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] })
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   ;(globalThis as { IntersectionObserver?: unknown }).IntersectionObserver = FakeObserver
   setLang('en')
@@ -240,6 +240,35 @@ describe('in the stream', () => {
   })
 })
 
+describe('what the talk may say more', () => {
+  it('a fork\'s paths carry a few words over them when the talk gives some; the whole path is the choice', () => {
+    const fork = talkFixture('t-fork', NOW)!
+    render(talkItem({ ...fork, options: fork.options!.map((o, i) => ({ ...o, eyebrow: i ? 'Next week' : 'This week' })) }))
+    expect(texts('.tk-path .tk-path-n')).toEqual(['This week', 'Next week'])
+    expect(texts('.tk-path button.living.lk-do')).toEqual(['Ship Friday', 'Wait a week'])
+    store.resetTalks()
+    render(talkItem(fork))
+    expect(card().querySelector('.tk-path-n')).toBeNull()
+  })
+
+  it('the line at work says what the team is on when the talk says it; « Thinking » otherwise, « Writing » from the first word', async () => {
+    const thinking: Talk = { ...talkThinking(NOW), writing: '' }
+    const now = () => card().querySelector('.tk-at .roll-now')?.textContent
+    render(talkItem({ ...thinking, doing: 'Reading discounts.ts' }))
+    expect(now()).toBe('Reading discounts.ts')
+    // (Words on that line stay long enough to be read before the next ones roll in.)
+    render(talkItem(thinking))
+    await flush(3000)
+    expect(now()).toBe('Thinking')
+    act(() => { applyDelta({ k: talkDraftKey(thinking.id), base: 0, add: 'One place ' }) })
+    await flush(3000)
+    expect(now()).toBe('Writing')
+    render(talkItem({ ...thinking, writing: 'One place ', doing: 'Reading discounts.ts' }))
+    await flush(3000)
+    expect(now()).toBe('Reading discounts.ts')
+  })
+})
+
 describe('the thread in the card', () => {
   it('your lines are the app\'s square bubble, the team\'s plain text with the role running in, then the ways out as living links', () => {
     render(talkItem(talkWithThread(NOW)))
@@ -315,18 +344,20 @@ describe('the thread in the card', () => {
     expect(card().querySelector('.tk-at')).toBeNull()
   })
 
-  it('a failed send gives the words back in the field, with a calm line', async () => {
+  it('a line that did not reach the team gives its words back, with a calm line of the card\'s own', async () => {
     render(item('news'))
     const box = card().querySelector<HTMLTextAreaElement>('.tk-field textarea')!
     type(box, 'Is it safe to ship?')
     send(card())
     expect(box.value).toBe('')
-    await act(async () => { srv.says[0].done.reject(new Error('network')) })
+    await act(async () => { srv.says[0].done.reject(new TypeError('unreachable')) })
     await flush()
+    // The server was asked once whether it has the line after all: it does not.
+    expect(srv.calls.filter((c) => c.startsWith('get'))).toEqual(['get t-news'])
     expect(card().querySelector('.nx-talk-turn.you')).toBeNull()
     expect(card().querySelector('.tk-thread')).toBeNull()
     expect(box.value).toBe('Is it safe to ship?')
-    expect(card().querySelector('.tk-note')?.textContent).toBe('That did not reach the team. Your words are back in the field.')
+    expect(card().querySelector('.tk-note')?.textContent).toBe('That did not reach the team. Your words are back just below.')
     expect(card().querySelector('.tk-note')?.getAttribute('role')).toBe('status')
     // The server's own words when it refused; writing again clears the line.
     type(box, 'Is it safe to ship today?')
@@ -336,6 +367,125 @@ describe('the thread in the card', () => {
     await flush()
     expect(card().querySelector('.tk-note')?.textContent).toBe('This talk is over.')
     expect(box.value).toBe('Is it safe to ship today?')
+    // An error with no sentence of the server's (a 502 on the way): the card's own words, never the app's toast ones.
+    send(card())
+    await act(async () => { srv.says[2].done.reject(new ApiError(502, 'that didn’t go through, try again')) })
+    await flush()
+    expect(card().querySelector('.tk-note')?.textContent).toBe('That did not reach the team. Your words are back just below.')
+    expect(box.value).toBe('Is it safe to ship today?')
+  })
+
+  it('a call that dies on the way back while the team has the line: the line stays, nothing is said, the answer comes', async () => {
+    const it0 = item('news')
+    render(it0)
+    const box = card().querySelector<HTMLTextAreaElement>('.tk-field textarea')!
+    type(box, 'Why did it break?')
+    send(card())
+    await flush()
+    // The stream already shows the line and the team writing; the phone sleeps, the held call is dropped.
+    const l1 = you('t-news', 1, 'Why did it break?')
+    render({ ...it0, talk: { ...it0.talk!, opened: true, lines: [l1], thinking: true, writing: '' } })
+    await act(async () => { srv.says[0].done.reject(new TypeError('unreachable')) })
+    await flush()
+    expect(card().querySelector('.tk-note')).toBeNull()
+    expect(box.value).toBe('')
+    expect(texts('.nx-talk-turn.you')).toEqual(['Why did it break?'])
+    expect(card().querySelector('.nx-talk-turn.you')?.className).not.toContain('sending')
+    expect(srv.calls.filter((c) => c.startsWith('get'))).toEqual([])
+    expect(card().querySelector('.tk-at')).not.toBeNull()
+    render({ ...it0, talk: { ...it0.talk!, opened: true, lines: [l1, team('t-news', 2, 'A rounding change on Tuesday.')] } })
+    expect(texts('.tk-turn.team .md')).toEqual(['A rounding change on Tuesday.'])
+    expect(card().querySelector('.tk-at, .tk-note')).toBeNull()
+
+    // The stream had not brought it yet: the server is asked once, and says it has the line (tidied its own way).
+    store.resetTalks()
+    const fork = item('idea')
+    render(fork)
+    const box2 = card('t-idea').querySelector<HTMLTextAreaElement>('.tk-field textarea')!
+    type(box2, 'Yes,  later ')
+    send(card('t-idea'))
+    srv.talks.set('t-idea', { ...fork.talk!, opened: true, lines: [you('t-idea', 1, 'Yes, later')], thinking: true, writing: '' })
+    await act(async () => { srv.says.at(-1)!.done.reject(new ApiError(504, 'that didn’t go through, try again')) })
+    await flush()
+    expect(srv.calls.filter((c) => c.startsWith('get'))).toEqual(['get t-idea'])
+    expect(card('t-idea').querySelector('.tk-note')).toBeNull()
+    expect(box2.value).toBe('')
+    expect(texts('.nx-talk-turn.you', card('t-idea'))).toEqual(['Yes, later'])
+    expect(card('t-idea').querySelector('.tk-at')).not.toBeNull()
+  })
+
+  it('a choice that did not go through stands to be tapped again: no words are put in the field', async () => {
+    render(item('fork'))
+    const box = card().querySelector<HTMLTextAreaElement>('.tk-field textarea')!
+    act(() => card().querySelector<HTMLButtonElement>('.tk-path button')!.click())
+    expect(texts('.nx-talk-turn.you')).toEqual(['Ship Friday'])
+    await act(async () => { srv.says[0].done.reject(new TypeError('unreachable')) })
+    await flush()
+    expect(card().querySelector('.nx-talk-turn.you')).toBeNull()
+    expect(box.value).toBe('')
+    expect(card().querySelector('.tk-note')?.textContent).toBe('That did not go through. Try once more.')
+    expect(texts('.tk-path button.living')).toEqual(['Ship Friday', 'Wait a week'])
+  })
+
+  it('the team\'s answer shows once: its line ends its draft, whatever call is still open', async () => {
+    const it0 = item('news')
+    const t = it0.talk!
+    const k = talkDraftKey(t.id)
+    const said = 'A rounding change on Tuesday broke it.'
+    const shown = () => card().textContent!.split(said).length - 1
+    render(it0)
+    const box = card().querySelector<HTMLTextAreaElement>('.tk-field textarea')!
+    type(box, 'Why did it break?')
+    send(card())
+    await flush()
+    const l1 = you(t.id, 1, 'Why did it break?')
+    render({ ...it0, talk: { ...t, opened: true, lines: [l1], thinking: true, writing: '' } })
+    act(() => { applyDelta({ k, base: 0, add: `${said} ` }) })
+    expect(shown()).toBe(1)
+    // The line landed in the stream; the call has not answered yet (the server is working out what to offer).
+    const a1 = team(t.id, 2, said)
+    render({ ...it0, talk: { ...t, opened: true, lines: [l1, a1] } })
+    expect(shown()).toBe(1)
+    expect(heldDraft(k)).toBeUndefined()
+    expect(card().querySelector('.tk-turn.draft, .tk-at')).toBeNull()
+
+    // A second line leaves before the first call answers: its answer is still awaited, the first one's draft is over.
+    type(box, 'And is it live?')
+    send(card())
+    await flush()
+    expect(card().querySelector('.tk-at')).not.toBeNull()
+    const l2 = you(t.id, 3, 'And is it live?')
+    await act(async () => { srv.says[0].done.resolve({ ...t, opened: true, lines: [l1, a1, l2] }) })
+    expect(shown()).toBe(1)
+    expect(card().querySelector('.tk-at')).not.toBeNull()
+    render({ ...it0, talk: { ...t, opened: true, lines: [l1, a1, l2], thinking: true, writing: '' } })
+    act(() => { applyDelta({ k, base: 0, add: 'Not yet: ' }) })
+    expect(card().querySelector('.tk-turn.team.draft')?.textContent).toBe('ProductNot yet:')
+    expect(shown()).toBe(1)
+  })
+
+  it('two lines on their way, the first answer lands while the team goes on: the words of the first are not its next draft', async () => {
+    const it0 = item('news')
+    const t = it0.talk!
+    const k = talkDraftKey(t.id)
+    const said = 'A rounding change on Tuesday broke it.'
+    render(it0)
+    const box = card().querySelector<HTMLTextAreaElement>('.tk-field textarea')!
+    type(box, 'Why did it break?')
+    send(card())
+    type(box, 'And is it live?')
+    send(card())
+    await flush()
+    const l1 = you(t.id, 1, 'Why did it break?'), l2 = you(t.id, 2, 'And is it live?'), a1 = team(t.id, 3, said)
+    render({ ...it0, talk: { ...t, opened: true, lines: [l1, l2], thinking: true, writing: '' } })
+    act(() => { applyDelta({ k, base: 0, add: `${said} ` }) })
+    const next: Talk = { ...t, opened: true, lines: [l1, l2, a1], thinking: true, writing: '' }
+    await act(async () => { srv.says[0].done.resolve(next) })
+    render({ ...it0, talk: next })
+    expect(card().textContent!.split(said).length - 1).toBe(1)
+    expect(card().querySelector('.tk-turn.draft')).toBeNull()
+    // The second answer is awaited: the line at work stays.
+    expect(card().querySelector('.tk-at')).not.toBeNull()
   })
 
   it('the answer being written: the draft store is kept in step with the talk, and cleared when the line lands', () => {
@@ -360,12 +510,19 @@ describe('the thread in the card', () => {
   it('the field warms the answer once per focus the person asked for; a choice of a fork is said, an action goes to weevboss', async () => {
     render(item('fork'))
     const box = card().querySelector<HTMLTextAreaElement>('.tk-field textarea')!
-    // A tap, then the focus: the person is about to write.
-    act(() => { document.dispatchEvent(new Event('pointerdown', { bubbles: true })); box.focus() })
+    // A click elsewhere (the one that opened the page), then the box takes the focus by itself: nobody is writing yet.
+    act(() => { document.body.dispatchEvent(new Event('pointerdown', { bubbles: true })); box.focus() })
+    expect(srv.calls.filter((c) => c.startsWith('warm'))).toEqual([])
+    act(() => box.blur())
+    // A tap in the field, then the focus: the person is about to write.
+    act(() => { box.dispatchEvent(new Event('pointerdown', { bubbles: true })); box.focus() })
     type(box, 'h')
     type(box, 'hm')
     expect(srv.calls.filter((c) => c.startsWith('warm'))).toEqual(['warm t-fork'])
-    act(() => { box.blur(); box.focus() })
+    // Back in it without a tap (Tab): the first key is what says so.
+    act(() => { vi.setSystemTime(Date.now() + 5000); box.blur(); box.focus() })
+    expect(srv.calls.filter((c) => c.startsWith('warm'))).toHaveLength(1)
+    type(box, 'hmm')
     expect(srv.calls.filter((c) => c.startsWith('warm'))).toHaveLength(2)
     type(box, '')
     // A fork's path is said, as if written (the server settles the fork with it).
@@ -433,29 +590,35 @@ describe('mental age', () => {
 
   it('one phrase per band of ages, in both languages', () => {
     const band = (t: typeof M.en) => [1, 2, 3, 5, 6, 9, 10, 12, 13, 14].map((a) => ageWords(t as never, a))
-    expect(band(M.en)).toEqual(['Just the feeling', 'Just the feeling', 'In everyday words', 'In everyday words', 'The thing and its cause', 'The thing and its cause', 'The proper terms, explained', 'The proper terms, explained', 'All the way down', 'All the way down'])
-    expect(new Set(band(M.fr as never)).size).toBe(5)
+    expect(band(M.en)).toEqual(['Just the feeling', 'Just the feeling', 'In everyday words', 'In everyday words', 'What happened, and why', 'What happened, and why', 'The proper terms, explained', 'The proper terms, explained', 'All the way down', 'All the way down'])
+    expect(band(M.fr as never)).toEqual(['Juste le ressenti', 'Juste le ressenti', 'Avec des mots de tous les jours', 'Avec des mots de tous les jours', 'Ce qui s’est passé, et pourquoi', 'Ce qui s’est passé, et pourquoi', 'Les vrais termes, expliqués', 'Les vrais termes, expliqués', 'Jusqu’au fond des choses', 'Jusqu’au fond des choses'])
   })
 
-  it('the arrows change the age on every card at once; the server is told once, on release', async () => {
+  it('the arrows change the age on every card at once; the server is told once, for where the keys came to rest', async () => {
     render(item('news'), item('fork'))
     tap('t-news')
     const input = dial('t-news')!
-    // Arrow right, three times (the range input steps by itself; each step is an input event).
-    for (const v of ['6', '7', '8']) type(input, v)
+    expect(document.activeElement).toBe(input)
+    // Arrow right, three times at a reading pace (the range input steps by itself; each step is an input event and
+    // a key released).
+    for (const v of ['6', '7', '8']) {
+      type(input, v)
+      act(() => { input.dispatchEvent(new KeyboardEvent('keyup', { key: 'ArrowRight', bubbles: true })) })
+      await flush(IDLE_MS - 100)
+    }
     expect(ages()).toEqual(['8', '8'])
     expect(card('t-news').querySelector('.tk-step.on')?.textContent).toBe('8')
-    expect(input.getAttribute('aria-valuetext')).toBe('8: The thing and its cause')
-    // Under the finger the words that will be replaced step back, and nothing is asked yet.
+    expect(input.getAttribute('aria-valuetext')).toBe('8: What happened, and why')
+    // While the keys move, the words that will be replaced step back, and nothing is asked yet: no age only passed
+    // through is sent, or told.
     expect(card('t-news').querySelector('.tk-told')?.className).toContain('tk-stepped')
     expect(srv.calls.filter((c) => c.startsWith('age') || c.startsWith('telling'))).toEqual([])
-    act(() => { input.dispatchEvent(new KeyboardEvent('keyup', { key: 'ArrowRight', bubbles: true })) })
-    await flush()
+    await flush(150)
     expect(srv.calls.filter((c) => c.startsWith('age'))).toEqual(['age 8'])
-    // Home, then released: one more call, for where it ended.
+    // Home, then the keys rest: one more call, for where it ended.
     type(input, '1')
     act(() => { input.dispatchEvent(new KeyboardEvent('keyup', { key: 'Home', bubbles: true })) })
-    await flush()
+    await flush(IDLE_MS)
     expect(srv.calls.filter((c) => c.startsWith('age'))).toEqual(['age 8', 'age 1'])
     expect(ages()).toEqual(['1', '1'])
     // Released on the same age again: nothing more to say.
@@ -463,10 +626,68 @@ describe('mental age', () => {
     act(() => { input.dispatchEvent(new Event('pointerup', { bubbles: true })) })
     await flush()
     expect(srv.calls.filter((c) => c.startsWith('age'))).toHaveLength(2)
-    // It folds back a moment after the choice.
+    // It folds back a moment after the choice, and the keyboard's focus goes back to « Mental age », never lost.
     expect(dial('t-news')).not.toBeNull()
-    await flush(1600)
+    await flush(FOLD_MS + 100)
     expect(dial('t-news')).toBeNull()
+    expect(document.activeElement).toBe(card('t-news').querySelector('.tk-age'))
+  })
+
+  it('a screen reader moves the slider (a change, no key, no pointer): the age is sent once it rests, and the scale folds', async () => {
+    render(item('news'))
+    tap('t-news')
+    type(dial('t-news')!, '9')
+    expect(srv.calls.filter((c) => c.startsWith('age'))).toEqual([])
+    await flush(IDLE_MS)
+    expect(srv.calls.filter((c) => c.startsWith('age'))).toEqual(['age 9'])
+    await flush(FOLD_MS)
+    expect(dial('t-news')).toBeNull()
+    expect(document.activeElement).toBe(card('t-news').querySelector('.tk-age'))
+  })
+
+  it('a finger anywhere on the scale picks the figure under it, follows as it slides, and chooses on release', async () => {
+    render(item('news'))
+    tap('t-news')
+    const box = card().querySelector<HTMLElement>('.tk-dial')!
+    box.getBoundingClientRect = () => ({ left: 20, top: 0, right: 300, bottom: 60, width: 280, height: 60, x: 20, y: 0, toJSON: () => ({}) }) as DOMRect
+    // Each figure owns its fourteenth of the line (20 px here).
+    expect([20, 39, 40, 199, 200, 299, 5, 400].map((x) => ageAt(x, 20, 280))).toEqual([1, 1, 2, 9, 10, 14, 1, 14])
+    const at = (type: string, x: number) => act(() => { dial('t-news')!.dispatchEvent(new MouseEvent(type, { clientX: x, bubbles: true })) })
+    // A tap on 9, far from the thumb (a phone's native range would ignore it).
+    at('pointerdown', 190)
+    expect(texts('.tk-age-n')).toEqual(['9'])
+    at('pointermove', 250)
+    expect(texts('.tk-age-n')).toEqual(['12'])
+    // The input's own idea of the gesture is not asked while the finger is down.
+    type(dial('t-news')!, '3')
+    expect(texts('.tk-age-n')).toEqual(['12'])
+    expect(srv.calls.filter((c) => c.startsWith('age'))).toEqual([])
+    at('pointerup', 250)
+    await flush()
+    expect(srv.calls.filter((c) => c.startsWith('age'))).toEqual(['age 12'])
+    // A scroll that began on the scale (the page took the gesture) chooses nothing.
+    at('pointerdown', 30)
+    expect(texts('.tk-age-n')).toEqual(['1'])
+    at('pointercancel', 30)
+    await flush()
+    expect(texts('.tk-age-n')).toEqual(['12'])
+    expect(srv.calls.filter((c) => c.startsWith('age'))).toEqual(['age 12'])
+  })
+
+  it('an age chosen again after it changed elsewhere is sent again', async () => {
+    store.streamAge(5)
+    store.moveAge(9); store.commitAge()
+    // Let go on the same one before the server answered: one call.
+    store.moveAge(9); store.commitAge()
+    await flush()
+    expect(srv.calls).toEqual(['age 9'])
+    store.streamAge(9)
+    // Another device chose 3; this one learns it from the stream, a while later.
+    vi.setSystemTime(Date.now() + 60_000)
+    store.streamAge(3)
+    store.moveAge(9); store.commitAge()
+    await flush()
+    expect(srv.calls).toEqual(['age 9', 'age 9'])
   })
 
   it('an age the server did not keep goes back, without a word', async () => {
@@ -535,6 +756,89 @@ describe('mental age', () => {
     see('t-idea', 0.4)
     await flush(450)
     expect(srv.calls.filter((c) => c.startsWith('telling t-idea'))).toEqual(['telling t-idea 9'])
+  })
+
+  it('from the choice to the new words the old ones stay stepped back, one step, never back to full ink in between', async () => {
+    render(item('news'))
+    see('t-news', 1)
+    await flush(450)
+    tap('t-news')
+    const stepped = () => card().querySelector('.tk-told')!.className.includes('tk-stepped')
+    type(dial('t-news')!, '9')
+    const seen = [stepped()]
+    act(() => { dial('t-news')!.dispatchEvent(new Event('pointerup', { bubbles: true })) })
+    seen.push(stepped())
+    await flush(200)
+    seen.push(stepped())
+    await flush(200)
+    seen.push(stepped())
+    expect(seen).toEqual([true, true, true, true])
+    expect(srv.calls.filter((c) => c.startsWith('telling'))).toEqual(['telling t-news 9'])
+    // Back on the age the words were told at: they are simply there again.
+    type(dial('t-news')!, '5')
+    act(() => { dial('t-news')!.dispatchEvent(new Event('pointerup', { bubbles: true })) })
+    expect(stepped()).toBe(false)
+  })
+
+  it('the card takes the type of an age with the first words told at it, not when the last one lands', async () => {
+    render(item('news'))
+    see('t-news', 1)
+    await flush(450)
+    const k = tellingDraftKey('t-news')
+    const size = () => card().className.split(' ').filter((c) => c.startsWith('age-')).join()
+    const pick = async (n: number) => {
+      tap('t-news')
+      type(dial('t-news')!, String(n))
+      act(() => { dial('t-news')!.dispatchEvent(new Event('pointerup', { bubbles: true })) })
+      await flush(450)
+    }
+    expect(size()).toBe('')
+    await pick(14)
+    // Nothing written yet: the old words, stepped back, at their own size.
+    expect(size()).toBe('')
+    act(() => { applyDelta({ k, base: 0, add: 'Half-cent tax rounding fixed\n\nThree tests in `checkout.spec.ts` had failed ' }) })
+    expect(size()).toBe('age-high')
+    await act(async () => { srv.tellings.find((t) => t.age === 14)!.done.resolve(NEWS_TELLINGS[14]) })
+    expect(size()).toBe('age-high')
+    await flush(FOLD_MS)
+    await pick(2)
+    expect(size()).toBe('age-high')
+    act(() => { applyDelta({ k, base: 0, add: 'All good\n\nPaying had a tiny ' }) })
+    expect(size()).toBe('age-low')
+    // The telling fails after its first words: the words kept are the old ones, at their own size.
+    await act(async () => { srv.tellings.find((t) => t.age === 2)!.done.reject(new Error('no model')) })
+    await flush()
+    expect(card().querySelector('.tk-head')?.textContent).toBe(NEWS_TELLINGS[14].headline)
+    expect(size()).toBe('age-high')
+    expect(card().querySelector('.tk-told')?.className).not.toContain('tk-stepped')
+  })
+
+  it('back on an age still being written, after another was asked: it is asked again, and the other age\'s words are not shown as its own', async () => {
+    render(item('news'))
+    see('t-news', 1)
+    await flush(450)
+    const k = tellingDraftKey('t-news')
+    const go = async (n: number) => { act(() => { store.moveAge(n); store.commitAge() }); await flush(450) }
+    await go(9)
+    act(() => { applyDelta({ k, base: 0, add: 'Nine headline\n\nNine words so far ' }) })
+    await go(12)
+    // The server's key now carries the telling at 12.
+    act(() => { applyDelta({ k, base: 0, add: 'Twelve headline\n\nTwelve words so far ' }) })
+    expect(card().querySelector('.tk-head')?.textContent).toBe('Twelve headline')
+    await go(9)
+    expect(srv.calls.filter((c) => c.startsWith('telling'))).toEqual(['telling t-news 9', 'telling t-news 12', 'telling t-news 9'])
+    expect(card().querySelector('.tk-head')?.textContent).not.toBe('Twelve headline')
+    expect(card().querySelector('.tk-told')?.className).toContain('tk-stepped')
+    // Still on 9: not asked a third time.
+    see('t-news', 0)
+    see('t-news', 1)
+    await flush(450)
+    expect(srv.calls.filter((c) => c === 'telling t-news 9')).toHaveLength(2)
+    // The server gives the key back to 9's words, then the telling lands.
+    act(() => { applyDelta({ k, base: 0, add: 'Nine headline\n\nNine words so far and more ' }) })
+    expect(card().querySelector('.tk-head')?.textContent).toBe('Nine headline')
+    await act(async () => { for (const w of srv.tellings.filter((t) => t.age === 9)) w.done.resolve(NEWS_TELLINGS[9]) })
+    expect(card().querySelector('.tk-head')?.textContent).toBe(NEWS_TELLINGS[9].headline)
   })
 
   it('a telling that could not be written leaves the words as they were, and says nothing', async () => {
@@ -641,9 +945,30 @@ describe('what the card rests on', () => {
     const r = store.pairStandIns(lines, p)
     expect(r.alias).toEqual({ l2: 'pending-1' })
     expect(r.waiting.map((x) => x.key)).toEqual(['pending-2', 'pending-3'])
-    // A line the server clipped is still the person's.
+    // The server tidies what it keeps (spaces before a line break, runs of spaces, tabs, blank lines): still the person's.
+    const typed = '  Two things: \r\n- ship   on Friday\n\n\n\n-\trefund the three orders  \n'
+    expect(store.tidyWords(typed)).toBe('Two things:\n- ship on Friday\n\n- refund the three orders')
+    expect(store.pairStandIns([{ id: 'l8', who: 'you', text: store.tidyWords(typed), at: 0 }], [{ key: 'pending-4', text: typed.trim(), known: new Set() }]).waiting).toEqual([])
+    // A very long line the server cut short (« … ») too; other words that merely begin alike are not.
     const long = 'word '.repeat(400)
-    expect(store.pairStandIns([{ id: 'l9', who: 'you', text: long.slice(0, 1600), at: 0 }], [{ key: 'pending-4', text: long, known: new Set() }]).waiting).toEqual([])
+    expect(store.pairStandIns([{ id: 'l9', who: 'you', text: `${long.slice(0, 1599).trimEnd()}…`, at: 0 }], [{ key: 'pending-5', text: long.trim(), known: new Set() }]).waiting).toEqual([])
+    expect(store.pairStandIns([{ id: 'l9', who: 'you', text: 'Yes', at: 0 }], [{ key: 'pending-6', text: 'Yes, and more', known: new Set() }]).waiting).toHaveLength(1)
+  })
+
+  it('a line sent awaits its answer until the team\'s line for it is in the talk, each in turn', () => {
+    const none = new Set<string>()
+    const l1 = you('t', 1, 'one'), l2 = you('t', 2, 'two'), a1 = team('t', 3, 'to one'), a2 = team('t', 4, 'to two')
+    const f1 = { key: 'pending-1', known: none, need: 1 }, f2 = { key: 'pending-2', known: none, need: 2 }
+    expect(store.awaitsAnswer([l1], [])).toBe(false)
+    expect(store.awaitsAnswer([l1], [f1])).toBe(true)
+    // Its answer landed, its call still open: not awaited any more.
+    expect(store.awaitsAnswer([l1, a1], [f1])).toBe(false)
+    // A second line waits behind the first: one answer is not its own yet.
+    expect(store.awaitsAnswer([l1, l2, a1], [f1, f2])).toBe(true)
+    expect(store.awaitsAnswer([l1, l2, a1], [f2])).toBe(true)
+    expect(store.awaitsAnswer([l1, l2, a1, a2], [f2])).toBe(false)
+    // A line of the team from before it left is not its answer.
+    expect(store.awaitsAnswer([a1, l2], [{ key: 'pending-3', known: new Set([a1.id]), need: 1 }])).toBe(true)
   })
 
   it('a telling travels as its headline, a blank line, its text', () => {
@@ -663,5 +988,21 @@ describe('what the card rests on', () => {
     expect(endInSight(700, 60, 520)).toBe(false)
     // Scrolled past: the end is above the top of the screen.
     expect(endInSight(40, 60, 520)).toBe(false)
+  })
+
+  it('what is read further down stays put when a card grows above it (where the browser does not hold it itself)', () => {
+    const top = 60
+    // The whole card is above the screen: its thread grew by a line (24 px), a telling by 40.
+    expect(growthAbove({ top: -300, bottom: -100 }, 0, 24, top)).toBe(24)
+    expect(growthAbove({ top: -300, bottom: -100 }, 40, 0, top)).toBe(40)
+    expect(growthAbove({ top: -300, bottom: -100 }, 40, 24, top)).toBe(64)
+    // A shorter telling: the page comes back up as much.
+    expect(growthAbove({ top: -300, bottom: -100 }, -30, 0, top)).toBe(-30)
+    // The card's end is in view (the person reads it, or writes there): the growth is theirs to see.
+    expect(growthAbove({ top: 200, bottom: 400 }, 0, 24, top)).toBe(0)
+    // Only the announcement is above the screen, the thread shows: a longer telling is made up for, a new line is not.
+    expect(growthAbove({ top: 40, bottom: 400 }, 40, 24, top)).toBe(40)
+    // The announcement itself is under the eyes: nothing moves.
+    expect(growthAbove({ top: 300, bottom: 500 }, 40, 0, top)).toBe(0)
   })
 })

@@ -50,3 +50,35 @@ it('what can be tapped in a talk is a living link or the app\'s own box: the car
   // Its buttons have no fill, no frame, no padding of their own.
   expect(talksCss).toMatch(/\.tk-card button\.living \{ background-color: transparent; border: 0; padding: 0;/)
 })
+
+it('a link in a talk is quiet and still easy to hit: a 40px area around its words that moves nothing, and two never meet', () => {
+  const css = talksCss.replace(/\/\*[\s\S]*?\*\//g, '')
+  expect(css).toMatch(/\.tk-card button\.living::after \{ content: ''; position: absolute; inset: min\(0px, \(100% - 40px\) \/ 2\) -8px; \}/)
+  const of = (sel: string, prop: string) => new RegExp(`(?:^|\\n)${sel.replace(/[.]/g, '\\.')} \\{[^}]*?${prop}: ([^;}]+)`).exec(css)?.[1] ?? ''
+  // Links one under the other: a line of text (about 22px) and its gap make a 40px step.
+  expect(parseInt(of('.tk-acts', '(?<!-)gap'))).toBeGreaterThanOrEqual(18)
+  expect(parseInt(of('.tk-options', '(?<!-)gap'))).toBeGreaterThanOrEqual(18)
+  // « Wrap up » ends the talk, « Not now » sends it away: clear of each other, and of the send arrow above.
+  const aside = of('.tk-aside', '(?<!-)gap').split(' ').map((v) => parseInt(v))
+  expect(aside[1]).toBeGreaterThanOrEqual(32)
+  expect(parseInt(of('.tk-aside', 'margin-top'))).toBeGreaterThanOrEqual(16)
+  // A fork's whole path is its target: the label's area is the path's box.
+  expect(css).toMatch(/\.tk-path \{ position: relative;/)
+  expect(css).toMatch(/\.tk-card \.tk-path button\.living \{ position: static; \}/)
+  expect(css).toMatch(/\.tk-card \.tk-path button\.living::after \{ inset: -8px -10px; z-index: 1; \}/)
+})
+
+it('a telling and an answer set their type on the block: a list or a heading reads like the paragraphs around it', () => {
+  const css = talksCss.replace(/\/\*[\s\S]*?\*\//g, '')
+  expect(css.split('}').filter((r) => /\.md p\b/.test(r.split('{')[0] ?? '') && /font-(?:size|weight)|line-height/.test(r.split('{')[1] ?? '')).map((r) => r.trim())).toEqual([])
+  expect(css).toMatch(/\.tk-tell \.md \{ font-size: /)
+  expect(css).toMatch(/\.tk-turn \.md \{ font-size: /)
+  expect(css).toMatch(/\.md \.md-h \{ font-size: inherit; font-weight: 800;/)
+})
+
+it('a milestone and an idea keep their own headline size at every mental age', () => {
+  const css = talksCss.replace(/\/\*[\s\S]*?\*\//g, '')
+  const aged = css.split('}').map((r) => (r.split('{')[0] ?? '').trim()).filter((sel) => /\.age-(?:low|high)/.test(sel) && /\.tk-head/.test(sel))
+  expect(aged.length).toBeGreaterThanOrEqual(3)
+  expect(aged.filter((sel) => !sel.includes(':not(.tk-k-milestone, .tk-k-idea)'))).toEqual([])
+})

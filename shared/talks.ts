@@ -52,6 +52,8 @@ export interface TalkOption {
   label: string
   /** One plain line under it when it helps (what it changes). */
   detail?: string
+  /** fork: a few words over the path that place it (« This week », « Next week »), when the two differ that way. */
+  eyebrow?: string
   /** agree: the product setting this option sets, from the server's whitelist (server/talks.ts AGREE_SETTINGS). */
   setting?: { key: string; value: string }
 }
@@ -179,6 +181,9 @@ export interface Talk extends TalkCard {
   /** While it writes: its words so far (the snapshot's copy; the freshest come as deltas on the event stream under the
    *  key `talk:<talk id>`, src/ui/convo/drafts.ts). '' until the first word. */
   writing?: string
+  /** While it thinks or writes: what it is on right now, in a few plain words (« Reading discounts.ts »), when the
+   *  server knows. The line at work says it in place of « Thinking » / « Writing ». */
+  doing?: string
   outcome?: TalkOutcome
 }
 

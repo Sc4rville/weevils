@@ -15,13 +15,13 @@ export type Block =
 
 export type ListItem = { text: string; sub: string[] }
 
-const FENCE = /^\s*(```|~~~)\s*([\w+-]*)/
-const FOLD = /^\s*\+\+\+\s*(.*?)\s*$/
+export const FENCE = /^\s*(```|~~~)\s*([\w+-]*)/
+export const FOLD = /^\s*\+\+\+\s*(.*?)\s*$/
 const HEADING = /^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$/
 const ITEM = /^(\s*)(?:([-*+•])|(\d{1,3})[.)])\s+(.*)$/
 const QUOTE = /^\s{0,3}>\s?(.*)$/
 const RULE = /^\s{0,3}([-*_])(\s*\1){2,}\s*$/
-const TABLE_SEP = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/
+export const TABLE_SEP = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/
 /** A line that is only bold (« **Next steps** » or « **Next steps:** ») reads as a small heading. */
 const BOLD_LINE = /^\s*\*\*([^*\n]{1,80}?)\*\*\s*:?\s*$/
 
@@ -117,7 +117,7 @@ export function blocks(text: string): Block[] {
  *  run through it once while it is celebrated (styles.css .win-shine). */
 export type Span = { kind: 'text' | 'strong' | 'em' | 'win'; s: string }
 
-const EMPH = /(`[^`\n]+`)|\*\*(?=\S)(.+?)(?<=\S)\*\*|__(?=\S)(.+?)(?<=\S)__|(?<![\w*])\*(?=[^\s*])([^*\n]+?)(?<=\S)\*(?![\w*])|(?<![\w_])_(?=[^\s_])([^_\n]+?)(?<=\S)_(?![\w_])/g
+export const EMPH = /(`[^`\n]+`)|\*\*(?=\S)(.+?)(?<=\S)\*\*|__(?=\S)(.+?)(?<=\S)__|(?<![\w*])\*(?=[^\s*])([^*\n]+?)(?<=\S)\*(?![\w*])|(?<![\w_])_(?=[^\s_])([^_\n]+?)(?<=\S)_(?![\w_])/g
 
 export function spans(text: string): Span[] {
   const out: Span[] = []

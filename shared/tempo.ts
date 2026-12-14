@@ -1,56 +1,154 @@
-// Tempo: how fast weevils takes requests, per repo, under one global ceiling (docs/product/tempo.md).
-// Shared by the server (server/tempo.ts decides) and the app (src/ui/tempo.tsx shows).
+// Tempo: how much of what the person has weevils' own work may use (docs/product/tempo.md). Each mode is a line on
+// every real usage meter; how many agents run at once comes from the seats of the machines online.
+// Shared by the server (server/tempo.ts decides) and the app (next/src/factory.tsx shows). Every constant is here,
+// in one place: the lines, the seats, the steps, the model table.
 
 import type { SpeedMode } from './ledger.ts'
 
-export type TempoMode = 'pause' | 'standby' | 'cruise' | 'turbo' | 'max' | 'fleet' | 'swarm'
+export type TempoMode = 'pause' | 'standby' | 'cruise' | 'turbo' | 'max'
 
-/** Slowest first. */
-export const TEMPO_MODES: readonly TempoMode[] = ['pause', 'standby', 'cruise', 'turbo', 'max', 'fleet', 'swarm']
+/** Slowest first. Nothing is locked: each mode is a share of what the person has. */
+export const TEMPO_MODES: readonly TempoMode[] = ['pause', 'standby', 'cruise', 'turbo', 'max']
 
 export const isTempoMode = (x: unknown): x is TempoMode => typeof x === 'string' && (TEMPO_MODES as readonly string[]).includes(x)
 export const rankOf = (m: TempoMode) => TEMPO_MODES.indexOf(m)
 export const lowerOf = (a: TempoMode, b: TempoMode): TempoMode => (rankOf(a) <= rankOf(b) ? a : b)
 
-/** A repo never set runs at Cruise (today's pace), or lower when the global ceiling is lower. */
-export const REPO_DEFAULT: TempoMode = 'cruise'
-/** The global ceiling, never set: as high as can be; only a repo turned up spends more than today. */
-export const GLOBAL_DEFAULT: TempoMode = 'max'
+/** The global mode, never set: Cruise, today's pace (the line at half of every meter). */
+export const GLOBAL_DEFAULT: TempoMode = 'cruise'
 
-/** Agents a mode may run at once. */
-export const AGENTS: Record<TempoMode, number> = { pause: 0, standby: 1, cruise: 2, turbo: 4, max: 6, fleet: 12, swarm: 24 }
+// ---------------------------------------------------------------- the line
 
-/** Hours a day a mode's agents may work at most, for the « up to » of the band. */
-export const HOURS: Record<TempoMode, number> = { pause: 0, standby: 4, cruise: 6, turbo: 6, max: 8, fleet: 8, swarm: 8 }
+/** The line each mode draws on every meter, in percent: weevils' own work never takes a meter past it. */
+export const LINE: Record<TempoMode, number> = { pause: 0, standby: 25, cruise: 50, turbo: 75, max: 90 }
+/** The person's own words (« use Opus », « use Fable », « now ») go up to the real limit. */
+export const WORD_LINE = 100
 
-/**
- * Agent-hours a day the subscriptions must feed for a mode to open. Up to Cruise: any plan. Turbo: a mid plan; Max:
- * about one Max 20x (measured: 17 to 25 a day on Opus); Fleet about two; Swarm about four.
- */
-export const NEED_HOURS: Record<TempoMode, number> = { pause: 0, standby: 0, cruise: 0, turbo: 8, max: 15, fleet: 30, swarm: 60 }
+// ---------------------------------------------------------------- seats
+
+/** Share of the seats of the machines online a mode may fill, and the least it gets when there is any seat. */
+export const SEAT_SHARE: Record<TempoMode, number> = { pause: 0, standby: 0.1, cruise: 0.4, turbo: 0.7, max: 1 }
+export const SEAT_MIN: Record<TempoMode, number> = { pause: 0, standby: 1, cruise: 2, turbo: 2, max: 1 }
+/** One seat: what a working agent takes with its tests and builds (measured: 3 working agents fill a 4-vCPU VPS). */
+export const CORES_PER_SEAT = 1
+export const MEM_PER_SEAT_GB = 0.6
+/** Kept free on every machine: 20 % of its cores, 15 % of its memory. A gentle machine counts half its cores. */
+export const CPU_KEEP = 0.8
+export const MEM_KEEP = 0.85
+export const GENTLE_CORES = 0.5
+
+// ---------------------------------------------------------------- steps (no runaway agents)
+
+/** New agents start in steps of a quarter of the mode's seats, refilled every this many minutes. */
+export const REFILL_MIN: Record<TempoMode, number> = { pause: 60, standby: 60, cruise: 30, turbo: 15, max: 10 }
+/** At most this many agents at once in one repo (sub-agents count); never more than 4 in any mode. */
+export const PER_REPO: Record<TempoMode, number> = { pause: 0, standby: 1, cruise: 2, turbo: 3, max: 4 }
+/** After a provider error its agents are halved, then come back one per this many calm minutes. */
+export const CALM_MIN = 15
+
+// ---------------------------------------------------------------- the time guarantee, inside the line
 
 const HOUR = 3600_000
 /**
- * The invariant: every mode but Pause takes requests. The longest the oldest request of a repo waits, counted from
- * the moment that repo has nothing running, whatever the budget says.
+ * Every mode but Pause takes requests. The longest the oldest request of a free repo waits, while its mode's line has
+ * room: Standby 4 hours, Cruise 1 hour, Turbo and Max at once. Once the line is reached, requests wait for the window
+ * to reopen or for the person's « now ».
  */
-export const MAX_WAIT_MS: Record<TempoMode, number> = { pause: Infinity, standby: 4 * HOUR, cruise: HOUR, turbo: 0, max: 0, fleet: 0, swarm: 0 }
+export const MAX_WAIT_MS: Record<TempoMode, number> = { pause: Infinity, standby: 4 * HOUR, cruise: HOUR, turbo: 0, max: 0 }
 
-/** The model tier a start uses: light (cheapest), usual, strong (the strongest the user has). */
-export type Tier = 'light' | 'usual' | 'strong'
+// ---------------------------------------------------------------- models
+
+/** How hard a task is, as weevboss rates it. */
+export type TaskKind = 'light' | 'usual' | 'hard'
+export const TASK_KINDS: readonly TaskKind[] = ['light', 'usual', 'hard']
+export const isTaskKind = (x: unknown): x is TaskKind => typeof x === 'string' && (TASK_KINDS as readonly string[]).includes(x)
+
+export type ClaudeModel = 'haiku' | 'sonnet' | 'opus' | 'fable'
+/** Codex's work counts as one model on its own meter. */
+export type ModelId = ClaudeModel | 'gpt'
+export const CLAUDE_MODELS: readonly ClaudeModel[] = ['haiku', 'sonnet', 'opus', 'fable']
+export const isClaudeModel = (x: unknown): x is ClaudeModel => typeof x === 'string' && (CLAUDE_MODELS as readonly string[]).includes(x)
+
+/**
+ * The one table: the model a start gets, by mode and task kind. Opus is never blocked: a hard task gets Opus or
+ * better in every mode. Standby and Cruise never pick Fable themselves. A model the person names always wins.
+ */
+export const MODEL_FOR: Record<TempoMode, Record<TaskKind, ClaudeModel>> = {
+  pause: { light: 'haiku', usual: 'sonnet', hard: 'opus' },
+  standby: { light: 'haiku', usual: 'sonnet', hard: 'opus' },
+  cruise: { light: 'sonnet', usual: 'opus', hard: 'opus' },
+  turbo: { light: 'sonnet', usual: 'opus', hard: 'fable' },
+  max: { light: 'sonnet', usual: 'opus', hard: 'fable' },
+}
+export type Effort = 'low' | 'medium' | 'high' | 'xhigh' | 'max'
+export const EFFORTS: readonly Effort[] = ['low', 'medium', 'high', 'xhigh', 'max']
+export const isEffort = (x: unknown): x is Effort => typeof x === 'string' && (EFFORTS as readonly string[]).includes(x)
+/** The effort by task kind (usual: the model's own default). */
+export const EFFORT_FOR: Record<TaskKind, Effort | null> = { light: 'low', usual: null, hard: 'high' }
+
+/**
+ * What an hour of each model weighs against an hour of Opus, from what an hour costs at list prices on weevils' own
+ * transcripts (Opus $9.4, Fable $26, Sonnet $1.6). The meters' own percent per hour is learned (server/tempo.ts); these
+ * only spread it between models until each is measured.
+ */
+export const MODEL_WEIGHT: Record<ModelId, number> = { haiku: 0.01, sonnet: 0.17, opus: 1, fable: 2.8, gpt: 1 }
+/** The hours a start books before it runs: the 75th percentile of its kind, measured on the request sessions. */
+export const BOOK_HOURS: Record<TaskKind, number> = { light: 0.25, usual: 1, hard: 1.9 }
+/** Room for this much work (hours) is enough to start: the brake stops the agent at the line after its step. */
+export const START_HOURS = 0.25
+
+// ---------------------------------------------------------------- meters
+
+export type Provider = 'claude' | 'codex'
+/** The 5-hour window, the week, and Fable's own weekly cap. */
+export type MeterWindow = 'five' | 'week' | 'fable'
+
+/** One usage meter of one account, as the app shows it. Never above 100. */
+export interface MeterView {
+  provider: Provider
+  /** The account's label (several Claude accounts), '' for the only one. */
+  account: string
+  window: MeterWindow
+  /** Percent used now, 0 to 100. */
+  pct: number
+  resetsAt: number | null
+  /** Read from the provider now, or estimated (unreadable: last reading plus the work since, or a careful default). */
+  read: 'live' | 'estimated'
+  plan?: string
+}
+
+// ---------------------------------------------------------------- priority per repo
+
+/** One global Tempo; each repo has a priority. Focus starts first and gets 3× the share when seats are short; Hold
+ *  takes requests and starts nothing until the person's « now ». */
+export type Priority = 'normal' | 'focus' | 'hold'
+export const PRIORITIES: readonly Priority[] = ['normal', 'focus', 'hold']
+export const isPriority = (x: unknown): x is Priority => typeof x === 'string' && (PRIORITIES as readonly string[]).includes(x)
+export const PRIORITY_WEIGHT: Record<Priority, number> = { normal: 1, focus: 3, hold: 0 }
+/** The star's cycle on a repo. */
+export const nextPriority = (p: Priority): Priority => (p === 'normal' ? 'focus' : p === 'focus' ? 'hold' : 'normal')
+
+// ---------------------------------------------------------------- money
+
+/** Money weevils may spend in a month beyond the plans (fast mode, GPU pods, extra usage), in dollars. Starts at 0:
+ *  only the person switches it on. */
+export const MONEY_CAP_DEFAULT = 0
+
+// ---------------------------------------------------------------- older words
 
 /** The global mode in the older words the rest of the server still reads (request-handling.ts, boss-wakeups.ts). */
 export function legacyOf(m: TempoMode): SpeedMode {
-  if (m === 'standby') return 'veille'
-  if (m === 'fleet' || m === 'swarm') return 'max'
-  return m
+  return m === 'standby' ? 'veille' : m
 }
 
-/** The older words, read back (WEEVILS_SPEED_MODE, an older tempo.json). */
+/** The older words, read back (WEEVILS_SPEED_MODE, an older tempo.json): Fleet and Swarm are Max now. */
 export function fromLegacy(x: unknown): TempoMode | undefined {
   if (x === 'veille' || x === 'idle') return 'standby'
+  if (x === 'fleet' || x === 'swarm') return 'max'
   return isTempoMode(x) ? x : undefined
 }
+
+// ---------------------------------------------------------------- figures (the spend ledger's)
 
 /** How sure a figure is: measured over enough history, rough (little history), or a careful default. */
 export type Confidence = 'measured' | 'rough' | 'default'
@@ -68,48 +166,40 @@ export interface Figure {
   days?: number
 }
 
-export interface TempoModeView {
-  id: TempoMode
-  agents: number
-  unlocked: boolean
-  /** What a locked mode lacks. */
-  missing: ('intelligence' | 'machine')[]
-  /** What would open it: subscriptions in all (counting what you have), and a machine with this many cores / GB. */
-  unlock?: { subscriptions?: number; cores?: number; ramGb?: number; hostPlan?: string; hostPrice?: string }
-  /** Agent-hours a day it needs to open. */
-  needHours: number
-  band: {
-    tokensPerDay: Figure
-    /** Share of the subscriptions' daily capacity at most (over 100: ahead of the week's pace). */
-    pctIntelligence: Figure | null
-    /** Memory its agents take at once, GB, and that as a share of the machine's memory. */
-    memGb: Figure
-    memPct: number
-  }
-}
+// ---------------------------------------------------------------- the view
 
-export interface TempoCapacity {
-  /** The Claude subscriptions' week, in dollars of work at list prices (null: no quota reading). */
-  weekUsd: Figure | null
-  accounts: number
-  plan?: string
-  codex?: { plan?: string; weekPct?: number }
-  usdPerAgentHour: Figure
-  tokensPerAgentHour: Figure
-  /** What the subscriptions feed a day, in agent-hours. */
-  agentHoursPerDay: Figure | null
-  machine: { agents: Figure; cores: number; memGb: number; diskFreeGb: number; memPerAgentGb: number; coresPerAgent: number; host?: string }
-  pace: { weekPct: number | null; elapsedPct: number | null; over: number | null; hardLimit: boolean; resetsAt?: number | null }
+export interface SeatMachineView {
+  id: string
+  name: string
+  seats: number
+  working: number
+  online: boolean
+  gentle: boolean
 }
 
 export interface TempoView {
-  global: TempoMode
-  /** The global mode once clamped to what is open. */
-  effective: TempoMode
-  repos: Record<string, TempoMode>
-  modes: TempoModeView[]
-  capacity: TempoCapacity
-  /** Agents each active repo may run now under the global ceiling (the fair split). */
-  split: Record<string, number>
+  /** The global mode chosen. */
+  mode: TempoMode
+  /** Its line, percent. */
+  line: number
+  /** Every meter of every account, live or estimated, never above 100. */
+  meters: MeterView[]
+  /** The meter the bar shows: the one nearest its line (the week of the busiest Claude account, most often). */
+  main: number | null
+  /** What each mode would give now, for the cells' preview: its line, its seats, what it may still spend today on the
+   *  main meter (points). */
+  modes: Record<TempoMode, { line: number; seats: number; today: number | null }>
+  seats: {
+    /** Seats of the machines online. */
+    total: number
+    /** The mode's share of them. */
+    mode: number
+    /** Agents working now. */
+    working: number
+    machines: SeatMachineView[]
+  }
+  /** Each repo's priority (only the ones not Normal). */
+  priorities: Record<string, Priority>
+  money: { capUsd: number; spentUsd: number }
   at: number
 }

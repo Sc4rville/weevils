@@ -120,7 +120,7 @@ export function ratesOf(provider: Provider, plan: string | undefined, learned: P
 
 /**
  * A window's percent now: the live reading; unreadable, the last reading plus the work done since at the learned
- * rate (none if the window reset meanwhile); never read, a careful default: as far along as the window itself.
+ * rate (none if the window reset meanwhile); never read, the work counted at the plan's careful default rate.
  * Never above 100.
  */
 export function estimatePct(o: { read: MeterRead | null; last?: MeterRead | null; workPct?: number; window: MeterWindow; now: number }): { pct: number; resetsAt: number | null; read: 'live' | 'estimated' } {
@@ -134,7 +134,8 @@ export function estimatePct(o: { read: MeterRead | null; last?: MeterRead | null
     const next = last.resetsAt + Math.ceil((o.now - last.resetsAt + 1) / len) * len
     return { pct: clamp(o.workPct ?? 0), resetsAt: next, read: 'estimated' }
   }
-  return { pct: o.window === 'five' ? 50 : 50, resetsAt: null, read: 'estimated' }
+  // Never read: the work counted (the last 7 days at the plan's careful default rate); nothing known at all: half.
+  return { pct: clamp(o.workPct ?? 50), resetsAt: null, read: 'estimated' }
 }
 
 /** The account's week as it stood at the start of today; rolled when the number of days left changes. */
@@ -169,11 +170,13 @@ export interface Booking {
   at: number
 }
 
+/** A running agent always holds at least its next minutes of work, even past its booking (some run longer). */
+const HOLD_MIN_H = 5 / 60
 /** What a booking still holds of a window: its hours not yet worked, at the window's rate (its real use shows on the
- *  meter as it goes). */
+ *  meter as it goes); a running one at least its next minutes. */
 export function heldPct(b: Booking, rates: Rates, w: MeterWindow, now: number): number {
   const rate = rates[w][b.model] ?? 0
-  return rate * Math.max(0, b.hours - Math.max(0, now - b.at) / HOUR)
+  return rate * Math.max(HOLD_MIN_H, b.hours - Math.max(0, now - b.at) / HOUR)
 }
 
 const accountKey = (provider: Provider, id: string) => `${provider}:${id}`
@@ -619,27 +622,38 @@ export interface Brake {
 
 /**
  * The running agents weevils started that would take a meter past the mode's line in the next minutes (the person's
- * word: past 100 %): each stops after its current step. A Fable agent whose own cap reached the line carries on with
- * Opus instead.
+ * word: past 100 %), counted together per account (the newest stop first): each stops after its current step. A Fable
+ * agent whose own cap reached the line carries on with Opus instead.
  */
 export function brakes(s: TempoState, aheadMin = 5): Brake[] {
   const out: Brake[] = []
   const byKey = new Map(s.accounts.map((a) => [accountKey(a.provider, a.id), a]))
-  for (const b of s.bookings) {
-    if (b.at > s.now) continue
-    const a = byKey.get(accountKey(b.provider, b.account))
+  const step = aheadMin / 60
+  const brake = (b: Booking, action: Brake['action']) => out.push({ booking: b.id, ...(b.session ? { session: b.session } : {}), action })
+  // Oldest first: what the older agents will take is counted before the newer ones.
+  const running = s.bookings.filter((b) => b.at <= s.now).sort((x, y) => x.at - y.at)
+  const projected = new Map<string, Record<MeterWindow, number>>()
+  for (const b of running) {
+    const key = accountKey(b.provider, b.account)
+    const a = byKey.get(key)
     if (!a) continue
+    const p = projected.get(key) ?? { week: a.meters.week?.pct ?? 0, five: a.meters.five?.pct ?? 0, fable: a.meters.fable?.pct ?? 0 }
+    projected.set(key, p)
     const line = b.word ? WORD_LINE : LINE[s.mode]
-    const step = aheadMin / 60
-    const over = (w: MeterWindow) => {
-      const m = a.meters[w]
-      return !!m && m.pct + (a.rates[w][b.model] ?? 0) * step > line
+    const add = (w: MeterWindow, model: ModelId) => (a.rates[w][model] ?? 0) * step
+    const over = (w: MeterWindow, model: ModelId) => !!a.meters[w] && p[w] + add(w, model) > line + 1e-9
+    let model = b.model
+    if (model === 'fable' && !b.word && over('fable', 'fable')) {
+      brake(b, 'opus')
+      model = 'opus'
     }
-    if (b.model === 'fable' && !b.word && over('fable')) {
-      out.push({ booking: b.id, ...(b.session ? { session: b.session } : {}), action: 'opus' })
+    if (over('week', model) || over('five', model)) {
+      // Already braked to Opus: the stop replaces it.
+      if (out.at(-1)?.booking === b.id) out.pop()
+      brake(b, 'stop')
       continue
     }
-    if (over('week') || over('five')) out.push({ booking: b.id, ...(b.session ? { session: b.session } : {}), action: 'stop' })
+    for (const w of ['week', 'five', 'fable'] as const) p[w] += add(w, model)
   }
   return out
 }

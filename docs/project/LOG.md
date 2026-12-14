@@ -4,6 +4,7 @@
 
 ## 2026-12
 
+- 2026-12-14 · The small grey texts go: a For you card is its source, title, words and media; what a post did not check (its evidence limits, kept word for word) reads only once the post is opened, in its sheet or beside the stream after a tap; no « up to date » caption, no « N runs », no dots between answers or a session's actions, no lines between answered decisions, no state word repeating a mark in Your factory · a3e5b74
 - 2026-12-14 · obliterated in side talks: a switch in the talk's box sends its messages to the devil model, answers stay in the talk under its name (server restarted, served); the rail's devil back to the pixel imp at the side-talk + size · r1209 · 97a372d
 - 2026-12-14 · Every box that takes attachments takes any kind of file (PDF, zip, text…): a session's box and a For you conversation's no longer pick photos only; « attach a file or photo » everywhere; the photo-only mode is gone from the shared box · D-30 · 85a96f1
 - 2026-12-14 · devil mode shows as « obliterated »: a line imp the size and weight of the side-talk +, renamed wherever the person sees it (button, placeholder, reply name, hint, setup) · r1207 r1208 · cc26e84

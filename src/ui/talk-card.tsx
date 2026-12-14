@@ -294,6 +294,10 @@ function Exits({ item, talk, busy, t }: { item: ForYouItem; talk: Talk; busy: Ta
 
 /** The thread inside the card: the person's lines as the app's own square bubble, the team's as plain text with the
  *  role's name running into the first words, the answer as it is written, the line at work. */
+/** A thread found again with more lines than this folds all but its last few (FOLD_KEEP) behind « Earlier ». */
+const FOLD_OVER = 6
+const FOLD_KEEP = 4
+
 const Thread = memo(function Thread({ item, talk, local, thinking }: { item: ForYouItem; talk: Talk; local: TalkLocal; thinking: boolean }) {
   const t = useT(M)
   const cameLater = useWatched()
@@ -302,6 +306,9 @@ const Thread = memo(function Thread({ item, talk, local, thinking }: { item: For
   const lastTeam = talk.lines.reduce((at, l, i) => (l.who === 'team' ? i : at), -1)
   const exits = <Exits item={item} talk={talk} busy={local.acting} t={t} />
   const lastWho = waiting.length ? 'you' : talk.lines.at(-1)?.who
+  // A long talk found again (its lines were there when the card was drawn) shows its last few; the rest waits behind
+  // one quiet link. What is said while the person is here never folds.
+  const [folded, setFolded] = useState(() => (talk.lines.length > FOLD_OVER ? talk.lines.length - FOLD_KEEP : 0))
   // When the stream says the team is writing, since when; when a line of this device is on its way, since it left.
   const [since, setSince] = useState(0)
   useEffect(() => { setSince(thinking ? local.since || Date.now() : 0) }, [thinking, local.since])
@@ -327,7 +334,8 @@ const Thread = memo(function Thread({ item, talk, local, thinking }: { item: For
   for (const p of waiting) { cameLater(p.key); turns.push(<Mine key={p.key} className="nx-talk-turn you sending" flies><p>{p.text}</p></Mine>) }
   return (
     <div className="tk-thread">
-      {turns}
+      {folded > 0 && <button type="button" className="tk-earlier living lk-open" onClick={() => setFolded(0)}>{t.earlier}</button>}
+      {folded > 0 ? turns.slice(folded) : turns}
       {lastTeam < 0 && talk.lines.length > 0 && exits}
       {/* The answer as it is written, then the line itself takes its place and carries on from the same word. */}
       {thinking && (

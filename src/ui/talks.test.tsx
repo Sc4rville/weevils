@@ -885,6 +885,19 @@ describe('the end', () => {
     expect(formatOf(settled)).toBeNull()
   })
 
+  it('a long talk found again shows its last lines; the earlier ones wait behind one link', async () => {
+    const t = talkWithThread(NOW)
+    const many = Array.from({ length: 9 }, (_, k) => ({ ...t.lines[k % 2], id: `${t.id}-old${k}`, text: `line ${k}`, at: NOW - (20 - k) * 60_000 }))
+    render(talkItem({ ...t, lines: many }))
+    const shown = () => [...card().querySelectorAll('.tk-thread .nx-talk-turn.you p, .tk-thread .tk-turn.team .md')].map((e) => e.textContent)
+    expect(shown()).toEqual(['line 5', 'line 6', 'line 7', 'line 8'])
+    const link = card().querySelector<HTMLButtonElement>('.tk-earlier.living.lk-open')!
+    expect(link.textContent).toBe('Earlier in this talk')
+    await act(async () => { link.click() })
+    expect(shown()).toHaveLength(9)
+    expect(card().querySelector('.tk-earlier')).toBeNull()
+  })
+
   it('a yes said in words: the card says what it started, then where it went', async () => {
     const open = talkItem({ ...talkWithThread(NOW), exits: { action: 'Add a half-cent check for discount codes' } })
     const t = open.talk!

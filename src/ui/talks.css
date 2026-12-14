@@ -230,6 +230,8 @@ article.band.tk-card.fy-alt { background: oklch(from var(--agent) calc(l + var(-
 /* The name runs into the first line: floated at the text's own size, so the words wrap under it. */
 .tk-turn .tk-who { float: left; margin-right: 0.45em; color: var(--acc); font-size: 0.9375rem; font-weight: 850; line-height: 1.7; }
 .tk-turn .tk-acts { clear: both; }
+/* A long talk found again: its earlier lines wait behind one quiet link (a 40 px target, the look of the foot's links). */
+.tk-earlier { display: block; min-height: 40px; margin: 0 0 6px; padding: 0; background: none; border: 0; font: inherit; font-size: 0.9375rem; font-weight: 750; text-align: left; cursor: pointer; animation: none; }
 
 /* The line at work (convo/presence.tsx): three squares of the accent that breathe, what it does, since when. */
 .tk-at { display: flex; align-items: center; font-size: 0.9375rem; font-weight: 600; min-height: 1.5em; }

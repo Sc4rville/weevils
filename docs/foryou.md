@@ -270,6 +270,89 @@ agent's media result without any is « Built ». Each `--limit` is kept word for
 derives the label at read time and the app applies the same rule again; the curator passes an `[evidence=…]` tag
 with every source line so a digest or a suggestion does not claim more than the evidence.
 
+### 3.3b A picture on every post (`server/foryou-covers.ts`, `server/cover.mjs`, `server/cover-scenes.mjs`)
+
+No post but a talk is shown without a picture. A post that comes with none (a session's report, a word of weevboss,
+an automation's result, a mail, a question) gets one **made by weevils**. A post that has something of its own to
+look at (media an agent published, a composition, a reviewed result) is never touched, and a made picture never
+decides whether a post shows nor what it says: the stream judges the post as it came (`formatOf`, `worthShowing`).
+
+**The order of preference**, per post:
+
+1. **Instant cover**, at once, with no model: a scene drawn from the post alone (`fallbackSpec`): what the item is
+   (it asks → a question at a door; it was cut → a pause sign; it is a mail → an envelope), else the subject its own
+   first line names first (checks, a link, a file, a screen, a machine…), drawn *plain*: the subject only, never an
+   outcome. A post that just arrived is held back for the time to draw it (about a second; `HOLD_MS`, 4 s at most,
+   then it shows as before); an older one is never held.
+2. **Page**: the post links somewhere a browser can open (its `link`, or an address in its title or text; never the
+   sources its long report lists): a phone-sized screenshot (390 × 844 @2x), shown in the phone mockup, a tap opens
+   the page. One of weevils' own pages (`/p/<kind>/<slug>`) is photographed on this machine, signed in with a
+   short-lived capture token (`server/capture-tokens.ts`); the app itself is never a post's picture. Refused, and the
+   next step tried: an address that is not http(s), or private, loopback, link-local or local by name, or that
+   resolves to one (every request of the capture browser, redirects included, goes through a proxy that checks the
+   host and connects to the very address it checked: `server/cover-address.mjs`, `guardProxy`); a page that fails,
+   asks to sign in, is nearly blank, is not made for a phone, or whose first screen is a wall of text
+   (`WALL_OF_TEXT`); a page that is already another post's picture (a job that links the same report run after run).
+3. Otherwise **one model call** (`smart()`, a JSON schema: Sonnet on Claude, the person's Codex otherwise; never a
+   Haiku-class model) reads the post (project, kind, title, text, the first lines of its report) and answers:
+   - a **scene** from the catalogue with its parameters and an `alt` sentence in the post's language, always;
+   - a **diagram** too, only for the rare post that is backend work and itself reads as a flow (three named parts at
+     least and what goes from one to another): a small mermaid flowchart in the subset `server/diagram.mjs` draws,
+     3 to 8 parts with their kinds, what changed marked `:::new`.
+   The diagram is drawn when it parses and draws; else the scene; else (an answer that does not validate, a model
+   that did not answer) the instant cover simply stays. The content is never asked about twice.
+
+**Bounded.** Instant covers cost no model and are drawn for the newest posts of the stream (`COVER_REACH`), many in
+one browser. The better picture is made one post at a time, newest first, only while someone looks at For you
+(`wanted()`), only for posts the app's stream really shows (`streamOf`: routine runs, duplicates and folded jobs get
+no model call), and under a ceiling of model calls an hour.
+
+**The scenes** (`server/cover-scenes.mjs`): one vocabulary of objects in the weevils line (a 24-grid stroke, square
+ends, flat fills; no gradient, no shadow, no glow, no emoji), composed into 28 generic scenes, each
+parameterised and never bespoke to one post: `screen-detail` (a row, a button, a text fixed), `checks` (N passed of
+M), `mail-in`, `inbox-empty`, `question-door`, `files-in`, `link-jump`, `rename` (the one scene with words),
+`build-once`, `machine` (waiting, costing, busy, asleep, ready), `playing`, `light-dark`, `idea`, `audit`, `route`,
+`lock`, `clock`, `bars`, `document`, `magnifier`, `merge`, `parcel`, `speech`, `pause`, `sync`, `data-stack`,
+`two-into-one`, and `subject` (one plain object) when nothing fits. Every scene has a second composition, taken
+when the same scene sits right above or below in the stream; the accent sits a step aside from the hue from post to
+post, so the posts of one project are a family, not one card ten times. A cover is 1200 × 900, in the hue the app
+paints the post's band with (the project's colour slot, `shared/color-slots.ts`; weevboss's violet, the amber of a
+question): on paper where the band has that hue, on the hue's own tint where the band is near white. Every cover has
+a **night twin** (`ForYouMedia.dark`), shown when the theme worn is dark (its `color-scheme`, not the device's);
+`light-dark` holds both halves itself. To add a scene: one entry of `SCENES` (`about` and `params` are what the
+model reads, `clean` clamps, `draw(p, v)` draws both compositions and the plain form, `keys` names it for the
+fallback, `counts` / `verbatim` / `needs` hold it to the post).
+
+**Honesty** is held in code, never left to the model (`cleanSpec`, `groundSpec`): every parameter is clamped to what
+its scene can draw; a count is drawn only when the post states that number (in digits or in words), otherwise the
+scene draws itself without it (a total without « how many passed » ticks nothing); words are drawn only when the
+post holds them letter for letter, three at most; a scene left without what it needs (`bars` without the post's
+figures, `rename` without its words) is refused; when a count was dropped the picture is named by the post's own
+line instead of the model's sentence. The fallback never shows an outcome.
+
+**Kept** per post and content (`contentKey`: kind, tone, title, text, the first lines of the report, the link): a
+session's report that changes gets a new picture, the old one shown for the seconds the new instant cover takes.
+Each picture is a real entry of the media shelf (`ForYouMedia.made: 'page' | 'diagram' | 'cover'`, with `alt`), so
+both apps show it and it opens like any picture; made entries never take the room of what agents published (the
+shelf's cap counts those only). Files live in `<data>/foryou-covers/` with their index (`covers.json`), and leave
+with their post (two days after it left the stream). A restart draws nothing again and spends no second model call
+for the same content; the posts already in the feed get theirs at the first read (newest first).
+
+**In the app**: a cover is shown as what it is, a flat print of the post (the `cover` mockup: no device, no tilt, no
+edge, no shadow, square corners, 4:3, as wide as the post's words); a page sits in the phone, a diagram on its
+board. The made picture goes right under the post's words, above what it asks (choices, answers), with no caption
+and no save button (a long press still saves it); the better picture takes the instant cover's place in a short
+cross-fade, opacity only (`src/ui/foryou-made.tsx`).
+
+**Settings.** `WEEVILS_COVER_HOURLY` (default 40): model calls an hour for these pictures; `0` turns the model part
+off and keeps the instant covers (a linked page is still photographed). `WEEVILS_SMART_MODEL` chooses the model, as
+for every `smart()` call.
+
+**Without a renderer** (no playwright-core or no Chromium on this machine: `weevils capture` installs both the first
+time it runs): nothing is held, nothing is asked of a model, posts show as before, and one line in the server log
+says why, once (asked again once an hour). weevilsd never loads a browser itself: drawing runs in a child process
+(`node server/cover.mjs --batch`), one at a time, niced, with a timeout, killed when weevilsd exits.
+
 ### 3.4 weevboss (`server/weevils-cli`, `server/orchestrator.{fr,en}.md`)
 
 Two verbs, documented in both prompts: `weevils post "text" [--action "label::what to do"]…` (a word in the stream,

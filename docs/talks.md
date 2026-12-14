@@ -1,48 +1,55 @@
 # Talks
 
-A talk is an important conversation the person's team brings them in For you: a designed card ("we need to talk
-about this") that opens a calm room — big bold lines, voice first, one topic, a brainstorm rather than a chat. Every
+A talk is an important conversation the person's team brings them in For you: news of what happens on their projects,
+and what should be done next. A talk is **one card of the stream**: the announcement on top, told at the person's
+« mental age », and right under it a field to write in. The answer is written there, under their eyes, and the card
+grows downward as the conversation goes. No other page, no room, no modal: the whole talk lives in the feed. Every
 outcome is written into the project's documentation, so nothing the person says is lost.
 
-Contract: `shared/talks.ts`. Server: `server/talks.ts` (store, room, settle, routes), `server/talks-scout.ts` (what
-is worth a talk, the calm rules; pure), `server/talks-facts.ts` (the facts, read from the live server),
-`server/talk-outcomes.ts` (where outcomes are written), `server/i18n/talks.ts` (every word). App:
-`src/ui/talk-card.tsx`, `src/ui/talk-room.tsx`. Main machine only.
+Contract: `shared/talks.ts` (`Talk`, `TalkCard`, `TalkTelling`, the ages, the draft keys), `shared/foryou.ts`
+(`ForYouItem.talk` is the whole `Talk`). Server: `server/talks.ts` (store, thread, tellings, settle, routes),
+`server/talk-model.ts` (the model that writes), `server/talk-stream.ts` (an answer read while it is written),
+`server/talks-scout.ts` (what is worth a talk, the calm rules; pure), `server/talks-facts.ts` (the facts, read from the
+live server), `server/talks-context.ts` and `server/talk-material.ts` (what the model may read),
+`server/talk-outcomes.ts` (where outcomes are written), `server/i18n/talks.ts` (every word, and the prompts). Main
+machine only.
 
 ## Made from real state, never invented
 
 The scout runs at most every 30 minutes, only while the app looks at For you. It reads facts and fills
-deterministic templates: no model writes a card, no number or name is made up. The model (the AI the person runs,
-Claude or Codex, through `fast.ts smart`) only speaks inside the room, from the talk's facts and the project's
-PURPOSE/STATUS documents, told to use no other numbers.
+deterministic templates: no model writes a card's headline, no number or name is made up. The models only write from
+the talk's facts and the live context below, told to use no other numbers.
 
 | kind | role | when | from |
 |---|---|---|---|
 | first | product / CEO / critic | a new user: no goal in the ledger, no PURPOSE.md anywhere | "Tell me what you're building", "What does winning look like in 90 days?", "What do you never want to do again?" |
-| briefing | CEO | an active project with a stated goal, once a week | PURPOSE.md "Winning looks like", else the ledger goal its requests serve; commits of the week (git), requests done |
+| briefing | CEO | an active project with a stated goal, once a week | PURPOSE.md "Winning looks like", else the ledger goal its requests serve; written from live state (a position, its facts, a recommendation), or not shown |
 | pattern | product / ops / support | ≥3 open requests saying nearly the same thing; ≥4 outside messages on one subject | the ledger, the mail bridge |
-| next | product | something verified as shipped in the last two days | requests closed done with a landed commit, work landed on main by itself; the room proposes the logical next step |
+| next | product | something verified as shipped in the last two days | requests closed done with a landed commit, work landed on main by itself; the team proposes the logical next step when the card is first seen |
 | idea | you | the person's own request, open and untouched for two weeks | quoted verbatim, with its date |
 | milestone | growth | a round number reached (10, 25, 50, 100…) | requests done; commits of an active project (from 100) |
 | worth | finance | an active project took ≥40% of the week's spend for ≤2 commits | spend entries mapped to projects, git |
 | agree | ops | a setup choice that depends on how the person works | the main AI ran out twice in a week with another connected; a computer carried heavy work while a server sat idle |
+| news | product (or the role that signs it) | something just happened and is worth telling | an agent brings it with `weevils talk --kind news` and at least one fact |
 | fork, pushback, plain | product, critic, CEO | an agent brings it | `weevils talk` |
 
 Roles are only how a topic is framed and coloured (a slot of the theme's palette, never the red end); underneath it
-is weevboss.
+is weevboss. Every kind shows its own headline, a « we need to talk » (`plain`) too: the card is the talk, there is
+nowhere to keep the topic for.
 
 ## Calm by design
 
-- At most three open talks, at most one "We need to talk".
+- At most three open talks, at most one « we need to talk ».
 - The scout raises at most one new talk a day (`TALK_GAP_MS`); a new user's three first questions come together, and its
   first round after weevils starts fills the stream up to the cap. A topic an agent brings with facts (`weevils talk
   … --fact`) may come at once; without facts it waits for the daily gap like the scout.
 - On a full stream, a topic an agent grounds in facts takes the place of the scout's oldest talk not opened yet (never
   a new user's first questions, never an opened talk or another agent's); that one steps aside and may come back later.
-- Only about projects active in the last two days (a project-less first, agree, idea, milestone or pattern is fine).
+- Only about projects active in the last two days (a project-less first, agree, idea, milestone, pattern, news or an
+  agent's fork, pushback or plain is fine).
 - The same kind about the same project at most once in its cooldown (a briefing weekly); the same topic never twice
   in 60 days, a first question or an agreement never twice.
-- An unopened talk fades after four days, a talk left mid-way too. No counter, no red, no badge.
+- A talk nobody wrote in fades after four days, a talk left mid-way too. No counter, no red, no badge.
 - Never a failure weevils can get past by itself (2026-12-13): an automation that keeps failing, a start that did not
   happen, a limit, a busy machine. weevils retries on its own (server/optimizers.ts `REST_MS`: a recurring automation at
   its next slot, a one-off after a rest, a start it failed again when weevils starts) and the night recap says it in
@@ -61,35 +68,89 @@ read; a model that does not answer never blocks a talk.
 
 - In hand before it is raised: not raised. `weevils talk` answers « Already in hand, no talk needed: … » with the
   session's name.
-- In hand while open: the card and the room say so in one plain line (`TalkCard.handled`, « A session has been testing
-  the Mac install on CI for 40 minutes. »), the room offers that session as its way out, and a card never opened
-  leaves the stream within six hours (`HANDLED_FADE_MS`). When the state stops showing it, the line goes.
+- In hand while open: the card says so in one plain line (`TalkCard.handled`, « A session has been testing the Mac
+  install on CI for 40 minutes. »), offers that session as its way out, and a card nobody wrote in leaves the stream
+  within six hours (`HANDLED_FADE_MS`). When the state stops showing it, the line goes.
 
 The context lists the sessions on the topic first (its words in their title or in what they are doing now), then the
 most recent: a busy project has a dozen at work, and the one already on the subject must be in it.
 
-## The room
+## The card is the talk
 
-`GET /api/talks/<id>` (the room's content: lines, options, outcome, a voice per role), `POST …/open`,
-`POST …/say { text, via, option? }` (the person's line; the team answers), `POST …/act` (a fast exit, below), `POST …/settle` (wrap up),
-`POST …/later` (set aside, never comes back). A word or a wrap-up speaks for the person: only a signed-in browser
-(`server/boss-door.ts speaksForUser`); opening and setting aside are open to any signed-in device. Talks reach the
-app as live For you items (`kind: 'talk'`, `talk: TalkCard`). A talk not opened yet leads the stream for twelve hours
-(`LEAD_MS`, server/foryou.ts `arrange`), then takes its place in time; once opened it waits on nobody and sits at its
-time like any post, so For you always opens on the newest results. An open choice (« 3 decisions for you ») follows the
-same rule.
+Talks reach the app as live For you items (`kind: 'talk'`), and each item carries the **whole talk**
+(`ForYouItem.talk: Talk`): its card (headline, dek, the kind's own art, options, `handled`), the person's mental age
+and the telling at that age when it is written, its thread (`lines`), the ways out (`exits`), `thinking` and `writing`
+while the team writes, and the `outcome` once settled. `GET /api/talks/<id>` answers the same.
+
+- **The announcement** is `telling.headline` and `telling.text` (below), or the plain `headline` and `dek` until a
+  telling exists.
+- **The thread** starts empty: the headline is never said twice. What the team would say first (the scout's opening,
+  an agent's `--line`) is kept apart (`opening`): the model reads it before the thread and a telling is written from
+  it, it is never a line. `lines` holds what the person wrote and what the team answered, and nothing else. A team
+  line is light markdown: its key words in **bold**.
+- **Writing**: `POST /api/talks/<id>/say { text, via, option? }`. The person's line is kept at once, then the team
+  answers (next section). `POST …/warm` when the caret enters the field (the answer's process starts ahead),
+  `POST …/open` when the card is first seen (a « next » talk gets its proposal then, once, written under the person's
+  eyes), `POST …/act` (a fast exit), `POST …/settle` (« Wrap up »), `POST …/later` (« Not now »: set aside, never
+  comes back).
+- **Who may**: a word, a tap on an action or a wrap-up speaks for the person: only their own signed-in browser
+  (`server/boss-door.ts speaksForUser`). Seeing a card, the caret in its field, asking for a telling, the mental age
+  and setting a talk aside say nothing in their name: any signed-in device.
+
+A talk nobody wrote in yet leads the stream for twelve hours (`LEAD_MS`, server/foryou.ts `arrange`), then takes its
+place in time; once the person wrote in it (`opened`) it waits on nobody and sits at its time like any post, so For
+you always opens on the newest results. An open choice (« 3 decisions for you ») follows the same rule.
 
 Tapping an option of a fork, an agreement, an idea, a pattern or a worth check settles the talk at once with that
 choice. An option of a pushback, a « we need to talk », a next step, a briefing or a milestone (`ACTION_KINDS`) is an
 action: it goes to weevboss at once (below).
 
-### How the team talks (2026-12-07)
+### How the team answers
 
-A partner who gets things done, not an interviewer: one to three short spoken sentences, no greeting and never the
-person's name, at most one question and only when it cannot act without the answer, never asking again. Its default
-move is to propose one concrete action. The model answers in a schema (`REPLY_SCHEMA`: `line`, `action`, `go`,
-`exit`, `session`), and `spokenLine()` holds the line to it whatever the model writes (greetings cut, three sentences,
-one question). An agent's talk opens with its headline and dek only (no generic « What do you think? »).
+A partner who gets things done, not an interviewer: one to four short sentences (up to seven when the talk is told in
+depth, mental age 13 and 14), no greeting and never the person's name, at most one question and only when it cannot
+act without the answer, never asking again. Its default move is to propose one concrete action. Two to four key words
+in bold, never a whole sentence. Told at the person's mental age, with the same level guide as the tellings.
+
+The model writes **plain words, then a small tail the person never sees** (`server/talk-stream.ts`):
+
+```
+Billing is fixed, so the **Mac bench** can run again.
+[[action: Run the Mac CI on main now]]
+```
+
+`[[action: …]]` is the action it proposes (as the person would ask it), `[[go]]` says the person just agreed to the
+action on the table, `[[session: <id>]]` that a session already works on it, `[[boss]]` that weevboss should take it.
+The words end where the first « [[ » begins, so cutting them from a stream is one `indexOf`: a half-written tag never
+leaves, an unknown or unclosed tag is ignored.
+
+**It streams.** While the model writes, the talk is `thinking`, `writing` carries its words so far, and each growth
+goes to the open event stream as a delta under the key `talk:<id>` (`talkDraftKey`, server/draft-stream.ts), at most
+every 150 ms. The For you stream is not rebuilt for a growth: its revision moves when the person's line is kept, when
+the team starts writing and when its line lands. The line that lands is exactly the text that was shown: the guards
+(`spokenLine`: greeting cut, one question, the sentence cap, no emoji) are pure functions of the text so far and what
+they show only ever grows; only the end may still be trimmed. So the app's reply carries on from its draft word for
+word (docs/conversation-life.md).
+
+### The model
+
+What the person reads in a talk (the team's answers, the tellings) is written by a strong, fast model on the person's
+own engine (`server/talk-model.ts`), never a small one:
+
+- **Claude**: `claude -p --model sonnet --effort low --tools '' --no-session-persistence`, apart from the person's own
+  Claude Code setup (no hooks, plugins, MCP servers or CLAUDE.md: `server/quiet-calls.ts`), with a short system prompt,
+  in stream-json with partial messages (the protocol of a side talk's turn, `server/side-proc.ts`). `WEEVILS_TALK_MODEL`
+  names another model; a Haiku-class value is refused and falls back to `sonnet`. Its usage is counted in the cost
+  ledger.
+- **Started ahead**: `POST …/warm` starts the process when the caret enters the field; it waits on its input (memory
+  only, no request is sent) and that talk's next answer takes it. Unused after 90 seconds it is ended; two at most wait
+  at once (a third ends the oldest); none outlives the server. Four answers or tellings are written at once at most.
+- **Codex** (the person runs Codex): the whole answer at low effort (`fast.ts relay`), which the app then paces.
+- Measured on 2026-12-14 with the real CLI, on a 4-core server under load: started cold, the first word after about
+  1.5 s and a three-sentence answer whole after about 2.3 s; started ahead, about 1.0 s and 1.7 s.
+
+The structured reads stay on `fast.ts smart` with a schema: a briefing's position, « already in hand? », what a
+wrap-up keeps.
 
 ### In context
 
@@ -100,28 +161,60 @@ thread, and the sessions of that project with their state. When it disagrees wit
 
 ### Fast exits
 
-Under the team's line the room offers its ways out (`Talk.exits`): the action it proposed (a do link, like an option),
-« Continue in <session> » when a session already works on it (open link: the room closes and the session opens), and
-« Take it to weevboss » when weevboss should take it, or after three exchanges with no action. A tap on the action, or
-the person saying yes to it (`go`), calls `POST …/act { to: 'action' | 'boss', text? }`: the action is sent to
-weevboss as the person's message (core `sendMain`, so it lands in the request ledger like anything they ask), with a
-brief of the talk; the talk is settled with `outcome.sent` (or `outcome.boss`). The room then fills with the action
-colours, rising from the bottom, the action written large in the room's own colour on it (still with reduce motion).
+Under the team's line the card offers its ways out (`Talk.exits`): the action it proposed (a do link, like an option),
+« Continue in <session> » when a session already works on it, and « Take it to weevboss » when weevboss should take
+it, or after three exchanges with no action. A tap on the action, or the person saying yes to it (`[[go]]`), calls
+`POST …/act { to: 'action' | 'boss', text? }`: the action is sent to weevboss as the person's message (core
+`sendMain`, so it lands in the request ledger like anything they ask), with a brief of the talk; the talk is settled
+with `outcome.sent` (or `outcome.boss`). When the person said yes in words, the team's short line (« On it. ») lands
+first, as it was written.
 
 ### Type
 
-Labels in For you and in the room (who speaks, the project, a briefing's masthead, « or ») are sentence case, normal
-tracking, small bold: never small spaced capitals. The talks' styles reset any theme's capitals on a card or in the room, and
-`test/talks-type.test.ts` keeps it so. No underline in the room or on the cards (the typing field is a
-soft tint, not a rule), and no separator lines: no rule above a masthead or a recap, none between figures or a
-fork's paths (`test/talks-type.test.ts`).
+Labels in a talk's card (who signs it, the project, a briefing's masthead, « or ») are sentence case, normal tracking,
+small bold: never small spaced capitals, whatever the theme. No underline (the field is a soft tint, not a rule), no
+separator lines. `test/talks-type.test.ts` keeps it so.
+
+## Mental age
+
+How a talk is told: a dial from 1 to 14 on top of every talk card (`AGE_MIN`, `AGE_MAX`), one setting per person kept
+by the server (default 5, `POST /api/talks/age { age }`, on every card as `TalkCard.age`). It is how much the person
+wants to know right now, not who they are: every level is written for a sharp adult, and none says a word about the
+level.
+
+| ages | what it reads like |
+|---|---|
+| 1–2 | one or two tiny sentences: the outcome and how to feel about it. « All good. It works now. » |
+| 3–5 | two or three short sentences in everyday words, no technical word at all: what happened and what it changes for you. 5 is the default, the most polished. |
+| 6–9 | names the thing, the cause and its effect, the one number that matters; three or four sentences |
+| 10–12 | the proper terms, each explained in passing, the steps in order, the trade-off when the facts show one |
+| 13–14 | what really happened underneath: the mechanism, the parts by name (files, commands, commits, figures), why it was so, what changed, what could still bite; up to nine short sentences, in order |
+
+- **A telling** is a talk told at one age: a headline (70 characters at most, shorter and simpler as the age goes
+  down) and a text with two to four key words in bold. `POST /api/talks/<id>/telling { age }` answers the one kept, or
+  writes it now with the model above: its words stream under the key `telling:<id>` (`tellingDraftKey`: the headline on
+  the first line, a blank line, then the text), then it is kept in the talk for good (`tellings`, one per age). One
+  write at a time per talk and age: a second call waits for the same one. When the dial moves again while a telling is
+  written, the last age asked is the one that streams; the earlier one finishes in silence and is kept too.
+- A talk just raised gets its telling at the current age written in the background; the card carries `telling` for
+  the current age as soon as it is kept, and shows its plain headline and dek until then.
+- It is written from the talk's facts, its headline and dek, its kind, what the team would say first, its options and
+  the live digest; from age 10, also from closer material when it is at hand (`server/talk-material.ts`: the commit a
+  fact names, its message and the files it touched, and the own words of the requests it is about). Never a
+  transcript.
+- Every level says what happened and whether anything is wanted from the person; when the talk asks them something,
+  the telling ends on that question. Nothing is invented: simpler means fewer details, never different facts, and a
+  deep level with little material is short rather than padded. No emoji, nothing cute, nothing alarming.
+- Written in the talk's own language (the one the person read weevils in when it was raised). The prompt
+  (`PROMPTS.telling` in `server/i18n/talks.ts`, with its level guide) is English.
+- The team's answers in the thread are told at the same age.
 
 ## Nothing said is lost
 
-On settle, the model extracts what the person decided, asked and said about the project's purpose; every line is
-checked against the person's own words (`groundedIn`: their words, and a "no" stays a "no") and dropped when they did
-not say it. An answer like "I don't know, later" writes nothing. Then `server/talk-outcomes.ts` writes, through the
-documentation protocol (docs/project-docs.md, `server/project-docs-http.ts projectDocs`):
+On settle (« Wrap up »), the model extracts what the person decided, asked and said about the project's purpose;
+every line is checked against the person's own words (`groundedIn`: their words, and a "no" stays a "no") and dropped
+when they did not say it. An answer like "I don't know, later" writes nothing. Then `server/talk-outcomes.ts` writes,
+through the documentation protocol (docs/project-docs.md, `server/project-docs-http.ts projectDocs`):
 
 - decisions → the project's `docs/project/DECISIONS.md` (`decide`, signed `owner`, from `talk <id>`);
 - purpose (first talks: building → summary, 90 days → winning, never again → never) → `PURPOSE.md` (`purpose`);
@@ -134,9 +227,14 @@ documentation protocol (docs/project-docs.md, `server/project-docs-http.ts proje
 A project with no repo, or a repo that has not adopted the protocol, falls back to weevboss's ledger (its decision
 trace, its notes). Only weevils' own "let's agree" talks carry a setting: an option an agent brings never does.
 
-The room ends on the team's last line, which says what was decided (the summary, or « Let it rest. Done… » for a
-choice), and a quiet « Close »: no recap list, no « written to », no rule above it. Where it was written stays in the
-outcome (`TalkOutcome.written`), unsaid.
+The talk ends on the team's last line, which says what was decided (the summary, or « Let it rest. Done… » for a
+choice): no recap list, no « written to ». Where it was written stays in the outcome (`TalkOutcome.written`), unsaid.
+
+**By itself.** A talk the person wrote in and then left for 30 minutes (`SETTLE_IDLE_MS`) is wrapped up by the server,
+with the same wrap, so what they said is written even if they never come back. It is checked where talks fade (when
+For you reads them). This wrap needs the model's read: when it fails the talk stays open and is tried again ten
+minutes later, three times at most; then it waits for the person, or fades like any talk left mid-way. If the person
+writes again while the model reads, the talk simply goes on.
 
 ## Bringing a talk (agents)
 
@@ -147,7 +245,16 @@ weevils talks
 ```
 
 Rare, grounded in checked facts, signed by the fitting role. The calm rules refuse politely and say why, and so does
-the fresh check (a subject already in hand is not raised).
+the fresh check (a subject already in hand is not raised). `--dek` is the one line under the headline; `--line` adds
+what the team would say first (read by the model and by the tellings, never shown as a line).
+
+**News** is an announcement: something that just happened and is worth telling. It needs at least one `--fact` (what
+shows it happened: the command and its result, the commit), and is signed product unless `--role` says otherwise:
+
+```sh
+weevils talk "The tests pass again" --kind news --project shop-app \
+  --dek "The cart fix is in." --fact "npm test: 412 passed, 0 failed, after commit 3a9b5f2"
+```
 
 A pushback names the position it pushes back on, in plain words, with `--against`: « You said the Mac install is
 ready. » sits above its headline (« Not proven yet: no Mac fix ran on a real Mac »). Without it the card states no
@@ -157,3 +264,18 @@ stance: never a bare « I disagree » with nothing to disagree with.
 weevils talk "Not proven yet: no Mac fix ran on a real Mac" --kind pushback --role critic --project weevils \
   --against "You said the Mac install is ready." --fact "Mac CI is frozen by billing"
 ```
+
+### Test talks
+
+To try talks on a real install without touching anything:
+
+```sh
+weevils talk "Try writing in this card" --kind news --fact "Nothing happened: this is a test" --test
+```
+
+A test talk (`TalkCard.test`) is brought through the same door (this machine only, never an automation's run). It
+skips the calm rules and the fresh check, is never counted in the history, never takes a real talk's place (three test
+talks at most, the oldest leaves), and is never news (no count, no notification). Any signed-in device may write in
+it; the model answers and its tellings are written like any talk's. But it reaches nothing: an action, « take it to
+weevboss », a choice or a wrap-up just end it with one line that says so. weevboss, the requests, the docs, the
+settings and the wrap-up's read are never called.

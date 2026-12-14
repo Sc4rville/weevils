@@ -251,10 +251,19 @@ describe('attach, key, command', () => {
 })
 
 describe('send : a slash command is a command, never words', () => {
-  it('D13 « /fast » sent by weevboss runs as a command in the pane, unsigned', async () => {
+  it('D13 « /fast » sent by weevboss runs as a command in the pane, unsigned, when the month’s money cap has room', async () => {
+    w.tempo = { moneyLeft: () => 5 } as unknown as typeof w.tempo
     const r = await run(w.send('s1', '/fast', 'weevboss'))
     expect(r).toEqual({ id: 's1', command: '/fast' })
     expect(textsSent()).toEqual(['/fast'])
+  })
+
+  it('D13a « /fast » with no money left (the cap starts at 0) is refused before tmux: fast mode is billed outside the plan', async () => {
+    w.tempo = { moneyLeft: () => 0 } as unknown as typeof w.tempo
+    const r = await run(w.send('s1', '/fast', 'weevboss'))
+    expect(r).toBeInstanceOf(Error)
+    expect((r as { status?: number }).status).toBe(402)
+    expect(mux.sendText).not.toHaveBeenCalled()
   })
 
   it('D13b another slash command from an agent is refused before tmux; prose starting with a path still goes', async () => {

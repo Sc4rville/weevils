@@ -1696,7 +1696,8 @@ export function Messages({
         </div>
       </Arrive>
     ) : g.kind === 'steps' ? (
-      <Arrive key={g.id} instant={i < instantBelow}>
+      // The live line of a session's thread takes the place of « … is working » (below) in the same paint: no rise.
+      <Arrive key={g.id} instant={i < instantBelow || (plain && working && i === liveAt)}>
         {(!plain || (working && i === liveAt)) && <Steps steps={g.steps} live={working && i === liveAt} plain={plain} />}
         {after?.(g.id)}
       </Arrive>
@@ -1803,6 +1804,13 @@ export function Messages({
         lastBy = by
         return out
       })}
+      {/* A session at work with no step to tell yet (it reads your message, it thinks, it writes): the same line, at
+          the same place as the live step that will follow it. A thread is never still while its agent works. */}
+      {session && plain && working && groups[liveAt]?.kind !== 'steps' && (
+        <Arrive key="at-work" cut>
+          <div className="msg band event plain working at-work"><div className="in"><WorkingMark author={author} /></div></div>
+        </Arrive>
+      )}
     </AnimatePresence>
     </>
   )

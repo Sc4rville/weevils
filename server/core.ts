@@ -514,7 +514,8 @@ export class Weevils {
     record: (talk, f) => this.recordSideTalk(talk, f),
     doing: (id) => this.sideDoing(id),
     topic: async (talk) => (needsTopic(talk) ? nextTopic(talk, path.join(DATA_DIR, 'side-talk-topics')) : null),
-    changed: () => this.bump(),
+    changed: (draftOnly) => this.bump(draftOnly ? 'draft' : undefined),
+    drafted: (id, text) => this.draftNow(`side:${id}`, text),
   }) : null
   /** Side talks beside a session (server/session-talks.ts): a read-only fork of its agent answers; on every machine,
    *  for its own sessions (the main one forwards the others'). */
@@ -525,7 +526,8 @@ export class Weevils {
     fold: async (talk) => ({ summary: (await haiku(sessionFoldPrompt(talk, this.store.get(this.resolveId(talk.session ?? ''))?.title), 90_000)).trim(), decisions: [], requests: [] }),
     record: (talk, f) => { if (talk.session && f.summary) this.sideNotes.add({ session: talk.session, talk: talk.id, at: talk.closedAt ?? Date.now(), text: f.summary, ...(talk.topic ? { topic: talk.topic } : {}) }) },
     topic: async (talk) => (needsTopic(talk) ? nextTopic(talk, path.join(DATA_DIR, 'side-talk-topics')) : null),
-    changed: () => this.bump(),
+    changed: (draftOnly) => this.bump(draftOnly ? 'draft' : undefined),
+    drafted: (id, text) => this.draftNow(`side:${id}`, text),
   }, 'session-side-talks.json')
   /** What closed session side talks leave in their session's thread, one line each. */
   readonly sideNotes = new SideNotes(path.join(DATA_DIR, 'side-notes.json'), () => this.bump())
@@ -647,7 +649,12 @@ export class Weevils {
   /** Attend la réponse écrite de weevboss à un message envoyé à `since` : terminée quand il ne travaille plus. */
   /** Devil mode : le message va à l'autre modèle, avec l'historique récent du fil. */
   devil(text: string) {
-    return devilSend(text, this.orchestratorMessages(), () => this.bump())
+    return devilSend(text, this.orchestratorMessages(), () => this.bump(), (id, words) => {
+      // Its answer growing alone (already under way, still under way): the apps that take deltas have the words.
+      const going = this.liveDrafts.has(`devil:${id}`) && words !== undefined
+      this.draftNow(`devil:${id}`, words)
+      this.bump(going ? 'draft' : undefined)
+    })
   }
 
   async waitMainReply(since: number, timeoutMs: number): Promise<string | null> {
@@ -786,8 +793,13 @@ export class Weevils {
   private titleRetry = new TitleRetry()
   private catalogCache: { at: number; list: CatalogEntry[] } | null = null
   version = 1
-  private listeners = new Set<() => void>()
+  private listeners = new Set<(draftOnly: boolean) => void>()
   private bumpTimer: NodeJS.Timeout | null = null
+  /** Every bump of the coming change only said a draft's text grew (the apps that take deltas have it already). */
+  private bumpDraftOnly = true
+  /** The words being written, by key (« main », « side:<talk> », « devil:<message> »), for the live stream's deltas. */
+  private liveDrafts = new Map<string, string>()
+  private draftListeners = new Set<(k: string, text: string | undefined) => void>()
   private snap: Snapshot | null = null
   /** Claude Code here (installed, signed in): on this machine's line of the snapshot, so the main machine knows. */
   private claude = claudeHere()
@@ -937,19 +949,38 @@ export class Weevils {
     setInterval(() => this.bump(), 30_000)
   }
 
-  onChange(fn: () => void) {
+  /** fn(draftOnly): the snapshot moved; draftOnly when the only cause was a draft's text growing. */
+  onChange(fn: (draftOnly: boolean) => void) {
     this.listeners.add(fn)
     return () => this.listeners.delete(fn)
   }
 
-  bump() {
+  /** A draft's text, each time it changes (undefined: it ended): the live stream cuts its deltas from it. */
+  onDraft(fn: (k: string, text: string | undefined) => void) {
+    this.draftListeners.add(fn)
+    return () => this.draftListeners.delete(fn)
+  }
+
+  /** The words being written under key k, now (undefined: none any more). */
+  private draftNow(k: string, text: string | undefined) {
+    if (this.liveDrafts.get(k) === text) return
+    if (text === undefined) this.liveDrafts.delete(k)
+    else this.liveDrafts.set(k, text)
+    for (const fn of this.draftListeners) fn(k, text)
+  }
+
+  /** cause « draft »: only a draft's text grew (not its start, not its end). */
+  bump(cause?: 'draft') {
     this.snap = null
+    if (cause !== 'draft') this.bumpDraftOnly = false
     if (this.bumpTimer) return
     this.bumpTimer = setTimeout(() => {
       this.bumpTimer = null
+      const draftOnly = this.bumpDraftOnly
+      this.bumpDraftOnly = true
       this.version++
       this.snap = null
-      for (const fn of this.listeners) fn()
+      for (const fn of this.listeners) fn(draftOnly)
       this.notifyTransitions()
       this.announceCuts()
     }, 200)
@@ -3977,6 +4008,7 @@ export class Weevils {
     let changed = false
     let raw = ''
     let t: Transcript | undefined
+    const prev = this.mainDraft?.text
     if (id && turns.isTurn(id)) {
       changed = this.store.poll(path.join(turns.transcripts, `${id}.jsonl`))
       const st = pumpState(id)
@@ -3988,9 +4020,14 @@ export class Weevils {
     let next: { text: string; at: number } | null = null
     if (raw && !said(raw)) next = { text: raw, at: now }
     else if (!raw && this.mainDraft && !said(this.mainDraft.text) && now - this.mainDraft.at < 3000) next = this.mainDraft
-    if ((next?.text ?? '') !== (this.mainDraft?.text ?? '')) changed = true
     this.mainDraft = next
+    this.draftNow('main', next?.text)
+    // Its words growing alone: the apps that take deltas have them already (its start and its end ping everyone).
     if (changed) this.bump()
+    else if ((next?.text ?? '') !== (prev ?? '')) {
+      if (prev && next) this.bump('draft')
+      else this.bump()
+    }
   }
 
   /** How a side talk's turn is launched: its folder, its environment (the account, its id), Claude and its flags. */

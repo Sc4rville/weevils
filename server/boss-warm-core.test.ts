@@ -104,6 +104,31 @@ describe("weevboss's turn started ahead, in weevilsd", () => {
     expect(w.mainDraft).toBeNull()
   })
 
+  it("its words reach the live stream; their growth alone is a draft's change, its start and end are not", async () => {
+    await pumpTurns()
+    const id = launch.mock.calls[0][4]
+    waiting(id)
+    w.bossTurns.enqueue('yo')
+    await pumpTurns()
+    const st = (draft: string) => fs.writeFileSync(path.join(PUMP_DIR, `${id}.json`), JSON.stringify({ pid: 1, sessionId: id, ready: true, working: true, queued: 0, question: null, exited: null, at: Date.now(), draft }))
+    const heard: [string, string | undefined][] = []
+    w.onDraft((k: string, text: string | undefined) => heard.push([k, text]))
+    const bump = vi.spyOn(w, 'bump')
+    st('Hey! Nothing')
+    w.followTurn()
+    expect(bump).toHaveBeenLastCalledWith()
+    st('Hey! Nothing runs')
+    w.followTurn()
+    expect(bump).toHaveBeenLastCalledWith('draft')
+    w.followTurn() // the same words: nothing
+    expect(bump).toHaveBeenCalledTimes(2)
+    w.mainDraft = { ...w.mainDraft, at: 0 } // ended long ago, never read: gone
+    st('')
+    w.followTurn()
+    expect(bump).toHaveBeenLastCalledWith()
+    expect(heard).toEqual([['main', 'Hey! Nothing'], ['main', 'Hey! Nothing runs'], ['main', undefined]])
+  })
+
   it('a model or effort change closes it; the message then starts fresh under the same id', async () => {
     await pumpTurns()
     const id = launch.mock.calls[0][4]

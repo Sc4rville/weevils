@@ -49,6 +49,7 @@ import { autoOfSession, slotOf } from './auto-model'
 import { LiveBlock, Words, useFresh } from './convo/live'
 import { Arrive, Reply, continues, isStandIn, useMine, useWatched } from './convo/thread'
 import { Done, LIFE_OUT, Presence, Rolling, useTurnEnd } from './convo/presence'
+import { openOut } from './out-link'
 
 /** Ressort commun : léger dépassement, pour que les bandes aient de l'inertie. */
 export const spring: Transition = { type: 'spring', stiffness: 420, damping: 32, mass: 0.9 }
@@ -218,7 +219,7 @@ export function AskButton({ session }: { session: Session }) {
   const label = ask.kind === 'link' ? t.askLink : ask.kind === 'paste' ? t.askPaste : t.askReply
   const go = async () => {
     setErr(null)
-    if (ask.kind === 'link' && ask.url) return void window.open(ask.url, '_blank', 'noopener')
+    if (ask.kind === 'link' && ask.url) return void openOut(ask.url)
     if (ask.kind !== 'paste') return push({ kind: 'session', id: session.id })
     setBusy(true)
     try {

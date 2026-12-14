@@ -25,6 +25,7 @@ import { AutoMark, Icon } from './icons'
 import { mergePending, type Pending } from './pending'
 import { FootError, Shell } from './shell'
 import './h24.css'
+import { openOut } from './out-link'
 
 /** The newest run's report, unfolded on the page: this much of it. */
 const REPORT_HEAD = 600
@@ -487,7 +488,7 @@ function Produced({ id, d, machine, short: brief = false }: { id: string; d: Aut
         </Fold>
       )}
       {d.links.map((url) => (
-        <Line key={url} ch={<Icon name="external" />} onClick={() => window.open(url, '_blank', 'noopener')}>
+        <Line key={url} ch={<Icon name="external" />} onClick={() => openOut(url)}>
           {url.replace(/^https?:\/\//, '').replace(/\/$/, '')}
         </Line>
       ))}

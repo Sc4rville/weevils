@@ -108,6 +108,9 @@ next's side bar has a « pages » band: the person's own pages, anything they as
   (`WEEVILS_PUBLIC_URL`) and the new interface's (`WEEVILS_NEXT_URL`), learnt from the snapshot (`src/ui/own-hosts.ts`).
   weevboss prints the public address; a person on the other one still stays in the app. Anyone else's address is a
   link out.
+- A link out opens in a new tab, except in an iPhone's home-screen app, which never opens a new window (a tap on a
+  `target="_blank"` link did nothing there, 2026-12-14): there the link is followed in place, and iOS shows the other
+  site in Safari's sheet over the app (`src/ui/out-link.ts`, every link of the app; `openOut` for a tap's own handler).
 - A published folder or file stays where it was made; the page follows its updates. It must be inside the projects
   folders or weevils' data folder. Pages built by weevils (`list`, `library`) live in `~/.local/share/weevils/pages/`.
 - Never use a preview domain (`expose`) for these pages: those are public.

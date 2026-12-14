@@ -8,6 +8,7 @@ import '../../src/ui/foryou.css'
 import './next.css'
 import { Fragment, StrictMode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
+import { installOutLinks } from '../../src/ui/out-link.ts'
 import { AnimatePresence, MotionConfig, animate, motion, useMotionValue, useTransform, type MotionValue, type PanInfo } from 'motion/react'
 import type { Optimizer, Project, Session, Snapshot, Tool } from '../../shared/api.ts'
 import { EngineName, sessionEngine } from '../../src/ui/engine-label.tsx'
@@ -1146,5 +1147,7 @@ function TalkHost({ children }: { children: React.ReactNode }) {
 registerWorker()
 keepFresh()
 installScrollHint()
+// Links to other sites open from an iPhone's home-screen app too (src/ui/out-link.ts).
+installOutLinks()
 staleApp.check = freshNow
 createRoot(document.getElementById('root')!).render(<StrictMode><CalmBoundary><MotionConfig reducedMotion="user"><App /></MotionConfig></CalmBoundary></StrictMode>)

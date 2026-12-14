@@ -1,14 +1,14 @@
-// The Tempo mode icons, in one place: placeholders from weevils' own set until custom ones replace them
-// (to draw your own: swap a name here, or point a mode at a new path in icons.tsx; nothing else changes).
-import type { TempoMode } from '../../shared/tempo.ts'
+// Tempo's icons, in one place (src/ui/icons.tsx draws them on weevils' own grid: one square-cut line, System's look):
+// each mode a tank filled to its line, and a repo's priority (the star: dim for Normal, lit for Focus; Hold, two bars).
+import type { Priority, TempoMode } from '../../shared/tempo.ts'
 import type { IconName } from './icons'
 
 export const TEMPO_ICONS: Record<TempoMode, IconName> = {
-  pause: 'pause',
-  standby: 'sleep',
-  cruise: 'play',
-  turbo: 'chevron',
-  max: 'arrow',
-  fleet: 'agents',
-  swarm: 'usage',
+  pause: 'tempoPause',
+  standby: 'tempoStandby',
+  cruise: 'tempoCruise',
+  turbo: 'tempoTurbo',
+  max: 'tempoMax',
 }
+
+export const PRIORITY_ICONS: Record<Priority, IconName> = { normal: 'star', focus: 'star', hold: 'pause' }

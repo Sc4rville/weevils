@@ -30,6 +30,7 @@ import { ensurePush } from './push'
 import { useT } from './i18n'
 import M from './i18n/app'
 import { reportTimeZone } from './time-zone'
+import { tellWorker } from './worker-state'
 
 const THEME_KEY = 'weevils-theme'
 
@@ -116,7 +117,7 @@ export default function App() {
     if (live.snap) setNow(Date.now())
     if (live.snap) {
       adoptUnknown(live.snap.sessions)
-      navigator.serviceWorker?.controller?.postMessage({ type: 'notification-state', sessions: live.snap.sessions.map(s => ({ id: s.id, status: s.status, archived: s.archived })), relayNeedsApproval: live.snap.relay?.plans?.some(p => !p.resolved && (p.state === 'ready' || p.state === 'failed')) ?? false })
+      tellWorker(live.snap)
     }
   }, [live.snap])
   // Autorisation déjà donnée : l'appareil se ré-abonne à chaque lancement (clé changée, serveur réinstallé…).

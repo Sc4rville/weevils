@@ -13,7 +13,8 @@
 #   weevils new <projet> "message" [codex]   weevils projects
 #   weevils project new <nom>            le dossier d'un nouveau projet (avec git), dans le dossier des projets
 #   weevils do "travail" [codex]         une session qui s'en charge (installer, créer un repo…), et demande d'abord si besoin
-#     new et do : --on <machine> la lance sur cette machine-là (le fichier ou le travail lourd y est)
+#     new et do : --on <machine> la lance sur cette machine-là (le fichier ou le travail lourd y est) ;
+#     --model <modèle> --effort <niveau> --kind light|usual|hard --ask rN pour Tempo (docs/product/tempo.md)
 #   weevils downloads [<machine>]        le dossier Téléchargements de chaque machine connectée (server/downloads.ts) ;
 #   weevils fetch <machine>:<fichier> [dossier]   en rapporte un ici (~/Downloads/<machine>/ par défaut), binaire compris
 #   weevils setup [install | github | npm | key <NOM> | ask <brique> | mark <id>]   weevils config set <CLÉ> <valeur>
@@ -96,7 +97,7 @@ if [ "$(wv_lang)" = fr ]; then
   # i18n-ignore : messages français, l'anglais est juste en dessous (même chose dans la branche else)
   usage='weevils sessions                     weevils read <id> [n]        weevils send <id> "message" [--say "phrase courte"]
 weevils resume <id>                  weevils new <projet> "message" [codex]   weevils projects
-weevils project new <nom>            weevils do "travail" [codex]   (new et do : --on <machine> pour la lancer sur cette machine)
+weevils project new <nom>            weevils do "travail" [codex]   (new et do : --on <machine> pour la lancer sur cette machine ; --model, --effort, --kind light|usual|hard, --ask rN)
 weevils downloads [<machine>]        weevils fetch <machine>:<fichier> [dossier]   les téléchargements des autres machines, ici
 weevils recall <id>                  weevils boss
 weevils setup [install | github | npm | key <NOM> | ask <brique> [--since <date> | --match <mots> | --all] | ask claude [<machine>] | mark <id>]   weevils config set <CLÉ> <valeur>
@@ -174,7 +175,7 @@ weevils page proposal [<slug>]   la page, ses choix et l’état de chaque optio
 else
   usage='weevils sessions                     weevils read <id> [n]        weevils send <id> "message" [--say "short line"]
 weevils resume <id>                  weevils new <project> "message" [codex]  weevils projects
-weevils project new <name>           weevils do "job" [codex]   (new and do: --on <machine> to start it on that machine)
+weevils project new <name>           weevils do "job" [codex]   (new and do: --on <machine> to start it on that machine; --model, --effort, --kind light|usual|hard, --ask rN)
 weevils downloads [<machine>]        weevils fetch <machine>:<file> [folder]   the downloads of the other machines, here
 weevils recall <id>                  weevils boss
 weevils setup [install | github | npm | key <NAME> | ask <brick> [--since <date> | --match <words> | --all] | ask claude [<machine>] | mark <id>]   weevils config set <KEY> <value>
@@ -263,6 +264,8 @@ start_session() {
   code=${out##*$'\n'}
   if [ "$code" = 200 ]; then printf '%s' "${out%$'\n'*}" | json "print(E['WVM_NEW']+d['id'][:8]+(' @'+d['machine']+' ('+d.get('why','')+')' if d.get('machine') else ''))"; return; fi
   echo "weevils: $(printf '%s' "${out%$'\n'*}" | "$py" -c 'import json,sys,os; print(json.load(sys.stdin).get("error") or os.environ["WVM_ERROR"])' 2>/dev/null || echo "$WVM_ERROR $code")" >&2
+  # 429: Tempo holds the start for now (the line, the seats, the steps, Pause or Hold): not a failure, it waits.
+  [ "$code" = 429 ] && exit 75
   exit 1
 }
 
@@ -357,7 +360,9 @@ print(json.dumps(e) if e else "null")' "$ev_demo" "$ev_ver" ${ev_limits[@]+"${ev
 
 # send / new / do: --say "…" (anywhere after the command) is the one short line the thread shows in place of a long
 # brief, said like a manager to a colleague; the agent still gets the whole brief (server/brief-says.ts).
-say='' on_machine=''
+# new / do: --model <haiku|sonnet|opus|fable> and --effort <low|medium|high|max> (always honoured), --kind
+# <light|usual|hard> (how hard the task is: Tempo's table turns it into a model), --ask rN (the request it serves).
+say='' on_machine='' t_model='' t_effort='' t_kind='' t_ask=''
 case "${1:-}" in
   send|new|do)
     args=()
@@ -367,6 +372,14 @@ case "${1:-}" in
         --say=*) say=${1#--say=}; shift ;;
         --on) on_machine=${2-}; shift $(( $# > 1 ? 2 : 1 )) ;;
         --on=*) on_machine=${1#--on=}; shift ;;
+        --model) t_model=${2-}; shift $(( $# > 1 ? 2 : 1 )) ;;
+        --model=*) t_model=${1#--model=}; shift ;;
+        --effort) t_effort=${2-}; shift $(( $# > 1 ? 2 : 1 )) ;;
+        --effort=*) t_effort=${1#--effort=}; shift ;;
+        --kind) t_kind=${2-}; shift $(( $# > 1 ? 2 : 1 )) ;;
+        --kind=*) t_kind=${1#--kind=}; shift ;;
+        --ask) t_ask=${2-}; shift $(( $# > 1 ? 2 : 1 )) ;;
+        --ask=*) t_ask=${1#--ask=}; shift ;;
         *) args+=("$1"); shift ;;
       esac
     done
@@ -794,7 +807,7 @@ for t in rows: print(f\"{t['id']}  [{t['kind']} · {t['role']}{' · test' if t.g
     text=${3:?$a_first}
     no_flag "$project" new; no_flag "$text" new
     tool=claude; [ "${4:-}" = codex ] && tool=codex
-    "$py" -c 'import json,sys; d={"projectId":sys.argv[1],"tool":sys.argv[2],"text":sys.argv[3],"from":sys.argv[4],"sourceThread":sys.argv[5],"say":sys.argv[6]}; sys.argv[7] and d.update(machineId=sys.argv[7]); print(json.dumps(d))' "$project" "$tool" "$text" "$sender_from" "$source_thread" "$say" "$on_machine" \
+    "$py" -c 'import json,sys; d={"projectId":sys.argv[1],"tool":sys.argv[2],"text":sys.argv[3],"from":sys.argv[4],"sourceThread":sys.argv[5],"say":sys.argv[6]}; sys.argv[7] and d.update(machineId=sys.argv[7]); [d.update({k:v}) for k,v in zip(("model","effort","kind","ask","parentSession"),sys.argv[8:13]) if v]; print(json.dumps(d))' "$project" "$tool" "$text" "$sender_from" "$source_thread" "$say" "$on_machine" "$t_model" "$t_effort" "$t_kind" "$t_ask" "$caller_session" \
       | start_session ;;
   project)
     # Le dossier d'un nouveau projet, avec git : <dossier des projets>/<nom>. Rien d'autre (le repo GitHub, le code :
@@ -809,7 +822,7 @@ for t in rows: print(f\"{t['id']}  [{t['kind']} · {t['role']}{' · test' if t.g
     text=${2:?$a_job}
     no_flag "$text" "do"
     tool=claude; [ "${3:-}" = codex ] && tool=codex
-    "$py" -c 'import json,sys; d={"projectId":"","tool":sys.argv[1],"text":sys.argv[2],"from":sys.argv[3],"sourceThread":sys.argv[4],"say":sys.argv[5]}; sys.argv[6] and d.update(machineId=sys.argv[6]); print(json.dumps(d))' "$tool" "$text" "$sender_from" "$source_thread" "$say" "$on_machine" \
+    "$py" -c 'import json,sys; d={"projectId":"","tool":sys.argv[1],"text":sys.argv[2],"from":sys.argv[3],"sourceThread":sys.argv[4],"say":sys.argv[5]}; sys.argv[6] and d.update(machineId=sys.argv[6]); [d.update({k:v}) for k,v in zip(("model","effort","kind","ask","parentSession"),sys.argv[7:12]) if v]; print(json.dumps(d))' "$tool" "$text" "$sender_from" "$source_thread" "$say" "$on_machine" "$t_model" "$t_effort" "$t_kind" "$t_ask" "$caller_session" \
       | start_session ;;
   setup)
     # L'état réel de chaque brique (machine, Claude Code, GitHub, voix, diable, e-mail…), la marche à suivre pour

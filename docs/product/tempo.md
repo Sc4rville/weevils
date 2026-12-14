@@ -1,96 +1,108 @@
 # Tempo
 
-How fast weevils takes requests, per repo, under one global ceiling. It replaces the speed-modes draft: the five
-modes it named stay (Pause, Standby, Cruise, Turbo, Max) and two come above them (Fleet, Swarm).
+How much of the subscriptions and machines weevils' own work may use. One global mode, a priority per repo, a
+monthly money cap. Rebuilt on 14 Dec 2026 (the plan: the proposal « Tempo rebuilt: what to build », 13 Dec; requests
+r1151 to r1159). It replaces the seven modes, the per-repo pace and the locked-mode panel.
 
-Code: `shared/tempo.ts` (modes and constants), `server/tempo.ts` (the arithmetic, pure), `server/spend-ledger.ts`
-(the measured history), `server/tempo-service.ts` (wiring, `GET/POST /api/tempo`), `src/ui/tempo.tsx` (the icon, the
-band, the panel), `src/ui/tempo-icons.ts` (the icons, one map).
+Code: `shared/tempo.ts` (modes and constants), `server/tempo.ts` (the arithmetic, pure, and `TempoStore`, the person's
+choices in `DATA_DIR/tempo.json`), `server/tempo-service.ts` (the live state in `DATA_DIR/tempo-state.json`, the
+2-minute tick, the start door), `server/index.ts` (what it reads: meters, machines, money; `GET/POST /api/tempo`,
+`GET /api/machine/seats`), `server/core.ts` (`create()` asks the door), `next/src/factory.tsx` (the screen),
+`src/ui/tempo.tsx` (the hook, the star).
 
 ## The one rule
 
-Every mode but Pause takes requests. A lower mode slows the pace (fewer agents, lighter models, a longer queue); it
-never stops intake and never leaves a request waiting forever. Pause is the only state that stops new work.
+weevils' own work (agents, weevboss, automations) never takes a subscription meter past the mode's line. The
+person's own word goes up to the real limit: a session they start from the app, a request where they said « now » or
+named a model (« use Opus », « use Fable »). Pause stops every new agent but the person's own.
 
-The longest the oldest request of a repo waits, counted from the moment that repo has nothing running: Max and up
-at once, Turbo at once, Cruise 1 hour, Standby 4 hours (`MAX_WAIT_MS`). The budget decides how fast and how strong,
-never whether. The one exception is outside weevils: every Claude account and Codex at their real limit; the queue
-starts again by itself the minute a window reopens. `server/tempo.test.ts` simulates a week in every mode with the
-budget 40 points over its pace: all 20 requests start, oldest first, none past its limit; Pause starts none.
+## The five modes
 
-## The control
+| Mode | Line on every meter | Seats it may fill | New agents, per step | At most per repo | Models (light, usual, hard) |
+|---|---|---|---|---|---|
+| Pause | 0 % | none | — | 0 | — |
+| Standby | 25 % | 10 % (at least 1) | a quarter, every 60 min | 1 | Haiku, Sonnet, Opus |
+| Cruise | 50 % | 40 % (at least 2) | a quarter, every 30 min | 2 | Sonnet, Opus, Opus |
+| Turbo | 75 % | 70 % (at least 2) | a quarter, every 15 min | 3 | Sonnet, Opus, Fable |
+| Max | 90 % | all | a quarter, every 10 min | 4 | Sonnet, Opus, Fable |
 
-- A repo's Requests page has one icon at the top. A tap sets the next mode: only the icon changes, and a slim band
-  slides in from the side: « At this rate weevils will use up to X tokens a day, at most Y % of your active
-  intelligence and Z GB of your VPS », with how sure it is (« rough: 6 days of history »).
-- Past the highest open mode, or on a long press, a wide panel drops from the top: a track with the 7 modes, the
-  locked ones shown. A tap on a mode shows its card: agents at once, what it needs, one example, and for a locked
-  mode what opens it (subscriptions, a machine, the host's next plan and price when weevils knows it).
-- Settings has the global Tempo, same control. It is the ceiling: no repo goes above it (a repo set higher runs at
-  the ceiling, and its band says « capped by your global Tempo »). A repo never set runs at Cruise, today's pace, or
-  at the ceiling when that is lower. The ceiling starts at Max: only a repo turned up spends more than before.
+A new install starts on Cruise. Fleet and Swarm are gone: a saved one reads as Max; `veille` is Standby.
 
-## The modes
+## The meters, and the unit
 
-| Mode | Agents at once | Opens with (agent-hours a day the plans feed) | Over the week's pace |
-|---|---|---|---|
-| Pause | 0 | always | nothing starts |
-| Standby | 1 | any plan | only the floor: one start per 4 h of a free repo, light tier |
-| Cruise | 2 | any plan | from the line up: one agent, light tier, floor 1 h |
-| Turbo | 4 | 8 | up to 10 points over: full pace; past it: one agent, light |
-| Max | 6 | 15 (about one Max 20x) | full pace until the real limit |
-| Fleet | 12 | 30 (about two) | idem |
-| Swarm | 24 | 60 (about four) | idem |
+- **Every meter, every account** (r1151): Claude's 5-hour window, its week and Fable's own weekly cap, for each
+  account signed in (or the one), and Codex's when Codex is on. A reading older than 15 minutes is not trusted.
+- **The unit**: the meter percent an hour of agent work takes, learned per provider and plan from two readings in a
+  row against the hours worked meanwhile on every machine (a working session and each of its working sub-agents is
+  one agent). Models are spread by weight (an hour of Fable 2.8 of Opus, Sonnet 0.17, Haiku 0.01) until each is
+  measured. A meter never read is estimated from the hours worked against the plan's default, and says so.
+- **Daily pacing** (r1152): today's room on a meter = (line − where it stood this morning) / days left in its window,
+  minus what was spent today and the hours already booked. A start books its kind's hours (light 15 min, usual 1 h,
+  hard 1 h 54) and starts when there is room for 15 minutes; the brake stops an agent at the line after its step.
+- **The brake**: an account past the line asks its newest agents to finish their step, write where they stopped and
+  end their turn; at Fable's own cap a Fable agent carries on with Opus. When the window reopens they are told to go on.
 
-A mode also needs the machine to carry its agents: by default half a core, 1 GB of memory and 1.5 GB of disk per
-working agent, keeping 20 % of the cores, 15 % of the memory and 10 GB of disk free. A mode chosen and no longer
-open (an account removed) runs as the highest open one.
+## The seats
 
-Model tiers by mode: Standby light; Cruise and Turbo usual; Max and up strong; any mode slowed by the pace, light.
+Measured on every machine online (r1153): about one core and 0.6 GB of memory per working agent, keeping 20 % of
+the cores and 15 % of the memory free; a gentle machine (a laptop or a PC someone uses) counts half its cores; a
+machine asleep or turned off in Your factory counts none. A hot machine loses a seat; 30 calm minutes give it back.
+Other machines answer `GET /api/machine/seats` (older ones: their jobs capacity).
 
-## The global ceiling, split fairly
+## No runaway agents
 
-The global mode's agents are shared between the active repos (a queue or something running): each wants its own
-mode's agents (never above the global one), the ceiling is split equally, and what a repo does not use goes to the
-others. A tie gives the extra agent to the repo listed first.
+New agents start in steps (r1156): a quarter of the mode's seats, refilled on the mode's clock; at most 4 per repo in
+any mode, sub-agents counted. A provider error (a quota or API interruption) halves that provider's agents; one comes
+back per 15 calm minutes. The 36-fortnight simulation (`server/tempo-sim.test.ts`: a VPS and a gentle PC asleep at
+night, the person's own sessions, provider errors, a burst of 50 helpers) never crosses a line or a seat count,
+starts most of what is asked, and never more than a few agents in 10 minutes.
 
-## The numbers: measured, never assumed
+## Models in code, your word first
 
-- **The spend ledger** (`DATA_DIR/spend-ledger.json`, on the machine only): per day, forever, the list-price dollars,
-  tokens, answers and agent-hours per repo, model and tool; per session for 90 days; every subscription meter
-  reading (Claude and Codex: plan, % of the week and of the 5-hour window, source, time) for 120 days. An agent-hour
-  is a 5-minute slice in which a session answered. It is fed every 10 minutes from the transcripts
-  (`server/spend.ts`), so it keeps days that Claude Code later deletes.
-- **The plan's size** is learned from the provider's own meter: each week, the spend up to a reading over its
-  percent (`spend-calibration.jsonl`, now written every 10 minutes, not only when the app is open). The value is
-  the latest week, the range the last 4 weeks; « rough » until 3 weeks are measured.
-- **The cost of an agent-hour** (dollars and tokens) is the median of the last 28 days; the range is the quartiles,
-  at least ±30 % until 7 days are measured; with none, a labelled default ($13, 6 M tokens).
-- **The machine**: cores, memory, free disk read from the machine; the host's plan and next plan from its own site
-  (`server/discover.ts`, weekly).
-- Each figure carries its source, its time and its confidence (`measured`, `rough`, `default`); the band says it.
+weevboss rates each start light, usual or hard (`weevils new|do --kind`, with `--ask rN` for the request it serves);
+the mode's table gives the model and the effort (light low, hard high). A model named by the person or the agent
+always wins. The person's own start from the app keeps their usual model (r1155). Codex starts keep Codex's model.
 
-## Starting work
+## Priority per repo
 
-Every minute the server reads each repo's queue from the request ledger (requests never sent, except those the
-user said « later »; requests whose session was cut go back to the queue), applies the split and the pace, and
-hands each due start to weevboss as an intake wake-up (`server/boss-wakeups.ts`): weevboss writes the brief and
-sends it. Intake wake-ups run in every mode but Pause, without the triage pass and outside the daily cap of
-follow-ups. A start is raised once, then again only if it is still waiting: after its mode's wait (an hour at least), doubled each time, at most once a day, so a request weevboss cannot start never costs a turn an hour.
+A star per repo (r1159): Normal; Focus (starts first, a 3× share when seats are short); Hold (takes requests, starts
+nothing until the person says « now »). An older per-repo mode set above the global one became Focus, Pause became Hold.
 
-## Rules kept from before
+## Money
 
-- The user's own words win: « now » sends at once, « later » waits for the user (`server/request-handling.ts`).
-- Follow-ups (results, questions, cuts, the self-check) wake weevboss from Cruise up only; Standby takes starts only.
-- The older readers still see one speed mode: the mode of weevboss's own queue (requests about no repo), Standby
-  read as `veille`, Fleet and Swarm as `max`. Never set, that is Cruise, as before.
-- `WEEVILS_SPEED_MODE` sets the global ceiling until it is first set in the app.
+A monthly cap on money spent beyond the plans (r1157): fast mode, GPU pods, extra usage. It starts at 0: nothing paid
+until the person raises it, from the app only (an agent's request is refused). Fast mode (`/fast`) is refused while
+nothing is left; sessions get `WEEVILS_MONEY_LEFT` and, at 0, fast mode switched off; weevils never confirms a
+« use credits » prompt by itself. GPU pods are never started by a mode: weevboss proposes them as a decision, within
+what is left. What is counted: this machine's fast-mode entries at list prices and running pods' hourly rate.
+
+## The screen
+
+Your factory, Tempo (r1158, r1154): the mode's icon and name, four cells (Standby to Max; Pause is a tap on the lit
+cell, below), one bar (the main meter, its line, today's room in stripes), a dot per seat. Holding the bar shows every meter;
+the money row there takes ±10 $. A tap on a cell shows its line on the bar for a moment, then takes it (a second tap
+takes it at once; meanwhile a tap on the mode in use cancels); otherwise a tap on the mode in use is Pause. The five
+icons are drawn in the System theme's line style: a frame filling up one stroke per mode.
+
+## How a start goes
+
+```mermaid
+flowchart TD
+  A[Meters of every account] --> B[The mode's line and today's room]
+  C[Seats of every machine] --> D{The start door}
+  B --> D
+  E[Steps, repo limit, priority] --> D
+  D -->|room| F[Starts with the table's model]
+  D -->|no room| G[Waits: 429, said in the mode's words]
+```
+
+A held start answers 429 with why (Pause, Hold, the line, seats, the step and when it opens, the repo's limit, a
+provider error); `weevils new` exits 75, which weevboss reads as « queued », not a failure. Tempo raises the request
+again when there is room (once, then after the mode's wait, doubled each time, at most once a day).
 
 ## Not yet
 
-- Per-account spend: transcripts do not say which Claude account answered; the tank counts the signed-in accounts
-  at the size measured on the main one.
-- Codex counts for the hard limit (work can go on there) but not yet in the agent-hours a day.
-- Model prices are the list prices written in `server/spend.ts`, not fetched.
-- Paid services (RunPod) are not in the ledger yet.
-- The machine's share per working agent is a default until weevils records which sessions were working each minute.
+- Agents started directly on another machine's own weevilsd (not through the main one) skip the door.
+- Fast mode on other machines is always off (they do not know the money left yet).
+- Money counts only this machine's fast-mode entries and pod rates, not extra usage billed by the provider.
+- The pod watchdog (stop a pod when the money runs out) is not built.

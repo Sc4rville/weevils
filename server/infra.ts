@@ -776,19 +776,15 @@ export function readAny(p: string): { path: string; size: number; binary: boolea
   return { path: full, size: st.size, binary, content: binary ? '' : buf.toString('utf8'), truncated: st.size > max }
 }
 
-// ---------------------------------------------------------------- pour Tempo (server/tempo.ts)
+// ---------------------------------------------------------------- for Tempo's seats (server/tempo.ts seatsOf)
 
-/** La machine telle que Tempo la compte : cœurs, mémoire, disque libre, et l'offre de l'hébergeur quand elle est connue. */
-export async function machineInput(): Promise<import('./tempo.ts').MachineInput> {
+/** This machine as Tempo counts its seats: its cores (the container's limit), its memory, what its own work takes
+ *  besides the agents (GB), whether it is kept gentle, and whether it is hot (the last minute). Cheap: no process walk
+ *  beyond the last measure. GET /api/machine/seats answers it to the main machine. */
+export function seatsHere(gentle: boolean): { cores: number; memGb: number; baseMemGb?: number; gentle: boolean; hot: boolean; load1: number } {
   const m = meminfo()
-  const d = disk()
-  const cores = effectiveCores()
-  let host: import('./tempo.ts').MachineInput['host']
-  try {
-    const o = offer(await facts(), cores, m.total, d.total)
-    if (o) host = { ...(o.plan ? { plan: o.plan } : {}), ...(o.nextPlan ? { nextPlan: o.nextPlan } : {}), ...(o.nextVcpu ? { nextVcpu: o.nextVcpu } : {}), ...(o.nextRamGb ? { nextRamGb: o.nextRamGb } : {}), ...(o.nextPrice != null ? { nextPrice: o.nextPrice } : {}), ...(o.currency ? { currency: o.currency } : {}) }
-  } catch {
-    /* pas d'offre connue : Tempo dit seulement les cœurs et la mémoire qu'il faudrait */
-  }
-  return { cores, memGb: m.total / 1024 ** 3, diskFreeGb: Math.max(0, d.total - d.used) / 1024 ** 3, at: Date.now(), ...(host ? { host } : {}) }
+  const c = current
+  const memGb = m.total / 1024 ** 3
+  const base = c ? Math.max(0, m.used / 1024 ** 3 - c.agentMem / 1024) : undefined
+  return { cores: effectiveCores(), memGb, ...(base != null ? { baseMemGb: Math.round(base * 10) / 10 } : {}), gentle, hot: pressure().hot, load1: os.loadavg()[0] }
 }

@@ -1,31 +1,40 @@
 // @vitest-environment happy-dom
-// Tempo in the app: a tap sets the next open mode and only the icon changes, a band says what it will use, the panel
-// shows all 7 modes with the locked ones, and a locked mode's card says what opens it.
+// Tempo in the app (src/ui/tempo.tsx): a repo's priority star cycles Normal → Focus → Hold; the classic Settings line
+// cycles the five modes; the meters come in the bar's order.
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { AGENTS, TEMPO_MODES, type Figure, type TempoMode, type TempoView } from '../../shared/tempo.ts'
+import { LINE, TEMPO_MODES, type Priority, type TempoMode, type TempoView } from '../../shared/tempo.ts'
 
 const NOW = 1_800_000_000_000
-const fig = (value: number, confidence: Figure['confidence'] = 'rough', days = 6): Figure => ({ value, lo: value * 0.7, hi: value * 1.3, confidence, source: 's', at: NOW, days })
-const OPEN: TempoMode[] = ['pause', 'standby', 'cruise', 'turbo', 'max']
-const view = (global: TempoMode, repos: Record<string, TempoMode> = {}): TempoView => ({
-  global, effective: global, repos, split: {}, at: NOW,
-  modes: TEMPO_MODES.map((id) => ({
-    id, agents: AGENTS[id], unlocked: OPEN.includes(id), missing: OPEN.includes(id) ? [] : ['intelligence', 'machine'],
-    ...(OPEN.includes(id) ? {} : { unlock: { subscriptions: 2, cores: 8, ramGb: 15, hostPlan: 'KVM 8', hostPrice: '73.99 USD' } }),
-    needHours: 0,
-    band: { tokensPerDay: fig(AGENTS[id] * 6 * 32e6), pctIntelligence: fig(AGENTS[id] * 10), memGb: fig(AGENTS[id], 'default'), memPct: AGENTS[id] * 6 },
-  })),
-  capacity: {} as TempoView['capacity'],
+const view = (mode: TempoMode, priorities: Record<string, Priority> = {}): TempoView => ({
+  mode, line: LINE[mode], main: 1, at: NOW,
+  meters: [
+    { provider: 'codex', account: '', window: 'week', pct: 3, resetsAt: null, read: 'live' },
+    { provider: 'claude', account: '', window: 'week', pct: 30, resetsAt: null, read: 'live' },
+    { provider: 'claude', account: '', window: 'fable', pct: 10, resetsAt: null, read: 'live' },
+    { provider: 'claude', account: '', window: 'five', pct: 12, resetsAt: null, read: 'live' },
+  ],
+  modes: Object.fromEntries(TEMPO_MODES.map((m) => [m, { line: LINE[m], seats: 2, today: 5 }])) as TempoView['modes'],
+  seats: { total: 4, mode: 2, working: 1, machines: [] },
+  priorities,
+  money: { capUsd: 0, spentUsd: 0 },
 })
-const state: { v: TempoView; sets: [TempoMode, string | null][] } = { v: view('max'), sets: [] }
+const state: { v: TempoView; calls: unknown[][] } = { v: view('cruise'), calls: [] }
 vi.mock('../api', () => ({
   api: {
     tempo: async () => state.v,
-    setTempo: async (mode: TempoMode, repo: string | null) => {
-      state.sets.push([mode, repo])
-      state.v = repo ? { ...state.v, repos: { ...state.v.repos, [repo]: mode } } : { ...state.v, global: mode, effective: mode }
+    setTempo: async (mode: TempoMode) => {
+      state.calls.push(['mode', mode])
+      state.v = { ...state.v, mode, line: LINE[mode] }
+      return state.v
+    },
+    setPriority: async (repo: string, p: Priority) => {
+      state.calls.push(['priority', repo, p])
+      const priorities = { ...state.v.priorities }
+      if (p === 'normal') delete priorities[repo]
+      else priorities[repo] = p
+      state.v = { ...state.v, priorities }
       return state.v
     },
   },
@@ -33,15 +42,15 @@ vi.mock('../api', () => ({
 localStorage.setItem('weevils-language', 'en')
 for (let p: object | null = HTMLElement.prototype; p; p = Object.getPrototypeOf(p)) if (Object.hasOwn(p, 'animate')) delete (p as { animate?: unknown }).animate
 
-const { TempoIcon, TempoLine, amount, nextOf, resetTempo } = await import('./tempo')
+const { PriorityStar, TempoLine, metersInOrder, modeAfterTap, nextMode, resetTempo, usd } = await import('./tempo')
 const { Ctx } = await import('./app-context')
 
 let root: Root
 let host: HTMLDivElement
 beforeEach(() => {
   resetTempo()
-  state.v = view('max')
-  state.sets = []
+  state.v = view('cruise')
+  state.calls = []
   host = document.createElement('div')
   document.body.append(host)
   root = createRoot(host)
@@ -57,67 +66,37 @@ const mount = async (el: React.ReactNode) => {
 }
 const click = async (el: Element) => act(async () => void (el as HTMLElement).click())
 
-describe('the Tempo icon', () => {
-  it('a tap sets the next mode for this repo; only the icon changes and the side band says what it will use', async () => {
-    await mount(<TempoIcon repo="weevils" />)
-    const btn = host.querySelector('.tempo-ch')!
-    expect(btn.getAttribute('aria-label')).toMatch(/^Tempo: Cruise/)
-    await click(btn)
-    expect(state.sets).toEqual([['turbo', 'weevils']])
-    expect(host.querySelector('.tempo-ch')!.getAttribute('aria-label')).toMatch(/^Tempo: Turbo/)
-    const band = host.querySelector('.tempo-band')!
-    expect(band.textContent).toMatch(/At this rate weevils will use up to about 768 M tokens a day, at most about 40 % of your active intelligence and 4 GB of your VPS\./)
-    expect(band.textContent).toMatch(/rough: 6 days of history/)
-    expect(host.querySelector('.tempo-panel')).toBeNull()
-  })
-  it('past the highest open mode a tap opens the panel: 7 modes, the locked ones shown, their card says what opens them', async () => {
-    state.v = view('max', { weevils: 'max' })
-    await mount(<TempoIcon repo="weevils" />)
-    await click(host.querySelector('.tempo-ch')!)
-    expect(state.sets).toEqual([])
-    const stops = [...host.querySelectorAll('.tempo-stop')]
-    expect(stops).toHaveLength(7)
-    expect(stops.filter((s) => s.classList.contains('locked')).map((s) => s.getAttribute('aria-label'))).toEqual(['Fleet', 'Swarm'])
-    const card = host.querySelector('.tempo-card')!
-    expect(card.textContent).toMatch(/Fleet/)
-    expect(card.textContent).toMatch(/Two repos rebuilt side by side\./)
-    // How sure the figures are is its own line under the sentence, never run on after its full stop.
-    expect(card.querySelector('.tempo-card-rate')!.firstChild!.textContent).toMatch(/of your VPS\.$/)
-    expect(card.querySelector('.tempo-card-sure')?.textContent).toBe('rough: 6 days of history')
-    expect(card.textContent).toMatch(/Opens with 2 subscriptions · a VPS with 8 cores and 15 GB · KVM 8, 73\.99 USD a month/)
-    expect(host.querySelector('.tempo-use')).toBeNull()
-  })
-  it('in the panel, an open mode is one tap to use; Pause is there too', async () => {
-    state.v = view('max', { weevils: 'max' })
-    await mount(<TempoIcon repo="weevils" />)
-    await click(host.querySelector('.tempo-ch')!)
-    await click(host.querySelector('.tempo-stop[aria-label="Pause"]')!)
-    expect(host.querySelector('.tempo-card')!.textContent).toMatch(/Everything waits\. Nothing is lost\./)
-    await click(host.querySelector('.tempo-use')!)
-    expect(state.sets).toEqual([['pause', 'weevils']])
-  })
-  it('the global Tempo is a line in Settings with the same tap; under a lower ceiling a repo says it is capped', async () => {
-    state.v = view('cruise')
-    await mount(<><TempoLine /><TempoIcon repo="weevils" /></>)
-    await click(host.querySelector('.tempo-ch')!)
-    expect(state.sets).toEqual([['turbo', 'weevils']])
-    expect(host.querySelector('.tempo-band')!.textContent).toMatch(/capped by your global Tempo \(Cruise\)/)
-    const row = host.querySelector('.tempo-row')!
-    expect(row.textContent).toMatch(/TempoCruise/)
-    await click(row)
-    expect(state.sets.at(-1)).toEqual(['turbo', null])
+describe('a repo’s priority', () => {
+  it('a star on its page: a tap cycles Normal → Focus → Hold → Normal', async () => {
+    await mount(<PriorityStar repo="weevils" />)
+    const star = () => host.querySelector('.tempo-star')!
+    expect(star().getAttribute('aria-label')).toBe('Repo priority: Normal. Tap for the next')
+    await click(star())
+    expect(star().className).toContain('tempo-focus')
+    await click(star())
+    expect(star().className).toContain('tempo-hold')
+    await click(star())
+    expect(star().className).toContain('tempo-normal')
+    expect(state.calls).toEqual([['priority', 'weevils', 'focus'], ['priority', 'weevils', 'hold'], ['priority', 'weevils', 'normal']])
   })
 })
 
-describe('the numbers in words', () => {
-  it('the value when measured, « about » it while rough', () => {
-    const unit = (x: number): [string, string] => [String(Math.round(x / 1e6)), 'M']
-    expect(amount(fig(100e6, 'measured'), unit, 'about')).toBe('100 M')
-    expect(amount(fig(100e6, 'rough'), unit, 'about')).toBe('about 100 M')
+describe('the global mode', () => {
+  it('the classic Settings line shows the mode and a tap sets the next, past Max back to Pause', async () => {
+    await mount(<TempoLine />)
+    const line = host.querySelector('.tempo-row')!
+    expect(line.querySelector('.val')!.textContent).toBe('Cruise')
+    await click(line)
+    expect(line.querySelector('.val')!.textContent).toBe('Turbo')
+    expect(TEMPO_MODES.map(nextMode)).toEqual(['standby', 'cruise', 'turbo', 'max', 'pause'])
   })
-  it('after the highest open mode, the next tap opens the panel; after Swarm, Pause', () => {
-    expect(nextOf(view('cruise'), 'turbo')).toBe('max')
-    expect(nextOf(view('cruise'), 'max')).toBeNull()
-    expect(nextOf(view('cruise'), 'swarm')).toBe('pause')
+  it('a tap on a cell sets that mode, on the mode in use Pause', () => {
+    expect(modeAfterTap('cruise', 'turbo')).toBe('turbo')
+    expect(modeAfterTap('cruise', 'cruise')).toBe('pause')
+    expect(modeAfterTap('pause', 'standby')).toBe('standby')
+  })
+  it('the bar’s meter first, then Claude’s week, 5 hours and Fable, then Codex; dollars said plainly', () => {
+    expect(metersInOrder(state.v).map((m) => `${m.provider}:${m.window}`)).toEqual(['claude:week', 'claude:five', 'claude:fable', 'codex:week'])
+    expect([usd(0), usd(10), usd(2.5)]).toEqual(['$0', '$10', '$2.50'])
   })
 })

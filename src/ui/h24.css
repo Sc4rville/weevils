@@ -11,6 +11,11 @@
 :root[data-theme] { --automated-size: clamp(2.5rem, calc((100vw - 86px) / 5.6), 6.75rem); --rail: max(96px, calc(var(--automated-size) + 44px)); }
 :root[data-theme='system'] { --automated-ink: #a8124f; }
 :root[data-theme='system-dark'] { --automated-ink: #ff9ec4; }
+:root[data-theme='swiss'] { --automated-ink: #000000; }
+:root[data-theme='paper'] { --automated-ink: #1f1c1a; }
+:root[data-theme='console'] { --automated-ink: oklch(0.86 0.12 85); }
+:root[data-theme='aurora'] { --automated-ink: oklch(0.9 0.1 85); }
+:root[data-theme='toy'] { --automated-ink: oklch(0.45 0.13 40); }
 :root[data-theme='light'] { --automated-ink: #ce005f; }
 :root[data-theme='dark'] { --automated-ink: #ceff39; }
 :root[data-theme='desert'] { --automated-ink: #7a2a14; }

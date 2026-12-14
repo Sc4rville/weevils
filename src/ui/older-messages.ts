@@ -7,6 +7,11 @@ import { api } from '../api'
 
 type Older = { key: string; extra: Message[]; more: boolean }
 
+/** The most older messages held in front of a thread: what slid out of the server's window joins them all day long
+ *  (a window left open for hours on a busy weevboss), the oldest leave first and come back as a page if scrolled to. */
+export const KEEP_OLDER = 400
+const capped = (extra: Message[]): Message[] => (extra.length > KEEP_OLDER ? extra.slice(-KEEP_OLDER) : extra)
+
 /** Messages already older than `current`'s first, joined in front of it without twins, oldest first. */
 export function joinOlder(extra: readonly Message[], current: readonly Message[]): Message[] {
   if (!extra.length) return current as Message[]
@@ -23,7 +28,7 @@ export function slidOut(extra: readonly Message[], was: readonly Message[], now:
   if (!was.some((m) => ids.has(m.id))) return { extra: [], reset: true }
   const kept = new Set(extra.map((m) => m.id))
   const out = was.filter((m) => !ids.has(m.id) && !kept.has(m.id) && m.at <= now[0].at)
-  return { extra: out.length ? [...extra, ...out].sort((a, b) => a.at - b.at) : (extra as Message[]), reset: false }
+  return { extra: out.length ? capped([...extra, ...out].sort((a, b) => a.at - b.at)) : (extra as Message[]), reset: false }
 }
 
 /**
@@ -42,7 +47,8 @@ export function useOlderMessages(id: string | null, current: Message[] | null, e
     setState((x) => {
       if (x.key !== key || !x.extra.length) return x
       const r = slidOut(x.extra, before.list, current)
-      return r.reset ? { key, extra: [], more: true } : r.extra === x.extra ? x : { ...x, extra: r.extra }
+      // The oldest ones let go (KEEP_OLDER) can be asked for again.
+      return r.reset ? { key, extra: [], more: true } : r.extra === x.extra ? x : { ...x, extra: r.extra, more: x.more || r.extra[0]?.id !== x.extra[0]?.id }
     })
   }, [current, key])
   const messages = useMemo(() => (current ? joinOlder(s.extra, current) : current), [s.extra, current])

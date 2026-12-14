@@ -43,6 +43,8 @@ export interface SpendEntry {
   tokens: number
   cost: number
   tool: 'claude' | 'codex'
+  /** Claude Code's fast mode: billed to usage credits, not the plan (Tempo's money cap counts it). */
+  fast?: true
 }
 
 export function claudeEntry(o: any): (SpendEntry & { key: string }) | null {
@@ -61,7 +63,7 @@ export function claudeEntry(o: any): (SpendEntry & { key: string }) | null {
   const fast = u.speed === 'fast' ? 2 : 1
   const cost = (fast * (inp * p[0] + out * p[1] + (cw - cw1h) * p[0] * 1.25 + cw1h * p[0] * 2 + cr * p[2])) / 1e6
   const key = `${o.message?.id ?? o.uuid}:${o.requestId ?? ''}`
-  return { key, at, sid: String(o.sessionId ?? ''), model, tokens: inp + out + cw + cr, cost, tool: 'claude' }
+  return { key, at, sid: String(o.sessionId ?? ''), model, tokens: inp + out + cw + cr, cost, tool: 'claude', ...(fast > 1 ? { fast: true as const } : {}) }
 }
 
 interface FileCache {

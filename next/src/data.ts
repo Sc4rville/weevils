@@ -3,6 +3,7 @@ import { useFollowFetch } from '../../src/ui/newest.ts'
 import { useLongWait } from '../../src/ui/loading.tsx'
 import { forgetThreads } from '../../src/ui/thread-keep.ts'
 import { noteOwnHosts } from '../../src/ui/own-hosts.ts'
+import { whenDrawn } from '../../src/ui/on-screen.ts'
 import { failureWords, reach } from '../../src/plain-failure.ts'
 import { applyDraftEvent, syncSnapshot } from '../../src/ui/convo/drafts.ts'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -95,6 +96,7 @@ export function useSnapshot(enabled: boolean): { snap: Snapshot | null; reload: 
   const have = useRef(0)
   const busy = useRef(false)
   const again = useRef(false)
+  const wanted = useRef(0)
   const load = useCallback(() => {
     if (busy.current) return void (again.current = true)
     busy.current = true
@@ -107,6 +109,7 @@ export function useSnapshot(enabled: boolean): { snap: Snapshot | null; reload: 
         if (again.current) { again.current = false; load() }
       })
   }, [])
+  const loadWanted = useCallback(() => { if (wanted.current > have.current) load() }, [load])
   useEffect(() => {
     if (!enabled) return
     let es: EventSource | null = null
@@ -115,15 +118,17 @@ export function useSnapshot(enabled: boolean): { snap: Snapshot | null; reload: 
       // d=1: the words being written come as deltas (src/ui/convo/drafts.ts), and their growth alone sends no version
       // (an older server ignores it and pings as before).
       es = new EventSource('/api/events?d=1')
-      es.onopen = () => { setLost(false); load() }
+      es.onopen = () => { setLost(false); whenDrawn(load) }
       es.onerror = () => {
         setLost(true)
         // A stream answered with an error (a proxy's 502 during a restart) is closed for good by the browser: open a
         // new one a little later. A dropped one retries by itself.
         if (es?.readyState === 2) { clearTimeout(reopen); reopen = setTimeout(() => { es?.close(); open() }, AWAY_RETRY_MS) }
       }
+      // Fetched when the screen draws again: a window nobody sees fetches and renders nothing (src/ui/on-screen.ts).
       es.addEventListener('version', (e) => {
-        if (Number((e as MessageEvent).data) > have.current) load()
+        wanted.current = Math.max(wanted.current, Number((e as MessageEvent).data))
+        if (wanted.current > have.current) whenDrawn(loadWanted)
       })
       es.addEventListener('draft', (e) => { applyDraftEvent(String((e as MessageEvent).data)) })
     }
@@ -136,7 +141,7 @@ export function useSnapshot(enabled: boolean): { snap: Snapshot | null; reload: 
     }
     document.addEventListener('visibilitychange', onVisible)
     window.addEventListener('online', onVisible)
-    const poll = setInterval(() => document.visibilityState === 'visible' && load(), 30_000)
+    const poll = setInterval(() => document.visibilityState === 'visible' && whenDrawn(load), 30_000)
     return () => {
       es?.close()
       clearTimeout(reopen)
@@ -144,7 +149,7 @@ export function useSnapshot(enabled: boolean): { snap: Snapshot | null; reload: 
       document.removeEventListener('visibilitychange', onVisible)
       window.removeEventListener('online', onVisible)
     }
-  }, [enabled, load])
+  }, [enabled, load, loadWanted])
   const offline = useLongWait(enabled && lost, OFFLINE_GRACE_MS)
   return { snap, reload: load, offline }
 }

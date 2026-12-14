@@ -170,11 +170,11 @@ once, and the code follows. Behaviour is never flipped back and forth.
     change the moment it is tapped. The list keeps a fixed order (weevils' own block excepted) and an unpinned
     project stays in it, dimmed, to pin it back. A project never touched shows while it has conversations. « + »
     unfolds the other repos of this machine, each with the same pin.
-  - **Tempo**: the global Tempo as six square cells (Standby to Swarm), filled up to the mode in use, each filled cell
-    denser in ink than the last: the colour alone says the mode, no glyph in the cells and no mode name under « Tempo »
-    (2026-11-23). A tap on a cell sets that mode; a tap on the mode in use pauses (nothing filled). No slider, no drag.
-    A locked cell stays faint; tapped, it changes nothing and says for a moment what opens it. After a change the app's
-    own slim Tempo band slides in with what it will use.
+  - **Tempo** (rebuilt 2026-12-14, docs/product/tempo.md): the mode's icon and name, four square cells (Standby to
+    Max) filled up to the mode in use, each filled cell denser in ink than the last; one bar under them (the main
+    meter, the mode's line, today's room in stripes) and a dot per seat of the machines online. A tap on a cell shows
+    its line on the bar for a moment, then takes it; a tap on the mode in use pauses (nothing filled). Holding the bar
+    shows one bar per meter and the month's money cap (± 10 $). No slider, no drag, nothing locked.
   Machines, subscriptions and Tempo then leave next's settings (the classic app keeps them there).
   **Projects** lists products, never folders (2026-11-23): one band per mother repo. Clones and worktrees of the same
   remote, and a product's « <product>-<part> » repos, fold into it; an automation's folders (auto-…) belong to

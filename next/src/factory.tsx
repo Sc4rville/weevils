@@ -3,13 +3,13 @@
 // unfolds again into one band per thing, the same height, the same staircase (one small tone step per band), no line,
 // no box. What it shows is weevils' own: GET /api/factory (server/your-factory.ts), the snapshot, Tempo's own view.
 // Reused from the app: Collapse, Icon, ToolIcon (the providers' monochrome logos), Composer, PageView, Shell, the
-// setup flows (askSetup, openKey: a key found on the machine or signed in by a link is never typed; else the masked field), Tempo (useTempo, TempoBand).
+// setup flows (askSetup, openKey: a key found on the machine or signed in by a link is never typed; else the masked field), Tempo (useTempo).
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import type { Optimizer, Project, Session, Snapshot } from '../../shared/api.ts'
 import type { InfraDetail } from '../../shared/infra.ts'
 import { drawerShown, FACTORY_ONLY, type Drawer } from '../../shared/drawers.ts'
 import { KEYS, type Brand, type FactoryIntel, type FactoryMachine, type FactoryView } from '../../shared/your-factory.ts'
-import { TEMPO_MODES, type TempoMode } from '../../shared/tempo.ts'
+import { MAX_MONEY_CAP_USD, TEMPO_MODES, type MeterView, type TempoMode } from '../../shared/tempo.ts'
 import { useT } from '../../src/i18n/index.ts'
 import TM from '../../src/i18n/tempo.ts'
 import { useApp } from '../../src/ui/app-context.tsx'
@@ -24,7 +24,8 @@ import { askSetup, openKey } from '../../src/ui/setup.tsx'
 import { Shell, swapPage } from '../../src/ui/shell.tsx'
 import { AwayLine } from '../../src/ui/away.tsx'
 import { AppLink } from '../../src/ui/living-link.tsx'
-import { TempoBand, useTempo } from '../../src/ui/tempo.tsx'
+import { mainMeter, metersInOrder, modeAfterTap, usd, useTempo } from '../../src/ui/tempo.tsx'
+import { TEMPO_ICONS } from '../../src/ui/tempo-icons.ts'
 import { api } from '../../src/api.ts'
 import { call } from './data.ts'
 import { Flip } from './flip.tsx'
@@ -515,83 +516,165 @@ function planName(plan: string) {
 
 // ---------------------------------------------------------------- tempo
 
-/** The global Tempo: six cells, Standby to Swarm, filled up to the mode in use, each one denser than the last: the
- *  colour alone says the mode (no glyph, no caption). A tap on a cell sets that mode; a tap on the mode in use pauses
- *  (nothing filled). A locked cell changes nothing and says, for a moment, what opens it. Every mode but Pause keeps
- *  taking requests (docs/product/tempo.md). */
+/** How long a tapped cell shows its line on the bar before the mode is set (a second tap sets it at once). */
+const TEMPO_PREVIEW_MS = 1600
+/** The money cap's step, dollars. */
+const MONEY_STEP = 10
+
+/** One meter as a bar: used in ink, what the mode may still spend up to its line in stripes, the line a tick. Never
+ *  past 100 %. */
+export function TempoBar({ used, line }: { used: number; line: number }) {
+  const u = Math.max(0, Math.min(100, used))
+  const l = Math.max(0, Math.min(100, line))
+  return (
+    <div className="nx-tp-bar" aria-hidden>
+      <i className="nx-tp-used" style={{ width: `${u}%` }} />
+      <i className="nx-tp-room" style={{ left: `${u}%`, width: `${Math.max(0, l - u)}%` }} />
+      {l > 0 && <i className="nx-tp-tick" style={{ left: `${l}%` }} />}
+    </div>
+  )
+}
+
+/**
+ * The global Tempo (docs/product/tempo.md), three words and two numbers: the mode's name and icon, 4 cells (Standby to
+ * Max, lit up to the mode), one bar (the meter nearest its line: used, the room the mode may still spend, the line),
+ * its two numbers, and a dot per seat of the machines online, filled when an agent works. A tap on a cell moves the
+ * line on the bar first and sets the mode a moment later (a second tap sets it at once); a tap on the cell in use
+ * pauses. Holding the bar shows one bar per meter and the month's money under its cap. Every mode but Pause keeps
+ * taking requests; nothing is locked.
+ */
 export function TempoCells({ step, side }: { step: number; side?: ReactNode }) {
   const t = useT(TM)
-  const [v, set] = useTempo()
-  const [locked, setLocked] = useState<TempoMode | null>(null)
-  const [band, setBand] = useState<TempoMode | null>(null)
+  const [v, act] = useTempo()
+  const [preview, setPreview] = useState<TempoMode | null>(null)
+  const [all, setAll] = useState(false)
   const timer = useRef<number | null>(null)
-  const hint = useRef<number | null>(null)
+  const hold = useRef<number | null>(null)
+  const held = useRef(false)
   useEffect(() => () => {
     if (timer.current) clearTimeout(timer.current)
-    if (hint.current) clearTimeout(hint.current)
+    if (hold.current) clearTimeout(hold.current)
   }, [])
   if (!v) return null
   const cells = TEMPO_MODES.slice(1)
-  const open = (m: TempoMode) => v.modes.find((x) => x.id === m)?.unlocked ?? false
-  const lit = cells.indexOf(v.global)
+  const shown = preview ?? v.mode
+  const lit = cells.indexOf(shown)
+  const stop = () => void (timer.current && clearTimeout(timer.current))
+  const commit = (m: TempoMode) => {
+    stop()
+    setPreview(null)
+    void act.setMode(m).catch(() => undefined)
+  }
   const tap = (m: TempoMode) => {
     navigator.vibrate?.(6)
-    if (!open(m)) {
-      setLocked(m)
-      if (hint.current) clearTimeout(hint.current)
-      hint.current = window.setTimeout(() => setLocked(null), 4000)
-      return
-    }
-    setLocked(null)
-    const next = m === v.global ? 'pause' : m
-    void set(next, null).then(() => {
-      setBand(next)
-      if (timer.current) clearTimeout(timer.current)
-      timer.current = window.setTimeout(() => setBand(null), 5200)
-    }).catch(() => undefined)
+    stop()
+    if (preview === m) return commit(m)
+    if (preview && m === v.mode) return setPreview(null)
+    const next = modeAfterTap(v.mode, m)
+    if (next === 'pause') return commit(next)
+    setPreview(next)
+    timer.current = window.setTimeout(() => commit(next), TEMPO_PREVIEW_MS)
   }
-  const lockedView = locked ? v.modes.find((x) => x.id === locked) : undefined
-  const u = lockedView?.unlock
-  const opens = u ? [u.subscriptions ? t.subs(u.subscriptions) : '', u.cores ? t.vps(u.cores, u.ramGb ?? 0) : '', u.hostPlan ? t.hostPlan(u.hostPlan, u.hostPrice) : ''].filter(Boolean).join(' · ') : ''
+  const line = v.modes[shown]?.line ?? 0
+  const m = mainMeter(v)
+  const release = () => void (hold.current && clearTimeout(hold.current))
+  const press = {
+    onPointerDown: () => {
+      held.current = false
+      release()
+      hold.current = window.setTimeout(() => {
+        held.current = true
+        navigator.vibrate?.(10)
+        setAll((x) => !x)
+      }, 450)
+    },
+    onPointerUp: release,
+    onPointerLeave: release,
+    onContextMenu: (e: { preventDefault: () => void }) => e.preventDefault(),
+    onClick: () => {
+      if (held.current) return void (held.current = false)
+      if (all) setAll(false)
+    },
+    onKeyDown: (e: { key: string; preventDefault: () => void }) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return
+      e.preventDefault()
+      setAll((x) => !x)
+    },
+  }
   const cellRow = (
-    <div className="nx-fx-cells" role="radiogroup" aria-label={t.globalAria(t.name(v.global))}>
-      {cells.map((m, i) => (
-        <button key={m} type="button" role="radio" aria-checked={m === v.global} aria-disabled={!open(m)} aria-label={t.name(m)}
-          className={['nx-fx-cell', i <= lit && 'on', !open(m) && 'locked'].filter(Boolean).join(' ')} style={{ '--i': i } as CSSProperties}
-          onClick={(e) => { e.stopPropagation(); tap(m) }} />
+    <div className="nx-fx-cells" role="radiogroup" aria-label={t.globalAria(t.name(v.mode))}>
+      {cells.map((c, i) => (
+        <button key={c} type="button" role="radio" aria-checked={c === v.mode} aria-label={t.name(c)}
+          className={['nx-fx-cell', i <= lit && 'on', c === preview && 'preview'].filter(Boolean).join(' ')} style={{ '--i': i } as CSSProperties}
+          onClick={(e) => { e.stopPropagation(); tap(c) }} />
       ))}
     </div>
   )
-  const hintLine = locked && opens && <span className="nx-fx-hint">{t.opensWith} {opens}</span>
+  const nums = (x: MeterView, l: number, label: string) => (
+    <div className="nx-tp-nums">
+      <span>{x.pct}%{x.read === 'estimated' && <em className="nx-tp-est"> {t.estimated}</em>}</span>
+      <span className="nx-tp-label">{label}</span>
+      <span className="nx-tp-line">{l}%</span>
+    </div>
+  )
+  const cap = v.money.capUsd
+  const body = (
+    <div className="nx-tp-body">
+      {m && (
+        <div className="nx-tp-gauge" role="button" tabIndex={0} aria-expanded={all} aria-label={t.barAria(m.pct, line, t.meter(m.window, m.provider))} {...press}>
+          <TempoBar used={m.pct} line={line} />
+          {nums(m, line, t.meter(m.window, m.provider))}
+        </div>
+      )}
+      {v.seats.total > 0 && (
+        <div className="nx-tp-seats" role="img" aria-label={t.seatsAria(Math.min(v.seats.working, v.seats.total), v.seats.total)}>
+          {Array.from({ length: v.seats.total }, (_, i) => <i key={i} className={i < v.seats.working ? 'on' : undefined} />)}
+        </div>
+      )}
+      {all && (
+        <div className="nx-tp-all">
+          {metersInOrder(v).slice(m ? 1 : 0).map((x) => (
+            <div key={`${x.provider}:${x.account}:${x.window}`} className="nx-tp-meter">
+              <TempoBar used={x.pct} line={line} />
+              {nums(x, line, t.meterLong(x.window, x.provider, x.account))}
+            </div>
+          ))}
+          <div className="nx-tp-money">
+            <span className="nx-tp-label">{t.money}</span>
+            <span className="nx-tp-val">{t.moneyOf(usd(v.money.spentUsd), usd(cap))}</span>
+            <button type="button" className="ch" aria-label={t.moneyLess} disabled={cap <= 0} onClick={() => void act.setMoneyCap(Math.max(0, cap - MONEY_STEP)).catch(() => undefined)}><Icon name="minus" /></button>
+            <button type="button" className="ch" aria-label={t.moneyMore} disabled={cap >= MAX_MONEY_CAP_USD} onClick={() => void act.setMoneyCap(Math.min(MAX_MONEY_CAP_USD, cap + MONEY_STEP)).catch(() => undefined)}><Icon name="plus" /></button>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+  const name = (
+    <span className="nx-row-title nx-fx-level nx-tp-mode">{t.name(shown)}</span>
+  )
   // Pinned (side): a band of its own in the side bar, its sign and its pin in the logo's column, its cells on its line.
   if (side) return (
-    <>
-      <div className="nx-project-line nx-fx-tempo-side">
-        <div className="nx-row nx-project-head nx-repo-row nx-fx-tempo">
-          <span className="nx-repo-mark"><Mark name="bolt" size={20} />{side}</span>
-          <span className="nx-row-title nx-project-name">{CATEGORY.tempo.side}</span>
-          {cellRow}
-          {hintLine}
-        </div>
+    <div className="nx-project-line nx-fx-tempo-side">
+      <div className="nx-row nx-project-head nx-repo-row nx-fx-tempo">
+        <span className="nx-repo-mark"><Icon name={TEMPO_ICONS[shown]} />{side}</span>
+        {name}
+        {cellRow}
+        {body}
       </div>
-      <TempoBand v={v} mode={band} repo={null} onOpen={() => setBand(null)} />
-    </>
+    </div>
   )
   return (
-    <>
-      <Band step={step} depth={1} className="nx-fx-tempo">
-        <span className="nx-fx-tempo-name">
-          <span className="nx-mark nx-fx-logo"><Mark name="bolt" size={20} /></span>
-          <span className="nx-row-title nx-fx-level">{t.title}</span>
-        </span>
-        {cellRow}
-        <div className="chars">
-          <Pin on={false} name={CATEGORY.tempo.side} className="ch nx-fx-pin" onToggle={() => showDrawer('tempo', true)} />
-        </div>
-        {hintLine}
-      </Band>
-      <TempoBand v={v} mode={band} repo={null} onOpen={() => setBand(null)} />
-    </>
+    <Band step={step} depth={1} className="nx-fx-tempo">
+      <span className="nx-fx-tempo-name">
+        <span className="nx-mark nx-fx-logo"><Icon name={TEMPO_ICONS[shown]} /></span>
+        {name}
+      </span>
+      {cellRow}
+      <div className="chars">
+        <Pin on={false} name={CATEGORY.tempo.side} className="ch nx-fx-pin" onToggle={() => showDrawer('tempo', true)} />
+      </div>
+      {body}
+    </Band>
   )
 }
 

@@ -1,5 +1,5 @@
 import type { ModelControls, ModelSelection } from '../shared/model-controls'
-import type { TempoMode, TempoView } from '../shared/tempo.ts'
+import type { Priority, TempoMode, TempoView } from '../shared/tempo.ts'
 import type { UpdateInfo, UpdateMode } from '../shared/updates.ts'
 // Client de weevilsd : appels REST + flux temps réel (SSE). Aucune donnée fictive.
 
@@ -8,6 +8,7 @@ import { automatedBrowser, automatedHeaders } from './automated'
 import OM from './i18n/outbox'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { noteOwnHosts } from './ui/own-hosts'
+import { whenDrawn } from './ui/on-screen'
 import type { AskResult, Brick, Device, KeyAsk } from '../shared/setup.ts'
 import type { BringView } from '../shared/bring.ts'
 import type { LabState } from '../shared/lab.ts'
@@ -204,7 +205,11 @@ export const api = {
   memory: () => call<{ items: MemoryItem[] }>('GET', '/api/memory'),
   ledger: () => call<LedgerView>('GET', '/api/boss/ledger'),
   tempo: () => call<TempoView>('GET', '/api/tempo'),
-  setTempo: (mode: TempoMode, repo?: string | null) => call<TempoView>('POST', '/api/tempo', { mode, repo: repo ?? null }),
+  setTempo: (mode: TempoMode) => call<TempoView>('POST', '/api/tempo', { mode }),
+  /** A repo's priority (Normal, Focus, Hold) under the one global Tempo. */
+  setPriority: (repo: string, priority: Priority) => call<TempoView>('POST', '/api/tempo', { repo, priority }),
+  /** The monthly money cap, dollars (fast mode, GPU pods, extra usage): only the person sets it. */
+  setMoneyCap: (moneyCapUsd: number) => call<TempoView>('POST', '/api/tempo', { moneyCapUsd }),
   askAction: (id: string, action: 'done' | 'drop' | 'open') => call<{ ask: unknown }>('POST', `/api/boss/asks/${enc(id)}`, { action }),
   addMemory: (text: string) => call<{ item: MemoryItem }>('POST', '/api/memory', { text }),
   editMemory: (id: string, text: string) => call<{ item: MemoryItem }>('PUT', `/api/memory/${enc(id)}`, { text }),
@@ -384,6 +389,7 @@ export function useLive() {
         if ((wanted > have || requestedLang !== getLang()) && !stopped) void load()
       }
     }
+    const loadWanted = () => { if (wanted > have) void load() }
     loader.current = () => void load()
     void load()
     const unsubscribeLang = subscribeLang(() => void load())
@@ -400,7 +406,7 @@ export function useLive() {
       try {
         wanted = Math.max(wanted, (await api.version()).version)
         setOffline(false)
-        if (wanted > have) void load()
+        if (wanted > have) whenDrawn(loadWanted)
       } catch (e) {
         if (!(e instanceof ApiError)) setOffline(true)
       } finally {
@@ -415,7 +421,8 @@ export function useLive() {
       es.addEventListener('version', (e) => {
         heard = Date.now()
         wanted = Number((e as MessageEvent).data)
-        if (wanted > have) void load()
+        // Fetched when the screen draws again: a window nobody sees fetches and renders nothing (ui/on-screen.ts).
+        if (wanted > have) whenDrawn(loadWanted)
       })
       es.addEventListener('draft', (e) => {
         heard = Date.now()

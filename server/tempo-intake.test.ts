@@ -17,18 +17,24 @@ const projects = [{ id: 'weevils', name: 'weevils' }, { id: 'pli', name: 'pli' }
 
 describe('each repo’s queue, read from the request ledger', () => {
   it('a request never sent waits in its repo; « later » in the user’s words never enters the queue', () => {
-    const q = queuesOf([ask(), ask({ id: 'r2', why: 'you-said-later' }), ask({ id: 'r3', text: 'a question about the VPS', quote: '' })], [], projects, () => 'cruise')
+    const q = queuesOf([ask(), ask({ id: 'r2', why: 'you-said-later' }), ask({ id: 'r3', text: 'a question about the VPS', quote: '' })], [], projects, () => 'normal')
     expect(q.find((r) => r.id === 'weevils')!.queued.map((x) => x.ask)).toEqual(['r1'])
     expect(q.find((r) => r.id === NO_REPO)!.queued.map((x) => x.ask)).toEqual(['r3'])
   })
-  it('a cut session puts its request back in the queue; a working one counts as running; done requests never queue', () => {
+  it('a cut session puts its request back in the queue; every agent working in the repo counts, sub-agents too; done requests never queue', () => {
     const cut = session({ id: 'cut', status: 'interrupted', interrupted: { at: T - 60_000, reason: 'died' } as Session['interrupted'] })
-    const busy = session({ id: 'busy', status: 'working' })
+    const busy = session({ id: 'busy', status: 'working', subagents: [{ id: 'x', kind: 'agent', label: 'x', activity: '', status: 'working', startedAt: T }, { id: 'y', kind: 'shell', label: 'y', activity: '', status: 'working', startedAt: T }] })
+    const own = session({ id: 'own', status: 'working' })
     const asks = [ask({ id: 'a', status: 'dispatched', dispatches: [{ session: 'cut', at: T - 1e6 }] }), ask({ id: 'b', status: 'dispatched', dispatches: [{ session: 'busy', at: T - 1e6 }] }), ask({ id: 'c', status: 'done' })]
-    const r = queuesOf(asks, [cut, busy], projects, () => 'cruise').find((x) => x.id === 'weevils')!
-    expect(r.queued).toEqual([{ ask: 'a', since: T - 60_000 }])
-    expect(r.running).toBe(1)
+    const r = queuesOf(asks, [cut, busy, own], projects, () => 'normal').find((x) => x.id === 'weevils')!
+    expect(r.queued).toEqual([{ ask: 'a', since: T - 60_000, text: 'Fix the weevils header', word: false }])
+    // busy and its sub-agent, and the person's own session (a background shell is no agent).
+    expect(r.running).toBe(3)
     expect(r.freeSince).toBeNull()
+  })
+  it('the person’s own word on a request: their « now », or a model they named', () => {
+    const q = queuesOf([ask({ id: 'n', why: 'you-said-now' }), ask({ id: 'm', text: 'redo the weevils header, use Fable' }), ask({ id: 'p' })], [], projects, () => 'normal')
+    expect(q.find((r) => r.id === 'weevils')!.queued.map((x) => [x.ask, x.word])).toEqual([['n', true], ['m', true], ['p', false]])
   })
 })
 

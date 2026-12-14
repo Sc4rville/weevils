@@ -4,6 +4,17 @@ A short summary of what changed after the first working version.
 
 ## 2026-12-14
 
+### Five themes that are really different
+- Five new themes, right after **system** in the list. This time only weevils' skeleton stays: the same screens, the
+  same gestures, everything works the same, and nothing else is in common.
+  - **swiss**: a poster. White paper, black rules, heavy type, one red.
+  - **paper**: an e-ink page for reading. Warm paper, a book typeface, every block drawn with a pen line.
+  - **console**: a fine terminal at night. Near-black, one monospaced typeface, hairlines, a green star.
+  - **aurora**: depth. Panes of glass, round and translucent, over a night sky.
+  - **toy**: keys to press. Sugar colours, everything round, each block standing on its own lip.
+- weevils' star still turns in each of them while something works. System stays the theme a new install wears, and
+  your current theme does not change. To try one: Settings → theme.
+
 ### Any file in any conversation
 - The « + » in a session's box now takes any kind of file (a PDF, a zip, a text file…), not photos only, like
   weevboss's box already did. Pasting or dropping a file works the same everywhere.

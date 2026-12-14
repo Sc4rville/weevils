@@ -2,7 +2,7 @@
 
 <!-- Rewritten (never appended) when where the project stands changes, by the agent that landed the work. 50 lines at most. The italic line says when, by whom and at which commit. -->
 
-_Updated 2026-12-14 by claude (session c2b172a5) · commit bb66bf71_
+_Updated 2026-12-14 by claude (session fc24f6bb) · commit 6709dfdf_
 
 **Health:** on track; every open request was checked against what is served on 13 Dec (r1166), the rest is listed.
 
@@ -14,16 +14,16 @@ _Updated 2026-12-14 by claude (session c2b172a5) · commit bb66bf71_
   tunnel); new work goes to the least busy machine, or to a preferred one (a setting of each install).
 - weevboss at the top: a request ledger that never loses an ask (`weevils asks`), goals, the person's own choices
   gathered in For you, wake-ups on events; it runs on the AI the person connected and switches quietly when it runs out.
-- For you: posts, pictures, clips, decisions; results as living links (`weevils page`). Look: System by default (D-29).
+- For you: posts, pictures, clips, decisions; results as living links (`weevils page`). Look: System by default (D-29), five worlds to pick (D-36).
 - Conversations move the same everywhere: one layer, `src/ui/convo/`, never a per-view copy (D-32, conversation-life.md).
 - Conversations kept, encrypted, in the person's own GitHub (weevbook vault, steps 1 to 3); one thread across
   engines (step 4) and the chat-app connector (step 5) are built but behind flags (docs/spec/README.md).
 - Versions (docs/updates.md): work lands on `next` (the author's installs, the preview); `main` moves only when the
   author ships a version (`npm run ship`), taken quietly by every other install, rolled back if it does not start,
-  their own changes brought back by their own agent. Base 1.0; shipping 1.1 waits on the author (T-2). The author's
-  install shows two top columns (weevils, then their own); every other install one, their own.
-- This documentation protocol (docs/project-docs.md): `weevils docs` reads and writes it (`--project <p>` from
-  anywhere, `projectDocs(w)` in server/project-docs-http.ts), session hooks bring it in; two pilot projects.
+  their own changes brought back by their own agent. Base 1.0; shipping 1.1 waits on the author (T-2).
+- This documentation protocol (docs/project-docs.md): `weevils docs` reads and writes it, session hooks bring it in.
+- Tempo (D-35, docs/product/tempo.md): a mode is a line on every subscription meter (25 to 90 %) weevils' own work never
+  crosses; seats of every machine, starts in steps, a star per repo, paid extras capped at 0 until the person raises it.
 
 ## In progress
 

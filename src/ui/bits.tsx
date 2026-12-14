@@ -1656,18 +1656,32 @@ export function Messages({
   // Your message's stand-in and the server's copy of it are one element: the copy takes the stand-in's place under
   // the same key, so its flight from the box is never cut short and nothing is drawn twice.
   const alias = useRef(new Map<string, string>())
-  const before = useRef<{ standIns: string[]; yours: Set<string> }>({ standIns: [], yours: new Set() })
+  const before = useRef<{ standIns: Map<string, string>; yours: Set<string> }>({ standIns: new Map(), yours: new Set() })
   {
-    const standIns = messages.filter((m) => isStandIn(m.id)).map((m) => m.id)
-    const left = before.current.standIns.filter((id) => !standIns.includes(id))
+    // Read from the last paint and this one only: drawn twice, it pairs the same way (nothing here counts renders).
+    const here = new Set(messages.filter((m) => isStandIn(m.id)).map((m) => m.id))
+    const left = [...before.current.standIns].filter(([id]) => !here.has(id))
     if (left.length) {
-      const copies = messages.filter((m) => m.role === 'user' && !isStandIn(m.id) && !before.current.yours.has(m.id) && !alias.current.has(m.id))
-      left.forEach((id, k) => { if (copies[k]) alias.current.set(copies[k].id, alias.current.get(id) ?? id) })
+      const said = (t: string) => userCaption(t).replace(/\s+/g, ' ').trim()
+      const copies = messages.filter((m) => m.role === 'user' && !isStandIn(m.id) && !before.current.yours.has(m.id))
+      const taken = new Set<string>()
+      for (const [id, words] of left) {
+        // Its own copy: the new message that holds its words (another device's message may have come with it); the
+        // newest one when none says so (a photo's path added, several sends read as one).
+        const copy = copies.find((m) => !taken.has(m.id) && !!words && said(m.text).includes(words)) ?? [...copies].reverse().find((m) => !taken.has(m.id))
+        if (!copy) continue
+        taken.add(copy.id)
+        alias.current.set(copy.id, alias.current.get(id) ?? id)
+      }
     }
   }
   useEffect(() => {
-    before.current = { standIns: messages.filter((m) => isStandIn(m.id)).map((m) => m.id), yours: new Set(messages.filter((m) => m.role === 'user' && !isStandIn(m.id)).map((m) => m.id)) }
+    const said = (t: string) => userCaption(t).replace(/\s+/g, ' ').trim()
+    before.current = { standIns: new Map(messages.filter((m) => isStandIn(m.id)).map((m) => [m.id, said(m.text)])), yours: new Set(messages.filter((m) => m.role === 'user' && !isStandIn(m.id)).map((m) => m.id)) }
   }, [messages])
+  // Another model's answer written straight into the thread: it grows while that model works, whatever else the
+  // thread does meanwhile (a message of yours under it, weevboss starting a turn).
+  const growingId = snap.devil?.working ? [...messages].reverse().find((m) => m.devil && m.role === 'assistant')?.id : undefined
   const speakerOf = (m: Message) => (m.role === 'user' ? 'you' : m.role === 'orchestrator' ? `o:${autoOf(m)?.name ?? authorOf(m.author).id}` : m.devil ? 'devil' : 'agent')
   const nameOf = (m: Message): string => {
     if (m.role === 'user') return boss && !youNamed ? '' : t.you
@@ -1768,7 +1782,7 @@ export function Messages({
             <ChipSlot.Provider value={chip ? (b) => chip(b, g.m.id) : null}>
               {/* A session's reply copied whole in one tap (a phone's own selection is slow on a long one): its top corner. */}
               {session && !!g.m.text.trim() && <CopyButton className="msg-copy" label={tc.copyMessage} text={chipLabels(withoutMachinePrefix(g.m.text))} />}
-              <Reply id={g.m.id} text={withoutMachinePrefix(g.m.text)} at={g.m.at} conv={convKey} watched={i >= instantBelow && cameLater(g.m.id)} growing={!!g.m.devil && working && i === groups.length - 1} stream={g.m.devil ? `devil:${g.m.id}` : undefined}>
+              <Reply id={g.m.id} text={withoutMachinePrefix(g.m.text)} at={g.m.at} conv={convKey} watched={i >= instantBelow && cameLater(g.m.id)} growing={g.m.id === growingId} stream={g.m.devil ? `devil:${g.m.id}` : undefined}>
                 {(shown) => <Prose text={shown} />}
               </Reply>
             </ChipSlot.Provider>

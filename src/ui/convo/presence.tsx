@@ -144,7 +144,7 @@ export function Presence({ author, words, writing = false, queued = false, since
   const time = useElapsed(since, hidden)
   const said = queued ? p.queued : words?.trim() || (boss ? '' : t.working(author))
   const sign = boss ? <WeevbossLogo className="working-logo" /> : mark ?? <span className="spin fluo"><Icon name="star" /></span>
-  const cls = ['who', 'presence', boss && 'boss-working', writing && 'writing', hidden && 'away'].filter(Boolean).join(' ')
+  const cls = ['who', 'presence', boss && 'boss-working', writing && 'writing', hidden && 'presence-away'].filter(Boolean).join(' ')
   return (
     <span className={cls} role="status" aria-label={p.label(t.working(author), queued)}>
       <span className="presence-mark" aria-hidden>{sign}</span>

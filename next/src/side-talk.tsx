@@ -309,7 +309,8 @@ function TalkPanel({ talk, wide, shade, tile: at, way, style }: {
           </StreamedDraft>
         )}
         {/* The line at work: what it does now in its own words (the fork's real tool step), rolling when they change. */}
-        {waiting && <div className="nx-talk-turn boss working life-arrive"><Presence author={answerer} words={talk.doing || undefined} writing={!!talk.draft} /></div>}
+        {/* Its place is kept while nobody works: an answer landing moves nothing. */}
+        <div className={`nx-talk-turn boss working${waiting ? '' : ' at-rest'}`} aria-hidden={!waiting || undefined}>{waiting ? <Presence author={answerer} words={talk.doing || undefined} writing={!!talk.draft} /> : <span className="who presence">{'\u00a0'}</span>}</div>
       </div>
       <div className="nx-more"><FollowDown show={follow.behind} body={body} toEnd={follow.toEnd} /></div>
       {/* Find in this talk, its signs over the box's own buttons (find.tsx), as in the thread. */}

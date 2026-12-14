@@ -742,7 +742,7 @@ export class Ledger {
     const goalShare = Math.floor(chars * 0.18)
     const ruleShare = Math.floor(chars * 0.17)
     const reqChars = chars - goalShare - ruleShare
-    put(`## Open requests (${live.length} open${stale.length ? `, ${stale.length} stale` : ''}) — never drop one silently: weevils asks · weevils ask done|drop <id> · weevils ask link <id> <session> · speed mode ${speedMode()}: the user's own timing wins (now → send, later → keep queued), else pause/veille queue · cruise keeps ongoing work going · turbo/max send at once`)
+    put(`## Open requests (${live.length} open${stale.length ? `, ${stale.length} stale` : ''}) — never drop one silently: weevils asks · weevils ask done|drop <id> · weevils ask link <id> <session> · Tempo ${speedMode()}: the user's own timing wins (now → send, later → keep queued), else send with --ask <id> --kind light|usual|hard and Tempo starts it or keeps it queued (exit 75)`)
     const skip = new Set(typeof except === 'string' ? [except] : except ?? [])
     const pending = this.s.inbox.filter((m) => !skip.has(m.cid))
     let shown = 0

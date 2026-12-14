@@ -4,6 +4,7 @@
 
 ## 2026-12
 
+- 2026-12-15 · Frost: a new theme next to aurora, the same glass design on a neutral palette (graphite on a dark device, warm off-white on a light one, like System's two halves); aurora unchanged, its rules now shared by the family in src/ui/worlds.css · r1239 · 6d09206
 - 2026-12-14 · For you: the covers weevils drew for posts without a picture are removed, with their renderer and model call; a post shows a picture only when it has a real one · r1237 · 5c7a152
 - 2026-12-14 · Talks live in the For you card: the news told at a mental age (a dial, 1 to 14), a field right under it, answers written in the card by Sonnet at low effort; no talk room. Every other post carries a picture weevils makes itself. Served, checked at phone size · r1220 r1221 r1222 r1223 · a14915b
 - 2026-12-14 · Five worlds in the theme list, right after System: swiss, paper, console, aurora, toy. Only the skeleton stays; shape, depth, surface, type and line are each world's own (src/ui/worlds.css, docs/themes.md « Worlds »). Four directions weighed and cut. System stays the default. · r1230 · 6709dfd

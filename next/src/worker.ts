@@ -4,11 +4,13 @@
 import { useEffect } from 'react'
 import type { Snapshot } from '../../shared/api.ts'
 import { ensurePush } from '../../src/push.ts'
+import { tellWorker } from '../../src/worker-state.ts'
 
 export function registerWorker() {
   if (!('serviceWorker' in navigator)) return
   navigator.serviceWorker.addEventListener('message', (e) => {
-    if (e.data?.type === 'build?') e.ports[0]?.postMessage({ ui: 'next' })
+    if (e.data?.type !== 'build?') return
+    e.ports[0]?.postMessage({ ui: 'next' })
   })
   void navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).catch(() => undefined)
 }
@@ -23,10 +25,7 @@ export function useWorker(signedIn: boolean, snap: Snapshot | null, open: (to: {
   // Permission already given: this device subscribes again at each launch (a changed key, a reinstalled server…).
   useEffect(() => { if (signedIn) void ensurePush().catch(() => undefined) }, [signedIn])
   // Notifications already answered (a question replied to, a session back) are cleared on each snapshot.
-  useEffect(() => {
-    if (!snap) return
-    navigator.serviceWorker?.controller?.postMessage({ type: 'notification-state', sessions: snap.sessions.map((s) => ({ id: s.id, status: s.status, archived: s.archived })), relayNeedsApproval: snap.relay?.plans?.some((p) => !p.resolved && (p.state === 'ready' || p.state === 'failed')) ?? false })
-  }, [snap])
+  useEffect(() => { if (snap) tellWorker(snap) }, [snap])
   useEffect(() => {
     const onMsg = (e: MessageEvent) => { if (e.data?.type === 'open') open(notificationTarget(String(e.data.url))) }
     navigator.serviceWorker?.addEventListener('message', onMsg)

@@ -1,7 +1,7 @@
 // Scrolling back (older-messages.ts): the older pages join the window the server sends without a gap or a twin.
 import { describe, expect, it } from 'vitest'
 import type { Message } from '../../shared/api.ts'
-import { joinOlder, slidOut } from './older-messages'
+import { KEEP_OLDER, joinOlder, slidOut } from './older-messages'
 import { olderStream } from './foryou-older'
 import type { ForYouItem } from '../../shared/foryou.ts'
 
@@ -18,6 +18,14 @@ describe('older pages of a thread', () => {
     expect(slidOut(extra, [m('b', 2), m('c', 3)], [m('c', 3), m('d', 4)])).toEqual({ extra: [m('a', 1), m('b', 2)], reset: false })
     expect(slidOut(extra, [m('b', 2)], [m('x', 9)])).toEqual({ extra: [], reset: true })
     expect(slidOut([], [m('b', 2)], [m('x', 9)]).extra).toEqual([])
+  })
+
+  it('hold at most KEEP_OLDER in front, the oldest let go first, however long the thread stays open', () => {
+    // A window of two messages that slides by one, KEEP_OLDER + 100 times: each step pushes one out in front.
+    let extra = [m('a0', 0)]
+    for (let i = 1; i <= KEEP_OLDER + 100; i++) extra = slidOut(extra, [m(`w${i}`, i), m(`w${i + 1}`, i + 1)], [m(`w${i + 1}`, i + 1), m(`w${i + 2}`, i + 2)]).extra
+    expect(extra.length).toBe(KEEP_OLDER)
+    expect(extra.at(-1)?.id).toBe(`w${KEEP_OLDER + 100}`)
   })
 })
 

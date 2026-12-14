@@ -18,11 +18,15 @@ self.addEventListener('activate', (e) => {
 function versionOf(client) {
   return new Promise((resolve) => {
     const ch = new MessageChannel()
-    const timer = setTimeout(() => resolve(null), 2000)
-    ch.port1.onmessage = (m) => {
+    // Each question closes its channel: left open, one per page per snapshot piled up in the pages and here.
+    const done = (v) => {
       clearTimeout(timer)
-      resolve(m.data)
+      ch.port1.onmessage = null
+      ch.port1.close?.()
+      resolve(v)
     }
+    const timer = setTimeout(() => done(null), 2000)
+    ch.port1.onmessage = (m) => done(m.data)
     client.postMessage({ type: 'build?' }, [ch.port2])
   })
 }

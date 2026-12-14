@@ -32,7 +32,7 @@ import { usePresence } from './presence'
 import { PAUSE_MS, fallbackLine, folds, overnight, timeLabel, type Fold } from './thread-calm'
 import C from '../i18n/copy'
 import { tr, useLang, useT } from '../i18n'
-import { useScrollBack } from './scroll-back'
+import { scrollParent, useScrollBack } from './scroll-back'
 import M from '../i18n/bits'
 import CM from '../i18n/camera'
 import { hold, heldNow, useHeld, withHeld, type CaptureTo } from './held-capture'
@@ -1269,6 +1269,15 @@ function TimeLine({ at, instant }: { at: number; instant?: boolean }) {
 }
 
 /** Each card's few words, by its key, shared by every view of the thread (the main screen, the For you side). */
+/** The away cards' words kept: a card's key changes with each message that joins it, a page open all day made one
+ *  entry per message. */
+const AWAY_KEEP = 40
+function trimOldest(m: Map<string, unknown>, keep: number) {
+  for (const k of m.keys()) {
+    if (m.size <= keep) break
+    m.delete(k)
+  }
+}
 const awayWords = new Map<string, string>()
 const awayAsked = new Map<string, number>()
 const awayOpen = new Set<string>()
@@ -1282,9 +1291,11 @@ function askAway(f: Fold) {
   const asked = awayAsked.get(f.key)
   if (awayWords.has(f.key) || (asked && Date.now() - asked < 120_000)) return
   awayAsked.set(f.key, Date.now())
+  trimOldest(awayAsked, AWAY_KEEP)
   void api.mainDigest(f.said.map((m) => m.id)).then((r) => {
     if (!r.summary) return
     awayWords.set(f.key, r.summary)
+    trimOldest(awayWords, AWAY_KEEP)
     awayVersion++
     for (const l of awayListeners) l()
   }, () => undefined)
@@ -1460,6 +1471,9 @@ function Coordination({ folded, author, sourceThreadId, label, children }: { fol
 const WINDOW = 60
 /** How many more messages each step back shows. */
 const STEP = 40
+/** Back at the bottom after scrolling back, checked this often: two checks in a row there and the thread shows its last
+ *  WINDOW messages again. */
+const RELEASE_EVERY_MS = 15_000
 
 /** The request a session works on, pinned above its older messages: its first sentence on one line; a tap shows it all. */
 function AskedLine({ text, line, who, tone, style }: { text: string; line?: string; who: string; tone: string; style?: React.CSSProperties }) {
@@ -1603,6 +1617,21 @@ export function Messages({
     awaiting.current = true
     return older()
   }, firstKey)
+  // Read back up, then back at the bottom for a while: the window closes again on the last messages. Held open, every
+  // message that came since stayed on the page, all day long in a window left open (2026-12-14, several GB).
+  useEffect(() => {
+    if (start === null && !all) return
+    let atEnd = 0
+    const t = setInterval(() => {
+      const sc = edge.current?.isConnected ? (scrollParent(edge.current) ?? document.scrollingElement) : null
+      if (!sc) return
+      atEnd = sc.scrollHeight - sc.scrollTop - sc.clientHeight < 80 ? atEnd + 1 : 0
+      if (atEnd < 2) return
+      setStart(null)
+      setAll(false)
+    }, RELEASE_EVERY_MS)
+    return () => clearInterval(t)
+  }, [start, all])
   // Project threads: finished tool steps show nothing; a tap on the message they led to opens them (recorded actions
   // stay inspectable). Only the live one, at the bottom, says what is happening now.
   const [openSteps, setOpenSteps] = useState<Set<string>>(() => new Set())

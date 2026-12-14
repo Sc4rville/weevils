@@ -154,6 +154,9 @@ describe('a conversation never opens blank while its history exists', () => {
 describe('what the device keeps', () => {
   it('keeps the threads opened last, each bounded, and forgets them all on sign out', () => {
     for (let i = 0; i < KEEP_THREADS + 3; i++) keepThread(detail(['ask', `answer ${i}`], { ...session, id: `t${i}` } as Session))
+    // In memory too: the threads opened last only, not one per conversation opened all day.
+    expect(keptThread('t0')).toBeNull()
+    expect(keptThread('t3')?.messages.at(-1)?.text).toBe('answer 3')
     forgetMemory()
     expect(keptThread('t0')).toBeNull()
     expect(keptThread(`t${KEEP_THREADS + 2}`)?.messages.at(-1)?.text).toBe(`answer ${KEEP_THREADS + 2}`)

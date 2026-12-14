@@ -8,6 +8,12 @@ import { STALE_MS, streamOf } from './foryou-format'
 /** How close to the end (in screens) the next page is asked for. */
 const AHEAD_SCREENS = 2.5
 
+/** The most posts held as history: every post that leaves the stream joins it, all day long in a page left open; the
+ *  oldest let go come back as a page if scrolled to. */
+export const KEEP_HISTORY = 200
+const keepNewest = (items: ForYouItem[]): ForYouItem[] =>
+  items.length > KEEP_HISTORY ? [...items].sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, KEEP_HISTORY) : items
+
 /** The history shown under the stream: the stream's own posts it left out as too old, then the older pages, with the
  *  stream's rules (only real posts, one result per job) but never the age limit, and never a post already above. */
 export function olderStream(feed: readonly ForYouItem[], older: readonly ForYouItem[], shown: readonly ForYouItem[], now = Date.now()): ForYouItem[] {
@@ -29,7 +35,12 @@ export function useForYouOlder(body: RefObject<HTMLElement | null>, feed: readon
     const ids = new Set(feed.map((i) => i.id))
     const oldest = Math.min(...feed.map((i) => i.at || Number.POSITIVE_INFINITY))
     const left = before.filter((i) => !ids.has(i.id) && i.at && i.at <= oldest)
-    if (left.length) setState((s) => ({ ...s, items: [...s.items.filter((x) => !left.some((l) => l.id === x.id)), ...left] }))
+    if (!left.length) return
+    setState((s) => {
+      const all = [...s.items.filter((x) => !left.some((l) => l.id === x.id)), ...left]
+      const items = keepNewest(all)
+      return { items, more: s.more || items.length < all.length }
+    })
   }, [feed])
   const busy = useRef(false)
   const stateRef = useRef(state)

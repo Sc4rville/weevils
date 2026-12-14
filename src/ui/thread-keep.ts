@@ -34,11 +34,22 @@ const signature = (d: SessionDetail) => {
   return `${d.messages.length}:${last?.id}:${last?.text.length}:${d.session.status}:${d.session.title}`
 }
 
+/** In memory too, the threads opened last only: one per conversation ever opened stayed for the whole day. */
+function remember(id: string, d: SessionDetail) {
+  memory.delete(id)
+  memory.set(id, d)
+  for (const old of memory.keys()) {
+    if (memory.size <= KEEP_THREADS) break
+    memory.delete(old)
+    written.delete(old)
+  }
+}
+
 /** Keeps a thread that came back from the server; an empty one never replaces one with messages. */
 export function keepThread(d: SessionDetail) {
   const id = d?.session?.id
   if (!id || !Array.isArray(d.messages) || !d.messages.length) return
-  memory.set(id, d)
+  remember(id, d)
   const sig = signature(d)
   if (written.get(id) === sig) return
   written.set(id, sig)
@@ -76,7 +87,7 @@ export function keptThread(id: string): SessionDetail | null {
   try {
     const d = JSON.parse(ls.getItem(KEY + id) ?? 'null') as SessionDetail | null
     if (d?.session?.id !== id || !Array.isArray(d.messages) || !d.messages.length) return null
-    memory.set(id, d)
+    remember(id, d)
     return d
   } catch {
     return null

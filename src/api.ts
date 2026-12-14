@@ -8,6 +8,7 @@ import { automatedBrowser, automatedHeaders } from './automated'
 import OM from './i18n/outbox'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { noteOwnHosts } from './ui/own-hosts'
+import { whenDrawn } from './ui/on-screen'
 import type { AskResult, Brick, Device, KeyAsk } from '../shared/setup.ts'
 import type { BringView } from '../shared/bring.ts'
 import type { LabState } from '../shared/lab.ts'
@@ -379,6 +380,7 @@ export function useLive() {
         if ((wanted > have || requestedLang !== getLang()) && !stopped) void load()
       }
     }
+    const loadWanted = () => { if (wanted > have) void load() }
     loader.current = () => void load()
     void load()
     const unsubscribeLang = subscribeLang(() => void load())
@@ -395,7 +397,7 @@ export function useLive() {
       try {
         wanted = Math.max(wanted, (await api.version()).version)
         setOffline(false)
-        if (wanted > have) void load()
+        if (wanted > have) whenDrawn(loadWanted)
       } catch (e) {
         if (!(e instanceof ApiError)) setOffline(true)
       } finally {
@@ -410,7 +412,8 @@ export function useLive() {
       es.addEventListener('version', (e) => {
         heard = Date.now()
         wanted = Number((e as MessageEvent).data)
-        if (wanted > have) void load()
+        // Fetched when the screen draws again: a window nobody sees fetches and renders nothing (ui/on-screen.ts).
+        if (wanted > have) whenDrawn(loadWanted)
       })
       es.addEventListener('draft', (e) => {
         heard = Date.now()

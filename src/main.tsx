@@ -13,9 +13,8 @@ import './ui/dress.css'
 const BUILD = new URL(import.meta.url).pathname.split('/').pop()
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.addEventListener('message', (e) => {
-    if (e.data?.type === 'build?') e.ports[0]?.postMessage(
-      { build: BUILD, editing: updateIsBusy(), safeToReload: !updateIsBusy() },
-    )
+    if (e.data?.type !== 'build?') return
+    e.ports[0]?.postMessage({ build: BUILD, editing: updateIsBusy(), safeToReload: !updateIsBusy() })
   })
   const check = () =>
     void navigator.serviceWorker

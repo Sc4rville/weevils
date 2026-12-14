@@ -2,6 +2,11 @@
 
 <!-- Append-only, newest first. Never rewrite the substance of a past decision: supersede it with a new one and mark the old one "superseded by D-n". The heading alone must state the decision. -->
 
+## D-35 · 2026-12-14 · Tempo is a line on the providers' own meters: weevils' own work never crosses the mode's line (25/50/75/90 %), the person's word goes to the limit, paid extras start at 0
+- **Why:** the owner's request of 13 Dec (r1151 to r1159): the old tank counted list-price dollars against a learned plan size and never the meters the providers enforce; seven modes, three locked, said nothing a person could check. Money beyond the plans is raised only by the person, from the app
+- **From:** claude (session b04542c7)
+- **Status:** active
+
 ## D-34 · 2026-12-14 · A session row is working only while something runs: a thread's « working » stands over a session that ended its turn for 10 minutes after the thread last moved, never longer
 - **Why:** 14 Dec: a journal that could not write a turn's end kept two finished video sessions working for hours; state must come from observed runtime, not a record
 - **From:** claude (session 0afe0cd1)

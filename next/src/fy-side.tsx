@@ -37,7 +37,8 @@ const SHOWN = 30
 export type Conv = { kind: 'session'; id: string; box: boolean } | { kind: 'boss'; box: true }
 
 export function conversationOf(item: ForYouItem, sessions: readonly Pick<Session, 'id'>[]): Conv | null {
-  if (item.kind === 'mail') return null
+  // A talk is its own conversation, in its card (src/ui/talk-card.tsx): nothing runs beside it.
+  if (item.kind === 'mail' || item.kind === 'talk' || item.talk) return null
   if (item.reply === 'boss') return { kind: 'boss', box: true }
   if (item.sessionId && (item.reply === 'session' || sessions.some((s) => s.id === item.sessionId))) return { kind: 'session', id: item.sessionId, box: item.reply === 'session' }
   return null

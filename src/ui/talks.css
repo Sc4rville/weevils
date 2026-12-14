@@ -1,278 +1,320 @@
-/* Talks (shared/talks.ts): the designed card in For you and the talk room. weevils' look: flat colour (the role's),
-   ink type, bold, sharp corners, no shadow. The card reads like a magazine cover; the room is nothing but the thread. */
+/* Talks (shared/talks.ts, src/ui/talk-card.tsx): a talk is one card of For you and the whole conversation lives in it.
+   The look is editorial: the card is the front page of a small magazine about your own projects. It sits on the
+   page's own ground, never a colour band; the role's colour is one precise accent (who signs in the kicker, the
+   dial's number and chosen step, the caret, the name that runs into a team answer). A big confident headline, the
+   telling as a standfirst with its key words in bold, the field a quiet line of the page. Flat, sharp, no shadow,
+   no rule, sentence case (test/talks-type.test.ts). */
 
 /* ------------------------------------------------------------------ the card */
 
-.tk-card { position: relative; }
-.tk-card .tk-in {
-  display: flex; flex-direction: column; align-items: stretch; gap: 0;
-  padding-top: 26px; padding-bottom: 22px;
+article.band.tk-card {
+  /* The role's hue (--c, its slot of the theme's palette) at reading depth: deep on a light theme, bright on a dark
+     one (--dl says which way a theme deepens). */
+  --acc: oklch(from var(--c) clamp(0.45, 0.645 + var(--dl, -0.06) * 100, 0.84) 0.115 h);
+  position: relative;
+  background: var(--agent);
+  color: var(--ink);
+  -webkit-user-select: text; user-select: text;
 }
-.tk-hit {
-  position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%;
-  background: transparent; border: 0; padding: 0; margin: 0; cursor: pointer; color: inherit;
-}
-.tk-hit:focus-visible { outline: var(--focus-halo); outline-offset: -6px; }
-.tk-card p, .tk-card h2, .tk-card blockquote, .tk-card ul { margin: 0; }
+:root[data-theme='system'] article.band.tk-card { --acc: oklch(from var(--c) 0.45 0.115 h); }
+:root[data-theme='system-dark'] article.band.tk-card { --acc: oklch(from var(--c) 0.84 0.105 h); }
+/* Two posts in a row on the same ground: the second takes it a step deeper (as .fy-post.fy-alt does for a colour),
+   so the edge between them shows without a rule. */
+article.band.tk-card.fy-alt { background: oklch(from var(--agent) calc(l + var(--dl) * 1.1) calc(c * 1.4) h); }
 
-.tk-kicker {
-  display: flex; align-items: baseline; gap: 0; min-width: 0;
-  font-size: 0.9375rem; font-weight: 650; line-height: 1.3;
-}
+.tk-card .tk-in { padding-top: 30px; padding-bottom: 30px; }
+.tk-card :is(p, h2, blockquote, ul) { margin: 0; }
 /* Sentence case at normal tracking everywhere in a talk, whatever the theme dresses elsewhere: never small spaced
    capitals (test/talks-type.test.ts). */
-:is(.tk-card, .tk-room) :is(p, span, b, h2, li, button, blockquote, footer) { text-transform: none; font-variant-caps: normal; }
-.tk-kicker b { font-weight: 850; }
-.tk-kicker span { opacity: 0.72; white-space: pre; overflow: hidden; text-overflow: ellipsis; }
+.tk-card :is(p, span, b, strong, h2, li, button, blockquote, footer, div) { text-transform: none; font-variant-caps: normal; }
 
+/* -- The top line: who signs and the project on the left, the dial on the right, one baseline. */
+.tk-top { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; min-width: 0; }
+.tk-kicker { font-size: 0.9375rem; font-weight: 600; line-height: 1.3; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tk-kicker b { color: var(--acc); font-weight: 850; }
+.tk-kicker span { opacity: 0.74; }
+
+/* ------------------------------------------------------------------ the mental age dial (talk-age.tsx) */
+
+.tk-age {
+  flex: none; display: inline-flex; align-items: baseline; gap: 6px; padding: 10px 0 10px 10px; margin: -10px 0;
+  background: none; border: 0; color: inherit; font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.tk-age-w { font-size: 0.8125rem; font-weight: 550; opacity: 0.74; transition: opacity var(--life-fast, 160ms) linear; }
+.tk-age-n { font-size: 0.9375rem; font-weight: 850; font-variant-numeric: tabular-nums; color: var(--acc); }
+.tk-card.dial-open .tk-age-w { opacity: 1; font-weight: 700; }
+.tk-age:focus-visible { outline: var(--focus-halo); outline-offset: 2px; }
+
+/* Open in place: fourteen figures over one flat line. The figures up to yours are ink, the ones above it faint; yours
+   is the role's accent, and a short block of it stands on the line under it. A real range input lies over all of it
+   (keyboard, screen reader, the finger). */
+.tk-dial { position: relative; margin-top: 18px; padding-bottom: 2px; animation: tk-dial-in var(--life, 240ms) var(--life-out, ease-out) both; touch-action: pan-y; }
+@keyframes tk-dial-in { from { opacity: 0; transform: translateY(-4px); } }
+.tk-dial-row { display: grid; grid-template-columns: repeat(14, 1fr); align-items: end; height: 30px; }
+.tk-step { display: flex; justify-content: center; white-space: nowrap; font-size: 0.875rem; font-weight: 650; font-variant-numeric: tabular-nums; line-height: 1; }
+.tk-step.past { opacity: 0.5; }
+.tk-step.ahead { opacity: 0.28; }
+.tk-step.on { color: var(--acc); font-size: 1.5rem; font-weight: 900; letter-spacing: -0.03em; }
+/* Two figures in one step's width: set a little tighter, so 13 and 14 never touch their neighbours. */
+.tk-step.on.two { font-size: 1.25rem; letter-spacing: -0.06em; }
+.tk-track { position: relative; height: 14px; margin-top: 8px; }
+.tk-track::before { content: ''; position: absolute; left: 0; right: 0; top: 6px; height: 2px; background: color-mix(in oklab, var(--ink) 16%, transparent); }
+.tk-track i { position: absolute; top: 6px; left: 0; height: 2px; background: var(--ink); }
+.tk-track b { position: absolute; top: 0; width: 4px; height: 14px; margin-left: -2px; background: var(--acc); }
+/* A finger or the mouse anywhere on the scale picks the figure under it: the scale reads the pointer itself
+   (talk-age.tsx), since a native range only follows a touch that starts on its thumb on some phones. The input
+   (unseen) is there for the keys and a screen reader; its thumb (28px) travels from the middle of the first figure to
+   the middle of the last, so its own idea of a tap agrees. */
+.tk-dial input[type='range'] {
+  position: absolute; top: -8px; bottom: 26px; left: calc(100% / 28 - 14px); width: calc(100% * 13 / 14 + 28px); height: auto;
+  margin: 0; padding: 0; opacity: 0; cursor: pointer; -webkit-appearance: none; appearance: none; background: transparent; touch-action: pan-y;
+}
+.tk-dial input[type='range']::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 28px; height: 44px; }
+.tk-dial input[type='range']::-moz-range-thumb { width: 28px; height: 44px; border: 0; }
+.tk-dial input[type='range']:focus-visible { outline: none; }
+/* The keyboard's focus shows on the chosen step's block. */
+.tk-dial:has(input:focus-visible) .tk-track b { outline: var(--focus-halo); outline-offset: 3px; }
+.tk-dial-say { margin-top: 12px !important; font-size: 0.9375rem; font-weight: 750; line-height: 1.3; min-height: 1.3em; }
+.tk-dial-say .roll { display: block; }
+
+/* ------------------------------------------------------------------ the headline and the standfirst */
+
+.tk-told { margin-top: 14px; }
 .tk-head {
-  margin-top: 14px !important;
-  font-size: clamp(1.75rem, 6.4vw, 2.625rem); font-weight: 850; line-height: 1.06; letter-spacing: -0.02em;
+  font-size: 2.25rem; font-weight: 850; line-height: 1.04; letter-spacing: -0.032em;
   text-wrap: balance; overflow-wrap: break-word;
 }
-.tk-dek {
-  margin-top: 12px !important; max-width: 36em;
-  font-size: 1.0625rem; font-weight: 600; line-height: 1.38; opacity: 0.86; text-wrap: pretty;
-}
-.tk-foot {
-  margin-top: 22px !important; display: inline-flex; align-items: center; gap: 8px; align-self: flex-start;
-  font-size: 0.9375rem; font-weight: 850;
-}
-.tk-foot svg { width: 16px; height: 16px; }
+/* A long headline steps down a size: the page stays a page, whatever the words. */
+.tk-head.long { font-size: 1.75rem; line-height: 1.08; letter-spacing: -0.025em; }
+.tk-tell { margin-top: 14px; max-width: 36em; }
+.tk-card :is(.tk-tell, .tk-turn) .md { white-space: pre-wrap; overflow-wrap: break-word; }
+/* The size is the block's, so a list reads at the size of the paragraphs around it; a heading is a bold line of it. */
+.tk-tell .md { font-size: 1.1875rem; font-weight: 430; line-height: 1.45; letter-spacing: -0.005em; }
+.tk-tell .md > * + * { margin-top: 12px; }
+.tk-card :is(.tk-tell, .tk-turn) .md :is(p, li) { text-wrap: pretty; }
+.tk-card :is(.tk-tell, .tk-turn) .md .md-h { font-size: inherit; font-weight: 800; line-height: inherit; }
+.tk-card :is(.tk-tell, .tk-turn) .md strong { font-weight: 760; }
+/* A reply elsewhere sets its first bold words a touch larger: here the standfirst keeps one size. */
+.tk-card .md > p:first-child > strong:first-child { font-size: inherit; }
+.tk-card :is(.tk-tell, .tk-turn) .cmd { font-family: var(--mono); font-size: 0.8em; font-weight: 500; letter-spacing: -0.03em; }
+/* A command named in the standfirst is part of the sentence: its copy sign waits in a thread, not here. */
+.tk-tell .cmd button.copy { display: none; }
+/* The age decides the voice: the toddler's is set large, the atomic one at reading size, smaller and denser. The
+   card wears the age from the first words told at it (talk-card.tsx), never at the last. A milestone's and an idea's
+   headline stand under their own art (the number, the quote) and keep their size at every age. */
+.tk-card.age-low:not(.tk-k-milestone, .tk-k-idea) .tk-head:not(.wordy) { font-size: 3.25rem; line-height: 0.98; letter-spacing: -0.034em; }
+.tk-card.age-low .tk-tell .md { font-size: 1.375rem; line-height: 1.36; font-weight: 450; }
+.tk-card.age-high:not(.tk-k-milestone, .tk-k-idea) .tk-head { font-size: 1.75rem; line-height: 1.1; letter-spacing: -0.025em; }
+.tk-card.age-high .tk-tell .md { font-size: 1.0625rem; line-height: 1.5; }
+/* While the finger is on another age, and while the telling asked for is on its way, the words it will replace step
+   back; the new ones come in at full ink. */
+.tk-told > * { transition: opacity var(--life-fast, 160ms) linear; }
+.tk-told.tk-stepped > *, .tk-tell.tk-old { opacity: 0.3; }
+
 .tk-handled {
-  margin-top: 14px !important; display: flex; align-items: flex-start; gap: 8px; max-width: 36em;
+  margin-top: 16px !important; display: flex; align-items: flex-start; gap: 8px; max-width: 36em;
   font-size: 1rem; font-weight: 750; line-height: 1.35;
 }
-.tk-handled svg { flex: none; width: 18px; height: 18px; margin-top: 2px; }
-.tk-media { display: block; width: 100%; margin-top: 18px; aspect-ratio: 16 / 9; object-fit: cover; }
+.tk-handled svg { flex: none; width: 18px; height: 18px; margin-top: 2px; color: var(--acc); }
+.tk-media { display: block; width: 100%; margin-top: 22px; aspect-ratio: 16 / 9; object-fit: cover; }
 
-/* A briefing: the front page. The masthead, then the headline; figures in columns under it. No rules (docs/talks.md « Type »). */
-.tk-mast {
-  margin-top: 16px !important;
-  display: flex; justify-content: space-between; gap: 12px; align-items: baseline;
-  font-size: 0.9375rem; font-weight: 650;
-}
+/* ------------------------------------------------------------------ the kinds, in the same language */
+
+/* A briefing: the front page. Its masthead, then the headline; figures in columns under the standfirst. */
+.tk-mast { margin-top: 16px !important; display: flex; justify-content: space-between; gap: 12px; align-items: baseline; font-size: 0.9375rem; font-weight: 600; }
 .tk-mast b { font-weight: 850; }
-.tk-figures { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 20px; }
-.tk-figures p { display: flex; flex-direction: column; padding: 10px 10px 0 0; }
-.tk-figures p + p { padding-left: 12px; }
-.tk-figures b { font-size: 2.125rem; font-weight: 900; line-height: 1; letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }
-.tk-figures span { margin-top: 4px; font-size: 0.8125rem; font-weight: 650; line-height: 1.25; opacity: 0.8; }
+.tk-mast span { opacity: 0.74; }
+.tk-k-briefing .tk-told { margin-top: 8px; }
+.tk-figures { display: grid; grid-template-columns: repeat(3, 1fr); column-gap: 14px; margin-top: 24px; }
+.tk-figures p { display: flex; flex-direction: column; min-width: 0; }
+.tk-figures b { font-size: 2.25rem; font-weight: 900; line-height: 1; letter-spacing: -0.045em; font-variant-numeric: tabular-nums; }
+.tk-figures span { margin-top: 6px; font-size: 0.8125rem; font-weight: 600; line-height: 1.25; opacity: 0.8; }
 
-/* A milestone: one giant number. */
+/* A milestone: one giant number, what it counts, then the news. */
 .tk-figure { margin-top: 10px !important; display: flex; flex-direction: column; }
-.tk-figure b { font-size: clamp(5rem, 26vw, 9rem); font-weight: 900; line-height: 0.86; letter-spacing: -0.06em; font-variant-numeric: tabular-nums; }
-.tk-figure span { font-size: 1.0625rem; font-weight: 800; margin-top: 6px; }
-.tk-k-milestone .tk-head { font-size: clamp(1.5rem, 5vw, 2rem); }
+.tk-figure b { font-size: min(6.5rem, 27vw); font-weight: 900; line-height: 0.84; letter-spacing: -0.065em; font-variant-numeric: tabular-nums; margin-left: -4px; overflow-wrap: anywhere; }
+.tk-figure span { margin-top: 12px; font-size: 1rem; font-weight: 750; }
+.tk-k-milestone .tk-head { font-size: 1.75rem; line-height: 1.08; }
 
-/* An idea: the person's own words, large, with their date. */
+/* An idea: the person's own words, large, between the accent's quotes, with who and when. */
 .tk-quote { margin-top: 16px !important; }
-.tk-quote p { font-size: clamp(1.375rem, 5vw, 1.875rem); font-weight: 750; line-height: 1.18; letter-spacing: -0.02em; text-wrap: pretty; }
-.tk-quote p::before { content: '“'; }
-.tk-quote p::after { content: '”'; }
-.tk-quote footer { margin-top: 8px; font-size: 0.875rem; font-weight: 800; }
-.tk-k-idea .tk-head { font-size: clamp(1.375rem, 4.6vw, 1.75rem); }
+.tk-quote p { font-size: 1.75rem; font-weight: 750; line-height: 1.16; letter-spacing: -0.022em; text-wrap: pretty; text-indent: -0.42em; overflow-wrap: break-word; }
+.tk-quote p::before { content: '\201C'; color: var(--acc); }
+.tk-quote p::after { content: '\201D'; color: var(--acc); }
+.tk-quote footer { margin-top: 10px; font-size: 0.9375rem; font-weight: 600; }
+.tk-quote footer b { font-weight: 850; }
+.tk-k-idea .tk-head { font-size: 1.5rem; line-height: 1.12; letter-spacing: -0.02em; }
 
-/* « We need to talk »: only those words, and room around them. */
-.tk-k-plain .tk-in { padding-top: 30px; padding-bottom: 26px; min-height: min(62vw, 340px); }
-.tk-k-plain .tk-head { font-size: clamp(3rem, 13vw, 5.5rem); line-height: 0.94; letter-spacing: -0.05em; margin-top: auto !important; padding-top: 28px; }
+/* A pushback: the position the team answers (« You said the Mac install is ready. »), then its point. */
+.tk-against { margin-top: 16px !important; font-size: 1.0625rem; font-weight: 750; line-height: 1.3; opacity: 0.74; }
+.tk-k-pushback .tk-against + .tk-told { margin-top: 6px; }
 
-/* A pushback: what the team pushes back on (« You said the Mac install is ready. »), then its point. */
-.tk-eyebrow { margin-top: 14px !important; font-size: clamp(1.25rem, 4.4vw, 1.5rem); font-weight: 900; letter-spacing: -0.02em; }
-.tk-k-pushback .tk-head { margin-top: 4px !important; }
-
-/* A fork: two paths side by side, « or » between them. */
-.tk-paths { display: grid; grid-template-columns: 1fr auto 1fr; margin-top: 20px; align-items: stretch; }
-.tk-path { display: flex; flex-direction: column; gap: 4px; padding: 12px 0; }
-.tk-path b { font-size: 1.3125rem; font-weight: 850; line-height: 1.12; letter-spacing: -0.02em; }
-.tk-path span { font-size: 0.875rem; font-weight: 600; line-height: 1.3; opacity: 0.8; }
-.tk-path:last-child { text-align: right; align-items: flex-end; }
-.tk-or { position: relative; width: 44px; display: flex; justify-content: center; }
-.tk-or span { position: relative; align-self: center; background: var(--c); padding: 4px 0; font-size: 0.9375rem; font-weight: 800; }
+/* A fork: its two paths side by side, each a choice to take. The whole path is the target: the label's hit area is
+   the path's own box (what stands over and under the label is tapped with it). */
+.tk-paths { margin-top: 26px; display: grid; grid-template-columns: 1fr 1fr; column-gap: 22px; align-items: start; }
+.tk-path { position: relative; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; min-width: 0; }
+.tk-path :is(.living, .tk-chosen) { font-size: 1.375rem; font-weight: 850; line-height: 1.1; letter-spacing: -0.02em; text-align: left; text-wrap: balance; }
+.tk-path span { font-size: 0.9375rem; font-weight: 500; line-height: 1.35; opacity: 0.86; }
+.tk-path span.tk-path-n { font-size: 0.8125rem; font-weight: 750; opacity: 0.74; }
+.tk-card .tk-path button.living { position: static; }
+.tk-card .tk-path button.living::after { inset: -8px -10px; z-index: 1; }
 
 /* The next logical move: what shipped, a line, what comes next. */
-.tk-next { margin-top: 18px !important; display: flex; align-items: center; gap: 10px; font-weight: 850; font-size: 1.0625rem; }
+.tk-next { margin-top: 24px !important; display: flex; align-items: center; gap: 10px; font-weight: 850; font-size: 1.0625rem; }
 .tk-next-from { display: inline-flex; align-items: center; gap: 6px; opacity: 0.8; }
 .tk-next-from svg { width: 16px; height: 16px; }
 .tk-next-line { flex: 1; height: 0; border-top: 2px solid var(--ink); position: relative; min-width: 24px; }
 .tk-next-line::after { content: ''; position: absolute; right: -1px; top: -6px; border: 5px solid transparent; border-left: 8px solid var(--ink); border-right: 0; }
-.tk-next-to { padding: 4px 10px; background: var(--ink); color: var(--c); }
+.tk-next-to { padding: 4px 10px; background: var(--ink); color: var(--agent); }
 
-/* The drawings: flat ink, no picture needed. */
-.tk-draw { margin-top: 20px; }
+/* The drawings: flat ink, the accent for what the drawing points at. */
+.tk-draw { margin-top: 24px; }
 .tk-machines { display: flex; gap: 18px; align-items: flex-end; }
 .tk-machine { display: flex; flex-direction: column; align-items: center; gap: 6px; }
 .tk-machine-box { width: 64px; height: 72px; border: 2.5px solid var(--ink); display: flex; align-items: flex-end; }
-.tk-machine-box span { display: block; width: 100%; background: color-mix(in oklab, var(--ink) 34%, transparent); }
-.tk-machine.heavy .tk-machine-box span { background: var(--ink); }
-.tk-machine-name { font-size: 0.8125rem; font-weight: 750; }
+.tk-machine-box span { display: block; width: 100%; background: color-mix(in oklab, var(--ink) 30%, transparent); }
+.tk-machine.heavy .tk-machine-box span { background: var(--acc); }
+.tk-machine-name { font-size: 0.8125rem; font-weight: 700; }
 .tk-machine.heavy .tk-machine-name { font-weight: 900; }
 .tk-engines { display: flex; flex-direction: column; gap: 10px; }
 .tk-engine { display: grid; grid-template-columns: 7em 1fr; align-items: center; gap: 4px 10px; }
 .tk-engine-name { font-weight: 800; font-size: 0.9375rem; }
 .tk-engine-marks { display: flex; gap: 3px; }
-.tk-engine-marks i { width: 8px; height: 14px; background: var(--ink); }
+.tk-engine-marks i { width: 8px; height: 14px; background: var(--acc); }
 .tk-worth { display: flex; flex-direction: column; gap: 12px; max-width: 420px; }
 .tk-bar { display: flex; flex-direction: column-reverse; gap: 4px; }
-.tk-bar-fill { display: block; height: 12px; background: var(--ink); }
-.tk-bar.out .tk-bar-fill { background: color-mix(in oklab, var(--ink) 34%, transparent); }
-.tk-bar-words { font-weight: 700; font-size: 0.9375rem; }
+.tk-bar-fill { display: block; height: 12px; background: var(--acc); }
+.tk-bar.out .tk-bar-fill { background: var(--ink); }
+.tk-bar-words { font-weight: 650; font-size: 0.9375rem; }
 .tk-bar-words b { font-weight: 900; font-size: 1.25rem; letter-spacing: -0.02em; }
 .tk-pile { display: flex; flex-wrap: wrap; gap: 4px; max-width: 360px; }
 .tk-pile i { width: 14px; height: 14px; background: var(--ink); }
-.tk-options { list-style: none; padding: 0; margin-top: 16px !important; display: flex; flex-direction: column; gap: 6px; }
-.tk-options li { font-size: 1.0625rem; font-weight: 750; }
-.tk-options li::before { content: '→ '; font-weight: 900; }
 
-/* ------------------------------------------------------------------ the room */
+/* ------------------------------------------------------------------ what can be tapped: living links, no shape */
 
-.tk-room {
-  position: fixed; z-index: 1100; display: flex; flex-direction: column; overflow: hidden;
-  background: var(--c); color: var(--ink); touch-action: pan-y;
+.tk-card button.living { background-color: transparent; border: 0; padding: 0; margin: 0; font-family: inherit; text-align: left; cursor: pointer; }
+.tk-card button.living:disabled { cursor: default; }
+.tk-card button.living:focus-visible { outline: var(--focus-halo); outline-offset: 3px; }
+/* A link is as tall as its line of text; a thumb needs more. Its hit area reaches 40px, around the words, without
+   moving anything: an unseen box over the link (never a shape, never a padding). Links that follow each other stand
+   far enough apart for their areas not to meet: one is never taken for the next. */
+.tk-card button.living { position: relative; }
+.tk-card button.living::after { content: ''; position: absolute; inset: min(0px, (100% - 40px) / 2) -8px; }
+.tk-acts { margin-top: 14px !important; display: flex; flex-direction: column; align-items: flex-start; gap: 18px; list-style: none; padding: 0; }
+.tk-acts .living { font-size: 1.0625rem; line-height: 1.3; text-wrap: pretty; }
+.tk-options { margin-top: 24px !important; gap: 18px; }
+.tk-options li { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.tk-options li span { font-size: 0.9375rem; font-weight: 500; line-height: 1.35; opacity: 0.86; }
+
+/* ------------------------------------------------------------------ the thread */
+
+/* It continues the page like a printed interview: the speaker's name runs into the answer, in the accent; your words
+   are the square bubble every thread has (the app's own classes: each theme dresses it), on the right. */
+.tk-thread { margin-top: 34px; display: flex; flex-direction: column; gap: 22px; }
+.tk-thread.tk-bare { margin-top: 8px; }
+.tk-thread .nx-talk-turn.you {
+  align-self: flex-end; max-width: min(80%, 34rem); margin: 0;
+  font-size: 1.0625rem; line-height: 1.42; overflow-wrap: anywhere;
+  padding: 10px calc(var(--fade, 36px) + 6px) 10px 16px;
+  /* System's violet under your words, as in weevboss's thread; any other theme: its own tint of the page. Where the
+     thread's layer is not loaded (the app before weevils next) the bubble is drawn here, the same way. */
+  --mine-bg: var(--mine-violet, oklch(from var(--agent) calc(l + var(--dl)) calc(c * 1.06 + 0.012) h));
+  background: linear-gradient(to right, var(--mine-bg) calc(100% - var(--fade, 36px)), transparent);
 }
-.tk-room p, .tk-room h2, .tk-room ul { margin: 0; }
-.tk-room-top {
-  flex: none; display: flex; align-items: center; gap: 8px;
-  padding: calc(var(--safe-t) + 6px) 12px 6px 4px; min-height: 52px;
+.tk-thread .nx-talk-turn.you p { white-space: pre-wrap; }
+.tk-turn.team { min-width: 0; }
+/* A second line by the same speaker follows the first closely, without the name. */
+.tk-turn.team.more { margin-top: -10px; }
+.tk-turn .md { font-size: 1.0625rem; font-weight: 430; line-height: 1.5; }
+.tk-turn .md > * + * { margin-top: 10px; }
+/* The name runs into the first line: floated at the text's own size, so the words wrap under it. */
+.tk-turn .tk-who { float: left; margin-right: 0.45em; color: var(--acc); font-size: 0.9375rem; font-weight: 850; line-height: 1.7; }
+.tk-turn .tk-acts { clear: both; }
+
+/* The line at work (convo/presence.tsx): three squares of the accent that breathe, what it does, since when. */
+.tk-at { display: flex; align-items: center; font-size: 0.9375rem; font-weight: 600; min-height: 1.5em; }
+/* Under the words being written it belongs to them: closer than a new line of the thread. */
+.tk-turn.draft + .tk-at { margin-top: -12px; }
+.tk-at .presence { gap: 10px; }
+.tk-at .roll-now { opacity: 0.74; }
+.tk-at .presence-time { opacity: 0.7; }
+/* The mark is the dots: the line's own trailing ones are not said twice. */
+.tk-at .presence > .dots { display: none; }
+.tk-dots { display: inline-flex; gap: 4px; align-items: center; }
+.tk-dots i { width: 6px; height: 6px; background: var(--acc); animation: tk-dot 1.2s ease-in-out infinite both; }
+.tk-dots i:nth-child(2) { animation-delay: 0.16s; }
+.tk-dots i:nth-child(3) { animation-delay: 0.32s; }
+@keyframes tk-dot { 0%, 100% { opacity: 0.2; } 40% { opacity: 1; } }
+.tk-at .presence.away .tk-dots i { animation-play-state: paused; }
+
+/* ------------------------------------------------------------------ the field */
+
+/* A quiet line of the page. No box, no tint: the caret in the accent where the words will start, the mic resting at
+   the end of the line, the send arrow there only once there is something to send. It is the app's own box to write
+   in (bits.tsx Composer), dressed from here. */
+/* The caret stands a clear step under the words above it. */
+.tk-foot { margin-top: 34px; }
+.tk-thread + .tk-foot { margin-top: 26px; }
+article.tk-card .tk-field form.composer { background: transparent; max-width: none; margin: 0; padding: 0; box-shadow: none; border: 0; outline: 0; }
+article.tk-card .tk-field form.composer > .in {
+  position: relative; display: flex; flex-wrap: nowrap; align-items: flex-end; gap: 4px;
+  max-width: none; min-height: 0; margin: 0 -10px 0 0; padding: 0;
 }
-.tk-room-top .tk-kicker { flex: 1; min-width: 0; }
-.tk-room-back { width: 44px; height: 44px; display: grid; place-items: center; background-color: transparent; border: 0; color: inherit; padding: 0; cursor: pointer; }
-.tk-room-back svg { width: 22px; height: 22px; }
-.tk-link {
-  background-color: transparent; border: 0; padding: 8px 2px; color: inherit; cursor: pointer; font: inherit;
-  font-size: 0.9375rem; font-weight: 850;
+article.tk-card .tk-field form.composer > .in.attach-line { margin: 0 0 6px; font-size: 0.9375rem; font-weight: 600; opacity: 0.8; }
+article.tk-card .tk-field form.composer textarea {
+  flex: 1 1 auto; order: 0; min-width: 0; min-height: 0; max-height: 45dvh; margin: 0; padding: 6px 0;
+  background: transparent; border: 0; outline: 0; color: var(--ink); caret-color: var(--acc);
+  font: inherit; font-size: 1.1875rem; font-weight: 450; line-height: 1.45; resize: none;
 }
-.tk-link:disabled { opacity: 0.45; cursor: default; }
-.tk-room-later { white-space: nowrap; }
-
-.tk-room-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
-.tk-room-in { max-width: 780px; margin: 0 auto; padding: 12px 24px 40px; display: flex; flex-direction: column; }
-.tk-room-topic {
-  font-size: 1rem; font-weight: 850; line-height: 1.25; letter-spacing: -0.01em; opacity: 0.72; text-wrap: balance;
+article.tk-card .tk-field form.composer textarea:focus-visible { outline: none; }
+article.tk-card .tk-field form.composer textarea::placeholder { color: var(--ink); opacity: 0.6; }
+/* The sending star has no place on this line: the line that leaves shows in the thread at once. */
+article.tk-card .tk-field form.composer .prompt { display: none; }
+article.tk-card .tk-field form.composer :is(.tool-btn, .send) {
+  flex: none; order: 0; width: 40px; min-width: 0; height: 40px; margin: 0; padding: 0;
+  display: grid; place-items: center; background: none; border: 0; color: var(--ink);
 }
-.tk-room-against { margin: 0 0 4px !important; font-size: 1rem; font-weight: 850; line-height: 1.25; }
-.tk-room .tk-handled { margin-top: 10px !important; font-size: 0.9375rem; }
-.tk-room .tk-draw { margin-top: 18px; }
-
-.tk-run { margin-top: 28px; }
-.tk-who { font-size: 0.9375rem; font-weight: 800; opacity: 0.78; margin-bottom: 4px !important; }
-.tk-line {
-  font-size: clamp(1.5rem, 4.4vw, 2.25rem); font-weight: 820; line-height: 1.16; letter-spacing: -0.025em;
-  text-wrap: pretty; overflow-wrap: break-word;
+article.tk-card .tk-field form.composer .tool-btn { opacity: 0.6; }
+article.tk-card .tk-field form.composer .tool-btn:is(:hover, :focus-visible, .rec) { opacity: 1; }
+article.tk-card .tk-field form.composer .tool-btn.rec { color: var(--acc); }
+article.tk-card .tk-field form.composer .send { opacity: 1; }
+article.tk-card .tk-field form.composer .send:disabled { display: none; }
+article.tk-card .tk-field form.composer :is(.tool-btn, .send) svg { width: 22px; height: 22px; }
+/* The resting caret (the box draws and places it on a phone): the accent's, and still. */
+article.tk-card .tk-field form.composer .rest-caret { background: var(--acc); width: 2px; animation: none; }
+/* On a computer the box draws none: an empty field nobody is in shows the same caret, where the words will start. */
+@media not (pointer: coarse) {
+  article.tk-card .tk-field form.composer[data-draft='false'] > .in:not(.attach-line):not(:focus-within)::before {
+    content: ''; position: absolute; left: 0; top: 8px; width: 2px; height: 1.3em; font-size: 1.1875rem; background: var(--acc); pointer-events: none;
+  }
 }
-.tk-line + .tk-line { margin-top: 14px !important; }
-.tk-you .tk-who { opacity: 0.6; }
-.tk-you .tk-line { font-weight: 560; opacity: 0.68; }
-.tk-unsaid { opacity: 0; }
+/* A calm word when a line did not get through. */
+.tk-note { margin: 0 0 6px !important; font-size: 0.9375rem; font-weight: 600; line-height: 1.35; opacity: 0.8; }
 
-.tk-room-options { list-style: none; padding: 0; margin-top: 22px !important; display: flex; flex-direction: column; gap: 14px; }
-.tk-room-options li { display: flex; flex-direction: column; gap: 2px; }
-.tk-room-options li > span { font-size: 0.9375rem; font-weight: 600; opacity: 0.75; }
-.tk-option {
-  align-self: flex-start; background-color: transparent; border: 0; padding: 0; color: inherit; cursor: pointer; text-align: left; font: inherit;
-  font-size: clamp(1.375rem, 4vw, 1.875rem); font-weight: 850; line-height: 1.2; letter-spacing: -0.02em;
-}
-.tk-option::before { content: '→ '; }
+/* -- The quiet ways out, at the foot: set aside, and once you wrote, wrap up. One ends the talk and the other sends
+   it away: they stand clear of each other and of the send arrow above them. */
+.tk-aside { margin-top: 18px !important; display: flex; flex-wrap: wrap; gap: 20px 36px; justify-content: flex-end; }
+.tk-aside .living { animation: none; font-size: 0.9375rem; font-weight: 750; }
+.tk-aside .living.busy { animation: lk-busy 0.6s ease-in-out infinite alternate; }
 
-/* Colour means tap (docs/LINKS.md): in the room, what you can tap wears its category's living colours (an option to
-   choose, typing, wrapping up: do; back to For you: open), computed to read on every role colour; what you can't tap
-   (the topic, the team's lines) stays plain bold. « Not now » is the quiet one: the same colours, still. */
-.tk-room .living { color: var(--lk-a, var(--ink)); }
-.tk-room .tk-option.living { font-weight: 850; }
-.tk-room .tk-link.living { font-weight: 850; }
-.tk-room .living.tk-quiet { animation: none; font-weight: 750; }
-.tk-room .tk-room-back.living { animation: none; }
-/* The mic, the room's voice: a key filled with the action colours, slowly drifting, on a hard shadow of the room's own
-   colour; pressed in while it listens. */
-.tk-room .tk-mic.living {
-  color: var(--c); -webkit-text-fill-color: currentColor;
-  background-size: 220% 220%; -webkit-background-clip: border-box; background-clip: border-box;
-  box-shadow: 6px 6px 0 color-mix(in oklab, var(--c) 52%, #000);
-  transition: transform 0.12s ease-out, box-shadow 0.12s ease-out;
-}
-.tk-room .tk-mic.living:active, .tk-room .tk-mic.living.tk-mic-on { transform: translate(4px, 4px); box-shadow: 2px 2px 0 color-mix(in oklab, var(--c) 52%, #000); }
-.tk-room .tk-mic.living.tk-mic-on { animation-duration: 2.4s; }
+/* A talk that ended here: its last line, and what happened, in one calm line. */
+.tk-ended { margin-top: 22px !important; font-size: 0.9375rem; font-weight: 750; line-height: 1.3; }
+.tk-ended span { opacity: 0.74; }
 
-/* Fast exits under the team's line: the action (a do, like an option), then the quieter ways out (open). */
-.tk-exits { margin-top: 26px !important; }
-.tk-exit {
-  align-self: flex-start; background-color: transparent; border: 0; padding: 0; cursor: pointer; text-align: left; font: inherit;
-  font-size: clamp(1.0625rem, 3vw, 1.25rem); line-height: 1.25; letter-spacing: -0.01em;
-}
-.tk-room .tk-exit.living { font-weight: 800; }
-.tk-exit::before { content: '↗ '; }
-
-/* Sent: the whole room fills with the action colours, rising from the bottom like a tide, the words in the room's own
-   colour on it. Flat, no glow; with reduce motion it is simply there. */
-.tk-room .tk-wash.living {
-  position: absolute; inset: 0; z-index: 3; display: flex; align-items: center; justify-content: center;
-  color: var(--c); -webkit-text-fill-color: currentColor; -webkit-background-clip: border-box; background-clip: border-box;
-  background-size: 260% 260%; animation: lk-drift 9s ease-in-out infinite alternate;
-  padding: calc(var(--safe-t) + 24px) 28px calc(var(--safe-b) + 24px);
-}
-.tk-wash-play { clip-path: inset(100% 0 0 0); animation: tk-tide 0.9s cubic-bezier(0.2, 0.7, 0.1, 1) forwards, lk-drift 9s ease-in-out 0.9s infinite alternate !important; }
-@keyframes tk-tide { to { clip-path: inset(0 0 0 0); } }
-.tk-wash-words { max-width: 732px; width: 100%; display: flex; flex-direction: column; gap: 12px; }
-.tk-wash-play .tk-wash-words { opacity: 0; transform: translateY(14px); animation: tk-words 0.5s ease-out 0.55s forwards; }
-@keyframes tk-words { to { opacity: 1; transform: none; } }
-.tk-wash-kicker { font-size: 1.0625rem; font-weight: 800; }
-.tk-wash-line { font-size: clamp(2rem, 7vw, 3.25rem); font-weight: 850; line-height: 1.06; letter-spacing: -0.025em; text-wrap: balance; overflow-wrap: break-word; }
-.tk-wash-go {
-  margin-top: 10px; background-color: transparent; border: 0; padding: 8px 0; color: inherit; cursor: pointer; font: inherit;
-  font-size: 1.0625rem; font-weight: 850;
-}
-.tk-wash-go::after { content: ' →'; }
-.tk-wash-go:focus-visible { outline: var(--focus-halo); outline-offset: 4px; }
-
-/* Thinking: three flat squares that take turns. */
-.tk-dots { display: inline-flex; gap: 8px; height: 1em; align-items: center; }
-.tk-dots i { width: 12px; height: 12px; background: var(--ink); opacity: 0.25; animation: tk-step 1.2s steps(1) infinite; }
-.tk-dots i:nth-child(2) { animation-delay: 0.4s; }
-.tk-dots i:nth-child(3) { animation-delay: 0.8s; }
-@keyframes tk-step { 0% { opacity: 1; } 33% { opacity: 0.25; } }
-
-.tk-note { margin-top: 18px !important; font-size: 1rem; font-weight: 700; }
-
-.tk-recap { margin-top: 24px !important; }
-
-.tk-room-foot { flex: none; padding: 8px 24px calc(var(--safe-b) + 16px); }
-.tk-voice { max-width: 732px; margin: 0 auto; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; }
-.tk-voice .tk-side:first-child { justify-self: start; }
-.tk-voice .tk-side:last-child { justify-self: end; }
-.tk-mic {
-  width: 80px; height: 80px; display: grid; place-items: center; cursor: pointer;
-  background-color: var(--ink); color: var(--c); border: 0; padding: 0;
-}
-.tk-mic svg { width: 32px; height: 32px; }
-.tk-mic:disabled { opacity: 0.5; cursor: default; }
-.tk-mic:focus-visible { outline: var(--focus-halo); outline-offset: 4px; }
-.tk-mic-live { display: flex; gap: 4px; align-items: center; height: 30px; }
-.tk-mic-live i { width: 5px; height: 100%; background: var(--c); animation: tk-level 0.9s ease-in-out infinite; transform-origin: center; }
-.tk-mic-live i:nth-child(2) { animation-delay: -0.2s; }
-.tk-mic-live i:nth-child(3) { animation-delay: -0.45s; }
-.tk-mic-live i:nth-child(4) { animation-delay: -0.1s; }
-.tk-mic-live i:nth-child(5) { animation-delay: -0.6s; }
-@keyframes tk-level { 0%, 100% { transform: scaleY(0.3); } 50% { transform: scaleY(1); } }
-.tk-hear { text-align: center; margin-top: 8px !important; font-size: 0.9375rem; font-weight: 800; }
-
-.tk-type { max-width: 732px; margin: 0 auto; display: flex; flex-direction: column; gap: 4px; }
-.tk-type textarea {
-  width: 100%; resize: none; border: 0; background: color-mix(in oklab, var(--ink) 9%, transparent); color: inherit;
-  font: inherit; font-size: clamp(1.25rem, 3.6vw, 1.625rem); font-weight: 750; line-height: 1.25; padding: 10px 14px; outline: none;
-}
-.tk-type textarea::placeholder { color: inherit; opacity: 0.45; }
-.tk-type textarea:focus-visible { outline: var(--focus-halo); }
-.tk-foot-links { display: flex; gap: 20px; justify-content: flex-end; align-items: center; }
-.tk-send { margin-left: auto; }
-
-@media (min-width: 760px) {
-  .tk-room-top { padding-left: 12px; padding-right: 20px; }
-  .tk-room-in { padding-top: 24px; }
-  .tk-card .tk-in { padding-top: 32px; padding-bottom: 26px; }
+/* A narrow phone: the headline steps down so a long word still fits the column. */
+@media (max-width: 359px) {
+  .tk-head { font-size: 1.9375rem; }
+  .tk-card.age-low:not(.tk-k-milestone, .tk-k-idea) .tk-head:not(.wordy) { font-size: 2.625rem; }
+  .tk-tell .md { font-size: 1.125rem; }
+  .tk-paths { column-gap: 14px; }
+  .tk-path :is(.living, .tk-chosen) { font-size: 1.1875rem; }
+  .tk-step { font-size: 0.75rem; }
+  .tk-step.on { font-size: 1.25rem; }
+  .tk-step.on.two { font-size: 1.0625rem; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .tk-dots i, .tk-mic-live i { animation: none; opacity: 1; }
-  .tk-room .tk-mic.living { transition: none; }
-  .tk-room .tk-wash.living { animation: none; }
+  .tk-dial { animation: none; }
+  .tk-dots i { animation: none; opacity: 0.6; }
+  .tk-aside .living.busy { animation: none; opacity: 0.5; }
 }

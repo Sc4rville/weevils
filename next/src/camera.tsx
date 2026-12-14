@@ -55,9 +55,11 @@ export function Camera({ spot }: { spot: () => Spot }) {
   const held = useHeld()
   const [shown, setShown] = useState(true)
 
-  // It steps aside while you type anywhere in the app (the keyboard is up; the box to write in is under the finger).
+  // It steps aside while you type anywhere in the app (the keyboard is up; the box to write in is under the finger),
+  // and stays aside while the finger is on that box's own buttons: a box in the stream (a talk's field) may have its
+  // send arrow right where the mark stands, and the mark coming back mid-tap would take the tap.
   useEffect(() => {
-    const on = () => setTyping(!!(document.activeElement as HTMLElement | null)?.closest?.('textarea, input, [contenteditable]') && !(document.activeElement as HTMLElement).closest('[data-wv-camera]'))
+    const on = () => setTyping(!!(document.activeElement as HTMLElement | null)?.closest?.('textarea, input, [contenteditable], form.composer') && !(document.activeElement as HTMLElement).closest('[data-wv-camera]'))
     const off = () => setTimeout(on, 0)
     addEventListener('focusin', on)
     addEventListener('focusout', off)

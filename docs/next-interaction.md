@@ -254,8 +254,8 @@ once, and the code follows. Behaviour is never flipped back and forth.
   page spring above stays the one motion of screens; a thread's own moves are short, flat and never overshoot.
 - **A whole reply's « copy » is not on every paragraph** (2026-12-14): it shows under the pointer on a computer, and
   while a finger is held on the reply on a phone. **A session where only you and its agent talk names nobody** (its
-  head says who answers; the lone « claude » over a reply was noise); the agent is named once another voice is in
-  the thread (weevboss's brief, another agent).
+  head says who answers; the lone « claude » over a reply was noise); the agent is named only where its words follow
+  another voice's (weevboss's brief, another agent), never after your own bubble.
 
 ## What a conversation shows: the classic app's own components
 

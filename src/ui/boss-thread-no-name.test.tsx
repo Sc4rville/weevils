@@ -34,9 +34,10 @@ it('a session where only you and its agent talk names nobody: the page says who 
   expect([...host.querySelectorAll('.who')].map((w) => w.textContent)).not.toContain('claude')
 })
 
-it('a session names its agent once another voice is in the thread', async () => {
+it('a session names its agent where its words follow another voice’s, not after your own', async () => {
   threadLook.authorsInSessions = true
   const withBrief: Message[] = [{ id: 'o', role: 'orchestrator', text: 'Please check the build.', at: 0 }, ...said]
   await act(async () => root.render(<Messages session messages={withBrief} author="claude" />))
-  expect([...host.querySelectorAll('.who')].map((w) => w.textContent)).toContain('claude')
+  const names = [...host.querySelectorAll('.who')].map((w) => w.textContent)
+  expect(names.filter((n) => n === 'claude')).toHaveLength(1)
 })

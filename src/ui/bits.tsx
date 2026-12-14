@@ -1668,7 +1668,6 @@ export function Messages({
   useEffect(() => {
     before.current = { standIns: messages.filter((m) => isStandIn(m.id)).map((m) => m.id), yours: new Set(messages.filter((m) => m.role === 'user' && !isStandIn(m.id)).map((m) => m.id)) }
   }, [messages])
-  const others = useMemo(() => session && messages.some((m) => (m.role === 'orchestrator' && !m.coordination) || m.devil), [session, messages])
   const speakerOf = (m: Message) => (m.role === 'user' ? 'you' : m.role === 'orchestrator' ? `o:${autoOf(m)?.name ?? authorOf(m.author).id}` : m.devil ? 'devil' : 'agent')
   const nameOf = (m: Message): string => {
     if (m.role === 'user') return boss && !youNamed ? '' : t.you
@@ -1679,10 +1678,13 @@ export function Messages({
       return boss && a.id === 'weevboss' ? '' : a.name
     }
     if (m.devil) return td.devil
-    // A session where only you and its agent talk names nobody: the page's head already says who answers, and your
-    // words have their own shape. The agent is named once another voice is in the thread (weevboss, another agent).
-    return session ? (threadLook.authorsInSessions && others ? author : '') : boss ? '' : author
+    return session ? (threadLook.authorsInSessions ? author : '') : boss ? '' : author
   }
+  // A session's agent is named only where its words follow another voice's (weevboss's brief, another agent): after
+  // your own bubble, which has its shape, and all along a thread where only you two talk, a name over each reply is
+  // noise (the page's head says who answers).
+  const named = (m: Message, by: string, prev: string | undefined) =>
+    by === prev || (session && by === 'agent' && !(prev?.startsWith('o:') || prev === 'devil')) ? '' : nameOf(m)
   // What piled up in weevboss's thread while you were away: one card each (src/ui/thread-calm.ts). Never while searching.
   const spans = usePresence(boss && !everything)
   const cards = useMemo(() => (boss && !everything ? folds(messages.slice(cut), spans) : []), [boss, everything, messages, cut, spans])
@@ -1809,7 +1811,7 @@ export function Messages({
             innerAt = endOf(g)
             if (g.kind !== 'msg') return [...rows, renderGroup(g, i, '', false)]
             const by = speakerOf(g.m)
-            rows.push(renderGroup(g, i, by === innerBy ? '' : nameOf(g.m), by === innerBy && !p))
+            rows.push(renderGroup(g, i, named(g.m, by, innerBy), by === innerBy && !p))
             innerBy = by
             return rows
           })
@@ -1826,7 +1828,7 @@ export function Messages({
           return out
         }
         const by = speakerOf(g.m)
-        out.push(renderGroup(g, item.i, by === lastBy ? '' : nameOf(g.m), by === lastBy && !paused))
+        out.push(renderGroup(g, item.i, named(g.m, by, lastBy), by === lastBy && !paused))
         lastBy = by
         return out
       })}

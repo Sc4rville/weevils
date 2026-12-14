@@ -124,10 +124,12 @@ describe('a session', () => {
     s('c4', T0 + 110_000),
     s('c5', T0 + 120_000),
   ]
-  it('names the agent when it takes over, not on each of its messages (« claude, claude, claude »)', async () => {
+  it('names the agent where its words follow another voice’s: not on each message (« claude, claude, claude »), not after your own bubble', async () => {
     threadLook.authorsInSessions = true
     await act(async () => root.render(<Messages session messages={thread} author="claude" />))
-    expect(names()).toEqual(['you', 'claude', 'weevboss', 'claude'])
+    // After « you » the reply needs no name (your bubble has its shape, the page says who answers); after weevboss's
+    // brief it does (docs/conversation-life.md, 2026-12-14).
+    expect(names()).toEqual(['you', 'weevboss', 'claude'])
     expect(host.querySelectorAll('.msg.cont')).toHaveLength(3)
   })
   it('the app’s session thread keeps the agent unnamed, and you named once', async () => {

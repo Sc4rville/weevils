@@ -148,7 +148,9 @@ export function ForYouPeek() {
         <AnimatePresence initial={false} mode="popLayout">
           {shown.map((item) => {
             const who = itemWho(item, authorOf, snap.projects.find((p) => p.id === item.projectId)?.name)
-            const media = item.media?.[0]
+            // A picture weevils made for the post (ForYouMedia.made) belongs to the post in the stream: a line of this
+            // strip keeps what it had, its own media's thumb or its voice.
+            const media = item.media?.find((m) => !m.made)
             const cards = item.cards?.length ?? 0
             return (
               <motion.div

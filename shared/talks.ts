@@ -13,8 +13,9 @@
  *  step after something verified as shipped · fork: two real directions to talk through · pushback: a teammate
  *  respectfully disagrees · plain: "we need to talk", no summary · idea: the person's own earlier words, credited and
  *  dated · milestone: a verified win, then "what does it unlock?" · worth: what was spent against what came out ·
- *  agree: a setup choice that depends on how the person works ("let's agree on this"). */
-export type TalkKind = 'first' | 'briefing' | 'pattern' | 'next' | 'fork' | 'pushback' | 'plain' | 'idea' | 'milestone' | 'worth' | 'agree'
+ *  agree: a setup choice that depends on how the person works ("let's agree on this") · news: an announcement, something
+ *  that just happened and is worth telling (« the tests passed »), brought by an agent with its facts. */
+export type TalkKind = 'first' | 'briefing' | 'pattern' | 'next' | 'fork' | 'pushback' | 'plain' | 'idea' | 'milestone' | 'worth' | 'agree' | 'news'
 
 /** Who signs a talk: a role of the team, each with its own colour. Underneath it is still weevboss; a role is only how
  *  a topic is framed and coloured. you: the person's own words coming back (an idea). */
@@ -29,7 +30,7 @@ export const ROLE_SLOT: Record<TalkRole, number> = { ceo: 11, product: 8, suppor
 /** The usual role of each kind (an agent may sign another). */
 export const KIND_ROLE: Record<TalkKind, TalkRole> = {
   first: 'ceo', briefing: 'ceo', pattern: 'support', next: 'product', fork: 'product', pushback: 'critic', plain: 'ceo',
-  idea: 'you', milestone: 'growth', worth: 'finance', agree: 'ops',
+  idea: 'you', milestone: 'growth', worth: 'finance', agree: 'ops', news: 'product',
 }
 
 /** A line of the talk's thread, inside its card. team: the role speaking (weevboss underneath) · you: what the person

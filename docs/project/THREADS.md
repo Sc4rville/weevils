@@ -74,5 +74,5 @@
 
 ## T-14 · Inline talks and made pictures: what is not proven yet
 - **Waits on:** agent · since 2026-12-14
-- **Next:** On a real iPhone: the mental-age dial under a finger and the keyboard pushing the card (only tried in a phone-sized browser). Codex as the engine answering talks (a fake only). Pictures: no diagram and no page photo was chosen on the owner's feed (rules are strict); an action stored on a post (« Land it ») shows only in its sheet, not on the card.
+- **Next:** On a real iPhone: the mental-age dial under a finger and the keyboard pushing the card (only tried in a phone-sized browser). Codex as the engine answering talks (a fake only). An action stored on a post (« Land it ») shows only in its sheet, not on the card. Made pictures are gone (D-37): if posts are to get more real pictures, it is by sessions showing real captures, not by drawing.
 - **Updated:** 2026-12-14

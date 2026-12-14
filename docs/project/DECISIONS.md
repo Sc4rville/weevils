@@ -2,6 +2,12 @@
 
 <!-- Append-only, newest first. Never rewrite the substance of a past decision: supersede it with a new one and mark the old one "superseded by D-n". The heading alone must state the decision. -->
 
+## D-37 · 2026-12-14 · A For you post shows a picture only when it has a real one (a capture, a clip, a before/after, a diagram a session showed); weevils never draws or generates one to fill a post
+- **Why:** The owner saw the drawn covers on a real phone the morning after they landed and asked for all of them to go at once: a pictogram made up for a post says nothing and looks cheap; a post without a real picture reads better as words alone
+- **Instead of:** A cover drawn by weevils (or a diagram it wrote, or a photo of a linked page) on every post that came with none: the « every other post has a picture » part of D-31; the rest of D-31 (talks in the card) stands
+- **From:** claude (session 9cfa82d2)
+- **Status:** active
+
 ## D-36 · 2026-12-14 · There are two kinds of theme: a dressed theme is the same weevils in another outfit; a world keeps only the skeleton (layout, components, behaviour) and may change the shape of everything else, in CSS
 - **Why:** the person asked for themes that are really different, so that everyone can pick the one that feels cleanest to them; the dressed themes all shared one shape
 - **From:** claude (session fc24f6bb)

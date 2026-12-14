@@ -4,6 +4,7 @@
 
 ## 2026-12
 
+- 2026-12-14 · For you: the covers weevils drew for posts without a picture are removed, with their renderer and model call; a post shows a picture only when it has a real one · r1237 · 5c7a152
 - 2026-12-14 · Talks live in the For you card: the news told at a mental age (a dial, 1 to 14), a field right under it, answers written in the card by Sonnet at low effort; no talk room. Every other post carries a picture weevils makes itself. Served, checked at phone size · r1220 r1221 r1222 r1223 · a14915b
 - 2026-12-14 · Five worlds in the theme list, right after System: swiss, paper, console, aurora, toy. Only the skeleton stays; shape, depth, surface, type and line are each world's own (src/ui/worlds.css, docs/themes.md « Worlds »). Four directions weighed and cut. System stays the default. · r1230 · 6709dfd
 - 2026-12-14 · Tempo rebuilt: five modes, each a line (25 to 90 %) on every subscription meter of every account that weevils' own work never crosses, learned per plan; seats from every machine; starts in steps; models per task kind; a star per repo; money cap at 0; the minimal screen in Your factory · r1151 r1152 r1153 r1154 r1155 r1156 r1157 r1158 r1159 · e210ecc

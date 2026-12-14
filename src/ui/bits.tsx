@@ -29,6 +29,7 @@ import { markSeen } from './hints'
 import { flash, reveal, when } from './follow'
 import { quotedReplies, type Quote } from './reply-quote'
 import { usePresence } from './presence'
+import { LIFE_OUT, Presence, Rolling } from './convo/presence'
 import { PAUSE_MS, fallbackLine, folds, overnight, timeLabel, type Fold } from './thread-calm'
 import C from '../i18n/copy'
 import { tr, useLang, useT } from '../i18n'
@@ -43,7 +44,6 @@ import TM from '../i18n/thread'
 import { threadsOn } from './threads-on'
 import { isUnread, useSeen } from './seen'
 import { AutoMark, G, Icon } from './icons'
-import { WeevbossLogo } from './logo'
 import { cancelDictation, mountBox, startDictation, stopDictation, useDictation, useDictationSends } from './dictation'
 import { AppLink, LivingLink, appLink, livingLink } from './living-link'
 import { autoOfSession, slotOf } from './auto-model'
@@ -1346,9 +1346,17 @@ function PlainSteps({ steps, live }: { steps: Message[]; live: boolean }) {
   return (
     <div className="msg band event plain" data-mid={mid}>
       <button type="button" className="in steps-head" onClick={() => setOpen((v) => !v)} aria-expanded={open} aria-controls={open ? listId : undefined}>
-        <span className="text">
-          {live ? <span className="spin fluo"><Icon name="star" /></span> : <Icon name="arrow" dir="right" />} <span key={head} className="fade-in">{head}</span>
-        </span>
+        {/* Live: the star spins and the sentence rolls to the next one (convo/presence.tsx), in a line that never grows. */}
+        {live ? (
+          <span className="text live-line">
+            <span className="spin fluo"><Icon name="star" /></span>
+            <Rolling text={head} />
+          </span>
+        ) : (
+          <span className="text">
+            <Icon name="arrow" dir="right" /> <span key={head} className="fade-in">{head}</span>
+          </span>
+        )}
       </button>
       <Collapse open={open}>
         <div id={listId} className="in steps-list">
@@ -1400,9 +1408,17 @@ function RawSteps({ steps, live }: { steps: Message[]; live: boolean }) {
   return (
     <div className="msg band event" data-mid={mid}>
       <button type="button" className="in steps-head" onClick={() => setOpen((v) => !v)} aria-expanded={open} aria-controls={open ? listId : undefined}>
-        <span className="text">
-          {live ? <span className="spin fluo"><Icon name="star" /></span> : <Icon name="arrow" dir="right" />} {t.steps(steps.length)} · <span key={last} className="fade-in">{last}</span>
-        </span>
+        {live ? (
+          <span className="text live-line">
+            <span className="spin fluo"><Icon name="star" /></span>
+            <span>{t.steps(steps.length)} ·</span>
+            <Rolling text={last} />
+          </span>
+        ) : (
+          <span className="text">
+            <Icon name="arrow" dir="right" /> {t.steps(steps.length)} · <span key={last} className="fade-in">{last}</span>
+          </span>
+        )}
       </button>
       <Collapse open={open}>
         <div id={listId} className="in steps-list">
@@ -1863,16 +1879,21 @@ function WaitingOn({ id }: { id: string }) {
 }
 
 /** What is being done with a message you wrote (server/reactions.ts): one emoji on its corner, like a WhatsApp
- *  reaction; a light pop each time it changes (👀 → 📤 → ✅). Read out for screen readers. */
+ *  reaction. Each time it changes (👀 → 📤 → ✅) the new one settles flat from just smaller, from the side of the
+ *  bubble it belongs to, and the old one fades under it; both sit on the corner, nothing moves around them. Already
+ *  there when the thread opens: it is simply there. An empty emoji is none yet (so the first one settles too, when the
+ *  caller keeps this mounted). Read out for screen readers. */
 export function Reaction({ emoji }: { emoji: string }) {
   const t = useT(M)
   return (
-    <AnimatePresence initial={false} mode="popLayout">
-      <motion.span key={emoji} className="reaction" role="img" aria-label={t.reaction(emoji)}
-        initial={{ scale: 0.4, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.4, opacity: 0 }}
-        transition={{ type: 'spring', stiffness: 520, damping: 22 }}>
-        {emoji}
-      </motion.span>
+    <AnimatePresence initial={false}>
+      {emoji && (
+        <motion.span key={emoji} className="reaction" role="img" aria-label={t.reaction(emoji)} style={{ transformOrigin: '50% 0%' }}
+          initial={{ scale: 0.92, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.12, ease: LIFE_OUT } }}
+          transition={{ duration: 0.18, ease: LIFE_OUT }}>
+          {emoji}
+        </motion.span>
+      )}
     </AnimatePresence>
   )
 }
@@ -1880,37 +1901,20 @@ export function Reaction({ emoji }: { emoji: string }) {
 /** L'agent travaille : une ligne vivante en bas du fil. */
 /** mark: the sign of life in place of the green star (AutoMark for an automation). */
 /**
- * The working line's content. weevboss: its logo wiggling, then the three dots, no words (the label is for screen
- * readers). Anyone else: the green star, « … is working », the dots. Shared by the app and next.
+ * The working line's content: the presence line (convo/presence.tsx) with its defaults. weevboss: its logo breathing,
+ * then the three dots, no words (the label is for screen readers). Anyone else: the green star, « … is working », the
+ * dots, the elapsed time once it is worth it. Shared by the app and next.
  */
 export function WorkingMark({ author, since, mark }: { author: string; since?: number | null; mark?: ReactNode }) {
-  const { now } = useApp()
-  const t = useT(M)
-  const dots = (
-    <span className="dots" aria-hidden>
-      <i />
-      <i />
-      <i />
-    </span>
-  )
-  if (author === 'weevboss')
-    return (
-      <span className="who boss-working" role="status" aria-label={t.working(author)}>
-        <WeevbossLogo className="working-logo" />
-        {dots}
-      </span>
-    )
-  return (
-    <span className="who">
-      {mark ?? <span className="spin fluo"><Icon name="star" /></span>} {t.working(author)}{since ? ` · ${dur(now - since)}` : ''}
-      {dots}
-    </span>
-  )
+  return <Presence author={author} since={since} mark={mark} />
 }
 
+/** The working line as its own band at the end of a thread: it is there at once (no height unfolds, nothing below is
+ *  pushed), settles from just under its place, and leaves by fading. */
 export function Working({ author, since, mark }: { author: string; since?: number | null; mark?: ReactNode }) {
   return (
-    <motion.div className="msg band working" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} transition={spring}>
+    <motion.div className="msg band working" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, transition: { duration: 0.16, ease: LIFE_OUT } }} transition={{ duration: 0.24, ease: LIFE_OUT }}>
       <div className="in">
         <WorkingMark author={author} since={since} mark={mark} />
       </div>

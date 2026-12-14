@@ -11,7 +11,7 @@
  *  first: a first question for a new user (what you build, winning in 90 days, never again) · briefing: where an active
  *  project stands against its goal · pattern: something piling up that deserves a decision · next: the logical next
  *  step after something verified as shipped · fork: two real directions to talk through · pushback: a teammate
- *  respectfully disagrees · plain: "we need to talk", no summary · idea: the person's own earlier words, credited and
+ *  respectfully disagrees · plain: something serious to talk through, « we need to talk » · idea: the person's own earlier words, credited and
  *  dated · milestone: a verified win, then "what does it unlock?" · worth: what was spent against what came out ·
  *  agree: a setup choice that depends on how the person works ("let's agree on this") · news: an announcement, something
  *  that just happened and is worth telling (« the tests passed »), brought by an agent with its facts. */
@@ -46,7 +46,7 @@ export interface TalkLine {
   via?: 'voice' | 'text'
 }
 
-/** A choice offered in the room (a fork's two paths, a "let's agree" option): said, or tapped as a coloured link. */
+/** A choice offered in the card (a fork's two paths, a "let's agree" option): written, or tapped as a coloured link. */
 export interface TalkOption {
   id: string
   label: string
@@ -56,7 +56,7 @@ export interface TalkOption {
   setting?: { key: string; value: string }
 }
 
-/** A small drawing the card and the room show (designed-cards): no picture needed. */
+/** A small drawing the card shows (designed-cards): no picture needed. */
 export type TalkPicture =
   /** Machines and how loaded each one was (0..1), the one that carried the heavy work marked. */
   | { type: 'machines'; machines: { name: string; load: number; heavy?: boolean }[] }
@@ -88,7 +88,7 @@ export interface TalkCard {
   id: string
   kind: TalkKind
   role: TalkRole
-  /** The headline, bold and large. For plain: "We need to talk" (the topic stays inside). */
+  /** The headline, bold and large. Every kind shows its own (a « we need to talk » too: the card is the talk). */
   headline: string
   /** One line under it (the dek), when it helps. */
   dek?: string

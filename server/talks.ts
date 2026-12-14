@@ -1,21 +1,24 @@
 // Talks (docs/talks.md, shared/talks.ts): the important conversations a person's team brings them in For you. The
 // store (DATA_DIR/talks.json), the calm rules applied to what the scout finds (server/talks-scout.ts) or an agent
-// brings (`weevils talk`), the room (the team's lines, the person's, the model in between) and the settle step that
-// writes the outcome into the project's documentation (server/talk-outcomes.ts). Main machine only.
+// brings (`weevils talk`), the thread that lives in the card (the person's lines, the team's answers written by the
+// model while the app shows them, server/talk-model.ts and talk-stream.ts), the « mental age » each talk is told at,
+// and the settle step that writes the outcome into the project's documentation (server/talk-outcomes.ts). Main
+// machine only.
 
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import type http from 'node:http'
 import path from 'node:path'
 import type { ForYouItem } from '../shared/foryou.ts'
-import { ACTION_KINDS, TALK_FADE_MS, TALKS_OPEN_MAX, type Talk, type TalkAct, type TalkCard, type TalkExits, type TalkHandled, type TalkKind, type TalkLine, type TalkOption, type TalkOutcome, type TalkRole } from '../shared/talks.ts'
+import { ACTION_KINDS, AGE_DEFAULT, TALK_FADE_MS, TALKS_OPEN_MAX, clampAge, talkDraftKey, tellingDraftKey, type Talk, type TalkAct, type TalkCard, type TalkExits, type TalkHandled, type TalkKind, type TalkLine, type TalkOption, type TalkOutcome, type TalkTelling } from '../shared/talks.ts'
 import { LANG_NAMES } from '../shared/i18n.ts'
 import { similar, terms } from './boss-ledger.ts'
 import { DATA_DIR } from './config.ts'
 import { isLocal } from './http.ts'
 import { jailedPeer } from './jail-peer.ts'
 import { lang, readerLang, tr, withLang, type Lang } from './i18n.ts'
-import M from './i18n/talks.ts'
+import M, { PROMPTS } from './i18n/talks.ts'
+import { parseReply, parseTelling, spokenLine, tellingDraft, type Reply } from './talk-stream.ts'
 import type { OutcomeWriter, PurposeSection } from './talk-outcomes.ts'
 import type { TalkContext } from './talks-context.ts'
 import { HISTORY_MS, admit, agreeRule, allowedSetting, candidates, forever, refusal, roleOf, type CalmState, type Candidate, type Facts, type Refusal } from './talks-scout.ts'
@@ -24,11 +27,25 @@ type Handler = (req: http.IncomingMessage, res: http.ServerResponse, url: URL, p
 type Json = (res: http.ServerResponse, status: number, body: unknown) => void
 type ReadBody = (req: http.IncomingMessage) => Promise<any>
 
-const KINDS: readonly TalkKind[] = ['first', 'briefing', 'pattern', 'next', 'fork', 'pushback', 'plain', 'idea', 'milestone', 'worth', 'agree']
+const KINDS: readonly TalkKind[] = ['first', 'briefing', 'pattern', 'next', 'fork', 'pushback', 'plain', 'idea', 'milestone', 'worth', 'agree', 'news']
 /** Kinds an agent may bring with `weevils talk` (the others come from the state only: they need its facts). */
-export const AGENT_KINDS: readonly TalkKind[] = ['fork', 'pushback', 'plain', 'pattern', 'next']
-export const LINE_MAX = 600
+export const AGENT_KINDS: readonly TalkKind[] = ['fork', 'pushback', 'plain', 'pattern', 'next', 'news']
+/** A line of the thread: room for an answer told in depth (mental age 13 and 14: up to seven sentences). */
+export const LINE_MAX = 1600
 export const HEAD_MAX = 110
+/** A telling's text, at most (the deepest level: seven to nine sentences). */
+export const TELLING_MAX = 1800
+/** Sentences an answer may have, by mental age: what the model is asked for (4, or 7 from age 13) and one of slack. */
+export const answerMax = (age: number) => (age >= 13 ? 8 : 5)
+/** The words being written reach the app at most this often. */
+const DRAFT_MS = 150
+/** A talk the person wrote in and then left this long is wrapped up by itself: nothing said is lost. */
+export const SETTLE_IDLE_MS = 30 * 60_000
+/** A wrap-up the model failed is tried again this much later, this many times at most. */
+export const SETTLE_RETRY_MS = 10 * 60_000
+export const SETTLE_TRIES = 3
+/** Test talks open at once, at most (the oldest leaves). */
+const TESTS_MAX = 3
 const MAX_LINES = 80
 const MAX_KEPT = 120
 /** A round of the scout at most this often. */
@@ -42,10 +59,17 @@ export const HANDLED_FADE_MS = 6 * 3_600_000
 /** How long a talk an agent brings waits for that check before it comes anyway (the command's answer stays quick). */
 const VET_MS = 25_000
 
-interface Stored extends Omit<Talk, 'voices' | 'thinking'> {
+interface Stored extends Omit<Talk, 'thinking' | 'writing' | 'age' | 'telling'> {
   key: string
-  /** True facts the room's model may use. */
+  /** True facts the model may use. */
   facts: string[]
+  /** What the team would say first (the scout's opening, an agent's --line): the model reads it before the thread and
+   *  a telling is written from it. Never shown as lines: the card's announcement says it. */
+  opening?: string[]
+  /** The talk told at each mental age asked so far (the key is the age). */
+  tellings?: Record<string, TalkTelling>
+  /** Wrap-ups by itself that the model failed: how many, and when the last one was. */
+  settleTries?: { n: number; at: number }
   /** Who brought it: 'scout' or the agent's name. */
   by: string
   /** The last line (a talk left mid-way also fades). */
@@ -68,6 +92,18 @@ interface State {
   /** What the scout saw over time: when the main AI ran out (episode starts), when a computer worked while a server idled. */
   obs: { outs: number[]; machines: number[]; outOn?: boolean }
   next: number
+  /** The person's mental age (shared/talks.ts): how every talk is told. Absent: never set (AGE_DEFAULT). */
+  age?: number
+}
+
+/** What is asked of the model that writes (server/talk-model.ts). */
+export interface WriteAsk {
+  /** answer: the team's line in a thread · propose: a next step's first line · telling: a talk told at an age. */
+  kind: 'answer' | 'propose' | 'telling'
+  /** The talk whose process started ahead may answer (answers only). */
+  warm?: string
+  /** All the words so far, each time some come. */
+  onWords?: (all: string) => void
 }
 
 export interface TalksDeps {
@@ -75,19 +111,28 @@ export interface TalksDeps {
   now?: () => number
   /** The scout's input, read from the live server (server/talks-facts.ts). */
   facts?: () => Promise<Facts>
-  /** A considered answer from the AI the person runs (fast.ts smart: Claude or Codex). */
+  /** A considered, structured read from the AI the person runs (fast.ts smart: Claude or Codex): a briefing's
+   *  position, « already in hand? », what a wrap-up keeps. */
   model?: (prompt: string, schema?: object) => Promise<string>
+  /** The words the person reads, written by a strong, fast model and handed over while they are written
+   *  (server/talk-model.ts): the team's answers and the tellings. */
+  write?: (prompt: string, o: WriteAsk) => Promise<string>
+  /** The person put the caret in a talk's field: its answer may be started ahead (server/talk-model.ts warm). */
+  warm?: (id: string) => void
+  /** The words being written under a draft key (talk:<id>, telling:<id>), each time they grow (undefined: done), for
+   *  the live stream. */
+  drafted?: (key: string, text: string | undefined) => void
+  /** Closer material for a telling in depth (server/talk-material.ts): the commit a fact names, a request's words. */
+  material?: (t: { projectId?: string; text: string; asks?: string[] }) => Promise<string> | string
   writer?: OutcomeWriter
-  /** A short excerpt of the project's PURPOSE and STATUS documents, for the room's model. */
+  /** A short excerpt of the project's PURPOSE and STATUS documents, for the model. */
   docs?: (projectId: string) => string
-  /** The voice each role speaks with (absent: no speech here). */
-  voiceOf?: (role: TalkRole) => string | undefined
   /** Applies a whitelisted setting (talks-scout.ts AGREE_SETTINGS). */
   applySetting?: (key: string, value: string) => boolean
   projectName?: (id: string) => string | undefined
   /** The person said « do it now » about one of their own requests: weevboss takes it. */
   doNow?: (askId: string) => void | Promise<void>
-  /** What the room's model knows beyond the talk's facts (server/talks-context.ts): docs, memory, requests, sessions. */
+  /** What the model knows beyond the talk's facts (server/talks-context.ts): docs, memory, requests, sessions. */
   context?: (t: { projectId?: string; topic: string; heard?: string }) => TalkContext
   /** Hands an action (or the talk) to weevboss as the person's message: it lands in the request ledger (core sendMain). */
   act?: (said: string, brief: string) => Promise<unknown>
@@ -121,6 +166,15 @@ export class Talks {
   private file: string
   private d: TalksDeps
   private thinking = new Set<string>()
+  /** The words being written, per draft key (memory only: a restart loses the answer anyway). */
+  private drafts = new Map<string, string>()
+  /** Draft keys whose words grew since the last tick. */
+  private grown = new Set<string>()
+  private draftTimer: NodeJS.Timeout | null = null
+  /** Tellings being written, per « talk:age » (a second call waits for the same one). */
+  private tellingRuns = new Map<string, Promise<TalkTelling>>()
+  /** The age whose telling streams under each talk's draft key (the last one asked). */
+  private tellingShown = new Map<string, number>()
   /** Talks being wrapped up right now. */
   private settling = new Set<string>()
   private chain = new Map<string, Promise<unknown>>()
@@ -131,6 +185,9 @@ export class Talks {
   private filled = false
   /** Talks being re-read against live state right now (a second call waits for the same read). */
   private checking = new Map<string, Promise<void>>()
+  /** The round that wraps up by itself the talks the person left, while it runs, and the talks it holds. */
+  private leftRun: Promise<void> | null = null
+  private leftIds = new Set<string>()
 
   constructor(deps: TalksDeps = {}) {
     this.d = deps
@@ -138,7 +195,15 @@ export class Talks {
     this.s = { talks: [], history: [], obs: { outs: [], machines: [] }, next: 1 }
     try {
       const raw = JSON.parse(fs.readFileSync(this.file, 'utf8')) as Partial<State>
-      this.s = { talks: Array.isArray(raw.talks) ? raw.talks : [], history: Array.isArray(raw.history) ? raw.history : [], obs: { outs: [], machines: [], ...(raw.obs ?? {}) }, next: Number(raw.next) || 1 }
+      this.s = { talks: Array.isArray(raw.talks) ? raw.talks : [], history: Array.isArray(raw.history) ? raw.history : [], obs: { outs: [], machines: [], ...(raw.obs ?? {}) }, next: Number(raw.next) || 1, ...(raw.age !== undefined ? { age: clampAge(raw.age) } : {}) }
+      // Kept from when a talk had a room: its opening lines were the first lines of its thread. The card's
+      // announcement says them now; they stay as what the model reads first.
+      for (const t of this.s.talks) {
+        if (t.opening || !Array.isArray(t.lines)) continue
+        const first = t.lines.filter((l) => l.id.startsWith(`${t.id}-o`))
+        t.opening = first.map((l) => l.text)
+        t.lines = t.lines.filter((l) => !first.includes(l))
+      }
     } catch { /* a first start */ }
   }
 
@@ -181,8 +246,80 @@ export class Talks {
     return { now: this.now(), open: this.open().map((t) => ({ kind: t.kind, projectId: t.projectId })), history: this.s.history, projects }
   }
 
+  /** The open talks the calm rules count: at most three, newest first (a test talk is never one of them). */
   open(): Stored[] {
-    return this.s.talks.filter((t) => t.state === 'open').sort((a, b) => b.at - a.at).slice(0, TALKS_OPEN_MAX)
+    return this.s.talks.filter((t) => t.state === 'open' && !t.test).sort((a, b) => b.at - a.at).slice(0, TALKS_OPEN_MAX)
+  }
+  /** Everything the stream shows: the open talks, and the test talks. */
+  shown(): Stored[] {
+    return [...this.open(), ...this.s.talks.filter((t) => t.state === 'open' && t.test)].sort((a, b) => b.at - a.at)
+  }
+
+  // ---------------------------------------------------------------- mental age
+
+  /** The person's mental age: how every talk is told. */
+  age(): number { return this.s.age ?? AGE_DEFAULT }
+  setAge(raw: unknown): { age: number } {
+    const age = clampAge(raw)
+    if (age !== this.age() || this.s.age === undefined) {
+      this.s.age = age
+      this.changed()
+    }
+    return { age }
+  }
+
+  /**
+   * The talk told at a mental age (the person's own when none is given): the one kept, or written now by the model,
+   * its words streaming under the talk's telling key, then kept for good. One write at a time per talk and age: a
+   * second call waits for the same one. Written in the talk's own language.
+   */
+  telling(id: string, age?: unknown): Promise<TalkTelling> {
+    const t = this.get(id)
+    if (!t) return Promise.reject(new Error(tr(M).notFound))
+    const a = age === undefined || age === null ? this.age() : clampAge(age)
+    const kept = t.tellings?.[a]
+    if (kept) return Promise.resolve(kept)
+    if (!this.d.write) return Promise.reject(new Error(tr(M).noModel))
+    const k = `${id}:${a}`
+    let run = this.tellingRuns.get(k)
+    if (!run) {
+      run = this.tell(t, a).finally(() => this.tellingRuns.delete(k))
+      this.tellingRuns.set(k, run)
+    }
+    return run
+  }
+
+  private async tell(t: Stored, age: number): Promise<TalkTelling> {
+    const key = tellingDraftKey(t.id)
+    // One draft per talk: the age asked last is the one the card shows being written (an earlier one, still being
+    // written, finishes in silence and is kept).
+    if (this.tellingShown.has(t.id) && this.drafts.has(key)) { this.drafts.set(key, ''); this.grown.delete(key); this.d.drafted?.(key, '') }
+    this.tellingShown.set(t.id, age)
+    const mine = () => this.tellingShown.get(t.id) === age
+    try {
+      const m = withLang(t.lang, () => tr(M))
+      const topic = { projectId: t.projectId, text: [t.headline, t.dek ?? '', ...t.facts].join('\n'), ...(t.asks?.length ? { asks: t.asks } : {}) }
+      // More real material from age 10, when it is at hand; never needed below.
+      const material = age >= 10 ? await Promise.resolve(this.d.material?.(topic) ?? '').catch(() => '') : ''
+      const prompt = PROMPTS.telling({
+        age, kind: t.kind, role: t.role, headline: t.headline, dek: t.dek ?? '', opening: (t.opening ?? []).join('\n'),
+        options: (t.options ?? []).map((o) => (o.detail ? `${o.label} (${o.detail})` : o.label)).join(' / '), against: t.against ?? '', quote: t.quote?.text ?? '',
+        action: t.exits?.action ?? '', handled: t.handled?.line ?? '', facts: t.facts.map((f) => `- ${f}`).join('\n'), context: this.context(t).text, material,
+        lang: LANG_NAMES[t.lang] ?? t.lang, you: m.modelYou,
+      })
+      const raw = await withLang(t.lang, () => this.d.write!(prompt, { kind: 'telling', onWords: (all) => { if (mine()) this.grow(key, tellingDraft(all, { limit: TELLING_MAX, final: false })) } }))
+      const telling: TalkTelling = { age, ...parseTelling(raw, { limit: TELLING_MAX, headMax: HEAD_MAX }) }
+      ;(t.tellings ??= {})[age] = telling
+      if (mine()) { this.tellingShown.delete(t.id); this.landed(key) }
+      // The card carries it when it is the age the person reads at.
+      if (age === this.age() && t.state === 'open') this.changed()
+      else this.save()
+      return telling
+    } catch (e) {
+      if (mine()) { this.tellingShown.delete(t.id); this.landed(key) }
+      console.error('[talks] telling', (e as Error).message)
+      throw e
+    }
   }
 
   /** What the scout saw, recorded here so the record outlives a restart. */
@@ -203,22 +340,27 @@ export class Talks {
   // ---------------------------------------------------------------- making a talk
 
   /** order: its place in the round (talks made together keep the order they were found in: the newest leads). */
-  private create(c: Candidate, by: string, order = 0): Stored {
+  private create(c: Candidate, by: string, order = 0, test = false): Stored {
     const now = this.now() - order
     const id = `t${this.s.next++}${crypto.randomBytes(2).toString('hex')}`
     const role = c.role
-    const opening = c.opening.split('\n').filter((x) => x.trim()).map((text, i): TalkLine => ({ id: `${id}-o${i}`, who: 'team', role, text: clip(text, LINE_MAX), at: now }))
+    const opening = c.opening.split('\n').map((x) => clip(x, 600)).filter(Boolean)
     const t: Stored = {
       id, kind: c.kind, role, headline: clip(c.headline, HEAD_MAX), ...(c.dek ? { dek: clip(c.dek, 200) } : {}), ...(c.projectId ? { projectId: c.projectId } : {}),
       ...(c.figure ? { figure: c.figure } : {}), ...(c.quote ? { quote: c.quote } : {}), ...(c.options?.length ? { options: c.options } : {}),
       ...(c.figures?.length ? { figures: c.figures } : {}), ...(c.picture ? { picture: c.picture } : {}), ...(c.mediaId ? { mediaId: c.mediaId } : {}),
       ...(c.against ? { against: c.against } : {}), ...(c.action ? { exits: { action: c.action } } : {}),
-      at: now, fadesAt: now + TALK_FADE_MS, state: 'open', lines: opening, key: c.key, facts: c.facts.slice(0, 20), by, lastAt: now, lang: lang(),
+      ...(test ? { test: true } : {}),
+      at: now, fadesAt: now + TALK_FADE_MS, state: 'open', lines: [], opening, key: c.key, facts: c.facts.slice(0, 20), by, lastAt: now, lang: lang(),
       ...(c.asks?.length ? { asks: c.asks } : {}), ...(c.propose ? { propose: true } : {}), ...(c.meta ? { meta: c.meta } : {}),
       ...(c.projectId && this.d.projectName?.(c.projectId) ? { projectName: this.d.projectName(c.projectId) } : {}),
     }
     this.s.talks.push(t)
-    this.s.history.push({ key: c.key, at: now, kind: c.kind, ...(c.projectId ? { projectId: c.projectId } : {}), by })
+    // A test talk is never counted: the calm rules do not know it came.
+    if (!test) this.s.history.push({ key: c.key, at: now, kind: c.kind, ...(c.projectId ? { projectId: c.projectId } : {}), by })
+    // Told at the person's mental age as soon as it is raised, in the background: the card shows its plain headline
+    // meanwhile.
+    if (this.d.write) void this.telling(id).catch(() => undefined)
     return t
   }
 
@@ -251,7 +393,9 @@ export class Talks {
   post(raw: any, by = 'weevboss', projects: CalmState['projects'] = []): Stored {
     const t = tr(M)
     const kind: TalkKind = AGENT_KINDS.includes(raw?.kind) ? raw.kind : 'fork'
-    const headline = kind === 'plain' ? t.plainHead : clip(String(raw?.headline ?? ''), HEAD_MAX)
+    const test = raw?.test === true
+    // Every kind shows its own headline, a « we need to talk » too: the card is the talk, nowhere to keep a topic for.
+    const headline = clip(String(raw?.headline ?? ''), HEAD_MAX)
     if (!headline) throw new Error(t.refusedEmpty)
     const options: TalkOption[] = (Array.isArray(raw?.options) ? raw.options : []).slice(0, 3).map((o: any, i: number) => {
       const label = clip(typeof o === 'string' ? o : String(o?.label ?? ''), 80)
@@ -261,20 +405,31 @@ export class Talks {
       return { id: `o${i + 1}`, label, ...(o?.detail ? { detail: clip(String(o.detail), 120) } : {}) }
     }).filter((o: TalkOption) => o.label)
     const facts: string[] = (Array.isArray(raw?.facts) ? raw.facts : []).map((f: unknown) => clip(String(f), 300)).filter(Boolean).slice(0, 12)
-    const said: string[] = (Array.isArray(raw?.lines) ? raw.lines : []).map((f: unknown) => clip(String(f), LINE_MAX)).filter(Boolean).slice(0, 4)
+    // News is something that happened: it comes with what shows it.
+    if (kind === 'news' && !facts.length) throw new Error(t.refusedNewsFact)
+    const said: string[] = (Array.isArray(raw?.lines) ? raw.lines : []).map((f: unknown) => clip(String(f), 600)).filter(Boolean).slice(0, 4)
     const dek = raw?.dek ? clip(String(raw.dek), 200) : undefined
     // A pushback names what it pushes back on (« You said the Mac install is ready. »), or states no stance at all.
     const against = kind === 'pushback' && raw?.against ? plainLine(clip(String(raw.against), 140)) : undefined
     // No generic opener (« What do you think? »): the headline and its dek say it; the options are the ways forward.
-    const opening = (said.length ? said : [...(kind === 'plain' ? [clip(String(raw?.headline ?? ''), LINE_MAX)].filter(Boolean) : [headline]), ...(kind !== 'plain' && dek ? [dek] : [])]).join('\n')
+    // What an agent adds with --line is what the team would say first: the model reads it, a telling is written from it.
+    const opening = said.join('\n')
     const projectId = typeof raw?.project === 'string' && raw.project.trim() ? raw.project.trim() : undefined
     const c: Candidate = {
       key: `${kind}:${crypto.createHash('sha256').update(`${headline}|${projectId ?? ''}|${raw?.headline ?? ''}`).digest('hex').slice(0, 10)}`,
-      kind, role: roleOf(kind, raw?.role), headline, ...(kind !== 'plain' && dek ? { dek } : {}), ...(projectId ? { projectId } : {}), ...(options.length ? { options } : {}),
+      kind, role: roleOf(kind, raw?.role), headline, ...(dek ? { dek } : {}), ...(projectId ? { projectId } : {}), ...(options.length ? { options } : {}),
       ...(against ? { against } : {}),
-      opening, facts: [...(kind === 'plain' && raw?.headline ? [`Topic: ${raw.headline}`] : []), ...facts], // i18n-ignore : model facts
+      opening, facts,
     }
     this.fade()
+    if (test) {
+      // To try the feature on a real install: no calm rule, no history, no place taken from a real talk. A few at most.
+      const tests = this.s.talks.filter((x) => x.state === 'open' && x.test).sort((x, y) => x.at - y.at)
+      for (const old of tests.slice(0, Math.max(0, tests.length - TESTS_MAX + 1))) old.state = 'faded'
+      const made = this.create(c, by, 0, true)
+      this.changed()
+      return made
+    }
     // The same topic, reworded or brought by another agent: already open, or raised in the last 60 days.
     const topic = `${raw?.headline ?? ''} ${dek ?? ''}`
     if (this.s.talks.some((x) => x.at > this.now() - HISTORY_MS && sameTopic(`${x.headline} ${x.dek ?? ''}`, topic))) throw new Error(t.refusedSeen)
@@ -298,10 +453,10 @@ export class Talks {
   /** `weevils talk` through the route: the topic is first re-read against live state. A subject someone is already on
    *  (a session working on it, a request moving) or that is already done is not raised: the answer says who has it. */
   async bring(raw: any, by = 'weevboss', projects: CalmState['projects'] = []): Promise<Stored> {
-    const kind: TalkKind = AGENT_KINDS.includes(raw?.kind) ? raw.kind : 'fork'
     const facts: string[] = (Array.isArray(raw?.facts) ? raw.facts : []).map((f: unknown) => String(f)).filter(Boolean)
     const probe = { headline: clip(String(raw?.headline ?? ''), HEAD_MAX), dek: raw?.dek ? String(raw.dek) : undefined, facts, projectId: typeof raw?.project === 'string' && raw.project.trim() ? raw.project.trim() : undefined }
-    if (probe.headline && kind !== 'plain') {
+    // A test talk skips the fresh check like every calm rule.
+    if (probe.headline && raw?.test !== true) {
       const timeout = new Promise<null>((ok) => { const k = setTimeout(() => ok(null), VET_MS); k.unref?.() })
       const h = await Promise.race([this.inHand(probe, this.buildContext(probe)), timeout]).catch(() => null)
       if (h) throw new Error(tr(M).refusedHandled(h.line, h.session?.name))
@@ -359,7 +514,7 @@ export class Talks {
     const r = parseHandled(raw)
     if (!r.handled || !r.line) return null
     const session = r.session ? c.sessions.find((x) => x.id === r.session || (r.session.length >= 6 && x.id.startsWith(r.session))) : undefined
-    return { line: spokenLine(r.line), ...(session ? { session: { id: session.id, name: clip(session.name, 60) } } : {}) }
+    return { line: plainLine(spokenLine(r.line, { max: 3 })), ...(session ? { session: { id: session.id, name: clip(session.name, 60) } } : {}) }
   }
 
   /** Re-reads the open talks against live state (at most every few minutes each, and only when their context changed):
@@ -403,39 +558,47 @@ export class Talks {
   // ---------------------------------------------------------------- reading
 
   card(t: Stored): TalkCard {
-    const { lines: _l, key: _k, facts: _f, by: _b, lastAt: _a, lang: _g, asks: _s, propose: _p, meta: _m, projectName: _n, outcome: _o, exits: _e, checked: _c, ...card } = t
-    return card
+    const { lines: _l, key: _k, facts: _f, by: _b, lastAt: _a, lang: _g, asks: _s, propose: _p, meta: _m, projectName: _n, outcome: _o, exits: _e, checked: _c, opening: _i, tellings, settleTries: _r, ...card } = t
+    const age = this.age()
+    const telling = tellings?.[age]
+    return { ...card, age, ...(telling ? { telling } : {}) }
   }
+  /** The whole talk: its card and its thread, as it rides in its For you item. */
   view(id: string): Talk | null {
     const t = this.get(id)
     if (!t) return null
-    const voices: Talk['voices'] = {}
-    for (const r of new Set([t.role, ...t.lines.map((l) => l.role).filter((x): x is TalkRole => !!x)])) {
-      const v = this.d.voiceOf?.(r)
-      if (v) voices[r] = v
-    }
     // A subject already in hand offers the session doing it, even before the team said a word.
     const exits = t.exits ?? (t.handled?.session ? { session: t.handled.session } : undefined)
-    return { ...this.card(t), lines: t.lines, ...(exits && t.state === 'open' ? { exits } : {}), ...(this.thinking.has(id) ? { thinking: true } : {}), ...(t.outcome ? { outcome: t.outcome } : {}), ...(Object.keys(voices).length ? { voices } : {}) }
+    const thinking = this.thinking.has(id)
+    return { ...this.card(t), lines: t.lines, ...(exits && t.state === 'open' ? { exits } : {}), ...(thinking ? { thinking: true, writing: this.drafts.get(talkDraftKey(id)) ?? '' } : {}), ...(t.outcome ? { outcome: t.outcome } : {}) }
   }
   has(id: string) { return !!this.get(id) }
+  /** A talk made to try the feature (`weevils talk --test`): any signed-in device may write in it. */
+  isTest(id: string) { return !!this.get(id)?.test }
 
-  /** The For you items: the open talks, at most three, newest first. */
+  /** The For you items: the open talks, at most three, newest first (and the test talks), each one whole. */
   items(now = this.now()): ForYouItem[] {
     // A talk that faded just leaves the list: For you sees its ids change (never a bump while the snapshot is built).
     this.fade(now)
     // Each card's subject is re-read against live state before it is shown again (in the background: a change comes
     // back through onChange).
     void this.recheck(now)
-    return this.open().map((t): ForYouItem => ({
+    // A talk the person wrote in and then left is wrapped up by itself.
+    void this.settleLeft(now)
+    return this.shown().map((t): ForYouItem => ({
       id: `talk:${t.id}`, kind: 'talk', tone: 'neutral', at: t.at, who: 'weevboss', ...(t.projectId ? { projectId: t.projectId } : {}),
-      title: t.headline, text: t.dek ?? t.headline, talk: this.card(t), live: true,
+      title: t.headline, text: t.dek ?? t.headline, talk: this.view(t.id)!, live: true,
+      // A test talk is never news: no count, no notification.
+      ...(t.test ? { seen: true } : {}),
     }))
   }
 
-  // ---------------------------------------------------------------- the room
+  // ---------------------------------------------------------------- the thread in the card
 
-  private thread(t: Stored) { return t.lines.map((l) => `${l.who === 'team' ? 'team' : 'you'}: ${l.text}`).join('\n') }
+  /** What the model reads as the conversation: what the team says first, then the thread. */
+  private thread(t: Stored) {
+    return [...(t.opening ?? []).map((text) => `team: ${text}`), ...t.lines.map((l) => `${l.who === 'team' ? 'team' : 'you'}: ${l.text}`)].join('\n')
+  }
 
   private serial<T>(id: string, fn: () => Promise<T>): Promise<T> {
     const run = (this.chain.get(id) ?? Promise.resolve()).catch(() => undefined).then(fn)
@@ -445,16 +608,36 @@ export class Talks {
 
   private line(t: Stored, l: Omit<TalkLine, 'id' | 'at'>) {
     const now = this.now()
-    t.lines.push({ ...l, id: `${t.id}-${t.lines.length}${crypto.randomBytes(2).toString('hex')}`, at: now, text: clip(l.text, LINE_MAX) })
+    t.lines.push({ ...l, id: `${t.id}-${t.lines.length}${crypto.randomBytes(2).toString('hex')}`, at: now, text: l.who === 'team' ? l.text : clip(l.text, LINE_MAX) })
     if (t.lines.length > MAX_LINES) t.lines.splice(0, t.lines.length - MAX_LINES)
     t.lastAt = now
   }
 
-  /** The person opened the room. A next move gets its proposal now, from the facts, once. */
-  markOpen(id: string): Talk | null {
+  /** The words being written under a draft key: kept for the talk's view, and sent to the live stream at most every
+   *  150 ms. The For you stream itself is not touched: the app has the growth from the live stream. */
+  private grow(key: string, text: string) {
+    if (!text || this.drafts.get(key) === text) return
+    this.drafts.set(key, text)
+    this.grown.add(key)
+    if (!this.draftTimer) {
+      this.draftTimer = setTimeout(() => {
+        this.draftTimer = null
+        for (const k of this.grown) if (this.drafts.has(k)) this.d.drafted?.(k, this.drafts.get(k))
+        this.grown.clear()
+      }, DRAFT_MS)
+      this.draftTimer.unref?.()
+    }
+  }
+  /** The draft under this key ended: the line (or the telling) that lands takes its place. */
+  private landed(key: string) {
+    this.grown.delete(key)
+    if (this.drafts.delete(key)) this.d.drafted?.(key, undefined)
+  }
+
+  /** The person saw the card. A next move gets its proposal now, from the facts, once, written under their eyes. */
+  seen(id: string): Talk | null {
     const t = this.get(id)
     if (!t) return null
-    if (!t.opened) { t.opened = true; this.changed() }
     if (t.propose && t.state === 'open') {
       delete t.propose
       this.save()
@@ -463,21 +646,46 @@ export class Talks {
     return this.view(id)
   }
 
-  private async propose(t: Stored) {
-    const m = tr(M)
+  /** The person put the caret in the talk's field: its answer's process may start now. */
+  warm(id: string): boolean {
+    const t = this.get(id)
+    if (!t || t.state !== 'open' || this.settling.has(id)) return false
+    try { this.d.warm?.(id) } catch (e) { console.error('[talks] warm', (e as Error).message) }
+    return true
+  }
+
+  /**
+   * One line of the team, written by the model while the app shows it: `thinking` from now, its words so far under the
+   * talk's draft key, then the line lands exactly as it was shown. null when the model gave nothing.
+   */
+  private async written(t: Stored, kind: 'answer' | 'propose', prompt: () => string): Promise<Reply | null> {
+    const key = talkDraftKey(t.id)
+    const o = { max: answerMax(this.age()), limit: LINE_MAX }
     this.thinking.add(t.id)
     this.d.onChange?.()
     let r: Reply | null = null
     try {
-      if (this.d.model) r = parseReply(await withLang(t.lang, () => this.d.model!(m.nextPrompt({ shipped: t.headline, project: t.projectName ?? '', facts: t.facts.join('\n'), context: this.context(t).text, lang: LANG_NAMES[t.lang] ?? t.lang }), REPLY_SCHEMA)))
-    } catch (e) { console.error('[talks] propose', (e as Error).message) }
+      if (this.d.write) {
+        const raw = await withLang(t.lang, () => this.d.write!(prompt(), { kind, ...(kind === 'answer' ? { warm: t.id } : {}), onWords: (all) => this.grow(key, spokenLine(all, { ...o, final: false })) }))
+        r = parseReply(raw, o)
+      }
+    } catch (e) { console.error(`[talks] ${kind}`, (e as Error).message) }
     this.thinking.delete(t.id)
-    this.line(t, { who: 'team', role: t.role, text: (r && spokenLine(r.line)) || withLang(t.lang, () => tr(M).nextFallback) })
-    if (r) await this.offer(t, r)
-    this.changed()
+    this.landed(key)
+    return r?.line ? r : null
   }
 
-  /** The digest the room's model reads (server/talks-context.ts), rebuilt every few minutes. */
+  private async propose(t: Stored) {
+    if (t.state !== 'open' || this.settling.has(t.id)) return
+    const m = withLang(t.lang, () => tr(M))
+    const r = await this.written(t, 'propose', () => PROMPTS.propose({ age: this.age(), shipped: t.headline, project: t.projectName ?? '', facts: t.facts.join('\n'), context: this.context(t).text, lang: LANG_NAMES[t.lang] ?? t.lang, you: m.modelYou }))
+    this.line(t, { who: 'team', role: t.role, text: r?.line || m.nextFallback })
+    this.changed()
+    // The person did not speak yet: nothing here is ever a « yes ».
+    if (r && (await this.offer(t, { ...r, go: false }))) this.changed()
+  }
+
+  /** The digest the model reads (server/talks-context.ts), rebuilt every few minutes. */
   /** heard: what the person just said, searched too (« what are the onboarding requests? » brings those requests). */
   private context(t: Stored, heard = ''): TalkContext {
     const hit = this.contexts.get(t.id)
@@ -489,8 +697,10 @@ export class Talks {
   }
 
   /** The ways out after the team's line: an action (the default), the session on it, weevboss. Only what is real. An
-   *  action another session already covers is not offered: the team says who has it and offers that session. */
-  private async offer(t: Stored, r: Reply) {
+   *  action another session already covers is not offered: the team says who has it and offers that session. True
+   *  when something of the talk changed. */
+  private async offer(t: Stored, r: Reply): Promise<boolean> {
+    const before = JSON.stringify([t.exits ?? null, t.lines.length])
     const sessions = this.context(t).sessions
     let session = r.exit === 'session' ? sessions.find((x) => x.id === r.session || (r.session.length >= 6 && x.id.startsWith(r.session))) : undefined
     const said = t.lines.filter((l) => l.who === 'you').length
@@ -498,6 +708,7 @@ export class Talks {
     if (action) {
       const probe = { headline: action, facts: [] as string[], projectId: t.projectId }
       const h = await this.inHand(probe, this.buildContext(probe), t.lang).catch(() => null)
+      if (t.state !== 'open') return false
       if (h) {
         this.line(t, { who: 'team', role: t.role, text: h.line })
         action = ''
@@ -508,9 +719,10 @@ export class Talks {
     const boss = r.exit === 'boss' || (!action && said >= 3)
     t.exits = { ...(action ? { action } : {}), ...(session ? { session: { id: session.id, name: clip(session.name, 60) } } : {}), ...(boss ? { boss: true } : {}) }
     if (!Object.keys(t.exits).length) delete t.exits
+    return JSON.stringify([t.exits ?? null, t.lines.length]) !== before
   }
 
-  /** The person spoke (or typed, or tapped an option). The team answers; an option settles an agreement or a fork. */
+  /** The person wrote (or dictated, or tapped an option). The team answers; an option settles an agreement or a fork. */
   async say(id: string, raw: any): Promise<Talk> {
     const m = tr(M)
     const t = this.get(id)
@@ -524,6 +736,9 @@ export class Talks {
     if (!text) throw new Error(m.emptyLine)
     this.line(t, { who: 'you', text, via: option ? 'text' : raw?.via === 'voice' ? 'voice' : 'text' })
     if (!t.opened) t.opened = true
+    // The person answers the news themselves: the proposal that waited for their first look is not needed any more.
+    delete t.propose
+    delete t.settleTries
     this.changed()
     if (option && ['agree', 'fork', 'idea', 'pattern', 'worth'].includes(t.kind)) {
       this.line(t, { who: 'team', role: t.role, text: t.kind === 'fork' ? m.forkChoseLine(option.label) : m.choseLine(option.label) })
@@ -533,38 +748,38 @@ export class Talks {
     return this.serial(id, async () => {
       // Wrapped up (or set aside) while this line waited its turn: no answer after the recap.
       if (t.state !== 'open' || this.settling.has(id)) return this.view(id)!
-      this.thinking.add(id)
-      this.d.onChange?.()
-      let r: Reply | null = null
       const pending = t.exits?.action
-      try {
-        if (this.d.model) {
-          const prompt = m.roomPrompt({ role: m.roleName(t.role) || t.role, persona: m.persona(t.role), headline: t.headline, facts: t.facts.join('\n'), context: this.context(t, text).text, pending: pending ?? '', thread: this.thread(t), lang: LANG_NAMES[t.lang] ?? t.lang })
-          r = parseReply(await this.d.model(prompt, REPLY_SCHEMA))
-        }
-      } catch (e) { console.error('[talks] room', (e as Error).message) }
-      this.thinking.delete(id)
+      const you = withLang(t.lang, () => tr(M).modelYou)
+      const r = await this.written(t, 'answer', () => PROMPTS.answer({ age: this.age(), role: t.role, kind: t.kind, headline: t.headline, dek: t.dek ?? '', facts: t.facts.join('\n'), context: this.context(t, text).text, pending: pending ?? '', thread: this.thread(t), lang: LANG_NAMES[t.lang] ?? t.lang, you }))
+      // Wrapped up while it wrote: its words are dropped, the recap is the ending.
+      if (t.state !== 'open' || this.settling.has(id)) { this.d.onChange?.(); return this.view(id)! }
+      // The line lands as it was written, before anything else is worked out.
+      this.line(t, { who: 'team', role: t.role, text: r?.line || m.fallbackLine })
+      this.changed()
       // The person said yes to the action on the table: it goes to weevboss, no more talk.
       const go = r?.go ? clip(r.action || pending || '', 120) : ''
       if (go) return this.act(id, { to: 'action', text: go }, { said: true })
-      this.line(t, { who: 'team', role: t.role, text: (r && spokenLine(r.line)) || m.fallbackLine })
-      if (r) await this.offer(t, r)
-      this.changed()
+      if (r && (await this.offer(t, r))) this.changed()
       return this.view(id)!
     })
   }
 
   /** Fast exit: an action (or the talk itself) handed to weevboss as the person's message, a request in the ledger;
-   *  the talk is settled with it. said: the person already said yes aloud (their line is in the room). */
+   *  the talk is settled with it. said: the person already said yes in the thread (their line is there). A test talk
+   *  just ends: nothing is sent anywhere. */
   async act(id: string, a: TalkAct, o: { said?: boolean } = {}): Promise<Talk> {
     const m = tr(M)
     const t = this.get(id)
     if (!t) throw new Error(m.notFound)
     if (t.state !== 'open' || this.settling.has(id)) throw new Error(m.notOpen)
-    if (!this.d.act) throw new Error(m.noBoss)
     const boss = a.to === 'boss'
     const action = boss ? '' : clip(String(a.text ?? t.exits?.action ?? ''), 160)
     if (!boss && !action) throw new Error(m.emptyLine)
+    if (t.test) {
+      if (!o.said) this.line(t, { who: 'you', text: boss ? m.bossLine : action, via: 'text' })
+      return this.endTest(t)
+    }
+    if (!this.d.act) throw new Error(m.noBoss)
     this.settling.add(id)
     try {
       const said = boss ? m.bossSaid(t.headline) : action
@@ -580,6 +795,19 @@ export class Talks {
     } finally { this.settling.delete(id) }
   }
 
+  /** A test talk's ending, whatever ended it: one line that says so. weevboss, the requests, the docs, the settings
+   *  and the model are never reached. */
+  private endTest(t: Stored): Talk {
+    const m = withLang(t.lang, () => tr(M))
+    if (!t.opened) t.opened = true
+    this.line(t, { who: 'team', role: t.role, text: m.testEnded })
+    t.outcome = { at: this.now(), summary: m.testEnded, decisions: [], asks: [], purpose: [], written: [] }
+    t.state = 'settled'
+    delete t.exits
+    this.changed()
+    return this.view(t.id)!
+  }
+
   /** Sets a talk aside: it leaves the stream and never comes back (its topic stays in the history). */
   aside(id: string): boolean {
     const t = this.get(id)
@@ -589,18 +817,54 @@ export class Talks {
     return true
   }
 
-  /** Wraps the talk up: what the person decided, asked or set, written where it belongs; the recap in the room. */
+  /** Wraps the talk up: what the person decided, asked or set, written where it belongs; the recap as its last line. */
   async settle(id: string, picked?: string): Promise<Talk> {
     const m = tr(M)
+    // Being wrapped up by itself right now: that one first, then this one sees what is left to do (nothing, usually).
+    if (this.leftIds.has(id)) await this.leftRun?.catch(() => undefined)
     const t = this.get(id)
     if (!t) throw new Error(m.notFound)
     if (t.state !== 'open' || this.settling.has(id)) return this.view(id)!
+    if (t.test) return this.endTest(t)
     // Marked before the first await: two devices (or a tap racing « wrap up ») never write it twice.
     this.settling.add(id)
     try { return await this.wrap(t, picked) } finally { this.settling.delete(id) }
   }
 
-  private async wrap(t: Stored, picked?: string): Promise<Talk> {
+  /**
+   * Talks the person wrote in and then left for half an hour are wrapped up by themselves (the same wrap as « Wrap
+   * up »), so what they said is written even when they never came back. Checked where talks fade. A wrap-up needs the
+   * model's read: when it fails the talk stays open and is tried again later, three times at most (then it waits for
+   * the person, or fades like any talk left mid-way). The person may write again while the model reads: the talk goes
+   * on, nothing is settled behind their back.
+   */
+  settleLeft(now = this.now()): Promise<void> {
+    if (this.leftRun) return this.leftRun
+    const left = (t: Stored) => t.state === 'open' && !this.settling.has(t.id) && !this.thinking.has(t.id) && t.lines.some((l) => l.who === 'you') && now - t.lastAt >= SETTLE_IDLE_MS
+    const due = this.s.talks.filter((t) => left(t) && (t.settleTries?.n ?? 0) < SETTLE_TRIES && (!t.settleTries || now - t.settleTries.at >= SETTLE_RETRY_MS))
+    if (!due.length) return Promise.resolve()
+    for (const t of due) this.leftIds.add(t.id)
+    this.leftRun = (async () => {
+      for (const t of due) {
+        try {
+          if (!left(t)) continue
+          if (t.test) this.endTest(t)
+          else await withLang(t.lang, () => this.wrap(t, undefined, true))
+        } catch (e) {
+          t.settleTries = { n: (t.settleTries?.n ?? 0) + 1, at: now }
+          this.save()
+          console.error(`[talks] wrap-up by itself, try ${t.settleTries.n} of ${SETTLE_TRIES}:`, (e as Error).message)
+        } finally {
+          this.leftIds.delete(t.id)
+          this.settling.delete(t.id)
+        }
+      }
+    })().finally(() => { this.leftRun = null })
+    return this.leftRun
+  }
+
+  /** strict: without the model's read nothing is settled (it throws, the talk stays open). */
+  private async wrap(t: Stored, picked?: string, strict = false): Promise<Talk> {
     const m = tr(M)
     const id = t.id
     const from = `talk ${t.id}` // i18n-ignore : the source id written beside the entry
@@ -615,8 +879,17 @@ export class Talks {
     // What the model makes of the person's words, checked against them (nothing they did not say is written).
     let x: Extracted = { summary: '', decisions: [], asks: [], purpose: [] }
     let read = false
+    if (strict && !option && !this.d.model) throw new Error('no model to read the talk') // i18n-ignore: internal
     if (said.length && this.d.model && !option) {
-      try { x = parseExtract(await this.d.model(m.settlePrompt({ headline: t.headline, kind: t.kind, thread: this.thread(t), lang: LANG_NAMES[t.lang] ?? t.lang }), SETTLE_SCHEMA)); read = true } catch (e) { console.error('[talks] settle', (e as Error).message) }
+      try { x = parseExtract(await this.d.model(m.settlePrompt({ headline: t.headline, kind: t.kind, thread: this.thread(t), lang: LANG_NAMES[t.lang] ?? t.lang }), SETTLE_SCHEMA)); read = true } catch (e) {
+        if (strict) throw e
+        console.error('[talks] settle', (e as Error).message)
+      }
+    }
+    if (strict) {
+      // The person came back and wrote while the model read: the talk goes on, nothing is settled behind their back.
+      if (t.state !== 'open' || this.settling.has(id) || this.thinking.has(id) || t.lines.filter((l) => l.who === 'you').length !== said.length) return this.view(id)!
+      this.settling.add(id)
     }
     x.decisions = x.decisions.filter((d) => groundedIn(d.text, all) >= GROUNDED)
     x.asks = x.asks.filter((a) => groundedIn(a, all) >= GROUNDED)
@@ -660,9 +933,9 @@ export class Talks {
     out.summary = clip(x.summary, 300) || m.savedSummary(wrote)
     t.outcome = out
     t.state = 'settled'
-    // The last line is the whole ending: what was decided, in one sentence (the room shows nothing under it but a way
-    // to close; where it was written stays in the outcome, unsaid).
-    if (!option) this.line(t, { who: 'team', role: t.role, text: wrote ? spokenLine(clip(x.summary, 300)) || m.settledLine : m.nothingToWrite })
+    // The last line is the whole ending: what was decided, in one sentence (nothing under it; where it was written
+    // stays in the outcome, unsaid).
+    if (!option) this.line(t, { who: 'team', role: t.role, text: wrote ? spokenLine(clip(x.summary, 300), { max: 3 }) || m.settledLine : m.nothingToWrite })
     this.changed()
     return this.view(id)!
   }
@@ -694,54 +967,12 @@ export function parseExtract(raw: string): Extracted {
   }
 }
 
-/** A spoken line: no markdown, no quotes around it, one paragraph. */
+/** A plain line: no markdown, no quotes around it, one paragraph. */
 export function plainLine(s: string): string {
   return String(s ?? '').replace(/```[\s\S]*?```/g, ' ').replace(/[*_`#>]+/g, '').replace(/^\s*["“«]\s*|\s*["”»]\s*$/g, '').replace(/\s+/g, ' ').trim()
 }
 
-/** The room's line as it is said: no greeting, no name opening it, three sentences at most, one question at most. */
-export function spokenLine(s: string): string {
-  let t = plainLine(s)
-  // « Hey Sam, … », « Hi! », « Salut Sam — … »: nobody greets at every line.
-  for (let i = 0; i < 2; i++) t = t.replace(/^(?:hey|hi|hello|hiya|yo|salut|coucou|bonjour|bonsoir)\b[^,.!?:;—–-]{0,24}[,.!?:;—–-]+\s*/i, '') // i18n-ignore : detection vocabulary
-  const sentences = t.match(/[^.!?…]+(?:[.!?…]+|$)/g)?.map((x) => x.trim()).filter(Boolean) ?? []
-  const out: string[] = []
-  let asked = false
-  for (const x of sentences) {
-    const q = /\?\s*$/.test(x)
-    if (q && asked) continue
-    asked ||= q
-    out.push(x)
-    if (out.length === 3) break
-  }
-  const line = out.join(' ')
-  return line ? line[0].toLocaleUpperCase() + line.slice(1) : ''
-}
-
-/** What the room's model answers (REPLY_SCHEMA). */
-export interface Reply { line: string; action: string; go: boolean; exit: 'none' | 'session' | 'boss'; session: string }
-export const REPLY_SCHEMA = {
-  type: 'object', additionalProperties: false, required: ['line', 'action', 'go', 'exit', 'session'],
-  properties: {
-    line: { type: 'string' },
-    action: { type: 'string' },
-    go: { type: 'boolean' },
-    exit: { type: 'string', enum: ['none', 'session', 'boss'] },
-    session: { type: 'string' },
-  },
-}
-export function parseReply(raw: string): Reply {
-  let o: any = null
-  const text = String(raw ?? '').trim()
-  try { o = JSON.parse(text) } catch {
-    const j = /\{[\s\S]*\}/.exec(text)
-    if (j) try { o = JSON.parse(j[0]) } catch { /* not JSON */ }
-  }
-  // A model that answered in plain words: its words are the line, nothing else.
-  if (!o || typeof o !== 'object') return { line: text, action: '', go: false, exit: 'none', session: '' }
-  const str = (x: unknown) => (typeof x === 'string' ? x.trim() : '')
-  return { line: str(o.line), action: plainLine(str(o.action)), go: o.go === true, exit: o.exit === 'session' || o.exit === 'boss' ? o.exit : 'none', session: str(o.session) }
-}
+export { parseReply, spokenLine, type Reply }
 
 /** A context without its clock: relative times (« 3 min ago », « for 40 min », « moved 1 h ago ») and a session's
  *  current step (after « · ») removed. */
@@ -804,7 +1035,7 @@ export function refusalText(r: Refusal): string {
 export const sameTopic = (a: string, b: string) => similar(a, b, 0.6)
 
 export interface TalksRoutesDeps {
-  /** A tap or a word that speaks for the person: only a signed-in browser (server/boss-door.ts speaksForUser). */
+  /** A tap or a word that speaks for the person: only their own signed-in browser (server/boss-door.ts speaksForUser). */
   speaksForUser: (req: http.IncomingMessage) => boolean
   /** Projects and their last activity (the calm rules for a talk an agent brings). */
   projects: () => CalmState['projects']
@@ -819,36 +1050,51 @@ export function talksRoutes(talks: Talks, json: Json, readBody: ReadBody, d: Tal
     if (!known) return json(res, 404, { error: tr(M).notFound })
     try { json(res, 200, (await fn()) ?? { ok: true }) } catch (e) { json(res, 400, { error: (e as Error).message }) }
   }
-  const person = (req: http.IncomingMessage, res: http.ServerResponse) => {
-    if (d.speaksForUser(req)) return true
+  // A word, a tap on an action or a wrap-up speaks for the person: only their own signed-in browser. A test talk
+  // reaches nothing (no weevboss, no request, no doc, no setting): any signed-in device may write in it.
+  const person = (req: http.IncomingMessage, res: http.ServerResponse, talk: string) => {
+    if (talks.isTest(talk) || d.speaksForUser(req)) return true
     json(res, 403, { error: tr(M).personOnly })
     return false
   }
   return [
-    ['GET', /^\/api\/talks$/, (req, res) => (isLocal(req) ? json(res, 200, { talks: talks.open().map((t) => talks.card(t)) }) : json(res, 403, { error: tr(M).localOnly }))],
+    ['GET', /^\/api\/talks$/, (req, res) => (isLocal(req) ? json(res, 200, { talks: talks.shown().map((t) => talks.card(t)) }) : json(res, 403, { error: tr(M).localOnly }))],
     // weevils talk: this machine only, never an automation's run, signed with the caller's name.
     ['POST', /^\/api\/talks\/post$/, async (req, res, url) => {
       const b = await readBody(req)
       if (!isLocal(req) || jailedPeer(req.socket)) return json(res, 403, { error: tr(M).localOnly })
       await run(res, true, () => withLang(langOf(url), async () => ({ talk: talks.card(await talks.bring(b, d.from(req, b) ?? 'weevboss', d.projects())) })))
     }],
+    // The mental age says nothing in the person's name: any signed-in device.
+    ['POST', /^\/api\/talks\/age$/, async (req, res) => {
+      const b = await readBody(req)
+      await run(res, true, () => talks.setAge(b?.age))
+    }],
     ['GET', /^\/api\/talks\/([^/]+)$/, (_req, res, _u, [raw]) => run(res, talks.has(id(raw)), () => talks.view(id(raw)))],
-    // Opening and setting aside say nothing in the person's name: any signed-in device (a capture included).
+    // Seeing a card, putting the caret in its field, asking for its telling and setting it aside say nothing in the
+    // person's name: any signed-in device (a capture included).
     ['POST', /^\/api\/talks\/([^/]+)\/open$/, async (_req, res, _u, [raw]) => {
-      await run(res, talks.has(id(raw)), () => talks.markOpen(id(raw)))
+      await run(res, talks.has(id(raw)), () => talks.seen(id(raw)))
+    }],
+    ['POST', /^\/api\/talks\/([^/]+)\/warm$/, async (_req, res, _u, [raw]) => {
+      await run(res, talks.has(id(raw)), () => { talks.warm(id(raw)); return { ok: true } })
+    }],
+    ['POST', /^\/api\/talks\/([^/]+)\/telling$/, async (req, res, _u, [raw]) => {
+      const b = await readBody(req)
+      await run(res, talks.has(id(raw)), () => talks.telling(id(raw), b?.age))
     }],
     ['POST', /^\/api\/talks\/([^/]+)\/say$/, async (req, res, url, [raw]) => {
       const b = await readBody(req)
-      if (!person(req, res)) return
+      if (!person(req, res, id(raw))) return
       await run(res, talks.has(id(raw)), () => withLang(langOf(url), () => talks.say(id(raw), b)))
     }],
     ['POST', /^\/api\/talks\/([^/]+)\/act$/, async (req, res, url, [raw]) => {
       const b = await readBody(req)
-      if (!person(req, res)) return
+      if (!person(req, res, id(raw))) return
       await run(res, talks.has(id(raw)), () => withLang(langOf(url), () => talks.act(id(raw), { to: b?.to === 'boss' ? 'boss' : 'action', ...(typeof b?.text === 'string' ? { text: b.text } : {}) })))
     }],
     ['POST', /^\/api\/talks\/([^/]+)\/settle$/, async (req, res, url, [raw]) => {
-      if (!person(req, res)) return
+      if (!person(req, res, id(raw))) return
       await run(res, talks.has(id(raw)), () => withLang(langOf(url), () => talks.settle(id(raw))))
     }],
     ['POST', /^\/api\/talks\/([^/]+)\/later$/, async (_req, res, _u, [raw]) => {

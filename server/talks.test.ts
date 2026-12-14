@@ -1,15 +1,16 @@
 // Talks (server/talks.ts, server/talks-scout.ts, docs/talks.md): the calm rules, every generator from real facts, the
-// room, the settle step grounded in the person's own words, the routes' guard and the For you feed.
+// thread that lives in the card (answers written while the app shows them), the mental age and its tellings, test
+// talks, the settle step grounded in the person's own words, the routes' guard and the For you feed.
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type http from 'node:http'
 import type { Session, Snapshot } from '../shared/api.ts'
-import { TALK_FADE_MS, TALK_GAP_MS } from '../shared/talks.ts'
+import { AGE_DEFAULT, TALK_FADE_MS, TALK_GAP_MS, talkDraftKey, tellingDraftKey } from '../shared/talks.ts'
 import { ForYou, arrange } from './foryou.ts'
 import { setLang } from './i18n.ts'
-import { CHECK_MS, HANDLED_FADE_MS, HANDLED_SCHEMA, POSITION_SCHEMA, SETTLE_SCHEMA, Talks, parsePosition, positionOk, steady, groundedIn, parseExtract, parseReply, spokenLine, talksRoutes } from './talks.ts'
+import { AGENT_KINDS, CHECK_MS, HANDLED_FADE_MS, HANDLED_SCHEMA, LINE_MAX, POSITION_SCHEMA, SETTLE_IDLE_MS, SETTLE_RETRY_MS, SETTLE_SCHEMA, SETTLE_TRIES, Talks, answerMax, parsePosition, positionOk, steady, groundedIn, parseExtract, parseReply, spokenLine, talksRoutes, type WriteAsk } from './talks.ts'
 import { docsDigest, talkContext } from './talks-context.ts'
 import { purposeWinning, gatherFacts, docsExcerpt } from './talks-facts.ts'
 import {
@@ -147,7 +148,7 @@ describe('generators', () => {
   })
 })
 
-// ---------------------------------------------------------------- the store and the room
+// ---------------------------------------------------------------- the store and the thread
 
 let dir: string
 let now: number
@@ -164,6 +165,21 @@ const writer = () => {
   return { w, o }
 }
 const make = (o: Partial<ConstructorParameters<typeof Talks>[0]> = {}) => new Talks({ file: path.join(dir, 'talks.json'), now: () => now, ...o })
+const TOLD = 'All good\n\nWe **fixed** the thing. Nothing is wanted from you.'
+/** The model that writes, faked: a telling gets a fixed text, an answer or a proposal what the test gives; its words
+ *  come in two halves, as a stream would hand them. */
+const pen = (answer: string | ((prompt: string) => string | Promise<string>) = 'Fine.') => {
+  const prompts = { answer: [] as string[], propose: [] as string[], telling: [] as string[] }
+  const write = async (prompt: string, o: WriteAsk) => {
+    prompts[o.kind].push(prompt)
+    const text = o.kind === 'telling' ? TOLD : typeof answer === 'string' ? answer : await answer(prompt)
+    o.onWords?.(text.slice(0, Math.ceil(text.length / 2)))
+    o.onWords?.(text)
+    return text
+  }
+  return { write, prompts }
+}
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 describe('Talks', () => {
   beforeEach(() => {
@@ -180,7 +196,10 @@ describe('Talks', () => {
     expect(items).toHaveLength(3)
     expect(items[0]).toMatchObject({ kind: 'talk', tone: 'neutral', who: 'weevboss', live: true, projectId: 'shop-app' })
     expect(items[0].talk?.headline).toBeTruthy()
+    // The whole talk rides in its item: its card, its thread (empty until someone writes), the person's mental age.
+    expect(items[0].talk).toMatchObject({ lines: [], age: AGE_DEFAULT, state: 'open' })
     expect((items[0].talk as unknown as Record<string, unknown>).facts).toBeUndefined()
+    expect((items[0].talk as unknown as Record<string, unknown>).opening).toBeUndefined()
     // Kept across a restart; first talks are never raised twice.
     now += 2 * DAY
     expect(await make({ facts: async () => facts({ noGoals: true, projects: [project({ lastActivityAt: now })] }) }).scout()).toEqual([])
@@ -201,11 +220,11 @@ describe('Talks', () => {
     expect(make().open().map((x) => x.headline)).toEqual([kept.headline])
   })
 
-  it('on a full stream, an agent’s grounded topic takes the place of the scout’s oldest unopened talk', () => {
+  it('on a full stream, an agent’s grounded topic takes the place of the scout’s oldest unopened talk', async () => {
     const projects = [{ id: 'shop-app', lastActivityAt: T0 }]
     const t = make()
     const inside = t as unknown as { s: { talks: { key: string; by: string }[]; history: { key: string }[] } }
-    t.markOpen(t.post({ headline: 'Opened agent topic', kind: 'pushback', facts: ['f'] }, 'weevboss', projects).id)
+    await t.say(t.post({ headline: 'Opened agent topic', kind: 'pushback', facts: ['f'] }, 'weevboss', projects).id, { text: 'tell me more' })
     const scout = (headline: string) => {
       now += 1000
       const x = t.post({ headline, kind: 'fork', facts: ['f'] }, 'weevboss', projects)
@@ -230,31 +249,36 @@ describe('Talks', () => {
     const projects = [{ id: 'shop-app', lastActivityAt: T0 }]
     const f = t.post({ headline: 'Two ways to open the shop', kind: 'fork', project: 'shop-app', options: ['Subscriptions', 'One-off orders'], facts: ['12 people asked for monthly boxes'] }, 'weevboss', projects)
     expect(f).toMatchObject({ kind: 'fork', role: 'product', options: [{ id: 'o1', label: 'Subscriptions' }, { id: 'o2', label: 'One-off orders' }] })
-    expect(f.lines.map((l) => l.text)).toEqual(['Two ways to open the shop']) // no generic « What do you think? »
+    // No generic « What do you think? », and the headline is not said twice: the thread starts empty.
+    expect(f.lines).toEqual([])
     expect(() => t.post({ headline: 'Another one', kind: 'pushback' }, 'weevboss', projects)).toThrow(/less than a day/)
     // Grounded in facts, an agent's topic comes at once; the cap of three still holds.
     t.post({ headline: 'Every fix is untested on a real Mac', kind: 'pushback', facts: ['Mac CI is frozen'] }, 'weevboss', projects)
     t.post({ headline: 'Nobody has heard from the outside installs', kind: 'pushback', facts: ['Three installs connected'] }, 'weevboss', projects)
     expect(() => t.post({ headline: 'A fourth topic about requests', kind: 'pushback', facts: ['175 open'] }, 'weevboss', projects)).toThrow(/Already 3 open/)
     now += TALK_FADE_MS + 1 // left unopened, they fade
-    const p = t.post({ headline: 'The landing is the wrong fight', kind: 'plain' }, 'weevboss', projects)
-    expect(p.headline).toBe('We need to talk.')
-    expect(p.lines[0].text).toBe('The landing is the wrong fight')
+    // A « we need to talk » shows its own headline: the card is the talk, there is nowhere to keep the topic for.
+    const p = t.post({ headline: 'The landing is the wrong fight', kind: 'plain', dek: 'Three weeks on it, no visitor yet.' }, 'weevboss', projects)
+    expect(t.card(p)).toMatchObject({ kind: 'plain', role: 'ceo', headline: 'The landing is the wrong fight', dek: 'Three weeks on it, no visitor yet.' })
     now += TALK_GAP_MS + 1
     expect(() => t.post({ headline: 'x', kind: 'plain' }, 'weevboss', projects)).toThrow(/one at a time/)
     expect(() => t.post({ headline: 'x', kind: 'fork', options: [{ label: 'a', setting: { key: 'WEEVILS_X', value: '1' } }] }, 'weevboss', projects)).toThrow(/Not a setting/)
     expect(() => t.post({ headline: '' }, 'weevboss', projects)).toThrow(/headline/)
   })
 
-  it('the room: the person speaks, the team answers through the model, a failure stays calm', async () => {
-    const model = vi.fn(async (_p: string) => '**Good point.** What would make it obvious?')
-    const t = make({ model })
-    const f = t.post({ headline: 'Two ways', kind: 'fork', options: ['A', 'B'], facts: ['fact one'] })
+  it('the thread: the person writes, the team answers through the model, a failure stays calm', async () => {
+    const { write, prompts } = pen('**Good point.** What would make it obvious?')
+    const t = make({ write })
+    const f = t.post({ headline: 'Two ways', kind: 'fork', options: ['A', 'B'], facts: ['fact one'], lines: ['Both are half-built.'] })
     const v = await t.say(f.id, { text: 'I lean towards A', via: 'voice' })
-    expect(v.lines.slice(-2).map((l) => [l.who, l.text, l.via])).toEqual([['you', 'I lean towards A', 'voice'], ['team', 'Good point. What would make it obvious?', undefined]])
-    expect(model.mock.calls[0][0]).toContain('fact one')
-    expect(model.mock.calls[0][0]).toContain('you: I lean towards A')
-    const t2 = make({ model: async () => { throw new Error('quota') } })
+    // Its key words stay in bold: the line is light markdown.
+    expect(v.lines.map((l) => [l.who, l.text, l.via])).toEqual([['you', 'I lean towards A', 'voice'], ['team', '**Good point.** What would make it obvious?', undefined]])
+    expect(v.opened).toBe(true)
+    expect(prompts.answer[0]).toContain('fact one')
+    // What the team would say first is read before the thread, never shown as a line.
+    expect(prompts.answer[0]).toContain('team: Both are half-built.\nyou: I lean towards A')
+    expect(prompts.answer[0]).toMatch(/level they chose \(5 of 14\)/)
+    const t2 = make({ write: async () => { throw new Error('quota') } })
     const g = t2.items()[0].talk!
     expect((await t2.say(g.id, { text: 'hello' })).lines.at(-1)?.text).toMatch(/didn't catch/)
     await expect(t2.say(g.id, { text: '  ' })).rejects.toThrow(/Say something/)
@@ -325,16 +349,22 @@ describe('Talks', () => {
     expect(doNow).toHaveBeenCalledWith('r8')
   })
 
-  it('a next move gets its proposal from the model when first opened', async () => {
-    const model = vi.fn(async () => 'Since gift cards exist, the logical next step is a gift page. Shall we?')
-    const t = make({ model, facts: async () => facts({ projects: [project()], shipped: [{ key: 'r9', title: 'Gift cards', at: T0 - 3600_000, projectId: 'shop-app' }] }) })
+  it('a next move gets its proposal from the model when the card is first seen', async () => {
+    const { write, prompts } = pen('Since gift cards exist, the logical next step is a **gift page**. Shall we?\n[[action: Build the gift page]]\n[[go]]')
+    const t = make({ write, facts: async () => facts({ projects: [project()], shipped: [{ key: 'r9', title: 'Gift cards', at: T0 - 3600_000, projectId: 'shop-app' }] }) })
     const [n] = await t.scout()
-    t.markOpen(n.id)
-    await vi.waitFor(() => expect(t.view(n.id)!.lines).toHaveLength(2))
-    expect(t.view(n.id)!.lines[1].text).toMatch(/logical next step/)
-    expect(t.view(n.id)!.opened).toBe(true)
-    t.markOpen(n.id)
-    expect(model).toHaveBeenCalledTimes(1)
+    expect(t.view(n.id)!.lines).toEqual([])
+    expect(prompts.propose).toHaveLength(0)
+    t.seen(n.id)
+    await vi.waitFor(() => expect(t.view(n.id)!.lines).toHaveLength(1))
+    expect(t.view(n.id)!.lines[0].text).toMatch(/logical next step is a \*\*gift page\*\*/)
+    // Seen is not written in: it still waits on the person. And nothing in a proposal is ever their « yes ».
+    expect(t.view(n.id)!.opened).toBeUndefined()
+    await vi.waitFor(() => expect(t.view(n.id)!.exits).toEqual({ action: 'Build the gift page' }))
+    expect(t.view(n.id)!.state).toBe('open')
+    t.seen(n.id)
+    expect(prompts.propose).toHaveLength(1)
+    expect(prompts.propose[0]).toContain('Gift cards')
   })
 
   it('review fixes: agents never carry a setting, a reworded topic is refused, one wrap-up only, nothing after it', async () => {
@@ -374,10 +404,9 @@ describe('Talks', () => {
     expect(w2.purposes).toEqual([])
   })
 
-  it('a talk set aside leaves and never comes back; a voice per role', async () => {
-    const t = make({ voiceOf: (r) => `voice-${r}` })
+  it('a talk set aside leaves and never comes back', async () => {
+    const t = make({})
     const f = t.post({ headline: 'A fork', kind: 'fork' })
-    expect(t.view(f.id)?.voices).toEqual({ product: 'voice-product' })
     expect(t.aside(f.id)).toBe(true)
     expect(t.items()).toEqual([])
     expect(t.aside(f.id)).toBe(false)
@@ -412,33 +441,94 @@ describe('routes', () => {
     await r[2]({ headers: {}, socket: {} } as unknown as http.IncomingMessage, {} as http.ServerResponse, u, params)
   }
   it('a word or a wrap-up speaks for the person: refused to a script, open to the app', async () => {
-    const t = make({ model: async () => 'ok?' })
+    const warmed: string[] = []
+    const t = make({ write: pen('ok?').write, warm: (id) => void warmed.push(id) })
     const f = t.post({ headline: 'A fork', kind: 'fork' })
     let speaks = false
+    let body: unknown = { text: 'hi' }
     const got: { status?: number; body?: any } = {}
-    const routes = talksRoutes(t, (_res, status, b) => void ((got.status = status), (got.body = b)), async () => ({ text: 'hi' }), { speaksForUser: () => speaks, projects: () => [], from: () => 'weevboss' })
+    const routes = talksRoutes(t, (_res, status, b) => void ((got.status = status), (got.body = b)), async () => body, { speaksForUser: () => speaks, projects: () => [], from: () => 'weevboss' })
     await call(routes, 'POST', `/api/talks/${f.id}/say`)
     expect(got.status).toBe(403)
     await call(routes, 'POST', `/api/talks/${f.id}/settle`)
     expect(got.status).toBe(403)
     await call(routes, 'POST', `/api/talks/${f.id}/act`)
     expect(got.status).toBe(403)
+    // Seeing the card, the caret in its field, its telling, the mental age: nothing said in the person's name.
     await call(routes, 'POST', `/api/talks/${f.id}/open`)
-    expect(got.status).toBe(200)
+    expect(got).toMatchObject({ status: 200, body: { id: f.id, lines: [] } })
+    await call(routes, 'POST', `/api/talks/${f.id}/warm`)
+    expect(got).toMatchObject({ status: 200, body: { ok: true } })
+    expect(warmed).toEqual([f.id])
+    body = { age: 2 }
+    await call(routes, 'POST', `/api/talks/${f.id}/telling`)
+    expect(got).toMatchObject({ status: 200, body: { age: 2, headline: 'All good' } })
+    body = { age: 99 }
+    await call(routes, 'POST', '/api/talks/age')
+    expect(got).toMatchObject({ status: 200, body: { age: 14 } })
+    await call(routes, 'GET', `/api/talks/${f.id}`)
+    expect(got.body.age).toBe(14)
+    body = { text: 'hi' }
     speaks = true
     await call(routes, 'POST', `/api/talks/${f.id}/say`)
     expect(got.status).toBe(200)
     expect(got.body.lines.at(-1).text).toBe('Ok?')
     await call(routes, 'GET', '/api/talks/nope')
     expect(got.status).toBe(404)
+    await call(routes, 'POST', '/api/talks/nope/telling')
+    expect(got.status).toBe(404)
     // The command's door: this machine only (a request without the local token is refused).
     await call(routes, 'POST', '/api/talks/post')
     expect(got.status).toBe(403)
   })
+
+  it('a test talk: any signed-in device may write in it, wrap it up or tap its action; every other talk keeps its door', async () => {
+    const { o, w } = writer()
+    const act = vi.fn(async () => undefined)
+    const model = vi.fn(async () => '{}')
+    const t = make({ write: pen('Sure, I can **run it** now.\n[[action: Run the checks]]').write, act, writer: o, model })
+    const real = t.post({ headline: 'A real fork', kind: 'fork' })
+    const mk = (headline: string) => t.post({ headline, kind: 'pushback', test: true, options: ['Do the thing'] })
+    const got: { status?: number; body?: any } = {}
+    let body: unknown = { text: 'hello from a tablet' }
+    const routes = talksRoutes(t, (_res, status, b) => void ((got.status = status), (got.body = b)), async () => body, { speaksForUser: () => false, projects: () => [], from: () => 'weevboss' })
+    const a = mk('Try the inline talk')
+    await call(routes, 'POST', `/api/talks/${a.id}/say`)
+    expect(got.status).toBe(200)
+    expect(got.body.lines.map((l: { who: string }) => l.who)).toEqual(['you', 'team'])
+    expect(got.body.exits).toEqual({ action: 'Run the checks' })
+    await call(routes, 'POST', `/api/talks/${a.id}/act`)
+    expect(got).toMatchObject({ status: 200, body: { state: 'settled', test: true } })
+    expect(got.body.outcome).toMatchObject({ written: [], asks: [], decisions: [] })
+    expect(got.body.lines.at(-1).text).toMatch(/test talk/)
+    const b = mk('Try the wrap-up')
+    await call(routes, 'POST', `/api/talks/${b.id}/say`)
+    await call(routes, 'POST', `/api/talks/${b.id}/settle`)
+    expect(got).toMatchObject({ status: 200, body: { state: 'settled' } })
+    // An option that is an action, and « take it to weevboss »: the talk just ends.
+    const c = mk('Try an option')
+    body = { option: 'o1' }
+    await call(routes, 'POST', `/api/talks/${c.id}/say`)
+    expect(got).toMatchObject({ status: 200, body: { state: 'settled' } })
+    const d = mk('Try weevboss')
+    body = { to: 'boss' }
+    await call(routes, 'POST', `/api/talks/${d.id}/act`)
+    expect(got).toMatchObject({ status: 200, body: { state: 'settled' } })
+    // Nothing reached weevboss, the requests, the docs or the model that reads a wrap-up.
+    expect(act).not.toHaveBeenCalled()
+    expect(model).not.toHaveBeenCalled()
+    expect(w).toEqual({ decided: [], purposes: [], asks: [], rules: [], dropped: [], threads: [] })
+    // The real talk beside them keeps the person-only rule.
+    body = { text: 'hello from a tablet' }
+    for (const what of ['say', 'settle', 'act']) {
+      await call(routes, 'POST', `/api/talks/${real.id}/${what}`)
+      expect(got.status).toBe(403)
+    }
+  })
 })
 
 describe('For you', () => {
-  it('a talk not opened yet leads the stream (after alerts), and a dismissed card sets the talk aside', () => {
+  it('a talk not opened yet leads the stream (after alerts), and a dismissed card sets the talk aside', async () => {
     const items = arrange([
       { id: 'a', kind: 'session', tone: 'result', at: T0, who: 'session', text: 'x' },
       { id: 'talk:t1', kind: 'talk', tone: 'neutral', at: T0 - 3 * 3600_000, who: 'weevboss', text: 'y', live: true },
@@ -453,9 +543,13 @@ describe('For you', () => {
     const host = { snapshot: () => snap, bump: vi.fn(), detailAny: async () => undefined, send: vi.fn(), sendMain: vi.fn(), resume: vi.fn(), close: vi.fn(), question: vi.fn(), orchestratorId: null }
     const fy = new ForYou(host as never, { file: path.join(dir, 'foryou.json'), now: () => now, machineId: 'test', later: () => undefined, talks: () => talks.items(), talkAside: (id) => void talks.aside(id) })
     const feed = fy.feed(now, 'en')
-    expect(feed.items[0]).toMatchObject({ id: `talk:${f.id}`, kind: 'talk', talk: { headline: 'A fork' } })
-    // Opened, it waits on nobody: a newer post comes first, the talk keeps its place in time.
-    talks.markOpen(f.id)
+    expect(feed.items[0]).toMatchObject({ id: `talk:${f.id}`, kind: 'talk', talk: { headline: 'A fork', lines: [], age: AGE_DEFAULT } })
+    // Seen is not enough; once the person wrote in it, it waits on nobody: a newer post comes first, the talk keeps
+    // its place in time, its thread riding in its item.
+    talks.seen(f.id)
+    expect(fy.feed(now, 'en').items[0].talk?.opened).toBeUndefined()
+    await talks.say(f.id, { text: 'hello there' })
+    expect(fy.feed(now, 'en').items[0].talk?.lines.map((l) => l.who)).toEqual(['you', 'team'])
     now += 60_000
     fy.post('A newer result', undefined, 'agent', undefined, 'Newer')
     expect(fy.feed(now, 'en').items.map((i) => i.kind)).toEqual(['boss', 'talk'])
@@ -526,46 +620,52 @@ describe('outcomes through the documentation protocol', () => {
   })
 })
 
-describe('the room behaves like a partner, not an interviewer', () => {
+describe('the team answers like a partner, not an interviewer', () => {
   beforeEach(() => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'talks-'))
     now = T0
   })
 
-  it('a line is said without a greeting or a name, in three sentences at most, with one question at most', () => {
+  it('a line is written without a greeting or a name, in a few sentences, with one question at most', () => {
     expect(spokenLine('Hey Sam, the bench is frozen. Want me to check?')).toBe('The bench is frozen. Want me to check?')
     expect(spokenLine('Hi! Salut Sam — on y va.')).toBe('On y va.')
-    expect(spokenLine('One. Two? Three? Four. Five.')).toBe('One. Two? Four.')
-    expect(spokenLine('**Fine**, "done".')).toBe('Fine, "done".')
+    expect(spokenLine('One. Two? Three? Four. Five. Six. Seven.', { max: answerMax(5) })).toBe('One. Two? Four. Five. Six.')
+    // A talk told in depth may answer in depth; its key words stay in bold.
+    expect(answerMax(14)).toBeGreaterThan(answerMax(5))
+    expect(spokenLine('**Fine**, "done".')).toBe('**Fine**, "done".')
+    expect(LINE_MAX).toBeGreaterThanOrEqual(1200)
   })
 
-  it('reads a structured answer, or plain words as the line', () => {
-    expect(parseReply('{"line":"Run it.","action":"Run the Mac CI on main now","go":false,"exit":"none","session":""}')).toMatchObject({ line: 'Run it.', action: 'Run the Mac CI on main now', go: false, exit: 'none' })
+  it('reads an answer: its words, then the tail the person never sees; plain words are the line', () => {
+    expect(parseReply('Run it.\n[[action: Run the Mac CI on main now]]')).toMatchObject({ line: 'Run it.', action: 'Run the Mac CI on main now', go: false, exit: 'none' })
     expect(parseReply('Just words?')).toEqual({ line: 'Just words?', action: '', go: false, exit: 'none', session: '' })
-    expect(parseReply('{"line":"x","action":"","go":"yes","exit":"weird","session":""}')).toMatchObject({ go: false, exit: 'none' })
+    expect(parseReply('x\n[[go: no]]\n[[exit: weird]]')).toMatchObject({ go: false, exit: 'none' })
   })
 
-  it('proposes an action, and a yes sends it to weevboss: a request, the talk settled, the room filled', async () => {
+  it('proposes an action, and a yes sends it to weevboss: a request, the talk settled', async () => {
     const sent: { said: string; brief: string }[] = []
-    const prompts: string[] = []
-    let answer = { line: 'Hey Sam, billing is fixed, so the bench can run again. Shall I start it?', action: 'Run the Mac CI on main now', go: false, exit: 'none', session: '' }
+    let answer = 'Hey Sam, **billing** is fixed, so the bench can run again. Shall I start it?\n\n[[action: Run the Mac CI on main now]]'
+    const { write, prompts } = pen(() => answer)
     const t = make({
-      model: async (p) => (prompts.push(p), JSON.stringify(answer)),
+      write,
       context: () => ({ text: '## What weevboss knows on this\n- (fact) The GitHub billing was fixed on 6 December', sessions: [], live: false }),
       act: async (said, brief) => void sent.push({ said, brief }),
     })
     const f = t.post({ headline: 'Every Mac fix is untested on a real Mac', kind: 'pushback', facts: ['Mac CI is frozen by billing'] })
     const v1 = await t.say(f.id, { text: 'no we fixed the billing with gh' })
-    expect(v1.lines.at(-1)!.text).toBe('Billing is fixed, so the bench can run again. Shall I start it?')
+    expect(v1.lines.at(-1)!.text).toBe('**Billing** is fixed, so the bench can run again. Shall I start it?')
     expect(v1.exits).toEqual({ action: 'Run the Mac CI on main now' })
-    expect(prompts[0]).toContain('The GitHub billing was fixed on 6 December')
-    expect(prompts[0]).not.toMatch(/end with one question/i)
-    answer = { line: 'On it.', action: 'Run the Mac CI on main now', go: true, exit: 'none', session: '' }
+    expect(prompts.answer[0]).toContain('The GitHub billing was fixed on 6 December')
+    expect(prompts.answer[0]).not.toMatch(/end with one question/i)
+    answer = 'On it.\n[[go]]\n[[action: Run the Mac CI on main now]]'
     const v2 = await t.say(f.id, { text: 'yup lets work' })
+    expect(prompts.answer[1]).toContain('The action on the table: Run the Mac CI on main now')
     expect(sent).toHaveLength(1)
     expect(sent[0].said).toBe('Run the Mac CI on main now')
     expect(sent[0].brief).toContain('yup lets work')
     expect(v2.state).toBe('settled')
+    // The words it wrote landed as its last line: nothing shown is taken back.
+    expect(v2.lines.slice(-2).map((l) => [l.who, l.text])).toEqual([['you', 'yup lets work'], ['team', 'On it.']])
     expect(v2.outcome).toMatchObject({ sent: 'Run the Mac CI on main now', asks: [{ text: 'Run the Mac CI on main now' }] })
     expect(v2.exits).toBeUndefined()
     await expect(t.say(f.id, { text: 'more' })).rejects.toThrow(/already settled/)
@@ -575,7 +675,7 @@ describe('the room behaves like a partner, not an interviewer', () => {
     const sent: string[] = []
     const t = make({
       act: async (said) => void sent.push(said),
-      model: async () => JSON.stringify({ line: 'The session on the Mac work is already on it.', action: '', go: false, exit: 'session', session: 'abc123' }),
+      write: pen('The session on the Mac work is already on it.\n[[session: abc123]]').write,
       context: () => ({ text: '- abc123def: Mac install — working', sessions: [{ id: 'abc123def', name: 'Mac install' }], live: true }),
     })
     const p = t.post({ headline: '175 open requests', kind: 'pushback', options: ['Review the stale ones together', 'Archive everything old'], facts: ['175 open'] })
@@ -592,7 +692,7 @@ describe('the room behaves like a partner, not an interviewer', () => {
   })
 
   it('never invents a session, and offers weevboss when the talk goes round without an action', async () => {
-    const t = make({ model: async () => JSON.stringify({ line: 'Hmm.', action: '', go: false, exit: 'session', session: 'zzz999' }), context: () => ({ text: '', sessions: [], live: false }) })
+    const t = make({ write: pen('Hmm.\n[[session: zzz999]]').write, context: () => ({ text: '', sessions: [], live: false }) })
     const f = t.post({ headline: 'Something vague', kind: 'fork' })
     await t.say(f.id, { text: 'one' })
     await t.say(f.id, { text: 'two' })
@@ -601,7 +701,7 @@ describe('the room behaves like a partner, not an interviewer', () => {
 
   it('the context is short, from live state, cached a few minutes', async () => {
     const topics: string[] = []
-    const t = make({ model: async () => '{"line":"Ok.","action":"","go":false,"exit":"none","session":""}', context: ({ topic, heard }) => (topics.push(`${heard ?? ''}|${topic}`), { text: 'ctx', sessions: [], live: false }) })
+    const t = make({ write: pen('Ok.').write, context: ({ topic, heard }) => (topics.push(`${heard ?? ''}|${topic}`), { text: 'ctx', sessions: [], live: false }) })
     const f = t.post({ headline: 'A fork', kind: 'fork' })
     // Each answer searches what the person just said (« what are the onboarding requests? » brings those requests).
     await t.say(f.id, { text: 'what are the onboarding requests' })
@@ -718,18 +818,15 @@ describe('fresh: a talk is re-read against live state before it shows', () => {
   it('requests in the context say whose words and when; a proposed action a session already covers is not offered', async () => {
     const c = talkContext({ topic: 'onboarding', now: T0, docs: '', search: () => ({ knowledge: [], asks: [{ id: 'r994', status: 'open', text: 'Onboarding is choppy on a Mac', from: 'user', at: new Date('2026-12-05T18:00:00Z').getTime() }], log: [] }) })
     expect(c.text).toContain('r994 [open] the person’s own request, 5 Dec: Onboarding is choppy on a Mac')
-    const prompts: string[] = []
+    const { write, prompts } = pen('Your 5 requests from 5 Dec could be closed after a fresh install test.\n[[action: Test the onboarding requests on a fresh install]]')
     const t = make({
       context: () => mac,
-      model: async (p, schema) => {
-        prompts.push(p)
-        if (schema === HANDLED_SCHEMA) return JSON.stringify({ handled: true, line: 'The Mac install session already tests fresh installs, for 40 min now.', session: '491d95aa' })
-        return JSON.stringify({ line: 'Your 5 requests from 5 Dec could be closed after a fresh install test.', action: 'Test the onboarding requests on a fresh install', go: false, exit: 'none', session: '' })
-      },
+      write,
+      model: async () => JSON.stringify({ handled: true, line: 'The Mac install session already tests fresh installs, for 40 min now.', session: '491d95aa' }),
     })
     const f = t.post({ headline: 'Clear stale backlog is done', kind: 'fork', facts: ['f'] })
     const v = await t.say(f.id, { text: 'what does it mean' })
-    expect(prompts[0]).toMatch(/never "our list"/)
+    expect(prompts.answer[0]).toMatch(/never "our list"/)
     expect(v.lines.slice(-2).map((l) => l.text)).toEqual(['Your 5 requests from 5 Dec could be closed after a fresh install test.', 'The Mac install session already tests fresh installs, for 40 min now.'])
     expect(v.exits).toEqual({ session: { id: '491d95aa-39e4', name: 'Mac install testing on CI' } })
   })
@@ -758,7 +855,10 @@ describe('a CEO who did the homework', () => {
     const b = made.find((x) => x.kind === 'briefing')!
     expect(b.headline).toBe('The Mac install is the one thing between us and new users')
     expect(b.dek).toBe("I'd put the next 48 hours on Mac and pause new UI work.")
-    expect(b.lines.map((l) => l.text)).toEqual([...good.facts, good.recommendation, 'Agree?'])
+    // Its facts, its recommendation and its question are what the team would say first: read by the model, told by
+    // the card's announcement, never lines of the thread.
+    expect(b.opening).toEqual([...good.facts, good.recommendation, 'Agree?'])
+    expect(b.lines).toEqual([])
     expect(b.figures).toBeUndefined()
     expect(prompts[0]).toContain('11 open of 139')
     expect(t.view(b.id)!.exits).toEqual({ action: 'Put the next 48 hours on the Mac install' })
@@ -782,5 +882,349 @@ describe('a CEO who did the homework', () => {
   it('reads an answer strictly', () => {
     expect(parsePosition('nope').position).toBe(false)
     expect(positionOk(parsePosition(JSON.stringify(good)))).toBe(true)
+  })
+})
+
+describe('the talk lives in its card: words that stream, a mental age, news, test talks', () => {
+  beforeEach(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'talks-inline-'))
+    now = T0
+    setLang('en', true)
+  })
+  const projects = [{ id: 'shop-app', lastActivityAt: T0 }]
+
+  it('an answer streams: thinking, its words so far in the view and on the live stream, then the line as it was shown', async () => {
+    const drafted: [string, string | undefined][] = []
+    let changes = 0
+    let mid: ReturnType<Talks['view']> = null
+    let changesWhileWriting = 0
+    const raw = 'Hey Sam, **billing** is fixed, so the bench can run again. Shall I start it?\n\n[[action: Run the Mac CI on main now]]'
+    const t: Talks = make({
+      drafted: (k, text) => void drafted.push([k, text]),
+      onChange: () => void changes++,
+      write: async (_p, o) => {
+        if (o.kind === 'telling') return TOLD
+        const before = changes
+        // As a model hands it over: a few characters at a time, the tail last.
+        for (let k = 0; k <= raw.length; k += 7) { o.onWords?.(raw.slice(0, k)); await sleep(40) }
+        o.onWords?.(raw)
+        await sleep(200)
+        mid = t.view(id)
+        changesWhileWriting = changes - before
+        return raw
+      },
+    })
+    const id = t.post({ headline: 'Every Mac fix is untested on a real Mac', kind: 'pushback', facts: ['Mac CI is frozen by billing'] }).id
+    const key = talkDraftKey(id)
+    const v = await t.say(id, { text: 'no we fixed the billing with gh' })
+    const line = '**Billing** is fixed, so the bench can run again. Shall I start it?'
+    // While it wrote: thinking, the words so far in the talk's view, the greeting and the tail never shown.
+    expect(mid).toMatchObject({ thinking: true, writing: line })
+    const mine = drafted.filter(([k]) => k === key)
+    const texts = mine.slice(0, -1).map(([, x]) => x!)
+    expect(texts.length).toBeGreaterThan(1)
+    expect(texts.every((x, i) => i === 0 || x.startsWith(texts[i - 1]))).toBe(true)
+    expect(texts.every((x) => !/\[|Hey|Sam|action/.test(x))).toBe(true)
+    expect(texts.at(-1)).toBe(line)
+    // Its end: the draft is over, the line that lands is the text that was shown, word for word.
+    expect(mine.at(-1)).toEqual([key, undefined])
+    expect(v.lines.at(-1)).toMatchObject({ who: 'team', text: line })
+    expect(v.thinking).toBeUndefined()
+    expect(v.writing).toBeUndefined()
+    expect(v.exits).toEqual({ action: 'Run the Mac CI on main now' })
+    // The For you stream is not rebuilt for each growth: only the live stream carried the words.
+    expect(changesWhileWriting).toBe(0)
+  })
+
+  it('the For you item carries the whole talk: card, thread, ways out, outcome', async () => {
+    const t = make({ write: pen('We can **run it** now.\n[[action: Run the checks]]').write, act: async () => undefined })
+    const f = t.post({ headline: 'Checks have not run since Monday', kind: 'pushback', facts: ['Last run: Monday'], project: 'shop-app' }, 'weevboss', projects)
+    await t.say(f.id, { text: 'why not' })
+    const item = t.items()[0]
+    expect(item).toMatchObject({ id: `talk:${f.id}`, kind: 'talk', live: true, projectId: 'shop-app', title: 'Checks have not run since Monday' })
+    expect(item.seen).toBeUndefined()
+    expect(item.talk).toMatchObject({ id: f.id, kind: 'pushback', role: 'critic', age: AGE_DEFAULT, opened: true, exits: { action: 'Run the checks' }, telling: { age: AGE_DEFAULT, headline: 'All good' } })
+    expect(item.talk!.lines.map((l) => [l.who, l.text])).toEqual([['you', 'why not'], ['team', 'We can **run it** now.']])
+    // Nothing of the server's own (facts, keys, the other tellings) rides along.
+    expect(Object.keys(item.talk!).filter((k) => ['facts', 'key', 'by', 'tellings', 'opening', 'lang', 'voices'].includes(k))).toEqual([])
+    const done = await t.act(f.id, { to: 'action' })
+    expect(done.outcome?.sent).toBe('Run the checks')
+    expect(t.items()).toEqual([])
+  })
+
+  it('mental age: one setting for the person, 1 to 14, on every card, kept across a restart', () => {
+    const t = make({})
+    const f = t.post({ headline: 'A fork', kind: 'fork' })
+    expect(t.age()).toBe(AGE_DEFAULT)
+    expect(t.card(f).age).toBe(AGE_DEFAULT)
+    expect(t.setAge(9)).toEqual({ age: 9 })
+    expect(t.setAge('3')).toEqual({ age: 3 })
+    expect(t.setAge(0)).toEqual({ age: 1 })
+    expect(t.setAge(40)).toEqual({ age: 14 })
+    expect(t.setAge('nonsense')).toEqual({ age: AGE_DEFAULT })
+    t.setAge(12)
+    expect(t.items()[0].talk!.age).toBe(12)
+    expect(make().age()).toBe(12)
+  })
+
+  it('a telling: written once per talk and age, kept, streamed under its own key, the card carries the current one', async () => {
+    const drafted: [string, string | undefined][] = []
+    const { write, prompts } = pen()
+    let changes = 0
+    const t = make({ write, drafted: (k, text) => void drafted.push([k, text]), onChange: () => void changes++, projectName: () => 'shop-app' })
+    // Raised: told at the current age in the background.
+    const f = t.post({ headline: 'The tests pass again', kind: 'news', facts: ['412 tests passed after the cart fix'], dek: 'The cart fix is in.', lines: ['Nothing is waiting on you.'] }, 'weevboss', projects)
+    await vi.waitFor(() => expect(t.card(f).telling).toEqual({ age: AGE_DEFAULT, headline: 'All good', text: 'We **fixed** the thing. Nothing is wanted from you.' }))
+    expect(prompts.telling).toHaveLength(1)
+    expect(prompts.telling[0]).toContain('Level 5 of 14')
+    expect(prompts.telling[0]).toContain('Headline: The tests pass again')
+    expect(prompts.telling[0]).toContain('- 412 tests passed after the cart fix')
+    expect(prompts.telling[0]).toContain('Nothing is waiting on you.')
+    expect(prompts.telling[0]).toContain('something that just happened and is worth telling')
+    // Kept: asked again, nothing is written.
+    expect(await t.telling(f.id)).toMatchObject({ age: AGE_DEFAULT, headline: 'All good' })
+    expect(await t.telling(f.id, 5)).toMatchObject({ age: 5 })
+    expect(prompts.telling).toHaveLength(1)
+    // Another age: written now, once, however many ask at the same time.
+    const before = changes
+    const [a, b] = await Promise.all([t.telling(f.id, 14), t.telling(f.id, '14')])
+    expect(a).toEqual({ age: 14, headline: 'All good', text: 'We **fixed** the thing. Nothing is wanted from you.' })
+    expect(b).toBe(a)
+    expect(prompts.telling).toHaveLength(2)
+    expect(prompts.telling[1]).toContain('Level 14 of 14')
+    // Not the age the person reads at: the card and the stream do not move.
+    expect(changes).toBe(before)
+    expect(t.card(f).telling?.age).toBe(AGE_DEFAULT)
+    // The dial moves: every card carries the telling of that age when it is kept.
+    t.setAge(14)
+    expect(t.card(f).telling).toEqual(a)
+    t.setAge(2)
+    expect(t.card(f).telling).toBeUndefined()
+    // Its words streamed under the telling's key, headline first, then ended.
+    await sleep(200)
+    const key = tellingDraftKey(f.id)
+    expect(drafted.filter(([k]) => k === key).at(-1)).toEqual([key, undefined])
+    expect(drafted.every(([k]) => k === key)).toBe(true)
+    // Kept across a restart, per age.
+    const again = make({ write })
+    expect(await again.telling(f.id, 14)).toEqual(a)
+    expect(prompts.telling).toHaveLength(2)
+    await expect(make({}).telling(f.id, 7)).rejects.toThrow(/No AI/)
+    await expect(t.telling('nope')).rejects.toThrow(/not here/)
+  })
+
+  it('a telling is written in the talk’s own language, with closer material only for the deep levels, and a failure keeps nothing', async () => {
+    const { write, prompts } = pen()
+    const asked: string[] = []
+    const t = make({ write, material: ({ text }) => (asked.push(text), 'Commit 3a9b5f2b:\nfix(shop): the cart keeps its items') })
+    setLang('fr', true)
+    const f = t.post({ headline: 'Les tests repassent', kind: 'news', facts: ['412 tests réussis après le commit 3a9b5f2b'] })
+    setLang('en', true)
+    await vi.waitFor(() => expect(prompts.telling).toHaveLength(1))
+    expect(prompts.telling[0]).toContain('Write it in Français. Tutoie la personne')
+    expect(asked).toEqual([])
+    await t.telling(f.id, 9)
+    expect(asked).toEqual([])
+    await t.telling(f.id, 12)
+    expect(asked).toHaveLength(1)
+    expect(asked[0]).toContain('3a9b5f2b')
+    expect(prompts.telling.at(-1)).toContain('fix(shop): the cart keeps its items')
+    expect(prompts.telling.at(-1)).toContain('Write it in Français')
+    // The model fails, or writes nothing: nothing is kept, the next ask writes again.
+    let fail = true
+    const drafted: [string, string | undefined][] = []
+    const t2 = make({ file: path.join(dir, 'f.json'), drafted: (k, x) => void drafted.push([k, x]), write: async (_p, o) => { if (fail) { o.onWords?.('Half a '); await sleep(180); throw new Error('quota') } return TOLD } })
+    const g = t2.post({ headline: 'A fork', kind: 'fork' })
+    await sleep(250)
+    expect(t2.card(g).telling).toBeUndefined()
+    expect(drafted.at(-1)).toEqual([tellingDraftKey(g.id), undefined])
+    await expect(t2.telling(g.id)).rejects.toThrow(/quota/)
+    fail = false
+    expect(await t2.telling(g.id)).toMatchObject({ headline: 'All good' })
+  })
+
+  it('two ages asked one after the other: only the last one streams, both are kept', async () => {
+    const drafted: [string, string | undefined][] = []
+    const gates = new Map<number, () => void>()
+    const t = make({
+      drafted: (k, x) => void drafted.push([k, x]),
+      write: async (p, o) => {
+        const age = Number(/Level (\d+) of 14/.exec(p)![1])
+        o.onWords?.(`Told at ${age}\n\nFirst words `)
+        await new Promise<void>((go) => gates.set(age, go))
+        o.onWords?.(`Told at ${age}\n\nFirst words and the rest.`)
+        return `Told at ${age}\n\nFirst words and the rest.`
+      },
+    })
+    const f = t.post({ headline: 'A fork', kind: 'fork' })
+    await vi.waitFor(() => expect(gates.has(5)).toBe(true))
+    await sleep(200)
+    const nine = t.telling(f.id, 9)
+    await vi.waitFor(() => expect(gates.has(9)).toBe(true))
+    gates.get(5)!()
+    await sleep(200)
+    gates.get(9)!()
+    expect(await nine).toMatchObject({ age: 9, headline: 'Told at 9' })
+    await sleep(200)
+    const texts = drafted.map(([, x]) => x)
+    // The first age's words, a clean start when the dial moved, then only the last age's, then the end.
+    expect(texts[0]).toMatch(/^Told at 5/)
+    expect(texts).toContain('')
+    expect(texts.slice(texts.indexOf('') + 1, -1).every((x) => x!.startsWith('Told at 9'))).toBe(true)
+    expect(texts.at(-1)).toBeUndefined()
+    expect(await t.telling(f.id, 5)).toMatchObject({ headline: 'Told at 5' })
+  })
+
+  it('news: an announcement an agent brings with its facts, signed product unless it says otherwise', () => {
+    const t = make({})
+    expect(AGENT_KINDS).toContain('news')
+    expect(() => t.post({ headline: 'The tests pass again', kind: 'news' }, 'weevboss', projects)).toThrow(/at least one checked fact/)
+    const n = t.post({ headline: 'The tests pass again', kind: 'news', project: 'shop-app', facts: ['412 tests passed, 0 failed'] }, 'weevboss', projects)
+    expect(t.card(n)).toMatchObject({ kind: 'news', role: 'product', headline: 'The tests pass again', projectId: 'shop-app' })
+    now += 1000
+    const m = t.post({ headline: 'The first shop paid', kind: 'news', role: 'growth', facts: ['One payment of 29 on 7 Dec'] }, 'weevboss', projects)
+    expect(m.role).toBe('growth')
+    // Grounded in facts, it comes at once (the one-a-day gap is for topics without any).
+    expect(t.open()).toHaveLength(2)
+  })
+
+  it('a test talk skips the calm rules and the fresh check, is never counted, never news, and reaches nothing', async () => {
+    const { w, o } = writer()
+    const act = vi.fn(async () => undefined)
+    const applied: string[] = []
+    let reads = 0
+    const live = { text: '- s1: the very same subject — working', sessions: [{ id: 's1', name: 'Same subject' }], live: true }
+    const t = make({ writer: o, act, applySetting: (k) => (applied.push(k), true), context: () => live, model: async () => (reads++, JSON.stringify({ handled: true, line: 'A session is on it.', session: 's1' })) })
+    const inside = t as unknown as { s: { history: unknown[] } }
+    // A full stream of real talks (brought without the fresh check).
+    for (const h of ['Checkout errors keep coming back', 'Night builds stall on Sundays', 'Support inbox is overflowing']) { now += 1000; t.post({ headline: h, kind: 'pushback', facts: ['f'] }, 'weevboss', projects) }
+    const history = inside.s.history.length
+    // The same test topic twice, on a full stream, with a session already on it: it comes anyway.
+    const a = await t.bring({ headline: 'Try the inline talk', kind: 'fork', options: ['A', 'B'], test: true }, 'weevboss', projects)
+    now += 1000
+    const b = await t.bring({ headline: 'Try the inline talk', kind: 'news', facts: ['f'], test: true }, 'weevboss', projects)
+    expect(reads).toBe(0)
+    expect(inside.s.history).toHaveLength(history)
+    expect(t.open()).toHaveLength(3)
+    expect(t.shown().filter((x) => x.test).map((x) => x.id).sort()).toEqual([a.id, b.id].sort())
+    // In the stream beside the real ones, marked, already seen: no count, no notification.
+    const items = t.items()
+    expect(items).toHaveLength(5)
+    expect(items.filter((i) => i.talk!.test).every((i) => i.seen === true)).toBe(true)
+    expect(items.filter((i) => !i.talk!.test).every((i) => i.seen === undefined)).toBe(true)
+    // A real topic is still refused on the full stream, and the fresh check still reads for it.
+    await expect(t.bring({ headline: 'A fourth real topic about pricing', kind: 'pushback', facts: ['f'] }, 'weevboss', projects)).rejects.toThrow(/Already in hand/)
+    // A choice settles it like any fork, but nothing is written anywhere.
+    const done = await t.say(a.id, { option: 'o1' })
+    expect(done).toMatchObject({ state: 'settled', test: true, outcome: { written: [], decisions: [] } })
+    expect(done.outcome?.choice).toBeUndefined()
+    expect((await t.settle(b.id)).state).toBe('settled')
+    expect(w).toEqual({ decided: [], purposes: [], asks: [], rules: [], dropped: [], threads: [] })
+    expect(act).not.toHaveBeenCalled()
+    expect(applied).toEqual([])
+    // A few at most: a fourth one open makes the oldest leave.
+    const ids: string[] = []
+    for (let k = 0; k < 4; k++) { now += 1000; ids.push(t.post({ headline: `Trial ${k}`, kind: 'fork', test: true }).id) }
+    expect(t.shown().filter((x) => x.test).map((x) => x.id).sort()).toEqual(ids.slice(1).sort())
+  })
+
+  it('left for half an hour after the person wrote, a talk wraps itself up: what they said is written', async () => {
+    const { w, o } = writer()
+    const extract = JSON.stringify({ summary: 'You want the gift page first.', decisions: [{ text: 'Ship the gift page first', why: '' }], asks: [], purpose: [] })
+    const t = make({ writer: o, write: pen('Noted.').write, model: async (_p, schema) => (schema === SETTLE_SCHEMA ? extract : '{}') })
+    const f = t.post({ headline: 'Gift page or loyalty first?', kind: 'fork' })
+    const untouched = (now += 1000, t.post({ headline: 'Nobody wrote in this one', kind: 'pushback', facts: ['f'] }))
+    await t.say(f.id, { text: 'Ship the gift page first.' })
+    now += SETTLE_IDLE_MS - 1000
+    t.items()
+    await t.settleLeft()
+    expect(t.view(f.id)!.state).toBe('open')
+    now += 2000
+    // Checked where talks fade: when the stream is read.
+    t.items()
+    await vi.waitFor(() => expect(t.view(f.id)!.state).toBe('settled'))
+    expect(w.decided.map((d) => (d as string[])[1])).toEqual(['Ship the gift page first'])
+    expect(t.view(f.id)!.lines.at(-1)?.text).toBe('You want the gift page first.')
+    // A talk nobody wrote in is never wrapped up by itself: it fades like before.
+    expect(t.view(untouched.id)!.state).toBe('open')
+  })
+
+  it('a wrap-up by itself the model fails leaves the talk open: three tries at most, a while apart; writing again starts over', async () => {
+    const { w, o } = writer()
+    let calls = 0
+    let up = false
+    const extract = JSON.stringify({ summary: 'Gift page first.', decisions: [{ text: 'Ship the gift page first', why: '' }], asks: [], purpose: [] })
+    const t = make({ writer: o, model: async (_p, schema) => { if (schema !== SETTLE_SCHEMA) return '{}'; calls++; if (!up) throw new Error('quota'); return extract } })
+    const f = t.post({ headline: 'Gift page or loyalty first?', kind: 'fork' })
+    await t.say(f.id, { text: 'Ship the gift page first.' })
+    now += SETTLE_IDLE_MS + 1
+    await t.settleLeft()
+    expect([calls, t.view(f.id)!.state]).toEqual([1, 'open'])
+    // Not again at once, however often the stream is read.
+    await t.settleLeft()
+    now += 60_000
+    await t.settleLeft()
+    expect(calls).toBe(1)
+    for (let k = 2; k <= SETTLE_TRIES + 2; k++) { now += SETTLE_RETRY_MS + 1; await t.settleLeft() }
+    expect([calls, t.view(f.id)!.state]).toEqual([SETTLE_TRIES, 'open'])
+    expect(w.decided).toEqual([])
+    // Kept across a restart: no fourth try.
+    const again = make({ writer: o, model: async () => { calls++; return extract } })
+    now += SETTLE_RETRY_MS + 1
+    await again.settleLeft()
+    expect(calls).toBe(SETTLE_TRIES)
+    // The person can still wrap it up themselves; or they write again and it starts over.
+    await t.say(f.id, { text: 'And the loyalty card after it.' })
+    up = true
+    now += SETTLE_IDLE_MS + 1
+    await t.settleLeft()
+    expect([calls, t.view(f.id)!.state]).toEqual([SETTLE_TRIES + 1, 'settled'])
+    expect(w.decided).toHaveLength(1)
+  })
+
+  it('the person writes again while a wrap-up by itself reads: the talk goes on, nothing is settled behind their back', async () => {
+    const { w, o } = writer()
+    let release: (s: string) => void = () => undefined
+    const slow = new Promise<string>((r) => { release = r })
+    const t = make({ writer: o, write: pen('Go on.').write, model: async (_p, schema) => (schema === SETTLE_SCHEMA ? slow : '{}') })
+    const f = t.post({ headline: 'Gift page or loyalty first?', kind: 'fork' })
+    await t.say(f.id, { text: 'Ship the gift page first.' })
+    now += SETTLE_IDLE_MS + 1
+    const round = t.settleLeft()
+    await sleep(20)
+    const v = await t.say(f.id, { text: 'Wait, loyalty first after all.' })
+    expect(v.lines.at(-1)).toMatchObject({ who: 'team', text: 'Go on.' })
+    release(JSON.stringify({ summary: 's', decisions: [{ text: 'Ship the gift page first', why: '' }], asks: [], purpose: [] }))
+    await round
+    expect(t.view(f.id)!.state).toBe('open')
+    expect(w.decided).toEqual([])
+  })
+
+  it('the caret in a talk’s field starts its answer ahead; a settled talk starts nothing', async () => {
+    const warmed: string[] = []
+    const asks: WriteAsk[] = []
+    const t = make({ warm: (id) => void warmed.push(id), write: async (_p, o) => (asks.push(o), o.kind === 'telling' ? TOLD : 'Ok.') })
+    const f = t.post({ headline: 'A fork', kind: 'fork', options: ['A', 'B'] })
+    expect(t.warm(f.id)).toBe(true)
+    expect(t.warm('nope')).toBe(false)
+    await t.say(f.id, { text: 'hm' })
+    // The answer takes the process started for this talk; a telling never does.
+    expect(asks.find((a) => a.kind === 'answer')?.warm).toBe(f.id)
+    expect(asks.find((a) => a.kind === 'telling')?.warm).toBeUndefined()
+    await t.say(f.id, { option: 'o1' })
+    expect(t.warm(f.id)).toBe(false)
+    expect(warmed).toEqual([f.id])
+  })
+
+  it('a talk kept from when it had a room: its opening lines leave the thread, the model still reads them', async () => {
+    const file = path.join(dir, 'old.json')
+    const old = { id: 't1abcd', kind: 'pushback', role: 'critic', headline: 'Untested on a real Mac', at: T0, fadesAt: T0 + TALK_FADE_MS, state: 'open', key: 'pushback:1', facts: ['f'], by: 'weevboss', lastAt: T0, lang: 'en', opened: true,
+      lines: [{ id: 't1abcd-o0', who: 'team', role: 'critic', text: 'Untested on a real Mac', at: T0 }, { id: 't1abcd-1ffff', who: 'you', text: 'we fixed billing', at: T0, via: 'text' }, { id: 't1abcd-2ffff', who: 'team', role: 'critic', text: 'Then the bench can run.', at: T0 }] }
+    fs.writeFileSync(file, JSON.stringify({ talks: [old], history: [], next: 2 }))
+    const { write, prompts } = pen('Yes.')
+    const t = make({ file, write })
+    expect(t.view('t1abcd')!.lines.map((l) => l.text)).toEqual(['we fixed billing', 'Then the bench can run.'])
+    await t.say('t1abcd', { text: 'so run it' })
+    expect(prompts.answer[0]).toContain('team: Untested on a real Mac\nyou: we fixed billing\nteam: Then the bench can run.\nyou: so run it')
   })
 })

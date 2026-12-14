@@ -153,7 +153,7 @@ export async function gatherFacts(host: FactsHost): Promise<Facts> {
   }
 }
 
-/** What the room's model reads of a project's documents: the start of PURPOSE.md and STATUS.md, short. */
+/** What the talks' model reads of a project's documents: the start of PURPOSE.md and STATUS.md, short. */
 export function docsExcerpt(dir: string, max = 1400): string {
   const read = (f: string) => { try { return fs.readFileSync(path.join(dir, 'docs', 'project', f), 'utf8').replace(/<!--[\s\S]*?-->/g, '').trim() } catch { return '' } }
   const parts = [read('PURPOSE.md'), read('STATUS.md')].filter(Boolean).map((t) => (t.length > max / 2 ? `${t.slice(0, max / 2)}…` : t))

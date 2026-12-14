@@ -303,7 +303,7 @@ export function ProjectGroup({ snap, project, color, current, open, page, boss, 
               <span className="nx-mark">{r.autoId ? (r.state === 'working' ? <AutoMark /> : <StateMark state={r.state} />) : <Sign snap={snap} s={r.runs[0]} />}</span>
               <span className="nx-row-text">
                 {many ? (
-                  <span className="nx-row-title nx-fold-title"><span className="nx-fold-name">{r.title}</span><span className="nx-fold-count"> · {t.runs(r.runs.length)}</span></span>
+                  <span className="nx-row-title nx-fold-title"><span className="nx-fold-name">{r.title}</span></span>
                 ) : <span className="nx-row-title">{r.title || t.untitled}</span>}
                 <RowSub sub={r.sub} engine={liveEngine(snap, r.runs)} />
               </span>

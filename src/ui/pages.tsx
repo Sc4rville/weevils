@@ -297,12 +297,13 @@ function SessionPage({ id }: { id: string }) {
       underHeader={showSettings && (
           <div id="session-settings">
           <ModelPicker key={s.id} id={s.id} onPicked={() => setShowSettings(false)} />
+          {/* Its actions, each a tap on its own words in the tap colours, apart by room alone (no dots between them). */}
           <div className="in session-actions">
-            <button className="link" onClick={() => setPreview({ open: !preview.open })} aria-pressed={!!preview.open}>
+            <button className="link living lk-do" onClick={() => setPreview({ open: !preview.open })} aria-pressed={!!preview.open}>
               {preview.open ? t.closeApp : t.seeApp}
             </button>
-            {' · '}<SessionArchiveAction key={s.id} session={s} />
-            {!s.agentLocked && !s.offline && <>{' · '}<SessionAgentMode key={`mode-${s.id}`} session={s} /></>}
+            <SessionArchiveAction key={s.id} session={s} />
+            {!s.agentLocked && !s.offline && <SessionAgentMode key={`mode-${s.id}`} session={s} />}
           </div>
         </div>
       )}

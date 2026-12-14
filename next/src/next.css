@@ -189,7 +189,6 @@ body { overflow: hidden; }
    cut. Its runs, unfolded under it, start under its name, a little smaller: they read as its own, not as the band's. */
 .nx-fold-title { display: flex; min-width: 0; }
 .nx-fold-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.nx-fold-count { flex: none; white-space: pre; font-weight: 400; opacity: .75; }
 .nx-row.nx-sub.nx-run { min-height: 42px; padding-left: calc(var(--pad) + 34px); font-size: 15px; }
 /* The machine a session runs on (main.tsx MachineTag, 2026-12-07): a quiet word, not a button (no living colour), the
    rows' words forming one column whose right edge is the tip of the head's « > »: the line's 6px, then the 44px glyph
@@ -271,9 +270,9 @@ body { overflow: hidden; }
 .fy-side-m .text > :first-child { margin-top: 0; }
 .fy-side-m .text > :last-child { margin-bottom: 0; }
 .fy-side-said { margin: 0; font-size: .9375rem; font-weight: 600; line-height: 1.5; white-space: pre-wrap; }
-.fy-side-quote { display: block; margin-bottom: 2px; font-size: .8125rem; opacity: .6; }
 .fy-side-working { font-size: .875rem; font-weight: 650; overflow: hidden; }
-.fy-side-choices { margin: 20px 0 0; font-size: .9375rem; }
+.fy-side-limits { margin: 20px 0 0; }
+.fy-side-choices { display: flex; flex-wrap: wrap; column-gap: 22px; margin: 20px 0 0; font-size: .9375rem; }
 .fy-side-choices .living { padding: 0; border: 0; background-color: transparent; font: inherit; font-weight: 800; cursor: pointer; }
 .fy-side-choices .living:disabled { opacity: .5; }
 /* The box is every chat's (« The box to write in » above), quiet here: no band of its own on the column (never a box
@@ -625,7 +624,6 @@ body { overflow: hidden; }
    Autonomous staircase (--run), never a line or a strip between them. */
 .nx-fx-band.nx-fx-session { background: oklch(from var(--c) calc(l + var(--dl) * var(--run, 0) * 0.3) c h) !important; }
 .nx-fx-session .nx-row-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.nx-fx-session .nx-fx-val { flex: none; opacity: .7; font-size: 14px; }
 .nx-fx-session .nx-mark .ic path { stroke-width: 1.5; }
 
 /* The global Tempo: its mark and name on the left, six cells on the right, filled up to the mode in use, each filled

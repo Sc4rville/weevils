@@ -38,8 +38,6 @@ export default defineMessages({
 
     fresh: (n: number) => (n > 1 ? `${n} nouveaux` : `1 nouveau`),
     unseen: 'nouveau',
-    upToDate: 'tu es à jour',
-    upToDateSince: (when: string) => `tu es à jour · dernier passage ${when}`,
     empty: 'rien de neuf pour l’instant',
     emptyWho: 'rien de ce côté',
 
@@ -91,7 +89,6 @@ export default defineMessages({
     tapYes: 'Oui',
     tapNotNow: 'Pas maintenant',
     tapLook: 'Voir',
-    runs: (n: number) => `${n} passages`,
     openConversation: 'Ouvrir la conversation',
     openThread: 'Ouvrir le fil de weevboss',
     sheetWrite: 'Dis à weevboss quoi en faire',
@@ -105,7 +102,8 @@ export default defineMessages({
     decisionSend: (n: number) => (n > 1 ? `Envoyer mes ${n} choix` : 'Envoyer mon choix'),
     decisionNone: 'Aucun',
     decisionsAnswered: (n: number) => (n > 1 ? `${n} déjà répondues` : '1 déjà répondue'),
-    notChecked: (what: string) => `Pas vérifié : ${what}`,
+    /** Above a post's open limits, in its opened sheet (never on the card). */
+    limitsTitle: 'Pas encore vérifié',
     tapAnswer: 'Répondre',
     yourIdea: (title: string) => `Ton idée : ${title}`,
     doneOvernight: 'faits pendant la nuit',
@@ -145,8 +143,6 @@ export default defineMessages({
 
     fresh: (n: number) => (n > 1 ? `${n} new` : `1 new`),
     unseen: 'new',
-    upToDate: 'you’re up to date',
-    upToDateSince: (when: string) => `you’re up to date · last look ${when}`,
     empty: 'nothing new for now',
     emptyWho: 'nothing here',
 
@@ -197,7 +193,6 @@ export default defineMessages({
     tapYes: 'Yes',
     tapNotNow: 'Not now',
     tapLook: 'Look',
-    runs: (n: number) => `${n} runs`,
     openConversation: 'Open the conversation',
     openThread: 'Open the thread with weevboss',
     sheetWrite: 'Tell weevboss what to do with it',
@@ -210,7 +205,7 @@ export default defineMessages({
     decisionSend: (n: number) => (n > 1 ? `Send my ${n} picks` : 'Send my pick'),
     decisionNone: 'None of these',
     decisionsAnswered: (n: number) => `${n} answered`,
-    notChecked: (what: string) => `Not checked: ${what}`,
+    limitsTitle: 'Not checked yet',
     tapAnswer: 'Answer',
     yourIdea: (title: string) => `Your idea: ${title}`,
     doneOvernight: 'done overnight',

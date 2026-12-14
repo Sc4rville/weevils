@@ -316,3 +316,98 @@ describe('the stop sign says what happened to the tap', () => {
     expect(line()).toBe('')
   })
 })
+
+// The box alive (convo/composer.css): what moves reflects what happens, and the box takes the focus only when nothing
+// else holds the person.
+describe('the box alive', () => {
+  const inSight = () => vi.spyOn(HTMLFormElement.prototype, 'getBoundingClientRect').mockReturnValue({ x: 0, y: 500, width: 400, height: 60, top: 500, bottom: 560, left: 0, right: 400, toJSON() {} } as DOMRect)
+  const roomy = (props: Partial<Parameters<typeof Composer>[0]> = {}) => act(() => root.render(<Composer label="message" placeholder="message" multiline onSend={send} {...props} />))
+  const field = () => host.querySelector('textarea')!
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('on a computer, the box in sight takes the focus as it shows, without moving the page', async () => {
+    pointer(true); inSight()
+    const focus = vi.spyOn(HTMLTextAreaElement.prototype, 'focus')
+    roomy()
+    await act(async () => {})
+    expect(document.activeElement).toBe(field())
+    expect(focus).toHaveBeenCalledWith({ preventScroll: true })
+  })
+
+  it('never takes the focus from another field, nor when several boxes show at once, nor on a phone', async () => {
+    pointer(true); inSight()
+    const other = document.createElement('input'); document.body.append(other); other.focus()
+    roomy()
+    await act(async () => {})
+    expect(document.activeElement).toBe(other)
+    other.remove()
+    act(() => root.render(<><Composer label="a" placeholder="a" multiline onSend={send} /><Composer label="b" placeholder="b" multiline onSend={send} /></>))
+    await act(async () => {})
+    expect(host.contains(document.activeElement)).toBe(false)
+    act(() => root.render(<></>))
+    pointer(false)
+    roomy()
+    await act(async () => {})
+    expect(document.activeElement).not.toBe(field())
+  })
+
+  it('on a computer, the caret is back in the box after the arrow is clicked', async () => {
+    pointer(true)
+    roomy({ draft: { text: 'hello', n: 1 } })
+    const arrow = host.querySelector<HTMLButtonElement>('.send')!
+    arrow.focus()
+    await act(async () => arrow.click())
+    expect(send).toHaveBeenCalledWith('hello')
+    expect(document.activeElement).toBe(field())
+  })
+
+  it('on a phone, an empty box shows a resting caret after its field, gone as soon as there is text', () => {
+    pointer(false)
+    roomy()
+    const bar = host.querySelector('.rest-caret')!
+    expect(bar).not.toBeNull()
+    expect(bar.previousElementSibling).toBe(field())
+    expect(bar.getAttribute('aria-hidden')).toBe('true')
+    roomy({ draft: { text: 'hi', n: 1 } })
+    expect(host.querySelector('.rest-caret')).toBeNull()
+    act(() => root.render(<></>))
+    pointer(true)
+    roomy()
+    expect(host.querySelector('.rest-caret')).toBeNull()
+  })
+
+  it('the arrow fires once as the message leaves, in the frame the box empties; never with less motion', async () => {
+    const animate = vi.fn()
+    Object.defineProperty(Element.prototype, 'animate', { value: animate, configurable: true, writable: true })
+    roomy({ draft: { text: 'go', n: 1 } })
+    act(() => host.querySelector('form')!.requestSubmit())
+    expect(field().value).toBe('')
+    expect(animate).toHaveBeenCalledOnce()
+    expect(animate.mock.contexts[0]).toBe(host.querySelector('.send svg'))
+    expect(JSON.stringify(animate.mock.calls[0][0])).toContain('translateY(-5px)')
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('reduce'), media: q, addEventListener() {}, removeEventListener() {} }))
+    roomy({ draft: { text: 'again', n: 2 } })
+    act(() => host.querySelector('form')!.requestSubmit())
+    expect(animate).toHaveBeenCalledOnce()
+    delete (Element.prototype as { animate?: unknown }).animate
+  })
+
+  it('files joining come in a beat apart (three beats at most) and those already there keep theirs', async () => {
+    const paste = (...files: File[]) => {
+      const event = new Event('paste', { bubbles: true, cancelable: true })
+      Object.defineProperty(event, 'clipboardData', { value: { files } })
+      act(() => host.querySelector('textarea')!.dispatchEvent(event))
+    }
+    render()
+    const pdf = (n: number) => new File(['%PDF'], `f${n}.pdf`, { type: 'application/pdf' })
+    await act(async () => { paste(pdf(1), pdf(2), pdf(3), pdf(4)) })
+    await vi.waitFor(() => expect(host.querySelectorAll('.attach-file')).toHaveLength(4))
+    const lags = () => [...host.querySelectorAll<HTMLElement>('.attach-file')].map((f) => f.style.animationDelay)
+    expect(lags()).toEqual(['', '40ms', '80ms', '80ms'])
+    const first = host.querySelector('.attach-file')
+    await act(async () => { paste(pdf(5)) })
+    await vi.waitFor(() => expect(host.querySelectorAll('.attach-file')).toHaveLength(5))
+    expect(host.querySelector('.attach-file')).toBe(first)
+    expect(lags()).toEqual(['', '40ms', '80ms', '80ms', ''])
+  })
+})

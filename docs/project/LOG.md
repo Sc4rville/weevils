@@ -4,6 +4,7 @@
 
 ## 2026-12
 
+- 2026-12-14 · devil mode shows as « obliterated »: a line imp the size and weight of the side-talk +, renamed wherever the person sees it (button, placeholder, reply name, hint, setup) · r1207 r1208 · cc26e84
 - 2026-12-14 · System: the theme a new install wears — weevils with everything loud taken away (paper or near-black, each project a whisper of its hue, weevils' violet under your own words), light or dark with the device; text 7:1, quiet words 4.5:1; the earlier default (light or dark, frozen at first launch) stay · r1205 · a76515c
 - 2026-12-13 · settings in the side bar sits in the same icon column, icon size and label start as every band, in a resting band's weight; a raw web address never shows in a post's words (cut on its dots it showed « Tech/p/… ») · 5298eef
 - 2026-12-13 · the tap on a site opened nothing on the author's preview address: its proxy now passes the site's requests to weevils (server config, outside the repo) · r1162 · 80cd4cc

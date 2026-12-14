@@ -483,8 +483,10 @@ export function TalkCardView({ item, alt }: { item: ForYouItem; alt?: boolean })
   let end: ReactNode = null
   if (!open) {
     const o = talk.outcome
+    // What a yes started is said in its own words (the request weevboss now holds), unless the person's own last line
+    // already is that action (they tapped it); then where it went.
     end = o?.boss || o?.sent
-      ? <button type="button" className="living lk-open" onClick={() => focusBoss()}>{o.boss ? t.bossTakesIt : t.sentToBoss}</button>
+      ? <>{o.sent && talk.lines.filter((l) => l.who === 'you').at(-1)?.text.trim() !== o.sent.trim() && <b className="tk-ended-what">{o.sent}</b>}<button type="button" className="living lk-open" onClick={() => focusBoss()}>{o.boss ? t.bossTakesIt : t.sentToBoss}</button></>
       : <span>{t.wrappedUp}</span>
   }
   return (

@@ -298,7 +298,7 @@ describe('the thread in the card', () => {
     expect(texts('.nx-talk-turn.you')).toEqual(['Could someone have paid the wrong amount?'])
     expect(card().querySelector('.nx-talk-turn.you')?.className).toContain('sending')
     expect(box.value).toBe('')
-    expect(card().querySelector('.tk-at [role="status"]')?.getAttribute('aria-label')).toMatch(/Product is working/)
+    expect(card().querySelector('.tk-at [role="status"]')?.getAttribute('aria-label')).toMatch(/Thinking/)
     expect(srv.calls.filter((c) => c.startsWith('say'))).toEqual(['say t-news - text Could someone have paid the wrong amount?'])
     expect(texts('.tk-aside button')).toEqual(['Wrap up', 'Not now'])
     const bubble = card().querySelector('.nx-talk-turn.you')
@@ -885,6 +885,18 @@ describe('the end', () => {
     expect(formatOf(settled)).toBeNull()
   })
 
+  it('a yes said in words: the card says what it started, then where it went', async () => {
+    const open = talkItem({ ...talkWithThread(NOW), exits: { action: 'Add a half-cent check for discount codes' } })
+    const t = open.talk!
+    render(open)
+    // The talk as the server leaves it after « yes, do it »: the person's last line is their yes, not the action.
+    srv.act = { ...t, state: 'settled', exits: undefined, lines: [...t.lines, you(t.id, 9, 'yes, do it')], outcome: { at: NOW, summary: '', decisions: [], asks: [], purpose: [], sent: 'Add a half-cent check for discount codes', written: [] } }
+    await act(async () => { card().querySelector<HTMLButtonElement>('.tk-acts button.lk-do')!.click() })
+    await flush()
+    expect(card().querySelector('.tk-ended-what')?.textContent).toBe('Add a half-cent check for discount codes')
+    expect(card().querySelector('.tk-ended button.living.lk-open')?.textContent).toBe('Sent to weevboss')
+  })
+
   it('an action sent, or the talk taken to weevboss: one calm line that leads to weevboss\'s thread', async () => {
     const open = talkItem({ ...talkWithThread(NOW), exits: { action: 'Add a half-cent check for discount codes', boss: true } })
     const t = open.talk!
@@ -895,6 +907,8 @@ describe('the end', () => {
     expect(srv.calls).toContain('act t-news action Add a half-cent check for discount codes')
     const link = card().querySelector<HTMLButtonElement>('.tk-ended button.living.lk-open')!
     expect(link.textContent).toBe('Sent to weevboss')
+    // The tapped action is the person's own last line: it is not said a second time.
+    expect(card().querySelector('.tk-ended-what')).toBeNull()
     expect(card().querySelector('.tk-field')).toBeNull()
     let went = 0
     const on = () => void went++

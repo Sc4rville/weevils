@@ -1746,19 +1746,32 @@ button.fy-hit {
   line-height: 1.35;
 }
 
-.fy-post-limit {
-  /* Vertical margins only: .in centres it in the post's column, like the title above (a wide screen included). */
-  margin-block: 0;
-  padding-top: 10px;
-  font-size: 0.75rem;
-  font-weight: 500;
-  line-height: 1.4;
-  opacity: 0.74;
-  overflow-wrap: anywhere;
+/* What a post has not checked yet (PostLimits): only in the post opened (its sheet, or its conversation beside the
+   stream), in plain words at reading size, one limit per line; never a footnote on the card. */
+.fy-limits {
+  margin: 0 0 12px;
+  font-size: 0.9375rem;
+  font-weight: 450;
+  line-height: 1.45;
+  overflow-wrap: break-word;
+}
+.fy-limits p {
+  margin: 0;
+}
+.fy-limits-t {
+  font-weight: 750;
+}
+.fy-limits-l + .fy-limits-l {
+  margin-top: 6px;
 }
 
-/* A « needs you » post's answers and « Answer » (foryou-answer.tsx): coloured links in one line, big enough for a thumb. */
+/* A « needs you » post's answers and « Answer » (foryou-answer.tsx): coloured links in one line, big enough for a
+   thumb, apart from each other by room alone (no dots between them). */
 .fy-answer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 22px;
   margin-block: 0;
   padding-top: 6px;
   font-size: 1rem;
@@ -1766,9 +1779,6 @@ button.fy-hit {
 }
 .fy-answer button {
   padding-block: 8px;
-}
-.fy-answer-sep {
-  opacity: 0.5;
 }
 .fy-answer-sent {
   font-weight: 700;
@@ -1970,14 +1980,11 @@ button.fy-dec-from { opacity: 1; }
 .fy-dec-past {
   display: flex;
   flex-direction: column;
-  margin-top: -6px;
+  gap: 14px;
 }
-.fy-dec-past .fy-dec {
-  padding-block: 10px;
-  border-top: 1px solid color-mix(in oklab, currentColor 30%, transparent);
-}
+/* Answered ones read as a short record: the question and what was picked, no line between them, no small origin. */
 .fy-dec-past .fy-dec-from {
-  font-size: 0.75rem;
+  display: none;
 }
 .fy-dec-past .fy-dec-q {
   font-size: 0.9375rem;
@@ -2047,16 +2054,15 @@ button.fy-dec-from { opacity: 1; }
 }
 
 .fy-sheet-t {
-  margin: 0 0 10px;
+  margin: 0 0 12px;
   display: -webkit-box;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
   overflow: hidden;
-  font-size: 0.875rem;
-  font-weight: 650;
-  line-height: 1.35;
-  opacity: 0.72;
+  font-size: 1.0625rem;
+  font-weight: 800;
+  line-height: 1.25;
 }
 
 /* The next step: a sentence to tap, the band's own tone behind it. */

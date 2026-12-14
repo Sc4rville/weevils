@@ -25,7 +25,7 @@ export function SessionArchiveAction({ session, onDone }: { session: Session; on
     finally { setBusy(false) }
   }
   return <>
-    <button type="button" className="link session-archive-action" disabled={busy} onClick={() => void toggle()} aria-label={archived ? t.restoreAria(session.title) : t.archiveAria(session.title)}>{archived ? t.restore : t.archive}</button>
+    <button type="button" className="link living lk-do session-archive-action" disabled={busy} onClick={() => void toggle()} aria-label={archived ? t.restoreAria(session.title) : t.archiveAria(session.title)}>{archived ? t.restore : t.archive}</button>
     {err && <span role="alert" className="meta">{err}</span>}
   </>
 }

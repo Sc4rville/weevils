@@ -2,7 +2,7 @@
 // offered nothing to tap, and its sheet only a box whose words can't answer an on-screen choice). Under the post: the
 // session's live answers as coloured links (the same choice the thread's question line sends, session-question.tsx),
 // then « Answer », which opens where to write (the sheet on a phone, the conversation beside For you on a computer).
-import { Fragment, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { Session } from '../../shared/api.ts'
 import type { ForYouItem } from '../../shared/foryou.ts'
 import { sessionNoticeKey } from '../../shared/notices.ts'
@@ -58,18 +58,11 @@ export function AnswerLine({ item, write }: { item: ForYouItem; write?: () => vo
   return (
     <>
       <p className="in fy-answer">
-        {picked ? <span className="fy-answer-sent"><span aria-hidden>✓ </span>{picked.label}</span> : live?.choices.map((c, i) => (
-          <Fragment key={c.id}>
-            {i > 0 && <span className="fy-answer-sep" aria-hidden> · </span>}
-            <button type="button" className="living lk-do" onClick={() => void choose(c.id)}>{c.label}</button>
-          </Fragment>
+        {/* Each answer stands on its own, apart from the next by room alone: no dots between them. */}
+        {picked ? <span className="fy-answer-sent"><span aria-hidden>✓ </span>{picked.label}</span> : live?.choices.map((c) => (
+          <button key={c.id} type="button" className="living lk-do" onClick={() => void choose(c.id)}>{c.label}</button>
         ))}
-        {write && !picked && (
-          <>
-            {!!live?.choices.length && <span className="fy-answer-sep" aria-hidden> · </span>}
-            <button type="button" className="living lk-open" onClick={write} aria-haspopup="dialog">{t.tapAnswer}</button>
-          </>
-        )}
+        {write && !picked && <button type="button" className="living lk-open" onClick={write} aria-haspopup="dialog">{t.tapAnswer}</button>}
       </p>
       {err && <p className="in fy-answer-err" role="alert">{err}</p>}
     </>

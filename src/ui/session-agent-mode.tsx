@@ -47,7 +47,7 @@ export function SessionAgentMode({ session }: { session: Session }) {
     finally { setBusy(false) }
   }
   return <>
-    <button type="button" className="link session-agent-mode" disabled={busy} onClick={() => void flip()}>{asks ? t.sessionAuto : t.sessionAsk}</button>
+    <button type="button" className="link living lk-do session-agent-mode" disabled={busy} onClick={() => void flip()}>{asks ? t.sessionAuto : t.sessionAsk}</button>
     {err && <span role="alert" className="meta"> {err}</span>}
   </>
 }

@@ -4,14 +4,14 @@
 // write in at its foot. What you write there goes to that same conversation: the session the post came from, or
 // weevboss when the post is its own. Its answer comes into the flow right there. A post with no conversation behind
 // it leaves the left empty. A phone, or a pane too narrow (side talks open beside it), keeps For you as it is.
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import type { Message, Session } from '../../shared/api.ts'
 import type { ForYouItem } from '../../shared/foryou.ts'
 import { withoutMachinePrefix } from '../../shared/machine-prefix.ts'
 import { useApp } from '../../src/ui/app-context.tsx'
 import { Composer as AppComposer, Prose, UserPhotos, WorkingMark, sentPhotos, spring, useAuthors, type Attachment } from '../../src/ui/bits.tsx'
-import { ForYouSide, postChoices, replyToPost, shortTitle } from '../../src/ui/foryou.tsx'
+import { ForYouSide, PostLimits, postChoices, replyToPost, shortTitle } from '../../src/ui/foryou.tsx'
 import { itemSlot, useForYou } from '../../src/ui/foryou-store.ts'
 import { useFollow } from '../../src/ui/follow.ts'
 import { useThread } from '../../src/ui/thread-load.ts'
@@ -152,12 +152,15 @@ export function ForYouBeside({ pane, on, children }: { pane: HTMLElement | null;
   useEffect(() => { if (found) setHeld(found) }, [found])
   const item = found ?? (held?.id === id ? held : null)
   const conv = on && item ? conversationOf(item, snap.sessions) : null
+  // The post last tapped: opened, its conversation also says what was not checked yet (PostLimits), as its sheet does.
+  const [opened, setOpened] = useState<string | null>(null)
   // A tap on a post's head: its conversation comes beside it, the box ready to write in (as soon as it is there).
   const value = useMemo(() => (on ? {
     takes: (i: ForYouItem) => !!conversationOf(i, snap.sessions)?.box,
     tap: (i: ForYouItem) => {
       const c = conversationOf(i, snap.sessions)
       choose(i.id)
+      setOpened(i.id)
       if (!c) return
       let n = 0
       const focus = () => {
@@ -173,7 +176,7 @@ export function ForYouBeside({ pane, on, children }: { pane: HTMLElement | null;
       {children}
       <div ref={side} className="fy-side-host" aria-hidden={!conv || undefined}>
         <AnimatePresence initial={false}>
-          {conv && item && <SideColumn key={convKey(conv)} item={item} conv={conv} alt={!!body?.querySelector(`[data-fy="${CSS.escape(item.id)}"].fy-alt`)} />}
+          {conv && item && <SideColumn key={convKey(conv)} item={item} conv={conv} opened={opened === item.id} alt={!!body?.querySelector(`[data-fy="${CSS.escape(item.id)}"].fy-alt`)} />}
         </AnimatePresence>
       </div>
     </ForYouSide.Provider>
@@ -182,7 +185,7 @@ export function ForYouBeside({ pane, on, children }: { pane: HTMLElement | null;
 
 /** One conversation beside the stream, in a tone of the post's own colour. A mouse drag in it (selecting words) is
  *  never the sideways swipe between weevboss and For you. */
-function SideColumn({ item, conv, alt }: { item: ForYouItem; conv: Conv; alt: boolean }) {
+function SideColumn({ item, conv, opened, alt }: { item: ForYouItem; conv: Conv; opened: boolean; alt: boolean }) {
   const { colors } = useApp()
   const authors = useAuthors()
   const calm = useReducedMotion()
@@ -192,22 +195,22 @@ function SideColumn({ item, conv, alt }: { item: ForYouItem; conv: Conv; alt: bo
       initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: calm ? 0 : 0.28 }}
       onPointerDown={(e) => { if (e.pointerType === 'mouse') e.stopPropagation() }}>
       <div className="fy-side-conv">
-        {conv.kind === 'boss' ? <BossSide item={item} /> : <SessionSide item={item} conv={conv} />}
+        {conv.kind === 'boss' ? <BossSide item={item} opened={opened} /> : <SessionSide item={item} conv={conv} opened={opened} />}
       </div>
     </motion.section>
   )
 }
 
-function BossSide({ item }: { item: ForYouItem }) {
+function BossSide({ item, opened }: { item: ForYouItem; opened: boolean }) {
   const { snap, back } = useApp()
   const t = useT(M)
   return (
-    <Conversation item={item} conv={{ kind: 'boss', box: true }} title="weevboss" open={back} author="weevboss" messages={snap.main}
+    <Conversation item={item} opened={opened} conv={{ kind: 'boss', box: true }} title="weevboss" open={back} author="weevboss" messages={snap.main}
       working={snap.mainWorking} draft={snap.mainDraft} stoppable={!!snap.stops} placeholder={t.sheetWrite} />
   )
 }
 
-function SessionSide({ item, conv }: { item: ForYouItem; conv: Extract<Conv, { kind: 'session' }> }) {
+function SessionSide({ item, conv, opened }: { item: ForYouItem; conv: Extract<Conv, { kind: 'session' }>; opened: boolean }) {
   const { snap, push } = useApp()
   const lang = useLang()
   const t = useT(M)
@@ -216,14 +219,14 @@ function SessionSide({ item, conv }: { item: ForYouItem; conv: Extract<Conv, { k
   const s = snap.sessions.find((x) => x.id === conv.id) ?? detail?.session
   const title = s?.title || tr.untitled
   return (
-    <Conversation item={item} conv={conv} title={title} open={() => push({ kind: 'session', id: conv.id })} author={s?.tool ?? 'claude'}
+    <Conversation item={item} opened={opened} conv={conv} title={title} open={() => push({ kind: 'session', id: conv.id })} author={s?.tool ?? 'claude'}
       messages={detail?.messages ?? null} working={s ? (s.turnWorking ?? s.status === 'working') : false} stoppable placeholder={t.sheetReplyTo(shortTitle(title))} />
   )
 }
 
 /** Its name on top (a tap opens it whole), its latest words as floating text, the post's own choices, then the box. */
-function Conversation({ item, conv, title, open, author, messages, working, draft, stoppable, placeholder }: {
-  item: ForYouItem; conv: Conv; title: string; open: () => void; author: string; messages: Message[] | null
+function Conversation({ item, opened, conv, title, open, author, messages, working, draft, stoppable, placeholder }: {
+  item: ForYouItem; opened: boolean; conv: Conv; title: string; open: () => void; author: string; messages: Message[] | null
   working: boolean; draft?: string; stoppable: boolean; placeholder: string
 }) {
   const t = useT(M)
@@ -289,13 +292,11 @@ function Conversation({ item, conv, title, open, author, messages, working, draf
               </motion.div>
             )}
           </AnimatePresence>
+          {opened && <PostLimits item={item} className="fy-side-limits" />}
           {choices.length > 0 && (
             <p className="fy-side-choices">
-              {choices.map((c, i) => (
-                <Fragment key={c.id}>
-                  {i > 0 && ' · '}
-                  <button type="button" className="living lk-do" disabled={fy.acting(item.id)} onClick={() => { navigator.vibrate?.(8); void fy.act(item.id, c.id) }}>{c.label}</button>
-                </Fragment>
+              {choices.map((c) => (
+                <button key={c.id} type="button" className="living lk-do" disabled={fy.acting(item.id)} onClick={() => { navigator.vibrate?.(8); void fy.act(item.id, c.id) }}>{c.label}</button>
               ))}
             </p>
           )}
@@ -318,8 +319,8 @@ function Who({ name }: { name: string | null }) {
   return <span className="fy-side-who">{name ?? t.you}</span>
 }
 
-/** One message as floating text: the person's words plain (the post it answers as a quiet line over them), an
- *  agent's with their structure (the app's Prose), a brief by its spoken line. */
+/** One message as floating text: the person's words plain (the post they answer quoted on top is left out: the
+ *  post is right there in the stream), an agent's with their structure (the app's Prose), a brief by its spoken line. */
 function Said({ m, author, session }: { m: Message; author: string; session?: string }) {
   const authorOf = useAuthors()
   if (m.role === 'user') {
@@ -328,7 +329,6 @@ function Said({ m, author, session }: { m: Message; author: string; session?: st
     return (
       <>
         <Who name={null} />
-        {quoted && <span className="fy-side-quote ellipsis">{quoted[1]}</span>}
         {(quoted ? quoted[2] : caption) && <p className="fy-side-said">{quoted ? quoted[2] : caption}</p>}
         <UserPhotos files={userPhotos(m.text)} session={session} />
       </>

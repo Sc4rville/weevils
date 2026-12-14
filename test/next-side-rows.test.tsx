@@ -93,7 +93,7 @@ it('a finished session that still asks sits with the active rows, with the mark 
   expect(opened).toEqual(['asks'])
 })
 
-it('an automation that reran is one row under its name; a tap unfolds its runs, each opening its own session', async () => {
+it('an automation that reran is one row under its name alone (no count beside it); a tap unfolds its runs, each opening its own session', async () => {
   const ids = ['r0', 'r1', 'r2']
   const sessions = [...ids.map((id, i) => s(id, 60 + i * 180, { title: `Checking prices, take ${i}`, ...(i === 1 ? { asksYou: 'An older question.' } : {}) })), s('mine', 5, { title: 'Fix the checkout' })]
   const jobs = [auto('a1', 'Price watch', ids.map((id, i) => run(id, i === 0 ? { note: '**Done:** 3 prices updated.' } : {})))]
@@ -103,10 +103,10 @@ it('an automation that reran is one row under its name; a tap unfolds its runs, 
   expect(more()?.textContent).toBe('2 done')
   tap(more())
   const fold = () => rows().find((r) => r.hasAttribute('aria-expanded'))!
-  expect(look(fold())).toMatchObject({ title: 'Price watch · 3 runs', cls: 'nx-current', expanded: 'false' })
+  expect(look(fold())).toMatchObject({ title: 'Price watch', cls: 'nx-current', expanded: 'false' })
   expect(look(fold()).sub.startsWith('3 prices updated. · ')).toBe(true)
   // Shut, it draws no row for its runs.
-  expect(rows().map((r) => look(r).title)).toEqual(['Fix the checkout', 'Price watch · 3 runs'])
+  expect(rows().map((r) => look(r).title)).toEqual(['Fix the checkout', 'Price watch'])
   expect(host.querySelectorAll('.nx-run')).toHaveLength(0)
 
   tap(fold())
@@ -124,7 +124,7 @@ it('an automation that reran is one row under its name; a tap unfolds its runs, 
 
   // A fresh snapshot (a new run started) keeps it unfolded, and the row turns to working.
   band([s('r3', 1, { title: 'Checking prices, take 3', status: 'working', now: 'Reading two shops' }), ...sessions], [auto('a1', 'Price watch', jobs[0].runs!, { state: 'running', sessionId: 'r3' })], 'r2')
-  expect(look(fold())).toMatchObject({ title: 'Price watch · 4 runs', sub: 'Reading two shops', cls: 'nx-active nx-current', expanded: 'true' })
+  expect(look(fold())).toMatchObject({ title: 'Price watch', sub: 'Reading two shops', cls: 'nx-active nx-current', expanded: 'true' })
   expect(rows().filter((r) => r.classList.contains('nx-run'))).toHaveLength(4)
   tap(fold())
   expect(fold().getAttribute('aria-expanded')).toBe('false')
@@ -146,7 +146,7 @@ it('an automation holding a run that waits live: one tap on its row opens that r
   band([s('old1', 200), s('old2', 400), s('live', 2, { title: 'Checking prices, take 2', status: 'needs_user', attention: 'Allow the push?' })], jobs)
   const fold = () => rows().find((r) => r.hasAttribute('aria-expanded'))!
   // A live wait: the row wears the tone band, with what the run asks.
-  expect(rows().map(look)).toMatchObject([{ title: 'Price watch · 3 runs', sub: 'Allow the push?', cls: 'tone nx-active', expanded: 'false' }])
+  expect(rows().map(look)).toMatchObject([{ title: 'Price watch', sub: 'Allow the push?', cls: 'tone nx-active', expanded: 'false' }])
   tap(fold())
   expect(opened).toEqual(['live'])
   expect(fold().getAttribute('aria-expanded')).toBe('true')
@@ -190,7 +190,7 @@ it('in French, the count and the fold of finished rows are French', () => {
   band([s('r0', 60), s('r1', 240), s('mine', 5)], [auto('a1', 'Veille des prix', [run('r0'), run('r1')])])
   expect(more()?.textContent).toBe('2 terminées')
   tap(more())
-  expect(rows().map((r) => look(r).title)).toContain('Veille des prix · 2 passages')
+  expect(rows().map((r) => look(r).title)).toContain('Veille des prix')
   expect(more()?.textContent).toBe('Masquer les terminées')
 })
 

@@ -467,7 +467,6 @@ function AddMachine({ step, toBoss }: { step: number; toBoss: () => void }) {
             <code>{line ?? '…'}</code>
             <span className="nx-fx-copy">{copied ? 'copied' : 'copy'}</span>
           </button>
-          <p className="nx-fx-quiet">It shows up here by itself.</p>
         </Band>
       </Collapse>
       {choice('server', 'A server')}
@@ -600,7 +599,6 @@ export function TempoCells({ step, side }: { step: number; side?: ReactNode }) {
 
 const SESSIONS_PAGE = 40
 const STATE_ICON: Partial<Record<Session['status'], IconName>> = { needs_user: 'waits', interrupted: 'pause', done: 'check' }
-const STATE_WORD: Partial<Record<Session['status'], string>> = { working: 'working', needs_user: 'needs you', interrupted: 'paused', done: 'done', idle: 'idle' }
 
 /** Every session, the most recent first, each with its place in its run: how many bands of the same repo come
  *  right before it (0 for the first of a run), the tone step of its band. */
@@ -752,8 +750,8 @@ export function FactorySection({ snap, colors, page, toBoss, openSession, autos 
         <Band key={x.id} step={0} depth={2} className="nx-fx-session" style={{ '--c': sessionColor(x.projectId, snap.projects, colors), '--run': runTone(run) } as CSSProperties}>
           <button className="nx-fx-main" onClick={() => openSession(x.id)}>
             <span className="nx-mark">{x.status === 'working' ? <span className="spin fluo"><Icon name="star" /></span> : <Icon name={STATE_ICON[x.status] ?? 'idle'} />}</span>
+            {/* Its state is its mark alone: no word repeating it at the end of the row. */}
             <span className="nx-row-title">{x.title || 'Untitled'}</span>
-            <span className="nx-fx-val">{STATE_WORD[x.status] ?? ''}</span>
           </button>
         </Band>
       ))}

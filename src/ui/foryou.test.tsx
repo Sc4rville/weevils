@@ -409,6 +409,24 @@ describe('for you: a feed of posts', () => {
     expect(srv.calls).toContain('reply bo merge the second one')
   })
 
+  it('what a post did not check is never a footnote on its card: opened, its sheet reads every limit, word for word', async () => {
+    setLang('en')
+    const limited: ForYouItem = { ...ITEMS.find((i) => i.id === 'me')!, evidence: { level: 'demonstrated', where: 'test server', limits: ['not checked on a real iPhone', 'Lip sync is a jaw opening on the vocal'] } }
+    await open([limited])
+    const card = band('me')
+    expect(card.textContent).not.toMatch(/not checked|real iPhone|Lip sync/i)
+    expect(card.querySelector('.fy-limits, .fy-post-limit')).toBeNull()
+    await click(card.querySelector('.fy-post-head'))
+    const sheet = host.querySelector<HTMLElement>('.fy-sheet[role="dialog"]')!
+    expect(sheet.querySelector('.fy-limits-t')!.textContent).toBe(t().limitsTitle)
+    expect([...sheet.querySelectorAll('.fy-limits-l')].map((p) => p.textContent)).toEqual(['on a real iPhone', 'Lip sync is a jaw opening on the vocal'])
+  })
+
+  it('the stream ends on nothing: no « up to date » caption under the last post', async () => {
+    await open(ITEMS.slice(2, 4))
+    expect(host.querySelector('.fy-end')).toBeNull()
+  })
+
   it('a post without a choice offers where it comes from, in words', async () => {
     setLang('en')
     await open([ITEMS.find((i) => i.id === 'me')!])

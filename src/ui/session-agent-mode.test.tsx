@@ -59,6 +59,8 @@ describe('on the page', () => {
   it('the settings link says the other way, in plain words, and sets it', async () => {
     await render(<SessionAgentMode session={s()} />)
     expect(host.textContent).toBe('Me demander dans cette session')
+    // A tap in the tap colours, never a small word in a dotted row.
+    expect(host.querySelector('button.living.lk-do')).not.toBeNull()
     await act(async () => host.querySelector<HTMLButtonElement>('button')!.click())
     expect(net.agentMode.mock.calls).toEqual([['s1', 'ask']])
     expect(net.refresh).toHaveBeenCalledOnce()

@@ -155,7 +155,7 @@
    they fell to 3.3:1 there. States that dim a whole thing (off, resting, paused, disabled) keep their dimming. */
 :root:is([data-theme='system'], [data-theme='system-dark']) :is(
   .nx-row-machine, .nx-fx-plan, .nx-fx-parts, .nx-fx-fold .nx-row-title, .nx-mo-label, .nx-mo-facts dt, .rq-n, .nx-tour-count, .nx-empty,
-  .fy-side-quote, .nx-stage .session-page .session-thread .msg .who, .page.calm .msg .who, .thread-time, .msg.band.notice-note > .in,
+  .nx-stage .session-page .session-thread .msg .who, .page.calm .msg .who, .thread-time, .msg.band.notice-note > .in,
   .away-card .away-note, .engine-handover .eh-name, .reply-quote, .step-raw .meta, .session-now, .session-now[data-state="calm"],
   .bring-when, .fy-line-more, .fy-no
 ) { opacity: .7; }

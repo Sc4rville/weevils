@@ -34,7 +34,7 @@ import { itemSlot, itemWho, useForYou, type ForYouStore } from './foryou-store'
 import { markSeen as gestureSeen } from './hints'
 import { Icon } from './icons'
 import { usePageChrome } from './shell'
-import { intlLocale, useT } from '../i18n'
+import { useT } from '../i18n'
 import M from '../i18n/foryou'
 import { celebrateWin } from './celebrate'
 import './foryou.css'
@@ -44,23 +44,7 @@ const slot = (name: string) => ({ '--c': cssVar(name) }) as CSSProperties
 /** The left edge stays with the page's back gesture (same width as the code viewer's). */
 const EDGE = 22
 const SCROLL_KEY = 'stream'
-const LOOK_KEY = 'weevils-foryou-look'
 const SEEN_AFTER = 1200
-
-const read = (key: string) => {
-  try {
-    return localStorage.getItem(key)
-  } catch {
-    return null
-  }
-}
-const write = (key: string, value: string) => {
-  try {
-    localStorage.setItem(key, value)
-  } catch {
-    /* storage unavailable */
-  }
-}
 
 const reduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
 
@@ -321,9 +305,8 @@ function since(at: number, now: number): string {
   return at ? short(Math.max(0, now - at), true) : ''
 }
 
-/** Where a post comes from, small: the project (or weevboss, the author), the session it ran in, when, how many runs. */
+/** Where a post comes from, small: the project (or weevboss, the author), the session it ran in, when. */
 function Source({ item }: { item: ForYouItem }) {
-  const t = useT(M)
   const { snap } = useApp()
   const authors = useAuthors()
   const project = snap.projects.find((p) => p.id === item.projectId)?.name
@@ -336,7 +319,6 @@ function Source({ item }: { item: ForYouItem }) {
       <span className="fy-src-who">{who}</span>
       {sub && <span className="fy-src-sub ellipsis">{sub}</span>}
       {when && <span className="fy-src-at">{when}</span>}
-      {!!item.runs && item.runs > 1 && <span className="fy-src-at">{t.runs(item.runs)}</span>}
     </p>
   )
 }
@@ -386,8 +368,6 @@ function Post({ item, format }: CardProps & { format: ForYouFormat }) {
   // A piece unfolds in place first; then (and for every other post) a tap opens its sheet: what to do next, a word to
   // write. On a wide screen whose side shows the post's conversation, the tap goes to that conversation's box instead.
   const tap = piece && !unfolded ? () => setUnfolded(true) : side?.takes(item) ? () => side.tap(item) : sheet ? () => sheet(item) : undefined
-  // « Not checked: not checked on a real iPhone » says it twice: the limit keeps its words, without the repeat.
-  const limits = (shownEvidence(item.evidence)?.limits ?? []).map((l) => l.replace(/^\s*not (?:checked|tested|verified)\s+/i, ''))
   // A post that announces themes offers each in one tap (theme-try.tsx). One this app does not know: it is older
   // than the server's build, and says so to the part that loads the new one.
   const themes = useMemo(() => postThemes(item), [item])
@@ -407,9 +387,29 @@ function Post({ item, format }: CardProps & { format: ForYouFormat }) {
       {/* A « needs you » post: its answers, and where to write, right under it (foryou-answer.tsx). */}
       <AnswerLine item={item} write={side?.takes(item) ? () => side.tap(item) : sheet ? () => sheet(item) : undefined} />
       {format === 'visual' && <PostMedia item={item} />}
-      {!!limits.length && <p className="in fy-post-limit">{t.notChecked(limits.join(' · '))}</p>}
+      {/* Nothing under it: what was not checked lives in the post opened (PostLimits), never as a line on the card. */}
       <div className="in fy-post-foot" />
     </>
+  )
+}
+
+/** A post's open limits (its evidence, shared/evidence.ts), word for word, without a repeated « not checked »: what
+ *  was said not to work yet. Kept in the post's data, never dropped, and read only once the post is opened. */
+export function postLimits(item: Pick<ForYouItem, 'evidence'>): string[] {
+  return (shownEvidence(item.evidence)?.limits ?? []).map((l) => l.replace(/^\s*not (?:checked|tested|verified)\s+/i, '')).filter(Boolean)
+}
+
+/** In a post opened (its sheet, or its conversation beside the stream on a computer): what is not checked yet, in
+ *  plain words, one limit per line. Nothing when there is none. */
+export function PostLimits({ item, className = '' }: { item: Pick<ForYouItem, 'evidence'>; className?: string }) {
+  const t = useT(M)
+  const limits = postLimits(item)
+  if (!limits.length) return null
+  return (
+    <div className={`fy-limits ${className}`.trim()}>
+      <p className="fy-limits-t">{t.limitsTitle}</p>
+      {limits.map((l) => <p key={l} className="fy-limits-l">{l}</p>)}
+    </div>
   )
 }
 
@@ -499,6 +499,7 @@ function PostSheet({ item, onClose }: { item: ForYouItem; onClose: () => void })
         <div className="in fy-sheet-in">
           <span className="fy-sheet-grip" aria-hidden />
           <p className="fy-sheet-t">{title}</p>
+          <PostLimits item={item} />
           {steps.map((s, i) => (
             <button key={s.key} type="button" className={i ? 'fy-sheet-go quiet' : 'fy-sheet-go'} onClick={s.run} disabled={fy.acting(item.id)}>
               <span>{s.label}</span>
@@ -757,13 +758,6 @@ function Stream({ items }: { items: ForYouItem[] }) {
   )
 }
 
-/** The time of the previous look, short: the hour today, the day before that. */
-function lookTime(at: number): string {
-  const d = new Date(at)
-  const today = new Date().toDateString() === d.toDateString()
-  return new Intl.DateTimeFormat(intlLocale(), today ? { hour: '2-digit', minute: '2-digit' } : { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(d)
-}
-
 /** « Pour toi » in full screen. who: the participant isolated at opening (else the one chosen last time). */
 const feedScroll = new Map<string, number>()
 export function ForYouPage(_: { who?: string } = {}) {
@@ -775,13 +769,11 @@ export function ForYouPage(_: { who?: string } = {}) {
   const heading = useRef<HTMLHeadingElement>(null)
   usePageChrome('agent', page)
   const move = usePageMotion()
-  const [lastLook] = useState(() => Number(read(LOOK_KEY)) || 0)
   const { showFresh, setReading } = fy
   useLayoutEffect(() => {
     // Opening the page is a fresh look: what waited comes in, in the server's order.
     showFresh()
     heading.current?.focus({ preventScroll: true })
-    write(LOOK_KEY, String(Date.now()))
     const y = feedScroll.get(SCROLL_KEY) ?? 0
     if (body.current) body.current.scrollTop = y
     setReading(y > 48)
@@ -842,18 +834,12 @@ export function ForYouPage(_: { who?: string } = {}) {
         </SheetCtx.Provider>
         {/* Before the stream's first answer: the weevil and « syncing… », never a blank page. */}
         {!fy.feed && !shown.length && <WeevilLoading />}
-        {fy.feed && !older.more &&
-          (shown.length ? (
-            <div className="fy-end">
-              <div className="in meta">
-                {lastLook ? t.upToDateSince(lookTime(lastLook)) : t.upToDate}
-              </div>
-            </div>
-          ) : (
-            <div className="fy-end fy-quiet">
-              <div className="in meta">{t.empty}</div>
-            </div>
-          ))}
+        {/* The stream's end says nothing: only an empty stream gets its one calm line. */}
+        {fy.feed && !older.more && !shown.length && (
+          <div className="fy-end fy-quiet">
+            <div className="in meta">{t.empty}</div>
+          </div>
+        )}
         <div className="fill" />
       </div>
       <AnimatePresence>{sheet && <PostSheet key={sheet.id} item={sheet} onClose={closeSheet} />}</AnimatePresence>

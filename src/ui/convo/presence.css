@@ -1,0 +1,67 @@
+/* The presence line (presence.tsx): someone at work, in every conversation. Motion only, on the tokens of life.css:
+   opacity and a short move, eased out, never a glow or a bounce. One line, always: its height never changes, its width
+   follows its words at once and never animates. */
+.presence {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+  min-width: 0;
+  max-width: 100%;
+  white-space: nowrap;
+}
+.presence-mark { flex: none; display: inline-flex; align-items: center; }
+.presence .dots { margin-left: 0; }
+/* Said once it is worth it, quietly; its digits keep their width as they change. */
+.presence-time { flex: none; opacity: 0.6; font-variant-numeric: tabular-nums; }
+
+/* ---- Rolling words: a slot one line high. What leaves goes up and out of it, what comes rises from under it. ---- */
+.roll {
+  position: relative;
+  display: inline-block;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  vertical-align: bottom;
+}
+.roll.blank { display: none; }
+.roll-now, .roll-out { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* Out of the flow: the slot takes the new words' width at once. */
+.roll-out { position: absolute; inset: 0; pointer-events: none; animation: roll-out 120ms var(--life-out) both; }
+.roll-in { animation: roll-in 180ms var(--life-out) both; }
+@keyframes roll-out { to { opacity: 0; transform: translateY(-0.6em); } }
+@keyframes roll-in { from { opacity: 0; transform: translateY(0.6em); } }
+
+/* The live step line of a session (bits.tsx PlainSteps, RawSteps): the spinning star, then the words that roll. */
+.steps-head .text.live-line { display: flex; align-items: center; gap: 0.35em; }
+.live-line > * { flex: none; }
+.live-line > .roll { flex: 0 1 auto; }
+
+/* ---- The mark. weevboss breathes rather than dances: a small rise and a tilt each way, slow. ---- */
+.presence .working-logo.weevboss-logo { animation: presence-breathe 2.8s var(--life-out) infinite; }
+@keyframes presence-breathe {
+  0%, 50%, 100% { transform: none; }
+  25% { transform: translateY(-1.5px) rotate(-3deg); }
+  75% { transform: translateY(-1.5px) rotate(3deg); }
+}
+/* The reply is being written: its words are the sign of life, the mark rests. */
+.presence.writing .working-logo.weevboss-logo { animation: none; }
+/* Nobody looks at a hidden tab: every loop on the line stops where it is. */
+.presence.away .working-logo,
+.presence.away .spin,
+.presence.away .fluo,
+.presence.away .dots i { animation-play-state: paused; }
+
+/* ---- Done (presence.tsx Done): a check settles where the star was, the words come in, then the line goes. ---- */
+.presence.done { animation: presence-go var(--life) var(--life-out) 1360ms both; }
+.presence.done .presence-mark { animation: presence-settle 180ms var(--life-out) both; }
+@keyframes presence-go { to { opacity: 0; } }
+@keyframes presence-settle { from { opacity: 0; transform: scale(0.92); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .roll-in { animation: presence-fade var(--life-fast) linear both; }
+  .roll-out { display: none; }
+  .presence .working-logo.weevboss-logo { animation: none; }
+  .presence.done .presence-mark { animation: presence-fade var(--life-fast) linear both; }
+  @keyframes presence-fade { from { opacity: 0; } }
+}

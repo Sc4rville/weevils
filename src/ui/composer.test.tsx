@@ -46,6 +46,15 @@ it('attaches a pasted screenshot at once, with its thumbnail, and sends it only 
   expect(attach).toHaveBeenCalledWith('look at this', [expect.objectContaining({ name: 'capture.png', type: 'image/png' })])
   expect(send).not.toHaveBeenCalled()
 })
+it('takes any kind of file in every box that takes attachments: a PDF picked, pasted or dropped goes as a file', async () => {
+  render()
+  const picker = host.querySelector<HTMLInputElement>('input[type=file]')!
+  expect(picker.hasAttribute('accept')).toBe(false)
+  expect(host.querySelector('[aria-label="attach a file or photo"]')).not.toBeNull()
+  await act(async () => { pasted(new File(['%PDF'], 'notes.pdf', { type: 'application/pdf' })) })
+  await vi.waitFor(() => expect(host.querySelector('.attach-file')?.textContent).toBe('notes.pdf'))
+})
+
 it('leaves text paste and native selection alone, isolates text gestures, and protects composing Enter', async () => {
   render({ text: 'long draft '.repeat(80), n: 1 })
   const field = host.querySelector('textarea')!

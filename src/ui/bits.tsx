@@ -439,7 +439,6 @@ export function Composer({
   disabled,
   voice = true,
   voiceSends = false,
-  anyFile = false,
   draft,
   formRef,
   sayErrors = false,
@@ -467,8 +466,6 @@ export function Composer({
    *  written. Sessions and automations keep the two steps: their agents act on what they read, so the words are read
    *  over first. */
   voiceSends?: boolean
-  /** Toute pièce jointe (PDF, zip…), pas seulement des photos. */
-  anyFile?: boolean
   /** Texte posé dans le champ de l'extérieur (dictée par le logo) ; n change à chaque nouveau texte. */
   draft?: { text: string; n: number; reset?: boolean }
   /** Pour envoyer depuis l'extérieur (troisième tap sur le logo). */
@@ -768,7 +765,7 @@ export function Composer({
         )}
         {onAttach && !disabled && (
           <>
-            <input ref={picker} type="file" accept={anyFile ? undefined : 'image/*'} multiple hidden onChange={(e) => void pick(e.target.files)} />
+            <input ref={picker} type="file" multiple hidden onChange={(e) => void pick(e.target.files)} />
             {capture.candidate ? (
               <button type="button" className="tool-btn capture-offer" disabled={busy} aria-label={t.attachClipboardImage} onClick={() => {
                 const file = capture.candidate?.file
@@ -778,7 +775,7 @@ export function Composer({
                 <img src={capture.candidate.url} alt="" />
               </button>
             ) : (
-              <button type="button" className="tool-btn" onClick={() => picker.current?.click()} aria-label={anyFile ? t.attachAny : t.attachPhoto}>
+              <button type="button" className="tool-btn" onClick={() => picker.current?.click()} aria-label={t.attachAny}>
                 <Icon name="plus" />
               </button>
             )}

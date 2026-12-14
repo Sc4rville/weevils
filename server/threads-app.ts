@@ -147,17 +147,17 @@ export function startThreads(o: ThreadsAppOptions): ThreadsApp {
   // Which thread each session file belongs to, and each thread's title, read again every few seconds.
   const sessions = new Sessions(sessionsFile)
   let titles = new Map<string, string>()
-  let states = new Map<string, ThreadState>()
+  let states = new Map<string, { state: ThreadState; updated: number }>()
   const refresh = async () => {
     const before = sessions.all().length
-    const was = [...states].join()
+    const was = [...states].map(([k, v]) => `${k}:${v.state}`).join()
     await sessions.load().catch(() => undefined)
     const lines = await threads.lines().catch(() => null)
     if (lines) {
       titles = new Map(lines.filter((l) => l.title).map((l) => [l.thread, l.title]))
-      states = new Map(lines.map((l) => [l.thread, l.state]))
+      states = new Map(lines.map((l) => [l.thread, { state: l.state, updated: l.updated }]))
     }
-    if (sessions.all().length !== before || [...states].join() !== was) w.bump()
+    if (sessions.all().length !== before || [...states].map(([k, v]) => `${k}:${v.state}`).join() !== was) w.bump()
   }
   void refresh()
   setInterval(() => void refresh(), 5_000).unref?.()
@@ -165,13 +165,15 @@ export function startThreads(o: ThreadsAppOptions): ThreadsApp {
   const rows = (list: Session[]): Session[] => {
     const best = new Map<string, Session>()
     const out: Session[] = []
+    const now = Date.now()
     for (const s of list) {
       const thread = s.thread ?? (s.machineId === o.machine ? sessions.get(`${s.tool}:${s.id}`)?.thread : undefined)
       if (!thread) {
         out.push(s)
         continue
       }
-      const row = { ...s, ...rowState(s, states.get(thread)), thread, title: rowTitle(s.title, titles.get(thread), realTitle(o.w.titles?.get(s.id)?.title)) }
+      const st = states.get(thread)
+      const row = { ...s, ...rowState(s, st?.state, st?.updated, now), thread, title: rowTitle(s.title, titles.get(thread), realTitle(o.w.titles?.get(s.id)?.title)) }
       const cur = best.get(thread)
       if (!cur || row.lastActivityAt > cur.lastActivityAt) best.set(thread, row)
     }
@@ -190,14 +192,24 @@ export function startThreads(o: ThreadsAppOptions): ThreadsApp {
  *  that opened it (« Asks from Alex (medium effort… »); the thread's title stands in until the topic is named. */
 export const rowTitle = (session: string, thread: string | undefined, topic: string | undefined): string => (topic ? session : thread || session)
 
+/** A thread that says « working » while its session says the turn ended is believed this long after it last moved
+ *  (a request weevils just gave, a turn the dispatcher is placing again); past that, only what runs says working. */
+export const THREAD_WORKING_FRESH = 10 * 60_000
+
 /**
  * A session row says what its thread says (one of three states), not what its engine did: a usage limit or an error
  * the dispatcher works around is not a cut. A question the engine asks (a permission) stays: the person must answer.
+ *
+ * Working comes from what runs: a thread's « working » only stands over a session that ended its turn (idle, done)
+ * while the thread moved in the last THREAD_WORKING_FRESH. A journal that could not write a turn's end said working
+ * for hours over two sessions long done (14/12); the session's own observation wins then.
  */
-export function rowState(s: Session, state: ThreadState | undefined): Partial<Session> {
+export function rowState(s: Session, state: ThreadState | undefined, updated?: number, now = Date.now()): Partial<Session> {
   if (!state) return {}
   const { interrupted: _i, ...rest } = s
   if (s.status === 'needs_user' && (s.attention || s.choices?.length || s.ask)) return {}
+  const ran = s.status === 'working' || updated === undefined || now - updated < THREAD_WORKING_FRESH
+  if (state === 'working' && !ran) return s.status === 'interrupted' ? { ...rest, interrupted: undefined, status: 'idle', workStartedAt: null } : {}
   if (state === 'working') return { ...rest, interrupted: undefined, asksYou: undefined, status: 'working', workStartedAt: s.workStartedAt ?? s.lastActivityAt }
   if (state === 'paused') return { ...rest, interrupted: undefined, asksYou: undefined, status: 'needs_user', workStartedAt: null }
   return s.status === 'interrupted' || s.status === 'working' && !s.live ? { ...rest, interrupted: undefined, status: 'idle', workStartedAt: null } : {}

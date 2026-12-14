@@ -8,6 +8,9 @@ import { safeTurns } from './hub.ts'
 import { filedByWeevils } from './live.ts'
 import { WAITS_FOR_YOU, type Turn } from './turn.ts'
 
+/** The rule of an attempt the shadow writer read from a provider's file (adapters/adapter.ts SHADOW_RULE). */
+const SHADOW_RULE = 'shadow'
+
 /**
  * The state the app shows. A turn the dispatcher retries (failed, then assigned again) is still working: the person
  * sees nothing of it. Paused only when a turn is held, that is when the person must act; a turn held for a reason
@@ -21,7 +24,10 @@ export function visibleState(events: readonly JournalEvent[]): { state: ThreadSt
   const turns = safeTurns(events)
   const last = turns.at(-1)
   const theirs = (t: Turn) => (t.state === 'accepted' || t.state === 'failed' || t.state === 'held') && !filedByWeevils(events, t)
-  const stopped = (t: Turn) => (t.state === 'held' && t.held?.reason === 'stopped') || theirs(t)
+  // A turn read from the provider's file (shadow) that a later turn followed: the provider moved on, that turn is over
+  // even when its end could not be written (a refused checkpoint left it `running`, and every later turn waiting).
+  const superseded = (t: Turn) => (t.state === 'running' || t.state === 'assigned') && t !== last && t.attempts.at(-1)?.rule === SHADOW_RULE
+  const stopped = (t: Turn) => (t.state === 'held' && t.held?.reason === 'stopped') || theirs(t) || superseded(t)
   const pending = turns.filter((t) => t.state !== 'done' && !stopped(t) && !(t.state === 'held' && WAITS_FOR_YOU.includes(t.held?.reason ?? '') && t !== last))
   const held = pending.find((t) => t.state === 'held')
   if (held) return { state: 'paused', hold: holdOf(events, held) }

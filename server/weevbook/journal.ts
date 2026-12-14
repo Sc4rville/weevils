@@ -285,7 +285,11 @@ function shape(e: JournalEvent): string | null {
       if (!['git', 'shadow', 'none'].includes(e.kind)) return 'kind'
       if (e.kind === 'none') return isStr(e.reason) && e.commit === undefined ? null : 'reason'
       if (!isStr(e.commit) || !/^[0-9a-f]{40}$/.test(e.commit)) return 'commit'
-      if (e.kind === 'git' && (!isStr(e.repo) || !isStr(e.base) || !/^[0-9a-f]{40}$/.test(e.base))) return 'base'
+      // `repo` is the origin, when the repository has one: a local repository without a remote (a project never pushed)
+      // checkpoints as well; its commit travels in the weevbook (14/12: refused, its turn never closed and the thread
+      // said « working » for hours).
+      if (e.kind === 'git' && e.repo !== undefined && !isStr(e.repo)) return 'repo'
+      if (e.kind === 'git' && (!isStr(e.base) || !/^[0-9a-f]{40}$/.test(e.base))) return 'base'
       return null
     case 'handoff':
       if (!isInt(e.upTo) || e.upTo < 0) return 'upTo'

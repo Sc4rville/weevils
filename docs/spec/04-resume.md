@@ -82,7 +82,7 @@ git push <hub> refs/weevils/checkpoints/<thread id>:refs/checkpoints/<thread id>
 | Ref in the project | `refs/weevils/checkpoints/<thread id>`. Not a branch: no tool lists it. |
 | Ref in the hub | `refs/checkpoints/<thread id>`. Pushed to the hub only, **never to the project's own remote**. |
 | Parents | First: `HEAD` at that moment (`base` in the event; it may be a commit the user has not pushed, and it travels with the checkpoint). Second: the previous checkpoint of the thread, when there is one. |
-| The event | `checkpoint` with `turn`, `kind: git`, `repo` (the origin, without credentials), `commit`, `base`, `branch`, `changed` (files that differ from `base`), `skipped`. |
+| The event | `checkpoint` with `turn`, `kind: git`, `repo` (the origin, without credentials; absent when the repository has no origin, its commit then travels in the weevbook only), `commit`, `base`, `branch`, `changed` (files that differ from `base`), `skipped`. |
 | Size cap | An untracked file over 5 MiB is left out and named in `skipped` (up to 20 names). Tracked files are always in. |
 | Folder without git, or without a first commit | `kind: shadow`: the same commands against a private repository kept by weevils (`~/.local/share/weevils/checkpoints/<thread id>.git`) with the folder as work tree and a built-in ignore list (`node_modules`, `.venv`, `dist`, `build`, logs). |
 | Too large, or a home folder | Over 200 MiB or 20,000 files after ignores, or the folder is a home folder: `kind: none` with a `reason`. The thread then resumes on that machine only ([06](06-dispatch.md)). |

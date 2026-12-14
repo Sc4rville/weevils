@@ -344,7 +344,36 @@ describe('for you: a picture weevils made for a post that came with none', () =>
     expect(band('flow').querySelector('.save-media')).toBeNull()
   })
 
-  it('goes above what the post asks: its choices stay last, and still work', async () => {
+  it('a page found in the post\'s words opens on a tap too: the picture carries the address it was taken at', async () => {
+    const page = { id: 'p8', type: 'image' as const, url: '/api/foryou/media/p8', name: 's-3.abc.page.png', bytes: 1, w: 780, h: 1688, made: 'page' as const, alt: 'The gift ideas', page: 'https://shop.example.com/gifts', dark: '/api/foryou/media/p8d' }
+    // No link field: the address is in the words.
+    await open([{ ...note, id: 'worded', text: 'The gift ideas are up: https://shop.example.com/gifts', media: [page] }])
+    const post = band('worded')
+    expect(labelled(t().openLink('shop.example.com/gifts'), post)).toBeTruthy()
+    // On a dark theme the page's own night look is shown.
+    document.documentElement.style.setProperty('color-scheme', 'dark')
+    await act(async () => { document.documentElement.dataset.theme = 'system-dark' })
+    await flush()
+    expect(post.querySelector<HTMLImageElement>('.fy-made img')!.getAttribute('src')).toBe('/api/foryou/media/p8d')
+    document.documentElement.style.setProperty('color-scheme', 'light')
+    await act(async () => { document.documentElement.dataset.theme = 'system' })
+  })
+
+  it('keeps the pages a post\'s words name above its picture, where its link field is', async () => {
+    await open([{ ...note, id: 'named', text: '1 new lead worth a reply: /p/opportunities/leads', media: [cover] }, { ...ITEMS.find((i) => i.id === 'me')!, id: 'own', text: 'The report is at /p/report/week' }])
+    const before = (a: Element, b: Element) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
+    const post = band('named')
+    const links = post.querySelector('.fy-page-links')!
+    expect(links.querySelectorAll('a, button').length).toBe(1)
+    expect(before(links, post.querySelector('.fy-post-media')!)).toBe(true)
+    expect(post.querySelectorAll('.fy-page-links')).toHaveLength(1)
+    // A post with a picture of its own is as before: its pages under everything.
+    const own = band('own')
+    expect(own.querySelectorAll('.fy-page-links')).toHaveLength(1)
+    expect(before(own.querySelector('.fy-post-media')!, own.querySelector('.fy-page-links')!)).toBe(true)
+  })
+
+  it('goes above what the post asks, and after the choices its heading announces: they stay together, and still work', async () => {
     const asks: ForYouItem = { ...ITEMS.find((i) => i.id === 'se')!, media: [cover] }
     const decides: ForYouItem = { ...base, id: 'de', kind: 'boss', tone: 'question', who: 'weevboss', text: 'Two choices are yours.', media: [cover], decisions: [{ id: 'd1', question: 'Ship the new menu today?', choices: [{ id: 'y', label: 'Ship it' }, { id: 'n', label: 'Not yet' }] }] }
     srv.feed = feed([asks, decides])
@@ -363,9 +392,11 @@ describe('for you: a picture weevils made for a post that came with none', () =>
     const answers = band('se').querySelector('.fy-answer')!
     expect(before(band('se').querySelector('.fy-post-media')!, answers)).toBe(true)
     expect([...answers.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Keep it', 'Drop it', t().tapAnswer])
+    // A post made of its choices: the list sits right under the heading that announces it, the picture after it.
     const choices = [...band('de').querySelectorAll('button')].filter((b) => /Ship it|Not yet/.test(b.textContent ?? ''))
     expect(choices).toHaveLength(2)
-    expect(before(band('de').querySelector('.fy-post-media')!, choices[0])).toBe(true)
+    expect(before(choices[1], band('de').querySelector('.fy-post-media')!)).toBe(true)
+    expect(band('de').querySelectorAll('.fy-post-media')).toHaveLength(1)
   })
 
   it('a post with a picture of its own keeps it, with its save button, under its words as before', async () => {

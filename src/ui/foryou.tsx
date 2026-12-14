@@ -336,10 +336,17 @@ function PostMedia({ item }: { item: ForYouItem }) {
   // A link that only says « try this theme » is the line under the title: a tap on the picture shows the picture.
   const link = isTryLink(item) ? undefined : item.link
   // The picture weevils made for a post that came with none: one tile, its better version fading in over the instant
-  // one. A tap opens the page it is a picture of; a drawn cover or a diagram opens like any picture.
+  // one. A tap opens the page it is a picture of (the address that was photographed, wherever the post wrote it); a
+  // drawn cover or a diagram opens like any picture.
   const made = madePicture(item)
-  if (made) return <div className="fy-post-media"><div className="fy-media-strip"><MadeSwap m={made}>{(m) => <MediaTile m={m} link={m.made === 'page' ? link : undefined} />}</MadeSwap></div></div>
+  if (made) return <div className="fy-post-media"><div className="fy-media-strip"><MadeSwap m={made}>{(m) => <MediaTile m={m} link={m.made === 'page' ? (m.page && m.page !== link?.url ? { url: m.page } : link) : undefined} />}</MadeSwap></div></div>
   return <div className="fy-post-media">{media.length === 2 ? <div className="fy-two">{media.map((m) => <MediaTile key={m.id} m={m} link={link} />)}</div> : <MediaStrip media={media} link={link} />}</div>
+}
+
+/** The pages of weevils a post's words name, each a living link on its own line. */
+function PageLinks({ links }: { links: { href: string; label?: string }[] }) {
+  if (!links.length) return null
+  return <div className="in fy-page-links">{links.map((link) => <p key={link.href}><LivingLink {...link} /></p>)}</div>
 }
 
 /** Opens a post's sheet (ForYouPage provides it). */
@@ -368,7 +375,7 @@ export async function replyToPost(item: ForYouItem, words: string, files: Attach
   } else await fy.reply(item.id, words)
 }
 
-function Post({ item, format }: CardProps & { format: ForYouFormat }) {
+function Post({ item, format, links = [] }: CardProps & { format: ForYouFormat; links?: { href: string; label?: string }[] }) {
   const t = useT(M)
   const sheet = useContext(SheetCtx)
   const side = useContext(ForYouSide)
@@ -383,9 +390,11 @@ function Post({ item, format }: CardProps & { format: ForYouFormat }) {
   const themes = useMemo(() => postThemes(item), [item])
   const stale = postThemesUnknown(item)
   useEffect(() => { if (stale) staleApp.check?.() }, [stale])
-  // The picture weevils made goes right under the words, above what the post asks: its choices stay last, where the
-  // thumb is. (A picture of the post's own keeps its place, under them.)
+  // The picture weevils made goes right under the words and their links, above what the post asks: its answers stay
+  // last, where the thumb is. A post made of its choices keeps them right under the heading that announces them: its
+  // picture comes after the list. (A picture of the post's own keeps its place, under everything.)
   const made = !!madePicture(item)
+  const listed = !!item.decisions?.length
   return (
     <>
       <button type="button" className="in fy-post-head fy-hit" onClick={tap} disabled={!tap} aria-haspopup="dialog">
@@ -396,8 +405,11 @@ function Post({ item, format }: CardProps & { format: ForYouFormat }) {
       </button>
       {item.link && !isTryLink(item) && <PostLinkLine link={item.link} />}
       <ThemeTryLinks themes={themes} />
-      {made && <PostMedia item={item} />}
+      {/* The pages its words name, at the same place as its link: above the picture, never under it. */}
+      {made && <PageLinks links={links} />}
+      {made && !listed && <PostMedia item={item} />}
       <Decisions item={item} />
+      {made && listed && <PostMedia item={item} />}
       {/* A « needs you » post: its answers, and where to write, right under it (foryou-answer.tsx). */}
       <AnswerLine item={item} write={side?.takes(item) ? () => side.tap(item) : sheet ? () => sheet(item) : undefined} />
       {format === 'visual' && !made && <PostMedia item={item} />}
@@ -591,8 +603,8 @@ export function ForYouItemView({ item, compact, alt }: { item: ForYouItem; compa
   return (
     <article ref={band} className={`${bandClass(item, format)} fy-item fy-post${alt ? ' fy-alt' : ''}${closable ? ' notice-shell' : ''}${inView ? ' fy-inview' : ''}`} style={style} data-fy={item.id} data-fy-format={format}>
       {closable && <NoticeClose about={item.title ?? item.text} onClose={() => { dismiss(); void fy.dismiss(item.id) }} />}
-      <Post item={item} fy={fy} format={format} />
-      {!!links.length && <div className="in fy-page-links">{links.map((link) => <p key={link.href}><LivingLink {...link} /></p>)}</div>}
+      <Post item={item} fy={fy} format={format} links={links} />
+      {!madePicture(item) && <PageLinks links={links} />}
       <OutboxStatus scope={`/api/foryou/${encodeURIComponent(item.id)}/`} eventId={feedNoticeKey(item)} />
       {err && (
         <Notice eventId={noticeKey('error:foryou', location.pathname, location.hash, err)} className="fy-err" role="alert">

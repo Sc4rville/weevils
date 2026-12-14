@@ -38,6 +38,7 @@ import { useT } from '../i18n'
 import M from '../i18n/foryou'
 import { celebrateWin } from './celebrate'
 import './foryou.css'
+import { openOut } from './out-link'
 
 const cssVar = (name: string) => `var(--${name})`
 const slot = (name: string) => ({ '--c': cssVar(name) }) as CSSProperties
@@ -277,7 +278,7 @@ function MediaStrip({ media, link }: { media: ForYouMedia[]; link?: PostLink }) 
 function openPostLink(link: PostLink, app: ReturnType<typeof useApp>) {
   const page = livingLink(link.url)
   if (page) app.push({ kind: 'webpage', path: page.path, title: linkText(link), pageKind: page.kind })
-  else window.open(link.url, '_blank', 'noopener,noreferrer')
+  else openOut(link.url, 'noopener,noreferrer')
 }
 
 /** Under a post's title: where what it shows lives, a coloured living link (a site, a preview, a page). */

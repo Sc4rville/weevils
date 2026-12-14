@@ -6,6 +6,8 @@ import '../../src/ui/dress.css'
 import '../../src/ui/living-link.css'
 import '../../src/ui/foryou.css'
 import './next.css'
+// The worlds reshape what the sheets above draw: they come last.
+import '../../src/ui/worlds.css'
 import { Fragment, StrictMode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { installOutLinks } from '../../src/ui/out-link.ts'

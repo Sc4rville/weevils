@@ -2,7 +2,7 @@
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, describe, expect, it } from 'vitest'
-import { DRESS } from './dress'
+import { DRESS, WORLDS } from './dress'
 import { Icon } from './icons'
 import { THEMES, type Theme } from './app-context'
 
@@ -19,8 +19,20 @@ describe('dressed themes', () => {
   it('every dressed theme is in the selector and draws its own working star', () => {
     for (const [theme, dress] of Object.entries(DRESS)) {
       expect(THEMES).toContain(theme as Theme)
-      expect(dress!.icons.star, `${theme} star`).toBeDefined()
+      if (!WORLDS.includes(theme as Theme)) expect(dress!.icons.star, `${theme} star`).toBeDefined()
     }
+  })
+
+  it('a world draws the set in its own line and keeps weevils\' asterisk: the sign that says weevils', () => {
+    for (const theme of WORLDS) {
+      expect(DRESS[theme], theme).toBeDefined()
+      expect(DRESS[theme]!.icons, `${theme} redraws no sign`).toEqual({})
+    }
+    document.documentElement.dataset.theme = 'toy'
+    show(<Icon name="star" />)
+    expect(svg().getAttribute('stroke-width')).toBe('3')
+    expect(svg().getAttribute('stroke-linecap')).toBe('round')
+    expect(svg().querySelector('path:not(.ic-halo)')!.getAttribute('d')).toBe('M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9')
   })
 
   it('every drawing is a plain path on the 24 grid', () => {

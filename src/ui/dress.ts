@@ -152,7 +152,17 @@ export const DRESS: Partial<Record<Theme, Dress>> = {
       star: 'M12 4.5v15M5.5 8.25l13 7.5M5.5 15.75l13-7.5',
     },
   },
+  // The worlds (src/ui/worlds.css): each draws the whole set in its own line, and none redraws a sign. The asterisk
+  // that turns while something works stays weevils' own in all of them: it is what says weevils there.
+  swiss: { w: 2.5, cap: 'butt', join: 'miter', icons: {} },
+  paper: { w: 1.6, cap: 'round', join: 'round', icons: {} },
+  console: { w: 1.5, cap: 'square', join: 'miter', icons: {} },
+  aurora: { w: 1.75, cap: 'round', join: 'round', icons: {} },
+  toy: { w: 3, cap: 'round', join: 'round', icons: {} },
 }
+
+/** The worlds: themes that change the shape of things (src/ui/worlds.css) and keep weevils' own signs. */
+export const WORLDS: Theme[] = ['swiss', 'paper', 'console', 'aurora', 'toy']
 
 /** A sign as the theme draws it: its own drawing, or the set's line as one part. */
 export function drawn(name: IconName, base: string, theme: string | undefined): Drawing {

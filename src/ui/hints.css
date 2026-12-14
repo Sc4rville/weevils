@@ -20,6 +20,8 @@
 /* Ink on whatever band is under it: black in light, white in dark. */
 [data-theme='dark'] .hint,
 [data-theme='system-dark'] .hint,
+[data-theme='console'] .hint,
+[data-theme='aurora'] .hint,
 [data-theme='synthwave'] .hint,
 [data-theme='vaporwave'] .hint,
 [data-theme='deco'] .hint,

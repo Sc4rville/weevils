@@ -44,6 +44,10 @@ working star `--fluo`, the 16 project slots `--p0…--p15`, voice logo `--anim-*
   titles, `--who-*` for how a speaker's name is set, a caret, a selection, a rule or a seal on what the person wrote).
   Nothing is laid over the content: no texture, no overlay (`test/theme-contrast.test.ts` refuses `--texture` and any
   `html::after`), and every colour a detail adds is measured at 4.5:1 there;
+- **a world** (2026-12-14) is the other kind of theme: it keeps the skeleton and changes the shape of things
+  (« Worlds », below). Everything above applies to it, plus its section in `src/ui/worlds.css`, its line in
+  `src/ui/dress.ts` (`WORLDS`: its own line for the icons, no sign redrawn), its place in the quiet-words list and in
+  `WORLD_BRIEF` of `shared/link-colors.ts`, and the grounds it really paints in its link row;
 - landing: a theme run's branch merges into next by itself once the checks pass (docs/automations/auto-merge.md).
   The run's post about its themes is held by weevils until they are on next **and** built in the running app, then
   shown with « Try this theme »; a theme that never lands is never announced (« The post », below).
@@ -80,6 +84,47 @@ everything loud taken away, never weevils made generic:
   then loses its hue wherever a shade is derived from it (`oklch(from var(--agent) …)`: the composer came out pink
   on a violet-white page). Its `--agent` is said once more inside `@supports (color: oklch(from red l c h))`, which
   the build leaves alone; the test checks both say the same.
+
+## Worlds
+
+From the person, 2026-12-14: « des nouveaux thèmes qui cette fois sont VRAIMENT différents. Seul le squelette de
+weevils reste … sinon rien en commun … pour que chacun puisse choisir celui qui lui paraît le plus propre ». A dressed
+theme is the same person in another outfit; a **world** keeps only the skeleton (the same layout, the same
+components, everything working the same) and has its own shape language, depth, surface, rhythm, borders, motion and
+line. Five of them, each from a family of interfaces people already find beautiful, each as far from the four others
+as from weevils' own look:
+
+| world | from | ground | shape and borders | depth | type | what moves |
+|---|---|---|---|---|---|---|
+| `swiss` | the International Typographic Style: Vignelli's Unigrid and subway manual, IBM's grid | white paper, black ink | square; a 3px black rule where a block begins, hairlines between rows, a flag of the project's colour on the left | none | Archivo, two weights, tight at size, labels in small spaced capitals | one signal red, for what works |
+| `paper` | e-ink tablets and writing apps (reMarkable, Daylight, iA Writer) | warm paper, soft black | every block a card drawn with one pen line, soft corners, the project's colour on its tab | none: outlines only | Literata, a book face, a little looser | a pen's blue; nothing shimmers, the star turns in steps |
+| `console` | the quiet luxury of developer tools (Linear, Vercel's Geist, Raycast) | true near-black | hairlines at 13 % of the ink, 8px corners, nothing filled; a project's name is written in its colour | none | Geist Mono for everything | green for what works; what you wrote stands behind a violet prompt; the star ticks like a spinner |
+| `aurora` | spatial interfaces (Apple's materials and Liquid Glass, visionOS) | a night sky lit from three sides | very round (24px), no borders: a line of light on the upper edge | translucent panes over the sky, the side bar frosted | Figtree, light and open | mint star with a glow |
+| `toy` | tactile learning apps (Duolingo's keys, Headspace) | sugar colours on a violet-white page | everything round (22px); each block a key on a lip a step darker than itself | the lip, and the key goes down under the finger | Nunito, labels in small capitals | deep green star |
+
+What they share, and what holds them:
+
+- **the skeleton is untouched**: no component, no layout and no behaviour changes; a world is CSS only
+  (`src/ui/worlds.css`, loaded after every other sheet of the default app) plus its tokens (`src/styles.css`), like any
+  theme. The classic app wears a world's colours and typeface, not its shapes;
+- **what says weevils in each**: the asterisk that turns while something works, never redrawn (`WORLDS` in
+  `src/ui/dress.ts` gives each world its own line for the icons and no drawing of its own), weevils' mark, the lowercase
+  names, and weevils' violet (console's prompt, toy's page and key);
+- **two ways to leave the bands**: swiss and console paint none (a block that carries a project's colour hands its
+  children the page, and keeps the colour for a flag or a name: `--flag`); paper, aurora and toy turn them into cards
+  with room around them (`--card-r`, `--card-gap`). The bubble of what you wrote is shaped by `--mine-bg`, `--mine-r`,
+  `--mine-border`, `--mine-shadow`, and `--mine-mask: none` for a whole shape (next.css);
+- **nothing is laid over the content**, as for every theme: aurora's sky is the ground itself, behind everything; the
+  overlay test reads `worlds.css` too;
+- **measured**: text at 7:1 on every ground a world really paints, the signs at 3:1, a link at 4.8:1 on those grounds
+  and their sub-bands (`shared/link-colors.ts`), quiet words held at 4.5:1 by the same floor as System; glass is for
+  what you handle, the words you read sit on near-solid tints (Apple's own rule for its materials);
+- **one mode each**: swiss, paper and toy are light, console and aurora dark. Only System follows the device.
+
+Cut, on purpose (fewer and excellent): **neo-brutalism** (thick outlines, hard offset shadows: it overlaps swiss on one
+side and toy's lips on the other, and is the least calm of the lot), **an instrument panel** (hardware greys and one
+orange: its character sits in details too small to make a world), **dark cinematic** (a display serif at reading size
+hurts, and velvet, film stock and art déco already hold that ground), **Japanese paper** (folded into paper).
 
 ## A theme of your own
 
@@ -155,6 +200,9 @@ names look). A new theme brings all of these, together:
 - **a palette nobody would expect** (clashing pairs, near-monochrome with one scream, two-tone duotone);
 - **one or two details** in `src/ui/dress.css` that never cover text.
 
+Since 2026-12-14 there is a second kind, the **worlds** (above): they may change the shape of everything, never the
+skeleton, and never by laying something over the content. A new theme says which kind it is.
+
 Fewer, excellent themes beat many weak ones: a theme without an identity of its own is not added. Risks are welcome;
 only the measured floor is not negotiable: the contrast tests, slots ≥ 2 apart distinct, both languages, phone and
 desktop. Each run lands its themes on next by itself (no question to the person, no branch left waiting): keep the
@@ -166,6 +214,11 @@ checks decide.
 | id | fr / en | kind | idea | project slots | what moves |
 |---|---|---|---|---|---|
 | `system` | système / system | light **and** dark, with the device | weevils with everything loud taken away: paper or near-black with a breath of violet, ink `#17151d` / `#f3f1f8`; weevils' violet under your own words; the default (« System », above) | the hues of light and dark as whispers: chroma 0.045, L 0.87–0.96 (as pale as each hue goes) / four depths L 0.25–0.31 | forest-green star on paper, neon green on black; magenta AutoMark; rose 24/7 title |
+| `swiss` | suisse / swiss | light, **world** | a poster of the International Typographic Style: white paper, black rules, a flag of colour, Archivo | the hues of light as tints (chroma 0.05, L 0.86–0.95); their full voice on the flag | signal-red star, cobalt AutoMark, black 24/7 title |
+| `paper` | papier / paper | light, **world** | an e-ink page: warm paper, cards drawn with a pen, Literata | the muted colours of colour e-ink (chroma 0.04, L 0.82–0.94), on each card's tab | pen-blue star, sanguine AutoMark, ink 24/7 title |
+| `console` | console / console | dark, **world** | a developer's tool at night: near-black, hairlines, Geist Mono | four depths just above black (chroma 0.045, L 0.2–0.26); a project's name in its colour | terminal-green star, violet AutoMark and prompt, amber 24/7 title |
+| `aurora` | aurore / aurora | dark, **world** | panes of glass over a night sky: round, translucent, Figtree | deep jewel tints for the glass (chroma 0.075, L 0.27–0.36) | mint star, rose AutoMark, pale-gold 24/7 title |
+| `toy` | jouet / toy | light, **world** | keys to press: sugar colours, everything round, a lip under each block, Nunito | sugar pastels (chroma 0.08, L 0.83–0.92) | deep-green star, grape AutoMark, caramel 24/7 title |
 | `light` | clair / light | light | vivid, black text | full rainbow, L 0.80 | green star, magenta AutoMark |
 | `dark` | sombre / dark | dark | deep but warm, white text | full rainbow, L 0.44 | neon green, pink |
 | `zen` | zen / zen | light | paper, sand, stone; reading | full rainbow, earthy pastel L 0.84 C 0.05 | muted green, plum |
@@ -204,6 +257,24 @@ link that names one, gets the theme standing for it (`RETIRED_THEMES` in `src/ui
 carbon → newsprint, terrazzo → desert); an old post announcing one keeps its words without the try link.
 
 ## Log
+
+### 2026-12-14 — five worlds: swiss, paper, console, aurora, toy
+
+Asked for themes « VRAIMENT différents », where only weevils' skeleton stays (« Worlds », above). Researched first:
+the references behind each direction, with what could be measured on them (Gumroad's and neobrutalism.dev's shadows,
+Linear's and Geist's greys and hairlines, Apple's rules for its materials, Duolingo's key lip, reMarkable's and
+Daylight's papers, the Unigrid's black band). Nine directions weighed, five built, four cut (listed above). Built as
+CSS over the same skeleton, with three small hooks added to the bubble's layer in next.css (`--mine-r`,
+`--mine-border`, `--mine-mask`); no component touched. Checked: the theme, font, logo, dress and link-colour tests,
+type check, both languages, the public guard; both apps built; on the real app's data at 390 px, each world on
+weevboss's thread, the side bar, settings, your factory, a session, For you and the theme list, every visible text
+measured in the page (the only lines under 4.5:1 are the ones the app dims on purpose: a resting automation); the
+thread and For you at 1440 px; the classic app's home. Not checked: a real iPhone or Android phone, Safari (aurora's
+frosted side bar needs `backdrop-filter`, which Safari has had for years, unseen here), a side talk, pages, devil
+mode, the later onboarding steps. Lessons: a sheet that reshapes others must load after them (`next/src/main.tsx`
+imports `worlds.css` last); `:is()` takes the weight of its heaviest argument, so one long selector in a shared list
+outweighs every later rule; a mask on the bubble's layer also cuts its shadow (`--mine-mask: none`); a custom property
+that reads `--c` must be declared on the block that carries it, not on `:root`.
 
 ### 2026-12-13 — System: the default, neutral and still weevils
 
@@ -535,6 +606,9 @@ pictures of a run go in a dated folder next to the worktree (`<worktree>.shots/<
 
 ## Directions not taken yet (ideas for the next runs)
 
+- **Worlds weighed and cut on 2026-12-14** (see « Worlds »): neo-brutalism, an instrument panel (Teenage Engineering,
+  Braun, Playdate), dark cinematic, Japanese paper. One of them comes back only with an idea that answers why it was
+  cut.
 - **High contrast / accessibility**: pure black and white bands with thick separators, AAA text everywhere.
 - **Candy-pastel dark**: brighter, sugary pastel slots on black (vaporwave stays dusty and low-chroma).
 - **Forest night**: a dark green theme (botanical is the day version; moss, never shipped, was its warm cousin).

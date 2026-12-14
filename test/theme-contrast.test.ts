@@ -1,9 +1,10 @@
 import fs from 'node:fs'
 import { expect, it } from 'vitest'
-import { THEMES } from '../src/ui/app-context'
+import { DEFAULT_THEME, THEMES } from '../src/ui/app-context'
+import { WORLDS } from '../src/ui/dress'
 // Themes added by the nightly theme runs (docs/themes.md): every one is held to the same measured bar. The four
 // original themes have their own hand-checked notes in src/styles.css (light's star relies on a halo, for instance).
-const ADDED = ['desert', 'synthwave', 'botanical', 'vaporwave', 'deco', 'chalkboard', 'chalkdust', 'blueprint', 'film', 'kiln', 'velvet', 'seaglass', 'atlas', 'crt', 'woodblock', 'departures', 'newsprint'] as const
+const ADDED = ['desert', 'synthwave', 'botanical', 'vaporwave', 'deco', 'chalkboard', 'chalkdust', 'blueprint', 'film', 'kiln', 'velvet', 'seaglass', 'atlas', 'crt', 'woodblock', 'departures', 'newsprint', 'swiss', 'paper', 'console', 'aurora', 'toy'] as const
 const css = ['src/styles.css', 'src/ui/h24.css'].map((f) => fs.readFileSync(f, 'utf8')).join('\n').replace(/\/\*[\s\S]*?\*\//g, '')
 type Lab = [number, number, number]
 const linear = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
@@ -78,7 +79,7 @@ it.each(ADDED)('%s: two project slots at least 2 apart stay distinct (For you ca
 // and only on the themes listed here.
 const GRAIN = ['chalkdust', 'blueprint', 'film', 'kiln', 'velvet', 'seaglass']
 it('no theme lays a texture or an overlay over the window, the grain themes\' fine grain alone', () => {
-  const all = ['src/styles.css', 'src/ui/dress.css', 'next/src/next.css'].map((f) => fs.readFileSync(f, 'utf8')).join('\n').replace(/\/\*[\s\S]*?\*\//g, '')
+  const all = ['src/styles.css', 'src/ui/dress.css', 'src/ui/worlds.css', 'next/src/next.css'].map((f) => fs.readFileSync(f, 'utf8')).join('\n').replace(/\/\*[\s\S]*?\*\//g, '')
   expect(all).not.toMatch(/--texture/)
   expect(all).not.toMatch(/(^|[\s,}])(html|body|:root)::(after|before)/)
   const overlays = [...all.matchAll(/([^{}]+)::(after|before)\s*\{([^}]*position:\s*fixed[^}]*)\}/g)].filter((m) => /data-theme|^\s*(html|body|:root)/.test(m[1].trim()))
@@ -211,4 +212,56 @@ it('system-dark stands in every rule made for the dark themes, system in every o
 it('system\'s grounds are said once more as oklch where shades are derived from them, with the very same values', () => {
   const again = fs.readFileSync('src/styles.css', 'utf8').match(/@supports \(color: oklch\(from red l c h\)\) \{([\s\S]*?)\n\}/)![1]
   for (const theme of SYSTEM) expect(again).toContain(`:root[data-theme='${theme}'] { --agent: ${vars(theme).agent}; }`)
+})
+
+// The worlds (docs/themes.md « Worlds », src/ui/worlds.css): themes that keep the skeleton and change the shape of
+// things. Held like System: text at 7:1 on every band and sub-band and on every ground a world paints by itself (its
+// sky, what you wrote, a brief), each in a face weevils ships, System still the default, and weevils' asterisk kept.
+const WORLD_FACES = { swiss: 'Archivo', paper: 'Literata', console: 'Geist Mono', aurora: 'Figtree', toy: 'Nunito' } as const
+const worldsCss = fs.readFileSync('src/ui/worlds.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+it('the worlds come right after System in the selector, and System stays the theme a new install wears', () => {
+  expect(THEMES.slice(0, 6)).toEqual(['system', ...Object.keys(WORLD_FACES)])
+  expect(DEFAULT_THEME).toBe('system')
+  expect([...WORLDS].sort()).toEqual(Object.keys(WORLD_FACES).sort())
+})
+it.each(Object.entries(WORLD_FACES))('%s: text at 7:1 on every band, in its own shipped face (%s)', (theme, family) => {
+  const v = vars(theme)
+  for (const bg of grounds(theme)) expect(ratio(lab(v.ink), bg), `${theme} ink`).toBeGreaterThanOrEqual(7)
+  expect(v.font.startsWith(`'${family}'`), `${theme} --font`).toBe(true)
+  const faces = [...worldsCss.matchAll(new RegExp(`@font-face \\{ font-family: '${family}'; src: url\\('([^']+)'\\)`, 'g'))].map((m) => m[1])
+  expect(faces.length, `${family} @font-face`).toBeGreaterThan(0)
+  for (const f of faces) expect(fs.existsSync(`src/ui/${f}`), f).toBe(true)
+})
+it('the grounds a world paints by itself hold its text at 7:1', () => {
+  const block = (theme: string) => worldsCss.match(new RegExp(`:root\\[data-theme='${theme}'\\] \\{([^}]*)\\}`))![1]
+  // Swiss: what you wrote is the page's white on the ink.
+  expect(block('swiss')).toMatch(/--mine-bg: var\(--ink\)/)
+  expect(ratio(lab(vars('swiss').agent), lab(vars('swiss').ink))).toBeGreaterThanOrEqual(7)
+  // Aurora: every light of the sky, and the tint under what you wrote (its lightness is fixed, whatever the slot).
+  const sky = block('aurora').match(/--sky: ([^;]+);/)![1]
+  const lights = [...sky.matchAll(/oklch\([\d. ]+\)/g)].map((m) => m[0])
+  expect(lights).toHaveLength(4)
+  for (const c of lights) expect(ratio(lab(vars('aurora').ink), lab(c)), `aurora sky ${c}`).toBeGreaterThanOrEqual(7)
+  const mine = Number(worldsCss.match(/--mine-bg: oklch\(from var\(--c, var\(--agent\)\) ([\d.]+) /)![1])
+  expect(ratio(lab(vars('aurora').ink), lab(`oklch(${mine} 0.14 290)`))).toBeGreaterThanOrEqual(7)
+  // Console: the box to write in. Toy: the key under what you wrote in weevboss's thread, and a white key.
+  const box = worldsCss.match(/:root\[data-theme='console'\] [^{]*\.composer \{ background: (oklch\([^)]+\))/)![1]
+  expect(ratio(lab(vars('console').ink), lab(box))).toBeGreaterThanOrEqual(7)
+  const key = worldsCss.match(/:root\[data-theme='toy'\] \.nx-boss [^{]*\{ --mine-bg: (oklch\([^)]+\))/)![1]
+  expect(ratio(lab(vars('toy').ink), lab(key))).toBeGreaterThanOrEqual(7)
+  expect(ratio(lab(vars('toy').ink), lab('#ffffff'))).toBeGreaterThanOrEqual(7)
+})
+it('paper and toy say their near-grey grounds again as oklch, the same values, where the build leaves them alone', () => {
+  const blocks = [...fs.readFileSync('src/styles.css', 'utf8').matchAll(/@supports \(color: oklch\(from red l c h\)\) \{([\s\S]*?)\n\}/g)].map((m) => m[1]).join('\n')
+  for (const [theme, keys] of [['paper', ['agent', 'calm']], ['toy', ['agent']]] as const) {
+    const again = blocks.match(new RegExp(`:root\\[data-theme='${theme}'\\] \\{([^}]*)\\}`))![1]
+    for (const k of keys) expect(again).toContain(`--${k}: ${vars(theme)[k]};`)
+  }
+})
+it('a world is CSS over the same skeleton: no overlay, nothing fetched, quiet words held like System\'s', () => {
+  expect(worldsCss).not.toMatch(/url\(\s*["']?(https?:|\/\/)/)
+  expect(worldsCss).not.toMatch(/position:\s*fixed/)
+  const floor = worldsCss.match(/:root:is\(([^)]*)\) :is\(\s*\.nx-row-machine[^{]*\{ opacity: ([\d.]+); \}/)!
+  expect(Number(floor[2])).toBeGreaterThanOrEqual(0.7)
+  for (const t of Object.keys(WORLD_FACES)) expect(floor[1]).toContain(`[data-theme='${t}']`)
 })

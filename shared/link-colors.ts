@@ -25,7 +25,7 @@ export const LINK_HUES: Record<LinkCategory, [number, number]> = {
   web: [70, 40],
 }
 
-const APP_THEMES = ['system', 'system-dark', 'light', 'dark', 'zen', 'graphite', 'desert', 'synthwave', 'botanical', 'vaporwave', 'deco', 'chalkboard', 'chalkdust', 'blueprint', 'film', 'kiln', 'velvet', 'seaglass', 'atlas', 'crt', 'woodblock', 'departures', 'newsprint'] as const
+const APP_THEMES = ['system', 'system-dark', 'swiss', 'paper', 'console', 'aurora', 'toy', 'light', 'dark', 'zen', 'graphite', 'desert', 'synthwave', 'botanical', 'vaporwave', 'deco', 'chalkboard', 'chalkdust', 'blueprint', 'film', 'kiln', 'velvet', 'seaglass', 'atlas', 'crt', 'woodblock', 'departures', 'newsprint'] as const
 type AppTheme = (typeof APP_THEMES)[number]
 export type LinkTheme = AppTheme | `${AppTheme}-bubble` | `${AppTheme}-ext` | 'page-light' | 'page-dark'
 export const LINK_THEMES: LinkTheme[] = [...APP_THEMES, ...APP_THEMES.map((t) => `${t}-bubble` as const), ...APP_THEMES.map((t) => `${t}-ext` as const), 'page-light', 'page-dark']
@@ -95,6 +95,11 @@ const arc = (h0: number, h1: number, ls: number[], c: number) => Array.from({ le
 const AGENT: Record<(typeof APP_THEMES)[number], { agent: Rgb; dl: number }> = {
   system: { agent: ok(0.98, 0.005, 290), dl: -0.045 },
   'system-dark': { agent: ok(0.18, 0.01, 285), dl: 0.045 },
+  swiss: { agent: ok(1, 0, 0), dl: -0.05 },
+  paper: { agent: ok(0.975, 0.008, 85), dl: -0.04 },
+  console: { agent: ok(0.145, 0, 0), dl: 0.04 },
+  aurora: { agent: ok(0.2, 0.055, 285), dl: 0.05 },
+  toy: { agent: ok(0.957, 0.02, 292), dl: -0.05 },
   light: { agent: hexToRgb('#b39bff'), dl: -0.075 },
   dark: { agent: hexToRgb('#5522b5'), dl: 0.07 },
   zen: { agent: ok(0.83, 0.03, 315), dl: -0.06 },
@@ -122,7 +127,11 @@ const SYSTEM_LIGHT_SLOTS = [0.88, 0.875, 0.92, 0.915, 0.96, 0.955, 0.92, 0.91, 0
 /** System's tint under the person's own words in weevboss's thread (src/ui/dress.css --mine-bg): weevils' violet. */
 const SYSTEM_MINE = { light: ok(0.92, 0.05, 293), dark: ok(0.31, 0.075, 290) }
 /** Themes whose grounds are dark: their links are lighter than the grounds, the others darker. */
-const DARK = new Set<AppTheme>(['system-dark', 'dark', 'synthwave', 'vaporwave', 'deco', 'chalkboard', 'chalkdust', 'blueprint', 'film', 'kiln', 'velvet', 'crt', 'woodblock', 'departures'])
+const DARK = new Set<AppTheme>(['system-dark', 'console', 'aurora', 'dark', 'synthwave', 'vaporwave', 'deco', 'chalkboard', 'chalkdust', 'blueprint', 'film', 'kiln', 'velvet', 'crt', 'woodblock', 'departures'])
+/** The worlds (src/ui/worlds.css): the 16 slots walk the whole circle like light's, at four lightnesses. */
+const world = (ls: number[], c: number) => arc(5, 342.5, ls, c)
+/** What a world puts under weevboss's brief in a session, besides its page. */
+const WORLD_BRIEF: Partial<Record<AppTheme, Rgb[]>> = { swiss: [], paper: [], console: [], aurora: [ok(0.3, 0.05, 285)], toy: [hexToRgb('#ffffff')] }
 const baseOf = (theme: LinkTheme) => theme.replace(/-(bubble|ext)$/, '') as AppTheme
 
 /** An outside author's bubble in a session thread (src/styles.css .msg.orch.ext): the author's own colour brought to
@@ -149,6 +158,9 @@ function grounds(theme: LinkTheme): Rgb[] {
   if (theme.endsWith('-bubble')) {
     const { agent, dl } = AGENT[baseOf(theme)]
     // System: weevboss's words in a session sit on its own paper (src/ui/dress.css), someone else's on the shifted tone.
+    // A world (src/ui/worlds.css) gives a brief a ground of its own: the page, a white key, a pane of glass.
+    const brief = WORLD_BRIEF[baseOf(theme)]
+    if (brief) return [shift(agent, dl * 1.8, 1.1), agent, ...brief]
     return baseOf(theme).startsWith('system') ? [shift(agent, dl * 1.8, 1.1), agent] : [shift(agent, dl * 1.8, 1.1)]
   }
   if (theme.endsWith('-ext')) return extGrounds(baseOf(theme))
@@ -158,6 +170,18 @@ function grounds(theme: LinkTheme): Rgb[] {
       return tones([AGENT.system.agent, ...arc(5, 342.5, SYSTEM_LIGHT_SLOTS, 0.045), ok(0.925, 0.045, 85), ok(0.87, 0.075, 55), ok(0.9, 0.06, 150), ok(0.95, 0.022, 165), SYSTEM_MINE.light], AGENT.system.dl)
     case 'system-dark':
       return tones([AGENT['system-dark'].agent, ...arc(5, 342.5, [0.25, 0.27, 0.29, 0.31], 0.045), ok(0.3, 0.045, 85), ok(0.33, 0.08, 50), ok(0.31, 0.06, 150), ok(0.24, 0.022, 165), SYSTEM_MINE.dark], AGENT['system-dark'].dl)
+    // The worlds hold a link on every ground they really paint, sub-bands included: the page, the slots (a tab, a
+    // tint, a key), and what you wrote (console's frame, aurora's and toy's bubbles in each slot's colour).
+    case 'swiss':
+      return tones([AGENT.swiss.agent, ...world([0.95, 0.92, 0.89, 0.86], 0.05), ok(0.93, 0.1, 98), ok(0.88, 0.075, 50), ok(0.9, 0.08, 150), ok(0.955, 0, 0)], AGENT.swiss.dl)
+    case 'paper':
+      return tones([AGENT.paper.agent, ...world([0.94, 0.9, 0.86, 0.82], 0.04), ok(0.92, 0.045, 90), ok(0.86, 0.06, 50), ok(0.89, 0.045, 150), ok(0.955, 0.012, 85)], AGENT.paper.dl)
+    case 'console':
+      return tones([AGENT.console.agent, ...world([0.2, 0.22, 0.24, 0.26], 0.045), ok(0.25, 0.045, 80), ok(0.27, 0.08, 35), ok(0.25, 0.05, 150), ok(0.115, 0, 0), ok(0.175, 0, 0), ok(0.2, 0, 0)], AGENT.console.dl)
+    case 'aurora':
+      return tones([AGENT.aurora.agent, ...world([0.27, 0.3, 0.33, 0.36], 0.075), ok(0.34, 0.075, 75), ok(0.36, 0.11, 35), ok(0.34, 0.08, 160), ok(0.19, 0.045, 250), ok(0.17, 0.045, 280), ok(0.36, 0.12, 290), ...world([0.38], 0.12)], AGENT.aurora.dl)
+    case 'toy':
+      return tones([AGENT.toy.agent, ...world([0.92, 0.89, 0.86, 0.83], 0.08), ok(0.92, 0.1, 95), ok(0.87, 0.075, 50), ok(0.89, 0.09, 155), ok(0.95, 0.035, 210), hexToRgb('#ffffff'), ok(0.9, 0.075, 292), ...world([0.87, 0.84, 0.81, 0.78], 0.16)], AGENT.toy.dl)
     case 'light':
       return [hexToRgb('#ffffff'), AGENT.light.agent, ...palette(0.8, 0.14), hexToRgb('#ffc64c'), hexToRgb('#ff9a3c'), hexToRgb('#7fe0a0'), ok(0.91, 0.045, 165)]
     case 'dark':

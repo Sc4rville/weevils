@@ -1,72 +1,46 @@
 import { defineMessages } from './index'
 
-// Tempo (src/ui/tempo.tsx): the mode icon, its side band, the panel of the 7 modes and their cards.
+// Tempo (next/src/factory.tsx TempoCells, src/ui/tempo.tsx): the mode, its line on the meters, the seats, a repo's
+// priority, the money cap. Three words and two numbers on screen; the rest only when the bar is held.
 // Mode names stay the same in both languages (they are names, like Turbo).
 export default defineMessages({
   fr: {
-    name: (m: string) => ({ pause: 'Pause', standby: 'Standby', cruise: 'Cruise', turbo: 'Turbo', max: 'Max', fleet: 'Fleet', swarm: 'Swarm' })[m] ?? m,
+    name: (m: string) => ({ pause: 'Pause', standby: 'Standby', cruise: 'Cruise', turbo: 'Turbo', max: 'Max' })[m] ?? m,
     title: 'Tempo',
-    aria: (m: string) => `Tempo : ${m}. Toucher pour le suivant, appui long pour tous`,
-    globalAria: (m: string) => `Tempo global : ${m}`,
-    /** The side band. */
-    rate: (tokens: string, pct: string | null, mem: string) => `À ce rythme, weevils utilisera jusqu’à ${tokens} tokens par jour${pct ? `, au plus ${pct} de ton intelligence active` : ''} et ${mem} de ton VPS.`,
-    about: 'environ',
-    paused: 'Plus rien ne démarre. Tes demandes attendent, aucune n’est perdue.',
-    sure: (c: string, n: number) => (c === 'measured' ? `mesuré sur ${n} jours` : c === 'rough' ? `estimation : ${n} jour${n > 1 ? 's' : ''} d’historique` : 'valeurs par défaut, en attendant tes mesures'),
-    capped: (g: string) => `plafonné par ton Tempo global (${g})`,
-    ahead: 'en avance sur le rythme de ta semaine',
-    /** The card. */
-    agents: (n: number) => (n ? `${n} agent${n > 1 ? 's' : ''} à la fois` : 'aucun agent'),
-    needs: (h: number) => `${h} h d’agent par jour`,
-    anyPlan: 'tout abonnement',
-    example: (m: string) => ({
-      pause: 'Tout attend. Rien n’est perdu.',
-      standby: 'Une petite correction toutes les quelques heures.',
-      cruise: 'Une fonctionnalité par jour, ta semaine tient.',
-      turbo: 'Trois demandes à la fois, finies ce soir.',
-      max: 'Toute ta liste, vidée en un jour.',
-      fleet: 'Deux repos refaits côte à côte.',
-      swarm: 'Un nouveau produit, de bout en bout, en un week-end.',
-    })[m] ?? '',
-    opensWith: 'S’ouvre avec',
-    subs: (n: number) => `${n} abonnements`,
-    vps: (cores: number, ram: number) => `un VPS de ${cores} cœurs et ${ram} Go`,
-    hostPlan: (plan: string, price?: string) => (price ? `${plan}, ${price} par mois` : plan),
-    use: (m: string) => `Passer en ${m}`,
-    current: 'en cours',
-    close: 'Fermer',
-    from: 'Source',
+    globalAria: (m: string) => `Tempo : ${m}. Toucher une case pour la ligne de ce mode, la case en cours pour mettre en pause`,
+    /** The bar: the meter it shows, in one word. */
+    meter: (window: string, provider: string): string => (provider === 'codex' ? 'Codex' : window === 'fable' ? 'Fable' : window === 'five' ? '5 h' : 'semaine'),
+    /** Held: one bar per meter, each named. */
+    meterLong: (window: string, provider: string, account: string) =>
+      `${provider === 'codex' ? 'Codex' : window === 'fable' ? 'Fable' : 'Claude'}${account ? ` ${account}` : ''} · ${window === 'five' ? '5 h' : 'semaine'}`,
+    /** A meter that could not be read: estimated from the work done since. */
+    estimated: 'estimé',
+    barAria: (used: number, line: number, label: string) => `${label} : ${used} % utilisés, ligne à ${line} %. Appui long pour chaque compteur`,
+    seatsAria: (working: number, total: number) => `${working} agent${working > 1 ? 's' : ''} au travail sur ${total} place${total > 1 ? 's' : ''}`,
+    /** The monthly money cap (fast mode, GPU pods, extra usage). */
+    money: 'Argent',
+    moneyOf: (spent: string, cap: string) => `${spent} sur ${cap} ce mois-ci`,
+    moneyMore: 'Relever le plafond',
+    moneyLess: 'Baisser le plafond',
+    /** A repo's priority: the star on its page. */
+    priority: (p: string) => ({ normal: 'Normal', focus: 'Focus', hold: 'En attente' })[p] ?? p,
+    priorityAria: (p: string) => `Priorité du repo : ${p}. Toucher pour la suivante`,
   },
   en: {
-    name: (m: string) => ({ pause: 'Pause', standby: 'Standby', cruise: 'Cruise', turbo: 'Turbo', max: 'Max', fleet: 'Fleet', swarm: 'Swarm' })[m] ?? m,
+    name: (m: string) => ({ pause: 'Pause', standby: 'Standby', cruise: 'Cruise', turbo: 'Turbo', max: 'Max' })[m] ?? m,
     title: 'Tempo',
-    aria: (m: string) => `Tempo: ${m}. Tap for the next, hold for all`,
-    globalAria: (m: string) => `Global Tempo: ${m}`,
-    rate: (tokens: string, pct: string | null, mem: string) => `At this rate weevils will use up to ${tokens} tokens a day${pct ? `, at most ${pct} of your active intelligence` : ''} and ${mem} of your VPS.`,
-    about: 'about',
-    paused: 'Nothing new starts. Your requests wait, none is lost.',
-    sure: (c: string, n: number) => (c === 'measured' ? `measured over ${n} days` : c === 'rough' ? `rough: ${n} day${n > 1 ? 's' : ''} of history` : 'defaults, until yours are measured'),
-    capped: (g: string) => `capped by your global Tempo (${g})`,
-    ahead: 'ahead of your week’s pace',
-    agents: (n: number) => (n ? `${n} agent${n > 1 ? 's' : ''} at once` : 'no agent'),
-    needs: (h: number) => `${h} agent-hours a day`,
-    anyPlan: 'any plan',
-    example: (m: string) => ({
-      pause: 'Everything waits. Nothing is lost.',
-      standby: 'A small fix every few hours.',
-      cruise: 'A feature a day, and your week lasts.',
-      turbo: 'Three requests at once, done by tonight.',
-      max: 'Your whole list, cleared in a day.',
-      fleet: 'Two repos rebuilt side by side.',
-      swarm: 'A new product, end to end, over a weekend.',
-    })[m] ?? '',
-    opensWith: 'Opens with',
-    subs: (n: number) => `${n} subscriptions`,
-    vps: (cores: number, ram: number) => `a VPS with ${cores} cores and ${ram} GB`,
-    hostPlan: (plan: string, price?: string) => (price ? `${plan}, ${price} a month` : plan),
-    use: (m: string) => `Switch to ${m}`,
-    current: 'current',
-    close: 'Close',
-    from: 'Source',
+    globalAria: (m: string) => `Tempo: ${m}. Tap a cell for that mode's line, the current one to pause`,
+    meter: (window: string, provider: string): string => (provider === 'codex' ? 'Codex' : window === 'fable' ? 'Fable' : window === 'five' ? '5 h' : 'week'),
+    meterLong: (window: string, provider: string, account: string) =>
+      `${provider === 'codex' ? 'Codex' : window === 'fable' ? 'Fable' : 'Claude'}${account ? ` ${account}` : ''} · ${window === 'five' ? '5 h' : 'week'}`,
+    estimated: 'estimated',
+    barAria: (used: number, line: number, label: string) => `${label}: ${used}% used, line at ${line}%. Hold for every meter`,
+    seatsAria: (working: number, total: number) => `${working} agent${working === 1 ? '' : 's'} working of ${total} seat${total === 1 ? '' : 's'}`,
+    money: 'Money',
+    moneyOf: (spent: string, cap: string) => `${spent} of ${cap} this month`,
+    moneyMore: 'Raise the cap',
+    moneyLess: 'Lower the cap',
+    priority: (p: string) => ({ normal: 'Normal', focus: 'Focus', hold: 'Hold' })[p] ?? p,
+    priorityAria: (p: string) => `Repo priority: ${p}. Tap for the next`,
   },
 })

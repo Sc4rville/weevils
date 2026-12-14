@@ -85,6 +85,13 @@ const PATHS = {
   clock: 'M3 3h18v18H3zM12 7v5h4',
   // Sleep mode: three « z », staggered up to the right, the last one smaller.
   sleep: 'M2 14h7l-7 7h7M11 7h7l-7 7h7M18 2h4l-4 4h4',
+  // Tempo's five modes (docs/product/tempo.md): a tank open at the top, filled to the mode's line, one level more per
+  // mode (Standby 25 %, Cruise 50 %, Turbo 75 %, Max 90 %); Pause, the tank empty with its two bars.
+  tempoPause: 'M4 3v18h16V3M10 8v8M14 8v8',
+  tempoStandby: 'M4 3v18h16V3M8 16.5h8',
+  tempoCruise: 'M4 3v18h16V3M8 16.5h8M8 12.5h8',
+  tempoTurbo: 'M4 3v18h16V3M8 16.5h8M8 12.5h8M8 8.5h8',
+  tempoMax: 'M4 3v18h16V3M8 16.5h8M8 12.5h8M8 8.5h8M8 4.5h8',
 } as const
 
 export type IconName = keyof typeof PATHS

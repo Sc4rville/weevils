@@ -6,9 +6,10 @@
 // the next answer of that talk takes it. On Codex: the whole answer at low effort (fast.ts relay), which the app then
 // paces. Never a Haiku-class model, never a paid fast mode.
 //
-// Measured on 2026-12-14 with the real CLI (a 4-core server under load, a three-sentence answer): started cold, the
-// first word after about 1.5 s and the whole answer after 2.2 s; started ahead, the first word after about 0.8 s and
-// the whole answer after 1.5 s.
+// Measured on 2026-12-14 with the real CLI, a three-sentence answer, on a 4-core server (load 7 to 22): started
+// cold, the first word after 1.5 to 2.4 s and the whole answer after 2.2 to 3.1 s; started ahead, the first word after
+// 0.8 to 1.7 s and the whole answer after 1.5 to 2.6 s. A telling (a prompt of about 1 500 tokens) starts 1 to 3 s later
+// when the machine is that busy.
 import { spawn } from 'node:child_process'
 import crypto from 'node:crypto'
 import { ledger, relay, toolCommand } from './fast.ts'

@@ -1208,9 +1208,9 @@ describe('the talk lives in its card: words that stream, a mental age, news, tes
     expect(t.warm(f.id)).toBe(true)
     expect(t.warm('nope')).toBe(false)
     await t.say(f.id, { text: 'hm' })
-    // The answer takes the process started for this talk; a telling never does.
+    // What is written next for this talk takes the process started for it: its answer, or its telling.
     expect(asks.find((a) => a.kind === 'answer')?.warm).toBe(f.id)
-    expect(asks.find((a) => a.kind === 'telling')?.warm).toBeUndefined()
+    expect(asks.find((a) => a.kind === 'telling')?.warm).toBe(f.id)
     await t.say(f.id, { option: 'o1' })
     expect(t.warm(f.id)).toBe(false)
     expect(warmed).toEqual([f.id])

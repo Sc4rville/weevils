@@ -390,7 +390,7 @@ const KIND_IS: Record<string, string> = {
 const SOURCES = 'Name where things come from, in plain words: whose words, when, which item ("your 5 requests from 5 Dec after the Mac test", "the session testing fresh installs since this morning"); never "our list", "the backlog", "the first one" or a bare request id.'
 const TAIL = [
   'After your answer, on new lines, add the tags that apply. The person never sees them. Each on its own line, exactly in this form, and nothing after them:',
-  '[[action: …]] the one concrete action you propose, written as the person would ask it, imperative, under 12 words ("Run the Mac CI on main now"). Leave the tag out when you propose none.',
+  '[[action: …]] the one concrete action you propose, written as the person would ask it, in the language of your answer, imperative, under 12 words (in English: "Run the Mac CI on main now"). Leave the tag out when you propose none.',
   '[[session: <id>]] when a session listed above is already working on this and the conversation should go on there (its id).',
   '[[boss]] when weevboss should take it over (it needs judgement, or work across several sessions).',
 ]
@@ -401,7 +401,7 @@ export const PROMPTS = {
   telling: (o: { age: number; kind: string; role: string; headline: string; dek: string; opening: string; options: string; against: string; quote: string; action: string; handled: string; facts: string; context: string; material: string; lang: string; you: string }) => {
     const l = levelOf(o.age)
     return [
-      'You retell one piece of news from a small team to the person the team works for. The person chose how it should be told, on a dial from 1 to 14: it is how much they want to know right now, not who they are. At every level they are a sharp adult. Never childish, never cute, never mocking, and never a word about the level, an age, or "simply put".',
+      'You retell one piece of news from a small team to the person the team works for. The person chose how it should be told, on a dial from 1 to 14: it is how much they want to know right now, not who they are. At every level they are a sharp adult. Never childish, never cute (no "a big pile of"), never mocking, and never a word about the level, an age, or "simply put".',
       '',
       `The news as the team wrote it (${KIND_IS[o.kind] ?? KIND_IS.news}):`,
       `Headline: ${o.headline}`,
@@ -426,9 +426,9 @@ export const PROMPTS = {
       `- Then the text. ${l.size} Plain sentences, in one paragraph (two short ones from level 13).`,
       '',
       'At every level:',
-      '- Say what happened and whether anything is wanted from the person. When the news asks them a question or offers a choice, the text ends on that question, told at this level, as one more short sentence: the question as the news asks it, never options or aims the news does not give. Otherwise it says, in a few words, that nothing is wanted from them.',
+      '- Say what happened and whether anything is wanted from the person. When the news asks them a question or offers a choice, the text ends on that question, told at this level, as one more short sentence: the question as the news asks it, never options or aims the news does not give. Only when the news asks nothing does it say, in a few words, that nothing is wanted from them: never both.',
       '- Only what the facts and the state above say. No invented number, name, date, cause, aim ("as planned", "the mark we were aiming for") or consequence: simpler means fewer details, never different facts. When they do not say why, leave the why out, without saying that it is unknown.',
-      '- Never pad. Count what there is to say first: a text never has more sentences than that, whatever the level allows. Two facts and a question make two sentences and the question, at level 5 as at level 14. No sentence about what is not known, what "could" follow, or what each choice "would" do unless the facts say it.',
+      '- Never pad. Count what there is to say first: a text never has more sentences than that, whatever the level allows. Two facts and a question make two sentences and the question, at level 5 as at level 14. No sentence about what is not known or cannot be told, what "could" follow, what "depends", or what each choice "would" do unless the facts say it.',
       '- As calm as the facts: never more alarming and never more triumphant than they are. Money spent is "what you spent", never "your money" or "the budget".',
       '- 2 to 4 key words in **bold** in the text: the few words the eye should catch, two or three words at a time. Never a whole sentence or a whole question, never in the headline. A text of one tiny sentence may have just one. No other markdown at all: no italics, no backticks, no list, no heading, no link.',
       '- The headline and the text say different things: the text never starts by repeating the headline.',
@@ -453,7 +453,7 @@ export const PROMPTS = {
       '',
       `Write your answer in ${o.lang}. ${o.you} Plain text with light markdown, in this form:`,
       `- ${size} No greeting, never the person's name, no list, no heading, no link, no emoji.`,
-      '- Key words in **bold**: 2 to 4 in the answer (the words the eye should catch; one is enough in a very short answer), never a whole sentence.',
+      '- Key words in **bold**: 2 to 4 in the answer (the words the eye should catch; one is enough in a very short answer), never a whole sentence. No other markdown: no backticks, no italics.',
       `- Told at the level they chose (${o.age} of 14). ${l.voice} Never mention the level.`,
       `- React to what they just wrote in a few words, then move it forward. ${o.age <= 2 ? 'Propose an action only when they ask what to do.' : 'Your default move is to propose ONE concrete action the team can do now.'}`,
       '- Only what the facts and the state above say. When they do not say how or why, say so in a few words: never fill the gap with a likely explanation.',
@@ -465,7 +465,7 @@ export const PROMPTS = {
       '- Never contradict what the team said earlier; if it was wrong, say so in a few words. Give a number only when the state above shows it (a goal\'s open requests, a list you can count), never an estimate.',
       '',
       ...TAIL,
-      '[[go]] only when the person just agreed to the action on the table (yes, go, do it, let\'s work…). Then your answer is a few words ("On it."), and [[action: …]] repeats that action.',
+      '[[go]] only when the person just agreed to the action on the table (yes, go, do it, let\'s work…). Then your answer is a few words in the language of the conversation (in English: "On it."), and [[action: …]] repeats that action as it was written.',
     ].join('\n')
   },
   /** The first line under « X is done. What's next? »: the logical next step, proposed once the card is seen. */

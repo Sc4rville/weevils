@@ -100,7 +100,7 @@ interface State {
 export interface WriteAsk {
   /** answer: the team's line in a thread · propose: a next step's first line · telling: a talk told at an age. */
   kind: 'answer' | 'propose' | 'telling'
-  /** The talk whose process started ahead may answer (answers only). */
+  /** The talk whose process started ahead may write this (its next answer, or its telling when the dial moved). */
   warm?: string
   /** All the words so far, each time some come. */
   onWords?: (all: string) => void
@@ -307,7 +307,7 @@ export class Talks {
         action: t.exits?.action ?? '', handled: t.handled?.line ?? '', facts: t.facts.map((f) => `- ${f}`).join('\n'), context: this.context(t).text, material,
         lang: LANG_NAMES[t.lang] ?? t.lang, you: m.modelYou,
       })
-      const raw = await withLang(t.lang, () => this.d.write!(prompt, { kind: 'telling', onWords: (all) => { if (mine()) this.grow(key, tellingDraft(all, { limit: TELLING_MAX, final: false })) } }))
+      const raw = await withLang(t.lang, () => this.d.write!(prompt, { kind: 'telling', warm: t.id, onWords: (all) => { if (mine()) this.grow(key, tellingDraft(all, { limit: TELLING_MAX, final: false })) } }))
       const telling: TalkTelling = { age, ...parseTelling(raw, { limit: TELLING_MAX, headMax: HEAD_MAX }) }
       ;(t.tellings ??= {})[age] = telling
       if (mine()) { this.tellingShown.delete(t.id); this.landed(key) }
@@ -584,7 +584,7 @@ export class Talks {
     // back through onChange).
     void this.recheck(now)
     // A talk the person wrote in and then left is wrapped up by itself.
-    void this.settleLeft(now)
+    void this.settleLeft(now).catch((e: unknown) => console.error('[talks] wrap-up by itself', (e as Error).message))
     return this.shown().map((t): ForYouItem => ({
       id: `talk:${t.id}`, kind: 'talk', tone: 'neutral', at: t.at, who: 'weevboss', ...(t.projectId ? { projectId: t.projectId } : {}),
       title: t.headline, text: t.dek ?? t.headline, talk: this.view(t.id)!, live: true,
@@ -646,7 +646,8 @@ export class Talks {
     return this.view(id)
   }
 
-  /** The person put the caret in the talk's field: its answer's process may start now. */
+  /** The person put the caret in the talk's field (or opened the dial over it): what is written next for this talk,
+   *  its answer or its telling, may start now. */
   warm(id: string): boolean {
     const t = this.get(id)
     if (!t || t.state !== 'open' || this.settling.has(id)) return false

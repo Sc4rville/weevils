@@ -142,12 +142,14 @@ own engine (`server/talk-model.ts`), never a small one:
   in stream-json with partial messages (the protocol of a side talk's turn, `server/side-proc.ts`). `WEEVILS_TALK_MODEL`
   names another model; a Haiku-class value is refused and falls back to `sonnet`. Its usage is counted in the cost
   ledger.
-- **Started ahead**: `POST …/warm` starts the process when the caret enters the field; it waits on its input (memory
-  only, no request is sent) and that talk's next answer takes it. Unused after 90 seconds it is ended; two at most wait
-  at once (a third ends the oldest); none outlives the server. Four answers or tellings are written at once at most.
+- **Started ahead**: `POST …/warm` starts the process when the caret enters the field (or the dial opens over the
+  card); it waits on its input (memory only, no request is sent) and what is written next for that talk takes it: its
+  answer, or its telling. Unused after 90 seconds it is ended; two at most wait at once (a third ends the oldest); none
+  outlives the server. Four answers or tellings are written at once at most.
 - **Codex** (the person runs Codex): the whole answer at low effort (`fast.ts relay`), which the app then paces.
-- Measured on 2026-12-14 with the real CLI, on a 4-core server under load: started cold, the first word after about
-  1.5 s and a three-sentence answer whole after about 2.3 s; started ahead, about 1.0 s and 1.7 s.
+- Measured on 2026-12-14 with the real CLI, a three-sentence answer, on a 4-core server (load 7 to 22): started cold,
+  the first word after 1.5 to 2.4 s and the whole answer after 2.2 to 3.1 s; started ahead, 0.8 to 1.7 s and 1.5 to
+  2.6 s.
 
 The structured reads stay on `fast.ts smart` with a schema: a briefing's position, « already in hand? », what a
 wrap-up keeps.

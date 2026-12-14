@@ -4,6 +4,7 @@
 
 ## 2026-12
 
+- 2026-12-14 · A next window left open for hours no longer grows: a window nobody sees (another workspace, a background tab) fetched and rendered every snapshot while its exit animations waited for frames that never came, so every message leaving the screen stayed (5 to 7 GB per Brave renderer on the author's PC). · r1225 · baaf127
 - 2026-12-14 · Links to other sites open from an iPhone home-screen app: target=_blank links are followed in place there (Safari's sheet), window.open replaced the same way (src/ui/out-link.ts); sessions, For you, pages unchanged. Not checked on a real iPhone. · r1191 · 067c58f
 - 2026-12-14 · The living conversation: one motion and feedback layer for every thread (weevboss, Claude and Codex sessions, side talks, For you's side, a proposal's talk): your message leaves the box and settles, replies come by the word at a steady pace without markdown jumping, a reply carries on from its draft · r1214 r1215 r1216 · 6baafb3
 - 2026-12-14 · The small grey texts go: a For you card is its source, title, words and media; what a post did not check (its evidence limits, kept word for word) reads only once the post is opened, in its sheet or beside the stream after a tap; no « up to date » caption, no « N runs », no dots between answers or a session's actions, no lines between answered decisions, no state word repeating a mark in Your factory · a3e5b74

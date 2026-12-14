@@ -2,6 +2,11 @@
 
 <!-- Append-only, newest first. Never rewrite the substance of a past decision: supersede it with a new one and mark the old one "superseded by D-n". The heading alone must state the decision. -->
 
+## D-33 · 2026-12-14 · Live refreshes wait for a drawn frame: a window the system does not draw (background tab, other workspace, minimised) fetches and renders nothing and catches up at its first frame back (src/ui/on-scre
+- **Why:** Motion's exit animations only end on a frame: rendering in an undrawn window piled up every departing message, 5-7 GB per renderer after a day (r1225).
+- **From:** claude (session 163e94b5)
+- **Status:** active
+
 ## D-32 · 2026-12-14 · Every conversation moves through one shared layer (src/ui/convo/), and its standard is docs/conversation-life.md: motion only from real state, opacity and a short move, nothing in a thread animates he
 - **Why:** the owner found threads flat (« just blocks that arrive ») and asked for one excellent, standard experience for weevboss, every session and side talks; five views each had their own pending, draft and working markup
 - **From:** claude (session c2b172a5)

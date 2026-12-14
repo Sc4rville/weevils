@@ -2,7 +2,7 @@
 
 <!-- Rewritten (never appended) when where the project stands changes, by the agent that landed the work. 50 lines at most. The italic line says when, by whom and at which commit. -->
 
-_Updated 2026-12-14 by claude (session c2b172a5) · commit bb66bf71_
+_Updated 2026-12-14 by claude (session 163e94b5) · commit baaf1279_
 
 **Health:** on track; every open request was checked against what is served on 13 Dec (r1166), the rest is listed.
 
@@ -47,4 +47,6 @@ _Updated 2026-12-14 by claude (session c2b172a5) · commit bb66bf71_
   every session gets (server/agent-launch.ts) take most of it: add nothing there; use hooks or the repo's own files.
 - Never `tmux -L weevils kill-server`, never a test copy by hand next to a real install: `scripts/test-copy.sh`
   (Docker). Live behaviour is checked on a copy, never on the instance someone uses.
+- A refresh driven by the live stream goes through `whenDrawn` (D-33): a window not drawn must render nothing, else it
+  grows for hours (r1225); test/memory-soak.test.ts guards it where Playwright's Chromium is installed.
 - Tests with `TZ=UTC`; under full load weevbook threads/sync/vault tests can fail on timing: rerun them alone.

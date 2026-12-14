@@ -128,6 +128,9 @@ export interface TalkCard {
   state: TalkState
   /** The person wrote in it (or tapped one of its choices) once. */
   opened?: boolean
+  /** When the person first saw the card (their own browser, never an agent's capture). Until then it sits above the
+   *  news; seen, it keeps its place a while, then sits at its time like any post (server/foryou.ts leads). */
+  seenAt?: number
 }
 
 /** A talk whose subject is already in hand: one plain line (« A session has been running the full Mac install on

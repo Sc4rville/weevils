@@ -1,6 +1,6 @@
 // server/talk-material.ts: what a telling in depth may read beyond the facts, and nothing more.
 import { expect, test } from 'vitest'
-import { askIds, commitIds, talkMaterial } from './talk-material.ts'
+import { PATCH_MAX, askIds, commitIds, talkMaterial } from './talk-material.ts'
 
 test('a commit id is hex with a letter and a digit; a number or a word is not one', () => {
   expect(commitIds('64 tests passed after commit 3a9b5f2b, see also 1234567 and facade00 deadbeef')).toEqual(['3a9b5f2b', 'facade00'])
@@ -24,4 +24,20 @@ test('the commit a fact names (its message and files) and the own words of the r
   // No repository here, nothing known: nothing, and git is never asked.
   expect(await talkMaterial({ text: 'commit 3a9b5f2b', git: async () => { throw new Error('never') } })).toBe('')
   expect((await talkMaterial({ text: 'commit 3a9b5f2b', repoDir: '/repo', git: async () => 'x'.repeat(9000) })).length).toBeLessThan(1500)
+})
+
+test('told all the way down, the change itself is read: the start of the commit\'s patch, never lock files, never without bound', async () => {
+  const calls: string[][] = []
+  const git = async (_dir: string, args: string[]) => {
+    calls.push(args)
+    return args.includes('--format=') ? `diff --git a/cart.ts b/cart.ts\n-  total = sum(items.map(tax))\n+  total = tax(sum(items))\n${'+ filler\n'.repeat(2000)}` : '3a9b5f2 2026-12-14\nfix(shop): the tax is worked out on the whole receipt\n\n cart.ts | 2 +-\n'
+  }
+  const plain = await talkMaterial({ text: 'commit 3a9b5f2b', repoDir: '/repo', git })
+  expect(calls).toHaveLength(1)
+  expect(plain).not.toContain('total = tax(sum(items))')
+  const deep = await talkMaterial({ text: 'commit 3a9b5f2b', repoDir: '/repo', deep: true, git })
+  expect(deep).toContain('total = tax(sum(items))')
+  expect(calls.at(-1)).toContain(':(exclude)package-lock.json')
+  expect(calls.at(-1)).toContain('3a9b5f2b^{commit}')
+  expect(deep.length).toBeLessThan(1400 + PATCH_MAX + 200)
 })

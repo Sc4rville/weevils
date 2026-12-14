@@ -132,7 +132,7 @@ export interface TalksDeps {
    *  the live stream. */
   drafted?: (key: string, text: string | undefined) => void
   /** Closer material for a telling in depth (server/talk-material.ts): the commit a fact names, a request's words. */
-  material?: (t: { projectId?: string; text: string; asks?: string[] }) => Promise<string> | string
+  material?: (t: { projectId?: string; text: string; asks?: string[]; deep?: boolean }) => Promise<string> | string
   writer?: OutcomeWriter
   /** A short excerpt of the project's PURPOSE and STATUS documents, for the model. */
   docs?: (projectId: string) => string
@@ -351,13 +351,16 @@ export class Talks {
 
   /** The closer material a talk told in depth is written from (and its answers read): the commit a fact names, the own
    *  words of its requests. '' when there is none at hand. */
-  private material(t: Stored): Promise<string> {
-    const hit = this.materials.get(t.id)
+  private material(t: Stored, age: number): Promise<string> {
+    // All the way down (13, 14) the change itself is read too (talk-material.ts `deep`).
+    const deep = age >= 13
+    const key = `${t.id}${deep ? ':deep' : ''}`
+    const hit = this.materials.get(key)
     if (hit && this.now() - hit.at < CONTEXT_MS) return hit.text
-    const topic = { projectId: t.projectId, text: [t.headline, t.dek ?? '', ...t.facts].join('\n'), ...(t.asks?.length ? { asks: t.asks } : {}) }
+    const topic = { projectId: t.projectId, text: [t.headline, t.dek ?? '', ...t.facts].join('\n'), ...(t.asks?.length ? { asks: t.asks } : {}), ...(deep ? { deep } : {}) }
     const text = Promise.resolve().then(() => this.d.material?.(topic) ?? '').catch(() => '')
     if (this.materials.size > MAX_KEPT) this.materials.clear()
-    this.materials.set(t.id, { at: this.now(), text })
+    this.materials.set(key, { at: this.now(), text })
     return text
   }
 
@@ -378,7 +381,7 @@ export class Talks {
     try {
       const m = withLang(t.lang, () => tr(M))
       // More real material from age 10, when it is at hand; never needed below.
-      const material = age >= 10 ? await this.material(t) : ''
+      const material = age >= 10 ? await this.material(t, age) : ''
       const prompt = PROMPTS.telling({
         age, kind: this.kindFor(t), role: t.role, headline: t.headline, dek: t.dek ?? '', opening: (t.opening ?? []).join('\n'),
         options: (t.options ?? []).map((o) => (o.detail ? `${o.label} (${o.detail})` : o.label)).join(' / '), against: t.against ?? '', quote: t.quote?.text ?? '',
@@ -650,7 +653,7 @@ export class Talks {
   // ---------------------------------------------------------------- reading
 
   card(t: Stored): TalkCard {
-    const { lines: _l, key: _k, facts: _f, by: _b, lastAt: _a, lang: _g, asks: _s, propose: _p, meta: _m, projectName: _n, outcome: _o, exits: _e, checked: _c, opening: _i, tellings, settleTries: _r, seenAt: _w, ...card } = t
+    const { lines: _l, key: _k, facts: _f, by: _b, lastAt: _a, lang: _g, asks: _s, propose: _p, meta: _m, projectName: _n, outcome: _o, exits: _e, checked: _c, opening: _i, tellings, settleTries: _r, ...card } = t
     const age = this.age()
     const telling = tellings?.[age]
     return { ...card, age, ...(telling ? { telling } : {}) }
@@ -891,7 +894,7 @@ export class Talks {
       age, role: t.role, kind: this.kindFor(t), headline: t.headline, dek: t.dek ?? '', facts: t.facts.join('\n'), context: this.context(t, text).text,
       // What the person reads above the thread (the talk told at their age), and from age 10 the closer material it
       // was written from: a question about the card's own words can be answered.
-      told: tellingText(t.tellings?.[age]), material: age >= 10 ? await this.material(t) : '',
+      told: tellingText(t.tellings?.[age]), material: age >= 10 ? await this.material(t, age) : '',
       pending: pending ?? '', thread: this.thread(t), ack, lang: LANG_NAMES[t.lang] ?? t.lang, you,
     }), ack ? ACK_MAX : answerMax(age))
     // Wrapped up while it wrote: its words are dropped, the recap is the ending.

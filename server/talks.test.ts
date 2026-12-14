@@ -544,14 +544,16 @@ describe('For you', () => {
     const fy = new ForYou(host as never, { file: path.join(dir, 'foryou.json'), now: () => now, machineId: 'test', later: () => undefined, talks: () => talks.items(), talkAside: (id) => void talks.aside(id) })
     const feed = fy.feed(now, 'en')
     expect(feed.items[0]).toMatchObject({ id: `talk:${f.id}`, kind: 'talk', talk: { headline: 'A fork', lines: [], age: AGE_DEFAULT } })
-    // Seen is not enough; once the person wrote in it, it waits on nobody: a newer post comes first, the talk keeps
-    // its place in time, its thread riding in its item.
+    // Seen is not written in. While the person answers it, the talk keeps its place (it never slides away under a
+    // newer post mid-conversation); left for half an hour, it sits at its time, its thread riding in its item.
     talks.seen(f.id)
     expect(fy.feed(now, 'en').items[0].talk?.opened).toBeUndefined()
     await talks.say(f.id, { text: 'hello there' })
     expect(fy.feed(now, 'en').items[0].talk?.lines.map((l) => l.who)).toEqual(['you', 'team'])
     now += 60_000
     fy.post('A newer result', undefined, 'agent', undefined, 'Newer')
+    expect(fy.feed(now, 'en').items.map((i) => i.kind)).toEqual(['talk', 'boss'])
+    now += 31 * 60_000
     expect(fy.feed(now, 'en').items.map((i) => i.kind)).toEqual(['boss', 'talk'])
     expect(fy.dismiss(`talk:${f.id}`)).toBe(true)
     expect(talks.items()).toEqual([])

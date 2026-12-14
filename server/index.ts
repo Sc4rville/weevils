@@ -508,11 +508,11 @@ const talks: Talks | null = ORCHESTRATOR
       // For you stream for each growth.
       drafted: (key, text) => liveEvents.draft(key, text),
       // For a talk told in depth: the commit a fact names, the own words of the requests it is about.
-      material: ({ projectId, text, asks }) => {
+      material: ({ projectId, text, asks, deep }) => {
         const repo = projectId ? w.snapshot().projects.find((p) => p.id === projectId)?.repos[0] : undefined
         let repoDir: string | undefined
         try { repoDir = repo ? w.repoDir(repo) : undefined } catch { /* not on this machine */ }
-        return talkMaterial({ text, ...(asks ? { asks } : {}), ...(repoDir ? { repoDir } : {}), ask: (id) => { const a = w.ledger?.ask(id); return a ? { text: a.text, quote: a.quote, at: a.at, status: a.status } : undefined } })
+        return talkMaterial({ text, ...(asks ? { asks } : {}), ...(repoDir ? { repoDir } : {}), ...(deep ? { deep } : {}), ask: (id) => { const a = w.ledger?.ask(id); return a ? { text: a.text, quote: a.quote, at: a.at, status: a.status } : undefined } })
       },
       writer: outcomeWriter({ ledger: () => w.ledger, docs: async () => projectDocs(w, () => lang()) }),
       docs: (projectId) => {
@@ -2108,7 +2108,7 @@ const routes: [string, RegExp, Handler][] = [
   // The automation page reads the timers and jobs here too (GET /api/auto/timer:…, job:…).
   ...optimizerRoutes(optimizers, json, readBody, { detail: (id) => w.h24Detail(id), run: (id, at) => w.h24Run(id, at) }),
   // Le flux « pour toi » vit sur la machine principale seulement.
-  ...(foryou ? foryouRoutes(foryou, json, readBody) : []),
+  ...(foryou ? foryouRoutes(foryou, json, readBody, { person: (req) => door.speaksForUser(req) }) : []),
   // The talks (server/talks.ts): read, seen, told at an age by any signed-in device; a word or a wrap-up only from the
   // person (a test talk: any signed-in device).
   ...(talks ? talksRoutes(talks, json, readBody, { speaksForUser: (req) => door.speaksForUser(req), projects: talkProjects, from: (req, b) => trustedFrom(req, b) }) : []),

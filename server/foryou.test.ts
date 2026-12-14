@@ -1352,6 +1352,35 @@ describe('arrange', () => {
     expect(keepLive([...news, opened], 40).at(-1)?.id).toBe('talk:o')
   })
 
+  it('a talk the person saw keeps its place a moment, then sits at its time: read and left, it never holds the top', () => {
+    const talk = (id: string, at: number, t: object) => item('talk', { id, at, live: true, talk: { id, headline: id, lines: [], ...t } as never })
+    const posts = Array.from({ length: 4 }, (_, k) => item('media', { id: `post${k}`, tone: 'result', at: T0 - (k + 1) * 10 * MIN, seen: true }))
+    const list = [
+      talk('talk:just-seen', T0 - 5 * HOUR, { seenAt: T0 - 2 * MIN }),
+      talk('talk:seen-and-left', T0 - 5 * HOUR, { seenAt: T0 - 3 * HOUR }),
+      talk('talk:answering', T0 - 6 * HOUR, { seenAt: T0 - 3 * HOUR, opened: true, lines: [{ id: 'l', who: 'you', text: 'ok', at: T0 - MIN }] }),
+      ...posts,
+    ]
+    const ids = arrange(list, T0).map((i) => i.id)
+    // Under the eyes or being answered: it does not slide away.
+    expect(ids.slice(0, 2).sort()).toEqual(['talk:answering', 'talk:just-seen'])
+    expect(ids[2]).toBe('post0')
+    // Seen hours ago, nothing written: under the newest post, with the news (the pace may lift it a few places among
+    // posts of one sort, never back above them).
+    expect(ids.indexOf('talk:seen-and-left')).toBeGreaterThan(ids.indexOf('post0'))
+  })
+
+  it('seen is the person\'s own: a capture of the app leaves no trace', async () => {
+    const fy = make()
+    const { id } = fy.post('Three things.')
+    const routes = (person: boolean) => foryouRoutes(fy, () => undefined, async () => ({ ids: [id] }), { person: () => person })
+    const seen = async (person: boolean) => { const [, , h] = routes(person).find(([m, re]) => m === 'POST' && re.test('/api/foryou/seen'))!; await h({} as never, {} as never, new URL('http://x/api/foryou/seen'), []) }
+    await seen(false)
+    expect(fy.feed().items.find((i) => i.id === id)?.seen).toBeFalsy()
+    await seen(true)
+    expect(fy.feed().items.find((i) => i.id === id)?.seen).toBe(true)
+  })
+
   it('the system alerts sit above, newest first among them', () => {
     const a1 = item('alert', { at: T0 - 60 * MIN })
     const a2 = item('alert', { at: T0 - 30 * MIN })

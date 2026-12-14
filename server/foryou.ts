@@ -177,23 +177,34 @@ export function arrange(items: ForYouItem[], _now: number): ForYouItem[] {
     const slot = Math.max(2, ranked.filter((i) => _now - i.at <= 10 * 60_000).length)
     if (index > slot) ranked.splice(slot, 0, ...ranked.splice(index, 1))
   }
-  // Above the news, only what waits on the person right now: a talk not opened yet (the invitation of the day), then
-  // their own choices still to make. Opened, answered or older than LEAD_MS, a card takes its place in time like any
-  // other (keepLive still keeps a waiting one within reach): For you always opens on the newest results.
+  // Above the news, only what waits on the person right now: a talk they have not seen yet (the invitation of the
+  // day) or are in the middle of, then their own choices still to make. Seen and left, answered or older than LEAD_MS,
+  // a card takes its place in time like any other (keepLive still keeps a waiting one within reach): For you always
+  // opens on the newest results.
   const lead = ranked.filter((i) => leads(i, _now))
   const talks = lead.filter((i) => i.kind === 'talk')
   const open = lead.filter((i) => i.kind !== 'talk')
   return [...items.filter((i) => i.kind === 'alert').sort(newest), ...talks, ...open, ...pace(ranked.filter((i) => !lead.includes(i)))]
 }
 
-/** How long a card that waits on the person may stay above the news (a talk not opened, a choice still open). */
+/** How long a card that waits on the person may stay above the news (a talk not seen, a choice still open). */
 export const LEAD_MS = 12 * 3600_000
+/** A talk the person saw, or wrote in, keeps its place this long after: it never slides away under their eyes or while
+ *  they answer. Then it sits at its time: a talk they read and left never holds the top of the stream. */
+export const TALK_HOLD_MS = 30 * 60_000
 
-/** A talk the person has not opened yet: it waits on them (opened, it was taken up, even if left mid-way). */
-const unopenedTalk = (i: ForYouItem): boolean => i.kind === 'talk' && !!i.live && !i.talk?.opened
+/** A talk the person has not seen yet: it waits on them. */
+const unseenTalk = (i: ForYouItem): boolean => i.kind === 'talk' && !!i.live && !i.talk?.seenAt && !i.talk?.opened
+
+/** A talk above the news: not seen yet and still recent, or seen (or written in) a moment ago. */
+const talkLeads = (i: ForYouItem, now: number): boolean => {
+  if (i.kind !== 'talk' || !i.live) return false
+  if (unseenTalk(i)) return now - i.at < LEAD_MS
+  return now - Math.max(i.talk?.seenAt ?? 0, i.talk?.lines?.at(-1)?.at ?? 0) < TALK_HOLD_MS
+}
 
 /** Sits above the news: waits on the person, and is still recent. */
-export const leads = (i: ForYouItem, now: number): boolean => now - i.at < LEAD_MS && (unopenedTalk(i) || openDecisions(i))
+export const leads = (i: ForYouItem, now: number): boolean => talkLeads(i, now) || (now - i.at < LEAD_MS && openDecisions(i))
 
 /** A « decisions » post with a question still unanswered. */
 export const openDecisions = (i: { decisions?: { answer?: unknown }[] }): boolean => !!i.decisions?.some((d) => !d.answer)
@@ -205,7 +216,7 @@ export const openDecisions = (i: { decisions?: { answer?: unknown }[] }): boolea
  */
 export const LIVE_REACH = 12
 export function keepLive(list: ForYouItem[], max: number): ForYouItem[] {
-  const waiting = (i: ForYouItem) => (!!i.live && i.kind === 'proposals') || unopenedTalk(i) || openDecisions(i)
+  const waiting = (i: ForYouItem) => (!!i.live && i.kind === 'proposals') || unseenTalk(i) || openDecisions(i)
   const out = list.filter((i) => !waiting(i))
   list.forEach((i, at) => {
     if (waiting(i)) out.splice(Math.min(at, LIVE_REACH, out.length), 0, i)
@@ -2351,7 +2362,7 @@ export function replyWithPost(i: { title?: string; text?: string }, body: string
  * evidence?, link? } (link: { url, label? }, shared/post-link.ts) · POST /api/foryou/:id/link { url, label? } (evidence: { demonstrated?, verified?, limits? }, shared/evidence.ts): from this
  * machine only (weevils post / show) · GET /api/foryou/media/:id → the bytes (the router already checked the cookie), /poster → a clip's first frame.
  */
-export function foryouRoutes(fy: ForYou, json: Json, readBody: ReadBody): [string, RegExp, Handler][] {
+export function foryouRoutes(fy: ForYou, json: Json, readBody: ReadBody, d: { person?: (req: http.IncomingMessage) => boolean } = {}): [string, RegExp, Handler][] {
   const id = (raw: string) => {
     try {
       return decodeURIComponent(raw)
@@ -2383,7 +2394,10 @@ export function foryouRoutes(fy: ForYou, json: Json, readBody: ReadBody): [strin
       json(res, 200, fy.older(Number.isFinite(before) && before > 0 ? before : Date.now(), langOf(url)))
     }],
     ['POST', /^\/api\/foryou\/seen$/, async (req, res) => {
-      fy.seen((await readBody(req))?.ids)
+      // Seen by the person: their own signed-in browser. An agent's capture of the app looks at the same stream and
+      // must leave no trace (what was « seen » is how the stream is judged); it is answered the same, quietly.
+      const ids = (await readBody(req))?.ids
+      if (!d.person || d.person(req)) fy.seen(ids)
       json(res, 200, { ok: true })
     }],
     // weevboss and the sessions of this machine (weevils post / show): never the phone, whatever « from » it claims.

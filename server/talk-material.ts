@@ -12,9 +12,15 @@ export interface MaterialInput {
   repoDir?: string
   /** A request of the ledger: its text and the person's own words. */
   ask?: (id: string) => { text: string; quote?: string; at?: number; status?: string } | undefined
+  /** Told all the way down (ages 13 and 14): the change itself is read too, the first lines of the commit's patch,
+   *  so the mechanism told is the real one and not a guess from a commit message. */
+  deep?: boolean
   /** For the tests. */
   git?: (dir: string, args: string[]) => Promise<string>
 }
+
+/** How much of a commit's patch is read for a telling all the way down. */
+export const PATCH_MAX = 5000
 
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s)
 
@@ -41,6 +47,11 @@ export async function talkMaterial(i: MaterialInput): Promise<string> {
       // The id comes from a fact's text: only ever passed as a revision, after « -- »-safe checks (hex only).
       const shown = (await (i.git ?? run)(i.repoDir, ['show', '--stat=100', '--stat-count=12', '--no-color', '--format=%h %ad%n%s%n%n%b', '--date=short', `${id}^{commit}`]).catch(() => '')).trim()
       if (shown) out.push(`Commit ${id}:\n${clip(shown, 1400)}`) // i18n-ignore: model context, never shown
+      if (shown && i.deep) {
+        // The patch without its noise: no binary, no lock files, three lines around each change.
+        const patch = (await (i.git ?? run)(i.repoDir, ['show', '--no-color', '--format=', '--unified=3', '--no-ext-diff', `${id}^{commit}`, '--', '.', ':(exclude)*.lock', ':(exclude)package-lock.json', ':(exclude)*.snap', ':(exclude)*.min.*']).catch(() => '')).trim()
+        if (patch) out.push(`What commit ${id} changed (the start of its patch):\n${clip(patch, PATCH_MAX)}`) // i18n-ignore: model context, never shown
+      }
     }
   }
   const ids = [...new Set([...(i.asks ?? []), ...askIds(i.text)])].slice(0, 4)
@@ -50,5 +61,5 @@ export async function talkMaterial(i: MaterialInput): Promise<string> {
     const words = a.quote && a.quote !== a.text ? ` — the person's own words: “${clip(a.quote.replace(/\s+/g, ' '), 300)}”` : '' // i18n-ignore: model context, never shown
     out.push(`Request ${id}${a.status ? ` [${a.status}]` : ''}: ${clip(a.text.replace(/\s+/g, ' '), 240)}${words}`) // i18n-ignore: model context, never shown
   }
-  return clip(out.join('\n\n'), 3200)
+  return clip(out.join('\n\n'), i.deep ? 3200 + 2 * PATCH_MAX : 3200)
 }

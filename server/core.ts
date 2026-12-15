@@ -1141,7 +1141,7 @@ export class Weevils {
         // Structured session: its state comes from Claude's own events (server/claude-pump.mjs), never from the screen.
         const st = pumpState(p.name)
         const q = st?.question
-        next.push({ ...p, sessionId: p.sessionId ?? st?.sessionId ?? prev?.sessionId, screenWorking: !!st?.working, screenQueued: st?.queued ?? 0,
+        next.push({ ...p, sessionId: p.sessionId ?? st?.sessionId ?? prev?.sessionId, screenWorking: !!st?.working, screenQueued: st?.working ? st.queued ?? 0 : 0,
           ...(q ? { screenAttention: q.question, screenDialog: { question: q.question, ...(q.detail ? { detail: q.detail } : {}), options: q.options, selected: -1 } } : {}) })
         continue
       }
@@ -2364,29 +2364,40 @@ export class Weevils {
    * daemon's own. Nothing once the session is at rest: a queue is read as soon as its turn ends.
    */
   private waitingIn(t: Transcript, pane: ManagedPane | undefined, turnWorking: boolean, now: number): Message[] {
+    const flat = (x: string) => x.replace(/…$/, '').replace(/\s+/g, ' ').trim().slice(0, 200)
+    // Already in the thread (its file is read before a screen or a pump says so): read, not waiting. Whole words only.
+    const said = t.messages.filter((m) => m.role !== 'assistant' && m.role !== 'event').slice(-12)
+    const read = (text: string, at: number) => said.some((m) => m.at >= at - 2000 && ` ${flat(m.text)} `.includes(` ${flat(text)} `))
+    // An id that holds while the message waits, whatever leaves the queue ahead of it: its words, and which one of
+    // those with the same words it is.
+    const ids = new Map<string, number>()
+    const idOf = (text: string) => {
+      const h = crypto.createHash('sha1').update(text).digest('hex').slice(0, 10)
+      const n = ids.get(h) ?? 0
+      ids.set(h, n + 1)
+      return `${t.id}-q-${h}${n ? `-${n}` : ''}`
+    }
     if (t.tool === 'codex') {
       const bridged = this.codexBridge.waitingOf?.(t.id)
       if (bridged?.length) return bridged.map((q) => ({ id: `${t.id}-q-${q.id}`, role: 'user' as const, text: q.text, at: q.at, queued: true as const }))
       const texts = turnWorking ? pane?.screenQueuedTexts ?? [] : []
       const seen = new Set<string>()
-      const out = texts.map((text, i) => {
-        const key = `${t.id}\n${i}\n${text}`
-        seen.add(key)
-        if (!this.codexQueuedAt.has(key)) this.codexQueuedAt.set(key, now)
-        return { id: `${t.id}-q-${i}-${crypto.createHash('sha1').update(text).digest('hex').slice(0, 8)}`, role: 'user' as const, text, at: this.codexQueuedAt.get(key)!, queued: true as const }
+      const out = texts.flatMap((text) => {
+        const id = idOf(text)
+        seen.add(id)
+        if (!this.codexQueuedAt.has(id)) this.codexQueuedAt.set(id, now)
+        const at = this.codexQueuedAt.get(id)!
+        return read(text, at) ? [] : [{ id, role: 'user' as const, text, at, queued: true as const }]
       })
-      for (const key of this.codexQueuedAt.keys()) if (key.startsWith(`${t.id}\n`) && !seen.has(key)) this.codexQueuedAt.delete(key)
+      for (const id of this.codexQueuedAt.keys()) if (id.startsWith(`${t.id}-q-`) && !seen.has(id)) this.codexQueuedAt.delete(id)
       return out
     }
     if (!pane || !(turnWorking || now - t.lastActivityAt < Weevils.QUEUE_REST_MS)) return []
     if (pane.mode === 'structured') {
-      // A structured session's file counts its queue without its words: the pump has them (server/claude-pump.mjs),
-      // and one the thread already shows has been read (taken inside the turn under way).
-      const flat = (x: string) => x.replace(/\s+/g, ' ').trim().slice(0, 200)
-      const read = t.messages.filter((m) => m.role !== 'assistant' && m.role !== 'event').slice(-12)
+      // A structured session's file counts its queue without its words: the pump has them (server/claude-pump.mjs).
       return (pumpState(pane.name)?.waiting ?? [])
-        .filter((q) => !read.some((m) => m.at >= q.at - 2000 && flat(m.text).includes(flat(q.text))))
-        .map((q, i) => ({ ...signedMessage(`${t.id}-q${q.at}-${i}`, q.text, q.at), queued: true as const }))
+        .filter((q) => !read(q.text, q.at))
+        .map((q) => ({ ...signedMessage(idOf(q.text), q.text, q.at), queued: true as const }))
     }
     return waitingOf(t).filter((m) => m.at >= pane.createdAt - 1000)
   }
@@ -2814,7 +2825,13 @@ export class Weevils {
     }
     // A message being typed into this pane right now is in first: a stop never lands in the middle of a delivery
     // (the keys would mix), and what it delivered is then in the queue the stop leaves to be read.
-    if (key === 'esc') await this.deliveryLocks.get(pane.name)?.catch(() => undefined)
+    // (Only its typing, a moment: a delivery then waits for proof that the agent took it, which is what a stop is
+    // there to bring forward.) Two stops in a row are one: a second Escape opens the agent's own menus.
+    if (key === 'esc') {
+      if (Date.now() - (this.stoppedAt.get(pane.name) ?? 0) < 1500) return
+      this.stoppedAt.set(pane.name, Date.now())
+      await Promise.race([this.deliveryLocks.get(pane.name)?.catch(() => undefined), sleep(3000)])
+    }
     console.log(`[sessions] ${pane.name} ← touche ${key}`)
     // Codex, stopped with messages in its queue: it puts them back in its input box instead of reading them.
     const waited = key === 'esc' && pane.tool === 'codex' ? codexQueue(await capture(pane.name).catch(() => '')) : []
@@ -2827,18 +2844,22 @@ export class Weevils {
    * gives its queue back to its input box, where nobody looks: once it is there (the turn over, the queue gone from
    * the screen, the box holding those very words), it is sent, once. Never anything else found in that box.
    */
+  /** When each pane was last sent its Escape. */
+  private stoppedAt = new Map<string, number>()
   private async sendCodexQueueBack(pane: ManagedPane, waited: string[]) {
     const flat = (x: string) => x.replace(/…$/, '').replace(/\s+/g, ' ').trim()
     const first = flat(waited[0]).slice(0, 24)
     this.driving.add(pane.name)
     try {
-      for (const until = Date.now() + 8000; Date.now() < until; ) {
+      // (Codex can take a while to end a command that was running.)
+      for (const until = Date.now() + 30_000; Date.now() < until; ) {
         await sleep(300)
         const screen = await capture(pane.name)
         const reading = this.readPane(screen, pane.name, 'codex')
         if (reading.queued || reading.working || reading.state.kind !== 'none') continue
         const draft = composerDraft(screen)
-        if (draft === undefined) continue
+        // No box yet, or still empty (drawn a frame before its words are back): not yet.
+        if (!draft) continue
         if (!first || !flat(draft).startsWith(first)) return
         this.typedAt.set(pane.name, Date.now())
         await sendKey(pane.name, 'enter')
@@ -3178,7 +3199,7 @@ export class Weevils {
       const said = this.orchestratorMessages().filter((m) => m.role === 'user').slice(-8)
       const pane = this.claudeBossPane()
       const busy = !!pane && this.bossTurns.isTurn(pane.sessionId) && !this.turnOver(pane.sessionId!)
-      return this.bossTurns.waiting((text, at) => said.some((m) => m.at >= at - 2000 && flat(m.text).includes(flat(text))), now)
+      return this.bossTurns.waiting((text, at) => said.some((m) => m.at >= at - 2000 && ` ${flat(m.text)} `.includes(` ${flat(text)} `)), now)
         .map((m) => ({ id: `q-${m.id}`, role: 'user' as const, text: m.text, at: m.at, ...(m.waits && busy ? { queued: true as const } : {}) }))
     }
     const owner = this.bossConversation()

@@ -14,9 +14,11 @@ import { userCaption } from '../../src/ui/format.ts'
 import { Ctx } from '../../src/ui/app-context.tsx'
 
 export interface Turn { who: 'you' | 'boss'; text: string; at: number; kind?: 'failed' | 'stopped'; /** Yours: this device's id for it, sent along so a retry is kept once. */ key?: string; /** Sent to the devil model (« obliterated »), or its answer. */ devil?: true; /** Yours, on the server: it waits behind the answer under way (SideTalkView). */ waiting?: true }
-/** A message of yours that is not in the talk yet: on its way from this device (it still has its key), or waiting on
+/** A message of yours that is not in the talk yet: on its way from this device, or waiting on
  *  the server behind the answer under way. Drawn at the talk's end, after what is being written. */
-export const aheadIn = (x: Turn): 'sending' | 'queued' | undefined => (x.who !== 'you' || x.kind ? undefined : x.waiting ? 'queued' : x.key ? 'sending' : undefined)
+export const aheadIn = (x: Turn): 'sending' | 'queued' | undefined => (x.who !== 'you' || x.kind ? undefined : x.waiting ? 'queued' : unsent.has(x) ? 'sending' : undefined)
+/** This device's own turns the server has not shown back yet (mergeTalks). */
+const unsent = new WeakSet<Turn>()
 export interface Talk {
   id: string
   /** Beside this session; absent: beside weevboss's thread. */
@@ -125,6 +127,7 @@ export function mergeTalks(server: readonly SideTalkView[], l: Local = local): T
     // whatever its time); this device's own, each before the first turn that came after it.
     const turns: Turn[] = [...x.turns]
     for (const p of [...mine].sort((a, b) => a.at - b.at)) {
+      if (p.who === 'you' && !p.kind) unsent.add(p)
       const at = turns.findIndex((s) => s.at > p.at)
       if (at < 0) turns.push(p)
       else turns.splice(at, 0, p)

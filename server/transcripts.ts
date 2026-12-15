@@ -65,6 +65,8 @@ export interface Transcript {
    *  worked and has not been taken out yet, in order. `m`: the message as the thread will show it (none: a line that is
    *  not a message, e.g. a background task's notification; it is counted so that what leaves the queue stays in step). */
   inQueue?: { text: string; at: number; m?: Message }[]
+  /** The words of the entry the last queue line took out, until the line that writes it in the thread is read. */
+  lastOut?: string
   /** How many messages are kept (MAX_MESSAGES when absent). The weevbook's comparison reads a whole session. */
   maxMessages?: number
   /** A whole file read for the older part of its thread (TranscriptStore.older): its messages keep the ids the live
@@ -190,8 +192,6 @@ function dequeue(t: Transcript, text: string): boolean {
 /** The messages that wait in the agent's own queue, in the order it will read them (Message.queued). */
 export const waitingOf = (t: Transcript): Message[] => (t.inQueue ?? []).flatMap((q) => (q.m ? [q.m] : []))
 
-/** The words of the entry the last queue line took out (lines of one file are read in a row). */
-let lastOut: string | undefined
 /** A « queue-operation » line of Claude Code: a message enters its queue (sent while it works), or leaves it (taken
  *  as the next turn: « dequeue », the oldest; taken inside the turn under way or withdrawn: « remove », told by its words). */
 function queueOp(t: Transcript, o: any, at: number) {
@@ -202,10 +202,12 @@ function queueOp(t: Transcript, o: any, at: number) {
     q.push({ text, at, ...(shown ? { m: { ...userMsg(`${t.id}-q${at}-${q.length}`, text, at), queued: true as const } } : {}) })
     return
   }
-  if (o.operation === 'dequeue') return void (lastOut = q.shift()?.text)
+  if (o.operation === 'dequeue') return void (t.lastOut = q.shift()?.text)
   if (o.operation === 'remove') {
+    // Told by its words. Not found: the line that wrote it in the thread came first and already took it out
+    // (Claude Code writes the two in either order); never another message in its place.
     const i = typeof o.content === 'string' ? q.findIndex((x) => x.text === o.content) : -1
-    lastOut = q.splice(i < 0 ? 0 : i, 1)[0]?.text
+    if (i >= 0) t.lastOut = q.splice(i, 1)[0].text
     return
   }
   // The whole queue put back in the box, or dropped (« popAll », whatever a later version names it): nothing waits.
@@ -216,9 +218,13 @@ function queueOp(t: Transcript, o: any, at: number) {
 function taken(t: Transcript, text: string) {
   const k = queueKey(text)
   // The one that just left the queue, now written in the thread: already counted (another with the same words stays).
-  const out = lastOut
-  lastOut = undefined
+  const out = t.lastOut
+  t.lastOut = undefined
   if (!t.inQueue?.length || (out !== undefined && queueKey(out) === k)) return
+  // Its own entry (the thread's line came before the queue's): that one, once.
+  const own = t.inQueue.findIndex((q) => !!q.m && queueKey(q.text) === k)
+  if (own >= 0) return void t.inQueue.splice(own, 1)
+  // Several read as one: each of them is in these words.
   t.inQueue = t.inQueue.filter((q) => !q.m || !` ${k} `.includes(` ${queueKey(q.text)} `))
 }
 
@@ -494,7 +500,7 @@ function codexLine(t: Transcript, o: any) {
 export function emptyTranscript(file: string, tool: Tool): Transcript {
   const base = path.basename(file, '.jsonl')
   const id = tool === 'claude' ? base : (base.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/)?.[0] ?? base)
-  return { id, tool, file, cwd: '', openedAt: 0, lastActivityAt: 0, workStartedAt: null, phase: 'idle', messages: [], delegationSources: new Map(), subagents: [], bg: tool === 'claude' ? emptyBg() : undefined, offset: 0, partial: '', queued: [] }
+  return { id, tool, file, cwd: '', openedAt: 0, lastActivityAt: 0, workStartedAt: null, phase: 'idle', messages: [], delegationSources: new Map(), subagents: [], bg: tool === 'claude' ? emptyBg() : undefined, offset: 0, partial: '', queued: [], inQueue: [], lastOut: undefined }
 }
 
 /** One parsed line of a provider session into its transcript: what the live store does for each line. The weevbook's

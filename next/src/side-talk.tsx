@@ -264,7 +264,8 @@ function TalkPanel({ talk, wide, shade, tile: at, way, style }: {
   // it): told by who said it and when, never by its rank.
   const keys = new Map<string, number>()
   const keyOf = (x: Turn) => {
-    const k = `${x.who}:${x.at}`
+    // Yours: the id this device gave it, the same here and back from the server (its time differs between the two).
+    const k = x.who === 'you' && x.key ? `you:${x.key}` : `${x.who}:${x.at}`
     const n = keys.get(k) ?? 0
     keys.set(k, n + 1)
     return n ? `${k}:${n}` : k
@@ -319,16 +320,19 @@ function TalkPanel({ talk, wide, shade, tile: at, way, style }: {
         // A picture that arrives after the talk was drawn would push its end out of sight: kept in view when you were there.
         onLoadCapture={(e) => { const el = body.current; if (el && e.target instanceof HTMLImageElement && el.scrollHeight - el.scrollTop - el.clientHeight < e.target.offsetHeight + 80) el.scrollTop = el.scrollHeight }}>
         {talk.quote && <blockquote className="nx-talk-quote">{talk.quote}</blockquote>}
-        {inTalk.map(turn)}
-        {/* Its answer as it is written (the server streams it), then the answer itself takes its place and carries on
-            from the same word. */}
-        {waiting && (
-          <StreamedDraft k={conv} snap={talk.draft} conv={conv} frame={(words) => <div className={`nx-talk-turn boss draft${devilAnswers ? ' devil' : ''}`}><span className="who">{answerer}</span>{words}</div>}>
-            {(part) => <Prose text={part} />}
-          </StreamedDraft>
-        )}
-        {/* Yours that are not in the talk yet (on their way, or waiting behind the answer under way): at its end. */}
-        {ahead.map(turn)}
+        {/* One list, so a message that waited keeps its element when it takes its place in the talk: the talk, its
+            answer as it is written (the server streams it; the answer itself then takes its place and carries on
+            from the same word), then yours that are not in the talk yet (on their way, or waiting behind the answer
+            under way). */}
+        {[
+          ...inTalk.map(turn),
+          waiting && (
+            <StreamedDraft key="draft" k={conv} snap={talk.draft} conv={conv} frame={(words) => <div className={`nx-talk-turn boss draft${devilAnswers ? ' devil' : ''}`}><span className="who">{answerer}</span>{words}</div>}>
+              {(part) => <Prose text={part} />}
+            </StreamedDraft>
+          ),
+          ...ahead.map(turn),
+        ]}
         {/* The line at work: what it does now in its own words (the fork's real tool step), rolling when they change. */}
         {/* Its place is kept while nobody works: an answer landing moves nothing. */}
         <div className={`nx-talk-turn boss working${waiting ? '' : ' at-rest'}`} aria-hidden={!waiting || undefined}>{waiting ? <Presence author={answerer} words={talk.doing || undefined} writing={!!talk.draft} /> : <span className="who presence">{'\u00a0'}</span>}</div>

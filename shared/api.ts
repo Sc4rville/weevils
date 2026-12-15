@@ -766,8 +766,9 @@ export interface SideTalkView {
   /** Shown (true) or shrunk out of the way (false); the same on every device. */
   open: boolean
   /** devil: sent to the devil model (shown as « obliterated »), or its answer. */
-  /** waiting: a message of yours it has not started to answer (it answers another one first). */
-  turns: { who: 'you' | 'boss'; text: string; at: number; kind?: 'failed' | 'stopped'; devil?: true; waiting?: true }[]
+  /** waiting: a message of yours it has not started to answer (it answers another one first). key: yours, the id
+   *  the sending device gave it (the same message from the box to the talk). */
+  turns: { who: 'you' | 'boss'; text: string; at: number; kind?: 'failed' | 'stopped'; devil?: true; waiting?: true; key?: string }[]
   /** Beside this session (its fork answers), not beside weevboss's thread. */
   session?: string
   /** An item of a proposal page explained (« <slug>/<item> »): drawn on that page, never beside a thread. */

@@ -27,6 +27,8 @@ export function stillPending(pending: Pending[], messages: Message[]): Pending[]
     // the thread under a new id, alone or with the others read with it).
     const waited = [...(p.waited ?? [])]
     const fresh = mine.filter((m) => !p.known.has(m.id)).filter((m) => {
+      // (A copy the server holds now is new by its id alone: those that waited then are in `known`.)
+      if ((m as { held?: boolean }).held) return true
       const w = ` ${words(m.text)} `
       const old = waited.filter((x) => x && w.includes(` ${x} `))
       for (const x of old) waited.splice(waited.indexOf(x), 1)

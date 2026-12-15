@@ -25,6 +25,8 @@ let sent = 0
 
 /** A turn ended and the next one has not started. */
 let ended = false
+/** The moment given to the next turn to start before a list of waiting messages is known to be empty. */
+let settle
 // waiting: the messages written to Claude's input while a turn runs, in order: it reads them one turn after the other.
 const state = { pid: process.pid, sessionId, ready: false, working: false, queued: 0, waiting: [], question: null, exited: null, at: Date.now() }
 /** With --include-partial-messages: the words of the text block being written, in state.draft (at most every 150 ms). */
@@ -133,6 +135,7 @@ child.stdout.on('data', (d) => {
       // A turn starts right after another ended: it is the oldest message that waited.
       if (ended && state.waiting.length) { state.waiting.shift(); state.queued = state.waiting.length; state.working = false }
       ended = false
+      clearTimeout(settle)
       if (!state.working) { state.working = true; save() }
     }
     else if (m.type === 'assistant') {
@@ -144,6 +147,9 @@ child.stdout.on('data', (d) => {
       // A turn ended: the oldest message that waited is the next turn (it leaves the list when that turn starts).
       ended = true
       state.working = false; state.queued = state.waiting.length; delete state.draft; save()
+      // No turn follows: nothing was waiting after all (read inside the turn that just ended, or with another one).
+      clearTimeout(settle)
+      settle = setTimeout(() => { if (ended && state.waiting.length) { state.waiting = []; state.queued = 0; save() } }, 4000)
       log(`· done${m.is_error ? ' (error)' : ''}`)
       // One-shot (a weevboss turn started ahead of its message, server/boss-warm.ts): one message, one reply, then
       // claude exits like a `claude -p` run and the pane closes.
@@ -167,7 +173,8 @@ function control(request, ms) {
 function send(text, effort) {
   if (pending) return answer(undefined, text) // a message while a question is open is its answer
   if (ONESHOT && sent++) throw new Error('one message only')
-  if (state.working) state.waiting.push({ text: text.slice(0, 4000), at: Date.now() })
+  // (Between a turn's end and the next one's start, a message that waited is about to be read: this one is behind it.)
+  if (state.working || (ended && state.waiting.length)) state.waiting.push({ text: text.slice(0, 4000), at: Date.now() })
   // Sent at rest: it is read at once, so nothing can still be waiting.
   else state.waiting = []
   state.queued = state.waiting.length

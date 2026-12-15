@@ -53,6 +53,9 @@ describe('stand-ins of sent messages', () => {
     // Read together with another one that waited: the same.
     const third: Pending = { ...stand('k3', 'third', before), waited: ['first', 'and more'] }
     expect(stillPending([third], [...before, u('u9', 'first and more')])).toHaveLength(1)
+    // Yours has the same words as one that waited: the copy the server holds of yours still ends its stand-in.
+    const same: Pending = { ...stand('k4', 'first', before), known: new Set(['u0', 'q-1']), waited: ['first'] }
+    expect(stillPending([same], [...before, u('q-1', 'first'), { ...u('q-2', 'first'), held: true } as Message])).toEqual([])
     // Its own copy ends it, in the queue or in the thread.
     expect(stillPending([second], [...before, u('u9', 'first'), u('q-2', 'second')])).toEqual([])
   })

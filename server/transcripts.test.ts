@@ -410,6 +410,16 @@ describe('claude: its own queue, read from its file', () => {
     expect(one().messages.map((m) => m.text)).toEqual(['first', 'b'])
   })
 
+  it('read inside the turn with the thread\'s line written before the queue\'s: that one leaves, the others still wait', () => {
+    const now = Date.now()
+    const f = claudeFile()
+    write(f, [user('first', now - 9000), op('enqueue', now - 8000, 'ok go ahead'), op('enqueue', now - 7000, 'ok'), op('enqueue', now - 6000, 'and b')])
+    append(f, [absorbed('ok go ahead', now - 5000), op('remove', now - 5000, 'ok go ahead')])
+    store.scan(now)
+    expect(waiting()).toEqual(['ok', 'and b'])
+    expect(one().messages.map((m) => m.text)).toEqual(['first', 'ok go ahead'])
+  })
+
   it('two messages with the same words are two: the second still waits when the first is taken', () => {
     const now = Date.now()
     const f = claudeFile()

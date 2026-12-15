@@ -6,7 +6,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { TranscriptStore, toolSummary, weaveStops, type Transcript } from './transcripts.ts'
+import { TranscriptStore, toolSummary, waitingOf, weaveStops, type Transcript } from './transcripts.ts'
 
 const DAY = 86400_000
 const UUID = '0b6c1d2e-3f40-4a5b-8c6d-7e8f9a0b1c2d'
@@ -377,6 +377,74 @@ describe('claude : file d’attente', () => {
     append(f, [user([{ type: 'tool_result', tool_use_id: 'x', content: 'ok' }], now - 3500)])
     store.scan(now)
     expect(one().queued.map((q) => q.key)).toEqual(['b'])
+  })
+})
+
+describe('claude: its own queue, read from its file', () => {
+  const op = (operation: string, at: number, content?: string) => ({ type: 'queue-operation', operation, timestamp: iso(at), ...(content !== undefined ? { content } : {}) })
+  const absorbed = (prompt: string, at: number) => ({ type: 'attachment', uuid: `q-${at}`, timestamp: iso(at), attachment: { type: 'queued_command', prompt } })
+  const waiting = () => waitingOf(one()).map((m) => m.text)
+
+  it('a message sent while it works waits, flagged, out of the thread; taken as the next turn it is in the thread once', () => {
+    const now = Date.now()
+    const f = claudeFile()
+    write(f, [user('first', now - 9000), op('enqueue', now - 8000, 'second')])
+    store.scan(now)
+    expect(one().messages.map((m) => m.text)).toEqual(['first'])
+    expect(waitingOf(one())).toMatchObject([{ role: 'user', text: 'second', queued: true, at: now - 8000 }])
+    append(f, [op('dequeue', now - 5000), user('second', now - 5000)])
+    store.scan(now)
+    expect(waiting()).toEqual([])
+    expect(one().messages.map((m) => m.text)).toEqual(['first', 'second'])
+  })
+
+  it('several wait in the order sent; one read inside the turn leaves the others waiting', () => {
+    const now = Date.now()
+    const f = claudeFile()
+    write(f, [user('first', now - 9000), op('enqueue', now - 8000, 'a'), op('enqueue', now - 7000, 'b'), op('enqueue', now - 6000, 'c')])
+    store.scan(now)
+    expect(waiting()).toEqual(['a', 'b', 'c'])
+    append(f, [op('remove', now - 5000, 'b'), absorbed('b', now - 5000)])
+    store.scan(now)
+    expect(waiting()).toEqual(['a', 'c'])
+    expect(one().messages.map((m) => m.text)).toEqual(['first', 'b'])
+  })
+
+  it('two messages with the same words are two: the second still waits when the first is taken', () => {
+    const now = Date.now()
+    const f = claudeFile()
+    write(f, [user('first', now - 9000), op('enqueue', now - 8000, 'ok'), op('enqueue', now - 7000, 'ok'), op('dequeue', now - 5000), user('ok', now - 5000)])
+    store.scan(now)
+    expect(waiting()).toEqual(['ok'])
+    expect(one().messages.map((m) => m.text)).toEqual(['first', 'ok'])
+  })
+
+  it('messages taken together as one leave the queue together, and a word inside another word is not a match', () => {
+    const now = Date.now()
+    const f = claudeFile()
+    write(f, [user('first', now - 9000), op('enqueue', now - 8000, 'fix the title'), op('enqueue', now - 7000, 'and the footer'), op('enqueue', now - 6500, 'ok')])
+    append(f, [op('dequeue', now - 5000), user('fix the title\nand the footer look', now - 5000)])
+    store.scan(now)
+    expect(waiting()).toEqual(['ok'])
+  })
+
+  it('a background task\'s notification or a command in the queue is not a message, and keeps the count in step', () => {
+    const now = Date.now()
+    const f = claudeFile()
+    write(f, [user('first', now - 9000), op('enqueue', now - 8000, '<task-notification>done</task-notification>'), op('enqueue', now - 7500, '/compact'), op('enqueue', now - 7000, 'mine')])
+    store.scan(now)
+    expect(waiting()).toEqual(['mine'])
+    append(f, [op('dequeue', now - 6000)])
+    store.scan(now)
+    expect(waiting()).toEqual(['mine'])
+  })
+
+  it('a message signed by an agent waits as that agent\'s, not as the person\'s', () => {
+    const now = Date.now()
+    const f = claudeFile()
+    write(f, [user('first', now - 9000), op('enqueue', now - 8000, '[from:weevboss] check the tests')])
+    store.scan(now)
+    expect(waitingOf(one())).toMatchObject([{ role: 'orchestrator', author: 'weevboss', queued: true }])
   })
 })
 

@@ -1188,16 +1188,26 @@ describe('auto — talking a task over (the negotiation)', () => {
     expect(await o.talk('nope', 'hello', P)).toBeNull()
   })
 
-  it('one turn at a time per task; ✓ waits for it, and takes the version on screen', async () => {
+  it('one turn at a time per task: a question asked meanwhile waits its turn and gets its own answer; ✓ waits for them, and takes the version on screen', async () => {
     const { o, id } = await proposed()
     let release!: (s: string) => void
     model.mockImplementationOnce(() => new Promise((r) => (release = r)))
     const first = o.talk(id, 'only the e2e tests', P)
-    expect((await o.talk(id, 'and at night', P))!.reply).toBe(O.en.talkBusy)
+    answer('It already runs at night.')
+    const second = o.talk(id, 'and at night', P)
+    await flush()
+    // The proposal, then the first question only: the second waits, it is not refused.
+    expect(model).toHaveBeenCalledTimes(2)
     expect(o.accept(id)).toBe('busy')
     release(JSON.stringify({ reply: 'Only the e2e tests now.', patch: { title: 'E2E tests of myshop', prompt: 'Run and harden only the end-to-end tests of myshop, then stop.' } }))
-    await first
-    expect(model).toHaveBeenCalledTimes(2)
+    const [r1, r2] = await Promise.all([first, second])
+    expect(r1).toMatchObject({ reply: 'Only the e2e tests now.', changed: ['title', 'prompt'] })
+    expect(r2!.reply).toBe('It already runs at night.')
+    expect(r2!.failed).toBeUndefined()
+    // Each answered once, in the order asked: the second's prompt already holds the first answer.
+    expect(model).toHaveBeenCalledTimes(3)
+    expect(model.mock.calls[2][0]).toContain('Only the e2e tests now.')
+    expect(o.list()[0].talk!.map((l) => l.text)).toEqual(['only the e2e tests', 'Only the e2e tests now.', 'and at night', 'It already runs at night.'])
     // The screen still shows the old version (rev 0): refused, the app refreshes.
     expect(o.accept(id, 0)).toBe('busy')
     expect(o.accept(id, 1)).toBe(true)
@@ -1212,7 +1222,7 @@ describe('auto — talking a task over (the negotiation)', () => {
     expect(text).toContain('- they asked: only the e2e tests')
     expect(text).toContain('- answer kept: Only the e2e tests now.')
     expect(text).toContain('never push')
-    expect(o.list()[0].talk).toHaveLength(2)
+    expect(o.list()[0].talk).toHaveLength(4)
     expect(agreedDigest(undefined, { user: (s) => s, auto: (s) => s })).toBe('')
     // Questions alone are no agreement.
     const q = [{ who: 'user' as const, text: 'what is it?', at: T0 }, { who: 'auto' as const, text: 'Tests.', at: T0 }]

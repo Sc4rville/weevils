@@ -14,7 +14,7 @@ import TM from '../../src/i18n/thread.ts'
 import { FindBar } from './find.tsx'
 import { Composer, Prose, UserPhotos, spring } from '../../src/ui/bits.tsx'
 import { Presence } from '../../src/ui/convo/presence.tsx'
-import { Mine, Reply, StreamedDraft, useWatched } from '../../src/ui/convo/thread.tsx'
+import { Mine, QueueTag, Reply, StreamedDraft, useWatched } from '../../src/ui/convo/thread.tsx'
 import { useFollow } from '../../src/ui/follow.ts'
 import { FollowDown } from '../../src/ui/followdown.tsx'
 import { userCaption, userPhotos } from '../../src/ui/format.ts'
@@ -23,7 +23,7 @@ import { FilledIcon, Icon } from '../../src/ui/icons.tsx'
 import DM from '../../src/i18n/devil.ts'
 import { useApp } from '../../src/ui/app-context.tsx'
 import { projectColor } from '../../src/ui/project-color.ts'
-import { MAX_TALKS, closeTalk, markSeen, say, setRoom, setTalkDevil, stopTalk, showTalk as show, startTalk, talkTitle, useSideTalksHere, useTalkDevil, useTalkOwner, useTalks, type Talk } from './side-talk-data.ts'
+import { MAX_TALKS, closeTalk, markSeen, say, setRoom, setTalkDevil, stopTalk, showTalk as show, startTalk, talkTitle, useSideTalksHere, useTalkDevil, useTalkOwner, useTalks, aheadIn, type Talk, type Turn } from './side-talk-data.ts'
 
 export { MAX_TALKS, setTalkOwner, startTalk, talkTitle, useSideTalksHere, useTalks, type Talk, type Turn } from './side-talk-data.ts'
 
@@ -260,6 +260,38 @@ function TalkPanel({ talk, wide, shade, tile: at, way, style }: {
   }
   const moves = at ? tileMoves(at) : PHONE
 
+  // Each turn keeps its own element wherever the talk puts it (a message that waited moves after the answer before
+  // it): told by who said it and when, never by its rank.
+  const keys = new Map<string, number>()
+  const keyOf = (x: Turn) => {
+    const k = `${x.who}:${x.at}`
+    const n = keys.get(k) ?? 0
+    keys.set(k, n + 1)
+    return n ? `${k}:${n}` : k
+  }
+  const keyed = talk.turns.map((x) => ({ x, key: keyOf(x) }))
+  const inTalk = keyed.filter(({ x }) => !aheadIn(x))
+  const ahead = keyed.filter(({ x }) => aheadIn(x))
+  // One sign for all that wait, on the last of them: « send now » stops the answer under way, the server answers
+  // what waited next (server/side-talks.ts stop).
+  const tagged = [...ahead].reverse().find(({ x }) => aheadIn(x) === 'queued')?.key
+  const stops = waiting && snap.stops && !talk.id.startsWith('draft-') ? () => stopTalk(talk.id) : undefined
+  const turn = ({ x, key }: { x: Turn; key: string }) => {
+    const came = cameLater(`${talk.id}:${key}`)
+    const cls = `nx-talk-turn ${x.who}${x.kind ? ` ${x.kind}` : ''}${x.devil ? ' devil' : ''}`
+    const inner = (
+      <>
+        <span className="who">{x.who === 'you' ? t.you : x.devil ? td.devil : who}</span>
+        {x.kind === 'failed' ? <p>{t.failed}</p> : x.who === 'boss' ? (
+          <Reply id={`${talk.id}:${key}`} text={x.text} at={came ? Date.now() : 0} conv={conv} watched={came}>{(part) => <Prose text={part} />}</Reply>
+        ) : <YourTurn text={x.text} />}
+        {x.kind === 'stopped' && <p className="nx-talk-stopped">{t.stopped}</p>}
+      </>
+    )
+    return x.who === 'you'
+      ? <Mine key={key} className={cls} flies={came} state={aheadIn(x) ?? 'sent'} tag={key === tagged ? <QueueTag author={answerer} onNow={stops} /> : undefined}>{inner}</Mine>
+      : <div key={key} className={cls}>{inner}</div>
+  }
   return (
     <motion.section className={`nx-talk ${wide ? 'tiled' : 'full'}${devilOn ? ' devil-on' : ''}`} style={{ ...style, ...tint, '--k': shade } as unknown as React.CSSProperties} role="region" aria-label={`${t.side}: ${title}`}
       custom={heading} variants={moves} initial="in" animate="at" exit="out" transition={wide ? TILE : spring}
@@ -287,20 +319,7 @@ function TalkPanel({ talk, wide, shade, tile: at, way, style }: {
         // A picture that arrives after the talk was drawn would push its end out of sight: kept in view when you were there.
         onLoadCapture={(e) => { const el = body.current; if (el && e.target instanceof HTMLImageElement && el.scrollHeight - el.scrollTop - el.clientHeight < e.target.offsetHeight + 80) el.scrollTop = el.scrollHeight }}>
         {talk.quote && <blockquote className="nx-talk-quote">{talk.quote}</blockquote>}
-        {talk.turns.map((x, i) => {
-          const came = cameLater(`${talk.id}:${i}`)
-          const cls = `nx-talk-turn ${x.who}${x.kind ? ` ${x.kind}` : ''}${x.devil ? ' devil' : ''}`
-          const inner = (
-            <>
-              <span className="who">{x.who === 'you' ? t.you : x.devil ? td.devil : who}</span>
-              {x.kind === 'failed' ? <p>{t.failed}</p> : x.who === 'boss' ? (
-                <Reply id={`${talk.id}:${i}`} text={x.text} at={came ? Date.now() : 0} conv={conv} watched={came}>{(part) => <Prose text={part} />}</Reply>
-              ) : <YourTurn text={x.text} />}
-              {x.kind === 'stopped' && <p className="nx-talk-stopped">{t.stopped}</p>}
-            </>
-          )
-          return x.who === 'you' ? <Mine key={i} className={cls} flies={came}>{inner}</Mine> : <div key={i} className={cls}>{inner}</div>
-        })}
+        {inTalk.map(turn)}
         {/* Its answer as it is written (the server streams it), then the answer itself takes its place and carries on
             from the same word. */}
         {waiting && (
@@ -308,6 +327,8 @@ function TalkPanel({ talk, wide, shade, tile: at, way, style }: {
             {(part) => <Prose text={part} />}
           </StreamedDraft>
         )}
+        {/* Yours that are not in the talk yet (on their way, or waiting behind the answer under way): at its end. */}
+        {ahead.map(turn)}
         {/* The line at work: what it does now in its own words (the fork's real tool step), rolling when they change. */}
         {/* Its place is kept while nobody works: an answer landing moves nothing. */}
         <div className={`nx-talk-turn boss working${waiting ? '' : ' at-rest'}`} aria-hidden={!waiting || undefined}>{waiting ? <Presence author={answerer} words={talk.doing || undefined} writing={!!talk.draft} /> : <span className="who presence">{'\u00a0'}</span>}</div>
@@ -326,7 +347,7 @@ function TalkPanel({ talk, wide, shade, tile: at, way, style }: {
               <FilledIcon name="devil" />
             </button>
           )}
-          onStop={waiting && snap.stops && !talk.id.startsWith('draft-') ? () => stopTalk(talk.id) : undefined} />
+          onStop={stops} />
       </div>
     </motion.section>
   )

@@ -9,7 +9,7 @@ import { flowParagraph } from './diagram'
 import { DiagramBlock, DiagramView, isDiagram } from './diagram-view'
 import { dismissNotice } from './notice-store'
 import { AnimatePresence, motion, type Transition } from 'motion/react'
-import { createContext, memo, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
+import { Fragment, createContext, memo, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { api } from '../api'
 import { useCaptureSuggestion } from './capture-suggestion'
@@ -49,7 +49,7 @@ import { LinkMark, Marked } from './link-mark'
 import { isBareLabel, shortLink } from '../../shared/link-brands'
 import { autoOfSession, slotOf } from './auto-model'
 import { LiveBlock, Words, useFresh } from './convo/live'
-import { Arrive, Reply, continues, isStandIn, useMine, useWatched } from './convo/thread'
+import { Arrive, QueueTag, Reply, continues, isAhead, isStandIn, useMine, useWatched, type MineState } from './convo/thread'
 import { Done, LIFE_OUT, Presence, Rolling, useTurnEnd } from './convo/presence'
 import { openOut } from './out-link'
 
@@ -511,6 +511,7 @@ export function Composer({
   autoFocus = false,
   onStop,
   tools,
+  apart = false,
 }: {
   placeholder: string
   label: string
@@ -552,6 +553,9 @@ export function Composer({
   onStop?: () => void | Promise<void | StopOutcome>
   /** A box's own buttons, after the files' « + » (a side talk's « obliterated » switch). */
   tools?: ReactNode
+  /** Each message leaves at once, never after the one before it: where `onSend` only ends when the answer is there (an
+   *  automation's talk), so a second message is never held in the box's own line (the server answers them in order). */
+  apart?: boolean
 }) {
   const t = useT(M)
   const tc = useT(CM)
@@ -678,7 +682,7 @@ export function Composer({
       }
     }
     // Nothing ahead: it leaves now, inside the gesture (a preview's capture needs it); otherwise after the one ahead.
-    const run = inFlight.current ? queue.current.then(go) : go()
+    const run = inFlight.current && !apart ? queue.current.then(go) : go()
     inFlight.current++
     queue.current = run.catch(() => undefined).finally(() => { inFlight.current-- })
   }
@@ -1163,7 +1167,7 @@ export function ReplyQuote({ quote, expand }: { quote: Quote; expand?: () => voi
   )
 }
 
-function Bubble({ className, style, who, copy, mid, win, quote, mine, flies, children }: { className: string; style?: React.CSSProperties; who: string; copy: string; mid?: string; win?: Win; quote?: ReactNode; /** A message of yours: on its way (its stand-in), or in the thread. It leaves the box and settles (convo/thread.tsx). */ mine?: 'sending' | 'sent'; /** It is the stand-in you just sent: it comes from the box. */ flies?: boolean; children: ReactNode }) {
+function Bubble({ className, style, who, copy, mid, win, quote, mine, flies, tag, children }: { className: string; style?: React.CSSProperties; who: string; copy: string; mid?: string; win?: Win; quote?: ReactNode; /** A message of yours: on its way (its stand-in), waiting behind the turn under way, or in the thread. It leaves the box and settles (convo/thread.tsx). */ mine?: MineState; /** It is the stand-in you just sent: it comes from the box. */ flies?: boolean; /** The sign on the last message that waits (convo/thread.tsx QueueTag). */ tag?: ReactNode; children: ReactNode }) {
   const t = useT(C)
   const [copied, setCopied] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
@@ -1233,6 +1237,7 @@ function Bubble({ className, style, who, copy, mid, win, quote, mine, flies, chi
         {quote && !copied ? <span className="who-line">{who && <span className="who">{who}</span>}{quote}</span> : (copied || who) && <span className="who">{copied ? t.copied : who}</span>}
         {children}
       </div>
+      {tag}
     </div>
   )
 }
@@ -1521,7 +1526,7 @@ export const authorTone = (a: Author) => (a.color ? { className: 'tone orch ext'
 
 /** after(id) : ce qui s'affiche sous un message (la barre de questions d'askthread.tsx), id = data-mid du message. */
 export function Messages({
-  messages,
+  messages: messagesGiven,
   author,
   working = false,
   after,
@@ -1535,6 +1540,8 @@ export function Messages({
   conv,
   queued = false,
   since,
+  onNow,
+  draft,
 }: {
   messages: Message[]
   author: string
@@ -1562,7 +1569,19 @@ export function Messages({
    *  (Session.workStartedAt): said on the line at work (convo/presence.tsx). */
   queued?: boolean
   since?: number | null
+  /** « Send now » on a message that waits (convo/thread.tsx QueueTag): the conversation's own stop, which cuts the
+   *  turn under way so the runtime reads what waited. None: the sign only says it waits. */
+  onNow?: () => unknown
+  /** The words being written (the caller's StreamedDraft): drawn after the thread's messages and before those that
+   *  are not in it yet (yours on their way, yours that wait), which stay at the foot until the agent reads them. */
+  draft?: ReactNode
 }) {
+  // Not in the thread yet (convo/thread.tsx isAhead): your messages on their way, and those the server holds while
+  // they wait behind the turn under way. Drawn at the foot, after what is being written; everything below reads the
+  // thread itself.
+  const given = messagesGiven
+  const messages = useMemo(() => (given.some(isAhead) ? given.filter((m) => !isAhead(m)) : given), [given])
+  const ahead = useMemo(() => given.filter(isAhead), [given])
   const reactionSlot = useContext(ReactionSlot)
   const t = useT(M)
   const td = useT(D)
@@ -1691,19 +1710,23 @@ export function Messages({
   // Your message's stand-in and the server's copy of it are one element: the copy takes the stand-in's place under
   // the same key, so its flight from the box is never cut short and nothing is drawn twice.
   const alias = useRef(new Map<string, string>())
-  const before = useRef<{ standIns: Map<string, string>; yours: Set<string> }>({ standIns: new Map(), yours: new Set() })
+  // A message of yours goes through up to three copies: its stand-in (this device), the one the server holds while it
+  // waits, the one in the thread. Each takes the place of the one before it, as the same element.
+  const rank = (m: Message) => (isStandIn(m.id) ? 0 : isAhead(m) ? 1 : 2)
+  const before = useRef<{ ahead: Map<string, { words: string; rank: number }>; seen: Set<string> }>({ ahead: new Map(), seen: new Set() })
   {
     // Read from the last paint and this one only: drawn twice, it pairs the same way (nothing here counts renders).
-    const here = new Set(messages.filter((m) => isStandIn(m.id)).map((m) => m.id))
-    const left = [...before.current.standIns].filter(([id]) => !here.has(id))
+    const here = new Set(ahead.map((m) => m.id))
+    const left = [...before.current.ahead].filter(([id]) => !here.has(id))
     if (left.length) {
       const said = (t: string) => userCaption(t).replace(/\s+/g, ' ').trim()
-      const copies = messages.filter((m) => m.role === 'user' && !isStandIn(m.id) && !before.current.yours.has(m.id))
+      const copies = given.filter((m) => (m.role === 'user' || m.role === 'orchestrator') && !isStandIn(m.id) && !before.current.seen.has(m.id))
       const taken = new Set<string>()
-      for (const [id, words] of left) {
+      for (const [id, was] of left) {
+        const next = copies.filter((m) => !taken.has(m.id) && rank(m) > was.rank)
         // Its own copy: the new message that holds its words (another device's message may have come with it); the
         // newest one when none says so (a photo's path added, several sends read as one).
-        const copy = copies.find((m) => !taken.has(m.id) && !!words && said(m.text).includes(words)) ?? [...copies].reverse().find((m) => !taken.has(m.id))
+        const copy = next.find((m) => !!was.words && said(m.text).includes(was.words)) ?? [...next].reverse().find((m) => m.role === 'user')
         if (!copy) continue
         taken.add(copy.id)
         alias.current.set(copy.id, alias.current.get(id) ?? id)
@@ -1712,8 +1735,11 @@ export function Messages({
   }
   useEffect(() => {
     const said = (t: string) => userCaption(t).replace(/\s+/g, ' ').trim()
-    before.current = { standIns: new Map(messages.filter((m) => isStandIn(m.id)).map((m) => [m.id, said(m.text)])), yours: new Set(messages.filter((m) => m.role === 'user' && !isStandIn(m.id)).map((m) => m.id)) }
-  }, [messages])
+    before.current = {
+      ahead: new Map(ahead.map((m) => [m.id, { words: said(m.text), rank: rank(m) }])),
+      seen: new Set(given.filter((m) => (m.role === 'user' || m.role === 'orchestrator') && !isStandIn(m.id)).map((m) => m.id)),
+    }
+  }, [given]) // eslint-disable-line react-hooks/exhaustive-deps
   // Another model's answer written straight into the thread: it grows while that model works, whatever else the
   // thread does meanwhile (a message of yours under it, weevboss starting a turn).
   const growingId = snap.devil?.working ? [...messages].reverse().find((m) => m.devil && m.role === 'assistant')?.id : undefined
@@ -1759,6 +1785,20 @@ export function Messages({
   let lastBy: string | undefined
   // weevboss's thread: where its engine changed (Codex carrying on at Claude's limit), named once (engine-handover.tsx).
   const engineAt = useMemo(() => (boss ? handovers(messages) : new Map<string, Tool>()), [boss, messages])
+  // Where a message of yours is (convo/thread.tsx MineState). On its way until the server says it has it. Then, while
+  // the agent works, it waits behind the turn under way: the server's own word once its copy is here (Message.queued,
+  // the runtime's queue), and until then what a message it accepted during a turn that was already running is.
+  const mineOf = (m: Message): MineState | undefined => {
+    if (m.role !== 'user') return undefined
+    if (isStandIn(m.id)) {
+      const mine = m as { accepted?: boolean; behind?: boolean }
+      // `behind`: a turn was already under way when you sent it (a message sent at rest starts a turn, it never waits).
+      return !mine.accepted ? 'sending' : mine.behind && working ? 'queued' : 'sent'
+    }
+    return m.queued ? 'queued' : 'sent'
+  }
+  // One sign for all that wait, on the last of them (never a label on each).
+  const tagged = ahead.some((m) => m.queued) ? [...ahead].reverse().find((m) => mineOf(m) === 'queued')?.id : undefined
   const renderGroup = (g: Group, i: number, who: string, cont: boolean): ReactNode =>
     g.kind === 'stopped' ? (
       <Arrive key={g.m.id} instant={i < instantBelow}>
@@ -1788,7 +1828,7 @@ export function Messages({
     ) : (
       // In place at once: an older page, the server's copy of a message whose stand-in was there, and a reply that
       // takes over from the words it was drafted with.
-      <Arrive key={alias.current.get(g.m.id) ?? g.m.id} cut={isStandIn(g.m.id)} instant={i < instantBelow || alias.current.has(g.m.id) || (g.m.role === 'assistant' && i >= groups.length - 2 && continues(convKey, withoutMachinePrefix(g.m.text)))}>
+      <Arrive key={alias.current.get(g.m.id) ?? g.m.id} cut={isAhead(g.m)} instant={i < instantBelow || alias.current.has(g.m.id) || (g.m.role === 'assistant' && i >= groups.length - 2 && continues(convKey, withoutMachinePrefix(g.m.text)))}>
         {engineAt.has(g.m.id) && <EngineHandover tool={engineAt.get(g.m.id)!} />}
         {openSteps.has(g.m.id) && stepsBefore.get(g.m.id) && <Steps steps={stepsBefore.get(g.m.id)!} live={false} plain />}
         <div onClick={(e) => toggleSteps(g.m.id, e)}>
@@ -1803,8 +1843,9 @@ export function Messages({
           quote={quotes.has(g.m.id) ? <ReplyQuote quote={quotes.get(g.m.id)!} expand={() => setAll(true)} /> : undefined}
           // On its way until the server says it has it (a stand-in's `accepted`), then whole: received, even while the
           // agent is still busy with something else.
-          mine={g.m.role === 'user' ? (isStandIn(g.m.id) && !(g.m as { accepted?: boolean }).accepted ? 'sending' : 'sent') : undefined}
+          mine={mineOf(g.m)}
           flies={isStandIn(g.m.id)}
+          tag={g.m.id === tagged ? <QueueTag author={author} onNow={onNow} /> : undefined}
         >
           {g.m.role === 'user' ? (
             <>
@@ -1883,6 +1924,15 @@ export function Messages({
         out.push(renderGroup(g, item.i, named(g.m, by, lastBy), by === lastBy && !paused))
         lastBy = by
         return out
+      })}
+      {/* What is being written, then what is not in the thread yet: your messages on their way and those that wait
+          behind the turn under way stay at the foot until the agent reads them (then each is in the thread, the same
+          element, where it was). */}
+      {draft !== undefined && <Fragment key="draft-slot">{draft}</Fragment>}
+      {ahead.map((m, k) => {
+        const by = speakerOf(m)
+        const prev = k ? speakerOf(ahead[k - 1]) : undefined
+        return renderGroup({ kind: 'msg', m } as Group, groups.length + k, named(m, by, prev), by === prev)
       })}
       {/* A session at work with no step to tell yet (it reads your message, it thinks, it writes): the same line, at
           the same place as the live step that will follow it. A thread is never still while its agent works. */}

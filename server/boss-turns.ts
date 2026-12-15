@@ -90,7 +90,13 @@ export interface Queued {
   cid?: string
   /** Capture ids of the messages that joined it while it waited (a burst answered by one turn). */
   more?: string[]
+  /** Each message of the person it holds, as sent, in order: one turn reads a burst as one, the thread shows every
+   *  message waiting as its own (absent: a wake-up, or a queue written by an older version). */
+  said?: Said[]
 }
+
+/** A message of the person in weevboss's queue: its own identity (the delivery's id when it has one), words and time. */
+export interface Said { id: string; text: string; at: number }
 
 /** Every capture id a queued turn answers. */
 export const queuedCids = (q: Queued | undefined): string[] => (q ? [q.cid, ...(q.more ?? [])].filter((c): c is string => !!c) : [])
@@ -177,7 +183,26 @@ export class BossTurns {
     this.save()
   }
 
-  enqueue(text: string, cid?: string, events?: WakeEvent[], proactive = false) {
+  /** The person's messages of the turn that just started, until the thread shows them (in memory: after a restart
+   *  the thread simply shows them when the turn writes them). */
+  private taking: { said: Said[]; at: number } | undefined
+  /** The person's messages that are not in the thread yet, in order: those of the turn starting now (`waits` false),
+   *  then those that wait behind it. `shown`: true when the thread already shows these words (then it is forgotten). */
+  /** Whether any message of the person is out of the thread right now (cheap: asked at every snapshot). */
+  get anyWaiting(): boolean { return !!this.taking || this.s.queue.some((q) => !q.proactive && !!q.said?.length) }
+  waiting(shown: (text: string, at: number) => boolean, now = Date.now()): (Said & { waits: boolean })[] {
+    if (this.taking) {
+      this.taking.said = this.taking.said.filter((m) => !shown(m.text, m.at))
+      if (!this.taking.said.length || now - this.taking.at > 90_000) this.taking = undefined
+    }
+    return [...(this.taking?.said ?? []).map((m) => ({ ...m, waits: false })), ...this.s.queue.flatMap((q) => (q.proactive ? [] : q.said ?? [])).map((m) => ({ ...m, waits: true }))]
+  }
+
+  /** `id`: the message's own identity (its delivery's id), kept while it waits. */
+  enqueue(text: string, cid?: string, events?: WakeEvent[], proactive = false, id?: string) {
+    // The same delivery twice (its id already waits): once.
+    if (id && this.s.queue.some((q) => q.said?.some((m) => m.id === id))) return
+    const said: Said[] = !proactive && !events?.length && text.trim() ? [{ id: id ?? crypto.randomUUID(), text, at: Date.now() }] : []
     // A burst (dictated in pieces, a precision, « that's my question »): a message that arrives while the previous one
     // still waits joins it, so one turn reads them together and answers once, instead of one reply per piece.
     const last = this.s.queue.at(-1)
@@ -187,10 +212,11 @@ export class BossTurns {
       const parts = [...new Set([...a.parts, ...b.parts])]
       last.text = [a.text, b.text].filter(Boolean).join('\n') + (parts.length ? ` ⟦weevils — ${parts.join(' — ')}⟧` : '')
       if (cid) last.more = [...(last.more ?? []), cid]
+      if (said.length) last.said = [...(last.said ?? []), ...said]
       this.save()
       return
     }
-    this.s.queue.push({ text, at: Date.now(), ...(cid ? { cid } : {}), ...(events?.length ? { events, proactive } : {}) })
+    this.s.queue.push({ text, at: Date.now(), ...(cid ? { cid } : {}), ...(events?.length ? { events, proactive } : {}), ...(said.length ? { said } : {}) })
     this.save()
   }
 
@@ -420,6 +446,7 @@ export class BossTurns {
   started(t: PreparedTurn): Queued | undefined {
     const q = this.s.queue.shift()
     this.sealed = undefined
+    if (q?.said?.length) this.taking = { said: [...(this.taking?.said ?? []), ...q.said], at: Date.now() }
     this.s.turns = [...this.s.turns, t.id].slice(-2000)
     this.save()
     fs.appendFileSync(path.join(this.dir, 'metrics.jsonl'), JSON.stringify({ id: t.id, at: Date.now(), stable: t.stableTokens, recent: t.recentTokens, ledger: t.ledgerTokens ?? 0, live: t.liveTokens ?? 0, ...(t.fast ? { fast: true, weight: t.weight } : {}), ...(t.start ? { start: t.start } : {}), proactive: !!q?.proactive, events: q?.events?.map((e) => e.key), rebuilt: t.rebuilt }) + '\n')

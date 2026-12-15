@@ -12,7 +12,7 @@ import type { Brick } from '../../shared/setup.ts'
 import { AnimatePresence, motion } from 'motion/react'
 import type { Message, ReplyTo } from '../../shared/api.ts'
 import { Composer as AppComposer, Messages, Prose, ReactionSlot, ReplyQuote, sentPhotos, type Attachment } from '../../src/ui/bits.tsx'
-import { StreamedDraft } from '../../src/ui/convo/thread.tsx'
+import { StreamedDraft, held } from '../../src/ui/convo/thread.tsx'
 import { Done, Presence, useTurnEnd } from '../../src/ui/convo/presence.tsx'
 import { FollowDown } from '../../src/ui/followdown.tsx'
 import { draftQuote } from '../../src/ui/reply-quote.ts'
@@ -22,7 +22,7 @@ import { useFollow } from '../../src/ui/follow.ts'
 import { useOlderMessages } from '../../src/ui/older-messages.ts'
 import { visible } from './data.ts'
 import { attachmentUrl, userCaption, userPhotos } from '../../src/ui/format.ts'
-import { stillPending, type Pending } from './pending.ts'
+import { stillPending, words, type Pending } from './pending.ts'
 import { LabList, LabSwitch, useLab } from './lab.tsx'
 import { api } from '../../src/api.ts'
 import { useT } from '../../src/i18n/index.ts'
@@ -68,7 +68,7 @@ function useGutter(scroll: React.RefObject<HTMLDivElement | null>) {
   return w
 }
 
-export function Chat({ id, messages: thread, working: busy, draft, draftReplyTo, author, placeholder, label, empty, loading, send, everything = false, stoppable = true, queued = false }: {
+export function Chat({ id, messages: thread, working: busy, draft, draftReplyTo, author, placeholder, label, empty, loading, send, everything = false, stoppable = true, queued = false, queue }: {
   id: string | null
   messages: Message[] | null
   working: boolean
@@ -88,6 +88,9 @@ export function Chat({ id, messages: thread, working: busy, draft, draftReplyTo,
   stoppable?: boolean
   /** A message of yours waits behind the turn under way (Snapshot.mainQueued): said on the line at work. */
   queued?: boolean
+  /** Your messages the server has and the thread does not yet (Snapshot.mainWaiting): those that wait behind the turn
+   *  under way (Message.queued) and the one being read now. */
+  queue?: Message[]
 }) {
   // The name over a reply: none in weevboss's own thread (only weevboss talks there).
   const who = id === null && author === 'weevboss' ? '' : author
@@ -112,19 +115,22 @@ export function Chat({ id, messages: thread, working: busy, draft, draftReplyTo,
     return { ...chips, after: (mid: string) => <>{rx.peek(mid)}{chips.after(mid)}</> }
   }
   const [pending, setPending] = useState<Pending[]>([])
+  // The thread and, after it, what the server holds of yours that is not in it yet (it waits behind the turn under
+  // way, or is being read): a stand-in gives its place to the server's copy, whichever of the two comes first.
+  const known = useMemo(() => (messages && queue?.length ? [...messages, ...held(queue)] : messages), [messages, queue])
   // Your message, once the server has it, takes the place of its stand-in without moving again.
   useLayoutEffect(() => {
     if (!pending.length) return
-    const left = stillPending(pending, messages ?? [])
+    const left = stillPending(pending, known ?? [])
     if (left.length !== pending.length) setPending(left)
-  }, [messages]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [known]) // eslint-disable-line react-hooks/exhaustive-deps
   // Your messages on their way are in the thread like the others, at its end (bits.tsx Messages draws a stand-in and
   // lets the server's copy take its place without a move).
   // Read against the thread in the same paint: the copy arrives and its stand-in leaves together, never both on screen.
   const withMine = useMemo(() => {
-    const onWay = messages && pending.length ? stillPending(pending, messages) : []
-    return messages && onWay.length ? [...messages, ...onWay.map((p) => ({ id: `pending-${p.key}`, role: 'user' as const, text: p.text, at: p.at ?? 0, photos: p.photos, accepted: p.accepted }))] : messages
-  }, [messages, pending])
+    const onWay = known && pending.length ? stillPending(pending, known) : []
+    return known && onWay.length ? [...known, ...onWay.map((p) => ({ id: `pending-${p.key}`, role: 'user' as const, text: p.text, at: p.at ?? 0, photos: p.photos, accepted: p.accepted, behind: p.behind }))] : known
+  }, [known, pending])
   const last = shown.at(-1)
   const follow = useFollow(scroll, true, 120, `${last?.id}:${last?.text.length}:${pending.length}:${working}:${draft?.length ?? 0}`)
   useEffect(() => setPending([]), [id])
@@ -151,8 +157,9 @@ export function Chat({ id, messages: thread, working: busy, draft, draftReplyTo,
     // will, its picture and your words only.
     const typed = userCaption(text)
     const photos = [...userPhotos(text).map((p) => ({ url: attachmentUrl(p), name: p.split('/').at(-1) ?? '' })), ...sentPhotos(files ?? [])]
-    const known = new Set((messages ?? []).filter((m) => m.role === 'user').map((m) => m.id))
-    if (typed || photos.length) setPending((p) => [...p, { key, text: typed, photos, known, at: Date.now() }])
+    const seen = new Set((known ?? []).filter((m) => m.role === 'user').map((m) => m.id))
+    const waited = (queue ?? []).filter((m) => m.role === 'user').map((m) => words(m.text))
+    if (typed || photos.length) setPending((p) => [...p, { key, text: typed, photos, known: seen, waited, at: Date.now(), behind: busy }])
     navigator.vibrate?.(8)
     follow.toEnd()
     try {
@@ -165,6 +172,24 @@ export function Chat({ id, messages: thread, working: busy, draft, draftReplyTo,
     }
   }
 
+  // The stop of this conversation's turn under way: the stop sign in the box, and « send now » on a message that waits
+  // (the runtime then reads what waited: docs/conversation-life.md).
+  const stopTurn = busy && stoppable && !remarking ? () => (id === null ? api.mainStop() : api.key(id, 'esc').then(() => undefined)) : undefined
+  // Its words as they are written, between the thread and your messages that are not in it yet (Messages' `draft`).
+  // Not held by any exit animation: the reply takes this place in the same paint and carries on from the same word
+  // (src/ui/convo/live.tsx). As fresh as the open stream brings them, a few words at a time (src/ui/convo/drafts.ts):
+  // only this bubble is drawn again as they come, never the thread.
+  const draftSlot = waiting ? (
+    <StreamedDraft k={id === null ? 'main' : `chat:${id}`} snap={draft} conv={id ?? 'main'} frame={(words) => (
+      <div className="msg band draft">
+        {/* weevboss's own thread (id null): no name over its reply, as on its finished messages. */}
+        <div className="in">{draftQ ? <span className="who-line">{who && <span className="who">{who}</span>}<ReplyQuote quote={draftQ} /></span> : who && <span className="who">{who}</span>}{words}</div>
+      </div>
+    )}>
+      {(part) => <Prose text={part} />}
+    </StreamedDraft>
+  ) : null
+
   return (
     <>
       <div className="nx-scroll" ref={scroll}>
@@ -173,24 +198,11 @@ export function Chat({ id, messages: thread, working: busy, draft, draftReplyTo,
           {!loading && shown.length === 0 && !pending.length && empty && <p className="nx-empty">{empty}</p>}
           {messages && rx.wrap(
             <ReactionSlot.Provider value={id === null ? rx.slot : null}>
-              <Messages messages={withMine ?? messages} author={author} working={working} everything={everything || finding} older={older} {...(id === null ? boss(messages) : {})} />
+              <Messages messages={withMine ?? messages} author={author} working={working} everything={everything || finding} older={older} {...(id === null ? boss(messages) : {})}
+                onNow={stopTurn} draft={draftSlot} />
             </ReactionSlot.Provider>,
           )}
           {id === null && <SyncLine />}
-          {/* Its words as they are written. Not held by any exit animation: the reply takes this place in the same paint
-              and carries on from the same word (src/ui/convo/live.tsx). */}
-          {waiting && (
-            // As fresh as the open stream brings them, a few words at a time (src/ui/convo/drafts.ts): only this
-            // bubble is drawn again as they come, never the thread.
-            <StreamedDraft k={id === null ? 'main' : `chat:${id}`} snap={draft} conv={id ?? 'main'} frame={(words) => (
-              <div className="msg band draft">
-                {/* weevboss's own thread (id null): no name over its reply, as on its finished messages. */}
-                <div className="in">{draftQ ? <span className="who-line">{who && <span className="who">{who}</span>}<ReplyQuote quote={draftQ} /></span> : who && <span className="who">{who}</span>}{words}</div>
-              </div>
-            )}>
-              {(part) => <Prose text={part} />}
-            </StreamedDraft>
-          )}
           {/* The line at work keeps its place at the foot of the thread, someone working or not: nothing in the thread
               moves when a turn starts or ends. */}
           <div className="nx-working working nx-presence">
@@ -221,7 +233,7 @@ export function Chat({ id, messages: thread, working: busy, draft, draftReplyTo,
         <AppComposer multiline voice voiceSends={id === null} sayErrors draftKey={remarking ? 'lab:remark' : `session:${id ?? '__main'}`} placeholder={remarking ? lt.remark : placeholder} label={remarking ? lt.remark : label}
           captureTo={{ to: id ?? 'weevboss', feedback: id === null }}
           onSend={(text) => submit(text).then(() => undefined)} onAttach={(text, files) => submit(text, files).then(() => undefined)}
-          onStop={busy && stoppable && !remarking ? () => (id === null ? api.mainStop() : api.key(id, 'esc').then(() => undefined)) : undefined} />
+          onStop={stopTurn} />
         )}
         </div>
       </div>

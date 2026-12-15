@@ -42,4 +42,18 @@ describe('stand-ins of sent messages', () => {
     const p = [stand('k1', 'on avait décidé ça ?', before), stand('k2', 'depuis quand elle existe', before), stand('k3', 'c ma question', before)]
     expect(stillPending(p, [...before, u('u1', 'on avait décidé ça ?\ndepuis quand elle existe\nc ma question ⟦weevils ctx⟧')])).toEqual([])
   })
+
+  it('a message that was already waiting when you sent this one is never taken for its copy, whatever id it enters the thread under', () => {
+    // « first » waited behind a turn (the server held it, out of the thread) when « second » was sent.
+    const second: Pending = { ...stand('k2', 'second', before), waited: ['first'] }
+    const held = [...before, u('q-1', 'first')]
+    expect(stillPending([{ ...second, known: new Set([...second.known, 'q-1']) }], held)).toHaveLength(1)
+    // The agent reads « first »: it is in the thread under a new id. Still not « second ».
+    expect(stillPending([{ ...second, known: new Set([...second.known, 'q-1']) }], [...before, u('u9', 'first')])).toHaveLength(1)
+    // Read together with another one that waited: the same.
+    const third: Pending = { ...stand('k3', 'third', before), waited: ['first', 'and more'] }
+    expect(stillPending([third], [...before, u('u9', 'first and more')])).toHaveLength(1)
+    // Its own copy ends it, in the queue or in the thread.
+    expect(stillPending([second], [...before, u('u9', 'first'), u('q-2', 'second')])).toEqual([])
+  })
 })

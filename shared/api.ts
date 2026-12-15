@@ -70,6 +70,10 @@ export interface Message {
   /** weevboss's thread: a line weevils writes about its own state, not weevboss speaking (a machine of yours offline). One
    *  quiet line, never a bubble; it goes away by itself once that state is back (server/setup.ts watchLinks). */
   notice?: { machine: string }
+  /** It waits behind the turn under way: received, held in the runtime's own queue (Claude Code's, Codex's, weevboss's
+   *  turns), not read by the agent yet. Real state, never a guess; such a message is not in the thread's messages but
+   *  in the list beside them (SessionDetail.waiting, Snapshot.mainWaiting). */
+  queued?: true
 }
 
 /** The message a reply answers: its id in the thread (or its ledger source), and its first words only when it is not in
@@ -639,6 +643,8 @@ export interface Snapshot {
   /** A question on weevboss's own screen (a permission, a menu), as plain words and answers; answered with its id. */
   mainQuestion?: { id: string; attention: string; attentionDetail?: string; choices: { id: string; label: string }[] }
   mainQueued: number
+  /** weevboss's thread: the person's messages that wait behind the turn under way, in order (Message.queued). */
+  mainWaiting?: Message[]
   /** Devil mode : modèle branché (DEVIL_API_URL) et réponse en cours ; talks : les side talks lui envoient aussi (un
    *  serveur plus ancien enverrait leurs messages à weevboss, l'app n'y propose alors pas l'interrupteur). */
   devil: { enabled: boolean; working: boolean; talks?: true }
@@ -707,6 +713,8 @@ export interface BandPage {
 export interface SessionDetail {
   session: Session
   messages: Message[]
+  /** Messages received while its agent works, in the order they will be read, not in `messages` yet (Message.queued). */
+  waiting?: Message[]
 }
 
 /** Une question posée depuis la vue d'un fichier ou un fil de conversation : le mot ou la sélection tapés, et ce qui les entoure. */
@@ -758,7 +766,8 @@ export interface SideTalkView {
   /** Shown (true) or shrunk out of the way (false); the same on every device. */
   open: boolean
   /** devil: sent to the devil model (shown as « obliterated »), or its answer. */
-  turns: { who: 'you' | 'boss'; text: string; at: number; kind?: 'failed' | 'stopped'; devil?: true }[]
+  /** waiting: a message of yours it has not started to answer (it answers another one first). */
+  turns: { who: 'you' | 'boss'; text: string; at: number; kind?: 'failed' | 'stopped'; devil?: true; waiting?: true }[]
   /** Beside this session (its fork answers), not beside weevboss's thread. */
   session?: string
   /** An item of a proposal page explained (« <slug>/<item> »): drawn on that page, never beside a thread. */

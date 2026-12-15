@@ -23,7 +23,10 @@ const sessionId = cmd[cmd.indexOf('--session-id') + 1] || cmd[cmd.indexOf('--res
 const ONESHOT = process.env.WEEVILS_PUMP_ONESHOT === '1'
 let sent = 0
 
-const state = { pid: process.pid, sessionId, ready: false, working: false, queued: 0, question: null, exited: null, at: Date.now() }
+/** A turn ended and the next one has not started. */
+let ended = false
+// waiting: the messages written to Claude's input while a turn runs, in order: it reads them one turn after the other.
+const state = { pid: process.pid, sessionId, ready: false, working: false, queued: 0, waiting: [], question: null, exited: null, at: Date.now() }
 /** With --include-partial-messages: the words of the text block being written, in state.draft (at most every 150 ms). */
 const DRAFTS = cmd.includes('--include-partial-messages')
 let draftSaved = 0
@@ -126,14 +129,21 @@ child.stdout.on('data', (d) => {
       if (DRAFTS && e?.type === 'content_block_start' && e.content_block?.type === 'text') { state.draft = ''; }
       else if (DRAFTS && e?.type === 'content_block_delta' && e.delta?.type === 'text_delta' && e.delta.text) { state.draft = (state.draft ?? '') + e.delta.text; saveDraft() }
     }
-    else if (m.type === 'system' && m.subtype === 'init') { if (!state.working) { state.working = true; save() } }
+    else if (m.type === 'system' && m.subtype === 'init') {
+      // A turn starts right after another ended: it is the oldest message that waited.
+      if (ended && state.waiting.length) { state.waiting.shift(); state.queued = state.waiting.length; state.working = false }
+      ended = false
+      if (!state.working) { state.working = true; save() }
+    }
     else if (m.type === 'assistant') {
       for (const c of m.message?.content ?? []) {
         if (c.type === 'text' && c.text.trim()) log(c.text)
         else if (c.type === 'tool_use') log(`· ${c.name} ${JSON.stringify(c.input ?? {}).slice(0, 100)}`)
       }
     } else if (m.type === 'result') {
-      state.working = false; state.queued = 0; delete state.draft; save()
+      // A turn ended: the oldest message that waited is the next turn (it leaves the list when that turn starts).
+      ended = true
+      state.working = false; state.queued = state.waiting.length; delete state.draft; save()
       log(`· done${m.is_error ? ' (error)' : ''}`)
       // One-shot (a weevboss turn started ahead of its message, server/boss-warm.ts): one message, one reply, then
       // claude exits like a `claude -p` run and the pane closes.
@@ -157,7 +167,10 @@ function control(request, ms) {
 function send(text, effort) {
   if (pending) return answer(undefined, text) // a message while a question is open is its answer
   if (ONESHOT && sent++) throw new Error('one message only')
-  if (state.working) state.queued++
+  if (state.working) state.waiting.push({ text: text.slice(0, 4000), at: Date.now() })
+  // Sent at rest: it is read at once, so nothing can still be waiting.
+  else state.waiting = []
+  state.queued = state.waiting.length
   state.working = true
   save()
   log(`> ${text.replace(/\s+/g, ' ').slice(0, 200)}${effort ? ` (effort ${effort})` : ''}`)

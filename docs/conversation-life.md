@@ -52,6 +52,7 @@ One curve out (`--life-out`), two times (`--life-fast` 160 ms, `--life` 240 ms):
 |---|---|---|
 | **The box** | waits with its caret: focused on a computer, a resting caret on a phone (no keyboard by itself). Its send arrow wakes when there is something to send, goes down under the finger, fires once. A file joins with a short rise. While you dictate, the mic shows your real voice level. | focus, the text, the files, the microphone's own stream |
 | **Your message** | leaves the box and settles in the thread, from where the box is. A touch lighter until the server has it, full once received. The box is empty in the same frame. Not sent: it comes back into the box, with the reason. | the send, the outbox receipt |
+| **Your message, while it waits** | sent while the agent works, it is never refused: it waits behind the turn under way. The same bubble, held back: its tint thinned, a fine dashed edge, at the foot of the thread, after what is being written. Several wait in the order sent. One small sign for all of them, astride the last one's edge: a dot that breathes and « Send now ». When the agent reads it, it fills in where it is: the same element from the box to the thread, nothing moves. | the runtime's own queue (`Message.queued`: `SessionDetail.waiting`, `Snapshot.mainWaiting`, a side talk's `waiting` turns) |
 | **Received** | its reaction settles on the bubble's corner (seen, handed over, being worked on, done). | `Message.reaction` |
 | **At work** | one line: the mark (weevboss's logo breathing, the star for an agent), what it is doing in plain words rolling when it changes (a phrase stays at least 0.7 s), the time after ten seconds. « Will read your message next » when yours waits behind the turn. | working, queued, the live tool step, a talk's `doing` |
 | **Words** | come by the word at a steady pace just behind the real text; each new word fades in alone; the paragraph being written is the only one worked on. Code, a table, a diagram come whole. While words come, the mark rests: they are the sign of life. | the draft the server streams (`event: draft`), or a whole message paced over at most 1.4 s |
@@ -61,6 +62,27 @@ One curve out (`--life-out`), two times (`--life-fast` 160 ms, `--life` 240 ms):
 | **Tool steps** | stay one calm line that rolls its words; finished steps fold behind the reply they led to. | the last tool step |
 | **A turn ends** | after real work (20 s or more): the mark stops, « done in 2 min » for a moment, then the line goes. A quick reply ends with nothing. | working turning false while you watch |
 | **An error** | nothing shakes: the words, in place, and what to do. | the send's failure, `apiError` |
+
+## A message sent while the agent works
+
+You are never blocked from sending: no box is disabled, hidden or held because an agent is busy, and nothing asks you
+to stop it first. What you send then waits its turn, and the app shows it waiting from the runtime's own state, never
+from a guess.
+
+- **Where it waits, and how weevils knows.** Claude Code keeps its own queue and writes it in its file
+  (« queue-operation » lines: `server/transcripts.ts` `waitingOf`); a structured session's words come from its pump
+  (`server/claude-pump.mjs`). Codex shows its queue on its screen (« Queued follow-up inputs »: `server/terminal.ts`
+  `codexQueue`) or holds it in its daemon (`server/codex-bridge.ts`). weevboss's turns queue on disk, each message
+  with its own identity even when one turn reads several (`server/boss-turns.ts` `Said`). A side talk marks its turns
+  `waiting` (`server/side-talks.ts`). An automation's talk and the other model answer one message after the other.
+- **When it is read.** In order, each once. Claude Code reads a waiting message at its next step inside the turn, or
+  as its next turn; Codex and weevboss at the end of the turn; several that waited may be read together.
+- **Send now** is the conversation's own stop: it cuts the turn under way, and what waited is read at once, in order.
+  So a stop never leaves a message unread: Claude Code and weevboss read their queue by themselves once the turn is
+  cut; Codex puts its queue back in its input box, and weevils sends it from there, once (`core.ts`
+  `sendCodexQueueBack`); a side talk answers what waited next. The stop sign in the box does the same thing.
+- **One identity.** A message is delivered once (the outbox), and is one element on screen from the box to the
+  thread: its stand-in, the copy that waits, the copy the agent read (`bits.tsx` `Messages`, convo/thread.tsx `held`).
 
 ## Where the words really stream
 
@@ -74,7 +96,8 @@ One curve out (`--life-out`), two times (`--life-fast` 160 ms, `--life` 240 ms):
 
 - `src/ui/convo/pace.ts`: how much is shown now (pure). `cut.ts`: where a reply may be cut, and its mending (pure).
 - `live.tsx`: the reveal (`LiveText`, `Words`, `LiveBlock`), and the ledger that lets a reply carry on from its draft.
-- `thread.tsx`: your message's flight, a message's arrival, the mark that says there is more below.
+- `thread.tsx`: your message's flight, a message's arrival, the mark that says there is more below, a message that
+  waits (`held`, `Mine`'s state, `QueueTag`).
 - `presence.tsx`: the line at work, its rolling words, the end of a turn. `drafts.ts`: the streamed drafts.
 - `life.css`, `presence.css`, `composer.css`: every keyframe of a thread.
 - Used by `src/ui/bits.tsx` (`Messages`, `Composer`, `Working`), `next/src/chat.tsx`, `src/ui/pages.tsx` (a session),

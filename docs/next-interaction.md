@@ -443,6 +443,12 @@ indicators: a reaction is an indicator, passive, it never asks you anything unle
   wears one emoji per session, side by side, in the message's order; each opens its own peek. One session, or answered
   right in the thread: one emoji, as before. More than three: the third holds the rest. An emoji an agent set by hand
   (`weevils react`) stays the only one.
+- **Never blocked from sending** (2026-12-15): a box to write in is never disabled, hidden or held because its agent
+  is working, and nothing asks you to stop it first. A message sent then waits behind the turn under way, shown held
+  back at the foot of the thread (a thinned bubble with a dashed edge), in the order sent, from the runtime's own
+  queue. One small sign on the last one that waits offers « Send now »: the conversation's stop, after which what
+  waited is read at once, in order (so the stop sign below never leaves a message unread either; a side talk's stop
+  used to drop what waited). The whole rule: docs/conversation-life.md, « A message sent while the agent works ».
 - **Stop** (every box to write in: weevboss's thread, a session, a side talk, a thread, a preview's chat; 2026-12-01): while
   that conversation's agent is working, and only then, a small stop sign sits right left of the mic, the mic's size, in
   the row of buttons already there (no row of its own). A tap interrupts the turn through the runtime's own interrupt,

@@ -32,7 +32,43 @@
 .life-mine.sending > * { opacity: 0.62; }
 .life-mine > * { transition: opacity var(--life) var(--life-out); }
 
+/* ---- Your message while it waits behind the turn under way: received, not read yet (real state: the runtime's own
+   queue). The same bubble, held back: its tint thinned, a fine dashed edge that fades with it, its words a touch
+   lighter. No label on each one. When the agent takes it, it fills in where it is: only paint changes, nothing moves. ---- */
+/* (The bubble's layer is the one every theme paints its shape on: its edge is set here over the theme's own.) */
+:root .life-mine.queued { position: relative; }
+:root .life-mine.queued::before { opacity: 0.5; border: 1px dashed currentColor !important; }
+.life-mine::before { transition: opacity var(--life) var(--life-out); }
+.life-mine.queued > :not(.q-tag) { opacity: 0.8; }
+/* Where the bubble paints itself (no layer under its words): the same dashed edge, on the bubble. */
+.life-mine.queued { outline: 1px dashed color-mix(in oklab, currentColor 38%, transparent); outline-offset: -1px; }
+
+/* The sign on the last message that waits (convo/thread.tsx QueueTag): astride the bubble's bottom edge, where a
+   reaction would sit, so it takes no room and nothing moves when it goes. A dot that breathes, and the one gesture:
+   send now (it cuts the turn under way). */
+.life-mine > .q-tag, .q-tag {
+  position: absolute; right: max(10px, calc(var(--fade, 14px) - 6px)); bottom: -12px; z-index: 2; opacity: 1;
+  display: inline-flex; align-items: center; gap: 7px; height: 24px; padding: 0 9px 0 8px; margin: 0;
+  font: inherit; font-size: 0.75rem; font-weight: 600; line-height: 1; letter-spacing: 0.01em; white-space: nowrap;
+  color: inherit; background: var(--sc, var(--agent, Canvas));
+  border: 1px solid color-mix(in oklab, currentColor 34%, transparent); border-radius: var(--mine-r, 0);
+  animation: life-rise var(--life) var(--life-out) both;
+}
+button.q-tag { cursor: pointer; -webkit-tap-highlight-color: transparent; transition: transform var(--life-fast) var(--life-out), background-color var(--life-fast) linear; }
+/* A finger's target, larger than the sign. */
+button.q-tag::after { content: ''; position: absolute; inset: -10px -8px; }
+button.q-tag:active { transform: scale(0.96); }
+@media (hover: hover) { button.q-tag:hover { background: color-mix(in oklab, currentColor 10%, var(--sc, var(--agent, Canvas))); } }
+button.q-tag:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.q-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: currentColor; animation: q-breathe 2.4s ease-in-out infinite; }
+.q-tag.going .q-dot { animation-duration: 0.7s; }
+.q-tag.going { cursor: default; }
+@keyframes q-breathe { 0%, 100% { opacity: 0.3; transform: scale(0.82); } 50% { opacity: 1; transform: none; } }
+
 @media (prefers-reduced-motion: reduce) {
+  .q-tag { animation: none; }
+  .q-dot { animation: none; opacity: 0.8; }
+  .life-mine::before { transition: none; }
   .lw-new { animation: none; }
   .life-in, .life-arrive { animation: life-fade var(--life-fast) linear both; }
   .life-mine.flying { animation: life-fade var(--life-fast) linear both; }

@@ -49,10 +49,31 @@ const connect: Connect = async (socket, run) => {
 export class CodexBridge {
   private loaded = new Set<string>()
   private activity = new Map<string, { type: 'active' | 'idle'; waiting: boolean; at: number }>()
-  private queued = new Map<string,{count:number;at:number}>()
+  private queued = new Map<string,{count:number;at:number;items?:{id:string;text:string;at:number}[]}>()
+  /** When each entry of a native queue was first seen there (the daemon gives no time for them). */
+  private queuedSince = new Map<string,number>()
   queuedOf(id:string) {
     const q=this.queued.get(id)
     return this.can(id) && q && Date.now()-q.at<20_000 ? q.count : undefined
+  }
+  /** The messages waiting in the daemon's own queue for this thread, in order, as last read (within 20 s). */
+  waitingOf(id:string) {
+    const q=this.queued.get(id)
+    return this.can(id) && q && Date.now()-q.at<20_000 ? q.items ?? [] : undefined
+  }
+  private items(id:string,data:any[]|undefined,from=0) {
+    const now=Date.now(),seen=new Set<string>()
+    const items=(data??[]).slice(from).flatMap((e:any)=>{
+      const text=Array.isArray(e?.input) ? e.input.filter((p:any)=>p?.type==='text'&&typeof p.text==='string').map((p:any)=>p.text).join('\n') : ''
+      const qid=String(e?.clientUserMessageId??e?.id??'')
+      if (!text.trim()||!qid) return []
+      const key=`${id}\n${qid}`
+      seen.add(key)
+      if (!this.queuedSince.has(key)) this.queuedSince.set(key,now)
+      return [{id:qid,text,at:this.queuedSince.get(key)!}]
+    })
+    for (const key of this.queuedSince.keys()) if (key.startsWith(`${id}\n`)&&!seen.has(key)) this.queuedSince.delete(key)
+    return items
   }
   private names = new Map<string,string>()
   private nameReads = new Map<string,number>()
@@ -120,13 +141,13 @@ export class CodexBridge {
     const status = state.thread?.status
     if (status?.type === 'active' || status?.type === 'idle') this.activity.set(id, { type: status.type, waiting: Array.isArray(status.activeFlags) && status.activeFlags.some((f: string) => f === 'waitingOnApproval' || f === 'waitingOnUserInput'), at: Date.now() })
     const queue = await rpc('thread/queue/list', { threadId: id })
-    this.queued.set(id,{count:queue.data?.length??0,at:Date.now()})
+    this.queued.set(id,{count:queue.data?.length??0,at:Date.now(),items:this.items(id,queue.data)})
     if (status?.type !== 'idle') return
     const first = queue.data?.[0]
     if (!first?.clientUserMessageId?.startsWith('weevils:')) return
     const remaining=Math.max(0,(queue.data?.length??1)-1)
     await rpc('thread/queue/start', { threadId: id, queuedSubmissionId: first.id })
-    this.queued.set(id,{count:remaining,at:Date.now()})
+    this.queued.set(id,{count:remaining,at:Date.now(),items:this.items(id,queue.data,1)})
   }
   async refresh() {
     if (!this.socket || this.busy) return

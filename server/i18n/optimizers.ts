@@ -135,7 +135,6 @@ export default defineMessages({
     talkIncomplete: "La proposition reçue est incomplète : elle reste en brouillon et rien n’a été activé. La discussion est conservée.",
     talkPrepared: "La proposition est prête à être examinée et validée avec le bouton de l’app. Rien n’a encore été activé.",
     talkFailed: "Je n'arrive pas à réfléchir à ça pour l'instant. Rien n'a changé, redemande-moi dans un moment.",
-    talkBusy: 'Je réponds déjà à ta question précédente.',
     talkHeld: "Je n'ai rien changé : dis-moi ce que tu veux qu'elle fasse autrement, et je la réécris.",
     talkMoved: "Elle a changé d'état pendant que je réfléchissais (elle a démarré ou fini) : rien n'a changé, redemande-moi.",
     /** Notes shown on a task that stopped without finishing (the raw error stays in the server log). */
@@ -286,7 +285,6 @@ export default defineMessages({
     talkIncomplete: "The returned proposal is incomplete. It remains a draft, your discussion is saved, and nothing has been enabled.",
     talkPrepared: "The proposal is ready to review and approve with the app’s button. Nothing has been enabled yet.",
     talkFailed: "I can't think this through right now. Nothing changed, ask me again in a moment.",
-    talkBusy: 'I am still answering your previous question.',
     talkHeld: "I changed nothing: tell me what you want it to do differently and I'll rewrite it.",
     talkMoved: 'It changed state while I was thinking (it started or ended): nothing changed, ask me again.',
     vanished: 'the session vanished',

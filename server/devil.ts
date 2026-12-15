@@ -24,11 +24,15 @@ let log: Message[] = (() => {
     return []
   }
 })()
-let working = false
+/** Messages being answered or waiting their turn, and the chain that answers them one at a time, in the order sent. */
+let pending = 0
+let queue: Promise<void> = Promise.resolve()
+/** The last message's time: each one's answer takes the millisecond after it, so the thread reads question, answer. */
+let lastAt = 0
 
 /** Les messages du devil mode, à mêler au fil de weevboss (marqués devil). */
 export const devilMessages = () => log
-export const devilWorking = () => working
+export const devilWorking = () => pending > 0
 
 function save() {
   try {
@@ -40,43 +44,53 @@ function save() {
 }
 
 /** Le texte part au modèle avec l'historique récent du fil ; la réponse arrive en flux et s'écrit au fur et à mesure.
+ *  A message sent while an answer is being written is never refused: its line shows at once, and it is answered next,
+ *  in the order sent, with the answers before it in its context.
  *  words: its answer's text as it grows (undefined once done), for the live stream; given, it replaces the bump of each
  *  growth (whoever gives it bumps). */
 export async function devilSend(text: string, history: Message[], bump: () => void, words?: (id: string, text: string | undefined) => void): Promise<{ id: string }> {
-  const cfg = devilConfig()
   const t = text.trim()
   if (!t) throw new Error(tr(M).empty)
-  if (working) throw new Error(tr(M).busy)
-  const now = Date.now()
-  log.push({ id: `devil-${now}-u`, role: 'user', text: t, at: now, devil: true })
+  const now = Math.max(Date.now(), lastAt + 2)
+  lastAt = now
+  const asked: Message = { id: `devil-${now}-u`, role: 'user', text: t, at: now, devil: true }
+  log.push(asked)
   const reply: Message = { id: `devil-${now}-${crypto.randomBytes(3).toString('hex')}`, role: 'assistant', text: '', at: now + 1, devil: true }
-  log.push(reply)
-  working = true
+  pending++
   bump()
-  const context = history
-    .filter((m) => m.role === 'user' || m.role === 'assistant')
-    .slice(-20)
-    .map((m) => ({ role: m.role as 'user' | 'assistant', content: m.text.slice(0, 4000) }))
-  if (!cfg) {
-    // Pas de modèle configuré : le fil le dit, en vert, à la place de la réponse.
-    reply.text = tr(M).notReady
-    working = false
-    save()
+  const turn = async () => {
+    // Its answer shows when its turn comes: the one growing is always the last.
+    log.push(reply)
     bump()
-    return { id: reply.id }
-  }
-  void (async () => {
+    const cfg = devilConfig()
+    if (!cfg) {
+      // Pas de modèle configuré : le fil le dit, en vert, à la place de la réponse.
+      reply.text = tr(M).notReady
+      return
+    }
+    // The thread as sent, with the devil's lines as they are now (the answers written while it waited).
+    const known = new Map(log.map((m) => [m.id, m]))
+    const seen = new Set(history.map((m) => m.id))
+    const since = history.at(-1)?.at ?? 0
+    const context = [...history.map((m) => known.get(m.id) ?? m), ...log.filter((m) => !seen.has(m.id) && m.at > since && m.at < now)]
+      .filter((m) => (m.role === 'user' || m.role === 'assistant') && m.text)
+      .sort((a, b) => a.at - b.at)
+      .slice(-20)
+      .map((m) => ({ role: m.role as 'user' | 'assistant', content: m.text.slice(0, 4000) }))
     try {
       await devilStream(cfg, [...context, { role: 'user', content: t }], (all) => { reply.text = all }, words ? () => words(reply.id, reply.text) : bump)
     } catch (e) {
       reply.text = reply.text || devilTrouble(e)
     } finally {
-      working = false
-      save()
       words?.(reply.id, undefined)
-      bump()
     }
-  })()
+  }
+  // Nothing before it: its turn starts now, as the call returns.
+  queue = (pending === 1 ? turn() : queue.then(turn)).catch(() => undefined).finally(() => {
+    pending--
+    save()
+    bump()
+  })
   return { id: reply.id }
 }
 

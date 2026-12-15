@@ -69,6 +69,25 @@ export interface Reading {
   working: boolean
   /** Codex follow-up messages waiting in its queue. */
   queued: number
+  /** Their words as the screen shows them, in order (a long one is cut short there). */
+  queuedTexts: string[]
+}
+
+/** The follow-up messages Codex shows in its queue (« Queued follow-up inputs », one « ↳ » each, a long one over
+ *  several lines), in the order it will read them. */
+export function codexQueue(screen: string): string[] {
+  const block = screen.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '').split('Queued follow-up inputs')[1]?.split(/^[›❯>]/m)[0]
+  if (!block) return []
+  const out: string[] = []
+  for (const raw of block.split('\n')) {
+    const line = raw.trim()
+    const head = /^↳\s?(.*)$/.exec(line)
+    if (head) out.push(head[1].trim())
+    // The hint under the queue (« shift+← edit last queued message »), a rule, a blank: not words of a message.
+    else if (!line || /edit last queued message/i.test(line) || /^[─━-]{6,}$/.test(line)) continue
+    else if (out.length) out[out.length - 1] = `${out[out.length - 1]} ${line}`.trim()
+  }
+  return out
 }
 
 // ---------------------------------------------------------------- lines
@@ -594,8 +613,9 @@ export function readScreen(text: string, agent?: Agent, opts: { trustedFolder?: 
   while (lines.length && blank(lines[lines.length - 1])) lines.pop()
   const composer = lines.slice(-12).some((_, k, arr) => composerAt(lines, lines.length - arr.length + k))
   const working = workingOnScreen(lines.join('\n'))
-  const queued = (text.split('Queued follow-up inputs')[1]?.split(/^[›❯>]/m)[0].match(/^\s*↳/gm) ?? []).length
-  const done = (state: TerminalState): Reading => ({ state, composer, working, queued })
+  const queuedTexts = codexQueue(text)
+  const queued = queuedTexts.length
+  const done = (state: TerminalState): Reading => ({ state, composer, working, queued, queuedTexts })
 
   // A shell-style [y/n] question on the last lines.
   const yn = lines.slice(-6).map((l) => l.trim()).find((l) => /\?\s*\[y\/n\]:?\s*$/i.test(l))

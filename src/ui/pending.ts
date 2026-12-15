@@ -19,6 +19,8 @@ export interface Pending extends Message {
   /** The server took it (its outbox receipt, messageId); its delivery status says whether it is in the pane yet. */
   accepted?: boolean
   messageId?: string
+  /** Its agent was already at work when you sent it: it waits behind the turn under way (bits.tsx Messages). */
+  behind?: boolean
 }
 
 const norm = (s: string) => s.replace(/\s+/g, ' ').trim()

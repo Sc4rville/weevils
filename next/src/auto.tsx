@@ -261,9 +261,8 @@ function TalkPage({ o }: { o: Optimizer }) {
   const t = useT(M)
   const k = useTalk()
   const real: Message[] = (o.talk ?? []).map((l, i) => ({ id: `talk-${l.at}-${i}`, role: l.who === 'user' ? 'user' : 'assistant', text: l.text, at: l.at }))
-  const asking = k.asking.get(o.id)
-  const [sentAt] = useState(() => Date.now())
-  const pending: Pending[] = asking ? [{ id: `pending-${o.id}`, role: 'user', text: asking, at: sentAt, typed: asking, after: real.at(-1)?.id }] : []
+  // Every question on its way, in the order sent (the server answers them in turn).
+  const pending: Pending[] = (k.asking.get(o.id) ?? []).map((q) => ({ id: `pending-${o.id}-${q.key}`, role: 'user', text: q.text, at: q.at, typed: q.text, after: real.at(-1)?.id }))
   const messages = mergePending(real, pending)
   const busy = k.busy.has(o.id)
   return (
@@ -274,7 +273,7 @@ function TalkPage({ o }: { o: Optimizer }) {
       foot={
         <>
           <FootError text={k.notes.get(o.id) ?? null} />
-          <Composer draftKey={`auto:${o.id}`} placeholder={t.talkPlaceholder} label={t.talkLabel(o.title)} voice prompt={busy ? <AutoMark /> : undefined}
+          <Composer draftKey={`auto:${o.id}`} placeholder={t.talkPlaceholder} label={t.talkLabel(o.title)} voice prompt={busy ? <AutoMark /> : undefined} apart
             onSend={async (said) => { if (!(await k.send(o.id, said))) throw new Error(t.talkPlaceholder) }} />
         </>
       }

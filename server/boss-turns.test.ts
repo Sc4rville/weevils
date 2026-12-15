@@ -218,6 +218,39 @@ describe("weevboss's turns, a burst of messages", () => {
     expect(t.prompt.match(/app locale fr/g)).toHaveLength(1)
   })
 
+  it('each message that waits keeps its own identity, words and order, even read by one turn; the same delivery twice is one', async () => {
+    const turns = fresh()
+    turns.enqueue('skip the newsletter ⟦weevils — app locale en⟧', 'c1', undefined, false, 'id-1')
+    turns.enqueue('and open on Thursday', 'c2', undefined, false, 'id-2')
+    turns.enqueue('and open on Thursday', 'c2', undefined, false, 'id-2')
+    // A wake-up weevboss gives itself is nobody's message.
+    turns.enqueue('', undefined, [{ key: 'selfcheck:1', at: 1, summary: 'x' } as never], true)
+    expect(turns.queue.filter((q) => !q.proactive)).toHaveLength(1)
+    const never = () => false
+    expect(turns.waiting(never).map((m) => [m.id, m.text, m.waits])).toEqual([['id-1', 'skip the newsletter ⟦weevils — app locale en⟧', true], ['id-2', 'and open on Thursday', true]])
+    // Kept across a restart: the queue is on disk, each message with it.
+    const again = new BossTurns(async () => '{}', turns.dir, path.join(path.dirname(turns.dir), 't'), 20_000)
+    expect(again.waiting(never).map((m) => m.id)).toEqual(['id-1', 'id-2'])
+  })
+
+  it('the turn that starts takes its messages: they stop waiting, and stay known until the thread shows them, never lost in between', async () => {
+    const turns = fresh()
+    turns.enqueue('first', 'c1', undefined, false, 'id-1')
+    const t = await turns.prepare({ id: 'one', claude: ['claude'], memory: '', instructions: '# weevboss' })
+    turns.enqueue('second', 'c2', undefined, false, 'id-2')
+    turns.started(t)
+    const shown = new Set<string>()
+    const inThread = (text: string) => shown.has(text)
+    expect(turns.waiting(inThread).map((m) => [m.id, m.waits])).toEqual([['id-1', false], ['id-2', true]])
+    shown.add('first')
+    expect(turns.waiting(inThread).map((m) => [m.id, m.waits])).toEqual([['id-2', true]])
+    // A turn that never wrote its message (it was cut as it started) is not held for ever.
+    const cut = fresh()
+    cut.enqueue('lost?', 'c1', undefined, false, 'id-9')
+    cut.started(await cut.prepare({ id: 'two', claude: ['claude'], memory: '', instructions: '# weevboss' }))
+    expect(cut.waiting(() => false, Date.now() + 120_000)).toEqual([])
+  })
+
   it('never joins a message whose turn is already being prepared, nor a wake-up', async () => {
     const turns = fresh()
     turns.enqueue('first', 'c1')

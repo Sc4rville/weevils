@@ -170,18 +170,46 @@ describe('side talks: weevboss again, beside its main thread', () => {
     expect(briefs).toHaveLength(2)
   })
 
-  it('the same message sent twice (a retry) is kept once; a stop drops what waited', async () => {
-    const fork = vi.fn(() => new Promise<{ text: string }>(() => {}))
+  it('the same message sent twice (a retry) is kept once; a stop cuts the answer under way and what waited is answered next', async () => {
+    const briefs: string[] = []
+    const fork = vi.fn((_t: unknown, brief: string) => { briefs.push(brief); return new Promise<{ text: string }>(() => {}) })
     const talks = new SideTalks(dir(), { fork, fold: async () => null, record: () => {}, changed: () => {} })
     const t = talks.create({})
     talks.say(t.id, 'hello', 'k1')
     talks.say(t.id, 'hello', 'k1')
     expect(talks.view()[0].turns).toHaveLength(1)
     talks.say(t.id, 'and this', 'k2')
+    // It waits behind the answer under way, and the app is told so (its bubble shows it).
+    expect(talks.view()[0].turns.map((x) => [x.text, !!x.waiting])).toEqual([['hello', false], ['and this', true]])
     talks.stop(t.id)
-    expect(fork).toHaveBeenCalledTimes(1)
-    expect(talks.view()[0].turns.map((x) => x.kind ?? x.text)).toEqual(['hello', 'and this', 'stopped'])
+    // Never lost, never answered twice: one more turn, for the message that waited, in its place after the cut answer.
+    expect(fork).toHaveBeenCalledTimes(2)
+    expect(briefs[1]).toContain('and this')
+    expect(talks.view()[0].turns.map((x) => x.kind ?? x.text)).toEqual(['hello', 'stopped', 'and this'])
+    expect(talks.view()[0].turns.some((x) => x.waiting)).toBe(false)
+    expect(talks.view()[0].working).toBe(true)
+    talks.stop(t.id)
+    expect(fork).toHaveBeenCalledTimes(2)
     expect(talks.view()[0].working).toBeUndefined()
+  })
+
+  it('messages that wait are answered in the order sent, each once, and take their place after the answer before them', async () => {
+    const done: ((a: { text: string }) => void)[] = []
+    const fork = vi.fn(() => new Promise<{ text: string }>((r) => done.push(r)))
+    const talks = new SideTalks(dir(), { fork, fold: async () => null, record: () => {}, changed: () => {} })
+    const t = talks.create({})
+    talks.say(t.id, 'one', 'k1')
+    talks.say(t.id, 'two', 'k2')
+    talks.say(t.id, 'three', 'k3')
+    expect(talks.view()[0].turns.filter((x) => x.waiting).map((x) => x.text)).toEqual(['two', 'three'])
+    done[0]({ text: 'answer one' })
+    await new Promise((r) => setTimeout(r, 0))
+    expect(talks.view()[0].turns.map((x) => x.text)).toEqual(['one', 'answer one', 'two', 'three'])
+    expect(talks.view()[0].turns.some((x) => x.waiting)).toBe(false)
+    done[1]({ text: 'answer two and three' })
+    await new Promise((r) => setTimeout(r, 0))
+    expect(fork).toHaveBeenCalledTimes(2)
+    expect(talks.view()[0].turns.map((x) => x.text)).toEqual(['one', 'answer one', 'two', 'three', 'answer two and three'])
   })
 
   it('its brief carries the talk so far, never the message twice', () => {

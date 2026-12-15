@@ -61,6 +61,10 @@ export interface Transcript {
   effort?: string
   /** Messages mis en file pendant que l'agent travaille, pas encore repris comme messages de l'utilisateur. */
   queued: { key: string; at: number }[]
+  /** Claude Code's own queue, as its file tells it (« queue-operation » lines): what was put in it while the agent
+   *  worked and has not been taken out yet, in order. `m`: the message as the thread will show it (none: a line that is
+   *  not a message, e.g. a background task's notification; it is counted so that what leaves the queue stays in step). */
+  inQueue?: { text: string; at: number; m?: Message }[]
   /** How many messages are kept (MAX_MESSAGES when absent). The weevbook's comparison reads a whole session. */
   maxMessages?: number
   /** A whole file read for the older part of its thread (TranscriptStore.older): its messages keep the ids the live
@@ -97,7 +101,9 @@ const pidAlive = (pid: number | undefined): boolean => {
 }
 /** Un texte dicté ou collé arrive enveloppé dans <pasted_content id="…">…</pasted_content> : on garde le dedans. */
 export const unwrapPasted = (text: string) => text.replace(/<pasted_content\b[^>]*>/g, '').replace(/<\/pasted_content>/g, '').trim()
-const userMsg = (id: string, raw: string, at: number): Message => {
+/** A message put in a session's input, as its thread shows it: the person's, or the agent's that signed it. */
+export const signedMessage = (id: string, raw: string, at: number): Message => userMsg(id, raw, at)
+function userMsg(id: string, raw: string, at: number): Message {
   const text = unwrapPasted(raw)
   // Signé « [from:<id>] » (ou l'ancien « [weevils] ») : écrit par weevboss ou un agent externe, pas par l'utilisateur.
   // A connected agent's older notice reads as it would be written today (connector/plain.ts).
@@ -181,6 +187,41 @@ function dequeue(t: Transcript, text: string): boolean {
   return true
 }
 
+/** The messages that wait in the agent's own queue, in the order it will read them (Message.queued). */
+export const waitingOf = (t: Transcript): Message[] => (t.inQueue ?? []).flatMap((q) => (q.m ? [q.m] : []))
+
+/** The words of the entry the last queue line took out (lines of one file are read in a row). */
+let lastOut: string | undefined
+/** A « queue-operation » line of Claude Code: a message enters its queue (sent while it works), or leaves it (taken
+ *  as the next turn: « dequeue », the oldest; taken inside the turn under way or withdrawn: « remove », told by its words). */
+function queueOp(t: Transcript, o: any, at: number) {
+  const q = (t.inQueue ??= [])
+  if (o.operation === 'enqueue') {
+    const text = typeof o.content === 'string' ? o.content : ''
+    const shown = !!text.trim() && !isNoise(text) && !/^\/[a-z][\w:-]*(\s|$)/i.test(text.trim())
+    q.push({ text, at, ...(shown ? { m: { ...userMsg(`${t.id}-q${at}-${q.length}`, text, at), queued: true as const } } : {}) })
+    return
+  }
+  if (o.operation === 'dequeue') return void (lastOut = q.shift()?.text)
+  if (o.operation === 'remove') {
+    const i = typeof o.content === 'string' ? q.findIndex((x) => x.text === o.content) : -1
+    lastOut = q.splice(i < 0 ? 0 : i, 1)[0]?.text
+    return
+  }
+  // The whole queue put back in the box, or dropped (« popAll », whatever a later version names it): nothing waits.
+  if (typeof o.operation === 'string' && /all|clear/i.test(o.operation)) q.length = 0
+}
+/** A message of the person is in the thread: whatever still waits with the same words has been read with it (several
+ *  queued messages can be taken as one). */
+function taken(t: Transcript, text: string) {
+  const k = queueKey(text)
+  // The one that just left the queue, now written in the thread: already counted (another with the same words stays).
+  const out = lastOut
+  lastOut = undefined
+  if (!t.inQueue?.length || (out !== undefined && queueKey(out) === k)) return
+  t.inQueue = t.inQueue.filter((q) => !q.m || !` ${k} `.includes(` ${queueKey(q.text)} `))
+}
+
 function push(t: Transcript, m: Message) {
   t.messages.push(m)
   const max = t.maxMessages ?? MAX_MESSAGES
@@ -249,6 +290,8 @@ function claudeLine(t: Transcript, o: any) {
     t.workStartedAt = at
   }
 
+  if (o.type === 'queue-operation') return queueOp(t, o, at)
+
   // Message envoyé pendant que l'agent travaillait : Claude Code ne l'écrit pas comme « user » mais comme pièce jointe absorbée.
   if (o.type === 'attachment' && o.attachment?.type === 'queued_command' && typeof o.attachment.prompt === 'string') {
     const text = o.attachment.prompt
@@ -256,6 +299,7 @@ function claudeLine(t: Transcript, o: any) {
     touch(t, at)
     t.firstPrompt ??= text
     t.queued.push({ key: queueKey(text), at })
+    taken(t, text)
     push(t, userMsg(o.uuid ?? `${t.id}-${at}-q`, text, at))
     return
   }
@@ -291,6 +335,7 @@ function claudeLine(t: Transcript, o: any) {
       t.phase = 'working'
       t.workStartedAt = at
       t.stopError = undefined
+      taken(t, c)
       if (!dequeue(t, c)) push(t, userMsg(o.uuid ?? `${t.id}-${at}`, c, at))
       return
     }
@@ -302,6 +347,7 @@ function claudeLine(t: Transcript, o: any) {
           t.phase = 'working'
           t.workStartedAt = at
           t.stopError = undefined
+          taken(t, String(part.text))
           if (dequeue(t, String(part.text))) continue
           push(t, userMsg(`${o.uuid}-t`, String(part.text), at))
         } else if (part?.type === 'tool_result') {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ApiError } from '../../src/api.ts'
 import type { SideTalkView } from '../../shared/api.ts'
-import { mergeTalks, persist, talkTitle, type Talk } from './side-talk-data.ts'
+import { aheadIn, mergeTalks, persist, talkTitle, type Talk } from './side-talk-data.ts'
 
 const talk = (o: Partial<Talk>): Talk => ({ id: 'x', turns: [], at: 1, open: true, ...o })
 const none = { shown: {}, drafts: [], pending: {}, gone: [], owner: null, seen: {} }
@@ -20,6 +20,17 @@ describe('side talks', () => {
     const [b] = mergeTalks([{ ...server[0], turns: [], working: false }], { ...none, pending: { a: [{ who: 'you', text: 'and now?', at: 200 }] } })
     expect(b.turns.map((t) => t.text)).toEqual(['and now?'])
     expect(b.working).toBe(true)
+  })
+  it('keeps the server\'s order (a message that waited sits after the answer before it) and tells what is not in the talk yet', () => {
+    // « two » was said at 20, while « one » was being answered (the answer came at 30): it waited, then took its place.
+    const server: SideTalkView[] = [{ id: 'a', at: 1, open: true, working: true, turns: [{ who: 'you', text: 'one', at: 10 }, { who: 'boss', text: 'answer one', at: 30 }, { who: 'you', text: 'two', at: 20 }, { who: 'you', text: 'three', at: 40, waiting: true }] }]
+    const mine = { who: 'you' as const, text: 'four', at: 50, key: 'k4' }
+    const [a] = mergeTalks(server, { ...none, pending: { a: [mine] } })
+    expect(a.turns.map((t) => t.text)).toEqual(['one', 'answer one', 'two', 'three', 'four'])
+    // In the talk; waiting on the server behind the answer under way; on its way from this device.
+    expect(a.turns.map(aheadIn)).toEqual([undefined, undefined, undefined, 'queued', 'sending'])
+    // This device's own turn is the very object it holds (the stop sign looks for it).
+    expect(a.turns.at(-1)).toBe(mine)
   })
   it('waits only while what you wrote is the last word: a failure or a stop after it ends the wait (no ghost « working »)', () => {
     const server: SideTalkView[] = [{ id: 'a', at: 1, open: true, turns: [{ who: 'you', text: 'first', at: 10 }, { who: 'boss', text: '', at: 20, kind: 'failed' }] }]

@@ -18,6 +18,8 @@ export interface PumpState {
   ready: boolean
   working: boolean
   queued: number
+  /** The messages written to Claude's input while a turn runs, not read yet, in order (absent: an older pump). */
+  waiting?: { text: string; at: number }[]
   question: null | { id: string; name: string; question: string; detail?: string; options: { id: string; label: string }[] }
   exited: null | { code: number; at: number }
   at: number

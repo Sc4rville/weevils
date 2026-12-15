@@ -1,5 +1,5 @@
 import { sourceAccessIssue } from './source-access'
-// Talking a task over (the negotiation), shared by the drawer and the automation page: the question in flight, the
+// Talking a task over (the negotiation), shared by the drawer and the automation page: the questions on their way, the
 // reply, the task as rewritten before the snapshot follows, what changed (it flashes), and ✓ / × answered once for both.
 import { createContext, createElement, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Optimizer, OptimizerField } from '../../shared/api.ts'
@@ -20,6 +20,13 @@ const FLASH_MS = 1700
 /** After a rewrite, ✓ and × wait this long: the finger that was reading never launches nor refuses a changed card. */
 export const SETTLE_MS = 450
 
+/** A question on its way: shown at once, in the order sent, until its own reply lands. */
+export interface Asked {
+  key: number
+  text: string
+  at: number
+}
+
 export interface Talks {
   deleted: ReadonlySet<string>
   forget: (id: string) => void
@@ -28,9 +35,10 @@ export interface Talks {
   /** The task whose field is open (kept for callers that fold one open at a time). */
   open: string | null
   setOpen: (id: string | null) => void
-  /** A question in flight (✓ waits), and its text, shown at once. */
+  /** Questions on their way (✓ waits), and their texts, shown at once in the order sent: several can be, the server
+   *  answers them in turn. */
   busy: ReadonlySet<string>
-  asking: ReadonlyMap<string, string>
+  asking: ReadonlyMap<string, readonly Asked[]>
   /** No reply (model, network): the note to show, nothing changed. */
   notes: ReadonlyMap<string, string>
   flash: ReadonlyMap<string, OptimizerField[]>
@@ -71,7 +79,7 @@ export function useTalks(optimizers: Optimizer[] | undefined): Talks {
   }
   const [open, setOpenState] = useState<string | null>(null)
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set())
-  const [asking, setAsking] = useState<ReadonlyMap<string, string>>(new Map())
+  const [asking, setAsking] = useState<ReadonlyMap<string, readonly Asked[]>>(new Map())
   const [notes, setNotes] = useState<ReadonlyMap<string, string>>(new Map())
   const [flashes, setFlashes] = useState<ReadonlyMap<string, OptimizerField[]>>(new Map())
   const [local, setLocal] = useState<ReadonlyMap<string, Optimizer>>(new Map())
@@ -84,7 +92,10 @@ export function useTalks(optimizers: Optimizer[] | undefined): Talks {
     for (const o of optimizers ?? []) created.current.delete(o.id)
   }, [optimizers])
   const seq = useRef(0)
+  /** ✓ or × on its way, and how many questions are on theirs. */
   const inflight = useRef(new Set<string>())
+  const talking = useRef(new Map<string, number>())
+  const askedSeq = useRef(0)
   const landed = useRef(new Map<string, number>())
   const opened = useRef(-Infinity)
   const setOpen = useCallback((id: string | null) => {
@@ -140,10 +151,12 @@ export function useTalks(optimizers: Optimizer[] | undefined): Talks {
   const find = (id: string) => optimizers?.find((o) => o.id === id) ?? created.current.get(id)
   const send = async (id: string, text: string, voice = false) => {
     const said = text.trim()
+    // Never refused while another question is answered (it waits its turn on the server); only ✓ or × on its way.
     if (!said || inflight.current.has(id)) return false
-    inflight.current.add(id)
+    const q: Asked = { key: ++askedSeq.current, text: said, at: Date.now() }
+    talking.current.set(id, (talking.current.get(id) ?? 0) + 1)
     setBusy((b) => new Set(b).add(id))
-    setAsking((a) => new Map(a).set(id, said))
+    setAsking((a) => new Map(a).set(id, [...(a.get(id) ?? []), q]))
     setNotes((n) => without(n, id))
     try {
       const r = await api.talkOptimizer(id, said)
@@ -157,13 +170,20 @@ export function useTalks(optimizers: Optimizer[] | undefined): Talks {
       return false
     } finally {
       landed.current.set(id, performance.now())
-      inflight.current.delete(id)
-      setBusy((b) => {
-        const n = new Set(b)
-        n.delete(id)
-        return n
+      const left = (talking.current.get(id) ?? 1) - 1
+      if (left > 0) talking.current.set(id, left)
+      else {
+        talking.current.delete(id)
+        setBusy((b) => {
+          const n = new Set(b)
+          n.delete(id)
+          return n
+        })
+      }
+      setAsking((a) => {
+        const rest = (a.get(id) ?? []).filter((x) => x !== q)
+        return rest.length ? new Map(a).set(id, rest) : without(a, id)
       })
-      setAsking((a) => without(a, id))
       refresh()
     }
   }
@@ -179,7 +199,7 @@ export function useTalks(optimizers: Optimizer[] | undefined): Talks {
     const accessIssue = sourceAccessIssue(optimizers?.find(item => item.id === o.id) ?? o)
     if (yes && accessIssue) { setNotes(n => new Map(n).set(o.id, accessIssue)); return false }
     // Just rewritten (the card changed under the finger), or being rewritten: the tap was not meant for ✓ or ×.
-    if (o.draft || performance.now() - (landed.current.get(o.id) ?? -Infinity) < SETTLE_MS || inflight.current.has(o.id) || (yes && isStale(o))) return false
+    if (o.draft || performance.now() - (landed.current.get(o.id) ?? -Infinity) < SETTLE_MS || inflight.current.has(o.id) || talking.current.has(o.id) || (yes && isStale(o))) return false
     inflight.current.add(o.id)
     setBusy(b => new Set(b).add(o.id))
     setNotes(n => without(n, o.id))

@@ -9,7 +9,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Message } from '../../../shared/api'
 import { Messages } from '../bits'
 import { carried } from './live'
-import { Draft, Reply } from './thread'
+import { Draft, Mine, QueueTag, Reply, held } from './thread'
 import { setLang } from '../../i18n'
 
 vi.mock('../app-context', () => ({ useApp: () => ({ snap: { config: { authors: [], userName: 'Alex' }, projects: [], machines: [], sessions: [] }, push: vi.fn(), now: Date.now() }) }))
@@ -108,4 +108,86 @@ it('the server’s copy of your message takes its stand-in’s place: the same e
   expect(copy).toBe(el)
   expect(copy!.className).not.toContain('sending')
   expect(host.querySelectorAll('.msg.tone').length).toBe(1)
+})
+
+// ---------------------------------------------------------------------------
+// A message sent while the agent works: it waits, shown held back, until the agent reads it.
+
+it('a message that waits is drawn held back, after what is being written, with one sign for all that wait', async () => {
+  MotionGlobalConfig.skipAnimations = true
+  const thread: Message[] = [{ id: 'u0', role: 'user', text: 'Plan the week', at: 1 }, { id: 'a', role: 'assistant', text: 'Monday first.', at: 2 }]
+  const queue = held([{ id: 'q1', role: 'user', text: 'Skip the newsletter', at: 3, queued: true }, { id: 'q2', role: 'user', text: 'Open on Thursday', at: 4, queued: true }])
+  const now = vi.fn()
+  await act(async () => root.render(<Messages messages={[...thread, ...queue]} author="weevboss" working onNow={now} draft={<div className="msg band draft">being written</div>} />))
+  const [first, second] = [host.querySelector('[data-mid="q1"]')!, host.querySelector('[data-mid="q2"]')!]
+  expect(first.className).toContain('queued')
+  expect(second.className).toContain('queued')
+  // The thread, what is being written, then what waits: nothing moves when the agent reads it.
+  const order = [...host.querySelectorAll('[data-mid], .draft')].map((e) => e.getAttribute('data-mid') ?? 'draft')
+  expect(order).toEqual(['u0', 'a', 'draft', 'q1', 'q2'])
+  // One sign, on the last one that waits; its gesture is the conversation's own stop.
+  expect(host.querySelectorAll('.q-tag')).toHaveLength(1)
+  const tag = second.querySelector<HTMLButtonElement>('button.q-tag')!
+  expect(tag.textContent).toBe('Send now')
+  await act(async () => tag.click())
+  await act(async () => undefined)
+  expect(now).toHaveBeenCalledTimes(1)
+  expect(tag.textContent).toBe('Sending…')
+  // A second tap while it goes does nothing more.
+  await act(async () => tag.click())
+  expect(now).toHaveBeenCalledTimes(1)
+})
+
+it('where the turn cannot be stopped from here, the sign only says it waits', async () => {
+  MotionGlobalConfig.skipAnimations = true
+  await act(async () => root.render(<Messages messages={held([{ id: 'q1', role: 'user', text: 'Later', at: 3, queued: true }])} author="claude" working />))
+  expect(host.querySelector('button.q-tag')).toBeNull()
+  expect(host.querySelector('.q-tag')!.textContent).toBe('Queued')
+})
+
+it('your message is one element from the box to the thread: its stand-in, the copy that waits, the copy the agent read', async () => {
+  MotionGlobalConfig.skipAnimations = true
+  const thread: Message[] = [{ id: 'a', role: 'assistant', text: 'Monday first.', at: 1 }]
+  // Sent while a turn was already under way (`behind`).
+  const standIn = { id: 'pending-1', role: 'user' as const, text: 'Skip the newsletter', at: 2, behind: true }
+  await act(async () => root.render(<Messages messages={thread} author="weevboss" working />))
+  await act(async () => root.render(<Messages messages={[...thread, standIn]} author="weevboss" working />))
+  const el = host.querySelector('[data-mid="pending-1"]')!
+  expect(el.className).toContain('sending')
+  // The server has it while a turn runs: it waits, even before the server's own copy says so.
+  await act(async () => root.render(<Messages messages={[...thread, { ...standIn, accepted: true } as Message]} author="weevboss" working />))
+  expect(host.querySelector('[data-mid="pending-1"]')).toBe(el)
+  expect(el.className).toContain('queued')
+  expect(host.querySelector('.q-tag')).toBeNull()
+  // The server's copy, from the runtime's own queue: the same element, and now the sign.
+  await act(async () => root.render(<Messages messages={[...thread, ...held([{ id: 'q1', role: 'user', text: 'Skip the newsletter ⟦weevils — app locale en⟧', at: 3, queued: true }])]} author="weevboss" working onNow={() => undefined} />))
+  expect(host.querySelector('[data-mid="q1"]')).toBe(el)
+  expect(el.className).toContain('queued')
+  expect(host.querySelectorAll('.q-tag')).toHaveLength(1)
+  // The agent reads it: in the thread, the same element, whole; the sign is gone.
+  await act(async () => root.render(<Messages messages={[...thread, { id: 'u1', role: 'user', text: 'Skip the newsletter ⟦weevils — app locale en⟧', at: 4 }]} author="weevboss" working />))
+  expect(host.querySelector('[data-mid="u1"]')).toBe(el)
+  expect(el.className).not.toContain('queued')
+  expect(host.querySelector('.q-tag')).toBeNull()
+  expect(host.querySelectorAll('.msg.tone')).toHaveLength(1)
+})
+
+it('a message being read now (the server has it, no turn ahead of it) is whole: it does not wait', async () => {
+  MotionGlobalConfig.skipAnimations = true
+  // Sent at rest: it starts the turn. Received, the agent now working on it: never shown as waiting.
+  await act(async () => root.render(<Messages messages={[{ id: 'pending-9', role: 'user', text: 'Hello', at: 3, accepted: true } as Message]} author="weevboss" working />))
+  expect(host.querySelector('[data-mid="pending-9"]')!.className).not.toContain('queued')
+  await act(async () => root.render(<Messages messages={held([{ id: 'q1', role: 'user', text: 'Hello', at: 3 }])} author="weevboss" working />))
+  expect(host.querySelector('[data-mid="q1"]')!.className).not.toContain('queued')
+  expect(host.querySelector('.q-tag')).toBeNull()
+})
+
+it('a talk that draws its own turns shows a waiting one the same way', async () => {
+  const now = vi.fn()
+  await act(async () => root.render(<Mine className="nx-talk-turn you" flies={false} state="queued" tag={<QueueTag author="weevboss" onNow={now} />}><p>and this</p></Mine>))
+  const el = host.querySelector('.nx-talk-turn')!
+  expect(el.className).toContain('life-mine queued')
+  await act(async () => el.querySelector<HTMLButtonElement>('button.q-tag')!.click())
+  await act(async () => undefined)
+  expect(now).toHaveBeenCalledTimes(1)
 })

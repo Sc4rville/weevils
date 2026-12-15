@@ -11,7 +11,9 @@ import { userCaption } from '../../src/ui/format.ts'
 
 /** photos: shown in its bubble as the thread will show them (bits.tsx UserPhotos). */
 /** at: when you sent it. */
-export type Pending = { key: string; text: string; photos: SentPhoto[]; known: Set<string>; at?: number; /** The server answered that it has it. */ accepted?: boolean }
+/** waited: the words of the messages that were waiting behind a turn when you sent this one (the server held them,
+ *  out of the thread): when the thread shows them, under ids it never had, they are not this message's copy. */
+export type Pending = { key: string; text: string; photos: SentPhoto[]; known: Set<string>; waited?: string[]; at?: number; /** The server answered that it has it. */ accepted?: boolean; /** A turn was already under way when you sent it: it waits behind it. */ behind?: boolean }
 
 /** The words of a message you wrote, without what was attached or added to it. */
 export const words = (text: string) =>
@@ -21,7 +23,15 @@ export function stillPending(pending: Pending[], messages: Message[]): Pending[]
   const mine = messages.filter((m) => m.role === 'user')
   const taken = new Set<string>()
   return pending.filter((p, i) => {
-    const fresh = mine.filter((m) => !p.known.has(m.id))
+    // New to the thread since you sent it, and not one that was already waiting then (a message that waited enters
+    // the thread under a new id, alone or with the others read with it).
+    const waited = [...(p.waited ?? [])]
+    const fresh = mine.filter((m) => !p.known.has(m.id)).filter((m) => {
+      const w = ` ${words(m.text)} `
+      const old = waited.filter((x) => x && w.includes(` ${x} `))
+      for (const x of old) waited.splice(waited.indexOf(x), 1)
+      return !old.length
+    })
     const same = fresh.find((m) => !taken.has(m.id) && words(m.text) === words(p.text))
     if (same) { taken.add(same.id); return false }
     // Messages sent while weevboss was still busy reach it together, as one message holding each one's words.

@@ -13,7 +13,10 @@ import type { Attachment } from '../../src/ui/bits.tsx'
 import { userCaption } from '../../src/ui/format.ts'
 import { Ctx } from '../../src/ui/app-context.tsx'
 
-export interface Turn { who: 'you' | 'boss'; text: string; at: number; kind?: 'failed' | 'stopped'; /** Yours: this device's id for it, sent along so a retry is kept once. */ key?: string; /** Sent to the devil model (« obliterated »), or its answer. */ devil?: true }
+export interface Turn { who: 'you' | 'boss'; text: string; at: number; kind?: 'failed' | 'stopped'; /** Yours: this device's id for it, sent along so a retry is kept once. */ key?: string; /** Sent to the devil model (« obliterated »), or its answer. */ devil?: true; /** Yours, on the server: it waits behind the answer under way (SideTalkView). */ waiting?: true }
+/** A message of yours that is not in the talk yet: on its way from this device (it still has its key), or waiting on
+ *  the server behind the answer under way. Drawn at the talk's end, after what is being written. */
+export const aheadIn = (x: Turn): 'sending' | 'queued' | undefined => (x.who !== 'you' || x.kind ? undefined : x.waiting ? 'queued' : x.key ? 'sending' : undefined)
 export interface Talk {
   id: string
   /** Beside this session; absent: beside weevboss's thread. */
@@ -118,7 +121,14 @@ export function mergeTalks(server: readonly SideTalkView[], l: Local = local): T
     const open = shown?.open ?? true
     // Never seen here (a talk from before, or from another device): nothing to call new.
     const news = !open && l.seen[x.id] !== undefined && answers(x) > l.seen[x.id]
-    const turns = [...x.turns, ...mine].sort((a, b) => a.at - b.at)
+    // The server's turns in the server's order (a message that waited takes its place after the answer before it,
+    // whatever its time); this device's own, each before the first turn that came after it.
+    const turns: Turn[] = [...x.turns]
+    for (const p of [...mine].sort((a, b) => a.at - b.at)) {
+      const at = turns.findIndex((s) => s.at > p.at)
+      if (at < 0) turns.push(p)
+      else turns.splice(at, 0, p)
+    }
     // Waiting on this device: only while what you wrote is the last word, not yet back from the server. A failure or a
     // stop after it ends the wait (it once stayed « working » for good, and the stop sign could not clear it).
     const last = turns.at(-1)

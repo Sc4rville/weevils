@@ -11,7 +11,9 @@ import type { AutoDetail, AutoRunDetail, H24Activity, Optimizer, OptimizerTalkRe
 
 const calls = vi.hoisted(() => [] as string[])
 const fixtures = vi.hoisted(() => ({
-  deleteFail: false, acceptFail: false, detail: new Map<string, AutoDetail>(), runs: new Map<string, AutoRunDetail>(), reads: 0, talk: undefined as OptimizerTalkReply | undefined }))
+  deleteFail: false, acceptFail: false, detail: new Map<string, AutoDetail>(), runs: new Map<string, AutoRunDetail>(), reads: 0, talk: undefined as OptimizerTalkReply | undefined,
+  /** Replies held until the test gives them (talkOptimizer waits), in the order asked. */
+  hold: false, held: [] as ((r: OptimizerTalkReply) => void)[] }))
 vi.mock('../api', () => ({
   ApiError: class extends Error {},
   api: {
@@ -33,6 +35,7 @@ vi.mock('../api', () => ({
     refuseOptimizer: async (id: string) => void calls.push(`refuse ${id}`),
     talkOptimizer: async (id: string, text: string) => {
       calls.push(`talk ${id} ${text}`)
+      if (fixtures.hold) return new Promise<OptimizerTalkReply>((done) => fixtures.held.push(done))
       return fixtures.talk ?? { reply: 'ok', changed: [] }
     },
     pauseOptimizer: async (id: string, paused: boolean) => void calls.push(`pause ${id} ${paused}`),
@@ -45,6 +48,7 @@ const { MotionGlobalConfig } = await import('motion/react')
 MotionGlobalConfig.skipAnimations = true
 const { AutoPage, AutoRunPage } = await import('./auto-page')
 const { Ctx } = await import('./app-context')
+const { TalkProvider, useTalk } = await import('./auto-talk')
 
 const NOW = Date.now()
 const MIN = 60_000
@@ -116,6 +120,8 @@ beforeEach(() => {
   fixtures.detail.clear()
   fixtures.runs.clear()
   fixtures.talk = undefined
+  fixtures.hold = false
+  fixtures.held = []
   pushed = []
   fixtures.deleteFail = false
   fixtures.acceptFail = false
@@ -385,6 +391,27 @@ describe('automation page', () => {
     await flush()
     expect(calls).toEqual(['accept p rev 4', 'refuse q'])
     expect(backs).toBe(2)
+  })
+
+  it('two questions on their way at once: both shown under the talk, in the order sent, each gone with its own reply', async () => {
+    const p = opt({ id: 'p', state: 'proposed', title: 'Harden tests', rev: 4, talk: [{ who: 'user', text: 'at night', at: NOW - MIN }, { who: 'auto', text: 'Nights it is.', at: NOW }] })
+    let talk!: ReturnType<typeof useTalk>
+    const Grab = () => ((talk = useTalk()), null)
+    fixtures.hold = true
+    render(snap([p]), <TalkProvider><Grab /><AutoPage id="p" /></TalkProvider>)
+    await act(async () => {
+      void talk.send('p', 'only the e2e tests')
+      void talk.send('p', 'and on weekends')
+    })
+    const texts = () => [...host.querySelectorAll('.auto-talk .msg .text')].map((n) => n.textContent)
+    expect(calls).toEqual(['talk p only the e2e tests', 'talk p and on weekends'])
+    expect(texts()).toEqual(['at night', 'Nights it is.', 'only the e2e tests', 'and on weekends'])
+    const one = { ...p, talk: [...p.talk!, { who: 'user' as const, text: 'only the e2e tests', at: NOW + 1 }, { who: 'auto' as const, text: 'Only e2e now.', at: NOW + 2 }] }
+    await act(async () => fixtures.held[0]({ reply: 'Only e2e now.', item: one, changed: [] }))
+    expect(texts()).toEqual(['at night', 'Nights it is.', 'only the e2e tests', 'Only e2e now.', 'and on weekends'])
+    const two = { ...one, talk: [...one.talk, { who: 'user' as const, text: 'and on weekends', at: NOW + 3 }, { who: 'auto' as const, text: 'Weekends too.', at: NOW + 4 }] }
+    await act(async () => fixtures.held[1]({ reply: 'Weekends too.', item: two, changed: [] }))
+    expect(texts()).toEqual(['at night', 'Nights it is.', 'only the e2e tests', 'Only e2e now.', 'and on weekends', 'Weekends too.'])
   })
 
   it('a run: its report in full, its files, its session', async () => {

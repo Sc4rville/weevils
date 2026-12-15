@@ -13,6 +13,7 @@ import type { Project, Tool } from '../../shared/api.ts'
 import { api, type FileContent } from '../api'
 import { useApp, type Page } from './app-context'
 import { Composer, Line, Messages, StatusChar, sentPhotos, type Attachment } from './bits'
+import { held as heldBack } from './convo/thread'
 import { SessionArchiveAction } from './session-archive'
 import { SessionAgentMark, SessionAgentMode } from './session-agent-mode'
 import NM from '../i18n/notices'
@@ -226,7 +227,10 @@ function SessionPage({ id }: { id: string }) {
   }, [s, s?.id, s?.lastActivityAt])
   // Scrolling back brings what came before the server's window, page by page (older-messages.ts).
   const { messages: thread, older } = useOlderMessages(detail?.session.id ?? id, detail?.messages ?? null)
-  const messages = useMemo(() => mergePending(thread ?? [], pending), [thread, pending])
+  // After the thread, what its agent's own queue holds (SessionDetail.waiting): received while it works, not read
+  // yet. A stand-in gives its place to the server's copy, in the queue or in the thread, whichever comes first.
+  const queue = useMemo(() => heldBack(detail?.waiting), [detail?.waiting])
+  const messages = useMemo(() => mergePending(queue.length ? [...(thread ?? []), ...queue] : thread ?? [], pending), [thread, queue, pending])
   const body = useRef<HTMLDivElement>(null)
   const sp = snap.projects.find((p) => p.id === s?.projectId)
   const th = useThreadAsk(messages, { selectionOnly: true, title: s?.title ?? '', tool: s?.tool ?? 'claude', project: sp?.name, projectId: s?.projectId, repo: s?.repo ?? undefined, machine: s?.machineId })
@@ -265,7 +269,7 @@ function SessionPage({ id }: { id: string }) {
     const photos = sentPhotos(files)
     const others = files.length - photos.length
     const shown = others ? `${text ? `${text} ` : ''}(${t.files(others)})` : text
-    const tmp: Pending = { id: `pending-${Date.now()}`, role: 'user', text: shown, at: Date.now(), typed: text, ...(photos.length ? { photos } : {}), after: detail?.messages.at(-1)?.id, known: (detail?.messages ?? []).filter((m) => m.role === 'user' || m.role === 'orchestrator').map((m) => m.id) }
+    const tmp: Pending = { id: `pending-${Date.now()}`, role: 'user', text: shown, at: Date.now(), typed: text, ...((s.turnWorking ?? s.status === 'working') ? { behind: true } : {}), ...(photos.length ? { photos } : {}), after: detail?.messages.at(-1)?.id, known: [...(detail?.messages ?? []), ...(detail?.waiting ?? [])].filter((m) => m.role === 'user' || m.role === 'orchestrator').map((m) => m.id) }
     setPending((p) => [...p, tmp])
     toEnd()
     try {
@@ -342,7 +346,8 @@ function SessionPage({ id }: { id: string }) {
             s'il y a déjà une bulle (premier message d'une session lancée) ; remonté au chargement pour que le lot arrive sans
             se dérouler lui non plus. */}
         {messages.length > 0 || fresh ? (
-          <Messages session plain sessionId={s.id} key={detail || missing ? 'loaded' : 'early'} messages={messages} author={s.tool} working={s.turnWorking ?? (s.status === 'working' && !s.background)} after={th.after} older={older} queued={s.queued > 0} since={s.workStartedAt} />
+          <Messages session plain sessionId={s.id} key={detail || missing ? 'loaded' : 'early'} messages={messages} author={s.tool} working={s.turnWorking ?? (s.status === 'working' && !s.background)} after={th.after} older={older} queued={s.queued > 0} since={s.workStartedAt}
+            onNow={s.status === 'working' && s.controllable && !sourceIssue ? () => api.key(s.id, 'esc') : undefined} />
         ) : (
           // Nothing to show yet: the weevil says it is on its way, never a blank thread under the title.
           !missing && <WeevilLoading inline />

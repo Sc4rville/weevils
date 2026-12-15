@@ -942,8 +942,10 @@ export class Optimizers {
   private manifestsSyncedAt = 0
   private adopting = false
   private adoptionErrors = new Map<string,string>()
-  /** Tasks with an exchange turn in flight (one at a time each), and those waiting after a failed one. */
-  private talking = new Set<string>()
+  /** Tasks with exchange turns in flight or waiting their turn (how many each), and the chain that answers them one
+   *  at a time, in the order asked. */
+  private talking = new Map<string, number>()
+  private talkQueue = new Map<string, Promise<unknown>>()
   /** Built-in automations (server/cost.ts): run inside weevilsd, no agent session, never in the one-at-a-time slot. */
   private builtins = new Map<string, (now: number) => Promise<{ ok: boolean; note: string; report?: string }>>()
   private builtinBusy = new Set<string>()
@@ -1562,79 +1564,96 @@ export class Optimizers {
    * One turn of the exchange about a task (typed or spoken, any state but refused): the model answers and may rewrite
    * it (parsePatch checks every field). What changes depends on the state (patchable): all of it before it starts;
    * while it runs, its conditions now and its scope at its next run (the running session is never touched); nothing
-   * once it is over. The exchange stays on the task. One turn at a time per task; a model that fails answers with a
-   * note from the catalog, nothing changes and the question is not kept. null: no such task.
+   * once it is over. The exchange stays on the task. One turn at a time per task: a question asked while another is
+   * answered waits its turn and gets its own answer, in the order asked, never refused. A model that fails answers
+   * with a note from the catalog, nothing changes and the question is not kept. null: no such task.
    */
   async talk(id: string, text: string, tz?: unknown): Promise<OptimizerTalkReply | null> {
     const o = this.get(id)
     if (!o || o.state === 'refused') return null
     const said = text.replace(/\s+/g, ' ').trim().slice(0, TALK_CHARS)
+    if (!said) return { reply: '', item: this.view(o), changed: [] }
+    this.talking.set(id, (this.talking.get(id) ?? 0) + 1)
+    // Nothing before it: its turn starts now, as the call returns (the runner sees it at once).
+    const before = this.talkQueue.get(id)
+    const mine = before ? before.then(() => this.talkOne(id, said, tz)) : this.talkOne(id, said, tz)
+    const tail = mine.catch(() => undefined)
+    this.talkQueue.set(id, tail)
+    try {
+      return await mine
+    } finally {
+      const left = (this.talking.get(id) ?? 1) - 1
+      if (left > 0) this.talking.set(id, left)
+      else {
+        this.talking.delete(id)
+        if (this.talkQueue.get(id) === tail) this.talkQueue.delete(id)
+      }
+    }
+  }
+
+  /** One question's turn, once those asked before it are answered (talk). */
+  private async talkOne(id: string, said: string, tz?: unknown): Promise<OptimizerTalkReply | null> {
+    const o = this.get(id)
+    if (!o || o.state === 'refused') return null
     const was = o.state
     const replyLang: Lang = detectLang(said) ?? lang()
-    const note = (k: 'talkFailed' | 'talkBusy' | 'talkMoved' | 'talkHeld' | 'talkIncomplete'): OptimizerTalkReply => ({ reply: withLang(replyLang, () => tr(O)[k]), item: this.view(o), changed: [], failed: true })
-    if (!said) return { reply: '', item: this.view(o), changed: [] }
-    if (this.talking.has(id)) return note('talkBusy')
+    const note = (k: 'talkFailed' | 'talkMoved' | 'talkHeld' | 'talkIncomplete'): OptimizerTalkReply => ({ reply: withLang(replyLang, () => tr(O)[k]), item: this.view(o), changed: [], failed: true })
     const held = !!this.w.relay?.holdUntil()
     const onCodex = preferredTool() === 'codex' ? providerReady() : held && !!this.w.relay?.autoOnCodex()
     if (Date.now() < (this.talkFailUntil.get(id) ?? 0) || (held && !onCodex) || (!onCodex && !this.sys.logged())) return note('talkFailed')
     const zone = validTz(tz) ?? o.tz ?? userTz()
-    this.talking.add(id)
+    let out: { reply?: unknown; patch?: unknown; ready?: unknown; suggestions?: unknown } | null = null
+    let untrusted = false
     try {
-      let out: { reply?: unknown; patch?: unknown; ready?: unknown; suggestions?: unknown } | null = null
-      let untrusted = false
-      try {
-        const turn = this.talkTurn(o, said, zone, replyLang)
-        untrusted = turn.untrusted
-        out = parseJson(await (onCodex ? relayAnswer : smart)(turn.prompt, TALK_TIMEOUT_MS))
-      } catch (e) {
-        // Never the message itself: claude's command line holds the whole prompt (the memory).
-        const err = e as NodeJS.ErrnoException & { killed?: boolean }
-        console.error(`[auto] échange sur « ${o.title} » : ${err.killed ? 'délai dépassé' : `échec (${err.code ?? '?'})`}`)
-      }
-      let reply = typeof out?.reply === 'string' ? oneLine(out.reply, 700) : ''
-      if (!reply) {
-        this.talkFailUntil.set(id, Date.now() + TALK_BACKOFF_MS)
-        return note('talkFailed')
-      }
-      this.talkFailUntil.delete(id)
-      // The task moved on while the model thought (a run ended, came back, was stopped): its answer was written for
-      // the old state and may say a change was made that this state no longer takes. Nothing changes, nothing is kept.
-      // (The runner never starts a task during a turn: tick() leaves it for the next one.)
-      if (o.state !== was || o.deletedAt) return note('talkMoved')
-      const now = Date.now()
-      const p = parsePatch(out?.patch, { repos: this.w.allRepos(), tz: zone, now })
-      // A natural-language promise is never a phase transition. Both providers must return a real boolean;
-      // readiness applies to the accumulated proposal, not just fields changed in the last response.
-      const rejectedField = out?.patch && typeof out.patch === 'object' && Object.keys(out.patch).some(k => !(k in p))
-      if (o.draft && (typeof out?.ready !== 'boolean' || (out.ready && (rejectedField || !this.completeProposal({ ...o, ...p }))))) return note('talkIncomplete')
-      // The prompt carried what an agent wrote (its report, its last words: maybe a web page's text). A short bare
-      // question never rewrites the task then, nor does a move to a repo the user did not name: such a rewrite comes
-      // from that text, not from them. Nothing changes, nothing is kept, and the reply says so.
-      if (untrusted && (o.state === 'queued' || o.state === 'running') && this.differs(o, p) && (bareQuestion(said) || (p.repo && p.repo !== o.repo && !norm(said).includes(norm(p.repo))))) {
-        console.log(`[auto] « ${o.title} » : réécriture écartée (pas demandée)`)
-        return note('talkHeld')
-      }
-      const changed = this.patch(o, p)
-      const prepared = o.draft && out?.ready === true
-      if (prepared) {
-        delete o.draft
-        // The server, not the model, promises the approval action after validating its existence.
-        reply = withLang(replyLang, () => tr(O).talkPrepared)
-      }
-      if (validTz(tz)) o.tz = zone
-      o.talk = capTalk([...(o.talk ?? []), { who: 'user', text: said, at: now }, { who: 'auto', text: reply, at: Date.now(), ...(o.draft ? { suggestions: parseSuggestions(out?.suggestions) } : {}), ...(changed.length ? { changed } : {}) }])
-      if (changed.length || prepared) {
-        if (changed.length) o.changed = { at: now, fields: changed }
-        o.rev = (o.rev ?? 0) + 1
-        if (prepared) o.proposalPreparation = { at: now, source: 'conversation', revision: o.rev }
-        console.log(`[auto] « ${o.title} » réécrite (${changed.join(', ')})`)
-      }
-      this.changed()
-      if (changed.length && this.auto) setTimeout(() => this.tick(), 1000).unref?.()
-      return { reply, item: this.view(o), changed }
-    } finally {
-      this.talking.delete(id)
+      const turn = this.talkTurn(o, said, zone, replyLang)
+      untrusted = turn.untrusted
+      out = parseJson(await (onCodex ? relayAnswer : smart)(turn.prompt, TALK_TIMEOUT_MS))
+    } catch (e) {
+      // Never the message itself: claude's command line holds the whole prompt (the memory).
+      const err = e as NodeJS.ErrnoException & { killed?: boolean }
+      console.error(`[auto] échange sur « ${o.title} » : ${err.killed ? 'délai dépassé' : `échec (${err.code ?? '?'})`}`)
     }
+    let reply = typeof out?.reply === 'string' ? oneLine(out.reply, 700) : ''
+    if (!reply) {
+      this.talkFailUntil.set(id, Date.now() + TALK_BACKOFF_MS)
+      return note('talkFailed')
+    }
+    this.talkFailUntil.delete(id)
+    // The task moved on while the model thought (a run ended, came back, was stopped): its answer was written for
+    // the old state and may say a change was made that this state no longer takes. Nothing changes, nothing is kept.
+    // (The runner never starts a task during a turn: tick() leaves it for the next one.)
+    if (o.state !== was || o.deletedAt) return note('talkMoved')
+    const now = Date.now()
+    const p = parsePatch(out?.patch, { repos: this.w.allRepos(), tz: zone, now })
+    // A natural-language promise is never a phase transition. Both providers must return a real boolean;
+    // readiness applies to the accumulated proposal, not just fields changed in the last response.
+    const rejectedField = out?.patch && typeof out.patch === 'object' && Object.keys(out.patch).some(k => !(k in p))
+    if (o.draft && (typeof out?.ready !== 'boolean' || (out.ready && (rejectedField || !this.completeProposal({ ...o, ...p }))))) return note('talkIncomplete')
+    // The prompt carried what an agent wrote (its report, its last words: maybe a web page's text). A short bare
+    // question never rewrites the task then, nor does a move to a repo the user did not name: such a rewrite comes
+    // from that text, not from them. Nothing changes, nothing is kept, and the reply says so.
+    if (untrusted && (o.state === 'queued' || o.state === 'running') && this.differs(o, p) && (bareQuestion(said) || (p.repo && p.repo !== o.repo && !norm(said).includes(norm(p.repo))))) {
+      console.log(`[auto] « ${o.title} » : réécriture écartée (pas demandée)`)
+      return note('talkHeld')
+    }
+    const changed = this.patch(o, p)
+    const prepared = o.draft && out?.ready === true
+    if (prepared) {
+      delete o.draft
+      // The server, not the model, promises the approval action after validating its existence.
+      reply = withLang(replyLang, () => tr(O).talkPrepared)
+    }
+    if (validTz(tz)) o.tz = zone
+    o.talk = capTalk([...(o.talk ?? []), { who: 'user', text: said, at: now }, { who: 'auto', text: reply, at: Date.now(), ...(o.draft ? { suggestions: parseSuggestions(out?.suggestions) } : {}), ...(changed.length ? { changed } : {}) }])
+    if (changed.length || prepared) {
+      if (changed.length) o.changed = { at: now, fields: changed }
+      o.rev = (o.rev ?? 0) + 1
+      if (prepared) o.proposalPreparation = { at: now, source: 'conversation', revision: o.rev }
+      console.log(`[auto] « ${o.title} » réécrite (${changed.join(', ')})`)
+    }
+    this.changed()
+    if (changed.length && this.auto) setTimeout(() => this.tick(), 1000).unref?.()
+    return { reply, item: this.view(o), changed }
   }
 
   /** Applies a checked rewrite as the task's state allows; the fields that really changed (what the app flashes). */

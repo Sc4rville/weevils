@@ -6,6 +6,9 @@ import { MotionGlobalConfig, motion } from 'motion/react'
 import { LiveText, carried, justWritten } from './live'
 import { useDraft } from './drafts'
 import { shownText } from './cut'
+import type { Message } from '../../../shared/api'
+import { useT } from '../../i18n'
+import PM from '../../i18n/presence'
 import './life.css'
 
 const reduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -60,9 +63,14 @@ export function flightFrom(el: HTMLElement): CSSProperties | null {
   return { '--fly-x': `${x}px`, '--fly-y': `${y}px` } as CSSProperties
 }
 
+/** Where a message of yours is: on its way (the server does not have it yet), waiting behind the turn under way
+ *  (received, not read by the agent yet), or in the thread. */
+export type MineState = 'sending' | 'queued' | 'sent'
+
 /** The classes and the flight of a bubble of yours. `sending`: its stand-in, the server does not have it yet.
+ *  `queued`: it waits behind the turn under way (life.css draws it held back; it fills in when it is read).
  *  `flies`: it showed up just now, from the box (a stand-in always; a thread without stand-ins says so itself). */
-export function useMine(ref: React.RefObject<HTMLElement | null>, mine: 'sending' | 'sent' | undefined, flies = mine === 'sending') {
+export function useMine(ref: React.RefObject<HTMLElement | null>, mine: MineState | undefined, flies = mine === 'sending') {
   const [fly, setFly] = useState<CSSProperties | null>(null)
   const tried = useRef(false)
   useLayoutEffect(() => {
@@ -71,11 +79,47 @@ export function useMine(ref: React.RefObject<HTMLElement | null>, mine: 'sending
     setFly(flightFrom(ref.current))
   }, [flies, ref])
   if (!mine) return { className: '', style: undefined }
-  return { className: ` life-mine${mine === 'sending' ? ' sending' : ''}${fly ? ' flying' : ''}`, style: fly ?? undefined }
+  return { className: ` life-mine${mine === 'sending' ? ' sending' : mine === 'queued' ? ' queued' : ''}${fly ? ' flying' : ''}`, style: fly ?? undefined }
 }
 
 /** Your message while it is on its way: the stand-in a thread shows until the server's copy is in it. */
 export const isStandIn = (id: string) => id.startsWith('pending-')
+
+/** A message the server has and the thread does not yet: it waits behind the turn under way (Message.queued), or is
+ *  being read right now. Drawn at the thread's end, after what the agent is writing. */
+export type Held = Message & { held: true }
+export function held(waiting: readonly Message[] | undefined): Held[] {
+  return (waiting ?? []).map((m) => ({ ...m, held: true as const }))
+}
+/** Not in the thread yet: a stand-in of this device, or a message the server holds. */
+export const isAhead = (m: { id: string }) => isStandIn(m.id) || (m as { held?: boolean }).held === true
+
+/**
+ * The small sign on the last message that waits: it says so, and offers to send it now. « Send now » cuts the turn
+ * under way through the conversation's own stop (`onNow`); the runtime then reads what waited, in order (the server
+ * makes sure of it: docs/conversation-life.md). Astride the bubble's edge: it takes no room, nothing moves when it goes.
+ */
+export function QueueTag({ author, onNow }: { author: string; onNow?: () => unknown }) {
+  const p = useT(PM)
+  const [going, setGoing] = useState(false)
+  const timer = useRef(0)
+  useEffect(() => () => window.clearTimeout(timer.current), [])
+  const go = (e: React.MouseEvent) => {
+    e.stopPropagation()
+    if (going || !onNow) return
+    setGoing(true)
+    navigator.vibrate?.(8)
+    // The tag leaves with the queue once the message is read; a stop that did not take gives the gesture back.
+    timer.current = window.setTimeout(() => setGoing(false), 10_000)
+    void Promise.resolve().then(onNow).catch(() => setGoing(false))
+  }
+  if (!onNow) return <span className="q-tag" role="status"><span className="q-dot" aria-hidden />{p.waits}</span>
+  return (
+    <button type="button" className={`q-tag q-now${going ? ' going' : ''}`} onClick={go} onPointerDown={(e) => e.stopPropagation()} aria-label={p.nowAria(author)} aria-busy={going || undefined}>
+      <span className="q-dot" aria-hidden />{going ? p.sendingNow : p.now}
+    </button>
+  )
+}
 
 // ---------------------------------------------------------------------------
 // A reply's words.
@@ -149,9 +193,10 @@ export function useWatched() {
   }
 }
 
-/** A message of yours in a thread that draws its own turns (a side talk): the same flight from the box. */
-export function Mine({ className, flies, children }: { className: string; flies: boolean; children: ReactNode }) {
+/** A message of yours in a thread that draws its own turns (a side talk): the same flight from the box, the same
+ *  look while it waits (`state`), the same sign on the last one that waits (`tag`). */
+export function Mine({ className, flies, state = 'sent', tag, children }: { className: string; flies: boolean; state?: MineState; tag?: ReactNode; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null)
-  const life = useMine(ref, 'sent', flies)
-  return <div ref={ref} className={`${className}${life.className}`} style={life.style}>{children}</div>
+  const life = useMine(ref, state, flies)
+  return <div ref={ref} className={`${className}${life.className}`} style={life.style}>{children}{tag}</div>
 }

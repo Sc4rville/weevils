@@ -197,7 +197,7 @@ export class SideTalks {
 
   /** The open ones, as the app shows them. */
   view(): SideTalkView[] {
-    return this.talks.filter((x) => !x.closedAt).map((x) => ({ id: x.id, ...(x.session ? { session: x.session } : {}), ...(x.page ? { page: x.page } : {}), ...(x.quote ? { quote: x.quote } : {}), ...(x.where ? { where: x.where } : {}), at: x.at, open: x.open, turns: x.turns.map((t) => ({ who: t.who, text: t.text, at: t.at, ...(t.kind ? { kind: t.kind } : {}), ...(t.devil ? { devil: true as const } : {}) })), ...(x.topic ? { topic: x.topic } : {}), ...(x.running || x.turns.some((t) => t.waiting) ? { working: true, doing: (x.running ? this.d.doing?.(x.running) : undefined) ?? this.doings.get(x.id), ...(this.drafts.get(x.id) ? { draft: withoutOpenSecret(this.drafts.get(x.id)!) } : {}) } : {}) }))
+    return this.talks.filter((x) => !x.closedAt).map((x) => ({ id: x.id, ...(x.session ? { session: x.session } : {}), ...(x.page ? { page: x.page } : {}), ...(x.quote ? { quote: x.quote } : {}), ...(x.where ? { where: x.where } : {}), at: x.at, open: x.open, turns: x.turns.map((t) => ({ who: t.who, text: t.text, at: t.at, ...(t.kind ? { kind: t.kind } : {}), ...(t.devil ? { devil: true as const } : {}), ...(t.waiting && x.running ? { waiting: true as const } : {}) })), ...(x.topic ? { topic: x.topic } : {}), ...(x.running || x.turns.some((t) => t.waiting) ? { working: true, doing: (x.running ? this.d.doing?.(x.running) : undefined) ?? this.doings.get(x.id), ...(this.drafts.get(x.id) ? { draft: withoutOpenSecret(this.drafts.get(x.id)!) } : {}) } : {}) }))
   }
 
   create(o: { quote?: string; where?: string; session?: string; page?: string }): SideTalk {
@@ -258,7 +258,9 @@ export class SideTalks {
     const asked = waiting.filter((_, i) => waiting.slice(0, i + 1).every((y) => !!y.devil === !!waiting[0].devil))
     if (!asked.length) return
     const resumed = asked.some((x) => x.retried)
-    t.turns = t.turns.map((x) => (asked.includes(x) ? { ...x, waiting: undefined } : x))
+    // They take their place in the talk now, after whatever was answered while they waited: the talk reads in the
+    // order things were answered (a message that waits is shown apart, at its end).
+    t.turns = [...t.turns.filter((x) => !asked.includes(x)), ...asked.map((x) => ({ ...x, waiting: undefined }))]
     const q = asked.map((x) => x.text).join('\n\n')
     // What the brief reads: the talk without these messages, then them as one (a brief puts the last turn apart).
     const seen: SideTalk = { ...t, turns: [...t.turns.filter((x) => !asked.some((a) => a.at === x.at && a.text === x.text && x.who === 'you')), { who: 'you', text: q, at: asked.at(-1)!.at }] }
@@ -327,8 +329,8 @@ export class SideTalks {
     if (!t?.running) return
     const words = this.drafts.get(id) ?? ''
     const stop = this.stoppers.get(id)
-    // A stop ends it all: what you said meanwhile is not answered next.
-    t.turns = t.turns.map((x) => (x.waiting ? { ...x, waiting: undefined } : x))
+    // A stop cuts the answer under way, nothing else: what you said meanwhile is never lost, it is answered next, at
+    // once (answer() runs it). This is also what « send now » on a waiting message does.
     this.answer(id, t.running, { who: 'boss', text: words, at: this.now(), kind: 'stopped', ...(t.runningDevil ? { devil: true as const } : {}) })
     try { stop?.() } catch { /* already gone */ }
   }

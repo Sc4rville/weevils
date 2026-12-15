@@ -212,6 +212,7 @@ function AutoView({ item: x, opt }: { item: AutoItem; opt: Optimizer | null }) {
           <>
             <FootError text={k.notes.get(x.id) ?? err} />
             <Composer
+              apart
               draftKey={`auto:${x.id}`}
               placeholder={t.talkPlaceholder}
               label={t.talkLabel(x.title)}
@@ -557,18 +558,16 @@ function Talk({ o }: { o: Optimizer }) {
   const t = useT(M)
   const k = useTalk()
   const real: Message[] = (o.talk ?? []).map((l, i) => ({ id: `talk-${l.at}-${i}`, role: l.who === 'user' ? 'user' : 'assistant', text: l.text, at: l.at }))
-  const asking = k.asking.get(o.id)
-  const sent = useRef(0)
-  if (asking && !sent.current) sent.current = Date.now()
-  if (!asking) sent.current = 0
-  const pending: Pending[] = asking ? [{ id: `pending-${o.id}`, role: 'user', text: asking, at: sent.current, typed: asking, after: real.at(-1)?.id }] : []
+  // Every question on its way, in the order sent (the server answers them in turn).
+  const asking = k.asking.get(o.id) ?? []
+  const pending: Pending[] = asking.map((q) => ({ id: `pending-${o.id}-${q.key}`, role: 'user', text: q.text, at: q.at, typed: q.text, after: real.at(-1)?.id }))
   const messages = mergePending(real, pending)
   const last = o.talk?.at(-1)
   const suggestions = o.draft && last?.who === 'auto' ? last.suggestions ?? [] : []
   // A new automation before you've said anything: one opening, nothing else (Scarville, 2026-11-16). Not a message
   // pinned to the top of an empty band (2026-11-30, « tout dégueu en haut »): the automation's sign, one line that
   // says it, one that says what to write, standing in the middle of the room the talk will fill.
-  if (o.draft && !asking && !k.busy.has(o.id) && !real.some((m) => m.role === 'user'))
+  if (o.draft && !asking.length && !k.busy.has(o.id) && !real.some((m) => m.role === 'user'))
     return (
       <div className="auto-talk auto-discuss">
         <AutoMark className="auto-hello-mark" />
@@ -580,7 +579,7 @@ function Talk({ o }: { o: Optimizer }) {
   return (
     <div className="auto-talk">
       <Messages messages={messages} author={t.title} />
-      {!asking && !k.busy.has(o.id) && suggestions.length > 0 && (
+      {!asking.length && !k.busy.has(o.id) && suggestions.length > 0 && (
         <div className="auto-suggestions" role="group" aria-label={t.replySuggestions}>
           {suggestions.map((s) => (
             <Line key={s.text} onClick={() => void k.send(o.id, s.text)}>

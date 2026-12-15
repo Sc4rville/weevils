@@ -4,6 +4,9 @@
 
 ## 2026-12
 
+- 2026-12-16 · For you: what the person looks at (time in view, taps) is measured on their own device and kept in one private local file; weevils looks reads it. D-44 · r1253 · 39188db
+- 2026-12-16 · For you: a result card whose session's commits still wait for a merge, a rebuild or a restart says so in its title and loses its « Done » label, read from git in the background (dry run on a real feed: 70 results, 1 flagged, rightly); agents' report rule reworded. D-43 · r1252 · 39188db
+- 2026-12-16 · Talks: the scout no longer raises the four template kinds (done/next, weekly standing, round numbers, old requests); every talk an agent brings needs a fact; a yes or an order written in a talk starts the work (proved on a copy with the real model: both reached weevboss in about 2 s). D-41, D-42 · r1250 r1251 · 39188db
 - 2026-12-15 · Never blocked from sending: a message sent while the agent works waits behind the turn under way, shown as a dashed bubble at the foot of the thread from the runtime's own queue (weevboss, Claude Code and Codex sessions, side talks), with « Send now » on the last one; a stop no longer leaves a messa · r1243 r1244 · e515644
 - 2026-12-15 · Every link wears the logo of where it goes (brand mark, the site's own icon fetched by the server, weevils' mark for in-app links); raw addresses read as short names; weevboss and every session must link the exact page that does the thing, never a homepage · r1241 r1242 · 919d713
 - 2026-12-15 · Frost: a new theme next to aurora, the same glass design on a neutral palette (graphite on a dark device, warm off-white on a light one, like System's two halves); aurora unchanged, its rules now shared by the family in src/ui/worlds.css · r1239 · 6d09206

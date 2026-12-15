@@ -74,5 +74,10 @@
 
 ## T-14 · Inline talks and made pictures: what is not proven yet
 - **Waits on:** agent · since 2026-12-14
-- **Next:** On a real iPhone: the mental-age dial under a finger and the keyboard pushing the card (only tried in a phone-sized browser). Codex as the engine answering talks (a fake only). An action stored on a post (« Land it ») shows only in its sheet, not on the card. Made pictures are gone (D-37): if posts are to get more real pictures, it is by sessions showing real captures, not by drawing.
-- **Updated:** 2026-12-14
+- **Next:** On a real iPhone: the mental-age dial under a finger and the keyboard pushing the card. Codex as the engine answering talks, and the yes/order reading through Codex (probed with Claude only). An action stored on a post (« Land it ») shows only in its sheet. « Not live yet » on a card was dry-run on a real feed, not yet watched turning plain after a restart.
+- **Updated:** 2026-12-16
+
+## T-15 · For you looks: read them after two weeks and remove what is never touched
+- **Waits on:** agent · since 2026-12-16
+- **Next:** From 2026-12-30: run weevils looks --days 14 on the owner's install and propose what to remove from the feed (kinds never looked at or tapped). Not seen yet on a real phone: time in view on iOS, the beacon when the app is left.
+- **Updated:** 2026-12-16

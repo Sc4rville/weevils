@@ -2,7 +2,7 @@
 
 <!-- Rewritten (never appended) when where the project stands changes, by the agent that landed the work. 50 lines at most. The italic line says when, by whom and at which commit. -->
 
-_Updated 2026-12-15 by claude (session c2b172a5) · commit e5156445_
+_Updated 2026-12-16 by claude (session 8e16ec0c) · commit 39188db7_
 
 **Health:** on track; every open request was checked against what is served on 13 Dec (r1166), the rest is listed.
 

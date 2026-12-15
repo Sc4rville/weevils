@@ -2,6 +2,27 @@
 
 <!-- Append-only, newest first. Never rewrite the substance of a past decision: supersede it with a new one and mark the old one "superseded by D-n". The heading alone must state the decision. -->
 
+## D-44 · 2026-12-16 · What the person looks at in For you (time in view, taps) is kept on their own machine only, in one private bounded file, from their own browser only; weevils looks reads it; WEEVILS_LOOKS=0 turns it o
+- **Why:** A feed with one reader could not see what its reader does: « seen » was a yes/no with no time. Nothing leaves the machine, no model reads it
+- **From:** claude (session 8e16ec0c)
+- **Status:** active
+
+## D-43 · 2026-12-16 · A result card is checked against git, not its words: while its session's commits wait for a merge, a rebuild or a restart, its title says what is left and its « Done » label goes; agents head a report
+- **Why:** Cards said done for work that was not in the app yet, and the person looked for it; D-27 held requests to this, not what the feed says
+- **From:** claude (session 8e16ec0c)
+- **Status:** active
+
+## D-42 · 2026-12-16 · A yes or an order written in a talk starts the work at once: a plain yes sends the action on the table, any other yes or order sends the person's own line to weevboss; never words a model wrote, never
+- **Why:** A yes that only got another question back stops being given; the person then re-types the same order to weevboss
+- **From:** claude (session 8e16ec0c)
+- **Status:** active
+
+## D-41 · 2026-12-16 · A talk is a claim that could be wrong, brought with what shows it; the scout no longer raises « X is done, what's next? », weekly « where it stands », round numbers or old requests brought back, and e
+- **Why:** Of the first 13 talks, 10 came from those templates and none of them led to work; the two that did stated something checkable with its number. Fewer talks, some days none
+- **Instead of:** A scout filling the stream from templates (next, briefing, idea, milestone)
+- **From:** claude (session 8e16ec0c)
+- **Status:** active
+
 ## D-40 · 2026-12-15 · A stop never leaves a message unread: « Send now » is the conversation's own stop, and what waited behind the turn is then read at once, in order, in every runtime
 - **Why:** The person asked to never be blocked from sending and to cut the agent from a waiting message. Claude Code and weevboss already read their queue after a stop; Codex put it back in a box nobody sees and a side talk dropped it, so a visible waiting message could vanish unanswered. One rule for all: the waiting state shown is the runtime's own queue, never a guess (docs/conversation-life.md).
 - **From:** claude (session c2b172a5)

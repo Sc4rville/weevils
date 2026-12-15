@@ -44,6 +44,7 @@ import CM from './i18n/core.ts'
 import M from './i18n/foryou.ts'
 import { ownIdea, ownTask } from './own-words.ts'
 import { actOn, personalTips, type Found, type TipInput } from './tips.ts'
+import { looksRoute } from './foryou-looks.ts'
 import { nightRecap, recapWorth, type RecapAuto } from './sleep.ts'
 import SM from './i18n/sleep.ts'
 import { ForYouNumbers } from './foryou-numbers.ts'
@@ -2421,6 +2422,8 @@ export function foryouRoutes(fy: ForYou, json: Json, readBody: ReadBody, d: { pe
       if (!d.person || d.person(req)) fy.seen(ids)
       json(res, 200, { ok: true })
     }],
+    // What the person really looks at (server/foryou-looks.ts): their own signed-in browser only, the rest quietly.
+    ['POST', /^\/api\/foryou\/looks$/, looksRoute(json, readBody, d.person)],
     // weevboss and the sessions of this machine (weevils post / show): never the phone, whatever « from » it claims.
     ['POST', /^\/api\/foryou\/post$/, async (req, res) => {
       const b = await readBody(req)

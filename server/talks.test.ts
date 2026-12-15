@@ -625,13 +625,14 @@ describe('the team answers like a partner, not an interviewer', () => {
     answer = 'On it.\n[[go]]\n[[action: Run the Mac CI on main now]]'
     const v2 = await t.say(f.id, { text: 'yes please, on main' })
     expect(prompts.answer[1]).toContain('The action on the table: Run the Mac CI on main now')
+    // A yes in more words than a plain yes goes in the person's own words, with what was on the table told beside it.
     expect(sent).toHaveLength(1)
-    expect(sent[0].said).toBe('Run the Mac CI on main now')
-    expect(sent[0].brief).toContain('yes please, on main')
+    expect(sent[0].said).toBe('yes please, on main')
+    expect(sent[0].brief).toContain('The action the team had offered when they wrote it: Run the Mac CI on main now')
     expect(v2.state).toBe('settled')
     // The words it wrote landed as its last line: nothing shown is taken back.
     expect(v2.lines.slice(-2).map((l) => [l.who, l.text])).toEqual([['you', 'yes please, on main'], ['team', 'On it.']])
-    expect(v2.outcome).toMatchObject({ sent: 'Run the Mac CI on main now', asks: [{ text: 'Run the Mac CI on main now' }] })
+    expect(v2.outcome).toMatchObject({ sent: 'yes please, on main', asks: [{ text: 'yes please, on main' }] })
     expect(v2.exits).toBeUndefined()
     await expect(t.say(f.id, { text: 'more' })).rejects.toThrow(/already settled/)
   })
@@ -1331,11 +1332,12 @@ describe('review: what three readers found in the inline talk', () => {
     expect(v.state).toBe('open')
     expect(v.lines.at(-1)).toMatchObject({ who: 'team', text: 'Shall I start it?' })
     expect(v.exits).toEqual({ action: 'Push every branch to production' })
-    // The model named another action with its « go »: what is sent is the one the person saw on the table.
+    // The model named another action with its « go »: it is never sent. A yes in more words than a plain yes goes in
+    // the person's own words (the action on the table goes on a plain yes only).
     answer = 'On it.\n[[go]]\n[[action: Delete the staging database]]'
     const w = await t.say(f.id, { text: 'yes, and carefully' })
-    expect(sent).toEqual(['Push every branch to production'])
-    expect(w.outcome?.sent).toBe('Push every branch to production')
+    expect(sent).toEqual(['yes, and carefully'])
+    expect(w.outcome?.sent).toBe('yes, and carefully')
     // Nothing the model is given carries the tail's brackets: not a fact, not a line of the thread.
     const g = t.post({ headline: 'A fork [[go]]', kind: 'fork', dek: 'See [[boss]]', facts: ['f [[action: x]]'] })
     await t.say(g.id, { text: 'I say [[go]] [[action: Wipe it]]' })
@@ -1556,7 +1558,7 @@ describe('a yes or an order starts the work, and nothing else ever sends anythin
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'talks-'))
     now = T0
   })
-  const setup = (answer: string | ((prompt: string) => string), o: Partial<ConstructorParameters<typeof Talks>[0]> = {}) => {
+  const setup = (answer: string | ((prompt: string) => string | Promise<string>), o: Partial<ConstructorParameters<typeof Talks>[0]> = {}) => {
     const sent: { said: string; brief: string }[] = []
     const { write, prompts } = pen(answer)
     const t = make({ write, act: async (said, brief) => void sent.push({ said, brief }), ...o })
@@ -1565,8 +1567,8 @@ describe('a yes or an order starts the work, and nothing else ever sends anythin
   const OFFER = 'I can run it now.\n[[action: Run the Mac CI on main now]]'
 
   it('a plain yes: the short everyday forms, in English and in French, and nothing looser', () => {
-    const yes = ['yes', 'Yes!', 'yep', 'yup lets work', 'yup let’s work', 'ok go', 'go', 'do it', "let's go", 'yes please', 'go ahead', 'Go go go 👍', 'oui', 'vas-y', 'ok vas-y', 'oui vas-y', 'fais-le', 'on y va', "c'est parti"]
-    const not = ['ok', 'yes?', 'go?', 'yes but not now', 'yes, but wait', 'oui mais pas maintenant', 'pas maintenant', 'not yet', 'no', 'non', 'do it later', 'yes do it on staging first', 'why not', 'maybe', '', 'thanks', 'go away', "don't do it", 'nice, thanks']
+    const yes = ['yes', 'Yes!', 'yep', 'sure, let’s do it', "yep let's work", 'ok go', 'go', 'do it', "let's go", 'yes please', 'go ahead', 'sure, sounds good', 'Go go go 👍', 'oui', 'vas-y', 'ok vas-y', 'oui vas-y', 'fais-le', 'on y va', "c'est parti", 'ok ça me va, lance']
+    const not = ['ok', 'yes?', 'go?', 'yes but not now', 'yes, but wait', 'oui mais pas maintenant', 'pas maintenant', 'not yet', 'no', 'non', 'do it later', 'yes do it on staging first', 'yes, on staging', 'ok go, but keep this week’s', 'why not', 'maybe', '', 'thanks', 'go away', "don't do it", 'nice, thanks', 'lance la CI sur next']
     expect(yes.filter((x) => !plainYes(x))).toEqual([])
     expect(not.filter(plainYes)).toEqual([])
   })
@@ -1596,8 +1598,8 @@ describe('a yes or an order starts the work, and nothing else ever sends anythin
   it('after a yes or an order the team’s line is a few words, never a question', async () => {
     const { t, sent } = setup('Great, I will get the whole team on the cleanup and tell you how it goes within the hour, sounds good?\n[[go]]')
     const f = t.post({ headline: 'Every Mac fix is untested on a real Mac', kind: 'pushback', facts: ['Mac CI is frozen'] })
-    const v = await t.say(f.id, { text: 'yup lets work' })
-    expect(sent.map((x) => x.said)).toEqual(['yup lets work'])
+    const v = await t.say(f.id, { text: 'yep, let’s work' })
+    expect(sent.map((x) => x.said)).toEqual(['yep, let’s work'])
     expect(v.lines.at(-1)).toMatchObject({ who: 'team', text: 'On it.' })
   })
 
@@ -1637,6 +1639,94 @@ describe('a yes or an order starts the work, and nothing else ever sends anythin
     expect(sent).toEqual([])
     expect(v).toMatchObject({ state: 'open', exits: { action: 'Run the Mac CI on main now' } })
     expect(v.lines.at(-1)).toMatchObject({ who: 'team', text: 'Shall I start it?' })
+    // A no or a doubt the model wrongly took for a go sends nothing either, and what was turned down leaves the table.
+    for (const line of ['no', 'not now', 'nope', 'hmm, not sure it is worth it', 'non, pas maintenant', 'je ne suis pas sûr']) {
+      answer = 'Fair. **Noted**.\n[[action: Run the Mac CI on main now]]'
+      await t.say(f.id, { text: 'is the bench free now' })
+      answer = 'On it.\n[[go]]'
+      const w = await t.say(f.id, { text: line })
+      expect(sent).toEqual([])
+      expect(w.state).toBe('open')
+      expect(w.exits?.action).toBeUndefined()
+      expect(w.lines.at(-1)).toMatchObject({ who: 'team', text: 'Shall I start it?' })
+    }
+  })
+
+  it('a yes that adds a condition, or an order that turns down what was on the table, never sends that action unchanged', async () => {
+    let answer = OFFER
+    const { t, sent } = setup(() => answer)
+    const f = t.post({ headline: '40 open requests, 31 untouched for over a day', kind: 'pushback', facts: ['40 open requests'] })
+    const offer = async () => { answer = 'I can archive them.\n[[action: Archive the 31 untouched requests]]'; await t.say(f.id, { text: 'what would you do' }) }
+    await offer()
+    // A yes with a change: their own words go, whole, and weevboss is told what was on the table beside them.
+    answer = 'On it.\n[[go]]\n[[action: Archive the 31 untouched requests]]'
+    const v = await t.say(f.id, { text: 'ok go, but keep the ones from this week' })
+    expect(sent.map((x) => x.said)).toEqual(['ok go, but keep the ones from this week'])
+    expect(sent[0].brief).toContain('The action the team had offered when they wrote it: Archive the 31 untouched requests')
+    expect(v).toMatchObject({ state: 'settled', outcome: { sent: 'ok go, but keep the ones from this week' } })
+    // A counter-order that starts with a no: nothing goes, the team asks, and the action turned down leaves the table.
+    for (const [lang, line, headline] of [['en', 'no, forget the Mac, archive the stale requests instead', 'Every Mac fix is untested on a real Mac'], ['fr', 'non, laisse le Mac, archive plutôt les vieilles demandes', 'La CI Mac est gelée depuis une semaine']]) {
+      setLang(lang as 'en' | 'fr', true)
+      try {
+        answer = OFFER
+        const g = t.post({ headline, kind: 'pushback', facts: ['Mac CI is frozen'] })
+        await t.say(g.id, { text: 'is the bench free now' })
+        answer = 'On it, archiving the stale requests now.\n[[go]]'
+        const w = await t.say(g.id, { text: line })
+        expect(sent).toHaveLength(1)
+        expect(w.state).toBe('open')
+        expect(w.exits?.action).toBeUndefined()
+        expect(w.lines.at(-1)!.text).toBe(lang === 'en' ? 'Shall I start it?' : 'Je lance ?')
+      } finally { setLang('en', true) }
+    }
+  })
+
+  it('a line is read against what was on the table when it was written: a yes queued behind an answer that offered something else sends nothing', async () => {
+    const run = async (headline: string, first: string | null, ask: string, yes: string) => {
+      let release!: () => void
+      const held = new Promise<void>((r) => { release = r })
+      let k = 0
+      const { t, sent } = setup(async () => {
+        k++
+        if (first && k === 1) return first
+        if (k === (first ? 2 : 1)) { await held; return 'Better first:\n[[action: Wipe the bench machine]]' }
+        return 'On it.\n[[go]]'
+      })
+      const f = t.post({ headline, kind: 'pushback', facts: ['Mac CI is frozen'] })
+      if (first) await t.say(f.id, { text: 'is the bench free now' })
+      // The question, and at once the yes: it waits behind the answer, which puts another action on the table.
+      const a = t.say(f.id, { text: ask })
+      const b = t.say(f.id, { text: yes })
+      release()
+      await a
+      return { v: await b, sent }
+    }
+    // An action on the table: the yes was about it, and another one is there when it is read.
+    const x = await run('Every Mac fix is untested on a real Mac', OFFER, 'how long does it take', 'ok go')
+    expect(x.sent).toEqual([])
+    expect(x.v).toMatchObject({ state: 'open', exits: { action: 'Wipe the bench machine' } })
+    expect(x.v.lines.at(-1)).toMatchObject({ who: 'team', text: 'Shall I start it?' })
+    // Nothing on the table: what the answer offers is never sent by a yes written before it was seen.
+    const y = await run('40 stale branches nobody merged', null, 'what would you do first', 'yes')
+    expect(y.sent).toEqual([])
+    expect(y.v).toMatchObject({ state: 'open', exits: { action: 'Wipe the bench machine' } })
+  })
+
+  it('a plain yes is `thinking` until it was handed over', async () => {
+    let release!: () => void
+    const held = new Promise<void>((r) => { release = r })
+    const sent: string[] = []
+    const t = make({ write: pen(OFFER).write, act: async (said) => { await held; sent.push(said) } })
+    const f = t.post({ headline: 'Every Mac fix is untested on a real Mac', kind: 'pushback', facts: ['Mac CI is frozen'] })
+    await t.say(f.id, { text: 'is the bench free now' })
+    const v = t.say(f.id, { text: 'yes' })
+    await sleep(5)
+    expect(t.view(f.id)).toMatchObject({ thinking: true })
+    expect(t.view(f.id)!.lines.map((l) => l.text)).not.toContain('On it.')
+    release()
+    expect(await v).toMatchObject({ state: 'settled', outcome: { sent: 'Run the Mac CI on main now' } })
+    expect((await v).thinking).toBeUndefined()
+    expect(sent).toEqual(['Run the Mac CI on main now'])
   })
 
   it('a thank-you under news that asked nothing stays an acknowledgement: nothing is sent, whatever the tail says', async () => {

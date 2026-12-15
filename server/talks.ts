@@ -169,10 +169,11 @@ export function acknowledges(said: string): boolean {
   return !!w && w.split(' ').length <= 6 && ACK.test(w)
 }
 
-/** A plain yes to the action on the table, in its short everyday forms (« yes », « yup lets work », « ok vas-y », « on y
- *  va »): nothing else in the line, never a question, never a « but » or a « not ». Strict: when in doubt, it is not. */
+/** A plain yes to the action on the table, in its short everyday forms (« yes », « sure, let's do it », « ok vas-y »,
+ *  « on y va »): nothing else in the line, never a question, never a « but » or a « not ». Strict: when in doubt, it is
+ *  not. Only a plain yes sends the action on the table: any other yes is sent in the person's own words. */
 const YES_WORD = 'yes|yeah|yep|yup|sure|absolutely|oui|ouais|ouep' // i18n-ignore : detection vocabulary
-const GO_WORDS = 'go(?: ahead| for it)?|do it|lets (?:go|work|do it|do this)|ship it|vas y|allez y|allez|fais le|on y va|cest parti|on fonce' // i18n-ignore : detection vocabulary
+const GO_WORDS = 'go(?: ahead| for it)?|do it|lets (?:go|work|do it|do this)|ship it|sounds good|vas y|allez y|allez|fais le|on y va|cest parti|on fonce|ça me va|lance(?: le)?' // i18n-ignore : detection vocabulary
 const YES = new RegExp(`^(?:(?:ok|okay|alright|daccord|bon) )*(?:${YES_WORD}|${GO_WORDS})(?: (?:${YES_WORD}|${GO_WORDS}|please|now|stp|maintenant))*$`) // i18n-ignore : detection vocabulary
 export function plainYes(said: string): boolean {
   if (said.includes('?')) return false
@@ -194,8 +195,8 @@ export function groundedIn(claim: string, said: string): number {
   if (best && negated(claim) !== negated(best)) return 0
   return c.filter((w) => s.has(w)).length / c.length
 }
-/** A sentence that says no: not, never, no, don't… (and the French ne… pas, jamais, aucun). */
-const NEGATION = /(?<!\p{L})(?:not|no|never|none|nothing|pas|jamais|aucun\p{L}*|rien)(?!\p{L})|n['’]t(?!\p{L})/iu // i18n-ignore : detection vocabulary
+/** A sentence that says no: not, never, no, don't… (and the French non, ne… pas, jamais, aucun). */
+const NEGATION = /(?<!\p{L})(?:not|no|nope|nah|never|none|nothing|non|pas|jamais|aucun\p{L}*|rien)(?!\p{L})|n['’]t(?!\p{L})/iu // i18n-ignore : detection vocabulary
 const negated = (s: string) => NEGATION.test(s)
 export const GROUNDED = 0.5
 /** Words that answer a question, not a deferral: four words or more, and not « I don't know » / « later ». */
@@ -835,17 +836,22 @@ export class Talks {
       await this.settle(id, option.id)
       return this.view(id)!
     }
-    return this.serial(id, () => this.answer(t, text, ack, m).finally(() => this.wrote(id)))
+    // What was on the table when the person wrote: a line waits behind the answer before it, which may offer another.
+    const table = t.exits?.action
+    return this.serial(id, () => this.answer(t, text, ack, m, table).finally(() => this.wrote(id)))
   }
 
   /** The team's answer to the line the person just wrote (m: the catalog in the language of their request). */
-  private async answer(t: Stored, text: string, ack: boolean, m: (typeof M)['fr']): Promise<Talk> {
+  private async answer(t: Stored, text: string, ack: boolean, m: (typeof M)['fr'], table?: string): Promise<Talk> {
     const id = t.id
     // Wrapped up (or set aside) while this line waited its turn: no answer after the recap.
     if (t.state !== 'open' || this.settling.has(id)) return this.view(id)!
     const pending = t.exits?.action
+    // The answer before this line put something else on the table: the line was written about what was there before,
+    // so it sends nothing now.
+    const moved = pending !== table
     // A plain yes to the action on the table (« yes », « ok vas-y »): it starts at once, no model needed to read it.
-    if (pending && plainYes(text)) return this.handOver(t, pending, m.startedLine, m)
+    if (pending && !moved && plainYes(text)) return this.handOver(t, pending, m.startedLine, m)
     const you = withLang(t.lang, () => tr(M).modelYou)
     const age = this.age()
     let r = await this.written(t, 'answer', async () => PROMPTS.answer({
@@ -859,12 +865,14 @@ export class Talks {
     if (t.state !== 'open' || this.settling.has(id)) { this.wrote(id); this.d.onChange?.(); return this.view(id)! }
     // A thank-you never leaves something to tap under it, whatever the model added.
     if (ack && r) r = { ...r, action: '', go: false, exit: 'none', session: '' }
-    // A line that asks something is never a go, whatever the tail says: nothing is sent, the team asks to be sure.
-    if (r?.go && text.includes('?')) r = { ...r, go: false, line: m.confirmLine, action: pending ?? r.action }
-    // The person said yes, or told the team to do something: the work starts now. What goes to weevboss is the action
-    // that was on the table, exactly as it was offered to them, or with none, their own line; never words the model
-    // wrote (its tail only says it is a go, and an action it names beside it is dropped). Its line: a few words.
-    if (r?.go) return this.handOver(t, pending ?? text, few(r.line) ? r.line : m.startedLine, m, !pending)
+    // A line that asks, says no, or was written about another table is never a go, whatever the tail says: nothing is
+    // sent, the team asks to be sure (after a no, what was on the table leaves it).
+    const no = negated(text)
+    if (r?.go && (moved || no || text.includes('?'))) r = { ...r, go: false, line: m.confirmLine, action: no ? '' : (pending ?? r.action) }
+    // Any other yes, or an order: the work starts now, with the person's own line, whole, as their message (a yes that
+    // adds a condition keeps it; weevboss is told what was on the table). Never words the model wrote: its tail only
+    // says it is a go, and an action it names beside it is dropped. Its line: a few words.
+    if (r?.go) return this.handOver(t, text, few(r.line) ? r.line : m.startedLine, m, { own: true, offered: pending })
     // The line lands as it was written, before anything else is worked out.
     this.wrote(id)
     this.line(t, { who: 'team', role: t.role, text: r?.line || m.fallbackLine })
@@ -874,11 +882,13 @@ export class Talks {
   }
 
   /** The person's yes or order starts the work: `said` goes to weevboss as their message, and the team's short line
-   *  lands once it was handed over, never before (« On it. » is true when read). When the hand-over fails the talk
-   *  stays open and says so, and what was on the table still is. own: the person's own line, kept whole. */
-  private async handOver(t: Stored, said: string, line: string, m: (typeof M)['fr'], own = false): Promise<Talk> {
+   *  lands once it was handed over, never before (« On it. » is true when read): the talk is `thinking` meanwhile.
+   *  When the hand-over fails the talk stays open and says so, and what was on the table still is. own: the person's
+   *  own line, kept whole; offered: the action that was on the table, told to weevboss beside it. */
+  private async handOver(t: Stored, said: string, line: string, m: (typeof M)['fr'], o: { own?: boolean; offered?: string } = {}): Promise<Talk> {
+    if (!this.thinking.has(t.id)) { this.thinking.add(t.id); this.d.onChange?.() }
     try {
-      return await this.act(t.id, { to: 'action', text: said }, { said: true, line, own })
+      return await this.act(t.id, { to: 'action', text: said }, { said: true, line, ...o })
     } catch (e) {
       console.error('[talks] hand-over', (e as Error).message)
       this.wrote(t.id)
@@ -893,7 +903,7 @@ export class Talks {
    *  the talk is settled with it. said: the person already said yes in the thread (their line is there); own: what is
    *  sent is that line itself, whole. A test talk just ends: nothing is sent anywhere. When the hand-over fails it
    *  throws and nothing of the talk changed. */
-  async act(id: string, a: TalkAct, o: { said?: boolean; line?: string; own?: boolean } = {}): Promise<Talk> {
+  async act(id: string, a: TalkAct, o: { said?: boolean; line?: string; own?: boolean; offered?: string } = {}): Promise<Talk> {
     const m = tr(M)
     const t = this.get(id)
     if (!t) throw new Error(m.notFound)
@@ -912,7 +922,7 @@ export class Talks {
     this.settling.add(id)
     try {
       const said = boss ? m.bossSaid(t.headline) : action
-      const brief = m.actBrief({ headline: t.headline, project: t.projectName ?? t.projectId ?? '', thread: this.thread(t).split('\n').slice(-8).join('\n'), boss, id: t.id })
+      const brief = m.actBrief({ headline: t.headline, project: t.projectName ?? t.projectId ?? '', thread: this.thread(t).split('\n').slice(-8).join('\n'), boss, id: t.id, offered: o.offered })
       await this.d.act(said, brief)
       if (!o.said) this.line(t, { who: 'you', text: boss ? m.bossLine : action, via: 'text' })
       landLine()

@@ -159,11 +159,11 @@ answer is its tail: a tag followed by more words (one the model merely quotes) s
 double brackets (« `if [[ -f x ]]` ») are plain words, a half-written tag never leaves, an unknown or unclosed tag is
 ignored.
 
-The tail only classifies: it never chooses the words sent in the person's name. On a `[[go]]` what is sent is the action
-that was on the table before the person wrote (`exits.action`, which they saw), exactly as offered, never the one the
-model names beside its « go »; with nothing on the table, it is the person's own line, whole. A line with a question
-mark is never a go, whatever the tail says: nothing is sent, the team asks « Shall I start it? » and an action the tail
-names is at most offered, to tap. A thank-you under news never is either (above). Nothing the model is given carries the
+The tail only classifies: it never chooses the words sent in the person's name. On a `[[go]]` what is sent is the
+person's own line, whole, never the action the model names beside its « go »; the action on the table (`exits.action`,
+which they saw) is sent exactly as offered only on a plain yes, read by the server, not the model (« Fast exits »). A
+line with a question mark or a no, or written before the table changed, is never a go, whatever the tail says: nothing
+is sent, the team asks « Shall I start it? » and an action the tail names is at most offered, to tap. A thank-you under news never is either (above). Nothing the model is given carries the
 tail's brackets (facts, a mail's subject, the digest, the thread: `[[` and `]]` are flattened in the prompts), so it has
 no tag to copy.
 
@@ -223,15 +223,20 @@ anything they ask), with a brief of the talk (its headline, its last lines, its 
 
 A yes or an order written in the field starts the work the same way, with no further question:
 
-- **A yes to the action on the table** sends that action, as it was offered. A plain yes (`plainYes`: « yes », « yup
-  lets work », « ok go », « do it », « oui », « ok vas-y », « fais-le », « on y va »…, nothing else in the line, never
-  a question, a « but » or a « not ») goes at once, without asking the model; any other yes goes on the model's
-  `[[go]]`.
-- **With no action on the table**, a yes or an order (the model's `[[go]]`: « archive every request older than a month,
-  most are stale ») sends the person's own line, whole, as their message.
+- **A plain yes to the action on the table** sends that action, as it was offered, at once, without asking the model
+  (`plainYes`: « yes », « sure, let's do it », « ok go », « do it », « sounds good », « oui », « ok vas-y », « fais-le »,
+  « on y va »…, nothing else in the line, never a question, a « but » or a « not »). Only a plain yes sends it.
+- **Any other yes, or an order** (the model's `[[go]]`: « ok go, but keep the ones from this week », « archive every
+  request older than a month, most are stale ») sends the person's own line, whole, as their message; weevboss's
+  brief names the action that was on the table, if one was.
+- **A line is read against the table it was written under**: a line that waited behind the team's answer, when that
+  answer put another action on the table, sends nothing.
+- A line with a question mark, or that says no (no, not, nope, non, pas, jamais…), is never a go, whatever the tail
+  says: nothing is sent and the team asks « Shall I start it? » / « Je lance ? ». After a question what was on the
+  table stays there; after a no it leaves the table.
 - The team's line is a few words, never a question (the model's when it is that, else « On it. » / « C'est parti. »),
-  and it lands once the hand-over succeeded, never before (the talk stays `thinking` meanwhile). The card then says
-  what started, in the words that were sent.
+  and it lands once the hand-over succeeded, never before (the talk stays `thinking` meanwhile, on a plain yes too).
+  The card then says what started, in the words that were sent.
 - If the hand-over fails, `say` still answers the talk: it stays open, a team line says it could not be handed to
   weevboss, and whatever was on the table still is.
 - Nothing else sends anything: a no, a doubt, a question, a comment, a thank-you under news. When in doubt, nothing

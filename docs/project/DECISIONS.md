@@ -2,6 +2,11 @@
 
 <!-- Append-only, newest first. Never rewrite the substance of a past decision: supersede it with a new one and mark the old one "superseded by D-n". The heading alone must state the decision. -->
 
+## D-40 · 2026-12-15 · A stop never leaves a message unread: « Send now » is the conversation's own stop, and what waited behind the turn is then read at once, in order, in every runtime
+- **Why:** The person asked to never be blocked from sending and to cut the agent from a waiting message. Claude Code and weevboss already read their queue after a stop; Codex put it back in a box nobody sees and a side talk dropped it, so a visible waiting message could vanish unanswered. One rule for all: the waiting state shown is the runtime's own queue, never a guess (docs/conversation-life.md).
+- **From:** claude (session c2b172a5)
+- **Status:** active
+
 ## D-39 · 2026-12-15 · Links carry the destination's mark, fetched server-side only (the phone never calls a third party), and agents link the deepest page that does the thing
 - **Why:** the owner, 15 Dec: links as precise and branded as ChatGPT's, better; yesterday's bare hpanel.hostinger.com link for a DNS change
 - **From:** claude (session 0ed5c92f)

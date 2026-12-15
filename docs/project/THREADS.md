@@ -68,8 +68,8 @@
 
 ## T-13 · The living conversation: what is left
 - **Waits on:** owner · since 2026-12-14
-- **Next:** Landed 14 Dec (6baafb34, D-32). Left: the owner's look on a real phone (60 fps, the flight, the resting caret, the mic level were only seen in a headless browser); talks of other machines still come by snapshots (the hub's follower ignores draft deltas); Claude and Codex sessions run in a terminal have no partial text, their replies are paced whole; inline talks (D-31) build on the layer.
-- **Updated:** 2026-12-14
+- **Next:** Landed 14 Dec (6baafb34, D-32), then the waiting message and « Send now » on 15 Dec (e5156445, D-40). Left: the owner's look on a real phone (60 fps, the flight, the resting caret, the mic level, the dashed waiting bubble and its sign under a finger were only seen in a headless browser); a real message waiting on the live server was not watched (real Claude Code and Codex were stopped with a queue
+- **Updated:** 2026-12-15
 - **Requests:** r1215 r1216
 
 ## T-14 · Inline talks and made pictures: what is not proven yet

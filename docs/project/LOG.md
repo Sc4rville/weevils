@@ -4,6 +4,7 @@
 
 ## 2026-12
 
+- 2026-12-15 · Never blocked from sending: a message sent while the agent works waits behind the turn under way, shown as a dashed bubble at the foot of the thread from the runtime's own queue (weevboss, Claude Code and Codex sessions, side talks), with « Send now » on the last one; a stop no longer leaves a messa · r1243 r1244 · e515644
 - 2026-12-15 · Every link wears the logo of where it goes (brand mark, the site's own icon fetched by the server, weevils' mark for in-app links); raw addresses read as short names; weevboss and every session must link the exact page that does the thing, never a homepage · r1241 r1242 · 919d713
 - 2026-12-15 · Frost: a new theme next to aurora, the same glass design on a neutral palette (graphite on a dark device, warm off-white on a light one, like System's two halves); aurora unchanged, its rules now shared by the family in src/ui/worlds.css · r1239 · 6d09206
 - 2026-12-14 · For you: the covers weevils drew for posts without a picture are removed, with their renderer and model call; a post shows a picture only when it has a real one · r1237 · 5c7a152

@@ -287,7 +287,7 @@ function Exits({ item, talk, busy, t }: { item: ForYouItem; talk: Talk; busy: Ta
     <p className="tk-acts">
       {x.action && <button type="button" className={`living lk-do${busy === 'action' ? ' busy' : ''}`} disabled={off} onClick={() => void actInTalk(item, { to: 'action', text: x.action })}>{x.action}</button>}
       {x.session && <button type="button" className="living lk-open" onClick={() => app.push({ kind: 'session', id: x.session!.id })}>{t.continueIn(x.session.name)}</button>}
-      {x.boss && <button type="button" className={`living lk-open${busy === 'boss' ? ' busy' : ''}`} disabled={off} onClick={() => void actInTalk(item, { to: 'boss' })}>{t.takeToBoss}</button>}
+      {x.boss && <button type="button" className={`living lk-open${busy === 'boss' ? ' busy' : ''}`} data-look="action" disabled={off} onClick={() => void actInTalk(item, { to: 'boss' })}>{t.takeToBoss}</button>}
     </p>
   )
 }

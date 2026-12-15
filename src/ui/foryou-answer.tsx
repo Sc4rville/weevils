@@ -62,7 +62,7 @@ export function AnswerLine({ item, write }: { item: ForYouItem; write?: () => vo
         {picked ? <span className="fy-answer-sent"><span aria-hidden>✓ </span>{picked.label}</span> : live?.choices.map((c) => (
           <button key={c.id} type="button" className="living lk-do" onClick={() => void choose(c.id)}>{c.label}</button>
         ))}
-        {write && !picked && <button type="button" className="living lk-open" onClick={write} aria-haspopup="dialog">{t.tapAnswer}</button>}
+        {write && !picked && <button type="button" className="living lk-open" data-look="field" onClick={write} aria-haspopup="dialog">{t.tapAnswer}</button>}
       </p>
       {err && <p className="in fy-answer-err" role="alert">{err}</p>}
     </>

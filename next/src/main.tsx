@@ -64,6 +64,7 @@ import { TalkCtx, useTalk, useTalks } from '../../src/ui/auto-talk.ts'
 import { useApp } from '../../src/ui/app-context.tsx'
 import { TopWords, setTop as showTop, useTop } from '../../src/ui/foryou-top.tsx'
 import { ForYouPage } from '../../src/ui/foryou.tsx'
+import { useCoversLooks } from '../../src/ui/foryou-looks.ts'
 import { ForYouBeside, WIDE } from './fy-side.tsx'
 import { Camera, type Spot } from './camera.tsx'
 import { Select } from './select.tsx'
@@ -407,6 +408,8 @@ function SideBar({ snap: all, colors, current, open, close, page, openPages, sti
   open: (id: string | null) => void
   close: () => void
 }) {
+  // Open, it covers For you: the cards under it count no time (foryou-looks.ts).
+  useCoversLooks()
   // A page's conversation lives in the pages band, never under a project (pages.tsx).
   const building = new Set((all.pageBand ?? []).flatMap((p) => (p.session ? [p.session] : [])))
   const snap = building.size ? { ...all, sessions: all.sessions.filter((s) => !building.has(s.id)) } : all

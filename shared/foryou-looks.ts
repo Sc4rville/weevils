@@ -23,7 +23,8 @@ export interface LookCard extends LookMeta {
   id: string
   /** Its place in the list when it came on screen (0: the top). */
   rank: number
-  /** Milliseconds at least half of it was in view (or it filled half the screen), the page visible and in front. */
+  /** Milliseconds at least half of it was in view (or it filled half the screen), the page visible and in front,
+   *  someone there. */
   ms: number
 }
 

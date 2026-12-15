@@ -36,7 +36,7 @@ import { forgetEnded } from './talk-ended'
 import { markSeen as gestureSeen } from './hints'
 import { Icon } from './icons'
 import { usePageChrome } from './shell'
-import { useLooks } from './foryou-looks'
+import { useCoversLooks, useLooks } from './foryou-looks'
 import { useT } from '../i18n'
 import M from '../i18n/foryou'
 import { celebrateWin } from './celebrate'
@@ -446,6 +446,8 @@ function PostSheet({ item, onClose }: { item: ForYouItem; onClose: () => void })
   const where = open ? openLabel(item, t) : ''
   // A session that waits on an answer to tap: those answers first, its conversation after (foryou-answer.tsx).
   const { live, choose } = useChoose(item)
+  // Open, it covers the list: the cards under it count no time (foryou-looks.ts).
+  useCoversLooks()
   const openStep = open && where ? [{ key: 'open', label: where, run: () => { onClose(); open() } }] : []
   const steps: { key: string; label: string; run: () => void }[] = actions.length
     ? actions.map((a) => ({ key: a.id, label: a.label, run: () => { buzz(); void fy.act(item.id, a.id); onClose() } }))

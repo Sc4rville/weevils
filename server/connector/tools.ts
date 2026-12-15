@@ -44,6 +44,7 @@ import { deriveMeta, slugify, type App, type EventDraft, type JournalEvent, type
 import { redactText } from '../weevbook/redact.ts'
 import { Weevbook, type IndexEntry } from '../weevbook/store.ts'
 import { AgentNames, NAME_MAX, Window, type Action, type ConnectorHost, type HostSession } from './agents.ts'
+import { shapeOf } from './log.ts'
 
 export const APPS: readonly App[] = ['chatgpt', 'claude-ai']
 export const APP_NAMES: Record<App, string> = { chatgpt: 'ChatGPT', 'claude-ai': 'Claude' }
@@ -296,6 +297,14 @@ export interface ToolResult {
 }
 const ok = (text: string): ToolResult => ({ content: [{ type: 'text', text }] })
 const fail = (text: string): ToolResult => ({ content: [{ type: 'text', text: cut(text, LIMITS.error) }], isError: true })
+/** Why a delivery failed, for the person (weevboss's thread), kept beside a result the chat app never sees. */
+type Plain = 'form' | 'boss' | 'limit' | 'book' | 'here' | 'other' | { said: string }
+const PLAIN = new WeakMap<ToolResult, Plain>()
+const failWith = (text: string, plain: Plain): ToolResult => {
+  const r = fail(text)
+  PLAIN.set(r, plain)
+  return r
+}
 /** Text cut to `n` characters, with an ellipsis. */
 const cut = (s: string, n: number) => (s.length <= n ? s : `${s.slice(0, Math.max(0, n - 1))}…`)
 /** A sentence and a link, within `limit`: the sentence gives way, never the link. */
@@ -303,7 +312,13 @@ const withLink = (text: string, link: string, limit: number) => `${cut(text, lim
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 
 /** Thrown inside a tool: its sentence is the result. */
-class Refusal extends Error {}
+class Refusal extends Error {
+  plain?: Plain
+  constructor(message: string, plain?: Plain) {
+    super(message)
+    this.plain = plain
+  }
+}
 
 const BUSY = 'The weevbook is busy. Try again in a minute; nothing was written.' // i18n-ignore
 const FAILED = 'The weevbook could not be written. Try again in a minute; nothing was written.' // i18n-ignore
@@ -435,6 +450,8 @@ export interface ConnectorOptions {
   host?: ConnectorHost
   /** DATA_DIR/connector-agents.json: the names agents gave, kept across restarts. */
   agentsFile?: string
+  /** DATA_DIR/connector-actions.json: what agents set going (check_request), kept across restarts. */
+  actionsFile?: string
   /** A new author appeared (authors.ts resetAuthors). */
   onAuthors?: () => void
   /** How long weevboss's reply is waited for (WEEVILS_MAIL_REPLY_MIN's default: 45 min). */
@@ -453,6 +470,10 @@ export interface CallContext {
 const ACTS = new Set(['ask_weevboss', 'list_sessions', 'start_session', 'send_to_session', 'check_request'])
 const NOT_HERE = 'weevboss does not run on this machine: nothing was sent. Use the weevils that runs weevboss.' // i18n-ignore
 const KEEP_MS = 24 * 3600_000
+/** The tools that hand something to weevboss or a session: a failure says so in weevboss's thread. */
+const DELIVERS = new Set(['send_to_weevboss', 'continue_with_agent', 'ask_weevboss', 'start_session', 'send_to_session'])
+/** How long the same failure is not told again. */
+const TELL_MS = 3 * 3600_000
 
 export class Connector {
   private o: ConnectorOptions
@@ -471,10 +492,44 @@ export class Connector {
   private handed = new Map<string, number>()
   private minute = new Window(10, 60_000)
   private hour = new Window(100, 3600_000)
+  /** Failures told in weevboss's thread: app and reason → when. */
+  private told = new Map<string, number>()
 
   constructor(o: ConnectorOptions) {
     this.o = o
     this.names = new AgentNames(o.agentsFile ?? null, o.onAuthors)
+    this.loadActions()
+  }
+
+  /** What agents set going, kept across restarts (DATA_DIR/connector-actions.json): on 15 Dec a restart at night made
+   *  check_request answer « no request » for one sent the day before, and the chat app went looking in the weevbook. A
+   *  message to weevboss still waiting for its reply is followed again for the time it has left. */
+  private loadActions() {
+    const file = this.o.actionsFile
+    if (!file) return
+    let saved: [string, Action][] = []
+    try {
+      saved = JSON.parse(fs.readFileSync(file, 'utf8')) as [string, Action][]
+    } catch {
+      return
+    }
+    const t = this.now()
+    for (const [k, a] of Array.isArray(saved) ? saved : []) {
+      if (!a || typeof a !== 'object' || typeof a.at !== 'number' || t - a.at > KEEP_MS) continue
+      this.actions.set(k, a)
+      if (a.kind === 'boss' && !a.reply && !a.timeout && this.o.host) this.follow(a, a.at)
+    }
+  }
+  private saveActions() {
+    const file = this.o.actionsFile
+    if (!file) return
+    try {
+      const tmp = `${file}.${process.pid}.tmp`
+      fs.writeFileSync(tmp, JSON.stringify([...this.actions]), { mode: 0o600 })
+      fs.renameSync(tmp, file)
+    } catch (e) {
+      this.log(`[connector] actions: ${(e as Error).message}`)
+    }
   }
   /** The agents seen, as weevils' authors (their messages keep their name and colour). */
   authors(): AuthorConfig[] {
@@ -499,7 +554,7 @@ export class Connector {
   /** `f` under the weevbook's lock. */
   private async locked<T>(f: (book: Weevbook) => Promise<T>): Promise<T | ToolResult> {
     const book = await this.open()
-    if (!(await book.lockWait(this.o.lockMs ?? 10_000))) return fail(BUSY)
+    if (!(await book.lockWait(this.o.lockMs ?? 10_000))) return failWith(BUSY, 'book')
     this.appended = false
     try {
       return await f(book)
@@ -514,13 +569,24 @@ export class Connector {
     this.composeTimer = null
   }
 
-  /** One tool call. Never throws: a failure is a result with isError and one sentence. */
+  /** One tool call. Never throws: a failure is a result with isError and one sentence. Every call is logged (the
+   *  connector's log file, server/connector/log.ts): the tool, the shape of its arguments, the result. A delivery that
+   *  fails also says so in weevboss's thread, in plain words (failed()). */
   async call(name: string, args: unknown, ctx: CallContext): Promise<ToolResult> {
+    const t0 = this.now()
+    const r = await this.run(name, args, ctx)
+    const text = r.content[0]?.text ?? ''
+    this.log(`[connector] ${APP_NAMES[ctx.app] ?? ctx.app}${ctx.grant ? ` ${ctx.grant}` : ''} ${name.replace(/[^\w.-]/g, '?').slice(0, 60)} ${shapeOf(args)} → ${r.isError ? 'refused' : 'ok'} in ${this.now() - t0} ms: ${cut(text.replace(/\s+/g, ' '), 300)}`) // i18n-ignore: log
+    if (r.isError && DELIVERS.has(name)) this.failed(ctx, PLAIN.get(r) ?? 'other')
+    return r
+  }
+
+  private async run(name: string, args: unknown, ctx: CallContext): Promise<ToolResult> {
     const tool = TOOLS.find((t) => t.name === name)
-    if (!tool) return fail(`There is no tool "${name}". The tools are ${TOOLS.map((t) => t.name).join(', ')}.`) // i18n-ignore
+    if (!tool) return failWith(`There is no tool "${name}". The tools are ${TOOLS.map((t) => t.name).join(', ')}.`, 'form') // i18n-ignore
     const a = (args ?? {}) as Record<string, unknown>
     const bad = invalid(tool.inputSchema, a)
-    if (bad) return fail(bad)
+    if (bad) return failWith(bad, 'form')
     if (ACTS.has(name)) {
       try {
         switch (name) {
@@ -531,9 +597,9 @@ export class Connector {
           default: return this.check(a as unknown as CheckArgs, ctx)
         }
       } catch (e) {
-        if (e instanceof Refusal) return fail(e.message)
+        if (e instanceof Refusal) return failWith(e.message, e.plain ?? 'other')
         this.log(`[connector] ${name}: ${(e as Error).stack ?? e}`)
-        return fail('weevils could not do it. Try again in a minute.') // i18n-ignore
+        return failWith('weevils could not do it. Try again in a minute.', 'other') // i18n-ignore
       }
     }
     return this.serial(async () => {
@@ -549,11 +615,31 @@ export class Connector {
         })
         return r as ToolResult
       } catch (e) {
-        if (e instanceof Refusal) return fail(e.message)
+        if (e instanceof Refusal) return failWith(e.message, e.plain ?? 'other')
         this.log(`[connector] ${name}: ${(e as Error).stack ?? e}`)
-        return fail(FAILED)
+        return failWith(FAILED, 'book')
       }
     })
+  }
+
+  /** A connected agent's delivery failed: one plain line from weevils in weevboss's thread (the person would never
+   *  know otherwise: the chat app may say nothing, or something else). The exact refusal is in the log file (weevboss
+   *  reads weevils' lines with its next message). The same failure again within 3 hours adds nothing. */
+  private failed(ctx: CallContext, plain: Plain) {
+    const host = this.o.host
+    if (!host?.notice) return
+    const t = tr(CM)
+    const why = typeof plain === 'object' ? plain.said.replace(/[.\s]+$/, '') : { form: t.whyForm, boss: t.whyBoss, limit: t.whyLimit, book: t.whyBook, here: t.whyHere, other: t.whyOther }[plain]
+    const key = `${ctx.app}\n${why}`
+    const now = this.now()
+    for (const [k, at] of this.told) if (now - at > TELL_MS) this.told.delete(k)
+    if (this.told.has(key)) return
+    this.told.set(key, now)
+    try {
+      host.notice(t.failed(APP_NAMES[ctx.app] ?? ctx.app, why))
+    } catch (e) {
+      this.log(`[connector] notice: ${(e as Error).message}`)
+    }
   }
 
   // -------------------------------------------------------------- which thread
@@ -644,7 +730,7 @@ export class Connector {
     this.appended ||= r.written > 0
     if (r.refused) {
       this.log(`[connector] ${id}: ${r.refused} events refused by the journal (kept in a note)`)
-      throw new Refusal(FAILED)
+      throw new Refusal(FAILED, 'book')
     }
     for (const e of events) this.remember(e, id)
   }
@@ -732,13 +818,18 @@ export class Connector {
     const total = countOf(savedOf(events, prefix))
     if ((this.handed.get(id) ?? 0) >= total) return ' weevboss already has it.' // i18n-ignore
     const who = this.names.resolve(ctx.app, ctx.grant, a.agent_name)
-    if (this.limited(who.id)) return ' Not handed to weevboss yet: too many messages this minute. Send the last part again in a minute.' // i18n-ignore
+    if (this.limited(who.id)) {
+      this.failed(ctx, 'limit')
+      return ' Not handed to weevboss yet: too many messages this minute. Send the last part again in a minute.' // i18n-ignore
+    }
     const m = deriveMeta(events)
     try {
       const title = cut(m.title || 'Untitled', 120) // i18n-ignore: the title's fallback, like thread.md
       await this.o.host.toBoss(signAs(who.id, `${a.note?.trim() ? said(a.note) : tr(CM).sharedChat(title)}${this.chatLink(book, id, title, total, ctx)}`))
     } catch (e) {
-      return ` Not handed to weevboss: ${this.why(e)}. Send the last part again later.` // i18n-ignore
+      const r = ` Not handed to weevboss: ${this.why(e)}. Send the last part again later.` // i18n-ignore
+      this.failed(ctx, this.plainWhy(e))
+      return r
     }
     this.handed.set(id, total)
     return ' Handed to weevboss: it shows in its thread in weevils. Nothing has started: to have something done, call ask_weevboss with the task.' // i18n-ignore
@@ -819,13 +910,13 @@ export class Connector {
       return ok(withLink(`Already handed to weevboss as request "${a.request}". ${known ? await this.stand(known) : 'check_request says where it stands.'}`, link, LIMITS.continue)) // i18n-ignore
     }
     const who = this.names.resolve(ctx.app, ctx.grant, a.agent_name)
-    if (this.limited(who.id)) throw new Refusal(LIMITED)
+    if (this.limited(who.id)) throw new Refusal(LIMITED, 'limit')
     const m = deriveMeta(before)
     const n = before.filter((e) => e.type === 'message').length
     try {
       await this.o.host!.toBoss(signAs(who.id, `${said(a.instruction)}${this.chatLink(book, id, cut(m.title || 'Untitled', 120), n, ctx)}`)) // i18n-ignore: the title's fallback
     } catch (e) {
-      throw new Refusal(`Not delivered to weevboss: ${this.why(e)}. Nothing was sent; try again later.`) // i18n-ignore
+      throw new Refusal(`Not delivered to weevboss: ${this.why(e)}. Nothing was sent; try again later.`, this.plainWhy(e)) // i18n-ignore
     }
     this.follow(this.keep(act, { id: a.request, author: who.id, kind: 'boss', at: this.now() }))
     // The request in the thread too, when no engine writes it (a leg:null message would cross its leg).
@@ -855,20 +946,30 @@ export class Connector {
     this.log(`[connector] delivery: ${(e as Error).message}`)
     return 'weevils could not reach it' // i18n-ignore
   }
+  /** The same, for the person: an OutboxError's own sentence is already in their language. */
+  private plainWhy(e: unknown): Plain {
+    if (e instanceof OutboxDeferred) return 'boss'
+    if (e instanceof OutboxError) return { said: cut(e.message, 200) }
+    return 'other'
+  }
   private keep(key: string, action: Action): Action {
     const t = this.now()
     for (const [k, x] of this.actions) if (t - x.at > KEEP_MS) this.actions.delete(k)
     while (this.actions.size >= 500) this.actions.delete(this.actions.keys().next().value!)
     this.actions.set(key, action)
+    this.saveActions()
     return action
   }
-  /** weevboss's reply to a message, awaited in the background (like an agent key's). */
-  private follow(action: Action) {
-    void this.o.host!.bossReply(Date.now(), this.o.replyMs ?? 45 * 60_000)
+  /** weevboss's reply to a message sent at `since`, awaited in the background (like an agent key's), for what is left
+   *  of the wait. */
+  private follow(action: Action, since = this.now()) {
+    const left = Math.max(60_000, (this.o.replyMs ?? 45 * 60_000) - (this.now() - since))
+    void this.o.host!.bossReply(since, left)
       .catch(() => null)
       .then((reply) => {
         if (reply) action.reply = reply
         else action.timeout = true
+        this.saveActions()
       })
   }
   /** Where an action stands, from weevils' real state: never « working » unless something works. */
@@ -906,15 +1007,15 @@ export class Connector {
 
   private async ask(a: AskArgs, ctx: CallContext): Promise<ToolResult> {
     const host = this.o.host
-    if (!host) return fail(NOT_HERE)
+    if (!host) return failWith(NOT_HERE, 'here')
     const again = await this.again(ctx, a.request, LIMITS.ask)
     if (again) return again
     const who = this.names.resolve(ctx.app, ctx.grant, a.agent_name)
-    if (this.limited(who.id)) return fail(LIMITED)
+    if (this.limited(who.id)) return failWith(LIMITED, 'limit')
     try {
       await host.toBoss(signAs(who.id, said(a.message)))
     } catch (e) {
-      return fail(`Not delivered to weevboss: ${this.why(e)}. Nothing was sent; try again later.`) // i18n-ignore
+      return failWith(`Not delivered to weevboss: ${this.why(e)}. Nothing was sent; try again later.`, this.plainWhy(e)) // i18n-ignore
     }
     this.follow(this.keep(`${ctx.app}:${a.request}`, { id: a.request, author: who.id, kind: 'boss', at: this.now() }))
     return ok(cut(`Delivered to weevboss as request "${a.request}", signed ${who.name}: it shows in weevboss's thread in weevils. Nothing has started yet; check_request says when weevboss works on it or answers.`, LIMITS.ask)) // i18n-ignore
@@ -922,7 +1023,7 @@ export class Connector {
 
   private list(a: ListArgs): ToolResult {
     const host = this.o.host
-    if (!host) return fail(NOT_HERE)
+    if (!host) return failWith(NOT_HERE, 'here')
     const project = a.project !== undefined ? this.projectNamed(a.project) : undefined
     if (a.project !== undefined && !project) return fail(`There is no project "${a.project}". ${this.projectsLine(200)}`) // i18n-ignore
     const names = new Map(host.projects().map((p) => [p.id, p.name]))
@@ -937,18 +1038,18 @@ export class Connector {
 
   private async start(a: StartArgs, ctx: CallContext): Promise<ToolResult> {
     const host = this.o.host
-    if (!host) return fail(NOT_HERE)
+    if (!host) return failWith(NOT_HERE, 'here')
     const again = await this.again(ctx, a.request, LIMITS.start)
     if (again) return again
     const project = this.projectNamed(a.project)
     if (!project) return fail(`There is no project "${a.project}". ${this.projectsLine(200)}`) // i18n-ignore
     const who = this.names.resolve(ctx.app, ctx.grant, a.agent_name)
-    if (this.limited(who.id)) return fail(LIMITED)
+    if (this.limited(who.id)) return failWith(LIMITED, 'limit')
     let r: { id: string; machine?: string }
     try {
       r = await host.start({ projectId: project.id, ...(a.engine ? { tool: a.engine } : {}), text: signAs(who.id, `${said(a.brief)}${hidden(tr(CM).sessionGuard(who.name))}`), from: who.id })
     } catch (e) {
-      return fail(`Not started: ${this.why(e)}. No session was started.`) // i18n-ignore
+      return failWith(`Not started: ${this.why(e)}. No session was started.`, this.plainWhy(e)) // i18n-ignore
     }
     this.keep(`${ctx.app}:${a.request}`, { id: a.request, author: who.id, kind: 'start', session: r.id, at: this.now() })
     return ok(cut(`Started a session in ${project.name} (session ${r.id}${r.machine ? `, on ${r.machine}` : ''}), launched by ${who.name}. It shows in weevils; check_request says when it works, waits for the user or is done.`, LIMITS.start)) // i18n-ignore
@@ -956,17 +1057,17 @@ export class Connector {
 
   private async toSession(a: ToSessionArgs, ctx: CallContext): Promise<ToolResult> {
     const host = this.o.host
-    if (!host) return fail(NOT_HERE)
+    if (!host) return failWith(NOT_HERE, 'here')
     const again = await this.again(ctx, a.request, LIMITS.start)
     if (again) return again
     const s = host.sessions().find((x) => x.id === a.session)
     if (!s) return fail(`There is no session ${a.session}. list_sessions gives the ids.`) // i18n-ignore
     const who = this.names.resolve(ctx.app, ctx.grant, a.agent_name)
-    if (this.limited(who.id)) return fail(LIMITED)
+    if (this.limited(who.id)) return failWith(LIMITED, 'limit')
     try {
       await host.send(s.id, signAs(who.id, `${said(a.message)}${hidden(tr(CM).sessionGuard(who.name))}`), who.id)
     } catch (e) {
-      return fail(`Not delivered: ${this.why(e)}. Nothing was sent.`) // i18n-ignore
+      return failWith(`Not delivered: ${this.why(e)}. Nothing was sent.`, this.plainWhy(e)) // i18n-ignore
     }
     this.keep(`${ctx.app}:${a.request}`, { id: a.request, author: who.id, kind: 'session', session: s.id, at: this.now() })
     return ok(cut(`Delivered into "${cut(s.title, 80)}", signed ${who.name}. check_request says when the agent works on it or is done.`, LIMITS.start)) // i18n-ignore

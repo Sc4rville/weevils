@@ -141,6 +141,7 @@ import { remoteTokenFile } from './remotes.ts'
 import { newProjectFolder } from './project-folder.ts'
 import { ConnectorAuth, codeFingerprint } from './connector/oauth.ts'
 import { baseOf, connectorHttp } from './connector/http.ts'
+import { fileLog } from './connector/log.ts'
 import { THREAD_LINK_RE, threadPage } from './connector/thread-page.ts'
 import type { ConnectorHost } from './connector/agents.ts'
 import { AgentKeyStore, AGENT_KEY_FILE } from './agent-keys.ts'
@@ -937,7 +938,10 @@ const connectorHost = (): ConnectorHost => ({
   start: (o) => w.create({ projectId: o.projectId, tool: o.tool ?? preferredTool(), text: o.text, from: o.from }),
   send: async (id, text, from) => void (await w.send(id, text, from)),
   lastReply: async (id) => (await w.detailAny(id))?.messages.findLast((m) => m.role === 'assistant')?.text ?? null,
+  notice: (text) => void setup.say(text),
 })
+// Every call and failure of the connector, on disk: weevilsd's console goes nowhere under its service.
+const connectorLog = fileLog(path.join(DATA_DIR, 'connector.log'))
 function connectorOn() {
   if (connector) return
   connectorAuth = new ConnectorAuth({ file: path.join(DATA_DIR, 'connector.json'), fingerprint: codeFingerprint(SECRET) })
@@ -945,12 +949,13 @@ function connectorOn() {
     dir: WEEVBOOK_DIR, machine: MACHINE.id, projects: connectorRepos,
     ...(threadsApp ? { accept: (thread, m) => threadsApp!.threads.accept(thread, { ...m, source: 'connector' }).then(() => undefined) } : {}),
     ...(ORCHESTRATOR ? { host: connectorHost() } : {}),
-    agentsFile: path.join(DATA_DIR, 'connector-agents.json'), onAuthors: resetAuthors,
+    agentsFile: path.join(DATA_DIR, 'connector-agents.json'), actionsFile: path.join(DATA_DIR, 'connector-actions.json'), onAuthors: resetAuthors,
+    log: connectorLog,
     replyMs: (Number(process.env.WEEVILS_MAIL_REPLY_MIN) || 45) * 60_000,
   })
   connector = connectorHttp({
     auth: connectorAuth, publicUrl: () => PUBLIC_URL, hasDevice, limiter: logins, checkCode: (code) => sameCode(code, SECRET),
-    tools: connectorTools,
+    tools: connectorTools, log: connectorLog,
   })
   resetAuthors()
   console.log('[connector] on: /mcp')

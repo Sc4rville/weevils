@@ -186,7 +186,10 @@ export function connectorHttp(o: ConnectorHttpOptions) {
   type Msg = { jsonrpc?: unknown; id?: unknown; method?: unknown; params?: Record<string, unknown> }
   const rpcError = (id: unknown, code: number, message: string) => ({ jsonrpc: '2.0', id: id ?? null, error: { code, message } })
   async function rpc(m: Msg, ctx: CallContext): Promise<object | null> {
-    if (!m || typeof m !== 'object' || m.jsonrpc !== '2.0' || typeof m.method !== 'string') return rpcError(m?.id, -32600, 'Invalid Request') // i18n-ignore: protocol text
+    if (!m || typeof m !== 'object' || m.jsonrpc !== '2.0' || typeof m.method !== 'string') {
+      log(`[connector] ${APP_NAMES[ctx.app]} ${ctx.grant ?? ''}: not a JSON-RPC 2.0 request`) // i18n-ignore: log
+      return rpcError(m?.id, -32600, 'Invalid Request') // i18n-ignore: protocol text
+    }
     if (m.id === undefined) return null // a notification (notifications/initialized…): nothing to answer
     const result = (r: unknown) => ({ jsonrpc: '2.0', id: m.id, result: r })
     const p = m.params ?? {}
@@ -205,7 +208,10 @@ export function connectorHttp(o: ConnectorHttpOptions) {
       case 'tools/list':
         return result({ tools: TOOLS })
       case 'tools/call':
-        if (typeof p.name !== 'string') return rpcError(m.id, -32602, 'params.name is missing') // i18n-ignore: protocol text
+        if (typeof p.name !== 'string') {
+          log(`[connector] ${APP_NAMES[ctx.app]} ${ctx.grant ?? ''}: tools/call without a tool name`) // i18n-ignore: log
+          return rpcError(m.id, -32602, 'params.name is missing') // i18n-ignore: protocol text
+        }
         return result(await o.tools.call(p.name, p.arguments ?? {}, ctx))
       case 'resources/list':
         return result({ resources: [] })
@@ -214,6 +220,7 @@ export function connectorHttp(o: ConnectorHttpOptions) {
       case 'prompts/list':
         return result({ prompts: [] })
       default:
+        log(`[connector] ${APP_NAMES[ctx.app]} ${ctx.grant ?? ''}: unknown method ${m.method.replace(/[^\w./-]/g, '?').slice(0, 60)}`) // i18n-ignore: log
         return rpcError(m.id, -32601, `Method not found: ${m.method}`) // i18n-ignore: protocol text
     }
   }
@@ -227,19 +234,27 @@ export function connectorHttp(o: ConnectorHttpOptions) {
     if (!grant) {
       req.resume()
       if (!rates.anonymous.take(who(req))) return tooMany(res)
+      // A token that was given and is no longer good (expired, revoked, the access code changed): the chat app signs in
+      // again by itself, or the person must connect it again. Said in the log; a call with no token at all is not.
+      if (bearer) log('[connector] a call with an unknown or expired token: answered 401 (the chat app must refresh or connect again)') // i18n-ignore: log
       const challenge = `Bearer resource_metadata="${metadataUrl(b)}", scope="${SCOPE}"${req.headers.authorization ? ', error="invalid_token", error_description="the token is unknown or expired"' : ''}` // i18n-ignore: protocol text
       return send(res, 401, rpcError(null, -32001, 'Sign in first.'), { 'www-authenticate': challenge }) // i18n-ignore: protocol text
     }
     if (!rates.grant.take(grant.id)) {
       req.resume()
+      log(`[connector] ${APP_NAMES[grant.app]} ${grant.id}: over 120 calls a minute, answered 429`) // i18n-ignore: log
       return send(res, 429, rpcError(null, -32000, 'Too many calls: wait a minute.'), { 'retry-after': '60' }) // i18n-ignore: protocol text
     }
     const text = await readBody(req, 4 << 20)
-    if (text === null) return send(res, 413, rpcError(null, -32600, 'The request is too large: send fewer messages per part.')) // i18n-ignore: protocol text
+    if (text === null) {
+      log(`[connector] ${APP_NAMES[grant.app]} ${grant.id}: a call over 4 MB refused`) // i18n-ignore: log
+      return send(res, 413, rpcError(null, -32600, 'The request is too large: send fewer messages per part.')) // i18n-ignore: protocol text
+    }
     let payload: unknown
     try {
       payload = JSON.parse(text)
     } catch {
+      log(`[connector] ${APP_NAMES[grant.app]} ${grant.id}: a call that is not JSON refused`) // i18n-ignore: log
       return send(res, 400, rpcError(null, -32700, 'Parse error')) // i18n-ignore: protocol text
     }
     const ctx: CallContext = { app: grant.app, base: b, grant: grant.id }

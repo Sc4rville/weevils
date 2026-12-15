@@ -613,3 +613,61 @@ describe('ask_weevboss, list_sessions, start_session, send_to_session, check_req
     expect(h.boss.at(-1)).toBe('[from:chatgpt-atlas] hello again')
   })
 })
+
+describe('a failed delivery is never silent (15 Dec: a chat app refused for hours, nothing said which tool or why)', () => {
+  it('logs every call with the shape of its arguments, never their content', async () => {
+    const lines: string[] = []
+    const h = fakeHost()
+    const c = connector({ host: h.host, log: (l) => lines.push(l) })
+    await c.call('ask_weevboss', { message: 'Rename the secret project.', request: 'rename-it' }, GRANT)
+    await c.call('ask_weevboss', { message: 'Hi', request: 'say-hi', app: 'chatgpt' }, GRANT)
+    expect(lines[0]).toMatch(/^\[connector\] ChatGPT g-1 ask_weevboss message\(26c\) request\(9c\) → ok in \d+ ms: Delivered to weevboss/)
+    expect(lines[1]).toMatch(/ask_weevboss message\(2c\) request\(6c\) app=chatgpt → refused in \d+ ms: "app" is not an argument of this tool\.$/)
+    expect(lines.join('\n')).not.toMatch(/secret project/)
+  })
+
+  it('says it once in weevboss\'s thread, in plain words', async () => {
+    const notices: string[] = []
+    const h = fakeHost()
+    const c = connector({ host: { ...h.host, notice: (t) => notices.push(t) } })
+    await c.call('ask_weevboss', { message: 'Hi', request: 'say-hi', app: 'chatgpt' }, GRANT)
+    await c.call('ask_weevboss', { message: 'Hi', request: 'say-hi', app: 'chatgpt' }, GRANT)
+    expect(notices).toHaveLength(1)
+    expect(notices[0]).toBe('ChatGPT tried to send you something, it failed: its call was not in the form weevils expects.')
+    // A read that fails is the chat app's business: nothing in the thread.
+    await c.call('check_request', { request: 'never-sent' }, GRANT)
+    expect(notices).toHaveLength(1)
+    expect(h.boss).toEqual([])
+  })
+
+  it('names why weevboss could not take it, and a chat saved but not handed over', async () => {
+    const notices: string[] = []
+    let down = true
+    const h = fakeHost({ fail: () => (down ? new OutboxDeferred(clock + 60_000, 'busy') : undefined) })
+    const c = connector({ host: { ...h.host, notice: (t) => notices.push(t) } })
+    expect(await c.call('ask_weevboss', { message: 'Hi', request: 'say-hi' }, GRANT)).toMatchObject({ isError: true })
+    expect(notices[0]).toBe('ChatGPT tried to send you something, it failed: weevboss could not take messages just then (its AI was busy or at its limit).')
+    const r = await send(c, { conversation: 'offline-maps-chat', messages: chat(2) }, GRANT)
+    expect(text(r)).toMatch(/Not handed to weevboss/)
+    // The same reason within 3 hours: told once.
+    expect(notices).toHaveLength(1)
+    down = false
+    expect(text(await send(c, { conversation: 'offline-maps-chat', messages: chat(2) }, GRANT))).toMatch(/Handed to weevboss/)
+  })
+})
+
+describe('check_request after a restart', () => {
+  it('still knows a request sent before weevils restarted, and its reply', async () => {
+    const file = path.join(dir, 'connector-actions.json')
+    const h = fakeHost()
+    const c = connector({ host: h.host, actionsFile: file })
+    await c.call('ask_weevboss', { message: 'Deploy the archive.', request: 'deploy-archive' }, GRANT)
+    expect(fs.statSync(file).mode & 0o777).toBe(0o600)
+    // weevils restarts: a new connector reads what was sent, and follows weevboss's reply again.
+    const again = connector({ host: h.host, actionsFile: file })
+    expect(text(await again.call('check_request', { request: 'deploy-archive' }, GRANT))).toBe('Request "deploy-archive": accepted: delivered to weevboss, no answer yet.')
+    h.answer('Deployed at the archive address.')
+    await new Promise((r) => setTimeout(r, 0))
+    expect(text(await again.call('check_request', { request: 'deploy-archive' }, GRANT))).toMatch(/^Request "deploy-archive": done: weevboss answered: "Deployed/)
+  })
+})

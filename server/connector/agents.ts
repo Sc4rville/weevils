@@ -118,6 +118,9 @@ export interface ConnectorHost {
   send(id: string, text: string, from: string): Promise<void>
   /** A session's last written reply. */
   lastReply(id: string): Promise<string | null>
+  /** One plain line from weevils in weevboss's thread (Setup.say): a connected agent's delivery failed. weevboss is
+   *  not woken for it. */
+  notice?(text: string): void
 }
 export interface HostSession {
   id: string

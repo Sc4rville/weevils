@@ -45,9 +45,9 @@ export interface Transcript {
   /** Incoming bridge message IDs to source threads, for attribution after every source has been scanned. */
   delegationSources?: Map<string, string>
   delegationTexts?: Map<string, string>
-  /** The commits the session's own commands made (git's « [branch 1a2b3c4] subject » lines in what they gave back),
-   *  the last few: the work a result card is about (server/foryou-live.ts). */
-  commits?: { sha: string; at: number }[]
+  /** When the session's own commands wrote to git (a commit, a cherry-pick, a rebase…), the last few, each from its
+   *  call to its result: the work a result card is about (server/foryou-live.ts). */
+  gitWrites?: { from: number; to: number }[]
   /** Sous-agents, étapes de workflow et commandes d'arrière-plan (server/background.ts), récents et finis compris. */
   subagents: Subagent[]
   /** claude : ce que le fil dit du travail d'arrière-plan (lancements, fins annoncées, bilans de fin de tour). */
@@ -238,18 +238,14 @@ function push(t: Transcript, m: Message) {
 }
 
 /** Claude tools whose result is worth a look (a command's output, what a search found), not a file's whole content. */
-/** git's own line for a commit it just made (commit, cherry-pick, revert): « [feat/menu 1a2b3c4] subject ». */
-const MADE_COMMIT = /^\[[^\]\n]{1,200} ([0-9a-f]{7,40})\] /gm
-const COMMITS_KEPT = 24
-/** Notes the commits a command's output says it made. */
-export function noteCommits(t: Transcript, output: unknown, at: number) {
-  const text = toolOutputDetails(output).output
-  if (!text.includes('[')) return
-  for (const m of text.matchAll(MADE_COMMIT)) {
-    const sha = m[1]
-    if (!/\d/.test(sha) || t.commits?.some((c) => c.sha === sha)) continue
-    t.commits = [...(t.commits ?? []), { sha, at }].slice(-COMMITS_KEPT)
-  }
+/** A command that writes to git's history: a commit, or what makes one (cherry-pick, rebase, merge, revert, am, pull). */
+const GIT_WRITE = /\bgit\b[^\n|;&]*?\s(?:commit|cherry-pick|rebase|merge|revert|am|pull)\b/
+const WRITES_KEPT = 24
+/** Notes when a command of the session wrote to git: from its call to its result. The commits made in the repository
+ *  in that time are its work (server/foryou-live.ts), whatever folder it worked in and however quiet the command. */
+export function noteGitWrite(t: Transcript, commands: string[] | undefined, from: number, to: number) {
+  if (!from || !to || to < from || !commands?.some((c) => GIT_WRITE.test(c))) return
+  t.gitWrites = [...(t.gitWrites ?? []), { from, to }].slice(-WRITES_KEPT)
 }
 const KEEPS_RESULT = /^(Bash|Grep|Glob|WebSearch)$/
 const RESULT_MAX = 1500
@@ -376,7 +372,7 @@ function claudeLine(t: Transcript, o: any) {
           t.phase = 'working'
           // What a command or a search gave back, kept short and redacted: one tap away in the thread, never shown by default.
           const event = typeof part.tool_use_id === 'string' ? t.messages.findLast((m) => m.role === 'event' && m.id === part.tool_use_id) : undefined
-          if (event?.toolDetails?.calls?.[0]?.name === 'Bash') noteCommits(t, part.content, at)
+          if (event?.toolDetails?.calls?.[0]?.name === 'Bash') noteGitWrite(t, event.toolDetails.commands, event.at, at)
           if (event?.toolDetails && KEEPS_RESULT.test(event.toolDetails.calls?.[0]?.name ?? '')) {
             const r = toolOutputDetails(part.content)
             if (r.output) Object.assign(event.toolDetails, { output: r.output.slice(0, RESULT_MAX), outputTruncated: r.outputTruncated || r.output.length > RESULT_MAX })
@@ -476,7 +472,7 @@ function codexLine(t: Transcript, o: any) {
   if (p.type === 'function_call_output' || p.type === 'custom_tool_call_output') {
     delegatedMessage(t, p, at)
     const event=t.messages.find(m=>m.role==='event' && m.id===p.call_id)
-    if(event?.toolDetails?.commands.length)noteCommits(t,p.output,at)
+    if(event?.toolDetails?.commands.length)noteGitWrite(t,event.toolDetails.commands,event.at,at)
     if(event?.toolDetails?.commands.length && !event.toolDetails.commands.includes('[redacted]')) {
       const result=toolOutputDetails(p.output)
       if(result.output)Object.assign(event.toolDetails,result)

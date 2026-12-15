@@ -125,9 +125,18 @@ describe('what is left, from git', () => {
       g('worktree', 'remove', '--force', wt)
       g('branch', '-q', '-D', 'feat/own')
     }
-    // Those its own commands made (its transcript), within its life and up to its card, each read once.
-    const made = [{ sha: srv.slice(0, 7), at: life.since + 1000 }, { sha: app.slice(0, 9), at: life.since + 2000 }, { sha: doc.slice(0, 7), at: life.until + 3_600_000 }]
-    expect(await workCommits(dir, `Merged as ${srv.slice(0, 8)}.`, { ...life, made })).toEqual([srv.slice(0, 8), app.slice(0, 9)])
+    // Those made in the repository while one of its own commands wrote to git, whatever the folder and the branch
+    // (git's own record), within its life and up to its card; a commit of another moment is not its.
+    put('src/ui/quiet.tsx', 'quiet work'); g('add', '-A')
+    const then = Date.UTC(2020, 0, 2, 3, 4, 5)
+    execFileSync('git', ['-C', dir, 'commit', '-q', '-m', 'quiet work'], { env: { ...process.env, GIT_COMMITTER_DATE: `${then / 1000} +0000` } })
+    const quiet = g('rev-parse', 'HEAD')
+    g('reset', '-q', '--hard', doc)
+    const span = { since: then - 3_600_000, until: then + 3_600_000, alone: true }
+    // Reset away since: no branch holds it, git's record still does.
+    expect(await workCommits(dir, '', { ...span, writes: [{ from: then - 800, to: then + 800 }] })).toEqual([quiet])
+    expect(await workCommits(dir, '', { ...span, writes: [{ from: then - 9_000_000, to: then - 8_000_000 }] })).toEqual([])
+    expect(await workCommits(dir, '', { ...span, until: then - 3_000_000, writes: [{ from: then - 800, to: then + 800 }] })).toEqual([])
     expect(await workCommits(path.join(dir, 'nowhere'), 'nothing named', life)).toEqual([])
   })
 })

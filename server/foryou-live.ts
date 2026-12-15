@@ -3,10 +3,12 @@
 // Why: a session's result card said « Done » for work that still waited on a side branch, or that the install had not
 // rebuilt or restarted for yet; the person then looked for it in the app and did not find it. So a result card is
 // checked against git, never against its words:
-//   1. its commits: the ids its closing words name (landed.ts commitsIn), those its own commands made (git's
-//      « [branch 1a2b3c4] » lines in its transcript, server/transcripts.ts noteCommits) and, where they can only be its
-//      own (a linked worktree no other session works in), the last ones made in its folder between its start and the
-//      card (a handful, short git calls); one rebased since onto the branch that ships is read as the commit it became;
+//   1. its commits: the ids its closing words name (landed.ts commitsIn), those made in the repository while one of
+//      its own commands wrote to git (a commit, a cherry-pick, a rebase…: the times are in its transcript,
+//      server/transcripts.ts noteGitWrite; the commits are read from git's own record, whatever folder it worked in)
+//      and, where they can only be its own (a linked worktree no other session works in), the last ones made in its
+//      folder between its start and the card (a handful, short git calls); one rebased since onto the branch that
+//      ships is read as the commit it became;
 //   2. one of them on no branch that ships, held by a local branch nobody pushed, and whose changes are not on the
 //      branch that ships by their content (a squash, a rebase): what is left is a merge;
 //   3. all on a branch that ships, in the repository this install runs from (landed.ts landedState): the app not rebuilt
@@ -69,8 +71,24 @@ export interface Span {
   since: number
   until: number
   alone: boolean
-  /** The commits its own commands made, as its transcript tells them. */
-  made?: { sha: string; at: number }[]
+  /** When its own commands wrote to git, as its transcript tells it (each from the call to its result). */
+  writes?: { from: number; to: number }[]
+}
+
+/** The commits made in the repository while one of these commands ran (a second of slack), the newest first: read
+ *  from every branch's and folder's own record (the reflog), in one call. */
+async function madeDuring(cwd: string, writes: { from: number; to: number }[], git: Git): Promise<string[]> {
+  if (!writes.length) return []
+  const from = Math.floor(Math.min(...writes.map((w) => w.from)) / 1000) - 1
+  const to = Math.ceil(Math.max(...writes.map((w) => w.to)) / 1000) + 1
+  const log = (await git(cwd, ['log', '--reflog', '--no-merges', '-n', '300', `--since=${from}`, `--until=${to}`, '--format=%H %ct'])) ?? ''
+  const out: string[] = []
+  for (const l of log.split('\n')) {
+    const [sha, ct] = l.trim().split(' ')
+    const at = Number(ct) * 1000
+    if (/^[0-9a-f]{40,64}$/.test(sha ?? '') && writes.some((w) => at >= w.from - 1500 && at <= w.to + 1500) && !out.includes(sha)) out.push(sha)
+  }
+  return out
 }
 
 const secs = (ms: number) => String(Math.floor(ms / 1000))
@@ -82,7 +100,7 @@ export async function workCommits(cwd: string, words: string, span: Span, git: G
   const dirs = span.alone ? (await git(cwd, ['rev-parse', '--path-format=absolute', '--git-dir', '--git-common-dir']))?.trim().split('\n') : undefined
   const linked = dirs?.length === 2 && dirs[0] !== dirs[1]
   const own = linked ? ((await git(cwd, ['log', '--no-merges', '-n', String(MAX_COMMITS), `--since=${secs(span.since)}`, `--until=${secs(span.until + 60_000)}`, '--format=%H', 'HEAD'])) ?? '') : ''
-  const made = (span.made ?? []).filter((c) => c.at >= span.since && c.at <= span.until + 60_000).map((c) => c.sha).slice(-MAX_COMMITS).reverse()
+  const made = (await madeDuring(cwd, (span.writes ?? []).filter((w) => w.from >= span.since && w.to <= span.until + 60_000), git)).slice(0, MAX_COMMITS)
   const full = own.split('\n').map((s) => s.trim()).filter((s) => /^[0-9a-f]{40,64}$/.test(s))
   // One commit named twice (a short id in the words or the transcript, its full id in the log) is read once.
   const all: string[] = []
@@ -183,7 +201,7 @@ export function shipDue(i: Shippable, now: number, wanted: boolean, started = ST
 
 /** Where the session of a card worked: its folder, when it started, whether it is the only session there; null when it is
  *  not on this machine (nothing is said of it); undefined when it is not known yet (asked again later). */
-export type WhereFrom = (sessionId: string) => { cwd: string; since: number; alone: boolean; made?: { sha: string; at: number }[] } | null | undefined
+export type WhereFrom = (sessionId: string) => { cwd: string; since: number; alone: boolean; writes?: { from: number; to: number }[] } | null | undefined
 
 /** One read at a time, in the background; a call during a read asks for one more pass after it. */
 export class ShipCheck {
@@ -215,7 +233,7 @@ export class ShipCheck {
           } else {
             const where = from(i.sessionId!)
             if (where === undefined) continue
-            const r = where ? await this.read(where.cwd, i.body || i.text, { since: where.since, until: i.at, alone: where.alone, made: where.made }).catch(() => ({ shas: [] }) as { left?: Left; shas: string[] }) : { shas: [] }
+            const r = where ? await this.read(where.cwd, i.body || i.text, { since: where.since, until: i.at, alone: where.alone, writes: where.writes }).catch(() => ({ shas: [] }) as { left?: Left; shas: string[] }) : { shas: [] }
             i.ship = r.left && where ? { left: r.left, shas: r.shas, cwd: where.cwd, at: o.now() } : { at: o.now() }
           }
           if (i.ship.left !== before) moved = true

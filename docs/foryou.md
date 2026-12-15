@@ -126,8 +126,10 @@ Class `ForYou(w, deps)`, built like `Optimizers`: JSON file `DATA_DIR/foryou.jso
 - **« Done » only when it is live** (`server/foryou-live.ts`, r1252). A session's result, and a picture it posted
   (`media`, tone `result`), is read against git in the background (`ForYou.checkShipped`: at once when the result is
   written, then each minute from `index.ts`), never in `view()`. Its commits: the ids its closing words name
-  (`commitsIn`), those its own commands made (git's « [branch 1a2b3c4] subject » lines in what its commands gave
-  back, `Transcript.commits`, server/transcripts.ts `noteCommits`) and, only in a linked worktree no other session of
+  (`commitsIn`), those made in the repository while one of its own commands wrote to git (a commit, a cherry-pick,
+  a rebase, a merge…: `Transcript.gitWrites`, server/transcripts.ts `noteGitWrite`, each from the call to its result;
+  the commits of those moments are read from git's own record, `git log --reflog`, whatever folder the session worked
+  in and however quiet its command) and, only in a linked worktree no other session of
   this machine works in, the last ones made on its HEAD, all between the session's start and the card (a minute of
   slack); never the log of a main checkout, which also holds what other sessions merge into it (6 commits at most, git calls of 5 s at most; a session still at work is read once its
   turn is over). One of them on no branch that ships (`shippedRefs`), held by a local branch, pushed nowhere (a pull

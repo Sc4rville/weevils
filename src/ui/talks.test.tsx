@@ -910,7 +910,7 @@ describe('the end', () => {
     expect(card().querySelector('.tk-ended button.living.lk-open')?.textContent).toBe('Sent to weevboss')
   })
 
-  it('an order in the person\'s own words: the card says what it started in those words, under the team\'s few words', async () => {
+  it('an order in the person\'s own words: their line sits right above, so the card only says where it went, never the same words twice', async () => {
     const it0 = item('news')
     render(it0)
     const order = 'archive every request older than a month, most are stale'
@@ -920,7 +920,7 @@ describe('the end', () => {
     const done: Talk = { ...t, state: 'settled', exits: undefined, lines: [...t.lines, you(t.id, 0, order), team(t.id, 1, 'On it.')], outcome: { at: NOW, summary: '', decisions: [], asks: [{ text: order }], purpose: [], sent: order, written: [] } }
     await act(async () => { srv.says[0].done.resolve(done) })
     await flush()
-    expect(card().querySelector('.tk-ended-what')?.textContent).toBe(order)
+    expect(card().querySelector('.tk-ended-what')).toBeNull()
     expect(card().querySelector('.tk-ended button.living.lk-open')?.textContent).toBe('Sent to weevboss')
   })
 

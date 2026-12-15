@@ -121,7 +121,8 @@ ground, the role's colour as one accent. The thread is the living conversation l
 docs/conversation-life.md): your line leaves the field and lands as your own bubble, the answer's words come in as they
 are written, then the line takes their place from the same word. The field is the shared box to write in, dressed quiet,
 never focused by itself on a phone. A talk that ends under the eyes (wrapped up, a yes or an order that started work:
-the card then says what started, in the words that were sent, unless the thread already ends on them) stays for the
+the card then says what started, in the action's words, or just where it went when the person's own line right above
+says it) stays for the
 visit. A long talk found again shows its last four lines, the earlier ones behind one quiet link.
 
 Tapping an option of a fork, an agreement, a pattern or a worth check settles the talk at once with that choice. An
@@ -237,7 +238,8 @@ A yes or an order written in the field starts the work the same way, with no fur
   table stays there; after a no it leaves the table.
 - The team's line is a few words, never a question (the model's when it is that, else « On it. » / « C'est parti. »),
   and it lands once the hand-over succeeded, never before (the talk stays `thinking` meanwhile, on a plain yes too).
-  The card then says what started, in the words that were sent.
+  The card then says what started: the action that was sent, or, when the person's own line was sent, just where it
+  went (their words sit right above, never said twice).
 - If the hand-over fails, `say` still answers the talk: it stays open, a team line says it could not be handed to
   weevboss, and whatever was on the table still is.
 - Nothing else sends anything: a no, a doubt, a question, a comment, a thank-you under news. When in doubt, nothing

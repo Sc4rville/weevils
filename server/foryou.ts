@@ -49,7 +49,7 @@ import SM from './i18n/sleep.ts'
 import { ForYouNumbers } from './foryou-numbers.ts'
 import { automationRunDir, saysNothingHappened } from './quiet-run.ts'
 import { dayKey } from './user-time.ts'
-import { notLiveYet, ShipCheck, type Ship } from './foryou-live.ts'
+import { leftOf, notLiveYet, ShipCheck, type Ship } from './foryou-live.ts'
 
 type Handler = (req: http.IncomingMessage, res: http.ServerResponse, url: URL, params: string[]) => Promise<void> | void
 type Json = (res: http.ServerResponse, status: number, body: unknown) => void
@@ -1568,9 +1568,12 @@ export class ForYou {
   checkShipped(): Promise<void> {
     let snap: Snapshot | undefined
     return this.ships.run(() => this.s.items, (id) => {
-      const s = (snap ??= this.w.snapshot()).sessions.find((x) => x.id === id)
+      const all = (snap ??= this.w.snapshot()).sessions
+      const s = all.find((x) => x.id === id)
       // Still at work (a picture posted mid-turn): read once the turn is over.
-      return !s || s.status === 'working' ? undefined : s.machineId === this.machineId && s.cwd ? { cwd: s.cwd, since: s.openedAt } : null
+      if (!s || s.status === 'working') return undefined
+      if (s.machineId !== this.machineId || !s.cwd) return null
+      return { cwd: s.cwd, since: s.openedAt, alone: !all.some((x) => x.id !== id && x.machineId === s.machineId && x.cwd === s.cwd) }
     }, { now: this.now, wanted: this.wanted(), changed: () => this.changed() })
   }
 
@@ -1744,7 +1747,8 @@ export class ForYou {
       out.text = text
       if (out.actions) out.actions = out.actions.filter(a => !internalFeedUpdate(a.label))
     }
-    if (i.ship?.left && out.tone === 'result') notLiveYet(out, i.ship.left)
+    const waits = leftOf(i, this.now())
+    if (waits && out.tone === 'result') notLiveYet(out, waits)
     const result = humanFeedItem(reviewedEditorial(out, i.text, this.reviewed().editorial))
     // A button already tapped: the card says what became of it (sent, then weevboss's answer) instead of offering it
     // again; the other buttons stay under it. Work that existed before the card (unrelated tasks it points to) and a

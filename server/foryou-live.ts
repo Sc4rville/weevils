@@ -3,24 +3,29 @@
 // Why: a session's result card said « Done » for work that still waited on a side branch, or that the install had not
 // rebuilt or restarted for yet; the person then looked for it in the app and did not find it. So a result card is
 // checked against git, never against its words:
-//   1. its commits: the ids its closing words name (landed.ts commitsIn) and the last ones the session made in its folder
-//      since it started (a handful, short git calls);
-//   2. one of them on no branch that ships: what is left is a merge;
+//   1. its commits: the ids its closing words name (landed.ts commitsIn) and, where they can only be its own (a linked
+//      worktree no other session works in), the last ones made in its folder between its start and the card (a handful,
+//      short git calls);
+//   2. one of them on no branch that ships, held by a local branch nobody pushed, and whose changes are not on the
+//      branch that ships by their content (a squash, a rebase): what is left is a merge;
 //   3. all on a branch that ships, in the repository this install runs from (landed.ts landedState): the app not rebuilt
 //      or the server not restarted for one of them is what is left.
 // Anything else (every commit there, no commit, not a git folder, git failing, a session of another machine) claims
 // nothing: the card is as it was. Never a hidden card, never a failure card.
 //
 // It runs in the background (ForYou.checkShipped), never on the read path, and keeps its answer on the stored card. A
-// card with something left is read again at most every five minutes while For you is looked at (and once after a
-// restart of the server), so it turns into a plain result by itself once the merge, the build or the restart happened.
-// While something is left the card's title says it (lead), and the « Done: » label of its words goes.
+// card with something left is read again at most every five minutes while For you is looked at (at the first such
+// pass after a restart of the server), so it turns into a plain result by itself once the merge, the build or the
+// restart happened. Past the days it is read (SHIP_DAYS), it says nothing any more. While something is left the card's
+// title says it (lead), and the « Done: » label of its words goes.
 
 import { execFile } from 'node:child_process'
 import type { ForYouItem } from '../shared/foryou.ts'
+import { withoutDone } from '../shared/run-line.ts'
 import { tr } from './i18n.ts'
 import M from './i18n/foryou-live.ts'
 import { commitsIn, landedState, type Install, type Part } from './landed.ts'
+import { shippedRefs } from './ledger-evidence.ts'
 
 type Git = (dir: string, args: string[]) => Promise<string | null>
 
@@ -38,7 +43,7 @@ export interface Ship {
 
 /** The commits read for one card, at most. */
 export const MAX_COMMITS = 6
-/** Results older than this are no longer read (their last answer stays). */
+/** Results older than this are no longer read, and say nothing of what is left. */
 export const SHIP_DAYS = 3
 /** A card with something left is read again at most this often, and only while For you is looked at. */
 export const SHIP_EVERY = 5 * 60_000
@@ -58,10 +63,43 @@ const once = (git: Git): Git => {
   }
 }
 
-/** The commits a session's work is: those its closing words name, then the last ones it made in its folder. */
-export async function workCommits(cwd: string, since: number, words: string, git: Git = quickGit): Promise<string[]> {
-  const own = (await git(cwd, ['log', '--no-merges', '-n', String(MAX_COMMITS), `--since=${Math.floor(since / 1000)}`, '--format=%H', 'HEAD'])) ?? ''
+/** Where a session worked: its folder, when it started, when its card was written, and whether it is alone there. */
+export interface Span {
+  since: number
+  until: number
+  alone: boolean
+}
+
+const secs = (ms: number) => String(Math.floor(ms / 1000))
+
+/** The commits a session's work is: those its closing words name, then the last ones made in its folder during its life,
+ *  only where they can only be its own: a linked worktree no other session works in (a main checkout also holds what
+ *  other sessions and the person merge into it), and never after its card (later work is not its). */
+export async function workCommits(cwd: string, words: string, span: Span, git: Git = quickGit): Promise<string[]> {
+  const dirs = span.alone ? (await git(cwd, ['rev-parse', '--path-format=absolute', '--git-dir', '--git-common-dir']))?.trim().split('\n') : undefined
+  const linked = dirs?.length === 2 && dirs[0] !== dirs[1]
+  const own = linked ? ((await git(cwd, ['log', '--no-merges', '-n', String(MAX_COMMITS), `--since=${secs(span.since)}`, `--until=${secs(span.until + 60_000)}`, '--format=%H', 'HEAD'])) ?? '') : ''
   return [...new Set([...commitsIn(words), ...own.split('\n').map((s) => s.trim()).filter((s) => /^[0-9a-f]{40,64}$/.test(s))])].slice(0, MAX_COMMITS)
+}
+
+/** A commit on no branch that ships still waits for a merge: held by a local branch (or the folder's own detached HEAD),
+ *  pushed nowhere (a pull request merged on the host is out of this machine's sight), and its changes not already on a
+ *  branch that ships by their content (a squash or a rebase merge never makes it an ancestor). Anything unsure: no. */
+async function waitsForMerge(cwd: string, sha: string, git: Git, extra?: string[]): Promise<boolean> {
+  const holder = async (refs: string) => (await git(cwd, ['for-each-ref', '--contains', sha, '--count=1', '--format=%(refname)', refs]))?.trim()
+  const local = await holder('refs/heads')
+  if (local === undefined || (!local && (await git(cwd, ['merge-base', '--is-ancestor', sha, 'HEAD'])) === null)) return false
+  const pushed = await holder('refs/remotes')
+  if (pushed !== '') return false
+  const refs = await shippedRefs(cwd, extra, git)
+  if (!refs.length) return false
+  for (const [ref] of refs) {
+    const tree = (await git(cwd, ['rev-parse', `${ref}^{tree}`]))?.trim()
+    // Merging it into the branch that ships would leave that branch as it is: its changes are there already.
+    const merged = (await git(cwd, ['merge-tree', '--write-tree', ref, sha]))?.split('\n')[0]?.trim()
+    if (!tree || !merged || merged === tree) return false
+  }
+  return true
 }
 
 /** What is left for these commits; none when every one is there, none is known, or git fails. */
@@ -74,9 +112,8 @@ export async function whatIsLeft(cwd: string, commits: string[], o: { git?: Git;
     const l = await landedState(cwd, c, { git, install: o.install, extra: o.extra }).catch(() => ({}) as Awaited<ReturnType<typeof landedState>>)
     if (!l.sha || shas.includes(l.sha)) continue
     if (!l.on) {
-      // On no branch at all (rebased, amended, dropped): what replaced it is what counts, nothing is said of it.
-      const held = (await git(cwd, ['for-each-ref', '--contains', l.sha, '--count=1', '--format=%(refname)', 'refs/heads', 'refs/remotes']))?.trim()
-      if (!held && (await git(cwd, ['merge-base', '--is-ancestor', l.sha, 'HEAD'])) === null) continue
+      // On no branch at all (rebased, amended, dropped), pushed, or in by its content: nothing is said of it.
+      if (!(await waitsForMerge(cwd, l.sha, git, o.extra))) continue
       merge = true
       shas.push(l.sha)
       continue
@@ -102,27 +139,32 @@ export interface Shippable {
   ship?: Ship
 }
 
+const recent = (i: { at: number }, now: number) => now - i.at <= SHIP_DAYS * 86_400_000
+
+/** What a card says is left: only while it is still read (an old answer could be stale: it says nothing). */
+export const leftOf = (i: { at: number; ship?: Ship }, now: number): Left | undefined => (recent(i, now) ? i.ship?.left : undefined)
+
 /** Read now: a session's result (its words, or the media it posted) of the last days never read; or one with something
  *  left, while For you is looked at, last read five minutes ago or before this server started. */
 export function shipDue(i: Shippable, now: number, wanted: boolean, started = STARTED): boolean {
-  if ((i.kind !== 'session' && i.kind !== 'media') || i.tone !== 'result' || !i.sessionId || i.gone || now - i.at > SHIP_DAYS * 86_400_000) return false
+  if ((i.kind !== 'session' && i.kind !== 'media') || i.tone !== 'result' || !i.sessionId || i.gone || !recent(i, now)) return false
   if (!i.ship) return true
   return !!i.ship.left && wanted && (now - i.ship.at >= SHIP_EVERY || i.ship.at < started)
 }
 
-/** Where the session of a card worked: its folder and when it started; null when it is not on this machine (nothing is
- *  said of it); undefined when it is not known yet (asked again later). */
-export type WhereFrom = (sessionId: string) => { cwd: string; since: number } | null | undefined
+/** Where the session of a card worked: its folder, when it started, whether it is the only session there; null when it is
+ *  not on this machine (nothing is said of it); undefined when it is not known yet (asked again later). */
+export type WhereFrom = (sessionId: string) => { cwd: string; since: number; alone: boolean } | null | undefined
 
 /** One read at a time, in the background; a call during a read asks for one more pass after it. */
 export class ShipCheck {
   private running = false
   private again = false
-  private readonly read: (cwd: string, since: number, words: string) => Promise<{ left?: Left; shas: string[] }>
+  private readonly read: (cwd: string, words: string, span: Span) => Promise<{ left?: Left; shas: string[] }>
   private readonly reread: (cwd: string, shas: string[]) => Promise<{ left?: Left; shas: string[] }>
   constructor(o: { git?: Git; install?: Install | null } = {}) {
     this.reread = (cwd, shas) => whatIsLeft(cwd, shas, o)
-    this.read = async (cwd, since, words) => this.reread(cwd, await workCommits(cwd, since, words, o.git))
+    this.read = async (cwd, words, span) => this.reread(cwd, await workCommits(cwd, words, span, o.git))
   }
 
   /** Reads what is due among `items` and writes the answer on each; `changed` when what a card says moved. */
@@ -144,7 +186,7 @@ export class ShipCheck {
           } else {
             const where = from(i.sessionId!)
             if (where === undefined) continue
-            const r = where ? await this.read(where.cwd, where.since, i.body || i.text).catch(() => ({ shas: [] }) as { left?: Left; shas: string[] }) : { shas: [] }
+            const r = where ? await this.read(where.cwd, i.body || i.text, { since: where.since, until: i.at, alone: where.alone }).catch(() => ({ shas: [] }) as { left?: Left; shas: string[] }) : { shas: [] }
             i.ship = r.left && where ? { left: r.left, shas: r.shas, cwd: where.cwd, at: o.now() } : { at: o.now() }
           }
           if (i.ship.left !== before) moved = true
@@ -157,18 +199,15 @@ export class ShipCheck {
   }
 }
 
-/** « Done: », « **Fait :** », « Finished. » and the like, opening the words: a card that says what is left never says both. */
-const DONE_LABEL = /^\s*(?:\*\*|__)?\s*(?:✅\s*)?(?:all done|done|finished|fait|c['’]est fait|terminé|fini)(?:\*\*|__)?\s*(?:[:.!]|\s[—–-])\s*(?:\*\*|__)?\s*/iu
-
-export const withoutDone = (s: string): string => {
-  const bare = s.replace(DONE_LABEL, '')
-  return bare === s || !bare.trim() ? s : bare.charAt(0).toLocaleUpperCase() + bare.slice(1)
-}
-
-/** The card as read while something is left: its title says what (in the reader's language), its words lose « Done ». */
+/** The card as read while something is left: its title says what (in the reader's language), its words lose their
+ *  « Done » label (shared/run-line.ts), all of them when they were only that: a card that says what is left never says
+ *  both. */
 export function notLiveYet(out: ForYouItem, left: Left): void {
   out.lead = tr(M)[left]
   out.text = withoutDone(out.text)
-  if (out.body) out.body = withoutDone(out.body)
-  if (out.kind === 'media' && out.title) out.title = withoutDone(out.title)
+  for (const k of out.kind === 'media' ? (['body', 'title'] as const) : (['body'] as const)) {
+    const v = out[k] && withoutDone(out[k])
+    if (v?.trim()) out[k] = v
+    else delete out[k]
+  }
 }

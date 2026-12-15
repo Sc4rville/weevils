@@ -58,8 +58,14 @@ export function firstSentence(text: string): string {
   return words ? `${words}…` : ''
 }
 
-/** The label a report's headline opens with when all went well: the check beside it already says so. */
-const DONE_LABEL = /^(?:done|all done|finished|fait|c['’]est fait|terminé|fini)\s*:\s*/iu
+/** The label a report's headline opens with when all went well (« Done: », « **Fait :** », « Finished. »…). */
+const DONE_LABEL = /^\s*(?:\*\*|__)?\s*(?:✅\s*)?(?:all done|done|finished|fait|c['’]est fait|terminé|fini)(?:\*\*|__)?\s*(?:[:.!]|\s[—–-])\s*(?:\*\*|__)?\s*/iu
+
+/** Words without their opening « Done » label (empty when they were only the label); unchanged when there is none. */
+export function withoutDone(s: string): string {
+  const bare = s.replace(DONE_LABEL, '')
+  return bare === s ? s : bare.charAt(0).toLocaleUpperCase() + bare.slice(1)
+}
 
 /**
  * How a run went, in one sentence: the first whole sentence of its last message, without the formatting marks, and
@@ -69,8 +75,9 @@ const DONE_LABEL = /^(?:done|all done|finished|fait|c['’]est fait|terminé|fin
 export function runLine(text: string, ok = true): string {
   const sentence = firstSentence(text.replace(/^\s*\[harness[^\]]*\]\s*/i, ''))
   if (!ok) return sentence
-  const bare = sentence.replace(DONE_LABEL, '')
-  return bare === sentence || !bare ? sentence : bare.charAt(0).toLocaleUpperCase() + bare.slice(1)
+  // The check beside the line already says it went well.
+  const bare = withoutDone(sentence)
+  return bare.trim() ? bare : sentence
 }
 
 const B = String.raw`(?:\*\*|__)`

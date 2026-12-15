@@ -9,7 +9,8 @@ import type { Message, Session, Snapshot } from '../shared/api.ts'
 import type { ForYouItem } from '../shared/foryou.ts'
 import { postParts, TITLE_MAX } from '../shared/foryou-format.ts'
 import { ForYou } from './foryou.ts'
-import { notLiveYet, shipDue, ShipCheck, SHIP_EVERY, whatIsLeft, withoutDone, workCommits, type Shippable } from './foryou-live.ts'
+import { withoutDone } from '../shared/run-line.ts'
+import { leftOf, notLiveYet, shipDue, ShipCheck, SHIP_EVERY, whatIsLeft, workCommits, type Shippable } from './foryou-live.ts'
 import { withLang } from './i18n.ts'
 import LM from './i18n/foryou-live.ts'
 import type { Install } from './landed.ts'
@@ -43,12 +44,34 @@ beforeAll(() => {
   g('reset', '-q', '--hard', 'HEAD~1')
   g('checkout', '-q', 'next')
 })
-afterAll(() => fs.rmSync(dir, { recursive: true, force: true }))
+afterAll(() => {
+  fs.rmSync(dir, { recursive: true, force: true })
+  fs.rmSync(`${dir}-wt`, { recursive: true, force: true })
+})
 
 describe('what is left, from git', () => {
-  it('work on a side branch waits for a merge, whatever else is there', async () => {
+  it('work on a side branch waits for a merge, whatever else is there, and every commit still waiting is kept', async () => {
     expect(await whatIsLeft(dir, [side], { install: null })).toEqual({ left: 'merge', shas: [side] })
     expect((await whatIsLeft(dir, [doc, side], { install: install(base, base) })).left).toBe('merge')
+    // Read again after the merge, the one waiting for a restart is still there.
+    expect(await whatIsLeft(dir, [srv, side], { install: install(base, base) })).toEqual({ left: 'merge', shas: [srv, side] })
+  })
+  it('a branch merged by its content (a squash) or pushed (merged on the host, perhaps) waits for nothing', async () => {
+    g('checkout', '-q', '-b', 'feat/squash')
+    const w = commit('src/ui/squash.tsx', 'squashed work')
+    g('checkout', '-q', 'next')
+    try {
+      expect((await whatIsLeft(dir, [w], { install: null })).left).toBe('merge')
+      g('merge', '-q', '--squash', 'feat/squash'); g('commit', '-q', '-m', 'squash')
+      expect(await whatIsLeft(dir, [w], { install: null })).toEqual({ shas: [] })
+      g('reset', '-q', '--hard', doc)
+      g('update-ref', 'refs/remotes/origin/feat/squash', w)
+      expect(await whatIsLeft(dir, [w], { install: null })).toEqual({ shas: [] })
+    } finally {
+      g('reset', '-q', '--hard', doc)
+      g('update-ref', '-d', 'refs/remotes/origin/feat/squash')
+      g('branch', '-q', '-D', 'feat/squash')
+    }
   })
   it('on a branch that ships, in this install: the app not rebuilt, the server not restarted, or both', async () => {
     expect(await whatIsLeft(dir, [srv], { install: install(base, base) })).toEqual({ left: 'restart', shas: [srv] })
@@ -63,14 +86,25 @@ describe('what is left, from git', () => {
     expect(await whatIsLeft(dir, [side], { install: null, git: async () => null })).toEqual({ shas: [] })
     expect(await whatIsLeft(path.join(dir, 'nowhere'), [side], { install: null })).toEqual({ shas: [] })
   })
-  it('the commits are those the closing words name, then the last ones made in the folder since the session started', async () => {
+  it('the commits are those the closing words name, then those made during the session where only it works', async () => {
     const t = (sha: string) => Number(g('show', '-s', '--format=%ct', sha)) * 1000
-    const named = await workCommits(dir, Date.now() + 3_600_000, `Merged as ${side.slice(0, 8)}.`)
-    expect(named).toEqual([side.slice(0, 8)])
-    const own = await workCommits(dir, t(base), '')
-    expect(own).toContain(srv)
-    expect(own).toContain(doc)
-    expect(await workCommits(path.join(dir, 'nowhere'), 0, 'nothing named')).toEqual([])
+    const life = { since: t(base), until: Date.now(), alone: true }
+    expect(await workCommits(dir, `Merged as ${side.slice(0, 8)}.`, life)).toEqual([side.slice(0, 8)])
+    // The main checkout holds what others merge into it: only the words count there.
+    expect(await workCommits(dir, '', life)).toEqual([])
+    // A linked worktree of its own: its commits of the session's life, never one made after its card.
+    const wt = `${dir}-wt`
+    g('worktree', 'add', '-q', '-b', 'feat/own', wt, 'next')
+    try {
+      const own = execFileSync('git', ['-C', wt, 'log', '--format=%H'], { encoding: 'utf8' }).trim().split('\n')
+      expect(await workCommits(wt, '', life)).toEqual(own)
+      expect(await workCommits(wt, '', { ...life, alone: false })).toEqual([])
+      expect(await workCommits(wt, '', { ...life, since: 0, until: t(base) - 120_000 })).toEqual([])
+    } finally {
+      g('worktree', 'remove', '--force', wt)
+      g('branch', '-q', '-D', 'feat/own')
+    }
+    expect(await workCommits(path.join(dir, 'nowhere'), 'nothing named', life)).toEqual([])
   })
 })
 
@@ -93,12 +127,17 @@ describe('when a card is read', () => {
     // Read before this server started: read again at once (a restart is what it waited for).
     expect(shipDue(item({ ship: { left: 'restart', at: now - 1000 } }), now, true, now - 500)).toBe(true)
   })
+  it('a card no longer read says nothing of what was left (it could be stale)', () => {
+    const left = item({ ship: { left: 'merge', at: 1_000_000 } })
+    expect(leftOf(left, now)).toBe('merge')
+    expect(leftOf(left, 1_000_000 + 4 * 86_400_000)).toBeUndefined()
+  })
   it('a card turns plain by itself once what was left happened, and a session still at work waits', async () => {
     const check = new ShipCheck({ install: null })
     let t = Date.now()
     const cards = [item({ at: t, text: `Done: menu ${side.slice(0, 8)}.` }), item({ at: t, sessionId: 'busy' }), item({ at: t, sessionId: 'remote' })]
     const changed = vi.fn()
-    const from = (id: string) => (id === 's1' ? { cwd: dir, since: Date.now() + 3_600_000 } : id === 'remote' ? null : undefined)
+    const from = (id: string) => (id === 's1' ? { cwd: dir, since: Date.now() + 3_600_000, alone: true } : id === 'remote' ? null : undefined)
     await check.run(() => cards, from, { now: () => t, wanted: true, changed })
     expect(cards[0].ship).toMatchObject({ left: 'merge', shas: [side], cwd: dir })
     expect(cards[1].ship).toBeUndefined()
@@ -120,6 +159,7 @@ describe('the card while something is left', () => {
     expect(withoutDone('Fait : le menu marche.')).toBe('Le menu marche.')
     expect(withoutDone('C’est fait : le menu marche.')).toBe('Le menu marche.')
     expect(withoutDone('Terminé. Ouvre pour lire ce qui a été fait.')).toBe('Ouvre pour lire ce qui a été fait.')
+    expect(withoutDone('Done.')).toBe('')
     expect(withoutDone('Done is a word.')).toBe('Done is a word.')
     expect(withoutDone('The menu is done.')).toBe('The menu is done.')
   })
@@ -134,6 +174,11 @@ describe('the card while something is left', () => {
     const media: ForYouItem = { id: 'v:1', kind: 'media', tone: 'result', at: 0, who: 'session', title: 'Done: the new menu', text: '' }
     withLang('en', () => notLiveYet(media, 'build'))
     expect(postParts(media)).toEqual({ title: 'Ready, not live yet: waits for a rebuild of the app', text: 'The new menu' })
+    // Words that were only the label: the title alone, never « Done. » under it.
+    const bare: ForYouItem = { ...card(), text: 'Done.', body: '**Done.**' }
+    withLang('en', () => notLiveYet(bare, 'merge'))
+    expect(postParts(bare)).toEqual({ title: 'Ready, not merged yet', text: '' })
+    expect(bare.body).toBeUndefined()
     for (const l of ['en', 'fr'] as const) for (const line of Object.values(LM[l])) expect(line.length).toBeLessThanOrEqual(TITLE_MAX)
   })
 })

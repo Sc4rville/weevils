@@ -177,7 +177,7 @@ export function readLooks(file: string, since: number): LookLine[] {
 /**
  * POST /api/foryou/looks: only the person's own signed-in browser (person: the same test as « seen », boss-door.ts
  * speaksForUser) leaves a trace. A capture, a script, an agent or another device gets the same quiet answer, and
- * nothing is written. Off (WEEVILS_LOOKS=0): every caller is told so, and nothing is written.
+ * nothing is written; an agent driving the person's own signed-in browser cannot be told from them and counts as them. Off (WEEVILS_LOOKS=0): every caller is told so, and nothing is written.
  */
 export function looksRoute(json: Json, readBody: ReadBody, person: ((req: http.IncomingMessage) => boolean) | undefined, store: () => Looks = thisMachine): Handler {
   return async (req, res) => {
@@ -204,7 +204,7 @@ export interface LooksKind {
   shown: number
   /** …of which at least half stayed in view a second or more. */
   looked: number
-  /** The middle time in view of those shown, in milliseconds. */
+  /** The median time in view of those shown, in milliseconds. */
   midMs: number
   taps: Partial<Record<LookTarget, number>>
 }

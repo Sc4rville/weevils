@@ -372,21 +372,30 @@ touched and can go.
 
 - **The app** (`useLooks`, wired in `ForYouPage`). A sitting is For you on screen: its id (random), when it opened,
   a rough device kind (`phone`: a coarse pointer on a screen at most 900 px wide; else `desk`). A sitting goes on
-  when the person comes back within 10 minutes; later, a new one starts. For each card that comes on screen (its
-  `[data-fy]` element): its id, its kind (a talk's as `talk-<kind>`), tone, format, whether it carries a picture, its
-  place in the list, and the milliseconds at least half of it stayed in view (or it filled half the screen) while the
-  page was visible and For you the page on top (`shell.tsx` `isTopPage`). Whether the last card of the list came on
-  screen. Each tap, with what it touched: `picture`, `clip`, `link`, `action` (a button), `option` (a talk's),
-  `field` (a talk's field, or the box of a post opened; once per card and sitting), `open` (the session, the
-  thread), `dial` (the mental age), `post` (the post's own head). The sheet of a post opened says whose it is
-  (`data-fy-sheet`) and what its steps do (`data-look`). One IntersectionObserver and listeners for click, focus,
-  visibility, the page on top and `pagehide`: no work on scroll, no layout read, nothing counted while hidden, nothing
-  the person sees changes. A batch goes at most every 15 s while something happens, when the page is hidden or left
-  (`sendBeacon`), and when For you closes. A card's kind and place go once per sitting, then only the time added.
-  An automated browser sends nothing.
+  when the person comes back within 10 minutes, to the page or to For you closed meanwhile (the sitting is kept across
+  its mounts); later, a new one starts. For each card that comes on screen (its `[data-fy]` element): its id, its kind
+  (a talk's as `talk-<kind>`), tone, format, whether it carries a picture, its place in the list, and the milliseconds
+  it was looked at: at least half of it in view, or crossing a thin band across the middle of the screen (it fills
+  half of it, whatever its height), while the page was visible, For you the page on top (`shell.tsx` `isTopPage`),
+  nothing covering it (`useCoversLooks`: next's side bar, a post's sheet) and someone there (a touch, a key or the
+  wheel in the last minute: past it, time stops until the next one). Whether the last card of the list came on
+  screen. Each tap, with what it touched: `picture`, `clip`, `link` (to the web), `action` (a button, an answer or a
+  do-link, « take it to weevboss »), `option` (a talk's), `field` (a talk's field, « tap to answer », or the box of a
+  post opened; once per card and sitting), `open` (a link or button to the session, the thread), `dial` (the mental
+  age), `post` (the post's own head); « earlier » in a talk counts as nothing. A `data-look` mark says it where the
+  class does not (the sheet of a post opened, `data-fy-sheet`, and its steps). Two IntersectionObservers (half a card
+  in view; the middle band) and listeners for click, focus, touch/key/wheel (they only note the time), visibility, the
+  page on top, the covers and `pagehide`: no work on scroll, no layout read, nothing counted while hidden, covered or
+  left alone, nothing the person sees changes. A batch goes at most every 15 s while time is counted or a tap waits
+  (a tab left open sends nothing more a minute after its last input), when the page is hidden or left (`sendBeacon`),
+  and when For you closes. A card's kind and place go once per mount, then only the time added. An automated browser
+  sends nothing.
 - **The route** `POST /api/foryou/looks` (wired in `foryouRoutes`): only the person's own signed-in browser leaves a
   trace, the same test as « seen » (`boss-door.ts` `speaksForUser`: a cookie from the access code, never a capture's
   short sign-in, not automated). A capture, a script, an agent get the same `{ ok: true }` and nothing is written.
+  The server cannot tell an agent driving the person's own signed-in browser (a browser extension, a real browser that
+  claimed a device) from the person: that browser counts as the person, for looks as for « seen ». Agents capture For
+  you with `weevils capture` (headless, refused).
 - **The file** `DATA_DIR/foryou-looks.jsonl`, mode 0600, one line of JSON per batch (`{ t, s, at, dev, n, end?, cards,
   taps }`): ids and kinds, never a post's words; unknown fields are dropped. Bounded: 120 cards and 60 taps per
   request, 2000 lines and 1.5 MB per day, lines older than 60 days leave on the first batch of a day, and past 4 MB the
@@ -400,7 +409,7 @@ touched and can go.
 - **The reader** `weevils looks [--days 14] [--json]` (`server/foryou-looks-cli.ts`, this machine's file only): how
   many sittings, on which device, at what hours (the person's clock), how often the end of the list was reached; per
   kind of card (kind, tone, with or without a picture): how many came on screen (once per sitting), how many were
-  looked at for a second or more, the middle time in view, the taps by target; the five cards looked at longest; the
+  looked at for a second or more, the median time in view, the taps by target; the five cards looked at longest; the
   kinds never looked at for a second nor tapped, and those looked at and never tapped.
 - Seen stays the person's too: `POST /api/foryou/seen` marks posts seen and `POST /api/talks/:id/open` sets a talk's
   `seenAt` only for the same test; a talk is `opened` only by what speaks for the person (say, act, settle). Tests:

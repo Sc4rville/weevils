@@ -1582,6 +1582,8 @@ describe('a yes or an order starts the work, and nothing else ever sends anythin
     expect(sent[0].brief).toContain(f.id)
     expect(sent[0].brief).toContain('40 open requests, 31 untouched for over a day')
     expect(sent[0].brief).toContain(`you: ${order}`)
+    // Their own words are read with what the card said: its facts.
+    expect(sent[0].brief).toContain('What the card said:\n40 open requests')
     expect(v.state).toBe('settled')
     expect(v.lines.slice(-2).map((l) => [l.who, l.text])).toEqual([['you', order], ['team', 'On it, **cleaning up** now.']])
     // The card says what started, in the words that were sent.

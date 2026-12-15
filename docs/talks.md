@@ -228,7 +228,8 @@ A yes or an order written in the field starts the work the same way, with no fur
   « on y va »…, nothing else in the line, never a question, a « but » or a « not »). Only a plain yes sends it.
 - **Any other yes, or an order** (the model's `[[go]]`: « ok go, but keep the ones from this week », « archive every
   request older than a month, most are stale ») sends the person's own line, whole, as their message; weevboss's
-  brief names the action that was on the table, if one was.
+  brief names the action that was on the table, if one was, and what the card said (what it pushes back on, its line,
+  its first facts), so a bare « yeah » is read with what it agrees to.
 - **A line is read against the table it was written under**: a line that waited behind the team's answer, when that
   answer put another action on the table, sends nothing.
 - A line with a question mark, or that says no (no, not, nope, non, pas, jamais…), is never a go, whatever the tail

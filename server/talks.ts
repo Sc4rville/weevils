@@ -922,7 +922,9 @@ export class Talks {
     this.settling.add(id)
     try {
       const said = boss ? m.bossSaid(t.headline) : action
-      const brief = m.actBrief({ headline: t.headline, project: t.projectName ?? t.projectId ?? '', thread: this.thread(t).split('\n').slice(-8).join('\n'), boss, id: t.id, offered: o.offered })
+      // The person's own words (a bare « yeah ») are read with what the card said: its line, what it pushes back on, its facts.
+      const card = o.own ? [t.against, t.dek, ...t.facts.slice(0, 4)].filter(Boolean).map((x) => clip(String(x), 200)).join('\n') : ''
+      const brief = m.actBrief({ headline: t.headline, project: t.projectName ?? t.projectId ?? '', thread: this.thread(t).split('\n').slice(-8).join('\n'), boss, id: t.id, offered: o.offered, card })
       await this.d.act(said, brief)
       if (!o.said) this.line(t, { who: 'you', text: boss ? m.bossLine : action, via: 'text' })
       landLine()

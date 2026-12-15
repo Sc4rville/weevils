@@ -74,11 +74,12 @@ const M = defineMessages({
     bossSummary: 'Taken to weevboss: the talk goes on in its thread.',
     bossLine: 'Let’s take this to weevboss.',
     bossSaid: (headline: string) => `Let’s continue the talk about “${headline}” here.`,
-    actBrief: (o: { headline: string; project: string; thread: string; boss: boolean; id: string; offered?: string }) =>
+    actBrief: (o: { headline: string; project: string; thread: string; boss: boolean; id: string; offered?: string; card?: string }) =>
       [
         `From a talk in For you (${o.id}${o.project ? `, project ${o.project}` : ''}) about: ${o.headline}.`,
         o.boss ? 'The person wants to go on here, with you: pick up where the talk stopped, briefly, then move it forward.' : 'The person ended the talk with this message: handle it as their request, read with the talk below (send it to the right session, or do it), and report back as usual.',
         ...(o.offered ? [`The action the team had offered when they wrote it: ${o.offered}`] : []),
+        ...(o.card ? ['What the card said:', o.card] : []),
         'The talk, last lines (team = the talk agent, you = the person):',
         o.thread,
       ].join('\n'),
@@ -210,11 +211,12 @@ const M = defineMessages({
     bossSummary: 'Confié à weevboss : la conversation continue dans son fil.',
     bossLine: 'Continuons avec weevboss.',
     bossSaid: (headline: string) => `Continuons ici la discussion sur « ${headline} ».`,
-    actBrief: (o: { headline: string; project: string; thread: string; boss: boolean; id: string; offered?: string }) =>
+    actBrief: (o: { headline: string; project: string; thread: string; boss: boolean; id: string; offered?: string; card?: string }) =>
       [
         `Depuis une discussion de « pour toi » (${o.id}${o.project ? `, projet ${o.project}` : ''}) sur : ${o.headline}.`,
         o.boss ? 'La personne veut continuer ici, avec toi : reprends là où la discussion s’est arrêtée, brièvement, puis fais-la avancer.' : 'La personne a terminé la discussion par ce message : traite-le comme sa demande, à lire avec la discussion ci-dessous (envoie-le à la bonne session, ou fais-le), et rends compte comme d’habitude.',
         ...(o.offered ? [`L’action que l’équipe proposait quand elle l’a écrit : ${o.offered}`] : []),
+        ...(o.card ? ['Ce que disait la carte :', o.card] : []),
         'La discussion, dernières lignes (team = l’agent de la discussion, you = la personne) :',
         o.thread,
       ].join('\n'),

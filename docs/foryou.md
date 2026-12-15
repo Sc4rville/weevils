@@ -126,14 +126,17 @@ Class `ForYou(w, deps)`, built like `Optimizers`: JSON file `DATA_DIR/foryou.jso
 - **« Done » only when it is live** (`server/foryou-live.ts`, r1252). A session's result, and a picture it posted
   (`media`, tone `result`), is read against git in the background (`ForYou.checkShipped`: at once when the result is
   written, then each minute from `index.ts`), never in `view()`. Its commits: the ids its closing words name
-  (`commitsIn`) and, only in a linked worktree no other session of this machine works in, the last ones made on its
-  HEAD between the session's start and the card (a minute of slack); never in a main checkout, which also holds what
-  other sessions merge into it (6 commits at most, git calls of 5 s at most; a session still at work is read once its
+  (`commitsIn`), those its own commands made (git's « [branch 1a2b3c4] subject » lines in what its commands gave
+  back, `Transcript.commits`, server/transcripts.ts `noteCommits`) and, only in a linked worktree no other session of
+  this machine works in, the last ones made on its HEAD, all between the session's start and the card (a minute of
+  slack); never the log of a main checkout, which also holds what other sessions merge into it (6 commits at most, git calls of 5 s at most; a session still at work is read once its
   turn is over). One of them on no branch that ships (`shippedRefs`), held by a local branch, pushed nowhere (a pull
   request merged on the host is out of sight), and whose changes are not already on a branch that ships by their
   content (`git merge-tree` leaves that branch's tree as it is: a squash, a rebase merge) → a merge is left; all on a
   branch that ships, in the repository this install runs from → `landedState`'s served check: the app not rebuilt,
-  the server not restarted, or both. A commit no branch holds any more (rebased, amended) says nothing. Every commit
+  the server not restarted, or both. A commit that no longer waits for a merge and that no branch that ships holds (rebased or picked onto it under
+  a new id) is read as the commit it became there: the one with the same author date and subject (`became`); one
+  with no such twin (amended, dropped, squashed) says nothing. Every commit
   there, no commit, not a git folder, git failing or unsure, a session of another machine → nothing is claimed and the
   card is as it was: never hidden, never a failure card. The answer is kept on the stored item (`ship: { left?, shas?,
   cwd?, at }`, `shas` every commit still waiting); results of the last 3 days with something left are read again

@@ -253,6 +253,25 @@ describe('claude : phases et messages', () => {
     expect(one().messages.at(-1)).toMatchObject({ role: 'event', text: 'Bash · Build' })
   })
 
+  it('the commits a session’s own commands made are noted from git’s own lines, each once, never a word in brackets', () => {
+    const now = Date.now()
+    write(claudeFile(), [
+      user('go', now - 4000),
+      assistant([
+        { type: 'tool_use', id: 'c1', name: 'Bash', input: { command: 'git commit -m "feat(menu): one"' } },
+        { type: 'tool_use', id: 'c2', name: 'Bash', input: { command: 'git cherry-pick 1a2b3c4' } },
+        { type: 'tool_use', id: 'r1', name: 'Read', input: { file_path: '/home/user/projects/shop-app/notes.md' } },
+      ], now - 3000, { stop_reason: 'tool_use' }),
+      user([
+        { type: 'tool_result', tool_use_id: 'c1', content: '[feat/menu 1a2b3c4] feat(menu): one\n 1 file changed, 2 insertions(+)\n[notice abcdefg] not a commit: no digit' },
+        { type: 'tool_result', tool_use_id: 'c2', content: [{ type: 'text', text: '[detached HEAD 9f8e7d6c5b] feat(menu): one\n[main (root-commit) 1a2b3c4] again' }] },
+        { type: 'tool_result', tool_use_id: 'r1', content: '[feat/menu 5555aaa] a line of a file, not a command’s output' },
+      ], now - 2000),
+    ])
+    store.scan(now)
+    expect(one().commits?.map((c) => c.sha)).toEqual(['1a2b3c4', '9f8e7d6c5b'])
+  })
+
   it('a Claude action keeps what its title is made from, and a command its short redacted result', () => {
     const now = Date.now()
     write(claudeFile(), [

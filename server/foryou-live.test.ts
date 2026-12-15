@@ -78,6 +78,27 @@ describe('what is left, from git', () => {
     expect((await whatIsLeft(dir, [app], { install: install(srv, doc) })).left).toBe('build')
     expect((await whatIsLeft(dir, [srv, app], { install: install(base, base) })).left).toBe('build+restart')
   })
+  it('a commit rebased onto the branch that ships is read as the commit it became there', async () => {
+    g('checkout', '-q', '-b', 'feat/rebased', base)
+    const before = commit('server/late.ts', 'late server work')
+    g('checkout', '-q', 'next')
+    try {
+      // Still only on its side branch: a merge is left.
+      expect((await whatIsLeft(dir, [before], { install: install(doc, doc) })).left).toBe('merge')
+      g('cherry-pick', before)
+      const after = g('rev-parse', 'HEAD')
+      expect(after).not.toBe(before)
+      // In by its content under a new id: what is left is what that commit waits for.
+      expect(await whatIsLeft(dir, [before], { install: install(doc, doc) })).toEqual({ left: 'restart', shas: [after] })
+      expect(await whatIsLeft(dir, [before], { install: install(after, after) })).toEqual({ shas: [] })
+      // The side branch gone (a rebase leaves the old commit on no branch): the same.
+      g('branch', '-q', '-D', 'feat/rebased')
+      expect((await whatIsLeft(dir, [before], { install: install(doc, doc) })).left).toBe('restart')
+    } finally {
+      g('reset', '-q', '--hard', doc)
+      if (g('branch', '--list', 'feat/rebased')) g('branch', '-q', '-D', 'feat/rebased')
+    }
+  })
   it('nothing is claimed when everything is there, for another repository, a docs change, an unknown or dropped commit, or a failing git', async () => {
     expect(await whatIsLeft(dir, [srv, app], { install: install(doc, doc) })).toEqual({ shas: [] })
     expect(await whatIsLeft(dir, [srv, app], { install: null })).toEqual({ shas: [] })
@@ -104,6 +125,9 @@ describe('what is left, from git', () => {
       g('worktree', 'remove', '--force', wt)
       g('branch', '-q', '-D', 'feat/own')
     }
+    // Those its own commands made (its transcript), within its life and up to its card, each read once.
+    const made = [{ sha: srv.slice(0, 7), at: life.since + 1000 }, { sha: app.slice(0, 9), at: life.since + 2000 }, { sha: doc.slice(0, 7), at: life.until + 3_600_000 }]
+    expect(await workCommits(dir, `Merged as ${srv.slice(0, 8)}.`, { ...life, made })).toEqual([srv.slice(0, 8), app.slice(0, 9)])
     expect(await workCommits(path.join(dir, 'nowhere'), 'nothing named', life)).toEqual([])
   })
 })

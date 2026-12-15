@@ -3,9 +3,10 @@
 // Why: a session's result card said « Done » for work that still waited on a side branch, or that the install had not
 // rebuilt or restarted for yet; the person then looked for it in the app and did not find it. So a result card is
 // checked against git, never against its words:
-//   1. its commits: the ids its closing words name (landed.ts commitsIn) and, where they can only be its own (a linked
-//      worktree no other session works in), the last ones made in its folder between its start and the card (a handful,
-//      short git calls);
+//   1. its commits: the ids its closing words name (landed.ts commitsIn), those its own commands made (git's
+//      « [branch 1a2b3c4] » lines in its transcript, server/transcripts.ts noteCommits) and, where they can only be its
+//      own (a linked worktree no other session works in), the last ones made in its folder between its start and the
+//      card (a handful, short git calls); one rebased since onto the branch that ships is read as the commit it became;
 //   2. one of them on no branch that ships, held by a local branch nobody pushed, and whose changes are not on the
 //      branch that ships by their content (a squash, a rebase): what is left is a merge;
 //   3. all on a branch that ships, in the repository this install runs from (landed.ts landedState): the app not rebuilt
@@ -68,6 +69,8 @@ export interface Span {
   since: number
   until: number
   alone: boolean
+  /** The commits its own commands made, as its transcript tells them. */
+  made?: { sha: string; at: number }[]
 }
 
 const secs = (ms: number) => String(Math.floor(ms / 1000))
@@ -79,7 +82,12 @@ export async function workCommits(cwd: string, words: string, span: Span, git: G
   const dirs = span.alone ? (await git(cwd, ['rev-parse', '--path-format=absolute', '--git-dir', '--git-common-dir']))?.trim().split('\n') : undefined
   const linked = dirs?.length === 2 && dirs[0] !== dirs[1]
   const own = linked ? ((await git(cwd, ['log', '--no-merges', '-n', String(MAX_COMMITS), `--since=${secs(span.since)}`, `--until=${secs(span.until + 60_000)}`, '--format=%H', 'HEAD'])) ?? '') : ''
-  return [...new Set([...commitsIn(words), ...own.split('\n').map((s) => s.trim()).filter((s) => /^[0-9a-f]{40,64}$/.test(s))])].slice(0, MAX_COMMITS)
+  const made = (span.made ?? []).filter((c) => c.at >= span.since && c.at <= span.until + 60_000).map((c) => c.sha).slice(-MAX_COMMITS).reverse()
+  const full = own.split('\n').map((s) => s.trim()).filter((s) => /^[0-9a-f]{40,64}$/.test(s))
+  // One commit named twice (a short id in the words or the transcript, its full id in the log) is read once.
+  const all: string[] = []
+  for (const c of [...commitsIn(words), ...made, ...full]) if (!all.some((x) => x.startsWith(c) || c.startsWith(x))) all.push(c)
+  return all.slice(0, MAX_COMMITS)
 }
 
 /** A commit on no branch that ships still waits for a merge: held by a local branch (or the folder's own detached HEAD),
@@ -102,6 +110,20 @@ async function waitsForMerge(cwd: string, sha: string, git: Git, extra?: string[
   return true
 }
 
+/** A commit no branch that ships holds, rewritten since (a rebase onto that branch gives it a new id): the commit there
+ *  with the same author date and subject, or none. */
+async function became(cwd: string, sha: string, git: Git, extra?: string[]): Promise<string | undefined> {
+  const meta = (await git(cwd, ['show', '-s', '--format=%at%x09%s', sha]))?.trim()
+  const at = Number(meta?.split('\t')[0])
+  if (!meta || !at) return undefined
+  for (const [ref] of await shippedRefs(cwd, extra, git)) {
+    const log = (await git(cwd, ['log', '-n', '400', `--since=${at - 1}`, '--format=%H%x09%at%x09%s', ref])) ?? ''
+    const hit = log.split('\n').find((l) => l.slice(l.indexOf('\t') + 1) === meta)
+    if (hit) return hit.split('\t')[0]
+  }
+  return undefined
+}
+
 /** What is left for these commits; none when every one is there, none is known, or git fails. */
 export async function whatIsLeft(cwd: string, commits: string[], o: { git?: Git; install?: Install | null; extra?: string[] } = {}): Promise<{ left?: Left; shas: string[] }> {
   const git = once(o.git ?? quickGit)
@@ -109,14 +131,21 @@ export async function whatIsLeft(cwd: string, commits: string[], o: { git?: Git;
   const shas: string[] = []
   let merge = false
   for (const c of commits) {
-    const l = await landedState(cwd, c, { git, install: o.install, extra: o.extra }).catch(() => ({}) as Awaited<ReturnType<typeof landedState>>)
+    const state = (sha: string) => landedState(cwd, sha, { git, install: o.install, extra: o.extra }).catch(() => ({}) as Awaited<ReturnType<typeof landedState>>)
+    let l = await state(c)
     if (!l.sha || shas.includes(l.sha)) continue
     if (!l.on) {
-      // On no branch at all (rebased, amended, dropped), pushed, or in by its content: nothing is said of it.
-      if (!(await waitsForMerge(cwd, l.sha, git, o.extra))) continue
-      merge = true
-      shas.push(l.sha)
-      continue
+      if (await waitsForMerge(cwd, l.sha, git, o.extra)) {
+        merge = true
+        shas.push(l.sha)
+        continue
+      }
+      // Rebased onto the branch that ships: read as the commit it became there. Otherwise (amended, dropped, pushed,
+      // in by its content) nothing is said of it.
+      const twin = await became(cwd, l.sha, git, o.extra)
+      if (!twin) continue
+      l = await state(twin)
+      if (!l.sha || !l.on || shas.includes(l.sha)) continue
     }
     const m = l.served?.missing ?? []
     if (!m.length) continue
@@ -154,7 +183,7 @@ export function shipDue(i: Shippable, now: number, wanted: boolean, started = ST
 
 /** Where the session of a card worked: its folder, when it started, whether it is the only session there; null when it is
  *  not on this machine (nothing is said of it); undefined when it is not known yet (asked again later). */
-export type WhereFrom = (sessionId: string) => { cwd: string; since: number; alone: boolean } | null | undefined
+export type WhereFrom = (sessionId: string) => { cwd: string; since: number; alone: boolean; made?: { sha: string; at: number }[] } | null | undefined
 
 /** One read at a time, in the background; a call during a read asks for one more pass after it. */
 export class ShipCheck {
@@ -186,7 +215,7 @@ export class ShipCheck {
           } else {
             const where = from(i.sessionId!)
             if (where === undefined) continue
-            const r = where ? await this.read(where.cwd, i.body || i.text, { since: where.since, until: i.at, alone: where.alone }).catch(() => ({ shas: [] }) as { left?: Left; shas: string[] }) : { shas: [] }
+            const r = where ? await this.read(where.cwd, i.body || i.text, { since: where.since, until: i.at, alone: where.alone, made: where.made }).catch(() => ({ shas: [] }) as { left?: Left; shas: string[] }) : { shas: [] }
             i.ship = r.left && where ? { left: r.left, shas: r.shas, cwd: where.cwd, at: o.now() } : { at: o.now() }
           }
           if (i.ship.left !== before) moved = true

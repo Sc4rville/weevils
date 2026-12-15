@@ -423,7 +423,7 @@ export interface ForYouHost {
   orchestratorId: string | null
   /** One of weevboss's own conversations (current or older): never a session page of the app. */
   isBossThread?(id: string): boolean
-  store?: { get(id: string): { firstPrompt?: string; headless?: boolean; originator?: string; messages?: { id: string; role: string; text: string; at: number }[] } | undefined }
+  store?: { get(id: string): { firstPrompt?: string; headless?: boolean; originator?: string; messages?: { id: string; role: string; text: string; at: number }[]; commits?: { sha: string; at: number }[] } | undefined }
 }
 
 /** One machine as the alerts need it. disk: used share in %, when known. */
@@ -1574,7 +1574,7 @@ export class ForYou {
       // Still at work (a picture posted mid-turn): read once the turn is over.
       if (!s || s.status === 'working') return undefined
       if (s.machineId !== this.machineId || !s.cwd) return null
-      return { cwd: s.cwd, since: s.openedAt, alone: !all.some((x) => x.id !== id && x.machineId === s.machineId && x.cwd === s.cwd) }
+      return { cwd: s.cwd, since: s.openedAt, alone: !all.some((x) => x.id !== id && x.machineId === s.machineId && x.cwd === s.cwd), made: this.w.store?.get(id)?.commits }
     }, { now: this.now, wanted: this.wanted(), changed: () => this.changed() })
   }
 

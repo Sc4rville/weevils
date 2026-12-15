@@ -4,7 +4,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { pageLink, pageLinks, slugOf } from '../shared/pages.ts'
-import { ARCH_AROUND, ARCH_FILES, ARCH_ROWS, changedPieces, listItems, MACHINE_SLUG, PageRefused, Pages, scanLibrary } from './pages.ts'
+import { ARCH_AROUND, ARCH_FILES, ARCH_ROWS, changedPieces, listItems, MACHINE_SLUG, PageRefused, Pages, scanLibrary, setSiteMark } from './pages.ts'
+import { pageMark } from './link-icons.ts'
 import A from './i18n/architecture.ts'
 
 let tmp: string
@@ -135,6 +136,22 @@ describe('Pages', () => {
     const again = (await get(`/api/page/${pages.key(p.slug)}/${p.slug}/`)).body
     expect(again).toContain('New \\u003c/script>')
     expect(again).not.toContain('</script><script>alert')
+  })
+
+  it('gives each link of a list the mark of the site it goes to, drawn from the page itself (it is sandboxed)', async () => {
+    setSiteMark((href) => pageMark(href))
+    try {
+      const src = write('projects/.auto/x/items.json', JSON.stringify([{ title: 'The repo', url: 'https://github.com/acme/shop' }, { title: 'A shop', url: 'https://shop.example.org/a' }]))
+      const p = pages.publishList({ source: src, title: 'Links', kind: 'report' })
+      const html = (await get(`/api/page/${pages.key(p.slug)}/${p.slug}/`)).body
+      const data = JSON.parse(/<script id="data" type="application\/json">([\s\S]*?)<\/script>/.exec(html)![1])
+      expect(Object.keys(data.marks)).toEqual(['github.com', 'shop.example.org'])
+      expect(data.marks['github.com'].mask).toMatch(/^data:image\/svg\+xml;base64,/)
+      expect(data.marks['shop.example.org'].mask).toMatch(/^data:image\/svg\+xml;base64,/)
+      expect(html).toContain("a.prepend(k)")
+    } finally {
+      setSiteMark(undefined)
+    }
   })
 
   it('organises a media library by project and series, finished work only, and serves listed files only', async () => {

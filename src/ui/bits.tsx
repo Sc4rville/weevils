@@ -45,6 +45,8 @@ import { isUnread, useSeen } from './seen'
 import { AutoMark, G, Icon } from './icons'
 import { cancelDictation, mountBox, startDictation, stopDictation, useDictation, useDictationSends } from './dictation'
 import { AppLink, LivingLink, appLink, livingLink } from './living-link'
+import { LinkMark, Marked } from './link-mark'
+import { isBareLabel, shortLink } from '../../shared/link-brands'
 import { autoOfSession, slotOf } from './auto-model'
 import { LiveBlock, Words, useFresh } from './convo/live'
 import { Arrive, Reply, continues, isStandIn, useMine, useWatched } from './convo/thread'
@@ -1114,15 +1116,16 @@ export function Rich({ text, code = true }: { text: string; code?: boolean }) {
         ) : p.kind === 'url' && appScheme(p.href) ? (
           // Another app's address (Expo Go's exp://…): the phone hands it to that app; no new tab.
           <a key={i} className="url living lk-web" href={p.href} onClick={(e) => e.stopPropagation()}>
-            {p.label}
+            <Marked mark={<LinkMark app />}>{p.label}</Marked>
           </a>
         ) : p.kind === 'url' && appLink(p.href) ? (
           <AppLink key={i} href={p.href} label={p.label} />
         ) : p.kind === 'url' && livingLink(p.href) ? (
           <LivingLink key={i} href={p.href} label={p.label} />
         ) : p.kind === 'url' ? (
-          <a key={i} className="url living lk-web" href={p.href} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()}>
-            {p.label}
+          // Another site: its mark, then the words; a raw address is shown as a clean short name (the whole one on hover).
+          <a key={i} className="url living lk-web" href={p.href} target="_blank" rel="noopener noreferrer" title={isBareLabel(p.label, p.href) ? p.href : undefined} onClick={(e) => e.stopPropagation()}>
+            <Marked mark={<LinkMark href={p.href} />}>{isBareLabel(p.label, p.href) ? shortLink(p.href) : p.label}</Marked>
           </a>
         ) : (
           <span key={i} className="cmd">

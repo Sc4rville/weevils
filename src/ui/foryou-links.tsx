@@ -7,6 +7,8 @@ import { useApp } from './app-context'
 import { resolveOpen, useForYouOpen } from './foryou-open'
 import './foryou-links.css'
 import { LivingLink, livingLink } from './living-link'
+import { LinkMark, Marked } from './link-mark'
+import { shortLink } from '../../shared/link-brands'
 
 /** Text stays text: React escapes it, only validated HTTP(S) spans become links. */
 export function FeedText({ text, item }: { text: string; item?: ForYouItem }) {
@@ -27,7 +29,7 @@ export function FeedText({ text, item }: { text: string; item?: ForYouItem }) {
             event.preventDefault()
             push({ kind: 'software', id: software!.id })
           }
-        }}>{link.text}</a>)
+        }}><Marked mark={viewer ? <LinkMark own /> : <LinkMark href={link.url} />}>{shortLink(link.url)}</Marked></a>)
     }
     end = link.end
   }

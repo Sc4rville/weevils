@@ -67,7 +67,7 @@ it('on an iPhone home-screen app, a link to another site is followed in place (S
   homeScreen(true)
   expect(iosHomeScreen()).toBe(true)
   undo = installOutLinks()
-  const a = link('hpanel.hostinger.com')
+  const a = link('Hostinger')
   expect(a.getAttribute('target')).toBe('_blank')
   const t = tap(a)
   expect(t.followed).toBe(true)
@@ -79,7 +79,7 @@ it('on an iPhone home-screen app, a link to another site is followed in place (S
 it('in a browser tab, the same link still opens in a new tab', () => {
   homeScreen(false)
   undo = installOutLinks()
-  const t = tap(link('hpanel.hostinger.com'))
+  const t = tap(link('Hostinger'))
   expect(t.followed).toBe(true)
   expect(t.target).toBe('_blank')
 })

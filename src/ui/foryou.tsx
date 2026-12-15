@@ -1,6 +1,8 @@
 import { pageLinks } from '../../shared/pages'
 import { WeevilLoading } from './loading'
 import { LivingLink, livingLink } from './living-link'
+import { LinkMark, Marked } from './link-mark'
+import { isBareLabel, shortLink } from '../../shared/link-brands'
 import { linkText, type PostLink } from '../../shared/post-link.ts'
 import { ThemeTryLinks, isTryLink, postThemes, postThemesUnknown, staleApp } from './theme-try'
 import { InlineMediaFormats } from './foryou-formats'
@@ -290,7 +292,7 @@ function PostLinkLine({ link }: { link: PostLink }) {
         <LivingLink href={link.url} label={text} />
       ) : (
         <a className="living lk-web" href={link.url} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()}>
-          {text}
+          <Marked mark={<LinkMark href={link.url} />}>{isBareLabel(text, link.url) ? shortLink(link.url) : text}</Marked>
         </a>
       )}
     </p>

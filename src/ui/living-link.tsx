@@ -19,6 +19,8 @@ import { readCopyLink } from '../../shared/key-sources'
 import { copyText } from './copy'
 import { ownHosts } from './own-hosts'
 import { showWhatItSays } from './follow'
+import { LinkMark, Marked } from './link-mark'
+import { isBareLabel } from '../../shared/link-brands'
 
 // The colours of each category in each theme (shared/link-colors.ts), once per document.
 if (typeof document !== 'undefined' && !document.getElementById('lk-colors')) {
@@ -76,7 +78,7 @@ export function LivingLink({ href, label }: { href: string; label?: string }) {
         app.push({ kind: 'webpage', path: link.path, title: text, pageKind: link.kind })
       }}
     >
-      {text}
+      <Marked mark={<LinkMark own />}>{text}</Marked>
     </a>
   )
 }
@@ -155,11 +157,14 @@ export function AppLink({ href, label }: { href: string; label: string }) {
     const t = window.setTimeout(() => setFailed(false), 2500)
     return () => window.clearTimeout(t)
   }, [failed])
+  // A bare session address (« /#s=1a2b3c4d ») is shown by the session's own title.
+  const session = link.kind === 'session' && isBareLabel(label, href) ? app?.snap.sessions.find((x) => x.id === link.id || x.id.startsWith(link.id)) : undefined
+  const shown = session?.title || label
   if (link.kind === 'open')
     return (
       // A real link to the provider's page, in a new tab; the code it will ask for is on the clipboard by then.
       <a className="living lk-web" href={link.url} target="_blank" rel="noopener noreferrer" onClick={(e) => (e.stopPropagation(), void copyText(link.code))}>
-        {label}
+        <Marked mark={<LinkMark href={link.url} />}>{label}</Marked>
       </a>
     )
   return (
@@ -212,9 +217,19 @@ export function AppLink({ href, label }: { href: string; label: string }) {
         app.push({ kind: 'session', id: full?.id ?? link.id })
       }}
     >
-      {sent ? `${label} ✓` : label}
+      <Marked mark={markOf(link)}>{sent ? `${shown} ✓` : shown}</Marked>
     </a>
   )
+}
+
+/** The mark of an in-app link: an action that goes through a brand wears it (connect GitHub, sign npm or Claude in),
+ *  anything else (a session, For you, an answer, an action of weevils') weevils' own. */
+function markOf(link: NonNullable<ReturnType<typeof appLink>>) {
+  if (link.kind === 'do') {
+    const brand = link.action === 'github' ? 'github' : link.action === 'npm' ? 'npm' : link.action === 'claude' || link.action.startsWith('claude.') ? 'claude' : undefined
+    if (brand) return <LinkMark brand={brand} />
+  }
+  return <LinkMark own />
 }
 
 /** Whether a page still exists, read fresh each time a page opens (a page published a minute ago is there): null

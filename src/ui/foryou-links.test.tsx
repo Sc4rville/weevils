@@ -40,6 +40,9 @@ it('only safe public URLs become links and arbitrary text remains escaped',async
   await act(async()=>root.render(<FeedText text={'<img src=x> https://example.com/path. http://localhost:4179 https://example.com/?token=secret javascript:alert(1)'}/>))
   expect(host.querySelectorAll('a')).toHaveLength(1)
   expect(host.querySelector('a')?.getAttribute('target')).toBe('_blank')
-  expect(host.querySelector('img')).toBeNull()
+  // The text's own « <img> » stays words; the one image is the link's site icon, asked of weevils, never of the site.
+  expect(host.querySelector('img[src="x"]')).toBeNull()
+  expect([...host.querySelectorAll('img')].map(i=>[i.className,i.getAttribute('src')])).toEqual([['lk-mark lk-fav','/api/link-icon/example.com']])
+  expect(host.querySelector('a')?.textContent).toBe('example.com › path')
  } finally { await act(async()=>root.unmount()) }
 })

@@ -28,6 +28,31 @@ link breathes from the tap until weevils has answered, then the line it made wee
 lit up (src/ui/follow.ts showWhatItSays; from a machine's card, the thread opens first). Tapped again, weevils points
 at that same line instead of writing a copy (server/setup.ts sayOnTap). Refused or unanswered, the link blinks twice.
 
+## A logo on every link, and the exact page
+
+A link wears the mark of where its tap goes, before its words, the size of the text and on its baseline, in every
+text of the app (weevboss's thread, sessions, side talks, For you, the list pages weevils builds) (2026-12-15):
+
+- a known site (GitHub, Google, Apple, Stripe, Hostinger, npm, Cloudflare… about 100, `shared/link-brands.ts`): its
+  brand's mark, `public/link-icons/<slug>.svg` (Simple Icons, CC0; `scripts/link-icons/make.ts` writes them), drawn in
+  the link's own colour so it reads in every theme;
+- any other site: its own icon, fetched once by weevils' server and kept (`GET /api/link-icon/<host>`,
+  `server/link-icons.ts`): the phone never calls the site to draw a link. Public names only, every address checked
+  before each request and redirect, https only, images only, at most 200 KB; served with scripts off. A site with
+  none wears a plain globe;
+- a place in weevils (a session, a page, For you, an answer) and weevils' own actions: weevils' mark; an action that
+  goes through a brand (`/#do=github`, `/#do=claude`…) wears that brand.
+
+The mark sits inside the link (a tap on it is a tap on the link, the iPhone home-screen fix included) and stays on the
+line with the link's first word (`src/ui/link-mark.tsx`). A raw address is never shown: it reads as a clean short name
+(« acme/shop #12 », « Hostinger › example.com › dns »), the whole address on hover.
+
+What a link points at is the agents' part, in weevboss's prompt (`server/orchestrator.<lang>.md`, « A link lands on
+the exact page ») and in what every session gets (`server/i18n/agent-tools.ts`): the deepest address that does the
+thing, with everything it can carry already filled in (the domain's DNS page, the repo's access page, the API to turn
+on in that project), never a homepage or a dashboard's root; when no address is that precise, one plain line says
+what to tap there.
+
 ## Publish
 
 ```sh

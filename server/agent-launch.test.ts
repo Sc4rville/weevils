@@ -67,6 +67,8 @@ describe('the plain-voice rule', () => {
       expect(projectInstructions(l)).toContain('weevils post')
       // One product, one GitHub repo: a session never makes a satellite repo unless the person asks for one.
       expect(projectInstructions(l)).toContain('gh repo create')
+      // Every session gives the exact page that does the thing (2026-12-15), never a homepage.
+      expect(projectInstructions(l)).toContain('(https://hpanel.hostinger.com/domain/example.com/dns)')
     }
   })
 

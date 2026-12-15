@@ -553,15 +553,30 @@ function writeAtomic(file: string, text: string) {
   fs.renameSync(tmp, file)
 }
 
+/** The mark a list's link wears before its words (server/link-icons.ts pageMark), set by the server at start. */
+let siteMark: ((href: string) => { mask?: string; img?: string } | undefined) | undefined
+export const setSiteMark = (f: typeof siteMark) => void (siteMark = f)
+/** The host a page's script keys a mark by (the same reading as its own, below). */
+const markHost = (u: string) => {
+  try {
+    return new URL(u).hostname.toLowerCase().replace(/^www\d?\./, '')
+  } catch {
+    return ''
+  }
+}
+
 function writeListPage(root: string, title: string, items: ListItem[], refresh = false) {
   const t = tr(M)
   const css = `.it{padding:14px 0;border-bottom:1px solid color-mix(in srgb,var(--ink) 12%,transparent)}
 .it .src{color:var(--mute);font-size:12px}.it .tt{display:block;font-weight:700;font-size:16px;margin:2px 0;text-decoration:none}
+.it .mk{display:inline-block;box-sizing:border-box;width:1em;height:1em;margin-right:.28em;vertical-align:-.14em;background:var(--web1);-webkit-mask:var(--i) center/contain no-repeat;mask:var(--i) center/contain no-repeat}
+.it img.mk{-webkit-mask:none;mask:none;background:#fff;border-radius:.22em;padding:.07em;object-fit:contain}
 .it .why{margin:2px 0 6px}.it .act{font-size:14px}.it pre{white-space:pre-wrap;font:inherit;font-size:13px;color:var(--mute);margin:6px 0 0}`
   // i18n-ignore: the page's script, its words come from T (the catalog above)
-  const js = `const m=document.getElementById('m');let current=JSON.stringify(D.items);function render(items){m.replaceChildren();if(!items.length)m.append(el('p','meta',T.empty));
+  const js = `const mk=(u)=>{try{const k=(D.marks||{})[new URL(u).hostname.toLowerCase().replace(/^www\\d?\\./,'')];if(!k)return null;if(k.img){const i=el('img','mk');i.src=k.img;i.alt='';return i}const s=el('span','mk');s.style.setProperty('--i','url("'+k.mask+'")');return s}catch(e){return null}};
+const m=document.getElementById('m');let current=JSON.stringify(D.items);function render(items){m.replaceChildren();if(!items.length)m.append(el('p','meta',T.empty));
 for(const it of items){const d=el('div','it');d.append(el('div','src',[it.source,it.date,it.checkedAt?T.checked+' '+it.checkedAt:''].filter(Boolean).join(' · ')));
-const a=el(it.url?'a':'span',it.url?'tt live web':'tt',it.title);if(it.url){a.href=it.url;a.target='_blank';a.rel='noopener noreferrer'}d.append(a);
+const a=el(it.url?'a':'span',it.url?'tt live web':'tt',it.title);if(it.url){a.href=it.url;a.target='_blank';a.rel='noopener noreferrer';const k=mk(it.url);if(k)a.prepend(k)}d.append(a);
 if(it.why)d.append(el('div','why',it.why));
 if(it.details){const more=el('details');more.append(el('summary',null,T.details),el('pre',null,it.details));d.append(more)}
 if(it.copy){const b=el('button','act live do',T.copyReply);const pre=el('pre',null,it.copy);
@@ -571,7 +586,13 @@ navigator.clipboard&&navigator.clipboard.writeText?navigator.clipboard.writeText
 else if(it.actionUrl||it.url){const o=el('a','act live web',it.actionLabel||T.open);o.href=it.actionUrl||it.url;o.target='_blank';o.rel='noopener noreferrer';d.append(o)}
 m.append(d)}}render(D.items);
 if(D.refresh)setInterval(async()=>{if(document.hidden||m.querySelector('details[open]')||document.activeElement?.tagName==='BUTTON')return;try{const r=await fetch('./items.json',{cache:'no-store'});if(!r.ok)return;const d=await r.json();if(!Array.isArray(d.items))return;const next=JSON.stringify(d.items);if(next!==current){render(d.items);current=next;document.getElementById('when').textContent=T.updated+' '+ago(Date.now())+' · '+d.items.length}}catch{}},60000);`
-  const data = { at: Date.now(), count: items.length, items, refresh, t: { updated: t.updated, open: t.open, details: t.details, checked: t.checked, copyReply: t.copyReply, copied: t.copied, empty: t.empty } }
+  const marks: Record<string, { mask?: string; img?: string }> = {}
+  for (const it of items) {
+    const h = it.url ? markHost(it.url) : ''
+    const k = h && !marks[h] ? siteMark?.(it.url!) : undefined
+    if (k) marks[h] = k
+  }
+  const data = { at: Date.now(), count: items.length, items, refresh, marks, t: { updated: t.updated, open: t.open, details: t.details, checked: t.checked, copyReply: t.copyReply, copied: t.copied, empty: t.empty } }
   writeAtomic(path.join(root, 'index.html'), shell(title, css, js, data))
 }
 

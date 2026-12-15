@@ -111,13 +111,14 @@ import { ForYou, foryouRoutes, type MachineState } from './foryou.ts'
 import { docsRoutes, projectDocs } from './project-docs-http.ts'
 import { ForYouNumbers } from './foryou-numbers.ts'
 import { photoSource, relayAttachment, serveAttachment } from './attachments.ts'
+import { LinkIcons, iconHeaders, pageMark } from './link-icons.ts'
 import { Captures } from './captures.ts'
 import CapM from './i18n/captures.ts'
 import { MediaShelf } from './foryou-media.ts'
 import { Curator } from './foryou-curator.ts'
 import { Voices, voiceParam } from './foryou-voice.ts'
 import { geminiKey, liveUpgrade, sameOrigin } from './live.ts'
-import { changedPieces, KEY_RE as PAGE_KEY_RE, PageRefused, Pages } from './pages.ts'
+import { changedPieces, KEY_RE as PAGE_KEY_RE, PageRefused, Pages, setSiteMark } from './pages.ts'
 import { PageBand, pageData, readStylesheet, themeCss } from './page-band.ts'
 import { MISC } from './projects.ts'
 import { appPageHash, pageLink, pagePath } from '../shared/pages.ts'
@@ -1102,6 +1103,9 @@ const sitesHere = async (): Promise<LocalSite[]> => localSites((await softwareCa
 
 // Living-link pages (server/pages.ts, docs/LINKS.md): /p/<kind>/<slug> for the signed-in, keyed files for the sandbox.
 const pages = new Pages({ dataDir: DATA_DIR, secret: SECRET, roots: [...PROJECT_ROOTS, INBOX_DIR] })
+/** The icons of the sites links go to (server/link-icons.ts), kept beside the rest of weevils' data. */
+const linkIcons = new LinkIcons({ dir: path.join(DATA_DIR, 'link-icons') })
+setSiteMark((href) => pageMark(href, linkIcons))
 pages.collections = collectionReaders({ ledger: () => w.ledger, automations: () => optimizers.recapAutos(), repositories: () => w.allRepos().filter((name) => { try { return macGuarded(w.repoDir(name)) || fs.existsSync(path.join(w.repoDir(name), '.git')) } catch { return false } }), sessions: () => w.snapshot().sessions })
 for (const source of ['requests', 'automations', 'repositories'] as const) {
   try { pages.publishCollection(source, tr(PM)[source]) } catch (e) { console.error('[pages]', source, e) }
@@ -1251,6 +1255,13 @@ const routes: [string, RegExp, Handler][] = [
   // Agent keys (server/agent-api.ts): listed without secrets, created from a signed-in browser only, revoked at once.
   ...agentKeyRoutes(agentKeys, { json, readBody, base: (req) => baseOf(req, PUBLIC_URL), connector: () => !!connector, enabled: () => ORCHESTRATOR, canCreate: hasRealDevice, activity: (id) => agentApi.activity(id) }),
   ['GET', /^\/api\/pages$/, (_req, res) => json(res, 200, { pages: pages.list() })],
+  // The icon of a site a link goes to (server/link-icons.ts): fetched here once and kept, never by the phone.
+  ['GET', /^\/api\/link-icon\/([a-z0-9.-]{1,253})$/, async (_req, res, _url, [host]) => {
+    const icon = await linkIcons.get(host).catch(() => null)
+    if (!icon) { res.writeHead(404, { 'cache-control': 'private, max-age=86400' }); return void res.end() }
+    res.writeHead(200, iconHeaders(icon.type))
+    res.end(icon.body)
+  }],
   // weevils page (weevils-cli): a session or an automation on this machine publishes; never the phone.
   ['POST', /^\/api\/pages$/, async (req, res) => {
     if (!isLocal(req)) return json(res, 403, { error: tr(PM).localOnly })

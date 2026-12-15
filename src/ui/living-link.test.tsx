@@ -16,8 +16,10 @@ it('a page link is a living link in the thread and in For you, and opens the pag
     await act(async () => { await new Promise((r) => setTimeout(r, 0)) })
     const living = [...host.querySelectorAll('a.living')]
     // Pages are results to look at, whatever their kind; another site is « web » (shared/link-colors.ts).
-    expect(living.map((a) => [a.className, a.textContent])).toEqual([['living lk-look', "this week's leads"], ['url living lk-web', 'https://example.com/x'], ['living lk-look', 'Content library']])
+    expect(living.map((a) => [a.className, a.textContent])).toEqual([['living lk-look', "this week's leads"], ['url living lk-web', 'example.com › x'], ['living lk-look', 'Content library']])
     expect(host.querySelector('a.url')?.getAttribute('href')).toBe('https://example.com/x')
+    // Each link wears the mark of where it goes: weevils' own for a page, the site's icon (through weevils) for another site.
+    expect(living.map((a) => a.querySelector('.lk-mark')?.className)).toEqual(['lk-mark lk-mark-own', 'lk-mark lk-fav', 'lk-mark lk-mark-own'])
     await act(async () => { (living[0] as HTMLAnchorElement).click() })
     expect(nav.push).toHaveBeenCalledWith({ kind: 'webpage', path: '/p/opportunities/leads', title: "this week's leads", pageKind: 'opportunities' })
   } finally {

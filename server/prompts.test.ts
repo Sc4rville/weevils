@@ -70,3 +70,18 @@ it('carries the shared machine prose convention into project handoffs without re
   expect(plan.startsWith('[test-plan]')).toBe(true)
  }
 })
+
+describe('links in weevboss\'s words', () => {
+  // 2026-12-15 (« que les liens soient précis et logotés, qu'on te mâche le travail au max »): weevboss sends the exact
+  // page that does the thing, never a homepage or a dashboard's root, with good and bad examples, in both languages.
+  it('weevboss links to the exact page that does the thing, never a homepage (good and bad examples)', () => {
+    for (const l of ['fr', 'en']) {
+      const md = fs.readFileSync(path.join(import.meta.dirname, `orchestrator.${l}.md`), 'utf8')
+      const rule = /\n- \*\*(?:A link lands on the exact page|Un lien mène à la page exacte)[^\n]*/.exec(md)?.[0] ?? ''
+      expect(rule, l).toContain('(https://hpanel.hostinger.com/domain/example.com/dns)')
+      expect(rule, l).toMatch(/(?:never|jamais) (?:« |")(?:go to |va sur )hpanel\.hostinger\.com/)
+      expect(rule, l).toContain('github.com/acme/shop/settings/access')
+      expect(rule, l).toContain('{{user}}')
+    }
+  })
+})

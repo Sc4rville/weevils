@@ -1,0 +1,43 @@
+/* The mark before a link's words (src/ui/link-mark.tsx, docs/LINKS.md « A logo on every link »). One size, the
+   text's: 1em square, sitting on the baseline like a capital. A brand's mark or weevils' own is a shape filled with the
+   link's colour (currentColor: the category's hue, or the text's where a theme makes links plain), so it reads on
+   every theme and band; a site's own icon keeps its colours on a small light plate (a dark icon on a dark theme). */
+.lk-mark {
+  display: inline-block;
+  box-sizing: border-box;
+  width: 1em;
+  height: 1em;
+  margin-inline-end: 0.28em;
+  vertical-align: -0.14em;
+  flex: none;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  background-color: currentColor;
+  -webkit-text-fill-color: currentColor;
+  -webkit-mask: var(--lk-icon) center / contain no-repeat;
+  mask: var(--lk-icon) center / contain no-repeat;
+}
+.lk-mark.lk-fav {
+  -webkit-mask: none;
+  mask: none;
+  padding: 0.07em;
+  border-radius: 0.22em;
+  background-color: #fff;
+  box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.12);
+  object-fit: contain;
+}
+/* weevils' own mark is drawn wider than tall: a touch larger, so it weighs what a letter weighs. */
+.lk-mark.lk-mark-own {
+  width: 1.12em;
+  height: 1.12em;
+  vertical-align: -0.2em;
+  margin-inline-end: 0.22em;
+}
+/* The mark and the first word stay together; the link still wraps after them. */
+.lk-lead {
+  white-space: nowrap;
+}
+@media (forced-colors: active) {
+  .lk-mark { background-color: LinkText; }
+}

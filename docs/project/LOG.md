@@ -4,6 +4,7 @@
 
 ## 2026-12
 
+- 2026-12-16 · Connector never silent: every chat-app call in DATA_DIR/connector.log, a failed delivery says so in plain words in weevboss's thread, check_request survives a restart. 15 Dec: ChatGPT only searched the weevbook hourly (nothing to find: the weevbook stopped at its size cap on 14 Dec); live send_to_we · 25c3392
 - 2026-12-16 · For you: what the person looks at (time in view, taps) is measured on their own device and kept in one private local file; weevils looks reads it. D-44 · r1253 · 39188db
 - 2026-12-16 · For you: a result card whose session's commits still wait for a merge, a rebuild or a restart says so in its title and loses its « Done » label, read from git in the background (dry run on a real feed: 70 results, 1 flagged, rightly); agents' report rule reworded. D-43 · r1252 · 39188db
 - 2026-12-16 · Talks: the scout no longer raises the four template kinds (done/next, weekly standing, round numbers, old requests); every talk an agent brings needs a fact; a yes or an order written in a talk starts the work (proved on a copy with the real model: both reached weevboss in about 2 s). D-41, D-42 · r1250 r1251 · 39188db

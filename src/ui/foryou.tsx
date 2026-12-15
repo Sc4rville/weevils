@@ -36,6 +36,7 @@ import { forgetEnded } from './talk-ended'
 import { markSeen as gestureSeen } from './hints'
 import { Icon } from './icons'
 import { usePageChrome } from './shell'
+import { useLooks } from './foryou-looks'
 import { useT } from '../i18n'
 import M from '../i18n/foryou'
 import { celebrateWin } from './celebrate'
@@ -483,6 +484,7 @@ function PostSheet({ item, onClose }: { item: ForYouItem; onClose: () => void })
     <motion.div className="fy-sheet-back" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: calm ? 0 : 0.18 }} onClick={onClose}>
       <motion.div
         className={`band fy-sheet${item.workstream?.kind === 'self-improvement' ? ' recursive-identity' : ''}`}
+        data-fy-sheet={item.id}
         role="dialog"
         aria-modal="true"
         aria-label={title}
@@ -504,7 +506,7 @@ function PostSheet({ item, onClose }: { item: ForYouItem; onClose: () => void })
           <p className="fy-sheet-t">{title}</p>
           <PostLimits item={item} />
           {steps.map((s, i) => (
-            <button key={s.key} type="button" className={i ? 'fy-sheet-go quiet' : 'fy-sheet-go'} onClick={s.run} disabled={fy.acting(item.id)}>
+            <button key={s.key} type="button" className={i ? 'fy-sheet-go quiet' : 'fy-sheet-go'} onClick={s.run} disabled={fy.acting(item.id)} data-look={s.key === 'open' ? 'open' : 'action'}>
               <span>{s.label}</span>
               <span className="fy-sheet-go-ic" aria-hidden>
                 <Icon name="arrow" dir="right" />
@@ -524,7 +526,7 @@ function PostSheet({ item, onClose }: { item: ForYouItem; onClose: () => void })
               {fileErr && <span>{fileErr}</span>}
             </div>
           )}
-          <form ref={box} className="fy-sheet-say" onSubmit={(e) => { e.preventDefault(); void send() }}>
+          <form ref={box} className="fy-sheet-say" data-look="field" onSubmit={(e) => { e.preventDefault(); void send() }}>
             <input value={text} onChange={(e) => setText(e.target.value)} onPaste={takesFiles ? pasteHandler(take, () => setFileErr(t.sheetDragInstead)) : undefined} placeholder={say} aria-label={say} enterKeyHint="send" />
             <button type="submit" className="fy-sheet-send" disabled={(!text.trim() && !files.length) || sending} aria-label={source ? say : t.sheetSend}>
               <Icon name="arrow" dir="up" />
@@ -793,6 +795,8 @@ export function ForYouPage(_: { who?: string } = {}) {
   const older = useForYouOlder(body, fy.feed?.items)
   const history = useMemo(() => olderStream(fy.items, older.items, shown), [fy.items, older.items, shown])
   const stream = useMemo(() => (history.length ? [...shown, ...history] : shown), [shown, history])
+  // What stays in view and what is tapped, kept on this machine only (foryou-looks.ts).
+  useLooks(page, stream)
   const [sheet, setSheet] = useState<ForYouItem | null>(null)
   const closeSheet = useCallback(() => setSheet(null), [])
 

@@ -21,7 +21,16 @@ const IDENTITY = { '--c': 'color-mix(in oklch, var(--fy-g1), var(--fy-g2) 30%)' 
  * sous le clavier iOS, zone de rebond, barre d'état) prend sa couleur : rien d'un autre écran ne transparaît.
  */
 const open: { slot: string; el: HTMLElement | null; color?: string }[] = []
+const topWatchers = new Set<() => void>()
+/** The page on top: For you counts what stays in view only while it is that page (foryou-looks.ts). */
+export const isTopPage = (el: Element | null) => !!el && open[open.length - 1]?.el === el
+/** Told each time the page on top may have changed; returns how to stop. */
+export function onTopPage(f: () => void): () => void {
+  topWatchers.add(f)
+  return () => void topWatchers.delete(f)
+}
 function applyTop(theme: Theme) {
+  for (const f of topWatchers) f()
   const top = open[open.length - 1]
   const root = document.documentElement
   const meta = document.querySelector('meta[name="theme-color"]')

@@ -491,10 +491,12 @@ export function TalkCardView({ item, alt }: { item: ForYouItem; alt?: boolean })
   let end: ReactNode = null
   if (!open) {
     const o = talk.outcome
-    // What a yes started is said in its own words (the request weevboss now holds), unless the person's own last line
-    // already is that action (they tapped it); then where it went.
+    // What a yes or an order started is said in the words that were sent (the request weevboss now holds: the action,
+    // or the person's own line), unless the thread already ends on exactly those words (they tapped the action); then
+    // where it went.
+    const last = talk.lines.at(-1)
     end = o?.boss || o?.sent
-      ? <>{o.sent && talk.lines.filter((l) => l.who === 'you').at(-1)?.text.trim() !== o.sent.trim() && <b className="tk-ended-what">{o.sent}</b>}<button type="button" className="living lk-open" onClick={() => focusBoss()}>{o.boss ? t.bossTakesIt : t.sentToBoss}</button></>
+      ? <>{o.sent && !(last?.who === 'you' && last.text.trim() === o.sent.trim()) && <b className="tk-ended-what">{o.sent}</b>}<button type="button" className="living lk-open" onClick={() => focusBoss()}>{o.boss ? t.bossTakesIt : t.sentToBoss}</button></>
       : <span>{t.wrappedUp}</span>
   }
   return (

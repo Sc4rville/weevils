@@ -64,6 +64,8 @@ const M = defineMessages({
     // ---- the thread in the card
     fallbackLine: "I didn't catch my thoughts in time. Say that again, or tell me more?",
     notSentLine: 'I could not hand that to weevboss just now. Try again in a moment.',
+    startedLine: 'On it.',
+    confirmLine: 'Shall I start it?',
     choseLine: (label: string) => `${label}. Done, and written down so nobody asks again.`,
     forkChoseLine: (label: string) => `${label} it is.`,
     settledLine: 'Got it.',
@@ -75,7 +77,7 @@ const M = defineMessages({
     actBrief: (o: { headline: string; project: string; thread: string; boss: boolean; id: string }) =>
       [
         `From a talk in For you (${o.id}${o.project ? `, project ${o.project}` : ''}) about: ${o.headline}.`,
-        o.boss ? 'The person wants to go on here, with you: pick up where the talk stopped, briefly, then move it forward.' : 'The person chose this action at the end of the talk: handle it as their request (send it to the right session, or do it), and report back as usual.',
+        o.boss ? 'The person wants to go on here, with you: pick up where the talk stopped, briefly, then move it forward.' : 'The person ended the talk with this message: handle it as their request, read with the talk below (send it to the right session, or do it), and report back as usual.',
         'The talk, last lines (team = the talk agent, you = the person):',
         o.thread,
       ].join('\n'),
@@ -198,6 +200,8 @@ const M = defineMessages({
 
     fallbackLine: 'Je n’ai pas rassemblé mes idées à temps. Tu peux redire, ou m’en dire plus ?',
     notSentLine: 'Je n’ai pas pu passer ça à weevboss à l’instant. Réessaie dans un moment.',
+    startedLine: 'C’est parti.',
+    confirmLine: 'Je lance ?',
     choseLine: (label: string) => `${label}. C’est fait, et noté pour que personne ne redemande.`,
     forkChoseLine: (label: string) => `Va pour ${label}.`,
     settledLine: 'Compris.',
@@ -208,7 +212,7 @@ const M = defineMessages({
     actBrief: (o: { headline: string; project: string; thread: string; boss: boolean; id: string }) =>
       [
         `Depuis une discussion de « pour toi » (${o.id}${o.project ? `, projet ${o.project}` : ''}) sur : ${o.headline}.`,
-        o.boss ? 'La personne veut continuer ici, avec toi : reprends là où la discussion s’est arrêtée, brièvement, puis fais-la avancer.' : 'La personne a choisi cette action à la fin de la discussion : traite-la comme sa demande (envoie-la à la bonne session, ou fais-la), et rends compte comme d’habitude.',
+        o.boss ? 'La personne veut continuer ici, avec toi : reprends là où la discussion s’est arrêtée, brièvement, puis fais-la avancer.' : 'La personne a terminé la discussion par ce message : traite-le comme sa demande, à lire avec la discussion ci-dessous (envoie-le à la bonne session, ou fais-le), et rends compte comme d’habitude.',
         'La discussion, dernières lignes (team = l’agent de la discussion, you = la personne) :',
         o.thread,
       ].join('\n'),
@@ -341,6 +345,7 @@ const ENDS_OTHER = 'When the news asks them a question or offers a choice, the t
 const SOURCES = 'Name where things come from, in plain words: whose words, when, which item ("your 5 requests from 5 Dec after the Mac test", "the session testing fresh installs since this morning"); never "our list", "the backlog", "the first one" or a bare request id.'
 const TAIL = [
   'After your answer, on new lines, add the tags that apply. The person never sees them. Each on its own line, exactly in this form, and nothing after them:',
+  '[[go]] when the person agrees to act (yes, go, do it, let\'s work, a bare "yeah" under a disagreement or a proposal…) or tells the team to do something, even in a way you would not: their call, so it starts now, never argued nor confirmed again. Then your answer is a few words in the language of the conversation (in English: "On it."), never a question. Never for a question, a doubt, a no or a comment.',
   '[[action: …]] the one concrete action you propose, written as the person would ask it, in the language of your answer, imperative, under 12 words (in English: "Run the Mac CI on main now"). Leave the tag out when you propose none.',
   '[[session: <id>]] only when the person asked about the work a session listed above is doing, or asked for something that session already does, and your answer sends them there (its id). An answer about the news itself carries no session tag: never a session that works on something else, however active it is.',
   '[[boss]] when weevboss should take it over (it needs judgement, or work across several sessions).',
@@ -423,7 +428,7 @@ export const PROMPTS = {
         : [
           '- Key words in **bold**: 2 to 4 in the answer (the words the eye should catch; one is enough in a very short answer), three words at most between two ** marks, never a whole sentence. No other markdown: no backticks, no italics.',
           `- Told at the level they chose (${o.age} of 14). ${l.voice} Never mention the level.`,
-          `- React to what they just wrote in a few words, then move it forward. ${o.age <= 2 ? 'Propose an action only when they ask what to do.' : 'When they ask something or bring something to act on, your default move is to propose ONE concrete action the team can do now, about what they wrote.'}`,
+          `- React to what they just wrote in a few words, then move it forward. ${o.age <= 2 ? 'Propose an action only when they ask what to do.' : 'When they ask something, your default move is to propose ONE concrete action the team can do now, about what they wrote.'}`,
           '- When they only acknowledge (a thank-you, "nice", "ok", with no action on the table): answer in a few words and stop there. No retelling of the news, no action, no session, no question, no tag.',
           '- Only what the facts, the state and the material above say. When they do not say how or why, say so in a few words: never fill the gap with a likely explanation.',
           '- At most one question, and only when you truly cannot act without the answer; never ask again what they already answered, never insist.',
@@ -435,7 +440,6 @@ export const PROMPTS = {
           '- Never contradict what the team said earlier or what the card says above; if it was wrong, say so in a few words. Give a number only when the state above shows it (a goal\'s open requests, a list you can count), never an estimate.',
           '',
           ...TAIL,
-          '[[go]] only when the person just agreed to the action on the table (yes, go, do it, let\'s work…). Then your answer is a few words in the language of the conversation (in English: "On it."), and [[action: …]] repeats that action as it was written.',
         ]),
     ].join('\n')
   },

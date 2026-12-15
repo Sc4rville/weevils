@@ -169,6 +169,19 @@ export function acknowledges(said: string): boolean {
   return !!w && w.split(' ').length <= 6 && ACK.test(w)
 }
 
+/** A plain yes to the action on the table, in its short everyday forms (« yes », « yup lets work », « ok vas-y », « on y
+ *  va »): nothing else in the line, never a question, never a « but » or a « not ». Strict: when in doubt, it is not. */
+const YES_WORD = 'yes|yeah|yep|yup|sure|absolutely|oui|ouais|ouep' // i18n-ignore : detection vocabulary
+const GO_WORDS = 'go(?: ahead| for it)?|do it|lets (?:go|work|do it|do this)|ship it|vas y|allez y|allez|fais le|on y va|cest parti|on fonce' // i18n-ignore : detection vocabulary
+const YES = new RegExp(`^(?:(?:ok|okay|alright|daccord|bon) )*(?:${YES_WORD}|${GO_WORDS})(?: (?:${YES_WORD}|${GO_WORDS}|please|now|stp|maintenant))*$`) // i18n-ignore : detection vocabulary
+export function plainYes(said: string): boolean {
+  if (said.includes('?')) return false
+  const w = said.toLowerCase().replace(/['’]/g, '').replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim()
+  return !!w && w.split(' ').length <= 6 && YES.test(w)
+}
+/** The team's line after a yes: a few words, never a question. */
+const few = (s: string) => !!s && !s.includes('?') && s.split(/\s+/).length <= 8
+
 /** The share of a claim's words found in what the person said: what may be written in their name. */
 export function groundedIn(claim: string, said: string): number {
   const c = [...new Set(terms(claim).map(stem))]
@@ -831,6 +844,8 @@ export class Talks {
     // Wrapped up (or set aside) while this line waited its turn: no answer after the recap.
     if (t.state !== 'open' || this.settling.has(id)) return this.view(id)!
     const pending = t.exits?.action
+    // A plain yes to the action on the table (« yes », « ok vas-y »): it starts at once, no model needed to read it.
+    if (pending && plainYes(text)) return this.handOver(t, pending, m.startedLine, m)
     const you = withLang(t.lang, () => tr(M).modelYou)
     const age = this.age()
     let r = await this.written(t, 'answer', async () => PROMPTS.answer({
@@ -844,23 +859,12 @@ export class Talks {
     if (t.state !== 'open' || this.settling.has(id)) { this.wrote(id); this.d.onChange?.(); return this.view(id)! }
     // A thank-you never leaves something to tap under it, whatever the model added.
     if (ack && r) r = { ...r, action: '', go: false, exit: 'none', session: '' }
-    // The person said yes to the action on the table: that action, as it was offered to them, goes to weevboss, no
-    // more talk. Only then: a « go » with no action on the table sends nothing (the model's tail alone never speaks
-    // for the person), and an action the tail names is at most offered, for the person to tap.
-    if (r?.go && pending) {
-      try {
-        // The team's short line lands once the action was handed over, never before: « On it. » is true when read.
-        return await this.act(id, { to: 'action', text: pending }, { said: true, line: r.line })
-      } catch (e) {
-        console.error('[talks] hand-over', (e as Error).message)
-        this.wrote(id)
-        if (t.state !== 'open') return this.view(id)!
-        // It did not go: the talk says so and stays open, the action still on the table.
-        this.line(t, { who: 'team', role: t.role, text: m.notSentLine })
-        this.changed()
-        return this.view(id)!
-      }
-    }
+    // A line that asks something is never a go, whatever the tail says: nothing is sent, the team asks to be sure.
+    if (r?.go && text.includes('?')) r = { ...r, go: false, line: m.confirmLine, action: pending ?? r.action }
+    // The person said yes, or told the team to do something: the work starts now. What goes to weevboss is the action
+    // that was on the table, exactly as it was offered to them, or with none, their own line; never words the model
+    // wrote (its tail only says it is a go, and an action it names beside it is dropped). Its line: a few words.
+    if (r?.go) return this.handOver(t, pending ?? text, few(r.line) ? r.line : m.startedLine, m, !pending)
     // The line lands as it was written, before anything else is worked out.
     this.wrote(id)
     this.line(t, { who: 'team', role: t.role, text: r?.line || m.fallbackLine })
@@ -869,16 +873,33 @@ export class Talks {
     return this.view(id)!
   }
 
+  /** The person's yes or order starts the work: `said` goes to weevboss as their message, and the team's short line
+   *  lands once it was handed over, never before (« On it. » is true when read). When the hand-over fails the talk
+   *  stays open and says so, and what was on the table still is. own: the person's own line, kept whole. */
+  private async handOver(t: Stored, said: string, line: string, m: (typeof M)['fr'], own = false): Promise<Talk> {
+    try {
+      return await this.act(t.id, { to: 'action', text: said }, { said: true, line, own })
+    } catch (e) {
+      console.error('[talks] hand-over', (e as Error).message)
+      this.wrote(t.id)
+      if (t.state !== 'open') return this.view(t.id)!
+      this.line(t, { who: 'team', role: t.role, text: m.notSentLine })
+      this.changed()
+      return this.view(t.id)!
+    }
+  }
+
   /** Fast exit: an action (or the talk itself) handed to weevboss as the person's message, a request in the ledger;
-   *  the talk is settled with it. said: the person already said yes in the thread (their line is there). A test talk
-   *  just ends: nothing is sent anywhere. When the hand-over fails it throws and nothing of the talk changed. */
-  async act(id: string, a: TalkAct, o: { said?: boolean; line?: string } = {}): Promise<Talk> {
+   *  the talk is settled with it. said: the person already said yes in the thread (their line is there); own: what is
+   *  sent is that line itself, whole. A test talk just ends: nothing is sent anywhere. When the hand-over fails it
+   *  throws and nothing of the talk changed. */
+  async act(id: string, a: TalkAct, o: { said?: boolean; line?: string; own?: boolean } = {}): Promise<Talk> {
     const m = tr(M)
     const t = this.get(id)
     if (!t) throw new Error(m.notFound)
     if (t.state !== 'open' || this.settling.has(id)) throw new Error(m.notOpen)
     const boss = a.to === 'boss'
-    const action = boss ? '' : clip(String(a.text ?? t.exits?.action ?? ''), 160)
+    const action = boss ? '' : o.own ? ownWords(a.text) : clip(String(a.text ?? t.exits?.action ?? ''), 160)
     if (!boss && !action) throw new Error(m.emptyLine)
     // line: the team's own short line (« On it. ») written while the person's yes was read; it lands with the hand-over.
     const landLine = () => { if (o.line) { this.wrote(id); this.line(t, { who: 'team', role: t.role, text: o.line }) } }
@@ -896,7 +917,7 @@ export class Talks {
       if (!o.said) this.line(t, { who: 'you', text: boss ? m.bossLine : action, via: 'text' })
       landLine()
       if (!t.opened) t.opened = true
-      t.outcome = { at: this.now(), summary: boss ? m.bossSummary : m.sentSummary(action), decisions: [], asks: boss ? [] : [{ text: action }], purpose: [], ...(boss ? { boss: true } : { sent: action }), written: [m.placeBoss] }
+      t.outcome = { at: this.now(), summary: boss ? m.bossSummary : m.sentSummary(clip(action, 200)), decisions: [], asks: boss ? [] : [{ text: action }], purpose: [], ...(boss ? { boss: true } : { sent: action }), written: [m.placeBoss] }
       t.state = 'settled'
       delete t.exits
       this.changed()

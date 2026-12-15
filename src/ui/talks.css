@@ -302,7 +302,7 @@ article.tk-card .tk-field form.composer .rest-caret { background: var(--acc); wi
 /* A talk that ended here: its last line, and what happened, in one calm line. */
 .tk-ended { margin-top: 22px !important; font-size: 0.9375rem; font-weight: 750; line-height: 1.3; }
 .tk-ended span { opacity: 0.74; }
-.tk-ended-what { display: block; margin-bottom: 6px; font-size: 1.0625rem; font-weight: 760; line-height: 1.35; text-wrap: balance; }
+.tk-ended-what { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; margin-bottom: 6px; font-size: 1.0625rem; font-weight: 760; line-height: 1.35; text-wrap: balance; }
 
 /* A narrow phone: the headline steps down so a long word still fits the column. */
 @media (max-width: 359px) {

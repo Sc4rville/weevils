@@ -910,6 +910,20 @@ describe('the end', () => {
     expect(card().querySelector('.tk-ended button.living.lk-open')?.textContent).toBe('Sent to weevboss')
   })
 
+  it('an order in the person\'s own words: the card says what it started in those words, under the team\'s few words', async () => {
+    const it0 = item('news')
+    render(it0)
+    const order = 'archive every request older than a month, most are stale'
+    type(card().querySelector<HTMLTextAreaElement>('.tk-field textarea')!, order)
+    send(card())
+    const t = it0.talk!
+    const done: Talk = { ...t, state: 'settled', exits: undefined, lines: [...t.lines, you(t.id, 0, order), team(t.id, 1, 'On it.')], outcome: { at: NOW, summary: '', decisions: [], asks: [{ text: order }], purpose: [], sent: order, written: [] } }
+    await act(async () => { srv.says[0].done.resolve(done) })
+    await flush()
+    expect(card().querySelector('.tk-ended-what')?.textContent).toBe(order)
+    expect(card().querySelector('.tk-ended button.living.lk-open')?.textContent).toBe('Sent to weevboss')
+  })
+
   it('an action sent, or the talk taken to weevboss: one calm line that leads to weevboss\'s thread', async () => {
     const open = talkItem({ ...talkWithThread(NOW), exits: { action: 'Add a half-cent check for discount codes', boss: true } })
     const t = open.talk!

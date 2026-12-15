@@ -33,9 +33,10 @@ the talk's facts and the live context below, told to use no other numbers.
 Every talk an agent brings comes with at least one fact (`--fact`): what shows it, with its number when there is one.
 
 The scout raises nothing else (2026-12-15): no « X is done. What's next? », no weekly « where it stands », no round
-number reached, no old request of the person's brought back: they stated nothing that could be wrong. Those kinds (`next` from the scout, `briefing`, `milestone`, `idea`) stay in `TalkKind` so a stored talk
-still loads and an old card still draws; one the scout raised before and the person never wrote in leaves the stream
-at once (`fade`), one they wrote in is wrapped up as usual.
+number reached, no old request of the person's brought back: they stated nothing that could be wrong. Those kinds
+(`next` from the scout, `briefing`, `milestone`, `idea`) stay in `TalkKind` so a stored talk still loads and an old card
+still draws; one the scout raised before and the person never wrote in leaves the stream at once (`fade`), one they
+wrote in is wrapped up as usual.
 
 Roles are only how a topic is framed and coloured (a slot of the theme's palette, never the red end); underneath it
 is weevboss. Every kind shows its own headline, a « we need to talk » (`plain`) too: the card is the talk, there is
@@ -99,11 +100,11 @@ while the team writes, and the `outcome` once settled. `GET /api/talks/<id>` ans
   an agent's `--line`) is kept apart (`opening`): the model reads it before the thread and a telling is written from
   it, it is never a line. `lines` holds what the person wrote and what the team answered, and nothing else. A team
   line is light markdown: its key words in **bold**.
-- **Writing**: `POST /api/talks/<id>/say { text, via, option? }`. The person's line is kept at once, as they wrote
-  it: its line breaks stay (one blank line at most between two), up to 6 000 characters (`SAID_MAX`). Then the team
-  answers (next section). `POST …/warm` when the caret enters the field (the answer's process starts ahead),
-  `POST …/open` when the card is first seen, `POST …/act` (a fast exit), `POST …/settle` (« Wrap up »), `POST …/later` (« Not now »: set aside, never
-  comes back).
+- **Writing**: `POST /api/talks/<id>/say { text, via, option? }`. The person's line is kept at once, as they wrote it:
+  its line breaks stay (one blank line at most between two), up to 6 000 characters (`SAID_MAX`). Then the team answers
+  (next section). `POST …/warm` when the caret enters the field (the answer's process starts ahead), `POST …/open` when
+  the card is first seen, `POST …/act` (a fast exit), `POST …/settle` (« Wrap up »), `POST …/later` (« Not now »: set
+  aside, never comes back).
 - **Who may**: a word, a tap on an action or a wrap-up speaks for the person: only their own signed-in browser
   (`server/boss-door.ts speaksForUser`). Seeing a card, the caret in its field, asking for a telling, the mental age
   and setting a talk aside say nothing in their name: any signed-in device.
@@ -115,13 +116,13 @@ under the eyes or in the middle of an answer. Then it sits at its time like any 
 holds the top, and For you opens on the newest results. An open choice (« 3 decisions for you ») leads the same
 twelve hours.
 
-In the app (src/ui/talk-card.tsx, talk-store.ts, talk-age.tsx): the card draws from its item alone, on the page's
-own ground, the role's colour as one accent. The thread is the living conversation layer (src/ui/convo/,
-docs/conversation-life.md): your line leaves the field and lands as your own bubble, the answer's words come in as
-they are written, then the line takes their place from the same word. The field is the shared box to write in,
-dressed quiet, never focused by itself on a phone. A talk that ends under the eyes (wrapped up, a yes that sent an
-action: the card then says what it started, in the request's own words) stays for the visit. A long talk found again
-shows its last four lines, the earlier ones behind one quiet link.
+In the app (src/ui/talk-card.tsx, talk-store.ts, talk-age.tsx): the card draws from its item alone, on the page's own
+ground, the role's colour as one accent. The thread is the living conversation layer (src/ui/convo/,
+docs/conversation-life.md): your line leaves the field and lands as your own bubble, the answer's words come in as they
+are written, then the line takes their place from the same word. The field is the shared box to write in, dressed quiet,
+never focused by itself on a phone. A talk that ends under the eyes (wrapped up, a yes or an order that started work:
+the card then says what started, in the words that were sent, unless the thread already ends on them) stays for the
+visit. A long talk found again shows its last four lines, the earlier ones behind one quiet link.
 
 Tapping an option of a fork, an agreement, a pattern or a worth check settles the talk at once with that choice. An
 option of a pushback, a « we need to talk » or a next step (`ACTION_KINDS`, which still names the retired briefing and
@@ -130,10 +131,12 @@ milestone for their old cards) is an action: it goes to weevboss at once (below)
 ### How the team answers
 
 A partner who gets things done, not an interviewer: one to four short sentences (up to seven when the talk is told in
-depth, mental age 13 and 14), no greeting and never the person's name, at most one question and only when it cannot
-act without the answer, never asking again. When the person asks something or brings something to act on, its default
-move is to propose one concrete action. Two to four key words in bold, never a whole sentence. Told at the person's
-mental age, with the same level guide as the tellings.
+depth, mental age 13 and 14), no greeting and never the person's name, at most one question and only when it cannot act
+without the answer, never asking again. When the person asks something, its default move is to propose one concrete
+action; when they agree to act or tell the team to do something, even in a way the team would not, the work starts
+(`[[go]]`, « Fast exits »), never argued nor confirmed again, and the answer is a few words, never a question. Two to
+four key words in bold, never a whole sentence. Told at the person's mental age, with the same level guide as the
+tellings.
 
 It stays on what the person wrote and on the news: another request or a session that works on something else is
 never brought up as « the next step ». A thank-you under news that asked nothing (« nice, thanks », « top, merci »,
@@ -149,17 +152,20 @@ Billing is fixed, so the **Mac bench** can run again.
 [[action: Run the Mac CI on main now]]
 ```
 
-`[[action: …]]` is the action it proposes (as the person would ask it), `[[go]]` says the person just agreed to the
-action on the table, `[[session: <id>]]` that a session already works on what was asked, `[[boss]]` that weevboss
-should take it. Only the run of whole tags that **ends** the answer is its tail: a tag followed by more words (one the
-model merely quotes) says nothing and is not shown, other double brackets (« `if [[ -f x ]]` ») are plain words, a
-half-written tag never leaves, an unknown or unclosed tag is ignored.
+`[[action: …]]` is the action it proposes (as the person would ask it), `[[go]]` says the person just agreed to act or
+told the team to do something (never for a question, a doubt, a no or a comment), `[[session: <id>]]` that a session
+already works on what was asked, `[[boss]]` that weevboss should take it. Only the run of whole tags that **ends** the
+answer is its tail: a tag followed by more words (one the model merely quotes) says nothing and is not shown, other
+double brackets (« `if [[ -f x ]]` ») are plain words, a half-written tag never leaves, an unknown or unclosed tag is
+ignored.
 
-The tail alone never speaks for the person. `[[go]]` counts only when an action was on the table before the person
-wrote (`exits.action`, which they saw), and what is sent is that action, never the one the model names beside its
-« go »; with nothing on the table a « go » sends nothing, and an action the tail names is at most offered, to tap.
-Nothing the model is given carries the tail's brackets (facts, a mail's subject, the digest, the thread: `[[` and `]]`
-are flattened in the prompts), so it has no tag to copy.
+The tail only classifies: it never chooses the words sent in the person's name. On a `[[go]]` what is sent is the action
+that was on the table before the person wrote (`exits.action`, which they saw), exactly as offered, never the one the
+model names beside its « go »; with nothing on the table, it is the person's own line, whole. A line with a question
+mark is never a go, whatever the tail says: nothing is sent, the team asks « Shall I start it? » and an action the tail
+names is at most offered, to tap. A thank-you under news never is either (above). Nothing the model is given carries the
+tail's brackets (facts, a mail's subject, the digest, the thread: `[[` and `]]` are flattened in the prompts), so it has
+no tag to copy.
 
 No link in a talk: a markdown link keeps its label only and a bare address is dropped, in a line and in a telling
 (`unlinked`). The team's words are read, never tapped; what can be tapped is an exit the card draws.
@@ -210,13 +216,27 @@ thread, and the sessions of that project with their state. When it disagrees wit
 
 Under the team's line the card offers its ways out (`Talk.exits`): the action it proposed (a do link, like an option),
 « Continue in <session> » when a session already works on it, and « Take it to weevboss » when weevboss should take
-it, or after three exchanges with no action. A tap on the action, or the person saying yes to it (`[[go]]`), calls
-`POST …/act { to: 'action' | 'boss', text? }`: the action is sent to weevboss as the person's message (core
-`sendMain`, so it lands in the request ledger like anything they ask), with a brief of the talk; the talk is settled
-with `outcome.sent` (or `outcome.boss`). When the person said yes in words, the team's short line (« On it. ») lands
-once the action was handed over, never before (the talk stays `thinking` meanwhile). If the hand-over fails, `say`
-still answers the talk: it stays open, a team line says it could not be handed to weevboss, and the action is still
-on the table.
+it, or after three exchanges with no action. A tap on the action calls `POST …/act { to: 'action' | 'boss', text? }`:
+the action is sent to weevboss as the person's message (core `sendMain`, so it lands in the request ledger like
+anything they ask), with a brief of the talk (its headline, its last lines, its id); the talk is settled with
+`outcome.sent` (or `outcome.boss`).
+
+A yes or an order written in the field starts the work the same way, with no further question:
+
+- **A yes to the action on the table** sends that action, as it was offered. A plain yes (`plainYes`: « yes », « yup
+  lets work », « ok go », « do it », « oui », « ok vas-y », « fais-le », « on y va »…, nothing else in the line, never
+  a question, a « but » or a « not ») goes at once, without asking the model; any other yes goes on the model's
+  `[[go]]`.
+- **With no action on the table**, a yes or an order (the model's `[[go]]`: « archive every request older than a month,
+  most are stale ») sends the person's own line, whole, as their message.
+- The team's line is a few words, never a question (the model's when it is that, else « On it. » / « C'est parti. »),
+  and it lands once the hand-over succeeded, never before (the talk stays `thinking` meanwhile). The card then says
+  what started, in the words that were sent.
+- If the hand-over fails, `say` still answers the talk: it stays open, a team line says it could not be handed to
+  weevboss, and whatever was on the table still is.
+- Nothing else sends anything: a no, a doubt, a question, a comment, a thank-you under news. When in doubt, nothing
+  is sent. A test talk reaches nothing (it just ends), and only the person's own signed-in browser can write a line
+  that sends (`speaksForUser`).
 
 ### Type
 

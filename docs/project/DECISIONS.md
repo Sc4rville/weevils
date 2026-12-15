@@ -2,6 +2,11 @@
 
 <!-- Append-only, newest first. Never rewrite the substance of a past decision: supersede it with a new one and mark the old one "superseded by D-n". The heading alone must state the decision. -->
 
+## D-39 · 2026-12-15 · Links carry the destination's mark, fetched server-side only (the phone never calls a third party), and agents link the deepest page that does the thing
+- **Why:** the owner, 15 Dec: links as precise and branded as ChatGPT's, better; yesterday's bare hpanel.hostinger.com link for a DNS change
+- **From:** claude (session 0ed5c92f)
+- **Status:** active
+
 ## D-38 · 2026-12-15 · A sibling theme shares its design by construction: aurora and frost are one set of rules in worlds.css, a theme of the family only names its colours (held by a test). A neutral theme is not held to th
 - **Why:** The person asked for aurora's design without its colours, aurora kept; no palette that quiet can keep slots 0.05 apart, and panes stand apart by edge and shadow.
 - **From:** claude (session fc24f6bb)

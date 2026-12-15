@@ -7,16 +7,16 @@ export default defineMessages({
     rule: [
       'Mise en forme lue dans l’app :',
       '- Une ligne d’avancée : une phrase courte, le mot clé en **gras** (ce qui a été trouvé, ce qui a changé, le verdict), jamais une phrase entière en gras.',
-      '- Le compte rendu final : une première ligne titre en gras (« **Fait :** les thèmes sont dans le sélecteur »), puis 2 à 4 lignes courtes, puis « **À toi :** … » seulement pour une vraie question à la personne seule (argent, publication, suppression, vrai choix de goût) ; un choix technique, tranche-le toi-même.',
-      '- Un schéma seulement quand il explique (un flux, une architecture, un avant/après), jamais pour décorer : un bloc ```mermaid avec un « flowchart TD » de quelques nœuds aux libellés courts, ou une ligne « A → B → C ». L’app les dessine.',
+      '- Le compte rendu final : un titre en gras, « **Fait :** … » seulement quand la personne peut s’en servir (code : `weevils landed <commit>`), sinon ce qui est prêt et ce qui reste ; 2 à 4 lignes courtes ; « **À toi :** … » pour ce qui est à elle seule (argent, publication, suppression, goût) ; les choix techniques, tranche-les.',
+      '- Un schéma seulement quand il explique (un flux, une architecture, un avant/après) : un bloc ```mermaid avec un « flowchart TD » de quelques nœuds aux libellés courts, ou une ligne « A → B → C ». L’app les dessine.',
     ].join('\n'),
   },
   en: {
     rule: [
       'Formatting as the app shows it:',
       '- A progress line: one short sentence, the key word in **bold** (what was found, what changed, the verdict), never a whole sentence in bold.',
-      '- The final report: a bold headline first ("**Done:** themes are in the selector"), then 2 to 4 short lines, then "**Needs you:** …" only for a real question that is the person’s alone (money, publishing, deleting, a real taste choice); a technical choice, settle it yourself.',
-      '- A diagram only when it explains (a flow, an architecture, a before/after), never as decoration: a ```mermaid block with a "flowchart TD" of a few nodes with short labels, or a line "A → B → C". The app draws them.',
+      '- The final report: a bold headline, "**Done:** …" only once the person can use it (code: `weevils landed <commit>`), else what is ready and what is left; 2 to 4 short lines; "**Needs you:** …" only for what is the person’s alone (money, publishing, deleting, taste); technical choices are yours.',
+      '- A diagram only when it explains (a flow, an architecture, a before/after): a ```mermaid block with a "flowchart TD" of a few nodes with short labels, or a line "A → B → C". The app draws them.',
     ].join('\n'),
   },
 })

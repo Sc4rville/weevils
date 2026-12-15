@@ -8,13 +8,13 @@
 // outcome is written into the project's documentation (server/talk-outcomes.ts), so nothing said is lost.
 
 /** What a talk is about. Internal names, never shown (the card's own design says it):
- *  first: a first question for a new user (what you build, winning in 90 days, never again) · briefing: where an active
- *  project stands against its goal · pattern: something piling up that deserves a decision · next: the logical next
- *  step after something verified as shipped · fork: two real directions to talk through · pushback: a teammate
- *  respectfully disagrees · plain: something serious to talk through, « we need to talk » · idea: the person's own earlier words, credited and
- *  dated · milestone: a verified win, then "what does it unlock?" · worth: what was spent against what came out ·
- *  agree: a setup choice that depends on how the person works ("let's agree on this") · news: an announcement, something
- *  that just happened and is worth telling (« the tests passed »), brought by an agent with its facts. */
+ *  first: a first question for a new user (what you build, winning in 90 days, never again) · pattern: something
+ *  piling up that deserves a decision · next: a next step an agent proposes · fork: two real directions to talk
+ *  through · pushback: a teammate respectfully disagrees · plain: something serious to talk through, « we need to
+ *  talk » · worth: what was spent against what came out · agree: a setup choice that depends on how the person works
+ *  ("let's agree on this") · news: an announcement, something that just happened and is worth telling (« the tests
+ *  passed »), brought by an agent with its facts. No longer raised, kept so stored talks load and old cards draw
+ *  (docs/talks.md): briefing (where a project stood), idea (the person's own earlier words), milestone (a round number). */
 export type TalkKind = 'first' | 'briefing' | 'pattern' | 'next' | 'fork' | 'pushback' | 'plain' | 'idea' | 'milestone' | 'worth' | 'agree' | 'news'
 
 /** Who signs a talk: a role of the team, each with its own colour. Underneath it is still weevboss; a role is only how

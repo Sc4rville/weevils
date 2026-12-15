@@ -81,7 +81,7 @@ it('the mental age is only moved by a number: an empty or broken body is refused
 it('a telling the model fails answers a plain sentence from the catalog, never the failure’s own words', async () => {
   let n = 0
   const r = rig({ write: async () => { n++; throw new Error('side turn ended without an answer') } })
-  const t = r.talks.post({ headline: 'A fork', kind: 'fork' })
+  const t = r.talks.post({ facts: ['f'], headline: 'A fork', kind: 'fork' })
   await new Promise((go) => setTimeout(go, 20))
   await r.call('POST', `/api/talks/${t.id}/telling`, { age: 7 })
   expect(r.got).toEqual({ status: 400, body: { error: 'No AI can write this right now.' } })
@@ -92,7 +92,7 @@ it('a telling the model fails answers a plain sentence from the catalog, never t
   expect(n).toBe(2)
   // No age, null or a word: the person's own age, as the card shows it.
   const ok = rig({ file: path.join(dir, 'ok.json'), write: async () => 'All good\n\nIt works.' })
-  const u = ok.talks.post({ headline: 'A fork', kind: 'fork' })
+  const u = ok.talks.post({ facts: ['f'], headline: 'A fork', kind: 'fork' })
   ok.talks.setAge(3)
   for (const sent of [{}, { age: null }, { age: 'abc' }]) {
     await ok.call('POST', `/api/talks/${u.id}/telling`, sent)

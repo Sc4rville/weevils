@@ -16,14 +16,8 @@ export interface ProjectFacts {
   name: string
   /** The newest activity of one of its real conversations (tests and probes left out). */
   lastActivityAt: number
-  /** What winning looks like: docs/project/PURPOSE.md of its repo, else an active ledger goal. */
-  goal?: string
   /** Commits of the last seven days in its repo on this machine (absent: the repo is not here, nothing is guessed). */
   commits7?: number
-  /** All commits of its repo (for milestones). */
-  commitsTotal?: number
-  /** Requests of the ledger closed done in the last seven days whose session worked in this project. */
-  done7?: number
   /** Its share of the last seven days' spend, in percent (absent: unknown). */
   spendShare?: number
 }
@@ -31,19 +25,7 @@ export interface ProjectFacts {
 export interface AskFact {
   id: string
   text: string
-  quote: string
-  at: number
-  progressAt: number
-  from: string
   status: 'open' | 'dispatched' | 'done' | 'dropped'
-}
-
-export interface ShippedFact {
-  /** Stable key (the request id, or the landed commit). */
-  key: string
-  title: string
-  at: number
-  projectId?: string
 }
 
 export interface Facts {
@@ -52,12 +34,6 @@ export interface Facts {
   /** No goal in the ledger, no purpose written in any repo: a new user (with the talks' own history). */
   noGoals: boolean
   asks: AskFact[]
-  /** Verified shipped work: requests done with a landed commit, work landed on main by itself. */
-  shipped: ShippedFact[]
-  /** All requests closed done. */
-  requestsDone: number
-  /** Automations and their runs of the last seven days. */
-  autos: { id: string; title: string; fails7: number; lastNote?: string }[]
   /** Outside messages (the mail bridge) of the last seven days. */
   mails: { who: string; subject: string; at: number }[]
   /** Engines connected, and when the main one ran out lately (episode starts, the talks' own record). */
@@ -76,17 +52,10 @@ export interface Candidate extends Omit<TalkCard, 'id' | 'at' | 'fadesAt' | 'sta
   facts: string[]
   /** The first talks of a new user come together. */
   group?: 'first'
-  /** idea: the request it quotes; pattern: the requests it gathers. */
+  /** pattern: the requests it gathers. */
   asks?: string[]
-  /** The team adds one line written by the model when the card is first seen (next move). */
-  propose?: boolean
   /** Names an option's outcome needs (agree machines: pc, server). */
   meta?: Record<string, string>
-  /** Written by the model from live state before it is shown (a briefing: a position, its facts, a recommendation); a
-   *  candidate the model cannot back with facts is never shown. */
-  write?: 'briefing'
-  /** The action on the table from the start (« Agree? » → yes sends it to weevboss). */
-  action?: string
 }
 
 export const isoWeek = (at: number) => {
@@ -98,44 +67,22 @@ export const isoWeek = (at: number) => {
 }
 const hash = (s: string) => crypto.createHash('sha256').update(s).digest('hex').slice(0, 10)
 const clip = (s: string, k: number) => { const t = s.replace(/\s+/g, ' ').trim(); return t.length > k ? `${t.slice(0, k - 1).trimEnd()}…` : t }
-/** The person's date, as a person says it. */
-export const sayDate = (at: number, l: string) => new Intl.DateTimeFormat(l === 'fr' ? 'fr-FR' : 'en-US', { month: l === 'fr' ? 'long' : 'short', day: 'numeric' }).format(new Date(at))
 const opt = (id: string, label: string, detail?: string, setting?: TalkOption['setting']): TalkOption => ({ id, label, ...(detail ? { detail } : {}), ...(setting ? { setting } : {}) })
 
 export const active = (p: Pick<ProjectFacts, 'lastActivityAt'>, now: number) => now - p.lastActivityAt <= ACTIVE_MS
-export const MILESTONES = [10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000]
-/** The highest round number reached, or null. */
-export const milestoneOf = (k: number) => [...MILESTONES].reverse().find((m) => k >= m) ?? null
 
 // ---------------------------------------------------------------- the generators
 
-export function firstTalks(f: Facts, l: string): Candidate[] {
+export function firstTalks(f: Facts): Candidate[] {
   if (!f.noGoals) return []
   const t = tr(M)
   const top = f.projects.filter((p) => active(p, f.now)).sort((a, b) => b.lastActivityAt - a.lastActivityAt)[0]
   const base = { group: 'first' as const, facts: top ? [`Project: ${top.name}`] : [], ...(top ? { projectId: top.id } : {}) } // i18n-ignore : model facts
-  void l
   return [
     { ...base, key: 'first:building', kind: 'first', role: 'product', headline: t.firstBuildingHead, dek: t.firstBuildingDek(top?.name ?? ''), opening: t.firstBuildingOpen },
     { ...base, key: 'first:winning', kind: 'first', role: 'ceo', headline: t.firstWinningHead, dek: t.firstWinningDek, opening: t.firstWinningOpen },
     { ...base, key: 'first:never', kind: 'first', role: 'critic', headline: t.firstNeverHead, dek: t.firstNeverDek, opening: t.firstNeverOpen },
   ]
-}
-
-export function briefings(f: Facts): Candidate[] {
-  const t = tr(M)
-  return f.projects
-    .filter((p) => active(p, f.now) && p.goal)
-    .map((p): Candidate => {
-      // Only a frame: the CEO's position, its facts and its recommendation are written by the model from live state
-      // (talks.ts writePosition), never a template filled with raw fields; no position, no card.
-      return {
-        key: `briefing:${p.id}:${isoWeek(f.now)}`, kind: 'briefing', role: 'ceo', projectId: p.id, write: 'briefing',
-        headline: t.briefingHead(p.name), opening: '',
-        // i18n-ignore-next-line : model facts
-        facts: [`Project: ${p.name}`, `Goal: ${p.goal}`, ...(p.commits7 !== undefined ? [`Commits in the last 7 days: ${p.commits7}`] : []), ...(p.done7 !== undefined ? [`Requests done in the last 7 days: ${p.done7}`] : [])],
-      }
-    })
 }
 
 /** Open requests that say nearly the same thing (a looser test than the ledger's own merge). */
@@ -185,58 +132,6 @@ export function patterns(f: Facts): Candidate[] {
     })
   })
   return out
-}
-
-export function nextMoves(f: Facts): Candidate[] {
-  const t = tr(M)
-  const projects = new Map(f.projects.map((p) => [p.id, p]))
-  return f.shipped
-    .filter((s) => f.now - s.at <= 2 * DAY && (!s.projectId || (projects.has(s.projectId) && active(projects.get(s.projectId)!, f.now))))
-    .sort((a, b) => b.at - a.at)
-    .map((s): Candidate => {
-      const title = clip(s.title, 70)
-      const p = s.projectId ? projects.get(s.projectId) : undefined
-      return {
-        key: `next:${s.key}`, kind: 'next', role: 'product', ...(s.projectId ? { projectId: s.projectId } : {}),
-        headline: t.nextHead(title), dek: t.nextDek, picture: { type: 'next', from: title }, propose: true,
-        opening: t.nextOpen(title), facts: [`Shipped and verified: ${s.title}`, ...(p ? [`Project: ${p.name}`, ...(p.goal ? [`Goal: ${p.goal}`] : [])] : [])], // i18n-ignore : model facts
-      }
-    })
-}
-
-/** The person's own request, open and untouched for two weeks, never handed to anyone: credited and dated. */
-export const IDEA_MS = 14 * DAY
-export function ideas(f: Facts, l: string): Candidate[] {
-  const t = tr(M)
-  return f.asks
-    .filter((a) => a.status === 'open' && a.from === 'user' && f.now - Math.max(a.at, a.progressAt) >= IDEA_MS && a.quote.trim().length >= 8)
-    .sort((a, b) => a.at - b.at)
-    .map((a): Candidate => {
-      const quote = clip(a.quote, 220)
-      const date = sayDate(a.at, l)
-      return {
-        key: `idea:${a.id}`, kind: 'idea', role: 'you', headline: t.ideaHead(date), quote: { text: quote, at: a.at }, asks: [a.id],
-        options: [opt('now', t.optDoNow), opt('drop', t.optLetGo)],
-        opening: t.ideaOpen(date, quote), facts: [`The person's own request ${a.id}, on ${date}: ${a.quote}`], // i18n-ignore : model facts
-      }
-    })
-}
-
-export function milestones(f: Facts): Candidate[] {
-  const t = tr(M)
-  const out: Candidate[] = []
-  const r = milestoneOf(f.requestsDone)
-  if (r) out.push(milestone(`milestone:requests:${r}`, String(r), t.milestoneRequests))
-  for (const p of f.projects.filter((x) => active(x, f.now) && x.commitsTotal)) {
-    const m = milestoneOf(p.commitsTotal!)
-    if (m && m >= 100) out.push({ ...milestone(`milestone:commits:${p.id}:${m}`, String(m), t.milestoneCommits(p.name)), projectId: p.id })
-  }
-  return out
-}
-function milestone(key: string, value: string, label: string): Candidate {
-  const t = tr(M)
-  // i18n-ignore-next-line : model facts
-  return { key, kind: 'milestone', role: 'growth', headline: t.milestoneHead(value, label), dek: t.milestoneDek, figure: { value, label }, opening: t.milestoneOpen(value, label), facts: [`Verified count: ${value} ${label}`] }
 }
 
 /** A project that took at least this share of the week's spend… */
@@ -317,9 +212,11 @@ export function agreeRule(c: Pick<Candidate, 'key'>, option: string, f: { pc?: s
   return undefined
 }
 
-/** Every candidate, in the order of priority (one is admitted per round, except a new user's first talks). */
-export function candidates(f: Facts, l: string): Candidate[] {
-  return [...firstTalks(f, l), ...patterns(f), ...nextMoves(f), ...briefings(f), ...ideas(f, l), ...agreements(f), ...milestones(f), ...worth(f)]
+/** Every candidate, in the order of priority (one is admitted per round, except a new user's first talks). Only what
+ *  states a checkable claim (pattern, worth, agree) or sets up someone new (first): never a « done, what's next? », a
+ *  weekly « where it stands », a round number or an old request brought back. */
+export function candidates(f: Facts): Candidate[] {
+  return [...firstTalks(f), ...patterns(f), ...agreements(f), ...worth(f)]
 }
 
 // ---------------------------------------------------------------- the calm rules
@@ -336,11 +233,11 @@ export interface CalmState {
 
 export const HISTORY_MS = 60 * DAY
 /** The same kind of talk about the same project, at most once in this time. */
-export const COOLDOWN: Partial<Record<TalkKind, number>> = { briefing: 6 * DAY, worth: 6 * DAY, milestone: 3 * DAY, pattern: 3 * DAY, next: 2 * DAY }
+export const COOLDOWN: Partial<Record<TalkKind, number>> = { worth: 6 * DAY, pattern: 3 * DAY, next: 2 * DAY }
 /** Topics never raised twice, whatever the time (a settled agreement, a first question). */
 export const forever = (key: string) => key.startsWith('first:') || key.startsWith('agree:')
 /** Kinds that may speak of no project (the rest is only about active projects). */
-const PROJECTLESS = new Set<TalkKind>(['first', 'agree', 'idea', 'milestone', 'pattern', 'fork', 'pushback', 'plain', 'news'])
+const PROJECTLESS = new Set<TalkKind>(['first', 'agree', 'pattern', 'fork', 'pushback', 'plain', 'news'])
 
 export type Refusal = 'open' | 'plain' | 'gap' | 'seen' | 'quiet' | 'cooldown'
 

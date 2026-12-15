@@ -1,7 +1,8 @@
 # Talks
 
-A talk is an important conversation the person's team brings them in For you: news of what happens on their projects,
-and what should be done next. A talk is **one card of the stream**: the announcement on top, told at the person's
+A talk is an important conversation the person's team brings them in For you: a claim about their projects that could
+be wrong, with what shows it and its number when there is one, or news worth telling. A talk is **one card of the
+stream**: the announcement on top, told at the person's
 « mental age », and right under it a field to write in. The answer is written there, under their eyes, and the card
 grows downward as the conversation goes. No other page, no room, no modal: the whole talk lives in the feed. Every
 outcome is written into the project's documentation, so nothing the person says is lost.
@@ -23,15 +24,18 @@ the talk's facts and the live context below, told to use no other numbers.
 | kind | role | when | from |
 |---|---|---|---|
 | first | product / CEO / critic | a new user: no goal in the ledger, no PURPOSE.md anywhere | "Tell me what you're building", "What does winning look like in 90 days?", "What do you never want to do again?" |
-| briefing | CEO | an active project with a stated goal, once a week | PURPOSE.md "Winning looks like", else the ledger goal its requests serve; written from live state (a position, its facts, a recommendation), or not shown |
 | pattern | product / ops / support | ≥3 open requests saying nearly the same thing; ≥4 outside messages on one subject | the ledger, the mail bridge |
-| next | product | something verified as shipped in the last two days | requests closed done with a landed commit, work landed on main by itself; the team proposes the logical next step when the card is first seen |
-| idea | you | the person's own request, open and untouched for two weeks | quoted verbatim, with its date |
-| milestone | growth | a round number reached (10, 25, 50, 100…) | requests done; commits of an active project (from 100) |
 | worth | finance | an active project took ≥40% of the week's spend for ≤2 commits | spend entries mapped to projects, git |
 | agree | ops | a setup choice that depends on how the person works | the main AI ran out twice in a week with another connected; a computer carried heavy work while a server sat idle |
-| news | product (or the role that signs it) | something just happened and is worth telling | an agent brings it with `weevils talk --kind news` and at least one fact |
-| fork, pushback, plain | product, critic, CEO | an agent brings it | `weevils talk` |
+| news | product (or the role that signs it) | something just happened and is worth telling | an agent brings it with `weevils talk --kind news` |
+| fork, pushback, plain, next | product, critic, CEO | an agent brings it (a next step is told as a proposal) | `weevils talk` |
+
+Every talk an agent brings comes with at least one fact (`--fact`): what shows it, with its number when there is one.
+
+The scout raises nothing else (2026-12-15): no « X is done. What's next? », no weekly « where it stands », no round
+number reached, no old request of the person's brought back: they stated nothing that could be wrong. Those kinds (`next` from the scout, `briefing`, `milestone`, `idea`) stay in `TalkKind` so a stored talk
+still loads and an old card still draws; one the scout raised before and the person never wrote in leaves the stream
+at once (`fade`), one they wrote in is wrapped up as usual.
 
 Roles are only how a topic is framed and coloured (a slot of the theme's palette, never the red end); underneath it
 is weevboss. Every kind shows its own headline, a « we need to talk » (`plain`) too: the card is the talk, there is
@@ -41,18 +45,18 @@ nowhere to keep the topic for.
 
 - At most three open talks, at most one « we need to talk ».
 - The scout raises at most one new talk a day (`TALK_GAP_MS`); a new user's three first questions come together, and its
-  first round after weevils starts fills the stream up to the cap. A topic an agent brings with facts (`weevils talk
-  … --fact`) may come at once; without facts it waits for the daily gap like the scout.
-- On a full stream, a topic an agent grounds in facts takes the place of the oldest talk that can step aside: one of
+  first round after weevils starts fills the stream up to the cap. A topic an agent brings (always with its facts)
+  may come at once.
+- On a full stream, a topic an agent brings takes the place of the oldest talk that can step aside: one of
   the scout's not written in yet (never a new user's first questions), which may come back later, or news nobody
   wrote in, which does not come back. Never a talk the person wrote in, never another agent's question.
 - News asks nothing, so it has an end of its own: once the person saw it (`POST …/open` from their own signed-in
   browser, never a capture's), news nobody writes in leaves six hours later (`NEWS_SEEN_MS`, its `fadesAt` moves).
   Three news cards never hold the stream for days.
-- Only about projects active in the last two days (a project-less first, agree, idea, milestone, pattern, news or an
-  agent's fork, pushback or plain is fine).
-- The same kind about the same project at most once in its cooldown (a briefing weekly); the same topic never twice
-  in 60 days, a first question or an agreement never twice.
+- Only about projects active in the last two days (a project-less first, agree, pattern, news or an agent's fork,
+  pushback or plain is fine).
+- The same kind about the same project at most once in its cooldown (a worth check weekly, a pattern or a next step
+  every few days); the same topic never twice in 60 days, a first question or an agreement never twice.
 - A talk nobody wrote in fades after four days, a talk left mid-way too, but never before what the person wrote in it
   was wrapped up (« Nothing said is lost »). No counter, no red, no badge.
 - Never a failure weevils can get past by itself (2026-12-13): an automation that keeps failing, a start that did not
@@ -98,8 +102,7 @@ while the team writes, and the `outcome` once settled. `GET /api/talks/<id>` ans
 - **Writing**: `POST /api/talks/<id>/say { text, via, option? }`. The person's line is kept at once, as they wrote
   it: its line breaks stay (one blank line at most between two), up to 6 000 characters (`SAID_MAX`). Then the team
   answers (next section). `POST …/warm` when the caret enters the field (the answer's process starts ahead),
-  `POST …/open` when the card is first seen (a « next » talk gets its proposal then, once, written under the person's
-  eyes), `POST …/act` (a fast exit), `POST …/settle` (« Wrap up »), `POST …/later` (« Not now »: set aside, never
+  `POST …/open` when the card is first seen, `POST …/act` (a fast exit), `POST …/settle` (« Wrap up »), `POST …/later` (« Not now »: set aside, never
   comes back).
 - **Who may**: a word, a tap on an action or a wrap-up speaks for the person: only their own signed-in browser
   (`server/boss-door.ts speaksForUser`). Seeing a card, the caret in its field, asking for a telling, the mental age
@@ -120,9 +123,9 @@ dressed quiet, never focused by itself on a phone. A talk that ends under the ey
 action: the card then says what it started, in the request's own words) stays for the visit. A long talk found again
 shows its last four lines, the earlier ones behind one quiet link.
 
-Tapping an option of a fork, an agreement, an idea, a pattern or a worth check settles the talk at once with that
-choice. An option of a pushback, a « we need to talk », a next step, a briefing or a milestone (`ACTION_KINDS`) is an
-action: it goes to weevboss at once (below).
+Tapping an option of a fork, an agreement, a pattern or a worth check settles the talk at once with that choice. An
+option of a pushback, a « we need to talk » or a next step (`ACTION_KINDS`, which still names the retired briefing and
+milestone for their old cards) is an action: it goes to weevboss at once (below).
 
 ### How the team answers
 
@@ -194,8 +197,7 @@ own engine (`server/talk-model.ts`), never a small one:
   the first word after 1.5 to 2.4 s and the whole answer after 2.2 to 3.1 s; started ahead, 0.8 to 1.7 s and 1.5 to
   2.6 s.
 
-The structured reads stay on `fast.ts smart` with a schema: a briefing's position, « already in hand? », what a
-wrap-up keeps.
+The structured reads stay on `fast.ts smart` with a schema: « already in hand? », what a wrap-up keeps.
 
 ### In context
 
@@ -258,9 +260,8 @@ says a word about the level.
   the real one. Never a transcript.
 - Every level says what happened and whether anything is wanted from the person; when the talk asks them something,
   the telling ends on that question. A pushback says at every level that the team does not agree and asks to talk it
-  over; a « we need to talk » says the team wants to decide it with them; a next step an agent brings (`--kind next`)
-  is told as a proposal and ends on the proposed step (the scout's own « X is done. What's next? » tells what was
-  finished: its proposal comes apart, under it). News that asks nothing ends on a short clause written for that news,
+  over; a « we need to talk » says the team wants to decide it with them; a next step (`--kind next`) is told as a
+  proposal and ends on the proposed step. News that asks nothing ends on a short clause written for that news,
   never a stock sentence. Nothing is invented: simpler means fewer details, never different facts, and a deep level
   with little material is short rather than padded. At levels 1 and 2 a figure is said the rough way it is (« more
   than half »), never turned into a judgement (« a lot », « very little »). No sentence about how the team feels, three
@@ -308,12 +309,14 @@ weevils talk "Two ways to open the shop" --kind fork --role product --project sh
 weevils talks
 ```
 
-Rare, grounded in checked facts, signed by the fitting role. The calm rules refuse politely and say why, and so does
-the fresh check (a subject already in hand is not raised). `--dek` is the one line under the headline; `--line` adds
+Rare, signed by the fitting role. A talk is a claim that could be wrong: every kind needs at least one `--fact`, what
+shows it, with its number when there is one (only a `--test` talk goes without); without one the command is refused
+in those words (`refusedFact`). The calm rules refuse politely and say why, and so does the fresh check (a subject
+already in hand is not raised). `--dek` is the one line under the headline; `--line` adds
 what the team would say first (read by the model and by the tellings, never shown as a line).
 
-**News** is an announcement: something that just happened and is worth telling. It needs at least one `--fact` (what
-shows it happened: the command and its result, the commit), and is signed product unless `--role` says otherwise:
+**News** is an announcement: something that just happened and is worth telling. Its `--fact` is what shows it happened
+(the command and its result, the commit), and it is signed product unless `--role` says otherwise:
 
 ```sh
 weevils talk "The tests pass again" --kind news --project shop-app \

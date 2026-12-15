@@ -10,11 +10,11 @@ import type { Session, Snapshot } from '../shared/api.ts'
 import { AGE_DEFAULT, TALK_FADE_MS, TALK_GAP_MS, talkDraftKey, tellingDraftKey } from '../shared/talks.ts'
 import { ForYou, arrange } from './foryou.ts'
 import { setLang } from './i18n.ts'
-import { AGENT_KINDS, CHECK_MS, HANDLED_FADE_MS, HANDLED_SCHEMA, LINE_MAX, NEWS_SEEN_MS, POSITION_SCHEMA, SETTLE_IDLE_MS, SETTLE_RETRY_MS, SETTLE_SCHEMA, SETTLE_TRIES, TELLING_RETRY_MS, Talks, acknowledges, answerMax, ownWords, parsePosition, positionOk, steady, groundedIn, parseExtract, parseReply, spokenLine, talksRoutes, type WriteAsk } from './talks.ts'
+import { AGENT_KINDS, CHECK_MS, HANDLED_FADE_MS, HANDLED_SCHEMA, LINE_MAX, NEWS_SEEN_MS, SETTLE_IDLE_MS, SETTLE_RETRY_MS, SETTLE_SCHEMA, SETTLE_TRIES, TELLING_RETRY_MS, Talks, acknowledges, answerMax, ownWords, steady, groundedIn, parseExtract, parseReply, spokenLine, talksRoutes, type WriteAsk } from './talks.ts'
 import { docsDigest, talkContext } from './talks-context.ts'
 import { purposeWinning, gatherFacts, docsExcerpt } from './talks-facts.ts'
 import {
-  admit, agreements, allowedSetting, briefings, candidates, firstTalks, ideas, milestoneOf, milestones, nextMoves, patterns, refusal, similarGroups, worth,
+  admit, agreements, allowedSetting, candidates, firstTalks, patterns, refusal, similarGroups, worth,
   type AskFact, type CalmState, type Candidate, type Facts,
 } from './talks-scout.ts'
 import { outcomeWriter, type OutcomeWriter } from './talk-outcomes.ts'
@@ -22,15 +22,15 @@ import { outcomeWriter, type OutcomeWriter } from './talk-outcomes.ts'
 const DAY = 86_400_000
 const T0 = new Date('2026-12-07T10:00:00Z').getTime()
 
-const facts = (o: Partial<Facts> = {}): Facts => ({ now: T0, projects: [], noGoals: false, asks: [], shipped: [], requestsDone: 0, autos: [], mails: [], ...o })
+const facts = (o: Partial<Facts> = {}): Facts => ({ now: T0, projects: [], noGoals: false, asks: [], mails: [], ...o })
 const project = (o: Partial<Facts['projects'][number]> = {}) => ({ id: 'shop-app', name: 'shop-app', lastActivityAt: T0 - 3600_000, ...o })
-const ask = (o: Partial<AskFact> = {}): AskFact => ({ id: 'r1', text: 'Add a dark mode', quote: 'add a dark mode please', at: T0 - DAY, progressAt: T0 - DAY, from: 'user', status: 'open', ...o })
+const ask = (o: Partial<AskFact> = {}): AskFact => ({ id: 'r1', text: 'Add a dark mode', status: 'open', ...o })
 const calm = (o: Partial<CalmState> = {}): CalmState => ({ now: T0, open: [], history: [], projects: [{ id: 'shop-app', lastActivityAt: T0 - 3600_000 }], ...o })
 
 beforeEach(() => { setLang('en', true) })
 
 describe('calm rules', () => {
-  const c = (o: Partial<Candidate> = {}): Candidate => ({ key: 'k1', kind: 'briefing', role: 'ceo', headline: 'h', opening: 'a', facts: [], projectId: 'shop-app', ...o })
+  const c = (o: Partial<Candidate> = {}): Candidate => ({ key: 'k1', kind: 'worth', role: 'finance', headline: 'h', opening: 'a', facts: [], projectId: 'shop-app', ...o })
   it('three open at most, one plain at a time', () => {
     expect(refusal(c(), calm({ open: [{ kind: 'next' }, { kind: 'idea' }, { kind: 'pattern' }] }))).toBe('open')
     expect(refusal(c({ kind: 'plain', projectId: undefined }), calm({ open: [{ kind: 'plain' }] }))).toBe('plain')
@@ -48,14 +48,14 @@ describe('calm rules', () => {
     expect(refusal(c({ key: 'agree:engines', kind: 'agree', projectId: undefined }), calm({ history: [{ key: 'agree:engines', at: T0 - 200 * DAY, kind: 'agree' }] }))).toBe('seen')
     expect(refusal(c(), calm({ projects: [{ id: 'shop-app', lastActivityAt: T0 - 3 * DAY }] }))).toBe('quiet')
     expect(refusal(c({ projectId: undefined }), calm())).toBe('quiet')
-    expect(refusal(c({ key: 'k2' }), calm({ history: [{ key: 'k1', at: T0 - 3 * DAY, kind: 'briefing', projectId: 'shop-app' }] }))).toBe('cooldown')
+    expect(refusal(c({ key: 'k2' }), calm({ history: [{ key: 'k1', at: T0 - 3 * DAY, kind: 'worth', projectId: 'shop-app' }] }))).toBe('cooldown')
   })
   it('one admitted per round', () => {
     expect(admit([c({ key: 'a' }), c({ key: 'b', kind: 'next' })], calm()).map((x) => x.key)).toEqual(['a'])
   })
   it('the first round after a start fills up to the cap, with no gap; the cap still holds', () => {
     const history = [{ key: 'x', at: T0 - 3600_000, kind: 'idea' as const }]
-    const cands = [c({ key: 'a' }), c({ key: 'b', kind: 'next' }), c({ key: 'p', kind: 'pattern', projectId: undefined }), c({ key: 'd', kind: 'milestone', projectId: undefined })]
+    const cands = [c({ key: 'a' }), c({ key: 'b', kind: 'next' }), c({ key: 'p', kind: 'pattern', projectId: undefined }), c({ key: 'd', kind: 'agree', projectId: undefined })]
     expect(admit(cands, calm({ history }), { fill: true }).map((x) => x.key)).toEqual(['a', 'b', 'p'])
     expect(admit(cands, calm({ history, open: [{ kind: 'idea' }, { kind: 'idea' }] }), { fill: true }).map((x) => x.key)).toEqual(['a'])
     expect(refusal(c(), calm({ history }), { gap: false })).toBeNull()
@@ -65,57 +65,23 @@ describe('calm rules', () => {
 
 describe('generators', () => {
   it('first talks only for a new user, tied to the most active project', () => {
-    expect(firstTalks(facts(), 'en')).toEqual([])
-    const out = firstTalks(facts({ noGoals: true, projects: [project({ id: 'a', name: 'old', lastActivityAt: T0 - 5 * DAY }), project()] }), 'en')
+    expect(firstTalks(facts())).toEqual([])
+    const out = firstTalks(facts({ noGoals: true, projects: [project({ id: 'a', name: 'old', lastActivityAt: T0 - 5 * DAY }), project()] }))
     expect(out.map((x) => [x.key, x.role, x.projectId])).toEqual([['first:building', 'product', 'shop-app'], ['first:winning', 'ceo', 'shop-app'], ['first:never', 'critic', 'shop-app']])
     expect(out[1].headline).toBe('What does winning look like in 90 days?')
     expect(out.every((x) => x.opening.trim().endsWith('?'))).toBe(true)
   })
-  it('a briefing needs an active project with a goal, and is written by the model', () => {
-    expect(briefings(facts({ projects: [project()] }))).toEqual([])
-    expect(briefings(facts({ projects: [project({ goal: 'x', lastActivityAt: T0 - 3 * DAY })] }))).toEqual([])
-    // Only a frame for the model: no template text, no counters on the card.
-    const [b] = briefings(facts({ projects: [project({ goal: '100 paying shops', commits7: 12, done7: 3 })] }))
-    expect(b).toMatchObject({ write: 'briefing', opening: '' })
-    expect(b.figures).toBeUndefined()
-    expect(b.facts).toContain('Goal: 100 paying shops')
-  })
-  it('a pattern: similar open requests, repeated messages; never a failing automation (weevils retries it itself)', () => {
+  it('a pattern: similar open requests, repeated messages', () => {
     const asks = [ask({ id: 'r1', text: 'Customers cannot change their shipping address' }), ask({ id: 'r2', text: 'Let customers change the shipping address' }), ask({ id: 'r3', text: 'Customers want to change shipping address after ordering' }), ask({ id: 'r4', text: 'Add a dark mode' })]
     expect(similarGroups(asks).map((g) => g.map((a) => a.id))).toEqual([['r1', 'r2', 'r3']])
     const [p] = patterns(facts({ asks }))
     expect(p.headline).toBe('3 requests say the same thing')
     expect(p.picture).toMatchObject({ type: 'pile', count: 3 })
     expect(p.options?.map((o) => o.id)).toEqual(['once', 'system'])
-    expect(patterns(facts({ autos: [{ id: 'a1', title: 'Nightly report', fails7: 2 }] }))).toEqual([])
-    expect(patterns(facts({ autos: [{ id: 'a1', title: 'Polish pass', fails7: 3, lastNote: 'could not start' }, { id: 'a2', title: 'Night lens', fails7: 9 }] }))).toEqual([])
     const mails = Array.from({ length: 4 }, (_, i) => ({ who: `c${i}`, subject: i ? 'Re: refund for my order' : 'Refund for my order', at: T0 - i * 3600_000 }))
     const [m] = patterns(facts({ mails }))
     expect(m.role).toBe('support')
     expect(m.headline).toBe('4 messages about “Refund for my order”')
-  })
-  it('the next move follows only verified shipped work on an active project', () => {
-    expect(nextMoves(facts({ shipped: [{ key: 'r9', title: 'Gift cards', at: T0 - 3 * DAY }] }))).toEqual([])
-    expect(nextMoves(facts({ projects: [project({ lastActivityAt: T0 - 3 * DAY })], shipped: [{ key: 'r9', title: 'Gift cards', at: T0 - DAY, projectId: 'shop-app' }] }))).toEqual([])
-    const [n] = nextMoves(facts({ projects: [project()], shipped: [{ key: 'r9', title: 'Gift cards', at: T0 - DAY, projectId: 'shop-app' }] }))
-    expect(n.headline).toBe('“Gift cards” is done. What\'s next?')
-    expect(n.propose).toBe(true)
-  })
-  it('the person’s own idea comes back quoted and dated, credited to them', () => {
-    expect(ideas(facts({ asks: [ask({ at: T0 - 5 * DAY, progressAt: T0 - 5 * DAY })] }), 'en')).toEqual([])
-    expect(ideas(facts({ asks: [ask({ at: T0 - 20 * DAY, progressAt: T0 - 20 * DAY, from: 'weevboss' })] }), 'en')).toEqual([])
-    expect(ideas(facts({ asks: [ask({ at: T0 - 20 * DAY, progressAt: T0 - 20 * DAY, status: 'dispatched' })] }), 'en')).toEqual([])
-    const [i] = ideas(facts({ asks: [ask({ at: new Date('2026-11-17T10:00:00Z').getTime(), progressAt: T0 - 20 * DAY })] }), 'en')
-    expect(i.role).toBe('you')
-    expect(i.quote?.text).toBe('add a dark mode please')
-    expect(i.headline).toBe('On Nov 17 you wanted this.')
-  })
-  it('milestones are round numbers of verified counters', () => {
-    expect(milestoneOf(9)).toBeNull()
-    expect(milestoneOf(130)).toBe(100)
-    expect(milestones(facts({ requestsDone: 27 }))[0]).toMatchObject({ key: 'milestone:requests:25', figure: { value: '25', label: 'requests done' } })
-    expect(milestones(facts({ projects: [project({ commitsTotal: 60 })] }))).toEqual([])
-    expect(milestones(facts({ projects: [project({ commitsTotal: 512 })] }))[0].key).toBe('milestone:commits:shop-app:500')
   })
   it('is it worth it: a big share of the spend for little output', () => {
     expect(worth(facts({ projects: [project({ spendShare: 30, commits7: 1 })] }))).toEqual([])
@@ -142,9 +108,9 @@ describe('generators', () => {
     expect(allowedSetting({ key: 'placement', value: 'prefer:box-1' })).toBe(true)
     expect(allowedSetting({ key: 'placement', value: 'prefer:$(rm -rf)' })).toBe(false)
   })
-  it('candidates come in priority order', () => {
-    const all = candidates(facts({ noGoals: true, requestsDone: 10, projects: [project({ goal: 'g' })] }), 'en')
-    expect(all.map((x) => x.kind)).toEqual(['first', 'first', 'first', 'briefing', 'milestone'])
+  it('candidates come in priority order: only checkable claims and a new user\'s first questions', () => {
+    const all = candidates(facts({ noGoals: true, projects: [project({ spendShare: 55, commits7: 1 })], engines: { main: 'Claude', other: 'Codex', outs: [T0 - DAY, T0 - 2 * DAY] } }))
+    expect(all.map((x) => x.kind)).toEqual(['first', 'first', 'first', 'agree', 'worth'])
   })
 })
 
@@ -153,14 +119,13 @@ describe('generators', () => {
 let dir: string
 let now: number
 const writer = () => {
-  const w = { decided: [] as unknown[], purposes: [] as unknown[], asks: [] as unknown[], rules: [] as string[], dropped: [] as string[], threads: [] as unknown[] }
+  const w = { decided: [] as unknown[], purposes: [] as unknown[], asks: [] as unknown[], rules: [] as string[], threads: [] as unknown[] }
   const o: OutcomeWriter = {
     decide: async (p, d) => { w.decided.push([p, d.title]); return { ref: 'D-1', to: 'docs' } },
     purpose: async (p, s, t) => { w.purposes.push([p, s, t]); return { ref: 'P', to: 'docs' } },
     ask: (t, q) => { w.asks.push([t, q]); return { ref: 'r50' } },
     thread: async (p, t) => { w.threads.push([p, t.title, t.requests]); return { ref: 'T-1' } },
     rule: (t) => { w.rules.push(t); return true },
-    drop: (id) => { w.dropped.push(id); return true },
   }
   return { w, o }
 }
@@ -169,7 +134,7 @@ const TOLD = 'All good\n\nWe **fixed** the thing. Nothing is wanted from you.'
 /** The model that writes, faked: a telling gets a fixed text, an answer or a proposal what the test gives; its words
  *  come in two halves, as a stream would hand them. */
 const pen = (answer: string | ((prompt: string) => string | Promise<string>) = 'Fine.') => {
-  const prompts = { answer: [] as string[], propose: [] as string[], telling: [] as string[] }
+  const prompts = { answer: [] as string[], telling: [] as string[] }
   const write = async (prompt: string, o: WriteAsk) => {
     prompts[o.kind].push(prompt)
     const text = o.kind === 'telling' ? TOLD : typeof answer === 'string' ? answer : await answer(prompt)
@@ -237,8 +202,8 @@ describe('Talks', () => {
     const b = t.post({ headline: 'Untested on a real Mac', kind: 'pushback', facts: ['Mac CI frozen'] }, 'weevboss', projects)
     expect(t.open().map((x) => x.headline)).toEqual([b.headline, 'Night builds stall on Sundays', 'Opened agent topic'])
     expect(inside.s.history.some((h) => h.key === old.key)).toBe(false) // it may come back another day
-    // Without facts, nothing steps aside; an opened talk or another agent's never does.
-    expect(() => t.post({ headline: 'A hunch about the landing', kind: 'pushback' }, 'weevboss', projects)).toThrow(/Already 3 open/)
+    // Without facts nothing comes at all; an opened talk or another agent's never steps aside.
+    expect(() => t.post({ headline: 'A hunch about the landing', kind: 'pushback' }, 'weevboss', projects)).toThrow(/claim that could be wrong/)
     now += 1000
     t.post({ headline: 'Pricing page converts badly', kind: 'pushback', facts: ['f'] }, 'weevboss', projects)
     expect(() => t.post({ headline: 'Support inbox is overflowing', kind: 'pushback', facts: ['f'] }, 'weevboss', projects)).toThrow(/Already 3 open/)
@@ -251,18 +216,23 @@ describe('Talks', () => {
     expect(f).toMatchObject({ kind: 'fork', role: 'product', options: [{ id: 'o1', label: 'Subscriptions' }, { id: 'o2', label: 'One-off orders' }] })
     // No generic « What do you think? », and the headline is not said twice: the thread starts empty.
     expect(f.lines).toEqual([])
-    expect(() => t.post({ headline: 'Another one', kind: 'pushback' }, 'weevboss', projects)).toThrow(/less than a day/)
-    // Grounded in facts, an agent's topic comes at once; the cap of three still holds.
+    // A talk is a claim that could be wrong: every kind comes with what shows it, in plain words, in both languages.
+    expect(() => t.post({ headline: 'Another one', kind: 'pushback' }, 'weevboss', projects)).toThrow('A talk is a claim that could be wrong: bring what shows it, with its number when there is one (--fact).')
+    for (const kind of AGENT_KINDS) expect(() => t.post({ headline: `A ${kind} with nothing behind it`, kind, facts: ['  '] }, 'weevboss', projects)).toThrow(/claim that could be wrong/)
+    setLang('fr', true)
+    expect(() => t.post({ headline: 'Encore un', kind: 'fork' }, 'weevboss', projects)).toThrow(/affirmation qui peut être fausse/)
+    setLang('en', true)
+    // Grounded in facts, an agent's topic comes at once (the one-a-day gap is the scout's); the cap of three still holds.
     t.post({ headline: 'Every fix is untested on a real Mac', kind: 'pushback', facts: ['Mac CI is frozen'] }, 'weevboss', projects)
     t.post({ headline: 'Nobody has heard from the outside installs', kind: 'pushback', facts: ['Three installs connected'] }, 'weevboss', projects)
     expect(() => t.post({ headline: 'A fourth topic about requests', kind: 'pushback', facts: ['175 open'] }, 'weevboss', projects)).toThrow(/Already 3 open/)
     now += TALK_FADE_MS + 1 // left unopened, they fade
     // A « we need to talk » shows its own headline: the card is the talk, there is nowhere to keep the topic for.
-    const p = t.post({ headline: 'The landing is the wrong fight', kind: 'plain', dek: 'Three weeks on it, no visitor yet.' }, 'weevboss', projects)
+    const p = t.post({ facts: ['f'], headline: 'The landing is the wrong fight', kind: 'plain', dek: 'Three weeks on it, no visitor yet.' }, 'weevboss', projects)
     expect(t.card(p)).toMatchObject({ kind: 'plain', role: 'ceo', headline: 'The landing is the wrong fight', dek: 'Three weeks on it, no visitor yet.' })
     now += TALK_GAP_MS + 1
-    expect(() => t.post({ headline: 'x', kind: 'plain' }, 'weevboss', projects)).toThrow(/one at a time/)
-    expect(() => t.post({ headline: 'x', kind: 'fork', options: [{ label: 'a', setting: { key: 'WEEVILS_X', value: '1' } }] }, 'weevboss', projects)).toThrow(/Not a setting/)
+    expect(() => t.post({ facts: ['f'], headline: 'x', kind: 'plain' }, 'weevboss', projects)).toThrow(/one at a time/)
+    expect(() => t.post({ facts: ['f'], headline: 'x', kind: 'fork', options: [{ label: 'a', setting: { key: 'WEEVILS_X', value: '1' } }] }, 'weevboss', projects)).toThrow(/Not a setting/)
     expect(() => t.post({ headline: '' }, 'weevboss', projects)).toThrow(/headline/)
   })
 
@@ -335,47 +305,41 @@ describe('Talks', () => {
     expect(w2.purposes).toEqual([[undefined, 'never', 'Never again a launch without tests.']])
   })
 
-  it('an idea let go is dropped from the requests; do it now hands it to weevboss', async () => {
-    const { w, o } = writer()
-    const doNow = vi.fn()
-    const old = T0 - 20 * DAY
-    const t = make({ writer: o, doNow, facts: async () => facts({ asks: [ask({ id: 'r7', at: old, progressAt: old })] }) })
-    const [i] = await t.scout()
-    await t.say(i.id, { option: 'drop' })
-    expect(w.dropped).toEqual(['r7'])
-    const t2 = make({ file: path.join(dir, 'c.json'), writer: o, doNow, facts: async () => facts({ asks: [ask({ id: 'r8', at: old, progressAt: old })] }) })
-    const [j] = await t2.scout()
-    await t2.say(j.id, { option: 'now' })
-    expect(doNow).toHaveBeenCalledWith('r8')
-  })
-
-  it('a next move gets its proposal from the model when the card is first seen', async () => {
-    const { write, prompts } = pen('Since gift cards exist, the logical next step is a **gift page**. Shall we?\n[[action: Build the gift page]]\n[[go]]')
-    const t = make({ write, facts: async () => facts({ projects: [project()], shipped: [{ key: 'r9', title: 'Gift cards', at: T0 - 3600_000, projectId: 'shop-app' }] }) })
-    const [n] = await t.scout()
-    expect(t.view(n.id)!.lines).toEqual([])
-    expect(prompts.propose).toHaveLength(0)
-    t.seen(n.id)
-    await vi.waitFor(() => expect(t.view(n.id)!.lines).toHaveLength(1))
-    expect(t.view(n.id)!.lines[0].text).toMatch(/logical next step is a \*\*gift page\*\*/)
-    // Seen is not written in: it still waits on the person. And nothing in a proposal is ever their « yes ».
-    expect(t.view(n.id)!.opened).toBeUndefined()
-    await vi.waitFor(() => expect(t.view(n.id)!.exits).toEqual({ action: 'Build the gift page' }))
-    expect(t.view(n.id)!.state).toBe('open')
-    t.seen(n.id)
-    expect(prompts.propose).toHaveLength(1)
-    expect(prompts.propose[0]).toContain('Gift cards')
+  it('the scout no longer raises « done, what\'s next », briefings, round numbers or old requests; those raised before leave at once, unless the person wrote in them', async () => {
+    const t = make({ write: pen('Noted.').write, facts: async () => facts({ projects: [project({ spendShare: 10, commits7: 30 })], asks: [ask({ id: 'r7' })] }) })
+    expect(await t.scout(true)).toEqual([])
+    const projects = [{ id: 'shop-app', lastActivityAt: T0 }]
+    const inside = t as unknown as { s: { talks: { id: string; kind: string; by: string }[] } }
+    const old = (headline: string, kind: string) => {
+      now += 1000
+      const x = t.post({ headline, kind: 'fork', facts: ['f'] }, 'weevboss', projects)
+      Object.assign(inside.s.talks.find((y) => y.id === x.id)!, { kind, by: 'scout' })
+      return x
+    }
+    const next = old('“Gift cards” is done. What\'s next?', 'next')
+    const spoken = old('Where shop-app stands', 'briefing')
+    await t.say(spoken.id, { text: 'what stands in the way?' })
+    old('1000 requests done.', 'milestone')
+    expect(t.fade()).toBe(true)
+    // The one the person wrote in stays, to be wrapped up as usual; the others are gone, kept so across a restart.
+    expect(t.open().map((x) => x.id)).toEqual([spoken.id])
+    expect(t.view(next.id)!.state).toBe('faded')
+    expect(make().open().map((x) => x.id)).toEqual([spoken.id])
+    // An agent's own next step stays possible: it is told as a proposal.
+    const a = t.post({ headline: 'Offer the yearly plan next', kind: 'next', project: 'shop-app', facts: ['5 of 14 subscribers asked for it'] }, 'night-lens', projects)
+    expect(t.fade()).toBe(false)
+    expect(t.view(a.id)!.state).toBe('open')
   })
 
   it('review fixes: agents never carry a setting, a reworded topic is refused, one wrap-up only, nothing after it', async () => {
     const t = make({})
-    expect(() => t.post({ headline: 'Keep things as they are?', kind: 'fork', options: [{ label: 'Keep', setting: { key: 'relay.mode', value: 'auto' } }] })).toThrow(/Not a setting/)
+    expect(() => t.post({ facts: ['f'], headline: 'Keep things as they are?', kind: 'fork', options: [{ label: 'Keep', setting: { key: 'relay.mode', value: 'auto' } }] })).toThrow(/Not a setting/)
     const { w, o } = writer()
     let release: (s: string) => void = () => undefined
     const slow = new Promise<string>((r) => { release = r })
     const extract = JSON.stringify({ summary: 'ok', decisions: [{ text: 'Ship the gift page first', why: '' }], asks: [], purpose: [] })
     const t2 = make({ file: path.join(dir, 'r.json'), writer: o, model: async (_p, schema) => (schema === SETTLE_SCHEMA ? slow.then(() => extract) : 'Fine.') })
-    const f = t2.post({ headline: 'Gift page or loyalty first?', kind: 'fork' })
+    const f = t2.post({ facts: ['f'], headline: 'Gift page or loyalty first?', kind: 'fork' })
     await t2.say(f.id, { text: 'Ship the gift page first.' })
     const a = t2.settle(f.id)
     const b = t2.settle(f.id)
@@ -385,8 +349,8 @@ describe('Talks', () => {
     expect(w.decided).toHaveLength(1)
     expect(t2.view(f.id)!.lines.at(-1)?.who).toBe('team')
     const t3 = make({ file: path.join(dir, 's.json') })
-    t3.post({ headline: 'Is the landing page the wrong fight this week?', kind: 'pushback' })
-    expect(() => t3.post({ headline: 'The landing page: the wrong fight this week?', kind: 'pushback' }, 'night-lens')).toThrow(/already raised/)
+    t3.post({ facts: ['f'], headline: 'Is the landing page the wrong fight this week?', kind: 'pushback' })
+    expect(() => t3.post({ facts: ['f'], headline: 'The landing page: the wrong fight this week?', kind: 'pushback' }, 'night-lens')).toThrow(/already raised/)
   })
 
   it('a first talk answered with « I don\'t know » writes nothing; a model that found no answer writes nothing', async () => {
@@ -406,7 +370,7 @@ describe('Talks', () => {
 
   it('a talk set aside leaves and never comes back', async () => {
     const t = make({})
-    const f = t.post({ headline: 'A fork', kind: 'fork' })
+    const f = t.post({ facts: ['f'], headline: 'A fork', kind: 'fork' })
     expect(t.aside(f.id)).toBe(true)
     expect(t.items()).toEqual([])
     expect(t.aside(f.id)).toBe(false)
@@ -443,7 +407,7 @@ describe('routes', () => {
   it('a word or a wrap-up speaks for the person: refused to a script, open to the app', async () => {
     const warmed: string[] = []
     const t = make({ write: pen('ok?').write, warm: (id) => void warmed.push(id) })
-    const f = t.post({ headline: 'A fork', kind: 'fork' })
+    const f = t.post({ facts: ['f'], headline: 'A fork', kind: 'fork' })
     let speaks = false
     let body: unknown = { text: 'hi' }
     const got: { status?: number; body?: any } = {}
@@ -487,7 +451,7 @@ describe('routes', () => {
     const act = vi.fn(async () => undefined)
     const model = vi.fn(async () => '{}')
     const t = make({ write: pen('Sure, I can **run it** now.\n[[action: Run the checks]]').write, act, writer: o, model })
-    const real = t.post({ headline: 'A real fork', kind: 'fork' })
+    const real = t.post({ facts: ['f'], headline: 'A real fork', kind: 'fork' })
     const mk = (headline: string) => t.post({ headline, kind: 'pushback', test: true, options: ['Do the thing'] })
     const got: { status?: number; body?: any } = {}
     let body: unknown = { text: 'hello from a tablet' }
@@ -517,7 +481,7 @@ describe('routes', () => {
     // Nothing reached weevboss, the requests, the docs or the model that reads a wrap-up.
     expect(act).not.toHaveBeenCalled()
     expect(model).not.toHaveBeenCalled()
-    expect(w).toEqual({ decided: [], purposes: [], asks: [], rules: [], dropped: [], threads: [] })
+    expect(w).toEqual({ decided: [], purposes: [], asks: [], rules: [], threads: [] })
     // The real talk beside them keeps the person-only rule.
     body = { text: 'hello from a tablet' }
     for (const what of ['say', 'settle', 'act']) {
@@ -538,7 +502,7 @@ describe('For you', () => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'talks-fy-'))
     now = T0
     const talks = make()
-    const f = talks.post({ headline: 'A fork', kind: 'fork' })
+    const f = talks.post({ facts: ['f'], headline: 'A fork', kind: 'fork' })
     const snap = { sessions: [], projects: [], machines: [], optimizers: [] } as unknown as Snapshot
     const host = { snapshot: () => snap, bump: vi.fn(), detailAny: async () => undefined, send: vi.fn(), sendMain: vi.fn(), resume: vi.fn(), close: vi.fn(), question: vi.fn(), orchestratorId: null }
     const fy = new ForYou(host as never, { file: path.join(dir, 'foryou.json'), now: () => now, machineId: 'test', later: () => undefined, talks: () => talks.items(), talkAside: (id) => void talks.aside(id) })
@@ -570,7 +534,7 @@ describe('facts', () => {
     expect(purposeWinning(path.join(repo, 'nope'))).toBeUndefined()
     expect(docsExcerpt(repo)).toContain('A shop builder.')
   })
-  it('gathers projects, goals, spend shares and shipped work from the live state, nothing guessed', async () => {
+  it('gathers projects, commits and spend shares from the live state, nothing guessed', async () => {
     const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'talks-git-'))
     fs.mkdirSync(path.join(repo, '.git'))
     const s = (id: string, projectId: string, at: number, extra: Partial<Session> = {}) => ({ id, projectId, lastActivityAt: at, status: 'idle', machineId: 'm1', ...extra }) as unknown as Session
@@ -587,15 +551,14 @@ describe('facts', () => {
     const f = await gatherFacts({
       now: () => T0, snapshot: () => snap, eligible: (x) => x.id !== 'probe',
       ledger: () => ({ asks: () => asks as never, goals: () => [{ id: 'grow', title: '100 paying shops', status: 'active', at: 0 }] }),
-      repoDir: (r) => (r === 'shop-app' ? repo : '/nowhere'), autos: () => [{ id: 'a', title: 'Night', runs: [{ at: T0 - DAY, ok: false }, { at: T0 - 9 * DAY, ok: false }] }],
-      mails: () => [], landed: () => [], spend: () => [{ at: T0 - DAY, sid: 's1', cost: 3 }, { at: T0 - DAY, sid: 'other', cost: 1 }],
+      repoDir: (r) => (r === 'shop-app' ? repo : '/nowhere'),
+      mails: () => [], spend: () => [{ at: T0 - DAY, sid: 's1', cost: 3 }, { at: T0 - DAY, sid: 'other', cost: 1 }],
       machines: async () => [], talks: { observe: (o) => void observed.push(o), observed: () => ({ outs: [T0], machines: [] }) },
       git: async (_dir, args) => (args.includes('--since=7.days') ? '7\n' : '120\n'),
     })
-    expect(f.projects).toEqual([{ id: 'shop-app', name: 'shop-app', lastActivityAt: T0 - 3600_000, commits7: 7, commitsTotal: 120, goal: '100 paying shops', done7: 2, spendShare: 75 }])
+    expect(f.projects).toEqual([{ id: 'shop-app', name: 'shop-app', lastActivityAt: T0 - 3600_000, commits7: 7, spendShare: 75 }])
     expect(f.noGoals).toBe(false)
-    expect(f.shipped).toEqual([{ key: 'r1', title: 'Gift cards', at: T0 - 3600_000, projectId: 'shop-app' }])
-    expect(f.autos).toEqual([{ id: 'a', title: 'Night', fails7: 1 }])
+    expect(f.asks).toEqual([{ id: 'r1', text: 'Gift cards', status: 'done' }, { id: 'r2', text: 'Logo', status: 'done' }])
     expect(f.engines).toMatchObject({ main: 'Claude', other: 'Codex', outs: [T0], mode: 'auto' })
     expect(observed).toContainEqual({ engineOut: true })
   })
@@ -660,14 +623,14 @@ describe('the team answers like a partner, not an interviewer', () => {
     expect(prompts.answer[0]).toContain('The GitHub billing was fixed on 6 December')
     expect(prompts.answer[0]).not.toMatch(/end with one question/i)
     answer = 'On it.\n[[go]]\n[[action: Run the Mac CI on main now]]'
-    const v2 = await t.say(f.id, { text: 'yup lets work' })
+    const v2 = await t.say(f.id, { text: 'yes please, on main' })
     expect(prompts.answer[1]).toContain('The action on the table: Run the Mac CI on main now')
     expect(sent).toHaveLength(1)
     expect(sent[0].said).toBe('Run the Mac CI on main now')
-    expect(sent[0].brief).toContain('yup lets work')
+    expect(sent[0].brief).toContain('yes please, on main')
     expect(v2.state).toBe('settled')
     // The words it wrote landed as its last line: nothing shown is taken back.
-    expect(v2.lines.slice(-2).map((l) => [l.who, l.text])).toEqual([['you', 'yup lets work'], ['team', 'On it.']])
+    expect(v2.lines.slice(-2).map((l) => [l.who, l.text])).toEqual([['you', 'yes please, on main'], ['team', 'On it.']])
     expect(v2.outcome).toMatchObject({ sent: 'Run the Mac CI on main now', asks: [{ text: 'Run the Mac CI on main now' }] })
     expect(v2.exits).toBeUndefined()
     await expect(t.say(f.id, { text: 'more' })).rejects.toThrow(/already settled/)
@@ -695,7 +658,7 @@ describe('the team answers like a partner, not an interviewer', () => {
 
   it('never invents a session, and offers weevboss when the talk goes round without an action', async () => {
     const t = make({ write: pen('Hmm.\n[[session: zzz999]]').write, context: () => ({ text: '', sessions: [], live: false }) })
-    const f = t.post({ headline: 'Something vague', kind: 'fork' })
+    const f = t.post({ facts: ['f'], headline: 'Something vague', kind: 'fork' })
     await t.say(f.id, { text: 'one' })
     await t.say(f.id, { text: 'two' })
     expect((await t.say(f.id, { text: 'three' })).exits).toEqual({ boss: true })
@@ -704,7 +667,7 @@ describe('the team answers like a partner, not an interviewer', () => {
   it('the context is short, from live state, cached a few minutes', async () => {
     const topics: string[] = []
     const t = make({ write: pen('Ok.').write, context: ({ topic, heard }) => (topics.push(`${heard ?? ''}|${topic}`), { text: 'ctx', sessions: [], live: false }) })
-    const f = t.post({ headline: 'A fork', kind: 'fork' })
+    const f = t.post({ facts: ['f'], headline: 'A fork', kind: 'fork' })
     // Each answer searches what the person just said (« what are the onboarding requests? » brings those requests).
     await t.say(f.id, { text: 'what are the onboarding requests' })
     expect(topics.some((x) => x.startsWith('what are the onboarding requests|A fork'))).toBe(true)
@@ -839,54 +802,6 @@ describe('fresh: a talk is re-read against live state before it shows', () => {
   })
 })
 
-describe('a CEO who did the homework', () => {
-  let now = T0
-  let dir = ''
-  beforeEach(() => { now = T0; dir = fs.mkdtempSync(path.join(os.tmpdir(), 'talks-ceo-')); setLang('en') })
-  const good = { position: true, headline: 'The Mac install is the one thing between us and new users', facts: ['3 of your 5 onboarding requests from 5 Dec are still open.', 'The Mac CI run fails 2 of 20 install checks on cloud Macs.'], recommendation: "I'd put the next 48 hours on Mac and pause new UI work.", question: 'Agree?', action: 'Put the next 48 hours on the Mac install', options: [] }
-  const run = async (answer: object) => {
-    const prompts: string[] = []
-    const t = new Talks({ file: path.join(dir, `t${Math.random()}.json`), now: () => now, model: async (p, schema) => (prompts.push(p), schema === POSITION_SCHEMA ? JSON.stringify(answer) : '{}'),
-      context: () => ({ text: '## Goals and their open requests\n- public-onboarding: one public link to a working weevboss — 11 open of 139', sessions: [], live: false }),
-      facts: async () => facts({ projects: [project({ goal: 'No date set by the owner yet. The goals they gave weevboss: open source', lastActivityAt: now, commits7: 162, done7: 49 })] }) })
-    return { made: await t.scout(true), prompts, t }
-  }
-
-  it('a position, its facts, a recommendation and one closed question, from live state', async () => {
-    const { made, prompts, t } = await run(good)
-    const b = made.find((x) => x.kind === 'briefing')!
-    expect(b.headline).toBe('The Mac install is the one thing between us and new users')
-    expect(b.dek).toBe("I'd put the next 48 hours on Mac and pause new UI work.")
-    // Its facts, its recommendation and its question are what the team would say first: read by the model, told by
-    // the card's announcement, never lines of the thread.
-    expect(b.opening).toEqual([...good.facts, good.recommendation, 'Agree?'])
-    expect(b.lines).toEqual([])
-    expect(b.figures).toBeUndefined()
-    expect(prompts[0]).toContain('11 open of 139')
-    expect(t.view(b.id)!.exits).toEqual({ action: 'Put the next 48 hours on the Mac install' })
-  })
-
-  it('no real position, a placeholder, a cut sentence or the person in the third person: no card at all', async () => {
-    for (const bad of [
-      { ...good, position: false },
-      { ...good, facts: ['The goal you set: No date set by the owner yet.', 'x is 3.'] },
-      { ...good, headline: 'Anyone goes from one public li…' },
-      { ...good, facts: ['The goals they gave weevboss are open.', 'Two of them moved.'] },
-      { ...good, question: 'What do you think decides the next stretch' },
-      { ...good, facts: ['Only one fact.'] },
-      { ...good, facts: ['About thirty onboarding requests wait.', '11 are open.'] },
-    ]) {
-      const { made } = await run(bad)
-      expect(made.some((x) => x.kind === 'briefing')).toBe(false)
-    }
-  })
-
-  it('reads an answer strictly', () => {
-    expect(parsePosition('nope').position).toBe(false)
-    expect(positionOk(parsePosition(JSON.stringify(good)))).toBe(true)
-  })
-})
-
 describe('the talk lives in its card: words that stream, a mental age, news, test talks', () => {
   beforeEach(() => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'talks-inline-'))
@@ -956,7 +871,7 @@ describe('the talk lives in its card: words that stream, a mental age, news, tes
 
   it('mental age: one setting for the person, 1 to 14, on every card, kept across a restart', () => {
     const t = make({})
-    const f = t.post({ headline: 'A fork', kind: 'fork' })
+    const f = t.post({ facts: ['f'], headline: 'A fork', kind: 'fork' })
     expect(t.age()).toBe(AGE_DEFAULT)
     expect(t.card(f).age).toBe(AGE_DEFAULT)
     expect(t.setAge(9)).toEqual({ age: 9 })
@@ -1038,7 +953,7 @@ describe('the talk lives in its card: words that stream, a mental age, news, tes
     let fail = true
     const drafted: [string, string | undefined][] = []
     const t2 = make({ file: path.join(dir, 'f.json'), drafted: (k, x) => void drafted.push([k, x]), write: async (_p, o) => { if (fail) { o.onWords?.('Half a '); await sleep(180); throw new Error('quota') } return TOLD } })
-    const g = t2.post({ headline: 'A fork', kind: 'fork' })
+    const g = t2.post({ facts: ['f'], headline: 'A fork', kind: 'fork' })
     await sleep(250)
     expect(t2.card(g).telling).toBeUndefined()
     expect(drafted.at(-1)).toEqual([tellingDraftKey(g.id), undefined])
@@ -1046,7 +961,7 @@ describe('the talk lives in its card: words that stream, a mental age, news, tes
     // failure's own words.
     let runs = 0
     const t3 = make({ file: path.join(dir, 'g.json'), write: async () => { runs++; if (fail) throw new Error('quota exceeded for org 123'); return TOLD } })
-    const h = t3.post({ headline: 'A fork', kind: 'fork' })
+    const h = t3.post({ facts: ['f'], headline: 'A fork', kind: 'fork' })
     await sleep(20)
     expect(runs).toBe(1)
     for (let k = 0; k < 5; k++) await expect(t3.telling(h.id)).rejects.toThrow(/^No AI can write this right now\.$/)
@@ -1083,7 +998,7 @@ describe('the talk lives in its card: words that stream, a mental age, news, tes
         return `Told at ${age}\n\nFirst words and the rest.`
       },
     })
-    const f = t.post({ headline: 'A fork', kind: 'fork' })
+    const f = t.post({ facts: ['f'], headline: 'A fork', kind: 'fork' })
     await vi.waitFor(() => expect(gates.has(5)).toBe(true))
     await sleep(200)
     const nine = t.telling(f.id, 9)
@@ -1105,13 +1020,13 @@ describe('the talk lives in its card: words that stream, a mental age, news, tes
   it('news: an announcement an agent brings with its facts, signed product unless it says otherwise', () => {
     const t = make({})
     expect(AGENT_KINDS).toContain('news')
-    expect(() => t.post({ headline: 'The tests pass again', kind: 'news' }, 'weevboss', projects)).toThrow(/at least one checked fact/)
+    expect(() => t.post({ headline: 'The tests pass again', kind: 'news' }, 'weevboss', projects)).toThrow(/claim that could be wrong/)
     const n = t.post({ headline: 'The tests pass again', kind: 'news', project: 'shop-app', facts: ['412 tests passed, 0 failed'] }, 'weevboss', projects)
     expect(t.card(n)).toMatchObject({ kind: 'news', role: 'product', headline: 'The tests pass again', projectId: 'shop-app' })
     now += 1000
     const m = t.post({ headline: 'The first shop paid', kind: 'news', role: 'growth', facts: ['One payment of 29 on 7 Dec'] }, 'weevboss', projects)
     expect(m.role).toBe('growth')
-    // Grounded in facts, it comes at once (the one-a-day gap is for topics without any).
+    // Grounded in facts, it comes at once (the one-a-day gap is the scout's).
     expect(t.open()).toHaveLength(2)
   })
 
@@ -1146,7 +1061,7 @@ describe('the talk lives in its card: words that stream, a mental age, news, tes
     expect(done).toMatchObject({ state: 'settled', test: true, outcome: { written: [], decisions: [] } })
     expect(done.outcome?.choice).toBeUndefined()
     expect((await t.settle(b.id)).state).toBe('settled')
-    expect(w).toEqual({ decided: [], purposes: [], asks: [], rules: [], dropped: [], threads: [] })
+    expect(w).toEqual({ decided: [], purposes: [], asks: [], rules: [], threads: [] })
     expect(act).not.toHaveBeenCalled()
     expect(applied).toEqual([])
     // A few at most: a fourth one open makes the oldest leave.
@@ -1159,7 +1074,7 @@ describe('the talk lives in its card: words that stream, a mental age, news, tes
     const { w, o } = writer()
     const extract = JSON.stringify({ summary: 'You want the gift page first.', decisions: [{ text: 'Ship the gift page first', why: '' }], asks: [], purpose: [] })
     const t = make({ writer: o, write: pen('Noted.').write, model: async (_p, schema) => (schema === SETTLE_SCHEMA ? extract : '{}') })
-    const f = t.post({ headline: 'Gift page or loyalty first?', kind: 'fork' })
+    const f = t.post({ facts: ['f'], headline: 'Gift page or loyalty first?', kind: 'fork' })
     const untouched = (now += 1000, t.post({ headline: 'Nobody wrote in this one', kind: 'pushback', facts: ['f'] }))
     await t.say(f.id, { text: 'Ship the gift page first.' })
     now += SETTLE_IDLE_MS - 1000
@@ -1182,7 +1097,7 @@ describe('the talk lives in its card: words that stream, a mental age, news, tes
     let up = false
     const extract = JSON.stringify({ summary: 'Gift page first.', decisions: [{ text: 'Ship the gift page first', why: '' }], asks: [], purpose: [] })
     const t = make({ writer: o, model: async (_p, schema) => { if (schema !== SETTLE_SCHEMA) return '{}'; calls++; if (!up) throw new Error('quota'); return extract } })
-    const f = t.post({ headline: 'Gift page or loyalty first?', kind: 'fork' })
+    const f = t.post({ facts: ['f'], headline: 'Gift page or loyalty first?', kind: 'fork' })
     await t.say(f.id, { text: 'Ship the gift page first.' })
     now += SETTLE_IDLE_MS + 1
     await t.settleLeft()
@@ -1214,7 +1129,7 @@ describe('the talk lives in its card: words that stream, a mental age, news, tes
     let release: (s: string) => void = () => undefined
     const slow = new Promise<string>((r) => { release = r })
     const t = make({ writer: o, write: pen('Go on.').write, model: async (_p, schema) => (schema === SETTLE_SCHEMA ? slow : '{}') })
-    const f = t.post({ headline: 'Gift page or loyalty first?', kind: 'fork' })
+    const f = t.post({ facts: ['f'], headline: 'Gift page or loyalty first?', kind: 'fork' })
     await t.say(f.id, { text: 'Ship the gift page first.' })
     now += SETTLE_IDLE_MS + 1
     const round = t.settleLeft()
@@ -1231,7 +1146,7 @@ describe('the talk lives in its card: words that stream, a mental age, news, tes
     const warmed: string[] = []
     const asks: WriteAsk[] = []
     const t = make({ warm: (id) => void warmed.push(id), write: async (_p, o) => (asks.push(o), o.kind === 'telling' ? TOLD : 'Ok.') })
-    const f = t.post({ headline: 'A fork', kind: 'fork', options: ['A', 'B'] })
+    const f = t.post({ facts: ['f'], headline: 'A fork', kind: 'fork', options: ['A', 'B'] })
     expect(t.warm(f.id)).toBe(true)
     expect(t.warm('nope')).toBe(false)
     await t.say(f.id, { text: 'hm' })
@@ -1282,7 +1197,7 @@ describe('review: what three readers found in the inline talk', () => {
     const drafted: [string, string | undefined][] = []
     const g = gated()
     const t = make({ write: g.write, drafted: (k, x) => void drafted.push([k, x]) })
-    const f = t.post({ headline: 'A fork', kind: 'fork' })
+    const f = t.post({ facts: ['f'], headline: 'A fork', kind: 'fork' })
     await g.started(5)
     g.end(5)
     await vi.waitFor(() => expect(t.card(f).telling?.age).toBe(5))
@@ -1313,7 +1228,7 @@ describe('review: what three readers found in the inline talk', () => {
     const drafted: [string, string | undefined][] = []
     const g = gated()
     const t = make({ write: g.write, drafted: (k, x) => void drafted.push([k, x]) })
-    const f = t.post({ headline: 'A fork', kind: 'fork' })
+    const f = t.post({ facts: ['f'], headline: 'A fork', kind: 'fork' })
     await g.started(5)
     g.end(5)
     await vi.waitFor(() => expect(t.card(f).telling?.age).toBe(5))
@@ -1329,29 +1244,6 @@ describe('review: what three readers found in the inline talk', () => {
     await sleep(200)
     expect(drafted).toHaveLength(1)
     expect(await t.telling(f.id, 7)).toMatchObject({ headline: 'Told at 7' })
-  })
-
-  it('a proposal still being written when the talk is settled never lands after the ending', async () => {
-    let release: () => void = () => undefined
-    const sent: string[] = []
-    const t = make({
-      act: async (said) => void sent.push(said),
-      facts: async () => facts({ projects: [project()], shipped: [{ key: 'r9', title: 'Gift cards', at: T0 - 3600_000, projectId: 'shop-app' }] }),
-      write: async (_p, o) => { if (o.kind === 'telling') return TOLD; o.onWords?.('The next step is a '); await new Promise<void>((go) => { release = go }); return 'The next step is a **gift page**.\n[[action: Build the gift page]]' },
-    })
-    const [n] = await t.scout()
-    t.seen(n.id)
-    await vi.waitFor(() => expect(t.view(n.id)!.thinking).toBe(true))
-    const done = await t.act(n.id, { to: 'boss' })
-    expect(done.state).toBe('settled')
-    const lines = done.lines.length
-    release()
-    await sleep(50)
-    const v = t.view(n.id)!
-    expect(v.lines).toHaveLength(lines)
-    expect(v.lines.some((l) => /gift page/.test(l.text))).toBe(false)
-    expect(v.exits).toBeUndefined()
-    expect(v.thinking).toBeUndefined()
   })
 
   it('a test talk never keeps the real talk on its topic away', () => {
@@ -1392,7 +1284,7 @@ describe('review: what three readers found in the inline talk', () => {
     expect(t.view(f.id)!.writing).toBeUndefined()
     // Nothing was shown at all: the calm fallback line.
     const t2 = make({ file: path.join(dir, 'n.json'), write: async (_p, o) => { if (o.kind === 'telling') return TOLD; throw new Error('gone') } })
-    const g = t2.post({ headline: 'A fork', kind: 'fork' })
+    const g = t2.post({ facts: ['f'], headline: 'A fork', kind: 'fork' })
     expect((await t2.say(g.id, { text: 'so?' })).lines.at(-1)!.text).toMatch(/didn't catch my thoughts/)
   })
 
@@ -1408,9 +1300,9 @@ describe('review: what three readers found in the inline talk', () => {
     const id = t.post({ headline: 'Every Mac fix is untested on a real Mac', kind: 'pushback', facts: ['Mac CI is frozen'] }).id
     await t.say(id, { text: 'is the bench free?' })
     answer = 'On it.\n[[go]]\n[[action: Run the Mac CI on main now]]'
-    const v = await t.say(id, { text: 'yes go' })
+    const v = await t.say(id, { text: 'yes, and on main' })
     // While it was handed over, « On it. » was not in the thread yet; it failed, so it never is.
-    expect(during[0].at(-1)).toBe('yes go')
+    expect(during[0].at(-1)).toBe('yes, and on main')
     expect(v.state).toBe('open')
     expect(v.lines.map((l) => l.text)).not.toContain('On it.')
     expect(v.lines.at(-1)).toMatchObject({ who: 'team', text: 'I could not hand that to weevboss just now. Try again in a moment.' })
@@ -1418,6 +1310,7 @@ describe('review: what three readers found in the inline talk', () => {
     expect(v.thinking).toBeUndefined()
     expect(sent).toEqual([])
     fail = false
+    // A plain « go now »: no model needed to read it.
     const w = await t.say(id, { text: 'go now' })
     expect(during[1].at(-1)).toBe('go now')
     expect(sent).toEqual(['Run the Mac CI on main now'])
@@ -1439,7 +1332,7 @@ describe('review: what three readers found in the inline talk', () => {
     expect(v.exits).toEqual({ action: 'Push every branch to production' })
     // The model named another action with its « go »: what is sent is the one the person saw on the table.
     answer = 'On it.\n[[go]]\n[[action: Delete the staging database]]'
-    const w = await t.say(f.id, { text: 'yes do it' })
+    const w = await t.say(f.id, { text: 'yes, and carefully' })
     expect(sent).toEqual(['Push every branch to production'])
     expect(w.outcome?.sent).toBe('Push every branch to production')
     // Nothing the model is given carries the tail's brackets: not a fact, not a line of the thread.
@@ -1463,7 +1356,7 @@ describe('review: what three readers found in the inline talk', () => {
       model: (_p, schema) => (schema === SETTLE_SCHEMA ? new Promise<string>((r) => { releaseRead = r }) : Promise.resolve('{}')),
       act: async (said) => { await new Promise<void>((go) => { releaseAct = go }); sent.push(said) },
     })
-    const a = t.post({ headline: 'Loyalty card or not?', kind: 'fork' })
+    const a = t.post({ facts: ['f'], headline: 'Loyalty card or not?', kind: 'fork' })
     now += 1000
     const b = t.post({ headline: 'Gift page first?', kind: 'pushback', facts: ['f'] })
     await t.say(a.id, { text: 'Loyalty card first, decided.' })
@@ -1549,32 +1442,21 @@ describe('review: what three readers found in the inline talk', () => {
     expect(t2.view(fork.id)!.fadesAt).toBe(T0 + 2000 + TALK_FADE_MS)
   })
 
-  it('a next step an agent brings is told as a proposal; the scout’s « done, what’s next » keeps its own telling', async () => {
+  it('a next step an agent brings is told as a proposal', async () => {
     const { write, prompts } = pen('Fine.')
-    const t = make({ write, facts: async () => facts({ projects: [project()], shipped: [{ key: 'r9', title: 'Gift cards', at: T0 - 3600_000, projectId: 'shop-app' }] }) })
-    const [n] = await t.scout()
-    await vi.waitFor(() => expect(prompts.telling).toHaveLength(1))
-    expect(prompts.telling[0]).toContain('never mention a next step')
-    expect(prompts.telling[0]).not.toContain('This news is a proposal')
-    // Still so once its proposal was written (the flag that waited for the first look is gone by then).
-    t.seen(n.id)
-    await vi.waitFor(() => expect(t.view(n.id)!.lines).toHaveLength(1))
-    await t.telling(n.id, 9)
-    expect(prompts.telling[1]).toContain('never mention a next step')
-    now += 1000
+    const t = make({ write })
     const a = t.post({ headline: 'Offer the yearly plan next', kind: 'next', project: 'bread-box', dek: 'Monthly is live; yearly is one price away.', facts: ['Monthly plan live since 3 Dec, 14 subscribers', '5 of the 14 asked whether they can pay for the year'] }, 'weevboss', [...projects, { id: 'bread-box', lastActivityAt: T0 }])
-    await vi.waitFor(() => expect(prompts.telling).toHaveLength(3))
-    expect(prompts.telling[2]).toContain('the team proposes a next step')
-    expect(prompts.telling[2]).toContain('This news is a proposal: the last sentence states the proposed step itself')
-    expect(prompts.telling[2]).not.toContain('never mention a next step')
-    expect(prompts.telling[2]).not.toMatch(/Only when the news asks nothing/)
+    await vi.waitFor(() => expect(prompts.telling).toHaveLength(1))
+    expect(prompts.telling[0]).toContain('the team proposes a next step')
+    expect(prompts.telling[0]).toContain('This news is a proposal: the last sentence states the proposed step itself')
+    expect(prompts.telling[0]).not.toMatch(/Only when the news asks nothing/)
     await t.say(a.id, { text: 'how many asked?' })
     expect(prompts.answer[0]).toContain('the team proposes a next step')
     // A pushback and a « we need to talk » say that the team disagrees or wants to talk: never « nothing is wanted ».
     now += TALK_GAP_MS
     t.post({ headline: 'Not proven yet on a real phone', kind: 'pushback', against: 'You said the shop is ready.', facts: ['f'] }, 'weevboss', projects)
-    await vi.waitFor(() => expect(prompts.telling).toHaveLength(4))
-    expect(prompts.telling[3]).toMatch(/This news is a disagreement.*Never that nothing is wanted/)
+    await vi.waitFor(() => expect(prompts.telling).toHaveLength(2))
+    expect(prompts.telling[1]).toMatch(/This news is a disagreement.*Never that nothing is wanted/)
   })
 
   it('a thank-you under news gets a few words back and nothing to tap, whatever the model adds', async () => {
@@ -1629,7 +1511,7 @@ describe('review: what three readers found in the inline talk', () => {
     let up = true
     const extract = JSON.stringify({ summary: 'You ship on Friday.', decisions: [{ text: 'We ship on Friday', why: '' }], asks: [], purpose: [] })
     const t = make({ writer: o, write: pen('Noted.').write, model: async (_p, schema) => { if (schema !== SETTLE_SCHEMA) return '{}'; if (!up) throw new Error('quota'); return extract } })
-    const f = t.post({ headline: 'When do we ship?', kind: 'fork' })
+    const f = t.post({ facts: ['f'], headline: 'When do we ship?', kind: 'fork' })
     await t.say(f.id, { text: 'We ship on Friday, decided.' })
     now += 5 * DAY
     // Whoever looks first (the scout, an agent's talk, the stream): the talk is still there for its wrap-up.
@@ -1641,7 +1523,7 @@ describe('review: what three readers found in the inline talk', () => {
     // A read that keeps failing: three tries, then it fades like any talk left mid-way.
     up = false
     now += 1000
-    const g = t.post({ headline: 'Which plan first?', kind: 'fork' })
+    const g = t.post({ facts: ['f'], headline: 'Which plan first?', kind: 'fork' })
     await t.say(g.id, { text: 'The yearly plan first, decided.' })
     now += 5 * DAY
     for (let k = 0; k < SETTLE_TRIES; k++) { t.fade(); expect(t.view(g.id)!.state).toBe('open'); await t.settleLeft(); now += SETTLE_RETRY_MS + 1 }
@@ -1654,7 +1536,7 @@ describe('review: what three readers found in the inline talk', () => {
     expect(ownWords('x'.repeat(50), 10)).toBe(`${'x'.repeat(9)}…`)
     const { write, prompts } = pen('Noted.')
     const t = make({ write })
-    const f = t.post({ headline: 'A fork', kind: 'fork' })
+    const f = t.post({ facts: ['f'], headline: 'A fork', kind: 'fork' })
     const said = 'Two things:\n- ship on Friday\n- refund the three orders'
     const v = await t.say(f.id, { text: said })
     expect(v.lines[0]).toMatchObject({ who: 'you', text: said })
@@ -1665,3 +1547,4 @@ describe('review: what three readers found in the inline talk', () => {
     await expect(t.say(f.id, { text: ' \n \n ' })).rejects.toThrow(/Say something first/)
   })
 })
+

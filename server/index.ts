@@ -90,7 +90,6 @@ import { docsDigest, talkContext as talkDigest } from './talks-context.ts'
 import type { Facts } from './talks-scout.ts'
 import type { ForYouItem } from '../shared/foryou.ts'
 import { outcomeWriter } from './talk-outcomes.ts'
-import TK from './i18n/talks.ts'
 import { Setup, installPlan, personalHere, shellEnv, which, writeConfig } from './setup.ts'
 import { health as updateHealth, installReport, readState as updateState, request as requestUpdate, setMode as setUpdateMode, STARTED_AT as UPDATES_SINCE, stuckNotice, updateInfo, updateOp, updaterPath, watchUpdater, isUpdateOp, type UpdateAsk } from './updates.ts'
 import { autoReapply, memoFile as reapplyMemoFile, readMemo as readReapplyMemo, reapplyOf, startReapply, type ReapplyDeps } from './reapply.ts'
@@ -553,19 +552,13 @@ const talks: Talks | null = ORCHESTRATOR
       },
       // A fast exit: the action (or the talk) goes to weevboss as the person's message, into the request ledger.
       act: (said, brief) => w.sendMain(said, brief, 'device'),
-      doNow: (askId) => {
-        const a = w.ledger?.ask(askId)
-        if (a) void w.sendMain(tr(TK).doNowSaid(a.quote), tr(TK).doNowBrief(a.id)).catch(() => undefined)
-      },
       onChange: () => foryou?.liveChanged(),
       facts: (): Promise<Facts> => gatherFacts({
         snapshot: () => w.snapshot(),
         eligible: (s): boolean => foryou?.eligible(s) ?? false,
         ledger: () => w.ledger,
         repoDir: (repo) => w.repoDir(repo),
-        autos: () => optimizers.recapAutos(),
         mails: () => (foryou?.recent(['mail'], 60) ?? []).map((i) => ({ who: i.who, subject: i.title ?? '', at: i.at })),
-        landed: () => (foryou?.recent(['boss'], 60) ?? []).filter((i) => i.win?.kind === 'land').map((i) => ({ key: i.win!.id, title: i.title ?? i.text, at: i.at, ...(i.projectId ? { projectId: i.projectId } : {}) })),
         spend: () => spendEntries(),
         machines: async () => (await factoryView(factoryDeps())).machines.map((m) => ({ id: m.id, name: m.name, kind: m.kind, load: m.load, online: m.online })),
         talks: talks!,

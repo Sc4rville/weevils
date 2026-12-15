@@ -18,9 +18,6 @@ const M = defineMessages({
     firstNeverDek: "Your no-go zones. We'll keep you out of them.",
     firstNeverOpen: ['Every team has things it swore off.', 'What do you never want to do again?'].join('\n'),
 
-    // ---- briefing
-    briefingHead: (project: string) => `Where ${project} stands`,
-
     // ---- pattern
     patternAsksHead: (k: number) => `${n(k)} requests say the same thing`,
     patternAsksDek: (sample: string) => `“${sample}” Answer them once, or build something for it?`,
@@ -32,25 +29,6 @@ const M = defineMessages({
     patternMailOpen: (k: number, subject: string) => [`${n(k)} messages came in about “${subject}”.`, 'Do we answer them one by one, or build something that handles them?'].join('\n'),
     optAnswerOnce: 'Answer them once',
     optBuildSystem: 'Build a system for it',
-
-    // ---- next move
-    nextHead: (title: string) => `“${title}” is done. What's next?`,
-    nextDek: 'The logical next step, while it is fresh.',
-    nextOpen: (title: string) => [`“${title}” is done.`].join('\n'),
-    nextFallback: 'Now that it exists, what would you build on top of it?',
-
-    // ---- your idea back
-    ideaHead: (date: string) => `On ${date} you wanted this.`,
-    ideaOpen: (date: string, quote: string) => [`On ${date}, you said: “${quote}”`, 'It is still waiting. Shall we do it now, or let it go?'].join('\n'),
-    optDoNow: 'Do it now',
-    optLetGo: 'Let it go',
-
-    // ---- milestone
-    milestoneRequests: 'requests done',
-    milestoneCommits: (project: string) => `commits on ${project}`,
-    milestoneHead: (value: string, label: string) => `${value} ${label}.`,
-    milestoneDek: 'What does this unlock?',
-    milestoneOpen: (value: string, label: string) => [`${value} ${label}. That's real.`, 'What does this unlock for you?'].join('\n'),
 
     // ---- is it worth it?
     worthHead: (project: string, share: number) => `${project} took ${n(share)}% of this week's spend`,
@@ -123,13 +101,11 @@ const M = defineMessages({
     refusedQuiet: 'That project has been quiet: talks are only about what is moving.',
     refusedCooldown: 'A talk like this one came recently for that project.',
     refusedEmpty: 'A talk needs a headline.',
-    refusedNewsFact: 'News needs at least one checked fact behind it (--fact).',
+    refusedFact: 'A talk is a claim that could be wrong: bring what shows it, with its number when there is one (--fact).',
     refusedSetting: (key: string) => `Not a setting a talk can change: ${key}`,
     notFound: 'This talk is not here anymore.',
     localOnly: 'Only from this machine.',
     personOnly: 'Only you can say this, from the app.',
-    doNowSaid: (quote: string) => `Let's do it now: “${quote}”`,
-    doNowBrief: (id: string) => `From a talk in For you: the person chose to do their own request ${id} now. Handle it as that request (link the session with weevils ask link ${id}).`,
     notOpen: 'This talk is already settled.',
     emptyLine: 'Say something first.',
     noModel: 'No AI can write this right now.',
@@ -150,15 +126,6 @@ const M = defineMessages({
       ops: 'You care about how the setup works day to day: machines, AI subscriptions, what runs where.',
       you: 'You bring back the person’s own earlier words, always credited to them, never as the team’s idea.',
     } as Record<string, string>)[r] ?? '',
-    positionPrompt: (o: { facts: string; context: string; lang: string }) =>
-      [
-        'You are the CEO of a small team that works for the person you are writing to. You did the homework: write this week\'s briefing on the project.',
-        'Raw facts (counts may not matter):',
-        o.facts,
-        'Where things stand now (project docs, goals with their open requests, requests at work, sessions at work):',
-        o.context,
-        `Write in ${o.lang}, to the person as "you" (never "the owner", "the user", "they"). "position": true only when the state above lets you take one real position backed by facts; else false and leave the rest empty. The position is about what matters most now for what the person wants (what stands between them and their users, what a real person hit, what keeps failing), not where the most requests pile up: counts back a position, they are not one. "headline": the position itself, a plain claim under 80 characters ("The Mac install is the one thing between us and new users"), never a title like "Where X stands". "facts": two or three checked facts from the state above that back it, each one short sentence with a number that means something ("3 of your 5 onboarding requests from 5 Dec are still open"); never commit or request counters unless they change the decision; numbers only from the live lists (never the docs\' estimates, never "about"), and never two different numbers for the same thing; never an empty field or a placeholder, never a bare request id like "(r1068)"; nothing cut. "recommendation": what you would do, with its trade-off, one sentence ("I'd put the next 48 hours on Mac and pause new UI work"). "question": one closed question answerable in a word ("Agree?") or by picking one of two options. "action": the recommendation as the person would ask it, imperative, under 12 words. "options": [] or exactly two short options when the question is a choice.`,
-      ].join('\n'),
     handledPrompt: (o: { headline: string; dek: string; facts: string; context: string; lang: string }) =>
       [
         'A team is about to raise a topic with the person (or keeps one on their screen). First check it against where things stand NOW.',
@@ -189,8 +156,6 @@ const M = defineMessages({
     firstNeverDek: 'Tes zones interdites. On t’en tiendra à l’écart.',
     firstNeverOpen: ['Toute équipe a des choses qu’elle s’est juré de ne plus faire.', 'Qu’est-ce que tu ne veux plus jamais faire ?'].join('\n'),
 
-    briefingHead: (project: string) => `Où en est ${project}`,
-
     patternAsksHead: (k: number) => `${n(k)} demandes disent la même chose`,
     patternAsksDek: (sample: string) => `« ${sample} » On y répond une fois, ou on construit quelque chose ?`,
     patternAsksPile: 'demandes',
@@ -201,22 +166,6 @@ const M = defineMessages({
     patternMailOpen: (k: number, subject: string) => [`${n(k)} messages sont arrivés sur « ${subject} ».`, 'On répond un par un, ou on construit quelque chose qui s’en charge ?'].join('\n'),
     optAnswerOnce: 'Y répondre une fois',
     optBuildSystem: 'En faire un système',
-
-    nextHead: (title: string) => `« ${title} » est fait. Et maintenant ?`,
-    nextDek: 'La suite logique, tant que c’est frais.',
-    nextOpen: (title: string) => [`« ${title} » est fait.`].join('\n'),
-    nextFallback: 'Maintenant que ça existe, qu’est-ce que tu construirais par-dessus ?',
-
-    ideaHead: (date: string) => `Le ${date}, tu voulais ça.`,
-    ideaOpen: (date: string, quote: string) => [`Le ${date}, tu as dit : « ${quote} »`, 'Ça attend toujours. On le fait maintenant, ou on laisse tomber ?'].join('\n'),
-    optDoNow: 'Le faire maintenant',
-    optLetGo: 'Laisser tomber',
-
-    milestoneRequests: 'demandes faites',
-    milestoneCommits: (project: string) => `commits sur ${project}`,
-    milestoneHead: (value: string, label: string) => `${value} ${label}.`,
-    milestoneDek: 'Qu’est-ce que ça débloque ?',
-    milestoneOpen: (value: string, label: string) => [`${value} ${label}. C’est du concret.`, 'Qu’est-ce que ça débloque pour toi ?'].join('\n'),
 
     worthHead: (project: string, share: number) => `${project} a pris ${n(share)} % des dépenses de la semaine`,
     worthDek: (commits: number) => `${n(commits)} ${commits === 1 ? 'commit en est sorti' : 'commits en sont sortis'}. Ça vaut le coup ?`,
@@ -284,13 +233,11 @@ const M = defineMessages({
     refusedQuiet: 'Ce projet est calme en ce moment : les conversations ne parlent que de ce qui bouge.',
     refusedCooldown: 'Une conversation de ce genre est venue récemment pour ce projet.',
     refusedEmpty: 'Une conversation a besoin d’un titre.',
-    refusedNewsFact: 'Une nouvelle a besoin d’au moins un fait vérifié (--fact).',
+    refusedFact: 'Une conversation est une affirmation qui peut être fausse : apporte ce qui la montre, avec son chiffre quand il y en a un (--fact).',
     refusedSetting: (key: string) => `Ce n’est pas un réglage qu’une conversation peut changer : ${key}`,
     notFound: 'Cette conversation n’est plus là.',
     localOnly: 'Seulement depuis cette machine.',
     personOnly: 'Toi seul peux dire ça, depuis l’app.',
-    doNowSaid: (quote: string) => `On le fait maintenant : « ${quote} »`,
-    doNowBrief: (id: string) => `Depuis une conversation dans Pour toi : la personne a choisi de faire maintenant sa propre demande ${id}. Traite-la comme cette demande (relie la session avec weevils ask link ${id}).`,
     notOpen: 'Cette conversation est déjà réglée.',
     emptyLine: 'Dis quelque chose d’abord.',
     noModel: 'Aucune IA ne peut écrire ça pour l’instant.',
@@ -309,15 +256,6 @@ const M = defineMessages({
       ops: 'Tu t’occupes de comment l’installation marche au quotidien : machines, abonnements IA, ce qui tourne où.',
       you: 'Tu ramènes les propres mots de la personne, toujours crédités à elle, jamais comme une idée de l’équipe.',
     } as Record<string, string>)[r] ?? '',
-    positionPrompt: (o: { facts: string; context: string; lang: string }) =>
-      [
-        'Tu es le CEO d’une petite équipe qui travaille pour la personne à qui tu écris. Tu as fait tes devoirs : écris le point de la semaine sur le projet.',
-        'Faits bruts (les compteurs ne comptent pas forcément) :',
-        o.facts,
-        'Où en sont les choses maintenant (docs du projet, objectifs et leurs demandes ouvertes, demandes en cours, sessions au travail) :',
-        o.context,
-        `Écris en ${o.lang}, à la personne en la tutoyant (jamais « le propriétaire », « l’utilisateur », « il »). "position" : true seulement si l’état ci-dessus permet de prendre une vraie position appuyée sur des faits ; sinon false et le reste vide. La position porte sur ce qui compte le plus maintenant pour ce que la personne veut (ce qui la sépare de ses utilisateurs, ce qu’une vraie personne a rencontré, ce qui échoue encore), pas sur l’endroit où s’empilent le plus de demandes : les nombres appuient une position, ils n’en sont pas une. "headline" : la position elle-même, une affirmation simple de moins de 80 caractères (« L’installation Mac est la seule chose entre nous et de nouveaux utilisateurs »), jamais un titre comme « Où en est X ». "facts" : deux ou trois faits vérifiés de l’état ci-dessus qui l’appuient, chacun une phrase courte avec un nombre qui a du sens (« 3 de tes 5 demandes d’onboarding du 5 déc. sont encore ouvertes ») ; jamais de compteurs de commits ou de demandes s’ils ne changent pas la décision ; des nombres seulement tirés des listes en direct (jamais les estimations des docs, jamais « environ »), et jamais deux nombres différents pour la même chose ; jamais de champ vide ni de texte à remplir, jamais un numéro de demande seul comme « (r1068) » ; rien de coupé. "recommendation" : ce que tu ferais, avec son prix, en une phrase (« Je mettrais les 48 prochaines heures sur le Mac et je mettrais en pause le nouveau travail d’interface »). "question" : une question fermée à laquelle on répond d’un mot (« D’accord ? ») ou en choisissant entre deux options. "action" : la recommandation telle que la personne la demanderait, à l’impératif, moins de 12 mots. "options" : [] ou exactement deux options courtes quand la question est un choix.`,
-      ].join('\n'),
     handledPrompt: (o: { headline: string; dek: string; facts: string; context: string; lang: string }) =>
       [
         'Une équipe s’apprête à aborder un sujet avec la personne (ou le garde sur son écran). Vérifie-le d’abord contre où en sont les choses MAINTENANT.',
@@ -380,18 +318,14 @@ export const levelOf = (age: number): Level => LEVELS[Math.min(14, Math.max(1, M
 /** What each kind of talk is, for the model (never shown). */
 const KIND_IS: Record<string, string> = {
   first: 'a first question to someone new: the team wants their answer, in their own words',
-  briefing: 'where a project stands this week: a position, the facts behind it, a recommendation',
   pattern: 'the same thing keeps coming up, and it deserves one decision',
-  next: 'something was finished and checked. Say what was finished and what it gives them. The next step is proposed apart, by someone else: never mention a next step, never end on a question',
   fork: 'two real directions, and the person chooses',
   pushback: 'the team respectfully disagrees with something, and says why',
   plain: 'something serious the team wants to talk through',
-  idea: 'something the person asked for a while ago and that still waits: do it now, or let it go',
-  milestone: 'a round number was reached: a real win',
   worth: 'what was spent, against what came out of it',
   agree: 'a choice about the setup that depends on how the person likes to work',
   news: 'something that just happened and is worth telling',
-  // A next step an agent brings (server/talks.ts kindFor): the proposal is the news.
+  // A next step (server/talks.ts kindFor): the proposal is the news.
   proposal: 'the team proposes a next step, from what the facts show. The proposed step is the point: say what it builds on, then the step itself',
 }
 
@@ -503,24 +437,6 @@ export const PROMPTS = {
           ...TAIL,
           '[[go]] only when the person just agreed to the action on the table (yes, go, do it, let\'s work…). Then your answer is a few words in the language of the conversation (in English: "On it."), and [[action: …]] repeats that action as it was written.',
         ]),
-    ].join('\n')
-  },
-  /** The first line under « X is done. What's next? »: the logical next step, proposed once the card is seen. */
-  propose: (given: { age: number; shipped: string; project: string; facts: string; context: string; lang: string; you: string }) => {
-    const o = unbracket(given)
-    const l = levelOf(o.age)
-    return [
-      'You are the product lead of a small team that works for the person you are writing to. Something just shipped and was verified. Your line appears right under that news, in a card of their feed, while you write it.',
-      `Shipped: ${o.shipped}${o.project ? ` (project ${o.project})` : ''}`,
-      'Facts (true; use no other numbers, dates or names):',
-      o.facts || '(none)',
-      ...(o.context ? ['Where things stand now:', o.context] : []),
-      '',
-      `Write in ${o.lang}. ${o.you} One or two short sentences of plain text: since that exists now, the next step is one concrete, modest step that follows from it. 1 to 3 key words in **bold**, never a whole sentence. No question, no greeting, no list, no emoji.`,
-      `Told at the level they chose (${o.age} of 14). ${l.voice} Never mention the level.`,
-      `${SOURCES} Look at the sessions above first: when one already does that step, say so and send the person there instead of proposing it again.`,
-      '',
-      ...TAIL,
     ].join('\n')
   },
 }

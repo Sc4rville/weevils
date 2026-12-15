@@ -26,8 +26,6 @@ export interface OutcomeWriter {
   thread(projectId: string | undefined, t: { title: string; next: string; requests?: string[] }): Promise<{ ref?: string } | null>
   /** A rule weevboss follows from now on (its notes). */
   rule(text: string, from: string): boolean
-  /** A request settled by the person in a talk (let it go). */
-  drop(id: string, note: string): boolean
 }
 
 export function outcomeWriter(o: { ledger?: () => Ledger | null | undefined; docs?: () => Promise<ProjectDocs | null> }): OutcomeWriter {
@@ -72,12 +70,6 @@ export function outcomeWriter(o: { ledger?: () => Ledger | null | undefined; doc
       const l = ledger()
       if (!l) return false
       try { l.remember('rule', text, from); return true } catch { return false }
-    },
-    drop(id, note) {
-      const l = ledger()
-      if (!l?.ask(id)) return false
-      // i18n-ignore-next-line : status and author ids
-      try { l.setStatus(id, 'dropped', 'user', note); return true } catch { return false }
     },
   }
 }

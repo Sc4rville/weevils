@@ -1,6 +1,6 @@
 // The facts the talks' scout reads (server/talks-scout.ts), gathered from the live server: the request ledger, the
-// projects and their real conversations, git in the repos this machine holds, spend, the automations' runs, outside
-// messages, the AI engines and the machines. Nothing is guessed: a figure this machine cannot read is left out.
+// projects and their real conversations, git in the repos this machine holds, spend, outside messages, the AI engines
+// and the machines. Nothing is guessed: a figure this machine cannot read is left out.
 
 import { execFile } from 'node:child_process'
 import fs from 'node:fs'
@@ -8,7 +8,7 @@ import path from 'node:path'
 import type { Session, Snapshot } from '../shared/api.ts'
 import { ENGINE_NAME } from '../shared/engines.ts'
 import type { Ask, Goal } from '../shared/ledger.ts'
-import type { AskFact, Facts, ProjectFacts, ShippedFact } from './talks-scout.ts'
+import type { AskFact, Facts, ProjectFacts } from './talks-scout.ts'
 import { ACTIVE_MS } from '../shared/talks.ts'
 import type { Talks } from './talks.ts'
 
@@ -22,12 +22,8 @@ export interface FactsHost {
   eligible(s: Session): boolean
   ledger(): { asks(f: 'all'): Ask[]; goals(all?: boolean): Goal[] } | null | undefined
   repoDir(repo: string): string
-  /** The automations and their runs (optimizers.recapAutos). */
-  autos(): { id: string; title: string; runs: { at: number; ok: boolean; note?: string }[] }[]
   /** Outside messages of the stream (kind mail). */
   mails(): { who: string; subject: string; at: number }[]
-  /** Work landed on main by itself (For you items carrying a land win). */
-  landed(): ShippedFact[]
   /** Spend entries of the last days (server/spend.ts entries). */
   spend(): { at: number; sid: string; cost: number }[]
   /** Machines with their kind, load (0-100) and online state (server/your-factory.ts factoryView). */
@@ -75,10 +71,9 @@ export async function gatherFacts(host: FactsHost): Promise<Facts> {
   const asks = ledger?.asks('all') ?? []
   const goals = ledger?.goals(true) ?? []
 
-  // Each project: its last real activity, its goal, its commits, its requests done, its share of the spend.
+  // Each project: its last real activity, its commits, its share of the spend.
   const last = new Map<string, number>()
   for (const s of real) last.set(s.projectId, Math.max(last.get(s.projectId) ?? 0, s.lastActivityAt))
-  const projectOf = (a: Ask) => a.dispatches.map((d) => sessionProject.get(d.session)).find(Boolean)
   const spend = host.spend().filter((e) => now - e.at <= WEEK)
   const total = spend.reduce((k, e) => k + (e.cost || 0), 0)
   const projects: ProjectFacts[] = []
@@ -90,21 +85,11 @@ export async function gatherFacts(host: FactsHost): Promise<Facts> {
     const live = now - lastActivityAt <= ACTIVE_MS
     const dir = p.repos[0] ? localDir(host, p.repos[0]) : null
     if (dir) {
-      const won = purposeWinning(dir)
-      if (won) { f.goal = won; purposeAnywhere = true }
+      if (purposeWinning(dir)) purposeAnywhere = true
       if (live) {
         try { f.commits7 = Number((await git(dir, ['rev-list', '--count', '--since=7.days', 'HEAD'])).trim()) || 0 } catch { /* not readable */ }
-        try { f.commitsTotal = Number((await git(dir, ['rev-list', '--count', 'HEAD'])).trim()) || 0 } catch { /* not readable */ }
       }
     }
-    if (!f.goal) {
-      // The ledger's goal its requests served most (goals are not per project: only one its own requests point to).
-      const count = new Map<string, number>()
-      for (const a of asks) if (a.goal && projectOf(a) === p.id) count.set(a.goal, (count.get(a.goal) ?? 0) + 1)
-      const best = [...count].sort((a, b) => b[1] - a[1]).map(([id]) => goals.find((g) => g.id === id && g.status === 'active')).find(Boolean)
-      if (best) f.goal = best.title
-    }
-    f.done7 = asks.filter((a) => a.status === 'done' && a.closedAt && now - a.closedAt <= WEEK && projectOf(a) === p.id).length
     if (total >= 1) {
       const mine = spend.filter((e) => sessionProject.get(e.sid) === p.id).reduce((k, e) => k + (e.cost || 0), 0)
       f.spendShare = (mine / total) * 100
@@ -112,18 +97,7 @@ export async function gatherFacts(host: FactsHost): Promise<Facts> {
     projects.push(f)
   }
 
-  const askFacts: AskFact[] = asks.map((a) => ({ id: a.id, text: a.text, quote: a.quote, at: a.at, progressAt: a.progressAt, from: a.from, status: a.status }))
-  const shipped: ShippedFact[] = [
-    ...asks
-      .filter((a) => a.status === 'done' && a.closedAt && now - a.closedAt <= 2 * DAY && a.dispatches.some((d) => d.evidence))
-      .map((a) => ({ key: a.id, title: a.title || a.text, at: a.closedAt!, ...(projectOf(a) ? { projectId: projectOf(a) } : {}) })),
-    ...host.landed().filter((s) => now - s.at <= 2 * DAY),
-  ]
-  const autos = host.autos().map((o) => {
-    const week = o.runs.filter((r) => now - r.at <= WEEK)
-    const failed = week.filter((r) => !r.ok)
-    return { id: o.id, title: o.title, fails7: failed.length, ...(failed.at(-1)?.note ? { lastNote: failed.at(-1)!.note } : {}) }
-  })
+  const askFacts: AskFact[] = asks.map((a) => ({ id: a.id, text: a.text, status: a.status }))
 
   // The engines: the main one ran out (an episode of the relay), the other one connected.
   const connected = snap.connectedEngines ?? []
@@ -148,8 +122,7 @@ export async function gatherFacts(host: FactsHost): Promise<Facts> {
   }
 
   return {
-    now, projects, noGoals: !goals.length && !purposeAnywhere, asks: askFacts, shipped,
-    requestsDone: asks.filter((a) => a.status === 'done').length, autos, mails: host.mails(), ...(engines ? { engines } : {}), ...(machines ? { machines } : {}),
+    now, projects, noGoals: !goals.length && !purposeAnywhere, asks: askFacts, mails: host.mails(), ...(engines ? { engines } : {}), ...(machines ? { machines } : {}),
   }
 }
 

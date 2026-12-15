@@ -122,6 +122,7 @@ weevils post "texte" [--title "titre"] [--action "libellé::quoi faire"]…   we
   usage+=$'\n''weevils landed <commit>   ce commit est-il sur next (ou la branche par défaut) et servi par cette installation ? À lancer avant de dire « livré »' # i18n-ignore
   usage+=$'\n''weevils docs thread open "titre" --next "…" | update T-4 [--next "…"] | close T-4 ["résultat"]   weevils docs purpose <section> "texte" [--replace]' # i18n-ignore
   usage+=$'\n''weevils captures [mots] [--ui] [--json]   les écrans pris avec l’appareil photo de l’app, les plus récents d’abord' # i18n-ignore
+  usage+=$'\n''weevils looks [--days 14] [--json]   ce que la personne regarde vraiment dans « pour toi » (cette machine seulement)' # i18n-ignore
   usage+=$'\n''weevils mem   weevils mem search <mots>   weevils mem add [rule|decision|fact] "texte"   weevils mem rm <id>' # i18n-ignore
   usage+=$'\n''  preuve d’un résultat (post, show) : --demonstrated "où" --verified "environnement" --limit "non vérifié"…' # i18n-ignore
   usage+=$'\n''weevils weevbook backfill | check [--repair] | compare [--verbose] | resume <fil> [--wait] | sync status | vault setup|push|restore|status' # i18n-ignore
@@ -202,6 +203,7 @@ weevils mem   weevils mem search <words>   weevils mem add [rule|decision|fact] 
   m_talk_posted='talk brought to For you: %s (%s). The person answers it right in the card.'
   export WVM_NO_TALKS='no open talks'
   usage+=$'\n''  evidence of a result (post, show): --demonstrated "where" --verified "environment" --limit "not checked"…'
+  usage+=$'\n''weevils looks [--days 14] [--json]   what the person really looks at in For you (this machine only)'
   usage+=$'\n''weevils weevbook backfill | check [--repair] | compare [--verbose] | resume <thread> [--wait] | sync status | vault setup|push|restore|status'
   usage+=$'\n''weevils weevbook proposals | agree [<id>] | decline [<id>] | move <session|thread> --to <machine> [--engine claude|codex] [--account <name>] [--force] | machines'
   usage+=$'\n''weevils connector [revoke <id>|chatgpt|claude-ai|all]   weevils address [claim <name> | release]'
@@ -662,6 +664,10 @@ if not full and len(msgs)>len(shown): print(E['WVM_MORE'].format(s['id'][:8]))
     # A backend result as a calm picture: a mermaid flowchart → thin cards, fine flows, what changed in one quiet accent (server/diagram.mjs).
     shift
     WEEVILS_LANG=$(wv_lang) exec "$(wv_node_bin)" "$(wv_server)/diagram.mjs" "$@" ;;
+  looks)
+    # What the person really looks at in For you (server/foryou-looks.ts): read from this machine's own file, never sent.
+    shift
+    WEEVILS_LANG=$(wv_lang) exec "$(wv_node_bin)" "$(wv_server)/foryou-looks-cli.ts" "$@" ;;
   landed)
     # Is a commit really there (server/landed.ts)? On a branch that ships (next, the default branch) and, for weevils'
     # own code, in what this install serves. Say « landed » or « live » only after it passes.

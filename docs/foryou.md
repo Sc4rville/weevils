@@ -364,6 +364,48 @@ One single-flight loop spends the model budget; publication has its own persiste
   minutes, insight every ten minutes and at most one per repo/day, plus batched mail summaries.
 - Prompts live in `server/i18n/foryou-curator.ts` (French and English). Generated items keep their language.
 
+### 3.6 What the person looks at (`server/foryou-looks.ts`, `src/ui/foryou-looks.ts`) — 2026-12-15
+
+The feed has one reader, and « seen » alone says nothing of time. So the app measures, on the person's own device,
+what really stays in view and what is tapped; it is kept on this machine only, and decides later what is never
+touched and can go.
+
+- **The app** (`useLooks`, wired in `ForYouPage`). A sitting is For you on screen: its id (random), when it opened,
+  a rough device kind (`phone`: a coarse pointer on a screen at most 900 px wide; else `desk`). A sitting goes on
+  when the person comes back within 10 minutes; later, a new one starts. For each card that comes on screen (its
+  `[data-fy]` element): its id, its kind (a talk's as `talk-<kind>`), tone, format, whether it carries a picture, its
+  place in the list, and the milliseconds at least half of it stayed in view (or it filled half the screen) while the
+  page was visible and For you the page on top (`shell.tsx` `isTopPage`). Whether the last card of the list came on
+  screen. Each tap, with what it touched: `picture`, `clip`, `link`, `action` (a button), `option` (a talk's),
+  `field` (a talk's field, or the box of a post opened; once per card and sitting), `open` (the session, the
+  thread), `dial` (the mental age), `post` (the post's own head). The sheet of a post opened says whose it is
+  (`data-fy-sheet`) and what its steps do (`data-look`). One IntersectionObserver and listeners for click, focus,
+  visibility, the page on top and `pagehide`: no work on scroll, no layout read, nothing counted while hidden, nothing
+  the person sees changes. A batch goes at most every 15 s while something happens, when the page is hidden or left
+  (`sendBeacon`), and when For you closes. A card's kind and place go once per sitting, then only the time added.
+  An automated browser sends nothing.
+- **The route** `POST /api/foryou/looks` (wired in `foryouRoutes`): only the person's own signed-in browser leaves a
+  trace, the same test as « seen » (`boss-door.ts` `speaksForUser`: a cookie from the access code, never a capture's
+  short sign-in, not automated). A capture, a script, an agent get the same `{ ok: true }` and nothing is written.
+- **The file** `DATA_DIR/foryou-looks.jsonl`, mode 0600, one line of JSON per batch (`{ t, s, at, dev, n, end?, cards,
+  taps }`): ids and kinds, never a post's words; unknown fields are dropped. Bounded: 120 cards and 60 taps per
+  request, 2000 lines and 1.5 MB per day, lines older than 60 days leave on the first batch of a day, and past 4 MB the
+  oldest go until it is under 3 MB.
+- **Never sent anywhere.** No route reads it back, no page shows it, nothing a model reads includes it (weevboss's
+  context, the curator, the digest). What leaves the machine carries only its own folders: the weevbook and its vault
+  (`DATA_DIR/weevbook`, the custom layer's `style.css` and themes), never the data folder's files.
+- **Off**: `WEEVILS_LOOKS=0` in the install's settings (`weevils config set WEEVILS_LOOKS 0`, applied at once): the
+  route answers `{ ok: true, off: true }` to everyone and writes nothing, and the app stops sending until it is
+  opened again.
+- **The reader** `weevils looks [--days 14] [--json]` (`server/foryou-looks-cli.ts`, this machine's file only): how
+  many sittings, on which device, at what hours (the person's clock), how often the end of the list was reached; per
+  kind of card (kind, tone, with or without a picture): how many came on screen (once per sitting), how many were
+  looked at for a second or more, the middle time in view, the taps by target; the five cards looked at longest; the
+  kinds never looked at for a second nor tapped, and those looked at and never tapped.
+- Seen stays the person's too: `POST /api/foryou/seen` marks posts seen and `POST /api/talks/:id/open` sets a talk's
+  `seenAt` only for the same test; a talk is `opened` only by what speaks for the person (say, act, settle). Tests:
+  `server/foryou-looks.test.ts`, `src/ui/foryou-looks.test.ts`.
+
 ## 4. App
 
 ### 4.1 Where it lives

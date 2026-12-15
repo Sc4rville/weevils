@@ -331,6 +331,10 @@ downloads (the last day's, up to 200 MB each, finished plain files of its downlo
 `~/Downloads/<machine>/`; `weevils downloads` and `weevils fetch <machine>:<name>` cover the rest.
 `WEEVILS_SHARE_DOWNLOADS=0` turns it off on a machine (on a Mac it is off unless set to 1).
 
+For you measures what the person really looks at in it (what stays in view, for how long, what is tapped), on their
+own signed-in browser only, kept in one private file of the main machine's data folder and never sent anywhere
+(docs/foryou.md, 3.6); `weevils looks` reads it. `WEEVILS_LOOKS=0` turns it off.
+
 New sessions nobody placed go where `WEEVILS_PLACEMENT` says (`server/machine-pick.ts`, on the main machine):
 `balanced`, the default, picks the least busy connected machine; `prefer:<machine>` (its name or id) sends them to
 that machine while it is not saturated and has room in a burst, and to the least busy of the others only then. Either

@@ -49,6 +49,7 @@ import SM from './i18n/sleep.ts'
 import { ForYouNumbers } from './foryou-numbers.ts'
 import { automationRunDir, saysNothingHappened } from './quiet-run.ts'
 import { dayKey } from './user-time.ts'
+import { notLiveYet, ShipCheck, type Ship } from './foryou-live.ts'
 
 type Handler = (req: http.IncomingMessage, res: http.ServerResponse, url: URL, params: string[]) => Promise<void> | void
 type Json = (res: http.ServerResponse, status: number, body: unknown) => void
@@ -579,6 +580,8 @@ interface Stored {
   themes?: string[]
   /** Waiting for its themes: never shown before the running app has them all (server/live-themes.ts). */
   held?: boolean
+  /** A session's result: what is left before its work is live, read from git (server/foryou-live.ts). */
+  ship?: Ship
 }
 
 interface LiveState {
@@ -861,6 +864,7 @@ export class ForYou {
     const now = this.now()
     this.put(this.sessionItem(s, { tone: 'result', text, at: back ? Math.min(now, s.lastActivityAt || now) : now, ...(body ? { body } : {}), ...(mediaIds.length ? { mediaIds } : {}) }))
     this.titleResult(`s:${s.id}`)
+    void this.checkShipped()
     // Picked up late: already counted, or from another day.
     if (back) return this.changed()
     this.s.delivered = { day: day(now), ...this.deliveredToday(now) }
@@ -1558,6 +1562,18 @@ export class ForYou {
     if (moved) this.save()
   }
 
+  private ships = new ShipCheck()
+  /** What is left before each recent result is live (server/foryou-live.ts), read in the background: new results at
+   *  once, those with something left again while For you is looked at. */
+  checkShipped(): Promise<void> {
+    let snap: Snapshot | undefined
+    return this.ships.run(() => this.s.items, (id) => {
+      const s = (snap ??= this.w.snapshot()).sessions.find((x) => x.id === id)
+      // Still at work (a picture posted mid-turn): read once the turn is over.
+      return !s || s.status === 'working' ? undefined : s.machineId === this.machineId && s.cwd ? { cwd: s.cwd, since: s.openedAt } : null
+    }, { now: this.now, wanted: this.wanted(), changed: () => this.changed() })
+  }
+
   /** The curator's line for a session result (null: it kept nothing, the headline stays). */
   resultLine(id: string, line: string | null, l?: Lang) {
     const i = this.get(id)
@@ -1728,6 +1744,7 @@ export class ForYou {
       out.text = text
       if (out.actions) out.actions = out.actions.filter(a => !internalFeedUpdate(a.label))
     }
+    if (i.ship?.left && out.tone === 'result') notLiveYet(out, i.ship.left)
     const result = humanFeedItem(reviewedEditorial(out, i.text, this.reviewed().editorial))
     // A button already tapped: the card says what became of it (sent, then weevboss's answer) instead of offering it
     // again; the other buttons stay under it. Work that existed before the card (unrelated tasks it points to) and a

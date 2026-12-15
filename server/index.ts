@@ -648,6 +648,8 @@ if (foryou) {
   setTimeout(() => foryou.titleRecentResults(), 15_000).unref?.()
   // And a card left untitled later (a title call that failed, a rewrite at the wrong moment) heals without a restart.
   setInterval(() => foryou.titleRecentResults(2), 10 * 60_000).unref?.()
+  // A result whose work is not live yet says what is left, and turns plain once it is (server/foryou-live.ts).
+  setInterval(() => void foryou.checkShipped(), 60_000).unref?.()
   // « What's new » (server/whats-new.ts): at most one card a week, while the app looks, never one per update.
   const news = whatsNew({ changelog: path.join(import.meta.dirname, '..', 'docs', 'changelog.md'), file: path.join(DATA_DIR, 'whats-new.json') })
   setInterval(() => {

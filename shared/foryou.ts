@@ -205,7 +205,8 @@ export interface ForYouItem {
   themes?: string[]
   /** The words of the item, short (a result, a thought, a summary). Plain text. */
   text: string
-  /** A question card: its short title, in bold above the question (the question itself is the text). */
+  /** A question card: its short title, in bold above the question (the question itself is the text). A result whose
+   *  work is not live yet (server/foryou-live.ts): what is left, as its title. */
   lead?: string
   /** mail: the whole message, unfolded in place on a tap. */
   body?: string

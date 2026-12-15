@@ -123,6 +123,24 @@ Class `ForYou(w, deps)`, built like `Optimizers`: JSON file `DATA_DIR/foryou.jso
   snapshot (`Snapshot.foryou?`).
 - The result text of a session is its last assistant message (compaction preambles skipped, 600 chars). Remote
   sessions go through `detailAny()`.
+- **« Done » only when it is live** (`server/foryou-live.ts`, r1252). A session's result, and a picture it posted
+  (`media`, tone `result`), is read against git in the background (`ForYou.checkShipped`: at once when the result is
+  written, then each minute from `index.ts`), never in `view()`. Its commits: the ids its closing words name
+  (`commitsIn`) and the last ones the session made in its folder since it started (6 at most, git calls of 5 s at
+  most; a session still at work is read once its turn is over). One of them on no branch that ships
+  (`shippedRefs`) → a merge is left; all on one, in the repository this install runs from → `landedState`'s served
+  check: the app not rebuilt, the server not restarted, or both. A commit no branch holds any more (rebased, amended)
+  says nothing. Every commit there, no commit, not a git folder, git failing, a session of another machine → nothing
+  is claimed and the card is as it was: never hidden, never a failure card. The answer is kept on the stored item
+  (`ship: { left?, shas?, cwd?, at }`); results of the last 3 days with something left are read again (their commits
+  only) at most every 5 minutes while For you is looked at (`wanted()`), and at once after a restart of the server.
+  Once nothing is left the card is a plain result by itself: the revision moves, no notification, not unseen again.
+  While something is left, `view()` puts it in the card's title (`lead`, catalog `server/i18n/foryou-live.ts`:
+  « Ready, not merged yet », « Ready, not live yet: waits for a restart »…) and drops a leading « Done: », « Fait : »,
+  « Terminé. »… from its words (`withoutDone`), so the card never says both; `postParts` draws the lead as the title
+  and the outcome under it. No footnote, no badge. At the source, agents are told (`server/i18n/readable-replies.ts`)
+  to head their report with « **Done:** » only once the person can use it (`weevils landed <commit>` for code), else
+  with what is ready and what is left.
 
 ### 3.2 Routes (`foryouRoutes`, spread next to the other route tables)
 

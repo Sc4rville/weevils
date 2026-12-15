@@ -297,6 +297,8 @@ function rawParts(item: ForYouItem): { title: string; text: string } {
   }
   if (item.kind === 'session' && item.tone === 'alert') return { title: shortLine(cleanSubject(item.title ?? ''), TITLE_MAX) || shortLine(item.text), text: item.title ? shortText(item.text) : '' }
   if (f === 'piece') return { title: shortLine(cleanSubject(item.title ?? ''), TITLE_MAX), text: item.text.trim() }
+  // A result not live yet (server/foryou-live.ts): what is left is its title, the outcome its text.
+  if (item.lead && item.tone === 'result' && (item.kind === 'session' || item.kind === 'media')) return { title: shortLine(item.lead, TITLE_MAX), text: shortText(item.kind === 'media' ? [item.title, item.text].filter(Boolean).join(' ') : item.text) }
   if (item.kind === 'session') {
     // The outcome is the title; the report's next words are the text. The session's own title goes on the source line.
     const [t, rest] = split(item.text)

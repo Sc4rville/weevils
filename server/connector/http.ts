@@ -207,15 +207,10 @@ export function connectorHttp(o: ConnectorHttpOptions) {
     const result = (r: unknown) => ({ jsonrpc: '2.0', id: m.id, result: r })
     const p = m.params ?? {}
     switch (m.method) {
-      // server/discover: what ChatGPT asks before each call since 16 Dec (the stateless MCP draft's « who are you »):
-      // the same answer as initialize, so it gets the instructions too; a « method not found » there cost it nothing
-      // visible, but left it without them.
-      case 'initialize':
-      case 'server/discover': {
+      case 'initialize': {
         const asked = typeof p.protocolVersion === 'string' ? p.protocolVersion : ''
         return result({
           protocolVersion: PROTOCOL_VERSIONS.includes(asked) ? asked : PROTOCOL_VERSIONS[0],
-          ...(m.method === 'server/discover' ? { supportedVersions: PROTOCOL_VERSIONS } : {}),
           capabilities: { tools: { listChanged: false } },
           serverInfo: { name: 'weevils', title: 'weevils', version: '1' },
           instructions: INSTRUCTIONS,
@@ -238,6 +233,11 @@ export function connectorHttp(o: ConnectorHttpOptions) {
         return result({ resourceTemplates: [] })
       case 'prompts/list':
         return result({ prompts: [] })
+      // server/discover (MCP 2026-07-28, ChatGPT asks it before every call): « method not found », so the client goes
+      // on with the versions answered here. On 16 Dec an initialize-shaped answer to it, without 2026-07-28 in its
+      // versions, made ChatGPT refuse the server (« discover response was inconsistent ») for three hours.
+      case 'server/discover':
+        return rpcError(m.id, -32601, `Method not found: ${m.method}`) // i18n-ignore: protocol text
       default:
         log(`[connector] ${APP_NAMES[ctx.app]} ${ctx.grant ?? ''}: unknown method ${m.method.replace(/[^\w./-]/g, '?').slice(0, 60)}`) // i18n-ignore: log
         return rpcError(m.id, -32601, `Method not found: ${m.method}`) // i18n-ignore: protocol text

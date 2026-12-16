@@ -200,11 +200,36 @@ describe('sign-in, end to end', () => {
     expect(ir.capabilities).toEqual({ tools: { listChanged: false } })
     expect(ir.instructions).toContain('ask_weevboss')
     expect((await rpc(tokens.access_token, { jsonrpc: '2.0', method: 'notifications/initialized' })).status).toBe(202)
-    // server/discover, which ChatGPT asks before every call since 16 Dec: the same answer, instructions included.
-    const disc = JSON.parse((await rpc(tokens.access_token, { jsonrpc: '2.0', id: 9, method: 'server/discover', params: {} })).text).result
-    expect(disc.instructions).toBe(ir.instructions)
-    expect(disc.supportedVersions).toContain('2025-06-18')
-    expect(disc.capabilities).toEqual({ tools: { listChanged: false } })
+    // The discovery as ChatGPT runs it (16 Dec: MCP 2026-07-28, server/discover first), twice: the same answers both
+    // times, server/discover « method not found » (an answer of its own made ChatGPT refuse the server), every tool's
+    // schema a well-formed JSON Schema.
+    const discovery = async () => {
+      const h = { 'mcp-protocol-version': '2026-07-28', 'mcp-method': 'server/discover' }
+      const disc = JSON.parse((await rpc(tokens.access_token, { jsonrpc: '2.0', id: 9, method: 'server/discover', params: {} }, h)).text)
+      const again = JSON.parse((await rpc(tokens.access_token, { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'openai-mcp', version: '1.0.0' } } })).text)
+      const tools = JSON.parse((await rpc(tokens.access_token, { jsonrpc: '2.0', id: 2, method: 'tools/list' }, { accept: 'application/json, text/event-stream' })).text)
+      return { disc, again, tools }
+    }
+    const one = await discovery()
+    expect(await discovery()).toEqual(one)
+    expect(one.disc).toEqual({ jsonrpc: '2.0', id: 9, error: { code: -32601, message: 'Method not found: server/discover' } })
+    expect(one.again.result).toEqual(ir)
+    const TYPES = ['object', 'array', 'string', 'integer', 'number', 'boolean', 'null']
+    const wellFormed = (s: Record<string, unknown>, at: string): void => {
+      if (s.type !== undefined) expect(TYPES, at).toContain(s.type)
+      if (s.enum !== undefined) expect(Array.isArray(s.enum) && s.enum.length > 0, at).toBe(true)
+      if (typeof s.pattern === 'string') expect(() => new RegExp(s.pattern as string), at).not.toThrow()
+      const props = (s.properties ?? {}) as Record<string, Record<string, unknown>>
+      for (const k of (s.required ?? []) as string[]) expect(Object.keys(props), `${at}.required`).toContain(k)
+      for (const r of (s.anyOf ?? []) as { required: string[] }[]) for (const k of r.required) expect(Object.keys(props), `${at}.anyOf`).toContain(k)
+      for (const [k, sub] of Object.entries(props)) wellFormed(sub, `${at}.${k}`)
+      if (s.items) wellFormed(s.items as Record<string, unknown>, `${at}[]`)
+    }
+    for (const t of one.tools.result.tools as { name: string; description: string; inputSchema: Record<string, unknown> }[]) {
+      expect(t.description.length, t.name).toBeGreaterThan(0)
+      expect(t.inputSchema.type, t.name).toBe('object')
+      wellFormed(t.inputSchema, t.name)
+    }
     const list = JSON.parse((await rpc(tokens.access_token, { jsonrpc: '2.0', id: 2, method: 'tools/list' })).text).result.tools
     expect(list.map((t: { name: string }) => t.name)).toEqual(TOOLS.map((t) => t.name))
     const sent = JSON.parse((await rpc(tokens.access_token, { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'send_to_weevboss', arguments: { conversation: 'from-the-fake-app', app: 'chatgpt', offset: 0, final: true, title: 'Fake chat', messages: [{ role: 'user', text: 'hello' }, { role: 'assistant', text: 'hi there' }] } } })).text)

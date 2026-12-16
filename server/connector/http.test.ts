@@ -10,7 +10,7 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { isLocal } from '../http.ts'
 import { loginLimiter } from '../login-limit.ts'
-import { connectorHttp, baseOf } from './http.ts'
+import { connectorHttp, baseOf, MODERN_VERSION } from './http.ts'
 import { ConnectorAuth, codeFingerprint, ACCESS_MS } from './oauth.ts'
 import { Connector } from './tools.ts'
 
@@ -142,6 +142,56 @@ describe('discovery', () => {
     expect(baseOf(req({ host: '127.0.0.1:4179' }), 'https://weevils.example.com/')).toBe('https://weevils.example.com')
     expect(baseOf(req({ host: 'other.example.org', 'x-forwarded-proto': 'https' }), 'https://weevils.example.com')).toBe('https://other.example.org')
     expect(baseOf(req({ host: 'evil.example"/><script>' }), 'https://weevils.example.com')).toBe('https://weevils.example.com')
+  })
+})
+
+describe('MCP 2026 stateless discovery', () => {
+  const request = (method: string, params: Record<string, unknown> = {}, version = MODERN_VERSION) => ({
+    jsonrpc: '2.0', id: 8, method,
+    params: { ...params, _meta: { 'io.modelcontextprotocol/protocolVersion': version, 'io.modelcontextprotocol/clientCapabilities': {} } },
+  })
+  const headers = (method: string, name?: string, version = MODERN_VERSION) => ({
+    'mcp-protocol-version': version, 'mcp-method': method, ...(name ? { 'mcp-name': name } : {}),
+  })
+  it('discovers, lists and calls authenticated tools without initialize, then preserves the original message', async () => {
+    const { tokens } = await connect({ callback: GPT_CB })
+    const token = tokens.access_token
+    const d = await rpc(token, request('server/discover'), headers('server/discover'))
+    expect(d.status).toBe(200)
+    expect(JSON.parse(d.text).result).toMatchObject({
+      resultType: 'complete', supportedVersions: expect.arrayContaining([MODERN_VERSION, '2025-11-25']),
+      capabilities: { tools: { listChanged: false } },
+      _meta: { 'io.modelcontextprotocol/serverInfo': { name: 'weevils' } },
+    })
+    const listed = await rpc(token, request('tools/list'), headers('tools/list'))
+    expect(listed.status).toBe(200)
+    expect(JSON.parse(listed.text).result.tools.map((t: { name: string }) => t.name)).toContain('send_to_weevboss')
+    const original = 'Original prompt: ' + 'Keep every character. '.repeat(400)
+    const args = { conversation: 'modern-client', app: 'chatgpt', offset: 0, final: true, messages: [{ role: 'user', text: original }] }
+    const sent = await rpc(token, request('tools/call', { name: 'send_to_weevboss', arguments: args }), headers('tools/call', 'send_to_weevboss'))
+    expect(sent.status).toBe(200)
+    expect(JSON.parse(sent.text).result).toMatchObject({ resultType: 'complete' })
+    expect(JSON.parse(sent.text).result.isError).not.toBe(true)
+    const files = fs.readdirSync(path.join(dir, 'weevbook'), { recursive: true, withFileTypes: true })
+      .filter(f => f.isFile()).map(f => fs.readFileSync(path.join(f.parentPath, f.name), 'utf8'))
+    expect(files.some(f => f.includes(original))).toBe(true)
+  })
+  it('reports real transport errors and rejects unauthenticated discovery', async () => {
+    const { tokens } = await connect({ callback: GPT_CB })
+    const token = tokens.access_token
+    expect((await rpc(null, request('server/discover'), headers('server/discover'))).status).toBe(401)
+    const mismatch = await rpc(token, request('tools/list'), headers('ping'))
+    expect(mismatch.status).toBe(400)
+    expect(JSON.parse(mismatch.text).error.code).toBe(-32020)
+    const nameMismatch = await rpc(token, request('tools/call', { name: 'search_weevbook' }), headers('tools/call', 'read_thread'))
+    expect(nameMismatch.status).toBe(400)
+    expect(JSON.parse(nameMismatch.text).error.code).toBe(-32020)
+    const unsupported = await rpc(token, request('server/discover', {}, '2099-01-01'), headers('server/discover', undefined, '2099-01-01'))
+    expect(unsupported.status).toBe(400)
+    expect(JSON.parse(unsupported.text).error.code).toBe(-32022)
+    const unknown = await rpc(token, request('not/a/method'), headers('not/a/method'))
+    expect(unknown.status).toBe(404)
+    expect(JSON.parse(unknown.text).error.code).toBe(-32601)
   })
 })
 

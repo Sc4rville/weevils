@@ -21,6 +21,17 @@ import { consentPage, messagePage } from './consent.ts'
 
 /** The MCP versions this endpoint speaks, newest first. */
 export const PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26']
+export const MODERN_VERSION = '2026-07-28'
+const SUPPORTED_VERSIONS = [MODERN_VERSION, ...PROTOCOL_VERSIONS]
+const VERSION_KEY = 'io.modelcontextprotocol/protocolVersion'
+const CAPS_KEY = 'io.modelcontextprotocol/clientCapabilities'
+const SERVER_KEY = 'io.modelcontextprotocol/serverInfo'
+const SERVER_INFO = { name: 'weevils', version: '2' }
+const record = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
+const modernHeaderName = (s: string) => {
+  const match = /^=\?base64\?([A-Za-z0-9+/]+={0,2})\?=$/.exec(s)
+  return match ? Buffer.from(match[1], 'base64').toString('utf8') : s
+}
 
 export interface ConnectorHttpOptions {
   auth: ConnectorAuth
@@ -38,6 +49,8 @@ export interface ConnectorHttpOptions {
   pauseMs?: number
   now?: () => number
   log?: (line: string) => void
+  /** Optional bounded local diagnostics; never receives tokens, prompts, IPs or arbitrary client strings. */
+  trace?: (event: { method: string; tool?: string; era: string; status: number; code?: number; toolError?: boolean; bytes: number; elapsedMs: number }) => void
 }
 
 /** Requests per address or per connection, in a fixed window. */
@@ -186,20 +199,25 @@ export function connectorHttp(o: ConnectorHttpOptions) {
   // ------------------------------------------------------------ MCP (JSON-RPC 2.0 over POST)
 
   type Msg = { jsonrpc?: unknown; id?: unknown; method?: unknown; params?: Record<string, unknown> }
-  const rpcError = (id: unknown, code: number, message: string) => ({ jsonrpc: '2.0', id: id ?? null, error: { code, message } })
-  async function rpc(m: Msg, ctx: { app: 'chatgpt' | 'claude-ai'; base: string }, grant: Grant): Promise<object | null> {
-    if (!m || typeof m !== 'object' || m.jsonrpc !== '2.0' || typeof m.method !== 'string') return rpcError(m?.id, -32600, 'Invalid Request') // i18n-ignore: protocol text
+  type Rpc = { jsonrpc: '2.0'; id: unknown; result?: object; error?: { code: number; message: string; data?: unknown } }
+  const rpcError = (id: unknown, code: number, message: string, data?: unknown): Rpc => ({ jsonrpc: '2.0', id: id ?? null, error: { code, message, ...(data === undefined ? {} : { data }) } })
+  const instructions = (grant: Grant) => o.direct?.enabled(grant) ? 'For an actual message use send_message; default to the real weevboss thread. For a named session, find its exact ID using find_sessions first; never guess. Reuse a request ID only for a retry of the same text and destination. Read message_receipt to verify the result and recover the original prompt; omit request to discover your previous messages. Accepted means queued; delivery does not prove execution. Use send_to_weevboss only to archive a conversation in the weevbook, not to message the boss. Use continue_with_agent for work on a saved weevbook thread.' : INSTRUCTIONS // i18n-ignore
+  async function rpc(m: Msg, ctx: { app: 'chatgpt' | 'claude-ai'; base: string }, grant: Grant, modern = false): Promise<Rpc | null> {
+    if (!m || typeof m !== 'object' || m.jsonrpc !== '2.0' || typeof m.method !== 'string') return rpcError(m?.id, -32600, 'Invalid Request') // i18n-ignore
     if (m.id === undefined) return null // a notification (notifications/initialized…): nothing to answer
-    const result = (r: unknown) => ({ jsonrpc: '2.0', id: m.id, result: r })
+    const result = (r: object): Rpc => ({ jsonrpc: '2.0', id: m.id, result: modern ? { resultType: 'complete', ...r, _meta: { [SERVER_KEY]: SERVER_INFO } } : r })
     const p = m.params ?? {}
     switch (m.method) {
+      case 'server/discover':
+        return result({ supportedVersions: SUPPORTED_VERSIONS, capabilities: { tools: { listChanged: false } }, instructions: instructions(grant) })
       case 'initialize': {
+        if (modern) return rpcError(m.id, -32601, 'Method not found: initialize') // i18n-ignore
         const asked = typeof p.protocolVersion === 'string' ? p.protocolVersion : ''
         return result({
           protocolVersion: PROTOCOL_VERSIONS.includes(asked) ? asked : PROTOCOL_VERSIONS[0],
           capabilities: { tools: { listChanged: false } },
-          serverInfo: { name: 'weevils', title: 'weevils', version: '1' },
-          instructions: o.direct?.enabled(grant) ? 'For an actual message use send_message; default to the real weevboss thread. For a named session, find its exact ID using find_sessions first; never guess. Reuse a request ID only for a retry of the same text and destination. Read message_receipt to verify the result and recover the original prompt; omit request to discover your previous messages. Accepted means queued; delivery does not prove execution. Use send_to_weevboss only to archive a conversation in the weevbook, not to message the boss. Use continue_with_agent for work on a saved weevbook thread.' : INSTRUCTIONS, // i18n-ignore
+          serverInfo: { ...SERVER_INFO, title: 'weevils' },
+          instructions: instructions(grant),
         })
       }
       case 'ping':
@@ -207,55 +225,96 @@ export function connectorHttp(o: ConnectorHttpOptions) {
       case 'tools/list':
         return result({ tools: o.direct?.enabled(grant) ? [...TOOLS, ...DIRECT_TOOLS] : TOOLS })
       case 'tools/call':
-        if (typeof p.name !== 'string') return rpcError(m.id, -32602, 'params.name is missing') // i18n-ignore: protocol text
+        if (typeof p.name !== 'string') return rpcError(m.id, -32602, 'params.name is missing') // i18n-ignore
         if (DIRECT_TOOLS.some(t => t.name === p.name) && o.direct) return result(await o.direct.call(p.name, p.arguments ?? {}, grant, ctx.base))
         return result(await o.tools.call(p.name, p.arguments ?? {}, ctx))
       case 'resources/list':
-        return result({ resources: [] })
       case 'resources/templates/list':
-        return result({ resourceTemplates: [] })
       case 'prompts/list':
-        return result({ prompts: [] })
+        if (modern) return rpcError(m.id, -32601, 'Method not found') // i18n-ignore: not advertised
+        return result(m.method === 'resources/list' ? { resources: [] } : m.method === 'resources/templates/list' ? { resourceTemplates: [] } : { prompts: [] })
       default:
-        return rpcError(m.id, -32601, `Method not found: ${m.method}`) // i18n-ignore: protocol text
+        return rpcError(m.id, -32601, 'Method not found: ' + m.method) // i18n-ignore
     }
   }
 
   async function mcp(req: http.IncomingMessage, res: http.ServerResponse) {
+    const started = now()
     const b = base(req)
-    if (req.method !== 'POST') return send(res, 405, rpcError(null, -32000, 'POST only: this endpoint answers in JSON, with no event stream.'), { allow: 'POST' }) // i18n-ignore: protocol text
-    // A token in the Authorization header, never in the address (MCP authorization: no token in a query string).
+    let method = 'unknown', tool: string | undefined, era = 'unknown', bytes = 0
+    const reply = (status: number, body: unknown, headers: Record<string, string> = {}) => {
+      const r = record(body) ? body : {}
+      const code = record(r.error) && typeof r.error.code === 'number' ? r.error.code : undefined
+      const toolError = record(r.result) && r.result.isError === true
+      try { o.trace?.({ method, tool, era, status, code, toolError, bytes, elapsedMs: Math.max(0, now() - started) }) } catch { /* diagnostics must not break delivery */ }
+      return send(res, status, body, headers)
+    }
+    if (req.method !== 'POST') return reply(405, rpcError(null, -32000, 'POST only: this endpoint answers in JSON, with no event stream.'), { allow: 'POST' }) // i18n-ignore
     const bearer = /^Bearer\s+(\S+)\s*$/i.exec(first(req.headers.authorization))?.[1]
     const grant = bearer ? o.auth.verify(bearer) : null
     if (!grant) {
       req.resume()
-      if (!rates.anonymous.take(who(req))) return tooMany(res)
-      const challenge = `Bearer resource_metadata="${metadataUrl(b)}", scope="${SCOPE}"${req.headers.authorization ? ', error="invalid_token", error_description="the token is unknown or expired"' : ''}` // i18n-ignore: protocol text
-      return send(res, 401, rpcError(null, -32001, 'Sign in first.'), { 'www-authenticate': challenge }) // i18n-ignore: protocol text
+      if (!rates.anonymous.take(who(req))) return reply(429, { error: 'slow_down' }, { 'retry-after': '60' })
+      const challenge = `Bearer resource_metadata="${metadataUrl(b)}", scope="${SCOPE}"${req.headers.authorization ? ', error="invalid_token", error_description="the token is unknown or expired"' : ''}` // i18n-ignore
+      return reply(401, rpcError(null, -32001, 'Sign in first.'), { 'www-authenticate': challenge }) // i18n-ignore
     }
     if (!rates.grant.take(grant.id)) {
       req.resume()
-      return send(res, 429, rpcError(null, -32000, 'Too many calls: wait a minute.'), { 'retry-after': '60' }) // i18n-ignore: protocol text
+      return reply(429, rpcError(null, -32000, 'Too many calls: wait a minute.'), { 'retry-after': '60' }) // i18n-ignore
     }
-    const text = await readBody(req, 4 << 20)
-    if (text === null) return send(res, 413, rpcError(null, -32600, 'The request is too large: send fewer messages per part.')) // i18n-ignore: protocol text
+    const origin = first(req.headers.origin)
+    const allowedOrigin = grant.app === 'chatgpt' ? 'https://chatgpt.com' : 'https://claude.ai'
+    if (origin && origin !== b && origin !== allowedOrigin) {
+      req.resume()
+      return reply(403, rpcError(null, -32600, 'Invalid Origin')) // i18n-ignore
+    }
+    let text: string | null
+    try { text = await readBody(req, 4 << 20) } catch { return reply(400, rpcError(null, -32700, 'Unable to read request')) } // i18n-ignore
+    if (text === null) return reply(413, rpcError(null, -32600, 'The request is too large: send fewer messages per part.')) // i18n-ignore
+    bytes = Buffer.byteLength(text)
     let payload: unknown
-    try {
-      payload = JSON.parse(text)
-    } catch {
-      return send(res, 400, rpcError(null, -32700, 'Parse error')) // i18n-ignore: protocol text
-    }
+    try { payload = JSON.parse(text) } catch { return reply(400, rpcError(null, -32700, 'Parse error')) } // i18n-ignore
     const ctx = { app: grant.app, base: b }
-    if (Array.isArray(payload)) {
-      const out = []
-      for (const m of payload.slice(0, 20)) {
-        const r = await rpc(m as Msg, ctx, grant)
-        if (r) out.push(r)
+    const headerVersion = first(req.headers['mcp-protocol-version'])
+    const m = record(payload) ? payload as Msg : null
+    const meta = record(m?.params?._meta) ? m.params._meta : {}
+    const version = meta[VERSION_KEY]
+    const modern = m?.method === 'server/discover' || version !== undefined || (!!headerVersion && !PROTOCOL_VERSIONS.includes(headerVersion))
+    const knownMethods = ['server/discover', 'initialize', 'ping', 'tools/list', 'tools/call', 'resources/list', 'resources/templates/list', 'prompts/list', 'notifications/initialized', 'notifications/cancelled']
+    method = typeof m?.method === 'string' && knownMethods.includes(m.method) ? m.method : Array.isArray(payload) ? 'batch' : 'unknown'
+    const toolName = m?.params?.name
+    if (typeof toolName === 'string' && [...TOOLS, ...DIRECT_TOOLS].some(t => t.name === toolName)) tool = toolName
+    era = modern ? 'modern' : 'legacy'
+    if (modern) {
+      if (!m || m.jsonrpc !== '2.0' || typeof m.method !== 'string' || (typeof m.id !== 'string' && !Number.isInteger(m.id))) return reply(400, rpcError(m?.id, -32600, 'Invalid modern request')) // i18n-ignore
+      if (typeof version !== 'string' || !record(meta[CAPS_KEY])) return reply(400, rpcError(m.id, -32602, 'Missing protocol version or client capabilities')) // i18n-ignore
+      if (!SUPPORTED_VERSIONS.includes(version)) return reply(400, rpcError(m.id, -32022, 'Unsupported protocol version', { supported: SUPPORTED_VERSIONS, requested: version })) // i18n-ignore
+      if (version !== MODERN_VERSION) return reply(400, rpcError(m.id, -32022, 'Use initialize for a legacy version', { supported: [MODERN_VERSION], requested: version })) // i18n-ignore
+      if (headerVersion !== version || first(req.headers['mcp-method']) !== m.method) return reply(400, rpcError(m.id, -32020, 'Missing or mismatched protocol or method header')) // i18n-ignore
+      if (['tools/call', 'resources/read', 'prompts/get'].includes(m.method)) {
+        const name = m.method === 'resources/read' ? m.params?.uri : m.params?.name
+        if (typeof name !== 'string' || modernHeaderName(first(req.headers['mcp-name'])) !== name) return reply(400, rpcError(m.id, -32020, 'Missing or mismatched Mcp-Name header')) // i18n-ignore
       }
-      return out.length ? send(res, 200, out) : send(res, 202, null)
+      try {
+        const r = await rpc(m, ctx, grant, true)
+        return reply(r?.error?.code === -32601 ? 404 : r?.error ? 400 : 200, r)
+      } catch {
+        return reply(500, rpcError(m.id, -32603, 'Internal error; check the receipt before retrying')) // i18n-ignore
+      }
     }
-    const r = await rpc(payload as Msg, ctx, grant)
-    return r ? send(res, 200, r) : send(res, 202, null)
+    // Legacy clients retain their original initialize handshake, single/batch and notification responses.
+    try {
+      if (Array.isArray(payload)) {
+        const out = []
+        for (const msg of payload.slice(0, 20)) {
+          const r = await rpc(msg as Msg, ctx, grant)
+          if (r) out.push(r)
+        }
+        return out.length ? reply(200, out) : reply(202, null)
+      }
+      const r = await rpc(payload as Msg, ctx, grant)
+      return r ? reply(200, r) : reply(202, null)
+    } catch { return reply(500, rpcError(m?.id, -32603, 'Internal error; check the receipt before retrying')) } // i18n-ignore
   }
 
   // ------------------------------------------------------------ sign-in

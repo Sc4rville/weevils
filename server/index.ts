@@ -127,6 +127,7 @@ import { baseOf, connectorHttp } from './connector/http.ts'
 import { AgentKeyStore, AGENT_KEY_FILE } from './agent-keys.ts'
 import { agentHttp, agentKeyRoutes } from './agent-api.ts'
 import { DirectConnector } from './connector/direct.ts'
+import { connectorTrace } from './connector/trace.ts'
 import { startThreads, threadsRoutes, type ThreadsApp } from './threads-app.ts'
 import { startMoves } from './moves-app.ts'
 import { addedThemesIn, liveThemesReader } from './live-themes.ts'
@@ -718,7 +719,7 @@ function connectorOn() {
   if (connector) return
   connectorAuth = new ConnectorAuth({ file: path.join(DATA_DIR, 'connector.json'), fingerprint: codeFingerprint(SECRET) })
   connector = connectorHttp({
-    auth: connectorAuth, publicUrl: () => PUBLIC_URL, hasDevice, limiter: logins, checkCode: (code) => sameCode(code, SECRET),
+    auth: connectorAuth, trace: connectorTrace(path.join(DATA_DIR, 'connector-trace.jsonl')), publicUrl: () => PUBLIC_URL, hasDevice, limiter: logins, checkCode: (code) => sameCode(code, SECRET),
     ...(ORCHESTRATOR ? { direct: new DirectConnector({
       dir: path.join(DATA_DIR, 'connector-direct'),
       // Explicit per-grant opt-in by the installation owner; no existing connector permission expands automatically.

@@ -352,3 +352,9 @@ Requests are kept on disk and delegated to the existing durable outbox. Accepted
 the app's delivery path completed, not that an engine started running or answered. A crash during dispatch leaves
 an uncertain receipt rather than retrying blindly. Session availability and the normal runtime guards still apply.
 The initial version does not yet verify transcript visibility or correlate individual agent replies.
+
+### MCP transport compatibility and diagnosis
+
+The same authenticated endpoint supports the legacy 2025 initialize handshake and the stateless MCP 2026-07-28 discovery handshake. Modern requests include the protocol version and client capabilities in their metadata, and the matching transport headers. Unknown modern methods return HTTP 404 with a JSON-RPC error; invalid metadata or headers return HTTP 400. Legacy clients keep their existing JSON-RPC behavior. This does not grant new agent permissions.
+
+Local diagnostic events are stored in the application's data directory as `connector-trace.jsonl` and one rotated `.previous` file (256 KiB each). They record only allowed operation names, protocol family, HTTP/JSON-RPC status, request size, duration and tool-error flag. Tokens, IPs, prompts and arbitrary body content are not written to this trace. Rate-limited calls are omitted.

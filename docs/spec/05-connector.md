@@ -71,7 +71,7 @@ send several parts, each with the offset of its first message, and `final: true`
 
 ```json
 { "type": "object", "additionalProperties": false,
-  "required": ["app", "offset", "messages", "final"],
+  "required": ["messages"],
   "anyOf": [{ "required": ["conversation"] }, { "required": ["thread"] }],
   "properties": {
     "conversation": $conversation, "thread": $thread, "app": $app,
@@ -89,8 +89,8 @@ send_to_weevboss if it is not saved."
 
 ```json
 { "type": "object", "additionalProperties": false,
-  "required": ["instruction", "request"],
-  "anyOf": [{ "required": ["thread"] }, { "required": ["conversation", "app"] }],
+  "required": ["instruction"],
+  "anyOf": [{ "required": ["thread"] }, { "required": ["conversation"] }],
   "properties": {
     "thread": $thread, "conversation": $conversation, "app": $app,
     "instruction": { "type": "string", "minLength": 1, "maxLength": 8000, "description": "What the agent must do, in full sentences." },
@@ -122,9 +122,25 @@ send_to_weevboss if it is not saved."
 
 ```json
 { "type": "object", "additionalProperties": false,
-  "anyOf": [{ "required": ["thread"] }, { "required": ["conversation", "app"] }],
+  "anyOf": [{ "required": ["thread"] }, { "required": ["conversation"] }],
   "properties": { "thread": $thread, "conversation": $conversation, "app": $app } }
 ```
+
+**Lenient arguments** (16 Dec: ChatGPT needed six refused calls to land one `continue_with_agent`, trying `task`,
+`prompt` and `message` for `instruction`, then leaving out `request`). Before the schema is checked
+(`tools.ts lenient`): the text of a task under another name (`prompt`, `message`, `task`, `text`, `content`,
+`instructions`, `brief`, `body`, `details`, or a sentence given as `request`) is taken as `instruction` / `message` /
+`brief`; a missing `request` gets a made name (`req-…`, in the reply); `app` left out or wrong is the token's; a
+`conversation` under another name (`conversation_name`, `name`, `chat`…) or not in the pattern is made a slug (a short
+one gets a hash suffix); a message's `content` is its `text`, a role like `human` or `ai` is `user` or `assistant`;
+`send_to_weevboss` without a name is `chat-<hash of its first message>`, `offset` left out is 0, `final` left out is
+true for a whole chat under 40 messages from 0. Arguments a tool has no use for are left aside and named in the reply,
+never a refusal. What still cannot work (no text, a role it cannot read, a thread id that does not exist) is refused.
+
+**Reads say they sent nothing.** `search_weevbook`, `read_thread`, `thread_status`, `list_sessions` and
+`check_request` describe themselves as « Reads only, sends nothing », and every reply they give ends « Nothing was
+sent: this only read. To send, call continue_with_agent (or ask_weevboss). », within the tool's limit: on 16 Dec a chat
+app read a thread and told the person it had sent the task.
 
 ### Results
 

@@ -200,6 +200,11 @@ describe('sign-in, end to end', () => {
     expect(ir.capabilities).toEqual({ tools: { listChanged: false } })
     expect(ir.instructions).toContain('ask_weevboss')
     expect((await rpc(tokens.access_token, { jsonrpc: '2.0', method: 'notifications/initialized' })).status).toBe(202)
+    // server/discover, which ChatGPT asks before every call since 16 Dec: the same answer, instructions included.
+    const disc = JSON.parse((await rpc(tokens.access_token, { jsonrpc: '2.0', id: 9, method: 'server/discover', params: {} })).text).result
+    expect(disc.instructions).toBe(ir.instructions)
+    expect(disc.supportedVersions).toContain('2025-06-18')
+    expect(disc.capabilities).toEqual({ tools: { listChanged: false } })
     const list = JSON.parse((await rpc(tokens.access_token, { jsonrpc: '2.0', id: 2, method: 'tools/list' })).text).result.tools
     expect(list.map((t: { name: string }) => t.name)).toEqual(TOOLS.map((t) => t.name))
     const sent = JSON.parse((await rpc(tokens.access_token, { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'send_to_weevboss', arguments: { conversation: 'from-the-fake-app', app: 'chatgpt', offset: 0, final: true, title: 'Fake chat', messages: [{ role: 'user', text: 'hello' }, { role: 'assistant', text: 'hi there' }] } } })).text)

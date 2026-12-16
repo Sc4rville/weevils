@@ -194,10 +194,15 @@ export function connectorHttp(o: ConnectorHttpOptions) {
     const result = (r: unknown) => ({ jsonrpc: '2.0', id: m.id, result: r })
     const p = m.params ?? {}
     switch (m.method) {
-      case 'initialize': {
+      // server/discover: what ChatGPT asks before each call since 16 Dec (the stateless MCP draft's « who are you »):
+      // the same answer as initialize, so it gets the instructions too; a « method not found » there cost it nothing
+      // visible, but left it without them.
+      case 'initialize':
+      case 'server/discover': {
         const asked = typeof p.protocolVersion === 'string' ? p.protocolVersion : ''
         return result({
           protocolVersion: PROTOCOL_VERSIONS.includes(asked) ? asked : PROTOCOL_VERSIONS[0],
+          ...(m.method === 'server/discover' ? { supportedVersions: PROTOCOL_VERSIONS } : {}),
           capabilities: { tools: { listChanged: false } },
           serverInfo: { name: 'weevils', title: 'weevils', version: '1' },
           instructions: INSTRUCTIONS,

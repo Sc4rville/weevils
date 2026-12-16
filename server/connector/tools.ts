@@ -61,7 +61,8 @@ const THREAD: Schema = { type: 'string', pattern: '^[0-9A-HJKMNP-TV-Z]{26}$' }
 const CONVERSATION: Schema = { type: 'string', pattern: '^[a-z0-9-]{8,80}$', description: 'A name you choose once for this chat and reuse in every call about it.' } // i18n-ignore
 const APP: Schema = { enum: [...APPS] }
 const AGENT_NAME: Schema = { type: 'string', maxLength: NAME_MAX, description: 'Your own name, as the user calls you (the name they gave you, if any). weevils shows it, with the app\'s, on everything you send; give it once, it is kept.' } // i18n-ignore
-const REQUEST: Schema = { type: 'string', pattern: '^[a-z0-9-]{4,60}$', description: 'A short name for this request. Reuse it only to retry the same call, or to check it.' } // i18n-ignore
+const REQUEST: Schema = { type: 'string', pattern: '^[a-z0-9-]{4,60}$', description: 'Optional: a short name for this request (one is made if you leave it out; the reply gives it). Reuse it only to retry the same call, or to check it with check_request.' } // i18n-ignore
+const REQUEST_SENT: Schema = { type: 'string', pattern: '^[a-z0-9-]{4,60}$', description: 'The request name a sending tool\'s reply gave.' } // i18n-ignore
 
 
 export interface ToolDef {
@@ -83,13 +84,13 @@ export const TOOLS: readonly ToolDef[] = [
     annotations: write,
     inputSchema: {
       type: 'object', additionalProperties: false,
-      required: ['app', 'offset', 'messages', 'final'],
+      required: ['messages'],
       anyOf: [{ required: ['conversation'] }, { required: ['thread'] }],
       properties: {
         conversation: CONVERSATION, thread: THREAD, app: APP,
         title: { type: 'string', maxLength: 120 },
         project: { type: 'string', maxLength: 60, description: 'Only if the user named a project.' }, // i18n-ignore
-        offset: { type: 'integer', minimum: 0, description: 'Position in the chat of the first message of this part.' }, // i18n-ignore
+        offset: { type: 'integer', minimum: 0, description: 'Position in the chat of the first message of this part (0 if left out).' }, // i18n-ignore
         messages: {
           type: 'array', minItems: 1, maxItems: PART_MAX,
           items: {
@@ -97,7 +98,7 @@ export const TOOLS: readonly ToolDef[] = [
             properties: { role: { enum: ['user', 'assistant'] }, text: { type: 'string', maxLength: TEXT_MAX } },
           },
         },
-        final: { type: 'boolean' },
+        final: { type: 'boolean', description: 'true on the last part (left out: true when this is the whole chat, under 40 messages from offset 0).' }, // i18n-ignore
         note: { type: 'string', maxLength: 2000, description: 'With final: true, what you tell weevboss about this chat, in your own words: weevils shows it as your message, with a link to the chat. To have something done, use ask_weevboss.' }, // i18n-ignore
         agent_name: AGENT_NAME,
       },
@@ -106,12 +107,12 @@ export const TOOLS: readonly ToolDef[] = [
   {
     name: 'continue_with_agent',
     title: 'Hand a saved chat\'s task to weevboss', // i18n-ignore
-    description: 'Give weevboss a task about a chat saved with send_to_weevboss: it lands in weevboss\'s thread, signed with your name, with the link to the saved chat, and weevboss has agents do it. Follow it with check_request.', // i18n-ignore
+    description: 'SENDS a task to weevboss about a chat saved with send_to_weevboss: it lands in weevboss\'s thread, signed with your name, with the link to the saved chat, and weevboss has agents do it. Only this call (or ask_weevboss) sends a task: tell the user it is sent only when it answers Delivered. Then check_request.', // i18n-ignore
     annotations: write,
     inputSchema: {
       type: 'object', additionalProperties: false,
-      required: ['instruction', 'request'],
-      anyOf: [{ required: ['thread'] }, { required: ['conversation', 'app'] }],
+      required: ['instruction'],
+      anyOf: [{ required: ['thread'] }, { required: ['conversation'] }],
       properties: {
         thread: THREAD, conversation: CONVERSATION, app: APP,
         instruction: { type: 'string', minLength: 1, maxLength: 8000, description: 'What must be done, in full sentences.' }, // i18n-ignore
@@ -124,10 +125,10 @@ export const TOOLS: readonly ToolDef[] = [
   {
     name: 'ask_weevboss',
     title: 'Ask weevboss', // i18n-ignore
-    description: 'Write to weevboss, the user\'s assistant in weevils: a message or a task. It lands in weevboss\'s thread in the user\'s app, signed with your name, and weevboss acts on it: it answers, or starts and follows agents on the user\'s machines. Use this whenever the user wants something done; saving a chat alone does nothing. weevboss never spends, publishes or deletes on your word alone: the user approves those. Then call check_request.', // i18n-ignore
+    description: 'SENDS to weevboss, the user\'s assistant in weevils: a message or a task. It lands in weevboss\'s thread in the user\'s app, signed with your name, and weevboss acts on it: it answers, or starts and follows agents on the user\'s machines. Use this whenever the user wants something done; saving a chat alone does nothing. weevboss never spends, publishes or deletes on your word alone: the user approves those. Then call check_request.', // i18n-ignore
     annotations: write,
     inputSchema: {
-      type: 'object', additionalProperties: false, required: ['message', 'request'],
+      type: 'object', additionalProperties: false, required: ['message'],
       properties: {
         message: { type: 'string', minLength: 1, maxLength: 8000, description: 'What you want, in full sentences, with everything weevboss needs.' }, // i18n-ignore
         request: REQUEST,
@@ -138,7 +139,7 @@ export const TOOLS: readonly ToolDef[] = [
   {
     name: 'list_sessions',
     title: 'List projects and sessions', // i18n-ignore
-    description: 'The user\'s projects in weevils, then their recent agent sessions (id, project, title, state), newest first: to pick a project for start_session or a session for send_to_session.', // i18n-ignore
+    description: 'Reads only, sends nothing. The user\'s projects in weevils, then their recent agent sessions (id, project, title, state), newest first: to pick a project for start_session or a session for send_to_session.', // i18n-ignore
     annotations: read,
     inputSchema: {
       type: 'object', additionalProperties: false,
@@ -154,7 +155,7 @@ export const TOOLS: readonly ToolDef[] = [
     description: 'Start a new agent session (Claude Code or Codex) in one of the user\'s projects, with your brief. It shows in weevils as launched by you. For work across projects or that needs judgement, use ask_weevboss instead. The agent will not spend, publish or delete on your word alone. Then call check_request.', // i18n-ignore
     annotations: write,
     inputSchema: {
-      type: 'object', additionalProperties: false, required: ['project', 'brief', 'request'],
+      type: 'object', additionalProperties: false, required: ['project', 'brief'],
       properties: {
         project: { type: 'string', minLength: 1, maxLength: 80, description: 'A project id or name, as list_sessions gives it.' }, // i18n-ignore
         brief: { type: 'string', minLength: 1, maxLength: 8000, description: 'What the agent must do, in full sentences.' }, // i18n-ignore
@@ -170,7 +171,7 @@ export const TOOLS: readonly ToolDef[] = [
     description: 'Send a message into one of the user\'s agent sessions (its id from list_sessions), signed with your name. Then call check_request.', // i18n-ignore
     annotations: write,
     inputSchema: {
-      type: 'object', additionalProperties: false, required: ['session', 'message', 'request'],
+      type: 'object', additionalProperties: false, required: ['session', 'message'],
       properties: {
         session: { type: 'string', pattern: '^[A-Za-z0-9_.:-]{4,120}$' },
         message: { type: 'string', minLength: 1, maxLength: 8000 },
@@ -182,14 +183,14 @@ export const TOOLS: readonly ToolDef[] = [
   {
     name: 'check_request',
     title: 'Where a request stands', // i18n-ignore
-    description: 'Where something you sent (ask_weevboss, continue_with_agent, start_session, send_to_session) stands: accepted (delivered, not started), working, waiting for the user, done (with the reply), or stopped. Say only what this returns.', // i18n-ignore
+    description: 'Reads only, sends nothing. Where something you sent (ask_weevboss, continue_with_agent, start_session, send_to_session) stands: accepted (delivered, not started), working, waiting for the user, done (with the reply), or stopped. Say only what this returns.', // i18n-ignore
     annotations: read,
-    inputSchema: { type: 'object', additionalProperties: false, required: ['request'], properties: { request: REQUEST } },
+    inputSchema: { type: 'object', additionalProperties: false, required: ['request'], properties: { request: REQUEST_SENT } },
   },
   {
     name: 'search_weevbook',
     title: 'Search the weevbook', // i18n-ignore
-    description: 'Find threads of the user\'s weevbook by words of their title, project or subject.', // i18n-ignore
+    description: 'Reads only, sends nothing. Find threads of the user\'s weevbook by words of their title, project or subject.', // i18n-ignore
     annotations: read,
     inputSchema: {
       type: 'object', additionalProperties: false, required: ['query'],
@@ -203,7 +204,7 @@ export const TOOLS: readonly ToolDef[] = [
   {
     name: 'read_thread',
     title: 'Read a thread', // i18n-ignore
-    description: 'Read a thread, to continue it here. `summary` gives a summary of it; `recent` gives its last messages.', // i18n-ignore
+    description: 'Reads only, sends nothing. Read a thread, to continue it here. `summary` gives a summary of it; `recent` gives its last messages.', // i18n-ignore
     annotations: read,
     inputSchema: {
       type: 'object', additionalProperties: false, required: ['thread', 'mode'],
@@ -217,18 +218,18 @@ export const TOOLS: readonly ToolDef[] = [
   {
     name: 'thread_status',
     title: 'Where a thread stands', // i18n-ignore
-    description: 'Say where a weevbook thread stands: an agent is working, it waits for the user, it was handed to weevboss, or it is paused.', // i18n-ignore
+    description: 'Reads only, sends nothing. Say where a weevbook thread stands: an agent is working, it waits for the user, it was handed to weevboss, or it is paused.', // i18n-ignore
     annotations: read,
     inputSchema: {
       type: 'object', additionalProperties: false,
-      anyOf: [{ required: ['thread'] }, { required: ['conversation', 'app'] }],
+      anyOf: [{ required: ['thread'] }, { required: ['conversation'] }],
       properties: { thread: THREAD, conversation: CONVERSATION, app: APP },
     },
   },
 ]
 
 /** What the chat app's model reads first (MCP `instructions`): its first 512 characters stand alone. */
-export const INSTRUCTIONS = 'weevils runs the user\'s coding agents and their assistant, weevboss. To get anything done, call ask_weevboss with the task (or start_session / send_to_session for one project), then check_request: everything you send is signed with your name (give agent_name once). Report only what check_request says. send_to_weevboss only saves this chat in the weevbook (all messages, parts of at most 40, the last final: true, one conversation name reused) and hands it to weevboss with your note.' // i18n-ignore
+export const INSTRUCTIONS = 'weevils runs the user\'s coding agents and their assistant, weevboss. To send a task, call ask_weevboss, or continue_with_agent about a saved chat (start_session / send_to_session for one project): it is sent only when that call answers Delivered. search_weevbook, read_thread, thread_status, list_sessions and check_request only read: they send nothing. Report only what check_request says. send_to_weevboss saves this chat (parts of 40 messages at most) and hands it to weevboss with your note.' // i18n-ignore
 
 // ---------------------------------------------------------------- arguments
 
@@ -290,6 +291,93 @@ export function invalid(s: Schema, v: unknown, at = ''): string | null {
 }
 
 // ---------------------------------------------------------------- results
+
+// ---------------------------------------------------------------- lenient arguments
+
+/** What chat apps' models call the text of a task. On 16 Dec ChatGPT tried task, prompt and message before instruction,
+ *  then left out request: six refusals before one call went through. The first try lands now (r1263). */
+const TEXT_NAMES = ['instruction', 'instructions', 'message', 'prompt', 'task', 'text', 'content', 'brief', 'body', 'details']
+const TEXT_OF: Record<string, string> = { continue_with_agent: 'instruction', ask_weevboss: 'message', send_to_session: 'message', start_session: 'brief' }
+const CONVERSATION_NAMES = ['conversation_name', 'conversation_id', 'conversationId', 'chat', 'chat_id', 'chat_name', 'name']
+const REQUEST_RE = /^[a-z0-9-]{4,60}$/
+const CONVERSATION_RE = /^[a-z0-9-]{8,80}$/
+/** The tools that only read: their replies say nothing was sent (a chat app told the person « sent » after reading). */
+export const READS = new Set(['list_sessions', 'check_request', 'search_weevbook', 'read_thread', 'thread_status'])
+const slug = (s: string, max: number) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, max).replace(/-+$/, '')
+const digest = (s: string) => crypto.createHash('sha256').update(s).digest('hex')
+const textOf = (v: unknown): string | undefined => {
+  if (typeof v === 'string') return v
+  if (Array.isArray(v)) { // [{ type: 'text', text }] parts
+    const parts = v.map((p) => (typeof p === 'string' ? p : p && typeof p === 'object' && typeof (p as { text?: unknown }).text === 'string' ? (p as { text: string }).text : null))
+    if (parts.every((p) => p !== null)) return parts.join('\n')
+  }
+  return undefined
+}
+const ROLES: Record<string, 'user' | 'assistant'> = { user: 'user', human: 'user', person: 'user', assistant: 'assistant', ai: 'assistant', bot: 'assistant', model: 'assistant', chatgpt: 'assistant', claude: 'assistant' }
+
+/** The arguments as the tool takes them, from what a model sent: the names it guesses for a known argument, an app it
+ *  left out (the token's), a request name made when there is none, a name it gave in capitals or with spaces made into
+ *  one, and what the tool has no use for set aside (said in the reply, never a refusal). What still cannot work is
+ *  refused by invalid(). */
+export function lenient(name: string, args: unknown, ctx: CallContext, now: number): { args: unknown; ignored: string[] } {
+  const tool = TOOLS.find((t) => t.name === name)
+  if (!tool || !args || typeof args !== 'object' || Array.isArray(args)) return { args, ignored: [] }
+  const a: Record<string, unknown> = { ...(args as Record<string, unknown>) }
+  const props = (tool.inputSchema.properties ?? {}) as Record<string, Schema>
+  // The text of a task under another name; a long sentence given as « request » is the text too.
+  const field = TEXT_OF[name]
+  if (field) {
+    if (a[field] === undefined) {
+      const found = TEXT_NAMES.filter((k) => k !== field && !(k in props) && textOf(a[k]) !== undefined)
+      if (found.length) {
+        a[field] = [...new Set(found.map((k) => textOf(a[k])!.trim()))].join('\n\n')
+        for (const k of found) delete a[k]
+      }
+    } else if (textOf(a[field]) !== undefined) a[field] = textOf(a[field])
+    if (a[field] === undefined && typeof a.request === 'string' && !REQUEST_RE.test(a.request) && /\s/.test(a.request.trim())) {
+      a[field] = a.request
+      delete a.request
+    }
+  }
+  if ('conversation' in props && a.conversation === undefined) {
+    const k = CONVERSATION_NAMES.find((n) => !(n in props) && typeof a[n] === 'string' && a[n])
+    if (k) {
+      a.conversation = a[k]
+      delete a[k]
+    }
+  }
+  if (typeof a.conversation === 'string' && !CONVERSATION_RE.test(a.conversation)) {
+    const s = slug(a.conversation, 80)
+    a.conversation = s.length >= 8 ? s : `${s || 'chat'}-${digest(a.conversation).slice(0, 8)}`
+  }
+  if ('app' in props && (typeof a.app !== 'string' || !(APPS as readonly string[]).includes(a.app))) a.app = ctx.app
+  if ('request' in props) {
+    if (typeof a.request === 'string' && !REQUEST_RE.test(a.request)) {
+      const s = slug(a.request, 60)
+      a.request = s.length >= 4 ? s : undefined
+    }
+    if (a.request === undefined && name !== 'check_request') a.request = `req-${now.toString(36)}-${crypto.randomBytes(2).toString('hex')}`
+  }
+  if (name === 'send_to_weevboss' && Array.isArray(a.messages)) {
+    a.messages = a.messages.map((m) => {
+      if (!m || typeof m !== 'object' || Array.isArray(m)) return m
+      const o = m as Record<string, unknown>
+      const role = typeof o.role === 'string' ? (ROLES[o.role.trim().toLowerCase()] ?? o.role) : (o.role ?? o.author ?? o.from)
+      const text = textOf(o.text) ?? textOf(o.content) ?? textOf(o.message) ?? textOf(o.body)
+      return { role: typeof role === 'string' ? (ROLES[role.trim().toLowerCase()] ?? role) : role, text }
+    })
+    if (a.conversation === undefined && a.thread === undefined) {
+      const first = (a.messages as { text?: unknown }[]).find((m) => typeof m?.text === 'string')
+      if (first) a.conversation = `chat-${digest(first.text as string).slice(0, 12)}`
+    }
+    if (a.offset === undefined) a.offset = 0
+    if (a.final === undefined) a.final = a.offset === 0 && (a.messages as unknown[]).length < PART_MAX
+  }
+  const ignored = Object.keys(a).filter((k) => !(k in props))
+  for (const k of ignored) delete a[k]
+  for (const [k, v] of Object.entries(a)) if (v === undefined) delete a[k]
+  return { args: a, ignored }
+}
 
 export interface ToolResult {
   content: { type: 'text'; text: string }[]
@@ -470,6 +558,10 @@ export interface CallContext {
 const ACTS = new Set(['ask_weevboss', 'list_sessions', 'start_session', 'send_to_session', 'check_request'])
 const NOT_HERE = 'weevboss does not run on this machine: nothing was sent. Use the weevils that runs weevboss.' // i18n-ignore
 const KEEP_MS = 24 * 3600_000
+/** The end of every read's reply: a chat app told the person it had sent a task when it had only read (16 Dec). */
+/** Each read's longest result (LIMITS), the note included. */
+const READ_ROOM: Record<string, number> = { list_sessions: LIMITS.list, check_request: LIMITS.check, read_thread: LIMITS.read, thread_status: LIMITS.status }
+const READ_ONLY = 'Nothing was sent: this only read. To send, call continue_with_agent (or ask_weevboss).' // i18n-ignore
 /** The tools that hand something to weevboss or a session: a failure says so in weevboss's thread. */
 const DELIVERS = new Set(['send_to_weevboss', 'continue_with_agent', 'ask_weevboss', 'start_session', 'send_to_session'])
 /** How long the same failure is not told again. */
@@ -581,7 +673,25 @@ export class Connector {
     return r
   }
 
+  /** The call with lenient arguments (lenient()); what was set aside is said, and a read says it sent nothing. */
   private async run(name: string, args: unknown, ctx: CallContext): Promise<ToolResult> {
+    const { args: a, ignored } = lenient(name, args ?? {}, ctx, this.now())
+    const r = await this.act(name, a, ctx)
+    if (r.isError) return r
+    const notes = [
+      ...(ignored.length ? [`(Not arguments of ${name}, left aside: ${ignored.map((k) => `"${k.replace(/[^\w.-]/g, '?').slice(0, 40)}"`).join(', ')}.)`] : []), // i18n-ignore
+      ...(READS.has(name) ? [READ_ONLY] : []),
+    ]
+    if (!notes.length) return r
+    const last = r.content.at(-1)
+    if (!last) return r
+    const tail = `\n\n${notes.join(' ')}`
+    const room = READ_ROOM[name]
+    const body = room ? cut(last.text, room - tail.length) : last.text
+    return { ...r, content: [...r.content.slice(0, -1), { ...last, text: `${body}${tail}` }] }
+  }
+
+  private async act(name: string, args: unknown, ctx: CallContext): Promise<ToolResult> {
     const tool = TOOLS.find((t) => t.name === name)
     if (!tool) return failWith(`There is no tool "${name}". The tools are ${TOOLS.map((t) => t.name).join(', ')}.`, 'form') // i18n-ignore
     const a = (args ?? {}) as Record<string, unknown>

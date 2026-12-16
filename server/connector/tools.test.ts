@@ -34,7 +34,9 @@ function connector(o: Partial<ConstructorParameters<typeof Connector>[0]> = {}) 
   conns.push(c)
   return c
 }
-const text = (r: ToolResult) => r.content[0].text
+/** A result's text, without the note every read ends with (its own test: « reads say they sent nothing »). */
+const READ_NOTE = '\n\nNothing was sent: this only read. To send, call continue_with_agent (or ask_weevboss).'
+const text = (r: ToolResult) => r.content[0].text.replace(READ_NOTE, '')
 /** A chat of `n` messages, user and assistant in turn. */
 const chat = (n: number, from = 0) =>
   Array.from({ length: n }, (_, i) => ({ role: (from + i) % 2 ? 'assistant' : 'user', text: `message ${from + i}: ${(from + i) % 2 ? 'an answer' : 'a question'} about offline maps for trip-planner` }) as const)
@@ -59,12 +61,13 @@ describe('the tools (CONN-1)', () => {
   it('are exactly the ones of the spec, with their required arguments', () => {
     expect(TOOLS.map((t) => t.name)).toEqual(['send_to_weevboss', 'continue_with_agent', 'ask_weevboss', 'list_sessions', 'start_session', 'send_to_session', 'check_request', 'search_weevbook', 'read_thread', 'thread_status'])
     const send = TOOLS[0].inputSchema as { required: string[]; anyOf: unknown[]; properties: { messages: { maxItems: number; items: { properties: { text: { maxLength: number } } } } } }
-    expect(send.required).toEqual(['app', 'offset', 'messages', 'final'])
+    expect(send.required).toEqual(['messages'])
     expect(send.anyOf).toEqual([{ required: ['conversation'] }, { required: ['thread'] }])
     expect(send.properties.messages.maxItems).toBe(40)
     expect(send.properties.messages.items.properties.text.maxLength).toBe(20_000)
     expect(TOOLS.filter((t) => t.annotations.readOnlyHint).map((t) => t.name)).toEqual(['list_sessions', 'check_request', 'search_weevbook', 'read_thread', 'thread_status'])
-    for (const name of ['ask_weevboss', 'start_session', 'send_to_session']) expect((TOOLS.find((t) => t.name === name)!.inputSchema as { required: string[] }).required).toContain('request')
+    // A request name is made when the chat app gives none (16 Dec: ChatGPT left it out).
+    for (const name of ['continue_with_agent', 'ask_weevboss', 'start_session', 'send_to_session']) expect((TOOLS.find((t) => t.name === name)!.inputSchema as { required: string[] }).required).not.toContain('request')
   })
 })
 
@@ -172,14 +175,9 @@ describe('send_to_weevboss', () => {
       expect(r.isError).toBe(true)
       expect(text(r)).toMatch(says)
     }
-    await refused({ conversation: 'Has Capitals', messages: chat(1) }, /"conversation" must be 8 to 80 lower-case letters/)
-    await refused({ conversation: 'short', messages: chat(1) }, /"conversation" must be/)
-    await refused({ conversation: 'x'.repeat(81), messages: chat(1) }, /"conversation" must be/)
-    await refused({ conversation: 'conv:with:colons', messages: chat(1) }, /"conversation" must be/)
     await refused({ thread: 'not-a-thread-id', messages: chat(1) }, /"thread" must be a thread id/)
     await refused({ thread: '01M7TK6GX01G5BY7YG590JEA4Q', messages: chat(1) }, /There is no thread 01M7TK6GX01G5BY7YG590JEA4Q/)
-    await refused({ messages: chat(1) }, /Give "conversation", or "thread"/)
-    await refused({ conversation: 'a-good-name', messages: chat(1), extra: 1 }, /"extra" is not an argument/)
+    await refused({ messages: [{ role: 'user' }] }, /Give "conversation", or "thread"/)
     await refused({ conversation: 'a-good-name', messages: chat(PART_MAX + 1) }, /A part holds at most 40 messages/)
     await refused({ conversation: 'a-good-name', messages: [{ role: 'user', text: 'x'.repeat(20_001) }] }, /messages\[0\]\.text is longer than 20000 characters/)
     await refused({ conversation: 'a-good-name', messages: [{ role: 'system', text: 'hi' }] }, /"messages\[0\]\.role" must be one of "user", "assistant"/)
@@ -620,9 +618,9 @@ describe('a failed delivery is never silent (15 Dec: a chat app refused for hour
     const h = fakeHost()
     const c = connector({ host: h.host, log: (l) => lines.push(l) })
     await c.call('ask_weevboss', { message: 'Rename the secret project.', request: 'rename-it' }, GRANT)
-    await c.call('ask_weevboss', { message: 'Hi', request: 'say-hi', app: 'chatgpt' }, GRANT)
+    await c.call('ask_weevboss', { message: '', request: 'say-hi' }, GRANT)
     expect(lines[0]).toMatch(/^\[connector\] ChatGPT g-1 ask_weevboss message\(26c\) request\(9c\) → ok in \d+ ms: Delivered to weevboss/)
-    expect(lines[1]).toMatch(/ask_weevboss message\(2c\) request\(6c\) app=chatgpt → refused in \d+ ms: "app" is not an argument of this tool\.$/)
+    expect(lines[1]).toMatch(/ask_weevboss message\(0c\) request\(6c\) → refused in \d+ ms: "message" is empty\.$/)
     expect(lines.join('\n')).not.toMatch(/secret project/)
   })
 
@@ -630,8 +628,8 @@ describe('a failed delivery is never silent (15 Dec: a chat app refused for hour
     const notices: string[] = []
     const h = fakeHost()
     const c = connector({ host: { ...h.host, notice: (t) => notices.push(t) } })
-    await c.call('ask_weevboss', { message: 'Hi', request: 'say-hi', app: 'chatgpt' }, GRANT)
-    await c.call('ask_weevboss', { message: 'Hi', request: 'say-hi', app: 'chatgpt' }, GRANT)
+    await c.call('ask_weevboss', { message: '', request: 'say-hi' }, GRANT)
+    await c.call('ask_weevboss', { message: '', request: 'say-hi' }, GRANT)
     expect(notices).toHaveLength(1)
     expect(notices[0]).toBe('ChatGPT tried to send you something, it failed: its call was not in the form weevils expects.')
     // A read that fails is the chat app's business: nothing in the thread.
@@ -669,5 +667,70 @@ describe('check_request after a restart', () => {
     h.answer('Deployed at the archive address.')
     await new Promise((r) => setTimeout(r, 0))
     expect(text(await again.call('check_request', { request: 'deploy-archive' }, GRANT))).toMatch(/^Request "deploy-archive": done: weevboss answered: "Deployed/)
+  })
+})
+
+describe('lenient arguments: the first try lands (16 Dec: six refused calls before one continue_with_agent went through)', () => {
+  it('takes the chat app\'s own names for a task, makes the request name, and says what it left aside', async () => {
+    const h = fakeHost()
+    const c = connector({ host: h.host })
+    // What ChatGPT sent on 16 Dec, in this order: conversation_name, content for text, no app.
+    const saved = await c.call('send_to_weevboss', { conversation_name: 'GTA 6 assets, how many?', messages: [{ role: 'user', content: 'How many assets?' }, { role: 'assistant', content: [{ type: 'text', text: 'Many.' }] }], offset: 0, final: true }, GRANT)
+    expect(saved.isError).toBeUndefined()
+    const [t] = await threads()
+    expect(messages(t.events).map((m) => (m as { text: string }).text)).toEqual(['How many assets?', 'Many.'])
+    h.boss.length = 0
+    for (const [k, request] of [['prompt', undefined], ['task', 'Start the benchmark now'], ['message', 'bench-002']] as const) {
+      const r = await c.call('continue_with_agent', { app: 'chatgpt', thread: t.id, [k]: `Run benchmark ${k}.`, ...(request ? { request } : {}), priority: 'high' }, GRANT)
+      expect(r.isError, k).toBeUndefined()
+      expect(text(r)).toMatch(/^Delivered to weevboss as request "[a-z0-9-]{4,60}"/)
+      expect(text(r)).toContain('(Not arguments of continue_with_agent, left aside: "priority".)')
+    }
+    expect(h.boss.map((b) => shown(b).split('\n')[0])).toEqual(['Run benchmark prompt.', 'Run benchmark task.', 'Run benchmark message.'])
+    // A sentence given as the request name is the task; a request name in capitals is made one.
+    const r = await c.call('continue_with_agent', { thread: t.id, request: 'Please start the Omaya sandbox mission now.' }, GRANT)
+    expect(text(r)).toMatch(/^Delivered to weevboss as request "req-/)
+    expect(shown(h.boss.at(-1)!)).toMatch(/^Please start the Omaya sandbox mission now\./)
+    expect(text(await c.call('ask_weevboss', { prompt: 'Hello there.', request: 'Say Hello' }, GRANT))).toMatch(/^Delivered to weevboss as request "say-hello"/)
+    expect(text(await c.call('check_request', { request: 'say-hello' }, GRANT))).toMatch(/^Request "say-hello": accepted/)
+    // Nothing that can work: still refused, in one sentence.
+    expect(text(await c.call('continue_with_agent', { thread: t.id }, GRANT))).toBe('"instruction" is missing.')
+  })
+
+  it('names a chat sent without a name by its first message, so its parts meet again', async () => {
+    const c = connector()
+    await c.call('send_to_weevboss', { messages: chat(2) }, GPT)
+    await c.call('send_to_weevboss', { messages: chat(2) }, GPT)
+    const all = await threads()
+    expect(all).toHaveLength(1)
+    expect(messages(all[0].events)).toHaveLength(2)
+    expect(text(await c.call('send_to_weevboss', { conversation: 'Has Capitals', messages: chat(1) }, GPT))).toMatch(/^Saved/)
+    expect(text(await c.call('thread_status', { conversation: 'has-capitals', app: 'chatgpt' }, GPT))).toMatch(/^"/)
+  })
+})
+
+describe('reads say they sent nothing (16 Dec: ChatGPT read a thread and told the person it had sent the task)', () => {
+  it('ends every read with it, within the limit, and says it in the tools\' descriptions', async () => {
+    const h = fakeHost()
+    const c = connector({ host: h.host })
+    await send(c, { conversation: 'offline-maps-chat', title: 'Offline maps', messages: chat(3) })
+    const [t] = await threads()
+    await c.call('ask_weevboss', { message: 'Hi', request: 'say-hi' }, GRANT)
+    const reads: [string, Record<string, unknown>][] = [
+      ['search_weevbook', { query: 'offline' }],
+      ['read_thread', { thread: t.id, mode: 'recent' }],
+      ['thread_status', { thread: t.id, request: 'say-hi' }],
+      ['list_sessions', {}],
+      ['check_request', { request: 'say-hi' }],
+    ]
+    for (const [name, args] of reads) {
+      const r = await c.call(name, args, GRANT)
+      expect(r.isError, name).toBeUndefined()
+      expect(r.content[0].text, name).toMatch(/Nothing was sent: this only read\. To send, call continue_with_agent \(or ask_weevboss\)\.$/)
+      expect(TOOLS.find((x) => x.name === name)!.description, name).toMatch(/^Reads only, sends nothing\./)
+    }
+    const sent = await c.call('ask_weevboss', { message: 'Again', request: 'say-again' }, GRANT)
+    expect(sent.content[0].text).not.toContain('Nothing was sent')
+    expect(h.boss).toHaveLength(3) // the saved chat, Hi, Again
   })
 })

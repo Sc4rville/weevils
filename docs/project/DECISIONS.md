@@ -2,6 +2,11 @@
 
 <!-- Append-only, newest first. Never rewrite the substance of a past decision: supersede it with a new one and mark the old one "superseded by D-n". The heading alone must state the decision. -->
 
+## D-45 · 2026-12-16 · The connector answers server/discover with « method not found » until speaking MCP 2026-07-28 is proven against a real ChatGPT
+- **Why:** An answer of its own made ChatGPT refuse the server for three hours on 16 Dec; « method not found » is what ChatGPT has worked with from the start
+- **From:** claude (session 937cfaba)
+- **Status:** active
+
 ## D-44 · 2026-12-16 · What the person looks at in For you (time in view, taps) is kept on their own machine only, in one private bounded file, from their own browser only; weevils looks reads it; WEEVILS_LOOKS=0 turns it o
 - **Why:** A feed with one reader could not see what its reader does: « seen » was a yes/no with no time. Nothing leaves the machine, no model reads it
 - **From:** claude (session 8e16ec0c)

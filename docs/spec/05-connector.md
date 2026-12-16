@@ -63,7 +63,7 @@ Then the request for an engine:
 Five and no more: a model chooses badly among thirty. Below, each tool as the chat app receives it: its description
 and its input schema. `$thread` stands for `{ "type": "string", "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$" }`,
 `$conversation` for `{ "type": "string", "pattern": "^[a-z0-9-]{8,80}$", "description": "A name you choose once for
-this chat and reuse in every call about it." }` and `$app` for `{ "enum": ["chatgpt", "claude-ai"] }`.
+this chat and reuse in every call about it." }` and `$app` for `{ "type": "string", "enum": ["chatgpt", "claude-ai"] }`.
 
 **`send_to_weevboss`**: "Save this chat in the user's weevbook. Send every message in order. More than 40 messages:
 send several parts, each with the offset of its first message, and `final: true` on the last."
@@ -71,7 +71,6 @@ send several parts, each with the offset of its first message, and `final: true`
 ```json
 { "type": "object", "additionalProperties": false,
   "required": ["app", "offset", "messages", "final"],
-  "anyOf": [{ "required": ["conversation"] }, { "required": ["thread"] }],
   "properties": {
     "conversation": $conversation, "thread": $thread, "app": $app,
     "title": { "type": "string", "maxLength": 120 },
@@ -79,7 +78,7 @@ send several parts, each with the offset of its first message, and `final: true`
     "offset": { "type": "integer", "minimum": 0, "description": "Position in the chat of the first message of this part." },
     "messages": { "type": "array", "minItems": 1, "maxItems": 40, "items": {
       "type": "object", "additionalProperties": false, "required": ["role", "text"],
-      "properties": { "role": { "enum": ["user", "assistant"] }, "text": { "type": "string", "maxLength": 20000 } } } },
+      "properties": { "role": { "type": "string", "enum": ["user", "assistant"] }, "text": { "type": "string", "maxLength": 20000 } } } },
     "final": { "type": "boolean" } } }
 ```
 
@@ -89,7 +88,6 @@ send_to_weevboss if it is not saved."
 ```json
 { "type": "object", "additionalProperties": false,
   "required": ["instruction", "request"],
-  "anyOf": [{ "required": ["thread"] }, { "required": ["conversation", "app"] }],
   "properties": {
     "thread": $thread, "conversation": $conversation, "app": $app,
     "instruction": { "type": "string", "minLength": 1, "maxLength": 8000, "description": "What the agent must do, in full sentences." },
@@ -113,7 +111,10 @@ send_to_weevboss if it is not saved."
 { "type": "object", "additionalProperties": false, "required": ["thread", "mode"],
   "properties": {
     "thread": $thread,
-    "mode": { "enum": ["summary", "recent"] },
+    "mode": { "type": "string", "enum": ["summary", "recent", "message"] },
+    "message_id": $thread,
+    "before_message_id": $thread,
+    "offset": { "type": "integer", "minimum": 0, "default": 0 },
     "count": { "type": "integer", "minimum": 1, "maximum": 20, "default": 6, "description": "For recent." } } }
 ```
 
@@ -121,9 +122,18 @@ send_to_weevboss if it is not saved."
 
 ```json
 { "type": "object", "additionalProperties": false,
-  "anyOf": [{ "required": ["thread"] }, { "required": ["conversation", "app"] }],
   "properties": { "thread": $thread, "conversation": $conversation, "app": $app } }
 ```
+
+The published tool schemas keep a plain object root (no top-level union), for clients that translate MCP tools
+into their own function schemas. The server still requires either a conversation or thread for sending, and either
+a thread or conversation plus app for continuing or checking status.
+
+For exact recovery, call `read_thread` in `recent` mode to get message IDs; pass `before_message_id` for older
+messages. Then use `mode: "message"`, `message_id`, and `offset: 0`. The first line contains the total length and
+next offset (Unicode code points) and SHA-256 of the entire stored text. Everything after the first blank line
+is a literal page of that text, without trimming or ellipses; continue until next offset is none. Journal redaction
+still applies; a message that was never stored cannot be recovered.
 
 ### Results
 
@@ -136,9 +146,10 @@ dump. A failure adds `"isError": true` and says in one sentence what to do.
 | `send_to_weevboss`, final | `Saved 52 messages to "<title>" in <project>. <link>` | 300 |
 | `send_to_weevboss`, replay | `Already saved: nothing new in messages 0 to 39. <link>` | 300 |
 | `continue_with_agent` | `An agent is working on "<title>" in <project>. Ask for thread_status to follow it. <link>` | 300 |
+| `continue_with_agent`, accepted or queued | Request accepted or queued; actual execution is not yet confirmed. | 300 |
 | `continue_with_agent`, held | `Saved. No machine can work on it now: <reason>. It starts as soon as one can. <link>` | 300 |
 | `search_weevbook` | One line per thread: `<thread id> · <title> · <project> · <updated> · <state>` | 10 lines |
-| `read_thread` | The handoff, or the messages. | 12,000 |
+| `read_thread` | The handoff, excerpts with message IDs, or a page of exact stored text. | 12,000 |
 | `thread_status` | `"<title>" (<project>): <working \| waiting for you \| paused: what to do>. Last reply: "<first 300 characters>"` | 600 |
 
 `<link>` is `https://<your weevils>/t/<thread id>`, which opens the thread in the app.

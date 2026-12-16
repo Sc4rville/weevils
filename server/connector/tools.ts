@@ -40,7 +40,7 @@ export const LIMITS = { part: 200, final: 300, replay: 300, continue: 300, searc
 type Schema = Record<string, unknown>
 const THREAD: Schema = { type: 'string', pattern: '^[0-9A-HJKMNP-TV-Z]{26}$' }
 const CONVERSATION: Schema = { type: 'string', pattern: '^[a-z0-9-]{8,80}$', description: 'A name you choose once for this chat and reuse in every call about it.' } // i18n-ignore
-const APP: Schema = { enum: [...APPS] }
+const APP: Schema = { type: 'string', enum: [...APPS] }
 
 export interface ToolDef {
   name: string
@@ -57,12 +57,11 @@ export const TOOLS: readonly ToolDef[] = [
   {
     name: 'send_to_weevboss',
     title: 'Send this chat to weevboss', // i18n-ignore
-    description: 'Save this chat in the user\'s weevbook. Send every message in order. More than 40 messages: send several parts, each with the offset of its first message, and `final: true` on the last.', // i18n-ignore
+    description: 'Save this chat in the user\'s weevbook. Supply conversation or thread. Send every message in order. More than 40 messages: send several parts, each with the offset of its first message, and `final: true` on the last.', // i18n-ignore
     annotations: write,
     inputSchema: {
       type: 'object', additionalProperties: false,
       required: ['app', 'offset', 'messages', 'final'],
-      anyOf: [{ required: ['conversation'] }, { required: ['thread'] }],
       properties: {
         conversation: CONVERSATION, thread: THREAD, app: APP,
         title: { type: 'string', maxLength: 120 },
@@ -72,7 +71,7 @@ export const TOOLS: readonly ToolDef[] = [
           type: 'array', minItems: 1, maxItems: PART_MAX,
           items: {
             type: 'object', additionalProperties: false, required: ['role', 'text'],
-            properties: { role: { enum: ['user', 'assistant'] }, text: { type: 'string', maxLength: TEXT_MAX } },
+            properties: { role: { type: 'string', enum: ['user', 'assistant'] }, text: { type: 'string', maxLength: TEXT_MAX } },
           },
         },
         final: { type: 'boolean' },
@@ -82,12 +81,11 @@ export const TOOLS: readonly ToolDef[] = [
   {
     name: 'continue_with_agent',
     title: 'Ask an agent to continue', // i18n-ignore
-    description: 'Ask a coding agent on the user\'s machines to work on a thread. Save the chat first with send_to_weevboss if it is not saved.', // i18n-ignore
+    description: 'Ask a coding agent on the user\'s machines to work on a thread. Supply thread, or conversation and app. Save the chat first with send_to_weevboss if it is not saved.', // i18n-ignore
     annotations: write,
     inputSchema: {
       type: 'object', additionalProperties: false,
       required: ['instruction', 'request'],
-      anyOf: [{ required: ['thread'] }, { required: ['conversation', 'app'] }],
       properties: {
         thread: THREAD, conversation: CONVERSATION, app: APP,
         instruction: { type: 'string', minLength: 1, maxLength: 8000, description: 'What the agent must do, in full sentences.' }, // i18n-ignore
@@ -113,13 +111,16 @@ export const TOOLS: readonly ToolDef[] = [
   {
     name: 'read_thread',
     title: 'Read a thread', // i18n-ignore
-    description: 'Read a thread, to continue it here. `summary` gives a summary of it; `recent` gives its last messages.', // i18n-ignore
+    description: 'Read a thread, to continue it here. `summary` gives a summary of it; `recent` gives message ids and excerpts (use before_message_id to page backwards); `message` reads one stored message verbatim in pages, using message_id and offset.', // i18n-ignore
     annotations: read,
     inputSchema: {
       type: 'object', additionalProperties: false, required: ['thread', 'mode'],
       properties: {
         thread: THREAD,
-        mode: { enum: ['summary', 'recent'] },
+        mode: { type: 'string', enum: ['summary', 'recent', 'message'] },
+        message_id: { ...THREAD, description: 'For message mode: the message id returned by recent or summary.' }, // i18n-ignore
+        before_message_id: { ...THREAD, description: 'For recent: list older messages before this id.' }, // i18n-ignore
+        offset: { type: 'integer', minimum: 0, default: 0, description: 'For message: offset in Unicode code points; use the returned next offset.' }, // i18n-ignore
         count: { type: 'integer', minimum: 1, maximum: 20, default: 6, description: 'For recent.' }, // i18n-ignore
       },
     },
@@ -127,18 +128,17 @@ export const TOOLS: readonly ToolDef[] = [
   {
     name: 'thread_status',
     title: 'Where a thread stands', // i18n-ignore
-    description: 'Say where a thread stands: an agent is working, it waits for the user, or it is paused.', // i18n-ignore
+    description: 'Say where a thread stands: an agent is working, it waits for the user, or it is paused. Supply thread, or conversation and app.', // i18n-ignore
     annotations: read,
     inputSchema: {
       type: 'object', additionalProperties: false,
-      anyOf: [{ required: ['thread'] }, { required: ['conversation', 'app'] }],
       properties: { thread: THREAD, conversation: CONVERSATION, app: APP },
     },
   },
 ]
 
 /** What the chat app's model reads first (MCP `instructions`): its first 512 characters stand alone. */
-export const INSTRUCTIONS = 'weevils keeps the user\'s conversations in their weevbook, where coding agents on their own machines can continue them. When the user says "send this to weevboss" (or to weevils), call send_to_weevboss with every message of this chat, in order, in parts of at most 40, the last with final: true. Choose one conversation name for this chat and reuse it in every later call, so that a later send extends the same thread. Use continue_with_agent only when the user asks for an agent to do the work.' // i18n-ignore
+export const INSTRUCTIONS = 'weevils keeps the user\'s conversations in their weevbook, where coding agents on their own machines can continue them. When the user says "send this to weevboss" (or to weevils), call send_to_weevboss with every message of this chat, in order, in parts of at most 40, the last with final: true. Choose one conversation name for this chat and reuse it in every later call, so that a later send extends the same thread. Use continue_with_agent only when the user asks for an agent to do the work. Never report delivery on an error, or execution until actually confirmed. Use read_thread in message mode (with the message id) to retrieve the stored text without summarizing.' // i18n-ignore
 
 // ---------------------------------------------------------------- arguments
 
@@ -401,6 +401,9 @@ export class Connector {
     const a = (args ?? {}) as Record<string, unknown>
     const bad = invalid(tool.inputSchema, a)
     if (bad) return fail(bad)
+    if (name === 'send_to_weevboss' && a.conversation === undefined && a.thread === undefined) return fail('Give "conversation", or "thread".') // i18n-ignore
+    if ((name === 'continue_with_agent' || name === 'thread_status') && a.thread === undefined && (a.conversation === undefined || a.app === undefined)) return fail('Give "thread", or "conversation" and "app".') // i18n-ignore
+    if (name === 'read_thread' && a.mode === 'message' && a.message_id === undefined) return fail('Give "message_id" in message mode.') // i18n-ignore
     return this.serial(async () => {
       try {
         const r = await this.locked(async (book) => {
@@ -603,7 +606,8 @@ export class Connector {
       const where = `"${cut(m.title || 'Untitled', 120)}"${m.project ? ` in ${m.project}` : ''}`
       if (t?.state === 'held' || t?.state === 'failed') return ok(withLink(`Saved. No machine can work on it now: ${t.state === 'failed' ? 'it stopped before the end' : (HELD[t.reason ?? ''] ?? t.reason ?? 'it waits')}. It starts as soon as one can.`, link, LIMITS.continue)) // i18n-ignore
       if (t?.state === 'done') return ok(withLink(`An agent already did this request on ${where}. Ask for thread_status to see its reply.`, link, LIMITS.continue)) // i18n-ignore
-      return ok(withLink(`An agent is working on ${where}. Ask for thread_status to follow it.`, link, LIMITS.continue)) // i18n-ignore
+      if (t?.state === 'running') return ok(withLink(`An agent is working on ${where}. Ask for thread_status to follow it.`, link, LIMITS.continue)) // i18n-ignore
+      return ok(withLink(`Accepted for ${where}; execution is not confirmed yet. Ask for thread_status to follow it.`, link, LIMITS.continue)) // i18n-ignore
     }
     // The same request name: the turn it opened, never a second one (CONN-4).
     const asked = before.find((e) => e.type === 'message' && e.key === key)
@@ -613,7 +617,7 @@ export class Connector {
     }
     if (this.o.accept) {
       await this.o.accept(id, { text: a.instruction, key, app, ...(a.project !== undefined ? { project: slugify(a.project) || null } : {}) })
-      return answer(before, 0)
+      return ok(withLink(`Request "${a.request}" queued in the dispatcher inbox; journal delivery and execution are not confirmed yet. Ask for thread_status to follow it.`, link, LIMITS.continue)) // i18n-ignore
     }
     const now = this.now()
     const at = new Date(now).toISOString()
@@ -662,14 +666,27 @@ export class Connector {
     const events = th.journal.events
     const m = deriveMeta(events)
     const messages = events.filter((e): e is MessageEvent => e.type === 'message')
+    if (a.mode === 'message') {
+      const message = messages.find((e) => e.id === a.message_id)
+      if (!message) return fail('No such message in this thread. Use recent mode to find message ids.') // i18n-ignore
+      const chars = Array.from(message.text)
+      const offset = a.offset ?? 0
+      if (offset > chars.length) return fail('Offset exceeds the stored message length.') // i18n-ignore
+      // 5,000 code points take at most 10,000 UTF-16 code units, leaving room for the header.
+      const end = Math.min(offset + 5000, chars.length)
+      const hash = crypto.createHash('sha256').update(message.text).digest('hex')
+      return ok(`Message ${message.id} · offset ${offset} · total ${chars.length} · SHA-256 ${hash} · next offset: ${end === chars.length ? 'none' : end}\n\n${chars.slice(offset, end).join('')}`) // i18n-ignore
+    }
     const head = `# ${m.title || 'Untitled'}\n\nProject: ${m.project ?? 'none'} · Started ${stamp(m.created)} · ${m.state} · ${plural(messages.length, 'message', 'messages')} · Thread ${m.thread}` // i18n-ignore
     const render = (list: MessageEvent[], room: number) => {
       if (!list.length) return ''
-      const each = Math.max(200, Math.floor(room / list.length) - 60)
-      return list.map((e) => `**${SPEAKER(e)}** · ${stamp(e.at)}\n\n${cut(e.text.trim(), each)}`).join('\n\n')
+      const each = Math.max(200, Math.floor(room / list.length) - 100)
+      return list.map((e) => `**${SPEAKER(e)}** · ${stamp(e.at)} · Message ${e.id}\n\n${cut(e.text.trim(), each)}`).join('\n\n')
     }
     if (a.mode === 'recent') {
-      const list = messages.slice(-(a.count ?? 6))
+      const before = a.before_message_id ? messages.findIndex((e) => e.id === a.before_message_id) : messages.length
+      if (before < 0) return fail('No such message in this thread. Use recent mode to find message ids.') // i18n-ignore
+      const list = messages.slice(Math.max(0, before - (a.count ?? 6)), before)
       return ok(cut(`${head}\n\n---\n\n${render(list, LIMITS.read - head.length - 10) || '(no messages)'}`, LIMITS.read)) // i18n-ignore
     }
     // summary: the handoff when there is one (docs/spec/04-resume.md); else the first request and the last exchanges.
@@ -677,7 +694,7 @@ export class Connector {
     if (handoff) return ok(cut(handoff, LIMITS.read))
     const first = messages.find((e) => e.role === 'user')
     const rest = messages.slice(-6).filter((e) => e !== first)
-    const opening = first ? `\n\n## First request\n\n${cut(first.text.trim(), 3000)}` : '' // i18n-ignore
+    const opening = first ? `\n\n## First request\n\nMessage ${first.id}\n\n${cut(first.text.trim(), 3000)}` : '' // i18n-ignore
     const body = `${head}${opening}${rest.length ? `\n\n## Last messages\n\n${render(rest, LIMITS.read - head.length - opening.length - 40)}` : ''}` // i18n-ignore
     return ok(cut(body, LIMITS.read))
   }
@@ -728,8 +745,11 @@ interface SearchArgs {
 }
 interface ReadArgs {
   thread: string
-  mode: 'summary' | 'recent'
+  mode: 'summary' | 'recent' | 'message'
   count?: number
+  message_id?: string
+  before_message_id?: string
+  offset?: number
 }
 interface StatusArgs {
   thread?: string

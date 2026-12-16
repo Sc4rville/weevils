@@ -52,9 +52,10 @@ const messages = (events: JournalEvent[]) => events.filter((e) => e.type === 'me
 describe('the five tools (CONN-1)', () => {
   it('are exactly the five of the spec, with their required arguments', () => {
     expect(TOOLS.map((t) => t.name)).toEqual(['send_to_weevboss', 'continue_with_agent', 'search_weevbook', 'read_thread', 'thread_status'])
-    const send = TOOLS[0].inputSchema as { required: string[]; anyOf: unknown[]; properties: { messages: { maxItems: number; items: { properties: { text: { maxLength: number } } } } } }
+    const send = TOOLS[0].inputSchema as { required: string[]; anyOf?: unknown[]; properties: { messages: { maxItems: number; items: { properties: { text: { maxLength: number } } } } } }
     expect(send.required).toEqual(['app', 'offset', 'messages', 'final'])
-    expect(send.anyOf).toEqual([{ required: ['conversation'] }, { required: ['thread'] }])
+    expect(send.anyOf).toBeUndefined()
+    expect(TOOLS.every((t) => t.inputSchema.type === 'object' && !t.inputSchema.anyOf)).toBe(true)
     expect(send.properties.messages.maxItems).toBe(40)
     expect(send.properties.messages.items.properties.text.maxLength).toBe(20_000)
     expect(TOOLS.filter((t) => t.annotations.readOnlyHint).map((t) => t.name)).toEqual(['search_weevbook', 'read_thread', 'thread_status'])
@@ -281,7 +282,7 @@ describe('continue_with_agent', () => {
     const r = await c.call('continue_with_agent', { conversation: 'dispatched-chat', app: 'chatgpt', request: 'go-ahead', instruction: 'Go.' }, GPT)
     const [t] = await threads()
     expect(seen).toEqual([[t.id, 1]])
-    expect(text(r)).toBe(`An agent is working on "Dispatched" in trip-planner. Ask for thread_status to follow it. ${BASE}/t/${t.id}`)
+    expect(text(r)).toBe(`Accepted for "Dispatched" in trip-planner; execution is not confirmed yet. Ask for thread_status to follow it. ${BASE}/t/${t.id}`)
   })
 })
 
@@ -298,7 +299,7 @@ describe('continue_with_agent with threads on (WEEVILS_THREADS)', () => {
     expect(got).toEqual([{ thread: t.id, text: 'Go.', key: 'conn:chatgpt:inbox-chat:req:go-ahead', app: 'chatgpt', project: 'trip-planner' }])
     // The connector writes nothing itself: the dispatcher files it with the lease.
     expect((await threads())[0].bytes.equals(before)).toBe(true)
-    expect(text(r)).toContain('An agent is working on "Inbox"')
+    expect(text(r)).toContain('queued in the dispatcher inbox; journal delivery and execution are not confirmed yet')
   })
 })
 
@@ -353,4 +354,27 @@ describe('search_weevbook, read_thread, thread_status', () => {
       expect(() => JSON.parse(text(r)), kind).toThrow()
     }
   }, 30_000) // fourteen conversations written through git: 2 s alone, over the default 5 s beside a whole suite on a busy machine
+})
+
+describe('exact message recovery', () => {
+  it('reads long stored messages across Unicode-safe pages and lists older messages', async () => {
+    const c = connector()
+    const original = '  beginning\n' + '🌍'.repeat(5100) + '\nend  '
+    await send(c, { conversation: 'long-message-recovery', messages: [{ role: 'user', text: original }, ...chat(2)] })
+    const [t] = await threads()
+    const saved = messages(t.events)
+    const id = saved[0].id
+    const recent = text(await c.call('read_thread', { thread: t.id, mode: 'recent', count: 1 }, GPT))
+    expect(recent).toContain(saved[2].id)
+    const older = text(await c.call('read_thread', { thread: t.id, mode: 'recent', count: 2, before_message_id: saved[2].id }, GPT))
+    expect(older).toContain(id)
+    const read = async (offset: number) => text(await c.call('read_thread', { thread: t.id, mode: 'message', message_id: id, offset }, GPT))
+    const page1 = await read(0)
+    const page2 = await read(5000)
+    expect(page1).toContain('next offset: 5000')
+    expect(page2).toContain('next offset: none')
+    expect(page1.length).toBeLessThanOrEqual(LIMITS.read)
+    expect(page1.slice(page1.indexOf('\n\n') + 2) + page2.slice(page2.indexOf('\n\n') + 2)).toBe(saved[0].text)
+    expect((await c.call('read_thread', { thread: t.id, mode: 'message', message_id: id, offset: 99999 }, GPT)).isError).toBe(true)
+  })
 })

@@ -4,6 +4,7 @@
 
 ## 2026-12
 
+- 2026-12-16 · Saved-chat links (« The full chat », weevboss's links to /t/<thread>) open the weevbook's copy inside the app: on an iPhone's home-screen app they asked for a new tab and landed on nothing; the words in them looked tappable for nothing. The original ChatGPT address is not given to connectors; weevil · r1259 · e52e61f
 - 2026-12-16 · Chat-app connector: the first try lands (a task under prompt, message, task or text; a request name made when left out; unknown arguments left aside and named) and every read ends « Nothing was sent »; server/discover answered like initialize. Proved live: a send_to_weevboss with guessed names and a · r1259 · db51075
 - 2026-12-16 · 16 Dec: the weevbook's size limit raised to 20 GB (WEEVILS_BOOK_MAX_MB, weevboss's call: keep every conversation, trim nothing); the writer resumed at once and new conversations save again. The held-message flash stays to look at. (closes T-16)
 - 2026-12-16 · Connector never silent: every chat-app call in DATA_DIR/connector.log, a failed delivery says so in plain words in weevboss's thread, check_request survives a restart. 15 Dec: ChatGPT only searched the weevbook hourly (nothing to find: the weevbook stopped at its size cap on 14 Dec); live send_to_we · 25c3392

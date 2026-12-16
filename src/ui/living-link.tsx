@@ -291,8 +291,10 @@ export function ChatCopy({ id, title }: { id: string; title: string }) {
   const t = useT(M)
   return (
     <Shell slot="agent" kicker={t.chat} title={title}>
+      {/* Same origin, so the sign-in goes with it (a fully sandboxed frame is another site: no cookie, the app's
+          own page answers and refuses to be framed); no scripts, the copy has none. */}
       <div className="lp-frame">
-        <iframe src={`/t/${id}`} title={t.chatFrame} sandbox="" referrerPolicy="no-referrer" />
+        <iframe src={`/t/${id}`} title={t.chatFrame} sandbox="allow-same-origin" referrerPolicy="no-referrer" />
       </div>
     </Shell>
   )

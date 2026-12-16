@@ -168,15 +168,28 @@ function extGrounds(theme: AppTheme): Rgb[] {
 /** Each ground and its sub-band (the app's `.tone`: one --dl deeper or brighter, same hue). */
 const tones = (gs: Rgb[], dl: number): Rgb[] => gs.flatMap((g) => [g, shift(g, dl, 1.06)])
 
+// The pane worlds share Frost's slots and tone shifts. Also bound the skies, glass,
+// writing docks and folded sheets where a link can appear (src/ui/worlds.css).
+export const PANE_GROUNDS: Partial<Record<AppTheme, { base: 'frost' | 'frost-dark'; colors: string[] }>> = {
+  mist: { base: 'frost', colors: ['#e1e4ef', '#f6e8df', '#f8f8fc'] },
+  'mist-dark': { base: 'frost-dark', colors: ['#282738', '#171922', '#261f23', '#343942'] },
+  glade: { base: 'frost', colors: ['#fbf9df', '#c0e2d4', '#e6f4ea', '#c4dfd9', '#d3eee2'] },
+  'glade-dark': { base: 'frost-dark', colors: ['#213d33', '#102720', '#0c1719', '#193532', '#244035'] },
+  floe: { base: 'frost', colors: ['#fbfdff', '#b6d6f1', '#dcebf7', '#c1d9f6', '#d7eaff'] },
+  'floe-dark': { base: 'frost-dark', colors: ['#233851', '#0f233e', '#0d1320', '#172a46', '#253853'] },
+  orbit: { base: 'frost-dark', colors: ['#090e1b', '#182945', '#0e162a', '#132339', '#231f38', '#10192d', '#163746', '#121f34'] },
+  arcade: { base: 'frost', colors: ['#e6deff', '#fff9ee', '#f9ed88', '#9af4d6', '#ffc9dd'] },
+  ribbon: { base: 'frost', colors: ['#f8eadd', '#ecd7ca', '#fff8eb', '#ffe3d7'] },
+}
+
 /** Every background a living link can sit on: in a theme, the page, the weevboss band, the project bands (--p0…--p15),
  *  the h24, devil and calm bands; in a « -bubble » row, weevboss's message inside a session thread (.msg.orch: its band
  *  shifted by 1.8 × --dl), a mid-tone that gets its own shade; in an « -ext » row, an outside author's bubble. */
 function grounds(theme: LinkTheme): Rgb[] {
-  const aliases: Record<string, AppTheme> = {"mist": "frost", "glade": "frost", "floe": "frost", "orbit": "frost-dark", "arcade": "frost", "ribbon": "frost", "mist-dark": "frost-dark", "glade-dark": "frost-dark", "floe-dark": "frost-dark"}
-  const alias = aliases[baseOf(theme)]
-  if (alias) {
-    const material: Record<string, string[]> = { orbit: ['#182b36', '#334653', '#243445'], arcade: ['#e7f58c'], ribbon: ['#e9e3f2'] }
-    return [...grounds(`${alias}${theme.endsWith('-bubble') ? '-bubble' : theme.endsWith('-ext') ? '-ext' : ''}` as LinkTheme), ...(material[baseOf(theme)] ?? []).map(hexToRgb)]
+  const pane = PANE_GROUNDS[baseOf(theme)]
+  if (pane) {
+    const suffix = theme.endsWith('-bubble') ? '-bubble' : theme.endsWith('-ext') ? '-ext' : ''
+    return [...grounds(`${pane.base}${suffix}` as LinkTheme), ...pane.colors.map(hexToRgb)]
   }
   if (theme.endsWith('-bubble')) {
     const { agent, dl } = AGENT[baseOf(theme)]

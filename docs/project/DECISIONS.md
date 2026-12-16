@@ -3,7 +3,7 @@
 <!-- Append-only, newest first. Never rewrite the substance of a past decision: supersede it with a new one and mark the old one "superseded by D-n". The heading alone must state the decision. -->
 
 ## D-46 · 2026-12-16 · New worlds use independent material rules; the three glass picks follow the device
-- **Why:** Offer distinct density, pane shapes and expressive worlds without changing System, Frost or Aurora or duplicating UI behavior. Neutral grounds retain the existing contrast contract.
+- **Why:** Offer distinct density, pane shapes and expressive worlds without changing System, Frost or Aurora or duplicating UI behavior. Each new material supplies its own background bounds for contrast tests and link colours. Decorations take space in the byline so they can wrap with the text.
 - **From:** Owner's theme request, implemented on next.
 - **Status:** active
 

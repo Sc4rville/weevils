@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import { expect, it } from 'vitest'
 import { DEFAULT_THEME, THEMES } from '../src/ui/app-context'
+import { PANE_GROUNDS } from '../shared/link-colors'
 import { WORLDS } from '../src/ui/dress'
 // Themes added by the nightly theme runs (docs/themes.md): every one is held to the same measured bar. The four
 // original themes have their own hand-checked notes in src/styles.css (light's star relies on a halo, for instance).
@@ -378,6 +379,20 @@ it.each(NEW_GLASS)('%s follows the device, keeps its stored pick and supplies re
   for (const file of ['index.html', 'next/index.html']) expect(fs.readFileSync(file, 'utf8')).toContain("['mist', 'glade', 'floe'].includes(t)")
 })
 
-it.each([['orbit', '#182b36'], ['orbit', '#334653'], ['orbit', '#243445'], ['arcade', '#e7f58c'], ['ribbon', '#e9e3f2']])('%s text stays at 7:1 on its own material %s', (theme, ground) => {
-  expect(ratio(lab(vars(theme).ink), lab(ground))).toBeGreaterThanOrEqual(7)
+it.each(Object.entries(PANE_GROUNDS))('%s: check the surfaces under text and signs, including the 24/7 title', (theme, pane) => {
+  const v = vars(theme)
+  for (const color of pane.colors) expect(worldsCss).toContain(color)
+  for (const bg of [...grounds(theme), ...pane.colors.map(lab)]) {
+    expect(ratio(lab(v.ink), bg), theme).toBeGreaterThanOrEqual(7)
+    for (const key of ['fluo', 'auto-fluo', 'automated-ink']) {
+      expect(ratio(lab(v[key]), bg), theme + ' ' + key).toBeGreaterThanOrEqual(3)
+    }
+  }
+})
+
+it('the coloured bylines read on the bound pages and both instrument panels', () => {
+  for (const ink of ['#a52b46', '#245e59', '#824619']) expect(ratio(lab(ink), lab('#fff8eb'))).toBeGreaterThanOrEqual(4.5)
+  for (const ink of ['#80f5dc', '#ffc78c']) {
+    for (const bg of ['#132339', '#231f38', '#10192d']) expect(ratio(lab(ink), lab(bg))).toBeGreaterThanOrEqual(4.5)
+  }
 })

@@ -2,9 +2,10 @@
 
 ## 2026-12-16 — Six new themes
 
-- Mist, Glade and Floe: three clean glass arrangements that follow the device's light and dark setting.
-- Orbit, Arcade and Ribbon: a cockpit, a pixel cabinet and folded editorial sheets, across chat, For you,
-  sidebar and settings. Existing themes keep their appearance.
+- Mist stacks thin pearl panes, Glade spaces out leaf-shaped cards and Floe lifts blue tiles off the page.
+  All three follow the device's light and dark setting.
+- Orbit brings a night sky with rising planets, Arcade has cartridge labels and bouncing pixel hearts,
+  and Ribbon binds cream pages with satin bookmarks. All six work across chat, For you, the sidebar and settings.
 
 A short summary of what changed after the first working version.
 

@@ -84,5 +84,5 @@
 
 ## T-17 · Six new themes: physical-phone review
 - **Waits on:** owner · since 2026-12-16
-- **Next:** Mist, Glade, Floe, Orbit, Arcade and Ribbon checked in Chromium at phone and desktop sizes, including the three glass dark halves. Check Safari on a physical phone, touch feedback and reduced-motion behavior on the device; screenshot evidence does not establish those.
+- **Next:** Mist, Glade, Floe, Orbit, Arcade and Ribbon checked in Chromium and WebKit at 320, 390 and 1440 px, including the three glass dark halves. Check Safari, touch feedback and reduced motion on a physical phone.
 - **Updated:** 2026-12-16

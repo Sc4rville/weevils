@@ -678,14 +678,14 @@ light and dark device preferences, including first paint. Existing System, Frost
 
 | Theme | Material and arrangement |
 | --- | --- |
-| Mist | Low-profile glass panes, compact spacing and a continuous sidebar sheet. |
-| Glade | Airy glass panes with alternating soft corners and an inset writing dock. |
-| Floe | Separate glass tiles, stepped corners and a squared floating dock. |
-| Orbit | A night cockpit: capsule rails, elliptical instrument headers, precise monospace type. |
-| Arcade | A pixel cabinet: hard outlines, electric yellow-green headers and stepped button feedback. |
-| Ribbon | Folded editorial sheets: a strong spine, curling corners, serif type and a springing title. |
+| Mist | Thin pearl panes, tight spacing and a continuous sidebar with hairline dividers. |
+| Glade | Sage glass, leaf-shaped corners, wider margins and a rounded drawer. |
+| Floe | Blue glass tiles with raised edges, ruled headers and a squared writing dock. |
+| Orbit | Midnight instrument panels with rising planets, amber and turquoise rails and a focus glow. |
+| Arcade | Cartridge labels, pixel hearts that hop into place, hard shadows and a spring-loaded send key. |
+| Ribbon | Cream pages, italic serif headings and satin bookmarks that unfurl from the binding. |
 
-Neutral palettes reuse Frost's measured grounds; each world has independent material rules in `src/ui/worlds.css`.
-Orbit uses its dark grounds. Living links account for dark halves and retain WCAG AA contrast; text on the project
-bands retains 7:1. Signature control motion only runs when reduced motion is not requested. No layer covers text,
-and no shape clips or reorders a control. The bundled typefaces remain available in settings.
+The six worlds reuse Frost's project colours. Their own skies, bubbles and panels are defined in
+`src/ui/worlds.css`. Keep the background bounds in `PANE_GROUNDS` in `shared/link-colors.ts` in sync when changing
+these materials. The contrast tests measure reading text at 7:1, links and coloured bylines at 4.5:1 and signs at 3:1.
+Decorative shapes occupy their own space in the byline. Motion respects reduced motion preferences.

@@ -15,7 +15,8 @@
 import type http from 'node:http'
 import { appWriteAllowed, clientAddress } from '../http.ts'
 import { APP_NAMES, INSTRUCTIONS, TOOLS, type CallContext, type Connector } from './tools.ts'
-import { ConnectorAuth, SCOPE, type OAuthError } from './oauth.ts'
+import { DIRECT_TOOLS, type DirectConnector } from './direct.ts'
+import { ConnectorAuth, SCOPE, type Grant, type OAuthError } from './oauth.ts'
 import { consentPage, messagePage } from './consent.ts'
 
 /** The MCP versions this endpoint speaks, newest first. */
@@ -24,6 +25,10 @@ export const PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26']
 export interface ConnectorHttpOptions {
   auth: ConnectorAuth
   tools: Connector
+  /** Direct messages (send_message, message_receipt, find_sessions), for the grants the owner named only (direct.ts). */
+  direct?: DirectConnector
+  /** Bounded diagnostics of every /mcp request (trace.ts): never a token, a prompt, an address or a client's own string. */
+  trace?: (event: { method: string; tool?: string; status: number; code?: number; toolError?: boolean; bytes: number; elapsedMs: number }) => void
   /** WEEVILS_PUBLIC_URL: this weevils' address when a proxy hides it (read at each request: the app can change it). */
   publicUrl?: () => string
   /** The browser is signed in to weevils (its device cookie). */
@@ -183,6 +188,7 @@ export function connectorHttp(o: ConnectorHttpOptions) {
 
   // ------------------------------------------------------------ MCP (JSON-RPC 2.0 over POST)
 
+  const DIRECT_INSTRUCTIONS = 'This connection may also send_message: the exact text, to weevboss (default) or a session id find_sessions gave; message_receipt says where it stands and gives the text back. accepted means queued, not delivered.' // i18n-ignore
   type Msg = { jsonrpc?: unknown; id?: unknown; method?: unknown; params?: Record<string, unknown> }
   const rpcError = (id: unknown, code: number, message: string) => ({ jsonrpc: '2.0', id: id ?? null, error: { code, message } })
   /** What a chat app sends besides the call (`_meta`), by name only, once per grant and process: whether it ever gives
@@ -198,7 +204,7 @@ export function connectorHttp(o: ConnectorHttpOptions) {
     const chat = /(?:chatgpt\.com|chat\.openai\.com)\/(?:c|share)\/|claude\.ai\/(?:chat|share)\//.test(JSON.stringify(meta))
     log(`[connector] ${APP_NAMES[ctx.app]} ${ctx.grant ?? ''}: _meta keys ${keys.join(', ') || '(none)'}${chat ? ' (one holds a chat address)' : ''}`) // i18n-ignore: log
   }
-  async function rpc(m: Msg, ctx: CallContext): Promise<object | null> {
+  async function rpc(m: Msg, ctx: CallContext, grant?: Grant): Promise<object | null> {
     if (!m || typeof m !== 'object' || m.jsonrpc !== '2.0' || typeof m.method !== 'string') {
       log(`[connector] ${APP_NAMES[ctx.app]} ${ctx.grant ?? ''}: not a JSON-RPC 2.0 request`) // i18n-ignore: log
       return rpcError(m?.id, -32600, 'Invalid Request') // i18n-ignore: protocol text
@@ -213,19 +219,20 @@ export function connectorHttp(o: ConnectorHttpOptions) {
           protocolVersion: PROTOCOL_VERSIONS.includes(asked) ? asked : PROTOCOL_VERSIONS[0],
           capabilities: { tools: { listChanged: false } },
           serverInfo: { name: 'weevils', title: 'weevils', version: '1' },
-          instructions: INSTRUCTIONS,
+          instructions: grant && o.direct?.enabled(grant) ? `${INSTRUCTIONS} ${DIRECT_INSTRUCTIONS}` : INSTRUCTIONS,
         })
       }
       case 'ping':
         return result({})
       case 'tools/list':
-        return result({ tools: TOOLS })
+        return result({ tools: grant && o.direct?.enabled(grant) ? [...TOOLS, ...DIRECT_TOOLS] : TOOLS })
       case 'tools/call':
         if (typeof p.name !== 'string') {
           log(`[connector] ${APP_NAMES[ctx.app]} ${ctx.grant ?? ''}: tools/call without a tool name`) // i18n-ignore: log
           return rpcError(m.id, -32602, 'params.name is missing') // i18n-ignore: protocol text
         }
         noteMeta(p._meta, ctx)
+        if (grant && o.direct && DIRECT_TOOLS.some((t) => t.name === p.name)) return result(await o.direct.call(p.name, p.arguments ?? {}, grant, ctx.base))
         return result(await o.tools.call(p.name, p.arguments ?? {}, ctx))
       case 'resources/list':
         return result({ resources: [] })
@@ -246,47 +253,75 @@ export function connectorHttp(o: ConnectorHttpOptions) {
 
   async function mcp(req: http.IncomingMessage, res: http.ServerResponse) {
     const b = base(req)
-    if (req.method !== 'POST') return send(res, 405, rpcError(null, -32000, 'POST only: this endpoint answers in JSON, with no event stream.'), { allow: 'POST' }) // i18n-ignore: protocol text
+    const started = now()
+    let method = 'unknown'
+    let tool: string | undefined
+    let bytes = 0
+    // Every answer goes through here: the trace (trace.ts) never stops a delivery.
+    const reply = (status: number, body: unknown, headers: Record<string, string> = {}) => {
+      const r = body && typeof body === 'object' && !Array.isArray(body) ? (body as { error?: { code?: unknown }; result?: { isError?: unknown } }) : {}
+      const code = typeof r.error?.code === 'number' ? r.error.code : undefined
+      try {
+        o.trace?.({ method, tool, status, code, toolError: r.result?.isError === true, bytes, elapsedMs: Math.max(0, now() - started) })
+      } catch {
+        // diagnostics only
+      }
+      return send(res, status, body, headers)
+    }
+    if (req.method !== 'POST') return reply(405, rpcError(null, -32000, 'POST only: this endpoint answers in JSON, with no event stream.'), { allow: 'POST' }) // i18n-ignore: protocol text
     // A token in the Authorization header, never in the address (MCP authorization: no token in a query string).
     const bearer = /^Bearer\s+(\S+)\s*$/i.exec(first(req.headers.authorization))?.[1]
     const grant = bearer ? o.auth.verify(bearer) : null
     if (!grant) {
       req.resume()
-      if (!rates.anonymous.take(who(req))) return tooMany(res)
+      if (!rates.anonymous.take(who(req))) return reply(429, { error: 'slow_down' }, { 'retry-after': '60' })
       // A token that was given and is no longer good (expired, revoked, the access code changed): the chat app signs in
       // again by itself, or the person must connect it again. Said in the log; a call with no token at all is not.
       if (bearer) log('[connector] a call with an unknown or expired token: answered 401 (the chat app must refresh or connect again)') // i18n-ignore: log
       const challenge = `Bearer resource_metadata="${metadataUrl(b)}", scope="${SCOPE}"${req.headers.authorization ? ', error="invalid_token", error_description="the token is unknown or expired"' : ''}` // i18n-ignore: protocol text
-      return send(res, 401, rpcError(null, -32001, 'Sign in first.'), { 'www-authenticate': challenge }) // i18n-ignore: protocol text
+      return reply(401, rpcError(null, -32001, 'Sign in first.'), { 'www-authenticate': challenge }) // i18n-ignore: protocol text
     }
     if (!rates.grant.take(grant.id)) {
       req.resume()
       log(`[connector] ${APP_NAMES[grant.app]} ${grant.id}: over 120 calls a minute, answered 429`) // i18n-ignore: log
-      return send(res, 429, rpcError(null, -32000, 'Too many calls: wait a minute.'), { 'retry-after': '60' }) // i18n-ignore: protocol text
+      return reply(429, rpcError(null, -32000, 'Too many calls: wait a minute.'), { 'retry-after': '60' }) // i18n-ignore: protocol text
+    }
+    // A browser's call from another site never goes through (DNS rebinding, a page posting with a stolen token): the
+    // chat apps call from their servers, with no Origin, or from their own site.
+    const origin = first(req.headers.origin)
+    if (origin && origin !== b && origin !== (grant.app === 'chatgpt' ? 'https://chatgpt.com' : 'https://claude.ai')) {
+      req.resume()
+      log(`[connector] ${APP_NAMES[grant.app]} ${grant.id}: a call from another site's page refused`) // i18n-ignore: log
+      return reply(403, rpcError(null, -32600, 'Invalid Origin')) // i18n-ignore: protocol text
     }
     const text = await readBody(req, 4 << 20)
+    if (text !== null) bytes = Buffer.byteLength(text)
     if (text === null) {
       log(`[connector] ${APP_NAMES[grant.app]} ${grant.id}: a call over 4 MB refused`) // i18n-ignore: log
-      return send(res, 413, rpcError(null, -32600, 'The request is too large: send fewer messages per part.')) // i18n-ignore: protocol text
+      return reply(413, rpcError(null, -32600, 'The request is too large: send fewer messages per part.')) // i18n-ignore: protocol text
     }
     let payload: unknown
     try {
       payload = JSON.parse(text)
     } catch {
       log(`[connector] ${APP_NAMES[grant.app]} ${grant.id}: a call that is not JSON refused`) // i18n-ignore: log
-      return send(res, 400, rpcError(null, -32700, 'Parse error')) // i18n-ignore: protocol text
+      return reply(400, rpcError(null, -32700, 'Parse error')) // i18n-ignore: protocol text
     }
     const ctx: CallContext = { app: grant.app, base: b, grant: grant.id }
+    const one = (Array.isArray(payload) ? payload[0] : payload) as Msg | undefined
+    method = Array.isArray(payload) ? 'batch' : typeof one?.method === 'string' && /^[\w./-]{1,60}$/.test(one.method) ? one.method : 'unknown'
+    const named = one?.params?.name
+    tool = method === 'tools/call' && typeof named === 'string' && [...TOOLS, ...DIRECT_TOOLS].some((t) => t.name === named) ? named : undefined
     if (Array.isArray(payload)) {
       const out = []
       for (const m of payload.slice(0, 20)) {
-        const r = await rpc(m as Msg, ctx)
+        const r = await rpc(m as Msg, ctx, grant)
         if (r) out.push(r)
       }
-      return out.length ? send(res, 200, out) : send(res, 202, null)
+      return out.length ? reply(200, out) : reply(202, null)
     }
-    const r = await rpc(payload as Msg, ctx)
-    return r ? send(res, 200, r) : send(res, 202, null)
+    const r = await rpc(payload as Msg, ctx, grant)
+    return r ? reply(200, r) : reply(202, null)
   }
 
   // ------------------------------------------------------------ sign-in

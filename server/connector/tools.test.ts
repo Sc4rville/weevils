@@ -1,5 +1,6 @@
 // The connector's five tools against a weevbook in a temporary folder (docs/spec/05-connector.md, CONN-1 to CONN-5
 // and CONN-8): parts, replays, a chat sent again later, refused calls, redaction, and the limits of every result.
+import crypto from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -286,7 +287,7 @@ describe('continue_with_agent', () => {
     const r = await c.call('continue_with_agent', { conversation: 'dispatched-chat', app: 'chatgpt', request: 'go-ahead', instruction: 'Go.' }, GPT)
     const [t] = await threads()
     expect(seen).toEqual([[t.id, 1]])
-    expect(text(r)).toBe(`An agent is working on "Dispatched" in trip-planner. Ask for thread_status to follow it. ${BASE}/t/${t.id}`)
+    expect(text(r)).toBe(`Accepted for "Dispatched" in trip-planner; no agent has started it yet. Ask for thread_status to follow it. ${BASE}/t/${t.id}`)
   })
 })
 
@@ -732,5 +733,28 @@ describe('reads say they sent nothing (16 Dec: ChatGPT read a thread and told th
     const sent = await c.call('ask_weevboss', { message: 'Again', request: 'say-again' }, GRANT)
     expect(sent.content[0].text).not.toContain('Nothing was sent')
     expect(h.boss).toHaveLength(3) // the saved chat, Hi, Again
+  })
+})
+
+describe('exact message recovery (PR 160)', () => {
+  it('reads a long stored message word for word across Unicode-safe pages, with its SHA-256, and pages back through ids', async () => {
+    const c = connector()
+    const original = '  beginning\n' + '🌍'.repeat(5100) + '\nend  '
+    await send(c, { conversation: 'long-message-recovery', messages: [{ role: 'user', text: original }, ...chat(2)] })
+    const [t] = await threads()
+    const saved = messages(t.events)
+    const id = saved[0].id
+    expect(text(await c.call('read_thread', { thread: t.id, mode: 'recent', count: 1 }, GPT))).toContain(saved[2].id)
+    expect(text(await c.call('read_thread', { thread: t.id, mode: 'recent', count: 2, before_message_id: saved[2].id }, GPT))).toContain(id)
+    const read = async (offset: number) => text(await c.call('read_thread', { thread: t.id, mode: 'message', message_id: id, offset }, GPT))
+    const page1 = await read(0)
+    const page2 = await read(5000)
+    expect(page1).toContain('next offset: 5000')
+    expect(page1).toContain(`SHA-256 ${crypto.createHash('sha256').update(saved[0].text).digest('hex')}`)
+    expect(page2).toContain('next offset: none')
+    expect(page1.length).toBeLessThanOrEqual(LIMITS.read)
+    expect(page1.slice(page1.indexOf('\n\n') + 2) + page2.slice(page2.indexOf('\n\n') + 2)).toBe(saved[0].text)
+    expect((await c.call('read_thread', { thread: t.id, mode: 'message', message_id: id, offset: 99999 }, GPT)).isError).toBe(true)
+    expect(text(await c.call('read_thread', { thread: t.id, mode: 'message' }, GPT))).toMatch(/^Give "message_id"/)
   })
 })

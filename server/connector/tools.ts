@@ -59,7 +59,7 @@ export const LIMITS = { part: 200, final: 500, replay: 300, continue: 400, ask: 
 type Schema = Record<string, unknown>
 const THREAD: Schema = { type: 'string', pattern: '^[0-9A-HJKMNP-TV-Z]{26}$' }
 const CONVERSATION: Schema = { type: 'string', pattern: '^[a-z0-9-]{8,80}$', description: 'A name you choose once for this chat and reuse in every call about it.' } // i18n-ignore
-const APP: Schema = { enum: [...APPS] }
+const APP: Schema = { type: 'string', enum: [...APPS] }
 const AGENT_NAME: Schema = { type: 'string', maxLength: NAME_MAX, description: 'Your own name, as the user calls you (the name they gave you, if any). weevils shows it, with the app\'s, on everything you send; give it once, it is kept.' } // i18n-ignore
 const REQUEST: Schema = { type: 'string', pattern: '^[a-z0-9-]{4,60}$', description: 'Optional: a short name for this request (one is made if you leave it out; the reply gives it). Reuse it only to retry the same call, or to check it with check_request.' } // i18n-ignore
 const REQUEST_SENT: Schema = { type: 'string', pattern: '^[a-z0-9-]{4,60}$', description: 'The request name a sending tool\'s reply gave.' } // i18n-ignore
@@ -95,7 +95,7 @@ export const TOOLS: readonly ToolDef[] = [
           type: 'array', minItems: 1, maxItems: PART_MAX,
           items: {
             type: 'object', additionalProperties: false, required: ['role', 'text'],
-            properties: { role: { enum: ['user', 'assistant'] }, text: { type: 'string', maxLength: TEXT_MAX } },
+            properties: { role: { type: 'string', enum: ['user', 'assistant'] }, text: { type: 'string', maxLength: TEXT_MAX } },
           },
         },
         final: { type: 'boolean', description: 'true on the last part (left out: true when this is the whole chat, under 40 messages from offset 0).' }, // i18n-ignore
@@ -204,13 +204,16 @@ export const TOOLS: readonly ToolDef[] = [
   {
     name: 'read_thread',
     title: 'Read a thread', // i18n-ignore
-    description: 'Reads only, sends nothing. Read a thread, to continue it here. `summary` gives a summary of it; `recent` gives its last messages.', // i18n-ignore
+    description: 'Reads only, sends nothing. Read a thread, to continue it here. `summary` gives a summary of it; `recent` gives its last messages with their ids (before_message_id pages back); `message` gives one stored message word for word, in pages (message_id, offset), with its SHA-256.', // i18n-ignore
     annotations: read,
     inputSchema: {
       type: 'object', additionalProperties: false, required: ['thread', 'mode'],
       properties: {
         thread: THREAD,
-        mode: { enum: ['summary', 'recent'] },
+        mode: { type: 'string', enum: ['summary', 'recent', 'message'] },
+        message_id: { ...THREAD, description: 'For message: the id recent or summary gave.' }, // i18n-ignore
+        before_message_id: { ...THREAD, description: 'For recent: the messages before this one.' }, // i18n-ignore
+        offset: { type: 'integer', minimum: 0, default: 0, description: 'For message: where to start, in characters (Unicode code points); the reply gives the next one.' }, // i18n-ignore
         count: { type: 'integer', minimum: 1, maximum: 20, default: 6, description: 'For recent.' }, // i18n-ignore
       },
     },
@@ -977,7 +980,8 @@ export class Connector {
       const where = `"${cut(m.title || 'Untitled', 120)}"${m.project ? ` in ${m.project}` : ''}`
       if (t?.state === 'held' || t?.state === 'failed') return ok(withLink(`Saved. No machine can work on it now: ${t.state === 'failed' ? 'it stopped before the end' : (HELD[t.reason ?? ''] ?? t.reason ?? 'it waits')}. It starts as soon as one can.`, link, LIMITS.continue)) // i18n-ignore
       if (t?.state === 'done') return ok(withLink(`An agent already did this request on ${where}. Ask for thread_status to see its reply.`, link, LIMITS.continue)) // i18n-ignore
-      return ok(withLink(`An agent is working on ${where}. Ask for thread_status to follow it.`, link, LIMITS.continue)) // i18n-ignore
+      if (t?.state === 'running') return ok(withLink(`An agent is working on ${where}. Ask for thread_status to follow it.`, link, LIMITS.continue)) // i18n-ignore
+      return ok(withLink(`Accepted for ${where}; no agent has started it yet. Ask for thread_status to follow it.`, link, LIMITS.continue)) // i18n-ignore
     }
     // The same request name: the turn it opened, never a second one (CONN-4).
     const asked = before.find((e) => e.type === 'message' && e.key === key)
@@ -1216,14 +1220,29 @@ export class Connector {
     const events = th.journal.events
     const m = deriveMeta(events)
     const messages = events.filter((e): e is MessageEvent => e.type === 'message')
+    // One stored message word for word, in pages of 5,000 code points (at most 10,000 UTF-16 units, under the limit
+    // with the header), with its SHA-256: what was sent can be checked against what is kept.
+    if (a.mode === 'message') {
+      if (!a.message_id) return fail('Give "message_id" in message mode: recent gives the ids.') // i18n-ignore
+      const message = messages.find((e) => e.id === a.message_id)
+      if (!message) return fail('No such message in this thread. Use recent mode to find message ids.') // i18n-ignore
+      const chars = Array.from(message.text)
+      const offset = a.offset ?? 0
+      if (offset > chars.length) return fail('Offset exceeds the stored message length.') // i18n-ignore
+      const end = Math.min(offset + 5000, chars.length)
+      const hash = crypto.createHash('sha256').update(message.text).digest('hex')
+      return ok(`Message ${message.id} · offset ${offset} · total ${chars.length} · SHA-256 ${hash} · next offset: ${end === chars.length ? 'none' : end}\n\n${chars.slice(offset, end).join('')}`) // i18n-ignore
+    }
     const head = `# ${m.title || 'Untitled'}\n\nProject: ${m.project ?? 'none'} · Started ${stamp(m.created)} · ${m.state} · ${plural(messages.length, 'message', 'messages')} · Thread ${m.thread}` // i18n-ignore
     const render = (list: MessageEvent[], room: number) => {
       if (!list.length) return ''
-      const each = Math.max(200, Math.floor(room / list.length) - 60)
-      return list.map((e) => `**${SPEAKER(e)}** · ${stamp(e.at)}\n\n${cut(e.text.trim(), each)}`).join('\n\n')
+      const each = Math.max(200, Math.floor(room / list.length) - 100)
+      return list.map((e) => `**${SPEAKER(e)}** · ${stamp(e.at)} · Message ${e.id}\n\n${cut(e.text.trim(), each)}`).join('\n\n')
     }
     if (a.mode === 'recent') {
-      const list = messages.slice(-(a.count ?? 6))
+      const upTo = a.before_message_id ? messages.findIndex((e) => e.id === a.before_message_id) : messages.length
+      if (upTo < 0) return fail('No such message in this thread. Use recent mode to find message ids.') // i18n-ignore
+      const list = messages.slice(Math.max(0, upTo - (a.count ?? 6)), upTo)
       return ok(cut(`${head}\n\n---\n\n${render(list, LIMITS.read - head.length - 10) || '(no messages)'}`, LIMITS.read)) // i18n-ignore
     }
     // summary: the handoff when there is one (docs/spec/04-resume.md); else the first request and the last exchanges.
@@ -1231,7 +1250,7 @@ export class Connector {
     if (handoff) return ok(cut(handoff, LIMITS.read))
     const first = messages.find((e) => e.role === 'user')
     const rest = messages.slice(-6).filter((e) => e !== first)
-    const opening = first ? `\n\n## First request\n\n${cut(first.text.trim(), 3000)}` : '' // i18n-ignore
+    const opening = first ? `\n\n## First request\n\nMessage ${first.id}\n\n${cut(first.text.trim(), 3000)}` : '' // i18n-ignore
     const body = `${head}${opening}${rest.length ? `\n\n## Last messages\n\n${render(rest, LIMITS.read - head.length - opening.length - 40)}` : ''}` // i18n-ignore
     return ok(cut(body, LIMITS.read))
   }
@@ -1316,8 +1335,11 @@ interface SearchArgs {
 }
 interface ReadArgs {
   thread: string
-  mode: 'summary' | 'recent'
+  mode: 'summary' | 'recent' | 'message'
   count?: number
+  message_id?: string
+  before_message_id?: string
+  offset?: number
 }
 interface StatusArgs {
   thread?: string

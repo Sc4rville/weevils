@@ -137,6 +137,28 @@ one gets a hash suffix); a message's `content` is its `text`, a role like `human
 true for a whole chat under 40 messages from 0. Arguments a tool has no use for are left aside and named in the reply,
 never a refusal. What still cannot work (no text, a role it cannot read, a thread id that does not exist) is refused.
 
+**Exact recovery** (PR 160). `read_thread` in `recent` mode gives each message's id (`before_message_id` pages
+back); `mode: "message"` with `message_id` and `offset` gives a page of the stored text word for word (5,000 Unicode
+code points), its first line the total length, the next offset and the SHA-256 of the whole stored text. Journal
+redaction still applies.
+
+**Discovery** (16 Dec). ChatGPT speaks MCP 2026-07-28 and asks `server/discover` before every call. weevils answers
+« method not found » and ChatGPT goes on with the versions answered by `initialize` (2025-11-25 and earlier), as it
+did from the start. An answer of its own (initialize's fields, without 2026-07-28 in its versions) made ChatGPT refuse
+the server for three hours (« MCP server discover response was inconsistent »). Speaking 2026-07-28 itself (no
+initialize, `Mcp-Method` headers, `resultType`) is a change to prove against a real ChatGPT first, never shipped
+blind. A test runs the whole discovery twice and checks the same answers and well-formed tool schemas.
+
+**Optional direct messaging** (PR 160). On the machine that runs weevboss, the owner may name OAuth grant ids in
+`WEEVILS_CONNECTOR_DIRECT_GRANTS` (comma-separated, empty by default: no grant gains it by itself). Such a connection
+also sees `find_sessions` (real session ids, never guessed), `send_message` (a request id, the literal text, weevboss
+by default or a session id) and `message_receipt` (the status and the stored text back, in pages; no request id lists
+the grant's last 20). Sends go through the durable outbox, signed by weevils from the grant's app: accepted means
+queued, delivered means the app's delivery path completed, never that an agent started or answered.
+
+**Trace.** Every `/mcp` request adds one line to `DATA_DIR/connector-trace.jsonl` (method, tool, status, error code,
+size, time; never a token, a prompt or an address; 256 KB, then `.previous`).
+
 **Reads say they sent nothing.** `search_weevbook`, `read_thread`, `thread_status`, `list_sessions` and
 `check_request` describe themselves as « Reads only, sends nothing », and every reply they give ends « Nothing was
 sent: this only read. To send, call continue_with_agent (or ask_weevboss). », within the tool's limit: on 16 Dec a chat

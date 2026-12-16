@@ -53,7 +53,7 @@ import { localSites, runningSites } from './project-sites.ts'
 import type { LocalSite, RunningSites } from '../shared/sites.ts'
 import { appWriteAllowed, browserSafe, clientAddress, configureLocalAuth, flagOnly, isLocal, localTokenProblem, parseLocalToken, trustedFrom, trustedSource } from './http.ts'
 import { startMailBridge } from './mailbridge.ts'
-import { resetAuthors, setExtraAuthors, threadAuthor } from './authors.ts'
+import { resetAuthors, setExtraAuthors, signAs, threadAuthor } from './authors.ts'
 import { explain, grepRepo, readExplain } from './explain.ts'
 import { brief, detail as infraDetail, listDir, pressure, readAny, seatsHere, startInfra } from './infra.ts'
 import { DownloadMirror, downloadsText, fetchText, localList as downloadsLocal, sendLocal as sendDownload } from './downloads.ts'
@@ -141,6 +141,8 @@ import { remoteTokenFile } from './remotes.ts'
 import { newProjectFolder } from './project-folder.ts'
 import { ConnectorAuth, codeFingerprint } from './connector/oauth.ts'
 import { baseOf, connectorHttp } from './connector/http.ts'
+import { DirectConnector } from './connector/direct.ts'
+import { connectorTrace } from './connector/trace.ts'
 import { fileLog } from './connector/log.ts'
 import { THREAD_LINK_RE, threadPage } from './connector/thread-page.ts'
 import type { ConnectorHost } from './connector/agents.ts'
@@ -956,6 +958,20 @@ function connectorOn() {
   connector = connectorHttp({
     auth: connectorAuth, publicUrl: () => PUBLIC_URL, hasDevice, limiter: logins, checkCode: (code) => sameCode(code, SECRET),
     tools: connectorTools, log: connectorLog,
+    trace: connectorTrace(path.join(DATA_DIR, 'connector-trace.jsonl')),
+    // Direct messages: only for the grants the owner names (WEEVILS_CONNECTOR_DIRECT_GRANTS), where weevboss runs; no
+    // grant gains them by itself. Signed by weevils from the grant's app, never from the words.
+    ...(ORCHESTRATOR ? { direct: new DirectConnector({
+      dir: path.join(DATA_DIR, 'connector-direct'),
+      allowed: (id) => (process.env.WEEVILS_CONNECTOR_DIRECT_GRANTS ?? '').split(',').map((x) => x.trim()).includes(id) && !!connectorAuth?.list().some((g) => g.id === id),
+      sessions: () => w.snapshot().sessions.filter((x) => !x.archived && !x.offline && x.controllable && !w.isBossTarget(x.id)),
+      deliver: async (target, text, app) => {
+        const signed = signAs(app, text)
+        if (target === '__main') await w.sendMain(signed, undefined, 'server')
+        else await w.send(target, signed, app)
+        return { id: target }
+      },
+    }) } : {}),
   })
   resetAuthors()
   console.log('[connector] on: /mcp')

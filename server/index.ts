@@ -126,6 +126,7 @@ import { ConnectorAuth, codeFingerprint } from './connector/oauth.ts'
 import { baseOf, connectorHttp } from './connector/http.ts'
 import { AgentKeyStore, AGENT_KEY_FILE } from './agent-keys.ts'
 import { agentHttp, agentKeyRoutes } from './agent-api.ts'
+import { DirectConnector } from './connector/direct.ts'
 import { startThreads, threadsRoutes, type ThreadsApp } from './threads-app.ts'
 import { startMoves } from './moves-app.ts'
 import { addedThemesIn, liveThemesReader } from './live-themes.ts'
@@ -718,6 +719,18 @@ function connectorOn() {
   connectorAuth = new ConnectorAuth({ file: path.join(DATA_DIR, 'connector.json'), fingerprint: codeFingerprint(SECRET) })
   connector = connectorHttp({
     auth: connectorAuth, publicUrl: () => PUBLIC_URL, hasDevice, limiter: logins, checkCode: (code) => sameCode(code, SECRET),
+    ...(ORCHESTRATOR ? { direct: new DirectConnector({
+      dir: path.join(DATA_DIR, 'connector-direct'),
+      // Explicit per-grant opt-in by the installation owner; no existing connector permission expands automatically.
+      allowed: id => (process.env.WEEVILS_CONNECTOR_DIRECT_GRANTS ?? '').split(',').map(s => s.trim()).includes(id)
+        && !!connectorAuth?.list().some(g => g.id === id),
+      sessions: () => w.snapshot().sessions.filter(s => !s.archived && !s.offline && s.controllable && !w.isBossTarget(s.id)),
+      deliver: (target, text, app) => {
+        // The outer sender comes only from the verified OAuth grant. A slash or fake signature in the message stays text.
+        const signed = `[from:${app}] ${text}`
+        return target === '__main' ? w.sendMain(signed, undefined, 'server') : w.send(target, signed, app)
+      },
+    }) } : {}),
     tools: new Connector({ dir: WEEVBOOK_DIR, machine: MACHINE.id, projects: reposUnder(PROJECT_ROOTS), ...(threadsApp ? { accept: (thread, m) => threadsApp!.threads.accept(thread, { ...m, source: 'connector' }).then(() => undefined) } : {}) }),
   })
   console.log('[connector] on: /mcp')

@@ -331,3 +331,24 @@ client registration), then send the person's browser to the consent page with PK
 - Chat apps other than ChatGPT and Claude.ai. Only their redirect addresses may register at step 5; `app` only knows
   these two names.
 - Sending without the model: a browser extension or a share link.
+
+## Optional direct messaging
+
+Conversation archival is not a message to the main weevboss thread. On the orchestrator machine, the owner may
+explicitly allow individual OAuth grant IDs (listed by `weevils connector`) in the local environment setting
+`WEEVILS_CONNECTOR_DIRECT_GRANTS` (comma-separated). It is empty by default. Existing grants do not automatically
+gain direct messaging permissions. Reconnect or rediscover tools after changing the setting; revoking a grant
+also prevents any still-queued direct dispatch.
+
+An authorized connection sees three additional tools:
+- `find_sessions`: discover available real session IDs by title, repository or project; never guess a destination.
+- `send_message`: a unique request ID, literal text and optional session ID; omission routes to the real main boss
+  thread, not to an archive. The existing app delivery mechanisms carry a server-verified author signature.
+- `message_receipt`: retrieve the status and original stored text (with journal-style secret redaction), in pages.
+  Omit the request ID to discover the most recent 20 sends from the current grant. Only the originating grant can read its receipt. A retry of the same request cannot reinject a delivered message;
+  reuse of the ID with different text or a different destination is refused.
+
+Requests are kept on disk and delegated to the existing durable outbox. Accepted means queued, delivered means
+the app's delivery path completed, not that an engine started running or answered. A crash during dispatch leaves
+an uncertain receipt rather than retrying blindly. Session availability and the normal runtime guards still apply.
+The initial version does not yet verify transcript visibility or correlate individual agent replies.

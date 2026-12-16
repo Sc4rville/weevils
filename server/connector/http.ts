@@ -15,7 +15,8 @@
 import type http from 'node:http'
 import { appWriteAllowed, clientAddress } from '../http.ts'
 import { APP_NAMES, INSTRUCTIONS, TOOLS, type Connector } from './tools.ts'
-import { ConnectorAuth, SCOPE, type OAuthError } from './oauth.ts'
+import { DIRECT_TOOLS, type DirectConnector } from './direct.ts'
+import { ConnectorAuth, SCOPE, type OAuthError, type Grant } from './oauth.ts'
 import { consentPage, messagePage } from './consent.ts'
 
 /** The MCP versions this endpoint speaks, newest first. */
@@ -24,6 +25,7 @@ export const PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26']
 export interface ConnectorHttpOptions {
   auth: ConnectorAuth
   tools: Connector
+  direct?: DirectConnector
   /** WEEVILS_PUBLIC_URL: this weevils' address when a proxy hides it (read at each request: the app can change it). */
   publicUrl?: () => string
   /** The browser is signed in to weevils (its device cookie). */
@@ -185,7 +187,7 @@ export function connectorHttp(o: ConnectorHttpOptions) {
 
   type Msg = { jsonrpc?: unknown; id?: unknown; method?: unknown; params?: Record<string, unknown> }
   const rpcError = (id: unknown, code: number, message: string) => ({ jsonrpc: '2.0', id: id ?? null, error: { code, message } })
-  async function rpc(m: Msg, ctx: { app: 'chatgpt' | 'claude-ai'; base: string }): Promise<object | null> {
+  async function rpc(m: Msg, ctx: { app: 'chatgpt' | 'claude-ai'; base: string }, grant: Grant): Promise<object | null> {
     if (!m || typeof m !== 'object' || m.jsonrpc !== '2.0' || typeof m.method !== 'string') return rpcError(m?.id, -32600, 'Invalid Request') // i18n-ignore: protocol text
     if (m.id === undefined) return null // a notification (notifications/initialized…): nothing to answer
     const result = (r: unknown) => ({ jsonrpc: '2.0', id: m.id, result: r })
@@ -197,15 +199,16 @@ export function connectorHttp(o: ConnectorHttpOptions) {
           protocolVersion: PROTOCOL_VERSIONS.includes(asked) ? asked : PROTOCOL_VERSIONS[0],
           capabilities: { tools: { listChanged: false } },
           serverInfo: { name: 'weevils', title: 'weevils', version: '1' },
-          instructions: INSTRUCTIONS,
+          instructions: o.direct?.enabled(grant) ? 'For an actual message use send_message; default to the real weevboss thread. For a named session, find its exact ID using find_sessions first; never guess. Reuse a request ID only for a retry of the same text and destination. Read message_receipt to verify the result and recover the original prompt; omit request to discover your previous messages. Accepted means queued; delivery does not prove execution. Use send_to_weevboss only to archive a conversation in the weevbook, not to message the boss. Use continue_with_agent for work on a saved weevbook thread.' : INSTRUCTIONS, // i18n-ignore
         })
       }
       case 'ping':
         return result({})
       case 'tools/list':
-        return result({ tools: TOOLS })
+        return result({ tools: o.direct?.enabled(grant) ? [...TOOLS, ...DIRECT_TOOLS] : TOOLS })
       case 'tools/call':
         if (typeof p.name !== 'string') return rpcError(m.id, -32602, 'params.name is missing') // i18n-ignore: protocol text
+        if (DIRECT_TOOLS.some(t => t.name === p.name) && o.direct) return result(await o.direct.call(p.name, p.arguments ?? {}, grant, ctx.base))
         return result(await o.tools.call(p.name, p.arguments ?? {}, ctx))
       case 'resources/list':
         return result({ resources: [] })
@@ -246,12 +249,12 @@ export function connectorHttp(o: ConnectorHttpOptions) {
     if (Array.isArray(payload)) {
       const out = []
       for (const m of payload.slice(0, 20)) {
-        const r = await rpc(m as Msg, ctx)
+        const r = await rpc(m as Msg, ctx, grant)
         if (r) out.push(r)
       }
       return out.length ? send(res, 200, out) : send(res, 202, null)
     }
-    const r = await rpc(payload as Msg, ctx)
+    const r = await rpc(payload as Msg, ctx, grant)
     return r ? send(res, 200, r) : send(res, 202, null)
   }
 

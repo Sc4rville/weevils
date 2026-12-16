@@ -159,11 +159,17 @@ export const DRESS: Partial<Record<Theme, Dress>> = {
   console: { w: 1.5, cap: 'square', join: 'miter', icons: {} },
   aurora: { w: 1.75, cap: 'round', join: 'round', icons: {} },
   frost: { w: 1.75, cap: 'round', join: 'round', icons: {} },
+  mist: { w: 1.75, cap: 'round', join: 'round', icons: {} },
+  glade: { w: 1.75, cap: 'round', join: 'round', icons: {} },
+  floe: { w: 1.75, cap: 'round', join: 'round', icons: {} },
+  orbit: { w: 1.75, cap: 'round', join: 'round', icons: {} },
+  arcade: { w: 3, cap: 'round', join: 'round', icons: {} },
+  ribbon: { w: 1.75, cap: 'round', join: 'round', icons: {} },
   toy: { w: 3, cap: 'round', join: 'round', icons: {} },
 }
 
 /** The worlds: themes that change the shape of things (src/ui/worlds.css) and keep weevils' own signs. */
-export const WORLDS: Theme[] = ['swiss', 'paper', 'console', 'aurora', 'frost', 'toy']
+export const WORLDS: Theme[] = ['swiss', 'paper', 'console', 'aurora', 'frost', 'mist', 'glade', 'floe', 'orbit', 'arcade', 'ribbon', 'toy']
 
 /** A theme's dress by what the page wears: the dark half of a pick (`frost-dark`, app-context.tsx wornTheme) is
  *  dressed like its pick. */

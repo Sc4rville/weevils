@@ -2029,7 +2029,11 @@ button.fy-dec-from { opacity: 1; }
 [data-theme='velvet'] .fy-sheet-back,
 [data-theme='crt'] .fy-sheet-back,
 [data-theme='woodblock'] .fy-sheet-back,
-[data-theme='departures'] .fy-sheet-back {
+[data-theme='departures'] .fy-sheet-back ,
+[data-theme='orbit'] .fy-sheet-back,
+[data-theme='mist-dark'] .fy-sheet-back,
+[data-theme='glade-dark'] .fy-sheet-back,
+[data-theme='floe-dark'] .fy-sheet-back{
   background: rgb(0 0 0 / 0.45);
 }
 

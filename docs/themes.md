@@ -670,3 +670,22 @@ pictures of a run go in a dated folder next to the worktree (`<worktree>.shots/<
   fibre, chalk dust, contour lines, scanlines, stone chips, wood grain, split flaps, halftone.
 - **Stained glass**: jewel colours held by dark leading, on a dark theme.
 - **Seasonal / time of day**: a theme that follows the clock (dawn → noon → dusk → night) needs a product decision first.
+
+## Six new worlds (16 December 2026)
+
+All six keep the same components, navigation, controls and signature typeface option. Mist, Glade and Floe follow
+light and dark device preferences, including first paint. Existing System, Frost and Aurora remain unchanged.
+
+| Theme | Material and arrangement |
+| --- | --- |
+| Mist | Low-profile glass panes, compact spacing and a continuous sidebar sheet. |
+| Glade | Airy glass panes with alternating soft corners and an inset writing dock. |
+| Floe | Separate glass tiles, stepped corners and a squared floating dock. |
+| Orbit | A night cockpit: capsule rails, elliptical instrument headers, precise monospace type. |
+| Arcade | A pixel cabinet: hard outlines, electric yellow-green headers and stepped button feedback. |
+| Ribbon | Folded editorial sheets: a strong spine, curling corners, serif type and a springing title. |
+
+Neutral palettes reuse Frost's measured grounds; each world has independent material rules in `src/ui/worlds.css`.
+Orbit uses its dark grounds. Living links account for dark halves and retain WCAG AA contrast; text on the project
+bands retains 7:1. Signature control motion only runs when reduced motion is not requested. No layer covers text,
+and no shape clips or reorders a control. The bundled typefaces remain available in settings.

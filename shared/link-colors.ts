@@ -25,7 +25,7 @@ export const LINK_HUES: Record<LinkCategory, [number, number]> = {
   web: [70, 40],
 }
 
-const APP_THEMES = ['system', 'system-dark', 'swiss', 'paper', 'console', 'aurora', 'frost', 'frost-dark', 'toy', 'light', 'dark', 'zen', 'graphite', 'desert', 'synthwave', 'botanical', 'vaporwave', 'deco', 'chalkboard', 'chalkdust', 'blueprint', 'film', 'kiln', 'velvet', 'seaglass', 'atlas', 'crt', 'woodblock', 'departures', 'newsprint'] as const
+const APP_THEMES = ['system', 'system-dark', 'swiss', 'paper', 'console', 'aurora', 'frost', 'frost-dark', 'mist', 'glade', 'floe', 'orbit', 'arcade', 'ribbon', 'mist-dark', 'glade-dark', 'floe-dark', 'toy', 'light', 'dark', 'zen', 'graphite', 'desert', 'synthwave', 'botanical', 'vaporwave', 'deco', 'chalkboard', 'chalkdust', 'blueprint', 'film', 'kiln', 'velvet', 'seaglass', 'atlas', 'crt', 'woodblock', 'departures', 'newsprint'] as const
 type AppTheme = (typeof APP_THEMES)[number]
 export type LinkTheme = AppTheme | `${AppTheme}-bubble` | `${AppTheme}-ext` | 'page-light' | 'page-dark'
 export const LINK_THEMES: LinkTheme[] = [...APP_THEMES, ...APP_THEMES.map((t) => `${t}-bubble` as const), ...APP_THEMES.map((t) => `${t}-ext` as const), 'page-light', 'page-dark']
@@ -101,6 +101,15 @@ const AGENT: Record<(typeof APP_THEMES)[number], { agent: Rgb; dl: number }> = {
   aurora: { agent: ok(0.2, 0.055, 285), dl: 0.05 },
   frost: { agent: ok(0.95, 0.006, 85), dl: -0.05 },
   'frost-dark': { agent: ok(0.2, 0.006, 270), dl: 0.05 },
+  'mist': { agent: ok(0.95, 0.006, 85), dl: -0.05 },
+  'glade': { agent: ok(0.95, 0.006, 85), dl: -0.05 },
+  'floe': { agent: ok(0.95, 0.006, 85), dl: -0.05 },
+  'orbit': { agent: ok(0.2, 0.006, 270), dl: 0.05 },
+  'arcade': { agent: ok(0.95, 0.006, 85), dl: -0.05 },
+  'ribbon': { agent: ok(0.95, 0.006, 85), dl: -0.05 },
+  'mist-dark': { agent: ok(0.2, 0.006, 270), dl: 0.05 },
+  'glade-dark': { agent: ok(0.2, 0.006, 270), dl: 0.05 },
+  'floe-dark': { agent: ok(0.2, 0.006, 270), dl: 0.05 },
   toy: { agent: ok(0.957, 0.02, 292), dl: -0.05 },
   light: { agent: hexToRgb('#b39bff'), dl: -0.075 },
   dark: { agent: hexToRgb('#5522b5'), dl: 0.07 },
@@ -129,7 +138,7 @@ const SYSTEM_LIGHT_SLOTS = [0.88, 0.875, 0.92, 0.915, 0.96, 0.955, 0.92, 0.91, 0
 /** System's tint under the person's own words in weevboss's thread (src/ui/dress.css --mine-bg): weevils' violet. */
 const SYSTEM_MINE = { light: ok(0.92, 0.05, 293), dark: ok(0.31, 0.075, 290) }
 /** Themes whose grounds are dark: their links are lighter than the grounds, the others darker. */
-const DARK = new Set<AppTheme>(['system-dark', 'console', 'aurora', 'frost-dark', 'dark', 'synthwave', 'vaporwave', 'deco', 'chalkboard', 'chalkdust', 'blueprint', 'film', 'kiln', 'velvet', 'crt', 'woodblock', 'departures'])
+const DARK = new Set<AppTheme>(['orbit', 'mist-dark', 'glade-dark', 'floe-dark', 'system-dark', 'console', 'aurora', 'frost-dark', 'dark', 'synthwave', 'vaporwave', 'deco', 'chalkboard', 'chalkdust', 'blueprint', 'film', 'kiln', 'velvet', 'crt', 'woodblock', 'departures'])
 /** The worlds (src/ui/worlds.css): the 16 slots walk the whole circle like light's, at four lightnesses. */
 const world = (ls: number[], c: number) => arc(5, 342.5, ls, c)
 /** Frost's glass over its sky (src/ui/worlds.css): a veil of white over the lightest and the deepest light of each
@@ -163,6 +172,12 @@ const tones = (gs: Rgb[], dl: number): Rgb[] => gs.flatMap((g) => [g, shift(g, d
  *  the h24, devil and calm bands; in a « -bubble » row, weevboss's message inside a session thread (.msg.orch: its band
  *  shifted by 1.8 × --dl), a mid-tone that gets its own shade; in an « -ext » row, an outside author's bubble. */
 function grounds(theme: LinkTheme): Rgb[] {
+  const aliases: Record<string, AppTheme> = {"mist": "frost", "glade": "frost", "floe": "frost", "orbit": "frost-dark", "arcade": "frost", "ribbon": "frost", "mist-dark": "frost-dark", "glade-dark": "frost-dark", "floe-dark": "frost-dark"}
+  const alias = aliases[baseOf(theme)]
+  if (alias) {
+    const material: Record<string, string[]> = { orbit: ['#182b36', '#334653', '#243445'], arcade: ['#e7f58c'], ribbon: ['#e9e3f2'] }
+    return [...grounds(`${alias}${theme.endsWith('-bubble') ? '-bubble' : theme.endsWith('-ext') ? '-ext' : ''}` as LinkTheme), ...(material[baseOf(theme)] ?? []).map(hexToRgb)]
+  }
   if (theme.endsWith('-bubble')) {
     const { agent, dl } = AGENT[baseOf(theme)]
     // System: weevboss's words in a session sit on its own paper (src/ui/dress.css), someone else's on the shifted tone.

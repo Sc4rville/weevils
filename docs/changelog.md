@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-16 — Six new themes
+
+- Mist, Glade and Floe: three clean glass arrangements that follow the device's light and dark setting.
+- Orbit, Arcade and Ribbon: a cockpit, a pixel cabinet and folded editorial sheets, across chat, For you,
+  sidebar and settings. Existing themes keep their appearance.
+
 A short summary of what changed after the first working version.
 
 ## 2026-12-15

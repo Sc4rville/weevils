@@ -81,3 +81,8 @@
 - **Waits on:** agent · since 2026-12-16
 - **Next:** From 2026-12-30: run weevils looks --days 14 on the owner's install and propose what to remove from the feed (kinds never looked at or tapped). Not seen yet on a real phone: time in view on iOS, the beacon when the app is left.
 - **Updated:** 2026-12-16
+
+## T-17 · Six new themes: physical-phone review
+- **Waits on:** owner · since 2026-12-16
+- **Next:** Mist, Glade, Floe, Orbit, Arcade and Ribbon checked in Chromium at phone and desktop sizes, including the three glass dark halves. Check Safari on a physical phone, touch feedback and reduced-motion behavior on the device; screenshot evidence does not establish those.
+- **Updated:** 2026-12-16

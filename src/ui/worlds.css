@@ -345,3 +345,468 @@
 /* Under the finger: the key goes down onto its lip. */
 :root[data-theme='toy'] :is(.send, .tool-btn, .nx-menu, .ch) { transition: transform 0.18s cubic-bezier(0.35, 1.8, 0.35, 0.83); }
 :root[data-theme='toy'] :is(.send, .tool-btn, .nx-menu, .ch):active { transform: translateY(3px) scale(0.94); }
+
+/* Mist, Glade, Floe and the wild worlds. Independent rules keep Frost and Aurora unchanged. */
+:root[data-theme='mist'] .nx-side-scroll,
+:root[data-theme='glade'] .nx-side-scroll,
+:root[data-theme='floe'] .nx-side-scroll,
+:root[data-theme='orbit'] .nx-side-scroll,
+:root[data-theme='arcade'] .nx-side-scroll,
+:root[data-theme='ribbon'] .nx-side-scroll,
+:root[data-theme='mist-dark'] .nx-side-scroll,
+:root[data-theme='glade-dark'] .nx-side-scroll,
+:root[data-theme='floe-dark'] .nx-side-scroll { padding-inline: 10px; background: var(--side-bg, var(--agent)); }
+:root[data-theme='mist'] .nx-side-scroll > :is(.nx-project, .nx-settings, div:has(> .band)),
+:root[data-theme='glade'] .nx-side-scroll > :is(.nx-project, .nx-settings, div:has(> .band)),
+:root[data-theme='floe'] .nx-side-scroll > :is(.nx-project, .nx-settings, div:has(> .band)),
+:root[data-theme='orbit'] .nx-side-scroll > :is(.nx-project, .nx-settings, div:has(> .band)),
+:root[data-theme='arcade'] .nx-side-scroll > :is(.nx-project, .nx-settings, div:has(> .band)),
+:root[data-theme='ribbon'] .nx-side-scroll > :is(.nx-project, .nx-settings, div:has(> .band)),
+:root[data-theme='mist-dark'] .nx-side-scroll > :is(.nx-project, .nx-settings, div:has(> .band)),
+:root[data-theme='glade-dark'] .nx-side-scroll > :is(.nx-project, .nx-settings, div:has(> .band)),
+:root[data-theme='floe-dark'] .nx-side-scroll > :is(.nx-project, .nx-settings, div:has(> .band)) { margin-bottom: var(--card-gap, 10px); }
+:root[data-theme='mist'] .nx-side :is(.nx-project.band, .nx-settings > .band),
+:root[data-theme='glade'] .nx-side :is(.nx-project.band, .nx-settings > .band),
+:root[data-theme='floe'] .nx-side :is(.nx-project.band, .nx-settings > .band),
+:root[data-theme='orbit'] .nx-side :is(.nx-project.band, .nx-settings > .band),
+:root[data-theme='arcade'] .nx-side :is(.nx-project.band, .nx-settings > .band),
+:root[data-theme='ribbon'] .nx-side :is(.nx-project.band, .nx-settings > .band),
+:root[data-theme='mist-dark'] .nx-side :is(.nx-project.band, .nx-settings > .band),
+:root[data-theme='glade-dark'] .nx-side :is(.nx-project.band, .nx-settings > .band),
+:root[data-theme='floe-dark'] .nx-side :is(.nx-project.band, .nx-settings > .band) { border-radius: var(--card-r); overflow: clip; }
+:root[data-theme='mist'] .fy-body .fy-slot,
+:root[data-theme='glade'] .fy-body .fy-slot,
+:root[data-theme='floe'] .fy-body .fy-slot,
+:root[data-theme='orbit'] .fy-body .fy-slot,
+:root[data-theme='arcade'] .fy-body .fy-slot,
+:root[data-theme='ribbon'] .fy-body .fy-slot,
+:root[data-theme='mist-dark'] .fy-body .fy-slot,
+:root[data-theme='glade-dark'] .fy-body .fy-slot,
+:root[data-theme='floe-dark'] .fy-body .fy-slot { margin: 0 10px var(--card-gap, 10px); }
+:root[data-theme='mist'] .fy-body .fy-item.band,
+:root[data-theme='glade'] .fy-body .fy-item.band,
+:root[data-theme='floe'] .fy-body .fy-item.band,
+:root[data-theme='orbit'] .fy-body .fy-item.band,
+:root[data-theme='arcade'] .fy-body .fy-item.band,
+:root[data-theme='ribbon'] .fy-body .fy-item.band,
+:root[data-theme='mist-dark'] .fy-body .fy-item.band,
+:root[data-theme='glade-dark'] .fy-body .fy-item.band,
+:root[data-theme='floe-dark'] .fy-body .fy-item.band { border-radius: var(--card-r); overflow: clip; }
+:root[data-theme='mist'] :is(.nx-composer, .nx-stage .page-foot),
+:root[data-theme='glade'] :is(.nx-composer, .nx-stage .page-foot),
+:root[data-theme='floe'] :is(.nx-composer, .nx-stage .page-foot),
+:root[data-theme='orbit'] :is(.nx-composer, .nx-stage .page-foot),
+:root[data-theme='arcade'] :is(.nx-composer, .nx-stage .page-foot),
+:root[data-theme='ribbon'] :is(.nx-composer, .nx-stage .page-foot),
+:root[data-theme='mist-dark'] :is(.nx-composer, .nx-stage .page-foot),
+:root[data-theme='glade-dark'] :is(.nx-composer, .nx-stage .page-foot),
+:root[data-theme='floe-dark'] :is(.nx-composer, .nx-stage .page-foot) { padding-inline: 10px; }
+:root[data-theme='mist'] :is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer,
+:root[data-theme='glade'] :is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer,
+:root[data-theme='floe'] :is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer,
+:root[data-theme='orbit'] :is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer,
+:root[data-theme='arcade'] :is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer,
+:root[data-theme='ribbon'] :is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer,
+:root[data-theme='mist-dark'] :is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer,
+:root[data-theme='glade-dark'] :is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer,
+:root[data-theme='floe-dark'] :is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer { border-radius: var(--box-r, var(--card-r)); }
+:root[data-theme='mist'] :is(:is(.nx-thread, .nx-stage .session-thread) .msg.band.tone:not(.orch), .nx-me, .fy-side-m.me, .nx-talk-turn.you), :root[data-theme='mist'] :is(.nx-thread, .nx-stage .session-page .session-thread) .msg.band.orch.peer,
+:root[data-theme='glade'] :is(:is(.nx-thread, .nx-stage .session-thread) .msg.band.tone:not(.orch), .nx-me, .fy-side-m.me, .nx-talk-turn.you), :root[data-theme='glade'] :is(.nx-thread, .nx-stage .session-page .session-thread) .msg.band.orch.peer,
+:root[data-theme='floe'] :is(:is(.nx-thread, .nx-stage .session-thread) .msg.band.tone:not(.orch), .nx-me, .fy-side-m.me, .nx-talk-turn.you), :root[data-theme='floe'] :is(.nx-thread, .nx-stage .session-page .session-thread) .msg.band.orch.peer,
+:root[data-theme='orbit'] :is(:is(.nx-thread, .nx-stage .session-thread) .msg.band.tone:not(.orch), .nx-me, .fy-side-m.me, .nx-talk-turn.you), :root[data-theme='orbit'] :is(.nx-thread, .nx-stage .session-page .session-thread) .msg.band.orch.peer,
+:root[data-theme='arcade'] :is(:is(.nx-thread, .nx-stage .session-thread) .msg.band.tone:not(.orch), .nx-me, .fy-side-m.me, .nx-talk-turn.you), :root[data-theme='arcade'] :is(.nx-thread, .nx-stage .session-page .session-thread) .msg.band.orch.peer,
+:root[data-theme='ribbon'] :is(:is(.nx-thread, .nx-stage .session-thread) .msg.band.tone:not(.orch), .nx-me, .fy-side-m.me, .nx-talk-turn.you), :root[data-theme='ribbon'] :is(.nx-thread, .nx-stage .session-page .session-thread) .msg.band.orch.peer,
+:root[data-theme='mist-dark'] :is(:is(.nx-thread, .nx-stage .session-thread) .msg.band.tone:not(.orch), .nx-me, .fy-side-m.me, .nx-talk-turn.you), :root[data-theme='mist-dark'] :is(.nx-thread, .nx-stage .session-page .session-thread) .msg.band.orch.peer,
+:root[data-theme='glade-dark'] :is(:is(.nx-thread, .nx-stage .session-thread) .msg.band.tone:not(.orch), .nx-me, .fy-side-m.me, .nx-talk-turn.you), :root[data-theme='glade-dark'] :is(.nx-thread, .nx-stage .session-page .session-thread) .msg.band.orch.peer,
+:root[data-theme='floe-dark'] :is(:is(.nx-thread, .nx-stage .session-thread) .msg.band.tone:not(.orch), .nx-me, .fy-side-m.me, .nx-talk-turn.you), :root[data-theme='floe-dark'] :is(.nx-thread, .nx-stage .session-page .session-thread) .msg.band.orch.peer { --fade: 0px; --mine-mask: none; }
+:root[data-theme='mist'] :is(.nx-thread, .nx-stage .session-thread) .msg.band.tone:not(.orch) > .in, :root[data-theme='mist'] .nx-me,
+:root[data-theme='glade'] :is(.nx-thread, .nx-stage .session-thread) .msg.band.tone:not(.orch) > .in, :root[data-theme='glade'] .nx-me,
+:root[data-theme='floe'] :is(.nx-thread, .nx-stage .session-thread) .msg.band.tone:not(.orch) > .in, :root[data-theme='floe'] .nx-me,
+:root[data-theme='orbit'] :is(.nx-thread, .nx-stage .session-thread) .msg.band.tone:not(.orch) > .in, :root[data-theme='orbit'] .nx-me,
+:root[data-theme='arcade'] :is(.nx-thread, .nx-stage .session-thread) .msg.band.tone:not(.orch) > .in, :root[data-theme='arcade'] .nx-me,
+:root[data-theme='ribbon'] :is(.nx-thread, .nx-stage .session-thread) .msg.band.tone:not(.orch) > .in, :root[data-theme='ribbon'] .nx-me,
+:root[data-theme='mist-dark'] :is(.nx-thread, .nx-stage .session-thread) .msg.band.tone:not(.orch) > .in, :root[data-theme='mist-dark'] .nx-me,
+:root[data-theme='glade-dark'] :is(.nx-thread, .nx-stage .session-thread) .msg.band.tone:not(.orch) > .in, :root[data-theme='glade-dark'] .nx-me,
+:root[data-theme='floe-dark'] :is(.nx-thread, .nx-stage .session-thread) .msg.band.tone:not(.orch) > .in, :root[data-theme='floe-dark'] .nx-me { padding: 10px 16px; }
+:root[data-theme='mist'] :is(.nx-thread, .nx-stage .session-page .session-thread) .msg.band.orch.peer > .in,
+:root[data-theme='glade'] :is(.nx-thread, .nx-stage .session-page .session-thread) .msg.band.orch.peer > .in,
+:root[data-theme='floe'] :is(.nx-thread, .nx-stage .session-page .session-thread) .msg.band.orch.peer > .in,
+:root[data-theme='orbit'] :is(.nx-thread, .nx-stage .session-page .session-thread) .msg.band.orch.peer > .in,
+:root[data-theme='arcade'] :is(.nx-thread, .nx-stage .session-page .session-thread) .msg.band.orch.peer > .in,
+:root[data-theme='ribbon'] :is(.nx-thread, .nx-stage .session-page .session-thread) .msg.band.orch.peer > .in,
+:root[data-theme='mist-dark'] :is(.nx-thread, .nx-stage .session-page .session-thread) .msg.band.orch.peer > .in,
+:root[data-theme='glade-dark'] :is(.nx-thread, .nx-stage .session-page .session-thread) .msg.band.orch.peer > .in,
+:root[data-theme='floe-dark'] :is(.nx-thread, .nx-stage .session-page .session-thread) .msg.band.orch.peer > .in { padding: 10px 16px; }
+:root[data-theme='mist'] :is(.nx-thread, .nx-stage .session-thread) .msg.band.tone:not(.orch) :is(.reactions, .reaction),
+:root[data-theme='glade'] :is(.nx-thread, .nx-stage .session-thread) .msg.band.tone:not(.orch) :is(.reactions, .reaction),
+:root[data-theme='floe'] :is(.nx-thread, .nx-stage .session-thread) .msg.band.tone:not(.orch) :is(.reactions, .reaction),
+:root[data-theme='orbit'] :is(.nx-thread, .nx-stage .session-thread) .msg.band.tone:not(.orch) :is(.reactions, .reaction),
+:root[data-theme='arcade'] :is(.nx-thread, .nx-stage .session-thread) .msg.band.tone:not(.orch) :is(.reactions, .reaction),
+:root[data-theme='ribbon'] :is(.nx-thread, .nx-stage .session-thread) .msg.band.tone:not(.orch) :is(.reactions, .reaction),
+:root[data-theme='mist-dark'] :is(.nx-thread, .nx-stage .session-thread) .msg.band.tone:not(.orch) :is(.reactions, .reaction),
+:root[data-theme='glade-dark'] :is(.nx-thread, .nx-stage .session-thread) .msg.band.tone:not(.orch) :is(.reactions, .reaction),
+:root[data-theme='floe-dark'] :is(.nx-thread, .nx-stage .session-thread) .msg.band.tone:not(.orch) :is(.reactions, .reaction) { right: 8px; }
+:root[data-theme='mist'] :is(
+  .nx-row-machine, .nx-fx-plan, .nx-fx-parts, .nx-fx-fold .nx-row-title, .nx-mo-label, .nx-mo-facts dt, .rq-n, .nx-tour-count, .nx-empty,
+  .nx-stage .session-page .session-thread .msg .who, .page.calm .msg .who, .thread-time, .msg.band.notice-note > .in,
+  .away-card .away-note, .engine-handover .eh-name, .reply-quote, .step-raw .meta, .session-now, .session-now[data-state="calm"],
+  .bring-when, .fy-line-more, .fy-no, .fy-src, .nx-row-sub, .fyt-word:not(.on)
+),
+:root[data-theme='glade'] :is(
+  .nx-row-machine, .nx-fx-plan, .nx-fx-parts, .nx-fx-fold .nx-row-title, .nx-mo-label, .nx-mo-facts dt, .rq-n, .nx-tour-count, .nx-empty,
+  .nx-stage .session-page .session-thread .msg .who, .page.calm .msg .who, .thread-time, .msg.band.notice-note > .in,
+  .away-card .away-note, .engine-handover .eh-name, .reply-quote, .step-raw .meta, .session-now, .session-now[data-state="calm"],
+  .bring-when, .fy-line-more, .fy-no, .fy-src, .nx-row-sub, .fyt-word:not(.on)
+),
+:root[data-theme='floe'] :is(
+  .nx-row-machine, .nx-fx-plan, .nx-fx-parts, .nx-fx-fold .nx-row-title, .nx-mo-label, .nx-mo-facts dt, .rq-n, .nx-tour-count, .nx-empty,
+  .nx-stage .session-page .session-thread .msg .who, .page.calm .msg .who, .thread-time, .msg.band.notice-note > .in,
+  .away-card .away-note, .engine-handover .eh-name, .reply-quote, .step-raw .meta, .session-now, .session-now[data-state="calm"],
+  .bring-when, .fy-line-more, .fy-no, .fy-src, .nx-row-sub, .fyt-word:not(.on)
+),
+:root[data-theme='orbit'] :is(
+  .nx-row-machine, .nx-fx-plan, .nx-fx-parts, .nx-fx-fold .nx-row-title, .nx-mo-label, .nx-mo-facts dt, .rq-n, .nx-tour-count, .nx-empty,
+  .nx-stage .session-page .session-thread .msg .who, .page.calm .msg .who, .thread-time, .msg.band.notice-note > .in,
+  .away-card .away-note, .engine-handover .eh-name, .reply-quote, .step-raw .meta, .session-now, .session-now[data-state="calm"],
+  .bring-when, .fy-line-more, .fy-no, .fy-src, .nx-row-sub, .fyt-word:not(.on)
+),
+:root[data-theme='arcade'] :is(
+  .nx-row-machine, .nx-fx-plan, .nx-fx-parts, .nx-fx-fold .nx-row-title, .nx-mo-label, .nx-mo-facts dt, .rq-n, .nx-tour-count, .nx-empty,
+  .nx-stage .session-page .session-thread .msg .who, .page.calm .msg .who, .thread-time, .msg.band.notice-note > .in,
+  .away-card .away-note, .engine-handover .eh-name, .reply-quote, .step-raw .meta, .session-now, .session-now[data-state="calm"],
+  .bring-when, .fy-line-more, .fy-no, .fy-src, .nx-row-sub, .fyt-word:not(.on)
+),
+:root[data-theme='ribbon'] :is(
+  .nx-row-machine, .nx-fx-plan, .nx-fx-parts, .nx-fx-fold .nx-row-title, .nx-mo-label, .nx-mo-facts dt, .rq-n, .nx-tour-count, .nx-empty,
+  .nx-stage .session-page .session-thread .msg .who, .page.calm .msg .who, .thread-time, .msg.band.notice-note > .in,
+  .away-card .away-note, .engine-handover .eh-name, .reply-quote, .step-raw .meta, .session-now, .session-now[data-state="calm"],
+  .bring-when, .fy-line-more, .fy-no, .fy-src, .nx-row-sub, .fyt-word:not(.on)
+),
+:root[data-theme='mist-dark'] :is(
+  .nx-row-machine, .nx-fx-plan, .nx-fx-parts, .nx-fx-fold .nx-row-title, .nx-mo-label, .nx-mo-facts dt, .rq-n, .nx-tour-count, .nx-empty,
+  .nx-stage .session-page .session-thread .msg .who, .page.calm .msg .who, .thread-time, .msg.band.notice-note > .in,
+  .away-card .away-note, .engine-handover .eh-name, .reply-quote, .step-raw .meta, .session-now, .session-now[data-state="calm"],
+  .bring-when, .fy-line-more, .fy-no, .fy-src, .nx-row-sub, .fyt-word:not(.on)
+),
+:root[data-theme='glade-dark'] :is(
+  .nx-row-machine, .nx-fx-plan, .nx-fx-parts, .nx-fx-fold .nx-row-title, .nx-mo-label, .nx-mo-facts dt, .rq-n, .nx-tour-count, .nx-empty,
+  .nx-stage .session-page .session-thread .msg .who, .page.calm .msg .who, .thread-time, .msg.band.notice-note > .in,
+  .away-card .away-note, .engine-handover .eh-name, .reply-quote, .step-raw .meta, .session-now, .session-now[data-state="calm"],
+  .bring-when, .fy-line-more, .fy-no, .fy-src, .nx-row-sub, .fyt-word:not(.on)
+),
+:root[data-theme='floe-dark'] :is(
+  .nx-row-machine, .nx-fx-plan, .nx-fx-parts, .nx-fx-fold .nx-row-title, .nx-mo-label, .nx-mo-facts dt, .rq-n, .nx-tour-count, .nx-empty,
+  .nx-stage .session-page .session-thread .msg .who, .page.calm .msg .who, .thread-time, .msg.band.notice-note > .in,
+  .away-card .away-note, .engine-handover .eh-name, .reply-quote, .step-raw .meta, .session-now, .session-now[data-state="calm"],
+  .bring-when, .fy-line-more, .fy-no, .fy-src, .nx-row-sub, .fyt-word:not(.on)
+) { opacity: .75; }
+:root[data-theme='mist'] ::placeholder,
+:root[data-theme='mist'] :is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer textarea::placeholder,
+:root[data-theme='mist'] .fy-sheet-say input::placeholder,
+:root[data-theme='glade'] ::placeholder,
+:root[data-theme='glade'] :is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer textarea::placeholder,
+:root[data-theme='glade'] .fy-sheet-say input::placeholder,
+:root[data-theme='floe'] ::placeholder,
+:root[data-theme='floe'] :is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer textarea::placeholder,
+:root[data-theme='floe'] .fy-sheet-say input::placeholder,
+:root[data-theme='orbit'] ::placeholder,
+:root[data-theme='orbit'] :is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer textarea::placeholder,
+:root[data-theme='orbit'] .fy-sheet-say input::placeholder,
+:root[data-theme='arcade'] ::placeholder,
+:root[data-theme='arcade'] :is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer textarea::placeholder,
+:root[data-theme='arcade'] .fy-sheet-say input::placeholder,
+:root[data-theme='ribbon'] ::placeholder,
+:root[data-theme='ribbon'] :is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer textarea::placeholder,
+:root[data-theme='ribbon'] .fy-sheet-say input::placeholder,
+:root[data-theme='mist-dark'] ::placeholder,
+:root[data-theme='mist-dark'] :is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer textarea::placeholder,
+:root[data-theme='mist-dark'] .fy-sheet-say input::placeholder,
+:root[data-theme='glade-dark'] ::placeholder,
+:root[data-theme='glade-dark'] :is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer textarea::placeholder,
+:root[data-theme='glade-dark'] .fy-sheet-say input::placeholder,
+:root[data-theme='floe-dark'] ::placeholder,
+:root[data-theme='floe-dark'] :is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer textarea::placeholder,
+:root[data-theme='floe-dark'] .fy-sheet-say input::placeholder { opacity: .7; }
+:root[data-theme='orbit'],
+:root[data-theme='mist-dark'],
+:root[data-theme='glade-dark'],
+:root[data-theme='floe-dark'] {
+  --sky: radial-gradient(120% 70% at 0% 0%, oklch(0.31 0.012 265), transparent 62%), radial-gradient(100% 60% at 100% 28%, oklch(0.27 0.01 220), transparent 60%), radial-gradient(110% 70% at 30% 105%, oklch(0.28 0.014 55), transparent 62%), oklch(0.165 0.005 270);
+  --glass-edge: inset 0 1px 0 rgb(255 255 255 / 0.18), inset 0 0 0 1px rgb(255 255 255 / 0.06);
+  --glass: rgb(255 255 255 / 0.09);
+  --glass-head: rgb(255 255 255 / 0.06);
+  --glass-brief: rgb(255 255 255 / 0.08);
+  --glass-hot: rgb(255 255 255 / 0.11);
+  --glass-line: rgb(255 255 255 / 0.12);
+  --glass-rule: rgb(255 255 255 / 0.09);
+  --pane-shadow: 0 10px 28px rgb(0 0 0 / 0.26);
+  --box-shadow: 0 12px 32px rgb(0 0 0 / 0.32);
+  --star-glow: drop-shadow(0 0 5px color-mix(in oklab, var(--fluo) 50%, transparent));
+  --alt-dl: 0.04;
+}
+:root[data-theme='mist'],
+:root[data-theme='glade'],
+:root[data-theme='floe'],
+:root[data-theme='arcade'],
+:root[data-theme='ribbon'] {
+  --sky: radial-gradient(120% 70% at 0% 0%, oklch(0.975 0.006 90), transparent 62%), radial-gradient(100% 60% at 100% 28%, oklch(0.87 0.014 250), transparent 60%), radial-gradient(110% 70% at 30% 105%, oklch(0.89 0.022 65), transparent 62%), oklch(0.915 0.008 85);
+  --glass-edge: inset 0 1px 0 rgb(255 255 255 / 0.95), inset 0 0 0 1px rgb(255 255 255 / 0.5), 0 0 0 1px rgb(40 40 60 / 0.05);
+  --glass: rgb(255 255 255 / 0.62);
+  --glass-head: rgb(255 255 255 / 0.4);
+  --glass-brief: rgb(255 255 255 / 0.55);
+  --glass-hot: rgb(255 255 255 / 0.7);
+  --glass-line: rgb(40 40 60 / 0.08);
+  --glass-rule: rgb(40 40 60 / 0.07);
+  --pane-shadow: 0 10px 28px rgb(50 50 70 / 0.1);
+  --box-shadow: 0 12px 32px rgb(50 50 70 / 0.14);
+  --star-glow: drop-shadow(0 0 4px color-mix(in oklab, var(--fluo) 30%, transparent));
+  --pane-veil: linear-gradient(rgb(255 255 255 / 0.4), rgb(255 255 255 / 0.4));
+  --alt-dl: -0.04;
+}
+:root[data-theme='mist'],
+:root[data-theme='glade'],
+:root[data-theme='floe'],
+:root[data-theme='orbit'],
+:root[data-theme='arcade'],
+:root[data-theme='ribbon'],
+:root[data-theme='mist-dark'],
+:root[data-theme='glade-dark'],
+:root[data-theme='floe-dark'] {
+  --card-r: 24px;
+  --card-gap: 10px;
+  --box-r: 28px;
+  --side-bg: color-mix(in oklab, var(--agent) 58%, transparent);
+  --caret: var(--fluo);
+}
+:root[data-theme='mist'] ::selection,
+:root[data-theme='glade'] ::selection,
+:root[data-theme='floe'] ::selection,
+:root[data-theme='orbit'] ::selection,
+:root[data-theme='arcade'] ::selection,
+:root[data-theme='ribbon'] ::selection,
+:root[data-theme='mist-dark'] ::selection,
+:root[data-theme='glade-dark'] ::selection,
+:root[data-theme='floe-dark'] ::selection { background: color-mix(in oklab, var(--fluo) 40%, transparent); }
+:root[data-theme='mist'] :is(.nx-boss, .nx-center, .nx-stage),
+:root[data-theme='glade'] :is(.nx-boss, .nx-center, .nx-stage),
+:root[data-theme='floe'] :is(.nx-boss, .nx-center, .nx-stage),
+:root[data-theme='orbit'] :is(.nx-boss, .nx-center, .nx-stage),
+:root[data-theme='arcade'] :is(.nx-boss, .nx-center, .nx-stage),
+:root[data-theme='ribbon'] :is(.nx-boss, .nx-center, .nx-stage),
+:root[data-theme='mist-dark'] :is(.nx-boss, .nx-center, .nx-stage),
+:root[data-theme='glade-dark'] :is(.nx-boss, .nx-center, .nx-stage),
+:root[data-theme='floe-dark'] :is(.nx-boss, .nx-center, .nx-stage) { background: var(--sky); }
+:root[data-theme='mist'] :is(.nx-boss, .nx-stage),
+:root[data-theme='glade'] :is(.nx-boss, .nx-stage),
+:root[data-theme='floe'] :is(.nx-boss, .nx-stage),
+:root[data-theme='orbit'] :is(.nx-boss, .nx-stage),
+:root[data-theme='arcade'] :is(.nx-boss, .nx-stage),
+:root[data-theme='ribbon'] :is(.nx-boss, .nx-stage),
+:root[data-theme='mist-dark'] :is(.nx-boss, .nx-stage),
+:root[data-theme='glade-dark'] :is(.nx-boss, .nx-stage),
+:root[data-theme='floe-dark'] :is(.nx-boss, .nx-stage) { background-attachment: fixed; }
+:root[data-theme='mist'] .spin.fluo,
+:root[data-theme='glade'] .spin.fluo,
+:root[data-theme='floe'] .spin.fluo,
+:root[data-theme='orbit'] .spin.fluo,
+:root[data-theme='arcade'] .spin.fluo,
+:root[data-theme='ribbon'] .spin.fluo,
+:root[data-theme='mist-dark'] .spin.fluo,
+:root[data-theme='glade-dark'] .spin.fluo,
+:root[data-theme='floe-dark'] .spin.fluo { filter: var(--star-glow); }
+:root[data-theme='mist'] .msg .text,
+:root[data-theme='glade'] .msg .text,
+:root[data-theme='floe'] .msg .text,
+:root[data-theme='orbit'] .msg .text,
+:root[data-theme='arcade'] .msg .text,
+:root[data-theme='ribbon'] .msg .text,
+:root[data-theme='mist-dark'] .msg .text,
+:root[data-theme='glade-dark'] .msg .text,
+:root[data-theme='floe-dark'] .msg .text { font-weight: 400; }
+:root[data-theme='mist'] :is(.fyt-word.on, .nx-project-name, .nx-boss-row .nx-row-title, .fy-post-t, .session-heading .h2),
+:root[data-theme='glade'] :is(.fyt-word.on, .nx-project-name, .nx-boss-row .nx-row-title, .fy-post-t, .session-heading .h2),
+:root[data-theme='floe'] :is(.fyt-word.on, .nx-project-name, .nx-boss-row .nx-row-title, .fy-post-t, .session-heading .h2),
+:root[data-theme='orbit'] :is(.fyt-word.on, .nx-project-name, .nx-boss-row .nx-row-title, .fy-post-t, .session-heading .h2),
+:root[data-theme='arcade'] :is(.fyt-word.on, .nx-project-name, .nx-boss-row .nx-row-title, .fy-post-t, .session-heading .h2),
+:root[data-theme='ribbon'] :is(.fyt-word.on, .nx-project-name, .nx-boss-row .nx-row-title, .fy-post-t, .session-heading .h2),
+:root[data-theme='mist-dark'] :is(.fyt-word.on, .nx-project-name, .nx-boss-row .nx-row-title, .fy-post-t, .session-heading .h2),
+:root[data-theme='glade-dark'] :is(.fyt-word.on, .nx-project-name, .nx-boss-row .nx-row-title, .fy-post-t, .session-heading .h2),
+:root[data-theme='floe-dark'] :is(.fyt-word.on, .nx-project-name, .nx-boss-row .nx-row-title, .fy-post-t, .session-heading .h2) { font-weight: 650; letter-spacing: -0.015em; }
+:root[data-theme='mist'] .nx-side-scroll,
+:root[data-theme='glade'] .nx-side-scroll,
+:root[data-theme='floe'] .nx-side-scroll,
+:root[data-theme='orbit'] .nx-side-scroll,
+:root[data-theme='arcade'] .nx-side-scroll,
+:root[data-theme='ribbon'] .nx-side-scroll,
+:root[data-theme='mist-dark'] .nx-side-scroll,
+:root[data-theme='glade-dark'] .nx-side-scroll,
+:root[data-theme='floe-dark'] .nx-side-scroll { -webkit-backdrop-filter: blur(28px) saturate(1.6); backdrop-filter: blur(28px) saturate(1.6); }
+:root[data-theme='mist'] .nx-side :is(.nx-project.band, .nx-settings > .band), :root[data-theme='mist'] .fy-body .fy-item.band,
+:root[data-theme='glade'] .nx-side :is(.nx-project.band, .nx-settings > .band), :root[data-theme='glade'] .fy-body .fy-item.band,
+:root[data-theme='floe'] .nx-side :is(.nx-project.band, .nx-settings > .band), :root[data-theme='floe'] .fy-body .fy-item.band,
+:root[data-theme='orbit'] .nx-side :is(.nx-project.band, .nx-settings > .band), :root[data-theme='orbit'] .fy-body .fy-item.band,
+:root[data-theme='arcade'] .nx-side :is(.nx-project.band, .nx-settings > .band), :root[data-theme='arcade'] .fy-body .fy-item.band,
+:root[data-theme='ribbon'] .nx-side :is(.nx-project.band, .nx-settings > .band), :root[data-theme='ribbon'] .fy-body .fy-item.band,
+:root[data-theme='mist-dark'] .nx-side :is(.nx-project.band, .nx-settings > .band), :root[data-theme='mist-dark'] .fy-body .fy-item.band,
+:root[data-theme='glade-dark'] .nx-side :is(.nx-project.band, .nx-settings > .band), :root[data-theme='glade-dark'] .fy-body .fy-item.band,
+:root[data-theme='floe-dark'] .nx-side :is(.nx-project.band, .nx-settings > .band), :root[data-theme='floe-dark'] .fy-body .fy-item.band {
+  background: color-mix(in oklab, var(--c) 66%, transparent); background-image: var(--pane-veil, none);
+  box-shadow: var(--glass-edge), var(--pane-shadow);
+}
+:root[data-theme='mist'] .nx-side :is(.nx-row.nx-sub, .nx-fx-band, .nx-fx-band.nx-fx-session),
+:root[data-theme='glade'] .nx-side :is(.nx-row.nx-sub, .nx-fx-band, .nx-fx-band.nx-fx-session),
+:root[data-theme='floe'] .nx-side :is(.nx-row.nx-sub, .nx-fx-band, .nx-fx-band.nx-fx-session),
+:root[data-theme='orbit'] .nx-side :is(.nx-row.nx-sub, .nx-fx-band, .nx-fx-band.nx-fx-session),
+:root[data-theme='arcade'] .nx-side :is(.nx-row.nx-sub, .nx-fx-band, .nx-fx-band.nx-fx-session),
+:root[data-theme='ribbon'] .nx-side :is(.nx-row.nx-sub, .nx-fx-band, .nx-fx-band.nx-fx-session),
+:root[data-theme='mist-dark'] .nx-side :is(.nx-row.nx-sub, .nx-fx-band, .nx-fx-band.nx-fx-session),
+:root[data-theme='glade-dark'] .nx-side :is(.nx-row.nx-sub, .nx-fx-band, .nx-fx-band.nx-fx-session),
+:root[data-theme='floe-dark'] .nx-side :is(.nx-row.nx-sub, .nx-fx-band, .nx-fx-band.nx-fx-session) { background: transparent !important; }
+:root[data-theme='mist'] .nx-side .nx-row.nx-current,
+:root[data-theme='glade'] .nx-side .nx-row.nx-current,
+:root[data-theme='floe'] .nx-side .nx-row.nx-current,
+:root[data-theme='orbit'] .nx-side .nx-row.nx-current,
+:root[data-theme='arcade'] .nx-side .nx-row.nx-current,
+:root[data-theme='ribbon'] .nx-side .nx-row.nx-current,
+:root[data-theme='mist-dark'] .nx-side .nx-row.nx-current,
+:root[data-theme='glade-dark'] .nx-side .nx-row.nx-current,
+:root[data-theme='floe-dark'] .nx-side .nx-row.nx-current { box-shadow: none; background: var(--glass-hot) !important; }
+:root[data-theme='orbit'] :is(.page, .nx-session),
+:root[data-theme='mist-dark'] :is(.page, .nx-session),
+:root[data-theme='glade-dark'] :is(.page, .nx-session),
+:root[data-theme='floe-dark'] :is(.page, .nx-session) { background: radial-gradient(120% 70% at 0% 0%, oklch(from var(--c) 0.31 c h), transparent 62%), radial-gradient(110% 70% at 100% 100%, oklch(from var(--c) 0.27 calc(c * 0.8) calc(h + 50)), transparent 62%), oklch(from var(--c) 0.165 calc(c * 0.4) h); }
+:root[data-theme='mist'] :is(.page, .nx-session),
+:root[data-theme='glade'] :is(.page, .nx-session),
+:root[data-theme='floe'] :is(.page, .nx-session),
+:root[data-theme='arcade'] :is(.page, .nx-session),
+:root[data-theme='ribbon'] :is(.page, .nx-session) { background: radial-gradient(120% 70% at 0% 0%, oklch(from var(--c) 0.975 calc(c * 0.5) h), transparent 62%), radial-gradient(110% 70% at 100% 100%, oklch(from var(--c) 0.87 c calc(h + 50)), transparent 62%), oklch(from var(--c) 0.915 calc(c * 0.6) h); }
+:root[data-theme='mist'] .page-head.band,
+:root[data-theme='glade'] .page-head.band,
+:root[data-theme='floe'] .page-head.band,
+:root[data-theme='orbit'] .page-head.band,
+:root[data-theme='arcade'] .page-head.band,
+:root[data-theme='ribbon'] .page-head.band,
+:root[data-theme='mist-dark'] .page-head.band,
+:root[data-theme='glade-dark'] .page-head.band,
+:root[data-theme='floe-dark'] .page-head.band { background: var(--glass-head); box-shadow: inset 0 -1px 0 var(--glass-rule); }
+:root[data-theme='mist'] :is(.nx-composer, .nx-stage .page-foot),
+:root[data-theme='glade'] :is(.nx-composer, .nx-stage .page-foot),
+:root[data-theme='floe'] :is(.nx-composer, .nx-stage .page-foot),
+:root[data-theme='orbit'] :is(.nx-composer, .nx-stage .page-foot),
+:root[data-theme='arcade'] :is(.nx-composer, .nx-stage .page-foot),
+:root[data-theme='ribbon'] :is(.nx-composer, .nx-stage .page-foot),
+:root[data-theme='mist-dark'] :is(.nx-composer, .nx-stage .page-foot),
+:root[data-theme='glade-dark'] :is(.nx-composer, .nx-stage .page-foot),
+:root[data-theme='floe-dark'] :is(.nx-composer, .nx-stage .page-foot) { padding-bottom: 10px; }
+:root[data-theme='mist'] :is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer,
+:root[data-theme='glade'] :is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer,
+:root[data-theme='floe'] :is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer,
+:root[data-theme='orbit'] :is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer,
+:root[data-theme='arcade'] :is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer,
+:root[data-theme='ribbon'] :is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer,
+:root[data-theme='mist-dark'] :is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer,
+:root[data-theme='glade-dark'] :is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer,
+:root[data-theme='floe-dark'] :is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer { background: var(--glass); box-shadow: var(--glass-edge), var(--box-shadow); }
+:root[data-theme='orbit'] :is(:is(.nx-thread, .nx-stage .session-thread) .msg.band.tone:not(.orch), .nx-me, .fy-side-m.me, .nx-talk-turn.you),
+:root[data-theme='mist-dark'] :is(:is(.nx-thread, .nx-stage .session-thread) .msg.band.tone:not(.orch), .nx-me, .fy-side-m.me, .nx-talk-turn.you),
+:root[data-theme='glade-dark'] :is(:is(.nx-thread, .nx-stage .session-thread) .msg.band.tone:not(.orch), .nx-me, .fy-side-m.me, .nx-talk-turn.you),
+:root[data-theme='floe-dark'] :is(:is(.nx-thread, .nx-stage .session-thread) .msg.band.tone:not(.orch), .nx-me, .fy-side-m.me, .nx-talk-turn.you) { --mine-bg: oklch(from var(--c, var(--agent)) 0.36 c h / 0.92); --mine-border: 1px solid var(--glass-line); --mine-r: 20px 20px 6px 20px; }
+:root[data-theme='mist'] :is(:is(.nx-thread, .nx-stage .session-thread) .msg.band.tone:not(.orch), .nx-me, .fy-side-m.me, .nx-talk-turn.you),
+:root[data-theme='glade'] :is(:is(.nx-thread, .nx-stage .session-thread) .msg.band.tone:not(.orch), .nx-me, .fy-side-m.me, .nx-talk-turn.you),
+:root[data-theme='floe'] :is(:is(.nx-thread, .nx-stage .session-thread) .msg.band.tone:not(.orch), .nx-me, .fy-side-m.me, .nx-talk-turn.you),
+:root[data-theme='arcade'] :is(:is(.nx-thread, .nx-stage .session-thread) .msg.band.tone:not(.orch), .nx-me, .fy-side-m.me, .nx-talk-turn.you),
+:root[data-theme='ribbon'] :is(:is(.nx-thread, .nx-stage .session-thread) .msg.band.tone:not(.orch), .nx-me, .fy-side-m.me, .nx-talk-turn.you) { --mine-bg: oklch(from var(--c, var(--agent)) 0.985 calc(c * 0.4) h / 0.92); --mine-border: 1px solid var(--glass-line); --mine-r: 20px 20px 6px 20px; --mine-shadow: 0 6px 18px rgb(50 50 70 / 0.08); }
+:root[data-theme='mist'] .msg.orch:not(.peer),
+:root[data-theme='glade'] .msg.orch:not(.peer),
+:root[data-theme='floe'] .msg.orch:not(.peer),
+:root[data-theme='orbit'] .msg.orch:not(.peer),
+:root[data-theme='arcade'] .msg.orch:not(.peer),
+:root[data-theme='ribbon'] .msg.orch:not(.peer),
+:root[data-theme='mist-dark'] .msg.orch:not(.peer),
+:root[data-theme='glade-dark'] .msg.orch:not(.peer),
+:root[data-theme='floe-dark'] .msg.orch:not(.peer) { --orch-bg: var(--glass-brief); background: var(--orch-bg); border-radius: 18px; box-shadow: var(--glass-edge); }
+:root[data-theme='mist'] :is(.nx-thread, .nx-stage .session-page .session-thread) .msg.band.orch.peer,
+:root[data-theme='glade'] :is(.nx-thread, .nx-stage .session-page .session-thread) .msg.band.orch.peer,
+:root[data-theme='floe'] :is(.nx-thread, .nx-stage .session-page .session-thread) .msg.band.orch.peer,
+:root[data-theme='orbit'] :is(.nx-thread, .nx-stage .session-page .session-thread) .msg.band.orch.peer,
+:root[data-theme='arcade'] :is(.nx-thread, .nx-stage .session-page .session-thread) .msg.band.orch.peer,
+:root[data-theme='ribbon'] :is(.nx-thread, .nx-stage .session-page .session-thread) .msg.band.orch.peer,
+:root[data-theme='mist-dark'] :is(.nx-thread, .nx-stage .session-page .session-thread) .msg.band.orch.peer,
+:root[data-theme='glade-dark'] :is(.nx-thread, .nx-stage .session-page .session-thread) .msg.band.orch.peer,
+:root[data-theme='floe-dark'] :is(.nx-thread, .nx-stage .session-page .session-thread) .msg.band.orch.peer { --mine-border: 1px solid var(--glass-line); --mine-r: 20px 20px 20px 6px; }
+:root[data-theme='orbit'] :is(.nx-recent, .nx-peek),
+:root[data-theme='mist-dark'] :is(.nx-recent, .nx-peek),
+:root[data-theme='glade-dark'] :is(.nx-recent, .nx-peek),
+:root[data-theme='floe-dark'] :is(.nx-recent, .nx-peek) { background: oklch(from var(--c, var(--agent)) 0.26 c h); box-shadow: var(--glass-edge); }
+:root[data-theme='mist'] :is(.nx-recent, .nx-peek),
+:root[data-theme='glade'] :is(.nx-recent, .nx-peek),
+:root[data-theme='floe'] :is(.nx-recent, .nx-peek),
+:root[data-theme='arcade'] :is(.nx-recent, .nx-peek),
+:root[data-theme='ribbon'] :is(.nx-recent, .nx-peek) { background: oklch(from var(--c, var(--agent)) 0.975 calc(c * 0.6) h); box-shadow: var(--glass-edge); }
+:root[data-theme='mist'] :is(.nx-thread, .session-thread) .msg.band:not(.tone):not(.orch), :root[data-theme='mist'] :is(.nx-thread, .session-thread) .band:not(.msg):not(.tone),
+:root[data-theme='glade'] :is(.nx-thread, .session-thread) .msg.band:not(.tone):not(.orch), :root[data-theme='glade'] :is(.nx-thread, .session-thread) .band:not(.msg):not(.tone),
+:root[data-theme='floe'] :is(.nx-thread, .session-thread) .msg.band:not(.tone):not(.orch), :root[data-theme='floe'] :is(.nx-thread, .session-thread) .band:not(.msg):not(.tone),
+:root[data-theme='orbit'] :is(.nx-thread, .session-thread) .msg.band:not(.tone):not(.orch), :root[data-theme='orbit'] :is(.nx-thread, .session-thread) .band:not(.msg):not(.tone),
+:root[data-theme='arcade'] :is(.nx-thread, .session-thread) .msg.band:not(.tone):not(.orch), :root[data-theme='arcade'] :is(.nx-thread, .session-thread) .band:not(.msg):not(.tone),
+:root[data-theme='ribbon'] :is(.nx-thread, .session-thread) .msg.band:not(.tone):not(.orch), :root[data-theme='ribbon'] :is(.nx-thread, .session-thread) .band:not(.msg):not(.tone),
+:root[data-theme='mist-dark'] :is(.nx-thread, .session-thread) .msg.band:not(.tone):not(.orch), :root[data-theme='mist-dark'] :is(.nx-thread, .session-thread) .band:not(.msg):not(.tone),
+:root[data-theme='glade-dark'] :is(.nx-thread, .session-thread) .msg.band:not(.tone):not(.orch), :root[data-theme='glade-dark'] :is(.nx-thread, .session-thread) .band:not(.msg):not(.tone),
+:root[data-theme='floe-dark'] :is(.nx-thread, .session-thread) .msg.band:not(.tone):not(.orch), :root[data-theme='floe-dark'] :is(.nx-thread, .session-thread) .band:not(.msg):not(.tone) { background: transparent; }
+:root[data-theme='mist'] .fy-post.fy-alt,
+:root[data-theme='glade'] .fy-post.fy-alt,
+:root[data-theme='floe'] .fy-post.fy-alt,
+:root[data-theme='orbit'] .fy-post.fy-alt,
+:root[data-theme='arcade'] .fy-post.fy-alt,
+:root[data-theme='ribbon'] .fy-post.fy-alt,
+:root[data-theme='mist-dark'] .fy-post.fy-alt,
+:root[data-theme='glade-dark'] .fy-post.fy-alt,
+:root[data-theme='floe-dark'] .fy-post.fy-alt { background: color-mix(in oklab, oklch(from var(--c) calc(l + var(--alt-dl)) c h) 66%, transparent); }
+
+/* Mist: continuous, low-profile panes; the sidebar is one quiet sheet. */
+:root:is([data-theme='mist'], [data-theme='mist-dark']) { --card-r: 12px; --card-gap: 6px; --box-r: 18px; --pane-shadow: 0 3px 12px rgb(0 0 0 / .04); --box-shadow: 0 4px 18px rgb(0 0 0 / .06); }
+:root:is([data-theme='mist'], [data-theme='mist-dark']) .nx-side-scroll { padding-inline: 6px; }
+:root:is([data-theme='mist'], [data-theme='mist-dark']) .fy-body .fy-slot { margin-inline: 6px; }
+/* Glade: tall, airy panes, a softly inset sidebar and a generous writing dock. */
+:root:is([data-theme='glade'], [data-theme='glade-dark']) { --card-r: 30px 12px 30px 12px; --card-gap: 18px; --box-r: 30px; }
+:root:is([data-theme='glade'], [data-theme='glade-dark']) .nx-side-scroll { padding: 16px 14px; }
+:root:is([data-theme='glade'], [data-theme='glade-dark']) .fy-body .fy-slot { margin-inline: 14px; }
+:root:is([data-theme='glade'], [data-theme='glade-dark']) .fy-post-head { padding-block: 20px; }
+:root:is([data-theme='glade'], [data-theme='glade-dark']) .nx-composer { padding-inline: 18px; padding-bottom: 18px; }
+/* Floe: separate squared glass tiles, chamfer-like stepped corners, a floating dock. */
+:root:is([data-theme='floe'], [data-theme='floe-dark']) { --card-r: 4px 24px 4px 24px; --card-gap: 14px; --box-r: 8px; --pane-shadow: 0 8px 20px rgb(0 0 0 / .09); }
+:root:is([data-theme='floe'], [data-theme='floe-dark']) .nx-side-scroll { padding: 12px; }
+:root:is([data-theme='floe'], [data-theme='floe-dark']) .nx-top { border-bottom: 1px solid var(--glass-line); }
+/* Orbit: a spacecraft instrument panel. Elliptical headers, capsule rails and quiet radar rings confined to heads. */
+:root[data-theme='orbit'] { --card-r: 30px; --box-r: 32px; --card-gap: 16px; --font: 'Geist Mono', monospace; --sky: radial-gradient(ellipse at 90% 0%, #243445, transparent 65%), #151619; --glass-line: #687786; --glass-edge: inset 0 0 0 1px #687786; }
+:root[data-theme='orbit'] :is(.nx-project-line:first-child, .fy-post-head) { border-bottom: 1px solid #687786; border-radius: 0 0 50% 12px / 0 0 18px 12px; padding-bottom: 22px; background: radial-gradient(ellipse at 100% 0%, transparent 36%, #334653 37%, transparent 38%, transparent 52%, #334653 53%, transparent 54%); }
+:root[data-theme='orbit'] .nx-side-scroll { border-right: 1px solid #687786; }
+:root[data-theme='orbit'] .composer { border: 1px solid #687786; }
+:root[data-theme='orbit'] .spin { animation-timing-function: linear; }
+:root[data-theme='orbit'] :is(.fy-post-t, .nx-project-name) { letter-spacing: .04em; }
+/* Arcade: an oversized pixel cabinet. Hard inset buttons, stepped corners, electric rails. */
+:root[data-theme='arcade'] { --card-r: 2px 2px 16px 2px; --box-r: 2px; --card-gap: 18px; --font: 'Archivo', system-ui, sans-serif; --sky: #efede8; --glass-edge: inset 0 0 0 2px #1c1b1f; --pane-shadow: 5px 5px 0 #1c1b1f; --box-shadow: 4px 4px 0 #1c1b1f; --glass: #ffffff; --glass-head: #e7f58c; }
+:root[data-theme='arcade'] :is(.nx-project-line:first-child, .fy-post-head) { border-bottom: 2px solid #1c1b1f; background: #e7f58c; }
+:root[data-theme='arcade'] :is(.nx-project-name, .fy-post-t, .fyt-word.on) { font-weight: 850; letter-spacing: -.025em; }
+:root[data-theme='arcade'] .nx-side-scroll { padding: 12px 16px 12px 10px; }
+:root[data-theme='arcade'] .fy-body .fy-slot { margin-right: 18px; }
+:root[data-theme='arcade'] .spin { animation-timing-function: steps(8); }
+:root[data-theme='arcade'] :is(button, .nx-row):active { translate: 2px 2px; }
+/* Ribbon: folded editorial sheets. One strong spine, curling corners and a springing title. */
+:root[data-theme='ribbon'] { --card-r: 0 36px 0 0; --box-r: 0 24px 0 0; --card-gap: 20px; --font: 'Literata', Georgia, serif; --sky: #f0eeea; --glass: #ffffff; --glass-edge: inset 4px 0 0 #1c1b1f; --pane-shadow: 0 6px 0 #d9d4e5; --box-shadow: 0 5px 0 #d9d4e5; }
+:root[data-theme='ribbon'] :is(.nx-project-line:first-child, .fy-post-head) { border-bottom: 1px solid #1c1b1f; margin-inline: 14px; }
+:root[data-theme='ribbon'] :is(.fy-post-t, .nx-project-name) { font-style: italic; font-weight: 650; }
+:root[data-theme='ribbon'] .fyt-word.on { font-style: italic; }
+:root[data-theme='ribbon'] .nx-side-scroll { padding-inline: 16px; }
+:root[data-theme='ribbon'] .msg .text { line-height: 1.55; }
+/* Motion belongs to controls, never the reading plane. Respect the device's motion preference. */
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-theme='orbit'] .composer:focus-within { animation: orbit-lock .35s ease-out; }
+  :root[data-theme='ribbon'] .fyt-word.on { animation: ribbon-open .35s ease-out; }
+  :root[data-theme='arcade'] .composer:focus-within { animation: arcade-seat .18s steps(2); }
+}
+@keyframes orbit-lock { from { box-shadow: inset 0 0 0 3px #8997a4; } to { box-shadow: var(--glass-edge), var(--box-shadow); } }
+@keyframes ribbon-open { from { letter-spacing: .04em; } to { letter-spacing: normal; } }
+@keyframes arcade-seat { from { translate: 0 -3px; } to { translate: 0 0; } }
+:root[data-theme='orbit'] :is(.nx-project.band, .nx-settings > .band, .fy-body .fy-item.band) { background-color: #182b36; }
+:root[data-theme='orbit'] { --glass-edge: inset 0 1px 0 #8dc4ca, inset 0 0 0 1px #687786; }
+:root[data-theme='ribbon'] .fy-post-head { background: #e9e3f2; }

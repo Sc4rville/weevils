@@ -2,6 +2,11 @@
 
 <!-- Append-only, newest first. Never rewrite the substance of a past decision: supersede it with a new one and mark the old one "superseded by D-n". The heading alone must state the decision. -->
 
+## D-46 · 2026-12-16 · New worlds use independent material rules; the three glass picks follow the device
+- **Why:** Offer distinct density, pane shapes and expressive worlds without changing System, Frost or Aurora or duplicating UI behavior. Neutral grounds retain the existing contrast contract.
+- **From:** Owner's theme request, implemented on next.
+- **Status:** active
+
 ## D-45 · 2026-12-16 · The connector answers server/discover with « method not found » until speaking MCP 2026-07-28 is proven against a real ChatGPT
 - **Why:** An answer of its own made ChatGPT refuse the server for three hours on 16 Dec; « method not found » is what ChatGPT has worked with from the start
 - **From:** claude (session 937cfaba)

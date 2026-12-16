@@ -33,7 +33,7 @@ it('bounds the voice control independently of viewport height and isolates each 
  expect(rule).toContain('width: 56px')
  expect(rule).toContain('height: 56px')
  expect(rule).not.toContain('dvh')
- expect(css.match(/--logo-filter:/g)).toHaveLength(29)
+ expect(css.match(/--logo-filter:/g)).toHaveLength(38)
  expect(css).toContain('filter: var(--logo-filter, none)')
  expect(css).toContain('.session-header-voice .voice-logo { width: 44px; height: 44px;')
 })

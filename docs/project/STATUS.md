@@ -8,6 +8,8 @@ _Updated 2026-12-16 by claude (session 8e16ec0c) · commit 39188db7_
 
 ## Now
 
+- Six additional themes: Mist, Glade and Floe follow device light/dark; Orbit, Arcade and Ribbon bring distinct worlds. Browser review and focused tests pass; physical-phone review waits in T-17.
+
 - One install line on Mac and Linux; the onboarding runs once at first launch (the person connects their own AI, then
   the phone, then whether to keep their conversations) and ends at their first real request.
 - The app shows every Claude Code and Codex session by project, on several machines (a main one and others through a

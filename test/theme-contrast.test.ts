@@ -217,10 +217,10 @@ it('system\'s grounds are said once more as oklch where shades are derived from 
 // The worlds (docs/themes.md « Worlds », src/ui/worlds.css): themes that keep the skeleton and change the shape of
 // things. Held like System: text at 7:1 on every band and sub-band and on every ground a world paints by itself (its
 // sky, what you wrote, a brief), each in a face weevils ships, System still the default, and weevils' asterisk kept.
-const WORLD_FACES = { swiss: 'Archivo', paper: 'Literata', console: 'Geist Mono', aurora: 'Figtree', frost: 'Figtree', toy: 'Nunito' } as const
+const WORLD_FACES = { swiss: 'Archivo', paper: 'Literata', console: 'Geist Mono', aurora: 'Figtree', frost: 'Figtree', mist: 'Figtree', glade: 'Figtree', floe: 'Figtree', orbit: 'Geist Mono', arcade: 'Archivo', ribbon: 'Literata', toy: 'Nunito' } as const
 const worldsCss = fs.readFileSync('src/ui/worlds.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
 it('the worlds come right after System in the selector, and System stays the theme a new install wears', () => {
-  expect(THEMES.slice(0, 7)).toEqual(['system', ...Object.keys(WORLD_FACES)])
+  expect(THEMES.slice(0, 1 + Object.keys(WORLD_FACES).length)).toEqual(['system', ...Object.keys(WORLD_FACES)])
   expect(DEFAULT_THEME).toBe('system')
   expect([...WORLDS].sort()).toEqual(Object.keys(WORLD_FACES).sort())
 })
@@ -263,7 +263,8 @@ it('a world is CSS over the same skeleton: no overlay, nothing fetched, quiet wo
   expect(worldsCss).not.toMatch(/position:\s*fixed/)
   const floor = worldsCss.match(/:root:is\(([^)]*)\) :is\(\s*\.nx-row-machine[^{]*\{ opacity: ([\d.]+); \}/)!
   expect(Number(floor[2])).toBeGreaterThanOrEqual(0.7)
-  for (const t of [...Object.keys(WORLD_FACES), 'frost-dark']) expect(floor[1]).toContain(`[data-theme='${t}']`)
+  const floors = [...worldsCss.matchAll(/([^{}]+)\{ opacity: ([\d.]+); \}/g)].filter(m => m[1].includes('.nx-row-machine'))
+  for (const t of [...Object.keys(WORLD_FACES), 'frost-dark']) expect(floors.some(m => m[1].includes(`[data-theme='${t}']`) && Number(m[2]) >= .7), `${t} quiet words`).toBe(true)
 })
 
 // Frost (docs/themes.md « Worlds »): aurora's glass on a neutral sky, one pick with two halves like System (`frost` on
@@ -363,4 +364,20 @@ it('frost says its near-grey grounds again as oklch, the same values, where the 
     const again = blocks.match(new RegExp(`:root\\[data-theme='${theme}'\\] \\{([^}]*)\\}`))![1]
     for (const k of ['agent', 'calm']) expect(again).toContain(`--${k}: ${vars(theme)[k]};`)
   }
+})
+
+const NEW_GLASS = ['mist', 'glade', 'floe'] as const
+it.each(NEW_GLASS)('%s follows the device, keeps its stored pick and supplies readable dark grounds', async theme => {
+  const { wornTheme, isTheme } = await import('../src/ui/app-context')
+  expect(isTheme(theme)).toBe(true)
+  expect(isTheme(`${theme}-dark`)).toBe(false)
+  expect(wornTheme(theme, true)).toBe(`${theme}-dark`)
+  for (const half of [theme, `${theme}-dark`]) {
+    for (const bg of grounds(half)) expect(ratio(lab(vars(half).ink), bg)).toBeGreaterThanOrEqual(7)
+  }
+  for (const file of ['index.html', 'next/index.html']) expect(fs.readFileSync(file, 'utf8')).toContain("['mist', 'glade', 'floe'].includes(t)")
+})
+
+it.each([['orbit', '#182b36'], ['orbit', '#334653'], ['orbit', '#243445'], ['arcade', '#e7f58c'], ['ribbon', '#e9e3f2']])('%s text stays at 7:1 on its own material %s', (theme, ground) => {
+  expect(ratio(lab(vars(theme).ink), lab(ground))).toBeGreaterThanOrEqual(7)
 })

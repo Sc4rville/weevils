@@ -34,7 +34,11 @@
 [data-theme='velvet'] .hint,
 [data-theme='crt'] .hint,
 [data-theme='woodblock'] .hint,
-[data-theme='departures'] .hint {
+[data-theme='departures'] .hint ,
+[data-theme='orbit'] .hint,
+[data-theme='mist-dark'] .hint,
+[data-theme='glade-dark'] .hint,
+[data-theme='floe-dark'] .hint{
   background: #fff;
   color: #000;
 }

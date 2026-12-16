@@ -81,8 +81,3 @@
 - **Waits on:** agent · since 2026-12-16
 - **Next:** From 2026-12-30: run weevils looks --days 14 on the owner's install and propose what to remove from the feed (kinds never looked at or tapped). Not seen yet on a real phone: time in view on iOS, the beacon when the app is left.
 - **Updated:** 2026-12-16
-
-## T-16 · The weevbook stopped writing at its size cap (14 Dec)
-- **Waits on:** agent · since 2026-12-16
-- **Next:** weevbook-budget.json says cap: 6.8 GB against a 7.1 GB cap fixed at first measure, so no conversation since 14 Dec 02:37 is in it and a chat app's searches find nothing new. The owner picks: raise WEEVILS_BOOK_MAX_MB (37 GB free on the disk) or slim the weevbook. Also seen: a signed agent message held in weevboss's queue shows for a moment as the person's own black bubble with its raw [from:…] pre
-- **Updated:** 2026-12-16

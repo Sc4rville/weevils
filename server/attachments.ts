@@ -6,6 +6,9 @@ import type { ServerResponse } from 'node:http'
 
 const TYPES: Record<string, string> = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.gif': 'image/gif', '.webp': 'image/webp', '.heic': 'image/heic' }
 const IMAGE_TYPES = new Set(Object.values(TYPES))
+/** The largest message with files the app may send (photos are made lighter first, ~0.3 MB each): no count of photos,
+ *  only this ceiling, high enough for hundreds of them in one message. */
+export const ATTACH_BODY = 256 << 20
 const HEADERS = { 'x-content-type-options': 'nosniff', 'cache-control': 'private, no-cache' }
 
 export function attachmentFile(raw: string, roots: string[]): { file: string; type: string } | null {

@@ -46,6 +46,21 @@ it('attaches a pasted screenshot at once, with its thumbnail, and sends it only 
   expect(attach).toHaveBeenCalledWith('look at this', [expect.objectContaining({ name: 'capture.png', type: 'image/png' })])
   expect(send).not.toHaveBeenCalled()
 })
+it('takes as many photos as the person picks, in one message: no cap at 6, one row of thumbnails that scrolls', async () => {
+  render({ text: 'all of them', n: 1 })
+  const photos = Array.from({ length: 14 }, (_, i) => new File(['photo'], `p${i}.png`, { type: 'image/png' }))
+  const input = host.querySelector<HTMLInputElement>('input[type="file"]')!
+  Object.defineProperty(input, 'files', { value: photos.slice(0, 9), configurable: true })
+  await act(async () => { input.dispatchEvent(new Event('change', { bubbles: true })) })
+  Object.defineProperty(input, 'files', { value: photos.slice(9), configurable: true })
+  await act(async () => { input.dispatchEvent(new Event('change', { bubbles: true })) })
+  await vi.waitFor(() => expect(host.querySelectorAll('.attach-thumbs img')).toHaveLength(14))
+  expect(host.textContent).toContain('14 photos')
+  await act(async () => host.querySelector('form')!.requestSubmit())
+  expect(attach).toHaveBeenCalledTimes(1)
+  expect(attach.mock.calls[0][1].map((f) => f.name)).toEqual(photos.map((f) => f.name))
+})
+
 it('takes any kind of file in every box that takes attachments: a PDF picked, pasted or dropped goes as a file', async () => {
   render()
   const picker = host.querySelector<HTMLInputElement>('input[type=file]')!

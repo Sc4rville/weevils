@@ -673,7 +673,7 @@ export function Composer({
         else {
           try { sessionStorage.setItem(sentKey, back(sessionStorage.getItem(sentKey) ?? '')) } catch { /* stockage indisponible */ }
         }
-        if (alive.current) setFiles((cur) => [...sent, ...cur].slice(0, 6))
+        if (alive.current) setFiles((cur) => [...sent, ...cur])
         if (sentHeld && !heldNow()) hold(sentHeld)
         if (sayErrors && alive.current) setErr((e as Error).message || tr(M).sendFailed)
         flash(form)
@@ -691,8 +691,8 @@ export function Composer({
     if (!list?.length) return
     setBusy(true)
     try {
-      const got = await Promise.all([...list].slice(0, 6).map(toAttachment))
-      setFiles((f) => [...f, ...got].slice(0, 6))
+      const got = await Promise.all([...list].map(toAttachment))
+      setFiles((f) => [...f, ...got])
     } catch (e) {
       setErr((e as Error).message)
     } finally {

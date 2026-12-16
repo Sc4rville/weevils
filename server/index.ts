@@ -109,7 +109,7 @@ import { CUSTOM_DIR, customLayer } from './custom-layer.ts'
 import { ForYou, foryouRoutes, type MachineState } from './foryou.ts'
 import { docsRoutes, projectDocs } from './project-docs-http.ts'
 import { ForYouNumbers } from './foryou-numbers.ts'
-import { photoSource, relayAttachment, serveAttachment } from './attachments.ts'
+import { ATTACH_BODY, photoSource, relayAttachment, serveAttachment } from './attachments.ts'
 import { LinkIcons, iconHeaders, pageMark } from './link-icons.ts'
 import { Captures } from './captures.ts'
 import CapM from './i18n/captures.ts'
@@ -1584,7 +1584,7 @@ const routes: [string, RegExp, Handler][] = [
     json(res, 200, { summary: ids.length ? await w.mainDigest(ids) : null })
   }],
   ['POST', /^\/api\/sessions\/([^/]+)\/attach$/, async (req, res, u, [id]) => {
-    const body = await readBody(req, 24 << 20)
+    const body = await readBody(req, ATTACH_BODY)
     door.guard(req, u.pathname, body)
     const files = Array.isArray(body.files) ? body.files.filter((f: any) => typeof f?.data === 'string').map((f: any) => ({ name: String(f.name ?? 'photo'), type: String(f.type ?? 'image/jpeg'), data: String(f.data) })) : []
     json(res, 200, await w.attach(decodeURIComponent(id), String(body.text ?? ''), files, originOf(req, body)))
@@ -1916,7 +1916,7 @@ const routes: [string, RegExp, Handler][] = [
     json(res, 200, { id: c.id, file: c.file, message, note: tr(CapM).note(c, captureLibrary.dir), here: !session || session.machineId === MACHINE.id })
   }],
   ['POST', /^\/api\/main\/attach$/, async (req, res, u) => {
-    const body = await readBody(req, 48 << 20)
+    const body = await readBody(req, ATTACH_BODY)
     door.guard(req, u.pathname, body)
     const { text, origin } = door.text(req, body)
     const files = Array.isArray(body.files) ? body.files.filter((f: any) => typeof f?.data === 'string').map((f: any) => ({ name: String(f.name ?? ''), type: String(f.type ?? ''), data: String(f.data) })) : []
@@ -2423,7 +2423,7 @@ const server = http.createServer((req, res) => withLang(requestLang(req), async 
     if (req.method === 'POST' && outboxRoute(url.pathname) && req.headers['idempotency-key']) {
       const key = req.headers['idempotency-key']
       if (typeof key !== 'string') throw new OutboxError(400, tr(OM).invalid)
-      const body = await readBody(req, /\/attach$/.test(url.pathname) ? 48 << 20 : 1 << 20)
+      const body = await readBody(req, /\/attach$/.test(url.pathname) ? ATTACH_BODY : 1 << 20)
       if (!body || typeof body !== 'object' || Array.isArray(body)) throw new OutboxError(400, tr(OM).invalid)
       if (!/\/act$/.test(url.pathname) && !String(body.text ?? '').trim() && !(Array.isArray(body.files) && body.files.length)) throw new OutboxError(400, tr(OM).invalid)
       door.guard(req, url.pathname, body) // checked here, on the request itself: the replay is this machine's

@@ -467,7 +467,7 @@ function PostSheet({ item, onClose }: { item: ForYouItem; onClose: () => void })
   const box = useRef<HTMLFormElement>(null)
   const take = (list: File[]) => {
     setFileErr('')
-    void Promise.all(list.slice(0, 6).map(toAttachment)).then((got) => setFiles((f) => [...f, ...got].slice(0, 6))).catch((e: Error) => setFileErr(e.message))
+    void Promise.all(list.map(toAttachment)).then((got) => setFiles((f) => [...f, ...got])).catch((e: Error) => setFileErr(e.message))
   }
   useDropTarget(box, take, takesFiles && !sending)
   const send = async () => {

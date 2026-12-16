@@ -99,6 +99,8 @@ export type Page =
   /** Un média du flux, seul, en grand. */
   | { kind: 'media'; url: string; type: 'image' | 'video'; name: string; /** The photos it was sent with: a swipe goes from one to the next. */ set?: { url: string; name: string }[] }
   | { kind: 'webpage'; path: string; title: string; pageKind: import('../../shared/pages').PageKind }
+  /** A chat a connected app saved in the weevbook (/t/<thread>), read in the app. */
+  | { kind: 'chat'; id: string; title: string }
   /** Une automatisation (tâche, proposition, timer, job) et l'un de ses passages (at : sa fin). */
   | { kind: 'auto'; id: string }
   | { kind: 'autorun'; id: string; at: number }

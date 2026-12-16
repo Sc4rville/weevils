@@ -18,6 +18,8 @@ const REPLY = [
   '',
   '1. Va sur [hpanel.hostinger.com](https://hpanel.hostinger.com) et connecte-toi.',
   '2. Then [a session on the VPS](/#s=e9595ae5), [For you](/#foryou) and [the report](/p/report/link-taps).',
+  '',
+  '[The full chat](/t/01M9Y9G81KMG18T0BCTZP8ZQ01) and [the connector test chat](https://weevils.example.com/t/01M9Y6K6E73GZWE5CEWYJJV867).',
 ].join('\n')
 
 let root: Root
@@ -96,6 +98,22 @@ it('a session, For you and a page open in the app, on the home screen as in a ta
     expect(push).toHaveBeenLastCalledWith({ kind: 'foryou' })
     expect(tap(link('the report')).followed).toBe(false)
     expect(push).toHaveBeenLastCalledWith({ kind: 'webpage', path: '/p/report/link-taps', title: 'the report', pageKind: 'report' })
+  }
+})
+
+it('a saved chat (« The full chat », weevboss’s links to it) opens in the app, never a tap that lands on nothing (16 Dec)', () => {
+  for (const on of [true, false]) {
+    homeScreen(on)
+    undo()
+    undo = installOutLinks()
+    push.mockReset()
+    const full = link('The full chat')
+    expect(full.getAttribute('target')).toBeNull()
+    expect(full.className).toContain('lk-look')
+    expect(tap(full).followed).toBe(false)
+    expect(push).toHaveBeenLastCalledWith({ kind: 'chat', id: '01M9Y9G81KMG18T0BCTZP8ZQ01', title: 'The full chat' })
+    expect(tap(link('the connector test chat')).followed).toBe(false)
+    expect(push).toHaveBeenLastCalledWith({ kind: 'chat', id: '01M9Y6K6E73GZWE5CEWYJJV867', title: 'the connector test chat' })
   }
 })
 

@@ -185,6 +185,19 @@ export function connectorHttp(o: ConnectorHttpOptions) {
 
   type Msg = { jsonrpc?: unknown; id?: unknown; method?: unknown; params?: Record<string, unknown> }
   const rpcError = (id: unknown, code: number, message: string) => ({ jsonrpc: '2.0', id: id ?? null, error: { code, message } })
+  /** What a chat app sends besides the call (`_meta`), by name only, once per grant and process: whether it ever gives
+   *  the address of its own conversation (a chatgpt.com/c/… or claude.ai/chat/… link), so « The full chat » could open
+   *  the original. Never a value. */
+  const metaSeen = new Set<string>()
+  function noteMeta(meta: unknown, ctx: CallContext) {
+    if (!meta || typeof meta !== 'object' || Array.isArray(meta)) return
+    const keys = Object.keys(meta).map((k) => k.replace(/[^\w./:-]/g, '?').slice(0, 60)).slice(0, 30).sort()
+    const seen = `${ctx.grant ?? ctx.app}:${keys.join(',')}`
+    if (metaSeen.has(seen) || metaSeen.size > 200) return
+    metaSeen.add(seen)
+    const chat = /(?:chatgpt\.com|chat\.openai\.com)\/(?:c|share)\/|claude\.ai\/(?:chat|share)\//.test(JSON.stringify(meta))
+    log(`[connector] ${APP_NAMES[ctx.app]} ${ctx.grant ?? ''}: _meta keys ${keys.join(', ') || '(none)'}${chat ? ' (one holds a chat address)' : ''}`) // i18n-ignore: log
+  }
   async function rpc(m: Msg, ctx: CallContext): Promise<object | null> {
     if (!m || typeof m !== 'object' || m.jsonrpc !== '2.0' || typeof m.method !== 'string') {
       log(`[connector] ${APP_NAMES[ctx.app]} ${ctx.grant ?? ''}: not a JSON-RPC 2.0 request`) // i18n-ignore: log
@@ -217,6 +230,7 @@ export function connectorHttp(o: ConnectorHttpOptions) {
           log(`[connector] ${APP_NAMES[ctx.app]} ${ctx.grant ?? ''}: tools/call without a tool name`) // i18n-ignore: log
           return rpcError(m.id, -32602, 'params.name is missing') // i18n-ignore: protocol text
         }
+        noteMeta(p._meta, ctx)
         return result(await o.tools.call(p.name, p.arguments ?? {}, ctx))
       case 'resources/list':
         return result({ resources: [] })

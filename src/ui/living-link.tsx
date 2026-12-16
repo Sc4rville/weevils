@@ -249,6 +249,55 @@ export function usePageHere(path: string): boolean | null {
   return here
 }
 
+/** A chat a connected app saved in the weevbook, at /t/<thread> (server/connector/thread-page.ts): « The full chat »
+ *  under its messages, and weevboss's links to it. Read in the app, like a page: on an iPhone's home-screen app the
+ *  link's old new tab never opened (16 Dec, « je clique, ça arrive sur rien »). */
+export function chatCopyLink(href: string): { id: string; path: string } | undefined {
+  let u: URL
+  try {
+    u = new URL(href, 'http://local')
+  } catch {
+    return undefined
+  }
+  const m = /^\/t\/([0-9A-HJKMNP-TV-Z]{26})\/?$/.exec(u.pathname)
+  if (!m || !(u.host === 'local' || ownHosts().includes(u.host.toLowerCase()))) return undefined
+  return { id: m[1], path: `/t/${m[1]}` }
+}
+
+export function ChatCopyLink({ href, label }: { href: string; label: string }) {
+  const link = chatCopyLink(href)!
+  let app: ReturnType<typeof useApp> | null = null
+  try {
+    app = useApp()
+  } catch {}
+  return (
+    <a
+      className="living lk-look"
+      href={link.path}
+      onClick={(e) => {
+        e.stopPropagation()
+        if (!app || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return
+        e.preventDefault()
+        app.push({ kind: 'chat', id: link.id, title: label })
+      }}
+    >
+      <Marked mark={<LinkMark own />}>{label}</Marked>
+    </a>
+  )
+}
+
+/** The saved chat, in the app: its title, then the weevbook's copy, readable on a phone. */
+export function ChatCopy({ id, title }: { id: string; title: string }) {
+  const t = useT(M)
+  return (
+    <Shell slot="agent" kicker={t.chat} title={title}>
+      <div className="lp-frame">
+        <iframe src={`/t/${id}`} title={t.chatFrame} sandbox="" referrerPolicy="no-referrer" />
+      </div>
+    </Shell>
+  )
+}
+
 /** The page itself, in the app: its title, then the page. A page that was deleted says so in one line and takes the
  *  reader back, never an empty frame or the browser's « refused to connect ». */
 export function WebPage({ path, title, pageKind }: { path: string; title: string; pageKind: PageKind }) {

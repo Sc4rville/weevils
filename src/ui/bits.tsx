@@ -44,7 +44,7 @@ import { threadsOn } from './threads-on'
 import { isUnread, useSeen } from './seen'
 import { AutoMark, G, Icon } from './icons'
 import { cancelDictation, mountBox, startDictation, stopDictation, useDictation, useDictationSends } from './dictation'
-import { AppLink, LivingLink, appLink, livingLink } from './living-link'
+import { AppLink, ChatCopyLink, LivingLink, appLink, chatCopyLink, livingLink } from './living-link'
 import { LinkMark, Marked } from './link-mark'
 import { isBareLabel, shortLink } from '../../shared/link-brands'
 import { autoOfSession, slotOf } from './auto-model'
@@ -1122,6 +1122,8 @@ export function Rich({ text, code = true }: { text: string; code?: boolean }) {
           <a key={i} className="url living lk-web" href={p.href} onClick={(e) => e.stopPropagation()}>
             <Marked mark={<LinkMark app />}>{p.label}</Marked>
           </a>
+        ) : p.kind === 'url' && chatCopyLink(p.href) ? (
+          <ChatCopyLink key={i} href={p.href} label={p.label} />
         ) : p.kind === 'url' && appLink(p.href) ? (
           <AppLink key={i} href={p.href} label={p.label} />
         ) : p.kind === 'url' && livingLink(p.href) ? (

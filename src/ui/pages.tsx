@@ -53,6 +53,7 @@ import { ProjectPage } from './project-screen'
 import { ForYouPage, MediaPage } from './foryou'
 import { AutoPage, AutoRunPage } from './auto-page'
 import { PageInApp } from './proposal'
+import { ChatCopy } from './living-link'
 import { useLongWait, WeevilLoading } from './loading'
 import { useThread } from './thread-load'
 import { useOlderMessages } from './older-messages'
@@ -134,6 +135,8 @@ export function PageView({ page }: { page: Page }) {
       return <AutoPage id={page.id} />
     case 'autorun':
       return <AutoRunPage id={page.id} at={page.at} />
+    case 'chat':
+      return <ChatCopy id={page.id} title={page.title} />
     case 'webpage':
       // A proposal is drawn here, any other page in its frame (src/ui/proposal.tsx).
       return <PageInApp path={page.path} title={page.title} pageKind={page.pageKind} />

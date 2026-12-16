@@ -2359,7 +2359,7 @@ const server = http.createServer((req, res) => withLang(requestLang(req), async 
     if (threadLink) {
       const html = authed(req) ? await threadPage(WEEVBOOK_DIR, threadLink[1]) : null
       if (!html) return serveStatic(req, res, new URL('/', 'http://local'))
-      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'" })
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'self'" })
       return void res.end(req.method === 'HEAD' ? undefined : html)
     }
     // A page link: signed in, its keyed files; otherwise the app, which signs in and then opens it.

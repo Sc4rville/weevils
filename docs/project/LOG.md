@@ -4,7 +4,7 @@
 
 ## 2026-12
 
-- 2026-12-16 · Refined the six layouts and their motion. Contrast checks cover the new surfaces and bylines. Tested at phone and desktop sizes in Chromium and WebKit. Physical device review remains in T-17. · this commit
+- 2026-12-16 · Refined the six layouts and their motion, keeping the shared focus treatment. All 246 focused checks pass. Tested at phone and desktop sizes in Chromium and WebKit. Physical device review remains in T-17. · f051a3b2 and this commit
 - 2026-12-16 · Photos in one message: no cap at 6 anymore (chat box, For you box); thumbnails scroll in one row; attach routes take up to 256 MB · r1297 · 6a5c300
 - 2026-12-16 · Six theme worlds: Mist, Glade and Floe (device-aware clean glass), Orbit, Arcade and Ribbon (cockpit, pixel cabinet, folded sheets). Existing System, Frost and Aurora unchanged. Theme, link, logo, font and signed-message checks pass; mobile/desktop browser review covers chat, For you, sidebar and settings; physical-phone review remains open in T-17. Full-suite failures include baseline failures reproduced without the theme changes. · b8babba5
 - 2026-12-16 · ChatGPT refused the server from 02:03 to 05:00 on 16 Dec (« discover response was inconsistent »): the server/discover answer added at 02:03 lacked MCP 2026-07-28; back to « method not found » (15e7c82c), discovery tested twice. PR 160 merged into next onto the current connector (873cae96): exact me · r1259 · 873cae9

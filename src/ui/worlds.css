@@ -452,7 +452,6 @@
   & .nx-words .fyt-words { gap: 2px; }
   & .nx-words .fyt-word { padding-inline: 8px; }
   & .nx-words .fyt-word.on { background: var(--sheet); border-radius: var(--box-r); box-shadow: inset 0 1px var(--glint); }
-  & .composer:focus-within { outline: 2px solid color-mix(in srgb, var(--fluo) 46%, transparent); }
 }
 
 /* Mist. A continuous vellum drawer and a close stack of thin pearl panes. */
@@ -568,7 +567,6 @@
   & .nx-side-scroll { border-right: 1px solid #446077; }
   & .nx-settings .in.head, & .nx-project-line:first-child { box-shadow: inset 0 -1px #475266; }
   & :is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer { border-bottom-color: var(--signal); }
-  & .composer:focus-within { outline: 1px solid var(--signal); }
   & .spin.fluo { filter: drop-shadow(0 0 4px #42fbe380); }
 }
 
@@ -614,7 +612,6 @@
   & .composer .send:enabled { color: #211936; background: #9af4d6; border: var(--seam); border-radius: 7px; box-shadow: 0 3px #211936; }
   & .composer .send:enabled:active { box-shadow: inset 0 3px #211936; }
   & .fy-post:has(.fy-post-head:active) { box-shadow: 1px 1px #211936; }
-  & .composer:focus-within { outline: 3px solid #9955d9; }
 }
 
 /* Ribbon. A bound book with folded satin tabs. The cut is only on a blank decorative
@@ -660,7 +657,6 @@
   & .nx-project-line:first-child, & .nx-settings .in.head { box-shadow: inset 0 -1px #b98d6a55; }
   & .msg .text { line-height: 1.55; }
   & :is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer { border-left: 5px solid var(--ribbon); }
-  & .composer:focus-within { outline: 2px solid var(--ribbon); }
 }
 
 /* Short responses to entering a screen and focusing the field. No permanent drift. */

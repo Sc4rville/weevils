@@ -2,6 +2,12 @@
 
 <!-- Append-only, newest first. Never rewrite the substance of a past decision: supersede it with a new one and mark the old one "superseded by D-n". The heading alone must state the decision. -->
 
+## D-60 · 2026-12-17 · weevils never types into a terminal it does not own: a hand-started conversation is read only until « Continue here » moves it into a weevils pane between turns.
+- **Why:** typing into a foreign terminal is shell access and races the person at the keyboard; stopping only between turns never cuts a reply, and a resume keeps the whole conversation
+- **Instead of:** send-keys into the person's own terminal, or hiding the conversation until it ends
+- **From:** claude (session f72ed1d3)
+- **Status:** active
+
 ## D-59 · 2026-12-17 · A page's look comes from its subject, not from the weevils app; every page an agent makes follows one skill shipped with weevils (skills/weevils-pages).
 - **Why:** The owner, 17 Dec: pages must be magnificent for every weevils user, every element useful and understandable; inside a page the weevils aesthetic need not be followed
 - **Instead of:** pages wearing weevils.css by default (page band brief)

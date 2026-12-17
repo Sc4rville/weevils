@@ -14,6 +14,7 @@ import TM from '../../src/i18n/thread.ts'
 import { FindBar } from './find.tsx'
 import { Composer, Prose, UserPhotos, spring } from '../../src/ui/bits.tsx'
 import { Presence } from '../../src/ui/convo/presence.tsx'
+import { namesVoice } from '../../src/ui/convo/speakers.ts'
 import { Mine, QueueTag, Reply, StreamedDraft, useWatched } from '../../src/ui/convo/thread.tsx'
 import { useFollow } from '../../src/ui/follow.ts'
 import { FollowDown } from '../../src/ui/followdown.tsx'
@@ -277,12 +278,20 @@ function TalkPanel({ talk, wide, shade, tile: at, way, style }: {
   // what waited next (server/side-talks.ts stop).
   const tagged = [...ahead].reverse().find(({ x }) => aheadIn(x) === 'queued')?.key
   const stops = waiting && snap.stops && !talk.id.startsWith('draft-') ? () => stopTalk(talk.id) : undefined
+  // A name only where the voice changes, never weevboss's after your words (convo/speakers.ts, as in every thread).
+  const voiceOf = (x: Turn) => (x.who === 'you' ? 'you' : x.devil ? 'devil' : 'agent')
+  const named = new Map<string, boolean>()
+  let prevVoice: string | undefined
+  for (const { x, key } of inTalk) { named.set(key, namesVoice(voiceOf(x), prevVoice)); prevVoice = voiceOf(x) }
+  const draftNamed = namesVoice(devilAnswers ? 'devil' : 'agent', prevVoice)
+  if (waiting) prevVoice = devilAnswers ? 'devil' : 'agent'
+  for (const { x, key } of ahead) { named.set(key, namesVoice(voiceOf(x), prevVoice)); prevVoice = voiceOf(x) }
   const turn = ({ x, key }: { x: Turn; key: string }) => {
     const came = cameLater(`${talk.id}:${key}`)
     const cls = `nx-talk-turn ${x.who}${x.kind ? ` ${x.kind}` : ''}${x.devil ? ' devil' : ''}`
     const inner = (
       <>
-        <span className="who">{x.who === 'you' ? t.you : x.devil ? td.devil : who}</span>
+        {named.get(key) && <span className="who">{x.who === 'you' ? t.you : x.devil ? td.devil : who}</span>}
         {x.kind === 'failed' ? <p>{t.failed}</p> : x.who === 'boss' ? (
           <Reply id={`${talk.id}:${key}`} text={x.text} at={came ? Date.now() : 0} conv={conv} watched={came}>{(part) => <Prose text={part} />}</Reply>
         ) : <YourTurn text={x.text} />}
@@ -327,7 +336,7 @@ function TalkPanel({ talk, wide, shade, tile: at, way, style }: {
         {[
           ...inTalk.map(turn),
           waiting && (
-            <StreamedDraft key="draft" k={conv} snap={talk.draft} conv={conv} frame={(words) => <div className={`nx-talk-turn boss draft${devilAnswers ? ' devil' : ''}`}><span className="who">{answerer}</span>{words}</div>}>
+            <StreamedDraft key="draft" k={conv} snap={talk.draft} conv={conv} frame={(words) => <div className={`nx-talk-turn boss draft${devilAnswers ? ' devil' : ''}`}>{draftNamed && <span className="who">{answerer}</span>}{words}</div>}>
               {(part) => <Prose text={part} />}
             </StreamedDraft>
           ),

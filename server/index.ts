@@ -600,6 +600,8 @@ const foryou: ForYou | null = ORCHESTRATOR
       op: async (op) => { if (isUpdateOp(op)) { updateOp(op); w.bump() } else await cost.op(op) },
       // Each session result card's title, from its whole closing message (subscription haiku, ~2 s).
       title: (prompt) => (claudeAvailable() ? haiku(prompt, 45_000) : Promise.resolve('')),
+      // Each result card's words in plain language (server/foryou-words.ts), once per result.
+      words: (prompt) => (claudeAvailable() ? haiku(prompt, 45_000) : Promise.resolve('')),
       // The user's own words: context for the stream, never handed back as weevils' idea.
       said: () => memory.list().map((m) => m.text),
       // The talks lead the stream; a round of the scout runs while the app looks at For you (at most every 30 min).
@@ -650,6 +652,8 @@ if (foryou) {
   curator.start()
   // Recent result cards stored before titles existed (or whose title failed): titled once, in the background.
   setTimeout(() => foryou.titleRecentResults(), 15_000).unref?.()
+  // Recent results read once into plain words (server/foryou-words.ts), a little after the titles.
+  setTimeout(() => foryou.wordRecent(Date.now(), true), 40_000).unref?.()
   // And a card left untitled later (a title call that failed, a rewrite at the wrong moment) heals without a restart.
   setInterval(() => foryou.titleRecentResults(2), 10 * 60_000).unref?.()
   // A result whose work is not live yet says what is left, and turns plain once it is (server/foryou-live.ts).

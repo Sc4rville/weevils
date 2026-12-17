@@ -200,17 +200,17 @@ describe('the card while something is left', () => {
     const card = (): ForYouItem => ({ id: 's:s1', kind: 'session', tone: 'result', at: 0, who: 'session', title: 'Side menu', text: 'Done: the side menu opens from the left.' })
     const en = card()
     withLang('en', () => notLiveYet(en, 'restart'))
-    expect(postParts(en)).toEqual({ title: 'Ready, not live yet: waits for a restart', text: 'The side menu opens from the left.' })
+    expect(postParts(en)).toEqual({ title: 'Ready, in the app after the next restart', text: 'The side menu opens from the left.' })
     const fr = card()
     withLang('fr', () => notLiveYet(fr, 'merge'))
-    expect(postParts(fr).title).toBe('Prêt, pas encore fusionné')
+    expect(postParts(fr).title).toBe('Prêt, pas encore dans l’app')
     const media: ForYouItem = { id: 'v:1', kind: 'media', tone: 'result', at: 0, who: 'session', title: 'Done: the new menu', text: '' }
     withLang('en', () => notLiveYet(media, 'build'))
-    expect(postParts(media)).toEqual({ title: 'Ready, not live yet: waits for a rebuild of the app', text: 'The new menu' })
+    expect(postParts(media)).toEqual({ title: 'Ready, in the app after the next restart', text: 'The new menu' })
     // Words that were only the label: the title alone, never « Done. » under it.
     const bare: ForYouItem = { ...card(), text: 'Done.', body: '**Done.**' }
     withLang('en', () => notLiveYet(bare, 'merge'))
-    expect(postParts(bare)).toEqual({ title: 'Ready, not merged yet', text: '' })
+    expect(postParts(bare)).toEqual({ title: 'Ready, not in the app yet', text: '' })
     expect(bare.body).toBeUndefined()
     for (const l of ['en', 'fr'] as const) for (const line of Object.values(LM[l])) expect(line.length).toBeLessThanOrEqual(TITLE_MAX)
   })
@@ -228,7 +228,7 @@ describe('in the stream', () => {
     const card = () => fy.feed(undefined, 'en').items.find((i) => i.id === 's:s1')
     try {
       fy.sessionTurn(s, 'result')
-      await vi.waitFor(() => expect(card()?.lead).toBe('Ready, not merged yet'))
+      await vi.waitFor(() => expect(card()?.lead).toBe('Ready, not in the app yet'))
       expect(card()!.text).toBe('The side menu opens from the left.')
       // Merged: read again five minutes later while For you is looked at, the card is a plain result, still unseen once.
       g('merge', '-q', '--ff-only', 'feat/menu')

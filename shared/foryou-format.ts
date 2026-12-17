@@ -158,7 +158,8 @@ export function richness(item: ForYouItem): number {
 /** Shown at all: a layout, words that say something (not a bare 3-word title, not bookkeeping, not a routine run). */
 export function worthShowing(item: ForYouItem, strict = true): boolean {
   const f = formatOf(item)
-  if (!f) return false
+  // A result read as nothing to see (server/foryou-words.ts): not a card.
+  if (!f || item.quiet) return false
   if (f === 'talk') return true
   if (lifecycleLine(item.text) || lifecycleLine(item.title ?? '')) return false
   if (f === 'visual') return true
@@ -289,6 +290,8 @@ export function postParts(item: ForYouItem): { title: string; text: string } {
 }
 
 function rawParts(item: ForYouItem): { title: string; text: string } {
+  // Its words in plain language, written once from the whole result (server/foryou-words.ts): as they are.
+  if (item.card?.head) return { title: item.card.head, text: item.card.line ?? '' }
   const f = formatOf(item)
   if (item.kind === 'session' && item.tone === 'question') {
     if (item.lead) return { title: shortLine(item.lead, TITLE_MAX), text: shortText(item.text) }

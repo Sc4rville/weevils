@@ -387,11 +387,11 @@ describe('for you: a feed of posts', () => {
     expect(formats).toEqual({ al: 'action', me: 'visual', bo: 'note', ma: 'note', se: 'action' })
   })
 
-  it('the media sits inside its post, under the title, never as a caption below', async () => {
+  it('the media sits inside its post and leads it, its words right under it, never as a caption below', async () => {
     await open([ITEMS.find((i) => i.id === 'me')!])
     const post = band('me')
     const kids = [...post.children].map((e) => e.className)
-    expect(kids.findIndex((c) => /fy-post-head/.test(c))).toBeLessThan(kids.findIndex((c) => /fy-post-media/.test(c)))
+    expect(kids.findIndex((c) => /fy-post-media lead/.test(c))).toBeLessThan(kids.findIndex((c) => /fy-post-head/.test(c)))
     expect(post.querySelector('.fy-caption')).toBeNull()
     expect(post.querySelector('.fy-post-t')!.textContent).toBe('the new title screen')
   })

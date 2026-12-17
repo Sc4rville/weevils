@@ -46,6 +46,7 @@ import { ownIdea, ownTask } from './own-words.ts'
 import { actOn, personalTips, type Found, type TipInput } from './tips.ts'
 import { looksRoute } from './foryou-looks.ts'
 import { isResult, resultState, unseenResults, RESULT_WINDOW_MS, type ResultLine } from '../shared/results.ts'
+import { parseCardWords, wordsKey, wordsSource, WORD_DAYS, WORD_TRIES, type CardWords } from './foryou-words.ts'
 import { nightRecap, recapWorth, type RecapAuto } from './sleep.ts'
 import SM from './i18n/sleep.ts'
 import { ForYouNumbers } from './foryou-numbers.ts'
@@ -513,6 +514,8 @@ export interface ForYouDeps {
   op?: (op: string) => Promise<void>
   /** A light model (haiku) answering a prompt: writes the title of each session result card from its whole closing message. */
   title?: (prompt: string) => Promise<string>
+  /** A result card's plain words (server/foryou-words.ts): the same light model, its own seam. */
+  words?: (prompt: string) => Promise<string>
   /** The open talks (server/talks.ts items()): live items that lead the stream. */
   talks?: () => ForYouItem[]
   /** A talk's card dismissed: the talk is set aside (server/talks.ts aside). */
@@ -605,6 +608,8 @@ interface Stored {
   held?: boolean
   /** A session's result: what is left before its work is live, read from git (server/foryou-live.ts). */
   ship?: Ship
+  /** A result's words in plain human language (server/foryou-words.ts), written once from what `src` fingerprints. */
+  words?: CardWords
   /** A post that follows something still moving (follow()): the name it follows within its author's scope
    *  (`<scope>/<name>`), when it first came, how many new states took its place since. */
   track?: { key: string; since: number; times: number }
@@ -1670,6 +1675,87 @@ export class ForYou {
     if (moved) this.save()
   }
 
+  /** The card being read now (never queued again meanwhile). */
+  private wording: string | null = null
+  private wordQueue: string[] = []
+  private wordSwept = 0
+
+  /** What a result card's words are written from (server/foryou-words.ts); '' for a card that is not a result of work
+   *  (a question, a cut, a mail, a talk, the auto band's offers keep their own words). */
+  private wordsInput(i: Stored, snap: Snapshot): string {
+    const result = (i.kind === 'session' && i.tone === 'result') || i.kind === 'media' || (i.kind === 'boss' && !i.actions?.length && !i.decisions?.length)
+    if (!result || i.gone || i.visualProposal) return ''
+    const project = snap.projects.find((p) => p.id === i.projectId)?.name ?? ''
+    const asked = i.kind === 'session' ? clip(collapse(cleanTitle(withoutWeevilsBlock(this.w.store?.get(i.sessionId ?? '')?.firstPrompt ?? ''))), 300) : ''
+    const session = i.kind === 'session' ? snap.sessions.find((x) => x.id === i.sessionId)?.title : undefined
+    return wordsSource({ kind: i.kind, project, asked, title: session ? cleanTitle(session) : i.title, text: i.text, body: i.body, media: i.mediaIds?.length, link: i.link?.url })
+  }
+
+  /** The words of a card as they stand: valid only for the words they were written from. */
+  private wordsFor(i: Stored, snap: Snapshot): CardWords | undefined {
+    if (!i.words || (!i.words.head && !i.words.quiet)) return undefined
+    const input = this.wordsInput(i, snap)
+    return input && i.words.src === wordsKey(input) ? i.words : undefined
+  }
+
+  /** Recent results without words for what they say now (new, rewritten, or a try that failed long enough ago): read
+   *  one at a time in the background. Called as For you or weevboss reads the results, at most every 20 s. */
+  wordRecent(now = this.now(), force = false) {
+    const ask = this.deps.words
+    if (!ask || (!force && now - this.wordSwept < 20_000)) return
+    this.wordSwept = now
+    const snap = this.w.snapshot()
+    for (const i of this.s.items) {
+      if (now - i.at > WORD_DAYS * 86_400_000 || i.gone) continue
+      const input = this.wordsInput(i, snap)
+      if (!input) continue
+      const key = wordsKey(input)
+      const w = i.words?.src === key ? i.words : undefined
+      if (w?.head || w?.quiet) continue
+      const tries = w?.tries ?? 0
+      if (tries >= WORD_TRIES || (tries && now - (w?.at ?? 0) < tries * 2 * 60_000)) continue
+      if (this.wording !== i.id && !this.wordQueue.includes(i.id)) this.wordQueue.push(i.id)
+    }
+    void this.wordNext()
+  }
+
+  private async wordNext(): Promise<void> {
+    if (this.wording) return
+    const ask = this.deps.words
+    const id = this.wordQueue.shift()
+    if (!ask || !id) return
+    this.wording = id
+    try {
+      const i = this.get(id)
+      const snap = this.w.snapshot()
+      const input = i ? this.wordsInput(i, snap) : ''
+      if (!i || !input) return
+      const src = wordsKey(input)
+      let got: ReturnType<typeof parseCardWords> = null
+      try {
+        const raw = await ask(withLang(installationLang(), () => tr(M).cardWords(input)))
+        got = parseCardWords(raw)
+        if (!got) console.log(`[foryou] card words not kept for ${id}: ${JSON.stringify(collapse(raw ?? '').slice(0, 200))}`)
+      } catch (e) {
+        console.error(`[foryou] card words: ${(e as Error).message}`)
+      }
+      const cur = this.get(id)
+      // Rewritten meanwhile: the next sweep reads it again.
+      if (!cur || wordsKey(this.wordsInput(cur, this.w.snapshot())) !== src) return
+      if (got) {
+        cur.words = { ...got, src }
+        this.changed()
+      } else {
+        const tries = (cur.words?.src === src ? cur.words.tries ?? 0 : 0) + 1
+        cur.words = { src, tries, at: this.now() }
+        this.save()
+      }
+    } finally {
+      this.wording = null
+      if (this.wordQueue.length) void this.wordNext()
+    }
+  }
+
   private ships = new ShipCheck()
   /** What is left before each recent result is live (server/foryou-live.ts), read in the background: new results at
    *  once, those with something left again while For you is looked at. */
@@ -1795,6 +1881,10 @@ export class ForYou {
     const voice = i.kind === 'boss' && i.id.startsWith('b:') && i.text ? this.deps.voiceOf?.(i.who) : undefined
     if (voice) out.voice = voice
     if (i.seen) out.seen = true
+    // Its words in plain language (server/foryou-words.ts), or nothing to see at all.
+    const words = this.wordsFor(i, snap)
+    if (words?.quiet) out.quiet = true
+    else if (words?.head) out.card = { head: words.head, ...(words.line ? { line: words.line } : {}), ...(words.glow ? { glow: true } : {}) }
     if (i.track) out.follows = { since: i.track.since, times: i.track.times }
     // Said as a person would read it, never as internal shorthand (humanLabel).
     // A digest stored with buttons before they were dropped (curator) tells only.
@@ -2172,6 +2262,7 @@ export class ForYou {
   /** GET /api/foryou: the stream in the app's language, ordered and paced, and the factory line. */
   feed(now = this.now(), l?: unknown): ForYouFeed {
     this.lastWanted = now
+    this.wordRecent(now)
     const snap = this.w.snapshot()
     this.syncIntents(snap)
     this.refresh(now, snap)
@@ -2226,6 +2317,7 @@ export class ForYou {
    * know what the person has and has not seen (`weevils results`, its ⟦weevils⟧ block). all: the seen ones too.
    */
   results(opts: { all?: boolean } = {}, now = this.now()): ResultLine[] {
+    this.wordRecent(now)
     const snap = this.w.snapshot()
     const working = new Set(snap.sessions.filter((s) => s.status === 'working').map((s) => s.id))
     return withLang(undefined, () => this.all(snap, now, false)
@@ -2234,8 +2326,9 @@ export class ForYou {
       .sort((a, b) => b.at - a.at)
       .map((i) => {
         const words = (s?: string) => (s ?? '').replace(/\s+/g, ' ').trim()
-        const title = words(i.lead) || words(i.title) || words(i.text).slice(0, 90)
-        const text = words(i.text) === title ? '' : words(i.text).slice(0, 160)
+        // Its plain-language words when it has them (server/foryou-words.ts), what is left before it is live first.
+        const title = words(i.card?.head) || words(i.lead) || words(i.title) || words(i.text).slice(0, 90)
+        const text = i.card ? [i.lead, i.card.line].filter(Boolean).join(' · ') : words(i.text) === title ? '' : words(i.text).slice(0, 160)
         return {
           id: i.id, title, ...(text ? { text } : {}), state: resultState(i, i.kind === 'session' && !!i.sessionId && working.has(i.sessionId)), at: i.at, seen: !!i.seen,
           ...(i.sessionId ? { sessionId: i.sessionId } : {}), ...(i.link ? { link: i.link.url } : {}), ...(i.media?.length ? { media: i.media.length } : {}),

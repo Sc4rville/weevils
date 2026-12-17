@@ -318,7 +318,8 @@ function Source({ item }: { item: ForYouItem }) {
   const project = snap.projects.find((p) => p.id === item.projectId)?.name
   const agent = item.who === 'claude' ? 'Claude' : item.who === 'codex' ? 'Codex' : ''
   const who = project ?? (agent || itemWho(item, authors))
-  const sub = item.kind === 'session' && item.title && cleanSubject(item.title).toLowerCase() !== who.toLowerCase() ? cleanSubject(item.title) : ''
+  // A result in plain words (item.card) says what is left before it is live here, never the session's working title.
+  const sub = item.card ? (item.lead ?? '') : item.kind === 'session' && item.title && cleanSubject(item.title).toLowerCase() !== who.toLowerCase() ? cleanSubject(item.title) : ''
   const ago = since(item.at, Date.now())
   const when = ago && item.follows?.times ? t.updatedAgo(ago) : ago
   return (
@@ -330,13 +331,14 @@ function Source({ item }: { item: ForYouItem }) {
   )
 }
 
-function PostMedia({ item }: { item: ForYouItem }) {
+function PostMedia({ item, lead }: { item: ForYouItem; lead?: boolean }) {
   const media = item.resultGroup?.final ? [item.resultGroup.final] : (item.media ?? [])
-  if (item.composition && !item.resultGroup) return <div className="fy-post-media"><InlineMediaFormats item={item} /></div>
+  const cls = `fy-post-media${lead ? ' lead' : ''}`
+  if (item.composition && !item.resultGroup) return <div className={cls}><InlineMediaFormats item={item} /></div>
   if (!media.length) return null
   // A link that only says « try this theme » is the line under the title: a tap on the picture shows the picture.
   const link = isTryLink(item) ? undefined : item.link
-  return <div className="fy-post-media">{media.length === 2 ? <div className="fy-two">{media.map((m) => <MediaTile key={m.id} m={m} link={link} />)}</div> : <MediaStrip media={media} link={link} />}</div>
+  return <div className={cls}>{media.length === 2 ? <div className="fy-two">{media.map((m) => <MediaTile key={m.id} m={m} link={link} />)}</div> : <MediaStrip media={media} link={link} />}</div>
 }
 
 /** What a tap on a post does: For you opens its sheet (ForYouPage provides it); the results digest in weevboss's
@@ -381,11 +383,14 @@ function Post({ item, fy, format }: CardProps & { format: ForYouFormat }) {
   const themes = useMemo(() => postThemes(item), [item])
   const stale = postThemesUnknown(item)
   useEffect(() => { if (stale) staleApp.check?.() }, [stale])
+  // What it shows leads: the picture, clip or before/after first, then where it comes from and what it is.
+  const visual = format === 'visual'
   return (
     <>
+      {visual && <PostMedia item={item} lead />}
       <button type="button" className="in fy-post-head fy-hit" onClick={tap} disabled={!tap} aria-haspopup="dialog">
         <Source item={item} />
-        {title && <span className={`fy-post-t${piece ? ' piece' : ''}`}>{title}</span>}
+        {title && <span className={`fy-post-t${piece ? ' piece' : ''}${item.card?.glow ? ' glow' : ''}`}>{title}</span>}
         {text && <span className={`fy-post-x${piece ? (unfolded ? ' piece open' : ' piece') : ''}`}>{text}</span>}
         {piece && !unfolded && <span className="fy-post-more">{t.readOn}</span>}
       </button>
@@ -394,7 +399,6 @@ function Post({ item, fy, format }: CardProps & { format: ForYouFormat }) {
       <Decisions item={item} />
       {/* A « needs you » post: its answers, and where to write, right under it (foryou-answer.tsx). */}
       <AnswerLine item={item} write={side?.takes(item) ? () => side.tap(item) : sheet ? () => sheet(item) : undefined} act={(a) => fy.act(item.id, a)} />
-      {format === 'visual' && <PostMedia item={item} />}
       {/* Nothing under it: what was not checked lives in the post opened (PostLimits), never as a line on the card. */}
       <div className="in fy-post-foot" />
     </>

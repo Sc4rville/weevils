@@ -3,15 +3,15 @@ import { defineMessages } from '../i18n.ts'
 /** A session's result card while its work is not live yet (server/foryou-live.ts): its title, what is left. */
 export default defineMessages({
   fr: {
-    merge: 'Prêt, pas encore fusionné',
-    build: 'Prêt, pas encore en service : attend une reconstruction de l’app',
-    restart: 'Prêt, pas encore en service : attend un redémarrage',
-    'build+restart': 'Prêt, pas encore en service : attend une reconstruction et un redémarrage',
+    merge: 'Prêt, pas encore dans l’app',
+    build: 'Prêt, dans l’app au prochain redémarrage',
+    restart: 'Prêt, dans l’app au prochain redémarrage',
+    'build+restart': 'Prêt, dans l’app au prochain redémarrage',
   },
   en: {
-    merge: 'Ready, not merged yet',
-    build: 'Ready, not live yet: waits for a rebuild of the app',
-    restart: 'Ready, not live yet: waits for a restart',
-    'build+restart': 'Ready, not live yet: waits for a rebuild and a restart',
+    merge: 'Ready, not in the app yet',
+    build: 'Ready, in the app after the next restart',
+    restart: 'Ready, in the app after the next restart',
+    'build+restart': 'Ready, in the app after the next restart',
   },
 })

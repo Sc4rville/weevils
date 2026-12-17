@@ -1681,6 +1681,18 @@ button.fy-hit {
   margin-bottom: 4px;
 }
 
+/* A change the person will notice and use now (server/foryou-words.ts glow): its headline in the theme's lively
+   colours, mixed with the text colour so it reads on every band, still; the same colours as a celebrated win
+   (.win-shine), never on every card. Plain bold where text can't be cut out of a gradient. */
+@supports ((-webkit-background-clip: text) or (background-clip: text)) {
+  .fy-post-t.glow {
+    background-image: linear-gradient(100deg, color-mix(in oklab, var(--auto-fluo) 55%, var(--ink)), color-mix(in oklab, var(--fluo) 45%, var(--ink)));
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+}
+
 /* The text: a few lines at reading size, the rest stays where the post opens. */
 .fy-post-x {
   display: -webkit-box;
@@ -1718,6 +1730,14 @@ button.fy-hit {
   max-width: 760px;
   margin: 10px auto 0;
   padding-inline: var(--pad);
+}
+/* Leading the post (what it shows comes first): the post's own top inset above it, its words right under it. */
+.fy-post-media.lead {
+  margin-top: 0;
+  padding-top: 14px;
+}
+.fy-post-media.lead + .fy-post-head {
+  padding-top: 10px;
 }
 .fy-post-media .fy-media-strip:not(.many),
 .fy-post-media .fy-two {

@@ -112,6 +112,7 @@ weevils work [heures]                chaque session qui a bougé (24 h par défa
 weevils post "texte" [--title "titre"] [--action "libellé::quoi faire"]…   weevils show <fichier> ["Phrase titre. Pourquoi ça compte."] [--mockup phone|browser|tablet|print|cinema|board|pair]' # i18n-ignore
   usage+=$'\n''  post et show : --link <https://…> [--link-label "libellé"] quand le résultat vit à une adresse (site, aperçu, page), jamais localhost   weevils link <id du post> <https://…>' # i18n-ignore
   usage+=$'\n''  post : --track <nom> pour un état qui bouge encore (build, déploiement, question ouverte) : le même nom met à jour le même post' # i18n-ignore
+  usage+=$'\n''  post qui attend la personne (connexion, code, accord) : --until "<commande>" (fait quand elle réussit) [--resolved "ligne une fois fait"] [--expires 15m] : la carte se ferme seule' # i18n-ignore
   usage+=$'\n''weevils diagram <schéma.mmd> [sortie.diagram.png]   weevils compare <avant> <après> <sortie.compare.png>' # i18n-ignore
   usage+=$'\n''weevils question <id> settled|reset|"phrase claire"   ce qu’une session finie demande encore : réglé, ou redit (sans réveiller l’agent)' # i18n-ignore
   usage+=$'\n''weevils decisions <fichier.json|->   les choix de la personne dans un seul post « pour toi », une réponse = un tap   weevils decisions   ce qui est ouvert, ce qui est répondu' # i18n-ignore
@@ -193,6 +194,7 @@ weevils memory [add "memory" | rm <id>]
 weevils post "text" [--title "title"] [--action "label::what to do"]…      weevils show <file> ["Title sentence. Why it matters."] [--mockup phone|browser|tablet|print|cinema|board|pair]
   post and show: --link <https://…> [--link-label "label"] when the result lives at an address (a site, a preview, a page), never localhost   weevils link <post id> <https://…>
   post: --track <name> for a state still moving (a build, a deploy, a question still open): the same name updates the same post
+  post that waits on the person (a sign-in, a code, an approval): --until "<command>" (done once it succeeds) [--resolved "line once done"] [--expires 15m]: the card closes itself
 weevils diagram <flow.mmd> [out.diagram.png]   weevils compare <before> <after> <out.compare.png>
 weevils page <folder|file> "title" --kind <kind>   weevils page list|library …   weevils pages
 weevils results [all]                what came back (session reports, posts, pictures) the person has not seen yet, and the ```results block to paste to bring it back
@@ -938,11 +940,14 @@ else: print(E['WVM_MEM_NOT_FOUND']+want, file=sys.stderr); sys.exit(1)
     # A word in the « for you » stream, with optional buttons: each --action is "label::brief" (the brief comes back
     # to weevboss when the button is tapped).
     shift
-    text='' title='' actions=() link='' link_label='' track=''
+    text='' title='' actions=() link='' link_label='' track='' until='' expires='' resolved=''
     while [ $# -gt 0 ]; do
       case "$1" in
         --title) title=${2-}; shift; [ $# -gt 0 ] && shift ;;
         --track) track=${2-}; shift; [ $# -gt 0 ] && shift ;;
+        --until) until=${2-}; shift; [ $# -gt 0 ] && shift ;;
+        --expires) expires=${2-}; shift; [ $# -gt 0 ] && shift ;;
+        --resolved) resolved=${2-}; shift; [ $# -gt 0 ] && shift ;;
         --link) link=${2-}; shift; [ $# -gt 0 ] && shift ;;
         --link-label) link_label=${2-}; shift; [ $# -gt 0 ] && shift ;;
         --action)
@@ -957,7 +962,7 @@ else: print(E['WVM_MEM_NOT_FOUND']+want, file=sys.stderr); sys.exit(1)
     [ -n "${text//[[:space:]]/}" ] || { echo "$m_post_empty" >&2; exit 1; }
     no_flag "$text" post; no_flag "$title" post; no_flag "$track" post
     for_you post "$m_posted" "$("$py" -c 'import json,sys
-acts=[dict(zip(("label","brief"),(p.strip() for p in a.split("::",1)))) for a in sys.argv[9:]]
+acts=[dict(zip(("label","brief"),(p.strip() for p in a.split("::",1)))) for a in sys.argv[12:]]
 d={"text":sys.argv[1],"actions":acts,"from":sys.argv[2]}
 e=json.loads(sys.argv[3])
 if e: d["evidence"]=e
@@ -966,7 +971,10 @@ if t: d["title"]=t
 if sys.argv[5]: d["session"]=sys.argv[5]
 if sys.argv[6]: d["link"]={"url":sys.argv[6],"label":sys.argv[7]}
 if sys.argv[8].strip(): d["track"]=sys.argv[8].strip()
-print(json.dumps(d))' "$text" "$from" "$(evidence_json)" "$title" "$caller_session" "$link" "$link_label" "$track" ${actions[@]+"${actions[@]}"})" ;;
+if sys.argv[9].strip(): d["until"]=sys.argv[9].strip()
+if sys.argv[10].strip(): d["expires"]=sys.argv[10].strip()
+if sys.argv[11].strip(): d["resolved"]=sys.argv[11].strip()
+print(json.dumps(d))' "$text" "$from" "$(evidence_json)" "$title" "$caller_session" "$link" "$link_label" "$track" "$until" "$expires" "$resolved" ${actions[@]+"${actions[@]}"})" ;;
   show)
     # An image or a video in the « for you » stream. The server checks the file (place, type, size) and says why not.
     shift

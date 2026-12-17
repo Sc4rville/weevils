@@ -157,6 +157,8 @@ export interface ForYouItem {
   card?: { head: string; line?: string; glow?: boolean }
   /** A result with nothing to see (no change, nothing found): never shown, never counted. */
   quiet?: boolean
+  /** A card that waited on the person, now done or lapsed (server/foryou-settle.ts): it reads as this one line. */
+  settled?: { as: 'done' | 'expired'; line: string }
   /** This card announces a real win (work landed on main…): the app celebrates it once. */
   win?: Win
   /** Sleep mode's morning recap: its lines, each backed by a run or a session state. */

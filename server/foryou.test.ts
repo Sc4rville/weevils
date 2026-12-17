@@ -2373,3 +2373,32 @@ describe('the signature colour on a headline', () => {
     expect(thinGlow(items).map((i) => !!i.card?.glow)).toEqual([true, false, false, false, false, false, true, false, false])
   })
 })
+
+describe('cards that wait on the person (server/foryou-settle.ts)', () => {
+  it('a post waiting on a sign-in closes itself once its check passes: one plain line, seen, never a result again', async () => {
+    let signedIn = false
+    const fy = make({ check: async () => signedIn })
+    const item = fy.post('Approve the GitHub access request so the three sessions can push.', undefined, 'weevboss', undefined, 'GitHub access is waiting on your approval', undefined, undefined, false, 'gh-vps-workflow', { until: 'gh auth status', resolved: 'GitHub access works now' })
+    expect(fy.results().map((r) => r.id)).toEqual([item.id])
+    await fy.checkWaits(now)
+    expect(find(fy, item.id)?.settled).toBeUndefined()
+    signedIn = true
+    await fy.checkWaits(now + 61_000)
+    const done = find(fy, item.id)!
+    expect(done.settled).toEqual({ as: 'done', line: 'GitHub access works now' })
+    expect(done.seen).toBe(true)
+    expect(postParts(done)).toEqual({ title: 'GitHub access works now', text: '' })
+    expect(fy.results({ all: true }).map((r) => r.id)).toEqual([])
+    expect(fy.mark(snap).results).toBe(0)
+  })
+
+  it('a device code lapses by itself after 15 minutes, checked against the clock, not left waiting', async () => {
+    const fy = make()
+    const item = fy.post('Open github.com/login/device and enter the code WXYZ-1234 to sign in.', undefined, 'weevboss', undefined, 'Sign in to GitHub')
+    await fy.checkWaits(now + 14 * 60_000)
+    expect(find(fy, item.id)?.settled).toBeUndefined()
+    await fy.checkWaits(now + 16 * 60_000)
+    expect(find(fy, item.id)?.settled?.as).toBe('expired')
+    expect(fy.results({ all: true })).toEqual([])
+  })
+})

@@ -552,7 +552,9 @@ function PostSheet({ item, onClose }: { item: ForYouItem; onClose: () => void })
 const bandClass = (item: ForYouItem, format: ForYouFormat) => `band fy-f-${format} fy-t-${item.tone === 'alert' ? 'question' : item.tone}${item.seen ? '' : ' fy-unseen'}${item.workstream?.kind === 'self-improvement' ? ' recursive-identity' : ''}`
 
 /** One post of the stream. compact: a thin strip (one line), nothing to tap inside. Hidden when it has no format. */
-export function ForYouItemView({ item, compact, alt }: { item: ForYouItem; compact?: boolean; alt?: boolean }) {
+export function ForYouItemView({ item, compact: asked, alt }: { item: ForYouItem; compact?: boolean; alt?: boolean }) {
+  // A card settled since (done, lapsed: server/foryou-settle.ts) is one quiet line, whatever it said before.
+  const compact = asked || !!item.settled
   const fy = useForYou()
   const { hidden, dismiss } = useNotice(feedNoticeKey(item))
   const { colors, snap } = useApp()

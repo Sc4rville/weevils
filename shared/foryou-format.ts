@@ -290,6 +290,8 @@ export function postParts(item: ForYouItem): { title: string; text: string } {
 }
 
 function rawParts(item: ForYouItem): { title: string; text: string } {
+  // Settled (done or lapsed): its one plain line, nothing more.
+  if (item.settled) return { title: item.settled.line, text: '' }
   // Its words in plain language, written once from the whole result (server/foryou-words.ts): as they are.
   if (item.card?.head) return { title: item.card.head, text: item.card.line ?? '' }
   const f = formatOf(item)

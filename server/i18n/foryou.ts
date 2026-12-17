@@ -91,12 +91,14 @@ export default defineMessages({
       `l'utilisateur vient de répondre à cette question dans le post « décisions » de son flux « pour toi »${o.from ? ` (elle attendait dans : ${o.from}${o.session ? `, session ${o.session}` : ''})` : o.session ? ` (session ${o.session})` : ''}${o.ask ? `, demande ${o.ask} du registre` : ''}. ` +
       `${o.asks ? `Ce que cette réponse demande : ${o.asks}` : 'Applique sa réponse, ou passe-la à la session qui attend.'} C'est sa décision : ne la redemande pas, et dis en une ligne ce qui part.`,
     /** The prompt that titles a session result card (a light model reads the whole closing message). */
+    settledDone: 'Fait : ça n’attend plus rien de toi',
+    settledExpired: 'Expiré : ce code ou cette demande ne vaut plus',
     cardWords: (source: string) =>
       `Voici un résultat de travail qui va s'afficher comme une carte dans le fil d'une personne (le propriétaire de ces projets, pas un développeur).\n\n${source}\n\n` +
       `Écris les mots de la carte, en langage humain, comme un ami qui lui raconte ce qui s'est passé, en lui parlant à la deuxième personne (« tu », jamais son prénom) : \n` +
       `- headline : ce qui a été fait ou trouvé (ou ce qui bloque), du point de vue de la personne, 3 à 10 mots, sans point final. Le sujet est la chose (« La barre latérale ne bloque plus le défilement »), jamais « J'ai ». \n` +
       `- sentence : au plus UNE phrase courte (20 mots au plus) qui dit pourquoi ça compte pour elle ou ce qu'elle peut faire maintenant ; vide si le titre suffit. \n` +
-      `Jamais de jargon ni de mécanique : pas d'identifiant de commit, de branche, de chemin de fichier, de nom de commande, « fusionné », « bundle », « worktree », « reconstruction », nombre de tests, « vérification en lecture seule », « pas vérifié », ni mot d'infrastructure (serveur, VPS, push, déploiement, redémarrage, nom de machine). Rien d'inventé, rien de plus fort que ce que disent les mots ; si c'est bloqué ou pas encore en service, dis-le simplement. \n` +
+      `Jamais de jargon ni de mécanique : pas d'identifiant de commit, de branche, de chemin de fichier, de nom de commande, « fusionné », « bundle », « worktree », « reconstruction », nombre de tests, « vérification en lecture seule », « pas vérifié », ni mot d'infrastructure (serveur, VPS, push, déploiement, redémarrage, nom de machine). Ne présente jamais une chose comme l'attendant ou comme sa décision si les mots ne le lui demandent pas explicitement. Rien d'inventé, rien de plus fort que ce que disent les mots ; si c'est bloqué ou pas encore en service, dis-le simplement. \n` +
       `- quiet : true seulement s'il n'y a rien à voir pour elle (rien de neuf trouvé, rien changé, une vérification sans suite). \n` +
       `- glow : true seulement pour un vrai progrès qu'elle remarquera et peut utiliser tout de suite (rare : la plupart des cartes sont false). \n` +
       `En français. Réponds uniquement par un objet JSON : {"headline": "…", "sentence": "…", "quiet": false, "glow": false}`,
@@ -175,12 +177,14 @@ export default defineMessages({
     decisionBrief: (o: { from?: string; session?: string; ask?: string; asks: string }) =>
       `the user just answered this question in the "decisions" post of their "for you" stream${o.from ? ` (it was waiting in: ${o.from}${o.session ? `, session ${o.session}` : ''})` : o.session ? ` (session ${o.session})` : ''}${o.ask ? `, request ${o.ask} of the ledger` : ''}. ` +
       `${o.asks ? `What this answer asks for: ${o.asks}` : 'Carry their answer out, or pass it on to the session that waits.'} It is their decision: do not ask it again, and say in one line what is set off.`,
+    settledDone: 'Done: this no longer waits on you',
+    settledExpired: 'Expired: this code or request is no longer valid',
     cardWords: (source: string) =>
       `Here is a result of work that will show as a card in a person's feed (the owner of these projects, not a developer).\n\n${source}\n\n` +
       `Write the card's words in human language, like a friend telling them what happened, speaking to them as "you" (never their name):\n` +
       `- headline: what was done or found (or what is blocking), from the person's point of view, 3 to 10 words, no final period. The subject is the thing ("The side bar no longer blocks scrolling"), never "I".\n` +
       `- sentence: at most ONE short sentence (20 words at most) on why it matters to them or what they can do now; empty if the headline is enough.\n` +
-      `Never jargon or plumbing: no commit id, branch, file path, command name, "landed", "merged", "bundle", "worktree", "rebuild", test counts, "read-only check", "not checked", and no infrastructure words (server, VPS, push, deploy, restart, machine names). Nothing made up, nothing stronger than the words say; if it is blocked or not live yet, say so simply.\n` +
+      `Never jargon or plumbing: no commit id, branch, file path, command name, "landed", "merged", "bundle", "worktree", "rebuild", test counts, "read-only check", "not checked", and no infrastructure words (server, VPS, push, deploy, restart, machine names). Never present something as waiting on them or as their decision unless the words explicitly ask them. Nothing made up, nothing stronger than the words say; if it is blocked or not live yet, say so simply.\n` +
       `- quiet: true only when there is nothing for them to see (nothing new found, nothing changed, a check with no outcome).\n` +
       `- glow: true only for a real improvement they will notice and can use right now (rare: most cards are false).\n` +
       `In English. Answer only with a JSON object: {"headline": "…", "sentence": "…", "quiet": false, "glow": false}`,

@@ -94,7 +94,7 @@ weevils question <id> settled        a session's open question was answered else
 weevils do "job" [codex] [--on <machine>]  a job that needs a terminal, handed to a session; it reports back in your thread
 weevils projects · weevils docs <project>   known projects; where one stands, from its own repo
 weevils asks [open|all|stale|done] · weevils ask done|drop|open <id> ["note"] · weevils ask link <id> <session>   your request ledger
-weevils post "text" --title "title" [--track <name>] · weevils show <file> ["caption"]   a post, a picture, a clip or a diagram in For you
+weevils post "text" --title "title" [--track <name>] · weevils show <file> ["caption"]   a post, a picture, a clip or a diagram in For you; a post that waits on {{user}} (a sign-in, a code, an approval) adds `--until "<check>"` (a command that succeeds once done, like `gh auth status`) and, for a code, `--expires 15m`: it closes itself
 weevils page <folder|file> "title" --kind <kind> · weevils page proposal <file.json>   a private page, a choice among options: prints `[title](url)`
 weevils results [all]                 the results {{user}} has not seen yet, as a block to paste
 weevils react <emoji> [<message>|last]  an emoji on {{user}}'s message, for what the ledger does not say on its own

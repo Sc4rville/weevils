@@ -33,9 +33,12 @@ export const WORD_DAYS = 3
 export const HEAD_MAX = 90
 export const LINE_MAX = 140
 
-/** The fingerprint of what a card's words are written from. */
+/** The prompt's version: raised when its rules change, so recent cards are read again under them. */
+export const WORDS_VERSION = 2
+
+/** The fingerprint of what a card's words are written from (and under which rules). */
 export function wordsKey(source: string): string {
-  return crypto.createHash('sha1').update(source).digest('hex').slice(0, 12)
+  return crypto.createHash('sha1').update(`${WORDS_VERSION}\n${source}`).digest('hex').slice(0, 12)
 }
 
 // Engineering words a card never says, even when a model lets one through: the answer is refused and tried again.

@@ -654,6 +654,8 @@ if (foryou) {
   setTimeout(() => foryou.titleRecentResults(), 15_000).unref?.()
   // Recent results read once into plain words (server/foryou-words.ts), a little after the titles.
   setTimeout(() => foryou.wordRecent(Date.now(), true), 40_000).unref?.()
+  // Cards that wait on the person checked against the real state (server/foryou-settle.ts): settled once done or lapsed.
+  setInterval(() => void foryou.checkWaits(), 60_000).unref?.()
   // And a card left untitled later (a title call that failed, a rewrite at the wrong moment) heals without a restart.
   setInterval(() => foryou.titleRecentResults(2), 10 * 60_000).unref?.()
   // A result whose work is not live yet says what is left, and turns plain once it is (server/foryou-live.ts).

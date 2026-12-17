@@ -116,3 +116,14 @@ it('unfolded without a list, the digest holds every result not seen yet', async 
   await flush()
   expect(cards()).toEqual(['s:ask', 's:done', 'v:pic'])
 })
+
+it('a card settled since (done or lapsed) is never brought back: not by the block, not counted by the line', async () => {
+  srv.feed = { ...feed(ITEMS.map((i) => (i.id === 's:done' ? { ...i, settled: { as: 'done', line: 'Done: this no longer waits on you' } } : i))), rev: 9 } as ForYouFeed
+  let n = -1
+  const Count = () => { n = useNewResults().length; return null }
+  render(<><Count /><Prose text={'```results\ns:done | Jump physics\ns:ask\n```'} /></>)
+  await flush()
+  expect(cards()).toEqual(['s:ask'])
+  expect(host.querySelector('.wv-digest-gone')).toBeNull()
+  expect(n).toBe(3)
+})

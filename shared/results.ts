@@ -32,8 +32,9 @@ export const RESULTS_FENCE = 'results'
 const RESULT_KINDS = new Set<ForYouItem['kind']>(['session', 'media', 'boss', 'proposals', 'milestone'])
 
 /** A post that is a result of work (not a mail, a talk, a tip, a figure). */
-export function isResult(i: Pick<ForYouItem, 'kind' | 'id' | 'live'> & { quiet?: boolean }): boolean {
-  if (!RESULT_KINDS.has(i.kind) || i.quiet) return false
+export function isResult(i: Pick<ForYouItem, 'kind' | 'id' | 'live'> & { quiet?: boolean; settled?: unknown }): boolean {
+  // Nothing to see, or settled since (done, lapsed): never brought back as news.
+  if (!RESULT_KINDS.has(i.kind) || i.quiet || i.settled) return false
   // The live proposals band is the auto band's offers, not work that came back.
   return !(i.kind === 'proposals' && i.live)
 }

@@ -47,6 +47,7 @@ import { actOn, personalTips, type Found, type TipInput } from './tips.ts'
 import { looksRoute } from './foryou-looks.ts'
 import { isResult, resultState, unseenResults, RESULT_WINDOW_MS, type ResultLine } from '../shared/results.ts'
 import { parseCardWords, wordsKey, wordsSource, WORD_DAYS, WORD_TRIES, type CardWords } from './foryou-words.ts'
+import { SettleCheck, waitOf, type CheckRunner, type Settled, type Wait } from './foryou-settle.ts'
 import { nightRecap, recapWorth, type RecapAuto } from './sleep.ts'
 import SM from './i18n/sleep.ts'
 import { ForYouNumbers } from './foryou-numbers.ts'
@@ -530,6 +531,8 @@ export interface ForYouDeps {
   title?: (prompt: string) => Promise<string>
   /** A result card's plain words (server/foryou-words.ts): the same light model, its own seam. */
   words?: (prompt: string) => Promise<string>
+  /** Runs a waiting card's check (server/foryou-settle.ts): a shell command by default. */
+  check?: CheckRunner
   /** The open talks (server/talks.ts items()): live items that lead the stream. */
   talks?: () => ForYouItem[]
   /** A talk's card dismissed: the talk is set aside (server/talks.ts aside). */
@@ -624,6 +627,10 @@ interface Stored {
   ship?: Ship
   /** A result's words in plain human language (server/foryou-words.ts), written once from what `src` fingerprints. */
   words?: CardWords
+  /** A card that waits on the person: how to know it is done or lapsed (server/foryou-settle.ts). */
+  wait?: Wait
+  /** Done or expired: one plain line, seen, never a result again. */
+  settled?: Settled
   /** A post that follows something still moving (follow()): the name it follows within its author's scope
    *  (`<scope>/<name>`), when it first came, how many new states took its place since. */
   track?: { key: string; since: number; times: number }
@@ -1077,7 +1084,7 @@ export class ForYou {
 
   /** jailed: the caller runs in an automation's jail (server/jail-peer.ts), whatever session it names. track: the name
    *  of what the post follows (weevils post --track): it takes the place of the card about the same thing (follow()). */
-  post(text: unknown, actions?: unknown, from?: string, evidence?: unknown, title?: unknown, source?: unknown, link?: unknown, jailed = false, track?: unknown): ForYouItem {
+  post(text: unknown, actions?: unknown, from?: string, evidence?: unknown, title?: unknown, source?: unknown, link?: unknown, jailed = false, track?: unknown, wait?: { until?: unknown; expires?: unknown; resolved?: unknown }): ForYouItem {
     const body = typeof text === 'string' ? text.trim() : ''
     const { link: where, themes: asked } = this.whereOf(link)
     // The post's title, in bold on top (weevils post --title): one short line.
@@ -1091,6 +1098,9 @@ export class ForYou {
     if ((jailed || this.automationRun(source)) && saysNothingHappened({ title: head, text: body })) throw new Error(tr(M).quietRun)
     const s = this.sourceSession(source)
     const item: Stored = { id: newId('b'), kind: 'boss', tone: 'neutral', at: this.now(), who: from || 'weevboss', ...(head ? { title: head } : {}), text: clip(body, POST_MAX), actions: buttons, ...(s ? { projectId: s.projectId, sessionId: s.id, tool: s.tool, reply: 'session' as const, open: { page: 'session' as const, id: s.id } } : { reply: 'boss' as const, open: { page: 'boss' as const } }), ...(proof ? { evidence: proof } : {}), ...(where ? { link: where } : {}) }
+    // Waits on the person: how it closes itself once done or lapsed (server/foryou-settle.ts).
+    const waits = waitOf(wait ?? {}, `${head} ${body}`, item.at, { cwd: s?.cwd, jailed })
+    if (waits) item.wait = waits
     this.offerThemes(item, asked, source, jailed)
     const name = trackName(track)
     if (name) this.follow(item, `${this.trackScope(item, source, jailed)}/${name}`)
@@ -1770,6 +1780,20 @@ export class ForYou {
     }
   }
 
+  private settles: SettleCheck | null = null
+  /** Waiting cards checked against the real state (server/foryou-settle.ts): done or lapsed, they settle. Runs in the
+   *  background (index.ts every minute, and as the results are read), never on the read path. */
+  checkWaits(now = this.now()): Promise<void> {
+    this.settles ??= new SettleCheck(this.deps.check)
+    return this.settles.run(this.s.items, now, (id, how) => {
+      const i = this.get(id)
+      if (!i || i.settled) return
+      i.settled = how
+      i.seen = true
+      this.changed()
+    })
+  }
+
   private ships = new ShipCheck()
   /** What is left before each recent result is live (server/foryou-live.ts), read in the background: new results at
    *  once, those with something left again while For you is looked at. */
@@ -1895,6 +1919,11 @@ export class ForYou {
     const voice = i.kind === 'boss' && i.id.startsWith('b:') && i.text ? this.deps.voiceOf?.(i.who) : undefined
     if (voice) out.voice = voice
     if (i.seen) out.seen = true
+    // Settled (server/foryou-settle.ts): one plain line, nothing left to do on it.
+    if (i.settled) {
+      out.settled = { as: i.settled.as, line: (i.settled.as === 'done' && i.wait?.resolved) || (i.settled.as === 'done' ? tr(M).settledDone : tr(M).settledExpired) }
+      out.actions = []
+    }
     // Its words in plain language (server/foryou-words.ts), or nothing to see at all.
     const words = this.wordsFor(i, snap)
     if (words?.quiet) out.quiet = true
@@ -2332,6 +2361,7 @@ export class ForYou {
    */
   results(opts: { all?: boolean } = {}, now = this.now()): ResultLine[] {
     this.wordRecent(now)
+    void this.checkWaits(now)
     const snap = this.w.snapshot()
     const working = new Set(snap.sessions.filter((s) => s.status === 'working').map((s) => s.id))
     return withLang(undefined, () => this.all(snap, now, false)
@@ -2695,7 +2725,7 @@ export function foryouRoutes(fy: ForYou, json: Json, readBody: ReadBody, d: { pe
     ['POST', /^\/api\/foryou\/post$/, async (req, res) => {
       const b = await readBody(req)
       if (!isLocal(req)) return json(res, 403, { error: tr(M).localOnly })
-      await run(res, true, () => waiting(fy.post(b?.text, b?.actions, trustedFrom(req, { from: b?.from }), b?.evidence, b?.title, b?.session, b?.link, jailedPeer(req.socket), b?.track)))
+      await run(res, true, () => waiting(fy.post(b?.text, b?.actions, trustedFrom(req, { from: b?.from }), b?.evidence, b?.title, b?.session, b?.link, jailedPeer(req.socket), b?.track, { until: b?.until, expires: b?.expires, resolved: b?.resolved })))
     }],
     // weevils link <post> <url> [label]: this machine only, like post and show.
     ['POST', /^\/api\/foryou\/([^/]+)\/link$/, async (req, res, _u, [raw]) => {

@@ -7,7 +7,7 @@
 // unfolds the same digest for everything not seen yet.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { ForYouItem } from '../../shared/foryou.ts'
-import { digestOrder, parseResultsBlock, RESULTS_FENCE, resultState, unseenResults, type ResultState } from '../../shared/results.ts'
+import { digestOrder, isResult, parseResultsBlock, RESULTS_FENCE, resultState, unseenResults, type ResultState } from '../../shared/results.ts'
 import { useApp } from './app-context'
 import { FENCE_VIEWS, useAuthors } from './bits'
 import { ForYouItemView, SheetCtx, altsOf, openPostLink } from './foryou'
@@ -89,6 +89,8 @@ export function ResultsDigest({ list }: { list?: { id: string; title?: string }[
     const gone: string[] = []
     for (const w of wanted) {
       const item = byId.get(w.id)
+      // Settled since (done, lapsed) or nothing to see: never brought back, not even by its title.
+      if (item && !isResult(item)) continue
       if (item) found.push({ item, state: resultState(item, item.kind === 'session' && !!item.sessionId && working.has(item.sessionId)), at: item.at })
       else if (w.title) gone.push(w.title)
     }

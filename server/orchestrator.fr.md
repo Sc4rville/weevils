@@ -94,7 +94,7 @@ weevils question <id> settled        la question ouverte d'une session a eu sa r
 weevils do "travail" [codex] [--on <machine>]  un travail qui demande un terminal, confié à une session ; elle rend compte dans ton fil
 weevils projects · weevils docs <projet>   les projets connus ; où en est l'un d'eux, lu dans son propre repo
 weevils asks [open|all|stale|done] · weevils ask done|drop|open <id> ["note"] · weevils ask link <id> <session>   ton registre des demandes
-weevils post "texte" --title "titre" [--track <nom>] · weevils show <fichier> ["légende"]   un post, une image, un clip ou un schéma dans Pour toi
+weevils post "texte" --title "titre" [--track <nom>] · weevils show <fichier> ["légende"]   un post, une image, un clip ou un schéma dans Pour toi ; un post qui attend {{user}} (une connexion, un code, un accord) ajoute `--until "<vérification>"` (une commande qui réussit une fois fait, comme `gh auth status`) et, pour un code, `--expires 15m` : il se ferme seul
 weevils page <dossier|fichier> "titre" --kind <type> · weevils page proposal <fichier.json>   une page privée, un choix entre options : imprime `[titre](url)`
 weevils results [all]                 les résultats que {{user}} n'a pas encore vus, en bloc à coller
 weevils react <emoji> [<message>|last]  un emoji sur le message de {{user}}, pour ce que le registre ne dit pas tout seul

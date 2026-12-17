@@ -2,6 +2,11 @@
 
 <!-- Append-only, newest first. Never rewrite the substance of a past decision: supersede it with a new one and mark the old one "superseded by D-n". The heading alone must state the decision. -->
 
+## D-64 · 2026-12-17 · Tempo is removed. Limits on how many sessions run at once are spoken rules: the user tells weevboss (onboarding may mention it), and people write their own rules.
+- **Why:** the owner, 17 Dec 23:04: Tempo serves no purpose and is confusing
+- **From:** claude (session c9780577)
+- **Status:** active
+
 ## D-63 · 2026-12-17 · A project's site link in the side bar is a plain link opened in a tab of its own on the first tap: its real public site when it has one, else its address through weevils; never shown inside the app (e
 - **Why:** the owner, 17 Dec: « pas besoin d'afficher dans l'app, juste ouvre-moi weevils quand je clique un lien »; the in-app frame showed nothing for weevils
 - **From:** claude (session 67b0f9d6)

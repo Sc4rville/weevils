@@ -34,6 +34,9 @@ describe('pickMachine (pure)', () => {
     expect(r.why).toMatch(/^least busy, saturated machines skipped: pc .* · vps saturated, load 1\/4/)
     // An older weevils that does not say: saturated by its load (1.5 × its cores).
     expect(hot(c('old', 6, 4))).toBe(true)
+    const overloaded = { ...pc, cap: { load: 60, cores: 18, memMb: 6000, hot: false } }
+    expect(hot(overloaded)).toBe(true)
+    expect(pickMachine([vps, overloaded])!.full).toBe(true)
     expect(hot(c('old', 5.9, 4))).toBe(false)
     expect(pickMachine([c('vps', 21, 4, 6, true), c('pc', 3.8, 18)])!.pick.id).toBe('pc')
   })

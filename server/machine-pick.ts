@@ -81,15 +81,15 @@ export function findDefault(cands: Candidate[], name: string): Candidate | undef
   return cands.find((c) => c.id.toLowerCase() === n) ?? cands.find((c) => c.name.toLowerCase() === n)
 }
 
-/** A weevils that does not say whether it is hot: saturated when its load passes this × its cores (the heavy queue's
+/** Saturated when the load passes this × the core count (the heavy queue's
  *  « no room », server/heavy/queue.ts). */
 export const HOT_LOAD = 1.5
 
-/** Saturated: what the machine says (the HOT signal), else its load against its cores. A machine that said nothing is
+/** Saturated when either signal is high. A CPU average can miss a long run queue. A machine that said nothing is
  *  not called saturated: it already comes after every machine that answered (busy). */
 export function hot(c: Candidate): boolean {
   if (!c.cap) return false
-  return c.cap.hot ?? c.cap.load >= HOT_LOAD * Math.max(1, c.cap.cores)
+  return c.cap.hot === true || c.cap.load >= HOT_LOAD * Math.max(1, c.cap.cores)
 }
 
 /** A remote machine must be freer than this one by this much to be worth the hop (two idle machines: stay here). */

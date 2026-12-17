@@ -47,7 +47,7 @@ import { allows as syncAllows, readConsent as readSyncConsent } from './weevbook
 import { Remote, parseRemotes } from './remotes.ts'
 import { capacity } from './heavy/jobs.ts'
 import { CLONE_TIMEOUT_MS, originOf } from './repo-clone.ts'
-import { BURST_MS, type Candidate, defaultMachine, pickMachine } from './machine-pick.ts'
+import { BURST_MS, type Candidate, defaultMachine, HOT_LOAD, pickMachine } from './machine-pick.ts'
 import { type RunResult, runHere } from './run-on.ts'
 import { weevbookDetail } from './offline-machines.ts'
 import { SeenThreads } from './seen-threads.ts'
@@ -2978,7 +2978,8 @@ export class Weevils {
       const auto = !input.cwd && !input.machineId
       const placed = auto ? await this.placeSession(input.tool, repoGuess, project?.where[repoGuess ?? ''], refused) : undefined
       const remote = input.cwd ? undefined : input.machineId ? this.startOn(input.machineId) : placed?.remote
-      if (auto && (placed?.full || (!placed && pressure().hot))) {
+      const local = auto && !placed ? capacity() : undefined
+      if (placed?.full || (local && (pressure().hot || local.load >= HOT_LOAD * Math.max(1, local.cores)))) {
         throw new OutboxDeferred(Date.now() + 5000, tr(M).notKept(true), false, tr(M).tempoWaits('seats', '', 0, null))
       }
       on = placed && placed.many ? { machine: placed.name, why: placed.why } : {}

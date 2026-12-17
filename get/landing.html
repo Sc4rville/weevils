@@ -37,7 +37,9 @@
      the point, so nothing is missed by passing quickly and nothing makes anyone wait.
    - Driven by the scroll: nothing. No scrubbing, no snapping, no scroll caught by the page: reading never depends on
      the speed of a finger or a trackpad.
-   Everything moves in hard steps (no easing, no fades): a block is a solid with three flat faces, like the logo.
+   Solids move in hard steps (no easing, no fades): a block is a solid with three flat faces, like the logo.
+   Light is the one soft thing: a block that works glows (its halo breathes, as the app's working star pulses), the
+   voice orb flows, the camera glides. Light never moves a solid; it only says that something is at work.
    The app shown is the real one, at its real size, in a real phone and a real laptop. */
 @property --p { syntax: '<length>'; inherits: true; initial-value: 0px; }
 :root {
@@ -118,6 +120,32 @@ a { color: inherit; }
 #arm img { width: 100%; height: auto; }
 #arm.l img { transform: scaleX(-1); }
 #arm.jump { transition: none; }
+/* a box once pressed stays in, and works: lit from behind, the app's working star at its end (a machine) or its
+   engine's mark at its start (a subscription), and its share keeps flowing into weevils */
+.box.act { --p: calc(var(--d) * .8); filter: brightness(1.07) saturate(1.12); }
+.halo { position: absolute; left: 0; top: 0; z-index: 0; pointer-events: none; background: var(--top); filter: blur(var(--hb, 16px)); opacity: 0; transform: scale(.7); will-change: transform, opacity; }
+.halo.on { animation: halo-in 640ms cubic-bezier(.2, .8, .2, 1) forwards, halo-breathe 3.2s ease-in-out 640ms infinite; }
+@keyframes halo-in { to { opacity: var(--ho, .5); transform: scale(1); } }
+@keyframes halo-breathe { 0%, 100% { opacity: var(--ho, .5); transform: scale(1); } 50% { opacity: calc(var(--ho, .5) * .55); transform: scale(1.04); } }
+.box .sheen { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.box .sheen::before { content: ''; position: absolute; top: -20%; bottom: -20%; left: -60%; width: 45%; background: linear-gradient(100deg, transparent, rgba(255,255,255,.75), transparent); transform: translateX(0) skewX(-18deg); opacity: 0; }
+.box.lit .sheen::before { animation: sheen 620ms cubic-bezier(.3, .6, .2, 1) forwards; }
+@keyframes sheen { 0% { opacity: 1; transform: translateX(0) skewX(-18deg); } 100% { opacity: 0; transform: translateX(420%) skewX(-18deg); } }
+.box .wk, .box .lg { display: inline-grid; place-items: center; vertical-align: -0.12em; width: 0; overflow: hidden; transition: width 120ms steps(3, end); }
+.box .wk svg { width: .78em; height: .78em; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: square; }
+.box.act .wk { width: 1.02em; margin-left: .06em; }
+.box.act .wk svg { animation: spin 2.6s linear infinite, pulse 1.6s ease-in-out infinite; }
+.box .lg svg { width: .86em; height: .86em; fill: currentColor; transform: scale(0) rotate(-120deg); }
+.box.act .lg { width: 1.12em; margin-right: .16em; }
+.box.act .lg svg { animation: mark-in 520ms cubic-bezier(.3, 1.6, .5, 1) forwards, mark-turn 7s linear 520ms infinite; }
+.box.act .lg + .lg { margin-left: -.06em; }
+.box .lg.claude { color: #d97757; }
+.box .lg.codex { color: #000; }
+.box .lg.codex svg { animation-delay: 90ms, 610ms; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+@keyframes mark-in { to { transform: scale(1) rotate(0deg); } }
+@keyframes mark-turn { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 .hfoot { position: relative; z-index: 3; margin-top: 22px; display: flex; flex-direction: column; gap: 18px; align-items: flex-start; }
 .cta { display: flex; align-items: center; gap: 16px; }
 .cta span { font-size: 14px; font-weight: 600; line-height: 1.25; color: rgba(255,255,255,.5); }
@@ -225,6 +253,52 @@ a { color: inherit; }
 .deck { position: relative; height: calc(var(--lw) * .03); margin: 0 -7%; background: linear-gradient(#e4e4e8, #b9b9bf 60%, #8e8e95); border-radius: 0 0 calc(var(--lw) * .05) calc(var(--lw) * .05) / 0 0 calc(var(--lw) * .028) calc(var(--lw) * .028); box-shadow: 14px 14px 0 rgba(0,0,0,.16); }
 .deck::before { content: ''; position: absolute; left: 50%; top: 0; width: 15%; height: 42%; transform: translateX(-50%); background: #a2a2a9; border-radius: 0 0 8px 8px; }
 
+/* ── 1b. think out loud to ChatGPT; the plan crosses over to weevboss, which puts the machines to work ── */
+#voice { padding-top: 30px; padding-bottom: 70px; }
+.vtext .sub { margin-top: 20px; }
+.vstage { position: relative; height: 566px; margin: 26px calc(var(--pad) * -1) 0; padding: 0 var(--pad); overflow: hidden; }
+.vrail { position: relative; height: 100%; will-change: transform; }
+.said { position: absolute; z-index: 4; left: 0; top: 54px; width: 42%; }
+.said p { margin: 0; letter-spacing: -0.025em; }
+.said .was { min-height: 1.2em; font-size: 14px; line-height: 1.25; font-weight: 600; color: rgba(255,255,255,.38); margin-bottom: 8px; }
+.said .now { font-size: 20px; line-height: 1.18; font-weight: 700; color: #fff; }
+.vme { position: absolute; z-index: 3; left: -9%; bottom: -24px; height: 330px; aspect-ratio: 520 / 990; pointer-events: none; }
+.vme img { position: absolute; left: 0; bottom: 0; height: 100%; width: auto; transform: scaleX(-1); visibility: hidden; }
+.vme img.on { visibility: visible; }
+#v-a { --pw: min(52vw, 206px); right: 0; top: 10px; z-index: 2; }
+#v-b { --pw: min(60vw, 230px); left: calc(150% + 24px - var(--pw) / 2); top: 10px; z-index: 2; }
+.phone.gpt .scr { background: #fff; }
+.gname { position: absolute; left: 0; right: 0; top: 13%; text-align: center; font: 600 calc(var(--pw) * .062)/1 var(--font); letter-spacing: -0.01em; color: #8e8e93; }
+.orbw { --v: 1; position: absolute; left: 50%; top: 45%; width: 58%; aspect-ratio: 1; transform: translate(-50%, -50%) scale(var(--v)); transition: transform 130ms ease-out, opacity 900ms ease-out; }
+.orbw.out { opacity: 0; transition: none; }
+.orb { position: absolute; inset: 0; border-radius: 50%; overflow: hidden; isolation: isolate;
+  background: radial-gradient(125% 125% at 50% 0%, #ffffff 0%, #e6f3ff 28%, #9fcfff 55%, #4a94ff 79%, #1d63f5 100%); box-shadow: 0 8px 34px rgba(60,140,255,.3); }
+.orb i { position: absolute; border-radius: 50%; filter: blur(calc(var(--pw) * .03)); will-change: transform; }
+.orb i:nth-child(1) { left: -12%; top: 4%; width: 82%; height: 56%; background: radial-gradient(closest-side, #fff, rgba(255,255,255,0)); animation: cloud-a 6.5s ease-in-out infinite alternate; }
+.orb i:nth-child(2) { right: -18%; top: 28%; width: 72%; height: 50%; background: radial-gradient(closest-side, rgba(255,255,255,.85), rgba(255,255,255,0)); animation: cloud-b 8.5s ease-in-out infinite alternate; }
+.orb i:nth-child(3) { left: 6%; bottom: -22%; width: 92%; height: 62%; background: radial-gradient(closest-side, rgba(16,84,245,.75), rgba(16,84,245,0)); animation: cloud-a 10s ease-in-out infinite alternate-reverse; }
+@keyframes cloud-a { to { transform: translate(18%, 12%) rotate(38deg); } }
+@keyframes cloud-b { to { transform: translate(-24%, -14%) rotate(-30deg); } }
+.orbw.speak .orb { animation: orb-talk 380ms ease-in-out infinite alternate; }
+@keyframes orb-talk { from { transform: scale(1); } to { transform: scale(1.09); } }
+.gsent { position: absolute; left: 50%; top: 73%; display: flex; align-items: center; gap: calc(var(--pw) * .025); padding: calc(var(--pw) * .022) calc(var(--pw) * .05) calc(var(--pw) * .024) calc(var(--pw) * .03); border-radius: 99px; background: #f2f2f4; color: #111; font: 600 calc(var(--pw) * .052)/1 var(--font); letter-spacing: -0.01em; white-space: nowrap; transform: translateX(-50%) scale(.6); opacity: 0; transition: transform 380ms cubic-bezier(.3, 1.5, .5, 1), opacity 200ms ease-out; }
+.gsent img { width: calc(var(--pw) * .075); height: auto; }
+.gsent.on { opacity: 1; transform: translateX(-50%) scale(1); }
+.gbar { position: absolute; left: 7%; right: 7%; bottom: 6.5%; display: flex; justify-content: space-between; }
+.gb { width: calc(var(--pw) * .16); aspect-ratio: 1; border-radius: 50%; background: #f2f2f4; display: grid; place-items: center; }
+.gb svg { width: 46%; height: 46%; fill: none; stroke: #111; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.vwires { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; z-index: 1; }
+.vwires path { fill: none; stroke: #33333b; stroke-width: 3; stroke-linecap: square; stroke-linejoin: miter; }
+.vwires path.on { stroke: var(--lime); }
+.vm { position: absolute; z-index: 2; left: calc(100% + 24px); width: 100%; top: 516px; display: flex; justify-content: center; gap: 30px; font-size: 17px; }
+.vm .box { --d: 5px; }
+.flier { position: absolute; left: 0; top: 0; z-index: 6; width: 20px; height: 20px; pointer-events: none; visibility: hidden; will-change: transform; }
+.flier.on { visibility: visible; }
+.flier .fo { position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(125% 125% at 50% 0%, #fff 0%, #cfe7ff 35%, #6aa8ff 70%, #1d63f5 100%); box-shadow: 0 0 6px 2px rgba(110,170,255,.55); }
+.flier .cube { left: 1px; top: 1px; opacity: 0; filter: drop-shadow(0 0 7px rgba(214,247,76,.85)); }
+.vburst { position: absolute; z-index: 5; width: 90px; height: 90px; margin: -45px 0 0 -45px; border-radius: 50%; pointer-events: none; background: radial-gradient(closest-side, rgba(214,247,76,.7), rgba(214,247,76,0)); animation: burst 620ms ease-out forwards; }
+@keyframes burst { from { transform: scale(.2); opacity: 1; } to { transform: scale(1.6); opacity: 0; } }
+
 /* ── 2. you say it, weevboss dispatches, each agent gets its brief ── */
 #iface { padding-top: calc(var(--bar) + 28px); padding-bottom: 60px; }
 .steps { list-style: none; margin: 16px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; font-size: clamp(19px, 5vw, 30px); letter-spacing: -0.035em; line-height: 1; }
@@ -294,6 +368,17 @@ a { color: inherit; }
   .core { flex-direction: column; gap: 12px; padding: 18px 22px 16px; font-size: 30px; margin: 0; }
   .core img { width: 74px; height: 74px; }
   .hfoot { flex-direction: row; align-items: center; justify-content: space-between; margin-top: 50px; }
+  #voice { padding-top: 40px; padding-bottom: 100px; }
+  .vtext { display: grid; grid-template-columns: auto 1fr; align-items: end; gap: 56px; }
+  .vtext .h1 { font-size: calc(var(--h1) * .8); }
+  .vtext .sub { margin: 0 0 6px; }
+  .vstage { height: 590px; margin: 44px 0 0; padding: 0; overflow: visible; }
+  .said { top: 10px; width: 24%; }
+  .said .was { font-size: 17px; } .said .now { font-size: clamp(22px, 2.1vw, 28px); }
+  .vme { left: 2%; bottom: -30px; height: 450px; }
+  #v-a { --pw: min(244px, 20vw); left: 25%; right: auto; top: 0; }
+  #v-b { --pw: min(244px, 20vw); left: 59%; top: 0; }
+  .vm { left: auto; width: auto; right: 0; top: 236px; flex-direction: column; align-items: flex-end; gap: 30px; font-size: clamp(20px, 2vw, 26px); }
   #iface .wrap { display: grid; grid-template-columns: 330px 1fr; gap: 30px; align-items: center; }
   .stage { height: 600px; margin: 0; }
   #iface { padding-top: calc(var(--bar) + 54px); }
@@ -314,6 +399,11 @@ a { color: inherit; }
 @media (prefers-reduced-motion: reduce) {
   .blk, #arm, #room { transition: none !important; }
   .ap .spin .ic, .ap .comp .live .ic, .ap .tapm.on { animation: none !important; }
+  /* still at work, only still: the light stays on, the marks stand, the orb rests */
+  .halo.on { animation: none !important; opacity: var(--ho, .5); transform: none; }
+  .box.act .wk svg, .box.act .lg svg, .orb i, .orbw.speak .orb, .box.lit .sheen::before { animation: none !important; }
+  .box.act .lg svg { transform: none; }
+  .box .wk, .box .lg, .orbw, .gsent { transition: none !important; }
 }
 
 /* ── the room: the block you pressed becomes the screen, and the install is drawn in it ── */
@@ -399,6 +489,7 @@ a { color: inherit; }
 </style>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><!-- the engines' marks, the same as the app's session rows (src/ui/bits.tsx ToolIcon) --><symbol id="mk-claude" viewBox="0 0 24 24"><path d="m4.7144 15.9555 4.7174-2.6471.079-.2307-.079-.1275h-.2307l-.7893-.0486-2.6956-.0729-2.3375-.0971-2.2646-.1214-.5707-.1215-.5343-.7042.0546-.3522.4797-.3218.686.0608 1.5179.1032 2.2767.1578 1.6514.0972 2.4468.255h.3886l.0546-.1579-.1336-.0971-.1032-.0972L6.973 9.8356l-2.55-1.6879-1.3356-.9714-.7225-.4918-.3643-.4614-.1578-1.0078.6557-.7225.8803.0607.2246.0607.8925.686 1.9064 1.4754 2.4893 1.8336.3643.3035.1457-.1032.0182-.0728-.164-.2733-1.3539-2.4467-1.445-2.4893-.6435-1.032-.17-.6194c-.0607-.255-.1032-.4674-.1032-.7285L6.287.1335 6.6997 0l.9957.1336.419.3642.6192 1.4147 1.0018 2.2282 1.5543 3.0296.4553.8985.2429.8318.091.255h.1579v-.1457l.1275-1.706.2368-2.0947.2307-2.6957.0789-.7589.3764-.9107.7468-.4918.5828.2793.4797.686-.0668.4433-.2853 1.8517-.5586 2.9021-.3643 1.9429h.2125l.2429-.2429.9835-1.3053 1.6514-2.0643.7286-.8196.85-.9046.5464-.4311h1.0321l.759 1.1293-.34 1.1657-1.0625 1.3478-.8804 1.1414-1.2628 1.7-.7893 1.36.0729.1093.1882-.0183 2.8535-.607 1.5421-.2794 1.8396-.3157.8318.3886.091.3946-.3278.8075-1.967.4857-2.3072.4614-3.4364.8136-.0425.0304.0486.0607 1.5482.1457.6618.0364h1.621l3.0175.2247.7892.522.4736.6376-.079.4857-1.2142.6193-1.6393-.3886-3.825-.9107-1.3113-.3279h-.1822v.1093l1.0929 1.0686 2.0035 1.8092 2.5075 2.3314.1275.5768-.3218.4554-.34-.0486-2.2039-1.6575-.85-.7468-1.9246-1.621h-.1275v.17l.4432.6496 2.3436 3.5214.1214 1.0807-.17.3521-.6071.2125-.6679-.1214-1.3721-1.9246L14.38 17.959l-1.1414-1.9428-.1397.079-.674 7.2552-.3156.3703-.7286.2793-.6071-.4614-.3218-.7468.3218-1.4753.3886-1.9246.3157-1.53.2853-1.9004.17-.6314-.0121-.0425-.1397.0182-1.4328 1.9672-2.1796 2.9446-1.7243 1.8456-.4128.164-.7164-.3704.0667-.6618.4008-.5889 2.386-3.0357 1.4389-1.882.929-1.0868-.0062-.1579h-.0546l-6.3385 4.1164-1.1293.1457-.4857-.4554.0608-.7467.2307-.2429 1.9064-1.3114Z"/></symbol><symbol id="mk-codex" viewBox="0 0 24 24"><path d="M22.2819 9.8211a5.9847 5.9847 0 0 0-.5157-4.9108 6.0462 6.0462 0 0 0-6.5098-2.9A6.0651 6.0651 0 0 0 4.9807 4.1818a5.9847 5.9847 0 0 0-3.9977 2.9 6.0462 6.0462 0 0 0 .7427 7.0966 5.98 5.98 0 0 0 .511 4.9107 6.051 6.051 0 0 0 6.5146 2.9001A5.9847 5.9847 0 0 0 13.2599 24a6.0557 6.0557 0 0 0 5.7718-4.2058 5.9894 5.9894 0 0 0 3.9977-2.9001 6.0557 6.0557 0 0 0-.7475-7.0729zm-9.022 12.6081a4.4755 4.4755 0 0 1-2.8764-1.0408l.1419-.0804 4.7783-2.7582a.7948.7948 0 0 0 .3927-.6813v-6.7369l2.02 1.1686a.071.071 0 0 1 .038.052v5.5826a4.504 4.504 0 0 1-4.4945 4.4944zm-9.6607-4.1254a4.4708 4.4708 0 0 1-.5346-3.0137l.142.0852 4.783 2.7582a.7712.7712 0 0 0 .7806 0l5.8428-3.3685v2.3324a.0804.0804 0 0 1-.0332.0615L9.74 19.9502a4.4992 4.4992 0 0 1-6.1408-1.6464zM2.3408 7.8956a4.485 4.485 0 0 1 2.3655-1.9728V11.6a.7664.7664 0 0 0 .3879.6765l5.8144 3.3543-2.0201 1.1685a.0757.0757 0 0 1-.071 0l-4.8303-2.7865A4.504 4.504 0 0 1 2.3408 7.872zm16.5963 3.8558L13.1038 8.364 15.1192 7.2a.0757.0757 0 0 1 .071 0l4.8303 2.7913a4.4944 4.4944 0 0 1-.6765 8.1042v-5.6772a.79.79 0 0 0-.407-.667zm2.0107-3.0231l-.142-.0852-4.7735-2.7818a.7759.7759 0 0 0-.7854 0L9.409 9.2297V6.8974a.0662.0662 0 0 1 .0284-.0615l4.8303-2.7866a4.4992 4.4992 0 0 1 6.6802 4.66zM8.3065 12.863l-2.02-1.1638a.0804.0804 0 0 1-.038-.0567V6.0742a4.4992 4.4992 0 0 1 7.3757-3.4537l-.142.0805L8.704 5.459a.7948.7948 0 0 0-.3927.6813zm1.0976-2.3654l2.602-1.4998 2.6069 1.4998v2.9994l-2.5974 1.4997-2.6067-1.4997Z"/></symbol></svg>
 <header id="bar">
   <a class="logo" href="#hero"><img src="/weevil.png" alt="" width="30" height="30">weevils</a>
   <a class="blk mini" id="gh" data-tone="p" href="https://github.com/Sc4rville/weevils" target="_blank" rel="noopener"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>GitHub</a>
@@ -432,6 +523,31 @@ a { color: inherit; }
   <div class="hfoot">
     <p class="sub">One app on your phone to run and watch <b>Claude Code</b> and <b>Codex</b>, on every machine you own.</p>
     <div class="cta"><button class="blk mid go" id="install" data-tone="l" data-kind="pc" type="button">Install weevils</button><span>One line to paste.<br>Free and open source.</span></div>
+  </div>
+</section>
+
+<section class="sec" id="voice">
+  <div class="wrap">
+    <div class="vtext">
+      <h2 class="h1">Think out<span class="blk inl" data-tone="l">loud.</span></h2>
+      <p class="sub">Talk it through with <b>ChatGPT</b>, wherever you are. It hands the plan to <b>weevboss</b>, and your agents get to work.</p>
+    </div>
+    <div class="vstage" id="vstage" aria-hidden="true">
+      <div class="vrail" id="vrail">
+        <div class="said" id="v-said"><p class="was"></p><p class="now"></p></div>
+        <div class="phone gpt" id="v-a"><i class="isl"></i><div class="scr">
+          <span class="gname">ChatGPT</span>
+          <div class="orbw" id="v-orbw"><div class="orb" id="v-orb"><i></i><i></i><i></i></div></div>
+          <span class="gsent" id="v-sent"><img src="/weevil.png" alt="">Sent to weevboss</span>
+          <div class="gbar"><i class="gb"><svg viewBox="0 0 24 24"><path d="M3 8h4l2-3h6l2 3h4v11H3zM12 16.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z"/></svg></i><i class="gb"><svg viewBox="0 0 24 24"><path d="M9 3h6v10H9zM5 10.5a7 7 0 0 0 14 0M12 17.5V21"/></svg></i><i class="gb"><svg viewBox="0 0 24 24"><path d="M6 12h.01M12 12h.01M18 12h.01"/></svg></i><i class="gb x"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></i></div>
+        </div></div>
+        <div class="vme"><img id="v-wa" src="/av-talk-a.webp" alt="" width="520" height="990"><img id="v-wb" src="/av-talk-b.webp" alt="" width="520" height="990"><img id="v-wc" class="on" src="/av-talk-c.webp" alt="" width="520" height="990"></div>
+        <div class="phone" id="v-b"><i class="isl"></i><div class="scr" id="v-bs"></div></div>
+        <svg class="vwires" id="v-wires"></svg>
+        <div class="vm" id="v-m"><i class="blk box" data-tone="l" id="v-vps">your VPS.</i><i class="blk box" data-tone="v" id="v-pc">your PC.</i></div>
+        <div class="flier" id="v-fly"><i class="fo"></i><i class="cube solid" data-tone="l"></i></div>
+      </div>
+    </div>
   </div>
 </section>
 
@@ -563,6 +679,28 @@ a { color: inherit; }
   const hero = $('hero'), grid = $('hgrid'), wires = $('wires'), arm = $('arm'), core = $('core')
   const mach = [...$('mach').children], subs = [...$('subs').children], WH = $('wh'), whMore = WH.querySelector('.more'), WH_MORE = whMore.textContent
   let routes = new Map()
+  /* What a box wears once it works: a machine the app's working star at its end, a subscription its engine's mark at
+     its start (the same marks as the app's session rows), and every one a light behind it. */
+  const STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9"/></svg>'
+  const mark = (n) => `<span class="lg ${n}"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#mk-${n}"/></svg></span>`
+  const dress = (b, kind) => { b.insertAdjacentHTML('beforeend', '<b class="sheen"></b>'); if (kind) b.insertAdjacentHTML('afterbegin', kind.map(mark).join('')); else b.insertAdjacentHTML('beforeend', `<span class="wk">${STAR}</span>`) }
+  mach.forEach((b) => dress(b)); dress(subs[0], ['claude']); dress(subs[1], ['codex']); dress(subs[2], ['claude', 'codex'])
+  /* the light behind a box: a soft copy of its own colour, laid behind it in the box's own column */
+  const halos = new Map()
+  function haloAt(b) {
+    const host = b.offsetParent || b.parentElement, h = halos.get(b)
+    if (!h) return
+    const hr = host.getBoundingClientRect(), r = b.getBoundingClientRect(), d = parseFloat(getComputedStyle(b).getPropertyValue('--d')) || 5
+    Object.assign(h.style, { left: Math.round(r.left - hr.left - 4) + 'px', top: Math.round(r.top - hr.top - 4) + 'px', width: Math.round(r.width + d + 8) + 'px', height: Math.round(r.height + d + 8) + 'px' })
+  }
+  function light(b, on = true) {
+    let h = halos.get(b)
+    if (!on) { b.classList.remove('act', 'lit'); if (h) h.classList.remove('on'); return }
+    if (!h) { h = document.createElement('i'); h.className = 'halo'; h.dataset.tone = b === core ? 'l' : b.dataset.tone; (b.offsetParent || b.parentElement).prepend(h); halos.set(b, h) }
+    b.classList.add('act'); haloAt(b)
+    if (!calm) { b.classList.remove('lit'); void b.offsetWidth; b.classList.add('lit') }
+    h.classList.add('on')
+  }
   function heroLayout() {
     const g = grid.getBoundingClientRect(), rel = (el) => { const r = el.getBoundingClientRect(); return { l: r.left - g.left, t: r.top - g.top, r: r.right - g.left, b: r.bottom - g.top, cy: (r.top + r.bottom) / 2 - g.top } }
     const c = rel(core), W = wide()
@@ -582,6 +720,7 @@ a { color: inherit; }
       routes.set(b, { pts, path: p, side: W ? side : 'r', r })
     }
     mach.forEach((b) => add(b, 'l')); subs.forEach((b) => add(b, 'r'))
+    halos.forEach((_, b) => haloAt(b))
     const aw = W ? 600 : Math.max(300, Math.min(370, innerWidth * 0.9))
     arm.style.setProperty('--aw', aw + 'px')
   }
@@ -615,31 +754,155 @@ a { color: inherit; }
       for (let i = 1; i <= WH_MORE.length; i++) { if (!alive()) return; whMore.textContent = WH_MORE.slice(0, i); armGo(armAt(b, 10)); await sleep(34) }
       heroLayout()
     }
-    b.classList.remove('down'); armGo(armAt(b, 0))
+    // it stays in: the box works now, and grows its star or its mark, so the arm follows its edge
+    b.classList.remove('down'); light(b)
+    if (b.id === 'both') { light(subs[0]); light(subs[1]) }
+    await sleep(130); heroLayout(); armGo(armAt(b, 0))
     cube(b)
     if (b.id === 'both') { cube(subs[0]); cube(subs[1]) }
   }
+  const order = [...mach, ...subs]
+  function heroRest() {
+    order.forEach((b) => { light(b, false); b.classList.remove('sent', 'down') })
+    light(core, false)
+    grid.querySelectorAll('.pk').forEach((k) => k.remove())
+  }
   async function heroFilm(alive) {
-    heroLayout()
-    if (calm) { WH.dataset.grown = '1'; whMore.textContent = WH_MORE; heroLayout(); [...mach, ...subs].forEach((b) => { b.classList.add('sent'); routes.get(b).path.classList.add('on') }); arm.classList.add('jump'); armGo(armAt(subs[2])); return }
-    const order = [...mach, ...subs]
+    heroRest(); heroLayout()
+    if (calm) { WH.dataset.grown = '1'; whMore.textContent = WH_MORE; order.forEach((b) => { light(b); b.classList.add('sent') }); light(core); heroLayout(); arm.classList.add('jump'); armGo(armOut('r')); return }
     let side = null
     arm.classList.add('jump'); armGo(armOut(routes.get(order[0]).side)); void arm.offsetWidth; arm.classList.remove('jump')
     await sleep(500)
-    for (let round = 0; alive(); round++) {
-      for (const b of order) {
-        if (!alive()) return
-        const s = routes.get(b).side
-        if (side && s !== side) { armGo(armOut(side)); await sleep(220); arm.classList.add('jump'); const p = armAt(b); armGo(armOut(s).map((v, i) => (i ? p[1] : v))); void arm.offsetWidth; arm.classList.remove('jump'); await sleep(40) }
-        side = s
-        armGo(armAt(b)); await sleep(240)
-        await press(b, alive)
-        await sleep(round ? 520 : 330)
-      }
-      armGo(armOut(side)); await sleep(1900)
+    // one round: each box pressed once, and it stays at work
+    for (const b of order) {
+      if (!alive()) return
+      const s = routes.get(b).side
+      if (side && s !== side) { armGo(armOut(side)); await sleep(220); arm.classList.add('jump'); const p = armAt(b); armGo(armOut(s).map((v, i) => (i ? p[1] : v))); void arm.offsetWidth; arm.classList.remove('jump'); await sleep(40) }
+      side = s
+      armGo(armAt(b)); await sleep(240)
+      await press(b, alive)
+      if (b === mach[0]) light(core)
+      await sleep(330)
     }
+    armGo(armOut(side))
+    // then everything works together, for as long as the hero is on screen: each box keeps sending its share in
+    for (let k = 0; alive(); k++) { await sleep(560); if (!alive()) return; cube(order[(k * 3) % order.length]) }
   }
   if (!WH.dataset.grown) whMore.textContent = ''
+
+  /* ── 1b. he thinks out loud to ChatGPT on his phone; ChatGPT hands it over; the orb crosses into weevils as a block,
+     lands in weevboss's thread (signed ChatGPT, as the app shows a connected app), and weevboss puts two machines to work.
+     ChatGPT's world flows (the orb, its light); weevils' world steps (the block, the wires, the boxes). ── */
+  const LINES = ['So I’m out walking the dog,', 'and it hits me: gift cards. The shop needs them before Christmas.', 'Oh, and the game still loses saves on old phones.', 'Can you pass all that to weevboss?']
+  const HANDED = 'From a walk: the shop needs gift cards before Christmas, and the game loses saves on old phones.'
+  const VREP = 'On it. <a>shop</a> starts the gift cards, <a>game</a> the save fix.'
+  const vstage = $('vstage'), rail = $('vrail'), V = { was: document.querySelector('#v-said .was'), now: document.querySelector('#v-said .now'), orbw: $('v-orbw'), orb: $('v-orb'), sent: $('v-sent'), fly: $('v-fly'), wires: $('v-wires'), b: $('v-b') }
+  const vbox = [$('v-vps'), $('v-pc')]
+  vbox.forEach((b) => dress(b))
+  $('v-bs').innerHTML = `<div class="ap" style="--w:360px;--h:760px"><div class="page boss">${SBAR}${top()}<div class="th end"><div class="msg"><div class="who">weevboss</div><p>Morning. What do we do today?</p></div>
+    <div class="msg" id="vb-in"><div class="who">ChatGPT</div><p>${HANDED}</p></div><div class="msg" id="vb-rep"><div class="who">weevboss</div><p id="vb-rept">${VREP}</p></div></div>${comp('tell me what to do')}</div><i class="home"></i></div>`
+  const vIn = $('vb-in'), vRep = $('vb-rep'), vRept = $('vb-rept')
+  const vface = (k) => ['a', 'b', 'c'].forEach((n) => $('v-w' + n).classList.toggle('on', n === k))
+  const inRail = (el) => { const r = el.getBoundingClientRect(), q = rail.getBoundingClientRect(); return { l: r.left - q.left, t: r.top - q.top, r: r.right - q.left, b: r.bottom - q.top, w: r.width, h: r.height } }
+  const panned = () => !wide()
+  let vroutes = []
+  function vLayout() {
+    V.wires.setAttribute('width', rail.offsetWidth * 2); V.wires.setAttribute('height', rail.offsetHeight)
+    V.wires.innerHTML = ''
+    const B = inRail(V.b), under = panned()
+    vroutes = vbox.map((b) => {
+      const r = inRail(b)
+      let pts
+      if (under) { const x0 = Math.round(B.l + B.w / 2), y0 = Math.round(B.b), x1 = Math.round(r.l + r.w / 2), my = Math.round((y0 + r.t) / 2); pts = [[x0, y0], [x0, my], [x1, my], [x1, Math.round(r.t)]] }
+      else { const x0 = Math.round(B.r), y0 = Math.round(B.t + B.h * 0.5), x1 = Math.round(r.l), y1 = Math.round(r.t + r.h / 2), mx = Math.round(x0 + Math.max(10, (x1 - x0) * 0.45)); pts = [[x0, y0], [mx, y0], [mx, y1], [x1, y1]] }
+      const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', 'M' + pts.map((q) => q.join(' ')).join(' L')); V.wires.appendChild(p)
+      return { b, pts, path: p }
+    })
+    vbox.forEach((b) => haloAt(b))
+  }
+  // a cube runs along a wire in hard steps, as in the hero
+  const along = (pts, host) => new Promise((ok) => {
+    const k = document.createElement('i'); k.className = 'pk solid'; k.dataset.tone = 'l'; host.appendChild(k)
+    const seg = []; for (let i = 1; i < pts.length; i++) { const [x0, y0] = pts[i - 1], [x1, y1] = pts[i], n = Math.max(1, Math.round(Math.hypot(x1 - x0, y1 - y0) / 22)); for (let j = 1; j <= n; j++) seg.push([x0 + (x1 - x0) * j / n, y0 + (y1 - y0) * j / n]) }
+    let i = 0; const put = ([x, y]) => (k.style.transform = `translate(${Math.round(x - 6)}px, ${Math.round(y - 6)}px)`); put(pts[0])
+    const t = setInterval(() => { if (i >= seg.length) { clearInterval(t); k.remove(); ok() } else put(seg[i++]) }, 30)
+  })
+  function vRest() {
+    V.was.textContent = ''; V.now.textContent = ''; vface('c')
+    V.orbw.classList.remove('out', 'speak'); V.orbw.style.setProperty('--v', 1); V.sent.classList.remove('on')
+    V.fly.classList.remove('on'); V.fly.getAnimations().forEach((a) => a.cancel())
+    rail.getAnimations().forEach((a) => a.cancel()); rail.style.transform = ''
+    show(vIn, false); show(vRep, false); vRept.innerHTML = VREP
+    vbox.forEach((b) => light(b, false)); rail.querySelectorAll('.pk, .vburst').forEach((k) => k.remove())
+    vLayout()
+  }
+  function vEnd() {
+    V.was.textContent = LINES[2]; V.now.textContent = LINES[3]; V.sent.classList.add('on')
+    if (panned()) rail.style.transform = `translateX(${-rail.offsetWidth - 24}px)`
+    show(vIn, true); show(vRep, true); vLayout(); vroutes.forEach((r) => { r.path.classList.add('on'); light(r.b) })
+  }
+  async function vFly(alive) {
+    const o = inRail(V.orb), t = inRail(vIn.querySelector('p')), S = rail.offsetWidth + 24
+    const x0 = o.l + o.w / 2, y0 = o.t + o.h / 2, s0 = o.w / 20, x1 = t.l + 18, y1 = t.t + t.h * 0.5
+    const at = (x, y, s) => `translate(${Math.round(x - 10)}px, ${Math.round(y - 10)}px) scale(${s})`
+    const lift = Math.min(y0, y1) - (panned() ? 40 : 120)
+    V.orbw.classList.add('out'); V.fly.classList.add('on')
+    const D = 1750
+    const path = V.fly.animate([
+      { transform: at(x0, y0, s0) },
+      { transform: at(x0 + (x1 - x0) * 0.3, lift + 30, s0 * 0.34), offset: 0.38 },
+      { transform: at(x0 + (x1 - x0) * 0.72, lift, 1.5), offset: 0.7 },
+      { transform: at(x1, y1, 1) },
+    ], { duration: D, easing: 'cubic-bezier(.45, 0, .25, 1)', fill: 'forwards' })
+    V.fly.querySelector('.fo').animate([{ opacity: 1, borderRadius: '50%' }, { opacity: 1, borderRadius: '50%', offset: 0.4 }, { opacity: 0, borderRadius: '0%', offset: 0.64 }, { opacity: 0, borderRadius: '0%' }], { duration: D, fill: 'forwards' })
+    V.fly.querySelector('.cube').animate([{ opacity: 0 }, { opacity: 0, offset: 0.46 }, { opacity: 1, offset: 0.62 }, { opacity: 1 }], { duration: D, fill: 'forwards' })
+    if (panned()) rail.animate([{ transform: 'translateX(0px)' }, { transform: 'translateX(0px)', offset: 0.12 }, { transform: `translateX(${-S}px)` }], { duration: D + 150, easing: 'cubic-bezier(.6, 0, .3, 1)', fill: 'forwards' })
+    await path.finished.catch(() => {})
+    if (!alive()) return false
+    if (panned()) rail.style.transform = `translateX(${-S}px)`
+    V.fly.classList.remove('on')
+    const k = document.createElement('i'); k.className = 'vburst'; k.style.left = x1 + 'px'; k.style.top = y1 + 'px'; rail.appendChild(k); setTimeout(() => k.remove(), 700)
+    show(vIn, true)
+    setTimeout(() => alive() && V.orbw.classList.remove('out'), 900)
+    return true
+  }
+  async function voiceFilm(alive) {
+    vRest()
+    if (calm) { vEnd(); return }
+    const MOUTH = ['a', 'b', 'a', 'c', 'b']
+    while (alive()) {
+      vRest(); await sleep(500)
+      // he talks; the words come by his head as he says them, the orb listens
+      for (let i = 0; i < LINES.length; i++) {
+        V.was.textContent = i ? LINES[i - 1] : ''
+        const words = LINES[i].split(' ')
+        for (let j = 1; j <= words.length; j++) {
+          if (!alive()) return
+          V.now.textContent = words.slice(0, j).join(' '); vface(MOUTH[j % MOUTH.length]); V.orbw.style.setProperty('--v', (1.04 + Math.random() * 0.08).toFixed(3))
+          await sleep(70 + words[j - 1].length * 10)
+        }
+        vface('c'); V.orbw.style.setProperty('--v', 1)
+        await sleep(i === LINES.length - 1 ? 380 : 440)
+      }
+      if (!alive()) return
+      // ChatGPT answers, and says where it went
+      V.orbw.classList.add('speak'); await sleep(950); if (!alive()) return
+      V.sent.classList.add('on'); await sleep(650); V.orbw.classList.remove('speak'); await sleep(350)
+      if (!alive()) return
+      // the orb leaves the phone, turns into a block on the way, and lands in weevboss's thread
+      if (!(await vFly(alive))) return
+      await sleep(650); if (!alive()) return
+      // weevboss answers and sends the work to the machines
+      show(vRep, true)
+      const words = VREP.split(' ')
+      for (let i = 1; i <= words.length; i++) { if (!alive()) return; vRept.innerHTML = words.slice(0, i).join(' '); await sleep(60) }
+      await sleep(300); vLayout()
+      vroutes.forEach((r, i) => setTimeout(() => { if (!alive()) return; r.path.classList.add('on'); along(r.pts, rail).then(() => alive() && light(r.b)) }, i * 260))
+      await sleep(3400); if (!alive()) return
+      await vstage.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 280, fill: 'forwards' }).finished
+      vRest(); vstage.getAnimations().forEach((a) => a.cancel()); vstage.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 280 })
+    }
+  }
 
   /* ── 2. the phone's story: you say it, weevboss dispatches, you open one: its brief is there ── */
   const steps = [...$('steps').children]
@@ -838,10 +1101,10 @@ a { color: inherit; }
 
   /* ── start ── */
   fitScreens()
-  const S = [stage(hero, heroFilm, 0.3), stage($('stage'), phoneFilm), stage(field, fieldFilm), stage($('cd-done'), doneFilm), stage($('cd-ex'), exFilm), stage($('cd-fy'), fyFilm), stage($('cd-th'), thFilm)]
+  const S = [stage(hero, heroFilm, 0.3), stage($('stage'), phoneFilm), stage(field, fieldFilm), stage($('cd-done'), doneFilm), stage($('cd-ex'), exFilm), stage($('cd-fy'), fyFilm), stage($('cd-th'), thFilm), stage(vstage, voiceFilm, 0.5)]
   let rw = innerWidth
-  addEventListener('resize', () => { fitScreens(); if (innerWidth !== rw) { rw = innerWidth; heroLayout(); S[0].restart(); S[2].restart() } })
-  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { fitScreens(); heroLayout(); S[0].restart(); S[2].restart() })
+  addEventListener('resize', () => { fitScreens(); if (innerWidth !== rw) { rw = innerWidth; heroLayout(); S[0].restart(); S[2].restart(); S[7].restart() } })
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { fitScreens(); heroLayout(); S[0].restart(); S[2].restart(); S[7].restart() })
   barTone()
 })()
 </script>

@@ -2,6 +2,12 @@
 
 <!-- Append-only, newest first. Never rewrite the substance of a past decision: supersede it with a new one and mark the old one "superseded by D-n". The heading alone must state the decision. -->
 
+## D-56 · 2026-12-17 · A machine of the person's linked to the main install takes the AI engines connected there; its own app never needs to ask again
+- **Why:** Consent is the person's choice; they made it on the main install and linked this machine themselves. A signed-in server refusing every session for an onboarding nobody runs on it sent all the work to an overloaded desktop (17 Dec).
+- **Instead of:** Each machine's own onboarding asks again
+- **From:** claude (session 223b5f10)
+- **Status:** active
+
 ## D-55 · 2026-12-17 · The side bar's session rows read like a mailbox: newest first whatever their state (a row at work placed by when its turn started), bold while at work, waiting or unread on this device; an unread finished row stays on show for a day or until opened, then folds under « N done »
 - **Why:** Owner, r1319: working sessions in bold like unread messages, most recent first, kept simple; carries out D-47 in the rows (no question mark, a finished question no longer lifts a row). Turn start, not last step, so two rows at work never trade places every second; a day so a few days away never fill a band
 - **From:** Owner · claude (r1319)

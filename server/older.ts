@@ -37,3 +37,32 @@ export function pageBefore(messages: readonly Message[], before: Before, said = 
   }
   return { messages: messages.slice(start, end), more: messages.slice(0, start).some((m) => m.role !== 'event') }
 }
+
+/** weevboss's turns no longer followed (their files, read as the person scrolls back): `newest`, the last time one of
+ *  them was written (none of their messages is newer); `read(end)`, at least `said` of their messages older than `end`
+ *  when there are, and how many files are left unread. */
+export interface BossArchive {
+  newest: number
+  read: (end: number) => { messages: Message[]; left: number }
+}
+
+/** The page of weevboss's thread before `before`: from what is followed now (`followed`, oldest first) and, as soon as
+ *  the page reaches back to the time of the turns no longer followed, from those too. What is followed is no whole
+ *  thread back there (weevils' own setup words, the devil's, stops, all older than the followed turns): enough of them
+ *  to fill a page skipped every turn of those days, the page jumping from 13 Dec to 7 Dec, then to 26 Nov (2026-12-17,
+ *  « the history doesn't go farther back than yesterday »). */
+export function bossPage(followed: readonly Message[], before: Before, archive: BossArchive | null, said = OLDER_SAID): { messages: Message[]; more: boolean } {
+  const page = pageBefore(followed, before, said)
+  if (!archive) return page
+  const short = page.messages.filter((m) => m.role !== 'event').length < said || !page.more
+  // Every archived message is at most `newest`: a page that starts after it has none of them in its span.
+  const reaches = !page.messages.length || page.messages[0].at <= archive.newest
+  if (!short && !reaches) return page
+  const end = (before.id ? followed.find((m) => m.id === before.id)?.at : undefined) ?? before.at ?? Date.now()
+  const { messages: older, left } = archive.read(end)
+  if (!older.length) return page
+  const ids = new Set(followed.map((m) => m.id))
+  const merged = [...older.filter((m) => !ids.has(m.id)), ...followed].sort((a, b) => a.at - b.at)
+  const whole = pageBefore(merged, before, said)
+  return { ...whole, more: whole.more || left > 0 }
+}

@@ -4,6 +4,7 @@
 
 ## 2026-12
 
+- 2026-12-17 · weevboss's history scrolls back to its first day, on phone and computer: every older turn comes in past the last 3 days (pages used to skip 24 Nov–13 Dec), a page that lands while the thread refreshes is shown instead of dropped, the next page is asked one step ahead, a pull at the very top asks again · r1354
 - 2026-12-17 · Side bar pushes the screen (reflow on a computer, slide on a phone); the recent strip's + unfolds the other sessions · a263c5b
 - 2026-12-17 · Connector rebuilt so ChatGPT's sends land: two plain send tools (send_to_weevboss, send_to_session by name), reads secondary, every older tool name and argument shape still delivers; deliver first then save, honest Delivered/Queued/Not delivered, durable queue, permissions ticked on the consent page · r1296 · 71ff546
 - 2026-12-17 · Pool placement: a linked machine takes the engines connected on the main one (it refused every session for an onboarding its own app never ran); a machine over the cores it lends or short of memory gets no new session while another has room; a gentle-capped machine says saturated on its lent cores.  · r1371 · 2a787f5

@@ -1630,21 +1630,29 @@ export function Messages({
   // It opens on the last WINDOW messages; scrolling back grows it upwards (scroll-back.ts), then from a message held in
   // place (start): what comes in at the bottom never pushes out what you are reading higher up.
   const said = useMemo(() => messages.flatMap((m, i) => (m.role === 'event' ? [] : [i])), [messages])
-  const [start, setStart] = useState<string | null>(null)
+  const [start, setStartAt] = useState<{ id: string; at: number } | null>(null)
+  const setStart = (m: Message | null | undefined) => setStartAt((s) => (s?.id === m?.id ? s : m ? { id: m.id, at: m.at } : null))
   const recentCut = said.length <= WINDOW ? 0 : said[said.length - WINDOW]
-  const startAt = start ? messages.findIndex((m) => m.id === start) : -1
-  const cut = all || everything ? 0 : startAt >= 0 ? startAt : recentCut
+  const startAt = start ? messages.findIndex((m) => m.id === start.id) : -1
+  // The message held at the top let go from the front (the oldest of a long read back, KEEP_OLDER): the window stays
+  // open from the oldest one held, never closing on the last messages under the reader's eyes.
+  const letGo = !!start && startAt < 0 && !!messages.length && start.at <= messages[0].at
+  const cut = all || everything ? 0 : startAt >= 0 ? startAt : letGo ? 0 : recentCut
   const above = said.findIndex((i) => i >= cut)
   const growHere = () => {
     if (above <= 0) return false
-    setStart(messages[said[Math.max(0, above - STEP)]].id)
+    setStart(messages[said[Math.max(0, above - STEP)]])
     return true
   }
-  // A page asked from the server: shown as soon as it is there.
-  const awaiting = useRef(false)
+  // A page asked from the server: shown as soon as it is there, in front of the message it was asked before. Whatever
+  // else changes the thread meanwhile (a snapshot, a reaction) leaves it waiting: a snapshot that came first used to
+  // take its turn, the page joined unseen and the thread stopped at its second page (2026-12-17, « not farther back
+  // than yesterday »).
+  const awaiting = useRef<string | null>(null)
   useLayoutEffect(() => {
-    if (!awaiting.current) return
-    awaiting.current = false
+    const held = awaiting.current
+    if (!held || messages.findIndex((m) => m.id === held) <= 0) return
+    awaiting.current = null
     growHere()
   }, [messages]) // eslint-disable-line react-hooks/exhaustive-deps
   const edge = useRef<HTMLSpanElement>(null)
@@ -1670,10 +1678,17 @@ export function Messages({
     shownFirst.current = firstKey
   })
   useScrollBack(edge, !all && !everything && (above > 0 || !!older), () => {
-    if (growHere() || !older) return
+    if (growHere()) {
+      // The last ones held come on screen: the page before them is asked now, held out of sight (the window starts at
+      // a message), so the next step back shows it at once instead of waiting at the top for the server. Not where a
+      // cut window pins the request above (a session's page): that line would push what is read down.
+      if (older && !session && above <= STEP) void older()
+      return
+    }
+    if (!older) return
     // Held at what shows now: the page joining in front changes nothing until it is shown whole, in one go.
-    if (messages[cut]) setStart(messages[cut].id)
-    awaiting.current = true
+    if (messages[cut]) setStart(messages[cut])
+    awaiting.current = messages[0]?.id ?? null
     return older()
   }, firstKey)
   // Read back up, then back at the bottom for a while: the window closes again on the last messages. Held open, every

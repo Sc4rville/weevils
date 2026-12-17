@@ -110,7 +110,7 @@ import { failedLine } from '../shared/failed-line.ts'
 import { askedSince, llmTitles, needsTitle, shortNow, stableTitle, TITLE_RULE, TitleRetry, weakTitle, withoutPlace } from './titles.ts'
 import type { Titled } from './titles.ts'
 import type { Transcript } from './transcripts.ts'
-import { OLDER_SAID, pageBefore, type Before } from './older.ts'
+import { OLDER_SAID, bossPage, type Before, type BossArchive } from './older.ts'
 import { answersInTranscript, eventsAnswer, replyRef, withReplyTo, type Answered } from './reply-to.ts'
 import type { Ask as LedgerAsk } from '../shared/ledger.ts'
 import { ExplicitReactions, isEmoji, isStateReaction, withBossReactions, withSessionReactions } from './reactions.ts'
@@ -3841,18 +3841,17 @@ export class Weevils {
   mainOlder(before: Before): { messages: Message[]; more: boolean } {
     const boss = this.codexBoss()
     const { all, shownOf, asks } = this.bossAll(boss?.since)
-    let page = pageBefore(all, before, OLDER_SAID)
-    if (this.bossTurns && (page.messages.filter((m) => m.role !== 'event').length < OLDER_SAID || !page.more)) {
-      const end = before.id ? all.find((m) => m.id === before.id)?.at ?? before.at : before.at
-      const older = this.bossArchive(all, end ?? Date.now(), OLDER_SAID)
-      if (older.length) {
-        const ids = new Set(all.map((m) => m.id))
-        const merged = [...older.filter((m) => !ids.has(m.id)), ...all].sort((a, b) => a.at - b.at)
-        for (const m of older) if (!shownOf.has(m.id)) shownOf.set(m.id, { turn: '', list: [m] })
-        page = pageBefore(merged, before, OLDER_SAID)
-        page = { ...page, more: page.more || this.archiveLeft > 0 }
-      }
-    }
+    const archive: BossArchive | null = this.bossTurns
+      ? {
+          newest: this.bossArchiveFiles()[0]?.mtime ?? 0,
+          read: (end) => {
+            const older = this.bossArchive(all, end, OLDER_SAID)
+            for (const m of older) if (!shownOf.has(m.id)) shownOf.set(m.id, { turn: '', list: [m] })
+            return { messages: older, left: this.archiveLeft }
+          },
+        }
+      : null
+    const page = bossPage(all, before, archive, OLDER_SAID)
     return { messages: this.bossLook(page.messages, shownOf, asks), more: page.more }
   }
 
@@ -3873,24 +3872,29 @@ export class Weevils {
   /** weevboss's turns no longer followed (written before the recent window), read from their files as the person scrolls
    *  back: newest first, kept once read. */
   private bossFiles = { listed: 0, files: [] as { file: string; mtime: number }[], read: new Map<string, Message[]>() }
+  /** The files of weevboss's turns the scans no longer follow, newest first (listed again after a minute). */
+  private bossArchiveFiles(): { file: string; mtime: number }[] {
+    const a = this.bossFiles
+    if (!this.bossTurns || Date.now() - a.listed <= 60_000) return a.files
+    const dir = this.bossTurns.transcripts
+    const followed = new Set(this.store.all().map((t) => t.file))
+    try {
+      a.files = fs.readdirSync(dir).filter((f) => f.endsWith('.jsonl')).map((f) => path.join(dir, f)).filter((f) => !followed.has(f))
+        .flatMap((file) => { try { return [{ file, mtime: fs.statSync(file).mtimeMs }] } catch { return [] } })
+        .sort((x, y) => y.mtime - x.mtime)
+    } catch {
+      a.files = []
+    }
+    a.listed = Date.now()
+    return a.files
+  }
   /** Files of weevboss's turns not read yet, older than the last one read. */
   private archiveLeft = 0
   /** At least `said` of weevboss's messages older than `end`, read from the files of its turns the scans no longer
    *  follow, with everything read before (empty when there are none). */
   private bossArchive(all: readonly Message[], end: number, said: number): Message[] {
-    const dir = this.bossTurns!.transcripts
     const a = this.bossFiles
-    if (Date.now() - a.listed > 60_000) {
-      const followed = new Set(this.store.all().map((t) => t.file))
-      try {
-        a.files = fs.readdirSync(dir).filter((f) => f.endsWith('.jsonl')).map((f) => path.join(dir, f)).filter((f) => !followed.has(f))
-          .flatMap((file) => { try { return [{ file, mtime: fs.statSync(file).mtimeMs }] } catch { return [] } })
-          .sort((x, y) => y.mtime - x.mtime)
-      } catch {
-        a.files = []
-      }
-      a.listed = Date.now()
-    }
+    this.bossArchiveFiles()
     const ids = new Set(all.map((m) => m.id))
     const out: Message[] = []
     let i = 0

@@ -2013,6 +2013,9 @@ export class ForYou {
 
   /** Turns that ended while the stream did not listen (first start, restart): the recent ones get their item, once. */
   private backfill(snap: Snapshot, now: number) {
+    // One watched in its own terminal (Session.watchOnly) is never caught up as a card, even once it is closed there:
+    // the person was at that terminal. Written to from weevils afterwards, its turns are news like any other's.
+    for (const s of snap.sessions) if (s.watchOnly) this.tried.add(s.id)
     const due = snap.sessions
       .filter((s) => (s.status === 'done' || s.status === 'idle') && s.messageCount > 2 && now - s.lastActivityAt < BACKFILL_MS)
       .filter((s) => !this.tried.has(s.id) && !this.has(`s:${s.id}`) && this.eligible(s))

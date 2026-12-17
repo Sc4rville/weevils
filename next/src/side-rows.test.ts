@@ -3,7 +3,7 @@
 import { expect, it } from 'vitest'
 import type { AutoRun, Optimizer, Session, Snapshot } from '../../shared/api.ts'
 import { at } from '../../src/ui/auto-model.ts'
-import { DONE_SHOWN, asksYou, bandRows, holds, rowMachine, runRows, sessionState, sessionSub, type SideRow } from './side-rows.ts'
+import { asksYou, bandRows, holds, rowMachine, runRows, sessionState, sessionSub, type SideRow } from './side-rows.ts'
 
 const NOW = Date.parse('2026-11-09T12:00:00Z')
 const MIN = 60_000
@@ -221,12 +221,12 @@ it('only this band, and never what is archived: an automation with one run left 
   expect(holds(done[0], null)).toBe(false)
 })
 
-it('« N done » counts rows after folding, the newest eight: twenty runs of one automation take one place', () => {
+it('« N done » counts rows after folding, every one, newest first: twenty runs of one automation take one place', () => {
   const runs = Array.from({ length: 20 }, (_, i) => `r${i}`)
   const mine = Array.from({ length: 10 }, (_, i) => `m${i}`)
   const { done } = rows([...runs.map((id, i) => s(id, 100 + i * 180)), ...mine.map((id, i) => s(id, 10 + i * 10))], [auto('a1', 'Price watch', runs.map((id) => run(id)))])
-  expect(done).toHaveLength(DONE_SHOWN)
-  expect(done.map((r) => r.key)).toEqual(['m0', 'm1', 'm2', 'm3', 'm4', 'm5', 'm6', 'm7'])
+  expect(done).toHaveLength(11)
+  expect(done.map((r) => r.key)).toEqual(['m0', 'm1', 'm2', 'm3', 'm4', 'm5', 'm6', 'm7', 'm8', 'm9', 'auto:a1'])
   const fewer = rows([...runs.map((id, i) => s(id, 100 + i * 180)), ...mine.slice(0, 3).map((id, i) => s(id, 10 + i * 10))], [auto('a1', 'Price watch', runs.map((id) => run(id)))]).done
   expect(fewer.map((r) => [r.key, r.runs.length])).toEqual([['m0', 1], ['m1', 1], ['m2', 1], ['auto:a1', 20]])
 })

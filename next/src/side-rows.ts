@@ -32,8 +32,6 @@ export interface RunRow {
   sub: string
 }
 
-/** The finished rows a band shows under « N done »: the newest ones. An automation counts for one, whatever its runs. */
-export const DONE_SHOWN = 8
 
 /** What a session that is over still asks (its « Needs you: » line), when it does. Never while it works, waits live
  *  or was cut: those states say more. */
@@ -126,7 +124,7 @@ function autoRow(auto: Optimizer, runs: Session[], lines: Map<string, AutoRun | 
 
 /**
  * The rows of a project's band. `active`: what works, then what waits on you, then what was cut. `done`: what rests
- * or is finished, behind « N done », the newest first, DONE_SHOWN at most (N is their number). `extra`: sessions of
+ * or is finished, behind « N done », the newest first, every one (unfolded, they scroll in a space of their own). `extra`: sessions of
  * another project shown in this band too (weevboss's block: the conversations with no repo while they work).
  */
 export function bandRows(snap: Pick<Snapshot, 'sessions' | 'optimizers'>, projectId: string, now: number, extra: readonly Session[] = []): { active: SideRow[]; done: SideRow[] } {
@@ -153,7 +151,7 @@ export function bandRows(snap: Pick<Snapshot, 'sessions' | 'optimizers'>, projec
   }
   for (const { auto, runs } of folds.values()) rows.push(autoRow(auto, runs.sort(newestFirst), lines, now, taken.get(auto.id)))
   const active = rows.filter((r) => !over(r.state)).sort((a, b) => RANK[a.state] - RANK[b.state] || newestFirst(a.runs[0], b.runs[0]))
-  const done = rows.filter((r) => over(r.state)).sort((a, b) => lastMoved(b) - lastMoved(a)).slice(0, DONE_SHOWN)
+  const done = rows.filter((r) => over(r.state)).sort((a, b) => lastMoved(b) - lastMoved(a))
   return { active, done }
 }
 

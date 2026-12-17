@@ -121,7 +121,9 @@ not the rule: a page's look comes from its subject.
   skill and its file: weevboss runs Claude without skills (`--disable-slash-commands`), so it reads the file.
 - **Proof it triggers** (17 Dec, a fresh Claude Code session asked « make me a page that compares the three ways to
   back up the photos on my phone »): with weevils' rule, its second step read the skill's file; plain Claude Code with
-  no rule loaded the skill as its first step; a weevboss-like run without skills read the file by its path.
+  no rule loaded the skill as its first step; a weevboss-like run without skills read the file by its path. Codex
+  under weevils' rule said it was using weevils-pages and read its file first; a plain Codex with no rule picked
+  OpenAI's own Pages plugin instead, so the rule is what makes it the weevils one.
 - **The first page made with it** is the 1.1 release page, `docs/releases/v1.1/` (published as a report).
 - A page an agent links in weevboss's thread shows inside the thread: [docs/design/chat-pages.md](design/chat-pages.md).
 

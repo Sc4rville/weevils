@@ -674,6 +674,8 @@ function BossInner({ snap, stars, theme, safeT, openSide, ctx, placeholder, labe
           <Icon name="agents" />
         </button>
         {snap.foryou && <div className="nx-words" style={{ top: skyT }}><TopWords active={top} onPick={setTop} /></div>}
+        {/* The connection dropped: said in the bar's own room beside the menu, never floating over the thread. */}
+        {ctx.offline && <Reconnecting top={skyT} />}
       </div>
       {/* Under the menu (docs/next-interaction.md « follow, find, talk aside »): a new side talk, then a thin stroke of
           colour per side talk shrunk out of the way, down the left edge. weevboss's thread only. */}
@@ -1208,7 +1210,6 @@ function App() {
     </AnimatePresence>
     {/* Side talks with weevboss (side-talk.tsx): beside the stage on a computer, over it on a phone. */}
     <SideTalks />
-    {offline && <Reconnecting />}
     </TalkHost>
     </SessionTalkEdge.Provider>
     </SessionTalkSlot.Provider>
@@ -1227,6 +1228,7 @@ function pageFacts(p: Page): { kind: string; id?: string; title?: string } {
 /** weevboss's strip over a session: its logo (wiggling with the three dots while it works, bits.tsx WorkingMark), its
  *  name, the arrow down. */
 function StripInner({ working }: { working: boolean }) {
+  const { offline } = useApp()
   return (
     <>
       {/* weevboss at work, seen from a session: its logo with the dots, never its walking weevil (that one is under the
@@ -1234,6 +1236,7 @@ function StripInner({ working }: { working: boolean }) {
       <WeevbossLogo className="nx-logo" />
       <span className="nx-row-title">weevboss</span>
       {working && <span className="nx-strip-dots"><Dots /></span>}
+      {offline && <Reconnecting inline />}
       <span className="nx-right nx-chev"><Icon name="chevron" dir="down" /></span>
     </>
   )

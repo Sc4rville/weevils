@@ -202,8 +202,10 @@ html:root .setup-form .setup-choice { background: color-mix(in oklab, currentCol
 }
 /* The connection dropped with the app open: a small flat band just under the top bar (never over its words), above
    everything else, that never takes a tap. */
-.nx-reconnecting { position: fixed; top: calc(env(safe-area-inset-top, 0px) + 58px); left: 50%; transform: translateX(-50%); z-index: 400;
-  pointer-events: none; }
+/* In the top bar's own room, right of the menu (main.tsx BossInner), or in the strip over a session: never over text. */
+.nx-reconnecting { position: absolute; left: 58px; top: 0; height: 38px; display: flex; align-items: center; pointer-events: none; }
+.nx-reconnecting.inline { position: static; height: auto; margin-left: 6px; }
+.nx-reconnecting .weevil-character { width: 26px; }
 
 /* The side bar's bands, as on the original home: weevboss in the recursive signature at the top, then one band per
    project in its colour (weevils itself in the signature too), its sessions under its name, then automations on the

@@ -56,10 +56,13 @@ export function Away({ retry }: { retry: () => void }) {
 }
 
 /** The connection dropped while the app is open: a small walking weevil, the screen as it was under it. */
-export function Reconnecting() {
+/** The connection dropped for a moment: a still weevil in the top bar's own room (beside weevboss's menu, or in
+ *  weevboss's strip over a session), never laid over the thread (2026-12-18: fixed under the bar, it sat on a reply's
+ *  words on a computer). */
+export function Reconnecting({ top, inline = false }: { top?: number; inline?: boolean } = {}) {
   const t = useT(LM)
   return (
-    <div className="nx-reconnecting">
+    <div className={`nx-reconnecting${inline ? ' inline' : ''}`} style={top !== undefined ? { top } : undefined}>
       <WeevilMark label={t.reconnecting} />
     </div>
   )

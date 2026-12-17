@@ -304,6 +304,10 @@ export function WebPage({ path, title: given, pageKind }: { path: string; title:
     if (bare) refresh()
   }, [bare])
   const title = bare ? known?.title ?? given : given
+  // Opened: the posts that brought this page are results seen, on every device (shared/results.ts).
+  useEffect(() => {
+    api.resultsSeen?.({ page: path })?.catch(() => undefined)
+  }, [path])
   if (here === false)
     return (
       <Shell slot="agent" kicker={t.kind(pageKind)} title={goneTitle}>

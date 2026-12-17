@@ -230,6 +230,10 @@ function SessionPage({ id }: { id: string }) {
   useEffect(() => {
     if (s) markSeen(s.id, s.lastActivityAt)
   }, [s, s?.id, s?.lastActivityAt])
+  // Its closing report read here is a result seen, on every device (shared/results.ts): weevboss won't bring it again.
+  useEffect(() => {
+    if (s?.id && s.status !== 'working') api.resultsSeen?.({ session: s.id })?.catch(() => undefined)
+  }, [s?.id, s?.status, s?.lastActivityAt])
   // Scrolling back brings what came before the server's window, page by page (older-messages.ts).
   const { messages: thread, older } = useOlderMessages(detail?.session.id ?? id, detail?.messages ?? null)
   // After the thread, what its agent's own queue holds (SessionDetail.waiting): received while it works, not read

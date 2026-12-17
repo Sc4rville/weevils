@@ -1285,6 +1285,11 @@ const routes: [string, RegExp, Handler][] = [
   // Agent keys (server/agent-api.ts): listed without secrets, created from a signed-in browser only, revoked at once.
   ...agentKeyRoutes(agentKeys, { json, readBody, base: (req) => baseOf(req, PUBLIC_URL), connector: () => !!connector, enabled: () => ORCHESTRATOR, canCreate: hasRealDevice, activity: (id) => agentApi.activity(id) }),
   ['GET', /^\/api\/pages$/, (_req, res) => json(res, 200, { pages: pages.list() })],
+  // A page made from a Markdown file, its words (server/pages.ts markdown): weevboss's thread draws it in the app's look.
+  ['GET', /^\/api\/pages\/([a-z0-9-]{1,80})\/markdown$/, (_req, res, _url, [slug]) => {
+    const markdown = pages.markdown(slug)
+    return markdown === undefined ? json(res, 404, {}) : json(res, 200, { markdown })
+  }],
   // The icon of a site a link goes to (server/link-icons.ts): fetched here once and kept, never by the phone.
   ['GET', /^\/api\/link-icon\/([a-z0-9.-]{1,253})$/, async (_req, res, _url, [host]) => {
     const icon = await linkIcons.get(host).catch(() => null)

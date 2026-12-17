@@ -3,38 +3,45 @@
 The owner asked for rich, scrollable interfaces inside weevboss's chat: a result seen where it is told, not one tap
 away. The rule of r1349 holds: it joins the existing design, adds no chrome, and the thread stays a thread.
 
-## The first slice (shipped)
+## The first slice (shipped), reworked on 17 Dec (r1398–r1407)
 
-A reply of weevboss that links one of this weevils' pages shows the page itself right under it
-(`next/src/page-peek.tsx`, drawn from `next/src/chat.tsx` boss()):
+The owner saw the first slice at 21:10 (« c'est moche ça »): a Markdown report framed as a foreign black document,
+with its own scroll bar, underlined purple links, and the thread's round down arrow lying over its text. At 21:18:
+« la page tu me l'incrustes sur le chat weevboss en mode style mockup fin écran ». So, since r1398–r1407:
 
-- **Live and scrolling.** The page runs in the same sandboxed frame as a page opened full width (`src/ui/living-link.tsx`
-  WebPage): no same-origin, so nothing in it can act on weevils. It scrolls inside its own height, the thread around it
-  (`overscroll-behavior: contain`).
-- **No line around it.** Its own ground sets it apart (docs/design/contrast-not-lines.md); the bubble's radius; the
-  reading column's width. Height `min(64dvh, 600px)` on a phone, `min(70dvh, 680px)` on a wide screen: the reply above
-  and the box below stay in view.
-- **Only the newest.** The two newest replies with a page carry one, each page once, under the newest reply that
-  links it. Older replies keep their link, which opens the page full width as before. A frame is lazy-loaded.
-- **Not a proposal.** A proposal is drawn by the app (docs/LINKS.md « Proposals »), never framed; a page deleted since
-  shows nothing (usePageHere).
+- **A small phone at the end of the reply.** A reply of weevboss that links one of this weevils' pages ends with the
+  page in For you's own phone mockup (`src/ui/foryou-mockup.tsx`), lying flat (no tilt), at most half the screen's
+  height (`next/src/page-peek.tsx`). Inside, the page as a phone shows it, shrunk: drawn at 390 px and scaled.
+- **A tap opens it.** The whole phone is one link to the page, full width; nothing inside takes a tap, nothing
+  scrolls inside: the thread scrolls.
+- **In the theme when the app draws it.** A page made from a Markdown file is drawn by the app (its words fetched by
+  `GET /api/pages/<slug>/markdown`), in the theme's ground, type and link colours; a proposal shows its why and its
+  options with their boxes. Any other page keeps its own look (its look comes from its subject), sandboxed
+  (`allow-scripts` only, never same-origin).
+- **Only the newest.** The two newest replies with a page carry one, each page once. Older replies keep their link.
+- **Nothing over the words.** The « new below » arrow is no longer a button floating over the thread: in weevboss's
+  thread it takes the place of the find row's back sign, over the box (`next/src/find.tsx`).
 
-Also fixed on the way: a page opened from its address showed a title made of its slug (« weevils 11 »); it now shows
-its real title once the list of pages is known (WebPage).
+## Results in the thread (r1398–r1407)
+
+What came back is drawn, not told (`src/ui/results.tsx`, `shared/results.ts`): weevboss writes a ```results block
+(one For you id per line) and the app draws each result as its For you card, with its picture, before/after, clip,
+link and answers. What waits on the person comes first, then what is done, then what is not finished as one quiet
+line in its post's colour; three at a time, the rest behind « N more », in place. A card under the eyes counts as seen,
+on every device, as in For you; so does a session opened (its report read there) and a page opened. Over weevboss's
+thread, one quiet line counts what was not seen yet (« 5 new results »); a tap unfolds them at the thread's end.
 
 ## What comes next (not built)
 
 Each step only when the one before has been used for a while.
 
-1. **A page opened from its frame.** A tap on the frame's corner opens it full width, the same as the link; today the
-   link above does it, so nothing is added yet.
-2. **Pages that answer in the thread.** A page posts a choice (`postMessage` with a small schema: `{ weevils: 'answer',
+1. **Pages that answer in the thread.** A page posts a choice (`postMessage` with a small schema: `{ weevils: 'answer',
    text }`); the app puts it in the box for the person to send, never sends it alone. A proposal's « Build the N I
    ticked » is the model: a choice goes back to the session only by the person's tap.
-3. **Rich replies without a page.** A reply's own structured blocks (a table to sort, a before/after, a choice) drawn by
+2. **Rich replies without a page.** A reply's own structured blocks (a table to sort, a before/after, a choice) drawn by
    the app in the bubble, from the same vocabulary as the pages kit (`skills/weevils-pages/kit/`), so a short answer
    needs no page at all.
-4. **Classic UI.** The same frame in src/ (the classic app), once next has proved it.
+3. **Classic UI.** The same frame in src/ (the classic app), once next has proved it.
 
 Never: an auto-playing frame, a frame for every link, a page that sends a message by itself, a frame outlined or
-captioned.
+captioned, a scroll bar inside the thread, a control lying over the thread's words.

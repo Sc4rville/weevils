@@ -28,6 +28,8 @@ import { NightBand, useNightChrome } from './ui/night'
 import { startsInChat } from './ui/setup'
 import { FOCUS_BOSS, flash, flashBossMessage, focusBoss, keepInPlace, reveal, takeBossOnReturn, toTop, when, type FocusBoss } from './ui/follow'
 import { ensurePush } from './push'
+// A ```results block in a reply is drawn as its For you cards (src/ui/results.tsx registers it).
+import './ui/results'
 import { useT } from './i18n'
 import M from './i18n/app'
 import { reportTimeZone } from './time-zone'

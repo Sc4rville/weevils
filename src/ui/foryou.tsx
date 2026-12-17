@@ -278,7 +278,7 @@ function MediaStrip({ media, link }: { media: ForYouMedia[]; link?: PostLink }) 
 }
 
 /** A post's direct link opens where it points: one of this weevils' pages in place, anything else in a new tab. */
-function openPostLink(link: PostLink, app: ReturnType<typeof useApp>) {
+export function openPostLink(link: PostLink, app: ReturnType<typeof useApp>) {
   const page = livingLink(link.url)
   if (page) app.push({ kind: 'webpage', path: page.path, title: linkText(link), pageKind: page.kind })
   else openOut(link.url, 'noopener,noreferrer')
@@ -339,8 +339,9 @@ function PostMedia({ item }: { item: ForYouItem }) {
   return <div className="fy-post-media">{media.length === 2 ? <div className="fy-two">{media.map((m) => <MediaTile key={m.id} m={m} link={link} />)}</div> : <MediaStrip media={media} link={link} />}</div>
 }
 
-/** Opens a post's sheet (ForYouPage provides it). */
-const SheetCtx = createContext<((item: ForYouItem) => void) | null>(null)
+/** What a tap on a post does: For you opens its sheet (ForYouPage provides it); the results digest in weevboss's
+ *  thread opens where the post leads (src/ui/results.tsx). */
+export const SheetCtx = createContext<((item: ForYouItem) => void) | null>(null)
 
 /** Beside the stream on a wide screen (weevils next, next/src/fy-side.tsx): the conversation behind the post in view,
  *  with its own box to write in. A tap on a post it covers goes there (takes: true) rather than to the post's sheet. */

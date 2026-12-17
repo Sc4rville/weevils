@@ -45,6 +45,7 @@ import M from './i18n/foryou.ts'
 import { ownIdea, ownTask } from './own-words.ts'
 import { actOn, personalTips, type Found, type TipInput } from './tips.ts'
 import { looksRoute } from './foryou-looks.ts'
+import { isResult, resultState, unseenResults, RESULT_WINDOW_MS, type ResultLine } from '../shared/results.ts'
 import { nightRecap, recapWorth, type RecapAuto } from './sleep.ts'
 import SM from './i18n/sleep.ts'
 import { ForYouNumbers } from './foryou-numbers.ts'
@@ -60,6 +61,11 @@ type ReadBody = (req: http.IncomingMessage) => Promise<any>
 
 // Raw engineering events belong to project history, never the user's feed or voice queue.
 const technicalEvent = rawEngineeringNotice
+
+/** A page of this weevils named by its path (/p/<kind>/<slug>), from an address or a path. */
+const PAGE_PATH = /\/p\/[a-z]+\/[\w.-]+/g
+const pagePaths = (text: string): string[] => (text.match(PAGE_PATH) ?? []).map((p) => p.replace(/\/+$/, ''))
+const pagePath = (s: string): string => pagePaths(s)[0] ?? ''
 
 export const MAX_ITEMS = 400
 export const KEEP_MS = 14 * 24 * 3600_000
@@ -2209,8 +2215,46 @@ export class ForYou {
   mark(snap: Snapshot): ForYouMark {
     const now = this.now()
     this.refresh(now, snap)
-    const unseen = this.all(snap, now, true).filter((x) => !x.item.seen).length
-    return { rev: this.s.rev, unseen }
+    const fresh = this.all(snap, now, true).filter((x) => !x.item.seen)
+    // The results of work among them (shared/results.ts): the « new results » line over weevboss's thread.
+    const results = unseenResults(fresh.map((x) => x.item).filter((i) => !technicalEvent(i.id, i.text)), now).length
+    return { rev: this.s.rev, unseen: fresh.length, results }
+  }
+
+  /**
+   * The results of work in the stream (shared/results.ts), newest first, with where each stands: what weevboss reads to
+   * know what the person has and has not seen (`weevils results`, its ⟦weevils⟧ block). all: the seen ones too.
+   */
+  results(opts: { all?: boolean } = {}, now = this.now()): ResultLine[] {
+    const snap = this.w.snapshot()
+    const working = new Set(snap.sessions.filter((s) => s.status === 'working').map((s) => s.id))
+    return withLang(undefined, () => this.all(snap, now, false)
+      .map((x) => humanFeedItem(x.item))
+      .filter((i) => !technicalEvent(i.id, i.text) && isResult(i) && now - i.at < RESULT_WINDOW_MS && (opts.all || !i.seen))
+      .sort((a, b) => b.at - a.at)
+      .map((i) => {
+        const words = (s?: string) => (s ?? '').replace(/\s+/g, ' ').trim()
+        const title = words(i.lead) || words(i.title) || words(i.text).slice(0, 90)
+        const text = words(i.text) === title ? '' : words(i.text).slice(0, 160)
+        return {
+          id: i.id, title, ...(text ? { text } : {}), state: resultState(i, i.kind === 'session' && !!i.sessionId && working.has(i.sessionId)), at: i.at, seen: !!i.seen,
+          ...(i.sessionId ? { sessionId: i.sessionId } : {}), ...(i.link ? { link: i.link.url } : {}), ...(i.media?.length ? { media: i.media.length } : {}),
+          ...(snap.projects.find((p) => p.id === i.projectId) ? { project: snap.projects.find((p) => p.id === i.projectId)!.name } : {}),
+        }
+      }))
+  }
+
+  /** Seen where it lives: a session's conversation opened (its closing report read there), or a page opened (the posts
+   *  that link it). The person's own look only (the route checks it), on any device. */
+  seenAt(about: { session?: unknown; page?: unknown }): void {
+    const session = typeof about.session === 'string' ? about.session : ''
+    const page = typeof about.page === 'string' ? pagePath(about.page) : ''
+    if (!session && !page) return
+    const ids = this.s.items.filter((i) => !i.gone && !i.seen && (
+      (session && i.sessionId === session && i.kind === 'session') ||
+      (page && [i.link?.url, i.text, i.title].some((t) => !!t && pagePaths(t).includes(page)))
+    )).map((i) => i.id)
+    if (ids.length) this.seen(ids)
   }
 
   // ---------------------------------------------------------------- what the user does
@@ -2528,6 +2572,14 @@ export function foryouRoutes(fy: ForYou, json: Json, readBody: ReadBody, d: { pe
       // must leave no trace (what was « seen » is how the stream is judged); it is answered the same, quietly.
       const ids = (await readBody(req))?.ids
       if (!d.person || d.person(req)) fy.seen(ids)
+      json(res, 200, { ok: true })
+    }],
+    // The results of work and whether the person saw them (shared/results.ts): `weevils results [all]`.
+    ['GET', /^\/api\/results$/, (_req, res, url) => json(res, 200, { results: fy.results({ all: url.searchParams.get('all') === '1' }) })],
+    // Seen where it lives (a session opened, a page opened): the person's own browser only, an agent's capture quietly not.
+    ['POST', /^\/api\/results\/seen$/, async (req, res) => {
+      const b = await readBody(req)
+      if (!d.person || d.person(req)) fy.seenAt({ session: b?.session, page: b?.page })
       json(res, 200, { ok: true })
     }],
     // What the person really looks at (server/foryou-looks.ts): their own signed-in browser only, the rest quietly.

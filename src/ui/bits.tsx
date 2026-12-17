@@ -977,6 +977,10 @@ export function Prose({ text }: { text: string }) {
   return <div className="text md"><Blocks parts={parts} /></div>
 }
 
+/** Fenced blocks another part of the app draws itself, registered by that part (```results: src/ui/results.tsx), so
+ *  this file imports none of them. Unknown to a client that has not loaded the part: a plain code block. */
+export const FENCE_VIEWS = new Map<string, (body: string) => ReactNode>()
+
 function Blocks({ parts }: { parts: Block[] }) {
   return (
     <>
@@ -1009,6 +1013,8 @@ function Blocks({ parts }: { parts: Block[] }) {
               <tbody>{b.rows.map((r, j) => <tr key={j}>{b.head.map((_, k) => <td key={k}><Inline text={r[k] ?? ''} /></td>)}</tr>)}</tbody>
             </table>
           </LiveBlock>
+        ) : b.kind === 'code' && FENCE_VIEWS.has(b.lang.toLowerCase()) ? (
+          <Fragment key={i}>{FENCE_VIEWS.get(b.lang.toLowerCase())!(b.body)}</Fragment>
         ) : b.kind === 'code' && isDiagram(b.lang, b.body) ? (
           <DiagramBlock key={i} lang={b.lang} code={b.body} />
         ) : b.kind === 'code' ? (

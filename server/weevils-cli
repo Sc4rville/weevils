@@ -107,6 +107,7 @@ weevils recall <id>                  weevils boss
 weevils setup [install | github | npm | key <NOM> | ask <brique> [--since <date> | --match <mots> | --all] | ask claude [<machine>] | mark <id>]   weevils config set <CLÉ> <valeur>
 weevils memory [add "souvenir" | rm <id>]
 weevils page <dossier|fichier> "titre" --kind <type>   weevils page list|library …   weevils pages
+weevils results [all]                ce qui est revenu (rapports de sessions, posts, images) que la personne n’a pas encore vu, et le bloc ```results à coller pour le lui ramener
 weevils post "texte" [--title "titre"] [--action "libellé::quoi faire"]…   weevils show <fichier> ["Phrase titre. Pourquoi ça compte."] [--mockup phone|browser|tablet|print|cinema|board|pair]' # i18n-ignore
   usage+=$'\n''  post et show : --link <https://…> [--link-label "libellé"] quand le résultat vit à une adresse (site, aperçu, page), jamais localhost   weevils link <id du post> <https://…>' # i18n-ignore
   usage+=$'\n''  post : --track <nom> pour un état qui bouge encore (build, déploiement, question ouverte) : le même nom met à jour le même post' # i18n-ignore
@@ -119,6 +120,7 @@ weevils post "texte" [--title "titre"] [--action "libellé::quoi faire"]…   we
   m_talk_usage='weevils talk "titre" [--kind news|fork|pushback|plain|pattern|next] [--role …] [--project <p>] [--dek "…"] [--against "…"] [--option "A"]… [--fact "…"]… [--line "…"]… [--test]' # i18n-ignore
   m_talk_posted='conversation apportée dans « pour toi » : %s (%s). La personne y répond directement dans la carte.' # i18n-ignore
   export WVM_NO_TALKS='aucune conversation ouverte' # i18n-ignore
+  export WVM_NO_RESULTS='rien de nouveau : tout ce qui est revenu a été vu' # i18n-ignore
   usage+=$'\n''weevils ask add "demande" [--goal <id>]   weevils ask link <id> <session> ["retour attendu"]   weevils ask goal <id> <objectif>' # i18n-ignore
   usage+=$'\n''weevils goals [all]   weevils goal add <id> "titre" ["pourquoi"]   weevils goal note <id> "avancée"   weevils goal done|pause|open <id>' # i18n-ignore
   usage+=$'\n''weevils trace [<objectif>] [n]   weevils trace add "décision" [--goal <id>]' # i18n-ignore
@@ -192,6 +194,7 @@ weevils post "text" [--title "title"] [--action "label::what to do"]…      wee
   post: --track <name> for a state still moving (a build, a deploy, a question still open): the same name updates the same post
 weevils diagram <flow.mmd> [out.diagram.png]   weevils compare <before> <after> <out.compare.png>
 weevils page <folder|file> "title" --kind <kind>   weevils page list|library …   weevils pages
+weevils results [all]                what came back (session reports, posts, pictures) the person has not seen yet, and the ```results block to paste to bring it back
 weevils question <id> settled|reset|"plain sentence"   what a finished session still asks: settled, or said again (the agent is not woken)
 weevils decisions <file.json|->   the person’s own choices in one For you post, each answered with a tap   weevils decisions   what is open, what was answered
 weevils asks [open|all|stale|done]   weevils ask done|drop|open <id> ["note"]
@@ -209,6 +212,7 @@ weevils mem   weevils mem search <words>   weevils mem add [rule|decision|fact] 
   m_talk_usage='weevils talk "headline" [--kind news|fork|pushback|plain|pattern|next] [--role …] [--project <p>] [--dek "…"] [--against "…"] [--option "A"]… [--fact "…"]… [--line "…"]… [--test]'
   m_talk_posted='talk brought to For you: %s (%s). The person answers it right in the card.'
   export WVM_NO_TALKS='no open talks'
+  export WVM_NO_RESULTS='nothing new: everything that came back was seen'
   usage+=$'\n''  evidence of a result (post, show): --demonstrated "where" --verified "environment" --limit "not checked"…'
   usage+=$'\n''weevils looks [--days 14] [--json]   what the person really looks at in For you (this machine only)'
   usage+=$'\n''weevils weevbook backfill | check [--repair] | compare [--verbose] | resume <thread> [--wait] | sync status | vault setup|push|restore|status'
@@ -999,6 +1003,19 @@ print(json.dumps(d))' "$file" "$caption" "$PWD" "$from" "$(evidence_json)" "$cal
     # A post already in « for you » gets its direct link, or another one: weevils link <post id> <url> ["label"].
     [ -n "${2:-}" ] && [ -n "${3:-}" ] || { echo "$m_link_usage" >&2; exit 1; }
     for_you "$(q "$2")/link" "$m_linked" "$("$py" -c 'import json,sys; print(json.dumps({"url":sys.argv[1],"label":sys.argv[2]}))' "$3" "${4:-}")" ;;
+  results)
+    # What came back that the person has not seen yet (shared/results.ts; all: the seen ones too, marked), then the
+    # ```results block weevboss pastes in its reply: the app draws one card per result, as in For you.
+    all=; [ "${2:-}" = all ] && all=1
+    ledger GET "/api/results${all:+?all=1}" | json '
+rs=d.get("results") or []
+if not rs: print(E["WVM_NO_RESULTS"]); sys.exit(0)
+for r in rs:
+  bits=[r["id"], r["state"], r.get("project") or "", r["title"]]
+  print(("  " if r.get("seen") else "* ")+"  ".join(b for b in bits if b)+(("  — "+r["text"]) if r.get("text") else "")+(("  "+r["link"]) if r.get("link") else ""))
+new=[r["id"] for r in rs if not r.get("seen")]
+if new: print("\n```results\n"+"\n".join(new)+"\n```")
+' ;;
   pages)
     # The living-link pages of this machine (server/pages.ts): kind, title, link.
     ledger GET /api/pages | json 'print("\n".join(p["slug"]+"  ["+p["kind"]+"] "+p["title"] for p in d["pages"]))' ;;

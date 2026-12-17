@@ -113,6 +113,20 @@ export class Pages {
     return this.read().filter((p) => fs.existsSync(path.join(p.root, p.entry)))
   }
 
+  /** A page made from one Markdown file: its words as written, for the app to draw them in its own look (weevboss's
+   *  thread shows it inline, next/src/page-peek.tsx). Anything else: undefined. */
+  markdown(slug: string): string | undefined {
+    const p = this.get(slug)
+    if (!p || !/\.md$/i.test(p.entry) || p.build) return undefined
+    const file = path.join(p.root, p.entry)
+    if (!this.inside(file)) return undefined
+    try {
+      return fs.readFileSync(file, 'utf8').slice(0, 200_000)
+    } catch {
+      return undefined
+    }
+  }
+
   key(slug: string): string {
     return crypto.createHmac('sha256', this.secret).update(`weevils-page:${slug}`).digest('base64url').slice(0, 22)
   }

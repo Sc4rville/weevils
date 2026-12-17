@@ -193,6 +193,32 @@ describe('session results', () => {
     expect(fy.feed().pulse.delivered).toBe(1)
   })
 
+  it('results not seen yet, for weevboss: a session report and a post; seen where they live (its session, its page), they leave', async () => {
+    const fy = make()
+    const s = session()
+    snap.sessions = [s]
+    threads.s1 = [says('do it', 'user'), says('The jump now feels right.')]
+    fy.sessionTurn(s, 'result')
+    await flush()
+    now = T0 + MIN
+    fy.post('Everything is in the page.', undefined, 'weevboss', undefined, 'Tonight\'s report', undefined, { url: 'https://weevils.example.net/p/report/tonight' })
+    const fresh = fy.results()
+    expect(fresh.map((r) => [r.id.startsWith('b') ? 'post' : r.id, r.state, r.title])).toEqual([['post', 'done', 'Tonight\'s report'], ['s:s1', 'done', 'Jump physics']])
+    expect(fresh[1]).toMatchObject({ sessionId: 's1', seen: false })
+    expect(fy.mark(snap).results).toBe(2)
+    // Its conversation opened: the report was read there.
+    fy.seenAt({ session: 's1' })
+    expect(fy.results().map((r) => r.id)).toEqual([fresh[0].id])
+    // Its page opened, by its path: the post that brought it is seen.
+    fy.seenAt({ page: '/p/report/tonight' })
+    expect(fy.results()).toEqual([])
+    expect(fy.mark(snap).results).toBe(0)
+    expect(fy.results({ all: true }).map((r) => r.seen)).toEqual([true, true])
+    // A session at work again: its last report is not finished business.
+    snap.sessions = [{ ...s, status: 'working' }]
+    expect(fy.results({ all: true }).find((r) => r.id === 's:s1')?.state).toBe('unfinished')
+  })
+
   it('skips a compaction preamble, caps at 600 characters, falls back to the snapshot line', async () => {
     expect(lastWords([says('Real answer.'), says('This session is being continued from a previous conversation that ran out of context.')])).toBe('Real answer.')
     expect(lastWords([says('only me', 'user')])).toBeUndefined()
@@ -1234,18 +1260,18 @@ describe('the mark in the snapshot', () => {
   it('rev moves at every visible change, live ones included, and only then', () => {
     const fy = make()
     const r0 = fy.mark(snap).rev
-    expect(fy.mark(snap)).toEqual({ rev: r0, unseen: 0 })
+    expect(fy.mark(snap)).toMatchObject({ rev: r0, unseen: 0 })
     fy.post('one')
     const r1 = fy.mark(snap).rev
     expect(r1).toBe(r0 + 1)
-    expect(fy.mark(snap)).toEqual({ rev: r1, unseen: 1 })
+    expect(fy.mark(snap)).toMatchObject({ rev: r1, unseen: 1 })
     // A live item comes, then leaves: each time one revision, counted while the snapshot is built (no bump from there).
     host.bump.mockClear()
     snap.optimizers = [optimizer()]
-    expect(fy.mark(snap)).toEqual({ rev: r1 + 1, unseen: 3 })
+    expect(fy.mark(snap)).toMatchObject({ rev: r1 + 1, unseen: 3 })
     expect(fy.mark(snap).rev).toBe(r1 + 1)
     snap.optimizers = []
-    expect(fy.mark(snap)).toEqual({ rev: r1 + 2, unseen: 1 })
+    expect(fy.mark(snap)).toMatchObject({ rev: r1 + 2, unseen: 1 })
     expect(host.bump).not.toHaveBeenCalled()
     // Found while answering the app instead: the snapshot is asked to follow.
     snap.optimizers = [optimizer()]
@@ -1271,7 +1297,7 @@ describe('the mark in the snapshot', () => {
     const { rev } = fy.mark(snap)
     expect(fy.mark(snap).unseen).toBe(1)
     const again = make()
-    expect(again.mark(snap)).toEqual({ rev, unseen: 1 })
+    expect(again.mark(snap)).toMatchObject({ rev, unseen: 1 })
     expect(again.feed().items.map((i) => [i.id, !!i.seen]).sort()).toEqual([[a.id, true], ['s:s1', false]].sort())
     expect(again.has(b.id)).toBe(false)
     expect(again.dismiss('nope')).toBe(false)
@@ -1522,7 +1548,7 @@ describe('wired into core', async () => {
     await settle()
     expect(w.push.enabled).toBe(false)
     expect(fy.feed().items).toEqual([])
-    expect(w.snapshot().foryou).toEqual({ rev: 0, unseen: 0 })
+    expect(w.snapshot().foryou).toMatchObject({ rev: 0, unseen: 0 })
     // A short turn (under the 15 s of the push) is still a result.
     for (const id of ['s1', 'probe']) w.hook({ session_id: id, hook_event_name: 'UserPromptSubmit' })
     await settle()

@@ -56,14 +56,15 @@ describe('every drawer, chosen in Your factory', () => {
     for (const d of DRAWERS) expect(drawerShown(true, d, facts)).toBe(true)
     for (const d of DRAWERS) expect(drawerShown(false, d, { autonomous: true })).toBe(false)
   })
-  it('no requests band in the side bar, and no switch for one: the requests page opens from settings, where it was', () => {
+  it('no requests band in the side bar, and no switch for one: the requests page opens from the « you » page', () => {
     expect(DRAWERS).toEqual(['autonomous', 'pages'])
     const main = fs.readFileSync(path.join(import.meta.dirname, '../next/src/main.tsx'), 'utf8')
     expect(main).not.toMatch(/RequestsBand|requests-band/)
     expect(fs.existsSync(path.join(import.meta.dirname, '../next/src/requests-band.tsx'))).toBe(false)
     expect(fs.readFileSync(path.join(import.meta.dirname, '../next/src/next.css'), 'utf8')).not.toMatch(/\.nx-requests/)
-    // Its line in settings, with the open count: the way in, unchanged.
-    expect(fs.readFileSync(path.join(import.meta.dirname, '../src/ui/bands.tsx'), 'utf8')).toMatch(/<Line ch="!" value=\{snap\.asksOpen \? String\(snap\.asksOpen\) : undefined\} onClick=\{\(\) => push\(\{ kind: 'requests' \}\)\}>/)
+    // Since 2026-12-17 settings keep only what a person changes; the way in is the « you » page's line.
+    expect(fs.readFileSync(path.join(import.meta.dirname, '../next/src/own.tsx'), 'utf8')).toMatch(/go\(\{ kind: 'requests' \}\)/)
+    expect(fs.readFileSync(path.join(import.meta.dirname, '../src/ui/bands.tsx'), 'utf8')).not.toMatch(/kind: 'requests'/)
   })
   it('a switch flipped shows at once, with its pin', () => {
     const s = snap({})

@@ -110,25 +110,46 @@ describe('settings band', () => {
     expect(rows().find((r) => r.includes('vps'))).toContain('offline')
   })
 
-  it('exactly machines, subscriptions, theme, language, time zone, requests, agent keys, the new interface and log out: each a label and its value, nothing under it', async () => {
+  it('only what a person changes up front: theme, language, then « more » and log out; each a label and its value, nothing under it', async () => {
     render(<FootBand />, snap([{ id: 'm-7f3a9c', name: 'vps', online: true }], { asksOpen: 3 }))
     await act(async () => {})
-    // UsageLine is mocked out here (it reads the quotas); the four others are the band.
-    expect(rows()).toEqual(['machinesvps', 'conversationsnot synced', 'themelight', 'languageEnglish', 'time zoneParis', 'requests3', 'ChatGPT and agents', 'new interface', 'log out'])
-    // Each row keeps its icon.
-    expect(host.querySelectorAll('button.row .st svg')).toHaveLength(9)
+    // UsageLine is mocked out here (it reads the quotas). Requests live on the « you » page, not here.
+    expect(rows()).toEqual(['machinesvps', 'conversationsnot synced', 'themelight', 'languageEnglish', 'more', 'new interface', 'log out'])
+    expect(host.querySelectorAll('button.row .st svg')).toHaveLength(7)
     expect(host.querySelectorAll('button.row .meta')).toHaveLength(0)
-    await click([...host.querySelectorAll('button.row')].find((r) => r.textContent!.startsWith('requests')))
-    expect(pushed).toEqual([{ kind: 'requests' }])
+    // « more » opens in place: the time zone, the agent keys (and how agents act, the version, when there are).
+    await click([...host.querySelectorAll('button.row')].find((r) => r.textContent === 'more'))
+    expect(rows()).toEqual(['machinesvps', 'conversationsnot synced', 'themelight', 'languageEnglish', 'more', 'time zoneParis', 'ChatGPT and agents', 'new interface', 'log out'])
     await click([...host.querySelectorAll('button.row')].find((r) => r.textContent === 'ChatGPT and agents'))
-    expect(pushed).toEqual([{ kind: 'requests' }, { kind: 'agent-keys' }])
+    expect(pushed).toEqual([{ kind: 'agent-keys' }])
   })
 
-  it("weevils next's settings: no line to the old interface, only conversations, theme, language, time zone, requests, agent keys and log out", async () => {
+  it("weevils next's settings: no line to the old interface, five rows at most up front", async () => {
     render(<FootBand toNext={false} factory />, snap([{ id: 'm-7f3a9c', name: 'vps', online: true }], { asksOpen: 3 }))
     await act(async () => {})
-    expect(rows()).toEqual(['conversationsnot synced', 'themelight', 'languageEnglish', 'time zoneParis', 'requests3', 'ChatGPT and agents', 'log out'])
-    expect(host.textContent).not.toMatch(/classic|interface/)
+    expect(rows()).toEqual(['conversationsnot synced', 'themelight', 'languageEnglish', 'more', 'log out'])
+    expect(host.textContent).not.toMatch(/classic|interface|requests/)
+  })
+
+  it("the version: a release's number, never a build's commit, except on the author's install; up front only when an update waits", async () => {
+    const cfg = (label: string, extra: object = {}) => ({ config: { userName: '', exposeDomain: '', publicHost: '', version: { label }, ...extra } }) as Partial<Snapshot>
+    const open = async () => click([...host.querySelectorAll('button.row')].find((r) => r.textContent === 'more'))
+    render(<FootBand toNext={false} factory />, snap([], cfg('63d2679')))
+    await open()
+    expect(rows()).toContain('version')
+    expect(host.textContent).not.toContain('63d2679')
+    act(() => root.unmount()); root = createRoot(host)
+    render(<FootBand toNext={false} factory />, snap([], cfg('1.0')))
+    await open()
+    expect(rows()).toContain('version1.0')
+    act(() => root.unmount()); root = createRoot(host)
+    render(<FootBand toNext={false} factory />, snap([], cfg('63d2679', { author: true })))
+    await open()
+    expect(rows()).toContain('version63d2679')
+    act(() => root.unmount()); root = createRoot(host)
+    render(<FootBand toNext={false} factory />, snap([], { config: { userName: '', exposeDomain: '', publicHost: '', version: { label: '1.1', ready: true } } }))
+    await act(async () => {})
+    expect(rows().some((r) => r.startsWith('version1.1'))).toBe(true)
   })
 
   // Consent first (server/weevbook/consent.ts, 2026-12-04): a row only while there is something for the person.
@@ -184,6 +205,7 @@ describe('time zone line', () => {
 
   it('shows this device’s zone; a tap offers automatic or another zone, and a pick goes to the server', async () => {
     render(<FootBand toNext={false} factory />, snap([{ id: 'm-7f3a9c', name: 'vps', online: true }]))
+    await click([...host.querySelectorAll('button.row')].find((r) => r.textContent === 'more'))
     await click([...host.querySelectorAll('button.row')].find((r) => r.textContent!.startsWith('time zone')))
     expect(rows()).toContain('automatic (Paris)')
     const select = host.querySelector<HTMLSelectElement>('.tz-other select')!

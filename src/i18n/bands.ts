@@ -62,6 +62,7 @@ export default defineMessages({
 
     // Bande de fin
     settings: 'réglages',
+    more: 'plus',
     machines: 'machines',
     reconnecting: 'reconnexion…',
     offline: 'hors ligne',
@@ -129,6 +130,7 @@ export default defineMessages({
     notifyUnsupported: 'not possible in this browser',
 
     settings: 'settings',
+    more: 'more',
     machines: 'machines',
     reconnecting: 'reconnecting…',
     offline: 'offline',

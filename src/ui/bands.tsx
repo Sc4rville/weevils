@@ -17,7 +17,6 @@ import { automationRun, looseInSideBar } from '../../shared/loose.ts'
 import { api } from '../api'
 import { tr, useT } from '../i18n'
 import M from '../i18n/bands'
-import RM from '../i18n/requests'
 import AKM from '../i18n/agent-keys'
 import VM from '../i18n/version'
 import D from '../i18n/devil'
@@ -679,6 +678,8 @@ function machinesMeta(machines: { online?: boolean }[]) {
 /** toNext: its last line opens weevils next (the classic app's band); next shows this band without it, the classic app
  *  being only an address away (?ui=classic), no button (Scarville, 2026-11-26).
  *  factory: machines, subscriptions and Tempo live in Your factory instead (weevils next's side bar). */
+/** A release's number (« 1.0 », « 0.4.1 », server/updates.ts versionLabel), not a build's short commit. */
+export const releaseLabel = (label: string) => /^\d+\.\d+(\.\d+)?$/.test(label)
 const SETTINGS_FOLD = 'weevils-settings-open'
 /** Settings stay folded to their one band unless this device last left them open. */
 export const settingsFolded = () => { try { return localStorage.getItem(SETTINGS_FOLD) !== '1' } catch { return true } }
@@ -699,6 +700,16 @@ export function FootBand({ toNext = true, factory = false, mark }: { toNext?: bo
   }, [snap.config?.threads])
   const [folded, setFolded] = useState(() => settingsFolded())
   const fold = () => setFolded((v) => (saveSettingsFolded(!v), !v))
+  const [more, setMore] = useState(false)
+  // The version as a person reads it: a release's number (« 1.0 »), else nothing; a build's commit only on the
+  // author's install (config.author). « ready » when one waits for a tap (src/ui/version.tsx).
+  const version = snap.config?.version
+  const versionShown = version && (releaseLabel(version.label) || snap.config?.author) ? version.label : ''
+  const versionLine = version && (
+    <Line ch="↻" value={[versionShown, version.ready ? tr(VM).ready : ''].filter(Boolean).join(' · ') || undefined} onClick={() => push({ kind: 'version' })}>
+      {tr(VM).menu}
+    </Line>
+  )
   // Four sections, language and log out (Scarville, 2026-11-17): everything else lives where it is used — notifications, the phone and
   // old conversations through weevboss's chips, memory through weevboss, finished sessions on their project's page.
   return (
@@ -721,26 +732,27 @@ export function FootBand({ toNext = true, factory = false, mark }: { toNext?: bo
       {!factory && <TempoLine />}
       {/* Keeping the conversations: where it stands, in one line (src/ui/setup.tsx, server/weevbook/consent.ts). */}
       <SyncStatusLine />
+      {/* Only what a person changes (2026-12-17): theme, language, the AI weevboss runs on; the rest folds under
+          « more » (time zone, how agents act, agent keys, the version). Requests live on the « you » page. */}
       <ThemeLine />
       <LanguageLine />
-      <TimeZoneLine />
       <EngineLine />
-      {snap.agents && <AgentsLine agents={snap.agents} />}
-      {snap.asksOpen !== undefined && (
-        <Line ch="!" value={snap.asksOpen ? String(snap.asksOpen) : undefined} onClick={() => push({ kind: 'requests' })}>
-          {tr(RM).menu}
-        </Line>
-      )}
-      {/* The version, and the way back to the one before (src/ui/version.tsx); « ready » when one waits for a tap. */}
-      {snap.config?.version && (
-        <Line ch="v" value={snap.config.version.ready ? `${snap.config.version.label} · ${tr(VM).ready}` : snap.config.version.label} onClick={() => push({ kind: 'version' })}>
-          {tr(VM).menu}
-        </Line>
-      )}
-      {/* Agent keys: a bot or a web agent writes to weevboss with its own key (src/ui/agent-keys.tsx). */}
-      <Line ch="&" onClick={() => push({ kind: 'agent-keys' })}>
-        {tr(AKM).menu}
+      {/* An update waiting for its tap is the one time the version comes up front. */}
+      {version?.ready && versionLine}
+      <Line ch={<Icon name="chevron" dir={more ? 'up' : 'down'} />} go={null} onClick={() => setMore((m) => !m)}>
+        {t.more}
       </Line>
+      {more && (
+        <div className="lang-pick settings-more" role="group" aria-label={t.more}>
+          <TimeZoneLine />
+          {snap.agents && <AgentsLine agents={snap.agents} />}
+          {/* Agent keys: a bot or a web agent writes to weevboss with its own key (src/ui/agent-keys.tsx). */}
+          <Line ch="&" onClick={() => push({ kind: 'agent-keys' })}>
+            {tr(AKM).menu}
+          </Line>
+          {version && !version.ready && versionLine}
+        </div>
+      )}
       {/* weevils next is the app's interface; from the classic app, this line goes back to it. */}
       {toNext && (
         <Line ch="→" go={null} onClick={() => { location.href = '/?ui=next' }}>

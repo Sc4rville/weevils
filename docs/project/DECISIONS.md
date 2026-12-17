@@ -2,6 +2,11 @@
 
 <!-- Append-only, newest first. Never rewrite the substance of a past decision: supersede it with a new one and mark the old one "superseded by D-n". The heading alone must state the decision. -->
 
+## D-52 · 2026-12-17 · Audit findings are for agents: kept in the repo, never a page, a For you post or a question for the owner; at most one plain sentence about what changed for him, after the fix landed
+- **Why:** 17 Dec: the UX check's report reached the owner as a page of raw notes, traces and file paths, useless to him
+- **From:** claude (session 7a0b9b14)
+- **Status:** active
+
 ## D-51 · 2026-12-17 · Waiting and empty scenes communicate through movement alone
 - **Why:** A caption under the weevil repeats the action. The weevil walks while waiting and settles when a list is empty. Screen readers still announce changes. Controls and actionable failures remain readable.
 - **From:** Owner’s follow-up on loading screens.

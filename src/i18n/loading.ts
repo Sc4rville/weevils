@@ -5,14 +5,20 @@ import { defineMessages } from './index'
 export default defineMessages({
   fr: {
     loading: 'On prépare tout…',
-    slow: 'ça prend un peu plus de temps que d’habitude, ça arrive',
+    opening: 'Ouverture de weevils…',
+    feed: 'Recherche de nouveaux posts…',
+    messages: 'Chargement des messages…',
+    slow: 'Ça prend plus de temps que prévu…',
     threadBehind: 'Pas à jour : les derniers messages n’ont pas pu se charger. Nouvel essai…',
     threadFailed: 'Cette conversation n’a pas pu se charger. Nouvel essai…',
     lastSaid: 'Dernier message',
   },
   en: {
     loading: 'Getting things ready…',
-    slow: 'taking a little longer than usual, it’s on its way',
+    opening: 'Opening weevils…',
+    feed: 'Checking for new posts…',
+    messages: 'Loading messages…',
+    slow: 'This is taking longer than usual…',
     threadBehind: 'Not up to date: the latest messages didn’t load. Trying again…',
     threadFailed: 'This conversation didn’t load. Trying again…',
     lastSaid: 'Last message',

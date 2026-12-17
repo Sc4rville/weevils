@@ -14,6 +14,7 @@ vi.mock('../../src/api.ts', () => {
   return {
     api: {
       foryou: async () => srv.feed,
+      foryouOlder: async () => ({ items: [], more: false }),
       foryouSeen: (ids: string[]) => run(`seen ${ids.join(',')}`),
       foryouReply: (id: string, text: string) => run(`reply ${id} ${text}`),
       foryouAct: (id: string, action: string) => run(`act ${id} ${action}`),
@@ -137,6 +138,19 @@ describe('For you with its side', () => {
     act(() => root.unmount())
     host.remove()
     setLang(null)
+  })
+
+  it('a phone waiting for its feed settles into the resting scene only after an empty answer', async () => {
+    let finish!: (value: ForYouFeed) => void
+    srv.feed = new Promise<ForYouFeed>((resolve) => { finish = resolve })
+    render(false)
+    await flush()
+    expect(host.querySelector('.weevil-loading [role=status]')?.textContent).toBe('Checking for new posts…')
+    expect(host.querySelector('.fy-end')).toBeNull()
+    await act(async () => finish(feed([])))
+    await flush()
+    expect(host.querySelector('.weevil-loading')).toBeNull()
+    expect(host.querySelector('.fy-end .resting')).not.toBeNull()
   })
 
   it('a tap on a post brings its conversation as plain words beside the stream, and the box sends there', async () => {

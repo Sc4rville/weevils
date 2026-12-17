@@ -195,8 +195,9 @@ export function Chat({ id, messages: thread, working: busy, draft, draftReplyTo,
     <>
       <div className="nx-scroll" ref={scroll}>
         <div className={quoteW ? 'nx-thread gutter' : 'nx-thread'} style={quoteW ? ({ '--quote-w': `${quoteW}px` } as React.CSSProperties) : undefined}>
-          {loading && <WeevilLoading />}
-          {!loading && shown.length === 0 && !pending.length && empty && <div className="weevil-empty"><Weevil /><p className="nx-empty">{empty}</p></div>}
+          {loading && <WeevilLoading kind="messages" />}
+          {!loading && !working && shown.length === 0 && !pending.length && empty && <div className="weevil-empty"><Weevil /><p className="nx-empty">{empty}</p></div>}
+          {id === null && greeting && !loading && !shown.length && !pending.length && <Weevil className="wv-welcome" />}
           {messages && rx.wrap(
             <ReactionSlot.Provider value={id === null ? rx.slot : null}>
               <Messages messages={withMine ?? messages} author={author} working={working} everything={everything || finding} older={older} {...(id === null ? boss(messages) : {})}

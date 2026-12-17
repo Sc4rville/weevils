@@ -2,6 +2,7 @@ import { noticeKey } from '../../shared/notices.ts'
 import { Notice } from './notice'
 import { useState, type FormEvent } from 'react'
 import { api } from '../api'
+import { Weevil } from './weevil'
 import { Icon } from './icons'
 import { useT } from '../i18n'
 import M from '../i18n/login'
@@ -32,6 +33,7 @@ export function Login({ onDone }: { onDone: () => void }) {
         <div className="in head">
           <span className="name">weevils</span>
         </div>
+        <Weevil walking={busy} className="wv-welcome" />
         <div className="in meta summary">{t.summary}</div>
         <form className="composer band tone" onSubmit={submit}>
           <div className="in">

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Weevil } from './weevil'
-import { usePageHidden } from './convo/presence'
+import './convo/life.css'
 import { useT } from '../i18n'
 import M from '../i18n/loading'
 
@@ -20,25 +20,26 @@ export function useLongWait(on: boolean, ms = LONG_WAIT_MS): boolean {
 }
 
 /** A plain loading status, then a patient long-wait message. */
-export function Syncing({ className = '' }: { className?: string }) {
+type LoadingKind = 'loading' | 'feed' | 'messages' | 'opening'
+
+export function Syncing({ className = '', kind = 'loading' }: { className?: string; kind?: LoadingKind }) {
   const t = useT(M)
   const slow = useLongWait(true)
   return (
     <span className={`syncing${className ? ` ${className}` : ''}`} role="status" aria-live="polite">
-      <span className="syncing-pulse" aria-hidden><i /><i /><i /></span>
-      <span className="syncing-label">{slow ? t.slow : t.loading}</span>
+      <span className="syncing-label">{slow ? t.slow : t[kind]}</span>
     </span>
   )
 }
 
-export function WeevilLoading({ inline = false }: { inline?: boolean }) {
-  const hidden = usePageHidden()
+export function WeevilLoading({ inline = false, kind = 'loading' }: { inline?: boolean; kind?: LoadingKind }) {
   return (
-    <div className={`weevil-loading${inline ? ' inline' : ''}${hidden ? ' paused' : ''}`}>
-      <div className="weevil-loading-stage" aria-hidden><Weevil walking /></div>
-      <Syncing className="weevil-loading-sync" />
+    <div className={`weevil-loading${inline ? ' inline' : ''}`}>
+      <Weevil walking />
+      <Syncing className="weevil-loading-sync" kind={kind} />
       {!inline && <div className="weevil-skeleton" aria-hidden="true">
-        {[0, 1].map((n) => <div className="weevil-skeleton-card" key={n}><i /><i /><i /><i /></div>)}
+        <div className="weevil-skeleton-card"><i /><i /><i /></div>
+        <div className="weevil-skeleton-card"><i /><i /><i /></div>
       </div>}
     </div>
   )

@@ -4,6 +4,7 @@
 // no box. What it shows is weevils' own: GET /api/factory (server/your-factory.ts), the snapshot, Tempo's own view.
 // Reused from the app: Collapse, Icon, ToolIcon (the providers' monochrome logos), Composer, PageView, Shell, the
 // setup flows (askSetup, openKey: a key found on the machine or signed in by a link is never typed; else the masked field), Tempo (useTempo).
+import { WeevilLoading } from '../../src/ui/loading.tsx'
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import type { Optimizer, Project, Session, Snapshot } from '../../shared/api.ts'
 import type { InfraDetail } from '../../shared/infra.ts'
@@ -1106,7 +1107,7 @@ export function NextMachinePage({ id }: { id: string }) {
     <Shell slot="calm" kicker="your factory" title={name}
       foot={talk || (m?.online === false && !m.here) ? undefined : <Composer placeholder={`Talk to ${name}…`} label={`Message to ${name}`} onSend={send} sayErrors />}>
       {err && <p className="in meta" role="alert">{err}</p>}
-      {talk && <p className="nx-empty"><span className="spin fluo"><Icon name="star" /></span></p>}
+      {talk && <WeevilLoading kind="messages" />}
     </Shell>
   )
   return (

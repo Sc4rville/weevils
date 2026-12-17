@@ -1,24 +1,84 @@
-/* The icon's solid planes, coloured by the surrounding theme. No SVG filters in a moving character. */
-.weevil-character { --wv-top: color-mix(in oklab, var(--ink) 8%, #b191f5); --wv-side: color-mix(in oklab, var(--ink) 8%, #75569e); --wv-face: color-mix(in oklab, var(--ink) 5%, #392b50); display: inline-block; width: 184px; flex: none; }
-.weevil-character svg { display: block; width: 100%; height: auto; overflow: visible; }
-.wv-top { fill: var(--wv-top); } .wv-side, .wv-far { fill: var(--wv-side); } .wv-face { fill: var(--wv-face); }
-.wv-seam { fill: var(--wv-face); opacity: .35; } .wv-eye { fill: #171322; } .wv-glint { fill: #fff; }
-.wv-ground { fill: currentColor; opacity: .08; transform-origin: 140px 182px; animation: wv-shadow 3.6s ease-in-out infinite; }
-.wv-body { transform-origin: 130px 145px; animation: wv-breath 3.6s ease-in-out infinite; }
-.wv-head { transform-origin: 166px 99px; animation: wv-look 3.6s ease-in-out infinite; }
-.wv-feelers { transform-origin: 191px 53px; animation: wv-feel 3.6s ease-in-out infinite; }
-.wv-eye, .wv-glint { transform-origin: 203px 84px; animation: wv-blink 5.4s ease-in-out infinite; }
-.walking .wv-travel { animation: wv-travel 3.6s cubic-bezier(.45,0,.25,1) infinite; }
-.walking .wv-leg { transform-origin: 140px 135px; animation: wv-step 900ms ease-in-out infinite; }
-.walking .wv-leg-b { animation-delay: -450ms; }
-.walking .wv-body { animation: wv-weight 900ms ease-in-out infinite; }
-@keyframes wv-step { 0%, 100% { transform: translate(4px,0) rotate(3deg); } 35% { transform: translate(-5px,0) rotate(-4deg); } 60% { transform: translate(-2px,-9px) rotate(-2deg); } 80% { transform: translate(4px,-5px) rotate(3deg); } }
-@keyframes wv-weight { 0%,100% { transform: translateY(0) rotate(-1deg); } 50% { transform: translateY(2px) rotate(1deg); } }
-@keyframes wv-travel { 0%,100% { transform: translateX(-8px); } 45%,60% { transform: translateX(8px); } }
-@keyframes wv-breath { 0%,100% { transform: scale(1,1); } 50% { transform: scale(1.015,1.025); } }
-@keyframes wv-look { 0%,100%,20% { transform: rotate(0); } 42%,65% { transform: rotate(-5deg); } 80% { transform: rotate(2deg); } }
-@keyframes wv-feel { 0%,100% { transform: rotate(0); } 50% { transform: rotate(8deg); } 75% { transform: rotate(-3deg); } }
-@keyframes wv-shadow { 0%,100% { transform: scaleX(.97); } 50% { transform: scaleX(1.03); } }
-@keyframes wv-blink { 0%,44%,48%,100% { transform: scaleY(1); } 46% { transform: scaleY(.1); } }
+/* One six-second phrase. The foot groups are siblings of the translating body.
+   Their x positions only change on the lifted half of each stride. */
+.weevil-character {
+  display: block;
+  flex: none;
+  width: min(100%, 360px);
+  --beat: 6s ease-in-out infinite;
+  mask-image: radial-gradient(ellipse 50% 49% at 50% 50%, black 58%, transparent 100%);
+}
+.weevil-character svg { display: block; width: 100%; height: auto; }
+.weevil-character .wv-shell { transform-origin: 164px 183px; animation: wv-inhale 3s ease-in-out infinite; }
+.wv-head { transform-origin: 211px 156px; animation: wv-listen var(--beat); }
+.wv-eye { transform-origin: 245px 139px; animation: wv-blink var(--beat); }
+.wv-gaze { animation: wv-watch var(--beat); }
+.wv-antenna { transform-origin: 220px 111px; animation: wv-flick var(--beat); }
+.wv-far-antenna { transform-origin: 258px 115px; animation: wv-flick var(--beat) -.14s; }
+.wv-wind { transform-origin: 219px 239px; animation: wv-wind var(--beat); }
+.walking .wv-travel { animation: wv-approach var(--beat); }
+.walking .wv-a { animation: wv-near var(--beat); }
+.walking .wv-b { animation: wv-far var(--beat); }
+.walking .wv-body { transform-origin: 174px 194px; animation: wv-weight var(--beat); }
+.walking .wv-head { animation-name: wv-nod; }
+.walking .wv-dew { transform-origin: 325px 214px; animation: wv-ripple var(--beat); }
+@keyframes wv-approach {
+  0%, 3%, 81%, 100% { transform: translateX(-48px); }
+  8%, 76% { transform: translateX(-36px); }
+  13%, 71% { transform: translateX(-24px); }
+  18%, 66% { transform: translateX(-12px); }
+  23%, 61% { transform: none; }
+}
+@keyframes wv-near {
+  0%, 3%, 81%, 100% { transform: translateX(-48px); }
+  5.5%, 78.5% { transform: translate(-39px,-12px); }
+  8%, 13%, 71%, 76% { transform: translateX(-30px); }
+  15.5%, 68.5% { transform: translate(-15px,-13px); }
+  18%, 66% { transform: none; }
+}
+@keyframes wv-far {
+  0%, 8%, 76%, 100% { transform: translateX(-48px); }
+  10.5%, 73.5% { transform: translate(-33px,-13px); }
+  13%, 18%, 66%, 71% { transform: translateX(-18px); }
+  20.5%, 63.5% { transform: translate(-9px,-11px); }
+  23%, 61% { transform: none; }
+}
+@keyframes wv-weight {
+  0%, 23%, 52%, 81%, 100% { transform: none; }
+  3%, 42%, 61% { transform: translateY(3px) scale(1.015,.97); }
+  5.5%, 15.5%, 68.5%, 78.5% { transform: translateY(-4px) rotate(1.5deg); }
+  10.5%, 20.5%, 63.5%, 73.5% { transform: translateY(-3px) rotate(-1.5deg); }
+  46% { transform: translateY(-3px) rotate(-2deg); }
+}
+@keyframes wv-nod {
+  0%, 24%, 57%, 100% { transform: none; }
+  5%, 49%, 76% { transform: rotate(-6deg); }
+  30% { transform: rotate(-4deg); }
+  39%, 42% { transform: rotate(6deg) translateX(5px); }
+  46% { transform: rotate(-11deg); }
+  87% { transform: rotate(4deg); }
+}
+@keyframes wv-ripple {
+  0%, 39%, 64%, 100% { transform: none; }
+  42% { transform: translateX(4px) scale(1.18,.77); }
+  46% { transform: translateX(9px) scale(.86,1.14); }
+  50% { transform: translateX(10px) scale(1.08,.94); }
+  55% { transform: translateX(6px) scale(.96,1.04); }
+}
+@keyframes wv-inhale { 50% { transform: scale(1.012,1.038); } }
+@keyframes wv-listen { 35% { transform: rotate(-7deg); } 72% { transform: rotate(3deg); } }
+@keyframes wv-flick {
+  0%, 27%, 59%, 100% { transform: rotate(-4deg); }
+  12%, 38%, 78% { transform: rotate(9deg); }
+  47% { transform: rotate(17deg); }
+  53% { transform: rotate(-12deg); }
+}
+@keyframes wv-watch { 30%, 43% { transform: translate(2px,2px); } 55%, 68% { transform: translate(-2px,-1px); } }
+@keyframes wv-wind { 50% { transform: skewX(-4deg); } }
+@keyframes wv-blink {
+  0%, 25%, 28%, 42%, 45%, 91%, 94%, 100% { transform: scaleY(1); }
+  26.5%, 43.5%, 92.5% { transform: scaleY(.055); }
+}
 .weevil-character.paused * { animation-play-state: paused; }
-@media (prefers-reduced-motion: reduce) { .weevil-character *, .weevil-character.walking * { animation: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .weevil-character *, .weevil-character.walking * { animation: none; }
+}

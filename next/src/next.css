@@ -48,7 +48,7 @@ body { overflow: hidden; }
   background: oklch(from var(--c, var(--agent)) calc(l + var(--dl)) calc(c * 1.06) h);
 }
 .nx-who { font-size: 13px; font-weight: 700; margin-bottom: 2px; }
-.nx-empty { opacity: .6; text-align: center; margin-top: 30vh; }
+.nx-empty { opacity: .72; text-align: center; margin: 4px 0 0; }
 .nx-typing { margin: 0 auto; max-width: 720px; padding: 0 var(--pad) 10px; }
 
 /* The box to write in: the app's composer (a `.tone` sub-band, its bare send arrow, + and mic as `.tool-btn`), in its
@@ -183,7 +183,11 @@ html:root .setup-form .send:enabled { color: inherit; background: none; box-shad
 .nx-signin input { flex: 1; font: inherit; font-size: 17px; padding: 10px 12px; border: 0; color: var(--ink);
   background: oklch(from var(--agent) calc(l + var(--dl)) calc(c * 1.06) h); }
 .nx-logo-big { width: 64px; height: 64px; }
-.nx-calm .weevil-character.nx-logo-big { width: 160px; height: auto; }
+.nx-calm .weevil-character.nx-logo-big { width: min(95%, 330px, 42dvh); height: auto; align-self: center; }
+.nx-center .weevil-loading.inline { width: 100%; }
+.nx-center .weevil-loading.inline .weevil-character { width: min(100%, 390px, 54dvh); }
+.nx-calm, .nx-reconnecting .syncing { animation: wv-arrive var(--life) var(--life-out) both; }
+@media (prefers-reduced-motion: reduce) { .nx-calm, .nx-reconnecting .syncing { animation: none; } }
 
 @media (prefers-reduced-motion: reduce) {
   .nx-wash { display: none; }
@@ -599,16 +603,17 @@ html:root .setup-form .send:enabled { color: inherit; background: none; box-shad
 .nx-fx-bar.nx-lv-warn i { background: var(--warn, oklch(0.72 0.17 60)); }
 .nx-fx-bar.nx-lv-crit i { background: var(--crit, oklch(0.55 0.14 50)); }
 
-/* A machine at work: its icon takes on colour, slowly moving through the hues. */
-@property --nx-hue { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
-.nx-fx-busy { color: oklch(0.72 0.2 var(--nx-hue)); animation: nx-hue 6s linear infinite; }
+/* A machine at work shares the small activity marks’ resting beat. */
+
+.nx-fx-busy { color: oklch(0.72 0.2 150); animation: nx-activity 3s ease-in-out infinite; }
 [data-theme='system'] .nx-fx-busy, [data-theme='swiss'] .nx-fx-busy, [data-theme='paper'] .nx-fx-busy, [data-theme='frost'] .nx-fx-busy, [data-theme='toy'] .nx-fx-busy, [data-theme='light'] .nx-fx-busy, [data-theme='zen'] .nx-fx-busy, [data-theme='botanical'] .nx-fx-busy, [data-theme='desert'] .nx-fx-busy, [data-theme='atlas'] .nx-fx-busy, [data-theme='newsprint'] .nx-fx-busy, [data-theme='seaglass'] .nx-fx-busy ,
 [data-theme='mist'] .nx-fx-busy,
 [data-theme='glade'] .nx-fx-busy,
 [data-theme='floe'] .nx-fx-busy,
 [data-theme='arcade'] .nx-fx-busy,
-[data-theme='ribbon'] .nx-fx-busy{ color: oklch(0.55 0.22 var(--nx-hue)); }
-@keyframes nx-hue { to { --nx-hue: 360deg; } }
+[data-theme='ribbon'] .nx-fx-busy{ color: oklch(0.55 0.22 150); }
+@keyframes nx-activity { 45% { opacity: .64; } }
+@media (prefers-reduced-motion: reduce) { .nx-fx-busy { animation: none; } }
 .nx-fx-logo .tool-svg { display: block; }
 .nx-fx-initial { display: grid; place-items: center; width: 18px; height: 18px; border: 2px solid currentColor; font-size: 11px; font-weight: 400; line-height: 1; }
 
@@ -860,9 +865,15 @@ a.nx-fx-main { text-decoration: none; }
   position: fixed; outline: 2px solid var(--ink); outline-offset: 0;
   box-shadow: 0 0 0 200vmax color-mix(in oklab, #000 30%, transparent);
   transition: top .45s cubic-bezier(.2, .8, .2, 1), left .45s cubic-bezier(.2, .8, .2, 1), width .45s cubic-bezier(.2, .8, .2, 1), height .45s cubic-bezier(.2, .8, .2, 1);
-  animation: nx-tour-breathe 1.8s ease-in-out infinite;
 }
-@keyframes nx-tour-breathe { 50% { opacity: .7; } }
+.nx-tour-halo::before {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border: 2px solid var(--ink);
+  animation: nx-tour-breathe 2.4s ease-in-out infinite;
+}
+@keyframes nx-tour-breathe { 0%, 100% { opacity: 0; } 45% { opacity: .5; } }
 .nx-tour-line {
   position: fixed; z-index: 995; pointer-events: auto; padding: 14px 14px 10px;
   background: var(--ink); color: var(--agent); font-weight: 700; font-size: 16px; line-height: 1.35;
@@ -876,7 +887,7 @@ a.nx-fx-main { text-decoration: none; }
 .nx-tour-next, .nx-tour-tap { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; }
 .nx-tour-steps .ic { width: 16px; height: 16px; }
 .nx-tour-steps button:focus-visible { outline: var(--focus-halo); outline-offset: 3px; }
-@media (prefers-reduced-motion: reduce) { .nx-tour-halo { transition: none; animation: none; } }
+@media (prefers-reduced-motion: reduce) { .nx-tour-halo { transition: none; } .nx-tour-halo::before { display: none; } }
 
 /* weevboss hands work over (dispatch.ts): the streak to the menu, and the ring as it lands. */
 .nx-trail { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 80; overflow: visible; }
@@ -912,7 +923,7 @@ a.nx-fx-main { text-decoration: none; }
 .rq-bar { display: inline-flex; gap: 3px; }
 .rq-bar i { width: 14px; height: 4px; background: oklch(from var(--ink) l c h / .22); }
 .rq-bar i.on { background: var(--ink); }
-.rq-bar i.now { background: var(--ink); animation: rq-now 1.6s steps(2, jump-none) infinite; }
+.rq-bar i.now { background: var(--ink); animation: rq-now 2.4s ease-in-out infinite; }
 .rq-state.check .rq-bar i.now { animation: none; background: none; box-shadow: inset 0 0 0 1.5px var(--ink); }
 .rq-state.ask .rq-bar i.now { animation: none; background: var(--warn, oklch(0.8 0.16 75)); }
 .rq-state.off { opacity: .6; }
@@ -1182,13 +1193,13 @@ html ::-webkit-scrollbar { display: none; }
 .nx-mo-line { margin: 0; max-width: 24ch; font-size: clamp(1.75rem, 5.6vw, 2.6rem); line-height: 1.12; letter-spacing: -0.02em; font-weight: 400; text-wrap: balance; }
 .nx-mo-hot { font-weight: 800; }
 .nx-mo-calm .nx-mo-hot { color: var(--fluo); }
-.nx-mo-busy .nx-mo-hot { color: oklch(0.72 0.2 var(--nx-hue)); animation: nx-hue 6s linear infinite; }
+.nx-mo-busy .nx-mo-hot { color: oklch(0.72 0.2 150); animation: nx-activity 3s ease-in-out infinite; }
 [data-theme='system'] .nx-mo-busy .nx-mo-hot, [data-theme='swiss'] .nx-mo-busy .nx-mo-hot, [data-theme='paper'] .nx-mo-busy .nx-mo-hot, [data-theme='frost'] .nx-mo-busy .nx-mo-hot, [data-theme='toy'] .nx-mo-busy .nx-mo-hot, [data-theme='light'] .nx-mo-busy .nx-mo-hot, [data-theme='zen'] .nx-mo-busy .nx-mo-hot, [data-theme='botanical'] .nx-mo-busy .nx-mo-hot, [data-theme='desert'] .nx-mo-busy .nx-mo-hot, [data-theme='newsprint'] .nx-mo-busy .nx-mo-hot, [data-theme='seaglass'] .nx-mo-busy .nx-mo-hot ,
 [data-theme='mist'] .nx-mo-busy .nx-mo-hot,
 [data-theme='glade'] .nx-mo-busy .nx-mo-hot,
 [data-theme='floe'] .nx-mo-busy .nx-mo-hot,
 [data-theme='arcade'] .nx-mo-busy .nx-mo-hot,
-[data-theme='ribbon'] .nx-mo-busy .nx-mo-hot{ color: oklch(0.5 0.22 var(--nx-hue)); }
+[data-theme='ribbon'] .nx-mo-busy .nx-mo-hot{ color: oklch(0.5 0.22 150); }
 .nx-mo-warn .nx-mo-hot { color: var(--warn, oklch(0.66 0.17 60)); }
 .nx-mo-crit .nx-mo-hot { color: var(--crit, oklch(0.55 0.14 50)); } /* a deeper amber, never red */
 .nx-mo-away .nx-mo-line { opacity: .75; }

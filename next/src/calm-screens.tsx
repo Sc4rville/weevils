@@ -18,7 +18,7 @@ export function SignIn({ login, linkFailed = false }: { login: (code: string) =>
   return (
     <main className="nx-signin band" style={{ '--c': 'var(--agent)' } as React.CSSProperties}>
       <div className="nx-calm">
-        <Weevil className="nx-logo-big" />
+        <Weevil className="nx-logo-big" walking={busy} />
         <p>{t.intro}</p>
         <form onSubmit={(e) => {
           e.preventDefault()
@@ -54,12 +54,12 @@ export function Away({ retry }: { retry: () => void }) {
   )
 }
 
-/** The connection dropped while the app is open: one small turning line at the top, the screen as it was under it. */
+/** The connection dropped while the app is open: one quiet line at the top, the screen as it was under it. */
 export function Reconnecting() {
   const t = useT(LM)
   return (
     <div className="nx-reconnecting" role="status" aria-live="polite">
-      <span className="syncing"><span className="syncing-pulse" aria-hidden><i /><i /><i /></span><span className="syncing-label">{t.reconnecting}</span></span>
+      <span className="syncing"><span className="syncing-label">{t.reconnecting}</span></span>
     </div>
   )
 }

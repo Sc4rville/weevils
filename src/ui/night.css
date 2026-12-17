@@ -243,20 +243,21 @@ html .agent:not(.open).has-foryou .agent-nav .fyt-words {
   right: var(--pad);
   bottom: 2px;
   height: 2px;
-  background-image: linear-gradient(90deg, transparent, color-mix(in oklch, var(--g) 40%, #f4f1ff), transparent);
-  background-size: 35% 100%;
-  background-repeat: no-repeat;
-  opacity: 0.55;
-  animation: ghost-trail 3.6s linear infinite;
-  animation-delay: calc(var(--i, 0) * -0.9s);
+  overflow: hidden;
+  opacity: .55;
+}
+.ghost-trail::before {
+  content: '';
+  display: block;
+  width: 35%;
+  height: 100%;
+  background: linear-gradient(90deg, transparent, color-mix(in oklch, var(--g) 40%, #f4f1ff), transparent);
+  animation: ghost-trail 4.8s ease-in-out infinite;
+  animation-delay: calc(var(--i, 0) * -1.3s);
 }
 @keyframes ghost-trail {
-  from {
-    background-position: -40% 0;
-  }
-  to {
-    background-position: 140% 0;
-  }
+  from { transform: translateX(-100%); }
+  to { transform: translateX(290%); }
 }
 
 .night-foot {
@@ -287,10 +288,7 @@ html .agent:not(.open).has-foryou .agent-nav .fyt-words {
   .ghost-fig {
     animation: none;
   }
-  /* The one sign of life kept, slower: the light under a working ghost. */
-  .ghost-trail {
-    animation-duration: 8s;
-  }
+  .ghost-trail::before { animation: none; transform: translateX(93%); }
 }
 
 /* ---------- The morning recap (For you, kind stat with recap) ---------- */

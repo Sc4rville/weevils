@@ -1,39 +1,32 @@
 # Motion audit · 2026-12-17
 
-The shared conversation layer from D-32 / D-40 is retained, including square bubbles, sending flight,
-streamed words, queued messages, rolling activity and completion. No animation delays real content.
+## What moves and why
 
-| Surface | Source | Finding / treatment |
+| Surface | Source | Findings and changes |
 | --- | --- | --- |
-| Page and inline loading | `src/ui/loading.tsx`, `src/styles.css` | Rigid PNG hopping, rectangular shadow, rotating diamond. Replace with articulated solid SVG, grounded gait, plain status and square content scaffolding. |
-| For you, requests, memory, keys, repositories, pages, conversations | `src/ui/{foryou,requests,memory,agent-keys,repos,pages,convs}.tsx`, `next/src/chat.tsx` | Share loading component; all inherit replacement. For you empty gets resting character, no invented feed content. |
-| Sign-in / away / reconnect | `next/src/calm-screens.tsx` | Static logo, turning diamond. Resting character for full screens, quiet opacity cue for reconnect. |
-| Empty chat / first launch | `next/src/chat.tsx`, `src/ui/setup.tsx` | First launch is the actual conversation. Empty chat gets grounded idle character; welcome and typing keep conversation timing. |
-| Tour | `next/src/tour.tsx`, `next/src/next.css` | Short spring reveal retained; replace repeatedly painted outline-offset halo with opacity breathing. |
-| Sending / thinking / queued / done | `src/ui/convo/{thread,presence,live}.tsx`, `{life,presence,composer}.css` | Already follows real state, pauses hidden, reduced motion. Preserve, including original logo in compact working marks. |
-| Navigation / band expansion | `src/ui/{shell,bands}.tsx`, `next/src/main.tsx` | Existing short Motion transitions retained; no mascot on every tap. |
-| Voice / For you waves | `src/ui/foryou.css`, `src/ui/foryou-top.css` | Real voice amplitude and opacity/transform loops retained. |
-| Night ghosts / stars | `src/ui/night.tsx`, `src/ui/night.css` | Deliberate sleep world, reduced-motion already covered. Retain its identity. |
-| Feedback / win / automation hello | `src/styles.css`, `next/src/next.css` | Existing brief state-driven feedback retained; never add a wait to success. |
-| Theme busy hue / lab feedback | `next/src/{next,lab}.css`, `src/ui/worlds.css` | Keep theme identity; new character keeps violet branding, gently mixed with theme ink for three solid faces, with no animated filters or canvas. |
+| Full page and inline waits | `src/ui/loading.tsx`, `src/styles.css`, `src/i18n/loading.ts` | A jumping cutout, bar and spinner became a six-second scene. Plain text names the request. The byline, headline and excerpt settle in once. Compact waits omit the placeholders. |
+| Mascot | `src/ui/weevil.tsx`, `src/ui/weevil.css` | The first walk slid back and forth. Feet now land in leaf coordinates. The weevil leans in, touches the dew, recoils and steps back. At rest it watches, blinks and breathes. |
+| For you | `src/ui/foryou.tsx`, `src/ui/foryou-older.ts`, `next/src/fy-side.test.tsx` | A late first batch previously expanded from zero height. It now takes its final space immediately with a short stagger. The page waits for visible history before showing the resting scene. |
+| Requests, memory, keys, repositories and conversations | `src/ui/{requests,memory,agent-keys,repos,pages,convs,threads,project-screen,softwares}.tsx`, `next/src/{factory,chat}.tsx` | The shared wait covers these pages and the machine conversation. Compact activity stars retain the meaning of active work. |
+| First connection, retry and empty chat | `src/App.tsx`, `src/ui/{login,bands,setup}.tsx`, `next/src/{main,calm-screens,chat}.tsx` | Both apps share the opening scene. The character rests during sign-in, walks during submission and greets an empty first thread while the real welcome is requested. Reconnection keeps the current screen visible. |
+| Tour and lab | `next/src/{tour.tsx,next.css,lab.css}` | A separate edge breathes around a steady tour veil. The busy switch ring uses scale and opacity. |
+| Tab transitions | `next/src/main.tsx` | A short directional move replaces full-screen travel between weevboss and For you. Side drawer, stack and drag gestures keep their direct manipulation. |
+| Sending, writing, queue, done | `src/ui/convo/{thread,presence,live}.tsx`, `src/ui/convo/{life,presence,composer}.css`, `next/src/dispatch.ts` | Retain D-32 and D-40, including square bubbles, sending flight, rolling words and real dispatch. Large screens use the same arrival curve. |
+| Voice, activity and feedback | `src/ui/{voice,bits}.tsx`, `src/styles.css`, `src/ui/{foryou,foryou-top}.css`, `next/src/next.css` | Compact marks lean gently. Machine and request marks breathe. Voice state colours, playback waves, real levels and completion feedback keep their meanings. |
+| Night mode | `src/ui/night.css` | The moving light under each ghost now translates in a clipped track. The trail rests with reduced motion. |
 
-## Shared language
+The large character uses solid SVG faces. Each animation changes only transforms or opacity. No frame loop runs
+in React. An offscreen or hidden character pauses, reduced motion leaves a still illustration, and a response can
+replace it at any point in the phrase. The real status remains separate from the decorative SVG.
 
-Small anticipation, alternating planted tripods, a weighted body, head follow-through and a quiet breathing rest.
-The character lives on a shallow stage, above the content it is waiting for. No percentage or fake completion.
-The same 220 ms ease-out entry as the conversation family, with a much slower idle. Only transforms and opacity
-animate in the new states. Pause when off screen or hidden; reduced motion is a fully still composition.
+## Evidence
 
-## Verification
-
-- 113 targeted tests pass (loading, thread never blank, conversation suite, For you peek, rare screens, tour stops and the loading contract).
-- Chromium and WebKit: 390 × 844 and 1440 × 1000, 14 palettes each, no horizontal overflow.
-- Both engines: reduced motion leaves no running animation in the loading composition.
-- Before/after video uses the actual old and new shared loading components in an isolated phone-sized
-  preview with the app styles; it is not a recording of a live network fetch or a physical iPhone.
-- Physical Safari PWA, sustained device frame rate and the complete first-launch sign-in remain unverified (T-18).
-
-The initial full `npm run check` completed: 5,768 passed, 28 failed, two unhandled API-mock errors.
-Two loading failures (old catalog copy and the old shadow/hop contract) were corrected and pass in focused reruns.
-The remaining failures involve automation/sidebar expectations, weevbook fixtures/runtime and talk timing;
-the full suite has not been rerun after those loading corrections. Final lint and both app builds pass.
+- Chromium and WebKit checked the loading component at 320, 390 and 1440 px across all 39 built-in palette variants.
+  Both engines reported no running animation with reduced motion. Sign-in, away and empty scenes fit at 320 px.
+- The full next app in both engines at 390 and 1400 px replaced the scene with a post when the intercepted request
+  resolved. The six-second comparison uses the original and updated apps in matching 390 × 844 Chromium viewports
+  with the feed request held open. The API responses were fixtures.
+- Focused tests cover first launch, loading, feed, conversation and night states. The initial full suite had failures
+  in automation, sidebar, composer, weevbook and timing checks. This pass also supplied the missing history mock
+  in the For you side-pane tests. The full suite was not rerun on this revision.
+- Physical iPhone Safari PWA frame rate and an actual first-launch account connection remain unverified (T-18).

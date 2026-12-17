@@ -6,7 +6,7 @@ _Updated 2026-12-17 by codex · shared mascot motion (D-48)_
 
 ## Now
 
-- Shared loading and large mascot moments now use an articulated, grounded weevil and square content scaffolds; conversation motion retained (D-48). Physical iPhone performance review waits in T-18.
+- The weevil walks on a leaf, inspects a dewdrop, and yields immediately to the first posts. First launch shares the scene and conversation motion stays intact (D-48). Physical iPhone performance review waits in T-18.
 - Six additional themes: Mist, Glade and Floe follow device light/dark; Orbit, Arcade and Ribbon bring distinct worlds. Browser review and focused tests pass; physical-phone review waits in T-17.
 - One install line on Mac and Linux; the onboarding runs once at first launch (the person connects their own AI, then
   the phone, then whether to keep their conversations) and ends at their first real request.

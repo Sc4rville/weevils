@@ -4,6 +4,7 @@
 
 ## 2026-12
 
+- 2026-12-17 · The weevil walks up to a dewdrop. For you settles straight into its first visible batch. Opening, sign-in, first welcome, tabs and small activity marks share the new timing. See docs/design/motion-audit.md and T-18.
 - 2026-12-17 · A setup question (key paste, address, choice) turns the composer itself: ink ground, label + maker page, full-width masked field, cancel/paste/send in the box's own row; find signs leave meanwhile; looked at in 13 theme halves on a phone, 2 on desktop · f649634
 - 2026-12-17 · Camera hidden for now at the owner's request: next/src/camera-shown.ts false, not mounted, tour stop skipped; code kept · 94394c5
 - 2026-12-16 · Refined the six layouts and their motion, keeping the shared focus treatment. All 246 focused checks pass. Tested at phone and desktop sizes in Chromium and WebKit. Physical device review remains in T-17. · f051a3b2 and this commit

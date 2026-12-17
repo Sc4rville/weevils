@@ -42,6 +42,7 @@ import { markSeen, tapHint } from './hints'
 import { flash, keepInPlace, reveal, useFollow } from './follow'
 import { mergePending, type Pending } from './pending'
 import { Chip, KeyChip, SetupChips, SetupComposer, SyncStatusLine, flowVoice, useFlow, useWelcome, withoutStandIn } from './setup'
+import { Weevil } from './weevil'
 import { ForYouPeek, TopWords, useTop, type Top } from './foryou-top'
 import { SleepButton } from './night'
 
@@ -327,6 +328,7 @@ export function AgentBand() {
           className="chat"
           aria-live="polite"
         >
+          {greeting && !main.length && <Weevil className="wv-welcome" />}
           <div ref={th.ref} className="ask-thread">
             <Messages messages={main} author="weevboss" working={snap.mainWorking || greeting || !!snap.devil?.working} after={(id) => <>{qa(th.after(id), `${th.a.asking}:${!!th.a.shown}:${th.a.waiting}`)}{chipsOf(id)}</>} chip={chipIn} />
           </div>

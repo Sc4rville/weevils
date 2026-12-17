@@ -14,6 +14,7 @@ import { AgentBand, FootBand, ProjectBand } from './ui/bands'
 import { spring } from './ui/bits'
 import { H24Rail } from './ui/h24'
 import { TalkProvider } from './ui/auto-talk'
+import { WeevilLoading } from './ui/loading'
 import { Login } from './ui/login'
 import { RelayBand } from './ui/relay'
 import { Tips } from './ui/tips'
@@ -500,7 +501,7 @@ export default function App() {
           <div className="in head">
             <span className="name">weevils</span>
           </div>
-          <div className="in meta summary">{live.offline ? t.offline : t.connecting}</div>
+          {live.offline ? <div className="in meta summary">{t.offline}</div> : <WeevilLoading inline kind="opening" />}
         </section>
       </main>
     )

@@ -2422,21 +2422,18 @@ button.copy.done {
 .msg.working .who {
   font-size: 0.9375rem;
 }
-/* weevboss at work: its logo wiggling like a happy little weevil (a hop, a tilt each way, a small squash), then the
-   three dots; no words. Reduced motion: it only breathes. */
-.working-logo.weevboss-logo { display: inline-block; width: 1.6em; height: 1.6em; vertical-align: -0.45em; transform-origin: 50% 90%; animation: weevil-wiggle 1.1s ease-in-out infinite; }
+/* Compact activity outside a conversation. The presence line keeps its own timing. */
+.working-logo.weevboss-logo { display: inline-block; width: 1.6em; height: 1.6em; vertical-align: -0.45em; transform-origin: 50% 90%; animation: wv-attend 3s ease-in-out infinite; }
 .boss-working { display: inline-flex; align-items: center; gap: .35em; }
 .boss-working .dots { margin-left: 0; font-size: 1.25em; line-height: 1; }
-@keyframes weevil-wiggle {
-  0%, 100% { transform: translateY(0) rotate(0deg) scale(1, 1); }
-  15% { transform: translateY(0) rotate(0deg) scale(1.08, .92); }
-  30% { transform: translateY(-3px) rotate(-9deg) scale(.96, 1.05); }
-  50% { transform: translateY(0) rotate(0deg) scale(1.04, .96); }
-  70% { transform: translateY(-3px) rotate(9deg) scale(.96, 1.05); }
-  85% { transform: translateY(0) rotate(0deg) scale(1.03, .97); }
+@keyframes wv-attend {
+  32% { transform: rotate(-5deg) scaleY(1.05); }
+  55% { transform: rotate(2deg) scaleY(.97); }
+  72% { transform: none; }
 }
-@media (prefers-reduced-motion: reduce) { .working-logo.weevboss-logo { animation: weevil-breathe 2.4s ease-in-out infinite; } }
-@keyframes weevil-breathe { 50% { opacity: .6; } }
+@media (prefers-reduced-motion: reduce) {
+  .working-logo.weevboss-logo, .voice .voice-logo, .voice .voice-logo .voice-svg { animation: none; }
+}
 
 /* Vert fluo : ce qui travaille, en ce moment. */
 :root {
@@ -3305,7 +3302,7 @@ button.copy.done {
 .voice-logo.rec {
   color: color-mix(in oklab, var(--anim-rec) 35%, var(--ink));
   transform: rotate(-8deg);
-  animation: voice-breathe 1.1s ease-in-out infinite;
+  animation: voice-breathe 1.5s ease-in-out infinite;
 }
 
 /* Keep the original recording hue visible instead of desaturating it with the idle theme filter. */
@@ -3314,7 +3311,7 @@ button.copy.done {
 .voice-logo.wait {
   color: var(--anim-wait);
   transform: rotate(-4deg);
-  animation: pulse 0.9s ease-in-out infinite;
+  animation: wv-attend 3s ease-in-out infinite;
 }
 
 .voice-logo.ready {
@@ -4807,39 +4804,59 @@ main.stack {
 }
 @media (prefers-reduced-motion: reduce) { .win-shine { animation: none; } }
 
-/* Loading shares the conversation entry curve; content replaces it immediately on arrival. */
-.weevil-loading { display: flex; flex-direction: column; align-items: center; padding: 28px var(--pad, 18px) 36px; min-height: min(60vh, 520px); color: var(--ink); pointer-events: none; animation: wv-arrive 220ms cubic-bezier(.23,1,.32,1) both; }
-.weevil-loading.inline { min-height: 200px; padding: 12px; justify-content: center; }
-.weevil-loading-stage { width: min(100%, 400px); display: flex; justify-content: center; padding: 12px 0 0; background: radial-gradient(ellipse at 50% 70%, color-mix(in oklab, currentColor 5%, transparent), transparent 68%); }
-.weevil-loading-stage .weevil-character { width: 190px; }
-.syncing { display: inline-flex; align-items: center; gap: 10px; font-size: .875rem; font-weight: 500; color: inherit; }
-.syncing-label { opacity: .72; }
-.syncing-pulse { display: inline-flex; gap: 3px; align-items: center; }
-.syncing-pulse i { width: 3px; height: 3px; background: currentColor; animation: wv-pulse 1.8s ease-in-out infinite; }
-.syncing-pulse i:nth-child(2) { animation-delay: .18s; } .syncing-pulse i:nth-child(3) { animation-delay: .36s; }
-.weevil-loading-sync { margin: 8px 0 28px; }
-.weevil-skeleton { width: min(100%, 440px); display: grid; gap: 12px; }
-.weevil-skeleton-card { padding: 22px; background: color-mix(in oklab, currentColor 4%, transparent); border: 1px solid color-mix(in oklab, currentColor 7%, transparent); animation: wv-arrive 360ms cubic-bezier(.23,1,.32,1) both; }
-.weevil-skeleton-card:nth-child(2) { animation-delay: 80ms; opacity: .6; }
-.weevil-skeleton-card i { display: block; height: 7px; margin-bottom: 10px; width: 100%; background: currentColor; opacity: .07; }
-.weevil-skeleton-card i:first-child { width: 28%; height: 5px; margin-bottom: 18px; opacity: .12; }
-.weevil-skeleton-card i:nth-child(2) { width: 78%; height: 12px; opacity: .12; }
-.weevil-skeleton-card i:last-child { width: 60%; margin: 0; }
-.weevil-empty { display: flex; flex-direction: column; align-items: center; padding: 28px 18px; text-align: center; animation: wv-arrive 220ms cubic-bezier(.23,1,.32,1) both; }
-.weevil-empty .weevil-character { width: 138px; }
-.weevil-loading.paused * { animation-play-state: paused; }
-@keyframes wv-arrive { from { opacity: 0; transform: translateY(6px); } }
-@keyframes wv-pulse { 0%,100% { opacity: .25; } 45% { opacity: .8; } }
-@media (prefers-reduced-motion: reduce) {
-  .weevil-loading, .weevil-empty, .weevil-skeleton-card, .syncing-pulse i { animation: none; }
+/* A single scene, followed by the same byline, headline and excerpt rhythm as the stream. */
+.weevil-empty, .weevil-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  color: var(--ink);
+  text-align: center;
+  padding: clamp(12px, 5dvh, 60px) 0 24px;
+  pointer-events: none;
+  animation: wv-arrive var(--life) var(--life-out) both;
 }
+.weevil-loading .weevil-character, .weevil-empty .weevil-character {
+  width: min(100%, 430px, 54dvh);
+}
+.weevil-loading.inline { padding: 8px 0; }
+.weevil-loading.inline .weevil-character { width: min(100%, 218px, 38dvh); }
+.wv-welcome.weevil-character { width: min(100%, 260px, 40dvh); margin-inline: auto; }
+.syncing { display: inline-flex; color: inherit; font-size: .92rem; font-weight: 500; }
+.weevil-loading-sync {
+  margin: 4px var(--pad, 18px) 0;
+  font-size: clamp(1.05rem, 4.8vw, 1.35rem);
+  font-weight: 700;
+  letter-spacing: -.025em;
+  text-wrap: balance;
+}
+.inline .weevil-loading-sync { font-size: 1rem; }
+.weevil-skeleton { width: min(84%, 416px); margin-top: clamp(22px, 5dvh, 48px); }
+.weevil-skeleton-card {
+  display: grid;
+  gap: 10px;
+  padding-block: 22px;
+  border-top: 1px solid color-mix(in oklab, currentColor 9%, transparent);
+  animation: wv-arrive .36s var(--life-out) both;
+}
+.weevil-skeleton-card + .weevil-skeleton-card { animation-delay: 65ms; opacity: .46; }
+.weevil-skeleton-card i { background: currentColor; height: 8px; opacity: .07; }
+.weevil-skeleton-card i:first-child { width: 26%; margin-bottom: 5px; height: 6px; opacity: .12; }
+.weevil-skeleton-card i:nth-child(2) { width: 76%; height: 14px; opacity: .14; }
+.weevil-skeleton-card + div i:nth-child(2) { width: 58%; }
+.weevil-skeleton-card + div i:last-child { width: 87%; }
+.weevil-empty.fy-end .in { justify-content: center; padding-top: 4px; }
+@keyframes wv-arrive { from { opacity: 0; transform: translateY(6px); } }
+@media (prefers-reduced-motion: reduce) {
+  .weevil-loading, .weevil-empty, .weevil-skeleton-card { animation: none; }
+}
+@media (max-height: 480px) { .weevil-skeleton { display: none; } }
 
 /* A new automation before anything is said (auto-page.tsx Talk): its sign, one line that says it, one that says what
    to write, together in the middle of the empty talk, never a lone line pinned to its top (2026-11-30). Flat: ink only. */
 .auto-discuss {
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0;
   min-height: min(58dvh, 560px); padding: 32px var(--pad, 18px); text-align: center; color: var(--ink);
-  animation: auto-hello-in .42s cubic-bezier(.32, .72, 0, 1) both;
+  animation: auto-hello-in var(--life) var(--life-out) both;
 }
 .auto-hello-mark { width: 44px; height: 44px; margin-bottom: 18px; }
 .auto-hello-head { margin: 0; font-size: clamp(1.5rem, 1.2rem + 1.2vw, 2rem); font-weight: 800; line-height: 1.15; letter-spacing: -0.015em; text-wrap: balance; }

@@ -77,7 +77,7 @@ import { NextSitePage, SiteRows } from './sites.tsx'
 import { NextOwnPage, OwnGroup, sideLine, useReleaseNotes } from './own.tsx'
 import OM from '../../src/i18n/own-column.ts'
 import { TourLayer, useTour } from './tour.tsx'
-import { Syncing } from '../../src/ui/loading.tsx'
+import { WeevilLoading } from '../../src/ui/loading.tsx'
 import { Away, Reconnecting, SignIn } from './calm-screens.tsx'
 import { CalmBoundary } from '../../src/ui/calm-boundary.tsx'
 import { lastOpened, noteOpened } from './recent.ts'
@@ -642,7 +642,7 @@ function BossInner({ snap, stars, theme, safeT, openSide, ctx, placeholder, labe
       <div className="nx-panes" ref={panes} onPointerDown={swipe}>
         <AnimatePresence initial={false} custom={dir}>
           {top === 'foryou' && snap.foryou ? (
-            <motion.div key="fy" ref={setFyPane} className={`nx-pane nx-fy${fyWide ? ' fy-wide' : ''}`} custom={dir} variants={PANE} initial="enter" animate="shown" exit="leave" transition={PANEL}>
+            <motion.div key="fy" ref={setFyPane} className={`nx-pane nx-fy${fyWide ? ' fy-wide' : ''}`} custom={dir} variants={PANE} initial="enter" animate="shown" exit="leave" transition={TAB_CHANGE}>
               <Ctx.Provider value={{ ...ctx, back: () => setTop('boss') }}>
                 {/* On a wide pane, the conversation behind the post being read sits on its left (fy-side.tsx). */}
                 <ForYouBeside pane={fyPane} on={fyWide}>
@@ -651,7 +651,7 @@ function BossInner({ snap, stars, theme, safeT, openSide, ctx, placeholder, labe
               </Ctx.Provider>
             </motion.div>
           ) : (
-            <motion.div key="boss" className={`nx-pane${devilOn ? ' devil-on' : ''}`} custom={dir} variants={PANE} initial="enter" animate="shown" exit="leave" transition={PANEL}>
+            <motion.div key="boss" className={`nx-pane${devilOn ? ' devil-on' : ''}`} custom={dir} variants={PANE} initial="enter" animate="shown" exit="leave" transition={TAB_CHANGE}>
               <Chat id={null} messages={snap.main} working={snap.mainWorking || devilWorking} queued={snap.mainQueued > 0} queue={snap.mainWaiting} stoppable={!!snap.stops && !devilWorking} draft={snap.mainDraft} draftReplyTo={snap.mainDraftReplyTo} author="weevboss"
                 placeholder={devilOn ? td.placeholder : placeholder} label={devilOn ? td.placeholder : label}
                 send={(text, files) => (devilOn ? api.devil(text) : files?.length ? api.mainAttach(text, files) : api.main(text))} />
@@ -691,10 +691,11 @@ function RecentStrip({ snap, s, color, safeT, onPull, carried }: { snap: Snapsho
 }
 
 /** The two screens slide side by side, the way the words read: For you comes from the right, weevboss from the left. */
+const TAB_CHANGE = { duration: .26, ease: [.23, 1, .32, 1] } as const
 const PANE = {
-  enter: (d: number) => ({ x: `${d * 100}%`, opacity: 0.6 }),
+  enter: (d: number) => ({ x: d * 32, opacity: 0 }),
   shown: { x: 0, opacity: 1 },
-  leave: (d: number) => ({ x: `${-d * 100}%`, opacity: 0.6 }),
+  leave: (d: number) => ({ x: -d * 20, opacity: 0, transition: { duration: .12 } }),
 }
 
 function App() {
@@ -1014,11 +1015,9 @@ function App() {
   }
   const spot = useCallback(() => spotRef.current(), [])
 
-  if (auth === 'checking') return <main className="nx-center" />
   if (auth === 'out') return <SignIn login={login} linkFailed={authInfo.linkFailed} />
   if (auth === 'away') return <Away retry={authInfo.retry} />
-  // Before the first snapshot: the small turning « synchronisation… » line, never a blank screen with a lone mark.
-  if (!snap) return <main className="nx-center"><Syncing /></main>
+  if (auth === 'checking' || !snap) return <main className="nx-center"><WeevilLoading inline kind="opening" /></main>
 
   const stars = snap.sessions.filter((s) => !s.archived && working(s))
     // In the order they started, so a new agent's star takes the next slot and the others stay put.

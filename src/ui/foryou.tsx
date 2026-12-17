@@ -715,17 +715,17 @@ function Slot({ item, index, alt, opening: atOpening }: { item: ForYouItem; inde
   )
   const left = present ? undefined : leftAs(id)
   // Opening the page: the first six come in one after the other, the next ones as they reach the screen (once).
-  const later = opening && index >= 6
+  const later = !calm && opening && index >= 6
   return (
     <motion.div
       className="clip fy-slot"
       variants={variants.slot}
-      initial={opening ? { opacity: 0, y: 22 } : { opacity: 0, height: 0 }}
+      initial={calm ? false : opening ? { opacity: 0, y: 8 } : { opacity: 0, height: 0 }}
       animate={later ? undefined : opening ? { opacity: 1, y: 0 } : { opacity: 1, height: 'auto' }}
       whileInView={later ? { opacity: 1, y: 0 } : undefined}
       viewport={later ? { once: true, amount: 0.05 } : undefined}
       exit="gone"
-      transition={opening && !later ? { ...spring, delay: index * 0.04 } : spring}
+      transition={calm ? { duration: 0 } : opening ? { duration: .24, ease: [.23, 1, .32, 1], delay: later ? 0 : index * .026 } : spring}
     >
       {left && (
         <div className={`band invert fy-left fy-left-${leaving(id) < 0 ? 'l' : 'r'}`} role="status">
@@ -752,8 +752,9 @@ export function altsOf(items: ForYouItem[], colorOf: (i: ForYouItem) => string):
 function Stream({ items }: { items: ForYouItem[] }) {
   const opening = useRef(true)
   useEffect(() => {
-    opening.current = false
-  }, [])
+    // The first real batch can arrive after the loading scene. Keep its final height from the first paint.
+    if (items.length) opening.current = false
+  }, [items.length])
   const { colors } = useApp()
   const authors = useAuthors()
   // A talk stands on the page's own ground (talks.css), whatever its project's colour: so does a post of weevboss's.
@@ -845,10 +846,9 @@ export function ForYouPage(_: { who?: string } = {}) {
         <SheetCtx.Provider value={setSheet}>
           <Stream items={stream} />
         </SheetCtx.Provider>
-        {/* Before the stream's first answer: the weevil and « syncing… », never a blank page. */}
-        {!fy.feed && !shown.length && <WeevilLoading />}
-        {/* The stream's end says nothing: only an empty stream gets its one calm line. */}
-        {fy.feed && !older.more && !shown.length && (
+        {/* Keep the scene until the first visible batch, including any posts loaded from history. */}
+        {!stream.length && (!fy.feed || older.more) && <WeevilLoading kind="feed" />}
+        {!stream.length && fy.feed && !older.more && (
           <div className="fy-end fy-quiet weevil-empty">
             <Weevil />
             <div className="in meta">{t.empty}</div>

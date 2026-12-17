@@ -1363,3 +1363,4 @@ html ::-webkit-scrollbar { display: none; }
 :is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer .lens-menu[data-place='aside'] { position: absolute; z-index: 2; white-space: nowrap; }
 :is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer .lens-menu .suggest { max-width: none; }
 :is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer .lens-menu .suggest[data-on] { background: color-mix(in oklab, currentColor 18%, transparent); font-weight: 600; }
+.nx-recent.nx-recent-row { touch-action: pan-y; }

@@ -15,6 +15,21 @@ const STAR = 'M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9'
 
 /** reserve: the band's middle kept clear (the « weevboss · for you » words), in px each side of the centre. */
 export function Sky({ ids, theme, onTap, reserve = 0 }: { ids: string[]; theme: Theme; onTap?: () => void; reserve?: number }) {
+  // A theme whose signs are bitmaps (2003, src/ui/dress.ts `bitmap`): one plain element per agent at work, in a row
+  // from the right, its sheet putting an animated GIF in each; no canvas.
+  if (dressOf(theme)?.bitmap) return <BitmapSky ids={ids} onTap={onTap} />
+  return <CanvasSky ids={ids} theme={theme} onTap={onTap} reserve={reserve} />
+}
+
+function BitmapSky({ ids, onTap }: { ids: string[]; onTap?: () => void }) {
+  return (
+    <div className="nx-sky nx-sky-px" onClick={onTap} role="img" aria-label={ids.length === 1 ? '1 agent at work' : `${ids.length} agents at work`}>
+      {ids.map((id) => <i key={id} />)}
+    </div>
+  )
+}
+
+function CanvasSky({ ids, theme, onTap, reserve }: { ids: string[]; theme: Theme; onTap?: () => void; reserve: number }) {
   const keep = useRef(reserve)
   keep.current = reserve
   const canvas = useRef<HTMLCanvasElement>(null)

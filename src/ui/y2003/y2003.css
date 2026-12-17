@@ -1,0 +1,524 @@
+@import url(./y2003-icons.css);
+/* 2003 (docs/themes.md « 2003 », CHALLENGE.md beside this file): weevils as if it had shipped in 2003. This sheet is
+   the theme's whole look, and it is written as a 2003 stylesheet: CSS2 properties and selectors (type, class, id,
+   attribute, descendant, child, :first-child, :hover, :active, :focus, :before, :after), px and em, hex colours, and
+   GIF89a bitmaps (src/ui/y2003/px, drawn by scripts/y2003-bitmaps.mjs) for every bevel's gloss, every sign and every
+   moving thing. Modern properties appear only to be switched off (none, 0, normal, auto); the two bends are said in
+   CHALLENGE.md. Its colours are the theme's tokens (src/styles.css :root[data-theme='y2003']); the palette, the bevel
+   rule and the type scale are written in CHALLENGE.md before anything here. The !important marks are 2003's own
+   answer to a stronger rule elsewhere. weevils' own rule holds here too (docs/design/contrast-not-lines.md): the only
+   edges drawn are a control's relief, its bevel; nothing is underlined, ruled off or outlined. */
+
+/* ---------- 1. What 2003 didn't have, switched off ---------- */
+
+html[data-theme='y2003'] *,
+html[data-theme='y2003'] *:before,
+html[data-theme='y2003'] *:after {
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  text-shadow: none !important;
+  background-image: none !important;
+  transition: none !important;
+  animation: none !important;
+  filter: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  mask-image: none !important;
+  -webkit-mask-image: none !important;
+  letter-spacing: normal !important;
+}
+html[data-theme='y2003'] body { font-size: 13px; line-height: 1.4; }
+
+/* ---------- 2. Signs: 16 × 16 bitmaps (y2003-icons.css names each) ---------- */
+
+/* The vector's strokes are hidden; the box shows its bitmap, pixel for pixel. On a high-density screen the browser
+   doubles or triples each pixel: told to keep them square, not to smear them (the one bend, CHALLENGE.md). */
+html[data-theme='y2003'] svg.ic,
+html[data-theme='y2003'] svg.mark {
+  width: 16px !important;
+  height: 16px !important;
+  background-repeat: no-repeat !important;
+  background-position: 50% 50% !important;
+  background-color: transparent !important;
+  image-rendering: pixelated;
+  vertical-align: middle;
+}
+html[data-theme='y2003'] svg.ic *,
+html[data-theme='y2003'] svg.mark * { display: none !important; }
+/* The working star: an animated GIF, four frames. On the title bar, the lime one. */
+html[data-theme='y2003'] .spin svg.ic { background-image: url(./px/star-run.gif) !important; }
+html[data-theme='y2003'] .spin { display: inline-block; line-height: 0; }
+/* What runs alone: its loop's segment going round, eight frames. weevils' own signature stays still, in ink. */
+html[data-theme='y2003'] svg.auto-mark { background-image: url(./px/auto-run.gif) !important; }
+html[data-theme='y2003'] .recursive-identity svg.auto-mark { background-image: url(./px/i-cycle.gif) !important; }
+/* A link's brand mark is a mask over a vector (2003 had neither): gone; a site's own icon (a favicon) stays. */
+html[data-theme='y2003'] .lk-mark { display: none !important; }
+html[data-theme='y2003'] img.lk-mark { display: inline-block !important; width: 16px; height: 16px; padding: 0; border: 0; background-color: transparent; }
+
+/* weevboss's face: its logo as a GIF in three tones, the theme's --logo-filter baked into them (the vector and its
+   filter hidden). */
+html[data-theme='y2003'] svg.weevboss-logo { background: transparent url(./px/logo-26.gif) no-repeat 50% 50% !important; image-rendering: pixelated; }
+html[data-theme='y2003'] svg.weevboss-logo * { display: none !important; }
+html[data-theme='y2003'] svg.nx-tour-logo { background-image: url(./px/logo-18.gif) !important; }
+html[data-theme='y2003'] svg.voice-svg { width: 44px !important; height: 44px !important; background-image: url(./px/logo-44.gif) !important; }
+html[data-theme='y2003'] .voice-logo.rec svg.voice-svg { background-image: url(./px/logo-44-rec.gif) !important; }
+html[data-theme='y2003'] .voice-logo { transform: none !important; }
+
+/* The weevils mark, alive: an animated GIF sprite, walking while something loads, breathing while a place is empty. */
+html[data-theme='y2003'] .weevil-character svg { display: none !important; }
+html[data-theme='y2003'] .weevil-character {
+  width: 96px !important;
+  height: 84px !important;
+  background: transparent url(./px/weevil-rest.gif) no-repeat 50% 50% !important;
+  image-rendering: pixelated;
+}
+html[data-theme='y2003'] .weevil-character.walking { background-image: url(./px/weevil-walk.gif) !important; }
+html[data-theme='y2003'] .weevil-character.miniature,
+html[data-theme='y2003'] .working-logo.weevil-character { width: 24px !important; height: 21px !important; background-image: url(./px/weevil-mini-rest.gif) !important; }
+html[data-theme='y2003'] .weevil-character.miniature.walking,
+html[data-theme='y2003'] .working-logo.weevil-character.walking { background-image: url(./px/weevil-mini-walk.gif) !important; }
+html[data-theme='y2003'] .wv-mark .weevil-character { width: 24px !important; height: 21px !important; }
+
+/* « Loading… » as 2003 said it: the words, and blue blocks marching through a sunken track (an animated GIF). */
+html[data-theme='y2003'] .weevil-loading .wv-announcement {
+  position: static;
+  width: auto;
+  height: auto;
+  overflow: visible;
+  clip-path: none;
+  margin-top: 8px;
+  font-size: 11px;
+  color: #000033;
+}
+html[data-theme='y2003'] .weevil-loading .wv-announcement:after {
+  content: '';
+  display: block;
+  width: 98px;
+  height: 12px;
+  margin: 6px auto 0;
+  border: 1px solid;
+  border-color: #9C98B8 #FFFFFF #FFFFFF #9C98B8;
+  background: #FFFFFF url(./px/blocks.gif) no-repeat 0 0 !important;
+}
+html[data-theme='y2003'] .weevil-skeleton { display: none !important; }
+
+/* The caret at rest: a GIF that blinks eight times at 530 ms, then stays. */
+html[data-theme='y2003'] form.composer .rest-caret {
+  background: transparent url(./px/caret.gif) no-repeat 0 50% !important;
+  border: 0 !important;
+  width: 2px;
+}
+
+/* A reaction: its own 16 × 16 bitmap where the emoji stood (the words pushed out of the box: 2003's image
+   replacement). */
+html[data-theme='y2003'] .reaction-emoji[data-r] {
+  display: inline-block;
+  width: 16px !important;
+  height: 16px !important;
+  overflow: hidden;
+  text-indent: -999px;
+  font-size: 13px !important;
+  line-height: 16px !important;
+  vertical-align: middle;
+  background-repeat: no-repeat !important;
+  background-position: 0 0 !important;
+  image-rendering: pixelated;
+}
+html[data-theme='y2003'] .reaction-emoji[data-r='seen'] { background-image: url(./px/r-seen.gif) !important; }
+html[data-theme='y2003'] .reaction-emoji[data-r='sent'] { background-image: url(./px/r-sent.gif) !important; }
+html[data-theme='y2003'] .reaction-emoji[data-r='working'] { background-image: url(./px/r-working.gif) !important; }
+html[data-theme='y2003'] .reaction-emoji[data-r='finished'] { background-image: url(./px/r-finished.gif) !important; }
+html[data-theme='y2003'] .reaction-emoji[data-r='done'] { background-image: url(./px/r-done.gif) !important; }
+html[data-theme='y2003'] .reaction-emoji[data-r='waiting'] { background-image: url(./px/r-waiting.gif) !important; }
+html[data-theme='y2003'] .reaction-emoji[data-r='answered'] { background-image: url(./px/r-answered.gif) !important; }
+html[data-theme='y2003'] .reaction-emoji[data-r='ignored'] { background-image: url(./px/r-ignored.gif) !important; }
+html[data-theme='y2003'] .reaction-btn {
+  padding: 2px 3px !important;
+  background: #E3E1EE !important;
+  border: 1px solid !important;
+  border-color: #FFFFFF #4C4870 #4C4870 #FFFFFF !important;
+}
+
+/* ---------- 3. Words ---------- */
+
+/* Living links: in the colour weevils gives their kind (shared/link-colors.ts), solid. Never underlined, 2003 or not:
+   nothing in weevils is (test/no-underline.test.ts); colour and weight say it. */
+html[data-theme='y2003'] a.living,
+html[data-theme='y2003'] .living {
+  -webkit-text-fill-color: currentColor !important;
+  color: var(--lk-a, #0033CC) !important;
+}
+html[data-theme='y2003'] a { color: #0033CC; }
+html[data-theme='y2003'] a:visited { color: #663399; }
+/* Quiet words: dimmed by colour, never by transparency. */
+html[data-theme='y2003'] .nx-row-machine,
+html[data-theme='y2003'] .nx-row-sub,
+html[data-theme='y2003'] .thread-time,
+html[data-theme='y2003'] .fy-src,
+html[data-theme='y2003'] .fy-no,
+html[data-theme='y2003'] .fy-line-more,
+html[data-theme='y2003'] .away-card .away-note,
+html[data-theme='y2003'] .reply-quote,
+html[data-theme='y2003'] .session-now,
+html[data-theme='y2003'] .msg .who,
+html[data-theme='y2003'] .nx-empty,
+html[data-theme='y2003'] .bring-when,
+html[data-theme='y2003'] .msg.band.notice-note > .in,
+html[data-theme='y2003'] .nx-fx-plan,
+html[data-theme='y2003'] .nx-fx-parts,
+html[data-theme='y2003'] .nx-mo-label,
+html[data-theme='y2003'] .nx-mo-facts dt,
+html[data-theme='y2003'] .rq-n,
+html[data-theme='y2003'] .nx-tour-count,
+html[data-theme='y2003'] .engine-handover .eh-name,
+html[data-theme='y2003'] .step-raw .meta {
+  opacity: 1 !important;
+  color: #4C4870 !important;
+}
+html[data-theme='y2003'] .thread-time { font-size: 10px !important; }
+html[data-theme='y2003'] .msg .text,
+html[data-theme='y2003'] .nx-msg { font-size: 13px !important; line-height: 1.5 !important; }
+html[data-theme='y2003'] .msg .text h1,
+html[data-theme='y2003'] .msg .text h2,
+html[data-theme='y2003'] .msg .text h3 { font-family: 'Trebuchet MS', Verdana, 'Bitstream Vera Sans', sans-serif; }
+html[data-theme='y2003'] code,
+html[data-theme='y2003'] pre,
+html[data-theme='y2003'] .code { font-size: 12px; }
+html[data-theme='y2003'] .msg .text code {
+  padding: 0 2px;
+  background: #F3F2F8;
+}
+html[data-theme='y2003'] .msg .text pre {
+  padding: 6px;
+  background: #F3F2F8;
+}
+
+/* ---------- 4. The title bar: weevboss / for you, the menu, the stars ---------- */
+
+/* A glossy violet bar (a 1 px slice, tiled across); the phone's status bar above it wears the bar's deep end. */
+html[data-theme='y2003'] .nx-top {
+  background: #3F1896 url(./px/title.gif) repeat-x 0 100% !important;
+  color: #FFFFFF;
+}
+html[data-theme='y2003'] .nx-menu {
+  top: auto !important;
+  bottom: 9px;
+  left: 8px !important;
+  width: 34px !important;
+  height: 34px !important;
+  background: #E3E1EE url(./px/btn.gif) repeat-x 0 0 !important;
+  border: 1px solid !important;
+  border-color: #FFFFFF #1F0A55 #1F0A55 #FFFFFF !important;
+  color: #000033 !important;
+}
+html[data-theme='y2003'] .nx-menu:active { background: #D2CFE2 !important; border-color: #1F0A55 #FFFFFF #FFFFFF #1F0A55 !important; padding: 1px 0 0 1px !important; }
+html[data-theme='y2003'] .nx-words { top: auto !important; bottom: 0; height: 52px; }
+html[data-theme='y2003'] .nx-words .fyt-words { padding: 0; }
+html[data-theme='y2003'] .fyt-word {
+  min-height: 28px !important;
+  padding: 0 10px !important;
+  margin: 0 !important;
+  font-family: Tahoma, Verdana, 'Bitstream Vera Sans', sans-serif;
+  font-size: 13px !important;
+  font-weight: bold !important;
+  color: #FFFFFF !important;
+  opacity: 1 !important;
+  border: 1px solid transparent;
+  background: transparent !important;
+}
+html[data-theme='y2003'] .fyt-word.on {
+  background: #4B1FA6 url(./px/toggle.gif) repeat-x 0 0 !important;
+  border-color: #1F0A55 #9A7AF0 #9A7AF0 #1F0A55;
+}
+html[data-theme='y2003'] .fyt-dot { background: #FFCC00 !important; }
+/* The sky's stars: one lime GIF star per agent at work, in a row at the bar's right. */
+html[data-theme='y2003'] .nx-sky-px {
+  position: absolute;
+  right: 6px;
+  bottom: 8px;
+  width: 72px;
+  height: 36px;
+  overflow: hidden;
+  text-align: right;
+  line-height: 0;
+  cursor: pointer;
+}
+html[data-theme='y2003'] .nx-sky-px i {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  margin: 1px 0 1px 2px;
+  background: url(./px/star-bar.gif) no-repeat 0 0 !important;
+  image-rendering: pixelated;
+}
+
+/* The strip of weevboss over a session: a title bar too. */
+html[data-theme='y2003'] .nx-peek {
+  background: #3F1896 url(./px/title.gif) repeat-x 0 100% !important;
+  color: #FFFFFF !important;
+}
+html[data-theme='y2003'] .nx-peek svg.weevboss-logo { background-image: url(./px/logo-26-light.gif) !important; }
+html[data-theme='y2003'] .nx-peek .nx-row-title { font-family: Tahoma, Verdana, 'Bitstream Vera Sans', sans-serif; font-size: 13px; font-weight: bold; }
+html[data-theme='y2003'] .nx-peek svg.ic { background-color: #E3E1EE !important; border: 1px solid; border-color: #FFFFFF #1F0A55 #1F0A55 #FFFFFF; }
+
+/* ---------- 5. The thread: a white window ---------- */
+
+html[data-theme='y2003'] .nx-stage,
+html[data-theme='y2003'] .nx-boss,
+html[data-theme='y2003'] .nx-pane { background: #FFFFFF; }
+html[data-theme='y2003'] .nx-wash { display: none !important; }
+/* What you wrote: a lilac box, square (its painted layer, the mask, set aside). */
+html[data-theme='y2003'] .nx-thread .msg.band.tone,
+html[data-theme='y2003'] .session-thread .msg.band.tone,
+html[data-theme='y2003'] .nx-me { background: #EEEEFF !important; }
+html[data-theme='y2003'] .nx-thread .msg.band.tone:before,
+html[data-theme='y2003'] .session-thread .msg.band.tone:before,
+html[data-theme='y2003'] .nx-me:before { display: none !important; }
+html[data-theme='y2003'] .nx-thread .msg.band.tone > .in,
+html[data-theme='y2003'] .session-thread .msg.band.tone > .in { padding: 6px 10px !important; }
+/* weevboss's brief in a session, and someone else's words: a pale lilac pane. */
+html[data-theme='y2003'] .nx-thread .msg.band.tone.orch,
+html[data-theme='y2003'] .session-thread .msg.band.tone.orch,
+html[data-theme='y2003'] .msg.orch { background: #F3F2F8 !important; }
+/* weevboss's note while you were away: a yellow note with an « i ». */
+html[data-theme='y2003'] .msg.band.away-card { background: #FFFFCC !important; }
+html[data-theme='y2003'] .msg.band.away-card .away-head { padding-left: 20px; background: url(./px/info.gif) no-repeat 0 0 !important; min-height: 16px; }
+/* The find signs, lying in the field's first line: plain signs, greyed when there is nothing to find. */
+html[data-theme='y2003'] .nx-find-sign { background: transparent !important; border: 0 !important; opacity: 1 !important; }
+html[data-theme='y2003'] .nx-find-sign:active { padding: 1px 0 0 1px !important; }
+html[data-theme='y2003'] .nx-find input {
+  height: 22px !important;
+  background: #FFFFCC !important;
+  font-size: 13px !important;
+}
+html[data-theme='y2003'] .nx-rail-btn { opacity: 1 !important; }
+
+/* ---------- 6. The box to write in: a toolbar, a sunken field, bevelled buttons, a status bar ---------- */
+
+html[data-theme='y2003'] .nx-composer,
+html[data-theme='y2003'] .nx-stage .page-foot,
+html[data-theme='y2003'] .nx-talk-field {
+  background: #E3E1EE url(./px/face.gif) repeat-x 0 0 !important;
+}
+/* The status bar under it, a step deeper, the size grip in its corner (the phone's bottom inset below it). */
+html[data-theme='y2003'] .nx-composer:after,
+html[data-theme='y2003'] .nx-stage .page-foot:after {
+  content: '';
+  display: block;
+  height: 14px;
+  background: #D2CFE2 url(./px/grip.gif) no-repeat 100% 1px !important;
+}
+html[data-theme='y2003'] form.composer {
+  background: transparent !important;
+  border: 0 !important;
+  margin: 0 !important;
+}
+html[data-theme='y2003'] form.composer > .in { padding: 6px 6px 4px !important; }
+html[data-theme='y2003'] form.composer textarea {
+  background: #FFFFFF !important;
+  border: 1px solid !important;
+  border-color: #4C4870 #FFFFFF #FFFFFF #4C4870 !important;
+  outline: 0 !important;
+  padding: 6px 8px !important;
+  margin-bottom: 4px !important;
+  min-height: 4em !important;
+  color: #000033 !important;
+  font-size: 16px !important;
+}
+html[data-theme='y2003'] form.composer .tool-btn,
+html[data-theme='y2003'] form.composer .send {
+  min-width: 30px !important;
+  height: 28px !important;
+  margin-top: 2px !important;
+  margin-bottom: 2px !important;
+  padding: 0 6px !important;
+  background: #E3E1EE url(./px/btn.gif) repeat-x 0 0 !important;
+  border: 1px solid !important;
+  border-color: #FFFFFF #4C4870 #4C4870 #FFFFFF !important;
+  color: #000033 !important;
+  opacity: 1 !important;
+}
+html[data-theme='y2003'] form.composer .tool-btn:active,
+html[data-theme='y2003'] form.composer .send:active {
+  background: #D2CFE2 !important;
+  border-color: #4C4870 #FFFFFF #FFFFFF #4C4870 !important;
+  padding: 1px 5px 0 7px !important;
+}
+html[data-theme='y2003'] form.composer .tool-btn + .send { margin-left: 4px !important; }
+
+/* ---------- 7. Rows, bands and windows: the side bar, settings, a session ---------- */
+
+/* The side bar: a panel (the face colour); each project a group, its head a raised strip of its own colour, its rows
+   on white. */
+html[data-theme='y2003'] .nx-side,
+html[data-theme='y2003'] .nx-side-scroll { background: #E3E1EE !important; }
+html[data-theme='y2003'] .nx-side-scroll { padding: 6px 6px 0 !important; }
+html[data-theme='y2003'] .nx-side .nx-project.band,
+html[data-theme='y2003'] .nx-settings > .band { margin: 0 0 6px !important; }
+html[data-theme='y2003'] .nx-side .nx-project.band { padding-bottom: 0 !important; }
+html[data-theme='y2003'] .nx-side .nx-project-head { min-height: 34px !important; }
+html[data-theme='y2003'] .nx-side .nx-project-line,
+html[data-theme='y2003'] .nx-side .nx-boss-row {
+  min-height: 34px !important;
+  border: 1px solid;
+  border-color: #FFFFFF #4C4870 #4C4870 #FFFFFF;
+}
+html[data-theme='y2003'] .nx-project-name {
+  font-family: 'Trebuchet MS', Verdana, 'Bitstream Vera Sans', sans-serif;
+  font-size: 15px !important;
+  font-weight: bold !important;
+}
+html[data-theme='y2003'] .nx-side .nx-row.nx-sub,
+html[data-theme='y2003'] .nx-side .nx-row.nx-sub.tone {
+  min-height: 32px !important;
+  padding-top: 3px !important;
+  padding-bottom: 3px !important;
+  background: #FFFFFF !important;
+}
+html[data-theme='y2003'] .nx-row-title { font-size: 13px; }
+html[data-theme='y2003'] .nx-row-sub { font-size: 11px !important; }
+/* The open one: selected, as a 2003 list showed it. */
+html[data-theme='y2003'] .nx-side .nx-row.nx-active,
+html[data-theme='y2003'] .nx-side .nx-row.nx-current,
+html[data-theme='y2003'] .nx-side .nx-row.nx-sub.nx-active {
+  background: #6633CC !important;
+  color: #FFFFFF !important;
+}
+html[data-theme='y2003'] .nx-side .nx-row.nx-active .nx-row-sub,
+html[data-theme='y2003'] .nx-side .nx-row.nx-active .nx-row-machine { color: #E3E1EE !important; }
+html[data-theme='y2003'] .nx-side .nx-project-head.nx-active { background: #6633CC !important; color: #FFFFFF !important; }
+/* On the selection's violet, the working star is the title bar's lime one. */
+html[data-theme='y2003'] .nx-side .nx-active .spin svg.ic { background-image: url(./px/star-bar.gif) !important; }
+html[data-theme='y2003'] .nx-project-foot { background: #FFFFFF !important; }
+html[data-theme='y2003'] .nx-side .ch,
+html[data-theme='y2003'] .nx-project-line .ch {
+  min-width: 26px;
+  height: 24px !important;
+  min-height: 24px !important;
+  margin: 2px 1px;
+  padding: 0 4px !important;
+  background: #E3E1EE url(./px/btn.gif) repeat-x 0 0 !important;
+  border: 1px solid !important;
+  border-color: #FFFFFF #4C4870 #4C4870 #FFFFFF !important;
+  color: #000033 !important;
+}
+
+/* Settings: a group under a face-coloured head; each row its value in a drop-down box. */
+html[data-theme='y2003'] .settings-band .in.head,
+html[data-theme='y2003'] .nx-settings .settings-band > .in:first-child {
+  background: #E3E1EE url(./px/face.gif) repeat-x 0 0 !important;
+}
+html[data-theme='y2003'] .settings-band h2,
+html[data-theme='y2003'] .settings-fold {
+  font-family: 'Trebuchet MS', Verdana, 'Bitstream Vera Sans', sans-serif;
+  font-size: 15px !important;
+  font-weight: bold !important;
+}
+html[data-theme='y2003'] .nx-settings button.row,
+html[data-theme='y2003'] .settings-band button.row {
+  background: #FFFFFF !important;
+  min-height: 32px;
+}
+html[data-theme='y2003'] .nx-settings .row .val {
+  padding: 1px 20px 1px 4px !important;
+  background: #FFFFFF url(./px/drop.gif) no-repeat 100% 50% !important;
+  border: 1px solid;
+  border-color: #9C98B8 #FFFFFF #FFFFFF #9C98B8;
+  font-size: 11px;
+  min-height: 18px;
+  line-height: 16px;
+}
+
+/* A session: its head a title bar with a bevelled back button; its words on a white window. */
+html[data-theme='y2003'] .page-head.band,
+html[data-theme='y2003'] .page-head.band.tone {
+  background: #3F1896 url(./px/title.gif) repeat-x 0 100% !important;
+  color: #FFFFFF !important;
+}
+html[data-theme='y2003'] .page-head.band .back,
+html[data-theme='y2003'] .page-head.band .nx-head-btn {
+  min-width: 30px;
+  min-height: 28px !important;
+  height: 28px;
+  padding: 0 6px !important;
+  background: #E3E1EE url(./px/btn.gif) repeat-x 0 0 !important;
+  border: 1px solid !important;
+  border-color: #FFFFFF #1F0A55 #1F0A55 #FFFFFF !important;
+  color: #000033 !important;
+}
+html[data-theme='y2003'] .page-head.band .back:active,
+html[data-theme='y2003'] .page-head.band .nx-head-btn:active { background: #D2CFE2 !important; border-color: #1F0A55 #FFFFFF #FFFFFF #1F0A55 !important; }
+html[data-theme='y2003'] .page-head .session-context { color: #FFFFFF !important; font-family: Tahoma, Verdana, 'Bitstream Vera Sans', sans-serif; font-weight: bold; font-size: 13px; }
+html[data-theme='y2003'] .page-head .link.inline { color: #FFFFFF !important; font-size: 11px; }
+html[data-theme='y2003'] .page.session-page,
+html[data-theme='y2003'] .page.session-page .page-body { background: #FFFFFF !important; }
+html[data-theme='y2003'] .session-heading .h2 {
+  font-family: 'Trebuchet MS', Verdana, 'Bitstream Vera Sans', sans-serif;
+  font-size: 18px !important;
+  font-weight: bold !important;
+  color: #000033;
+}
+html[data-theme='y2003'] .session-thread .msg .who { font-size: 11px !important; font-weight: bold !important; color: #6633CC !important; }
+html[data-theme='y2003'] .msg button.copy.msg-copy {
+  background: #E3E1EE url(./px/btn.gif) repeat-x 0 0 !important;
+  border: 1px solid !important;
+  border-color: #FFFFFF #4C4870 #4C4870 #FFFFFF !important;
+  color: #000033 !important;
+}
+
+/* ---------- 8. For you: a desk of windows (a title strip, a white body, on a tiled desk) ---------- */
+
+html[data-theme='y2003'] .nx-fy,
+html[data-theme='y2003'] .nx-fy .page,
+html[data-theme='y2003'] .fy-page,
+html[data-theme='y2003'] .fy-body { background: #9999CC url(./px/desk.gif) repeat 0 0 !important; }
+html[data-theme='y2003'] .fy-body .fy-slot { padding: 5px 8px !important; }
+html[data-theme='y2003'] .fy-body .fy-item.band,
+html[data-theme='y2003'] .fy-post,
+html[data-theme='y2003'] .fy-post.fy-alt { background: #FFFFFF !important; }
+/* The post's head: a title bar, who posted it in white; its title under it, in the window. */
+html[data-theme='y2003'] .fy-post .fy-src {
+  display: block;
+  margin: 0 0 6px !important;
+  padding: 3px 6px;
+  background: #3F1896 url(./px/title-s.gif) repeat-x 0 0 !important;
+  color: #FFFFFF !important;
+  font-family: Tahoma, Verdana, 'Bitstream Vera Sans', sans-serif;
+  font-size: 11px !important;
+  font-weight: bold;
+}
+html[data-theme='y2003'] .fy-post .fy-src * { color: #FFFFFF !important; opacity: 1 !important; }
+html[data-theme='y2003'] .fy-post-head { padding-top: 0 !important; padding-left: 0 !important; padding-right: 0 !important; }
+html[data-theme='y2003'] .fy-post-head .fy-post-t,
+html[data-theme='y2003'] .fy-post-head .fy-post-x { margin-left: 10px; margin-right: 10px; }
+html[data-theme='y2003'] .fy-post-t {
+  font-family: 'Trebuchet MS', Verdana, 'Bitstream Vera Sans', sans-serif;
+  font-size: 17px !important;
+  font-weight: bold !important;
+  line-height: 1.2 !important;
+  color: #000033 !important;
+}
+html[data-theme='y2003'] .fy-post-x { font-size: 13px !important; color: #000033 !important; }
+html[data-theme='y2003'] .save-media {
+  background: #E3E1EE url(./px/btn.gif) repeat-x 0 0 !important;
+  border: 1px solid !important;
+  border-color: #FFFFFF #4C4870 #4C4870 #FFFFFF !important;
+  color: #000033 !important;
+}
+
+/* ---------- 9. Every other button: raised, pressed, greyed ---------- */
+
+html[data-theme='y2003'] button[disabled] { opacity: 1 !important; color: #9C98B8 !important; }
+html[data-theme='y2003'] .nx-fx-busy,
+html[data-theme='y2003'] .nx-mo-busy .nx-mo-hot { color: #006600 !important; }
+/* Your factory's gauges: a 2003 progress bar, blue blocks of colour in a sunken white track. */
+html[data-theme='y2003'] .nx-fx-bar {
+  height: 8px !important;
+  background: #FFFFFF !important;
+  border: 1px solid;
+  border-color: #9C98B8 #FFFFFF #FFFFFF #9C98B8;
+}
+html[data-theme='y2003'] .nx-fx-bar i { background: #3366CC !important; }
+html[data-theme='y2003'] .nx-fx-bar.power i { background: #006600 !important; }
+html[data-theme='y2003'] .nx-fx-bar.nx-lv-warn i { background: #FF9900 !important; }
+html[data-theme='y2003'] .nx-fx-bar.nx-lv-crit i { background: #CC3300 !important; }

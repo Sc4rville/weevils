@@ -9,7 +9,7 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 import { AnimatePresence, motion } from 'motion/react'
 import type { Message, Snapshot } from '../../shared/api.ts'
 import type { LedgerView } from '../../shared/ledger.ts'
-import { REACTIONS, fromSrc, messageReaction, reactionGroups, type ReactionGroup } from '../../shared/reactions.ts'
+import { REACTIONS, fromSrc, messageReaction, reactionGroups, reactionName, type ReactionGroup } from '../../shared/reactions.ts'
 import { api } from '../../src/api.ts'
 import { useT } from '../../src/i18n/index.ts'
 import TM from '../../src/i18n/thread.ts'
@@ -156,7 +156,7 @@ function ReactionMarks({ m }: { m: Message }) {
           <button key={i} type="button" className={`reaction-btn${on ? ' on' : ''}`} aria-expanded={on} aria-label={`${t.peekOf(title)} · ${t.state(emoji)}`}
             onClick={(e) => { e.stopPropagation(); c?.toggle({ id: m.id, i }) }}>
             <AnimatePresence initial={false} mode="popLayout">
-              <motion.span key={emoji} className="reaction-emoji" aria-hidden
+              <motion.span key={emoji} className="reaction-emoji" data-r={reactionName(emoji)} aria-hidden
                 initial={{ scale: 0.4, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.4, opacity: 0 }}
                 transition={{ type: 'spring', stiffness: 520, damping: 22 }}>
                 {emoji}

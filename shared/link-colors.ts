@@ -25,7 +25,7 @@ export const LINK_HUES: Record<LinkCategory, [number, number]> = {
   web: [70, 40],
 }
 
-const APP_THEMES = ['system', 'system-dark', 'swiss', 'paper', 'console', 'aurora', 'frost', 'frost-dark', 'mist', 'glade', 'floe', 'orbit', 'arcade', 'ribbon', 'mist-dark', 'glade-dark', 'floe-dark', 'toy', 'light', 'dark', 'zen', 'graphite', 'desert', 'synthwave', 'botanical', 'vaporwave', 'deco', 'chalkboard', 'chalkdust', 'blueprint', 'film', 'kiln', 'velvet', 'seaglass', 'atlas', 'crt', 'woodblock', 'departures', 'newsprint'] as const
+const APP_THEMES = ['system', 'system-dark', 'swiss', 'paper', 'console', 'aurora', 'frost', 'frost-dark', 'mist', 'glade', 'floe', 'orbit', 'arcade', 'ribbon', 'mist-dark', 'glade-dark', 'floe-dark', 'toy', 'y2003', 'light', 'dark', 'zen', 'graphite', 'desert', 'synthwave', 'botanical', 'vaporwave', 'deco', 'chalkboard', 'chalkdust', 'blueprint', 'film', 'kiln', 'velvet', 'seaglass', 'atlas', 'crt', 'woodblock', 'departures', 'newsprint'] as const
 type AppTheme = (typeof APP_THEMES)[number]
 export type LinkTheme = AppTheme | `${AppTheme}-bubble` | `${AppTheme}-ext` | 'page-light' | 'page-dark'
 export const LINK_THEMES: LinkTheme[] = [...APP_THEMES, ...APP_THEMES.map((t) => `${t}-bubble` as const), ...APP_THEMES.map((t) => `${t}-ext` as const), 'page-light', 'page-dark']
@@ -111,6 +111,7 @@ const AGENT: Record<(typeof APP_THEMES)[number], { agent: Rgb; dl: number }> = {
   'glade-dark': { agent: ok(0.2, 0.006, 270), dl: 0.05 },
   'floe-dark': { agent: ok(0.2, 0.006, 270), dl: 0.05 },
   toy: { agent: ok(0.957, 0.02, 292), dl: -0.05 },
+  y2003: { agent: hexToRgb('#ffffff'), dl: -0.03 },
   light: { agent: hexToRgb('#b39bff'), dl: -0.075 },
   dark: { agent: hexToRgb('#5522b5'), dl: 0.07 },
   zen: { agent: ok(0.83, 0.03, 315), dl: -0.06 },
@@ -145,7 +146,11 @@ const world = (ls: number[], c: number) => arc(5, 342.5, ls, c)
  *  half's sky, the range a brief, the box to write in or an outside author's words really sit on. */
 const FROST_GLASS = { light: [hexToRgb('#ffffff'), ok(0.94, 0.008, 250)], dark: [ok(0.24, 0.005, 270), ok(0.37, 0.012, 265)] }
 /** What a world puts under weevboss's brief in a session, besides its page. */
-const WORLD_BRIEF: Partial<Record<AppTheme, Rgb[]>> = { swiss: [], paper: [], console: [], aurora: [ok(0.3, 0.05, 285)], frost: FROST_GLASS.light, 'frost-dark': FROST_GLASS.dark, toy: [hexToRgb('#ffffff')] }
+const WORLD_BRIEF: Partial<Record<AppTheme, Rgb[]>> = { swiss: [], paper: [], console: [], aurora: [ok(0.3, 0.05, 285)], frost: FROST_GLASS.light, 'frost-dark': FROST_GLASS.dark, toy: [hexToRgb('#ffffff')], y2003: [hexToRgb('#f3f2f8')] }
+/** 2003 (src/ui/y2003/y2003.css): its web-safe slots, and the grounds it paints besides them: the 24/7, devil and
+ *  calm bands, what you wrote (lilac), weevboss's note (yellow), the face of its panels, a brief's pane. */
+const Y2003_SLOTS = ['#ffcccc', '#ff9999', '#ffcc99', '#ffff99', '#ffffcc', '#ccff99', '#ccffcc', '#99ffcc', '#ccffff', '#99ffff', '#99ccff', '#ccccff', '#ccaaff', '#ffccff', '#ff99ff', '#ff99cc']
+const Y2003_GROUNDS = ['#ffffcc', '#ffcc99', '#ccffcc', '#e3e1ee', '#eeeeff', '#f3f2f8']
 const baseOf = (theme: LinkTheme) => theme.replace(/-(bubble|ext)$/, '') as AppTheme
 
 /** An outside author's bubble in a session thread (src/styles.css .msg.orch.ext): the author's own colour brought to
@@ -224,6 +229,8 @@ function grounds(theme: LinkTheme): Rgb[] {
       return tones([AGENT['frost-dark'].agent, ...world([0.26, 0.285, 0.31, 0.335], 0.018), ok(0.31, 0.03, 80), ok(0.33, 0.05, 40), ok(0.31, 0.035, 160), ok(0.185, 0.006, 250), ok(0.165, 0.005, 270), ok(0.31, 0.012, 265), ok(0.27, 0.01, 220), ok(0.28, 0.014, 55), ...world([0.36], 0.018), ...FROST_GLASS.dark], AGENT['frost-dark'].dl)
     case 'toy':
       return tones([AGENT.toy.agent, ...world([0.92, 0.89, 0.86, 0.83], 0.08), ok(0.92, 0.1, 95), ok(0.87, 0.075, 50), ok(0.89, 0.09, 155), ok(0.95, 0.035, 210), hexToRgb('#ffffff'), ok(0.9, 0.075, 292), ...world([0.87, 0.84, 0.81, 0.78], 0.16)], AGENT.toy.dl)
+    case 'y2003':
+      return tones([AGENT.y2003.agent, ...[...Y2003_SLOTS, ...Y2003_GROUNDS].map(hexToRgb)], AGENT.y2003.dl)
     case 'light':
       return [hexToRgb('#ffffff'), AGENT.light.agent, ...palette(0.8, 0.14), hexToRgb('#ffc64c'), hexToRgb('#ff9a3c'), hexToRgb('#7fe0a0'), ok(0.91, 0.045, 165)]
     case 'dark':

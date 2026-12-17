@@ -160,6 +160,28 @@ side and toy's lips on the other, and is the least calm of the lot), **an instru
 orange: its character sits in details too small to make a world), **dark cinematic** (a display serif at reading size
 hurts, and velvet, film stock and art déco already hold that ground), **Japanese paper** (folded into paper).
 
+## 2003
+
+From the person, 2026-12-17: « un thème 2003 … que des trucs dispo en 2003, comme s'il était sorti en 2003 … pas de
+langage ou librairie ou rien qui existait pas, ou component ou tech de design ». weevils as if it had shipped in 2003:
+a glossy violet title bar with the two words as toolbar toggles, bevelled buttons, a lilac face for the chrome, white
+windows for reading, a status bar with its grip under the box to write in, For you as windows on a tiled desk,
+settings in combo boxes, and everything that moves an animated GIF (the weevil walking while it loads, the « Loading… »
+blocks, the working star, the caret). Its own kind, not a world: the challenge is the era's techniques, not a shape
+language. The id is `y2003` (an id starts with a letter), shown « 2003 ».
+
+Its whole look is `src/ui/y2003/y2003.css`, written in CSS2 (no radius, shadow, gradient, transition, transform,
+filter, rgba or rem: a later property only to switch it off), and the bitmaps of `src/ui/y2003/px/`, GIF89a drawn by
+`scripts/y2003-bitmaps.mjs` (every icon, reaction, sprite and slice of gloss; it writes `y2003-icons.css` too, one
+rule per sign). `src/ui/y2003/CHALLENGE.md` holds the techniques with their year, the bends, and the design system
+(palette, bevel rule, type scale) the sheet follows; `test/theme-2003.test.ts` keeps the sheet to CSS2 and the
+bitmaps to the generator. The skeleton gives it three hooks the other themes ignore: each icon names itself (`data-i`,
+`data-dir`), each reaction its state (`data-r`), and the star sky becomes plain elements when a dress asks for bitmaps
+(`dress.bitmap`, which also turns Motion's slides instant: `src/ui/y2003/era.ts`). Its fonts are the device's own
+(Verdana, Tahoma, Trebuchet MS, Lucida Console; Bitstream Vera on Linux): the one exemption from shipped faces.
+« Contrast, not lines » holds as everywhere: the only edges are a control's bevel; links are not underlined, rows
+and windows stand apart by tone and space.
+
 ## A theme of your own
 
 The checklist above is for weevils' own themes, shipped to everyone in `src/styles.css`. A theme or a look that one
@@ -254,6 +276,7 @@ checks decide.
 | `aurora` | aurore / aurora | dark, **world** | panes of glass over a night sky: round, translucent, Figtree | deep jewel tints for the glass (chroma 0.075, L 0.27–0.36) | mint star, rose AutoMark, pale-gold 24/7 title |
 | `frost` | givre / frost | light **and** dark, with the device, **world** | aurora's glass without its colours: graphite at night, warm off-white by day, Figtree | a whisper of each hue (chroma 0.018), four steps: L 0.915–0.965 light, 0.26–0.335 dark | quiet-blue star, warm-grey AutoMark and 24/7 title |
 | `toy` | jouet / toy | light, **world** | keys to press: sugar colours, everything round, a lip under each block, Nunito | sugar pastels (chroma 0.08, L 0.83–0.92) | deep-green star, grape AutoMark, caramel 24/7 title |
+| `y2003` | 2003 / 2003 | light, **its own kind** | weevils shipped in 2003: CSS2 and GIF bitmaps only, a glossy violet title bar, bevels, windows, a status bar, the device's Verdana (« 2003 », above) | web-safe pastels (`#FFCCCC` … `#FF99CC`), white rows under a raised head of the project's colour | animated GIFs: a green star (lime on violet), a magenta loop, a walking weevil, « Loading… » blocks |
 | `light` | clair / light | light | vivid, black text | full rainbow, L 0.80 | green star, magenta AutoMark |
 | `dark` | sombre / dark | dark | deep but warm, white text | full rainbow, L 0.44 | neon green, pink |
 | `zen` | zen / zen | light | paper, sand, stone; reading | full rainbow, earthy pastel L 0.84 C 0.05 | muted green, plum |
@@ -292,6 +315,15 @@ link that names one, gets the theme standing for it (`RETIRED_THEMES` in `src/ui
 carbon → newsprint, terrazzo → desert); an old post announcing one keeps its words without the try link.
 
 ## Log
+
+### 2026-12-17 — 2003: weevils as if it had shipped in 2003
+
+Asked as a challenge, « faut respecter le challenge »: nothing in its look that didn't exist in 2003. The design
+system first (`src/ui/y2003/CHALLENGE.md`), then the bitmaps, then the sheet. First slot palette tried: the web-safe
+pastels with `#CC99FF`; the working star fell under 3:1 on its sub-band, so `#CCAAFF` (off the grid by one step), and
+the sub-band step was brought to −0.03. The logo's light plane read at 1.8:1 on the mid pastels: its GIFs are the
+cutout through `brightness(.6)`, baked in, with a light copy for the violet title bar. Its textarea stays at 16px
+everywhere: telling a phone from a computer would take a media query, which came later.
 
 ### 2026-12-15 — frost: aurora's glass, neutral
 

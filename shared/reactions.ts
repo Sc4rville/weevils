@@ -17,6 +17,8 @@ export const REACTIONS = {
   ignored: '🤷',
 } as const
 export type Reaction = (typeof REACTIONS)[keyof typeof REACTIONS]
+/** A reaction's state by its emoji (`seen`, `working`…), for a theme that draws it as a bitmap (2003). */
+export const reactionName = (emoji: string): string | undefined => (Object.keys(REACTIONS) as (keyof typeof REACTIONS)[]).find((k) => REACTIONS[k] === emoji)
 
 type AskState = Pick<Ask, 'status' | 'kind' | 'dispatches'>
 type StatusOf = (id: string) => SessionStatus | undefined

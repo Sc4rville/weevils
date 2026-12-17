@@ -1310,6 +1310,49 @@
   --auto-fluo: oklch(0.48 0.22 320);
 }
 
+/* 2003 (docs/themes.md « 2003 », src/ui/y2003/CHALLENGE.md): weevils as if it had shipped in 2003. Web-safe colours,
+   the faces a PC or a Mac had then (no web font), and its whole look drawn in src/ui/y2003/y2003.css with CSS2 and
+   GIF bitmaps only: bevels, a glossy title bar, windows, a status bar. Plain hex, as a 2003 stylesheet wrote them. */
+:root[data-theme='y2003'] {
+  color-scheme: light;
+  --font: Verdana, 'Bitstream Vera Sans', Tahoma, Geneva, sans-serif;
+  --mono: 'Lucida Console', Monaco, 'Bitstream Vera Sans Mono', 'Courier New', monospace;
+  --ink: #000033;
+  --logo-filter: brightness(.6);
+  --agent: #FFFFFF;
+  --devil: #FFCC99;
+  --devil-reply: #CCFFCC;
+  --h24: #FFFFCC;
+  --calm: #E3E1EE;
+  --calm-soft: 0.03;
+  --fluo: #006600;
+  --auto-fluo: #990066;
+  --p0: #FFCCCC;
+  --p1: #FF9999;
+  --p2: #FFCC99;
+  --p3: #FFFF99;
+  --p4: #FFFFCC;
+  --p5: #CCFF99;
+  --p6: #CCFFCC;
+  --p7: #99FFCC;
+  --p8: #CCFFFF;
+  --p9: #99FFFF;
+  --p10: #99CCFF;
+  --p11: #CCCCFF;
+  --p12: #CCAAFF;
+  --p13: #FFCCFF;
+  --p14: #FF99FF;
+  --p15: #FF99CC;
+  --anim-rec: #CC0000;
+  --anim-wait: #006600;
+  --anim-ready: #006600;
+  --anim-1: #CC0099;
+  --anim-2: #3366CC;
+  --anim-3: #FF9900;
+  --mix: 10%;
+  --dl: -0.03;
+}
+
 /* The worlds' palest grounds once more, as oklch (see System's note above): paper's and toy's pages are close enough
    to grey to lose their hue once the build has turned them into lab(), and every shade derived from them (a toned
    row, toy's lips) came out pink. Inside @supports the build leaves them alone. */

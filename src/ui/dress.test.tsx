@@ -19,7 +19,7 @@ describe('dressed themes', () => {
   it('every dressed theme is in the selector and draws its own working star', () => {
     for (const [theme, dress] of Object.entries(DRESS)) {
       expect(THEMES).toContain(theme as Theme)
-      if (!WORLDS.includes(theme as Theme)) expect(dress!.icons.star, `${theme} star`).toBeDefined()
+      if (!WORLDS.includes(theme as Theme) && !dress!.bitmap) expect(dress!.icons.star, `${theme} star`).toBeDefined()
     }
   })
 

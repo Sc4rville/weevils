@@ -22,6 +22,7 @@
 :root[data-theme='mist-dark'], :root[data-theme='glade-dark'], :root[data-theme='floe-dark'],
 :root[data-theme='orbit'] { --automated-ink: oklch(0.88 0.035 80); }
 :root[data-theme='toy'] { --automated-ink: oklch(0.45 0.13 40); }
+:root[data-theme='y2003'] { --automated-ink: #663300; }
 :root[data-theme='light'] { --automated-ink: #ce005f; }
 :root[data-theme='dark'] { --automated-ink: #ceff39; }
 :root[data-theme='desert'] { --automated-ink: #7a2a14; }

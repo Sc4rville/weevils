@@ -73,6 +73,17 @@ describe('the release notes', () => {
     const grown = v1.replace('- a\n', '- a\n\n### Late thing\n- d\n')
     expect(releaseNotes(grown, v1)).toContain('### Late thing')
   })
+  it('a heading with words after its date counts, beside another heading of the same day', () => {
+    const titled = v1.replace('## 2026-12-04', '## 2026-12-06 — Terminal conversations\n\n- e\n\n## 2026-12-04')
+    expect(changelogSections(titled).map((s) => s.date)).toEqual(['2026-12-06', '2026-12-04'])
+    const n = releaseNotes(titled, v1)
+    expect(n).toContain('## 2026-12-06 — Terminal conversations')
+    expect(n).toContain('- e')
+    expect(n).not.toContain('Old thing')
+    const both = titled.replace('## 2026-12-04', '## 2026-12-06\n\n### Same day\n- f\n\n## 2026-12-04')
+    expect(releaseNotes(both, titled)).toContain('### Same day')
+    expect(releaseNotes(both, titled)).not.toContain('Terminal conversations')
+  })
   it('first release: the newest three sections', () => {
     expect(changelogSections(releaseNotes(v2, null)).length).toBe(3)
   })

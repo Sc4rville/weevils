@@ -168,10 +168,8 @@ export function SessionRow({ session }: { session: Session }) {
   const t = useT(M) // libellé d'état et durée suivent la langue
   useSeen()
   const unread = isUnread(session)
-  // Over, and its last message still asks something (Session.asksYou): the mark and the state of a session that
-  // waits, never the check of a finished one. The row itself stays where it is.
-  const asking = (session.status === 'done' || session.status === 'idle') && !!session.asksYou
-  const st = status[asking ? 'needs_user' : session.status]
+  // A turn that ended on a question is at rest like any other (D-47): weevboss brings what is still open.
+  const st = status[session.status]
   const waiting = session.status === 'needs_user'
   const ref = session.status === 'working' && session.workStartedAt ? session.workStartedAt : session.lastActivityAt
   // Un seul texte, en entier : la question qui t'attend, sinon l'activité en cours quand ça travaille, sinon le titre.
@@ -190,7 +188,7 @@ export function SessionRow({ session }: { session: Session }) {
     >
       <span className="in line" aria-hidden>
         <span className="st">
-          <StatusChar s={asking ? 'needs_user' : session.status} auto={!!autoOfSession(snap, session.id)} />
+          <StatusChar s={session.status} auto={!!autoOfSession(snap, session.id)} />
         </span>
         {/* Threads on, a row has no tool icon: no empty column either, the title sits right by its state. */}
         {!thread && (

@@ -156,6 +156,16 @@ export interface SessionProgress {
   lastProgressAt?: number
 }
 
+/** A question a session's last message left the person, still open once weevboss read the conversation. */
+export interface SessionQuestion {
+  /** Stable for this question of this message: `<session>:<message>:<n>`. */
+  key: string
+  /** The question, one plain sentence in the person's language. */
+  text: string
+  /** Short answers to tap, when it is a clear choice (at most 4). */
+  options?: string[]
+}
+
 export interface Session {
   /** Local source launch policy, independent of identity and transport controllability. */
   sourceAccess?: SourceAccess
@@ -184,11 +194,13 @@ export interface Session {
   multiChoice?: { submit?: string }
   /** What exactly the question is about (the command, the reason), in plain words, when the dialog says it. */
   attentionDetail?: string
-  /** status = needs_user sans dialogue : le tour fini sur une question ou une demande (shared/asks.ts), pour l'action rapide. */
+  /** Legacy (the old app's quick action): no longer set. A turn that ends on a question leaves the session at rest;
+   *  weevboss reads it (openQuestions). */
   ask?: Ask
-  /** status = done or idle, and its last message still ends on a real « Needs you: » line (shared/run-line.ts
-   *  openQuestion): a real open question only the person can settle, one plain sentence. The row shows it waits; never a notification, a card or a wake-up. */
-  asksYou?: string
+  /** Its turn is over and its last message asked the person something: what weevboss's reading of the conversation
+   *  found still open (server/session-questions.ts), each one plain sentence, settled ones dropped. Never a mark on
+   *  the session (D-47): weevboss's thread and For you carry them, one card each, and an answer goes back here. */
+  openQuestions?: SessionQuestion[]
   /** status = interrupted : quand et pourquoi (detail : le message d'erreur de l'outil, s'il y en a un). */
   interrupted?: { at: number; reason: InterruptReason; detail?: string }
   cwd: string

@@ -118,8 +118,9 @@ once, and the code follows. Behaviour is never flipped back and forth.
   last opened it on this device (next/src/unread.ts; the first time a device follows it, everything already there is
   read). On show: what works, waits, was cut, and an unread finished row for a day or until opened; the rest is behind
   « N done », newest first. The open session's row keeps its place. No row carries a question mark (D-47): a finished
-  session whose last words ask something is plainly done, and weevboss brings the open questions
-  (server/blocking-asks.ts). An automation's row is never unread: its line and For you say what its runs brought.
+  session whose last words ask something is plainly done; weevboss reads that conversation and brings only what is
+  still open to his thread and For you, one card per question (docs/foryou.md, « A session's questions », r1320).
+  An automation's row is never unread: its line and For you say what its runs brought.
 - **A conversation started with no repo is never a project** (2026-11-27): no band of its own, no pin, never in
   Projects. Its rows sit in the person's own column at the top (2026-12-07; before, under weevboss's head): rows exactly like a project's (its sign, its title, what it waits for), only those the person really started,
   with something in them (never a test run in a temporary folder, an automation's run, an empty one), and recent or

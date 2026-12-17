@@ -556,7 +556,8 @@ function TempoHeld() {
 // ---------------------------------------------------------------- sessions
 
 const SESSIONS_PAGE = 40
-const STATE_ICON: Partial<Record<Session['status'], IconName>> = { needs_user: 'waits', interrupted: 'pause', done: 'check' }
+/** No question mark on a session (D-47): one whose screen waits on you is drawn like one at rest. */
+const STATE_ICON: Partial<Record<Session['status'], IconName>> = { interrupted: 'pause', done: 'check' }
 
 /** Every session, the most recent first, each with its place in its run: how many bands of the same repo come
  *  right before it (0 for the first of a run), the tone step of its band. */

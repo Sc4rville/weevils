@@ -19,10 +19,10 @@ const mux = vi.hoisted(() => ({
 }))
 vi.mock('./mux.ts', async (orig) => ({ ...(await orig<typeof import('./mux.ts')>()), ...mux }))
 vi.mock('./voicepipe.ts', () => ({ keepWarm() {}, warmCues() {} }))
-vi.mock('./fast.ts', () => ({ setCartesiaVoice() {} }))
-// The question judge (Haiku) is replaced: a candidate question is confirmed as is, after a tick.
-vi.mock('./asks-judge.ts', () => ({ judgeAsk: async (i: { said: string }) => i.said }))
-/** Lets the (mocked) question judge answer: the first read asks it, the next one shows its verdict. */
+// weevboss's reading of a turn's questions (server/session-questions.ts): the model keeps the last line of the agent's
+// last message as the one question still open.
+vi.mock('./fast.ts', () => ({ setCartesiaVoice() {}, haiku: async (prompt: string) => JSON.stringify({ open: [{ question: (/Its last message:\n"""\n([\s\S]*?)\n"""/.exec(prompt)?.[1] ?? '').split('\n').at(-1) }] }) }))
+/** Lets the (mocked) reader answer: the first look asks it, the next one shows what it kept. */
 const judged = async () => {
   for (let i = 0; i < 6; i++) await Promise.resolve()
 }
@@ -494,7 +494,7 @@ describe('notifications', () => {
     expect(send).toHaveBeenCalledWith(expect.objectContaining({ title: `${tr(P).doneTitle('demo')} · earlier`, category: 'result', body: 'All three buttons are in.' }))
   })
 
-  it('un tour qui finit sur une question : notification « à toi » avec la question, même si des sous-agents tournent', async () => {
+  it('un tour qui finit sur une demande : jamais « à toi » ni notification de question ; weevboss la lit, même si des sous-agents tournent', async () => {
     w.bump()
     await settle()
     const t = w.store.get('s1')!
@@ -506,8 +506,13 @@ describe('notifications', () => {
     w.hook({ session_id: 's1', hook_event_name: 'Stop' })
     await settle()
     await settle()
-    expect(one()).toMatchObject({ status: 'needs_user', ask: { kind: 'link', url: 'https://www.runpod.io/console/billing' } })
-    expect(send).toHaveBeenCalledWith(expect.objectContaining({ title: `${tr(P).waitingTitle('demo')} · earlier`, category: 'question', body: 'Ouvre ce lien pour valider la facturation : https://www.runpod.io/console/billing', url: '/#s=s1' }))
+    // Its background still runs: working, never « waits on you », and no question notification of its own.
+    expect(one()).toMatchObject({ status: 'working', background: 1 })
+    expect(one()?.ask).toBeUndefined()
+    expect(send).not.toHaveBeenCalledWith(expect.objectContaining({ category: 'question' }))
+    await judged()
+    // What weevboss kept goes to its thread and For you (server/blocking-asks.ts, server/foryou.ts).
+    expect(one()?.openQuestions?.[0].text).toBe('Le pod est prêt. Ouvre ce lien pour valider la facturation : https://www.runpod.io/console/billing')
   })
 
   it('watched in its own terminal: a turn that ends or its process that stops tells nobody (no push, no For you card)', async () => {
@@ -598,21 +603,22 @@ describe('arrière-plan (sous-agents, workflow, commandes)', () => {
     expect(one()).toMatchObject({ status: 'needs_user', background: 1 })
   })
 
-  it('L16b TUX : le tour finit sur une demande (valider RunPod, coller une adresse) avec 6 agents en arrière-plan → « à toi », action « coller », pas « travaille » ; une réponse de l’utilisateur lève l’attente', async () => {
+  it('L16b TUX : le tour finit sur une demande (valider RunPod, coller une adresse) avec 6 agents en arrière-plan → jamais « à toi », mais weevboss l’apporte ; une réponse de l’utilisateur la lève', async () => {
     const ask = 'J’ai lancé six agents sur la recherche.\n\nValide la facturation RunPod, puis colle-moi l’adresse du pod ici.'
     add(transcript({ lastActivityAt: NOW - 40 * MIN, messages: [{ id: 'u', role: 'user', text: 'go', at: NOW - 50 * MIN }, { id: 'a', role: 'assistant', text: ask, at: NOW - 40 * MIN }], subagents: Array.from({ length: 6 }, (_, i) => sub({ id: `a${i}` })) }))
     w.panes = [pane({ createdAt: NOW - 60 * MIN })]
     w.hooks.set('s1', { event: 'Stop', at: NOW - 40 * MIN, pid: ALIVE })
     expect(one()).not.toMatchObject({ status: 'needs_user' })
     await judged()
-    expect(one()).toMatchObject({ status: 'needs_user', background: 6, attention: 'Valide la facturation RunPod, puis colle-moi l’adresse du pod ici.', ask: { kind: 'paste' } })
+    expect(one()).toMatchObject({ status: 'working', background: 6, openQuestions: [{ text: 'Valide la facturation RunPod, puis colle-moi l’adresse du pod ici.' }] })
+    expect(one()?.attention).toBeUndefined()
     // Scarville répond : l'agent reprend, plus d'attente.
     const t = w.store.get('s1')!
     t.messages.push({ id: 'u2', role: 'user', text: 'https://pod.example', at: NOW })
     t.lastActivityAt = NOW
     w.hooks.set('s1', { event: 'UserPromptSubmit', at: NOW, pid: ALIVE })
     expect(one()).toMatchObject({ status: 'working' })
-    expect(one()?.ask).toBeUndefined()
+    expect(one()?.openQuestions).toBeUndefined()
   })
 
   it('L16c un compte rendu sans demande, arrière-plan en cours : « travaille » comme avant', () => {
@@ -902,9 +908,8 @@ describe('unknown foreign panes and live composers', () => {
 describe('stable question notification identity', () => {
   it('background activity and wording refinement keep one event, a new user turn creates another', async () => {
     const t = add(transcript({ messages: [{ id: 'u1', role: 'user', text: 'work', at: NOW - MIN }, { id: 'a1', role: 'assistant', text: 'Which color?', at: NOW - MIN }] }))
-    w.panes = [pane()]
-    one()
-    await judged()
+    // A live dialog on its screen: the one question that is a session's state (a turn that ended on « ? » is not).
+    w.panes = [pane({ screenAttention: 'Allow the push?' })]
     const first = one()!
     expect(first.status).toBe('needs_user')
     expect(first.noticeId).toBeTruthy()
@@ -912,8 +917,6 @@ describe('stable question notification identity', () => {
     t.messages[1].text = 'Which color would you prefer?'
     expect(one()?.noticeId).toBe(first.noticeId)
     t.messages.push({ id: 'u2', role: 'user', text: 'another task', at: NOW }, { id: 'a2', role: 'assistant', text: 'Which color?', at: NOW })
-    one()
-    await judged()
     expect(one()?.noticeId).not.toBe(first.noticeId)
   })
 })
@@ -951,7 +954,7 @@ it('keeps a newly archived Codex pane archived when its transcript gets linked',
   expect(mux.killWv).not.toHaveBeenCalled()
 })
 
-it.each(['claude', 'codex'] as const)('%s completion reports with confirmations are idle; a real question still asks', async (tool) => {
+it.each(['claude', 'codex'] as const)('%s completion reports with confirmations are idle; a real question rests too, read by weevboss', async (tool) => {
   const t = add(transcript({ tool, messages: [
     { id: 'u', role: 'user', text: 'reprends TUX', at: NOW - MIN },
     { id: 'report', role: 'assistant', text: '[VPS] TUX repris par Codex à 16 h 32 : session liée et lecture des fichiers confirmées.\nPod supprimé, weevboss informé, aucune nouvelle dépense ni publication autorisée.', at: NOW },
@@ -960,10 +963,12 @@ it.each(['claude', 'codex'] as const)('%s completion reports with confirmations 
   expect(one()).toMatchObject({ status: 'idle' })
   expect(one()?.ask).toBeUndefined()
   expect(one()?.attention).toBeUndefined()
+  expect(one()?.openQuestions).toBeUndefined()
   t.messages.push({ id: 'question', role: 'assistant', text: 'Quelle option préfères-tu ?', at: NOW })
   one()
   await judged()
-  expect(one()).toMatchObject({ status: 'needs_user', attention: 'Quelle option préfères-tu ?' })
+  expect(one()).toMatchObject({ status: 'idle', openQuestions: [{ text: 'Quelle option préfères-tu ?' }] })
+  expect(one()?.attention).toBeUndefined()
 })
 
 it('shows an existing app-server thread reached by the bridge without resuming it in another terminal', async () => {

@@ -62,13 +62,13 @@ it('an automation row says what came out of its newest run, then when', () => {
 
 it('a run whose last words ask something is plainly done: rows carry no question (D-47), weevboss brings the open ones', () => {
   const jobs = [auto('a1', 'Price watch', [run('new'), run('old')])]
-  const asking = rows([s('new', 60, { asksYou: 'Tap Yes to resume, or Keep it stopped.' }), s('old', 240, { asksYou: 'An older question.' })], jobs)
+  const asking = rows([s('new', 60, { openQuestions: [{ key: 'q', text: 'Tap Yes to resume, or Keep it stopped.' }] }), s('old', 240, { openQuestions: [{ key: 'q', text: 'An older question.' }] })], jobs)
   expect(asking.active).toEqual([])
   expect(asking.done.map(look)).toEqual([['Price watch', 2, 'done']])
   expect(asking.done[0].sub).not.toContain('Tap Yes')
   expect(runRows(asking.done[0], NOW).map((r) => r.state)).toEqual(['done', 'done'])
   // A session of the person's: the same, folded with the finished ones, nothing under its title.
-  const mine = rows([s('mine', 30, { asksYou: 'Pick one of the two names.' })])
+  const mine = rows([s('mine', 30, { openQuestions: [{ key: 'q', text: 'Pick one of the two names.' }] })])
   expect(mine.done.map((r) => [r.key, r.state, r.sub])).toEqual([['mine', 'done', undefined]])
 })
 
@@ -103,7 +103,7 @@ it('a run the person took over long ago stays theirs once its line has left the 
 
 it('a run at work makes its row working, with what it is doing; a run that waits live comes before everything', () => {
   const jobs = [auto('a1', 'Price watch', [run('old')], { state: 'running', sessionId: 'now' })]
-  const working = rows([s('now', 2, { status: 'working', now: 'Reading two shops' }), s('old', 240, { asksYou: 'An older question.' })], jobs)
+  const working = rows([s('now', 2, { status: 'working', now: 'Reading two shops' }), s('old', 240, { openQuestions: [{ key: 'q', text: 'An older question.' }] })], jobs)
   expect(working.active.map(look)).toEqual([['Price watch', 2, 'working']])
   expect(working.active[0].sub).toBe('Reading two shops')
   expect(working.done).toEqual([])

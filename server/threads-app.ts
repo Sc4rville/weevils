@@ -213,11 +213,11 @@ export const THREAD_WORKING_FRESH = 10 * 60_000
 export function rowState(s: Session, state: ThreadState | undefined, updated?: number, now = Date.now()): Partial<Session> {
   if (!state) return {}
   const { interrupted: _i, ...rest } = s
-  if (s.status === 'needs_user' && (s.attention || s.choices?.length || s.ask)) return {}
+  if (s.status === 'needs_user' && (s.attention || s.choices?.length)) return {}
   const ran = s.status === 'working' || updated === undefined || now - updated < THREAD_WORKING_FRESH
   if (state === 'working' && !ran) return s.status === 'interrupted' ? { ...rest, interrupted: undefined, status: 'idle', workStartedAt: null } : {}
-  if (state === 'working') return { ...rest, interrupted: undefined, asksYou: undefined, status: 'working', workStartedAt: s.workStartedAt ?? s.lastActivityAt }
-  if (state === 'paused') return { ...rest, interrupted: undefined, asksYou: undefined, status: 'needs_user', workStartedAt: null }
+  if (state === 'working') return { ...rest, interrupted: undefined, openQuestions: undefined, status: 'working', workStartedAt: s.workStartedAt ?? s.lastActivityAt }
+  if (state === 'paused') return { ...rest, interrupted: undefined, openQuestions: undefined, status: 'needs_user', workStartedAt: null }
   return s.status === 'interrupted' || s.status === 'working' && !s.live ? { ...rest, interrupted: undefined, status: 'idle', workStartedAt: null } : {}
 }
 

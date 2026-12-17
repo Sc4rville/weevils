@@ -137,6 +137,17 @@ Class `ForYou(w, deps)`, built like `Optimizers`: JSON file `DATA_DIR/foryou.jso
 - **Recorded** (events, persisted): `session` results and questions (hooked where `notifyTransitions()` already sees
   working → idle/done/needs_user and `announceCuts()` sees a cut; the first pass after a restart stays silent, the
   store carries the history), `mail`, `boss`, `media`, `improve`, `insight`, `milestone`.
+- **A session's questions are weevboss's reading, never its state** (D-47, r1320). A turn that ends on something
+  that looks like a question (`server/session-questions.ts asksSomething`: a question to the person, or a real
+  « Needs you: » line) is read once by the light model on the user's own AI: the brief, the last turns, the last
+  message and what the person told weevboss since. It drops what is already answered or decided there, offers,
+  the agent's own technical choices and things to try, and keeps only what is the person's alone (money, publishing,
+  deleting, a taste choice, something only they know). `Session.openQuestions` carries what stays open (at most
+  three, each with up to four answers); the session row never shows it. Each open question is one `session` card
+  (`s:<id>`, then `s:<id>~2`, `~3`, `askKey`), alive while the question is open; a tap on an answer or a written
+  reply goes back to the session with the question quoted. The same questions are blocking lines in weevboss's
+  thread, their answers the card's. The reading is kept per message in `DATA_DIR/session-questions.json`; an
+  unreachable model is tried again after ten minutes, three times at most.
 - **Live** (computed at read time, `live: true`): `alert` and `proposals`. They disappear with their cause.
 - State per item: `seen`, `gone` (dismissed or acted on), `moreText`.
 - `feed(now, lang)` → `ForYouFeed { rev, items (≤ 60, arranged), pulse }`. `mark()` → `{ rev, unseen }` for the

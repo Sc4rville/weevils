@@ -2,6 +2,8 @@
 // offered nothing to tap, and its sheet only a box whose words can't answer an on-screen choice). Under the post: the
 // session's live answers as coloured links (the same choice the thread's question line sends, session-question.tsx),
 // then « Answer », which opens where to write (the sheet on a phone, the conversation beside For you on a computer).
+// A question weevboss read in a finished turn has no screen to tap: its short answers are the post's own (act), each
+// sent into the session with the question quoted on top (server/foryou.ts).
 import { useEffect, useState } from 'react'
 import type { Session } from '../../shared/api.ts'
 import type { ForYouItem } from '../../shared/foryou.ts'
@@ -50,9 +52,14 @@ export function useChoose(item: ForYouItem) {
   return { live, chosen, err, choose }
 }
 
+/** A read question's own answers (no live screen to tap): the post's actions, when it has them. */
+export const ownAnswers = (item: ForYouItem): { id: string; label: string }[] =>
+  item.kind === 'session' && item.tone === 'question' ? (item.actions ?? []).filter((a) => a.id.startsWith('opt:')).slice(0, 4) : []
+
 /** Under a « needs you » post: its answers as one card (choice-card.tsx: an aligned list, ticks when they combine, one
- *  Send), then « Answer ». Answers that combine are toggled on the agent's screen one by one, then its own « Submit ». */
-export function AnswerLine({ item, write }: { item: ForYouItem; write?: () => void }) {
+ *  Send), then « Answer ». Answers that combine are toggled on the agent's screen one by one, then its own « Submit ».
+ *  A question weevboss read in a finished turn has no screen: its own answers, one pick sent by the post (act). */
+export function AnswerLine({ item, write, act }: { item: ForYouItem; write?: () => void; act?: (action: string) => Promise<void> }) {
   const t = useT(M)
   const { live, chosen, err, choose } = useChoose(item)
   const [sentMany, setSentMany] = useState<string[] | null>(null)
@@ -60,11 +67,24 @@ export function AnswerLine({ item, write }: { item: ForYouItem; write?: () => vo
   if (!asksYou(item)) return null
   const submit = live?.session.multiChoice?.submit
   const many = !!live?.session.multiChoice
-  const options = live ? live.choices.filter((c) => c.id !== submit).map((c) => ({ id: c.id, label: c.label.replace(/^✓\s+/, '') })) : []
+  const own = !live && act ? ownAnswers(item) : []
+  const options = live ? live.choices.filter((c) => c.id !== submit).map((c) => ({ id: c.id, label: c.label.replace(/^✓\s+/, '') })) : own
   // Ticked already on the agent's screen: shown ticked, and only what changes is toggled there.
   const initial = live ? live.choices.filter((c) => c.id !== submit && /^✓\s/.test(c.label)).map((c) => c.id) : []
   const send = async (ids: string[]) => {
-    if (!live) return
+    if (!live) {
+      if (!act || !ids[0]) return
+      setManyErr('')
+      setSentMany(ids.slice(0, 1))
+      try {
+        await act(ids[0])
+      } catch (e) {
+        setSentMany(null)
+        setManyErr((e as Error).message)
+        throw e
+      }
+      return
+    }
     if (!many) return choose(ids[0])
     setManyErr('')
     setSentMany(ids)
@@ -81,7 +101,7 @@ export function AnswerLine({ item, write }: { item: ForYouItem; write?: () => vo
   const said = sentMany ? options.filter((c) => sentMany.includes(c.id)).map((c) => c.label) : chosen ? options.filter((c) => c.id === chosen).map((c) => c.label) : null
   return (
     <>
-      {live && options.length > 0 && (
+      {options.length > 0 && (
         <div className="in fy-choose-plain">
           {said ? (
             <ul className="fy-dec-said">{(said.length ? said : [t.decisionNone]).map((l) => <li key={l}><span aria-hidden>✓ </span>{l}</li>)}</ul>

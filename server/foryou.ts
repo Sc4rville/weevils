@@ -546,6 +546,9 @@ interface Stored {
   visualProposal?: ForYouItem['visualProposal']
   /** session question: what a model read in the session's last message (asked: false — not really a question). */
   q?: { ask?: boolean; title?: string; question?: string; options?: string[] }
+  /** A question weevboss read in a session's finished turn (Session.openQuestions): its key. The card lives while that
+   *  question is still open; its answer goes back into the session, the question quoted on top. */
+  askKey?: string
   id: string
   kind: ForYouKind
   tone: ForYouTone
@@ -822,6 +825,40 @@ export class ForYou {
       const later = this.deps.later ?? ((fn, ms) => void setTimeout(fn, ms).unref?.())
       later(() => void this.result(s, false).catch(() => undefined), REFINE_MS)
     } else if (this.waiting(s, what, true)) this.changed()
+  }
+
+  /**
+   * The questions a session's finished turn left open, once weevboss read them (Session.openQuestions): one card each.
+   * The first takes the session's own item (its turn's result: the question is what matters now), the others follow
+   * it. A card already saying its question keeps its place, seen or dismissed. true when one was written.
+   */
+  private asked(s: Session): boolean {
+    let wrote = false
+    for (const [n, q] of (s.openQuestions ?? []).entries()) {
+      const id = n ? `s:${s.id}~${n + 1}` : `s:${s.id}`
+      const cur = this.get(id)
+      if (cur?.askKey === q.key && cur.text === q.text) continue
+      const now = this.now()
+      this.put(this.sessionItem(s, { id, tone: 'question', text: q.text, askKey: q.key, q: { ask: true, question: q.text, ...(q.options?.length ? { options: q.options } : {}) }, at: Math.min(now, s.lastActivityAt || now) }))
+      wrote = true
+    }
+    return wrote
+  }
+
+  /** A session's open question as its card: the card's id and its answers to tap (written now when missing). Null once
+   *  dismissed, or for a session For you leaves out (a test, a script's call). For weevboss's thread (blocking-asks.ts). */
+  questionCard(s: Session, key: string): { item: string; choices: { id: string; label: string }[] } | null {
+    if (!this.eligible(s)) return null
+    if (this.asked(s)) this.changed()
+    const i = this.s.items.find((x) => x.askKey === key)
+    if (!i || i.gone) return null
+    return { item: i.id, choices: (i.q?.options ?? []).map((label, n) => ({ id: `opt:${n}:${questionKey(i)}`, label })) }
+  }
+
+  /** Is this card's question still open in its session (a read question: its key; a live one: the same words)? */
+  private stillAsks(i: Stored, session: Session | undefined): boolean {
+    if (i.askKey) return !!session?.openQuestions?.some((q) => q.key === i.askKey)
+    return session?.status === 'needs_user' && clip(collapse(session.attention ?? ''), TEXT_MAX) === i.text
   }
 
   /** Records a question or a cut unless the item already says it. true when written. */
@@ -1789,8 +1826,8 @@ export class ForYou {
       if (cur) out.title = cleanTitle(cur.title)
       const t = tr(M)
       if (i.tone === 'question') {
-        // Answered since (or gone from the list): no longer a question.
-        if (!any && cur?.status !== 'needs_user') return null
+        // Answered since, settled, or the session moved on: no longer a question.
+        if (!any && (i.askKey ? !this.stillAsks(i, cur) : cur?.status !== 'needs_user')) return null
         out.text = i.text || t.waiting
         if (i.q?.ask === false && i.q.question) {
           // Not really a question: said as what the session did, no « asks you » card.
@@ -2055,6 +2092,8 @@ export class ForYou {
   private all(snap: Snapshot, now: number, inBuild: boolean): { item: ForYouItem; lang?: Lang }[] {
     let wrote = false
     for (const s of snap.sessions) {
+      // What a finished turn left open, read by weevboss: its cards, while still news.
+      if (s.openQuestions?.length && now - s.lastActivityAt <= CATCH_UP_MS && this.eligible(s) && this.asked(s)) wrote = true
       if (s.status !== 'needs_user' && s.status !== 'interrupted') continue
       // An old cut or question nobody picked up is history, not news: a first start would otherwise open on a wall of them.
       if (now - Math.max(s.lastActivityAt, s.interrupted?.at ?? 0) > CATCH_UP_MS) continue
@@ -2374,14 +2413,14 @@ export class ForYou {
       i.visualProposal.selected = choice.id
     } else if (i.kind === 'session' && action === 'resume' && i.sessionId) await this.w.resume(i.sessionId)
     else if (i.kind === 'session' && action.startsWith('opt:') && i.sessionId) {
-      // An option of a question card: said to the session as the user's answer.
+      // An option of a question card: said to the session as the user's answer (a read question: quoted on top).
       const session = this.w.snapshot().sessions.find((s) => s.id === i.sessionId)
-      if (i.tone !== 'question' || session?.status !== 'needs_user' || clip(collapse(session.attention ?? ''), TEXT_MAX) !== i.text) throw new Error(t.cardGone)
+      if (i.tone !== 'question' || !this.stillAsks(i, session)) throw new Error(t.cardGone)
       const [index, version] = action.slice(4).split(':')
       if (version !== questionKey(i)) throw new Error(t.cardGone)
       const label = /^(0|[1-9]\d*)$/.test(index) ? i.q?.options?.[Number(index)] : undefined
       if (!label) throw new Error(t.noAction)
-      await this.w.send(i.sessionId, label, undefined, undefined, origin)
+      await this.w.send(i.sessionId, i.askKey ? replyWithPost({ text: i.q?.question ?? i.text }, label) : label, undefined, undefined, origin)
     } else {
       const a = i.actions?.find((x) => x.id === action)
       if (!a) throw new Error(t.noAction)
@@ -2412,7 +2451,7 @@ export class ForYou {
     // A post from a session (a result, a picture, a question): the reply goes straight back into that session, as the
     // person's own message (a request the ledger records against it), the post quoted on top so the agent knows what it
     // answers. A closed session is resumed by send; one that can't be reached fails as a delivery problem.
-    } else if (i.reply === 'session' && i.sessionId) await this.w.send(i.sessionId, replyWithPost(i, body), undefined, undefined, origin)
+    } else if (i.reply === 'session' && i.sessionId) await this.w.send(i.sessionId, replyWithPost(i.askKey ? { text: i.q?.question ?? i.text } : i, body), undefined, undefined, origin)
     // Anything else written under a post goes to weevboss, the post as its context: it knows where to take it.
     else await this.w.sendMain(body, t.replyBrief(clip(collapse([i.title, i.text].filter(Boolean).join(' — ')), 400)))
     i.seen = true

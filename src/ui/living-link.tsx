@@ -90,10 +90,11 @@ export function LivingLink({ href, label }: { href: string; label?: string }) {
  * provider's sign-in page leaves for its site (« web », amber). A tap on the first ones stays in the app.
  */
 /** An answer written in weevboss's thread under a blocking question (server/blocking-asks.ts): a dialog's option of a
- *  session (/#ans=s/<session>/<choice>) or a For you decision's choice (/#ans=d/<post>/<decision>/<choice>). */
-export type Answer = { to: 'session'; session: string; choice: string } | { to: 'decision'; item: string; decision: string; choice: string }
+ *  session (/#ans=s/<session>/<choice>), a For you decision's choice (/#ans=d/<post>/<decision>/<choice>), or an
+ *  answer of a session question's card (/#ans=f/<post>/<action>: the same tap as on the card, sent into the session). */
+export type Answer = { to: 'session'; session: string; choice: string } | { to: 'decision'; item: string; decision: string; choice: string } | { to: 'post'; item: string; action: string }
 export function readAnswer(hash: string): Answer | undefined {
-  const m = /^#ans=([sd])\/([^/]+)\/([^/]+)(?:\/([^/]+))?$/.exec(hash)
+  const m = /^#ans=([sdf])\/([^/]+)\/([^/]+)(?:\/([^/]+))?$/.exec(hash)
   if (!m) return undefined
   let parts: string[]
   try {
@@ -104,6 +105,7 @@ export function readAnswer(hash: string): Answer | undefined {
   if (parts.some((x) => !x || x.length > 200)) return undefined
   if (m[1] === 's' && parts.length === 2 && /^[A-Za-z0-9_-]{4,}$/.test(parts[0])) return { to: 'session', session: parts[0], choice: parts[1] }
   if (m[1] === 'd' && parts.length === 3) return { to: 'decision', item: parts[0], decision: parts[1], choice: parts[2] }
+  if (m[1] === 'f' && parts.length === 2) return { to: 'post', item: parts[0], action: parts[1] }
   return undefined
 }
 
@@ -181,11 +183,11 @@ export function AppLink({ href, label }: { href: string; label: string }) {
           if (busy || sent) return
           setBusy(true)
           const a = link.answer
-          void (a.to === 'session' ? api.key(a.session, `choice:${a.choice}`) : api.foryouDecide(a.item, a.decision, [a.choice]))
+          void (a.to === 'session' ? api.key(a.session, `choice:${a.choice}`) : a.to === 'post' ? api.foryouAct(a.item, a.action) : api.foryouDecide(a.item, a.decision, [a.choice]))
             .then(() => setSent(true))
             .catch(() => {
               if (!app) return
-              if (a.to === 'decision') return app.push({ kind: 'foryou' })
+              if (a.to !== 'session') return app.push({ kind: 'foryou' })
               const full = app.snap.sessions.find((x) => x.id === a.session) ?? app.snap.sessions.find((x) => x.id.startsWith(a.session))
               app.push({ kind: 'session', id: full?.id ?? a.session })
             })

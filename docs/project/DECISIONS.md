@@ -2,6 +2,11 @@
 
 <!-- Append-only, newest first. Never rewrite the substance of a past decision: supersede it with a new one and mark the old one "superseded by D-n". The heading alone must state the decision. -->
 
+## D-75 · 2026-12-18 · The v1 theme list is 21 themes: system, swiss, console, aurora, frost, mist, glade, arcade, toy, 2003, light, dark, desert, synthwave, botanical, vaporwave, chalk dust, film stock, kiln, velvet, woodb
+- **Why:** Chosen by the person on 18 Dec for v1.1; the others go to Retired and map to the closest kept theme
+- **From:** claude (session ffa25733)
+- **Status:** active
+
 ## D-74 · 2026-12-18 · The person's own pages speak in plain facts: « / » is « Your setup », never a file list; requests read as being worked on / waiting on you / about to start / done lately, older ones folded behind one 
 - **Why:** the owner, 17 Dec 23:35: on Files and Requests « je ne comprends rien »
 - **From:** claude (session aaa851d1)

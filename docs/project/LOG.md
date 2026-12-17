@@ -4,6 +4,7 @@
 
 ## 2026-12
 
+- 2026-12-18 · Themes: the v1 list chosen by the person, 21 kept (System first), 13 retired to the closest kept one (paper, floe, orbit, ribbon, zen, deco, chalkboard, blueprint, seaglass, atlas, crt, departures, newsprint), styles, dress, labels and their fonts removed · 8a63582
 - 2026-12-18 · Reconnecting weevil moved into the top bar (it floated over the thread on PC, the owner's 00:30 screenshot) · 761e91c
 - 2026-12-18 · « / » on the person's column opens « Your setup » (memory, look, names kept private, settings as plain facts; technical files behind one quiet line); the requests page reads in four groups (being worked on, waiting on you, about to start, done lately) with older ones folded behind one line · r1435 · 3d0ea0a
 - 2026-12-18 · Walking weevil only under the reply being written: reconnecting pill, weevboss strip, row waits and in-screen loading are still; restart preflighted (all server TS strip-checked) and ~1 s down · afa73df

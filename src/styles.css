@@ -3532,7 +3532,7 @@ button.copy.done {
   image-rendering: pixelated;
 }
 
-.setup-form .attach-line {
+.setup-form .setup-head {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;

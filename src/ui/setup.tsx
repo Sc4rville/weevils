@@ -410,37 +410,40 @@ export function SetupComposer() {
     }
   }
   const canPaste = typeof navigator !== 'undefined' && typeof navigator.clipboard?.readText === 'function'
+  // The box itself is the question (2026-12-17): its colour turns (the theme's ink as its ground), its first line names
+  // what is asked with the page that makes it, the field takes the box's width, and its buttons are the box's own row:
+  // cancel where the files' « + » sits, paste and send where the mic and the arrow sit. Nothing lies over it.
+  const head = (
+    <div className="in setup-head">
+      <span className="strong setup-label">{label}</span>
+      {page && (
+        <a className="setup-page" href={page} target="_blank" rel="noopener noreferrer">
+          {q.name === 'password' ? t.createPassword : t.createKey}
+        </a>
+      )}
+      {fields.length > 1 && <span className="setup-step">{t.step(f.step + 1, fields.length)}</span>}
+      {err && <span className="setup-err" role="alert">{err}</span>}
+    </div>
+  )
+  const cancel = (
+    <button type="button" className="tool-btn setup-cancel" onClick={() => setFlow(null)} aria-label={t.cancel}>
+      <Icon name="close" />
+    </button>
+  )
   return (
-    <form ref={form} className="composer band tone setup-form" onSubmit={submit} noValidate>
-      <div className="in meta attach-line">
-        <span className="strong">{label}</span>
-        {page && (
-          <a className="living lk-web setup-page" href={page} target="_blank" rel="noopener noreferrer">
-            {q.name === 'password' ? t.createPassword : t.createKey}
-          </a>
-        )}
-        <span>
-          {t.step(f.step + 1, fields.length)}
-          {q.secret ? ` · ${t.secretNote}` : ''}
-        </span>
-        {err && <span>{err}</span>}
-      </div>
+    <form ref={form} className={`composer band tone setup-form${q.secret ? ' secret' : ''}`} onSubmit={submit} noValidate>
+      {head}
       {q.kind === 'choice' ? (
         <div className="in setup-choices" role="group" aria-label={label}>
           {(q.options ?? []).map((o) => (
-            <button key={o} type="button" className="setup-chip living lk-do" disabled={busy} onClick={() => void answer(o)}>
+            <button key={o} type="button" className="setup-chip setup-choice" disabled={busy} onClick={() => void answer(o)}>
               {t[`o_${o}` as 'o_none']}
             </button>
           ))}
-          <button type="button" className="tool-btn" onClick={() => setFlow(null)} aria-label={t.cancel}>
-            <Icon name="close" />
-          </button>
+          {cancel}
         </div>
       ) : (
-      <div className="in">
-        <span className="prompt" aria-hidden>
-          {busy ? <span className="spin"><Icon name="star" /></span> : <Icon name={q.secret ? 'hash' : 'chevron'} dir="right" />}
-        </span>
+      <div className="in setup-row">
         <input
           ref={field}
           value={text}
@@ -461,16 +464,14 @@ export function SetupComposer() {
           spellCheck={false}
           enterKeyHint={f.step + 1 < fields.length ? 'next' : 'send'}
         />
+        {cancel}
         {canPaste && !text && (
-          <button type="button" className="setup-chip living lk-do setup-paste" onClick={() => void paste()} disabled={busy}>
+          <button type="button" className="setup-chip setup-paste" onClick={() => void paste()} disabled={busy}>
             <Icon name="copy" /> {t.paste}
           </button>
         )}
-        <button type="button" className="tool-btn" onClick={() => setFlow(null)} aria-label={t.cancel}>
-          <Icon name="close" />
-        </button>
         <button className="send" type="submit" disabled={(!text.trim() && !q.optional) || busy} aria-label={t.next}>
-          <Icon name="arrow" />
+          {busy ? <span className="spin"><Icon name="star" /></span> : <Icon name="arrow" />}
         </button>
       </div>
       )}

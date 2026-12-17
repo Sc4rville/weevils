@@ -225,7 +225,8 @@ export function Chat({ id, messages: thread, working: busy, draft, draftReplyTo,
       </div>
       {/* Something arrived under what you read: said at the foot of the thread, one tap glides down to it. */}
       <div className="nx-more"><FollowDown show={follow.behind} body={scroll} toEnd={follow.toEnd} /></div>
-      {id === null && <div className="nx-find-row"><FindBar thread={threadEl} onActive={setFinding} /></div>}
+      {/* A setup question owns the box (setup.tsx SetupComposer): no find signs over it meanwhile. */}
+      {id === null && !(flow && !remarking) && <div className="nx-find-row"><FindBar thread={threadEl} onActive={setFinding} /></div>}
       <div className={`nx-composer${remarking ? ' lab-on' : ''}`}>
         {remarking && lab.state && <LabList state={lab.state} />}
         <div className="lab-field">

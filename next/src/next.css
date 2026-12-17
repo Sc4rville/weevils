@@ -77,8 +77,43 @@ body { overflow: hidden; }
 :is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer .stop-turn ~ .voice-cancel,
 :is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer .voice-cancel ~ :is(.tool-btn[aria-pressed], .send) { margin-left: 0; }
 :is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .attach-line { padding: 8px 14px 0; }
-/* A secret's field: its label, the provider's page that creates it, and the step, apart (the composer's tight gap glued them). */
-:is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .setup-form > .attach-line { gap: 4px 16px; }
+/* A setup question (a key to paste, an address, a choice: src/ui/setup.tsx SetupComposer) is the box itself, turned:
+   the theme's ink becomes its ground and its ground the words, whatever the theme (its corners, edge and shadow stay
+   the theme's). First line: what is asked, the page that makes it. Then the field over the whole width, and the box's
+   own row under it: cancel where the files' « + » sits, paste and the arrow where the mic and the arrow sit. Nothing
+   lies over it (the find signs leave while it is there, chat.tsx). `html:root` outweighs every theme's box colour. */
+html:root :is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) form.composer.setup-form {
+  background: var(--ink); color: var(--agent); background-image: none;
+}
+.nx-composer form.composer.setup-form > .setup-head {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; padding: 12px 14px 0; font-size: 0.9375rem; line-height: 1.3;
+}
+.setup-form .setup-label { font-weight: 800; }
+.setup-form .setup-page { margin-left: auto; margin-right: 0; color: inherit; font-weight: 700; text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
+.setup-form .setup-step { font-variant-numeric: tabular-nums; opacity: .7; }
+.setup-form .setup-err { flex-basis: 100%; font-weight: 600; }
+:is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) form.composer.setup-form > .setup-row { padding: 2px 8px 2px 14px; }
+.setup-form .setup-row input {
+  flex: 1 1 100%; order: -1; min-width: 0; height: 50px; padding: 8px 2px 4px; margin-right: 6px; border: 0; border-radius: 0;
+  border-bottom: 1.5px solid color-mix(in oklab, currentColor 35%, transparent); background: transparent; color: inherit;
+  font: inherit; font-size: 1.0625rem; caret-color: currentColor; box-shadow: none;
+}
+html:root .setup-form .setup-row input:is(:focus, :focus-visible) { outline: 0; box-shadow: none; border-bottom-color: currentColor; }
+.setup-form .setup-row input.masked:not(:placeholder-shown) { letter-spacing: 0.04em; }
+.setup-form .setup-row input::placeholder { color: inherit; opacity: .55; letter-spacing: 0; }
+.setup-form :is(.tool-btn, .send) { color: inherit; background: none; }
+html:root .setup-form .send:enabled { color: inherit; background: none; box-shadow: none; border: 0; }
+.setup-form .setup-row .setup-cancel { margin-right: auto; }
+.setup-form .setup-row .setup-paste { margin-left: auto; }
+:is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer.setup-form .setup-paste ~ .send { margin-left: 0; }
+.setup-form :is(.setup-paste, .setup-choice) {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 14px; margin-block: 4px;
+  border: 1.5px solid currentColor; border-radius: 999px; background: none; color: inherit; font: inherit; font-weight: 700; white-space: nowrap;
+}
+.setup-form :is(.setup-paste, .setup-choice) .ic { width: 16px; height: 16px; }
+.setup-form .setup-choices { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 8px 10px 14px; }
+.setup-form .setup-choices .setup-cancel { margin-left: auto; }
+.setup-form :is(.setup-page, .setup-paste, .setup-choice, .tool-btn, .send):focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 .nx-send {
   flex: none; width: 44px; height: 44px; padding: 0; display: grid; place-items: center;
   background: none; color: var(--ink); border: 0;

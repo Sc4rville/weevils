@@ -58,52 +58,56 @@ const show = async (sessions: { id: string; status: string }[]) => {
 const rows = () => [...host.querySelectorAll<HTMLElement>('.rc-row')]
 const titles = () => rows().map((r) => r.querySelector('.rc-title')!.textContent)
 
-it('one band per request: what runs on top, then what waits on the user, then the newest asked first, every state, nothing folded', async () => {
+const labels = () => [...host.querySelectorAll<HTMLElement>('.req-glance > .label')].map((l) => l.textContent)
+
+it('at a glance: what is being worked on, what waits on the person, what is about to start, what got done lately', async () => {
   await show([{ id: 'aa', status: 'needs_user' }, { id: '0a1b2c3d4e5f6789', status: 'working' }])
-  // r7 runs (on top); r9 waits on the user (3 days old, still second); then r8 (2 min ago), r6 (done, 1 h ago).
+  expect(labels()).toEqual(['Being worked on · 1', 'Waiting on you · 1', 'About to start · 1', 'Done lately · 1'])
   expect(titles()).toEqual(['Fix the login page', 'Pick a colour', 'Shorten the onboarding', 'Old done thing'])
-  expect(rows().map((r) => r.style.getPropertyValue('--step'))).toEqual(['0', '1', '2', '3'])
+  expect(host.querySelector('h1, .title')?.textContent ?? 'Your requests').toContain('Your requests')
+  // No ledger word, no id, no bar to decode: the group says where it stands.
   const text = host.textContent ?? ''
-  // No state is spelled out on a row that has its bar, and nothing here is paused.
-  expect(text).not.toMatch(/in progress|not started|waiting on you|closed · |paused/)
-  expect(text).not.toMatch(/\br[6-9]\b/)
-  expect(host.querySelector('[role=tablist]')).toBeNull()
-})
-
-it('a small star only on what runs right now, its place kept on every band; a small bar says how far each one is', async () => {
-  await show([{ id: 'aa', status: 'needs_user' }, { id: '0a1b2c3d4e5f6789', status: 'working' }])
+  expect(text).not.toMatch(/dispatched|stale|paused|needs you|in progress|\br[6-9]\b|0a1b2c3d/)
+  expect(host.querySelector('.rc-bar')).toBeNull()
   expect(rows().map((r) => !!r.querySelector('.rc-star .ic'))).toEqual([true, false, false, false])
-  expect(rows().every((r) => !!r.querySelector('.rc-star'))).toBe(true)
-  // running 2 · a question came back: no bar, it says « needs you » · not started 0 · done 4
-  expect(rows().map((r) => r.querySelector('.rc-bar')?.getAttribute('data-stage') ?? null)).toEqual(['2', null, '0', '4'])
-  expect(rows().map((r) => r.querySelector<HTMLElement>('.rc-bar i')?.style.width ?? null)).toEqual(['50%', null, '0%', '100%'])
-  expect(rows().map((r) => r.querySelector('.rc-waits')?.textContent ?? null)).toEqual([null, 'needs you', null, null])
-  expect(host.querySelector('.rc-rests')).toBeNull()
-  // The state is still said to a screen reader, on the band.
-  expect(rows()[0].querySelector('.rc-line')!.getAttribute('aria-label')).toBe('Fix the login page · in progress')
+  expect(host.querySelector('.req-older')).toBeNull()
 })
 
-it('a request that waits on the user says so, days old included; the commit that shows it is named', async () => {
+it('a request says where it is worked on, in a word: the project, never a session', async () => {
   const kept = view.asks
-  view.asks = [{ ...view.asks[1], dispatches: [{ session: 'aa', at: NOW - 3 * 86400_000, outcome: 'question', report: 'Both headers are ready: blue or green?', evidence: 'ab12cd34' }] }]
+  view.asks = [
+    { ...view.asks[3], dispatches: [{ session: '0a1b2c3d4e5f6789', at: NOW - 50_000, label: 'shop · claude · Login fix' }] },
+    { ...view.asks[2], id: 'r5', text: 'Bare label', dispatches: [{ session: 'bb', at: NOW - 60_000, label: 'shop' }], closedAt: NOW - 1000 },
+    { ...view.asks[2], id: 'r4', text: 'Id label', dispatches: [{ session: 'cc', at: NOW - 60_000, label: '0a1b2c3d4e5f' }], closedAt: NOW - 2000 },
+  ]
   try {
-    await show([{ id: 'aa', status: 'idle' }])
-    expect(rows()[0].querySelector('.rc-bar')).toBeNull()
-    expect(rows()[0].querySelector('.rc-waits')!.textContent).toBe('needs you')
-    expect(rows()[0].querySelector('.rc-line')!.getAttribute('aria-label')).toBe('Pick a colour · needs you')
-    await act(async () => host.querySelectorAll<HTMLButtonElement>('.rc-line')[0].click())
-    const text = host.querySelector('.rc-row.open')!.textContent ?? ''
-    expect(text).toContain('Both headers are ready: blue or green?')
-    expect(text).toContain('commit ab12cd34')
+    await show([{ id: '0a1b2c3d4e5f6789', status: 'working' }])
+    expect(rows().map((r) => r.querySelector('.rc-rests')?.textContent ?? null)).toEqual(['shop', 'shop', null])
+    expect(rows()[0].querySelector('.rc-line')!.getAttribute('aria-label')).toBe('Fix the login page · shop')
   } finally {
     view.asks = kept
   }
 })
 
-it('only a chore left (a restart), a session gone, a question the user asked and got answered: never « needs you »', async () => {
+it('what waits on the person opens on what came back, without the commit id', async () => {
+  const kept = view.asks
+  view.asks = [{ ...view.asks[1], dispatches: [{ session: 'aa', at: NOW - 3 * 86400_000, outcome: 'question', report: 'ab12cd34 · Both headers are ready: blue or green?', evidence: 'ab12cd34' }] }]
+  try {
+    await show([{ id: 'aa', status: 'idle' }])
+    expect(labels()).toEqual(['Waiting on you · 1'])
+    await act(async () => host.querySelectorAll<HTMLButtonElement>('.rc-line')[0].click())
+    const text = host.querySelector('.rc-row.open')!.textContent ?? ''
+    expect(text).toContain('Both headers are ready: blue or green?')
+    expect(text).not.toContain('ab12cd34')
+  } finally {
+    view.asks = kept
+  }
+})
+
+it('only a chore left, a session gone, a question answered: never « waiting on you »', async () => {
   const kept = view.asks
   const back = (id: string, title: string, session: string, report: string, o: object = {}) =>
-    ({ ...view.asks[1], id, title, text: title, stale: false, dispatches: [{ session, at: NOW - 3600_000, outcome: 'question' as const, report }], ...o })
+    ({ ...view.asks[1], id, title, text: title, stale: false, progressAt: NOW - 3600_000, dispatches: [{ session, at: NOW - 3600_000, outcome: 'question' as const, report }], ...o })
   view.asks = [
     back('c1', 'Speed up the cart', 'aa', 'Merged; restart the server to turn it on.'),
     back('c2', 'Choose the photo', 'gone', 'Two photos are ready: which one?'),
@@ -111,57 +115,49 @@ it('only a chore left (a restart), a session gone, a question the user asked and
   ]
   try {
     await show([{ id: 'aa', status: 'idle' }])
-    expect(host.querySelector('.rc-waits')).toBeNull()
-    expect(rows().map((r) => r.querySelector('.rc-line')!.getAttribute('aria-label'))).toEqual(['Speed up the cart · to check', 'Choose the photo · paused · 2d', 'Why videos stall · answered'])
+    expect(labels()).toEqual(['Done lately · 2'])
+    expect(titles()).toEqual(['Speed up the cart', 'Why videos stall'])
+    expect(host.querySelector('.req-older')!.textContent).toBe('1 older request')
   } finally {
     view.asks = kept
   }
 })
 
-// A request nothing moved on for a day, or whose session is gone: on an install used for weeks most open requests
-// read so, and a quarter bar made them look like work just sent.
+// A request nothing moved on for a day, or whose session is gone: folded away under one quiet line.
 const stalled = (id: string, text: string, o: object = {}) => ({ ...view.asks[3], id, text, at: NOW - 4 * 86400_000, dispatches: [{ session: 'ss', at: NOW - 4 * 86400_000, outcome: 'done' as const }], progressAt: NOW - 26 * 3600_000, stale: true, ...o })
 
-it('a paused request says so in words, with how long since it last moved, in the bar\'s place; « needs you » keeps its own look', async () => {
+it('old untouched requests fold behind one quiet line; a tap shows them, the newest first, each still opens', async () => {
   const kept = view.asks
   view.asks = [
     stalled('p1', 'Tidy the settings'),
-    // Its session is gone, an hour after its last word: paused too, however recent.
     stalled('p2', 'Draw the logo', { at: NOW - 2 * 3600_000, dispatches: [{ session: 'lost', at: NOW - 2 * 3600_000 }], progressAt: NOW - 61 * 60_000, stale: false }),
-    // An older record with no progress time: counted from the day it was asked.
     stalled('p3', 'Sort the photos', { at: NOW - 3 * 86400_000, progressAt: 0 }),
-    view.asks[1],
     view.asks[3],
   ]
   try {
-    await show([{ id: 'ss', status: 'idle' }, { id: 'aa', status: 'needs_user' }, { id: '0a1b2c3d4e5f6789', status: 'idle' }])
-    expect(titles()).toEqual(['Pick a colour', 'Fix the login page', 'Draw the logo', 'Sort the photos', 'Tidy the settings'])
-    expect(rows().map((r) => r.querySelector('.rc-rests')?.textContent ?? null)).toEqual([null, null, 'paused · 1h', 'paused · 3d', 'paused · 1d'])
-    // No bar on a paused row; every other state keeps its own (here: it came back, to check).
-    expect(rows().map((r) => r.querySelector('.rc-bar')?.getAttribute('data-stage') ?? null)).toEqual([null, '3', null, null, null])
-    // The two worded states never share a look.
-    expect(rows().map((r) => r.querySelector('.rc-waits')?.textContent ?? null)).toEqual(['needs you', null, null, null, null])
-    expect(host.querySelector('.rc-rests.rc-waits, .rc-waits .rc-rests, .rc-rests .rc-waits')).toBeNull()
-    // The band still says its state to a screen reader, now with the age.
-    expect(rows()[4].querySelector('.rc-line')!.getAttribute('aria-label')).toBe('Tidy the settings · paused · 1d')
-    expect(rows()[0].querySelector('.rc-line')!.getAttribute('aria-label')).toBe('Pick a colour · needs you')
-    expect(rows()[4].classList.contains('c-paused')).toBe(true)
-    // A tap still opens it: what came back, done and drop.
-    await act(async () => rows()[4].querySelector<HTMLButtonElement>('.rc-line')!.click())
+    await show([{ id: 'ss', status: 'idle' }, { id: '0a1b2c3d4e5f6789', status: 'working' }])
+    expect(labels()).toEqual(['Being worked on · 1'])
+    expect(titles()).toEqual(['Fix the login page'])
+    expect(host.querySelector('.req-older')!.textContent).toBe('3 older requests')
+    await act(async () => host.querySelector<HTMLButtonElement>('.req-older')!.click())
+    expect(labels()).toEqual(['Being worked on · 1', '3 older requests'])
+    expect(titles()).toEqual(['Fix the login page', 'Draw the logo', 'Sort the photos', 'Tidy the settings'])
+    expect(host.textContent).not.toMatch(/paused|stale/)
+    await act(async () => rows()[3].querySelector<HTMLButtonElement>('.rc-line')!.click())
     expect(host.querySelector('.rc-row.open')!.textContent).toContain('✓ done')
   } finally {
     view.asks = kept
   }
 })
 
-it('a paused request reads in French too: « en pause · 3j »', async () => {
+it('reads in French too', async () => {
   const kept = view.asks
-  view.asks = [stalled('p1', 'Ranger les réglages', { progressAt: NOW - 3 * 86400_000 })]
+  view.asks = [stalled('p1', 'Ranger les réglages'), stalled('p2', 'Trier'), view.asks[3]]
   setLang('fr')
   try {
-    await show([{ id: 'ss', status: 'idle' }])
-    expect(rows()[0].querySelector('.rc-rests')!.textContent).toBe('en pause · 3j')
-    expect(rows()[0].querySelector('.rc-line')!.getAttribute('aria-label')).toBe('Ranger les réglages · en pause · 3j')
+    await show([{ id: 'ss', status: 'idle' }, { id: '0a1b2c3d4e5f6789', status: 'working' }])
+    expect(labels()).toEqual(['En cours · 1'])
+    expect(host.querySelector('.req-older')!.textContent).toBe('2 demandes plus anciennes')
   } finally {
     view.asks = kept
   }
@@ -177,54 +173,38 @@ it('a tap opens a request in place: the whole sentence, « a session » (never i
   expect(text).not.toContain('0a1b2c3d')
   expect(text).toContain('✓ done')
   expect(text).toContain('x drop')
-  expect(host.textContent).not.toContain('! requests')
 })
 
-it('nothing is ever cut from the list: 40 bands, then the earlier ones on a tap', async () => {
-  const many = Array.from({ length: 95 }, (_, i) => ({ ...view.asks[2], id: `d${i}`, text: `Thing ${i}`, at: NOW - i * 60_000 }))
+it('done lately shows 8, the rest on a tap; older ones by pages of 40', async () => {
   const kept = view.asks
-  view.asks = many
+  const recent = Array.from({ length: 20 }, (_, i) => ({ ...view.asks[2], id: `d${i}`, text: `Done ${i}`, at: NOW - i * 60_000, closedAt: NOW - i * 60_000, progressAt: NOW - i * 60_000 }))
+  const old = Array.from({ length: 95 }, (_, i) => ({ ...view.asks[2], id: `o${i}`, text: `Old ${i}`, at: NOW - 2 * 86400_000 - i * 60_000, closedAt: NOW - 2 * 86400_000, progressAt: NOW - 2 * 86400_000 }))
+  view.asks = [...recent, ...old]
   try {
     await show([])
-    expect(rows()).toHaveLength(41)
-    expect(rows()[40].textContent).toBe('earlier · 55')
-    await act(async () => rows()[40].querySelector('button')!.click())
-    await act(async () => rows()[80].querySelector('button')!.click())
-    expect(titles()).toHaveLength(95)
-    expect(titles()[94]).toBe('Thing 94')
+    expect(labels()).toEqual(['Done lately · 20'])
+    expect(titles()).toHaveLength(8 + 1)
+    expect(titles()[8]).toBe('12 more')
+    await act(async () => rows()[8].querySelector('button')!.click())
+    expect(titles()).toHaveLength(20)
+    expect(host.querySelector('.req-older')!.textContent).toBe('95 older requests')
+    await act(async () => host.querySelector<HTMLButtonElement>('.req-older')!.click())
+    expect(titles()).toHaveLength(20 + 40 + 1)
+    expect(titles().at(-1)).toBe('55 more')
   } finally {
     view.asks = kept
   }
 })
 
-it('what waits on the user is never behind « earlier », nor a request just asked behind them: the page counts the rows after', async () => {
+it('what waits on the person is never cut, however many', async () => {
   const day = 86400_000
-  // 41 requests that came back with a question, their sessions at rest since: one more than a page.
   const waiting = Array.from({ length: 41 }, (_, i) => ({ ...view.asks[1], id: `w${i}`, text: `Question ${i}`, at: NOW - (i + 1) * day, dispatches: [{ session: `rest${i}`, at: NOW - (i + 1) * day, outcome: 'question' as const, report: 'Blue or green?' }] }))
-  const resting = waiting.map((_, i) => ({ id: `rest${i}`, status: 'idle' }))
-  const fresh = { ...view.asks[0], id: 'f1', text: 'Add a price filter', at: NOW - 30_000, more: [] }
-  const older = Array.from({ length: 45 }, (_, i) => ({ ...view.asks[2], id: `o${i}`, text: `Thing ${i}`, at: NOW - (i + 1) * 3600_000 }))
   const kept = view.asks
   try {
-    view.asks = [...waiting, fresh]
-    await show(resting)
-    expect(titles()).toEqual([...waiting.map((a) => a.text), 'Add a price filter'])
-    expect(host.querySelectorAll('.rc-waits')).toHaveLength(41)
-    expect(rows()[41].classList.contains('c-queued')).toBe(true)
-    expect(host.querySelector('.rc-more')).toBeNull()
-    act(() => root.unmount())
-    root = createRoot(host)
-
-    // With 46 other requests under them: the 41 that wait, a page of 40 others (the fresh one first), « earlier » for
-    // the 6 left: it never counts a row that waits.
-    view.asks = [...older, ...waiting, fresh]
-    await show(resting)
-    expect(rows()).toHaveLength(41 + 40 + 1)
-    expect(titles().slice(0, 41)).toEqual(waiting.map((a) => a.text))
-    expect(titles().slice(41, 44)).toEqual(['Add a price filter', 'Thing 0', 'Thing 1'])
-    expect(rows()[81].textContent).toBe('earlier · 6')
-    await act(async () => rows()[81].querySelector('button')!.click())
-    expect(titles()).toHaveLength(41 + 46)
+    view.asks = waiting
+    await show(waiting.map((_, i) => ({ id: `rest${i}`, status: 'idle' })))
+    expect(labels()).toEqual(['Waiting on you · 41'])
+    expect(titles()).toEqual(waiting.map((a) => a.text))
     expect(host.querySelector('.rc-more')).toBeNull()
   } finally {
     view.asks = kept

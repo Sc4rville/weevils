@@ -66,7 +66,7 @@ it('anyone\'s first column is their own: their name as set, the first letter wit
   await tap(host.querySelector('[aria-label="Open alex"]'))
   expect(did.at(-1)).toEqual({ kind: 'own' })
   // « / » their files, as on every repo's column.
-  await tap(host.querySelector('[aria-label="Your files"]'))
+  await tap(host.querySelector('[aria-label="Your setup"]'))
   expect(did.at(-1)).toEqual({ kind: 'own-files' })
   await tap(host.querySelector('[aria-label="New conversation with no repo"]'))
   expect(did.at(-1)).toBe('new')
@@ -103,7 +103,7 @@ it('« Just for you » lists what is theirs: memory, their automations and pages
   expect(text).toContain('Pages · 1')
   expect(text).toContain('1 theme of your own')
   const row = (label: string) => [...host.querySelectorAll('button.row')].find((b) => b.textContent?.includes(label))!
-  await tap(row('Your files'))
+  await tap(row('Your setup'))
   expect(did.at(-1)).toEqual({ kind: 'own-files' })
   await tap(row('Memory'))
   expect(did.at(-1)).toEqual({ kind: 'memory' })

@@ -2,6 +2,16 @@
 
 A short summary of what changed after the first working version.
 
+## 2026-12-17 — Your setup and your requests, readable at a glance
+
+- « / » on your own column opens « Your setup »: what weevboss remembers, your look, the names kept out of anything
+  public, and your settings as plain facts (what is connected, spoken replies, dictation, updates, the services you
+  saved a key for). No file names, backups or key files any more; the folder itself waits behind one quiet last line,
+  « Technical files ».
+- Your requests read in four plain groups: being worked on, waiting on you, about to start, done lately (the last
+  day). Each says where it is worked on, in a word; the older ones fold behind one quiet line. No progress bars to
+  decode, no commit ids in what came back.
+
 ## 2026-12-17 — weevboss knows what your sessions delivered
 
 - At every message, weevboss now sees what moved since it last answered, and one short line per session at work or

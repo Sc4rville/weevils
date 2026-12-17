@@ -38,6 +38,7 @@ import { FsFilePage, FsPage, InfraPage, UsagePage } from './infra'
 import { RelayPage, SessionRelay } from './relay'
 import { ThreadPage, WeevbookPage, threadsOn } from './threads'
 import { listFiles } from './repofiles'
+import { OwnSetupPage } from './own-setup'
 import { useThreadAsk } from './askthread'
 import { durLong, status, toolName } from './format'
 import { useLang, useT } from '../i18n'
@@ -84,7 +85,7 @@ export function PageView({ page }: { page: Page }) {
     case 'file':
       return <FilePage projectId={page.projectId} repo={page.repo} path={page.path} line={page.line} />
     case 'own-files':
-      return <OwnFilesPage dir={page.dir} />
+      return page.dir || page.tech ? <OwnFilesPage dir={page.dir} /> : <OwnSetupPage />
     case 'own-file':
       return <OwnFilePage path={page.path} />
     case 'project':
@@ -523,7 +524,7 @@ function OwnFilesPage({ dir = '' }: { dir?: string }) {
       kicker={dir ? (dir.split('/').at(-2) ?? t.ownFiles) : name}
       title={dir ? (dir.split('/').pop() ?? t.ownFiles) : t.ownFiles}
       intro={dir ? undefined : <div className="in meta">{snap.config?.author ? t.ownFilesIntro : t.ownFilesCodeIntro}</div>}
-      folder={(d) => push({ kind: 'own-files', dir: d })}
+      folder={(d) => push({ kind: 'own-files', dir: d, tech: true })}
       file={(path) => push({ kind: 'own-file', path })}
     />
   )

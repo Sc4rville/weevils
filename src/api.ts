@@ -331,6 +331,8 @@ export const api = {
   fsFile: (machine: string, path: string) => call<FileContent>('GET', `/api/fs/file?machine=${enc(machine)}&path=${enc(path)}`),
   /** The person's own files, from their column (server/own-files.ts): their config folder and their layer. */
   ownFiles: () => call<{ files: string[] }>('GET', '/api/me/files'),
+  /** The same folder as the person reads it (« Your setup »): plain facts, never a file name or a value. */
+  ownOverview: () => call<{ memory: number; guard: number; keys: string[]; files: number; code?: boolean }>('GET', '/api/me/overview'),
   ownFile: (path: string) => call<FileContent>('GET', `/api/me/file?path=${enc(path)}`),
   usage: () => call<UsageInfo>('GET', '/api/usage'),
   usageToday: () => call<UsageToday>('GET', '/api/usage/today'),

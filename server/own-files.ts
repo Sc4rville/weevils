@@ -160,3 +160,62 @@ export function readOwnFile(rel: string, d: OwnDirs = {}): OwnFile {
   }
   return { path: rel, size, binary, content: binary ? '' : buf.toString('utf8'), truncated: size > MAX_READ }
 }
+
+// ---------------------------------------------------------------- the page a person reads (« Your setup »)
+
+/** What the person's « / » page says of their folder, in plain facts: never a file name, a backup or a value. */
+export interface OwnOverview {
+  /** Things weevboss keeps in mind for them (memory.json). */
+  memory: number
+  /** Names and words kept out of anything public (public-guard.txt, its lines that are no note). */
+  guard: number
+  /** The services they saved a key for, by their plain name (« OpenAI »), from their settings' names only. */
+  keys: string[]
+  /** The technical files under it all (the explorer behind « Technical files »), weevils' code aside. */
+  files: number
+  /** Their weevils' code shows among their files (anyone's install but the author's): « weevils/ ». */
+  code: boolean
+}
+
+/** A setting's name that holds a key, and the service it is for: « OPENAI_API_KEY » → « OPENAI ». */
+const KEY_NAME = /^([A-Z][A-Z0-9]*?)(?:_[A-Z0-9]+)*?_(?:API_KEY|API_SECRET|API_TOKEN|ROOT_TOKEN|ACCESS_TOKEN|KEY|TOKEN|SECRET|PASSWORD)$/
+/** Services whose name is not just their first word capitalised. */
+const SERVICE: Record<string, string> = {
+  OPENAI: 'OpenAI', RUNPOD: 'RunPod', GITHUB: 'GitHub', GH: 'GitHub', ELEVENLABS: 'ElevenLabs', OPENROUTER: 'OpenRouter',
+  DEVIL: 'obliterated', XAI: 'xAI', DEEPSEEK: 'DeepSeek', HUGGINGFACE: 'Hugging Face', HF: 'Hugging Face', NPM: 'npm', AWS: 'AWS', GCP: 'Google Cloud',
+}
+
+/** The service a setting's name is the key of, or null when it holds no key (« WEEVILS_PORT »). Exported for tests. */
+export function serviceOfKey(name: string): string | null {
+  // weevils' own settings (its relay, its mail) are its plumbing, not a service the person signed up for.
+  if (name.startsWith('WEEVILS_')) return null
+  const m = KEY_NAME.exec(name)
+  if (!m) return null
+  const w = m[1]
+  return SERVICE[w] ?? w.charAt(0) + w.slice(1).toLowerCase()
+}
+
+const count = (file: string, read: (text: string) => number) => {
+  try { return read(fs.readFileSync(file, 'utf8')) } catch { return 0 }
+}
+
+/** The plain facts of their folder: how much weevboss remembers, how many words stay private, which services have a
+ *  key (by name, from the settings file's names, never a value), and how many technical files sit under it all. */
+export function ownOverview(d: OwnDirs = {}): OwnOverview {
+  const { config } = roots(d)
+  const memory = count(path.join(config, 'memory.json'), (t) => {
+    const j = JSON.parse(t) as { items?: unknown[] }
+    return Array.isArray(j.items) ? j.items.length : 0
+  })
+  const guard = count(path.join(config, 'public-guard.txt'), (t) => t.split('\n').filter((l) => l.trim() && !l.trim().startsWith('#')).length)
+  const keys = new Set<string>()
+  try {
+    for (const line of fs.readFileSync(path.join(config, 'env'), 'utf8').split('\n')) {
+      const a = ASSIGN.exec(line)
+      if (!a || a[1].includes('#') || !unquoted(a[4])) continue
+      const s = serviceOfKey(a[2])
+      if (s) keys.add(s)
+    }
+  } catch { /* no settings yet */ }
+  return { memory, guard, keys: [...keys].sort((x, y) => x.localeCompare(y)), files: ownFileList({ config: d.config, custom: d.custom }).length, code: !!d.code }
+}

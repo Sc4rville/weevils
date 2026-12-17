@@ -154,7 +154,7 @@ import { addedThemesIn, liveThemesReader } from './live-themes.ts'
 import { validTz } from './auto-time.ts'
 import { chooseTz, noteDeviceTz, tzState, userTz } from './user-time.ts'
 import { avatarFile, isAuthor, refreshGithubAvatar } from './own-column.ts'
-import { ownFileList, readOwnFile, type OwnDirs } from './own-files.ts'
+import { ownFileList, ownOverview, readOwnFile, type OwnDirs } from './own-files.ts'
 import { releaseNotes, type ReleaseNotes } from './release-notes.ts'
 
 // Under weevils' launcher on a Mac (server/weevils-launcher.c): never a server left behind if the launcher is killed
@@ -1487,6 +1487,11 @@ const routes: [string, RegExp, Handler][] = [
   ['GET', /^\/api\/me\/files$/, (req, res) => {
     if (!door.speaksForUser(req)) return json(res, 403, { error: tr(PRM).yours })
     json(res, 200, { files: ownFileList(ownDirs()) })
+  }],
+  // The same folder as the person reads it (« Your setup »): plain facts, never a file name, a backup or a value.
+  ['GET', /^\/api\/me\/overview$/, (req, res) => {
+    if (!door.speaksForUser(req)) return json(res, 403, { error: tr(PRM).yours })
+    json(res, 200, ownOverview(ownDirs()))
   }],
   ['GET', /^\/api\/me\/file$/, (req, res, url) => {
     if (!door.speaksForUser(req)) return json(res, 403, { error: tr(PRM).yours })

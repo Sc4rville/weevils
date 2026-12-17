@@ -75,6 +75,9 @@ function Drop({ onDrop }: { onDrop: () => void }) {
   )
 }
 
+/** A report as the person reads it: without the commit id some reports open with (« 1a60b7ab · Results were… »). */
+export const plainReport = (r: string) => r.replace(/^(?:[0-9a-f]{7,40}\s*[·,]\s*)+/, '')
+
 /** What an opened request shows, in place: the whole sentence, the user's exact words, where it was sent (a tap opens
  *  that session), what came back, and « done » / « drop » (or « reopen »). Shared by the request column. */
 export function AskDetail({ a, onAction }: { a: Row; onAction: (action: 'done' | 'drop' | 'open') => void }) {
@@ -95,8 +98,7 @@ export function AskDetail({ a, onAction }: { a: Row; onAction: (action: 'done' |
       {a.dispatches.map((d) => (
         <div key={d.session + d.at} className="req-dispatch">
           <button type="button" className="link req-who" onClick={() => push({ kind: 'session', id: d.session })}>→ {who(d, t.aSession)}</button>
-          {d.report && <div className="meta">{d.report}</div>}
-          {d.evidence && <div className="meta req-proof">{t.commit(d.evidence)}</div>}
+          {d.report && <div className="meta">{plainReport(d.report)}</div>}
         </div>
       ))}
       {!a.dispatches.length && a.note && <div className="meta">{a.note}</div>}
@@ -218,6 +220,34 @@ const STEPS = 8
 const FOLD_AFTER = 2
 
 /**
+ * One request's band: its short title, a small star before it while it runs, and on its right how far it is (the bar,
+ * « needs you », « paused · 1d »), or, on the glance page, `aside`: where it is worked on, in a word. A tap opens it in
+ * place.
+ */
+function RequestRow({ a, chip, step, open, toggle, onChanged, aside }: {
+  a: Row; chip: Chip; step: number; open: boolean; toggle: () => void; onChanged?: () => void
+  /** The glance page's right end, in place of the bar: the project's name, or a plain word. */
+  aside?: string
+}) {
+  const t = useT(M)
+  const { now } = useApp()
+  const words = stateWords(a, chip, now, t.chip)
+  const act = (action: 'done' | 'drop' | 'open') => void api.askAction(a.id, action).then(() => onChanged?.()).catch(() => undefined)
+  return (
+    <div ref={winRef(askWin(a))} className={`rc-row c-${chip}${open ? ' open' : ''}`} style={{ '--step': Math.min(step, STEPS) } as CSSProperties}>
+      <button type="button" className="in rc-line" onClick={toggle} aria-expanded={open} aria-label={`${askLabel(a)} · ${aside ?? words}`}>
+        <span className="rc-star">{chip === 'running' && <span className="spin fluo"><Icon name="star" /></span>}</span>
+        <span className="rc-title">{askLabel(a)}</span>
+        {aside === undefined ? <Mark chip={chip} words={words} /> : aside && <span className="rc-rests" aria-hidden>{aside}</span>}
+      </button>
+      <Collapse open={open}>
+        <AskDetail a={a} onAction={act} />
+      </Collapse>
+    </div>
+  )
+}
+
+/**
  * The request column: one band per request, like the automation rows (one colour, each band one small tone step from
  * the one above, no line, no gap). A band is a short title, a small star before it while its session works (the
  * title never moves: the star's place is always kept), and a small bar that says how far it is, or the words « needs
@@ -225,39 +255,30 @@ const FOLD_AFTER = 2
  * there whatever its state; a tap opens it in place. `fill`: the column is the whole page, so the tone of its last
  * band runs down to the bottom of the screen (no darker band under the list).
  */
-export function RequestColumn({ asks, onChanged, fill }: { asks: Row[]; onChanged?: () => void; fill?: boolean }) {
+export function RequestColumn({ rows, onChanged, fill, page = PAGE, aside }: {
+  rows: { a: Row; chip: Chip }[]; onChanged?: () => void; fill?: boolean
+  /** How many bands show before « N more »; what runs and what waits on the person always show. */
+  page?: number
+  /** The glance page's right end (where it is worked on), in place of the bar. */
+  aside?: (a: Row, chip: Chip) => string
+}) {
   const t = useT(M)
-  const { snap, now } = useApp()
   const [open, setOpen] = useState<string | null>(null)
-  const [shown, setShown] = useState(PAGE)
-  const rows = columnOf(asks, stateIn(asks, snap.sessions))
+  const [shown, setShown] = useState(page)
   // What runs and what waits on the person is always drawn; the page counts the rows after them, so a request just
   // asked is never behind « earlier » however many wait.
   const lead = rows.findIndex((r) => rank(r.chip) === 2)
   const cut = (lead < 0 ? rows.length : lead) + shown
-  const act = (a: Row) => (action: 'done' | 'drop' | 'open') => void api.askAction(a.id, action).then(() => onChanged?.()).catch(() => undefined)
   return (
-    <div className={fill ? 'rc fill' : 'rc'} style={{ '--last': Math.min(Math.max(rows.length - 1, 0), STEPS) } as CSSProperties}>
-      {rows.slice(0, cut).map(({ a, chip }, i) => {
-        const words = stateWords(a, chip, now, t.chip)
-        return (
-          <div key={a.id} ref={winRef(askWin(a))} className={`rc-row c-${chip}${open === a.id ? ' open' : ''}`} style={{ '--step': Math.min(i, STEPS) } as CSSProperties}>
-            <button type="button" className="in rc-line" onClick={() => setOpen(open === a.id ? null : a.id)} aria-expanded={open === a.id} aria-label={`${askLabel(a)} · ${words}`}>
-              <span className="rc-star">{chip === 'running' && <span className="spin fluo"><Icon name="star" /></span>}</span>
-              <span className="rc-title">{askLabel(a)}</span>
-              <Mark chip={chip} words={words} />
-            </button>
-            <Collapse open={open === a.id}>
-              <AskDetail a={a} onAction={act(a)} />
-            </Collapse>
-          </div>
-        )
-      })}
+    <div className={fill ? 'rc fill' : 'rc'} style={{ '--last': Math.min(Math.max(Math.min(rows.length, cut + 1) - 1, 0), STEPS) } as CSSProperties}>
+      {rows.slice(0, cut).map(({ a, chip }, i) => (
+        <RequestRow key={a.id} a={a} chip={chip} step={i} open={open === a.id} toggle={() => setOpen(open === a.id ? null : a.id)} onChanged={onChanged} aside={aside?.(a, chip)} />
+      ))}
       {rows.length > cut && (
         <div className="rc-row" style={{ '--step': STEPS } as CSSProperties}>
           <button type="button" className="in rc-line rc-more" onClick={() => setShown(shown + PAGE)}>
             <span className="rc-star" />
-            <span className="rc-title">{t.earlier(rows.length - cut)}</span>
+            <span className="rc-title">{aside ? t.more(rows.length - cut) : t.earlier(rows.length - cut)}</span>
           </button>
         </div>
       )}
@@ -364,21 +385,84 @@ export function RequestGroups({ groups, onChanged, fill }: { groups: Group[]; on
   )
 }
 
-/** Every request, all repos: the same column. The messages still being read sit above it. */
+/** « Lately »: a request done, answered or come back within this long shows under « Done lately ». */
+export const LATELY_MS = 24 * 3600_000
+/** How many done ones show before « N more ». */
+const DONE_PAGE = 8
+
+/** When a request last moved: closed, its last progress, else asked. */
+const movedAt = (a: Row) => Math.max(a.closedAt ?? 0, a.progressAt || 0, a.at)
+
+export interface Glance {
+  /** Being worked on right now (a session works on it), and what stopped half-way today. */
+  now: { a: Row; chip: Chip }[]
+  /** What waits on the person: a real decision of theirs (the strict « needs you »). */
+  you: { a: Row; chip: Chip }[]
+  /** Asked within the day and not sent anywhere yet: weevboss is about to start it. */
+  next: { a: Row; chip: Chip }[]
+  /** Done, answered or come back within LATELY_MS, the latest first. */
+  done: { a: Row; chip: Chip }[]
+  /** Everything else (older, dropped, nothing moving any more), folded behind one quiet line; the newest first. */
+  older: { a: Row; chip: Chip }[]
+}
+
+/**
+ * The requests page at a glance (2026-12-17, « quand je clique sur les requests, je ne comprends rien »): the same
+ * word per request (chipOf), read into four plain groups and one fold. `state`: from stateIn on the whole ledger (a
+ * session's latest brief is read across every request). Exported for tests.
+ */
+export function glanceOf(asks: Row[], state: (a: Row) => SessionStatus | 'gone' | undefined, now: number): Glance {
+  const g: Glance = { now: [], you: [], next: [], done: [], older: [] }
+  for (const a of asks) {
+    const chip = chipOf(a, state(a))
+    const fresh = now - movedAt(a) < LATELY_MS
+    const r = { a, chip }
+    if (chip === 'running') g.now.push(r)
+    else if (chip === 'needs') g.you.push(r)
+    else if (chip === 'queued' && fresh) g.next.push(r)
+    else if (chip === 'blocked' && fresh) g.now.push(r)
+    else if ((chip === 'done' || chip === 'answered' || chip === 'check') && fresh) g.done.push(r)
+    else g.older.push(r)
+  }
+  const newest = (x: { a: Row }, y: { a: Row }) => y.a.at - x.a.at
+  g.now.sort((x, y) => Number(x.chip === 'blocked') - Number(y.chip === 'blocked') || newest(x, y))
+  g.you.sort(newest)
+  g.next.sort(newest)
+  g.done.sort((x, y) => movedAt(y.a) - movedAt(x.a))
+  g.older.sort(newest)
+  return g
+}
+
+/** Where a request is worked on, in a word: the project its session belongs to (« weevils · claude · Title » →
+ *  « weevils », « weevils » alone too), never a session id; '' when nothing says it. Exported for tests. */
+export function projectOf(a: Pick<Row, 'dispatches'>): string {
+  const label = (a.dispatches.at(-1)?.label ?? '').trim()
+  const p = label.split(' · ')
+  if (p.length >= 2) return p[0]
+  return label && !/\s/.test(label) && !/^[0-9a-f]{8,}$/.test(label) ? label : ''
+}
+
+/** Every request, all repos, at a glance: what is being worked on now, what waits on the person, what is about to
+ *  start, what got done lately; everything older folded behind one quiet line. The messages still being read sit
+ *  above it. No id, no ledger word: a request reads as its title and where it is worked on. */
 export function RequestsPage() {
   const t = useT(M)
-  const { snap, colors } = useApp()
+  const { snap, colors, now } = useApp()
   const [v, setV] = useState<LedgerView | null>(null)
   const [err, setErr] = useState<string | null>(null)
+  const [older, setOlder] = useState(false)
   const last = useRef(0)
   const load = useCallback(() => api.ledger().then((r) => { last.current = Date.now(); setV(r); setErr(null) }).catch((e) => setErr((e as Error).message)), [])
   useEffect(() => void load(), [snap.asksOpen, snap.asksWaiting, load])
   useEffect(() => {
     if (Date.now() - last.current > 8000) void load()
   }, [snap.version, load])
+  const g = v ? glanceOf(v.asks, stateIn(v.asks, snap.sessions), now) : null
+  const where = (a: Row, chip: Chip) => (chip === 'blocked' ? t.stopped : chip === 'check' ? t.chip('check') : projectOf(a))
+  const sections = g ? ([['now', g.now], ['you', g.you], ['next', g.next], ['done', g.done]] as const).filter(([, rows]) => rows.length) : []
 
   return (
-    <Shell slot={colors.__foot ?? 'p3'} kicker="weevboss" title={t.title}>
+    <Shell slot={colors.__foot ?? 'p3'} kicker="weevboss" title={t.pageTitle}>
       {err && (
         <Notice eventId={noticeKey('error:requests', location.pathname, location.hash, err)} className="band tone calm-note" role="alert">
           <div className="in meta" style={{ paddingBlock: 12 }}>{err}</div>
@@ -386,7 +470,7 @@ export function RequestsPage() {
       )}
       {/* Before the ledger's first answer: the walking weevil, never a blank page. */}
       {!v && !err && <WeevilLoading />}
-      {v && (
+      {v && g && (
         <>
           {v.pending.map((p) => (
             <div key={p.cid} className="in req-pending">
@@ -395,7 +479,24 @@ export function RequestsPage() {
             </div>
           ))}
           {!v.asks.length && !v.pending.length && <WeevilEmpty className="req-empty" inline label={t.nothingOpen} />}
-          <RequestColumn asks={v.asks} onChanged={load} fill />
+          {!!v.asks.length && !sections.length && <WeevilEmpty className="req-empty" inline label={t.quiet} />}
+          {sections.map(([key, rows]) => (
+            <section key={key} className="req-glance" aria-label={t.section(key, rows.length)}>
+              <div className="in label">{t.section(key, rows.length)}</div>
+              <RequestColumn rows={rows} onChanged={load} aside={where} page={key === 'done' ? DONE_PAGE : PAGE} />
+            </section>
+          ))}
+          {g.older.length > 0 && (older ? (
+            <section className="req-glance" aria-label={t.older(g.older.length)}>
+              <div className="in label">{t.older(g.older.length)}</div>
+              <RequestColumn rows={g.older} onChanged={load} aside={where} fill />
+            </section>
+          ) : (
+            <button type="button" className="in rc-line rc-more req-older" onClick={() => setOlder(true)}>
+              <span className="rc-star" />
+              <span className="rc-title">{t.older(g.older.length)}</span>
+            </button>
+          ))}
         </>
       )}
     </Shell>

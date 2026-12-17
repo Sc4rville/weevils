@@ -38,7 +38,11 @@ once, and the code follows. Behaviour is never flipped back and forth.
   as they set it (`WEEVILS_OWN_NAME`, else their own name), in weevboss's colour. Built like weevils' block: the photo
   opens weevboss's conversation, the name folds, « > » opens « Just for you » (what is theirs alone on this weevils:
   memory, their requests, their automations and pages, their look; it lives outside the code, so no update touches
-  it), « / » opens their files (2026-12-08) in the repos' own explorer: this install's config folder
+  it), « / » opens « Your setup » (2026-12-17, src/ui/own-setup.tsx): what is theirs in plain sentences, never a
+  file name, a backup or a key's file: what weevboss remembers, their look (theme, own themes, touches, photo), the
+  names kept out of anything public, and their settings read as facts (« Connected   Claude, Codex, GitHub »,
+  « Dictation   on », the services a key was saved for, by name). Its last quiet line, « Technical files », opens
+  the folder itself (2026-12-08) in the repos' own explorer: this install's config folder
   (`~/.config/weevils`) and their own layer (`custom/`), read-only, each file under a rule decided by the server
   (server/own-files.ts): their layer, weevboss's memory and their photo open; a settings file (`env`, its backups,
   `service.conf`) shows its names only, every value masked; a key, a token or any file weevils does not know shows

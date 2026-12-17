@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { MASK, maskSettings, ownFileKind, ownFileList, readOwnFile } from './own-files.ts'
+import { MASK, maskSettings, ownFileKind, ownFileList, ownOverview, readOwnFile, serviceOfKey } from './own-files.ts'
 
 const KEY = 'not-a-real-value-0123456789' // public-guard:allow (a deliberate fake)
 
@@ -139,5 +139,26 @@ describe('their weevils\' code, on anyone\'s install but the author\'s', () => {
     expect(readOwnFile('weevils/install.env', d).content).toBe(`KEY=${MASK}\n`)
     expect(() => readOwnFile('weevils/../outside.txt', d)).toThrow()
     expect(() => readOwnFile('weevils/src/logo.svg', { config: d.config, custom: d.custom })).toThrow()
+  })
+})
+
+describe('« Your setup »: the folder as plain facts', () => {
+  it('names the services a key was saved for, never a value, never weevils’ own settings', () => {
+    expect(['OPENAI_API_KEY', 'RUNPOD_API_KEY', 'CONTABO_ROOT_TOKEN', 'HOSTINGER_API_TOKEN', 'GH_TOKEN', 'VERCEL_TOKEN'].map(serviceOfKey)).toEqual(['OpenAI', 'RunPod', 'Contabo', 'Hostinger', 'GitHub', 'Vercel'])
+    expect(['WEEVILS_MAIL_PASSWORD', 'WEEVILS_PORT', 'CARTESIA_VOICE_ID', 'WEEVILS_LANG'].map(serviceOfKey)).toEqual([null, null, null, null])
+  })
+
+  it('counts memory and guard lines, lists keys from the settings in use only (no backup, no empty, no note)', () => {
+    const { config, custom } = folder()
+    fs.writeFileSync(path.join(config, 'memory.json'), '{"items":[{"t":"a"},{"t":"b"}]}')
+    fs.writeFileSync(path.join(config, 'public-guard.txt'), '# a note\nmy-domain.example\n\nmy-name\n')
+    const o = ownOverview({ config, custom })
+    expect(o.memory).toBe(2)
+    expect(o.guard).toBe(2)
+    // env holds OPENAI_API_KEY (set), EMPTY= and a commented OLD_KEY; GEMINI_API_KEY sits only in a backup.
+    expect(o.keys).toEqual(['OpenAI'])
+    expect(JSON.stringify(o)).not.toContain(KEY)
+    expect(o.files).toBe(ownFileList({ config, custom }).length)
+    expect(o.code).toBe(false)
   })
 })

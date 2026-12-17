@@ -4,6 +4,13 @@ import { defineMessages } from './index'
 export default defineMessages({
   fr: {
     title: 'demandes',
+    pageTitle: 'Tes demandes',
+    /** The glance page's groups (src/ui/requests.tsx glanceOf). */
+    section: (k: string, n: number) => `${({ now: 'En cours', you: 'T’attend', next: 'Va démarrer', done: 'Fait récemment' } as Record<string, string>)[k] ?? k} · ${n}`,
+    older: (n: number) => `${n.toLocaleString('fr-FR')} demande${n > 1 ? 's' : ''} plus ancienne${n > 1 ? 's' : ''}`,
+    more: (n: number) => `${n} de plus`,
+    stopped: 'arrêtée',
+    quiet: 'rien en cours en ce moment',
     /** Une session envoyée sans nom connu. */
     aSession: 'une session',
     menu: 'demandes',
@@ -32,6 +39,12 @@ export default defineMessages({
   },
   en: {
     title: 'requests',
+    pageTitle: 'Your requests',
+    section: (k: string, n: number) => `${({ now: 'Being worked on', you: 'Waiting on you', next: 'About to start', done: 'Done lately' } as Record<string, string>)[k] ?? k} · ${n}`,
+    older: (n: number) => `${n.toLocaleString('en-US')} older request${n === 1 ? '' : 's'}`,
+    more: (n: number) => `${n} more`,
+    stopped: 'stopped',
+    quiet: 'nothing going on right now',
     aSession: 'a session',
     menu: 'requests',
     sessions: (n: number) => `${n} session${n === 1 ? '' : 's'}`,

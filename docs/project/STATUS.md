@@ -20,9 +20,7 @@ _Updated 2026-12-18 by claude (session 71baa700) · commit b7371b49_
   engines (step 4) and the chat-app connector (step 5) are built but behind flags (docs/spec/README.md).
 - Versions (docs/updates.md): work lands on `next` (the author's installs, the preview); `main` moves only when the
   author ships a version (`npm run ship`), taken quietly by every other install, rolled back if it does not start,
-  their own changes brought back by their own agent. When a version meets their own changes, weevboss asks one
-  question first (D-70); every install keeps a history with « Go back to this version » (D-71, T-22). Base 1.0;
-  shipping 1.1 waits on the author (T-2).
+  their own changes brought back by their own agent, a clash asked first, a history to go back to (D-70, D-71). 1.1 waits on the author (T-2).
 - This documentation protocol (docs/project-docs.md): `weevils docs` reads and writes it, session hooks bring it in.
 - No Tempo since 17 Dec (D-68): every start goes at once, on the least busy machine; the person's limits (« 4 sessions
   at once », « nothing after midnight ») are rules weevboss keeps and follows. The monthly money cap stays.

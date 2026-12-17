@@ -68,7 +68,9 @@ export function gitSteps(messages: readonly Message[], after = 0): GitStep[] {
       COMMIT_LINE.lastIndex = 0
       const ids = new Set<string>()
       for (const x of output.matchAll(COMMIT_LINE)) ids.add(x[1].slice(0, 8))
-      if (!ids.size) for (const x of output.matchAll(BARE_ID)) if (isId(x[1])) ids.add(x[1].slice(0, 8))
+      // No commit line (`commit -q`): the first id the command printed after it (`git log --oneline -3` prints the new
+      // commit first, then older ones that are not its own).
+      if (!ids.size) for (const x of output.matchAll(BARE_ID)) if (isId(x[1])) { ids.add(x[1].slice(0, 8)); break }
       if (!failed) out.push({ kind: 'commit', at: m.at, ok: true, ids: [...ids].slice(0, 6) })
     }
     if (PUSH.test(cmd) && !DRY.test(cmd)) {

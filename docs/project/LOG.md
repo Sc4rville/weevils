@@ -4,6 +4,7 @@
 
 ## 2026-12
 
+- 2026-12-17 · Composer back to its usual width at the normal size; wide reading widens it whole and the find signs re-measure (regression from bc656162) · ca4bcb1
 - 2026-12-17 · Side bar sessions read like a mailbox: newest first, bold while at work, waiting on you or unread here, no question marks; an unread finished session stays on show until opened (a day at most) (D-55, D-47) · r1319
 - 2026-12-17 · For you: a status is one card updated in place, a moment stays as written. `weevils post --track <name>` and weevboss's recaps give each new state to the card about the same thing (« updated 14m » on it); decisions, steps, pictures keep their own card. D-54 · r1340.
 - 2026-12-17 · The TLOU rule written down: a UI change fits the design system already there (docs/design/fit-the-system.md, CONTRIBUTING, every session's instructions); the last day's UI commits audited, worst five in docs/design/audit-2026-12-17.md · D-53 · r1349

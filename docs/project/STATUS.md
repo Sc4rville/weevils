@@ -22,8 +22,8 @@ _Updated 2026-12-17 by claude (session 4854f07f) · commit 92450a73_
   author ships a version (`npm run ship`), taken quietly by every other install, rolled back if it does not start,
   their own changes brought back by their own agent. Base 1.0; shipping 1.1 waits on the author (T-2).
 - This documentation protocol (docs/project-docs.md): `weevils docs` reads and writes it, session hooks bring it in.
-- Tempo (D-50, docs/product/tempo.md): one Automatic work switch; held requests state when and offer Start now.
-  Provider meters, capacity and spend protection stay internal; latest timing and scheduled starts take priority.
+- No Tempo since 17 Dec (D-68): every start goes at once, on the least busy machine; the person's limits (« 4 sessions
+  at once », « nothing after midnight ») are rules weevboss keeps and follows. The monthly money cap stays.
 
 ## In progress
 

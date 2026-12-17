@@ -577,10 +577,10 @@ export function SideBar({ snap: all, colors, current, open, close, page, openPag
           {pinnedCategories(snap).map((id) => (
             <FactorySection key={id} only={id} snap={snap} colors={colors} page={page} toBoss={close} openSession={(sid) => open(sid)} />
           ))}
-          {/* Your factory: machines, intelligence, projects and the global Tempo (factory.tsx), all those not pinned. */}
+          {/* Your factory: machines, intelligence and projects (factory.tsx), all those not pinned. */}
           <FactorySection snap={snap} colors={colors} page={page} toBoss={close} openSession={(id) => open(id)} autos={autos} newAuto={create} />
           {/* Settings: the app's own band (bands.tsx FootBand), every other line of it, so whatever the app adds there
-              shows here too; machines, subscriptions and Tempo live in Your factory; no line to the classic app (an address away). */}
+              shows here too; machines and subscriptions live in Your factory; no line to the classic app (an address away). */}
           {/* Always there, like weevils: no pin, no switch (2026-11-27). It is the way back to everything else. */}
           <div className="nx-settings"><FootBand toNext={false} factory mark={<span className="nx-repo-mark"><Icon name="settings" /></span>} /></div>
         </div>

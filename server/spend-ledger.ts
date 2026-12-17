@@ -1,4 +1,4 @@
-// The spend ledger: what really went into the work, kept over time, so Tempo's estimates come from measured history.
+// The spend ledger: what really went into the work, kept over time, so estimates come from measured history.
 //
 // What it keeps, in DATA_DIR/spend-ledger.json (on this machine only, never published):
 // - per day, forever: dollars at list prices, tokens, answers and agent-hours, per repo, per model and per tool;
@@ -13,7 +13,7 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
-import type { Confidence, Figure } from '../shared/tempo.ts'
+import type { Confidence, Figure } from '../shared/models.ts'
 import type { SpendEntry } from './spend.ts'
 
 const DAY = 86400_000

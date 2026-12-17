@@ -1,9 +1,9 @@
 // Your factory, in weevils next's side bar (docs/next-interaction.md, « Your factory »): one band under Autonomous that
-// unfolds, like every band of the side bar, into Machines, Intelligence, Projects and the global Tempo. Each level
+// unfolds, like every band of the side bar, into Machines, Intelligence and Projects. Each level
 // unfolds again into one band per thing, the same height, the same staircase (one small tone step per band), no line,
-// no box. What it shows is weevils' own: GET /api/factory (server/your-factory.ts), the snapshot, Tempo's own view.
+// no box. What it shows is weevils' own: GET /api/factory (server/your-factory.ts), the snapshot.
 // Reused from the app: Collapse, Icon, ToolIcon (the providers' monochrome logos), Composer, PageView, Shell, the
-// setup flows (askSetup, openKey: a key found on the machine or signed in by a link is never typed; else the masked field), Tempo (useTempo).
+// setup flows (askSetup, openKey: a key found on the machine or signed in by a link is never typed; else the masked field).
 import { WeevilMark, WeevilLoading } from '../../src/ui/loading.tsx'
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import type { BandPage, Optimizer, Project, Session, Snapshot } from '../../shared/api.ts'
@@ -12,7 +12,6 @@ import { drawerShown, FACTORY_ONLY, type Drawer } from '../../shared/drawers.ts'
 import { KEYS, type Brand, type FactoryIntel, type FactoryMachine, type FactoryView } from '../../shared/your-factory.ts'
 import { useT } from '../../src/i18n/index.ts'
 import LoadingMessages from '../../src/i18n/loading.ts'
-import TM from '../../src/i18n/tempo.ts'
 import PB from '../../src/i18n/page-band.ts'
 import { useApp } from '../../src/ui/app-context.tsx'
 import { selfProject } from '../../src/ui/recursive-identity.ts'
@@ -26,7 +25,6 @@ import { askSetup, openKey } from '../../src/ui/setup.tsx'
 import { Shell, swapPage } from '../../src/ui/shell.tsx'
 import { AwayLine } from '../../src/ui/away.tsx'
 import { AppLink } from '../../src/ui/living-link.tsx'
-import { TempoChoice, useTempo } from '../../src/ui/tempo.tsx'
 import { api } from '../../src/api.ts'
 import { call } from './data.ts'
 import { Flip } from './flip.tsx'
@@ -296,10 +294,9 @@ export const CATEGORY: Record<Drawer, { name: string; side: string; mark?: MarkN
   sessions: { name: 'Sessions', side: 'sessions', mark: 'chat', color: 'var(--p15)' },
   autonomous: { name: 'Autonomous', side: 'autonomous', icon: 'cycle', color: AUTO_COLOR },
   pages: { name: 'Pages', side: 'pages', icon: 'page', color: `var(--${PAGES_SLOT})` },
-  tempo: { name: 'Tempo', side: 'tempo', mark: 'bolt', color: 'var(--p2)' },
 }
 /** Their order in Your factory, and in the side bar once pinned. */
-export const CATEGORY_ORDER: Drawer[] = ['machines', 'intelligence', 'projects', 'sessions', 'autonomous', 'pages', 'tempo']
+export const CATEGORY_ORDER: Drawer[] = ['machines', 'intelligence', 'projects', 'sessions', 'autonomous', 'pages']
 
 /** The last band of a level: « + ». */
 function PlusBand({ step, label, onClick, open }: { step: number; label: string; onClick: () => void; open?: boolean }) {
@@ -516,43 +513,6 @@ function planName(plan: string) {
   return ({ prolite: 'Pro Lite', plus: 'Plus', pro: 'Pro', team: 'Team', max: 'Max', free: 'Free' } as Record<string, string>)[plan] ?? plan.replace(/^\w/, (c) => c.toUpperCase())
 }
 
-// ---------------------------------------------------------------- tempo
-
-/** One recommended rhythm. The scheduler owns the details. */
-export function TempoCells({ step, side }: { step: number; side?: ReactNode }) {
-  const t = useT(TM)
-  const [v, act] = useTempo()
-  if (!v) return null
-  return <Band step={step} depth={1} className="nx-fx-tempo nx-tempo-simple">
-    <label className="nx-tempo-toggle">
-      <span>{t.title}</span><TempoChoice mode={v.mode} act={act} />
-    </label>
-    {side}
-    <TempoHeld />
-  </Band>
-}
-
-function TempoHeld() {
-  const t = useT(TM)
-  const [rows, setRows] = useState<{ messageId: string; text: string; error: string; retryAt?: number }[]>([])
-  const [busy, setBusy] = useState('')
-  const [error, setError] = useState(false)
-  useEffect(() => {
-    const read = () => void Promise.resolve().then(() => api.heldStarts()).then(setRows).catch(() => undefined)
-    read()
-    const timer = setInterval(read, 5000)
-    return () => clearInterval(timer)
-  }, [])
-  return <>{rows.map(r => <div key={r.messageId} className="nx-tempo-held">
-    <strong>{r.text}</strong><p>{r.error}</p>
-    <button type="button" disabled={!!busy} onClick={() => {
-      setBusy(r.messageId); setError(false)
-      void api.startHeld(r.messageId).then(() => api.heldStarts()).then(setRows)
-        .catch(() => setError(true)).finally(() => setBusy(''))
-    }}><span className="living lk-do">{t.startNow}</span></button>
-  </div>)}{error && <p role="alert">{t.startFailed}</p>}</>
-}
-
 // ---------------------------------------------------------------- sessions
 
 const SESSIONS_PAGE = 40
@@ -578,7 +538,7 @@ export const runTone = (run: number) => { const t = run % 6; return t <= 3 ? t :
 
 export function FactorySection({ snap, colors, page, toBoss, openSession, autos = [], newAuto, only }: {
   snap: Snapshot
-  /** One category pinned in the side bar (machines, intelligence, projects, sessions, tempo): drawn alone, as a band of
+  /** One category pinned in the side bar (machines, intelligence, projects, sessions): drawn alone, as a band of
    *  its own colour with its pin; absent, Your factory with every category not pinned. */
   only?: Drawer
   colors: Record<string, string>
@@ -681,7 +641,7 @@ export function FactorySection({ snap, colors, page, toBoss, openSession, autos 
   // What each category holds, the same in Your factory and pinned in the side bar (only then one level up).
   const folds: Record<Drawer, [boolean, () => void]> = {
     machines: [mOpen, mFold], intelligence: [iOpen, iFold], projects: [pOpen, pFold], sessions: [sOpen, sFold],
-    autonomous: [aOpen, aFold], pages: [gOpen, gFold], tempo: [true, () => undefined],
+    autonomous: [aOpen, aFold], pages: [gOpen, gFold],
   }
   const body: Partial<Record<Drawer, () => ReactNode>> = {
     machines: () => <>
@@ -769,13 +729,6 @@ export function FactorySection({ snap, colors, page, toBoss, openSession, autos 
   if (only) {
     const c = CATEGORY[only]
     const unpin = <PinMark name={c.side} onUnpin={() => showDrawer(only, false)} />
-    if (only === 'tempo') {
-      return (
-        <section className="nx-project nx-factory nx-fx-side band" style={{ '--c': c.color } as CSSProperties}>
-          <TempoCells step={0} side={unpin} />
-        </section>
-      )
-    }
     const [isOpen, onFold] = folds[only]
     return (
       <section className="nx-project nx-factory nx-fx-side band" style={{ '--c': c.color } as CSSProperties}>
@@ -804,7 +757,6 @@ export function FactorySection({ snap, colors, page, toBoss, openSession, autos 
       </div>
       <Collapse open={open}>
         {waiting.map((id) => {
-          if (id === 'tempo') return <TempoCells key={id} step={step()} />
           const [isOpen, onFold] = folds[id]
           return (
             <Fragment key={id}>

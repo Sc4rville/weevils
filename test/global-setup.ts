@@ -23,7 +23,7 @@ const LEGACY = [
   'intents', 'join', 'join-home', 'keys', 'lab-data', 'ledger-evidence', 'live-themes', 'mail-optin', 'markdown-edit',
   'markdown-http', 'mem', 'modes', 'mothers', 'npx-nocurl', 'optimizers', 'optimizers-manifest', 'projects',
   'provider-health', 'pump', 'push-policy', 'recorded-wrapper', 'reservoir', 'results', 'return-relay', 'reviewed', 'roots',
-  'says', 'session-env', 'setup-provider', 'setup-welcome', 'sleep', 'svc-home', 'tc', 'tempo-intake', 'tg', 'thread-photos',
+  'says', 'session-env', 'setup-provider', 'setup-welcome', 'sleep', 'svc-home', 'tc', 'tg', 'thread-photos',
   'title-locale', 'voices', 'wakeups', 'weevbook-engines', 'weevbook-lease', 'weevbook-lease-cfg', 'weevbook-raw-cfg',
   'weevbook-sync', 'weevbook-vault', 'weevils-ck', 'weevils-devices', 'weevils-e2e', 'weevils-e2e-cfg', 'weevils-hints',
   'weevils-hub', 'weevils-run', 'weevils-site', 'weevils-threads', 'weevils-threads-cfg', 'wv-accounts', 'wv-away',

@@ -52,7 +52,7 @@ export default defineMessages({
     convsLater: 'D’accord : rien n’est copié. Quand tu veux, c’est dans les réglages, à la ligne Conversations.',
     keepGithub: 'Pour les garder sur ton GitHub, [connecte-le](/#do=github) : un code à copier. Pas de compte ? Il se crée sur la même page.\n\n[passer](/#do=skip.github)',
     // ---- the end: the first request
-    endReady: (label: string, id: string): string => `[[win]]**C’est prêt** ✓ Qu’est-ce que tes agents font en premier ? Écris-le en bas, ou essaie : [${label}](/#do=try.${id})`,
+    endReady: (label: string, id: string): string => `[[win]]**C’est prêt** ✓ Qu’est-ce que tes agents font en premier ? Écris-le en bas, ou essaie : [${label}](/#do=try.${id})\n\nTes limites, dis-les-moi simplement : « 4 sessions max en même temps », « rien après minuit ».`,
     endWait: (name: string): string => `**C’est tout.** Tes agents ont besoin de ${name} pour bosser : [connecte-le](/#do=${name === ENGINE_NAME.codex ? 'codex' : 'claude'}) quand tu veux, puis dis-moi quoi faire.`,
     tryLabel_recap: 'sur quoi je travaillais ces derniers temps ?',
     tryLabel_notes: 'fais-moi une petite app de notes',
@@ -109,7 +109,7 @@ export default defineMessages({
     convsPickAsk: 'Tap the ones to keep, then **Sync**. [[setup:sync]]',
     convsLater: 'All right: nothing is copied. Whenever you want, it’s in Settings, under Conversations.',
     keepGithub: 'To keep them on your GitHub, [connect it](/#do=github): one code to copy. No account? You can create one on the same page.\n\n[skip](/#do=skip.github)',
-    endReady: (label: string, id: string): string => `[[win]]**You’re set** ✓ What should your agents do first? Write it below, or try: [${label}](/#do=try.${id})`,
+    endReady: (label: string, id: string): string => `[[win]]**You’re set** ✓ What should your agents do first? Write it below, or try: [${label}](/#do=try.${id})\n\nAny limits, just tell me: “max 4 sessions at once”, “nothing after midnight”.`,
     endWait: (name: string): string => `**That’s it.** Your agents need ${name} to work: [connect it](/#do=${name === ENGINE_NAME.codex ? 'codex' : 'claude'}) whenever you’re ready, then tell me what to do.`,
     tryLabel_recap: 'what was I working on lately?',
     tryLabel_notes: 'make me a small notes app',

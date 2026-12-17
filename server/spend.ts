@@ -43,7 +43,7 @@ export interface SpendEntry {
   tokens: number
   cost: number
   tool: 'claude' | 'codex'
-  /** Claude Code's fast mode: billed to usage credits, not the plan (Tempo's money cap counts it). */
+  /** Claude Code's fast mode: billed to usage credits, not the plan (the monthly money cap counts it). */
   fast?: true
 }
 

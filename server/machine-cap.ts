@@ -1,4 +1,4 @@
-// What this machine says of its room (GET /api/jobs/capacity, the hub's own candidate in placement, Tempo's seats):
+// What this machine says of its room (GET /api/jobs/capacity, the hub's own candidate in placement):
 // the heavy queue's capacity, the HOT signal, someone's own computer or not, and the cores its sessions may use
 // (WEEVILS_GENTLE cores:<n>, server/gentle.ts). `hot` here is the one placement judges by (server/machine-pick.ts hot):
 // the CPU or memory signal, or a load at 1.5 × the cores it lends. 2026-12-17: a desktop whose sessions ran on 6 of

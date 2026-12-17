@@ -19,7 +19,6 @@ vi.mock('./data.ts', () => ({
 }))
 vi.mock('../../src/api', () => ({
   api: {
-    tempo: async () => { throw new Error('no tempo here') },
     deletePage: async (slug: string) => { if (refuse) throw new Error('no'); deleted.push(slug); return { ok: true } },
   },
 }))

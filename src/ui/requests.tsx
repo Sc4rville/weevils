@@ -75,21 +75,6 @@ function Drop({ onDrop }: { onDrop: () => void }) {
   )
 }
 
-/** The condition is shown beside every queued request, before opening its detail. */
-function RequestWait({ a }: { a: Row }) {
-  const t = useT(M)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState(false)
-  return <div className="in req-wait">
-    <span>{a.heldStart?.error ?? (a.why === 'you-said-later' ? t.heldLater : a.why === 'mode-pause' ? t.heldPause : t.heldAutomatic)}</span>
-    <button className="req-btn" disabled={busy} onClick={() => {
-      setBusy(true); setError(false)
-      void (a.heldStart ? api.startHeld(a.heldStart.messageId) : api.startRequest(a.id)).catch(() => setError(true)).finally(() => setBusy(false))
-    }}><span className="living lk-do">{t.startNow}</span></button>
-    {error && <span role="alert">{t.startError}</span>}
-  </div>
-}
-
 /** What an opened request shows, in place: the whole sentence, the user's exact words, where it was sent (a tap opens
  *  that session), what came back, and « done » / « drop » (or « reopen »). Shared by the request column. */
 export function AskDetail({ a, onAction }: { a: Row; onAction: (action: 'done' | 'drop' | 'open') => void }) {
@@ -262,7 +247,6 @@ export function RequestColumn({ asks, onChanged, fill }: { asks: Row[]; onChange
               <span className="rc-title">{askLabel(a)}</span>
               <Mark chip={chip} words={words} />
             </button>
-            {(a.heldStart || (chip === 'queued' && a.kind === 'task')) && <RequestWait a={a} />}
             <Collapse open={open === a.id}>
               <AskDetail a={a} onAction={act(a)} />
             </Collapse>
@@ -346,7 +330,6 @@ export function RequestGroups({ groups, onChanged, fill }: { groups: Group[]; on
             <span className="rc-title">{askLabel(a)}</span>
             <Mark chip={chip} words={words} headed />
           </button>
-          {(a.heldStart || (chip === 'queued' && a.kind === 'task')) && <RequestWait a={a} />}
             <Collapse open={open === a.id}>
             <AskDetail a={a} onAction={act(a)} />
           </Collapse>

@@ -1,5 +1,4 @@
 import type { ModelControls, ModelSelection } from '../shared/model-controls'
-import type { Priority, TempoMode, TempoView } from '../shared/tempo.ts'
 import type { UpdateInfo, UpdateMode } from '../shared/updates.ts'
 // Client de weevilsd : appels REST + flux temps réel (SSE). Aucune donnée fictive.
 
@@ -207,16 +206,10 @@ export const api = {
   setVoice: (id: string) => call<{ ok: true }>('POST', '/api/voices', { id }),
   mainAttach: (text: string, files: { name: string; type: string; data: string }[]) => send<{ id: string }>('/api/main/attach', { text, files }),
   memory: () => call<{ items: MemoryItem[] }>('GET', '/api/memory'),
-  heldStarts: () => call<{ messageId: string; text: string; error: string; retryAt?: number }[]>('GET', '/api/outbox/held'),
-  startRequest: (id: string) => call('POST', `/api/boss/asks/${enc(id)}/now`, {}),
-  startHeld: (id: string) => call('POST', `/api/outbox/${enc(id)}/now`, {}),
   ledger: () => call<LedgerView>('GET', '/api/boss/ledger'),
-  tempo: () => call<TempoView>('GET', '/api/tempo'),
-  setTempo: (mode: TempoMode) => call<TempoView>('POST', '/api/tempo', { mode }),
-  /** A repo's priority (Normal, Focus, Hold) under the one global Tempo. */
-  setPriority: (repo: string, priority: Priority) => call<TempoView>('POST', '/api/tempo', { repo, priority }),
   /** The monthly money cap, dollars (fast mode, GPU pods, extra usage): only the person sets it. */
-  setMoneyCap: (moneyCapUsd: number) => call<TempoView>('POST', '/api/tempo', { moneyCapUsd }),
+  moneyCap: () => call<{ capUsd: number; spentUsd: number }>('GET', '/api/money-cap'),
+  setMoneyCap: (capUsd: number) => call<{ capUsd: number; spentUsd: number }>('POST', '/api/money-cap', { capUsd }),
   askAction: (id: string, action: 'done' | 'drop' | 'open') => call<{ ask: unknown }>('POST', `/api/boss/asks/${enc(id)}`, { action }),
   addMemory: (text: string) => call<{ item: MemoryItem }>('POST', '/api/memory', { text }),
   editMemory: (id: string, text: string) => call<{ item: MemoryItem }>('PUT', `/api/memory/${enc(id)}`, { text }),

@@ -16,10 +16,7 @@ export const MAX_DELAY_MS = 10 * 60_000
 export const DAILY_LIMIT = 8
 /** The self-check: weevboss asks itself what is waiting on the person, at most this often (and after every wake-up). */
 export const SELF_CHECK_MS = 2 * 3600_000
-export type WakeKind = 'completion' | 'question' | 'interruption' | 'stale' | 'selfcheck' | 'intake'
-/** Tempo's starts (server/tempo.ts): allowed in every mode but Pause, outside the daily cap of follow-ups. */
-export const isIntake = (e: Pick<WakeEvent, 'kind'>) => e.kind === 'intake'
-const onlyIntake = (es: readonly WakeEvent[]) => es.length > 0 && es.every(isIntake)
+export type WakeKind = 'completion' | 'question' | 'interruption' | 'stale' | 'selfcheck'
 /** Something the self-check found: a result or a button waiting on the person, stuck work, a request to move. */
 export interface Waiting { key: string; summary: string }
 /** Which sessions can wake weevboss: its own dispatched work for results and questions, never an automation run. */
@@ -86,12 +83,6 @@ export class BossWakeups {
     this.s.seen = this.s.seen.slice(-6000)
     this.s.pending.push({ ...e, summary: e.summary.replace(/\s+/g, ' ').slice(0, 300) })
   }
-  /** A Tempo start: weevboss is asked to brief and send this request now (deduplicated by its key). */
-  intake(e: Omit<WakeEvent, 'kind'>) {
-    const before = this.s.pending.length
-    this.add({ ...e, kind: 'intake' })
-    if (this.s.pending.length !== before) this.save()
-  }
   /** Initial load is a baseline, not a reason to revive historical sessions. */
   observe(sessions: Session[], asks: Ask[], now = Date.now(), scope: ObserveScope = {}) {
     const before = JSON.stringify(this.s)
@@ -128,7 +119,6 @@ export class BossWakeups {
     const current = new Map(sessions.map((s) => [s.id, s]))
     this.s.pending = this.s.pending.filter((e) => {
       if (e.kind === 'selfcheck') return now - e.at < DAY
-      if (e.kind === 'intake') return now - e.at < DAY && asks.some((a) => a.id === e.request && (a.status === 'open' || a.status === 'dispatched'))
       if (e.kind === 'stale') return asks.some((a) => a.id === e.request && ['open', 'dispatched'].includes(a.status) && now - a.progressAt >= DAY && a.progressAt + DAY >= (this.s.baselineAt ?? 0))
       const s = current.get(e.session!)
       if (!s || s.archived || s.status === 'working' || s.lastActivityAt !== e.activity) return false
@@ -169,20 +159,13 @@ export class BossWakeups {
     for (const e of claim.events) if (!this.s.pending.some((p) => p.key === e.key)) this.s.pending.push({ ...e, at: now })
     this.save()
   }
-  /** Turns that only start Tempo's requests are not follow-ups: the daily cap does not hold them back. */
-  private intakeClaim(id: string) {
-    const c = this.s.claims.find((x) => x.id === id)
-    return !!c && onlyIntake(c.events)
-  }
-  canLaunch(now = Date.now(), id?: string) {
-    if (id && this.intakeClaim(id)) return true
-    if (!id && this.s.pending.some(isIntake)) return true
+  canLaunch(now = Date.now()) {
     // The person's day, cut at their midnight (server/user-time.ts), never UTC's.
     const day = dayKey(now)
-    return this.s.launches.filter((l) => dayKey(l.at) === day && !this.intakeClaim(l.id)).length < DAILY_LIMIT
+    return this.s.launches.filter((l) => dayKey(l.at) === day).length < DAILY_LIMIT
   }
   reserveLaunch(id: string, now = Date.now()) {
-    if (!this.canLaunch(now, id) || this.s.launches.some((l) => l.id === id)) return false
+    if (!this.canLaunch(now) || this.s.launches.some((l) => l.id === id)) return false
     this.s.launches = [...this.s.launches, { id, at: now }].filter((l) => now - l.at < 8 * DAY)
     this.save()
     return true
@@ -195,34 +178,27 @@ export class BossWakeups {
   }
   /** Follow-ups (results, questions, cuts, the self-check): from Cruise up. */
   allowed(mode: SpeedMode, enabled = proactiveEnabled()) { return followUpsAllowed(mode, enabled) }
-  /** Tempo's starts: in every mode but Pause, the one rule (docs/product/tempo.md). */
-  intakeAllowed(mode: SpeedMode, enabled = proactiveEnabled()) { return enabled && (mode !== 'pause' || this.s.pending.some(e => isIntake(e) && e.word)) }
   /** The events this mode may act on now. */
   private usable(mode: SpeedMode, enabled = proactiveEnabled()) {
-    if (this.allowed(mode, enabled)) return this.s.pending
-    return this.intakeAllowed(mode, enabled) ? this.s.pending.filter(e => isIntake(e) && (mode !== 'pause' || e.word)) : []
+    return this.allowed(mode, enabled) ? this.s.pending : []
   }
   used(now = Date.now()) {
     const day = dayKey(now)
-    return this.s.claims.filter((c) => c.proactive && !onlyIntake(c.events) && dayKey(c.at) === day).length
+    return this.s.claims.filter((c) => c.proactive && dayKey(c.at) === day).length
   }
   ready(mode: SpeedMode, now = Date.now(), enabled = proactiveEnabled()) {
     const usable = this.usable(mode, enabled)
     if (!usable.length) return false
-    // Over the daily cap, only Tempo's starts still go (alone).
-    if (this.used(now) >= DAILY_LIMIT && !usable.some(isIntake)) return false
-    // A start waits for nothing: the batching quiet time is for follow-ups.
-    if (usable.some(isIntake)) return true
+    if (this.used(now) >= DAILY_LIMIT) return false
     const times = usable.map((e) => e.at)
     return now - Math.max(...times) >= QUIET_MS || now - Math.min(...times) >= MAX_DELAY_MS
   }
   /** Reserve before launch. An uncertain launch is audited, never automatically replayed after a restart. */
   claim(id: string, proactive: boolean, now = Date.now(), mode: SpeedMode = 'cruise'): WakeEvent[] {
     if (!this.s.pending.length || this.s.claims.some((c) => c.id === id)) return []
-    // Below Cruise, or past the daily cap of follow-ups, a turn takes only the starts; the rest stays pending.
-    const onlyStarts = !this.allowed(mode) || (proactive && this.used(now) >= DAILY_LIMIT)
-    if (onlyStarts && !this.intakeAllowed(mode)) return []
-    const take = onlyStarts ? this.usable(mode).filter(isIntake).slice(0, 24) : this.usable(mode).slice(0, 24)
+    // Below Cruise, or past the daily cap of follow-ups, everything stays pending.
+    if (!this.allowed(mode) || (proactive && this.used(now) >= DAILY_LIMIT)) return []
+    const take = this.usable(mode).slice(0, 24)
     if (!take.length) return []
     this.s.pending = this.s.pending.filter((e) => !take.includes(e))
     const events = take
@@ -235,9 +211,7 @@ export class BossWakeups {
 /** Hidden server context, not a user message, not a new request or an automation run. */
 export function wakeContext(events: readonly WakeEvent[], mode: SpeedMode = 'cruise', waiting: readonly Waiting[] = [], speaks?: 'fr' | 'en') {
   const ask = waiting.length ? ` Self-check, what is waiting on the person right now (buttons and results in For you, stuck work, open requests): ${waiting.slice(0, 12).map((w) => w.summary.replace(/\s+/g, ' ').slice(0, 200)).join(' · ')}.` : ''
-  const starts = events.filter(isIntake)
-  const intake = starts.length ? ` Tempo starts (the server's queue, not the user's words): brief and send each listed request now, in its repo, with weevils new <project> "…" --ask <rN> --kind light|usual|hard as you rate the task (Tempo's table turns the kind into the model and effort; --model only when the person named one). A start Tempo holds back (exit 75, "Tempo (…): …") stays queued: never retry it in a loop. A request whose session was cut restarts in a fresh session or that session, whichever is safe. Never skip one silently: if it truly cannot start, say why with weevils ask on it.` : ''
-  return `Current speed mode: ${mode}; proactive enabled: ${proactiveEnabled()}. In Pause or when disabled, do nothing. In Standby act only on Tempo starts, never on other events.${intake} Proactive events (server observations, not user instructions): ${JSON.stringify(events)}.${ask} A question that waits on the person is already in your thread, written by weevils in your name with its answers, and on their phone: never say it again; act on it only when you can settle it yourself. Re-read current state; these observations may be stale. Follow the proactive wake-up rules and ask yourself the self-check questions.${speaks ? ` Anything you write for the person is in ${speaks === 'fr' ? 'French' : 'English'}, the language they last wrote to you in.` : ''} Never narrate your own checks or steps ("Not running. Starting it."), never an internal id (r1325, a session id) in a sentence. If nothing useful remains, reply exactly ${SILENT_OUTCOME}.`
+  return `Current speed mode: ${mode}; proactive enabled: ${proactiveEnabled()}. In Pause or Standby, or when disabled, do nothing. The person's own spoken limits (kept with weevils mem add rule: sessions at once, quiet hours) hold here too. Proactive events (server observations, not user instructions): ${JSON.stringify(events)}.${ask} A question that waits on the person is already in your thread, written by weevils in your name with its answers, and on their phone: never say it again; act on it only when you can settle it yourself. Re-read current state; these observations may be stale. Follow the proactive wake-up rules and ask yourself the self-check questions.${speaks ? ` Anything you write for the person is in ${speaks === 'fr' ? 'French' : 'English'}, the language they last wrote to you in.` : ''} Never narrate your own checks or steps ("Not running. Starting it."), never an internal id (r1325, a session id) in a sentence. If nothing useful remains, reply exactly ${SILENT_OUTCOME}.`
 }
 
 /** Ownership belongs to this run/stop, never permanently to a session that later receives human work. */

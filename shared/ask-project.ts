@@ -1,4 +1,4 @@
-// Which repo a request belongs to, one rule for the app's Requests page and the server's Tempo (server/tempo-service.ts).
+// Which repo a request belongs to, one rule for the app's Requests page.
 // Through the session it was last sent to (that session's project; a session gone from the snapshot is matched by
 // the project name its dispatch label starts with), or, never sent, when its words name the project.
 

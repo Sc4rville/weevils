@@ -1,6 +1,6 @@
 // The one line beside a reply of weevboss that says what it answers (2026-12-17, the owner: « tu traduis ce que j'ai
 // dit en une ligne »). The person's message, often dictated, rewritten once by a cheap model as a short clean line in
-// the language weevboss answers in: typos and filler gone, a request said plainly ("Turn Tempo off, it isn't smart").
+// the language weevboss answers in: typos and filler gone, a request said plainly ("Turn off the evening notifications").
 // The app shows nothing until it is written: never the raw words (src/ui/reply-quote.ts, bits.tsx ReplyQuote).
 import fs from 'node:fs'
 import path from 'node:path'

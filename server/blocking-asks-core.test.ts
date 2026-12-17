@@ -111,19 +111,6 @@ describe('a blocking question reaches weevboss\'s thread', () => {
     expect(log).toHaveLength(1)
   })
 
-  it('follows the pace the person chose: their Standby holds, a machine too small for agents does not', () => {
-    sessions = [row({ status: 'needs_user', attention: 'Spend $3 of GPU on the render?', noticeId: 'n-4' })]
-    w.tempo = { chosenMode: () => 'standby' }
-    tick(NOW)
-    tick(NOW + 10 * QUIET_MS)
-    expect(log).toEqual([])
-    // Chosen Cruise, lowered to Standby by the machine alone (what speedMode() reads): the line goes.
-    w.tempo = { chosenMode: () => 'cruise' }
-    process.env.WEEVILS_SPEED_MODE = 'veille'
-    tick(NOW + 10 * QUIET_MS + 5000)
-    expect(log).toHaveLength(1)
-  })
-
   it('a For you decision is one line with its choices; the session it stands for is not told twice', () => {
     w.foryou = { openDecisions: () => [{ item: 'q-7', id: 'domain', from: 'Shop', question: 'Buy shop.example for $12 a year?', session: 'worker-1234', choices: [{ id: 'c1', label: 'Buy it' }, { id: 'c2', label: 'Not now' }], at: NOW }] }
     sessions = [row({ status: 'done', openQuestions: [{ key: 'worker-1234:m1:0', text: 'Buy shop.example for $12 a year?' }] }), row({ id: 'other-1234', title: 'Landing page', status: 'needs_user', attention: 'Which logo, round or square?', noticeId: 'n-3' })]

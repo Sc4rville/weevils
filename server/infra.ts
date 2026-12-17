@@ -776,15 +776,3 @@ export function readAny(p: string): { path: string; size: number; binary: boolea
   return { path: full, size: st.size, binary, content: binary ? '' : buf.toString('utf8'), truncated: st.size > max }
 }
 
-// ---------------------------------------------------------------- for Tempo's seats (server/tempo.ts seatsOf)
-
-/** This machine as Tempo counts its seats: its cores (the container's limit), its memory, what its own work takes
- *  besides the agents (GB), whether it is kept gentle, and whether it is hot (the last minute). Cheap: no process walk
- *  beyond the last measure. GET /api/machine/seats answers it to the main machine. */
-export function seatsHere(gentle: boolean): { cores: number; memGb: number; baseMemGb?: number; gentle: boolean; hot: boolean; load1: number } {
-  const m = meminfo()
-  const c = current
-  const memGb = m.total / 1024 ** 3
-  const base = c ? Math.max(0, m.used / 1024 ** 3 - c.agentMem / 1024) : undefined
-  return { cores: effectiveCores(), memGb, ...(base != null ? { baseMemGb: Math.round(base * 10) / 10 } : {}), gentle, hot: pressure().hot, load1: os.loadavg()[0] }
-}

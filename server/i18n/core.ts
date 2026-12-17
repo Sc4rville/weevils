@@ -4,7 +4,6 @@ import { defineMessages } from '../i18n.ts'
 
 export default defineMessages({
   fr: {
-    notKept: (seats: boolean) => (seats ? 'Toutes les places sont prises. ' : '') + 'Départ non enregistré. Réessaie plus tard.',
     stopPending: 'Arrêt non confirmé. La session travaille peut-être encore.',
     stopUnconfirmed: 'Arrêt non confirmé. La correction n’a pas été envoyée.',
     homeFolderRefused: 'Cette conversation a été ouverte dans ton dossier personnel : sur un Mac, la reprendre là ferait demander à macOS l’accès à ta musique, tes photos, tes documents et aux données de tes autres apps. Elle n’a pas pu reprendre sans risque ; ouvre plutôt une nouvelle session dans un projet.',
@@ -25,14 +24,6 @@ export default defineMessages({
     badRepo: 'repo invalide',
     sourceReadOnly: 'Ce dépôt source est en lecture seule pour weevils. Aucun travail n’a été lancé ; les sessions déjà actives continuent.',
     machineOff: (name: string) => `${name} est éteinte dans ton usine : rallume-la pour y lancer du travail.`,
-    /** Tempo refused a new agent (server/tempo-service.ts admitStart): why, in the mode's words. Read by agents and weevboss. */
-    tempoWaits: (why: string, _mode: string, _line: number, at: string | null) =>
-      why === 'pause' ? 'Le travail automatique est en pause. Démarre quand tu le réactives, ou touche Démarrer maintenant.'
-      : why === 'hold' ? 'Démarre quand tu touches Démarrer maintenant.'
-      : why === 'step' ? `Départ prévu${at ? ` à ${at}` : ' au prochain créneau'}, dès qu’une machine est libre.`
-      : why === 'line' ? 'Démarre quand ton abonnement a de la place. Vérification toutes les 20 secondes.'
-      : why === 'provider' ? 'Démarre dès que le fournisseur répond à nouveau. Nouvelle tentative automatique.'
-      : 'Démarre dès que le travail en cours libère une place. Nouvelle tentative automatique.',
     fastNeedsMoney: 'Le mode rapide se paie en crédits, hors abonnement : le plafond d’argent du mois est à 0 (ou atteint). Seule la personne peut le relever, dans son usine.',
     installationReadOnly: 'Cette installation ne contient pas de dépôt source. Elle est consultable, mais aucun travail ne peut y être lancé.',
     repoNotFound: 'repo introuvable',
@@ -99,7 +90,6 @@ export default defineMessages({
       `Ta session a été coupée en plein travail (${why}). Reprends là où tu en étais : ton travail est sur disque dans ${cwd} (git status, git diff, fichiers non commités), relis tes derniers messages et relance ce qui tournait en arrière-plan et a été tué. Puis termine la tâche ; si elle était déjà finie, dis-le en une phrase.`,
   },
   en: {
-    notKept: (seats: boolean) => (seats ? 'All places are taken. ' : '') + 'This start was not saved. Try again later.',
     stopPending: 'Stop not confirmed. The session may still be working.',
     stopUnconfirmed: 'Could not confirm the stop. The correction was not sent.',
     homeFolderRefused: 'This conversation was opened in your home folder: on a Mac, resuming it there would make macOS ask for your music, photos, documents and other apps’ data. It could not resume safely; start a new session in a project instead.',
@@ -119,13 +109,6 @@ export default defineMessages({
     badRepo: 'invalid repo',
     sourceReadOnly: 'This source repository is read-only for weevils. No work was started; existing active sessions continue.',
     machineOff: (name: string) => `${name} is turned off in your factory: turn it back on to start work there.`,
-    tempoWaits: (why: string, _mode: string, _line: number, at: string | null) =>
-      why === 'pause' ? 'Automatic work is paused. Starts when you turn it on, or tap Start now.'
-      : why === 'hold' ? 'Starts when you tap Start now.'
-      : why === 'step' ? `Scheduled for${at ? ` ${at}` : ' the next opening'}, as soon as a machine is free.`
-      : why === 'line' ? 'Starts when your subscription has room. Checked every 20 seconds.'
-      : why === 'provider' ? 'Starts when the provider responds again. Retrying automatically.'
-      : 'Starts as soon as the current work frees a place. Retrying automatically.',
     fastNeedsMoney: 'Fast mode is paid in usage credits, outside the plan: this month’s money cap is 0 (or reached). Only the person can raise it, in their factory.',
     installationReadOnly: 'This installation has no source checkout. It is available to view, but work cannot be started here.',
     repoNotFound: 'repo not found',

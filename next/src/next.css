@@ -674,60 +674,11 @@ html:root .setup-form .setup-choice { background: color-mix(in oklab, currentCol
    holds one level up (its rows under its name, as a repo's sessions). */
 .nx-fx-side .nx-fx-d2 { padding-left: var(--pad); }
 .nx-fx-side .nx-fx-d3 { padding-left: calc(var(--pad) + 12px); }
-.nx-fx-tempo-side .nx-fx-tempo { gap: 12px; padding-right: 10px; }
 /* Sessions (factory.tsx): each band in its repo's colour; a run of the same repo steps its tone band after band, the
    Autonomous staircase (--run), never a line or a strip between them. */
 .nx-fx-band.nx-fx-session { background: oklch(from var(--c) calc(l + var(--dl) * var(--run, 0) * 0.3) c h) !important; }
 .nx-fx-session .nx-row-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nx-fx-session .nx-mark .ic path { stroke-width: 1.5; }
-
-/* The global Tempo (factory.tsx TempoCells): its mode's icon and name on the left, four cells on the right, filled up
-   to the mode in use, each filled cell denser in ink than the last. Under them one bar (used in ink, what the mode may
-   still spend in stripes, its line a tick standing out of it), its two numbers, and a dot per seat. No line between
-   anything: tone and ink only. */
-.nx-fx-tempo { flex-wrap: wrap; row-gap: 4px; }
-.nx-fx-hint { flex-basis: 100%; font-size: 13px; opacity: .8; padding-left: 34px; }
-.nx-fx-tempo-name { flex: none; display: flex; align-items: center; gap: 12px; min-height: 44px; padding-right: 6px; }
-.nx-fx-tempo .nx-fx-logo .ic, .nx-fx-tempo-side .nx-repo-mark .ic { width: 20px; height: 20px; }
-.nx-fx-tempo .nx-fx-logo .ic path, .nx-fx-tempo-side .nx-repo-mark .ic path { stroke-width: 2; }
-.nx-fx-cells { flex: 1; min-width: 0; max-width: 220px; margin-left: auto; height: 32px; display: flex; gap: 3px; }
-.nx-fx-cell {
-  flex: 1; min-width: 0; padding: 0; border: 0; border-radius: 0; cursor: pointer; touch-action: manipulation;
-  background: color-mix(in oklab, var(--ink) 8%, transparent); transition: background-color .18s;
-  -webkit-tap-highlight-color: transparent; position: relative;
-}
-/* A finger-sized target around each cell, without moving them apart. */
-.nx-fx-cell::before { content: ''; position: absolute; inset: -6px -1.5px; }
-.nx-fx-cell:focus-visible { outline: none; box-shadow: var(--focus-halo); }
-.nx-fx-cell.on { background: color-mix(in oklab, var(--ink) calc(22% + var(--i) * 20%), transparent); }
-/* A cell tapped a moment ago: its line already on the bar, the mode set when it stops breathing. */
-.nx-fx-cell.preview { animation: nx-tp-breathe .8s ease-in-out infinite alternate; }
-@keyframes nx-tp-breathe { to { opacity: .55; } }
-@media (prefers-reduced-motion: reduce) { .nx-fx-cell.preview { animation: none; opacity: .7; } }
-.nx-tp-body { flex-basis: 100%; min-width: 0; display: flex; flex-direction: column; gap: 10px; padding: 2px 4px 12px 34px; }
-.nx-tp-gauge, .nx-tp-meter { display: flex; flex-direction: column; gap: 5px; }
-.nx-tp-gauge { cursor: pointer; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
-.nx-tp-gauge:focus-visible { outline: none; box-shadow: var(--focus-halo); }
-.nx-tp-bar { position: relative; height: 12px; margin: 5px 0 1px; background: color-mix(in oklab, var(--ink) 10%, transparent); }
-.nx-tp-bar i { position: absolute; top: 0; bottom: 0; }
-.nx-tp-used { left: 0; background: var(--ink); }
-.nx-tp-room { background: repeating-linear-gradient(135deg, color-mix(in oklab, var(--ink) 42%, transparent) 0 3px, transparent 3px 7px); transition: left .25s, width .25s; }
-.nx-tp-bar .nx-tp-tick { top: -5px; bottom: -5px; width: 3px; margin-left: -1.5px; background: var(--ink); transition: left .25s; }
-@media (prefers-reduced-motion: reduce) { .nx-tp-room, .nx-tp-bar .nx-tp-tick { transition: none; } }
-.nx-tp-nums { display: flex; align-items: baseline; gap: 10px; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.nx-tp-nums .nx-tp-label { flex: 1; min-width: 0; font-weight: 500; opacity: .7; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.nx-tp-est { font-style: normal; font-weight: 500; opacity: .7; }
-.nx-tp-seats { display: flex; flex-wrap: wrap; gap: 5px; }
-.nx-tp-seats i { width: 8px; height: 8px; border-radius: 50%; background: color-mix(in oklab, var(--ink) 22%, transparent); }
-.nx-tp-seats i.on { background: var(--ink); }
-.nx-tp-all { display: flex; flex-direction: column; gap: 12px; padding-top: 2px; }
-.nx-tp-meter .nx-tp-label { text-align: left; }
-.nx-tp-money { display: flex; align-items: center; gap: 8px; font-size: 13px; }
-.nx-tp-money .nx-tp-label { font-weight: 700; }
-.nx-tp-money .nx-tp-val { flex: 1; min-width: 0; opacity: .75; font-variant-numeric: tabular-nums; }
-.nx-tp-money .ch { min-width: 36px; min-height: 36px; display: grid; place-items: center; background: none; border: 0; color: var(--ink); cursor: pointer; }
-.nx-tp-money .ch:disabled { opacity: .3; cursor: default; }
-.nx-tp-money .ch .ic { width: 18px; height: 18px; }
 
 /* On demand (Machines): a provider's figures on the right of its name, small and regular; its place in the fallback
    order a plain numeral (a tap puts it first); a key the provider refuses reads in the warning colour. */

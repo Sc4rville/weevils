@@ -67,12 +67,12 @@ once, and the code follows. Behaviour is never flipped back and forth.
   automation is at the top of the band and of Your factory's Autonomous, never buried at the bottom; a run is not a
   change (next/src/auto-state.ts autoOrder).
 - **Your factory** (2026-11-23; drawn « your factory », lowercase: briefly « factory » the same day, back to « your factory »): one band right under Autonomous, the same height, the same staircase, folded until
-  opened (and remembered). Open, it holds four bands, each one tone step below the last: **Machines**, **Intelligence**,
-  **Projects**, and the global **Tempo**. A level's name unfolds its own bands the same way (one per thing, a step
-  further in), its last band a « + ». No section titles, no boxes, no buttons beyond the switches. Nothing in it is bold (2026-11-23): its levels, machines, Tempo
+  opened (and remembered). Open, it holds its bands, each one tone step below the last: **Machines**, **Intelligence**,
+  **Projects** and **Sessions** (Tempo removed 2026-12-17: limits are spoken to weevboss). A level's name unfolds its own bands the same way (one per thing, a step
+  further in), its last band a « + ». No section titles, no boxes, no buttons beyond the switches. Nothing in it is bold (2026-11-23): its levels, machines
   and projects read in regular weight, their order told by size and colour alone. Each level wears a small solid mark
   left of its name, in ink, the weight of the Claude and Codex logos, in one column (2026-11-23): a graphics card
-  (Machines), a brain (Intelligence), GitHub's mark (Projects), a lightning bolt (Tempo).
+  (Machines), a brain (Intelligence), GitHub's mark (Projects).
 - **Pins: you choose what is in the side bar** (2026-11-26). A drawer pinned in it wears a small thin pin between its
   icon and its name (the name never moves); unpinned, the pin is gone. **weevils, Your factory and settings are always
   there**: never pinned, no pin on them, no switch for them (2026-11-27: settings was a drawer for a day and one stray
@@ -89,7 +89,7 @@ once, and the code follows. Behaviour is never flipped back and forth.
   own rule, is such a category too. In the side bar, their pin shows on hover on a computer and always on a phone
   (the one way a phone takes them out).
 - **One pin for every category of Your factory** (2026-12-07: « je veux le mettre sur toutes les catégories factory…
-  avec une nouvelle couleur quand tu épingles »). Machines, Intelligence, Projects, Sessions and Tempo have the same
+  avec une nouvelle couleur quand tu épingles »). Machines, Intelligence, Projects and Sessions have the same
   pin as autonomous and pages (next/src/pin.tsx, the one component): pinned, the category leaves Your factory for a
   band of its own colour in the side bar, above Your factory, what it holds folded under its name; its pin there takes
   it back. Never touched, they stay in Your factory. The pin is thin, in the band's ink, while what it holds waits in
@@ -172,12 +172,7 @@ once, and the code follows. Behaviour is never flipped back and forth.
     change the moment it is tapped. The list keeps a fixed order (weevils' own block excepted) and an unpinned
     project stays in it, dimmed, to pin it back. A project never touched shows while it has conversations. « + »
     unfolds the other repos of this machine, each with the same pin.
-  - **Tempo** (rebuilt 2026-12-14, docs/product/tempo.md): the mode's icon and name, four square cells (Standby to
-    Max) filled up to the mode in use, each filled cell denser in ink than the last; one bar under them (the main
-    meter, the mode's line, today's room in stripes) and a dot per seat of the machines online. A tap on a cell shows
-    its line on the bar for a moment, then takes it; a tap on the mode in use pauses (nothing filled). Holding the bar
-    shows one bar per meter and the month's money cap (± 10 $). No slider, no drag, nothing locked.
-  Machines, subscriptions and Tempo then leave next's settings (the classic app keeps them there).
+  Machines and subscriptions then leave next's settings (the classic app keeps them there).
   **Projects** lists products, never folders (2026-11-23): one band per mother repo. Clones and worktrees of the same
   remote, and a product's « <product>-<part> » repos, fold into it; an automation's folders (auto-…) belong to
   autonomous and never appear; a folder that is not a git repo is not a project (server/projects.ts motherRepos).
@@ -581,8 +576,8 @@ indicators: a reaction is an indicator, passive, it never asks you anything unle
 next takes the classic app's light features as they are, never as copies, so they follow by themselves
 (scripts/next-parity.test.ts keeps them):
 - **Settings**: the app's settings band (theme, language, « agents   act on their own » — a tap switches every
-  machine's agents to asking first and back, as root locked to asking —, requests, log out; machines, subscriptions
-  and Tempo are in Your factory); no line to the classic app (2026-11-26: it stays an address away, `?ui=classic`).
+  machine's agents to asking first and back, as root locked to asking —, requests, log out; machines and subscriptions
+  are in Your factory); no line to the classic app (2026-11-26: it stays an address away, `?ui=classic`).
 - **Notifications**: the app's service worker and push subscription; a tap opens its session, or weevboss.
 - **Page links** (/p/…) opened outside the app: the page, once signed in.
 

@@ -163,7 +163,7 @@ export async function sessionPath(cwd: string): Promise<Record<string, string>> 
   return { PATH: [shims, ...base.split(':').filter((x) => x && x !== shims)].join(':') }
 }
 
-/** Dollars left this month under the person's money cap (Tempo, the main machine; elsewhere 0). Every session is told
+/** Dollars left this month under the person's money cap (server/money-cap.ts, the main machine; elsewhere 0). Every session is told
  *  (WEEVILS_MONEY_LEFT), and while nothing is left Claude Code's fast mode, billed to usage credits, is switched off. */
 let moneyLeft: () => number = () => 0
 export const setMoneyLeft = (f: () => number) => void (moneyLeft = f)

@@ -267,32 +267,20 @@ describe('a session nobody placed', () => {
     expect(mux.spawnWv).not.toHaveBeenCalled()
   })
 
-  it('Off checks live placement even when the last seat estimate is full', async () => {
-    const { TempoService } = await import('./tempo-service.ts')
-    const dir = fs.mkdtempSync(path.join(DATA_DIR, 'placement-'))
-    const svc = w.tempo = new TempoService({ dir, sessions: () => [], projects: () => [],
-      accounts: async () => [{ provider: 'claude', id: '', plan: 'Max 20x', reads: [{ window: 'week', pct: 81, resetsAt: null, at: Date.now() }] }],
-      machines: async () => [{ id: 'server', name: 'Server', online: true, cores: 2, memGb: 8, gentle: false, working: 4, hot: true }],
-    }, {})
-    await svc.tick()
-    await svc.setMode('off')
+  it('every machine saturated: the start still goes now, to the least busy one', async () => {
     heat.hot = true
     w.remotes = [remote('busy', true, { hot: true })] as any
     const input = { projectId: '', tool: 'claude' as const, text: 'job', from: 'weevboss' }
-    await expect(w.create(input)).rejects.toMatchObject({ status: 429 })
+    await expect(w.create(input)).resolves.toMatchObject({ id: expect.any(String) })
     w.remotes = [remote('free', true, { hot: false })] as any
     await expect(w.create(input)).resolves.toMatchObject({ id: 'on-free' })
-    expect(mux.spawnWv).not.toHaveBeenCalled()
   })
 
-  it('never repeats an uncertain start and waits if every machine is hot', async () => {
+  it('never repeats an uncertain start', async () => {
     const first = remote('first', true)
     w.remotes = [first] as any
     first.call.mockResolvedValueOnce({ cores: 8, load: 0, memMb: 9000 }).mockRejectedValueOnce(new Error('connection lost'))
     await expect(w.create({ projectId: '', tool: 'claude', text: 'job' })).rejects.toThrow('connection lost')
-    heat.hot = true
-    w.remotes = [remote('busy', true, { hot: true })] as any
-    await expect(w.create({ projectId: '', tool: 'claude', text: 'job' })).rejects.toMatchObject({ status: 429 })
     expect(mux.spawnWv).not.toHaveBeenCalled()
   })
 

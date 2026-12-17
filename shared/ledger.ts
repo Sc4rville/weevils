@@ -112,7 +112,7 @@ export interface Knowledge {
 /** GET /api/boss/ledger */
 export interface LedgerView {
   goals: (Goal & { total: number; done: number; open: number; stale: number; sessions: string[] })[]
-  asks: (Ask & { stale: boolean; heldStart?: { messageId: string; error: string } })[]
+  asks: (Ask & { stale: boolean })[]
   pending: { cid: string; at: number; text: string; from: string }[]
   trace: TraceEntry[]
   knowledge: Knowledge[]

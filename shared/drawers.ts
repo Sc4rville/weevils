@@ -5,12 +5,12 @@
 // from then is ignored). Projects follow the same idea with the app's pins (next/src/factory.tsx inSideBar).
 
 // Every category of Your factory has the same pin (2026-12-07: « je veux le mettre sur toutes les catégories
-// factory »): Machines, Intelligence, Projects, Sessions and Tempo live in Your factory until pinned, then leave it for a
+// factory »): Machines, Intelligence, Projects and Sessions live in Your factory until pinned, then leave it for a
 // band of their own colour in the side bar, like autonomous and pages.
-export const DRAWERS = ['autonomous', 'pages', 'machines', 'intelligence', 'projects', 'sessions', 'tempo'] as const
+export const DRAWERS = ['autonomous', 'pages', 'machines', 'intelligence', 'projects', 'sessions'] as const
 export type Drawer = (typeof DRAWERS)[number]
 /** The categories that stay in Your factory until the person pins them (no rule of their own). */
-export const FACTORY_ONLY: readonly Drawer[] = ['machines', 'intelligence', 'projects', 'sessions', 'tempo']
+export const FACTORY_ONLY: readonly Drawer[] = ['machines', 'intelligence', 'projects', 'sessions']
 
 /** What the drawers hold now, for their own rule: autonomous shows while it has automations, pages always.
  *  (No requests band in the side bar since 2026-11-27: the requests page opens from settings, as before it. No

@@ -24,7 +24,7 @@ const view: LedgerView = {
 }
 /** How many times the page read the ledger. */
 const reads = vi.hoisted(() => ({ n: 0, sent: [] as string[], started: [] as string[] }))
-vi.mock('../api', () => ({ api: { startHeld: async (id: string) => { reads.started.push(id) }, startRequest: async (id: string) => { reads.sent.push(id) }, ledger: async () => (reads.n++, view), askAction: async () => ({}) } }))
+vi.mock('../api', () => ({ api: { ledger: async () => (reads.n++, view), askAction: async () => ({}) } }))
 for (let p: object | null = HTMLElement.prototype; p; p = Object.getPrototypeOf(p)) if (Object.hasOwn(p, 'animate')) delete (p as { animate?: unknown }).animate
 globalThis.fetch = (async () => new Response('{}')) as typeof fetch
 
@@ -397,23 +397,7 @@ describe('a repo page groups requests under their sessions', () => {
   })
 })
 
-it('a queued request states its start condition and offers Start now before opening', async () => {
- await show([])
- expect(host.textContent).toContain('Starts when you tap Start now.')
- const start = [...host.querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent === 'Start now')!
- await act(async () => start.click())
- expect(reads.sent.at(-1)).toBe('r8')
-})
-
-it('the actual scheduled time and Start now belong to this receipt, without a second brief', async () => {
-  view.asks[0].heldStart = { messageId: 'scheduled-start-123', error: 'Scheduled for 08:15.' }
-  try {
-    await show([])
-    expect(host.textContent).toContain('Scheduled for 08:15.')
-    expect(host.querySelector('.req-wait button .living')?.textContent).toBe('Start now')
-    const before = reads.sent.length
-    await act(async () => host.querySelector<HTMLButtonElement>('.req-wait button')!.click())
-    expect(reads.started).toEqual(['scheduled-start-123'])
-    expect(reads.sent).toHaveLength(before)
-  } finally { delete view.asks[0].heldStart }
+it('a queued request offers no Start now: starts are never held back', async () => {
+  await show([])
+  expect([...host.querySelectorAll('button')].some(b => b.textContent === 'Start now')).toBe(false)
 })

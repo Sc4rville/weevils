@@ -6,9 +6,9 @@ import type { OutboxReceipt } from '../shared/outbox.ts'
 import { tr, type Lang } from './i18n.ts'
 import M from './i18n/outbox.ts'
 
-export const deliveryContext = new AsyncLocalStorage<{ messageId: string; startNow?: boolean; stepDue?: boolean }>()
+export const deliveryContext = new AsyncLocalStorage<{ messageId: string }>()
 export interface OutboxTask { locale?: Lang; url: string; body: Record<string, unknown>; lane: string }
-interface Entry extends OutboxReceipt { hash: string; task?: OutboxTask; retryAt?: number; sequence?: number; startNow?: boolean; stepDue?: boolean }
+interface Entry extends OutboxReceipt { hash: string; task?: OutboxTask; retryAt?: number; sequence?: number; startNow?: boolean }
 export class OutboxError extends Error {
   status: number
   constructor(status: number, message: string) { super(message); this.status = status }
@@ -16,10 +16,8 @@ export class OutboxError extends Error {
 /** Only throw before any transport side effect. Unlike uncertainty, this is safe to dispatch later. */
 export class OutboxDeferred extends OutboxError {
   readonly retryAt: number
-  readonly stepDue: boolean
-  readonly whenSaved?: string
-  constructor(retryAt: number, message: string, stepDue = false, whenSaved?: string) {
-    super(429, message); this.retryAt = retryAt; this.stepDue = stepDue; this.whenSaved = whenSaved
+  constructor(retryAt: number, message: string) {
+    super(429, message); this.retryAt = retryAt
   }
 }
 /** A socket that never connected (ENOENT, ECONNREFUSED): the message was never written anywhere. */
@@ -55,7 +53,7 @@ export class Outbox {
   get(id: string): OutboxReceipt | undefined {
     const e = this.entries.get(id)
     if (!e) return
-    const { hash: _hash, task: _task, startNow: _now, stepDue: _step, ...receipt } = e
+    const { hash: _hash, task: _task, startNow: _now, ...receipt } = e
     return receipt
   }
   accept(messageId: string, task: OutboxTask, id?: string, hold?: OutboxDeferred): OutboxReceipt {
@@ -77,7 +75,7 @@ export class Outbox {
     return this.get(messageId)!
   }
   private defer(e: Entry, error: OutboxDeferred) {
-    e.status = 'accepted'; e.error = error.whenSaved ?? error.message; e.stepDue ||= error.stepDue
+    e.status = 'accepted'; e.error = error.message
     const now = Date.now()
     e.retryAt = Number.isFinite(error.retryAt) && error.retryAt > now ? error.retryAt : now + 60_000
   }
@@ -86,19 +84,10 @@ export class Outbox {
       if (e.task?.lane === lane && (e.status === 'accepted' || e.status === 'delivering')) return this.get(e.messageId)
     }
   }
+  /** Starts an older weevils held back (server/session-starts.ts releases them). */
   heldStarts() {
     return [...this.entries.values()].filter(e => (e.status === 'accepted' || e.status === 'delivering') && e.error && e.task && new URL(e.task.url, 'http://local').pathname === '/api/sessions')
       .map(e => ({ messageId: e.messageId, ask: e.task!.body.ask as string | undefined, text: String(e.task!.body.text ?? ''), error: e.error!, retryAt: e.retryAt }))
-  }
-  /** Re-evaluate saved starts under the new mode without turning them into user overrides. */
-  recheckStarts() {
-    for (const { messageId } of this.heldStarts()) {
-      const entry = this.entries.get(messageId)!
-      if (entry.status !== 'accepted') continue
-      delete entry.retryAt
-      this.save(entry)
-    }
-    this.start()
   }
   startNow(id: string) {
     const e = this.entries.get(id)
@@ -124,7 +113,7 @@ export class Outbox {
       e.status = 'delivering'; e.updatedAt = Date.now()
       try { this.save(e) } catch { e.status = 'uncertain'; e.error = tr(M).uncertain; this.lanes.delete(lane); console.error('[outbox] persistence failed before dispatch'); continue }
       const startNow = e.startNow
-      void deliveryContext.run({ messageId: e.messageId, startNow, stepDue: e.stepDue }, () => this.run(e.task!)).then(result => {
+      void deliveryContext.run({ messageId: e.messageId }, () => this.run(e.task!)).then(result => {
         e.status = 'delivered'; e.result = result; if (result?.id) e.id = result.id
         delete e.task; delete e.retryAt; delete e.error; delete e.cause
       }, error => {

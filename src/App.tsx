@@ -30,6 +30,7 @@ import { FOCUS_BOSS, flash, flashBossMessage, focusBoss, keepInPlace, reveal, ta
 import { ensurePush } from './push'
 // A ```results block in a reply is drawn as its For you cards (src/ui/results.tsx registers it).
 import './ui/results'
+import './ui/blocks'
 import { useT } from './i18n'
 import M from './i18n/app'
 import { reportTimeZone } from './time-zone'

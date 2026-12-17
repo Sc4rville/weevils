@@ -20,6 +20,8 @@ import { useThreadReactions } from './reactions.tsx'
 import { FindBar } from './find.tsx'
 import { PagePeek, peeksOf } from './page-peek.tsx'
 import { NewResultsLine, ResultsDigest, useNewResults } from '../../src/ui/results.tsx'
+// Pictures weevboss writes in its words (```status, ```meter, ```timeline, ```compare, ```cards): src/ui/blocks.tsx.
+import '../../src/ui/blocks.tsx'
 import { ownHosts } from '../../src/ui/own-hosts.ts'
 import { flash, useFollow } from '../../src/ui/follow.ts'
 import { useOlderMessages } from '../../src/ui/older-messages.ts'

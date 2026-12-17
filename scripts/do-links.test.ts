@@ -7,7 +7,8 @@ import { expect, it } from 'vitest'
 import { appLink } from '../src/ui/living-link.tsx'
 
 const root = path.resolve(import.meta.dirname, '..')
-const files = ['server/i18n/onboarding.ts', 'server/i18n/weevbook-move.ts', 'server/orchestrator.en.md', 'server/orchestrator.fr.md']
+// weevboss's prompts: its core instructions and its guides (server/orchestrator.<lang>[.<topic>].md).
+const files = ['server/i18n/onboarding.ts', 'server/i18n/weevbook-move.ts', ...fs.readdirSync(path.join(root, 'server')).filter((f) => /^orchestrator\.(en|fr)(\.[a-z-]+)?\.md$/.test(f)).map((f) => `server/${f}`)]
 
 it('every /#do= link in what weevils and weevboss write is one the app knows', () => {
   const actions = new Set(files.flatMap((f) => [...fs.readFileSync(path.join(root, f), 'utf8').matchAll(/\(\/#do=([\w.-]+)\)/g)].map((m) => m[1])))

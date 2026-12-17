@@ -1064,7 +1064,7 @@ const Item = memo(function Item({ item }: { item: ListItem }) {
 }, (a, b) => a.item.text === b.item.text && a.item.sub.length === b.item.sub.length && a.item.sub.every((s, i) => s === b.item.sub[i]))
 
 /** One line of a reply: bold and italic around what Rich reads (links, `commands`, chips). */
-const Inline = memo(function Inline({ text }: { text: string }) {
+export const Inline = memo(function Inline({ text }: { text: string }) {
   const parts = useMemo(() => spans(text), [text])
   return (
     <>

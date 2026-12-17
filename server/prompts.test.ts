@@ -5,11 +5,18 @@ import { describe, expect, it } from 'vitest'
 import Classify from './i18n/classify.ts'
 import Github from './i18n/github.ts'
 import Titles from './i18n/titles.ts'
+import { bossGuides } from './boss-turns.ts'
+
+// What weevboss can read: its core instructions, and its guides opened when their topic comes up (17 Dec).
+const core = (l: string) => fs.readFileSync(path.join(import.meta.dirname, `orchestrator.${l}.md`), 'utf8')
+const all = (l: string) => [core(l), ...bossGuides(l).map(([, f]) => fs.readFileSync(f, 'utf8'))].join('\n\n')
 
 describe('prompts FR/EN', () => {
   it('weevboss a un gabarit par langue, avec les mêmes emplacements', () => {
     for (const l of ['fr', 'en']) {
-      const md = fs.readFileSync(path.join(import.meta.dirname, `orchestrator.${l}.md`), 'utf8')
+      const md = all(l)
+      expect(core(l)).toContain('{{user}}')
+      expect(core(l)).toContain('{{owner}}')
       expect(md).toContain('{{user}}')
       expect(md).toContain('{{owner}}')
       expect(md).toContain('weevils send')
@@ -21,7 +28,7 @@ describe('prompts FR/EN', () => {
   // docs/spec/07-vault.md: keeping the person's conversations on their own GitHub is part of the welcome, and it is
   // only talk. Both templates carry the same steps, the commands weevboss runs itself, and the spec's own sentences.
   it('weevboss learns the vault in both languages: weevils says the sync itself; what is left to it, when asked, is the GitHub link, a found vault, another computer, the export', () => {
-    const md = (l: string) => fs.readFileSync(path.join(import.meta.dirname, `orchestrator.${l}.md`), 'utf8')
+    const md = all
     for (const l of ['fr', 'en']) {
       for (const x of [
         '(/#do=github)', '`weevils setup ask machine`', '`--since 2026-10-01`', '`--match "',
@@ -76,12 +83,31 @@ describe('links in weevboss\'s words', () => {
   // page that does the thing, never a homepage or a dashboard's root, with good and bad examples, in both languages.
   it('weevboss links to the exact page that does the thing, never a homepage (good and bad examples)', () => {
     for (const l of ['fr', 'en']) {
-      const md = fs.readFileSync(path.join(import.meta.dirname, `orchestrator.${l}.md`), 'utf8')
+      const md = core(l)
       const rule = /\n- \*\*(?:A link lands on the exact page|Un lien mène à la page exacte)[^\n]*/.exec(md)?.[0] ?? ''
       expect(rule, l).toContain('(https://hpanel.hostinger.com/domain/example.com/dns)')
       expect(rule, l).toMatch(/(?:never|jamais) (?:« |")(?:go to |va sur )hpanel\.hostinger\.com/)
       expect(rule, l).toContain('github.com/acme/shop/settings/access')
       expect(rule, l).toContain('{{user}}')
+    }
+  })
+})
+
+describe("weevboss's short core and its guides (17 Dec: 18k tokens of rules on every message)", () => {
+  it('the core stays short, lists every guide, and both languages have the same guides', () => {
+    const topics = (l: string) => bossGuides(l).map(([t]) => t)
+    expect(topics('en')).toEqual(['foryou', 'ledger', 'machines', 'projects', 'setup'])
+    expect(topics('fr')).toEqual(topics('en'))
+    for (const l of ['en', 'fr']) {
+      // About a third of what every turn read before (62 KB in English), the voice and examples included.
+      expect(core(l).length, l).toBeLessThan(28_000)
+      for (const t of topics(l)) expect(core(l), `${l}: ${t}`).toContain(`{{guides}}/${t}.md`)
+      // One message per turn, written last: no « speak first » line any more.
+      expect(core(l)).not.toMatch(/Speak first, once|Parle d'abord, une fois/)
+      // Five real exchanges show the voice.
+      expect(core(l).match(/^[1-5]\. /gm)).toHaveLength(5)
+      // The pictures the app draws are named with the syntax it reads.
+      for (const block of ['status', 'meter', 'timeline', 'compare', 'cards']) expect(core(l), `${l}: ${block}`).toContain(`\`${block}\``)
     }
   })
 })

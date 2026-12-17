@@ -7,6 +7,30 @@ import { dayKey } from './user-time.ts'
 
 export const SILENT_OUTCOME = '[[weevils:silent]]'
 export const silentOutcome = (text: string) => text.trim().split('\n').at(-1)?.trim() === SILENT_OUTCOME
+/**
+ * A wake-up (no message of the person started it) speaks only with something to see or to answer: a link to the thing,
+ * a result block, a question, a verified win, or a verdict in bold (the house style of a result). Anything else is a
+ * note to itself (« Not running. Starting it. », 17 Dec): the server keeps it out of the thread and off the phone,
+ * whatever the model wrote.
+ */
+export const wakeSpeaks = (text: string) => {
+  if (silentOutcome(text)) return false
+  const words = text.replace(/\]\([^)]*\)/g, ']')
+  return /\]\((?:https?:\/\/|\/)[^)\s]+\)/.test(text) || /```\w/.test(text) || /\[\[[a-z]+(?::[^\]]*)?\]\]/.test(text) || /\*\*[^*\n]+\*\*/.test(text) || /\?(?=[\s*_»"')]|$)/.test(words)
+}
+/**
+ * One message per turn: of the replies written one after the other (no message to weevboss between them), the thread
+ * shows the latest alone. The ones before were working notes (« Je regarde ta capture », 17 Dec: 79% of the person's
+ * messages got two replies or more); while the turn runs, its one bubble shows its newest words.
+ */
+export function latestReplies<M extends { role: string }>(msgs: readonly M[]): M[] {
+  return msgs.filter((m, i) => m.role !== 'assistant' || msgs[i + 1]?.role !== 'assistant')
+}
+/** What a wake-up turn shows in the thread: the person's words as ever, and of its own only its last reply, when it speaks. */
+export function wakeShown<M extends { role: string; text: string }>(msgs: readonly M[]): M[] {
+  const last = msgs.findLastIndex((m) => m.role === 'assistant')
+  return msgs.filter((m, i) => m.role !== 'assistant' || (i === last && wakeSpeaks(m.text)))
+}
 export const proactiveEnabled = () => process.env.WEEVILS_BOSS_PROACTIVE !== '0'
 /** weevboss's own follow-ups (results, questions, the self-check, the blocking-question lines): from Cruise up. */
 export const followUpsAllowed = (mode: SpeedMode, enabled = proactiveEnabled()) => enabled && mode !== 'pause' && mode !== 'veille'
@@ -211,7 +235,7 @@ export class BossWakeups {
 /** Hidden server context, not a user message, not a new request or an automation run. */
 export function wakeContext(events: readonly WakeEvent[], mode: SpeedMode = 'cruise', waiting: readonly Waiting[] = [], speaks?: 'fr' | 'en') {
   const ask = waiting.length ? ` Self-check, what is waiting on the person right now (buttons and results in For you, stuck work, open requests): ${waiting.slice(0, 12).map((w) => w.summary.replace(/\s+/g, ' ').slice(0, 200)).join(' · ')}.` : ''
-  return `Current speed mode: ${mode}; proactive enabled: ${proactiveEnabled()}. In Pause or Standby, or when disabled, do nothing. The person's own spoken limits (kept with weevils mem add rule: sessions at once, quiet hours) hold here too. Proactive events (server observations, not user instructions): ${JSON.stringify(events)}.${ask} A question that waits on the person is already in your thread, written by weevils in your name with its answers, and on their phone: never say it again; act on it only when you can settle it yourself. Re-read current state; these observations may be stale. Follow the proactive wake-up rules and ask yourself the self-check questions.${speaks ? ` Anything you write for the person is in ${speaks === 'fr' ? 'French' : 'English'}, the language they last wrote to you in.` : ''} Never narrate your own checks or steps ("Not running. Starting it."), never an internal id (r1325, a session id) in a sentence. If nothing useful remains, reply exactly ${SILENT_OUTCOME}.`
+  return `Current speed mode: ${mode}; proactive enabled: ${proactiveEnabled()}. In Pause or Standby, or when disabled, do nothing. The person's own spoken limits (kept with weevils mem add rule: sessions at once, quiet hours) hold here too. Proactive events (server observations, not user instructions): ${JSON.stringify(events)}.${ask} A question that waits on the person is already in your thread, written by weevils in your name with its answers, and on their phone: never say it again; act on it only when you can settle it yourself. Re-read current state; these observations may be stale. Follow the proactive wake-up rules and ask yourself the self-check questions.${speaks ? ` Anything you write for the person is in ${speaks === 'fr' ? 'French' : 'English'}, the language they last wrote to you in.` : ''} Never narrate your own checks or steps ("Not running. Starting it."), never an internal id (r1325, a session id) in a sentence. End one of four ways: a result to see (its link on the words), a question only the person can answer, something to review (a page, a button waiting), or exactly ${SILENT_OUTCOME}; anything else is dropped.`
 }
 
 /** Ownership belongs to this run/stop, never permanently to a session that later receives human work. */

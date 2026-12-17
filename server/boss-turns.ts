@@ -8,6 +8,7 @@ import { withoutContext } from './setup.ts'
 import { wakeContext, type Waiting, type WakeEvent } from './boss-wakeups.ts'
 import { recentTail, turnWeight } from './boss-live.ts'
 import fs from 'node:fs'
+import { detectLang } from '../shared/detect-lang.ts'
 import path from 'node:path'
 import { CLAUDE_DIR, DATA_DIR, ORCH_DIR } from './config.ts'
 import { BossJournal, BossSummaries, buildView, groupKey, GROUP, recall, tokensOf, type Summarize, type ViewState } from './boss-view.ts'
@@ -16,7 +17,9 @@ export const BOSS_DIR = path.join(DATA_DIR, 'boss')
 /** On by default; WEEVILS_BOSS_TURNS=0 keeps the former single interactive conversation. */
 export const BOSS_TURNS = process.env.WEEVILS_BOSS_TURNS !== '0'
 /** Size of the view each turn receives, in tokens (stable ladder + word-for-word part). */
-export const BOSS_VIEW_TOKENS = Math.max(8000, Number(process.env.WEEVILS_BOSS_VIEW_TOKENS ?? 40_000) || 40_000)
+// The thread's history read on every message (17 Dec: ~30k tokens, most of it old; now ~12k): the ladder of summaries
+// gets 40% of it, the latest exchanges word for word the rest.
+export const BOSS_VIEW_TOKENS = Math.max(8000, Number(process.env.WEEVILS_BOSS_VIEW_TOKENS ?? 18_000) || 18_000)
 /** The claude.ai connectors and MCP servers in weevboss's turns (off: they weigh ~15k tokens on every message). */
 export const BOSS_MCP = process.env.WEEVILS_BOSS_MCP === '1'
 /** The models weevboss's turns can run on (Claude Code aliases, always the latest of each family) and their efforts. */
@@ -55,9 +58,16 @@ export function bossPermissions(orchDir = ORCH_DIR, transcripts = orchTranscript
     ],
     deny: [
       ...SECRET_READS.map((p) => `Read(${p})`), ...(platform === 'darwin' ? ['Read(~/Library/Keychains/**)'] : []),
-      `Edit(/${path.join(orchDir, 'CLAUDE.md')})`, `Edit(/${path.join(orchDir, 'AGENTS.md')})`,
+      `Edit(/${path.join(orchDir, 'CLAUDE.md')})`, `Edit(/${path.join(orchDir, 'AGENTS.md')})`, `Edit(/${path.join(orchDir, 'guides')}/**)`,
     ],
   }
+}
+
+/** weevboss's guides in a language (server/orchestrator.<lang>.<topic>.md): [topic, file], read by a turn only when its
+ *  topic comes up; its core instructions (orchestrator.<lang>.md) list them. */
+export function bossGuides(lang: string, dir = import.meta.dirname): [string, string][] {
+  const re = new RegExp(`^orchestrator\\.${lang}\\.([a-z-]+)\\.md$`)
+  return fs.readdirSync(dir).flatMap((f) => { const m = re.exec(f); return m ? [[m[1], path.join(dir, f)] as [string, string]] : [] }).sort()
 }
 
 /**
@@ -114,6 +124,37 @@ interface TurnsState {
   effort?: string
   /** When the newest turn started: its block said what moved since the one before (server/boss-work.ts). */
   lastAt?: number
+  /** The turn launched last and not seen ending yet: one turn at a time, even across a restart of weevilsd. */
+  live?: { id: string; at: number }
+}
+
+/** What the server sees of the turn it launched last (server/core.ts pumpTurns). */
+export interface TurnSight {
+  /** Its tmux pane is listed: the process is there. */
+  pane: boolean
+  /** Its Stop hook came after its last activity: the reply is written, the process only exits. */
+  over: boolean
+  /** Its SessionEnd hook came. */
+  ended: boolean
+  /** When the latest complete tmux listing started (0: none since weevilsd started). */
+  listedAt: number
+  /** When this weevilsd started: a turn it launched itself has its pane known from its launch. */
+  bootAt: number
+}
+/** A turn never seen again after its launch is let go after this long. */
+export const TURN_LOST_MS = 20 * 60_000
+/**
+ * Whether the turn launched last still runs, so the next message waits for it. Three turns started side by side on
+ * 17 Dec, one per quick message, and answered each other in eight messages: right after a restart, or while tmux was
+ * being listed, the running turn's pane was not known yet and the old guard read « nothing runs ». A turn launched
+ * before this weevilsd started counts as gone only from a listing that started after its launch; until then it is
+ * held to be running.
+ */
+export function turnStillRuns(live: { id: string; at: number } | undefined, s: TurnSight, now: number): boolean {
+  if (!live || s.over || s.ended) return false
+  if (s.pane) return true
+  if (live.at >= s.bootAt || s.listedAt > live.at + 1000) return false
+  return now - live.at < TURN_LOST_MS
 }
 
 export interface PreparedTurn {
@@ -179,6 +220,14 @@ export class BossTurns {
 
   get queue(): readonly Queued[] { return this.s.queue }
   isTurn(id: string | undefined) { return !!id && this.s.turns.includes(id) }
+  /** The turn launched last and not seen ending yet (turnStillRuns). */
+  get live(): { id: string; at: number } | undefined { return this.s.live }
+  /** That turn is over: the next message can have its turn. */
+  turnEnded(id: string) {
+    if (this.s.live?.id !== id) return
+    delete this.s.live
+    this.save()
+  }
   lastTurn(): string | undefined { return this.s.turns.at(-1) }
   get stops(): readonly number[] { return this.s.stops ?? [] }
   /** When the newest turn started (none yet: undefined). */
@@ -392,9 +441,13 @@ export class BossTurns {
     const ledger = !slim && o.ledger?.trim() ? `your request ledger right now (this message is not in it yet):\n${o.ledger.trim()}` : ''
     const light = slim ? LIGHT_TURN : ''
     const eventContext = q.events?.length ? wakeContext(q.events, speedMode(), o.waiting, o.speaks) : ''
+    // The person's own message sets the language of the reply (41% of French messages got English back, 8–17 Dec: the
+    // tool output, the English instructions and the app locale pulled it): said once, plainly, for this turn.
+    const tongue = !q.proactive && text.trim() ? detectLang(text) ?? o.speaks : undefined
+    const replyIn = tongue ? `reply in ${tongue === 'fr' ? 'French' : 'English'}, the language of this message, whatever language the tools or the log use` : ''
     // Date, machines and sessions as they are now: what the turn used to fetch with a tool call first (server/boss-live.ts).
     const live = o.live?.trim() ?? ''
-    const block = [...parts, eventContext, live, light, ledger, recent].filter(Boolean).join(' — ').replace(/⟧/g, ']')
+    const block = [...parts, eventContext, live, light, ledger, recent, replyIn].filter(Boolean).join(' — ').replace(/⟧/g, ']')
     const prompt = block ? `${text} ⟦weevils — ${block}⟧` : text
     const turns = path.join(this.dir, 'turns')
     fs.mkdirSync(turns, { recursive: true })
@@ -458,6 +511,7 @@ export class BossTurns {
     if (q?.said?.length) this.taking = { said: [...(this.taking?.said ?? []), ...q.said], at: Date.now() }
     this.s.turns = [...this.s.turns, t.id].slice(-2000)
     this.s.lastAt = Date.now()
+    this.s.live = { id: t.id, at: Date.now() }
     this.save()
     fs.appendFileSync(path.join(this.dir, 'metrics.jsonl'), JSON.stringify({ id: t.id, at: Date.now(), stable: t.stableTokens, recent: t.recentTokens, ledger: t.ledgerTokens ?? 0, live: t.liveTokens ?? 0, ...(t.fast ? { fast: true, weight: t.weight } : {}), ...(t.start ? { start: t.start } : {}), proactive: !!q?.proactive, events: q?.events?.map((e) => e.key), rebuilt: t.rebuilt }) + '\n')
     return q

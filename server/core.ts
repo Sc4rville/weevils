@@ -1,6 +1,6 @@
 import { customLayer } from './custom-layer.ts'
 import { BlockingAsks, blockingPush, blockingText, type Blocking } from './blocking-asks.ts'
-import { BossWakeups, followUpsAllowed, proactiveEnabled, safeToResume, schedulerOwnsStop, silentOutcome, type Waiting, type WakeEvent } from './boss-wakeups.ts'
+import { BossWakeups, followUpsAllowed, latestReplies, proactiveEnabled, safeToResume, schedulerOwnsStop, silentOutcome, wakeShown, wakeSpeaks, type Waiting, type WakeEvent } from './boss-wakeups.ts'
 import { speedMode } from './request-handling.ts'
 import { isClaudeModel, isEffort } from '../shared/models.ts'
 import LivingResults from './i18n/living-results.ts'
@@ -65,7 +65,7 @@ import { keepWarm, warmCues } from './voicepipe.ts'
 import { detectLang } from '../shared/detect-lang.ts'
 import { devilConfig, devilMessages, devilSend, devilTalk, devilWorking } from './devil.ts'
 import { claudeHere, claudeLogged, isLoginCommand, withoutContext, type Setup } from './setup.ts'
-import { BOSS_DIR, BOSS_MCP, BOSS_MODELS, BOSS_TURNS, BossTurns, modeSections, orchTranscriptsDir, queuedCids, type PreparedTurn } from './boss-turns.ts'
+import { BOSS_DIR, BOSS_MCP, BOSS_MODELS, BOSS_TURNS, BossTurns, bossGuides, modeSections, orchTranscriptsDir, queuedCids, turnStillRuns, type PreparedTurn } from './boss-turns.ts'
 import { liveDigest, resultsDigest, turnWeight } from './boss-live.ts'
 import { workReport, type WorkFacts } from './boss-work.ts'
 import { SessionWork } from './session-work.ts'
@@ -579,6 +579,10 @@ export class Weevils {
   /** tmux has been read once since this start: until then every session in a weevils pane would look like one run in a
    *  terminal of its own, so none is shown as watched (listed()). */
   panesRead = false
+  /** When the latest complete tmux listing started: a pane missing from it was gone only if it was launched before. */
+  private panesListedAt = 0
+  /** When this weevilsd started (turnStillRuns). */
+  private readonly bootAt = Date.now()
   orchestratorId: string | null = null
   /** weevboss as stateless turns over a fixed-size view of its whole thread (server/boss-turns.ts); null: the former
    *  single interactive conversation (WEEVILS_BOSS_TURNS=0). */
@@ -1228,6 +1232,8 @@ export class Weevils {
   /** tmux est le registre : on relit les sessions wv-* et leur écran. */
   private async watchPanes() {
     let found: Awaited<ReturnType<typeof listWv>>
+    // A pane launched while tmux is being listed is not in this listing: it is kept, never read as gone.
+    const listedAt = Date.now()
     try { found = await listWv() } catch (e) {
       // An unreadable listing is not « every session gone »: keep the panes as they were and read again next tick.
       console.error(`[sessions] ${(e as Error).message}; panes kept as they were`)
@@ -1276,6 +1282,7 @@ export class Weevils {
     }
     for (const old of this.panes) {
       if (next.some((p) => p.name === old.name)) continue
+      if (old.createdAt >= listedAt - 500) { next.push(old); continue }
       const t = old.sessionId ? this.store.get(old.sessionId) : undefined
       if (old.mode === 'structured') pumpForget(old.name)
       this.launchedAsk.delete(old.name)
@@ -1284,6 +1291,7 @@ export class Weevils {
     const changed = JSON.stringify(next) !== JSON.stringify(this.panes) || !this.panesRead
     this.panes = next
     this.panesRead = true
+    this.panesListedAt = listedAt
     if (changed) this.bump()
   }
 
@@ -3337,14 +3345,21 @@ export class Weevils {
       const projects = PROJECTS_DIR.startsWith(HOME + path.sep) ? '~' + PROJECTS_DIR.slice(HOME.length) : PROJECTS_DIR
       const appDir = path.resolve(import.meta.dirname, '..')
       const app = appDir.startsWith(HOME + path.sep) ? '~' + appDir.slice(HOME.length) : appDir
-      const text = modeSections(fs.readFileSync(src, 'utf8').replaceAll('{{user}}', withLang(installationLang(), user)).replaceAll('{{owner}}', owner).replaceAll('{{projects}}', projects).replaceAll('{{machineProse}}', MachineProse[installationLang()].rule).replaceAll('{{agentMessages}}', AgentMessages[installationLang()].rule + '\n\n' + AgentMessages[installationLang()].automation + '\n\n' + LivingResults[installationLang()].rule)
+      const guides = path.join(ORCH_DIR, 'guides')
+      const render = (raw: string) => modeSections(raw.replaceAll('{{user}}', withLang(installationLang(), user)).replaceAll('{{owner}}', owner).replaceAll('{{projects}}', projects).replaceAll('{{guides}}', guides).replaceAll('{{machineProse}}', MachineProse[installationLang()].rule).replaceAll('{{agentMessages}}', AgentMessages[installationLang()].rule + '\n\n' + AgentMessages[installationLang()].automation + '\n\n' + LivingResults[installationLang()].rule)
         // Several Claude accounts: weevboss hears of them only where the feature is on.
         .replace(/<!-- claude-accounts -->\n([\s\S]*?)<!-- \/claude-accounts -->\n/g, (_m, body: string) => (accountsOn() ? body : ''))
         // Shipping a version (scripts/ship.mjs): only weevils' author's install (WEEVILS_AUTHOR=1) hears of it.
         .replace(/<!-- author -->\n([\s\S]*?)<!-- \/author -->\n/g, (_m, body: string) => (process.env.WEEVILS_AUTHOR === '1' ? body.replaceAll('{{app}}', app) : '')), askPermissions())
+      const text = render(fs.readFileSync(src, 'utf8'))
       fs.writeFileSync(path.join(ORCH_DIR, 'CLAUDE.md'), text)
       // Les mêmes consignes pour Codex, qui répond à la place de Claude pendant sa limite d'usage (server/relay.ts).
       fs.writeFileSync(path.join(ORCH_DIR, 'AGENTS.md'), text)
+      // Its guides (orchestrator.<lang>.<topic>.md): what a turn reads only when its topic comes up, out of the prefix
+      // every turn reads (17 Dec: 18k tokens of rules on every message, now a short core and these).
+      fs.rmSync(guides, { recursive: true, force: true })
+      fs.mkdirSync(guides, { recursive: true })
+      for (const [topic, file] of bossGuides(installationLang())) fs.writeFileSync(path.join(guides, `${topic}.md`), render(fs.readFileSync(file, 'utf8')))
     } catch (e) {
       console.error(`[orchestrateur] CLAUDE.md : ${(e as Error).message}`)
     }
@@ -4195,10 +4210,13 @@ export class Weevils {
 
   /** One of weevboss's transcripts as its thread shows it: your messages and its replies, never its tool calls. */
   private bossShown(t: Transcript, codexSince = 0): Message[] {
-    return t.messages.filter((m) => m.role !== 'event' && (m.role !== 'orchestrator' || fromOutside(m)) && (t.tool === 'claude' || m.at >= codexSince - 60_000))
+    const shown = t.messages.filter((m) => m.role !== 'event' && (m.role !== 'orchestrator' || fromOutside(m)) && (t.tool === 'claude' || m.at >= codexSince - 60_000))
       .map((m) => (m.role === 'user' || m.role === 'orchestrator' ? { ...m, text: withoutContext(m.text).trim() } : m))
       // Claude Code's « Not logged in · Please run /login » is never weevboss's word: it says it plainly (watchSignIn).
       .filter((m) => m.text && (m.role !== 'assistant' || (!silentOutcome(m.text) && m.apiError !== 'auth')))
+    // One message per turn (latestReplies); a wake-up's, only when it has something to see or answer (wakeSpeaks).
+    const one = latestReplies(shown)
+    return this.wakeups?.claims.some((c) => c.id === t.id && c.proactive) ? wakeShown(one) : one
   }
 
   /** A follow-up turn (no message of yours started it): the one message of yours its events are about, if one. */
@@ -4410,6 +4428,14 @@ export class Weevils {
     if (now - this.mainStoppedAt < STOP_HOLD_MS && (!turns.queue.length || turns.queue[0]?.proactive)) return void this.keepSpare(now)
     if (!turns.queue.length && (!canWake() || !wakeups!.ready(speedMode(), now))) return void this.keepSpare(now)
     if (turns.queue[0]?.proactive && (!canWake() || !wakeups!.canLaunch(now))) return
+    // One turn at a time: the turn launched last holds the next one until it is seen ending, even when its pane is not
+    // known yet (tmux not read since a restart of weevilsd). Messages that come meanwhile wait and join as one.
+    const live = turns.live
+    if (live) {
+      const sight = { pane: !!this.paneFor(live.id), over: this.turnOver(live.id), ended: this.hooks.get(live.id)?.event === 'SessionEnd', listedAt: this.panesListedAt, bootAt: this.bootAt }
+      if (turnStillRuns(live, sight, now)) return
+      turns.turnEnded(live.id)
+    }
     const pane = this.claudeBossPane()
     // A turn that has said its last word (Stop hook after its last activity) no longer holds the next one while its
     // process exits: ~2 s saved on each message that waited behind it.
@@ -4447,7 +4473,7 @@ export class Weevils {
       turns.preferUser()
       const head = turns.queue[0]
       if (head?.proactive && !canWake()) return
-      const turn = await turns.prepare({ id, claude: bossClaude(), memory: this.memory?.digest() ?? '', ledger: this.ledger?.digest(undefined, queuedCids(head)) ?? '', live: this.bossLive(now), ...(head?.events?.length ? { waiting: this.waitingOnUser(now), speaks: this.speakerLang() } : {}) })
+      const turn = await turns.prepare({ id, claude: bossClaude(), memory: this.memory?.digest() ?? '', ledger: this.ledger?.digest(undefined, queuedCids(head)) ?? '', live: this.bossLive(now), ...(head?.events?.length ? { waiting: this.waitingOnUser(now) } : {}), speaks: this.speakerLang() })
       // Preparation can await summaries. A user who spoke in the meantime takes the next turn.
       if (head?.proactive && (turns.preferUser() || !canWake() || !wakeups!.canLaunch(Date.now()))) return
       // The previous turn is over: its message can be read into the ledger.
@@ -4923,7 +4949,7 @@ export class Weevils {
       if (this.toSession(t, now).status === 'working') continue
       const text = t.messages.filter((m) => m.role === 'assistant').at(-1)?.text?.trim() ?? ''
       wakeups.markTold(id)
-      if (!text || silentOutcome(text)) continue
+      if (!text || !wakeSpeaks(text)) continue
       console.log(`[weevboss] proactive turn ${id.slice(0, 8)} spoke up`)
       if (this.push.enabled) void this.push.send({ title: 'weevboss', body: humanFeedText(text).replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/\*\*|__/g, '').replace(/\s+/g, ' ').trim().slice(0, 220), url: '/#boss', tag: `boss-${id}`, category: 'result' })
     }

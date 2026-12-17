@@ -389,6 +389,10 @@ it('ships the same product contract to both agents in a fresh profile without im
   expect(codex).toContain(AgentMessages[language].automation)
   expect(codex).not.toContain('{{machineProse}}')
   expect(codex).toContain(language==='en'?'Shared product contract':'Contrat produit partagé')
+  // Its guides are written next to it, filled in the same way, and the core points to where they are.
+  const guides=fs.readdirSync(path.join(ORCH_DIR,'guides')).sort()
+  expect(guides).toEqual(['foryou.md','ledger.md','machines.md','projects.md','setup.md'])
+  for(const g of guides){const text=fs.readFileSync(path.join(ORCH_DIR,'guides',g),'utf8');expect(text,g).not.toMatch(/\{\{\w+\}\}|<!-- \/?(ask|bypass)-mode -->/);expect(claude).toContain(path.join(ORCH_DIR,'guides',g))}
   expect(codex).not.toContain('PRIVATE_MEMORY_SENTINEL')
   expect(codex).not.toMatch(/Scarville|scarville\.tech/)
  }

@@ -4,7 +4,7 @@ import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { Session } from '../shared/api.ts'
 import type { Ask } from '../shared/ledger.ts'
-import { BossWakeups, DAILY_LIMIT, MAX_DELAY_MS, QUIET_MS, SELF_CHECK_MS, wakeContext, safeToResume, schedulerOwnsStop, SILENT_OUTCOME, silentOutcome } from './boss-wakeups.ts'
+import { BossWakeups, DAILY_LIMIT, MAX_DELAY_MS, QUIET_MS, SELF_CHECK_MS, wakeContext, safeToResume, schedulerOwnsStop, SILENT_OUTCOME, silentOutcome, latestReplies, wakeShown, wakeSpeaks } from './boss-wakeups.ts'
 import { BossTurns } from './boss-turns.ts'
 import { BossJournal, entriesOfLine } from './boss-view.ts'
 import { speedMode } from './request-handling.ts'
@@ -229,5 +229,33 @@ describe('what wakes weevboss, and the self-check', () => {
     const text = wakeContext([], 'cruise', [{ key: 'k', summary: 'For you · Repo Hygienist [buttons: Land it]' }])
     expect(text).toContain('Self-check, what is waiting on the person right now')
     expect(text).toContain('[buttons: Land it]')
+  })
+})
+
+describe('one message per turn (17 Dec: 79% of the messages got two replies or more)', () => {
+  const m = (role: string, text: string) => ({ role, text })
+  it('a wake-up speaks with something to see or answer, never with a note to itself', () => {
+    expect(wakeSpeaks('Not running. Starting it.')).toBe(false)
+    expect(wakeSpeaks('Checked the logs, nothing new.')).toBe(false)
+    expect(wakeSpeaks(`Done.\n\n${SILENT_OUTCOME}`)).toBe(false)
+    expect(wakeSpeaks('The fix is in: [see it](/#s=abc).')).toBe(true)
+    expect(wakeSpeaks('**Landed**: the menu opens at once.')).toBe(true)
+    expect(wakeSpeaks('Should I land it on main?')).toBe(true)
+    expect(wakeSpeaks('```results\nTests | 412 | all green\n```')).toBe(true)
+    // A question mark inside a link is not a question.
+    expect(wakeSpeaks('Opened [it](https://example.com/?a=1)')).toBe(true)
+    expect(wakeSpeaks('Opened it (see https://example.com/?a=1)')).toBe(false)
+  })
+
+  it('of the replies written one after the other, the thread shows the latest; the person\'s words all stay', () => {
+    const turn = [m('user', 'look at my screenshot'), m('assistant', 'Je regarde ta capture.'), m('assistant', 'The menu is cut on the right: **fixed**.')]
+    expect(latestReplies(turn).map((x) => x.text)).toEqual(['look at my screenshot', 'The menu is cut on the right: **fixed**.'])
+    const two = [m('user', 'a'), m('assistant', 'A1'), m('assistant', 'A2'), m('user', 'b'), m('assistant', 'B1')]
+    expect(latestReplies(two).map((x) => x.text)).toEqual(['a', 'A2', 'b', 'B1'])
+  })
+
+  it('a wake-up\'s turn shows its last reply alone, and only when it speaks', () => {
+    expect(wakeShown([m('assistant', 'Not running. Starting it.'), m('assistant', 'Started: [the session](/#s=x) runs the tests.')]).map((x) => x.text)).toEqual(['Started: [the session](/#s=x) runs the tests.'])
+    expect(wakeShown([m('assistant', 'Not running.'), m('assistant', 'Starting it.')])).toEqual([])
   })
 })

@@ -6,11 +6,13 @@ import os from 'node:os'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { claudeCommand } from './agent-launch.ts'
-import { BOSS_WEEVILS, BossTurns, bossPermissions, modeSections, queuedCids } from './boss-turns.ts'
+import { BOSS_WEEVILS, BossTurns, bossGuides, bossPermissions, modeSections, queuedCids, TURN_LOST_MS, turnStillRuns } from './boss-turns.ts'
 import { HOME, ORCH_DIR } from './config.ts'
 import { denyList } from './optimizers.ts'
 
 const src = (f: string) => fs.readFileSync(path.join(import.meta.dirname, f), 'utf8')
+/** weevboss's core instructions and its guides, as one text (what its turns can read). */
+const instructions = (l: string) => [src(`orchestrator.${l}.md`), ...bossGuides(l).map(([, f]) => fs.readFileSync(f, 'utf8'))].join('\n\n')
 
 type Use = { tool: 'Bash'; command: string } | { tool: string; path?: string }
 type Profile = { allow: string[]; deny: string[] }
@@ -134,7 +136,7 @@ describe("weevboss's turns in ask mode", () => {
     const cli = new Set([...src('weevils-cli').matchAll(/^ {2}([a-z|]+)\)/gm)].flatMap((m) => m[1].split('|')))
     for (const l of ['en', 'fr']) {
       // What an ask-mode turn reads: its bypass-mode passages (weevils run on any machine) are not in it.
-      const called = calledSubcommands(modeSections(src(`orchestrator.${l}.md`), true))
+      const called = calledSubcommands(modeSections(instructions(l), true))
       expect(called.has('run')).toBe(false)
       expect(called.size).toBeGreaterThan(15)
       for (const c of called) {
@@ -185,7 +187,7 @@ describe("weevboss's turns in ask mode, for what needs a terminal", () => {
 
   it('its instructions say what to hand over in ask mode only, in both languages', () => {
     for (const l of ['en', 'fr']) {
-      const md = src(`orchestrator.${l}.md`)
+      const md = instructions(l)
       const ask = modeSections(md, true)
       const bypass = modeSections(md, false)
       for (const x of [ask, bypass]) expect(x).not.toMatch(/<!-- \/?(ask|bypass)-mode -->/)
@@ -271,5 +273,59 @@ describe("weevboss's turns, a burst of messages", () => {
     w.enqueue('', undefined, [{ key: 'selfcheck:1', at: 1, summary: 'x' } as never], true)
     w.enqueue('hello', 'c3')
     expect(w.queue).toHaveLength(2)
+  })
+})
+
+describe('one turn at a time (17 Dec: three turns side by side answered each other in eight messages)', () => {
+  const fresh = () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'boss-live-'))
+    return new BossTurns(async () => '{}', path.join(dir, 'boss'), path.join(dir, 't'), 20_000)
+  }
+  const at = 1_000_000
+  const live = { id: 'turn-1', at }
+  // Launched before this weevilsd started (a restart came after it).
+  const sight = { pane: false, over: false, ended: false, listedAt: 0, bootAt: at + 30_000 }
+
+  it('the turn launched last holds the next one while its pane is there, or while no listing since its launch says it is gone', () => {
+    expect(turnStillRuns(undefined, sight, at)).toBe(false)
+    expect(turnStillRuns(live, { ...sight, pane: true }, at + 60_000)).toBe(true)
+    // Right after a restart of weevilsd, or while tmux is being listed: not seen yet is not gone.
+    expect(turnStillRuns(live, sight, at + 60_000)).toBe(true)
+    expect(turnStillRuns(live, { ...sight, listedAt: at - 5_000 }, at + 60_000)).toBe(true)
+    // A listing that started after the launch and did not see it: gone.
+    expect(turnStillRuns(live, { ...sight, listedAt: at + 5_000 }, at + 60_000)).toBe(false)
+    // Its reply is written, or it ended: the next message can go.
+    expect(turnStillRuns(live, { ...sight, pane: true, over: true }, at + 60_000)).toBe(false)
+    expect(turnStillRuns(live, { ...sight, pane: true, ended: true }, at + 60_000)).toBe(false)
+    // Never seen at all: let go after a while.
+    expect(turnStillRuns(live, sight, at + TURN_LOST_MS + 1)).toBe(false)
+    // Launched by this weevilsd: its pane is known from the launch, so a missing one is gone.
+    expect(turnStillRuns(live, { ...sight, bootAt: at - 1 }, at + 60_000)).toBe(false)
+  })
+
+  it('the turn launched is remembered across a restart until it is seen ending', async () => {
+    const turns = fresh()
+    turns.enqueue('first', 'c1')
+    const t = await turns.prepare({ id: 'one', claude: ['claude'], memory: '', instructions: '# weevboss' })
+    turns.started(t)
+    expect(turns.live?.id).toBe('one')
+    const again = new BossTurns(async () => '{}', turns.dir, path.join(path.dirname(turns.dir), 't'), 20_000)
+    expect(again.live?.id).toBe('one')
+    again.turnEnded('other')
+    expect(again.live?.id).toBe('one')
+    again.turnEnded('one')
+    expect(again.live).toBeUndefined()
+  })
+
+  it('a message from the person says, in its block, to answer in its own language', async () => {
+    const turns = fresh()
+    turns.enqueue('regarde ma capture, le menu est coupé à droite ⟦weevils — app locale en⟧', 'c1')
+    const fr = await turns.prepare({ id: 'fr', claude: ['claude'], memory: '', instructions: '# weevboss', speaks: 'en' })
+    expect(fr.prompt).toContain('reply in French, the language of this message')
+    turns.started(fr)
+    turns.enqueue('ok', 'c2')
+    // Nothing to tell from the words: the language the person last wrote in.
+    const short = await turns.prepare({ id: 'short', claude: ['claude'], memory: '', instructions: '# weevboss', speaks: 'fr' })
+    expect(short.prompt).toContain('reply in French')
   })
 })

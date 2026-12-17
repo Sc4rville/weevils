@@ -314,6 +314,8 @@ function Drawing({ d, big = false }: { d: Diagram; big?: boolean }) {
         className={`dg dg-${p?.dir ?? d.dir} dg-${phase} ${big ? 'dg-big' : ''} ${p ? '' : 'dg-measure'}`}
         style={{ '--nmax': `${nmax}px`, '--nwide': `${nwide}px`, '--lmax': `${lmax}px`, ...(p ? { width: p.W, height: p.H, transform: s < 1 ? `scale(${s})` : undefined } : {}) } as CSSProperties}
       >
+        {/* A set's soft tone first: the arrows that meet it are drawn over it. */}
+        {p?.sets.map((x) => <div key={x.rank} className="dg-set" style={{ left: x.r.x, top: x.r.y, width: x.r.w, height: x.r.h, '--i': x.rank } as CSSProperties} />)}
         <svg className="dg-lines" aria-hidden width={p?.W ?? 0} height={p?.H ?? 0}>
           {p?.lines.map((l, k) => (
             <g key={k} style={{ '--i': l.i } as CSSProperties} className={`${l.dashed ? 'dashed' : ''} ${l.thick ? 'thick' : ''}`}>
@@ -323,7 +325,6 @@ function Drawing({ d, big = false }: { d: Diagram; big?: boolean }) {
             </g>
           ))}
         </svg>
-        {p?.sets.map((x) => <div key={x.rank} className="dg-set" style={{ left: x.r.x, top: x.r.y, width: x.r.w, height: x.r.h, '--i': x.rank } as CSSProperties} />)}
         {d.nodes.map((n) => {
           const r = p?.nodes.get(n.id)
           return (

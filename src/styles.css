@@ -1866,8 +1866,8 @@ a, a:hover, a:focus, a:active, a:visited, button, [role='link'] {
   content: ''; position: absolute; inset: 0; z-index: -1; clip-path: polygon(12px 0, calc(100% - 12px) 0, 100% 50%, calc(100% - 12px) 100%, 12px 100%, 0 50%);
   background: var(--fill);
 }
-/* Branches that share both ends, folded when a row would not fit: one framed set, its arrows meet the frame. */
-.dg-set { position: absolute; outline: 1.5px dashed color-mix(in srgb, currentColor 34%, transparent); outline-offset: -1px; }
+/* Branches that share both ends, folded when a row would not fit: one set on a soft tone, its arrows meet its edge. */
+.dg-set { position: absolute; border-radius: 12px; background: color-mix(in oklab, currentColor 7%, transparent); }
 .dg-lines { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; color: inherit; }
 .dg-line { fill: none; stroke: currentColor; stroke-opacity: .72; stroke-width: 1.75; }
 .dg-head { fill: currentColor; fill-opacity: .85; }
@@ -1883,9 +1883,8 @@ a, a:hover, a:focus, a:active, a:visited, button, [role='link'] {
 .dg-foot .link { min-height: 34px; padding: 0; } /* « source », « full screen »: living links (look), full strength */
 .dg-code { margin: 4px 0 8px; }
 .dg-empty { margin: 4px 0 8px; font-weight: 600; opacity: .8; }
-/* What can't be drawn: its steps, numbered blocks on one line drawn behind the numbers. */
+/* What can't be drawn: its steps, numbered blocks one under the other (space between them, no rule). */
 .dg-steps { position: relative; list-style: none; margin: 0; padding: 4px 0 8px; display: flex; flex-direction: column; gap: 14px; counter-reset: dg; }
-.dg-steps::before { content: ''; position: absolute; left: 10px; top: 20px; bottom: 34px; border-left: 2px solid color-mix(in srgb, currentColor 38%, transparent); }
 .dg-steps > li { position: relative; display: flex; align-items: flex-start; gap: 12px; counter-increment: dg; }
 .dg-steps > li::before {
   content: counter(dg); position: relative; z-index: 1; flex: none; display: grid; place-items: center; width: 22px; height: 22px; margin-top: 9px;
@@ -1903,6 +1902,55 @@ a, a:hover, a:focus, a:active, a:visited, button, [role='link'] {
 @keyframes dg-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes dg-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 @media (prefers-reduced-motion: reduce) { .dg-play *, .dg-play .dg-line { animation: none !important; } }
+
+/* Pictures in weevboss's words (src/ui/blocks.tsx: ```status, ```meter, ```timeline, ```compare, ```cards). The band's
+   own colour, as the diagrams: each surface one tone step from it, what matters a fuller tone and a heavier weight;
+   nothing ruled off or outlined (docs/design/contrast-not-lines.md). */
+.vb {
+  --vb-c: var(--c, var(--agent));
+  --vb-soft: oklch(from var(--vb-c) calc(l + var(--dl) * 1) c h);
+  --vb-block: oklch(from var(--vb-c) calc(l + var(--dl) * 1.9) calc(c * 1.08) h);
+  --vb-strong: oklch(from var(--vb-c) calc(l + var(--dl) * 3) calc(c * 1.12) h);
+  display: grid; gap: 4px; margin: .75em 0; font-size: .9375rem; line-height: 1.3;
+}
+.vb small { font-size: .8125rem; font-weight: 500; opacity: .74; }
+.vb-row, .vb-gauge, .vb-step, .vb-card, .vb-diff > .before, .vb-diff > .after { border-radius: 10px; background: var(--vb-soft); }
+/* status: the mark, the thing, where it stands; what needs attention a step fuller, what is not yet quieter. */
+.vb-row { display: grid; grid-template-columns: 1.1em minmax(0, 1fr) auto; column-gap: 9px; align-items: baseline; padding: 8px 12px; }
+.vb-row > .vb-mark { font-weight: 800; text-align: center; }
+.vb-row > .vb-val { text-align: end; font-weight: 600; }
+.vb-row > .vb-note { grid-column: 2 / -1; }
+.vb-row.warn { background: var(--vb-block); }
+.vb-row.bad { background: var(--vb-strong); }
+.vb-row.bad > .vb-val, .vb-row.warn > .vb-val { font-weight: 800; }
+.vb-row.todo { opacity: .66; }
+/* meter: a gauge per line, filled in the words' ink. */
+.vb-gauge { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; row-gap: 6px; align-items: baseline; padding: 9px 12px 10px; }
+.vb-gauge > .vb-bar { grid-column: 1 / -1; height: 7px; border-radius: 99px; background: var(--vb-strong); overflow: hidden; }
+.vb-gauge > .vb-bar > i { display: block; width: calc(var(--v) * 100%); height: 100%; border-radius: inherit; background: currentColor; opacity: .8; }
+.vb-gauge > .vb-note { grid-column: 1 / -1; }
+/* timeline: the steps side by side, swiped; done ones quieter, the one now the fullest. */
+ol.vb-timeline { display: flex; gap: 6px; padding: 0 0 2px; list-style: none; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scrollbar-width: none; }
+ol.vb-timeline::-webkit-scrollbar { display: none; }
+.vb-step { flex: 0 0 auto; display: flex; flex-direction: column; gap: 3px; width: min(64%, 200px); padding: 10px 12px; scroll-snap-align: start; }
+.vb-step.ok { opacity: .62; }
+.vb-step.now { background: var(--vb-strong); }
+.vb-step.now > .vb-what { font-weight: 800; }
+.vb-step.todo { background: color-mix(in oklab, var(--vb-soft) 55%, transparent); }
+/* compare: before on the soft tone, after on the full one, side by side. */
+.vb-compare { grid-template-columns: 1fr 1fr; column-gap: 6px; }
+.vb-compare > .vb-side { padding: 0 12px; font-size: .8125rem; font-weight: 700; opacity: .62; }
+.vb-compare > .vb-side.after { opacity: 1; }
+.vb-diff { display: contents; }
+.vb-diff > .vb-what { grid-column: 1 / -1; padding: 6px 12px 0; }
+.vb-diff > .before, .vb-diff > .after { padding: 8px 12px; }
+.vb-diff > .before { opacity: .82; }
+.vb-diff > .after { background: var(--vb-strong); }
+/* cards: a link drawn as the thing, its state under its name; a tap anywhere opens it. */
+.vb-card { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; background: var(--vb-block); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.vb-card > .vb-title { font-weight: 700; }
+.vb-card > .vb-state { display: flex; align-items: center; gap: 5px; }
+.vb-card.st-working, .vb-card.st-needs_user { background: var(--vb-strong); }
 .dg-full {
   --dg-c: var(--agent);
   --dg-card: oklch(from var(--dg-c) calc(l + var(--dl) * .5) c h);

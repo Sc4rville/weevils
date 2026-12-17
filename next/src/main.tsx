@@ -441,11 +441,15 @@ function useSidePush(x: MotionValue<number | string>) {
     return Math.round(Math.max(0, Math.min(bar, bar + (Number.isFinite(px) ? px : -bar))))
   })
   const pushOver = useTransform(pushX, (p) => (reflows ? 0 : -p))
-  return { pushX, pushOver }
+  return { pushX, pushOver, reflows }
 }
 
-function SideBar({ snap: all, colors, current, open, close, page, openPages, still = false, x }: {
+export function SideBar({ snap: all, colors, current, open, close, page, openPages, still = false, x, beside = false }: {
   still?: boolean
+  /** Beside the screen it pushed (a computer: the screen keeps the rest of the width, useSidePush): everything there
+   *  stays usable while it is open, so nothing covers it. On a phone the screen slides mostly off and a tap on what is
+   *  left of it closes the bar. */
+  beside?: boolean
   /** Where the bar is across its slide (0 open, « -100% » away): the stage under it follows it (useSidePush). */
   x: MotionValue<number | string>
   page: (p: NxPage) => void
@@ -512,7 +516,7 @@ function SideBar({ snap: all, colors, current, open, close, page, openPages, sti
   const noTapAfterDrag = (e: React.MouseEvent) => { if (dragged.current) { e.preventDefault(); e.stopPropagation() } }
   return (
     <>
-      <motion.div className="nx-scrim" initial={still ? false : { opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={close} />
+      {!beside && <motion.div className="nx-scrim" initial={still ? false : { opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={close} />}
       <motion.nav className="nx-side" style={{ x }} initial={still ? false : { x: '-100%' }} animate={{ x: 0 }} exit={{ x: '-100%' }} transition={PANEL}
         ref={nav} onPointerDownCapture={() => { dragged.current = false }} onClickCapture={noTapAfterDrag}
         // A deliberate leftward swipe closes it; a scroll, even a slanted one, never moves it (side-gesture.ts).
@@ -709,7 +713,7 @@ function BossInner({ snap, stars, theme, safeT, openSide, ctx, placeholder, labe
  *  repo's colour, its live mark (the green star while it works; no question mark, D-47), its title, the arrow down.
  *  A tap or a pull down brings it down over weevboss, the way weevboss's strip comes down over a session (2026-12-01).
  *  carried: the same strip drawn at the foot of the conversation while it comes down or goes back up (inert). */
-function RecentStrip({ snap, s, color, safeT, onPull, carried, colors }: { snap: Snapshot; s: Session; color: string; safeT: number
+export function RecentStrip({ snap, s, color, safeT, onPull, carried, colors }: { snap: Snapshot; s: Session; color: string; safeT: number
   onPull?: (e: React.PointerEvent | null, id: string) => void
   carried?: MotionValue<number>
   /** The projects' colours, for the other conversations unfolded under it. */
@@ -788,7 +792,7 @@ function App() {
   const talkW = useTalkWidth(snap ?? null)
   // The side bar pushes the stage along instead of covering it (2026-12-17): the stage's left edge rides the bar's.
   const sideX = useMotionValue<number | string>('-100%')
-  const { pushX, pushOver } = useSidePush(sideX)
+  const { pushX, pushOver, reflows: sideBeside } = useSidePush(sideX)
   const [side, setSideRaw] = useState(false)
   const setSide = useCallback((v: boolean) => { setSideRaw(v); if (!v) setSideStill(false) }, [])
   const bt = useT(BM)
@@ -1158,7 +1162,7 @@ function App() {
       )}
       <motion.section className="nx-boss" style={{ y, scale: dropping ? bossUnder : 1, opacity: dropping ? bossFade : 1 }}>
         <motion.div className="nx-wash" style={{ opacity: wash }} />
-        <BossInner snap={snap} stars={stars} theme={theme} safeT={safeT} openSide={() => setSide(true)} ctx={ctx}
+        <BossInner snap={snap} stars={stars} theme={theme} safeT={safeT} openSide={() => setSide(!side)} ctx={ctx}
           placeholder={bt.agentPlaceholder} label={bt.agentLabel} reach={reach} active={!session && !pages.length && !side}
           recent={lastOpened(snap)} openRecent={dropRecent} />
         <motion.div className="nx-peek" style={{ opacity: peek, height: STRIP + safeT, paddingTop: safeT, pointerEvents: down ? 'none' : 'auto' }}
@@ -1189,7 +1193,7 @@ function App() {
     </motion.div>
     {/* The side bar, beside the stage rather than inside it: the stage rides along with it (useSidePush). */}
     <AnimatePresence>
-      {side && <SideBar x={sideX} still={sideStill} openPages={openPages} snap={snap} colors={colors} current={session} open={(id) => (id === null ? open(null) : open(id, true))} close={() => setSide(false)} page={(p) => push(p, true)} />}
+      {side && <SideBar x={sideX} beside={sideBeside} still={sideStill} openPages={openPages} snap={snap} colors={colors} current={session} open={(id) => (id === null ? open(null) : open(id, true))} close={() => setSide(false)} page={(p) => push(p, true)} />}
     </AnimatePresence>
     {/* Side talks with weevboss (side-talk.tsx): beside the stage on a computer, over it on a phone. */}
     <SideTalks />

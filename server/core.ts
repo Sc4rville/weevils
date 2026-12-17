@@ -69,6 +69,9 @@ import { devilConfig, devilMessages, devilSend, devilTalk, devilWorking } from '
 import { claudeHere, claudeLogged, isLoginCommand, withoutContext, type Setup } from './setup.ts'
 import { BOSS_DIR, BOSS_MCP, BOSS_MODELS, BOSS_TURNS, BossTurns, modeSections, orchTranscriptsDir, queuedCids, type PreparedTurn } from './boss-turns.ts'
 import { liveDigest, resultsDigest, turnWeight } from './boss-live.ts'
+import { workReport, type WorkFacts } from './boss-work.ts'
+import { SessionWork } from './session-work.ts'
+import type { ResultLine } from '../shared/results.ts'
 import { userTz, userTzOr } from './user-time.ts'
 import { aheadCommand, BOSS_WARM, SPARE_MAX_AGE_MS, SPARE_VERSION, spareWaiting, type Spare } from './boss-warm.ts'
 import { SideProc } from './side-proc.ts'
@@ -660,6 +663,13 @@ export class Weevils {
       landed: async (s, c) => (s ? (s.machineId === MACHINE.id && s.cwd ? landedState(s.cwd, c) : {}) : landedState(thisInstall().root, c)),
     },
   }) : null
+  /** What each session did with git, read from its thread and from git (server/session-work.ts); main machine only. */
+  work: SessionWork | null = ORCHESTRATOR ? new SessionWork({
+    sessions: () => this.sessions(),
+    detail: (id) => this.detailAny(id),
+    machine: MACHINE.id,
+    skip: (s) => this.bossSkips(s),
+  }, BOSS_DIR) : null
   h24: H24Activity[] = []
   remotes: Remote[] = []
   convs = new ConversationStore(DATA_DIR)
@@ -1013,6 +1023,11 @@ export class Weevils {
       if (ledger.fresh && this.bossTurns) setTimeout(() => void ledger.backfill(24).then((r) => console.log(`[ledger] backfill: ${r.messages} messages → ${r.asks} requests`)).catch((e) => console.error(`[ledger] backfill: ${(e as Error).message}`)), 30_000)
       ledger.onChange(() => this.bump())
       setInterval(() => void this.ledgerTick(), 30_000)
+    }
+    if (this.work) {
+      const work = this.work
+      setTimeout(() => void work.refresh(), 15_000)
+      setInterval(() => void work.refresh(), 60_000)
     }
     setInterval(() => void this.watchImports(), 30_000)
     setInterval(() => this.autoPinTick(), 10_000)
@@ -4813,13 +4828,53 @@ export class Weevils {
     return resultsDigest(this.foryou?.results({}, now) ?? [], now)
   }
 
+  /** Sessions weevboss's block never lists: its own turns, scratch folders, tests. */
+  private bossSkips(s: Session): boolean {
+    return !!this.bossTurns?.isTurn(s.id) || s.id === this.orchestratorId || isScratchDir(s.cwd) || isTestBrief(this.store.get(s.id)?.firstPrompt)
+  }
+
+  /** What the server knows of each session beyond its row (server/boss-work.ts): its open requests, its git work, its
+   *  result card. Requests of the last days only. */
+  private workFacts(now: number, results: readonly ResultLine[]) {
+    const asks = (this.ledger?.asks('all') ?? []).filter((a) => a.status === 'open' || a.status === 'dispatched' || now - Math.max(a.at, a.closedAt ?? 0, a.progressAt) < 3 * 86400_000)
+    const facts = new Map<string, WorkFacts>()
+    const fact = (id: string) => facts.get(id) ?? (facts.set(id, {}), facts.get(id)!)
+    for (const a of asks) {
+      if (a.status !== 'open' && a.status !== 'dispatched') continue
+      for (const id of new Set(a.dispatches.map((d) => d.session))) { const f = fact(id); f.asks = [...(f.asks ?? []), a.id] }
+    }
+    for (const [id, r] of Object.entries(this.work?.all() ?? {})) fact(id).work = r
+    for (const r of results) if (r.sessionId) { const f = fact(r.sessionId); if (f.result !== 'unseen') f.result = r.seen ? 'seen' : 'unseen' }
+    const pending = this.ledger?.pending ?? []
+    return { facts, asks, pending }
+  }
+
+  /** `weevils work [hours]` (GET /api/boss/work): every session that moved since `since`, what it delivered, what is stuck. */
+  workReport(since: number, now = Date.now()): string | null {
+    if (!this.ledger) return null
+    const snap = this.snapshot()
+    const results = this.foryou?.results({ all: true }, now) ?? []
+    const { facts, asks, pending } = this.workFacts(now, results)
+    const said = new Map<string, string>()
+    for (const r of results) if (r.sessionId && !said.has(r.sessionId)) said.set(r.sessionId, r.text || r.title)
+    const links = new Map(this.foryou?.sessionLinks() ?? [])
+    return workReport({ sessions: snap.sessions.filter((s) => !s.archived && !this.bossSkips(s)), facts, asks, pending, since, now, names: new Map(snap.projects.map((p) => [p.id, p.name])), links, results: said })
+  }
+
+  /** The live part of the next turn's block, as it reads now (GET /api/boss/live). */
+  bossLiveNow(): string { return this.bossLive(Date.now()) }
+
   /** The live part of a turn's hidden block: date and time, machines, sessions and their state (server/boss-live.ts). */
   private bossLive(now: number): string {
     try {
-      const turns = this.bossTurns
-      const live = liveDigest(this.snapshot(), now, (s) => !!turns?.isTurn(s.id) || s.id === this.orchestratorId || isScratchDir(s.cwd) || isTestBrief(this.store.get(s.id)?.firstPrompt), undefined, this.foryou?.sessionLinks())
+      // Fresh for the next turn: the threads that moved and their git state (in the background, never waited for).
+      void this.work?.refresh()
+      const results = this.foryou?.results({ all: true }, now) ?? []
+      const { facts, asks, pending } = this.workFacts(now, results)
+      const since = this.bossTurns?.lastAt ?? now - 6 * 3600_000
+      const live = liveDigest(this.snapshot(), now, (s) => this.bossSkips(s), undefined, this.foryou?.sessionLinks(), { facts, asks, pending, since })
       // What the other instances of weevboss are doing (side talks), for every one of them, the main one included.
-      return [live, this.sideTalks?.live(now) ?? '', this.proposalsLive(now), this.resultsLive(now)].filter(Boolean).join('\n\n')
+      return [live, this.sideTalks?.live(now) ?? '', this.proposalsLive(now), resultsDigest(results.filter((r) => !r.seen), now)].filter(Boolean).join('\n\n')
     } catch (e) {
       console.error(`[weevboss] live digest: ${(e as Error).message}`)
       return ''

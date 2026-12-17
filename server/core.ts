@@ -87,6 +87,7 @@ import { claudeHaiku, haiku } from './fast.ts'
 import { needsTopic, nextTopic } from './side-talk-topic.ts'
 import { FOLD_SCHEMA, SideTalks, foldPrompt, talkTitle, type Fold, type ForkHooks, type SideTalk } from './side-talks.ts'
 import { BriefSays } from './brief-says.ts'
+import { QuoteLines } from './quote-lines.ts'
 import { ThreadDigests } from './thread-digest.ts'
 import type { Memory } from './memory.ts'
 import type { Optimizers } from './optimizers.ts'
@@ -790,6 +791,7 @@ export class Weevils {
   /** The spoken line a thread shows for a long brief (server/brief-says.ts). */
   /** The few words of a fold of weevboss's thread, what happened while the person was away (server/thread-digest.ts). */
   readonly digests = new ThreadDigests(path.join(DATA_DIR, 'thread-digests.json'), (prompt) => (process.env.VITEST ? Promise.reject(new Error('no model in tests')) : haiku(prompt, 90_000))) // i18n-ignore: internal
+  readonly quoteLines = new QuoteLines(path.join(DATA_DIR, 'quote-lines.json'), (prompt) => (process.env.VITEST ? Promise.reject(new Error('no model in tests')) : haiku(prompt, 60_000))) // i18n-ignore: internal
   readonly says = new BriefSays(path.join(DATA_DIR, 'brief-says.json'), (prompt) => (process.env.VITEST ? Promise.reject(new Error('no model in tests')) : haiku(prompt, 90_000))) // i18n-ignore: internal
   private codexBridge = new CodexBridge(process.env.WEEVILS_CODEX_SOCKET ?? '', undefined, () => this.bump(), path.join(DATA_DIR,'session-names.json'), () =>
     this.store.all().filter(t => t.tool === 'codex' && t.originator !== 'codex_exec' && Date.now()-t.lastActivityAt < RECENT_MS).map(t => t.id))
@@ -3733,6 +3735,13 @@ export class Weevils {
     return list.length < 2 ? Promise.resolve(null) : this.digests.get(list, this.speakerLang())
   }
 
+  /** The one clean line that says what a reply of weevboss answers (server/quote-lines.ts): a message of the person in
+   *  its thread, rewritten in the language they write in. null until it is written. */
+  mainQuoteLine(id: string): Promise<string | null> {
+    const m = this.orchestratorMessages().find((x) => x.id === id && x.role === 'user')
+    return m ? this.quoteLines.get(m.id, m.text, this.speakerLang()) : Promise.resolve(null)
+  }
+
   /** The last messages of weevboss's thread (live voice mode: context for the voice layer). */
   recentMain(n: number): Message[] {
     return this.orchestratorMessages().slice(-n)
@@ -4131,7 +4140,7 @@ export class Weevils {
       turns.preferUser()
       const head = turns.queue[0]
       if (head?.proactive && !canWake()) return
-      const turn = await turns.prepare({ id, claude: bossClaude(), memory: this.memory?.digest() ?? '', ledger: this.ledger?.digest(undefined, queuedCids(head)) ?? '', live: this.bossLive(now), ...(head?.events?.length ? { waiting: this.waitingOnUser(now) } : {}) })
+      const turn = await turns.prepare({ id, claude: bossClaude(), memory: this.memory?.digest() ?? '', ledger: this.ledger?.digest(undefined, queuedCids(head)) ?? '', live: this.bossLive(now), ...(head?.events?.length ? { waiting: this.waitingOnUser(now), speaks: this.speakerLang() } : {}) })
       // Preparation can await summaries. A user who spoke in the meantime takes the next turn.
       if (head?.proactive && (turns.preferUser() || !canWake() || !wakeups!.canLaunch(Date.now(), id))) return
       // The previous turn is over: its message can be read into the ledger.

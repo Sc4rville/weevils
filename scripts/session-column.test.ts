@@ -9,10 +9,11 @@ const css = fs.readFileSync(path.resolve(import.meta.dirname, '../next/src/next.
 const rule = (sel: string) => css.split('\n').find((l) => l.startsWith(`${sel} {`)) ?? ''
 
 it('lays the whole body out in weevboss’s column, centred', () => {
-  const col = rule('.nx-thread').match(/max-width: (\d+px)/)?.[1]
-  expect(col).toBe('720px')
-  expect(rule('.nx-stage .session-page .page-body > :not(.fill):not(.session-heading)')).toMatch(new RegExp(`max-width: ${col}; margin-inline: auto`))
-  expect(rule('.nx-stage .session-page .page-head > .in')).toMatch(new RegExp(`max-width: ${col}`))
+  // One token since wide reading (2026-12-17, wide.tsx): 720px unless the person widens it on a large screen.
+  expect(rule('.nx-thread')).toMatch(/max-width: var\(--read-w\)/)
+  expect(css).toMatch(/:root \{ --read-w: 720px; \}/)
+  expect(rule('.nx-stage .session-page .page-body > :not(.fill):not(.session-heading)')).toMatch(/max-width: var\(--read-w\); margin-inline: auto/)
+  expect(rule('.nx-stage .session-page .page-head > .in')).toMatch(/max-width: var\(--read-w\)/)
 })
 
 it('gives each message weevboss’s room and edges, and no offset of its own', () => {

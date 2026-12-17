@@ -366,7 +366,7 @@ export class BossTurns {
   }
 
   /** Builds the view and the command of the next turn (the head of the queue). */
-  async prepare(o: { id: string; claude: string[]; memory: string; ledger?: string; live?: string; instructions?: string; summaryMs?: number; now?: number; waiting?: readonly Waiting[] }): Promise<PreparedTurn> {
+  async prepare(o: { id: string; claude: string[]; memory: string; ledger?: string; live?: string; instructions?: string; summaryMs?: number; now?: number; waiting?: readonly Waiting[]; /** A wake-up writes in the language the person last wrote in (server/core.ts speakerLang). */ speaks?: 'fr' | 'en' }): Promise<PreparedTurn> {
     const q = this.s.queue[0]
     if (!q) throw new Error('empty queue') // i18n-ignore : internal guard, never shown
     this.sealed = q
@@ -382,7 +382,7 @@ export class BossTurns {
     // The request ledger's digest (fixed budget): open requests, stale first, goals, the user's rules.
     const ledger = !slim && o.ledger?.trim() ? `your request ledger right now (this message is not in it yet):\n${o.ledger.trim()}` : ''
     const light = slim ? LIGHT_TURN : ''
-    const eventContext = q.events?.length ? wakeContext(q.events, speedMode(), o.waiting) : ''
+    const eventContext = q.events?.length ? wakeContext(q.events, speedMode(), o.waiting, o.speaks) : ''
     // Date, machines and sessions as they are now: what the turn used to fetch with a tool call first (server/boss-live.ts).
     const live = o.live?.trim() ?? ''
     const block = [...parts, eventContext, live, light, ledger, recent].filter(Boolean).join(' — ').replace(/⟧/g, ']')

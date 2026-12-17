@@ -243,3 +243,8 @@ export function userCaption(text: string): string {
 export function attachmentUrl(file: string, session?: string): string {
   return `/api/attachments?path=${encodeURIComponent(file)}${session ? `&session=${encodeURIComponent(session)}` : ''}`
 }
+
+/** weevboss's words for the person never carry the ledger's ids: a parenthesis that only lists them (« (r1325, r1326
+ *  and r1327) ») goes; the sentence around it stays (2026-12-17). */
+export const withoutRequestIds = (text: string): string =>
+  text.replace(/\s*\((?:\s*r\d{2,6}\s*(?:,|and|et|&)?)+\s*\)/g, '')

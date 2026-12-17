@@ -21,9 +21,10 @@ const thread = [
 ]
 const FORBIDDEN = /\/home|src\/|\.tsx|\.ts\b|--|npx|vitest|\bBash\b|\bRead\b|\bGrep\b|\bEdit ·/
 const tapMessage = async () => act(async () => host.querySelector<HTMLElement>('[data-mid="a"] .text, [data-mid="a"]')!.click())
-it('finished steps show nothing; a tap on the message they led to opens them, collapsed, in plain words', async () => {
+it('finished steps are one quiet line (« 6 steps », 2026-12-17); a tap on the message they led to opens them, collapsed, in plain words', async () => {
   await act(async () => root.render(<Messages session plain messages={thread} author="claude" />))
   expect(host.querySelector('.steps-head')).toBeNull()
+  expect(host.querySelector('.steps-quiet')?.textContent).toMatch(/^\d+ steps?$/)
   expect(host.textContent).not.toMatch(/Reading the code|Running/)
   await tapMessage()
   const head = host.querySelector('.steps-head')!

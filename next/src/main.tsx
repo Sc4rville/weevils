@@ -68,6 +68,7 @@ import { useCoversLooks } from '../../src/ui/foryou-looks.ts'
 import { ForYouBeside, WIDE } from './fy-side.tsx'
 import { Camera, type Spot } from './camera.tsx'
 import { CAMERA_SHOWN } from './camera-shown.ts'
+import { WideToggle } from './wide.tsx'
 import { Select } from './select.tsx'
 import { MAX_TALKS, SessionTalkControls, SideTalks, TalkStrokes, sessionTalkEdge, setTalkOwner, startTalk, useSideTalksHere, useTalkWidth, useTalks as useSideTalks } from './side-talk.tsx'
 import { TILE } from './tiles.ts'
@@ -89,7 +90,9 @@ const THEME_KEY = 'weevils-theme'
  *  one its pages slide in with. */
 const SLIDE = spring
 const PANEL = spring
-const STRIP = 46
+/** The strip of the other conversation at the top (weevboss over a session, the last session over weevboss): one slim
+ *  line (2026-12-17: halved, « récupérer de l'espace »). */
+const STRIP = 28
 /** How far a page was dragged to the right by its back swipe (0 when it was not). */
 function draggedRight(el: Element | null | undefined): number {
   const page = el?.querySelector('.page') ?? null
@@ -98,7 +101,7 @@ function draggedRight(el: Element | null | undefined): number {
   return m.m41 > 20 ? m.m41 : 0
 }
 /** The star band: as thin as the menu button, the rows of stars packed into it, the rest for the conversation. */
-const SKY = 52
+const SKY = 38
 
 /** The theme: one for every device and address of this weevils (POST /api/theme, carried back by the snapshot), the
  *  same as the classic app's; kept on the device too, for the first paint. A pick holds for 4 s against an older
@@ -626,7 +629,7 @@ function BossInner({ snap, stars, theme, safeT, openSide, ctx, placeholder, labe
       {recent && <RecentStrip snap={snap} s={recent} color={sessionColor(recent.projectId, snap.projects, ctx.colors)} safeT={safeT} onPull={openRecent} />}
       <div className="nx-top" style={{ height: SKY + skyT, paddingTop: skyT }}>
         <Sky ids={stars} theme={theme} onTap={openSide} reserve={snap.foryou ? 92 : 0} />
-        <button ref={menu} className="nx-menu" style={{ top: skyT + 4 }} aria-label="Open the side bar" onClick={openSide}>
+        <button ref={menu} className="nx-menu" style={{ top: skyT + 1 }} aria-label="Open the side bar" onClick={openSide}>
           <Icon name="agents" />
         </button>
         {snap.foryou && <div className="nx-words" style={{ top: skyT }}><TopWords active={top} onPick={setTop} /></div>}
@@ -636,6 +639,7 @@ function BossInner({ snap, stars, theme, safeT, openSide, ctx, placeholder, labe
       {top !== 'foryou' && (
         <div className="nx-rail" style={{ top: strip + SKY + skyT + 2 }}>
           {talksHere && sideTalks.length < MAX_TALKS && <button className="nx-rail-btn" aria-label={tt.newSide} title={tt.newSide} onClick={() => startTalk()}><Icon name="aside" /></button>}
+          <WideToggle className="nx-rail-btn" />
           {snap.devil?.enabled && (
             <button className={`nx-rail-btn nx-devil${devilOn ? ' on' : ''}`} aria-pressed={devilOn} aria-label={td.devil} title={td.devil} onClick={() => setDevil(!devilOn)}>
               <FilledIcon name="devil" />

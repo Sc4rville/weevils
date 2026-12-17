@@ -15,6 +15,7 @@ import { FindBar } from './find.tsx'
 import { Composer, Prose, UserPhotos, spring } from '../../src/ui/bits.tsx'
 import { Presence } from '../../src/ui/convo/presence.tsx'
 import { namesVoice } from '../../src/ui/convo/speakers.ts'
+import { WideToggle } from './wide.tsx'
 import { Mine, QueueTag, Reply, StreamedDraft, useWatched } from '../../src/ui/convo/thread.tsx'
 import { useFollow } from '../../src/ui/follow.ts'
 import { FollowDown } from '../../src/ui/followdown.tsx'
@@ -375,10 +376,10 @@ export function SessionTalkControls() {
   const here = useSideTalksHere()
   const list = useTalks()
   const t = useT(TM)
-  if (!here) return null
   return (
     <span className="nx-head-talks">
-      {list.length < MAX_TALKS && <button className="nx-head-btn" aria-label={t.newSessionSide} title={t.newSessionSide} onClick={() => startTalk()}><Icon name="aside" /></button>}
+      <WideToggle className="nx-head-btn" />
+      {here && list.length < MAX_TALKS && <button className="nx-head-btn" aria-label={t.newSessionSide} title={t.newSessionSide} onClick={() => startTalk()}><Icon name="aside" /></button>}
     </span>
   )
 }

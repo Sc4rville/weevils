@@ -4,7 +4,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { MAX_RAW_BYTES, RAW_SEGMENT_BYTES, parseJournal, renderThread, validateFolder, validateJournal, type EventDraft } from './journal.ts'
-import { README, Weevbook, walk } from './store.ts'
+import { README, Weevbook, walk, wholeLines } from './store.ts'
+import { ensureHubRepo } from './hub.ts'
 
 let dir: string
 beforeEach(() => {
@@ -230,5 +231,128 @@ describe('the local weevbook', () => {
     await b.lock()
     expect((await b.thread(T))!.journal.events.map((e) => e.type === 'message' && e.text).filter(Boolean)).toEqual(['one', 'two'])
     expect(fs.readFileSync(path.join(b.abs(b.pathOf(T)!), 'thread.md'), 'utf8')).toBe(renderThread((await b.thread(T))!.journal.events))
+  })
+})
+
+describe('reading without the lock (peek*)', () => {
+  it('reads a thread while another Weevbook holds the lock, and touches nothing a writer relies on', async () => {
+    const b = await book()
+    await b.append(T, { events: [...start(), said('Add a dark mode toggle'), titled('Add a dark mode toggle')], raw: { leg: 'L1', provider: 'claude', lines: ['{"a":1}', '{"b":2}'] } })
+    await b.commitThread(T, 'turn 1')
+    await b.compose()
+    // b keeps the lock: a reader never waits for it.
+    const reader = await Weevbook.open(b.dir, 'laptop')
+    expect(await reader.lock()).toBe(false)
+    const rel = b.pathOf(T)!
+    // An append in progress: its line is not finished yet; and a file a write left beside its place.
+    fs.appendFileSync(path.join(b.abs(rel), 'events.jsonl'), '{"v":1,"seq":5,"id":"cut')
+    fs.writeFileSync(path.join(b.abs(rel), 'thread.md.next'), 'half')
+    const events = await reader.peekEvents(T)
+    expect(events!.map((e) => e.type)).toEqual(['meta', 'leg.start', 'message', 'meta'])
+    const th = (await reader.peekThread(T))!
+    expect(th.path).toBe(rel)
+    expect(th.events).toHaveLength(4)
+    expect(await reader.peekRawLines(th, 'L1', 'claude')).toBe(2)
+    expect((await reader.peekMeta(T))!.title).toBe('Add a dark mode toggle')
+    expect(await reader.peekFile(T, 'thread.md')).toContain('Add a dark mode toggle')
+    expect(await reader.peekFile(T, 'handoff.md')).toBeNull()
+    expect((await reader.peekIndex()).map((t) => t.thread)).toEqual([T])
+    // Nothing removed, nothing locked.
+    expect(fs.existsSync(path.join(b.abs(rel), 'thread.md.next'))).toBe(true)
+    expect(fs.readFileSync(`${b.dir}.lock`, 'utf8')).toContain(String(process.pid))
+    expect(await reader.peekEvents('01M7HSBBM0ZZZZZZZZZZZZZZZZ')).toBeNull()
+  })
+
+  it('finds a folder renamed by another writer (a new title), and a thread created after it opened', async () => {
+    const b = await book()
+    await b.append(T, { events: [...start(), said('one'), titled('First title')] })
+    await b.unlock(true)
+    const reader = await Weevbook.open(b.dir, 'laptop')
+    expect(await reader.peekPath(T)).toContain('first-title')
+    await b.lock()
+    await b.append(T, { events: [titled('Second title', 2)] })
+    const other = '01M7HSBBM1ZZZZZZZZZZZZZZZZ'
+    await b.append(other, { events: [{ id: id(), at: at(), leg: null, type: 'meta', thread: other, project: 'shop-app' }, said('hello')] })
+    expect((await reader.peekMeta(T))!.title).toBe('Second title')
+    expect((await reader.peekEvents(other))!.length).toBe(2)
+    // What the lock holder knows was never changed by the reader.
+    expect(reader.pathOf(T)).toContain('first-title')
+  })
+
+  it('keeps index.json parsed while it is the same file, and reads it again once main is composed again', async () => {
+    const b = await book()
+    expect(await b.peekIndex()).toEqual([])
+    await b.append(T, { events: [...start(), said('one'), titled('One')] })
+    await b.commitThread(T, 'turn 1')
+    await b.compose()
+    const first = await b.peekIndex()
+    const other = await Weevbook.open(b.dir, 'laptop')
+    expect(await other.peekIndex()).toBe(first)
+    expect(Object.isFrozen(first)).toBe(true)
+    await b.append(T, { events: [titled('Two', 2)] })
+    await b.commitThread(T, 'turn 1 again')
+    await b.compose()
+    const second = await other.peekIndex()
+    expect(second).not.toBe(first)
+    expect(second.map((t) => t.title)).toEqual(['Two'])
+  })
+
+  it('keeps whole lines only', () => {
+    expect(wholeLines('')).toBe('')
+    expect(wholeLines('a\nb\n')).toBe('a\nb\n')
+    expect(wholeLines('a\nb')).toBe('a\n')
+    expect(wholeLines('cut')).toBe('')
+  })
+})
+
+describe('the lock, fair to whoever waits', () => {
+  it('a caller of this process waiting for the lock gets it before the writer takes it back', async () => {
+    const writer = await book()
+    const app = await Weevbook.open(writer.dir, 'laptop')
+    let got = false
+    const waiting = app.lockWait(5000).then((ok) => (got = ok))
+    await new Promise((r) => setTimeout(r, 20))
+    expect(writer.waiters()).toBe(1)
+    await writer.unlock(false)
+    await writer.yieldToWaiters({ maxMs: 2000 })
+    // The waiter has it: the writer's next try fails, and nothing waited for a 200 ms poll.
+    expect(got).toBe(true)
+    await waiting
+    expect(writer.waiters()).toBe(0)
+    expect(await writer.lock()).toBe(false)
+    await app.unlock(false)
+    expect(await writer.lock()).toBe(true)
+  })
+
+  it('a wait that runs out says so and is no longer counted', async () => {
+    const writer = await book()
+    const app = await Weevbook.open(writer.dir, 'laptop')
+    expect(await app.lockWait(50)).toBe(false)
+    expect(writer.waiters()).toBe(0)
+  })
+})
+
+describe('the repositories weevils owns', () => {
+  it('prune unreachable objects after a day, the weevbook and the hub', async () => {
+    const b = await book()
+    expect(git(b, 'config', '--get', 'gc.pruneExpire')).toBe('1.day')
+    const hub = path.join(dir, 'hub.git')
+    await ensureHubRepo(hub)
+    expect(execFileSync('git', ['--git-dir', hub, 'config', '--get', 'gc.pruneExpire'], { encoding: 'utf8' }).trim()).toBe('1.day')
+    // Opened again: nothing to change, nothing fails.
+    await Weevbook.open(b.dir, 'laptop')
+    expect(git(b, 'config', '--get', 'gc.pruneExpire')).toBe('1.day')
+  })
+
+  it('commits a thread again when its private index names an object git no longer has', async () => {
+    const b = await book()
+    await b.append(T, { events: [...start(), said('one')] })
+    const c1 = await b.commitThread(T, 'turn 1')
+    // The private index damaged (or naming a pruned object): it goes, and the folder is hashed again.
+    fs.writeFileSync(path.join(b.gitDir, 'weevbook', 'index', T), 'not an index')
+    await b.append(T, { events: [said('two', 2)] })
+    const c2 = await b.commitThread(T, 'turn 2')
+    expect(c2).not.toBe(c1)
+    expect(await b.treeOf(c2!)).toBe(await b.folderTree(T))
   })
 })

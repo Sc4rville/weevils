@@ -93,3 +93,20 @@ export function gentleGc(gitDir: string, o: { now?: number; command?: string[] }
     execFile(cmd, args, { env, timeout: 10 * 60_000, killSignal: 'SIGKILL' }, () => resolve(true))
   })
 }
+
+/**
+ * How long git keeps an unreachable loose object before `gc --auto` prunes it, in the repositories weevils owns (the
+ * weevbook, the hub). git's default is two weeks; every thread commit leaves the previous journal, thread.md and raw
+ * segment unreachable once main moves on, and on a busy machine that piled up to millions of loose files (17 Dec audit:
+ * 6.3 GB in the hub). A day is still far longer than any write takes from its first object to its ref.
+ */
+export const PRUNE_EXPIRE = '1.day'
+
+/** A setting of one of weevils' own repositories, written only when it differs; never throws (a repository busy with
+ *  another writer of its config keeps its old value until the next time). False when it could not be set. */
+export async function ensureConfig(gitDir: string, key: string, value: string): Promise<boolean> {
+  const cur = await runGit(['--git-dir', gitDir, 'config', '--get', key], { timeoutMs: 10_000 })
+  if (cur.code === 0 && cur.stdout.trim() === value) return true
+  const set = await runGit(['--git-dir', gitDir, 'config', key, value], { timeoutMs: 10_000 })
+  return set.code === 0
+}

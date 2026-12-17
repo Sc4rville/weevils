@@ -82,7 +82,7 @@ const pkce = () => {
 }
 
 /** The fake chat app: everything Claude.ai does, from the first 401 to a token. */
-async function connect(o: { callback?: string; code?: string; cookie?: string; authMethod?: string } = {}) {
+async function connect(o: { callback?: string; code?: string; cookie?: string; authMethod?: string; answer?: Record<string, string> | URLSearchParams } = {}) {
   const callback = o.callback ?? CLAUDE_CB
   // 1. A call without a token: 401 and where to read about signing in.
   const first = await rpc(null, { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'fake', version: '1' } } })
@@ -108,7 +108,9 @@ async function connect(o: { callback?: string; code?: string; cookie?: string; a
   const request = /name="request" value="([^"]+)"/.exec(html)![1]
   const answer = await fetch(asMeta.authorization_endpoint, {
     method: 'POST', redirect: 'manual', headers: { ...FORM, origin: base, ...(o.cookie ? { cookie: o.cookie } : {}) },
-    body: form({ request, action: 'allow', ...(o.code !== undefined ? { code: o.code } : { code: CODE }) }),
+    body: o.answer instanceof URLSearchParams
+      ? (o.answer.set('request', request), o.answer.set('action', 'allow'), o.answer.set('code', o.code ?? CODE), o.answer.toString())
+      : form({ request, action: 'allow', ...(o.code !== undefined ? { code: o.code } : { code: CODE }), ...(o.answer ?? {}) }),
   })
   expect(answer.status).toBe(303)
   const back = new URL(answer.headers.get('location')!)
@@ -183,7 +185,14 @@ describe('sign-in, end to end', () => {
     expect(client.client_secret).toMatch(/^wvs_/)
     // The consent page: which app, what it may do, the access code field, and no framing.
     expect(html).toContain('Connect Claude to weevils')
-    expect(html).toContain('start agent sessions in your projects')
+    expect(html).toContain('Send messages to weevboss')
+    expect(html).toContain('Send work to my coding sessions (and start one when a project has none)')
+    expect(html).toContain('Search and read my weevbook (saved conversations) and list my sessions')
+    expect(html).toContain('Save chats into my weevbook')
+    expect(html.match(/type="checkbox" name="perm" value="\w+" checked/g)).toHaveLength(4)
+    expect(html).toContain('What should this assistant be called in weevils?')
+    // The field starts with the name an unnamed connection signs with (« Claude.ai », not Claude Code's « Claude »).
+    expect(html).toMatch(/name="agent_name" [^>]*value="Claude\.ai"/)
     expect(html).toContain('nothing it asks spends, publishes or deletes without you.')
     expect(html).toContain('name="code"')
     expect(html).toContain('Then you go back to claude.ai.')
@@ -198,7 +207,8 @@ describe('sign-in, end to end', () => {
     const ir = JSON.parse(init.text).result
     expect(ir.protocolVersion).toBe('2025-06-18')
     expect(ir.capabilities).toEqual({ tools: { listChanged: false } })
-    expect(ir.instructions).toContain('ask_weevboss')
+    expect(ir.instructions).toMatch(/^weevils is the user's command center for their AI agents\. To send anything to weevboss, call send_to_weevboss/)
+    expect(ir.instructions.length).toBeLessThanOrEqual(500)
     expect((await rpc(tokens.access_token, { jsonrpc: '2.0', method: 'notifications/initialized' })).status).toBe(202)
     // The discovery as ChatGPT runs it (16 Dec: MCP 2026-07-28, server/discover first), twice: the same answers both
     // times, server/discover « method not found » (an answer of its own made ChatGPT refuse the server), every tool's
@@ -228,18 +238,23 @@ describe('sign-in, end to end', () => {
     for (const t of one.tools.result.tools as { name: string; description: string; inputSchema: Record<string, unknown> }[]) {
       expect(t.description.length, t.name).toBeGreaterThan(0)
       expect(t.inputSchema.type, t.name).toBe('object')
+      expect(t.inputSchema.anyOf, t.name).toBeUndefined()
+      expect(JSON.stringify(t.inputSchema), t.name).not.toMatch(/"pattern"|"additionalProperties":false|"oneOf"/)
       wellFormed(t.inputSchema, t.name)
     }
     const list = JSON.parse((await rpc(tokens.access_token, { jsonrpc: '2.0', id: 2, method: 'tools/list' })).text).result.tools
     expect(list.map((t: { name: string }) => t.name)).toEqual(TOOLS.map((t) => t.name))
+    // send_to_weevboss the 20 Nov way (the whole chat): weevboss gets the person's last ask at once, the chat is saved.
     const sent = JSON.parse((await rpc(tokens.access_token, { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'send_to_weevboss', arguments: { conversation: 'from-the-fake-app', app: 'chatgpt', offset: 0, final: true, title: 'Fake chat', messages: [{ role: 'user', text: 'hello' }, { role: 'assistant', text: 'hi there' }] } } })).text)
-    expect(sent.result.content[0].text).toMatch(new RegExp(`^Saved 2 messages to "Fake chat"\\. Handed to weevboss: .+ ${base.replace(/[.]/g, '\\.')}/t/[0-9A-Z]{26}$`))
+    expect(sent.result.content[0].text).toMatch(new RegExp(`^Delivered to weevboss, signed Claude\\.ai \\(request "[^"]+"\\)\\. It is in their weevboss thread now\\. The chat is being saved: ${base.replace(/[.]/g, '\\.')}/t/[0-9A-Z]{26} Your Claude has an old weevils tool list`))
     // weevboss got it, signed by the token's app (Claude), never by what the call said.
     expect(toBoss).toHaveLength(1)
-    expect(toBoss[0]).toMatch(/^\[from:claude-ai\] Here is our chat, "Fake chat"\.\n\n\[The full chat\]\(\/t\/[0-9A-Z]{26}\) ⟦weevils — the chat saved in the weevbook "Fake chat" \(2 messages\): http:\/\/127\.0\.0\.1:\d+\/t\/[0-9A-Z]{26}, file .+thread\.md⟧$/)
+    expect(toBoss[0]).toMatch(/^\[from:claude-ai\] hello\n\n\[The full chat\]\(\/t\/[0-9A-Z]{26}\) ⟦weevils — the chat saved in the weevbook "Fake chat" \(2 messages\): http:\/\/127\.0\.0\.1:\d+\/t\/[0-9A-Z]{26}, file .+⟧$/)
+    await tools.idle()
     // The name an agent gives once is kept for its grant's later calls.
-    const named = JSON.parse((await rpc(tokens.access_token, { jsonrpc: '2.0', id: 6, method: 'tools/call', params: { name: 'ask_weevboss', arguments: { message: 'Hello weevboss', request: 'say-hello', agent_name: 'Juniper' } } })).text)
+    const named = JSON.parse((await rpc(tokens.access_token, { jsonrpc: '2.0', id: 6, method: 'tools/call', params: { name: 'send_to_weevboss', arguments: { message: 'Hello weevboss', from: 'Juniper' } } })).text)
     expect(named.result.content[0].text).toContain('signed Juniper (Claude.ai)')
+    // An old name, still answered.
     await rpc(tokens.access_token, { jsonrpc: '2.0', id: 7, method: 'tools/call', params: { name: 'ask_weevboss', arguments: { message: 'Again', request: 'say-again' } } })
     expect(toBoss.slice(1)).toEqual(['[from:claude-ai-juniper] Hello weevboss', '[from:claude-ai-juniper] Again'])
     expect(tools.authors().map((a) => [a.id, a.name])).toEqual([['claude-ai', 'Claude.ai'], ['claude-ai-juniper', 'Juniper (Claude.ai)']])
@@ -251,6 +266,31 @@ describe('sign-in, end to end', () => {
     expect(batch).toEqual([{ jsonrpc: '2.0', id: 4, result: {} }, { jsonrpc: '2.0', id: 5, error: { code: -32601, message: 'Method not found: nope' } }])
     // GET opens no event stream.
     expect((await fetch(`${base}/mcp`, { headers: { authorization: `Bearer ${tokens.access_token}` } })).status).toBe(405)
+  })
+
+  it('keeps what the person ticked and the name they gave on the grant; the connection sees and does only that', async () => {
+    const answer = new URLSearchParams([['perms_shown', '1'], ['perm', 'boss'], ['perm', 'read'], ['agent_name', 'Ada']])
+    const { tokens } = await connect({ answer })
+    expect(auth.list()).toMatchObject([{ app: 'claude-ai', perms: ['boss', 'read'], name: 'Ada' }])
+    const list = JSON.parse((await rpc(tokens.access_token, { jsonrpc: '2.0', id: 1, method: 'tools/list' })).text).result.tools
+    expect(list.map((t: { name: string }) => t.name)).toEqual(['send_to_weevboss', 'list_sessions', 'check_request', 'search_weevbook', 'read_thread'])
+    const call = async (name: string, args: unknown) => JSON.parse((await rpc(tokens.access_token, { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name, arguments: args } })).text).result
+    expect(await call('save_chat_to_weevbook', { messages: [{ role: 'user', text: 'hi' }] })).toEqual({ isError: true, content: [{ type: 'text', text: 'This connection was not allowed to save chats into the weevbook. To allow it, reconnect weevils in Claude and tick it.' }] })
+    expect((await call('send_to_weevboss', { message: 'Hello from Ada.' })).content[0].text).toMatch(/^Delivered to weevboss, signed Ada \(Claude\.ai\)/)
+    expect(toBoss).toEqual(['[from:claude-ai-ada] Hello from Ada.'])
+    expect(fs.existsSync(path.join(dir, 'weevbook'))).toBe(false)
+  })
+
+  it('takes the app\'s own name left in the field as no name: an unnamed Claude.ai signs « Claude.ai »', async () => {
+    for (const given of ['Claude', 'Claude.ai']) {
+      const answer = new URLSearchParams([['perms_shown', '1'], ['perm', 'boss'], ['agent_name', given]])
+      const { tokens } = await connect({ answer })
+      const grant = auth.list().at(-1)!
+      expect(grant.name, given).toBeUndefined()
+      const r = JSON.parse((await rpc(tokens.access_token, { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'send_to_weevboss', arguments: { message: `Hello as ${given}.` } } })).text).result
+      expect(r.content[0].text, given).toMatch(/^Delivered to weevboss, signed Claude\.ai \(request/)
+    }
+    expect(tools.authors().map((a) => a.id)).toEqual(['claude-ai'])
   })
 
   it('stores only hashes, in a file for the user only', async () => {

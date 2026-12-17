@@ -3,8 +3,9 @@
 // authorization code with PKCE S256, refresh tokens replaced at each use, and revocation (RFC 7009).
 //
 // Only the two chat apps may register: a client's redirect address must be one of theirs, and that address tells which
-// app a token belongs to. A token is good for /mcp and nothing else (http.ts): it can read and append to the weevbook
-// and ask for a turn; it never opens /api, a file or a setting.
+// app a token belongs to. A token is good for /mcp and nothing else (http.ts), and there only for what the person ticked
+// on the consent page (the grant's permissions, checked by tools.ts; the OAuth scope stays the one `weevbook`, an
+// umbrella): it never opens /api, a file or a setting.
 //
 // DATA_DIR/connector.json (0600) keeps the registered clients and the grants (one per approval of a chat app), with the
 // SHA-256 of their tokens, never the tokens. It also keeps a fingerprint of the access code: when the code changes,
@@ -51,6 +52,15 @@ export interface Grant {
   resource?: string
   refresh: { hash: string; expires: number } | null
   access: { hash: string; expires: number }[]
+  /** What the person allowed on the consent page (tools.ts PERMS). Absent (every grant made before 17 Dec): all. */
+  perms?: string[]
+  /** What the person called the assistant on the consent page. */
+  name?: string
+}
+/** What the person chose on the consent page. */
+export interface Choice {
+  perms?: string[]
+  name?: string
 }
 /** A grant as weevils lists it (GET /api/connector): never a token. */
 export interface GrantInfo {
@@ -60,6 +70,8 @@ export interface GrantInfo {
   created: string
   used: string
   expires: string | null
+  perms?: string[]
+  name?: string
 }
 interface Saved {
   v: 1
@@ -77,7 +89,7 @@ export interface Pending {
   resource?: string
   expires: number
 }
-interface Code {
+interface Code extends Choice {
   client: string
   redirectUri: string
   challenge: string
@@ -234,11 +246,15 @@ export class ConnectorAuth {
     this.prune()
     return typeof id === 'string' ? this.pendings.get(id) : undefined
   }
-  /** The person allowed it: a one-time code for the chat app. Returns where to send the browser. */
-  approve(p: Pending, issuer: string): string {
+  /** The person allowed it, with what they ticked and the name they gave: a one-time code for the chat app, which
+   *  carries them to the grant. Returns where to send the browser. */
+  approve(p: Pending, issuer: string, choice: Choice = {}): string {
     this.pendings.delete(p.id)
     const code = token('wva_')
-    this.codes.set(sha(code), { client: p.client.id, redirectUri: p.redirectUri, challenge: p.challenge, resource: p.resource, expires: this.now() + CODE_MS })
+    this.codes.set(sha(code), {
+      client: p.client.id, redirectUri: p.redirectUri, challenge: p.challenge, resource: p.resource, expires: this.now() + CODE_MS,
+      ...(choice.perms ? { perms: [...choice.perms] } : {}), ...(choice.name ? { name: choice.name } : {}),
+    })
     return redirectTo(p.redirectUri, { code, state: p.state, iss: issuer })
   }
   /** The person said no. */
@@ -273,7 +289,10 @@ export class ConnectorAuth {
       if (!/^[A-Za-z0-9._~-]{43,128}$/.test(verifier) || crypto.createHash('sha256').update(verifier).digest('base64url') !== code.challenge) return err('invalid_grant', 'code_verifier does not match') // i18n-ignore: OAuth protocol text
       const resource = form.get('resource') ?? code.resource
       const now = this.now()
-      const grant: Grant = { id: `g-${crypto.randomBytes(6).toString('hex')}`, client: client.id, app: client.app, created: now, used: now, resource, refresh: null, access: [] }
+      const grant: Grant = {
+        id: `g-${crypto.randomBytes(6).toString('hex')}`, client: client.id, app: client.app, created: now, used: now, resource, refresh: null, access: [],
+        ...(code.perms ? { perms: code.perms } : {}), ...(code.name ? { name: code.name } : {}),
+      }
       this.data.grants.push(grant)
       return this.issue(grant)
     }
@@ -341,6 +360,7 @@ export class ConnectorAuth {
     return this.data.grants.map((g) => ({
       id: g.id, app: g.app, client: this.client(g.client)?.name ?? g.client, created: iso(g.created), used: iso(g.used),
       expires: g.refresh ? iso(g.refresh.expires) : null,
+      ...(g.perms ? { perms: [...g.perms] } : {}), ...(g.name ? { name: g.name } : {}),
     }))
   }
 }

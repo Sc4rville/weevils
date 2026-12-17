@@ -614,6 +614,9 @@ export interface AutoMachine {
 
 export interface Snapshot {
   version: number
+  /** With threads on: moves only when the weevbook's list of threads changes (a thread ref moved, came or went). The
+   *  weevbook page reads its list again on it, not on every `version`. Absent: older servers (then `version`). */
+  threadsRev?: number
   now: number
   machines: Machine[]
   projects: Project[]

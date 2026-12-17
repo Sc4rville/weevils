@@ -53,4 +53,6 @@ export interface ThreadList {
   threads: ThreadLine[]
   /** Projects with at least one thread, by name. */
   projects: string[]
+  /** A search that could not read every conversation on this machine in time (or at all): the matches may be fewer. */
+  partial?: boolean
 }

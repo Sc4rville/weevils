@@ -11,7 +11,7 @@ import fsp from 'node:fs/promises'
 import path from 'node:path'
 import { ulid } from './adapters/adapter.ts'
 import { hubRef, keepInWeevbook, takeCheckpoint, type CheckpointFields } from './checkpoint.ts'
-import { gentleGc, gitOk, hubRunner, runGit, sshCommand } from './gitrun.ts'
+import { PRUNE_EXPIRE, ensureConfig, gentleGc, gitOk, hubRunner, runGit, sshCommand } from './gitrun.ts'
 import { parseJournal, type EventDraft, type JournalEvent, type LegId } from './journal.ts'
 import { LeaseClient, OBSERVE_EVERY, RENEW_EVERY, lateNote, orphanRef as orphanRefOf, parseLease, stealable, type GitRunner, type Intent, type Lease, type Outcome, type Seen } from './lease.ts'
 import { Weevbook, composeMain, writeAtomic } from './store.ts'
@@ -144,6 +144,8 @@ export async function ensureHubRepo(dir: string) {
   // git's own gc after each push would repack at full priority on every core: weevils tidies the hub gently instead
   // (gentleGc, from each round of the machine that keeps it).
   await gitOk(['--git-dir', dir, 'config', 'receive.autogc', 'false'])
+  // Unreachable objects go after a day, not two weeks (gitrun.ts PRUNE_EXPIRE): the hub piled up 6 GB of them.
+  await ensureConfig(dir, 'gc.pruneExpire', PRUNE_EXPIRE)
   const hook = path.join(dir, 'hooks', 'pre-receive')
   if ((await fsp.readFile(hook, 'utf8').catch(() => '')) !== HUB_HOOK) {
     await fsp.mkdir(path.dirname(hook), { recursive: true })

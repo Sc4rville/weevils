@@ -28,7 +28,7 @@ import {
   serializeEvent, slugify, threadFolder, type EventDraft, type JournalEvent, type Provider, type ThreadMeta,
 } from './journal.ts'
 import { ulid } from './adapters/adapter.ts'
-import { gentleGc } from './gitrun.ts'
+import { PRUNE_EXPIRE, ensureConfig, gentleGc } from './gitrun.ts'
 import { redactEvent } from './redact.ts'
 
 /** The weevbook's own README.md (generated, the same on every machine). */
@@ -125,6 +125,32 @@ export async function writeAtomic(file: string, data: string | Buffer) {
 /** The locks this process holds (one per Weevbook): their file says `<pid> <token>`. */
 const HELD = new Set<string>()
 
+/**
+ * Callers of this process waiting in lockWait, by lock file, and how to wake them when a lock is let go. The writer
+ * steps aside for them between two sessions (yieldToWaiters): the lock is one file shared by several Weevbook objects
+ * (the writer's, the hub sync's, the connector's), and a poll every 200 ms used to lose the race against a writer that
+ * takes the lock back right away (17 Dec audit: 10-15 s of waiting after a restart).
+ */
+const WAITERS = new Map<string, number>()
+const WAKE = new Map<string, Set<() => void>>()
+function wakeWaiters(lockFile: string) {
+  const set = WAKE.get(lockFile)
+  if (!set) return
+  WAKE.delete(lockFile)
+  for (const f of set) f()
+}
+
+/** index.json as last parsed, by file: kept while the file is the same one (inode, size, mtime). */
+const INDEX_CACHE = new Map<string, { key: string; entries: readonly IndexEntry[] }>()
+
+/** A thread as read without the lock (peekThread): its journal up to the last whole line, and its raw segments. */
+export interface PeekedThread {
+  id: string
+  path: string
+  events: JournalEvent[]
+  raw: Map<string, RawSegments>
+}
+
 /** The weevbook's lock is held by another live process. */
 export class Locked extends Error {}
 
@@ -187,6 +213,8 @@ export class Weevbook {
     }
     await fsp.mkdir(path.join(book.gitDir, 'weevbook', 'index'), { recursive: true })
     await fsp.mkdir(path.join(book.gitDir, 'weevbook', 'tx'), { recursive: true })
+    // Unreachable objects go after a day, not two weeks (gitrun.ts PRUNE_EXPIRE); a failure leaves git's default.
+    await ensureConfig(book.gitDir, 'gc.pruneExpire', PRUNE_EXPIRE).catch(() => false)
     await book.scan()
     return book
   }
@@ -234,14 +262,57 @@ export class Weevbook {
     }
     return false
   }
-  /** Waits for the lock (the command line: weevilsd's writer holds it a moment at a time). */
+  /** Waits for the lock (the command line: weevilsd's writer holds it a moment at a time). A caller of this process
+   *  is woken as soon as another one lets the lock go, and the writer steps aside for it (yieldToWaiters); another
+   *  process's lock is polled every 200 ms. */
   async lockWait(ms = 120_000): Promise<boolean> {
+    if (await this.lock()) return true
     const until = Date.now() + ms
-    while (!(await this.lock())) {
-      if (Date.now() > until) return false
-      await new Promise((r) => setTimeout(r, 200))
+    WAITERS.set(this.lockFile, (WAITERS.get(this.lockFile) ?? 0) + 1)
+    try {
+      while (!(await this.lock())) {
+        if (Date.now() > until) return false
+        await new Promise<void>((r) => {
+          let done = false
+          const go = () => {
+            if (done) return
+            done = true
+            clearTimeout(t)
+            WAKE.get(this.lockFile)?.delete(go)
+            r()
+          }
+          const t = setTimeout(go, Math.max(1, Math.min(200, until - Date.now() + 1)))
+          if (!WAKE.has(this.lockFile)) WAKE.set(this.lockFile, new Set())
+          WAKE.get(this.lockFile)!.add(go)
+        })
+      }
+      return true
+    } finally {
+      const n = (WAITERS.get(this.lockFile) ?? 1) - 1
+      if (n > 0) WAITERS.set(this.lockFile, n)
+      else WAITERS.delete(this.lockFile)
     }
-    return true
+  }
+  /** The lock is held by another Weevbook of this process (the hub sync, the connector), not by another process: it is
+   *  let go within this process, and waiting a moment for it costs nothing (the writer, writer.ts). */
+  async heldHere(): Promise<boolean> {
+    if (this.locked) return false
+    const held = (await fsp.readFile(this.lockFile, 'utf8').catch(() => '')).trim()
+    return Number(held.split(' ')[0]) === process.pid && HELD.has(held)
+  }
+  /** How many callers of this process wait for this weevbook's lock now (lockWait). */
+  waiters(): number {
+    return WAITERS.get(this.lockFile) ?? 0
+  }
+  /**
+   * Between two pieces of background work (the writer, between two sessions): lets the callers of this process that
+   * wait for the lock take it first, for up to `maxMs`, then pauses `pauseMs` so that another process polling for it
+   * has its chance too. Call without the lock.
+   */
+  async yieldToWaiters(o: { maxMs?: number; pauseMs?: number } = {}) {
+    const until = Date.now() + (o.maxMs ?? 2000)
+    while (this.waiters() > 0 && Date.now() < until) await new Promise((r) => setTimeout(r, 5))
+    if (o.pauseMs) await new Promise((r) => setTimeout(r, o.pauseMs))
   }
   async unlock(wrote: boolean) {
     if (!this.locked) return
@@ -252,6 +323,7 @@ export class Weevbook {
     await fsp.rm(this.lockFile, { force: true })
     HELD.delete(this.token)
     this.locked = false
+    wakeWaiters(this.lockFile)
   }
 
   // ---------------------------------------------------------------- reading
@@ -278,6 +350,152 @@ export class Weevbook {
   }
   abs(rel: string) {
     return path.join(this.dir, rel)
+  }
+
+  // ---------------------------------------------------------------- reading without the lock (peek*)
+  //
+  // Readers (the app opening a saved chat, a search, the connector's read tools) need not wait behind a writer. What
+  // makes it safe, from how every write is made (above, `write` and docs/spec/02-weevbook.md#writing):
+  //
+  // - meta.json, thread.md, handoff.md and index.json are only ever replaced whole: written beside, flushed, renamed.
+  //   A rename is atomic, so a reader gets the old file or the new one, never a mix or a part.
+  // - events.jsonl and raw segments are only appended to. A reader may meet the end of an append in progress: it keeps
+  //   what comes before the last line feed (every journal line ends with one), so it reads the journal as it was a
+  //   moment ago. A write a crash cuts short is undone at the next lock (rollback): a reader at that moment may have
+  //   seen events that go away; fine for showing a thread, never used to write.
+  // - a folder is renamed when its title changes, or swapped by adopt: a read then fails (ENOENT); the folders are
+  //   looked for again on disk and the read is tried once more.
+  // - nothing here writes, removes or caches what a writer relies on: these never touch `paths` or `cache`, never
+  //   remove a `.next` file (thread() does, under the lock), and never take or wait for the lock.
+  //
+  // What they return is a moment's view: to write, take the lock and read again with thread().
+
+  /** Thread folders found on disk by peekPath, apart from `paths` (which only the lock holder changes). */
+  private peeked: Map<string, string> | null = null
+
+  /** Every thread folder on disk, by id, without changing what the lock holder knows. */
+  private async peekScan(): Promise<Map<string, string>> {
+    const found = new Map<string, string>()
+    const root = path.join(this.dir, 'projects')
+    for (const project of await fsp.readdir(root).catch(() => [] as string[])) {
+      for (const month of await fsp.readdir(path.join(root, project)).catch(() => [] as string[])) {
+        for (const name of await fsp.readdir(path.join(root, project, month)).catch(() => [] as string[])) {
+          const m = THREAD_DIR.exec(name)
+          if (m && !found.has(m[1])) found.set(m[1], `projects/${project}/${month}/${name}`)
+        }
+      }
+    }
+    this.peeked = found
+    return found
+  }
+
+  /** A thread's folder, without the lock: the one known, else found on disk (`fresh`: always looked for again). */
+  async peekPath(id: string, fresh = false): Promise<string | undefined> {
+    if (!fresh) {
+      const known = this.paths.get(id) ?? this.peeked?.get(id)
+      if (known) return known
+    }
+    return (await this.peekScan()).get(id)
+  }
+
+  /** Reads a thread's file without the lock; a folder renamed meanwhile is looked for again, once. */
+  private async peekRead<T>(id: string, read: (dir: string) => Promise<T>): Promise<{ rel: string; value: T } | undefined> {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const rel = await this.peekPath(id, attempt > 0)
+      if (!rel) return undefined
+      try {
+        return { rel, value: await read(this.abs(rel)) }
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e
+      }
+    }
+    return undefined
+  }
+
+  /** A thread's journal without the lock (null: no such thread here). See « reading without the lock » above. */
+  async peekEvents(id: string): Promise<JournalEvent[] | null> {
+    const r = await this.peekRead(id, async (dir) => wholeLines(await fsp.readFile(path.join(dir, 'events.jsonl'), 'utf8')))
+    return r ? parseJournal(r.value).events : null
+  }
+
+  /** A thread's journal and raw segments without the lock (undefined: no such thread here). `journal: false`: the raw
+   *  segments only (a readdir and a stat each), `events` left empty. */
+  async peekThread(id: string, o: { journal?: boolean } = {}): Promise<PeekedThread | undefined> {
+    const r = await this.peekRead(id, async (dir) => {
+      const text = o.journal === false ? '' : wholeLines(await fsp.readFile(path.join(dir, 'events.jsonl'), 'utf8'))
+      const raw = new Map<string, RawSegments>()
+      for (const name of await fsp.readdir(path.join(dir, 'raw')).catch(() => [] as string[])) {
+        const m = RAW_FILE.exec(name)
+        if (!m) continue
+        const size = (await fsp.stat(path.join(dir, 'raw', name)).catch(() => null))?.size
+        if (size === undefined) continue
+        const key = `${m[1]}.${m[2]}`
+        const seg = raw.get(key) ?? { segment: 0, size: 0, bytes: 0 }
+        seg.bytes += size
+        if (Number(m[3]) > seg.segment) Object.assign(seg, { segment: Number(m[3]), size })
+        raw.set(key, seg)
+      }
+      return { text, raw }
+    })
+    return r ? { id, path: r.rel, events: parseJournal(r.value.text).events, raw: r.value.raw } : undefined
+  }
+
+  /** How many whole lines a leg's raw segments hold, without the lock (peekThread gives the segments). */
+  async peekRawLines(th: PeekedThread, leg: string, provider: Provider): Promise<number> {
+    const r = th.raw.get(`${leg}.${provider}`)
+    if (!r) return 0
+    let n = 0
+    for (let s = 1; s <= r.segment; s++) {
+      const buf = await fsp.readFile(path.join(this.abs(th.path), 'raw', `${leg}.${provider}.${String(s).padStart(4, '0')}.jsonl`)).catch(() => Buffer.alloc(0))
+      for (let i = buf.indexOf(10); i >= 0; i = buf.indexOf(10, i + 1)) n++
+    }
+    return n
+  }
+
+  /** A thread's meta.json without the lock (null: no such thread, or no meta.json yet). */
+  async peekMeta(id: string): Promise<ThreadMeta | null> {
+    const r = await this.peekRead(id, async (dir) => JSON.parse(await fsp.readFile(path.join(dir, 'meta.json'), 'utf8')) as ThreadMeta).catch(() => undefined)
+    return r?.value ?? null
+  }
+
+  /** A file of a thread replaced whole (thread.md, handoff.md, meta.json) without the lock; null when there is none. */
+  async peekFile(id: string, name: 'thread.md' | 'handoff.md' | 'meta.json'): Promise<string | null> {
+    try {
+      const r = await this.peekRead(id, (dir) => fsp.readFile(path.join(dir, name), 'utf8'))
+      return r?.value ?? null
+    } catch {
+      return null
+    }
+  }
+
+  /**
+   * index.json (the threads of `main` as last composed) without the lock, parsed once and kept in memory while the file
+   * stays the same (inode, size and time: compose replaces it with a rename). Shared by every Weevbook of this process
+   * on the same folder; an empty list when there is none yet. Do not change what it returns.
+   */
+  async peekIndex(): Promise<readonly IndexEntry[]> {
+    const file = path.join(this.dir, 'index.json')
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const st = await fsp.stat(file).catch(() => null)
+      if (!st) {
+        INDEX_CACHE.delete(file)
+        return []
+      }
+      const key = `${st.ino}:${st.size}:${st.mtimeMs}`
+      const cached = INDEX_CACHE.get(file)
+      if (cached?.key === key) return cached.entries
+      try {
+        const text = await fsp.readFile(file, 'utf8')
+        const entries = Object.freeze(((JSON.parse(text) as { threads?: IndexEntry[] }).threads ?? []).slice())
+        // Replaced while it was read: what was read is whole (a rename), but kept only under its own key.
+        const after = await fsp.stat(file).catch(() => null)
+        if (after && `${after.ino}:${after.size}:${after.mtimeMs}` === key) INDEX_CACHE.set(file, { key, entries })
+        return entries
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code !== 'ENOENT' && !(e instanceof SyntaxError)) throw e
+      }
+    }
+    return []
   }
 
   /** A thread's journal and raw segments, read from its folder; undefined when there is no such folder. */
@@ -568,9 +786,18 @@ export class Weevbook {
   async folderTree(id: string): Promise<string | null> {
     const rel = this.paths.get(id)
     if (!rel) return null
-    const env = { GIT_WORK_TREE: this.abs(rel), GIT_INDEX_FILE: path.join(this.gitDir, 'weevbook', 'index', id) }
-    await git(this.gitDir, ['add', '-A', '.'], { cwd: this.abs(rel), env })
-    return (await git(this.gitDir, ['write-tree'], { env })).trim()
+    const index = path.join(this.gitDir, 'weevbook', 'index', id)
+    const env = { GIT_WORK_TREE: this.abs(rel), GIT_INDEX_FILE: index }
+    try {
+      await git(this.gitDir, ['add', '-A', '.'], { cwd: this.abs(rel), env })
+      return (await git(this.gitDir, ['write-tree'], { env })).trim()
+    } catch {
+      // The private index names an object git no longer has (pruned: it lives in no ref while only this index holds
+      // it, gc.pruneExpire), or the index is damaged: it goes, and every file is hashed again.
+      await fsp.rm(index, { force: true })
+      await git(this.gitDir, ['add', '-A', '.'], { cwd: this.abs(rel), env })
+      return (await git(this.gitDir, ['write-tree'], { env })).trim()
+    }
   }
 
   /** The commit of a thread's ref (null: none yet). */
@@ -705,6 +932,12 @@ export async function composeMain(gitDir: string, machine: string): Promise<{ co
   const commit = (await git(gitDir, ['commit-tree', tree, ...(old ? ['-p', old] : []), '-m', message], { env: authorEnv(machine) })).trim()
   await git(gitDir, ['update-ref', 'refs/heads/main', commit, old ?? ''])
   return { commit, indexJson }
+}
+
+/** A journal's text up to its last line feed: the end of an append still in progress is left out (peekEvents). */
+export function wholeLines(text: string): string {
+  if (!text || text.endsWith('\n')) return text
+  return text.slice(0, text.lastIndexOf('\n') + 1)
 }
 
 /** Every file under `dir`, by path inside it. */

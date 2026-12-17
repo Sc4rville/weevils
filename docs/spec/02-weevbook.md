@@ -151,6 +151,15 @@ move), `paused` (a turn is held or failed: the app says what to do).
 - `thread.md` and `meta.json` are rebuilt after every append. When in doubt they are rebuilt: nothing reads them as
   truth.
 - An event the journal refuses (`appendEvent` throws) is not dropped: a `note` of kind `debug` holds it in `data`.
+- **Reading needs no lock** (decided 2026-12-17, `Weevbook.peek*` in `server/weevbook/store.ts`). Because replaced
+  files are renamed into place and growing files are only appended to, a reader sees a whole old or new `meta.json`,
+  `thread.md`, `handoff.md` or `index.json`, and the journal as it was a moment ago (it keeps what comes before the
+  last line feed). A folder renamed meanwhile is looked for again once. The app's saved chats open this way, so they
+  never wait behind the writer. Only writes take `weevbook.lock`. The writer gives way to whoever waits for the lock
+  between two sessions, and replays a long session it must read again from line 0 before taking the lock.
+- **Unreachable objects go after a day** (`gc.pruneExpire=1.day` on the weevbook and the hub, 2026-12-17). Each thread
+  commit leaves the previous journal, `thread.md` and raw segment unreachable once `main` moves on. With git's two
+  weeks, a busy hub held 6 GB of them as loose files.
 
 ### Redaction
 
@@ -263,7 +272,8 @@ On each machine, in weevils' data dir (`~/.local/share/weevils`):
 
 With `WEEVILS_THREADS=1`, the app reaches the weevbook from where projects are listed (the `≡` beside a project's
 name, and a line on the project's page). It lists the threads of a project, newest first, with their state; searches
-titles, projects and `handoff.md` (`GET /api/threads?project=&q=`); opens one to reread it in the app's own look
+titles, projects, `handoff.md` and what was said (each thread's `thread.md` on this machine, with ripgrep when it is
+installed, else read within a time budget: `server/weevbook/search.ts`) (`GET /api/threads?project=&q=`); opens one to reread it in the app's own look
 (the journal's messages, steps and attachments, as `thread.md` has them); and continues it by writing in it. It
 replaces nothing yet: sessions keep their own list, collapsed to one row per thread. The state shown is the app's
 ([06](06-dispatch.md#step-4-the-dispatcher-in-weevilsd)), not `meta.json`'s.
@@ -285,7 +295,8 @@ replaces nothing yet: sessions keep their own list, collapsed to one row per thr
 
 ## Not in v1
 
-- Full-text search inside the repository (the weevbook page searches titles and `handoff.md` first).
+- An index of the words of every thread (the weevbook page searches titles, `handoff.md`, then `thread.md` as it is,
+  `server/weevbook/search.ts`).
 - Scanning attachments for secrets.
 - Deleting a thread. It will be a tombstone event plus a history rewrite of that thread's ref, specified with step 5.
 - Translated `thread.md`. Labels are English on every machine, so that the file is the same everywhere.

@@ -41,6 +41,8 @@ interface Saved {
   grants: Record<string, string>
   /** author id → shown name */
   authors: Record<string, string>
+  /** grant id → the earlier tool list it showed it kept (tools.ts: its reads name only tools it has) */
+  stale?: Record<string, 'nov' | 'dec'>
 }
 
 /** The names seen, kept in DATA_DIR/connector-agents.json (0600, written whole and renamed). */
@@ -55,17 +57,20 @@ export class AgentNames {
     if (file) {
       try {
         const v = JSON.parse(fs.readFileSync(file, 'utf8')) as Partial<Saved>
-        this.s = { grants: { ...(v.grants ?? {}) }, authors: { ...(v.authors ?? {}) } }
+        this.s = { grants: { ...(v.grants ?? {}) }, authors: { ...(v.authors ?? {}) }, ...(v.stale ? { stale: { ...v.stale } } : {}) }
       } catch {
         /* none yet */
       }
     }
   }
 
-  /** The author of a call from `grant` (undefined: a call without a grant, as in tests) with this declared name. */
-  resolve(app: App, grant: string | undefined, declared: unknown): { id: string; name: string } {
+  /** The author of a call from `grant` (undefined: a call without a grant, as in tests) with this declared name. A
+   *  call's own name wins and is kept for the grant; else the name the grant gave last; else the one the person gave
+   *  the assistant on the consent page (`given`, kept for the grant the first time). */
+  resolve(app: App, grant: string | undefined, declared: unknown, given?: string): { id: string; name: string } {
     let name = cleanName(declared)
     if (grant) {
+      if (!name && !this.s.grants[grant]) name = cleanName(given)
       if (name) {
         if (this.s.grants[grant] !== name) {
           this.s.grants[grant] = name
@@ -80,6 +85,20 @@ export class AgentNames {
       this.changed()
     }
     return who
+  }
+
+  /** The earlier tool list a grant showed it kept, kept across restarts: after one, its first reads must not name a
+   *  tool it does not have (16 Dec: 47 reads before any send). */
+  staleOf(grant: string): 'nov' | 'dec' | undefined {
+    return this.s.stale?.[grant]
+  }
+  setStale(grant: string, list: 'nov' | 'dec' | null) {
+    if ((this.s.stale?.[grant] ?? null) === list) return
+    const stale = { ...(this.s.stale ?? {}) }
+    if (list) stale[grant] = list
+    else delete stale[grant]
+    this.s.stale = stale
+    this.save()
   }
 
   /** Every author seen, for weevils' list of authors (authors.ts setExtraAuthors). */
@@ -104,8 +123,10 @@ export class AgentNames {
 
 /** What weevils does for the connector (server/index.ts gives the real one, on the machine that runs weevboss). */
 export interface ConnectorHost {
-  /** Into weevboss's thread, already signed (Weevils.sendMain, origin 'server'): the request ledger takes it. */
-  toBoss(signed: string): Promise<void>
+  /** Into weevboss's thread, already signed (Weevils.sendMain, origin 'server'): the request ledger takes it.
+   *  'setup': weevboss is not signed in (or offline); the message waits for it (Setup.offline). Throws OutboxDeferred
+   *  when weevboss cannot take it this second, anything else when it failed. */
+  toBoss(signed: string): Promise<void | 'setup'>
   /** weevboss's written reply to what was sent at `since` (Weevils.waitMainReply), or null after `ms`. */
   bossReply(since: number, ms: number): Promise<string | null>
   /** weevboss is working now. */
@@ -130,6 +151,13 @@ export interface HostSession {
   lastActivityAt: number
   attention?: string
   archived?: boolean
+  repo?: string | null
+  /** Its machine does not answer now. */
+  offline?: boolean
+  /** weevils can write into it (false: refused by Weevils.send). */
+  controllable?: boolean
+  /** weevboss's own session. */
+  boss?: boolean
 }
 
 /** One thing an agent set going: a message to weevboss, a session it started, a message into a session. */
@@ -143,6 +171,19 @@ export interface Action {
   reply?: string
   /** weevboss did not answer within the wait. */
   timeout?: true
+  /** The grant (else the app) that sent it: check_request without a name lists its own. */
+  grant?: string
+  /** Of the words and where they went: the same again within 10 minutes delivers nothing. */
+  hash?: string
+  /** Waiting in the connector's outbox (the target could not take it at once): its message id there. */
+  outbox?: string
+  /** weevboss was not signed in: the message waits for the sign-in. */
+  setup?: true
+  /** The session's title, as the send named it. */
+  title?: string
+  /** The delivery broke off after it may have reached its target (a timeout, a lost connection): weevils cannot tell
+   *  whether it arrived, so the same words are not sent again. */
+  unsure?: true
 }
 
 /** Hits per author in a fixed window (an agent key's limits: 10 a minute, 100 an hour; server/agent-api.ts). */

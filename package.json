@@ -2,6 +2,7 @@
   "name": "weevils",
   "private": true,
   "version": "0.1.0",
+  "homepage": "https://tryweevils.com",
   "license": "MIT",
   "type": "module",
   "scripts": {

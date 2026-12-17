@@ -14,6 +14,9 @@ import {
   macStart,
   normOrigin,
   parseCaddySite,
+  pickSite,
+  publicHost,
+  declaredSite,
   parseEstimates,
   parseListeners,
   parsePsPgid,
@@ -184,6 +187,39 @@ describe('sites Caddy', () => {
   })
   it('lit un amont distant (conteneur)', () => {
     expect(parseCaddySite('essai.caddy', 'essai.example.com {\n\treverse_proxy 172.30.99.10:8080\n}')!.proxies).toEqual([{ host: '172.30.99.10', port: 8080 }])
+  })
+})
+
+describe('the public site of a project', () => {
+  const domain = 'example.tech'
+  // The real case: a preview of the public site (noindex) next to the live site, which answers on several hosts.
+  const preview = parseCaddySite('neuf-site.caddy', `# PREVIEW of the public site, NOT the live site\nneuf-site.example.tech {\n\theader X-Robots-Tag "noindex, nofollow"\n\treverse_proxy localhost:4191\n}\n`)!
+  const live = parseCaddySite('get.caddy', `get.example.tech, tryweevils.example.tech, tryweevils.com, www.tryweevils.com {\n\treverse_proxy 127.0.0.1:4180\n}\n`)!
+  it('reads every host and the noindex header', () => {
+    expect(preview.noindex).toBe(true)
+    expect(live.noindex).toBeUndefined()
+    expect(live.hosts).toEqual(['get.example.tech', 'tryweevils.example.tech', 'tryweevils.com', 'www.tryweevils.com'])
+  })
+  it('shows a domain of its own, bare, before the wildcard and www hosts', () => {
+    expect(publicHost(live, domain)).toBe('tryweevils.com')
+    expect(publicHost(preview, domain)).toBe('neuf-site.example.tech')
+    expect(publicHost({ name: 'x', host: '*.example.tech', hosts: ['*.example.tech', 'x.example.tech'] }, domain)).toBe('x.example.tech')
+  })
+  it('ranks the live custom domain above the preview, even when the preview holds the live port', () => {
+    const got = pickSite([preview, live], { livePort: 4191, names: ['weevils', 'vps:weevils'], domain })
+    expect(got?.name).toBe('get')
+    expect(publicHost(got!, domain)).toBe('tryweevils.com')
+  })
+  it('keeps a preview when it is the only site', () => {
+    expect(pickSite([preview], { names: ['weevils'], domain })?.name).toBe('neuf-site')
+  })
+  it('takes package.json homepage as the declared site, never a repository page', () => {
+    expect(declaredSite('https://tryweevils.com')).toBe('https://tryweevils.com')
+    expect(declaredSite('https://tryweevils.com/')).toBe('https://tryweevils.com')
+    expect(declaredSite('https://example.org/docs')).toBe('https://example.org/docs')
+    expect(declaredSite('https://github.com/someone/thing#readme')).toBeUndefined()
+    expect(declaredSite('http://example.org')).toBeUndefined()
+    expect(declaredSite(null)).toBeUndefined()
   })
 })
 

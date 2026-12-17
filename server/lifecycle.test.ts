@@ -91,6 +91,8 @@ beforeEach(() => {
   // Rien ne passe d'un test à l'autre par state.json (hooks, titres) ni ~/.claude.json.
   fs.rmSync(path.join(DATA_DIR, 'state.json'), { force: true })
   w = new Weevils()
+  // tmux read once (watchPanes), as a few seconds after any start: what a test sets in w.panes is all there is.
+  w.panesRead = true
   fs.rmSync(path.join(HOME, '.claude.json'), { force: true })
 })
 afterEach(() => {
@@ -178,6 +180,17 @@ describe('statut', () => {
     expect(watched()).toBeUndefined()
     expect(one()).toMatchObject({ status: 'done', live: false, controllable: true })
     expect(one()?.watchOnly).toBeUndefined()
+  })
+
+  it('L5e right after a start, before tmux was read once: no session is shown as watched (a weevils pane is not known yet)', async () => {
+    add(transcript())
+    w.hooks.set('s1', { event: 'Stop', at: NOW, pid: ALIVE })
+    w.panesRead = false
+    expect(w.listed(Date.now()).watched).toEqual([])
+    mux.listWv.mockResolvedValue([])
+    await (w as any).watchPanes()
+    expect(w.panesRead).toBe(true)
+    expect(w.listed(Date.now()).watched.map((s) => s.id)).toEqual(['s1'])
   })
 
   it('L5b watched: one started in the home folder joins the loose conversations; a script\'s one-off call (claude -p, the SDK) is not listed while it runs', () => {

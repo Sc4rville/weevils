@@ -1,14 +1,17 @@
 # Tempo
 
-Automatic work has one switch: **On / Paused**. On uses the recommended Cruise rhythm; Paused holds new automatic
-work. A person's explicit Start now always takes priority, subject to physical machine capacity and the provider's
-actual limit. The latest timing instruction wins over earlier messages.
+The factory and classic Settings share one control. **Off** removes pacing, repo limits, reserves and automatic
+pauses. It rechecks saved briefs immediately. Machine capacity and real provider limits still apply. **Automatic**
+paces starts. **Paused** waits for a manual start. The server keeps the saved choice, repo priorities and monthly
+spending cap across restarts. The default spending cap remains zero.
 
-The factory shows held starts with the condition or scheduled time in full-size words and **Start now**. Queued
-requests show their condition and the same action before opening their detail. There is no options page, meter
-panel, money editor, priority star, mode ladder, preview delay or long-press gesture. Existing non-paused modes and
-repo priorities normalize to the recommended rhythm when the server starts. Existing paid-spend caps are preserved;
-the default remains zero. Lower-level mode APIs remain for compatibility.
+Automatic checks each meter separately. It estimates the time to use the balance from the average rate since
+the window opened. If that time exceeds the time until reset, the threshold rises to 100% within the last 36
+hours of a weekly meter or the last hour of a five-hour meter. The final hour of a week and final five minutes
+of a short window always release the reserve. Weekly pacing also ends when that reserve is released. The same
+threshold applies to new starts and running work. A missing reset time leaves the usual threshold in place.
+
+Held starts show their condition and **Start now**. The latest timing instruction wins over earlier messages.
 
 Internally, provider meters, capacity, pacing and spend protection remain in `server/tempo.ts` and
 `server/tempo-service.ts`. A model-specific quota cannot apply provider-wide backoff unless a shared meter is full.

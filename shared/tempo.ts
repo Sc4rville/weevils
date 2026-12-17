@@ -5,10 +5,10 @@
 
 import type { SpeedMode } from './ledger.ts'
 
-export type TempoMode = 'pause' | 'standby' | 'cruise' | 'turbo' | 'max'
+export type TempoMode = 'pause' | 'standby' | 'cruise' | 'turbo' | 'max' | 'off'
 
 /** Slowest first. Nothing is locked: each mode is a share of what the person has. */
-export const TEMPO_MODES: readonly TempoMode[] = ['pause', 'standby', 'cruise', 'turbo', 'max']
+export const TEMPO_MODES: readonly TempoMode[] = ['pause', 'standby', 'cruise', 'turbo', 'max', 'off']
 
 export const isTempoMode = (x: unknown): x is TempoMode => typeof x === 'string' && (TEMPO_MODES as readonly string[]).includes(x)
 export const rankOf = (m: TempoMode) => TEMPO_MODES.indexOf(m)
@@ -20,15 +20,15 @@ export const GLOBAL_DEFAULT: TempoMode = 'cruise'
 // ---------------------------------------------------------------- the line
 
 /** The line each mode draws on every meter, in percent: weevils' own work never takes a meter past it. */
-export const LINE: Record<TempoMode, number> = { pause: 0, standby: 25, cruise: 50, turbo: 75, max: 90 }
+export const LINE: Record<TempoMode, number> = { pause: 0, standby: 25, cruise: 50, turbo: 75, max: 90, off: 100 }
 /** The person's own words (« use Opus », « use Fable », « now ») go up to the real limit. */
 export const WORD_LINE = 100
 
 // ---------------------------------------------------------------- seats
 
 /** Share of the seats of the machines online a mode may fill, and the least it gets when there is any seat. */
-export const SEAT_SHARE: Record<TempoMode, number> = { pause: 0, standby: 0.1, cruise: 0.4, turbo: 0.7, max: 1 }
-export const SEAT_MIN: Record<TempoMode, number> = { pause: 0, standby: 1, cruise: 2, turbo: 2, max: 1 }
+export const SEAT_SHARE: Record<TempoMode, number> = { pause: 0, standby: 0.1, cruise: 0.4, turbo: 0.7, max: 1, off: 1 }
+export const SEAT_MIN: Record<TempoMode, number> = { pause: 0, standby: 1, cruise: 2, turbo: 2, max: 1, off: 1 }
 /** One seat: what a working agent takes with its tests and builds (measured: 3 working agents fill a 4-vCPU VPS). */
 export const CORES_PER_SEAT = 1
 export const MEM_PER_SEAT_GB = 0.6
@@ -40,9 +40,9 @@ export const GENTLE_CORES = 0.5
 // ---------------------------------------------------------------- steps (no runaway agents)
 
 /** New agents start in steps of a quarter of the mode's seats, refilled every this many minutes. */
-export const REFILL_MIN: Record<TempoMode, number> = { pause: 60, standby: 60, cruise: 30, turbo: 15, max: 10 }
-/** At most this many agents at once in one repo (sub-agents count); never more than 4 in any mode. */
-export const PER_REPO: Record<TempoMode, number> = { pause: 0, standby: 1, cruise: 2, turbo: 3, max: 4 }
+export const REFILL_MIN: Record<TempoMode, number> = { pause: 60, standby: 60, cruise: 30, turbo: 15, max: 10, off: 1 }
+/** At most this many agents at once in one repo (sub-agents count); uncapped with Tempo off. */
+export const PER_REPO: Record<TempoMode, number> = { pause: 0, standby: 1, cruise: 2, turbo: 3, max: 4, off: Infinity }
 /** After a provider error its agents are halved, then come back one per this many calm minutes. */
 export const CALM_MIN = 15
 
@@ -54,7 +54,7 @@ const HOUR = 3600_000
  * room: Standby 4 hours, Cruise 1 hour, Turbo and Max at once. Once the line is reached, requests wait for the window
  * to reopen or for the person's « now ».
  */
-export const MAX_WAIT_MS: Record<TempoMode, number> = { pause: Infinity, standby: 4 * HOUR, cruise: HOUR, turbo: 0, max: 0 }
+export const MAX_WAIT_MS: Record<TempoMode, number> = { pause: Infinity, standby: 4 * HOUR, cruise: HOUR, turbo: 0, max: 0, off: 0 }
 
 // ---------------------------------------------------------------- models
 
@@ -78,6 +78,7 @@ export const MODEL_FOR: Record<TempoMode, Record<TaskKind, ClaudeModel>> = {
   standby: { light: 'haiku', usual: 'sonnet', hard: 'opus' },
   cruise: { light: 'sonnet', usual: 'opus', hard: 'opus' },
   turbo: { light: 'sonnet', usual: 'opus', hard: 'fable' },
+  off: { light: 'sonnet', usual: 'opus', hard: 'opus' },
   max: { light: 'sonnet', usual: 'opus', hard: 'fable' },
 }
 export type Effort = 'low' | 'medium' | 'high' | 'xhigh' | 'max'
@@ -109,6 +110,8 @@ export interface MeterView {
   /** The account's label (several Claude accounts), '' for the only one. */
   account: string
   window: MeterWindow
+  /** The effective threshold for this window, including its reset. */
+  line?: number
   /** Percent used now, 0 to 100. */
   pct: number
   resetsAt: number | null
@@ -140,7 +143,7 @@ export const MAX_MONEY_CAP_USD = 10_000
 
 /** The global mode in the older words the rest of the server still reads (request-handling.ts, boss-wakeups.ts). */
 export function legacyOf(m: TempoMode): SpeedMode {
-  return m === 'standby' ? 'veille' : m
+  return m === 'standby' ? 'veille' : m === 'off' ? 'max' : m
 }
 
 /** The older words, read back (WEEVILS_SPEED_MODE, an older tempo.json): Fleet and Swarm are Max now. */

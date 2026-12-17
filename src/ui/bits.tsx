@@ -18,7 +18,7 @@ import type { Author, Message, Session, Tool, Win } from '../../shared/api.ts'
 import { EngineHandover, handovers } from './engine-handover.tsx'
 import { celebrateWin } from './celebrate'
 import { useApp } from './app-context'
-import { appScheme, attachmentUrl, chipLabel, chipLabels, type ChipId, dur, inline, isCommand, status, step, userText, userPhotos, userCaption } from './format'
+import { appScheme, attachmentUrl, chipLabel, chipLabels, type ChipId, dur, inline, isCommand, status, step, userText, userPhotos, userCaption, withoutRequestIds } from './format'
 import { maskSecrets, SECRET_MARK } from '../../shared/secrets.ts'
 import { SecretChip } from './secret'
 import { markSecrets } from './secret-store'
@@ -1145,12 +1145,30 @@ export function Rich({ text, code = true }: { text: string; code?: boolean }) {
   )
 }
 
-/** Une bulle : texte sélectionnable, appui long = tout le message copié (le nom devient « copié » un instant). */
-/** A reply's quote (src/ui/reply-quote.ts): the first words of the message it answers, beside its author's name (in the
- *  margin on a wide screen, next.css). A tap brings that message under the eyes and lights it an instant; `expand`
- *  first opens the older messages when it is among them. */
+/** A reply's note (src/ui/reply-quote.ts): what the message it answers asked, as one short clean line written for it
+ *  (server/quote-lines.ts, 2026-12-17: « tu traduis ce que j'ai dit en une ligne »), in the margin on a wide screen,
+ *  one line, never wrapping. Nothing until that line exists: never the raw dictation. A tap brings that message under
+ *  the eyes and lights it an instant; `expand` first opens the older messages when it is among them. */
+const quoteLines = new Map<string, string | null>()
+const quoteAsked = new Map<string, number>()
+const quoteListeners = new Set<() => void>()
+let quoteVersion = 0
+function askQuoteLine(id: string) {
+  const asked = quoteAsked.get(id)
+  if (quoteLines.get(id) || (asked && Date.now() - asked < 120_000)) return
+  quoteAsked.set(id, Date.now())
+  void api.mainQuoteLine(id).then((r) => {
+    if (!r.line) return
+    quoteLines.set(id, r.line)
+    quoteVersion++
+    for (const l of quoteListeners) l()
+  }, () => undefined)
+}
 export function ReplyQuote({ quote, expand }: { quote: Quote; expand?: () => void }) {
   const tt = useT(TM)
+  useSyncExternalStore((l) => (quoteListeners.add(l), () => void quoteListeners.delete(l)), () => quoteVersion, () => quoteVersion)
+  useEffect(() => { if (quote.id) askQuoteLine(quote.id) }, [quote.id])
+  const line = quote.id ? quoteLines.get(quote.id) : undefined
   const go = (e: React.MouseEvent<HTMLButtonElement>) => {
     e.stopPropagation()
     const id = quote.id
@@ -1163,13 +1181,15 @@ export function ReplyQuote({ quote, expand }: { quote: Quote; expand?: () => voi
     expand?.()
     when(() => !!find(), () => show(find()), 1500)
   }
+  if (!line) return null
   return (
-    <button type="button" className="reply-quote" onClick={go} onPointerDown={(e) => e.stopPropagation()} disabled={!quote.id} aria-label={tt.replyTo(quote.text)} title={quote.text}>
-      <span>{quote.text}</span>
+    <button type="button" className="reply-quote" onClick={go} onPointerDown={(e) => e.stopPropagation()} aria-label={tt.replyTo(line)} title={line}>
+      <span>{line}</span>
     </button>
   )
 }
 
+/** Une bulle : texte sélectionnable, appui long = tout le message copié (le nom devient « copié » un instant). */
 function Bubble({ className, style, who, copy, mid, win, quote, mine, flies, tag, children }: { className: string; style?: React.CSSProperties; who: string; copy: string; mid?: string; win?: Win; quote?: ReactNode; /** A message of yours: on its way (its stand-in), waiting behind the turn under way, or in the thread. It leaves the box and settles (convo/thread.tsx). */ mine?: MineState; /** It is the stand-in you just sent: it comes from the box. */ flies?: boolean; /** The sign on the last message that waits (convo/thread.tsx QueueTag). */ tag?: ReactNode; children: ReactNode }) {
   const t = useT(C)
   const [copied, setCopied] = useState(false)
@@ -1341,7 +1361,7 @@ function AwayCard({ f, children }: { f: Fold; children: ReactNode }) {
             <Icon name="chevron" dir={open ? 'up' : 'down'} />
           </button>
           <div className={words ? 'away-words' : 'away-words pending'} onClick={toggle}>
-            <Prose text={words ?? fallbackLine(f.said)} />
+            <Prose text={withoutRequestIds(words ?? fallbackLine(f.said))} />
           </div>
           {notice && <p className="away-note">{notice.text}</p>}
         </div>
@@ -1406,6 +1426,21 @@ function Action({ s, open }: { s: Message; open: boolean }) {
         {d?.outputTruncated && <p className="meta">{t.outputTruncated}</p>}
       </div>
     </details>
+  )
+}
+
+/** What an agent did between two of its replies, once over, in a session's plain thread: one quiet line (« 3 steps »)
+ *  that opens them in place, like a terminal's « Ran 3 shell commands »; never a row per tool. */
+function QuietSteps({ steps }: { steps: Message[] }) {
+  const t = useT(M)
+  const [open, setOpen] = useState(false)
+  if (open) return <Steps steps={steps} live={false} plain />
+  return (
+    <div className="msg band event steps-quiet" data-mid={steps[0].id}>
+      <button type="button" className="in steps-quiet-head" onClick={() => setOpen(true)} aria-expanded={false}>
+        <span className="text">{t.steps(steps.length)}</span>
+      </button>
+    </div>
   )
 }
 
@@ -1622,7 +1657,6 @@ export function Messages({
   const pinnedAt = session && cut > 0 ? [...new Set([firstAsk, lastAsk])].filter((i) => i >= 0 && i < cut) : []
   const groups = useMemo(() => group(messages.slice(cut)), [messages, cut])
   // A reply answering a message the order does not show: its first words on the reply (weevboss's thread).
-  const quotes = useMemo(() => quotedReplies(messages), [messages])
   // The live steps: the last group, side talk lines after it aside (one may close while the agent works).
   const liveAt = groups.length - 1 - [...groups].reverse().findIndex((g) => g.kind !== 'aside')
   const pinned = pinnedAt.map((i) => messages[i])
@@ -1746,6 +1780,8 @@ export function Messages({
   // Another model's answer written straight into the thread: it grows while that model works, whatever else the
   // thread does meanwhile (a message of yours under it, weevboss starting a turn).
   const growingId = snap.devil?.working ? [...messages].reverse().find((m) => m.devil && m.role === 'assistant')?.id : undefined
+  // A reply's note, in weevboss's thread only: its line is written from that thread (server/quote-lines.ts).
+  const quotes = useMemo(() => (boss ? quotedReplies(messages) : new Map<string, Quote>()), [boss, messages])
   const speakerOf = (m: Message) => (m.role === 'user' ? 'you' : m.role === 'orchestrator' ? `o:${autoOf(m)?.name ?? authorOf(m.author).id}` : m.devil ? 'devil' : 'agent')
   const nameOf = (m: Message): string => {
     if (m.role === 'user') return boss && !youNamed ? '' : t.you
@@ -1819,7 +1855,7 @@ export function Messages({
     ) : g.kind === 'steps' ? (
       // The live line of a session's thread takes the place of « … is working » (below) in the same paint: no rise.
       <Arrive key={g.id} instant={i < instantBelow || (plain && working && i === liveAt)}>
-        {(!plain || (working && i === liveAt)) && <Steps steps={g.steps} live={working && i === liveAt} plain={plain} />}
+        {(!plain || (working && i === liveAt)) ? <Steps steps={g.steps} live={working && i === liveAt} plain={plain} /> : <QuietSteps steps={g.steps} />}
         {after?.(g.id)}
       </Arrive>
     ) : g.m.notice ? (
@@ -1838,7 +1874,7 @@ export function Messages({
         <div onClick={(e) => toggleSteps(g.m.id, e)}>
         <Coordination folded={session && g.m.role === 'orchestrator' && !!g.m.coordination && authorOf(g.m.author).id !== 'weevboss'} author={authorOf(g.m.author).name} sourceThreadId={g.m.sourceThreadId} label={autoLine(g.m)}>
         <Bubble
-          className={`msg band ${session ? 'session-message' : ''} ${g.m.role === 'user' ? 'tone' : g.m.role === 'orchestrator' ? `${authorTone(authorOf(g.m.author)).className}${peerOf(g.m) ? ' peer' : ''}` : ''} ${g.m.devil && g.m.role === 'assistant' ? 'devil' : ''} ${g.m.reaction ? 'has-reaction' : ''} ${cont ? 'cont' : ''}`}
+          className={`msg band ${session ? 'session-message' : ''} ${g.m.role === 'user' ? 'tone' : g.m.role === 'orchestrator' ? `${authorTone(authorOf(g.m.author)).className}${peerOf(g.m) ? ' peer' : ''}` : ''} ${g.m.devil && g.m.role === 'assistant' ? 'devil' : ''} ${g.m.reaction ? 'has-reaction' : ''} ${cont ? 'cont' : ''} ${g.m.role === 'assistant' && !g.m.devil ? 'agent-said' : ''}`}
           style={g.m.role === 'orchestrator' ? authorTone(authorOf(g.m.author)).style : undefined}
           who={who}
           copy={g.m.role === 'user' ? userText(g.m.text) : g.m.role === 'orchestrator' ? briefText(g.m.text) : chipLabels(withoutMachinePrefix(g.m.text))}
@@ -1862,7 +1898,7 @@ export function Messages({
             <ChipSlot.Provider value={chip ? (b) => chip(b, g.m.id) : null}>
               {/* A session's reply copied whole in one tap (a phone's own selection is slow on a long one): its top corner. */}
               {session && !!g.m.text.trim() && <CopyButton className="msg-copy" label={tc.copyMessage} text={chipLabels(withoutMachinePrefix(g.m.text))} />}
-              <Reply id={g.m.id} text={withoutMachinePrefix(g.m.text)} at={g.m.at} conv={convKey} watched={i >= instantBelow && cameLater(g.m.id)} growing={g.m.id === growingId} stream={g.m.devil ? `devil:${g.m.id}` : undefined}>
+              <Reply id={g.m.id} text={boss ? withoutRequestIds(withoutMachinePrefix(g.m.text)) : withoutMachinePrefix(g.m.text)} at={g.m.at} conv={convKey} watched={i >= instantBelow && cameLater(g.m.id)} growing={g.m.id === growingId} stream={g.m.devil ? `devil:${g.m.id}` : undefined}>
                 {(shown) => <Prose text={shown} />}
               </Reply>
             </ChipSlot.Provider>

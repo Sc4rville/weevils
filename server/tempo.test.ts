@@ -6,7 +6,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { LINE, MODEL_FOR, MONEY_CAP_DEFAULT, PER_REPO, TEMPO_MODES, fromLegacy, legacyOf, nextPriority } from '../shared/tempo.ts'
 import {
-  TempoStore, adjustSeats, admit, baseSeatsOf, brakes, defaultRates, estimatePct, learnRate, mainMeter, modeSeats, modelOf, namedModelOf, plan, providerError,
+  TempoStore, adjustSeats, admit, baseSeatsOf, brakes, defaultRates, estimatePct, learnRate, mainMeter, meterLine, modeSeats, modelOf, namedModelOf, plan, providerError,
   ratesOf, refill, relax, roomOf, seatsOf, shareOf, stepOf, todayOf,
   type Account, type Booking, type MachineSeats, type TempoState,
 } from './tempo.ts'
@@ -70,7 +70,7 @@ describe('1 · real meters: the unit is the meter’s own percent per agent-hour
 
 describe('2 · modes are lines: 25, 50, 75, 90 %', () => {
   it('each mode draws its line; Pause none', () => {
-    expect(TEMPO_MODES.map((m) => LINE[m])).toEqual([0, 25, 50, 75, 90])
+    expect(TEMPO_MODES.map((m) => LINE[m])).toEqual([0, 25, 50, 75, 90, 100])
   })
   it('a day spends the room left up to the line divided by the days left, less what today already took and what is booked', () => {
     const a = account(20)
@@ -99,7 +99,7 @@ describe('2 · modes are lines: 25, 50, 75, 90 %', () => {
     expect(brakes(state({ accounts: [account(30)], bookings: [booking()] }))).toEqual([])
     // The person's word brakes only at 100 %.
     expect(brakes(state({ accounts: [a], bookings: [booking({ word: true })] }))).toEqual([])
-    const fable = account(30, { meters: { ...account(30).meters, fable: { pct: 75, resetsAt: NOW + DAY, read: 'live' } } })
+    const fable = account(30, { meters: { ...account(30).meters, fable: { pct: 75, resetsAt: NOW + 2 * DAY, read: 'live' } } })
     expect(brakes(state({ mode: 'turbo', accounts: [fable], bookings: [booking({ model: 'fable' })] }))).toEqual([{ booking: 'b1', action: 'opus' }])
   })
 })
@@ -127,8 +127,8 @@ describe('3 · seats from every machine online', () => {
     expect(adjustSeats({ adjust: 0, changedAt: 0, calmSince: null }, { hot: true, base: 1, now: NOW }).adjust).toBe(0)
   })
   it('a mode fills its share of the seats; a bigger setup makes Max bigger on its own', () => {
-    expect(TEMPO_MODES.map((m) => modeSeats(m, 12))).toEqual([0, 1, 4, 8, 12])
-    expect(TEMPO_MODES.map((m) => modeSeats(m, 3))).toEqual([0, 1, 2, 2, 3])
+    expect(TEMPO_MODES.map((m) => modeSeats(m, 12))).toEqual([0, 1, 4, 8, 12, 12])
+    expect(TEMPO_MODES.map((m) => modeSeats(m, 3))).toEqual([0, 1, 2, 2, 3, 3])
     expect(modeSeats('max', 0)).toBe(0)
     expect(admit(state({ machines: [server({ working: 4 })] }), { repo: 'weevils', kind: 'usual', word: false })).toMatchObject({ ok: false, why: 'seats' })
     // Nothing goes past the machines' seats, not even the person's word.
@@ -138,7 +138,7 @@ describe('3 · seats from every machine online', () => {
 
 describe('4 · five modes, nothing locked', () => {
   it('Pause, Standby, Cruise, Turbo, Max; Fleet and Swarm saved earlier are Max', () => {
-    expect(TEMPO_MODES).toEqual(['pause', 'standby', 'cruise', 'turbo', 'max'])
+    expect(TEMPO_MODES).toEqual(['pause', 'standby', 'cruise', 'turbo', 'max', 'off'])
     expect(fromLegacy('fleet')).toBe('max')
     expect(fromLegacy('swarm')).toBe('max')
     expect(fromLegacy('veille')).toBe('standby')
@@ -169,7 +169,7 @@ describe('5 · the model, in code: the person’s word first', () => {
     expect(admit(state({ mode: 'standby' }), { repo: 'weevils', kind: 'light', named: 'opus', word: true })).toMatchObject({ ok: true, model: 'opus' })
   })
   it('Fable near its own cap falls back to Opus, never lower', () => {
-    const near = account(10, { meters: { ...account(10).meters, fable: { pct: 75, resetsAt: NOW + DAY, read: 'live' } } })
+    const near = account(10, { meters: { ...account(10).meters, fable: { pct: 75, resetsAt: NOW + 2 * DAY, read: 'live' } } })
     expect(admit(state({ mode: 'turbo', accounts: [near] }), { repo: 'weevils', kind: 'hard', word: false })).toMatchObject({ ok: true, model: 'opus' })
     expect(admit(state({ mode: 'turbo' }), { repo: 'weevils', kind: 'hard', word: false })).toMatchObject({ ok: true, model: 'fable' })
   })
@@ -187,7 +187,7 @@ describe('6 · no runaway agents', () => {
     expect(admit(state({ bucket: { tokens: 0.5, at: NOW } }), { repo: 'weevils', kind: 'usual', word: false })).toMatchObject({ ok: false, why: 'step' })
   })
   it('at most 4 agents in one repo, sub-agents included; fewer in the slower modes', () => {
-    expect(Math.max(...TEMPO_MODES.map((m) => PER_REPO[m]))).toBe(4)
+    expect(Math.max(...TEMPO_MODES.filter(m => m !== 'off').map((m) => PER_REPO[m]))).toBe(4)
     const two = [booking({ id: 'a' }), booking({ id: 'b', parent: 'a' })]
     expect(admit(state({ bookings: two }), { repo: 'weevils', kind: 'usual', word: false, parent: 'a' })).toMatchObject({ ok: false, why: 'repo' })
     expect(admit(state({ bookings: two }), { repo: 'pli', kind: 'usual', word: false }).ok).toBe(true)
@@ -271,4 +271,45 @@ it('a Fable meter at 88% only holds Fable; Opus and Codex still start', () => {
   expect(admit(st, { repo: 'app', kind: 'hard', named: 'fable', word: false })).toMatchObject({ ok: false, why: 'line' })
   st.accounts = [...st.accounts, account(10, { provider: 'codex', rates: defaultRates('codex', 'plus') })]
   expect(admit(st, { repo: 'app', kind: 'usual', provider: 'codex', word: false })).toMatchObject({ ok: true, model: 'gpt' })
+})
+
+describe('an approaching reset releases only its own reserve', () => {
+  it('uses the last day of a 76% week, including its daily share and running work', () => {
+    const a = account(76, { dayStart: { pct: 40, daysLeft: 2 } })
+    a.meters.week!.resetsAt = NOW + 30 * H
+    const st = state({ mode: 'turbo', accounts: [a], bookings: [booking()] })
+    expect(roomOf(a, 75, [], NOW)).toMatchObject({ today: 24, week: 24, five: 65 })
+    expect(admit(st, { repo: 'app', kind: 'usual', word: false }).ok).toBe(true)
+    expect(brakes(st)).toEqual([])
+    a.meters.five!.pct = 77
+    expect(admit(st, { repo: 'app', kind: 'usual', word: false }).ok).toBe(false)
+    expect(brakes(st)).toEqual([{ booking: 'b1', action: 'stop' }])
+    a.meters.five!.resetsAt = NOW + 15 * MIN
+    expect(brakes(st)).toEqual([])
+  })
+  it('bounds the horizon and accounts for pace, missing, past and separate model resets', () => {
+    for (const resetsAt of [null, NOW - H, NOW + 37 * H]) expect(meterLine(75, 'week', { pct: 76, resetsAt }, NOW)).toBe(75)
+    expect(meterLine(75, 'week', { pct: 99, resetsAt: NOW + 30 * H }, NOW)).toBe(75)
+    expect(meterLine(75, 'fable', { pct: 88, resetsAt: NOW + 12 * H }, NOW)).toBe(100)
+    expect(meterLine(0, 'week', { pct: 76, resetsAt: NOW + H }, NOW)).toBe(0)
+  })
+})
+
+it('Off ignores pacing, projections, repo limits and throttling but respects capacity and real provider limits', () => {
+  const a = account(99.99, {}, 99.99)
+  const st = state({ mode: 'off', accounts: [a], bucket: { tokens: 0, at: NOW },
+    backoff: { claude: providerError(undefined, 4, NOW) }, runningOn: { claude: 5 },
+    bookings: Array.from({ length: 5 }, (_, i) => booking({ id: String(i) })) })
+  const wish = { repo: 'weevils', kind: 'hard' as const, word: false }
+  expect(admit(st, wish)).toMatchObject({ ok: true, model: 'opus' })
+  expect(brakes(st)).toEqual([])
+  expect(plan(st, [{ ...wish, ask: 'r1', since: NOW }], { weevils: { priority: 'hold', running: 5, freeSince: null } }).starts).toHaveLength(1)
+  expect(admit({ ...st, machines: [server({ working: 12 })] }, wish)).toMatchObject({ ok: false, why: 'seats' })
+  a.meters.week!.pct = 100
+  expect(admit(st, wish)).toMatchObject({ ok: false, why: 'line' })
+  a.meters.week!.read = 'estimated'
+  expect(admit(st, wish).ok).toBe(true)
+  a.meters.fable = { pct: 100, resetsAt: NOW + H, read: 'live' }
+  expect(admit(st, { ...wish, named: 'fable' }).ok).toBe(false)
+  expect(admit(st, wish).ok).toBe(true)
 })

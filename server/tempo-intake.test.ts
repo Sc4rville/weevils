@@ -166,3 +166,18 @@ it('a suppressed wake-up consumes no step and a new explicit now bypasses its co
  expect(svc.admitStart({ repo: 'other', tool: 'claude', word: false }, T + 31 * 60000)).toMatchObject({ ok: true })
  expect(svc.intake([ask({ why: 'you-said-now' })], T + 32 * 60000)).toHaveLength(1)
 })
+
+it('keeps the selected pace, priorities and monthly cap across restarts, including Off', async () => {
+ const data = dir()
+ const deps = { dir: data, sessions: () => [], projects: () => projects, machines: async () => [], accounts: async () => [] }
+ const service = new TempoService(deps, {})
+ await service.setPriority('weevils', 'hold', T)
+ await service.setMoneyCap(0, T)
+ for (const mode of ['turbo','max','off','pause'] as const) {
+   await service.setMode(mode, T)
+   const restarted = new TempoService(deps, {})
+   expect(restarted.mode()).toBe(mode)
+   expect(restarted.store.priorityOf('weevils')).toBe('hold')
+   expect(restarted.moneyLeft()).toBe(0)
+ }
+})

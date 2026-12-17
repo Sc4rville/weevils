@@ -25,7 +25,7 @@ import { askSetup, openKey } from '../../src/ui/setup.tsx'
 import { Shell, swapPage } from '../../src/ui/shell.tsx'
 import { AwayLine } from '../../src/ui/away.tsx'
 import { AppLink } from '../../src/ui/living-link.tsx'
-import { useTempo } from '../../src/ui/tempo.tsx'
+import { TempoChoice, useTempo } from '../../src/ui/tempo.tsx'
 import { api } from '../../src/api.ts'
 import { call } from './data.ts'
 import { Flip } from './flip.tsx'
@@ -522,12 +522,10 @@ export function TempoCells({ step, side }: { step: number; side?: ReactNode }) {
   const t = useT(TM)
   const [v, act] = useTempo()
   if (!v) return null
-  const on = v.mode !== 'pause'
   return <Band step={step} depth={1} className="nx-fx-tempo nx-tempo-simple">
-    <button type="button" className="nx-tempo-toggle" role="switch" aria-checked={on}
-      onClick={() => void act.setMode(on ? 'pause' : 'cruise').catch(() => undefined)}>
-      <span>{t.automaticWork}</span><strong className="living lk-do">{on ? t.on : t.off}</strong>
-    </button>
+    <label className="nx-tempo-toggle">
+      <span>{t.title}</span><TempoChoice mode={v.mode} act={act} />
+    </label>
     {side}
     <TempoHeld />
   </Band>

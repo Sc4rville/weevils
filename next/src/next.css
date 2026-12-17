@@ -32,14 +32,14 @@ body { overflow: hidden; }
 .nx-top { flex: none; position: relative; }
 .nx-sky { display: block; width: 100%; height: 100%; }
 .nx-menu {
-  position: absolute; left: 10px; width: 44px; height: 44px; padding: 0;
+  position: absolute; left: 10px; width: 44px; height: 36px; padding: 0;
   display: grid; place-items: center; background: none; border: 0; color: var(--ink);
 }
 
 .nx-scroll {
   flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
 }
-.nx-thread { max-width: 720px; margin: 0 auto; padding: 4px var(--pad) 18px; display: flex; flex-direction: column; gap: 18px; }
+.nx-thread { max-width: var(--read-w); margin: 0 auto; padding: 4px var(--pad) 18px; display: flex; flex-direction: column; gap: 18px; }
 .nx-msg { font-size: 17px; line-height: 1.45; overflow-wrap: anywhere; }
 .nx-msg .text { white-space: pre-wrap; }
 .nx-me {
@@ -48,7 +48,7 @@ body { overflow: hidden; }
   background: oklch(from var(--c, var(--agent)) calc(l + var(--dl)) calc(c * 1.06) h);
 }
 .nx-who { font-size: 13px; font-weight: 700; margin-bottom: 2px; }
-.nx-typing { margin: 0 auto; max-width: 720px; padding: 0 var(--pad) 10px; }
+.nx-typing { margin: 0 auto; max-width: var(--read-w); padding: 0 var(--pad) 10px; }
 
 /* The box to write in: the app's composer (a `.tone` sub-band, its bare send arrow, + and mic as `.tool-btn`), in its
    roomy form. The text takes the whole width; the buttons sit on one row under it: files on the left, mic and send on
@@ -266,7 +266,7 @@ html:root .setup-form .setup-choice { background: color-mix(in oklab, currentCol
 .nx-session-host > .page > .page-head { padding-top: 0; }
 
 /* « weevboss · for you »: the app's two words (foryou-top.tsx TopWords), in the middle of the thin band. */
-.nx-words { position: absolute; left: 50%; transform: translateX(-50%); height: 52px; display: flex; align-items: center; }
+.nx-words { position: absolute; left: 50%; transform: translateX(-50%); height: 38px; display: flex; align-items: center; }
 .nx-words .fyt-words { width: auto; padding: 0; gap: 14px; }
 /* weevboss's thread and For you, side by side, one at a time. */
 .nx-panes { position: relative; flex: 1; min-height: 0; overflow: hidden; }
@@ -344,8 +344,8 @@ html:root .setup-form .setup-choice { background: color-mix(in oklab, currentCol
    centred on every width), the head over it. Each message the same component, the same room between them, your words
    a tinted band reaching the column's right edge, everyone else's on the column with its small gap on both sides,
    each under its author's small name. The pause card and any other band of the page stand in that column too. */
-.nx-stage .session-page .page-body > :not(.fill):not(.session-heading) { box-sizing: border-box; width: 100%; max-width: 720px; margin-inline: auto; }
-.nx-stage .session-page .page-head > .in { max-width: 720px; }
+.nx-stage .session-page .page-body > :not(.fill):not(.session-heading) { box-sizing: border-box; width: 100%; max-width: var(--read-w); margin-inline: auto; }
+.nx-stage .session-page .page-head > .in { max-width: var(--read-w); }
 .nx-stage .session-page .session-thread { padding: 4px 0 18px var(--pad); }
 .nx-stage .session-page .session-thread > :has(.msg) ~ :has(.msg) { margin-top: 18px; }
 .nx-stage .session-page .session-thread > :not(:has(.msg.band.tone)) { margin-right: var(--pad); }
@@ -416,23 +416,22 @@ html:root .setup-form .setup-choice { background: color-mix(in oklab, currentCol
 /* A reaction sits where the tint is still whole, astride the bottom edge. */
 :is(.nx-thread, .nx-stage .session-thread) .msg.band.tone:not(.orch) :is(.reactions, .reaction) { right: calc(var(--fade) - 6px); }
 
-/* A reply's quote in the empty room left of the column (chat.tsx useGutter, wide screens): beside the reply, level with
-   its author's name, its line on the side facing it, up to three lines; the column keeps its height. Its message's
-   wrapper (Appear) still clips what grows downward while it opens. */
+
+/* A reply's note in the empty room left of the column (chat.tsx useGutter, wide screens): beside the reply, level with
+   its first line, its thin line on the side facing it; one line only, cut cleanly, never wrapping (2026-12-17). */
 .nx-thread.gutter .msg .reply-quote {
   position: absolute;
   top: 11px;
   right: calc(100% + 14px);
-  width: var(--quote-w);
-  max-width: none;
+  width: auto;
+  max-width: var(--quote-w);
   padding: 0 9px 0 0;
   border-inline-start: 0;
   border-inline-end: 2px solid color-mix(in srgb, currentColor 38%, transparent);
   text-align: end;
-  white-space: normal;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .nx-thread.gutter .clip:has(.reply-quote) { overflow-x: visible; overflow-y: clip; }
 
@@ -1103,7 +1102,7 @@ a.nx-fx-main { text-decoration: none; }
 @media (min-width: 760px) and (pointer: fine) { .nx-stage { contain: layout; } }
 /* Narrowed beside the talks, the thread keeps a gutter on each side as wide as the rail under the menu, so the rail's
    buttons never sit on its words (on a full screen the column's own margins are wider than that already). */
-@media (min-width: 760px) and (pointer: fine) { .nx-boss :is(.nx-thread, .nx-typing) { max-width: min(720px, calc(100% - 112px)); } }
+@media (min-width: 760px) and (pointer: fine) { .nx-boss :is(.nx-thread, .nx-typing) { max-width: min(var(--read-w), calc(100% - 112px)); } }
 /* On a phone, the whole screen above the keyboard, a pane at a time. */
 .nx-talk.full { left: 0; right: 0; touch-action: pan-y; padding-top: var(--safe-t, 0px); }
 .nx-talk-head { flex: none; display: flex; align-items: center; gap: 0; min-height: 52px; padding: 0 6px 0 max(18px, calc((100% - 680px) / 2)); }
@@ -1277,3 +1276,40 @@ html ::-webkit-scrollbar { display: none; }
   mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
 }
 :is(.nx-done-scroll, .settings-band .theme-pick)::-webkit-scrollbar { display: none; }
+
+/* The reading column (2026-12-17): one width for a thread, its typing line, a session's page and the box under them.
+   Wide reading (wide.tsx) widens it on a large screen only; its sign shows there only. */
+:root { --read-w: 720px; }
+:is(.nx-rail, .session-header-controls) .nx-wide-btn.nx-wide-btn { display: none; }
+@media (min-width: 1100px) and (pointer: fine) {
+  :root[data-wide] { --read-w: min(1120px, calc(100vw - 240px)); }
+  :root[data-wide] :is(.nx-thread, .nx-stage .session-thread) .msg > .in { max-width: none; }
+  :is(.nx-rail, .session-header-controls) .nx-wide-btn.nx-wide-btn { display: inline-grid; place-items: center; }
+}
+
+/* A thread reads like a terminal's (2026-12-17): your words in their tone block, the agent's plain, each turn marked
+   by one small square at its start in the margin (its words keep their column), no name; what it did between two
+   replies is one quiet line (bits.tsx QuietSteps); replies that follow each other are one block. */
+:is(.nx-thread, .nx-stage .session-thread) .msg.agent-said > .in .text.md:first-of-type > :is(p, h1, h2, h3, h4, h5, h6):first-child::before {
+  content: ''; display: inline-block; width: 6px; height: 6px; margin: 0 10px 0 -16px; vertical-align: .2em; background: currentColor; opacity: .45;
+}
+:is(.nx-thread, .nx-stage .session-thread) .msg.cont { margin-top: -8px; }
+:is(.nx-thread, .nx-stage .session-thread) .msg.steps-quiet > .in { display: block; width: 100%; padding-block: 0; background: none; border: 0; color: inherit; font: inherit; font-size: .875rem; text-align: start; font-style: normal; opacity: .55; cursor: pointer; }
+:is(.nx-thread, .nx-stage .session-thread) .msg.steps-quiet > .in:hover { opacity: .85; }
+/* On a computer the box under a thread stands on the thread's own column: its words start where the replies' words
+   start, its arrow ends where your messages end. */
+@media (min-width: 760px) and (pointer: fine) {
+  :is(.nx-composer, .nx-stage .page-foot, .nx-talk-field):not(.nx-talk-field) .composer > .in { max-width: var(--read-w); padding-left: 54px; padding-right: 28px; }
+}
+
+/* The bars at the top of a conversation, one slim line each (2026-12-17, halved): the other conversation's strip
+   (STRIP, main.tsx), weevboss's star band (SKY), a session's head — back, its title, then its model and buttons, the
+   model quieter (a tap still opens the picker). */
+:is(.nx-peek, .nx-recent) .nx-row-title { font-size: .875rem; }
+:is(.nx-peek, .nx-recent) :is(.nx-chev, .nx-mark) .ic { width: 15px; height: 15px; }
+:is(.nx-peek, .nx-recent) img { max-height: 18px; width: auto; }
+.nx-stage .session-page .page-head .back { height: 32px; min-width: 32px; font-size: 1.25rem; }
+.nx-stage .session-page .page-head > .in > .session-context-row .session-context { min-height: 32px; font-size: .9375rem; }
+.nx-stage .session-page .page-head > .in > .session-header-row .session-header-controls { opacity: .72; }
+.nx-stage .session-page .page-head .nx-head-btn { height: 32px; }
+:is(.nx-thread, .nx-stage .session-thread) .msg.steps-quiet .text { font-style: normal; }

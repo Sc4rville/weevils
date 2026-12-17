@@ -48,6 +48,9 @@ const PATHS = {
   mic: 'M9 3h6v10H9zM5 10v6h14v-6M12 16v5M8 21h8',
   enter: 'M19 5v8H6M10 9l-4 4 4 4',
   compact: 'M12 3v11M6 9l6 6 6-6M4 20h16',
+  /** Wide reading (next/src/wide.tsx): two arrows apart, and together to come back. */
+  widen: 'M2.5 12h19M6.5 8l-4 4 4 4M17.5 8l4 4-4 4',
+  narrow: 'M2 12h7.5M22 12h-7.5M6 8.5l3.5 3.5L6 15.5M18 8.5L14.5 12l3.5 3.5',
   // The app's camera (next/src/camera.tsx): a body, its raised top, a square lens.
   camera: 'M3 7h4l2-3h6l2 3h4v13H3zM9 10.5h6v6H9z',
   /** The camera's hint (next/src/camera.tsx): a finger raised to tap, the hand under it. */

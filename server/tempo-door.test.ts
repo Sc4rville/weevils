@@ -174,6 +174,22 @@ describe('Session starts from the validated POST /api/sessions input', () => {
     } finally { vi.useRealTimers() }
   })
 
+  it('turning Tempo off immediately releases a saved brief above 75% exactly once', async () => {
+    const { starts, link } = await setup()
+    w.tempo = await tempo(79)
+    await w.tempo.setPriority(input.projectId, 'hold')
+    await expect(starts.create(input)).rejects.toMatchObject({ status: 429 })
+    await drain()
+    expect(starts.box.heldStarts()).toHaveLength(1)
+    await w.tempo.setMode('off')
+    starts.box.recheckStarts()
+    await drain()
+    await drain()
+    expect(starts.box.heldStarts()).toEqual([])
+    expect(r.call).toHaveBeenCalledOnce()
+    expect(link).toHaveBeenCalledWith('r1', 'new-session')
+  })
+
   it('never promises an automatic retry if saving the receipt fails', async () => {
     const { starts } = await setup()
     await w.tempo!.setMode('pause')

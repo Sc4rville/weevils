@@ -789,7 +789,6 @@ const tempo = ORCHESTRATOR
     })
   : null
 if (tempo) {
-  tempo.useRecommended()
   w.tempo = tempo
   setMoneyLeft(() => tempo.moneyLeft())
   setSpeedModeSource(() => legacyOf(tempo.speedMode()))
@@ -1590,6 +1589,12 @@ const routes: [string, RegExp, Handler][] = [
     const ids = Array.isArray(body?.ids) ? body.ids.filter((x: unknown): x is string => typeof x === 'string').slice(0, 60) : []
     json(res, 200, { summary: ids.length ? await w.mainDigest(ids) : null })
   }],
+  // The one clean line beside a reply that says what it answers (server/quote-lines.ts).
+  ['POST', /^\/api\/main\/quote-line$/, async (req, res) => {
+    const body = await readBody(req)
+    const id = typeof body?.id === 'string' ? body.id.slice(0, 200) : ''
+    json(res, 200, { line: id ? await w.mainQuoteLine(id) : null })
+  }],
   ['POST', /^\/api\/sessions\/([^/]+)\/attach$/, async (req, res, u, [id]) => {
     const body = await readBody(req, ATTACH_BODY)
     door.guard(req, u.pathname, body)
@@ -2179,6 +2184,7 @@ const routes: [string, RegExp, Handler][] = [
       }
       if (!isTempoMode(b?.mode)) return json(res, 400, { error: 'tempo_mode_unknown' })
       const v = await tempo.setMode(b.mode)
+      if (b.mode === 'off') starts.box.recheckStarts()
       w.bump()
       json(res, 200, v)
     }],

@@ -15,7 +15,9 @@
 
 .nx-tempo-simple { display: block; }
 .nx-tempo-toggle { display:flex; align-items:center; justify-content:space-between; gap:24px; width:100%; min-height:72px; border:0; padding:16px; background:transparent; color:var(--ink); font:inherit; font-size:24px; text-align:left; cursor:pointer; }
-.nx-tempo-toggle strong, .nx-tempo-held button { color:var(--ink); text-decoration:none; }
+.tempo-choice { min-height:44px; max-width:65%; border:0; background:transparent; color:inherit; font:inherit; font-weight:600; text-align:right; cursor:pointer; }
+.tempo-choice option { color:CanvasText; background:Canvas; }
+.nx-tempo-held button { color:var(--ink); text-decoration:none; }
 .nx-tempo-held { padding:16px; font-size:20px; overflow-wrap:anywhere; }
 .nx-tempo-held p { font-size:20px; margin:12px 0; }
 .nx-tempo-held button { min-height:48px; border:0; background:transparent; font:inherit; font-weight:700; cursor:pointer; }

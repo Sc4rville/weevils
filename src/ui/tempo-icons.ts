@@ -9,6 +9,7 @@ export const TEMPO_ICONS: Record<TempoMode, IconName> = {
   cruise: 'tempoCruise',
   turbo: 'tempoTurbo',
   max: 'tempoMax',
+  off: 'tempoMax',
 }
 
 export const PRIORITY_ICONS: Record<Priority, IconName> = { normal: 'star', focus: 'star', hold: 'pause' }

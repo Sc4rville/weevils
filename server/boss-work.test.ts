@@ -57,6 +57,19 @@ describe('workLine and stuck', () => {
   })
 })
 
+describe('one machine that cannot push', () => {
+  it('several sessions failing the same way are one STUCK line', () => {
+    const fail = (id: string, h: number) => session(id, { machineId: 'contabo', lastActivityAt: NOW - h * H })
+    const rows = [fail('aa', 18), fail('bb', 1), session('cc', { lastActivityAt: NOW - 2 * H })]
+    const work = (h: number) => ({ work: rec({ commits: [{ at: NOW - h * H - 1, ids: [] }], push: { at: NOW - h * H, ok: false, error: "could not read Username for 'https://github.com'" } }) })
+    const facts = new Map<string, WorkFacts>([[rows[0].id, work(18)], [rows[1].id, work(1)], [rows[2].id, { work: rec({ commits: [{ at: NOW - 2 * H - 1, ids: [] }], push: { at: NOW - 2 * H, ok: false, error: 'denied' } }) }]])
+    expect(stuckLines(rows, facts, [], NOW)).toEqual([
+      "- aa-0000-, bb-0000- @contabo: 2 sessions' commits not pushed, every push failed since 18 h ago: could not read Username for 'https://github.com'",
+      '- cc-0000- "work cc": 1 commit not pushed, push failed 2 h ago: denied',
+    ])
+  })
+})
+
 describe('deltaLine', () => {
   it('says what moved since the last turn: sessions, deliveries, requests', () => {
     const since = NOW - 3 * H
@@ -79,11 +92,11 @@ describe('workDigest', () => {
     const lines = out.split('\n')
     expect(lines[0]).toBe(`since your last turn (${clock(NOW - 8 * H)}, 8 h ago): sessions 20 stopped`)
     expect(out).toMatch(/STUCK[^\n]*\n- stuck01-[^\n]*push failed 20 h ago: denied/)
-    // The stuck one first, then the newest; at most 14 rows; the rest counted, never listed.
+    // The stuck one first, then the newest; at most 12 rows; the rest counted, never listed.
     const rows = lines.slice(lines.findIndex((l) => l.startsWith('sessions ('))).filter((l) => /^- \S{8} /.test(l))
-    expect(rows).toHaveLength(13)
+    expect(rows).toHaveLength(12)
     expect(rows[0]).toMatch(/^- stuck01-/)
-    expect(out).toContain(`(8 more moved since ${clock(NOW - 8 * H)}, 40 quiet: weevils work [hours])`)
+    expect(out).toContain(`(9 more moved since ${clock(NOW - 8 * H)}, 40 quiet: weevils work [hours])`)
     expect(out.length).toBeLessThan(3200)
   })
   it('workReport lists everything in the window, with each session\'s last words', () => {

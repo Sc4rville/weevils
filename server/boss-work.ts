@@ -39,7 +39,7 @@ const STUCK_UNSENT = 20 * MIN
 /** Stuck states older than this are history (the ledger keeps them). */
 const STUCK_WINDOW = 3 * 86400_000
 /** Rows in a turn's block; the rest is counted. */
-export const MAX_WORK_ROWS = 13
+export const MAX_WORK_ROWS = 12
 
 export const ago = (ms: number) => (ms < 90_000 ? 'just now' : ms < 90 * MIN ? `${Math.round(ms / MIN)} min ago` : ms < 36 * 3600_000 ? `${Math.round(ms / 3600_000)} h ago` : `${Math.round(ms / 86400_000)} d ago`)
 const clip = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s)
@@ -47,7 +47,7 @@ const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`
 const still = (s: Pick<Session, 'status' | 'background'>) => s.status === 'working' || !!s.background
 
 /** What a session delivered, in a few words, and the stuck state it is in (none: not stuck). */
-export function delivered(r: WorkRecord | undefined, s: Pick<Session, 'status' | 'background' | 'lastActivityAt'>, now: number): { text?: string; stuck?: string; since?: number } {
+export function delivered(r: WorkRecord | undefined, s: Pick<Session, 'status' | 'background' | 'lastActivityAt'>, now: number): { text?: string; stuck?: string; since?: number; why?: string } {
   if (!r || (!r.commits.length && !r.push)) return {}
   // One commit printed twice (a log after the commit) counts once; a commit that printed no id counts as one.
   const n = new Set(r.commits.flatMap((c) => c.ids)).size + r.commits.filter((c) => !c.ids.length).length
@@ -74,7 +74,7 @@ export function delivered(r: WorkRecord | undefined, s: Pick<Session, 'status' |
   if (push?.ok === false) {
     const why = clip(push.error ?? 'error', 48)
     // Stuck: the reason is in the STUCK list, the row says it in three words.
-    return stopped ? { text: `${what} NOT pushed (push failed)`, stuck: `${what} not pushed, push failed ${ago(now - push.at)}: ${why}`, since: push.at } : { text: `${what}, push failed: ${why}` } // i18n-ignore: model context
+    return stopped ? { text: `${what} NOT pushed (push failed)`, stuck: `${what} not pushed, push failed ${ago(now - push.at)}: ${why}`, since: push.at, why } : { text: `${what}, push failed: ${why}` } // i18n-ignore: model context
   }
   if (push?.ok && covers) return { text: `${what}, pushed${push.target ? ` to ${push.target}` : ''}${l?.known && !l.on ? ', on no branch that ships' : ''}` } // i18n-ignore: model context
   if (n) {
@@ -107,9 +107,20 @@ export function workLine(s: Session, f: WorkFacts | undefined, now: number, o: {
 /** The stuck states, each one line with its session or request: what nobody else will notice. */
 export function stuckLines(rows: readonly Session[], facts: ReadonlyMap<string, WorkFacts>, asks: readonly Ask[], now: number, o: { pending?: readonly { at: number; text: string; from: string }[] } = {}): string[] {
   const out: { at: number; line: string }[] = []
+  // Several sessions whose pushes fail the same way on the same machine (one that cannot reach GitHub): one line.
+  const failing = new Map<string, { at: number; ids: string[]; machine: string; why: string }>()
   for (const s of rows) {
     const f = facts.get(s.id)
     const d = delivered(f?.work, s, now)
+    if (d.stuck && d.why && now - (d.since ?? now) < STUCK_WINDOW) {
+      const k = `${s.machineId} ${d.why}`
+      const g = failing.get(k) ?? { at: d.since ?? now, ids: [], machine: s.machineId, why: d.why }
+      g.ids.push(s.id.slice(0, 8))
+      g.at = Math.min(g.at, d.since ?? now)
+      failing.set(k, g)
+      if (g.ids.length === 1) out.push({ at: g.at, line: `${s.id.slice(0, 8)} "${clip(s.title, 40)}": ${d.stuck}` })
+      continue
+    }
     if (d.stuck && now - (d.since ?? now) < STUCK_WINDOW) out.push({ at: d.since ?? now, line: `${s.id.slice(0, 8)} "${clip(s.title, 40)}": ${d.stuck}` })
     // Sent a request, stopped, and nothing came back: no result card at all.
     if (!still(s) && s.status !== 'needs_user' && f?.asks?.length && !f.result && now - s.lastActivityAt > STUCK_NOTHING_BACK && now - s.lastActivityAt < NOTHING_BACK_WINDOW)
@@ -118,6 +129,11 @@ export function stuckLines(rows: readonly Session[], facts: ReadonlyMap<string, 
   for (const a of asks) {
     if (a.status !== 'open' || a.dispatches.length || a.from === 'user' || a.handling === 'answered' || a.handling === 'queued') continue
     if (now - a.at > STUCK_UNSENT && now - a.at < STUCK_WINDOW) out.push({ at: a.at, line: `${a.id} from ${a.from}, ${ago(now - a.at)}, never sent to a session: ${clip(a.text, 80)}` })
+  }
+  for (const g of failing.values()) {
+    if (g.ids.length < 2) continue
+    const first = out.findIndex((x) => x.line.startsWith(`${g.ids[0]} `))
+    out[first] = { at: g.at, line: `${g.ids.join(', ')} @${g.machine}: ${g.ids.length} sessions' commits not pushed, every push failed since ${ago(now - g.at)}: ${g.why}` }
   }
   for (const m of o.pending ?? []) {
     if (now - m.at > 30 * MIN && now - m.at < STUCK_WINDOW) out.push({ at: m.at, line: `a message from ${m.from} (${clock(m.at)}) not read into requests yet: "${clip(m.text.replace(/\s+/g, ' '), 70)}"` })

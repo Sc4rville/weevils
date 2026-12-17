@@ -105,6 +105,6 @@
 
 ## T-21 · Results shown in weevboss's thread (D-62)
 - **Waits on:** agent · since 2026-12-17
-- **Next:** Results stay in the thread as news, folded on a phone (1a60b7ab, D-66); left: a check on a real phone, and whether weevboss stops repeating results that already landed
+- **Next:** Kept-news version reverted at the owner's ask (D-67); left: a check on a real phone of the line and its digest
 - **Updated:** 2026-12-17
 - **Requests:** r1422 r1423

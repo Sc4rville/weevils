@@ -4,6 +4,7 @@
 
 ## 2026-12
 
+- 2026-12-17 · Reverted results kept as folded news in weevboss's thread; back to shown then gone once seen; « new results » line untouched · r1422 r1423 · 3cd0574
 - 2026-12-17 · Results stay in weevboss's thread as news under the message they followed, seen or not; each folds to one line (folded on a phone, open on a computer, the person's fold remembered); the « new results » line kept as validated · r1422 r1423 · 1a60b7a
 - 2026-12-17 · The side bar's « See the site » opens the project's real site in a new tab on the first tap (tryweevils.com for weevils) · r1409 · 1aa1471
 - 2026-12-17 · The side bar shows a project's real public site: previews (noindex) rank below real sites, a domain of its own above a wildcard one, and package.json homepage declares it outright (weevils: tryweevils.com). · 2eb6bf32

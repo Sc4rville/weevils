@@ -13,7 +13,12 @@ it('loading has an articulated character, silent content scaffolding and a scree
   act(() => r.render(<WeevilLoading />))
   expect(host.querySelector('.weevil-loading .weevil-character.walking svg')).not.toBeNull()
   expect(host.querySelectorAll('.wv-announcement[role=status]')).toHaveLength(1)
-  expect(host.querySelectorAll('.wv-leg')).toHaveLength(6)
+  // The official mark, part by part (three visible legs, a body, a head with its snout), in the logo's three tones
+  // only: no scene, no gradient, never another creature.
+  expect(host.querySelectorAll('.wv-leg')).toHaveLength(3)
+  expect(host.querySelector('.wv-torso .wv-head .wv-snout')).not.toBeNull()
+  expect([...new Set([...host.querySelectorAll('polygon')].map((p) => p.getAttribute('class')))].sort()).toEqual(['wv-l', 'wv-r', 'wv-t'])
+  expect(host.querySelector('linearGradient, radialGradient, path, ellipse, circle')).toBeNull()
   expect(host.querySelector('.weevil-skeleton[aria-hidden=true]')).not.toBeNull()
   expect(host.textContent).toBe('On prépare tout…')
   act(() => r.unmount()); host.remove(); setLang(null)

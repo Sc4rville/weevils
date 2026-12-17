@@ -8,7 +8,6 @@ import { modelLine } from './settings'
 import ModelM from '../i18n/model-controls'
 import { OutboxStatus } from './outbox-status'
 import { createPortal } from 'react-dom'
-import { WeevbossLogo } from './logo'
 import { NextShortcut } from './next-shortcut' // TEMPORARY
 import { AnimatePresence, animate, motion, useMotionValue, type MotionValue } from 'motion/react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
@@ -156,7 +155,7 @@ function Peek({ onOpen, visible, sent, messages }: { onOpen: () => void; visible
               <div className="in">
                 {snap.mainWorking ? (
                   <span className="peek-working" onClick={(e) => tapHint('star', e.currentTarget) && e.stopPropagation()}>
-                    <WeevbossLogo className="working-logo" />
+                    <Weevil miniature walking className="working-logo" />
                   </span>
                 ) : (
                   <span className="spin fluo" onClick={(e) => tapHint('star', e.currentTarget) && e.stopPropagation()}>

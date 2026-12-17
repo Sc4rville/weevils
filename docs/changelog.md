@@ -2,6 +2,14 @@
 
 A short summary of what changed after the first working version.
 
+## 2026-12-17 — A 2003 theme
+
+- **2003** puts weevils in 2003, as if it had come out then: a glossy violet title bar, raised buttons, white windows,
+  a status bar under the box you write in, For you as windows on a patterned desk, settings in drop-down boxes.
+- Everything that moves is a little animated picture of the time: the weevil walking while things load, blue
+  « Loading… » blocks, the turning star, the blinking caret.
+- It only uses what web pages could do in 2003, and the note beside it says which year each trick comes from.
+
 ## 2026-12-17 — Your machines share the work again
 
 - A machine of yours linked to the main one no longer refuses new sessions because its own app never asked which AI

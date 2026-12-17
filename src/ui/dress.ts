@@ -18,6 +18,9 @@ export type Dress = {
   join: 'miter' | 'round'
   /** Pixel icons: edges kept sharp. */
   crisp?: boolean
+  /** Signs drawn as bitmaps, not vectors (the 2003 theme, src/ui/y2003/CHALLENGE.md): every icon is a GIF its sheet
+   *  puts in place, the star sky is plain elements instead of a canvas, and the app's motion is instant. */
+  bitmap?: boolean
   icons: Partial<Record<IconName, string | Drawing>>
 }
 
@@ -166,6 +169,8 @@ export const DRESS: Partial<Record<Theme, Dress>> = {
   arcade: { w: 3, cap: 'round', join: 'round', icons: {} },
   ribbon: { w: 1.75, cap: 'round', join: 'round', icons: {} },
   toy: { w: 3, cap: 'round', join: 'round', icons: {} },
+  // 2003: every sign a 16 × 16 GIF (src/ui/y2003/px); the line below only draws the moment before the sheet arrives.
+  y2003: { w: 2.5, cap: 'square', join: 'miter', crisp: true, bitmap: true, icons: {} },
 }
 
 /** The worlds: themes that change the shape of things (src/ui/worlds.css) and keep weevils' own signs. */

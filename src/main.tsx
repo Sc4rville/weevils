@@ -7,6 +7,7 @@ import { installOutLinks } from './ui/out-link'
 import './styles.css'
 import './ui/dress.css'
 import './ui/worlds.css'
+import './ui/y2003/y2003.css'
 
 // Service worker : notifications et mise à jour (aucun cache). À chaque ouverture et à chaque retour au premier plan, on
 // revérifie sw.js sans cache HTTP : après un build, le nouveau service worker recharge les pages restées sur l'ancien

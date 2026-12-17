@@ -32,6 +32,7 @@ import { useT } from './i18n'
 import M from './i18n/app'
 import { reportTimeZone } from './time-zone'
 import { tellWorker } from './worker-state'
+import { wearMotion } from './ui/y2003/era'
 
 const THEME_KEY = 'weevils-theme'
 
@@ -154,6 +155,7 @@ export default function App() {
   const deviceIsDark = useDeviceDark()
   useEffect(() => {
     document.documentElement.dataset.theme = wornTheme(theme, deviceIsDark)
+    wearMotion(wornTheme(theme, deviceIsDark))
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', themeColor(theme, deviceIsDark))
   }, [theme, deviceIsDark])
 

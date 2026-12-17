@@ -8,6 +8,9 @@ import '../../src/ui/foryou.css'
 import './next.css'
 // The worlds reshape what the sheets above draw: they come last.
 import '../../src/ui/worlds.css'
+// 2003 reshapes everything above with sheets and bitmaps of its year (src/ui/y2003/CHALLENGE.md): after the worlds.
+import '../../src/ui/y2003/y2003.css'
+import { wearMotion } from '../../src/ui/y2003/era.ts'
 import { Fragment, StrictMode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { installOutLinks } from '../../src/ui/out-link.ts'
@@ -126,6 +129,7 @@ function useTheme(shared: string | undefined): [Theme, (t: Theme) => void] {
   }, [shared])
   useLayoutEffect(() => {
     document.documentElement.dataset.theme = wornTheme(theme, dark)
+    wearMotion(wornTheme(theme, dark))
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', themeColor(theme, dark))
     try { localStorage.setItem(THEME_KEY, theme) } catch { /* no storage */ }
   }, [theme, dark])

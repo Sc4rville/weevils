@@ -11,6 +11,14 @@ import { THEMES } from '../src/ui/app-context'
 // stylesheets set. The names after it only stand in for a character outside the shipped subsets, or for the moment
 // before the file arrives.
 
+// One exception, asked with the theme (17 Dec, « que des truc dispo en 2003 … pas de language ou librairy ou rien
+// qui existait pas »): 2003 (src/ui/y2003/CHALLENGE.md) wears the faces a PC or a Mac had in 2003, from the device, as
+// a 2003 product did; a web font would break its challenge. Only its own token block and its own sheet, and only these
+// faces; Bitstream Vera (16 April 2003) is what a Linux machine draws in their place, an iPhone has Verdana itself.
+const Y2003_FACES = ['Verdana', 'Tahoma', 'Trebuchet MS', 'Lucida Console']
+const Y2003_SHEET = path.join('src', 'ui', 'y2003', 'y2003.css')
+const Y2003_BLOCK = /:root\[data-theme='y2003'\] \{[^}]*\}/g
+
 const ROOTS = ['src', 'next/src']
 const sheets = ROOTS.flatMap((root) =>
   (fs.readdirSync(root, { recursive: true }) as string[]).filter((f) => f.endsWith('.css')).map((f) => path.join(root, f)),
@@ -65,7 +73,7 @@ it('every font stack the stylesheets set starts with a face weevils ships', () =
   const props = /(?:^|[;{\s])(font-family|font|--font|--font-display|--who-font|--mono)\s*:\s*([^;}]+)/g
   const seen: string[] = []
   for (const { file, css } of sheets) {
-    const body = css.replace(/@font-face\s*\{[^}]*\}/g, '')
+    const body = css.replace(/@font-face\s*\{[^}]*\}/g, '').replace(Y2003_BLOCK, '')
     for (const m of body.matchAll(props)) {
       let value = m[2].trim().replace(/\s*!important$/, '')
       // The shorthand: the families come after the size (and line height).
@@ -78,6 +86,7 @@ it('every font stack the stylesheets set starts with a face weevils ships', () =
       const first = stack(value)[0]
       seen.push(`${file}: ${first}`)
       if (deferred(first)) continue
+      if (file === Y2003_SHEET) { expect(Y2003_FACES, `${file}: ${value}`).toContain(unquote(first)); continue }
       expect(faces.has(unquote(first)), `${file}: ${m[1]}: ${value}`).toBe(true)
     }
   }
@@ -100,6 +109,7 @@ it.each(THEMES)('%s draws its text and its code in faces weevils ships', (theme)
   for (const key of ['font', 'mono']) {
     const value = own[key] ?? root[key]
     expect(value, `${theme} --${key}`).toBeTruthy()
+    if (theme === 'y2003') { expect(Y2003_FACES, `${theme} --${key}: ${value}`).toContain(unquote(stack(value)[0])); continue }
     expect(faces.has(unquote(stack(value)[0])), `${theme} --${key}: ${value}`).toBe(true)
   }
 })

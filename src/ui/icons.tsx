@@ -111,7 +111,7 @@ export type FilledName = keyof typeof FILLED
 
 export function FilledIcon({ name, label, className = '' }: { name: FilledName; label?: string; className?: string }) {
   return (
-    <svg className={`ic ${className}`} viewBox="0 0 24 24" fill="currentColor" fillRule="evenodd" shapeRendering="crispEdges" role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true} focusable="false">
+    <svg className={`ic ${className}`} data-i={name} viewBox="0 0 24 24" fill="currentColor" fillRule="evenodd" shapeRendering="crispEdges" role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true} focusable="false">
       <path d={FILLED[name]} />
     </svg>
   )
@@ -161,7 +161,8 @@ export function Icon({ name, dir = 'up', label, className = '' }: { name: IconNa
   const { parts, fill } = drawn(name, PATHS[name], theme)
   const at = (rot = 0) => (turn + rot ? `rotate(${turn + rot} 12 12)` : undefined)
   return (
-    <svg className={`ic ${className}`} viewBox="0 0 24 24" fill={fill ? 'currentColor' : 'none'} stroke={fill ? 'none' : 'currentColor'}
+    // data-i / data-dir: the sign's name, for a theme that puts a bitmap in its place (2003, src/ui/y2003/y2003.css).
+    <svg className={`ic ${className}`} data-i={name} data-dir={dir === 'up' ? undefined : dir} viewBox="0 0 24 24" fill={fill ? 'currentColor' : 'none'} stroke={fill ? 'none' : 'currentColor'}
       strokeWidth={dress?.w ?? 2.5} strokeLinecap={dress?.cap ?? 'square'} strokeLinejoin={dress?.join ?? 'miter'} strokeMiterlimit={10}
       shapeRendering={dress?.crisp ? 'crispEdges' : undefined}
       role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true} focusable="false">

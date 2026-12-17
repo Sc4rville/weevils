@@ -2,6 +2,16 @@
 
 <!-- Append-only, newest first. Never rewrite the substance of a past decision: supersede it with a new one and mark the old one "superseded by D-n". The heading alone must state the decision. -->
 
+## D-58 · 2026-12-17 · A connected app shows under its app's name only (« ChatGPT », « Claude.ai »), whatever name the assistant gives itself; its messages are signed [from:<app>].
+- **Why:** The owner, 17 Dec: « Ada (ChatGPT) » read as a stranger; just ChatGPT.
+- **From:** claude (session 937cfaba)
+- **Status:** active
+
+## D-57 · 2026-12-17 · Connector tool names are forever: a renamed or removed tool breaks every chat app that keeps its first tool list (ChatGPT refetches only on a manual Refresh); older names stay answered, unlisted, with
+- **Why:** 17 Dec: ChatGPT ran on its 8 Dec list for nine days; « send to weevboss » there meant « save the chat in the weevbook », so it never sent.
+- **From:** claude (session 937cfaba)
+- **Status:** active
+
 ## D-56 · 2026-12-17 · A machine of the person's linked to the main install takes the AI engines connected there; its own app never needs to ask again
 - **Why:** Consent is the person's choice; they made it on the main install and linked this machine themselves. A signed-in server refusing every session for an onboarding nobody runs on it sent all the work to an overloaded desktop (17 Dec).
 - **Instead of:** Each machine's own onboarding asks again

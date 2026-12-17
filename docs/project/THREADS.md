@@ -108,3 +108,8 @@
 - **Next:** Card words live (6dc3266b, D-69); left: a real-phone check, and whether cards older than 3 days need rewriting
 - **Updated:** 2026-12-18
 - **Requests:** r1422 r1423 r1431
+
+## T-22 · Update questions and version history on real installs
+- **Waits on:** agent · since 2026-12-18
+- **Next:** Built and live on next (D-70, D-71). Left: see a real question on a released install once 1.1 ships (T-2), a physical-phone look at Settings → Version's history, and agents on users' installs committing each change with a plain subject (AGENTS.md asks it; not enforced).
+- **Updated:** 2026-12-18

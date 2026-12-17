@@ -11,6 +11,7 @@ vi.mock('../../src/api.ts', () => ({
   api: {
     mainSuggestions: (after: string) => { asked.push(after); return Promise.resolve(answers.shift() ?? { stale: true }) },
     mainSuggestionEvent: () => Promise.resolve(undefined),
+    suggestionMode: () => Promise.resolve({ on: true, mode: 'auto' }),
   },
 }))
 const { useReplySuggestions, ASK_AGAIN } = await import('./suggest.ts')

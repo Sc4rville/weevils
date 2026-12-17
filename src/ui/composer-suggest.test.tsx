@@ -2,7 +2,7 @@
 // Reply suggestions inside the empty box (Composer `suggest`, server/reply-suggestions.ts).
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('../api', () => ({ api: {} }))
 import { Composer } from './bits'
 import { setLang } from '../i18n'
@@ -62,4 +62,36 @@ it('nothing shows without suggestions', () => {
   act(() => root.render(<Composer label="message" placeholder="message" multiline onSend={vi.fn()} suggest={{ items: [], onPick: vi.fn() }} />))
   expect(host.querySelector('.suggest-line')).toBeNull()
   expect(host.querySelector('form')!.hasAttribute('data-suggest')).toBe(false)
+})
+
+describe('the lens (bulb left of the « + »)', () => {
+  const renderLens = (mode: 'off' | 'auto' | 'entrepreneur' | 'learner', onChoose = vi.fn()) => {
+    act(() => root.render(<Composer label="message" placeholder="message" multiline onSend={vi.fn()} onAttach={vi.fn()} suggest={{ items, onPick: vi.fn() }} lens={{ mode, onChoose }} />))
+    return onChoose
+  }
+  const bulb = () => host.querySelector<HTMLButtonElement>('.suggest-bulb')!
+  const choices = () => [...host.querySelectorAll<HTMLButtonElement>('.lens-menu .suggest')]
+
+  it('sits left of the « + », dimmed when off', () => {
+    renderLens('auto')
+    const tools = [...host.querySelectorAll('.tool-btn')]
+    expect(tools.indexOf(bulb())).toBe(0)
+    expect(bulb().hasAttribute('data-off')).toBe(false)
+    renderLens('off')
+    expect(bulb().hasAttribute('data-off')).toBe(true)
+  })
+
+  it('a tap unfolds the four choices, the one in use marked; with no room beside it they take the suggestions’ row', async () => {
+    const onChoose = renderLens('auto')
+    await act(async () => bulb().click())
+    expect(choices().map((b) => b.textContent)).toEqual(['Auto', 'Entrepreneur', 'Learner', 'Suggestions off'])
+    expect(choices()[0].getAttribute('aria-checked')).toBe('true')
+    expect(host.querySelector('.lens-menu')!.getAttribute('data-place')).toBe('row')
+    expect(pills()).toHaveLength(0)
+    expect(host.querySelector('form')!.hasAttribute('data-suggest')).toBe(true)
+    await act(async () => choices()[2].click())
+    expect(onChoose).toHaveBeenCalledWith('learner')
+    expect(host.querySelector('.lens-menu')).toBeNull()
+    expect(pills()).toHaveLength(2)
+  })
 })

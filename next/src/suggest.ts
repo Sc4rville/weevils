@@ -8,9 +8,10 @@
 // nothing is written for it.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Message } from '../../shared/api.ts'
+import type { SuggestMode } from '../../shared/suggest-mode.ts'
 import { api } from '../../src/api.ts'
 
-interface Got { after: string; variant?: string; items: string[] }
+interface Got { after: string; mode: SuggestMode; variant?: string; items: string[] }
 
 /** The reply suggestions are for: the thread's last word, when it is a reply of weevboss's. */
 export function replyToSuggestFor(messages: readonly Message[] | null | undefined): string | null {
@@ -29,17 +30,30 @@ export function sentKind(picked: string | null, sent: string): 'sent' | 'reworde
   return sent.trim() === picked.trim() ? 'sent' : 'reworded'
 }
 
-/** After this long « off », ask again: the setting may have been turned on meanwhile. */
-const OFF_FOR = 10 * 60_000
-let offUntil = 0
 /** Waits before asking again when nothing came back (the server pauses a minute after a failed write). */
 export const ASK_AGAIN = [3_000, 15_000, 65_000]
 
 export function useReplySuggestions(messages: readonly Message[] | null | undefined, busy: boolean, on: boolean) {
-  const target = on && !busy ? replyToSuggestFor(messages) : null
+  // Whether this install offers them, and the lens picked from the bulb (the same on every device of the person).
+  const [setting, setSetting] = useState<{ on: boolean; mode: SuggestMode } | null>(null)
+  useEffect(() => {
+    if (!on) return
+    let gone = false
+    const read = () => void api.suggestionMode().then((s) => { if (!gone) setSetting(s) }).catch(() => undefined)
+    read()
+    // Another device may have changed the lens, or the install turned them on: read again when the app comes back.
+    const back = () => { if (document.visibilityState === 'visible') read() }
+    document.addEventListener('visibilitychange', back)
+    return () => {
+      gone = true
+      document.removeEventListener('visibilitychange', back)
+    }
+  }, [on])
+  const mode = setting?.on ? setting.mode : null
+  const target = on && !busy && mode && mode !== 'off' ? replyToSuggestFor(messages) : null
   const [got, setGot] = useState<Got | null>(null)
   useEffect(() => {
-    if (!target || Date.now() < offUntil) return
+    if (!target || !mode) return
     const ctl = new AbortController()
     let timer: ReturnType<typeof setTimeout> | undefined
     // Nothing back yet (the server still saw the turn under way, the model failed, the network blinked): ask again a
@@ -48,9 +62,9 @@ export function useReplySuggestions(messages: readonly Message[] | null | undefi
       api
         .mainSuggestions(target, ctl.signal)
         .then((r) => {
-          if (r.off) offUntil = Date.now() + OFF_FOR
-          if (ctl.signal.aborted || r.off) return
-          if (r.items?.length && r.after === target) return setGot({ after: target, variant: r.variant, items: r.items.map((x) => x.text).filter(Boolean).slice(0, 4) })
+          if (ctl.signal.aborted) return
+          if (r.off) return setSetting((s) => (s ? { ...s, on: false } : s))
+          if (r.items?.length && r.after === target) return setGot({ after: target, mode, variant: r.variant, items: r.items.map((x) => x.text).filter(Boolean).slice(0, 4) })
           if (n < ASK_AGAIN.length) timer = setTimeout(() => ask(n + 1), ASK_AGAIN[n])
         })
         .catch(() => {
@@ -62,8 +76,8 @@ export function useReplySuggestions(messages: readonly Message[] | null | undefi
       ctl.abort()
       clearTimeout(timer)
     }
-  }, [target])
-  const live = got && got.after === target ? got : null
+  }, [target, mode])
+  const live = got && got.after === target && got.mode === mode ? got : null
 
   // Once per reply: shown, then picked, then what was sent.
   const said = useRef<{ after: string; shown: boolean; picked: { i: number; text: string } | null; done: boolean } | null>(null)
@@ -90,5 +104,10 @@ export function useReplySuggestions(messages: readonly Message[] | null | undefi
   }, [live])
 
   const suggest = useMemo(() => (live ? { items: live.items, onPick, onShown } : undefined), [live, onPick, onShown])
-  return { suggest, onSent }
+  const choose = useCallback((m: SuggestMode) => {
+    setSetting((s) => (s ? { ...s, mode: m } : s))
+    api.setSuggestionMode(m).then(setSetting).catch(() => void api.suggestionMode().then(setSetting).catch(() => undefined))
+  }, [])
+  const lens = useMemo(() => (setting?.on ? { mode: setting.mode, onChoose: choose } : undefined), [setting, choose])
+  return { suggest, onSent, lens }
 }

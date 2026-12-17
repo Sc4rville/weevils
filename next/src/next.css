@@ -1388,12 +1388,12 @@ html ::-webkit-scrollbar { display: none; }
    words, like a setup choice: no outline, no line, no badge. The row scrolls sideways on a narrow screen. A tap puts
    the words in the box; the first key typed takes the row away. */
 :is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) form.composer[data-suggest] textarea { min-height: calc(1.4em + 16px); }
-:is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer .suggest-line {
+:is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer :is(.suggest-line, .lens-menu[data-place='row']) {
   flex: 1 1 100%; order: -1; min-width: 0; height: calc(3 * 1.0625rem - 16px); display: flex; align-items: center; gap: 6px;
   overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; margin: 0 -8px 0 -14px; padding: 0 8px 0 12px;
   mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
 }
-:is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer .suggest-line::-webkit-scrollbar { display: none; }
+:is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer :is(.suggest-line, .lens-menu)::-webkit-scrollbar { display: none; }
 :is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer .suggest {
   flex: none; max-width: min(78%, 22em); height: 30px; padding: 0 12px; border: 0; border-radius: max(8px, calc(var(--box-r, 14px) * .55));
   background: color-mix(in oklab, currentColor 8%, transparent); color: inherit; font: inherit; font-size: .9375rem; line-height: 30px;
@@ -1402,3 +1402,12 @@ html ::-webkit-scrollbar { display: none; }
 }
 @media (hover: hover) { :is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer .suggest:hover { background: color-mix(in oklab, currentColor 13%, transparent); } }
 :is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer .suggest:active { transform: translateY(1px); transition-duration: 60ms; }
+/* The lens (src/ui/suggest-lens.tsx): a bulb left of the « + », dimmed while suggestions are off. Its choices are the
+   suggestions' own soft tone, the one in use a step stronger. Wide box: they unfold to the bulb's left, in the box's
+   empty part, on the row's own line. Narrow box: they take the suggestions' row (the rule above), the box keeps its
+   height. */
+:is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer .suggest-bulb[data-off] .ic { opacity: .45; }
+:is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer .lens-menu { display: flex; align-items: center; gap: 6px; }
+:is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer .lens-menu[data-place='aside'] { position: absolute; z-index: 2; white-space: nowrap; }
+:is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer .lens-menu .suggest { max-width: none; }
+:is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer .lens-menu .suggest[data-on] { background: color-mix(in oklab, currentColor 18%, transparent); font-weight: 600; }

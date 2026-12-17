@@ -1,6 +1,7 @@
 import { sessionNoticeKey } from '../../shared/notices.ts'
 import { dismissNotice } from './notice-store'
 import { Notice } from './notice'
+import { ChoiceCard } from './choice-card'
 import { useEffect, useState } from 'react'
 import type { Session } from '../../shared/api.ts'
 import { cleanAsk } from '../../shared/asks.ts'
@@ -27,6 +28,30 @@ export function SessionQuestion({ session: s, onError }: { session: Session; onE
     onError('')
     try { await api.key(s.id, `choice:${id}`); dismissNotice(sessionNoticeKey(s)) }
     catch (e) { setBusy(false); onError((e as Error).message) }
+  }
+  // Answers that combine: ticked, then sent together (choice-card.tsx), each toggled on the screen, then its « Submit ».
+  if (s.multiChoice) {
+    const submit = s.multiChoice.submit
+    const options = s.choices.filter((c) => c.id !== submit)
+    const initial = options.filter((c) => /^✓\s/.test(c.label)).map((c) => c.id)
+    const sendMany = async (ids: string[]) => {
+      onError('')
+      try {
+        for (const id of options.map((c) => c.id).filter((id) => ids.includes(id) !== initial.includes(id))) await api.key(s.id, `choice:${id}`)
+        if (submit) await api.key(s.id, `choice:${submit}`)
+        dismissNotice(sessionNoticeKey(s))
+      } catch (e) { onError((e as Error).message); throw e }
+    }
+    return (
+      <Notice closable={false} eventId={sessionNoticeKey(s)} about={s.title} className="msg band ask-line">
+        <div className="in fy-decs">
+          <section className="fy-dec">
+            <p className="fy-dec-q">{cleanAsk(s.attention || '') || t.waitingForYou}</p>
+            <ChoiceCard choices={options.map((c) => ({ id: c.id, label: c.label.replace(/^✓\s+/, '') }))} many initial={initial} onSend={sendMany} />
+          </section>
+        </div>
+      </Notice>
+    )
   }
   return (
     <Notice closable={false} eventId={sessionNoticeKey(s)} about={s.title} className="msg band ask-line">

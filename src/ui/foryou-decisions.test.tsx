@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
-// A « decisions » post in the stream: one post, each decision a short question with what to tap as links, a list to
-// tick and send, and an answered one that says so. A tap calls the decide route with the picked ids.
+// A « decisions » post in the stream: one post, each decision a short question with its answers as one aligned list and
+// one Send (choice-card.tsx), a list ticked, and an answered one that says so. A tap calls the decide route with the picked ids.
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -71,40 +71,59 @@ afterEach(() => {
   host.remove()
 })
 
-it('one post: its counted title, then each decision with where it waits, its question and its answers as chips', () => {
+it('one post: its counted title, then each decision with where it waits, its question, its answers as one aligned list and one Send', () => {
   render(POST)
   expect(host.querySelectorAll('article')).toHaveLength(1)
   expect(host.querySelector('.fy-post-t')?.textContent).toBe('2 decisions for you')
   const ad = section('Resume the ad factory?')
   expect(ad.querySelector('.fy-dec-from')?.textContent).toBe('Ad factory')
   expect(ad.querySelector('.fy-dec-note')?.textContent).toBe('About $0.25 an hour while it runs.')
-  expect([...ad.querySelectorAll('.fy-dec-pick')].map((b) => b.textContent)).toEqual(['Yes, resume', 'Keep it stopped'])
+  expect([...ad.querySelectorAll('.fy-dec-opt')].map((b) => [b.textContent, b.getAttribute('role')])).toEqual([['Yes, resume', 'radio'], ['Keep it stopped', 'radio']])
+  expect(button(ad, 'Send my pick').disabled).toBe(true)
   const ideas = section('Which of the three ideas should be built?')
-  expect([...ideas.querySelectorAll('input[type=checkbox]')]).toHaveLength(3)
-  expect([...ideas.querySelectorAll('.fy-dec-pick')].map((b) => b.textContent)).toEqual(['Send my pick', 'None of these'])
+  expect([...ideas.querySelectorAll('.fy-dec-opt')].map((b) => b.getAttribute('role'))).toEqual(['checkbox', 'checkbox', 'checkbox'])
+  expect([...ideas.querySelectorAll('.fy-dec-sends button')].map((b) => b.textContent)).toEqual(['Send my pick', 'None of these'])
   // No raw markdown, no id, no technical word in what is read.
   expect(host.textContent).not.toMatch(/\*\*|`|ad-factory|c1|session/)
 })
 
-it('a tap on an answer sends it and the line says what was answered, with nothing left to tap', async () => {
+it('a tap picks an answer; Send sends it at once and the card says what was answered, with nothing left to tap', async () => {
   render(POST)
   await tap(button(section('Resume the ad factory?'), 'Keep it stopped'))
+  expect(srv.calls).toEqual([])
+  expect(section('Resume the ad factory?').querySelector('.fy-dec-opt.on')?.textContent).toBe('Keep it stopped')
+  await tap(button(section('Resume the ad factory?'), 'Send my pick'))
   expect(srv.calls).toEqual(['decide q:1 ad-factory c2'])
   const ad = section('Resume the ad factory?')
   expect(said(ad)).toEqual(['✓ Keep it stopped'])
-  expect(ad.querySelectorAll('.fy-dec-pick')).toHaveLength(0)
+  expect(ad.querySelectorAll('.fy-dec-opt')).toHaveLength(0)
   expect(ad.querySelector('.fy-dec-note')).toBeNull()
   // The other decision is untouched.
-  expect(section('Which of the three ideas should be built?').querySelectorAll('input[type=checkbox]')).toHaveLength(3)
+  expect(section('Which of the three ideas should be built?').querySelectorAll('.fy-dec-opt')).toHaveLength(3)
+})
+
+it('a single pick goes by itself after a moment, and a second tap meanwhile changes it', async () => {
+  vi.useFakeTimers()
+  try {
+    render(POST)
+    await tap(button(section('Resume the ad factory?'), 'Yes, resume'))
+    await act(async () => { vi.advanceTimersByTime(1500) })
+    await tap(button(section('Resume the ad factory?'), 'Keep it stopped'))
+    await act(async () => { vi.advanceTimersByTime(2000) })
+    expect(srv.calls).toEqual([])
+    await act(async () => { vi.advanceTimersByTime(1100) })
+    expect(srv.calls).toEqual(['decide q:1 ad-factory c2'])
+  } finally { vi.useRealTimers() }
 })
 
 it('a list is ticked, then sent together; nothing ticked, nothing to send but « none of these »', async () => {
   render(POST)
   const ideas = section('Which of the three ideas should be built?')
   expect(button(ideas, 'Send my pick').disabled).toBe(true)
-  const boxes = [...ideas.querySelectorAll<HTMLInputElement>('input[type=checkbox]')]
-  await tap(boxes[2])
-  await tap(boxes[0])
+  const rows = [...ideas.querySelectorAll<HTMLButtonElement>('.fy-dec-opt')]
+  await tap(rows[2])
+  await tap(rows[0])
+  expect(rows.map((r) => r.getAttribute('aria-checked'))).toEqual(['true', 'false', 'true'])
   expect(button(ideas, 'Send my 2 picks').disabled).toBe(false)
   await tap(button(ideas, 'Send my 2 picks'))
   expect(srv.calls).toEqual(['decide q:1 night-ideas c3+c1'])
@@ -122,9 +141,10 @@ it('refused by the server: the answers come back to tap, with the reason', async
   srv.fail = 'the session could not be reached'
   render(POST)
   await tap(button(section('Resume the ad factory?'), 'Yes, resume'))
+  await tap(button(section('Resume the ad factory?'), 'Send my pick'))
   const ad = section('Resume the ad factory?')
   expect(ad.querySelector('[role=alert]')?.textContent).toBe('the session could not be reached')
-  expect(ad.querySelectorAll('.fy-dec-pick')).toHaveLength(2)
+  expect(ad.querySelectorAll('.fy-dec-opt')).toHaveLength(2)
 })
 
 it('where it waits opens that conversation', async () => {

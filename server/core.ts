@@ -1155,7 +1155,8 @@ export class Weevils {
         const state = this.stuckOr(p, screen, reading)
         if (state.kind === 'none' && reading.composer && !reading.working) this.unsentWatch(p, screen)
         if (state.kind === 'question') {
-          dialog = { question: state.question, ...(state.detail ? { detail: state.detail } : {}), options: state.choices, selected: state.menu?.selected ?? -1 }
+          const submit = state.multi ? state.choices.find((c, i) => state.menu?.options[Number(c.id.slice(c.id.lastIndexOf(':') + 1))]?.raw === 'Submit' || (i === state.choices.length - 1 && /submit|envoyer/i.test(c.label)))?.id : undefined
+          dialog = { question: state.question, ...(state.detail ? { detail: state.detail } : {}), options: state.choices, selected: state.menu?.selected ?? -1, ...(state.multi ? { multi: submit ? { submit } : {} } : {}) }
           screenAttention = state.question
           if (state.name.startsWith('unknown')) this.keepUnknown(p.name, screen, state.name)
         } else if (state.kind === 'auto') void this.answerAuto(p.name, screen, state)
@@ -1627,7 +1628,7 @@ export class Weevils {
       status,
       ...(noticeId ? { noticeId } : {}),
       attention: status === 'needs_user' ? attention : undefined,
-      ...(status === 'needs_user' && pane?.screenDialog?.options.length ? { choices: pane.screenDialog.options, ...(pane.screenDialog.detail ? { attentionDetail: pane.screenDialog.detail } : {}) } : {}),
+      ...(status === 'needs_user' && pane?.screenDialog?.options.length ? { choices: pane.screenDialog.options, ...(pane.screenDialog.detail ? { attentionDetail: pane.screenDialog.detail } : {}), ...(pane.screenDialog.multi ? { multiChoice: pane.screenDialog.multi } : {}) } : {}),
       // Waiting with nothing to tap (a hook notification, a question read without answers) and no input box on screen:
       // Continue / Go back, never a card that blocks without a button. With an input box, the composer is the answer.
       ...(status === 'needs_user' && !ask && !pane?.screenDialog?.options.length && pane?.screenFallback ? { choices: pane.screenFallback } : {}),
@@ -1711,7 +1712,7 @@ export class Weevils {
       title: p.title,
       status: p.screenAttention ? 'needs_user' : now - p.createdAt > DONE_AFTER_MS ? 'done' : 'working',
       attention: p.screenAttention,
-      ...(p.screenDialog ? { choices: p.screenDialog.options, ...(p.screenDialog.detail ? { attentionDetail: p.screenDialog.detail } : {}) } : {}),
+      ...(p.screenDialog ? { choices: p.screenDialog.options, ...(p.screenDialog.detail ? { attentionDetail: p.screenDialog.detail } : {}), ...(p.screenDialog.multi ? { multiChoice: p.screenDialog.multi } : {}) } : {}),
       cwd: p.cwd,
       openedAt: p.createdAt,
       lastActivityAt: p.createdAt,

@@ -784,7 +784,7 @@ export class Weevils {
     if (n) console.log(`[classement] ${n} conversations sorties de catégories inventées, à reclasser`)
   }
   push = new Push()
-  private prevStatus = new Map<string, { status: Session['status']; since: number; notifiedAt?: number }>()
+  private prevStatus = new Map<string, { status: Session['status']; since: number; notifiedAt?: number; watched?: boolean }>()
   classifier: Snapshot['classifier'] = { running: false, queued: 0 }
   /** Titres écrits par le renommeur, par session. */
   private directCodexBoss?: { pane?: string; sessionId?: string; since: number }
@@ -1002,12 +1002,16 @@ export class Weevils {
     const snap = this.snapshot()
     const now = Date.now()
     const first = this.prevStatus.size === 0
-    const next = new Map<string, { status: Session['status']; since: number; notifiedAt?: number }>()
+    const next = new Map<string, { status: Session['status']; since: number; notifiedAt?: number; watched?: boolean }>()
     for (const s of snap.sessions) {
       const prev = this.prevStatus.get(s.id)
       const entry = prev && prev.status === s.status ? prev : { status: s.status, since: now, notifiedAt: prev?.notifiedAt }
+      // Watched in its own terminal, now or at the last look (its process just ended there): the person was at it,
+      // nothing to tell them, never a For you card (Session.watchOnly).
+      const watched = !!s.watchOnly || !!prev?.watched
+      entry.watched = !!s.watchOnly
       next.set(s.id, entry)
-      if (s.archived || first || !prev || prev.status === s.status) continue
+      if (s.archived || first || !prev || prev.status === s.status || watched) continue
       const rested = (s.status === 'idle' || s.status === 'done') && !!s.lastMessage
       const ended = prev.status === 'working' && rested
       // Le flux « pour toi » retient chaque question et chaque fin de tour (un item par session : ni délai, ni seuil),
@@ -1472,7 +1476,8 @@ export class Weevils {
     const now = Date.now()
     let changed = false
     for (const s of snap.sessions) {
-      if (s.archived || s.status !== 'interrupted' || !s.interrupted) continue
+      // Stopped (a usage limit) in a terminal of its own that still runs: the person reads it there (Session.watchOnly).
+      if (s.archived || s.watchOnly || s.status !== 'interrupted' || !s.interrupted) continue
       // Déjà annoncée, et pas reprise depuis (ni rouverte, ni réglée) : le même épisode, dont l'heure a pu se préciser.
       const last = this.announced.get(s.id)
       if (last !== undefined && (this.cleared.get(s.id) ?? 0) <= last && s.lastActivityAt <= last + 30_000) continue
@@ -1547,11 +1552,19 @@ export class Weevils {
     } else if (hook && hookAlive && hook.at >= t.lastActivityAt - 2000 && hook.at > (t.stoppedAt ?? 0) && ['UserPromptSubmit', 'PostToolUse'].includes(hook.event)) status = 'working'
     else if (hook?.event === 'Stop' && hook.at >= t.lastActivityAt - 2000) status = 'idle'
     else if (t.phase === 'working' && now - t.lastActivityAt < 10 * 60_000) status = 'working'
+    // Ouverte dans un terminal que weevils ne pilote pas : on ne peut ni lui écrire ni la reprendre sans risque.
+    const unmanagedLive = (live || (t.originator === 'codex-tui' && !!t.delegationSources?.size)) && !pane
+    const controllable = !unmanagedLive || (t.tool === 'codex' && this.codexBridge.can(t.id))
+    // A conversation a person runs by hand in a terminal of their own (Session.watchOnly): shown as it runs, read only.
+    // A Codex TUI thread weevboss delegated to stays the row it always was.
+    const watchOnly = !controllable && !(t.originator === 'codex-tui' && !!t.delegationSources?.size)
     // Tour fini sur une question ou une demande (lien, valeur à coller, choix), sans réponse depuis : la session attend
     // l'utilisateur, même si ses sous-agents tournent encore (sinon elle passait pour « travaille »).
     let ask: Ask | undefined
     // Avant la règle des 30 min : une question sans réponse attend, elle ne devient pas « terminée ».
-    if (status === 'idle' && live && !(pane && this.isOrchestratorPane(pane))) {
+    // Not for one watched in its terminal: nobody can answer it from here, and the person reads it where it runs (no
+    // Haiku call, no « reply » card). A dialog its own hook reports (a permission) still says it waits.
+    if (status === 'idle' && live && !watchOnly && !(pane && this.isOrchestratorPane(pane))) {
       const last = t.messages.findLast((m) => m.role !== 'event')
       ask = last?.role === 'assistant' ? (asksUser(last.text) ?? undefined) : undefined
       // A plain question that is an offer, a nudge or a technical step the agent owns never asks Haiku, and never shows.
@@ -1598,8 +1611,6 @@ export class Weevils {
       if (said) asksYou = told?.message === last?.id ? (told?.text ? clip(told.text, ASK_MAX) : undefined) : open ? clip(open, ASK_MAX) : undefined
     }
 
-    // Ouverte dans un terminal que weevils ne pilote pas : on ne peut ni lui écrire ni la reprendre sans risque.
-    const unmanagedLive = (live || (t.originator === 'codex-tui' && !!t.delegationSources?.size)) && !pane
     // Relais Codex (server/relay.ts) : la session Codex porte le titre de la session Claude qu'elle reprend.
     const relayOf = t.tool === 'codex' ? this.relay?.relayOf(t.id, pane?.name) : undefined
     const relayedBy = t.tool === 'claude' ? this.relay?.relayedBy(t.id) : undefined
@@ -1641,7 +1652,8 @@ export class Weevils {
       lastActivityAt: t.lastActivityAt,
       workStartedAt: status === 'working' ? (t.workStartedAt ?? (running.length ? Math.min(...running.map((s) => s.startedAt)) : t.lastActivityAt)) : null,
       origin: pane ? 'weevils' : t.originator === 'codex_exec' ? 'headless' : 'terminal',
-      controllable: !unmanagedLive || (t.tool === 'codex' && this.codexBridge.can(t.id)),
+      controllable,
+      ...(watchOnly ? { watchOnly: true } : {}),
       live,
       hasScreen: !!pane,
       // Plus the long jobs it started into a logs folder: nested here, never on the automated page. They outlive the
@@ -1730,7 +1742,23 @@ export class Weevils {
     }
   }
 
+  /** The sessions of this machine weevils works with (writes to, resumes, relays, wakes weevboss for), newest first. A
+   *  conversation open in a terminal weevils does not drive is never one of them: see listed(). */
   sessions(now = Date.now()): Session[] {
+    return this.listed(now).sessions
+  }
+
+  /**
+   * Every conversation of this machine the app lists. `sessions`: those weevils works with. `watched`: those a person
+   * runs by hand in a terminal of their own (Session.watchOnly), shown as they run (2026-12-17, asked from a phone:
+   * « il faut que je finisse la session pour qu'elle soit actualisée […] j'aimerais bien voir la session en live »).
+   * Until then they were hidden while their process lived (rule of 9 Nov: « they clutter the list »), and appeared
+   * only once it ended. The clutter of then is left out on its own: a claude started from inside another session's
+   * process (nested), weevils' own folders (internalCwd), and here a script's one-off call (claude -p, the Agent SDK,
+   * codex exec), which waits on a program, not a person. The snapshot alone carries `watched`: nothing that acts on
+   * sessions (relay, cut-off watch, accounts, weevboss's wake-ups, the ledger) ever sees them.
+   */
+  listed(now = Date.now()): { sessions: Session[]; watched: Session[] } {
     const before = this.beforeInstall()
     const list = this.store
       .all()
@@ -1742,8 +1770,13 @@ export class Weevils {
       // L'orchestrateur (dossier sous DATA_DIR) n'est pas une session de projet.
       if (!known.has(id) && !internalCwd(p.cwd)) list.push(this.placeholder(p, now))
     }
-    // Les sessions ouvertes dans un terminal que weevils ne pilote pas polluent la liste sans servir : cachées.
-    return list.filter((s) => s.controllable || (this.store.get(s.id)?.originator === 'codex-tui' && !!this.store.get(s.id)?.delegationSources?.size)).map((s) => this.withMode(this.archived.has(s.id) ? { ...s, archived: true } : s)).sort((a, b) => b.lastActivityAt - a.lastActivityAt)
+    const shown = (s: Session) => this.withMode(this.archived.has(s.id) ? { ...s, archived: true } : s)
+    const newest = (a: Session, b: Session) => b.lastActivityAt - a.lastActivityAt
+    const scripted = (id: string) => { const t = this.store.get(id); return !!t?.headless || t?.originator === 'codex_exec' }
+    return {
+      sessions: list.filter((s) => !s.watchOnly).map(shown).sort(newest),
+      watched: list.filter((s) => s.watchOnly && !scripted(s.id)).map(shown).sort(newest),
+    }
   }
 
   /**
@@ -1836,7 +1869,9 @@ export class Weevils {
     const remote = this.remotes.filter((r) => r.online && r.snap && r.snap.machines[0]?.id !== MACHINE.id)
     // A machine that does not answer keeps its conversations in the list, readable, marked offline.
     const offline = this.remotes.flatMap((r) => (!r.online && r.machineId?.() !== MACHINE.id && !r.ghost?.() ? (r.offlineRows?.() ?? []) : []))
-    const listed = [...new Map([...offline, ...remote.flatMap((r) => r.snap!.sessions.filter((s) => s.machineId === r.snap!.machines[0]?.id)), ...this.sessions(now)].map((s) => [s.id, this.archived.has(s.id) ? { ...s, archived: true } : s])).values()].sort((a, b) => b.lastActivityAt - a.lastActivityAt)
+    // This machine's own: those weevils works with, and those watched in a terminal of their own (listed()).
+    const own = this.listed(now)
+    const listed = [...new Map([...offline, ...remote.flatMap((r) => r.snap!.sessions.filter((s) => s.machineId === r.snap!.machines[0]?.id)), ...own.sessions, ...own.watched].map((s) => [s.id, this.archived.has(s.id) ? { ...s, archived: true } : s])).values()].sort((a, b) => b.lastActivityAt - a.lastActivityAt)
     const sessions = this.threadRows ? this.threadRows(listed) : listed
     const setupFlags = this.setup?.flags()
     this.snap = {

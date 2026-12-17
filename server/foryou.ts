@@ -788,6 +788,8 @@ export class ForYou {
   eligible(s: Session): boolean {
     if (s.archived) return false
     if (s.origin === 'headless' || s.id === this.w.orchestratorId) return false
+    // Run by hand in a terminal of its own, still open: the person is at it, it is never a card (Session.watchOnly).
+    if (s.watchOnly) return false
     if (s.cwd && (s.cwd === this.dataDir || s.cwd.startsWith(this.dataDir + path.sep))) return false
     // A probe or a throwaway test in a temporary folder (server/scratch.ts) is never a card.
     if (isScratchDir(s.cwd)) return false

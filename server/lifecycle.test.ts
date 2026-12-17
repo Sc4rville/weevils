@@ -157,13 +157,67 @@ describe('statut', () => {
     w.store.broughtAt = undefined
   })
 
-  it('L5 ouverte dans un terminal que weevils ne pilote pas (processus vivant, pas de pane) : cachée', () => {
-    add(transcript())
+  it('L5 open in a terminal weevils does not drive (live process, no pane): listed as it runs, read only, never one weevils works with', () => {
+    const t = add(transcript())
     w.hooks.set('s1', { event: 'Stop', at: NOW, pid: ALIVE })
+    const watched = (id = 's1') => w.listed(Date.now()).watched.find((s) => s.id === id)
+    // Nothing that acts on sessions (relay, cut-off watch, wake-ups) sees it…
     expect(one()).toBeUndefined()
-    // Son processus est mort : terminée, visible, reprenable.
+    // …but the app does, at once, with its real state.
+    expect(watched()).toMatchObject({ status: 'idle', live: true, controllable: false, watchOnly: true, origin: 'terminal', projectId: 'demo' })
+    expect(w.snapshot().sessions.find((s) => s.id === 's1')).toMatchObject({ watchOnly: true, controllable: false })
+    // Its own hooks drive its state, its transcript its thread: no need to end it first.
+    w.hook({ session_id: 's1', hook_event_name: 'UserPromptSubmit' })
+    expect(watched()?.status).toBe('working')
+    t.messages.push({ id: 'a1', role: 'assistant', text: 'Searching the machine for Blender.', at: NOW })
+    t.lastActivityAt = NOW
+    w.hook({ session_id: 's1', hook_event_name: 'Stop' })
+    expect(watched()).toMatchObject({ status: 'idle', messageCount: 2, lastMessage: 'Searching the machine for Blender.' })
+    // Its process ended: a finished conversation like another, resumable.
     w.hooks.set('s1', { event: 'Stop', at: NOW, pid: DEAD })
+    expect(watched()).toBeUndefined()
     expect(one()).toMatchObject({ status: 'done', live: false, controllable: true })
+    expect(one()?.watchOnly).toBeUndefined()
+  })
+
+  it('L5b watched: one started in the home folder joins the loose conversations; a script\'s one-off call (claude -p, the SDK) is not listed while it runs', () => {
+    add(transcript({ id: 'h1', cwd: HOME }))
+    w.hooks.set('h1', { event: 'UserPromptSubmit', at: NOW, pid: ALIVE })
+    add(transcript({ id: 'p1', headless: true }))
+    w.hooks.set('p1', { event: 'UserPromptSubmit', at: NOW, pid: ALIVE })
+    const { sessions, watched } = w.listed(Date.now())
+    expect(watched.find((s) => s.id === 'h1')).toMatchObject({ projectId: 'divers', repo: null, status: 'working', watchOnly: true })
+    expect([...sessions, ...watched].some((s) => s.id === 'p1')).toBe(false)
+  })
+
+  it('L5c watched: a turn ending on a question asks nobody (no Haiku verdict, no « reply » card), a permission its hook reports still waits', async () => {
+    const t = add(transcript({ messages: [{ id: 'q', role: 'assistant', text: 'Which of the two logos do you prefer, the round one or the square one?', at: NOW - MIN }] }))
+    w.hooks.set('s1', { event: 'Stop', at: NOW - MIN, pid: ALIVE })
+    const watched = () => w.listed(Date.now()).watched.find((s) => s.id === 's1')
+    expect(watched()?.status).toBe('idle')
+    await judged()
+    expect(watched()).toMatchObject({ status: 'idle' })
+    expect(watched()?.ask).toBeUndefined()
+    t.lastActivityAt = NOW
+    w.hook({ session_id: 's1', hook_event_name: 'Notification', message: 'Claude needs your permission to use Bash' })
+    expect(watched()).toMatchObject({ status: 'needs_user', attention: 'Claude needs your permission to use Bash' })
+  })
+
+  it('L5d watched, end to end: a transcript Claude Code writes in a project folder of the home folder is listed while it runs and grows live', () => {
+    const id = '97bfca5b-0000-4000-8000-000000000001'
+    const dir = path.join(HOME, '.claude', 'projects', HOME.replace(/[^a-zA-Z0-9]/g, '-'))
+    fs.mkdirSync(dir, { recursive: true })
+    const file = path.join(dir, `${id}.jsonl`)
+    onTestFinished(() => fs.rmSync(dir, { recursive: true, force: true }))
+    const line = (o: object) => fs.appendFileSync(file, `${JSON.stringify({ sessionId: id, cwd: HOME, entrypoint: 'cli', timestamp: new Date().toISOString(), ...o })}\n`)
+    line({ type: 'user', uuid: 'u1', message: { role: 'user', content: 'install blender on the other machine' } })
+    w.hooks.set(id, { event: 'UserPromptSubmit', at: Date.now(), pid: ALIVE })
+    w.store.scan(Date.now())
+    const watched = () => w.listed(Date.now()).watched.find((s) => s.id === id)
+    expect(watched()).toMatchObject({ status: 'working', watchOnly: true, projectId: 'divers', cwd: HOME, messageCount: 1 })
+    line({ type: 'assistant', uuid: 'a1', message: { role: 'assistant', content: [{ type: 'text', text: 'Searching contabo for a Blender install.' }] } })
+    w.store.scan(Date.now())
+    expect(watched()).toMatchObject({ messageCount: 2, lastMessage: 'Searching contabo for a Blender install.' })
   })
 
   it('L6 sans hook : la phase lue dans le transcript, bornée dans le temps ; plus de processus en plein tour → coupée', () => {
@@ -441,6 +495,33 @@ describe('notifications', () => {
     await settle()
     expect(one()).toMatchObject({ status: 'needs_user', ask: { kind: 'link', url: 'https://www.runpod.io/console/billing' } })
     expect(send).toHaveBeenCalledWith(expect.objectContaining({ title: `${tr(P).waitingTitle('demo')} · earlier`, category: 'question', body: 'Ouvre ce lien pour valider la facturation : https://www.runpod.io/console/billing', url: '/#s=s1' }))
+  })
+
+  it('watched in its own terminal: a turn that ends or its process that stops tells nobody (no push, no For you card)', async () => {
+    const turn = vi.fn()
+    w.foryou = { sessionTurn: turn, mark: () => undefined } as any
+    w.panes = []
+    w.bump()
+    await settle()
+    const t = w.store.get('s1')!
+    w.hook({ session_id: 's1', hook_event_name: 'UserPromptSubmit' })
+    await settle()
+    expect(w.snapshot().sessions.find((s) => s.id === 's1')).toMatchObject({ status: 'working', watchOnly: true })
+    await vi.advanceTimersByTimeAsync(20_000)
+    t.messages.push({ id: 'a1', role: 'assistant', text: 'Blender is installed on the other machine.', at: Date.now() })
+    t.lastActivityAt = Date.now()
+    w.hook({ session_id: 's1', hook_event_name: 'Stop' })
+    await settle()
+    w.hook({ session_id: 's1', hook_event_name: 'UserPromptSubmit' })
+    await settle()
+    // Closed in the middle of a turn: over, still nothing to tell.
+    w.hooks.set('s1', { event: 'UserPromptSubmit', at: Date.now(), pid: DEAD })
+    w.bump()
+    await settle()
+    expect(w.snapshot().sessions.find((s) => s.id === 's1')?.watchOnly).toBeUndefined()
+    expect(send).not.toHaveBeenCalled()
+    expect(turn).not.toHaveBeenCalled()
+    w.foryou = null
   })
 
   it('un tour court (moins de 15 s) ne notifie pas', async () => {

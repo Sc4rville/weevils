@@ -105,5 +105,6 @@
 
 ## T-21 · Results shown in weevboss's thread (D-62)
 - **Waits on:** agent · since 2026-12-17
-- **Next:** Landed on next, server part waits for a weevilsd restart. Then: check on a real turn that weevboss answers « what's new » with a results block and never brings a seen result again; check the phone mockup and the new results line on a real iPhone; classic UI draws the block but has no new results line.
+- **Next:** Results stay in the thread as news, folded on a phone (1a60b7ab, D-66); left: a check on a real phone, and whether weevboss stops repeating results that already landed
 - **Updated:** 2026-12-17
+- **Requests:** r1422 r1423

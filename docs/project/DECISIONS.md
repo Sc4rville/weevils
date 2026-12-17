@@ -2,6 +2,11 @@
 
 <!-- Append-only, newest first. Never rewrite the substance of a past decision: supersede it with a new one and mark the old one "superseded by D-n". The heading alone must state the decision. -->
 
+## D-66 · 2026-12-17 · Seen never removes a result from weevboss's thread: results are news kept in the thread (14 days), folded by default on a phone; the « new results » line over the thread and its digest stay as the own
+- **Why:** The owner saw results vanish once seen (17 Dec 23:05), asked for folded-by-default on mobile (23:07) and validated the top line as it was (23:16)
+- **From:** claude (session 4854f07f)
+- **Status:** active
+
 ## D-65 · 2026-12-17 · Pages are Notion-like designed documents with nested sub-pages, built from the design bank; no questionnaires, checkboxes or '?' buttons on pages.
 - **Why:** the owner, 17 Dec 23:04: choice pages hurt the eyes and the sidebar is a mess
 - **From:** claude (session c9780577)

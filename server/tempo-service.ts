@@ -523,7 +523,7 @@ export class TempoService {
    * request handed to weevboss) takes its booking with the kind weevboss rated; any other needs a seat, a step, room
    * in its repo and under the line, unless it is the person's own word. A Hold repo starts nothing but their word.
    */
-  admitStart(o: { repo: string; tool: Provider; kind?: TaskKind; model?: ClaudeModel; effort?: Effort; ask?: string; word: boolean; stepDue?: boolean; parent?: string }, now = Date.now()): AdmitResult {
+  admitStart(o: { livePlacement?: boolean; repo: string; tool: Provider; kind?: TaskKind; model?: ClaudeModel; effort?: Effort; ask?: string; word: boolean; stepDue?: boolean; parent?: string }, now = Date.now()): AdmitResult {
     this.settle(now)
     const kind = o.kind ?? 'usual'
     const named = o.tool === 'claude' ? o.model : undefined
@@ -545,7 +545,7 @@ export class TempoService {
     }
     if (st.mode !== 'off' && !o.word && this.store.priorityOf(o.repo) === 'hold') return { ok: false, why: 'hold', retryAt: null }
     const running = this.d.sessions().reduce((n, s) => n + (s.projectId === o.repo ? agentsIn(s) : 0), 0)
-    const wish = { repo: o.repo, kind, ...(named ? { named } : {}), word: o.word, provider: o.tool, ...(o.parent ? { parent: o.parent } : {}) }
+    const wish = { livePlacement: o.livePlacement, repo: o.repo, kind, ...(named ? { named } : {}), word: o.word, provider: o.tool, ...(o.parent ? { parent: o.parent } : {}) }
     const a = admit({ ...st, bucket: o.stepDue ? { ...st.bucket, tokens: Math.max(1, st.bucket.tokens) } : st.bucket, bookings: st.mode === 'off' ? st.bookings : padRepo(st.bookings, o.repo, running, now) }, wish)
     if (!a.ok) return a
     const b: Booking = { id: crypto.randomUUID(), ...(o.ask ? { ask: o.ask } : {}), repo: o.repo, provider: a.provider, account: a.account, model: a.model, kind, hours: a.hours, word: o.word, ...(o.parent ? { parent: o.parent } : {}), at: now }

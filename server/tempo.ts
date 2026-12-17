@@ -386,6 +386,8 @@ export function seatsNow(s: Pick<TempoState, 'mode' | 'machines'>): { total: num
 }
 
 export interface StartWish {
+  /** Direct automatic placement checks the chosen machine's live pressure before launch. */
+  livePlacement?: boolean
   repo: string
   kind: TaskKind
   /** A model the person named. */
@@ -476,7 +478,7 @@ export function admit(s: TempoState, w: StartWish, rooms = new Map<string, Room>
   const { total, cap, working } = seatsNow(s)
   const busy = Math.max(working, s.bookings.filter((b) => b.at <= s.now).length)
   if (s.mode === 'pause' && !w.word) return { ok: false, why: 'pause', retryAt: null }
-  if (busy >= (w.word ? total : cap)) return { ok: false, why: 'seats', retryAt: null }
+  if (!(s.mode === 'off' && w.livePlacement) && busy >= (w.word ? total : cap)) return { ok: false, why: 'seats', retryAt: null }
   if (!w.word && (perRepo(s.bookings, s.now).get(w.repo) ?? 0) >= PER_REPO[s.mode]) return { ok: false, why: 'repo', retryAt: null }
   const p = place(s, w, rooms, LINE[s.mode])
   if (!p) {

@@ -2945,7 +2945,7 @@ export class Weevils {
   }
 
   /** Tempo's answer for a new agent: its booking and model, or a deferral (429) that says why in the mode's words. */
-  private tempoAdmit(input: { projectId: string; tool: Tool; model?: string; effort?: string; kind?: string; ask?: string; parentSession?: string; sourceThreadId?: string }, author: string | undefined): { booking?: string; model?: ClaudeModel; effort?: Effort } {
+  private tempoAdmit(input: { projectId: string; machineId?: string; cwd?: string; tool: Tool; model?: string; effort?: string; kind?: string; ask?: string; parentSession?: string; sourceThreadId?: string }, author: string | undefined): { booking?: string; model?: ClaudeModel; effort?: Effort } {
     const named = input.tool === 'claude' && isClaudeModel(input.model) ? input.model : undefined
     const effort = isEffort(input.effort) && input.effort !== 'xhigh' ? input.effort : undefined
     if (!this.tempo) return { ...(named ? { model: named } : {}), ...(effort ? { effort } : {}) }
@@ -2956,7 +2956,7 @@ export class Weevils {
     const kind: TaskKind | undefined = isTaskKind(input.kind) ? input.kind : undefined
     const model = named ?? (ask && input.tool === 'claude' ? namedModelOf(ask.text) : undefined)
     const parent = author && author !== 'weevboss' ? (input.parentSession || input.sourceThreadId) : undefined
-    const r = this.tempo.admitStart({ repo: input.projectId || NO_REPO, tool: input.tool, ...(kind ? { kind } : {}), ...(model ? { model } : {}), ...(effort ? { effort } : {}), ...(ask ? { ask: ask.id } : {}), word, stepDue: deliveryContext.getStore()?.stepDue, ...(parent ? { parent } : {}) })
+    const r = this.tempo.admitStart({ livePlacement: !input.machineId && !input.cwd, repo: input.projectId || NO_REPO, tool: input.tool, ...(kind ? { kind } : {}), ...(model ? { model } : {}), ...(effort ? { effort } : {}), ...(ask ? { ask: ask.id } : {}), word, stepDue: deliveryContext.getStore()?.stepDue, ...(parent ? { parent } : {}) })
     if (!r.ok) {
       const mode = this.tempo.mode()
       const at = r.retryAt ? new Date(r.retryAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: userTz() }) : null

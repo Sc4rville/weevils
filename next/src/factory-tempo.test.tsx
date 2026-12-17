@@ -19,10 +19,12 @@ const view = (mode: TempoMode): TempoView => ({
   priorities: {},
   money: { capUsd: 0, spentUsd: 0 },
 })
-const state: { v: TempoView; sets: TempoMode[]; caps: number[] } = { v: view('cruise'), sets: [], caps: [] }
+const state: { held: { messageId: string; text: string; error: string }[]; started: string[]; v: TempoView; sets: TempoMode[]; caps: number[] } = { held: [], started: [], v: view('cruise'), sets: [], caps: [] }
 vi.mock('../../src/api', () => ({
   api: {
     tempo: async () => state.v,
+    heldStarts: async () => state.held,
+    startHeld: async (id: string) => { state.started.push(id) },
     setTempo: async (mode: TempoMode) => {
       state.sets.push(mode)
       state.v = { ...state.v, mode, line: LINE[mode] }
@@ -47,6 +49,8 @@ let host: HTMLDivElement
 beforeEach(() => {
   resetTempo()
   state.v = view('cruise')
+  state.held = []
+  state.started = []
   state.sets = []
   state.caps = []
   host = document.createElement('div')
@@ -63,67 +67,24 @@ const mount = async () => {
   await act(async () => root.render(<Ctx.Provider value={ctx}><TempoCells step={1} /></Ctx.Provider>))
   await act(async () => new Promise((r) => setTimeout(r, 0)))
 }
-const cells = () => [...host.querySelectorAll<HTMLButtonElement>('.nx-fx-cell')]
 const click = async (el: HTMLElement) => act(async () => void el.click())
-const tick = () => host.querySelector<HTMLElement>('.nx-tp-gauge .nx-tp-tick')!
-
-it('three words and two numbers: the mode, four cells lit up to it, the bar’s meter and line, a dot per seat', async () => {
+it('one switch acts immediately; no meters, seats, money or hidden gestures', async () => {
   await mount()
-  expect(cells().map((c) => c.getAttribute('aria-label'))).toEqual(['Standby', 'Cruise', 'Turbo', 'Max'])
-  expect(cells().map((c) => c.classList.contains('on'))).toEqual([true, true, false, false])
-  expect(host.querySelector('.nx-tp-mode')!.textContent).toBe('Cruise')
-  expect(host.querySelector('.nx-tp-gauge .nx-tp-nums')!.textContent).toBe('20%week50%')
-  expect(host.querySelector<HTMLElement>('.nx-tp-gauge .nx-tp-used')!.style.width).toBe('20%')
-  expect(host.querySelector<HTMLElement>('.nx-tp-gauge .nx-tp-room')!.style.width).toBe('30%')
-  expect(tick().style.left).toBe('50%')
-  const dots = [...host.querySelectorAll('.nx-tp-seats i')]
-  expect(dots.map((d) => d.classList.contains('on'))).toEqual([true, true, false, false, false])
-  // Nothing locked, no paragraph: no hint line, no « opens with ».
-  expect(host.querySelector('.nx-fx-hint')).toBeNull()
-  expect(host.textContent).not.toMatch(/tokens|GB|opens/i)
-})
-
-it('a tap on a cell moves the line on the bar first, then sets the mode; a second tap sets it at once', async () => {
-  await mount()
-  vi.useFakeTimers()
-  await click(cells()[2])
-  expect(tick().style.left).toBe('75%')
-  expect(host.querySelector('.nx-tp-mode')!.textContent).toBe('Turbo')
-  expect(cells()[2].classList.contains('preview')).toBe(true)
-  expect(state.sets).toEqual([])
-  await act(async () => void vi.advanceTimersByTime(2000))
-  expect(state.sets).toEqual(['turbo'])
-  await click(cells()[3])
-  await click(cells()[3])
-  expect(state.sets).toEqual(['turbo', 'max'])
-})
-
-it('a tap on the cell in use pauses at once; during a preview it goes back to the mode in use', async () => {
-  await mount()
-  vi.useFakeTimers()
-  await click(cells()[3])
-  await click(cells()[1])
-  expect(tick().style.left).toBe('50%')
-  await act(async () => void vi.advanceTimersByTime(3000))
-  expect(state.sets).toEqual([])
-  await click(cells()[1])
+  const toggle = () => host.querySelector<HTMLButtonElement>('[role="switch"]')!
+  expect(toggle().textContent).toBe('Automatic workOn')
+  expect(host.querySelectorAll('button')).toHaveLength(1)
+  expect(host.querySelector('.nx-tp-gauge')).toBeNull()
+  await click(toggle())
   expect(state.sets).toEqual(['pause'])
+  expect(toggle().getAttribute('aria-checked')).toBe('false')
+  await click(toggle())
+  expect(state.sets).toEqual(['pause', 'cruise'])
 })
-
-it('holding the bar shows one bar per meter, an unreadable one says so in one word, and the month’s money', async () => {
+it('a held start explains when and starts the same request on tap', async () => {
+  state.held = [{ messageId: 'message-123456789', text: 'Fix the header', error: 'Starts when your subscription has room.' }]
   await mount()
-  vi.useFakeTimers()
-  const gauge = host.querySelector<HTMLElement>('.nx-tp-gauge')!
-  await act(async () => {
-    gauge.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
-    vi.advanceTimersByTime(500)
-  })
-  const rows = [...host.querySelectorAll('.nx-tp-meter .nx-tp-nums')].map((r) => r.textContent)
-  expect(rows).toEqual(['8%Claude · 5 h50%', '3% estimatedCodex · week50%'])
-  expect(host.querySelector('.nx-tp-money')!.textContent).toContain('$0 of $0 this month')
-  // The cap starts at 0: it can only go up, by the person's tap.
-  const [less, more] = [...host.querySelectorAll<HTMLButtonElement>('.nx-tp-money button')]
-  expect(less.disabled).toBe(true)
-  await click(more)
-  expect(state.caps).toEqual([10])
+  expect(host.textContent).toContain(state.held[0].error)
+  const start = [...host.querySelectorAll('button')].find(b => b.textContent === 'Start now')!
+  await click(start)
+  expect(state.started).toEqual(['message-123456789'])
 })

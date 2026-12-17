@@ -259,3 +259,14 @@ describe('the person’s choices', () => {
     expect(new TempoStore(dir(), { WEEVILS_SPEED_MODE: 'veille' }).choice.global).toBe('standby')
   })
 })
+
+it('a Fable meter at 88% only holds Fable; Opus and Codex still start', () => {
+  const a = account()
+  a.meters.fable = { pct: 88, resetsAt: NOW + DAY, read: 'live' }
+  const st = state({ mode: 'turbo', accounts: [a] })
+  expect(admit(st, { repo: 'app', kind: 'usual', named: 'opus', word: false })).toMatchObject({ ok: true, model: 'opus' })
+  expect(admit(st, { repo: 'app', kind: 'hard', word: false })).toMatchObject({ ok: true, model: 'opus' })
+  expect(admit(st, { repo: 'app', kind: 'hard', named: 'fable', word: false })).toMatchObject({ ok: false, why: 'line' })
+  st.accounts = [...st.accounts, account(10, { provider: 'codex', rates: defaultRates('codex', 'plus') })]
+  expect(admit(st, { repo: 'app', kind: 'usual', provider: 'codex', word: false })).toMatchObject({ ok: true, model: 'gpt' })
+})

@@ -785,6 +785,7 @@ const tempo = ORCHESTRATOR
     })
   : null
 if (tempo) {
+  tempo.useRecommended()
   w.tempo = tempo
   setMoneyLeft(() => tempo.moneyLeft())
   setSpeedModeSource(() => legacyOf(tempo.speedMode()))
@@ -2415,6 +2416,12 @@ const server = http.createServer((req, res) => withLang(requestLang(req), async 
     if (!hasDevice(req) && isLocal(req) && jailedPeer(req.socket) && !jailedAllowed(req.method, url.pathname)) return json(res, 403, { error: tr(M).signInRequired })
     if (!door.tapAllowed(req, req.method, url.pathname) || !door.voiceAllowed(req, url.pathname, viaShortcut)) return json(res, 403, { error: tr(M).bossUserOnly })
     if (req.method === 'GET' && url.pathname === '/api/outbox/capabilities') return json(res, 200, { enabled: true, version: 1 })
+    if (req.method === 'GET' && url.pathname === '/api/outbox/held') return json(res, 200, outbox.heldStarts())
+    const nowStart = /^\/api\/outbox\/([a-zA-Z0-9_-]{16,120})\/now$/.exec(url.pathname)
+    if (req.method === 'POST' && nowStart) {
+      if (!door.speaksForUser(req)) return json(res, 403, { error: tr(M).bossUserOnly })
+      return json(res, outbox.startNow(nowStart[1]) ? 200 : 409, { ok: true })
+    }
     const receipt = /^\/api\/outbox\/([a-zA-Z0-9_-]{16,120})$/.exec(url.pathname)
     if (req.method === 'GET' && receipt) {
       const found = outbox.get(receipt[1])

@@ -4,6 +4,12 @@ import { defineMessages } from './index'
 export default defineMessages({
   fr: {
     title: 'demandes',
+    startNow: 'Démarrer maintenant',
+    startRequest: (id: string, text: string) => `Démarre maintenant la demande ${id} : ${text}`,
+    heldAutomatic: 'Démarre automatiquement dès qu’une place se libère.',
+    heldPause: 'Démarre quand tu réactives le travail automatique.',
+    heldLater: 'Attend ton Démarrer maintenant.',
+    startError: 'Départ non confirmé. Réessaie.',
     /** Une session envoyée sans nom connu. */
     aSession: 'une session',
     menu: 'demandes',
@@ -32,6 +38,12 @@ export default defineMessages({
   },
   en: {
     title: 'requests',
+    startNow: 'Start now',
+    startRequest: (id: string, text: string) => `Start request ${id} now: ${text}`,
+    heldAutomatic: 'Starts automatically as soon as a place is free.',
+    heldPause: 'Starts when you turn automatic work on.',
+    heldLater: 'Starts when you tap Start now.',
+    startError: 'Start was not confirmed. Try again.',
     aSession: 'a session',
     menu: 'requests',
     sessions: (n: number) => `${n} session${n === 1 ? '' : 's'}`,

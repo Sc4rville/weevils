@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import type { Session } from '../shared/api.ts'
 import type { Ask } from '../shared/ledger.ts'
 import { BossWakeups, DAILY_LIMIT, wakeContext } from './boss-wakeups.ts'
-import { queuesOf, NO_REPO, retryAfter } from './tempo-service.ts'
+import { TempoService, isWord, queuesOf, NO_REPO, retryAfter } from './tempo-service.ts'
 import { rollUp, weekUsdOf, figureOf, SpendLedger } from './spend-ledger.ts'
 
 const T = Date.UTC(2026, 10, 21, 10)
@@ -125,4 +125,44 @@ describe('the spend ledger', () => {
     l.quota({ at: T + 120_000, tool: 'claude', weekPct: 31, source: 's' })
     expect(l.data.quotas.map((q) => q.weekPct)).toEqual([30, 31])
   })
+})
+
+it('the latest explicit timing survives a stale handling label and a rewritten summary', () => {
+  expect(isWord(ask({ why: 'you-said-later', quote: 'later', more: [{ src: 'm2', quote: 'now', at: T, from: 'user' }] }))).toBe(true)
+  expect(isWord(ask({ text: 'Use Fable later', quote: 'use Fable later' }))).toBe(false)
+  expect(isWord(ask({ why: 'you-said-now', quote: 'now', more: [{ src: 'm2', quote: 'later', at: T, from: 'user' }] }))).toBe(false)
+})
+
+it('Pause still lets an explicit start wake weevboss', () => {
+ const w = new BossWakeups(dir())
+ w.intake({ key: 'explicit', at: T, request: 'r1', word: true, summary: 'Start now' })
+ expect(w.ready('pause', T)).toBe(true)
+ expect(w.claim('explicit-turn', true, T, 'pause').map(e => e.key)).toEqual(['explicit'])
+})
+
+it('a model-only quota interruption does not halve other models, and due starts keep their slot', async () => {
+ const sessions = [session({ id: 'cut', status: 'interrupted', settings: { model: 'fable' }, interrupted: { at: T, reason: 'quota', detail: 'Fable weekly limit reached' } }), ...Array.from({ length: 4 }, (_, i) => session({ id: `working-${i}`, status: 'working' }))]
+ const svc = new TempoService({ dir: dir(), sessions: () => sessions, projects: () => projects,
+  accounts: async () => [{ provider: 'claude', id: '', plan: 'Max 20x', reads: [{ window: 'week', pct: 20, resetsAt: T + 86400000, at: T }, { window: 'fable', pct: 88, resetsAt: T + 86400000, at: T }] }],
+  machines: async () => [{ id: 'main', name: 'Server', online: true, cores: 16, memGb: 64, gentle: false, working: 4, hot: false }],
+ }, {})
+ await svc.tick(T); await svc.setMode('max', T)
+ expect(svc.admitStart({ repo: 'other', tool: 'claude', model: 'opus', word: false }, T)).toMatchObject({ ok: true, model: 'opus' })
+ // Exhaust the step tokens. A due retry must not receive another step deadline.
+ svc.admitStart({ repo: 'second', tool: 'claude', word: false }, T)
+ svc.admitStart({ repo: 'third', tool: 'claude', word: false }, T)
+ expect(svc.admitStart({ repo: 'next', tool: 'claude', word: false }, T)).toMatchObject({ ok: false, why: 'step' })
+ expect(svc.admitStart({ repo: 'next', tool: 'claude', word: false, stepDue: true }, T + 60000)).toMatchObject({ ok: true })
+})
+it('a suppressed wake-up consumes no step and a new explicit now bypasses its cooldown', async () => {
+ const svc = new TempoService({ dir: dir(), sessions: () => [], projects: () => projects,
+  accounts: async () => [{ provider: 'claude', id: '', plan: 'Max 20x', reads: [{ window: 'week', pct: 20, resetsAt: T + 86400000, at: T }] }],
+  machines: async () => [{ id: 'main', name: 'Server', online: true, cores: 4, memGb: 16, gentle: false, working: 0, hot: false }],
+ }, {})
+ await svc.tick(T)
+ const first = svc.intake([ask()], T)
+ expect(first).toHaveLength(1)
+ expect(svc.intake([ask()], T + 31 * 60000)).toHaveLength(0)
+ expect(svc.admitStart({ repo: 'other', tool: 'claude', word: false }, T + 31 * 60000)).toMatchObject({ ok: true })
+ expect(svc.intake([ask({ why: 'you-said-now' })], T + 32 * 60000)).toHaveLength(1)
 })

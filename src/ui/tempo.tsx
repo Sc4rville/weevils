@@ -2,15 +2,14 @@
 // (next/src/factory.tsx TempoCells); here, what both apps share: the view and its changes (useTempo), the meter the
 // bar shows, a repo's priority star on its Requests page, and the classic app's one line in Settings.
 
-import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useState } from 'react'
-import { TEMPO_MODES, nextPriority, rankOf, type MeterView, type Priority, type TempoMode, type TempoView } from '../../shared/tempo.ts'
+import { TEMPO_MODES, rankOf, type MeterView, type Priority, type TempoMode, type TempoView } from '../../shared/tempo.ts'
 import { api } from '../api'
 import { useT } from '../i18n'
 import M from '../i18n/tempo'
 import { useApp } from './app-context'
 import { Icon } from './icons'
-import { PRIORITY_ICONS, TEMPO_ICONS } from './tempo-icons'
+import { TEMPO_ICONS } from './tempo-icons'
 import './tempo.css'
 
 let shared: { v: TempoView | null; at: number; inflight: Promise<TempoView | null> | null } = { v: null, at: 0, inflight: null }
@@ -68,37 +67,20 @@ export const usd = (x: number) => `$${Number.isInteger(x) ? x : x.toFixed(2)}`
 
 /** A repo's priority, at the top of its Requests page: a star (dim Normal, lit Focus), two bars for Hold; a tap
  *  cycles Normal → Focus → Hold. */
-export function PriorityStar({ repo }: { repo: string }) {
-  const t = useT(M)
-  const [v, act] = useTempo()
-  if (!v) return null
-  const p: Priority = v.priorities[repo] ?? 'normal'
-  return (
-    <button type="button" className={`ch tempo-ch tempo-star tempo-${p}`} aria-label={t.priorityAria(t.priority(p))} title={t.priority(p)}
-      onClick={() => {
-        navigator.vibrate?.(6)
-        void act.setPriority(repo, nextPriority(p)).catch(() => undefined)
-      }}>
-      <AnimatePresence mode="popLayout" initial={false}>
-        <motion.span key={p} className="tempo-ic" initial={{ y: 10, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: -10, opacity: 0 }} transition={{ duration: 0.18 }}>
-          <Icon name={PRIORITY_ICONS[p]} />
-        </motion.span>
-      </AnimatePresence>
-    </button>
-  )
+export function PriorityStar(_props: { repo: string }) {
+  return null
 }
-
 /** The global Tempo, a line of the classic app's Settings band: its icon and name; a tap sets the next mode. */
 export function TempoLine() {
   const t = useT(M)
   const [v, act] = useTempo()
   if (!v) return null
   return (
-    <button type="button" className="row tempo-row" aria-label={t.globalAria(t.name(v.mode))} onClick={() => void act.setMode(nextMode(v.mode)).catch(() => undefined)}>
+    <button type="button" className="row tempo-row" role="switch" aria-checked={v.mode !== 'pause'} aria-label={t.automaticWork} onClick={() => void act.setMode(v.mode === 'pause' ? 'cruise' : 'pause').catch(() => undefined)}>
       <span className="in">
         <span className="st" aria-hidden><Icon name={TEMPO_ICONS[v.mode]} /></span>
-        <span className="stack-text"><span className="ellipsis">{t.title}</span></span>
-        <span className="val">{t.name(v.mode)}</span>
+        <span className="stack-text"><span className="ellipsis">{t.automaticWork}</span></span>
+        <span className="val">{v.mode === 'pause' ? t.off : t.on}</span>
       </span>
     </button>
   )

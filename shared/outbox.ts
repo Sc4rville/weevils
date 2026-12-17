@@ -7,6 +7,7 @@ export interface OutboxReceipt {
   id?: string
   result?: { id?: string; ok?: boolean; [key: string]: unknown }
   error?: string
+  retryAt?: number
   /** A confirmed failure's cause, for one short line under the message (src/ui/outbox-status.tsx). */
   cause?: DeliveryCause
 }

@@ -34,6 +34,7 @@ export interface WakeEvent {
   notice?: string
   activity?: number
   request?: string
+  word?: boolean
   /** Exact ledger source and author, never inferred from words or repository adoption. */
   source?: string
   author?: string
@@ -195,11 +196,11 @@ export class BossWakeups {
   /** Follow-ups (results, questions, cuts, the self-check): from Cruise up. */
   allowed(mode: SpeedMode, enabled = proactiveEnabled()) { return followUpsAllowed(mode, enabled) }
   /** Tempo's starts: in every mode but Pause, the one rule (docs/product/tempo.md). */
-  intakeAllowed(mode: SpeedMode, enabled = proactiveEnabled()) { return enabled && mode !== 'pause' }
+  intakeAllowed(mode: SpeedMode, enabled = proactiveEnabled()) { return enabled && (mode !== 'pause' || this.s.pending.some(e => isIntake(e) && e.word)) }
   /** The events this mode may act on now. */
   private usable(mode: SpeedMode, enabled = proactiveEnabled()) {
     if (this.allowed(mode, enabled)) return this.s.pending
-    return this.intakeAllowed(mode, enabled) ? this.s.pending.filter(isIntake) : []
+    return this.intakeAllowed(mode, enabled) ? this.s.pending.filter(e => isIntake(e) && (mode !== 'pause' || e.word)) : []
   }
   used(now = Date.now()) {
     const day = dayKey(now)
@@ -221,7 +222,7 @@ export class BossWakeups {
     // Below Cruise, or past the daily cap of follow-ups, a turn takes only the starts; the rest stays pending.
     const onlyStarts = !this.allowed(mode) || (proactive && this.used(now) >= DAILY_LIMIT)
     if (onlyStarts && !this.intakeAllowed(mode)) return []
-    const take = onlyStarts ? this.s.pending.filter(isIntake).slice(0, 24) : this.s.pending.slice(0, 24)
+    const take = onlyStarts ? this.usable(mode).filter(isIntake).slice(0, 24) : this.usable(mode).slice(0, 24)
     if (!take.length) return []
     this.s.pending = this.s.pending.filter((e) => !take.includes(e))
     const events = take

@@ -244,6 +244,9 @@ export interface Follow {
   /** The journal's length when the adapter last read its state from it: longer, someone else wrote (the dispatcher
    *  started a turn, step 4), and the adapter reads its state again. */
   events?: number
+  /** Replayed without the lock (warmFollow): what it was replayed against. syncSession uses it only if the thread is
+   *  still exactly that under the lock; otherwise the session is read again there, as without it. */
+  warm?: { thread: string; leg: string; events: number; tip: string | undefined }
 }
 
 /** How often a running turn's ref follows its folder (03-sync-and-lease.md: a commit at each lease renewal that has
@@ -296,6 +299,13 @@ export async function syncSession(book: Weevbook, sessions: Sessions, src: Sourc
     } else committed = (rec.base ?? 0) + (await book.rawLines(rec.thread, leg, src.provider))
   }
   let f = follows?.get(key)
+  // Replayed without the lock (warmFollow): used only if the thread is exactly what it was replayed against.
+  if (f?.warm) {
+    const w = f.warm
+    const events = thread?.journal.events
+    if (!events || w.thread !== rec?.thread || w.leg !== leg || w.events !== events.length || w.tip !== events.at(-1)?.id) f = undefined
+    else f.warm = undefined
+  }
   // A session resumed into a new leg (resume.ts) is read again from what the journal says of that leg.
   if (f && (f.committedLines !== committed || (f.leg !== undefined && f.leg !== leg))) f = undefined
   // A session the dispatcher opened for a thread (step 4), followed before its record named the thread.
@@ -315,16 +325,7 @@ export async function syncSession(book: Weevbook, sessions: Sessions, src: Sourc
         f.offset = knownOffset
       } else {
         // The lines already in the weevbook, read again by the reader alone, then the turn from the journal.
-        let n = 0
-        for await (const l of linesOf(src.file, 0, st.size)) {
-          if (!('text' in l)) break
-          const p = parse(l.text)
-          adapter.feed(p === 'not-json' ? undefined : p.value)
-          f.offset = l.end
-          if (++n === committed) break
-          if (n % YIELD_EVERY === 0) await tick()
-        }
-        if (n < committed) throw new Error(`${src.file}: the weevbook has ${committed} lines of this session, the file ${n}`) // i18n-ignore: log line
+        f.offset = await replay(adapter, src.file, st.size, committed)
       }
       adapter.restore(thread.journal.events, leg)
     }
@@ -447,6 +448,69 @@ export async function syncSession(book: Weevbook, sessions: Sessions, src: Sourc
   }
   result.dirty = f.dirty
   return result
+}
+
+/** The first `committed` lines of a session fed to its adapter (the reader alone); the byte after the last of them. */
+async function replay(adapter: Adapter, file: string, size: number, committed: number): Promise<number> {
+  let n = 0
+  let offset = 0
+  for await (const l of linesOf(file, 0, size)) {
+    if (!('text' in l)) break
+    const p = parse(l.text)
+    adapter.feed(p === 'not-json' ? undefined : p.value)
+    offset = l.end
+    if (++n === committed) break
+    if (n % YIELD_EVERY === 0) await tick()
+  }
+  if (n < committed) throw new Error(`${file}: the weevbook has ${committed} lines of this session, the file ${n}`) // i18n-ignore: log line
+  return offset
+}
+
+/**
+ * The writer's work for a session it must read again from its first line (after a restart, or a session it stopped
+ * following), done without the weevbook's lock: the lines the weevbook already has are replayed into a new adapter,
+ * against the thread as read without the lock (Weevbook.peekThread). The follow is kept with what it was replayed
+ * against (`warm`); syncSession, under the lock, uses it only when the thread, its leg, its journal (length and last
+ * event) and its raw line count are still exactly those, and otherwise reads the session again itself, as before. So
+ * the long part (a transcript of tens of MB) no longer holds the lock, and nothing is written here.
+ *
+ * Does nothing for a session already followed, one without a thread yet, one moved to another machine, or one whose
+ * progress record already says where to go on from (no replay needed). Uses the session records as last loaded under
+ * the lock (Sessions.load may rewrite the file: never without the lock).
+ */
+export async function warmFollow(book: Weevbook, sessions: Sessions, src: Source, o: Pick<SyncOptions, 'account' | 'machine'>, follows: Map<string, Follow>): Promise<boolean> {
+  const key = sessionKey(src)
+  if (follows.has(key)) return false
+  const rec = sessions.get(key)
+  if (!rec || rec.moved) return false
+  // The raw segments first (cheap): most sessions after a restart have nothing new and need no replay.
+  const th = await book.peekThread(rec.thread, { journal: false })
+  if (!th) return false
+  const leg = rec.leg ?? 'L1'
+  const st = await fsp.stat(src.file)
+  const bytes = th.raw.get(`${leg}.${src.provider}`)?.bytes ?? 0
+  let committed: number
+  if (rec.lines !== undefined && rec.offset !== undefined && rec.rawBytes === bytes) {
+    // Where to go on from is known: nothing to replay when nothing came, else the known lines.
+    if (st.size <= rec.offset) return false
+    committed = rec.lines
+  } else committed = (rec.base ?? 0) + (await book.peekRawLines(th, leg, src.provider))
+  if (committed === 0) return false
+  const engine = `${src.provider}:${o.account(src.provider)}@${machinePart(o.machine)}`
+  const adapter = adapterFor(src, engine, st.mtimeMs)
+  const offset = await replay(adapter, src.file, st.size, committed)
+  const events = await book.peekEvents(rec.thread)
+  if (!events) return false
+  adapter.restore(events, leg)
+  const f: Follow = {
+    key, adapter, parsed: true, offset, committedLines: committed, raw: [], outs: [], mark: { raw: 0, outs: 0, offset },
+    thread: rec.thread, leg, refKey: '', refAt: 0, dirty: false, events: events.length,
+    warm: { thread: rec.thread, leg, events: events.length, tip: events.at(-1)?.id },
+  }
+  // Followed meanwhile (another round): that one stands.
+  if (follows.has(key)) return false
+  follows.set(key, f)
+  return true
 }
 
 /** A turn and its state, as far as commits go: a turn ended whose last lines may still come is still running. */

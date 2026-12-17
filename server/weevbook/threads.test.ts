@@ -99,7 +99,7 @@ function machine(w: ReturnType<typeof world>, name: string, o: { dispatcher?: bo
     walk(codexDir, 'codex')
     return out
   }
-  const writer = startWeevbookWriter({ dir, sessions, machine: name, home, codexDir, roots: [projects], sources, intervalMs: 3_600_000, quietMs: 300, composeMs: 3_600_000, log, checkpoint: checkpointHook({ dataDir: data, home, weevbookGitDir: path.join(dir, '.git'), log }) })
+  const writer = startWeevbookWriter({ dir, sessions, machine: name, home, codexDir, roots: [projects], sources, intervalMs: 3_600_000, firstMs: 3_600_000, quietMs: 300, composeMs: 3_600_000, log, checkpoint: checkpointHook({ dataDir: data, home, weevbookGitDir: path.join(dir, '.git'), log }) })
   const sync = new HubSync({ dir, dataDir: data, sessions, machine: name, hub: { url: w.hub, here: !!o.dispatcher }, steals: !!o.dispatcher, now: () => clock.t, log })
 
   // The engines: what each does next, and every request they got.
@@ -146,10 +146,12 @@ function machine(w: ReturnType<typeof world>, name: string, o: { dispatcher?: bo
     while (starts.length) out.push(await starts.shift()!)
     return out
   }
-  /** The writer reads what is new, then what the silence settles; the sync pushes it. */
+  /** The writer reads what is new, then what the silence settles; the sync pushes it. The writer runs only here (never
+   *  by its own timer: a round at a random moment of a loaded machine made two tests flaky, 17 Dec audit), and the
+   *  silence it waits for is real time: well past quietMs, so that a slow first flush still leaves it to settle. */
   const settle = async () => {
     await writer.flush()
-    await sleep(450)
+    await sleep(600)
     await writer.flush()
     await sync.round()
   }

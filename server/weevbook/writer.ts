@@ -11,7 +11,7 @@ import path from 'node:path'
 import type { Provider } from './journal.ts'
 import { Weevbook } from './store.ts'
 import { Budget, budgetFile } from './budget.ts'
-import { REF_MS, Sessions, accountOf, codexNames, commitSubject, sessionKey, syncSession, type Follow, type Source, type SyncOptions } from './sync.ts'
+import { REF_MS, Sessions, accountOf, codexNames, commitSubject, sessionKey, syncSession, warmFollow, type Follow, type Source, type SyncOptions } from './sync.ts'
 
 export interface WriterOptions {
   /** DATA_DIR/weevbook */
@@ -35,6 +35,11 @@ export interface WriterOptions {
   checkpoint?: SyncOptions['checkpoint']
   /** The disk budget (budget.ts); by default the weevbook's own, its state beside it. */
   budget?: Pick<Budget, 'check' | 'grew'>
+  /** The pause between two sessions, without the lock, so that another process waiting for it gets it (default 25 ms;
+   *  callers of this process are let in first anyway, Weevbook.yieldToWaiters). */
+  yieldMs?: number
+  /** When the first round runs (default: within a second). Tests that drive the writer by flush() put it far away. */
+  firstMs?: number
 }
 
 const MAX_QUEUE = 256
@@ -46,6 +51,7 @@ export function startWeevbookWriter(o: WriterOptions) {
   const quietMs = o.quietMs ?? 10_000
   const staleMs = o.staleMs ?? 30 * 60_000
   const composeMs = o.composeMs ?? 60_000
+  const yieldMs = o.yieldMs ?? 25
   const now = o.now ?? Date.now
   const log = o.log ?? ((l: string) => console.error(l))
   const codexHome = path.dirname(o.codexDir)
@@ -109,8 +115,14 @@ export function startWeevbookWriter(o: WriterOptions) {
       accountsAt = now()
     }
     const account = (p: Provider) => accounts.get(p) ?? accounts.set(p, accountOf(p, o.home, codexHome)).get(p)!
+    let first = true
     for (const [file, src] of queue) {
       if (stopped) return
+      // Between two sessions, without the lock: whoever waits for it goes first (the app, the hub sync, the
+      // connector), then a short pause for another process. After a restart up to 256 sessions catch up here, and
+      // taking the lock back at once kept everyone else out for 10-15 s (17 Dec audit).
+      if (!first) await book.yieldToWaiters({ pauseMs: yieldMs })
+      first = false
       // Room first (budget.ts): past the cap or on a nearly full disk nothing is written; the sessions are read on
       // from where they stopped once there is room (the queue keeps them, the files keep their lines).
       const room = await budget.check()
@@ -118,17 +130,23 @@ export function startWeevbookWriter(o: WriterOptions) {
         once('budget', room.reason === 'disk' ? 'paused, the disk is nearly full (weevbook-budget.json)' : 'paused, the weevbook reached its size cap (weevbook-budget.json)') // i18n-ignore: log line
         return
       }
+      // A session read again from its first line (a restart): its lines are replayed now, without the lock; under it,
+      // syncSession uses what was replayed only if nothing moved meanwhile (sync.ts warmFollow).
+      await warmFollow(book, sessions, src, { account, machine: o.machine }, follows).catch(() => undefined)
       if (!(await book.lock())) return // the command line holds it: next time
       let wrote = false
       try {
         queue.delete(file)
         await sessions.load()
         const st = await fsp.stat(file)
-        const r = await syncSession(book, sessions, src, { now: now(), quietMs, staleMs, roots: o.roots, machine: o.machine, account, codexNames: names, checkpoint: o.checkpoint }, follows)
+        // One clock for the sync and for the level it settles: a level taken after a slow sync could pass the one the
+        // sync used, and the silence it should have settled waited for the next level (a turn's end, 30 min).
+        const at = now()
+        const r = await syncSession(book, sessions, src, { now: at, quietMs, staleMs, roots: o.roots, machine: o.machine, account, codexNames: names, checkpoint: o.checkpoint }, follows)
         wrote = r.created || r.events > 0 || r.lines > 0
         dirty ||= wrote
         if (wrote) budget.grew(st.size - Math.max(0, seen.get(file)?.size ?? 0))
-        seen.set(file, { size: st.size, level: levelOf(now() - st.mtimeMs) })
+        seen.set(file, { size: st.size, level: levelOf(at - st.mtimeMs) })
       } catch (e) {
         once(file, e)
         // Read from the start next time, when the file grows or in a minute: what is in memory may not match the
@@ -139,7 +157,6 @@ export function startWeevbookWriter(o: WriterOptions) {
       } finally {
         await book.unlock(wrote).catch((e) => once('unlock', e))
       }
-      await new Promise<void>((r) => setImmediate(r))
     }
     if (unpublished.size && (await book.lock())) {
       try {
@@ -184,7 +201,7 @@ export function startWeevbookWriter(o: WriterOptions) {
 
   const timer = setInterval(round, interval)
   timer.unref?.()
-  setTimeout(round, Math.min(interval, 1000)).unref?.()
+  setTimeout(round, o.firstMs ?? Math.min(interval, 1000)).unref?.()
   return {
     stop() {
       stopped = true

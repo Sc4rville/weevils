@@ -5,7 +5,7 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { validateJournal, type JournalEvent } from './journal.ts'
 import { Weevbook, walk } from './store.ts'
-import { Sessions, syncSession, type Follow, type Source } from './sync.ts'
+import { Sessions, sessionKey, syncSession, warmFollow, type Follow, type Source } from './sync.ts'
 import { startWeevbookWriter } from './writer.ts'
 
 const FX = path.resolve(import.meta.dirname, '../../test/fixtures/weevbook/home')
@@ -139,6 +139,85 @@ describe('following a session (the writer in weevilsd)', () => {
     const messages = (ev: readonly JournalEvent[]) => ev.flatMap((e) => (e.type === 'message' || e.type === 'tool' ? [JSON.stringify([e.type, e.type === 'message' ? e.text : e.summary])] : []))
     expect(messages(got.events)).toEqual(messages((await only(a.book)).events))
     expect(got.raw).toEqual((await only(a.book)).raw)
+  })
+})
+
+describe('a session read again without the lock (warmFollow)', () => {
+  /** A session half written and synced, then the rest of it written: what a restart finds. */
+  async function halfway(name: string) {
+    const b = await open(name)
+    const file = path.join(tmp, name, path.basename(CLAUDE))
+    const { parts, times } = chunks(CLAUDE)
+    const cut = 20
+    fs.writeFileSync(file, parts.slice(0, cut).join(''))
+    const now = times.slice(0, cut).filter(Number.isFinite).at(-1)! + 2000
+    await syncSession(b.book, b.sessions, { file, provider: 'claude' }, opts(now), new Map())
+    fs.appendFileSync(file, parts.slice(cut).join(''))
+    return { ...b, src: { file, provider: 'claude' } as Source }
+  }
+
+  it('replays the lines the weevbook has outside the lock; under it, the sync goes on from there: the same thread', async () => {
+    const plain = await halfway('plain')
+    await syncSession(plain.book, plain.sessions, plain.src, opts(LATER), new Map())
+    const expected = await only(plain.book)
+
+    const w = await halfway('warm')
+    await w.book.unlock(true)
+    const follows = new Map<string, Follow>()
+    // Without the lock (another Weevbook holds it meanwhile): nothing written, the follow kept with what it read.
+    const other = await Weevbook.open(w.book.dir, 'laptop')
+    expect(await other.lock()).toBe(true)
+    expect(await warmFollow(w.book, w.sessions, w.src, { account: () => 'abc123', machine: 'laptop' }, follows)).toBe(true)
+    const f = follows.get(sessionKey(w.src))!
+    expect(f.warm).toBeDefined()
+    expect(f.committedLines).toBeGreaterThan(0)
+    await other.unlock(false)
+    // Already followed: nothing more to do.
+    expect(await warmFollow(w.book, w.sessions, w.src, { account: () => 'abc123', machine: 'laptop' }, follows)).toBe(false)
+
+    expect(await w.book.lock()).toBe(true)
+    await syncSession(w.book, w.sessions, w.src, opts(LATER), follows)
+    // Used as it was: the same follow, no longer marked.
+    expect(follows.get(sessionKey(w.src))).toBe(f)
+    expect(f.warm).toBeUndefined()
+    const got = await only(w.book)
+    expect(validateJournal(got.events)).toEqual([])
+    expect(shape(got.events)).toEqual(shape(expected.events))
+    expect(got.raw).toEqual(expected.raw)
+  })
+
+  it('is left aside when the thread moved between the replay and the lock: the session is read again under it', async () => {
+    const plain = await halfway('plain')
+    const pid = (await only(plain.book)).id
+    const w = await halfway('warm')
+    const id = (await only(w.book)).id
+    await w.book.unlock(true)
+    const follows = new Map<string, Follow>()
+    expect(await warmFollow(w.book, w.sessions, w.src, { account: () => 'abc123', machine: 'laptop' }, follows)).toBe(true)
+    const f = follows.get(sessionKey(w.src))!
+    // Another writer adds to the thread meanwhile (the dispatcher, the connector).
+    const note = (t: string) => ({ id: `01M7HSBBM0${t}`, at: '2026-11-17T10:00:30.000Z', leg: null, type: 'note' as const, kind: 'debug' as const, text: 'meanwhile' })
+    const other = await Weevbook.open(w.book.dir, 'laptop')
+    await other.lock()
+    await other.append(id, { events: [note('0000000000000001')] })
+    await other.unlock(true)
+    await plain.book.append(pid, { events: [note('0000000000000001')] })
+
+    expect(await w.book.lock()).toBe(true)
+    await syncSession(w.book, w.sessions, w.src, opts(LATER), follows)
+    expect(follows.get(sessionKey(w.src))).not.toBe(f)
+    await syncSession(plain.book, plain.sessions, plain.src, opts(LATER), new Map())
+    // Both read back from the disk (the journal in memory keeps its keys in the order they were written).
+    await plain.book.unlock(true)
+    await w.book.unlock(true)
+    const again = await Weevbook.open(plain.book.dir, 'laptop')
+    await again.lock()
+    const mine = await Weevbook.open(w.book.dir, 'laptop')
+    await mine.lock()
+    const got = await only(mine)
+    expect(validateJournal(got.events)).toEqual([])
+    expect(shape(got.events)).toEqual(shape((await only(again)).events))
+    expect(got.raw).toEqual((await only(again)).raw)
   })
 })
 

@@ -210,6 +210,24 @@ describe('a session nobody placed', () => {
     expect(mux.spawnWv).not.toHaveBeenCalled()
   })
 
+  it('Off checks live placement even when the last seat estimate is full', async () => {
+    const { TempoService } = await import('./tempo-service.ts')
+    const dir = fs.mkdtempSync(path.join(DATA_DIR, 'placement-'))
+    const svc = w.tempo = new TempoService({ dir, sessions: () => [], projects: () => [],
+      accounts: async () => [{ provider: 'claude', id: '', plan: 'Max 20x', reads: [{ window: 'week', pct: 81, resetsAt: null, at: Date.now() }] }],
+      machines: async () => [{ id: 'server', name: 'Server', online: true, cores: 2, memGb: 8, gentle: false, working: 4, hot: true }],
+    }, {})
+    await svc.tick()
+    await svc.setMode('off')
+    heat.hot = true
+    w.remotes = [remote('busy', true, { hot: true })] as any
+    const input = { projectId: '', tool: 'claude' as const, text: 'job', from: 'weevboss' }
+    await expect(w.create(input)).rejects.toMatchObject({ status: 429 })
+    w.remotes = [remote('free', true, { hot: false })] as any
+    await expect(w.create(input)).resolves.toMatchObject({ id: 'on-free' })
+    expect(mux.spawnWv).not.toHaveBeenCalled()
+  })
+
   it('never repeats an uncertain start and waits if every machine is hot', async () => {
     const first = remote('first', true)
     w.remotes = [first] as any

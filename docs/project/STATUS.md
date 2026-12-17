@@ -1,7 +1,7 @@
 # Status
 <!-- Rewritten (never appended) when where the project stands changes, by the agent that landed the work. 50 lines at most. The italic line says when, by whom and at which commit. -->
 
-_Updated 2026-12-17 by codex · shared mascot motion (D-48)_
+_Updated 2026-12-17 by claude (session f72ed1d3) · commit dd5bfb39_
 **Health:** on track; every open request was checked against what is served on 13 Dec (r1166), the rest is listed.
 
 ## Now
@@ -11,7 +11,8 @@ _Updated 2026-12-17 by codex · shared mascot motion (D-48)_
 - One install line on Mac and Linux; the onboarding runs once at first launch (the person connects their own AI, then
   the phone, then whether to keep their conversations) and ends at their first real request.
 - The app shows every Claude Code and Codex session by project, on several machines (a main one and others through a
-  tunnel); new work goes to the least busy machine, or to a preferred one (a setting of each install).
+  tunnel); new work goes to the least busy machine, or to a preferred one (a setting of each install). One started by
+  hand in a terminal shows live and quiet; « Continue here » moves it into weevils between turns (D-60).
 - weevboss at the top: a request ledger that never loses an ask (`weevils asks`), goals, the person's own choices
   gathered in For you, wake-ups on events; it runs on the AI the person connected and switches quietly when it runs out.
 - For you: decisions, living links, a picture only when a post has a real one (D-37); a talk is one card answered in place, told at a mental age (D-31); a status is one card updated in place, a moment stays as written (D-54). Looks: D-29, D-36, D-38.

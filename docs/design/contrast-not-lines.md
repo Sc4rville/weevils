@@ -2,7 +2,7 @@
 
 The owner's rule, for every screen and every theme: **say it with contrast, colour and layout; never underline,
 rule off or outline something to make it stand out or to keep things apart.** weevils owns its environment, it does
-not pollute it.
+not pollute it. It is the lines part of [Fit the system](fit-the-system.md).
 
 - **Emphasis is weight and contrast.** A link or the one action reads by its colour, its weight, a small arrow; no
   underline. Something quiet is quieter (lower opacity, lighter weight), not boxed.

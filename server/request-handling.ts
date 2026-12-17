@@ -41,9 +41,13 @@ const LATER = /\b(plus tard|later|apres|after|this weekend|ce week-?end|le week-
 /** What the user's own words say about timing: 'now', 'later', or nothing. Exported for tests. */
 export function explicitTiming(words: string): 'now' | 'later' | undefined {
   const w = fold(words)
-  // « pas urgent » says later, even though it holds « urgent ».
-  if (LATER.test(w)) return 'later'
+  // Explicit timing wins over an incidental reference to tomorrow's reset. Never
+  // turn a negated instruction into a priority start.
+  if (/\b(not now|pas maintenant|pas urgent|not urgent|no rush|pas presse)\b/.test(w)) return 'later'
   if (NOW.test(w)) return 'now'
+  if (LATER.test(w)) return 'later'
+  // i18n-ignore: direct user corrections, in English or French.
+  if (/^\s*(?:correction\b|(?:stop|non|no)[,.:!\s-]+(?:this|that|it|wrong|not|ce|c'|ca|pas|tu|le|la)\b|(?:ce n'est|c'est) pas (?:le bon|la bonne)\b|(?:this|that)(?: is|’s|'s) (?:wrong|not the|the wrong)\b)/.test(w)) return 'now'
   return undefined
 }
 

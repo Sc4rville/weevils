@@ -69,6 +69,8 @@ describe('the plain-voice rule', () => {
       expect(projectInstructions(l)).toContain('gh repo create')
       // Every session gives the exact page that does the thing (2026-12-15), never a homepage.
       expect(projectInstructions(l)).toContain('(https://hpanel.hostinger.com/domain/example.com/dns)')
+      // Every UI change fits the design system already there (the owner's TLOU rule, 2026-12-17).
+      expect(projectInstructions(l)).toContain('docs/design/fit-the-system.md')
     }
   })
 

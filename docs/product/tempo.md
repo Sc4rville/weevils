@@ -5,13 +5,16 @@ pauses. It rechecks saved briefs immediately. Machine capacity and real provider
 paces starts. **Paused** waits for a manual start. The server keeps the saved choice, repo priorities and monthly
 spending cap across restarts. The default spending cap remains zero.
 
-Automatic checks each meter separately. It estimates the time to use the balance from the average rate since
-the window opened. If that time exceeds the time until reset, the threshold rises to 100% within the last 36
-hours of a weekly meter or the last hour of a five-hour meter. The final hour of a week and final five minutes
-of a short window always release the reserve. Weekly pacing also ends when that reserve is released. The same
-threshold applies to new starts and running work. A missing reset time leaves the usual threshold in place.
+Automatic budgets each account and window independently. The available pace in percentage points per hour
+is the remaining percentage divided by the exact hours until reset. Expected demand is the larger of the
+account's average hourly use over seven days and the work still booked, plus the new brief. Reservations
+count only up to the reset. A meter with no known reset can only block at a confirmed provider limit.
+An expired reading stops blocking immediately even if the provider's cache still shows 100%.
+Forecasts never interrupt running work.
 
-Held starts show their condition and **Start now**. The latest timing instruction wins over earlier messages.
+**Start now**, a direct correction and an explicit “now” skip forecasts and automatic pacing. Explicit
+deferrals still apply. Priority determines the order of queued briefs. Only autonomous helpers wait for
+burst tokens. Use `weevils send <id> "…" --interrupt` for a correction to a running session.
 
 Internally, provider meters, capacity, pacing and spend protection remain in `server/tempo.ts` and
 `server/tempo-service.ts`. A model-specific quota cannot apply provider-wide backoff unless a shared meter is full.
@@ -22,13 +25,12 @@ brief and author in a private outbox. With `--ask rN`, the ledger and the factor
 explicit “now” releases it, and a cancellation or a dispatch elsewhere prevents a second start. The next intake
 skips requests with saved starts. The server links the session to its request on dispatch.
 
-Deferred starts are durable outbox entries. A scheduled step carries its admission entitlement through retry and
-restart, so competing automatic work cannot indefinitely push the promised step forward. Other real constraints
-can still hold it; its text then names the condition. Start now prioritizes that same entry, preserving its identity
-and at-most-once delivery. Only the authenticated person's browser may invoke it. Failed/uncertain deliveries are
-never silently replayed by this control.
+The outbox rechecks quota holds every 20 seconds and capacity every five seconds. It keeps the
+brief visible until delivery, even during a retry. After a restart it checks pending starts immediately.
+Start now prioritizes that same entry, including a tap arriving during a retry. Only the authenticated
+person's browser may invoke it. Failed or uncertain deliveries are never silently replayed.
 
-Intake filters cooldowns before planning: a suppressed wake-up consumes no start token. Explicit now bypasses that
+Intake filters cooldowns before planning. Explicit now bypasses that
 cooldown and can wake weevboss even while automatic work is paused.
 
 Coverage: tempo arithmetic, service/intake, start door, outbox restart/deadline/idempotency, ledger timing,

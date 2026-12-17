@@ -20,8 +20,8 @@ import {
   type ClaudeModel, type Effort, type MeterView, type MeterWindow, type ModelId, type Priority, type Provider, type TaskKind, type TempoMode, type TempoView,
 } from '../shared/tempo.ts'
 import {
-  TempoStore, adjustSeats, admit, baseSeatsOf, book, brakes, effortOf, estimatePct, learnRate, mainMeter, meterLine, modeSeats, namedModelOf, placeStart, plan,
-  providerError, ratesOf, refill, relax, rollDay, seatsNow, seatsOf, todayOf,
+  TempoStore, adjustSeats, admit, baseSeatsOf, book, brakes, effortOf, estimatePct, learnRate, mainMeter, modeSeats, namedModelOf, placeStart, plan,
+  providerError, ratesOf, refill, relax, seatsNow, seatsOf, todayOf,
   type Account, type Backoff, type Booking, type Bucket, type MachineSeats, type MeterRead, type PlannedStart, type Queued, type RateSample, type Refusal, type RepoState,
   type SeatAdjust, type TempoState,
 } from './tempo.ts'
@@ -116,7 +116,7 @@ export interface RepoQueue {
 /** The person's own word on a request: their « now », or a model they named. */
 type Timing = Pick<Ask, 'why' | 'text'> & Partial<Pick<Ask, 'quote' | 'more' | 'from'>>
 function timingOf(a: Timing) {
-  const words = [a.from && a.from !== 'user' ? undefined : a.quote, ...(a.more ?? []).filter(m => m.from === 'user').map(m => m.quote)]
+  const words = [a.from && a.from !== 'user' ? undefined : (a.quote || a.text), ...(a.more ?? []).filter(m => m.from === 'user').map(m => m.quote)]
   return words.map(w => w && explicitTiming(w)).filter(Boolean).at(-1)
 }
 export const asksLater = (a: Timing) => (timingOf(a) ?? (a.why === 'you-said-later' ? 'later' : undefined)) === 'later'
@@ -170,7 +170,7 @@ export function retryAfter(mode: TempoMode, times: number): number {
 // ---------------------------------------------------------------- what the brake and the resume say
 
 export const BRAKE_TEXT =
-  'Tempo: this subscription reached the line of the current mode. Finish the step you are on, write in two lines where you stopped and what is left, then end your turn. You will be told to carry on when the window reopens.' // i18n-ignore: model context
+  'Tempo: the provider reports that this subscription is exhausted. Finish the step you are on, write in two lines where you stopped and what is left, then end your turn. You will be told to carry on when the window reopens.' // i18n-ignore: model context
 export const RESUME_TEXT = 'Tempo: the window has room again. Carry on where you stopped.' // i18n-ignore: model context
 
 export interface IntakeStart extends PlannedStart {
@@ -192,7 +192,6 @@ interface LastRead {
 interface Saved {
   bookings: Booking[]
   paused: { ask: string; session: string; repo: string; kind: TaskKind; at: number }[]
-  dayStarts: Record<string, { daysLeft: number; pct: number }>
   backoff: Partial<Record<Provider, Backoff>>
   adjust: Record<string, SeatAdjust>
   /** Hours worked per account (provider:id) and model, since weevils started counting. */
@@ -239,7 +238,7 @@ export class TempoService {
     this.d = d
     this.store = new TempoStore(d.dir, env)
     this.file = path.join(d.dir, 'tempo-state.json')
-    this.s = { bookings: [], paused: [], dayStarts: {}, backoff: {}, adjust: {}, cum: {}, days: {}, last: {}, samples: [], accruedAt: 0, errors: {}, money: { month: '', usd: 0, at: 0 } }
+    this.s = { bookings: [], paused: [], backoff: {}, adjust: {}, cum: {}, days: {}, last: {}, samples: [], accruedAt: 0, errors: {}, money: { month: '', usd: 0, at: 0 } }
     try {
       const j = JSON.parse(fs.readFileSync(this.file, 'utf8'))
       if (j && typeof j === 'object') this.s = { ...this.s, ...j }
@@ -273,14 +272,26 @@ export class TempoService {
     return this.mode()
   }
 
+  async readyForStart() {
+    if (!this.last) await this.tick()
+  }
+
+  private refreshing?: Promise<TempoView>
+  /** Held starts share one read across all lanes, including the first retry after a restart. */
+  async refreshForStart(now = Date.now()) {
+    if (!this.last || now - this.last.at >= 15_000) await this.tick(now)
+  }
+
+  tick(now = Date.now()): Promise<TempoView> {
+    return this.refreshing ??= this.refresh(now).finally(() => { this.refreshing = undefined })
+  }
+
   /** Every 2 minutes: the work done since the last tick, the meters of every account, the unit learned, the machines'
    *  seats, the provider errors, the money; the view recomputed. */
-  async tick(now = Date.now()): Promise<TempoView> {
+  private async refresh(now: number): Promise<TempoView> {
     this.accrue(now)
     const [acc, mach] = await Promise.all([this.d.accounts().catch(() => null), this.d.machines().catch(() => null)])
     if (acc) this.accounts = this.accountsOf(acc, now)
-    else this.accounts = this.accounts.map((a) => rollDay(a, now))
-    for (const a of this.accounts) if (a.dayStart) this.s.dayStarts[accKey(a.provider, a.id)] = a.dayStart
     if (mach) {
       this.machines = mach.map((m) => {
         const base = baseSeatsOf(m)
@@ -369,7 +380,9 @@ export class TempoService {
         }
         meters[w] = estimatePct({ read, last, workPct, window: w, now })
       }
-      return rollDay({ provider: m.provider, id: m.id, ...(m.plan ? { plan: m.plan } : {}), meters, rates, ...(this.s.dayStarts[key] ? { dayStart: this.s.dayStarts[key] } : {}) }, now)
+      const activity = this.weekHours(key, now)
+      for (const model of Object.keys(activity) as ModelId[]) activity[model] = activity[model]! / (7 * 24)
+      return { provider: m.provider, id: m.id, ...(m.plan ? { plan: m.plan } : {}), meters, rates, activity }
     })
   }
 
@@ -435,7 +448,7 @@ export class TempoService {
       const s = byId.get(b.session)
       if (!s) return now - b.at < PENDING_MS
       if (s.status === 'working') return true
-      if (s.tool === 'codex' && s.lastActivityAt >= b.at) return false
+      if (s.lastActivityAt >= b.at && s.status !== 'needs_user') return false
       if (s.status === 'needs_user') return true
       return now - Math.max(s.lastActivityAt, b.at) < IDLE_MS
     })
@@ -449,7 +462,7 @@ export class TempoService {
     for (const a of this.accounts) {
       for (const w of ['week', 'five', 'fable'] as MeterWindow[]) {
         const m = a.meters[w]
-        if (m) meters.push({ provider: a.provider, account: a.id, window: w, line: meterLine(LINE[mode], w, m, now), pct: Math.round(Math.max(0, Math.min(100, m.pct))), resetsAt: m.resetsAt, read: m.read, ...(a.plan ? { plan: a.plan } : {}) })
+        if (m) meters.push({ provider: a.provider, account: a.id, window: w, line: LINE[mode], pct: Math.round(Math.max(0, Math.min(100, m.pct))), resetsAt: m.resetsAt, read: m.read, ...(a.plan ? { plan: a.plan } : {}) })
       }
     }
     const main = mainMeter(meters, LINE[mode])
@@ -518,11 +531,7 @@ export class TempoService {
     if (save) this.save()
   }
 
-  /**
-   * One more agent, at the one door every start goes through (core.ts create): a start Tempo already planned (its
-   * request handed to weevboss) takes its booking with the kind weevboss rated; any other needs a seat, a step, room
-   * in its repo and under the line, unless it is the person's own word. A Hold repo starts nothing but their word.
-   */
+  /** Recheck a planned reservation against the actual model, or book a new brief. */
   admitStart(o: { livePlacement?: boolean; repo: string; tool: Provider; kind?: TaskKind; model?: ClaudeModel; effort?: Effort; ask?: string; word: boolean; stepDue?: boolean; parent?: string }, now = Date.now()): AdmitResult {
     this.settle(now)
     const kind = o.kind ?? 'usual'
@@ -544,9 +553,9 @@ export class TempoService {
       return { ok: true, booking: pending.id, provider: pending.provider, model, claudeModel: isClaudeModel(model) ? model : null, effort: effortOf(kind, o.effort), kind }
     }
     if (st.mode !== 'off' && !o.word && this.store.priorityOf(o.repo) === 'hold') return { ok: false, why: 'hold', retryAt: null }
-    const running = this.d.sessions().reduce((n, s) => n + (s.projectId === o.repo ? agentsIn(s) : 0), 0)
+    const running = o.parent ? this.d.sessions().reduce((n, s) => n + (s.projectId === o.repo ? agentsIn(s) : 0), 0) : 0
     const wish = { livePlacement: o.livePlacement, repo: o.repo, kind, ...(named ? { named } : {}), word: o.word, provider: o.tool, ...(o.parent ? { parent: o.parent } : {}) }
-    const a = admit({ ...st, bucket: o.stepDue ? { ...st.bucket, tokens: Math.max(1, st.bucket.tokens) } : st.bucket, bookings: st.mode === 'off' ? st.bookings : padRepo(st.bookings, o.repo, running, now) }, wish)
+    const a = admit({ ...st, bucket: o.stepDue ? { ...st.bucket, tokens: Math.max(1, st.bucket.tokens) } : st.bucket, bookings: !o.parent || st.mode === 'off' ? st.bookings : padRepo(st.bookings, o.repo, running, now) }, wish)
     if (!a.ok) return a
     const b: Booking = { id: crypto.randomUUID(), ...(o.ask ? { ask: o.ask } : {}), repo: o.repo, provider: a.provider, account: a.account, model: a.model, kind, hours: a.hours, word: o.word, ...(o.parent ? { parent: o.parent } : {}), at: now }
     const next = book(st, b)
@@ -574,7 +583,7 @@ export class TempoService {
   }
 
   /**
-   * Once a minute: the brake (agents that would cross the line stop after their step; Fable at its own cap carries on
+   * On intake, check actual provider limits (Fable at its own cap carries on
    * with Opus), the paused ones resumed when there is room, and the queued requests due now, each raised once and
    * again later and later (1 h, 2 h… a day at most) if weevboss could not start it.
    */
@@ -617,7 +626,7 @@ export class TempoService {
       queue.push({ ask: p.ask, repo: p.repo, since: p.at, kind: p.kind, word: false })
       repos[p.repo] ??= { priority: this.store.priorityOf(p.repo), running: 0, freeSince: null }
     }
-    const out = plan({ ...st0, bookings: this.s.bookings }, queue, repos, { newId: () => crypto.randomUUID() })
+    const out = plan({ ...st0, bookings: this.s.bookings }, queue, repos, { newId: () => crypto.randomUUID(), livePlacement: !!this.d.localMachine })
     this.bucket = out.state.bucket
     this.s.bookings = [...out.state.bookings]
     const names = new Map(projects.map((p) => [p.id, p.name]))

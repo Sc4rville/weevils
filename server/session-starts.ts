@@ -4,7 +4,7 @@ import { trustedFrom, trustedSource } from './http.ts'
 import type { Weevils } from './core.ts'
 import M from './i18n/core.ts'
 import { lang, tr, withLang } from './i18n.ts'
-import { Outbox, OutboxDeferred, OutboxError, type OutboxTask } from './outbox.ts'
+import { deliveryContext, Outbox, OutboxDeferred, OutboxError, type OutboxTask } from './outbox.ts'
 import { isWord, asksLater } from './tempo-service.ts'
 
 type Start = Omit<Parameters<Weevils['create']>[0], 'cwd'>
@@ -29,8 +29,8 @@ export class SessionStarts {
     }
     this.w.ledger?.onChange(sync)
     sync()
-    if (this.w.tempo?.mode() === 'off') this.box.recheckStarts()
-    else this.box.start()
+    // Re-evaluate old deadlines against the current balance, including after an upgrade.
+    this.box.recheckStarts()
   }
 
   has(ask: string) { return !!this.box.pending(ask) }
@@ -85,7 +85,7 @@ export class SessionStarts {
 
   private async retry({ body }: OutboxTask) {
     // A restart can leave a deadline due before the first periodic meter and machine read.
-    await this.w.tempo?.view()
+    if (!deliveryContext.getStore()?.startNow) await this.w.tempo?.refreshForStart()
     const input = body.input as Start
     const a = input.ask ? this.w.ledger?.ask(input.ask) : undefined
     if (body.ask && (!a || a.status === 'done' || a.status === 'dropped' ||

@@ -1,11 +1,10 @@
 // Tempo's long run (r1152): 36 fortnights of requests, the person's own sessions, provider errors and an agent asking
 // for 50 helpers at once, driven through plan(), admit() and brakes() exactly as the service calls them, against
-// meters that move with the work. It checks the two promises: weevils' own work never takes a meter past its mode's
-// line, and never more agents run than the machines online have seats. Seeded: the same run every time.
+// meters that move with the work. Check reservations before reset and machine capacity at each step.
 import { describe, expect, it } from 'vitest'
-import { BOOK_HOURS, LINE, PER_REPO, TEMPO_MODES, type ModelId, type Priority, type TaskKind, type TempoMode } from '../shared/tempo.ts'
+import { BOOK_HOURS, PER_REPO, TEMPO_MODES, type ModelId, type Priority, type TaskKind, type TempoMode } from '../shared/tempo.ts'
 import {
-  admit, book, brakes, defaultRates, meterLine, modeSeats, plan, providerError, refill, relax, rollDay, seatsOf,
+  admit, book, brakes, defaultRates, modeSeats, plan, providerError, refill, relax, seatsOf,
   type Account, type Backoff, type Booking, type Bucket, type MachineSeats, type Queued, type RepoState, type TempoState,
 } from './tempo.ts'
 
@@ -37,7 +36,7 @@ interface Agent {
 }
 
 describe('Tempo over 36 fortnights', () => {
-  it('never takes a meter past the mode’s line, never runs more agents than seats, and still gets the work done', () => {
+  it('never books work past reset capacity, never runs more agents than seats, and still gets the work done', () => {
     const r = rng(20261214)
     const pick = <T,>(xs: readonly T[]) => xs[Math.floor(r() * xs.length)]
     const rates = defaultRates('claude', 'Max 20x')
@@ -61,7 +60,7 @@ describe('Tempo over 36 fortnights', () => {
     const starts: number[] = []
 
     const sync = () => {
-      account = rollDay({ ...account, meters: { week: { pct: pct.week, resetsAt: weekReset, read: 'live' }, five: { pct: pct.five, resetsAt: fiveReset, read: 'live' }, fable: { pct: pct.fable, resetsAt: weekReset, read: 'live' } } }, now)
+      account = { ...account, meters: { week: { pct: pct.week, resetsAt: weekReset, read: 'live' }, five: { pct: pct.five, resetsAt: fiveReset, read: 'live' }, fable: { pct: pct.fable, resetsAt: weekReset, read: 'live' } } }
       const working = agents.length
       const v = seatsOf(vps)
       vps.working = Math.min(working, v)
@@ -114,8 +113,8 @@ describe('Tempo over 36 fortnights', () => {
         // The person's own work shows on the meters as it goes.
         for (const a of agents) if (a.person) work(a, DT / H)
 
-        // The brake: agents about to cross the line stop after their step and go back to the queue.
-        for (const br of brakes(state(mode), DT / MIN)) {
+        // Only a confirmed limit can pause a running agent.
+        for (const br of brakes(state(mode))) {
           const a = agents.find((x) => x.b.id === br.booking)
           if (!a) continue
           if (br.action === 'opus') {
@@ -157,6 +156,11 @@ describe('Tempo over 36 fortnights', () => {
           queue = queue.filter((x) => x !== q)
           const b = out.state.bookings.find((x) => x.ask === s.ask && x.at === now)!
           agents.push({ b, left: BOOK_HOURS[s.kind] * (0.5 + r()), ask: q, person: false, repo: s.repo })
+          // Check the whole reservation at admission, before simulated usage is clamped.
+          if (!q.word) for (const w of ['week', 'five', 'fable'] as const) {
+            const hours = Math.min(b.hours, (account.meters[w]!.resetsAt! - now) / H)
+            if (pct[w] + hours * (rates[w][b.model] ?? 0) > 100 + 1e-9) stats.overLine++
+          }
           stats.started++
           if (!q.word) starts.push(now)
           if (priorities[s.repo] === 'hold') expect(q.word).toBe(true)
@@ -167,16 +171,14 @@ describe('Tempo over 36 fortnights', () => {
         sync()
         if (agents.length > totalSeats()) stats.overSeats++
 
-        // A step of weevils' work: it never takes a meter past the line.
+        // Advance the simulated workload.
         const h = DT / H
         let mine = 0
         for (const a of agents) {
           if (a.person) continue
-          const line = (w: 'week' | 'five' | 'fable') => a.b.word ? 100 : meterLine(LINE[mode], w, account.meters[w]!, now)
-          const was = { ...pct }
           work(a, h)
           mine += h
-          if ((pct.week > line('week') + 1e-9 && pct.week > was.week) || (pct.five > line('five') + 1e-9 && pct.five > was.five) || (pct.fable > line('fable') + 1e-9 && pct.fable > was.fable && !a.b.word)) stats.overLine++
+
         }
         stats.weevilsHours += mine
         for (const a of agents) a.left -= h

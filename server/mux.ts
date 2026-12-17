@@ -320,6 +320,8 @@ export interface ScreenDialog {
   detail?: string
   options: { id: string; label: string }[]
   selected: number
+  /** Answers that combine (AskUserQuestion multiSelect): each option toggles, `submit` is the option that sends them. */
+  multi?: { submit?: string }
 }
 
 /** A question with its labeled answers, or a settings menu (kind 'settings'); never the ordinary composer. */

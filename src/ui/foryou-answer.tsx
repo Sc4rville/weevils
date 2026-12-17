@@ -10,6 +10,7 @@ import { api } from '../api'
 import { useT } from '../i18n'
 import M from '../i18n/foryou'
 import { useApp } from './app-context'
+import { ChoiceCard } from './choice-card'
 import { dismissNotice } from './notice-store'
 
 /** The session a question post waits on, while it still waits on an answer to tap on its screen. */
@@ -18,7 +19,7 @@ export function waitingChoices(item: ForYouItem, sessions: readonly Session[]): 
   const s = sessions.find((x) => x.id === item.sessionId)
   // A typed prompt on the screen (« › … ») is not a choice; a question with nothing to tap gets the box only.
   if (!s || s.status !== 'needs_user' || /^[›❯>]\s/.test(s.attention ?? '') || !s.choices?.length) return null
-  return { session: s, choices: s.choices.slice(0, 4) }
+  return { session: s, choices: s.choices.slice(0, 8) }
 }
 
 /** Is a post one that waits on the person: a question, from a session or weevboss, that can be answered. */
@@ -49,22 +50,50 @@ export function useChoose(item: ForYouItem) {
   return { live, chosen, err, choose }
 }
 
-/** Under a « needs you » post: its answers to tap, then « Answer ». */
+/** Under a « needs you » post: its answers as one card (choice-card.tsx: an aligned list, ticks when they combine, one
+ *  Send), then « Answer ». Answers that combine are toggled on the agent's screen one by one, then its own « Submit ». */
 export function AnswerLine({ item, write }: { item: ForYouItem; write?: () => void }) {
   const t = useT(M)
   const { live, chosen, err, choose } = useChoose(item)
+  const [sentMany, setSentMany] = useState<string[] | null>(null)
+  const [manyErr, setManyErr] = useState('')
   if (!asksYou(item)) return null
-  const picked = chosen ? live?.choices.find((c) => c.id === chosen) : undefined
+  const submit = live?.session.multiChoice?.submit
+  const many = !!live?.session.multiChoice
+  const options = live ? live.choices.filter((c) => c.id !== submit).map((c) => ({ id: c.id, label: c.label.replace(/^✓\s+/, '') })) : []
+  // Ticked already on the agent's screen: shown ticked, and only what changes is toggled there.
+  const initial = live ? live.choices.filter((c) => c.id !== submit && /^✓\s/.test(c.label)).map((c) => c.id) : []
+  const send = async (ids: string[]) => {
+    if (!live) return
+    if (!many) return choose(ids[0])
+    setManyErr('')
+    setSentMany(ids)
+    try {
+      for (const id of options.map((c) => c.id).filter((id) => ids.includes(id) !== initial.includes(id))) await api.key(live.session.id, `choice:${id}`)
+      if (submit) await api.key(live.session.id, `choice:${submit}`)
+      dismissNotice(sessionNoticeKey(live.session))
+    } catch (e) {
+      setSentMany(null)
+      setManyErr((e as Error).message)
+      throw e
+    }
+  }
+  const said = sentMany ? options.filter((c) => sentMany.includes(c.id)).map((c) => c.label) : chosen ? options.filter((c) => c.id === chosen).map((c) => c.label) : null
   return (
     <>
-      <p className="in fy-answer">
-        {/* Each answer stands on its own, apart from the next by room alone: no dots between them. */}
-        {picked ? <span className="fy-answer-sent"><span aria-hidden>✓ </span>{picked.label}</span> : live?.choices.map((c) => (
-          <button key={c.id} type="button" className="living lk-do" onClick={() => void choose(c.id)}>{c.label}</button>
-        ))}
-        {write && !picked && <button type="button" className="living lk-open" data-look="field" onClick={write} aria-haspopup="dialog">{t.tapAnswer}</button>}
-      </p>
-      {err && <p className="in fy-answer-err" role="alert">{err}</p>}
+      {live && options.length > 0 && (
+        <div className="in fy-choose-plain">
+          {said ? (
+            <ul className="fy-dec-said">{(said.length ? said : [t.decisionNone]).map((l) => <li key={l}><span aria-hidden>✓ </span>{l}</li>)}</ul>
+          ) : <ChoiceCard choices={options} many={many} onSend={send} initial={many ? initial : []} />}
+        </div>
+      )}
+      {write && !said && (
+        <p className="in fy-answer">
+          <button type="button" className="living lk-open" data-look="field" onClick={write} aria-haspopup="dialog">{t.tapAnswer}</button>
+        </p>
+      )}
+      {(err || manyErr) && <p className="in fy-answer-err" role="alert">{err || manyErr}</p>}
     </>
   )
 }

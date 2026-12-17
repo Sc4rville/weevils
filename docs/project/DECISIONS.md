@@ -15,6 +15,9 @@
 ## D-53 · 2026-12-17 · Design principle: every addition blends into the existing interface (the element itself changes, nothing laid on top), no clutter, strict alignment, one coherent design language across all themes; ses
 - **Why:** the owner, 17 Dec 03:45: integrate, don't clutter, don't pollute, clear design philosophy and alignment, no full freestyle.
 - **From:** the owner · claude (session 8d7a7bcd)
+- Every UI change fits the design system already there (the owner's TLOU rule): nothing added, clear alignment, no freestyle
+- **Why:** the owner's standing rule (17 Dec): screens kept gaining one-off lines, outlines, sizes and controls; a change should look as if it had always been there. Written in docs/design/fit-the-system.md, CONTRIBUTING.md and every session's instructions (server/i18n/agent-tools.ts)
+- **From:** owner, r1349
 - **Status:** active
 
 ## D-52 · 2026-12-17 · Audit findings are for agents: kept in the repo, never a page, a For you post or a question for the owner; at most one plain sentence about what changed for him, after the fix landed

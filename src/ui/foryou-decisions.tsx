@@ -1,7 +1,7 @@
 // A « decisions » post (shared/foryou.ts ForYouDecision): the few choices that are the person's alone, in one place.
 // Each open one is a card of its own, inverted on the post's band (ink ground, the band's colour for the words: what
-// waits for you, readable at a glance on every theme): where it waits, the short question, and its answers as chips to
-// tap; a list is ticked in small boxes, then sent. A tap records the answer and sends it back to where the question
+// waits for you, readable at a glance on every theme): where it waits, the short question, and its answers as one
+// aligned list with one Send (choice-card.tsx); a list is ticked, a single pick goes by itself after a moment. A tap records the answer and sends it back to where the question
 // waits (server/foryou.ts decide); the card then says what was answered. Answered before this look: one quiet line at
 // the end (« 4 answered »), opened with a tap; the post's title counts only what is still open.
 import { useRef, useState } from 'react'
@@ -9,6 +9,7 @@ import type { ForYouDecision, ForYouItem } from '../../shared/foryou.ts'
 import { api } from '../api'
 import { useT } from '../i18n'
 import M from '../i18n/foryou'
+import { ChoiceCard } from './choice-card'
 import { useForYouOpen } from './foryou-open'
 import { useForYou } from './foryou-store'
 
@@ -18,7 +19,6 @@ function Decision({ item, d, onAnswer }: { item: ForYouItem; d: ForYouDecision; 
   const t = useT(M)
   const fy = useForYou()
   const open = useForYouOpen()
-  const [ticked, setTicked] = useState<string[]>([])
   // Sent and not yet back in the stream: shown as answered at once, so a second tap has nothing to hit.
   const [sent, setSent] = useState<string[] | null>(null)
   const [err, setErr] = useState('')
@@ -35,6 +35,7 @@ function Decision({ item, d, onAnswer }: { item: ForYouItem; d: ForYouDecision; 
     } catch (e) {
       setSent(null)
       setErr((e as Error).message)
+      throw e
     }
   }
   const labels = answered ? d.choices.filter((c) => answered.includes(c.id)).map((c) => c.label) : []
@@ -49,28 +50,8 @@ function Decision({ item, d, onAnswer }: { item: ForYouItem; d: ForYouDecision; 
         <ul className="fy-dec-said">
           {(labels.length ? labels : [t.decisionNone]).map((l) => <li key={l}><span aria-hidden>✓ </span>{l}</li>)}
         </ul>
-      ) : d.many ? (
-        <>
-          <ul className="fy-dec-ticks">
-            {d.choices.map((c) => (
-              <li key={c.id}>
-                <label className="fy-dec-tick">
-                  <input type="checkbox" checked={ticked.includes(c.id)} onChange={(e) => setTicked((v) => (e.target.checked ? [...v, c.id] : v.filter((x) => x !== c.id)))} />
-                  <span className="fy-dec-box" aria-hidden />
-                  <span>{c.label}</span>
-                </label>
-              </li>
-            ))}
-          </ul>
-          <p className="fy-dec-picks">
-            <button type="button" className="fy-dec-pick main" disabled={!ticked.length} onClick={() => void send(ticked)}>{t.decisionSend(ticked.length)}</button>
-            <button type="button" className="fy-dec-pick" onClick={() => void send([])}>{t.decisionNone}</button>
-          </p>
-        </>
       ) : (
-        <p className="fy-dec-picks">
-          {d.choices.map((c) => <button key={c.id} type="button" className="fy-dec-pick" onClick={() => void send([c.id])}>{c.label}</button>)}
-        </p>
+        <ChoiceCard choices={d.choices} many={!!d.many} none onSend={send} />
       )}
       {err && <p className="fy-dec-err" role="alert">{err}</p>}
     </section>

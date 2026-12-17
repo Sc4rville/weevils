@@ -1155,7 +1155,8 @@ export class Weevils {
         const state = this.stuckOr(p, screen, reading)
         if (state.kind === 'none' && reading.composer && !reading.working) this.unsentWatch(p, screen)
         if (state.kind === 'question') {
-          dialog = { question: state.question, ...(state.detail ? { detail: state.detail } : {}), options: state.choices, selected: state.menu?.selected ?? -1 }
+          const submit = state.multi ? state.choices.find((c, i) => state.menu?.options[Number(c.id.slice(c.id.lastIndexOf(':') + 1))]?.raw === 'Submit' || (i === state.choices.length - 1 && /submit|envoyer/i.test(c.label)))?.id : undefined
+          dialog = { question: state.question, ...(state.detail ? { detail: state.detail } : {}), options: state.choices, selected: state.menu?.selected ?? -1, ...(state.multi ? { multi: submit ? { submit } : {} } : {}) }
           screenAttention = state.question
           if (state.name.startsWith('unknown')) this.keepUnknown(p.name, screen, state.name)
         } else if (state.kind === 'auto') void this.answerAuto(p.name, screen, state)
@@ -1627,7 +1628,7 @@ export class Weevils {
       status,
       ...(noticeId ? { noticeId } : {}),
       attention: status === 'needs_user' ? attention : undefined,
-      ...(status === 'needs_user' && pane?.screenDialog?.options.length ? { choices: pane.screenDialog.options, ...(pane.screenDialog.detail ? { attentionDetail: pane.screenDialog.detail } : {}) } : {}),
+      ...(status === 'needs_user' && pane?.screenDialog?.options.length ? { choices: pane.screenDialog.options, ...(pane.screenDialog.detail ? { attentionDetail: pane.screenDialog.detail } : {}), ...(pane.screenDialog.multi ? { multiChoice: pane.screenDialog.multi } : {}) } : {}),
       // Waiting with nothing to tap (a hook notification, a question read without answers) and no input box on screen:
       // Continue / Go back, never a card that blocks without a button. With an input box, the composer is the answer.
       ...(status === 'needs_user' && !ask && !pane?.screenDialog?.options.length && pane?.screenFallback ? { choices: pane.screenFallback } : {}),
@@ -1711,7 +1712,7 @@ export class Weevils {
       title: p.title,
       status: p.screenAttention ? 'needs_user' : now - p.createdAt > DONE_AFTER_MS ? 'done' : 'working',
       attention: p.screenAttention,
-      ...(p.screenDialog ? { choices: p.screenDialog.options, ...(p.screenDialog.detail ? { attentionDetail: p.screenDialog.detail } : {}) } : {}),
+      ...(p.screenDialog ? { choices: p.screenDialog.options, ...(p.screenDialog.detail ? { attentionDetail: p.screenDialog.detail } : {}), ...(p.screenDialog.multi ? { multiChoice: p.screenDialog.multi } : {}) } : {}),
       cwd: p.cwd,
       openedAt: p.createdAt,
       lastActivityAt: p.createdAt,
@@ -2932,10 +2933,8 @@ export class Weevils {
     const repoGuess = input.repo ?? project?.repos[0]
     // Your factory: nothing new starts on a machine you turned off.
     if (input.machineId && this.machineOff(input.machineId)) throw new OutboxError(409, tr(M).machineOff(this.snapshot().machines.find((m) => m.id === input.machineId)?.name ?? input.machineId))
-    // Tempo (server/tempo-service.ts): the one door every new agent goes through, on the main machine. Agents and
-    // weevboss start under the mode's line, seats, steps and the repo's limit, with the model its table gives for the
-    // task's kind; the person's own word (a start from the app, a request where they said « now » or named a model)
-    // skips the line up to the real limit. The other machine's create() below is not asked again.
+    // Warm up the meters once, including a direct start during server boot.
+    await this.tempo?.readyForStart()
     const t = this.tempoAdmit(input, author)
     try {
       const made = await this.createAdmitted({ ...input, ...(t.model ? { model: t.model } : {}), ...(t.effort ? { effort: t.effort } : {}) }, project, repoGuess)
@@ -2958,14 +2957,14 @@ export class Weevils {
     const word = !author || !!deliveryContext.getStore()?.startNow || (!!ask && isWord(ask))
     const kind: TaskKind | undefined = isTaskKind(input.kind) ? input.kind : undefined
     const model = named ?? (ask && input.tool === 'claude' ? namedModelOf(ask.text) : undefined)
-    const parent = author && author !== 'weevboss' ? (input.parentSession || input.sourceThreadId) : undefined
+    const parent = !ask && author && author !== 'weevboss' ? (input.parentSession || input.sourceThreadId) : undefined
     const r = this.tempo.admitStart({ livePlacement: !input.machineId && !input.cwd, repo: input.projectId || NO_REPO, tool: input.tool, ...(kind ? { kind } : {}), ...(model ? { model } : {}), ...(effort ? { effort } : {}), ...(ask ? { ask: ask.id } : {}), word, stepDue: deliveryContext.getStore()?.stepDue, ...(parent ? { parent } : {}) })
     if (!r.ok) {
       const mode = this.tempo.mode()
       const at = r.retryAt ? new Date(r.retryAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: userTz() }) : null
       const waiting = tr(M).tempoWaits(r.why, mode[0].toUpperCase() + mode.slice(1), LINE[mode], at)
       const seats = r.why === 'seats' || r.why === 'repo'
-      throw new OutboxDeferred(r.retryAt ?? Date.now() + (seats ? 5000 : 60_000), tr(M).notKept(seats), r.why === 'step', waiting)
+      throw new OutboxDeferred(r.retryAt ?? Date.now() + (seats ? 5000 : 20_000), tr(M).notKept(seats), r.why === 'step', waiting)
     }
     // The person's own start keeps their usual model unless they named one; an agent's or weevboss's gets the table's.
     const pick = named ?? (author && input.tool === 'claude' ? (r.claudeModel ?? undefined) : model)
@@ -4092,14 +4091,14 @@ export class Weevils {
       wakeups.observe(this.sessions().filter((s) => !turns.isTurn(s.id) && s.id !== this.orchestratorId && !isScratchDir(s.cwd) && !isTestBrief(this.store.get(s.id)?.firstPrompt)), asks, now, { dispatched, automated })
       // The light periodic self-check (every 2 h at most, never in Pause/Standby): free unless something new waits.
       if (canWake() && wakeups.allowed(speedMode())) wakeups.selfCheck(this.waitingOnUser(now), now)
-      // Tempo: the queued requests due now, once a minute (in every mode but Pause; the rule is in server/tempo.ts).
-      if (this.tempo && now - this.lastIntake >= 60_000) {
+      // Tempo: the queued requests due now, twice a minute (in every mode but Pause; the rule is in server/tempo.ts).
+      if (this.tempo && now - this.lastIntake >= 30_000) {
         this.lastIntake = now
         for (const st of this.tempo.intake(asks, now)) {
           const a = asks.find((x) => x.id === st.ask)
           if (!a) continue
           wakeups.intake({ key: `intake:${st.ask}:${now}`, at: now, request: st.ask, word: st.why === 'word', project: st.repo, source: a.src, author: a.from,
-            summary: `Tempo ${st.mode} in ${st.project}: start request ${st.ask} now (weevils new … --ask ${st.ask} --kind light|usual|hard as you rate it; Tempo's table picks the model, ${st.model} for a ${st.kind} task${st.effort ? `, effort ${st.effort}` : ''})${st.why === 'floor' ? ' (it waited its limit)' : st.why === 'word' ? ' (the person said so)' : ''}: ${a.text}` }) // i18n-ignore: model context, never shown
+            summary: `Tempo ${st.mode} in ${st.project}: start request ${st.ask} now (weevils new … --ask ${st.ask} --kind light|usual|hard as you rate it; Tempo's table picks the model, ${st.model} for a ${st.kind} task${st.effort ? `, effort ${st.effort}` : ''})${st.why === 'word' ? ' (the person said so)' : ''}: ${a.text}` }) // i18n-ignore: model context, never shown
         }
       }
       this.tellOutcomes(now)

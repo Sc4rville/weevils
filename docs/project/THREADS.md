@@ -83,9 +83,10 @@
 - **Updated:** 2026-12-16
 
 ## T-17 · Six new themes: physical-phone review
-- **Waits on:** owner · since 2026-12-16
-- **Next:** Mist, Glade, Floe, Orbit, Arcade and Ribbon checked in Chromium and WebKit at 320, 390 and 1440 px, including the three glass dark halves. Check Safari, touch feedback and reduced motion on a physical phone.
-- **Updated:** 2026-12-16
+- **Waits on:** agent · since 2026-12-17
+- **Next:** First take out the lines they draw (outlined cards, bubbles and box, rules under rows and headings, Arcade's outlined send button, Ribbon's bars): docs/design/audit-2026-12-17.md items 1-3, D-53. Then the owner's check on a physical phone: Safari, touch feedback, reduced motion (Chromium and WebKit at 320, 390 and 1440 px already passed).
+- **Requests:** r1349
+- **Updated:** 2026-12-17
 
 ## T-18 · Living weevil: physical iPhone motion review
 - **Waits on:** owner · since 2026-12-17

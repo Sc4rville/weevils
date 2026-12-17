@@ -178,6 +178,9 @@ export interface Session {
   noticeId?: string
   /** Live selector options; ids are validated against the current screen before choosing. */
   choices?: { id: string; label: string }[]
+  /** The choices combine (an AskUserQuestion with multiSelect): ticked, then sent together with `submit` (the app's
+   *  ChoiceCard toggles each ticked one, then that one). */
+  multiChoice?: { submit?: string }
   /** What exactly the question is about (the command, the reason), in plain words, when the dialog says it. */
   attentionDetail?: string
   /** status = needs_user sans dialogue : le tour fini sur une question ou une demande (shared/asks.ts), pour l'action rapide. */

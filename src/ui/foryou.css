@@ -2133,3 +2133,35 @@ button.fy-dec-from { opacity: 1; }
   width: 20px;
   height: 20px;
 }
+
+/* A question's answers (choice-card.tsx, 2026-12-17): one aligned list, the same width and spacing for every row, the
+   picked ones filled in the card's colour; no outline, no line between them. One Send under them, filled once there
+   is something to send; a single pick fills it from the left while it waits to go by itself. */
+.fy-dec-list { display: flex; flex-direction: column; gap: 6px; margin: 14px 0 0; padding: 0; list-style: none; }
+.fy-dec-opt {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 10px 14px; border: 0;
+  border-radius: var(--card-r, 0); background: color-mix(in oklab, var(--dec-ink, var(--c)) 12%, transparent); color: inherit;
+  font: inherit; font-size: 0.9375rem; font-weight: 600; line-height: 1.3; text-align: left; cursor: pointer;
+  transition: background-color .14s ease-out, color .14s ease-out;
+}
+@media (hover: hover) { .fy-dec-opt:hover:not(:disabled):not(.on) { background: color-mix(in oklab, var(--dec-ink, var(--c)) 20%, transparent); } }
+.fy-dec-opt.on { background: var(--dec-ink, var(--c)); color: var(--dec-ground, var(--ink)); font-weight: 750; }
+.fy-dec-opt:disabled:not(.on) { opacity: .45; cursor: default; }
+.fy-dec-opt:focus-visible { outline: var(--focus-halo); outline-offset: 2px; }
+.fy-dec-mark { flex: none; display: grid; place-items: center; width: 18px; height: 18px; }
+.fy-dec-mark .ic { width: 16px; height: 16px; }
+.fy-dec-sends { display: flex; align-items: center; gap: 16px; margin: 12px 0 0; }
+.fy-dec-send {
+  position: relative; overflow: hidden; min-height: 44px; padding: 0 18px; border: 0; border-radius: var(--card-r, 0);
+  background: var(--dec-ink, var(--c)); color: var(--dec-ground, var(--ink)); font: inherit; font-size: 0.9375rem; font-weight: 800; cursor: pointer; isolation: isolate;
+}
+.fy-dec-send:disabled { background: color-mix(in oklab, var(--dec-ink, var(--c)) 18%, transparent); color: inherit; opacity: .6; cursor: default; }
+.fy-dec-send.waiting { background: color-mix(in oklab, var(--dec-ink, var(--c)) 55%, transparent); }
+.fy-dec-send.waiting::before { content: ''; position: absolute; inset: 0; z-index: -1; background: var(--dec-ink, var(--c)); transform-origin: left; animation: fy-dec-fill linear both; animation-duration: inherit; }
+@keyframes fy-dec-fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@media (prefers-reduced-motion: reduce) { .fy-dec-send.waiting::before { animation: none; transform: none; } }
+.fy-dec-send:focus-visible, .fy-dec-none:focus-visible { outline: var(--focus-halo); outline-offset: 3px; }
+.fy-dec-none { padding: 0; border: 0; background: none; color: inherit; font: inherit; font-size: 0.9375rem; font-weight: 600; opacity: .75; cursor: pointer; }
+.fy-dec-choose.sent .fy-dec-send { opacity: .6; }
+/* Under a session's post (foryou-answer.tsx): the same list on the post's own ground, in its ink, no card around it. */
+.fy-choose-plain { --dec-ink: var(--ink); --dec-ground: var(--c, var(--agent)); padding-top: 4px; }

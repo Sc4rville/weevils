@@ -2,6 +2,11 @@
 
 <!-- Append-only, newest first. Never rewrite the substance of a past decision: supersede it with a new one and mark the old one "superseded by D-n". The heading alone must state the decision. -->
 
+## D-55 · 2026-12-17 · Tempo is removed: sessions start when asked; only machine load, the monthly money cap for paid extras and model rules remain.
+- **Why:** the owner, 17 Dec: Tempo held every start tonight, ignored his 'now' and was impossible to understand.
+- **From:** claude (session 812b79d6)
+- **Status:** active
+
 ## D-54 · 2026-12-17 · Every page weevils makes (weevboss, sessions, any user's install) uses a built-in page-design skill backed by a curated design bank: every element useful, more useful content rather than less, beauty
 - **Why:** the owner wants every weevils user to get magnificent pages without noticing (17 Dec)
 - **From:** claude (session b2eccd29)

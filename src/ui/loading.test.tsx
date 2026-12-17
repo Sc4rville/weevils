@@ -53,7 +53,7 @@ it('the only text in the scene, empty state and miniature belongs to the live re
     for (const [view, pose] of [
       [<WeevilLoading kind="feed" />, 'walking'],
       [<WeevilEmpty label="No posts" />, 'resting'],
-      [<WeevilMark label="Reconnecting" />, 'walking'],
+      [<WeevilMark label="Reconnecting" />, 'resting'], // the walk is the writing's own (2026-12-18)
       [<WeevilMark label="No results" resting />, 'resting'],
     ] as const) {
       act(() => root.render(view))

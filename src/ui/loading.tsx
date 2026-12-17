@@ -33,11 +33,13 @@ export function Syncing({ kind = 'loading' }: { kind?: LoadingKind }) {
   return <Announcement label={slow ? t.slow : t[kind]} />
 }
 
-/** Fits a single row without covering a conversation or moving its controls. */
-export function WeevilMark({ label, resting = false }: { label: string; resting?: boolean }) {
+/** Fits a single row without covering a conversation or moving its controls. Still: the weevil walks in one place
+ *  only, under the last message of the thread being written (convo/presence.tsx, 2026-12-18: « l'animation … marche
+ *  dans des endroits random »); a wait elsewhere shows it resting, its words said to the screen reader. */
+export function WeevilMark({ label }: { label: string; resting?: boolean }) {
   return (
     <span className="wv-mark">
-      <Weevil miniature walking={!resting} />
+      <Weevil miniature walking={false} />
       <Announcement label={label} />
     </span>
   )
@@ -55,7 +57,8 @@ export function WeevilEmpty({ label, className = '', inline = false }: { label: 
 export function WeevilLoading({ inline = false, kind = 'loading' }: { inline?: boolean; kind?: LoadingKind }) {
   return (
     <div className={`weevil-loading${inline ? ' inline' : ''}`}>
-      <Weevil walking />
+      {/* A page that opens walks; a thread or a list loading inside a screen rests (the walk is the writing's own). */}
+      <Weevil walking={!inline} />
       <Syncing kind={kind} />
       {!inline && <div className="weevil-skeleton" aria-hidden="true">
         <div className="weevil-skeleton-card"><i /><i /><i /></div>

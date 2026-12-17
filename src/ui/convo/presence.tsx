@@ -112,7 +112,7 @@ function useElapsed(since: number | null | undefined, hidden: boolean): string {
 }
 
 /** The three dots: they breathe by opacity only; a static « … » under reduced motion or in a hidden tab. */
-const Dots = () => (
+export const Dots = () => (
   <span className="dots" aria-hidden>
     <i />
     <i />

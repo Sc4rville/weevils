@@ -25,7 +25,8 @@ import { improvingProject, mainProjectRank, selfProject } from '../../src/ui/rec
 import { Ctx, DEFAULT_THEME, colorSlots, themeColor, themeOf, useDeviceDark, wornTheme, type AppCtx, type Page, type Theme } from '../../src/ui/app-context.tsx'
 import { PageView, SessionTalkEdge, SessionTalkSlot } from '../../src/ui/pages.tsx'
 import { FootBand } from '../../src/ui/bands.tsx'
-import { Collapse, WorkingMark, composerLook, spring, threadLook } from '../../src/ui/bits.tsx'
+import { Collapse, composerLook, spring, threadLook } from '../../src/ui/bits.tsx'
+import { Dots } from '../../src/ui/convo/presence.tsx'
 
 // Every box to write in next is the roomy one weevboss has (docs/next-interaction.md).
 composerLook.multiline = true
@@ -1228,8 +1229,11 @@ function pageFacts(p: Page): { kind: string; id?: string; title?: string } {
 function StripInner({ working }: { working: boolean }) {
   return (
     <>
-      {working ? <WorkingMark author="weevboss" /> : <WeevbossLogo className="nx-logo" />}
+      {/* weevboss at work, seen from a session: its logo with the dots, never its walking weevil (that one is under the
+          last message of its own thread only). */}
+      <WeevbossLogo className="nx-logo" />
       <span className="nx-row-title">weevboss</span>
+      {working && <span className="nx-strip-dots"><Dots /></span>}
       <span className="nx-right nx-chev"><Icon name="chevron" dir="down" /></span>
     </>
   )

@@ -1364,3 +1364,4 @@ html ::-webkit-scrollbar { display: none; }
 :is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer .lens-menu .suggest { max-width: none; }
 :is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer .lens-menu .suggest[data-on] { background: color-mix(in oklab, currentColor 18%, transparent); font-weight: 600; }
 .nx-recent.nx-recent-row { touch-action: pan-y; }
+.nx-strip-dots { display: inline-flex; align-items: center; margin-left: 6px; }

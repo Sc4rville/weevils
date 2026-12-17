@@ -282,7 +282,7 @@ it('the engine at work is a quiet word on the line of a row that works or waits,
   expect(host.querySelector('.engine-name')).toBeNull()
 })
 
-it('a project\'s running site: nothing while the project is folded; unfolded, one quiet coloured link « See the site », no icon, that opens it in the app', async () => {
+it('a project\'s running site: nothing while the project is folded; unfolded, one quiet coloured link « See the site », no icon, that opens the site on the first tap', async () => {
   siteList.splice(0, siteList.length, { id: 'mac:shop', name: 'shop', machine: 'mac', port: 5173, projectId: 'shop', open: '/?__wv=k5173.mac' })
   const pages: unknown[] = []
   const snap = { now: NOW, projects: [project], sessions: [s('a', 5)], optimizers: [] } as unknown as Snapshot
@@ -294,8 +294,10 @@ it('a project\'s running site: nothing while the project is folded; unfolded, on
   expect(link.querySelector('.living.lk-look')).not.toBeNull()
   expect(link.querySelector('svg, .nx-mark')).toBeNull()
   expect(link.classList.contains('nx-row')).toBe(false)
-  await tap(link)
-  expect(pages).toEqual([{ kind: 'site', id: 'mac:shop' }])
+  // A plain link opened on the first tap (in a tab of its own); only an iPhone's home-screen app opens it as a page.
+  expect(link.getAttribute('href')).toBe('/?__wv=k5173.mac')
+  expect(link.getAttribute('target')).toBe('_blank')
+  expect(pages).toEqual([])
   // Folded by a tap on its name: the link goes with its sessions.
   await tap(host.querySelector('.nx-project-head'))
   expect(host.querySelector('.nx-site-row')).toBeNull()

@@ -30,7 +30,7 @@ describe('delivered', () => {
     expect(delivered(rec({ commits: [{ at: NOW - 3 * H, ids: ['aa11bb22'] }], land: { at: NOW, id: 'aa11bb22', known: true, pushed: false } }), idle, NOW)).toMatchObject({ text: '1 commit, pushed nowhere', stuck: expect.stringMatching(/pushed nowhere; the session stopped/) })
     // A commit made after a failed push is still not pushed; a push sent to the background later says nothing.
     expect(delivered(rec({ commits: [{ at: NOW - 15 * H, ids: ['978b9b52'] }], push: { at: NOW - 15 * H - 5, ok: false, error: 'could not read Username' } }), idle, NOW).stuck).toMatch(/push failed 15 h ago/)
-    expect(delivered(rec({ commits: [{ at: NOW - H, ids: ['aa11bb22'] }], push: { at: NOW - H + 1, ok: true, target: 'feat/x', tip: 'aa11bb22' }, land: { at: NOW, id: 'aa11bb22', known: true } }), idle, NOW).text).toBe('1 commit, pushed to feat/x, on no branch that ships')
+    expect(delivered(rec({ commits: [{ at: NOW - H, ids: ['aa11bb22'] }], push: { at: NOW - H + 1, ok: true, target: 'feat/x', tip: 'aa11bb22' }, land: { at: NOW, id: 'aa11bb22', known: true } }), idle, NOW).text).toBe('1 commit, pushed to feat/x, waits for a merge')
     expect(delivered(undefined, idle, NOW)).toEqual({})
     // A commit printed twice counts once; on the local branch only, it is pushed nowhere.
     const here = delivered(rec({ commits: [{ at: NOW - 2 * H, ids: ['11aa22bb'] }, { at: NOW - 2 * H + 5, ids: ['11aa22bb'] }], land: { at: NOW, id: '11aa22bb', known: true, on: 'next', install: true, pushed: false } }), idle, NOW)

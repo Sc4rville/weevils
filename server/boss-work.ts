@@ -76,7 +76,10 @@ export function delivered(r: WorkRecord | undefined, s: Pick<Session, 'status' |
     // Stuck: the reason is in the STUCK list, the row says it in three words.
     return stopped ? { text: `${what} NOT pushed (push failed)`, stuck: `${what} not pushed, push failed ${ago(now - push.at)}: ${why}`, since: push.at, why } : { text: `${what}, push failed: ${why}` } // i18n-ignore: model context
   }
-  if (push?.ok && covers) return { text: `${what}, pushed${push.target ? ` to ${push.target}` : ''}${l?.known && !l.on ? ', on no branch that ships' : ''}` } // i18n-ignore: model context
+  // Pushed to a side branch git here knows: it waits for a merge. Pushed to next or main, the id checked was most likely
+  // rewritten on the way (a rebase before the push): nothing more is said.
+  const side = l?.known && !l.on && !!push?.target && !/^(next|main|master)$/.test(push.target)
+  if (push?.ok && covers) return { text: `${what}, pushed${push.target ? ` to ${push.target}` : ''}${side ? ', waits for a merge' : ''}` } // i18n-ignore: model context
   if (n) {
     // Seen by git on this machine as held by no remote: stuck once the session stopped. Otherwise (another machine, a
     // repository with no remote) it is said, never flagged.

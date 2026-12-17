@@ -113,3 +113,9 @@
 - **Waits on:** agent · since 2026-12-18
 - **Next:** Built and live on next (D-70, D-71). Left: see a real question on a released install once 1.1 ships (T-2), a physical-phone look at Settings → Version's history, and agents on users' installs committing each change with a plain subject (AGENTS.md asks it; not enforced).
 - **Updated:** 2026-12-18
+
+## T-23 · weevboss speaks less, says more: check it on real turns (D-72)
+- **Waits on:** agent · since 2026-12-18
+- **Next:** Live once weevilsd restarts on 44d29ae. Then read a day of real turns: one message per burst, his language, no narration, wake-ups silent unless they bring something, the guides read when needed (setup, machines, projects, For you, ledger) and not every turn. Routine replies are still ~38 words median in the replay against a 25-word aim: tighten the core's examples if real turns agree. Teach mode (blocks used to explain) to watch on real questions.
+- **Requests:** r1426
+- **Updated:** 2026-12-18

@@ -31,7 +31,7 @@ line in its post's colour; three at a time, the rest behind « N more », in pla
 on every device, as in For you; so does a session opened (its report read there) and a page opened. Over weevboss's
 thread, one quiet line counts what was not seen yet (« 5 new results »); a tap unfolds them at the thread's end.
 
-## What comes next (not built)
+## What comes next
 
 Each step only when the one before has been used for a while.
 
@@ -40,7 +40,8 @@ Each step only when the one before has been used for a while.
    ticked » is the model: a choice goes back to the session only by the person's tap.
 2. **Rich replies without a page.** A reply's own structured blocks (a table to sort, a before/after, a choice) drawn by
    the app in the bubble, from the same vocabulary as the pages kit (`skills/weevils-pages/kit/`), so a short answer
-   needs no page at all.
+   needs no page at all. Started (D-72): `status`, `meter`, `timeline`, `compare` and `cards` fences are drawn
+   borderless in the bubble (shared/blocks.ts, src/ui/blocks.tsx); a table to sort and a choice are left.
 3. **Classic UI.** The same frame in src/ (the classic app), once next has proved it.
 
 Never: an auto-playing frame, a frame for every link, a page that sends a message by itself, a frame outlined or

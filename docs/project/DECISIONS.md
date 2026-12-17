@@ -2,6 +2,13 @@
 
 <!-- Append-only, newest first. Never rewrite the substance of a past decision: supersede it with a new one and mark the old one "superseded by D-n". The heading alone must state the decision. -->
 
+## D-72 · 2026-12-18 · weevboss gives one answer per turn, in the person's language, from a short core of rules; everything else is a guide he reads when the subject comes up; replies teach with drawn blocks
+- **Why:** The owner's ask (17 Dec): « 20 % parole, 80 % fond, vrai CEO ». His thread showed bursts of 3–8 messages, narration (« Je regarde ta capture »), replies in English to French messages and two turns at once after a restart; the 62 KB of rules cost ~18k tokens on every message.
+- **How:** the server enforces it, the prompt only explains it: one turn at a time (persisted across a restart), only the turn's last assistant message shown, a wake-up shown only when it carries a link, a block, a choice, bold or a question, « reply in <language> » added from the person's last message. The core (~24 KB) is written in the voice he should speak, with 5 real before/after exchanges; setup, machines, projects, For you and ledger are guides (server/orchestrator.<lang>.<topic>.md, rendered in his folder). Reply blocks `status`, `meter`, `timeline`, `compare`, `cards` (shared/blocks.ts) are drawn by the app, borderless, in theme colours (contrast, not lines).
+- **Instead of:** one 62 KB prompt read in full every turn; a rule asking him to « speak first, once » and then write the result.
+- **From:** the owner's pick on the proposal page « weevboss: fewer words, more substance » (r1426), built by claude
+- **Status:** active
+
 ## D-71 · 2026-12-17 · Every install keeps a history of its versions (its own changes, the versions it ran, what it left when going back); « Go back to this version » installs any row with the health check and keeps what it
 - **Why:** The owner, 17 Dec 23:40 (r1438): users explore and change their own weevils from inside weevils, always versioned, never a dead install
 - **From:** claude (session 71baa700)

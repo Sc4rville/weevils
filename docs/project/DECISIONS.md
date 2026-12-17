@@ -2,6 +2,11 @@
 
 <!-- Append-only, newest first. Never rewrite the substance of a past decision: supersede it with a new one and mark the old one "superseded by D-n". The heading alone must state the decision. -->
 
+## D-74 · 2026-12-18 · The person's own pages speak in plain facts: « / » is « Your setup », never a file list; requests read as being worked on / waiting on you / about to start / done lately, older ones folded behind one 
+- **Why:** the owner, 17 Dec 23:35: on Files and Requests « je ne comprends rien »
+- **From:** claude (session aaa851d1)
+- **Status:** active
+
 ## D-73 · 2026-12-18 · A card that waits on the person is settled by the real state, not its age: its poster gives a check (--until) the server reruns, or an expiry (device codes: 15 min by default); settled, it is one plai
 - **Why:** The owner, 18 Dec 00:22: cards still said GitHub waited on his approval after he had done it; results must stay up to date
 - **From:** claude (session 4854f07f)

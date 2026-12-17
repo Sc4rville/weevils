@@ -1,13 +1,12 @@
 // Requests: weevboss's request ledger, read by the user in plain words.
 //
-// One column, the same everywhere (a repo's page, the page of all requests): one band per request, like the automation
-// rows. A band is a short title, a small star before it while its session works, and a small bar that says how far it
-// is; a request that waits on the user (a real decision of theirs, shared/request-chip.ts) says so in words instead, never a part-filled
-// bar, and so does one where nothing moves any more: « paused » and for how long, quieter. What runs now sits on top,
-// then what waits on the user, then every other request ever asked, the newest first, whatever its state: nothing is
-// folded away or dropped from the list. A tap opens a request in place: the whole sentence, the user's exact words,
-// where it was sent (a tap opens that session), what came back and the commit that shows it; « done » and « drop »
-// close it.
+// The page of all requests (RequestsPage) reads at a glance (2026-12-17, D-74): four groups, each a column of bands
+// under a plain heading — being worked on, waiting on you, about to start, done lately (the last day) — every band a
+// short title, a small star while it runs, and on its right where it is worked on, in a word (the project); everything
+// older folds behind one quiet line. A repo's page groups its requests under their sessions (RequestGroups), each
+// band with a small bar for how far it is, « needs you » or « paused · 1d » in words. A tap opens a request in place:
+// the whole sentence, the user's exact words, where it was sent (a tap opens that session), what came back; « done »
+// and « drop » close it. No id anywhere: no request id, no session id, no commit id.
 //
 // The word that says where a request stands (chipOf, stateIn) lives in shared/request-chip.ts: the server counts the
 // requests that wait on the user with the very same rule.

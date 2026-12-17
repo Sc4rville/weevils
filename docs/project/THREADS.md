@@ -105,6 +105,6 @@
 
 ## T-21 · Results shown in weevboss's thread (D-62)
 - **Waits on:** agent · since 2026-12-17
-- **Next:** Kept-news version reverted at the owner's ask (D-67); left: a check on a real phone of the line and its digest
-- **Updated:** 2026-12-17
-- **Requests:** r1422 r1423
+- **Next:** Card words live (6dc3266b, D-69); left: a real-phone check, and whether cards older than 3 days need rewriting
+- **Updated:** 2026-12-18
+- **Requests:** r1422 r1423 r1431

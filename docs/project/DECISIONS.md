@@ -2,6 +2,11 @@
 
 <!-- Append-only, newest first. Never rewrite the substance of a past decision: supersede it with a new one and mark the old one "superseded by D-n". The heading alone must state the decision. -->
 
+## D-69 · 2026-12-18 · A result card's words are written once by the light model from the whole result, in the person's language and as « you »: headline plus at most one sentence, no engineering words; a result with nothin
+- **Why:** The owner, 17 Dec 23:33: the New cards were sometimes incomprehensible back-end leftovers; he wants human words, real layout
+- **From:** claude (session 4854f07f)
+- **Status:** active
+
 ## D-68 · 2026-12-17 · No Tempo: every start goes at once; how much runs and when are the person's spoken rules, kept and followed by weevboss
 - **Why:** The owner's call (17 Dec, dictated): « on va enlever la feature tempo. Ça ne sert à rien. » Limits are said out loud (« 4 sessions max », « rien après minuit »), each person writes their own. A `weevils new`/`send` never waits, never exits 75; no mode, priority star, held start or Start now remains.
 - **Instead of:** D-50's Automatic work switch, held starts and Start now, and the meters, seats and pacing behind them.

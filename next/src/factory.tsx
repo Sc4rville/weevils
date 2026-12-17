@@ -6,13 +6,14 @@
 // setup flows (askSetup, openKey: a key found on the machine or signed in by a link is never typed; else the masked field), Tempo (useTempo).
 import { WeevilMark, WeevilLoading } from '../../src/ui/loading.tsx'
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import type { Optimizer, Project, Session, Snapshot } from '../../shared/api.ts'
+import type { BandPage, Optimizer, Project, Session, Snapshot } from '../../shared/api.ts'
 import type { InfraDetail } from '../../shared/infra.ts'
 import { drawerShown, FACTORY_ONLY, type Drawer } from '../../shared/drawers.ts'
 import { KEYS, type Brand, type FactoryIntel, type FactoryMachine, type FactoryView } from '../../shared/your-factory.ts'
 import { useT } from '../../src/i18n/index.ts'
 import LoadingMessages from '../../src/i18n/loading.ts'
 import TM from '../../src/i18n/tempo.ts'
+import PB from '../../src/i18n/page-band.ts'
 import { useApp } from '../../src/ui/app-context.tsx'
 import { selfProject } from '../../src/ui/recursive-identity.ts'
 import { AUTO_COLOR, sessionColor } from '../../src/ui/project-color.ts'
@@ -31,7 +32,7 @@ import { call } from './data.ts'
 import { Flip } from './flip.tsx'
 import { machineLine } from './machine-line.ts'
 import { foldPrefs, saveFold } from './fold.ts'
-import { pageOf, PAGES_SLOT, type NxPage } from './pages.tsx'
+import { PageMark, pageOf, PAGES_SLOT, pageSub, type NxPage } from './pages.tsx'
 import { Pin, PinMark } from './pin.tsx'
 
 // ---------------------------------------------------------------- data
@@ -555,7 +556,8 @@ function TempoHeld() {
 // ---------------------------------------------------------------- sessions
 
 const SESSIONS_PAGE = 40
-const STATE_ICON: Partial<Record<Session['status'], IconName>> = { needs_user: 'waits', interrupted: 'pause', done: 'check' }
+/** No question mark on a session (D-47): one whose screen waits on you is drawn like one at rest. */
+const STATE_ICON: Partial<Record<Session['status'], IconName>> = { interrupted: 'pause', done: 'check' }
 
 /** Every session, the most recent first, each with its place in its run: how many bands of the same repo come
  *  right before it (0 for the first of a run), the tone step of its band. */
@@ -599,6 +601,24 @@ export function FactorySection({ snap, colors, page, toBoss, openSession, autos 
   const [sOpen, sFold] = useFold('__factory_sessions')
   const [aOpen, aFold] = useFold('__factory_autonomous')
   const [gOpen, gFold] = useFold('__factory_pages')
+  const [earlierOpen, earlierFold] = useFold('__factory_pages_earlier')
+  const pb = useT(PB)
+  const pagesNow = (snap.pageBand ?? []).filter((p) => !p.earlier)
+  const pagesEarlier = (snap.pageBand ?? []).filter((p) => p.earlier)
+  const pageBand = (p: BandPage, at: number) => {
+    const sub = pageSub(p, pb)
+    return (
+      <Band key={p.slug} step={at} depth={2} className="nx-fx-project">
+        <button className="nx-fx-main" onClick={() => page(pageOf(p))}>
+          <span className="nx-mark"><PageMark p={p} /></span>
+          <span className="nx-row-text">
+            <span className="nx-row-title">{p.title}</span>
+            {sub && <span className="nx-row-sub">{sub}</span>}
+          </span>
+        </button>
+      </Band>
+    )
+  }
   const [sessionsShown, setSessionsShown] = useState(SESSIONS_PAGE)
   const [adding, setAdding] = useState(false)
   const [addingMachine, setAddingMachine] = useState(false)
@@ -733,14 +753,13 @@ export function FactorySection({ snap, colors, page, toBoss, openSession, autos 
       {newAuto && <PlusBand step={step(aOpen)} label="New automation" onClick={newAuto} />}
     </>,
     pages: () => <>
-      {(snap.pageBand ?? []).map((p) => (
-        <Band key={p.slug} step={step(gOpen)} depth={2} className="nx-fx-project">
-          <button className="nx-fx-main" onClick={() => page(pageOf(p))}>
-            <span className="nx-mark"><Icon name="page" /></span>
-            <span className="nx-row-title">{p.title}</span>
-          </button>
-        </Band>
-      ))}
+      {/* As the pages band (pages.tsx): what waits on you first, then what is being built, then the newest; the
+          settled ones behind « N earlier ». */}
+      {pagesNow.map((p) => pageBand(p, step(gOpen)))}
+      {pagesEarlier.length > 0 && <FoldLine step={step(gOpen)} n={pagesEarlier.length} word="earlier" open={earlierOpen} onClick={earlierFold} />}
+      <Collapse open={earlierOpen}>
+        {earlierOpen && <div className="nx-done-scroll">{pagesEarlier.map((p) => pageBand(p, step(gOpen && earlierOpen)))}</div>}
+      </Collapse>
       <PlusBand step={step(gOpen)} label="New page" onClick={() => page({ kind: 'pages-new' })} />
     </>,
   }

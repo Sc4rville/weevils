@@ -8,8 +8,10 @@ import { api } from '../api'
 type Older = { key: string; extra: Message[]; more: boolean }
 
 /** The most older messages held in front of a thread: what slid out of the server's window joins them all day long
- *  (a window left open for hours on a busy weevboss), the oldest leave first and come back as a page if scrolled to. */
-export const KEEP_OLDER = 400
+ *  (a window left open for hours on a busy weevboss), the oldest leave first and come back as a page if scrolled to.
+ *  Room for days read back (a busy day of weevboss's is a few hundred): a new message while reading a week ago no
+ *  longer lets go of the very messages on screen. */
+export const KEEP_OLDER = 1200
 const capped = (extra: Message[]): Message[] => (extra.length > KEEP_OLDER ? extra.slice(-KEEP_OLDER) : extra)
 
 /** Messages already older than `current`'s first, joined in front of it without twins, oldest first. */

@@ -4,7 +4,7 @@
 // only what is weevboss's own: its setup buttons, its reactions, find. How the thread moves (your message leaving the box,
 // words coming in, a reply taking the place of its draft, what arrived while you read above) is the shared layer's,
 // the same in a session and a side talk (src/ui/convo/, docs/conversation-life.md).
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { OutboxStatus } from '../../src/ui/outbox-status.tsx'
 import { Chip, KeyChip, SetupChips, SetupComposer, SyncLine, useFlow, useWelcome, withoutStandIn } from '../../src/ui/setup.tsx'
 import type { ChipId } from '../../src/ui/format.ts'
@@ -20,6 +20,8 @@ import { useThreadReactions } from './reactions.tsx'
 import { FindBar } from './find.tsx'
 import { useFollow } from '../../src/ui/follow.ts'
 import { useOlderMessages } from '../../src/ui/older-messages.ts'
+import { threadSource } from '../../src/ui/askthread.tsx'
+import { Ctx } from '../../src/ui/app-context.tsx'
 import { visible } from './data.ts'
 import { attachmentUrl, userCaption, userPhotos } from '../../src/ui/format.ts'
 import { stillPending, words, type Pending } from './pending.ts'
@@ -111,6 +113,15 @@ export function Chat({ id, messages: thread, working: busy, draft, draftReplyTo,
   // weevboss's thread: find (find.tsx), always at its bottom right; searching or stepping back shows the whole thread.
   const [finding, setFinding] = useState(false)
   const threadEl = useCallback(() => scroll.current?.querySelector<HTMLElement>('.nx-thread') ?? null, [])
+  // weevboss's thread: a passage selected is asked about with the messages around it, and « explain » opens a side
+  // talk where weevboss answers (askthread.tsx threadSource, select.tsx).
+  const me = useContext(Ctx)?.snap.config.userName || 'user'
+  const source = useRef({ messages: [] as Message[], info: { title: 'weevboss', tool: 'weevboss' }, me })
+  source.current = { messages: messages ?? [], info: { title: 'weevboss', tool: 'weevboss' }, me }
+  useEffect(() => {
+    const el = id === null ? threadEl() : null
+    return el ? threadSource(el, () => source.current) : undefined
+  }, [id, threadEl])
   const boss = (main: Message[]) => {
     const chips = bossChips(main)
     return { ...chips, after: (mid: string) => <>{rx.peek(mid)}{chips.after(mid)}</> }

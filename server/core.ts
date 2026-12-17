@@ -41,7 +41,7 @@ import { execFile, execFileSync } from 'node:child_process'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
-import type { AgentMode, AutoDetail, AutoRun, AutoRunDetail, BandPage, ConversationDetail, ConversationSummary, H24Activity, InterruptReason, Message, Project, ReplyTo, RequestOrigin, Session, SessionDetail, Snapshot, Subagent, SubagentDetail, Tool } from '../shared/api.ts'
+import type { AgentMode, AutoDetail, AutoRun, AutoRunDetail, BandPage, ConversationDetail, ConversationSummary, H24Activity, InterruptReason, Message, Project, ReplyTo, RequestOrigin, Session, SessionDetail, SessionQuestion, Snapshot, Subagent, SubagentDetail, Tool } from '../shared/api.ts'
 import { CLAUDE_DIR, CODEX_DIR, CONFIG_FILE, DATA_DIR, EXPOSE_DOMAIN, PUBLIC_URL, USER_NAME, DONE_AFTER_MS, HOME, KILL_AFTER_MS, INBOX_DIR, insideRoots, internalCwd, madePageCwd, madePageTranscript, LOGS_DIRS, MACHINE, ORCHESTRATOR, ORCH_DIR, PROJECT_ROOTS, PROJECTS_DIR, RECENT_MS, REMOTES, STALE_MS, WEEVBOOK_DIR, installedAt } from './config.ts'
 import { allows as syncAllows, readConsent as readSyncConsent } from './weevbook/consent.ts'
 import { Remote, parseRemotes } from './remotes.ts'
@@ -100,17 +100,17 @@ import { parseTimerShow } from './schedule.ts'
 import { extractLinks, journalRuns, tailLines, unitDescriptions, type JournalRun } from './auto-runs.ts'
 import { chipsInPlace, CONTEXT_BLOCK } from '../shared/setup.ts'
 import { threadWins } from '../shared/wins.ts'
-import { ASK_MAX, asksUser, cleanAsk, clip, type Ask } from '../shared/asks.ts'
-import { needsLine, openQuestion, realQuestion } from '../shared/run-line.ts'
+import { ASK_MAX, cleanAsk, clip } from '../shared/asks.ts'
+import { needsLine } from '../shared/run-line.ts'
 import { createRepo, describeRepos, listRepos, loadBlurbs, remoteFile, remoteFiles } from './github.ts'
-import { judgeAsk } from './asks-judge.ts'
+import { asksSomething, SessionQuestions, type Said } from './session-questions.ts'
 import { TranscriptStore, emptyTranscript, readMore, signedMessage, waitingOf, weaveStops, borrowedTitle, digestOf, brief, hasBrief, lastMessageOf, placeTitle, realTitle, titleOf } from './transcripts.ts'
 import { emptyBg, subagentSteps } from './background.ts'
 import { failedLine } from '../shared/failed-line.ts'
 import { askedSince, llmTitles, needsTitle, shortNow, stableTitle, TITLE_RULE, TitleRetry, weakTitle, withoutPlace } from './titles.ts'
 import type { Titled } from './titles.ts'
 import type { Transcript } from './transcripts.ts'
-import { OLDER_SAID, pageBefore, type Before } from './older.ts'
+import { OLDER_SAID, bossPage, type Before, type BossArchive } from './older.ts'
 import { answersInTranscript, eventsAnswer, replyRef, withReplyTo, type Answered } from './reply-to.ts'
 import type { Ask as LedgerAsk } from '../shared/ledger.ts'
 import { ExplicitReactions, isEmoji, isStateReaction, withBossReactions, withSessionReactions } from './reactions.ts'
@@ -623,7 +623,8 @@ export class Weevils {
   /** With threads on: the weevbook list's revision (Snapshot.threadsRev). */
   threadsRev: (() => number) | null = null
   /** next's « pages » band (server/page-band.ts), set by the server. */
-  pageBand: (() => BandPage[]) | null = null
+  /** The pages band (server/page-band.ts), read with the sessions of the snapshot being built. */
+  pageBand: ((sessions: Session[]) => BandPage[]) | null = null
   /** Proposal pages (server/proposals.ts): the ones waiting for the person's choice, and where each stands. */
   proposals: Pick<Proposals, 'unanswered' | 'list'> | null = null
   private githubCache: Map<string, number> = new Map()
@@ -1504,23 +1505,34 @@ export class Weevils {
     if (changed) this.persist()
   }
 
-  /** Haiku's verdict on a session's candidate question, by message: the reworded question, null (not one, or not yet). */
-  private asks = new Map<string, { said: string | null; at: number; failed?: boolean }>()
-  private askVerdict(t: Transcript, last: { id?: string; at: number; text: string }, said: string, where: string): string | null {
-    const key = `${t.id}:${last.id ?? last.at}`
-    const v = this.asks.get(key)
-    if (v && !(v.failed && Date.now() - v.at > 10 * 60_000)) return v.said
-    if (this.asks.size > 500) for (const k of [...this.asks.keys()].slice(0, 100)) this.asks.delete(k)
-    this.asks.set(key, { said: null, at: Date.now() })
-    const session = realTitle(this.titles.get(t.id)?.title) ?? titleOf(t)
-    void judgeAsk({ session, where, message: last.text, said })
-      .then((said) => this.asks.set(key, { said, at: Date.now() }))
-      .catch((e) => {
-        console.error(`[questions] ${t.id.slice(0, 8)}: ${(e as Error).message.slice(0, 120)}`)
-        this.asks.set(key, { said: null, at: Date.now(), failed: true })
-      })
-      .finally(() => this.bump())
-    return null
+  /** weevboss's reading of the questions a turn ended on (server/session-questions.ts): what is still open, by message. */
+  private questions = new SessionQuestions(path.join(DATA_DIR, 'session-questions.json'), undefined, () => this.bump())
+
+  /** What a session's turn left the person, once weevboss read it: never for weevboss's own turns, a test, a scratch
+   *  folder. Told from outside for this very message (question()): settled, nothing; reworded, that sentence. */
+  private openQuestionsOf(t: Transcript, where: string): SessionQuestion[] | undefined {
+    const last = t.messages.findLast((m) => m.role !== 'event')
+    if (last?.role !== 'assistant' || t.id === this.orchestratorId || this.bossTurns?.isTurn(t.id) || isTestBrief(t.firstPrompt) || isScratchDir(t.cwd)) return undefined
+    const message = last.id ?? String(last.at)
+    const told = this.told.get(t.id)
+    if (told?.message === last.id) return told.text ? [{ key: `${t.id}:${message}:told`, text: clip(told.text, ASK_MAX) }] : undefined
+    if (!asksSomething(last.text)) return undefined
+    const open = this.questions.open(t.id, message, last.at, () => this.questionInput(t, where))
+    return open?.length ? open : undefined
+  }
+
+  /** What weevboss reads a turn's questions with: the conversation, and the person's own words to it since. */
+  private questionInput(t: Transcript, where: string) {
+    const last = t.messages.findLast((m) => m.role !== 'event')
+    const boss = this.orchestratorId && this.orchestratorId !== t.id ? this.store.get(this.orchestratorId) : undefined
+    const since = (boss?.messages ?? []).filter((m) => m.role === 'user' && m.at > (last?.at ?? 0)).map((m) => withoutContext(m.text).trim()).filter(Boolean).slice(-5)
+    return {
+      session: realTitle(this.titles.get(t.id)?.title) ?? titleOf(t),
+      where,
+      brief: t.firstPrompt ?? '',
+      messages: t.messages.slice(-12).map((m): Said => ({ role: m.role, text: m.text, at: m.at })),
+      since,
+    }
   }
 
   private toSession(t: Transcript, now: number): Session {
@@ -1562,29 +1574,14 @@ export class Weevils {
     // A conversation a person runs by hand in a terminal of their own (Session.watchOnly): shown as it runs, read only.
     // A Codex TUI thread weevboss delegated to stays the row it always was.
     const watchOnly = !controllable && !(t.originator === 'codex-tui' && !!t.delegationSources?.size)
-    // Tour fini sur une question ou une demande (lien, valeur à coller, choix), sans réponse depuis : la session attend
-    // l'utilisateur, même si ses sous-agents tournent encore (sinon elle passait pour « travaille »).
-    let ask: Ask | undefined
-    // Avant la règle des 30 min : une question sans réponse attend, elle ne devient pas « terminée ».
-    // Not for one watched in its terminal: nobody can answer it from here, and the person reads it where it runs (no
-    // Haiku call, no « reply » card). A dialog its own hook reports (a permission) still says it waits.
-    if (status === 'idle' && live && !watchOnly && !(pane && this.isOrchestratorPane(pane))) {
-      const last = t.messages.findLast((m) => m.role !== 'event')
-      ask = last?.role === 'assistant' ? (asksUser(last.text) ?? undefined) : undefined
-      // A plain question that is an offer, a nudge or a technical step the agent owns never asks Haiku, and never shows.
-      if (ask?.kind === 'question' && !realQuestion(ask.text)) ask = undefined
-      // A « ? » is only a candidate: the question mark and the « reply » card wait for Haiku to confirm a real question
-      // for the human, reworded as one clear sentence. Pending, refused or unreachable: no question mark.
-      const said = ask && last ? this.askVerdict(t, last, ask.text, where.repo ?? where.projectName ?? '') : null
-      if (ask && said) {
-        status = 'needs_user'
-        attention = said
-      } else ask = undefined
-    }
+    // A turn that ended on a question or a request (a link, a value to paste, a choice) leaves the session at rest:
+    // never needs_user, never a mark of its own (D-47). weevboss reads it and brings what is still open (openQuestions).
     // Une pane weevils qui n'a rien fait depuis 30 min rejoint les sessions terminées (lui écrire la réveille, son contexte est là).
     if (status === 'idle' && pane && !this.isOrchestratorPane(pane) && now - t.lastActivityAt > DONE_AFTER_MS) status = 'done'
     // Le tour principal, sans l'arrière-plan : la file d'attente de Claude Code ne vit que pendant un tour.
     const turnWorking = status === 'working'
+    // Its main turn is over (its background may still run): what that turn asked can be read (openQuestions).
+    const turnOver = status === 'idle' || status === 'done'
 
     // Arrière-plan (sous-agents, étapes de workflow, commandes) : il meurt avec le processus claude, jamais de « working » fantôme.
     const lastSeen = Math.max(t.lastActivityAt, hook?.at ?? 0)
@@ -1600,20 +1597,10 @@ export class Weevils {
     if (!interrupted && pane?.screenHold && status !== 'working' && status !== 'needs_user')
       interrupted = { at: pane.screenHold.since, reason: pane.screenHold.reason, detail: pane.screenHold.text }
     if (interrupted) status = 'interrupted'
-    // Over, and its last word is still a real « Needs you: » line (a run that stopped to ask, « tap Yes to resume »):
-    // the row says so instead of wearing a plain check. Never needs_user: that status notifies, makes a For you card
-    // and wakes weevboss, and nothing waits live here. Read on the final status, so never while it works or is cut.
-    // Only a real open question counts (openQuestion: money, publishing, deleting, a choice between options): a note,
-    // a nudge, an offer or a step the agent owns keeps the calm check. Told from outside, the told words win.
-    let asksYou: string | undefined
-    if ((status === 'done' || status === 'idle') && !(pane && this.isOrchestratorPane(pane))) {
-      const last = t.messages.findLast((m) => m.role !== 'event')
-      const said = last?.role === 'assistant' ? needsLine(last.text) : null
-      // Told from outside for this very message (question()): settled, the mark goes; reworded, the plain sentence shows.
-      const told = said && last ? this.told.get(t.id) : undefined
-      const open = said && last ? openQuestion(last.text) : null
-      if (said) asksYou = told?.message === last?.id ? (told?.text ? clip(told.text, ASK_MAX) : undefined) : open ? clip(open, ASK_MAX) : undefined
-    }
+    // Its main turn is over and its last message asked the person something: what weevboss's reading found still open,
+    // even while background agents run on (2026-11-10: six of them hid a question). Never while the turn works, waits
+    // live on its screen or was cut.
+    const openQuestions = turnOver && status !== 'interrupted' && status !== 'needs_user' && !watchOnly && !(pane && this.isOrchestratorPane(pane)) ? this.openQuestionsOf(t, where.repo ?? where.projectName ?? '') : undefined
 
     // Relais Codex (server/relay.ts) : la session Codex porte le titre de la session Claude qu'elle reprend.
     const relayOf = t.tool === 'codex' ? this.relay?.relayOf(t.id, pane?.name) : undefined
@@ -1646,9 +1633,8 @@ export class Weevils {
       ...(status === 'needs_user' && pane?.screenDialog?.options.length ? { choices: pane.screenDialog.options, ...(pane.screenDialog.detail ? { attentionDetail: pane.screenDialog.detail } : {}), ...(pane.screenDialog.multi ? { multiChoice: pane.screenDialog.multi } : {}) } : {}),
       // Waiting with nothing to tap (a hook notification, a question read without answers) and no input box on screen:
       // Continue / Go back, never a card that blocks without a button. With an input box, the composer is the answer.
-      ...(status === 'needs_user' && !ask && !pane?.screenDialog?.options.length && pane?.screenFallback ? { choices: pane.screenFallback } : {}),
-      ...(ask && status === 'needs_user' ? { ask } : {}),
-      ...(asksYou ? { asksYou } : {}),
+      ...(status === 'needs_user' && !pane?.screenDialog?.options.length && pane?.screenFallback ? { choices: pane.screenFallback } : {}),
+      ...(openQuestions ? { openQuestions } : {}),
       ...(interrupted ? { interrupted } : {}),
       cwd: home,
       branch: t.branch,
@@ -1926,7 +1912,7 @@ export class Weevils {
       ...(this.sleep ? { sleep: this.sleep.state() } : {}),
       ...(this.theme?.get() ? { theme: this.theme.get() } : {}),
       agents: agentsChoice(),
-      ...(this.pageBand ? { pageBand: this.pageBand() } : {}),
+      ...(this.pageBand ? { pageBand: this.pageBand(sessions) } : {}),
       ...(this.threadsRev ? { threadsRev: this.threadsRev() } : {}),
       config: { userName: USER_NAME, exposeDomain: EXPOSE_DOMAIN, publicHost: PUBLIC_URL ? new URL(PUBLIC_URL).host : '', authors: publicAuthors(), siteKey: this.siteKey, autoUpdate: process.env.WEEVILS_AUTO_UPDATE !== '0', ...(cachedBrief() ? { version: cachedBrief() } : {}), ...(this.threadRows ? { threads: true } : {}), ...(nextUrl() ? { nextUrl: nextUrl() } : {}), ...ownLayer(), ...ownConfig() },
     }
@@ -2503,21 +2489,23 @@ export class Weevils {
 
   /**
    * What a finished session's last message asks, told from outside: `settled` (it was answered elsewhere: a restart
-   * done, a card tapped, another session did it), a plain sentence that says it better, or `reset` (its own words
-   * again). Nothing is sent to the agent and nothing wakes: the row changes, that is all. It holds for the message that
-   * asked; the session's next message speaks for itself. For a run of an automation too, which only the person can
-   * write to. A session of another machine: told there.
+   * done, a card tapped, another session did it), a plain sentence that says it better, or `reset` (weevboss reads it
+   * again). Nothing is sent to the agent and nothing wakes: its questions leave weevboss's thread and For you, or say
+   * the new words, that is all. It holds for the message that asked; the session's next message speaks for itself. For
+   * a run of an automation too, which only the person can write to. A session of another machine: told there.
    */
-  async question(id: string, how: 'settled' | 'reset' | { text: string }): Promise<{ ok: true; asksYou?: string }> {
+  async question(id: string, how: 'settled' | 'reset' | { text: string }): Promise<{ ok: true; questions?: string[] }> {
     const remote = this.remoteFor(id)
     if (remote) return remote.call('POST', `/api/sessions/${encodeURIComponent(id)}/question`, typeof how === 'string' ? { [how]: true } : how)
     const real = this.resolveId(id)
     const t = this.store.get(real)
     if (!t) throw new OutboxError(404, tr(M).sessionNotFound)
     const last = t.messages.findLast((m) => m.role !== 'event')
-    const asks = last?.role === 'assistant' ? needsLine(last.text) : null
-    if (how === 'reset') this.told.delete(real)
-    else {
+    const asks = last?.role === 'assistant' && (!!needsLine(last.text) || asksSomething(last.text))
+    if (how === 'reset') {
+      this.told.delete(real)
+      if (last) this.questions.forget(real, last.id ?? String(last.at))
+    } else {
       if (!last || !asks) throw new OutboxError(409, tr(M).asksNothing)
       const text = how === 'settled' ? '' : how.text.replace(/\s+/g, ' ').trim()
       if (how !== 'settled' && !text) throw new Error(tr(M).emptyMessage)
@@ -2527,8 +2515,8 @@ export class Weevils {
     }
     this.persist()
     this.bump()
-    const now = this.sessions(Date.now()).find((s) => s.id === real)?.asksYou
-    return { ok: true, ...(now ? { asksYou: now } : {}) }
+    const now = this.sessions(Date.now()).find((s) => s.id === real)?.openQuestions
+    return { ok: true, ...(now?.length ? { questions: now.map((q) => q.text) } : {}) }
   }
 
   /** A session's own permission choice (null: back to the global one), from its page. Applied to its next turns: its
@@ -3841,18 +3829,17 @@ export class Weevils {
   mainOlder(before: Before): { messages: Message[]; more: boolean } {
     const boss = this.codexBoss()
     const { all, shownOf, asks } = this.bossAll(boss?.since)
-    let page = pageBefore(all, before, OLDER_SAID)
-    if (this.bossTurns && (page.messages.filter((m) => m.role !== 'event').length < OLDER_SAID || !page.more)) {
-      const end = before.id ? all.find((m) => m.id === before.id)?.at ?? before.at : before.at
-      const older = this.bossArchive(all, end ?? Date.now(), OLDER_SAID)
-      if (older.length) {
-        const ids = new Set(all.map((m) => m.id))
-        const merged = [...older.filter((m) => !ids.has(m.id)), ...all].sort((a, b) => a.at - b.at)
-        for (const m of older) if (!shownOf.has(m.id)) shownOf.set(m.id, { turn: '', list: [m] })
-        page = pageBefore(merged, before, OLDER_SAID)
-        page = { ...page, more: page.more || this.archiveLeft > 0 }
-      }
-    }
+    const archive: BossArchive | null = this.bossTurns
+      ? {
+          newest: this.bossArchiveFiles()[0]?.mtime ?? 0,
+          read: (end) => {
+            const older = this.bossArchive(all, end, OLDER_SAID)
+            for (const m of older) if (!shownOf.has(m.id)) shownOf.set(m.id, { turn: '', list: [m] })
+            return { messages: older, left: this.archiveLeft }
+          },
+        }
+      : null
+    const page = bossPage(all, before, archive, OLDER_SAID)
     return { messages: this.bossLook(page.messages, shownOf, asks), more: page.more }
   }
 
@@ -3873,24 +3860,29 @@ export class Weevils {
   /** weevboss's turns no longer followed (written before the recent window), read from their files as the person scrolls
    *  back: newest first, kept once read. */
   private bossFiles = { listed: 0, files: [] as { file: string; mtime: number }[], read: new Map<string, Message[]>() }
+  /** The files of weevboss's turns the scans no longer follow, newest first (listed again after a minute). */
+  private bossArchiveFiles(): { file: string; mtime: number }[] {
+    const a = this.bossFiles
+    if (!this.bossTurns || Date.now() - a.listed <= 60_000) return a.files
+    const dir = this.bossTurns.transcripts
+    const followed = new Set(this.store.all().map((t) => t.file))
+    try {
+      a.files = fs.readdirSync(dir).filter((f) => f.endsWith('.jsonl')).map((f) => path.join(dir, f)).filter((f) => !followed.has(f))
+        .flatMap((file) => { try { return [{ file, mtime: fs.statSync(file).mtimeMs }] } catch { return [] } })
+        .sort((x, y) => y.mtime - x.mtime)
+    } catch {
+      a.files = []
+    }
+    a.listed = Date.now()
+    return a.files
+  }
   /** Files of weevboss's turns not read yet, older than the last one read. */
   private archiveLeft = 0
   /** At least `said` of weevboss's messages older than `end`, read from the files of its turns the scans no longer
    *  follow, with everything read before (empty when there are none). */
   private bossArchive(all: readonly Message[], end: number, said: number): Message[] {
-    const dir = this.bossTurns!.transcripts
     const a = this.bossFiles
-    if (Date.now() - a.listed > 60_000) {
-      const followed = new Set(this.store.all().map((t) => t.file))
-      try {
-        a.files = fs.readdirSync(dir).filter((f) => f.endsWith('.jsonl')).map((f) => path.join(dir, f)).filter((f) => !followed.has(f))
-          .flatMap((file) => { try { return [{ file, mtime: fs.statSync(file).mtimeMs }] } catch { return [] } })
-          .sort((x, y) => y.mtime - x.mtime)
-      } catch {
-        a.files = []
-      }
-      a.listed = Date.now()
-    }
+    this.bossArchiveFiles()
     const ids = new Set(all.map((m) => m.id))
     const out: Message[] = []
     let i = 0
@@ -3938,7 +3930,8 @@ export class Weevils {
     const pending = this.ledger?.pending.filter((m) => m.from === 'user').map((m) => m.at) ?? []
     return threadWins(withBossReactions(withReplyTo(msgs, answers), {
       asks,
-      ...(() => { const of = this.sessionLookup(); return { sessionStatus: (id: string) => of(id)?.status, activeAt: (id: string) => of(id)?.lastActivityAt } })(),
+      // A session whose finished turn left a question open waits on the person: the ❓ of the message it came from.
+      ...(() => { const of = this.sessionLookup(); return { sessionStatus: (id: string) => { const s = of(id); return s?.openQuestions?.length ? 'needs_user' as const : s?.status }, activeAt: (id: string) => of(id)?.lastActivityAt } })(),
       working: this.orchestratorWorking(Date.now()),
       pendingSince: pending.length ? Math.min(...pending) : undefined,
       explicit: this.reactions,
@@ -4452,7 +4445,7 @@ export class Weevils {
   }
 
   /** A side talk opened beside a session: here for this machine's sessions, on its machine for another's. */
-  async sessionTalkNew(session: string, o: { quote?: string; where?: string; page?: string }): Promise<{ id: string }> {
+  async sessionTalkNew(session: string, o: { quote?: string; where?: string; page?: string; explain?: boolean }): Promise<{ id: string }> {
     const remote = this.remoteFor(session)
     if (remote) return remote.call<{ id: string }>('POST', '/api/side-talks', { ...o, session })
     const real = this.resolveId(session)
@@ -4567,9 +4560,9 @@ export class Weevils {
   }
 
   /**
-   * What waits on the person right now, from the state the app already shows, never a model's word: a session (or an
-   * automation run) on a live question or approval (needs_user), a finished one whose last words still ask a real open
-   * question (asksYou, the side bar's « ? »), an unanswered For you decision. Never weevboss's own turns, a test, a
+   * What waits on the person right now: a session (or an automation run) on a live question or approval
+   * (needs_user), the questions a finished turn left open once weevboss read its conversation (openQuestions, each
+   * with its For you card's answers to tap), an unanswered For you decision. Never weevboss's own turns, a test, a
    * scratch folder or an archived row; a session whose question a decision already carries is that decision.
    */
   blockingNow(snap = this.snapshot()): Blocking[] {
@@ -4590,12 +4583,17 @@ export class Weevils {
       const title = humanFeedText(s.title || '') || s.title
       if (s.status === 'needs_user') {
         // Typed input on a screen (« › … ») is not a question; the session's own card shows nothing for it either.
-        const q = /^[›❯>]\s/.test(s.attention ?? '') ? '' : cleanAsk(s.attention || s.ask?.text || '')
+        const q = /^[›❯>]\s/.test(s.attention ?? '') ? '' : cleanAsk(s.attention || '')
         if (!q) continue
         out.push({ key: `q:${s.noticeId ?? `${s.id}:${q}`}`, kind: 'session', live: true, session: s.id, title, question: q, at: s.lastActivityAt,
           ...(s.choices?.length && s.choices.length <= 4 ? { choices: s.choices.map(({ id, label }) => ({ id, label })) } : {}) })
-      } else if ((s.status === 'done' || s.status === 'idle') && s.asksYou) {
-        out.push({ key: `a:${s.id}:${s.lastActivityAt}`, kind: 'session', session: s.id, title, question: s.asksYou, at: s.lastActivityAt })
+      } else if (s.status !== 'interrupted') {
+        for (const q of s.openQuestions ?? []) {
+          // Its For you card: a tap on an answer in the thread is the same tap as on the card.
+          const card = this.foryou?.questionCard(s, q.key)
+          out.push({ key: `sq:${q.key}`, kind: 'session', session: s.id, title, question: q.text, at: s.lastActivityAt,
+            ...(card ? { item: card.item } : {}), ...(card?.choices.length ? { choices: card.choices } : {}) })
+        }
       }
     }
     return out
@@ -4620,8 +4618,9 @@ export class Weevils {
     const id = setup.say(blockingText(batch))
     blocking.wrote(id, batch, now)
     console.log(`[weevboss] ${batch.length} blocking question(s) in the thread`)
-    // One live question: the session's own notification is replaced (same tag), not doubled. A tap opens the thread.
-    const lone = batch.length === 1 && batch[0].live ? batch[0].session : undefined
+    // One question of a session: its own notification (the live question, or the turn that ended on it) is replaced
+    // (same tag), not doubled. A tap opens the thread.
+    const lone = batch.length === 1 && batch[0].kind === 'session' ? batch[0].session : undefined
     if (this.push.enabled) void this.push.send({ title: 'weevboss', body: blockingPush(batch).slice(0, 220), url: '/#boss', tag: lone ?? `boss-ask-${id}`, category: 'question', eventAt: now })
   }
 

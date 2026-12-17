@@ -44,6 +44,15 @@ describe('side talks beside a session: a read-only fork of its agent', () => {
     expect(sessionFoldPrompt({ id: 't', at: 1, open: false, turns: [{ who: 'you', text: 'why?', at: 1 }] })).toContain('one plain sentence')
   })
 
+  it('« explain » on a passage of the conversation: the fork teaches it from what it knows, read-only all the same', () => {
+    const b = sessionBrief({ id: 't', session: 'S', at: 1, open: true, quote: 'the cache test', explain: true, turns: [{ who: 'you', text: 'Explain this to me.', at: 1 }] }, 'Explain this to me.', 'Billing automations')
+    expect(b).toContain('selected these words in this conversation and tapped « explain »')
+    expect(b).toContain('« the cache test »')
+    expect(b).toContain('Answer from what you already know of this context')
+    expect(b).toContain('read-only')
+    expect(b).not.toContain('It started on these words')
+  })
+
   it('what the fork does, in a few words', () => {
     expect(doingOf('Read', { file_path: '/a/b/core.ts' })).toBe('reading core.ts')
     expect(doingOf('Bash', { command: 'git -C x log -3' })).toBe('reading git log')

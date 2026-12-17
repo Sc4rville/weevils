@@ -9,7 +9,7 @@ import { useThreadAsk } from './askthread'
 import { setLang } from '../i18n'
 const state = vi.hoisted(() => ({ word: true, sessions: [] as Session[], optimizers: [] as { id: string; title: string; onSleep?: boolean }[], push: (() => {}) as (p: unknown) => void }))
 vi.mock('./app-context', () => ({ useApp: () => ({ snap: { config: { authors: [], userName: 'Scarville' }, projects: [], machines: [], sessions: state.sessions, optimizers: state.optimizers }, push: (p: unknown) => state.push(p) }) }))
-vi.mock('./ask', () => ({ useAsk: () => ({ reset() {} }), AskVoice: () => null, nativeSelection: { explained: false }, AskPanel: () => <div data-actions /> }))
+vi.mock('./ask', () => ({ useAsk: () => ({ reset() {} }), AskVoice: () => null, nativeSelection: { explained: false }, askSources: new WeakMap(), explainAside: {}, AskPanel: () => <div data-actions /> }))
 vi.mock('./textpick', async original => ({ ...await original<typeof import('./textpick')>(), wordUnder: () => state.word ? { col: 0, word: [0, 5] } : null, anchorRow: () => () => {} }))
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 let host: HTMLDivElement, root: Root

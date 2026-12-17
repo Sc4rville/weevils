@@ -18,8 +18,6 @@ const mux = vi.hoisted(() => ({
 vi.mock('./mux.ts', async (orig) => ({ ...(await orig<typeof import('./mux.ts')>()), ...mux }))
 vi.mock('./voicepipe.ts', () => ({ keepWarm() {}, warmCues() {} }))
 vi.mock('./fast.ts', () => ({ setCartesiaVoice() {} }))
-// The question judge (Haiku) is replaced: a candidate question is confirmed as is, after a tick.
-vi.mock('./asks-judge.ts', () => ({ judgeAsk: async (i: { said: string }) => i.said }))
 vi.mock('./titles.ts', async (orig) => ({ ...(await orig<typeof import('./titles.ts')>()), llmTitles: async () => [] }))
 
 const { Weevils } = await import('./core.ts')

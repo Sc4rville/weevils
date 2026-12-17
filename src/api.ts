@@ -250,6 +250,8 @@ export const api = {
   foryouReply: (id: string, text: string) => send<{ ok: true }>(`/api/foryou/${enc(id)}/reply${inLang()}`, { text }),
   foryouMore: (id: string) => call<{ text: string }>('POST', `/api/foryou/${enc(id)}/more${inLang()}`, {}),
   deleteAutomation: (id: string) => call<{ ok: true; running: boolean }>('DELETE', `/api/auto/${enc(id)}`),
+  /** A page deleted from its own screen: unpublished and out of the pages band, nothing of the person's erased. */
+  deletePage: (slug: string) => call<{ ok: true }>('DELETE', `/api/pages/${enc(slug)}`),
   createOptimizer,
   /** rev : la version à l'écran (le serveur refuse, 409, si la tâche a été réécrite depuis). */
   acceptOptimizer: (id: string, rev?: number) => call<{ ok: true }>('POST', `/api/optimizers/${enc(id)}/accept`, rev === undefined ? {} : { rev }),
@@ -298,7 +300,7 @@ export const api = {
   files: (repo: string, machine: string) => call<{ files: string[] }>('GET', `/api/repos/${enc(repo)}/files?machine=${enc(machine)}`),
   explain: (body: ExplainRequest) => call<ExplainReply>('POST', '/api/explain', body),
   /** Side talks (server/side-talks.ts): weevboss again, beside its main thread. */
-  sideTalkNew: (body: { quote?: string; where?: string; session?: string }) => call<{ id: string }>('POST', '/api/side-talks', body),
+  sideTalkNew: (body: { quote?: string; where?: string; session?: string; explain?: boolean }) => call<{ id: string }>('POST', '/api/side-talks', body),
   sideTalkSay: (id: string, text: string, files?: { name: string; type: string; data: string }[], key?: string, devil?: boolean) => call<{ ok: true }>('POST', `/api/side-talks/${encodeURIComponent(id)}/say`, { text, ...(files?.length ? { files } : {}), ...(key ? { key } : {}), ...(devil ? { devil: true } : {}) }),
   sideTalkClose: (id: string) => call<{ ok: true }>('POST', `/api/side-talks/${encodeURIComponent(id)}/close`, {}),
   /** Stops the answer under way in a side talk (its process ends; its words so far stay, marked stopped). */

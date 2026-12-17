@@ -180,8 +180,9 @@ function ErrorBand({ text }: { text: string }) {
 // Session : le fil et ses bandes d'état.
 
 /** Set around a session page by the one that holds it (next's page studio, next/src/pages.tsx): what sits with the
- *  thread instead of the app's preview (always shown), and the word of its back button. */
-export const SessionSide = createContext<{ side: ReactNode; kicker: string; slot?: string } | null>(null)
+ *  thread instead of the app's preview (always shown), the word of its back button, and keys of its own in the head
+ *  (a page's delete). */
+export const SessionSide = createContext<{ side: ReactNode; kicker: string; slot?: string; actions?: ReactNode } | null>(null)
 /** Set by weevils next (next/src/side-talk.tsx SessionTalkControls): its side talks' entry, in the header's row before
  *  the model line. */
 export const SessionTalkSlot = createContext<ReactNode>(null)
@@ -236,7 +237,7 @@ function SessionPage({ id }: { id: string }) {
   const messages = useMemo(() => mergePending(queue.length ? [...(thread ?? []), ...queue] : thread ?? [], pending), [thread, queue, pending])
   const body = useRef<HTMLDivElement>(null)
   const sp = snap.projects.find((p) => p.id === s?.projectId)
-  const th = useThreadAsk(messages, { selectionOnly: true, title: s?.title ?? '', tool: s?.tool ?? 'claude', project: sp?.name, projectId: s?.projectId, repo: s?.repo ?? undefined, machine: s?.machineId })
+  const th = useThreadAsk(messages, { selectionOnly: true, session: id, title: s?.title ?? '', tool: s?.tool ?? 'claude', project: sp?.name, projectId: s?.projectId, repo: s?.repo ?? undefined, machine: s?.machineId })
   // La fin du fil : déjà là à l'ouverture, suivie pendant que la réponse s'écrit, sauf si on remonte relire (src/ui/follow.ts).
   // Un mot sélectionné (ou une question dictée) et sa réponse sous un message : le suivi attend, rien ne les pousse hors de l'écran.
   const last = messages.at(-1)
@@ -325,6 +326,7 @@ function SessionPage({ id }: { id: string }) {
       float={<FollowDown show={follow.behind} urgent={s.status === 'needs_user'} body={body} toEnd={toEnd} />}
       bodyRef={body}
       edge={talkEdge?.(s.id)}
+      actions={held?.actions}
       side={held ? held.side : preview.open ? <Preview session={s} project={project} url={previewUrl} suggestions={suggestions} onUrl={(url) => setPreview({ url })} onClose={() => setPreview({ open: false, full: false })} full={preview.full} onFull={(full) => setPreview({ full })} /> : undefined}
       foot={
         <>

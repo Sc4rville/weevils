@@ -73,12 +73,21 @@ export function useScrollBack(edge: RefObject<HTMLElement | null>, can: boolean,
       })
     }
     sc.addEventListener('scroll', on, { passive: true })
+    // At the very top no scroll comes any more: a finger or a wheel pulling further back asks again (a page that could
+    // not come, a growth held while the last one was shown).
+    const pull = (e: WheelEvent) => {
+      if (e.deltaY < 0) on()
+    }
+    sc.addEventListener('wheel', pull, { passive: true })
+    sc.addEventListener('touchmove', on, { passive: true })
     // A thread shorter than its screen: no scroll will ever come, the older part comes now.
     const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(on) : null
     ro?.observe(sc)
     on()
     return () => {
       sc.removeEventListener('scroll', on)
+      sc.removeEventListener('wheel', pull)
+      sc.removeEventListener('touchmove', on)
       ro?.disconnect()
       cancelAnimationFrame(frame)
       clearTimeout(state.current.timer)

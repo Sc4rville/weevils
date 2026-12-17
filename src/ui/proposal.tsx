@@ -16,6 +16,7 @@ import { useApp } from './app-context'
 import { Collapse, Composer, Prose } from './bits'
 import { StreamedDraft } from './convo/thread'
 import { WebPage } from './living-link'
+import { PageDelete } from './page-delete'
 import { Shell } from './shell'
 import './proposal.css'
 
@@ -135,7 +136,7 @@ export function ProposalPage({ slug, title }: { slug: string; title: string }) {
     </div>
   )
   return (
-    <Shell slot={SLOT} kicker={t.kicker} title={view?.title ?? title} scrollHeading foot={foot}>
+    <Shell slot={SLOT} kicker={t.kicker} title={view?.title ?? title} scrollHeading foot={foot} actions={<PageDelete slug={slug} />}>
       <div className="in pp">
         {gone && <p className="pp-why">{t.gone}</p>}
         {view && (

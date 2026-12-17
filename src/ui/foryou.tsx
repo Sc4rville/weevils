@@ -365,7 +365,7 @@ export async function replyToPost(item: ForYouItem, words: string, files: Attach
   } else await fy.reply(item.id, words)
 }
 
-function Post({ item, format }: CardProps & { format: ForYouFormat }) {
+function Post({ item, fy, format }: CardProps & { format: ForYouFormat }) {
   const t = useT(M)
   const sheet = useContext(SheetCtx)
   const side = useContext(ForYouSide)
@@ -392,7 +392,7 @@ function Post({ item, format }: CardProps & { format: ForYouFormat }) {
       <ThemeTryLinks themes={themes} />
       <Decisions item={item} />
       {/* A « needs you » post: its answers, and where to write, right under it (foryou-answer.tsx). */}
-      <AnswerLine item={item} write={side?.takes(item) ? () => side.tap(item) : sheet ? () => sheet(item) : undefined} />
+      <AnswerLine item={item} write={side?.takes(item) ? () => side.tap(item) : sheet ? () => sheet(item) : undefined} act={(a) => fy.act(item.id, a)} />
       {format === 'visual' && <PostMedia item={item} />}
       {/* Nothing under it: what was not checked lives in the post opened (PostLimits), never as a line on the card. */}
       <div className="in fy-post-foot" />

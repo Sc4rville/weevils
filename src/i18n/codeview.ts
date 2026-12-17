@@ -8,6 +8,8 @@ export default defineMessages({
     usage: 'où c’est utilisé',
     ask: 'demande',
     discuss: 'discute',
+    /** The first words of a side talk opened by « explain » (next/src/select.tsx): yours, above its answer. */
+    explainAsk: 'Explique-moi ça.',
     copy: 'copie',
     copied: 'copié',
     askLabel: 'ta question sur la sélection',
@@ -19,6 +21,7 @@ export default defineMessages({
     usage: 'where it’s used',
     ask: 'ask',
     discuss: 'discuss',
+    explainAsk: 'Explain this to me.',
     copy: 'copy',
     copied: 'copied',
     askLabel: 'your question about the selection',

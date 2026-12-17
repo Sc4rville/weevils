@@ -12,9 +12,9 @@ import type { BandPage, Session, Snapshot } from '../shared/api.ts'
 import { slugOf } from '../shared/pages.ts'
 import { tr } from './i18n.ts'
 import M from './i18n/page-band.ts'
-import { PageRefused, type Pages } from './pages.ts'
+import { PageRefused, type PageMeta, type Pages } from './pages.ts'
 
-interface Entry {
+export interface Entry {
   slug: string
   /** The conversation that builds it (made here); none for a page that joined from elsewhere. */
   session?: string
@@ -22,6 +22,15 @@ interface Entry {
 }
 
 const IDEA_MAX = 2000
+
+/** A page nobody kept (published by a session, an automation, weevboss) stays in view this long after its last change,
+ *  then waits under « N earlier ». */
+export const RECENT_MS = 2 * 86_400_000
+/** A proposal answered and built leaves the view a day after its last move. */
+export const SETTLED_MS = 86_400_000
+
+/** Where a proposal page stands (server/proposals.ts status). */
+export type ProposalStatus = { waiting: number; building: number; at: number }
 
 interface PageBandOptions {
   dataDir: string
@@ -36,7 +45,10 @@ interface PageBandOptions {
   local: string
   /** A conversation's current id (a resumed one can come back under a new id). */
   resolve: (id: string) => string
+  /** Where a proposal page stands, read with the sessions of the snapshot being built. */
+  proposal?: (page: PageMeta, sessions: readonly Session[]) => ProposalStatus | undefined
   changed: () => void
+  now?: () => number
 }
 
 export class PageBand {
@@ -69,12 +81,21 @@ export class PageBand {
     this.o.changed()
   }
 
-  /** The band, in the order its pages joined; a page unpublished since is left out. */
-  list(): BandPage[] {
-    return this.read().flatMap((e) => {
-      const p = this.o.pages.get(e.slug)
-      if (!p || !fs.existsSync(path.join(p.root, p.entry))) return []
-      return [{ slug: p.slug, title: p.title, kind: p.kind, path: p.path, ...(e.session ? { session: this.o.resolve(e.session) } : {}) }]
+  /**
+   * The band: every page of this weevils (docs/LINKS.md « The pages band »), weevils' own only when kept. What waits on
+   * the person first, then what is being built, then the newest; the settled ones last, `earlier`. Read with the
+   * sessions of the snapshot being built (never the snapshot itself: the band is part of it).
+   */
+  list(sessions: readonly Session[] = []): BandPage[] {
+    const entries = new Map(this.read().map((e) => [e.slug, e]))
+    return smartBand({
+      pages: this.o.pages.entries(),
+      kept: entries,
+      sessions,
+      resolve: this.o.resolve,
+      proposal: (p) => this.o.proposal?.(p, sessions),
+      stamp: (p) => newest(p.root, 2),
+      now: this.o.now?.() ?? Date.now(),
     })
   }
 
@@ -131,11 +152,77 @@ export class PageBand {
     return true
   }
 
+  /**
+   * Deleted (from the app, or `weevils page rm`): unpublished, out of the band. Nothing of the person's is erased: a
+   * folder that was published stays where it was made, a made page keeps its folder; only what weevils built for the
+   * page goes (server/pages.ts remove). Its conversation, when it was made here, is given back to be archived.
+   * weevils' own pages come back by themselves: refused. undefined: no such page.
+   */
+  forget(slug: string): { session?: string } | undefined {
+    const p = this.o.pages.get(slug)
+    const entry = this.read().find((e) => e.slug === slug)
+    if (!p) {
+      if (entry) this.drop(slug)
+      return undefined
+    }
+    if (builtin(p)) throw new PageRefused(tr(M).builtin)
+    this.o.pages.remove(slug)
+    if (entry) this.write(this.read().filter((e) => e.slug !== slug))
+    else this.o.changed()
+    return entry?.session ? { session: this.o.resolve(entry.session) } : {}
+  }
+
   /** When the page's files last changed: the app reloads its preview when this moves. */
   stamp(slug: string): number {
     const p = this.o.pages.get(slug)
     return p ? newest(p.root, 2) : 0
   }
+}
+
+/** weevils' own pages (its requests, its automations, its repositories, how it works): published again at every start. */
+const builtin = (p: Pick<PageMeta, 'build'>) => p.build?.type === 'collection' || p.build?.type === 'machine'
+
+/**
+ * The band, worked out (pure, tested): which page waits on the person, which is being built, which settled.
+ *
+ * - A proposal nobody answered waits (its options counted), whatever its age: weevboss's thread says so too. Answered,
+ *   it is being built while chosen options are under way, then settles a day after its last move.
+ * - A page made here is being built while its conversation works; it is the person's own: never settled.
+ * - A page kept in the band (`weevils page pin`) stays in view; any other settles two days after its last change.
+ * - weevils' own pages are listed only when kept.
+ */
+export function smartBand(o: {
+  pages: readonly PageMeta[]
+  kept: ReadonlyMap<string, Entry>
+  sessions: readonly Session[]
+  resolve: (id: string) => string
+  proposal: (p: PageMeta) => ProposalStatus | undefined
+  stamp: (p: PageMeta) => number
+  now: number
+}): BandPage[] {
+  const working = new Set(o.sessions.filter((s) => s.status === 'working').map((s) => s.id))
+  const rows = o.pages.flatMap((p): BandPage[] => {
+    const entry = o.kept.get(p.slug)
+    const own = builtin(p)
+    if (own && !entry) return []
+    const session = entry?.session ? o.resolve(entry.session) : undefined
+    const status = p.kind === 'proposal' ? o.proposal(p) : undefined
+    const at = Math.max(p.updatedAt, session ? o.stamp(p) : 0, status?.at ?? 0)
+    const state: BandPage['state'] = status?.waiting ? 'waits' : (session && working.has(session)) || status?.building ? 'building' : undefined
+    const count = status?.waiting || (state === 'building' && status?.building) || 0
+    const earlier = !state && (status ? o.now - at > SETTLED_MS : !entry && o.now - at > RECENT_MS)
+    return [{
+      slug: p.slug, title: p.title, kind: p.kind, path: p.path,
+      ...(session ? { session } : {}),
+      at,
+      ...(state ? { state } : {}),
+      ...(count ? { count } : {}),
+      ...(earlier ? { earlier: true as const } : {}),
+      ...(own ? { builtin: true as const } : {}),
+    }]
+  })
+  const rank = (p: BandPage) => (p.earlier ? 3 : p.state === 'waits' ? 0 : p.state === 'building' ? 1 : 2)
+  return rows.sort((a, b) => rank(a) - rank(b) || (b.at ?? 0) - (a.at ?? 0))
 }
 
 /** The idea, as the page's first title: its first line, at most 60 characters on a word. */
@@ -202,7 +289,7 @@ export function pageData(snap: Snapshot, requests: unknown[]): unknown {
     status: s.status,
     ...(s.now ? { now: s.now } : {}),
     ...(s.attention ? { attention: s.attention } : {}),
-    ...(s.asksYou ? { asksYou: s.asksYou } : {}),
+    ...(s.openQuestions?.length ? { questions: s.openQuestions.map((q) => q.text) } : {}),
     openedAt: s.openedAt,
     lastActivityAt: s.lastActivityAt,
     ...(s.workStartedAt != null ? { workStartedAt: s.workStartedAt } : {}),

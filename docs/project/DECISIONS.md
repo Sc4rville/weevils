@@ -77,6 +77,7 @@
 
 ## D-47 · 2026-12-17 · Session rows carry no question icon: active or not, unread/needs-opening in bold, most recent first; questions go to weevboss, which reads the conversations, drops settled ones and brings only open on
 - **Why:** Owner, 17 Dec: stale questions on finished sessions were noise
+- **How:** a turn that seems to ask is read once by the light model with the conversation around it (server/session-questions.ts); only open questions become `Session.openQuestions`, one For you card each and a line in weevboss's thread, the answer going back to the session (r1320)
 - **From:** Owner · claude (session 832eeca4)
 - **Status:** active
 

@@ -3,9 +3,9 @@ import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import type { Snapshot } from '../shared/api.ts'
-import { PageBand, pageData, themeCss, titleOf } from './page-band.ts'
-import { PageRefused, Pages } from './pages.ts'
+import type { Session, Snapshot } from '../shared/api.ts'
+import { PageBand, pageData, RECENT_MS, SETTLED_MS, smartBand, themeCss, titleOf, type Entry } from './page-band.ts'
+import { PageRefused, Pages, type PageMeta } from './pages.ts'
 import { internalCwd, MADE_PAGES_DIR, DATA_DIR, madePageCwd, madePageTranscript } from './config.ts'
 
 let tmp: string
@@ -46,7 +46,7 @@ describe('the pages band', () => {
     expect(brief).toContain(`--slug ${r.slug}`)
     expect(fs.readFileSync(path.join(dir, 'AGENTS.md'), 'utf8')).toBe(brief)
     // Listed with its conversation's current id (a resumed one moved on), and the app was told.
-    expect(band.list()).toEqual([{ slug: r.slug, title: 'A visualizer for the nightly test sweep', kind: 'preview', path: r.path, session: 's-1b' }])
+    expect(band.list()).toEqual([{ slug: r.slug, title: 'A visualizer for the nightly test sweep', kind: 'preview', path: r.path, session: 's-1b', at: expect.any(Number) }])
     expect(band.made(r.slug)).toBe(true)
     expect(changes).toBe(1)
   })
@@ -56,7 +56,7 @@ describe('the pages band', () => {
     const b = await band.make('A studio for shop-app')
     expect(a.slug).toBe('a-studio-for-shop-app')
     expect(b.slug).toBe('a-studio-for-shop-app-2')
-    expect(band.list().map((p) => p.slug)).toEqual([a.slug, b.slug])
+    expect(band.list().map((p) => p.slug).sort()).toEqual([a.slug, b.slug])
   })
 
   it('refuses an empty idea, and leaves nothing behind when the conversation does not start', async () => {
@@ -72,21 +72,58 @@ describe('the pages band', () => {
     expect(failing.list()).toEqual([])
   })
 
-  it('takes a page published elsewhere (no conversation, no data), lets it go, and drops what was unpublished', async () => {
+  it('keeps a page published elsewhere (no conversation, no data), lets it go, and drops what was unpublished', async () => {
     const dir = path.join(tmp, 'projects', 'report')
     fs.mkdirSync(dir, { recursive: true })
     fs.writeFileSync(path.join(dir, 'index.html'), '<h1>How it works</h1>')
     pages.publish({ path: dir, title: 'How it works', kind: 'report' })
     expect(() => band.add('nothing-here')).toThrow(PageRefused)
-    expect(band.add('how-it-works')).toEqual({ slug: 'how-it-works', title: 'How it works', kind: 'report', path: '/p/report/how-it-works' })
+    expect(band.add('how-it-works')).toEqual({ slug: 'how-it-works', title: 'How it works', kind: 'report', path: '/p/report/how-it-works', at: expect.any(Number) })
     band.add('how-it-works')
     expect(band.list()).toHaveLength(1)
     expect(band.made('how-it-works')).toBe(false)
+    // Kept, it stays in view however old; let go, it settles like any page two days after its last change.
+    const later = new PageBand({ dataDir: path.join(tmp, 'data'), root: path.join(tmp, 'data', 'made-pages'), pages, start: async () => ({ id: 'x' }), url: (p) => p, local: '', resolve: (id) => id, changed: () => undefined, now: () => Date.now() + 3 * 86_400_000 })
+    expect(later.list()[0].earlier).toBeUndefined()
     expect(band.drop('how-it-works')).toBe(true)
-    expect(band.list()).toEqual([])
+    expect(band.list()[0].earlier).toBeUndefined()
+    expect(later.list()[0].earlier).toBe(true)
     band.add('how-it-works')
     pages.remove('how-it-works')
     expect(band.list()).toEqual([])
+  })
+
+  it('deletes a page: unpublished, out of the band, its conversation given back, nothing of the person\'s erased', async () => {
+    const r = await band.make('A clock')
+    const dir = path.join(tmp, 'data', 'made-pages', r.slug)
+    changes = 0
+    expect(band.forget(r.slug)).toEqual({ session: 's-1b' })
+    expect(pages.get(r.slug)).toBeUndefined()
+    expect(band.list()).toEqual([])
+    expect(band.made(r.slug)).toBe(false)
+    expect(fs.existsSync(path.join(dir, 'index.html'))).toBe(true)
+    expect(changes).toBe(1)
+    // A published folder stays where it was made; a page nobody kept has no conversation to give back.
+    const report = path.join(tmp, 'projects', 'report')
+    fs.mkdirSync(report, { recursive: true })
+    fs.writeFileSync(path.join(report, 'index.html'), '<h1>Audit</h1>')
+    pages.publish({ path: report, title: 'Audit', kind: 'report' })
+    expect(band.forget('audit')).toEqual({})
+    expect(fs.existsSync(path.join(report, 'index.html'))).toBe(true)
+    expect(band.forget('audit')).toBeUndefined()
+  })
+
+  it('never deletes weevils\' own pages: they come back by themselves', () => {
+    pages.collections = { requests: () => [] }
+    pages.publishCollection('requests', 'Requests')
+    pages.publishMachine()
+    expect(() => band.forget('requests')).toThrow(PageRefused)
+    expect(() => band.forget('how-weevils-works')).toThrow(PageRefused)
+    expect(pages.get('requests')).toBeDefined()
+    // Not kept, they are not listed; kept, they are, marked as weevils' own.
+    expect(band.list()).toEqual([])
+    band.add('requests')
+    expect(band.list()).toMatchObject([{ slug: 'requests', builtin: true }])
   })
 
   it('says when a page last changed, so its preview reloads', async () => {
@@ -97,6 +134,72 @@ describe('the pages band', () => {
     fs.utimesSync(file, new Date(2_000_000), new Date(2_000_000))
     expect(band.stamp(r.slug)).toBe(2_000_000)
     expect(band.stamp('nothing-here')).toBe(0)
+  })
+})
+
+describe('what the band shows first', () => {
+  const NOW = 1_800_000_000_000
+  const page = (slug: string, kind: PageMeta['kind'], at: number, extra: Partial<PageMeta> = {}): PageMeta =>
+    ({ slug, kind, title: slug, path: `/p/${kind}/${slug}`, root: `/data/pages/${slug}`, entry: 'index.html', createdAt: at, updatedAt: at, ...extra })
+  const band = (pages: PageMeta[], o: { kept?: Entry[]; working?: string[]; proposals?: Record<string, { waiting: number; building: number; at: number }> } = {}) =>
+    smartBand({
+      pages,
+      kept: new Map((o.kept ?? []).map((e) => [e.slug, e])),
+      sessions: (o.working ?? []).map((id) => ({ id, status: 'working' }) as Session),
+      resolve: (id) => id,
+      proposal: (p) => o.proposals?.[p.slug],
+      stamp: () => 0,
+      now: NOW,
+    })
+  const short = (rows: ReturnType<typeof smartBand>) => rows.map((r) => [r.slug, r.state ?? (r.earlier ? 'earlier' : '-'), r.count ?? 0])
+
+  it('puts what waits on the person first, then what is being built, then the newest; the settled last', () => {
+    const rows = band([
+      page('old-audit', 'report', NOW - RECENT_MS - 1),
+      page('fresh-report', 'report', NOW - 3600_000),
+      page('pick-a-server', 'proposal', NOW - 20 * 86_400_000),
+      page('plan-answered', 'proposal', NOW - 5 * 86_400_000),
+      page('plan-settled', 'proposal', NOW - 9 * 86_400_000),
+      page('a-clock', 'preview', NOW - 30 * 86_400_000),
+      page('leads', 'opportunities', NOW - 60_000),
+    ], {
+      kept: [{ slug: 'a-clock', session: 's-clock', at: 0 }, { slug: 'pick-a-server', at: 0 }, { slug: 'plan-answered', at: 0 }, { slug: 'plan-settled', at: 0 }],
+      working: ['s-clock'],
+      proposals: {
+        'pick-a-server': { waiting: 3, building: 0, at: NOW - 20 * 86_400_000 },
+        'plan-answered': { waiting: 0, building: 2, at: NOW - 3600_000 },
+        'plan-settled': { waiting: 0, building: 0, at: NOW - SETTLED_MS - 1 },
+      },
+    })
+    expect(short(rows)).toEqual([
+      ['pick-a-server', 'waits', 3],
+      ['plan-answered', 'building', 2],
+      ['a-clock', 'building', 0],
+      ['leads', '-', 0],
+      ['fresh-report', '-', 0],
+      ['plan-settled', 'earlier', 0],
+      ['old-audit', 'earlier', 0],
+    ])
+    // A proposal's last move (an option chosen, built) is its time, not its publication.
+    expect(rows.find((r) => r.slug === 'plan-answered')?.at).toBe(NOW - 3600_000)
+  })
+
+  it('keeps a made page and a kept page in view however old; a proposal settles a day after it was built', () => {
+    const rows = band([
+      page('a-studio', 'preview', NOW - 90 * 86_400_000),
+      page('how-it-works', 'report', NOW - 90 * 86_400_000),
+      page('plan', 'proposal', NOW - 3600_000),
+    ], {
+      kept: [{ slug: 'a-studio', session: 's-studio', at: 0 }, { slug: 'how-it-works', at: 0 }, { slug: 'plan', at: 0 }],
+      proposals: { plan: { waiting: 0, building: 0, at: NOW - 3600_000 } },
+    })
+    expect(short(rows)).toEqual([['plan', '-', 0], ['a-studio', '-', 0], ['how-it-works', '-', 0]])
+  })
+
+  it('lists weevils\' own pages only when kept, marked so they are never offered for deletion', () => {
+    const own = [page('requests', 'report', NOW, { build: { type: 'collection', source: 'requests' } }), page('how-weevils-works', 'report', NOW, { build: { type: 'machine' } })]
+    expect(band(own)).toEqual([])
+    expect(band(own, { kept: [{ slug: 'requests', at: 0 }] })).toMatchObject([{ slug: 'requests', builtin: true }])
   })
 })
 

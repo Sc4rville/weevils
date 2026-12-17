@@ -106,7 +106,27 @@ log of weevils' own checkout). No activity feed, no load, no quota: that is the 
 
 ## The pages band
 
-next's side bar has a « pages » band: the person's own pages, anything they ask for.
+next's side bar has a « pages » band (or Your factory's « Pages »): every page of this weevils, anything they ask for,
+in the order that matters (server/page-band.ts smartBand, computed with each snapshot, never by a model):
+
+- **What waits on the person first**: a proposal nobody answered yet, its band's tone and a session's « waits » mark,
+  « 3 choices wait for you » under its name, whatever its age (weevboss's thread shows the same line until it is
+  answered).
+- **Then what is being built**: a page made here while its conversation works, a proposal while the options chosen on
+  it are under way (« 2 being built »), with the turning star.
+- **Then the newest**, by its last change (its files, or a choice moved on it). No line under the name: nothing waits.
+- **The settled ones last, folded under « N earlier »**, in a space of their own that scrolls inside itself, like a
+  project's finished sessions: a proposal answered and built a day after its last move; any page nobody kept two days
+  after its last change. A page made here, or kept (`weevils page pin <slug>`), stays in view however old.
+- weevils' own pages (requests, automations, repositories, how it works) show only when kept, and are never deleted:
+  they are published again at every start.
+
+**Deleting a page.** Its own screen has a bin key in its head, beside its other keys (src/ui/page-delete.tsx): it asks
+once in place (« Delete this page? Delete · Keep it »), then the screen goes back. `DELETE /api/pages/<slug>` (a
+browser signed in with the access code, never a capture's sign-in, or this machine: `weevils page rm <slug>`)
+unpublishes the page and takes it out of the band; nothing of the person's is erased: a published folder stays where
+it was made, a made page keeps its folder, only what weevils built for the page goes (a list's, a library's, a
+proposal's file). A made page's conversation goes to the archive. weevils' own pages: refused (409).
 
 - `+` (or the band's name while it is empty) opens a nearly blank screen: a couple of ideas drawn from their own
   weevils (a visualizer for one of their automations, a studio for one of their projects…) take turns in the middle,
@@ -125,9 +145,9 @@ next's side bar has a « pages » band: the person's own pages, anything they as
   requests and goals, projects, the theme; never a folder, a key or an address). The page still runs in the pages'
   sandbox, without weevils' origin: nothing in it can change anything in weevils. Only pages made in the band get
   these two files.
-- A page published elsewhere joins the band with `weevils page pin <slug>` (`unpin` takes it out; it stays
-  published). It opens as any living link does, without a conversation.
-- `weevils page rm <slug>` unpublishes a page; it leaves the band with it. Its folder stays.
+- A page published elsewhere is kept in view with `weevils page pin <slug>` (`unpin` lets it settle like any other; it
+  stays published). It opens as any living link does, without a conversation.
+- `weevils page rm <slug>` deletes a page as its bin key does (above).
 
 ## Where it lives
 

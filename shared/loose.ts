@@ -35,11 +35,11 @@ export function automationRun(optimizers: Optimizer[] | undefined): (s: Session)
 export function looseInSideBar(s: Session, now: number, current?: string | null): boolean {
   if (s.archived || THROWAWAY.test(s.cwd ?? '') || s.origin === 'automation-run' || s.messageCount < 2) return false
   // At work, or blocked on a dialog only the person can answer (a permission, a choice).
-  if (s.status === 'working' || s.queued > 0 || (s.status === 'needs_user' && !s.ask && s.live)) return true
+  if (s.status === 'working' || s.queued > 0 || (s.status === 'needs_user' && s.live)) return true
   if (s.id === current) return true
   const age = now - s.lastActivityAt
-  // Over, but its last words ask the person something, or it was cut off.
-  if (s.status === 'needs_user' || s.status === 'interrupted' || s.asksYou) return age < LOOSE_WAITING
+  // Over, but its turn left the person a question weevboss found open, or it was cut off.
+  if (s.status === 'needs_user' || s.status === 'interrupted' || s.openQuestions?.length) return age < LOOSE_WAITING
   // Just over: a short while, for one driven from the app. One started in a terminal (or a headless run) is watched
   // where it was started: here only while it works.
   return s.origin !== 'terminal' && s.origin !== 'headless' && age < LOOSE_GRACE

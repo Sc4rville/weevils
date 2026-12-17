@@ -111,8 +111,23 @@ export interface AskSource {
   usage?: boolean
   onHit?: (h: UsageHit) => void
   hitLabel?: (h: UsageHit) => string
+  /** « explain » here is a side talk with whoever knows this text (explainAside): beside this thread (`owner`: its
+   *  session's id, null for weevboss's), or, without an owner, beside the thread in front (a file opened from it). */
+  aside?: { owner?: string | null }
 }
 export const askSources = new WeakMap<Element, AskSource>()
+
+/** Set by weevils next (next/src/select.tsx), where side talks run: « explain » on a passage of a thread or on a
+ *  file's lines opens a side talk with the agent that knows them (the conversation's own, a read-only fork of it; or
+ *  weevboss beside his thread), the passage quoted on top and its short lesson as the first answer, rather than the
+ *  quick answer in place. False when no side talk can take it (an older server, a session that can't be forked, a
+ *  thread that is not the one in front): the quick answer then. `owner`: the thread the passage is in (a session's
+ *  id, null for weevboss's); absent, the thread in front. */
+export const explainAside: { open?: (o: { quote: string; where?: string; owner?: string | null }) => boolean } = {}
+
+/** Where a selection is, for the side talk's agent: a file's path and lines (a thread's agent knows its own thread). */
+export const asideWhere = (b: AskBase | undefined): string | undefined =>
+  b?.kind === 'file' && b.path ? `${b.repo ? `${b.repo}/` : ''}${b.path}:${b.from}${b.to > b.from ? `-${b.to}` : ''}` : undefined
 export function askSourceOf(el: Element | null): AskSource | null {
   for (let e = el; e; e = e.parentElement) {
     const s = askSources.get(e)
@@ -139,6 +154,7 @@ export function AskPanel({
   hitLabel = (h) => `${h.path}:${h.line}`,
   actions,
   onDiscuss,
+  onExplain,
 }: {
   a: Ask
   /** Texte sélectionné ; null = rien de sélectionné (question dictée sur ce qui est affiché). */
@@ -154,6 +170,8 @@ export function AskPanel({
   actions?: readonly AskAction[]
   /** « discuss »: the selection opens a side talk (weevils next, next/src/side-talk.tsx); without it, no such word. */
   onDiscuss?: () => void
+  /** « explain » taken elsewhere (a side talk, explainAside): true when it was; false, the quick answer here. */
+  onExplain?: () => boolean
 }) {
   const loading = useT(LoadingMessages)
   const c = useT(C)
@@ -202,7 +220,7 @@ export function AskPanel({
                 </button>
               )
             ) : k === 'explain' ? (
-              <button key={k} className={`word ${answer?.mode === 'explain' ? 'on' : ''}`} onClick={() => void a.ask('explain')}>
+              <button key={k} className={`word ${answer?.mode === 'explain' ? 'on' : ''}`} onClick={() => { if (!onExplain?.()) void a.ask('explain') }}>
                 {c.explain}
               </button>
             ) : k === 'usage' ? (

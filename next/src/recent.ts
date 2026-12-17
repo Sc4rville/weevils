@@ -29,3 +29,14 @@ export function lastOpened(snap: Pick<Snapshot, 'sessions'>, ids: readonly strin
   }
   return undefined
 }
+
+/** The other conversations under the strip (2026-12-17, the owner: « un plus … un truc qui se déroule avec toutes les
+ *  autres sessions »): what works first, then what you opened last, then the rest by its last move. */
+export function recentRest(snap: Pick<Snapshot, 'sessions'>, but: string, ids: readonly string[] = recentIds()): Session[] {
+  const rank = (x: Session) => { const i = ids.indexOf(x.id); return i < 0 ? ids.length : i }
+  const works = (x: Session) => x.status === 'working' || !!x.turnWorking
+  return snap.sessions
+    .filter((x) => x.id !== but && !x.archived)
+    .sort((a, b) => Number(works(b)) - Number(works(a)) || rank(a) - rank(b) || (b.lastActivityAt ?? 0) - (a.lastActivityAt ?? 0))
+    .slice(0, 12)
+}

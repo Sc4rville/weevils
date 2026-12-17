@@ -518,7 +518,9 @@ html:root .setup-form .setup-choice { background: color-mix(in oklab, currentCol
 .nx-ao-sub { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 14px; row-gap: 2px; margin-top: 4px; font-size: 0.9375rem; font-weight: 400; }
 .nx-ao-sub .living { font-weight: 800; }
 .nx-ao-said + .nx-ao-sub > span:first-child { opacity: 0.75; }
-.nx-ao button.living { padding: 0; background: none; border: 0; font: inherit; font-weight: 800; cursor: pointer; }
+/* Never `background: none` on a living word: its colours are its background clipped to the text, so it vanished (the
+   delete's « Delete · Keep it » could not be seen, 2026-12-17). */
+.nx-ao button.living { padding: 0; background-color: transparent; border: 0; font: inherit; font-weight: 800; cursor: pointer; }
 .nx-ao-failed { margin: 16px 0 0; font-size: 0.9375rem; font-weight: 650; }
 /* Paused or stopped: the facts rest, calmly dimmed, as its row in the side bar; its switch stays plain to reach. */
 .nx-ao-paused .nx-ao-fact:not(:first-child) dd, .nx-ao-stopped .nx-ao-fact:not(:first-child) dd { opacity: 0.6; }
@@ -536,8 +538,7 @@ html:root .setup-form .setup-choice { background: color-mix(in oklab, currentCol
 .nx-ao-conv-why { font-size: 0.9375rem; line-height: 1.45; opacity: 0.75; }
 .nx-ao-conv:active { opacity: 0.6; }
 .nx-ao-foot { margin-top: 44px; }
-.nx-ao-delete { padding: 6px 0; background: none; border: 0; color: inherit; font: inherit; font-size: 0.875rem; opacity: 0.5; cursor: pointer; }
-.nx-ao-delete:hover { opacity: 0.8; }
+.nx-ao-delete { padding: 6px 0; font-size: 0.9375rem; cursor: pointer; }
 .nx-ao-ask { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 18px; font-size: 0.9375rem; line-height: 1.5; }
 /* Its conversation: the session's own one-row head, its back naming the automation (back is its overview). */
 .nx-autoconv .page-head > .in > .session-header-row .back { flex: 0 1 auto; min-width: 0; max-width: 46%; }
@@ -1314,3 +1315,19 @@ html ::-webkit-scrollbar { display: none; }
 .nx-stage .session-page .page-head > .in > .session-header-row .session-header-controls { opacity: .72; }
 .nx-stage .session-page .page-head .nx-head-btn { height: 32px; }
 :is(.nx-thread, .nx-stage .session-thread) .msg.steps-quiet .text { font-style: normal; }
+
+/* The strip of the conversation opened last (main.tsx RecentStrip): the strip opens it; its « + », where the arrow was,
+   unfolds the other conversations under it as strips of the same height, each in its project's colour, what works
+   first; a few at most, the rest scrolls inside with its edge fading. The « + » turns into a cross while open. Laid
+   over the top of weevboss's thread like the strip it extends, no shadow. */
+.nx-boss > .nx-recent-host { position: relative; z-index: 40; flex: none; }
+.nx-recent > .nx-recent-open { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 10px; height: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.nx-recent-more { flex: none; display: grid; place-items: center; width: 36px; height: 100%; margin-right: -8px; padding: 0; border: 0; background: none; color: inherit; cursor: pointer; }
+.nx-recent-more .ic { width: 15px; height: 15px; transition: transform .2s ease-out; }
+.nx-recent-more.on .ic { transform: rotate(45deg); }
+.nx-recent-more:focus-visible, .nx-recent-open:focus-visible { outline: var(--focus-halo); outline-offset: -3px; }
+.nx-recent-rest { position: absolute; left: 0; right: 0; top: 100%; overflow: hidden; }
+.nx-recent-scroll { max-height: calc(28px * 6.5); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+.nx-recent-scroll::-webkit-scrollbar { display: none; }
+.nx-recent-scroll:has(> :nth-child(7)) { padding-bottom: 14px; mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent); background: var(--agent); }
+.nx-recent.nx-recent-row { height: 28px; }

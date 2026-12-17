@@ -8,7 +8,7 @@
 #   weevils recall <id>                  rouvre mot pour mot une ligne du journal de weevboss (message, groupe g…, jour d…)
 #   weevils boss                         comment tourne weevboss et la taille de ce qu'il lit à chaque message
 #   weevils resume <id>                  relance une session coupée en plein travail (état « interrupted »)
-#   weevils question <id> settled|reset|"phrase"   ce qu'une session finie demande encore (le « ? » de sa ligne) : réglé
+#   weevils question <id> settled|reset|"phrase"   ce qu’une session finie demande encore (les questions que weevboss apporte) : réglé
 #                                        ailleurs, redit en une phrase claire, ou ses propres mots ; rien n'est envoyé à l'agent
 #   weevils new <projet> "message" [codex]   weevils projects
 #   weevils project new <nom>            le dossier d'un nouveau projet (avec git), dans le dossier des projets
@@ -797,8 +797,9 @@ if not rows: print(E['WVM_NO_TALKS'])
 for t in rows: print(f\"{t['id']}  [{t['kind']} · {t['role']}{' · test' if t.get('test') else ''}]  {t['headline']}\")
 " ;;
   question)
-    # What a finished session's last message still asks (the « ? » on its row), told from outside: settled elsewhere,
-    # said again in one plain sentence, or its own words again. Nothing is sent to the agent (server/core.ts question).
+    # What a finished session's last message still asks (the questions weevboss brought to its thread and For you),
+    # told from outside: settled elsewhere, said again in one plain sentence, or read again. Nothing is sent to the
+    # agent (server/core.ts question).
     id=$(resolve "${2:?$a_id}")
     say=${3:?$m_question_usage}
     no_flag "$say" question
@@ -806,7 +807,7 @@ for t in rows: print(f\"{t['id']}  [{t['kind']} · {t['role']}{' · test' if t.g
       | curl -s -m "$read_wait" -w '\n%{http_code}' -H 'content-type: application/json' --data-binary @- "$base/api/sessions/$id/question")
     code=${out##*$'\n'}
     if [ "$code" = 200 ]; then
-      now=$(printf '%s' "${out%$'\n'*}" | "$py" -c 'import json,sys; print(json.load(sys.stdin).get("asksYou",""))' 2>/dev/null || true)
+      now=$(printf '%s' "${out%$'\n'*}" | "$py" -c 'import json,sys; d=json.load(sys.stdin); print(" · ".join(d.get("questions") or ([d["question"]] if d.get("question") else [])))' 2>/dev/null || true)
       if [ -n "$now" ]; then printf "$m_question_now\n" "${id:0:8}" "$now"; else printf "$m_question_settled\n" "${id:0:8}"; fi
     else printf "$m_question_no\n" "${id:0:8}" "$(printf '%s' "${out%$'\n'*}" | "$py" -c 'import json,sys,os; print(json.load(sys.stdin).get("error",os.environ["WVM_ERROR"]))' 2>/dev/null || echo "$WVM_ERROR $code")" >&2; exit 1; fi ;;
   resume)

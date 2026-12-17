@@ -54,17 +54,31 @@ describe('a blocking question reaches weevboss\'s thread', () => {
     expect(send).toHaveBeenCalledTimes(1)
   })
 
-  it('a finished session whose last words still ask (the side bar\'s « ? ») gets a line; settled, it says so', () => {
-    sessions = [row({ status: 'done', asksYou: 'Should I publish the release to npm, or keep it private?', lastActivityAt: NOW - 5000 })]
+  it('a finished turn\'s open questions, as weevboss read them: one line with its card\'s answers; settled, it says so', () => {
+    const q = { key: 'worker-1234:m9:0', text: 'Publish the release to npm, or keep it private?', options: ['Publish', 'Keep private'] }
+    w.foryou = {
+      openDecisions: () => [],
+      questionCard: vi.fn((_s: Session, key: string) => (key === q.key ? { item: 's:worker-1234', choices: [{ id: 'opt:0:abc', label: 'Publish' }, { id: 'opt:1:abc', label: 'Keep private' }] } : null)),
+    }
+    sessions = [row({ status: 'done', openQuestions: [q], lastActivityAt: NOW - 5000 })]
     tick(NOW)
     tick(NOW + QUIET_MS)
-    expect(log[0].text).toBe('The session [Pli notes](/#s=worker-1234) needs you: Should I publish the release to npm, or keep it private?')
-    expect(send.mock.calls[0][0].tag).toMatch(/^boss-ask-/)
-    // `weevils question <id> settled`: its asksYou goes.
+    expect(log[0].text).toBe('The session [Pli notes](/#s=worker-1234) needs you: Publish the release to npm, or keep it private? [Publish](/#ans=f/s%3Aworker-1234/opt%3A0%3Aabc) · [Keep private](/#ans=f/s%3Aworker-1234/opt%3A1%3Aabc)')
+    // The session's own notification (the turn that ended on it) is replaced, not doubled.
+    expect(send.mock.calls[0][0].tag).toBe('worker-1234')
+    // Answered on the card, settled by weevboss, or the session moved on: its question goes.
     sessions = [row({ status: 'done', lastActivityAt: NOW - 5000 })]
     tick(NOW + QUIET_MS + 5000)
     tick(NOW + QUIET_MS + 5000 + SETTLE_MS)
     expect(log[0].text).toMatch(/^✓ .*has its answer/)
+  })
+
+  it('a question its card no longer carries (dismissed) is still said, with the session to answer in', () => {
+    w.foryou = { openDecisions: () => [], questionCard: () => null }
+    sessions = [row({ status: 'idle', openQuestions: [{ key: 'worker-1234:m9:0', text: 'Which cover goes on the store page?' }], lastActivityAt: NOW - 5000 })]
+    tick(NOW)
+    tick(NOW + QUIET_MS)
+    expect(log[0].text).toBe('The session [Pli notes](/#s=worker-1234) needs you: Which cover goes on the store page?')
   })
 
   it('never for a test, a scratch folder, an archived row, weevboss itself, or a plain done session', () => {
@@ -112,7 +126,7 @@ describe('a blocking question reaches weevboss\'s thread', () => {
 
   it('a For you decision is one line with its choices; the session it stands for is not told twice', () => {
     w.foryou = { openDecisions: () => [{ item: 'q-7', id: 'domain', from: 'Shop', question: 'Buy shop.example for $12 a year?', session: 'worker-1234', choices: [{ id: 'c1', label: 'Buy it' }, { id: 'c2', label: 'Not now' }], at: NOW }] }
-    sessions = [row({ status: 'done', asksYou: 'Buy shop.example for $12 a year?' }), row({ id: 'other-1234', title: 'Landing page', status: 'needs_user', attention: 'Which logo, round or square?', noticeId: 'n-3' })]
+    sessions = [row({ status: 'done', openQuestions: [{ key: 'worker-1234:m1:0', text: 'Buy shop.example for $12 a year?' }] }), row({ id: 'other-1234', title: 'Landing page', status: 'needs_user', attention: 'Which logo, round or square?', noticeId: 'n-3' })]
     tick(NOW)
     tick(NOW + QUIET_MS)
     expect(log).toHaveLength(1)

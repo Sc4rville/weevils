@@ -107,9 +107,9 @@ describe('a conversation started with no repo', () => {
     expect(looseInSideBar(c({ lastActivityAt: NOW - 60_000, origin: 'headless' }), NOW)).toBe(false)
     expect(looseInSideBar(c({ status: 'working', origin: 'terminal' }), NOW)).toBe(true)
     // Over with a question left for the person, or cut off: a little longer, never for good.
-    expect(looseInSideBar(c({ lastActivityAt: old, asksYou: 'Pick one.' }), NOW)).toBe(true)
-    expect(looseInSideBar(c({ lastActivityAt: old, status: 'needs_user', ask: { kind: 'question' } }), NOW)).toBe(true)
-    expect(looseInSideBar(c({ lastActivityAt: NOW - LOOSE_WAITING - 1, asksYou: 'Pick one.' }), NOW)).toBe(false)
+    expect(looseInSideBar(c({ lastActivityAt: old, openQuestions: [{ key: 'a:m:0', text: 'Pick one?' }] }), NOW)).toBe(true)
+    expect(looseInSideBar(c({ lastActivityAt: old, status: 'needs_user' }), NOW)).toBe(true)
+    expect(looseInSideBar(c({ lastActivityAt: NOW - LOOSE_WAITING - 1, openQuestions: [{ key: 'a:m:0', text: 'Pick one?' }] }), NOW)).toBe(false)
     expect(looseInSideBar(c({ lastActivityAt: NOW - LOOSE_WAITING - 1, status: 'interrupted' }), NOW)).toBe(false)
     // The one open on screen stays while it is.
     expect(looseInSideBar(c({ lastActivityAt: old }), NOW, 'a')).toBe(true)

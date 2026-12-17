@@ -108,6 +108,11 @@ export class Pages {
     return this.read().find((p) => p.slug === slug)
   }
 
+  /** Every page whose folder still exists, with how it is made (the pages band reads them all at once). */
+  entries(): PageMeta[] {
+    return this.read().filter((p) => fs.existsSync(path.join(p.root, p.entry)))
+  }
+
   key(slug: string): string {
     return crypto.createHmac('sha256', this.secret).update(`weevils-page:${slug}`).digest('base64url').slice(0, 22)
   }

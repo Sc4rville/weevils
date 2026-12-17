@@ -1,5 +1,5 @@
-// The « pages » band of next's side bar (docs/LINKS.md, « The pages band »): the person's own pages, anything they ask
-// for. A new page starts on a nearly blank screen, a couple of ideas drawn from their own weevils (their automations,
+// The « pages » band of next's side bar (docs/LINKS.md, « The pages band »): every page of theirs, anything they ask
+// for, what waits on them first and the settled ones folded; each deleted from its own screen. A new page starts on a nearly blank screen, a couple of ideas drawn from their own weevils (their automations,
 // their projects) softly taking turns in the middle; a tap on one, or their own words, starts it. Then the page is
 // built in a conversation: the app's own session page, the page itself sitting with the thread and reloading each time
 // its files change. A page published elsewhere (a report) can sit in the band too: it opens as any living link does.
@@ -8,7 +8,10 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import type { BandPage, Snapshot } from '../../shared/api.ts'
 import { useApp, type Page } from '../../src/ui/app-context.tsx'
 import { Collapse, Composer } from '../../src/ui/bits.tsx'
+import { useT } from '../../src/i18n/index.ts'
+import PB from '../../src/i18n/page-band.ts'
 import { Icon } from '../../src/ui/icons.tsx'
+import { PageDelete } from '../../src/ui/page-delete.tsx'
 import { PageView, SessionSide } from '../../src/ui/pages.tsx'
 import { seedPending } from '../../src/ui/pending.ts'
 import { selfProject } from '../../src/ui/recursive-identity.ts'
@@ -32,12 +35,45 @@ export function pageOf(p: BandPage): NxPage {
 
 // ---------------------------------------------------------------- the band
 
+/** A page's mark: a choice that waits on the person wears a session's « waits » mark, a page being built the turning
+ *  star, any other the page's own. */
+export function PageMark({ p }: { p: BandPage }) {
+  if (p.state === 'waits') return <Icon name="waits" />
+  if (p.state === 'building') return <span className="spin fluo"><Icon name="star" /></span>
+  return <Icon name="page" />
+}
+
+/** The one line under a page's name, only when something waits on it or is being built; else none. */
+export function pageSub(p: BandPage, t: { waits: (n: number) => string; building: (n: number) => string }): string {
+  return p.state === 'waits' ? t.waits(p.count ?? 0) : p.state === 'building' ? t.building(p.count ?? 0) : ''
+}
+
+/** Every page of this weevils (server/page-band.ts): what waits on the person first (its band's tone, as a session
+ *  that waits), then what is being built, then the newest; the settled ones folded under « N earlier » at the end, in
+ *  a space of their own that scrolls inside itself, like a project's finished sessions. */
 export function PagesSection({ snap, page, openSlugs, pinned = false, onUnpin }: { snap: Snapshot; page: (p: NxPage) => void; openSlugs: Set<string>; pinned?: boolean; onUnpin?: () => void }) {
+  const t = useT(PB)
   const list = snap.pageBand ?? []
+  const shown = list.filter((p) => !p.earlier)
+  const earlier = list.filter((p) => p.earlier)
   const [folded, setFolded] = useState(() => !!foldPrefs().__pages)
+  // « N earlier » stays folded until a tap opens it, and the choice is kept on the device.
+  const [more, setMore] = useState(() => foldPrefs()['__pages/earlier'] === false)
   // Its name folds its pages, like every band's; with no page yet there is nothing to fold: it starts the first one.
   const head = () => (list.length ? setFolded((v) => (saveFold('__pages', !v), !v)) : page({ kind: 'pages-new' }))
-  const working = (p: BandPage) => !!p.session && snap.sessions.some((s) => s.id === p.session && s.status === 'working')
+  const row = (p: BandPage, i: number) => {
+    const sub = pageSub(p, t)
+    return (
+      <button key={p.slug} className={`nx-row nx-sub ${p.state === 'waits' ? 'tone' : ''} ${openSlugs.has(p.slug) ? 'nx-active' : ''}`} style={{ '--step': Math.min(i, 8) } as CSSProperties}
+        onClick={() => page(pageOf(p))}>
+        <span className="nx-mark"><PageMark p={p} /></span>
+        <span className="nx-row-text">
+          <span className="nx-row-title">{p.title}</span>
+          {sub && <span className="nx-row-sub">{sub}</span>}
+        </span>
+      </button>
+    )
+  }
   return (
     <section className="nx-project nx-autos nx-pages band" style={{ '--c': `var(--${PAGES_SLOT})` } as CSSProperties}>
       <div className="nx-project-line">
@@ -50,13 +86,14 @@ export function PagesSection({ snap, page, openSlugs, pinned = false, onUnpin }:
         </div>
       </div>
       <Collapse open={!folded}>
-        {list.map((p, i) => (
-          <button key={p.slug} className={`nx-row nx-sub ${openSlugs.has(p.slug) ? 'nx-active' : ''}`} style={{ '--step': Math.min(i, 8) } as CSSProperties}
-            onClick={() => page(pageOf(p))}>
-            <span className="nx-mark">{working(p) ? <span className="spin fluo"><Icon name="star" /></span> : <Icon name="page" />}</span>
-            <span className="nx-row-text"><span className="nx-row-title">{p.title}</span></span>
+        {shown.map(row)}
+        {more && earlier.length > 0 && <div className="nx-done-scroll">{earlier.map((p, i) => row(p, shown.length + i))}</div>}
+        {earlier.length > 0 && (
+          <button className="nx-row nx-sub nx-more" onClick={() => setMore((v) => (saveFold('__pages/earlier', v), !v))} aria-expanded={more}>
+            <span className="nx-mark" />
+            <span className="nx-row-text"><span className="nx-row-sub">{more ? t.hideEarlier : t.earlier(earlier.length)}</span></span>
           </button>
-        ))}
+        )}
       </Collapse>
     </section>
   )
@@ -163,7 +200,8 @@ export function PageStudio({ slug }: { slug: string }) {
   if (!p || !session) return null
   return (
     <div className="nx-studio">
-      <SessionSide.Provider value={{ side, kicker: 'pages', slot: PAGES_SLOT }}>
+      {/* Its delete in the conversation's head, asked once in place (src/ui/page-delete.tsx). */}
+      <SessionSide.Provider value={{ side, kicker: 'pages', slot: PAGES_SLOT, actions: <PageDelete slug={p.slug} /> }}>
         <PageView page={{ kind: 'session', id: session }} />
       </SessionSide.Provider>
     </div>

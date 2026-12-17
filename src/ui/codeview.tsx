@@ -252,6 +252,9 @@ export function CodeFile({ projectId, repo, path, machine, line, file, err, kick
     if (!el || !native) return
     askSources.set(el, {
       usage: !!repo,
+      // « explain » on its lines: a side talk beside the thread in front (the conversation it was opened from, or
+      // weevboss's), whose agent reads the file itself (ask.tsx explainAside).
+      aside: {},
       onHit: (h) => hitToRef.current(h),
       hitLabel: (h) => `${h.path === path ? '' : h.path}:${h.line}`,
       context: (range) => {

@@ -9,6 +9,7 @@ export default defineMessages({
     tooLong: 'idée trop longue',
     empty: 'il faut une idée',
     notPage: 'page introuvable',
+    builtin: 'cette page fait partie de weevils : elle revient toute seule, elle ne se supprime pas',
     brief: ({ title, url, slug, data }: Brief) => `# Ton travail : une page, « ${title} »
 
 Ce dossier est une page de la personne, dans la bande « pages » de son weevils. Son adresse : ${url}. Elle s'affiche sur
@@ -37,6 +38,7 @@ aucun serveur à lancer.
     tooLong: 'idea too long',
     empty: 'an idea is needed',
     notPage: 'page not found',
+    builtin: 'this page is part of weevils: it comes back by itself, so it cannot be deleted',
     brief: ({ title, url, slug, data }: Brief) => `# Your job: one page, "${title}"
 
 This folder is one of the person's pages, in the « pages » band of their weevils. Its address: ${url}. It shows on

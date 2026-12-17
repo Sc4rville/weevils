@@ -78,7 +78,7 @@ it('drawn like a mailbox: newest first, bold while at work, waiting on you or un
     s('mb-work', 40, { status: 'working', workStartedAt: NOW - 40 * MIN, now: 'Running the tests' }),
     s('mb-news', 10, said),
     s('mb-waits', 20, { status: 'needs_user', attention: 'Allow the push?' }),
-    s('mb-read', 5, { ...said, asksYou: 'Pick one of the two names.' }),
+    s('mb-read', 5, { ...said, openQuestions: [{ key: 'q', text: 'Pick one of the two names.' }] }),
   ]
   act(() => markSeen('mb-read', NOW))
   band(list)
@@ -156,7 +156,7 @@ it('an automation that reran is one row under its name alone (no count beside it
 })
 
 it('an automation with a single run here is a row that opens it, under the automation\'s name', () => {
-  band([s('only', 20, { title: 'Checking prices, take 0', asksYou: 'Tap Yes to resume.' })], [auto('a1', 'Price watch', [run('only')])])
+  band([s('only', 20, { title: 'Checking prices, take 0', openQuestions: [{ key: 'q', text: 'Tap Yes to resume.' }] })], [auto('a1', 'Price watch', [run('only')])])
   tap(more())
   expect(rows().map(look)).toMatchObject([{ title: 'Price watch', cls: '', expanded: null }])
   expect(look(rows()[0]).sub).not.toContain('Tap Yes')
@@ -187,7 +187,7 @@ it('sessions passed as « extra » join the band: newest first with its own, the
     s('lo', 1, { projectId: 'divers', title: 'loose just over' }),
   ]
   band([
-    s('n2', 30, { projectId: 'notes', title: 'Checking prices', asksYou: 'Pick one.' }),
+    s('n2', 30, { projectId: 'notes', title: 'Checking prices', openQuestions: [{ key: 'q', text: 'Pick one.' }] }),
     s('n1', 5, { projectId: 'notes', status: 'working', now: 'Reading two shops' }),
     s('n3', 2, { projectId: 'notes', title: 'Old fix' }),
     ...loose,
@@ -232,7 +232,7 @@ it('a conversation with no repo that is over and still asks: a plain finished ro
   const plain = draw(s('p', 5))
   expect(plain.folded).toBe(true)
   expect(waits).toMatchObject({ folded: false, sub: 'Allow the push?', mark: '' })
-  const asks = draw(s('a', 5, { asksYou: 'Pick one of the two names.' }))
+  const asks = draw(s('a', 5, { openQuestions: [{ key: 'q', text: 'Pick one of the two names.' }] }))
   expect({ sub: asks.sub, mark: asks.mark }).toEqual({ sub: plain.sub, mark: plain.mark })
   expect(plain).toMatchObject({ sub: '' })
   expect(plain.mark).not.toBe('')

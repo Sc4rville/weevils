@@ -74,6 +74,8 @@ const PATHS = {
   file: 'M6 3h8l4 4v14H6z',
   // A page of next's « pages » band: a window, its bar across the top.
   page: 'M3 4h18v16H3zM3 9h18',
+  // A bin: its lid and handle, its body narrowing down. Deleting a page from its own screen.
+  trash: 'M3 6h18M9 6V3h6v3M5.5 6l1.5 15h10l1.5-15',
   // A repository: a square folder, its tab square too.
   repo: 'M3 5h7v3h11v12H3zM3 8h7',
   // Settings: three thin rails, each with a square knob set at its own place.

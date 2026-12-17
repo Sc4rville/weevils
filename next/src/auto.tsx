@@ -3,7 +3,8 @@
 // a label each (its state with its switch, when it runs, its next run as a real time, how its last run went with a
 // link to what it made), then « Conversation »: the session where it was made and coded (shared/auto-origin.ts), to
 // see what was done and keep shaping it there. That conversation opens as a page of its own, in the same colour,
-// with the automation's name as its back: back is the overview again, up to date. Delete waits quietly at the bottom.
+// with the automation's name as its back: back is the overview again, up to date. Delete waits at the bottom, small,
+// in the tap colour, and asks once in place.
 // Not accepted yet (a draft, a proposal): the app's own automation page, where it is talked into shape.
 import { useEffect, useState } from 'react'
 import type { AutoDetail, AutoRun, AutoRunDetail, Message, Optimizer } from '../../shared/api.ts'
@@ -226,7 +227,8 @@ function Overview({ o }: { o: Optimizer }) {
               <button className="living lk-open" onClick={() => setAsking(false)}>{t.deleteNo}</button>
             </p>
           ) : (
-            <button className="nx-ao-delete" onClick={() => setAsking(true)}>{t.delete}</button>
+            // In the tap colour (docs/LINKS.md « Colour means tap »): a grey line read as a caption, never found (2026-12-17).
+            <button className="living lk-do nx-ao-delete" onClick={() => setAsking(true)}>{t.delete}</button>
           )}
         </div>
       </div>

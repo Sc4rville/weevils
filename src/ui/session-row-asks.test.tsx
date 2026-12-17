@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
-// A session that is over and whose last message still asks something (Session.asksYou) wears the mark of a session
-// that waits on its row, never the check of a finished one.
+// A session whose turn ended on a question is at rest on its row (D-47): the mark of a finished session, never the one
+// of a session that waits. weevboss brings what is still open to its thread and For you.
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -38,24 +38,15 @@ function row(s: Session) {
   return { mark: button.querySelector('.st')!.innerHTML, label: button.getAttribute('aria-label') ?? '', tone: button.classList.contains('tone') }
 }
 
-it('done or idle with a question left: the mark and the state of a session that waits', () => {
+it('done or idle with a question left: its own mark and state, never those of a session that waits', () => {
   const waits = row(session({ status: 'needs_user', attention: 'Allow the push?', live: true }))
-  const plain = row(session())
-  expect(plain.mark).not.toBe(waits.mark)
-  expect(plain.label).toContain('done')
   for (const status of ['done', 'idle'] as const) {
-    const asks = row(session({ status, asksYou: 'Tap Yes to resume, or Keep it stopped.' }))
-    expect(asks.mark).toBe(waits.mark)
-    expect(asks.label).toContain('your turn')
-    // Only the mark: the row keeps its place and its look, and nothing is announced as a live question.
-    expect(asks.tone).toBe(false)
-  }
-})
-
-it('while it works or once it was cut, its own mark stays', () => {
-  const waits = row(session({ status: 'needs_user', attention: 'Allow the push?', live: true }))
-  for (const status of ['working', 'interrupted'] as const) {
-    expect(row(session({ status, asksYou: 'Tap Yes to resume.' })).mark).toBe(row(session({ status })).mark)
-    expect(row(session({ status, asksYou: 'Tap Yes to resume.' })).mark).not.toBe(waits.mark)
+    const plain = row(session({ status }))
+    const asked = row(session({ status, openQuestions: [{ key: 's1:m:0', text: 'Resume the price check?' }] }))
+    expect(asked.mark).toBe(plain.mark)
+    expect(asked.mark).not.toBe(waits.mark)
+    expect(asked.label).toBe(plain.label)
+    expect(asked.label).not.toContain('your turn')
+    expect(asked.tone).toBe(false)
   }
 })

@@ -4,8 +4,9 @@
 //
 // Whenever a session, an automation run or a For you decision waits on a question only the person can answer, weevils
 // writes one plain line in weevboss's thread, in its name, and the phone gets it as a notification. No model decides:
-// what counts as blocking is the state the rest of the app already shows (a session in needs_user, a finished session
-// whose last words still ask a real open question, Session.asksYou, an unanswered For you decision); core.ts gathers it.
+// what counts as blocking is what the rest of the app already shows (a session in needs_user, the questions a finished
+// turn left open once weevboss read its conversation, Session.openQuestions, an unanswered For you decision); core.ts
+// gathers it.
 // This file keeps the dedup ledger and writes the words:
 //
 // - never twice for the same question (by its key: the session's notice, its last activity, the decision's id), even
@@ -13,7 +14,8 @@
 // - several within a short time are one message; a lone one waits QUIET_MS for company, never more than MAX_WAIT_MS;
 // - once answered or settled, its line says so in place (« answered ✓ ») and its answer links go;
 // - an answer to tap, right in the line, when the question has clear choices (a dialog's options, a decision's
-//   choices): /#ans=… links the app turns into the same answer the session or For you would send.
+//   choices, a read question's answers): /#ans=… links the app turns into the same answer the session or For you
+//   would send.
 import fs from 'node:fs'
 import path from 'node:path'
 import { clip } from '../shared/asks.ts'
@@ -33,7 +35,7 @@ export interface Blocking {
   path?: string
   /** A proposal page: how many options wait on it (its line says that, never the page's long why). */
   options?: number
-  /** A For you decision: its post and its id. */
+  /** A For you decision: its post and its id. A session's read question: its card (its answers are that card's). */
   item?: string
   decision?: string
   /** One tap answers: a live dialog's options, a decision's choices (never a list to tick). */
@@ -152,9 +154,11 @@ const seg = (x: string) => encodeURIComponent(x).replace(/[()']/g, (c) => `%${c.
 /** Words inside a Markdown link label. */
 const label = (x: string) => clip(x.replace(/[[\]\n]+/g, ' ').replace(/\s+/g, ' ').trim(), 60)
 
-/** The link that answers: /#ans=s/<session>/<choice> (a dialog's option) or /#ans=d/<post>/<decision>/<choice>. */
+/** The link that answers: /#ans=s/<session>/<choice> (a dialog's option), /#ans=d/<post>/<decision>/<choice>, or
+ *  /#ans=f/<post>/<action> (an answer of a read question's card, sent into its session). */
 export function answerHref(b: Blocking, choice: string): string {
-  return b.kind === 'decision' ? `/#ans=d/${seg(b.item!)}/${seg(b.decision!)}/${seg(choice)}` : `/#ans=s/${seg(b.session!)}/${seg(choice)}`
+  if (b.kind === 'decision') return `/#ans=d/${seg(b.item!)}/${seg(b.decision!)}/${seg(choice)}`
+  return b.item ? `/#ans=f/${seg(b.item)}/${seg(choice)}` : `/#ans=s/${seg(b.session!)}/${seg(choice)}`
 }
 
 function who(b: Blocking): string {

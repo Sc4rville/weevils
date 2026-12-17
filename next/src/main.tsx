@@ -83,7 +83,7 @@ import { TourLayer, useTour } from './tour.tsx'
 import { WeevilLoading } from '../../src/ui/loading.tsx'
 import { Away, Reconnecting, SignIn } from './calm-screens.tsx'
 import { CalmBoundary } from '../../src/ui/calm-boundary.tsx'
-import { lastOpened, noteOpened } from './recent.ts'
+import { lastOpened, noteOpened, recentRest } from './recent.ts'
 import { sessionColor } from '../../src/ui/project-color.ts'
 import { reportTimeZone } from '../../src/time-zone.ts'
 
@@ -660,7 +660,7 @@ function BossInner({ snap, stars, theme, safeT, openSide, ctx, placeholder, labe
   const skyT = recent ? 0 : safeT
   return (
     <>
-      {recent && <RecentStrip snap={snap} s={recent} color={sessionColor(recent.projectId, snap.projects, ctx.colors)} safeT={safeT} onPull={openRecent} />}
+      {recent && <RecentStrip snap={snap} s={recent} color={sessionColor(recent.projectId, snap.projects, ctx.colors)} safeT={safeT} onPull={openRecent} colors={ctx.colors} />}
       <div className="nx-top" style={{ height: SKY + skyT, paddingTop: skyT }}>
         <Sky ids={stars} theme={theme} onTap={openSide} reserve={snap.foryou ? 92 : 0} />
         <button ref={menu} className="nx-menu" style={{ top: skyT + 1 }} aria-label="Open the side bar" onClick={openSide}>
@@ -709,27 +709,62 @@ function BossInner({ snap, stars, theme, safeT, openSide, ctx, placeholder, labe
  *  repo's colour, its live mark (the green star while it works; no question mark, D-47), its title, the arrow down.
  *  A tap or a pull down brings it down over weevboss, the way weevboss's strip comes down over a session (2026-12-01).
  *  carried: the same strip drawn at the foot of the conversation while it comes down or goes back up (inert). */
-function RecentStrip({ snap, s, color, safeT, onPull, carried }: { snap: Snapshot; s: Session; color: string; safeT: number
+function RecentStrip({ snap, s, color, safeT, onPull, carried, colors }: { snap: Snapshot; s: Session; color: string; safeT: number
   onPull?: (e: React.PointerEvent | null, id: string) => void
-  carried?: MotionValue<number> }) {
+  carried?: MotionValue<number>
+  /** The projects' colours, for the other conversations unfolded under it. */
+  colors?: Record<string, string> }) {
   const t = useT(SR)
+  const tt = useT(TM)
+  const [more, setMore] = useState(false)
+  const box = useRef<HTMLDivElement>(null)
+  // A tap anywhere else folds it back.
+  useEffect(() => {
+    if (!more) return
+    const away = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) setMore(false) }
+    addEventListener('pointerdown', away, true)
+    return () => removeEventListener('pointerdown', away, true)
+  }, [more])
   const title = s.title || t.untitled
   const inner = (
     <>
       <span className="nx-mark"><Sign snap={snap} s={s} /></span>
       <span className="nx-row-title">{title}</span>
-      <span className="nx-right nx-chev"><Icon name="chevron" dir="down" /></span>
     </>
   )
   const style = { '--c': color, height: STRIP + safeT, paddingTop: safeT } as React.CSSProperties
   if (carried) return <motion.div className="nx-recent nx-recent-carried" aria-hidden style={{ ...style, opacity: carried } as never}>{inner}</motion.div>
+  const rest = more ? recentRest(snap, s.id) : []
   return (
-    <button className="nx-recent" style={style} aria-label={`${t.backTo} ${title}`}
-      onPointerDown={(e) => onPull?.(e, s.id)}
-      // The keyboard's Enter or Space (no pointer): straight down.
-      onClick={(e) => { if (e.detail === 0) onPull?.(null, s.id) }}>
-      {inner}
-    </button>
+    <div className="nx-recent-host" ref={box}>
+      <div className="nx-recent" style={style}>
+        {/* The strip itself opens its conversation (a tap, or pulled down); its « + » unfolds the others. */}
+        <button className="nx-recent-open" aria-label={`${t.backTo} ${title}`}
+          onPointerDown={(e) => onPull?.(e, s.id)}
+          // The keyboard's Enter or Space (no pointer): straight down.
+          onClick={(e) => { if (e.detail === 0) onPull?.(null, s.id) }}>
+          {inner}
+        </button>
+        <button className={`nx-recent-more${more ? ' on' : ''}`} aria-expanded={more} aria-label={more ? tt.lessRecent : tt.moreRecent} title={more ? tt.lessRecent : tt.moreRecent} onClick={() => setMore((v) => !v)}>
+          <Icon name="plus" />
+        </button>
+      </div>
+      <AnimatePresence initial={false}>
+        {more && rest.length > 0 && (
+          <motion.div key="rest" className="nx-recent-rest" initial={{ height: 0 }} animate={{ height: 'auto' }} exit={{ height: 0 }} transition={PANEL}>
+            <div className="nx-recent-scroll">
+              {rest.map((x) => (
+                <button key={x.id} className="nx-recent nx-recent-row" style={{ '--c': sessionColor(x.projectId, snap.projects, colors ?? {}), height: STRIP } as React.CSSProperties}
+                  aria-label={`${t.backTo} ${x.title || t.untitled}`} onClick={() => { setMore(false); onPull?.(null, x.id) }}>
+                  <span className="nx-mark"><Sign snap={snap} s={x} /></span>
+                  <span className="nx-row-title">{x.title || t.untitled}</span>
+                </button>
+              ))}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
   )
 }
 

@@ -5,7 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { Message } from '../shared/api.ts'
-import { beforeOf, pageBefore } from './older.ts'
+import { beforeOf, bossPage, pageBefore, type BossArchive } from './older.ts'
 import { TranscriptStore } from './transcripts.ts'
 
 const msg = (id: string, at: number, role: Message['role'] = 'assistant'): Message => ({ id, role, text: id, at })
@@ -24,6 +24,69 @@ describe('pageBefore', () => {
   it('reads its place from the query', () => {
     expect(beforeOf(new URLSearchParams('before=m-1&at=1700'))).toEqual({ id: 'm-1', at: 1700 })
     expect(beforeOf(new URLSearchParams('at=nope'))).toEqual({})
+  })
+})
+
+describe('bossPage', () => {
+  const DAY = 86400_000
+  // The turns still followed: the last three days, a reply every hour. Before them, only weevils' own words (setup,
+  // the devil's), one a day for sixty days: enough to fill a page by themselves.
+  const now = 100 * DAY
+  const followed = [
+    ...Array.from({ length: 60 }, (_, i) => msg(`setup-${i}`, now - (70 - i) * DAY)),
+    ...Array.from({ length: 72 }, (_, i) => msg(`turn-${i}`, now - 3 * DAY + i * 3600_000, i % 2 ? 'assistant' : 'user')),
+  ].sort((a, b) => a.at - b.at)
+  // The turns no longer followed: every hour of the ten days before.
+  const files = Array.from({ length: 240 }, (_, i) => msg(`old-${i}`, now - 13 * DAY + i * 3600_000, i % 2 ? 'assistant' : 'user'))
+  const archive = (): BossArchive & { reads: number } => {
+    const a = {
+      reads: 0,
+      newest: files.at(-1)!.at,
+      read: (end: number) => {
+        a.reads++
+        return { messages: files.filter((m) => m.at < end), left: 0 }
+      },
+    }
+    return a
+  }
+
+  it('takes in the turns no longer followed as soon as the page reaches their days, never only the sparse words of weevils', () => {
+    const first = followed.find((m) => m.id === 'turn-0')!
+    const page = bossPage(followed, { id: first.id, at: first.at }, archive(), 40)
+    expect(page.messages).toHaveLength(40)
+    // The hour before, and the 39 before it: every turn of those days, the setup words of the time among them.
+    expect(page.messages.at(-1)!.id).toBe('old-239')
+    expect(page.messages.filter((m) => m.id.startsWith('old-'))).toHaveLength(40)
+    expect(page.more).toBe(true)
+  })
+
+  it('keeps reading back page after page, day after day, to the first turn', () => {
+    let before = followed.find((m) => m.id === 'turn-0')!
+    const a = archive()
+    const seen: string[] = []
+    for (let i = 0; i < 20; i++) {
+      const page = bossPage(followed, { id: before.id, at: before.at }, a, 40)
+      seen.unshift(...page.messages.map((m) => m.id))
+      if (!page.more || !page.messages.length) break
+      before = page.messages[0]
+    }
+    // Every archived turn, once, and the setup words older than all of them.
+    expect(seen.filter((id) => id.startsWith('old-'))).toEqual(files.map((m) => m.id))
+    expect(new Set(seen).size).toBe(seen.length)
+    expect(seen[0]).toBe('setup-0')
+  })
+
+  it('leaves the archive closed while the page is newer than every file in it', () => {
+    const last = followed.at(-1)!
+    const a = archive()
+    const page = bossPage(followed, { id: last.id, at: last.at }, a, 40)
+    expect(page.messages.every((m) => m.id.startsWith('turn-'))).toBe(true)
+    expect(a.reads).toBe(0)
+  })
+
+  it('without turns kept in files (a Codex weevboss), the followed thread alone', () => {
+    const first = followed.find((m) => m.id === 'turn-0')!
+    expect(bossPage(followed, { id: first.id, at: first.at }, null, 40)).toEqual(pageBefore(followed, { id: first.id, at: first.at }, 40))
   })
 })
 

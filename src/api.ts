@@ -232,7 +232,6 @@ export const api = {
   foryouSeen: (ids: string[]) => call<{ ok: true }>('POST', '/api/foryou/seen', { ids }),
   /** A result seen where it lives (shared/results.ts): its session's conversation opened, or its page opened. */
   resultsSeen: (about: { session?: string; page?: string }) => call<{ ok: true }>('POST', '/api/results/seen', about),
-  resultsThread: () => call<{ items: import('../shared/foryou').ForYouItem[] }>('GET', `/api/results/thread${inLang()}`),
   foryouDismiss: (id: string, eventId?: string) => call<{ ok: true }>('POST', `/api/foryou/${enc(id)}/dismiss`, { eventId }),
   foryouAct: (id: string, action: string, card?: string, eventId?: string) => send<{ ok: true; open?: ForYouOpen; intentId?: string; existing?: boolean }>(`/api/foryou/${enc(id)}/act${inLang()}`, { action, card, eventId }),
   /** The person's answer to one decision of a « decisions » post: the ids of what was tapped or ticked. */

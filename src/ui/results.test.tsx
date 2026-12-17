@@ -1,26 +1,25 @@
 // @vitest-environment happy-dom
-// What came back, in weevboss's thread (src/ui/results.tsx): each result is news that stays in the thread, seen or not,
-// each folds to one line (folded on a phone, unfolded on a computer, the person's own fold remembered), a ```results
-// block draws the same cards; the « new results » line counts only what For you would draw and what was not seen.
+// What came back, in weevboss's thread (src/ui/results.tsx): a ```results block drawn as For you's own cards, what
+// waits on the person first and what is not finished as a quiet line, never more than a few at once; the « new
+// results » line counts only what For you would draw and what was not seen.
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Snapshot } from '../../shared/api.ts'
 import type { ForYouFeed, ForYouItem } from '../../shared/foryou.ts'
 
-const srv = vi.hoisted(() => ({ feed: null as unknown, kept: [] as unknown[], calls: [] as string[] }))
+const srv = vi.hoisted(() => ({ feed: null as unknown, calls: [] as string[] }))
 vi.mock('../api', () => ({
   api: {
     foryou: async () => srv.feed,
     foryouOlder: async () => ({ items: [], more: false }),
     foryouSeen: async (ids: string[]) => (srv.calls.push(`seen ${ids.join(',')}`), { ok: true }),
-    resultsThread: async () => ({ items: srv.kept }),
   },
 }))
 
 const { MotionGlobalConfig } = await import('motion/react')
 MotionGlobalConfig.skipAnimations = true
-const { NewResultsLine, ResultsDigest, ThreadNews, anchorNews, useNewResults, useThreadNews } = await import('./results')
+const { NewResultsLine, ResultsDigest, useNewResults } = await import('./results')
 const { Prose } = await import('./bits')
 const { resetForYou } = await import('./foryou-store')
 const { Ctx, setSettledNow } = await import('./app-context')
@@ -52,9 +51,7 @@ function render(node: React.ReactNode) {
   act(() => root.render(<Ctx.Provider value={ctx as never}>{node}</Ctx.Provider>))
 }
 const flush = () => act(() => new Promise((r) => setTimeout(r, 30)))
-// Each result as drawn: its id, with « - » when it is folded to its line.
-const cards = () => [...host.querySelectorAll<HTMLElement>('.wv-digest [data-fy]')].map((e) => `${e.classList.contains('wv-news-line') ? '-' : ''}${e.getAttribute('data-fy')}`)
-const wide = (on: boolean) => { window.matchMedia = ((q: string) => ({ matches: on && q.includes('min-width'), media: q, addEventListener: () => {}, removeEventListener: () => {} })) as never }
+const cards = () => [...host.querySelectorAll<HTMLElement>('.wv-digest [data-fy], .wv-digest .wv-digest-quiet')].map((e) => e.getAttribute('data-fy') ?? `quiet:${e.textContent}`)
 
 beforeEach(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -64,8 +61,6 @@ beforeEach(() => {
   setSettledNow(true)
   srv.feed = feed(ITEMS)
   srv.calls.length = 0
-  srv.kept = []
-  wide(false)
   pushed = []
   host = document.createElement('div')
   document.body.appendChild(host)
@@ -76,65 +71,27 @@ afterEach(() => {
   host.remove()
 })
 
-it('on a phone, a ```results block draws each result folded to one line, in the order of where they stand; a tap unfolds it, a tap on its words folds it back, remembered', async () => {
+it('a ```results block in a reply is drawn as the For you cards: what waits on the person first, then what is done, the unfinished as a quiet line', async () => {
   render(<Prose text={'Here is what came back:\n\n```results\ns:done\ns:cut\ns:ask\n```'} />)
   await flush()
   expect(host.querySelector('pre')).toBeNull()
-  expect(cards()).toEqual(['-s:ask', '-s:done', '-s:cut'])
-  // Its line: where it comes from and the post's own title (a session's: what it says it did), in its post's colour.
-  expect(host.querySelector('[data-fy="s:done"]')!.textContent).toBe('myshop The double jump is in, tuned for phones and tested on three levels')
-  await act(async () => host.querySelector<HTMLElement>('[data-fy="s:done"]')!.click())
-  expect(cards()).toEqual(['-s:ask', 's:done', '-s:cut'])
-  expect(JSON.parse(localStorage.getItem('weevils-news-folded')!)).toEqual({ 's:done': 0 })
+  expect(cards()).toEqual(['s:ask', 's:done', 'quiet:Night build'])
+  // A tap on a card opens where it leads (its conversation), never a sheet.
   await act(async () => host.querySelector<HTMLElement>('[data-fy="s:done"] .fy-post-head')!.click())
-  expect(cards()).toEqual(['-s:ask', '-s:done', '-s:cut'])
-  expect(JSON.parse(localStorage.getItem('weevils-news-folded')!)).toEqual({ 's:done': 1 })
-  // Folding and unfolding never says « seen ».
-  await flush()
-  expect(srv.calls.filter((c) => c.startsWith('seen'))).toEqual([])
-  expect(pushed).toEqual([])
+  expect(pushed.at(-1)).toEqual({ kind: 'session', id: 'done' })
+  await act(async () => host.querySelector<HTMLElement>('.wv-digest-quiet')!.click())
+  expect(pushed.at(-1)).toEqual({ kind: 'session', id: 'cut' })
 })
 
-it('on a computer they come unfolded (what is not finished stays one line); a fold by hand wins over that, after a reload too', async () => {
-  wide(true)
-  localStorage.setItem('weevils-news-folded', JSON.stringify({ 's:ask': 1 }))
-  render(<Prose text={'```results\ns:done\ns:cut\ns:ask\n```'} />)
-  await flush()
-  expect(cards()).toEqual(['-s:ask', 's:done', '-s:cut'])
-})
-
-it('never a wall: three at once, the rest one tap away in place; an id no longer kept keeps the title weevboss gave it', async () => {
+it('never a wall: three at once, the rest one tap away in place; an id gone from the stream keeps the title weevboss gave it', async () => {
   render(<Prose text={'```results\ns:done\nv:pic\ns:ask\ns:cut\nb:gone | Old report\n```'} />)
   await flush()
   expect(cards()).toHaveLength(3)
   const more = host.querySelector<HTMLElement>('.wv-digest-more')!
   expect(more.textContent).toBe('1 more')
   await act(async () => more.click())
-  expect(cards()).toEqual(['-s:ask', '-s:done', '-v:pic', '-s:cut'])
+  expect(cards()).toEqual(['s:ask', 's:done', 'v:pic', 'quiet:Night build'])
   expect(host.querySelector('.wv-digest-gone')?.textContent).toBe('Old report')
-})
-
-it('the thread holds every result as news, seen ones and those older than the stream too, oldest first, never mail', async () => {
-  srv.feed = { ...feed(ITEMS), rev: 2 }
-  srv.kept = [{ id: 's:week', kind: 'session', tone: 'result', at: at(60 * 24 * 5), who: 'session', projectId: 'myshop', sessionId: 'week', title: 'Shop search', text: 'Search finds products by colour now, on every page.', seen: true }]
-  let ids: string[] = []
-  const News = () => { const n = useThreadNews(); ids = n.map((i) => i.id); return <ThreadNews items={n} /> }
-  render(<News />)
-  await flush()
-  expect(ids).toEqual(['s:week', 'v:pic', 'b:old', 's:ask', 's:done', 's:cut'])
-  expect(cards()).toContain('-b:old')
-})
-
-it('each result lands under the last message said before it; one older than the thread held waits for that part', () => {
-  const msgs = [
-    { id: 'u1', role: 'user' as const, at: 100 },
-    { id: 'a1', role: 'assistant' as const, at: 200 },
-    { id: 'e1', role: 'event' as const, at: 250 },
-    { id: 'n1', role: 'assistant' as const, at: 260, notice: {} },
-    { id: 'u2', role: 'user' as const, at: 300 },
-  ]
-  const at = anchorNews(msgs, [{ at: 50 }, { at: 150 }, { at: 255 }, { at: 299 }, { at: 400 }].map((x, i) => ({ ...x, id: `r${i}` })))
-  expect([...at].map(([k, v]) => [k, v.map((x) => x.id)])).toEqual([['u1', ['r1']], ['a1', ['r2', 'r3']], ['u2', ['r4']]])
 })
 
 it('the new results line counts what was not seen and For you would draw (no mail, nothing seen); a tap says unfold, and it leaves at zero', async () => {
@@ -150,18 +107,12 @@ it('the new results line counts what was not seen and For you would draw (no mai
   expect(line.getAttribute('aria-expanded')).toBe('false')
   await act(async () => line.click())
   expect(toggles).toEqual([1])
-  render(<NewResultsLine count={0} open onToggle={() => {}} />)
-  expect(host.querySelector('.wv-results-line')!.textContent).toBe('All seen')
   render(<NewResultsLine count={0} open={false} onToggle={() => {}} />)
   expect(host.querySelector('.wv-results-line')).toBeNull()
 })
 
-it('the line unfolds its digest as validated: every card open, even on a phone, a tap opens where it leads, the unfinished one quiet line', async () => {
-  render(<ResultsDigest list={[{ id: 's:done' }, { id: 's:cut' }, { id: 's:ask' }]} unfolded />)
+it('unfolded without a list, the digest holds every result not seen yet', async () => {
+  render(<ResultsDigest />)
   await flush()
-  expect(cards()).toEqual(['s:ask', 's:done'])
-  expect(host.querySelector('.wv-digest-quiet')?.textContent).toBe('Night build')
-  await act(async () => host.querySelector<HTMLElement>('[data-fy="s:done"] .fy-post-head')!.click())
-  expect(pushed.at(-1)).toEqual({ kind: 'session', id: 'done' })
-  expect(localStorage.getItem('weevils-news-folded')).toBeNull()
+  expect(cards()).toEqual(['s:ask', 's:done', 'v:pic'])
 })

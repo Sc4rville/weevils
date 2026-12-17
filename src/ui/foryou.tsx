@@ -311,18 +311,13 @@ function since(at: number, now: number): string {
 
 /** Where a post comes from, small: the project (or weevboss, the author), the session it ran in, when. A post that
  *  follows a status and moved since it first came says when it was updated, in the same place: nothing added. */
-/** Where a post comes from, in a word: its project, else the agent or the author that wrote it. */
-export function postSource(item: ForYouItem, projects: { id: string; name: string }[], authors: Parameters<typeof itemWho>[1]): string {
-  const project = projects.find((p) => p.id === item.projectId)?.name
-  const agent = item.who === 'claude' ? 'Claude' : item.who === 'codex' ? 'Codex' : ''
-  return project ?? (agent || itemWho(item, authors))
-}
-
 function Source({ item }: { item: ForYouItem }) {
   const t = useT(M)
   const { snap } = useApp()
   const authors = useAuthors()
-  const who = postSource(item, snap.projects, authors)
+  const project = snap.projects.find((p) => p.id === item.projectId)?.name
+  const agent = item.who === 'claude' ? 'Claude' : item.who === 'codex' ? 'Codex' : ''
+  const who = project ?? (agent || itemWho(item, authors))
   const sub = item.kind === 'session' && item.title && cleanSubject(item.title).toLowerCase() !== who.toLowerCase() ? cleanSubject(item.title) : ''
   const ago = since(item.at, Date.now())
   const when = ago && item.follows?.times ? t.updatedAgo(ago) : ago

@@ -120,14 +120,13 @@ const STATE_WORD: Record<ResultLine['state'], string> = { waiting: 'waits on the
 
 /**
  * The results of work the person has not seen yet (shared/results.ts: not looked at in For you, its session not opened,
- * its page not opened, on any device), newest first, one line each with its For you id. Each is already in weevboss's
- * thread as news (src/ui/results.tsx); weevboss brings them back (a ```results block) only when asked. Empty when
- * everything was seen.
+ * its page not opened, on any device), newest first, one line each with its For you id: what weevboss brings back
+ * (a ```results block of those ids), and nothing else it already saw. Empty when everything was seen.
  */
 export function resultsDigest(list: readonly ResultLine[], now: number): string {
   if (!list.length) return ''
   const rows = list.slice(0, MAX_RESULTS).map((r) => `- ${r.id} · ${STATE_WORD[r.state]} · ${ago(now - r.at)}${r.project ? ` · ${r.project}` : ''} · ${r.title}${r.text ? ` — ${r.text.slice(0, 100)}` : ''}`)
   const more = list.length > MAX_RESULTS ? `\n(${list.length - MAX_RESULTS} more: weevils results)` : ''
   // i18n-ignore-next-line
-  return `Results the person has NOT seen yet (${list.length}). Each is already in your thread as its card, where it landed: never repeat them; a \`\`\`results block of these ids only when they ask to see what came back:\n${rows.join('\n')}${more}`
+  return `Results the person has NOT seen yet (${list.length}; everything else that came back they saw, never bring it again). To bring them back, reply with a \`\`\`results block listing these ids, one per line, the ones that matter first:\n${rows.join('\n')}${more}`
 }

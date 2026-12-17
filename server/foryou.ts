@@ -73,8 +73,6 @@ export const KEEP_MS = 14 * 24 * 3600_000
 export const MAX_FEED = 60
 /** How many older posts one page of history brings (older()). */
 export const OLDER_POSTS = 20
-/** Results weevboss's thread holds as news (threadResults): its history, seen or not. */
-export const THREAD_RESULTS = 120
 /** How many of the newest stored items a view reads at most (hidden ones included), so a view never costs the whole store. */
 export const VIEW_REACH = MAX_FEED * 3
 export const TEXT_MAX = 600
@@ -2171,26 +2169,6 @@ export class ForYou {
     })
   }
 
-  /**
-   * GET /api/results/thread: the results kept (shared/results.ts), seen or not, newest first, as the posts they are:
-   * weevboss's thread shows each at its moment, as news that stays (src/ui/results.tsx). Seen never takes one away;
-   * one the person dismissed is gone. Wider than the stream (MAX_FEED): the thread's history reaches back further.
-   */
-  threadResults(l?: unknown, now = this.now(), limit = THREAD_RESULTS): ForYouItem[] {
-    const snap = this.w.snapshot()
-    return withLang(l, () => {
-      const cur = lang()
-      const kept = this.s.items.filter((i) => !i.gone && isResult(i) && now - i.at < KEEP_MS).sort((a, b) => b.at - a.at)
-      const out: { item: ForYouItem; lang?: Lang }[] = []
-      for (let k = 0; k < kept.length && out.length < limit; k++) {
-        const item = this.view(kept[k], snap)
-        if (item && !technicalEvent(item.id, item.text)) out.push({ item, lang: kept[k].lang })
-      }
-      const names = snap.projects.map((p) => p.name)
-      return out.map((x) => this.localization.project(projectFeedWorkstream(humanFeedItem(x.item), snap), cur, x.lang, names, true))
-    })
-  }
-
   /** GET /api/foryou: the stream in the app's language, ordered and paced, and the factory line. */
   feed(now = this.now(), l?: unknown): ForYouFeed {
     this.lastWanted = now
@@ -2597,8 +2575,6 @@ export function foryouRoutes(fy: ForYou, json: Json, readBody: ReadBody, d: { pe
       json(res, 200, { ok: true })
     }],
     // The results of work and whether the person saw them (shared/results.ts): `weevils results [all]`.
-    // The same results as news in weevboss's thread, seen ones too: seen only lowers the count over it.
-    ['GET', /^\/api\/results\/thread$/, (_req, res, url) => json(res, 200, { items: fy.threadResults(langOf(url)) })],
     ['GET', /^\/api\/results$/, (_req, res, url) => json(res, 200, { results: fy.results({ all: url.searchParams.get('all') === '1' }) })],
     // Seen where it lives (a session opened, a page opened): the person's own browser only, an agent's capture quietly not.
     ['POST', /^\/api\/results\/seen$/, async (req, res) => {

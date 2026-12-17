@@ -20,6 +20,8 @@ import M from './i18n/foryou.ts'
 import { withLang } from './i18n.ts'
 import TM from './i18n/tips.ts'
 import { LOCAL } from '../test/local-token.ts'
+import { parseCardWords } from './foryou-words.ts'
+import { postParts } from '../shared/foryou-format.ts'
 
 // Only for the last block (the hooks in core.ts, with a real Weevils): tmux and the voice are simulated, as in
 // lifecycle.test.ts. The stream itself imports none of them.
@@ -2324,5 +2326,43 @@ describe('status or moment: a post that follows something still moving updates i
     const second = await call({ text: 'The shop is live.', session: 's1', track: 'deploy' })
     expect(second.body?.item?.id).toBe(first.body?.item?.id)
     expect(second.body?.note).toBe(M.en.followed)
+  })
+})
+
+describe('card words in plain language (server/foryou-words.ts)', () => {
+  it('a result reads in plain words once the model wrote them, read once; nothing to see hides it', async () => {
+    const answers: Record<string, string> = {
+      'b:jump': '{"headline": "The double jump feels right on phones", "sentence": "You can try it on the first three levels now.", "quiet": false, "glow": true}',
+      'b:none': '{"headline": "Nothing new", "sentence": "", "quiet": true}',
+    }
+    const words = vi.fn(async (p: string) => (p.includes('cut in two') ? '{"headline": "Landed 4f3a2b1c on next", "sentence": ""}' : p.includes('double jump') ? answers['b:jump'] : answers['b:none']))
+    const fy = make({ words })
+    fy.post('Landed the double jump on next (4f3a2b1c), 12 tests pass.', undefined, 'session', undefined, 'Double jump')
+    const jump = fy.feed().items[0].id
+    fy.post('Read-only check: no new support mails since 14 December, nothing to fix.', undefined, 'session', undefined, 'Support inbox')
+    const none = fy.feed().items.find((i) => i.id !== jump)!.id
+    fy.wordRecent(now, true)
+    await vi.waitFor(() => expect(words).toHaveBeenCalledTimes(2))
+    await flush(); await flush()
+    const item = find(fy, jump)!
+    expect(item.card).toEqual({ head: 'The double jump feels right on phones', line: 'You can try it on the first three levels now.', glow: true })
+    expect(postParts(item)).toEqual({ title: 'The double jump feels right on phones', text: 'You can try it on the first three levels now.' })
+    // Nothing to see: still in the stream's data, never a card, never counted as a result.
+    expect(find(fy, none)?.quiet).toBe(true)
+    expect(fy.results({ all: true }).map((r) => r.id)).toEqual([jump])
+    expect(fy.results({ all: true })[0].title).toBe('The double jump feels right on phones')
+    // Read once: a second sweep asks nothing.
+    fy.wordRecent(now + 60_000, true)
+    await flush()
+    expect(words).toHaveBeenCalledTimes(2)
+  })
+
+  it('an answer with engineering words is refused: the card keeps its own words and is tried again later', () => {
+    expect(parseCardWords('{"headline": "Landed 4f3a2b1c on next", "sentence": ""}')).toBeNull()
+    expect(parseCardWords('{"headline": "The fix waits in a bundle", "sentence": ""}')).toBeNull()
+    expect(parseCardWords('Sure: {"headline": "The menu now slides in from the left.", "sentence": "The menu now slides in from the left on every page."}')).toEqual({ head: 'The menu now slides in from the left' })
+    expect(parseCardWords('{"headline": "Arcane episode 3 is playing on your TV", "sentence": "In English, with French subtitles.", "glow": true}')).toEqual({ head: 'Arcane episode 3 is playing on your TV', line: 'In English, with French subtitles.', glow: true })
+    expect(parseCardWords('{"headline": "x", "quiet": true}')).toEqual({ quiet: true })
+    expect(parseCardWords('no json')).toBeNull()
   })
 })

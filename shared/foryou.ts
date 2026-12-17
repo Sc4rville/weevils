@@ -152,6 +152,11 @@ export interface ForYouRecap {
 export interface ForYouItem {
   /** kind talk: the whole talk (shared/talks.ts), its card and its thread: the conversation is drawn in the stream. */
   talk?: Talk
+  /** A result's words in plain human language (server/foryou-words.ts): its headline, at most one sentence; glow: a
+   *  change the person will notice and use now (its headline may carry the signature colour). */
+  card?: { head: string; line?: string; glow?: boolean }
+  /** A result with nothing to see (no change, nothing found): never shown, never counted. */
+  quiet?: boolean
   /** This card announces a real win (work landed on main…): the app celebrates it once. */
   win?: Win
   /** Sleep mode's morning recap: its lines, each backed by a run or a session state. */

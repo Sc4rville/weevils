@@ -30,6 +30,8 @@ export default defineMessages({
     search: 'chercher dans les conversations',
     none: 'Aucune conversation.',
     noMatch: 'Rien ne correspond.',
+    /** A search that could not read every conversation: some matches may be missing. */
+    partialSearch: 'Recherche incomplète : certaines conversations n’ont pas pu être lues.',
     reading: 'lecture…',
     untitled: 'sans titre',
   },
@@ -55,6 +57,7 @@ export default defineMessages({
     search: 'search the conversations',
     none: 'No conversation.',
     noMatch: 'Nothing matches.',
+    partialSearch: 'Search incomplete: some conversations could not be read.',
     reading: 'reading…',
     untitled: 'untitled',
   },

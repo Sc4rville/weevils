@@ -22,7 +22,8 @@ export interface SaidHit {
 }
 export interface SaidResult {
   hits: Map<string, SaidHit>
-  /** Not every thread was read (no ripgrep and the time budget ran out, or ripgrep was too slow). */
+  /** Not every thread was read (no ripgrep and the time budget ran out, ripgrep was too slow, or it could not read some
+   *  files). */
   partial: boolean
   engine: 'rg' | 'js' | 'none'
 }
@@ -72,15 +73,20 @@ function haveRg(): Promise<boolean> {
   })
 }
 
-/** One word over the weevbook with ripgrep: thread id → snippet. Null: ripgrep failed or timed out. */
-function rgWord(root: string, word: string, files: string[], timeoutMs: number): Promise<Map<string, string> | null> {
+/**
+ * One word over the weevbook with ripgrep: thread id → snippet, and whether some files could not be read. Null:
+ * ripgrep failed or timed out. ripgrep exits with 2 on any error met while walking (a folder renamed during the walk,
+ * one unreadable entry) even when it printed matches: those are kept, and the answer says it is partial.
+ */
+function rgWord(root: string, word: string, files: string[], timeoutMs: number): Promise<{ found: Map<string, string>; partial: boolean } | null> {
   const pattern = `.{0,${SNIPPET_BEFORE}}${wordPattern(word)}.{0,${SNIPPET_AFTER}}`
-  const args = ['--no-config', '--no-ignore', '--hidden', '--ignore-case', '--only-matching', '--max-count', '1', '--with-filename', '--null', '--no-line-number', '--no-heading', '--color', 'never', '--threads', '2', ...files.flatMap((f) => ['--glob', f]), '--regexp', pattern, '--', '.']
+  const args = ['--no-config', '--no-messages', '--no-ignore', '--hidden', '--ignore-case', '--only-matching', '--max-count', '1', '--with-filename', '--null', '--no-line-number', '--no-heading', '--color', 'never', '--threads', '2', ...files.flatMap((f) => ['--glob', f]), '--regexp', pattern, '--', '.']
   return new Promise((resolve) => {
     execFile('rg', args, { cwd: root, timeout: timeoutMs, killSignal: 'SIGKILL', maxBuffer: 16 << 20, encoding: 'utf8' }, (err, stdout) => {
-      // 1: nothing matched; anything else (2: an error, a kill, no ripgrep) is a failure.
-      const e = err as { code?: unknown; killed?: boolean } | null
-      if (e && (e.code !== 1 || e.killed)) return resolve(null)
+      // 1: nothing matched; 2: an error while walking, what was printed stands; anything else (a kill, a timeout, no
+      // ripgrep, too much output) is a failure.
+      const e = err as { code?: unknown; killed?: boolean; signal?: unknown } | null
+      if (e && (e.killed || e.signal || (e.code !== 1 && e.code !== 2))) return resolve(null)
       const out = new Map<string, string>()
       for (const line of String(stdout).split('\n')) {
         const nul = line.indexOf('\0')
@@ -88,7 +94,7 @@ function rgWord(root: string, word: string, files: string[], timeoutMs: number):
         const id = threadOf(line.slice(0, nul))
         if (id && !out.has(id)) out.set(id, oneLine(line.slice(nul + 1)))
       }
-      resolve(out)
+      resolve({ found: out, partial: e?.code === 2 })
     })
   })
 }
@@ -165,13 +171,13 @@ export async function searchSaid(dir: string, query: string | string[], o: SaidO
     if (found.every((f) => f !== null)) {
       const hits = new Map<string, SaidHit>()
       words.forEach((w, i) => {
-        for (const [id, snippet] of found[i]!) {
+        for (const [id, snippet] of found[i]!.found) {
           const hit = hits.get(id) ?? { words: [], snippet }
           hit.words.push(w)
           hits.set(id, hit)
         }
       })
-      return { hits, partial: false, engine: 'rg' }
+      return { hits, partial: found.some((f) => f!.partial), engine: 'rg' }
     }
     // ripgrep failed (or took too long): the same search here, within a short budget.
   }

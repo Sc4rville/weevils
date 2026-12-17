@@ -681,7 +681,9 @@ export class Threads {
       }
       threads = scored.sort((a, b) => b.score - a.score || b.t.updated - a.t.updated).map((x) => x.t)
     }
-    return { threads: threads.slice(0, 200), projects }
+    // Some conversations were not searched (search.ts: out of time, or files ripgrep could not read): the page says so.
+    const partial = words.length > 0 && (!said || said.partial)
+    return { threads: threads.slice(0, 200), projects, ...(partial ? { partial: true } : {}) }
   }
 
   /** One thread, reread: its messages, its state and, when it is paused, why. */

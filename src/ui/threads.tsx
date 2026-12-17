@@ -228,6 +228,7 @@ export function WeevbookPage({ projectId }: { projectId?: string }) {
       )}
       {err && <div className="in meta" role="alert">{err}</div>}
       {!list && !err && <WeevilLoading inline kind="messages" />}
+      {list?.partial && q.trim() && <div className="in meta">{t.partialSearch}</div>}
       {list && !list.threads.length && <WeevilEmpty inline label={q.trim() ? t.noMatch : t.none} />}
       {list?.threads.map((l) => (
         <Line key={l.thread} ch={STATE_CHAR[l.state]} meta={[l.state === 'waiting' ? '' : word(l.state), !slug && l.project ? name(l.project) : '', ago(now - l.updated), l.snippet ? `… ${l.snippet} …` : ''].filter(Boolean).join(' · ')} onClick={() => open(l)}>

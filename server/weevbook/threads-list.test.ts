@@ -1,6 +1,7 @@
 // The weevbook page's list and the opening of a saved chat (Threads.lines, list, events), over a real weevbook: the
 // list follows the refs that moved, the search finds what was said, and a read never waits for the lock.
 
+import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -15,6 +16,15 @@ beforeEach(() => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'weevbook-list-'))
 })
 afterEach(() => fs.rmSync(dir, { recursive: true, force: true }))
+
+const rg = (() => {
+  try {
+    execFileSync('rg', ['--version'])
+    return true
+  } catch {
+    return false
+  }
+})()
 
 let n = 0
 const eid = () => `01M7HSBBM0${String(++n).padStart(16, '0')}`
@@ -78,6 +88,25 @@ describe('the weevbook page', () => {
     // A title match ranks above a match in the messages.
     await write(book, B, [{ id: eid(), at: at(30), leg: 'L1', type: 'meta', title: 'Currency of the voice notes' }])
     expect((await threads.list({ q: 'currency' })).threads.map((t) => t.thread)).toEqual([B, A])
+  })
+
+  it.skipIf(process.getuid?.() === 0)('says when the search could not read every conversation', async () => {
+    const { book, threads } = await setup()
+    await write(book, A, [...opening(A, 'Prices'), said('Show prices with the currency', 1)])
+    await book.compose()
+    expect((await threads.list({ q: 'currency' })).partial).toBeUndefined()
+    expect((await threads.list()).partial).toBeUndefined()
+    const locked = path.join(book.dir, 'projects', 'shop', '2026-12', '01M7HSBBM32XDK5FKDXG64FE62-locked')
+    fs.mkdirSync(locked, { recursive: true })
+    fs.chmodSync(locked, 0o000)
+    try {
+      const l = await threads.list({ q: 'currency' })
+      expect(l.threads.map((t) => t.thread)).toEqual([A])
+      // ripgrep read the rest and says some was not; without it, the files read here skip the folder silently.
+      expect(l.partial).toBe(rg ? true : undefined)
+    } finally {
+      fs.chmodSync(locked, 0o755)
+    }
   })
 
   it('opens a saved chat while the writer holds the lock, without waiting for it', async () => {

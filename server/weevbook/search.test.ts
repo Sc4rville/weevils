@@ -63,6 +63,27 @@ describe('searching what was said', () => {
     expect(r.hits.size).toBe(0)
   })
 
+  // ripgrep exits with 2 on any error met while walking (one unreadable folder, a folder renamed during the walk), even
+  // when it printed matches: those were thrown away and the short fallback came back partial without saying why.
+  it.skipIf(!rg || process.getuid?.() === 0)('keeps what ripgrep found when one folder cannot be read, and says it is partial', async () => {
+    const locked = path.join(dir, 'projects', 'shop', '2026-12', `01M7HSBBM32XDK5FKDXG64FE62-locked`)
+    fs.mkdirSync(locked, { recursive: true })
+    fs.writeFileSync(path.join(locked, 'thread.md'), 'the currency again\n')
+    fs.chmodSync(locked, 0o000)
+    try {
+      const r = await searchSaid(dir, 'currency', { engine: 'rg' })
+      expect(r.engine).toBe('rg')
+      expect([...r.hits.keys()]).toEqual([A])
+      expect(r.partial).toBe(true)
+      // Nothing found in what could be read: still ripgrep's answer, still partial.
+      const none = await searchSaid(dir, 'nowhere', { engine: 'rg' })
+      expect(none).toMatchObject({ engine: 'rg', partial: true })
+      expect(none.hits.size).toBe(0)
+    } finally {
+      fs.chmodSync(locked, 0o755)
+    }
+  })
+
   it('searches nothing for words too short, and a weevbook without threads', async () => {
     expect(await searchSaid(dir, 'a')).toMatchObject({ engine: 'none', partial: false })
     expect((await searchSaid(path.join(dir, 'empty'), 'currency', { engine: 'js' })).hits.size).toBe(0)

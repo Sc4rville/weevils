@@ -13,7 +13,7 @@ import { writeConfig } from './setup.ts'
 import { lang, tr } from './i18n.ts'
 import M from './i18n/updates.ts'
 import type { NewItem } from './foryou.ts'
-import { STUCK_WHYS, versionLabel, type StuckWhy, type UpdateBlocked, type UpdateChannel, type UpdateInfo, type UpdateMode, type VersionBrief, type VersionRef } from '../shared/updates.ts'
+import { STUCK_WHYS, UPDATE_OUTCOMES, versionLabel, type HistoryRow, type StuckWhy, type UpdateBlocked, type UpdateChannel, type UpdateInfo, type UpdateMode, type UpdateOutcome, type UpdateQuestion, type VersionBrief, type VersionRef } from '../shared/updates.ts'
 import type { InstallReport } from './link-proto.ts'
 import { SERVER_COMMIT } from './landed.ts'
 
@@ -22,6 +22,7 @@ const APP_DIR = path.resolve(import.meta.dirname, '..')
 export const STARTED_AT = Date.now()
 const STATE = () => path.join(DATA_DIR, 'update.json')
 const REQUEST = () => path.join(DATA_DIR, 'update.request')
+const HISTORY = () => path.join(DATA_DIR, 'update-history.tsv')
 /** A request older than this is taken as lost (the run never came): the app offers the tap again. */
 const REQUEST_TTL_MS = 15 * 60_000
 
@@ -78,6 +79,9 @@ export interface UpdatesDeps {
   upSince?: number
   /** Where bringing back a set-aside change stands (server/reapply.ts reapplyOf), from update.json. */
   reapply?: (s: Record<string, string>) => UpdateInfo['reapply']
+  /** The history file (update-history.tsv); false: no history (the snapshot's brief, the relay's report). */
+  historyFile?: string
+  history?: false
 }
 
 const HOUR = 3_600_000
@@ -116,12 +120,12 @@ export function updateInfo(d: UpdatesDeps = {}): UpdateInfo {
   let request: UpdateInfo['request']
   try {
     const st = fs.statSync(REQUEST())
-    if (now - st.mtimeMs < REQUEST_TTL_MS) request = fs.readFileSync(REQUEST(), 'utf8').startsWith('previous') ? 'previous' : 'now'
+    if (now - st.mtimeMs < REQUEST_TTL_MS) request = /^(previous|to )/.test(fs.readFileSync(REQUEST(), 'utf8')) ? 'previous' : 'now'
   } catch {
     /* none */
   }
-  const last = s.last_outcome && ['updated', 'set-aside', 'rolled-back', 'went-back', 'waiting', 'reapplied', 'reapply-failed'].includes(s.last_outcome)
-    ? { outcome: s.last_outcome as NonNullable<UpdateInfo['last']>['outcome'], at: Number(s.last_at) * 1000 || 0, ...(ref(s.last_to, undefined, dir) ? { to: ref(s.last_to, undefined, dir)! } : {}) }
+  const last = s.last_outcome && UPDATE_OUTCOMES.includes(s.last_outcome as UpdateOutcome)
+    ? { outcome: s.last_outcome as UpdateOutcome, at: Number(s.last_at) * 1000 || 0, ...(ref(s.last_to, undefined, dir) ? { to: ref(s.last_to, undefined, dir)! } : {}) }
     : undefined
   return {
     channel: channelFrom(env),
@@ -137,12 +141,64 @@ export function updateInfo(d: UpdatesDeps = {}): UpdateInfo {
     ...(Number(s.updated_at) ? { updatedAt: Number(s.updated_at) * 1000 } : {}),
     ...(stuck ? { stuck } : {}),
     ...(s.kept_branch && d.reapply?.(s) ? { reapply: d.reapply(s) } : {}),
+    ...(questionOf(s, dir) ? { question: questionOf(s, dir)! } : {}),
+    ...(d.history === false ? {} : historyOf(s, dir, d.historyFile ?? HISTORY())),
   }
+}
+
+/** The question update.json holds (written by weevils-update when a version meets the person's own changes). */
+export function questionOf(s: Record<string, string>, dir = APP_DIR): UpdateQuestion | undefined {
+  const kind = s.ask_kind === 'apply' || s.ask_kind === 'conflict' ? s.ask_kind : undefined
+  const to = kind ? ref(s.ask_sha, s.ask_version, dir) : null
+  if (!kind || !to) return undefined
+  return { kind, to, ...(s.ask_title ? { title: s.ask_title } : {}), since: Number(s.ask_since) * 1000 || 0, until: Number(s.ask_until) * 1000 || 0 }
+}
+
+const SHA40 = /^[0-9a-f]{40}$/
+const HISTORY_ROWS = 12
+/** This install's history, newest first (docs/updates.md « Your weevils, versioned »): the person's own changes on the
+ *  version installed (its commits on top of it), that version itself, then the versions it ran and what it left when it
+ *  went back (update-history.tsv, written by weevils-update). Each row is a version « Go back to this version » installs
+ *  (weevils-update --to checks it again). */
+export function historyOf(s: Record<string, string>, dir = APP_DIR, file = HISTORY()): { history?: HistoryRow[]; loose?: boolean } {
+  const head = git(['rev-parse', 'HEAD'], dir)
+  if (!SHA40.test(head)) return {}
+  const loose = git(['status', '--porcelain', '--untracked-files=no'], dir) !== ''
+  const at = (sha: string) => commitTime(sha, dir) ?? 0
+  const name = (version: string | undefined, sha: string) => versionLabel(version) ?? sha.slice(0, 7)
+  // The weevils version under their own changes: the one recorded, else a snapshot's own commit, else where the
+  // checkout meets its branch.
+  const ancestor = (a: string) => { try { execFileSync('git', ['-C', dir, 'merge-base', '--is-ancestor', a, 'HEAD'], { stdio: 'ignore', timeout: 5000 }); return true } catch { return false } }
+  let base = SHA40.test(s.current_sha ?? '') && ancestor(s.current_sha) ? s.current_sha : ''
+  if (!base) base = git(['log', '--format=%H %P|%s', '-n', '300'], dir).split('\n').map((l) => /^([0-9a-f]{40}) \|weevils [0-9a-f]{7,40}$/.exec(l)?.[1]).find(Boolean) ?? ''
+  if (!base) base = git(['merge-base', 'HEAD', `refs/remotes/origin/${channelFrom() === 'edge' ? 'next' : 'main'}`], dir)
+  const rows: HistoryRow[] = []
+  if (SHA40.test(base)) {
+    for (const l of git(['log', '--format=%H%x09%ct%x09%s', '-n', String(HISTORY_ROWS), `${base}..HEAD`], dir).split('\n')) {
+      const [sha, t, subject] = l.split('\t')
+      if (SHA40.test(sha ?? '')) rows.push({ kind: 'mine', head: sha, at: Number(t) * 1000 || 0, title: subject || sha.slice(0, 7) })
+    }
+    const came = (Number(s.updated_at) * 1000) || at(base)
+    rows.push({ kind: 'base', head: base, at: came, title: name(s.current_version, s.current_sha || base) })
+  }
+  let lines: string[] = []
+  try { lines = fs.readFileSync(file, 'utf8').split('\n') } catch { /* none yet */ }
+  for (const l of lines.reverse()) {
+    const [t, kind, title, sha] = l.split('\t')
+    if ((kind !== 'update' && kind !== 'left') || !SHA40.test(sha ?? '') || rows.some((r) => r.head === sha)) continue
+    rows.push({ kind, head: sha, at: Number(t) * 1000 || 0, title: title || sha.slice(0, 7) })
+  }
+  // An install older than the history: the version before as update.json recorded it, through « Go back ».
+  if (SHA40.test(s.previous_head ?? '') && !rows.some((r) => r.head === s.previous_head)) {
+    rows.push({ kind: 'update', head: s.previous_head, at: at(s.previous_head), title: name(s.previous_version, s.previous_sha || s.previous_head), previous: true })
+  }
+  const out = rows.slice(0, HISTORY_ROWS).map((r) => (r.head === head && !loose ? { ...r, current: true as const } : r))
+  return { history: out, ...(loose ? { loose } : {}) }
 }
 
 /** What the link tells the relay's operator (server/link-proto.ts InstallReport): the version, how updates go, never
  *  anything of the person's. WEEVILS_LINK_REPORT=0 keeps it to this machine. */
-export function installReport(i: UpdateInfo = updateInfo(), env: NodeJS.ProcessEnv = process.env): InstallReport | null {
+export function installReport(i: UpdateInfo = updateInfo({ history: false }), env: NodeJS.ProcessEnv = process.env): InstallReport | null {
   if (env.WEEVILS_LINK_REPORT === '0' || !i.current) return null
   const state: InstallReport['state'] = i.mode === 'off' ? 'off' : i.blocked ? 'blocked' : i.stuck ? 'stuck' : i.ready ? 'waiting' : 'ok'
   const why = state === 'blocked' ? i.blocked : state === 'stuck' ? i.stuck!.why : undefined
@@ -161,7 +217,7 @@ export function installReport(i: UpdateInfo = updateInfo(), env: NodeJS.ProcessE
 /** The short line of the settings band: « 0.4 », or an edge commit's short id; with « ready » when one waits. */
 export function versionBrief(i: UpdateInfo): VersionBrief | undefined {
   if (!i.current) return undefined
-  return { label: versionLabel(i.current.version) ?? i.current.sha.slice(0, 7), ...(i.ready ? { ready: true } : {}) }
+  return { label: versionLabel(i.current.version) ?? i.current.sha.slice(0, 7), ...(i.ready ? { ready: true } : {}), ...(i.question ? { question: true } : {}) }
 }
 
 /** The same for every snapshot: worked out again only when update.json or the settings changed, or after a minute. */
@@ -170,7 +226,7 @@ export function cachedBrief(now = Date.now()): VersionBrief | undefined {
   let mtime = 0
   try { mtime = fs.statSync(STATE()).mtimeMs } catch { /* none yet */ }
   const key = `${mtime}:${modeFrom()}:${channelFrom()}`
-  if (!briefCache || briefCache.key !== key || now - briefCache.at > 60_000) briefCache = { key, at: now, brief: versionBrief(updateInfo()) }
+  if (!briefCache || briefCache.key !== key || now - briefCache.at > 60_000) briefCache = { key, at: now, brief: versionBrief(updateInfo({ history: false })) }
   return briefCache.brief
 }
 
@@ -211,15 +267,18 @@ export const systemKick: Kick = {
 
 /** What a tap asks the updater: « Update now », « Go back », or, when the person's own changes hold updates back,
  *  « Update and keep them » / « Update and drop them » (weevils-update --keep / --drop). */
-export type UpdateAsk = 'now' | 'previous' | 'keep' | 'drop'
-export const UPDATE_ASKS: readonly UpdateAsk[] = ['now', 'previous', 'keep', 'drop']
+export type UpdateAsk = 'now' | 'previous' | 'keep' | 'drop' | 'mine' | 'rebuild' | 'to'
+export const UPDATE_ASKS: readonly UpdateAsk[] = ['now', 'previous', 'keep', 'drop', 'mine', 'rebuild', 'to']
 
-/** « Update now », « Go back », keep or drop: the request, then the updater. Refused when there is nothing to do. */
-export function request(what: UpdateAsk, kick: Kick = systemKick, info: UpdateInfo = updateInfo()): { ok: boolean; error?: string } {
+/** « Update now », « Go back », keep or drop, the answer to a question (keep my version, rebuild), or « Go back to this
+ *  version » (to, with the row's commit): the request, then the updater. Refused when there is nothing to do. */
+export function request(what: UpdateAsk, kick: Kick = systemKick, info: UpdateInfo = updateInfo(), head?: string): { ok: boolean; error?: string } {
   if (what === 'previous' && !info.previous) return { ok: false, error: 'no_previous' }
+  if (what === 'to' && !(head && info.history?.some((r) => r.head === head && !r.current && !r.previous))) return { ok: false, error: 'not_in_history' }
+  if ((what === 'mine' || what === 'rebuild') && !info.question) return { ok: false, error: 'no_question' }
   if (info.blocked === 'worktree' || info.blocked === 'branch') return { ok: false, error: 'working_copy' }
   fs.mkdirSync(DATA_DIR, { recursive: true })
-  fs.writeFileSync(REQUEST(), `${what}\n`, { mode: 0o600 })
+  fs.writeFileSync(REQUEST(), what === 'to' ? `to ${head}\n` : `${what}\n`, { mode: 0o600 })
   if (!kick.service()) kick.detached()
   return { ok: true }
 }
@@ -253,11 +312,47 @@ export function watchUpdater(o: { now?: number; kick?: Kick; installed?: boolean
   return true
 }
 
-/** A For you tap on the own-changes notice (its op « update:keep » or « update:drop »): the same request as Settings. */
-export const isUpdateOp = (op: string) => op === 'update:keep' || op === 'update:drop'
+/** A For you tap on an update card (« update:keep », « update:drop » on the own-changes notice; « update:now »,
+ *  « update:mine », « update:drop », « update:rebuild » on the question): the same request as Settings. */
+const CARD_OPS = new Set(['update:now', 'update:keep', 'update:drop', 'update:mine', 'update:rebuild'])
+export const isUpdateOp = (op: string) => CARD_OPS.has(op)
 export function updateOp(op: string, kick: Kick = systemKick, info?: UpdateInfo): void {
-  const r = isUpdateOp(op) ? request(op.slice(7) as 'keep' | 'drop', kick, info) : { ok: false }
+  const r = isUpdateOp(op) ? request(op.slice(7) as UpdateAsk, kick, info) : { ok: false }
   if (!r.ok) throw new Error(tr(M).cantNow)
+}
+
+/** weevboss asks, in For you, when a new version meets the person's own changes (docs/updates.md « When an update meets
+ *  your own changes »), and in ask mode when one is ready: one card per question, its taps the same as Settings →
+ *  Version. A question answered (here, in Settings, or by itself when nobody answered) retires its card. */
+export function questionNotice(o: { info?: UpdateInfo; file?: string } = {}): { card?: NewItem; retire?: string } {
+  const i = o.info ?? updateInfo({ history: false })
+  const file = o.file ?? path.join(DATA_DIR, 'update-ask.json')
+  let said: string | undefined
+  try { said = JSON.parse(fs.readFileSync(file, 'utf8'))?.id } catch { /* never asked */ }
+  const t = tr(M)
+  const q = i.question
+  const ready = !q && i.ready && !i.request ? i.ready : null
+  const id = q ? `update-ask:${q.kind}:${q.to.sha}` : ready ? `update-ask:ready:${ready.sha}` : undefined
+  if (id === said) return {}
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  fs.writeFileSync(file, JSON.stringify({ id: id ?? null }) + '\n', { mode: 0o600 })
+  const retire = said ?? undefined
+  if (!id) return retire ? { retire } : {}
+  const v = (r: VersionRef) => versionLabel(r.version) ?? r.sha.slice(0, 7)
+  const by = (ms: number) => new Date(ms).toLocaleDateString(lang() === 'fr' ? 'fr-FR' : 'en-GB', { weekday: 'long' })
+  const card: NewItem = q?.kind === 'conflict'
+    ? {
+        id, kind: 'boss', tone: 'question', title: t.askTitle(v(q.to)), text: t.conflictText(q.title, by(q.until)), open: { page: 'version' },
+        actions: [
+          { label: t.mine, brief: t.mineBrief, op: 'update:mine' },
+          { label: t.takeNew, brief: t.takeNewBrief, op: 'update:drop' },
+          { label: t.rebuild, brief: t.rebuildBrief, op: 'update:rebuild' },
+        ],
+      }
+    : q
+      ? { id, kind: 'boss', tone: 'question', title: t.askTitle(v(q.to)), text: t.applyText(q.title, by(q.until)), open: { page: 'version' }, actions: [{ label: t.apply, brief: t.applyBrief, op: 'update:now' }] }
+      : { id, kind: 'boss', tone: 'question', title: t.askTitle(v(ready!)), text: t.readyText, open: { page: 'version' }, actions: [{ label: t.applyPlain, brief: t.applyBrief, op: 'update:now' }] }
+  return { card, ...(retire ? { retire } : {}) }
 }
 
 /** One calm line in « for you » when this install gets stuck: once per episode (why and since), never repeated, never

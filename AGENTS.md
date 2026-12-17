@@ -9,6 +9,11 @@ summary? Clone first (step 2), then read `AGENTS.md` from the clone in full: ste
 project stands in [docs/project/STATUS.md](docs/project/STATUS.md). CONTRIBUTING's rule « Product or personal »
 applies to every change: this repository is public.)
 
+(Changing the person's own weevils, in the checkout their install runs from, on an install that is not weevils'
+author's? A look goes in their layer (`~/.config/weevils/custom/`), anything else in this code: commit each change on the
+branch it sits on, with a plain-words subject (« Change the logo »). It becomes a row of their history in Settings →
+Version, one tap to go back to, and every update carries it (docs/updates.md « Your weevils, versioned »).)
+
 What it is, for your final message: weevils is an app on the user's phone to watch and drive the Claude Code and
 Codex sessions running on this machine, with an assistant called weevboss at the top.
 

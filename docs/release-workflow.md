@@ -36,7 +36,8 @@ last version: plain words, as written there) and pushes `main` onto it with the 
 GitHub then builds that commit, signs it with the stable key, and publishes the release
 (`.github/workflows/release.yml`); installs take it within about 30 minutes. Nothing else moves `main`: no schedule, no
 automatic promotion, no merge by hand. A fix that must reach everyone at once lands on `next` and ships as a patch
-(`npm run ship -- 1.1.1`).
+(`npm run ship -- 1.1.1`). A security fix also adds one line to `get/security-fixes` in its own commit: every install takes the version that
+holds it at once, without asking about the person's own changes, even in « Ask me » mode (docs/updates.md).
 
 ## Every product change
 

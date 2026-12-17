@@ -145,10 +145,15 @@ export function NextOwnPage() {
   const autos = (snap.optimizers ?? []).filter((o) => o.state !== 'proposed' && o.state !== 'refused')
   const pages = snap.pageBand ?? []
   const themes = snap.config?.custom?.themes?.length ?? 0
+  const author = !!snap.config?.author
+  const version = snap.config?.version
   return (
     <Shell slot="agent" kicker={ownName(snap, t.you)} title={t.title}>
       <div className="in meta nx-own-intro">{t.intro}</div>
-      <Line ch="/" meta={t.ownFilesMeta} onClick={() => go({ kind: 'own-files' })}>{t.ownFiles}</Line>
+      <Line ch="/" meta={author ? t.ownFilesMeta : t.ownFilesCodeMeta} onClick={() => go({ kind: 'own-files' })}>{t.ownFiles}</Line>
+      {/* Anyone's install but the author's: their weevils is theirs, its changes and versions one tap away (Settings →
+          Version's history, docs/updates.md « Your weevils, versioned »). */}
+      {!author && version && <Line ch="v" meta={t.yourWeevilsMeta(version.label, !!version.question)} onClick={() => go({ kind: 'version' })}>{t.yourWeevils}</Line>}
       <Line ch="*" meta={t.memoryMeta} onClick={() => go({ kind: 'memory' })}>{t.memory}</Line>
       {snap.asksOpen !== undefined && <Line ch="!" onClick={() => go({ kind: 'requests' })}>{t.requests}</Line>}
       <div className="in label">{t.automations}{autos.length ? ` · ${autos.length}` : ''}</div>

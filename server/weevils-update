@@ -34,11 +34,21 @@
 #   A day later For you asks the person (server/updates.ts stuckNotice, the owner's choice of 2026-12-07): « Update and
 #   keep them » (--keep: their changes taken as they are, beside git's index, then carried like any other) or « Update
 #   and drop them » (--drop: kept on a branch weevils-kept/<date>, never deleted, and the new version goes in clean).
+# - A question, never a silent merge (docs/updates.md « When an update meets your own changes »): before anything moves,
+#   the person's own changes are merged with the new version in a scratch index, never in the checkout. When they touch
+#   the same lines, the update waits for one choice (ask_kind=conflict in update.json, a card in For you): --mine (keep
+#   my version: this one is skipped), --drop (take the new one: theirs kept on a branch) or --rebuild (the new version
+#   now, their agent rebuilds the change on it). On the stable channel, an update that fits their changes asks first
+#   too (ask_kind=apply: « apply it, keeping what you added? », --now). Unanswered for two days, it goes on by itself
+#   (rebuild). A version carrying a security fix (a line of get/security-fixes the installed version lacks) never
+#   waits: not for a question, not in ask mode.
 #
-# Usage: weevils-update [--now | --previous | --take weevils-reapply/<name> | --keep | --drop]
+# Usage: weevils-update [--now | --previous | --take weevils-reapply/<name> | --keep | --drop | --mine | --rebuild]
 #   --now: also while a session works, and in ask mode (« Update now »)   --previous: go back to the version before
 #   --take: install a branch of the person's own changes rebuilt on the version installed (descending from it)
 #   --keep, --drop: update now, the person's own changes carried onto it, or set aside on a branch (their tap)
+#   --mine: keep my version (the version waiting is skipped)   --rebuild: update now, their agent rebuilds what clashes
+#   --to <commit>: back (or forward) to a version of this install's history (Settings → Version, « Go back to this version »)
 set -euo pipefail
 
 # The whole script is one function, read before it runs: the installer replaces this file during the update.
@@ -46,13 +56,16 @@ _weevils_update() {
 
 conf=${WEEVILS_CONFIG:-$HOME/.config/weevils/env}
 cfgv() { sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*[\"']\{0,1\}\([^\"']*\).*/\1/p" "$conf" 2>/dev/null | tail -1; }
-now=0 act=update take='' choice=''
+now=0 act=update take='' choice='' to=''
 case "${1:-}" in
   --now) now=1 ;;
   --keep) now=1 choice=keep ;;
   --drop) now=1 choice=drop ;;
+  --mine) now=1 choice=mine ;;
+  --rebuild) now=1 choice=rebuild ;;
   --previous) act=previous now=1 ;;
   --take) act=take now=1 take=${2:-} ;;
+  --to) act=to now=1 to=${2:-} ;;
 esac
 mode=$(cfgv WEEVILS_UPDATE_MODE)
 case $mode in
@@ -73,7 +86,7 @@ log=$state/update.log
 say() { printf '%s %s\n' "$(date -u +%FT%TZ)" "$*" >>"$log"; [ "$now" = 0 ] || printf '  weevils · %s\n' "$*"; }
 
 # ---------------------------------------------------------------- what the app reads (update.json)
-KEYS="channel mode current_sha current_version current_head previous_sha previous_version previous_head ready_sha ready_version skip blocked kept_branch kept_title kept_at kept_base last_at last_outcome last_from last_to checked_at updated_at problem problem_since busy_since down_looks"
+KEYS="channel mode current_sha current_version current_head previous_sha previous_version previous_head ready_sha ready_version skip blocked kept_branch kept_title kept_at kept_base last_at last_outcome last_from last_to checked_at updated_at problem problem_since busy_since down_looks ask_kind ask_sha ask_version ask_title ask_since ask_until security"
 sf=$state/update.json
 sget() { sed -n "s/^  \"$1\": \"\(.*\)\",\{0,1\}\$/\1/p" "$sf" 2>/dev/null | head -1 | sed 's/\\"/"/g; s/\\\\/\\/g'; }
 for k in $KEYS; do printf -v "S_$k" '%s' "$(sget "$k")"; done
@@ -86,6 +99,20 @@ save() {
     printf '\n}\n'; } >"$sf.tmp" && mv -f "$sf.tmp" "$sf"
 }
 outcome() { S_last_outcome=$1 S_last_from=$2 S_last_to=$3 S_last_at=$(date +%s); }
+# This install's history (Settings → Version): every version it ran, one line each, « when, what, its name, the
+# checkout's commit then, the weevils version, its tag », and a ref holding that commit (refs/weevils/at/<when>) so git
+# never drops it. Going back to one of them is --to. The last 40 are kept.
+hist=$state/update-history.tsv
+hist_add() { # <update | left> <weevils version sha> <its tag> <the checkout's commit>
+  local t; t=$(date +%s)
+  g update-ref "refs/weevils/at/$t" "$4" 2>/dev/null || return 0
+  printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$t" "$1" "$(vname "$3" "$2")" "$4" "$2" "$3" >>"$hist"
+  local n; n=$(wc -l <"$hist" | tr -d ' ')
+  if [ "$n" -gt 40 ]; then
+    head -n "$((n - 40))" "$hist" | cut -f1 | while read -r old; do g update-ref -d "refs/weevils/at/$old" 2>/dev/null || true; done
+    tail -n 40 "$hist" >"$hist.tmp" && mv -f "$hist.tmp" "$hist"
+  fi
+}
 # Why this install is not getting the newest version, and since when (Settings → Version, the report the relay keeps
 # for the maintainer): set at every stop that leaves it behind, cleared once it is up to date. Never a silent stop
 # (2026-12-07: a Mac stayed a week on its first version and nobody could tell). A short code, never a sentence.
@@ -129,7 +156,7 @@ else
 fi
 
 if [ -z "${1:-}" ] && [ -f "$req" ]; then
-  case $(head -c 16 "$req" 2>/dev/null) in previous*) act=previous now=1 ;; now*) now=1 ;; keep*) now=1 choice=keep ;; drop*) now=1 choice=drop ;; *) now=0 ;; esac
+  case $(head -c 16 "$req" 2>/dev/null) in to\ *) act=to now=1 to=$(sed -n '1s/^to \([0-9a-f]\{40\}\)$/\1/p' "$req") ;; previous*) act=previous now=1 ;; now*) now=1 ;; keep*) now=1 choice=keep ;; drop*) now=1 choice=drop ;; mine*) now=1 choice=mine ;; rebuild*) now=1 choice=rebuild ;; *) now=0 ;; esac
   rm -f "$req"
   [ "$mode" != off ] || [ "$now" = 1 ] || { save; exit 0; }
 fi
@@ -283,6 +310,7 @@ if [ "$act" = previous ]; then
   t0=$(date +%s)
   g reset -q --hard "$back"
   if install_ok && health_ok "$t0"; then
+    hist_add left "$left" "$left_v" "$cur"
     S_skip=$left
     S_current_sha=$S_previous_sha S_current_version=$S_previous_version S_current_head=$back
     S_previous_sha='' S_previous_version='' S_previous_head='' S_ready_sha='' S_ready_version=''
@@ -295,6 +323,62 @@ if [ "$act" = previous ]; then
   say "the version before did not start here: staying on $(vname "$left_v" "$left") (see $run)"
   g reset -q --hard "$cur"
   install_ok || say "and $(vname "$left_v" "$left") did not install again either (see $run)"
+  save
+  exit 1
+fi
+
+# ---------------------------------------------------------------- a version of the history (--to)
+# A row of Settings → Version's history: a change of the person's own (a commit on top of the version installed), the
+# version installed itself (without their changes), or a version this install ran before (refs/weevils/at/*, recorded
+# at each update and each going back). Whatever it leaves is kept, on a branch weevils-kept/<date> and as a row of the
+# history, so going back loses nothing and is undone the same way. Installed with the health check: if weevils does
+# not start there, back where it was.
+if [ "$act" = to ]; then
+  [[ $to =~ ^[0-9a-f]{40}$ ]] || { say "--to takes a full commit id (got « $to »): nothing changed"; exit 1; }
+  g cat-file -e "$to^{commit}" 2>/dev/null || { say "no version ${to:0:7} here: nothing changed"; exit 1; }
+  cur=$(g rev-parse HEAD)
+  vb=$S_current_sha
+  { [ -n "$vb" ] && g cat-file -e "$vb^{commit}" 2>/dev/null && g merge-base --is-ancestor "$vb" HEAD; } ||
+    vb=$(g merge-base HEAD "refs/remotes/origin/$track" 2>/dev/null || g rev-list --max-parents=0 HEAD | tail -1)
+  to_sha='' to_ver=''
+  if [ -n "$vb" ] && g merge-base --is-ancestor "$vb" "$to" && g merge-base --is-ancestor "$to" "$cur"; then
+    # A change of their own, or the version installed without them: the same weevils version.
+    to_sha=${S_current_sha:-$vb} to_ver=$S_current_version
+  else
+    line=$(awk -F '\t' -v h="$to" '$4 == h' "$hist" 2>/dev/null | tail -1)
+    [ -n "$line" ] && g rev-parse -q --verify "refs/weevils/at/$(printf '%s' "$line" | cut -f1)" >/dev/null ||
+      { say "${to:0:7} is not a version of this install's history: nothing changed"; exit 1; }
+    to_sha=$(printf '%s' "$line" | cut -f5) to_ver=$(printf '%s' "$line" | cut -f6)
+  fi
+  dirty_to=0
+  [ -z "$(g status --porcelain --untracked-files=no)" ] || dirty_to=1
+  [ "$to" != "$cur" ] || [ "$dirty_to" = 1 ] || { say "already on that version: nothing to do"; exit 0; }
+  if [ "$dirty_to" = 1 ]; then gw commit -q -a --no-verify -m "My own changes (kept when going back, $(date -u +%F))" || { say "could not keep the changes made here: nothing changed"; exit 1; }; cur=$(g rev-parse HEAD); fi
+  left_sha=${S_current_sha:-$vb} left_v=$S_current_version
+  b="weevils-kept/$(date +%Y-%m-%d-%H%M%S)"
+  g branch -f "$b" "$cur"
+  say "going to ${to:0:7} ($(vname "$to_ver" "$to_sha")), what was here kept on $b"
+  t0=$(date +%s)
+  g reset -q --hard "$to"
+  if install_ok && health_ok "$t0"; then
+    hist_add left "$left_sha" "$left_v" "$cur"
+    # An older weevils: the one left is not installed again by itself, the next newer one is.
+    [ "$to_sha" = "$left_sha" ] || S_skip=$left_sha
+    S_previous_sha=$left_sha S_previous_version=$left_v S_previous_head=$cur
+    S_current_sha=$to_sha S_current_version=$to_ver S_current_head=$to
+    S_ready_sha='' S_ready_version='' S_ask_kind='' S_ask_sha='' S_ask_version='' S_ask_title='' S_ask_since='' S_ask_until=''
+    outcome went-back "$left_sha" "$to_sha"
+    S_updated_at=$(date +%s)
+    fine
+    save
+    say "back on ${to:0:7}: weevils restarted there"
+    exit 0
+  fi
+  say "${to:0:7} did not start here: staying where it was (see $run)"
+  g reset -q --hard "$cur"
+  [ "$dirty_to" = 0 ] || g reset -q --mixed HEAD~1
+  g branch -D "$b" >/dev/null 2>&1 || true
+  install_ok || say "and it did not install again either (see $run)"
   save
   exit 1
 fi
@@ -424,8 +508,48 @@ from_sha=${S_current_sha:-${base}}
 from_v=$S_current_version
 to_name=$(vname "$version" "$new") from_name=$(vname "$from_v" "$from_sha")
 
+# ---------------------------------------------------------------- the new code
+# A snapshot is downloaded before anything else is decided: what it changes is read from it (the person's own changes
+# meeting it, a security fix in it). Once fetched it is kept (refs/weevils/incoming), so a version waiting for an answer
+# is not downloaded again at every look.
+if [ "$mode_src" = bundle ]; then
+  inc=$(g rev-parse -q --verify refs/weevils/incoming 2>/dev/null || true)
+  if [ -n "$inc" ] && [ "$(g log -1 --format=%s "$inc")" = "weevils ${new:0:7}" ]; then target=$inc
+  else
+    # Signed with the key of the channel, checked against the version installed now: only code signed by the same key
+    # replaces it. Stable: the release's snapshot on GitHub; edge: the setup service's.
+    if [ "$use" = stable ]; then fetch2 "$rel/weevils.bundle" "$rel/weevils.bundle.sig" 600 || { trouble download; save; say "could not download $to_name"; exit 0; }; key=$skey who=weevils-stable
+    else
+      [ -s "$rkey" ] || { S_blocked=nokey; save; say "$to_name: no release key in $dir to check it against, not installed"; exit 0; }
+      f1=$(mktemp) f2=$(mktemp); cleanup+=("$f1" "$f2")
+      curl -fsSL -m 600 "$src_url/weevils.bundle" -o "$f1" 2>/dev/null && curl -fsS -m 30 "$src_url/weevils.bundle.sig" -o "$f2" 2>/dev/null || { trouble download; save; say "could not download $to_name"; exit 0; }
+      key=$rkey who=weevils-release
+    fi
+    sig_ok "$key" "$who" "$f1" "$f2" || { trouble signature; save; say "$to_name: its signature does not check, not installed"; exit 0; }
+    g fetch -q "$f1" main || { trouble download; save; say "could not read the download"; exit 0; }
+    target=$(g rev-parse FETCH_HEAD)
+    case $(g log -1 --format=%s "$target") in "weevils ${new:0:7}") ;; *) trouble download; save; say "the snapshot is not the version announced: not installed"; exit 0 ;; esac
+    # Never backwards: an older snapshot, even properly signed (served again by a compromised or stale server), is
+    # refused. Each snapshot is committed when it is built, so its date only grows.
+    if [ "$(g log -1 --format=%ct "$target")" -lt "$(g log -1 --format=%ct "$base")" ]; then trouble download; save; say "$to_name is older than $from_name: not installed"; exit 0; fi
+    g update-ref refs/weevils/incoming "$target"
+  fi
+fi
+
+# ---------------------------------------------------------------- a security fix never waits
+# get/security-fixes in the new version: one line per security fix that landed. A line the version installed now lacks
+# makes this a security update: it goes in without waiting for a question or for « Update now » (the person's own
+# changes are carried, or set aside and rebuilt by their agent, as when nobody answers).
+fixes_in() { g show "$1:get/security-fixes" 2>/dev/null | grep -v '^[[:space:]]*\(#\|$\)' | LC_ALL=C sort -u || true; }
+security=0
+if [ -n "$target" ]; then
+  fx=$(mktemp); cleanup+=("$fx")
+  fixes_in "$base" >"$fx"
+  [ -z "$(fixes_in "$target" | LC_ALL=C comm -13 "$fx" -)" ] || security=1
+fi
+
 # ---------------------------------------------------------------- ask mode: ready, waiting for « Update now »
-if [ "$mode" = ask ] && [ "$now" = 0 ]; then
+if [ "$mode" = ask ] && [ "$now" = 0 ] && [ "$security" = 0 ]; then
   if [ "$S_ready_sha" != "$new" ]; then say "$to_name is ready: waiting for « Update now »"; fi
   S_ready_sha=$new S_ready_version=$version
   outcome waiting "$from_sha" "$new"
@@ -433,6 +557,65 @@ if [ "$mode" = ask ] && [ "$now" = 0 ]; then
   save
   exit 0
 fi
+
+# ---------------------------------------------------------------- when the update meets the person's own changes
+# Their own changes: commits on top of the version installed, and files changed but never committed. Merged with the
+# new version in a scratch index (never the checkout): the files where both changed the same lines are a clash.
+own_n=$(g rev-list --count "$base..HEAD" 2>/dev/null || echo 0)
+[ "$dirty" = 0 ] || own_n=$((own_n + 1))
+clashes() { # <a scratch folder> → the paths where their changes and the new version meet, one per line
+  local d=$1 idx=$1/index ours p m s1 s2 s3
+  ours=$(GIT_INDEX_FILE=$idx g read-tree HEAD && GIT_INDEX_FILE=$idx g add -u && GIT_INDEX_FILE=$idx g write-tree) || { echo '?'; return; }
+  rm -f "$idx"
+  GIT_INDEX_FILE=$idx g read-tree -m -i "$base" "$target" "$ours" 2>/dev/null || { echo '?'; return; }
+  GIT_INDEX_FILE=$idx g ls-files -u | awk -F '\t' '{ split($1, a, " "); s[$2] = s[$2] " " a[3] ":" a[2] } END { for (p in s) print p "\t" s[p] }' |
+    while IFS=$'\t' read -r p m; do
+      s1=$(printf '%s' "$m" | tr ' ' '\n' | sed -n 's/^1://p') s2=$(printf '%s' "$m" | tr ' ' '\n' | sed -n 's/^2://p') s3=$(printf '%s' "$m" | tr ' ' '\n' | sed -n 's/^3://p')
+      # Changed on one side and removed on the other, or added twice differently: a clash. Both changed: a clash only
+      # where the same lines changed.
+      if [ -z "$s1" ] || [ -z "$s2" ] || [ -z "$s3" ]; then printf '%s\n' "$p"; continue; fi
+      g cat-file blob "$s1" >"$d/o" && g cat-file blob "$s2" >"$d/n" && g cat-file blob "$s3" >"$d/m" || { printf '%s\n' "$p"; continue; }
+      git merge-file -q -p "$d/m" "$d/o" "$d/n" >/dev/null 2>&1 || printf '%s\n' "$p"
+    done
+}
+clash=''
+if [ "$own_n" -gt 0 ] && [ -n "$target" ]; then
+  scratch=$(mktemp -d); cleanup+=("$scratch")
+  clash=$(clashes "$scratch")
+fi
+# A question for this version: what the person sees (update.json, read by weevilsd for For you and Settings → Version).
+question=''
+if [ "$choice" = mine ]; then
+  # « Keep my version »: this version is skipped, theirs stays as it is; the next one comes as usual (and asks again if
+  # it meets their changes the same way). A security fix still goes in.
+  if [ "$security" = 0 ]; then
+    S_skip=$new S_ask_kind='' S_ask_sha='' S_ask_version='' S_ask_title='' S_ask_since='' S_ask_until=''
+    outcome kept-mine "$from_sha" "$new"
+    fine; save
+    say "your version is kept: $to_name skipped, as you chose"
+    exit 0
+  fi
+  choice=''
+fi
+if [ "$own_n" -gt 0 ] && [ "$security" = 0 ]; then
+  if [ -n "$clash" ]; then case $choice in drop | keep | rebuild) ;; *) question=conflict ;; esac
+  elif [ "$channel" = stable ] && [ "$now" = 0 ]; then question=apply
+  fi
+fi
+if [ -n "$question" ]; then
+  if [ "$S_ask_sha" != "$new" ] || [ "$S_ask_kind" != "$question" ]; then
+    S_ask_since=$(date +%s) S_ask_until=$(($(date +%s) + ${WEEVILS_ASK_WAIT:-172800}))
+    say "$to_name meets your own changes ($question${clash:+: $(printf '%s' "$clash" | head -3 | tr '\n' ' ')}): waiting for your answer"
+  fi
+  S_ask_kind=$question S_ask_sha=$new S_ask_version=$version
+  S_ask_title=$(g log --reverse --format=%s "$base..HEAD" 2>/dev/null | head -1)
+  if [ "$(date +%s)" -lt "${S_ask_until:-0}" ]; then fine; save; exit 0; fi
+  # Nobody answered: it goes on by itself, never stuck (their changes carried, or set aside and rebuilt by their agent).
+  say "no answer since $(date -u -d "@$S_ask_since" +%F 2>/dev/null || date -u -r "$S_ask_since" +%F): $to_name goes in by itself, your changes kept"
+  question=''
+fi
+[ "$security" = 0 ] || [ "$own_n" = 0 ] || say "$to_name carries a security fix: it goes in now, your own changes kept"
+S_ask_kind='' S_ask_sha='' S_ask_version='' S_ask_title='' S_ask_since='' S_ask_until=''
 
 # ---------------------------------------------------------------- calmly
 # weevilsd that does not answer at all (stopped, or crashing at every launch) has no turn to cut: the update goes on,
@@ -455,26 +638,6 @@ elif curl -s -m 3 -o /dev/null "http://127.0.0.1:$port/api/me" 2>/dev/null; then
 else
   was_down=1
   say "weevilsd does not answer: updating anyway, the new version may be what it needs"
-fi
-
-# ---------------------------------------------------------------- the new code
-if [ "$mode_src" = bundle ]; then
-  # Signed with the key of the channel, checked against the version installed now: only code signed by the same key
-  # replaces it. Stable: the release's snapshot on GitHub; edge: the setup service's.
-  if [ "$use" = stable ]; then fetch2 "$rel/weevils.bundle" "$rel/weevils.bundle.sig" 600 || { trouble download; save; say "could not download $to_name"; exit 0; }; key=$skey who=weevils-stable
-  else
-    [ -s "$rkey" ] || { S_blocked=nokey; save; say "$to_name: no release key in $dir to check it against, not installed"; exit 0; }
-    f1=$(mktemp) f2=$(mktemp); cleanup+=("$f1" "$f2")
-    curl -fsSL -m 600 "$src_url/weevils.bundle" -o "$f1" 2>/dev/null && curl -fsS -m 30 "$src_url/weevils.bundle.sig" -o "$f2" 2>/dev/null || { trouble download; save; say "could not download $to_name"; exit 0; }
-    key=$rkey who=weevils-release
-  fi
-  sig_ok "$key" "$who" "$f1" "$f2" || { trouble signature; save; say "$to_name: its signature does not check, not installed"; exit 0; }
-  g fetch -q "$f1" main || { trouble download; save; say "could not read the download"; exit 0; }
-  target=$(g rev-parse FETCH_HEAD)
-  case $(g log -1 --format=%s "$target") in "weevils ${new:0:7}") ;; *) trouble download; save; say "the snapshot is not the version announced: not installed"; exit 0 ;; esac
-  # Never backwards: an older snapshot, even properly signed (served again by a compromised or stale server), is
-  # refused. Each snapshot is committed when it is built, so its date only grows.
-  if [ "$(g log -1 --format=%ct "$target")" -lt "$(g log -1 --format=%ct "$base")" ]; then trouble download; save; say "$to_name is older than $from_name: not installed"; exit 0; fi
 fi
 
 say "updating $from_name → $to_name ($mode_src, $use)"
@@ -563,6 +726,7 @@ if [ "$ok" = 1 ]; then
   S_previous_sha=$from_sha S_previous_version=$from_v S_previous_head=$prev_head
   S_current_sha=$new S_current_version=$version S_current_head=$(g rev-parse HEAD)
   S_ready_sha='' S_ready_version='' S_skip='' S_updated_at=$(date +%s)
+  hist_add update "$new" "$version" "$S_current_head"
   fine
   if [ -n "$aside" ]; then outcome set-aside "$from_sha" "$new"; else outcome updated "$from_sha" "$new"; fi
   save
@@ -574,10 +738,14 @@ if [ "$ok" = 1 ]; then
       if [ "$lang" = fr ]; then post "weevils est à jour ($to_name). Ton changement « $S_kept_title » ne tenait plus avec cette version : il est mis de côté, rien n'est perdu. Réglages → Version le remet en un tap." # i18n-ignore
       else post "weevils is up to date ($to_name). Your own change « $S_kept_title » didn't fit this version, so it's set aside for now, nothing lost. Settings → Version brings it back in one tap."; fi
     elif [ "$lang" = fr ]; then post "weevils est à jour ($to_name). Ton changement « $S_kept_title » ne tenait plus avec cette version : il est mis de côté, rien n'est perdu, et ton agent va le remettre dessus." # i18n-ignore
+    elif [ "$security" = 1 ]; then post "weevils took a security fix right away ($to_name). Your own change « $S_kept_title » touched the same place, so it's set aside for now, nothing lost: your agent will bring it back onto it."
     else post "weevils is up to date ($to_name). Your own change « $S_kept_title » didn't fit this version, so it's set aside for now, nothing lost: your agent will bring it back onto it."; fi
   elif [ -n "$dropped" ]; then
     if [ "$lang" = fr ]; then post "weevils est à jour ($to_name), sans tes propres changements comme tu l'as choisi. Ils sont mis de côté, rien n'est effacé : demande à weevboss si tu veux les retrouver." # i18n-ignore
     else post "weevils is up to date ($to_name), without your own changes as you chose. They're saved aside, nothing deleted: ask weevboss if you want them back."; fi
+  elif [ "$security" = 1 ] && [ "$own" -gt 0 ]; then
+    if [ "$lang" = fr ]; then post "weevils a pris tout de suite un correctif de sécurité ($to_name), et tes propres changements sont toujours dedans." # i18n-ignore
+    else post "weevils took a security fix right away ($to_name), and your own changes are still in it."; fi
   elif [ "$choice" = keep ] && [ "$own" -gt 0 ]; then
     if [ "$lang" = fr ]; then post "weevils est à jour ($to_name), et tes propres changements sont toujours dedans." # i18n-ignore
     else post "weevils is up to date ($to_name), and your own changes are still in it."; fi

@@ -3,7 +3,7 @@
 // here blocks or alarms: a version that did not start is one plain sentence, « Update now » and « Go back » are
 // ordinary buttons, and « Go back » asks once more in place.
 import { useCallback, useEffect, useState, type CSSProperties, type ReactNode } from 'react'
-import { versionLabel, type UpdateInfo, type UpdateMode, type VersionRef } from '../../shared/updates.ts'
+import { versionLabel, type HistoryRow, type UpdateInfo, type UpdateMode, type VersionRef } from '../../shared/updates.ts'
 import { api } from '../api'
 import { intlLocale, useT } from '../i18n'
 import M from '../i18n/version'
@@ -56,11 +56,24 @@ export function VersionPage() {
     return () => clearInterval(tm)
   }, [info?.request, load])
 
-  const act = async (what: 'now' | 'previous' | 'keep' | 'drop') => {
+  const act = async (what: 'now' | 'previous' | 'keep' | 'drop' | 'mine' | 'rebuild') => {
     setBusy(true)
     try {
       setInfo(await api.updateRequest(what))
       setSure(false)
+    } catch {
+      setErr(true)
+    } finally {
+      setBusy(false)
+    }
+  }
+  // « Go back to this version »: a row of the history, asked once more in place (sureRow), then weevils-update --to.
+  const [sureRow, setSureRow] = useState<string | null>(null)
+  const goTo = async (r: HistoryRow) => {
+    setBusy(true)
+    try {
+      setInfo(r.previous ? await api.updateRequest('previous') : await api.updateTo(r.head))
+      setSureRow(null)
     } catch {
       setErr(true)
     } finally {
@@ -90,6 +103,10 @@ export function VersionPage() {
   }
 
   const recent = (at?: number) => !!at && Date.now() - at < 7 * 86_400_000
+  const longDay = (at: number) => new Date(at).toLocaleDateString(intlLocale(), { weekday: 'long', day: 'numeric', month: 'long' })
+  // A row of the history in plain words: their change by its own words, a version by its name, and when.
+  const rowTitle = (r: HistoryRow) => (r.kind === 'mine' ? r.title : r.kind === 'left' ? t.leftTitle : t.release(r.title))
+  const rowMeta = (r: HistoryRow) => (r.kind === 'mine' ? t.mineMeta(day(r.at)) : r.kind === 'base' ? t.baseMeta(day(r.at)) : r.kind === 'left' ? t.leftMeta(day(r.at)) : t.updateMeta(day(r.at)))
   return (
     <Shell slot={colors.__foot ?? 'p3'} kicker="weevils" title={t.title}>
       <div className="ak-page version-page">
@@ -140,7 +157,28 @@ export function VersionPage() {
                   </div>
                 </div>
               )}
-              {info.ready && !info.request && (
+              {/* A new version meets the person's own changes: weevboss's question, the same taps as its card in For you. */}
+              {info.question && !info.request && (
+                <div className="ak-card version-question" role="status">
+                  <div className="ak-card-title">{t.askTitle(name(info.question.to))}</div>
+                  <p className="ak-card-text">{info.question.kind === 'conflict' ? t.conflictText(info.question.title, longDay(info.question.until)) : t.applyText(info.question.title, longDay(info.question.until))}</p>
+                  <div className="ak-actions">
+                    {info.question.kind === 'conflict' ? (
+                      <>
+                        <button type="button" className="ak-btn" disabled={busy} onClick={() => void act('mine')}><Icon name="check" /><span>{t.mine}</span></button>
+                        <button type="button" className="ak-btn" disabled={busy} onClick={() => void act('drop')}><Icon name="check" /><span>{t.takeNew}</span></button>
+                        <button type="button" className="ak-btn" disabled={busy} onClick={() => void act('rebuild')}><Icon name="check" /><span>{t.rebuild}</span></button>
+                      </>
+                    ) : (
+                      <button type="button" className="ak-btn" disabled={busy} onClick={() => void act('now')}><Icon name="check" /><span>{t.apply}</span></button>
+                    )}
+                  </div>
+                </div>
+              )}
+              {!info.question && !info.request && info.last?.outcome === 'kept-mine' && recent(info.last.at) && (
+                <div className="ak-card"><p className="ak-card-text">{t.keptMine}</p></div>
+              )}
+              {info.ready && !info.request && !info.question && (
                 <div className="ak-card" role="status">
                   <div className="ak-card-title">{t.readyTitle(name(info.ready))}</div>
                   <p className="ak-card-text">{t.readyText}</p>
@@ -182,6 +220,40 @@ export function VersionPage() {
               </div>
               <p className="ak-intro">{info.mode === 'auto' ? t.autoMeta : info.mode === 'ask' ? t.askMeta : t.offMeta}</p>
             </Part>
+            {info.history && info.history.length > 1 ? (
+              <Part n={2} title={t.historyTitle} intro={t.historyIntro}>
+                <ul className="version-history">
+                  {info.loose && (
+                    <li className="version-row">
+                      <div className="ak-card-title">{t.loose}</div>
+                      <p className="ak-card-text">{t.looseMeta}</p>
+                    </li>
+                  )}
+                  {info.history.map((r) => (
+                    <li key={r.head} className={`version-row${r.current ? ' current' : ''}`}>
+                      <div className="ak-card-title">{rowTitle(r)}</div>
+                      <p className="ak-card-text">{rowMeta(r)}{r.current && <> · <strong>{t.nowMark}</strong></>}</p>
+                      {!r.current && !info.request && (sureRow === r.head ? (
+                        <div className="ak-sure" role="group">
+                          <span>{t.goToSure}</span>
+                          <span className="ak-actions">
+                            <button type="button" className="ak-btn" disabled={busy} onClick={() => void goTo(r)}>{t.confirm}</button>
+                            <button type="button" className="ak-btn quiet" onClick={() => setSureRow(null)}>{t.cancel}</button>
+                          </span>
+                        </div>
+                      ) : (
+                        <div className="ak-actions">
+                          <button type="button" className="ak-btn quiet" onClick={() => setSureRow(r.head)}>
+                            <Icon name="arrow" dir="left" />
+                            <span>{t.goTo}</span>
+                          </button>
+                        </div>
+                      ))}
+                    </li>
+                  ))}
+                </ul>
+              </Part>
+            ) : (
             <Part n={2} title={t.backTitle} intro={info.previous ? t.backIntro(name(info.previous)) : t.noBack}>
               {info.previous && !info.request && (
                 sure ? (
@@ -202,6 +274,7 @@ export function VersionPage() {
                 )
               )}
             </Part>
+            )}
           </>
         )}
       </div>

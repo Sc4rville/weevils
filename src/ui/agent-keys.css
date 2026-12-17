@@ -496,3 +496,23 @@
   gap: 8px 10px;
   font-size: 0.875rem;
 }
+
+/* Settings → Version: the history, one row per version, newest first (src/ui/version.tsx). Spacing only. */
+.version-history {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+}
+
+.version-row {
+  padding: 12px 0;
+}
+
+.version-row .ak-card-text {
+  margin-top: 2px;
+}
+
+.version-row .ak-actions,
+.version-row .ak-sure {
+  margin-top: 8px;
+}

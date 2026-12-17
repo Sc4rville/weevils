@@ -200,6 +200,11 @@ export interface Session {
   origin: string
   /** weevils peut lui écrire (pane zellij pilotée, ou reprise headless possible). */
   controllable: boolean
+  /** A conversation a person runs by hand in a terminal of their own, its process alive: listed as it runs (its messages,
+   *  tools and state from its transcript and its hooks), read only. weevils never writes to it, resumes it, relays it,
+   *  notifies about it, makes a For you card of it or wakes weevboss for it: the person is at that terminal. Once its
+   *  process ends it is a finished conversation like another (resumable). Absent from an older weevilsd: not listed. */
+  watchOnly?: boolean
   /** Un processus tourne encore. */
   live: boolean
   /** weevils voit son écran (pane zellij pilotée). */

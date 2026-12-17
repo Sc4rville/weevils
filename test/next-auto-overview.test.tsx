@@ -54,31 +54,30 @@ async function show(runs: AutoRun[], d: AutoRunDetail | null = null) {
   await act(async () => root.render(<Ctx.Provider key={shown++} value={ctx as never}><NextAutoPage id="a1" /></Ctx.Provider>))
   await act(async () => new Promise((r) => setTimeout(r, 30)))
 }
-/** The « Last run » row: its sentence (what the run said), when it ended, its mark. */
-const fact = () => host.querySelector<HTMLElement>('.nx-ao-row.go')!
+/** The « Last run » fact, the page's last (905a6465, 2026-12-07): its label, its sentence (what the run said), when it
+ *  ended and how, and the way to the run in full. */
+const fact = () => [...host.querySelectorAll<HTMLElement>('.nx-ao-fact')].at(-1)!
+const label = () => fact().querySelector('dt')!.textContent
 const said = () => host.querySelector('.nx-ao-said')?.textContent
-const ago = () => fact().querySelector('.nx-ao-ago')!.textContent!.trim()
-const mark = () => fact().querySelector('.nx-mark svg path:last-child')!.getAttribute('d')
+const ago = () => fact().querySelector('.nx-ao-sub > span')!.textContent!.trim()
 
 it('a run that went well: the first whole sentence of its note, without its « Done: » label, its stars or its folded list', async () => {
   const r = run({ note: '**Done:** I checked one new price list, which holds 4 items. - Nothing blocked..' })
   await show([r])
-  expect(fact().getAttribute('aria-label')).toBe('Last run')
+  expect(label()).toBe('Last run')
   expect(said()).toBe('I checked one new price list, which holds 4 items.')
   expect(ago()).toBe('2h ago')
-  // The whole fact still opens the run in full.
-  await act(async () => fact().click())
+  // What it did opens the run in full.
+  await act(async () => fact().querySelector<HTMLButtonElement>('.nx-ao-sub button')!.click())
   expect(pushed).toEqual([{ kind: 'autorun', id: 'a1', at: r.at }])
 })
 
-it('a run that stopped keeps its label as plain words: it is the news, beside the pause mark', async () => {
+it('a run that stopped keeps its label as plain words: it is the news, and its time says it stopped early', async () => {
   await show([run({ note: 'all good' })])
-  const check = mark()
+  expect(ago()).toBe('2h ago')
   await show([run({ ok: false, note: '**Stopped:** the check failed on its first step, so no price was read. - **Why:** the price tool was not instal…' })])
   expect(said()).toBe('Stopped: the check failed on its first step, so no price was read.')
   expect(ago()).toBe('2h ago, stopped early')
-  expect(check).toBeTruthy()
-  expect(mark()).not.toBe(check)
   // A stopped run that says « Done » is not believed on its word: nothing is taken away from what it said.
   await show([run({ ok: false, note: '**Done:** everything is in place.' })])
   expect(said()).toBe('Done: everything is in place.')
@@ -148,7 +147,7 @@ it('a very long sentence is shown whole up to about 220 characters, then stops o
 it('the words of the fact follow the language', async () => {
   setLang('fr')
   await show([run({ ok: false, note: '**Arrêté :** le build a échoué. - **Pourquoi :** un outil manque.' })])
-  expect(fact().getAttribute('aria-label')).toBe('Dernier passage')
+  expect(label()).toBe('Dernier passage')
   expect(ago()).toBe('il y a 2h, arrêté avant la fin')
   expect(said()).toBe('Arrêté : le build a échoué.')
   await show([run({ note: '**Fait :** les prix sont dans le tableau. - Rien de bloqué.' })])
@@ -158,13 +157,15 @@ it('the words of the fact follow the language', async () => {
 
 it('the sentence is shown whole: no two-line clamp, no ellipsis, and a long word wraps', () => {
   const css = fs.readFileSync(path.join(import.meta.dirname, '../next/src/next.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
-  const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((m) => m[1].trim() === '.nx-ao-rows .nx-ao-row .nx-row-title')
+  // A fact's value holds the sentence: it wraps anywhere, and nothing clamps or cuts it.
+  const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((m) => m[1].trim() === '.nx-ao-fact dd')
   expect(rules).toHaveLength(1)
-  const body = rules[0][2]
-  expect(body).toMatch(/white-space:\s*normal/)
-  expect(body).toMatch(/overflow-wrap:\s*anywhere/)
-  expect(body).not.toMatch(/line-clamp|max-height/)
-  // Calm, in every theme: the page's own colour. No colour of its own on what a run said.
-  const said = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((m) => m[1].includes('.nx-ao-said'))
-  for (const m of said) expect(m[2]).not.toMatch(/(?:^|[;\s])(?:color|background)[^;]*:/)
+  expect(rules[0][2]).toMatch(/overflow-wrap:\s*anywhere/)
+  // Calm, in every theme: the page's own colour. No colour of its own on what a run said, and never cut.
+  const said = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((m) => m[1].includes('.nx-ao-said') || m[1].includes('.nx-ao-fact dd'))
+  expect(said.length).toBeGreaterThan(1)
+  for (const m of said) {
+    expect(m[2]).not.toMatch(/(?:^|[;\s])(?:color|background)[^;]*:/)
+    expect(m[2]).not.toMatch(/line-clamp|max-height|nowrap|text-overflow/)
+  }
 })

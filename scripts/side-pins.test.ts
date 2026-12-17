@@ -57,7 +57,8 @@ describe('every drawer, chosen in Your factory', () => {
     for (const d of DRAWERS) expect(drawerShown(false, d, { autonomous: true })).toBe(false)
   })
   it('no requests band in the side bar, and no switch for one: the requests page opens from the « you » page', () => {
-    expect(DRAWERS).toEqual(['autonomous', 'pages'])
+    // Every category of Your factory is a drawer since 90cbfdc3 (2026-12-07); requests never was one again.
+    expect(DRAWERS).not.toContain('requests')
     const main = fs.readFileSync(path.join(import.meta.dirname, '../next/src/main.tsx'), 'utf8')
     expect(main).not.toMatch(/RequestsBand|requests-band/)
     expect(fs.existsSync(path.join(import.meta.dirname, '../next/src/requests-band.tsx'))).toBe(false)

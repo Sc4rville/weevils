@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-17 — Terminal conversations, live
+
+- A Claude Code or Codex conversation you start by hand in a terminal of a connected machine now shows in weevils
+  while it runs: its messages, its tools and agents at work, and whether it works or waits, within seconds. No need
+  to end it first. One started in your home folder joins the conversations with no project.
+- It is read only there: weevils never types into a terminal it does not own. It sends no notification and no For
+  you card about it either, since you are at that terminal. Once you close it, it is a finished conversation like
+  any other, and writing to it picks it up in weevils.
+
 ## 2026-12-16 — Six new themes
 
 - Mist stacks thin pearl panes, Glade spaces out leaf-shaped cards and Floe lifts blue tiles off the page.

@@ -1135,7 +1135,7 @@ a.nx-fx-main { text-decoration: none; }
 /* « obliterated » in a side talk (side-talk.tsx): its switch beside the files' « + », the imp at the box's icon size, in
    ink on the devil's colour when on; on, the box takes that colour and the devil's answers keep their own tint. */
 :is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer .tool-btn.talk-devil[aria-pressed] { margin-left: 0; }
-.nx-talk-field .composer .tool-btn.talk-devil.on .ic { padding: 3px; background: var(--devil); box-sizing: content-box; }
+:is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer .tool-btn.talk-devil.on .ic { padding: 3px; background: var(--devil); box-sizing: content-box; }
 .nx-talk.devil-on .nx-talk-field { --c: var(--devil); }
 .nx-talk-turn.boss.devil { align-self: flex-start; max-width: min(88%, 38rem); padding: 8px 14px; border-radius: var(--bubble-r); background: var(--devil-reply); }
 

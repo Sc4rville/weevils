@@ -112,6 +112,13 @@ const pidAlive = (pid: number | undefined): boolean => {
 export const unwrapPasted = (text: string) => text.replace(/<pasted_content\b[^>]*>/g, '').replace(/<\/pasted_content>/g, '').trim()
 /** A message put in a session's input, as its thread shows it: the person's, or the agent's that signed it. */
 export const signedMessage = (id: string, raw: string, at: number): Message => userMsg(id, raw, at)
+/** Claude Code hands an agent several messages that waited while it worked as ONE turn, one after the other: each
+ *  signed « [from:…] » line starts a message of its own, so each shows as its own bubble under its own name. */
+const NEXT_SIGNED = /\n+(?=\[(?:from:[a-z0-9_-]{1,32}(?:;thread:[a-z0-9_-]{1,100})?|weevils)\][ \t])/i
+export const signedParts = (raw: string): string[] => raw.split(NEXT_SIGNED).filter((p) => p.trim())
+function pushUser(t: Transcript, id: string, raw: string, at: number) {
+  signedParts(raw).forEach((part, i) => push(t, userMsg(i ? `${id}-${i}` : id, part, at)))
+}
 function userMsg(id: string, raw: string, at: number): Message {
   const text = unwrapPasted(raw)
   // Signé « [from:<id>] » (ou l'ancien « [weevils] ») : écrit par weevboss ou un agent externe, pas par l'utilisateur.
@@ -322,7 +329,7 @@ function claudeLine(t: Transcript, o: any) {
     t.firstPrompt ??= text
     t.queued.push({ key: queueKey(text), at })
     taken(t, text)
-    push(t, userMsg(o.uuid ?? `${t.id}-${at}-q`, text, at))
+    pushUser(t, o.uuid ?? `${t.id}-${at}-q`, text, at)
     return
   }
   // La requête envoyée au modèle porte le modèle exact (params.model) dès l'envoi : un /model se voit tout de suite, sans
@@ -358,7 +365,7 @@ function claudeLine(t: Transcript, o: any) {
       t.workStartedAt = at
       t.stopError = undefined
       taken(t, c)
-      if (!dequeue(t, c)) push(t, userMsg(o.uuid ?? `${t.id}-${at}`, c, at))
+      if (!dequeue(t, c)) pushUser(t, o.uuid ?? `${t.id}-${at}`, c, at)
       return
     }
     if (Array.isArray(c)) {
@@ -371,7 +378,7 @@ function claudeLine(t: Transcript, o: any) {
           t.stopError = undefined
           taken(t, String(part.text))
           if (dequeue(t, String(part.text))) continue
-          push(t, userMsg(`${o.uuid}-t`, String(part.text), at))
+          pushUser(t, `${o.uuid}-t`, String(part.text), at)
         } else if (part?.type === 'tool_result') {
           t.phase = 'working'
           // What a command or a search gave back, kept short and redacted: one tap away in the thread, never shown by default.
@@ -498,7 +505,7 @@ function codexLine(t: Transcript, o: any) {
       if (isNoise(text)) return
       t.firstPrompt ??= text
       touch(t, at)
-      push(t, userMsg(p.id ?? `${t.id}-${at}`, text, at))
+      pushUser(t, p.id ?? `${t.id}-${at}`, text, at)
     } else if (p.role === 'assistant' && text) {
       if (p.phase === 'final_answer') {
         t.phase = 'idle'

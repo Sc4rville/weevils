@@ -218,6 +218,15 @@ describe("weevboss's turns, a burst of messages", () => {
     expect(t.prompt.match(/app locale fr/g)).toHaveLength(1)
   })
 
+  it('a connected agent\'s message is a turn of its own: never joined to another, nor another to it (17 Dec)', () => {
+    const turns = fresh()
+    turns.enqueue('[from:chatgpt] first send ⟦weevils — app locale fr⟧', 'c1')
+    turns.enqueue('[from:chatgpt] second send', 'c2')
+    turns.enqueue('and my own words', 'c3')
+    turns.enqueue('[from:chatgpt] third send', 'c4')
+    expect(turns.queue.map((q) => queuedCids(q))).toEqual([['c1'], ['c2'], ['c3'], ['c4']])
+  })
+
   it('each message that waits keeps its own identity, words and order, even read by one turn; the same delivery twice is one', async () => {
     const turns = fresh()
     turns.enqueue('skip the newsletter ⟦weevils — app locale en⟧', 'c1', undefined, false, 'id-1')

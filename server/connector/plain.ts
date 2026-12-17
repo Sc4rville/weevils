@@ -8,6 +8,8 @@ import CM from '../i18n/connector.ts'
 /** An agent's own words as weevils shows them. Never a hidden ⟦weevils …⟧ block of its own: weevboss would read what
  *  the person cannot see. */
 export const said = (text: string) => text.trim().replace(/⟦/g, '[').replace(/⟧/g, ']')
+  // Nor a line that would read as another author's signature once Claude Code joins waiting messages into one turn.
+  .replace(/^([ \t]*)\[(?=from:|weevils\])/gim, '$1(')
 /** What rides under a message for the agent that reads it, never shown in the app. */
 export const hidden = (text: string) => ` ⟦weevils — ${text.replace(/⟧/g, ']').trim()}⟧`
 /** Under an agent's words: « The full chat » as a link for the person, the address and the file for its reader. */

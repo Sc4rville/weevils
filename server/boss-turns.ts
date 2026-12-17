@@ -3,6 +3,8 @@
 // restart of weevilsd. Messages that arrive during a turn wait their turn here, persisted on disk.
 
 import { speedMode } from './request-handling.ts'
+import { parseSigned } from './authors.ts'
+import { withoutContext } from './setup.ts'
 import { wakeContext, type Waiting, type WakeEvent } from './boss-wakeups.ts'
 import { recentTail, turnWeight } from './boss-live.ts'
 import fs from 'node:fs'
@@ -206,7 +208,10 @@ export class BossTurns {
     // A burst (dictated in pieces, a precision, « that's my question »): a message that arrives while the previous one
     // still waits joins it, so one turn reads them together and answers once, instead of one reply per piece.
     const last = this.s.queue.at(-1)
-    if (!proactive && !events?.length && last && !last.proactive && last !== this.sealed) {
+    // An agent's message (signed « [from:…] ») is its own turn: never joined to another, nor another to it, so each
+    // send shows as its own bubble under its own name (17 Dec: four sends glued into one).
+    const signed = (x: string) => !!parseSigned(withoutContext(peelContext(x).text).trim())
+    if (!proactive && !events?.length && last && !last.proactive && last !== this.sealed && !signed(text) && !signed(last.text)) {
       const a = peelContext(last.text)
       const b = peelContext(text)
       const parts = [...new Set([...a.parts, ...b.parts])]

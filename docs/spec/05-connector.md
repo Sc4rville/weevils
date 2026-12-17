@@ -13,8 +13,8 @@ sequenceDiagram
   participant S as a session
   participant W as weevbook
   C->>M: send_to_weevboss ("Can you look at the failing deploy?")
-  M->>B: the message, signed "Ada (ChatGPT)"
-  M-->>C: Delivered to weevboss, signed Ada (ChatGPT) (request "req-…").
+  M->>B: the message, signed "ChatGPT"
+  M-->>C: Delivered to weevboss, signed ChatGPT (request "req-…").
   C->>M: send_to_session (session "trip planner", "add the offline banner")
   M->>S: the live session of trip-planner gets the message, signed
   M-->>C: Delivered into "Offline maps cache" (project Trip planner), …
@@ -56,7 +56,7 @@ Then the work itself, to weevboss:
 
 ```json
 { "name": "send_to_weevboss",
-  "arguments": { "message": "Can you have the tile cache we discussed built, with the 40 MB cap and the progress bar?", "from": "Ada" } }
+  "arguments": { "message": "Can you have the tile cache we discussed built, with the 40 MB cap and the progress bar?" } }
 ```
 
 ## The tools
@@ -79,7 +79,7 @@ sends are `readOnlyHint: false, destructiveHint: false, idempotentHint: false, o
 | `read_thread` | One saved conversation: `summary` (default), `recent`, or `message` word for word. Reads only. | `thread` (required), `mode`, `message_id`, `before_message_id`, `offset`, `count` |
 | `save_chat_to_weevbook` | « Use this only when the user asks to keep/save this whole chat in their weevbook. It does not send anything to weevboss. » | `messages` (required: `role`, `text`), `title`, `offset`, `final`, `conversation` |
 
-`from` is the name the agent goes by (« Ada »): see « Its name » below.
+The author is the app (« ChatGPT »): see « Its name » below.
 
 The MCP `instructions` (under 500 characters, English): « weevils is the user's command center for their AI agents.
 To send anything to weevboss, call send_to_weevboss with the message. To send work to a coding session or project,
@@ -192,7 +192,7 @@ repo, accents and case folded, words like « the », « session », « project �
 title, then an exact project or repo, then all the words, then most of them.
 
 - One clear best: delivered, and the result names it: `Delivered into "Fix the login page" (project trip-planner),
-  signed Ada (ChatGPT) (request "<r>").`
+  signed ChatGPT (request "<r>").`
 - The best ones share only the project that was named: its working session, else the most recent.
 - Several equally good otherwise: nothing is sent (not an error): `Not sent yet: which one? Several sessions match
   "tomato":` and up to five choices, title, project and state.
@@ -249,14 +249,7 @@ thread: the person chose it). Nothing else is ever refused for a granted tool. T
 The chat app's model is an agent of the person's, like one with an agent key ([docs/agents.md](../agents.md)): it can
 prompt weevboss and start or drive sessions, never as the person.
 
-**Its name.** The consent page asks « What should this assistant be called in weevils? » (the app's name to begin
-with); the answer travels with the consent request, its one-time code and the grant, and signs its messages. A call
-may still say `from` (or `agent_name`): that name wins, and is kept for the grant's next calls. The author is
-`<app>-<name slug>` (at most 32 characters), shown `<name> (<app>)`: `chatgpt-ada`, « Ada (ChatGPT) ». The
-app part comes from the token; a name like « weevboss » stays « weevboss (ChatGPT) ». No name: the app alone
-(`chatgpt`, « ChatGPT »; Claude.ai shows « Claude.ai »). Every name seen is kept in `DATA_DIR/connector-agents.json`
-(0600), so its messages keep their name and colour after a restart. Its messages and briefs are signed by weevils
-(`authors.ts signAs`): a `[from:…]` the agent writes stays quoted text.
+**Its name.** Only the app's name, everywhere the person reads it (17 Dec 2026): « ChatGPT », « Claude.ai », whatever name the assistant gives itself (`from`, `agent_name` are taken and ignored). Its messages are signed `[from:<app>]`; ids `<app>-<name>` of before stay in the transcripts and show under the app's name too (`appLabel`). The consent page asks no name.
 
 **Where it lands.** All only where weevboss runs (elsewhere: « weevboss does not run on this machine: nothing was
 sent »). A message to weevboss goes into weevboss's thread, into the request ledger. A message to a session, or the
@@ -407,7 +400,7 @@ client registration), then send the person's browser to the consent page with PK
 | Metadata | `resource` is `<base>/mcp` exactly (Claude compares it); `authorization_servers` is `[<base>]`; the issuer is `<base>`. `code_challenge_methods_supported: ["S256"]`, `token_endpoint_auth_methods_supported: ["none", "client_secret_post", "client_secret_basic"]`, `scopes_supported: ["weevbook"]`, `authorization_response_iss_parameter_supported: true`: every answer to the redirect address, errors too, carries `iss`. No client-ID metadata documents: both apps register. |
 | Who may register | Only the two chat apps: every redirect address of a client is `https://claude.ai/api/mcp/auth_callback` (Claude on the web, desktop and phone), or `https://chatgpt.com/connector_platform_oauth_redirect` or `https://chatgpt.com/connector/oauth/<id>` (ChatGPT). Anything else is `invalid_redirect_uri`. The address tells the app; a token belongs to that app, and the `app` argument of a call is ignored for it. A loopback redirect (Claude Code, other MCP clients) cannot sign in at step 5. |
 | Client secret | Always issued (ChatGPT expects one even when it registers as a public client), checked when it is presented, never required: what protects the code is PKCE and the redirect address. At most 200 clients; the oldest that never got a grant make room. |
-| Consent page | `GET /mcp/authorize` checks the request first: an unknown client or redirect address gets a page and nothing goes back; a request without `S256`, or with a `resource` that is not this `/mcp`, goes back with an error. A good request waits 10 minutes for the person's answer (at most 100 at a time). The page, in the language the person reads weevils in and the app's look (one band of colour, bold type, sharp corners): the app's name, the four boxes (all ticked) and what it cannot do, « What should this assistant be called in weevils? » (the app's name to begin with), the host the browser goes back to, the access-code field (none for a browser signed in to weevils), Allow and Cancel. The boxes ticked and the name go with the one-time code onto the grant (`perms`, `name`); a form from before the boxes (no `perms_shown`) allows all. It cannot be framed (`X-Frame-Options: DENY`, `frame-ancestors 'none'`) and its form posts only to itself; an answer from another site is refused with the app's own rule (`appWriteAllowed`). Wrong codes go through the app's limiter (`server/login-limit.ts`: an 800 ms pause, 10 per address and 50 in all per 15 minutes, the right code always gets in). The page signs no browser in. Cancel sends `access_denied`. |
+| Consent page | `GET /mcp/authorize` checks the request first: an unknown client or redirect address gets a page and nothing goes back; a request without `S256`, or with a `resource` that is not this `/mcp`, goes back with an error. A good request waits 10 minutes for the person's answer (at most 100 at a time). The page, in the language the person reads weevils in and the app's look (one band of colour, bold type, sharp corners): the app's name, the four boxes (all ticked) and what it cannot do the host the browser goes back to, the access-code field (none for a browser signed in to weevils), Allow and Cancel. The boxes ticked go with the one-time code onto the grant (`perms`); a form from before the boxes (no `perms_shown`) allows all. It cannot be framed (`X-Frame-Options: DENY`, `frame-ancestors 'none'`) and its form posts only to itself; an answer from another site is refused with the app's own rule (`appWriteAllowed`). Wrong codes go through the app's limiter (`server/login-limit.ts`: an 800 ms pause, 10 per address and 50 in all per 15 minutes, the right code always gets in). The page signs no browser in. Cancel sends `access_denied`. |
 | Code | 256 random bits, one use, 5 minutes, bound to the client, the redirect address, the PKCE challenge and the `resource`. A wrong `code_verifier` spends it. |
 | Tokens | Access `wvt_…` 1 hour, refresh `wvr_…` 30 days, both 256 random bits; the refresh token is replaced at each use and the old one is `invalid_grant`. A grant is one approval of one chat app: its access tokens (the last four), its refresh token, when it was made and last used, what the person allowed and the name they gave. |
 | Storage | `DATA_DIR/connector.json`, mode 0600, written whole and renamed: clients (with the SHA-256 of their secret) and grants (with the SHA-256 of their tokens), and a fingerprint of the access code (HMAC). When the fingerprint differs at start, every grant is dropped: changing the access code revokes every connector token. |

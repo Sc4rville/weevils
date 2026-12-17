@@ -190,9 +190,8 @@ describe('sign-in, end to end', () => {
     expect(html).toContain('Search and read my weevbook (saved conversations) and list my sessions')
     expect(html).toContain('Save chats into my weevbook')
     expect(html.match(/type="checkbox" name="perm" value="\w+" checked/g)).toHaveLength(4)
-    expect(html).toContain('What should this assistant be called in weevils?')
+    expect(html).not.toContain('agent_name')
     // The field starts with the name an unnamed connection signs with (« Claude.ai », not Claude Code's « Claude »).
-    expect(html).toMatch(/name="agent_name" [^>]*value="Claude\.ai"/)
     expect(html).toContain('nothing it asks spends, publishes or deletes without you.')
     expect(html).toContain('name="code"')
     expect(html).toContain('Then you go back to claude.ai.')
@@ -253,11 +252,11 @@ describe('sign-in, end to end', () => {
     await tools.idle()
     // The name an agent gives once is kept for its grant's later calls.
     const named = JSON.parse((await rpc(tokens.access_token, { jsonrpc: '2.0', id: 6, method: 'tools/call', params: { name: 'send_to_weevboss', arguments: { message: 'Hello weevboss', from: 'Juniper' } } })).text)
-    expect(named.result.content[0].text).toContain('signed Juniper (Claude.ai)')
+    expect(named.result.content[0].text).toContain('signed Claude.ai')
     // An old name, still answered.
     await rpc(tokens.access_token, { jsonrpc: '2.0', id: 7, method: 'tools/call', params: { name: 'ask_weevboss', arguments: { message: 'Again', request: 'say-again' } } })
-    expect(toBoss.slice(1)).toEqual(['[from:claude-ai-juniper] Hello weevboss', '[from:claude-ai-juniper] Again'])
-    expect(tools.authors().map((a) => [a.id, a.name])).toEqual([['claude-ai', 'Claude.ai'], ['claude-ai-juniper', 'Juniper (Claude.ai)']])
+    expect(toBoss.slice(1)).toEqual(['[from:claude-ai] Hello weevboss', '[from:claude-ai] Again'])
+    expect(tools.authors().map((a) => [a.id, a.name])).toEqual([['claude-ai', 'Claude.ai']])
     // The token was given to Claude: the chat is Claude's, whatever the call said.
     const journal = fs.readFileSync(fs.readdirSync(path.join(dir, 'weevbook', 'projects'), { recursive: true, withFileTypes: true }).find((f) => f.name === 'events.jsonl')!.parentPath + '/events.jsonl', 'utf8')
     expect(journal).toContain('"key":"conn:claude-ai:from-the-fake-app:0:')
@@ -276,8 +275,8 @@ describe('sign-in, end to end', () => {
     expect(list.map((t: { name: string }) => t.name)).toEqual(['send_to_weevboss', 'list_sessions', 'check_request', 'search_weevbook', 'read_thread'])
     const call = async (name: string, args: unknown) => JSON.parse((await rpc(tokens.access_token, { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name, arguments: args } })).text).result
     expect(await call('save_chat_to_weevbook', { messages: [{ role: 'user', text: 'hi' }] })).toEqual({ isError: true, content: [{ type: 'text', text: 'This connection was not allowed to save chats into the weevbook. To allow it, reconnect weevils in Claude and tick it.' }] })
-    expect((await call('send_to_weevboss', { message: 'Hello from Ada.' })).content[0].text).toMatch(/^Delivered to weevboss, signed Ada \(Claude\.ai\)/)
-    expect(toBoss).toEqual(['[from:claude-ai-ada] Hello from Ada.'])
+    expect((await call('send_to_weevboss', { message: 'Hello from Ada.' })).content[0].text).toMatch(/^Delivered to weevboss, signed Claude\.ai /)
+    expect(toBoss).toEqual(['[from:claude-ai] Hello from Ada.'])
     expect(fs.existsSync(path.join(dir, 'weevbook'))).toBe(false)
   })
 

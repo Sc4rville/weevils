@@ -75,7 +75,6 @@ ${boxes}
 <p style="margin-top:12px">${esc(t.cannot)}</p></div></div>
 <div class="in">
 <input type="hidden" name="request" value="${esc(v.request)}">
-<div class="field"><label for="agent_name">${esc(t.nameLabel)}</label><input id="agent_name" name="agent_name" type="text" maxlength="40" autocomplete="off" value="${esc(v.name ?? v.app)}"><p class="meta" style="margin-top:6px">${esc(t.nameHint)}</p></div>
 <div class="field">${code}</div>
 <div class="row"><button class="yes" type="submit" name="action" value="allow">${esc(t.allow)}</button><button class="no" type="submit" name="action" value="deny" formnovalidate>${esc(t.deny)}</button></div>
 <p class="meta" style="margin-top:14px">${esc(t.back(v.host))} ${esc(t.revoke)}</p>

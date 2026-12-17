@@ -6,7 +6,7 @@
 //
 // What a fresh chat app sees (tools/list), in this order:
 //
-//   send_to_weevboss       a message for weevboss, delivered at once into its thread, signed with the agent's name
+//   send_to_weevboss       a message for weevboss, delivered at once into its thread, shown under the app's name
 //   send_to_session        work for a coding session named in plain words (its title, project or repo); a project with
 //                          no live session gets one, started with the message
 //   list_sessions          the live sessions, to name one
@@ -93,18 +93,17 @@ export interface ToolDef {
 const sends = (title: string) => ({ title, readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false })
 const reads = (title: string) => ({ title, readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false })
 const str = (description: string): Schema => ({ type: 'string', description })
-const FROM = str('Optional: the name you go by with the user (for example Ada). weevils shows it with the app\'s name on what you send; it is kept for your next calls.') // i18n-ignore
 const RESULT = 'The result says Delivered (it is there now), Queued (it lands by itself in a moment) or Not delivered (nothing was sent); tell the user only that.' // i18n-ignore
 
 export const TOOLS: readonly ToolDef[] = [
   {
     name: 'send_to_weevboss',
     title: 'Send to weevboss', // i18n-ignore
-    description: `Use this when the user asks to send, tell, ask, forward or hand anything to weevboss (their assistant in weevils): it delivers the message into their weevboss thread within seconds, signed with your name. Write it like a short message to a colleague, in the user's language, first person, plain words — not a report or a dump. Do not search or read the weevbook first; just call this. ${RESULT}`, // i18n-ignore
+    description: `Use this when the user asks to send, tell, ask, forward or hand anything to weevboss (their assistant in weevils): it delivers the message into their weevboss thread within seconds, shown as from the app you are (for example ChatGPT). Write it like a short message to a colleague, in the user's language, first person, plain words — not a report or a dump. Do not search or read the weevbook first; just call this. ${RESULT}`, // i18n-ignore
     annotations: sends('Send to weevboss'), // i18n-ignore
     inputSchema: {
       type: 'object', required: ['message'],
-      properties: { message: str('The message, as you would write it to a colleague.'), from: FROM }, // i18n-ignore
+      properties: { message: str('The message, as you would write it to a colleague.') }, // i18n-ignore
     },
   },
   {
@@ -117,7 +116,6 @@ export const TOOLS: readonly ToolDef[] = [
       properties: {
         session: str('The session or project in plain words: its title, project or repo (an id works too).'), // i18n-ignore
         message: str('What the session should do, in plain words.'), // i18n-ignore
-        from: FROM,
       },
     },
   },
@@ -941,6 +939,11 @@ export class Connector {
     }
   }
 
+  /** One short line of weevils' own in weevboss's thread (a note, never inside an agent's words). */
+  private note(text: string) {
+    try { this.o.host?.notice?.(text) } catch (e) { this.log(`[connector] notice: ${(e as Error).message}`) }
+  }
+
   /** A connected agent's delivery failed: one plain line from weevils in weevboss's thread (the person would never
    *  know otherwise: the chat app may say nothing, or something else). The exact refusal is in the log file. The same
    *  failure again within 3 hours adds nothing. In the language the person reads weevils in. */
@@ -1194,8 +1197,11 @@ export class Connector {
     // Nothing of the user's matches: weevboss gets it, and routes it.
     if (!has(ctx.perms, 'boss')) return failWith(`No session matches "${cut(words, 80)}". Nothing was sent; list_sessions gives the names.`, 'quiet') // i18n-ignore
     // The words name nothing weevils knows: the agent's own, so never a ⟦weevils …⟧ block of theirs (said).
-    const preface = words ? forReader(() => tr(CM).forSession(said(cut(words, 80)))) : ''
-    const o = await this.deliver(ctx, who, { kind: 'boss' }, signAs(who.id, `${preface ? `${preface}\n\n` : ''}${said(text)}${link}`), `${words}\n${text}`, request, about)
+    // The agent's words stay its own: what weevils adds (the session it could not find) rides in the hidden block for
+    // weevboss, and the person reads it as one short note of weevils', in their language, never inside the agent's words.
+    const meant = words ? hidden(`meant for the session "${said(cut(words, 80)).replace(/⟧/g, ']')}", which weevils could not find: route it`) : '' // i18n-ignore: for weevboss
+    const o = await this.deliver(ctx, who, { kind: 'boss' }, signAs(who.id, `${said(text)}${link}${meant}`), `${words}\n${text}`, request, about)
+    if (words && (o.status === 'delivered' || o.status === 'queued' || o.status === 'setup')) this.note(forReader(() => tr(CM).forSession(APP_NAMES[ctx.app] ?? ctx.app, said(cut(words, 80)))))
     const lead = words ? `No session matches "${cut(words, 80)}"` : 'No session was named' // i18n-ignore
     if (o.status === 'delivered') return ok(cut(`${lead}: delivered to weevboss instead, who will route it (request "${o.request}", signed ${who.name}).${renamedNote(o)}`, LIMITS.send)) // i18n-ignore
     if (o.status === 'queued' || o.status === 'setup') return ok(cut(`${lead}: queued for weevboss instead, who will route it; it lands by itself — check_request ${o.request} tells when.${renamedNote(o)}`, LIMITS.send)) // i18n-ignore

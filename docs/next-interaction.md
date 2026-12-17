@@ -104,21 +104,21 @@ once, and the code follows. Behaviour is never flipped back and forth.
   list of all requests opens from its line in the settings band, with the open count, as before.
 - **One row per automation in a project's band** (2026-11-26). The runs of one automation are one row under the
   automation's name, with « · N runs » after it (« Price watch · 5 runs ») and, under it, what came out of its newest
-  run and when (while a run works: what it is doing; while one waits for you: what it asks). A tap unfolds its runs,
+  run and when (while a run works: what it is doing; while one waits for you: what it waits for). A tap unfolds its runs,
   the newest first, each under its own title, and each opens its own session; the fold stays as you left it while the
   app is open. A fold holding a run that waits for you opens that run on the first tap, and is left unfolded. An
   automation with a single run in the band is a plain row under the automation's name: a tap opens that run. A run
   you wrote into is yours: a row of its own, under its own title, for good. « N done » counts rows after folding: an
   automation takes one place, whatever its runs (next/src/side-rows.ts).
-- **A finished session that still asks** (2026-11-26). A session that is over (done or idle) and whose last message
-  ends on a real « Needs you: » line (shared/run-line.ts openQuestion: since 2026-11-30 only a real open question
-  that is the person's alone, money, publishing outside, deleting for good or a choice between options; a note, a
-  nudge, an offer, a technical step, a sign-in or a question already in a For you card keeps the calm check) sits
-  with the active rows instead of behind « N done », with the needs-you mark and its question as its sub line. It
-  wears no coloured band and no bold: those stay for a live wait, an agent stopped right now on your answer. It is
-  not a live wait either: no notification, no For you card, weevboss is not woken. For a folded automation only its
-  newest run counts, so an old question does not come back at every run; unfolded, the run that asked keeps its mark.
-  The band's order: what waits for you live, what works, what still asks, what was cut, what rests.
+- **Session rows read like a mailbox** (2026-12-17, r1319, D-55; replaces « a finished session that still asks »,
+  2026-11-26). A band's rows come newest first, whatever their state: a row at work is placed by when its turn started
+  (it holds still while it reads and writes), any other by its last move, so one that just finished comes up like a
+  message that just arrived. Bold: at work, waiting for you (with its coloured band), or unread, it wrote since you
+  last opened it on this device (next/src/unread.ts; the first time a device follows it, everything already there is
+  read). On show: what works, waits, was cut, and an unread finished row for a day or until opened; the rest is behind
+  « N done », newest first. The open session's row keeps its place. No row carries a question mark (D-47): a finished
+  session whose last words ask something is plainly done, and weevboss brings the open questions
+  (server/blocking-asks.ts). An automation's row is never unread: its line and For you say what its runs brought.
 - **A conversation started with no repo is never a project** (2026-11-27): no band of its own, no pin, never in
   Projects. Its rows sit in the person's own column at the top (2026-12-07; before, under weevboss's head): rows exactly like a project's (its sign, its title, what it waits for), only those the person really started,
   with something in them (never a test run in a temporary folder, an automation's run, an empty one), and recent or
@@ -234,8 +234,8 @@ once, and the code follows. Behaviour is never flipped back and forth.
   strip brings it down over the session, with the session's colour fading through it. The « weevboss » row in the
   side bar does the same.
 - **The conversation you opened last is a strip at the top of weevboss's screen** (2026-12-01): weevboss's strip over a
-  session, mirrored. Same height, its repo's colour, its live mark (the green star while it works, the wait mark when it
-  asks), its title, the arrow down; the sky sits under it. It moves like weevboss's strip, never from the side: a tap or a
+  session, mirrored. Same height, its repo's colour, its live mark (the green star while it works; no question mark,
+  D-47), its title, the arrow down; the sky sits under it. It moves like weevboss's strip, never from the side: a tap or a
   pull down brings the conversation down over weevboss (the same spring, the same 30 % / fling rule, weevboss's colour
   washing through it from its leading edge, weevboss easing back under it), and weevboss's strip is then above it as
   usual. Its back chevron sends it back up into its strip; a swipe right still takes it out to the right with the

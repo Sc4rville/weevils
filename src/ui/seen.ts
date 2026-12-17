@@ -41,6 +41,21 @@ export function adoptUnknown(sessions: Session[]) {
   if (changed) save()
 }
 
+/** Everything they have said so far counts as read (next's side bar, the first time a device follows unread rows). */
+export function seeAll(sessions: Session[]) {
+  let changed = false
+  for (const s of sessions) {
+    if ((seen[s.id] ?? 0) < s.lastActivityAt) {
+      seen[s.id] = s.lastActivityAt
+      changed = true
+    }
+  }
+  if (changed) save()
+}
+
+/** When this device last opened that session (what it had said by then counts as read); undefined: never here. */
+export const seenAt = (id: string): number | undefined => seen[id]
+
 export const isUnread = (s: Session) => s.status !== 'working' && s.messageCount > 0 && !!s.lastMessage && s.lastActivityAt > (seen[s.id] ?? 0)
 
 export function useSeen() {

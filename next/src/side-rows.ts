@@ -1,14 +1,15 @@
-// The rows of one project band in the side bar (main.tsx ProjectGroup), computed from the snapshot. Two rules live
-// here. A session that is over but whose last message still asks something (Session.asksYou) reads as waiting, not as
-// finished. And an automation that reruns is one row under its own name: each of its runs is a session with a freshly
-// written title, so a job that runs every three hours would otherwise fill the band with rows that all look new.
+// The rows of one project band in the side bar (main.tsx ProjectGroup), computed from the snapshot. Read like a
+// mailbox (D-47, r1319): every row newest first, whatever its state; what works, waits on you or wrote since you last
+// opened it is bold; rows carry no question mark (open questions go to weevboss, server/blocking-asks.ts). An
+// automation that reruns is one row under its own name: each of its runs is a session with a freshly written title, so
+// a job that runs every three hours would otherwise fill the band with rows that all look new.
 // Pure (no React), tested in side-rows.test.ts.
-import type { AutoRun, Optimizer, Session, Snapshot } from '../../shared/api.ts'
+import type { AutoRun, Optimizer, Session, SessionStatus, Snapshot } from '../../shared/api.ts'
 import { runLine } from '../../shared/run-line.ts'
 import { at } from '../../src/ui/auto-model.ts'
 
-/** What a row says: a session's status, plus « asks »: over, and its last message still asks you something. */
-export type RowState = 'needs_user' | 'working' | 'asks' | 'interrupted' | 'idle' | 'done'
+/** What a row says: its session's status (an automation's: the one of the run that tells most). */
+export type RowState = SessionStatus
 
 export interface SideRow {
   /** Stable from one snapshot to the next: the session's id, or `auto:<automation id>`. */
@@ -21,7 +22,10 @@ export interface SideRow {
    *  holding one opens it; on a row holding several, it unfolds them. */
   runs: Session[]
   state: RowState
-  /** The small line under the title: the question, what it is doing, or (an automation) what came out and when. */
+  /** It wrote since this device last opened it (unread.ts): bold, like an unread message. Never an automation's row:
+   *  what its runs bring reaches you through its own line and For you. */
+  unread: boolean
+  /** The small line under the title: what waits for you, what it is doing, or (an automation) what came out and when. */
   sub?: string
 }
 
@@ -32,21 +36,24 @@ export interface RunRow {
   sub: string
 }
 
+/** The line under a session's title: what waits for you, or what it is doing. A session at rest says nothing more. */
+export const sessionSub = (s: Pick<Session, 'status' | 'attention' | 'now'>): string | undefined =>
+  (s.status === 'needs_user' ? s.attention : s.status === 'working' ? s.now : undefined) || undefined
 
-/** What a session that is over still asks (its « Needs you: » line), when it does. Never while it works, waits live
- *  or was cut: those states say more. */
-export const asksYou = (s: Pick<Session, 'status' | 'asksYou'>): string | undefined =>
-  (s.status === 'done' || s.status === 'idle') && s.asksYou ? s.asksYou : undefined
+/** Bold: it works, it waits on you, or it wrote since you last opened it. */
+export const isBold = (r: Pick<SideRow, 'state' | 'unread'>): boolean => r.state === 'working' || r.state === 'needs_user' || r.unread
 
-export const sessionState = (s: Pick<Session, 'status' | 'asksYou'>): RowState => (asksYou(s) ? 'asks' : s.status)
+/** When a session last moved, for « newest first »: while it works, when that turn started (its row holds still while
+ *  it reads and writes, instead of trading places every second with another one at work); otherwise its last move,
+ *  so one that just finished comes up, like a message that just arrived. */
+export const movedAt = (s: Pick<Session, 'status' | 'workStartedAt' | 'lastActivityAt'>): number =>
+  (s.status === 'working' && s.workStartedAt) || s.lastActivityAt
+const rowMoved = (r: SideRow) => Math.max(...r.runs.map(movedAt))
+const newestRowFirst = (a: SideRow, b: SideRow) => rowMoved(b) - rowMoved(a) || b.runs[0].openedAt - a.runs[0].openedAt
 
-/** The line under a session's title: what waits for you, what it is doing, or what its last message still asks. */
-export const sessionSub = (s: Pick<Session, 'status' | 'asksYou' | 'attention' | 'now'>): string | undefined =>
-  (s.status === 'needs_user' ? s.attention : s.status === 'working' ? s.now : asksYou(s)) || undefined
-
-/** What works first, always (2026-11-30), then what waits on you (live, then a question left at the end), then what was
- *  cut. What rests (idle) or is done is folded behind « N done »: a band never shows a dozen finished rows at once. */
-const RANK: Record<RowState, number> = { working: 0, needs_user: 1, asks: 2, interrupted: 3, idle: 4, done: 5 }
+/** An unread row that has finished stays on show for a day after it last moved, or until it is opened; then it joins
+ *  « N done » (still bold there): a few days away never leave a band with a dozen rows of news. */
+export const NEWS_SHOWN_MS = 24 * 60 * 60_000
 const over = (st: RowState) => st === 'done' || st === 'idle'
 
 /** An automation's own work folder: `.auto/<repo>/<automation id>`, or `.auto/.<automation id>` without a repo. */
@@ -56,21 +63,20 @@ interface Jobs {
   byId: Map<string, Optimizer>
   /** Session id to the automation that ran it, and the line that run left in its list. */
   bySession: Map<string, { auto: Optimizer; run?: AutoRun }>
-  /** Runs the person took over: ordinary sessions of theirs from then on, never folded. Each with the automation it
-   *  was a run of: what the person wrote there answered that job, as a run of it. */
-  handedOver: Map<string, string>
+  /** Runs the person took over: ordinary sessions of theirs from then on, never folded. */
+  handedOver: Set<string>
 }
 
 function jobsOf(snap: Pick<Snapshot, 'optimizers'>): Jobs {
-  const jobs: Jobs = { byId: new Map(), bySession: new Map(), handedOver: new Map() }
+  const jobs: Jobs = { byId: new Map(), bySession: new Map(), handedOver: new Set() }
   for (const auto of snap.optimizers ?? []) {
     // Not accepted, or refused: nothing of it ever ran under its name.
     if (auto.state === 'proposed' || auto.state === 'refused') continue
     jobs.byId.set(auto.id, auto)
-    for (const id of auto.handedOver ?? []) jobs.handedOver.set(id, auto.id)
+    for (const id of auto.handedOver ?? []) jobs.handedOver.add(id)
     for (const run of auto.runs ?? []) {
       if (!run.sessionId) continue
-      if (run.handedOver) jobs.handedOver.set(run.sessionId, auto.id)
+      if (run.handedOver) jobs.handedOver.add(run.sessionId)
       // Newest first: the first line met for a session is the one that tells how it ended.
       else if (!jobs.bySession.has(run.sessionId)) jobs.bySession.set(run.sessionId, { auto, run })
     }
@@ -92,56 +98,58 @@ function jobOf(jobs: Jobs, s: Session): { auto: Optimizer; run?: AutoRun } | nul
 }
 
 const newestFirst = (a: Session, b: Session) => b.openedAt - a.openedAt || b.lastActivityAt - a.lastActivityAt
-const lastMoved = (r: SideRow) => Math.max(...r.runs.map((s) => s.lastActivityAt))
 
-function sessionRow(s: Session): SideRow {
+function sessionRow(s: Session, unread: (s: Session) => boolean): SideRow {
   const sub = sessionSub(s)
-  return { key: s.id, title: s.title, runs: [s], state: sessionState(s), ...(sub ? { sub } : {}) }
+  return { key: s.id, title: s.title, runs: [s], state: s.status, unread: unread(s), ...(sub ? { sub } : {}) }
 }
 
-/** One automation's row over its runs in this band (newest first). Only its newest run can make it ask: a newer run
- *  of the same job replaces what the older ones asked, so they never light the row. A run the person took over is
- *  out of the fold and still a run of the job: when it is newer than every run left (`takenAt`: when it opened), the
- *  person answered the job there, and the older runs under it do not ask again in its place. */
-function autoRow(auto: Optimizer, runs: Session[], lines: Map<string, AutoRun | undefined>, now: number, takenAt = 0): SideRow {
+/** One automation's row over its runs in this band (newest first): a run that waits on you tells first, then one at
+ *  work, then how its newest run ended. */
+function autoRow(auto: Optimizer, runs: Session[], lines: Map<string, AutoRun | undefined>, now: number): SideRow {
   const newest = runs[0]
   const waits = runs.find((s) => s.status === 'needs_user')
   const works = runs.find((s) => s.status === 'working')
-  const asked = takenAt > newest.openedAt ? undefined : asksYou(newest)
-  const state: RowState = waits ? 'needs_user' : works ? 'working' : asked ? 'asks' : newest.status === 'interrupted' ? 'interrupted' : 'done'
+  const state: RowState = waits ? 'needs_user' : works ? 'working' : newest.status === 'interrupted' ? 'interrupted' : 'done'
   let sub: string | undefined
   if (waits) sub = waits.attention
   else if (works) sub = works.now
-  else if (state === 'asks') sub = asked
   else {
     // What came out: the line its run left (the list's note says how it ended), else the session's last words.
     const line = lines.get(newest.id)
     const said = (line?.note ? runLine(line.note, line.ok) : '') || runLine(newest.lastMessage ?? '')
     sub = [said, at(newest.lastActivityAt, now)].filter(Boolean).join(' · ')
   }
-  return { key: `auto:${auto.id}`, autoId: auto.id, title: auto.title, runs, state, ...(sub ? { sub } : {}) }
+  return { key: `auto:${auto.id}`, autoId: auto.id, title: auto.title, runs, state, unread: false, ...(sub ? { sub } : {}) }
+}
+
+/** What the band needs from the screen: which sessions are unread here (unread.ts), the open session, and the rows
+ *  that were on show last time (keys). The open session's row stays where it was: an unread row opened from the band
+ *  does not vanish into « N done » under the pointer as it turns read, and one opened from « N done » stays there. */
+export interface BandLook {
+  unread?: (s: Session) => boolean
+  current?: string | null
+  shown?: ReadonlySet<string>
 }
 
 /**
- * The rows of a project's band. `active`: what works, then what waits on you, then what was cut. `done`: what rests
- * or is finished, behind « N done », the newest first, every one (unfolded, they scroll in a space of their own). `extra`: sessions of
- * another project shown in this band too (weevboss's block: the conversations with no repo while they work).
+ * The rows of a project's band, newest first. `active`: what works, waits on you or was cut, and what wrote since you
+ * last opened it (for a day). `done`: what rests or is finished and read, behind « N done », every one (unfolded,
+ * they scroll in a space of their own). `extra`: sessions of another project shown in this band too (weevboss's block:
+ * the conversations with no repo while they work).
  */
-export function bandRows(snap: Pick<Snapshot, 'sessions' | 'optimizers'>, projectId: string, now: number, extra: readonly Session[] = []): { active: SideRow[]; done: SideRow[] } {
+export function bandRows(snap: Pick<Snapshot, 'sessions' | 'optimizers'>, projectId: string, now: number, extra: readonly Session[] = [], look: BandLook = {}): { active: SideRow[]; done: SideRow[] } {
   const also = new Set(extra.map((s) => s.id))
+  const unread = look.unread ?? (() => false)
   const jobs = jobsOf(snap)
   const rows: SideRow[] = []
   const folds = new Map<string, { auto: Optimizer; runs: Session[] }>()
   const lines = new Map<string, AutoRun | undefined>()
-  // The newest run the person took over, per automation: when it opened.
-  const taken = new Map<string, number>()
   for (const s of snap.sessions) {
-    const of = jobs.handedOver.get(s.id)
-    if (of) taken.set(of, Math.max(taken.get(of) ?? 0, s.openedAt))
     if (s.archived || (s.projectId !== projectId && !also.has(s.id))) continue
     const job = jobOf(jobs, s)
     if (!job) {
-      rows.push(sessionRow(s))
+      rows.push(sessionRow(s, unread))
       continue
     }
     lines.set(s.id, job.run)
@@ -149,16 +157,15 @@ export function bandRows(snap: Pick<Snapshot, 'sessions' | 'optimizers'>, projec
     if (fold) fold.runs.push(s)
     else folds.set(job.auto.id, { auto: job.auto, runs: [s] })
   }
-  for (const { auto, runs } of folds.values()) rows.push(autoRow(auto, runs.sort(newestFirst), lines, now, taken.get(auto.id)))
-  const active = rows.filter((r) => !over(r.state)).sort((a, b) => RANK[a.state] - RANK[b.state] || newestFirst(a.runs[0], b.runs[0]))
-  const done = rows.filter((r) => over(r.state)).sort((a, b) => lastMoved(b) - lastMoved(a))
-  return { active, done }
+  for (const { auto, runs } of folds.values()) rows.push(autoRow(auto, runs.sort(newestFirst), lines, now))
+  const shown = (r: SideRow) => !over(r.state) || (r.unread && now - rowMoved(r) < NEWS_SHOWN_MS) || (holds(r, look.current ?? null) && !!look.shown?.has(r.key))
+  rows.sort(newestRowFirst)
+  return { active: rows.filter(shown), done: rows.filter((r) => !shown(r)) }
 }
 
-/** The runs under an unfolded automation, newest first: each with its own mark (one that asked keeps saying so
- *  here, where it is looked for) and the time it last moved. */
+/** The runs under an unfolded automation, newest first: each with its own mark and the time it last moved. */
 export function runRows(row: SideRow, now: number): RunRow[] {
-  return row.runs.map((s) => ({ session: s, state: sessionState(s), sub: at(s.lastActivityAt, now) }))
+  return row.runs.map((s) => ({ session: s, state: s.status, sub: at(s.lastActivityAt, now) }))
 }
 
 /** Is the open session this row's, or one of its runs? */

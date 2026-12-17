@@ -44,7 +44,9 @@ import { AUTO_COLOR, projectColor } from '../../src/ui/project-color.ts'
 import { followSwipe } from './swipe.ts'
 import { slide } from './moves.ts'
 import { foldPrefs, saveFold } from './fold.ts'
-import { bandRows, holds, rowMachine, runRows, sessionState, type RowState, type SideRow } from './side-rows.ts'
+import { bandRows, holds, isBold, rowMachine, runRows, type RowState, type SideRow } from './side-rows.ts'
+import { followUnread, isUnread } from './unread.ts'
+import { useSeen } from '../../src/ui/seen.ts'
 import { closesSideBar } from './keys.ts'
 import { registerWorker, useWorker } from './worker.ts'
 import { installScrollHint } from './scroll-hint.ts'
@@ -170,11 +172,11 @@ function useWidth(el: HTMLElement | null): number {
 const working = (s: Session) => s.status === 'working'
 const live = (s: Session) => s.status === 'working' || s.status === 'needs_user'
 
-/** The mark of a row's state (side-rows.ts). « asks »: over, and its last message still asks something; it wears the
- *  mark of a session that waits, never the check of a finished one. */
+/** The mark of a row's state (side-rows.ts). No question mark (D-47): a session that waits on you says it with its
+ *  tone band, its bold and its line. */
 function StateMark({ state }: { state: RowState }) {
   if (state === 'working') return <span className="spin fluo"><Icon name="star" /></span>
-  if (state === 'needs_user' || state === 'asks') return <Icon name="waits" />
+  if (state === 'needs_user') return null
   if (state === 'interrupted') return <Icon name="pause" />
   if (state === 'done') return <Icon name="check" />
   return <Icon name="idle" />
@@ -184,7 +186,7 @@ function StateMark({ state }: { state: RowState }) {
  *  StatusChar; any other working session, background tasks included, has the green star. */
 function Sign({ snap, s }: { snap: Snapshot; s: Session }) {
   if (s.status === 'working' && autoOfSession(snap, s.id)) return <AutoMark />
-  return <StateMark state={sessionState(s)} />
+  return <StateMark state={s.status} />
 }
 const alone = (snap: Snapshot, s: Session) => s.status === 'working' && !!autoOfSession(snap, s.id)
 
@@ -217,6 +219,16 @@ const MISC = 'divers'
  *  component: the choice holds while the snapshot refreshes, and while the side bar is closed (on a phone it closes
  *  each time a run is opened, and going through an automation's runs one by one is the point of unfolding it). */
 const unfoldedRuns = new Set<string>()
+/** The rows each band had on show last time it was drawn (side-rows.ts BandLook.shown), by band: the open session's
+ *  row stays where it was, through a side bar closed and opened again. */
+const onShow = new Map<string, ReadonlySet<string>>()
+/** A band's rows as drawn now (side-rows.ts bandRows), its open row kept in place, the device's unread followed. */
+function useBandRows(snap: Snapshot, band: string, projectId: string, now: number, current: string | null, extra: readonly Session[]) {
+  useSeen()
+  const rows = bandRows(snap, projectId, now, extra, { unread: isUnread, current, shown: onShow.get(band) })
+  onShow.set(band, new Set(rows.active.map((r) => r.key)))
+  return rows
+}
 
 export function ProjectGroup({ snap, project, color, current, open, page, boss, pinned = false, extra = [] }: { snap: Snapshot; project: Project; color: string; current: string | null; open: (id: string | null) => void; page: (p: NxPage) => void; boss?: boolean; pinned?: boolean
   /** Sessions of no project shown in this band too, ranked with its own (weevboss's block: the conversations with no
@@ -224,10 +236,10 @@ export function ProjectGroup({ snap, project, color, current, open, page, boss, 
   extra?: Session[] }) {
   const own = snap.sessions.filter((s) => !s.archived && s.projectId === project.id)
   const sessions = [...own, ...extra]
-  // Its rows (side-rows.ts): an automation that reruns is one row under its own name, and a session that is over but
-  // still asks something sits with the active ones. « N done » counts the finished rows after that folding.
+  // Its rows (side-rows.ts), newest first: an automation that reruns is one row under its own name, and a finished
+  // session you have not opened yet stays on show, bold. « N done » counts the finished rows after that folding.
   const now = Date.now()
-  const { active, done } = bandRows(snap, project.id, now, extra)
+  const { active, done } = useBandRows(snap, project.id, project.id, now, current, extra)
   const t = useT(SR)
   // « N done » stays folded until a tap opens it, and the choice is kept on the device.
   const [more, setMore] = useState(() => foldPrefs()[`${project.id}/done`] === false)
@@ -253,15 +265,14 @@ export function ProjectGroup({ snap, project, color, current, open, page, boss, 
         // A row holding several runs unfolds them; any other row opens its session.
         const many = r.runs.length > 1
         const unfolded = many && unfoldedRuns.has(`${project.id}/${r.autoId}`)
-        // The tone band and bold are for what is alive: an agent stopped right now on your answer. A session that is
-        // over with a question left says it with its mark and its line only, so a dozen of them stay calm to read.
+        // Bold, like an unread message: it works, it waits on you, or it wrote since you last opened it. The tone band
+        // is for an agent stopped right now on your answer.
         const waits = r.state === 'needs_user'
-        const alive = r.state === 'working' || r.state === 'needs_user'
         // A fold holding a run that waits live: the tap goes to that run (one tap, as before the fold), runs unfolded.
         const waiting = many ? r.runs.find((s) => s.status === 'needs_user') : undefined
         return (
           <Fragment key={r.key}>
-            <button className={`nx-row nx-sub ${waits ? 'tone' : ''} ${alive ? 'nx-active' : ''} ${holds(r, current) ? 'nx-current' : ''}`}
+            <button className={`nx-row nx-sub ${waits ? 'tone' : ''} ${isBold(r) ? 'nx-active' : ''} ${holds(r, current) ? 'nx-current' : ''}`}
               onClick={() => {
                 if (waiting && r.autoId) { unfoldedRuns.add(`${project.id}/${r.autoId}`); redraw((n) => n + 1); open(waiting.id) }
                 else if (many && r.autoId) toggleRuns(r.autoId)
@@ -376,12 +387,12 @@ export function LooseRows({ snap, current, open, extra = [] }: { snap: Snapshot;
   const t = useT(SR)
   const list = [...looseShownNow(snap, current), ...extra]
   const [more, setMore] = useState(() => foldPrefs()['__loose/done'] === false)
+  const { active, done } = useBandRows(snap, '__loose', '', snap.now, current, list)
   if (!list.length) return null
-  const { active, done } = bandRows(snap, '', snap.now, list)
   const row = (r: SideRow) => {
     const s = r.runs[0]
     return (
-      <button key={r.key} className={`nx-row nx-sub ${r.state === 'needs_user' ? 'tone' : ''} ${live(s) ? 'nx-active' : ''} ${current === s.id ? 'nx-current' : ''}`} onClick={() => open(s.id)}>
+      <button key={r.key} className={`nx-row nx-sub ${r.state === 'needs_user' ? 'tone' : ''} ${isBold(r) ? 'nx-active' : ''} ${current === s.id ? 'nx-current' : ''}`} onClick={() => open(s.id)}>
         <span className="nx-mark"><Sign snap={snap} s={s} /></span>
         <span className="nx-row-text">
           <span className="nx-row-title">{s.title || t.untitled}</span>
@@ -672,7 +683,7 @@ function BossInner({ snap, stars, theme, safeT, openSide, ctx, placeholder, labe
   )
 }
 /** The conversation you opened last, at the top of weevboss's screen: weevboss's strip over a session, mirrored. Its
- *  repo's colour, its live mark (the green star while it works, the wait mark when it asks), its title, the arrow down.
+ *  repo's colour, its live mark (the green star while it works; no question mark, D-47), its title, the arrow down.
  *  A tap or a pull down brings it down over weevboss, the way weevboss's strip comes down over a session (2026-12-01).
  *  carried: the same strip drawn at the foot of the conversation while it comes down or goes back up (inert). */
 function RecentStrip({ snap, s, color, safeT, onPull, carried }: { snap: Snapshot; s: Session; color: string; safeT: number
@@ -710,6 +721,8 @@ const PANE = {
 function App() {
   const [auth, login, logout, authInfo] = useAuth()
   const { snap, offline } = useSnapshot(auth === 'in')
+  // Unread rows (unread.ts): the first snapshot ever on this device makes everything in it read.
+  useEffect(() => { if (snap) followUnread(snap.sessions, snap.now) }, [snap])
   // weevboss and the server's lines read the person's clock: this device tells its zone once per visit (src/time-zone.ts).
   useEffect(() => { if (auth === 'in') reportTimeZone() }, [auth])
   const [theme, setTheme] = useTheme((snap as (Snapshot & { theme?: string }) | null)?.theme)

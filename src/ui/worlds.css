@@ -40,6 +40,9 @@
 :root:is([data-theme='swiss'], [data-theme='console']) :is(.nx-project.band, .nx-side .band, .page, .nx-session, .fy-item.band, .fy-side.band) > * { --c: var(--agent); }
 :root:is([data-theme='swiss'], [data-theme='console']) .nx-stage { background: var(--agent); }
 :root:is([data-theme='swiss'], [data-theme='console']) .nx-side :is(.nx-row.nx-sub, .nx-fx-band, .nx-fx-band.nx-fx-session) { background: transparent !important; }
+/* Its flat rows keep one tone: a session that waits on you, a faint wash of ink where the other themes give it its
+   band's deeper step (rows carry no question mark, D-47). */
+:root:is([data-theme='swiss'], [data-theme='console']) .nx-side .nx-row.nx-sub.tone { background: color-mix(in oklab, var(--ink) 8%, transparent) !important; }
 :root:is([data-theme='swiss'], [data-theme='console']) .nx-side-scroll { background: var(--agent); }
 
 /* ---------- Shared: the worlds made of cards ---------- */

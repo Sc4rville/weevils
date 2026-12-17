@@ -1,9 +1,10 @@
-// The rows of a project band in the side bar (side-rows.ts): an automation that reruns is one row under its own
-// name, and a session that is over but still asks something reads as waiting, not as finished.
+// The rows of a project band in the side bar (side-rows.ts): newest first whatever their state, bold while they work,
+// wait on you or hold something unread, no question mark (D-47), and an automation that reruns is one row under its
+// own name.
 import { expect, it } from 'vitest'
 import type { AutoRun, Optimizer, Session, Snapshot } from '../../shared/api.ts'
 import { at } from '../../src/ui/auto-model.ts'
-import { asksYou, bandRows, holds, rowMachine, runRows, sessionState, sessionSub, type SideRow } from './side-rows.ts'
+import { NEWS_SHOWN_MS, bandRows, holds, isBold, movedAt, rowMachine, runRows, sessionSub, type BandLook, type SideRow } from './side-rows.ts'
 
 const NOW = Date.parse('2026-11-09T12:00:00Z')
 const MIN = 60_000
@@ -15,7 +16,7 @@ const s = (id: string, ago: number, over: Partial<Session> = {}): Session =>
 const run = (sessionId: string, over: Partial<AutoRun> = {}): AutoRun => ({ at: NOW, startedAt: NOW - 5 * MIN, ok: true, sessionId, ...over })
 const auto = (id: string, title: string, runs: AutoRun[], over: Partial<Optimizer> = {}): Optimizer => ({ id, title, state: 'queued', runs, ...over }) as Optimizer
 const snap = (sessions: Session[], optimizers: Optimizer[] = []) => ({ sessions, optimizers }) as Pick<Snapshot, 'sessions' | 'optimizers'>
-const rows = (sessions: Session[], optimizers: Optimizer[] = []) => bandRows(snap(sessions, optimizers), 'shop', NOW)
+const rows = (sessions: Session[], optimizers: Optimizer[] = [], look?: BandLook) => bandRows(snap(sessions, optimizers), 'shop', NOW, [], look)
 const look = (r: SideRow) => [r.title, r.runs.length, r.state]
 
 it('eight finished runs of two automations and two sessions of the person: two automation rows with their counts, two session rows', () => {
@@ -59,43 +60,16 @@ it('an automation row says what came out of its newest run, then when', () => {
   expect(fold(run('s1')).sub).toBe(when)
 })
 
-it('a fold whose newest run asks is « asks you », with its question; one whose only an older run asked is plain done', () => {
+it('a run whose last words ask something is plainly done: rows carry no question (D-47), weevboss brings the open ones', () => {
   const jobs = [auto('a1', 'Price watch', [run('new'), run('old')])]
   const asking = rows([s('new', 60, { asksYou: 'Tap Yes to resume, or Keep it stopped.' }), s('old', 240, { asksYou: 'An older question.' })], jobs)
-  expect(asking.done).toEqual([])
-  expect(asking.active.map(look)).toEqual([['Price watch', 2, 'asks']])
-  expect(asking.active[0].sub).toBe('Tap Yes to resume, or Keep it stopped.')
-  // Unfolded, each run keeps its own mark.
-  expect(runRows(asking.active[0], NOW).map((r) => r.state)).toEqual(['asks', 'asks'])
-
-  const answered = rows([s('new', 60), s('old', 240, { asksYou: 'An older question.' })], jobs)
-  expect(answered.active).toEqual([])
-  expect(answered.done.map(look)).toEqual([['Price watch', 2, 'done']])
-  expect(answered.done[0].sub).not.toContain('An older question.')
-  expect(runRows(answered.done[0], NOW).map((r) => r.state)).toEqual(['done', 'asks'])
-})
-
-it('the person answered the newest run (it is theirs now): the older runs left in the fold do not ask in its place', () => {
-  const job = (handedOver?: number) => [auto('a1', 'Price watch', [run('new', handedOver ? { handedOver } : {}), run('old'), run('older')])]
-  const sessions = [s('new', 60, { cwd: '/home/user/projects/.auto/shop-app/a1' }), s('old', 240, { asksYou: 'Pause me, or build the new setup.' }), s('older', 420, { asksYou: 'Pause me, or build the new setup.' })]
-  // Taken over: out of the fold, and the fold is plainly done.
-  const answered = rows(sessions, job(NOW - 10 * MIN))
-  expect(answered.active).toEqual([])
-  expect(answered.done.map(look)).toEqual([['title of new', 1, 'done'], ['Price watch', 2, 'done']])
-  // Unfolded, each old run still says what it asked.
-  expect(runRows(answered.done[1], NOW).map((r) => r.state)).toEqual(['asks', 'asks'])
-  // The run taken over still asks itself: its own row says so.
-  const still = rows([{ ...sessions[0], asksYou: 'Which shop next?' }, ...sessions.slice(1)], job(NOW - 10 * MIN))
-  expect(still.active.map(look)).toEqual([['title of new', 1, 'asks']])
-  // Known only by the automation's own list of take-overs (its line left the list of runs): the same.
-  expect(rows(sessions, [auto('a1', 'Price watch', [run('old'), run('older')], { handedOver: ['new'] })]).active).toEqual([])
-  // A run that started after the one taken over asks for itself.
-  const later = rows([...sessions, s('latest', 20, { asksYou: 'A new question.' })], [auto('a1', 'Price watch', [run('latest'), run('new', { handedOver: NOW - 30 * MIN }), run('old'), run('older')])])
-  expect(later.active.map(look)).toEqual([['Price watch', 3, 'asks']])
-  expect(later.active[0].sub).toBe('A new question.')
-  // And an older run taken over answers nothing of a newer one.
-  const older = rows([s('new', 60, { asksYou: 'A new question.' }), s('old', 240)], [auto('a1', 'Price watch', [run('new'), run('old', { handedOver: NOW - 10 * MIN })])])
-  expect(older.active.map(look)).toEqual([['Price watch', 1, 'asks']])
+  expect(asking.active).toEqual([])
+  expect(asking.done.map(look)).toEqual([['Price watch', 2, 'done']])
+  expect(asking.done[0].sub).not.toContain('Tap Yes')
+  expect(runRows(asking.done[0], NOW).map((r) => r.state)).toEqual(['done', 'done'])
+  // A session of the person's: the same, folded with the finished ones, nothing under its title.
+  const mine = rows([s('mine', 30, { asksYou: 'Pick one of the two names.' })])
+  expect(mine.done.map((r) => [r.key, r.state, r.sub])).toEqual([['mine', 'done', undefined]])
 })
 
 it('a run the person took over stays an ordinary row of theirs', () => {
@@ -147,32 +121,78 @@ it('an automation whose newest run was cut is interrupted; an older cut does not
   expect(rows([s('new', 60), s('old', 240, { status: 'interrupted' })], jobs).done.map(look)).toEqual([['Price watch', 2, 'done']])
 })
 
-it('the active part: what works first, then what waits on you, what still asks, what was cut; what rests is folded with the done', () => {
+it('newest first, whatever the state: what works, waits or was cut is on show, what rests or is finished is behind « N done »', () => {
   const { active, done } = rows(
     [
       s('idle', 1, { status: 'idle' }),
       s('cut', 2, { status: 'interrupted' }),
-      s('asks', 300, { asksYou: 'Pick one of the two names.' }),
-      s('asks-idle', 3, { status: 'idle', asksYou: 'Open the report and say go.' }),
-      s('works', 5, { status: 'working', now: 'Running the tests' }),
+      s('works', 5, { status: 'working', now: 'Running the tests', workStartedAt: NOW - 5 * MIN }),
       s('waits', 500, { status: 'needs_user', attention: 'Allow the push?' }),
-      s('run', 20, { asksYou: 'Tap Yes to resume.' }),
+      s('run', 20, { status: 'working', workStartedAt: NOW - 20 * MIN }),
       s('finished', 10),
     ],
     [auto('a1', 'Price watch', [run('run')])],
   )
   expect(active.map((r) => [r.key, r.state])).toEqual([
-    ['works', 'working'],
-    ['waits', 'needs_user'],
-    // Among those that ask, the newest first, an automation among the sessions.
-    ['asks-idle', 'asks'],
-    ['auto:a1', 'asks'],
-    ['asks', 'asks'],
     ['cut', 'interrupted'],
+    ['works', 'working'],
+    ['auto:a1', 'working'],
+    ['waits', 'needs_user'],
   ])
-  expect(active.map((r) => r.sub)).toEqual(['Running the tests', 'Allow the push?', 'Open the report and say go.', 'Tap Yes to resume.', 'Pick one of the two names.', undefined])
+  expect(active.map((r) => r.sub)).toEqual([undefined, 'Running the tests', undefined, 'Allow the push?'])
+  // Bold: at work or waiting on you; a cut row is not.
+  expect(active.map(isBold)).toEqual([false, true, true, true])
   // Resting or finished: behind « N done », the newest first.
   expect(done.map((r) => r.key)).toEqual(['idle', 'finished'])
+})
+
+it('a session at work holds its place while it reads and writes: placed by when its turn started, not its last step', () => {
+  const a = s('a', 30, { status: 'working', workStartedAt: NOW - 20 * MIN, lastActivityAt: NOW })
+  const b = s('b', 60, { status: 'working', workStartedAt: NOW - 10 * MIN, lastActivityAt: NOW - 2 * MIN })
+  expect(rows([a, b]).active.map((r) => r.key)).toEqual(['b', 'a'])
+  // Once it finishes, its last move places it: it comes up like a message that just arrived.
+  expect(movedAt({ status: 'done', workStartedAt: null, lastActivityAt: NOW })).toBe(NOW)
+  expect(movedAt({ status: 'working', workStartedAt: NOW - 20 * MIN, lastActivityAt: NOW })).toBe(NOW - 20 * MIN)
+  // An older server that names no turn start: its last move.
+  expect(movedAt({ status: 'working', workStartedAt: null, lastActivityAt: NOW - MIN })).toBe(NOW - MIN)
+})
+
+it('unread, like a message: a finished session that wrote since you last opened it is bold and on show for a day', () => {
+  const unread = (x: Session) => x.id.startsWith('new')
+  const { active, done } = rows(
+    [
+      s('new-1', 30),
+      s('new-old', 2 * 24 * 60),
+      s('read', 5),
+      s('works', 50, { status: 'working', workStartedAt: NOW - 50 * MIN }),
+      s('new-run', 20),
+    ],
+    [auto('a1', 'Price watch', [run('new-run')])],
+    { unread },
+  )
+  expect(active.map((r) => [r.key, r.unread, isBold(r)])).toEqual([
+    ['new-1', true, true],
+    ['works', false, true],
+  ])
+  // Past a day it joins « N done », still bold there; an automation's row is never unread (its line and For you say it).
+  expect(done.map((r) => [r.key, r.unread, isBold(r)])).toEqual([
+    ['read', false, false],
+    ['auto:a1', false, false],
+    ['new-old', true, true],
+  ])
+  expect(NEWS_SHOWN_MS).toBe(24 * HOUR)
+})
+
+it('the open session keeps its place: on show while it was there, in « N done » when opened from there', () => {
+  const list = [s('opened', 30), s('other', 60)]
+  // It was on show (unread), it is open now and read: it stays on show, not bold.
+  const stays = rows(list, [], { current: 'opened', shown: new Set(['opened']) })
+  expect(stays.active.map((r) => [r.key, isBold(r)])).toEqual([['opened', false]])
+  expect(stays.done.map((r) => r.key)).toEqual(['other'])
+  // Opened from « N done »: it stays there.
+  expect(rows(list, [], { current: 'opened', shown: new Set() }).active).toEqual([])
+  // Another session opened: it goes behind « N done » with the other finished ones.
+  expect(rows(list, [], { current: 'other', shown: new Set(['opened']) }).active).toEqual([])
 })
 
 it('sessions of another project passed in join the band, ranked with its own', () => {
@@ -231,18 +251,11 @@ it('« N done » counts rows after folding, every one, newest first: twenty runs
   expect(fewer.map((r) => [r.key, r.runs.length])).toEqual([['m0', 1], ['m1', 1], ['m2', 1], ['auto:a1', 20]])
 })
 
-it('a session of the person: over and still asking reads as asking, never while it works, waits live or was cut', () => {
-  expect(sessionState({ status: 'done', asksYou: 'Pick one.' })).toBe('asks')
-  expect(sessionState({ status: 'idle', asksYou: 'Pick one.' })).toBe('asks')
-  expect(sessionState({ status: 'done' })).toBe('done')
-  for (const status of ['working', 'needs_user', 'interrupted'] as const) {
-    expect(sessionState({ status, asksYou: 'Pick one.' })).toBe(status)
-    expect(asksYou({ status, asksYou: 'Pick one.' })).toBeUndefined()
-  }
-  expect(sessionSub({ status: 'done', asksYou: 'Pick one.' })).toBe('Pick one.')
-  expect(sessionSub({ status: 'needs_user', asksYou: 'Pick one.', attention: 'Allow the push?' })).toBe('Allow the push?')
+it('the line under a title: what waits for you, what it is doing, nothing once it rests', () => {
+  expect(sessionSub({ status: 'needs_user', attention: 'Allow the push?' })).toBe('Allow the push?')
   expect(sessionSub({ status: 'working', now: 'Running the tests' })).toBe('Running the tests')
   expect(sessionSub({ status: 'done' })).toBeUndefined()
+  expect(sessionSub({ status: 'interrupted', now: 'Running the tests' })).toBeUndefined()
 })
 
 it('a row names the machine it runs on, by its name, only where there is more than one machine and it is known', () => {

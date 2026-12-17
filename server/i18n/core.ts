@@ -30,7 +30,7 @@ export default defineMessages({
       why === 'pause' ? 'Le travail automatique est en pause. Démarre quand tu le réactives, ou touche Démarrer maintenant.'
       : why === 'hold' ? 'Démarre quand tu touches Démarrer maintenant.'
       : why === 'step' ? `Départ prévu${at ? ` à ${at}` : ' au prochain créneau'}, dès qu’une machine est libre.`
-      : why === 'line' ? 'Démarre quand ton abonnement a de la place. Vérification automatique toutes les minutes.'
+      : why === 'line' ? 'Démarre quand ton abonnement a de la place. Vérification toutes les 20 secondes.'
       : why === 'provider' ? 'Démarre dès que le fournisseur répond à nouveau. Nouvelle tentative automatique.'
       : 'Démarre dès que le travail en cours libère une place. Nouvelle tentative automatique.',
     fastNeedsMoney: 'Le mode rapide se paie en crédits, hors abonnement : le plafond d’argent du mois est à 0 (ou atteint). Seule la personne peut le relever, dans son usine.',
@@ -121,7 +121,7 @@ export default defineMessages({
       why === 'pause' ? 'Automatic work is paused. Starts when you turn it on, or tap Start now.'
       : why === 'hold' ? 'Starts when you tap Start now.'
       : why === 'step' ? `Scheduled for${at ? ` ${at}` : ' the next opening'}, as soon as a machine is free.`
-      : why === 'line' ? 'Starts when your subscription has room. Checked automatically every minute.'
+      : why === 'line' ? 'Starts when your subscription has room. Checked every 20 seconds.'
       : why === 'provider' ? 'Starts when the provider responds again. Retrying automatically.'
       : 'Starts as soon as the current work frees a place. Retrying automatically.',
     fastNeedsMoney: 'Fast mode is paid in usage credits, outside the plan: this month’s money cap is 0 (or reached). Only the person can raise it, in their factory.',

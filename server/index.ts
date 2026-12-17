@@ -700,7 +700,7 @@ const health = new ProviderHealth(path.join(DATA_DIR, 'provider-health.json'), a
 })
 const relay = new Relay(w.relayHost(), { ...defaultDeps(() => claudeAccounts.quota(), codexReady), health, ...(accountsOn() ? { accounts: claudeAccounts } : {}) })
 // With threads (WEEVILS_THREADS), the dispatcher moves a thread between accounts and providers: no relay runs.
-// Tempo (docs/product/tempo.md): one global mode, a line on every meter of every account, seats from every machine
+// Tempo (docs/product/tempo.md): one global mode, a budget until each meter resets, seats from every machine
 // online, the starts of queued requests and the one door every new agent goes through (core.ts create). The main
 // machine only: it is where weevboss and the request ledger live.
 /** A provider's answer as Tempo reads it: the 5-hour window, the week, Fable's own cap; a reading that failed for a
@@ -2185,12 +2185,13 @@ const routes: [string, RegExp, Handler][] = [
       if (typeof b?.repo === 'string' && b.repo) {
         if (!isPriority(b?.priority)) return json(res, 400, { error: 'tempo_priority_unknown' })
         const v = await tempo.setPriority(b.repo, b.priority)
+        starts.box.recheckStarts()
         w.bump()
         return json(res, 200, v)
       }
       if (!isTempoMode(b?.mode)) return json(res, 400, { error: 'tempo_mode_unknown' })
       const v = await tempo.setMode(b.mode)
-      if (b.mode === 'off') starts.box.recheckStarts()
+      starts.box.recheckStarts()
       w.bump()
       json(res, 200, v)
     }],

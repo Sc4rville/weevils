@@ -149,3 +149,24 @@ it('an announced step deadline survives restart and carries the reserved start t
  expect(recovered.get(id)?.status).toBe('delivered')
  clock.mockRestore()
 })
+
+it('keeps Start now during an automatic retry, without starting two deliveries', async () => {
+ let finish!: () => void
+ const run = vi.fn(async () => {
+   if (deliveryContext.getStore()?.startNow) return { id: 'one-session' }
+   await new Promise<void>(resolve => { finish = resolve })
+   throw new OutboxDeferred(Date.now() + 60_000, 'Waiting')
+ })
+ const box = new Outbox(dir, run)
+ box.accept(id, { url: '/api/sessions', body: { text: 'Header' }, lane: 'project' }, undefined, new OutboxDeferred(Date.now() + 60_000, 'Waiting'))
+ box.recheckStarts()
+ await tick()
+ expect(box.heldStarts()).toMatchObject([{ messageId: id }])
+ expect(box.startNow(id)).toBe(true)
+ await tick()
+ expect(run).toHaveBeenCalledOnce()
+ finish()
+ await tick(); await tick()
+ expect(box.get(id)).toMatchObject({ status: 'delivered', id: 'one-session' })
+ expect(run).toHaveBeenCalledTimes(2)
+})

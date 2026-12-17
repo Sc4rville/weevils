@@ -151,8 +151,8 @@ it('a model-only quota interruption does not halve other models, and due starts 
  // Exhaust the step tokens. A due retry must not receive another step deadline.
  svc.admitStart({ repo: 'second', tool: 'claude', word: false }, T)
  svc.admitStart({ repo: 'third', tool: 'claude', word: false }, T)
- expect(svc.admitStart({ repo: 'next', tool: 'claude', word: false }, T)).toMatchObject({ ok: false, why: 'step' })
- expect(svc.admitStart({ repo: 'next', tool: 'claude', word: false, stepDue: true }, T + 60000)).toMatchObject({ ok: true })
+ expect(svc.admitStart({ repo: 'next', parent: 'agent', tool: 'claude', word: false }, T)).toMatchObject({ ok: false, why: 'step' })
+ expect(svc.admitStart({ repo: 'next', parent: 'agent', tool: 'claude', word: false, stepDue: true }, T + 60000)).toMatchObject({ ok: true })
 })
 it('a suppressed wake-up consumes no step and a new explicit now bypasses its cooldown', async () => {
  const svc = new TempoService({ dir: dir(), sessions: () => [], projects: () => projects,

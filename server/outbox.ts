@@ -87,13 +87,14 @@ export class Outbox {
     }
   }
   heldStarts() {
-    return [...this.entries.values()].filter(e => e.status === 'accepted' && e.error && e.task && new URL(e.task.url, 'http://local').pathname === '/api/sessions')
+    return [...this.entries.values()].filter(e => (e.status === 'accepted' || e.status === 'delivering') && e.error && e.task && new URL(e.task.url, 'http://local').pathname === '/api/sessions')
       .map(e => ({ messageId: e.messageId, ask: e.task!.body.ask as string | undefined, text: String(e.task!.body.text ?? ''), error: e.error!, retryAt: e.retryAt }))
   }
   /** Re-evaluate saved starts under the new mode without turning them into user overrides. */
   recheckStarts() {
     for (const { messageId } of this.heldStarts()) {
       const entry = this.entries.get(messageId)!
+      if (entry.status !== 'accepted') continue
       delete entry.retryAt
       this.save(entry)
     }
@@ -101,7 +102,7 @@ export class Outbox {
   }
   startNow(id: string) {
     const e = this.entries.get(id)
-    if (!e || e.status !== 'accepted' || !e.task || new URL(e.task.url, 'http://local').pathname !== '/api/sessions') return false
+    if (!e || (e.status !== 'accepted' && !(e.status === 'delivering' && e.error)) || !e.task || new URL(e.task.url, 'http://local').pathname !== '/api/sessions') return false
     e.startNow = true; delete e.retryAt
     this.save(e); this.start()
     return true
@@ -122,12 +123,15 @@ export class Outbox {
       this.lanes.add(lane)
       e.status = 'delivering'; e.updatedAt = Date.now()
       try { this.save(e) } catch { e.status = 'uncertain'; e.error = tr(M).uncertain; this.lanes.delete(lane); console.error('[outbox] persistence failed before dispatch'); continue }
-      void deliveryContext.run({ messageId: e.messageId, startNow: e.startNow, stepDue: e.stepDue }, () => this.run(e.task!)).then(result => {
+      const startNow = e.startNow
+      void deliveryContext.run({ messageId: e.messageId, startNow, stepDue: e.stepDue }, () => this.run(e.task!)).then(result => {
         e.status = 'delivered'; e.result = result; if (result?.id) e.id = result.id
         delete e.task; delete e.retryAt; delete e.error; delete e.cause
       }, error => {
         if (error instanceof OutboxDeferred) {
           this.defer(e, error)
+          // Start now may have arrived while this attempt was checking capacity.
+          if (!startNow && e.startNow) delete e.retryAt
           return
         }
         // Only what proves nothing reached the agent is a failure: an explicit refusal before dispatch, or a connection

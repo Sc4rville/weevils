@@ -38,10 +38,10 @@ const remote = () => ({
   offlineRows: () => [],
   call: vi.fn(async () => ({ id: 'new-session' })),
 })
-const tempo = async (week = 20) => {
+const tempo = async (week = 20, reset = NOW + 3 * 86400_000) => {
   const t = new TempoService({
     dir: fs.mkdtempSync(path.join(os.tmpdir(), 'tempo-door-')),
-    accounts: async () => [{ provider: 'claude', id: '', plan: 'Max 20x', reads: [{ window: 'week', pct: week, resetsAt: NOW + 3 * 86400_000, at: NOW }] }],
+    accounts: async () => [{ provider: 'claude', id: '', plan: 'Max 20x', reads: [{ window: 'week', pct: week, resetsAt: reset, at: NOW }] }],
     machines: async () => [{ id: 'vps', name: 'VPS', online: true, cores: 16, memGb: 64, gentle: false, working: 0, hot: false }],
     sessions: () => [],
     projects: () => [{ id: 'divers', name: 'divers' }],
@@ -92,7 +92,7 @@ describe('Tempo’s door', () => {
     await w.tempo.setMode('pause')
     const pause = await w.create({ projectId: 'pli', tool: 'claude', text: 'go', machineId: 'vps', from: 'claude' }).catch((e) => e)
     expect(pause.message).toMatch(/not saved/)
-    w.tempo = await tempo(55)
+    w.tempo = await tempo(99.9)
     const line = await w.create({ projectId: 'pli', tool: 'claude', text: 'go', machineId: 'vps', from: 'weevboss' }).catch((e) => e)
     expect(line.message).toMatch(/not saved/)
     expect(r.call).not.toHaveBeenCalled()
@@ -231,14 +231,14 @@ describe('Session starts from the validated POST /api/sessions input', () => {
     } finally { server.close() }
   })
 
-  it('saves the actual held brief once and dispatches at the promised time without another intake or CLI call', async () => {
+  it('keeps the brief visible across restart and dispatches once within a minute of room, even with cached usage', async () => {
     vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
     try {
       const { starts, link, reload } = await setup()
-      await starts.create({ ...input, projectId: 'other', ask: undefined })
-      r.call.mockClear()
-      await expect(starts.create(input)).rejects.toThrow(/Scheduled for/)
-      await expect(starts.create(input)).rejects.toThrow(/Scheduled for/)
+      const reset = Date.now() + 25_000
+      w.tempo = await tempo(100, reset)
+      await expect(starts.create(input)).rejects.toThrow(/20 seconds/)
+      await expect(starts.create(input)).rejects.toThrow(/20 seconds/)
       const rows = starts.box.heldStarts()
       expect(rows).toHaveLength(1)
       expect(rows[0].text).toBe('Fix the header')
@@ -248,12 +248,15 @@ describe('Session starts from the validated POST /api/sessions input', () => {
       expect(restored.box.heldStarts()).toEqual(rows)
       restored.start()
       await drain()
-      await vi.advanceTimersByTimeAsync(rows[0].retryAt! - Date.now() - 1)
+      await drain()
+      await vi.advanceTimersByTimeAsync(20_000)
       await drain()
       expect(r.call).not.toHaveBeenCalled()
-      await vi.advanceTimersByTimeAsync(1)
+      expect(restored.box.heldStarts()).toHaveLength(1)
+      await vi.advanceTimersByTimeAsync(20_000)
       await drain()
       await drain()
+      expect(Date.now() - reset).toBeLessThan(60_000)
       expect(r.call).toHaveBeenCalledOnce()
       expect(r.call).toHaveBeenCalledWith('POST', '/api/sessions', expect.objectContaining({ text: expect.stringContaining(input.text), model: 'opus' }))
       expect(link).toHaveBeenCalledWith('r1', 'new-session')
@@ -261,7 +264,7 @@ describe('Session starts from the validated POST /api/sessions input', () => {
     } finally { vi.useRealTimers() }
   })
 
-  it.each(['tap', 'now', 'maintenant', 'not now', 'pas maintenant', 'dropped'])('honours %s while paused', async action => {
+  it.each(['tap', 'now', 'maintenant', 'non, ce n’est pas le bon logo', 'stop, this isn’t the right logo', 'Correction: use the other file', 'start now, my quota resets tomorrow', 'not now', 'pas maintenant', 'dropped'])('honours %s while paused', async action => {
     const { starts, a, link, notify } = await setup()
     await w.tempo!.setMode('pause')
     await expect(starts.create(input)).rejects.toThrow(/paused/)
@@ -279,7 +282,7 @@ describe('Session starts from the validated POST /api/sessions input', () => {
     }
     await drain()
     await drain()
-    const count = ['tap', 'now', 'maintenant'].includes(action) ? 1 : 0
+    const count = ['tap', 'now', 'maintenant', 'non, ce n’est pas le bon logo', 'stop, this isn’t the right logo', 'Correction: use the other file', 'start now, my quota resets tomorrow'].includes(action) ? 1 : 0
     expect(r.call).toHaveBeenCalledTimes(count)
     expect(link).toHaveBeenCalledTimes(count)
     expect(starts.box.heldStarts()).toEqual([])

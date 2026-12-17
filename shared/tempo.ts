@@ -1,7 +1,4 @@
-// Tempo: how much of what the person has weevils' own work may use (docs/product/tempo.md). Each mode is a line on
-// every real usage meter; how many agents run at once comes from the seats of the machines online.
-// Shared by the server (server/tempo.ts decides) and the app (next/src/factory.tsx shows). Every constant is here,
-// in one place: the lines, the seats, the steps, the model table.
+// Tempo model choices, machine capacity and quota views. See docs/product/tempo.md.
 
 import type { SpeedMode } from './ledger.ts'
 
@@ -14,15 +11,11 @@ export const isTempoMode = (x: unknown): x is TempoMode => typeof x === 'string'
 export const rankOf = (m: TempoMode) => TEMPO_MODES.indexOf(m)
 export const lowerOf = (a: TempoMode, b: TempoMode): TempoMode => (rankOf(a) <= rankOf(b) ? a : b)
 
-/** The global mode, never set: Cruise, today's pace (the line at half of every meter). */
 export const GLOBAL_DEFAULT: TempoMode = 'cruise'
 
-// ---------------------------------------------------------------- the line
-
-/** The line each mode draws on every meter, in percent: weevils' own work never takes a meter past it. */
-export const LINE: Record<TempoMode, number> = { pause: 0, standby: 25, cruise: 50, turbo: 75, max: 90, off: 100 }
-/** The person's own words (« use Opus », « use Fable », « now ») go up to the real limit. */
+/** Actual provider limit. Older clients also read it from each mode's preview. */
 export const WORD_LINE = 100
+export const LINE: Record<TempoMode, number> = Object.fromEntries(TEMPO_MODES.map(m => [m, WORD_LINE])) as Record<TempoMode, number>
 
 // ---------------------------------------------------------------- seats
 
@@ -46,14 +39,8 @@ export const PER_REPO: Record<TempoMode, number> = { pause: 0, standby: 1, cruis
 /** After a provider error its agents are halved, then come back one per this many calm minutes. */
 export const CALM_MIN = 15
 
-// ---------------------------------------------------------------- the time guarantee, inside the line
-
+// Repeat reminders for unacknowledged weevboss requests.
 const HOUR = 3600_000
-/**
- * Every mode but Pause takes requests. The longest the oldest request of a free repo waits, while its mode's line has
- * room: Standby 4 hours, Cruise 1 hour, Turbo and Max at once. Once the line is reached, requests wait for the window
- * to reopen or for the person's « now ».
- */
 export const MAX_WAIT_MS: Record<TempoMode, number> = { pause: Infinity, standby: 4 * HOUR, cruise: HOUR, turbo: 0, max: 0, off: 0 }
 
 // ---------------------------------------------------------------- models
@@ -95,8 +82,6 @@ export const EFFORT_FOR: Record<TaskKind, Effort | null> = { light: 'low', usual
 export const MODEL_WEIGHT: Record<ModelId, number> = { haiku: 0.01, sonnet: 0.17, opus: 1, fable: 2.8, gpt: 1 }
 /** The hours a start books before it runs: the 75th percentile of its kind, measured on the request sessions. */
 export const BOOK_HOURS: Record<TaskKind, number> = { light: 0.25, usual: 1, hard: 1.9 }
-/** Room for this much work (hours) is enough to start: the brake stops the agent at the line after its step. */
-export const START_HOURS = 0.25
 
 // ---------------------------------------------------------------- meters
 
@@ -122,12 +107,11 @@ export interface MeterView {
 
 // ---------------------------------------------------------------- priority per repo
 
-/** One global Tempo; each repo has a priority. Focus starts first and gets 3× the share when seats are short; Hold
+/** One global Tempo; each repo has a priority. Focus starts first; Hold
  *  takes requests and starts nothing until the person's « now ». */
 export type Priority = 'normal' | 'focus' | 'hold'
 export const PRIORITIES: readonly Priority[] = ['normal', 'focus', 'hold']
 export const isPriority = (x: unknown): x is Priority => typeof x === 'string' && (PRIORITIES as readonly string[]).includes(x)
-export const PRIORITY_WEIGHT: Record<Priority, number> = { normal: 1, focus: 3, hold: 0 }
 /** The star's cycle on a repo. */
 export const nextPriority = (p: Priority): Priority => (p === 'normal' ? 'focus' : p === 'focus' ? 'hold' : 'normal')
 

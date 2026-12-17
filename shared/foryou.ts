@@ -233,6 +233,18 @@ export interface ForYouItem {
   seen?: boolean
   /** Computed from the current state (an alert, pending proposals): it leaves on its own when the state does. */
   live?: boolean
+  /**
+   * A post that follows something still moving (a build, a deploy, a sign-in, a question still open): each new state
+   * took this same card's place (server/foryou.ts follow), so the stream holds its current state once. since: when it
+   * first came; times: how many new states since (0: none yet).
+   *
+   * Status or moment (docs/foryou.md): a status is one card whose words move with it — a session's card, a
+   * « decisions » post, work launched from a card, alerts and live state, `weevils post --track <name>`, a recap of
+   * weevboss's that gives the new state of what it already follows. A moment stays as it was written, the history of
+   * how it went — a picture, a clip, a before/after, a post without --track (a decision and its why, a step), a recap
+   * that keeps a decision, a mail, a win, the morning recap: no `follows` on those.
+   */
+  follows?: { since: number; times: number }
 }
 
 /** The factory line at the top of the stream: what is turning right now. */

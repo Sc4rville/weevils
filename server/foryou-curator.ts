@@ -42,7 +42,7 @@ import type { UsageInfo } from '../shared/infra.ts'
 import { DATA_DIR } from './config.ts'
 import { macGuarded } from './platform.ts'
 import { ModelError, haiku, parseJson, relay, smart } from './fast.ts'
-import { USAGE_ALERT, lastWords, type ForYou, type ForYouCurator } from './foryou.ts'
+import { USAGE_ALERT, lastWords, trackName, type ForYou, type ForYouCurator } from './foryou.ts'
 import { lang, tr, user, withLang, type Lang } from './i18n.ts'
 import CM from './i18n/core.ts'
 import P from './i18n/foryou-curator.ts'
@@ -140,6 +140,8 @@ const repeats = (text: string, known: string[]) => isRepeat(text, known.map((tit
 export interface Digest {
   text: string
   actions?: { label: string; brief: string; sourceIntentId?: string }[]
+  /** The new state of one thing still moving: the name it follows (trackName), so it takes that card's place. */
+  track?: string
 }
 
 const buttons = (raw: unknown, max: number): { label: string; brief: string; sourceIntentId?: string }[] =>
@@ -155,7 +157,8 @@ export function parseDigest(raw: unknown, known: string[] = []): Digest | null {
   const text = editorialText(plain(r.text), DIGEST_MAX)
   if (text.length < 20 || repeats(text, known)) return null
   const actions = buttons(r.actions, 2)
-  return { text, ...(actions.length ? { actions } : {}) }
+  const track = trackName(r.track)
+  return { text, ...(actions.length ? { actions } : {}), ...(track ? { track } : {}) }
 }
 
 export interface Improve {
@@ -808,6 +811,8 @@ export class Curator implements ForYouCurator {
       const l = lang()
       const short = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s)
       const earlier = boss.filter((i) => i.id.startsWith('d:')).slice(0, 3).map((i) => i.text)
+      // What its earlier words follow, still out: a new state of one of them takes its card's place (ForYou.follow).
+      const following = this.fy.followed('weevboss', 6).map((f) => `- ${f.name}: ${short(f.text.replace(/\s+/g, ' '), 300)}`).join('\n')
       const prompt = t.editorial + t.existingWork(this.fy.intentContext()) + t.digest({
         user: user(),
         memory: this.deps.memory?.()?.digest(10, 1200) ?? '',
@@ -824,6 +829,7 @@ export class Curator implements ForYouCurator {
           posts: posts.length,
         }),
         earlier: earlier.map((x) => `- ${short(x.replace(/\s+/g, ' '), 300)}`).join('\n'),
+        following,
       })
       if (!this.reserve()) return
       const d = parseDigest(this.json(await this.ask('smart', prompt, 120_000)), earlier)
@@ -832,7 +838,8 @@ export class Curator implements ForYouCurator {
       if (signature(this.fy.w.snapshot().sessions) !== before) return
       if (!d) return void console.log('[foryou] curateur : point de weevboss écarté (vide ou déjà dit)')
       // A digest tells; it never asks for a tap: automation work lands on its own, decisions come from weevboss itself.
-      this.fy.add({ id: `d:${now.toString(36)}`, kind: 'boss', who: 'weevboss', text: d.text, lang: l })
+      // The new state of something it follows takes that card's place; a decision or a step stays as history.
+      this.fy.add({ id: `d:${now.toString(36)}`, kind: 'boss', who: 'weevboss', text: d.text, lang: l, ...(d.track ? { track: d.track } : {}) })
     }
   }
 

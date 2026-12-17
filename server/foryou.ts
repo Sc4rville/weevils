@@ -115,6 +115,19 @@ export function resultTitleLine(raw: string, names: string[] = []): string {
   if (/^\p{Ll}/u.test(first) && !names.some((n) => n.toLowerCase().split(/[\s/_-]+/).includes(first.toLowerCase()))) return ''
   return s
 }
+/** A new state takes the place of the card about the same thing only when that card came this recently (its last
+ *  state): past that, the thing starts a new card. */
+export const TRACK_MS = 3 * 24 * 3600_000
+export const TRACK_MAX = 60
+
+/** The name of what a post follows (weevils post --track, a recap's track), as one key: « TLO Unreal build » and
+ *  « tlo-unreal-build » are the same thing. '' when nothing usable is given. */
+export function trackName(raw: unknown): string {
+  if (typeof raw !== 'string') return ''
+  const key = raw.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+/, '')
+  return key.slice(0, TRACK_MAX).replace(/-+$/, '')
+}
+
 /** Turns that ended before the stream heard of them (first start, restart): picked up when this recent, this many at a time. */
 export const BACKFILL_MS = 4 * 24 * 3600_000
 export const BACKFILL_MAX = 40
@@ -583,6 +596,9 @@ interface Stored {
   held?: boolean
   /** A session's result: what is left before its work is live, read from git (server/foryou-live.ts). */
   ship?: Ship
+  /** A post that follows something still moving (follow()): the name it follows within its author's scope
+   *  (`<scope>/<name>`), when it first came, how many new states took its place since. */
+  track?: { key: string; since: number; times: number }
 }
 
 interface LiveState {
@@ -633,6 +649,9 @@ export interface NewItem {
   win?: { id: string; kind: WinKind }
   /** Themes the running app has and this card offers to try (a run's themes, landed and built). */
   themes?: string[]
+  /** The new state of something still moving (trackName): it takes the place of this author's card about the same
+   *  thing (follow()). Absent: a moment, kept next to the others. */
+  track?: string
 }
 
 const questionKey = (i: Stored) => crypto.createHash('sha256').update(JSON.stringify([i.at, i.text, i.q])).digest('hex').slice(0, 12)
@@ -992,8 +1011,9 @@ export class ForYou {
     return !!s && automationRunDir(s.cwd)
   }
 
-  /** jailed: the caller runs in an automation's jail (server/jail-peer.ts), whatever session it names. */
-  post(text: unknown, actions?: unknown, from?: string, evidence?: unknown, title?: unknown, source?: unknown, link?: unknown, jailed = false): ForYouItem {
+  /** jailed: the caller runs in an automation's jail (server/jail-peer.ts), whatever session it names. track: the name
+   *  of what the post follows (weevils post --track): it takes the place of the card about the same thing (follow()). */
+  post(text: unknown, actions?: unknown, from?: string, evidence?: unknown, title?: unknown, source?: unknown, link?: unknown, jailed = false, track?: unknown): ForYouItem {
     const body = typeof text === 'string' ? text.trim() : ''
     const { link: where, themes: asked } = this.whereOf(link)
     // The post's title, in bold on top (weevils post --title): one short line.
@@ -1008,10 +1028,49 @@ export class ForYou {
     const s = this.sourceSession(source)
     const item: Stored = { id: newId('b'), kind: 'boss', tone: 'neutral', at: this.now(), who: from || 'weevboss', ...(head ? { title: head } : {}), text: clip(body, POST_MAX), actions: buttons, ...(s ? { projectId: s.projectId, sessionId: s.id, tool: s.tool, reply: 'session' as const, open: { page: 'session' as const, id: s.id } } : { reply: 'boss' as const, open: { page: 'boss' as const } }), ...(proof ? { evidence: proof } : {}), ...(where ? { link: where } : {}) }
     this.offerThemes(item, asked, source, jailed)
+    const name = trackName(track)
+    if (name) this.follow(item, `${this.trackScope(item, source, jailed)}/${name}`)
     this.retire(item)
     this.put(item)
     this.changed()
     return this.view(item, this.w.snapshot())!
+  }
+
+  /**
+   * Status or moment (docs/foryou.md). A post that follows something still moving takes the place of its author's
+   * card about the same thing (same scope and name, not dismissed, its last state from the last TRACK_MS): the same
+   * card, its words now the new state, news again (fresh, unseen), and nothing of the old state left on it (its
+   * buttons, link and proofs were that state's). A post without a name keeps a moment (a decision and its why, a step,
+   * a before/after) and never goes through here: it stays as written, next to the others.
+   */
+  private follow(item: Stored, key: string) {
+    const now = this.now()
+    const cur = this.s.items.filter((i) => i.track?.key === key && !i.gone && now - i.at < TRACK_MS).sort((a, b) => b.at - a.at)[0]
+    item.track = cur?.track ? { key, since: cur.track.since, times: cur.track.times + 1 } : { key, since: item.at, times: 0 }
+    if (cur) item.id = cur.id
+  }
+
+  /** Whose names a post's tracking name lives among: its project's (every session and run working on it), an
+   *  automation's own when its run has no project, else its author's. A card of another project, automation or author
+   *  is never taken over; the curator's own cards have their scope too (add()). */
+  private trackScope(item: Stored, source: unknown, jailed: boolean): string {
+    if (item.projectId) return `p:${item.projectId}`
+    const s = typeof source === 'string' && source ? this.w.snapshot().sessions.find((x) => x.id === source && x.machineId === this.machineId) : undefined
+    const auto = s?.cwd ? /(?:^|[/\\])\.auto[/\\]([^/\\]+)/.exec(s.cwd)?.[1] : undefined
+    if (auto) return `a:${auto}`
+    // A jailed caller that names no run of this machine shares no names with anyone.
+    return jailed ? `j:${item.who}` : `w:${item.who}`
+  }
+
+  /** What the curator's own posts follow and still show (their names, the words out now), the newest first. */
+  followed(who = 'weevboss', max = 6): { name: string; text: string; at: number }[] {
+    const now = this.now()
+    const scope = `n:${who}/`
+    return this.s.items
+      .filter((i) => i.track?.key.startsWith(scope) && !i.gone && now - i.at < TRACK_MS)
+      .sort((a, b) => b.at - a.at)
+      .slice(0, max)
+      .map((i) => ({ name: i.track!.key.slice(scope.length), text: i.text, at: i.at }))
   }
 
   /**
@@ -1426,6 +1485,9 @@ export class ForYou {
       item.themes = themes
       if (this.themesMissing(themes)) item.held = true
     }
+    // A recap that gives the new state of something it follows takes that card's place (follow()).
+    const name = trackName(n.track)
+    if (name && !item.gone) this.follow(item, `n:${item.who}/${name}`)
     if (!item.gone) this.retire(item, n.replaces)
     this.put(item)
     this.changed()
@@ -1688,6 +1750,7 @@ export class ForYou {
     const voice = i.kind === 'boss' && i.id.startsWith('b:') && i.text ? this.deps.voiceOf?.(i.who) : undefined
     if (voice) out.voice = voice
     if (i.seen) out.seen = true
+    if (i.track) out.follows = { since: i.track.since, times: i.track.times }
     // Said as a person would read it, never as internal shorthand (humanLabel).
     // A digest stored with buttons before they were dropped (curator) tells only.
     if (i.actions?.length) out.actions = i.id.startsWith('d:') ? [] : i.actions.map(({ id, label, brief }): ForYouAction => ({ id, label: humanLabel(label, brief) }))
@@ -2380,7 +2443,7 @@ export function replyWithPost(i: { title?: string; text?: string }, body: string
 /**
  * GET /api/foryou[?lang=] → ForYouFeed · POST /api/foryou/seen { ids } · POST /api/foryou/:id/dismiss ·
  * POST /api/foryou/:id/act { action, card? } · POST /api/foryou/:id/reply { text } · POST /api/foryou/:id/more → { text } ·
- * POST /api/foryou/post { text, title?, actions?, from?, evidence?, link? } and POST /api/foryou/media { path, caption?, cwd?, from?,
+ * POST /api/foryou/post { text, title?, actions?, from?, evidence?, link?, track? } and POST /api/foryou/media { path, caption?, cwd?, from?,
  * evidence?, link? } (link: { url, label? }, shared/post-link.ts) · POST /api/foryou/:id/link { url, label? } (evidence: { demonstrated?, verified?, limits? }, shared/evidence.ts): from this
  * machine only (weevils post / show) · GET /api/foryou/media/:id → the bytes (the router already checked the cookie), /poster → a clip's first frame.
  */
@@ -2394,8 +2457,9 @@ export function foryouRoutes(fy: ForYou, json: Json, readBody: ReadBody, d: { pe
   }
   const langOf = (url: URL) => (isLang(url.searchParams.get('lang')) ? url.searchParams.get('lang') : undefined)
   /** A refusal is a 400 with its short reason; an item that is not there, a 404. */
-  /** A post that waits for its themes says so to who posted it (the command prints the note). */
-  const waiting = (item: ForYouItem | null) => (item ? { item } : { item: null, held: true, note: tr(M).heldThemes })
+  /** A post that waits for its themes says so to who posted it (the command prints the note); one that took the place
+   *  of the card about the same thing (--track) says it updated it. */
+  const waiting = (item: ForYouItem | null) => (item ? { item, ...(item.follows?.times ? { note: tr(M).followed } : {}) } : { item: null, held: true, note: tr(M).heldThemes })
   const run = async (res: http.ServerResponse, known: boolean, fn: () => Promise<unknown> | unknown) => {
     if (!known) return json(res, 404, { error: tr(M).notFound })
     try {
@@ -2428,7 +2492,7 @@ export function foryouRoutes(fy: ForYou, json: Json, readBody: ReadBody, d: { pe
     ['POST', /^\/api\/foryou\/post$/, async (req, res) => {
       const b = await readBody(req)
       if (!isLocal(req)) return json(res, 403, { error: tr(M).localOnly })
-      await run(res, true, () => waiting(fy.post(b?.text, b?.actions, trustedFrom(req, { from: b?.from }), b?.evidence, b?.title, b?.session, b?.link, jailedPeer(req.socket))))
+      await run(res, true, () => waiting(fy.post(b?.text, b?.actions, trustedFrom(req, { from: b?.from }), b?.evidence, b?.title, b?.session, b?.link, jailedPeer(req.socket), b?.track)))
     }],
     // weevils link <post> <url> [label]: this machine only, like post and show.
     ['POST', /^\/api\/foryou\/([^/]+)\/link$/, async (req, res, _u, [raw]) => {

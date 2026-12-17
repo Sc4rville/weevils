@@ -2,6 +2,12 @@
 
 <!-- Append-only, newest first. Never rewrite the substance of a past decision: supersede it with a new one and mark the old one "superseded by D-n". The heading alone must state the decision. -->
 
+## D-54 · 2026-12-17 · In For you a status is one card updated in place, a moment stays as written: `weevils post --track <name>` and weevboss's recaps update the card about the same thing; decisions, steps, pictures and before/afters keep their own card
+- **Why:** The owner, 17 Dec: posts that track something should follow their status, but for others you want to see the process or the decision taken at that moment. On the live feed one Unity sign-in made seven cards and one Unreal build five, most of them weevboss's five-minute recaps, while the decision in the middle of it (compile only the parts used) belongs in the history.
+- **Instead of:** Every post a new card, and weevboss told never to post the status of work still running.
+- **From:** Owner · claude (r1340)
+- **Status:** active
+
 ## D-53 · 2026-12-17 · Every UI change fits the design system already there (the owner's TLOU rule): nothing added, clear alignment, no freestyle
 - **Why:** the owner's standing rule (17 Dec): screens kept gaining one-off lines, outlines, sizes and controls; a change should look as if it had always been there. Written in docs/design/fit-the-system.md, CONTRIBUTING.md and every session's instructions (server/i18n/agent-tools.ts)
 - **From:** owner, r1349

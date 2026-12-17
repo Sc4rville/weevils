@@ -267,6 +267,10 @@ export interface CaddySite {
   proxies: { host: string; port: number }[]
   root?: string
   log?: string
+  /** Every host the block answers for, when there are several (get.example.com, example.com, www.example.com). */
+  hosts?: string[]
+  /** The block tells search engines to stay away (X-Robots-Tag noindex): a preview, never the public site. */
+  noindex?: boolean
 }
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', '::1', '0.0.0.0'])
@@ -280,7 +284,8 @@ export function parseCaddySite(file: string, text: string): CaddySite | null {
     .join('\n')
   const head = /^\s*([^\s{][^{]*?)\s*\{/m.exec(clean)?.[1]
   if (!head) return null
-  const host = head.split(/[\s,]+/)[0].replace(/^https?:\/\//, '')
+  const all = head.split(/[\s,]+/).filter(Boolean).map((h) => h.replace(/^https?:\/\//, ''))
+  const host = all[0]
   const proxies: CaddySite['proxies'] = []
   for (const line of clean.matchAll(/^\s*reverse_proxy\b([^\n{]*)/gm)) {
     for (const tok of line[1].trim().split(/\s+/)) {
@@ -290,7 +295,63 @@ export function parseCaddySite(file: string, text: string): CaddySite | null {
   }
   const root = /^\s*root\s+(?:\S+\s+)?(\/\S+)\s*$/m.exec(clean)?.[1]
   const log = /\boutput\s+file\s+(\S+)/.exec(clean)?.[1]
-  return { name: path.basename(file).replace(/\.caddy$/, ''), host, proxies, ...(root ? { root } : {}), ...(log ? { log } : {}) }
+  const noindex = /\bX-Robots-Tag\b[^\n]*\bnoindex\b/i.test(clean)
+  return { name: path.basename(file).replace(/\.caddy$/, ''), host, proxies, ...(root ? { root } : {}), ...(log ? { log } : {}), ...(all.length > 1 ? { hosts: all } : {}), ...(noindex ? { noindex } : {}) }
+}
+
+/** A host of the machine's wildcard domain (<name>.<expose domain>), not a domain of its own. */
+const underWildcard = (h: string, domain: string) => !!domain && h.toLowerCase().endsWith(`.${domain.toLowerCase()}`)
+
+/**
+ * The address a block is shown by: among its hosts, a domain of its own first (not under the machine's wildcard
+ * domain), the bare name before www., never a wildcard (*.example.com) or a port-only address.
+ */
+export function publicHost(s: Pick<CaddySite, 'host' | 'hosts' | 'name'>, domain = EXPOSE_DOMAIN): string {
+  const usable = (s.hosts ?? [s.host]).filter((h) => h.includes('.') && !h.startsWith('*') && !h.startsWith(':'))
+  const score = (h: string) => (underWildcard(h, domain) ? 4 : 0) + (/^www\./i.test(h) ? 1 : 0)
+  const best = [...usable].sort((a, b) => score(a) - score(b))[0]
+  return best ?? (s.host.includes('.') ? s.host : `${s.name}.${domain}`)
+}
+
+/** What decides which site a software shows: a tap-launched publish, its live port, its name, its folder. */
+export interface SiteHints {
+  published?: string
+  livePort?: number
+  names: string[]
+  mainDir?: string
+  domain?: string
+}
+
+/**
+ * The site a software shows. A preview (noindex) always ranks below a real site; a domain of its own ranks above
+ * a <name>.<wildcard> one; then the publish weevils made from a tap, the live port, the name, the folder.
+ */
+export function pickSite<S extends CaddySite>(sites: S[], h: SiteHints): S | undefined {
+  const domain = h.domain ?? EXPOSE_DOMAIN
+  const rank = (s: S) =>
+    (s.noindex ? 20 : 0) +
+    (underWildcard(publicHost(s, domain), domain) ? 3 : 0) +
+    (h.published === s.name ? 0 : 10) +
+    (h.livePort && s.proxies.some((p) => p.port === h.livePort) ? 0 : 4) +
+    (h.names.includes(s.name) ? 0 : 2) +
+    (s.root && h.mainDir && inside(real(s.root), real(h.mainDir)) ? 0 : 1)
+  return [...sites].sort((a, b) => rank(a) - rank(b))[0]
+}
+
+/**
+ * The public site a project declares for itself: package.json « homepage », when it is a real https site (not
+ * the repository page on a code host or a package registry).
+ */
+export function declaredSite(homepage: unknown): string | undefined {
+  if (typeof homepage !== 'string') return undefined
+  try {
+    const u = new URL(homepage.trim())
+    if (u.protocol !== 'https:') return undefined
+    if (/(^|\.)(github\.com|gitlab\.com|bitbucket\.org|npmjs\.com|pypi\.org|codeberg\.org)$/i.test(u.hostname)) return undefined
+    return u.pathname === '/' && !u.search && !u.hash ? u.origin : u.href
+  } catch {
+    return undefined
+  }
 }
 
 const originOf = (u: string) => {
@@ -769,6 +830,7 @@ function cleanEnv(extra: Record<string, string>): NodeJS.ProcessEnv {
 
 interface Pkg {
   name?: string
+  homepage?: unknown
   version?: string
   bin?: string | Record<string, string>
   main?: string
@@ -1038,7 +1100,7 @@ export const playwrightCache = (home: string, platform: Platform = process.platf
 export const macChromes = (home: string) =>
   ['/Applications', path.join(home, 'Applications')].flatMap((d) => [path.join(d, 'Google Chrome.app', 'Contents', 'MacOS', 'Google Chrome'), path.join(d, 'Chromium.app', 'Contents', 'MacOS', 'Chromium')])
 
-const siteUrl = (s: CaddySite) => `https://${s.host.includes('.') ? s.host : `${s.name}.${EXPOSE_DOMAIN}`}`
+const siteUrl = (s: CaddySite) => `https://${publicHost(s)}`
 
 // ================================================================ état persistant
 
@@ -1527,10 +1589,9 @@ export class Softwares {
       const livePort = (rec?.port && procs.some((p) => p.port === rec.port) ? rec.port : undefined) ?? (proj?.declared && mine.some((p) => p.port === proj.declared) ? proj.declared : undefined) ?? mine[0]?.port ?? ctrPorts[0]
       // Adresse : un site statique, ou un site dont l'amont répond.
       const liveSites = e.sites.filter((s) => s.root || s.proxies.some((p) => (isLocalUpstream(p.host) ? listen.has(p.port) : e.containers.some((c) => c.running && c.ips.includes(p.host)))))
-      const rank = (s: CaddySite) =>
-        (rec?.published?.slug === s.name ? 0 : 10) + (livePort && s.proxies.some((p) => p.port === livePort) ? 0 : 4) + (s.name === e.slug || s.name === e.key ? 0 : 2) + (s.root && e.mainDir && inside(real(s.root), real(e.mainDir)) ? 0 : 1)
-      const site = [...liveSites].sort((a, b) => rank(a) - rank(b))[0]
-      sw.url = site && (EXPOSE_DOMAIN || site.host.includes('.')) ? siteUrl(site) : undefined
+      const site = pickSite(liveSites, { published: rec?.published?.slug, livePort, names: [e.slug, e.key], mainDir: e.mainDir })
+      // The site the project declares for itself (package.json homepage) wins over any guess from Caddy.
+      sw.url = declaredSite(proj?.pkg?.homepage) ?? (site && (EXPOSE_DOMAIN || site.host.includes('.')) ? siteUrl(site) : undefined)
       // Une petite appli statique (index.html à la racine, rien à lancer) : servie par weevils lui-même, en bac à sable,
       // sans rien publier (jamais la racine d'un repo sur Internet : .git, .env…).
       const pageOnly = !sw.url && !!proj && !!e.mainDir && this.host.siteKey && exists(path.join(e.mainDir, 'index.html')) && !proj.scripts.dev && !proj.scripts.start && !proj.scripts.serve

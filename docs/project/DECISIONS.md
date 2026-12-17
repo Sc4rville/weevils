@@ -230,9 +230,9 @@
 - **From:** claude (session f3c03332)
 - **Status:** active
 
-## D-16 · 2026-12-07 · Sessions merge into the next branch; main only moves on a release Yann orders (v1.1…); users follow tagged releases. Replaces 48 h auto-promotion.
-- **Why:** Yann wants to see and choose what reaches his users
-- **From:** Yann, 7 Dec 05:58 · claude (session c28ece08)
+## D-16 · 2026-12-07 · Sessions merge into the next branch; main only moves on a release the owner orders (v1.1…); users follow tagged releases. Replaces 48 h auto-promotion.
+- **Why:** the owner wants to see and choose what reaches his users
+- **From:** the owner, 7 Dec 05:58 · claude (session c28ece08)
 - **Status:** active
 
 ## D-15 · 2026-12-07 · Colour means tap: what can be tapped wears one of four link colours, everything else is plain bold

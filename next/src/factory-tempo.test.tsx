@@ -47,6 +47,7 @@ const { Ctx } = await import('../../src/ui/app-context.tsx')
 let root: Root
 let host: HTMLDivElement
 beforeEach(() => {
+  ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   resetTempo()
   state.v = view('cruise')
   state.held = []
@@ -85,6 +86,8 @@ it('a held start explains when and starts the same request on tap', async () => 
   await mount()
   expect(host.textContent).toContain(state.held[0].error)
   const start = [...host.querySelectorAll('button')].find(b => b.textContent === 'Start now')!
+  // The button resets its background. Keep the gradient and its clipped text together on the label.
+  expect(start.querySelector('span.living.lk-do')?.textContent).toBe('Start now')
   await click(start)
   expect(state.started).toEqual(['message-123456789'])
 })

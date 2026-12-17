@@ -410,6 +410,7 @@ it('the actual scheduled time and Start now belong to this receipt, without a se
   try {
     await show([])
     expect(host.textContent).toContain('Scheduled for 08:15.')
+    expect(host.querySelector('.req-wait button .living')?.textContent).toBe('Start now')
     const before = reads.sent.length
     await act(async () => host.querySelector<HTMLButtonElement>('.req-wait button')!.click())
     expect(reads.started).toEqual(['scheduled-start-123'])

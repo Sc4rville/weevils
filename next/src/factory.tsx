@@ -546,11 +546,11 @@ function TempoHeld() {
   }, [])
   return <>{rows.map(r => <div key={r.messageId} className="nx-tempo-held">
     <strong>{r.text}</strong><p>{r.error}</p>
-    <button type="button" className="living lk-do" disabled={!!busy} onClick={() => {
+    <button type="button" disabled={!!busy} onClick={() => {
       setBusy(r.messageId); setError(false)
       void api.startHeld(r.messageId).then(() => api.heldStarts()).then(setRows)
         .catch(() => setError(true)).finally(() => setBusy(''))
-    }}>{t.startNow}</button>
+    }}><span className="living lk-do">{t.startNow}</span></button>
   </div>)}{error && <p role="alert">{t.startFailed}</p>}</>
 }
 

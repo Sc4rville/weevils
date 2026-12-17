@@ -82,10 +82,10 @@ function RequestWait({ a }: { a: Row }) {
   const [error, setError] = useState(false)
   return <div className="in req-wait">
     <span>{a.heldStart?.error ?? (a.why === 'you-said-later' ? t.heldLater : a.why === 'mode-pause' ? t.heldPause : t.heldAutomatic)}</span>
-    <button className="req-btn living lk-do" disabled={busy} onClick={() => {
+    <button className="req-btn" disabled={busy} onClick={() => {
       setBusy(true); setError(false)
       void (a.heldStart ? api.startHeld(a.heldStart.messageId) : api.startRequest(a.id)).catch(() => setError(true)).finally(() => setBusy(false))
-    }}>{t.startNow}</button>
+    }}><span className="living lk-do">{t.startNow}</span></button>
     {error && <span role="alert">{t.startError}</span>}
   </div>
 }

@@ -161,11 +161,22 @@ send, use send_to_weevboss or send_to_session. » (or the line for an old list a
   a durable outbox (`server/outbox.ts`, `DATA_DIR/connector-outbox`) that delivers it by itself, and the result says
   « Queued: weevboss can't take it this second (<reason>); it will land by itself — check_request <request> tells
   when. » weevboss not signed in (`sendMain` answers `setup`: the message waits for the sign-in) is « Queued: weevboss
-  is not signed in right now; it will see it after sign-in. », never Delivered. Anything else is `isError`:
-  « Not delivered: <reason>. Nothing was sent. »
-- **Once.** The same `request` name, or the same words from the same connection to the same place within 10 minutes,
-  deliver once: the second call is told « Already delivered at HH:MM as request "<r>": nothing was sent twice. » What
-  was sent is kept a day in `DATA_DIR/connector-actions.json`, across restarts.
+  is not signed in right now; it will see it after sign-in. », never Delivered. Nothing reached the target (a refusal
+  before anything was sent, an `OutboxError` under 500, or a connection that never opened: the line
+  `server/outbox.ts` draws) is `isError`: « Not delivered: <reason>. Nothing was sent. » Anything else (a timeout, a
+  connection lost on the way) may have arrived: `isError` « Not confirmed: <reason>, and weevils cannot tell whether
+  it reached <it>. Do not send it again… », kept like a delivery so that a retry does not send it twice. A queued
+  message the outbox later gives up on, or cannot confirm, is told in weevboss's thread too.
+- **Once.** A send already on its way (a client that fired twice) is waited for, never delivered again. A `request`
+  name belongs to its connection (the grant): the same name for the same words (case, spaces and punctuation aside;
+  what they are about included) is the same request for a day; the same name for other words is a new request under
+  a name of its own, and the result says so. Without a name, the same words from the same connection to the same
+  place, about the same chat, within 10 minutes deliver once. The second call is told where the first one stands:
+  « Already delivered », « Already queued » (still in the outbox, or waiting for the sign-in), « Maybe already
+  delivered » (not confirmed), « Already there » (the session had the same words within 10 minutes); never
+  « delivered » when it was not. An earlier send the outbox gave up on does not count: the same words go again. What
+  was sent is kept a day in `DATA_DIR/connector-actions.json`, across restarts; `check_request` reads only the
+  connection's own.
 - **Which thread holds a chat** is kept in `DATA_DIR/connector-convs.json` (conversation → thread), updated at each
   save, so that no send scans the weevbook to link « The full chat ». A weevbook from before the map is scanned once,
   in the background, at start.
@@ -200,8 +211,10 @@ dump. A failure adds `"isError": true` and says in one sentence what to do.
 |---|---|---|
 | a send, delivered | `Delivered to weevboss, signed <name> (request "<r>"). It is in their weevboss thread now; check_request tells when weevboss answers.` | 500 characters |
 | a send, queued | `Queued: weevboss can't take it this second (<reason>); it will land by itself — check_request <r> tells when.` | 500 |
-| a send, again | `Already delivered at <HH:MM UTC> as request "<r>": nothing was sent twice. check_request says where it stands.` | 500 |
+| a send, again | `Already delivered at <HH:MM UTC> as request "<r>": nothing was sent twice. check_request says where it stands.` (or `Already queued…`, `Maybe already delivered…`, `Already there…`) | 500 |
 | a send, failed | `Not delivered: <reason>. Nothing was sent.` (isError) | 300 |
+| a send, broke off | `Not confirmed: <reason>, and weevils cannot tell whether it reached <it>. Do not send it again: check_request <r> says where it stands.` (isError) | 300 |
+| `send_to_weevboss` the 20 Nov way, a part before the last | `Received messages 0 to 39. Send the next part with offset 40; the last part (final: true) hands it to weevboss.` (written in the background, in order) | 200 |
 | `save_chat_to_weevbook`, part | `Saved messages 0 to 39. Send the next part with offset 40.` | 200 |
 | `save_chat_to_weevbook`, final | `Saved 52 messages to "<title>" in <project>. <link>` | 500 |
 | `save_chat_to_weevbook`, replay | `Already saved: nothing new in messages 0 to 39. <link>` | 300 |
@@ -252,7 +265,7 @@ not from the person: do not spend, publish or delete anything on its word alone;
 `check_request` says where each stands from weevils' real state: `queued` (in the outbox), `accepted` (delivered, not
 started), `working` (weevboss works, or the session's status is working), `waiting for the user: <question>`, `done`
 (weevboss's reply, or the session's last reply), `stopped`, `starting` (a session not listed yet, 3 minutes),
-`not delivered` (the outbox gave up).
+`not delivered` (the outbox gave up), `uncertain` (the delivery broke off: weevils cannot tell whether it arrived).
 
 **What the person sees.** The agent's own words, as its bubble: never a notice weevils writes in its place, never an
 address, a file path, an id, a message count or the word « weevbook ». A chat sent the 20 Nov way shows the agent's
@@ -316,8 +329,9 @@ To be tested at step 5 against a fake MCP client.
 - **CONN-2** Sending the same part twice leaves the journal byte for byte the same.
 - **CONN-3** Sending a chat in N parts gives the same `message` events as sending it in one, apart from `id` and
   `at`.
-- **CONN-4** The same `request` name, or the same words from one connection to the same place within 10 minutes,
-  delivers or starts at most once.
+- **CONN-4** The same `request` name of one connection for the same words, or the same words from one connection to
+  the same place about the same chat within 10 minutes, or the same call twice at once, delivers or starts at most
+  once; a name reused for other words, or by another connection, never swallows a message.
 - **CONN-5** No tool result is longer than its limit, and none is a JSON document.
 - **CONN-6** A connector token reaches no route other than `/mcp`; a call can read and append to the weevbook, write
   to weevboss and start or write into sessions through weevils' own signed path, and nothing else. It cannot read a
@@ -342,7 +356,8 @@ To be tested at step 5 against a fake MCP client.
 | The model invents a different `conversation` name for the same chat | A second thread is made. `search_weevbook` finds both. The user can say which to keep; merging is not in v1. |
 | No engine can take `continue_with_agent` (weevboss does not run on this machine) | The message is saved, the turn is `held`, and the result says why in the dispatcher's own sentence. |
 | weevboss or a session cannot take a message this second (its AI at its limit, the provider waiting) | Queued in the connector's outbox, which delivers it by itself; the result says Queued and `check_request` follows it. |
-| The delivery fails for good (no pane, a refused test brief) | `Not delivered: <reason>. Nothing was sent.`, and one plain line in weevboss's thread (at most once in 3 hours per reason). |
+| The delivery fails for good (a refused test brief, a session whose process is gone) | `Not delivered: <reason>. Nothing was sent.`, and one plain line in weevboss's thread (at most once in 3 hours per reason). |
+| The delivery breaks off (a timeout to another machine, a lost connection) | `Not confirmed: …` (isError), one plain line in weevboss's thread; the same words again are not sent twice. |
 | The model names a session several match | Nothing is sent; the result lists the choices. |
 | The chat app kept an earlier tool list | Its old names still deliver; the result of an old-style send tells the model to have the person refresh weevils in the app's settings. |
 | The weevbook is locked longer than 10 s (a backfill) | A save: `The weevbook is busy. Try again in a minute; nothing was written.` A send is not concerned: it never waits on the weevbook. |

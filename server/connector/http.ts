@@ -15,7 +15,7 @@
 import type http from 'node:http'
 import { appWriteAllowed, clientAddress } from '../http.ts'
 import { APP_NAMES, INSTRUCTIONS, PERMS, TOOL_NAMES, toolsFor, type CallContext, type Connector } from './tools.ts'
-import { cleanName } from './agents.ts'
+import { AUTHOR_APP, cleanName } from './agents.ts'
 import { DIRECT_TOOLS, type DirectConnector } from './direct.ts'
 import { ConnectorAuth, SCOPE, type Grant, type OAuthError } from './oauth.ts'
 import { consentPage, messagePage } from './consent.ts'
@@ -310,7 +310,7 @@ export function connectorHttp(o: ConnectorHttpOptions) {
       log(`[connector] ${APP_NAMES[grant.app]} ${grant.id}: a call that is not JSON refused`) // i18n-ignore: log
       return reply(400, rpcError(null, -32700, 'Parse error')) // i18n-ignore: protocol text
     }
-    const ctx: CallContext = { app: grant.app, base: b, grant: grant.id, ...(grant.perms ? { perms: grant.perms } : {}), ...(grant.name ? { name: grant.name } : {}) }
+    const ctx: CallContext = { app: grant.app, base: b, grant: grant.id, created: grant.created, ...(grant.perms ? { perms: grant.perms } : {}), ...(grant.name ? { name: grant.name } : {}) }
     const one = (Array.isArray(payload) ? payload[0] : payload) as Msg | undefined
     method = Array.isArray(payload) ? 'batch' : typeof one?.method === 'string' && /^[\w./-]{1,60}$/.test(one.method) ? one.method : 'unknown'
     const named = one?.params?.name
@@ -353,7 +353,7 @@ export function connectorHttp(o: ConnectorHttpOptions) {
       if ('fatal' in r) return html(res, 400, messagePage('invalid'))
       if ('error' in r) return redirect(res, ConnectorAuth.errorRedirect(r.redirectUri, r.error, r.state, b))
       const p = r.pending
-      return html(res, 200, consentPage({ app: APP_NAMES[p.client.app], host: new URL(p.redirectUri).host, request: p.id, signedIn: o.hasDevice(req) }), new URL(p.redirectUri).origin)
+      return html(res, 200, consentPage({ app: APP_NAMES[p.client.app], host: new URL(p.redirectUri).host, request: p.id, signedIn: o.hasDevice(req), name: AUTHOR_APP[p.client.app] }), new URL(p.redirectUri).origin)
     }
     if (req.method !== 'POST') return send(res, 405, null, { allow: 'GET, POST' })
     // The answer comes from the page itself: never from another site's form (the app's own rule for what changes things).
@@ -369,7 +369,10 @@ export function connectorHttp(o: ConnectorHttpOptions) {
     if (form.get('action') !== 'allow') return redirect(res, o.auth.deny(p, b), 303)
     // What the person ticked (a page without the boxes, from before them: everything), and the name they gave.
     const perms = form.get('perms_shown') ? PERMS.filter((x) => form.getAll('perm').includes(x)) : [...PERMS]
-    const name = cleanName(form.get('agent_name'))
+    // The app's own name left in the field is no name: an unnamed Claude.ai connection signs « Claude.ai », never
+    // « Claude (Claude.ai) ».
+    const given = cleanName(form.get('agent_name'))
+    const name = [APP_NAMES[p.client.app], AUTHOR_APP[p.client.app]].some((x) => x.toLowerCase() === given.toLowerCase()) ? '' : given
     if (!o.hasDevice(req)) {
       const w = who(req)
       const view = { app: APP_NAMES[p.client.app], host: new URL(p.redirectUri).host, request: p.id, signedIn: false, perms, name: form.get('agent_name') ?? undefined }

@@ -42,6 +42,7 @@ export default defineMessages({
     whyBook: 'le weevbook n’a pas pu être écrit',
     whyHere: 'weevboss ne tourne pas sur cette machine',
     whyOther: 'weevils a rencontré une erreur',
+    whyUnsure: 'weevils a perdu le contact pendant l’envoi et ne sait pas si c’est arrivé',
   },
   en: {
     title: (app: string) => `Connect ${app} to weevils`,
@@ -77,5 +78,6 @@ export default defineMessages({
     whyBook: 'the weevbook could not be written',
     whyHere: 'weevboss does not run on this machine',
     whyOther: 'weevils ran into an error',
+    whyUnsure: 'weevils lost contact while delivering it and cannot tell whether it arrived',
   },
 })

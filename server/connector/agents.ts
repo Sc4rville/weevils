@@ -41,6 +41,8 @@ interface Saved {
   grants: Record<string, string>
   /** author id → shown name */
   authors: Record<string, string>
+  /** grant id → the earlier tool list it showed it kept (tools.ts: its reads name only tools it has) */
+  stale?: Record<string, 'nov' | 'dec'>
 }
 
 /** The names seen, kept in DATA_DIR/connector-agents.json (0600, written whole and renamed). */
@@ -55,7 +57,7 @@ export class AgentNames {
     if (file) {
       try {
         const v = JSON.parse(fs.readFileSync(file, 'utf8')) as Partial<Saved>
-        this.s = { grants: { ...(v.grants ?? {}) }, authors: { ...(v.authors ?? {}) } }
+        this.s = { grants: { ...(v.grants ?? {}) }, authors: { ...(v.authors ?? {}) }, ...(v.stale ? { stale: { ...v.stale } } : {}) }
       } catch {
         /* none yet */
       }
@@ -83,6 +85,20 @@ export class AgentNames {
       this.changed()
     }
     return who
+  }
+
+  /** The earlier tool list a grant showed it kept, kept across restarts: after one, its first reads must not name a
+   *  tool it does not have (16 Dec: 47 reads before any send). */
+  staleOf(grant: string): 'nov' | 'dec' | undefined {
+    return this.s.stale?.[grant]
+  }
+  setStale(grant: string, list: 'nov' | 'dec' | null) {
+    if ((this.s.stale?.[grant] ?? null) === list) return
+    const stale = { ...(this.s.stale ?? {}) }
+    if (list) stale[grant] = list
+    else delete stale[grant]
+    this.s.stale = stale
+    this.save()
   }
 
   /** Every author seen, for weevils' list of authors (authors.ts setExtraAuthors). */
@@ -165,6 +181,9 @@ export interface Action {
   setup?: true
   /** The session's title, as the send named it. */
   title?: string
+  /** The delivery broke off after it may have reached its target (a timeout, a lost connection): weevils cannot tell
+   *  whether it arrived, so the same words are not sent again. */
+  unsure?: true
 }
 
 /** Hits per author in a fixed window (an agent key's limits: 10 a minute, 100 an hour; server/agent-api.ts). */

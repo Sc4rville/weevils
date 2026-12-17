@@ -45,7 +45,8 @@ import { chatLink, hidden, said } from './plain.ts'
 import { ruleMatch, type CatalogEntry } from '../classify.ts'
 import { readerLang, tr, withLang } from '../i18n.ts'
 import CM from '../i18n/connector.ts'
-import { Outbox, OutboxDeferred, OutboxError } from '../outbox.ts'
+import CoreM from '../i18n/core.ts'
+import { Outbox, OutboxDeferred, OutboxError, notConnected } from '../outbox.ts'
 import { ulid } from '../weevbook/adapters/adapter.ts'
 import { deriveMeta, parseJournal, slugify, type App, type EventDraft, type JournalEvent, type MessageEvent, type ThreadMeta } from '../weevbook/journal.ts'
 import { redactText } from '../weevbook/redact.ts'
@@ -359,7 +360,7 @@ const ok = (text: string): ToolResult => ({ content: [{ type: 'text', text }] })
 const fail = (text: string): ToolResult => ({ content: [{ type: 'text', text: cut(text, LIMITS.error) }], isError: true })
 /** Why a delivery failed, for the person (weevboss's thread), kept beside a result the chat app never sees. `quiet`:
  *  nothing to tell (the person chose it, as a permission they did not tick). */
-type Plain = 'form' | 'boss' | 'limit' | 'book' | 'here' | 'other' | 'quiet' | { said: string }
+type Plain = 'form' | 'boss' | 'limit' | 'book' | 'here' | 'other' | 'unsure' | 'quiet' | { said: string }
 const PLAIN = new WeakMap<ToolResult, Plain>()
 const failWith = (text: string, plain: Plain): ToolResult => {
   const r = fail(text)
@@ -604,6 +605,8 @@ export interface ConnectorOptions {
   onAuthors?: () => void
   /** How long weevboss's reply is waited for (WEEVILS_MAIL_REPLY_MIN's default: 45 min). */
   replyMs?: number
+  /** How long before a chat part the busy weevbook could not take is tried again (times the tries so far). */
+  retryMs?: number
 }
 export interface CallContext {
   /** The chat app the token was given to. */
@@ -616,6 +619,8 @@ export interface CallContext {
   perms?: readonly string[]
   /** The name the person gave the assistant on the consent page. */
   name?: string
+  /** When the grant was made (ms): one made before the December list kept the 20 Nov one. */
+  created?: number
 }
 
 const NOT_HERE = 'weevboss does not run on this machine: nothing was sent. Use the weevils that runs weevboss.' // i18n-ignore
@@ -629,6 +634,10 @@ const READ_ONLY_NOV = 'Nothing was sent: this only read. To send, call continue_
 const READ_ONLY_DEC = 'Nothing was sent: this only read. To send, call ask_weevboss with the message.' // i18n-ignore
 /** The tools that hand something to weevboss or a session: a failure says so in weevboss's thread. */
 const DELIVERS = new Set(['send_to_weevboss', 'send_to_session', 'continue_with_agent', 'ask_weevboss', 'start_session'])
+/** Names the December list added to the 20 Nov one (and today's keeps). */
+const DEC_NAMES = new Set(['send_to_session', 'list_sessions', 'check_request'])
+/** When the December list shipped: a grant made before it holds the 20 Nov list. */
+const DEC_LIST_AT = Date.parse('2026-12-13T00:00:00Z')
 /** How long the same failure is not told again. */
 const TELL_MS = 3 * 3600_000
 
@@ -636,14 +645,22 @@ const TELL_MS = 3 * 3600_000
 type Target = { kind: 'boss' } | { kind: 'session'; id: string; title: string; project: string } | { kind: 'start'; projectId: string; project: string; engine?: 'claude' | 'codex' }
 /** How a send ended. */
 type Outcome =
-  | { status: 'delivered' | 'queued' | 'setup'; request: string; reason?: string; session?: string; machine?: string }
-  | { status: 'already'; request: string; prior: Action }
+  | { status: 'delivered' | 'queued' | 'setup' | 'uncertain'; request: string; reason?: string; session?: string; machine?: string; renamed?: string }
+  | { status: 'already'; request: string; prior: Action; before?: true }
   | { status: 'failed'; result: ToolResult }
+/** core.ts's refusal of the same words to the same session within 10 minutes, in either language. */
+const alreadySaid = (m: string | undefined) => m === CoreM.en.alreadySent || m === CoreM.fr.alreadySent
+/** A request name the call gave that was already used for other words: this send got a name of its own. */
+const renamedNote = (o: { renamed?: string; request: string }) => (o.renamed ? ` The request name "${o.renamed}" was already used for other words, so this one is request "${o.request}".` : '') // i18n-ignore
+/** Words as a duplicate is told: case, spaces and punctuation aside (any script kept). */
+const fold = (s: string) => s.normalize('NFKC').toLowerCase().replace(/[\p{P}\p{S}\s]+/gu, ' ').trim() || s.trim()
 interface Mail { kind: Target['kind']; target: string; text: string; from: string; engine?: 'claude' | 'codex' }
 
 export class Connector {
   private o: ConnectorOptions
   private book: Promise<Weevbook> | null = null
+  /** The weevbook, once open: a send reads its facts only if it is there already. */
+  private opened: Weevbook | null = null
   private readBook: Promise<Weevbook> | null = null
   private queue: Promise<unknown> = Promise.resolve()
   private readQueue: Promise<unknown> = Promise.resolve()
@@ -654,15 +671,20 @@ export class Connector {
   /** The call under the lock appended to a thread or composed main. */
   private appended = false
   private names: AgentNames
-  /** What agents set going: `<app>:<request>` → the action, a day. */
+  /** What agents set going: `<grant, else app>:<request>` → the action, a day. */
   private actions = new Map<string, Action>()
   private minute = new Window(10, 60_000)
   private hour = new Window(100, 3600_000)
   /** Failures told in weevboss's thread: app and reason → when. */
   private told = new Map<string, number>()
-  /** Grants (or apps) that called a name of an earlier list: 'nov' (the 20 Nov list) or 'dec'. */
-  private stale = new Map<string, 'nov' | 'dec'>()
+  /** Grants (or apps) that called a name of an earlier list: 'nov' (the 20 Nov list) or 'dec'; null: today's. */
+  private stale = new Map<string, 'nov' | 'dec' | null>()
   private outbox: Outbox | null = null
+  /** Parts of chats sent the 20 Nov way still to be written, by conversation; and the thread each new one goes to. */
+  private held = new Map<string, { s: SendArgs; ctx: CallContext; id?: string }[]>()
+  private planned = new Map<string, string>()
+  /** Sends on their way, by what they send: the same one again waits for it instead of delivering twice. */
+  private inflight = new Map<string, Promise<{ out: Outcome; action?: Action }>>()
 
   constructor(o: ConnectorOptions) {
     this.o = o
@@ -673,16 +695,22 @@ export class Connector {
       const host = o.host
       this.outbox = new Outbox(o.outboxDir, async (task) => {
         const m = task.body as unknown as Mail
-        if (m.kind === 'boss') {
-          await host.toBoss(m.text)
-          return { id: 'weevboss' }
+        try {
+          if (m.kind === 'boss') {
+            await host.toBoss(m.text)
+            return { id: 'weevboss' }
+          }
+          if (m.kind === 'start') {
+            const r = await host.start({ projectId: m.target, ...(m.engine ? { tool: m.engine } : {}), text: m.text, from: m.from })
+            return { id: r.id }
+          }
+          await host.send(m.target, m.text, m.from)
+          return { id: m.target }
+        } catch (e) {
+          // The model was told it would land by itself: when it never does (or may not have), the person hears it.
+          if (!(e instanceof OutboxDeferred) && !this.alreadyThere(e)) this.failed({ app: m.from.startsWith('claude-ai') ? 'claude-ai' : 'chatgpt', base: '' }, this.unreached(e) ? this.plainWhy(e) : 'unsure')
+          throw e
         }
-        if (m.kind === 'start') {
-          const r = await host.start({ projectId: m.target, ...(m.engine ? { tool: m.engine } : {}), text: m.text, from: m.from })
-          return { id: r.id }
-        }
-        await host.send(m.target, m.text, m.from)
-        return { id: m.target }
       })
       this.outbox.start()
     }
@@ -703,7 +731,8 @@ export class Connector {
     const t = this.now()
     for (const [k, a] of Array.isArray(saved) ? saved : []) {
       if (!a || typeof a !== 'object' || typeof a.at !== 'number' || t - a.at > KEEP_MS) continue
-      this.actions.set(k, a)
+      // Keyed by the connection that sent it (before 17 Dec: by its app).
+      this.actions.set(a.grant && typeof a.id === 'string' ? `${a.grant}:${a.id}` : k, a)
       if (a.kind === 'boss' && !a.reply && !a.timeout && !a.setup && this.o.host) this.follow(a, a.at)
     }
   }
@@ -756,7 +785,7 @@ export class Connector {
     return Promise.all([this.queue, this.readQueue]).then(() => undefined)
   }
   private open(): Promise<Weevbook> {
-    this.book ??= Weevbook.open(this.o.dir, this.o.machine).catch((e) => {
+    this.book ??= Weevbook.open(this.o.dir, this.o.machine).then((b) => (this.opened = b), (e) => {
       this.book = null
       throw e
     })
@@ -797,6 +826,7 @@ export class Connector {
   /** At start, once: the conversations already in the weevbook, found in the background (a weevbook from before the
    *  map was kept), so that no call has to scan for them. */
   warm() {
+    void this.open().catch((e) => this.log(`[connector] open: ${(e as Error).message}`))
     if (!this.o.convsFile || fs.existsSync(this.o.convsFile)) return
     this.later('scan', async (book) => {
       await this.find(book, 'conn:chatgpt:\u0000:')
@@ -807,6 +837,21 @@ export class Connector {
   stop() {
     if (this.composeTimer) clearTimeout(this.composeTimer)
     this.composeTimer = null
+  }
+
+  /** The earlier tool list a connection showed it kept: in memory, else kept with the grant's name (connector-agents
+   *  .json), else from when the grant was made (before 13 Dec: the 20 Nov list, which ChatGPT never fetches again). */
+  private staleOf(ctx: CallContext): 'nov' | 'dec' | undefined {
+    const who = ctx.grant ?? ctx.app
+    if (this.stale.has(who)) return this.stale.get(who) ?? undefined
+    const kept = ctx.grant ? this.names.staleOf(ctx.grant) : undefined
+    if (kept) return kept
+    return ctx.created !== undefined && ctx.created < DEC_LIST_AT ? 'nov' : undefined
+  }
+  private setStale(ctx: CallContext, list: 'nov' | 'dec' | undefined) {
+    const who = ctx.grant ?? ctx.app
+    this.stale.set(who, list ?? null)
+    if (ctx.grant) this.names.setStale(ctx.grant, list ?? null)
   }
 
   /** One tool call. Never throws: a failure is a result with isError and one sentence. Every call is logged (the
@@ -825,9 +870,14 @@ export class Connector {
   /** The call, and the note a read ends with. */
   private async run(name: string, raw: unknown, ctx: CallContext): Promise<ToolResult> {
     const a: Args = raw && typeof raw === 'object' && !Array.isArray(raw) ? { ...(raw as Args) } : {}
-    const who = ctx.grant ?? ctx.app
-    if (name === 'continue_with_agent' || name === 'thread_status' || (name === 'send_to_weevboss' && isOldSend(a))) this.stale.set(who, 'nov')
-    else if ((name === 'ask_weevboss' || name === 'start_session') && this.stale.get(who) !== 'nov') this.stale.set(who, 'dec')
+    const seen = this.staleOf(ctx)
+    let list = seen
+    if (name === 'continue_with_agent' || name === 'thread_status' || (name === 'send_to_weevboss' && isOldSend(a))) list = 'nov'
+    else if ((name === 'ask_weevboss' || name === 'start_session') && seen !== 'nov') list = 'dec'
+    // A name the 20 Nov list lacked: at least the December one; a name only today's list has: today's.
+    else if (DEC_NAMES.has(name) && seen === 'nov') list = 'dec'
+    else if (name === 'save_chat_to_weevbook') list = undefined
+    if (list !== seen) this.setStale(ctx, list)
     let r: ToolResult
     try {
       r = await this.act(name, a, ctx)
@@ -837,7 +887,7 @@ export class Connector {
       return failWith('weevils could not do it. Try again in a minute.', 'other') // i18n-ignore
     }
     if (r.isError || !READS.has(name)) return r
-    const stale = this.stale.get(who)
+    const stale = this.staleOf(ctx)
     const tail = `\n\n${stale === 'nov' ? READ_ONLY_NOV : stale === 'dec' ? READ_ONLY_DEC : READ_ONLY}`
     const last = r.content.at(-1)
     if (!last) return r
@@ -899,7 +949,7 @@ export class Connector {
     if (!host?.notice || plain === 'quiet') return
     const line = forReader(() => {
       const t = tr(CM)
-      const why = typeof plain === 'object' ? plain.said.replace(/[.\s]+$/, '') : { form: t.whyForm, boss: t.whyBoss, limit: t.whyLimit, book: t.whyBook, here: t.whyHere, other: t.whyOther }[plain]
+      const why = typeof plain === 'object' ? plain.said.replace(/[.\s]+$/, '') : { form: t.whyForm, boss: t.whyBoss, limit: t.whyLimit, book: t.whyBook, here: t.whyHere, other: t.whyOther, unsure: t.whyUnsure }[plain]
       return { why, text: t.failed(APP_NAMES[ctx.app] ?? ctx.app, why) }
     })
     const key = `${ctx.app}\n${line.why}`
@@ -934,6 +984,16 @@ export class Connector {
     if (e instanceof OutboxError) return { said: cut(e.message, 200) }
     return 'other'
   }
+  /** Nothing reached the target: a refusal before anything was sent (an OutboxError under 500), or a connection that
+   *  never opened. Anything else (a timeout, a connection lost on the way) broke off after it may have arrived: the
+   *  line server/outbox.ts draws too. */
+  private unreached(e: unknown): boolean {
+    return notConnected(e) || (e instanceof OutboxError && e.status < 500)
+  }
+  /** core.ts refused the same words to the same session within 10 minutes: they are there already. */
+  private alreadyThere(e: unknown): boolean {
+    return e instanceof OutboxError && e.status === 409 && alreadySaid(e.message)
+  }
   private keep(key: string, action: Action): Action {
     const t = this.now()
     for (const [k, x] of this.actions) if (t - x.at > KEEP_MS) this.actions.delete(k)
@@ -941,6 +1001,12 @@ export class Connector {
     this.actions.set(key, action)
     this.saveActions()
     return action
+  }
+  /** An earlier send still stands for the same words: anything but one the outbox gave up on before it reached its
+   *  target (then the same words may go again). */
+  private counts(a: Action): boolean {
+    const r = a.outbox ? this.outbox?.get(a.outbox) : undefined
+    return !(r?.status === 'failed' && !alreadySaid(r.error))
   }
   /** weevboss's reply to a message sent at `since`, awaited in the background (like an agent key's), for what is left
    *  of the wait. */
@@ -956,60 +1022,101 @@ export class Connector {
   }
 
   /**
-   * One send, delivered first: the same request name, or the same words to the same place within 10 minutes, deliver
-   * once (the second call is told when the first one went); then the agent key's limits; then the delivery call
-   * itself, whose own answer alone decides the result. weevboss or a session that cannot take it this second
-   * (OutboxDeferred) gets it from the durable outbox, by itself. Nothing here waits on the weevbook.
+   * One send, delivered first. Delivered once: the same send already on its way (a client that fired twice) waits for
+   * it; a request name is this connection's own, and the same name for the same words (what they are about included)
+   * is the same request for a day, while the same name for other words is a new request under a name of its own;
+   * without a name, the same words to the same place within 10 minutes. An earlier send the outbox gave up on does not
+   * count: the same words go again. Then the agent key's limits; then the delivery call itself, whose own answer alone
+   * decides the result. weevboss or a session that cannot take it this second (OutboxDeferred) gets it from the
+   * durable outbox, by itself. Nothing here waits on the weevbook.
    */
-  private async deliver(ctx: CallContext, who: { id: string; name: string }, target: Target, text: string, words: string, request?: string): Promise<Outcome> {
-    const host = this.o.host!
+  private async deliver(ctx: CallContext, who: { id: string; name: string }, target: Target, text: string, words: string, request?: string, about = ''): Promise<Outcome> {
     const where = target.kind === 'boss' ? 'weevboss' : target.kind === 'session' ? target.id : `start:${target.projectId}`
     const owner = ctx.grant ?? ctx.app
-    if (request) {
-      const prior = this.actions.get(`${ctx.app}:${request}`)
-      if (prior) return { status: 'already', request, prior }
-    }
-    const hash = digest(JSON.stringify([owner, where, words.trim()])).slice(0, 40)
+    const hash = digest(JSON.stringify([owner, where, about, fold(words)])).slice(0, 40)
     const t = this.now()
-    for (const [k, x] of this.actions) {
-      if (x.hash === hash && t - x.at < SAME_MS) return { status: 'already', request: k.slice(k.indexOf(':') + 1), prior: x }
+    const going = this.inflight.get(hash)
+    if (going) {
+      const { out, action } = await going
+      return out.status === 'failed' || !action ? out : { status: 'already', request: action.id, prior: action }
+    }
+    let renamed: string | undefined
+    if (request) {
+      const key = `${owner}:${request}`
+      const prior = this.actions.get(key)
+      if (prior && !this.counts(prior)) this.actions.delete(key)
+      else if (prior && (!prior.hash || prior.hash === hash)) return { status: 'already', request, prior }
+      else if (prior) {
+        renamed = request
+        request = undefined
+      }
+    } else {
+      for (const [k, x] of this.actions) {
+        if (x.hash !== hash || t - x.at >= SAME_MS) continue
+        if (!this.counts(x)) {
+          this.actions.delete(k)
+          continue
+        }
+        return { status: 'already', request: x.id, prior: x }
+      }
     }
     if (this.limited(who.id)) return { status: 'failed', result: failWith(LIMITED, 'limit') }
-    const req = request ?? madeRequest(t)
+    const run = this.attempt(owner, who, target, text, hash, request ?? madeRequest(t), t)
+    this.inflight.set(hash, run)
+    try {
+      const { out } = await run
+      return renamed && (out.status === 'delivered' || out.status === 'queued' || out.status === 'setup' || out.status === 'uncertain') ? { ...out, renamed } : out
+    } finally {
+      this.inflight.delete(hash)
+    }
+  }
+
+  /** The delivery call, and what is kept of it (check_request, the same words again). */
+  private async attempt(owner: string, who: { id: string; name: string }, target: Target, text: string, hash: string, req: string, t: number): Promise<{ out: Outcome; action?: Action }> {
+    const host = this.o.host!
+    const where = target.kind === 'boss' ? 'weevboss' : target.kind === 'session' ? target.id : `start:${target.projectId}`
     const kind: Action['kind'] = target.kind === 'boss' ? 'boss' : target.kind === 'session' ? 'session' : 'start'
     const action: Action = { id: req, author: who.id, kind, at: t, hash, grant: owner, ...(target.kind === 'session' ? { session: target.id, title: target.title } : {}) }
-    let out: Outcome
+    const kept = (out: Outcome) => {
+      this.keep(`${owner}:${req}`, action)
+      if (kind === 'boss' && !action.setup && !action.unsure) this.follow(action, t)
+      return { out, action }
+    }
     try {
       if (target.kind === 'boss') {
         const r = await host.toBoss(text)
         if (r === 'setup') action.setup = true
-        out = { status: r === 'setup' ? 'setup' : 'delivered', request: req }
-      } else if (target.kind === 'session') {
+        return kept({ status: r === 'setup' ? 'setup' : 'delivered', request: req })
+      }
+      if (target.kind === 'session') {
         await host.send(target.id, text, who.id)
-        out = { status: 'delivered', request: req, session: target.id }
-      } else {
-        const r = await host.start({ projectId: target.projectId, ...(target.engine ? { tool: target.engine } : {}), text, from: who.id })
-        action.session = r.id
-        out = { status: 'delivered', request: req, session: r.id, ...(r.machine ? { machine: r.machine } : {}) }
+        return kept({ status: 'delivered', request: req, session: target.id })
       }
+      const r = await host.start({ projectId: target.projectId, ...(target.engine ? { tool: target.engine } : {}), text, from: who.id })
+      action.session = r.id
+      return kept({ status: 'delivered', request: req, session: r.id, ...(r.machine ? { machine: r.machine } : {}) })
     } catch (e) {
-      if (!(e instanceof OutboxDeferred) || !this.outbox) {
-        return { status: 'failed', result: failWith(`Not delivered: ${this.why(e)}. Nothing was sent.`, this.plainWhy(e)) } // i18n-ignore
+      // The same words reached the session less than 10 minutes ago (another call, weevboss, a side talk): there already.
+      if (this.alreadyThere(e)) return kept({ status: 'already', request: req, prior: action, before: true })
+      if (e instanceof OutboxDeferred && this.outbox) {
+        const mail: Mail = { kind: target.kind, target: target.kind === 'boss' ? 'weevboss' : target.kind === 'session' ? target.id : target.projectId, text, from: who.id, ...(target.kind === 'start' && target.engine ? { engine: target.engine } : {}) }
+        // One outbox entry per send (the outbox delivers an id at most once: the same words again later are a new send).
+        const id = `conn-${digest(`${hash}:${req}:${t}`).slice(0, 40)}`
+        try {
+          this.outbox.accept(id, { url: '/connector', lane: where, body: mail as unknown as Record<string, unknown> })
+        } catch (err) {
+          return { out: { status: 'failed', result: failWith(`Not delivered: ${this.why(err)}. Nothing was sent.`, this.plainWhy(err)) } } // i18n-ignore
+        }
+        action.outbox = id
+        return kept({ status: 'queued', request: req, reason: this.why(e) })
       }
-      const mail: Mail = { kind: target.kind, target: target.kind === 'boss' ? 'weevboss' : target.kind === 'session' ? target.id : target.projectId, text, from: who.id, ...(target.kind === 'start' && target.engine ? { engine: target.engine } : {}) }
-      // One outbox entry per send (the outbox delivers an id at most once: the same words again later are a new send).
-      const id = `conn-${digest(`${hash}:${req}`).slice(0, 40)}`
-      try {
-        this.outbox.accept(id, { url: '/connector', lane: where, body: mail as unknown as Record<string, unknown> })
-      } catch (err) {
-        return { status: 'failed', result: failWith(`Not delivered: ${this.why(err)}. Nothing was sent.`, this.plainWhy(err)) } // i18n-ignore
+      if (e instanceof OutboxDeferred || this.unreached(e)) {
+        return { out: { status: 'failed', result: failWith(`Not delivered: ${this.why(e)}. Nothing was sent.`, this.plainWhy(e)) } } // i18n-ignore
       }
-      action.outbox = id
-      out = { status: 'queued', request: req, reason: this.why(e) }
+      // It broke off after it may have arrived: kept under its words, so that a retry does not send it twice.
+      action.unsure = true
+      return kept({ status: 'uncertain', request: req, reason: this.why(e) })
     }
-    this.keep(`${ctx.app}:${req}`, action)
-    if (kind === 'boss' && !action.setup) this.follow(action, t)
-    return out
   }
 
   /** The result of a send, in one or two sentences the model can repeat. */
@@ -1017,18 +1124,32 @@ export class Connector {
     if (o.status === 'failed') return o.result
     const r = o.request
     const tail = extra ? ` ${extra}` : ''
+    if (o.status === 'already') return ok(cut(`${this.already(o)}${tail}`, LIMITS.send))
+    if (o.status === 'uncertain') return this.unsure(o, dest)
+    const renamed = renamedNote(o)
     switch (o.status) {
-      case 'already': {
-        const queued = o.prior.outbox && this.outbox?.get(o.prior.outbox)?.status === 'accepted'
-        return ok(cut(`Already ${queued ? 'queued' : 'delivered'} at ${hhmm(o.prior.at)} as request "${r}": nothing was sent twice. check_request says where it stands.${tail}`, LIMITS.send)) // i18n-ignore
-      }
       case 'setup':
-        return ok(cut(`Queued: weevboss is not signed in right now; it will see it after sign-in (request "${r}").${tail}`, LIMITS.send)) // i18n-ignore
+        return ok(cut(`Queued: weevboss is not signed in right now; it will see it after sign-in (request "${r}").${renamed}${tail}`, LIMITS.send)) // i18n-ignore
       case 'queued':
-        return ok(cut(`Queued: ${dest} can't take it this second (${o.reason}); it will land by itself — check_request ${r} tells when.${tail}`, LIMITS.send)) // i18n-ignore
+        return ok(cut(`Queued: ${dest} can't take it this second (${o.reason}); it will land by itself — check_request ${r} tells when.${renamed}${tail}`, LIMITS.send)) // i18n-ignore
       default:
-        return ok(cut(`Delivered ${dest === 'weevboss' ? 'to weevboss' : dest}, signed ${who.name} (request "${r}"). ${follow}${tail}`, LIMITS.send)) // i18n-ignore
+        return ok(cut(`Delivered ${dest === 'weevboss' ? 'to weevboss' : dest}, signed ${who.name} (request "${r}"). ${follow}${renamed}${tail}`, LIMITS.send)) // i18n-ignore
     }
+  }
+  /** An earlier send of the same thing, said as it stands: never « delivered » when it was not. */
+  private already(o: Extract<Outcome, { status: 'already' }>): string {
+    const p = o.prior
+    if (o.before) return `Already there: the same words reached it less than 10 minutes ago, so nothing was sent twice (request "${o.request}").` // i18n-ignore
+    const entry = p.outbox ? this.outbox?.get(p.outbox)?.status : undefined
+    const at = `at ${hhmm(p.at)} as request "${o.request}"` // i18n-ignore
+    if (p.unsure || entry === 'uncertain') return `Maybe already delivered ${at}: weevils could not confirm it arrived, so it was not sent again. check_request says where it stands; the user sees it in weevils.` // i18n-ignore
+    if (entry === 'accepted' || entry === 'delivering') return `Already queued ${at}: it lands by itself, nothing was sent twice. check_request says where it stands.` // i18n-ignore
+    if (p.setup) return `Already queued ${at}: weevboss is not signed in right now and will see it after sign-in; nothing was sent twice.` // i18n-ignore
+    return `Already delivered ${at}: nothing was sent twice. check_request says where it stands.` // i18n-ignore
+  }
+  /** A delivery that broke off after it may have arrived: not « delivered », not « nothing was sent ». */
+  private unsure(o: { request: string; reason?: string }, dest: string): ToolResult {
+    return failWith(`Not confirmed: ${o.reason}, and weevils cannot tell whether it reached ${dest}. Do not send it again: check_request ${o.request} says where it stands.`, 'unsure') // i18n-ignore
   }
 
   // -------------------------------------------------------------- send_to_weevboss, ask_weevboss
@@ -1047,7 +1168,9 @@ export class Connector {
   private sessionNote(who: { name: string }) {
     return forReader(() => hidden(tr(CM).sessionGuard(who.name)))
   }
-  private async toSessionTool(a: Args, ctx: CallContext, text = textArg(a, ['message'])): Promise<ToolResult> {
+  /** `link`: « The full chat » of the chat a 20 Nov continue_with_agent was about, under the message; `about`: that
+   *  chat, for telling a duplicate. */
+  private async toSessionTool(a: Args, ctx: CallContext, text = textArg(a, ['message']), link = '', about = ''): Promise<ToolResult> {
     const host = this.o.host
     if (!host) return failWith(NOT_HERE, 'here')
     if (!text) return failWith('Nothing to send: the message is empty.', 'form') // i18n-ignore
@@ -1063,27 +1186,28 @@ export class Connector {
     if ('session' in r) {
       const s = r.session
       const title = cut(s.title || 'Untitled', 80)
-      const o = await this.deliver(ctx, who, { kind: 'session', id: s.id, title, project: r.project }, signAs(who.id, `${said(text)}${this.sessionNote(who)}`), text, request)
-      if (o.status === 'delivered') return ok(cut(`Delivered into "${title}" (project ${r.project}), signed ${who.name} (request "${o.request}"). check_request tells when the agent works on it or is done.`, LIMITS.send)) // i18n-ignore
+      const o = await this.deliver(ctx, who, { kind: 'session', id: s.id, title, project: r.project }, signAs(who.id, `${said(text)}${link}${this.sessionNote(who)}`), text, request, about)
+      if (o.status === 'delivered') return ok(cut(`Delivered into "${title}" (project ${r.project}), signed ${who.name} (request "${o.request}"). check_request tells when the agent works on it or is done.${renamedNote(o)}`, LIMITS.send)) // i18n-ignore
       return this.result(o, `"${title}"`, who, '')
     }
-    if ('project' in r) return this.startIn(r.project, text, who, ctx, request)
+    if ('project' in r) return this.startIn(r.project, text, who, ctx, request, undefined, link, about)
     // Nothing of the user's matches: weevboss gets it, and routes it.
     if (!has(ctx.perms, 'boss')) return failWith(`No session matches "${cut(words, 80)}". Nothing was sent; list_sessions gives the names.`, 'quiet') // i18n-ignore
-    const preface = words ? forReader(() => tr(CM).forSession(cut(words, 80))) : ''
-    const o = await this.deliver(ctx, who, { kind: 'boss' }, signAs(who.id, `${preface ? `${preface}\n\n` : ''}${said(text)}`), `${words}\n${text}`, request)
+    // The words name nothing weevils knows: the agent's own, so never a ⟦weevils …⟧ block of theirs (said).
+    const preface = words ? forReader(() => tr(CM).forSession(said(cut(words, 80)))) : ''
+    const o = await this.deliver(ctx, who, { kind: 'boss' }, signAs(who.id, `${preface ? `${preface}\n\n` : ''}${said(text)}${link}`), `${words}\n${text}`, request, about)
     const lead = words ? `No session matches "${cut(words, 80)}"` : 'No session was named' // i18n-ignore
-    if (o.status === 'delivered') return ok(cut(`${lead}: delivered to weevboss instead, who will route it (request "${o.request}", signed ${who.name}).`, LIMITS.send)) // i18n-ignore
-    if (o.status === 'queued' || o.status === 'setup') return ok(cut(`${lead}: queued for weevboss instead, who will route it; it lands by itself — check_request ${o.request} tells when.`, LIMITS.send)) // i18n-ignore
+    if (o.status === 'delivered') return ok(cut(`${lead}: delivered to weevboss instead, who will route it (request "${o.request}", signed ${who.name}).${renamedNote(o)}`, LIMITS.send)) // i18n-ignore
+    if (o.status === 'queued' || o.status === 'setup') return ok(cut(`${lead}: queued for weevboss instead, who will route it; it lands by itself — check_request ${o.request} tells when.${renamedNote(o)}`, LIMITS.send)) // i18n-ignore
     return this.result(o, 'weevboss', who, '')
   }
 
   /** A new session in a project, its brief the message, signed by the agent (start_session, and send_to_session to a
    *  project with no live session). */
-  private async startIn(project: { id: string; name: string }, text: string, who: { id: string; name: string }, ctx: CallContext, request?: string, engine?: 'claude' | 'codex'): Promise<ToolResult> {
-    const o = await this.deliver(ctx, who, { kind: 'start', projectId: project.id, project: project.name, ...(engine ? { engine } : {}) }, signAs(who.id, `${said(text)}${this.sessionNote(who)}`), text, request)
+  private async startIn(project: { id: string; name: string }, text: string, who: { id: string; name: string }, ctx: CallContext, request?: string, engine?: 'claude' | 'codex', link = '', about = ''): Promise<ToolResult> {
+    const o = await this.deliver(ctx, who, { kind: 'start', projectId: project.id, project: project.name, ...(engine ? { engine } : {}) }, signAs(who.id, `${said(text)}${link}${this.sessionNote(who)}`), text, request, about)
     if (o.status === 'delivered') {
-      return ok(cut(`Delivered: started a session in ${project.name} with your message (session ${o.session}${o.machine ? `, on ${o.machine}` : ''}), launched by ${who.name} (request "${o.request}"). check_request tells when it works, waits for the user or is done.`, LIMITS.send)) // i18n-ignore
+      return ok(cut(`Delivered: started a session in ${project.name} with your message (session ${o.session}${o.machine ? `, on ${o.machine}` : ''}), launched by ${who.name} (request "${o.request}"). check_request tells when it works, waits for the user or is done.${renamedNote(o)}`, LIMITS.send)) // i18n-ignore
     }
     return this.result(o, `a new session in ${project.name}`, who, '')
   }
@@ -1112,26 +1236,29 @@ export class Connector {
     if (!text) return failWith('Nothing to send: the instruction is empty.', 'form') // i18n-ignore
     const host = this.o.host
     if (!host) {
+      // Where weevboss does not run, the request is filed in the saved chat and sets agents working: both allowed.
       if (!has(ctx.perms, 'save')) return this.notAllowed(ctx, 'save')
+      if (!has(ctx.perms, 'sessions') && !has(ctx.perms, 'boss')) return this.notAllowed(ctx, 'sessions')
       return this.serial(async () => (await this.locked((book) => this.continueHeld(book, a, text, ctx))) as ToolResult).catch((e) => {
         if (e instanceof Refusal) return failWith(e.message, e.plain ?? 'other')
         this.log(`[connector] continue_with_agent: ${(e as Error).stack ?? e}`)
         return failWith(FAILED, 'book')
       })
     }
-    if (pick(a, ['session', 'session_id', 'sessionId', 'session_name', 'sessionName', ...PROJECT_NAMES])) {
-      if (!has(ctx.perms, 'sessions')) return this.notAllowed(ctx, 'sessions')
-      return this.toSessionTool(a, ctx, text)
-    }
-    if (!has(ctx.perms, 'boss')) return this.notAllowed(ctx, 'boss')
+    const toSession = !!pick(a, ['session', 'session_id', 'sessionId', 'session_name', 'sessionName', ...PROJECT_NAMES])
+    if (toSession ? !has(ctx.perms, 'sessions') : !has(ctx.perms, 'boss')) return this.notAllowed(ctx, toSession ? 'sessions' : 'boss')
     const chat = chatArgs(a)
     const prefix = prefixOf(ctx.app, chat.conversation ?? chat.thread?.toLowerCase() ?? '')
-    const id = chat.thread ?? (chat.conversation ? this.convs.get(prefix) : undefined)
-    const who = this.names.resolve(ctx.app, ctx.grant, pick(a, FROM_NAMES), ctx.name)
+    const id = chat.thread ?? (chat.conversation ? (this.convs.get(prefix) ?? this.planned.get(prefix)) : undefined)
+    // What the call is about: two chats asking the same words are two requests.
+    const about = id ?? chat.conversation ?? ''
     const facts = id ? await this.facts(id) : null
-    const link = id ? forReader(() => chatLink(id, cut(facts?.title || 'Untitled', 120), facts?.n ?? 0, `${ctx.base}/t/${id}`, facts?.file ?? this.o.dir)) : '' // i18n-ignore: the title's fallback
+    const link = id ? forReader(() => chatLink(id, said(cut(facts?.title || 'Untitled', 120)), facts?.n ?? 0, `${ctx.base}/t/${id}`, facts?.file ?? this.o.dir)) : '' // i18n-ignore: the title's fallback
+    // To the session or project it names, the chat it is about still under it (20 Nov: `project` filed the chat).
+    if (toSession) return this.toSessionTool(a, ctx, text, link, about)
+    const who = this.names.resolve(ctx.app, ctx.grant, pick(a, FROM_NAMES), ctx.name)
     const request = requestArg(a)
-    const o = await this.deliver(ctx, who, { kind: 'boss' }, signAs(who.id, `${said(text)}${link}`), text, request)
+    const o = await this.deliver(ctx, who, { kind: 'boss' }, signAs(who.id, `${said(text)}${link}`), text, request, about)
     // The request in the thread too, afterwards, when no engine writes it (a leg:null message would cross its leg).
     if (id && (o.status === 'delivered' || o.status === 'queued' || o.status === 'setup') && has(ctx.perms, 'save')) {
       const key = `${prefix}req:${o.request}`
@@ -1155,7 +1282,8 @@ export class Connector {
   /** A thread's title, how many messages it holds and its readable file, read without the lock (its files are
    *  written whole), for « The full chat ». */
   private async facts(id: string): Promise<{ title: string; n: number; file: string } | null> {
-    const book = await this.open().catch(() => null)
+    // Never behind opening the weevbook (a scan, git on a new install): opened already, or within a moment, else none.
+    const book = this.opened ?? (await Promise.race([this.open().catch(() => null), new Promise<null>((r) => setTimeout(() => r(null), 300).unref?.())]))
     const rel = book?.pathOf(id)
     if (!book || !rel) return null
     const events = parseJournal(await fsp.readFile(path.join(book.abs(rel), 'events.jsonl'), 'utf8').catch(() => '')).events
@@ -1173,25 +1301,74 @@ export class Connector {
     const canBoss = has(ctx.perms, 'boss') && !!this.o.host
     if (!s.messages.length) return failWith('Nothing to send: the chat is empty.', 'form') // i18n-ignore
     if (!canSave && !canBoss) return this.notAllowed(ctx, has(ctx.perms, 'boss') ? 'save' : 'boss')
-    if (!s.final || !canBoss) {
+    const prefix = s.conversation ? prefixOf(ctx.app, s.conversation) : prefixOf(ctx.app, s.thread!.toLowerCase())
+    if (!canBoss) {
       if (!canSave) return ok('Nothing sent yet: send the last part (final: true) to hand it to weevboss.') // i18n-ignore
       return this.saveAwaited(s, ctx)
     }
-    const prefix = s.conversation ? prefixOf(ctx.app, s.conversation) : prefixOf(ctx.app, s.thread!.toLowerCase())
-    const known = s.thread ?? this.convs.get(prefix)
+    // The thread the chat goes to, chosen now: every part, and the link weevboss gets, name the same one.
+    const known = s.thread ?? this.convs.get(prefix) ?? this.planned.get(prefix)
     const id = canSave ? (known ?? ulid(this.now())) : known
+    if (id && canSave && !s.thread && !this.convs.has(prefix)) this.planned.set(prefix, id)
+    if (!s.final) {
+      // A part before the last: taken at once and written in the background, in order; it sends nothing yet.
+      if (!canSave) return ok('Nothing sent yet: send the last part (final: true) to hand it to weevboss.') // i18n-ignore
+      this.queuePart(prefix, s, ctx, id)
+      const last = s.offset + s.messages.length - 1
+      return ok(cut(`Received messages ${s.offset} to ${last}. Send the next part with offset ${last + 1}; the last part (final: true) hands it to weevboss.`, LIMITS.part)) // i18n-ignore
+    }
     const users = s.messages.filter((m) => m.role === 'user')
     const ask = s.note ?? cut((users.at(-1) ?? s.messages.at(-1)!).text.trim(), 600)
     const title = s.title || titleFrom(users[0]?.text) || 'Untitled' // i18n-ignore: the title's fallback, like thread.md
     const who = this.names.resolve(ctx.app, ctx.grant, s.from, ctx.name)
     const facts = id && known ? await this.facts(id) : null
-    const link = id ? forReader(() => chatLink(id, cut(title, 120), s.offset + s.messages.length, `${ctx.base}/t/${id}`, facts?.file ?? this.o.dir)) : ''
-    const o = await this.deliver(ctx, who, { kind: 'boss' }, signAs(who.id, `${said(ask)}${link}`), ask, requestArg(a))
-    if (canSave) this.later('save', (book) => this.save(book, s, ctx, id))
+    const link = id ? forReader(() => chatLink(id, said(cut(title, 120)), s.offset + s.messages.length, `${ctx.base}/t/${id}`, facts?.file ?? this.o.dir)) : ''
+    // What the words are about: the person's last ask is often « send this to weevboss », in every chat.
+    const o = await this.deliver(ctx, who, { kind: 'boss' }, signAs(who.id, `${said(ask)}${link}`), ask, requestArg(a), id ?? prefix)
+    if (canSave) this.queuePart(prefix, s, ctx, id)
     const saving = id && canSave ? `The chat is being saved: ${ctx.base}/t/${id}` : '' // i18n-ignore
     if (o.status === 'failed') return failWith(`${o.result.content[0].text}${saving ? ` ${saving}` : ''}`, PLAIN.get(o.result) ?? 'other')
     const r = this.result(o, 'weevboss', who, 'It is in their weevboss thread now.', `${saving}${saving ? ' ' : ''}${STALE_NOTE(APP_NAMES[ctx.app])}`) // i18n-ignore
     return r
+  }
+
+  /** A part of a chat sent the 20 Nov way, to be written in the background: behind the parts of the same chat still
+   *  waiting (a weevbook busy a moment keeps them, in order, for the next try), never on the call's way. */
+  private queuePart(prefix: string, s: SendArgs, ctx: CallContext, id?: string) {
+    const list = this.held.get(prefix) ?? []
+    list.push({ s, ctx, ...(id ? { id } : {}) })
+    this.held.set(prefix, list)
+    this.flush(prefix, 0)
+  }
+  private flush(prefix: string, tries: number) {
+    const again = (why: string) => {
+      if (!this.held.get(prefix)?.length) return
+      if (tries >= 5) {
+        this.log(`[connector] save ${prefix}: given up after ${tries + 1} tries: ${why}`)
+        this.held.delete(prefix)
+        return
+      }
+      setTimeout(() => this.flush(prefix, tries + 1), (this.o.retryMs ?? 30_000) * (tries + 1)).unref?.()
+    }
+    void this.serial(async () => {
+      const r = await this.locked(async (book) => {
+        const list = this.held.get(prefix) ?? []
+        while (list.length) {
+          const p = list[0]
+          try {
+            await this.save(book, p.s, p.ctx, p.id)
+          } catch (e) {
+            if (!(e instanceof Refusal) || e.plain === 'book') throw e
+            // A part the weevbook will never take (out of order, a thread an engine writes): dropped, said in the log.
+            this.log(`[connector] save ${prefix}: ${e.message}`)
+          }
+          list.shift()
+        }
+        this.held.delete(prefix)
+        if (this.convs.has(prefix)) this.planned.delete(prefix)
+      })
+      if (r && typeof r === 'object' && 'isError' in r && (r as ToolResult).isError) again((r as ToolResult).content[0]?.text ?? '')
+    }).catch((e) => again((e as Error).message))
   }
 
   private async saveTool(a: Args, ctx: CallContext): Promise<ToolResult> {
@@ -1439,10 +1616,12 @@ export class Connector {
     if (act.outbox && this.outbox) {
       const r = this.outbox.get(act.outbox)
       if (r?.status === 'accepted' || r?.status === 'delivering') return `queued: not delivered yet (${act.kind === 'boss' ? 'weevboss' : 'the session'} could not take it this second); it lands by itself.` // i18n-ignore
-      if (r?.status === 'failed') return `not delivered: ${line(r.error ?? 'refused', 200)}. Nothing was sent.` // i18n-ignore
-      if (r?.status === 'uncertain') return 'uncertain: weevils restarted while delivering it; the user sees in weevils whether it arrived.' // i18n-ignore
+      if (r?.status === 'failed' && alreadySaid(r.error)) return `accepted: the same words had already reached ${act.kind === 'boss' ? 'weevboss' : 'the session'} less than 10 minutes before; nothing was sent twice.` // i18n-ignore
+      if (r?.status === 'failed') return `not delivered: ${line(r.error ?? 'refused', 200).replace(/[.\s]+$/, '')}. Nothing was sent.` // i18n-ignore
+      if (r?.status === 'uncertain') return `uncertain: weevils cannot tell whether it arrived${r.error ? ` (${line(r.error, 200).replace(/[.\s]+$/, '')})` : ''}; the user sees it in weevils.` // i18n-ignore
       if (r?.status === 'delivered' && act.kind === 'start' && !act.session && r.result?.id) act.session = r.result.id
     }
+    if (act.unsure) return 'uncertain: the delivery broke off, and weevils cannot tell whether it arrived; the user sees it in weevils.' // i18n-ignore
     if (act.kind === 'boss') {
       if (act.setup) return 'queued: weevboss is not signed in right now; it will see it after sign-in.' // i18n-ignore
       if (act.reply) return `done: weevboss answered: "${line(act.reply, 500)}"` // i18n-ignore
@@ -1482,13 +1661,14 @@ export class Connector {
 
   private async check(a: Args, ctx: CallContext): Promise<ToolResult> {
     const request = requestArg(a)
+    const owner = ctx.grant ?? ctx.app
     if (request) {
-      const act = this.actions.get(`${ctx.app}:${request}`)
+      // A connection's own requests only: another one's (and weevboss's reply to it) is not this one's to read.
+      const act = this.actions.get(`${owner}:${request}`)
       if (!act) return fail(`No request "${request}" from you in the last day. Leave request out to see your latest sends.`) // i18n-ignore
       return ok(cut(`Request "${request}": ${await this.stand(act)}`, LIMITS.check)) // i18n-ignore
     }
-    const owner = ctx.grant ?? ctx.app
-    const mine = [...this.actions].filter(([k, x]) => k.startsWith(`${ctx.app}:`) && (x.grant ?? ctx.app) === owner).sort(([, x], [, y]) => y.at - x.at).slice(0, 5)
+    const mine = [...this.actions].filter(([k, x]) => (x.grant ?? k.slice(0, k.indexOf(':'))) === owner).sort(([, x], [, y]) => y.at - x.at).slice(0, 5)
     if (!mine.length) return ok('Nothing sent from this connection in the last day.') // i18n-ignore
     const lines: string[] = []
     for (const [, x] of mine) lines.push(cut(`"${x.id}" (to ${x.kind === 'boss' ? 'weevboss' : x.title ? `"${x.title}"` : 'a session'}, ${hhmm(x.at)}): ${await this.stand(x)}`, 300)) // i18n-ignore

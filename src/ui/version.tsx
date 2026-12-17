@@ -160,7 +160,7 @@ export function VersionPage() {
               {/* A new version meets the person's own changes: weevboss's question, the same taps as its card in For you. */}
               {info.question && !info.request && (
                 <div className="ak-card version-question" role="status">
-                  <div className="ak-card-title">{t.askTitle(name(info.question.to))}</div>
+                  <div className="ak-card-title">{t.askTitle(versionLabel(info.question.to.version) ?? info.question.to.sha.slice(0, 7))}</div>
                   <p className="ak-card-text">{info.question.kind === 'conflict' ? t.conflictText(info.question.title, longDay(info.question.until)) : t.applyText(info.question.title, longDay(info.question.until))}</p>
                   <div className="ak-actions">
                     {info.question.kind === 'conflict' ? (

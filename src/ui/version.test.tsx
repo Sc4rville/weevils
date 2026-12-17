@@ -191,7 +191,7 @@ describe('Settings → Version: a new version meets your own changes, and your h
     db.info = { ...base, question: { kind: 'conflict', to: { sha: X, version: 'v0.5.0' }, title: 'Change the logo', since: Date.now(), until: Date.now() + 2 * 86_400_000 } }
     render()
     await flush()
-    expect(text()).toContain('There’s a weevils update (weevils 0.5)')
+    expect(text()).toContain('There’s a weevils update (0.5)')
     expect(text()).toContain('It changes the same place as your change « Change the logo »')
     expect(button('Keep my version')).toBeDefined()
     expect(button('Take the new one')).toBeDefined()

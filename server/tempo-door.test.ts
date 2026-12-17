@@ -88,13 +88,13 @@ describe('Tempo’s door', () => {
     const hold = await w.create({ projectId: 'divers', tool: 'claude', text: 'go', machineId: 'vps', from: 'weevboss' }).catch((e) => e)
     expect(hold).toBeInstanceOf(OutboxDeferred)
     expect(hold.status).toBe(429)
-    expect(hold.message).toMatch(/Start now/)
+    expect(hold.message).toMatch(/not saved/)
     await w.tempo.setMode('pause')
     const pause = await w.create({ projectId: 'pli', tool: 'claude', text: 'go', machineId: 'vps', from: 'claude' }).catch((e) => e)
-    expect(pause.message).toMatch(/paused/)
+    expect(pause.message).toMatch(/not saved/)
     w.tempo = await tempo(55)
     const line = await w.create({ projectId: 'pli', tool: 'claude', text: 'go', machineId: 'vps', from: 'weevboss' }).catch((e) => e)
-    expect(line.message).toMatch(/subscription has room/)
+    expect(line.message).toMatch(/not saved/)
     expect(r.call).not.toHaveBeenCalled()
     expect(mux.spawnWv).not.toHaveBeenCalled()
   })
@@ -137,6 +137,50 @@ describe('Session starts from the validated POST /api/sessions input', () => {
     starts.start()
     return { starts, a, link, notify: () => ledger.add('Another request'), reload: () => new SessionStarts(w, dir) }
   }
+
+  it('retries a saved seat refusal as soon as the stopped Codex session frees it, between machine polls', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+    try {
+      const { starts, link } = await setup()
+      const current = { id: 'previous', tool: 'codex', machineId: 'vps', status: 'working', lastActivityAt: Date.now() }
+      const service = w.tempo = new TempoService({
+        dir: fs.mkdtempSync(path.join(os.tmpdir(), 'tempo-seats-')),
+        accounts: async () => [{ provider: 'claude', id: '', plan: 'Max 20x', reads: [] }, { provider: 'codex', id: '', reads: [] }],
+        localMachine: 'vps', sessions: () => [current] as any, projects: () => [],
+        machines: async () => [{ id: 'vps', name: 'Server', online: true, cores: 2, memGb: 8, gentle: false, working: 1, hot: false }],
+      }, {})
+      current.status = 'idle'
+      await service.tick()
+      const previous = service.admitStart({ repo: 'other', tool: 'codex', word: true })
+      if (!previous.ok) throw Error(previous.why)
+      service.started(previous.booking, current.id)
+      current.status = 'working'
+      await expect(w.create(input)).rejects.toThrow(/not saved/)
+      expect(starts.box.heldStarts()).toEqual([])
+      await expect(starts.create(input)).rejects.toThrow(/frees a place/)
+      await drain()
+      const [held] = starts.box.heldStarts()
+      expect(held.ask).toBe('r1')
+      expect(held.error).toContain('Retrying automatically')
+      expect(r.call).not.toHaveBeenCalled()
+      current.status = 'idle'
+      current.lastActivityAt = Date.now() + 1
+      await vi.advanceTimersByTimeAsync(5000)
+      await drain()
+      await drain()
+      expect(r.call).toHaveBeenCalledOnce()
+      expect(link).toHaveBeenCalledWith('r1', 'new-session')
+      expect(starts.box.get(held.messageId)?.status).toBe('delivered')
+    } finally { vi.useRealTimers() }
+  })
+
+  it('never promises an automatic retry if saving the receipt fails', async () => {
+    const { starts } = await setup()
+    await w.tempo!.setMode('pause')
+    vi.spyOn(starts.box, 'accept').mockImplementation(() => { throw Error('disk full') })
+    await expect(starts.create(input)).rejects.toMatchObject({ status: 503, message: expect.stringContaining('not saved') })
+    expect(starts.box.heldStarts()).toEqual([])
+  })
 
   it('weevils new exits 75 only after its start is saved and the same job can be released', async () => {
     const { starts, link } = await setup()

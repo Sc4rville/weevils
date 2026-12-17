@@ -17,7 +17,10 @@ export class OutboxError extends Error {
 export class OutboxDeferred extends OutboxError {
   readonly retryAt: number
   readonly stepDue: boolean
-  constructor(retryAt: number, message: string, stepDue = false) { super(429, message); this.retryAt = retryAt; this.stepDue = stepDue }
+  readonly whenSaved?: string
+  constructor(retryAt: number, message: string, stepDue = false, whenSaved?: string) {
+    super(429, message); this.retryAt = retryAt; this.stepDue = stepDue; this.whenSaved = whenSaved
+  }
 }
 /** A socket that never connected (ENOENT, ECONNREFUSED): the message was never written anywhere. */
 export const notConnected = (error: unknown) => ['ENOENT', 'ECONNREFUSED'].includes((error as { code?: string })?.code ?? '') && (error as { syscall?: string }).syscall === 'connect'
@@ -74,7 +77,7 @@ export class Outbox {
     return this.get(messageId)!
   }
   private defer(e: Entry, error: OutboxDeferred) {
-    e.status = 'accepted'; e.error = error.message; e.stepDue ||= error.stepDue
+    e.status = 'accepted'; e.error = error.whenSaved ?? error.message; e.stepDue ||= error.stepDue
     const now = Date.now()
     e.retryAt = Number.isFinite(error.retryAt) && error.retryAt > now ? error.retryAt : now + 60_000
   }

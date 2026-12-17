@@ -282,6 +282,12 @@ export async function sendKey(name: string, key: string): Promise<void> {
   throw new Error(tr(M).keyRefused(key))
 }
 
+// Only used after an interrupt, with a composer verified to contain the restored Codex queue.
+export async function clearRestoredQueue(name: string): Promise<void> {
+  await on(name, ['send-keys', '-t', `=${name}:`, 'C-u'])
+  await settle(name)
+}
+
 export async function capture(name: string): Promise<string> {
   const out = await on(name, ['capture-pane', '-p', '-J', '-t', `=${name}:`])
   return out.replace(/\s+$/g, '')

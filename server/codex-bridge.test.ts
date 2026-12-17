@@ -169,3 +169,31 @@ it('checks an existing daemon owner on demand without sending, starting or drain
  expect(await bridge.reachable('missing')).toBe(false)
  expect(f.calls).toEqual(['thread/loaded/list','thread/loaded/list'])
 })
+
+it('interrupts only the live turn, waits for idle and starts the correction ahead of queued work', async () => {
+  const calls: string[] = []
+  let reads = 0
+  const rpc = vi.fn(async (method: string, params: any) => {
+    calls.push(method)
+    if (method === 'thread/loaded/list') return { data: ['existing'] }
+    if (method === 'thread/read') return { thread: { status: { type: ++reads >= 3 ? 'idle' : 'active' }, turns: [{ id: 'current', status: 'inProgress' }] } }
+    if (method === 'turn/interrupt') {
+      expect(params).toEqual({ threadId: 'existing', turnId: 'current' })
+      return {}
+    }
+    if (method === 'turn/start') {
+      expect(params.input[0].text).toBe('Correct this now')
+      return { turn: { id: 'next' } }
+    }
+    throw Error('unexpected queue operation')
+  })
+  const b = new CodexBridge('/test/socket', async (_, run) => run(rpc))
+  await b.interrupt('existing', 'Correct this now')
+  expect(calls).toEqual(['thread/loaded/list','thread/read','turn/interrupt','thread/read','thread/read','turn/start'])
+})
+
+it('does not queue a correction or guess a turn when an active thread has no turn ID', async () => {
+  const f = fixture(true)
+  await expect(new CodexBridge('/test/socket', f.transport).interrupt('existing','Stop')).rejects.toThrow()
+  expect(f.calls).toEqual(['thread/loaded/list', 'thread/read'])
+})

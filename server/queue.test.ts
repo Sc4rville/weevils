@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Tool } from '../shared/api.ts'
 
 const mux = vi.hoisted(() => ({
+  clearRestoredQueue: vi.fn(async (_pane: string) => {}),
   sendText: vi.fn(async (_name: string, _text: string, _submit?: 'Enter' | 'Tab') => {}),
   sendKey: vi.fn(async (_name: string, _key: string) => {}),
   capture: vi.fn(async (_name: string) => ''),
@@ -16,6 +17,8 @@ const mux = vi.hoisted(() => ({
   setOpt: vi.fn(async (..._args: unknown[]) => {}),
 }))
 vi.mock('./mux.ts', async (orig) => ({ ...(await orig<typeof import('./mux.ts')>()), ...mux }))
+const fakePump = vi.hoisted(() => vi.fn(async (_pane: string, _req: Record<string, unknown>) => ({ ready: true, working: false, question: null, exited: null })))
+vi.mock('./pump.ts', async (orig) => ({ ...(await orig<typeof import('./pump.ts')>()), pumpCall: fakePump }))
 vi.mock('./voicepipe.ts', () => ({ keepWarm() {}, warmCues() {} }))
 vi.mock('./fast.ts', () => ({ setCartesiaVoice() {} }))
 vi.mock('./titles.ts', async (orig) => ({ ...(await orig<typeof import('./titles.ts')>()), llmTitles: async () => [] }))
@@ -123,5 +126,107 @@ describe('Codex: what waits in its queue, and a stop', () => {
     await w.key('s1', 'esc')
     await vi.advanceTimersByTimeAsync(10_000)
     expect(mux.sendKey.mock.calls).toEqual([[PANE, 'esc']])
+  })
+})
+
+describe('priority corrections', () => {
+  const correct = () => w.send('s1', 'Use the approved logo', 'weevboss', undefined, undefined, false, true)
+  const idle = (tool: Tool) => tool === 'codex' ? '› Ask Codex to do anything\n\n  gpt-5 high · ~/projects/demo' : '──────────────────────\n❯ \n──────────────────────'
+  it.each(['claude', 'codex'] as const)('stops %s before the correction, without waiting behind the active turn', async tool => {
+    setup(tool)
+    let reads = 0
+    mux.capture.mockImplementation(async () => ++reads <= 2 ? '• Working (42s • esc to interrupt)' : idle(tool))
+    mux.sendText.mockImplementationOnce(async (_name, text) => {
+      expect(mux.sendKey.mock.calls).toEqual([[PANE, 'esc']])
+      expect(reads).toBeGreaterThan(2)
+      expect(text).toContain('[from:weevboss]')
+      t.messages.push({ id: 'new', role: 'user', text: 'Use the approved logo', at: Date.now() })
+    })
+    const result = correct()
+    await vi.advanceTimersByTimeAsync(5000)
+    await expect(result).resolves.toMatchObject({ id: 's1' })
+    expect(mux.sendText).toHaveBeenCalledOnce()
+    if (tool === 'codex') expect(mux.sendText.mock.calls[0][2]).toBe('Enter')
+  })
+
+  it('waits for structured Claude to finish interrupting before sending', async () => {
+    setup('claude')
+    w.panes[0].mode = 'structured'
+    const busy = { ready: true, working: true, question: null, exited: null }
+    fakePump.mockClear().mockResolvedValueOnce(busy).mockResolvedValueOnce(busy)
+    const result = correct()
+    await vi.advanceTimersByTimeAsync(500)
+    await expect(result).resolves.toMatchObject({ id: 's1' })
+    expect(fakePump.mock.calls.map(([, req]) => req.op)).toEqual(['state', 'interrupt', 'state', 'send'])
+    expect(mux.sendKey).not.toHaveBeenCalled()
+  })
+
+  it('waits for the recorded stop instead of acknowledging Escape while Codex is still running', async () => {
+    setup('codex', { codexTurn: 'original' })
+    const { readLine } = await import('./transcripts.ts')
+    let finished = false
+    const stop = w.key('s1', 'esc').then(() => { finished = true })
+    await vi.advanceTimersByTimeAsync(500)
+    expect(finished).toBe(false)
+    readLine(t, { type: 'event_msg', timestamp: new Date().toISOString(), payload: { type: 'turn_aborted', turn_id: 'original' } })
+    await vi.advanceTimersByTimeAsync(300)
+    await stop
+    expect(w.sessions()[0].status).toBe('idle')
+    expect(mux.sendKey).toHaveBeenCalledOnce()
+  })
+
+  it('does not mix the restored Codex queue with the correction', async () => {
+    setup('codex')
+    const after = '■ Conversation interrupted\n\n› Routine follow-up\n\n  gpt-5 high · ~/projects/demo'
+    mux.capture.mockResolvedValueOnce('• Working (12s • esc to interrupt)\nQueued follow-up inputs\n ↳ Routine follow-up\n› ')
+      .mockResolvedValueOnce(after).mockResolvedValue(idle('codex'))
+    mux.sendText.mockImplementationOnce(async () => {
+      t.messages.push({ id: 'correction', role: 'user', text: 'Use the approved logo', at: Date.now() })
+      mux.capture.mockResolvedValue('• Working (12s • esc to interrupt)\n› ')
+    }).mockImplementationOnce(async () => {
+      mux.capture.mockResolvedValue('• Working (12s • esc to interrupt)\nQueued follow-up inputs\n ↳ Routine follow-up\n› ')
+    })
+    const result = correct()
+    await vi.advanceTimersByTimeAsync(5000)
+    await expect(result).resolves.toMatchObject({ id: 's1' })
+    expect(mux.clearRestoredQueue).toHaveBeenCalledOnce()
+    expect(mux.sendText.mock.calls.map(c => [c[1], c[2]])).toEqual([[expect.stringContaining('approved logo'), 'Enter'], ['Routine follow-up', 'Tab']])
+  })
+
+  it('does not send a correction when the stop never took effect', async () => {
+    setup('codex')
+    mux.capture.mockResolvedValue('• Working (42s • esc to interrupt)')
+    const refused = expect(correct()).rejects.toThrow(/confirm the stop/)
+    await vi.advanceTimersByTimeAsync(25_000)
+    await refused
+    expect(mux.sendText).not.toHaveBeenCalled()
+  })
+
+  it('keeps a Codex child distinct from its inherited parent history and lets the end event beat a stale spinner', async () => {
+    setup('codex')
+    const { readLine } = await import('./transcripts.ts')
+    const event = (type: string, payload: object) => readLine(t, { type, timestamp: new Date(NOW).toISOString(), payload })
+    event('session_meta', { id: 's1', cwd })
+    event('session_meta', { id: 'parent', cwd: '/elsewhere' })
+    expect(t.id).toBe('s1')
+    expect(t.cwd).toBe(cwd)
+    for (const type of ['turn_aborted','task_complete']) {
+      event('event_msg', { type: 'task_started', turn_id: 'current' })
+      event('event_msg', { type, turn_id: 'old' })
+      expect(w.sessions()[0].status).toBe('working')
+      event('event_msg', { type, turn_id: 'current' })
+      expect(w.sessions()[0]).toMatchObject({ status: 'idle', turnWorking: false, workStartedAt: null })
+    }
+    event('event_msg', { type: 'task_started', turn_id: 'new' })
+    expect(w.sessions()[0].status).toBe('working')
+  })
+
+  it.each(['codex', 'claude'] as const)('forwards a single signed interrupt to the remote %s owner', async tool => {
+    setup(tool)
+    const call = vi.fn(async () => ({ id: 's1' }))
+    vi.spyOn(w as any, 'remoteFor').mockReturnValue({ call })
+    await correct()
+    expect(call).toHaveBeenCalledWith('POST', '/api/sessions/s1/send-interrupt', expect.objectContaining({ text: expect.stringContaining('[from:weevboss]') }), 50_000)
+    expect(mux.sendKey).not.toHaveBeenCalled()
   })
 })

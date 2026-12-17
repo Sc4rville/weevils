@@ -4,6 +4,7 @@
 
 ## 2026-12
 
+- 2026-12-17 · Priority corrections stop Claude or Codex before delivery. Ended Codex turns free their Tempo seats immediately. Only saved starts promise a retry · r1328.
 - 2026-12-17 · Unfolded lists scroll in their own space: every finished session under « N done », the theme list bounded; theme names lowercase · 84b77f0
 - 2026-12-17 · Contrast, not lines (docs/design/contrast-not-lines.md): key box without underline/line/outlined pill; applied to For you results, proposals, agent keys, machine fields, option chips, search fields, Markdown tables · bd2c2d6
 - 2026-12-17 · One naming rule for every thread (convo/speakers.ts): no agent name over each reply in For you's side, side talks, sessions; For you's conversation wears its post's painted colour · 4d8aa0a

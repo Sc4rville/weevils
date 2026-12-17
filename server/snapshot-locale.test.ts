@@ -58,7 +58,8 @@ afterEach(() => { vi.clearAllTimers(); vi.useRealTimers(); vi.restoreAllMocks() 
 it('serves titles in each explicit locale before any event invalidates the snapshot, preserving identity and source', async () => {
  const source = { id:'handoff', title:'Relais Claude ↔ Codex', now:'Le passage est prêt', projectId:'weevils', machineId:'test', tool:'codex', status:'done', lastActivityAt:1000 } as Session
  const original=structuredClone(source)
- const sessions=vi.spyOn(w,'sessions').mockImplementation(() => [{...source,title:lang()==='en'?'Claude ↔ Codex handoff':source.title,now:lang()==='en'?'The handoff is ready':source.now}])
+ // The snapshot reads this machine's rows through listed() (those weevils works with, and those watched in a terminal).
+ const sessions=vi.spyOn(w,'listed').mockImplementation(() => ({sessions:[{...source,title:lang()==='en'?'Claude ↔ Codex handoff':source.title,now:lang()==='en'?'The handoff is ready':source.now}],watched:[]}))
  const pref=installationLang()
  const en=withLang('en',()=>w.snapshot())
  expect(withLang('en',()=>w.snapshot())).toBe(en)
@@ -70,7 +71,7 @@ it('serves titles in each explicit locale before any event invalidates the snaps
  expect(sessions).toHaveBeenCalledTimes(3)
 })
 it('keeps empty feeds empty across locales and invalidates cached content on a real event',()=>{
- const sessions=vi.spyOn(w,'sessions').mockReturnValue([])
+ const sessions=vi.spyOn(w,'listed').mockReturnValue({sessions:[],watched:[]})
  for(const l of ['en','fr','en'] as const) expect(withLang(l,()=>w.snapshot()).sessions).toEqual([])
  w.bump()
  withLang('en',()=>w.snapshot())

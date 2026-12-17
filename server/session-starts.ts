@@ -2,8 +2,9 @@ import { createHash, randomUUID } from 'node:crypto'
 import type { IncomingMessage } from 'node:http'
 import { trustedFrom, trustedSource } from './http.ts'
 import type { Weevils } from './core.ts'
-import { lang, withLang } from './i18n.ts'
-import { Outbox, OutboxDeferred, type OutboxTask } from './outbox.ts'
+import M from './i18n/core.ts'
+import { lang, tr, withLang } from './i18n.ts'
+import { Outbox, OutboxDeferred, OutboxError, type OutboxTask } from './outbox.ts'
 import { isWord, asksLater } from './tempo-service.ts'
 
 type Start = Omit<Parameters<Weevils['create']>[0], 'cwd'>
@@ -70,9 +71,14 @@ export class SessionStarts {
       if (!this.box.pending(lane)) {
         const text = a?.title || a?.text || input.title || summary || input.projectId || input.tool
         const body = { input, text, ask: a?.id, dispatches: a?.dispatches.length }
-        this.box.accept(randomUUID(), { url: '/api/sessions', locale: lang(), lane, body }, undefined, error)
+        try {
+          this.box.accept(randomUUID(), { url: '/api/sessions', locale: lang(), lane, body }, undefined, error)
+        } catch {
+          throw new OutboxError(503, tr(M).notKept(false))
+        }
       }
-      throw error
+      // Only a durable receipt earns a promise to retry.
+      throw new OutboxDeferred(error.retryAt, error.whenSaved ?? error.message, error.stepDue)
     }
   }
 

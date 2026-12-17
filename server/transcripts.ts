@@ -26,6 +26,10 @@ export interface Transcript {
   customTitle?: string
   firstPrompt?: string
   originator?: string
+  /** A fork may embed its parent's session_meta after its own header. */
+  codexOwner?: string
+  codexTurn?: string
+  codexEndedAt?: number
   /** claude -p (entrypoint sdk-*) : un appel ponctuel d'un script, pas une session de travail. */
   headless?: boolean
   openedAt: number
@@ -429,7 +433,8 @@ function codexLine(t: Transcript, o: any) {
   const at = o.timestamp ? Date.parse(o.timestamp) : 0
   const p = o.payload ?? {}
   if (o.type === 'session_meta') {
-    if (p.id) t.id = p.id
+    if (t.codexOwner && p.id !== t.codexOwner) return
+    if (p.id) t.id = t.codexOwner = p.id
     if (p.cwd) t.cwd = p.cwd
     t.originator = p.originator
     if (p.git?.branch) t.branch = p.git.branch
@@ -452,16 +457,21 @@ function codexLine(t: Transcript, o: any) {
       touch(t, at)
       t.phase = 'working'
       t.workStartedAt = at
+      t.codexTurn = p.turn_id
+      t.codexEndedAt = undefined
       t.stopError = undefined
-      touch(t, at)
+    } else if (p.turn_id && t.codexTurn && p.turn_id !== t.codexTurn) {
+      return // A late completion of the previous turn cannot end its successor.
     } else if (p.type === 'error') {
+      t.codexEndedAt = at
       // Erreur qui arrête le tour (limite d'usage, connexion, API) : comme côté Claude, du travail interrompu.
       t.stopError = stopErrorOf(at, p.codex_error_info ?? p.kind, String(p.message ?? ''))
       t.phase = 'idle'
       t.workStartedAt = null
       touch(t, at)
     } else if (p.type === 'task_complete' || p.type === 'turn_aborted') {
-      touch(t, at)
+      t.codexEndedAt = at
+      if (p.type === 'turn_aborted') stopped(t, at)
       t.phase = 'idle'
       t.workStartedAt = null
       touch(t, at)
@@ -490,6 +500,11 @@ function codexLine(t: Transcript, o: any) {
       touch(t, at)
       push(t, userMsg(p.id ?? `${t.id}-${at}`, text, at))
     } else if (p.role === 'assistant' && text) {
+      if (p.phase === 'final_answer') {
+        t.phase = 'idle'
+        t.workStartedAt = null
+        t.codexEndedAt = at
+      }
       touch(t, at)
       push(t, { id: p.id ?? `${t.id}-${at}-a`, role: 'assistant', text, at })
     }
@@ -498,6 +513,7 @@ function codexLine(t: Transcript, o: any) {
   if (p.type === 'function_call' || p.type === 'custom_tool_call' || p.type === 'local_shell_call') {
     t.phase = 'working'
     t.workStartedAt ??= at
+    t.codexEndedAt = undefined
     touch(t, at)
     let input: unknown = p.arguments ?? p.input ?? p.action ?? {}
     if (typeof input === 'string') {
@@ -547,6 +563,7 @@ export function parseTranscriptText(file: string, tool: Tool, text: string, maxM
 export function readMore(t: Transcript, size: number): boolean {
   if (size < t.offset) {
     // Fichier réécrit : on repart de zéro.
+    delete t.codexOwner; delete t.codexTurn; delete t.codexEndedAt
     Object.assign(t, emptyTranscript(t.file, t.tool))
   }
   if (size === t.offset) return false

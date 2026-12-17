@@ -245,48 +245,8 @@ export function ProjectGroup({ snap, project, color, current, open, page, boss, 
   // weevils' author's install: under « weevils », the version out and what waits on next for the next one (own.tsx).
   const om = useT(OM)
   const release = useReleaseNotes(!!boss && !!snap.config?.author)
-  return (
-    <section className={`nx-project band ${recursive ? 'recursive-identity' : ''} ${improving ? 'recursive-active' : ''}`} style={{ '--c': `var(--${color})` } as React.CSSProperties}>
-      <div className="nx-project-line">
-        {boss ? (
-          <div className={`nx-row nx-project-head nx-boss-row ${current === null ? 'nx-active' : ''}`}>
-            {/* Its logo opens weevboss's conversation; its name folds its sessions, like every project's name. */}
-            <button className="nx-boss-logo" onClick={() => open(null)} aria-label="Open weevboss"><WeevbossLogo className="nx-logo" /></button>
-            <button className="nx-fold" onClick={fold} aria-expanded={!folded}>
-              <span className="nx-row-title nx-project-name">weevils</span>
-              {sessions.some((s) => working(s) && !alone(snap, s)) && <span className="spin fluo"><Icon name="star" /></span>}
-            </button>
-          </div>
-        ) : (
-        <button className={`nx-row nx-project-head nx-repo-row ${busy ? 'nx-active' : ''}`} onClick={fold} aria-expanded={!folded}>
-          {/* In the weevils logo's column, its name under the « w » of weevils. */}
-          <span className="nx-repo-mark"><Icon name="repo" />{pinned && <PinMark name={project.name} onUnpin={() => showProject(project, false)} />}</span>
-          <span className="nx-row-title nx-project-name">{project.name}</span>
-          {sessions.some((s) => working(s) && !alone(snap, s)) && <span className="spin fluo"><Icon name="star" /></span>}
-        </button>
-        )}
-        {/* As on the original home band: « / » its files, « > » its page (what runs, its requests, its sessions). */}
-        <div className="chars">
-          {project.repos.length > 0 && (
-            <button className="ch" aria-label={`Files of ${project.name}`} onClick={() => page({ kind: 'files', projectId: project.id })}>
-              <Icon name="slash" />
-            </button>
-          )}
-          <button className="ch" aria-label={`Open ${project.name}`} onClick={() => page({ kind: 'project', projectId: project.id })}>
-            <G c=">" />
-          </button>
-        </div>
-      </div>
-      <Collapse open={!folded}>
-      {/* Its running site, if it has one: a quiet link to open it inside the app, unfolded only (sites.tsx). */}
-      <SiteRows project={project} page={page} />
-      {release && (
-        <button className="nx-row nx-sub nx-more nx-release-row" onClick={() => page({ kind: 'project', projectId: project.id })}>
-          <span className="nx-mark" />
-          <span className="nx-row-text"><span className="nx-row-sub">{sideLine(release, om)}</span></span>
-        </button>
-      )}
-      {[...active, ...(more ? done : [])].map((r) => {
+  // One row of the band, an active one or a finished one under « N done ».
+  const rowOf = (r: SideRow) => {
         // A row holding several runs unfolds them; any other row opens its session.
         const many = r.runs.length > 1
         const unfolded = many && unfoldedRuns.has(`${project.id}/${r.autoId}`)
@@ -331,7 +291,52 @@ export function ProjectGroup({ snap, project, color, current, open, page, boss, 
             )}
           </Fragment>
         )
-      })}
+  }
+  return (
+    <section className={`nx-project band ${recursive ? 'recursive-identity' : ''} ${improving ? 'recursive-active' : ''}`} style={{ '--c': `var(--${color})` } as React.CSSProperties}>
+      <div className="nx-project-line">
+        {boss ? (
+          <div className={`nx-row nx-project-head nx-boss-row ${current === null ? 'nx-active' : ''}`}>
+            {/* Its logo opens weevboss's conversation; its name folds its sessions, like every project's name. */}
+            <button className="nx-boss-logo" onClick={() => open(null)} aria-label="Open weevboss"><WeevbossLogo className="nx-logo" /></button>
+            <button className="nx-fold" onClick={fold} aria-expanded={!folded}>
+              <span className="nx-row-title nx-project-name">weevils</span>
+              {sessions.some((s) => working(s) && !alone(snap, s)) && <span className="spin fluo"><Icon name="star" /></span>}
+            </button>
+          </div>
+        ) : (
+        <button className={`nx-row nx-project-head nx-repo-row ${busy ? 'nx-active' : ''}`} onClick={fold} aria-expanded={!folded}>
+          {/* In the weevils logo's column, its name under the « w » of weevils. */}
+          <span className="nx-repo-mark"><Icon name="repo" />{pinned && <PinMark name={project.name} onUnpin={() => showProject(project, false)} />}</span>
+          <span className="nx-row-title nx-project-name">{project.name}</span>
+          {sessions.some((s) => working(s) && !alone(snap, s)) && <span className="spin fluo"><Icon name="star" /></span>}
+        </button>
+        )}
+        {/* As on the original home band: « / » its files, « > » its page (what runs, its requests, its sessions). */}
+        <div className="chars">
+          {project.repos.length > 0 && (
+            <button className="ch" aria-label={`Files of ${project.name}`} onClick={() => page({ kind: 'files', projectId: project.id })}>
+              <Icon name="slash" />
+            </button>
+          )}
+          <button className="ch" aria-label={`Open ${project.name}`} onClick={() => page({ kind: 'project', projectId: project.id })}>
+            <G c=">" />
+          </button>
+        </div>
+      </div>
+      <Collapse open={!folded}>
+      {/* Its running site, if it has one: a quiet link to open it inside the app, unfolded only (sites.tsx). */}
+      <SiteRows project={project} page={page} />
+      {release && (
+        <button className="nx-row nx-sub nx-more nx-release-row" onClick={() => page({ kind: 'project', projectId: project.id })}>
+          <span className="nx-mark" />
+          <span className="nx-row-text"><span className="nx-row-sub">{sideLine(release, om)}</span></span>
+        </button>
+      )}
+      {active.map(rowOf)}
+      {/* All the finished ones, in a space of their own height that scrolls inside itself, its edges fading: never a
+          long block pushing the side bar down (2026-12-17). */}
+      {more && done.length > 0 && <div className="nx-done-scroll">{done.map(rowOf)}</div>}
       {/* Its last line: the finished sessions waiting under « N done », and a small « + » right under its « > »
           that opens a new conversation in this repo, its box ready to write in (2026-11-26). */}
       <div className="nx-project-line nx-project-foot">
@@ -386,7 +391,7 @@ export function LooseRows({ snap, current, open, extra = [] }: { snap: Snapshot;
   return (
     <div className="nx-loose" aria-label={t.looseRows}>
       {active.map(row)}
-      {more && done.map(row)}
+      {more && done.length > 0 && <div className="nx-done-scroll">{done.map(row)}</div>}
       {done.length > 0 && (
         <button className="nx-row nx-sub nx-more" onClick={() => setMore((v) => (saveFold('__loose/done', v), !v))} aria-expanded={more}>
           <span className="nx-mark" />

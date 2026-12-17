@@ -4,7 +4,7 @@
 # X-Weevils-Local) : pas de code à fournir. Dans la prison d'une automatisation, ce fichier est caché : weevilsd la
 # reconnaît à son espace de processus et ne lui ouvre que ses routes (server/jail-peer.ts).
 #
-#   weevils sessions                     weevils read <id> [n]        weevils send <id> "message" [--say "ligne courte"]
+#   weevils sessions                     weevils read <id> [n]        weevils send <id> "message" [--interrupt] [--say "ligne courte"]
 #   weevils recall <id>                  rouvre mot pour mot une ligne du journal de weevboss (message, groupe g…, jour d…)
 #   weevils boss                         comment tourne weevboss et la taille de ce qu'il lit à chaque message
 #   weevils resume <id>                  relance une session coupée en plein travail (état « interrupted »)
@@ -95,7 +95,8 @@ wv_lang() {
 }
 if [ "$(wv_lang)" = fr ]; then
   # i18n-ignore : messages français, l'anglais est juste en dessous (même chose dans la branche else)
-  usage='weevils sessions                     weevils read <id> [n]        weevils send <id> "message" [--say "phrase courte"]
+  usage='weevils sessions                     weevils read <id> [n]        weevils send <id> "message" [--interrupt] [--say "phrase courte"]
+weevils send <id> "correction" --interrupt   arrête le tour en cours puis envoie la correction en priorité
 weevils resume <id>                  weevils new <projet> "message" [codex]   weevils projects
 weevils project new <nom>            weevils do "travail" [codex]   (new et do : --on <machine> pour la lancer sur cette machine ; --model, --effort, --kind light|usual|hard, --ask rN)
 weevils downloads [<machine>]        weevils fetch <machine>:<fichier> [dossier]   les téléchargements des autres machines, ici
@@ -174,7 +175,8 @@ weevils page proposal [<slug>]   la page, ses choix et l’état de chaque optio
   m_mem_usage='weevils mem search <mots> · mem add [rule|decision|fact] "texte" · mem rm <id>' # i18n-ignore
   m_evidence_bad='--demonstrated, --verified et --limit attendent un texte : où, dans quel environnement, ce qui manque' # i18n-ignore
 else
-  usage='weevils sessions                     weevils read <id> [n]        weevils send <id> "message" [--say "short line"]
+  usage='weevils sessions                     weevils read <id> [n]        weevils send <id> "message" [--interrupt] [--say "short line"]
+weevils send <id> "correction" --interrupt   stops the current turn and sends the correction next
 weevils resume <id>                  weevils new <project> "message" [codex]  weevils projects
 weevils project new <name>           weevils do "job" [codex]   (new and do: --on <machine> to start it on that machine; --model, --effort, --kind light|usual|hard, --ask rN)
 weevils downloads [<machine>]        weevils fetch <machine>:<file> [folder]   the downloads of the other machines, here
@@ -706,10 +708,10 @@ except Exception: print("")' 2>/dev/null)
     no_flag "$text" send
     # --for-user: weevboss passing on the person's own request (the server checks it is weevboss, in a turn they started).
     # --safe-resume: weevboss resuming an interrupted session on its own (the server refuses anything unsafe).
-    for_user=0; safe_resume=0
-    for flag in "${@:4}"; do case $flag in --for-user) for_user=1 ;; --safe-resume) safe_resume=1 ;; esac; done
+    for_user=0; safe_resume=0; interrupt=
+    for flag in "${@:4}"; do case $flag in --for-user) for_user=1 ;; --safe-resume) safe_resume=1 ;; --interrupt) interrupt=-interrupt ;; esac; done
     out=$("$py" -c 'import json,sys; d={"text":sys.argv[1],"from":sys.argv[2],"sourceThread":sys.argv[3],"say":sys.argv[5]}; d.update({"forUser":True} if sys.argv[4]=="1" else {}); d.update({"safeResume":True} if sys.argv[6]=="1" else {}); print(json.dumps(d))' "$text" "$sender_from" "$source_thread" "$for_user" "$say" "$safe_resume" \
-      | curl -s -m "$read_wait" -w '\n%{http_code}' -H 'content-type: application/json' --data-binary @- "$base/api/sessions/$id/send")
+      | curl -s -m "$read_wait" -w '\n%{http_code}' -H 'content-type: application/json' --data-binary @- "$base/api/sessions/$id/send$interrupt")
     code=${out##*$'\n'}
     if [ "$code" = 200 ]; then
       ran=$(printf '%s' "${out%$'\n'*}" | "$py" -c 'import json,sys; print(json.load(sys.stdin).get("command") or "")' 2>/dev/null || true)

@@ -5,5 +5,6 @@
 .fy-result .formats-image { display: block; width: 100%; margin-block: 12px; }
 .fy-result .formats-image img { display: block; width: 100%; max-height: 65vh; object-fit: contain; }
 .fy-result summary { cursor: pointer; min-height: 44px; padding-block: 12px; }
-.fy-result article, .fy-result-other { border-top: 1px solid currentColor; padding-block: 16px; }
+/* Each its own soft surface, apart by space: no rule between them (docs/design/contrast-not-lines.md). */
+.fy-result article, .fy-result-other { padding: 16px; margin-block: 8px; border-radius: var(--card-r, 10px); background: color-mix(in oklab, currentColor 7%, transparent); }
 .fy-result-source { white-space: pre-wrap; overflow-wrap: anywhere; }

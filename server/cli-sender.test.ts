@@ -12,11 +12,13 @@ const sources:Record<string,{tool:string;cwd:string}>={
 }
 let port=0
 const seen:{body:any;author:string|undefined;signed:string}[]=[]
+const paths: (string | undefined)[] = []
 const tokens:(string|undefined)[]=[]
 const server=http.createServer((req,res)=>{
  tokens.push(req.headers['x-weevils-local'] as string|undefined)
  if(req.method==='GET'){res.writeHead(200,{'content-type':'application/json'}).end(JSON.stringify({sessions:[{id:'target'}]}));return}
  let data='';req.on('data',chunk=>data+=chunk).on('end',()=>{
+  paths.push(req.url)
   const body=JSON.parse(data)
   if(req.url==='/api/run'){seen.push({body,author:undefined,signed:''});res.writeHead(200,{'content-type':'application/json'}).end(JSON.stringify({code:2,out:'gone\n',machine:'kusaila',text:'gone\n[exit 2 on kusaila]'}));return}
   if(body.machineId==='refuse-me'){res.writeHead(404,{'content-type':'application/json'}).end(JSON.stringify({error:'unknown machine: refuse-me. Nothing was started.'}));return}
@@ -154,4 +156,12 @@ it('publishes the person\'s decisions from a file, as written, and refuses a mis
  await expect(cli(['decisions',path.join(process.env.HOME!,'nowhere.json')],{})).rejects.toBeTruthy()
  expect((await sh(['decisions','--help'])).stdout).toContain('weevils decisions')
  expect(seen.length).toBe(before)
+})
+
+it('passes an explicit interrupt with the signed correction only when requested', async () => {
+ await cli(['send','target','Use the approved logo','--interrupt','--say','Wrong logo'],{CODEX_THREAD_ID:'boss-codex'})
+ expect(paths.at(-1)).toBe('/api/sessions/target/send-interrupt')
+ expect(seen.at(-1)).toMatchObject({author:'weevboss',body:{text:'Use the approved logo',say:'Wrong logo'}})
+ await cli(['send','target','A routine follow-up'],{CODEX_THREAD_ID:'boss-codex'})
+ expect(paths.at(-1)).toBe('/api/sessions/target/send')
 })

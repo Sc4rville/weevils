@@ -67,6 +67,8 @@ export interface MachineReading {
 
 export interface TempoDeps {
   held?: (ask: string) => boolean
+  /** Count seats from the current snapshot between the less frequent machine capacity reads. */
+  localMachine?: string
   dir: string
   accounts: () => Promise<AccountReading[]>
   machines: () => Promise<MachineReading[]>
@@ -410,7 +412,11 @@ export class TempoService {
 
   private state(now: number): TempoState {
     const mode = this.mode()
-    const st = { mode, machines: this.machines }
+    const sessions = this.d.sessions()
+    const local = this.d.localMachine
+    const machines = local ? this.machines.map(m => ({ ...m, working: sessions.reduce((n, s) =>
+      n + (!s.offline && (s.machineId ?? local) === m.id ? agentsIn(s) : 0), 0) })) : this.machines
+    const st = { mode, machines }
     const { cap, total } = seatsNow(st)
     this.bucket = refill(this.bucket, mode, cap, now)
     for (const p of Object.keys(this.s.backoff) as Provider[]) {
@@ -419,11 +425,11 @@ export class TempoService {
       else delete this.s.backoff[p]
     }
     const runningOn: Partial<Record<Provider, number>> = {}
-    for (const s of this.d.sessions()) {
+    for (const s of sessions) {
       const n = agentsIn(s)
       if (n) runningOn[providerOf(s.tool)] = (runningOn[providerOf(s.tool)] ?? 0) + n
     }
-    return { mode, accounts: this.accounts, machines: this.machines, bookings: this.s.bookings, bucket: this.bucket, backoff: this.s.backoff, runningOn, now }
+    return { mode, accounts: this.accounts, machines, bookings: this.s.bookings, bucket: this.bucket, backoff: this.s.backoff, runningOn, now }
   }
 
   /** Bookings given back: an agent that stopped working, a start weevboss never made. */
@@ -433,7 +439,9 @@ export class TempoService {
       if (!b.session) return now - b.at < PENDING_MS
       const s = byId.get(b.session)
       if (!s) return now - b.at < PENDING_MS
-      if (s.status === 'working' || s.status === 'needs_user') return true
+      if (s.status === 'working') return true
+      if (s.tool === 'codex' && s.lastActivityAt >= b.at) return false
+      if (s.status === 'needs_user') return true
       return now - Math.max(s.lastActivityAt, b.at) < IDLE_MS
     })
     this.s.paused = this.s.paused.filter((p) => now - p.at < 7 * DAY)
@@ -465,7 +473,7 @@ export class TempoService {
         total,
         mode: modeSeats(mode, total),
         working,
-        machines: this.machines.map((m) => ({ id: m.id, name: m.name, seats: seatsOf(m), working: m.online ? m.working : 0, online: m.online, gentle: m.gentle })),
+        machines: st.machines.map((m) => ({ id: m.id, name: m.name, seats: seatsOf(m), working: m.online ? m.working : 0, online: m.online, gentle: m.gentle })),
       },
       priorities: { ...this.store.choice.priorities },
       money: { capUsd: this.store.choice.moneyCapUsd, spentUsd: Math.round(this.moneySpent() * 100) / 100 },
@@ -476,7 +484,7 @@ export class TempoService {
   /** The view for the app; computed at the first call, then at every tick and every change. */
   async view(now = Date.now()): Promise<TempoView> {
     if (!this.last) await this.tick(now)
-    return this.last!
+    return this.d.localMachine ? this.compute(now) : this.last!
   }
 
   async setMode(mode: TempoMode, now = Date.now()): Promise<TempoView> {
@@ -520,6 +528,7 @@ export class TempoService {
    * in its repo and under the line, unless it is the person's own word. A Hold repo starts nothing but their word.
    */
   admitStart(o: { repo: string; tool: Provider; kind?: TaskKind; model?: ClaudeModel; effort?: Effort; ask?: string; word: boolean; stepDue?: boolean; parent?: string }, now = Date.now()): AdmitResult {
+    this.settle(now)
     const kind = o.kind ?? 'usual'
     const named = o.tool === 'claude' ? o.model : undefined
     const pending = o.ask ? this.s.bookings.find((b) => b.ask === o.ask && !b.session) : undefined

@@ -116,7 +116,7 @@ import { ExplicitReactions, isEmoji, isStateReaction, withBossReactions, withSes
 import type { WvSession } from './mux.ts'
 import { pumpCall, pumpCommand, pumpForget, pumpReady, pumpState, structuredOn } from './pump.ts'
 import { accounts, accountsOn } from './claude-accounts.ts'
-import { capture, commandBytes, commandRoom, type ScreenDialog, flatScreen, killWv, listWv, sendKey, sendText, sessionPath, setOpt, spawnWv, wvName } from './mux.ts'
+import { capture, clearRestoredQueue, commandBytes, commandRoom, type ScreenDialog, flatScreen, killWv, listWv, sendKey, sendText, sessionPath, setOpt, spawnWv, wvName } from './mux.ts'
 import TerminalM from './i18n/terminal.ts'
 import { codexModelSwitch, codexQueue, composerDraft, moves, readScreen, redactScreen, screenId, stuckChoices, stuckQuestion, type Hold, type Reading, type TerminalState } from './terminal.ts'
 import { activeRequestLang, installationLang, lang, onLangChange, readerLang, tr, user, withLang, type Lang } from './i18n.ts'
@@ -1528,6 +1528,7 @@ export class Weevils {
     let status: Session['status'] = 'idle'
     let attention: string | undefined
     if (!live || hook?.event === 'SessionEnd') status = 'done'
+    else if (t.codexEndedAt && t.phase === 'idle' && t.codexEndedAt >= t.lastActivityAt) status = 'idle'
     else if (daemon?.type === 'active' && !daemon.waiting) status = 'working'
     else if (daemon?.type === 'idle') status = 'idle'
     else if (pane?.screenAttention) {
@@ -1618,7 +1619,7 @@ export class Weevils {
       // Le titre choisi par l'utilisateur dans l'outil prime ; sinon celui du renommeur (ce dont la session parle maintenant) ; sinon le début.
       title: explicitTitle || relayTitle || presentation?.title || titleOf(t),
       // En attendant l'activité réécrite : le dernier pas de l'agent (outil) plutôt que l'ancienne tâche.
-      now: shortNow(presentation?.now || (t.phase === 'working' || pane?.screenWorking ? stepOf(t) : '')) || undefined,
+      now: shortNow(presentation?.now || (turnWorking ? stepOf(t) : '')) || undefined,
       status,
       ...(noticeId ? { noticeId } : {}),
       attention: status === 'needs_user' ? attention : undefined,
@@ -2510,29 +2511,30 @@ export class Weevils {
   private sendQueue = new Map<string, Promise<unknown>>()
   private lastSends = new Map<string, number>()
 
-  async send(id: string, text: string, from?: string, sourceThreadId?: string, origin?: RequestOrigin, safeResume = false): Promise<{ id: string; control?: 'model'; command?: string }> {
+  async send(id: string, text: string, from?: string, sourceThreadId?: string, origin?: RequestOrigin, safeResume = false, interrupt = false): Promise<{ id: string; control?: 'model'; command?: string }> {
+    if (interrupt && (safeResume || this.isBossTarget(id))) throw new OutboxError(409, tr(M).stopUnconfirmed)
     if (from && origin !== 'user') {
       // weevboss now runs as several instances at once (side talks): the server takes their actions one by one, and
       // the same words to the same session within 10 minutes are refused (two instances deciding the same thing).
       const target = this.resolveId(id)
       const run = (this.sendQueue.get(target) ?? Promise.resolve()).catch(() => undefined).then(async () => {
         const now = Date.now()
-        const key = `${target}\n${withoutContext(text).replace(/\s+/g, ' ').trim()}`
+        const key = `${interrupt ? 'interrupt:' : ''}${target}\n${withoutContext(text).replace(/\s+/g, ' ').trim()}`
         for (const [k, at] of this.lastSends) if (now - at > 10 * 60_000) this.lastSends.delete(k)
         if (this.lastSends.has(key)) throw new OutboxError(409, tr(M).alreadySent)
-        const r = await this.sendUnqueued(id, text, from, sourceThreadId, origin, safeResume)
+        const r = await this.sendUnqueued(id, text, from, sourceThreadId, origin, safeResume, interrupt)
         this.lastSends.set(key, Date.now())
         return r
       })
       this.sendQueue.set(target, run)
       return run
     }
-    return this.sendUnqueued(id, text, from, sourceThreadId, origin, safeResume)
+    return this.sendUnqueued(id, text, from, sourceThreadId, origin, safeResume, interrupt)
   }
 
-  private async sendUnqueued(id: string, text: string, from?: string, sourceThreadId?: string, origin?: RequestOrigin, safeResume = false): Promise<{ id: string; control?: 'model'; command?: string }> {
-    if (this.foryou && !from) return this.foryou.directRequest(text, this.resolveId(id), () => this.sendOne(id, text, from, sourceThreadId, origin, safeResume))
-    return this.sendOne(id, text, from, sourceThreadId, origin, safeResume)
+  private async sendUnqueued(id: string, text: string, from?: string, sourceThreadId?: string, origin?: RequestOrigin, safeResume = false, interrupt = false): Promise<{ id: string; control?: 'model'; command?: string }> {
+    if (this.foryou && !from) return this.foryou.directRequest(text, this.resolveId(id), () => this.sendOne(id, text, from, sourceThreadId, origin, safeResume, interrupt))
+    return this.sendOne(id, text, from, sourceThreadId, origin, safeResume, interrupt)
   }
 
   /**
@@ -2550,7 +2552,7 @@ export class Weevils {
     throw new OutboxError(409, tr(M).autoNeedsYou)
   }
 
-  private async sendOne(id: string, text: string, from?: string, sourceThreadId?: string, origin?: RequestOrigin, safeResume = false): Promise<{ id: string; control?: 'model'; command?: string }> {
+  private async sendOne(id: string, text: string, from?: string, sourceThreadId?: string, origin?: RequestOrigin, safeResume = false, interrupt = false): Promise<{ id: string; control?: 'model'; command?: string }> {
     if (isModelControl(text)) return {id:this.resolveId(id),control:'model'}
     if (/^\/(?:model|effort)\s+/i.test(text.trim())) { await this.command(id,text);return {id:this.resolveId(id),control:'model'} }
     // A setting command (/fast, /compact, /clear…) sent as a message is run as a command, never typed after a
@@ -2581,7 +2583,11 @@ export class Weevils {
     if (author) text = signAs(author, text, sourceThreadId)
     if (remote) {
       const s = this.snapshot().sessions.find((x) => x.id === id)
-      const result = await remote.call<{ id: string }>('POST', `/api/sessions/${encodeURIComponent(id)}/send`, { text, ...(safeResume ? { safeResume: true } : {}) })
+      const endpoint = `/api/sessions/${encodeURIComponent(id)}/send`
+      // A peer predating priority sends must refuse this path. Its ordinary send would silently queue.
+      const result = interrupt
+        ? await remote.call<{ id: string }>('POST', endpoint + '-interrupt', { text }, 50_000)
+        : await remote.call<{ id: string }>('POST', endpoint, { text, ...(safeResume ? { safeResume: true } : {}) })
       if (s) this.foryou?.resolveSession(s)
       return result
     }
@@ -2613,7 +2619,8 @@ export class Weevils {
       console.log(`[sessions] ${real.slice(0, 8)} : automatisation reprise par la personne, session ordinaire`)
     }
     if (handover !== 'user' && s.tool === 'codex' && this.codexBridge.can(real)) {
-      await this.codexBridge.send(real, text)
+      if (interrupt) await this.codexBridge.interrupt(real, text)
+      else await this.codexBridge.send(real, text)
       this.foryou?.resolveSession(s)
       return { id: real }
     }
@@ -2638,7 +2645,7 @@ export class Weevils {
     }
     if (pane) {
       console.log(`[sessions] ${pane.name} ← message${author ? ` (${author})` : ''} · ${text.replace(/\s+/g, ' ').slice(0, 60)}`)
-      await this.deliver(pane.name, real, text)
+      await this.deliver(pane.name, real, text, interrupt)
       this.foryou?.resolveSession(s)
       return { id: real }
     }
@@ -2778,6 +2785,11 @@ export class Weevils {
     }
     const real = this.resolveId(id)
     const s = this.snapshot().sessions.find((x) => x.id === real)
+    if (key === 'esc' && s?.tool === 'codex' && this.codexBridge.can(real)) {
+      await this.codexBridge.interrupt(real)
+      this.bump()
+      return
+    }
     const pane = this.paneFor(real)
     if (!pane) throw new Error(tr(M).noScreen)
     // A weevboss turn has no prompt to interrupt: Escape stops the turn (its transcript stays in the thread).
@@ -2832,10 +2844,24 @@ export class Weevils {
       this.stoppedAt.set(pane.name, Date.now())
       await Promise.race([this.deliveryLocks.get(pane.name)?.catch(() => undefined), sleep(3000)])
     }
+    const owner = key === 'esc' && pane.tool === 'codex' ? this.store.get(real) : undefined
+    if (owner && this.store.poll(owner.file)) this.bump()
+    if (owner?.phase === 'idle' && owner.codexEndedAt && owner.codexEndedAt >= owner.lastActivityAt) return
+    const turn = owner?.codexTurn
     console.log(`[sessions] ${pane.name} ← touche ${key}`)
     // Codex, stopped with messages in its queue: it puts them back in its input box instead of reading them.
     const waited = key === 'esc' && pane.tool === 'codex' ? codexQueue(await capture(pane.name).catch(() => '')) : []
     await sendKey(pane.name, key)
+    if (owner && turn) {
+      // The terminal accepted a key. Only the matching turn ending proves that the seat is free.
+      for (const end = Date.now() + 10_000; owner.phase === 'working' && owner.codexTurn === turn; ) {
+        if (Date.now() >= end) throw new OutboxError(409, tr(M).stopPending)
+        await sleep(150)
+        if (this.store.poll(owner.file)) this.bump()
+      }
+      if (owner.codexTurn !== turn) return
+      this.bump()
+    }
     if (waited.length) void this.sendCodexQueueBack(pane, waited)
   }
 
@@ -2932,7 +2958,9 @@ export class Weevils {
     if (!r.ok) {
       const mode = this.tempo.mode()
       const at = r.retryAt ? new Date(r.retryAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: userTz() }) : null
-      throw new OutboxDeferred(r.retryAt ?? Date.now() + 60_000, tr(M).tempoWaits(r.why, mode[0].toUpperCase() + mode.slice(1), LINE[mode], at), r.why === 'step')
+      const waiting = tr(M).tempoWaits(r.why, mode[0].toUpperCase() + mode.slice(1), LINE[mode], at)
+      const seats = r.why === 'seats' || r.why === 'repo'
+      throw new OutboxDeferred(r.retryAt ?? Date.now() + (seats ? 5000 : 60_000), tr(M).notKept(seats), r.why === 'step', waiting)
     }
     // The person's own start keeps their usual model unless they named one; an agent's or weevboss's gets the table's.
     const pick = named ?? (author && input.tool === 'claude' ? (r.claudeModel ?? undefined) : model)
@@ -3532,14 +3560,72 @@ export class Weevils {
    */
   private deliveryLocks = new Map<string, Promise<void>>()
 
-  private async deliver(pane: string, sessionId: string | undefined, text: string): Promise<void> {
+  private async deliver(pane: string, sessionId: string | undefined, text: string, interrupt = false): Promise<void> {
     const previous = this.deliveryLocks.get(pane) ?? Promise.resolve()
-    const next = previous.catch(() => undefined).then(() => this.deliverOne(pane, sessionId, text))
+    const next = previous.catch(() => undefined).then(async () => {
+      const managed = interrupt && sessionId ? this.panes.find(p => p.name === pane) : undefined
+      if (interrupt && !managed) throw new OutboxError(409, tr(M).stopUnconfirmed)
+      const restored = managed && sessionId ? await this.stopForCorrection(managed, sessionId) : undefined
+      await this.deliverOne(pane, sessionId, text, interrupt)
+      // A stopped Codex TUI restores its follow-ups into the composer. Only put back the exact
+      // queue we took out, after the correction was acknowledged, never a person's unrelated draft.
+      if (restored && restored !== text.replace(/\s+/g, ' ').trim()) await this.deliverOne(pane, sessionId, restored)
+    })
     this.deliveryLocks.set(pane, next)
     try { await next } finally { if (this.deliveryLocks.get(pane) === next) this.deliveryLocks.delete(pane) }
   }
 
-  private async deliverOne(pane: string, sessionId: string | undefined, text: string): Promise<void> {
+  /** Runs under the pane delivery lock. Escape being written is not confirmation of a stopped turn. */
+  private async stopForCorrection(pane: ManagedPane, id: string): Promise<string | undefined> {
+    const refused = () => new OutboxError(409, tr(M).stopUnconfirmed)
+    const deadline = Date.now() + 20_000
+    if (pane.mode === 'structured') {
+      let state = await pumpCall(pane.name, { op: 'state' })
+      if (state.working || state.question) state = await pumpCall(pane.name, { op: 'interrupt' })
+      while (state.working || state.question) {
+        if (Date.now() >= deadline || state.exited) throw refused()
+        await sleep(150)
+        state = await pumpCall(pane.name, { op: 'state' })
+      }
+      if (!state.ready || state.exited) throw refused()
+      return
+    }
+    const t = this.store.get(id)
+    if (t) this.store.poll(t.file)
+    const before = await capture(pane.name)
+    const reading = this.readPane(before, pane.name, pane.tool)
+    if (/trust|confiance/i.test(pane.screenAttention ?? '') || reading.state.kind === 'picker') throw refused()
+    const ended = t?.codexEndedAt && t.phase === 'idle' && t.codexEndedAt >= t.lastActivityAt
+    if (ended || (!reading.working && !pane.screenWorking && t?.phase !== 'working')) return
+    const turn = t?.codexTurn
+    const queue = pane.tool === 'codex' ? codexQueue(before) : []
+    const at = Date.now()
+    this.stoppedAt.set(pane.name, at)
+    await sendKey(pane.name, 'esc')
+    while (Date.now() < deadline) {
+      await sleep(150)
+      if (t && this.store.poll(t.file)) this.bump()
+      const screen = await capture(pane.name)
+      const r = this.readPane(screen, pane.name, pane.tool)
+      if (turn && t?.codexTurn !== turn) throw refused()
+      if (turn && t?.phase === 'working') continue
+      const confirmed = t?.phase === 'idle' && Math.max(t.stoppedAt ?? 0, t.codexEndedAt ?? 0, t.lastActivityAt) >= at
+      if (r.state.kind !== 'none' || r.queued || (!confirmed && (r.working || !r.composer || (!reading.working && !pane.screenWorking)))) continue
+      if (queue.length) {
+        const draft = composerDraft(screen)
+        if (!draft) continue
+        if (draft !== queue.join(' ').replace(/\s+/g, ' ').trim() || queue.some(q => q.endsWith('…'))) throw refused()
+        await clearRestoredQueue(pane.name)
+        const after = composerDraft(await capture(pane.name))
+        if (after === undefined || (after && after !== 'Ask Codex to do anything')) throw refused()
+        return draft
+      }
+      return
+    }
+    throw refused()
+  }
+
+  private async deliverOne(pane: string, sessionId: string | undefined, text: string, interrupt = false): Promise<void> {
     const managed = this.panes.find((p) => p.name === pane)
     // A model chosen in the app goes in first, so this message is answered by it.
     if (sessionId && this.modelWish.has(sessionId)) await this.applyModelWish(sessionId)
@@ -3560,7 +3646,8 @@ export class Weevils {
       if (reading.state.kind === 'question' || reading.state.kind === 'auto' || reading.state.kind === 'picker')
         throw new OutboxError(409, tr(M).notReceived(reading.state.kind === 'question' ? reading.state.question : tr(TerminalM).choiceGone))
       const t = sessionId ? this.store.get(sessionId) : undefined
-      const queued = reading.working || t?.phase === 'working'
+      const ended = t?.codexEndedAt && t.phase === 'idle' && t.codexEndedAt >= t.lastActivityAt
+      const queued = !interrupt && !ended && (reading.working || t?.phase === 'working')
       const before = Date.now()
       this.typedAt.set(pane, Date.now())
       await sendText(pane, fitTerminal(text), queued ? 'Tab' : 'Enter')

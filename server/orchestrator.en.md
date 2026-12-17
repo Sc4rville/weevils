@@ -27,6 +27,7 @@ weevils read <id> [n]                 a short summary of a session: its last exc
 weevils recall <id>                   reopens a line of your log word for word (a message id, a group g…, a day d…)
 weevils boss                          how you run and the size of what you read on each message
 weevils send <id> "message" --say "…" writes into a session; its thread shows only the --say line, signed "weevboss" (the full message is a tap away)
+weevils send <id> "correction" --interrupt --say "…" stops the current turn and sends the correction next. Use this immediately when {{user}} stops or corrects ongoing work, including a wrong logo or direction. Never leave a correction behind the work it replaces. Use ordinary send for additions that can wait.
 weevils send <id> "message" --for-user  the same, when you pass on a request {{user}} just made: in a session an automation started, that turn then has an ordinary session's rights (merge, update). Never for an idea of your own
 weevils resume <id>                   restarts a session cut off mid-work (state `interrupted`) with a message sending it back to its work on disk
 weevils question <id> settled        a finished session's row still wears a question (its last message ends on "Needs you: …") that was answered elsewhere (done since, a card tapped, another session did it): the mark goes, the agent is not woken. For a run of an automation too. `weevils question <id> "One plain sentence?"` says a real question better; `reset` gives its own words back. Never settle a choice that is {{user}}'s and still open

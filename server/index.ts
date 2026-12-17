@@ -778,6 +778,7 @@ const tempo = ORCHESTRATOR
       dir: DATA_DIR,
       accounts: tempoAccounts,
       held: id => starts.has(id),
+      localMachine: MACHINE.id,
       machines: tempoMachines,
       sessions: () => w.snapshot().sessions,
       projects: () => w.snapshot().projects,
@@ -1571,15 +1572,17 @@ const routes: [string, RegExp, Handler][] = [
     d ? json(res, 200, d) : json(res, 404, { error: tr(M).subagentNotFound })
   }],
   ['GET', /^\/api\/sessions\/([^/]+)\/screen$/, async (_req, res, _u, [id]) => json(res, 200, { screen: await w.screen(decodeURIComponent(id)) })],
-  ['POST', /^\/api\/sessions\/([^/]+)\/send$/, async (req, res, u, [id]) => {
+  ['POST', /^\/api\/sessions\/([^/]+)\/send(-interrupt)?$/, async (req, res, u, [id, priority]) => {
     const body = await readBody(req)
-    door.guard(req, u.pathname, body)
+    door.guard(req, u.pathname.replace(/\/send-interrupt$/, '/send'), body)
     // « from » (weevils, ou un auteur déclaré) n'est accepté que d'une requête locale (l'orchestrateur, la commande weevils), jamais du téléphone.
     const from = trustedFrom(req, body, sourceAuthor)
     if (from && flagOnly(String(body.text ?? ''))) return json(res, 400, { error: tr(M).flagOnly(String(body.text).trim().slice(0, 40)) })
     // A signed brief: the thread shows its spoken line (--say), or one written for it (server/brief-says.ts).
     if (from) saysFor(String(body.text ?? ''), body.say)
-    json(res, 200, await w.send(decodeURIComponent(id), String(body.text ?? ''), from, trustedSource(req,body,sourceAuthor), requestOrigin(req, body, from), body.safeResume === true))
+    const interrupt = !!priority
+    if (interrupt && (jailedPeer(req.socket) || (!isLocal(req) && !door.speaksForUser(req)))) return json(res, 403, { error: tr(M).bossUserOnly })
+    json(res, 200, await w.send(decodeURIComponent(id), String(body.text ?? ''), from, trustedSource(req,body,sourceAuthor), requestOrigin(req, body, from), body.safeResume === true, interrupt))
   }],
   // What happened in weevboss's thread while the person was away, for the card the app folds it into (server/thread-digest.ts).
   ['POST', /^\/api\/main\/digest$/, async (req, res) => {

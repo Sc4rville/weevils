@@ -48,6 +48,7 @@ const connect: Connect = async (socket, run) => {
 
 export class CodexBridge {
   private loaded = new Set<string>()
+  private stopping = new Set<string>()
   private activity = new Map<string, { type: 'active' | 'idle'; waiting: boolean; at: number }>()
   private queued = new Map<string,{count:number;at:number;items?:{id:string;text:string;at:number}[]}>()
   /** When each entry of a native queue was first seen there (the daemon gives no time for them). */
@@ -142,7 +143,7 @@ export class CodexBridge {
     if (status?.type === 'active' || status?.type === 'idle') this.activity.set(id, { type: status.type, waiting: Array.isArray(status.activeFlags) && status.activeFlags.some((f: string) => f === 'waitingOnApproval' || f === 'waitingOnUserInput'), at: Date.now() })
     const queue = await rpc('thread/queue/list', { threadId: id })
     this.queued.set(id,{count:queue.data?.length??0,at:Date.now(),items:this.items(id,queue.data)})
-    if (status?.type !== 'idle') return
+    if (status?.type !== 'idle' || this.stopping.has(id)) return
     const first = queue.data?.[0]
     if (!first?.clientUserMessageId?.startsWith('weevils:')) return
     const remaining=Math.max(0,(queue.data?.length??1)-1)
@@ -204,6 +205,37 @@ export class CodexBridge {
       return {threadId:id,tool:'codex',models,selected:{model:state.thread?.model??undefined,effort:state.thread?.reasoningEffort??undefined},active:state.thread?.status?.type==='active',appliesTo:'next-turn'}
     })
   }
+  /** Stop only the observed turn. A correction starts directly, ahead of the durable follow-up queue. */
+  async interrupt(id: string, correction?: string) {
+    if (!this.socket || this.stopping.has(id)) throw new Error(tr(M).unavailable)
+    this.stopping.add(id)
+    try {
+      await this.transport(this.socket, async rpc => {
+        if (!(await this.ids(rpc)).has(id)) throw new Error(tr(M).unavailable)
+        const read = async (includeTurns = false) => (await rpc('thread/read', { threadId: id, includeTurns })).thread
+        const current = await read(true)
+        if (current?.status?.type === 'active') {
+          const turn = current.turns?.findLast((t: { status: string }) => t.status === 'inProgress')
+          if (!turn?.id) throw new Error(tr(M).unavailable)
+          await rpc('turn/interrupt', { threadId: id, turnId: turn.id })
+          const deadline = Date.now() + 20_000
+          while ((await read())?.status?.type !== 'idle') {
+            if (Date.now() >= deadline) throw new Error(tr(M).unavailable)
+            await new Promise(resolve => setTimeout(resolve, 150))
+          }
+        } else if (current?.status?.type !== 'idle') throw new Error(tr(M).unavailable)
+        this.activity.set(id, { type: 'idle', waiting: false, at: Date.now() })
+        if (correction) {
+          const result = await rpc('turn/start', { threadId: id,
+            clientUserMessageId: `weevils:${deliveryContext.getStore()?.messageId ?? crypto.randomUUID()}`,
+            input: [{ type: 'text', text: correction, text_elements: [] }] })
+          if (!result.turn?.id) throw new Error(tr(M).uncertain)
+          this.activity.set(id, { type: 'active', waiting: false, at: Date.now() })
+        }
+      })
+    } finally { this.stopping.delete(id); this.changed() }
+  }
+
   async send(id: string, text: string) {
     if (!this.socket) throw new Error(tr(M).unavailable)
     await this.transport(this.socket, async rpc => {

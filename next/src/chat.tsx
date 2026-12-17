@@ -14,13 +14,14 @@ import type { Message, ReplyTo } from '../../shared/api.ts'
 import { Composer as AppComposer, Messages, Prose, ReactionSlot, ReplyQuote, sentPhotos, type Attachment } from '../../src/ui/bits.tsx'
 import { StreamedDraft, held } from '../../src/ui/convo/thread.tsx'
 import { Done, Presence, useTurnEnd } from '../../src/ui/convo/presence.tsx'
-import { FollowDown } from '../../src/ui/followdown.tsx'
+import { FollowDown, lastBand } from '../../src/ui/followdown.tsx'
 import { draftQuote } from '../../src/ui/reply-quote.ts'
 import { useThreadReactions } from './reactions.tsx'
 import { FindBar } from './find.tsx'
 import { PagePeek, peeksOf } from './page-peek.tsx'
+import { NewResultsLine, ResultsDigest, useNewResults } from '../../src/ui/results.tsx'
 import { ownHosts } from '../../src/ui/own-hosts.ts'
-import { useFollow } from '../../src/ui/follow.ts'
+import { flash, useFollow } from '../../src/ui/follow.ts'
 import { useOlderMessages } from '../../src/ui/older-messages.ts'
 import { threadSource } from '../../src/ui/askthread.tsx'
 import { Ctx } from '../../src/ui/app-context.tsx'
@@ -28,6 +29,7 @@ import { visible } from './data.ts'
 import { attachmentUrl, userCaption, userPhotos } from '../../src/ui/format.ts'
 import { stillPending, words, type Pending } from './pending.ts'
 import { LabList, LabSwitch, useLab } from './lab.tsx'
+import { useReplySuggestions } from './suggest.ts'
 import { api } from '../../src/api.ts'
 import { useT } from '../../src/i18n/index.ts'
 import LM from '../../src/i18n/lab.ts'
@@ -148,18 +150,40 @@ export function Chat({ id, messages: thread, working: busy, draft, draftReplyTo,
     return known && onWay.length ? [...known, ...onWay.map((p) => ({ id: `pending-${p.key}`, role: 'user' as const, text: p.text, at: p.at ?? 0, photos: p.photos, accepted: p.accepted, behind: p.behind }))] : known
   }, [known, pending])
   const last = shown.at(-1)
-  const follow = useFollow(scroll, true, 120, `${last?.id}:${last?.text.length}:${pending.length}:${working}:${draft?.length ?? 0}`)
+  // While the digest of new results is unfolded, the thread holds still on it (what arrives is said by the down sign).
+  const [digest, setDigest] = useState<{ id: string }[] | null>(null)
+  const follow = useFollow(scroll, true, 120, `${last?.id}:${last?.text.length}:${pending.length}:${working}:${draft?.length ?? 0}`, !!digest)
   useEffect(() => setPending([]), [id])
   const waiting = working || pending.length > 0
   // A long turn that ends while you look says so for a moment, where the line at work was (convo/presence.tsx).
   const turn = useTurnEnd(working)
   const draftQ = draftQuote(messages ?? [], draftReplyTo, pending.length)
   const quoteW = useGutter(scroll)
+  // weevboss's thread: what came back and was not seen yet (src/ui/results.tsx), counted on a line over the thread; a
+  // tap unfolds it at the thread's end, the ones it held then, so a card seen does not slip away under the finger.
+  const fresh = useNewResults()
+  const digestEl = useRef<HTMLDivElement>(null)
+  const toggleDigest = () => setDigest((d) => (d ? null : fresh.map((i) => ({ id: i.id }))))
+  useEffect(() => {
+    if (!digest) return
+    // After the thread's own follow has settled on its end: the digest's start comes to the top.
+    const t = setTimeout(() => digestEl.current?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }), 150)
+    return () => clearTimeout(t)
+  }, [digest])
 
   // The onboarding lab, when this instance runs it (next/src/lab.tsx): on weevboss's screen only.
   const lab = useLab()
   const remarking = id === null && lab.on
   const lt = useT(LM)
+  const findRow = id === null && !(flow && !remarking)
+  const goDown = () => {
+    follow.toEnd()
+    // Once the glide has landed: « here it is ».
+    window.setTimeout(() => flash(lastBand(scroll.current)), 520)
+  }
+
+  // weevboss's thread: replies it suggests, inside the empty box (./suggest.ts), when this install has them on.
+  const replies = useReplySuggestions(id === null && !remarking && !flow ? messages : null, working || pending.length > 0, id === null)
 
   const submit = async (text: string, files?: Attachment[]) => {
     if (remarking) {
@@ -168,6 +192,7 @@ export function Chat({ id, messages: thread, working: busy, draft, draftReplyTo,
       await api.labRemark(text, context, files?.map((f) => ({ name: f.name, type: f.type, data: f.data })))
       return
     }
+    if (id === null) replies.onSent(text)
     const key = crypto.randomUUID()
     // A capture comes as its path in the library and what it shows (held-capture.ts): the stand-in shows it as the thread
     // will, its picture and your words only.
@@ -208,6 +233,7 @@ export function Chat({ id, messages: thread, working: busy, draft, draftReplyTo,
 
   return (
     <>
+      {id === null && <NewResultsLine count={fresh.length} open={!!digest} onToggle={toggleDigest} />}
       <div className="nx-scroll" ref={scroll}>
         <div className={quoteW ? 'nx-thread gutter' : 'nx-thread'} style={quoteW ? ({ '--quote-w': `${quoteW}px` } as React.CSSProperties) : undefined}>
           {loading && <WeevilLoading kind="messages" />}
@@ -218,6 +244,9 @@ export function Chat({ id, messages: thread, working: busy, draft, draftReplyTo,
               <Messages messages={withMine ?? messages} author={author} working={working} everything={everything || finding} older={older} {...(id === null ? boss(messages) : {})}
                 onNow={stopTurn} draft={draftSlot} />
             </ReactionSlot.Provider>,
+          )}
+          {id === null && digest && (
+            <div ref={digestEl} className="msg band nx-digest"><div className="in"><ResultsDigest list={digest} /></div></div>
           )}
           {id === null && <SyncLine />}
           {/* The line at work keeps its place at the foot of the thread, someone working or not: nothing in the thread
@@ -239,10 +268,11 @@ export function Chat({ id, messages: thread, working: busy, draft, draftReplyTo,
           <OutboxStatus scope={id === null ? '/api/main' : `/api/sessions/${encodeURIComponent(id)}/`} />
         </div>
       </div>
-      {/* Something arrived under what you read: said at the foot of the thread, one tap glides down to it. */}
-      <div className="nx-more"><FollowDown show={follow.behind} body={scroll} toEnd={follow.toEnd} /></div>
+      {/* Something arrived under what you read: in weevboss's thread the find row's back sign turns into a down arrow
+          over the box (never over the thread's words); elsewhere said at the foot of the thread. One tap glides down. */}
+      {!findRow && <div className="nx-more"><FollowDown show={follow.behind} body={scroll} toEnd={follow.toEnd} /></div>}
       {/* A setup question owns the box (setup.tsx SetupComposer): no find signs over it meanwhile. */}
-      {id === null && !(flow && !remarking) && <div className="nx-find-row"><FindBar thread={threadEl} onActive={setFinding} /></div>}
+      {findRow && <div className="nx-find-row"><FindBar thread={threadEl} onActive={setFinding} down={{ show: follow.behind, go: goDown }} /></div>}
       <div className={`nx-composer${remarking ? ' lab-on' : ''}`}>
         {remarking && lab.state && <LabList state={lab.state} />}
         <div className="lab-field">
@@ -251,7 +281,7 @@ export function Chat({ id, messages: thread, working: busy, draft, draftReplyTo,
         <AppComposer multiline voice voiceSends={id === null} sayErrors draftKey={remarking ? 'lab:remark' : `session:${id ?? '__main'}`} placeholder={remarking ? lt.remark : placeholder} label={remarking ? lt.remark : label}
           captureTo={{ to: id ?? 'weevboss', feedback: id === null }}
           onSend={(text) => submit(text).then(() => undefined)} onAttach={(text, files) => submit(text, files).then(() => undefined)}
-          onStop={stopTurn} />
+          onStop={stopTurn} suggest={id === null && !remarking ? replies.suggest : undefined} />
         )}
         </div>
       </div>

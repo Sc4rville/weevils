@@ -2,7 +2,8 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { isSmallTalk, liveDigest, nowLine, recentTail, turnWeight } from './boss-live.ts'
+import { isSmallTalk, liveDigest, nowLine, recentTail, resultsDigest, turnWeight } from './boss-live.ts'
+import type { ResultLine } from '../shared/results.ts'
 import { BossTurns, LIGHT_TURN } from './boss-turns.ts'
 
 const NOW = Date.UTC(2026, 10, 24, 17, 5)
@@ -124,5 +125,21 @@ describe('small talk', () => {
     expect(full.liveEffort).toBeUndefined()
     expect(full.prompt).toContain('Open requests')
     expect(full.command[full.command.indexOf('--effort') + 1]).toBe('high')
+  })
+})
+
+describe('results the person has not seen', () => {
+  const now = Date.UTC(2026, 11, 17, 21, 0)
+  const line = (over: Partial<ResultLine>): ResultLine => ({ id: 's:abc', title: 'Jump physics', state: 'done', at: now - 3 * 60_000, seen: false, ...over })
+  it('nothing unseen: nothing said', () => expect(resultsDigest([], now)).toBe(''))
+  it('one line each with its For you id, where it stands and how to bring it back; at most a dozen', () => {
+    const out = resultsDigest([line({ project: 'myshop', text: 'Double jump added.' }), line({ id: 'b:1', title: 'Pick a server', state: 'waiting', at: now - 2 * 3600_000 })], now)
+    expect(out).toContain('NOT seen yet (2')
+    expect(out).toContain('```results')
+    expect(out).toContain('- s:abc · done · 3 min ago · myshop · Jump physics — Double jump added.')
+    expect(out).toContain('- b:1 · waits on them · 2 h ago · Pick a server')
+    const many = resultsDigest(Array.from({ length: 15 }, (_, i) => line({ id: `s:${i}` })), now)
+    expect(many.split('\n').filter((l) => l.startsWith('- '))).toHaveLength(12)
+    expect(many).toContain('(3 more: weevils results)')
   })
 })

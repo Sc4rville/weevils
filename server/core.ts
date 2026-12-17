@@ -68,7 +68,7 @@ import { detectLang } from '../shared/detect-lang.ts'
 import { devilConfig, devilMessages, devilSend, devilTalk, devilWorking } from './devil.ts'
 import { claudeHere, claudeLogged, isLoginCommand, withoutContext, type Setup } from './setup.ts'
 import { BOSS_DIR, BOSS_MCP, BOSS_MODELS, BOSS_TURNS, BossTurns, modeSections, orchTranscriptsDir, queuedCids, type PreparedTurn } from './boss-turns.ts'
-import { liveDigest, turnWeight } from './boss-live.ts'
+import { liveDigest, resultsDigest, turnWeight } from './boss-live.ts'
 import { userTz, userTzOr } from './user-time.ts'
 import { aheadCommand, BOSS_WARM, SPARE_MAX_AGE_MS, SPARE_VERSION, spareWaiting, type Spare } from './boss-warm.ts'
 import { SideProc } from './side-proc.ts'
@@ -89,6 +89,8 @@ import { FOLD_SCHEMA, SideTalks, foldPrompt, talkTitle, type Fold, type ForkHook
 import { BriefSays } from './brief-says.ts'
 import { QuoteLines } from './quote-lines.ts'
 import { ThreadDigests } from './thread-digest.ts'
+import { ReplySuggestions, suggestionsOn, variantOf, type SuggestionEvent, type Suggested } from './reply-suggestions.ts'
+import { configValue } from './your-factory.ts'
 import type { Memory } from './memory.ts'
 import type { Optimizers } from './optimizers.ts'
 import type { Sleep } from './sleep.ts'
@@ -863,6 +865,8 @@ export class Weevils {
   /** The few words of a fold of weevboss's thread, what happened while the person was away (server/thread-digest.ts). */
   readonly digests = new ThreadDigests(path.join(DATA_DIR, 'thread-digests.json'), (prompt) => (process.env.VITEST ? Promise.reject(new Error('no model in tests')) : haiku(prompt, 90_000))) // i18n-ignore: internal
   readonly quoteLines = new QuoteLines(path.join(DATA_DIR, 'quote-lines.json'), (prompt) => (process.env.VITEST ? Promise.reject(new Error('no model in tests')) : haiku(prompt, 60_000))) // i18n-ignore: internal
+  /** Reply suggestions in weevboss's box (server/reply-suggestions.ts): a cheap model, once per reply, never waited on. */
+  readonly suggestions = new ReplySuggestions(path.join(DATA_DIR, 'reply-suggestions'), (prompt) => (process.env.VITEST ? Promise.reject(new Error('no model in tests')) : haiku(prompt, 30_000))) // i18n-ignore: internal
   readonly says = new BriefSays(path.join(DATA_DIR, 'brief-says.json'), (prompt) => (process.env.VITEST ? Promise.reject(new Error('no model in tests')) : haiku(prompt, 90_000))) // i18n-ignore: internal
   private codexBridge = new CodexBridge(process.env.WEEVILS_CODEX_SOCKET ?? '', undefined, () => this.bump(), path.join(DATA_DIR,'session-names.json'), () =>
     this.store.all().filter(t => t.tool === 'codex' && t.originator !== 'codex_exec' && Date.now()-t.lastActivityAt < RECENT_MS).map(t => t.id))
@@ -3993,6 +3997,30 @@ export class Weevils {
     return list.length < 2 ? Promise.resolve(null) : this.digests.get(list, this.speakerLang())
   }
 
+  /** Reply suggestions are on for this install: WEEVILS_SUGGESTIONS=1 in its config (read at each call), off by default. */
+  suggestionsOn(): boolean {
+    return suggestionsOn(configValue(CONFIG_FILE, 'WEEVILS_SUGGESTIONS') ?? process.env.WEEVILS_SUGGESTIONS)
+  }
+
+  /** GET /api/main/suggestions: what the person could send after weevboss's reply `after` (server/reply-suggestions.ts).
+   *  Only for the thread's last message, a reply of weevboss's, while no turn is under way: anything else is stale and
+   *  gets none. Read from the thread here, never from the request. */
+  async mainSuggestions(after: string): Promise<{ off: true } | { stale: true } | Suggested | null> {
+    if (!this.suggestionsOn()) return { off: true }
+    const said = this.orchestratorMessages().filter((m) => m.role === 'user' || m.role === 'assistant')
+    const last = said.at(-1)
+    if (!last || last.id !== after || last.role !== 'assistant' || last.notice || this.orchestratorWorking(Date.now())) return { stale: true }
+    const variant = variantOf(configValue(CONFIG_FILE, 'WEEVILS_SUGGESTIONS_VARIANT') ?? process.env.WEEVILS_SUGGESTIONS_VARIANT)
+    const got = await this.suggestions.get(after, said, this.speakerLang(), variant)
+    // A message came in meanwhile: these no longer fit.
+    return got && this.orchestratorMessages().filter((m) => m.role === 'user' || m.role === 'assistant').at(-1)?.id === after ? got : { stale: true }
+  }
+
+  /** POST /api/main/suggestions/event: what the person did with them (shown, picked, sent, reworded, their own). */
+  mainSuggestionEvent(e: SuggestionEvent) {
+    if (this.suggestionsOn()) this.suggestions.record(e)
+  }
+
   /** The one clean line that says what a reply of weevboss answers (server/quote-lines.ts): a message of the person in
    *  its thread, rewritten in the language they write in. null until it is written. */
   mainQuoteLine(id: string): Promise<string | null> {
@@ -4729,13 +4757,18 @@ export class Weevils {
     return list.length ? `Proposal pages (the person chooses there; weevils page proposal <slug> reads one):\n${list.map((p) => `- ${proposalLine(p)}`).join('\n')}` : '' // i18n-ignore: model context, never shown
   }
 
+  /** What came back that the person has not seen yet (shared/results.ts): weevboss brings these, never the seen ones. */
+  private resultsLive(now: number): string {
+    return resultsDigest(this.foryou?.results({}, now) ?? [], now)
+  }
+
   /** The live part of a turn's hidden block: date and time, machines, sessions and their state (server/boss-live.ts). */
   private bossLive(now: number): string {
     try {
       const turns = this.bossTurns
       const live = liveDigest(this.snapshot(), now, (s) => !!turns?.isTurn(s.id) || s.id === this.orchestratorId || isScratchDir(s.cwd) || isTestBrief(this.store.get(s.id)?.firstPrompt), undefined, this.foryou?.sessionLinks())
       // What the other instances of weevboss are doing (side talks), for every one of them, the main one included.
-      return [live, this.sideTalks?.live(now) ?? '', this.proposalsLive(now)].filter(Boolean).join('\n\n')
+      return [live, this.sideTalks?.live(now) ?? '', this.proposalsLive(now), this.resultsLive(now)].filter(Boolean).join('\n\n')
     } catch (e) {
       console.error(`[weevboss] live digest: ${(e as Error).message}`)
       return ''

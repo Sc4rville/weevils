@@ -1332,16 +1332,65 @@ html ::-webkit-scrollbar { display: none; }
 .nx-recent-scroll:has(> :nth-child(7)) { padding-bottom: 14px; mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent); background: var(--agent); }
 .nx-recent.nx-recent-row { height: 28px; }
 
-/* A page in weevboss's thread (next/src/page-peek.tsx, docs/design/chat-pages.md): the page itself under the reply
-   that links it, at the reading column's width, scrolling inside its own height so the thread always shows above and
-   below it on a phone. Its own ground sets it apart: no line, no frame, the theme's bubble corners. */
-.nx-page-in {
-  margin: 10px 0 0;
-  height: min(64dvh, 600px);
-  border-radius: var(--bubble-r, 0);
-  overflow: hidden;
-  background: color-mix(in oklab, var(--ink) 6%, transparent);
-  overscroll-behavior: contain;
+/* A page in weevboss's thread (next/src/page-peek.tsx, docs/design/chat-pages.md): at the end of the reply that links
+   it, the page itself, small, in For you's own phone mockup (foryou-mockup.css) lying flat on the thread; a tap opens
+   it full width. Nothing scrolls inside it. */
+.nx-page-in { container-type: inline-size; display: flex; margin: 14px 0 4px; padding: 4px 0 12px var(--pad); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.nx-page-in:focus-visible { outline: var(--focus-halo); outline-offset: 4px; }
+/* No tilt, a slimmer screen, at most half the screen's height. */
+.nx-page-in .fy-mock { --ry: 0deg; --rx: 0deg; --rz: 0deg; --k: 1; --mw: 62cqw; --mx: 280px; --cap: min(50dvh, 500px); transition: none; }
+.nx-page-in .fy-mock-screen { background: var(--agent); color: var(--ink); }
+/* The page at a phone's width, shrunk into the screen; nothing in it takes a tap (the phone is the link). */
+.nx-page-fit { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.nx-page-phone { position: absolute; top: 0; left: 0; display: block; transform-origin: 0 0; }
+.nx-page-phone > iframe { display: block; width: 100%; height: 100%; border: 0; background: #fff; }
+/* A Markdown page or a proposal, drawn by the app: the theme's ground and words, a phone's margins and sizes. */
+.nx-page-mini { box-sizing: border-box; height: 100%; padding: 46px 20px 20px; font-size: 17px; line-height: 1.45; overflow: hidden; }
+.nx-page-mini .md-h1, .nx-page-mini-t { margin: 0 0 12px; font-size: 1.6rem; font-weight: 800; line-height: 1.15; letter-spacing: -0.01em; }
+.nx-page-mini .pp-why { margin: 0 0 18px; opacity: .8; }
+.nx-page-mini-items { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; }
+.nx-page-mini-items li { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-radius: max(8px, calc(var(--box-r, 14px) * .55)); background: color-mix(in oklab, currentColor 7%, transparent); font-weight: 650; }
+.nx-page-mini-box { flex: none; width: 18px; height: 18px; margin-top: 2px; border-radius: 4px; box-shadow: inset 0 0 0 2px currentColor; opacity: .55; }
+.nx-page-mini-box.on { background: currentColor; opacity: 1; }
+
+/* What came back and was not seen yet (src/ui/results.tsx, r1398–r1407). Over weevboss's thread, one quiet line whose words
+   start on the replies' own column (the thread's and a reply's inset; the rail keeps the margin): how many, an arrow;
+   its weight says it can be tapped. It never lies over the thread: it sits above it, and leaves once all was seen. */
+.wv-results-row { flex: none; }
+.wv-results-line { box-sizing: border-box; display: flex; align-items: center; gap: 8px; width: 100%; max-width: var(--read-w); min-height: 40px; margin: 0 auto; padding: 0 calc(2 * var(--pad));
+  background: none; border: 0; color: var(--ink); font: inherit; font-size: .9375rem; font-weight: 750; text-align: left; cursor: pointer; }
+.wv-results-line[aria-expanded="true"] { opacity: .7; }
+.wv-results-line .ic { width: 16px; height: 16px; opacity: .6; }
+.wv-results-line:focus-visible { outline: var(--focus-halo); }
+@media (min-width: 760px) and (pointer: fine) { .nx-boss .wv-results-line { max-width: min(var(--read-w), calc(100% - 112px)); } }
+/* The digest: For you's own cards, touching as in For you (their colours tell one from the next), on the reading
+   column; what is not finished after them, one quiet line each. */
+.wv-digest { display: flex; flex-direction: column; margin: 12px 0 0; border-radius: var(--bubble-r, 0); overflow: hidden; }
+.nx-digest .wv-digest { margin-top: 0; }
+.wv-digest .wv-digest-quiet { display: block; width: 100%; padding: 0; border: 0; font: inherit; text-align: left; cursor: pointer; }
+.wv-digest .wv-digest-quiet .fy-strip-text { opacity: .7; }
+.wv-digest-gone { margin: 0; padding: 10px 16px; opacity: .6; }
+.wv-digest .wv-digest-more { display: block; width: 100%; padding: 0; border: 0; font: inherit; font-weight: 750; text-align: left; cursor: pointer; background: color-mix(in oklab, var(--ink) 6%, var(--agent)); color: var(--ink); }
+/* A card here is a glance: its picture never taller than about a third of the screen. */
+.wv-digest .fy-mock { --cap: 38dvh; }
+
+/* ---- Reply suggestions (weevboss's box, next/src/suggest.ts, server/reply-suggestions.ts). While the box is empty, the
+   field keeps its first line (the placeholder) and gives the room of its empty lines to one row of short replies:
+   the box keeps its height when they come and go, nothing in the thread moves. Each is a soft tone of the box's own
+   words, like a setup choice: no outline, no line, no badge. The row scrolls sideways on a narrow screen. A tap puts
+   the words in the box; the first key typed takes the row away. */
+:is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) form.composer[data-suggest] textarea { min-height: calc(1.4em + 16px); }
+:is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer .suggest-line {
+  flex: 1 1 100%; order: -1; min-width: 0; height: calc(3 * 1.0625rem - 16px); display: flex; align-items: center; gap: 6px;
+  overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; margin: 0 -8px 0 -14px; padding: 0 8px 0 12px;
+  mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
 }
-.nx-page-in iframe { display: block; width: 100%; height: 100%; border: 0; }
-@media (min-width: 900px) { .nx-page-in { height: min(70dvh, 680px); } }
+:is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer .suggest-line::-webkit-scrollbar { display: none; }
+:is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer .suggest {
+  flex: none; max-width: min(78%, 22em); height: 30px; padding: 0 12px; border: 0; border-radius: max(8px, calc(var(--box-r, 14px) * .55));
+  background: color-mix(in oklab, currentColor 8%, transparent); color: inherit; font: inherit; font-size: .9375rem; line-height: 30px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer;
+  animation: composer-join var(--life) var(--life-out) both; transition: background-color .15s, transform var(--life, .16s);
+}
+@media (hover: hover) { :is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer .suggest:hover { background: color-mix(in oklab, currentColor 13%, transparent); } }
+:is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer .suggest:active { transform: translateY(1px); transition-duration: 60ms; }

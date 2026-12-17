@@ -1,5 +1,6 @@
 import type { RequestOrigin } from '../shared/api.ts'
 import { beforeOf } from './older.ts'
+import { readEvent } from './reply-suggestions.ts'
 import { filterJson, sendJson } from './http-json.ts'
 import { redactsFor, SecretVault } from './secret-redact.ts'
 import { LiveEvents } from './draft-stream.ts'
@@ -1284,6 +1285,11 @@ const routes: [string, RegExp, Handler][] = [
   // Agent keys (server/agent-api.ts): listed without secrets, created from a signed-in browser only, revoked at once.
   ...agentKeyRoutes(agentKeys, { json, readBody, base: (req) => baseOf(req, PUBLIC_URL), connector: () => !!connector, enabled: () => ORCHESTRATOR, canCreate: hasRealDevice, activity: (id) => agentApi.activity(id) }),
   ['GET', /^\/api\/pages$/, (_req, res) => json(res, 200, { pages: pages.list() })],
+  // A page made from a Markdown file, its words (server/pages.ts markdown): weevboss's thread draws it in the app's look.
+  ['GET', /^\/api\/pages\/([a-z0-9-]{1,80})\/markdown$/, (_req, res, _url, [slug]) => {
+    const markdown = pages.markdown(slug)
+    return markdown === undefined ? json(res, 404, {}) : json(res, 200, { markdown })
+  }],
   // The icon of a site a link goes to (server/link-icons.ts): fetched here once and kept, never by the phone.
   ['GET', /^\/api\/link-icon\/([a-z0-9.-]{1,253})$/, async (_req, res, _url, [host]) => {
     const icon = await linkIcons.get(host).catch(() => null)
@@ -1602,6 +1608,18 @@ const routes: [string, RegExp, Handler][] = [
     const interrupt = !!priority
     if (interrupt && (jailedPeer(req.socket) || (!isLocal(req) && !door.speaksForUser(req)))) return json(res, 403, { error: tr(M).bossUserOnly })
     json(res, 200, await w.send(decodeURIComponent(id), String(body.text ?? ''), from, trustedSource(req,body,sourceAuthor), requestOrigin(req, body, from), body.safeResume === true, interrupt))
+  }],
+  // Reply suggestions in weevboss's box, for its reply `after` (server/reply-suggestions.ts). Off, stale or failed: none.
+  ['GET', /^\/api\/main\/suggestions$/, async (_req, res, u) => {
+    const after = u.searchParams.get('after')?.slice(0, 200) ?? ''
+    json(res, 200, after ? (await w.mainSuggestions(after)) ?? { items: [] } : { items: [] })
+  }],
+  // What the person did with them: shown, picked, sent as is, reworded, their own message instead. Never an agent's.
+  ['POST', /^\/api\/main\/suggestions\/event$/, async (req, res) => {
+    if (jailedPeer(req.socket)) return json(res, 403, { error: tr(M).bossUserOnly })
+    const e = readEvent(await readBody(req))
+    if (e) w.mainSuggestionEvent(e)
+    json(res, 200, { ok: true })
   }],
   // What happened in weevboss's thread while the person was away, for the card the app folds it into (server/thread-digest.ts).
   ['POST', /^\/api\/main\/digest$/, async (req, res) => {

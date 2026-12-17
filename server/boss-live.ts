@@ -4,6 +4,7 @@
 // before a send or a `date` call was one of them in half the turns. Plus the fast path: small talk runs at low effort.
 
 import type { Snapshot } from '../shared/api.ts'
+import type { ResultLine } from '../shared/results.ts'
 import { clockLine, machineTz, userTz, utcOffset, zoneName } from './user-time.ts'
 
 /** Rows kept: every session not finished, plus the ones finished in the last hours, newest first. */
@@ -111,4 +112,21 @@ export function recentTail(recent: string, maxChars = 6000): string {
   // One message longer than the whole budget: its start, from its own line.
   const j = recent.lastIndexOf('\n[')
   return (j >= 0 ? recent.slice(j + 1) : recent).slice(0, maxChars)
+}
+
+/** Results listed at most in a turn's block: the rest is one `weevils results` away. */
+const MAX_RESULTS = 12
+const STATE_WORD: Record<ResultLine['state'], string> = { waiting: 'waits on them', done: 'done', unfinished: 'not finished' } // i18n-ignore: model context, never shown
+
+/**
+ * The results of work the person has not seen yet (shared/results.ts: not looked at in For you, its session not opened,
+ * its page not opened, on any device), newest first, one line each with its For you id: what weevboss brings back
+ * (a ```results block of those ids), and nothing else it already saw. Empty when everything was seen.
+ */
+export function resultsDigest(list: readonly ResultLine[], now: number): string {
+  if (!list.length) return ''
+  const rows = list.slice(0, MAX_RESULTS).map((r) => `- ${r.id} · ${STATE_WORD[r.state]} · ${ago(now - r.at)}${r.project ? ` · ${r.project}` : ''} · ${r.title}${r.text ? ` — ${r.text.slice(0, 100)}` : ''}`)
+  const more = list.length > MAX_RESULTS ? `\n(${list.length - MAX_RESULTS} more: weevils results)` : ''
+  // i18n-ignore-next-line
+  return `Results the person has NOT seen yet (${list.length}; everything else that came back they saw, never bring it again). To bring them back, reply with a \`\`\`results block listing these ids, one per line, the ones that matter first:\n${rows.join('\n')}${more}`
 }

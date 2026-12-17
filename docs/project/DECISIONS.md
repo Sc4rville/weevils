@@ -2,9 +2,20 @@
 
 <!-- Append-only, newest first. Never rewrite the substance of a past decision: supersede it with a new one and mark the old one "superseded by D-n". The heading alone must state the decision. -->
 
-## D-61 · 2026-12-17 · A project's site link in the side bar is a plain link opened in a tab of its own on the first tap: its real public site when it has one, else its address through weevils; never shown inside the app (e
+## D-63 · 2026-12-17 · A project's site link in the side bar is a plain link opened in a tab of its own on the first tap: its real public site when it has one, else its address through weevils; never shown inside the app (e
 - **Why:** the owner, 17 Dec: « pas besoin d'afficher dans l'app, juste ouvre-moi weevils quand je clique un lien »; the in-app frame showed nothing for weevils
 - **From:** claude (session 67b0f9d6)
+- **Status:** active
+
+## D-62 · 2026-12-17 · Results are shown in weevboss's thread, not told: a results block of For you ids is drawn as the For you cards themselves (three at a time), a page linked by weevboss ends its reply as For you's phone
+- **Why:** The owner launched about 20 jobs and got almost nothing back in the thread; the framed report read as a foreign black document (« c'est moche ça »), and he asked for pages as a slim phone mockup and For you content to arrive natively when he asks
+- **Instead of:** a report page of the round-up framed full width in the thread
+- **From:** claude (session 4854f07f)
+- **Status:** active
+
+## D-61 · 2026-12-17 · weevboss's reply suggestions live inside the empty composer (one row under the placeholder, box height unchanged), are written by the cheap model once per reply, and default to the direct four-at-once
+- **Why:** Asked in the chat box itself (17 Dec); offline on the owner's real thread direct was as useful as ten-then-rank, better at guessing, half the time and cost
+- **From:** claude (session ca07fa7c)
 - **Status:** active
 
 ## D-60 · 2026-12-17 · weevils never types into a terminal it does not own: a hand-started conversation is read only until « Continue here » moves it into a weevils pane between turns.

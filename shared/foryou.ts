@@ -268,4 +268,7 @@ export interface ForYouFeed {
 export interface ForYouMark {
   rev: number
   unseen: number
+  /** Of those, the results of work (shared/results.ts): the « new results » line over weevboss's thread. Absent from
+   *  an older server. */
+  results?: number
 }

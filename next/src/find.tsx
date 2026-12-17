@@ -8,6 +8,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useT } from '../../src/i18n/index.ts'
 import TM from '../../src/i18n/thread.ts'
+import PM from '../../src/i18n/pages.ts'
 import { Icon } from '../../src/ui/icons.tsx'
 
 /** Case and accents aside, char by char, with where each folded char came from. */
@@ -101,8 +102,12 @@ function aboveButtons(row: HTMLElement): Placed | null {
 
 /** The find signs, laid over the top of a box to write in (the next sibling of their parent, a row of no height). `thread`: what to search; `onActive`: searching or
  * stepping (weevboss's whole thread is then shown). */
-export function FindBar({ thread, onActive }: { thread: () => HTMLElement | null; onActive?: (on: boolean) => void }) {
+export function FindBar({ thread, onActive, down }: { thread: () => HTMLElement | null; onActive?: (on: boolean) => void
+  /** Something arrived under what you read (useFollow().behind): the back sign turns into a down arrow, in its very
+   *  place, and a tap glides down to it. Never a button floating over the thread's words. */
+  down?: { show: boolean; go: () => void } }) {
   const t = useT(TM)
+  const tp = useT(PM)
   const me = useRef({}).current
   const row = useRef<HTMLDivElement>(null)
   const [open, setOpen] = useState(false)
@@ -222,10 +227,17 @@ export function FindBar({ thread, onActive }: { thread: () => HTMLElement | null
         onClick={() => (open ? clear() : setOpen(true))}>
         <Icon name="search" />
       </button>
-      <button type="button" className="nx-find-sign nx-find-back" style={at2 ? pos(at2.send) : undefined} aria-label={searching ? t.earlierMatch : t.earlierMine} title={searching ? t.earlierMatch : t.earlierMine}
-        disabled={!n || at === 0} onPointerDown={(e) => e.preventDefault()} onClick={() => step(-1)}>
-        <Icon name="earlier" />
-      </button>
+      {down?.show && !searching ? (
+        <button type="button" className="nx-find-sign nx-find-down on" style={at2 ? pos(at2.send) : undefined} aria-label={tp.newBelow} title={tp.newBelow}
+          onPointerDown={(e) => e.preventDefault()} onClick={down.go}>
+          <Icon name="arrow" dir="down" />
+        </button>
+      ) : (
+        <button type="button" className="nx-find-sign nx-find-back" style={at2 ? pos(at2.send) : undefined} aria-label={searching ? t.earlierMatch : t.earlierMine} title={searching ? t.earlierMatch : t.earlierMine}
+          disabled={!n || at === 0} onPointerDown={(e) => e.preventDefault()} onClick={() => step(-1)}>
+          <Icon name="earlier" />
+        </button>
+      )}
     </div>
   )
 }

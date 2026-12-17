@@ -17,7 +17,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
 import type { Message } from '../shared/api.ts'
-import type { ForkAnswer, ForkHooks, SideTalk } from './side-talks.ts'
+import { quoteLine, type ForkAnswer, type ForkHooks, type SideTalk } from './side-talks.ts'
 import { nowLine } from './boss-live.ts'
 
 export const GUARD = path.join(import.meta.dirname, 'side-guard.mjs')
@@ -50,7 +50,7 @@ export function sessionBrief(talk: SideTalk, text: string, title?: string, now =
     `For the person it is now ${nowLine(now)}.`, // i18n-ignore: model context, never shown
     'Answer the person here, short and concrete, in the language they write in. Do not carry on with the main task. Look things up when it helps (files, git, logs, the web) and answer on what you found.', // i18n-ignore: model context, never shown
     'This side talk is read-only: the main conversation may be changing these same files right now, so edits, writes, commits, installs, messages and commands that change anything are refused here. When the person wants a change, say exactly what you would change; they can send it to the main conversation.', // i18n-ignore: model context, never shown
-    talk.quote ? `It started on these words${talk.where ? ` (${talk.where})` : ''}: « ${clip(talk.quote, 1200)} »` : '', // i18n-ignore: model context, never shown
+    quoteLine(talk, 'in this conversation'),
     said.length ? `The side talk so far:\n${said.map((x) => `${x.who === 'you' ? 'the person' : 'you'}: ${clip(x.text, 1500)}`).join('\n')}` : '', // i18n-ignore: model context, never shown
   ].filter(Boolean).join('\n\n') + `\n\nThe person, now: ${text}`
 }

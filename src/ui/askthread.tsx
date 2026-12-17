@@ -2,7 +2,7 @@ import { withoutMachinePrefix } from '../../shared/machine-prefix.ts'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { Message } from '../../shared/api.ts'
 import { useApp } from './app-context'
-import { AskPanel, nativeSelection, useAsk, type Ask } from './ask'
+import { AskPanel, askSources, explainAside, nativeSelection, useAsk, type Ask, type AskBase } from './ask'
 import { wordAt } from './codesel'
 import { EDGE } from './codeview'
 import { anchorRow, flatText, offsetOf, pathAt, pathOrWord, rangeOf, wordUnder } from './textpick'
@@ -19,6 +19,9 @@ import { markSeen } from './hints'
 
 export interface ThreadInfo {
   title: string
+  /** The session this thread is (its id as the app knows it): « explain » opens a side talk beside it, with a fork of
+   *  its agent (explainAside). Absent with tool « weevboss »: weevboss's own thread, weevboss answers. */
+  session?: string
   /** Session reading: actions require a deliberate text selection, not a tap. */
   selectionOnly?: boolean
   /** claude, codex, weevboss… */
@@ -49,6 +52,39 @@ const highlights = (): { reg: Highlights; H: new (...r: Range[]) => unknown } | 
 const who = (m: Message, tool: string, me: string) => (m.role === 'user' ? me : m.role === 'assistant' ? tool : m.role === 'event' ? '→' : (m.author ?? 'weevboss'))
 const body = (m: Message) => (m.role === 'user' ? userText(m.text) : m.role === 'event' ? step(m.text) : withoutMachinePrefix(m.text))
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s)
+
+/** A question's context in a thread: the messages around the ones asked about (those in full, the others clipped). */
+export function convBase(messages: Message[], ids: string[], info: ThreadInfo, me: string, selection: string): AskBase {
+  const first = Math.max(0, messages.findIndex((m) => m.id === ids[0]))
+  const last = Math.max(first, messages.findIndex((m) => m.id === ids[ids.length - 1]))
+  const from = Math.max(0, first - 4)
+  const to = Math.min(messages.length - 1, last + 3)
+  const lines: string[] = []
+  for (let i = from; i <= to; i++) lines.push(`[${who(messages[i], info.tool, me)}] ${clip(body(messages[i]), i >= first && i <= last ? 3000 : 900)}`)
+  return { kind: 'conv', repo: info.repo ?? '', path: '', machine: info.machine, title: info.title, tool: info.tool, project: info.project, selection, from: 0, to: 0, around: lines.join('\n\n') }
+}
+
+/** Whose side talk explains this thread's passages: its session's, or weevboss's own; none for another thread. */
+const ownerOf = (info: ThreadInfo): { owner: string | null } | undefined => (info.session ? { owner: info.session } : info.tool === 'weevboss' ? { owner: null } : undefined)
+
+/**
+ * The thread as a source for the bar on the browser's own selection (next/src/select.tsx, askSources): a passage is
+ * asked about with the messages around it, never as a label of the app, and « explain » goes to a side talk beside this
+ * thread, with its own agent (explainAside). `live` reads the thread as it is now. Returns its undoing.
+ */
+export function threadSource(el: Element, live: () => { messages: Message[]; info: ThreadInfo; me: string }): () => void {
+  const mid = (n: Node) => (n instanceof Element ? n : n.parentElement)?.closest<HTMLElement>('[data-mid]')?.dataset.mid
+  askSources.set(el, {
+    context: (range) => {
+      const ids = [mid(range.startContainer), mid(range.endContainer)].filter((x): x is string => !!x)
+      if (!ids.length) return null
+      const { messages, info, me } = live()
+      return convBase(messages, ids, info, me, range.toString().replace(/\s+/g, ' ').trim())
+    },
+    get aside() { return ownerOf(live().info) },
+  })
+  return () => void askSources.delete(el)
+}
 
 export function useThreadAsk(messages: Message[], info: ThreadInfo) {
   const { snap, push } = useApp()
@@ -85,21 +121,13 @@ export function useThreadAsk(messages: Message[], info: ThreadInfo) {
     return whole.at(-1)?.dataset.mid ?? visibleIds().at(-1) ?? null
   }
 
+  const me = snap.config.userName || 'user'
   const a: Ask = useAsk(
-    () => {
-      const ids = sel ? [sel.mid] : spot ? [spot] : visibleIds()
-      const first = Math.max(0, messages.findIndex((m) => m.id === ids[0]))
-      const last = Math.max(first, messages.findIndex((m) => m.id === ids[ids.length - 1]))
-      const from = Math.max(0, first - 4)
-      const to = Math.min(messages.length - 1, last + 3)
-      const lines: string[] = []
-      for (let i = from; i <= to; i++) lines.push(`[${who(messages[i], info.tool, snap.config.userName || 'user')}] ${clip(body(messages[i]), i >= first && i <= last ? 3000 : 900)}`)
-      return { kind: 'conv', repo: info.repo ?? '', path: '', machine: info.machine, title: info.title, tool: info.tool, project: info.project, selection: sel ? selText : '', from: 0, to: 0, around: lines.join('\n\n') }
-    },
+    () => convBase(messages, sel ? [sel.mid] : spot ? [spot] : visibleIds(), info, me, sel ? selText : ''),
     { onVoice: () => !sel && !spot && setSpot(spotId()) },
   )
-  const live = useRef({ a, sel, selectionOnly: info.selectionOnly })
-  live.current = { a, sel, selectionOnly: info.selectionOnly }
+  const live = useRef({ a, sel, selectionOnly: info.selectionOnly, messages, info, me })
+  live.current = { a, sel, selectionOnly: info.selectionOnly, messages, info, me }
 
   /** Au lâcher, le message touché reste à sa place à l'écran pendant que la barre change de message (recalé après le rendu). */
   const settle = useRef<(() => void) | null>(null)
@@ -129,6 +157,8 @@ export function useThreadAsk(messages: Message[], info: ThreadInfo) {
       prev?.__off?.()
       box.current = el
       if (!el) return
+      // A finger's selection (the browser's own, explained by next/src/select.tsx) is asked with this thread's context.
+      const unsource = threadSource(el, () => live.current)
       type G = { id: number; x: number; y: number; t: number; root: HTMLElement | null; flat: string; col: number; word: [number, number] | null; mode: 'pending' | 'words' | 'off'; mouse: boolean }
       let g: G | null = null
       const down = (e: PointerEvent) => {
@@ -226,6 +256,7 @@ export function useThreadAsk(messages: Message[], info: ThreadInfo) {
       el.addEventListener('pointerup', up, true)
       el.addEventListener('pointercancel', cancel, true)
       ;(el as HTMLDivElement & { __off?: () => void }).__off = () => {
+        unsource()
         el.removeEventListener('pointerdown', down, true)
         el.removeEventListener('pointerdown', claim)
         el.removeEventListener('pointermove', move, true)
@@ -297,6 +328,13 @@ export function useThreadAsk(messages: Message[], info: ThreadInfo) {
             usage={!!info.repo}
             openFile={file ? () => push({ kind: 'file', ...file }) : undefined}
             onHit={(h) => info.repo && push({ kind: 'file', projectId: info.projectId ?? info.repo, repo: info.repo, path: h.path, line: h.line })}
+            // « explain » on a passage: a side talk with this thread's own agent, where one runs (explainAside).
+            onExplain={() => {
+              const o = ownerOf(info)
+              if (!sel || !o || !explainAside.open?.({ quote: selText, owner: o.owner })) return false
+              choose(null)
+              return true
+            }}
           />
         </div>
       </div>

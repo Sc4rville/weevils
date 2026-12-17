@@ -7,7 +7,9 @@ import { setLang } from '../../src/i18n'
 const app = { snap: { main: [], sideTalks: [] } }
 vi.mock('../../src/ui/app-context', async () => ({ useApp: () => app, Ctx: (await import('react')).createContext(app) }))
 const explain = vi.fn(async (_body: unknown) => ({ text: 'It opens the post.' }))
-vi.mock('../../src/api', () => ({ api: { explain: (b: unknown) => explain(b), sideTalkNew: async () => ({ id: 'talk-1' }) } }))
+let talkIds = 0
+const said = vi.fn(async (_id: string, _text: string) => ({ ok: true }))
+vi.mock('../../src/api', () => ({ api: { explain: (b: unknown) => explain(b), sideTalkNew: async () => ({ id: `talk-${++talkIds}` }), sideTalkSay: (id: string, text: string) => said(id, text) } }))
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 let host: HTMLDivElement, root: Root
@@ -100,6 +102,45 @@ it('discuss opens a side talk with the selection quoted on top, and the bar goes
   await act(async () => word('discuss').click())
   expect(seen.at(-1)).toMatchObject({ quote: 'Night lens found three ideas', open: true })
   expect(bar()).toBeNull()
+})
+
+const thread = [{ id: 'm1', role: 'assistant' as const, text: 'The migration runs twice because the lock is per process.', at: 1 }, { id: 'm2', role: 'user' as const, text: 'ok, fix it', at: 2 }]
+function Thread() {
+  return <div className="thread"><div data-mid="m1"><p className="said">the lock is per process</p></div><div data-mid="m2"><p>ok, fix it</p></div></div>
+}
+
+it('explain on a passage of a thread opens a side talk with that thread\'s own agent: the passage quoted, its lesson asked at once, no quick answer', async () => {
+  const { threadSource } = await import('../../src/ui/askthread.tsx')
+  const { useTalks } = await import('./side-talk.tsx')
+  let seen: ReturnType<typeof useTalks> = []
+  function Probe() { seen = useTalks(); return null }
+  await act(async () => root.render(<><Thread /><Select /><Probe /></>))
+  const off = threadSource(host.querySelector('.thread')!, () => ({ messages: thread, info: { title: 'weevboss', tool: 'weevboss' }, me: 'Sam' }))
+  await select(host.querySelector('.said')!)
+  expect([...bar()!.querySelectorAll('.qa-bar .word')].map((b) => b.textContent)).toEqual(['explain', 'discuss', 'copy'])
+  await act(async () => { word('explain').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch' })) })
+  await act(async () => word('explain').click())
+  expect(explain).not.toHaveBeenCalled()
+  expect(seen.at(-1)).toMatchObject({ quote: 'the lock is per process', open: true, working: true })
+  expect(seen.at(-1)!.session).toBeUndefined()
+  expect(seen.at(-1)!.turns.map((t) => t.text)).toEqual(['Explain this to me.'])
+  expect(bar()).toBeNull()
+  expect(String(window.getSelection())).toBe('')
+  await act(async () => { vi.useRealTimers(); await new Promise((ok) => setTimeout(ok, 0)) })
+  expect(said).toHaveBeenLastCalledWith(expect.stringMatching(/^talk-/), 'Explain this to me.')
+  off()
+})
+
+it('a passage of a thread no side talk can take (not the thread in front) gets the quick answer, read with the messages around it', async () => {
+  const { threadSource } = await import('../../src/ui/askthread.tsx')
+  await act(async () => root.render(<><Thread /><Select /></>))
+  const off = threadSource(host.querySelector('.thread')!, () => ({ messages: thread, info: { title: 'Fix login', tool: 'claude', session: 'S9', project: 'shop' }, me: 'Sam' }))
+  await select(host.querySelector('.said')!)
+  await act(async () => { word('explain').click(); vi.useRealTimers(); await new Promise((ok) => setTimeout(ok, 0)) })
+  expect(explain).toHaveBeenCalledWith(expect.objectContaining({ kind: 'conv', mode: 'explain', title: 'Fix login', tool: 'claude', project: 'shop', selection: 'the lock is per process' }))
+  expect((explain.mock.calls[0][0] as { around: string }).around).toContain('[claude] The migration runs twice')
+  expect((explain.mock.calls[0][0] as { around: string }).around).toContain('[Sam] ok, fix it')
+  off()
 })
 
 it('a selection inside a side talk opens no bar: it is a talk already, and the bar would cover its field', async () => {

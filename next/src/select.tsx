@@ -5,11 +5,16 @@
 // sits under the selection's end handle, never over Apple's menu (above the selection, or under it near the top of the
 // screen; onPhone): a page cannot add a line to that menu, so the bar stands beside it. A file's lines are plain text too, and the bar asks with the file's own
 // context (« where it's used »); a thread with its own bar keeps it on a computer (askthread.tsx); a finger draws no
-// selection of weevils' own anywhere (nativeSelection).
+// selection of weevils' own anywhere (nativeSelection). A thread's passage asks with the messages around it, and
+// « explain » there (or on a file's lines) is a side talk with the agent that knows it (2026-12-17, explainAside: the
+// conversation's own fork, or weevboss), its short lesson the first answer; the quick answer only when none can take it.
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
-import { AskPanel, askSourceOf, nativeSelection, useAsk, type AskAction, type AskBase, type AskSource } from '../../src/ui/ask.tsx'
+import { AskPanel, askSourceOf, asideWhere, explainAside, nativeSelection, useAsk, type AskAction, type AskBase, type AskSource } from '../../src/ui/ask.tsx'
+import { useT } from '../../src/i18n/index.ts'
+import C from '../../src/i18n/codeview.ts'
 import { mark } from './camera-geometry.ts'
 import { startTalk, useSideTalksHere } from './side-talk.tsx'
+import { useTalkOwner } from './side-talk-data.ts'
 
 /** The bar: its own taps, never read as a new selection. */
 const OWN = '[data-wv-pick]'
@@ -104,6 +109,21 @@ export function onPhone(rect: Picked['rect'], h: number): CSSProperties {
 
 export function Select() {
   const talks = useSideTalksHere()
+  const owner = useTalkOwner()
+  const c = useT(C)
+  // « explain » on a thread's passage or a file's lines (src/ui/ask.tsx explainAside, for this bar and the threads' and
+  // files' own bars on a computer): a side talk with whoever knows it, when one runs beside the thread in front.
+  const aside = useRef({ talks, owner, first: c.explainAsk })
+  aside.current = { talks, owner, first: c.explainAsk }
+  useEffect(() => {
+    explainAside.open = (o) => {
+      const { talks: here, owner: front, first } = aside.current
+      if (!here || !o.quote.trim() || (o.owner !== undefined && o.owner !== front)) return false
+      startTalk({ quote: o.quote, where: o.where, explain: first })
+      return true
+    }
+    return () => void (explainAside.open = undefined)
+  }, [])
   const [picked, setPicked] = useState<Picked | null>(null)
   const pickedRef = useRef(picked)
   pickedRef.current = picked
@@ -213,7 +233,13 @@ export function Select() {
     <div className="pick-bar" data-wv-pick="" ref={bar} {...mark} style={style}>
       <AskPanel a={a} text={picked.text} usage={!!(picked.base && picked.source?.usage)} actions={picked.actions}
         onHit={(h) => picked.source?.onHit?.(h)} hitLabel={picked.source?.hitLabel}
-        onDiscuss={talks ? () => { startTalk({ quote: picked.text, where: picked.where }); window.getSelection()?.removeAllRanges(); close() } : undefined} />
+        onDiscuss={talks ? () => { startTalk({ quote: picked.text, where: picked.where }); window.getSelection()?.removeAllRanges(); close() } : undefined}
+        onExplain={picked.source?.aside ? () => {
+          if (!explainAside.open?.({ quote: picked.text, where: asideWhere(picked.base), owner: picked.source?.aside?.owner })) return false
+          window.getSelection()?.removeAllRanges()
+          close()
+          return true
+        } : undefined} />
     </div>
   )
 }

@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { SideTalks, forkBrief, type Fold, type SideTalk } from './side-talks.ts'
+import { SideTalks, forkBrief, quoteLine, type Fold, type SideTalk } from './side-talks.ts'
 
 const dir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'side-'))
 const tick = () => new Promise((r) => setTimeout(r, 0))
@@ -210,6 +210,25 @@ describe('side talks: weevboss again, beside its main thread', () => {
     await new Promise((r) => setTimeout(r, 0))
     expect(fork).toHaveBeenCalledTimes(2)
     expect(talks.view()[0].turns.map((x) => x.text)).toEqual(['one', 'answer one', 'two', 'three', 'answer two and three'])
+  })
+
+  it('opened by « explain » on a passage: the brief teaches that passage, short, in the conversation\'s language', async () => {
+    const briefs: string[] = []
+    const talks = new SideTalks(dir(), { fork: async (_t, b) => { briefs.push(b); return { text: 'ok' } }, fold: async () => null, record: () => {}, changed: () => {} })
+    const t = talks.create({ quote: 'the  migration\n runs twice', explain: true })
+    expect(talks.get(t.id)?.explain).toBe(true)
+    talks.say(t.id, 'Explain this to me.')
+    await tick()
+    expect(briefs[0]).toContain('selected these words in your thread and tapped « explain »')
+    expect(briefs[0]).toContain('« the migration runs twice »')
+    expect(briefs[0]).toContain('nothing wider')
+    expect(briefs[0]).toMatch(/Two to five short sentences/)
+    expect(briefs[0]).toContain('whatever the language of the word they tapped')
+    // A file's lines say where they are; without a quote there is nothing to explain (a plain talk).
+    expect(quoteLine({ quote: 'x', where: 'web/app.ts:3-5', explain: true }, 'in your thread')).toContain('selected these words in web/app.ts:3-5')
+    expect(talks.create({ explain: true }).explain).toBeUndefined()
+    // « discuss » keeps its plain opening.
+    expect(quoteLine({ quote: 'x' }, 'in your thread')).toBe('It started on these words: « x »')
   })
 
   it('its brief carries the talk so far, never the message twice', () => {

@@ -424,6 +424,19 @@ once, and the code follows. Behaviour is never flipped back and forth.
   the selection, or under it near the top of the screen: the bar then goes above that menu, or under it) and stays
   all on screen, a tap on its words acts when the finger lifts (the browser's own click may only put Apple's menu
   away), and a held finger on a message selects words instead of copying the whole message.
+- **Explain in a thread or a file is a side talk** (2026-12-17, « le mode explain … limité un side talk weevboss ou de la
+  conv associée »): « explain » on a passage of a conversation opens a side talk beside it, answered by that
+  conversation's own agent (a read-only fork that knows everything it said and did); in weevboss's thread, weevboss
+  answers; on a file's lines, the thread in front answers (the conversation the file was opened from, or weevboss),
+  reading the file itself (its path and lines ride along). The passage is quoted on top, « Explain this to me. » is
+  your first message, already sent, and the box stays closed: you came to read. The answer teaches that passage and
+  nothing wider (what it means, why it is there, one example when it helps; two to five short sentences, jargon
+  explained in passing, in the conversation's language), and a follow-up is a message away (server/side-talks.ts
+  quoteLine). The same on a phone (the bar on the browser's selection, select.tsx) and on a computer (a thread's and a
+  file's own bars, ask.tsx explainAside). No side talk can take it (an older server, a session that cannot be forked,
+  a thread that is not the one in front): the quick answer in place, read with the messages around the passage (never
+  as a label of the app, which it was before). The quick answers elsewhere (the app's own words, « ask ») teach the
+  same way, scoped to the selection. « discuss » is unchanged: the passage quoted, the box open for your question.
 
 ## weevboss's thread: follow, find, talk aside (2026-11-30)
 
@@ -529,7 +542,8 @@ indicators: a reaction is an indicator, passive, it never asks you anything unle
   ledger with their origin (side talk), and the main weevboss reads that line in its « right now » for a day. Talks
   live on the server (the same on every device; which ones are open is each device's own), four at most. A weevils
   that runs no side talks (an older server) offers none rather than one that fails. The explain bar keeps its quick
-  model. Measured on the live view (2026-11-30, Opus, high effort): 12 to 20 s and about $0.40 to $0.60 a message,
+  model for the app's own words; on a passage of a thread or a file, « explain » is a side talk (« Explain any
+  text » above). Measured on the live view (2026-11-30, Opus, high effort): 12 to 20 s and about $0.40 to $0.60 a message,
   the shared view read from the cache, most of the price being the message's own context and its lookups.
   **No message of yours is ever dropped** (2026-12-02): one the server cannot take yet (a restart, a network blip)
   is tried again, about three minutes long, under its own id so it is kept once however many tries reach it (and the

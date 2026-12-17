@@ -236,7 +236,7 @@ function SessionPage({ id }: { id: string }) {
   const messages = useMemo(() => mergePending(queue.length ? [...(thread ?? []), ...queue] : thread ?? [], pending), [thread, queue, pending])
   const body = useRef<HTMLDivElement>(null)
   const sp = snap.projects.find((p) => p.id === s?.projectId)
-  const th = useThreadAsk(messages, { selectionOnly: true, title: s?.title ?? '', tool: s?.tool ?? 'claude', project: sp?.name, projectId: s?.projectId, repo: s?.repo ?? undefined, machine: s?.machineId })
+  const th = useThreadAsk(messages, { selectionOnly: true, session: id, title: s?.title ?? '', tool: s?.tool ?? 'claude', project: sp?.name, projectId: s?.projectId, repo: s?.repo ?? undefined, machine: s?.machineId })
   // La fin du fil : déjà là à l'ouverture, suivie pendant que la réponse s'écrit, sauf si on remonte relire (src/ui/follow.ts).
   // Un mot sélectionné (ou une question dictée) et sa réponse sous un message : le suivi attend, rien ne les pousse hors de l'écran.
   const last = messages.at(-1)

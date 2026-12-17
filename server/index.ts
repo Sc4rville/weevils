@@ -2027,7 +2027,7 @@ const routes: [string, RegExp, Handler][] = [
   ['POST', /^\/api\/side-talks$/, async (req, res) => {
     if (!door.speaksForUser(req) && !fromMainMachine(req)) return json(res, 403, { error: tr(M).bossUserOnly })
     const b = await readBody(req)
-    const o = { quote: typeof b.quote === 'string' ? b.quote : undefined, where: typeof b.where === 'string' ? b.where : undefined, page: typeof b.page === 'string' ? b.page : undefined }
+    const o = { quote: typeof b.quote === 'string' ? b.quote : undefined, where: typeof b.where === 'string' ? b.where : undefined, page: typeof b.page === 'string' ? b.page : undefined, ...(b.explain === true ? { explain: true } : {}) }
     if (typeof b.session === 'string' && b.session) {
       try { return json(res, 200, await w.sessionTalkNew(b.session, o)) } catch (e) { return json(res, 409, { error: (e as Error).message }) }
     }

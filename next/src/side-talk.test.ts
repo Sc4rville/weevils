@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest'
-import { ApiError } from '../../src/api.ts'
+import { describe, expect, it, vi } from 'vitest'
+import { api, ApiError } from '../../src/api.ts'
 import type { SideTalkView } from '../../shared/api.ts'
-import { aheadIn, mergeTalks, persist, talkTitle, type Talk } from './side-talk-data.ts'
+import { aheadIn, mergeTalks, persist, setTalkOwner, startTalk, talkTitle, type Talk } from './side-talk-data.ts'
 
 const talk = (o: Partial<Talk>): Talk => ({ id: 'x', turns: [], at: 1, open: true, ...o })
 const none = { shown: {}, drafts: [], pending: {}, gone: [], owner: null, seen: {} }
@@ -85,5 +85,30 @@ describe('a side talk message on its way', () => {
     n = 0
     await expect(persist(async () => { n++; throw new ApiError(401, 'signed out') }, [0, 0])).rejects.toThrow('signed out')
     expect(n).toBe(1)
+  })
+})
+
+describe('« explain » on a passage', () => {
+  it('opens a talk beside the thread in front, the passage quoted, its first message already on its way and still shown once the talk has its id', async () => {
+    const created: unknown[] = []
+    const said: { id: string; text: string }[] = []
+    vi.spyOn(api, 'sideTalkNew').mockImplementation(async (b) => { created.push(b); return { id: 'srv-1' } })
+    vi.spyOn(api, 'sideTalkSay').mockImplementation(async (id, text) => { said.push({ id, text }); return { ok: true } })
+    setTalkOwner('S1')
+    const temp = startTalk({ quote: 'the  migration\n runs twice', where: 'web/app.ts:3', explain: 'Explain this to me.' })
+    const [d] = mergeTalks([])
+    expect(d).toMatchObject({ id: temp, session: 'S1', quote: 'the migration runs twice', working: true })
+    expect(d.turns.map((t) => t.text)).toEqual(['Explain this to me.'])
+    await vi.waitFor(() => expect(said).toEqual([{ id: 'srv-1', text: 'Explain this to me.' }]))
+    expect(created).toEqual([{ session: 'S1', quote: 'the migration runs twice', where: 'web/app.ts:3', explain: true }])
+    // The server has not shown the message back yet: the talk never blinks empty, it is still being answered.
+    const [e] = mergeTalks([])
+    expect(e).toMatchObject({ id: 'srv-1', working: true })
+    expect(e.turns.map((t) => t.text)).toEqual(['Explain this to me.'])
+    // Back from the server: once, not twice.
+    const [f] = mergeTalks([{ id: 'srv-1', session: 'S1', at: 1, open: true, quote: 'the migration runs twice', turns: [{ who: 'you', text: 'Explain this to me.', at: Date.now() }], working: true }])
+    expect(f.turns).toHaveLength(1)
+    setTalkOwner(null)
+    vi.restoreAllMocks()
   })
 })

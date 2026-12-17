@@ -45,6 +45,9 @@ export interface SideTalk {
   page?: string
   quote?: string
   where?: string
+  /** Opened by « explain » on that quote (a passage of a thread, lines of a file): its answers teach that passage,
+   *  short (explainLine). */
+  explain?: true
   turns: SideTurn[]
   at: number
   open: boolean
@@ -82,6 +85,23 @@ export function talkTitle(t: Pick<SideTalk, 'quote' | 'turns'>): string {
 }
 
 /**
+ * The words a talk started on, for its brief. Opened by « explain » (the bar on a selection, in a thread or a file):
+ * whoever answers knows that context (the conversation's own agent, or weevboss) and teaches that passage, short, in
+ * the conversation's language rather than the app's (the person tapped a word of the app, they read the thread).
+ * `place`: where the passage is when the talk does not say (`where`: a file's path and lines).
+ */
+export function quoteLine(talk: Pick<SideTalk, 'quote' | 'where' | 'explain'>, place: string): string {
+  if (!talk.quote) return ''
+  const q = `« ${clip(talk.quote, 1200)} »`
+  if (!talk.explain) return `It started on these words${talk.where ? ` (${talk.where})` : ''}: ${q}` // i18n-ignore: model context, never shown
+  return [
+    `The person selected these words ${talk.where ? `in ${talk.where}` : place} and tapped « explain » to understand them: ${q}`, // i18n-ignore: model context, never shown
+    'Teach them that passage and nothing wider: what it means, why it is there or why it matters here, and one concrete example or comparison when it makes it click. Two to five short sentences in plain words; a technical term you keep gets explained in passing. No heading, no list, no restating the passage, no other work.', // i18n-ignore: model context, never shown
+    'Answer from what you already know of this context; look something up only when the passage cannot be explained without it. Write in the language this conversation is held in with the person (the passage\'s own language when it is prose), whatever the language of the word they tapped. Their follow-ups stay short and on this passage unless they widen it.', // i18n-ignore: model context, never shown
+  ].join(' ')
+}
+
+/**
  * What the side talk's turn reads before the person's message (the main view, the live part and the ledger come
  * after it, as in a main turn): who it is here, what the talk is about, the talk so far.
  */
@@ -91,7 +111,7 @@ export function forkBrief(talk: SideTalk, text: string): string {
     `This is a side talk with the person, « ${talkTitle(talk)} »: you are weevboss, one more instance of you running beside your main thread at the same time. Everything you see is the same as in your main thread; your words here go to this side talk only, never to the main thread.`, // i18n-ignore: model context, never shown
     'Answer here, short and concrete, in the language the person writes in (the app locale does not decide it here). When they ask about something, look it up first with the weevils commands (weevils decisions, weevils asks, weevils read <session>, weevils sessions, a page, a commit) and answer on what you found, with the app links you would give in the main thread.', // i18n-ignore: model context, never shown
     'Act only when the person asks for it here, with the usual weevils commands: the server takes the actions of every instance one at a time and refuses the same send twice, and your « right now » says what the other instances are doing. When the talk closes, what was settled here goes back to your main thread and its ledger by itself.', // i18n-ignore: model context, never shown
-    talk.quote ? `It started on these words${talk.where ? ` (${talk.where})` : ''}: « ${clip(talk.quote, 1200)} »` : '', // i18n-ignore: model context, never shown
+    quoteLine(talk, 'in your thread'),
     said.length ? `The talk so far:\n${said.map((x) => `${x.who === 'you' ? 'the person' : 'you'}: ${clip(x.text, 1500)}`).join('\n')}` : '', // i18n-ignore: model context, never shown
   ].filter(Boolean).join('\n\n') + `\n\nThe person, now: ${text}`
 }
@@ -200,7 +220,7 @@ export class SideTalks {
     return this.talks.filter((x) => !x.closedAt).map((x) => ({ id: x.id, ...(x.session ? { session: x.session } : {}), ...(x.page ? { page: x.page } : {}), ...(x.quote ? { quote: x.quote } : {}), ...(x.where ? { where: x.where } : {}), at: x.at, open: x.open, turns: x.turns.map((t) => ({ who: t.who, text: t.text, at: t.at, ...(t.kind ? { kind: t.kind } : {}), ...(t.devil ? { devil: true as const } : {}), ...(t.waiting && x.running ? { waiting: true as const } : {}), ...(t.who === 'you' && t.key ? { key: t.key } : {}) })), ...(x.topic ? { topic: x.topic } : {}), ...(x.running || x.turns.some((t) => t.waiting) ? { working: true, doing: (x.running ? this.d.doing?.(x.running) : undefined) ?? this.doings.get(x.id), ...(this.drafts.get(x.id) ? { draft: withoutOpenSecret(this.drafts.get(x.id)!) } : {}) } : {}) }))
   }
 
-  create(o: { quote?: string; where?: string; session?: string; page?: string }): SideTalk {
+  create(o: { quote?: string; where?: string; session?: string; page?: string; explain?: boolean }): SideTalk {
     // At most MAX_OPEN beside one thread (weevboss's, or one session's). A page's talks are the page's: never counted,
     // never closed to make room.
     const open = this.talks.filter((x) => !x.closedAt && x.session === o.session && !x.page)
@@ -210,7 +230,7 @@ export class SideTalks {
       if (oldest) void this.close(oldest.id)
     }
     const page = typeof o.page === 'string' && /^[a-z0-9-]{1,80}\/[a-z0-9-]{1,60}$/.test(o.page) ? o.page : undefined
-    const t: SideTalk = { id: crypto.randomUUID(), ...(o.session ? { session: o.session } : {}), ...(page ? { page } : {}), turns: [], at: this.now(), open: true, ...(o.quote?.trim() ? { quote: clip(flat(o.quote), 1200) } : {}), ...(o.where?.trim() ? { where: clip(flat(o.where), 120) } : {}) }
+    const t: SideTalk = { id: crypto.randomUUID(), ...(o.session ? { session: o.session } : {}), ...(page ? { page } : {}), turns: [], at: this.now(), open: true, ...(o.quote?.trim() ? { quote: clip(flat(o.quote), 1200) } : {}), ...(o.where?.trim() ? { where: clip(flat(o.where), 120) } : {}), ...(o.explain && o.quote?.trim() ? { explain: true as const } : {}) }
     this.talks.push(t)
     this.save()
     if (t.quote) this.retopic(t.id)

@@ -213,19 +213,24 @@ export async function persist<T>(f: () => Promise<T>, delays: readonly number[] 
   } finally { busy(-1) }
 }
 
-/** A new talk, open at once here; the server gives it its id a moment later. */
-export function startTalk(o: { quote?: string; where?: string } = {}): string {
+/** A new talk, open at once here; the server gives it its id a moment later. `explain`: opened by « explain » on the
+ *  quote (select.tsx), these words are its first message, sent at once, and its answers teach that passage, short
+ *  (server/side-talks.ts quoteLine); the box then waits closed, you came to read. */
+export function startTalk(o: { quote?: string; where?: string; explain?: string } = {}): string {
   const temp = `draft-${crypto.randomUUID()}`
   const session = local.owner ?? undefined
   const draft: Talk = { id: temp, ...(session ? { session } : {}), turns: [], at: Date.now(), open: true, ...(o.quote?.trim() ? { quote: flat(o.quote).slice(0, 1200) } : {}), ...(o.where ? { where: o.where } : {}) }
+  const explain = !!draft.quote && !!o.explain?.trim()
   set({ drafts: [...local.drafts, draft] })
   showTalk(temp, true)
-  void persist(() => api.sideTalkNew({ ...(session ? { session } : {}), ...(draft.quote ? { quote: draft.quote } : {}), ...(o.where ? { where: o.where } : {}) })).then(({ id }) => {
-    // The draft becomes the server's talk: same place, same state, and what you wrote meanwhile goes with it.
+  if (explain) say(temp, o.explain!)
+  void persist(() => api.sideTalkNew({ ...(session ? { session } : {}), ...(draft.quote ? { quote: draft.quote } : {}), ...(o.where ? { where: o.where } : {}), ...(explain ? { explain: true } : {}) })).then(({ id }) => {
+    // The draft becomes the server's talk: same place, same state, and what you wrote meanwhile goes with it, still
+    // shown as yours until the server shows it back (never a blink where the talk is empty again).
     const shown = { ...local.shown, [id]: local.shown[temp] ?? { open: true, at: draft.at } }
     delete shown[temp]
     const early = local.pending[temp] ?? []
-    const pending = { ...local.pending }
+    const pending: Local['pending'] = { ...local.pending, ...(early.length ? { [id]: [...(local.pending[id] ?? []), ...early] } : {}) }
     delete pending[temp]
     const devil: Record<string, true> = { ...local.devil }
     if (devil[temp]) { devil[id] = true; delete devil[temp] }

@@ -4452,7 +4452,7 @@ export class Weevils {
   }
 
   /** A side talk opened beside a session: here for this machine's sessions, on its machine for another's. */
-  async sessionTalkNew(session: string, o: { quote?: string; where?: string; page?: string }): Promise<{ id: string }> {
+  async sessionTalkNew(session: string, o: { quote?: string; where?: string; page?: string; explain?: boolean }): Promise<{ id: string }> {
     const remote = this.remoteFor(session)
     if (remote) return remote.call<{ id: string }>('POST', '/api/side-talks', { ...o, session })
     const real = this.resolveId(session)

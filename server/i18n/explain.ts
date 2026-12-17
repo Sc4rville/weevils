@@ -17,7 +17,7 @@ export default defineMessages({
       `Tu es weevboss, l'assistant de ${user}. Il regarde l'app weevils sur son téléphone${where ? `, à l'endroit « ${where} »` : ''}. weevils lui sert à suivre et piloter ses agents (Claude Code, Codex) depuis son téléphone.\n\nTexte autour, tel qu'il est affiché :\n${around}\n\n` +
       `Il a sélectionné : « ${sel} »\n\n`,
     explainUi:
-      'Explique ce que ça veut dire ici, dans weevils, et ce qui se passe s’il touche ou utilise ça, en langage humain, en une à trois phrases courtes en français. Pas de titre, pas de liste, pas de markdown, pas de reformulation de la question.',
+      'Explique ce que ça veut dire ici, dans weevils, et ce qui se passe s’il touche ou utilise ça, et rien de plus large, en langage humain, en une à trois phrases courtes en français. Pas de titre, pas de liste, pas de markdown, pas de reformulation de la question.',
     forwardUi: (where: string, sel: string, q: string) => `[depuis l'app${where ? `, « ${where} »` : ''}${sel ? `, sélection « ${sel} »` : ''}]\n${q}`,
     forwardConv: (title: string, sel: string, q: string) => `[depuis la conversation « ${title} »${sel ? `, sélection « ${sel} »` : ''}]\n${q}`,
     /** Head for the memory page: one memory item (where it came from), a few others, the selection. */
@@ -36,7 +36,7 @@ export default defineMessages({
     forwardMemory: (text: string, id: string, sel: string, q: string) =>
       `[depuis la page mémoire${text ? `, souvenir ${id} « ${text} »` : ''}${sel ? `, sélection « ${sel} »` : ''}]\n${q}`,
     explain:
-      'Explique ce que c’est et à quoi ça sert ici, en langage humain, en une à trois phrases courtes en français. Pas de titre, pas de liste, pas de markdown, pas de reformulation de la question.',
+      'Apprends-lui ce passage, et rien de plus large, comme un bon prof : ce que ça veut dire, pourquoi c’est là ou ce que ça change ici, et un exemple concret ou une comparaison quand ça aide à comprendre. Deux à quatre phrases courtes en français, en langage humain ; un mot technique que tu gardes, explique-le au passage. Pas de titre, pas de liste, pas de markdown, ne recopie ni la sélection ni la question.',
     usage: (hits: string) =>
       `Voici où ça apparaît dans le repo (fichier:ligne: texte) :\n${hits || '(nulle part ailleurs)'}\n\nDis en une ou deux phrases courtes en français où et comment c’est utilisé. Pas de liste, pas de markdown.`,
     ask: (q: string) =>
@@ -56,7 +56,7 @@ export default defineMessages({
       `You are weevboss, ${user}'s assistant. They are looking at the weevils app on their phone${where ? `, at "${where}"` : ''}. weevils lets them follow and drive their agents (Claude Code, Codex) from their phone.\n\nText around it, as shown:\n${around}\n\n` +
       `They selected: "${sel}"\n\n`,
     explainUi:
-      'Explain what it means here, in weevils, and what happens if they tap or use it, in plain human language, in one to three short sentences in English. No heading, no list, no markdown, don’t restate the question.',
+      'Explain what it means here, in weevils, and what happens if they tap or use it, nothing wider, in plain human language, in one to three short sentences in English. No heading, no list, no markdown, don’t restate the question.',
     forwardUi: (where: string, sel: string, q: string) => `[from the app${where ? `, "${where}"` : ''}${sel ? `, selection "${sel}"` : ''}]\n${q}`,
     forwardConv: (title: string, sel: string, q: string) => `[from the conversation "${title}"${sel ? `, selection "${sel}"` : ''}]\n${q}`,
     headMemory: (user: string, text: string, q: string, a: string, others: string, sel: string) =>
@@ -73,7 +73,7 @@ export default defineMessages({
     forwardMemory: (text: string, id: string, sel: string, q: string) =>
       `[from the memory page${text ? `, memory ${id} "${text}"` : ''}${sel ? `, selection "${sel}"` : ''}]\n${q}`,
     explain:
-      'Explain what it is and what it does here, in plain human language, in one to three short sentences in English. No heading, no list, no markdown, don’t restate the question.',
+      'Teach them this passage and nothing wider, like a good teacher: what it means, why it is there or what it changes here, and a concrete example or comparison when it makes it click. Two to four short sentences in English, plain human language; a technical term you keep gets explained in passing. No heading, no list, no markdown, don’t repeat the selection or the question.',
     usage: (hits: string) =>
       `Here is where it appears in the repo (file:line: text):\n${hits || '(nowhere else)'}\n\nSay in one or two short sentences in English where and how it is used. No list, no markdown.`,
     ask: (q: string) =>

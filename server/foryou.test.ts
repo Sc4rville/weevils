@@ -544,6 +544,24 @@ describe('sessions that wait or were cut', () => {
     expect(find(fy, 's:s1')).toMatchObject({ tone: 'result', text: 'Proceeded, all good.' })
   })
 
+  it('a conversation watched in its own terminal is never a card: not while it runs, not once it is closed there', async () => {
+    threads.s1 = [says('Shopping list now: milk, eggs, bread, coffee, tea.')]
+    threads.s2 = [says('Shopping list now: milk, eggs, bread, coffee, tea.')]
+    const terminal = { origin: 'terminal', hasScreen: false, cwd: '/home/u/notes' }
+    snap.sessions = [session({ ...terminal, status: 'working', live: true, controllable: false, watchOnly: true })]
+    const fy = make()
+    fy.feed()
+    await flush()
+    // Closed: a finished conversation like another, and a never-watched one of the same shape is caught up.
+    snap.sessions = [session({ ...terminal, status: 'done', live: false, controllable: true, lastActivityAt: T0 + MIN }), session({ ...terminal, id: 's2', status: 'done', live: false, controllable: true })]
+    now = T0 + 2 * MIN
+    fy.feed()
+    await flush()
+    fy.feed()
+    expect(find(fy, 's:s1')).toBeUndefined()
+    expect(find(fy, 's:s2')).toMatchObject({ tone: 'result' })
+  })
+
   it('after a restart, a session already waiting or cut gets its item at the first read', () => {
     snap.sessions = [session({ status: 'needs_user', attention: undefined, lastActivityAt: T0 - 5 * MIN }), session({ id: 's2', status: 'interrupted', interrupted: { at: T0 - HOUR, reason: 'quota' } })]
     const fy = make()

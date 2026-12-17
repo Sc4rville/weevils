@@ -25,6 +25,14 @@ describe('prompts FR/EN', () => {
     }
   })
 
+  // 17 Dec: a phone picture of the live app took 5 minutes through a session, seconds by weevboss itself.
+  it('weevboss takes a quick capture of the live app itself, never through a session', () => {
+    for (const l of ['fr', 'en']) {
+      const md = fs.readFileSync(path.join(import.meta.dirname, `orchestrator.${l}.md`), 'utf8')
+      expect(md, l).toMatch(/`weevils capture <[^`]*--frame\]`, (then|puis) `weevils show`/)
+    }
+  })
+
   // docs/spec/07-vault.md: keeping the person's conversations on their own GitHub is part of the welcome, and it is
   // only talk. Both templates carry the same steps, the commands weevboss runs itself, and the spec's own sentences.
   it('weevboss learns the vault in both languages: weevils says the sync itself; what is left to it, when asked, is the GitHub link, a found vault, another computer, the export', () => {

@@ -12,7 +12,8 @@ const opt = (name, dflt) => { const i = args.indexOf(`--${name}`); return i >= 0
 const flag = (name) => args.includes(`--${name}`)
 const token = process.env.WEEVILS_CAPTURE_TOKEN
 const base = process.env.WEEVILS_CAPTURE_BASE || 'http://127.0.0.1:4179'
-if (!out || !token) { console.error('usage: weevils capture <out.png|out.mp4> [--open "#s=<session id>"] [--theme <name>] [--lang fr|en] [--seconds N] [--size 390x844] [--frame] [--wait ms]'); process.exit(2) }
+const prepare = out === '--prepare'
+if (!out || (!token && !prepare)) { console.error('usage: weevils capture <out.png|out.mp4> [--open "#s=<session id>"] [--theme <name>] [--lang fr|en] [--seconds N] [--size 390x844] [--frame] [--wait ms]'); process.exit(2) }
 
 /** weevils' own copy, installed here the first time a capture needs it (no root, no global install). */
 const OWN = path.join(os.homedir(), '.local', 'share', 'weevils', 'capture')
@@ -36,22 +37,49 @@ function chromiumPath() {
   return undefined
 }
 
+/** Downloads playwright's own headless Chromium and video encoder (in its cache, beside any other version). */
+function installBrowser() {
+  spawnSync(process.execPath, [path.join(OWN, 'node_modules', 'playwright-core', 'cli.js'), 'install', 'chromium-headless-shell', 'ffmpeg'], { stdio: ['ignore', 'ignore', prepare ? 'ignore' : 'inherit'] })
+}
+const say = (msg) => { console.error(`weevils capture: ${msg}`); process.exit(3) }
+
 let pw = loadPlaywright()
 if (!pw) {
-  console.error('weevils capture: installing playwright-core once, in weevils\' own folder…')
+  if (!prepare) console.error('weevils capture: getting a phone browser once, in weevils\' own folder (about a minute)…')
   fs.mkdirSync(OWN, { recursive: true })
-  spawnSync('npm', ['install', '--silent', '--no-audit', '--no-fund', '--prefix', OWN, 'playwright-core'], { stdio: ['ignore', 'ignore', 'inherit'] })
+  spawnSync('npm', ['install', '--silent', '--no-audit', '--no-fund', '--prefix', OWN, 'playwright-core'], { stdio: ['ignore', 'ignore', prepare ? 'ignore' : 'inherit'] })
   pw = loadPlaywright()
-  // Its own browser and video encoder (kept in playwright's cache, beside any other version).
-  if (pw) spawnSync(process.execPath, [path.join(OWN, 'node_modules', 'playwright-core', 'cli.js'), 'install', 'chromium-headless-shell', 'ffmpeg'], { stdio: ['ignore', 'ignore', 'inherit'] })
+  if (pw) installBrowser()
 }
-if (!pw) { console.error('weevils capture: playwright-core is not installed (npm i -g playwright-core, then npx playwright-core install chromium-headless-shell)'); process.exit(3) }
+if (!pw) say('no browser to take the picture with, and it could not be downloaded (no npm or no network); ask a session to install playwright-core.')
+
+/** A headless Chromium that starts: playwright's default, else the newest one already downloaded, else one fetched
+ *  now; on Linux, the system libraries it lacks are added when sudo needs no password. Null when none starts. */
+async function launch() {
+  const tries = [() => pw.chromium.launch(), () => pw.chromium.launch({ executablePath: chromiumPath() })]
+  for (const t of tries) { try { return await t() } catch { /* next */ } }
+  if (fs.existsSync(path.join(OWN, 'node_modules', 'playwright-core'))) installBrowser()
+  for (const t of tries) { try { return await t() } catch { /* next */ } }
+  if (process.platform === 'linux' && spawnSync('sudo', ['-n', 'true']).status === 0) {
+    const cli = path.join(OWN, 'node_modules', 'playwright-core', 'cli.js')
+    if (fs.existsSync(cli)) spawnSync('sudo', ['-n', process.execPath, cli, 'install-deps', 'chromium-headless-shell'], { stdio: 'ignore' })
+    for (const t of tries) { try { return await t() } catch { /* next */ } }
+  }
+  return null
+}
+
+if (prepare) {
+  const b = await launch()
+  if (!b) say('the phone browser does not start on this machine (missing system libraries); ask a session to run « npx playwright-core install-deps chromium-headless-shell ».')
+  await b.close()
+  process.exit(0)
+}
 const [w, h] = (opt('size', '390x844')).split('x').map(Number)
 const seconds = Number(opt('seconds', '0'))
 const video = /\.(mp4|webm)$/i.test(out)
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'wv-capture-'))
-let browser
-try { browser = await pw.chromium.launch() } catch { browser = await pw.chromium.launch({ executablePath: chromiumPath() }) }
+const browser = await launch()
+if (!browser) say('the phone browser does not start on this machine (missing system libraries); ask a session to run « npx playwright-core install-deps chromium-headless-shell ».')
 const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: video ? 2 : 3, isMobile: true, hasTouch: true, ...(video ? { recordVideo: { dir: tmp, size: { width: w, height: h } } } : {}) })
 const u = new URL(base)
 await ctx.addCookies([{ name: 'wv', value: token, domain: u.hostname, path: '/', httpOnly: true, sameSite: 'Lax' }])
@@ -60,7 +88,13 @@ const lang = opt('lang')
 if (lang) await ctx.addInitScript((l) => { try { localStorage.setItem('weevils-language', l) } catch {} }, lang)
 if (theme) await ctx.addInitScript((t) => { try { localStorage.setItem('wv-theme', t) } catch {} ; document.addEventListener('DOMContentLoaded', () => { document.documentElement.dataset.theme = t }) }, theme)
 const page = await ctx.newPage()
-await page.goto(base + '/')
+const first = await page.goto(base + '/')
+// A machine that serves no app (a secondary one, a build missing) answers in JSON: say so instead of a blank picture.
+if (first && /json/.test(first.headers()['content-type'] || '')) {
+  const why = await first.json().then((d) => d.error).catch(() => '')
+  await browser.close(); fs.rmSync(tmp, { recursive: true, force: true })
+  say(`this machine does not show the app${why ? ` (${why})` : ''}; take the picture from the main machine.`)
+}
 const where = opt('open')
 if (where) { await page.waitForTimeout(1500); await page.goto(base + '/' + (where.startsWith('#') ? where : `#${where}`)); await page.reload() }
 await page.waitForTimeout(Number(opt('wait', '4000')))
@@ -75,7 +109,7 @@ if (rec) {
   if (/\.mp4$/i.test(out) && spawnSync('ffmpeg', ['-version']).status === 0) spawnSync('ffmpeg', ['-loglevel', 'error', '-y', '-i', webm, '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', out], { stdio: 'inherit' })
   else fs.copyFileSync(webm, out.replace(/\.mp4$/i, '.webm'))
 } else if (flag('frame')) {
-  const b2 = await (async () => { try { return await pw.chromium.launch() } catch { return pw.chromium.launch({ executablePath: chromiumPath() }) } })()
+  const b2 = await launch()
   const p2 = await b2.newPage({ deviceScaleFactor: 2 })
   await p2.setContent(`<body style="margin:0;background:#e9e6df;padding:20px;display:inline-block"><div style="padding:14px;background:#111;border-radius:58px;display:inline-block"><img src="data:image/png;base64,${shot.toString('base64')}" style="width:${w}px;height:${h}px;border-radius:44px;display:block"></div></body>`)
   await p2.locator('body > div').screenshot({ path: out })

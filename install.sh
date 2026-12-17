@@ -1488,6 +1488,9 @@ finish() {
   step "$(t waiting)"
   wait_answer "$svc" "$port"
   ok "$(t answers)"
+  # weevboss's phone pictures (`weevils capture`) must be instant: fetch its headless browser now, in the background
+  # (weevils' own folder and playwright's cache, no root; Linux system libraries only when sudo needs no password).
+  (cd "$DIR" && nohup node server/capture.mjs --prepare >/dev/null 2>&1 &) || true
 
   code=$(cat "$CONF_DIR/secret")
   host_cfg=$("$svc" config get WEEVILS_HOST)

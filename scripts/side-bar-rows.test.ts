@@ -1,5 +1,5 @@
 // next's side bar (docs/next-interaction.md): a repo row's mark sits in the weevils logo's column and its name under
-// the « w » of weevils; settings' name is regular weight; the Autonomous name carries nothing beside it; the side bar
+// the « w » of weevils; settings' name is a resting band's weight; the autonomous name carries nothing beside it; the side bar
 // and its veil reach the bottom edge of an installed app (--full-h, src/ui/viewport.ts).
 import fs from 'node:fs'
 import path from 'node:path'
@@ -21,8 +21,11 @@ it("a repo row's mark takes the weevils logo's column and its name starts under 
   expect(body('.nx-repo-mark .ic:not(.auto-mark) path')).toMatch(/stroke-width:\s*1\.5/)
 })
 
-it('settings read like Autonomous; the Autonomous name carries nothing beside it', () => {
-  expect(body('.nx-settings .settings-band .head .h2')).toMatch(/font-weight:\s*400/)
+it('settings read like autonomous, in a resting band\'s weight; the autonomous name carries nothing beside it', () => {
+  // A resting band's name is one weight (5298eefd, 2026-12-13: 500, never bold); settings' name wears that same one.
+  const weight = (b: string) => Number(/font-weight:\s*(\d+)/.exec(b)?.[1])
+  expect(weight(body('.nx-settings .settings-band .head .h2'))).toBe(weight(body('.nx-row-title')))
+  expect(weight(body('.nx-row-title'))).toBeLessThan(700)
   const main = fs.readFileSync(path.join(root, 'next/src/main.tsx'), 'utf8')
   expect(main).toMatch(/>autonomous<\/span>\s*<\/button>/)
 })
@@ -69,9 +72,9 @@ it('« autonomous » and « your factory » are lowercase wherever they are draw
   const dir = path.join(root, 'next/src')
   const src = fs.readdirSync(dir).filter((f) => f.endsWith('.tsx') && !f.includes('.test.')).map((f) => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n')
   // A category of Your factory takes the categories' case, like Machines and Projects beside it (asked 2026-12-02:
-  // « le même vert et le même dépliant que les autres catégories », next/src/factory.tsx DRAWER_NAME); the bands of
-  // the side bar and the page kickers stay lowercase.
-  const code = src.replace(/\/\*[\s\S]*?\*\/|\/\/.*$|\{\/\*[\s\S]*?\*\/\}/gm, '').replace(/^const DRAWER_NAME: .*$/m, '')
+  // « le même vert et le même dépliant que les autres catégories »; next/src/factory.tsx CATEGORY, its `name`, since
+  // 90cbfdc3); its `side` name, the bands of the side bar and the page kickers stay lowercase.
+  const code = src.replace(/\/\*[\s\S]*?\*\/|\/\/.*$|\{\/\*[\s\S]*?\*\/\}/gm, '').replace(/^export const CATEGORY: [\s\S]*?^\}$/m, '')
   // Drawn: as a band's name (JSX text) or as a page's kicker; never with a capital.
   expect(code).toMatch(/>autonomous<\/span>/)
   expect(code).toMatch(/>your factory<\/span>/)
@@ -90,15 +93,16 @@ it('settings wears its own icon in the same column, through the app\'s own band'
   expect(icons).toMatch(/\n  settings: '[^']+'/)
 })
 
-it('your factory > Projects: a small switch, then the side bar’s own « / » and « > » on every band', () => {
+it('your factory > Projects: a pin, then the side bar’s own « / » and « > » on every band', () => {
   const fx = fs.readFileSync(path.join(root, 'next/src/factory.tsx'), 'utf8')
-  const band = fx.slice(fx.indexOf('function projectBand'))
-  expect(band).toMatch(/<Switch small /)
+  const at = fx.indexOf('function projectBand')
+  const band = fx.slice(at, fx.indexOf('\n// ----', at))
+  // Pinned into the side bar like every category of Your factory, no switch any more (90cbfdc3, 2026-12-07); weevils'
+  // own room keeps its place, with no pin.
+  expect(band).toMatch(/r\.self \? <span className="nx-fx-room-pin" aria-hidden \/> : <Pin on=\{on\} name=\{r\.name\} className="ch nx-fx-row-pin"/)
+  expect(band).not.toMatch(/<Switch /)
   expect(band).toMatch(/className="chars">[\s\S]*?kind: 'files'[\s\S]*?<Icon name="slash" \/>[\s\S]*?<G c=">" \/>/)
   expect(band).not.toMatch(/disabled=\{!r\.project\}/)
-  const big = body('.nx-switch'), small = body('.nx-switch.small')
-  expect(px(small, 'width')).toBeLessThan(px(big, 'width'))
-  expect(px(small, 'height')).toBeLessThan(px(big, 'height'))
   // The same right edge as a repo's row in the side bar.
   expect(px(body('.nx-fx-band.nx-fx-project'), 'padding-right')).toBe(px(body('.nx-project-line'), 'padding-right'))
 })

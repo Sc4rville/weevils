@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
-// An automation's page in next answers four things at a glance (what it does, when it runs next, what it last made,
-// on or paused) and manages it: a switch that pauses or resumes it at once, a delete that asks once. Nothing else
+// An automation's page in next (one clean page since 905a6465, 2026-12-07): its name as the page's title, what it does
+// in one sentence under it, then four plain facts (its state with its switch, when it runs, its next run, how its last
+// run went), and it manages it: a switch that pauses or resumes it at once, a delete that asks once. Nothing else
 // shows: no prompt, no internal instructions, no ids, no run log unless its fold is opened.
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
@@ -64,15 +65,23 @@ async function show(over: Partial<Optimizer> = {}, runs: AutoRun[] = []) {
   await act(async () => new Promise((r) => setTimeout(r, 30)))
 }
 const text = (sel: string) => host.querySelector(sel)?.textContent?.trim()
+/** The page's title (its name) and the sentence under it (what it does). */
+const name = () => text('.page-head h1')
+const what = () => text('.page-head h1 + .meta')
+/** The state fact (its switch and its word), and the next run's. */
+const state = () => text('.nx-ao-switch')
+const next = () => text('.nx-ao-next')
 const sw = () => host.querySelector<HTMLButtonElement>('[role="switch"]')
 const button = (label: string) => [...host.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === label)
 
-it('on: its name, its switch on, when it runs next, what it does in one sentence, when it runs', async () => {
+it('on: its name, its switch on, what it does in one sentence, when it runs, its next run as a real time, its last run', async () => {
   await show({}, [run(NOW - 2 * HOUR, '**Done:** 3 prices changed.')])
-  expect(text('.nx-ao-name')).toBe('Price watch')
+  expect(name()).toBe('Price watch')
   expect(sw()!.getAttribute('aria-checked')).toBe('true')
-  expect(text('.nx-ao-state')).toMatch(/^On · next run \S.*, in 3h/)
-  expect(text('.nx-ao-what')).toBe('Checks the shop prices every night and tells you what changed.')
+  expect(state()).toBe('On')
+  expect(what()).toBe('Checks the shop prices every night and tells you what changed.')
+  expect(host.querySelector('.nx-ao-facts')!.textContent).toMatch(/WhenEvery day at \d{1,2}:\d{2}/)
+  expect(next()).toMatch(/^(Today|Tomorrow) at \d{1,2}:\d{2}$/)
   expect(text('.nx-ao-said')).toBe('3 prices changed.')
   // Nothing internal: no prompt, no scope's legal wording, no id, no counters.
   expect(host.textContent).not.toMatch(/INTERNAL PROMPT|This automation may|a1|So far|Works in/)
@@ -84,7 +93,8 @@ it('the switch pauses it at once and tells the scheduler; paused, it reads calml
   expect(calls.pause).toEqual([['a1', true]])
   expect(sw()!.getAttribute('aria-checked')).toBe('false')
   expect(host.querySelector('.nx-ao-paused')).not.toBeNull()
-  expect(text('.nx-ao-state')).toBe('Paused until you switch it back on')
+  expect(state()).toBe('Paused')
+  expect(next()).toBe('None while it’s paused')
   // Paused by the server (tonight's pauses): shown paused, and the switch resumes it.
   flipAuto('a1', null)
   await show({ paused: true, waiting: 'paused' })
@@ -105,13 +115,16 @@ it('a switch the server refuses goes back, with one plain line', async () => {
 
 it('stopped after failed runs: the switch is off and turns it back on; a one-off that ran has no switch', async () => {
   await show({ state: 'failed' }, [run(NOW - DAY, 'no progress for 55 min', false)])
-  expect(text('.nx-ao-state')).toBe('Stopped: its last runs didn’t finish')
+  expect(state()).toBe('Stopped after runs that didn’t finish')
+  expect(next()).toBe('None: switch it on to try again')
   expect(sw()!.getAttribute('aria-checked')).toBe('false')
   await act(async () => sw()!.click())
   expect(calls.pause).toEqual([['a1', false]])
   await show({ state: 'done', every: undefined, notBefore: undefined, waiting: undefined, startAt: undefined }, [run(NOW - 2 * HOUR, '**Done:** checked.')])
   expect(sw()).toBeNull()
-  expect(text('.nx-ao-state')).toBe('Ran once, 2h ago')
+  expect(state()).toBe('Finished')
+  expect(next()).toBe('None: it has made its run')
+  expect(text('.nx-ao-sub > span')).toBe('2h ago')
 })
 
 it('delete asks once: « Keep it » changes nothing, « Delete » deletes it and leaves the page', async () => {
@@ -131,13 +144,13 @@ it('delete asks once: « Keep it » changes nothing, « Delete » deletes it and
 it('earlier runs wait in a closed fold; opened, each one in a plain line', async () => {
   await show({}, [run(NOW - HOUR, '**Done:** newest.'), run(NOW - DAY, '**Done:** 2 prices changed.'), run(NOW - 2 * DAY, '**Done:** nothing changed.')])
   const more = host.querySelector<HTMLButtonElement>('.nx-ao-more')!
-  expect(more.textContent?.trim()).toBe('Earlier runs')
+  expect(more.textContent?.trim()).toBe('The 2 runs before')
   expect(host.querySelectorAll('.nx-ao-run')).toHaveLength(0)
   await act(async () => more.click())
-  expect([...host.querySelectorAll('.nx-ao-run .nx-row-title')].map((e) => e.textContent)).toEqual(['2 prices changed.', 'Nothing changed.'])
+  expect([...host.querySelectorAll('.nx-ao-run .nx-ao-run-said')].map((e) => e.textContent)).toEqual(['2 prices changed.', 'Nothing changed.'])
 })
 
 it('what it does falls back on its scope, without the legal opening', async () => {
   await show({ why: '' })
-  expect(text('.nx-ao-what')).toBe('Read the price pages and write one note.')
+  expect(what()).toBe('Read the price pages and write one note.')
 })

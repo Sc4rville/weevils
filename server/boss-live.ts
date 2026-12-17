@@ -135,7 +135,10 @@ const STATE_WORD: Record<ResultLine['state'], string> = { waiting: 'waits on the
  */
 export function resultsDigest(list: readonly ResultLine[], now: number): string {
   if (!list.length) return ''
-  const rows = list.slice(0, MAX_RESULTS).map((r) => `- ${r.id} · ${STATE_WORD[r.state]} · ${ago(now - r.at)}${r.project ? ` · ${r.project}` : ''} · ${r.title}${r.text ? ` — ${r.text.slice(0, 100)}` : ''}`)
+  // A title cut from its own text (a post with no title of its own) is said once: the text alone.
+  const fold = (t: string) => t.replace(/…$/, '').trim().slice(0, 40).toLowerCase()
+  const said = (r: ResultLine) => (r.text && r.text.toLowerCase().startsWith(fold(r.title)) ? r.text.slice(0, 120) : `${r.title}${r.text ? ` — ${r.text.slice(0, 100)}` : ''}`)
+  const rows = list.slice(0, MAX_RESULTS).map((r) => `- ${r.id} · ${STATE_WORD[r.state]} · ${ago(now - r.at)}${r.project ? ` · ${r.project}` : ''} · ${said(r)}`)
   const more = list.length > MAX_RESULTS ? `\n(${list.length - MAX_RESULTS} more: weevils results)` : ''
   // i18n-ignore-next-line
   return `Results the person has NOT seen yet (${list.length}; everything else that came back they saw, never bring it again). To bring them back, reply with a \`\`\`results block listing these ids, one per line, the ones that matter first:\n${rows.join('\n')}${more}`

@@ -138,6 +138,8 @@ describe('results the person has not seen', () => {
     expect(out).toContain('```results')
     expect(out).toContain('- s:abc · done · 3 min ago · myshop · Jump physics — Double jump added.')
     expect(out).toContain('- b:1 · waits on them · 2 h ago · Pick a server')
+    // A title cut from its own text is said once.
+    expect(resultsDigest([line({ id: 'd:1', title: 'No new support mails since 14 December. There is no record of t', text: 'No new support mails since 14 December. There is no record of the 15 or 16 checks.' })], now)).toContain('- d:1 · done · 3 min ago · No new support mails since 14 December. There is no record of the 15 or 16 checks.')
     const many = resultsDigest(Array.from({ length: 15 }, (_, i) => line({ id: `s:${i}` })), now)
     expect(many.split('\n').filter((l) => l.startsWith('- '))).toHaveLength(12)
     expect(many).toContain('(3 more: weevils results)')

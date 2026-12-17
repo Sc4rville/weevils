@@ -39,7 +39,7 @@ const STUCK_UNSENT = 20 * MIN
 /** Stuck states older than this are history (the ledger keeps them). */
 const STUCK_WINDOW = 3 * 86400_000
 /** Rows in a turn's block; the rest is counted. */
-export const MAX_WORK_ROWS = 14
+export const MAX_WORK_ROWS = 13
 
 export const ago = (ms: number) => (ms < 90_000 ? 'just now' : ms < 90 * MIN ? `${Math.round(ms / MIN)} min ago` : ms < 36 * 3600_000 ? `${Math.round(ms / 3600_000)} h ago` : `${Math.round(ms / 86400_000)} d ago`)
 const clip = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s)
@@ -72,8 +72,9 @@ export function delivered(r: WorkRecord | undefined, s: Pick<Session, 'status' |
   }
   // Its last push failed and nothing went since (a commit after it is still not pushed): the work is not there.
   if (push?.ok === false) {
-    const text = `${what}, NOT pushed: push failed (${push.error ?? 'error'})`
-    return { text, ...(stopped ? { stuck: `${what} not pushed: its push failed ${ago(now - push.at)} (${push.error ?? 'error'})`, since: push.at } : {}) }
+    const why = clip(push.error ?? 'error', 48)
+    // Stuck: the reason is in the STUCK list, the row says it in three words.
+    return stopped ? { text: `${what} NOT pushed (push failed)`, stuck: `${what} not pushed, push failed ${ago(now - push.at)}: ${why}`, since: push.at } : { text: `${what}, push failed: ${why}` } // i18n-ignore: model context
   }
   if (push?.ok && covers) return { text: `${what}, pushed${push.target ? ` to ${push.target}` : ''}${l?.known && !l.on ? ', on no branch that ships' : ''}` } // i18n-ignore: model context
   if (n) {
@@ -98,7 +99,7 @@ export function workLine(s: Session, f: WorkFacts | undefined, now: number, o: {
   if (s.openQuestions?.length) bits.push(`asked the person: ${clip(s.openQuestions[0].text, 70)}${s.openQuestions.length > 1 ? ` (+${s.openQuestions.length - 1})` : ''}`)
   if (s.interrupted) bits.push(`cut (${s.interrupted.reason})`)
   if (f?.result === 'unseen') bits.push('result not seen yet')
-  if (o.at) bits.push(`→ [${(o.at.label || o.at.url).replace(/[[\]]/g, '')}](${o.at.url})`)
+  if (o.at) bits.push(!o.at.label || o.at.label === o.at.url ? `→ ${o.at.url}` : `→ [${o.at.label.replace(/[[\]]/g, '')}](${o.at.url})`)
   if (still(s)) bits.push(ago(now - s.lastActivityAt))
   return `- ${bits.join(' · ')}`
 }
@@ -112,7 +113,7 @@ export function stuckLines(rows: readonly Session[], facts: ReadonlyMap<string, 
     if (d.stuck && now - (d.since ?? now) < STUCK_WINDOW) out.push({ at: d.since ?? now, line: `${s.id.slice(0, 8)} "${clip(s.title, 40)}": ${d.stuck}` })
     // Sent a request, stopped, and nothing came back: no result card at all.
     if (!still(s) && s.status !== 'needs_user' && f?.asks?.length && !f.result && now - s.lastActivityAt > STUCK_NOTHING_BACK && now - s.lastActivityAt < NOTHING_BACK_WINDOW)
-      out.push({ at: s.lastActivityAt, line: `${s.id.slice(0, 8)} "${clip(s.title, 40)}": stopped ${ago(now - s.lastActivityAt)} on ${f.asks.join(' ')}, nothing came back to the person (no result card)` }) // i18n-ignore: model context
+      out.push({ at: s.lastActivityAt, line: `${s.id.slice(0, 8)} "${clip(s.title, 40)}": stopped ${ago(now - s.lastActivityAt)} on ${f.asks.join(' ')}, nothing came back (no result card)` }) // i18n-ignore: model context
   }
   for (const a of asks) {
     if (a.status !== 'open' || a.dispatches.length || a.from === 'user' || a.handling === 'answered' || a.handling === 'queued') continue
@@ -191,7 +192,7 @@ export function workDigest(o: {
   const stuckList = stuckLines(o.sessions, facts, o.asks, now, { pending: o.pending })
   return [
     deltaLine(o.sessions, facts, o.asks, o.since, now),
-    stuckList.length ? `STUCK (seen by weevils, nobody else will notice; act or tell the person):\n${stuckList.slice(0, 6).join('\n')}${stuckList.length > 6 ? `\n- …${stuckList.length - 6} more: weevils work` : ''}` : '',
+    stuckList.length ? `STUCK (seen by weevils; act, or tell the person once):\n${stuckList.slice(0, 6).join('\n')}${stuckList.length > 6 ? `\n- …${stuckList.length - 6} more: weevils work` : ''}` : '',
     lines.length
       ? `sessions (at work, stuck or moved since ${clock(window)}; requests · delivered · blocked):\n${lines.join('\n')}${more ? `\n(${more}: weevils work [hours])` : ''}`
       : `sessions: none moved since ${clock(window)}${quiet ? ` (${quiet} quiet: weevils work [hours])` : ''}`,

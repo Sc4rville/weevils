@@ -2,6 +2,16 @@
 
 <!-- Append-only, newest first. Never rewrite the substance of a past decision: supersede it with a new one and mark the old one "superseded by D-n". The heading alone must state the decision. -->
 
+## D-48 · 2026-12-17 · Large mascot moments share a grounded articulated character; compact conversation marks keep their existing motion
+- **Why:** The rigid hopping logo and spinning sync glyph left loading screens empty and lifeless. Six alternating feet, solid violet faces, breathing and head follow-through give loading and empty states one character. Square scaffolds anticipate content without inventing progress. New loops pause off screen or hidden and stop completely with reduced motion.
+- **From:** Owner's animation redesign request.
+- **Status:** active
+
+## D-47 · 2026-12-17 · Session rows carry no question icon: active or not, unread/needs-opening in bold, most recent first; questions go to weevboss, which reads the conversations, drops settled ones and brings only open on
+- **Why:** Owner, 17 Dec: stale questions on finished sessions were noise
+- **From:** Owner · claude (session 832eeca4)
+- **Status:** active
+
 ## D-46 · 2026-12-16 · New worlds use independent material rules; the three glass picks follow the device
 - **Why:** Offer distinct density, pane shapes and expressive worlds without changing System, Frost or Aurora or duplicating UI behavior. Each new material supplies its own background bounds for contrast tests and link colours. Decorations take space in the byline so they can wrap with the text.
 - **From:** Owner's theme request, implemented on next.

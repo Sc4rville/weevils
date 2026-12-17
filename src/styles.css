@@ -4792,44 +4792,31 @@ main.stack {
 }
 @media (prefers-reduced-motion: reduce) { .win-shine { animation: none; } }
 
-/* A page on its way (src/ui/loading.tsx): the weevil, big and centred, doing little jumps from the first frame, and a
-   small turning « syncing… » line under it. Its faces are the logo's; its shadow a flat block that narrows while it is up. */
-.weevil-loading {
-  position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center;
-  min-height: min(60vh, 520px); padding: 32px 0; color: var(--ink); pointer-events: none;
-  animation: weevil-loading-in .12s ease-out both;
-}
-.weevil-loading.inline { min-height: 200px; }
-.weevil-loading-hop { display: block; width: 112px; height: 112px; transform-origin: 50% 100%; animation: weevil-hop .9s cubic-bezier(.3, 0, .3, 1) infinite; }
-.weevil-loading-logo.weevboss-logo { display: block; width: 100%; height: 100%; }
-.weevil-loading-shadow {
-  display: block; width: 72px; height: 8px; margin-top: 4px; border-radius: 0;
-  background: color-mix(in oklab, #000 28%, transparent); animation: weevil-hop-shadow .9s cubic-bezier(.3, 0, .3, 1) infinite;
-}
-/* The small turning « syncing… » line (src/ui/loading.tsx Syncing): under the weevil, or alone where a list or a feed
-   is still empty. The theme's ink, softened; after a long wait its words change, never its colour. */
-.syncing { display: inline-flex; align-items: center; gap: 8px; font-size: .875rem; font-weight: 500; color: inherit; opacity: .7; }
-.syncing-turn { display: inline-flex; animation: syncing-turn 1.2s linear infinite; }
-.syncing-turn .ic { width: 1em; height: 1em; }
-.weevil-loading-sync { margin-top: 18px; }
-@keyframes syncing-turn { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .syncing-turn { animation-duration: 3s; } }
-@keyframes weevil-loading-in { from { opacity: 0; } }
-@keyframes weevil-hop {
-  0%, 100% { transform: translateY(0) scale(1.08, .9); }
-  12% { transform: translateY(0) scale(1, 1); }
-  45% { transform: translateY(-38px) scale(.97, 1.04) rotate(-4deg); }
-  70% { transform: translateY(0) scale(1, 1); }
-  80% { transform: translateY(0) scale(1.1, .88); }
-  90% { transform: translateY(-6px) scale(.98, 1.02) rotate(3deg); }
-}
-@keyframes weevil-hop-shadow {
-  0%, 100%, 70%, 80% { transform: scaleX(1); opacity: 1; }
-  45% { transform: scaleX(.55); opacity: .55; }
-  90% { transform: scaleX(.9); opacity: .9; }
-}
+/* Loading shares the conversation entry curve; content replaces it immediately on arrival. */
+.weevil-loading { display: flex; flex-direction: column; align-items: center; padding: 28px var(--pad, 18px) 36px; min-height: min(60vh, 520px); color: var(--ink); pointer-events: none; animation: wv-arrive 220ms cubic-bezier(.23,1,.32,1) both; }
+.weevil-loading.inline { min-height: 200px; padding: 12px; justify-content: center; }
+.weevil-loading-stage { width: min(100%, 400px); display: flex; justify-content: center; padding: 12px 0 0; background: radial-gradient(ellipse at 50% 70%, color-mix(in oklab, currentColor 5%, transparent), transparent 68%); }
+.weevil-loading-stage .weevil-character { width: 190px; }
+.syncing { display: inline-flex; align-items: center; gap: 10px; font-size: .875rem; font-weight: 500; color: inherit; }
+.syncing-label { opacity: .72; }
+.syncing-pulse { display: inline-flex; gap: 3px; align-items: center; }
+.syncing-pulse i { width: 3px; height: 3px; background: currentColor; animation: wv-pulse 1.8s ease-in-out infinite; }
+.syncing-pulse i:nth-child(2) { animation-delay: .18s; } .syncing-pulse i:nth-child(3) { animation-delay: .36s; }
+.weevil-loading-sync { margin: 8px 0 28px; }
+.weevil-skeleton { width: min(100%, 440px); display: grid; gap: 12px; }
+.weevil-skeleton-card { padding: 22px; background: color-mix(in oklab, currentColor 4%, transparent); border: 1px solid color-mix(in oklab, currentColor 7%, transparent); animation: wv-arrive 360ms cubic-bezier(.23,1,.32,1) both; }
+.weevil-skeleton-card:nth-child(2) { animation-delay: 80ms; opacity: .6; }
+.weevil-skeleton-card i { display: block; height: 7px; margin-bottom: 10px; width: 100%; background: currentColor; opacity: .07; }
+.weevil-skeleton-card i:first-child { width: 28%; height: 5px; margin-bottom: 18px; opacity: .12; }
+.weevil-skeleton-card i:nth-child(2) { width: 78%; height: 12px; opacity: .12; }
+.weevil-skeleton-card i:last-child { width: 60%; margin: 0; }
+.weevil-empty { display: flex; flex-direction: column; align-items: center; padding: 28px 18px; text-align: center; animation: wv-arrive 220ms cubic-bezier(.23,1,.32,1) both; }
+.weevil-empty .weevil-character { width: 138px; }
+.weevil-loading.paused * { animation-play-state: paused; }
+@keyframes wv-arrive { from { opacity: 0; transform: translateY(6px); } }
+@keyframes wv-pulse { 0%,100% { opacity: .25; } 45% { opacity: .8; } }
 @media (prefers-reduced-motion: reduce) {
-  .weevil-loading-hop, .weevil-loading-shadow { animation: weevil-breathe 2.4s ease-in-out infinite; }
+  .weevil-loading, .weevil-empty, .weevil-skeleton-card, .syncing-pulse i { animation: none; }
 }
 
 /* A new automation before anything is said (auto-page.tsx Talk): its sign, one line that says it, one that says what

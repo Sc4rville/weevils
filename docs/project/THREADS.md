@@ -86,3 +86,8 @@
 - **Waits on:** owner · since 2026-12-16
 - **Next:** Mist, Glade, Floe, Orbit, Arcade and Ribbon checked in Chromium and WebKit at 320, 390 and 1440 px, including the three glass dark halves. Check Safari, touch feedback and reduced motion on a physical phone.
 - **Updated:** 2026-12-16
+
+## T-18 · Living weevil: physical iPhone motion review
+- **Waits on:** owner · since 2026-12-17
+- **Next:** Check loading gait, resting character, first launch and arrival on a physical iPhone in Safari PWA, especially sustained 60 fps. Shared components reviewed at phone/desktop sizes in browser emulation; the conversation motion layer is preserved. Audit: docs/design/motion-audit.md.
+- **Updated:** 2026-12-17

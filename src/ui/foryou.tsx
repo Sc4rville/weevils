@@ -1,4 +1,5 @@
 import { pageLinks } from '../../shared/pages'
+import { Weevil } from './weevil'
 import { WeevilLoading } from './loading'
 import { LivingLink, livingLink } from './living-link'
 import { LinkMark, Marked } from './link-mark'
@@ -848,7 +849,8 @@ export function ForYouPage(_: { who?: string } = {}) {
         {!fy.feed && !shown.length && <WeevilLoading />}
         {/* The stream's end says nothing: only an empty stream gets its one calm line. */}
         {fy.feed && !older.more && !shown.length && (
-          <div className="fy-end fy-quiet">
+          <div className="fy-end fy-quiet weevil-empty">
+            <Weevil />
             <div className="in meta">{t.empty}</div>
           </div>
         )}

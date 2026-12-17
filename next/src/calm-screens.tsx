@@ -5,7 +5,7 @@ import { useState } from 'react'
 import { useT } from '../../src/i18n/index.ts'
 import LM from '../../src/i18n/login.ts'
 import { Icon } from '../../src/ui/icons.tsx'
-import { WeevbossLogo } from '../../src/ui/logo.tsx'
+import { Weevil } from '../../src/ui/weevil.tsx'
 
 /** Sign-in: the login link opens straight in; else the access code, once per device. A refused login link and a
  *  wrong code each say so in one plain sentence (never the server's bare words). */
@@ -18,7 +18,7 @@ export function SignIn({ login, linkFailed = false }: { login: (code: string) =>
   return (
     <main className="nx-signin band" style={{ '--c': 'var(--agent)' } as React.CSSProperties}>
       <div className="nx-calm">
-        <WeevbossLogo className="nx-logo-big" />
+        <Weevil className="nx-logo-big" />
         <p>{t.intro}</p>
         <form onSubmit={(e) => {
           e.preventDefault()
@@ -46,7 +46,7 @@ export function Away({ retry }: { retry: () => void }) {
   return (
     <main className="nx-signin band" style={{ '--c': 'var(--agent)' } as React.CSSProperties} role="status">
       <div className="nx-calm">
-        <WeevbossLogo className="nx-logo-big" />
+        <Weevil className="nx-logo-big" />
         <p><strong>{t.away}</strong> {t.awayMore}</p>
         <p><a className="living lk-do" href="/" onClick={(e) => { e.preventDefault(); retry() }}>{t.tryNow}</a></p>
       </div>
@@ -59,7 +59,7 @@ export function Reconnecting() {
   const t = useT(LM)
   return (
     <div className="nx-reconnecting" role="status" aria-live="polite">
-      <span className="syncing"><span className="syncing-turn" aria-hidden><Icon name="cycle" /></span><span className="syncing-label">{t.reconnecting}</span></span>
+      <span className="syncing"><span className="syncing-pulse" aria-hidden><i /><i /><i /></span><span className="syncing-label">{t.reconnecting}</span></span>
     </div>
   )
 }

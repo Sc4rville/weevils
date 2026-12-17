@@ -148,6 +148,7 @@ body { overflow: hidden; }
 .nx-signin input { flex: 1; font: inherit; font-size: 17px; padding: 10px 12px; border: 0; color: var(--ink);
   background: oklch(from var(--agent) calc(l + var(--dl)) calc(c * 1.06) h); }
 .nx-logo-big { width: 64px; height: 64px; }
+.nx-calm .weevil-character.nx-logo-big { width: 160px; height: auto; }
 
 @media (prefers-reduced-motion: reduce) {
   .nx-wash { display: none; }
@@ -826,7 +827,7 @@ a.nx-fx-main { text-decoration: none; }
   transition: top .45s cubic-bezier(.2, .8, .2, 1), left .45s cubic-bezier(.2, .8, .2, 1), width .45s cubic-bezier(.2, .8, .2, 1), height .45s cubic-bezier(.2, .8, .2, 1);
   animation: nx-tour-breathe 1.8s ease-in-out infinite;
 }
-@keyframes nx-tour-breathe { 50% { outline-offset: 4px; } }
+@keyframes nx-tour-breathe { 50% { opacity: .7; } }
 .nx-tour-line {
   position: fixed; z-index: 995; pointer-events: auto; padding: 14px 14px 10px;
   background: var(--ink); color: var(--agent); font-weight: 700; font-size: 16px; line-height: 1.35;

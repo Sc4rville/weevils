@@ -107,3 +107,5 @@
 ## Before
 
 - 2026-11-08 → 2026-11-30 · From the first working version to a public install: see [changelog.md](../changelog.md)
+
+- 2026-12-17 · Grounded articulated weevil, shared loading scaffolds and plain status, resting empty/sign-in/away states; retained shared conversation motion. Inventory: docs/design/motion-audit.md. Physical iPhone review: T-18.

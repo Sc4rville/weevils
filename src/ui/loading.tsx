@@ -1,9 +1,6 @@
-// What a page shows while its content is on its way: never a blank screen, never an error first. The weevil itself, big,
-// in the middle, doing little jumps (2026-11-23), and under it a small turning « syncing… » line (2026-11-26); only after
-// a long wait does the line say, calmly, that it is taking longer. Shared by weevils next and the classic app.
 import { useEffect, useState } from 'react'
-import { WeevbossLogo } from './logo'
-import { Icon } from './icons'
+import { Weevil } from './weevil'
+import { usePageHidden } from './convo/presence'
 import { useT } from '../i18n'
 import M from '../i18n/loading'
 
@@ -22,24 +19,27 @@ export function useLongWait(on: boolean, ms = LONG_WAIT_MS): boolean {
   return on && long
 }
 
-/** The small turning « syncing… » line: wherever content has not arrived yet, instead of a blank or an error. */
+/** A plain loading status, then a patient long-wait message. */
 export function Syncing({ className = '' }: { className?: string }) {
   const t = useT(M)
   const slow = useLongWait(true)
   return (
     <span className={`syncing${className ? ` ${className}` : ''}`} role="status" aria-live="polite">
-      <span className="syncing-turn" aria-hidden><Icon name="cycle" /></span>
+      <span className="syncing-pulse" aria-hidden><i /><i /><i /></span>
       <span className="syncing-label">{slow ? t.slow : t.loading}</span>
     </span>
   )
 }
 
 export function WeevilLoading({ inline = false }: { inline?: boolean }) {
+  const hidden = usePageHidden()
   return (
-    <div className={`weevil-loading${inline ? ' inline' : ''}`}>
-      <span className="weevil-loading-hop" aria-hidden><WeevbossLogo className="weevil-loading-logo" /></span>
-      <span className="weevil-loading-shadow" aria-hidden />
+    <div className={`weevil-loading${inline ? ' inline' : ''}${hidden ? ' paused' : ''}`}>
+      <div className="weevil-loading-stage" aria-hidden><Weevil walking /></div>
       <Syncing className="weevil-loading-sync" />
+      {!inline && <div className="weevil-skeleton" aria-hidden="true">
+        {[0, 1].map((n) => <div className="weevil-skeleton-card" key={n}><i /><i /><i /><i /></div>)}
+      </div>}
     </div>
   )
 }

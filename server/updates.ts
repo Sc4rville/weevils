@@ -174,7 +174,7 @@ export function historyOf(s: Record<string, string>, dir = APP_DIR, file = HISTO
   if (!base) base = git(['merge-base', 'HEAD', `refs/remotes/origin/${channelFrom() === 'edge' ? 'next' : 'main'}`], dir)
   const rows: HistoryRow[] = []
   if (SHA40.test(base)) {
-    for (const l of git(['log', '--format=%H%x09%ct%x09%s', '-n', String(HISTORY_ROWS), `${base}..HEAD`], dir).split('\n')) {
+    for (const l of git(['log', '--no-merges', '--format=%H%x09%ct%x09%s', '-n', String(HISTORY_ROWS), `${base}..HEAD`], dir).split('\n')) {
       const [sha, t, subject] = l.split('\t')
       if (SHA40.test(sha ?? '')) rows.push({ kind: 'mine', head: sha, at: Number(t) * 1000 || 0, title: subject || sha.slice(0, 7) })
     }
@@ -342,7 +342,7 @@ export function questionNotice(o: { info?: UpdateInfo; file?: string } = {}): { 
   const by = (ms: number) => new Date(ms).toLocaleDateString(lang() === 'fr' ? 'fr-FR' : 'en-GB', { weekday: 'long' })
   const card: NewItem = q?.kind === 'conflict'
     ? {
-        id, kind: 'boss', tone: 'question', title: t.askTitle(v(q.to)), text: t.conflictText(q.title, by(q.until)), open: { page: 'version' },
+        id, kind: 'boss', tone: 'neutral', title: t.askTitle(v(q.to)), text: t.conflictText(q.title, by(q.until)), open: { page: 'version' },
         actions: [
           { label: t.mine, brief: t.mineBrief, op: 'update:mine' },
           { label: t.takeNew, brief: t.takeNewBrief, op: 'update:drop' },
@@ -350,8 +350,8 @@ export function questionNotice(o: { info?: UpdateInfo; file?: string } = {}): { 
         ],
       }
     : q
-      ? { id, kind: 'boss', tone: 'question', title: t.askTitle(v(q.to)), text: t.applyText(q.title, by(q.until)), open: { page: 'version' }, actions: [{ label: t.apply, brief: t.applyBrief, op: 'update:now' }] }
-      : { id, kind: 'boss', tone: 'question', title: t.askTitle(v(ready!)), text: t.readyText, open: { page: 'version' }, actions: [{ label: t.applyPlain, brief: t.applyBrief, op: 'update:now' }] }
+      ? { id, kind: 'boss', tone: 'neutral', title: t.askTitle(v(q.to)), text: t.applyText(q.title, by(q.until)), open: { page: 'version' }, actions: [{ label: t.apply, brief: t.applyBrief, op: 'update:now' }] }
+      : { id, kind: 'boss', tone: 'neutral', title: t.askTitle(v(ready!)), text: t.readyText, open: { page: 'version' }, actions: [{ label: t.applyPlain, brief: t.applyBrief, op: 'update:now' }] }
   return { card, ...(retire ? { retire } : {}) }
 }
 

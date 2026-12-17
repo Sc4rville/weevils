@@ -102,3 +102,8 @@
 - **Waits on:** agent · since 2026-12-17
 - **Next:** On for the owner since 17 Dec (WEEVILS_SUGGESTIONS=1, live once weevilsd runs this commit). After a few weeks of events (reply-suggestions/events.jsonl): taken as is vs reworded vs own words by kind and place; then tune kinds/weights, retry ranked with affinity, and feed the same signals into weevboss's own style.
 - **Updated:** 2026-12-17
+
+## T-21 · Results shown in weevboss's thread (D-62)
+- **Waits on:** agent · since 2026-12-17
+- **Next:** Landed on next, server part waits for a weevilsd restart. Then: check on a real turn that weevboss answers « what's new » with a results block and never brings a seen result again; check the phone mockup and the new results line on a real iPhone; classic UI draws the block but has no new results line.
+- **Updated:** 2026-12-17

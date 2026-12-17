@@ -2,6 +2,12 @@
 
 <!-- Append-only, newest first. Never rewrite the substance of a past decision: supersede it with a new one and mark the old one "superseded by D-n". The heading alone must state the decision. -->
 
+## D-62 · 2026-12-17 · Results are shown in weevboss's thread, not told: a results block of For you ids is drawn as the For you cards themselves (three at a time), a page linked by weevboss ends its reply as For you's phone
+- **Why:** The owner launched about 20 jobs and got almost nothing back in the thread; the framed report read as a foreign black document (« c'est moche ça »), and he asked for pages as a slim phone mockup and For you content to arrive natively when he asks
+- **Instead of:** a report page of the round-up framed full width in the thread
+- **From:** claude (session 4854f07f)
+- **Status:** active
+
 ## D-61 · 2026-12-17 · weevboss's reply suggestions live inside the empty composer (one row under the placeholder, box height unchanged), are written by the cheap model once per reply, and default to the direct four-at-once
 - **Why:** Asked in the chat box itself (17 Dec); offline on the owner's real thread direct was as useful as ten-then-rank, better at guessing, half the time and cost
 - **From:** claude (session ca07fa7c)

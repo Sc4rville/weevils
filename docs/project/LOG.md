@@ -4,6 +4,7 @@
 
 ## 2026-12
 
+- 2026-12-18 · Result cards in For you and weevboss's « new results » say what was done in plain words: one light-model pass per result writes a headline and one sentence (engineering words refused), empty checks hidden, the picture leads, a rare signature-coloured headline · r1431 · 6dc3266
 - 2026-12-17 · Reverted results kept as folded news in weevboss's thread; back to shown then gone once seen; « new results » line untouched · r1422 r1423 · 3cd0574
 - 2026-12-17 · Results stay in weevboss's thread as news under the message they followed, seen or not; each folds to one line (folded on a phone, open on a computer, the person's fold remembered); the « new results » line kept as validated · r1422 r1423 · 1a60b7a
 - 2026-12-17 · Reply suggestions are a cofounder's next moves: they read goals, open and recent requests, unseen results and project docs; never checks or questions (36% -> 99% actions offline); a bulb left of + picks Auto, Entrepreneur, Learner or off · r1396 · be6bb0c

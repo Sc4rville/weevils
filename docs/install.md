@@ -339,13 +339,17 @@ New sessions nobody placed go where `WEEVILS_PLACEMENT` says (`server/machine-pi
 `balanced`, the default, picks the least busy connected machine; `prefer:<machine>` (its name or id) sends them to
 that machine while it is not saturated and has room in a burst, and to the least busy of the others only then. Either
 way, sessions started within a minute of each other spread across the machines, and someone's own laptop or desktop is
-judged by a few cores, not by all of its idle ones. A session asked on a machine (`--on`) always goes there.
+judged by a few cores, not by all of its idle ones. A machine whose load is above the cores it lends (all of them, a
+few on someone's own computer, its `WEEVILS_GENTLE` cap) or that has under 2 GB free has no room: it never takes a new
+session while another machine has room, the preferred one included. A session asked on a machine (`--on`) always goes
+there.
 
 On someone's own computer (a laptop, a desktop, a Mac), the sessions weevils starts yield to the desktop
 (`server/gentle.ts`): they and every process they start (tests, builds, browsers) run at CPU niceness 10 and idle disk
 priority. `WEEVILS_GENTLE`, set on that machine: `auto` (the default: gentle on a personal computer, normal on a
 server), `on`, `off`, or `cores:<n>` / `cores:half` to also keep its sessions on a few of its cores, so tools that
-size their workers by the cores they may use start fewer. weevboss's own session is never lowered.
+size their workers by the cores they may use start fewer; that machine then says it is saturated once its load
+reaches 1.5 × those cores, so the pool stops sending it work. weevboss's own session is never lowered.
 
 Conversations already on another computer (Claude Code or Codex, before weevils was there) come over without
 installing anything on it: « bring my conversations » in the app shows one line to paste in that computer's terminal,

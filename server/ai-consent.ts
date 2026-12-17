@@ -92,6 +92,20 @@ export function allowAi(tool: Tool, at = Date.now()): void {
   cache = null
 }
 
+/**
+ * A machine of the person's that is not the main one takes the engines they connected on the main one (2026-12-17: a
+ * 12-core server, signed in to Claude, refused every session the main machine sent it, « Claude is not installed or
+ * connected on this machine », because its own app never ran the onboarding that asks; the work fell back to a
+ * desktop at load 47). The main machine sends the engines connected there with each session it starts on this one
+ * (`connected`) and when it signs Claude in here; the person linked this machine to it, so their choice there holds
+ * here. Only on a machine that is not the main one; only the engine of that start. Returns whether it was taken now.
+ */
+export function takeFromMain(connected: unknown, tool: Tool, main: boolean): boolean {
+  if (main || !Array.isArray(connected) || !connected.includes(tool) || aiAllowed(tool)) return false
+  allowAi(tool)
+  return true
+}
+
 /** Tests only: forget every choice. */
 export function forgetAiConsent(): void {
   fs.rmSync(file(), { force: true })

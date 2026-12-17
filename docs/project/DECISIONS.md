@@ -2,6 +2,17 @@
 
 <!-- Append-only, newest first. Never rewrite the substance of a past decision: supersede it with a new one and mark the old one "superseded by D-n". The heading alone must state the decision. -->
 
+## D-71 · 2026-12-17 · Every install keeps a history of its versions (its own changes, the versions it ran, what it left when going back); « Go back to this version » installs any row with the health check and keeps what it
+- **Why:** The owner, 17 Dec 23:40 (r1438): users explore and change their own weevils from inside weevils, always versioned, never a dead install
+- **From:** claude (session 71baa700)
+- **Status:** active
+
+## D-70 · 2026-12-17 · When a new version meets the person's own changes, weevboss asks one question instead of merging in silence: a clash offers keep my version / take the new one / rebuild my change, a stable update that
+- **Why:** The owner, 17 Dec 23:35 (r1433): users never fork, their changes ride on every update, and a complicated merge must be their choice, never a silent set-aside
+- **Instead of:** carrying or setting aside the person's changes silently (the update convention until 17 Dec)
+- **From:** claude (session 71baa700)
+- **Status:** active
+
 ## D-69 · 2026-12-18 · A result card's words are written once by the light model from the whole result, in the person's language and as « you »: headline plus at most one sentence, no engineering words; a result with nothin
 - **Why:** The owner, 17 Dec 23:33: the New cards were sometimes incomprehensible back-end leftovers; he wants human words, real layout
 - **From:** claude (session 4854f07f)

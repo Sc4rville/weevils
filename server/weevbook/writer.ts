@@ -44,6 +44,8 @@ export interface WriterOptions {
 
 const MAX_QUEUE = 256
 const RETRY_MS = 60_000
+/** How long the writer waits for a lock held by another caller of this process before leaving the round. */
+const LOCAL_WAIT_MS = 5000
 type Level = 0 | 1 | 2 // nothing settled, a quiet session settled, a session over settled
 
 export function startWeevbookWriter(o: WriterOptions) {
@@ -83,6 +85,20 @@ export function startWeevbookWriter(o: WriterOptions) {
     log(line)
   }
   const levelOf = (quiet: number): Level => (quiet >= staleMs ? 2 : quiet >= quietMs ? 1 : 0)
+  /**
+   * The lock, now or after a short wait when another caller of this process holds it: the writer gives way to them
+   * between two sessions (yieldToWaiters), and the one it let in usually still holds the lock when the writer comes
+   * back (the hub sync's round lasts seconds). Leaving the round then put off the rest of the queue, the commits and
+   * the compose by a whole interval, again and again during a catch-up. A lock held by another process (the command
+   * line) is left alone: next round.
+   */
+  const take = async (b: Weevbook): Promise<boolean> => {
+    if (await b.lock()) return true
+    if (!(await b.heldHere()) || !(await b.lockWait(LOCAL_WAIT_MS))) return false
+    if (!stopped) return true
+    await b.unlock(false).catch((e) => once('unlock', e))
+    return false
+  }
 
   async function scan() {
     for (const src of o.sources()) {
@@ -133,7 +149,7 @@ export function startWeevbookWriter(o: WriterOptions) {
       // A session read again from its first line (a restart): its lines are replayed now, without the lock; under it,
       // syncSession uses what was replayed only if nothing moved meanwhile (sync.ts warmFollow).
       await warmFollow(book, sessions, src, { account, machine: o.machine }, follows).catch(() => undefined)
-      if (!(await book.lock())) return // the command line holds it: next time
+      if (!(await take(book))) return // the command line holds it (or this process, for too long): next time
       let wrote = false
       try {
         queue.delete(file)
@@ -158,7 +174,7 @@ export function startWeevbookWriter(o: WriterOptions) {
         await book.unlock(wrote).catch((e) => once('unlock', e))
       }
     }
-    if (unpublished.size && (await book.lock())) {
+    if (unpublished.size && (await take(book))) {
       try {
         for (const [thread, subject] of unpublished) {
           await book.commitThread(thread, subject).catch((e) => once(thread, e))
@@ -169,7 +185,7 @@ export function startWeevbookWriter(o: WriterOptions) {
         await book.unlock(false).catch((e) => once('unlock', e))
       }
     }
-    if (dirty && now() - composedAt >= composeMs && (await book.lock())) {
+    if (dirty && now() - composedAt >= composeMs && (await take(book))) {
       let composed = false
       try {
         composed = (await book.compose()) !== null

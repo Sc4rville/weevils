@@ -293,6 +293,13 @@ export class Weevbook {
       else WAITERS.delete(this.lockFile)
     }
   }
+  /** The lock is held by another Weevbook of this process (the hub sync, the connector), not by another process: it is
+   *  let go within this process, and waiting a moment for it costs nothing (the writer, writer.ts). */
+  async heldHere(): Promise<boolean> {
+    if (this.locked) return false
+    const held = (await fsp.readFile(this.lockFile, 'utf8').catch(() => '')).trim()
+    return Number(held.split(' ')[0]) === process.pid && HELD.has(held)
+  }
   /** How many callers of this process wait for this weevbook's lock now (lockWait). */
   waiters(): number {
     return WAITERS.get(this.lockFile) ?? 0

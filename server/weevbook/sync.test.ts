@@ -245,15 +245,47 @@ describe('the writer in weevilsd', () => {
     const file = path.join(tmp, 's.jsonl')
     fs.writeFileSync(file, '{"type":"user","message":{"role":"user","content":"hi"},"timestamp":"2026-11-16T09:00:00Z"}\n')
     const dir = path.join(tmp, 'w', 'weevbook')
-    const cli = await Weevbook.open(dir, 'laptop')
-    await cli.lock()
+    await Weevbook.open(dir, 'laptop')
+    // Another live process holds it (the command line): its pid in the lock file.
+    const lockFile = `${dir}.lock`
+    fs.writeFileSync(lockFile, `${process.ppid} cli\n`)
     const w = startWeevbookWriter({ dir, sessions: path.join(tmp, 'w', 'sessions.jsonl'), machine: 'laptop', home: tmp, codexDir: path.join(tmp, 'codex'), roots: [], intervalMs: 3_600_000, sources: () => [{ file, provider: 'claude' }], now: () => LATER, log: () => undefined })
+    const t0 = Date.now()
     await w.flush()
-    expect(cli.threads()).toHaveLength(0)
-    await cli.unlock(false)
+    // Left at once, for the next round: another process's lock is not waited for.
+    expect(Date.now() - t0).toBeLessThan(2000)
+    expect((await Weevbook.open(dir, 'laptop')).threads()).toHaveLength(0)
+    fs.rmSync(lockFile)
     await w.flush()
     w.stop()
     const again = await Weevbook.open(dir, 'laptop')
     expect(again.threads()).toHaveLength(1)
+  })
+
+  // The writer lets a caller of this process waiting for the lock go first (the hub sync, whose round holds it for
+  // seconds), and usually found it still held when it came back: it left the round, and the rest of the queue waited
+  // for the next interval, again and again during a catch-up.
+  it('waits a moment for a lock this process holds, and finishes its round', async () => {
+    const files = ['a', 'b', 'c'].map((n, i) => {
+      const f = path.join(tmp, `${n}.jsonl`)
+      fs.writeFileSync(f, `{"type":"user","message":{"role":"user","content":"hi ${n}"},"timestamp":"2026-11-16T09:0${i}:00Z"}\n`)
+      return f
+    })
+    const dir = path.join(tmp, 'w', 'weevbook')
+    const hub = await Weevbook.open(dir, 'laptop')
+    const w = startWeevbookWriter({ dir, sessions: path.join(tmp, 'w', 'sessions.jsonl'), machine: 'laptop', home: tmp, codexDir: path.join(tmp, 'codex'), roots: [], intervalMs: 3_600_000, firstMs: 3_600_000, sources: () => files.map((file) => ({ file, provider: 'claude' as const })), now: () => LATER, log: () => undefined })
+    // The hub sync asks for the lock as the round starts, and holds it a while once it has it.
+    let held = false
+    const sync = hub.lockWait(10_000).then(async (ok) => {
+      held = ok
+      await new Promise((r) => setTimeout(r, 300))
+      await hub.unlock(false)
+    })
+    await w.flush()
+    await sync
+    w.stop()
+    expect(held).toBe(true)
+    // One round wrote every session.
+    expect((await Weevbook.open(dir, 'laptop')).threads()).toHaveLength(3)
   })
 })

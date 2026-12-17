@@ -2,6 +2,11 @@
 
 <!-- Append-only, newest first. Never rewrite the substance of a past decision: supersede it with a new one and mark the old one "superseded by D-n". The heading alone must state the decision. -->
 
+## D-73 · 2026-12-18 · A card that waits on the person is settled by the real state, not its age: its poster gives a check (--until) the server reruns, or an expiry (device codes: 15 min by default); settled, it is one plai
+- **Why:** The owner, 18 Dec 00:22: cards still said GitHub waited on his approval after he had done it; results must stay up to date
+- **From:** claude (session 4854f07f)
+- **Status:** active
+
 ## D-72 · 2026-12-18 · weevboss gives one answer per turn, in the person's language, from a short core of rules; everything else is a guide he reads when the subject comes up; replies teach with drawn blocks
 - **Why:** The owner's ask (17 Dec): « 20 % parole, 80 % fond, vrai CEO ». His thread showed bursts of 3–8 messages, narration (« Je regarde ta capture »), replies in English to French messages and two turns at once after a restart; the 62 KB of rules cost ~18k tokens on every message.
 - **How:** the server enforces it, the prompt only explains it: one turn at a time (persisted across a restart), only the turn's last assistant message shown, a wake-up shown only when it carries a link, a block, a choice, bold or a question, « reply in <language> » added from the person's last message. The core (~24 KB) is written in the voice he should speak, with 5 real before/after exchanges; setup, machines, projects, For you and ledger are guides (server/orchestrator.<lang>.<topic>.md, rendered in his folder). Reply blocks `status`, `meter`, `timeline`, `compare`, `cards` (shared/blocks.ts) are drawn by the app, borderless, in theme colours (contrast, not lines).

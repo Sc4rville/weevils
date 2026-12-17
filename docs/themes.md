@@ -3,6 +3,10 @@
 The theme line in the settings band (`~ … theme`) cycles through `THEMES` in `src/ui/app-context.tsx`. This file
 records every theme, the idea behind it, and what is still free, so each new theme takes a direction nobody took yet.
 
+
+Every theme follows [Contrast, not lines](design/contrast-not-lines.md): emphasis and separation by colour, tone and
+layout, never underlines, hairline dividers or outlined boxes.
+
 ## Adding a theme: the checklist
 
 A theme is a `:root[data-theme='<id>']` block in `src/styles.css` (ink, logo filter, top/bottom bands, devil, calm,

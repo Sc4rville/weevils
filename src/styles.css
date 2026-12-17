@@ -1770,9 +1770,10 @@ a, a:hover, a:focus, a:active, a:visited, button, [role='link'] {
 .md hr { border: 0; height: .2em; }
 .md-table { overflow-x: auto; -webkit-overflow-scrolling: touch; white-space: normal; }
 .md table { border-collapse: collapse; font-size: .9375rem; line-height: 1.35; min-width: 100%; }
-.md th, .md td { text-align: start; vertical-align: top; padding: .35em .9em .35em 0; }
+.md th, .md td { text-align: start; vertical-align: top; padding: .4em .8em; }
 .md th { font-weight: 700; }
-.md tr + tr td, .md tbody tr:first-child td { border-top: 1px solid color-mix(in srgb, currentColor 14%, transparent); }
+/* Rows told apart by a soft tone every other row, not by rules (docs/design/contrast-not-lines.md). */
+.md tbody tr:nth-child(odd) td { background: color-mix(in srgb, currentColor 6%, transparent); }
 .md td { min-width: 5.5em; max-width: 16em; }
 /* A fold in a message (« +++ See the details »): a quiet line that opens in place, its inside a touch smaller. */
 .md-fold > summary { cursor: pointer; list-style: none; padding-block: 6px; }
@@ -2956,11 +2957,12 @@ button.copy.done {
   align-items: center;
   min-height: 36px;
   padding-inline: 12px;
-  border: 1.5px solid currentColor;
+  border: 0;
   border-radius: 0;
   font-size: 0.9375rem;
   font-weight: 600;
-  background: transparent;
+  /* A soft tone, not an outline; the one picked is filled (docs/design/contrast-not-lines.md). */
+  background: color-mix(in oklab, currentColor 12%, transparent);
   color: inherit;
 }
 
@@ -3542,16 +3544,16 @@ button.copy.done {
   margin-right: auto;
 }
 
-/* The box's own buttons during a setup question (paste, a choice): outlined pills in the box's ink. */
+/* The box's own buttons during a setup question (paste, a choice): soft tone pills, never outlined. */
 .setup-form .setup-pill {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   padding: 0 14px;
   min-height: 36px;
-  border: 1.5px solid currentColor;
+  border: 0;
   border-radius: 999px;
-  background: none;
+  background: color-mix(in oklab, currentColor 14%, transparent);
   color: inherit;
   font: inherit;
   font-weight: 700;
@@ -4131,8 +4133,9 @@ button.copy.done {
   flex: 1;
   min-height: 44px;
   padding: 8px 10px;
-  border: 1.5px solid currentColor;
-  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  background: color-mix(in oklab, currentColor 9%, transparent);
   color: inherit;
   font: inherit;
   resize: vertical;
@@ -4163,10 +4166,10 @@ button.copy.done {
 .weevbook-search input {
   width: 100%;
   min-height: 44px;
-  padding: 8px 0;
+  padding: 8px 12px;
   border: 0;
-  border-bottom: 1px solid currentColor;
-  background: transparent;
+  border-radius: 8px;
+  background: color-mix(in oklab, currentColor 9%, transparent);
   color: inherit;
 }
 .weevbook-projects {
@@ -4283,7 +4286,7 @@ html[data-keyboard] .agent:not(.open) .fyt-words {
 .session-menu summary { position: absolute; top: 0; right: max(4px, calc((100% - 760px) / 2 + 4px)); display: grid; place-items: center; width: 44px; min-height: 44px; cursor: pointer; list-style: none; font-size: 1.5rem; }
 .session-menu summary::-webkit-details-marker { display: none; }
 .session-menu-body, .archive-entry { padding-block: 12px; }
-.session-menu-body { border-top: 1px solid currentColor; }
+.session-menu-body { margin-top: 4px; }
 .session-archive-action { min-height: 44px; }
 
 /* Native horizontal text scrolling keeps caret selection and OS dictation behavior. */

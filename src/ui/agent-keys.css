@@ -254,12 +254,11 @@
 }
 
 .ak-key {
-  padding-block: 12px;
-  border-top: 1px solid color-mix(in oklab, var(--ink) 16%, transparent);
-}
-
-.ak-key:last-child {
-  border-bottom: 1px solid color-mix(in oklab, var(--ink) 16%, transparent);
+  padding: 12px 14px;
+  margin-bottom: 8px;
+  border-radius: var(--card-r, 10px);
+  /* Each key its own soft surface, never a hairline between them (docs/design/contrast-not-lines.md). */
+  background: color-mix(in oklab, var(--ink) 6%, transparent);
 }
 
 .ak-key-line {

@@ -80,11 +80,11 @@ body { overflow: hidden; }
    the theme's ink becomes its ground and its ground the words, whatever the theme (its corners, edge and shadow stay
    the theme's). First line: what is asked, the page that makes it. Then the field over the whole width, and the box's
    own row under it: cancel where the files' « + » sits, paste and the arrow where the mic and the arrow sit. Nothing
-   lies over it (the find signs leave while it is there, chat.tsx). `html:root` outweighs every theme's box colour. */
-html:root :is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) form.composer.setup-form {
+   lies over it (the find signs leave while it is there, chat.tsx). The doubled class outweighs every theme's box colour. */
+:is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) form.composer.setup-form.setup-form {
   background: var(--ink); color: var(--agent); background-image: none;
 }
-.nx-composer form.composer.setup-form > .setup-head {
+:is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) form.composer.setup-form > .setup-head {
   display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; padding: 14px 16px 2px; font-size: 0.9375rem; line-height: 1.3;
 }
 /* Said with contrast and weight, never a line: what is asked reads quiet, the page that makes it reads loud. */
@@ -572,8 +572,8 @@ html:root .setup-form .setup-choice { background: color-mix(in oklab, currentCol
 .nx-fx-text { flex: 1; gap: 5px; }
 .nx-fx-plan { font-weight: 400; opacity: .6; }
 .nx-fx-dim .nx-fx-main { opacity: .5; }
-.nx-fx-name { flex: 1; min-width: 0; font: inherit; font-weight: 400; color: var(--ink); background: transparent; border: 0; outline: 0; padding: 4px 0;
-  box-shadow: inset 0 -2px 0 color-mix(in oklab, var(--ink) 40%, transparent); }
+.nx-fx-name { flex: 1; min-width: 0; font: inherit; font-weight: 400; color: var(--ink); background: color-mix(in oklab, var(--ink) 8%, transparent); border: 0; border-radius: 8px; outline: 0; padding: 6px 10px;
+  box-shadow: none; }
 
 /* The switch: a plain rectangle, its square knob; on, filled with the ink and the knob in the band's colour. */
 .nx-switch {
@@ -1180,16 +1180,15 @@ html ::-webkit-scrollbar { display: none; }
 .nx-fx-band.nx-fx-steps { display: block; padding-top: 4px; padding-bottom: 16px; padding-left: calc(var(--pad) + 60px); font-size: 15px; line-height: 1.4; }
 .nx-fx-steps p { margin: 6px 0; }
 .nx-fx-quiet { opacity: .7; display: flex; gap: 18px; align-items: center; }
-.nx-fx-line { display: flex; align-items: baseline; gap: 12px; width: 100%; margin: 4px 0; padding: 10px 0; background: none; border: 0;
-  box-shadow: inset 0 -2px 0 color-mix(in oklab, var(--ink) 30%, transparent); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.nx-fx-line { display: flex; align-items: baseline; gap: 12px; width: 100%; margin: 4px 0; padding: 10px 12px; background: color-mix(in oklab, var(--ink) 8%, transparent); border: 0; border-radius: 8px;
+  box-shadow: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .nx-fx-line code { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 13.5px; line-height: 1.45; }
-.nx-fx-copy { flex: none; font-size: 13px; text-decoration: underline; text-underline-offset: 3px; }
-.nx-fx-field { display: block; width: 100%; margin: 4px 0 10px; padding: 8px 0; font: inherit; color: var(--ink); background: transparent; border: 0; outline: 0;
-  box-shadow: inset 0 -2px 0 color-mix(in oklab, var(--ink) 30%, transparent); }
-.nx-fx-field:focus { box-shadow: inset 0 -2px 0 var(--ink); }
+.nx-fx-copy { flex: none; font-size: 13px; font-weight: 800; }
+.nx-fx-field { display: block; width: 100%; margin: 4px 0 10px; padding: 10px 12px; font: inherit; color: var(--ink); background: color-mix(in oklab, var(--ink) 8%, transparent); border: 0; border-radius: 8px; outline: 0; box-shadow: none; }
+.nx-fx-field:focus { background: color-mix(in oklab, var(--ink) 13%, transparent); }
 .nx-fx-field::placeholder { color: color-mix(in oklab, var(--ink) 50%, transparent); }
 .nx-fx-steps .nx-fx-word { padding: 6px 0; }
-.nx-fx-steps .nx-fx-word.strong { text-decoration: underline; text-underline-offset: 3px; }
+.nx-fx-steps .nx-fx-word.strong { font-weight: 800; }
 .nx-fx-steps .nx-fx-word:disabled { opacity: .4; }
 
 /* A machine's screen (factory.tsx MachineOverview): type alone, no box. One sentence on how it is doing, its first

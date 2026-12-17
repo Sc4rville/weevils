@@ -46,11 +46,9 @@
 
 .pp-item {
   padding: 20px 0 18px;
-  border-top: 1px solid color-mix(in oklch, var(--ink) 14%, transparent);
 }
-.pp-item:last-child {
-  border-bottom: 1px solid color-mix(in oklch, var(--ink) 14%, transparent);
-}
+/* Apart by space alone, never a hairline (docs/design/contrast-not-lines.md). */
+.pp-item + .pp-item { margin-top: 6px; }
 
 /* The whole line ticks: the box, the title, what it gives. */
 .pp-row {

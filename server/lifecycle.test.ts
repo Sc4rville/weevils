@@ -27,6 +27,13 @@ const judged = async () => {
   for (let i = 0; i < 6; i++) await Promise.resolve()
 }
 vi.mock('./titles.ts', async (orig) => ({ ...(await orig<typeof import('./titles.ts')>()), llmTitles: async () => [] }))
+// A start placed here waits while this machine is hot (Tempo: machine capacity always applies). The machine running the
+// tests is often busy (the gate, other suites at once): here it reads calm, so a start never hangs on the real load.
+vi.mock('./heavy/jobs.ts', async (orig) => {
+  const m = await orig<typeof import('./heavy/jobs.ts')>()
+  return { ...m, capacity: (...a: Parameters<typeof m.capacity>) => ({ ...m.capacity(...a), load: 0 }) }
+})
+vi.mock('./infra.ts', async (orig) => ({ ...(await orig<typeof import('./infra.ts')>()), pressure: () => ({ cpu: 5, mem: 30, hot: false }) }))
 
 const { Weevils } = await import('./core.ts')
 const { DATA_DIR, HOME, setInstalledAt } = await import('./config.ts')

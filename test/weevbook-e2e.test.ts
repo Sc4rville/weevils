@@ -36,7 +36,9 @@ describe('weevils weevbook backfill, check, compare', () => {
     // stands two days after them (it still runs, for the store's lock waits), so the test never ages out of its window.
     vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-11-21T12:00:00Z'), shouldAdvanceTime: true })
   })
-  afterAll(() => vi.useRealTimers())
+  afterAll(() => {
+    vi.useRealTimers()
+  })
 
   it('backfills every session with something said, one thread each', async () => {
     const r = await run('backfill')

@@ -870,6 +870,8 @@ export class Setup {
     return (this.lastSaid = id)
   }
   say = (text: string, once = false) => this.add('assistant', text, once)
+  /** One quiet line of weevils' own in weevboss's thread, never weevboss speaking (a connected app's message it routed). */
+  note = (text: string) => this.add('assistant', text, false, undefined, {})
   /** What a tapped link makes weevils say (/#do=…, act): tapped again while that line is still weevils' latest one, the
    *  very line is pointed at again (lastSaid: the app brings it into view and lights it up), never a copy under it
    *  (2026-12-13: seven taps on « sign it in from here », seven identical sign-in links under a reply, none seen). */

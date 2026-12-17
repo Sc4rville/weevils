@@ -348,6 +348,13 @@ describe('claude : phases et messages', () => {
     ])
     expect(new Set(m.map((x) => x.id)).size).toBe(3)
   })
+
+  it('never cuts what weevboss is given to read: earlier signed messages quoted in its hidden block stay there', () => {
+    const now = Date.now()
+    write(claudeFile(), [user('[from:chatgpt] one ask ⟦weevils — the thread so far:\n[from:chatgpt] an older ask\n[from:weevboss] older⟧', now - 1000)])
+    store.scan(now)
+    expect(one().messages.map((x) => [x.author, x.text])).toEqual([['chatgpt', 'one ask ⟦weevils — the thread so far:\n[from:chatgpt] an older ask\n[from:weevboss] older⟧']])
+  })
 })
 
 describe('claude : tour arrêté par la personne (Escape, le carré stop)', () => {

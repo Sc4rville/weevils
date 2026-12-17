@@ -115,7 +115,28 @@ export const signedMessage = (id: string, raw: string, at: number): Message => u
 /** Claude Code hands an agent several messages that waited while it worked as ONE turn, one after the other: each
  *  signed « [from:…] » line starts a message of its own, so each shows as its own bubble under its own name. */
 const NEXT_SIGNED = /\n+(?=\[(?:from:[a-z0-9_-]{1,32}(?:;thread:[a-z0-9_-]{1,100})?|weevils)\][ \t])/i
-export const signedParts = (raw: string): string[] => raw.split(NEXT_SIGNED).filter((p) => p.trim())
+export function signedParts(raw: string): string[] {
+  // Never inside a hidden ⟦weevils …⟧ block: what weevboss is given to read (its view of the thread quotes earlier
+  // signed messages word for word) is not a message, and stays with the one it came with.
+  const hidden: [number, number][] = []
+  for (let i = raw.indexOf('⟦'); i >= 0; i = raw.indexOf('⟦', i + 1)) {
+    const end = raw.indexOf('⟧', i)
+    hidden.push([i, end < 0 ? raw.length : end])
+    if (end < 0) break
+    i = end
+  }
+  const cuts: number[] = []
+  const re = new RegExp(NEXT_SIGNED.source, 'gi')
+  for (let m = re.exec(raw); m; m = re.exec(raw)) if (!hidden.some(([a, b]) => m!.index > a && m!.index < b)) cuts.push(m.index)
+  const parts: string[] = []
+  let from = 0
+  for (const at of cuts) {
+    parts.push(raw.slice(from, at))
+    from = at
+  }
+  parts.push(raw.slice(from))
+  return parts.map((p) => p.replace(/^\n+/, '')).filter((p) => p.trim())
+}
 function pushUser(t: Transcript, id: string, raw: string, at: number) {
   signedParts(raw).forEach((part, i) => push(t, userMsg(i ? `${id}-${i}` : id, part, at)))
 }

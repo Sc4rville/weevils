@@ -25,6 +25,7 @@ it('shows each ChatGPT send as its own bubble on the left, named ChatGPT, withou
   const messages: Message[] = [
     { id: 'm0', role: 'orchestrator', author: 'chatgpt', text: 'First ask, in plain words.\n\n[The full chat](/t/01MA11KVH1SA8EM2A956VX7F2D)', at: now - 5000 },
     { id: 'm1', role: 'orchestrator', author: 'chatgpt-ada', text: 'Second ask.', at: now - 4999 },
+    { id: 'n', role: 'assistant', text: 'ChatGPT meant a message for the session "zz", which weevils could not find: weevboss got it instead.', at: now - 4990, notice: {} },
     { id: 'r', role: 'assistant', text: 'Got both.', at: now - 1000 },
   ]
   await act(async () => root.render(<Messages messages={messages} author="weevboss" />))
@@ -37,4 +38,8 @@ it('shows each ChatGPT send as its own bubble on the left, named ChatGPT, withou
   expect(who).toContain('ChatGPT')
   expect(bubbles[0].textContent).toContain('First ask')
   expect(bubbles[1].textContent).toContain('Second ask')
+  // weevils' own note on a session it could not find: one quiet line, not a bubble, not inside ChatGPT's words.
+  const note = host.querySelector('.notice-note')
+  expect(note?.textContent).toContain('could not find')
+  expect(bubbles.some((b) => b.textContent?.includes('could not find'))).toBe(false)
 })

@@ -51,3 +51,18 @@ it('says so in one plain line when the chat has no saved message', async () => {
   expect(host.querySelector('h1')?.textContent).toBe('An empty one')
   expect(host.textContent).toContain('This chat has no saved messages yet.')
 })
+
+it('waits for a chat still being saved, then shows it, never « not found » at once', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout'] })
+  try {
+    await act(async () => root.render(<ChatCopy id="01MA13DA6YY0QQSPMTYF217Z36" title="" />))
+    await act(async () => { await Promise.resolve() })
+    expect(host.textContent).not.toContain('not (or no longer)')
+    views['01MA13DA6YY0QQSPMTYF217Z36'] = { ...views['01MA11KVH1SA8EM2A956VX7F2D'], thread: '01MA13DA6YY0QQSPMTYF217Z36', title: 'Saved a moment ago' }
+    await act(async () => { vi.advanceTimersByTime(3000); await Promise.resolve(); await Promise.resolve() })
+    expect(host.querySelector('h1')?.textContent).toBe('Saved a moment ago')
+    expect(host.textContent).toContain('Sure, sending it.')
+  } finally {
+    vi.useRealTimers()
+  }
+})

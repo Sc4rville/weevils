@@ -11,6 +11,7 @@ import type { ChipId } from '../../src/ui/format.ts'
 import type { Brick } from '../../shared/setup.ts'
 import { AnimatePresence, motion } from 'motion/react'
 import type { Message, ReplyTo } from '../../shared/api.ts'
+import type { ForYouItem } from '../../shared/foryou.ts'
 import { Composer as AppComposer, Messages, Prose, ReactionSlot, ReplyQuote, sentPhotos, type Attachment } from '../../src/ui/bits.tsx'
 import { StreamedDraft, held } from '../../src/ui/convo/thread.tsx'
 import { Done, Presence, useTurnEnd } from '../../src/ui/convo/presence.tsx'
@@ -19,7 +20,7 @@ import { draftQuote } from '../../src/ui/reply-quote.ts'
 import { useThreadReactions } from './reactions.tsx'
 import { FindBar } from './find.tsx'
 import { PagePeek, peeksOf } from './page-peek.tsx'
-import { NewResultsLine, ResultsDigest, useNewResults } from '../../src/ui/results.tsx'
+import { NewResultsLine, ResultsDigest, ThreadNews, anchorNews, useNewResults, useThreadNews } from '../../src/ui/results.tsx'
 import { ownHosts } from '../../src/ui/own-hosts.ts'
 import { flash, useFollow } from '../../src/ui/follow.ts'
 import { useOlderMessages } from '../../src/ui/older-messages.ts'
@@ -126,11 +127,15 @@ export function Chat({ id, messages: thread, working: busy, draft, draftReplyTo,
     const el = id === null ? threadEl() : null
     return el ? threadSource(el, () => source.current) : undefined
   }, [id, threadEl])
+  // weevboss's thread: what came back is news in it (src/ui/results.tsx), each result under the message it followed,
+  // kept there seen or not; each folds to one line.
+  const news = useThreadNews()
+  const newsAt = useMemo(() => (id === null && messages ? anchorNews(messages, news) : new Map<string, ForYouItem[]>()), [id, messages, news])
   const boss = (main: Message[]) => {
     const chips = bossChips(main)
     // The page a reply links, shown under it (page-peek.tsx): on the newest replies only.
     const peeks = peeksOf(main, ownHosts())
-    return { ...chips, after: (mid: string) => <>{rx.peek(mid)}{chips.after(mid)}{peeks.has(mid) && <PagePeek path={peeks.get(mid)!} />}</> }
+    return { ...chips, after: (mid: string) => <>{rx.peek(mid)}{chips.after(mid)}{peeks.has(mid) && <PagePeek path={peeks.get(mid)!} />}{newsAt.has(mid) && <ThreadNews items={newsAt.get(mid)!} />}</> }
   }
   const [pending, setPending] = useState<Pending[]>([])
   // The thread and, after it, what the server holds of yours that is not in it yet (it waits behind the turn under
@@ -152,7 +157,7 @@ export function Chat({ id, messages: thread, working: busy, draft, draftReplyTo,
   const last = shown.at(-1)
   // While the digest of new results is unfolded, the thread holds still on it (what arrives is said by the down sign).
   const [digest, setDigest] = useState<{ id: string }[] | null>(null)
-  const follow = useFollow(scroll, true, 120, `${last?.id}:${last?.text.length}:${pending.length}:${working}:${draft?.length ?? 0}`, !!digest)
+  const follow = useFollow(scroll, true, 120, `${last?.id}:${last?.text.length}:${pending.length}:${working}:${draft?.length ?? 0}:${news.length}`, !!digest)
   useEffect(() => setPending([]), [id])
   const waiting = working || pending.length > 0
   // A long turn that ends while you look says so for a moment, where the line at work was (convo/presence.tsx).
@@ -160,7 +165,8 @@ export function Chat({ id, messages: thread, working: busy, draft, draftReplyTo,
   const draftQ = draftQuote(messages ?? [], draftReplyTo, pending.length)
   const quoteW = useGutter(scroll)
   // weevboss's thread: what came back and was not seen yet (src/ui/results.tsx), counted on a line over the thread; a
-  // tap unfolds it at the thread's end, the ones it held then, so a card seen does not slip away under the finger.
+  // tap unfolds it at the thread's end, the ones it held then, so a card seen does not slip away under the finger. The
+  // owner validated this line as it is (17 Dec): the news kept in the thread comes on top of it, never in its place.
   const fresh = useNewResults()
   const digestEl = useRef<HTMLDivElement>(null)
   const toggleDigest = () => setDigest((d) => (d ? null : fresh.map((i) => ({ id: i.id }))))
@@ -246,7 +252,7 @@ export function Chat({ id, messages: thread, working: busy, draft, draftReplyTo,
             </ReactionSlot.Provider>,
           )}
           {id === null && digest && (
-            <div ref={digestEl} className="msg band nx-digest"><div className="in"><ResultsDigest list={digest} /></div></div>
+            <div ref={digestEl} className="msg band nx-digest"><div className="in"><ResultsDigest list={digest} unfolded /></div></div>
           )}
           {id === null && <SyncLine />}
           {/* The line at work keeps its place at the foot of the thread, someone working or not: nothing in the thread

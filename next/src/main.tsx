@@ -99,6 +99,8 @@ const PANEL = spring
 /** The strip of the other conversation at the top (weevboss over a session, the last session over weevboss): one slim
  *  line (2026-12-17: halved, « récupérer de l'espace »). */
 const STRIP = 28
+/** The other conversations under the recent strip come a page at a time as the list scrolls. */
+const RECENT_PAGE = 24
 /** How far a page was dragged to the right by its back swipe (0 when it was not). */
 function draggedRight(el: Element | null | undefined): number {
   const page = el?.querySelector('.page') ?? null
@@ -738,7 +740,15 @@ export function RecentStrip({ snap, s, color, safeT, onPull, carried, colors }: 
   )
   const style = { '--c': color, height: STRIP + safeT, paddingTop: safeT } as React.CSSProperties
   if (carried) return <motion.div className="nx-recent nx-recent-carried" aria-hidden style={{ ...style, opacity: carried } as never}>{inner}</motion.div>
-  const rest = more ? recentRest(snap, s.id) : []
+  // Every other conversation, drawn a page at a time as the list scrolls (never one long render on a phone).
+  const [pages, setPages] = useState(1)
+  useEffect(() => { if (!more) setPages(1) }, [more])
+  const all = more ? recentRest(snap, s.id) : []
+  const rest = all.slice(0, pages * RECENT_PAGE)
+  const onScroll = (e: React.UIEvent<HTMLDivElement>) => {
+    const el = e.currentTarget
+    if (rest.length < all.length && el.scrollTop + el.clientHeight > el.scrollHeight - 4 * STRIP) setPages((n) => n + 1)
+  }
   return (
     <div className="nx-recent-host" ref={box}>
       <div className="nx-recent" style={style}>
@@ -756,7 +766,7 @@ export function RecentStrip({ snap, s, color, safeT, onPull, carried, colors }: 
       <AnimatePresence initial={false}>
         {more && rest.length > 0 && (
           <motion.div key="rest" className="nx-recent-rest" initial={{ height: 0 }} animate={{ height: 'auto' }} exit={{ height: 0 }} transition={PANEL}>
-            <div className="nx-recent-scroll">
+            <div className="nx-recent-scroll" onScroll={onScroll}>
               {rest.map((x) => (
                 <button key={x.id} className="nx-recent nx-recent-row" style={{ '--c': sessionColor(x.projectId, snap.projects, colors ?? {}), height: STRIP } as React.CSSProperties}
                   aria-label={`${t.backTo} ${x.title || t.untitled}`} onClick={() => { setMore(false); onPull?.(null, x.id) }}>

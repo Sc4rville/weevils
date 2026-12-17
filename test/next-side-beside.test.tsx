@@ -81,3 +81,13 @@ it('on a phone, a tap on what is left of the pushed screen closes the bar', () =
   act(() => host.querySelector<HTMLElement>('.nx-scrim')!.click())
   expect(closed).toHaveBeenCalledOnce()
 })
+
+it('the unfolded list holds every other conversation, a page at a time as it scrolls', () => {
+  const many = { ...snap, sessions: Array.from({ length: 40 }, (_, i) => s(`m${i}`, `Session ${i}`, { lastActivityAt: NOW - i })) } as Snapshot
+  const ctx = { snap: many, now: NOW, offline: false, colors: {}, push: () => {}, replace: () => {}, back: () => {}, home: () => {}, expanded: null, setExpanded: () => {}, h24Open: false, setH24Open: () => {}, theme: 'light', setTheme: () => {}, refresh: () => {}, logout: () => {} }
+  act(() => root.render(<Ctx.Provider value={ctx as never}><RecentStrip snap={many} s={many.sessions[0]} color="var(--p4)" safeT={0} colors={{}} onPull={() => {}} /></Ctx.Provider>))
+  act(() => host.querySelector<HTMLButtonElement>('.nx-recent-more')!.click())
+  expect(host.querySelectorAll('.nx-recent-row')).toHaveLength(24)
+  act(() => { host.querySelector('.nx-recent-scroll')!.dispatchEvent(new Event('scroll', { bubbles: true })) })
+  expect(host.querySelectorAll('.nx-recent-row')).toHaveLength(39)
+})

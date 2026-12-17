@@ -54,3 +54,8 @@ describe('the other conversations under the strip', () => {
     expect(recentRest({ sessions }, 'top', ['e', 'top']).map((s) => s.id)).toEqual(['b', 'e', 'c', 'a'])
   })
 })
+
+it('lists every other conversation, never a dozen at most', () => {
+  const sessions = Array.from({ length: 40 }, (_, i) => ({ id: `s${i}`, status: 'done', lastActivityAt: i }) as Session)
+  expect(recentRest({ sessions }, 's0', [])).toHaveLength(39)
+})

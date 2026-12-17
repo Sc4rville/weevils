@@ -1269,7 +1269,7 @@ html ::-webkit-scrollbar { display: none; }
 
 /* The strip of the conversation opened last (main.tsx RecentStrip): the strip opens it; its « + », where the arrow was,
    unfolds the other conversations under it as strips of the same height, each in its project's colour, what works
-   first; a few at most, the rest scrolls inside with its edge fading. The « + » turns into a cross while open. Laid
+   first; every one of them, a page at a time as it scrolls inside, no cut edge. The « + » turns into a cross while open. Laid
    over the top of weevboss's thread like the strip it extends, no shadow. */
 .nx-boss > .nx-recent-host { position: relative; z-index: 40; flex: none; }
 .nx-recent > .nx-recent-open { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 10px; height: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
@@ -1278,9 +1278,9 @@ html ::-webkit-scrollbar { display: none; }
 .nx-recent-more.on .ic { transform: rotate(45deg); }
 .nx-recent-more:focus-visible, .nx-recent-open:focus-visible { outline: var(--focus-halo); outline-offset: -3px; }
 .nx-recent-rest { position: absolute; left: 0; right: 0; top: 100%; overflow: hidden; }
-.nx-recent-scroll { max-height: calc(28px * 6.5); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+.nx-recent-scroll { max-height: min(calc(28px * 14.5), 55dvh); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
 .nx-recent-scroll::-webkit-scrollbar { display: none; }
-.nx-recent-scroll:has(> :nth-child(7)) { padding-bottom: 14px; mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent); background: var(--agent); }
+
 .nx-recent.nx-recent-row { height: 28px; }
 
 /* A page in weevboss's thread (next/src/page-peek.tsx, docs/design/chat-pages.md): at the end of the reply that links

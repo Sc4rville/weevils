@@ -2,6 +2,11 @@
 
 <!-- Append-only, newest first. Never rewrite the substance of a past decision: supersede it with a new one and mark the old one "superseded by D-n". The heading alone must state the decision. -->
 
+## D-65 · 2026-12-17 · Pages are Notion-like designed documents with nested sub-pages, built from the design bank; no questionnaires, checkboxes or '?' buttons on pages.
+- **Why:** the owner, 17 Dec 23:04: choice pages hurt the eyes and the sidebar is a mess
+- **From:** claude (session c9780577)
+- **Status:** active
+
 ## D-64 · 2026-12-17 · Tempo is removed. Limits on how many sessions run at once are spoken rules: the user tells weevboss (onboarding may mention it), and people write their own rules.
 - **Why:** the owner, 17 Dec 23:04: Tempo serves no purpose and is confusing
 - **From:** claude (session c9780577)

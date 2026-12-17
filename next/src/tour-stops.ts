@@ -1,6 +1,8 @@
 // The guided tour's stops (next/src/tour.tsx, docs/onboarding.md): where each one is, on which screen, and how it moves
 // on. Pure, tested (tour-stops.test.ts). A stop whose place is not on this install (no automation yet, no For you) is
-// left out, so a newcomer's tour stays short.
+// left out, so a newcomer's tour stays short. The camera's stop only while the app shows it (camera-shown.ts).
+
+import { CAMERA_SHOWN } from './camera-shown.ts'
 
 export type Screen = 'boss' | 'side'
 export interface Stop {
@@ -24,7 +26,7 @@ export interface TourFacts {
 
 const PROJECT = '.nx-side .nx-project:not(.nx-autos):not(.nx-factory):not(.nx-pages):not(.recursive-identity)'
 
-export function tourStops(f: TourFacts): Stop[] {
+export function tourStops(f: TourFacts, camera = CAMERA_SHOWN): Stop[] {
   const stops: (Stop | false)[] = [
     { id: 'menu', screen: 'boss', target: '.nx-menu', advance: 'tap', line: 'menu' },
     f.projects > 0
@@ -34,7 +36,7 @@ export function tourStops(f: TourFacts): Stop[] {
     { id: 'factory', screen: 'side', target: '.nx-side .nx-factory', advance: 'next', line: 'factory' },
     f.foryou && { id: 'foryou', screen: 'boss', target: '.nx-words', advance: 'next', line: 'foryou' },
     { id: 'composer', screen: 'boss', target: '.nx-boss .nx-composer', advance: 'next', line: 'composer' },
-    { id: 'camera', screen: 'boss', target: '.cam-mark', advance: 'next', line: 'camera' },
+    camera && { id: 'camera', screen: 'boss', target: '.cam-mark', advance: 'next', line: 'camera' },
   ]
   return stops.filter((s): s is Stop => !!s)
 }

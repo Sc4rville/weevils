@@ -79,5 +79,5 @@ halo that glides from place to place (the side bar opens and closes by itself, a
 and one line in weevboss's voice on an inverted band: what the place gives you, a count, « skip the tour ». The first
 stop is a real tap (the menu, which opens the side bar as always); the others are a tap-through. Stops: the menu, the
 projects (or where they will land), Autonomous (when there is an automation), Your factory, For you (when it is there),
-the field to write in, the camera. Escape or « skip » ends it; a place gone under the person's own tap is passed after
+the field to write in, the camera (left out while it is hidden, next/src/camera-shown.ts). Escape or « skip » ends it; a place gone under the person's own tap is passed after
 1.5 s. Its end says to write what they want to do; nothing else follows.

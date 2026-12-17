@@ -368,6 +368,8 @@ once, and the code follows. Behaviour is never flipped back and forth.
 
 ## The camera (2026-11-23)
 
+- **Hidden for now (2026-12-17)**, at the owner's request: `next/src/camera-shown.ts` is `false`, so the mark is not
+  mounted and the tour skips its stop. The code and what follows stay as they are: set it back to `true` to restore it.
 - **A small camera mark sits on the right edge of every screen**, in the ink of what is under it, faded, never a
   box. Drag it up or down the edge to move it (its place is kept); it steps aside while you type.
 - **Three taps at most** (2026-11-23, from a real iPhone): the mark freezes the app (a light veil, a thin frame,

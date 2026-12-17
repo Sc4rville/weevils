@@ -67,6 +67,7 @@ import { ForYouPage } from '../../src/ui/foryou.tsx'
 import { useCoversLooks } from '../../src/ui/foryou-looks.ts'
 import { ForYouBeside, WIDE } from './fy-side.tsx'
 import { Camera, type Spot } from './camera.tsx'
+import { CAMERA_SHOWN } from './camera-shown.ts'
 import { Select } from './select.tsx'
 import { MAX_TALKS, SessionTalkControls, SideTalks, TalkStrokes, sessionTalkEdge, setTalkOwner, startTalk, useSideTalksHere, useTalkWidth, useTalks as useSideTalks } from './side-talk.tsx'
 import { TILE } from './tiles.ts'
@@ -1105,7 +1106,7 @@ function App() {
           })}
         </AnimatePresence>
       </div>
-      <Camera spot={spot} />
+      {CAMERA_SHOWN && <Camera spot={spot} />}
       {/* Under any real selection, one small « Explain » pill (select.tsx). */}
       <Select />
       <TourLayer {...tour} />

@@ -2,6 +2,11 @@
 
 <!-- Append-only, newest first. Never rewrite the substance of a past decision: supersede it with a new one and mark the old one "superseded by D-n". The heading alone must state the decision. -->
 
+## D-49 · 2026-12-17 · Express emphasis and structure with contrast, colour and layout; no crude underlines, divider lines or outlined boxes.
+- **Why:** the owner, 17 Dec: own the environment, don't pollute it.
+- **From:** claude (session d401d5e8)
+- **Status:** active
+
 ## D-48 · 2026-12-17 · Large mascot moments share a grounded articulated character; compact conversation marks keep their existing motion
 - **Why:** The rigid hopping logo and spinning sync glyph left loading screens empty and lifeless. Six alternating feet, solid violet faces, breathing and head follow-through give loading and empty states one character. Square scaffolds anticipate content without inventing progress. New loops pause off screen or hidden and stop completely with reduced motion.
 - **From:** Owner's animation redesign request.
@@ -169,9 +174,9 @@
 - **From:** claude (session f3c03332)
 - **Status:** active
 
-## D-16 · 2026-12-07 · Sessions merge into the next branch; main only moves on a release Yann orders (v1.1…); users follow tagged releases. Replaces 48 h auto-promotion.
-- **Why:** Yann wants to see and choose what reaches his users
-- **From:** Yann, 7 Dec 05:58 · claude (session c28ece08)
+## D-16 · 2026-12-07 · Sessions merge into the next branch; main only moves on a release the owner orders (v1.1…); users follow tagged releases. Replaces 48 h auto-promotion.
+- **Why:** the owner wants to see and choose what reaches his users
+- **From:** the owner, 7 Dec 05:58 · claude (session c28ece08)
 - **Status:** active
 
 ## D-15 · 2026-12-07 · Colour means tap: what can be tapped wears one of four link colours, everything else is plain bold

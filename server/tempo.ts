@@ -191,6 +191,19 @@ export interface Room {
   fable: number
 }
 
+/** Estimate the time to spend the balance at this window’s average pace. Only a known,
+ * upcoming reset can release its own reserve. Cap the horizon at 36h (1h for a 5h meter).
+ * Even at a high pace the final few minutes are for using the balance. */
+export function meterLine(line: number, window: MeterWindow, meter: { pct: number; resetsAt: number | null }, now: number) {
+  if (line === 0 || !meter.resetsAt || meter.resetsAt <= now) return line
+  const remaining = meter.resetsAt - now
+  const short = window === 'five'
+  if (remaining > (short ? HOUR : 36 * HOUR)) return line
+  const elapsed = (short ? FIVE_H : WEEK) - remaining
+  const timeToSpend = meter.pct > 0 ? (WORD_LINE - meter.pct) * elapsed / meter.pct : Infinity
+  return remaining <= Math.max(short ? 5 * MIN : HOUR, timeToSpend) ? WORD_LINE : line
+}
+
 /**
  * Room left under a line on one account, after bookings. The week is paced: today's share is the room to the line at
  * the start of today divided by the days left, less what today already took. The 5-hour window and Fable's own cap
@@ -205,15 +218,16 @@ export function roomOf(a: Account, line: number, bookings: readonly Booking[], n
   let today = big
   if (w) {
     const h = held('week')
-    week = line - w.pct - h
+    const limit = meterLine(line, 'week', w, now)
+    week = limit - w.pct - h
     const daysLeft = daysLeftOf(w.resetsAt, now)
     const start = a.dayStart && a.dayStart.daysLeft === daysLeft ? Math.min(a.dayStart.pct, w.pct) : w.pct
-    today = Math.max(0, line - start) / daysLeft - (w.pct - start) - h
+    today = limit === WORD_LINE ? week : Math.max(0, limit - start) / daysLeft - (w.pct - start) - h
   }
   const f = a.meters.five
-  const five = f ? line - f.pct - held('five') : big
+  const five = f ? meterLine(line, 'five', f, now) - f.pct - held('five') : big
   const fb = a.meters.fable
-  const fable = fb ? line - fb.pct - held('fable') : a.provider === 'claude' && !Object.keys(a.rates.fable).length ? -big : big
+  const fable = fb ? meterLine(line, 'fable', fb, now) - fb.pct - held('fable') : a.provider === 'claude' && !Object.keys(a.rates.fable).length ? -big : big
   return { today: Math.min(today, week), week, five, fable }
 }
 
@@ -409,12 +423,23 @@ function place(s: TempoState, w: StartWish, rooms: Map<string, Room>, line: numb
     if (w.provider && a.provider !== w.provider) continue
     if (a.provider === 'codex' && w.named) continue
     const bo = s.backoff[a.provider]
-    if (bo && !w.word && (s.runningOn?.[a.provider] ?? 0) >= bo.limit) continue
+    if (s.mode !== 'off' && bo && !w.word && (s.runningOn?.[a.provider] ?? 0) >= bo.limit) continue
     const key = accountKey(a.provider, a.id)
     let room = rooms.get(key)
     if (!room) rooms.set(key, (room = roomOf(a, line, s.bookings, s.now)))
     const candidates: ModelId[] = a.provider === 'codex' ? ['gpt'] : want === 'fable' && !w.named ? ['fable', 'opus'] : [want]
     for (const model of candidates) {
+      if (s.mode === 'off') {
+        // Only a live, unexpired provider limit can block a start. Estimated usage and
+        // reservations are not denials. Never select a paid-only Fable plan.
+        const exhausted = (key: MeterWindow) => {
+          const m = a.meters[key]
+          return m?.read === 'live' && m.pct >= WORD_LINE && (m.resetsAt == null || m.resetsAt > s.now)
+        }
+        if (exhausted('week') || exhausted('five')) continue
+        if (model === 'fable' && (!a.rates.fable.fable || exhausted('fable'))) continue
+        return { a, model, hours: BOOK_HOURS[w.kind] }
+      }
       if (w.word) {
         // The person's word: up to the real limit, as long as the window has a little room left.
         const real = roomOf(a, WORD_LINE, [], s.now)
@@ -455,11 +480,11 @@ export function admit(s: TempoState, w: StartWish, rooms = new Map<string, Room>
   if (!w.word && (perRepo(s.bookings, s.now).get(w.repo) ?? 0) >= PER_REPO[s.mode]) return { ok: false, why: 'repo', retryAt: null }
   const p = place(s, w, rooms, LINE[s.mode])
   if (!p) {
-    const backedOff = (Object.keys(s.backoff) as Provider[]).some((k) => (s.runningOn?.[k] ?? 0) >= (s.backoff[k]?.limit ?? Infinity))
+    const backedOff = s.mode !== 'off' && (Object.keys(s.backoff) as Provider[]).some((k) => (s.runningOn?.[k] ?? 0) >= (s.backoff[k]?.limit ?? Infinity))
     return { ok: false, why: backedOff ? 'provider' : 'line', retryAt: null }
   }
   // Only announce a time when the pacing step is all that is missing.
-  if (!w.word && s.bucket.tokens < 1) return { ok: false, why: 'step', retryAt: nextStepAt(s, cap) }
+  if (s.mode !== 'off' && !w.word && s.bucket.tokens < 1) return { ok: false, why: 'step', retryAt: nextStepAt(s, cap) }
   return { ok: true, provider: p.a.provider, account: p.a.id, model: p.model, hours: p.hours }
 }
 
@@ -559,7 +584,7 @@ export function plan(s0: TempoState, queue: readonly Queued[], repos: Readonly<R
   const failed = new Set<string>()
   for (const q of order) {
     const r = repos[q.repo] ?? { priority: 'normal' as Priority, running: 0, freeSince: null }
-    if (r.priority === 'hold' && !q.word) continue
+    if (s.mode !== 'off' && r.priority === 'hold' && !q.word) continue
     const busy = Math.max(s.machines.reduce((n, m) => n + (m.online ? m.working : 0), 0), s.bookings.filter((b) => b.at <= s.now).length)
     if (busy >= total) break
     const wait = MAX_WAIT_MS[s.mode]
@@ -572,13 +597,13 @@ export function plan(s0: TempoState, queue: readonly Queued[], repos: Readonly<R
     let account: string
     let hours: number
     let why: PlannedStart['why'] = q.word ? 'word' : 'pace'
-    const paceOk = !failed.has(key) && (q.word || (busy < cap && s.bucket.tokens >= 1 && (running.get(q.repo) ?? 0) < (share[q.repo] ?? 0)))
+    const paceOk = !failed.has(key) && (s.mode === 'off' || q.word || (busy < cap && s.bucket.tokens >= 1 && (running.get(q.repo) ?? 0) < (share[q.repo] ?? 0)))
     const a = paceOk ? admit(s, { repo: q.repo, kind: q.kind, ...(q.named ? { named: q.named } : {}), word: q.word }, rooms) : null
     if (a?.ok) {
       ;({ provider, account, model, hours } = a)
     } else {
       if (a && !a.ok && a.why === 'line') failed.add(key)
-      if (!floor) continue
+      if (!floor || s.mode === 'off') continue
       // The time guarantee: a light start (a hard task: Opus), inside the line, past the mode's seats.
       const fl = floorPlace(s, q, rooms)
       if (!fl) continue
@@ -625,6 +650,7 @@ export interface Brake {
  * agent whose own cap reached the line carries on with Opus instead.
  */
 export function brakes(s: TempoState, aheadMin = 5): Brake[] {
+  if (s.mode === 'off') return []
   const out: Brake[] = []
   const byKey = new Map(s.accounts.map((a) => [accountKey(a.provider, a.id), a]))
   const step = aheadMin / 60
@@ -640,7 +666,7 @@ export function brakes(s: TempoState, aheadMin = 5): Brake[] {
     projected.set(key, p)
     const line = b.word ? WORD_LINE : LINE[s.mode]
     const add = (w: MeterWindow, model: ModelId) => (a.rates[w][model] ?? 0) * step
-    const over = (w: MeterWindow, model: ModelId) => !!a.meters[w] && p[w] + add(w, model) > line + 1e-9
+    const over = (w: MeterWindow, model: ModelId) => !!a.meters[w] && p[w] + add(w, model) > meterLine(line, w, a.meters[w]!, s.now) + 1e-9
     let model = b.model
     if (model === 'fable' && !b.word && over('fable', 'fable')) {
       brake(b, 'opus')

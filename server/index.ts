@@ -789,7 +789,6 @@ const tempo = ORCHESTRATOR
     })
   : null
 if (tempo) {
-  tempo.useRecommended()
   w.tempo = tempo
   setMoneyLeft(() => tempo.moneyLeft())
   setSpeedModeSource(() => legacyOf(tempo.speedMode()))
@@ -2185,6 +2184,7 @@ const routes: [string, RegExp, Handler][] = [
       }
       if (!isTempoMode(b?.mode)) return json(res, 400, { error: 'tempo_mode_unknown' })
       const v = await tempo.setMode(b.mode)
+      if (b.mode === 'off') starts.box.recheckStarts()
       w.bump()
       json(res, 200, v)
     }],

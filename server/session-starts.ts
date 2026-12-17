@@ -29,7 +29,8 @@ export class SessionStarts {
     }
     this.w.ledger?.onChange(sync)
     sync()
-    this.box.start()
+    if (this.w.tempo?.mode() === 'off') this.box.recheckStarts()
+    else this.box.start()
   }
 
   has(ask: string) { return !!this.box.pending(ask) }

@@ -20,7 +20,7 @@ import {
   type ClaudeModel, type Effort, type MeterView, type MeterWindow, type ModelId, type Priority, type Provider, type TaskKind, type TempoMode, type TempoView,
 } from '../shared/tempo.ts'
 import {
-  TempoStore, adjustSeats, admit, baseSeatsOf, book, brakes, effortOf, estimatePct, learnRate, mainMeter, modeSeats, namedModelOf, placeStart, plan,
+  TempoStore, adjustSeats, admit, baseSeatsOf, book, brakes, effortOf, estimatePct, learnRate, mainMeter, meterLine, modeSeats, namedModelOf, placeStart, plan,
   providerError, ratesOf, refill, relax, rollDay, seatsNow, seatsOf, todayOf,
   type Account, type Backoff, type Booking, type Bucket, type MachineSeats, type MeterRead, type PlannedStart, type Queued, type RateSample, type Refusal, type RepoState,
   type SeatAdjust, type TempoState,
@@ -259,11 +259,6 @@ export class TempoService {
     }
   }
 
-  useRecommended() {
-    if (this.mode() !== 'pause') this.store.setMode('cruise')
-    for (const repo of Object.keys(this.store.choice.priorities)) this.store.setPriority(repo, 'normal')
-  }
-
   mode(): TempoMode {
     return this.store.choice.global
   }
@@ -454,7 +449,7 @@ export class TempoService {
     for (const a of this.accounts) {
       for (const w of ['week', 'five', 'fable'] as MeterWindow[]) {
         const m = a.meters[w]
-        if (m) meters.push({ provider: a.provider, account: a.id, window: w, pct: Math.round(Math.max(0, Math.min(100, m.pct))), resetsAt: m.resetsAt, read: m.read, ...(a.plan ? { plan: a.plan } : {}) })
+        if (m) meters.push({ provider: a.provider, account: a.id, window: w, line: meterLine(LINE[mode], w, m, now), pct: Math.round(Math.max(0, Math.min(100, m.pct))), resetsAt: m.resetsAt, read: m.read, ...(a.plan ? { plan: a.plan } : {}) })
       }
     }
     const main = mainMeter(meters, LINE[mode])
@@ -465,7 +460,7 @@ export class TempoService {
     ) as TempoView['modes']
     return {
       mode,
-      line: LINE[mode],
+      line: main == null ? LINE[mode] : meters[main].line!,
       meters,
       main,
       modes,
@@ -489,6 +484,7 @@ export class TempoService {
 
   async setMode(mode: TempoMode, now = Date.now()): Promise<TempoView> {
     this.store.setMode(mode, now)
+    if (mode === 'off') this.raised.clear()
     this.bucket = undefined
     this.last = this.compute(now)
     return this.last
@@ -547,10 +543,10 @@ export class TempoService {
       this.save()
       return { ok: true, booking: pending.id, provider: pending.provider, model, claudeModel: isClaudeModel(model) ? model : null, effort: effortOf(kind, o.effort), kind }
     }
-    if (!o.word && this.store.priorityOf(o.repo) === 'hold') return { ok: false, why: 'hold', retryAt: null }
+    if (st.mode !== 'off' && !o.word && this.store.priorityOf(o.repo) === 'hold') return { ok: false, why: 'hold', retryAt: null }
     const running = this.d.sessions().reduce((n, s) => n + (s.projectId === o.repo ? agentsIn(s) : 0), 0)
     const wish = { repo: o.repo, kind, ...(named ? { named } : {}), word: o.word, provider: o.tool, ...(o.parent ? { parent: o.parent } : {}) }
-    const a = admit({ ...st, bucket: o.stepDue ? { ...st.bucket, tokens: Math.max(1, st.bucket.tokens) } : st.bucket, bookings: padRepo(st.bookings, o.repo, running, now) }, wish)
+    const a = admit({ ...st, bucket: o.stepDue ? { ...st.bucket, tokens: Math.max(1, st.bucket.tokens) } : st.bucket, bookings: st.mode === 'off' ? st.bookings : padRepo(st.bookings, o.repo, running, now) }, wish)
     if (!a.ok) return a
     const b: Booking = { id: crypto.randomUUID(), ...(o.ask ? { ask: o.ask } : {}), repo: o.repo, provider: a.provider, account: a.account, model: a.model, kind, hours: a.hours, word: o.word, ...(o.parent ? { parent: o.parent } : {}), at: now }
     const next = book(st, b)

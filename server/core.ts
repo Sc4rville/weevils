@@ -2234,7 +2234,7 @@ export class Weevils {
     this.placedAt.set(id, kept)
     return kept.length
   }
-  async placeSession(tool: Tool, repo: string | undefined, home?: string): Promise<{ remote?: Remote; name: string; why: string; many: boolean; full: boolean; repo?: string } | undefined> {
+  async placeSession(tool: Tool, repo: string | undefined, home?: string, refused = new Set<string>()): Promise<{ remote?: Remote; name: string; why: string; many: boolean; full: boolean; repo?: string } | undefined> {
     const working = new Map<string, number>()
     for (const s of this.snapshot().sessions) if (s.status === 'working' && !s.offline) working.set(s.machineId, (working.get(s.machineId) ?? 0) + 1)
     const has = (r: Remote) => !repo || !!r.snap?.projects.some((p) => p.repos.includes(repo) && !!p.where?.[repo])
@@ -2244,7 +2244,7 @@ export class Weevils {
     const hereOk = !this.machineOff(MACHINE.id) && (!repo || !!hereRoot)
     // The repo here has a remote origin: a free machine without it can clone it rather than leave it to a busy one.
     const origin = repo && hereRoot ? await originOf(path.join(hereRoot, repo)) : null
-    const remotes = known.filter((r) => r.online && r.snap && runs(r) && (has(r) || !!origin))
+    const remotes = known.filter((r) => !refused.has(r.id) && r.online && r.snap && runs(r) && (has(r) || !!origin))
     if (!remotes.length) {
       // Nowhere else: here, unless its repo lives only on a machine that does not answer (the old route went there).
       const away = repo && !hereRoot ? known.find((r) => !r.online && (r.machineId() === home || r.id === home)) : undefined
@@ -2972,10 +2972,29 @@ export class Weevils {
 
   private async createAdmitted(input: { projectId: string; repo?: string; tool: Tool; text: string; machineId?: string; from?: string; sourceThreadId?:string; title?: string; cwd?: string; model?: string; effort?: string; kind?: string; ask?: string; parentSession?: string }, project: Project | undefined, repoGuess: string | undefined): Promise<{ id: string; machine?: string; why?: string }> {
     // A machine asked (--on, the app) wins; a page band folder is here; otherwise the least busy machine that can run it.
-    const placed = input.cwd || input.machineId ? undefined : await this.placeSession(input.tool, repoGuess, project?.where[repoGuess ?? ''])
-    const remote = input.cwd ? undefined : input.machineId ? this.startOn(input.machineId) : placed?.remote
-    const on = placed && placed.many ? { machine: placed.name, why: placed.why } : {}
-    if (remote) return { ...(await remote.call<{ id: string }>('POST', '/api/sessions', { ...input, from: undefined, repo: placed?.remote === remote && placed.repo ? placed.repo : repoGuess, machineId: remote.snap?.machines[0]?.id })), ...on }
+    const refused = new Set<string>()
+    let on: { machine?: string; why?: string } = {}
+    for (;;) {
+      const auto = !input.cwd && !input.machineId
+      const placed = auto ? await this.placeSession(input.tool, repoGuess, project?.where[repoGuess ?? ''], refused) : undefined
+      const remote = input.cwd ? undefined : input.machineId ? this.startOn(input.machineId) : placed?.remote
+      if (auto && (placed?.full || (!placed && pressure().hot))) {
+        throw new OutboxDeferred(Date.now() + 5000, tr(M).notKept(true), false, tr(M).tempoWaits('seats', '', 0, null))
+      }
+      on = placed && placed.many ? { machine: placed.name, why: placed.why } : {}
+      if (!remote) break
+      try {
+        const made = await remote.call<{ id: string }>('POST', '/api/sessions', {
+          ...input, from: undefined, repo: placed?.repo ?? repoGuess, machineId: remote.snap?.machines[0]?.id,
+        })
+        return { ...made, ...on }
+      } catch (error) {
+        // Older peers can report Claude signed in before it is connected to weevils.
+        // Retry only this explicit pre-launch refusal. A lost reply might mean a running session.
+        if (!auto || (error as { status?: number }).status !== 409 || (error as Error).message !== providerUnavailable(input.tool)) throw error
+        refused.add(remote.id)
+      }
+    }
     // The model and effort the start gets (Tempo's table, or the one named): Claude's own flags.
     const chosen = input.tool === 'claude' ? [...(isClaudeModel(input.model) ? ['--model', input.model] : []), ...(isEffort(input.effort) && CLAUDE_EFFORTS.includes(input.effort) ? ['--effort', input.effort] : [])] : []
     if (input.cwd && !insideRoots(input.cwd)) throw new Error(tr(M).dirNotFound(input.cwd))

@@ -64,7 +64,6 @@ const mount = async (el: React.ReactNode) => {
   await act(async () => root.render(<Ctx.Provider value={ctx}>{el}</Ctx.Provider>))
   await act(async () => new Promise((r) => setTimeout(r, 0)))
 }
-const click = async (el: Element) => act(async () => void (el as HTMLElement).click())
 
 it('repo priorities are hidden', async () => {
   await mount(<PriorityStar repo="weevils" />)
@@ -72,13 +71,14 @@ it('repo priorities are hidden', async () => {
 })
 
 describe('the global mode', () => {
-  it('the classic Settings line shows the mode and a tap sets the next, past Max back to Pause', async () => {
+  it('offers Off separately from pausing work in classic Settings', async () => {
     await mount(<TempoLine />)
-    const line = host.querySelector('.tempo-row')!
-    expect(line.querySelector('.val')!.textContent).toBe('On')
-    await click(line)
-    expect(line.querySelector('.val')!.textContent).toBe('Paused')
-    expect(TEMPO_MODES.map(nextMode)).toEqual(['standby', 'cruise', 'turbo', 'max', 'pause'])
+    const choice = host.querySelector('select')!
+    expect(choice.value).toBe('cruise')
+    await act(async () => { choice.value = 'off'; choice.dispatchEvent(new Event('change', { bubbles: true })) })
+    expect(state.calls).toEqual([['mode', 'off']])
+    expect(choice.value).toBe('off')
+    expect(TEMPO_MODES.map(nextMode)).toEqual(['standby', 'cruise', 'turbo', 'max', 'off', 'pause'])
   })
   it('a tap on a cell sets that mode, on the mode in use Pause', () => {
     expect(modeAfterTap('cruise', 'turbo')).toBe('turbo')

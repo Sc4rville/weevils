@@ -69,17 +69,18 @@ const mount = async () => {
   await act(async () => new Promise((r) => setTimeout(r, 0)))
 }
 const click = async (el: HTMLElement) => act(async () => void el.click())
-it('one switch acts immediately; no meters, seats, money or hidden gestures', async () => {
+it('one control offers Off, Automatic and Paused without a second settings page', async () => {
+  state.v = view('max')
   await mount()
-  const toggle = () => host.querySelector<HTMLButtonElement>('[role="switch"]')!
-  expect(toggle().textContent).toBe('Automatic workOn')
-  expect(host.querySelectorAll('button')).toHaveLength(1)
-  expect(host.querySelector('.nx-tp-gauge')).toBeNull()
-  await click(toggle())
-  expect(state.sets).toEqual(['pause'])
-  expect(toggle().getAttribute('aria-checked')).toBe('false')
-  await click(toggle())
-  expect(state.sets).toEqual(['pause', 'cruise'])
+  expect(host.querySelectorAll('select, button')).toHaveLength(1)
+  const choice = host.querySelector('select')!
+  expect(choice.value).toBe('max')
+  expect([...choice.options].map(x => x.textContent)).toEqual(['Off', 'Automatic', 'Paused'])
+  for (const mode of ['off', 'pause', 'cruise']) {
+    await act(async () => { choice.value = mode; choice.dispatchEvent(new Event('change', { bubbles: true })) })
+    expect(choice.value).toBe(mode)
+  }
+  expect(state.sets).toEqual(['off', 'pause', 'cruise'])
 })
 it('a held start explains when and starts the same request on tap', async () => {
   state.held = [{ messageId: 'message-123456789', text: 'Fix the header', error: 'Starts when your subscription has room.' }]

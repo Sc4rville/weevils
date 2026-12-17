@@ -197,6 +197,30 @@ describe('a session nobody placed', () => {
     expect(mux.spawnWv).not.toHaveBeenCalled()
   })
 
+  it('a signed-in peer refusing the engine before launch yields to the next connected machine', async () => {
+    const { providerUnavailable } = await import('./provider.ts')
+    const first = remote('first', true)
+    const second = remote('second', true, { load: 1 })
+    w.remotes = [first, second] as any
+    first.call.mockResolvedValueOnce({ cores: 8, load: 0, memMb: 9000 })
+      .mockRejectedValueOnce(Object.assign(new Error(providerUnavailable('claude')), { status: 409 }))
+    const result = await w.create({ projectId: '', tool: 'claude', text: 'job' })
+    expect(result.id).toBe('on-second')
+    expect(first.call.mock.calls.filter(([m]) => m === 'POST')).toHaveLength(1)
+    expect(mux.spawnWv).not.toHaveBeenCalled()
+  })
+
+  it('never repeats an uncertain start and waits if every machine is hot', async () => {
+    const first = remote('first', true)
+    w.remotes = [first] as any
+    first.call.mockResolvedValueOnce({ cores: 8, load: 0, memMb: 9000 }).mockRejectedValueOnce(new Error('connection lost'))
+    await expect(w.create({ projectId: '', tool: 'claude', text: 'job' })).rejects.toThrow('connection lost')
+    heat.hot = true
+    w.remotes = [remote('busy', true, { hot: true })] as any
+    await expect(w.create({ projectId: '', tool: 'claude', text: 'job' })).rejects.toMatchObject({ status: 429 })
+    expect(mux.spawnWv).not.toHaveBeenCalled()
+  })
+
   it('never a machine that does not answer, nor one turned off, nor one whose Claude is signed out', async () => {
     here.cap = { ...here.cap, load: 3.9 }
     const off = remote('box', true)

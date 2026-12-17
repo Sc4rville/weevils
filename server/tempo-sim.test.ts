@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest'
 import { BOOK_HOURS, LINE, PER_REPO, TEMPO_MODES, type ModelId, type Priority, type TaskKind, type TempoMode } from '../shared/tempo.ts'
 import {
-  admit, book, brakes, defaultRates, modeSeats, plan, providerError, refill, relax, rollDay, seatsOf,
+  admit, book, brakes, defaultRates, meterLine, modeSeats, plan, providerError, refill, relax, rollDay, seatsOf,
   type Account, type Backoff, type Booking, type Bucket, type MachineSeats, type Queued, type RepoState, type TempoState,
 } from './tempo.ts'
 
@@ -158,7 +158,7 @@ describe('Tempo over 36 fortnights', () => {
           const b = out.state.bookings.find((x) => x.ask === s.ask && x.at === now)!
           agents.push({ b, left: BOOK_HOURS[s.kind] * (0.5 + r()), ask: q, person: false, repo: s.repo })
           stats.started++
-          starts.push(now)
+          if (!q.word) starts.push(now)
           if (priorities[s.repo] === 'hold') expect(q.word).toBe(true)
           if (mode === 'pause') expect(q.word).toBe(true)
         }
@@ -172,17 +172,17 @@ describe('Tempo over 36 fortnights', () => {
         let mine = 0
         for (const a of agents) {
           if (a.person) continue
-          const line = a.b.word ? 100 : LINE[mode]
+          const line = (w: 'week' | 'five' | 'fable') => a.b.word ? 100 : meterLine(LINE[mode], w, account.meters[w]!, now)
           const was = { ...pct }
           work(a, h)
           mine += h
-          if ((pct.week > line + 1e-9 && pct.week > was.week) || (pct.five > line + 1e-9 && pct.five > was.five) || (pct.fable > line + 1e-9 && pct.fable > was.fable && !a.b.word)) stats.overLine++
+          if ((pct.week > line('week') + 1e-9 && pct.week > was.week) || (pct.five > line('five') + 1e-9 && pct.five > was.five) || (pct.fable > line('fable') + 1e-9 && pct.fable > was.fable && !a.b.word)) stats.overLine++
         }
         stats.weevilsHours += mine
         for (const a of agents) a.left -= h
         agents = agents.filter((a) => a.left > 0)
-        // Never more than 2 to 4 non-word starts in any 10 minutes on this setup.
-        while (starts.length && starts[0] < now - 10 * MIN) starts.shift()
+        // Count automatic starts in (now - 10 minutes, now]. Explicit starts skip the pacing limit.
+        while (starts.length && starts[0] <= now - 10 * MIN) starts.shift()
         stats.maxStartsIn10 = Math.max(stats.maxStartsIn10, starts.length)
       }
     }
@@ -196,6 +196,6 @@ describe('Tempo over 36 fortnights', () => {
     expect(stats.helpersBurst).toBeGreaterThan(0)
     expect(stats.helpersBurst).toBeLessThanOrEqual(4)
     expect(stats.maxStartsIn10).toBeLessThanOrEqual(6)
-    expect(TEMPO_MODES).toHaveLength(5)
+    expect(TEMPO_MODES).toContain('off')
   }, 120_000)
 })

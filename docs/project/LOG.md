@@ -5,6 +5,7 @@
 ## 2026-12
 
 - 2026-12-17 · Threads read like a terminal: wide reading on large screens, a mark per agent reply, steps as one quiet line, slim top bars, composer on the thread column; reply notes as one clean rewritten line (server/quote-lines.ts, needs a restart); wake-ups keep the person's language, no narrated checks, no re · bc65616
+- 2026-12-17 · Tempo keeps its saved setting. Off removes automatic holds and pauses. Automatic releases unused quota near each reset. A peer that refuses the engine before launch yields to another connected machine · r1362.
 - 2026-12-17 · Priority corrections stop Claude or Codex before delivery. Ended Codex turns free their Tempo seats immediately. Only saved starts promise a retry · r1328.
 - 2026-12-17 · Unfolded lists scroll in their own space: every finished session under « N done », the theme list bounded; theme names lowercase · 84b77f0
 - 2026-12-17 · Contrast, not lines (docs/design/contrast-not-lines.md): key box without underline/line/outlined pill; applied to For you results, proposals, agent keys, machine fields, option chips, search fields, Markdown tables · bd2c2d6

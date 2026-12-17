@@ -5,11 +5,11 @@ import { defineMessages } from './index'
 // Mode names stay the same in both languages (they are names, like Turbo).
 export default defineMessages({
   fr: {
-    name: (m: string) => ({ pause: 'Pause', standby: 'Standby', cruise: 'Cruise', turbo: 'Turbo', max: 'Max' })[m] ?? m,
+    name: (m: string) => ({ pause: 'Pause', standby: 'Standby', cruise: 'Cruise', turbo: 'Turbo', max: 'Max', off: 'Désactivé' })[m] ?? m,
     title: 'Tempo',
-    automaticWork: 'Travail automatique',
-    on: 'Activé',
-    off: 'En pause',
+    automatic: 'Automatique',
+    paused: 'En pause',
+    off: 'Désactivé',
     startNow: 'Démarrer maintenant',
     startFailed: 'Le départ n’a pas été confirmé. Réessaie.',
     globalAria: (m: string) => `Tempo : ${m}. Toucher une case pour la ligne de ce mode, la case en cours pour mettre en pause`,
@@ -32,11 +32,11 @@ export default defineMessages({
     priorityAria: (p: string) => `Priorité du repo : ${p}. Toucher pour la suivante`,
   },
   en: {
-    name: (m: string) => ({ pause: 'Pause', standby: 'Standby', cruise: 'Cruise', turbo: 'Turbo', max: 'Max' })[m] ?? m,
+    name: (m: string) => ({ pause: 'Pause', standby: 'Standby', cruise: 'Cruise', turbo: 'Turbo', max: 'Max', off: 'Off' })[m] ?? m,
     title: 'Tempo',
-    automaticWork: 'Automatic work',
-    on: 'On',
-    off: 'Paused',
+    automatic: 'Automatic',
+    paused: 'Paused',
+    off: 'Off',
     startNow: 'Start now',
     startFailed: 'Start was not confirmed. Try again.',
     globalAria: (m: string) => `Tempo: ${m}. Tap a cell for that mode's line, the current one to pause`,

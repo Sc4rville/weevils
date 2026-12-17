@@ -70,18 +70,35 @@ export const usd = (x: number) => `$${Number.isInteger(x) ? x : x.toFixed(2)}`
 export function PriorityStar(_props: { repo: string }) {
   return null
 }
-/** The global Tempo, a line of the classic app's Settings band: its icon and name; a tap sets the next mode. */
+/** One control in both apps. Keep an existing active pace until the person changes it. */
+export function TempoChoice({ mode, act }: { mode: TempoMode; act: TempoActions }) {
+  const t = useT(M)
+  const [saving, setSaving] = useState(false)
+  const automatic = mode === 'pause' || mode === 'off' ? 'cruise' : mode
+  return <select className="tempo-choice" aria-label={t.title} value={mode} disabled={saving}
+    onChange={async e => {
+      setSaving(true)
+      try { await act.setMode(e.target.value as TempoMode) }
+      catch { /* The controlled select keeps the last confirmed mode. */ }
+      finally { setSaving(false) }
+    }}>
+    <option value="off">{t.off}</option>
+    <option value={automatic}>{t.automatic}</option>
+    <option value="pause">{t.paused}</option>
+  </select>
+}
+
 export function TempoLine() {
   const t = useT(M)
   const [v, act] = useTempo()
   if (!v) return null
   return (
-    <button type="button" className="row tempo-row" role="switch" aria-checked={v.mode !== 'pause'} aria-label={t.automaticWork} onClick={() => void act.setMode(v.mode === 'pause' ? 'cruise' : 'pause').catch(() => undefined)}>
+    <label className="row tempo-row">
       <span className="in">
         <span className="st" aria-hidden><Icon name={TEMPO_ICONS[v.mode]} /></span>
-        <span className="stack-text"><span className="ellipsis">{t.automaticWork}</span></span>
-        <span className="val">{v.mode === 'pause' ? t.off : t.on}</span>
+        <span className="stack-text"><span className="ellipsis">{t.title}</span></span>
+        <TempoChoice mode={v.mode} act={act} />
       </span>
-    </button>
+    </label>
   )
 }

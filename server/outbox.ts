@@ -90,6 +90,15 @@ export class Outbox {
     return [...this.entries.values()].filter(e => e.status === 'accepted' && e.error && e.task && new URL(e.task.url, 'http://local').pathname === '/api/sessions')
       .map(e => ({ messageId: e.messageId, ask: e.task!.body.ask as string | undefined, text: String(e.task!.body.text ?? ''), error: e.error!, retryAt: e.retryAt }))
   }
+  /** Re-evaluate saved starts under the new mode without turning them into user overrides. */
+  recheckStarts() {
+    for (const { messageId } of this.heldStarts()) {
+      const entry = this.entries.get(messageId)!
+      delete entry.retryAt
+      this.save(entry)
+    }
+    this.start()
+  }
   startNow(id: string) {
     const e = this.entries.get(id)
     if (!e || e.status !== 'accepted' || !e.task || new URL(e.task.url, 'http://local').pathname !== '/api/sessions') return false

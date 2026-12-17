@@ -2,6 +2,11 @@
 
 <!-- Append-only, newest first. Never rewrite the substance of a past decision: supersede it with a new one and mark the old one "superseded by D-n". The heading alone must state the decision. -->
 
+## D-53 · 2026-12-17 · Design principle: every addition blends into the existing interface (the element itself changes, nothing laid on top), no clutter, strict alignment, one coherent design language across all themes; ses
+- **Why:** the owner, 17 Dec 03:45: integrate, don't clutter, don't pollute, clear design philosophy and alignment, no full freestyle.
+- **From:** the owner · claude (session 8d7a7bcd)
+- **Status:** active
+
 ## D-52 · 2026-12-17 · Audit findings are for agents: kept in the repo, never a page, a For you post or a question for the owner; at most one plain sentence about what changed for him, after the fix landed
 - **Why:** 17 Dec: the UX check's report reached the owner as a page of raw notes, traces and file paths, useless to him
 - **From:** claude (session 7a0b9b14)

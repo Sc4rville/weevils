@@ -4,6 +4,8 @@
 
 ## 2026-12
 
+- 2026-12-17 · A setup question (key paste, address, choice) turns the composer itself: ink ground, label + maker page, full-width masked field, cancel/paste/send in the box's own row; find signs leave meanwhile; looked at in 13 theme halves on a phone, 2 on desktop · f649634
+- 2026-12-17 · Camera hidden for now at the owner's request: next/src/camera-shown.ts false, not mounted, tour stop skipped; code kept · 94394c5
 - 2026-12-16 · Refined the six layouts and their motion, keeping the shared focus treatment. All 246 focused checks pass. Tested at phone and desktop sizes in Chromium and WebKit. Physical device review remains in T-17. · f051a3b2 and this commit
 - 2026-12-16 · Photos in one message: no cap at 6 anymore (chat box, For you box); thumbnails scroll in one row; attach routes take up to 256 MB · r1297 · 6a5c300
 - 2026-12-16 · Six theme worlds: Mist, Glade and Floe (device-aware clean glass), Orbit, Arcade and Ribbon (cockpit, pixel cabinet, folded sheets). Existing System, Frost and Aurora unchanged. Theme, link, logo, font and signed-message checks pass; mobile/desktop browser review covers chat, For you, sidebar and settings; physical-phone review remains open in T-17. Full-suite failures include baseline failures reproduced without the theme changes. · b8babba5

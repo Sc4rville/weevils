@@ -105,7 +105,9 @@ export const api = {
   setUpdateMode: (mode: UpdateMode) => call<UpdateInfo>('POST', '/api/updates', { mode }),
   /** « Update now », « Go back », or keep / drop the person's own changes that hold updates back: weevils-update runs in
    *  the background, weevils restarts. */
-  updateRequest: (what: 'now' | 'previous' | 'keep' | 'drop') => call<UpdateInfo>('POST', `/api/updates/${what}`, {}),
+  updateRequest: (what: 'now' | 'previous' | 'keep' | 'drop' | 'mine' | 'rebuild') => call<UpdateInfo>('POST', `/api/updates/${what}`, {}),
+  /** « Go back to this version »: a row of the history (its commit), installed by weevils-update --to. */
+  updateTo: (head: string) => call<UpdateInfo>('POST', '/api/updates/to', { head }),
   /** « Reapply my changes »: the person's own agent brings back what an update set aside (server/reapply.ts). */
   reapply: () => call<UpdateInfo>('POST', '/api/updates/reapply', {}),
   /** Sleep mode: on before bed, off on wake (the server keeps it, the morning recap follows). */

@@ -16,6 +16,7 @@ vi.mock('../api', () => ({
     updateRequest: async (what: string) => { db.calls.push(what); db.info = { ...db.info, request: what as 'now' | 'previous' }; return { ...db.info } },
     release: async () => { throw new Error('404') },
     send: async (id: string, text: string) => { db.calls.push(`send ${id} ${text}`); return { id: 'm1' } },
+    updateTo: async (head: string) => { db.calls.push(`to ${head}`); db.info = { ...db.info, request: 'previous' }; return { ...db.info } },
     reapply: async () => { db.calls.push('reapply'); db.info = { ...db.info, reapply: { state: 'working', session: 's-reapply' } }; return { ...db.info } },
   },
 }))
@@ -181,5 +182,48 @@ describe('Settings → Version: stuck, said calmly, fixed in one tap', () => {
     await flush()
     await click(button('Ask weevboss'))
     expect(db.calls[0]).toMatch(/^send __main weevils isn’t updating here \(reason: nodir\)/)
+  })
+})
+
+describe('Settings → Version: a new version meets your own changes, and your history', () => {
+  const X = 'x'.repeat(40), Y = 'y'.repeat(40), C = 'c'.repeat(40)
+  it('a clash: weevboss\'s question, three plain taps, each one the updater\'s answer', async () => {
+    db.info = { ...base, question: { kind: 'conflict', to: { sha: X, version: 'v0.5.0' }, title: 'Change the logo', since: Date.now(), until: Date.now() + 2 * 86_400_000 } }
+    render()
+    await flush()
+    expect(text()).toContain('There’s a weevils update (weevils 0.5)')
+    expect(text()).toContain('It changes the same place as your change « Change the logo »')
+    expect(button('Keep my version')).toBeDefined()
+    expect(button('Take the new one')).toBeDefined()
+    await click(button('Rebuild my change on it'))
+    expect(db.calls).toEqual(['rebuild'])
+  })
+  it('a change elsewhere: « apply it, keeping what you added? », one tap', async () => {
+    db.info = { ...base, question: { kind: 'apply', to: { sha: X, version: 'v0.5.0' }, since: Date.now(), until: Date.now() + 86_400_000 } }
+    render()
+    await flush()
+    expect(text()).toContain('Apply it, keeping what you added?')
+    await click(button('Yes, keep what I added'))
+    expect(db.calls).toEqual(['now'])
+  })
+  it('the history: their changes by their own words, versions by name, « now », and going back on a second tap', async () => {
+    db.info = { ...base, history: [
+      { kind: 'mine', head: Y, at: Date.UTC(2026, 11, 17), title: 'Change the logo', current: true },
+      { kind: 'base', head: C, at: Date.UTC(2026, 11, 15), title: '0.4' },
+      { kind: 'update', head: X, at: Date.UTC(2026, 11, 2), title: '0.3' },
+    ] }
+    render()
+    await flush()
+    expect(text()).toContain('Your weevils, version by version')
+    expect(text()).toContain('Change the logo')
+    expect(text()).toMatch(/you · (17 Dec|Dec 17) · now/)
+    expect(text()).toContain('weevils 0.4')
+    expect(text()).not.toContain('Version before')
+    const goes = [...host.querySelectorAll('.version-row')].map((r) => !!r.querySelector('button'))
+    expect(goes).toEqual([false, true, true])
+    await click(host.querySelectorAll('.version-row')[1].querySelector('button')!)
+    expect(text()).toContain('What you leave stays in the history.')
+    await click(button('Go back'))
+    expect(db.calls).toEqual([`to ${C}`])
   })
 })

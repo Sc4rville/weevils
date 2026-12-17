@@ -91,7 +91,7 @@ import type { Facts } from './talks-scout.ts'
 import type { ForYouItem } from '../shared/foryou.ts'
 import { outcomeWriter } from './talk-outcomes.ts'
 import { Setup, installPlan, personalHere, shellEnv, which, writeConfig } from './setup.ts'
-import { health as updateHealth, installReport, readState as updateState, request as requestUpdate, setMode as setUpdateMode, STARTED_AT as UPDATES_SINCE, stuckNotice, updateInfo, updateOp, updaterPath, watchUpdater, isUpdateOp, type UpdateAsk } from './updates.ts'
+import { health as updateHealth, installReport, readState as updateState, request as requestUpdate, setMode as setUpdateMode, STARTED_AT as UPDATES_SINCE, stuckNotice, questionNotice, updateInfo, updateOp, updaterPath, watchUpdater, isUpdateOp, type UpdateAsk } from './updates.ts'
 import { autoReapply, memoFile as reapplyMemoFile, readMemo as readReapplyMemo, reapplyOf, startReapply, type ReapplyDeps } from './reapply.ts'
 import { versionLabel } from '../shared/updates.ts'
 import { whatsNew } from './whats-new.ts'
@@ -154,7 +154,7 @@ import { addedThemesIn, liveThemesReader } from './live-themes.ts'
 import { validTz } from './auto-time.ts'
 import { chooseTz, noteDeviceTz, tzState, userTz } from './user-time.ts'
 import { avatarFile, isAuthor, refreshGithubAvatar } from './own-column.ts'
-import { ownFileList, readOwnFile } from './own-files.ts'
+import { ownFileList, readOwnFile, type OwnDirs } from './own-files.ts'
 import { releaseNotes, type ReleaseNotes } from './release-notes.ts'
 
 // Under weevils' launcher on a Mac (server/weevils-launcher.c): never a server left behind if the launcher is killed
@@ -665,6 +665,18 @@ if (foryou) {
       console.error('[whats-new]', (e as Error).message)
     }
   }, 5 * 60_000).unref?.()
+  // weevboss asks when a new version meets the person's own changes, or waits for « Update now »: one card per question,
+  // retired once it is answered, here, in Settings, or by itself (docs/updates.md « When an update meets your own changes »).
+  setInterval(() => {
+    try {
+      const q = questionNotice()
+      if (q.retire && foryou.has(q.retire)) foryou.dismiss(q.retire)
+      if (q.card && foryou.add(q.card)) w.bump()
+      else if (q.retire) w.bump()
+    } catch (e) {
+      console.error('[updates]', (e as Error).message)
+    }
+  }, 2 * 60_000).unref?.()
   // An install that stopped getting new versions says so once, calmly, with the fix one tap away (docs/updates.md).
   setInterval(() => {
     try {
@@ -785,6 +797,8 @@ const address = new StableAddress({
   report: () => installReport(),
 })
 void address.start().catch((e) => console.error('[address]', (e as Error).message))
+// The person's own files (server/own-files.ts): on anyone's install but the author's, their weevils' code too.
+const ownDirs = (): OwnDirs => (isAuthor() ? {} : { code: path.resolve(import.meta.dirname, '..') })
 // Settings → Version, with where bringing back a set-aside change stands (server/reapply.ts).
 const reapplyWorking = (id: string) => w.snapshot().sessions.some((x) => x.id === id && !x.archived && (x.status === 'working' || x.status === 'needs_user'))
 const versionInfo = () => updateInfo({ reapply: (st) => reapplyOf(st, readReapplyMemo(reapplyMemoFile(DATA_DIR)), reapplyWorking) })
@@ -1419,10 +1433,12 @@ const routes: [string, RegExp, Handler][] = [
     w.bump()
     json(res, 200, { ...versionInfo(), on: mode !== 'off' })
   }],
-  ['POST', /^\/api\/updates\/(now|previous|keep|drop)$/, (req, res, _url, m) => {
+  ['POST', /^\/api\/updates\/(now|previous|keep|drop|mine|rebuild|to)$/, async (req, res, _url, m) => {
     // A person's tap from a signed-in device, never an agent's process or a capture token.
     if (!hasRealDevice(req) || jailedPeer(req.socket)) return json(res, 403, { error: tr(M).bossUserOnly })
-    const r = requestUpdate(m[1] as UpdateAsk)
+    // « Go back to this version »: the row's commit, checked against the history here and again by weevils-update.
+    const head = m[1] === 'to' ? (await readBody(req).catch(() => ({})))?.head : undefined
+    const r = requestUpdate(m[1] as UpdateAsk, undefined, versionInfo(), typeof head === 'string' ? head : undefined)
     w.bump()
     json(res, r.ok ? 202 : 409, r.ok ? versionInfo() : r)
   }],
@@ -1456,15 +1472,16 @@ const routes: [string, RegExp, Handler][] = [
     res.writeHead(200, { 'content-type': 'text/css; charset=utf-8', 'cache-control': 'no-cache', etag, 'x-content-type-options': 'nosniff' })
     res.end(css)
   }],
-  // The person's own files, from their column (server/own-files.ts): their config folder and their layer, each file
+  // The person's own files, from their column (server/own-files.ts): their config folder and their layer, and on anyone's
+  // install but the author's, their weevils' code (the install's checkout) as « weevils/ »; each file
   // open, masked (settings: names only) or its name only (keys). Their app only, never an agent or a script.
   ['GET', /^\/api\/me\/files$/, (req, res) => {
     if (!door.speaksForUser(req)) return json(res, 403, { error: tr(PRM).yours })
-    json(res, 200, { files: ownFileList() })
+    json(res, 200, { files: ownFileList(ownDirs()) })
   }],
   ['GET', /^\/api\/me\/file$/, (req, res, url) => {
     if (!door.speaksForUser(req)) return json(res, 403, { error: tr(PRM).yours })
-    try { json(res, 200, readOwnFile(url.searchParams.get('path') ?? '')) } catch (e) { json(res, 404, { error: (e as Error).message }) }
+    try { json(res, 200, readOwnFile(url.searchParams.get('path') ?? '', ownDirs())) } catch (e) { json(res, 404, { error: (e as Error).message }) }
   }],
   // The photo on the person's own column (server/own-column.ts): their own file, else their GitHub picture kept here.
   ['GET', /^\/api\/me\/avatar$/, (_req, res) => {

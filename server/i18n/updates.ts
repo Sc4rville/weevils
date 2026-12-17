@@ -1,6 +1,7 @@
 import { defineMessages } from '../i18n.ts'
 
-/** The one calm line in « for you » when this install stops getting new versions (server/updates.ts stuckNotice). */
+/** The one calm line in « for you » when this install stops getting new versions (server/updates.ts stuckNotice), and
+ *  weevboss's question when a new version meets the person's own changes (questionNotice). */
 export default defineMessages({
   fr: {
     title: 'weevils ne se met plus à jour',
@@ -19,6 +20,20 @@ export default defineMessages({
     drop: 'Mettre à jour sans mes changements',
     dropBrief: 'Mettre weevils à jour sans mes propres changements, en les gardant de côté sur une branche, jamais effacés.',
     cantNow: 'La mise à jour ne peut pas partir d’ici pour le moment : Réglages → Version dit pourquoi.',
+    // ---- weevboss asks when a new version meets the person's own changes (server/updates.ts questionNotice)
+    askTitle: (v: string) => `Une mise à jour de weevils est là (${v})`,
+    applyText: (mine: string | undefined, by: string) => `Je l’installe en gardant ce que tu as ajouté${mine ? ` (« ${mine} »)` : ''} ? Tes réglages, thèmes et clés ne bougent pas. Sans réponse, elle s’installe ${by} en les gardant.`,
+    conflictText: (mine: string | undefined, by: string) => `Elle change le même endroit que ton changement${mine ? ` « ${mine} »` : ''}. Garder ta version, prendre la nouvelle (le tien reste de côté, jamais effacé), ou je le refais par-dessus ? Sans réponse, je le refais ${by}.`,
+    readyText: 'Elle est vérifiée et prête. weevils redémarre en quelques secondes, tes sessions continuent.',
+    apply: 'Oui, en gardant mes ajouts',
+    applyPlain: 'Mettre à jour',
+    applyBrief: 'Installer la nouvelle version de weevils en gardant mes réglages et mes changements.',
+    mine: 'Garder ma version',
+    mineBrief: 'Garder ma version de weevils telle quelle et passer cette mise à jour (un correctif de sécurité passera quand même).',
+    takeNew: 'Prendre la nouvelle',
+    takeNewBrief: 'Installer la nouvelle version sans mon changement, gardé de côté sur une branche, jamais effacé.',
+    rebuild: 'Refais mon changement',
+    rebuildBrief: 'Installer la nouvelle version, puis que mon agent refasse mon changement par-dessus.',
   },
   en: {
     title: 'weevils isn’t updating',
@@ -37,5 +52,18 @@ export default defineMessages({
     drop: 'Update without my changes',
     dropBrief: 'Update weevils without my own changes, keeping them aside on a branch, never deleted.',
     cantNow: 'The update can’t start from here right now: Settings → Version says why.',
+    askTitle: (v: string) => `There’s a weevils update (${v})`,
+    applyText: (mine: string | undefined, by: string) => `Shall I apply it, keeping what you added${mine ? ` (« ${mine} »)` : ''}? Your settings, themes and keys stay as they are. If you don’t answer, it goes in on ${by}, keeping them.`,
+    conflictText: (mine: string | undefined, by: string) => `It changes the same place as your change${mine ? ` « ${mine} »` : ''}. Keep your version, take the new one (yours stays aside, never deleted), or shall I rebuild yours on top? If you don’t answer, I’ll rebuild it on ${by}.`,
+    readyText: 'It’s checked and ready. weevils restarts in a few seconds, your sessions carry on.',
+    apply: 'Yes, keep what I added',
+    applyPlain: 'Update',
+    applyBrief: 'Install the new weevils version, keeping my settings and my own changes.',
+    mine: 'Keep my version',
+    mineBrief: 'Keep my weevils as it is and skip this update (a security fix still goes in).',
+    takeNew: 'Take the new one',
+    takeNewBrief: 'Install the new version without my change, kept aside on a branch, never deleted.',
+    rebuild: 'Rebuild my change',
+    rebuildBrief: 'Install the new version, then have my agent rebuild my change on top of it.',
   },
 })

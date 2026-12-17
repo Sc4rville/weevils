@@ -522,7 +522,7 @@ function OwnFilesPage({ dir = '' }: { dir?: string }) {
       slot="agent"
       kicker={dir ? (dir.split('/').at(-2) ?? t.ownFiles) : name}
       title={dir ? (dir.split('/').pop() ?? t.ownFiles) : t.ownFiles}
-      intro={dir ? undefined : <div className="in meta">{t.ownFilesIntro}</div>}
+      intro={dir ? undefined : <div className="in meta">{snap.config?.author ? t.ownFilesIntro : t.ownFilesCodeIntro}</div>}
       folder={(d) => push({ kind: 'own-files', dir: d })}
       file={(path) => push({ kind: 'own-file', path })}
     />

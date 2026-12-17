@@ -1,5 +1,6 @@
 // The person's own files, opened from their column (server/own-files.ts): what opens, what shows its names only, what
 // shows nothing but its name, and that nothing outside their folders ever opens.
+import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -102,5 +103,41 @@ describe('the person\'s own files', () => {
     expect(maskSettings('NAME = value')).toBe(`NAME =${MASK}`)
     expect(maskSettings('# see https://example.com/docs for it')).toBe('# see https://example.com/docs for it')
     expect(maskSettings(`random ${KEY}`)).toBe(MASK)
+  })
+})
+
+describe('their weevils\' code, on anyone\'s install but the author\'s', () => {
+  const code = () => {
+    const d = folder()
+    const dir = path.join(d.root, 'checkout')
+    fs.mkdirSync(path.join(dir, 'src'), { recursive: true })
+    const env = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' }
+    const git = (...a: string[]) => execFileSync('git', ['-C', dir, ...a], { env, stdio: 'ignore' })
+    git('init', '-q')
+    fs.writeFileSync(path.join(dir, 'src', 'logo.svg'), '<svg/>')
+    fs.writeFileSync(path.join(dir, '.gitignore'), 'node_modules\n')
+    fs.mkdirSync(path.join(dir, 'node_modules', 'x'), { recursive: true })
+    fs.writeFileSync(path.join(dir, 'node_modules', 'x', 'i.js'), '')
+    git('add', '-A')
+    // A file their agent added, not committed yet: theirs, so shown.
+    fs.writeFileSync(path.join(dir, 'src', 'mine.css'), 'a{}')
+    fs.writeFileSync(path.join(dir, 'install.env'), `KEY=${KEY}\n`)
+    return { ...d, code: dir }
+  }
+  it('lists the checkout as « weevils/ »: what git holds and their new files, never node_modules or .git', () => {
+    const d = code()
+    const files = ownFileList(d)
+    expect(files).toContain('weevils/src/logo.svg')
+    expect(files).toContain('weevils/src/mine.css')
+    expect(files.some((f) => f.startsWith('weevils/node_modules') || f.includes('.git/'))).toBe(false)
+    expect(files).toContain('env')
+    expect(ownFileList({ config: d.config, custom: d.custom })).not.toContain('weevils/src/logo.svg')
+  })
+  it('opens its code, a settings file in it with its names only, nothing outside it', () => {
+    const d = code()
+    expect(readOwnFile('weevils/src/logo.svg', d).content).toBe('<svg/>')
+    expect(readOwnFile('weevils/install.env', d).content).toBe(`KEY=${MASK}\n`)
+    expect(() => readOwnFile('weevils/../outside.txt', d)).toThrow()
+    expect(() => readOwnFile('weevils/src/logo.svg', { config: d.config, custom: d.custom })).toThrow()
   })
 })

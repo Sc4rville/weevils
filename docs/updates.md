@@ -90,6 +90,25 @@ promotion.
   never runs while updates are off. A working copy (another branch) is never moved, and Settings says why its updates
   wait: never silently. Other worktrees (an agent's or an automation's copy) never hold an update back: it moves this
   checkout only, never them.
+- **When an update meets your own changes, weevboss asks** (2026-12-17). Before anything moves, the updater merges the
+  person's own changes (their commits on top, and files changed but never committed) with the new version in a scratch
+  index, never in the checkout. Then, in plain words, one card in « for you » (its taps the same in Settings → Version):
+  - their changes and the new version touch the same lines: « It changes the same place as your change « X ». » with
+    **Keep my version** (this version is skipped, theirs stays; the next one comes as usual and asks again if it
+    meets them the same way), **Take the new one** (installed clean, their change kept on a branch `weevils-kept/<date>`,
+    never deleted, never brought back by itself) or **Rebuild my change** (installed now, their change set aside and
+    rebuilt on it by their agent, as below);
+  - on the stable channel, a version that fits their changes: « There's a weevils update: apply it, keeping what you
+    added? » with **Yes, keep what I added** (carried as below). On edge (a version every few minutes) it is carried
+    without asking;
+  - in « Ask me » mode, every version ready is the same card, with **Update**.
+  A question waits two days at most: unanswered, the version goes in by itself, their changes carried (or set aside and
+  rebuilt) — never stuck. The card is retired once the question is answered, here, in Settings, or by itself. Without
+  changes of their own, nothing is asked: the update goes in quietly, as always.
+- **A security fix never waits.** `get/security-fixes` holds one line per security fix (« 2026-12-17 what it fixes »),
+  added in the commit that lands the fix. A version whose file has a line the installed one lacks goes in at once: no
+  question, not even in « Ask me » mode (« Never », the person's own choice, still never looks). Their changes are
+  carried, or set aside and rebuilt by their agent, and one line in « for you » says a security fix went in.
 - **Changes git cannot even commit** (a lock left by a git that died, a conflict half-way) are the one case where the
   person's own changes hold updates back: the update stops (`own-changes`) and touches nothing. A day later, one post in
   « for you » says updates are paused because of their changes, with two taps (the owner's choice, 2026-12-07), the
@@ -113,6 +132,24 @@ promotion.
   channel, mode, the current and previous versions, a version waiting for « Update now », why updates wait, the
   changes set aside, the last outcome, when it last looked and last updated, and what keeps it behind (`problem`,
   since when; `busy_since` while agents keep working).
+
+## Your weevils, versioned
+
+On anyone's install but the author's, the top of the side bar is the person's own weevils: their config, their layer
+and the weevils code installed on their machine, as one. Its « / » files hold the code as the folder « weevils »
+(server/own-files.ts: what git holds in the install's checkout, and the files their agent added; read-only there, its
+settings and key files under the same rules as their config). A change they ask weevboss for is made in that code, or
+in their layer for a look, and committed with a plain subject (AGENTS.md says so to the agent), so it is a version of
+its own.
+
+Settings → Version (« Your weevils » on their page) lists that history, newest first: their own changes by their own
+words (« Change the logo · you · 17 Dec »), the weevils version under them, the versions this install ran before, and
+what it left when it went back. Each row has « Go back to this version » (asked once more in place):
+`weevils-update --to <commit>` checks that the commit is a row of this history (one of their changes on the version
+installed, that version, or a version recorded in `update-history.tsv`, each kept alive by a ref
+`refs/weevils/at/<time>`), keeps whatever it leaves on a branch `weevils-kept/<date>` and as a row of the history,
+installs it with the health check, and comes back where it was if weevils does not start there. Going back to an older
+weevils skips the one left, like « Go back »; the next newer version installs as usual. Never a dead install.
 
 ## Never stuck in silence
 
@@ -142,6 +179,11 @@ open (so a person back after a gap finds it on their next visit), merging every 
 plain lines from `docs/changelog.md`. Nothing when nothing changed.
 
 ## The person's own layer
+
+Two layers, kept apart so most updates need no merge at all: **what is theirs and not code** (settings and keys in
+`~/.config/weevils/env`, weevboss's memory, their themes and touches, automations, pages) lives outside the checkout
+and no update ever touches it; **their code changes** (commits on top of weevils, in its checkout) are what an update
+carries, and the only thing it can ever ask about (above). Agents put a change of look in the layer, never in the code.
 
 What a person makes their weevils look like lives outside the code, so an update never touches it
 (`server/custom-layer.ts`, docs/themes.md « A theme of your own »): `~/.config/weevils/custom/` holds their themes

@@ -4,7 +4,8 @@ import { describe, expect, it } from 'vitest'
 import { DATA_DIR } from './config.ts'
 import os from 'node:os'
 import path from 'node:path'
-import { channelFrom, installReport, isUpdateOp, modeFrom, request, stuckNotice, stuckOf, updateInfo, updateOp, versionBrief, watchUpdater } from './updates.ts'
+import { execFileSync } from 'node:child_process'
+import { channelFrom, historyOf, installReport, isUpdateOp, modeFrom, questionNotice, request, stuckNotice, stuckOf, updateInfo, updateOp, versionBrief, watchUpdater } from './updates.ts'
 
 const A = 'a'.repeat(40), B = 'b'.repeat(40), C = 'c'.repeat(40)
 const info = (state: Record<string, string>, env: NodeJS.ProcessEnv = {}, now = 0) => updateInfo({ state: () => state, env, dir: '/nonexistent', now: () => now, installed: false, upSince: 0 })
@@ -153,5 +154,91 @@ describe('updates: an install that stops getting new versions says so', () => {
     expect(() => updateOp('update:keep', kick, info({ current_sha: B, blocked: 'worktree' }))).toThrow(/Settings → Version/)
     expect(() => updateOp('update:other', kick, info({ current_sha: B }))).toThrow()
     expect(calls).toHaveLength(2)
+  })
+})
+
+describe('updates: weevboss asks when a new version meets the person\'s own changes', () => {
+  const tmp = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'wv-ask-')), 'update-ask.json')
+  it('the question update.json holds: what it is, their change, until when it waits', () => {
+    const i = info({ current_sha: B, ask_kind: 'conflict', ask_sha: C, ask_version: 'v1.2.0', ask_title: 'Change the logo', ask_since: '100', ask_until: '200' })
+    expect(i.question).toEqual({ kind: 'conflict', to: { sha: C, version: 'v1.2.0' }, title: 'Change the logo', since: 100_000, until: 200_000 })
+    expect(versionBrief(i)).toEqual({ label: 'bbbbbbb', question: true })
+    expect(info({ ask_kind: 'nonsense', ask_sha: C }).question).toBeUndefined()
+  })
+  it('a clash: one card, three taps (keep my version, take the new one, rebuild mine); said once, retired once answered', () => {
+    const file = tmp()
+    const asked = info({ current_sha: B, ask_kind: 'conflict', ask_sha: C, ask_version: 'v1.2.0', ask_title: 'Change the logo', ask_since: '100', ask_until: '1796800000' })
+    const q = questionNotice({ info: asked, file })
+    expect(q.card).toMatchObject({ id: `update-ask:conflict:${C}`, kind: 'boss', tone: 'question', title: 'There’s a weevils update (1.2)', open: { page: 'version' } })
+    expect(q.card!.text).toMatch(/same place as your change « Change the logo »/)
+    expect(q.card!.actions!.map((a) => a.op)).toEqual(['update:mine', 'update:drop', 'update:rebuild'])
+    expect(q.card!.actions!.map((a) => a.label)).toEqual(['Keep my version', 'Take the new one', 'Rebuild my change'])
+    expect(questionNotice({ info: asked, file })).toEqual({})
+    expect(questionNotice({ info: info({ current_sha: C }), file })).toEqual({ retire: `update-ask:conflict:${C}` })
+    expect(questionNotice({ info: info({ current_sha: C }), file })).toEqual({})
+  })
+  it('a change elsewhere on stable: « apply it, keeping what you added? », one tap', () => {
+    const q = questionNotice({ info: info({ current_sha: B, ask_kind: 'apply', ask_sha: C, ask_title: 'my colours', ask_until: '1796800000' }), file: tmp() })
+    expect(q.card!.text).toMatch(/^Shall I apply it, keeping what you added \(« my colours »\)\? Your settings, themes and keys stay as they are\./)
+    expect(q.card!.actions!.map((a) => a.op)).toEqual(['update:now'])
+  })
+  it('ask mode: a version ready is a card too, « Update »', () => {
+    const q = questionNotice({ info: info({ current_sha: B, ready_sha: C }, { WEEVILS_UPDATE_MODE: 'ask' }), file: tmp() })
+    expect(q.card).toMatchObject({ id: `update-ask:ready:${C}`, actions: [{ op: 'update:now', label: 'Update' }] })
+  })
+  it('the answers are taps of the person only, refused when no question waits', () => {
+    for (const op of ['update:now', 'update:mine', 'update:drop', 'update:rebuild']) expect(isUpdateOp(op)).toBe(true)
+    expect(isUpdateOp('update:previous')).toBe(false)
+    const kick = { service: () => true, detached: () => undefined }
+    expect(request('mine', kick, info({ current_sha: B }))).toEqual({ ok: false, error: 'no_question' })
+    expect(request('to', kick, info({ current_sha: B }), A)).toEqual({ ok: false, error: 'not_in_history' })
+  })
+})
+
+describe('updates: your weevils, versioned (the history)', () => {
+  const env = { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.com', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.com', GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' }
+  const repo = () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wv-hist-'))
+    const g = (...a: string[]) => execFileSync('git', ['-C', dir, ...a], { env, encoding: 'utf8' }).trim()
+    g('init', '-q')
+    const commit = (file: string, msg: string, at: number) => {
+      fs.writeFileSync(path.join(dir, file), msg)
+      g('add', file)
+      execFileSync('git', ['-C', dir, 'commit', '-q', '-m', msg], { env: { ...env, GIT_AUTHOR_DATE: `${at} +0000`, GIT_COMMITTER_DATE: `${at} +0000` } })
+      return g('rev-parse', 'HEAD')
+    }
+    return { dir, g, commit }
+  }
+  it('their own changes on the version installed, that version, then the versions it ran; « now » on the current one', () => {
+    const r = repo()
+    const v11 = r.commit('v', 'weevils 1.1', 1796000000)
+    const v12 = r.commit('v', 'weevils 1.2', 1796100000)
+    const logo = r.commit('logo.svg', 'Change the logo', 1796200000)
+    const file = path.join(r.dir, 'update-history.tsv')
+    fs.writeFileSync(file, `1796050000\tupdate\t1.1\t${v11}\t${v11}\tv1.1.0\n1796150000\tupdate\t1.2\t${v12}\t${v12}\tv1.2.0\n`)
+    const h = historyOf({ current_sha: v12, current_version: 'v1.2.0', updated_at: '1796150000' }, r.dir, file)
+    expect(h.loose).toBeUndefined()
+    expect(h.history).toEqual([
+      { kind: 'mine', head: logo, at: 1796200000000, title: 'Change the logo', current: true },
+      { kind: 'base', head: v12, at: 1796150000000, title: '1.2' },
+      { kind: 'update', head: v11, at: 1796050000000, title: '1.1' },
+    ])
+    // A change not saved as a version yet: said, and no row is « now » (going back keeps it on a branch).
+    fs.writeFileSync(path.join(r.dir, 'logo.svg'), 'another')
+    const l = historyOf({ current_sha: v12 }, r.dir, file)
+    expect(l.loose).toBe(true)
+    expect(l.history!.some((x) => x.current)).toBe(false)
+  })
+  it('« Go back to this version » takes a row of the history only, never the one running', () => {
+    const r = repo()
+    const v12 = r.commit('v', 'weevils 1.2', 1796100000)
+    const logo = r.commit('logo.svg', 'Change the logo', 1796200000)
+    const calls: string[] = []
+    const kick = { service: () => { calls.push('s'); return true }, detached: () => undefined }
+    const i = updateInfo({ state: () => ({ current_sha: v12 }), env: {}, dir: r.dir, now: () => 0, installed: false, upSince: 0, historyFile: path.join(r.dir, 'none.tsv') })
+    expect(request('to', kick, i, logo)).toEqual({ ok: false, error: 'not_in_history' })
+    expect(request('to', kick, i, v12)).toEqual({ ok: true })
+    expect(fs.readFileSync(path.join(DATA_DIR, 'update.request'), 'utf8')).toBe(`to ${v12}\n`)
+    fs.rmSync(path.join(DATA_DIR, 'update.request'))
   })
 })

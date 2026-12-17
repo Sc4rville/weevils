@@ -8,6 +8,10 @@
 //   stays « NAME= »), notes kept, anything in a note that looks like a key masked too;
 // - secret: anything else (keys, tokens, the vault, the remotes, a file weevils does not know yet): its name only.
 // Read-only: nothing here writes. Symlinks and .git folders are left out (a remote's address can carry a token).
+// On anyone's install but weevils' author's, their weevils is theirs too: its code, the install's own checkout, is the
+// folder « weevils/ » here (docs/updates.md « Your weevils, versioned »), what git holds there (tracked, and the files
+// their agent added), open to read like any code, a settings or key file in it under the same rules as above.
+import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { CONFIG_DIR } from './config.ts'
@@ -30,7 +34,12 @@ export interface OwnFile {
 export interface OwnDirs {
   config?: string
   custom?: string
+  /** The install's checkout, shown as « weevils/ » (absent on the author's install: their weevils column has it). */
+  code?: string
 }
+/** Where weevils' code shows among their files. */
+export const CODE = 'weevils'
+const MAX_CODE_FILES = 8000
 
 /** The mark standing for every hidden value: always the same length, so it tells nothing of the value. */
 export const MASK = '••••••'
@@ -53,7 +62,7 @@ export function ownFileKind(rel: string): OwnFileKind {
   const parts = rel.split('/')
   const name = parts.at(-1) ?? ''
   if (SECRET_NAME.test(name)) return 'secret'
-  if (parts[0] === 'custom' && parts.length > 1) return SETTINGS.test(name) ? 'masked' : 'open'
+  if ((parts[0] === 'custom' || parts[0] === CODE) && parts.length > 1) return SETTINGS.test(name) ? 'masked' : 'open'
   if (parts.length !== 1) return 'secret'
   if (OPEN_TOP.has(name)) return 'open'
   if (SETTINGS.test(name)) return 'masked'
@@ -94,9 +103,22 @@ export function ownFileList(d: OwnDirs = {}): string[] {
     }
   }
   const customInside = custom === path.join(config, 'custom')
+  // A folder of the config named like the code's is never shown: « weevils/ » means the code, nothing else.
+  const skip = (n: string) => n === CODE && !!d.code
   walk(config, '', 0, customInside ? undefined : 'custom')
   if (!customInside) walk(custom, 'custom/', 1)
-  return out
+  const own = out.filter((p) => !skip(p.split('/')[0]) || !p.includes('/'))
+  return d.code ? [...own, ...codeFiles(d.code).map((p) => `${CODE}/${p}`)] : own
+}
+
+/** The code's files as git knows them: tracked, and new ones not ignored (what their agent added). */
+function codeFiles(dir: string): string[] {
+  try {
+    const out = execFileSync('git', ['-C', dir, 'ls-files', '-z', '--cached', '--others', '--exclude-standard'], { encoding: 'utf8', timeout: 10_000, maxBuffer: 16 << 20, stdio: ['ignore', 'pipe', 'ignore'] })
+    return [...new Set(out.split('\0').filter((p) => p && !p.split('/').includes('.git')))].sort().slice(0, MAX_CODE_FILES)
+  } catch {
+    return []
+  }
 }
 
 /** Where a path of the list lives on disk, or null when it is no file of theirs (escapes, links out, odd names). */
@@ -104,8 +126,10 @@ function locate(rel: string, d: OwnDirs): string | null {
   if (!rel || rel.length > 500 || rel.includes('\0') || rel.startsWith('/') || rel.split('/').some((p) => !p || p === '.' || p === '..' || p === '.git')) return null
   const { config, custom } = roots(d)
   const inCustom = rel.startsWith('custom/')
-  const root = inCustom ? custom : config
-  const full = path.join(root, inCustom ? rel.slice('custom/'.length) : rel)
+  const inCode = !!d.code && rel.startsWith(`${CODE}/`)
+  if (!inCode && rel.split('/')[0] === CODE && d.code) return null
+  const root = inCode ? path.resolve(d.code!) : inCustom ? custom : config
+  const full = path.join(root, inCode ? rel.slice(CODE.length + 1) : inCustom ? rel.slice('custom/'.length) : rel)
   try {
     const realRoot = fs.realpathSync(root)
     const real = fs.realpathSync(full)

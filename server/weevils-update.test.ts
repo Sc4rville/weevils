@@ -50,6 +50,10 @@ beforeAll(async () => {
   commit('c6', () => fs.writeFileSync(path.join(seed, 'broken'), 'this version does not start'))
   // next starts where main is (docs/release-workflow.md); a test that needs it ahead pushes it on.
   git(seed, 'push', '-q', path.join(root, 'origin.git'), 'main', 'main:next')
+  // A security fix on c1 (get/security-fixes gains a line), on a branch of its own: a version that never waits.
+  git(seed, 'checkout', '-q', '-b', 'sec', commits.c1)
+  commit('c2s', () => { fs.writeFileSync(path.join(seed, 'v'), '2s'); fs.writeFileSync(path.join(seed, 'get', 'security-fixes'), '# one line per fix\n2026-12-17 a fix\n') })
+  git(seed, 'push', '-q', path.join(root, 'origin.git'), 'sec')
 })
 afterAll(() => {
   server?.kill()
@@ -349,12 +353,12 @@ describe.skipIf(!haveTools)('weevils-update: the person\'s own changes are kept,
     expect(git(i.dir, 'status', '--porcelain', '--untracked-files=no')).toBe('M server/install.sh')
     expect(fs.readFileSync(path.join(i.dir, 'server', 'install.sh'), 'utf8')).toContain('my tweak')
   })
-  it('a change that no longer fits is set aside on a branch, and the new version goes in', () => {
+  it('a change that no longer fits, the person\'s choice « let weevboss rebuild it »: set aside on a branch, the new version goes in', () => {
     const i = install('c1', 'c2')
     fs.writeFileSync(path.join(i.dir, 'v'), 'mine')
     git(i.dir, 'commit', '-q', '-am', 'my v')
     const mine = head(i)
-    expect(update(i)).toMatch(/no longer fit/)
+    expect(update(i, process.env.PATH, '--rebuild')).toMatch(/no longer fit/)
     expect(head(i)).toBe(commits.c2)
     const st = stateOf(i)
     expect(st).toMatchObject({ last_outcome: 'set-aside', kept_title: 'my v' })
@@ -635,6 +639,197 @@ describe.skipIf(!haveTools)('weevils-update: every stop says why, and weevilsd g
 // ---------------------------------------------------------------- the person's changes, brought back (merge protocol)
 // An update that parks the person's changes never waits for them; their agent rebuilds them on a branch
 // weevils-reapply/<date> (server/reapply.ts) and `--take` installs it like an update, or goes back without it.
+describe.skipIf(!haveTools)('weevils-update: when an update meets the person\'s own changes, one question', { timeout: 40_000 }, () => {
+  const byItself = (i: { home: string; get: string }) => update(i, process.env.PATH, '')
+  const tap = (i: { home: string; get: string }, what: string) => {
+    fs.writeFileSync(path.join(i.home, '.local', 'share', 'weevils', 'update.request'), `${what}\n`)
+    return update(i, process.env.PATH, '')
+  }
+  /** c1 with a commit of their own that changes the same line as c2 (« v »). */
+  const clashing = (at = 'c1', names = 'c2') => {
+    const i = install(at, names)
+    fs.writeFileSync(path.join(i.dir, 'v'), 'mine')
+    git(i.dir, 'commit', '-q', '-am', 'my v')
+    return { ...i, mine: head(i) }
+  }
+  const sign = (i: { get: string }, name: string) => execFileSync('bash', [SIGN_MAIN, commits[name], path.join(i.get, 'main.txt')], { env: { ...process.env, WEEVILS_RELEASE_KEY: key, WEEVILS_RELEASE_SIGNER: '' } })
+  const setState = (i: { home: string }, change: Record<string, string>) => {
+    const f = path.join(i.home, '.local', 'share', 'weevils', 'update.json')
+    fs.writeFileSync(f, JSON.stringify({ ...stateOf(i), ...change }, null, 2) + '\n')
+  }
+
+  it('their change and the new version touch the same lines: nothing moves, one question waits, said once', () => {
+    const i = clashing()
+    const log = update(i)
+    expect(log).toMatch(/meets your own changes \(conflict: v\): waiting for your answer/)
+    expect(head(i)).toBe(i.mine)
+    const st = stateOf(i)
+    expect(st).toMatchObject({ ask_kind: 'conflict', ask_sha: commits.c2, ask_title: 'my v', current_sha: '' })
+    expect(Number(st.ask_until) - Number(st.ask_since)).toBe(172800)
+    expect(update(i).split('waiting for your answer').length).toBe(2)
+    expect(head(i)).toBe(i.mine)
+  })
+  it('« Keep my version »: theirs stays, this version is skipped; the next one asks again', () => {
+    const i = clashing()
+    update(i)
+    expect(tap(i, 'mine')).toMatch(/your version is kept: .* skipped/)
+    expect(head(i)).toBe(i.mine)
+    expect(stateOf(i)).toMatchObject({ skip: commits.c2, last_outcome: 'kept-mine', ask_kind: '' })
+    byItself(i)
+    expect(head(i)).toBe(i.mine)
+    expect(stateOf(i).ask_kind).toBe('')
+    sign(i, 'c3')
+    byItself(i)
+    expect(head(i)).toBe(i.mine)
+    expect(stateOf(i)).toMatchObject({ ask_kind: 'conflict', ask_sha: commits.c3 })
+  })
+  it('« Take the new one »: the new version goes in clean, their change kept on a branch, never deleted', () => {
+    const i = clashing()
+    update(i)
+    tap(i, 'drop')
+    expect(head(i)).toBe(commits.c2)
+    const b = git(i.dir, 'branch', '--list', '--format=%(refname:short)', 'weevils-kept/*')
+    expect(git(i.dir, 'rev-parse', b)).toBe(i.mine)
+    expect(stateOf(i)).toMatchObject({ last_outcome: 'updated', kept_branch: '', ask_kind: '' })
+  })
+  it('« Let weevboss rebuild it »: the new version goes in, the change set aside for their agent', () => {
+    const i = clashing()
+    update(i)
+    tap(i, 'rebuild')
+    expect(head(i)).toBe(commits.c2)
+    const st = stateOf(i)
+    expect(st).toMatchObject({ last_outcome: 'set-aside', kept_title: 'my v', ask_kind: '' })
+    expect(git(i.dir, 'rev-parse', st.kept_branch)).toBe(i.mine)
+  })
+  it('no answer within two days: it goes on by itself, never stuck, the change set aside and rebuilt', () => {
+    const i = clashing()
+    update(i)
+    setState(i, { ask_until: '1' })
+    expect(byItself(i)).toMatch(/no answer since .*: .* goes in by itself/)
+    expect(head(i)).toBe(commits.c2)
+    expect(stateOf(i)).toMatchObject({ last_outcome: 'set-aside', ask_kind: '' })
+  })
+  it('a change elsewhere: stable asks first « apply it, keeping what you added? », the yes carries it', () => {
+    const i = install('c1', 'c2')
+    fs.writeFileSync(path.join(i.dir, 'mine.css'), 'body{}')
+    git(i.dir, 'add', 'mine.css')
+    git(i.dir, 'commit', '-q', '-m', 'my colours')
+    const mine = head(i)
+    byItself(i)
+    expect(head(i)).toBe(mine)
+    expect(stateOf(i)).toMatchObject({ ask_kind: 'apply', ask_sha: commits.c2, ask_title: 'my colours' })
+    expect(tap(i, 'now')).toMatch(/updated to/)
+    expect(git(i.dir, 'rev-parse', 'HEAD~1')).toBe(commits.c2)
+    expect(git(i.dir, 'log', '-1', '--format=%s')).toBe('my colours')
+    expect(stateOf(i)).toMatchObject({ ask_kind: '', last_outcome: 'updated' })
+  })
+  it('uncommitted changes are their own changes too: a clash in them asks the same question', () => {
+    const i = install('c1', 'c2')
+    fs.writeFileSync(path.join(i.dir, 'v'), 'loose')
+    update(i)
+    expect(head(i)).toBe(commits.c1)
+    expect(fs.readFileSync(path.join(i.dir, 'v'), 'utf8')).toBe('loose')
+    expect(stateOf(i)).toMatchObject({ ask_kind: 'conflict', ask_title: '' })
+  })
+  it('no change of their own: nothing to ask, the update goes in by itself as before', () => {
+    const i = install('c1', 'c2')
+    expect(byItself(i)).toMatch(/updated to/)
+    expect(stateOf(i).ask_kind).toBe('')
+  })
+  it('edge: a change elsewhere is carried without asking (versions come every few minutes there)', () => {
+    const i = install('c1', 'c1', key, 'weevils', 'c2')
+    setConf(i, 'WEEVILS_CHANNEL=edge')
+    fs.writeFileSync(path.join(i.dir, 'mine.css'), 'body{}')
+    git(i.dir, 'add', 'mine.css')
+    git(i.dir, 'commit', '-q', '-m', 'my colours')
+    expect(byItself(i)).toMatch(/updated to/)
+    expect(git(i.dir, 'rev-parse', 'HEAD~1')).toBe(commits.c2)
+  })
+  it('a security fix never waits: not for the question (the change set aside, rebuilt), not in ask mode', () => {
+    const i = clashing('c1', 'c2s')
+    const log = byItself(i)
+    expect(log).toMatch(/carries a security fix: it goes in now/)
+    expect(head(i)).toBe(commits.c2s)
+    expect(stateOf(i)).toMatchObject({ last_outcome: 'set-aside', ask_kind: '' })
+    const j = install('c1', 'c2s')
+    setConf(j, 'WEEVILS_UPDATE_MODE=ask')
+    expect(byItself(j)).toMatch(/updated to/)
+    expect(head(j)).toBe(commits.c2s)
+  })
+})
+
+describe.skipIf(!haveTools)('weevils-update --to: back (or forward) to a version of the history, nothing lost', { timeout: 40_000 }, () => {
+  const to = (i: { home: string; get: string }, sha: string) => {
+    fs.writeFileSync(path.join(i.home, '.local', 'share', 'weevils', 'update.request'), `to ${sha}\n`)
+    return update(i, process.env.PATH, '')
+  }
+  const commitFile = (i: { dir: string }, file: string, text: string, msg: string) => {
+    fs.writeFileSync(path.join(i.dir, file), text)
+    git(i.dir, 'add', file)
+    git(i.dir, 'commit', '-q', '-m', msg)
+    return head(i)
+  }
+  const history = (i: { home: string }) => fs.readFileSync(path.join(i.home, '.local', 'share', 'weevils', 'update-history.tsv'), 'utf8').trim().split('\n').map((l) => l.split('\t'))
+
+  it('every update is a row of the history, its commit kept by a ref', () => {
+    const i = install('c1', 'c2')
+    update(i)
+    const rows = history(i)
+    expect(rows).toHaveLength(1)
+    expect(rows[0].slice(1, 5)).toEqual(['update', commits.c2.slice(0, 7), commits.c2, commits.c2])
+    expect(git(i.dir, 'rev-parse', `refs/weevils/at/${rows[0][0]}`)).toBe(commits.c2)
+  })
+  it('back to before a change of their own: the later one kept on a branch and as a row; forward again the same way', () => {
+    const i = install('c1', 'c2')
+    update(i)
+    const a = commitFile(i, 'a.css', 'a{}', 'Change the logo')
+    const b = commitFile(i, 'b.css', 'b{}', 'Bigger buttons')
+    const log = to(i, a)
+    expect(log).toMatch(/back on .*: weevils restarted there/)
+    expect(head(i)).toBe(a)
+    const kept = git(i.dir, 'branch', '--list', '--format=%(refname:short)', 'weevils-kept/*')
+    expect(git(i.dir, 'rev-parse', kept)).toBe(b)
+    expect(history(i).at(-1)!.slice(1, 2)).toEqual(['left'])
+    expect(history(i).at(-1)![3]).toBe(b)
+    expect(stateOf(i)).toMatchObject({ last_outcome: 'went-back', current_sha: commits.c2, current_head: a, previous_head: b, skip: '' })
+    to(i, b)
+    expect(head(i)).toBe(b)
+  })
+  it('back to an older weevils of the history: the one left is not installed again by itself', () => {
+    const i = install('c1', 'c2')
+    update(i)
+    execFileSync('bash', [SIGN_MAIN, commits.c3, path.join(i.get, 'main.txt')], { env: { ...process.env, WEEVILS_RELEASE_KEY: key, WEEVILS_RELEASE_SIGNER: '' } })
+    update(i)
+    expect(head(i)).toBe(commits.c3)
+    to(i, commits.c2)
+    expect(head(i)).toBe(commits.c2)
+    expect(stateOf(i)).toMatchObject({ current_sha: commits.c2, skip: commits.c3, last_outcome: 'went-back' })
+    update(i, process.env.PATH, '')
+    expect(head(i)).toBe(commits.c2)
+  })
+  it('refused, nothing changed: a commit that is no version of this install', () => {
+    const i = install('c1', 'c2')
+    update(i)
+    fs.writeFileSync(path.join(i.home, '.local', 'share', 'weevils', 'update.request'), `to ${commits.c0}\n`)
+    expect(update(i, process.env.PATH, '')).toMatch(/is not a version of this install's history/)
+    expect(head(i)).toBe(commits.c2)
+  })
+  it('a version that does not start: back where it was, nothing kept aside', async () => {
+    const i = install('c1', 'c2')
+    update(i)
+    const d = await weevilsd('watch', i.dir)
+    onPortOf(i, d.port)
+    const broken = commitFile(i, 'broken', 'x', 'A tweak that breaks it')
+    git(i.dir, 'rm', '-q', 'broken')
+    git(i.dir, 'commit', '-q', '-m', 'Fixed it')
+    const fixed = head(i)
+    expect(to(i, broken)).toMatch(/did not start here: staying where it was/)
+    expect(head(i)).toBe(fixed)
+    expect(git(i.dir, 'branch', '--list', 'weevils-kept/*')).toBe('')
+    d.stop()
+  })
+})
+
 describe.skipIf(!haveTools)('weevils-update --take: the person\'s changes brought back, never in the way of an update', { timeout: 40_000 }, () => {
   const take = (i: { home: string; get: string }, branch: string) => {
     const r = spawnSync('bash', [UPDATE, '--take', branch], { env: { PATH: process.env.PATH, HOME: i.home, WEEVILS_UPDATE_URL: `file://${i.get}`, ...health, ...gitEnv }, encoding: 'utf8', timeout: 60_000 })
@@ -645,7 +840,7 @@ describe.skipIf(!haveTools)('weevils-update --take: the person\'s changes brough
     const i = install('c1', 'c2')
     fs.writeFileSync(path.join(i.dir, 'v'), 'mine')
     git(i.dir, 'commit', '-q', '-am', 'my v')
-    update(i)
+    update(i, process.env.PATH, '--rebuild')
     return i
   }
   /** What the agent pushes back: a branch built on the version installed, holding <file> = <text>. */

@@ -2,6 +2,12 @@
 
 <!-- Append-only, newest first. Never rewrite the substance of a past decision: supersede it with a new one and mark the old one "superseded by D-n". The heading alone must state the decision. -->
 
+## D-56 · 2026-12-17 · A machine of the person's linked to the main install takes the AI engines connected there; its own app never needs to ask again
+- **Why:** Consent is the person's choice; they made it on the main install and linked this machine themselves. A signed-in server refusing every session for an onboarding nobody runs on it sent all the work to an overloaded desktop (17 Dec).
+- **Instead of:** Each machine's own onboarding asks again
+- **From:** claude (session 223b5f10)
+- **Status:** active
+
 ## D-55 · 2026-12-17 · Tempo is removed: sessions start when asked; only machine load, the monthly money cap for paid extras and model rules remain.
 - **Why:** the owner, 17 Dec: Tempo held every start tonight, ignored his 'now' and was impossible to understand.
 - **From:** claude (session 812b79d6)

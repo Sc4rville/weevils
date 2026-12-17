@@ -1,5 +1,7 @@
 # Changelog
 
+A short summary of what changed after the first working version.
+
 ## 2026-12-17 — Your machines share the work again
 
 - A machine of yours linked to the main one no longer refuses new sessions because its own app never asked which AI
@@ -16,6 +18,38 @@
   you card about it either, since you are at that terminal. Once you close it, it is a finished conversation like
   any other, and writing to it picks it up in weevils.
 
+## 2026-12-17 — Tempo is one choice: Off, Automatic or Paused
+
+- In your factory, Tempo is now a single row with three choices. **Off**: no pacing; only each machine's capacity and
+  your AI accounts' real limits apply. **Automatic**: weevils paces its own work so each account's quota lasts until
+  it resets. **Paused**: nothing new starts by itself until you start it.
+- Your choice is kept across restarts. A start that has to wait is saved with its brief, shows with « Start now », and
+  still runs after a restart. Your own messages, corrections and an explicit « now » never wait for pacing.
+
+## 2026-12-17 — Conversations read like a terminal
+
+- On a large screen a thread uses the width, each agent reply has its mark, the steps an agent takes fold into one
+  quiet line, and the bars on top are slimmer.
+- No agent name over every reply anymore: one rule says who speaks, in every thread.
+- When an agent asks you to choose, the answers come as one aligned list in a card: tap one (a short grace lets you
+  change your mind), or tick several when the question allows it, then one Send.
+
+## 2026-12-17 — Settings in five rows, sessions like a mailbox
+
+- Settings shows theme, language, the AI weevboss runs on, « more » and log out. Time zone, agents, agent keys and the
+  version wait under « more »; the version reads as a release number, like 1.1.
+- The side bar lists sessions newest first, in bold while they work, wait on you or have news you haven't read. A
+  finished session you have not opened stays on show for up to a day; every finished one is under « N done », in a
+  list that scrolls in its own space.
+- In For you, news about the same thing updates its card in place (« updated 14m ») instead of piling up new ones.
+  Decisions, steps and pictures keep their own cards.
+
+## 2026-12-17 — The weevils mark, alive
+
+- Waiting, loading and empty screens show the weevils logo itself, walking, breathing, sniffing around, with no
+  caption. weevboss at work wears the same live mark. It stays still when your device asks for reduced motion.
+- The camera is hidden for now.
+
 ## 2026-12-16 — Six new themes
 
 - Mist stacks thin pearl panes, Glade spaces out leaf-shaped cards and Floe lifts blue tiles off the page.
@@ -23,7 +57,15 @@
 - Orbit brings a night sky with rising planets, Arcade has cartridge labels and bouncing pixel hearts,
   and Ribbon binds cream pages with satin bookmarks. All six work across chat, For you, the sidebar and settings.
 
-A short summary of what changed after the first working version.
+## 2026-12-16 — Photos, chat apps, unmerged work
+
+- Any number of photos in one message: the limit of six is gone, in the chat box and in For you's. The thumbnails
+  line up in one row that scrolls.
+- ChatGPT or Claude.ai handing work to weevboss lands on the first try, even when they name things their own way;
+  every read says plainly that nothing was sent, and a delivery that fails says why in weevboss's thread. A saved
+  chat opens inside the app, also from an iPhone's home-screen app.
+- A For you result whose work still waits for a merge, a rebuild or a restart says so in its title and loses its
+  « Done ».
 
 ## 2026-12-15
 
@@ -33,6 +75,14 @@ A short summary of what changed after the first working version.
   instead of a coloured sky, each project a whisper of its hue, one quiet blue for the star that works.
 - It follows your device, like system: graphite when your phone is dark, warm off-white when it is light.
 - Aurora itself has not changed.
+
+### Never blocked from sending
+- A message you send while an agent works waits behind the turn under way, shown at the foot of the thread, with
+  « Send now » on the last one: in weevboss's thread, in Claude Code and Codex sessions, and in side talks.
+
+### Every link shows where it goes
+- Each link wears the logo of the site it opens (weevils' own mark for a page of the app), and raw addresses read as
+  short names.
 
 ## 2026-12-14
 
@@ -51,6 +101,20 @@ A short summary of what changed after the first working version.
 - The « + » in a session's box now takes any kind of file (a PDF, a zip, a text file…), not photos only, like
   weevboss's box already did. Pasting or dropping a file works the same everywhere.
 
+### The living conversation
+- In every thread your message leaves the box and settles in place, and replies arrive word by word at a steady pace,
+  without the text jumping as it takes its shape.
+
+### A talk is its For you card
+- A talk now lives in the For you card itself: the news told at the reading level you pick on a dial, and a field
+  right under it to answer. No separate talk room.
+- weevils no longer draws covers: a post shows a picture only when it has a real one.
+
+### Steadier over long days
+- A window left open for hours no longer grows until the browser slows down.
+- Finished sessions no longer show as working for hours.
+- Links to other sites open from an iPhone's home-screen app.
+
 ## 2026-12-13
 
 ### System: weevils' own look, calm, for everyone
@@ -62,7 +126,36 @@ A short summary of what changed after the first working version.
 - Text is easier to read than in any other theme, small grey words included.
 - Your current theme does not change. To try it: Settings → theme → system.
 
+### Automations fix themselves
+- A recurring automation always takes its next slot, and a one-off rests, then tries again. A run whose work did not
+  land (failed checks, a moved branch, work left uncommitted) goes back to its own session to fix it, then lands; you
+  are asked only for what weevils cannot settle.
+
+### Connected agents speak under their own name
+- A message from ChatGPT, Claude.ai or another connected agent shows in weevboss's thread under its name, in its own
+  words, with « The full chat » as a link.
+
+## 2026-12-12
+
+### Your running sites open inside the app
+- « See the site » under a project opens the site it runs, through weevils' own address and login, whichever machine
+  it runs on.
+
+### A dictation to weevboss sends itself
+- Once your words are written, a dictation to weevboss goes out by itself, no third tap. A small cancel beside the
+  mic throws a recording away.
+
+## 2026-12-09
+
+### Codex offers its models too
+- A Codex session, and weevboss when it runs on Codex, now offer the model and reasoning choice like Claude sessions,
+  from your account's own list.
+
 ## 2026-12-07
+
+### Scroll back as far as it goes
+- weevboss's thread, sessions and For you bring their older part page by page as you scroll back, with no button and
+  no jump.
 
 ### Claude has an on/off switch, like every other AI
 - In your factory › Intelligence, Claude now has the same switch as Codex and the keys. Off, nothing new goes to it:
@@ -145,9 +238,7 @@ A short summary of what changed after the first working version.
 - The relay's operator sees on one private page which version each install runs and which ones are stuck.
 
 ### Numbered versions for everyone, built and signed by GitHub
-- Every change still reaches the edge channel first. One that ran 48 hours cleanly there becomes a numbered release,
-  cut, built and signed by GitHub Actions with its own key, and stable installs take only those. The maintainer can
-  pause releases, skip one, or release one early, each in one tap.
+- Each version is cut, built and signed by GitHub Actions with its own key, and stable installs take only those.
 
 ## 2026-12-05
 

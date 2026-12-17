@@ -507,6 +507,9 @@ export class Weevils {
   }
   hooks = new Map<string, HookState>()
   panes: ManagedPane[] = []
+  /** tmux has been read once since this start: until then every session in a weevils pane would look like one run in a
+   *  terminal of its own, so none is shown as watched (listed()). */
+  panesRead = false
   orchestratorId: string | null = null
   /** weevboss as stateless turns over a fixed-size view of its whole thread (server/boss-turns.ts); null: the former
    *  single interactive conversation (WEEVILS_BOSS_TURNS=0). */
@@ -1183,8 +1186,9 @@ export class Weevils {
       this.launchedAsk.delete(old.name)
       console.log(`[sessions] ${old.name} disparue après ${Math.round((Date.now() - old.createdAt) / 1000)} s · ${t ? `${t.messages.length} messages` : 'aucun transcript'}${old.screenAttention ? ` · dernier écran : ${old.screenAttention}` : ''}`)
     }
-    const changed = JSON.stringify(next) !== JSON.stringify(this.panes)
+    const changed = JSON.stringify(next) !== JSON.stringify(this.panes) || !this.panesRead
     this.panes = next
+    this.panesRead = true
     if (changed) this.bump()
   }
 
@@ -1775,7 +1779,8 @@ export class Weevils {
     const scripted = (id: string) => { const t = this.store.get(id); return !!t?.headless || t?.originator === 'codex_exec' }
     return {
       sessions: list.filter((s) => !s.watchOnly).map(shown).sort(newest),
-      watched: list.filter((s) => s.watchOnly && !scripted(s.id)).map(shown).sort(newest),
+      // Not before tmux was read once: right after a start, weevils' own panes are not known yet.
+      watched: this.panesRead ? list.filter((s) => s.watchOnly && !scripted(s.id)).map(shown).sort(newest) : [],
     }
   }
 

@@ -93,14 +93,15 @@ export function manifestLine(sha, version, unixSeconds) {
 }
 
 /**
- * docs/changelog.md cut into its dated sections (`## YYYY-MM-DD`), newest first as written.
+ * docs/changelog.md cut into its dated sections (`## YYYY-MM-DD`, words after the date allowed: `## 2026-12-17 — Title`
+ * was written by sessions and silently left out of the notes), newest first as written.
  * @param {string} md
  */
 export function changelogSections(md) {
   const out = []
   let cur = null
   for (const line of md.split('\n')) {
-    const h = /^## (\d{4}-\d{2}-\d{2})\s*$/.exec(line)
+    const h = /^## (\d{4}-\d{2}-\d{2})(?:\s.*)?$/.exec(line)
     if (h) {
       cur = { date: h[1], lines: [line] }
       out.push(cur)
@@ -120,8 +121,10 @@ export function releaseNotes(now, before) {
   const picked = before === null
     ? cur.slice(0, 3)
     : (() => {
-        const old = new Map(changelogSections(before).map((s) => [s.date, s.text]))
-        return cur.filter((s) => old.get(s.date) !== s.text)
+        // By heading, not by date alone: two headings may share a day.
+        const head = (/** @type {{ text: string }} */ s) => s.text.split('\n')[0].trim()
+        const old = new Map(changelogSections(before).map((s) => [head(s), s.text]))
+        return cur.filter((s) => old.get(head(s)) !== s.text)
       })()
   const text = picked.map((s) => s.text).join('\n\n')
   // GitHub refuses a release body over 125 000 characters.

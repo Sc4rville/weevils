@@ -92,3 +92,8 @@
 - **Waits on:** owner · since 2026-12-17
 - **Next:** Check the wordless loading gait, miniature sync scene, resting character, first launch and arrival on a physical iPhone in Safari PWA, especially sustained 60 fps. The leaf and dew scene was checked across 39 palette variants in Chromium and WebKit. Both replaced it with a real post component using a simulated feed response. Audit: docs/design/motion-audit.md.
 - **Updated:** 2026-12-17
+
+## T-19 · Other machines' load: their tests never leave them, and their fixes wait for an update
+- **Waits on:** agent · since 2026-12-17
+- **Next:** A machine that is not the main one cannot send its tests and builds away (weevils-heavy asks /api/jobs/helpers, served only on the main machine; no path from it to the hub). Its own placement and gentle-cap fixes of 17 Dec reach it only once next's checks pass on the setup server and next.txt is signed (edge installs have taken nothing since 7 Dec). Next: a path from a linked machine to the hub's 
+- **Updated:** 2026-12-17

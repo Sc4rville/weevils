@@ -4,6 +4,7 @@
 
 ## 2026-12
 
+- 2026-12-18 · Walking weevil only under the reply being written: reconnecting pill, weevboss strip, row waits and in-screen loading are still; restart preflighted (all server TS strip-checked) and ~1 s down · afa73df
 - 2026-12-18 · Cards that wait on the person close themselves: weevils post --until <check> (rerun every minute) or --expires, device codes lapse after 15 min; settled cards read as one plain line, count as seen, never come back in New results or a results block · r1447 · 979bae6
 - 2026-12-18 · Recent strip + lists every session (paged 24 at a time, no cut edge), rows scroll under a finger; weevilsd crash-loop on an uncommitted foryou-settle.ts fixed in the live checkout · 7be4b04
 - 2026-12-17 · weevboss takes a quick phone capture of the live app itself (weevils capture then show), never through a session; capture's browser is fetched at install and every failure is one plain sentence · 81475d6

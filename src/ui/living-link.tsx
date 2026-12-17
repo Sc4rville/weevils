@@ -9,6 +9,7 @@ import { useT } from '../i18n'
 import M from '../i18n/living-link'
 import { useApp } from './app-context'
 import { Icon } from './icons'
+import { PageDelete } from './page-delete'
 import { Shell } from './shell'
 import { GoneBack, useGoneTitle } from './gone'
 import './living-link.css'
@@ -305,9 +306,13 @@ export function WebPage({ path, title, pageKind }: { path: string; title: string
       kicker={t.kind(pageKind)}
       title={title}
       actions={
-        <a className="key" href={path} target="_blank" rel="noreferrer" aria-label={t.openTab}>
-          <Icon name="external" />
-        </a>
+        <>
+          {/* Asked once in place; deleted, the screen goes back (src/ui/page-delete.tsx). */}
+          <PageDelete slug={path.split('/').filter(Boolean).pop() ?? ''} />
+          <a className="key" href={path} target="_blank" rel="noreferrer" aria-label={t.openTab}>
+            <Icon name="external" />
+          </a>
+        </>
       }
     >
       <div className="lp-frame">

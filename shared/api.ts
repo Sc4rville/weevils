@@ -713,13 +713,24 @@ export interface Snapshot {
 }
 
 /** A page of the « pages » band: a living link (shared/pages.ts), and the conversation that builds it when it was made
- *  there. */
+ *  there. The band holds every page of this weevils (docs/LINKS.md « The pages band »): what waits on the person
+ *  first, then what is alive, newest first; the settled ones `earlier`, folded. */
 export interface BandPage {
   slug: string
   title: string
   kind: import('./pages.ts').PageKind
   path: string
   session?: string
+  /** When it last changed (its files, or what was chosen on it). */
+  at?: number
+  /** waits: a choice of the person's nobody sent yet (`count` options) · building: its conversation works, or what was
+   *  chosen on it is being built (`count` of them). Absent: nothing waits on it. */
+  state?: 'waits' | 'building'
+  count?: number
+  /** Settled: answered and built, or untouched for days and never kept. Still there, under « N earlier ». */
+  earlier?: true
+  /** One of weevils' own (its requests, its automations, how it works): it comes back by itself, so it is not deleted. */
+  builtin?: true
 }
 
 export interface SessionDetail {

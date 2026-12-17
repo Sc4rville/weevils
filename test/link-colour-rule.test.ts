@@ -47,3 +47,22 @@ it('no stylesheet paints bold: only living links and a celebration clip a gradie
   expect(css).not.toMatch(/strong\.win\s*\{/)
   expect(css).toMatch(/\.win-shine\s*\{[^}]*animation:\s*win-shine/)
 })
+
+it('no rule blanks a living word: its colours are its background clipped to its text (background: none hid them)', () => {
+  // A living word is drawn by background-clip: text with a transparent fill (src/ui/living-link.css); a rule that names
+  // it and resets the whole background leaves nothing to see (the automation's « Delete · Keep it », 2026-12-17).
+  const css = (dir: string): string[] =>
+    fs.readdirSync(path.join(root, dir), { withFileTypes: true }).flatMap((e) => {
+      const rel = path.join(dir, e.name)
+      return e.isDirectory() ? css(rel) : e.name.endsWith('.css') ? [rel] : []
+    })
+  const bad: string[] = []
+  for (const f of [...css('src'), ...css('next/src')]) {
+    const text = fs.readFileSync(path.join(root, f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+    for (const m of text.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+      if (!/\.living\b/.test(m[1]) || /\.living\.(busy|failed)\b/.test(m[1])) continue
+      if (/(^|;|\s)background\s*:\s*(none|transparent)\b/.test(m[2])) bad.push(`${f}: ${m[1].trim()}`)
+    }
+  }
+  expect(bad).toEqual([])
+})

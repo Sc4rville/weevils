@@ -518,7 +518,9 @@ html:root .setup-form .setup-choice { background: color-mix(in oklab, currentCol
 .nx-ao-sub { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 14px; row-gap: 2px; margin-top: 4px; font-size: 0.9375rem; font-weight: 400; }
 .nx-ao-sub .living { font-weight: 800; }
 .nx-ao-said + .nx-ao-sub > span:first-child { opacity: 0.75; }
-.nx-ao button.living { padding: 0; background: none; border: 0; font: inherit; font-weight: 800; cursor: pointer; }
+/* Never `background: none` on a living word: its colours are its background clipped to the text, so it vanished (the
+   delete's « Delete · Keep it » could not be seen, 2026-12-17). */
+.nx-ao button.living { padding: 0; background-color: transparent; border: 0; font: inherit; font-weight: 800; cursor: pointer; }
 .nx-ao-failed { margin: 16px 0 0; font-size: 0.9375rem; font-weight: 650; }
 /* Paused or stopped: the facts rest, calmly dimmed, as its row in the side bar; its switch stays plain to reach. */
 .nx-ao-paused .nx-ao-fact:not(:first-child) dd, .nx-ao-stopped .nx-ao-fact:not(:first-child) dd { opacity: 0.6; }
@@ -536,8 +538,7 @@ html:root .setup-form .setup-choice { background: color-mix(in oklab, currentCol
 .nx-ao-conv-why { font-size: 0.9375rem; line-height: 1.45; opacity: 0.75; }
 .nx-ao-conv:active { opacity: 0.6; }
 .nx-ao-foot { margin-top: 44px; }
-.nx-ao-delete { padding: 6px 0; background: none; border: 0; color: inherit; font: inherit; font-size: 0.875rem; opacity: 0.5; cursor: pointer; }
-.nx-ao-delete:hover { opacity: 0.8; }
+.nx-ao-delete { padding: 6px 0; font-size: 0.9375rem; cursor: pointer; }
 .nx-ao-ask { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 18px; font-size: 0.9375rem; line-height: 1.5; }
 /* Its conversation: the session's own one-row head, its back naming the automation (back is its overview). */
 .nx-autoconv .page-head > .in > .session-header-row .back { flex: 0 1 auto; min-width: 0; max-width: 46%; }

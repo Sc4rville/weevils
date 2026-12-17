@@ -623,7 +623,8 @@ export class Weevils {
   /** With threads on: the weevbook list's revision (Snapshot.threadsRev). */
   threadsRev: (() => number) | null = null
   /** next's « pages » band (server/page-band.ts), set by the server. */
-  pageBand: (() => BandPage[]) | null = null
+  /** The pages band (server/page-band.ts), read with the sessions of the snapshot being built. */
+  pageBand: ((sessions: Session[]) => BandPage[]) | null = null
   /** Proposal pages (server/proposals.ts): the ones waiting for the person's choice, and where each stands. */
   proposals: Pick<Proposals, 'unanswered' | 'list'> | null = null
   private githubCache: Map<string, number> = new Map()
@@ -1926,7 +1927,7 @@ export class Weevils {
       ...(this.sleep ? { sleep: this.sleep.state() } : {}),
       ...(this.theme?.get() ? { theme: this.theme.get() } : {}),
       agents: agentsChoice(),
-      ...(this.pageBand ? { pageBand: this.pageBand() } : {}),
+      ...(this.pageBand ? { pageBand: this.pageBand(sessions) } : {}),
       ...(this.threadsRev ? { threadsRev: this.threadsRev() } : {}),
       config: { userName: USER_NAME, exposeDomain: EXPOSE_DOMAIN, publicHost: PUBLIC_URL ? new URL(PUBLIC_URL).host : '', authors: publicAuthors(), siteKey: this.siteKey, autoUpdate: process.env.WEEVILS_AUTO_UPDATE !== '0', ...(cachedBrief() ? { version: cachedBrief() } : {}), ...(this.threadRows ? { threads: true } : {}), ...(nextUrl() ? { nextUrl: nextUrl() } : {}), ...ownLayer(), ...ownConfig() },
     }

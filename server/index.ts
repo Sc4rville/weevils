@@ -1146,9 +1146,11 @@ const pageBand = new PageBand({
   url: (p) => `${(PUBLIC_URL || `http://127.0.0.1:${PORT}`).replace(/\/$/, '')}${p}`,
   local: `http://127.0.0.1:${PORT}`,
   resolve: (id) => w.sessionIdOf(id),
+  // Where a proposal page stands (answered, being built): read when the band is, proposals made just below.
+  proposal: (p, sessions) => proposals.status(p, sessions),
   changed: () => w.bump(),
 })
-w.pageBand = () => pageBand.list()
+w.pageBand = (sessions) => pageBand.list(sessions)
 // Proposal pages (server/proposals.ts): a choice of the person's, drawn by the app; what is ticked goes back where it
 // was asked, through the ledger.
 const proposals = new Proposals({
@@ -1346,10 +1348,19 @@ const routes: [string, RegExp, Handler][] = [
       json(res, e instanceof PageRefused ? 400 : e instanceof OutboxError ? e.status : 500, { error: (e as Error).message })
     }
   }],
+  // A page deleted: from the app (a browser signed in with the access code, never a capture) or `weevils page rm`.
+  // Unpublished and out of the band; nothing of the person's erased, a made page's conversation archived
+  // (server/page-band.ts forget). weevils' own pages are refused: they come back at the next start.
   ['DELETE', /^\/api\/pages\/([a-z0-9-]{1,80})$/, (req, res, _url, [slug]) => {
-    if (!isLocal(req)) return json(res, 403, { error: tr(PM).localOnly })
-    const ok = pages.remove(slug)
-    json(res, ok ? 200 : 404, ok ? { ok: true } : { error: tr(PM).gone })
+    if (!isLocal(req) && !hasRealDevice(req)) return json(res, 403, { error: tr(PM).signedInOnly })
+    try {
+      const done = pageBand.forget(slug)
+      if (!done) return json(res, 404, { error: tr(PM).gone })
+      if (done.session) try { w.archive(done.session, true) } catch { /* its conversation is gone already */ }
+      json(res, 200, { ok: true })
+    } catch (e) {
+      json(res, e instanceof PageRefused ? 409 : 500, { error: (e as Error).message })
+    }
   }],
   ['GET', /^\/api\/preview\/target$/, (_req,res,url) => {
     const snapshot = w.snapshot()

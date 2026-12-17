@@ -1972,6 +1972,17 @@ a, a:hover, a:focus, a:active, a:visited, button, [role='link'] {
   margin-right: -10px;
 }
 
+/* A page's delete (src/ui/page-delete.tsx): one key among the head's keys; asked, its question and two answers take
+   the row's right side alone (the other keys and the model line step aside until it is answered). */
+.page-delete-ask { display: inline-flex; flex-wrap: wrap; align-items: baseline; justify-content: flex-end; gap: 2px 16px; padding: 0 10px; font-size: 0.9375rem; line-height: 1.35; text-align: right; }
+.page-delete-ask button { min-height: 44px; padding: 0; }
+.page-delete-failed { padding-right: 10px; font-size: 0.875rem; }
+.chars:has(> .page-delete-ask) > :not(.page-delete-ask),
+.session-header-controls:has(> .page-delete-ask) > :not(.page-delete-ask) { display: none; }
+.page-head > .in > .session-header-row .session-header-controls:has(> .page-delete-ask) { flex: 1 1 auto; max-width: none; }
+.page-head > .in > .session-header-row .session-header-controls .page-delete-ask button { font-size: 0.9375rem; font-weight: 800; overflow: visible; }
+.page-head > .in > .session-header-row .session-header-controls .key.page-delete { min-height: 44px; width: 44px; min-width: 44px; padding: 0; }
+
 .page-body {
   flex: 1;
   overflow-y: auto;

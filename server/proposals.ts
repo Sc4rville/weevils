@@ -215,6 +215,32 @@ export class Proposals {
     }
   }
 
+  /**
+   * Where a proposal page stands, for the pages band (server/page-band.ts), read with the sessions the snapshot being
+   * built lists (never the snapshot itself: the band is part of it). waiting: options nobody answered yet (the page
+   * was never sent); building: options chosen and not finished; at: its last move (published, sent, an option moved).
+   */
+  status(meta: { slug: string; root: string; kind: string }, sessions: readonly Session[]): { waiting: number; building: number; at: number } | undefined {
+    if (meta.kind !== 'proposal') return undefined
+    let s: Stored
+    try {
+      s = JSON.parse(fs.readFileSync(path.join(meta.root, PROPOSAL_FILE), 'utf8')) as Stored
+      if (!s || !Array.isArray(s.items)) return undefined
+    } catch {
+      return undefined
+    }
+    const ledger = this.d.ledger()
+    const byId = new Map(sessions.map((x) => [x.id, x]))
+    const facts = (id: string) => {
+      const x = byId.get(this.d.resolve(id)) ?? byId.get(id)
+      return x ? { id: x.id, title: x.title, status: x.status, background: x.background } : undefined
+    }
+    const states = s.items.map((i) => itemState(i, i.chosen?.ask ? ledger?.ask(i.chosen.ask) : undefined, facts))
+    const at = Math.max(s.updatedAt ?? 0, s.sent?.at ?? 0, ...states.map((x) => x.at ?? 0))
+    const waiting = !s.sent && states.every((x) => x.state === 'proposed') ? states.length : 0
+    return { waiting, building: states.filter((x) => x.state === 'chosen' || x.state === 'building').length, at }
+  }
+
   /** The proposal pages of this weevils, newest first (weevboss's view, the CLI's list). */
   list(): ProposalView[] {
     return this.d.pages.list().filter((p) => p.kind === 'proposal').map((p) => this.view(p.slug)).filter((v): v is ProposalView => !!v)

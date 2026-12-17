@@ -250,6 +250,8 @@ export const api = {
   foryouReply: (id: string, text: string) => send<{ ok: true }>(`/api/foryou/${enc(id)}/reply${inLang()}`, { text }),
   foryouMore: (id: string) => call<{ text: string }>('POST', `/api/foryou/${enc(id)}/more${inLang()}`, {}),
   deleteAutomation: (id: string) => call<{ ok: true; running: boolean }>('DELETE', `/api/auto/${enc(id)}`),
+  /** A page deleted from its own screen: unpublished and out of the pages band, nothing of the person's erased. */
+  deletePage: (slug: string) => call<{ ok: true }>('DELETE', `/api/pages/${enc(slug)}`),
   createOptimizer,
   /** rev : la version à l'écran (le serveur refuse, 409, si la tâche a été réécrite depuis). */
   acceptOptimizer: (id: string, rev?: number) => call<{ ok: true }>('POST', `/api/optimizers/${enc(id)}/accept`, rev === undefined ? {} : { rev }),

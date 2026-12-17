@@ -60,7 +60,8 @@ once, and the code follows. Behaviour is never flipped back and forth.
   and coded (Optimizer.origin, shared/auto-origin.ts: the session that mentioned its id first, among those open when
   it was created), to see what was done and keep shaping it there; made from the app's own talk, that talk. It
   opens as a page of its own pushed over the overview, in the same colour and frame, its back the overview again,
-  up to date. Delete last, small and quiet, no underline, asks once in place. Paused or stopped, the facts rest
+  up to date. Delete last, small, in the tap colour (a grey line read as a caption and was never found, 2026-12-17),
+  asks once in place. Paused or stopped, the facts rest
   calmly dimmed. A draft or a proposal opens on the app's own talk page.
 - **Autonomous lists what works first, then the newest made or changed** (2026-12-07): a new or just changed
   automation is at the top of the band and of Your factory's Autonomous, never buried at the bottom; a run is not a

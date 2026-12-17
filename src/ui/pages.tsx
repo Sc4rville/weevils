@@ -180,8 +180,9 @@ function ErrorBand({ text }: { text: string }) {
 // Session : le fil et ses bandes d'état.
 
 /** Set around a session page by the one that holds it (next's page studio, next/src/pages.tsx): what sits with the
- *  thread instead of the app's preview (always shown), and the word of its back button. */
-export const SessionSide = createContext<{ side: ReactNode; kicker: string; slot?: string } | null>(null)
+ *  thread instead of the app's preview (always shown), the word of its back button, and keys of its own in the head
+ *  (a page's delete). */
+export const SessionSide = createContext<{ side: ReactNode; kicker: string; slot?: string; actions?: ReactNode } | null>(null)
 /** Set by weevils next (next/src/side-talk.tsx SessionTalkControls): its side talks' entry, in the header's row before
  *  the model line. */
 export const SessionTalkSlot = createContext<ReactNode>(null)
@@ -325,6 +326,7 @@ function SessionPage({ id }: { id: string }) {
       float={<FollowDown show={follow.behind} urgent={s.status === 'needs_user'} body={body} toEnd={toEnd} />}
       bodyRef={body}
       edge={talkEdge?.(s.id)}
+      actions={held?.actions}
       side={held ? held.side : preview.open ? <Preview session={s} project={project} url={previewUrl} suggestions={suggestions} onUrl={(url) => setPreview({ url })} onClose={() => setPreview({ open: false, full: false })} full={preview.full} onFull={(full) => setPreview({ full })} /> : undefined}
       foot={
         <>

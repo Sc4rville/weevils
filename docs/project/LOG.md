@@ -4,6 +4,7 @@
 
 ## 2026-12
 
+- 2026-12-17 · Pages and automations can be deleted from the app: a page from a bin key in its head, asked once in place (nothing of the person's erased, weevils' own pages refused); the automation's « Delete · Keep it » was invisible (`background: none` on living words), fixed and guarded. Pages lists every page, what waits on you first (« 3 choices wait for you »), then what is being built, then the newest, the settled ones under « N earlier ». weevboss makes a page on its own when a reply would hold more than a short answer · r1346 · r1347 · r1348 · r1352
 - 2026-12-17 · weevboss's history scrolls back to its first day, on phone and computer: every older turn comes in past the last 3 days (pages used to skip 24 Nov–13 Dec), a page that lands while the thread refreshes is shown instead of dropped, the next page is asked one step ahead, a pull at the very top asks again · r1354
 - 2026-12-17 · Side bar pushes the screen (reflow on a computer, slide on a phone); the recent strip's + unfolds the other sessions · a263c5b
 - 2026-12-17 · Connector rebuilt so ChatGPT's sends land: two plain send tools (send_to_weevboss, send_to_session by name), reads secondary, every older tool name and argument shape still delivers; deliver first then save, honest Delivered/Queued/Not delivered, durable queue, permissions ticked on the consent page · r1296 · 71ff546

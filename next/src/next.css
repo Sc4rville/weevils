@@ -1296,11 +1296,10 @@ html ::-webkit-scrollbar { display: none; }
 :is(.nx-thread, .nx-stage .session-thread) .msg.cont { margin-top: -8px; }
 :is(.nx-thread, .nx-stage .session-thread) .msg.steps-quiet > .in { display: block; width: 100%; padding-block: 0; background: none; border: 0; color: inherit; font: inherit; font-size: .875rem; text-align: start; font-style: normal; opacity: .55; cursor: pointer; }
 :is(.nx-thread, .nx-stage .session-thread) .msg.steps-quiet > .in:hover { opacity: .85; }
-/* On a computer the box under a thread stands on the thread's own column: its words start where the replies' words
-   start, its arrow ends where your messages end. */
-@media (min-width: 760px) and (pointer: fine) {
-  :is(.nx-composer, .nx-stage .page-foot, .nx-talk-field):not(.nx-talk-field) .composer > .in { max-width: var(--read-w); padding-left: 54px; padding-right: 28px; }
-}
+/* Wide reading widens the box under a thread as one piece, its field and all its buttons together, by as much as the
+   column grew; at the usual width the box is exactly what it always was (2026-12-17). */
+:is(.nx-composer, .nx-stage .page-foot, .nx-talk-field):not(.nx-talk-field) .composer > .in { max-width: var(--box-w, 760px); }
+@media (min-width: 1100px) and (pointer: fine) { :root[data-wide] { --box-w: calc(var(--read-w) + 40px); } }
 
 /* The bars at the top of a conversation, one slim line each (2026-12-17, halved): the other conversation's strip
    (STRIP, main.tsx), weevboss's star band (SKY), a session's head — back, its title, then its model and buttons, the

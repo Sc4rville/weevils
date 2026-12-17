@@ -2,7 +2,7 @@
 
 <!-- Append-only, newest first. Never rewrite the substance of a past decision: supersede it with a new one and mark the old one "superseded by D-n". The heading alone must state the decision. -->
 
-## D-49 · 2026-12-17 · Tempo exposes only Automatic work On / Paused, with Start now beside held requests
+## D-50 · 2026-12-17 · Tempo exposes only Automatic work On / Paused, with Start now beside held requests
 - **Why:** Stacked modes, meters, capacity, priorities and money controls made the rhythm hard to understand. One recommended rhythm handles automatic work; the person's latest timing instruction wins. Scheduled retries retain their step and model-specific quotas do not slow the whole provider.
 - **Instead of:** D-35's visible mode ladder, meters, money editor and priority stars. Meter and spend protection remain internal.
 - **From:** Owner's simplification request, r1328.
@@ -75,7 +75,7 @@
 - **From:** claude (session fc24f6bb)
 - **Status:** active
 
-## D-35 · superseded by D-49 · 2026-12-14 · Tempo is a line on the providers' own meters: weevils' own work never crosses the mode's line (25/50/75/90 %), the person's word goes to the limit, paid extras start at 0
+## D-35 · superseded by D-50 · 2026-12-14 · Tempo is a line on the providers' own meters: weevils' own work never crosses the mode's line (25/50/75/90 %), the person's word goes to the limit, paid extras start at 0
 - **Why:** the owner's request of 13 Dec (r1151 to r1159): the old tank counted list-price dollars against a learned plan size and never the meters the providers enforce; seven modes, three locked, said nothing a person could check. Money beyond the plans is raised only by the person, from the app
 - **From:** claude (session b04542c7)
 - **Status:** active

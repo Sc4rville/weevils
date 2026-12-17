@@ -97,3 +97,8 @@
 - **Waits on:** agent · since 2026-12-17
 - **Next:** A machine that is not the main one cannot send its tests and builds away (weevils-heavy asks /api/jobs/helpers, served only on the main machine; no path from it to the hub). Its own placement and gentle-cap fixes of 17 Dec reach it only once next's checks pass on the setup server and next.txt is signed (edge installs have taken nothing since 7 Dec). Next: a path from a linked machine to the hub's 
 - **Updated:** 2026-12-17
+
+## T-20 · Reply suggestions learn from use
+- **Waits on:** agent · since 2026-12-17
+- **Next:** On for the owner since 17 Dec (WEEVILS_SUGGESTIONS=1, live once weevilsd runs this commit). After a few weeks of events (reply-suggestions/events.jsonl): taken as is vs reworded vs own words by kind and place; then tune kinds/weights, retry ranked with affinity, and feed the same signals into weevboss's own style.
+- **Updated:** 2026-12-17

@@ -4,6 +4,7 @@
 
 ## 2026-12
 
+- 2026-12-17 · Reply suggestions in weevboss's box: up to four short replies inside the empty box after each reply, cheap model, off by default (WEEVILS_SUGGESTIONS=1); direct vs ranked compared offline on 100 real moments · r1396 · 6d334f1
 - 2026-12-17 · Terminal conversations: one started by hand on a connected machine shows live and quiet; « Running in a terminal on <machine>. » and « Continue here » moves it into weevils after its turn (D-60) · dd5bfb3
 - 2026-12-17 · Phone gestures: side bar moves only on a deliberate swipe (early direction lock, 60 px, 2:1 angle), edge swipe never also switches screens, top strips need a 24 px pull · b1e7171
 - 2026-12-17 · New theme « 2003 » (id y2003): weevils as if it had shipped in 2003. CSS2 and GIF89a bitmaps only: glossy violet title bar, bevelled buttons, windows on a tiled desk in For you, a status bar, combo boxes in settings, the device's Verdana; everything that moves an animated GIF (walking weevil, « Loading… » blocks, star, caret), Motion's slides instant. Techniques with their years, bends and design system in src/ui/y2003/CHALLENGE.md; test/theme-2003.test.ts keeps it to CSS2 · this commit

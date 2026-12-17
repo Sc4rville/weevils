@@ -2,6 +2,11 @@
 
 <!-- Append-only, newest first. Never rewrite the substance of a past decision: supersede it with a new one and mark the old one "superseded by D-n". The heading alone must state the decision. -->
 
+## D-61 · 2026-12-17 · weevboss's reply suggestions live inside the empty composer (one row under the placeholder, box height unchanged), are written by the cheap model once per reply, and default to the direct four-at-once
+- **Why:** Asked in the chat box itself (17 Dec); offline on the owner's real thread direct was as useful as ten-then-rank, better at guessing, half the time and cost
+- **From:** claude (session ca07fa7c)
+- **Status:** active
+
 ## D-60 · 2026-12-17 · weevils never types into a terminal it does not own: a hand-started conversation is read only until « Continue here » moves it into a weevils pane between turns.
 - **Why:** typing into a foreign terminal is shell access and races the person at the keyboard; stopping only between turns never cuts a reply, and a resume keeps the whole conversation
 - **Instead of:** send-keys into the person's own terminal, or hiding the conversation until it ends

@@ -129,6 +129,7 @@ describe('the spend ledger', () => {
 
 it('the latest explicit timing survives a stale handling label and a rewritten summary', () => {
   expect(isWord(ask({ why: 'you-said-later', quote: 'later', more: [{ src: 'm2', quote: 'now', at: T, from: 'user' }] }))).toBe(true)
+  expect(isWord(ask({ text: 'Use Fable later', quote: 'use Fable later' }))).toBe(false)
   expect(isWord(ask({ why: 'you-said-now', quote: 'now', more: [{ src: 'm2', quote: 'later', at: T, from: 'user' }] }))).toBe(false)
 })
 

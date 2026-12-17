@@ -114,7 +114,7 @@ export interface RepoQueue {
 export const isWord = (a: Pick<Ask, 'why' | 'text'> & Partial<Pick<Ask, 'quote' | 'more'>>) => {
   const words = [a.quote, ...(a.more ?? []).map(m => m.quote)].filter(Boolean) as string[]
   const timing = words.map(explicitTiming).filter(Boolean).at(-1)
-  return timing === 'now' || (!timing && a.why === 'you-said-now') || !!namedModelOf(a.text)
+  return timing ? timing === 'now' : a.why === 'you-said-now' || !!namedModelOf(a.text)
 }
 
 /**

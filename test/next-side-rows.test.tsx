@@ -1,8 +1,7 @@
 // @vitest-environment happy-dom
-// The session rows of a project band in next's side bar (next/src/main.tsx ProjectGroup, LooseRows), as drawn: an
-// automation that reruns is one row that unfolds its runs, and a session that is over but still asks something wears
-// the mark of one that waits, with its question, among the active rows; the coloured band and the bold stay for a
-// live wait. The rules themselves are pinned in next/src/side-rows.test.ts.
+// The session rows of a project band in next's side bar (next/src/main.tsx ProjectGroup, LooseRows), as drawn: read
+// like a mailbox (newest first, bold while at work, waiting on you or unread, no question mark), and an automation
+// that reruns is one row that unfolds its runs. The rules themselves are pinned in next/src/side-rows.test.ts.
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -28,6 +27,8 @@ const { MotionGlobalConfig } = await import('motion/react')
 MotionGlobalConfig.skipAnimations = true
 const { ProjectGroup, LooseRows } = await import('../next/src/main.tsx')
 const { setLang } = await import('../src/i18n/index.ts')
+const { markSeen } = await import('../src/ui/seen.ts')
+const { resetUnreadForTests } = await import('../next/src/unread.ts')
 
 const NOW = Date.now()
 const MIN = 60_000
@@ -70,35 +71,56 @@ const look = (r: HTMLElement) => ({
 const tap = (el: Element | null | undefined) => act(() => { (el as HTMLElement).click() })
 const more = () => host.querySelector<HTMLElement>('.nx-more')
 
-it('a finished session that still asks sits with the active rows, with the mark of one that waits and its question; the coloured band stays for a live wait', () => {
-  band([
-    s('waits', 9, { status: 'needs_user', attention: 'Allow the push?' }),
-    s('asks', 30, { title: 'Checking prices', asksYou: 'Tap Yes to resume, or Keep it stopped.' }),
-    s('plain', 5, { title: 'Fix the checkout' }),
+it('drawn like a mailbox: newest first, bold while at work, waiting on you or unread; no question mark on any row', () => {
+  act(() => resetUnreadForTests(NOW - 60 * MIN))
+  const said = { messageCount: 3, lastMessage: 'Done: the cart is fixed.' }
+  const list = [
+    s('mb-work', 40, { status: 'working', workStartedAt: NOW - 40 * MIN, now: 'Running the tests' }),
+    s('mb-news', 10, said),
+    s('mb-waits', 20, { status: 'needs_user', attention: 'Allow the push?' }),
+    s('mb-read', 5, { ...said, asksYou: 'Pick one of the two names.' }),
+  ]
+  act(() => markSeen('mb-read', NOW))
+  band(list)
+  const drawn = () => rows().map((r) => [look(r).title, look(r).cls])
+  expect(drawn()).toEqual([
+    ['title of mb-news', 'nx-active'],
+    ['title of mb-waits', 'tone nx-active'],
+    ['title of mb-work', 'nx-active'],
   ])
-  const [waits, asks, ...rest] = rows().map(look)
-  expect(rest).toEqual([])
-  // Nothing is alive behind it: no tone, no bold. Its mark and its line say it.
-  expect(asks).toMatchObject({ title: 'Checking prices', sub: 'Tap Yes to resume, or Keep it stopped.', cls: '', expanded: null })
-  expect(asks.mark).toBe(waits.mark)
-  expect(waits).toMatchObject({ sub: 'Allow the push?', cls: 'tone nx-active' })
-  // The plain finished one stays behind « 1 done », under its check.
+  // A session that waits wears its tone band and its line, no mark; a finished one, its check.
+  const [news, waits] = rows().map(look)
+  expect(waits).toMatchObject({ sub: 'Allow the push?', mark: '' })
+  expect(news.mark).not.toBe('')
+  // The read one is behind « 1 done », plain, its last question nowhere in the row.
   expect(more()?.textContent).toBe('1 done')
   tap(more())
-  const plain = look(rows()[2])
-  expect(plain).toMatchObject({ title: 'Fix the checkout', sub: '', cls: '' })
-  expect(plain.mark).not.toBe(asks.mark)
-  expect(more()?.textContent).toBe('Hide done')
-  tap(rows()[1])
-  expect(opened).toEqual(['asks'])
+  expect(look(rows()[3])).toMatchObject({ title: 'title of mb-read', sub: '', cls: '' })
+  tap(more())
+
+  // Opened (its page notes it read once it shows): not bold any more, and it keeps its place while it is open.
+  band(list, [], 'mb-news')
+  act(() => markSeen('mb-news', NOW))
+  expect(drawn()).toEqual([
+    ['title of mb-news', 'nx-current'],
+    ['title of mb-waits', 'tone nx-active'],
+    ['title of mb-work', 'nx-active'],
+  ])
+  // Another one opened: it goes behind « 2 done » with the other finished one.
+  band(list, [], 'mb-waits')
+  expect(drawn().map(([title]) => title)).toEqual(['title of mb-waits', 'title of mb-work'])
+  expect(more()?.textContent).toBe('2 done')
+  tap(rows()[0])
+  expect(opened).toEqual(['mb-waits'])
+  act(() => resetUnreadForTests())
 })
 
 it('an automation that reran is one row under its name alone (no count beside it); a tap unfolds its runs, each opening its own session', async () => {
   const ids = ['r0', 'r1', 'r2']
-  const sessions = [...ids.map((id, i) => s(id, 60 + i * 180, { title: `Checking prices, take ${i}`, ...(i === 1 ? { asksYou: 'An older question.' } : {}) })), s('mine', 5, { title: 'Fix the checkout' })]
+  const sessions = [...ids.map((id, i) => s(id, 60 + i * 180, { title: `Checking prices, take ${i}` })), s('mine', 5, { title: 'Fix the checkout' })]
   const jobs = [auto('a1', 'Price watch', ids.map((id, i) => run(id, i === 0 ? { note: '**Done:** 3 prices updated.' } : {})))]
   band(sessions, jobs, 'r2')
-  // Its older run asked, its newest did not: plain done, behind « 2 done » with the person's own session.
+  // Finished: behind « 2 done » with the person's own session.
   expect(rows()).toHaveLength(0)
   expect(more()?.textContent).toBe('2 done')
   tap(more())
@@ -115,8 +137,8 @@ it('an automation that reran is one row under its name alone (no count beside it
   const runs = rows().filter((r) => r.classList.contains('nx-run'))
   expect(runs.map((r) => look(r).title)).toEqual(['Checking prices, take 0', 'Checking prices, take 1', 'Checking prices, take 2'])
   expect(runs.map((r) => look(r).cls)).toEqual(['nx-run', 'nx-run', 'nx-current nx-run'])
-  // The run that asked says so here; the others wear their check.
-  expect(look(runs[1]).mark).not.toBe(look(runs[0]).mark)
+  // Each wears its check.
+  expect(look(runs[1]).mark).toBe(look(runs[0]).mark)
   expect(look(runs[2]).mark).toBe(look(runs[0]).mark)
   expect(look(runs[0]).sub).not.toBe('')
   tap(runs[1])
@@ -135,7 +157,9 @@ it('an automation that reran is one row under its name alone (no count beside it
 
 it('an automation with a single run here is a row that opens it, under the automation\'s name', () => {
   band([s('only', 20, { title: 'Checking prices, take 0', asksYou: 'Tap Yes to resume.' })], [auto('a1', 'Price watch', [run('only')])])
-  expect(rows().map(look)).toMatchObject([{ title: 'Price watch', sub: 'Tap Yes to resume.', cls: '', expanded: null }])
+  tap(more())
+  expect(rows().map(look)).toMatchObject([{ title: 'Price watch', cls: '', expanded: null }])
+  expect(look(rows()[0]).sub).not.toContain('Tap Yes')
   tap(rows()[0])
   expect(opened).toEqual(['only'])
 })
@@ -155,7 +179,7 @@ it('an automation holding a run that waits live: one tap on its row opens that r
   expect(runs.map((r) => look(r).cls)).toEqual(['tone nx-active nx-run', 'nx-run', 'nx-run'])
 })
 
-it('sessions passed as « extra » join the band: what works first, then what waits, the finished ones folded with its own', async () => {
+it('sessions passed as « extra » join the band: newest first with its own, the finished ones folded with its own', async () => {
   // A band of its own: folding it is kept on the device.
   const notes: Project = { ...project, id: 'notes', name: 'notes' }
   const loose = [
@@ -168,10 +192,10 @@ it('sessions passed as « extra » join the band: what works first, then what wa
     s('n3', 2, { projectId: 'notes', title: 'Old fix' }),
     ...loose,
   ], [], null, loose, notes)
-  expect(rows().map((r) => look(r).title)).toEqual(['title of n1', 'loose at work', 'Checking prices'])
-  expect(more()?.textContent).toBe('2 done')
+  expect(rows().map((r) => look(r).title)).toEqual(['title of n1', 'loose at work'])
+  expect(more()?.textContent).toBe('3 done')
   tap(more())
-  expect(rows().map((r) => look(r).title)).toEqual(['title of n1', 'loose at work', 'Checking prices', 'loose just over', 'Old fix'])
+  expect(rows().map((r) => look(r).title)).toEqual(['title of n1', 'loose at work', 'loose just over', 'Old fix', 'Checking prices'])
   // Kept on the device: drawn again, still open.
   band([s('n3', 2, { projectId: 'notes', title: 'Old fix' })], [], null, [], notes)
   expect(rows().map((r) => look(r).title)).toEqual(['Old fix'])
@@ -194,7 +218,7 @@ it('in French, the count and the fold of finished rows are French', () => {
   expect(more()?.textContent).toBe('Masquer les terminées')
 })
 
-it('a conversation with no repo that is over and still asks: its question under its title, the mark of one that waits', () => {
+it('a conversation with no repo that is over and still asks: a plain finished row, folded; one that waits has no mark', () => {
   const draw = (x: Session) => {
     const snap = { now: NOW, projects: [], sessions: [{ ...x, projectId: 'divers', messageCount: 4, origin: 'weevils' }], optimizers: [] } as unknown as Snapshot
     act(() => root.render(<LooseRows snap={snap} current={null} open={(id) => opened.push(id)} />))
@@ -207,12 +231,11 @@ it('a conversation with no repo that is over and still asks: its question under 
   const waits = draw(s('w', 5, { status: 'needs_user', attention: 'Allow the push?' }))
   const plain = draw(s('p', 5))
   expect(plain.folded).toBe(true)
-  expect(waits.folded).toBe(false)
+  expect(waits).toMatchObject({ folded: false, sub: 'Allow the push?', mark: '' })
   const asks = draw(s('a', 5, { asksYou: 'Pick one of the two names.' }))
-  expect(asks.sub).toBe('Pick one of the two names.')
-  expect(asks.mark).toBe(waits.mark)
+  expect({ sub: asks.sub, mark: asks.mark }).toEqual({ sub: plain.sub, mark: plain.mark })
   expect(plain).toMatchObject({ sub: '' })
-  expect(plain.mark).not.toBe(waits.mark)
+  expect(plain.mark).not.toBe('')
 })
 
 it('the conversations with no repo (no weevils repo here): plain rows like a project\'s, no band, no label, only while at work or just over', () => {

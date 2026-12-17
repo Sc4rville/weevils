@@ -17,6 +17,11 @@
 - **From:** the owner · claude (session 8d7a7bcd)
 - Every UI change fits the design system already there (the owner's TLOU rule): nothing added, clear alignment, no freestyle
 
+## D-55 · 2026-12-17 · The side bar's session rows read like a mailbox: newest first whatever their state (a row at work placed by when its turn started), bold while at work, waiting or unread on this device; an unread finished row stays on show for a day or until opened, then folds under « N done »
+- **Why:** Owner, r1319: working sessions in bold like unread messages, most recent first, kept simple; carries out D-47 in the rows (no question mark, a finished question no longer lifts a row). Turn start, not last step, so two rows at work never trade places every second; a day so a few days away never fill a band
+- **From:** Owner · claude (r1319)
+- **Status:** active
+
 ## D-54 · 2026-12-17 · In For you a status is one card updated in place, a moment stays as written: `weevils post --track <name>` and weevboss's recaps update the card about the same thing; decisions, steps, pictures and before/afters keep their own card
 - **Why:** The owner, 17 Dec: posts that track something should follow their status, but for others you want to see the process or the decision taken at that moment. On the live feed one Unity sign-in made seven cards and one Unreal build five, most of them weevboss's five-minute recaps, while the decision in the middle of it (compile only the parts used) belongs in the history.
 - **Instead of:** Every post a new card, and weevboss told never to post the status of work still running.

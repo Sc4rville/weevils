@@ -68,8 +68,9 @@ export interface Message {
   /** A reply: the person's message it answers, read from the turn that wrote it, never from its words (server/reply-to.ts). */
   replyTo?: ReplyTo
   /** weevboss's thread: a line weevils writes about its own state, not weevboss speaking (a machine of yours offline). One
-   *  quiet line, never a bubble; it goes away by itself once that state is back (server/setup.ts watchLinks). */
-  notice?: { machine: string }
+   *  quiet line, never a bubble; it goes away by itself once that state is back (server/setup.ts watchLinks). Without a
+   *  machine: a note of weevils' that stays (a connected app's message it routed, a send that failed). */
+  notice?: { machine?: string }
   /** It waits behind the turn under way: received, held in the runtime's own queue (Claude Code's, Codex's, weevboss's
    *  turns), not read by the agent yet. Real state, never a guess; such a message is not in the thread's messages but
    *  in the list beside them (SessionDetail.waiting, Snapshot.mainWaiting). */

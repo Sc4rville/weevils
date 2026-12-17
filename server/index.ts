@@ -946,7 +946,7 @@ const connectorHost = (): ConnectorHost => ({
   start: (o) => w.create({ projectId: o.projectId, tool: o.tool ?? preferredTool(), text: o.text, from: o.from }),
   send: async (id, text, from) => void (await w.send(id, text, from)),
   lastReply: async (id) => (await w.detailAny(id))?.messages.findLast((m) => m.role === 'assistant')?.text ?? null,
-  notice: (text) => void setup.say(text),
+  notice: (text) => void setup.note(text),
 })
 // Every call and failure of the connector, on disk: weevilsd's console goes nowhere under its service.
 const connectorLog = fileLog(path.join(DATA_DIR, 'connector.log'))

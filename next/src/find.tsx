@@ -117,6 +117,10 @@ export function FindBar({ thread, onActive }: { thread: () => HTMLElement | null
     ro.observe(el)
     const box = below(el)
     if (box) ro.observe(box)
+    // The box's own row can change width while the box keeps its size (wide reading on and off, next/src/wide.tsx):
+    // the signs follow its buttons then too.
+    const inner = box?.querySelector('.in')
+    if (inner) ro.observe(inner)
     // A pane sliding in: once more when it has landed.
     const late = setTimeout(place, 700)
     return () => { ro.disconnect(); clearTimeout(late) }

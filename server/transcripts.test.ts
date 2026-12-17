@@ -335,6 +335,19 @@ describe('claude : phases et messages', () => {
     store.scan(now)
     expect(one().messages[0]).toMatchObject({ role: 'orchestrator', author: 'weevboss', text: 'fais le menu' })
   })
+
+  it('messages that waited, joined by Claude Code into one turn: one bubble each, under its own name', () => {
+    const now = Date.now()
+    write(claudeFile(), [user('[from:chatgpt] first ask\n\n[The full chat](/t/01MA11KVH1SA8EM2A956VX7F2D)\n[from:chatgpt] second ask\n[from:weevboss] third, two lines\n\nstill third', now - 1000)])
+    store.scan(now)
+    const m = one().messages
+    expect(m.map((x) => [x.role, x.author, x.text])).toEqual([
+      ['orchestrator', 'chatgpt', 'first ask\n\n[The full chat](/t/01MA11KVH1SA8EM2A956VX7F2D)'],
+      ['orchestrator', 'chatgpt', 'second ask'],
+      ['orchestrator', 'weevboss', 'third, two lines\n\nstill third'],
+    ])
+    expect(new Set(m.map((x) => x.id)).size).toBe(3)
+  })
 })
 
 describe('claude : tour arrêté par la personne (Escape, le carré stop)', () => {

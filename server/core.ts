@@ -3248,10 +3248,15 @@ export class Weevils {
     if (this.bossTurns && this.bossTool() === 'claude') {
       if (!this.bossTurns.anyWaiting) return []
       const flat = (x: string) => withoutContext(x).replace(/\s+/g, ' ').trim().slice(0, 200)
-      const said = this.orchestratorMessages().filter((m) => m.role === 'user').slice(-8)
+      // A connected agent's message shows in the thread signed (role orchestrator, without its « [from:…] »): it counts.
+      const said = this.orchestratorMessages().filter((m) => m.role === 'user' || m.role === 'orchestrator').slice(-8)
       const pane = this.claudeBossPane()
       const busy = !!pane && this.bossTurns.isTurn(pane.sessionId) && !this.turnOver(pane.sessionId!)
-      return this.bossTurns.waiting((text, at) => said.some((m) => m.at >= at - 2000 && ` ${flat(m.text)} `.includes(` ${flat(text)} `)), now)
+      const unsigned = (x: string) => flat(parseSigned(withoutContext(x).trim())?.text ?? x)
+      return this.bossTurns.waiting((text, at) => said.some((m) => m.at >= at - 2000 && ` ${flat(m.text)} `.includes(` ${unsigned(text)} `)), now)
+        // Only the person's own words wait as theirs (a bubble on their side): an agent's message shows once its turn
+        // writes it, under its own name, never as the person's with its raw signature (17 Dec).
+        .filter((m) => !parseSigned(withoutContext(m.text).trim()))
         .map((m) => ({ id: `q-${m.id}`, role: 'user' as const, text: m.text, at: m.at, ...(m.waits && busy ? { queued: true as const } : {}) }))
     }
     const owner = this.bossConversation()

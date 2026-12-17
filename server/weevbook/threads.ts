@@ -20,7 +20,7 @@ import { Dispatcher, type Instruction } from './dispatcher.ts'
 import { PUBLISH_EVERY, factsOf, machineEngines, publishEngines, readEngines, type EngineSource } from './engines.ts'
 import { activeRecently, checkHandoff, handoffEvent, nextHandoff } from './handoff.ts'
 import { HubSync, draft, openLeg, safeTurns } from './hub.ts'
-import { ownTask, parseEngine, parseJournal, slugify, type EventDraft, type JournalEvent, type LegId, type MetaEvent, type Provider, type ThreadMeta } from './journal.ts'
+import { chatAppName, ownTask, parseEngine, parseJournal, slugify, type EventDraft, type JournalEvent, type LegId, type MetaEvent, type Provider, type ThreadMeta } from './journal.ts'
 import { searchSaid } from './search.ts'
 import { OBSERVE_EVERY, STEAL_BOUND, stealable } from './lease.ts'
 import { REQUEST_EXPIRES, beginRun, filedByWeevils, liveness, oursWaiting, saveRun, waitsForEngine } from './live.ts'
@@ -705,9 +705,11 @@ export class Threads {
     const meta = events.findLast((e): e is MetaEvent => e.type === 'meta' && e.project !== undefined)
     const hold = s.hold ? { ...s.hold, ...(this.holds.get(id)?.reason === s.hold.reason ? this.holds.get(id) : {}) } : undefined
     const session = openSession(events, this.me)
+    const app = chatAppName(events)
     return {
       thread: id,
       title: titleOf(events),
+      ...(app ? { app } : {}),
       project: meta?.project ?? null,
       updated: Date.parse(events.at(-1)!.at),
       state: pending.length && s.state === 'waiting' ? 'working' : s.state,

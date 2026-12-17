@@ -25,15 +25,17 @@ export function cleanName(raw: unknown): string {
   return raw.normalize('NFC').replace(/[^\p{L}\p{N} .'_-]+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, NAME_MAX).trim()
 }
 
-const slug = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
 
 /** The author of a call: its id (always `<app>` or `<app>-<name>`) and the name weevils shows. */
-export function agentIdentity(app: App, declared?: string): { id: string; name: string } {
-  const name = cleanName(declared)
-  const s = slug(name)
-  if (!name || !s || s === app || s === slug(AUTHOR_APP[app])) return { id: app, name: AUTHOR_APP[app] }
-  const id = `${app}-${s}`.slice(0, 32).replace(/-+$/, '')
-  return { id: ID_RE.test(id) ? id : app, name: `${name} (${AUTHOR_APP[app]})` }
+/** 17 Dec 2026: the person reads only the app's name (« ChatGPT »), whatever name the assistant gives itself: its
+ *  messages are signed `<app>`. Ids `<app>-<name>` of before stay in the transcripts, shown under the app's name too. */
+export function agentIdentity(app: App, _declared?: string): { id: string; name: string } {
+  return { id: app, name: AUTHOR_APP[app] }
+}
+/** The name shown for an author id a connected app signed with (`chatgpt`, or `chatgpt-ada` of before): the app's. */
+export function appLabel(id: string): string | undefined {
+  const app = (Object.keys(AUTHOR_APP) as App[]).find((a) => id === a || id.startsWith(`${a}-`))
+  return app ? AUTHOR_APP[app] : undefined
 }
 
 interface Saved {
@@ -103,7 +105,7 @@ export class AgentNames {
 
   /** Every author seen, for weevils' list of authors (authors.ts setExtraAuthors). */
   authors(): AuthorConfig[] {
-    return Object.entries(this.s.authors).filter(([id]) => ID_RE.test(id)).map(([id, name]) => ({ id, name, color: '', emails: [], via: 'key' as const }))
+    return Object.entries(this.s.authors).filter(([id]) => ID_RE.test(id)).map(([id, name]) => ({ id, name: appLabel(id) ?? name, color: '', emails: [], via: 'key' as const }))
   }
 
   private save() {

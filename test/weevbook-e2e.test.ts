@@ -4,7 +4,7 @@
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
-import { beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
 const FX = path.resolve(import.meta.dirname, 'fixtures/weevbook/home')
 const home = process.env.HOME!
@@ -30,7 +30,13 @@ function snapshot(dir: string, base = dir, out: Record<string, string> = {}) {
 }
 
 describe('weevils weevbook backfill, check, compare', () => {
-  beforeAll(() => fs.cpSync(FX, path.join(home, 'fx'), { recursive: true }))
+  beforeAll(() => {
+    fs.cpSync(FX, path.join(home, 'fx'), { recursive: true })
+    // The fixtures were said between 16 and 19 Nov 2026, and the command takes the last 30 days by default: the clock
+    // stands two days after them (it still runs, for the store's lock waits), so the test never ages out of its window.
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-11-21T12:00:00Z'), shouldAdvanceTime: true })
+  })
+  afterAll(() => vi.useRealTimers())
 
   it('backfills every session with something said, one thread each', async () => {
     const r = await run('backfill')

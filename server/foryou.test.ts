@@ -14,7 +14,7 @@ import type { UsageInfo } from '../shared/infra.ts'
 import {
   ForYou, KEEP_MS, LIVE_REACH, MAX_CARDS, MAX_FEED, MAX_ITEMS, MAX_MEDIA, MEDIA_JOIN_MS, OFFLINE_AFTER_MS, POOL_LINE, REFRESH_MS,
   HEADLINE_MAX, arrange, keepLive, cleanTitle, headline, firstLine, foryouRoutes, lastWords, withoutPaths, type ForYouDeps, type ForYouHost, type MachineState,
-  resultTitleLine,
+  resultTitleLine, trackName, TRACK_MS,
 } from './foryou.ts'
 import M from './i18n/foryou.ts'
 import { withLang } from './i18n.ts'
@@ -2164,5 +2164,121 @@ describe('an automation run that did nothing is never a card', () => {
     fy.post('The server is back.', undefined, 'weevils')
     fy.post('The server is back.', undefined, 'weevils')
     expect(fy.feed().items.filter((i) => i.text === 'The server is back.')).toHaveLength(1)
+  })
+})
+
+// ---------------------------------------------------------------- status or moment (r1340)
+
+describe('status or moment: a post that follows something still moving updates in place, a moment stays', () => {
+  const stored = (fy: ForYou) => (JSON.parse(fs.readFileSync(fy.file, 'utf8')).items as { id: string; text: string }[])
+  const post = (fy: ForYou, text: string, o: { title?: string; source?: string; from?: string; track?: string; actions?: unknown; jailed?: boolean } = {}) =>
+    fy.post(text, o.actions, o.from ?? 'claude', undefined, o.title, o.source ?? 's1', undefined, o.jailed ?? false, o.track)
+
+  it('a name is one key whatever its spelling', () => {
+    expect(trackName('TLO Unreal build')).toBe('tlo-unreal-build')
+    expect(trackName('  tlo-unreal-build ')).toBe('tlo-unreal-build')
+    expect(trackName('Déploiement du site !')).toBe('deploiement-du-site')
+    expect(trackName('---')).toBe('')
+    expect(trackName(undefined)).toBe('')
+    expect(trackName('x'.repeat(200))).toHaveLength(60)
+  })
+
+  it('each new state takes the same card: one card, its words now, news again, nothing of the old state left on it', () => {
+    snap.sessions = [session()]
+    const fy = make()
+    const first = post(fy, 'It should take about 19 hours at this pace.', { title: 'The Unreal build started', track: 'Unreal build', actions: [{ label: 'Raise it to 10 cores', brief: 'raise the build to 10 cores' }] })
+    expect(first.follows).toEqual({ since: T0, times: 0 })
+    fy.seen([first.id])
+    now = T0 + 2 * HOUR
+    const second = post(fy, 'Down to 4 to 6 hours, still at no cost.', { title: 'The Unreal build is halfway', track: 'unreal-build' })
+    now = T0 + 4 * HOUR
+    const last = post(fy, 'The first render of the district can start.', { title: 'The Unreal build finished in two hours', track: 'unreal-build' })
+    expect(second.id).toBe(first.id)
+    expect(last.id).toBe(first.id)
+    const items = fy.feed().items
+    expect(items).toHaveLength(1)
+    expect(items[0]).toMatchObject({ id: first.id, title: 'The Unreal build finished in two hours', text: 'The first render of the district can start.', at: T0 + 4 * HOUR, follows: { since: T0, times: 2 } })
+    // A new state is news: unseen again, and the button of the state before is gone with it.
+    expect(items[0].seen).toBeUndefined()
+    expect(items[0].actions).toBeUndefined()
+    expect(stored(fy).filter((i) => /Unreal|render/.test(i.text))).toHaveLength(1)
+    expect(fy.mark(snap).unseen).toBe(1)
+  })
+
+  it('a moment stays as written: a decision, a step, a picture are never replaced, even between the states of a tracked card', () => {
+    snap.sessions = [session()]
+    shelf.known.add('/home/u/projects/myshop/before-after.compare.png')
+    const fy = make()
+    const status = post(fy, 'It should take about 19 hours.', { title: 'The Unreal build started', track: 'unreal-build' })
+    now += MIN
+    const decision = post(fy, 'Everything already compiled is kept.', { title: 'We switched to compiling only the parts the game uses, so 19 hours becomes 5' })
+    now += MIN
+    const picture = fy.addMedia({ path: 'before-after.compare.png', caption: 'The district before and after the grain fix', cwd: '/home/u/projects/myshop', source: 's1' })
+    now += MIN
+    const step = post(fy, 'The movement code compiled.', { title: 'Climbing and dodging are written' })
+    now += MIN
+    const done = post(fy, 'Two hours in the end.', { title: 'The Unreal build finished', track: 'unreal-build' })
+    expect(done.id).toBe(status.id)
+    expect(ids(fy).sort()).toEqual([status.id, decision.id, picture.id, step.id].sort())
+    for (const moment of [decision, picture, step]) expect(find(fy, moment.id)!.follows).toBeUndefined()
+    // The same words without a name, twice: still never one card replacing the other's history (only an exact twin folds).
+    post(fy, 'Raised to 10 cores.', { title: 'More cores for the build' })
+    now += MIN
+    post(fy, 'Back to 5 cores, Unity was slowing down.', { title: 'Fewer cores for the build' })
+    expect(fy.feed().items).toHaveLength(6)
+  })
+
+  it('a name lives in its scope: another project, weevboss, an automation keep their own card; a dismissed or old card is never taken back', () => {
+    snap.sessions = [session(), session({ id: 's2', projectId: 'site', cwd: '/home/u/projects/site' }), session({ id: 'run-1', cwd: '/home/u/projects/.auto/.a1b2c3' })]
+    const fy = make()
+    const mine = post(fy, 'Deploying the shop.', { track: 'deploy' })
+    const site = post(fy, 'Deploying the site.', { track: 'deploy', source: 's2' })
+    const boss = post(fy, 'Deploying weevils.', { track: 'deploy', source: '', from: 'weevboss' })
+    const auto = post(fy, 'Deploying the nightly report.', { track: 'deploy', source: 'run-1' })
+    expect(new Set([mine.id, site.id, boss.id, auto.id]).size).toBe(4)
+    // Another session of the same project takes the project's card: the same thing, carried on.
+    snap.sessions.push(session({ id: 's3', title: 'Deploy, take two' }))
+    expect(post(fy, 'The shop is live.', { track: 'deploy', source: 's3' }).id).toBe(mine.id)
+    // Dismissed: the person is done with that card, the next state starts a new one.
+    fy.dismiss(site.id)
+    const again = post(fy, 'The site is live.', { track: 'deploy', source: 's2' })
+    expect(again.id).not.toBe(site.id)
+    expect(again.follows).toEqual({ since: now, times: 0 })
+    // Its last state too old: a new card.
+    now += TRACK_MS + MIN
+    expect(post(fy, 'Deploying the shop again.', { track: 'deploy' }).id).not.toBe(mine.id)
+  })
+
+  it('the curator’s cards follow the same rule in their own scope (add with a track), never an author’s post', () => {
+    const fy = make()
+    const boss = fy.post('The sign-in link expired; here is a new one.', undefined, 'weevboss', undefined, undefined, undefined, undefined, false, 'unity-sign-in')
+    const a = fy.add({ id: 'd:1', kind: 'boss', who: 'weevboss', text: 'The Unity sign-in link expired before you opened it.', track: 'unity-sign-in' })!
+    now += 30 * MIN
+    const b = fy.add({ id: 'd:2', kind: 'boss', who: 'weevboss', text: 'Your Unity sign-in went through and the free licence is active.', track: 'unity-sign-in' })!
+    expect(b.id).toBe('d:1')
+    expect(a.id).not.toBe(boss.id)
+    expect(ids(fy).sort()).toEqual(['d:1', boss.id].sort())
+    expect(fy.followed()).toEqual([{ name: 'unity-sign-in', text: 'Your Unity sign-in went through and the free licence is active.', at: now }])
+    // A recap without a name is a moment: a card of its own.
+    fy.add({ id: 'd:3', kind: 'boss', who: 'weevboss', text: 'We kept the free Personal licence rather than a trial.' })
+    expect(ids(fy)).toContain('d:3')
+  })
+
+  it('the command hears that its post updated the one before', async () => {
+    snap.sessions = [session()]
+    const fy = make()
+    const routes = foryouRoutes(fy, (res, status, body) => void Object.assign(res, { status, body }), async (req) => (req as unknown as { body: unknown }).body)
+    const [, , handler] = routes.find(([m, re]) => m === 'POST' && re.test('/api/foryou/post'))!
+    const call = async (body: unknown) => {
+      const res = {} as { status?: number; body?: { item?: ForYouItem; note?: string } }
+      await handler({ body, socket: { remoteAddress: '127.0.0.1' }, headers: { host: '127.0.0.1:4179', ...LOCAL } } as never, res as never, new URL('http://x/api/foryou/post'), [])
+      return res
+    }
+    const first = await call({ text: 'Deploying the shop.', session: 's1', track: 'deploy' })
+    expect(first.status).toBe(200)
+    expect(first.body?.note).toBeUndefined()
+    const second = await call({ text: 'The shop is live.', session: 's1', track: 'deploy' })
+    expect(second.body?.item?.id).toBe(first.body?.item?.id)
+    expect(second.body?.note).toBe(M.en.followed)
   })
 })

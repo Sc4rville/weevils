@@ -21,6 +21,9 @@
 #   weevils engine claude|codex           le moteur de weevboss dès son prochain tour (seulement un que la personne a connecté)
 #   weevils memory [add "souvenir" | rm <id>]   (ce que weevils retient de l'utilisateur, ~/.config/weevils/memory.json)
 #   weevils post "texte" [--title "titre"] [--action "libellé::quoi faire"]…   un post dans « pour toi » (titre en gras en haut)
+#     --track <nom> : le post suit quelque chose qui bouge encore (un build, un déploiement, une connexion, une question
+#     ouverte) ; chaque nouvel état avec le même nom prend la place du post d'avant, au lieu d'un post de plus. Sans
+#     --track, un post garde un moment (une décision et son pourquoi, une étape) et reste tel quel.
 #   weevils show <fichier> ["légende"] [--mockup phone|browser|tablet|print|cinema|board|pair]   une image ou une vidéo dans « pour toi », dans sa maquette
 #     post et show : --link <https://…> [--link-label "libellé"] quand ce qu'ils montrent vit à une adresse (site, aperçu, page) ;
 #     weevils link <id du post> <https://…> ["libellé"] l'ajoute après coup. Jamais localhost ni une adresse privée.
@@ -106,6 +109,7 @@ weevils memory [add "souvenir" | rm <id>]
 weevils page <dossier|fichier> "titre" --kind <type>   weevils page list|library …   weevils pages
 weevils post "texte" [--title "titre"] [--action "libellé::quoi faire"]…   weevils show <fichier> ["Phrase titre. Pourquoi ça compte."] [--mockup phone|browser|tablet|print|cinema|board|pair]' # i18n-ignore
   usage+=$'\n''  post et show : --link <https://…> [--link-label "libellé"] quand le résultat vit à une adresse (site, aperçu, page), jamais localhost   weevils link <id du post> <https://…>' # i18n-ignore
+  usage+=$'\n''  post : --track <nom> pour un état qui bouge encore (build, déploiement, question ouverte) : le même nom met à jour le même post' # i18n-ignore
   usage+=$'\n''weevils diagram <schéma.mmd> [sortie.diagram.png]   weevils compare <avant> <après> <sortie.compare.png>' # i18n-ignore
   usage+=$'\n''weevils question <id> settled|reset|"phrase claire"   ce qu’une session finie demande encore : réglé, ou redit (sans réveiller l’agent)' # i18n-ignore
   usage+=$'\n''weevils decisions <fichier.json|->   les choix de la personne dans un seul post « pour toi », une réponse = un tap   weevils decisions   ce qui est ouvert, ce qui est répondu' # i18n-ignore
@@ -185,6 +189,7 @@ weevils setup [install | github | npm | key <NAME> | ask <brick> [--since <date>
 weevils memory [add "memory" | rm <id>]
 weevils post "text" [--title "title"] [--action "label::what to do"]…      weevils show <file> ["Title sentence. Why it matters."] [--mockup phone|browser|tablet|print|cinema|board|pair]
   post and show: --link <https://…> [--link-label "label"] when the result lives at an address (a site, a preview, a page), never localhost   weevils link <post id> <https://…>
+  post: --track <name> for a state still moving (a build, a deploy, a question still open): the same name updates the same post
 weevils diagram <flow.mmd> [out.diagram.png]   weevils compare <before> <after> <out.compare.png>
 weevils page <folder|file> "title" --kind <kind>   weevils page list|library …   weevils pages
 weevils question <id> settled|reset|"plain sentence"   what a finished session still asks: settled, or said again (the agent is not woken)
@@ -928,10 +933,11 @@ else: print(E['WVM_MEM_NOT_FOUND']+want, file=sys.stderr); sys.exit(1)
     # A word in the « for you » stream, with optional buttons: each --action is "label::brief" (the brief comes back
     # to weevboss when the button is tapped).
     shift
-    text='' title='' actions=() link='' link_label=''
+    text='' title='' actions=() link='' link_label='' track=''
     while [ $# -gt 0 ]; do
       case "$1" in
         --title) title=${2-}; shift; [ $# -gt 0 ] && shift ;;
+        --track) track=${2-}; shift; [ $# -gt 0 ] && shift ;;
         --link) link=${2-}; shift; [ $# -gt 0 ] && shift ;;
         --link-label) link_label=${2-}; shift; [ $# -gt 0 ] && shift ;;
         --action)
@@ -944,9 +950,9 @@ else: print(E['WVM_MEM_NOT_FOUND']+want, file=sys.stderr); sys.exit(1)
       esac
     done
     [ -n "${text//[[:space:]]/}" ] || { echo "$m_post_empty" >&2; exit 1; }
-    no_flag "$text" post; no_flag "$title" post
+    no_flag "$text" post; no_flag "$title" post; no_flag "$track" post
     for_you post "$m_posted" "$("$py" -c 'import json,sys
-acts=[dict(zip(("label","brief"),(p.strip() for p in a.split("::",1)))) for a in sys.argv[8:]]
+acts=[dict(zip(("label","brief"),(p.strip() for p in a.split("::",1)))) for a in sys.argv[9:]]
 d={"text":sys.argv[1],"actions":acts,"from":sys.argv[2]}
 e=json.loads(sys.argv[3])
 if e: d["evidence"]=e
@@ -954,7 +960,8 @@ t=sys.argv[4].strip()
 if t: d["title"]=t
 if sys.argv[5]: d["session"]=sys.argv[5]
 if sys.argv[6]: d["link"]={"url":sys.argv[6],"label":sys.argv[7]}
-print(json.dumps(d))' "$text" "$from" "$(evidence_json)" "$title" "$caller_session" "$link" "$link_label" ${actions[@]+"${actions[@]}"})" ;;
+if sys.argv[8].strip(): d["track"]=sys.argv[8].strip()
+print(json.dumps(d))' "$text" "$from" "$(evidence_json)" "$title" "$caller_session" "$link" "$link_label" "$track" ${actions[@]+"${actions[@]}"})" ;;
   show)
     # An image or a video in the « for you » stream. The server checks the file (place, type, size) and says why not.
     shift

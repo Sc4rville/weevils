@@ -99,6 +99,8 @@ export default defineMessages({
     sheetDragInstead: 'Le navigateur ne donne que le nom de ces fichiers : glisse-les ici à la place.',
     sheetSend: 'Envoyer à weevboss',
     readOn: 'Lire la suite',
+    /** On the source line of a post that follows a status, once a new state took its place: when it last moved. */
+    updatedAgo: (when: string) => `mis à jour ${when}`,
     decisionSend: (n: number) => (n > 1 ? `Envoyer mes ${n} choix` : 'Envoyer mon choix'),
     decisionNone: 'Aucun',
     decisionsAnswered: (n: number) => (n > 1 ? `${n} déjà répondues` : '1 déjà répondue'),
@@ -202,6 +204,7 @@ export default defineMessages({
     sheetDragInstead: 'The browser only gives the names of these files: drag them here instead.',
     sheetSend: 'Send to weevboss',
     readOn: 'Read on',
+    updatedAgo: (when: string) => `updated ${when}`,
     decisionSend: (n: number) => (n > 1 ? `Send my ${n} picks` : 'Send my pick'),
     decisionNone: 'None of these',
     decisionsAnswered: (n: number) => `${n} answered`,

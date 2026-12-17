@@ -309,15 +309,18 @@ function since(at: number, now: number): string {
   return at ? short(Math.max(0, now - at), true) : ''
 }
 
-/** Where a post comes from, small: the project (or weevboss, the author), the session it ran in, when. */
+/** Where a post comes from, small: the project (or weevboss, the author), the session it ran in, when. A post that
+ *  follows a status and moved since it first came says when it was updated, in the same place: nothing added. */
 function Source({ item }: { item: ForYouItem }) {
+  const t = useT(M)
   const { snap } = useApp()
   const authors = useAuthors()
   const project = snap.projects.find((p) => p.id === item.projectId)?.name
   const agent = item.who === 'claude' ? 'Claude' : item.who === 'codex' ? 'Codex' : ''
   const who = project ?? (agent || itemWho(item, authors))
   const sub = item.kind === 'session' && item.title && cleanSubject(item.title).toLowerCase() !== who.toLowerCase() ? cleanSubject(item.title) : ''
-  const when = since(item.at, Date.now())
+  const ago = since(item.at, Date.now())
+  const when = ago && item.follows?.times ? t.updatedAgo(ago) : ago
   return (
     <p className="fy-src">
       <span className="fy-src-who">{who}</span>

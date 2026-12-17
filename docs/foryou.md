@@ -74,6 +74,26 @@ automation: `server/quiet-run.ts`, `ForYou.post`, `ForYou.add`, `Optimizers.push
 - One card per pending decision: a new card retires the cards still on screen that say exactly the same thing, and
   an automation's newer « Land it » or question replaces its earlier one (`NewItem.replaces`).
 
+**Status or moment** (r1340, `ForYou.follow`, D-54). Some posts follow a status, others keep a moment, and the two
+never behave the same way:
+
+| side | which posts | what a change does |
+|---|---|---|
+| status | a session's card (what it does, asks, why it stopped) · a « decisions » post · work launched from a card · alerts and live state · `weevils post --track <name>` · a recap of weevboss's that gives the new state of what it already follows | the same card takes the new state: its words, buttons, link and proofs are the new state's, it comes back fresh and unseen, and its source line says « updated 3m » instead of « 3m » |
+| moment | a picture, a clip, a before/after (`weevils show`) · a post without `--track` (a decision and its why, a step) · a recap that keeps a decision or a step · a mail · a win · the morning recap | nothing: it stays as written, the history of how it went |
+
+- A name is one key whatever its spelling (`trackName`: « TLO Unreal build » = `tlo-unreal-build`), and lives in a
+  scope: the post's project (every session and run on it carries the same thing on), an automation's own when its run
+  has no project, else its author (weevboss's posts, the curator's recaps: `n:weevboss`). A card of another project,
+  automation or author is never taken over; the curator never rewrites a post an agent or weevboss wrote.
+- Only a card still on screen is taken: dismissed (or acted on) it stays gone and the next state starts a new card;
+  one whose last state is older than `TRACK_MS` (3 days) too.
+- The recap (`digestJob`) is shown what it already follows (`ForYou.followed`: name and words now) and answers a
+  `track` only when its word is the new state of one thing still moving, up to done, failed or answered; a decision and
+  its why, a step, something to look at, or several things at once: no name, a card of its own.
+- `weevils post --track` prints that it updated the post before. Agents (`server/i18n/agent-tools.ts`) and weevboss
+  (`server/orchestrator.*.md`) are told when to give a name and when not to.
+
 Added by the user while step 1 was being built:
 
 - **Voice messages.** A word from weevboss or from an outside actor can be listened to: the item carries a play

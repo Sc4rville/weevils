@@ -366,6 +366,21 @@ describe('for you: a feed of posts', () => {
     expect(band('ma').querySelector('.fy-src')!.textContent).toContain('Juno')
   })
 
+  it('a status card that moved says when, where its time already sits; a moment, and a status not moved yet, say their time only (r1340)', async () => {
+    setLang('en')
+    const build: ForYouItem = { ...base, id: 'tr', kind: 'boss', who: 'weevboss', title: 'The Unreal build finished in two hours', text: 'The first render can start.', follows: { since: NOW - 3 * 3600_000, times: 2 } }
+    const fresh: ForYouItem = { ...base, id: 'tr0', kind: 'boss', who: 'weevboss', title: 'The site deploy started', text: 'It takes a few minutes.', follows: { since: base.at, times: 0 } }
+    const moment: ForYouItem = { ...base, id: 'mo', kind: 'boss', who: 'weevboss', title: 'We compile only the parts the game uses now', text: 'So 19 hours becomes 5.' }
+    await open([build, fresh, moment])
+    const src = (id: string) => band(id).querySelector('.fy-src')!
+    expect(src('tr').querySelector('.fy-src-at')!.textContent).toBe(t().updatedAgo('5m'))
+    expect(src('tr0').querySelector('.fy-src-at')!.textContent).toBe('5m')
+    expect(src('mo').querySelector('.fy-src-at')!.textContent).toBe('5m')
+    // Nothing else on the card: no badge, no history list, the same three parts as every post.
+    expect(band('tr').querySelectorAll('.fy-src > span')).toHaveLength(src('mo').querySelectorAll(':scope > span').length)
+    expect(band('tr').textContent).not.toContain('19 hours')
+  })
+
   it('every post takes one format; proposals, ideas, trivia and figures stay out', async () => {
     await open()
     const formats = Object.fromEntries([...host.querySelectorAll('[data-fy]')].map((e) => [e.getAttribute('data-fy'), e.getAttribute('data-fy-format')]))

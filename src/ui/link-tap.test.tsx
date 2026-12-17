@@ -111,9 +111,9 @@ it('a saved chat (« The full chat », weevboss’s links to it) opens in the ap
     expect(full.getAttribute('target')).toBeNull()
     expect(full.className).toContain('lk-look')
     expect(tap(full).followed).toBe(false)
-    expect(push).toHaveBeenLastCalledWith({ kind: 'chat', id: '01M9Y9G81KMG18T0BCTZP8ZQ01', title: 'The full chat' })
+    expect(push).toHaveBeenLastCalledWith({ kind: 'chat', id: '01M9Y9G81KMG18T0BCTZP8ZQ01', title: '' })
     expect(tap(link('the connector test chat')).followed).toBe(false)
-    expect(push).toHaveBeenLastCalledWith({ kind: 'chat', id: '01M9Y6K6E73GZWE5CEWYJJV867', title: 'the connector test chat' })
+    expect(push).toHaveBeenLastCalledWith({ kind: 'chat', id: '01M9Y6K6E73GZWE5CEWYJJV867', title: '' })
   }
 })
 

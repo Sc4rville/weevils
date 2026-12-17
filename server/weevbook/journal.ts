@@ -554,6 +554,11 @@ export function attachmentFile(e: Pick<AttachmentEvent, 'sha256' | 'name'>): str
 
 const stamp = (at: string) => `${at.slice(0, 10)} ${at.slice(11, 16)} UTC`
 const APP_NAME: Record<App, string> = { chatgpt: 'ChatGPT', 'claude-ai': 'Claude' }
+/** The chat app that spoke in a saved chat, by name (« ChatGPT »), when one did. */
+export function chatAppName(events: readonly JournalEvent[]): string | undefined {
+  const e = events.find((x): x is MessageEvent => x.type === 'message' && x.role === 'assistant' && !!x.app)
+  return e?.app ? APP_NAME[e.app] : undefined
+}
 function speaker(e: MessageEvent): string {
   if (e.role === 'user') return 'You'
   if (e.role === 'orchestrator') return e.author ?? 'weevboss'

@@ -110,6 +110,12 @@ afterEach(() => {
 // ---------------------------------------------------------------- what the model may say
 
 describe('what the curator accepts from the model', () => {
+  it('a digest names what it follows as one key, or nothing (a moment)', () => {
+    expect(parseDigest({ text: 'The myshop build finished in two hours, at no cost.', track: 'MyShop build' })).toMatchObject({ track: 'myshop-build' })
+    expect(parseDigest({ text: 'We switched to compiling only the parts myshop uses.', track: '' })!.track).toBeUndefined()
+    expect(parseDigest({ text: 'We switched to compiling only the parts myshop uses.', track: 42 })!.track).toBeUndefined()
+  })
+
   it('a digest: concise words, no appended reflection, two actions with a brief at most', () => {
     const d = parseDigest(JSON.parse(DIGEST))!
     expect(d.text).toMatch(/^Ok, Jump physics/)
@@ -476,6 +482,31 @@ describe('the digest', () => {
     looked()
     await c.tick(now)
     expect(model).toHaveBeenCalledTimes(2)
+  })
+
+  it('the new state of something it follows takes that card’s place; a decision stays as history (r1340)', async () => {
+    const c = makeCurator()
+    const recap = async (done: string, answer: object) => {
+      await deliver(`s${Math.random()}`, done, { repo: undefined })
+      looked()
+      model.mockResolvedValueOnce(JSON.stringify(answer))
+      await c.tick(now)
+      now += DIGEST_EVERY_MS
+    }
+    await recap('Unreal is compiling on the server.', { text: 'Unreal is compiling for myshop at no extra cost; it will take several hours.', track: 'myshop Unreal build' })
+    await recap('Switched to compiling only the parts used.', { text: 'The build was heading for 19 hours, so we switched to compiling only the parts myshop uses.' })
+    await recap('The build is down to 4 to 6 hours.', { text: 'The myshop build is down to an estimated 4 to 6 hours, still at no cost.', track: 'myshop-unreal-build' })
+    // What it follows is in its prompt, by name, with its words now.
+    expect(model.mock.calls[2][0]).toContain('- myshop-unreal-build: Unreal is compiling for myshop at no extra cost')
+    await recap('The build finished in two hours.', { text: 'The myshop Unreal build finished in about two hours; the first render can start.', track: 'myshop-unreal-build' })
+    const boss = kinds('boss')
+    expect(boss.map((i) => i.text).sort()).toEqual([
+      'The build was heading for 19 hours, so we switched to compiling only the parts myshop uses.',
+      'The myshop Unreal build finished in about two hours; the first render can start.',
+    ])
+    const card = fy.feed(now).items.find((i) => i.text.startsWith('The myshop Unreal build finished'))!
+    expect(card.follows).toMatchObject({ times: 2 })
+    expect(fy.feed(now).items.find((i) => i.text.startsWith('The build was heading'))!.follows).toBeUndefined()
   })
 })
 

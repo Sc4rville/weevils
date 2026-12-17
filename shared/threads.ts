@@ -45,6 +45,8 @@ export interface ThreadView {
   state: ThreadState
   hold?: ThreadHold
   messages: Message[]
+  /** The chat app that spoke in it (« ChatGPT »), for a chat a connected app saved: the name over its messages. */
+  app?: string
   /** The provider session of the open leg on this install, when there is one (the row it collapses into). */
   session?: string
 }

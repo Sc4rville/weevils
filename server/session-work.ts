@@ -155,6 +155,8 @@ export async function landing(s: Pick<Session, 'cwd'> & { local: boolean }, id: 
 /** Sessions read at once, and per pass. */
 const PARALLEL = 3
 const PER_PASS = 12
+/** How long one thread is waited for. */
+const DETAIL_WAIT = 25_000
 /** A working session's thread is read at most this often; a still one once after it moved. */
 const WORKING_EVERY = 3 * 60_000
 /** A landing is read again after this while it is not final (live, or on a branch that ships outside this install). */
@@ -178,12 +180,14 @@ export class SessionWork {
   private recs: Record<string, WorkRecord> = {}
   private readonly file: string
   private running = false
+  /** Threads that did not come (a slow or gone machine), and when: tried again 5 minutes later. */
+  private missed = new Map<string, number>()
   private dirty = false
 
   private readonly host: WorkHost
-  private readonly o: { git?: Git; install?: Install; now?: () => number }
+  private readonly o: { git?: Git; install?: Install; now?: () => number; wait?: number }
 
-  constructor(host: WorkHost, dir: string, o: { git?: Git; install?: Install; now?: () => number } = {}) {
+  constructor(host: WorkHost, dir: string, o: { git?: Git; install?: Install; now?: () => number; wait?: number } = {}) {
     this.host = host
     this.o = o
     this.file = path.join(dir, 'work.json')
@@ -210,8 +214,11 @@ export class SessionWork {
   /** Sessions whose thread is due a read, the most recently moved first. */
   private due(now: number): Session[] {
     return this.host.sessions()
-      .filter((s) => !s.archived && now - s.lastActivityAt < KEEP_MS && !this.host.skip?.(s))
+      // A machine that does not answer now: its sessions are read once it is back.
+      .filter((s) => !s.archived && !s.offline && now - s.lastActivityAt < KEEP_MS && !this.host.skip?.(s))
       .filter((s) => {
+        const missed = this.missed.get(s.id)
+        if (missed !== undefined && now - missed < 5 * 60_000) return false
         const r = this.recs[s.id]
         if (!r) return true
         if (s.lastActivityAt <= r.activity) return false
@@ -228,7 +235,10 @@ export class SessionWork {
     try {
       const now = this.now()
       const todo = this.due(now)
-      for (let i = 0; i < todo.length; i += PARALLEL) await Promise.all(todo.slice(i, i + PARALLEL).map((s) => this.read(s, now)))
+      for (let i = 0; i < todo.length; i += PARALLEL) {
+        await Promise.all(todo.slice(i, i + PARALLEL).map((s) => this.read(s, now)))
+        this.save()
+      }
       const live = new Map(this.host.sessions().map((s) => [s.id, s]))
       for (const [id, r] of Object.entries(this.recs)) {
         const s = live.get(id)
@@ -249,13 +259,18 @@ export class SessionWork {
   }
 
   private async read(s: Session, now: number) {
-    const d = await this.host.detail(s.id).catch(() => undefined)
+    // Another machine's thread comes over the network: a slow answer never holds the pass (read again next time).
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const late = new Promise<undefined>((resolve) => { timer = setTimeout(() => resolve(undefined), this.o.wait ?? DETAIL_WAIT) })
+    const d = await Promise.race([this.host.detail(s.id).catch(() => undefined), late])
+    clearTimeout(timer)
+    if (!d) { this.missed.set(s.id, now); return }
+    this.missed.delete(s.id)
     const r: WorkRecord = this.recs[s.id] ?? { commits: [], scanned: 0, activity: 0, readAt: 0 }
     r.activity = s.lastActivityAt
     r.readAt = now
     this.recs[s.id] = r
     this.dirty = true
-    if (!d) return
     for (const st of gitSteps(d.messages, r.scanned)) {
       if (st.kind === 'commit') r.commits = [...r.commits, { at: st.at, ids: st.ids ?? [] }].slice(-8)
       // A push sent to the background says nothing yet: the last known outcome stays (git tells the rest).

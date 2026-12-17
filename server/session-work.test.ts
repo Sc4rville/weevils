@@ -106,6 +106,12 @@ describe('SessionWork', () => {
     expect(r.push).toMatchObject({ ok: true, tip: '33cc44dd' })
     expect(r.commits).toHaveLength(1)
     expect(newestWork(r)).toBe('33cc44dd')
+    // A thread that does not come is tried again later, never held for.
+    const slow = new SessionWork({ sessions: () => [session({ id: 's2' })], detail: () => new Promise(() => {}), machine: 'here' }, tmp, { install, now: () => 100, wait: 50 })
+    const t0 = Date.now()
+    await slow.refresh().catch(() => undefined)
+    expect(slow.get('s2')).toBeUndefined()
+    expect(Date.now() - t0).toBeLessThan(5_000)
     // Kept across a restart of the server.
     expect(new SessionWork({ sessions: () => [], detail: async () => undefined, machine: 'here' }, tmp).get('s1')?.push?.tip).toBe('33cc44dd')
     fs.rmSync(tmp, { recursive: true, force: true })

@@ -1,3 +1,4 @@
+import { WeevilMark } from './loading'
 import { useEffect, useState } from 'react'
 import type { BringItem, BringView } from '../../shared/bring.ts'
 import { pasteLines } from '../../shared/paste-line.ts'
@@ -51,7 +52,7 @@ export function Bring() {
           <button type="button" className="setup-chip living lk-do" onClick={async () => setCopied(await copyText(line))}>
             <Icon name={copied ? 'check' : 'copy'} /> {copied ? t.bringCopied : t.bringCopy}
           </button>
-          {!sources.some((s) => s.id.startsWith('pc:')) && copied && <span className="meta">{t.bringWaiting}</span>}
+          {!sources.some((s) => s.id.startsWith('pc:')) && copied && <WeevilMark label={t.bringWaiting} />}
           {plain && <span className="meta">{t.bringNoNode}</span>}
           {plain && <code>{plain}</code>}
         </div>
@@ -60,14 +61,14 @@ export function Bring() {
         <div className="bring-source" key={s.id}>
           <div className="bring-name">{s.name}</div>
           {!s.live && <div className="meta">{t.bringOff(s.name)}</div>}
-          {!s.items.length && <div className="meta">{t.bringNone}</div>}
+          {!s.items.length && <WeevilMark resting label={t.bringNone} />}
           <ul>
             {s.items.map((it) => (
               <li key={it.key}>
                 <button type="button" className={`bring-row ${it.state ?? ''}`} onClick={() => tap(s.id, it, s.live)}>
                   <span className="bring-title">{it.title}</span>
                   <span className="bring-when">
-                    {it.state === 'moving' ? t.bringMoving : it.state === 'here' ? <>{t.bringOpen} <Icon name="arrow" dir="right" /></> : it.state === 'failed' ? t.bringFailed : ago(now - it.at)}
+                    {it.state === 'moving' ? <WeevilMark label={t.bringMoving} /> : it.state === 'here' ? <>{t.bringOpen} <Icon name="arrow" dir="right" /></> : it.state === 'failed' ? t.bringFailed : ago(now - it.at)}
                   </span>
                 </button>
               </li>

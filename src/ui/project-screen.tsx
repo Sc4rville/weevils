@@ -21,7 +21,7 @@ import { PriorityStar } from './tempo'
 import './project-screen.css'
 import { WeevbookLine } from './threads'
 import { inProject } from '../../shared/ask-project.ts'
-import { WeevilLoading } from './loading'
+import { WeevilEmpty, WeevilLoading } from './loading'
 
 type Row = LedgerView['asks'][number]
 
@@ -77,7 +77,7 @@ export function ProjectRequests({ project, fill, withSessions }: { project: { id
 
 function EmptyRequests() {
   const t = useT(RM)
-  return <div className="in meta req-empty">{t.nothingOpen}</div>
+  return <WeevilEmpty className="req-empty" inline label={t.nothingOpen} />
 }
 
 /** A project's own page: its sessions with their requests, then the finished sessions that had no request, newest

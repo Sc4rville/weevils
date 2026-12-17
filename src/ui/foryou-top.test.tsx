@@ -186,10 +186,11 @@ describe('répondre à une question de branchement depuis « pour toi »', () =>
 })
 
 describe('l’aperçu de « pour toi »', () => {
-  it('vide : une ligne discrète', async () => {
+  it('vide : le personnage se repose et le lecteur d’écran annonce la fin du fil', async () => {
     render(snap({ rev: 1, unseen: 0 }), <ForYouPeek />)
     await flush()
     expect(host.querySelector('.fyt-empty')!.textContent).toBe(tr(BM).forYouEmpty)
+    expect(host.querySelector('.fyt-empty .resting')).not.toBeNull()
     expect(host.querySelectorAll('.fyt-item').length).toBe(0)
   })
 

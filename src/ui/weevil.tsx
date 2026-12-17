@@ -24,7 +24,7 @@ function Legs({ far = false }: { far?: boolean }) {
   </g>
 }
 
-function Orchard({ id }: { id: string }) {
+function Orchard({ id, miniature }: { id: string; miniature: boolean }) {
   return <>
     <defs>
       <radialGradient id={id + 'sun'} cx=".58" cy=".52" r=".53">
@@ -38,16 +38,18 @@ function Orchard({ id }: { id: string }) {
         <stop stopColor="#fff7d5" /><stop offset=".25" stopColor="#d2fff7" /><stop offset=".68" stopColor="#69dbec" /><stop offset=".86" stopColor="#4a9ebb" /><stop offset="1" stopColor="#d6fff0" />
       </radialGradient>
     </defs>
-    <ellipse cx="198" cy="145" rx="220" ry="138" fill={`url(#${id}sun)`} />
-    <circle cx="270" cy="121" r="52" fill="#ffefc7" opacity=".8" />
-    <path fill="#7b59b4" opacity=".45" d="M-5 236Q60 142 154 173T305 144Q368 106 451 166V264H-5Z" />
-    <path fill="#373674" opacity=".68" d="M-5 170Q98 116 204 203Q265 234 334 173Q396 122 449 123V264H-5Z" />
-    <g className="wv-wind">
-      <Sprig at="translate(67 240) rotate(-17) scale(1.34)" />
-      <Sprig at="translate(380 242) rotate(23) scale(1.55)" />
-    </g>
-    <Sprig at="translate(414 234) rotate(-7) scale(.8)" />
-    <Sprig at="translate(22 247) rotate(15) scale(.84)" />
+    {!miniature && <>
+      <ellipse cx="198" cy="145" rx="220" ry="138" fill={`url(#${id}sun)`} />
+      <circle cx="270" cy="121" r="52" fill="#ffefc7" opacity=".8" />
+      <path fill="#7b59b4" opacity=".45" d="M-5 236Q60 142 154 173T305 144Q368 106 451 166V264H-5Z" />
+      <path fill="#373674" opacity=".68" d="M-5 170Q98 116 204 203Q265 234 334 173Q396 122 449 123V264H-5Z" />
+      <g className="wv-wind">
+        <Sprig at="translate(67 240) rotate(-17) scale(1.34)" />
+        <Sprig at="translate(380 242) rotate(23) scale(1.55)" />
+      </g>
+      <Sprig at="translate(414 234) rotate(-7) scale(.8)" />
+      <Sprig at="translate(22 247) rotate(15) scale(.84)" />
+    </>}
     <path fill={`url(#${id}leaf)`} d="M-12 257Q67 204 189 210C300 214 357 215 456 178Q371 304 123 295Z" />
     <path fill="#d9ffc0" d="M-12 257Q67 204 189 210C300 214 357 215 456 178Q375 220 188 214Q67 209-12 257" />
     <path fill="#163453" opacity=".62" d="M0 258Q108 228 242 230T454 179Q346 309 11 293Z" />
@@ -135,7 +137,7 @@ function Beetle({ id }: { id: string }) {
 }
 
 /** The same setting in motion and at rest. Each instance owns its paint servers, even mid-transition. */
-export function Weevil({ walking = false, className = '' }: { walking?: boolean; className?: string }) {
+export function Weevil({ walking = false, miniature = false, className = '' }: { walking?: boolean; miniature?: boolean; className?: string }) {
   const id = useId()
   const ref = useRef<HTMLSpanElement>(null)
   const [awake, setAwake] = useState(true)
@@ -152,8 +154,8 @@ export function Weevil({ walking = false, className = '' }: { walking?: boolean;
     return () => { observer?.disconnect(); document.removeEventListener('visibilitychange', update) }
   }, [])
   return <span ref={ref} className={`weevil-character ${walking ? 'walking' : 'resting'}${awake ? '' : ' paused'} ${className}`} aria-hidden="true">
-    <svg viewBox="0 0 440 300" focusable="false">
-      <Orchard id={id} />
+    <svg viewBox={miniature ? '14 32 360 224' : '0 0 440 300'} focusable="false">
+      <Orchard id={id} miniature={miniature} />
       <Beetle id={id} />
     </svg>
   </span>

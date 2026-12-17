@@ -1,3 +1,4 @@
+import { WeevilEmpty } from './loading'
 import { sourceAccessIssue } from './source-access'
 import { noticeKey } from '../../shared/notices.ts'
 import { runLine } from '../../shared/run-line.ts'
@@ -112,8 +113,8 @@ function AutoPageIn({ id }: { id: string }) {
   const { item, opt } = useAutoItem(id)
   if (!item)
     return (
-      <Shell slot={slotOf(id)} kicker={t.title} title="…">
-        <div className="in meta empty">{t.empty}</div>
+      <Shell slot={slotOf(id)} kicker={t.title} title="">
+        <WeevilEmpty className="empty" label={t.empty} />
       </Shell>
     )
   return <AutoView item={item} opt={opt} />
@@ -564,16 +565,10 @@ function Talk({ o }: { o: Optimizer }) {
   const messages = mergePending(real, pending)
   const last = o.talk?.at(-1)
   const suggestions = o.draft && last?.who === 'auto' ? last.suggestions ?? [] : []
-  // A new automation before you've said anything: one opening, nothing else (Scarville, 2026-11-16). Not a message
-  // pinned to the top of an empty band (2026-11-30, « tout dégueu en haut »): the automation's sign, one line that
-  // says it, one that says what to write, standing in the middle of the room the talk will fill.
+  // The composer already invites the first message. Keep its extra guidance available to screen readers.
   if (o.draft && !asking.length && !k.busy.has(o.id) && !real.some((m) => m.role === 'user'))
     return (
-      <div className="auto-talk auto-discuss">
-        <AutoMark className="auto-hello-mark" />
-        <p className="auto-hello-head">{t.discussHead}</p>
-        <p className="auto-hello-hint">{t.discussHint}</p>
-      </div>
+      <WeevilEmpty className="auto-talk auto-discuss" label={`${t.discussHead}. ${t.discussHint}`} />
     )
   if (!messages.length && !k.busy.has(o.id)) return null
   return (

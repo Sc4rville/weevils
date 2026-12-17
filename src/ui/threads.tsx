@@ -20,7 +20,7 @@ import { projectSlug, threadsOn } from './threads-on'
 
 export { threadOf, threadsOn } from './threads-on'
 import { FootError, Shell } from './shell'
-import { useLongWait, WeevilLoading } from './loading'
+import { WeevilEmpty, useLongWait, WeevilLoading } from './loading'
 
 
 const STATE_CHAR: Record<ThreadState, string> = { working: '*', waiting: '·', paused: '‖' }
@@ -139,7 +139,7 @@ export function ThreadPage({ id, session }: { id: string; session?: Session }) {
     <Shell
       slot={(project && colors[project.id]) ?? 'agent'}
       kicker={project?.name ?? view?.project ?? 'weevils'}
-      title={view?.title || (goneForGood ? t.untitled : '…')}
+      title={view?.title || (goneForGood ? t.untitled : '')}
       scrollHeading
       sessionLayout
       meta={stateLine}
@@ -203,7 +203,7 @@ export function WeevbookPage({ projectId }: { projectId?: string }) {
   const name = (p: string) => snap.projects.find((x) => projectSlug(x.name) === p)?.name ?? p
   const open = (l: ThreadLine) => push({ kind: 'thread', id: l.thread })
   return (
-    <Shell slot={(projectId && colors[projectId]) || 'agent'} kicker={project?.name ?? 'weevils'} title={t.weevbook} meta={list ? null : t.reading}>
+    <Shell slot={(projectId && colors[projectId]) || 'agent'} kicker={project?.name ?? 'weevils'} title={t.weevbook}>
       <div className="in weevbook-search">
         <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t.search} aria-label={t.search} />
       </div>
@@ -224,7 +224,8 @@ export function WeevbookPage({ projectId }: { projectId?: string }) {
         </div>
       )}
       {err && <div className="in meta" role="alert">{err}</div>}
-      {list && !list.threads.length && <div className="in meta empty">{q.trim() ? t.noMatch : t.none}</div>}
+      {!list && !err && <WeevilLoading inline kind="messages" />}
+      {list && !list.threads.length && <WeevilEmpty inline label={q.trim() ? t.noMatch : t.none} />}
       {list?.threads.map((l) => (
         <Line key={l.thread} ch={STATE_CHAR[l.state]} meta={[l.state === 'waiting' ? '' : word(l.state), !slug && l.project ? name(l.project) : '', ago(now - l.updated), l.snippet ? `… ${l.snippet} …` : ''].filter(Boolean).join(' · ')} onClick={() => open(l)}>
           {l.title || t.untitled}

@@ -4,16 +4,26 @@
 
 | Surface | Source | Findings and changes |
 | --- | --- | --- |
-| Full page and inline waits | `src/ui/loading.tsx`, `src/styles.css`, `src/i18n/loading.ts` | A jumping cutout, bar and spinner became a six-second scene. Plain text names the request. The byline, headline and excerpt settle in once. Compact waits omit the placeholders. |
+| Full page and inline waits | `src/ui/loading.tsx`, `src/styles.css`, `src/i18n/loading.ts` | A jumping cutout, bar and spinner became a six-second scene. Only the screen reader names the request and announces a long wait. The byline, headline and excerpt settle in once. Compact waits omit the placeholders. |
 | Mascot | `src/ui/weevil.tsx`, `src/ui/weevil.css` | The first walk slid back and forth. Feet now land in leaf coordinates. The weevil leans in, touches the dew, recoils and steps back. At rest it watches, blinks and breathes. |
 | For you | `src/ui/foryou.tsx`, `src/ui/foryou-older.ts`, `next/src/fy-side.test.tsx` | A late first batch previously expanded from zero height. It now takes its final space immediately with a short stagger. The page waits for visible history before showing the resting scene. |
 | Requests, memory, keys, repositories and conversations | `src/ui/{requests,memory,agent-keys,repos,pages,convs,threads,project-screen,softwares}.tsx`, `next/src/{factory,chat}.tsx` | The shared wait covers these pages and the machine conversation. Compact activity stars retain the meaning of active work. |
-| First connection, retry and empty chat | `src/App.tsx`, `src/ui/{login,bands,setup}.tsx`, `next/src/{main,calm-screens,chat}.tsx` | Both apps share the opening scene. The character rests during sign-in, walks during submission and greets an empty first thread while the real welcome is requested. Reconnection keeps the current screen visible. |
+| First connection, retry and empty chat | `src/App.tsx`, `src/ui/{login,bands,setup}.tsx`, `next/src/{main,calm-screens,chat}.tsx` | Both apps share the opening scene. The character rests during sign-in and walks during submission and the first welcome. Reconnection keeps the current screen visible. |
 | Tour and lab | `next/src/{tour.tsx,next.css,lab.css}` | A separate edge breathes around a steady tour veil. The busy switch ring uses scale and opacity. |
 | Tab transitions | `next/src/main.tsx` | A short directional move replaces full-screen travel between weevboss and For you. Side drawer, stack and drag gestures keep their direct manipulation. |
 | Sending, writing, queue, done | `src/ui/convo/{thread,presence,live}.tsx`, `src/ui/convo/{life,presence,composer}.css`, `next/src/dispatch.ts` | Retain D-32 and D-40, including square bubbles, sending flight, rolling words and real dispatch. Large screens use the same arrival curve. |
 | Voice, activity and feedback | `src/ui/{voice,bits}.tsx`, `src/styles.css`, `src/ui/{foryou,foryou-top}.css`, `next/src/next.css` | Compact marks lean gently. Machine and request marks breathe. Voice state colours, playback waves, real levels and completion feedback keep their meanings. |
 | Night mode | `src/ui/night.css` | The moving light under each ghost now translates in a clipped track. The trail rests with reduced motion. |
+
+## Wordless states
+
+- `src/ui/loading.tsx` supplies the walking, resting and miniature scenes. `src/ui/weevil.css` clips the
+  accessible status without hiding it from assistive technology. A long request changes only that status.
+- `src/ui/{foryou,foryou-top,foryou-localization,ask,away,bring,sync-pick,setup,calm-boundary,version}.tsx`
+  and `next/src/{calm-screens,factory,own}.tsx` use the miniature on narrow rows, including first-copy
+  progress and reconnection. A retry or a decision that needs a tap stays available.
+- `src/ui/{auto-page,h24,think,codeview,infra}.tsx` and the page lists above use the resting pose for
+  empty results. Form labels, content, failure explanations and recovery controls remain visible.
 
 The large character uses solid SVG faces. Each animation changes only transforms or opacity. No frame loop runs
 in React. An offscreen or hidden character pauses, reduced motion leaves a still illustration, and a response can

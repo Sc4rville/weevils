@@ -1,3 +1,4 @@
+import { WeevilEmpty, WeevilLoading } from './loading'
 import { useEffect, useState } from 'react'
 import { api } from '../api'
 import { useT } from '../i18n'
@@ -52,11 +53,11 @@ export function SyncPick() {
       setBusy(false)
     }
   }
-  if (!items) return null
+  if (!items) return <WeevilLoading inline kind="messages" />
   const now = Date.now()
   return (
     <div className="bring sync-pick">
-      {!items.length && <div className="meta">{t.pickNone}</div>}
+      {!items.length && !kept && <WeevilEmpty inline label={t.pickNone} />}
       {kept && <div className="meta strong" role="status">{kept.mode === 'pick' ? t.pickKept(kept.n) : t.pickKeptAll}</div>}
       {!kept && items.length > 0 && (
         <ul>

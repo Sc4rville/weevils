@@ -308,27 +308,6 @@
 
 /* ---- nothing yet: a friendly line, never a bare « no key » */
 
-.ak-empty {
-  display: flex;
-  align-items: flex-start;
-  gap: 14px;
-  margin-top: 20px;
-  padding: 16px;
-  background: color-mix(in oklab, var(--ink) 5%, var(--part));
-}
-
-.ak-empty .ic {
-  flex: none;
-  width: 24px;
-  height: 24px;
-  margin-top: 1px;
-}
-
-.ak-empty p {
-  margin: 0;
-  line-height: 1.45;
-}
-
 /* ---- for developers: a quiet fold, then a code block */
 
 .ak-fold {
@@ -505,27 +484,6 @@
   flex: none;
   width: 16px;
   height: 16px;
-}
-
-.ak-pulse {
-  flex: none;
-  width: 10px;
-  height: 10px;
-  margin-inline: 3px;
-  background: var(--ink);
-  animation: ak-wait 1.6s ease-in-out infinite;
-}
-
-@keyframes ak-wait {
-  50% {
-    opacity: 0.25;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .ak-pulse {
-    animation: none;
-  }
 }
 
 .ak-fresh > .ak-key-meta {

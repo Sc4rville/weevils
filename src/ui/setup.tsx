@@ -1,3 +1,4 @@
+import { WeevilMark } from './loading'
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from 'react'
 import { flushSync } from 'react-dom'
 import { FIELDS, isBrick, isSecretName, type ApplyResult, type Brick, type Device, type SetupField } from '../../shared/setup.ts'
@@ -516,19 +517,13 @@ function useSyncShare(on: boolean, every: number): number | null | undefined {
   return on ? p : undefined
 }
 
-/**
- * The onboarding's sync line (docs/spec/07-vault.md « The onboarding »): under weevboss's « I'm putting your
- * conversations safely on it… », a small calm line (« 35% on your GitHub ») that grows by itself during the very first
- * copy and is gone for good once it is done (weevboss's « Done » says the rest). Nothing to tap, nothing to wait for.
- */
+/** First copy only. Its exact progress is announced without drawing another line in the conversation. */
 export function SyncLine() {
   const t = useT(M)
   const p = useSyncShare(useFirstSync(), 3000)
   if (p === undefined) return null
   return (
-    <p className="sync-line meta" role="status">
-      {t.syncLine(p)}
-    </p>
+    <p className="sync-line"><WeevilMark label={t.syncLine(p)} /></p>
   )
 }
 
@@ -567,7 +562,7 @@ export function SyncStatusLine() {
       }
     : undefined
   return (
-    <Line ch={<Icon name="bubble" />} go={null} value={line} label={t.syncAria(line)} onClick={go}>
+    <Line ch={<Icon name="bubble" />} go={null} value={action ? line : <WeevilMark label={line} />} label={t.syncAria(line)} onClick={go}>
       {t.syncConvs}
     </Line>
   )

@@ -1,3 +1,4 @@
+import { WeevilMark } from './loading'
 // A machine of yours that does not answer is never a bare « offline »: one plain line says why, as the machine weevils
 // runs on sees it (server/remotes.ts awayWhy), and since when; one tap copies the line that brings it back (a fresh
 // one-time code: the same computer pasting it keeps its name, server/join.ts). Used by weevils next's machine page
@@ -52,7 +53,8 @@ async function copyComing(text: Promise<string>): Promise<boolean> {
 export function AwayLine({ name, away, off = false, connecting = false, line }: { name: string; away?: MachineAway; off?: boolean; connecting?: boolean; line: () => Promise<string> }) {
   const t = useT(M)
   if (off) return <div className="away" role="status"><p className="away-why">{t.off(name)}</p></div>
-  if (connecting || !away) return <div className="away" role="status"><p className="away-why">{t.connecting(name)}</p></div>
+  if (connecting || !away) return <div className="away"><WeevilMark label={t.connecting(name)} /></div>
+  if (away.why === 'joining') return <div className="away"><WeevilMark label={awayText(t, name, away)} /></div>
   return <Away name={name} away={away} line={line} />
 }
 
@@ -81,8 +83,7 @@ function Away({ name, away, line: getLine }: { name: string; away: MachineAway; 
           <code className="away-line">{away.fix}</code>
         </>
       )}
-      {/* Installing: nothing to do, it shows up by itself. */}
-      {away.why === 'joining' ? null : err ? (
+      {err ? (
         <p className="away-err" role="alert">{err}</p>
       ) : state === 'copied' || state === 'shown' ? (
         <>
@@ -91,7 +92,7 @@ function Away({ name, away, line: getLine }: { name: string; away: MachineAway; 
         </>
       ) : (
         <button className="away-copy living lk-do" disabled={state === 'busy'} onClick={copy}>
-          {state === 'busy' ? t.copying : t.copy(name)}
+          {state === 'busy' ? <WeevilMark label={t.copying} /> : t.copy(name)}
         </button>
       )}
     </div>

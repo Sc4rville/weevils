@@ -1,3 +1,4 @@
+import { WeevilMark } from '../../src/ui/loading.tsx'
 // The person's own column at the top of next's side bar (docs/next-interaction.md « The top of the side bar »): their
 // photo where weevils' logo stands, their name, « / » their files, and the conversations that are just theirs (main.tsx OwnGroup). This
 // file: the photo (or the name's first letter), its page « Just for you », and on weevils' author's install what waits
@@ -121,8 +122,8 @@ export function ReleaseBlock() {
   return (
     <section className="nx-release" aria-live="polite">
       <div className="in">
-        <p className="nx-release-out">{notes.released ? t.released(notes.released.version, day(notes.released.at)) : t.noRelease}</p>
-        <p className="nx-release-next">{n ? t.waiting(n) : t.nothing}</p>
+        {notes.released && <p className="nx-release-out">{t.released(notes.released.version, day(notes.released.at))}</p>}
+        {n ? <p className="nx-release-next">{t.waiting(n)}</p> : <WeevilMark resting label={t.nothing} />}
         {list.length > 0 && (
           <ul className="nx-release-notes">
             {list.slice(0, 8).map((x, i) => <li key={i}>{x.title}</li>)}
@@ -153,11 +154,11 @@ export function NextOwnPage() {
       <div className="in label">{t.automations}{autos.length ? ` · ${autos.length}` : ''}</div>
       {autos.length ? autos.slice(0, 8).map((o) => (
         <Line key={o.id} ch="o" onClick={() => go({ kind: 'auto', id: o.id })}>{o.title}</Line>
-      )) : <div className="in meta">{t.none}</div>}
+      )) : <div className="in"><WeevilMark resting label={t.none} /></div>}
       <div className="in label">{t.pages}{pages.length ? ` · ${pages.length}` : ''}</div>
       {pages.length ? pages.slice(0, 8).map((p) => (
         <Line key={p.slug} ch="#" onClick={() => go(pageOf(p))}>{p.title}</Line>
-      )) : <div className="in meta">{t.none}</div>}
+      )) : <div className="in"><WeevilMark resting label={t.none} /></div>}
       <div className="in label">{t.look}</div>
       <ThemeLine />
       {themes > 0 && <div className="in meta">{t.ownThemes(themes)}</div>}

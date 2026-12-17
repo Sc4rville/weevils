@@ -1,5 +1,6 @@
+import { WeevilMark } from '../../src/ui/loading.tsx'
 // weevils next's full-screen calm states (docs: the house style, one plain sentence and the one thing to do): signing
-// in, a machine that doesn't answer, and the small « reconnecting… » band when the connection drops with the app open.
+// in, a machine that doesn't answer, and the miniature weevil when the connection drops with the app open.
 // The words are the catalog's (src/i18n/login.ts), never the server's bare ones.
 import { useState } from 'react'
 import { useT } from '../../src/i18n/index.ts'
@@ -46,20 +47,20 @@ export function Away({ retry }: { retry: () => void }) {
   return (
     <main className="nx-signin band" style={{ '--c': 'var(--agent)' } as React.CSSProperties} role="status">
       <div className="nx-calm">
-        <Weevil className="nx-logo-big" />
-        <p><strong>{t.away}</strong> {t.awayMore}</p>
+        <Weevil walking className="nx-logo-big" />
+        <span className="wv-announcement">{t.away} {t.awayMore}</span>
         <p><a className="living lk-do" href="/" onClick={(e) => { e.preventDefault(); retry() }}>{t.tryNow}</a></p>
       </div>
     </main>
   )
 }
 
-/** The connection dropped while the app is open: one quiet line at the top, the screen as it was under it. */
+/** The connection dropped while the app is open: a small walking weevil, the screen as it was under it. */
 export function Reconnecting() {
   const t = useT(LM)
   return (
-    <div className="nx-reconnecting" role="status" aria-live="polite">
-      <span className="syncing"><span className="syncing-label">{t.reconnecting}</span></span>
+    <div className="nx-reconnecting">
+      <WeevilMark label={t.reconnecting} />
     </div>
   )
 }

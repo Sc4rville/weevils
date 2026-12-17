@@ -244,12 +244,13 @@ describe('memory page', () => {
     expect(host.querySelector('.qa-text')!.textContent).toBe('because you said so')
   })
 
-  it('a short line when empty', async () => {
+  it('an empty memory rests without a visible status line', async () => {
     db.items = []
     render(0)
     await flush()
-    // In place of the count, under the title; nothing in the page itself.
-    expect([...host.querySelectorAll('.meta')].map((n) => n.textContent)).toContain('no memories yet')
+    expect(host.querySelector('.weevil-empty .resting')).not.toBeNull()
+    expect(host.querySelector('.weevil-empty .wv-announcement')?.textContent).toBe('no memories yet')
+    expect([...host.querySelectorAll('.meta')].map((n) => n.textContent)).not.toContain('no memories yet')
     expect(host.querySelectorAll('.mem-item')).toHaveLength(0)
   })
 })

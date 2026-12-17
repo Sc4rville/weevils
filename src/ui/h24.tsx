@@ -1,3 +1,4 @@
+import { WeevilEmpty } from './loading'
 import { sourceAccessIssue } from './source-access'
 import { AnimatePresence, animate, motion, useDragControls, useMotionValue, useTransform, type MotionValue } from 'motion/react'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
@@ -228,7 +229,7 @@ export function H24Rail() {
 
         <div id="h24-body" className="h24-body" inert={!open} hidden={!open}>
           <div className="in h24-tools"><button type="button" className="h24-create" aria-label={creating ? t.creating : t.create} disabled={creating} onClick={() => void create()}>
-            {creating ? <AutoMark /> : <Icon name="plus" />}<span>{creating ? t.creating : t.create}</span>
+            {creating ? <AutoMark /> : <><Icon name="plus" /><span>{t.create}</span></>}
           </button></div>
           {createError && (
             <div className="in meta" role="alert">{createError}</div>
@@ -282,7 +283,7 @@ export function H24Rail() {
               </>
             )}
           </TalkCtx.Provider>
-          {all.length === 0 && proposals.length === 0 && drafts.length === 0 && !rounding && <div className="in meta empty">{t.empty}</div>}
+          {all.length === 0 && proposals.length === 0 && drafts.length === 0 && !rounding && <WeevilEmpty className="empty" inline label={t.empty} />}
           <div style={{ height: 14 }} />
         </div>
       </motion.div>

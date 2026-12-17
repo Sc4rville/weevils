@@ -1,3 +1,4 @@
+import { WeevilLoading } from './loading'
 import { MarkdownEditor } from './markdown-editor'
 import { noticeKey } from '../../shared/notices.ts'
 import { Notice } from './notice'
@@ -287,7 +288,7 @@ export function CodeFile({ projectId, repo, path, machine, line, file, err, kick
       slot={colors[projectId] ?? 'agent'}
       kicker={kicker ?? (path.split('/').at(-2) || repo)}
       title={path.split('/').pop()}
-      meta={file ? (file.truncated ? t.truncated : undefined) : t.reading}
+      meta={file?.truncated ? t.truncated : undefined}
     >
       {err && (
         <Notice eventId={noticeKey('error:codeview', location.pathname, location.hash, err)} className="band tone calm-note" role="alert">
@@ -296,6 +297,7 @@ export function CodeFile({ projectId, repo, path, machine, line, file, err, kick
           </div>
         </Notice>
       )}
+      {!file && !err && <WeevilLoading inline />}
       {file?.editable && file.revision && onSaved && <MarkdownEditor key={`${machine}:${repo}:${path}`} file={file} machine={machine} repo={repo} path={path} onSaved={onSaved} onEditing={setEditing} />}
       {file?.binary && <div className="in meta empty">{t.binary}</div>}
       {file?.hidden && <div className="in meta empty">{t.hiddenFile}</div>}

@@ -4753,8 +4753,8 @@ main.stack {
 /* Settings fold from their name (bands.tsx FootBand): the name is the button, nothing drawn around it. */
 .settings-fold { display: block; width: 100%; min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 
-/* The onboarding's sync line (setup.tsx SyncLine): small, quiet, under weevboss's words; it grows by itself. */
-.sync-line { margin: -8px 0 0; padding-left: var(--pad, 18px); font-size: 0.85rem; opacity: 0.75; font-variant-numeric: tabular-nums; }
+/* The first copy, under weevboss's words. */
+.sync-line { margin: 0; padding-left: var(--pad, 18px); }
 
 /* ---------- A real win (ui/celebrate.ts): a colour sweep across its line, confetti from it, then nothing. ---------- */
 .win-layer {
@@ -4818,24 +4818,14 @@ main.stack {
 .weevil-loading .weevil-character, .weevil-empty .weevil-character {
   width: min(100%, 430px, 54dvh);
 }
-.weevil-loading.inline { padding: 8px 0; }
-.weevil-loading.inline .weevil-character { width: min(100%, 218px, 38dvh); }
+.weevil-empty.inline, .weevil-loading.inline { padding: 8px 0; }
+.weevil-empty.inline .weevil-character, .weevil-loading.inline .weevil-character { width: min(100%, 218px, 38dvh); }
 .wv-welcome.weevil-character { width: min(100%, 260px, 40dvh); margin-inline: auto; }
-.syncing { display: inline-flex; color: inherit; font-size: .92rem; font-weight: 500; }
-.weevil-loading-sync {
-  margin: 4px var(--pad, 18px) 0;
-  font-size: clamp(1.05rem, 4.8vw, 1.35rem);
-  font-weight: 700;
-  letter-spacing: -.025em;
-  text-wrap: balance;
-}
-.inline .weevil-loading-sync { font-size: 1rem; }
-.weevil-skeleton { width: min(84%, 416px); margin-top: clamp(22px, 5dvh, 48px); }
+.weevil-skeleton { width: min(84%, 416px); margin-top: clamp(10px, 2dvh, 24px); }
 .weevil-skeleton-card {
   display: grid;
   gap: 10px;
   padding-block: 22px;
-  border-top: 1px solid color-mix(in oklab, currentColor 9%, transparent);
   animation: wv-arrive .36s var(--life-out) both;
 }
 .weevil-skeleton-card + .weevil-skeleton-card { animation-delay: 65ms; opacity: .46; }
@@ -4844,25 +4834,14 @@ main.stack {
 .weevil-skeleton-card i:nth-child(2) { width: 76%; height: 14px; opacity: .14; }
 .weevil-skeleton-card + div i:nth-child(2) { width: 58%; }
 .weevil-skeleton-card + div i:last-child { width: 87%; }
-.weevil-empty.fy-end .in { justify-content: center; padding-top: 4px; }
+.weevil-empty.fy-end { padding-top: clamp(20px, 14dvh, 140px); }
 @keyframes wv-arrive { from { opacity: 0; transform: translateY(6px); } }
 @media (prefers-reduced-motion: reduce) {
   .weevil-loading, .weevil-empty, .weevil-skeleton-card { animation: none; }
 }
 @media (max-height: 480px) { .weevil-skeleton { display: none; } }
 
-/* A new automation before anything is said (auto-page.tsx Talk): its sign, one line that says it, one that says what
-   to write, together in the middle of the empty talk, never a lone line pinned to its top (2026-11-30). Flat: ink only. */
-.auto-discuss {
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0;
-  min-height: min(58dvh, 560px); padding: 32px var(--pad, 18px); text-align: center; color: var(--ink);
-  animation: auto-hello-in var(--life) var(--life-out) both;
-}
-.auto-hello-mark { width: 44px; height: 44px; margin-bottom: 18px; }
-.auto-hello-head { margin: 0; font-size: clamp(1.5rem, 1.2rem + 1.2vw, 2rem); font-weight: 800; line-height: 1.15; letter-spacing: -0.015em; text-wrap: balance; }
-.auto-hello-hint { margin: 10px 0 0; max-width: 38ch; font-size: 1.0625rem; line-height: 1.45; opacity: .72; text-wrap: balance; }
-@keyframes auto-hello-in { from { opacity: 0; transform: translateY(8px); } }
-@media (prefers-reduced-motion: reduce) { .auto-discuss { animation: none; } }
+.auto-discuss.weevil-empty { min-height: min(58dvh, 560px); justify-content: center; }
 
 /* A closed side talk's line in its session's thread (server/session-talks.ts): quiet, one line of its own, never a
    message: the talk's name, then what came out of it. */

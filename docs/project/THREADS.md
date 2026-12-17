@@ -89,5 +89,5 @@
 
 ## T-18 · Living weevil: physical iPhone motion review
 - **Waits on:** owner · since 2026-12-17
-- **Next:** Check loading gait, resting character, first launch and arrival on a physical iPhone in Safari PWA, especially sustained 60 fps. The leaf and dew scene was checked across 39 palette variants in Chromium and WebKit. Both replaced it with a real post component using a simulated feed response. Audit: docs/design/motion-audit.md.
+- **Next:** Check the wordless loading gait, miniature sync scene, resting character, first launch and arrival on a physical iPhone in Safari PWA, especially sustained 60 fps. The leaf and dew scene was checked across 39 palette variants in Chromium and WebKit. Both replaced it with a real post component using a simulated feed response. Audit: docs/design/motion-audit.md.
 - **Updated:** 2026-12-17

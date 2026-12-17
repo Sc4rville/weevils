@@ -4,6 +4,8 @@
 
 ## 2026-12
 
+- 2026-12-17 · Waiting, syncing and empty screens use the walking or resting weevil without captions. The compact scene fits a single row. Screen readers retain status and first-copy progress. D-51 · T-18.
+
 - 2026-12-17 · The weevil walks up to a dewdrop. For you settles straight into its first visible batch. Opening, sign-in, first welcome, tabs and small activity marks share the new timing. See docs/design/motion-audit.md and T-18.
 - 2026-12-17 · A setup question (key paste, address, choice) turns the composer itself: ink ground, label + maker page, full-width masked field, cancel/paste/send in the box's own row; find signs leave meanwhile; looked at in 13 theme halves on a phone, 2 on desktop · f649634
 - 2026-12-17 · Camera hidden for now at the owner's request: next/src/camera-shown.ts false, not mounted, tour stop skipped; code kept · 94394c5

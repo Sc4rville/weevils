@@ -12,7 +12,7 @@ import './softwares.css'
 import { PreviewChat } from './preview-chat'
 import { useSteadyUrl } from './preview'
 import { GoneBack, useGoneTitle } from './gone'
-import { useLongWait, WeevilLoading } from './loading'
+import { WeevilEmpty, WeevilMark, useLongWait, WeevilLoading } from './loading'
 
 // « Mes logiciels » : tout ce que l'utilisateur construit ou fait tourner, un rectangle de couleur par logiciel (même
 // grille que les repos). Dedans, son interface (capture) ou, sans capture, une phrase simple (jamais de sortie brute) ;
@@ -212,13 +212,13 @@ export function Tile({ sw, slot, onOpen }: { sw: Software; slot: number; onOpen:
         {shot ? (
           <img src={softwareShot(sw.id, sw.shot!)} alt="" loading="lazy" decoding="async" onError={() => setBroken(sw.shot!)} />
         ) : (
-          <span className="sw-empty">{sw.kind === 'web' ? t.noPreview : t.noVisualInterface}</span>
+          <span className="sw-empty wv-announcement">{sw.kind === 'web' ? t.noPreview : t.noVisualInterface}</span>
         )}
         {shot && <RunMark run={sw.run} />}
       </span>
       <span className="sw-name">{sw.name}</span>
       {sw.blurb && <span className="sw-blurb">{sw.blurb}</span>}
-      <span className="sw-state">{t[sw.run]}</span>
+      <span className="sw-state">{sw.run === 'starting' ? <WeevilMark label={t.starting} /> : t[sw.run]}</span>
       <span className="sw-progress-label">{t.phaseName(sw.progress.phase)}</span>
       <PhaseBar progress={sw.progress} />
     </button>
@@ -274,8 +274,9 @@ export function SoftwaresPage() {
   }
 
   return (
-    <Shell slot="agent" kicker="weevils" title={t.title} meta={list ? t.count(list.length) : '…'}>
+    <Shell slot="agent" kicker="weevils" title={t.title} meta={list?.length ? t.count(list.length) : null}>
       {err && <ErrorBand text={err} />}
+      {list?.length === 0 && !err && <WeevilEmpty inline label={t.count(0)} />}
       {!list && !err && <WeevilLoading />}
       <div className="sw-grid">
         {list?.map((sw) => (
@@ -347,7 +348,7 @@ export function SoftwarePage({ id }: { id: string }) {
 
   if (!sw) {
     return (
-      <Shell slot="agent" kicker={t.kicker} title={goneForGood ? gone : '…'}>
+      <Shell slot="agent" kicker={t.kicker} title={goneForGood ? gone : ''}>
         {err && <ErrorBand text={err} />}
         {goneForGood ? <GoneBack /> : !err && <WeevilLoading />}
       </Shell>
@@ -391,7 +392,7 @@ export function SoftwarePage({ id }: { id: string }) {
   // Seul ce que weevils a lancé lui-même s'arrête d'ici : pas ce qu'un service ou un conteneur fait tourner en permanence.
   const canStop = live && !!sw.owned
   const frame = !!sw.url && !!sw.embeddable && sw.run !== 'starting' && !sameOrigin(sw.url, location.origin)
-  const meta = [t[sw.run], sw.blurb].filter(Boolean).join(' · ')
+  const meta = [sw.run === 'starting' ? null : t[sw.run], sw.blurb].filter(Boolean).join(' · ')
 
   return (
     <Shell slot={slot} kicker={t.kicker} title={sw.name} meta={meta}
@@ -431,7 +432,8 @@ export function SoftwarePage({ id }: { id: string }) {
           <img src={softwareShot(sw.id, sw.shot)} alt={t.shot(sw.name)} onError={() => setBrokenShot(sw.shot!)} />
         </a>
       )}
-      {!frame && (sw.shot == null || brokenShot === sw.shot) && <div className="in sw-empty-detail">{sw.kind === 'web' ? t.noPreview : t.noVisualInterface}</div>}
+      {sw.run === 'starting' && !err && <WeevilLoading inline />}
+      {!frame && sw.run !== 'starting' && !err && (sw.shot == null || brokenShot === sw.shot) && <WeevilEmpty inline label={sw.kind === 'web' ? t.noPreview : t.noVisualInterface} />}
     </Shell>
   )
 }

@@ -12,7 +12,7 @@ import { Line } from './bits'
 import { markSeen, useViewHint } from './hints'
 import { askSetup, device } from './setup'
 import { bossOnReturn, reveal, takeBossOnReturn } from './follow'
-import { WeevilLoading } from './loading'
+import { WeevilEmpty, WeevilLoading } from './loading'
 
 /** Couleur par position : un pas de 7 sur les 16 teintes, donc deux rectangles voisins (à côté ou dessous) n'ont jamais une teinte proche. */
 const tint = (i: number) => ({ '--c': `var(--p${(i * 7) % 16})` }) as CSSProperties
@@ -117,7 +117,7 @@ export function ReposPage() {
   }
 
   return (
-    <Shell slot="agent" kicker="weevils" title={t.title} meta={repos ? t.count(repos.length) : '…'} onSwipeLeft={toSoftwares}>
+    <Shell slot="agent" kicker="weevils" title={t.title} meta={repos?.length ? t.count(repos.length) : null} onSwipeLeft={toSoftwares}>
       {off && (
         <Line
           ch="+"
@@ -148,6 +148,7 @@ export function ReposPage() {
           </button>
         </div>
       </form>
+      {repos?.length === 0 && !err && <WeevilEmpty inline label={t.count(0)} />}
       {!repos && !err && <WeevilLoading inline />}
       <div ref={grid} className="repo-grid">
         {repos?.map((r, i) => {

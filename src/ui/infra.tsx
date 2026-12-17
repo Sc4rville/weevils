@@ -1,3 +1,4 @@
+import { WeevilEmpty, WeevilLoading, WeevilMark } from './loading'
 import { noticeKey } from '../../shared/notices.ts'
 import type { MachineAway } from '../../shared/api.ts'
 import { Notice } from './notice'
@@ -175,7 +176,7 @@ export function FsPage({ machine, path }: { machine: string; path: string }) {
   const parent = parentOf(here)
   const name = snap.machines.find((m) => m.id === machine)?.name ?? machine
   return (
-    <Shell slot="agent" kicker={parent ? folderName(parent, name) : name} title={here === '/' ? '/' : `/${here.split('/').pop()}`} meta={l ? t.entries(l.entries.length) : t.reading}>
+    <Shell slot="agent" kicker={parent ? folderName(parent, name) : name} title={here === '/' ? '/' : `/${here.split('/').pop()}`} meta={l?.entries.length ? t.entries(l.entries.length) : null}>
       <div className="ipage">
         {snap.machines.length > 1 && here === '/' && (
           <div className="in mx-tabs">
@@ -198,6 +199,8 @@ export function FsPage({ machine, path }: { machine: string; path: string }) {
             </div>
           </Notice>
         )}
+        {!l && !err && <WeevilLoading inline />}
+        {l && !l.entries.length && !err && !l.error && <WeevilEmpty inline label={t.entries(0)} />}
         {l && here === '/' && (
           <Line ch="/" onClick={() => push({ kind: 'fs', machine, path: l.home })}>
             <span className="strong">{t.homeFolder}</span>
@@ -267,9 +270,7 @@ function Quota({ name, q }: { name: string; q: QuotaInfo | undefined }) {
           {name}
           {q?.plan ? ` · ${planName(q.plan)}` : ''}
         </span>
-        <span className="meta" role={q && !q.windows.length ? 'status' : undefined}>
-          {!q ? '…' : !q.windows.length ? t.notYet : old ? ago(now - q.at) : ''}
-        </span>
+        {!q?.windows.length ? <WeevilMark resting={!!q} label={q ? t.notYet : t.reading} /> : old && <span className="meta">{ago(now - q.at)}</span>}
       </div>
       {q?.windows.map((w) => (
         <div key={`${w.kind}${w.label ?? ''}`} className={`in stat ${w.kind === 'model' ? 'minor' : ''}`}>

@@ -22,7 +22,7 @@ import { Shell } from './shell'
 import { getLang, useT } from '../i18n'
 import M from '../i18n/memory'
 import './memory.css'
-import { WeevilLoading } from './loading'
+import { WeevilEmpty, WeevilLoading } from './loading'
 
 /** How long a refused write's reason stays on screen. */
 const NOTE_MS = 3200
@@ -329,7 +329,7 @@ export function MemoryPage() {
       .catch((e) => setNote({ at: id, text: (e as Error).message }))
 
   return (
-    <Shell slot={colors.__foot ?? 'p3'} kicker="weevils" title={t.title} meta={list ? (list.length ? t.count(list.length) : t.empty) : '…'}>
+    <Shell slot={colors.__foot ?? 'p3'} kicker="weevils" title={t.title} meta={list?.length ? t.count(list.length) : null}>
       {err && (
         <Notice eventId={noticeKey('error:memory', location.pathname, location.hash, err)} className="band tone calm-note" role="alert">
           <div className="in meta" style={{ paddingBlock: 12 }}>
@@ -347,6 +347,7 @@ export function MemoryPage() {
         </div>
       )}
       {!list && !err && <WeevilLoading inline />}
+      {list?.length === 0 && <WeevilEmpty inline label={t.empty} />}
       {list?.map((m) => (
         <Item
           key={m.id}

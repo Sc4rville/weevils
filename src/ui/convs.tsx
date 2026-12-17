@@ -14,7 +14,7 @@ import { seedPending } from './pending'
 import { FootError, Shell, swapPage } from './shell'
 import { Icon } from './icons'
 import { GoneBack, useGoneTitle } from './gone'
-import { useLongWait, WeevilLoading } from './loading'
+import { WeevilEmpty, useLongWait, WeevilLoading } from './loading'
 
 const SOURCE = { chatgpt: 'chatgpt', claude: 'claude.ai' } as const
 /** The two agents, by their product names. */
@@ -109,7 +109,7 @@ export function ConversationsPage({ projectId }: { projectId?: string }) {
       slot={projectId ? (colors[projectId] ?? 'agent') : 'agent'}
       kicker={project?.name ?? 'weevils'}
       title={t.title}
-      meta={list ? t.count(list.length) : t.reading}
+      meta={list?.length ? t.count(list.length) : null}
     >
       <div className="band tone composer">
         <div className="in">
@@ -124,9 +124,10 @@ export function ConversationsPage({ projectId }: { projectId?: string }) {
           {t.importTitle}
         </Line>
       )}
+      {!list && <WeevilLoading inline kind="messages" />}
       {list?.map((c) => <ConvLine key={c.id} c={c} />)}
       {list && list.length === 0 && (
-        <div className="in meta empty">{q ? t.nothingFound : snap.conversationCounts.total ? t.noneHere : t.noneYet}</div>
+        <WeevilEmpty inline label={q ? t.nothingFound : snap.conversationCounts.total ? t.noneHere : t.noneYet} />
       )}
     </Shell>
   )
@@ -156,7 +157,7 @@ export function ConversationPage({ id }: { id: string }) {
     }
   }, [id, snap.version])
 
-  if (!d) return <Shell slot="agent" kicker={t.conversations} title={goneForGood ? gone : '…'}>{goneForGood ? <GoneBack /> : <WeevilLoading />}</Shell>
+  if (!d) return <Shell slot="agent" kicker={t.conversations} title={goneForGood ? gone : ''}>{goneForGood ? <GoneBack /> : <WeevilLoading />}</Shell>
   const c = d.conversation
 
   const accept = async () => {

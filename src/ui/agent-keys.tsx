@@ -22,7 +22,7 @@ import { Collapse } from './bits'
 import { copyText } from './copy'
 import { ago } from './format'
 import { Icon } from './icons'
-import { WeevilLoading } from './loading'
+import { WeevilEmpty, WeevilMark, WeevilLoading } from './loading'
 import { Notice } from './notice'
 import { device } from './setup'
 import { Shell } from './shell'
@@ -178,10 +178,10 @@ function FreshCard({ fresh, live, base, endpoint, script, onRevoke, onDone }: {
         {hello ? (
           <>
             <span className="ak-live-line"><Icon name="check" /><strong>{t.hello(fresh.name)}</strong></span>
-            {said && <span className="ak-live-line sub">{said.status === 'answered' ? t.answered : said.status === 'timeout' ? t.noAnswer : t.answering}</span>}
+            {said && <span className="ak-live-line sub">{said.status === 'answered' ? t.answered : said.status === 'timeout' ? t.noAnswer : <WeevilMark label={t.answering} />}</span>}
           </>
         ) : (
-          <span className="ak-live-line"><span className="ak-pulse" aria-hidden />{t.waiting(fresh.name)}</span>
+          <WeevilMark label={t.waiting(fresh.name)} />
         )}
       </div>
       <p className="ak-key-meta">{t.once}</p>
@@ -354,8 +354,7 @@ export function AgentKeysPage() {
                       <input id="ak-name" className="ak-field" value={name} onChange={(e) => setName(e.target.value)} placeholder={t.namePlaceholder} aria-label={t.nameLabel}
                         maxLength={40} autoCapitalize="words" autoCorrect="off" spellCheck={false} disabled={busy} enterKeyHint="done" />
                       <button type="submit" className="ak-btn" disabled={!name.trim() || busy}>
-                        <Icon name="plus" />
-                        <span>{busy ? t.creating : t.create}</span>
+                        {busy ? <WeevilMark label={t.creating} /> : <><Icon name="plus" /><span>{t.create}</span></>}
                       </button>
                     </form>
                   )}
@@ -369,12 +368,7 @@ export function AgentKeysPage() {
                   {list.keys.map((k) => <KeyRow key={k.id} k={k} onRemove={() => remove(k.id)} />)}
                 </ul>
               ) : (
-                <div className="ak-empty">
-                  <Icon name="bubble" />
-                  <p>
-                    <strong>{t.emptyTitle}</strong> {t.emptyText}
-                  </p>
-                </div>
+                <WeevilEmpty inline label={`${t.emptyTitle} ${t.emptyText}`} />
               )}
             </Part>
             <DevPart endpoint={endpoint} />

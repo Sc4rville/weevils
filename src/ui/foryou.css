@@ -387,19 +387,6 @@
   font-weight: 750;
 }
 
-.fy-end .in {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding-block: 22px calc(28px + var(--safe-b));
-  opacity: 0.75;
-}
-
-.fy-end .ic {
-  width: 16px;
-  height: 16px;
-}
-
 /* ---------- An item: shared pieces ---------- */
 
 .fy-item {

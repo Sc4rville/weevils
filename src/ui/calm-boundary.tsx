@@ -1,3 +1,4 @@
+import { Weevil } from './weevil'
 import { Component, type CSSProperties, type ErrorInfo, type ReactNode } from 'react'
 import { tr } from '../i18n'
 import M from '../i18n/calm-boundary'
@@ -46,7 +47,7 @@ export class CalmBoundary extends Component<{ children: ReactNode; reload?: () =
     return (
       <main className="calm-snag band" role="status" style={{ '--c': 'var(--agent)' } as CSSProperties}>
         {this.state.snag === 'reloading' ? (
-          <p>{t.reloading}</p>
+          <><Weevil walking /><span className="wv-announcement">{t.reloading}</span></>
         ) : (
           <p>
             {t.snag}

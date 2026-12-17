@@ -68,6 +68,10 @@ weevils page rm <slug>                                # unpublish
 Each command prints a markdown link, `[Title](https://<weevils host>/p/<kind>/<slug>)`: paste it as is in a reply,
 a brief or a `weevils post`. Automations may run `page` and `pages` too.
 
+A Markdown file (`.md`), published alone or linked from a page, opens formatted: headings, bold, lists, tables, links
+and pictures, readable on a phone (server/page-markdown.ts); any HTML written in it shows as text. Still, a page is for
+the person: write it for them, never a dump of agent notes, traces or file paths.
+
 Kinds (every one is a `look` link in the app, violet; the kind names the page above its title):
 
 | kind | opens |

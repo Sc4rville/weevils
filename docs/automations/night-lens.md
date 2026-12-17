@@ -22,10 +22,8 @@ philosophical, never filler.
 4. Sleep trigger: Night lens already runs « when I sleep », with its 01:00–05:00 window as the fallback on a night
    sleep mode never came. Never offer to switch it.
 5. Read `../reports/night-lens/ledger.md` (beside the worktree, kept between runs, never committed) (create it on the first run): past personas, journeys,
-   proposals and pieces, with what became of them. Also read the latest report of the UX consistency audit
-   (`../reports/ux-consistency/`, beside the worktree and never committed like this one: its newest dated `.md`; the
-   runs up to 15 Dec are also on the branch `auto/find-ux-inconsistencies-156a`) so you never propose again what it
-   already found.
+   proposals and pieces, with what became of them. Also read the UX check's open findings
+   ([ux-check-findings.md](ux-check-findings.md)) so you never propose again what it already found.
 6. Read what the person pointed at themselves: `weevils captures --ui` lists the screens they captured with the app's
    camera since your last run (each with their line, the screen, the conversation and the theme; the picture's path
    under it). A capture is a first-hand remark on the interface: it outranks anything you would guess.

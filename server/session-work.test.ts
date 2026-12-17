@@ -42,6 +42,8 @@ describe('gitSteps', () => {
       ev(4, 'git commit -m x', 'nothing to commit, working tree clean'),
     ])
     expect(steps).toEqual([{ kind: 'commit', at: 1, ok: true, ids: ['1a2b3c4d'] }])
+    // A quiet commit and a log of the last few: only the newest is its own.
+    expect(gitSteps([ev(1, 'git commit -qm x && git log --oneline -3', '0894a2af x\n60da7a20 older\n3c57df8c older')])[0].ids).toEqual(['0894a2af'])
     expect(gitSteps([ev(1, 'git commit -m "feat: y"', '[next 1a2b3c4d] feat: y')], 1)).toEqual([])
   })
 })

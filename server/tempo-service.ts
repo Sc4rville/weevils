@@ -8,6 +8,7 @@
 // by account and model; two readings of the same window give the meter's rise over the hours worked meanwhile. An
 // account-wide meter is never divided by one machine's spend any more.
 
+import { explicitTiming } from './request-handling.ts'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -110,7 +111,11 @@ export interface RepoQueue {
 }
 
 /** The person's own word on a request: their « now », or a model they named. */
-export const isWord = (a: Pick<Ask, 'why' | 'text'>) => a.why === 'you-said-now' || !!namedModelOf(a.text)
+export const isWord = (a: Pick<Ask, 'why' | 'text'> & Partial<Pick<Ask, 'quote' | 'more'>>) => {
+  const words = [a.quote, ...(a.more ?? []).map(m => m.quote)].filter(Boolean) as string[]
+  const timing = words.map(explicitTiming).filter(Boolean).at(-1)
+  return timing === 'now' || (!timing && a.why === 'you-said-now') || !!namedModelOf(a.text)
+}
 
 /**
  * Each repo's queue: requests never sent (not « later » in the person's own words) and requests whose session was
@@ -131,7 +136,7 @@ export function queuesOf(asks: readonly Ask[], sessions: readonly Session[], pro
     const s = last ? byId.get(last.session) : undefined
     const word = isWord(a)
     if (!last) {
-      if (a.why === 'you-said-later') continue
+      if (a.why === 'you-said-later' && !word) continue
       r.queued.push({ ask: a.id, since: a.at, text: a.text, word })
     } else if (s?.status === 'interrupted') {
       r.queued.push({ ask: a.id, since: s.interrupted?.at ?? s.lastActivityAt, text: a.text, word })
@@ -244,6 +249,11 @@ export class TempoService {
     } catch {
       /* read-only disk */
     }
+  }
+
+  useRecommended() {
+    if (this.mode() !== 'pause') this.store.setMode('cruise')
+    for (const repo of Object.keys(this.store.choice.priorities)) this.store.setPriority(repo, 'normal')
   }
 
   mode(): TempoMode {
@@ -367,6 +377,11 @@ export class TempoService {
       if (!cut || (cut.reason !== 'quota' && cut.reason !== 'api') || now - cut.at > 30 * MIN) continue
       if (this.s.errors[s.id] === cut.at) continue
       this.s.errors[s.id] = cut.at
+      // A model's own limit is not an outage of the whole provider. Its meter is handled by place/brakes.
+      const a = this.accounts.find(a => a.provider === providerOf(s.tool) && a.id === (this.d.accountOf?.(s) ?? ''))
+      const scoped = cut.reason === 'quota' && /fable|mythos|opus|sonnet|haiku/i.test(cut.detail ?? '')
+      const commonFull = [a?.meters.week, a?.meters.five].some(m => m && m.pct >= 100)
+      if (scoped && !commonFull) continue
       this.providerError(providerOf(s.tool), Math.max(cut.at, now - MIN), false)
     }
     for (const [k, at] of Object.entries(this.s.errors)) if (now - at > DAY) delete this.s.errors[k]
@@ -498,7 +513,7 @@ export class TempoService {
    * request handed to weevboss) takes its booking with the kind weevboss rated; any other needs a seat, a step, room
    * in its repo and under the line, unless it is the person's own word. A Hold repo starts nothing but their word.
    */
-  admitStart(o: { repo: string; tool: Provider; kind?: TaskKind; model?: ClaudeModel; effort?: Effort; ask?: string; word: boolean; parent?: string }, now = Date.now()): AdmitResult {
+  admitStart(o: { repo: string; tool: Provider; kind?: TaskKind; model?: ClaudeModel; effort?: Effort; ask?: string; word: boolean; stepDue?: boolean; parent?: string }, now = Date.now()): AdmitResult {
     const mode = this.mode()
     const kind = o.kind ?? 'usual'
     const named = o.model
@@ -523,7 +538,7 @@ export class TempoService {
     if (!o.word && this.store.priorityOf(o.repo) === 'hold') return { ok: false, why: 'hold', retryAt: null }
     const running = this.d.sessions().reduce((n, s) => n + (s.projectId === o.repo ? agentsIn(s) : 0), 0)
     const wish = { repo: o.repo, kind, ...(named ? { named } : {}), word: o.word, provider: o.tool, ...(o.parent ? { parent: o.parent } : {}) }
-    const a = admit({ ...st, bookings: padRepo(st.bookings, o.repo, running, now) }, wish)
+    const a = admit({ ...st, bucket: o.stepDue ? { ...st.bucket, tokens: Math.max(1, st.bucket.tokens) } : st.bucket, bookings: padRepo(st.bookings, o.repo, running, now) }, wish)
     if (!a.ok) return a
     const b: Booking = { id: crypto.randomUUID(), ...(o.ask ? { ask: o.ask } : {}), repo: o.repo, provider: a.provider, account: a.account, model: a.model, kind, hours: a.hours, word: o.word, ...(o.parent ? { parent: o.parent } : {}), at: now }
     const next = book(st, b)
@@ -583,6 +598,8 @@ export class TempoService {
       repos[r.id] = { priority: r.priority, running: r.running, freeSince: r.freeSince }
       for (const q of r.queued) {
         if (booked.has(q.ask)) continue
+        const raised = this.raised.get(q.ask)
+        if (!q.word && raised && now - raised.at < retryAfter(this.mode(), raised.n)) continue
         const named = namedModelOf(q.text)
         queue.push({ ask: q.ask, repo: r.id, since: q.since, kind: paused.get(q.ask)?.kind ?? (named === 'fable' ? 'hard' : 'usual'), ...(named ? { named } : {}), word: q.word })
       }
@@ -609,7 +626,7 @@ export class TempoService {
         continue
       }
       const r = this.raised.get(s.ask)
-      if (r && now - r.at < retryAfter(this.mode(), r.n)) {
+      if (s.why !== 'word' && r && now - r.at < retryAfter(this.mode(), r.n)) {
         this.s.bookings = this.s.bookings.filter((x) => !(x.ask === s.ask && !x.session))
         continue
       }

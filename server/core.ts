@@ -2924,15 +2924,15 @@ export class Weevils {
     const ask = input.ask ? this.ledger?.view().asks.find((a) => a.id === input.ask) : undefined
     // The person's word: a start with no agent author (the app, a talk on their behalf), or a request of theirs that
     // says « now » or names a model.
-    const word = !author || (!!ask && isWord(ask))
+    const word = !author || !!deliveryContext.getStore()?.startNow || (!!ask && isWord(ask))
     const kind: TaskKind | undefined = isTaskKind(input.kind) ? input.kind : undefined
     const model = named ?? (ask ? namedModelOf(ask.text) : undefined)
     const parent = author && author !== 'weevboss' ? (input.parentSession || input.sourceThreadId) : undefined
-    const r = this.tempo.admitStart({ repo: input.projectId || NO_REPO, tool: input.tool, ...(kind ? { kind } : {}), ...(model ? { model } : {}), ...(effort ? { effort } : {}), ...(ask ? { ask: ask.id } : {}), word, ...(parent ? { parent } : {}) })
+    const r = this.tempo.admitStart({ repo: input.projectId || NO_REPO, tool: input.tool, ...(kind ? { kind } : {}), ...(model ? { model } : {}), ...(effort ? { effort } : {}), ...(ask ? { ask: ask.id } : {}), word, stepDue: deliveryContext.getStore()?.stepDue, ...(parent ? { parent } : {}) })
     if (!r.ok) {
       const mode = this.tempo.mode()
       const at = r.retryAt ? new Date(r.retryAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: userTz() }) : null
-      throw new OutboxDeferred(r.retryAt ?? Date.now() + 15 * 60_000, tr(M).tempoWaits(r.why, mode[0].toUpperCase() + mode.slice(1), LINE[mode], at))
+      throw new OutboxDeferred(r.retryAt ?? Date.now() + 60_000, tr(M).tempoWaits(r.why, mode[0].toUpperCase() + mode.slice(1), LINE[mode], at), r.why === 'step')
     }
     // The person's own start keeps their usual model unless they named one; an agent's or weevboss's gets the table's.
     const pick = named ?? (author && input.tool === 'claude' ? (r.claudeModel ?? undefined) : model)
@@ -3979,7 +3979,7 @@ export class Weevils {
         for (const st of this.tempo.intake(asks, now)) {
           const a = asks.find((x) => x.id === st.ask)
           if (!a) continue
-          wakeups.intake({ key: `intake:${st.ask}:${Math.floor(now / 3600_000)}`, at: now, request: st.ask, project: st.repo, source: a.src, author: a.from,
+          wakeups.intake({ key: `intake:${st.ask}:${now}`, at: now, request: st.ask, word: st.why === 'word', project: st.repo, source: a.src, author: a.from,
             summary: `Tempo ${st.mode} in ${st.project}: start request ${st.ask} now (weevils new … --ask ${st.ask} --kind light|usual|hard as you rate it; Tempo's table picks the model, ${st.model} for a ${st.kind} task${st.effort ? `, effort ${st.effort}` : ''})${st.why === 'floor' ? ' (it waited its limit)' : st.why === 'word' ? ' (the person said so)' : ''}: ${a.text}` }) // i18n-ignore: model context, never shown
         }
       }

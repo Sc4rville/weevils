@@ -6,9 +6,9 @@ import type { OutboxReceipt } from '../shared/outbox.ts'
 import { tr, type Lang } from './i18n.ts'
 import M from './i18n/outbox.ts'
 
-export const deliveryContext = new AsyncLocalStorage<{ messageId: string }>()
+export const deliveryContext = new AsyncLocalStorage<{ messageId: string; startNow?: boolean; stepDue?: boolean }>()
 export interface OutboxTask { locale?: Lang; url: string; body: Record<string, unknown>; lane: string }
-interface Entry extends OutboxReceipt { hash: string; task?: OutboxTask; retryAt?: number; sequence?: number }
+interface Entry extends OutboxReceipt { hash: string; task?: OutboxTask; retryAt?: number; sequence?: number; startNow?: boolean; stepDue?: boolean }
 export class OutboxError extends Error {
   status: number
   constructor(status: number, message: string) { super(message); this.status = status }
@@ -16,7 +16,8 @@ export class OutboxError extends Error {
 /** Only throw before any transport side effect. Unlike uncertainty, this is safe to dispatch later. */
 export class OutboxDeferred extends OutboxError {
   readonly retryAt: number
-  constructor(retryAt: number, message: string) { super(429, message); this.retryAt = retryAt }
+  readonly stepDue: boolean
+  constructor(retryAt: number, message: string, stepDue = false) { super(429, message); this.retryAt = retryAt; this.stepDue = stepDue }
 }
 /** A socket that never connected (ENOENT, ECONNREFUSED): the message was never written anywhere. */
 export const notConnected = (error: unknown) => ['ENOENT', 'ECONNREFUSED'].includes((error as { code?: string })?.code ?? '') && (error as { syscall?: string }).syscall === 'connect'
@@ -51,7 +52,7 @@ export class Outbox {
   get(id: string): OutboxReceipt | undefined {
     const e = this.entries.get(id)
     if (!e) return
-    const { hash: _hash, task: _task, ...receipt } = e
+    const { hash: _hash, task: _task, startNow: _now, stepDue: _step, ...receipt } = e
     return receipt
   }
   accept(messageId: string, task: OutboxTask, id?: string): OutboxReceipt {
@@ -71,6 +72,17 @@ export class Outbox {
     this.start()
     return this.get(messageId)!
   }
+  heldStarts() {
+    return [...this.entries.values()].filter(e => e.status === 'accepted' && e.error && e.task && new URL(e.task.url, 'http://local').pathname === '/api/sessions')
+      .map(e => ({ messageId: e.messageId, text: String(e.task!.body.text ?? ''), error: e.error!, retryAt: e.retryAt }))
+  }
+  startNow(id: string) {
+    const e = this.entries.get(id)
+    if (!e || e.status !== 'accepted' || !e.task || new URL(e.task.url, 'http://local').pathname !== '/api/sessions') return false
+    e.startNow = true; delete e.retryAt
+    this.save(e); this.start()
+    return true
+  }
   start() {
     if (this.scheduled) return
     this.scheduled = true
@@ -80,20 +92,20 @@ export class Outbox {
     if (this.wake) clearTimeout(this.wake)
     const waiting = new Set<string>()
     let next = Infinity
-    for (const e of [...this.entries.values()].sort((a,b) => a.acceptedAt-b.acceptedAt || (a.sequence ?? 0)-(b.sequence ?? 0))) {
+    for (const e of [...this.entries.values()].sort((a,b) => Number(!!b.startNow)-Number(!!a.startNow) || a.acceptedAt-b.acceptedAt || (a.sequence ?? 0)-(b.sequence ?? 0))) {
       if (e.status !== 'accepted' || !e.task || this.lanes.has(e.task.lane) || waiting.has(e.task.lane)) continue
       if (e.retryAt && e.retryAt > Date.now()) { waiting.add(e.task.lane); next = Math.min(next, e.retryAt); continue }
       const lane = e.task.lane
       this.lanes.add(lane)
       e.status = 'delivering'; e.updatedAt = Date.now()
       try { this.save(e) } catch { e.status = 'uncertain'; e.error = tr(M).uncertain; this.lanes.delete(lane); console.error('[outbox] persistence failed before dispatch'); continue }
-      void deliveryContext.run({ messageId: e.messageId }, () => this.run(e.task!)).then(result => {
+      void deliveryContext.run({ messageId: e.messageId, startNow: e.startNow, stepDue: e.stepDue }, () => this.run(e.task!)).then(result => {
         e.status = 'delivered'; e.result = result; if (result?.id) e.id = result.id
         delete e.task; delete e.retryAt; delete e.error; delete e.cause
       }, error => {
         if (error instanceof OutboxDeferred) {
-          e.status = 'accepted'; e.error = error.message
-          e.retryAt = Math.max(Date.now() + 60_000, Number.isFinite(error.retryAt) ? error.retryAt : 0)
+          e.status = 'accepted'; e.error = error.message; e.stepDue = e.stepDue || error.stepDue
+          e.retryAt = Math.max(Date.now() + 1, Number.isFinite(error.retryAt) ? error.retryAt : Date.now() + 60_000)
           return
         }
         // Only what proves nothing reached the agent is a failure: an explicit refusal before dispatch, or a connection

@@ -23,14 +23,13 @@ export default defineMessages({
     sourceReadOnly: 'Ce dépôt source est en lecture seule pour weevils. Aucun travail n’a été lancé ; les sessions déjà actives continuent.',
     machineOff: (name: string) => `${name} est éteinte dans ton usine : rallume-la pour y lancer du travail.`,
     /** Tempo refused a new agent (server/tempo-service.ts admitStart): why, in the mode's words. Read by agents and weevboss. */
-    tempoWaits: (why: string, mode: string, line: number, at: string | null) =>
-      why === 'pause' ? `Tempo est sur Pause : rien de nouveau ne démarre tant que la personne ne choisit pas un mode ou ne dit pas « maintenant ». La demande reste en file.`
-      : why === 'hold' ? `Ce repo est en attente (Hold) : il prend les demandes et ne démarre rien tant que la personne ne dit pas « maintenant ».`
-      : why === 'seats' ? `Tempo (${mode}) : toutes les places des machines en ligne sont prises ; le départ attend qu’une se libère (Tempo le relance).`
-      : why === 'step' ? `Tempo (${mode}) : les nouveaux agents démarrent par paliers ; le prochain s’ouvre${at ? ` à ${at}` : ' bientôt'}. La demande reste en file.`
-      : why === 'repo' ? `Tempo (${mode}) : ce repo fait déjà tourner tous les agents qu’il peut à la fois ; le départ attend.`
-      : why === 'provider' ? `Tempo : le fournisseur vient de répondre par une erreur ; ses agents sont réduits de moitié un moment. Le départ attend.`
-      : `Tempo (${mode}) : l’abonnement a atteint la ligne du mode (${line} %) ; le départ attend de la place. La demande reste en file.`,
+    tempoWaits: (why: string, _mode: string, _line: number, at: string | null) =>
+      why === 'pause' ? 'Le travail automatique est en pause. Démarre quand tu le réactives, ou touche Démarrer maintenant.'
+      : why === 'hold' ? 'Démarre quand tu touches Démarrer maintenant.'
+      : why === 'step' ? `Départ prévu${at ? ` à ${at}` : ' au prochain créneau'}, dès qu’une machine est libre.`
+      : why === 'line' ? 'Démarre quand ton abonnement a de la place. Vérification automatique toutes les minutes.'
+      : why === 'provider' ? 'Démarre dès que le fournisseur répond à nouveau. Nouvelle tentative automatique.'
+      : 'Démarre dès que le travail en cours libère une place. Nouvelle tentative automatique.',
     fastNeedsMoney: 'Le mode rapide se paie en crédits, hors abonnement : le plafond d’argent du mois est à 0 (ou atteint). Seule la personne peut le relever, dans son usine.',
     installationReadOnly: 'Cette installation ne contient pas de dépôt source. Elle est consultable, mais aucun travail ne peut y être lancé.',
     repoNotFound: 'repo introuvable',
@@ -112,14 +111,13 @@ export default defineMessages({
     badRepo: 'invalid repo',
     sourceReadOnly: 'This source repository is read-only for weevils. No work was started; existing active sessions continue.',
     machineOff: (name: string) => `${name} is turned off in your factory: turn it back on to start work there.`,
-    tempoWaits: (why: string, mode: string, line: number, at: string | null) =>
-      why === 'pause' ? `Tempo is on Pause: nothing new starts until the person picks a mode or says "now". The request stays queued.`
-      : why === 'hold' ? `This repo is on Hold: it takes requests and starts nothing until the person says "now".`
-      : why === 'seats' ? `Tempo (${mode}): every seat of the machines online is taken; the start waits for one to free up (Tempo raises it again).`
-      : why === 'step' ? `Tempo (${mode}): new agents start in steps; the next step opens${at ? ` at ${at}` : ' soon'}. The request stays queued.`
-      : why === 'repo' ? `Tempo (${mode}): this repo already runs as many agents at once as it may; the start waits.`
-      : why === 'provider' ? `Tempo: the provider just answered with an error; its agents are halved for a while. The start waits.`
-      : `Tempo (${mode}): the subscription reached the mode's line (${line}%); the start waits for room. The request stays queued.`,
+    tempoWaits: (why: string, _mode: string, _line: number, at: string | null) =>
+      why === 'pause' ? 'Automatic work is paused. Starts when you turn it on, or tap Start now.'
+      : why === 'hold' ? 'Starts when you tap Start now.'
+      : why === 'step' ? `Scheduled for${at ? ` ${at}` : ' the next opening'}, as soon as a machine is free.`
+      : why === 'line' ? 'Starts when your subscription has room. Checked automatically every minute.'
+      : why === 'provider' ? 'Starts when the provider responds again. Retrying automatically.'
+      : 'Starts as soon as the current work frees a place. Retrying automatically.',
     fastNeedsMoney: 'Fast mode is paid in usage credits, outside the plan: this month’s money cap is 0 (or reached). Only the person can raise it, in their factory.',
     installationReadOnly: 'This installation has no source checkout. It is available to view, but work cannot be started here.',
     repoNotFound: 'repo not found',

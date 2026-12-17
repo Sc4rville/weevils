@@ -115,3 +115,37 @@ it('a session whose process is gone (its socket never connects) is a confirmed f
  expect(box2.get(other)?.status).toBe('uncertain')
  expect(box2.get(other)?.cause).toBeUndefined()
 })
+
+it('a held start keeps its identity, exposes its wait and Start now overrides its deadline once', async () => {
+ let attempts = 0
+ const run = vi.fn(async () => {
+   if (++attempts === 1) throw new OutboxDeferred(Date.now() + 3600000, 'Starts at the next opening', true)
+   expect(deliveryContext.getStore()?.startNow).toBe(true)
+   return { id: 'one-session' }
+ })
+ const box = new Outbox(dir, run)
+ box.accept(id, { url: '/api/sessions', body: { text: 'Fix the header' }, lane: 'project' })
+ await tick(); await tick()
+ expect(box.heldStarts()).toMatchObject([{ messageId: id, text: 'Fix the header' }])
+ expect(box.startNow(id)).toBe(true)
+ await tick(); await tick()
+ expect(box.get(id)).toMatchObject({ status: 'delivered', id: 'one-session' })
+ expect(box.startNow(id)).toBe(false)
+ expect(run).toHaveBeenCalledTimes(2)
+})
+it('an announced step deadline survives restart and carries the reserved start through', async () => {
+ let at = Date.now()
+ const clock = vi.spyOn(Date, 'now').mockImplementation(() => at)
+ const first = new Outbox(dir, async () => { throw new OutboxDeferred(at + 60000, 'Scheduled', true) })
+ first.accept(id, { url: '/api/sessions', body: {}, lane: 'project' })
+ await tick(); await tick()
+ at += 60000
+ const run = vi.fn(async () => {
+   expect(deliveryContext.getStore()?.stepDue).toBe(true)
+   return { id: 'started' }
+ })
+ const recovered = new Outbox(dir, run)
+ recovered.start(); await tick(); await tick()
+ expect(recovered.get(id)?.status).toBe('delivered')
+ clock.mockRestore()
+})

@@ -31,7 +31,7 @@ import { shortId, tokensOf, type Entry } from './boss-view.ts'
 import { looksSecret } from './memory.ts'
 // Times a model reads here are on the person's clock, never the machine's (a VPS runs in UTC).
 import { clock, stamp } from './user-time.ts'
-import { decide, speedMode } from './request-handling.ts'
+import { explicitTiming, decide, speedMode } from './request-handling.ts'
 
 // ---------------------------------------------------------------- types
 
@@ -505,7 +505,7 @@ export class Ledger {
   /** Answered, sent, to send now or queued (and why), from its state, the user's words and the speed mode. */
   private rehandle(a: Ask) {
     if (a.status === 'dropped') return
-    const d = decide({ state: a.status === 'done' ? (a.handling === 'sent' || a.dispatches.length ? 'dispatched' : 'done') : a.status, kind: a.kind, words: Ledger.words(a), mode: speedMode() })
+    const d = decide({ state: a.status === 'done' ? (a.handling === 'sent' || a.dispatches.length ? 'dispatched' : 'done') : a.status, kind: a.kind, words: [a.quote, ...(a.more ?? []).map(m => m.quote)].filter(w => explicitTiming(w)).at(-1) ?? Ledger.words(a), mode: speedMode() })
     a.handling = d.handling
     a.why = d.why
   }

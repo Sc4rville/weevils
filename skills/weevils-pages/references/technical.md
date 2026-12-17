@@ -28,26 +28,32 @@ The page runs **sandboxed, without an origin of its own**. In practice:
   anything with interaction or a designed look, write HTML.
 - Keep the folder lean: no `node_modules`, no build output you do not serve. Files over a few MB belong to media.
 
-## Pages of the pages band
+## The person's theme, and pages of the pages band
+
+Every page gets `weevils.css` at its address: the colours of the person's current theme as CSS variables (`--ink`,
+`--bg`, `--agent`, `--h24`, `--p0` … `--p15`, `--font`), light or dark like their app. Link it first
+(`<link rel="stylesheet" href="weevils.css">`) and build on it: the page's ground, ink and type are theirs, its
+accents and layout come from its subject. A Markdown page wears it by itself.
 
 A page made from the pages band (its folder is `~/.local/share/weevils/made-pages/<slug>`, with its brief in
-`CLAUDE.md` / `AGENTS.md`) reloads by itself when its files change, and gets two extra files at its address:
-
-- `weevils.json`: the person's weevils data, read-only (`sessions`, `automations`, `requests`, `projects`, `theme`,
-  `at`). Fetch it with a relative address; for a live page, at most every 10 seconds.
-- `weevils.css`: the colours of the person's current theme as CSS variables (`--ink`, `--bg`, `--agent`, `--h24`,
-  `--p0` … `--p15`, `--font`). Use it when the page should sit in the app's colours; it is not required.
+`CLAUDE.md` / `AGENTS.md`) reloads by itself when its files change, and also gets `weevils.json`: the person's
+weevils data, read-only (`sessions`, `automations`, `requests`, `projects`, `theme`, `at`). Fetch it with a relative
+address; for a live page, at most every 10 seconds.
 
 ## Publishing
 
 ```sh
-weevils page <folder|file> "Title" --kind report|preview|opportunities|library|render|proposal
+weevils page <folder|file> "Title" --kind report|preview|opportunities|library|render [--parent <slug>]
 weevils page list <items.json> "Title" [--kind opportunities]   # an actionable list built by weevils
 weevils page library "Title" <folder>…                          # a media library that sorts itself
-weevils page proposal <file.json|->                             # options to choose from, drawn by the app
+weevils page proposal <file.json|->                             # options to pick, drawn by the app as cards
 weevils pages                                                   # what is published
 weevils page <folder> "New title" --kind <kind> --slug <slug>   # rename, same address
 ```
+
+`--parent <slug>` files the page under another (a sub-page); published again without it, it stays where it was.
+A page links its sub-pages by their address (`/p/<kind>/<slug>`): they open in the same frame. A choice is a
+`weevils page proposal`, never a form of yours, and never a gate: its recommended option goes ahead meanwhile.
 
 Each prints a Markdown link: paste it as is. The same title and kind publish to the same address, so an update keeps
 its link.

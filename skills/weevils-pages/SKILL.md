@@ -1,6 +1,6 @@
 ---
 name: weevils-pages
-description: How every page made in weevils is designed. Use it before writing any page a person will open, and when asked to improve, redesign or polish one; a page published with `weevils page` (report, preview, opportunities, library, render, proposal), a page of the pages band, release notes, an explainer, a comparison, a plan, a dashboard, a list to act on, a mini tool, any HTML result. It gives the creed (every element earns its place, more useful content, beauty, interaction that answers), the method, page recipes, a starter kit and a bank of award-level references.
+description: How every page made in weevils is designed. Use it before writing any page a person will open, and when asked to improve, redesign or polish one; a page published with `weevils page` (report, preview, opportunities, library, render, proposal) and its sub-pages, a page of the pages band, release notes, an explainer, a comparison, a plan, a dashboard, a list to act on, a mini tool, any HTML result. It gives the creed (every element earns its place, more useful content, beauty, interaction that answers), the method, page recipes, a starter kit and a bank of award-level references.
 ---
 
 # Making a weevils page
@@ -9,7 +9,11 @@ A page is how weevils hands a person a result they can see and touch. They open 
 chat, often between two other things. In three seconds they should know what it is about and why it matters to them;
 in thirty they should have touched something and learned something; and they should want to come back to it.
 
-Inside a page you are free: the page does not wear the weevils app's look. Its look comes from its subject.
+A page is a designed document, as in Notion: it sits in the person's theme (`weevils.css`: their ground, ink and
+type, light or dark), and its accents, layout and one memorable element come from its subject. Something big is a
+page and its sub-pages (`--parent`), never one endless page. A choice is a proposal page the app draws (tappable
+cards, the recommended option marked, never a gate): never boxes to tick, « ? » buttons or anything rotated in a page
+of yours.
 
 ## The creed
 
@@ -76,7 +80,7 @@ Do these in order; the first four take minutes and decide everything.
 | File | Open it when |
 |---|---|
 | `references/philosophy.md` | the creed's reasons, with do and don't pairs (read once) |
-| `references/page-types.md` | choosing the structure of a report, release, list, library, render, proposal, tool, dashboard, explainer |
+| `references/page-types.md` | choosing the structure of a report, release, list, library, render, proposal, a page and its sub-pages, tool, dashboard, explainer |
 | `references/craft.md` | typography, colour, layout, components, motion, interaction, charts, media, words |
 | `references/anti-patterns.md` | checking a plan or a page for generic looks and weevils' don'ts |
 | `references/technical.md` | the page's sandbox, assets, CDN, weevils data for band pages, publishing, screenshots |

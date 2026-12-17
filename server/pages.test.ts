@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { pageLink, pageLinks, slugOf } from '../shared/pages.ts'
-import { ARCH_AROUND, ARCH_FILES, ARCH_ROWS, changedPieces, listItems, MACHINE_SLUG, PageRefused, Pages, scanLibrary, setSiteMark } from './pages.ts'
+import { ARCH_AROUND, ARCH_FILES, ARCH_ROWS, changedPieces, listItems, MACHINE_SLUG, pageHtml, PageRefused, Pages, scanLibrary, setSiteMark } from './pages.ts'
 import { pageMark } from './link-icons.ts'
 import A from './i18n/architecture.ts'
 
@@ -258,5 +258,49 @@ describe('pictures on a published page', () => {
     expect((await get(srcs[2])).body).toBe('PNG')
     const forged = `${base}/_file/${Buffer.from('/etc/hostname').toString('base64url')}.${srcs[2].slice(-16)}`
     expect((await get(forged)).status).toBe(404)
+  })
+})
+
+describe('sub-pages (17 Dec 2026, « des pages à l’intérieur, un peu à la Notion »)', () => {
+  it('files a page under another, keeps it there when published again, and lifts it to the top when its page goes', () => {
+    write('projects/trip/index.html', '<h1>Trip</h1>')
+    write('projects/hotels/index.html', '<h1>Hotels</h1>')
+    write('projects/rome/index.html', '<h1>Rome</h1>')
+    const trip = pages.publish({ path: path.join(tmp, 'projects/trip'), title: 'Trip', kind: 'report' })
+    const hotels = pages.publish({ path: path.join(tmp, 'projects/hotels'), title: 'Hotels', kind: 'report', parent: trip.slug })
+    const rome = pages.publish({ path: path.join(tmp, 'projects/rome'), title: 'Rome', kind: 'report', parent: hotels.slug })
+    expect(pages.list().find((p) => p.slug === hotels.slug)?.parent).toBe('trip')
+    // Published again without --parent: still where it was filed.
+    pages.publish({ path: path.join(tmp, 'projects/hotels'), title: 'Hotels', kind: 'report' })
+    expect(pages.get(hotels.slug)?.parent).toBe('trip')
+    // Never under itself or under its own sub-page; never under a page that does not exist.
+    expect(() => pages.publish({ path: path.join(tmp, 'projects/trip'), title: 'Trip', kind: 'report', parent: rome.slug })).toThrow(PageRefused)
+    expect(() => pages.publish({ path: path.join(tmp, 'projects/trip'), title: 'Trip', kind: 'report', parent: 'trip' })).toThrow(PageRefused)
+    expect(() => pages.publish({ path: path.join(tmp, 'projects/rome'), title: 'Rome', kind: 'report', parent: 'nowhere' })).toThrow(PageRefused)
+    // Its page deleted, a sub-page takes its place: Rome now sits under Trip.
+    pages.remove(hotels.slug)
+    expect(pages.get(rome.slug)?.parent).toBe('trip')
+    pages.remove(trip.slug)
+    expect(pages.get(rome.slug)?.parent).toBeUndefined()
+    // '' brings a page back to the top on purpose.
+    const again = pages.publish({ path: path.join(tmp, 'projects/trip'), title: 'Trip', kind: 'report' })
+    pages.publish({ path: path.join(tmp, 'projects/rome'), title: 'Rome', kind: 'report', parent: again.slug })
+    pages.publish({ path: path.join(tmp, 'projects/rome'), title: 'Rome', kind: 'report', parent: '' })
+    expect(pages.get(rome.slug)?.parent).toBeUndefined()
+  })
+})
+
+describe('a page linking its sub-pages', () => {
+  it('opens another page of this weevils at its own keyed address, in the same frame; unknown ones stay as written', () => {
+    const html = '<a href="/p/report/trip-hotels">Hotels</a> <a href="/p/report/nowhere">x</a> <a href="https://elsewhere.example/p/report/trip-hotels">y</a>'
+    const out = pageHtml(html, { base: '/api/page/K/trip', root: '/nowhere-on-disk', slug: 'trip', sign: () => undefined, link: (s) => (s === 'trip-hotels' ? '/api/page/KEY/trip-hotels/' : undefined) })
+    expect(out).toBe('<a href="/api/page/KEY/trip-hotels/">Hotels</a> <a href="/p/report/nowhere">x</a> <a href="https://elsewhere.example/p/report/trip-hotels">y</a>')
+  })
+  it('draws a Markdown page in the person\'s theme, with no line anywhere', async () => {
+    write('projects/notes/report.md', '# Trip\n\nThe short of it.\n\n> a quote\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n---\n\n[Hotels](/p/report/hotels)')
+    const p = pages.publish({ path: path.join(tmp, 'projects/notes/report.md'), title: 'Trip', kind: 'report' })
+    const r = await get(`/api/page/${pages.key(p.slug)}/${p.slug}/`)
+    expect(r.body).toContain('<link rel="stylesheet" href="weevils.css">')
+    expect(r.body).not.toMatch(/border(-left|-top)?:\s*[1-9]|text-decoration-thickness|solid var/)
   })
 })

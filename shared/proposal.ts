@@ -26,6 +26,9 @@ export interface ProposalItemInput {
   cost?: string
   /** A few plain paragraphs, unfolded by « Explain ». */
   details?: string
+  /** The one the source would go ahead with if the person says nothing (17 Dec 2026: a choice is never a gate). One
+   *  per page at least: none marked, the first is. */
+  recommended?: boolean
 }
 
 /** What `weevils page proposal <file.json>` reads. */
@@ -49,6 +52,8 @@ export interface ProposalItemView {
   what: string
   cost?: string
   details?: string
+  /** What happens if the person picks nothing: the source goes ahead with it. */
+  recommended?: boolean
   state: ProposalState
   /** Where it stands, one plain line (the session doing it, what came back, the commit that shows it). */
   note?: string
@@ -146,8 +151,10 @@ export function readProposal(raw: unknown): ProposalInput {
     seen.add(id)
     const cost = plainLine(it.cost, L.cost)
     const details = plainText(it.details, L.details)
-    return { id, title: t, what, ...(cost ? { cost } : {}), ...(details ? { details } : {}) }
+    return { id, title: t, what, ...(cost ? { cost } : {}), ...(details ? { details } : {}), ...(it.recommended === true ? { recommended: true } : {}) }
   })
+  // Never a gate: one option is always the one the work goes ahead with.
+  if (!items.some((i) => i.recommended)) items[0] = { ...items[0], recommended: true }
   const session = typeof b.session === 'string' && /^[\w-]{8,80}$/.test(b.session.trim()) ? b.session.trim() : ''
   const ask = typeof b.ask === 'string' && /^[a-z0-9-]{1,40}$/i.test(b.ask) ? b.ask : ''
   return { title, why, items, ...(session ? { session } : {}), ...(ask ? { ask } : {}) }

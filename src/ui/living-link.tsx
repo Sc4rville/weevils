@@ -304,6 +304,18 @@ export function WebPage({ path, title: given, pageKind }: { path: string; title:
     if (bare) refresh()
   }, [bare])
   const title = bare ? known?.title ?? given : given
+  // Its place among the pages, as in Notion: the page it sits under, and its own sub-pages (server/page-band.ts).
+  const { snap, push } = useApp()
+  const band = snap.pageBand ?? []
+  const parent = band.find((p) => p.slug === band.find((x) => x.slug === slug)?.parent)
+  const kids = band.filter((p) => p.parent === slug)
+  const go = (p: { path: string; title: string; kind: PageKind }) => push({ kind: 'webpage', path: p.path, title: p.title, pageKind: p.kind })
+  const family = parent || kids.length ? (
+    <span className="lp-family">
+      {parent && <button className="living lk-look lp-up" onClick={() => go(parent)}><Icon name="chevron" dir="left" />{parent.title}</button>}
+      {kids.map((k) => <button key={k.slug} className="living lk-look" onClick={() => go(k)}>{k.title}</button>)}
+    </span>
+  ) : undefined
   // Opened: the posts that brought this page are results seen, on every device (shared/results.ts).
   useEffect(() => {
     api.resultsSeen?.({ page: path })?.catch(() => undefined)
@@ -319,6 +331,7 @@ export function WebPage({ path, title: given, pageKind }: { path: string; title:
       slot="agent"
       kicker={t.kind(pageKind)}
       title={title}
+      meta={family}
       actions={
         <>
           {/* Asked once in place; deleted, the screen goes back (src/ui/page-delete.tsx). */}
@@ -329,7 +342,7 @@ export function WebPage({ path, title: given, pageKind }: { path: string; title:
         </>
       }
     >
-      <div className="lp-frame">
+      <div className={family ? 'lp-frame lp-in-family' : 'lp-frame'}>
         <iframe
           src={path}
           title={t.frame}

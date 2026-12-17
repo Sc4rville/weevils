@@ -4,6 +4,8 @@ import { defineMessages } from '../i18n.ts'
 export default defineMessages({
   fr: {
     noTitle: 'il faut un titre',
+    noParent: (slug: string) => `pas de page « ${slug} » sous laquelle la ranger (weevils pages les liste)`,
+    parentLoop: 'une page ne peut pas se ranger sous elle-même ni sous une de ses sous-pages',
     badKind: (kinds: string) => `type inconnu ; au choix : ${kinds}`,
     missing: 'fichier ou dossier introuvable',
     outside: 'hors de tes projets et des dossiers de weevils',
@@ -36,6 +38,8 @@ export default defineMessages({
   },
   en: {
     noTitle: 'a title is needed',
+    noParent: (slug: string) => `no page « ${slug} » to put it under (weevils pages lists them)`,
+    parentLoop: 'a page cannot sit under itself or one of its own sub-pages',
     badKind: (kinds: string) => `unknown kind; one of: ${kinds}`,
     missing: 'file or folder not found',
     outside: 'outside your projects and weevils’ folders',

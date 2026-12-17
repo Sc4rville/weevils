@@ -14,6 +14,7 @@ import { useT } from '../i18n'
 import M from '../i18n/proposal'
 import { useApp } from './app-context'
 import { Collapse, Composer, Prose } from './bits'
+import { Icon } from './icons'
 import { StreamedDraft } from './convo/thread'
 import { WebPage } from './living-link'
 import { PageDelete } from './page-delete'
@@ -131,7 +132,7 @@ export function ProposalPage({ slug, title }: { slug: string; title: string }) {
       {picked.length ? (
         <button type="button" className="pp-build" onClick={() => void send()} disabled={sending}>{sending ? t.sending : t.build(picked.length)}</button>
       ) : (
-        <p className="pp-hint">{view.sent ? t.sentTo(view.sent.to === 'boss' ? t.boss : who, hhmm(view.sent.at)) : t.tickHint}</p>
+        <p className="pp-hint">{view.sent ? t.sentTo(view.sent.to === 'boss' ? t.boss : who, hhmm(view.sent.at)) : t.goesAhead(view.items.find((i) => i.recommended)?.title ?? '')}</p>
       )}
     </div>
   )
@@ -145,7 +146,7 @@ export function ProposalPage({ slug, title }: { slug: string; title: string }) {
             <p className="pp-from">
               {view.from.session ? <button type="button" onClick={() => push({ kind: 'session', id: view.from.session! })}>{t.from(who, view.items.length)}</button> : t.from(who, view.items.length)}
             </p>
-            <ul className="pp-items">
+            <ul className="pp-cards">
               {view.items.map((i) => (
                 <Item key={i.id} slug={slug} item={i} ticked={picked.includes(i.id)} onTick={() => toggle(i.id)} unfolded={open.includes(i.id)}
                   onFold={() => setOpen((v) => (v.includes(i.id) ? v.filter((x) => x !== i.id) : [...v, i.id]))}
@@ -159,7 +160,8 @@ export function ProposalPage({ slug, title }: { slug: string; title: string }) {
   )
 }
 
-/** One option: its box and its line; under it, quietly, its cost or where it stands, and « Explain ». */
+/** One option, one card: the recommended one says so, a tap picks it (no box to tick, no « ? »); under it, quietly,
+ *  where it stands and a word to know more. */
 function Item({ slug, item: i, ticked, onTick, unfolded, onFold, talk, toBoss }: {
   slug: string
   item: ProposalItemView
@@ -199,19 +201,23 @@ function Item({ slug, item: i, ticked, onTick, unfolded, onFold, talk, toBoss }:
   const state = i.state === 'proposed' ? null : (
     <StateLine item={i} toBoss={toBoss} open={i.session ? () => push({ kind: 'session', id: i.session! }) : undefined} />
   )
+  const more = !!i.details || i.state === 'proposed' || !!i.talk
   return (
-    <li className={`pp-item s-${i.state}${checked ? ' on' : ''}${i.live ? ' live' : ''}`}>
-      <button type="button" className="pp-row" role="checkbox" aria-checked={checked} aria-disabled={!canTick} aria-label={t.tick(i.title)} onClick={canTick ? onTick : fold}>
-        <span className="pp-box" aria-hidden />
-        <span className="pp-text">
-          <span className="pp-title">{i.title}</span>
-          <span className="pp-what">{i.what}</span>
-        </span>
+    <li className={`pp-card s-${i.state}${checked ? ' on' : ''}${i.live ? ' live' : ''}`}>
+      {/* The whole card is the choice: a tap picks it, again unpicks it. Picked, it takes the ink (src/ui/proposal.css). */}
+      <button type="button" className="pp-pick" aria-pressed={checked} aria-disabled={!canTick} aria-label={t.tick(i.title)} onClick={canTick ? onTick : fold}>
+        {i.recommended && <span className="pp-rec">{t.recommended}</span>}
+        <span className="pp-title">{i.title}</span>
+        <span className="pp-what">{i.what}</span>
+        {i.state === 'proposed' && i.cost && <span className="pp-cost">{i.cost}</span>}
+        <span className="pp-mark" aria-hidden><Icon name="check" /></span>
       </button>
-      <p className="pp-meta">
-        {state ?? (i.cost && <span className="pp-cost">{i.cost}</span>)}
-        <button type="button" className="pp-explain" aria-expanded={unfolded} onClick={fold}>{unfolded ? t.hide : t.explain}</button>
-      </p>
+      {(state || more) && (
+        <p className="pp-meta">
+          {state}
+          {more && <button type="button" className="pp-explain" aria-expanded={unfolded} onClick={fold}>{unfolded ? t.hide : t.explain}</button>}
+        </p>
+      )}
       <Collapse open={unfolded}>
         <div className="pp-fold">
           {state && i.cost && <p className="pp-cost-full">{i.cost}</p>}

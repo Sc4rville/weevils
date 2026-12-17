@@ -85,8 +85,8 @@ function render(s: Snapshot, node: React.ReactNode) {
 }
 const flush = () => act(() => new Promise((r) => setTimeout(r, 30)))
 const click = (el: Element | null | undefined) => act(async () => void (el as HTMLElement).click())
-const boxes = () => [...host.querySelectorAll<HTMLElement>('[role="checkbox"]')]
-const row = (id: string) => host.querySelectorAll('.pp-item')[(fx.view as ProposalView).items.findIndex((i) => i.id === id)] as HTMLElement
+const boxes = () => [...host.querySelectorAll<HTMLElement>('.pp-pick')]
+const row = (id: string) => host.querySelectorAll('.pp-card')[(fx.view as ProposalView).items.findIndex((i) => i.id === id)] as HTMLElement
 const foot = () => host.querySelector('.pp-foot')?.textContent ?? ''
 
 beforeEach(() => {
@@ -110,16 +110,20 @@ afterEach(() => {
 })
 
 describe('proposal page', () => {
-  it('reads at once: the why, then one line per option with a box, and the hint instead of an action', async () => {
-    fx.view = page([item('a', { cost: 'An hour' }), item('b'), item('c')])
+  it('reads at once: the why, then one card per option, the recommended one said, and what happens with no pick', async () => {
+    fx.view = page([item('a', { cost: 'An hour', recommended: true }), item('b'), item('c')])
     render(snap(), <ProposalPage slug="pitch" title="The pitch" />)
     await flush()
     expect(host.querySelector('.pp-why')!.textContent).toBe('Three ways to make the app calmer.')
     expect(host.querySelector('.pp-from')!.textContent).toBe('From « Calm app » · 3 options')
-    expect(boxes().map((b) => b.getAttribute('aria-checked'))).toEqual(['false', 'false', 'false'])
+    expect(boxes().map((b) => b.getAttribute('aria-pressed'))).toEqual(['false', 'false', 'false'])
     expect(row('a').querySelector('.pp-title')!.textContent).toBe('Title a')
     expect(row('a').querySelector('.pp-cost')!.textContent).toBe('An hour')
-    expect(foot()).toBe('Tick what you want built.')
+    expect(row('a').querySelector('.pp-rec')!.textContent).toBe('Recommended')
+    expect(row('b').querySelector('.pp-rec')).toBeNull()
+    // No box to tick, no « ? »: a card, picked by a tap.
+    expect(host.querySelector('[role="checkbox"], .pp-box')).toBeNull()
+    expect(foot()).toBe('If you pick nothing, it goes ahead with “Title a”.')
     expect(host.querySelector('.pp-build')).toBeNull()
     // The session that wrote it opens with a tap.
     await click(host.querySelector('.pp-from button'))
@@ -132,10 +136,10 @@ describe('proposal page', () => {
     await flush()
     await click(boxes()[0])
     await click(boxes()[2])
-    expect(boxes().map((b) => b.getAttribute('aria-checked'))).toEqual(['true', 'false', 'true'])
-    expect(host.querySelector('.pp-build')!.textContent).toBe('Build the 2 I ticked')
+    expect(boxes().map((b) => b.getAttribute('aria-pressed'))).toEqual(['true', 'false', 'true'])
+    expect(host.querySelector('.pp-build')!.textContent).toBe('Build these 2')
     await click(boxes()[2])
-    expect(host.querySelector('.pp-build')!.textContent).toBe('Build the one I ticked')
+    expect(host.querySelector('.pp-build')!.textContent).toBe('Build this one')
     await click(boxes()[2])
 
     // A reload (or a trip back) keeps what was ticked and not sent.
@@ -143,7 +147,7 @@ describe('proposal page', () => {
     root = createRoot(host)
     render(snap(), <ProposalPage slug="pitch" title="The pitch" />)
     await flush()
-    expect(boxes().map((b) => b.getAttribute('aria-checked'))).toEqual(['true', 'false', 'true'])
+    expect(boxes().map((b) => b.getAttribute('aria-pressed'))).toEqual(['true', 'false', 'true'])
 
     fx.afterSend = page([item('a', { state: 'chosen', ask: 'r1' }), item('b', { state: 'declined' }), item('c', { state: 'chosen', ask: 'r2' })], { sent: { at: NOW, count: 2, to: 'session' } })
     await click(host.querySelector('.pp-build'))
@@ -153,10 +157,10 @@ describe('proposal page', () => {
     expect(row('a').querySelector('.pp-state')!.textContent).toBe('Chosen · not started yet')
     expect(row('b').querySelector('.pp-state')!.textContent).toBe('Not now')
     // Chosen: shown ticked, no longer a box to untick; not now: can still be ticked later.
-    expect(boxes().map((b) => [b.getAttribute('aria-checked'), b.getAttribute('aria-disabled')])).toEqual([['true', 'true'], ['false', 'false'], ['true', 'true']])
+    expect(boxes().map((b) => [b.getAttribute('aria-pressed'), b.getAttribute('aria-disabled')])).toEqual([['true', 'true'], ['false', 'false'], ['true', 'true']])
     expect(localStorage.getItem('weevils-proposal-ticks:pitch')).toBeNull()
     await click(boxes()[1])
-    expect(host.querySelector('.pp-build')!.textContent).toBe('Build the one I ticked')
+    expect(host.querySelector('.pp-build')!.textContent).toBe('Build this one')
   })
 
   it('says the truth of each item: building (live), needs you, done and verified; its session opens', async () => {

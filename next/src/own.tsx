@@ -15,7 +15,7 @@ import { G, Icon } from '../../src/ui/icons.tsx'
 import { ThemeLine } from '../../src/ui/prefs.tsx'
 import { Shell } from '../../src/ui/shell.tsx'
 import { foldPrefs, saveFold } from './fold.ts'
-import { pageOf, type NxPage } from './pages.tsx'
+import { pageOf, pageTree, type NxPage } from './pages.tsx'
 
 export type OwnPage = { kind: 'own' }
 
@@ -143,7 +143,7 @@ export function NextOwnPage() {
   const { snap, push } = useApp()
   const go = (p: Page | ReturnType<typeof pageOf>) => push(p as Page)
   const autos = (snap.optimizers ?? []).filter((o) => o.state !== 'proposed' && o.state !== 'refused')
-  const pages = snap.pageBand ?? []
+  const pages = pageTree(snap.pageBand ?? []).top
   const themes = snap.config?.custom?.themes?.length ?? 0
   const author = !!snap.config?.author
   const version = snap.config?.version

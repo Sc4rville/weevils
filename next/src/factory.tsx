@@ -30,7 +30,7 @@ import { call } from './data.ts'
 import { Flip } from './flip.tsx'
 import { machineLine } from './machine-line.ts'
 import { foldPrefs, saveFold } from './fold.ts'
-import { PageMark, pageOf, PAGES_SLOT, pageSub, type NxPage } from './pages.tsx'
+import { PageMark, pageOf, PAGES_SLOT, pageSub, pageTree, type NxPage } from './pages.tsx'
 import { Pin, PinMark } from './pin.tsx'
 
 // ---------------------------------------------------------------- data
@@ -563,8 +563,10 @@ export function FactorySection({ snap, colors, page, toBoss, openSession, autos 
   const [gOpen, gFold] = useFold('__factory_pages')
   const [earlierOpen, earlierFold] = useFold('__factory_pages_earlier')
   const pb = useT(PB)
-  const pagesNow = (snap.pageBand ?? []).filter((p) => !p.earlier)
-  const pagesEarlier = (snap.pageBand ?? []).filter((p) => p.earlier)
+  // The pages at the top only, as the side bar's tree (pages.tsx): a sub-page is reached from its page.
+  const pagesTop = pageTree(snap.pageBand ?? []).top
+  const pagesNow = pagesTop.filter((p) => !p.earlier)
+  const pagesEarlier = pagesTop.filter((p) => p.earlier)
   const pageBand = (p: BandPage, at: number) => {
     const sub = pageSub(p, pb)
     return (
@@ -713,8 +715,8 @@ export function FactorySection({ snap, colors, page, toBoss, openSession, autos 
       {newAuto && <PlusBand step={step(aOpen)} label="New automation" onClick={newAuto} />}
     </>,
     pages: () => <>
-      {/* As the pages band (pages.tsx): what waits on you first, then what is being built, then the newest; the
-          settled ones behind « N earlier ». */}
+      {/* As the pages band (pages.tsx): what is being built first, then the newest; the settled ones behind
+          « N earlier ». */}
       {pagesNow.map((p) => pageBand(p, step(gOpen)))}
       {pagesEarlier.length > 0 && <FoldLine step={step(gOpen)} n={pagesEarlier.length} word="earlier" open={earlierOpen} onClick={earlierFold} />}
       <Collapse open={earlierOpen}>

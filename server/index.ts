@@ -1127,7 +1127,9 @@ w.proposals = proposals
 let stylesheet: string | null | undefined
 pages.extra = (slug, rest) => {
   if (rest !== '/weevils.json' && rest !== '/weevils.css') return undefined
-  if (!pageBand.made(slug)) return undefined
+  // The theme (colours, type, nothing else) is every page's to wear: a page follows the person's look (a Markdown page
+  // always, server/page-markdown.ts). What weevils knows (weevils.json) is only a made page's.
+  if (rest === '/weevils.json' && !pageBand.made(slug)) return undefined
   const snap = w.snapshot()
   // The person's own themes first (server/custom-layer.ts): a made page wears theirs too.
   if (rest === '/weevils.css') {
@@ -1249,12 +1251,13 @@ const routes: [string, RegExp, Handler][] = [
       if (b.build === 'proposal') {
         // The session that ran the command (its id, as the CLI found it): the choice goes back to it.
         const v = proposals.publish(b.proposal, { caller: typeof b.session === 'string' ? b.session : undefined, from })
-        return json(res, 200, { slug: v.slug, kind: 'proposal', title: v.title, path: v.path, url: pageUrl(req, v.path) })
+        return json(res, 200, { slug: v.slug, kind: 'proposal', title: v.title, path: v.path, url: pageUrl(req, v.path), recommended: v.items.filter((i) => i.recommended).map((i) => i.title) })
       }
+      const parent = typeof b.parent === 'string' ? b.parent : undefined
       const page = b.build === 'machine' ? pages.publishMachine(from)
-        : b.build === 'list' ? pages.publishList({ source: at(b.path), title: b.title, kind: b.kind, from, slug: b.slug })
-        : b.build === 'library' ? pages.publishLibrary({ roots: (Array.isArray(b.roots) ? b.roots : [b.path]).map(at), title: b.title, from, slug: b.slug })
-        : pages.publish({ path: at(b.path), title: b.title, kind: b.kind, from, slug: b.slug })
+        : b.build === 'list' ? pages.publishList({ source: at(b.path), title: b.title, kind: b.kind, from, slug: b.slug, parent })
+        : b.build === 'library' ? pages.publishLibrary({ roots: (Array.isArray(b.roots) ? b.roots : [b.path]).map(at), title: b.title, from, slug: b.slug, parent })
+        : pages.publish({ path: at(b.path), title: b.title, kind: b.kind, from, slug: b.slug, parent })
       json(res, 200, { slug: page.slug, kind: page.kind, title: page.title, path: page.path, url: pageUrl(req, page.path) })
     } catch (e) {
       json(res, e instanceof PageRefused ? 400 : 500, { error: (e as Error).message })

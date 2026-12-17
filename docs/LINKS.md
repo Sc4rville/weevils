@@ -129,20 +129,28 @@ not the rule: a page's look comes from its subject.
 
 ## The pages band
 
-next's side bar has a « pages » band (or Your factory's « Pages »): every page of this weevils, anything they ask for,
-in the order that matters (server/page-band.ts smartBand, computed with each snapshot, never by a model):
+next's side bar has a « pages » band (or Your factory's « Pages »): every page of this weevils as a tree of documents,
+as in Notion (17 Dec 2026, « tu fais des pages à l'intérieur, un peu à la Notion, parce que là c'est juste le bordel
+sur la sidebar »), in the order that matters (server/page-band.ts smartBand, computed with each snapshot):
 
-- **What waits on the person first**: a proposal nobody answered yet, its band's tone and a session's « waits » mark,
-  « 3 choices wait for you » under its name, whatever its age (weevboss's thread shows the same line until it is
-  answered).
+- **Only the pages at the top.** A sub-page (`weevils page … --parent <slug>`) shows under its page once that page's
+  chevron unfolds it (the band's own « ch » key on the row's right), folded by default, the choice kept on the
+  device. A sub-page whose page is gone stands at the top; a deleted page's sub-pages take its place.
+- **A choice nobody made yet first**: a proposal page, its page mark (never a « ? »), « 3 options, one recommended »
+  under its name, no tone: it holds nothing up (the work goes ahead with the recommended option).
 - **Then what is being built**: a page made here while its conversation works, a proposal while the options chosen on
-  it are under way (« 2 being built »), with the turning star.
-- **Then the newest**, by its last change (its files, or a choice moved on it). No line under the name: nothing waits.
-- **The settled ones last, folded under « N earlier »**, in a space of their own that scrolls inside itself, like a
-  project's finished sessions: a proposal answered and built a day after its last move; any page nobody kept two days
-  after its last change. A page made here, or kept (`weevils page pin <slug>`), stays in view however old.
+  it are under way, with the turning star.
+- **Then the newest**, by the last change in it or under it. No line under the name.
+- **The settled ones last, folded under « N earlier »**: a page nobody kept two days after the last change in its
+  tree, its sub-pages with it, never alone. A page made here, or kept (`weevils page pin <slug>`), stays in view.
+- The list scrolls inside its own space; the side bar never grows with it.
 - weevils' own pages (requests, automations, repositories, how it works) show only when kept, and are never deleted:
   they are published again at every start.
+
+**A page's screen** says where it sits: under its title, the page it sits under (a chevron and its name) and its
+sub-pages, each a living link (src/ui/living-link.tsx WebPage). Inside the page, a link to `/p/<kind>/<slug>` of
+another page opens it in the same frame (server/pages.ts pageHtml). Every page gets `weevils.css`, the person's
+theme; a Markdown page wears it, drawn as a designed document without a line (server/page-markdown.ts).
 
 **Deleting a page.** Its own screen has a bin key in its head, beside its other keys (src/ui/page-delete.tsx): it asks
 once in place (« Delete this page? Delete · Keep it »), then the screen goes back. `DELETE /api/pages/<slug>` (a
@@ -223,6 +231,14 @@ address, opens that second kind as a page of the app (sandboxed, below).
   builds its addresses in ways none of the above sees (CSS-in-JS with root paths, say) may miss a file.
 
 ## Proposals
+
+**Redrawn and never a gate (17 Dec 2026).** The owner first wanted choice pages gone (« les questionnaires… ils sont
+horribles »), then kept them (« il aimait toucher des options sur son téléphone et les voir construites ; seul le look
+était affreux ») and added « faut pas que ce soit bloquant »: each option is a tappable card (no box to tick, no « ? »,
+nothing rotated), picked it takes the ink; every page has a recommended option (`"recommended": true`, else the
+first), marked on its card; the foot says what happens with no pick (« If you pick nothing, it goes ahead with … »).
+The session that published goes ahead with that option at once; only spending money, publishing outside or deleting
+for good waits for the pick. « Explain » is « More about it ». The rest below stands.
 
 A pitch, a set of options, any choice the person has to make from several items is one page of kind `proposal`,
 never a report sent as a link. The app draws it itself, inside Pages: the page's one line of why, then each option

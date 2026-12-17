@@ -1,4 +1,5 @@
-// The « pages » band (docs/LINKS.md, « The pages band »): the person's own pages, in next's side bar. A page made there
+// The « pages » band (docs/LINKS.md, « The pages band »): the person's own pages, in next's side bar, as a tree: a page
+// may hold sub-pages (`weevils page … --parent <slug>`), shown when it is unfolded. A page made there
 // is a living link (server/pages.ts, kind preview) served from its own folder in weevils' data, <data>/made-pages/<slug>,
 // and built by a conversation: an ordinary agent session working in that folder, told its job by the folder's
 // CLAUDE.md / AGENTS.md. A page published elsewhere (a report…) can join the band too, without a conversation.
@@ -183,12 +184,16 @@ export class PageBand {
 const builtin = (p: Pick<PageMeta, 'build'>) => p.build?.type === 'collection' || p.build?.type === 'machine'
 
 /**
- * The band, worked out (pure, tested): which page waits on the person, which is being built, which settled.
+ * The band, worked out (pure, tested): a tree of documents, as in Notion. The side bar shows the pages at the top and
+ * a page's sub-pages when it is unfolded (next/src/pages.tsx).
  *
- * - A proposal nobody answered waits (its options counted), whatever its age: weevboss's thread says so too. Answered,
- *   it is being built while chosen options are under way, then settles a day after its last move.
+ * - A proposal nobody answered comes first (its options counted): a quick way to steer, never a gate (the session goes
+ *   ahead with its recommended option). Answered, it is being built while chosen options are under way, then settles
+ *   a day after its last move.
+ * - A sub-page names its parent (`weevils page … --parent <slug>`); a parent gone or not in the band: at the top.
  * - A page made here is being built while its conversation works; it is the person's own: never settled.
- * - A page kept in the band (`weevils page pin`) stays in view; any other settles two days after its last change.
+ * - A page kept in the band (`weevils page pin`) stays in view; any other settles two days after the last change in it
+ *   or under it, then waits under « N earlier ». A sub-page settles with its parent, never alone.
  * - weevils' own pages are listed only when kept.
  */
 export function smartBand(o: {
@@ -201,7 +206,8 @@ export function smartBand(o: {
   now: number
 }): BandPage[] {
   const working = new Set(o.sessions.filter((s) => s.status === 'working').map((s) => s.id))
-  const rows = o.pages.flatMap((p): BandPage[] => {
+  type Row = BandPage & { kept: boolean; settled: boolean }
+  const rows = o.pages.flatMap((p): Row[] => {
     const entry = o.kept.get(p.slug)
     const own = builtin(p)
     if (own && !entry) return []
@@ -210,19 +216,42 @@ export function smartBand(o: {
     const at = Math.max(p.updatedAt, session ? o.stamp(p) : 0, status?.at ?? 0)
     const state: BandPage['state'] = status?.waiting ? 'waits' : (session && working.has(session)) || status?.building ? 'building' : undefined
     const count = status?.waiting || (state === 'building' && status?.building) || 0
-    const earlier = !state && (status ? o.now - at > SETTLED_MS : !entry && o.now - at > RECENT_MS)
     return [{
       slug: p.slug, title: p.title, kind: p.kind, path: p.path,
       ...(session ? { session } : {}),
+      ...(p.parent ? { parent: p.parent } : {}),
       at,
       ...(state ? { state } : {}),
       ...(count ? { count } : {}),
-      ...(earlier ? { earlier: true as const } : {}),
       ...(own ? { builtin: true as const } : {}),
+      // A proposal settles by its own clock (a day after its last move), kept or not.
+      kept: !!entry && !status,
+      settled: !!status && !state && o.now - at > SETTLED_MS,
     }]
   })
+  const bySlug = new Map(rows.map((r) => [r.slug, r]))
+  // A parent that is not in the band (gone, weevils' own and not kept): the page stands at the top.
+  for (const r of rows) if (r.parent && (r.parent === r.slug || !bySlug.has(r.parent))) delete r.parent
+  const top = (r: Row) => {
+    let at = r
+    for (let n = 0; at.parent && n < 64; n++) at = bySlug.get(at.parent)!
+    return at
+  }
+  // A page's life is its whole tree's: the newest change under it, kept or alive anywhere in it.
+  const tree = new Map<string, { at: number; kept: boolean; alive: boolean }>()
+  for (const r of rows) {
+    const t = top(r)
+    const was = tree.get(t.slug) ?? { at: 0, kept: false, alive: false }
+    tree.set(t.slug, { at: Math.max(was.at, r.at ?? 0), kept: was.kept || r.kept, alive: was.alive || !!r.state })
+  }
+  const out = rows.map(({ kept: _k, settled, ...r }): BandPage => {
+    if (r.parent) return r
+    const t = tree.get(r.slug)!
+    const earlier = !t.alive && (r.kind === 'proposal' ? settled : !t.kept && o.now - t.at > RECENT_MS)
+    return { ...r, at: t.at, ...(earlier ? { earlier: true as const } : {}) }
+  })
   const rank = (p: BandPage) => (p.earlier ? 3 : p.state === 'waits' ? 0 : p.state === 'building' ? 1 : 2)
-  return rows.sort((a, b) => rank(a) - rank(b) || (b.at ?? 0) - (a.at ?? 0))
+  return out.sort((a, b) => rank(a) - rank(b) || (b.at ?? 0) - (a.at ?? 0))
 }
 
 /** The idea, as the page's first title: its first line, at most 60 characters on a word. */

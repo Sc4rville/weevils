@@ -1229,7 +1229,16 @@ html ::-webkit-scrollbar { display: none; }
   scrollbar-width: none; padding-bottom: 24px;
   mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
 }
-:is(.nx-done-scroll, .settings-band .theme-pick)::-webkit-scrollbar { display: none; }
+:is(.nx-done-scroll, .settings-band .theme-pick, .nx-pages-tree)::-webkit-scrollbar { display: none; }
+/* The pages band's tree (pages.tsx PagesSection): the same space of its own, a little taller, its fade only once it
+   holds more than it shows. */
+.nx-pages-tree { max-height: min(440px, 52dvh); overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+/* A page holding sub-pages: its row, then the side bar's own « ch » chevron on its right (as a project's line), on
+   one tone; its sub-pages unfold under its name, as an automation's runs (.nx-run). */
+.nx-page-line { display: flex; align-items: center; padding-right: 6px; background: oklch(from var(--c) calc(l + var(--dl) * var(--step, 0) * 0.22) c h); }
+.nx-page-line > .nx-row.nx-sub { flex: 1; min-width: 0; background: transparent; }
+.nx-page-line .chars { display: flex; flex: none; }
+.nx-page-line .ch { background: none; border: 0; color: var(--ink); }
 
 /* The reading column (2026-12-17): one width for a thread, its typing line, a session's page and the box under them.
    Wide reading (wide.tsx) widens it on a large screen only; its sign shows there only. */

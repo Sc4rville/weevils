@@ -16,6 +16,9 @@ export interface PageInfo {
   /** Path on the weevils host: /p/<kind>/<slug> */
   path: string
   updatedAt: number
+  /** The page it sits under (its slug), as a sub-page sits in a Notion page: the side bar shows it when its parent is
+   *  unfolded, the parent's screen lists it. Absent: a page of its own. */
+  parent?: string
 }
 
 const PATH_RE = new RegExp(`^/p/(${PAGE_KINDS.join('|')})/([a-z0-9][a-z0-9-]{0,79})/?$`)

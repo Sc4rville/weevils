@@ -101,7 +101,7 @@ export class Pages {
     return this.read()
       .filter((p) => fs.existsSync(path.join(p.root, p.entry)))
       .sort((a, b) => b.updatedAt - a.updatedAt)
-      .map(({ slug, kind, title, path, updatedAt }) => ({ slug, kind, title, path, updatedAt }))
+      .map(({ slug, kind, title, path, updatedAt, parent }) => ({ slug, kind, title, path, updatedAt, ...(parent ? { parent } : {}) }))
   }
 
   get(slug: string): PageMeta | undefined {
@@ -161,7 +161,8 @@ export class Pages {
     return { title: tt, kind }
   }
 
-  /** Same kind and title: same page (its address stays). Otherwise a free slug. */
+  /** Same kind and title: same page (its address stays). Otherwise a free slug. `parent`: the page it sits under; not
+   *  given, a page published again keeps the one it had. */
   private save(meta: Omit<PageMeta, 'slug' | 'path' | 'createdAt' | 'updatedAt'>, wanted?: string): PageMeta {
     const list = this.read()
     const base = slugOf(wanted || meta.title)
@@ -170,13 +171,26 @@ export class Pages {
     let slug = same?.slug ?? base
     for (let i = 2; !same && list.some((p) => p.slug === slug); i++) slug = `${base}-${i}`
     const now = Date.now()
-    const page: PageMeta = { ...meta, slug, path: pagePath(meta.kind, slug), createdAt: same?.createdAt ?? now, updatedAt: now }
+    const parent = meta.parent === undefined ? same?.parent : this.parentFor(list, slug, meta.parent)
+    const { parent: _asked, ...rest } = meta
+    const page: PageMeta = { ...rest, ...(parent ? { parent } : {}), slug, path: pagePath(meta.kind, slug), createdAt: same?.createdAt ?? now, updatedAt: now }
     this.write([...list.filter((p) => p.slug !== slug), page])
     return page
   }
 
+  /** The page a page sits under: one that exists, never itself nor one of its own sub-pages. '' : back to the top. */
+  private parentFor(list: PageMeta[], slug: string, asked: string): string | undefined {
+    const want = asked.trim()
+    if (!want) return undefined
+    const t = tr(M)
+    if (!list.some((p) => p.slug === want)) throw new PageRefused(t.noParent(want))
+    const up = new Map(list.map((p) => [p.slug, p.parent]))
+    for (let at: string | undefined = want, n = 0; at && n < 64; at = up.get(at), n++) if (at === slug) throw new PageRefused(t.parentLoop)
+    return want
+  }
+
   /** A folder (its index.html opens) or one file, served where it is. */
-  publish(o: { path: string; title: unknown; kind: unknown; from?: string; slug?: string }): PageMeta {
+  publish(o: { path: string; title: unknown; kind: unknown; from?: string; slug?: string; parent?: string }): PageMeta {
     const t = tr(M)
     const { title, kind } = this.check(o.title, o.kind)
     const abs = path.resolve(o.path)
@@ -186,11 +200,11 @@ export class Pages {
     const root = dir ? abs : path.dirname(abs)
     const entry = dir ? 'index.html' : path.basename(abs)
     if (!fs.existsSync(path.join(root, entry))) throw new PageRefused(t.missing)
-    return this.save({ kind, title, root, entry, from: o.from }, o.slug)
+    return this.save({ kind, title, root, entry, from: o.from, parent: o.parent }, o.slug)
   }
 
   /** An actionable list from a JSON file of items or leads, rebuilt when that file changes. */
-  publishList(o: { source: string; title: unknown; kind: unknown; from?: string; slug?: string }): PageMeta {
+  publishList(o: { source: string; title: unknown; kind: unknown; from?: string; slug?: string; parent?: string }): PageMeta {
     const t = tr(M)
     const { title, kind } = this.check(o.title, o.kind)
     const source = path.resolve(o.source)
@@ -200,7 +214,7 @@ export class Pages {
     const slug = this.slugFor(title, kind, o.slug)
     const root = path.join(this.dir, slug)
     writeListPage(root, title, items)
-    return this.save({ kind, title, root, entry: 'index.html', from: o.from, build: { type: 'list', source, mtime: fs.statSync(source).mtimeMs } }, slug)
+    return this.save({ kind, title, root, entry: 'index.html', from: o.from, parent: o.parent, build: { type: 'list', source, mtime: fs.statSync(source).mtimeMs } }, slug)
   }
 
   publishCollection(source: string, title: string): PageMeta {
@@ -234,7 +248,7 @@ export class Pages {
   }
 
   /** The media of some folders, organised by project and series; rebuilt when opened if older than ten minutes. */
-  publishLibrary(o: { roots: string[]; title: unknown; from?: string; slug?: string }): PageMeta {
+  publishLibrary(o: { roots: string[]; title: unknown; from?: string; slug?: string; parent?: string }): PageMeta {
     const t = tr(M)
     const { title } = this.check(o.title, 'library')
     const roots = (o.roots ?? []).map((r) => path.resolve(r)).filter((r) => fs.existsSync(r) && fs.statSync(r).isDirectory())
@@ -243,7 +257,7 @@ export class Pages {
     const slug = this.slugFor(title, 'library', o.slug)
     const root = path.join(this.dir, slug)
     writeLibraryPage(root, title, roots)
-    return this.save({ kind: 'library', title, root, entry: 'index.html', from: o.from, build: { type: 'library', roots, at: Date.now() } }, slug)
+    return this.save({ kind: 'library', title, root, entry: 'index.html', from: o.from, parent: o.parent, build: { type: 'library', roots, at: Date.now() } }, slug)
   }
 
   private slugFor(title: string, kind: PageKind, wanted?: string): string {
@@ -261,7 +275,8 @@ export class Pages {
     const list = this.read()
     const page = list.find((p) => p.slug === slug)
     if (!page) return false
-    this.write(list.filter((p) => p !== page))
+    // Its sub-pages are not lost with it: they take its place (its own parent, or the top).
+    this.write(list.filter((p) => p !== page).map((p) => (p.parent === slug ? withParent(p, page.parent) : p)))
     if (page.build && path.dirname(page.root) === this.dir) fs.rmSync(page.root, { recursive: true, force: true })
     return true
   }
@@ -358,12 +373,12 @@ export class Pages {
     // A page's HTML: its addresses that would miss (from the site's root, or a full path on this machine) are made to
     // point at the page's own files, so its pictures always show (2026-12-07, a page whose 12 pictures got the app).
     if (/\.html?$/i.test(file) && req.method === 'GET' && fs.statSync(file).size < 8 << 20) {
-      const html = pageHtml(fs.readFileSync(file, 'utf8'), { base: `/api/page/${key}/${slug}`, root, slug, sign: (abs) => (this.inside(abs) ? this.fileSig(slug, abs) : undefined) })
+      const html = pageHtml(fs.readFileSync(file, 'utf8'), { base: `/api/page/${key}/${slug}`, root, slug, sign: (abs) => (this.inside(abs) ? this.fileSig(slug, abs) : undefined), link: (other) => (this.get(other) ? `/api/page/${this.key(other)}/${other}/` : undefined) })
       return sendText(res, file, html)
     }
     // A Markdown file is shown formatted, never as its raw text (page-markdown.ts).
     if (/\.(md|markdown)$/i.test(file) && req.method === 'GET' && fs.statSync(file).size < 8 << 20) {
-      const html = pageHtml(markdownPage(fs.readFileSync(file, 'utf8'), page.title), { base: `/api/page/${key}/${slug}`, root, slug, sign: (abs) => (this.inside(abs) ? this.fileSig(slug, abs) : undefined) })
+      const html = pageHtml(markdownPage(fs.readFileSync(file, 'utf8'), page.title), { base: `/api/page/${key}/${slug}`, root, slug, sign: (abs) => (this.inside(abs) ? this.fileSig(slug, abs) : undefined), link: (other) => (this.get(other) ? `/api/page/${this.key(other)}/${other}/` : undefined) })
       return sendText(res, 'page.html', html)
     }
     sendFile(req, res, file)
@@ -394,6 +409,11 @@ export class Pages {
   }
 }
 
+const withParent = (p: PageMeta, parent: string | undefined): PageMeta => {
+  const { parent: _old, ...rest } = p
+  return parent ? { ...rest, parent } : rest
+}
+
 /** Every file of a page. The page runs sandboxed, with no origin of its own: what it loads from its own folder with
  *  CORS (a module script, a font, a fetch of its JSON, an image marked crossorigin) needs `access-control-allow-origin`
  *  or the browser refuses it and the page stays empty. The key in the address is the access, not the origin. */
@@ -421,11 +441,12 @@ const SHOWN_EXT = new Set([...Object.keys(MEDIA_EXT), '.svg', '.css', '.js', '.m
  * instead, and a full path on this machine (« /home/…/shot.png », « file:///… ») reaches nothing. So, in src, href,
  * poster, srcset and CSS url():
  * - « /p/<kind>/<slug>/x », the page's public address: its file x;
+- « /p/<kind>/<other> », another page of this weevils (`link` knows it): that page's keyed address;
  * - « /x » where the page's folder has x: that file;
  * - a full path to a file on this machine that `sign` accepts (inside the folders pages may come from): a signed name;
  * everything else (other sites, the app's own addresses, relative paths) stays as written.
  */
-export function pageHtml(html: string, o: { base: string; root: string; slug: string; sign: (abs: string) => string | undefined }): string {
+export function pageHtml(html: string, o: { base: string; root: string; slug: string; sign: (abs: string) => string | undefined; link?: (slug: string) => string | undefined }): string {
   const fix = (u: string): string => {
     const url = u.trim()
     if (!url || url.startsWith('//') || /^(?:https?|data|blob|mailto|tel|javascript):/i.test(url) || url.startsWith('#')) return u
@@ -440,6 +461,10 @@ export function pageHtml(html: string, o: { base: string; root: string; slug: st
       const [pathPart, tail = ''] = url.split(/(?=[?#])/)
       const own = new RegExp(`^/p/[a-z]+/${o.slug}(/.*)?$`).exec(pathPart)
       if (own) return `${o.base}${own[1] ?? '/'}${tail}`
+      // Another page of this weevils (a sub-page, its parent): its own keyed address, so it opens in the same frame.
+      const other = /^\/p\/[a-z]+\/([a-z0-9][a-z0-9-]{0,79})\/?$/.exec(pathPart)
+      const there = other && o.link?.(other[1])
+      if (there) return `${there}${tail}`
       if (/^\/api\//.test(pathPart)) return u
       let local = pathPart
       try {

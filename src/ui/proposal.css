@@ -1,6 +1,6 @@
-/* A proposal page (src/ui/proposal.tsx): big plain type, air, one line per option, a box to tick, nothing boxed inside a
-   box. Drawn on the page's own band (--c, ink on it), on every theme: what is quieter is the ink at a lower weight or
-   opacity, never another colour. Sharp corners, no shadow, like everything in weevils. */
+/* A choice page (src/ui/proposal.tsx): big plain type, air, one tappable card per option (17 Dec 2026: no box to
+   tick, no « ? », nothing rotated). Drawn on the page's own band (--c, ink on it), on every theme: what is quieter is
+   the ink at a lower weight or opacity, never another colour. No line, no shadow. */
 
 .pp {
   box-sizing: border-box;
@@ -38,83 +38,66 @@
   .pp-from button:hover { opacity: 0.8; }
 }
 
-.pp-items {
-  margin: 30px 0 0;
+/* The options: one card each, a step off the page's band (docs/design/contrast-not-lines.md: a surface, never an
+   outline or a box to tick), sharp like the app's surfaces, apart by space. Picked, the card takes the ink and its words the
+   band's colour, a check in its corner: the state reads from across the room. */
+.pp-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 28px 0 0;
   padding: 0;
   list-style: none;
 }
-
-.pp-item {
-  padding: 20px 0 18px;
-}
-/* Apart by space alone, never a hairline (docs/design/contrast-not-lines.md). */
-.pp-item + .pp-item { margin-top: 6px; }
-
-/* The whole line ticks: the box, the title, what it gives. */
-.pp-row {
-  display: grid;
-  grid-template-columns: 26px 1fr;
-  column-gap: 16px;
-  align-items: start;
+.pp-card { position: relative; }
+.pp-pick {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
   width: 100%;
   margin: 0;
-  padding: 0;
+  padding: 18px 52px 18px 18px;
   border: 0;
-  background: none;
+  background: color-mix(in oklab, var(--ink) 7%, transparent);
   color: inherit;
   font: inherit;
   text-align: left;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
+  transition: background-color 0.18s ease, color 0.18s ease, transform 0.12s ease;
 }
-.pp-row[aria-disabled='true'] {
-  cursor: default;
+.pp-pick:active:not([aria-disabled='true']) { transform: scale(0.985); }
+.pp-pick[aria-disabled='true'] { cursor: default; }
+.pp-pick:focus-visible { outline: var(--focus-halo); outline-offset: 3px; }
+.pp-card.on .pp-pick { background: var(--ink); color: var(--c); }
+/* Chosen or under way, not done yet: a stronger tone, not the ink. */
+.pp-card.s-chosen .pp-pick,
+.pp-card.s-building .pp-pick { background: color-mix(in oklab, var(--ink) 16%, transparent); color: inherit; }
+.pp-card.s-declined:not(.on) .pp-pick { opacity: 0.55; }
+/* The one the work goes ahead with if nothing is picked: a small word in bold, no badge. */
+.pp-rec {
+  font-size: 0.8125rem;
+  font-weight: 800;
+  letter-spacing: 0.01em;
 }
-.pp-row:focus-visible {
-  outline: var(--focus-halo);
-  outline-offset: 6px;
-}
-
-.pp-box {
-  position: relative;
-  box-sizing: border-box;
+.pp-mark {
+  position: absolute;
+  top: 16px;
+  right: 16px;
   width: 24px;
   height: 24px;
-  margin-top: 1px;
-  border: 2px solid currentColor;
-  transition: background-color 0.16s ease, transform 0.16s ease;
+  display: grid;
+  place-items: center;
+  opacity: 0;
+  transform: scale(0.6);
+  transition: opacity 0.16s ease, transform 0.16s ease;
 }
-.pp-row:active:not([aria-disabled='true']) .pp-box {
-  transform: scale(0.9);
-}
-/* Ticked (or chosen, under way, done): filled with ink, the check cut out in the band's colour. */
-.pp-item.on .pp-box {
-  background: currentColor;
-}
-.pp-item.on .pp-box::after {
-  content: '';
-  position: absolute;
-  left: 6px;
-  top: 3px;
-  width: 7px;
-  height: 12px;
-  border-right: 2.5px solid var(--c);
-  border-bottom: 2.5px solid var(--c);
-  transform: rotate(45deg);
-}
-/* Chosen or under way, not done yet: the box is filled lighter. */
-.pp-item.s-chosen .pp-box,
-.pp-item.s-building .pp-box {
-  background: color-mix(in oklch, var(--ink) 45%, transparent);
-  border-color: color-mix(in oklch, var(--ink) 45%, transparent);
-}
+.pp-mark .ic { width: 22px; height: 22px; }
+.pp-card.on .pp-mark,
+.pp-card.s-done .pp-mark { opacity: 1; transform: none; }
 
-.pp-text {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  min-width: 0;
-}
+.pp-text { display: contents; }
 .pp-title {
   font-size: 1.1875rem;
   line-height: 1.3;
@@ -125,14 +108,13 @@
 .pp-what {
   font-size: 1rem;
   line-height: 1.45;
-  opacity: 0.74;
+  opacity: 0.78;
   text-wrap: pretty;
 }
-.pp-item.s-declined .pp-text {
-  opacity: 0.5;
-}
-.pp-item.s-declined.on .pp-text {
-  opacity: 1;
+.pp-cost {
+  margin-top: 4px;
+  font-size: 0.875rem;
+  opacity: 0.66;
 }
 
 /* Quietly under it: what it costs (or where it stands), and « Explain ». */
@@ -141,12 +123,9 @@
   flex-wrap: wrap;
   align-items: baseline;
   gap: 4px 18px;
-  margin: 10px 0 0 42px;
+  margin: 10px 18px 0;
   font-size: 0.875rem;
   line-height: 1.4;
-}
-.pp-cost {
-  opacity: 0.62;
 }
 .pp-explain,
 .pp-state {
@@ -161,20 +140,6 @@
 .pp-explain {
   font-weight: 700;
   min-height: 24px;
-}
-.pp-explain::after {
-  content: '';
-  display: inline-block;
-  width: 6px;
-  height: 6px;
-  margin-left: 7px;
-  border-right: 2px solid currentColor;
-  border-bottom: 2px solid currentColor;
-  transform: translateY(-3px) rotate(45deg);
-  transition: transform 0.2s ease;
-}
-.pp-explain[aria-expanded='true']::after {
-  transform: translateY(0) rotate(-135deg);
 }
 .pp-state {
   display: inline;
@@ -212,7 +177,7 @@ span.pp-state {
 
 /* Explained, right under it: prose, the answers, then a box to ask more. */
 .pp-fold {
-  margin: 14px 0 0 42px;
+  margin: 14px 18px 0;
   font-size: 1rem;
   line-height: 1.55;
 }
@@ -320,11 +285,11 @@ span.pp-state {
   .pp { padding-top: 12px; }
   .pp-why { font-size: 1.375rem; }
   .pp-title { font-size: 1.25rem; }
-  .pp-items { margin-top: 40px; }
-  .pp-item { padding: 24px 0 22px; }
+  .pp-cards { margin-top: 36px; gap: 14px; }
+  .pp-pick { padding: 22px 56px 22px 22px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .pp-pulse.on, .pp-dots i { animation: none; }
-  .pp-box, .pp-explain::after, .pp-build { transition: none; }
+  .pp-pick, .pp-mark, .pp-build { transition: none; }
 }

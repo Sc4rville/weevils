@@ -4,8 +4,9 @@ A recipe is a starting structure, not a template: the subject still decides the 
 first on a phone, how the page is built, the interaction that earns its place, and the usual mistakes. The bank's
 `exemplars.md` and `patterns-by-page.md` list real pages of each type to learn from.
 
-weevils' kinds (`--kind`): `report`, `preview`, `opportunities`, `library`, `render`, `proposal`. A release page or an
-explainer is a `report`; a tool or a made page is a `preview`.
+weevils' kinds (`--kind`): `report`, `preview`, `opportunities`, `library`, `render`, and `proposal` (drawn by the
+app). A release page or an explainer is a `report`; a tool or a made page is a `preview`. Any page can be a sub-page of
+another (`--parent`).
 
 ## Release, what's new, changelog (`report`)
 
@@ -57,14 +58,26 @@ explainer is a `report`; a tool or a made page is a `preview`.
 
 ## Proposal, options, a choice (`proposal`)
 
-- **First:** the question in one line and the recommended answer, marked as such, with why in one line.
-- **Structure:** each option with what you get, what it costs (time, money, risk) and who it suits; a comparison
-  where options differ on the same axes; the decision control at the end of each option and at the end of the page.
-- **Interaction:** tick options, see the combined effect (total time, total price), compare two side by side, send
-  the choice. `weevils page proposal` makes a page the app draws itself, with a send-choices control wired to the
-  session; use it when the choice must reach an agent.
-- **Mistakes:** options that differ only in wording; no recommendation; ticking all options stacks everything (offer
-  the simplest version and recommend a small set instead).
+`weevils page proposal <file.json>` makes a page the app draws itself: one tappable card per option, the recommended
+one marked, a send control wired to the session. Never build a choice as your own HTML: no boxes to tick, no « ? » or
+« Explain » buttons, nothing rotated.
+
+- **Never a gate.** Mark the option you recommend (`"recommended": true`; none marked, the first is) and go ahead with
+  it at once; a pick that comes later steers or adds. Only spending money, publishing outside or deleting something
+  for good waits for the person.
+- **First:** what there is to choose in one line (`why`); each option's `what` says what the person gets, `cost` what
+  it costs (time, money, risk).
+- **Mistakes:** options that differ only in wording; no recommendation; offering everything (recommend a small set).
+
+## A big topic: a page and its sub-pages
+
+Like Notion: an overview page, then each part its own page filed under it (`--parent <overview slug>`). The person's
+side bar shows the overview, its sub-pages when it unfolds; the overview's screen lists them under its title.
+
+- **The overview:** the result in one sentence, then one short block per part, each ending on a link to its
+  sub-page by its address (`[Hotels](/p/report/trip-hotels)`: it opens in the same frame).
+- **A sub-page:** one part, complete on its own; its title says that part, not the topic again.
+- **Mistakes:** one endless page; many loose pages side by side; a sub-page that only repeats the overview.
 
 ## Tool, playground, made page (`preview`)
 

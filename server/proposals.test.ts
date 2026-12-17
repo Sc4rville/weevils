@@ -284,3 +284,12 @@ describe('explaining an item', () => {
     expect(proposals.view('anti-fragile-weevils')!.items[0].talk).toBe('t2')
   })
 })
+
+
+describe('never a gate (17 Dec 2026, « faut pas que ce soit bloquant »)', () => {
+  it('always has a recommended option: the one marked, else the first', () => {
+    expect(readProposal(PITCH).items.map((i) => !!i.recommended)).toEqual([true, false, false])
+    const marked = { ...PITCH, items: PITCH.items.map((i, n) => (n === 2 ? { ...i, recommended: true } : i)) }
+    expect(readProposal(marked).items.map((i) => !!i.recommended)).toEqual([false, false, true])
+  })
+})

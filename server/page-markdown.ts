@@ -109,22 +109,36 @@ function renderList(items: { indent: number; ordered: boolean; text: string }[])
   return `${html}</${tag}>`
 }
 
-/** The whole page: readable on a phone, light or dark like the device, wide tables scrolling on their own. */
+/** The whole page: a designed document, phone first (docs/design/contrast-not-lines.md): the person's theme for its
+ *  ground, ink and type (weevils.css, served beside every page; the device's light or dark without it), one accent from
+ *  the theme, and structure from size, weight, space and soft tone, never a line: no underline, no rule, no cell
+ *  border, no outlined box. Wide tables scroll on their own. */
 export function markdownPage(md: string, title: string): string {
   const firstHeading = /^#\s+(.+)$/m.exec(md)?.[1]?.replace(/[*_`]/g, '').trim()
-  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(firstHeading || title)}</title><style>
-:root{color-scheme:light dark;--ink:#1b1b22;--soft:#5d5d6b;--line:#dcdce4;--tint:#f2f2f6;--link:#3b4bd8}
-@media (prefers-color-scheme:dark){:root{--ink:#ececf1;--soft:#a3a3b2;--line:#34343f;--tint:#22222b;--link:#9aa6ff}}
-body{margin:0;background:Canvas;color:var(--ink);font:17px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-text-size-adjust:100%}
-main{max-width:760px;margin:0 auto;padding:20px 18px 48px;overflow-wrap:anywhere}
-h1{font-size:1.6em;line-height:1.2;margin:.2em 0 .6em}h2{font-size:1.25em;margin:1.6em 0 .5em}h3{font-size:1.08em;margin:1.4em 0 .4em}h4,h5,h6{font-size:1em;margin:1.2em 0 .3em}
-p,ul,ol,blockquote,pre,.table{margin:0 0 .9em}ul,ol{padding-left:1.3em}li{margin:.25em 0}
-a{color:var(--link);text-decoration-thickness:1px;text-underline-offset:2px}
-code{font:.88em/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--tint);padding:.1em .3em;border-radius:4px}
-pre{background:var(--tint);padding:12px;border-radius:8px;overflow-x:auto}pre code{background:none;padding:0}
-blockquote{border-left:3px solid var(--line);padding-left:12px;color:var(--soft)}
-.table{overflow-x:auto}table{border-collapse:collapse;font-size:.92em;min-width:100%}th,td{border:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top;overflow-wrap:normal}th{background:var(--tint)}
-img{max-width:100%;height:auto;border-radius:6px}hr{border:0;border-top:1px solid var(--line);margin:1.6em 0}
+  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${esc(firstHeading || title)}</title>
+<link rel="stylesheet" href="weevils.css"><style>
+:root{color-scheme:light dark;--g:var(--bg,Canvas);--t:var(--ink,CanvasText);--soft:color-mix(in oklab,var(--t) 64%,var(--g));--tint:color-mix(in oklab,var(--t) 6%,var(--g));--tint2:color-mix(in oklab,var(--t) 11%,var(--g));--acc:color-mix(in oklab,var(--agent,#7a5cff) 48%,var(--t))}
+html{background:var(--g);color:var(--t)}
+body{margin:0;font:17px/1.62 var(--font,system-ui,-apple-system,"Segoe UI",sans-serif);-webkit-text-size-adjust:100%;-webkit-font-smoothing:antialiased}
+main{max-width:680px;margin:0 auto;padding:32px 20px calc(64px + env(safe-area-inset-bottom));overflow-wrap:anywhere}
+h1,h2,h3,h4,h5,h6{font-weight:800;text-wrap:balance}
+h1{font-size:clamp(1.9rem,7.4vw,2.7rem);line-height:1.06;letter-spacing:-.03em;margin:0 0 .55em}
+h1+p{font-size:1.14em;line-height:1.5;color:var(--soft);margin-bottom:1.6em}
+h2{font-size:1.32em;line-height:1.2;letter-spacing:-.018em;margin:2.1em 0 .55em}
+h3{font-size:1.1em;line-height:1.3;letter-spacing:-.01em;margin:1.7em 0 .4em}
+h4,h5,h6{font-size:1em;margin:1.4em 0 .3em;color:var(--soft)}
+p,ul,ol,blockquote,pre,.table{margin:0 0 1em}ul,ol{padding-left:1.25em}li{margin:.35em 0}li::marker{color:var(--soft)}
+strong{font-weight:750}
+a{color:var(--acc);font-weight:700;text-decoration:none}
+code{font:.86em/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--tint2);padding:.12em .36em;border-radius:6px}
+pre{background:var(--tint);padding:14px 16px;border-radius:14px;overflow-x:auto}pre code{background:none;padding:0}
+blockquote{background:var(--tint);border-radius:14px;padding:14px 16px;margin-left:0;margin-right:0}blockquote>:last-child{margin-bottom:0}
+.table{overflow-x:auto;border-radius:14px}table{border-collapse:collapse;font-size:.93em;min-width:100%}
+th,td{border:0;padding:9px 12px;text-align:left;vertical-align:top;overflow-wrap:normal}
+th{font-weight:700;color:var(--soft);font-size:.92em}tbody tr:nth-child(odd) td{background:var(--tint)}
+img{max-width:100%;height:auto;border-radius:14px}
+hr{border:0;height:0;margin:2.4em 0}
+@media (min-width:900px){main{padding-top:56px}}
 </style></head><body><main>
 ${markdownToHtml(md)}
 </main></body></html>`

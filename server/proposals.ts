@@ -12,6 +12,9 @@
 //   states    read, never written by hand: a ticked item is « chosen » until its request is handed to a session,
 //             « building » while it is with one, « done » when the ledger closed it (verified when a landed commit
 //             shows it), « declined » when it was left unticked at a send or its request dropped (shared/proposal.ts).
+//   never a gate  (17 Dec 2026, « faut pas que ce soit bloquant ») every option set has a recommended one (marked by
+//             the file, else the first); the session that published goes ahead with it at once, unless it spends
+//             money, publishes outside or deletes for good. A tap later steers or adds; nothing waits on the page.
 //   explain   a side talk on that item (server/side-talks.ts, `page`): a fork of the session that wrote the page when it
 //             still runs, otherwise weevboss beside its thread. Its answer and the follow-ups show on the page only.
 import fs from 'node:fs'
@@ -193,7 +196,7 @@ export class Proposals {
       return x ? { id: x.id, title: x.title, status: x.status, background: x.background } : undefined
     }
     const src = s.source.session ? this.session(s.source.session) : undefined
-    const items = s.items.map((i) => {
+    const items = s.items.map((i, n) => {
       const ask = i.chosen?.ask ? ledger?.ask(i.chosen.ask) : undefined
       const st = itemState(i, ask, facts)
       // building: the session doing it, by name, before what came back from it.
@@ -201,6 +204,8 @@ export class Proposals {
       const note = st.state === 'building' && doer && !st.note ? plainLine(doer.title, 80) : st.note
       return {
         id: i.id, title: i.title, what: i.what, ...(i.cost ? { cost: i.cost } : {}), ...(i.details ? { details: i.details } : {}),
+        // An older page, written before: its first option is the one the work goes ahead with.
+        ...(i.recommended || (n === 0 && !s.items.some((x) => x.recommended)) ? { recommended: true } : {}),
         ...st, ...(note ? { note } : {}),
         ...(i.chosen?.ask ? { ask: i.chosen.ask } : {}),
         ...(i.talk ? { talk: i.talk } : {}),
@@ -367,3 +372,4 @@ export function proposalLine(v: ProposalView): string {
   const parts = (['proposed', 'chosen', 'building', 'done', 'declined'] as const).filter((k) => c[k]).map((k) => `${c[k]} ${k}`)
   return `« ${v.title} » ${v.path} · ${parts.join(', ')}${v.sent ? '' : ' · not answered yet'}` // i18n-ignore: read by weevboss and agents
 }
+

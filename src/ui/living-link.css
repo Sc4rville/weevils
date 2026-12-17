@@ -26,6 +26,13 @@
   height: calc(100dvh - var(--safe-t) - 140px);
   min-height: 320px;
 }
+/* A page with a parent or sub-pages (WebPage): its family on one line under its title, the frame shorter by that
+   line. Each a living link, no box, no separator: the space between them says they are apart. */
+.lp-frame.lp-in-family { height: calc(100dvh - var(--safe-t) - 168px); }
+.lp-family { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.lp-family .living { background-color: transparent; border: 0; padding: 4px 0; font: inherit; font-weight: 800; cursor: pointer; text-align: left; }
+.lp-up { display: inline-flex; align-items: center; gap: 2px; }
+.lp-up .ic { width: 14px; height: 14px; color: var(--lk-a, var(--ink)); }
 .lp-frame iframe {
   position: absolute;
   inset: 0;

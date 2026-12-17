@@ -164,14 +164,14 @@ weevils post "texte" [--title "titre"] [--action "libellé::quoi faire"]…   we
   m_action_bad='une action s’écrit "libellé::quoi faire"' # i18n-ignore
   m_show_no_file='quel fichier ? weevils show <fichier> ["légende"]' m_show_compare='un avant/après se fait avec weevils compare <avant> <après> <sortie.compare.png> [--crop x,y,w,h], puis weevils show de ce fichier (deux schémas .mmd marchent aussi)' m_shown='affiché dans « pour toi »' # i18n-ignore
   m_link_usage='weevils link <id du post> <https://adresse> ["libellé"]' m_linked='lien ajouté au post' # i18n-ignore
-  m_page_usage='weevils page <dossier|fichier> "titre" --kind opportunities|library|preview|report|render
+  m_page_usage='weevils page <dossier|fichier> "titre" --kind opportunities|library|preview|report|render [--parent <slug>]   --parent : une sous-page, rangée sous cette page
 weevils page list <items.json> "titre" [--kind opportunities] · weevils page library "titre" <dossier>…
 weevils pages · weevils page machine · weevils page rm <slug> · weevils page pin|unpin <slug> (bande « pages »)
-weevils page proposal <fichier.json|->   une proposition, un pitch, un choix : une page de l’app à cocher, ce qui est coché revient ici
+weevils page proposal <fichier.json|->   un choix entre des options : une page de l’app, une carte par option à toucher, l’option recommandée marquée ; ce qui est choisi revient ici
 weevils page proposal [<slug>]   ce qui a été choisi et où en est chaque option' # i18n-ignore
-  m_proposal_usage='weevils page proposal <fichier.json|->   {"title":"Titre","why":"une ligne : ce qu’il y a à choisir","items":[{"id":"court-id","title":"l’option en mots simples","what":"une phrase : ce qu’on obtient","cost":"une ligne, facultatif","details":"pour « Expliquer », facultatif"}]}
+  m_proposal_usage='weevils page proposal <fichier.json|->   {"title":"Titre","why":"une ligne : ce qu’il y a à choisir","items":[{"id":"court-id","title":"l’option en mots simples","what":"une phrase : ce qu’on obtient","cost":"une ligne, facultatif","details":"pour « En savoir plus », facultatif","recommended":true}]}
 weevils page proposal [<slug>]   la page, ses choix et l’état de chaque option' # i18n-ignore
-  m_proposal_posted='page publiée : %s. Mets ce lien dans ta réponse en une phrase ; ce que la personne coche te revient comme son message.' # i18n-ignore
+  m_proposal_posted='page publiée : %s. Mets ce lien dans ta réponse en une phrase, puis avance tout de suite avec l’option recommandée (%s) : jamais d’attente ; un choix qui arrive plus tard oriente ou ajoute. Seuls dépenser, publier à l’extérieur ou supprimer pour de bon attendent.' # i18n-ignore
   export WVM_PROP_NONE='(aucune page de proposition)' WVM_PROP_FROM='de' WVM_PROP_SENT='choix envoyé' WVM_PROP_WAIT='pas encore de choix' # i18n-ignore
   export WVM_PROP_STATES='{"proposed":"proposée","chosen":"choisie","building":"en cours","done":"faite","declined":"pas maintenant"}' # i18n-ignore
   export WVM_NO_ASKS='(aucune demande)' WVM_STALE='EN PANNE' WVM_PENDING='message(s) pas encore découpé(s) en demandes' WVM_REPORT='retour' WVM_EXPECT='attendu' # i18n-ignore
@@ -248,14 +248,14 @@ weevils mem   weevils mem search <words>   weevils mem add [rule|decision|fact] 
   m_action_bad='an action is written "label::what to do"'
   m_show_no_file='which file? weevils show <file> ["caption"]' m_show_compare='a before/after is made with weevils compare <before> <after> <out.compare.png> [--crop x,y,w,h], then weevils show that file (two .mmd diagrams work too)' m_shown='shown in "for you"'
   m_link_usage='weevils link <post id> <https://address> ["label"]' m_linked='link added to the post'
-  m_page_usage='weevils page <folder|file> "title" --kind opportunities|library|preview|report|render
+  m_page_usage='weevils page <folder|file> "title" --kind opportunities|library|preview|report|render [--parent <slug>]   --parent: a sub-page, filed under that page
 weevils page list <items.json> "title" [--kind opportunities] · weevils page library "title" <folder>…
 weevils pages · weevils page machine · weevils page rm <slug> · weevils page pin|unpin <slug> (the « pages » band)
-weevils page proposal <file.json|->   a proposal, a pitch, a choice: a page of the app to tick, what is ticked comes back here
+weevils page proposal <file.json|->   a choice between options: a page of the app, one card per option to tap, the recommended one marked; what is picked comes back here
 weevils page proposal [<slug>]   what was chosen and where each option stands'
-  m_proposal_usage='weevils page proposal <file.json|->   {"title":"Title","why":"one line: what there is to choose","items":[{"id":"short-id","title":"the option in plain words","what":"one sentence: what you get","cost":"one line, optional","details":"what Explain shows first, optional"}]}
+  m_proposal_usage='weevils page proposal <file.json|->   {"title":"Title","why":"one line: what there is to choose","items":[{"id":"short-id","title":"the option in plain words","what":"one sentence: what you get","cost":"one line, optional","details":"what More about it shows first, optional","recommended":true}]}
 weevils page proposal [<slug>]   the page, its choices and where each option stands'
-  m_proposal_posted='page published: %s. Put this link in your reply with one sentence; what the person ticks comes back to you as their message.'
+  m_proposal_posted='page published: %s. Put this link in your reply with one sentence, then go ahead now with the recommended option (%s): never wait; a pick that comes later steers or adds. Only spending money, publishing outside or deleting for good waits.'
   export WVM_PROP_NONE='(no proposal page)' WVM_PROP_FROM='from' WVM_PROP_SENT='choice sent' WVM_PROP_WAIT='no choice yet'
   export WVM_PROP_STATES='{"proposed":"proposed","chosen":"chosen","building":"building","done":"done","declined":"not now"}'
   export WVM_NO_ASKS='(no requests)' WVM_STALE='STALE' WVM_PENDING='message(s) not split into requests yet' WVM_REPORT='report' WVM_EXPECT='expects'
@@ -1052,7 +1052,7 @@ print(json.dumps({"build":"proposal","proposal":p,"session":sys.argv[1],"from":s
           [ "$body" != '{}' ] || { echo "$m_proposal_usage" >&2; exit 1; }
           out=$(ledger POST /api/pages "$body") || { echo "$m_proposal_usage" >&2; exit 1; }
           # shellcheck disable=SC2059
-          printf "$m_proposal_posted\n" "$(printf '%s' "$out" | json 'print("["+d["title"]+"]("+d["url"]+")")')"
+          printf "$m_proposal_posted\n" "$(printf '%s' "$out" | json 'print("["+d["title"]+"]("+d["url"]+")")')" "$(printf '%s' "$out" | json 'print(", ".join(d.get("recommended") or []))')"
           exit 0
         fi
         PROP_FMT='
@@ -1080,11 +1080,12 @@ for v in ps: show(v, False)"
         exit 0 ;;
       *) build='' ;;
     esac
-    kind='' slug='' args=()
+    kind='' slug='' parent='' args=()
     while [ $# -gt 0 ]; do
       case "$1" in
         --kind) kind=${2-}; shift; [ $# -gt 0 ] && shift ;;
         --slug) slug=${2-}; shift; [ $# -gt 0 ] && shift ;;
+        --parent) parent=${2-}; shift; [ $# -gt 0 ] && shift ;;
         *) args+=("$1"); shift ;;
       esac
     done
@@ -1093,12 +1094,13 @@ for v in ps: show(v, False)"
     if [ "$build" = library ]; then title=${args[0]}; target=''; roots=("${args[@]:1}"); kind=library
     else target=${args[0]}; title=${args[1]}; roots=(); [ "$build" = list ] && kind=${kind:-opportunities}; fi
     body=$("$py" -c 'import json,sys
-b,k,s,t,p,cwd,frm=sys.argv[1:8]
+b,k,s,t,p,cwd,frm,par=sys.argv[1:9]
 d={"title":t,"kind":k,"path":p,"cwd":cwd,"from":frm}
 if b: d["build"]=b
 if s: d["slug"]=s
-if sys.argv[8:]: d["roots"]=sys.argv[8:]
-print(json.dumps(d))' "$build" "$kind" "$slug" "$title" "$target" "$PWD" "$from" ${roots[@]+"${roots[@]}"})
+if par: d["parent"]=par
+if sys.argv[9:]: d["roots"]=sys.argv[9:]
+print(json.dumps(d))' "$build" "$kind" "$slug" "$title" "$target" "$PWD" "$from" "$parent" ${roots[@]+"${roots[@]}"})
     ledger POST /api/pages "$body" | json 'print("["+d["title"]+"]("+d["url"]+")")' ;;
   address)
     # The stable address of a weevils without a domain (server/stable-address.ts): https://<name>.tryweevils.scarville.tech.

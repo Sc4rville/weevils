@@ -196,6 +196,28 @@ describe('what the band shows first', () => {
     expect(short(rows)).toEqual([['plan', '-', 0], ['a-studio', '-', 0], ['how-it-works', '-', 0]])
   })
 
+  it('nests sub-pages under their page: a tree that settles as one, a lost parent standing at the top', () => {
+    const rows = band([
+      page('trip', 'report', NOW - 10 * 86_400_000),
+      page('trip-hotels', 'report', NOW - 3600_000, { parent: 'trip' }),
+      page('trip-hotels-rome', 'report', NOW - 9 * 86_400_000, { parent: 'trip-hotels' }),
+      page('orphan', 'report', NOW - 60_000, { parent: 'gone-page' }),
+      page('looped', 'report', NOW - 30_000, { parent: 'looped' }),
+    ])
+    expect(rows.map((r) => [r.slug, r.earlier ? 'earlier' : '-', r.parent ?? ''])).toEqual([
+      ['looped', '-', ''],
+      ['orphan', '-', ''],
+      ['trip', '-', ''],
+      ['trip-hotels', '-', 'trip'],
+      ['trip-hotels-rome', '-', 'trip-hotels'],
+    ])
+    // The parent wears the newest change under it: an old page with fresh sub-pages is alive.
+    expect(rows.find((r) => r.slug === 'trip')?.at).toBe(NOW - 3600_000)
+    // Untouched everywhere for days: the whole tree goes under « earlier » with its page, never a sub-page alone.
+    const old = band([page('trip', 'report', NOW - 10 * 86_400_000), page('trip-day-1', 'report', NOW - 9 * 86_400_000, { parent: 'trip' })])
+    expect(old.map((r) => [r.slug, r.earlier ? 'earlier' : '-'])).toEqual([['trip-day-1', '-'], ['trip', 'earlier']])
+  })
+
   it('lists weevils\' own pages only when kept, marked so they are never offered for deletion', () => {
     const own = [page('requests', 'report', NOW, { build: { type: 'collection', source: 'requests' } }), page('how-weevils-works', 'report', NOW, { build: { type: 'machine' } })]
     expect(band(own)).toEqual([])

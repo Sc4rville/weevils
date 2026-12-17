@@ -66,28 +66,18 @@ const mount = async (el: React.ReactNode) => {
 }
 const click = async (el: Element) => act(async () => void (el as HTMLElement).click())
 
-describe('a repo’s priority', () => {
-  it('a star on its page: a tap cycles Normal → Focus → Hold → Normal', async () => {
-    await mount(<PriorityStar repo="weevils" />)
-    const star = () => host.querySelector('.tempo-star')!
-    expect(star().getAttribute('aria-label')).toBe('Repo priority: Normal. Tap for the next')
-    await click(star())
-    expect(star().className).toContain('tempo-focus')
-    await click(star())
-    expect(star().className).toContain('tempo-hold')
-    await click(star())
-    expect(star().className).toContain('tempo-normal')
-    expect(state.calls).toEqual([['priority', 'weevils', 'focus'], ['priority', 'weevils', 'hold'], ['priority', 'weevils', 'normal']])
-  })
+it('repo priorities are hidden', async () => {
+  await mount(<PriorityStar repo="weevils" />)
+  expect(host.querySelector('button')).toBeNull()
 })
 
 describe('the global mode', () => {
   it('the classic Settings line shows the mode and a tap sets the next, past Max back to Pause', async () => {
     await mount(<TempoLine />)
     const line = host.querySelector('.tempo-row')!
-    expect(line.querySelector('.val')!.textContent).toBe('Cruise')
+    expect(line.querySelector('.val')!.textContent).toBe('On')
     await click(line)
-    expect(line.querySelector('.val')!.textContent).toBe('Turbo')
+    expect(line.querySelector('.val')!.textContent).toBe('Paused')
     expect(TEMPO_MODES.map(nextMode)).toEqual(['standby', 'cruise', 'turbo', 'max', 'pause'])
   })
   it('a tap on a cell sets that mode, on the mode in use Pause', () => {

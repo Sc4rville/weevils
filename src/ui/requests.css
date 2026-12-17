@@ -250,3 +250,6 @@
   font-weight: 600;
   opacity: 0.55;
 }
+
+.req-wait { display:flex; flex-wrap:wrap; gap:12px; align-items:center; padding-top:8px; padding-bottom:16px; font-size:20px; }
+.req-wait .req-btn { min-height:48px; font-size:20px; }

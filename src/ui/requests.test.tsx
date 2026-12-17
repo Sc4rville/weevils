@@ -23,8 +23,8 @@ const view: LedgerView = {
   digestTokens: 0,
 }
 /** How many times the page read the ledger. */
-const reads = vi.hoisted(() => ({ n: 0 }))
-vi.mock('../api', () => ({ api: { ledger: async () => (reads.n++, view), askAction: async () => ({}) } }))
+const reads = vi.hoisted(() => ({ n: 0, sent: [] as string[] }))
+vi.mock('../api', () => ({ api: { main: async (text: string) => { reads.sent.push(text) }, ledger: async () => (reads.n++, view), askAction: async () => ({}) } }))
 for (let p: object | null = HTMLElement.prototype; p; p = Object.getPrototypeOf(p)) if (Object.hasOwn(p, 'animate')) delete (p as { animate?: unknown }).animate
 globalThis.fetch = (async () => new Response('{}')) as typeof fetch
 
@@ -395,4 +395,12 @@ describe('a repo page groups requests under their sessions', () => {
     expect(isModelSwitch({ title: 'Stop Fable overuse', text: '' })).toBe(false)
     expect(isModelSwitch({ title: 'Install page fix', text: '' })).toBe(false)
   })
+})
+
+it('a queued request states its start condition and offers Start now before opening', async () => {
+ await show([])
+ expect(host.textContent).toContain('Starts when you tap Start now.')
+ const start = [...host.querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent === 'Start now')!
+ await act(async () => start.click())
+ expect(reads.sent.at(-1)).toBe('Start request r8 now: Shorten the onboarding')
 })

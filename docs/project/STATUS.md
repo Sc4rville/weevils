@@ -22,8 +22,8 @@ _Updated 2026-12-17 by codex · shared mascot motion (D-48)_
   author ships a version (`npm run ship`), taken quietly by every other install, rolled back if it does not start,
   their own changes brought back by their own agent. Base 1.0; shipping 1.1 waits on the author (T-2).
 - This documentation protocol (docs/project-docs.md): `weevils docs` reads and writes it, session hooks bring it in.
-- Tempo (D-35, docs/product/tempo.md): a mode is a line on every subscription meter (25 to 90 %) weevils' own work never
-  crosses; seats of every machine, starts in steps, a star per repo, paid extras capped at 0 until the person raises it.
+- Tempo (D-49, docs/product/tempo.md): one Automatic work switch; held requests state when and offer Start now.
+  Provider meters, capacity and spend protection stay internal; latest timing and scheduled starts take priority.
 
 ## In progress
 

@@ -22,9 +22,9 @@
 
 ## T-4 · Calmer screens
 - **Waits on:** agent · since 2026-12-06
-- **Next:** names, times and the away card landed on 2026-12-07 (0edcc149); one colour system for what can be tapped too (745a60d7, D-15); left: connection blips that vanish once settled, no odd displays when a bug happens.
-- **Requests:** r1004 r1014
-- **Updated:** 2026-12-07
+- **Next:** names, times and the away card landed on 2026-12-07 (0edcc149); one colour system for what can be tapped too (745a60d7, D-15); left: connection blips that vanish once settled, no odd displays when a bug happens. Tempo now has one switch and visible held-start actions (D-49); phone/desktop viewport review passed, physical-phone check remains.
+- **Requests:** r1004 r1014 r1328
+- **Updated:** 2026-12-17
 
 ## T-5 · The public repo's presentation
 - **Waits on:** agent · since 2026-12-07

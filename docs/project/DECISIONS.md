@@ -2,6 +2,11 @@
 
 <!-- Append-only, newest first. Never rewrite the substance of a past decision: supersede it with a new one and mark the old one "superseded by D-n". The heading alone must state the decision. -->
 
+## D-68 · 2026-12-17 · For users, the pinned weevils row is their own weevils: config plus the installed weevils code, browsable in Files and editable through weevboss, always versioned with one-tap revert.
+- **Why:** the owner wants users to explore and change their own weevils from inside weevils, safely (17 Dec 23:40)
+- **From:** claude (session 3c51bcc8)
+- **Status:** active
+
 ## D-67 · 2026-12-17 · Results shown in weevboss's thread are not kept: once seen they go, as before 17 Dec 23:05; the « new results » line and its digest stay as validated. Supersedes D-66
 - **Why:** The owner preferred the reports non-persistent after trying the kept, folding version (17 Dec 23:26)
 - **From:** claude (session 4854f07f)

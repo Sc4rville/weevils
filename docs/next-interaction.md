@@ -276,6 +276,10 @@ once, and the code follows. Behaviour is never flipped back and forth.
     app's `SyncLine`) and is gone when done (docs/spec/07-vault.md « The onboarding »).
   - A message of yours whose session waits for your OK (❓) has one living link under it, « … is waiting for your
     OK », that opens that session at its question (`bits.tsx` WaitingOn, both apps).
+  - A setup question (a key to paste, an address, a choice) turns the box itself (2026-12-17, `setup.tsx`
+    SetupComposer): the theme's ink becomes its ground, its first line names what is asked and the page that makes it,
+    the masked field takes the width, its own row holds cancel, paste and the arrow. Nothing lies over it: the find
+    signs leave while it is there. Saved or cancelled, the ordinary box is back.
 - **Who wrote it, in a session** (the server's author field, never a guess from the words):
   - the session's own agent (Claude, Codex): plain text on the page, no box, its name small above;
   - you: a tinted band reaching the right edge;

@@ -113,7 +113,9 @@ export class Threads {
   private refsCache: { key: string; lines: ThreadLine[]; handoffs: Map<string, string> } | null = null
   /** Each repository's threads by ref, as last read (lines()): only refs that moved are read again. */
   private refEntries = new Map<string, Map<string, RefEntry>>()
-  private rev = 0
+  /** Starts at this process's start time, not 0: after a restart a page that last saw revision N must not take the new
+   *  process's N for the list it already has (Snapshot.threadsRev). */
+  private rev = Date.now()
   private published = 0
   private stopped = false
   private timers: NodeJS.Timeout[] = []
@@ -752,6 +754,22 @@ function holdFacts(reason: string, input: DecideInput | undefined, project: stri
     return { reason, ...(where.length ? { machine: where.join(', ') } : {}) }
   }
   return { reason }
+}
+
+/**
+ * Whether the weevbook list moved since the pages were last told (Snapshot.threadsRev): true once per new revision.
+ * Compared with the revision last announced, never with one read when a refresh began: list() (the page, a search)
+ * rebuilds the list and moves the revision between two refreshes, and the next refresh then finds the list cached at
+ * that revision; it must still tell the other open pages (threads-app.ts).
+ */
+export function listAnnouncer(threads: Pick<Threads, 'listRev'>): () => boolean {
+  let announced = threads.listRev
+  return () => {
+    const rev = threads.listRev
+    if (rev === announced) return false
+    announced = rev
+    return true
+  }
 }
 
 // A task weevils started by itself while the machine was free: the « auto » band shows it (journal.ts).

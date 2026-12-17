@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { EventDraft } from './journal.ts'
 import type { HubSync } from './hub.ts'
 import { Weevbook } from './store.ts'
-import { Threads } from './threads.ts'
+import { Threads, listAnnouncer } from './threads.ts'
 
 let dir: string
 beforeEach(() => {
@@ -71,6 +71,24 @@ describe('the weevbook page', () => {
     const second = await threads.lines()
     expect(second.map((l) => [l.thread, l.title])).toEqual([[A, 'Prices and the cart'], [B, 'Voice notes'], [C, 'Other']])
     expect(threads.listRev).toBeGreaterThan(rev)
+  })
+
+  // The 5 s refresh used to compare the revision with the one read when it began: a page's list() that rebuilt the list
+  // in between moved the revision, the refresh found the list cached at it, and the other open pages were never told.
+  it('tells the pages about a list rebuilt by a page between two refreshes', async () => {
+    const { book, threads } = await setup()
+    // Per process start, not 0: a page that saw revision N before a restart is not fooled by the new process's N.
+    expect(threads.listRev).toBeGreaterThan(Date.parse('2026-01-01'))
+    const moved = listAnnouncer(threads)
+    const refresh = async () => (await threads.lines(), moved())
+    await write(book, A, [...opening(A, 'Prices'), said('Show prices with the currency', 1)])
+    expect(await refresh()).toBe(true)
+    expect(await refresh()).toBe(false)
+    // A ref moves; a page opens the list (or searches) before the next refresh.
+    await write(book, A, [{ id: eid(), at: at(20), leg: 'L1', type: 'meta', title: 'Prices and the cart' }])
+    await threads.list()
+    expect(await refresh()).toBe(true)
+    expect(await refresh()).toBe(false)
   })
 
   it('finds a thread by its title, its handoff, and what was said in it', async () => {

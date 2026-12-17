@@ -26,7 +26,7 @@ import type { HubSync } from './weevbook/hub.ts'
 import { slugify, type Provider } from './weevbook/journal.ts'
 import { startTurn, type Launcher, type StartResult } from './weevbook/start.ts'
 import { Sessions, accountOf, machinePart } from './weevbook/sync.ts'
-import { Threads, type Peer, type ThreadsOptions } from './weevbook/threads.ts'
+import { Threads, listAnnouncer, type Peer, type ThreadsOptions } from './weevbook/threads.ts'
 import type { VaultSource } from './weevbook/vault-raw.ts'
 import { realTitle } from './transcripts.ts'
 
@@ -150,18 +150,20 @@ export function startThreads(o: ThreadsAppOptions): ThreadsApp {
   const sessions = new Sessions(sessionsFile)
   let titles = new Map<string, string>()
   let states = new Map<string, { state: ThreadState; updated: number }>()
+  const listMoved = listAnnouncer(threads)
   const refresh = async () => {
     const before = sessions.all().length
     const was = [...states].map(([k, v]) => `${k}:${v.state}`).join()
-    const rev = threads.listRev
     await sessions.load().catch(() => undefined)
     const lines = await threads.lines().catch(() => null)
     if (lines) {
       titles = new Map(lines.filter((l) => l.title).map((l) => [l.thread, l.title]))
       states = new Map(lines.map((l) => [l.thread, { state: l.state, updated: l.updated }]))
     }
-    // A ref that moved changes the weevbook page (Snapshot.threadsRev) even when no row's state did.
-    if (sessions.all().length !== before || threads.listRev !== rev || [...states].map(([k, v]) => `${k}:${v.state}`).join() !== was) w.bump()
+    // A ref that moved changes the weevbook page (Snapshot.threadsRev) even when no row's state did, also when a page's
+    // own list() rebuilt it since the last refresh (listAnnouncer).
+    const moved = listMoved()
+    if (sessions.all().length !== before || moved || [...states].map(([k, v]) => `${k}:${v.state}`).join() !== was) w.bump()
   }
   void refresh()
   setInterval(() => void refresh(), 5_000).unref?.()

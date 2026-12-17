@@ -25,20 +25,13 @@
 [data-theme='frost-dark'] .hint,
 [data-theme='synthwave'] .hint,
 [data-theme='vaporwave'] .hint,
-[data-theme='deco'] .hint,
-[data-theme='chalkboard'] .hint,
 [data-theme='chalkdust'] .hint,
-[data-theme='blueprint'] .hint,
 [data-theme='film'] .hint,
 [data-theme='kiln'] .hint,
 [data-theme='velvet'] .hint,
-[data-theme='crt'] .hint,
 [data-theme='woodblock'] .hint,
-[data-theme='departures'] .hint ,
-[data-theme='orbit'] .hint,
 [data-theme='mist-dark'] .hint,
-[data-theme='glade-dark'] .hint,
-[data-theme='floe-dark'] .hint{
+[data-theme='glade-dark'] .hint{
   background: #fff;
   color: #000;
 }

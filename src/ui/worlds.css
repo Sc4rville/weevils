@@ -18,8 +18,6 @@
      --mine-shadow, --fade and --mine-mask (none: a whole shape, its shadow kept) shape it. */
 
 @font-face { font-family: 'Archivo'; src: url('../fonts/archivo-latin-wght-normal.woff2') format('woff2'); font-weight: 100 900; font-display: swap; size-adjust: 103%; }
-@font-face { font-family: 'Literata'; src: url('../fonts/literata-latin-wght-normal.woff2') format('woff2'); font-weight: 200 900; font-style: normal; font-display: swap; size-adjust: 103%; }
-@font-face { font-family: 'Literata'; src: url('../fonts/literata-latin-wght-italic.woff2') format('woff2'); font-weight: 200 900; font-style: italic; font-display: swap; size-adjust: 103%; }
 @font-face { font-family: 'Geist Mono'; src: url('../fonts/geist-mono-latin-wght-normal.woff2') format('woff2'); font-weight: 100 900; font-style: normal; font-display: swap; size-adjust: 88%; }
 @font-face { font-family: 'Geist Mono'; src: url('../fonts/geist-mono-latin-wght-italic.woff2') format('woff2'); font-weight: 100 900; font-style: italic; font-display: swap; size-adjust: 88%; }
 @font-face { font-family: 'Figtree'; src: url('../fonts/figtree-latin-wght-normal.woff2') format('woff2'); font-weight: 300 900; font-display: swap; size-adjust: 104%; }
@@ -49,9 +47,7 @@
 
 /* Each block of the side bar and each For you post stands alone, with room around it and its own corners (--card-r);
    the box to write in floats over the foot of the page. What a card is made of is each world's own. */
-:root:is([data-theme='paper'], [data-theme='aurora'], [data-theme='frost'], [data-theme='frost-dark'], [data-theme='toy'],
-         [data-theme|='mist'], [data-theme|='glade'], [data-theme|='floe'],
-         [data-theme='orbit'], [data-theme='arcade'], [data-theme='ribbon']) {
+:root:is([data-theme='aurora'], [data-theme='frost'], [data-theme='frost-dark'], [data-theme='toy'], [data-theme|='mist'], [data-theme|='glade'], [data-theme='arcade']) {
   & .nx-side-scroll { padding-inline: 10px; background: var(--side-bg, var(--agent)); }
   & .nx-side-scroll > :is(.nx-project, .nx-settings, div:has(> .band)) { margin-bottom: var(--card-gap, 10px); }
   & .nx-side :is(.nx-project.band, .nx-settings > .band) { border-radius: var(--card-r); overflow: clip; }
@@ -69,15 +65,15 @@
 
 /* Like System (dress.css): what the app says in a low voice (a machine's name, a time, a plan, who wrote a line, the
    words waiting in a box) holds 4.5:1 in every world; states that dim a whole thing keep their dimming. */
-:root:is([data-theme='swiss'], [data-theme='paper'], [data-theme='console'], [data-theme='aurora'], [data-theme='frost'], [data-theme='frost-dark'], [data-theme='toy'], [data-theme='mist'], [data-theme='glade'], [data-theme='floe'], [data-theme='mist-dark'], [data-theme='glade-dark'], [data-theme='floe-dark'], [data-theme='orbit'], [data-theme='arcade'], [data-theme='ribbon']) :is(
+:root:is([data-theme='swiss'], [data-theme='console'], [data-theme='aurora'], [data-theme='frost'], [data-theme='frost-dark'], [data-theme='toy'], [data-theme='mist'], [data-theme='glade'], [data-theme='mist-dark'], [data-theme='glade-dark'], [data-theme='arcade']) :is(
   .nx-row-machine, .nx-fx-plan, .nx-fx-parts, .nx-fx-fold .nx-row-title, .nx-mo-label, .nx-mo-facts dt, .rq-n, .nx-tour-count, .nx-empty,
   .nx-stage .session-page .session-thread .msg .who, .page.calm .msg .who, .thread-time, .msg.band.notice-note > .in,
   .away-card .away-note, .engine-handover .eh-name, .reply-quote, .step-raw .meta, .session-now, .session-now[data-state="calm"],
   .bring-when, .fy-line-more, .fy-no, .fy-src, .nx-row-sub, .fyt-word:not(.on)
 ) { opacity: .75; }
-:root:is([data-theme='swiss'], [data-theme='paper'], [data-theme='console'], [data-theme='aurora'], [data-theme='frost'], [data-theme='frost-dark'], [data-theme='toy'], [data-theme='mist'], [data-theme='glade'], [data-theme='floe'], [data-theme='mist-dark'], [data-theme='glade-dark'], [data-theme='floe-dark'], [data-theme='orbit'], [data-theme='arcade'], [data-theme='ribbon']) ::placeholder,
-:root:is([data-theme='swiss'], [data-theme='paper'], [data-theme='console'], [data-theme='aurora'], [data-theme='frost'], [data-theme='frost-dark'], [data-theme='toy'], [data-theme='mist'], [data-theme='glade'], [data-theme='floe'], [data-theme='mist-dark'], [data-theme='glade-dark'], [data-theme='floe-dark'], [data-theme='orbit'], [data-theme='arcade'], [data-theme='ribbon']) :is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer textarea::placeholder,
-:root:is([data-theme='swiss'], [data-theme='paper'], [data-theme='console'], [data-theme='aurora'], [data-theme='frost'], [data-theme='frost-dark'], [data-theme='toy'], [data-theme='mist'], [data-theme='glade'], [data-theme='floe'], [data-theme='mist-dark'], [data-theme='glade-dark'], [data-theme='floe-dark'], [data-theme='orbit'], [data-theme='arcade'], [data-theme='ribbon']) .fy-sheet-say input::placeholder { opacity: .7; }
+:root:is([data-theme='swiss'], [data-theme='console'], [data-theme='aurora'], [data-theme='frost'], [data-theme='frost-dark'], [data-theme='toy'], [data-theme='mist'], [data-theme='glade'], [data-theme='mist-dark'], [data-theme='glade-dark'], [data-theme='arcade']) ::placeholder,
+:root:is([data-theme='swiss'], [data-theme='console'], [data-theme='aurora'], [data-theme='frost'], [data-theme='frost-dark'], [data-theme='toy'], [data-theme='mist'], [data-theme='glade'], [data-theme='mist-dark'], [data-theme='glade-dark'], [data-theme='arcade']) :is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer textarea::placeholder,
+:root:is([data-theme='swiss'], [data-theme='console'], [data-theme='aurora'], [data-theme='frost'], [data-theme='frost-dark'], [data-theme='toy'], [data-theme='mist'], [data-theme='glade'], [data-theme='mist-dark'], [data-theme='glade-dark'], [data-theme='arcade']) .fy-sheet-say input::placeholder { opacity: .7; }
 
 /* ---------- Swiss ---------- */
 
@@ -174,43 +170,10 @@
 
 /* An e-ink page: every block drawn with a pen, one even outline and soft corners, the project's colour on its tab
    (the head of its card); a book face, set a little looser; what you wrote in an outlined note. Nothing shimmers. */
-:root[data-theme='paper'] {
-  --pen: 1.5px solid var(--ink);
-  --card-r: 12px;
-  --card-gap: 12px;
-  --box-r: 14px;
-  --who-font: inherit;
-  --caret: var(--fluo);
-}
-:root[data-theme='paper'] ::selection { background: color-mix(in oklab, var(--fluo) 22%, transparent); }
-:root[data-theme='paper'] .living { animation: none; }
-:root[data-theme='paper'] .spin { animation-timing-function: steps(6); }
 /* Type. */
-:root[data-theme='paper'] .msg .text { font-weight: 400; line-height: 1.5; }
-:root[data-theme='paper'] :is(.fyt-word.on, .nx-project-name, .nx-boss-row .nx-row-title, .fy-post-t, .session-heading .h2) { font-weight: 700; letter-spacing: -0.01em; }
-:root[data-theme='paper'] :is(.msg, .nx-msg, .nx-talk-turn) .who { font-style: italic; font-weight: 500; font-size: 0.875rem; opacity: 1; }
-:root[data-theme='paper'] :is(.thread-time, .fy-src, .nx-row-sub) { font-style: italic; }
 /* The cards: the page under a pen's outline, the slot on the head. */
-:root[data-theme='paper'] :is(.nx-project.band, .nx-side .band, .fy-body .fy-item.band) { --slot: var(--c); background: var(--agent); background-image: none; border: var(--pen); }
-:root[data-theme='paper'] :is(.nx-project.band, .nx-side .band, .fy-body .fy-item.band) > * { --c: var(--agent); }
-:root[data-theme='paper'] .nx-project.band > .nx-project-line:first-child { --c: var(--slot); background: var(--slot); }
-:root[data-theme='paper'] .nx-project.band:has(.clip > *) > .nx-project-line:first-child { box-shadow: inset 0 -1.5px 0 var(--ink); }
-:root[data-theme='paper'] .fy-body .fy-item.band .fy-post-head { box-shadow: inset 5px 0 0 var(--slot); }
-:root[data-theme='paper'] .nx-side :is(.nx-row.nx-sub, .nx-fx-band, .nx-fx-band.nx-fx-session) { background: transparent !important; }
-:root[data-theme='paper'] .nx-side .nx-row.nx-sub + .nx-row.nx-sub { box-shadow: inset 0 1px 0 color-mix(in oklab, var(--ink) 16%, transparent); }
-:root[data-theme='paper'] .nx-side .nx-row.nx-current { box-shadow: inset 4px 0 0 var(--ink); }
-:root[data-theme='paper'] .nx-top { box-shadow: inset 0 -1.5px 0 var(--ink); }
 /* A session's page keeps a wash of its project; its head is ruled off. */
-:root[data-theme='paper'] :is(.page, .nx-session) { --slot: var(--c); background: var(--agent); background-image: none; }
-:root[data-theme='paper'] :is(.page, .nx-session) > * { --c: var(--agent); }
-:root[data-theme='paper'] .page-head.band { --c: var(--slot); background: var(--slot); box-shadow: inset 0 -1.5px 0 var(--ink); }
-:root[data-theme='paper'] .nx-stage { background: var(--agent); }
 /* The box to write in, what you wrote, a brief: outlined notes on the page. */
-:root[data-theme='paper'] :is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer { background: var(--agent); border: var(--pen); }
-:root[data-theme='paper'] :is(.nx-composer, .nx-stage .page-foot) { padding-bottom: 10px; }
-:root[data-theme='paper'] :is(:is(.nx-thread, .nx-stage .session-thread) .msg.band.tone:not(.orch), .nx-me, .fy-side-m.me, .nx-talk-turn.you) { --mine-bg: var(--agent); --mine-border: var(--pen); --mine-r: 14px 14px 3px 14px; }
-:root[data-theme='paper'] .msg.orch { --orch-bg: var(--agent); background: var(--agent); border: 1.5px dashed var(--ink); border-radius: 12px; }
-:root[data-theme='paper'] :is(.nx-thread, .nx-stage .session-page .session-thread) .msg.band.orch.peer { --mine-bg: var(--agent); --mine-border: var(--pen); --mine-r: 14px 14px 14px 3px; border: 0; }
 
 /* ---------- Glass: aurora, frost ---------- */
 
@@ -355,8 +318,7 @@
 
 /* The six pane worlds. Reserve space INSIDE the animated slot for the card's edge.
    A slot must still clip as it closes. Keep the wide feed clear of its conversation. */
-:root:is([data-theme='mist'], [data-theme='mist-dark'], [data-theme='glade'], [data-theme='glade-dark'],
-         [data-theme='floe'], [data-theme='floe-dark'], [data-theme='orbit'], [data-theme='arcade'], [data-theme='ribbon']) {
+:root:is([data-theme='mist'], [data-theme='mist-dark'], [data-theme='glade'], [data-theme='glade-dark'], [data-theme='arcade']) {
   --gutter: 12px;
   --caret: var(--fluo);
   & :is(.nx-stage, .nx-center, .nx-boss, .nx-session, .page) { background: var(--sky); }
@@ -418,7 +380,7 @@
 
 /* Three translucent materials. Only the drawer blurs the scene behind it. The reading
    plane and composer hold their contrast even without backdrop-filter. */
-:root:is([data-theme='mist'], [data-theme='glade'], [data-theme='floe']) {
+:root:is([data-theme='mist'], [data-theme='glade']) {
   --head: #f7fafb;
   --glint: #ffffffed;
   --sheet: #ffffff97;
@@ -428,7 +390,7 @@
   --dock: #ffffffb8;
   --side-bg: #f6f9fae6;
 }
-:root:is([data-theme='mist-dark'], [data-theme='glade-dark'], [data-theme='floe-dark']) {
+:root:is([data-theme='mist-dark'], [data-theme='glade-dark']) {
   --head: #1b222a;
   --glint: #ffffff38;
   --sheet: #ffffff0f;
@@ -438,7 +400,7 @@
   --dock: #ffffff13;
   --side-bg: #15191cec;
 }
-:root:is([data-theme|='mist'], [data-theme|='glade'], [data-theme|='floe']) {
+:root:is([data-theme|='mist'], [data-theme|='glade']) {
   & .nx-side-scroll { -webkit-backdrop-filter: blur(26px); backdrop-filter: blur(26px); }
   & :is(.nx-project.band, .nx-settings > .band, .fy-body .fy-item.band) {
     background: linear-gradient(125deg, var(--sheet), transparent 110%), color-mix(in srgb, var(--c) 31%, var(--sheet));
@@ -506,73 +468,6 @@
   & .nx-thread { gap: 22px; }
 }
 
-/* Floe. A blue lens with a crisp lip, floating above a deeper plane. */
-:root[data-theme='floe'] {
-  --sky: radial-gradient(145% 75% at 100% 0%, #fbfdff, transparent), linear-gradient(146deg, #b6d6f1, #dcebf7 62%, #c1d9f6);
-  --head: #e5f1fb;
-  --bubble: #d7eaff;
-  --side-bg: #ccdef2e8;
-}
-:root[data-theme='floe-dark'] {
-  --sky: radial-gradient(145% 75% at 100% 0%, #233851, transparent), linear-gradient(146deg, #0f233e, #0d1320 62%, #172a46);
-  --head: #142438;
-  --bubble: #253853;
-  --side-bg: #0c1a2aeb;
-}
-:root[data-theme|='floe'] {
-  --card-r: 8px;
-  --card-gap: 14px;
-  --box-r: 10px;
-  --pane-space: 16px;
-  --bubble-corners: 10px 10px 2px 10px;
-  --lift: 0 2px var(--sheet), 0 5px 6px -4px var(--shade);
-  & .fy-post .fy-src { padding-bottom: 9px; margin-bottom: 10px; border-bottom: 1px solid var(--shade); }
-  & .fy-src-who { font-weight: 700; }
-  & .nx-side .nx-project.band { box-shadow: inset 3px 0 var(--glint), var(--lift); }
-  & .nx-words .fyt-word.on { box-shadow: var(--lift); }
-}
-
-/* Orbit. The miniature planets sit in the source line's own flex cell, clear of the text.
-   Each panel has an illuminated edge and an inset instrument rail. */
-:root[data-theme='orbit'] {
-  --sky: radial-gradient(ellipse at 90% 0, #182945, transparent 70%), #090e1b;
-  --head: #0e162a;
-  --panel: #132339;
-  --signal: #80f5dc;
-  --planet: url('./worlds/saturn.svg');
-  --bubble: #163746;
-  --dock: #121f34;
-  --seam: 1px solid #578197;
-  --lift: inset 0 1px #98f7eb44, 0 3px 6px -3px #010513;
-  --card-r: 24px 24px 24px 6px;
-  --box-r: 26px;
-  --bubble-corners: 21px 21px 5px;
-  --card-gap: 14px;
-  & :is(.fy-slot, .nx-project):nth-child(even) { --signal: #ffc78c; --panel: #231f38; --planet: url('./worlds/moon.svg'); }
-  & :is(.nx-project.band, .nx-settings > .band, .fy-body .fy-item.band) {
-    background: linear-gradient(118deg, var(--panel), #10192d);
-    border: 1px solid color-mix(in srgb, var(--signal) 36%, #17233c);
-    box-shadow: var(--lift);
-  }
-  & .fy-src { margin: 0 0 8px; color: var(--signal); letter-spacing: .04em; }
-  & .fy-src::before { content: ''; width: 7px; height: 7px; border-radius: 50%; border: 1px solid; margin-right: 5px; }
-  & .fy-src::after { content: ''; width: 64px; height: 36px; margin-left: 9px; background: var(--planet) center / contain no-repeat; }
-  & .fy-post-head { padding-top: 9px; }
-  & .fy-post-t { font-size: 1.24rem; letter-spacing: -.035em; font-weight: 720; }
-  & .fy-post-x { font-size: 1rem; line-height: 1.55; }
-  & .fy-post-foot {
-    width: calc(100% - 38px); margin-block: 12px 14px; padding: 0; height: 3px;
-    background: linear-gradient(90deg, var(--signal) 19px, transparent 19px 23px, var(--signal) 23px 28px, transparent 28px 32px, var(--signal) 32px 35px, transparent 35px),
-      linear-gradient(#48536e, #48536e) right center / calc(100% - 42px) 1px no-repeat;
-  }
-  & :is(.nx-repo-mark, .nx-menu, .fyt-word.on, .thread-time) { color: var(--signal); }
-  & .nx-project-name { font-size: 1.14rem; letter-spacing: -.03em; }
-  & .nx-side-scroll { border-right: 1px solid #446077; }
-  & .nx-settings .in.head, & .nx-project-line:first-child { box-shadow: inset 0 -1px #475266; }
-  & :is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer { border-bottom-color: var(--signal); }
-  & .spin.fluo { filter: drop-shadow(0 0 4px #42fbe380); }
-}
-
 /* Arcade. Cartridge labels in three colours, a pixel heart and mechanical keys.
    The face of a button sinks into its own shadow without moving its hit area. */
 :root[data-theme='arcade'] {
@@ -617,63 +512,10 @@
   & .fy-post:has(.fy-post-head:active) { box-shadow: 1px 1px #211936; }
 }
 
-/* Ribbon. A bound book with folded satin tabs. The cut is only on a blank decorative
-   element, never the card. Text and controls stay in the rectangular page. */
-:root[data-theme='ribbon'] {
-  --sky: linear-gradient(135deg, #f8eadd, #ecd7ca);
-  --head: #fff8eb;
-  --bubble: #ffe3d7;
-  --dock: #fff8eb;
-  --ribbon: #a52b46;
-  --seam: 1px solid #8e483443;
-  --lift: 0 2px #fff8eb, 0 3px #b58e79, 0 6px 6px -4px #67392444;
-  --card-r: 2px 18px 18px 2px;
-  --card-gap: 20px;
-  --gutter: 16px;
-  --box-r: 4px 18px 18px 4px;
-  --bubble-corners: 14px 2px 2px 14px;
-  & :is(.fy-slot, .nx-project):nth-child(3n + 2) { --ribbon: #245e59; }
-  & :is(.fy-slot, .nx-project):nth-child(3n) { --ribbon: #824619; }
-  & :is(.nx-project.band, .nx-settings > .band, .fy-body .fy-item.band) {
-    background: var(--head);
-    border: var(--seam);
-    border-left: 5px solid var(--ribbon);
-    box-shadow: var(--lift), inset 5px 0 6px -5px #66362355;
-  }
-  & .fy-post-head { padding-top: 0; }
-  & .fy-src {
-    color: var(--ribbon); font-weight: 600;
-    margin-bottom: 10px; padding-bottom: 3px;
-    border-bottom: 1px solid #b98d6a80;
-  }
-  & .fy-src-who { font-style: italic; }
-  & .fy-src::after {
-    content: ''; align-self: flex-start; width: 23px; height: 37px; margin-left: 10px;
-    background: linear-gradient(90deg, #33081536, transparent 12% 85%, #34051925), linear-gradient(165deg, #fff2 26%, transparent 27%), var(--ribbon);
-    clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 77%, 0 100%);
-    transform-origin: 50% 0;
-  }
-  & .fy-post-t { font-size: 1.36rem; font-style: italic; line-height: 1.32; padding-block: 2px; letter-spacing: -.03em; font-weight: 680; }
-  & .fy-post-x { margin-top: 8px; line-height: 1.55; font-weight: 430; }
-  & .nx-project-name, & .settings-fold, & .fyt-word.on { font-style: italic; font-weight: 700; }
-  & :is(.nx-repo-mark, .nx-menu, .fyt-word.on, .thread-time) { color: var(--ribbon); }
-  & .nx-project-line:first-child, & .nx-settings .in.head { box-shadow: inset 0 -1px #b98d6a55; }
-  & .msg .text { line-height: 1.55; }
-  & :is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer { border-left: 5px solid var(--ribbon); }
-}
-
 /* Short responses to entering a screen and focusing the field. No permanent drift. */
 @media (prefers-reduced-motion: no-preference) {
-  :root[data-theme='orbit'] .fy-src::after { animation: orbit-rise .75s ease-out; }
-  :root[data-theme='orbit'] .composer:focus-within { animation: orbit-lock .5s ease-out; }
   :root[data-theme='arcade'] .fy-src::before { animation: arcade-hop .38s steps(5); }
   :root[data-theme='arcade'] .composer:focus-within { animation: arcade-seat .24s steps(3); }
-  :root[data-theme='ribbon'] .fy-src::after { animation: ribbon-drop .65s cubic-bezier(.25,1.55,.46,1); }
-  :root[data-theme='ribbon'] .composer:focus-within { animation: ribbon-press .4s ease-out; }
 }
-@keyframes orbit-rise { from { transform: translateX(-6px) scale(.66) rotate(-18deg); } }
-@keyframes orbit-lock { from { box-shadow: 0 0 16px #80f5dca1; } }
 @keyframes arcade-hop { 50% { transform: translateY(-4px); } }
 @keyframes arcade-seat { from { box-shadow: 0 0 #211936; } }
-@keyframes ribbon-drop { from { transform: scaleY(.4); } }
-@keyframes ribbon-press { from { box-shadow: inset 6px 0 #a52b4640; } }

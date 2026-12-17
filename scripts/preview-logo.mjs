@@ -8,7 +8,7 @@ try {
  const escape = s => s.replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;')
  const iconExports = JSON.parse(fs.readFileSync('public/branding/exports.json','utf8')).files
  const iconURL = name => `/${name}?v=${iconExports[name].sha256.slice(0,12)}`
- const frames = ['light','dark','zen','graphite'].map(theme => {
+ const frames = ['light','dark','mist','graphite'].map(theme => {
   const home = renderToStaticMarkup(React.createElement(WeevbossLogo,{className:'voice-svg',title:'weevboss'}),{identifierPrefix:theme+'-home-'})
   const session = renderToStaticMarkup(React.createElement(WeevbossLogo,{className:'voice-svg',title:'weevboss'}),{identifierPrefix:theme+'-session-'})
   const recording = renderToStaticMarkup(React.createElement(WeevbossLogo,{className:'voice-svg',title:'Recording',recording:true}),{identifierPrefix:theme+'-recording-'})

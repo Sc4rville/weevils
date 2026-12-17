@@ -3,20 +3,24 @@ import type { Snapshot } from '../../shared/api.ts'
 import { isOwnTheme } from '../../shared/own-layer.ts'
 import { ownThemeColor } from '../custom-layer.ts'
 
-export type BuiltinTheme = 'system' | 'swiss' | 'paper' | 'console' | 'aurora' | 'frost' | 'mist' | 'glade' | 'floe' | 'orbit' | 'arcade' | 'ribbon' | 'toy' | 'y2003' | 'light' | 'dark' | 'zen' | 'graphite' | 'desert' | 'synthwave' | 'botanical' | 'vaporwave' | 'deco' | 'chalkboard' | 'chalkdust' | 'blueprint' | 'film' | 'kiln' | 'velvet' | 'seaglass' | 'atlas' | 'crt' | 'woodblock' | 'departures' | 'newsprint'
+export type BuiltinTheme = 'system' | 'swiss' | 'console' | 'aurora' | 'frost' | 'mist' | 'glade' | 'arcade' | 'toy' | 'y2003' | 'light' | 'dark' | 'desert' | 'synthwave' | 'botanical' | 'vaporwave' | 'chalkdust' | 'film' | 'kiln' | 'velvet' | 'woodblock' | 'graphite'
 /** A theme: one of weevils' own, or one of the person's own layer (`my-<name>`, src/custom-layer.ts). */
 export type Theme = BuiltinTheme | `my-${string}`
 
 /** Ordre du sélecteur (un tap = le suivant). `system` first: weevils' own look, the one a new install wears, light or
  *  dark with the device (docs/themes.md « System »). */
-export const THEMES: BuiltinTheme[] = ['system', 'swiss', 'paper', 'console', 'aurora', 'frost', 'mist', 'glade', 'floe', 'orbit', 'arcade', 'ribbon', 'toy', 'y2003', 'light', 'dark', 'zen', 'graphite', 'desert', 'synthwave', 'botanical', 'vaporwave', 'deco', 'chalkboard', 'chalkdust', 'blueprint', 'film', 'kiln', 'velvet', 'seaglass', 'atlas', 'crt', 'woodblock', 'departures', 'newsprint']
+export const THEMES: BuiltinTheme[] = ['system', 'swiss', 'console', 'aurora', 'frost', 'mist', 'glade', 'arcade', 'toy', 'y2003', 'light', 'dark', 'desert', 'synthwave', 'botanical', 'vaporwave', 'chalkdust', 'film', 'kiln', 'velvet', 'woodblock', 'graphite']
 /** One of weevils' own themes (the person's own: isOwnTheme, shared/own-layer.ts). */
 export const isTheme = (v: unknown): v is BuiltinTheme => THEMES.includes(v as BuiltinTheme)
 
-/** Themes taken out of the selector (2026-12-02: their identity was a pattern laid over the whole window, text
- *  included), and the theme that stands for each: a person who wore one, or a link that names one, gets this one
- *  instead of a page that thinks it is out of date. docs/themes.md « Retired ». */
-export const RETIRED_THEMES: Readonly<Record<string, BuiltinTheme>> = { coastal: 'zen', carbon: 'newsprint', terrazzo: 'desert' }
+/** Themes taken out of the selector, and the kept theme that stands for each: a person who wore one, or a link that
+ *  names one, gets this one instead of a page that thinks it is out of date. 2026-12-02: their identity was a pattern
+ *  laid over the whole window; 2026-12-18: the v1 list, chosen by the person. docs/themes.md « Retired ». */
+export const RETIRED_THEMES: Readonly<Record<string, BuiltinTheme>> = {
+  coastal: 'mist', carbon: 'graphite', terrazzo: 'desert',
+  paper: 'system', floe: 'frost', orbit: 'aurora', ribbon: 'system', zen: 'mist', deco: 'velvet', chalkboard: 'chalkdust',
+  blueprint: 'woodblock', seaglass: 'glade', atlas: 'desert', crt: 'console', departures: 'console', newsprint: 'graphite',
+}
 
 /** A theme id as this app wears it: a known one as it is, a retired one as the theme standing for it, one of the
  *  person's own as it is (its styles come from their layer, not from this build: every build knows it), else null. */
@@ -24,7 +28,7 @@ export const themeOf = (v: unknown): Theme | null =>
   isTheme(v) || isOwnTheme(v) ? v : typeof v === 'string' && Object.hasOwn(RETIRED_THEMES, v) ? RETIRED_THEMES[v] : null
 
 /** Barre d'état iOS (theme-color) quand aucune page n'est ouverte : la couleur de la bande du haut. */
-export const THEME_COLOR: Record<BuiltinTheme, string> = { system: '#F8F8FC', swiss: '#FFFFFF', paper: '#F9F6F1', console: '#0A0A0A', aurora: '#14112E', frost: '#F0EEEA', mist: '#F5F5FB', glade: '#EEF7EC', floe: '#E5F1FB', orbit: '#0E162A', arcade: '#FFF9EE', ribbon: '#F8EADD', toy: '#F1EFFE', y2003: '#3F1896', light: '#B39BFF', dark: '#5522B5', zen: '#CFC2D5', graphite: '#C4C4C4', desert: '#D9A07E', synthwave: '#1E0B3A', botanical: '#A6D2A7', vaporwave: '#0D3343', deco: '#1C1507', chalkboard: '#182B23', chalkdust: '#182B23', blueprint: '#082F5F', film: '#291F17', kiln: '#69290C', velvet: '#390F2A', seaglass: '#ACDCD7', atlas: '#EFDCB5', crt: '#1D1105', woodblock: '#0C264A', departures: '#161616', newsprint: '#D9D4C6' }
+export const THEME_COLOR: Record<BuiltinTheme, string> = { system: '#F8F8FC', swiss: '#FFFFFF', console: '#0A0A0A', aurora: '#14112E', frost: '#F0EEEA', mist: '#F5F5FB', glade: '#EEF7EC', arcade: '#FFF9EE', toy: '#F1EFFE', y2003: '#3F1896', light: '#B39BFF', dark: '#5522B5', graphite: '#C4C4C4', desert: '#D9A07E', synthwave: '#1E0B3A', botanical: '#A6D2A7', vaporwave: '#0D3343', chalkdust: '#182B23', film: '#291F17', kiln: '#69290C', velvet: '#390F2A', woodblock: '#0C264A' }
 /** The status bar's colour for a theme: a theme of the person's own gives its --agent (src/custom-layer.ts), else light's. */
 export const themeColor = (t: Theme, dark = deviceDark()): string =>
   dark && isTheme(t) && DARK_HALF[t] ? DARK_HALF[t].color : isTheme(t) ? THEME_COLOR[t] : ownThemeColor(t) ?? THEME_COLOR.light
@@ -41,8 +45,6 @@ const DARK_HALF: Partial<Record<BuiltinTheme, { id: string; color: string }>> = 
   frost: { id: 'frost-dark', color: '#151619' },
   mist: { id: 'mist-dark', color: '#282738' },
   glade: { id: 'glade-dark', color: '#14251E' },
-  floe: { id: 'floe-dark', color: '#142438' },
-
 }
 const DARK_DEVICE = '(prefers-color-scheme: dark)'
 /** Whether the device asks for dark (false where it cannot say: a test, an old browser). */

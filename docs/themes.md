@@ -104,7 +104,6 @@ as from weevils' own look:
 | world | from | ground | shape and borders | depth | type | what moves |
 |---|---|---|---|---|---|---|
 | `swiss` | the International Typographic Style: Vignelli's Unigrid and subway manual, IBM's grid | white paper, black ink | square; a 3px black rule where a block begins, hairlines between rows, a flag of the project's colour on the left | none | Archivo, two weights, tight at size, labels in small spaced capitals | one signal red, for what works |
-| `paper` | e-ink tablets and writing apps (reMarkable, Daylight, iA Writer) | warm paper, soft black | every block a card drawn with one pen line, soft corners, the project's colour on its tab | none: outlines only | Literata, a book face, a little looser | a pen's blue; nothing shimmers, the star turns in steps |
 | `console` | the quiet luxury of developer tools (Linear, Vercel's Geist, Raycast) | true near-black | hairlines at 13 % of the ink, 8px corners, nothing filled; a project's name is written in its colour | none | Geist Mono for everything | green for what works; what you wrote stands behind a violet prompt; the star ticks like a spinner |
 | `aurora` | spatial interfaces (Apple's materials and Liquid Glass, visionOS) | a night sky lit from three sides | very round (24px), no borders: a line of light on the upper edge | translucent panes over the sky, the side bar frosted | Figtree, light and open | mint star with a glow |
 | `frost` | aurora itself, on neutral grounds (Apple's light and dark materials) | a sky next to grey: graphite on a dark device, warm off-white on a light one | aurora's, the very same rules | aurora's; on the light half the glass is whiter than the sky behind it | Figtree, like aurora | one quiet blue for what works |
@@ -119,7 +118,7 @@ What they share, and what holds them:
   `src/ui/dress.ts` gives each world its own line for the icons and no drawing of its own), weevils' mark, the lowercase
   names, and weevils' violet (console's prompt, toy's page and key);
 - **two ways to leave the bands**: swiss and console paint none (a block that carries a project's colour hands its
-  children the page, and keeps the colour for a flag or a name: `--flag`); paper, aurora and toy turn them into cards
+  children the page, and keeps the colour for a flag or a name: `--flag`); aurora and toy turn them into cards
   with room around them (`--card-r`, `--card-gap`). The bubble of what you wrote is shaped by `--mine-bg`, `--mine-r`,
   `--mine-border`, `--mine-shadow`, and `--mine-mask: none` for a whole shape (next.css);
 - **nothing is laid over the content**, as for every theme: aurora's sky is the ground itself, behind everything; the
@@ -271,7 +270,6 @@ checks decide.
 |---|---|---|---|---|---|
 | `system` | système / system | light **and** dark, with the device | weevils with everything loud taken away: paper or near-black with a breath of violet, ink `#17151d` / `#f3f1f8`; weevils' violet under your own words; the default (« System », above) | the hues of light and dark as whispers: chroma 0.045, L 0.87–0.96 (as pale as each hue goes) / four depths L 0.25–0.31 | forest-green star on paper, neon green on black; magenta AutoMark; rose 24/7 title |
 | `swiss` | suisse / swiss | light, **world** | a poster of the International Typographic Style: white paper, black rules, a flag of colour, Archivo | the hues of light as tints (chroma 0.05, L 0.86–0.95); their full voice on the flag | signal-red star, cobalt AutoMark, black 24/7 title |
-| `paper` | papier / paper | light, **world** | an e-ink page: warm paper, cards drawn with a pen, Literata | the muted colours of colour e-ink (chroma 0.04, L 0.82–0.94), on each card's tab | pen-blue star, sanguine AutoMark, ink 24/7 title |
 | `console` | console / console | dark, **world** | a developer's tool at night: near-black, hairlines, Geist Mono | four depths just above black (chroma 0.045, L 0.2–0.26); a project's name in its colour | terminal-green star, violet AutoMark and prompt, amber 24/7 title |
 | `aurora` | aurore / aurora | dark, **world** | panes of glass over a night sky: round, translucent, Figtree | deep jewel tints for the glass (chroma 0.075, L 0.27–0.36) | mint star, rose AutoMark, pale-gold 24/7 title |
 | `frost` | givre / frost | light **and** dark, with the device, **world** | aurora's glass without its colours: graphite at night, warm off-white by day, Figtree | a whisper of each hue (chroma 0.018), four steps: L 0.915–0.965 light, 0.26–0.335 dark | quiet-blue star, warm-grey AutoMark and 24/7 title |
@@ -279,25 +277,16 @@ checks decide.
 | `y2003` | 2003 / 2003 | light, **its own kind** | weevils shipped in 2003: CSS2 and GIF bitmaps only, a glossy violet title bar, bevels, windows, a status bar, the device's Verdana (« 2003 », above) | web-safe pastels (`#FFCCCC` … `#FF99CC`), white rows under a raised head of the project's colour | animated GIFs: a green star (lime on violet), a magenta loop, a walking weevil, « Loading… » blocks |
 | `light` | clair / light | light | vivid, black text | full rainbow, L 0.80 | green star, magenta AutoMark |
 | `dark` | sombre / dark | dark | deep but warm, white text | full rainbow, L 0.44 | neon green, pink |
-| `zen` | zen / zen | light | paper, sand, stone; reading | full rainbow, earthy pastel L 0.84 C 0.05 | muted green, plum |
 | `graphite` | graphite / graphite | light | all greys, one blue for what moves | no hue: 16 grey steps | one blue for everything |
 | `desert` | désert / desert | light | late-afternoon desert: terracotta top, sage 24/7, sand calm band, umber ink | **powdered earth** sage → ochre → terracotta → clay rose → mauve (180° arc, chroma 0.065: the first *dusty* palette), 4 steps | turquoise-jewel star, cochineal-red AutoMark, burnt-sienna 24/7 title |
 | `synthwave` | synthwave / synthwave | dark | 80s neon night: violet-black top, magenta horizon 24/7, pale-pink ink | **retro sun** violet → magenta → pink → coral → orange → yellow (145° arc through red), 4 neon intensities | grid-cyan star, neon-pink AutoMark, sun-yellow 24/7 title |
 | `botanical` | botanique / botanical | light | herbarium plate: leaf-green top, petal-pink 24/7, cream paper calm band, forest-floor ink | **greens** straw → leaf → fern → eucalyptus → sky (140° arc centred on green, chroma 0.085), 4 steps: the first light theme built on greens | flower-fuchsia star, iris-violet AutoMark, berry 24/7 title |
-| `deco` | art déco / art deco | dark | black lacquer and gold leaf: gilded-black top, emerald 24/7, oxblood devil band, cream ink; **dress** Josefin Sans, a sunburst star around a diamond, names in spaced gold capitals, gold hairlines on what you wrote | **metals and patinas** verdigris → malachite → brass → gold → bronze → copper (140° arc, chroma 0.085), 4 steps | gold-leaf star, jade AutoMark, champagne 24/7 title |
 | `vaporwave` | vaporwave / vaporwave | dark | pastel dusk of an empty mall: dusk-teal top, powder-pink 24/7, deep indigo calm band, lavender-white ink | **muted pastels** teal → cyan → periwinkle → lavender → orchid → pink (180° cool-to-pink arc, chroma 0.075: dusty, not neon), 4 steps | mint star, bubblegum-pink AutoMark, peach 24/7 title |
-| `chalkboard` | tableau noir / chalkboard | dark | a classroom slate wiped in a hurry: slate green-black top, chalk-tray wood 24/7, red-chalk devil band, deep slate calm band, chalk-white ink; **dress** Kalam (a hand on the board), every icon drawn in chalk, round and a little off true, names underlined in chalk | **coloured chalks smudged on slate**, the whole circle at low chroma (0.055), 4 depths | yellow-chalk star, blue-chalk AutoMark, pink-chalk 24/7 title |
 | `chalkdust` | poussière de craie / chalk dust | dark | **the chalkboard as it was before 2026-12-02, kept by request**: the same slate colours, the app's own typeface (Adwaita Sans, shipped: until 2026-12-04 it asked for `Chalkboard SE`, which only Apple devices have, so an iPhone and a laptop showed two different themes; the person kept the laptop's), everyone's icons, and its grain: chalk dust and two eraser smears in screen blend at 12 % over the whole window, never catching a tap. The one theme with a grain (the contrast test lets it alone through) | same as chalkboard | same as chalkboard |
-| `blueprint` | bleu d'architecte / blueprint | dark | **grain** a cyanotype print: Prussian-blue paper, white lines, paper fibre and two sun-faded patches; Architects Daughter (a draughtsman's hand), names in pale-cyan capitals, the star a centre mark (a cross through a circle), a drafting-pen line | cyan → blue → indigo → violet (145° arc, chroma 0.085), 4 depths | correction-pencil amber star, pale-cyan AutoMark, peach 24/7 title |
 | `film` | pellicule / film stock | dark | **grain** a release print: warm silver black, coarse silver grain, a light leak in a corner and the projector's hot spot; Courier Prime (the screenplay's face), names in amber capitals, the star a four-point projector glint | **two-strip Technicolor**, orange → green-teal (180° arc, chroma 0.065), 4 depths | tungsten-amber star, cyan AutoMark, coral 24/7 title |
 | `kiln` | terre cuite / kiln | dark | **grain** fired terracotta under a turquoise glaze: clay body grain and the light specks of grog; Fraunces (a soft roman), names in turquoise glaze, the star a six-petal potter's stamp | earth glazes, red → ochre → celadon (160° arc, chroma 0.075), 4 depths | turquoise-glaze star, Naples-yellow AutoMark, pale-turquoise 24/7 title |
 | `velvet` | velours / velvet | dark | **grain** an aubergine theatre curtain: a very fine pile and the sheen where light catches crushed velvet; Cormorant Garamond, names in gold small capitals, the star an eight-pointed star in gold thread | jewel tones, amethyst → garnet → topaz (140° arc, chroma 0.08), 4 depths | gold-thread star, emerald AutoMark, rose 24/7 title |
-| `seaglass` | verre de mer / sea glass | light | **grain** glass the sea has tumbled: pale aquamarine, frost and milky clouds; Quicksand (soft, worn round), a round-ended asterisk star, a thick soft line | sea-glass colours, amber → olive → seafoam → cobalt → lavender (240° arc, chroma 0.055), 4 depths | cobalt star, bottle-green AutoMark, amethyst 24/7 title |
-| `atlas` | atlas / atlas | light | a hand-coloured plate from an old atlas: vellum top, sea-green 24/7, boundary-rose devil band, lowland-green reply, pale vellum calm band, sepia ink; **dress** Alegreya, a compass-rose star, a fletched send arrow and a loupe, names in small capitals, a map's neatline around what you wrote | **hypsometric tints**, sea → plains → hills → mountains → peaks: cyan-green → green → straw → ochre → brown → rose-mauve (210° arc descending, chroma 0.06), 4 steps | route-carmine star, Prussian-blue AutoMark, burnt-sienna 24/7 title |
-| `crt` | cathodique / CRT | dark | an amber monochrome monitor in a dark room: warm near-black bands, amber-glow 24/7, red devil band; **ink in P3 amber** `#ffdca0`, the first dark theme whose text is a colour; **dress** VT323 (the terminal's letters), every key icon in 7 × 7 pixels, names in capitals behind a « > » prompt, a phosphor bar beside what you wrote | **a badly tuned screen**, amber → red → violet → blue → cyan (280° arc, chroma 0.075), 4 dim depths | phosphor-green star (the one scream), cyan AutoMark, hot-amber 24/7 title |
 | `woodblock` | estampe / woodblock | dark | a Japanese woodblock print at night: Prussian-blue top (the *bero-ai* of the waves), block-wood 24/7, seal-vermilion devil band, verdigris reply, deep indigo calm band, washi-cream ink `#f8eedb`; **dress** Shippori Mincho, brush icons and a star of three tapered brush strokes, your name pressed as a red seal | **the print's pigments**, indigo → blue → green → ochre → vermilion → safflower (270° arc descending, chroma 0.07), 4 depths | persimmon star, wave-foam AutoMark, safflower-pink 24/7 title |
-| `departures` | départs / departures | dark | a station's split-flap board at night: **enamel black with no hue at all** on top (the first truly black dark theme), platform-sign blue 24/7, closed-signal red devil band, clear-signal green reply, deeper black calm band, flap-white ink `#f6f2e3`; **dress** Barlow Condensed, names and titles in capitals, solid signage icons (the sign's arrow for send), even figures | **the lines of a network map by night**, the whole circle from blue, descending (chroma 0.065), 4 depths | flap-yellow star, « on time » green AutoMark, header-yellow 24/7 title |
-| `newsprint` | papier journal / newsprint | light | the front page of a daily: warm newsprint grey top, financial-pages salmon 24/7, faded stop-press red devil band, racing-sheet green reply, paler paper calm band, press-black ink `#14110e`; **near-monochrome with one scream**, the masthead red, kept for what works; **dress** Newsreader, the printer's six-teardrop asterisk, hairline icons, names as bylines, For you titles as headlines, a double column rule over the box | **the tinted papers of a kiosk**, pink → salmon → buff → yellow → green → blue → lilac (300° arc, chroma 0.045: the palest slots of all), 4 steps | masthead-red star, crossword-ballpoint blue AutoMark, headline-black 24/7 title (the first 24/7 title with no colour) |
 
 ### Grain
 
@@ -307,12 +296,22 @@ radial gradients, never a motif, at 12 % in screen blend, never catching a tap. 
 and those limits. Under the grain, the theme is measured like any other, and dressed like one: a shipped typeface,
 its own star, names in one of its accents. A pattern (ripples, chips, grids) stays refused.
 
-### Retired (2026-12-02)
+### Retired
 
-`coastal`, `carbon` and `terrazzo` left the selector: their identity was the pattern laid over the window (sand
-ripples, carbon smudges, stone chips), and without it nothing of their own was left. A person who wore one, or an old
-link that names one, gets the theme standing for it (`RETIRED_THEMES` in `src/ui/app-context.tsx`: coastal → zen,
-carbon → newsprint, terrazzo → desert); an old post announcing one keeps its words without the try link.
+2026-12-02: `coastal`, `carbon` and `terrazzo` left the selector: their identity was the pattern laid over the window
+(sand ripples, carbon smudges, stone chips), and without it nothing of their own was left.
+
+2026-12-18: the v1 list, chosen by the person (« tous les autres, tu me les vires »). 21 themes stay, `system` first:
+swiss, console, aurora, frost, mist, glade, arcade, toy, 2003, light, dark, desert, synthwave, botanical, vaporwave,
+chalk dust, film stock, kiln, velvet, woodblock, graphite. `paper`, `floe`, `orbit`, `ribbon`, `zen`, `deco`,
+`chalkboard`, `blueprint`, `seaglass`, `atlas`, `crt`, `departures` and `newsprint` left, with their styles, dress,
+fonts and labels; their entries below in the Log stay as history.
+
+A person who wore one, or an old link that names one, gets the kept theme standing for it, from the first paint on
+(`RETIRED_THEMES` in `src/ui/app-context.tsx`, the same map in both `index.html`): paper → system, floe → frost,
+orbit → aurora, ribbon → system, zen → mist, deco → velvet, chalkboard → chalk dust, blueprint → woodblock,
+seaglass → glade, atlas → desert, crt → console, departures → console, newsprint → graphite; coastal → mist,
+carbon → graphite, terrazzo → desert. An old post announcing one keeps its words without the try link.
 
 ## Log
 
@@ -708,21 +707,18 @@ pictures of a run go in a dated folder next to the worktree (`<worktree>.shots/<
 - **Stained glass**: jewel colours held by dark leading, on a dark theme.
 - **Seasonal / time of day**: a theme that follows the clock (dawn → noon → dusk → night) needs a product decision first.
 
-## Six new worlds (16 December 2026)
+## Six new worlds (16 December 2026; three kept on 18 December)
 
-All six keep the same components, navigation, controls and signature typeface option. Mist, Glade and Floe follow
+They keep the same components, navigation, controls and signature typeface option. Mist and Glade follow
 light and dark device preferences, including first paint. Existing System, Frost and Aurora remain unchanged.
 
 | Theme | Material and arrangement |
 | --- | --- |
 | Mist | Thin pearl panes, tight spacing and a continuous sidebar with hairline dividers. |
 | Glade | Sage glass, leaf-shaped corners, wider margins and a rounded drawer. |
-| Floe | Blue glass tiles with raised edges, ruled headers and a squared writing dock. |
-| Orbit | Midnight instrument panels with rising planets, amber and turquoise rails and a focus glow. |
 | Arcade | Cartridge labels, pixel hearts that hop into place, hard shadows and a spring-loaded send key. |
-| Ribbon | Cream pages, italic serif headings and satin bookmarks that unfurl from the binding. |
 
-The six worlds reuse Frost's project colours. Their own skies, bubbles and panels are defined in
+These worlds reuse Frost's project colours. Their own skies, bubbles and panels are defined in
 `src/ui/worlds.css`. Keep the background bounds in `PANE_GROUNDS` in `shared/link-colors.ts` in sync when changing
 these materials. The contrast tests measure reading text at 7:1, links and coloured bylines at 4.5:1 and signs at 3:1.
 Decorative shapes occupy their own space in the byline. Motion respects reduced motion preferences.

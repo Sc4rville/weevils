@@ -149,19 +149,12 @@
 [data-theme='frost-dark'] ::highlight(wv-ask),
 [data-theme='synthwave'] ::highlight(wv-ask),
 [data-theme='vaporwave'] ::highlight(wv-ask),
-[data-theme='deco'] ::highlight(wv-ask),
-[data-theme='chalkboard'] ::highlight(wv-ask),
 [data-theme='chalkdust'] ::highlight(wv-ask),
-[data-theme='blueprint'] ::highlight(wv-ask),
 [data-theme='film'] ::highlight(wv-ask),
 [data-theme='kiln'] ::highlight(wv-ask),
 [data-theme='velvet'] ::highlight(wv-ask),
-[data-theme='crt'] ::highlight(wv-ask),
 [data-theme='woodblock'] ::highlight(wv-ask),
-[data-theme='departures'] ::highlight(wv-ask) ,
-[data-theme='orbit'] ::highlight(wv-ask),
 [data-theme='mist-dark'] ::highlight(wv-ask),
-[data-theme='glade-dark'] ::highlight(wv-ask),
-[data-theme='floe-dark'] ::highlight(wv-ask){
+[data-theme='glade-dark'] ::highlight(wv-ask){
   background-color: rgb(255 255 255 / 0.24);
 }

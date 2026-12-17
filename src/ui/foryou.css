@@ -39,13 +39,6 @@
   --fy-who-k: 0.5;
 }
 
-:root[data-theme='zen'] {
-  --fy-ok: oklch(from var(--fluo) 0.87 calc(c * 0.7) h);
-  --fy-who-lm: 0;
-  --fy-who-la: 0.86;
-  --fy-who-k: 0.35;
-}
-
 /* Synthwave: dark bands; outside authors brought down to the night; the gradient walks the retro sun. */
 :root[data-theme='synthwave'] {
   --fy-ok: oklch(from var(--fluo) 0.38 calc(c * 0.45) h);
@@ -70,33 +63,8 @@
   --fy-g4: var(--p15);
 }
 
-/* Deco: dark bands; outside authors brought down to the lacquer; the gradient walks the metals, verdigris → brass →
-   gold → copper. */
-:root[data-theme='deco'] {
-  --fy-ok: oklch(from var(--fluo) 0.38 calc(c * 0.45) h);
-  --fy-who-lm: 0;
-  --fy-who-la: 0.36;
-  --fy-who-k: 0.6;
-  --fy-g1: var(--p3);
-  --fy-g2: var(--p6);
-  --fy-g3: var(--p11);
-  --fy-g4: var(--p15);
-}
-
 /* Chalkboard: dark bands; outside authors brought down to the slate; the gradient walks the coloured chalks, far apart. */
-:root[data-theme='chalkboard'], :root[data-theme='chalkdust'] {
-  --fy-ok: oklch(from var(--fluo) 0.38 calc(c * 0.45) h);
-  --fy-who-lm: 0;
-  --fy-who-la: 0.36;
-  --fy-who-k: 0.6;
-  --fy-g1: var(--p2);
-  --fy-g2: var(--p6);
-  --fy-g3: var(--p10);
-  --fy-g4: var(--p14);
-}
-
-/* The grain themes (blueprint, film, kiln, velvet: dark bands; sea glass: light): the gradient walks their slots. */
-:root[data-theme='blueprint'] {
+:root[data-theme='chalkdust'] {
   --fy-ok: oklch(from var(--fluo) 0.38 calc(c * 0.45) h);
   --fy-who-lm: 0;
   --fy-who-la: 0.36;
@@ -140,35 +108,6 @@
   --fy-g4: var(--p14);
 }
 
-:root[data-theme='seaglass'] {
-  --fy-ok: oklch(from var(--fluo) 0.88 calc(c * 0.35) h);
-  --fy-g1: var(--p0);
-  --fy-g2: var(--p5);
-  --fy-g3: var(--p10);
-  --fy-g4: var(--p15);
-}
-
-/* Atlas: the gradient climbs the relief, sea → plains → hills → peaks. */
-:root[data-theme='atlas'] {
-  --fy-ok: oklch(from var(--fluo) 0.88 calc(c * 0.35) h);
-  --fy-g1: var(--p0);
-  --fy-g2: var(--p5);
-  --fy-g3: var(--p10);
-  --fy-g4: var(--p15);
-}
-
-/* CRT: dark bands; outside authors brought down to the tube; the gradient walks the badly tuned screen, amber → cyan. */
-:root[data-theme='crt'] {
-  --fy-ok: oklch(from var(--fluo) 0.38 calc(c * 0.45) h);
-  --fy-who-lm: 0;
-  --fy-who-la: 0.34;
-  --fy-who-k: 0.6;
-  --fy-g1: var(--p3);
-  --fy-g2: var(--p6);
-  --fy-g3: var(--p11);
-  --fy-g4: var(--p15);
-}
-
 /* Woodblock: dark bands; outside authors brought down to the night print; the gradient walks the pigments, indigo → safflower. */
 :root[data-theme='woodblock'] {
   --fy-ok: oklch(from var(--fluo) 0.38 calc(c * 0.45) h);
@@ -178,27 +117,6 @@
   --fy-g1: var(--p3);
   --fy-g2: var(--p6);
   --fy-g3: var(--p11);
-  --fy-g4: var(--p15);
-}
-
-/* Departures: dark bands; outside authors brought down to the board; the gradient walks the network's lines, far apart. */
-:root[data-theme='departures'] {
-  --fy-ok: oklch(from var(--fluo) 0.38 calc(c * 0.45) h);
-  --fy-who-lm: 0;
-  --fy-who-la: 0.36;
-  --fy-who-k: 0.6;
-  --fy-g1: var(--p2);
-  --fy-g2: var(--p6);
-  --fy-g3: var(--p10);
-  --fy-g4: var(--p14);
-}
-
-/* Newsprint: the gradient walks the kiosk's tinted papers, pink → buff → green → lilac. */
-:root[data-theme='newsprint'] {
-  --fy-ok: oklch(from var(--fluo) 0.88 calc(c * 0.35) h);
-  --fy-g1: var(--p0);
-  --fy-g2: var(--p5);
-  --fy-g3: var(--p10);
   --fy-g4: var(--p15);
 }
 
@@ -2027,20 +1945,13 @@ button.fy-dec-from { opacity: 1; }
 [data-theme='frost-dark'] .fy-sheet-back,
 [data-theme='synthwave'] .fy-sheet-back,
 [data-theme='vaporwave'] .fy-sheet-back,
-[data-theme='deco'] .fy-sheet-back,
-[data-theme='chalkboard'] .fy-sheet-back,
 [data-theme='chalkdust'] .fy-sheet-back,
-[data-theme='blueprint'] .fy-sheet-back,
 [data-theme='film'] .fy-sheet-back,
 [data-theme='kiln'] .fy-sheet-back,
 [data-theme='velvet'] .fy-sheet-back,
-[data-theme='crt'] .fy-sheet-back,
 [data-theme='woodblock'] .fy-sheet-back,
-[data-theme='departures'] .fy-sheet-back ,
-[data-theme='orbit'] .fy-sheet-back,
 [data-theme='mist-dark'] .fy-sheet-back,
-[data-theme='glade-dark'] .fy-sheet-back,
-[data-theme='floe-dark'] .fy-sheet-back{
+[data-theme='glade-dark'] .fy-sheet-back{
   background: rgb(0 0 0 / 0.45);
 }
 

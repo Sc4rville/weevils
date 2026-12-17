@@ -17,14 +17,6 @@
   --ph3: #0040f0;
 }
 
-/* Zen : les mêmes trois rôles, assourdis comme le reste du thème (terre cuite, bleu ardoise, prune), plus sombres que les
-   pastels des rectangles et lisibles sur l'encre zen #33302b (contraste ≥ 3,7:1). */
-:root[data-theme='zen'] {
-  --ph1: oklch(0.64 0.09 40);
-  --ph2: oklch(0.64 0.07 250);
-  --ph3: oklch(0.64 0.08 335);
-}
-
 [data-theme='graphite'] .sw-seg {
   background: #fff;
   outline: 1px solid var(--ink);

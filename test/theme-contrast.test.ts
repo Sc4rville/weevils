@@ -5,7 +5,7 @@ import { PANE_GROUNDS } from '../shared/link-colors'
 import { WORLDS } from '../src/ui/dress'
 // Themes added by the nightly theme runs (docs/themes.md): every one is held to the same measured bar. The four
 // original themes have their own hand-checked notes in src/styles.css (light's star relies on a halo, for instance).
-const ADDED = ['desert', 'synthwave', 'botanical', 'vaporwave', 'deco', 'chalkboard', 'chalkdust', 'blueprint', 'film', 'kiln', 'velvet', 'seaglass', 'atlas', 'crt', 'woodblock', 'departures', 'newsprint', 'swiss', 'paper', 'console', 'aurora', 'toy', 'y2003'] as const
+const ADDED = ['desert', 'synthwave', 'botanical', 'vaporwave', 'chalkdust', 'film', 'kiln', 'velvet', 'woodblock', 'swiss', 'console', 'aurora', 'toy', 'y2003'] as const
 const css = ['src/styles.css', 'src/ui/h24.css'].map((f) => fs.readFileSync(f, 'utf8')).join('\n').replace(/\/\*[\s\S]*?\*\//g, '')
 type Lab = [number, number, number]
 const linear = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
@@ -78,7 +78,7 @@ it.each(ADDED)('%s: two project slots at least 2 apart stay distinct (For you ca
 // le grain la, il etait si beau », then « envoi de autre thems dust »). A grain is a material, never a motif: fine
 // noise (feTurbulence) and soft radial gradients, nothing else, at 12 % at most in screen blend, never catching a tap,
 // and only on the themes listed here.
-const GRAIN = ['chalkdust', 'blueprint', 'film', 'kiln', 'velvet', 'seaglass']
+const GRAIN = ['chalkdust', 'film', 'kiln', 'velvet']
 it('no theme lays a texture or an overlay over the window, the grain themes\' fine grain alone', () => {
   const all = ['src/styles.css', 'src/ui/dress.css', 'src/ui/worlds.css', 'next/src/next.css'].map((f) => fs.readFileSync(f, 'utf8')).join('\n').replace(/\/\*[\s\S]*?\*\//g, '')
   expect(all).not.toMatch(/--texture/)
@@ -100,7 +100,7 @@ it('no theme lays a texture or an overlay over the window, the grain themes\' fi
 })
 
 const dressCss = fs.readFileSync('src/ui/dress.css', 'utf8')
-const DRESSED = { deco: 'Josefin Sans', chalkboard: 'Kalam', atlas: 'Alegreya', crt: 'VT323', woodblock: 'Shippori Mincho', departures: 'Barlow Condensed', newsprint: 'Newsreader', blueprint: 'Architects Daughter', film: 'Courier Prime', kiln: 'Fraunces', velvet: 'Cormorant Garamond', seaglass: 'Quicksand' } as const
+const DRESSED = { woodblock: 'Shippori Mincho', film: 'Courier Prime', kiln: 'Fraunces', velvet: 'Cormorant Garamond' } as const
 
 it.each(Object.entries(DRESSED))('%s wears its own typeface (%s), served by weevils itself', (theme, family) => {
   expect(vars(theme).font.startsWith(`'${family}'`), `${theme} --font`).toBe(true)
@@ -123,12 +123,12 @@ function grounds(theme: string): Lab[] {
   })
 }
 
-it('dress colours read (WCAG AA, 4.5:1): art déco\'s gold names, the chalk names, the woodblock seal, the selections', () => {
-  for (const theme of ['deco', 'chalkboard', 'blueprint', 'film', 'kiln', 'velvet']) {
+it('dress colours read (WCAG AA, 4.5:1): the grain themes\' names, the woodblock seal, the selections', () => {
+  for (const theme of ['film', 'kiln', 'velvet']) {
     const name = dressCss.match(new RegExp(`:root\\[data-theme='${theme}'\\] \\{[^}]*--who-ink: (oklch\\([^)]+\\))`))![1]
     for (const bg of grounds(theme)) expect(ratio(lab(name), bg), `${theme} names`).toBeGreaterThanOrEqual(4.5)
   }
-  for (const t of ['deco', 'departures', 'blueprint', 'film', 'kiln', 'velvet']) expect(ratio(lab(vars(t).fluo), lab(vars(t).calm)), `${t} selection`).toBeGreaterThanOrEqual(4.5)
+  for (const t of ['film', 'kiln', 'velvet']) expect(ratio(lab(vars(t).fluo), lab(vars(t).calm)), `${t} selection`).toBeGreaterThanOrEqual(4.5)
   const seal = dressCss.match(/--seal: (oklch\([^)]+\))/)![1]
   const sealInk = dressCss.match(/--seal-ink: (#[0-9a-f]{6})/)![1]
   expect(ratio(lab(sealInk), lab(seal)), 'woodblock seal').toBeGreaterThanOrEqual(4.5)
@@ -204,7 +204,7 @@ it('system-dark stands in every rule made for the dark themes, system in every o
     if (sels.length < 2) continue
     const rest = (id: string) => sels.filter((s) => s.includes(`[data-theme='${id}']`)).map((s) => s.replace(/^:root/, '').replace(`[data-theme='${id}']`, ''))
     if (rest('dark').length && rest('synthwave').length) { dark++; expect(rest('system-dark'), m[1].trim().slice(0, 60)).toEqual(rest('dark')) }
-    if (rest('light').length && rest('zen').length) { light++; expect(rest('system'), m[1].trim().slice(0, 60)).toEqual(rest('light')) }
+    if (rest('light').length && rest('botanical').length) { light++; expect(rest('system'), m[1].trim().slice(0, 60)).toEqual(rest('light')) }
   }
   expect(dark).toBeGreaterThanOrEqual(7)
   expect(light).toBeGreaterThanOrEqual(2)
@@ -218,7 +218,7 @@ it('system\'s grounds are said once more as oklch where shades are derived from 
 // The worlds (docs/themes.md « Worlds », src/ui/worlds.css): themes that keep the skeleton and change the shape of
 // things. Held like System: text at 7:1 on every band and sub-band and on every ground a world paints by itself (its
 // sky, what you wrote, a brief), each in a face weevils ships, System still the default, and weevils' asterisk kept.
-const WORLD_FACES = { swiss: 'Archivo', paper: 'Literata', console: 'Geist Mono', aurora: 'Figtree', frost: 'Figtree', mist: 'Figtree', glade: 'Figtree', floe: 'Figtree', orbit: 'Geist Mono', arcade: 'Archivo', ribbon: 'Literata', toy: 'Nunito' } as const
+const WORLD_FACES = { swiss: 'Archivo', console: 'Geist Mono', aurora: 'Figtree', frost: 'Figtree', mist: 'Figtree', glade: 'Figtree', arcade: 'Archivo', toy: 'Nunito' } as const
 const worldsCss = fs.readFileSync('src/ui/worlds.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
 it('the worlds come right after System in the selector, and System stays the theme a new install wears', () => {
   expect(THEMES.slice(0, 1 + Object.keys(WORLD_FACES).length)).toEqual(['system', ...Object.keys(WORLD_FACES)])
@@ -252,9 +252,9 @@ it('the grounds a world paints by itself hold its text at 7:1', () => {
   expect(ratio(lab(vars('toy').ink), lab(key))).toBeGreaterThanOrEqual(7)
   expect(ratio(lab(vars('toy').ink), lab('#ffffff'))).toBeGreaterThanOrEqual(7)
 })
-it('paper and toy say their near-grey grounds again as oklch, the same values, where the build leaves them alone', () => {
+it('toy says its near-grey ground again as oklch, the same values, where the build leaves them alone', () => {
   const blocks = [...fs.readFileSync('src/styles.css', 'utf8').matchAll(/@supports \(color: oklch\(from red l c h\)\) \{([\s\S]*?)\n\}/g)].map((m) => m[1]).join('\n')
-  for (const [theme, keys] of [['paper', ['agent', 'calm']], ['toy', ['agent']]] as const) {
+  for (const [theme, keys] of [['toy', ['agent']]] as const) {
     const again = blocks.match(new RegExp(`:root\\[data-theme='${theme}'\\] \\{([^}]*)\\}`))![1]
     for (const k of keys) expect(again).toContain(`--${k}: ${vars(theme)[k]};`)
   }
@@ -354,7 +354,7 @@ it('frost-dark stands in every rule made for the dark themes, frost in every one
     if (sels.length < 2) continue
     const rest = (id: string) => sels.filter((s) => s.includes(`[data-theme='${id}']`)).map((s) => s.replace(/^:root/, '').replace(`[data-theme='${id}']`, ''))
     if (rest('dark').length && rest('synthwave').length) { dark++; expect(rest('frost-dark'), m[1].trim().slice(0, 60)).toEqual(rest('dark')) }
-    if (rest('system').length && rest('paper').length && rest('toy').length) { light++; expect(rest('frost'), m[1].trim().slice(0, 60)).toEqual(rest('paper')) }
+    if (rest('system').length && rest('swiss').length && rest('toy').length) { light++; expect(rest('frost'), m[1].trim().slice(0, 60)).toEqual(rest('swiss')) }
   }
   expect(dark).toBeGreaterThanOrEqual(7)
   expect(light).toBeGreaterThanOrEqual(2)
@@ -367,7 +367,7 @@ it('frost says its near-grey grounds again as oklch, the same values, where the 
   }
 })
 
-const NEW_GLASS = ['mist', 'glade', 'floe'] as const
+const NEW_GLASS = ['mist', 'glade'] as const
 it.each(NEW_GLASS)('%s follows the device, keeps its stored pick and supplies readable dark grounds', async theme => {
   const { wornTheme, isTheme } = await import('../src/ui/app-context')
   expect(isTheme(theme)).toBe(true)
@@ -376,7 +376,7 @@ it.each(NEW_GLASS)('%s follows the device, keeps its stored pick and supplies re
   for (const half of [theme, `${theme}-dark`]) {
     for (const bg of grounds(half)) expect(ratio(lab(vars(half).ink), bg)).toBeGreaterThanOrEqual(7)
   }
-  for (const file of ['index.html', 'next/index.html']) expect(fs.readFileSync(file, 'utf8')).toContain("['mist', 'glade', 'floe'].includes(t)")
+  for (const file of ['index.html', 'next/index.html']) expect(fs.readFileSync(file, 'utf8')).toContain("['mist', 'glade'].includes(t)")
 })
 
 it.each(Object.entries(PANE_GROUNDS))('%s: check the surfaces under text and signs, including the 24/7 title', (theme, pane) => {
@@ -390,9 +390,15 @@ it.each(Object.entries(PANE_GROUNDS))('%s: check the surfaces under text and sig
   }
 })
 
-it('the coloured bylines read on the bound pages and both instrument panels', () => {
-  for (const ink of ['#a52b46', '#245e59', '#824619']) expect(ratio(lab(ink), lab('#fff8eb'))).toBeGreaterThanOrEqual(4.5)
-  for (const ink of ['#80f5dc', '#ffc78c']) {
-    for (const bg of ['#132339', '#231f38', '#10192d']) expect(ratio(lab(ink), lab(bg))).toBeGreaterThanOrEqual(4.5)
+
+it('a retired theme, stored or in a link, is worn as the kept theme standing for it, from the first paint on', async () => {
+  const { RETIRED_THEMES, themeOf, isTheme } = await import('../src/ui/app-context')
+  const appStyles = ['src/styles.css', 'src/ui/worlds.css', 'src/ui/dress.css', 'next/src/next.css'].map((f) => fs.readFileSync(f, 'utf8')).join('\n')
+  for (const [gone, kept] of Object.entries(RETIRED_THEMES)) {
+    expect(isTheme(gone), gone).toBe(false)
+    expect(isTheme(kept), `${gone} → ${kept}`).toBe(true)
+    expect(themeOf(gone)).toBe(kept)
+    expect(appStyles, `${gone} styles left`).not.toMatch(new RegExp(`\\[data-theme[|]?=['"]?${gone}(-dark)?['"]?\\]`))
+    for (const file of ['index.html', 'next/index.html']) expect(fs.readFileSync(file, 'utf8'), file).toContain(`${gone}: '${kept}'`)
   }
 })

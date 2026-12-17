@@ -53,14 +53,14 @@ describe('dressed themes', () => {
   })
 
   it('a dressed theme draws its line and its own signs, and follows a change of theme', () => {
-    document.documentElement.dataset.theme = 'newsprint'
+    document.documentElement.dataset.theme = 'woodblock'
     show(<Icon name="star" />)
-    // The printer's asterisk: six filled teardrops, turned around the centre.
+    // The brush's star: three filled tapered strokes, turned around the centre.
     expect(svg().getAttribute('fill')).toBe('currentColor')
-    expect(svg().querySelectorAll('path:not(.ic-halo)')).toHaveLength(6)
-    act(() => { document.documentElement.dataset.theme = 'atlas' })
+    expect(svg().querySelectorAll('path:not(.ic-halo)')).toHaveLength(3)
+    act(() => { document.documentElement.dataset.theme = 'kiln' })
     return new Promise<void>((done) => setTimeout(() => {
-      expect(svg().getAttribute('stroke-width')).toBe('1.75')
+      expect(svg().getAttribute('stroke-width')).toBe('2.25')
       expect(svg().getAttribute('stroke-linecap')).toBe('round')
       expect(svg().getAttribute('fill')).toBe('none')
       done()
@@ -68,9 +68,8 @@ describe('dressed themes', () => {
   })
 
   it('a turned sign keeps its direction in a dressed theme', () => {
-    document.documentElement.dataset.theme = 'crt'
+    document.documentElement.dataset.theme = 'woodblock'
     show(<Icon name="chevron" dir="left" />)
-    expect(svg().getAttribute('shape-rendering')).toBe('crispEdges')
     expect(svg().querySelector('path')!.getAttribute('transform')).toBe('rotate(270 12 12)')
   })
 })

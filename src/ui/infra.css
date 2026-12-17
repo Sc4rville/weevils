@@ -13,30 +13,19 @@
 :root[data-theme='frost-dark'],
 :root[data-theme='synthwave'],
 :root[data-theme='vaporwave'],
-:root[data-theme='deco'],
-:root[data-theme='chalkboard'],
 :root[data-theme='chalkdust'],
-:root[data-theme='blueprint'],
 :root[data-theme='film'],
 :root[data-theme='kiln'],
 :root[data-theme='velvet'],
-:root[data-theme='crt'],
 :root[data-theme='woodblock'],
-:root[data-theme='departures'] ,
-:root[data-theme='orbit'],
 :root[data-theme='mist-dark'],
-:root[data-theme='glade-dark'],
-:root[data-theme='floe-dark']{
+:root[data-theme='glade-dark']{
   --warn: #ffa347;
   --crit: #ffc27a;
 }
 :root[data-theme='system'] {
   --warn: oklch(0.52 0.15 55);
   --crit: oklch(0.44 0.13 48);
-}
-:root[data-theme='zen'] {
-  --warn: oklch(0.56 0.12 55);
-  --crit: oklch(0.48 0.12 50);
 }
 /* Graphite : la gravité se lit à la nuance, du gris moyen (ok) au noir (critique). */
 :root[data-theme='graphite'] {

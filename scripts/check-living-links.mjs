@@ -10,7 +10,7 @@ const browser = await chromium.launch({ ...(process.env.WEEVILS_BROWSER ? { exec
 const css = ['src/ui/foryou.css', 'src/styles.css', 'src/ui/living-link.css'].map(f => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8')).join('\n') + '\n' + linkCss()
 const rows = []
 try {
- for (const width of [390, 1280]) for (const theme of ['light', 'graphite', 'dark', 'zen']) {
+ for (const width of [390, 1280]) for (const theme of ['light', 'graphite', 'dark', 'mist']) {
   const page = await browser.newPage({ viewport: { width, height: 900 }, deviceScaleFactor: 1 })
   const surfaces = [...['agent', ...Array.from({length: 16}, (_,n)=>'p'+n), 'h24', 'devil', 'devil-reply', 'fy-ok', 'calm'].map(v=>({ name: v, cls: 'band', style: '--c:var(--'+v+');' })), { name: 'thread-boss', cls: 'band msg orch', style: '--c:var(--agent);' }, ...['#3fc1f0','#ff6b8a','#ffcc00','#a020ff'].map((who,i)=>({name:'thread-outside-'+i,cls:'band msg orch ext',style:'--c:var(--agent);--who:'+who+';'})), ...['#3fc1f0','#ff6b8a','#ffcc00','#a020ff'].map((who,i)=>({name:'for-you-author-'+i,cls:'band fy-item',style:'--c:oklch(from '+who+' calc(l * var(--fy-who-lm, 1) + var(--fy-who-la, 0)) calc(c * var(--fy-who-k, 1)) h);'})), ...[0,25,50,75,100].map(p=>({name:'for-you-gradient-'+p,cls:'band fy-item recursive-identity',style:'--c:var(--agent);background-position:'+p+'% 50%;'}))]
   await page.setContent('<!doctype html><html data-theme="'+theme+'"><head><meta charset="utf-8"></head><body><main id="matrix"></main></body></html>')
@@ -28,5 +28,5 @@ try {
  }
 } finally { await browser.close() }
 fs.writeFileSync(path.join(out,'contrast.json'),JSON.stringify({at:new Date().toISOString(),source:'rendered application CSS, raster samples before text antialiasing',rows},null,2))
-for(const theme of ['light','graphite','dark','zen']){const rs=rows.filter(r=>r.theme===theme);console.log(theme,Math.min(...rs.map(r=>r.min)).toFixed(2),JSON.stringify(rs.sort((a,b)=>a.min-b.min).slice(0,3)))}
+for(const theme of ['light','graphite','dark','mist']){const rs=rows.filter(r=>r.theme===theme);console.log(theme,Math.min(...rs.map(r=>r.min)).toFixed(2),JSON.stringify(rs.sort((a,b)=>a.min-b.min).slice(0,3)))}
 if(rows.some(r=>r.min<4.5))process.exitCode=1

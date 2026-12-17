@@ -19,7 +19,7 @@ describe('living link colours', () => {
   })
 
   it('keeps each category in its own hue', () => {
-    for (const theme of ['light', 'zen', 'graphite', 'page-light', 'page-dark'] as const) {
+    for (const theme of ['light', 'graphite', 'page-light', 'page-dark'] as const) {
       for (const kind of LINK_CATEGORIES) {
         const [l, c, h] = rgbToOklch(hexToRgb(linkColors(theme)[kind][0]))
         expect(c, `${kind} in ${theme}`).toBeGreaterThan(0.05)
@@ -32,7 +32,7 @@ describe('living link colours', () => {
   it('gives the app one rule per category and theme, one inside weevboss bubbles, one inside an outside author\'s', () => {
     for (const kind of LINK_CATEGORIES) {
       expect(css).toContain(`:root .living.lk-${kind}`)
-      for (const t of ['system', 'system-dark', 'swiss', 'paper', 'console', 'aurora', 'frost', 'frost-dark', 'toy', 'y2003', 'dark', 'zen', 'graphite', 'desert', 'synthwave', 'botanical', 'vaporwave', 'deco', 'chalkboard', 'chalkdust', 'blueprint', 'film', 'kiln', 'velvet', 'seaglass', 'atlas', 'crt', 'woodblock', 'departures', 'newsprint']) expect(css).toContain(`:root[data-theme='${t}'] .living.lk-${kind}`)
+      for (const t of ['system', 'system-dark', 'swiss', 'console', 'aurora', 'frost', 'frost-dark', 'toy', 'y2003', 'dark', 'graphite', 'desert', 'synthwave', 'botanical', 'vaporwave', 'chalkdust', 'film', 'kiln', 'velvet', 'woodblock']) expect(css).toContain(`:root[data-theme='${t}'] .living.lk-${kind}`)
       expect(css).toContain(`:root[data-theme='graphite'] .msg.orch .living.lk-${kind}`)
       expect(css).toContain(`:root[data-theme='graphite'] .msg.orch.ext .living.lk-${kind}`)
     }

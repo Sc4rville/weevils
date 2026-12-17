@@ -20,8 +20,8 @@ describe('delivered', () => {
     expect(notLive.text).toBe('1 commit on next, NOT live: server not restarted on it')
     expect(notLive.stuck).toMatch(/11aa22bb on next for 2 h, not live/)
     const failed = delivered(rec({ commits: [{ at: NOW - 15 * H, ids: ['978b9b52'] }], push: { at: NOW - 15 * H, ok: false, target: 'next', error: "could not read Username for 'https://github.com'" } }), idle, NOW)
-    expect(failed.text).toMatch(/NOT pushed: push failed \(could not read Username/)
-    expect(failed.stuck).toMatch(/its push failed 15 h ago/)
+    expect(failed.text).toBe('1 commit NOT pushed (push failed)')
+    expect(failed.stuck).toMatch(/not pushed, push failed 15 h ago: could not read Username/)
     // Still at work: not stuck yet, it may be retrying.
     expect(delivered(rec({ commits: [{ at: NOW - 15 * H, ids: ['978b9b52'] }], push: { at: NOW - 15 * H, ok: false } }), session('w', { status: 'working' }), NOW).stuck).toBeUndefined()
     // No push seen, nothing else known (another machine, a repository with no remote): said, never flagged.
@@ -29,7 +29,7 @@ describe('delivered', () => {
     // git on this machine sees no remote holding it, on a side branch: flagged once the session stopped.
     expect(delivered(rec({ commits: [{ at: NOW - 3 * H, ids: ['aa11bb22'] }], land: { at: NOW, id: 'aa11bb22', known: true, pushed: false } }), idle, NOW)).toMatchObject({ text: '1 commit, pushed nowhere', stuck: expect.stringMatching(/pushed nowhere; the session stopped/) })
     // A commit made after a failed push is still not pushed; a push sent to the background later says nothing.
-    expect(delivered(rec({ commits: [{ at: NOW - 15 * H, ids: ['978b9b52'] }], push: { at: NOW - 15 * H - 5, ok: false, error: 'could not read Username' } }), idle, NOW).stuck).toMatch(/its push failed 15 h ago/)
+    expect(delivered(rec({ commits: [{ at: NOW - 15 * H, ids: ['978b9b52'] }], push: { at: NOW - 15 * H - 5, ok: false, error: 'could not read Username' } }), idle, NOW).stuck).toMatch(/push failed 15 h ago/)
     expect(delivered(rec({ commits: [{ at: NOW - H, ids: ['aa11bb22'] }], push: { at: NOW - H + 1, ok: true, target: 'feat/x', tip: 'aa11bb22' }, land: { at: NOW, id: 'aa11bb22', known: true } }), idle, NOW).text).toBe('1 commit, pushed to feat/x, on no branch that ships')
     expect(delivered(undefined, idle, NOW)).toEqual({})
     // A commit printed twice counts once; on the local branch only, it is pushed nowhere.
@@ -43,7 +43,7 @@ describe('workLine and stuck', () => {
   it('one line carries its requests, its delivery, what blocks it and its unseen result', () => {
     const s = session('71a6b316', { machineId: 'contabo', title: 'Side bar shows real site', openQuestions: [{ key: 'k', text: 'Push from the VPS instead?' }] })
     const f: WorkFacts = { asks: ['r1390'], result: 'unseen', work: rec({ commits: [{ at: NOW - 15 * H, ids: ['978b9b52'] }], push: { at: NOW - 15 * H, ok: false, error: 'could not read Username' } }) }
-    expect(workLine(s, f, NOW)).toBe('- 71a6b316 weevils @contabo · idle 60 min ago · Side bar shows real site · r1390 · 1 commit, NOT pushed: push failed (could not read Username) · asked the person: Push from the VPS instead? · result not seen yet')
+    expect(workLine(s, f, NOW)).toBe('- 71a6b316 weevils @contabo · idle 60 min ago · Side bar shows real site · r1390 · 1 commit NOT pushed (push failed) · asked the person: Push from the VPS instead? · result not seen yet')
   })
   it('flags a session that stopped with nothing back, and a connector request never sent', () => {
     const quiet = session('b', { lastActivityAt: NOW - 2 * H })
@@ -52,7 +52,7 @@ describe('workLine and stuck', () => {
     const lines = stuckLines([quiet], facts, asks, NOW)
     expect(lines).toEqual([
       '- r9 from chatgpt, 18 h ago, never sent to a session: Build reply suggestions as discussed',
-      '- b-0000-0 "work b": stopped 2 h ago on r7, nothing came back to the person (no result card)',
+      '- b-0000-0 "work b": stopped 2 h ago on r7, nothing came back (no result card)',
     ])
   })
 })
@@ -78,12 +78,12 @@ describe('workDigest', () => {
     const out = workDigest({ sessions: [...many, ...moved, stuck], facts, asks: [], since: NOW - 8 * H, now: NOW, names })
     const lines = out.split('\n')
     expect(lines[0]).toBe(`since your last turn (${clock(NOW - 8 * H)}, 8 h ago): sessions 20 stopped`)
-    expect(out).toMatch(/STUCK[^\n]*\n- stuck01-[^\n]*its push failed 20 h ago \(denied\)/)
+    expect(out).toMatch(/STUCK[^\n]*\n- stuck01-[^\n]*push failed 20 h ago: denied/)
     // The stuck one first, then the newest; at most 14 rows; the rest counted, never listed.
     const rows = lines.slice(lines.findIndex((l) => l.startsWith('sessions ('))).filter((l) => /^- \S{8} /.test(l))
-    expect(rows).toHaveLength(14)
+    expect(rows).toHaveLength(13)
     expect(rows[0]).toMatch(/^- stuck01-/)
-    expect(out).toContain(`(7 more moved since ${clock(NOW - 8 * H)}, 40 quiet: weevils work [hours])`)
+    expect(out).toContain(`(8 more moved since ${clock(NOW - 8 * H)}, 40 quiet: weevils work [hours])`)
     expect(out.length).toBeLessThan(3200)
   })
   it('workReport lists everything in the window, with each session\'s last words', () => {

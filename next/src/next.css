@@ -1353,9 +1353,10 @@ html ::-webkit-scrollbar { display: none; }
 .nx-page-mini-box { flex: none; width: 18px; height: 18px; margin-top: 2px; border-radius: 4px; box-shadow: inset 0 0 0 2px currentColor; opacity: .55; }
 .nx-page-mini-box.on { background: currentColor; opacity: 1; }
 
-/* What came back and was not seen yet (src/ui/results.tsx, r1398–r1407). Over weevboss's thread, one quiet line whose words
-   start on the replies' own column (the thread's and a reply's inset; the rail keeps the margin): how many, an arrow;
-   its weight says it can be tapped. It never lies over the thread: it sits above it, and leaves once all was seen. */
+/* What came back (src/ui/results.tsx, r1398–r1407; 17 Dec: news that stays). Over weevboss's thread, one quiet line
+   whose words start on the replies' own column (the thread's and a reply's inset; the rail keeps the margin): how many
+   were not seen yet, an arrow; a tap unfolds them at the thread's end (validated as it is, 17 Dec). It never lies
+   over the thread: it sits above it, and leaves once all was seen (the results stay in the thread as news). */
 .wv-results-row { flex: none; }
 .wv-results-line { box-sizing: border-box; display: flex; align-items: center; gap: 8px; width: 100%; max-width: var(--read-w); min-height: 40px; margin: 0 auto; padding: 0 calc(2 * var(--pad));
   background: none; border: 0; color: var(--ink); font: inherit; font-size: .9375rem; font-weight: 750; text-align: left; cursor: pointer; }
@@ -1363,12 +1364,19 @@ html ::-webkit-scrollbar { display: none; }
 .wv-results-line .ic { width: 16px; height: 16px; opacity: .6; }
 .wv-results-line:focus-visible { outline: var(--focus-halo); }
 @media (min-width: 760px) and (pointer: fine) { .nx-boss .wv-results-line { max-width: min(var(--read-w), calc(100% - 112px)); } }
-/* The digest: For you's own cards, touching as in For you (their colours tell one from the next), on the reading
-   column; what is not finished after them, one quiet line each. */
+/* The results in the thread (and in a ```results block): For you's own cards, touching as in For you (their colours
+   tell one from the next), on the reading column. Folded, one is For you's own strip in its post's colour: a small
+   thumbnail when it has a picture, where it comes from, its title, on one line. */
 .wv-digest { display: flex; flex-direction: column; margin: 12px 0 0; border-radius: var(--bubble-r, 0); overflow: hidden; }
 .nx-digest .wv-digest { margin-top: 0; }
 .wv-digest .wv-digest-quiet { display: block; width: 100%; padding: 0; border: 0; font: inherit; text-align: left; cursor: pointer; }
 .wv-digest .wv-digest-quiet .fy-strip-text { opacity: .7; }
+.wv-digest .wv-news-line { display: block; width: 100%; padding: 0; border: 0; font: inherit; text-align: left; cursor: pointer; }
+.wv-digest .wv-news-line .fy-strip-in { min-height: 44px; }
+.wv-digest .wv-news-line.quiet .fy-strip-text { opacity: .7; }
+.wv-digest .wv-news-line:focus-visible { outline: var(--focus-halo); outline-offset: -3px; }
+.wv-news-thumb { flex: none; width: 28px; height: 28px; border-radius: max(4px, calc(var(--box-r, 14px) * .3)); object-fit: cover; object-position: top; }
+.wv-news-src { font-weight: inherit; opacity: .62; margin-right: .2em; }
 .wv-digest-gone { margin: 0; padding: 10px 16px; opacity: .6; }
 .wv-digest .wv-digest-more { display: block; width: 100%; padding: 0; border: 0; font: inherit; font-weight: 750; text-align: left; cursor: pointer; background: color-mix(in oklab, var(--ink) 6%, var(--agent)); color: var(--ink); }
 /* A card here is a glance: its picture never taller than about a third of the screen. */

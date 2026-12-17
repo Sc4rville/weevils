@@ -217,6 +217,10 @@ describe('session results', () => {
     // A session at work again: its last report is not finished business.
     snap.sessions = [{ ...s, status: 'working' }]
     expect(fy.results({ all: true }).find((r) => r.id === 's:s1')?.state).toBe('unfinished')
+    // weevboss's thread keeps them as news, seen or not: seen never takes one away; only a dismissal does.
+    expect(fy.threadResults().map((i) => [i.id.startsWith('b') ? 'post' : i.id, !!i.seen])).toEqual([['post', true], ['s:s1', true]])
+    fy.dismiss(fresh[0].id)
+    expect(fy.threadResults().map((i) => i.id)).toEqual(['s:s1'])
   })
 
   it('skips a compaction preamble, caps at 600 characters, falls back to the snapshot line', async () => {

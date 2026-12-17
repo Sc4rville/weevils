@@ -26,9 +26,14 @@ animate in the new states. Pause when off screen or hidden; reduced motion is a 
 
 ## Verification
 
-- 87 targeted tests pass (loading, thread never blank and the shared conversation suite).
+- 113 targeted tests pass (loading, thread never blank, conversation suite, For you peek, rare screens, tour stops and the loading contract).
 - Chromium and WebKit: 390 × 844 and 1440 × 1000, 14 palettes each, no horizontal overflow.
 - Both engines: reduced motion leaves no running animation in the loading composition.
 - Before/after video uses the actual old and new shared loading components in an isolated phone-sized
   preview with the app styles; it is not a recording of a live network fetch or a physical iPhone.
 - Physical Safari PWA, sustained device frame rate and the complete first-launch sign-in remain unverified (T-18).
+
+The initial full `npm run check` completed: 5,768 passed, 28 failed, two unhandled API-mock errors.
+Two loading failures (old catalog copy and the old shadow/hop contract) were corrected and pass in focused reruns.
+The remaining failures involve automation/sidebar expectations, weevbook fixtures/runtime and talk timing;
+the full suite has not been rerun after those loading corrections. Final lint and both app builds pass.

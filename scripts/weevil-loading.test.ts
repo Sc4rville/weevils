@@ -14,6 +14,7 @@ it('every page that waits on the server shows the weevil, never a blank screen',
   const css = read('src/styles.css')
   const block = (sel: string) => css.match(new RegExp(`${sel.replace(/[.]/g, '\\.')}\\s*\\{([^}]*)\\}`))![1]
   expect(block('.weevil-loading')).not.toMatch(/animation-delay|\.\d+s\s+[\d.]+s/)
-  expect(block('.weevil-loading-shadow')).toMatch(/border-radius:\s*0/)
-  expect(css).toMatch(/prefers-reduced-motion: reduce\)\s*\{\s*\.weevil-loading-hop/)
+  expect(block('.weevil-skeleton-card')).not.toMatch(/border-radius/)
+  expect(read('src/ui/weevil.css')).toMatch(/prefers-reduced-motion: reduce[^}]+animation: none/s)
+  expect(css).toMatch(/prefers-reduced-motion: reduce\)\s*\{\s*\.weevil-loading/)
 })

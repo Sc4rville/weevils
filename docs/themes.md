@@ -4,8 +4,9 @@ The theme line in the settings band (`~ … theme`) cycles through `THEMES` in `
 records every theme, the idea behind it, and what is still free, so each new theme takes a direction nobody took yet.
 
 
-Every theme follows [Contrast, not lines](design/contrast-not-lines.md): emphasis and separation by colour, tone and
-layout, never underlines, hairline dividers or outlined boxes.
+Every theme follows [Fit the system](design/fit-the-system.md) and [Contrast, not lines](design/contrast-not-lines.md):
+it dresses the shared surfaces and draws no new ones; emphasis and separation by colour, tone and layout, never
+underlines, hairline dividers or outlined boxes.
 
 ## Adding a theme: the checklist
 

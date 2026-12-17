@@ -16,6 +16,8 @@ Thanks for helping. Bug reports, small fixes and translations are all welcome.
 - This repository is public: product goes here, generic; anything personal stays in config
   ([Product or personal](#product-or-personal)).
 - Every string the user reads goes through the English and French catalogs ([Rules of the house](#rules-of-the-house)).
+- Every UI change fits the design system already there: nothing added, clear alignment, no freestyle
+  ([Fit the system](docs/design/fit-the-system.md), [Contrast, not lines](docs/design/contrast-not-lines.md)).
 - Security issues: privately, never in a public issue ([SECURITY.md](SECURITY.md#reporting-a-problem)).
 
 <!-- weevils-docs:start -->
@@ -142,7 +144,10 @@ feature copy. Always distinguish canonical, candidate, tested and running revisi
   `src/i18n/<area>.ts` for the app, `server/i18n/<area>.ts` for the server. `npm run i18n:check` catches hard-coded
   strings. To add a language, add it to `Lang`, `LANGS` and `LANG_NAMES` in `shared/i18n.ts`, then a block in every
   catalog; the shell scripts and weevboss's prompt (`server/orchestrator.<lang>.md`) have their own strings.
-- **The look**: flat colour bands, bold type, sharp corners, no shadows, no permanent help text.
+- **The look**: flat colour bands, bold type, sharp corners, no shadows, no permanent help text. A UI change is built
+  from the pieces already there, on their columns and their scale, with no chrome and no look of its own
+  ([Fit the system](docs/design/fit-the-system.md)); it stands out by contrast, never by a line
+  ([Contrast, not lines](docs/design/contrast-not-lines.md)).
 - **Nobody types what weevils can get.** Before a field asks for anything (a key, a token, a code, an address), in
   this order: take it where it already is on the machine (`server/key-sources.ts`); a sign-in by one link when the
   provider has one (`weevils setup github`, `weevils setup npm`), with weevils saying when it is done; and only then a

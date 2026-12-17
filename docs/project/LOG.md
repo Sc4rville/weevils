@@ -4,6 +4,7 @@
 
 ## 2026-12
 
+- 2026-12-17 · The TLOU rule written down: a UI change fits the design system already there (docs/design/fit-the-system.md, CONTRIBUTING, every session's instructions); the last day's UI commits audited, worst five in docs/design/audit-2026-12-17.md · D-53 · r1349
 - 2026-12-17 · Questions: one card (choice-card.tsx) — aligned answers, picked one filled, one Send with a 3 s grace for single picks, ticks for combined answers; AskUserQuestion multiSelect reaches the app (needs a restart) · b8bb25f
 - 2026-12-17 · Threads read like a terminal: wide reading on large screens, a mark per agent reply, steps as one quiet line, slim top bars, composer on the thread column; reply notes as one clean rewritten line (server/quote-lines.ts, needs a restart); wake-ups keep the person's language, no narrated checks, no re · bc65616
 - 2026-12-17 · Tempo keeps its saved setting. Off removes automatic holds and pauses. Automatic releases unused quota near each reset. A peer that refuses the engine before launch yields to another connected machine · r1362.

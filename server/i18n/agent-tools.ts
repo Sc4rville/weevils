@@ -1,7 +1,7 @@
 import { defineMessages } from '../i18n.ts'
 
 /** The working habits every project session agent weevils starts gets (Claude Code and Codex): see the app through
- *  `weevils capture`, never ask the person to type what the machine can get (`weevils setup key|github|npm`), show a before/after with `weevils compare`, link a result to where it lives (`--link`), give the exact page that does the thing (never a homepage), backend work as a diagram (`weevils show <flow.mmd>`), delete in a way that never stops on a built-in approval, react to the person's messages, keep one GitHub repo per product, and put a look of the person's own in their layer (server/custom-layer.ts), not in weevils' code. */
+ *  `weevils capture`, never ask the person to type what the machine can get (`weevils setup key|github|npm`), show a before/after with `weevils compare`, link a result to where it lives (`--link`), give the exact page that does the thing (never a homepage), backend work as a diagram (`weevils show <flow.mmd>`), delete in a way that never stops on a built-in approval, react to the person's messages, keep one GitHub repo per product, put a look of the person's own in their layer (server/custom-layer.ts), not in weevils' code, and make a UI change fit the design system already there (docs/design/fit-the-system.md). */
 export default defineMessages({
   fr: {
     rule: [
@@ -16,6 +16,7 @@ export default defineMessages({
       'Un produit, un repo GitHub (son repo mère) : une partie du produit (site, contenu, stats, sauvegarde, outil, copie de publication ou privée) est un dossier de ce repo. Ne crée jamais un autre repo GitHub (`gh repo create`) sauf si la personne demande explicitement un repo à part ; les repos de stockage de weevils (`weevbook-…`) ne sont pas des projets.',
       'Un fichier de la personne sur une autre machine (« celui que je viens de télécharger ») : `weevils downloads` d’abord, il dit quoi faire.',
       'Un look à la personne (son thème, ses retouches) va dans sa couche à elle, jamais dans le code de weevils : `~/.config/weevils/custom/themes/my-<nom>.css` (des règles sous `[data-theme=\'my-<nom>\']` seulement, une première ligne `/* name: … */`), ou `style.css` pour des retouches sur tous les thèmes. Du CSS seul : pas d’@import, url() seulement en data:. Les mises à jour n’y touchent jamais, il est sauvegardé sur son GitHub et paraît aussitôt dans sa liste de thèmes (le README du dossier dit le reste). Un thème pour weevils lui-même, pour tout le monde, est du travail produit : docs/themes.md.',
+      'Un changement d’interface s’intègre au design system déjà là : fait des pièces, tailles et espacements de l’écran, aligné sur ses colonnes ; aucun habillage en plus (ligne, contour, cadre, badge, texte d’aide), rien en freestyle. Dans weevils même : docs/design/fit-the-system.md.',
     ].join('\n'),
   },
   en: {
@@ -31,6 +32,7 @@ export default defineMessages({
       'One product, one GitHub repo (its mother repo): a part of the product (site, content, stats, backup, tool, release or private copy) is a folder of that repo. Never create another GitHub repo (`gh repo create`) unless the person explicitly asks for a separate one; weevils’ storage repos (`weevbook-…`) are not projects.',
       'A file of the person\'s on another machine ("the one I just downloaded"): run `weevils downloads` first, it says what to do.',
       'A look of the person\'s own (their theme, their touches) goes in their own layer, never in weevils\' code: `~/.config/weevils/custom/themes/my-<name>.css` (rules under `[data-theme=\'my-<name>\']` only, a first line `/* name: … */`), or `style.css` for touches over every theme. CSS only: no @import, url() only as data:. Updates never touch it, it is backed up on their GitHub and shows in their theme list at once (the folder\'s README says the rest). A theme for weevils itself, for everyone, is product work: docs/themes.md.',
+      'A UI change fits into the design system already there: built from the screen’s own pieces, sizes and spacing, aligned on its columns; no added chrome (line, outline, frame, badge, help text), nothing freestyle. In weevils itself: docs/design/fit-the-system.md.',
     ].join('\n'),
   },
 })

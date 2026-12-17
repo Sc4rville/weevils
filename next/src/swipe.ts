@@ -5,6 +5,9 @@
 // alone left one listener behind per scroll, and the next tap anywhere (a card in For you, a button) was read as a
 // swipe from where that scroll began: For you bounced back to the thread (2026-11-27).
 
+/** The left edge the side bar opens from (side-gesture.ts EDGE_PX). */
+export const EDGE_SWIPE_PX = 28
+
 /** Where a gesture leads: mostly horizontal, 70 px or more; leftwards to For you, rightwards to the thread. */
 export function swipeTo(dx: number, dy: number): 'foryou' | 'boss' | null {
   if (Math.abs(dx) <= 70 || Math.abs(dx) <= Math.abs(dy) * 1.5) return null
@@ -24,6 +27,8 @@ export function followSwipe(e: { clientX: number; clientY: number; pointerType: 
   const x0 = e.clientX
   const y0 = e.clientY
   if (e.pointerType === 'touch' && scrollsSideways(e.target as Element | null)) return
+  // A touch from the screen's left edge is the side bar's (side-gesture.ts followOpen), never also a change of screen.
+  if (e.pointerType === 'touch' && x0 <= EDGE_SWIPE_PX) return
   const touch = e.pointerType === 'touch'
   const [end, cancel] = touch ? ['touchend', 'touchcancel'] as const : ['pointerup', 'pointercancel'] as const
   const done = (ev: Event) => {

@@ -14,7 +14,8 @@
 
 import type http from 'node:http'
 import { appWriteAllowed, clientAddress } from '../http.ts'
-import { APP_NAMES, INSTRUCTIONS, TOOLS, type CallContext, type Connector } from './tools.ts'
+import { APP_NAMES, INSTRUCTIONS, PERMS, TOOL_NAMES, toolsFor, type CallContext, type Connector } from './tools.ts'
+import { cleanName } from './agents.ts'
 import { DIRECT_TOOLS, type DirectConnector } from './direct.ts'
 import { ConnectorAuth, SCOPE, type Grant, type OAuthError } from './oauth.ts'
 import { consentPage, messagePage } from './consent.ts'
@@ -218,14 +219,16 @@ export function connectorHttp(o: ConnectorHttpOptions) {
         return result({
           protocolVersion: PROTOCOL_VERSIONS.includes(asked) ? asked : PROTOCOL_VERSIONS[0],
           capabilities: { tools: { listChanged: false } },
-          serverInfo: { name: 'weevils', title: 'weevils', version: '1' },
+          serverInfo: { name: 'weevils', title: 'weevils', version: '2' },
           instructions: grant && o.direct?.enabled(grant) ? `${INSTRUCTIONS} ${DIRECT_INSTRUCTIONS}` : INSTRUCTIONS,
         })
       }
       case 'ping':
         return result({})
+      // Only the tools the person allowed this connection (the grant's permissions; an older grant: all). Names of
+      // earlier lists are never listed again, and still answered (tools.ts OLD_NAMES).
       case 'tools/list':
-        return result({ tools: grant && o.direct?.enabled(grant) ? [...TOOLS, ...DIRECT_TOOLS] : TOOLS })
+        return result({ tools: grant && o.direct?.enabled(grant) ? [...toolsFor(grant.perms), ...DIRECT_TOOLS] : toolsFor(grant?.perms) })
       case 'tools/call':
         if (typeof p.name !== 'string') {
           log(`[connector] ${APP_NAMES[ctx.app]} ${ctx.grant ?? ''}: tools/call without a tool name`) // i18n-ignore: log
@@ -307,11 +310,11 @@ export function connectorHttp(o: ConnectorHttpOptions) {
       log(`[connector] ${APP_NAMES[grant.app]} ${grant.id}: a call that is not JSON refused`) // i18n-ignore: log
       return reply(400, rpcError(null, -32700, 'Parse error')) // i18n-ignore: protocol text
     }
-    const ctx: CallContext = { app: grant.app, base: b, grant: grant.id }
+    const ctx: CallContext = { app: grant.app, base: b, grant: grant.id, ...(grant.perms ? { perms: grant.perms } : {}), ...(grant.name ? { name: grant.name } : {}) }
     const one = (Array.isArray(payload) ? payload[0] : payload) as Msg | undefined
     method = Array.isArray(payload) ? 'batch' : typeof one?.method === 'string' && /^[\w./-]{1,60}$/.test(one.method) ? one.method : 'unknown'
     const named = one?.params?.name
-    tool = method === 'tools/call' && typeof named === 'string' && [...TOOLS, ...DIRECT_TOOLS].some((t) => t.name === named) ? named : undefined
+    tool = method === 'tools/call' && typeof named === 'string' && [...TOOL_NAMES, ...DIRECT_TOOLS.map((t) => t.name)].includes(named) ? named : undefined
     if (Array.isArray(payload)) {
       const out = []
       for (const m of payload.slice(0, 20)) {
@@ -364,9 +367,12 @@ export function connectorHttp(o: ConnectorHttpOptions) {
     if (!p) return html(res, 400, messagePage('expired'))
     const formTo = new URL(p.redirectUri).origin
     if (form.get('action') !== 'allow') return redirect(res, o.auth.deny(p, b), 303)
+    // What the person ticked (a page without the boxes, from before them: everything), and the name they gave.
+    const perms = form.get('perms_shown') ? PERMS.filter((x) => form.getAll('perm').includes(x)) : [...PERMS]
+    const name = cleanName(form.get('agent_name'))
     if (!o.hasDevice(req)) {
       const w = who(req)
-      const view = { app: APP_NAMES[p.client.app], host: new URL(p.redirectUri).host, request: p.id, signedIn: false }
+      const view = { app: APP_NAMES[p.client.app], host: new URL(p.redirectUri).host, request: p.id, signedIn: false, perms, name: form.get('agent_name') ?? undefined }
       // The right code always gets in; wrong ones wait and are counted with the app's (server/login-limit.ts).
       const answer = o.limiter.attempt(w, o.checkCode(form.get('code') ?? ''))
       if (answer !== 'ok') {
@@ -374,8 +380,8 @@ export function connectorHttp(o: ConnectorHttpOptions) {
         return html(res, answer === 'limited' ? 429 : 401, consentPage({ ...view, error: answer === 'limited' ? 'tooMany' : 'wrongCode' }), formTo)
       }
     }
-    log(`[connector] ${APP_NAMES[p.client.app]} allowed (${p.client.id})`)
-    return redirect(res, o.auth.approve(p, b), 303)
+    log(`[connector] ${APP_NAMES[p.client.app]} allowed (${p.client.id}): ${perms.join(', ') || 'nothing ticked'}`) // i18n-ignore: log
+    return redirect(res, o.auth.approve(p, b, { perms, ...(name ? { name } : {}) }), 303)
   }
 
   async function token(req: http.IncomingMessage, res: http.ServerResponse) {

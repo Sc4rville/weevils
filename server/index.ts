@@ -930,7 +930,8 @@ let connector: ReturnType<typeof connectorHttp> | null = null
 let connectorTools: Connector | null = null
 const connectorRepos = reposUnder(PROJECT_ROOTS)
 const connectorHost = (): ConnectorHost => ({
-  toBoss: async (signed) => void (await w.sendMain(signed, undefined, 'server')),
+  // 'setup': weevboss is not signed in; the message waits for it (never reported to the chat app as delivered).
+  toBoss: async (signed) => ((await w.sendMain(signed, undefined, 'server')).id === 'setup' ? 'setup' : undefined),
   bossReply: (since, ms) => w.waitMainReply(since, ms),
   bossBusy: () => !!w.snapshot().mainWorking,
   // The app's projects, then the repositories under the project roots no session has opened yet (Weevils.create
@@ -940,7 +941,7 @@ const connectorHost = (): ConnectorHost => ({
     const taken = new Set(known.flatMap((p) => [p.id, ...p.repos]))
     return [...known.map((p) => ({ id: p.id, name: p.name })), ...connectorRepos().filter((r) => !taken.has(r)).map((r) => ({ id: r, name: r }))]
   },
-  sessions: () => w.snapshot().sessions,
+  sessions: () => w.snapshot().sessions.map((x) => ({ ...x, boss: w.isBossTarget(x.id) })),
   start: (o) => w.create({ projectId: o.projectId, tool: o.tool ?? preferredTool(), text: o.text, from: o.from }),
   send: async (id, text, from) => void (await w.send(id, text, from)),
   lastReply: async (id) => (await w.detailAny(id))?.messages.findLast((m) => m.role === 'assistant')?.text ?? null,
@@ -956,9 +957,13 @@ function connectorOn() {
     ...(threadsApp ? { accept: (thread, m) => threadsApp!.threads.accept(thread, { ...m, source: 'connector' }).then(() => undefined) } : {}),
     ...(ORCHESTRATOR ? { host: connectorHost() } : {}),
     agentsFile: path.join(DATA_DIR, 'connector-agents.json'), actionsFile: path.join(DATA_DIR, 'connector-actions.json'), onAuthors: resetAuthors,
+    // What weevboss or a session cannot take this second lands from here by itself; which thread holds each saved
+    // conversation, so that no send scans the weevbook.
+    outboxDir: path.join(DATA_DIR, 'connector-outbox'), convsFile: path.join(DATA_DIR, 'connector-convs.json'),
     log: connectorLog,
     replyMs: (Number(process.env.WEEVILS_MAIL_REPLY_MIN) || 45) * 60_000,
   })
+  connectorTools.warm()
   connector = connectorHttp({
     auth: connectorAuth, publicUrl: () => PUBLIC_URL, hasDevice, limiter: logins, checkCode: (code) => sameCode(code, SECRET),
     tools: connectorTools, log: connectorLog,

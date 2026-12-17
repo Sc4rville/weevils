@@ -198,9 +198,12 @@ proposal's file). A made page's conversation goes to the archive. weevils' own p
 ## Your running sites
 
 A site the person runs on any of their machines (a dev server on `127.0.0.1:<port>`: a dashboard, an app being
-built) opens as a page of the app, on the phone as on a computer, instead of a browser tab per project. Its project
-gets one row in the side bar, « Open the site » (a `look` link); a project running several names each. Nothing is
-published: no `expose`, no public address, no other host; the site is reached through weevils' own address and login.
+built) gets one row in its project in the side bar, « See the site » (a `look` link); a project running several
+names each. The row is a plain link, opened on the first tap in a tab of its own (Safari's sheet in an iPhone's
+home-screen app): the project's real public site when it has one (`url`, from server/softwares.ts: its package.json
+« homepage » or its Caddy site), else the site through weevils' own address and login. Nothing is published: no
+`expose`, no public address, no other host. Only an iPhone's home-screen app, which has no tab for weevils' own
+address, opens that second kind as a page of the app (sandboxed, below).
 
 - Which sites: what weevils already finds running (server/softwares.ts) on a port whose root answers a page, on every
   machine (`GET /api/web/sites`, server/project-sites.ts), tied to the project holding its repo on that machine.

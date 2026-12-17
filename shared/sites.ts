@@ -10,6 +10,8 @@ export interface RunningSite {
   projectId?: string
   /** Its address in the app (« /?__wv=… »): a key for this site alone, good for 12 to 24 hours. */
   open: string
+  /** Its real public address (https), when the project has one (server/softwares.ts): what a tap on it opens. */
+  url?: string
 }
 
 export interface RunningSites {
@@ -24,4 +26,6 @@ export interface LocalSite {
   port: number
   repo: string
   repos: string[]
+  /** Its real public address, when it has one. */
+  url?: string
 }

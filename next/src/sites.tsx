@@ -1,11 +1,13 @@
 // A project's running site, inside the app (server/site-proxy.ts, docs/LINKS.md « Your running sites »): a dev server
-// on any of the person's machines gets one quiet link inside its unfolded project, « See the site », and opens as a page of the app,
-// behind the weevils login, sandboxed. No new tab, nothing published. The list is asked while the app is in view.
+// on any of the person's machines gets one quiet link inside its unfolded project, « See the site »: a plain link to the
+// project's real public site when it has one, else to the site through weevils' address, behind its login, sandboxed.
+// The list is asked while the app is in view.
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { Project } from '../../shared/api.ts'
 import type { RunningSite, RunningSites } from '../../shared/sites.ts'
 import { useApp } from '../../src/ui/app-context.tsx'
 import { Icon } from '../../src/ui/icons.tsx'
+import { iosHomeScreen, leavesApp } from '../../src/ui/out-link.ts'
 import { Shell } from '../../src/ui/shell.tsx'
 import { useT } from '../../src/i18n/index.ts'
 import M from '../../src/i18n/sites.ts'
@@ -67,18 +69,37 @@ export const sitesOf = (all: readonly RunningSite[] | null, project: Pick<Projec
   (all ?? []).filter((s) => s.projectId === project.id).sort((a, b) => Number(b.name === project.name) - Number(a.name === project.name) || a.port - b.port)
 
 /** Inside a project unfolded in the side bar, first under its name: one quiet coloured link per running site, « See the
- *  site », no icon and no box (folded, nothing of it shows). The one way to open it. */
+ *  site », no icon and no box (folded, nothing of it shows). A plain link, opened on the first tap (« pas besoin
+ *  d'afficher dans l'app, juste ouvre-moi le site », 17 Dec): the project's real public site when it has one, in a tab of
+ *  its own (Safari's sheet in an iPhone's home-screen app, src/ui/out-link.ts); a site that only runs on the person's
+ *  machine, its address through weevils in a new tab. An iPhone's home-screen app has no tab to give an address of its
+ *  own: there, that one opens as a page of the app. */
 export function SiteRows({ project, page }: { project: Project; page: (p: NxPage) => void }) {
   const t = useT(M)
   const mine = sitesOf(useSites(), project)
   if (!mine.length) return null
   return (
     <>
-      {mine.map((s) => (
-        <button key={s.id} type="button" className="nx-site-row" onClick={() => page({ kind: 'site', id: s.id })}>
-          <span className="living lk-look">{mine.length > 1 ? t.openNamed(s.name) : t.open}</span>
-        </button>
-      ))}
+      {mine.map((s) => {
+        const href = s.url ?? s.open
+        return (
+          <a
+            key={s.id}
+            className="nx-site-row"
+            href={href}
+            target="_blank"
+            rel="noopener"
+            onClick={(e) => {
+              if (iosHomeScreen() && !leavesApp(href)) {
+                e.preventDefault()
+                page({ kind: 'site', id: s.id })
+              }
+            }}
+          >
+            <span className="living lk-look">{mine.length > 1 ? t.openNamed(s.name) : t.open}</span>
+          </a>
+        )
+      })}
     </>
   )
 }

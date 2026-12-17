@@ -34,6 +34,16 @@ afterEach(() => {
   act(() => root.unmount())
   host.remove()
 })
+/** Taps a link the way a finger does; says whether the app kept the browser from following it (then stops it here,
+ *  the test page never leaves). */
+const tap = async (a: HTMLAnchorElement): Promise<boolean> => {
+  let kept = false
+  const last = (e: Event) => ((kept = e.defaultPrevented), e.preventDefault())
+  document.addEventListener('click', last)
+  await act(async () => void a.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })))
+  document.removeEventListener('click', last)
+  return kept
+}
 const mount = async (el: React.ReactNode) => {
   const ctx = { snap, colors: { trading: 'p3' }, now: 1, push: (p: unknown) => void did.push(p), back: () => {} } as never
   await act(async () => root.render(<Ctx.Provider value={ctx}>{el}</Ctx.Provider>))
@@ -47,15 +57,43 @@ it('a project with nothing running has no site row', async () => {
   expect(asked).toEqual(['/api/web/sites'])
 })
 
-it('a running site gets one quiet link, in a link colour, no icon, that opens it in the app', async () => {
+it('a running site gets one quiet link, in a link colour, no icon, opened in a tab of its own on the first tap', async () => {
   list = [site()]
   await mount(<SiteRows project={trading} page={(p) => void did.push(p)} />)
-  const row = host.querySelector<HTMLButtonElement>('.nx-site-row')!
+  const row = host.querySelector<HTMLAnchorElement>('a.nx-site-row')!
   expect(row.textContent).toBe('See the site')
   expect(row.querySelector('.living.lk-look')).not.toBeNull()
   expect(row.querySelector('svg')).toBeNull()
-  await act(async () => row.click())
-  expect(did).toEqual([{ kind: 'site', id: 'mac:trading' }])
+  expect(row.getAttribute('href')).toBe('/?__wv=k5173.mac')
+  expect(row.target).toBe('_blank')
+  expect(row.rel).toBe('noopener')
+  // The browser follows the link itself: no page of the app.
+  expect(await tap(row)).toBe(false)
+  expect(did).toEqual([])
+})
+
+it('a project with a public site opens that site, not its preview, from the first tap (17 Dec, « ça click pas »)', async () => {
+  list = [site({ url: 'https://shop.example.com/' })]
+  await mount(<SiteRows project={trading} page={(p) => void did.push(p)} />)
+  const row = host.querySelector<HTMLAnchorElement>('a.nx-site-row')!
+  expect(row.getAttribute('href')).toBe('https://shop.example.com/')
+  expect(row.target).toBe('_blank')
+  expect(await tap(row)).toBe(false)
+  expect(did).toEqual([])
+})
+
+it('in an iPhone home-screen app, a site with no public address opens as a page of the app (no tab to give it)', async () => {
+  const nav = navigator as Navigator & { standalone?: boolean }
+  Object.defineProperty(nav, 'standalone', { configurable: true, value: true })
+  try {
+    list = [site()]
+    await mount(<SiteRows project={trading} page={(p) => void did.push(p)} />)
+    const row = host.querySelector<HTMLAnchorElement>('a.nx-site-row')!
+    expect(await tap(row)).toBe(true)
+    expect(did).toEqual([{ kind: 'site', id: 'mac:trading' }])
+  } finally {
+    delete (nav as { standalone?: boolean }).standalone
+  }
 })
 
 it('several sites of a project are told apart by name, the project’s own first', () => {

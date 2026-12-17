@@ -3,7 +3,7 @@ import type { AddressInfo } from 'node:net'
 import { afterAll, describe, expect, it } from 'vitest'
 import type { Project } from '../shared/api.ts'
 import type { Software } from '../shared/softwares.ts'
-import { answersHtml, localSites, projectOf, runningSites } from './project-sites.ts'
+import { answersHtml, localSites, projectOf, publicAddress, runningSites } from './project-sites.ts'
 
 const sw = (o: Partial<Software>): Software => ({ id: 'vps:x', name: 'x', machine: 'vps', repo: 'x', repos: ['x'], kind: 'web', run: 'running', tail: [], tailSource: 'log', progress: { phase: 1, percent: 0, reason: '', source: 'heuristic', at: 0 }, hosts: [], lastCommitAt: 0, lastActivityAt: 0, ...o })
 const project = (o: Partial<Project>): Project => ({ id: 'p', name: 'p', kind: 'repo', repos: [], where: {}, lastActivityAt: 0, ...o })
@@ -42,5 +42,18 @@ describe('running sites', () => {
     expect(projectOf({ id: 'vps:lone', name: 'lone', machine: 'vps', port: 3000, repo: 'lone', repos: ['lone'] }, projects)).toBeUndefined()
     const [s] = runningSites([{ id: 'vps:dash', name: 'dash', machine: 'vps', port: 3000, repo: 'dash', repos: ['dash'] }], projects, () => '/?__wv=k')
     expect(s).toEqual({ id: 'vps:dash', name: 'dash', machine: 'vps', port: 3000, projectId: 'trading', open: '/?__wv=k' })
+  })
+  it('carries a project’s real public site, the address a tap opens, never an app path or a local one', async () => {
+    const found = await localSites(
+      [sw({ id: 'vps:shop', port: 3000, url: 'https://shop.example.com' }), sw({ id: 'vps:page', port: 3001, url: '/p/page' }), sw({ id: 'vps:dev', port: 3002, url: 'http://127.0.0.1:3002' })],
+      [],
+      async () => true,
+    )
+    expect(found.map((s) => s.url)).toEqual(['https://shop.example.com/', undefined, undefined])
+    const [s] = runningSites(found.slice(0, 1), [], () => '/?__wv=k')
+    expect(s.url).toBe('https://shop.example.com/')
+    expect(publicAddress('localhost:3000')).toBeUndefined()
+    expect(publicAddress('http://localhost:3000')).toBeUndefined()
+    expect(publicAddress(undefined)).toBeUndefined()
   })
 })

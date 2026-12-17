@@ -34,6 +34,17 @@ export async function answersHtml(port: number, now = Date.now()): Promise<boole
   return ok
 }
 
+/** A software's address the whole web reaches (https or http, a host of its own), never an app path (« /… »). */
+export function publicAddress(url: string | undefined): string | undefined {
+  if (!url) return undefined
+  try {
+    const u = new URL(url)
+    return (u.protocol === 'https:' || u.protocol === 'http:') && !/^(localhost|127\.|\[::1\]|0\.0\.0\.0)/.test(u.hostname) ? u.href : undefined
+  } catch {
+    return undefined
+  }
+}
+
 /** This machine's running sites, from its software catalog: running, on a port, never weevils' own. */
 export async function localSites(items: readonly Software[], forbidden: readonly number[], probe: (port: number) => Promise<boolean> = answersHtml): Promise<LocalSite[]> {
   const candidates = items.filter((s) => s.run === 'running' && !!s.port && !forbidden.includes(s.port))
@@ -42,7 +53,8 @@ export async function localSites(items: readonly Software[], forbidden: readonly
   for (const s of candidates) {
     if (seen.has(s.port!)) continue
     seen.add(s.port!)
-    if (await probe(s.port!)) out.push({ id: s.id, name: s.name, machine: s.machine, port: s.port!, repo: s.repo, repos: s.repos })
+    const url = publicAddress(s.url)
+    if (await probe(s.port!)) out.push({ id: s.id, name: s.name, machine: s.machine, port: s.port!, repo: s.repo, repos: s.repos, ...(url ? { url } : {}) })
   }
   return out
 }
@@ -61,6 +73,7 @@ export function projectOf(site: LocalSite, projects: readonly Project[]): string
 export function runningSites(found: readonly LocalSite[], projects: readonly Project[], open: (s: LocalSite) => string): RunningSite[] {
   return found.map((s) => {
     const projectId = projectOf(s, projects)
-    return { id: s.id, name: s.name, machine: s.machine, port: s.port, ...(projectId ? { projectId } : {}), open: open(s) }
+    const url = publicAddress(s.url)
+    return { id: s.id, name: s.name, machine: s.machine, port: s.port, ...(projectId ? { projectId } : {}), open: open(s), ...(url ? { url } : {}) }
   })
 }

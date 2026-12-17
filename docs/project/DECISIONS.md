@@ -2,6 +2,11 @@
 
 <!-- Append-only, newest first. Never rewrite the substance of a past decision: supersede it with a new one and mark the old one "superseded by D-n". The heading alone must state the decision. -->
 
+## D-54 · 2026-12-17 · Every page weevils makes (weevboss, sessions, any user's install) uses a built-in page-design skill backed by a curated design bank: every element useful, more useful content rather than less, beauty
+- **Why:** the owner wants every weevils user to get magnificent pages without noticing (17 Dec)
+- **From:** claude (session b2eccd29)
+- **Status:** active
+
 ## D-53 · 2026-12-17 · Design principle: every addition blends into the existing interface (the element itself changes, nothing laid on top), no clutter, strict alignment, one coherent design language across all themes; ses
 - **Why:** the owner, 17 Dec 03:45: integrate, don't clutter, don't pollute, clear design philosophy and alignment, no full freestyle.
 - **From:** the owner · claude (session 8d7a7bcd)

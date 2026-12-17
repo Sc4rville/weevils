@@ -3,7 +3,10 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { TEST_LOCAL_TOKEN } from '../test/local-token.ts'
 import { execFile } from 'node:child_process'
-import { afterAll,beforeAll,expect,it } from 'vitest'
+import { afterAll,beforeAll,expect,it,vi } from 'vitest'
+// Each test runs the real weevils command (bash, curl, jq) several times: on a loaded machine (the gate, suites side by
+// side) that takes longer than vitest's 5 s, with nothing wrong.
+vi.setConfig({ testTimeout: 30_000 })
 import { trustedFrom,trustedSource } from './http.ts'
 import { threadAuthor,signAs,parseSigned } from './authors.ts'
 const sources:Record<string,{tool:string;cwd:string}>={

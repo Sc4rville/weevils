@@ -138,7 +138,9 @@ export function signedParts(raw: string): string[] {
   return parts.map((p) => p.replace(/^\n+/, '')).filter((p) => p.trim())
 }
 function pushUser(t: Transcript, id: string, raw: string, at: number) {
-  signedParts(raw).forEach((part, i) => push(t, userMsg(i ? `${id}-${i}` : id, part, at)))
+  // Unwrapped first: a signed message pasted by weevils (send-keys → <pasted_content>) is one message, not an empty
+  // bubble for the wrapper's opening tag and then the message.
+  signedParts(unwrapPasted(raw)).forEach((part, i) => push(t, userMsg(i ? `${id}-${i}` : id, part, at)))
 }
 function userMsg(id: string, raw: string, at: number): Message {
   const text = unwrapPasted(raw)

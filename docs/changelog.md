@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-17 — Your machines share the work again
+
+- A machine of yours linked to the main one no longer refuses new sessions because its own app never asked which AI
+  to use: it takes the engines you connected on the main machine.
+- A machine whose load is above its cores, or short of memory, gets no new session while another machine has room,
+  your preferred machine included. A computer that keeps its sessions on a few cores says it is full on those cores.
+
 ## 2026-12-17 — Terminal conversations, live
 
 - A Claude Code or Codex conversation you start by hand in a terminal of a connected machine now shows in weevils

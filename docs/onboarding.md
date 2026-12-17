@@ -63,7 +63,10 @@ AIs »). Root cause: the 2026-12-04 fix (« connected » only after a real answe
 Claude on the sign-in it found, then announce it; nobody had chosen anything. The rule now: credentials found on the
 machine are a fact, never a choice. `server/ai-consent.ts` keeps which engines the person tapped; `providerReady()`
 (`server/provider.ts`) is false for an engine they did not, so weevboss never thinks with it; the hello asks. An install
-from before the rule (`installedAt()` 0) keeps the engines it had.
+from before the rule (`installedAt()` 0) keeps the engines it had. Another machine of the person's, linked to the main
+one, takes the engines connected there (2026-12-17, `takeFromMain`): the main machine sends them with each session it
+starts there and when it signs Claude in there, so a signed-in server never refuses the work for an onboarding its own
+app never ran.
 
 ## Afterwards: nothing by itself
 

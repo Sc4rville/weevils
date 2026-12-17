@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { DATA_DIR, installedAt, setInstalledAt } from './config.ts'
-import { aiAllowed, aiChosen, allowAi, allowedEngines, forgetAiConsent, readAiConsent } from './ai-consent.ts'
+import { aiAllowed, aiChosen, allowAi, allowedEngines, forgetAiConsent, readAiConsent, takeFromMain } from './ai-consent.ts'
 
 describe('AI consent: found credentials are never a choice', () => {
   afterEach(() => {
@@ -35,6 +35,25 @@ describe('AI consent: found credentials are never a choice', () => {
     allowAi('claude', 1000)
     allowAi('claude', 2000)
     expect(readAiConsent().engines.claude).toBe(1000)
+  })
+
+  it('a machine of the person that is not the main one takes the engine of a start the main machine sends (2026-12-17)', () => {
+    // A 12-core server: a fresh install, Claude signed in, never onboarded from its own app; the main machine sends it a session.
+    setInstalledAt(Date.now())
+    expect(aiAllowed('claude')).toBe(false)
+    // On the main machine itself, nothing is taken this way: its own onboarding asks.
+    expect(takeFromMain(['claude'], 'claude', true)).toBe(false)
+    expect(aiAllowed('claude')).toBe(false)
+    // Not connected on the main machine, or nothing said (an older main machine): nothing.
+    expect(takeFromMain(['codex'], 'claude', false)).toBe(false)
+    expect(takeFromMain(undefined, 'claude', false)).toBe(false)
+    expect(takeFromMain('claude', 'claude', false)).toBe(false)
+    expect(aiAllowed('claude')).toBe(false)
+    // Connected there: taken here, that engine only, once.
+    expect(takeFromMain(['claude', 'codex'], 'claude', false)).toBe(true)
+    expect(aiAllowed('claude')).toBe(true)
+    expect(aiAllowed('codex')).toBe(false)
+    expect(takeFromMain(['claude'], 'claude', false)).toBe(false)
   })
 
   it('the tests run as an install of before (test/setup-env.ts)', () => {

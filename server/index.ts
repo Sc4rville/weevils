@@ -56,11 +56,11 @@ import { appWriteAllowed, browserSafe, clientAddress, configureLocalAuth, flagOn
 import { startMailBridge } from './mailbridge.ts'
 import { resetAuthors, setExtraAuthors, signAs, threadAuthor } from './authors.ts'
 import { explain, grepRepo, readExplain } from './explain.ts'
-import { brief, detail as infraDetail, listDir, pressure, readAny, seatsHere, startInfra } from './infra.ts'
+import { brief, detail as infraDetail, listDir, readAny, seatsHere, startInfra } from './infra.ts'
 import { DownloadMirror, downloadsText, fetchText, localList as downloadsLocal, sendLocal as sendDownload } from './downloads.ts'
 import { jailedAllowed, jailedPeer, ownPeer, sameUserPeer } from './jail-peer.ts'
 import { answer as machineClaude } from './machine-claude.ts'
-import { capacity, Hub, hubRoutes, Runner, runnerRoutes } from './heavy/jobs.ts'
+import { Hub, hubRoutes, Runner, runnerRoutes } from './heavy/jobs.ts'
 import { runHere, runText, runWait } from './run-on.ts'
 import { refreshCommands } from './cli-refresh.ts'
 import { installShims } from './heavy/shims.ts'
@@ -71,6 +71,7 @@ import { anchorFor, entries as spendEntries, logCalibration, summarize } from '.
 import { TempoService, agentsIn, type AccountReading, type MachineReading } from './tempo-service.ts'
 import type { MeterRead } from './tempo.ts'
 import { gentleOf } from './gentle.ts'
+import { capHere } from './machine-cap.ts'
 import { setSpeedModeSource } from './request-handling.ts'
 import { MAX_MONEY_CAP_USD, isPriority, isTempoMode, legacyOf } from '../shared/tempo.ts'
 import { claudeQuota, claudeWindows, quotas, rate as tokenRate, today as usageToday } from './usage.ts'
@@ -78,7 +79,7 @@ import { Relay, defaultDeps } from './relay.ts'
 import { ClaudeAccounts, accountsOn, defaultRoot, setAccounts } from './claude-accounts.ts'
 import { ProviderHealth } from './provider-health.ts'
 import { codexLogged, preferredTool, providerStatus, setProviderRoute } from './provider.ts'
-import { aiAllowed, engineOn } from './ai-consent.ts'
+import { aiAllowed, engineOn, takeFromMain } from './ai-consent.ts'
 import { EngineError, chooseEngine } from './boss-engine.ts'
 import type { InfraDetail, MachineBrief, MachineFacts, QuotaInfo, Reach, TokenRate, UsageToday } from '../shared/infra.ts'
 import { facts } from './discover.ts'
@@ -1258,10 +1259,10 @@ const think = new ThinkStore(path.join(DATA_DIR, 'think.json'))
 let thinkLayoutBusy = false
 const routes: [string, RegExp, Handler][] = [
   // Capacity carries this machine's HOT signal (server/infra.ts pressure): the pool never picks a saturated machine.
-  ...runnerRoutes(runner, json, jobsTrusted, process.env, () => ({ ...capacity(), ...pressure(), personal: personalHere() })),
+  ...runnerRoutes(runner, json, jobsTrusted, process.env, capHere),
   // Tempo's seats: this machine's size, what its own work takes, gentle or not, hot or not (the main machine asks).
   ['GET', /^\/api\/machine\/seats$/, (req, res) => (jobsTrusted(req) ? json(res, 200, seatsHere(gentleOf(process.env.WEEVILS_GENTLE, personalHere()).low)) : json(res, 403, { error: 'local only' }))], // i18n-ignore: machine-to-machine answer
-  ...(ORCHESTRATOR ? hubRoutes(hub, json, jobsTrusted, () => ({ id: MACHINE.id, name: w.snapshot().machines[0]?.name ?? MACHINE.id, hot: pressure().hot })) : []),
+  ...(ORCHESTRATOR ? hubRoutes(hub, json, jobsTrusted, () => ({ id: MACHINE.id, name: w.snapshot().machines[0]?.name ?? MACHINE.id, hot: capHere().hot })) : []),
   ['POST', /^\/api\/think\/organise$/, async (req,res) => {
     const body=await readBody(req); const board=think.read();
     if(thinkLayoutBusy)return json(res,429,{error:'think_layout_busy'});
@@ -1461,6 +1462,8 @@ const routes: [string, RegExp, Handler][] = [
   ['POST', /^\/api\/machine\/claude\/(login|code)$/, async (req, res, _url, m) => {
     if (!isLocal(req) || jailedPeer(req.socket)) return json(res, 403, { error: tr(PM).localOnly })
     if (ORCHESTRATOR) return json(res, 409, { error: 'main machine' }) // i18n-ignore: machine-to-machine answer
+    // The person asked, from the main machine, for Claude here: their choice of it (server/ai-consent.ts takeFromMain).
+    if (takeFromMain(['claude'], 'claude', ORCHESTRATOR)) w.bump()
     const r = await machineClaude(m[0] as 'login' | 'code', await readBody(req).catch(() => ({})), setup.claudeHereDriver())
     json(res, r.status, r.body)
   }],
@@ -1845,6 +1848,8 @@ const routes: [string, RegExp, Handler][] = [
     // An older weevils command on a machine still takes « --help » for the job: never a session for it.
     if (trustedFrom(req, body, sourceAuthor) && flagOnly(String(body.text ?? ''))) return json(res, 400, { error: tr(M).flagOnly(String(body.text).trim().slice(0, 40)) })
     if (trustedFrom(req, body, sourceAuthor)) saysFor(String(body.text ?? ''), body.say)
+    // Sent by the main machine (its tunnel, this machine's local token): the engines the person connected there.
+    if (isLocal(req) && !jailedPeer(req.socket) && takeFromMain(body.connected, body.tool === 'codex' ? 'codex' : 'claude', ORCHESTRATOR)) w.bump()
     json(res, 200, await starts.request(req, body, sourceAuthor))
   }],
   // « weevils project new <name> » : the folder of a new project, with git (server/project-folder.ts).

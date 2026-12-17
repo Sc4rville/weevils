@@ -45,9 +45,9 @@ import type { AgentMode, AutoDetail, AutoRun, AutoRunDetail, BandPage, Conversat
 import { CLAUDE_DIR, CODEX_DIR, CONFIG_FILE, DATA_DIR, EXPOSE_DOMAIN, PUBLIC_URL, USER_NAME, DONE_AFTER_MS, HOME, KILL_AFTER_MS, INBOX_DIR, insideRoots, internalCwd, madePageCwd, madePageTranscript, LOGS_DIRS, MACHINE, ORCHESTRATOR, ORCH_DIR, PROJECT_ROOTS, PROJECTS_DIR, RECENT_MS, REMOTES, STALE_MS, WEEVBOOK_DIR, installedAt } from './config.ts'
 import { allows as syncAllows, readConsent as readSyncConsent } from './weevbook/consent.ts'
 import { Remote, parseRemotes } from './remotes.ts'
-import { capacity } from './heavy/jobs.ts'
 import { CLONE_TIMEOUT_MS, originOf } from './repo-clone.ts'
-import { BURST_MS, type Candidate, defaultMachine, HOT_LOAD, pickMachine } from './machine-pick.ts'
+import { BURST_MS, type Candidate, defaultMachine, pickMachine } from './machine-pick.ts'
+import { capHere } from './machine-cap.ts'
 import { type RunResult, runHere } from './run-on.ts'
 import { weevbookDetail } from './offline-machines.ts'
 import { SeenThreads } from './seen-threads.ts'
@@ -66,7 +66,7 @@ import { setCartesiaVoice } from './fast.ts'
 import { keepWarm, warmCues } from './voicepipe.ts'
 import { detectLang } from '../shared/detect-lang.ts'
 import { devilConfig, devilMessages, devilSend, devilTalk, devilWorking } from './devil.ts'
-import { claudeHere, claudeLogged, isLoginCommand, personalHere, withoutContext, type Setup } from './setup.ts'
+import { claudeHere, claudeLogged, isLoginCommand, withoutContext, type Setup } from './setup.ts'
 import { BOSS_DIR, BOSS_MCP, BOSS_MODELS, BOSS_TURNS, BossTurns, modeSections, orchTranscriptsDir, queuedCids, type PreparedTurn } from './boss-turns.ts'
 import { liveDigest, turnWeight } from './boss-live.ts'
 import { userTz, userTzOr } from './user-time.ts'
@@ -124,7 +124,7 @@ import { activeRequestLang, installationLang, lang, onLangChange, readerLang, tr
 import { withoutOpenSecret } from '../shared/secrets.ts'
 import TipsM from './i18n/tips.ts'
 import { normalizeFrom, parseSigned, publicAuthors, signAs } from './authors.ts'
-import { isSecretPath, pressure } from './infra.ts'
+import { isSecretPath } from './infra.ts'
 import { IS_MAC, macGuarded, walkRoot } from './platform.ts'
 import { cachedBrief } from './updates.ts'
 import { ownConfig } from './own-column.ts'
@@ -2293,7 +2293,7 @@ export class Weevils {
     }
     const nameOf = (r: Remote) => this.factory.names[r.machineId()] || r.snap?.machines[0]?.name || r.id
     let cands: (Candidate & { remote?: Remote })[] = await Promise.all([
-      ...(hereOk ? [Promise.resolve({ id: MACHINE.id, name: this.factory.names[MACHINE.id] || MACHINE.name, here: true, working: working.get(MACHINE.id) ?? 0, recent: this.placed(MACHINE.id), cap: { ...capacity(), ...pressure(), personal: personalHere() } })] : []),
+      ...(hereOk ? [Promise.resolve({ id: MACHINE.id, name: this.factory.names[MACHINE.id] || MACHINE.name, here: true, working: working.get(MACHINE.id) ?? 0, recent: this.placed(MACHINE.id), cap: capHere() })] : []),
       ...remotes.map(async (r) => ({
         id: r.machineId(), name: nameOf(r), here: false, working: working.get(r.machineId()) ?? 0, recent: this.placed(r.machineId()), remote: r, ...(has(r) ? {} : { clone: true }),
         cap: await r.call<Candidate['cap']>('GET', '/api/jobs/capacity', undefined, 2500).then((c) => (typeof c?.cores === 'number' && typeof c.load === 'number' ? c : null)).catch(() => null),
@@ -3015,20 +3015,23 @@ export class Weevils {
       const auto = !input.cwd && !input.machineId
       const placed = auto ? await this.placeSession(input.tool, repoGuess, project?.where[repoGuess ?? ''], refused) : undefined
       const remote = input.cwd ? undefined : input.machineId ? this.startOn(input.machineId) : placed?.remote
-      const local = auto && !placed ? capacity() : undefined
-      if (placed?.full || (local && (pressure().hot || local.load >= HOT_LOAD * Math.max(1, local.cores)))) {
+      const local = auto && !placed ? capHere() : undefined
+      if (placed?.full || local?.hot) {
         throw new OutboxDeferred(Date.now() + 5000, tr(M).notKept(true), false, tr(M).tempoWaits('seats', '', 0, null))
       }
       on = placed && placed.many ? { machine: placed.name, why: placed.why } : {}
       if (!remote) break
       try {
+        // The engines the person connected here go with it (server/ai-consent.ts takeFromMain): that machine is theirs,
+        // linked to this one, and its own app never ran the onboarding that asks.
         const made = await remote.call<{ id: string }>('POST', '/api/sessions', {
-          ...input, from: undefined, repo: placed?.repo ?? repoGuess, machineId: remote.snap?.machines[0]?.id,
+          ...input, from: undefined, repo: placed?.repo ?? repoGuess, machineId: remote.snap?.machines[0]?.id, connected: allowedEngines().filter(engineOn),
         })
         return { ...made, ...on }
       } catch (error) {
-        // Older peers can report Claude signed in before it is connected to weevils.
-        // Retry only this explicit pre-launch refusal. A lost reply might mean a running session.
+        // A peer from before 2026-12-17 refuses an engine its own app never connected, signed in or not (the
+        // connected list above is new to it): the next machine. Only this explicit pre-launch refusal: a lost reply
+        // might mean a running session.
         if (!auto || (error as { status?: number }).status !== 409 || (error as Error).message !== providerUnavailable(input.tool)) throw error
         refused.add(remote.id)
       }

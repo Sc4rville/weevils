@@ -3,7 +3,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { busy, type Candidate, defaultMachine, hot, HOP_MARGIN, PERSONAL_CORES, pickMachine } from './machine-pick.ts'
+import { busy, type Candidate, defaultMachine, hot, HOP_MARGIN, PERSONAL_CORES, pickMachine, roomy, seats } from './machine-pick.ts'
 
 const c = (id: string, load: number, cores: number, working = 0, here = false, memMb = 8000): Candidate => ({ id, name: id, here, working, cap: { load, cores, memMb } })
 
@@ -135,6 +135,59 @@ describe('placement (2026-12-07)', () => {
   })
 })
 
+// 2026-12-17, 05:00 (« where does it all land? there are a lot of sessions »): the owner's desktop ran 11
+// sessions at load 47-52 on 18 cores with 2 GB free; the always-on 12-core server had none, load 0, 42 GB free; the
+// preferred 4-core server sat at load 4.8 to 8.8. A machine over the cores it lends never takes new work while another
+// machine has room.
+describe('a machine over its cores (2026-12-17)', () => {
+  const vps = (load: number, working = 6) => c('vps', load, 4, working, true, 10_000)
+  const desk = (load = 50, lent?: number) => ({ ...c('desk', load, 18, 11, false, 2000), cap: { load, cores: 18, memMb: 2000, personal: true, hot: false, ...(lent ? { lent } : {}) } })
+  const big = (load = 0, clone = false) => ({ ...c('big', load, 12, 0, false, 42_000), ...(clone ? { clone: true } : {}) })
+
+  it("tonight's numbers: the idle server takes it, never the drowning desktop nor the preferred server over its cores", () => {
+    const r = pickMachine([vps(4.8), desk(), big()], 'vps')!
+    expect(r.pick.id).toBe('big')
+    expect(r.full).toBe(false)
+    expect(r.why).toMatch(/^default machine vps has no room, least busy, saturated machines skipped: big load 0\/12 cores/)
+    expect(r.why).toContain('vps no room, load 4.8/4 cores')
+    expect(r.why).toContain('desk saturated, load 50/18 cores (personal computer)')
+    // The preferred server even hotter (load 8.8): the same.
+    expect(pickMachine([vps(8.8), desk(), big()], 'vps')!.pick.id).toBe('big')
+    // Balanced: the same.
+    expect(pickMachine([vps(4.8), desk(), big()])!.pick.id).toBe('big')
+  })
+
+  it('over its cores but not saturated: still skipped while another machine has room, even one that must clone the repo', () => {
+    // The desktop at load 15 lends 4 cores: over them, not saturated (1.5 × 18 = 27).
+    const pc15 = desk(15)
+    expect(hot(pc15)).toBe(false)
+    expect(roomy(pc15)).toBe(false)
+    expect(pickMachine([pc15, big(0, true)])!.pick.id).toBe('big')
+    // A server over its own cores: the same.
+    expect(pickMachine([c('box', 9, 8, 2, true), big(0, true)])!.pick.id).toBe('big')
+    // Short of memory: no room either.
+    expect(roomy(c('box', 0.5, 8, 0, false, 1500))).toBe(false)
+  })
+
+  it('the preferred machine keeps its place when it has room, and when nobody else has any', () => {
+    expect(pickMachine([vps(3), desk(), big()], 'vps')!.pick.id).toBe('vps')
+    // Every machine over its cores, none saturated: the preferred one, not « every machine is full ».
+    const r = pickMachine([vps(4.8), big(13)], 'vps')!
+    expect(r).toMatchObject({ full: false, pick: { id: 'vps' } })
+    // Without a preference: the least busy of them, not full either.
+    expect(pickMachine([c('a', 5, 4), c('b', 9, 8)])).toMatchObject({ full: false, pick: { id: 'b' } })
+  })
+
+  it('a WEEVILS_GENTLE cap: judged on the cores it lends its sessions', () => {
+    // cores:6 on the 18-core desktop: load 10 is over 1.5 × 6, saturated.
+    expect(seats(desk(3, 6))).toBe(4)
+    expect(seats({ ...big(), cap: { load: 0, cores: 12, memMb: 42_000, lent: 6 } })).toBe(6)
+    expect(hot(desk(10, 6))).toBe(true)
+    expect(hot(desk(10))).toBe(false)
+    expect(pickMachine([desk(10, 6), big(0, true)])!.pick.id).toBe('big')
+  })
+})
+
 // ---------------------------------------------------------------- wired into Weevils.create
 
 const mux = vi.hoisted(() => ({
@@ -196,7 +249,8 @@ describe('a session nobody placed', () => {
     const r = await w.create({ projectId: '', tool: 'claude', text: 'job' })
     expect(r).toMatchObject({ id: 'on-kusaila', machine: 'kusaila' })
     expect(r.why).toMatch(/least busy: kusaila/)
-    expect(pc.call).toHaveBeenCalledWith('POST', '/api/sessions', expect.objectContaining({ machineId: 'kusaila', text: 'job' }))
+    // The engines the person connected here go with it: that machine takes them (server/ai-consent.ts takeFromMain).
+    expect(pc.call).toHaveBeenCalledWith('POST', '/api/sessions', expect.objectContaining({ machineId: 'kusaila', text: 'job', connected: ['claude', 'codex'] }))
     expect(mux.spawnWv).not.toHaveBeenCalled()
   })
 
@@ -343,6 +397,25 @@ describe('a saturated machine and the pool (2026-12-02)', () => {
     w.remotes = [pc] as any
     const p = await w.placeSession('claude', undefined)
     expect(p).toMatchObject({ remote: undefined, full: false })
+  })
+
+  it('this machine lends 2 of its 4 cores (WEEVILS_GENTLE cores:2): judged on them, it says saturated and the work goes on', async () => {
+    const before = process.env.WEEVILS_GENTLE
+    process.env.WEEVILS_GENTLE = 'cores:2'
+    try {
+      const { capHere } = await import('./machine-cap.ts')
+      here.cap = { ...here.cap, load: 3.5 }
+      expect(capHere()).toMatchObject({ lent: 2, hot: true })
+      const box = remote('box', true, { load: 0.4, cores: 12 })
+      w.remotes = [box] as any
+      expect(await w.create({ projectId: '', tool: 'claude', text: 'job' })).toMatchObject({ id: 'on-box', machine: 'box' })
+      process.env.WEEVILS_GENTLE = 'off'
+      expect(capHere().hot).toBe(false)
+      expect(capHere()).not.toHaveProperty('lent')
+    } finally {
+      if (before === undefined) delete process.env.WEEVILS_GENTLE
+      else process.env.WEEVILS_GENTLE = before
+    }
   })
 
   it('the free machine lacks the repo: it clones it from the origin, and the session starts there in that clone', async () => {

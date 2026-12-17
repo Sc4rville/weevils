@@ -22,6 +22,12 @@
 //   piles onto one machine;
 // - someone's own computer (a laptop, a desktop, a Mac: `personal`, said by its weevilsd) that is not the preferred
 //   machine is judged as if it had at most PERSONAL_CORES cores: its idle cores are its owner's, not long work's.
+//
+// 2026-12-17 (the owner, 05:00: « where does it all land? there are a lot of sessions »): his desktop ran 11
+// sessions at load 47 on 18 cores with 2 GB free while a 12-core server sat at load 0. A machine over its cores (its
+// load above the cores it lends: all of them, PERSONAL_CORES on someone's own computer, the WEEVILS_GENTLE cap when
+// it says one) or short of memory has no room: it is never picked, the preferred machine included, while another
+// machine has room. Only « saturated » (HOT) still means « every machine full, the session waits ».
 
 export interface Candidate {
   /** The machine's id, as its sessions carry it. */
@@ -35,8 +41,9 @@ export interface Candidate {
   recent?: number
   /** What its own weevilsd says (GET /api/jobs/capacity); null when it did not answer in time (an older weevils).
    *  hot: saturated by the HOT signal (absent: a weevils from before 2026-12-02, judged by its load). personal: someone's
-   *  own computer, a laptop, a desktop, a Mac (absent: not known yet, or a weevils from before 2026-12-07). */
-  cap: { cores: number; load: number; memMb: number; hot?: boolean; cpu?: number; mem?: number; personal?: boolean } | null
+   *  own computer, a laptop, a desktop, a Mac (absent: not known yet, or a weevils from before 2026-12-07). lent: the
+   *  cores its sessions may use (WEEVILS_GENTLE cores:<n>, server/gentle.ts; absent: all of them, or an older weevils). */
+  cap: { cores: number; load: number; memMb: number; hot?: boolean; cpu?: number; mem?: number; personal?: boolean; lent?: number } | null
   /** It does not hold the session's repo and would clone it first. */
   clone?: boolean
 }
@@ -57,9 +64,25 @@ export const BURST_CORES = 2
 export function busy(c: Candidate, owned = false): number {
   const sessions = c.working + (c.recent ?? 0)
   if (!c.cap) return 1000 + sessions
+  return (c.cap.load + sessions) / seats(c, owned) + (c.cap.memMb < LOW_MEM_MB ? 100 : 0)
+}
+
+/** Under this much free memory a machine has no room for a new session. */
+export const LOW_MEM_MB = 2048
+
+/** The cores a machine lends new work: all of them; on someone's own computer PERSONAL_CORES at most (unless `owned`:
+ *  it is the preferred machine); never more than its WEEVILS_GENTLE cap. 1 at least. */
+export function seats(c: Candidate, owned = false): number {
+  if (!c.cap) return 1
   const cores = Math.max(1, c.cap.cores)
-  const room = c.cap.personal && !owned ? Math.min(cores, PERSONAL_CORES) : cores
-  return (c.cap.load + sessions) / room + (c.cap.memMb < 2048 ? 100 : 0)
+  const mine = c.cap.personal && !owned ? Math.min(cores, PERSONAL_CORES) : cores
+  return Math.max(1, Math.min(mine, c.cap.lent && c.cap.lent > 0 ? c.cap.lent : cores))
+}
+
+/** Room for a new session: it said its load, is not saturated, its load is not above the cores it lends, and it has
+ *  memory left. A machine without room is never picked while another has some. */
+export function roomy(c: Candidate, owned = false): boolean {
+  return !!c.cap && !hot(c) && c.cap.load <= seats(c, owned) && c.cap.memMb >= LOW_MEM_MB
 }
 
 /** The default machine's room in a burst: how many sessions it takes within BURST_MS before the pool shares them. */
@@ -89,15 +112,16 @@ export const HOT_LOAD = 1.5
  *  not called saturated: it already comes after every machine that answered (busy). */
 export function hot(c: Candidate): boolean {
   if (!c.cap) return false
-  return c.cap.hot === true || c.cap.load >= HOT_LOAD * Math.max(1, c.cap.cores)
+  const cores = Math.max(1, Math.min(c.cap.cores, c.cap.lent && c.cap.lent > 0 ? c.cap.lent : c.cap.cores))
+  return c.cap.hot === true || c.cap.load >= HOT_LOAD * cores
 }
 
 /** A remote machine must be freer than this one by this much to be worth the hop (two idle machines: stay here). */
 export const HOP_MARGIN = 0.15
 
-const fmt = (c: Candidate) =>
+const fmt = (c: Candidate, owned = false) =>
   c.cap
-    ? `${c.name} ${hot(c) ? 'saturated, ' : ''}load ${Math.round(c.cap.load * 10) / 10}/${c.cap.cores} cores${c.cap.personal ? ' (personal computer)' : ''}, ${c.working} working${c.recent ? `, ${c.recent} just started` : ''}, ${(c.cap.memMb / 1024).toFixed(1)} GB free${c.clone ? ', repo cloned there first' : ''}`
+    ? `${c.name} ${hot(c) ? 'saturated, ' : !roomy(c, owned) ? 'no room, ' : ''}load ${Math.round(c.cap.load * 10) / 10}/${c.cap.cores} cores${c.cap.personal ? ' (personal computer)' : ''}, ${c.working} working${c.recent ? `, ${c.recent} just started` : ''}, ${(c.cap.memMb / 1024).toFixed(1)} GB free${c.clone ? ', repo cloned there first' : ''}`
     : `${c.name} did not say its load`
 
 export interface Pick {
@@ -119,19 +143,23 @@ export function pickMachine(cands: Candidate[], prefer = ''): Pick | undefined {
   const def = findDefault(cands, prefer)
   const score = (c: Candidate) => busy(c, c === def) - (c.here ? HOP_MARGIN : 0)
   const others = (pick: Candidate) => cands.filter((c) => c !== pick).sort((a, b) => score(a) - score(b))
-  // The default machine first: cool, its load known, room left in this burst. Its repo missing there: cloned first
-  // (core.ts), and if that fails the pool picks among the others.
-  if (def?.cap && !hot(def) && (def.recent ?? 0) < burstRoom(def)) {
-    return { pick: def, why: `default machine: ${[def, ...others(def)].map(fmt).join(' · ')}`, full: false }
+  const room = cands.filter((c) => roomy(c, c === def))
+  const show = (c: Candidate) => fmt(c, c === def)
+  // The default machine first: cool, its load known, room left in this burst, and not over its cores while another
+  // machine has room. Its repo missing there: cloned first (core.ts), and if that fails the pool picks among the others.
+  if (def?.cap && !hot(def) && (def.recent ?? 0) < burstRoom(def) && (roomy(def, true) || !room.length)) {
+    return { pick: def, why: `default machine: ${[def, ...others(def)].map(show).join(' · ')}`, full: false }
   }
-  // A cool machine that holds the repo, else a cool one that clones it; every machine saturated: the holders only (a
-  // clone takes time and lands on a machine just as full).
+  // A machine with room that holds the repo, else one with room that clones it; then a cool one (over its cores, but
+  // not saturated) that holds it, else clones it; every machine saturated: the holders only (a clone takes time and
+  // lands on a machine just as full).
+  const roomHolders = room.filter((c) => !c.clone)
   const coolHolders = cool.filter((c) => !c.clone)
-  const tier = coolHolders.length ? coolHolders : cool.length ? cool : holders.length ? holders : cands
+  const tier = roomHolders.length ? roomHolders : room.length ? room : coolHolders.length ? coolHolders : cool.length ? cool : holders.length ? holders : cands
   const sorted = [...tier].sort((a, b) => score(a) - score(b) || Number(b.here) - Number(a.here))
   const pick = sorted[0]
   const rest = others(pick)
-  const skip = !def ? '' : !def.cap ? `default machine ${def.name} did not say its load, ` : hot(def) ? `default machine ${def.name} saturated, ` : `default machine ${def.name} took ${def.recent} this minute, `
-  const head = full ? 'every machine is saturated, least busy' : `${skip}${rest.some((c) => c !== def && hot(c)) ? 'least busy, saturated machines skipped' : 'least busy'}`
-  return { pick, why: `${head}: ${[pick, ...rest].map(fmt).join(' · ')}`, full }
+  const skip = !def ? '' : !def.cap ? `default machine ${def.name} did not say its load, ` : hot(def) ? `default machine ${def.name} saturated, ` : !roomy(def, true) ? `default machine ${def.name} has no room, ` : `default machine ${def.name} took ${def.recent} this minute, `
+  const head = full ? 'every machine is saturated, least busy' : `${skip}${rest.some((c) => c !== def && hot(c)) ? 'least busy, saturated machines skipped' : rest.some((c) => c !== def && !roomy(c)) && roomy(pick, pick === def) ? 'least busy, machines without room skipped' : 'least busy'}`
+  return { pick, why: `${head}: ${[pick, ...rest].map(show).join(' · ')}`, full }
 }

@@ -104,6 +104,27 @@ live part is a small mark on the pieces whose files main changed in the last day
 log of weevils' own checkout). No activity feed, no load, no quota: that is the app's job. It replaced the
 `weevils-machine` live dashboard, which is removed at the next start.
 
+## Designed pages
+
+Every page an agent makes in weevils is designed with one skill, `skills/weevils-pages/` in this repo (17 Dec, r1351):
+the owner's creed (every element earns its place; more useful content, not less content; simplicity, beauty,
+interaction that answers), a method (one headline sentence first, real content, a recipe, two or three references,
+a small system, screenshots at phone and desk width, then cut), recipes per kind of page, a small kit (`kit/base.css`,
+`kit/page.js`, `kit/starter.html`) and a bank of about 690 references (`bank/`: design systems, component and block
+libraries, galleries and award winners, templates, exemplary pages, research). Inside a page the weevils app's look is
+not the rule: a page's look comes from its subject.
+
+- **Reaching every agent.** `server/install.sh` links each `skills/<name>/` into `~/.claude/skills` (Claude Code)
+  and `~/.agents/skills` (Codex) at every install and update; a folder of the person's own with that name is left
+  alone, a link whose skill left the repo goes, and uninstalling removes only the links into weevils' clone. The
+  sessions' rule (`server/i18n/living-results.ts`) and the pages band's brief (`server/i18n/page-band.ts`) name the
+  skill and its file: weevboss runs Claude without skills (`--disable-slash-commands`), so it reads the file.
+- **Proof it triggers** (17 Dec, a fresh Claude Code session asked « make me a page that compares the three ways to
+  back up the photos on my phone »): with weevils' rule, its second step read the skill's file; plain Claude Code with
+  no rule loaded the skill as its first step; a weevboss-like run without skills read the file by its path.
+- **The first page made with it** is the 1.1 release page, `docs/releases/v1.1/` (published as a report).
+- A page an agent links in weevboss's thread shows inside the thread: [docs/design/chat-pages.md](design/chat-pages.md).
+
 ## The pages band
 
 next's side bar has a « pages » band (or Your factory's « Pages »): every page of this weevils, anything they ask for,
@@ -138,9 +159,9 @@ proposal's file). A made page's conversation goes to the archive. weevils' own p
   above it on a phone, beside it on a wide screen. The page reloads, with a crossfade, each time its files change
   (`GET /api/pages/band/<slug>/stamp`, asked every 1.5 s while it is on screen). Reopened later from the band, it is
   the same conversation: talk on to keep shaping it.
-- By default the page wears weevils' look: its keyed address serves `weevils.css`, the current theme's colours as CSS
-  variables (`--ink`, `--bg`, `--agent`, `--h24`, `--p0`…`--p15`, `--font`) and the house rules. The agent may make
-  anything else.
+- Its look comes from what it is about (« Designed pages » below), not from the weevils app, unless the person asks
+  for the app's look: its keyed address serves `weevils.css`, the current theme's colours as CSS variables (`--ink`,
+  `--bg`, `--agent`, `--h24`, `--p0`…`--p15`, `--font`), for the pages that should wear them.
 - It may read weevils' own data, read-only: `weevils.json` at its keyed address (sessions, automations and their runs,
   requests and goals, projects, the theme; never a folder, a key or an address). The page still runs in the pages'
   sandbox, without weevils' origin: nothing in it can change anything in weevils. Only pages made in the band get

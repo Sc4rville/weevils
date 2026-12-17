@@ -18,6 +18,8 @@ import { FollowDown } from '../../src/ui/followdown.tsx'
 import { draftQuote } from '../../src/ui/reply-quote.ts'
 import { useThreadReactions } from './reactions.tsx'
 import { FindBar } from './find.tsx'
+import { PagePeek, peeksOf } from './page-peek.tsx'
+import { ownHosts } from '../../src/ui/own-hosts.ts'
 import { useFollow } from '../../src/ui/follow.ts'
 import { useOlderMessages } from '../../src/ui/older-messages.ts'
 import { threadSource } from '../../src/ui/askthread.tsx'
@@ -124,7 +126,9 @@ export function Chat({ id, messages: thread, working: busy, draft, draftReplyTo,
   }, [id, threadEl])
   const boss = (main: Message[]) => {
     const chips = bossChips(main)
-    return { ...chips, after: (mid: string) => <>{rx.peek(mid)}{chips.after(mid)}</> }
+    // The page a reply links, shown under it (page-peek.tsx): on the newest replies only.
+    const peeks = peeksOf(main, ownHosts())
+    return { ...chips, after: (mid: string) => <>{rx.peek(mid)}{chips.after(mid)}{peeks.has(mid) && <PagePeek path={peeks.get(mid)!} />}</> }
   }
   const [pending, setPending] = useState<Pending[]>([])
   // The thread and, after it, what the server holds of yours that is not in it yet (it waits behind the turn under

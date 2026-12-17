@@ -1,6 +1,5 @@
 import { WeevilMark } from './loading'
 import { sourceAccessIssue } from './source-access'
-import { TempoLine } from './tempo'
 import { selfProject, improvingProject } from './recursive-identity'
 import { projectColor } from './project-color'
 import { interceptModelControl, openModelControls } from '../model-controls'
@@ -677,7 +676,7 @@ function machinesMeta(machines: { online?: boolean }[]) {
 
 /** toNext: its last line opens weevils next (the classic app's band); next shows this band without it, the classic app
  *  being only an address away (?ui=classic), no button (Scarville, 2026-11-26).
- *  factory: machines, subscriptions and Tempo live in Your factory instead (weevils next's side bar). */
+ *  factory: machines and subscriptions live in Your factory instead (weevils next's side bar). */
 /** A release's number (« 1.0 », « 0.4.1 », server/updates.ts versionLabel), not a build's short commit. */
 export const releaseLabel = (label: string) => /^\d+\.\d+(\.\d+)?$/.test(label)
 const SETTINGS_FOLD = 'weevils-settings-open'
@@ -729,7 +728,6 @@ export function FootBand({ toNext = true, factory = false, mark }: { toNext?: bo
         </Line>
       )}
       {!factory && <UsageLine />}
-      {!factory && <TempoLine />}
       {/* Keeping the conversations: where it stands, in one line (src/ui/setup.tsx, server/weevbook/consent.ts). */}
       <SyncStatusLine />
       {/* Only what a person changes (2026-12-17): theme, language, the AI weevboss runs on; the rest folds under

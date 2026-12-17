@@ -16,7 +16,7 @@ vi.mock('./data.ts', () => ({
     throw new Error(`unexpected ${method} ${path}`)
   },
 }))
-vi.mock('../../src/api', () => ({ api: { tempo: async () => { throw new Error('no tempo here') } } }))
+vi.mock('../../src/api', () => ({ api: {} }))
 localStorage.setItem('weevils-language', 'en')
 for (let p: object | null = HTMLElement.prototype; p; p = Object.getPrototypeOf(p)) if (Object.hasOwn(p, 'animate')) delete (p as { animate?: unknown }).animate
 

@@ -21,7 +21,7 @@ vi.mock('./data.ts', () => ({
     throw new Error(`unexpected ${method} ${path}`)
   },
 }))
-vi.mock('../../src/api', () => ({ api: { tempo: async () => { throw new Error('no tempo here') } } }))
+vi.mock('../../src/api', () => ({ api: {} }))
 localStorage.setItem('weevils-language', 'en')
 for (let p: object | null = HTMLElement.prototype; p; p = Object.getPrototypeOf(p)) if (Object.hasOwn(p, 'animate')) delete (p as { animate?: unknown }).animate
 
@@ -51,8 +51,8 @@ function SideBarDrawers({ snap: s }: { snap: Snapshot }) {
     </nav>
   )
 }
-/** The categories with a fold (Tempo needs the server's tempo, absent here). */
-const CATS = DRAWERS.filter((id) => id !== 'tempo')
+/** The categories with a fold. */
+const CATS = [...DRAWERS]
 
 let root: Root
 let host: HTMLDivElement

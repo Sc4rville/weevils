@@ -209,7 +209,7 @@ describe('spawnWv', () => {
 
   it('argv exact : env -u TMUX -u TMUX_PANE juste avant la commande, après l’environnement calme (pas de shell)', async () => {
     await mux.spawnWv('wv-x', '/d', 'codex', 't', ['codex', 'resume', 'id', 'go'])
-    // Then what the money cap leaves this month (Tempo): nothing by default, so fast mode is off.
+    // Then what the money cap leaves this month: nothing by default, so fast mode is off.
     const quiet = Object.entries({ ...mux.QUIET_ENV, ...mux.moneyEnv() }).flatMap(([k, v]) => ['-e', `${k}=${v}`])
     expect(quiet).toContain('CLAUDE_CODE_DISABLE_FAST_MODE=1')
     expect(sh.calls[0]).toEqual(['new-session', '-d', '-s', 'wv-x', '-x', '120', '-y', '40', '-c', '/d', ...quiet, '-e', 'WEEVILS_FROM=codex', 'env', '-u', 'TMUX', '-u', 'TMUX_PANE', '-u', 'WEEVILS_TMUX_TOKEN', 'codex', 'resume', 'id', 'go'])

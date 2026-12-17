@@ -1,7 +1,7 @@
 # Status
 <!-- Rewritten (never appended) when where the project stands changes, by the agent that landed the work. 50 lines at most. The italic line says when, by whom and at which commit. -->
 
-_Updated 2026-12-17 by claude (session 4854f07f) · commit 92450a73_
+_Updated 2026-12-17 by claude (session e1c58713) · commit 0894a2af_
 **Health:** on track; every open request was checked against what is served on 13 Dec (r1166), the rest is listed.
 
 ## Now
@@ -22,8 +22,8 @@ _Updated 2026-12-17 by claude (session 4854f07f) · commit 92450a73_
   author ships a version (`npm run ship`), taken quietly by every other install, rolled back if it does not start,
   their own changes brought back by their own agent. Base 1.0; shipping 1.1 waits on the author (T-2).
 - This documentation protocol (docs/project-docs.md): `weevils docs` reads and writes it, session hooks bring it in.
-- Tempo (D-50, docs/product/tempo.md): one Automatic work switch; held requests state when and offer Start now.
-  Provider meters, capacity and spend protection stay internal; latest timing and scheduled starts take priority.
+- No Tempo since 17 Dec (D-68): every start goes at once, on the least busy machine; the person's limits (« 4 sessions
+  at once », « nothing after midnight ») are rules weevboss keeps and follows. The monthly money cap stays.
 
 ## In progress
 

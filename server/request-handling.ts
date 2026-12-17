@@ -7,24 +7,17 @@
 //      (a request already in a session stays sent, a new one waits for weevboss); turbo / max → weevboss sends at
 //      once, without waiting.
 //
-// The speed mode is read through one function, `speedMode()`, so the session that builds the modes plugs in here
-// (setSpeedModeSource) without touching the ledger. Until then it is « cruise », weevboss's behaviour so far.
+// The speed mode is « cruise » (WEEVILS_SPEED_MODE may set another one on a machine); the person's own pace and
+// limits are spoken rules weevboss follows (kept with weevils mem add rule), not a mode here.
 
 import type { Ask, Handling, HandlingWhy, SpeedMode } from '../shared/ledger.ts'
 
 export type { Handling, HandlingWhy, SpeedMode } from '../shared/ledger.ts'
 
-let source: () => SpeedMode | undefined = () => undefined
-
-/** The speed mode builder plugs its reader in here. */
-export function setSpeedModeSource(fn: () => SpeedMode | undefined) {
-  source = fn
-}
-
-/** The current speed mode; « cruise » while the modes are not live. */
+/** The current speed mode: « cruise » unless WEEVILS_SPEED_MODE says otherwise. */
 export function speedMode(): SpeedMode {
   try {
-    const m = source() ?? process.env.WEEVILS_SPEED_MODE
+    const m = process.env.WEEVILS_SPEED_MODE
     return m === 'pause' || m === 'veille' || m === 'cruise' || m === 'turbo' || m === 'max' ? m : 'cruise'
   } catch {
     return 'cruise'

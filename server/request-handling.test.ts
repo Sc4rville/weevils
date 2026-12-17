@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { decide, explicitTiming, setSpeedModeSource, speedMode } from './request-handling.ts'
+import { decide, explicitTiming, speedMode } from './request-handling.ts'
 
-afterEach(() => setSpeedModeSource(() => undefined))
+afterEach(() => { delete process.env.WEEVILS_SPEED_MODE })
 
 describe('explicitTiming', () => {
   it('reads now and later in French and English', () => {
@@ -33,12 +33,12 @@ describe('decide: queue or send', () => {
     expect(decide({ state: 'done', kind: 'question', words: 'why', mode: 'pause' }).handling).toBe('answered')
     expect(decide({ state: 'dispatched', kind: 'task', words: 'fix it later', mode: 'pause' }).handling).toBe('sent')
   })
-  it('the mode comes through one pluggable function, cruise until it is live', () => {
+  it('the mode is cruise unless WEEVILS_SPEED_MODE says otherwise', () => {
     expect(speedMode()).toBe('cruise')
-    setSpeedModeSource(() => 'turbo')
+    process.env.WEEVILS_SPEED_MODE = 'turbo'
     expect(speedMode()).toBe('turbo')
     expect(open('fix it')).toEqual({ handling: 'send', why: 'mode-turbo' })
-    setSpeedModeSource(() => { throw new Error('x') })
+    process.env.WEEVILS_SPEED_MODE = 'tempo'
     expect(speedMode()).toBe('cruise')
   })
 })

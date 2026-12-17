@@ -32,12 +32,14 @@ const STUCK_UNPUSHED = 20 * MIN
 const STUCK_NOT_LIVE = 15 * MIN
 /** A session sent a request, stopped, and nothing came back to the person, after this. */ // i18n-ignore: model context
 const STUCK_NOTHING_BACK = 30 * MIN
+/** …and stopped less than this ago (older ones are the ledger's stale requests). */
+const NOTHING_BACK_WINDOW = 86400_000
 /** A request from a connector or an agent, never sent anywhere, after this. */
 const STUCK_UNSENT = 20 * MIN
 /** Stuck states older than this are history (the ledger keeps them). */
 const STUCK_WINDOW = 3 * 86400_000
 /** Rows in a turn's block; the rest is counted. */
-export const MAX_WORK_ROWS = 16
+export const MAX_WORK_ROWS = 14
 
 export const ago = (ms: number) => (ms < 90_000 ? 'just now' : ms < 90 * MIN ? `${Math.round(ms / MIN)} min ago` : ms < 36 * 3600_000 ? `${Math.round(ms / 3600_000)} h ago` : `${Math.round(ms / 86400_000)} d ago`)
 const clip = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s)
@@ -47,27 +49,39 @@ const still = (s: Pick<Session, 'status' | 'background'>) => s.status === 'worki
 /** What a session delivered, in a few words, and the stuck state it is in (none: not stuck). */
 export function delivered(r: WorkRecord | undefined, s: Pick<Session, 'status' | 'background' | 'lastActivityAt'>, now: number): { text?: string; stuck?: string; since?: number } {
   if (!r || (!r.commits.length && !r.push)) return {}
-  const n = r.commits.reduce((k, c) => k + Math.max(1, c.ids.length), 0)
+  // One commit printed twice (a log after the commit) counts once; a commit that printed no id counts as one.
+  const n = new Set(r.commits.flatMap((c) => c.ids)).size + r.commits.filter((c) => !c.ids.length).length
   const what = n ? plural(n, 'commit') : 'a push' // i18n-ignore: model context
   const last = r.commits.at(-1)
-  const push = r.push && (!last || r.push.at >= last.at) ? r.push : undefined
+  // The last push with a known outcome; it covers the commits when it came after the last one.
+  const push = r.push
+  const covers = !!push && (!last || push.at >= last.at)
   const l = r.land?.id === newestWork(r) ? r.land : undefined
   const at = Math.max(last?.at ?? 0, push?.at ?? 0)
   const stopped = !still(s) && s.status !== 'needs_user'
+  // On this machine's own branch only: no remote has it (the main checkout's branch ships here, nowhere else yet).
+  if (l?.known && l.on && l.pushed === false) {
+    const text = `${what} on ${l.on} here, pushed nowhere`
+    return { text, ...(stopped && now - s.lastActivityAt > STUCK_UNPUSHED ? { stuck: `${l.id} on ${l.on} on this machine only, pushed nowhere; the session stopped ${ago(now - s.lastActivityAt)}`, since: at } : {}) }
+  }
   if (l?.known && l.on) {
     if (!l.missing?.length) return { text: `${what} on ${l.on}${l.install ? ', live' : ''}` } // i18n-ignore: model context
     const left = l.notHere ? `not merged into this install yet` : l.missing.map((p) => (p === 'server' ? 'server not restarted on it' : 'app not rebuilt')).join(', ')
     const text = `${what} on ${l.on}, NOT live: ${left}`
     return { text, ...(now - at > STUCK_NOT_LIVE ? { stuck: `${l.id} on ${l.on} for ${ago(now - at).replace(' ago', '')}, not live: ${left}`, since: at } : {}) }
   }
+  // Its last push failed and nothing went since (a commit after it is still not pushed): the work is not there.
   if (push?.ok === false) {
     const text = `${what}, NOT pushed: push failed (${push.error ?? 'error'})`
     return { text, ...(stopped ? { stuck: `${what} not pushed: its push failed ${ago(now - push.at)} (${push.error ?? 'error'})`, since: push.at } : {}) }
   }
-  if (push?.ok) return { text: `${what}, pushed${push.target ? ` to ${push.target}` : ''}${l?.known && !l.on ? ', on no branch that ships' : ''}` } // i18n-ignore: model context
-  if (l?.pushed === false || (!push && n)) {
-    const text = `${what}, ${l?.pushed === false ? 'pushed nowhere' : 'no push seen'}`
-    return { text, ...(last && stopped && now - s.lastActivityAt > STUCK_UNPUSHED ? { stuck: `${what} made ${ago(now - last.at)}, ${l?.pushed === false ? 'pushed nowhere' : 'no push seen'}; the session stopped`, since: last.at } : {}) }
+  if (push?.ok && covers) return { text: `${what}, pushed${push.target ? ` to ${push.target}` : ''}${l?.known && !l.on ? ', on no branch that ships' : ''}` } // i18n-ignore: model context
+  if (n) {
+    // Seen by git on this machine as held by no remote: stuck once the session stopped. Otherwise (another machine, a
+    // repository with no remote) it is said, never flagged.
+    const nowhere = l?.pushed === false
+    const text = `${what}, ${nowhere ? 'pushed nowhere' : push?.ok ? 'not pushed since its last push' : 'no push seen'}`
+    return { text, ...(nowhere && last && stopped && now - s.lastActivityAt > STUCK_UNPUSHED ? { stuck: `${what} made ${ago(now - last.at)}, pushed nowhere; the session stopped`, since: last.at } : {}) }
   }
   return { text: what }
 }
@@ -78,7 +92,7 @@ export function workLine(s: Session, f: WorkFacts | undefined, now: number, o: {
   const bits = [`${s.id.slice(0, 8)} ${o.project ?? s.projectId}${s.tool === 'claude' ? '' : ` ${s.tool}`} @${s.machineId} · ${s.status}${still(s) || s.status === 'needs_user' ? '' : ` ${ago(now - s.lastActivityAt)}`}`, clip(s.title, 60)]
   if (s.now && still(s)) bits.push(clip(s.now, 60))
   if (s.background) bits.push(`${s.background} in background`)
-  if (f?.asks?.length) bits.push(f.asks.slice(0, 3).join(' ') + (f.asks.length > 3 ? ` +${f.asks.length - 3}` : ''))
+  if (f?.asks?.length) bits.push(f.asks.slice(0, 2).join(' ') + (f.asks.length > 2 ? ` +${f.asks.length - 2}` : ''))
   if (d.text) bits.push(d.text)
   if (s.status === 'needs_user' && s.attention) bits.push(`waits on the person: ${clip(s.attention, 70)}`)
   if (s.openQuestions?.length) bits.push(`asked the person: ${clip(s.openQuestions[0].text, 70)}${s.openQuestions.length > 1 ? ` (+${s.openQuestions.length - 1})` : ''}`)
@@ -97,7 +111,7 @@ export function stuckLines(rows: readonly Session[], facts: ReadonlyMap<string, 
     const d = delivered(f?.work, s, now)
     if (d.stuck && now - (d.since ?? now) < STUCK_WINDOW) out.push({ at: d.since ?? now, line: `${s.id.slice(0, 8)} "${clip(s.title, 40)}": ${d.stuck}` })
     // Sent a request, stopped, and nothing came back: no result card at all.
-    if (!still(s) && s.status !== 'needs_user' && f?.asks?.length && !f.result && now - s.lastActivityAt > STUCK_NOTHING_BACK && now - s.lastActivityAt < STUCK_WINDOW)
+    if (!still(s) && s.status !== 'needs_user' && f?.asks?.length && !f.result && now - s.lastActivityAt > STUCK_NOTHING_BACK && now - s.lastActivityAt < NOTHING_BACK_WINDOW)
       out.push({ at: s.lastActivityAt, line: `${s.id.slice(0, 8)} "${clip(s.title, 40)}": stopped ${ago(now - s.lastActivityAt)} on ${f.asks.join(' ')}, nothing came back to the person (no result card)` }) // i18n-ignore: model context
   }
   for (const a of asks) {
@@ -140,7 +154,7 @@ export function deltaLine(rows: readonly Session[], facts: ReadonlyMap<string, W
   const reported = asks.flatMap((a) => a.dispatches.filter((d) => (d.reportAt ?? 0) > since && (d.outcome === 'question' || d.outcome === 'failed')).map((d) => `${a.id} ${d.outcome}`))
   const reqs = [...closed, ...sent, ...reported]
   const list = (xs: string[], n: number) => xs.slice(0, n).join(', ') + (xs.length > n ? ` +${xs.length - n}` : '')
-  const req = [opened.length ? `${opened.length} new` : '', reqs.length ? list(reqs, 8) : ''].filter(Boolean).join('; ')
+  const req = [opened.length ? `${opened.length} new` : '', reqs.length ? list(reqs, 5) : ''].filter(Boolean).join('; ')
   const head = `since your last turn (${clock(since)}, ${ago(now - since)})`
   if (!parts.length && !req) return `${head}: nothing moved`
   return `${head}: sessions ${parts.join(', ') || 'quiet'}${req ? ` · requests: ${req}` : ''}`
@@ -179,7 +193,7 @@ export function workDigest(o: {
     deltaLine(o.sessions, facts, o.asks, o.since, now),
     stuckList.length ? `STUCK (seen by weevils, nobody else will notice; act or tell the person):\n${stuckList.slice(0, 6).join('\n')}${stuckList.length > 6 ? `\n- …${stuckList.length - 6} more: weevils work` : ''}` : '',
     lines.length
-      ? `sessions (at work, stuck, or moved since ${clock(window)}; id project @machine · state · title · requests · delivered · blocked):\n${lines.join('\n')}${more ? `\n(${more}: weevils work [hours] lists them, with what each delivered)` : ''}`
+      ? `sessions (at work, stuck or moved since ${clock(window)}; requests · delivered · blocked):\n${lines.join('\n')}${more ? `\n(${more}: weevils work [hours])` : ''}`
       : `sessions: none moved since ${clock(window)}${quiet ? ` (${quiet} quiet: weevils work [hours])` : ''}`,
   ].filter(Boolean).join('\n')
 }

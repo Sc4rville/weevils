@@ -2,8 +2,8 @@
 // wrote (the app quotes it on the reply when other messages came in between, like a WhatsApp reply):
 //   - a turn the person started answers their message: every reply of that turn answers the last message of theirs
 //     before it in the same transcript (one turn = one transcript; a burst joined into one turn is one message);
-//   - a turn with no message of theirs (a follow-up: a session finished or asks something, a request went stale, a
-//     Tempo start) answers the message its events are about: the request's own message (its ledger source) or, for a
+//   - a turn with no message of theirs (a follow-up: a session finished or asks something, a request went stale)
+//     answers the message its events are about: the request's own message (its ledger source) or, for a
 //     session's result or question, the request last sent to that session. Events about different messages, or one
 //     that is about no request (the self-check): no link, never a guess.
 import type { Message, ReplyTo } from '../shared/api.ts'

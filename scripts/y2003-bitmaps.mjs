@@ -1028,19 +1028,6 @@ function computed() {
     z(0, 9, 6); z(6, 4, 5); z(12, 0, 4)
     out.sleep = rows(g)
   }
-  // Tempo's five modes: a tank open at the top, filled with green blocks to the mode's level; Pause, empty, two bars.
-  const tank = (levels, bars) => {
-    const g = blank()
-    rect(g, 2, 1, 2, 14, 'k'); rect(g, 12, 1, 2, 14, 'k'); rect(g, 2, 13, 12, 2, 'k')
-    for (let i = 0; i < levels; i++) { rect(g, 5, 10 - i * 3, 6, 2, 'g'); rect(g, 5, 10 - i * 3, 6, 1, 'G') }
-    if (bars) { rect(g, 5, 4, 2, 7, 'd'); rect(g, 9, 4, 2, 7, 'd') }
-    return rows(g)
-  }
-  out.tempoPause = tank(0, true)
-  out.tempoStandby = tank(1)
-  out.tempoCruise = tank(2)
-  out.tempoTurbo = tank(3)
-  out.tempoMax = tank(4)
   return out
 }
 
@@ -1220,24 +1207,6 @@ const FILLED = {
 const MARKS = {
   machines: HAND.machine,
   chat: HAND.bubble,
-  bolt: [
-    '.........kkkk...',
-    '........kyyk....',
-    '.......kyyk.....',
-    '......kyyk......',
-    '.....kyyk.......',
-    '....kyyykkkkk...',
-    '...kyyyyyyyyk...',
-    '...kkkkkyyyk....',
-    '.......kyyk.....',
-    '......kyyk......',
-    '.....kyyk.......',
-    '....kyyk........',
-    '...kyk..........',
-    '...kk...........',
-    '................',
-    '................',
-  ],
   brain: [
     '................',
     '....kkkk.kkkk...',

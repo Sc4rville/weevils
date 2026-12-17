@@ -1,10 +1,8 @@
 import { customLayer } from './custom-layer.ts'
 import { BlockingAsks, blockingPush, blockingText, type Blocking } from './blocking-asks.ts'
-import { BossWakeups, followUpsAllowed, isIntake, proactiveEnabled, safeToResume, schedulerOwnsStop, silentOutcome, type Waiting, type WakeEvent } from './boss-wakeups.ts'
+import { BossWakeups, followUpsAllowed, proactiveEnabled, safeToResume, schedulerOwnsStop, silentOutcome, type Waiting, type WakeEvent } from './boss-wakeups.ts'
 import { speedMode } from './request-handling.ts'
-import { LINE, isClaudeModel, isEffort, isTaskKind, legacyOf, type ClaudeModel, type Effort, type TaskKind } from '../shared/tempo.ts'
-import { NO_REPO, isWord } from './tempo-service.ts'
-import { namedModelOf } from './tempo.ts'
+import { isClaudeModel, isEffort } from '../shared/models.ts'
 import LivingResults from './i18n/living-results.ts'
 import { proposalLine, type Proposals } from './proposals.ts'
 import { InstallationIdentity } from './recursive-identity.ts'
@@ -665,7 +663,8 @@ export class Weevils {
   }) : null
   /** What each session did with git, read from its thread and from git (server/session-work.ts); main machine only. */
   work: SessionWork | null = ORCHESTRATOR ? new SessionWork({
-    sessions: () => this.sessions(),
+    // Every machine's sessions, as the app shows them (sessions() is this machine's only).
+    sessions: () => this.snapshot().sessions,
     detail: (id) => this.detailAny(id),
     machine: MACHINE.id,
     skip: (s) => this.bossSkips(s),
@@ -685,9 +684,8 @@ export class Weevils {
   memory: Memory | null = null
   /** The h24 background tasks (server/optimizers.ts), on the main machine. */
   optimizers: Optimizers | null = null
-  /** Tempo (server/tempo-service.ts): which queued requests start now; set by index.ts on the main machine. */
-  tempo: import('./tempo-service.ts').TempoService | null = null
-  private lastIntake = 0
+  /** Dollars left this month under the person's money cap (server/money-cap.ts); set by index.ts on the main machine. */
+  moneyLeft: () => number = () => 0
   /** The « for you » stream (server/foryou.ts), on the main machine. */
   foryou: ForYou | null = null
   /** Sleep mode (server/sleep.ts), on the main machine. */
@@ -3163,11 +3161,10 @@ export class Weevils {
   /** cwd: a folder of weevils' own (a page of the pages band, server/page-band.ts), set by the server only, never from a
    *  request; it must be inside the projects or weevils' data. */
   /**
-   * A new agent session. model / effort: a model the caller names (`weevils new --model`), always honoured; kind: how
-   * hard the task is as weevboss rated it (light, usual, hard: Tempo's table turns it into a model); ask: the request it
-   * serves (rN); parentSession: the agent that asked for it (a sub-agent).
+   * A new agent session, started now. model / effort: a model the caller names (`weevils new --model`), always
+   * honoured; ask: the request it serves (rN); parentSession: the agent that asked for it (a sub-agent).
    */
-  async create(input: { projectId: string; repo?: string; tool: Tool; text: string; machineId?: string; from?: string; sourceThreadId?:string; title?: string; cwd?: string; model?: string; effort?: string; kind?: string; ask?: string; parentSession?: string }): Promise<{ id: string; machine?: string; why?: string }> {
+  async create(input: { projectId: string; repo?: string; tool: Tool; text: string; machineId?: string; from?: string; sourceThreadId?:string; title?: string; cwd?: string; model?: string; effort?: string; ask?: string; parentSession?: string }): Promise<{ id: string; machine?: string; why?: string }> {
     const author = normalizeFrom(input.from)
     if (author && input.text) input = { ...input, text: signAs(author, input.text, input.sourceThreadId) }
     // Never an engine the person did not connect (server/ai-consent.ts) nor one switched off in Your factory: asked for
@@ -3181,46 +3178,13 @@ export class Weevils {
     const repoGuess = input.repo ?? project?.repos[0]
     // Your factory: nothing new starts on a machine you turned off.
     if (input.machineId && this.machineOff(input.machineId)) throw new OutboxError(409, tr(M).machineOff(this.snapshot().machines.find((m) => m.id === input.machineId)?.name ?? input.machineId))
-    // Warm up the meters once, including a direct start during server boot.
-    await this.tempo?.readyForStart()
-    const t = this.tempoAdmit(input, author)
-    try {
-      const made = await this.createAdmitted({ ...input, ...(t.model ? { model: t.model } : {}), ...(t.effort ? { effort: t.effort } : {}) }, project, repoGuess)
-      if (t.booking) this.tempo?.started(t.booking, made.id)
-      return made
-    } catch (e) {
-      if (t.booking) this.tempo?.cancel(t.booking)
-      throw e
-    }
-  }
-
-  /** Tempo's answer for a new agent: its booking and model, or a deferral (429) that says why in the mode's words. */
-  private tempoAdmit(input: { projectId: string; machineId?: string; cwd?: string; tool: Tool; model?: string; effort?: string; kind?: string; ask?: string; parentSession?: string; sourceThreadId?: string }, author: string | undefined): { booking?: string; model?: ClaudeModel; effort?: Effort } {
-    const named = input.tool === 'claude' && isClaudeModel(input.model) ? input.model : undefined
+    // A model and effort the caller names: Claude's own flags; otherwise the engine's own defaults.
+    const model = input.tool === 'claude' && isClaudeModel(input.model) ? input.model : undefined
     const effort = isEffort(input.effort) && input.effort !== 'xhigh' ? input.effort : undefined
-    if (!this.tempo) return { ...(named ? { model: named } : {}), ...(effort ? { effort } : {}) }
-    const ask = input.ask ? this.ledger?.view().asks.find((a) => a.id === input.ask) : undefined
-    // The person's word: a start with no agent author (the app, a talk on their behalf), or a request of theirs that
-    // says « now » or names a model.
-    const word = !author || !!deliveryContext.getStore()?.startNow || (!!ask && isWord(ask))
-    const kind: TaskKind | undefined = isTaskKind(input.kind) ? input.kind : undefined
-    const model = named ?? (ask && input.tool === 'claude' ? namedModelOf(ask.text) : undefined)
-    const parent = !ask && author && author !== 'weevboss' ? (input.parentSession || input.sourceThreadId) : undefined
-    const r = this.tempo.admitStart({ livePlacement: !input.machineId && !input.cwd, repo: input.projectId || NO_REPO, tool: input.tool, ...(kind ? { kind } : {}), ...(model ? { model } : {}), ...(effort ? { effort } : {}), ...(ask ? { ask: ask.id } : {}), word, stepDue: deliveryContext.getStore()?.stepDue, ...(parent ? { parent } : {}) })
-    if (!r.ok) {
-      const mode = this.tempo.mode()
-      const at = r.retryAt ? new Date(r.retryAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: userTz() }) : null
-      const waiting = tr(M).tempoWaits(r.why, mode[0].toUpperCase() + mode.slice(1), LINE[mode], at)
-      const seats = r.why === 'seats' || r.why === 'repo'
-      throw new OutboxDeferred(r.retryAt ?? Date.now() + (seats ? 5000 : 20_000), tr(M).notKept(seats), r.why === 'step', waiting)
-    }
-    // The person's own start keeps their usual model unless they named one; an agent's or weevboss's gets the table's.
-    const pick = named ?? (author && input.tool === 'claude' ? (r.claudeModel ?? undefined) : model)
-    const eff = effort ?? (author && input.tool === 'claude' ? (r.effort ?? undefined) : undefined)
-    return { booking: r.booking, ...(pick ? { model: pick } : {}), ...(eff ? { effort: eff } : {}) }
+    return this.createAdmitted({ ...input, model, effort }, project, repoGuess)
   }
 
-  private async createAdmitted(input: { projectId: string; repo?: string; tool: Tool; text: string; machineId?: string; from?: string; sourceThreadId?:string; title?: string; cwd?: string; model?: string; effort?: string; kind?: string; ask?: string; parentSession?: string }, project: Project | undefined, repoGuess: string | undefined): Promise<{ id: string; machine?: string; why?: string }> {
+  private async createAdmitted(input: { projectId: string; repo?: string; tool: Tool; text: string; machineId?: string; from?: string; sourceThreadId?:string; title?: string; cwd?: string; model?: string; effort?: string; ask?: string; parentSession?: string }, project: Project | undefined, repoGuess: string | undefined): Promise<{ id: string; machine?: string; why?: string }> {
     // A machine asked (--on, the app) wins; a page band folder is here; otherwise the least busy machine that can run it.
     const refused = new Set<string>()
     let on: { machine?: string; why?: string } = {}
@@ -3228,10 +3192,7 @@ export class Weevils {
       const auto = !input.cwd && !input.machineId
       const placed = auto ? await this.placeSession(input.tool, repoGuess, project?.where[repoGuess ?? ''], refused) : undefined
       const remote = input.cwd ? undefined : input.machineId ? this.startOn(input.machineId) : placed?.remote
-      const local = auto && !placed ? capHere() : undefined
-      if (placed?.full || local?.hot) {
-        throw new OutboxDeferred(Date.now() + 5000, tr(M).notKept(true), false, tr(M).tempoWaits('seats', '', 0, null))
-      }
+      // Every machine saturated: it still starts now, on the least busy one (placed.why says so).
       on = placed && placed.many ? { machine: placed.name, why: placed.why } : {}
       if (!remote) break
       try {
@@ -3249,7 +3210,7 @@ export class Weevils {
         refused.add(remote.id)
       }
     }
-    // The model and effort the start gets (Tempo's table, or the one named): Claude's own flags.
+    // The model and effort named: Claude's own flags.
     const chosen = input.tool === 'claude' ? [...(isClaudeModel(input.model) ? ['--model', input.model] : []), ...(isEffort(input.effort) && CLAUDE_EFFORTS.includes(input.effort) ? ['--effort', input.effort] : [])] : []
     if (input.cwd && !insideRoots(input.cwd)) throw new Error(tr(M).dirNotFound(input.cwd))
     const repo = repoGuess ?? (this.repoRoot(input.projectId) ? input.projectId : undefined)
@@ -3665,11 +3626,11 @@ export class Weevils {
   }
 
   /** Commande slash (/model opus, /effort high, /fast, /compact, /clear, /approvals…) tapée dans la pane de la session : pas un message, pas signée. */
-  /** Fast mode bills usage credits, outside the plan: only under the person's monthly money cap (Tempo). « /fast off »
+  /** Fast mode bills usage credits, outside the plan: only under the person's monthly money cap. « /fast off »
    *  always passes. */
   private assertMoneyFor(command: string) {
     if (!/^\/fast(?:\s+on)?\s*$/i.test(command.trim())) return
-    if (!this.tempo || this.tempo.moneyLeft() <= 0) throw new OutboxError(402, tr(M).fastNeedsMoney)
+    if (this.moneyLeft() <= 0) throw new OutboxError(402, tr(M).fastNeedsMoney)
   }
 
   async command(id: string, command: string): Promise<{ ok: true; control?: 'model' }> {
@@ -3760,7 +3721,7 @@ export class Weevils {
         const yes = state.kind === 'auto' ? state.pick : state.kind === 'question' && state.menu ? state.menu.options.findIndex((o) => /^yes\b/i.test(o.raw)) : -1
         if ((state.kind !== 'auto' && state.kind !== 'question') || yes === -1) break
         // A confirmation that bills money outside the plan (fast mode's usage credits, extra usage) is never answered
-        // yes here: that is the person's own decision, under their monthly cap (Tempo).
+        // yes here: that is the person's own decision, under their monthly cap.
         if (/credit|extra usage|billed|paid|pay-as-you-go|usage-based/i.test(state.kind === 'question' ? `${state.question} ${state.menu?.options.map((o) => o.raw).join(' ') ?? ''}` : String(state.name ?? ''))) {
           console.log(`[terminal] ${pane} ${command} · a paid confirmation, left to the person`)
           break
@@ -4260,7 +4221,7 @@ export class Weevils {
   }
 
   private orchestratorWorking(now: number) {
-    if (this.bossTurns && (this.turnStarting || this.bossTurns.queue.some((q) => !q.proactive || this.wakeups?.allowed(speedMode()) || (q.events?.some(isIntake) && this.wakeups?.intakeAllowed(speedMode()))))) return true
+    if (this.bossTurns && (this.turnStarting || this.bossTurns.queue.some((q) => !q.proactive || this.wakeups?.allowed(speedMode())))) return true
     const owner = this.codexBoss()?.id
     const daemon = owner ? this.codexBridge.activityOf?.(owner) : undefined
     const codex = this.codexBoss()?.t
@@ -4414,7 +4375,7 @@ export class Weevils {
     if (!turns || this.turnStarting || this.spareStarting) return
     const now = Date.now()
     const wakeups = this.wakeups
-    const canWake = () => !!wakeups && (wakeups.allowed(speedMode()) || wakeups.intakeAllowed(speedMode()) || turns.queue[0]?.events?.some(e => isIntake(e) && e.word)) && engineOn('claude') && claudeLogged() && preferredTool() !== 'codex'
+    const canWake = () => !!wakeups && wakeups.allowed(speedMode()) && engineOn('claude') && claudeLogged() && preferredTool() !== 'codex'
       && !this.relay?.episode?.() && this.relay?.providerReady?.('claude') !== false
       && (!this.relay?.executionTool || this.relay.executionTool('claude') === 'claude')
     if (wakeups && proactiveEnabled() && now - this.lastWakeScan >= 5000) {
@@ -4426,16 +4387,6 @@ export class Weevils {
       wakeups.observe(this.sessions().filter((s) => !turns.isTurn(s.id) && s.id !== this.orchestratorId && !isScratchDir(s.cwd) && !isTestBrief(this.store.get(s.id)?.firstPrompt)), asks, now, { dispatched, automated })
       // The light periodic self-check (every 2 h at most, never in Pause/Standby): free unless something new waits.
       if (canWake() && wakeups.allowed(speedMode())) wakeups.selfCheck(this.waitingOnUser(now), now)
-      // Tempo: the queued requests due now, twice a minute (in every mode but Pause; the rule is in server/tempo.ts).
-      if (this.tempo && now - this.lastIntake >= 30_000) {
-        this.lastIntake = now
-        for (const st of this.tempo.intake(asks, now)) {
-          const a = asks.find((x) => x.id === st.ask)
-          if (!a) continue
-          wakeups.intake({ key: `intake:${st.ask}:${now}`, at: now, request: st.ask, word: st.why === 'word', project: st.repo, source: a.src, author: a.from,
-            summary: `Tempo ${st.mode} in ${st.project}: start request ${st.ask} now (weevils new … --ask ${st.ask} --kind light|usual|hard as you rate it; Tempo's table picks the model, ${st.model} for a ${st.kind} task${st.effort ? `, effort ${st.effort}` : ''})${st.why === 'word' ? ' (the person said so)' : ''}: ${a.text}` }) // i18n-ignore: model context, never shown
-        }
-      }
       this.tellOutcomes(now)
     }
     turns.preferUser()
@@ -4485,8 +4436,7 @@ export class Weevils {
         const events = wakeups!.claim(id, true, now, speedMode())
         if (!events.length) return
         // Reuse cheap state/question judgements; one short Haiku pass rejects routine/no-result batches.
-        // Tempo's starts are always worth a turn: no triage for a batch of starts only.
-        const useful = events.every(isIntake) ? true : await this.triageWakeups(events)
+        const useful = await this.triageWakeups(events)
         if (useful === null) { wakeups!.defer(id); return }
         if (turns.queue.length) turns.foldEvents(events)
         else if (useful) turns.enqueue('', undefined, events, true)
@@ -4499,7 +4449,7 @@ export class Weevils {
       if (head?.proactive && !canWake()) return
       const turn = await turns.prepare({ id, claude: bossClaude(), memory: this.memory?.digest() ?? '', ledger: this.ledger?.digest(undefined, queuedCids(head)) ?? '', live: this.bossLive(now), ...(head?.events?.length ? { waiting: this.waitingOnUser(now), speaks: this.speakerLang() } : {}) })
       // Preparation can await summaries. A user who spoke in the meantime takes the next turn.
-      if (head?.proactive && (turns.preferUser() || !canWake() || !wakeups!.canLaunch(Date.now(), id))) return
+      if (head?.proactive && (turns.preferUser() || !canWake() || !wakeups!.canLaunch(Date.now()))) return
       // The previous turn is over: its message can be read into the ledger.
       void this.ledgerTick()
       this.orchestratorId = id
@@ -4951,8 +4901,7 @@ export class Weevils {
     // Pause and Standby hold them (still open when the pace comes back, they are written then), like every follow-up;
     // the pace the person chose, not one the machine lowered on its own (too little room for agents is no reason to miss
     // a question).
-    const chosen = this.tempo?.chosenMode()
-    const batch = blocking.due(now, followUpsAllowed(chosen ? legacyOf(chosen) : speedMode()))
+    const batch = blocking.due(now, followUpsAllowed(speedMode()))
     if (!batch) return
     const id = setup.say(blockingText(batch))
     blocking.wrote(id, batch, now)

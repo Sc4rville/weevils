@@ -2,6 +2,13 @@
 
 <!-- Append-only, newest first. Never rewrite the substance of a past decision: supersede it with a new one and mark the old one "superseded by D-n". The heading alone must state the decision. -->
 
+## D-68 · 2026-12-17 · No Tempo: every start goes at once; how much runs and when are the person's spoken rules, kept and followed by weevboss
+- **Why:** The owner's call (17 Dec, dictated): « on va enlever la feature tempo. Ça ne sert à rien. » Limits are said out loud (« 4 sessions max », « rien après minuit »), each person writes their own. A `weevils new`/`send` never waits, never exits 75; no mode, priority star, held start or Start now remains.
+- **Instead of:** D-50's Automatic work switch, held starts and Start now, and the meters, seats and pacing behind them.
+- **Kept:** placement on the least busy machine (a saturated one only when every machine is), the monthly money cap (server/money-cap.ts, person-only).
+- **From:** the owner, through weevboss
+- **Status:** active
+
 ## D-68 · 2026-12-17 · For users, the pinned weevils row is their own weevils: config plus the installed weevils code, browsable in Files and editable through weevboss, always versioned with one-tap revert.
 - **Why:** the owner wants users to explore and change their own weevils from inside weevils, safely (17 Dec 23:40)
 - **From:** claude (session 3c51bcc8)
@@ -112,7 +119,7 @@
 - **From:** Owner’s follow-up on loading screens.
 - **Status:** active
 
-## D-50 · 2026-12-17 · Tempo exposes only Automatic work On / Paused, with Start now beside held requests
+## D-50 · superseded by D-68 · 2026-12-17 · Tempo exposes only Automatic work On / Paused, with Start now beside held requests
 - **Why:** Stacked modes, meters, capacity, priorities and money controls made the rhythm hard to understand. One recommended rhythm handles automatic work; the person's latest timing instruction wins. Scheduled retries retain their step and model-specific quotas do not slow the whole provider.
 - **Instead of:** D-35's visible mode ladder, meters, money editor and priority stars. Meter and spend protection remain internal.
 - **From:** Owner's simplification request, r1328.

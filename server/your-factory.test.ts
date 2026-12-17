@@ -170,9 +170,10 @@ describe('what the factory switches', () => {
   })
   it('pins every category of Your factory the same way, and keeps it', async () => {
     const d = deps()
-    for (const id of ['machines', 'intelligence', 'projects', 'sessions', 'tempo']) await route(d, 'POST', '/api/factory/drawer', { id, shown: true })
-    await route(d, 'POST', '/api/factory/drawer', { id: 'tempo', shown: false })
-    expect(d.st.drawers).toEqual({ machines: true, intelligence: true, projects: true, sessions: true, tempo: false })
+    for (const id of ['machines', 'intelligence', 'projects', 'sessions']) await route(d, 'POST', '/api/factory/drawer', { id, shown: true })
+    await route(d, 'POST', '/api/factory/drawer', { id: 'sessions', shown: false })
+    expect(d.st.drawers).toEqual({ machines: true, intelligence: true, projects: true, sessions: false })
+    expect((await route(d, 'POST', '/api/factory/drawer', { id: 'tempo', shown: true })).status).toBe(400)
   })
   it('pins a conversation started with no repo in the side bar, its own band, or takes it out', async () => {
     const d = deps()

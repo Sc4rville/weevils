@@ -3,8 +3,6 @@ import { defineMessages } from '../i18n.ts'
 
 export default defineMessages({
   fr: {
-    startNow: 'Démarrer maintenant',
-    startRequest: (id: string) => `Démarre la demande ${id} maintenant.`,
     bodyTooLarge: 'corps trop grand',
     badJson: 'JSON invalide',
     notBuilt: 'l’app n’est pas encore construite : relance l’installation de weevils',
@@ -38,8 +36,6 @@ export default defineMessages({
     /** weevboss asked to run on an engine the person has not connected (or that is signed out). */
   },
   en: {
-    startNow: 'Start now',
-    startRequest: (id: string) => `Start request ${id} now.`,
     bodyTooLarge: 'request too large',
     badJson: 'invalid JSON',
     notBuilt: 'the app isn’t built yet: run the weevils installer again',

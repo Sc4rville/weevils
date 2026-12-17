@@ -7,14 +7,14 @@ import type { Ask } from '../shared/ledger.ts'
 import { BossWakeups, DAILY_LIMIT, MAX_DELAY_MS, QUIET_MS, SELF_CHECK_MS, wakeContext, safeToResume, schedulerOwnsStop, SILENT_OUTCOME, silentOutcome } from './boss-wakeups.ts'
 import { BossTurns } from './boss-turns.ts'
 import { BossJournal, entriesOfLine } from './boss-view.ts'
-import { setSpeedModeSource, speedMode } from './request-handling.ts'
+import { speedMode } from './request-handling.ts'
 import { isSetupKey } from '../shared/setup.ts'
 
 const T = Date.UTC(2026, 10, 17, 10)
 const dir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'wakeups-'))
 const session = (extra: Partial<Session> = {}): Session => ({ id: 's1', machineId: 'main', projectId: 'demo', cwd: '/demo', status: 'working', lastActivityAt: T, subagents: [], background: 0, queued: 0, controllable: true, live: false, ...extra } as Session)
 const ask = (extra: Partial<Ask> = {}): Ask => ({ id: 'r1', status: 'open', progressAt: T, text: 'Check the preview', src: 'message-1', from: 'codex', dispatches: [], ...extra } as Ask)
-afterEach(() => { delete process.env.WEEVILS_BOSS_PROACTIVE; delete process.env.WEEVILS_SPEED_MODE; setSpeedModeSource(() => undefined) })
+afterEach(() => { delete process.env.WEEVILS_BOSS_PROACTIVE; delete process.env.WEEVILS_SPEED_MODE })
 
 describe('durable wake-up batching', () => {
   it('baselines history, detects short completed turns and replays only once after restart', () => {
@@ -91,8 +91,6 @@ describe('durable wake-up batching', () => {
     expect(isSetupKey('WEEVILS_SPEED_MODE')).toBe(true)
     process.env.WEEVILS_SPEED_MODE = 'pause'
     expect(speedMode()).toBe('pause')
-    setSpeedModeSource(() => 'veille')
-    expect(speedMode()).toBe('veille')
   })
   it('retains failed pre-launch triage with backoff, and fails closed on corrupt state', () => {
     const root = dir(), w = new BossWakeups(root)

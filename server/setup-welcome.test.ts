@@ -847,7 +847,7 @@ describe('the onboarding', () => {
     `^\\*\\*Your conversations\\.\\*\\* Syncing keeps all of them \\(\\*\\*340\\*\\* here\\), so you can pick any one up again, with any agent\\. They’re stored encrypted on your own GitHub: nobody else can read them\\.\\n\\n\\[Sync everything\\]\\(/#do=convs\\.all\\) · \\[${SINCE.source}\\]\\(/#do=convs\\.since\\) \\(120\\) · \\[pick conversations\\]\\(/#do=convs\\.pick\\) · \\[not now\\]\\(/#do=convs\\.skip\\)$`,
   )
   const GITHUB = 'To keep them on your GitHub, [connect it](/#do=github): one code to copy. No account? You can create one on the same page.\n\n[skip](/#do=skip.github)'
-  const END_RECAP = '[[win]]**You’re set** ✓ What should your agents do first? Write it below, or try: [what was I working on lately?](/#do=try.recap)'
+  const END_RECAP = '[[win]]**You’re set** ✓ What should your agents do first? Write it below, or try: [what was I working on lately?](/#do=try.recap)\n\nAny limits, just tell me: “max 4 sessions at once”, “nothing after midnight”.'
   const LIST = [
     { key: 'claude:a1', tool: 'claude' as const, id: 'a1', title: 'Fix the shop checkout', project: 'shop', at: Date.parse('2026-12-01'), size: 10, file: '/c/shop/a1.jsonl' },
     { key: 'claude:b2', tool: 'claude' as const, id: 'b2', title: 'Invoices export', project: 'books', at: Date.parse('2026-11-20'), size: 10, file: '/c/books/b2.jsonl' },
@@ -930,7 +930,7 @@ describe('the onboarding', () => {
     push = 1
     await phone.it.done('push')
     // No project, no conversation: the example is a small app.
-    expect(phone.texts().at(-1)).toBe('[[win]]**You’re set** ✓ What should your agents do first? Write it below, or try: [make me a small notes app](/#do=try.notes)')
+    expect(phone.texts().at(-1)).toBe('[[win]]**You’re set** ✓ What should your agents do first? Write it below, or try: [make me a small notes app](/#do=try.notes)\n\nAny limits, just tell me: “max 4 sessions at once”, “nothing after midnight”.')
     fs.rmSync(path.join(DATA_DIR, 'setup.json'), { force: true })
     forgetAiConsent()
     const iphone = make({ devices: () => 1 }, state())

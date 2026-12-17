@@ -13,6 +13,8 @@ import { Fragment, createContext, memo, useContext, useEffect, useId, useLayoutE
 import { flushSync } from 'react-dom'
 import { api } from '../api'
 import { useCaptureSuggestion } from './capture-suggestion'
+import { SuggestLens, type LensPlace } from './suggest-lens'
+import type { SuggestMode } from '../../shared/suggest-mode.ts'
 import { pasteFiles, useDropTarget } from './file-drop'
 import type { Author, Message, Session, Tool, Win } from '../../shared/api.ts'
 import { EngineHandover, handovers } from './engine-handover.tsx'
@@ -512,6 +514,7 @@ export function Composer({
   tools,
   apart = false,
   suggest,
+  lens,
 }: {
   placeholder: string
   label: string
@@ -559,6 +562,8 @@ export function Composer({
   /** Replies suggested inside the empty box (weevboss's: server/reply-suggestions.ts). Shown only while nothing is
    *  written, attached or recorded; a tap puts one in the box, to send as is or to change first. */
   suggest?: { items: string[]; onPick: (i: number) => void; onShown?: () => void }
+  /** The suggestions' lens, a bulb left of the « + » (src/ui/suggest-lens.tsx): off, auto, entrepreneur, learner. */
+  lens?: { mode: SuggestMode; onChoose: (m: SuggestMode) => void }
 }) {
   const t = useT(M)
   const tc = useT(CM)
@@ -617,7 +622,10 @@ export function Composer({
   // each key and move the thread above for a while after every line (and height never moves in this app).
   // Suggested replies show in the box while it is empty (and nothing is attached, held or recorded): the field gives
   // them the room of its empty lines, so the box keeps its height when they come and go (next.css).
-  const suggesting = !!suggest?.items.length && !text && !files.length && !held && rec === 'off' && !disabled
+  // The lens's choices, when the box has no room beside the bulb, take the suggestions' row while they are open.
+  const [lensPlace, setLensPlace] = useState<LensPlace | null>(null)
+  const quiet = !text && !files.length && !held && rec === 'off' && !disabled
+  const suggesting = !!suggest?.items.length && quiet && lensPlace !== 'row'
   const pickSuggestion = (i: number) => {
     const s = suggest?.items[i]
     if (!s) return
@@ -631,7 +639,7 @@ export function Composer({
     if (!roomy || !box) return
     box.style.height = 'auto'
     box.style.height = `${Math.min(box.scrollHeight, innerHeight * 0.45)}px`
-  }, [roomy, text, suggesting])
+  }, [roomy, text, suggesting, lensPlace])
   useEffect(() => {
     if (draft?.reset) setText('')
     else if (draft?.text) setText((cur) => (cur.trim() ? `${cur.replace(/\s+$/, '')} ${draft.text}` : draft.text))
@@ -819,7 +827,7 @@ export function Composer({
   }
 
   return (
-    <form ref={(node) => { formEl.current = node; if (formRef) formRef.current = node }} className={`composer band ${className}`} aria-busy={busy || sending > 0} data-draft={!!text || !!files.length || !!held} data-suggest={suggesting || undefined} onSubmit={submit}>
+    <form ref={(node) => { formEl.current = node; if (formRef) formRef.current = node }} className={`composer band ${className}`} aria-busy={busy || sending > 0} data-draft={!!text || !!files.length || !!held} data-suggest={suggesting || (lensPlace === 'row' && quiet) || undefined} onSubmit={submit}>
       {(files.length > 0 || err) && (
         <div className="in meta attach-line">
           {files.length > 0 && (
@@ -922,6 +930,7 @@ export function Composer({
           </div>
         )}
         {resting && <span className="rest-caret" aria-hidden ref={restCaret} />}
+        {lens && !disabled && <SuggestLens mode={lens.mode} onChoose={lens.onChoose} onPlace={setLensPlace} />}
         {onAttach && !disabled && (
           <>
             <input ref={picker} type="file" multiple hidden onChange={(e) => void pick(e.target.files)} />

@@ -22,6 +22,8 @@ const PATHS = {
   chevron: 'M5 15l7-7 7 7',
   check: 'M4 12.5l5 5L20 6.5',
   plus: 'M12 4v16M4 12h16',
+  /** Reply suggestions' lens (the bulb left of the box's « + »): a cut glass head, its collar and its cap. */
+  bulb: 'M8 3h8l3 4v3l-4 5H9l-4-5V7zM9 18h6M10 21h4',
   search: 'M4 4h11v11H4zM15 15l5.5 5.5',
   aside: 'M2.5 3.5h19v13H10l-5 4v-4H2.5zM12 6.5v7M8.5 10h7',
   /** Back up to your earlier message (the find row's sign). */

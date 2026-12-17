@@ -89,7 +89,8 @@ import { FOLD_SCHEMA, SideTalks, foldPrompt, talkTitle, type Fold, type ForkHook
 import { BriefSays } from './brief-says.ts'
 import { QuoteLines } from './quote-lines.ts'
 import { ThreadDigests } from './thread-digest.ts'
-import { ReplySuggestions, suggestionsOn, variantOf, type SuggestionEvent, type Suggested } from './reply-suggestions.ts'
+import { briefOf, ReplySuggestions, statusLines, suggestionsOn, variantOf, type BriefInput, type Mode as SuggestionMode, type SuggestionEvent, type Suggested } from './reply-suggestions.ts'
+import { DOC_FILES, DOCS_DIR, hasDocs, parseThreads, repoName, repoTop } from './project-docs.ts'
 import { configValue } from './your-factory.ts'
 import type { Memory } from './memory.ts'
 import type { Optimizers } from './optimizers.ts'
@@ -4011,9 +4012,59 @@ export class Weevils {
     const last = said.at(-1)
     if (!last || last.id !== after || last.role !== 'assistant' || last.notice || this.orchestratorWorking(Date.now())) return { stale: true }
     const variant = variantOf(configValue(CONFIG_FILE, 'WEEVILS_SUGGESTIONS_VARIANT') ?? process.env.WEEVILS_SUGGESTIONS_VARIANT)
-    const got = await this.suggestions.get(after, said, this.speakerLang(), variant)
+    const got = await this.suggestions.get(after, said, this.speakerLang(), variant, () => this.suggestionBrief(Date.now()))
     // A message came in meanwhile: these no longer fit.
     return got && this.orchestratorMessages().filter((m) => m.role === 'user' || m.role === 'assistant').at(-1)?.id === after ? got : { stale: true }
+  }
+
+  /** What the person has going on, for the suggestions (reply-suggestions.ts briefOf): goals, open and lately closed
+   *  requests with the latest word on each, results not seen yet, and the project docs of the projects at work. */
+  private suggestionBrief(now: number): string {
+    try {
+      const view = this.ledger?.view()
+      const asks = view?.asks ?? []
+      const topOf = new Map<string, string | undefined>()
+      const projectOf = (a: (typeof asks)[number]) => {
+        const d = a.dispatches.at(-1)
+        const cwd = d ? this.store.get(d.session)?.cwd : undefined
+        if (!cwd) return undefined
+        if (!topOf.has(cwd)) topOf.set(cwd, repoTop(cwd))
+        const top = topOf.get(cwd)
+        return { name: path.basename(top ?? cwd), top }
+      }
+      const latest = (a: (typeof asks)[number]) => a.note ?? a.dispatches.findLast((d) => d.report)?.report
+      const live = asks.filter((a) => a.status === 'open' || a.status === 'dispatched')
+      const closed = asks.filter((a) => a.status === 'done' && a.closedAt && now - a.closedAt < 2 * 86400_000)
+      const tops = new Map<string, number>()
+      for (const a of [...live.slice(0, 10), ...closed.slice(0, 6)]) {
+        const p = projectOf(a)
+        if (p?.top && hasDocs(p.top)) tops.set(p.top, (tops.get(p.top) ?? 0) + 1)
+      }
+      const docs: NonNullable<BriefInput['docs']> = [...tops].sort((a, b) => b[1] - a[1]).slice(0, 2).map(([top]) => {
+        const read = (f: string) => { try { return fs.readFileSync(path.join(top, DOCS_DIR, f), 'utf8') } catch { return '' } }
+        return { project: repoName(top), status: statusLines(read(DOC_FILES.status)), threads: parseThreads(read(DOC_FILES.threads)) }
+      })
+      return briefOf({
+        goals: (view?.goals ?? []).filter((g) => g.status === 'active').map((g) => ({ title: g.title, progress: g.progress })),
+        open: live.slice(0, 10).map((a) => ({ id: a.id, title: a.title ?? a.text, status: a.status, stale: a.stale, latest: latest(a), project: projectOf(a)?.name })),
+        done: closed.slice(0, 6).map((a) => ({ id: a.id, title: a.title ?? a.text, latest: latest(a), project: projectOf(a)?.name })),
+        results: this.resultsLive(now),
+        docs,
+      })
+    } catch (e) {
+      console.log(`[suggestions] brief: ${(e as Error).message.slice(0, 120)}`)
+      return ''
+    }
+  }
+
+  /** GET/POST /api/main/suggestions/mode: whether the box offers suggestions on this install, and the lens picked
+   *  from its bulb (off, auto, entrepreneur, learner). */
+  suggestionMode(): { on: boolean; mode: SuggestionMode } {
+    return { on: this.suggestionsOn(), mode: this.suggestions.mode() }
+  }
+  setSuggestionMode(mode: SuggestionMode) {
+    this.suggestions.setMode(mode)
+    return this.suggestionMode()
   }
 
   /** POST /api/main/suggestions/event: what the person did with them (shown, picked, sent, reworded, their own). */

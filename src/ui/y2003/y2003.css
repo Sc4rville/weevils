@@ -48,6 +48,8 @@ html[data-theme='y2003'] svg.mark * { display: none !important; }
 /* The working star: an animated GIF, four frames. On the title bar, the lime one. */
 html[data-theme='y2003'] .spin svg.ic { background-image: url(./px/star-run.gif) !important; }
 html[data-theme='y2003'] .spin { display: inline-block; line-height: 0; }
+/* The suggestions' bulb, off: its embossed bitmap, never a faded one. */
+html[data-theme='y2003'] .suggest-bulb[data-off] svg.ic[data-i='bulb'] { background-image: url(./px/i-bulb-off.gif) !important; opacity: 1 !important; }
 /* What runs alone: its loop's segment going round, eight frames. weevils' own signature stays still, in ink. */
 html[data-theme='y2003'] svg.auto-mark { background-image: url(./px/auto-run.gif) !important; }
 html[data-theme='y2003'] .recursive-identity svg.auto-mark { background-image: url(./px/i-cycle.gif) !important; }

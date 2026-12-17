@@ -281,7 +281,7 @@ export function Chat({ id, messages: thread, working: busy, draft, draftReplyTo,
         <AppComposer multiline voice voiceSends={id === null} sayErrors draftKey={remarking ? 'lab:remark' : `session:${id ?? '__main'}`} placeholder={remarking ? lt.remark : placeholder} label={remarking ? lt.remark : label}
           captureTo={{ to: id ?? 'weevboss', feedback: id === null }}
           onSend={(text) => submit(text).then(() => undefined)} onAttach={(text, files) => submit(text, files).then(() => undefined)}
-          onStop={stopTurn} suggest={id === null && !remarking ? replies.suggest : undefined} />
+          onStop={stopTurn} suggest={id === null && !remarking ? replies.suggest : undefined} lens={id === null && !remarking ? replies.lens : undefined} />
         )}
         </div>
       </div>

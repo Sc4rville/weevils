@@ -290,6 +290,24 @@ const HAND = {
     '................',
     '................',
   ],
+  bulb: [
+    '................',
+    '.....kkkkkk.....',
+    '....kYYYYYYk....',
+    '...kYYwYYYYyk...',
+    '...kYwYYYYYyk...',
+    '...kYYYYYYYyk...',
+    '...kYYYYYYYyk...',
+    '....kYYYYYyk....',
+    '.....kYYYyk.....',
+    '.....kkkkkk.....',
+    '.....kssssk.....',
+    '.....kkkkkk.....',
+    '.....kssssk.....',
+    '......kkkk......',
+    '................',
+    '................',
+  ],
   plus: [
     '................',
     '......kkkk......',
@@ -1383,7 +1401,7 @@ function bitmaps() {
   // Directions: the drawing turned (icons.tsx turns its paths the same way).
   for (const name of ['arrow', 'chevron']) for (const [dir, n] of [['right', 1], ['down', 2], ['left', 3]]) add(`i-${name}-${dir}`, turn(HAND[name], n))
   // Greyed buttons.
-  for (const name of ['arrow', 'chevron', 'search', 'earlier', 'mic', 'plus', 'stop', 'close', 'check', 'enter']) add(`i-${name}-off`, embossed(HAND[name]))
+  for (const name of ['arrow', 'chevron', 'search', 'earlier', 'mic', 'bulb', 'plus', 'stop', 'close', 'check', 'enter']) add(`i-${name}-off`, embossed(HAND[name]))
   for (const name of ['arrow', 'chevron']) for (const [dir, n] of [['right', 1], ['down', 2], ['left', 3]]) add(`i-${name}-${dir}-off`, embossed(turn(HAND[name], n)))
   for (const [name, rs] of Object.entries(FILLED)) add(`f-${name}`, rs)
   for (const [name, rs] of Object.entries(MARKS)) add(`m-${name}`, rs)

@@ -1,6 +1,6 @@
 import type { RequestOrigin } from '../shared/api.ts'
 import { beforeOf } from './older.ts'
-import { readEvent } from './reply-suggestions.ts'
+import { MODES, readEvent, type Mode as SuggestionMode } from './reply-suggestions.ts'
 import { filterJson, sendJson } from './http-json.ts'
 import { redactsFor, SecretVault } from './secret-redact.ts'
 import { LiveEvents } from './draft-stream.ts'
@@ -1613,6 +1613,14 @@ const routes: [string, RegExp, Handler][] = [
   ['GET', /^\/api\/main\/suggestions$/, async (_req, res, u) => {
     const after = u.searchParams.get('after')?.slice(0, 200) ?? ''
     json(res, 200, after ? (await w.mainSuggestions(after)) ?? { items: [] } : { items: [] })
+  }],
+  // The lens picked from the box's bulb: off, auto, entrepreneur, learner. Read by every device; set by the person only.
+  ['GET', /^\/api\/main\/suggestions\/mode$/, async (_req, res) => json(res, 200, w.suggestionMode())],
+  ['POST', /^\/api\/main\/suggestions\/mode$/, async (req, res) => {
+    if (jailedPeer(req.socket)) return json(res, 403, { error: tr(M).bossUserOnly })
+    const mode = (await readBody(req))?.mode as SuggestionMode
+    if (!MODES.includes(mode)) return json(res, 400, { error: 'mode' }) // i18n-ignore: API error code
+    json(res, 200, w.setSuggestionMode(mode))
   }],
   // What the person did with them: shown, picked, sent as is, reworded, their own message instead. Never an agent's.
   ['POST', /^\/api\/main\/suggestions\/event$/, async (req, res) => {

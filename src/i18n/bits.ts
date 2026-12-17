@@ -27,6 +27,12 @@ export default defineMessages({
     listening: 'j’écoute…',
     /** weevboss's box: replies it suggests, inside the empty box (server/reply-suggestions.ts). */
     suggested: 'Réponses suggérées',
+    /** The bulb left of the box's « + »: the suggestions' lens (src/ui/suggest-lens.tsx). */
+    suggestLens: 'Suggestions de réponse',
+    suggestAuto: 'Auto',
+    suggestEntrepreneur: 'Entrepreneur',
+    suggestLearner: 'Apprendre',
+    suggestOff: 'Suggestions coupées',
     transcribing: 'je transcris…',
     /** weevboss's box sends a dictation once it is written (src/ui/dictation.ts). */
     transcribingSends: 'je transcris, puis j’envoie…',
@@ -95,6 +101,12 @@ export default defineMessages({
     listening: 'listening…',
     /** weevboss's box: replies it suggests, inside the empty box (server/reply-suggestions.ts). */
     suggested: 'Suggested replies',
+    /** The bulb left of the box's « + »: the suggestions' lens (src/ui/suggest-lens.tsx). */
+    suggestLens: 'Reply suggestions',
+    suggestAuto: 'Auto',
+    suggestEntrepreneur: 'Entrepreneur',
+    suggestLearner: 'Learner',
+    suggestOff: 'Suggestions off',
     transcribing: 'transcribing…',
     /** weevboss's box sends a dictation once it is written (src/ui/dictation.ts). */
     transcribingSends: 'transcribing, then sending…',

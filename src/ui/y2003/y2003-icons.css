@@ -11,6 +11,7 @@ html[data-theme='y2003'] svg.ic[data-i='aside'] { background-image: url(./px/i-a
 html[data-theme='y2003'] svg.ic[data-i='autoMark'] { background-image: url(./px/i-autoMark.gif) !important; }
 html[data-theme='y2003'] svg.ic[data-i='bang'] { background-image: url(./px/i-bang.gif) !important; }
 html[data-theme='y2003'] svg.ic[data-i='bubble'] { background-image: url(./px/i-bubble.gif) !important; }
+html[data-theme='y2003'] svg.ic[data-i='bulb'] { background-image: url(./px/i-bulb.gif) !important; }
 html[data-theme='y2003'] svg.ic[data-i='camera'] { background-image: url(./px/i-camera.gif) !important; }
 html[data-theme='y2003'] svg.ic[data-i='check'] { background-image: url(./px/i-check.gif) !important; }
 html[data-theme='y2003'] svg.ic[data-i='chevron'][data-dir='down'] { background-image: url(./px/i-chevron-down.gif) !important; }
@@ -75,6 +76,7 @@ html[data-theme='y2003'] button[disabled] svg.ic[data-i='arrow'][data-dir='down'
 html[data-theme='y2003'] button[disabled] svg.ic[data-i='arrow'][data-dir='left'] { background-image: url(./px/i-arrow-left-off.gif) !important; }
 html[data-theme='y2003'] button[disabled] svg.ic[data-i='arrow'] { background-image: url(./px/i-arrow-off.gif) !important; }
 html[data-theme='y2003'] button[disabled] svg.ic[data-i='arrow'][data-dir='right'] { background-image: url(./px/i-arrow-right-off.gif) !important; }
+html[data-theme='y2003'] button[disabled] svg.ic[data-i='bulb'] { background-image: url(./px/i-bulb-off.gif) !important; }
 html[data-theme='y2003'] button[disabled] svg.ic[data-i='check'] { background-image: url(./px/i-check-off.gif) !important; }
 html[data-theme='y2003'] button[disabled] svg.ic[data-i='chevron'][data-dir='down'] { background-image: url(./px/i-chevron-down-off.gif) !important; }
 html[data-theme='y2003'] button[disabled] svg.ic[data-i='chevron'][data-dir='left'] { background-image: url(./px/i-chevron-left-off.gif) !important; }

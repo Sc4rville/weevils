@@ -3,7 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { Message } from '../shared/api.ts'
-import { ReplySuggestions, cleanText, contextOf, directPrompt, parseDirect, parseRanked, profileOf, rankedPrompt, readEvent, same, suggestionsOn, variantOf, weights } from './reply-suggestions.ts'
+import { ReplySuggestions, briefOf, cleanText, contextOf, directPrompt, isCheck, parseDirect, parseRanked, profileOf, rankedPrompt, readEvent, same, statusLines, suggestionsOn, variantOf, weights } from './reply-suggestions.ts'
 
 const m = (id: string, role: Message['role'], text: string): Message => ({ id, role, text, at: 0 })
 const dirs: string[] = []
@@ -32,30 +32,62 @@ describe('reading the model', () => {
     expect(same('Montre-moi l’interface', 'montre moi l interface stp')).toBe(true)
     expect(same('What would it cost per message?', 'Show me the interface')).toBe(false)
   })
-  it('direct: up to four, without repeats, unknown kinds read as next', () => {
+  it('direct: checks and questions out, repeats out, four by kind (continue, obligation, idea, idea)', () => {
     const out = JSON.stringify({ suggestions: [
-      { kind: 'next', text: 'Show me the interface' }, { kind: 'question', text: 'show me the interface!' },
-      { kind: 'action', text: 'Run the tests now' }, { kind: 'odd', text: 'What would it cost?' },
-      { kind: 'explore', text: 'Could it learn my style?' }, { kind: 'next', text: 'One more' },
+      { kind: 'idea', text: 'Make a demo video of the box' }, { kind: 'continue', text: 'Finish the onboarding tour' },
+      { kind: 'continue', text: 'finish the onboarding tour!' }, { kind: 'obligation', text: 'Ship v1.1 tonight' },
+      { kind: 'odd', text: 'Is it OK on a big screen?' }, { kind: 'idea', text: 'Check it on the phone' },
+      { kind: 'idea', text: 'Tell the users about suggestions' }, { kind: 'continue', text: 'Relaunch r803 on Opus' },
     ] })
     expect(parseDirect(`Here: ${out}`)).toEqual([
-      { kind: 'next', text: 'Show me the interface' }, { kind: 'action', text: 'Run the tests now' },
-      { kind: 'next', text: 'What would it cost?' }, { kind: 'explore', text: 'Could it learn my style?' },
+      { kind: 'continue', text: 'Finish the onboarding tour' }, { kind: 'obligation', text: 'Ship v1.1 tonight' },
+      { kind: 'idea', text: 'Make a demo video of the box' }, { kind: 'idea', text: 'Tell the users about suggestions' },
     ])
     expect(parseDirect('no json')).toEqual([])
   })
-  it('ranked: weighted scores, duplicates out, one of each kind first, best first', () => {
+  it('never a check or a question, in French or English; questions only in the learner lens, checks never', () => {
+    for (const t of ['Est-ce que c bien en grand écran', 'Montre-moi le rendu sur téléphone', 'Vérifie le rendu mobile', 'Does it work?', 'Make sure the tests pass', 'Is it OK on a big screen?', 'Lance le test du site sur téléphone']) {
+      expect(isCheck(t), t).toBe(true)
+      expect(isCheck(t, true), t).toBe(true)
+    }
+    for (const t of ["c'est quand la sortie", 'Pourquoi un seul leader ?', 'How does the relay work?']) {
+      expect(isCheck(t), t).toBe(true)
+      expect(isCheck(t, true), t).toBe(false)
+    }
+    for (const t of ['Ship v1.1 tonight', 'Relance la masterclass animations sur Opus', 'Écris le post de lancement']) expect(isCheck(t), t).toBe(false)
+  })
+  it('ranked: weighted scores, checks and duplicates out, one of each kind first, best first', () => {
     const c = (kind: string, text: string, s: number, extra: Record<string, number> = {}) => ({ kind, text, context: s, utility: s, affinity: 10, discovery: s, action: s, ...extra })
     const out = JSON.stringify({ candidates: [
-      c('next', 'Show me the interface', 9), c('next', 'Show me the interface please', 8), c('next', 'Ship it now', 8.5),
-      c('question', 'What would it cost?', 6), c('action', 'Run the tests', 5), c('explore', 'Could it learn my style?', 3),
-      c('next', 'Something weak', 1),
+      c('continue', 'Finish the onboarding tour', 9), c('continue', 'Finish the onboarding tour now', 8), c('continue', 'Ship it now', 8.5),
+      c('obligation', 'Tell the users', 6), c('idea', 'Is it fine on a phone?', 7), c('idea', 'Make a demo video', 5), c('idea', 'Open a partner program', 3),
+      c('continue', 'Something weak', 1),
     ] })
     const { items, candidates } = parseRanked(out)
     expect(candidates).toHaveLength(7)
-    expect(items.map((x) => x.text)).toEqual(['Show me the interface', 'What would it cost?', 'Run the tests', 'Could it learn my style?'])
+    expect(items.map((x) => x.text)).toEqual(['Finish the onboarding tour', 'Tell the users', 'Make a demo video', 'Open a partner program'])
     // Without a profile affinity counts for nothing: a high affinity alone does not lift a weak one.
     expect(candidates.at(-1)!.score).toBeCloseTo(1)
+  })
+})
+
+describe('what the person has going on', () => {
+  it('reads the status sections that say what comes next', () => {
+    const status = '# S\n## Now\n- shipped thing\n## In progress\n- the core, one leader\n  off until set\n## Next\n- check the new-user path\n## Watch out\n- never x'
+    expect(statusLines(status)).toEqual(['the core, one leader off until set', 'check the new-user path'])
+  })
+  it('puts goals, open and done requests, results and docs in a few plain lines', () => {
+    const b = briefOf({
+      goals: [{ title: 'Ship open source', progress: 'repo public' }],
+      open: [{ id: 'r9', title: 'Onboarding tour', status: 'dispatched', stale: true, latest: 'half done', project: 'app' }],
+      done: [{ id: 'r8', title: 'Retry', latest: 'landed' }],
+      docs: [{ project: 'app', status: ['ship 1.1 waits on the owner'], threads: [{ title: 'Safe versioning', waits: 'owner', next: 'say when' }] }],
+    })
+    expect(b).toContain('- Ship open source (repo public)')
+    expect(b).toContain('- r9 · dispatched, no progress lately · app · Onboarding tour — half done')
+    expect(b).toContain('- r8 · Retry — landed')
+    expect(b).toContain('- open thread: Safe versioning (waits on owner) — say when')
+    expect(briefOf({})).toBe('')
   })
 })
 
@@ -69,6 +101,8 @@ describe('the prompt', () => {
     expect(directPrompt('C', 'fr')).toContain('in French')
     expect(directPrompt('C', 'en', 'Sent as is: "x"')).toContain('Sent as is: "x"')
     expect(rankedPrompt('C', 'fr')).toContain('Write 10 candidate suggestions')
+    expect(directPrompt('C', 'fr', '', 'BRIEF')).toContain('What ME has going on:\nBRIEF')
+    expect(directPrompt('C', 'fr')).not.toContain('What ME has going on')
   })
 })
 
@@ -95,12 +129,12 @@ describe('events', () => {
 
 describe('the store', () => {
   const thread = [m('u1', 'user', 'hello'), m('a1', 'assistant', 'hi')]
-  const answer = JSON.stringify({ suggestions: [{ kind: 'next', text: 'Show me' }, { kind: 'question', text: 'What next?' }] })
+  const answer = JSON.stringify({ suggestions: [{ kind: 'continue', text: 'Finish it' }, { kind: 'idea', text: 'Make a video' }] })
   it('writes once per reply, kept, and shared while on its way', async () => {
     let calls = 0
     const s = new ReplySuggestions(tmp(), async () => { calls++; return answer })
     const [a, b] = await Promise.all([s.get('a1', thread, 'en'), s.get('a1', thread, 'en')])
-    expect(a?.items.map((x) => x.text)).toEqual(['Show me', 'What next?'])
+    expect(a?.items.map((x) => x.text)).toEqual(['Finish it', 'Make a video'])
     expect(b).toBe(a)
     await s.get('a1', thread, 'en')
     expect(calls).toBe(1)
@@ -120,8 +154,9 @@ describe('the store', () => {
     const s = new ReplySuggestions(tmp(), async (p) => { prompts.push(p); return answer })
     s.record({ at: 1, after: 'a0', type: 'sent', text: 'Show me the interface' })
     expect(s.events()).toHaveLength(1)
-    await s.get('a1', thread, 'en')
+    await s.get('a1', thread, 'en', 'direct', () => 'open: r9')
     expect(prompts[0]).toContain('Sent as is: "Show me the interface"')
+    expect(prompts[0]).toContain('open: r9')
   })
   it('the setting is off unless 1; the variant direct unless ranked', () => {
     expect(suggestionsOn(undefined)).toBe(false)

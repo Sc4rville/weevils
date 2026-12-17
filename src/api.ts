@@ -11,6 +11,7 @@ import { noteOwnHosts } from './ui/own-hosts'
 import { whenDrawn } from './ui/on-screen'
 import type { AskResult, Brick, Device, KeyAsk } from '../shared/setup.ts'
 import type { BringView } from '../shared/bring.ts'
+import type { SuggestMode } from '../shared/suggest-mode.ts'
 import type { LabState } from '../shared/lab.ts'
 import { getLang, localeHeaders, subscribeLang, tr, type Lang } from './i18n'
 import M from './i18n/app'
@@ -312,7 +313,10 @@ export const api = {
   /** Reply suggestions for weevboss's reply `after` (server/reply-suggestions.ts): `off` when this install has them off,
    *  `stale` when that reply is no longer the last word. */
   mainSuggestions: (after: string, signal?: AbortSignal) =>
-    call<{ off?: true; stale?: true; after?: string; variant?: 'direct' | 'ranked'; items?: { text: string; kind: string }[] }>('GET', `/api/main/suggestions?after=${enc(after)}`, undefined, undefined, signal),
+    call<{ off?: true; stale?: true; after?: string; variant?: 'direct' | 'ranked'; mode?: SuggestMode; items?: { text: string; kind: string }[] }>('GET', `/api/main/suggestions?after=${enc(after)}`, undefined, undefined, signal),
+  /** Whether this install offers reply suggestions, and the lens picked from the box's bulb. */
+  suggestionMode: () => call<{ on: boolean; mode: SuggestMode }>('GET', '/api/main/suggestions/mode'),
+  setSuggestionMode: (mode: SuggestMode) => call<{ on: boolean; mode: SuggestMode }>('POST', '/api/main/suggestions/mode', { mode }),
   /** What the person did with them (never blocks anything: its failure is ignored). */
   mainSuggestionEvent: (e: { after: string; type: 'shown' | 'picked' | 'sent' | 'reworded' | 'free'; variant?: string; items?: string[]; i?: number; text?: string; sent?: string }) =>
     call<{ ok: true }>('POST', '/api/main/suggestions/event', e).catch(() => undefined),

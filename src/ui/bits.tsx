@@ -511,6 +511,7 @@ export function Composer({
   onStop,
   tools,
   apart = false,
+  suggest,
 }: {
   placeholder: string
   label: string
@@ -555,6 +556,9 @@ export function Composer({
   /** Each message leaves at once, never after the one before it: where `onSend` only ends when the answer is there (an
    *  automation's talk), so a second message is never held in the box's own line (the server answers them in order). */
   apart?: boolean
+  /** Replies suggested inside the empty box (weevboss's: server/reply-suggestions.ts). Shown only while nothing is
+   *  written, attached or recorded; a tap puts one in the box, to send as is or to change first. */
+  suggest?: { items: string[]; onPick: (i: number) => void; onShown?: () => void }
 }) {
   const t = useT(M)
   const tc = useT(CM)
@@ -611,12 +615,23 @@ export function Composer({
   // The roomy box grows with the text, measured before the frame is painted: never a frame at the old height with the
   // new line hidden, then a jump. Its height is set at once, not eased: an eased height would fight this measure at
   // each key and move the thread above for a while after every line (and height never moves in this app).
+  // Suggested replies show in the box while it is empty (and nothing is attached, held or recorded): the field gives
+  // them the room of its empty lines, so the box keeps its height when they come and go (next.css).
+  const suggesting = !!suggest?.items.length && !text && !files.length && !held && rec === 'off' && !disabled
+  const pickSuggestion = (i: number) => {
+    const s = suggest?.items[i]
+    if (!s) return
+    caret.current = s.length
+    setText(s)
+    suggest.onPick(i)
+  }
+  useEffect(() => { if (suggesting) suggest?.onShown?.() }, [suggesting, suggest])
   useLayoutEffect(() => {
     const box = field.current
     if (!roomy || !box) return
     box.style.height = 'auto'
     box.style.height = `${Math.min(box.scrollHeight, innerHeight * 0.45)}px`
-  }, [roomy, text])
+  }, [roomy, text, suggesting])
   useEffect(() => {
     if (draft?.reset) setText('')
     else if (draft?.text) setText((cur) => (cur.trim() ? `${cur.replace(/\s+$/, '')} ${draft.text}` : draft.text))
@@ -804,7 +819,7 @@ export function Composer({
   }
 
   return (
-    <form ref={(node) => { formEl.current = node; if (formRef) formRef.current = node }} className={`composer band ${className}`} aria-busy={busy || sending > 0} data-draft={!!text || !!files.length || !!held} onSubmit={submit}>
+    <form ref={(node) => { formEl.current = node; if (formRef) formRef.current = node }} className={`composer band ${className}`} aria-busy={busy || sending > 0} data-draft={!!text || !!files.length || !!held} data-suggest={suggesting || undefined} onSubmit={submit}>
       {(files.length > 0 || err) && (
         <div className="in meta attach-line">
           {files.length > 0 && (
@@ -895,6 +910,16 @@ export function Composer({
             autoComplete="off"
             disabled={disabled}
           />
+        )}
+        {suggesting && (
+          // One row under the field's first line; it scrolls sideways on its own, never the page or the side bar.
+          <div className="suggest-line" role="group" aria-label={t.suggested} onTouchStart={(e) => e.stopPropagation()} onTouchMove={(e) => e.stopPropagation()} onTouchEnd={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>
+            {suggest!.items.map((s, i) => (
+              <button key={s} type="button" className="suggest" style={i ? { animationDelay: `${Math.min(i, 3) * 40}ms` } : undefined} onClick={() => pickSuggestion(i)}>
+                {s}
+              </button>
+            ))}
+          </div>
         )}
         {resting && <span className="rest-caret" aria-hidden ref={restCaret} />}
         {onAttach && !disabled && (

@@ -1345,3 +1345,24 @@ html ::-webkit-scrollbar { display: none; }
 }
 .nx-page-in iframe { display: block; width: 100%; height: 100%; border: 0; }
 @media (min-width: 900px) { .nx-page-in { height: min(70dvh, 680px); } }
+
+/* ---- Reply suggestions (weevboss's box, next/src/suggest.ts, server/reply-suggestions.ts). While the box is empty, the
+   field keeps its first line (the placeholder) and gives the room of its empty lines to one row of short replies:
+   the box keeps its height when they come and go, nothing in the thread moves. Each is a soft tone of the box's own
+   words, like a setup choice: no outline, no line, no badge. The row scrolls sideways on a narrow screen. A tap puts
+   the words in the box; the first key typed takes the row away. */
+:is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) form.composer[data-suggest] textarea { min-height: calc(1.4em + 16px); }
+:is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer .suggest-line {
+  flex: 1 1 100%; order: -1; min-width: 0; height: calc(3 * 1.0625rem - 16px); display: flex; align-items: center; gap: 6px;
+  overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; margin: 0 -8px 0 -14px; padding: 0 8px 0 12px;
+  mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
+}
+:is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer .suggest-line::-webkit-scrollbar { display: none; }
+:is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer .suggest {
+  flex: none; max-width: min(78%, 22em); height: 30px; padding: 0 12px; border: 0; border-radius: max(8px, calc(var(--box-r, 14px) * .55));
+  background: color-mix(in oklab, currentColor 8%, transparent); color: inherit; font: inherit; font-size: .9375rem; line-height: 30px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer;
+  animation: composer-join var(--life) var(--life-out) both; transition: background-color .15s, transform var(--life, .16s);
+}
+@media (hover: hover) { :is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer .suggest:hover { background: color-mix(in oklab, currentColor 13%, transparent); } }
+:is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer .suggest:active { transform: translateY(1px); transition-duration: 60ms; }

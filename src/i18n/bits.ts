@@ -25,6 +25,8 @@ export default defineMessages({
     dragFilesInstead: 'Le navigateur ne donne que le nom de ces fichiers : glisse-les ici à la place.',
     remove: 'retirer',
     listening: 'j’écoute…',
+    /** weevboss's box: replies it suggests, inside the empty box (server/reply-suggestions.ts). */
+    suggested: 'Réponses suggérées',
     transcribing: 'je transcris…',
     /** weevboss's box sends a dictation once it is written (src/ui/dictation.ts). */
     transcribingSends: 'je transcris, puis j’envoie…',
@@ -91,6 +93,8 @@ export default defineMessages({
     dragFilesInstead: 'The browser only gives the names of these files: drag them here instead.',
     remove: 'remove',
     listening: 'listening…',
+    /** weevboss's box: replies it suggests, inside the empty box (server/reply-suggestions.ts). */
+    suggested: 'Suggested replies',
     transcribing: 'transcribing…',
     /** weevboss's box sends a dictation once it is written (src/ui/dictation.ts). */
     transcribingSends: 'transcribing, then sending…',

@@ -307,6 +307,13 @@ export const api = {
   sideTalkClose: (id: string) => call<{ ok: true }>('POST', `/api/side-talks/${encodeURIComponent(id)}/close`, {}),
   /** Stops the answer under way in a side talk (its process ends; its words so far stay, marked stopped). */
   sideTalkStop: (id: string) => call<{ ok: true }>('POST', `/api/side-talks/${encodeURIComponent(id)}/stop`, {}),
+  /** Reply suggestions for weevboss's reply `after` (server/reply-suggestions.ts): `off` when this install has them off,
+   *  `stale` when that reply is no longer the last word. */
+  mainSuggestions: (after: string, signal?: AbortSignal) =>
+    call<{ off?: true; stale?: true; after?: string; variant?: 'direct' | 'ranked'; items?: { text: string; kind: string }[] }>('GET', `/api/main/suggestions?after=${enc(after)}`, undefined, undefined, signal),
+  /** What the person did with them (never blocks anything: its failure is ignored). */
+  mainSuggestionEvent: (e: { after: string; type: 'shown' | 'picked' | 'sent' | 'reworded' | 'free'; variant?: string; items?: string[]; i?: number; text?: string; sent?: string }) =>
+    call<{ ok: true }>('POST', '/api/main/suggestions/event', e).catch(() => undefined),
   /** Stops weevboss's turn under way (the same as Escape in its terminal). */
   mainStop: () => call<{ ok: true; stopped: boolean; already?: boolean }>('POST', '/api/main/stop', {}),
   infra: (machine: string) => call<InfraDetail>('GET', `/api/infra?machine=${enc(machine)}`),

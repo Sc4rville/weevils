@@ -89,6 +89,8 @@ import { FOLD_SCHEMA, SideTalks, foldPrompt, talkTitle, type Fold, type ForkHook
 import { BriefSays } from './brief-says.ts'
 import { QuoteLines } from './quote-lines.ts'
 import { ThreadDigests } from './thread-digest.ts'
+import { ReplySuggestions, suggestionsOn, variantOf, type SuggestionEvent, type Suggested } from './reply-suggestions.ts'
+import { configValue } from './your-factory.ts'
 import type { Memory } from './memory.ts'
 import type { Optimizers } from './optimizers.ts'
 import type { Sleep } from './sleep.ts'
@@ -863,6 +865,8 @@ export class Weevils {
   /** The few words of a fold of weevboss's thread, what happened while the person was away (server/thread-digest.ts). */
   readonly digests = new ThreadDigests(path.join(DATA_DIR, 'thread-digests.json'), (prompt) => (process.env.VITEST ? Promise.reject(new Error('no model in tests')) : haiku(prompt, 90_000))) // i18n-ignore: internal
   readonly quoteLines = new QuoteLines(path.join(DATA_DIR, 'quote-lines.json'), (prompt) => (process.env.VITEST ? Promise.reject(new Error('no model in tests')) : haiku(prompt, 60_000))) // i18n-ignore: internal
+  /** Reply suggestions in weevboss's box (server/reply-suggestions.ts): a cheap model, once per reply, never waited on. */
+  readonly suggestions = new ReplySuggestions(path.join(DATA_DIR, 'reply-suggestions'), (prompt) => (process.env.VITEST ? Promise.reject(new Error('no model in tests')) : haiku(prompt, 30_000))) // i18n-ignore: internal
   readonly says = new BriefSays(path.join(DATA_DIR, 'brief-says.json'), (prompt) => (process.env.VITEST ? Promise.reject(new Error('no model in tests')) : haiku(prompt, 90_000))) // i18n-ignore: internal
   private codexBridge = new CodexBridge(process.env.WEEVILS_CODEX_SOCKET ?? '', undefined, () => this.bump(), path.join(DATA_DIR,'session-names.json'), () =>
     this.store.all().filter(t => t.tool === 'codex' && t.originator !== 'codex_exec' && Date.now()-t.lastActivityAt < RECENT_MS).map(t => t.id))
@@ -3991,6 +3995,30 @@ export class Weevils {
     const want = new Set(ids)
     const list = this.orchestratorMessages().filter((m) => want.has(m.id) && m.role !== 'user' && !m.notice && !m.stopped && m.text.trim())
     return list.length < 2 ? Promise.resolve(null) : this.digests.get(list, this.speakerLang())
+  }
+
+  /** Reply suggestions are on for this install: WEEVILS_SUGGESTIONS=1 in its config (read at each call), off by default. */
+  suggestionsOn(): boolean {
+    return suggestionsOn(configValue(CONFIG_FILE, 'WEEVILS_SUGGESTIONS') ?? process.env.WEEVILS_SUGGESTIONS)
+  }
+
+  /** GET /api/main/suggestions: what the person could send after weevboss's reply `after` (server/reply-suggestions.ts).
+   *  Only for the thread's last message, a reply of weevboss's, while no turn is under way: anything else is stale and
+   *  gets none. Read from the thread here, never from the request. */
+  async mainSuggestions(after: string): Promise<{ off: true } | { stale: true } | Suggested | null> {
+    if (!this.suggestionsOn()) return { off: true }
+    const said = this.orchestratorMessages().filter((m) => m.role === 'user' || m.role === 'assistant')
+    const last = said.at(-1)
+    if (!last || last.id !== after || last.role !== 'assistant' || last.notice || this.orchestratorWorking(Date.now())) return { stale: true }
+    const variant = variantOf(configValue(CONFIG_FILE, 'WEEVILS_SUGGESTIONS_VARIANT') ?? process.env.WEEVILS_SUGGESTIONS_VARIANT)
+    const got = await this.suggestions.get(after, said, this.speakerLang(), variant)
+    // A message came in meanwhile: these no longer fit.
+    return got && this.orchestratorMessages().filter((m) => m.role === 'user' || m.role === 'assistant').at(-1)?.id === after ? got : { stale: true }
+  }
+
+  /** POST /api/main/suggestions/event: what the person did with them (shown, picked, sent, reworded, their own). */
+  mainSuggestionEvent(e: SuggestionEvent) {
+    if (this.suggestionsOn()) this.suggestions.record(e)
   }
 
   /** The one clean line that says what a reply of weevboss answers (server/quote-lines.ts): a message of the person in

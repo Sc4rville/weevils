@@ -28,6 +28,7 @@ import { visible } from './data.ts'
 import { attachmentUrl, userCaption, userPhotos } from '../../src/ui/format.ts'
 import { stillPending, words, type Pending } from './pending.ts'
 import { LabList, LabSwitch, useLab } from './lab.tsx'
+import { useReplySuggestions } from './suggest.ts'
 import { api } from '../../src/api.ts'
 import { useT } from '../../src/i18n/index.ts'
 import LM from '../../src/i18n/lab.ts'
@@ -161,6 +162,9 @@ export function Chat({ id, messages: thread, working: busy, draft, draftReplyTo,
   const remarking = id === null && lab.on
   const lt = useT(LM)
 
+  // weevboss's thread: replies it suggests, inside the empty box (./suggest.ts), when this install has them on.
+  const replies = useReplySuggestions(id === null && !remarking && !flow ? messages : null, working || pending.length > 0, id === null)
+
   const submit = async (text: string, files?: Attachment[]) => {
     if (remarking) {
       // A remark about the onboarding, with what the screen shows: never a newcomer's message.
@@ -168,6 +172,7 @@ export function Chat({ id, messages: thread, working: busy, draft, draftReplyTo,
       await api.labRemark(text, context, files?.map((f) => ({ name: f.name, type: f.type, data: f.data })))
       return
     }
+    if (id === null) replies.onSent(text)
     const key = crypto.randomUUID()
     // A capture comes as its path in the library and what it shows (held-capture.ts): the stand-in shows it as the thread
     // will, its picture and your words only.
@@ -251,7 +256,7 @@ export function Chat({ id, messages: thread, working: busy, draft, draftReplyTo,
         <AppComposer multiline voice voiceSends={id === null} sayErrors draftKey={remarking ? 'lab:remark' : `session:${id ?? '__main'}`} placeholder={remarking ? lt.remark : placeholder} label={remarking ? lt.remark : label}
           captureTo={{ to: id ?? 'weevboss', feedback: id === null }}
           onSend={(text) => submit(text).then(() => undefined)} onAttach={(text, files) => submit(text, files).then(() => undefined)}
-          onStop={stopTurn} />
+          onStop={stopTurn} suggest={id === null && !remarking ? replies.suggest : undefined} />
         )}
         </div>
       </div>

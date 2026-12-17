@@ -32,6 +32,8 @@ export function sentKind(picked: string | null, sent: string): 'sent' | 'reworde
 /** After this long « off », ask again: the setting may have been turned on meanwhile. */
 const OFF_FOR = 10 * 60_000
 let offUntil = 0
+/** Waits before asking again when nothing came back (the server pauses a minute after a failed write). */
+export const ASK_AGAIN = [3_000, 15_000, 65_000]
 
 export function useReplySuggestions(messages: readonly Message[] | null | undefined, busy: boolean, on: boolean) {
   const target = on && !busy ? replyToSuggestFor(messages) : null
@@ -39,15 +41,27 @@ export function useReplySuggestions(messages: readonly Message[] | null | undefi
   useEffect(() => {
     if (!target || Date.now() < offUntil) return
     const ctl = new AbortController()
-    api
-      .mainSuggestions(target, ctl.signal)
-      .then((r) => {
-        if (r.off) offUntil = Date.now() + OFF_FOR
-        if (ctl.signal.aborted || !r.items?.length || r.after !== target) return
-        setGot({ after: target, variant: r.variant, items: r.items.map((x) => x.text).filter(Boolean).slice(0, 4) })
-      })
-      .catch(() => undefined)
-    return () => ctl.abort()
+    let timer: ReturnType<typeof setTimeout> | undefined
+    // Nothing back yet (the server still saw the turn under way, the model failed, the network blinked): ask again a
+    // few times while this reply is still the last word. The server keeps what it wrote, so a late ask costs nothing.
+    const ask = (n: number) => {
+      api
+        .mainSuggestions(target, ctl.signal)
+        .then((r) => {
+          if (r.off) offUntil = Date.now() + OFF_FOR
+          if (ctl.signal.aborted || r.off) return
+          if (r.items?.length && r.after === target) return setGot({ after: target, variant: r.variant, items: r.items.map((x) => x.text).filter(Boolean).slice(0, 4) })
+          if (n < ASK_AGAIN.length) timer = setTimeout(() => ask(n + 1), ASK_AGAIN[n])
+        })
+        .catch(() => {
+          if (!ctl.signal.aborted && n < ASK_AGAIN.length) timer = setTimeout(() => ask(n + 1), ASK_AGAIN[n])
+        })
+    }
+    ask(0)
+    return () => {
+      ctl.abort()
+      clearTimeout(timer)
+    }
   }, [target])
   const live = got && got.after === target ? got : null
 

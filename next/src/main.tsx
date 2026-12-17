@@ -417,8 +417,32 @@ export function LooseRows({ snap, current, open, extra = [] }: { snap: Snapshot;
 }
 
 /** still: shown again in place (no slide), as the page that covered it leaves. */
-function SideBar({ snap: all, colors, current, open, close, page, openPages, still = false }: {
+/** The side bar pushes what is beside it (2026-12-17, « ça devrait ramener les autres trucs vers la droite avec elle »):
+ *  the stage's left edge rides the bar's right edge, frame by frame (its slide, its drag), so the two move as one
+ *  piece. On a computer the stage keeps the rest of the width (its column and its box reflow, wide reading included);
+ *  on a phone it keeps its own width and slides partly off the screen, like a native drawer (a tap on it closes the
+ *  bar). Its width is the bar's: min(86vw, 380px) (next.css .nx-side). */
+function useSidePush(x: MotionValue<number | string>) {
+  const [w, setW] = useState(() => (typeof innerWidth === 'number' ? innerWidth : 1024))
+  useEffect(() => {
+    const on = () => setW(innerWidth)
+    addEventListener('resize', on)
+    return () => removeEventListener('resize', on)
+  }, [])
+  const bar = Math.min(w * 0.86, 380)
+  const reflows = w >= 760
+  const pushX = useTransform(x, (v) => {
+    const px = typeof v === 'string' ? (parseFloat(v) / 100) * bar : v
+    return Math.round(Math.max(0, Math.min(bar, bar + (Number.isFinite(px) ? px : -bar))))
+  })
+  const pushOver = useTransform(pushX, (p) => (reflows ? 0 : -p))
+  return { pushX, pushOver }
+}
+
+function SideBar({ snap: all, colors, current, open, close, page, openPages, still = false, x }: {
   still?: boolean
+  /** Where the bar is across its slide (0 open, « -100% » away): the stage under it follows it (useSidePush). */
+  x: MotionValue<number | string>
   page: (p: NxPage) => void
   /** The pages of the pages band open right now (bold in it). */
   openPages: Set<string>
@@ -467,7 +491,6 @@ function SideBar({ snap: all, colors, current, open, close, page, openPages, sti
     setCreating(true)
     talks.create().then((o) => page({ kind: 'auto', id: o.id })).catch(() => undefined).finally(() => setCreating(false))
   }
-  const x = useMotionValue(0)
   // Closing takes a clear, sideways drag: past 38 % of the bar (never under the app's 110 px back swipe), or a real
   // fling (the app's 600 px/s, plus 40 px of travel so a flick while scrolling does not count). Less snaps back open.
   const nav = useRef<HTMLElement>(null)
@@ -728,6 +751,9 @@ function App() {
   const [theme, setTheme] = useTheme((snap as (Snapshot & { theme?: string }) | null)?.theme)
   const { h, safeT } = useScreen()
   const talkW = useTalkWidth(snap ?? null)
+  // The side bar pushes the stage along instead of covering it (2026-12-17): the stage's left edge rides the bar's.
+  const sideX = useMotionValue<number | string>('-100%')
+  const { pushX, pushOver } = useSidePush(sideX)
   const [side, setSideRaw] = useState(false)
   const setSide = useCallback((v: boolean) => { setSideRaw(v); if (!v) setSideStill(false) }, [])
   const bt = useT(BM)
@@ -1078,7 +1104,7 @@ function App() {
     <TalkHost>
     {/* On a computer, side talks tile the right of the screen (side-talk.tsx, tiles.ts): the stage narrows to the
         left as they come in, the thread recentring in what remains, with the panes' own spring. */}
-    <motion.div className="nx-stage" style={{ '--sc': sColor } as unknown as React.CSSProperties} initial={false} animate={{ right: talkW }} transition={TILE} onClickCapture={openPhoto}>
+    <motion.div className="nx-stage" style={{ '--sc': sColor, left: pushX, marginRight: pushOver } as unknown as React.CSSProperties} initial={false} animate={{ right: talkW }} transition={TILE} onClickCapture={openPhoto}>
       {session && (
         <motion.div className="nx-under" style={{ x: sx, y: dropping ? dy : 0, scale: underTop || dropping ? 1 : under, opacity: underTop || dropping ? 1 : underFade, zIndex: underTop || dropping ? 20 : 1, '--strip': `${STRIP + safeT}px` } as unknown as React.CSSProperties}>
           {/* The app's own session page (pages.tsx SessionPage: header, thread, question, errors, composer), every
@@ -1110,9 +1136,6 @@ function App() {
           <StripInner working={snap.mainWorking} />
         </motion.div>
       </motion.section>
-      <AnimatePresence>
-        {side && <SideBar still={sideStill} openPages={openPages} snap={snap} colors={colors} current={session} open={(id) => (id === null ? open(null) : open(id, true))} close={() => setSide(false)} page={(p) => push(p, true)} />}
-      </AnimatePresence>
       <div className="nx-pages">
         {/* Every page, wherever it was asked from, is the app's own page and its own move: in from the right edge,
             back out to the right (its chevron, or its swipe following the finger), uncovering what was under it. */}
@@ -1134,6 +1157,10 @@ function App() {
       <ThemeTryLayer />
       <OwnLayer />
     </motion.div>
+    {/* The side bar, beside the stage rather than inside it: the stage rides along with it (useSidePush). */}
+    <AnimatePresence>
+      {side && <SideBar x={sideX} still={sideStill} openPages={openPages} snap={snap} colors={colors} current={session} open={(id) => (id === null ? open(null) : open(id, true))} close={() => setSide(false)} page={(p) => push(p, true)} />}
+    </AnimatePresence>
     {/* Side talks with weevboss (side-talk.tsx): beside the stage on a computer, over it on a phone. */}
     <SideTalks />
     {offline && <Reconnecting />}

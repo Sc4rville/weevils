@@ -149,7 +149,9 @@ html:root .setup-form .setup-choice { background: color-mix(in oklab, currentCol
 .nx-attention { font-weight: 700; }
 
 /* The side bar: full-width bands of the app, in a drawer from the left. */
-.nx-scrim { position: fixed; inset: 0; z-index: 10; background: color-mix(in oklab, #000 34%, transparent); }
+/* The side bar pushes the stage aside (main.tsx useSidePush), it never lies over it: no veil, only a tap anywhere
+   beside the bar to close it. */
+.nx-scrim { position: fixed; inset: 0; z-index: 10; background: transparent; }
 .nx-side {
   position: fixed; top: 0; bottom: 0; left: 0; z-index: 11; width: min(86vw, 380px);
   background: transparent; color: var(--ink); touch-action: pan-y;

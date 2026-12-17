@@ -4,6 +4,8 @@
 
 ## 2026-12
 
+- 2026-12-18 · Your weevils, versioned: history rows and one-tap going back, code browsable as « weevils » in the person's files (non-author installs) · r1438 · b7371b4
+- 2026-12-18 · Updates that meet the person's own changes ask one question in For you (keep my version / take the new one / rebuild my change; on stable « apply it, keeping what you added? »), unanswered two days goes on by itself, a get/security-fixes line never waits; every install keeps a version history with « · r1433 · b7371b4
 - 2026-12-18 · Result cards in For you and weevboss's « new results » say what was done in plain words: one light-model pass per result writes a headline and one sentence (engineering words refused), empty checks hidden, the picture leads, a rare signature-coloured headline · r1431 · 6dc3266
 - 2026-12-17 · Reverted results kept as folded news in weevboss's thread; back to shown then gone once seen; « new results » line untouched · r1422 r1423 · 3cd0574
 - 2026-12-17 · Results stay in weevboss's thread as news under the message they followed, seen or not; each folds to one line (folded on a phone, open on a computer, the person's fold remembered); the « new results » line kept as validated · r1422 r1423 · 1a60b7a

@@ -14,7 +14,7 @@ import { wearMotion } from '../../src/ui/y2003/era.ts'
 import { Fragment, StrictMode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { installOutLinks } from '../../src/ui/out-link.ts'
-import { AnimatePresence, MotionConfig, animate, motion, useMotionValue, useTransform, type MotionValue, type PanInfo } from 'motion/react'
+import { AnimatePresence, MotionConfig, animate, motion, useMotionValue, useTransform, type MotionValue } from 'motion/react'
 import type { Optimizer, Project, Session, Snapshot, Tool } from '../../shared/api.ts'
 import { EngineName, sessionEngine } from '../../src/ui/engine-label.tsx'
 import { MODEL_CONTROL_EVENT } from '../../src/model-controls.ts'
@@ -73,6 +73,7 @@ import { useCoversLooks } from '../../src/ui/foryou-looks.ts'
 import { ForYouBeside, WIDE } from './fy-side.tsx'
 import { Camera, type Spot } from './camera.tsx'
 import { CAMERA_SHOWN } from './camera-shown.ts'
+import { followClose, followOpen, pulls } from './side-gesture.ts'
 import { WideToggle } from './wide.tsx'
 import { Select } from './select.tsx'
 import { MAX_TALKS, SessionTalkControls, SideTalks, TalkStrokes, sessionTalkEdge, setTalkOwner, startTalk, useSideTalksHere, useTalkWidth, useTalks as useSideTalks } from './side-talk.tsx'
@@ -498,13 +499,6 @@ function SideBar({ snap: all, colors, current, open, close, page, openPages, sti
   // Closing takes a clear, sideways drag: past 38 % of the bar (never under the app's 110 px back swipe), or a real
   // fling (the app's 600 px/s, plus 40 px of travel so a flick while scrolling does not count). Less snaps back open.
   const nav = useRef<HTMLElement>(null)
-  const onEnd = (_: unknown, i: PanInfo) => {
-    const width = nav.current?.offsetWidth ?? 340
-    const far = i.offset.x < -Math.max(110, width * 0.38)
-    const fling = i.velocity.x < -600 && i.offset.x < -40
-    if (far || fling) close()
-    else void animate(x, 0, PANEL)
-  }
   // Escape on a computer's keyboard closes it, as a tap outside it does.
   const closeNow = useRef(close)
   closeNow.current = close
@@ -520,7 +514,9 @@ function SideBar({ snap: all, colors, current, open, close, page, openPages, sti
     <>
       <motion.div className="nx-scrim" initial={still ? false : { opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={close} />
       <motion.nav className="nx-side" style={{ x }} initial={still ? false : { x: '-100%' }} animate={{ x: 0 }} exit={{ x: '-100%' }} transition={PANEL}
-        ref={nav} onPointerDownCapture={() => { dragged.current = false }} onDrag={(_, i) => { if (Math.abs(i.offset.x) > 10) dragged.current = true }} onClickCapture={noTapAfterDrag} drag="x" dragDirectionLock dragConstraints={{ left: -400, right: 0 }} dragElastic={{ left: 0.2, right: 0 }} dragMomentum={false} onDragEnd={onEnd}>
+        ref={nav} onPointerDownCapture={() => { dragged.current = false }} onClickCapture={noTapAfterDrag}
+        // A deliberate leftward swipe closes it; a scroll, even a slanted one, never moves it (side-gesture.ts).
+        onTouchStart={(e) => followClose(e.nativeEvent, { x, width: nav.current?.offsetWidth ?? 340, close, dragged: () => { dragged.current = true }, settle: PANEL })}>
         <div className="nx-side-scroll" onClick={(e) => { if (e.target === e.currentTarget) close() }}>
           {/* The top of the side bar (docs/next-interaction.md): on weevils' author's install (WEEVILS_AUTHOR=1), the
               « weevils » column — weevboss and weevils' own repo in one block, what goes to next and then a release —
@@ -932,7 +928,9 @@ function App() {
     const move = (ev: PointerEvent) => {
       const dx = ev.clientX - x0
       const d = ev.clientY - y0
-      if (!pulling && d > 10 && d > Math.abs(dx)) { pulling = true; start() }
+      // Only a deliberate pull down brings the conversation down (side-gesture.ts pulls): a slip of the finger on the
+      // way to the words under the strip never does (2026-12-17, it bounced the screen to that conversation).
+      if (!pulling && pulls(dx, d)) { pulling = true; start() }
       if (!pulling) return
       const t = performance.now()
       speed = ((ev.clientY - last.y) / Math.max(1, t - last.t)) * 1000
@@ -1004,7 +1002,7 @@ function App() {
     const move = (ev: PointerEvent) => {
       const dx = ev.clientX - x0
       const dy = ev.clientY - y0
-      if (!pulling && dy > 10 && dy > Math.abs(dx)) pulling = true
+      if (!pulling && pulls(dx, dy)) pulling = true
       if (!pulling) return
       const t = performance.now()
       speed = ((ev.clientY - last.y) / Math.max(1, t - last.t)) * 1000
@@ -1032,17 +1030,10 @@ function App() {
   const onBoss = useRef(true)
   onBoss.current = !session && !pages.length
   useEffect(() => {
-    let x0 = -1
-    let y0 = 0
-    const start = (e: TouchEvent) => { const t = e.touches[0]; x0 = t.clientX < 24 && onBoss.current ? t.clientX : -1; y0 = t.clientY }
-    const move = (e: TouchEvent) => {
-      if (x0 < 0) return
-      const t = e.touches[0]
-      if (t.clientX - x0 > 50 && Math.abs(t.clientY - y0) < 40) { x0 = -1; setSide(true) }
-    }
+    // A deliberate swipe from the left edge only (side-gesture.ts): a scroll never opens it, even a slanted one.
+    const start = (e: TouchEvent) => followOpen(e, () => setSide(true), () => onBoss.current)
     addEventListener('touchstart', start, { passive: true })
-    addEventListener('touchmove', move, { passive: true })
-    return () => { removeEventListener('touchstart', start); removeEventListener('touchmove', move) }
+    return () => removeEventListener('touchstart', start)
   }, [])
 
   // A page link opened outside the app (/p/<kind>/<slug>, signed in only now): the page, in the app (as App.tsx does).

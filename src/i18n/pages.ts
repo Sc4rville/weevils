@@ -14,7 +14,14 @@ export default defineMessages({
     sessionsKicker: 'sessions',
     writeTo: (_tool: string) => 'écris un message',
     resumeWith: (_tool: string) => 'reprends la session',
-    readOnly: 'ouverte hors de weevils : lecture seule',
+    /** Une conversation lancée à la main dans un terminal (Session.watchOnly) : pourquoi on ne peut pas lui écrire d'ici. */
+    inTerminal: (machine?: string) => (machine ? `Tourne dans un terminal sur ${machine}.` : 'Tourne dans un terminal.'),
+    /** La reprendre dans weevils : son processus s'arrête à la fin du tour, la même conversation s'ouvre ici. */
+    continueHere: 'Continuer ici',
+    continueHereLabel: 'continuer cette conversation ici, dans weevils',
+    /** Demandé pendant un tour : elle attend sa fin. */
+    continuesSoon: 'Elle continue ici dès la fin de ce tour.',
+    continueCancel: 'Annuler',
     /** Une conversation dont la machine ne répond plus : son historique synchronisé, en lecture. */
     offlineOn: (machine: string) => `${machine} est hors ligne : lecture seule`,
     offlineGone: 'sa machine est hors ligne : lecture seule',
@@ -74,7 +81,11 @@ export default defineMessages({
     sessionsKicker: 'sessions',
     writeTo: (_tool: string) => 'write a message',
     resumeWith: (_tool: string) => 'resume the session',
-    readOnly: 'opened outside weevils: read only',
+    inTerminal: (machine?: string) => (machine ? `Running in a terminal on ${machine}.` : 'Running in a terminal.'),
+    continueHere: 'Continue here',
+    continueHereLabel: 'continue this conversation here, in weevils',
+    continuesSoon: 'It continues here when this turn ends.',
+    continueCancel: 'Cancel',
     offlineOn: (machine: string) => `${machine} is offline: read only`,
     offlineGone: 'its machine is offline: read only',
     composerLabel: (title: string) => `message to session ${title}`,

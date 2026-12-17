@@ -11,6 +11,7 @@ import { Notice } from './notice'
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Project, Tool } from '../../shared/api.ts'
 import { api, type FileContent } from '../api'
+import { ContinueHere, terminalPlaceholder } from './continue-here'
 import { useApp, type Page } from './app-context'
 import { Composer, Line, Messages, StatusChar, sentPhotos, type Attachment } from './bits'
 import { held as heldBack } from './convo/thread'
@@ -334,13 +335,14 @@ function SessionPage({ id }: { id: string }) {
           {sourceIssue && <div className="in meta" role="status">{sourceIssue}</div>}
           <Composer
             draftKey={`session:${s.id}`}
-            placeholder={sourceIssue ? '' : s.offline ? offlinePlaceholder(t, snap.machines.find((m) => m.id === s.machineId)?.name) : s.controllable ? (s.live ? t.writeTo(toolName(s.tool)) : t.resumeWith(toolName(s.tool))) : t.readOnly}
+            placeholder={sourceIssue ? '' : s.offline ? offlinePlaceholder(t, snap.machines.find((m) => m.id === s.machineId)?.name) : s.controllable ? (s.live ? t.writeTo(toolName(s.tool)) : t.resumeWith(toolName(s.tool))) : terminalPlaceholder(t, s, snap.machines)}
             label={t.composerLabel(s.title)}
             onSend={send}
             onAttach={send}
             captureTo={{ to: s.id, feedback: !!project && selfProject(project) }}
             voice
             disabled={!s.controllable || !!sourceIssue}
+            tools={s.watchOnly && !s.offline && !sourceIssue ? <ContinueHere session={s} onError={setErr} /> : undefined}
             onStop={s.status === 'working' && s.controllable && !sourceIssue ? () => api.key(s.id, 'esc').then(() => undefined) : undefined}
           />
         </>

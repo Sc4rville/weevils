@@ -2,6 +2,16 @@
 
 A short summary of what changed after the first working version.
 
+## 2026-12-17 — Continue here
+
+- A conversation running in a terminal of a connected machine now says so in one line under it (« Running in a
+  terminal on [the machine]. ») instead of a bare read only.
+- **Continue here** beside that line brings it into weevils: once its turn ends (never in the middle of one), weevils
+  closes it in the terminal and picks it up again on the same machine, in the same folder, with all its context. The
+  box you write in opens. If it is still working, the line says it continues here when this turn ends; Cancel stops
+  the wait.
+- Closing it in the terminal yourself still makes it writable in the app within seconds.
+
 ## 2026-12-17 — A 2003 theme
 
 - **2003** puts weevils in 2003, as if it had come out then: a glossy violet title bar, raised buttons, white windows,

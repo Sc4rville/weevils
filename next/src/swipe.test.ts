@@ -50,3 +50,10 @@ it('with a mouse, the release decides and a cancelled drag is forgotten', () => 
   fire('pointerup', 320, 505)
   expect(go).toHaveBeenCalledExactlyOnceWith('boss')
 })
+
+it('a swipe from the left edge opens the side bar and is never also a change of screen (the bounce, 2026-12-17)', () => {
+  const go = vi.fn()
+  followSwipe(down(8, 500), go)
+  fire('touchend', 220, 505)
+  expect(go).not.toHaveBeenCalled()
+})

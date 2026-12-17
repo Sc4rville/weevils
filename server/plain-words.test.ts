@@ -10,7 +10,7 @@ const NO = /terminal|écran|screen|\bEsc\b|Échap|Enter|Entrée|réponds 1|answe
 it('session refusals and receipts speak plain words, in both languages', () => {
   for (const lang of ['en', 'fr'] as const) {
     const t = CO[lang]
-    for (const s of [t.unmanaged, t.noScreen, t.escWouldClose, t.noConfirmation, t.hello]) expect(s).not.toMatch(NO)
+    for (const s of [t.unmanaged, t.continueNoProcess, t.continueFailed, t.noScreen, t.escWouldClose, t.noConfirmation, t.hello]) expect(s).not.toMatch(NO)
     expect(TI[lang].idleUnmanaged(2, true)).not.toMatch(NO)
     expect(TI[lang].idleUnmanagedAsk(2, '- x')).not.toMatch(/terminal/i)
     const security = { security: { exposedHttp: false, https: true, safe: true } } as unknown as SetupState

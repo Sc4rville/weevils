@@ -25,6 +25,8 @@ import { markSeen } from './seen'
 import { Icon } from './icons'
 import { SessionQuestion } from './session-question'
 import { CutBand } from './cut-band'
+import { ContinueHere, terminalPlaceholder } from './continue-here'
+import PM from '../i18n/pages'
 import type { Session } from '../../shared/api.ts'
 
 // Legacy focused conversation routes remain available without the retired overview.
@@ -72,6 +74,7 @@ export function CalmGrid() {
 
 export function CalmConv({ id }: { id: string }) {
   const t = useT(M)
+  const tp = useT(PM)
   const { snap, back, replace } = useApp()
   const page = useRef<HTMLDivElement>(null)
   const body = useRef<HTMLDivElement>(null)
@@ -207,7 +210,7 @@ export function CalmConv({ id }: { id: string }) {
           </div>
           <div className="page-foot">
             {sourceIssue && <div className="in meta" role="status">{sourceIssue}</div>}
-            <Composer draftKey={`session:${main ? '__main' : id}`} placeholder={sourceIssue ? '' : t.writeTo(author)} label={t.messageTo(title)} onSend={send} onAttach={send} voice onStop={working && !sourceIssue && (main ? snap.stops : s?.controllable) ? () => (main ? api.mainStop() : api.key(id, 'esc').then(() => undefined)) : undefined} disabled={!!sourceIssue || (!main && s ? !s.controllable : false)} />
+            <Composer draftKey={`session:${main ? '__main' : id}`} placeholder={sourceIssue ? '' : !main && s && !s.controllable && !s.offline ? terminalPlaceholder(tp, s, snap.machines) : t.writeTo(author)} label={t.messageTo(title)} onSend={send} onAttach={send} voice onStop={working && !sourceIssue && (main ? snap.stops : s?.controllable) ? () => (main ? api.mainStop() : api.key(id, 'esc').then(() => undefined)) : undefined} disabled={!!sourceIssue || (!main && s ? !s.controllable : false)} tools={!main && s?.watchOnly && !s.offline && !sourceIssue ? <ContinueHere session={s} onError={(e) => setErr(e)} /> : undefined} />
           </div>
         </div>
         <SidePane

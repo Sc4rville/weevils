@@ -61,7 +61,9 @@ export default defineMessages({
     /** Hidden note on the person's message that takes over an automation's session (core.ts sendOne): said to the agent. */
     autoHandover: 'Ce message vient de la personne elle-même. À partir de ce tour, tu es une session ordinaire, hors de la prison de l’automatisation : tu peux modifier l’app, pousser, fusionner dans la branche d’intégration du dépôt (next quand il en a une, sinon main) une fois les tests verts et mettre à jour weevils en marche, selon les règles habituelles du dépôt (AGENTS.md, CONTRIBUTING.md). Les limites du brief d’automatisation ne s’appliquent plus à cette demande. Ce qui touche la sécurité, l’installation ou les données des gens suit les règles habituelles. Fais-le sans relancer de nouvelle session.',
     // Keeps its opening words: src/ui/outbox-status.tsx recognises this refusal by them.
-    unmanaged: 'Cette session a été ouverte ailleurs, hors de weevils : je peux la lire, pas lui écrire. Ouvre-en une depuis le + du projet pour lui parler d’ici.',
+    unmanaged: 'Cette session a été ouverte ailleurs, hors de weevils : je peux la lire, pas lui écrire. Touche « Continuer ici » sous elle pour la reprendre ici.',
+    continueNoProcess: 'Je ne trouve pas où elle tourne. Ferme-la là où elle a été ouverte : elle se reprend ici aussitôt.',
+    continueFailed: 'Je n’ai pas pu la reprendre ici. Ferme-la là où elle a été ouverte : elle se reprend ici aussitôt.',
     noScreen: 'weevils ne joint pas cette session pour l’instant',
     escWouldClose: 'ça fermerait la session : choisis plutôt une réponse',
     dirNotFound: (dir: string) => `dossier introuvable : ${dir}`,
@@ -147,7 +149,9 @@ export default defineMessages({
     autoNeedsYou: 'This session comes from an automation: only you can pick it up, write to it from the app.',
     asksNothing: 'the last message of this session asks nothing',
     autoHandover: 'This message comes from the person themselves. From this turn on you are an ordinary session, outside the automation’s jail: you may edit the app, push, merge into the repository’s landing branch (next when it keeps one, else main) once the tests are green and update the running weevils, following the repository’s usual rules (AGENTS.md, CONTRIBUTING.md). The automation brief’s limits no longer apply to this request. Anything touching security, the installer or people’s data follows the usual rules. Do it without starting a new session.',
-    unmanaged: 'This session was opened elsewhere, outside weevils: I can read it but not write to it. Start one from the project’s + to talk to it here.',
+    unmanaged: 'This session was opened elsewhere, outside weevils: I can read it but not write to it. Tap “Continue here” under it to bring it here.',
+    continueNoProcess: 'I can’t find where it runs. Close it where it was opened and it continues here right away.',
+    continueFailed: 'I couldn’t bring it here. Close it where it was opened and it continues here right away.',
     noScreen: 'weevils can’t reach this session right now',
     escWouldClose: 'that would close the session: pick an answer instead',
     dirNotFound: (dir: string) => `folder not found: ${dir}`,

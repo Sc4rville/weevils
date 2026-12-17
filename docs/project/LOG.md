@@ -4,6 +4,7 @@
 
 ## 2026-12
 
+- 2026-12-17 · Phone gestures: side bar moves only on a deliberate swipe (early direction lock, 60 px, 2:1 angle), edge swipe never also switches screens, top strips need a 24 px pull · b1e7171
 - 2026-12-17 · New theme « 2003 » (id y2003): weevils as if it had shipped in 2003. CSS2 and GIF89a bitmaps only: glossy violet title bar, bevelled buttons, windows on a tiled desk in For you, a status bar, combo boxes in settings, the device's Verdana; everything that moves an animated GIF (walking weevil, « Loading… » blocks, star, caret), Motion's slides instant. Techniques with their years, bends and design system in src/ui/y2003/CHALLENGE.md; test/theme-2003.test.ts keeps it to CSS2 · this commit
 - 2026-12-17 · Landing (next, not live): pressed hero boxes stay at work (glow, working star, Claude/Codex marks, steady flow into weevils); new « Think out loud » scene under the hero: ChatGPT voice orb becomes a block, lands in weevboss signed ChatGPT, two machines light up. Preview on a static address of the owner's server · r1382 r1383 · c760e79
 - 2026-12-17 · A session's question is never its state: when a turn ends on a question, weevboss reads the conversation around it and brings only what is still open to his thread and For you, one card per question with its answers, the answer sent back to the session; the old end-of-message judge is gone (needs a restart) · D-47 · r1320

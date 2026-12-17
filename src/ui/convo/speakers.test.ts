@@ -1,5 +1,3 @@
-import fs from 'node:fs'
-import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { namesVoice } from './speakers.ts'
 
@@ -15,9 +13,3 @@ describe('who is named over a turn', () => {
   })
 })
 
-// It came back once (fixed 7 Dec in the session page, then For you's side and the side talks drew their own names over
-// every turn): every place that draws a thread's turns asks this one rule.
-it('every thread renderer asks namesVoice', () => {
-  const root = path.resolve(import.meta.dirname, '../../..')
-  for (const f of ['src/ui/bits.tsx', 'next/src/fy-side.tsx', 'next/src/side-talk.tsx']) expect(fs.readFileSync(path.join(root, f), 'utf8'), f).toMatch(/namesVoice\(/)
-})

@@ -3,7 +3,7 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { EventDraft } from './journal.ts'
 import { backfill, backfillMarker, startFirstBackfill, wanted } from './backfill.ts'
 import { giveConsent } from './consent.ts'
@@ -663,6 +663,10 @@ describe('what weevboss says once the history is in (vault summary)', () => {
   })
 
   it('`vault summary --json` prints it for weevboss, with the computers plugged in without the vault', async () => {
+    // Its conversations were made on 16 Nov 2026: the clock stands a few days after, so the Claude window (about 30 days
+    // quiet) and the 30-day default import never move with the date the test runs (still running, for the lock waits).
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-11-21T12:00:00Z'), shouldAdvanceTime: true })
+    onTestFinished(() => vi.useRealTimers())
     await makeBook('a')
     const remote = bareRemote()
     const cfg = path.join(tmp, 'cfg')
@@ -733,6 +737,10 @@ describe('the import choices (backfill --since, --match)', () => {
   })
 
   it('on the command line: --since and --match, a date that is not one refused, and --once takes what the join line left', async () => {
+    // The fixtures were said between 16 and 19 Nov 2026: the clock stands a few days after, so the 30-day default import
+    // (« by hand: everything ») never moves with the date the test runs (still running, for the lock waits).
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-11-21T12:00:00Z'), shouldAdvanceTime: true })
+    onTestFinished(() => vi.useRealTimers())
     const dirs = ['--claude-dir', path.join(FX, 'claude', 'projects'), '--codex-dir', path.join(FX, 'codex', 'sessions')]
     const out: string[] = []
     expect(await weevbookMain(['backfill', '--since', 'last week', '--data-dir', path.join(tmp, 'x'), ...dirs], (l) => out.push(l))).toBe(2)

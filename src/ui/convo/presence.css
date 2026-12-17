@@ -40,17 +40,10 @@
 .live-line > * { flex: none; }
 .live-line > .roll { flex: 0 1 auto; }
 
-/* ---- The mark. weevboss breathes rather than dances: a small rise and a tilt each way, slow. ---- */
-.presence .working-logo.weevboss-logo { animation: presence-breathe 2.8s var(--life-out) infinite; }
-@keyframes presence-breathe {
-  0%, 50%, 100% { transform: none; }
-  25% { transform: translateY(-1.5px) rotate(-3deg); }
-  75% { transform: translateY(-1.5px) rotate(3deg); }
-}
-/* The reply is being written: its words are the sign of life, the mark rests. */
-.presence.writing .working-logo.weevboss-logo { animation: none; }
+/* ---- The mark: weevboss's own weevil walks while it works (weevil.tsx); while the reply is being written its words
+   are the sign of life and the weevil rests, breathing. ---- */
 /* Nobody looks at a hidden tab: every loop on the line stops where it is. */
-.presence.presence-away .working-logo,
+.presence.presence-away .working-logo *,
 .presence.presence-away .spin,
 .presence.presence-away .fluo,
 .presence.presence-away .dots i { animation-play-state: paused; }
@@ -64,7 +57,6 @@
 @media (prefers-reduced-motion: reduce) {
   .roll-in { animation: presence-fade var(--life-fast) linear both; }
   .roll-out { display: none; }
-  .presence .working-logo.weevboss-logo { animation: none; }
   .presence.done .presence-mark { animation: presence-fade var(--life-fast) linear both; }
   @keyframes presence-fade { from { opacity: 0; } }
 }

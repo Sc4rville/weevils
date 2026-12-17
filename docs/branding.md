@@ -5,6 +5,7 @@ The approved isometric weevil is the shared mark. Its original proportions and f
 | Surface | Source / status |
 | --- | --- |
 | Home, session, full screen, voice, onboarding | `src/ui/logo.tsx`, shared `public/branding/weevboss-cutout.png`, four isolated CSS theme filters |
+| Loading, empty states, weevboss at work | `src/ui/weevil.tsx`: the same mark as flat faces in its three tones, animated part by part (walk, breath); never another creature |
 | README / reusable content | `public/branding/weevboss.svg`, deterministic export of that component with the light-theme tone |
 | Browser favicon | `public/favicon-32.png`, fixed purple background and green working star, 32×32 |
 | Notification badge | `public/badge-96.png`, transparent, 96×96; OS uses the weevil silhouette rather than a solid square |

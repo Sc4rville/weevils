@@ -189,9 +189,9 @@ html:root .setup-form .setup-choice { background: color-mix(in oklab, currentCol
 .nx-signin input { flex: 1; font: inherit; font-size: 17px; padding: 10px 12px; border: 0; color: var(--ink);
   background: oklch(from var(--agent) calc(l + var(--dl)) calc(c * 1.06) h); }
 .nx-logo-big { width: 64px; height: 64px; }
-.nx-calm .weevil-character.nx-logo-big { width: min(95%, 330px, 42dvh); height: auto; align-self: center; }
+.nx-calm .weevil-character.nx-logo-big { width: min(46%, 168px, 26dvh); height: auto; align-self: center; }
 .nx-center .weevil-loading.inline { width: 100%; }
-.nx-center .weevil-loading.inline .weevil-character { width: min(100%, 390px, 54dvh); }
+.nx-center .weevil-loading.inline .weevil-character { width: min(46%, 176px, 26dvh); }
 .nx-calm, .nx-reconnecting .wv-mark { animation: wv-arrive var(--life) var(--life-out) both; }
 @media (prefers-reduced-motion: reduce) { .nx-calm, .nx-reconnecting .wv-mark { animation: none; } }
 

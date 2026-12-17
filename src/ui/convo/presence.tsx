@@ -11,7 +11,7 @@
 // Reduced motion: nothing moves, the words swap with a short fade. A hidden tab: every loop stops.
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { Icon } from '../icons'
-import { WeevbossLogo } from '../logo'
+import { Weevil } from '../weevil'
 import { useT } from '../../i18n'
 import M from '../../i18n/bits'
 import PM from '../../i18n/presence'
@@ -143,7 +143,7 @@ export function Presence({ author, words, writing = false, queued = false, since
   const hidden = usePageHidden()
   const time = useElapsed(since, hidden)
   const said = queued ? p.queued : words?.trim() || (boss ? '' : t.working(author))
-  const sign = boss ? <WeevbossLogo className="working-logo" /> : mark ?? <span className="spin fluo"><Icon name="star" /></span>
+  const sign = boss ? <Weevil miniature walking={!writing} className="working-logo" /> : mark ?? <span className="spin fluo"><Icon name="star" /></span>
   const cls = ['who', 'presence', boss && 'boss-working', writing && 'writing', hidden && 'presence-away'].filter(Boolean).join(' ')
   // Read out: who works and, when they say it, what they do (the caller's own words, not each frame of the roll).
   return (

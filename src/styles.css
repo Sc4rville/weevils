@@ -2424,16 +2424,11 @@ button.copy.done {
   font-size: 0.9375rem;
 }
 /* Compact activity outside a conversation. The presence line keeps its own timing. */
-.working-logo.weevboss-logo { display: inline-block; width: 1.6em; height: 1.6em; vertical-align: -0.45em; transform-origin: 50% 90%; animation: wv-attend 3s ease-in-out infinite; }
+.working-logo.weevil-character { display: inline-block; width: 1.6em; vertical-align: -0.3em; }
 .boss-working { display: inline-flex; align-items: center; gap: .35em; }
 .boss-working .dots { margin-left: 0; font-size: 1.25em; line-height: 1; }
-@keyframes wv-attend {
-  32% { transform: rotate(-5deg) scaleY(1.05); }
-  55% { transform: rotate(2deg) scaleY(.97); }
-  72% { transform: none; }
-}
 @media (prefers-reduced-motion: reduce) {
-  .working-logo.weevboss-logo, .voice .voice-logo, .voice .voice-logo .voice-svg { animation: none; }
+  .voice .voice-logo, .voice .voice-logo .voice-svg { animation: none; }
 }
 
 /* Vert fluo : ce qui travaille, en ce moment. */
@@ -4819,11 +4814,11 @@ main.stack {
   animation: wv-arrive var(--life) var(--life-out) both;
 }
 .weevil-loading .weevil-character, .weevil-empty .weevil-character {
-  width: min(100%, 430px, 54dvh);
+  width: min(46%, 176px, 26dvh);
 }
 .weevil-empty.inline, .weevil-loading.inline { padding: 8px 0; }
-.weevil-empty.inline .weevil-character, .weevil-loading.inline .weevil-character { width: min(100%, 218px, 38dvh); }
-.wv-welcome.weevil-character { width: min(100%, 260px, 40dvh); margin-inline: auto; }
+.weevil-empty.inline .weevil-character, .weevil-loading.inline .weevil-character { width: min(40%, 120px, 20dvh); }
+.wv-welcome.weevil-character { width: min(42%, 156px, 24dvh); margin-inline: auto; }
 .weevil-skeleton { width: min(84%, 416px); margin-top: clamp(10px, 2dvh, 24px); }
 .weevil-skeleton-card {
   display: grid;

@@ -10,7 +10,7 @@
 - 2026-12-17 · One naming rule for every thread (convo/speakers.ts): no agent name over each reply in For you's side, side talks, sessions; For you's conversation wears its post's painted colour · 4d8aa0a
 - 2026-12-17 · Settings: 5 rows up front (theme, language, weevboss runs on, more, log out); time zone, agents, agent keys, version under « more »; version shows a release number, a build hash only on the author's install · 71df379
 - 2026-12-17 · Held session starts from the app and CLI now survive a restart and run from the saved brief. Requests and Automatic work release the same start. A model-specific limit stays with its model. D-50 · r1328.
-
+- 2026-12-17 · The waiting and empty states and weevboss at work show the official weevils mark itself, alive (walk, breath, sniff), in place of the invented beetle and its scene; nothing around it, no caption
 - 2026-12-17 · Pages made from a Markdown file open formatted, never as raw text; the UX check's findings live in docs/automations/ux-check-findings.md for agents only, and its brief now shows the owner nothing but one plain sentence after a fix landed · fd379e8
 - 2026-12-17 · Waiting, syncing and empty screens use the walking or resting weevil without captions. The compact scene fits a single row. Screen readers retain status and first-copy progress. D-51 · T-18.
 

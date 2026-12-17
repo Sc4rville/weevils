@@ -2,6 +2,17 @@
 
 A short summary of what changed after the first working version.
 
+## 2026-12-17 — weevboss knows what your sessions delivered
+
+- At every message, weevboss now sees what moved since it last answered, and one short line per session at work or
+  just finished: what it was asked, what it delivered (committed, pushed, on next, live in your app or not) and what
+  blocks it. weevils writes these lines itself from what each session's commands did and from git, never from a guess.
+- weevboss flags on its own what would otherwise sit unnoticed: a push that failed (a machine that cannot reach
+  GitHub), work landed but not live yet because the server was not restarted, a session that stopped with nothing
+  back for you, a request from ChatGPT or another agent that was never sent anywhere.
+- « What was done since yesterday? » is one quick look for weevboss now (`weevils work 24`), not a reading of every
+  session one by one. The block it reads stays the same size: quiet sessions are counted, not listed.
+
 ## 2026-12-17 — Continue here
 
 - A conversation running in a terminal of a connected machine now says so in one line under it (« Running in a

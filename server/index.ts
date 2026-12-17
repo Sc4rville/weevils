@@ -2275,6 +2275,14 @@ const routes: [string, RegExp, Handler][] = [
     json(res, 200, { ok: true })
   }],
   ...(w.ledger ? ledgerRoutes(w.ledger, json, readBody, isLocal, () => starts.box.heldStarts()) : []),
+  // What every session was asked, delivered and is stuck on over a window (server/boss-work.ts): `weevils work [hours]`.
+  ['GET', /^\/api\/boss\/work$/, (_req, res, url) => {
+    const hours = Math.min(24 * 7, Math.max(0.1, Number(url.searchParams.get('hours')) || 24))
+    const text = w.workReport(Date.now() - hours * 3600_000)
+    return text === null ? json(res, 404, {}) : json(res, 200, { text })
+  }],
+  // The live part of weevboss's next turn block as it would read it now (this machine's own callers only: to measure it).
+  ['GET', /^\/api\/boss\/live$/, (req, res) => (jobsTrusted(req) && w.ledger ? json(res, 200, { text: w.bossLiveNow() }) : json(res, 404, {}))],
   // The weevil's questions were removed: an old open app only ever hears « nothing » (server/weevil.ts).
   ...weevilRoutes(json),
   // The automation page reads the timers and jobs here too (GET /api/auto/timer:…, job:…).

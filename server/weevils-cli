@@ -108,6 +108,7 @@ weevils setup [install | github | npm | key <NOM> | ask <brique> [--since <date>
 weevils memory [add "souvenir" | rm <id>]
 weevils page <dossier|fichier> "titre" --kind <type>   weevils page list|library …   weevils pages
 weevils results [all]                ce qui est revenu (rapports de sessions, posts, images) que la personne n’a pas encore vu, et le bloc ```results à coller pour le lui ramener
+weevils work [heures]                chaque session qui a bougé (24 h par défaut) : demandes, commits, poussé, sur next, en ligne, ce qui bloque
 weevils post "texte" [--title "titre"] [--action "libellé::quoi faire"]…   weevils show <fichier> ["Phrase titre. Pourquoi ça compte."] [--mockup phone|browser|tablet|print|cinema|board|pair]' # i18n-ignore
   usage+=$'\n''  post et show : --link <https://…> [--link-label "libellé"] quand le résultat vit à une adresse (site, aperçu, page), jamais localhost   weevils link <id du post> <https://…>' # i18n-ignore
   usage+=$'\n''  post : --track <nom> pour un état qui bouge encore (build, déploiement, question ouverte) : le même nom met à jour le même post' # i18n-ignore
@@ -195,6 +196,7 @@ weevils post "text" [--title "title"] [--action "label::what to do"]…      wee
 weevils diagram <flow.mmd> [out.diagram.png]   weevils compare <before> <after> <out.compare.png>
 weevils page <folder|file> "title" --kind <kind>   weevils page list|library …   weevils pages
 weevils results [all]                what came back (session reports, posts, pictures) the person has not seen yet, and the ```results block to paste to bring it back
+weevils work [hours]                 every session that moved (24 h if left out): requests, commits, pushed, on next, live, what blocks it
 weevils question <id> settled|reset|"plain sentence"   what a finished session still asks: settled, or said again (the agent is not woken)
 weevils decisions <file.json|->   the person’s own choices in one For you post, each answered with a tap   weevils decisions   what is open, what was answered
 weevils asks [open|all|stale|done]   weevils ask done|drop|open <id> ["note"]
@@ -1016,6 +1018,12 @@ for r in rs:
 new=[r["id"] for r in rs if not r.get("seen")]
 if new: print("\n```results\n"+"\n".join(new)+"\n```")
 ' ;;
+  work)
+    # What every session that moved in the last <hours> (24 if left out) was asked, delivered (commits, pushed, on next,
+    # live) and is stuck on, kept by the server from what it saw (server/boss-work.ts); weevboss's block has the short form.
+    hours=${2:-24}
+    case "$hours" in ''|*[!0-9.]*) hours=24 ;; esac
+    ledger GET "/api/boss/work?hours=$hours" | json 'print(d.get("text",""))' ;;
   pages)
     # The living-link pages of this machine (server/pages.ts): kind, title, link.
     ledger GET /api/pages | json 'print("\n".join(p["slug"]+"  ["+p["kind"]+"] "+p["title"] for p in d["pages"]))' ;;

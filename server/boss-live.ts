@@ -6,6 +6,11 @@
 import type { Snapshot } from '../shared/api.ts'
 import type { ResultLine } from '../shared/results.ts'
 import { clockLine, machineTz, userTz, utcOffset, zoneName } from './user-time.ts'
+import { workDigest } from './boss-work.ts'
+
+/** What the sessions part needs beyond the snapshot (server/boss-work.ts workDigest): the server's facts per session,
+ *  the requests, and the time of weevboss's last turn. */
+export type WorkInput = Omit<Parameters<typeof workDigest>[0], 'sessions' | 'now' | 'names' | 'links'>
 
 /** Rows kept: every session not finished, plus the ones finished in the last hours, newest first. */
 const RECENT_DONE_MS = 6 * 3600_000
@@ -31,7 +36,7 @@ export function nowLine(now: number, tz = userTz()): string {
  * The live part of a turn's hidden block. `skip` drops weevboss's own turns, scratch folders and test sessions.
  * Same columns as `weevils sessions`, so the ids work with every weevils command.
  */
-export function liveDigest(snap: Pick<Snapshot, 'sessions' | 'projects' | 'machines' | 'pageBand'>, now: number, skip: (s: Snapshot['sessions'][number]) => boolean = () => false, tz?: string, links: Map<string, { url: string; label?: string }> = new Map()): string {
+export function liveDigest(snap: Pick<Snapshot, 'sessions' | 'projects' | 'machines' | 'pageBand'>, now: number, skip: (s: Snapshot['sessions'][number]) => boolean = () => false, tz?: string, links: Map<string, { url: string; label?: string }> = new Map(), work?: WorkInput): string {
   // Where each session's result lives: its newest post's link, else the page it builds. Named in a reply, the thing
   // links to that address; the session link only when the session itself is the point.
   const where = new Map(links)
@@ -41,6 +46,12 @@ export function liveDigest(snap: Pick<Snapshot, 'sessions' | 'projects' | 'machi
   // Presence is the server's own link to each machine, never a guess: online, or since when it does not answer.
   const away = (m: Snapshot['machines'][number]) => m.away?.why === 'joining' ? ' (being plugged in)' : m.away?.since ? ` (offline, last answered ${ago(now - m.away.since)})` : ' (offline, never answered)' // i18n-ignore: model context
   const machines = snap.machines.map((m) => `${m.name || m.id}${m.id === here ? ' (this one)' : m.off ? ' (off)' : m.online === false ? away(m) : ' (online)'}`).join(', ') // i18n-ignore: model context
+  const head = [
+    `right now (read at the start of this turn, so you need no tool call for it): ${nowLine(now, tz)}`,
+    machines ? `machines (live from weevils' own link to each; the only source on whether one is on, never ssh or a host name): ${machines}` : '', // i18n-ignore: model context
+  ]
+  // What each session was asked, delivered and is blocked on, and what moved since the last turn (server/boss-work.ts).
+  if (work) return [...head, workDigest({ ...work, sessions: snap.sessions.filter((s) => !s.archived && !skip(s)), now, names, links: where })].filter(Boolean).join('\n')
   const rows = snap.sessions
     .filter((s) => !s.archived && !skip(s) && (s.status !== 'done' || s.background || now - s.lastActivityAt < RECENT_DONE_MS))
     .sort((a, b) => Number(b.status === 'interrupted') - Number(a.status === 'interrupted') || b.lastActivityAt - a.lastActivityAt)
@@ -56,8 +67,7 @@ export function liveDigest(snap: Pick<Snapshot, 'sessions' | 'projects' | 'machi
   })
   const more = rows.length > MAX_ROWS ? `\n(${rows.length - MAX_ROWS} more: weevils sessions all)` : ''
   return [
-    `right now (read at the start of this turn, so you need no tool call for it): ${nowLine(now, tz)}`,
-    machines ? `machines (live from weevils' own link to each; the only source on whether one is on, never ssh or a host name): ${machines}` : '', // i18n-ignore: model context
+    ...head,
     lines.length ? `sessions (state, newest first; done = idle, its pane may be closed):\n${lines.join('\n')}${more}` : 'sessions: none running', // i18n-ignore: model context
   ].filter(Boolean).join('\n')
 }

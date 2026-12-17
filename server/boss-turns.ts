@@ -34,7 +34,7 @@ const readOr = (file: string) => { try { return fs.readFileSync(file, 'utf8') } 
 export const orchTranscriptsDir = (claudeDir = CLAUDE_DIR, orchDir = ORCH_DIR) => path.join(claudeDir, orchDir.replace(/[^a-zA-Z0-9]/g, '-'))
 
 /** The weevils subcommands weevboss's instructions call (server/orchestrator.*.md). */
-export const BOSS_WEEVILS = ['sessions', 'read', 'recall', 'boss', 'send', 'resume', 'question', 'decisions', 'new', 'do', 'project', 'projects', 'setup', 'config', 'engine', 'memory', 'post', 'show', 'link', 'react', 'page', 'pages', 'asks', 'ask', 'goals', 'goal', 'trace', 'mem', 'docs', 'talk', 'talks', 'connector', 'weevbook', 'downloads', 'fetch', 'results'] as const
+export const BOSS_WEEVILS = ['sessions', 'read', 'recall', 'boss', 'send', 'resume', 'question', 'decisions', 'new', 'do', 'project', 'projects', 'setup', 'config', 'engine', 'memory', 'post', 'show', 'link', 'react', 'page', 'pages', 'asks', 'ask', 'goals', 'goal', 'trace', 'mem', 'docs', 'talk', 'talks', 'connector', 'weevbook', 'downloads', 'fetch', 'results', 'work'] as const
 /** Keys and secrets weevboss never reads: the ones an automation may not read (server/optimizers.ts), .env files anywhere. */
 const SECRET_READS = ['~/.ssh/**', '~/.aws/**', '~/.config/gh/**', '~/.config/weevils/**', '~/.claude.json', '~/.claude/.credentials.json', '~/.netrc', '~/.git-credentials', '~/.npmrc', '~/.docker/config.json', '//**/.env', '//**/.env.*']
 /**
@@ -112,6 +112,8 @@ interface TurnsState {
   stops?: number[]
   model?: string
   effort?: string
+  /** When the newest turn started: its block said what moved since the one before (server/boss-work.ts). */
+  lastAt?: number
 }
 
 export interface PreparedTurn {
@@ -179,6 +181,8 @@ export class BossTurns {
   isTurn(id: string | undefined) { return !!id && this.s.turns.includes(id) }
   lastTurn(): string | undefined { return this.s.turns.at(-1) }
   get stops(): readonly number[] { return this.s.stops ?? [] }
+  /** When the newest turn started (none yet: undefined). */
+  get lastAt(): number | undefined { return this.s.lastAt }
   noteStop(at: number) {
     if (this.s.stops?.at(-1) === at) return
     this.s.stops = [...(this.s.stops ?? []), at].slice(-20)
@@ -453,6 +457,7 @@ export class BossTurns {
     this.sealed = undefined
     if (q?.said?.length) this.taking = { said: [...(this.taking?.said ?? []), ...q.said], at: Date.now() }
     this.s.turns = [...this.s.turns, t.id].slice(-2000)
+    this.s.lastAt = Date.now()
     this.save()
     fs.appendFileSync(path.join(this.dir, 'metrics.jsonl'), JSON.stringify({ id: t.id, at: Date.now(), stable: t.stableTokens, recent: t.recentTokens, ledger: t.ledgerTokens ?? 0, live: t.liveTokens ?? 0, ...(t.fast ? { fast: true, weight: t.weight } : {}), ...(t.start ? { start: t.start } : {}), proactive: !!q?.proactive, events: q?.events?.map((e) => e.key), rebuilt: t.rebuilt }) + '\n')
     return q

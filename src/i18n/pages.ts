@@ -40,7 +40,7 @@ export default defineMessages({
     emptyDir: 'Dossier vide.',
     /** Fichier trop gros : seul son début est lu. */
     truncated: 'seul le début est affiché',
-    reading: 'synchronisation…',
+    reading: 'On prépare tout…',
     binary: 'binaire',
     ownFiles: 'Tes fichiers',
     ownFilesIntro: 'Ta config de ce weevils et ta couche à toi. Tes réglages n’y montrent que leurs noms, tes clés rien que leur nom.',
@@ -91,7 +91,7 @@ export default defineMessages({
     files: (n: number) => `${n} ${n === 1 ? 'file' : 'files'}`,
     emptyDir: 'Empty folder.',
     truncated: 'only the beginning is shown',
-    reading: 'syncing…',
+    reading: 'Getting things ready…',
     binary: 'binary file',
     ownFiles: 'Your files',
     ownFilesIntro: 'This weevils’ config and your own layer. Settings show their names only, keys nothing but their name.',

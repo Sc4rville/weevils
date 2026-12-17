@@ -20,6 +20,7 @@ import { isPageKind, PAGE_KINDS, pagePath, slugOf, type PageInfo, type PageKind 
 import { lang, tr } from './i18n.ts'
 import M from './i18n/pages.ts'
 import A from './i18n/architecture.ts'
+import { markdownPage } from './page-markdown.ts'
 
 export interface PageMeta extends PageInfo {
   /** The folder served (absolute). */
@@ -340,6 +341,11 @@ export class Pages {
     if (/\.html?$/i.test(file) && req.method === 'GET' && fs.statSync(file).size < 8 << 20) {
       const html = pageHtml(fs.readFileSync(file, 'utf8'), { base: `/api/page/${key}/${slug}`, root, slug, sign: (abs) => (this.inside(abs) ? this.fileSig(slug, abs) : undefined) })
       return sendText(res, file, html)
+    }
+    // A Markdown file is shown formatted, never as its raw text (page-markdown.ts).
+    if (/\.(md|markdown)$/i.test(file) && req.method === 'GET' && fs.statSync(file).size < 8 << 20) {
+      const html = pageHtml(markdownPage(fs.readFileSync(file, 'utf8'), page.title), { base: `/api/page/${key}/${slug}`, root, slug, sign: (abs) => (this.inside(abs) ? this.fileSig(slug, abs) : undefined) })
+      return sendText(res, 'page.html', html)
     }
     sendFile(req, res, file)
   }

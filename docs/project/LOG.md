@@ -4,6 +4,7 @@
 
 ## 2026-12
 
+- 2026-12-17 · Reply suggestions: the box asks again (3, 15, 65 s) when the first ask comes back empty; checked live end to end, the owner sees the row · r1396 · 04ee575
 - 2026-12-17 · weevboss's thread shows what came back: « N new results » line, For you cards from a results block, linked pages as a small phone, seen tracked across devices (weevils results), the down arrow moved over the box · r1398 · 92450a7
 - 2026-12-17 · Reply suggestions in weevboss's box: up to four short replies inside the empty box after each reply, cheap model, off by default (WEEVILS_SUGGESTIONS=1); direct vs ranked compared offline on 100 real moments · r1396 · 6d334f1
 - 2026-12-17 · Terminal conversations: one started by hand on a connected machine shows live and quiet; « Running in a terminal on <machine>. » and « Continue here » moves it into weevils after its turn (D-60) · dd5bfb3

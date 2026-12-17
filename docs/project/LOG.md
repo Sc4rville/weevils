@@ -4,6 +4,7 @@
 
 ## 2026-12
 
+- 2026-12-17 · The side bar's « See the site » opens the project's real site in a new tab on the first tap (tryweevils.com for weevils) · r1409 · 1aa1471
 - 2026-12-17 · The side bar shows a project's real public site: previews (noindex) rank below real sites, a domain of its own above a wildcard one, and package.json homepage declares it outright (weevils: tryweevils.com). · 2eb6bf32
 - 2026-12-17 · Terminal conversations: one started by hand on a connected machine shows live and quiet; « Running in a terminal on <machine>. » and « Continue here » moves it into weevils after its turn (D-60) · dd5bfb3
 - 2026-12-17 · Phone gestures: side bar moves only on a deliberate swipe (early direction lock, 60 px, 2:1 angle), edge swipe never also switches screens, top strips need a 24 px pull · b1e7171

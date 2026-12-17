@@ -138,6 +138,8 @@ export const api = {
   /** Session coupée en plein travail : relancée (--resume + message de reprise), ou laissée. */
   resume: (id: string) => call<{ id: string }>('POST', `/api/sessions/${enc(id)}/resume`, {}),
   dismiss: (id: string) => call<{ ok: true }>('POST', `/api/sessions/${enc(id)}/dismiss`, {}),
+  /** A conversation run in a terminal moves into weevils as soon as its turn is over (cancel: no longer). */
+  continueHere: (id: string, cancel = false) => call<{ state: 'waiting' | 'here' | 'cancelled' }>('POST', `/api/sessions/${enc(id)}/continue-here`, cancel ? { cancel: true } : {}),
   /** Threads (WEEVILS_THREADS): the weevbook's conversations, one thread whatever engines carried it. */
   threads: (o: { project?: string; q?: string } = {}) => call<import('../shared/threads').ThreadList>('GET', `/api/threads?${new URLSearchParams(Object.entries(o).filter((e): e is [string, string] => typeof e[1] === 'string'))}`),
   thread: (id: string) => call<import('../shared/threads').ThreadView>('GET', `/api/threads/${enc(id)}`),

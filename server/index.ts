@@ -2081,6 +2081,11 @@ const routes: [string, RegExp, Handler][] = [
   // Session coupée en plein travail : la reprendre (--resume + message de reprise) ou la laisser.
   ['POST', /^\/api\/sessions\/([^/]+)\/resume$/, async (_req, res, _u, [id]) => json(res, 200, await w.resume(decodeURIComponent(id)))],
   ['POST', /^\/api\/sessions\/([^/]+)\/dismiss$/, async (_req, res, _u, [id]) => json(res, 200, await w.dismiss(decodeURIComponent(id)))],
+  // Continue here: a conversation run in a terminal moves into a weevils pane, once its turn is over ({ cancel } drops it).
+  ['POST', /^\/api\/sessions\/([^/]+)\/continue-here$/, async (req, res, _u, [id]) => {
+    const body = await readBody(req)
+    json(res, 200, await w.continueHere(decodeURIComponent(id), body?.cancel === true))
+  }],
   // ---- Relais Codex pendant la limite de Claude (server/relay.ts) : réglage, plan demandé pour une session, décision sur un plan.
   ['POST', /^\/api\/relay$/, async (req, res) => {
     if (THREADS) return json(res, 404, { error: 'no relay' }) // i18n-ignore: the app never calls it with threads on

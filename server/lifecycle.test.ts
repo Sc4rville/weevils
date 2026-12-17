@@ -1,7 +1,7 @@
 // Cycle de vie d'une session : statut (working / needs_user / idle / done), session en démarrage, lancement et
 // reprise (argv passé à tmux), fermeture, ménage des panes inactives, liaison des panes Codex, relecture du registre
 // tmux et notifications push aux changements d'état. tmux est simulé ; les minuteries sont factices.
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -35,7 +35,7 @@ vi.mock('./heavy/jobs.ts', async (orig) => {
 })
 vi.mock('./infra.ts', async (orig) => ({ ...(await orig<typeof import('./infra.ts')>()), pressure: () => ({ cpu: 5, mem: 30, hot: false }) }))
 
-const { Weevils } = await import('./core.ts')
+const { Weevils, claudeHome, holderOf, stopProcess } = await import('./core.ts')
 const { DATA_DIR, HOME, setInstalledAt } = await import('./config.ts')
 const { tr } = await import('./i18n.ts')
 const CO = (await import('./i18n/core.ts')).default
@@ -271,6 +271,98 @@ describe('statut', () => {
     expect(one()?.queued).toBe(1)
     t.phase = 'idle'
     expect(one()?.queued).toBe(0)
+  })
+})
+
+describe('Continue here: a conversation run in a terminal moves into weevils', () => {
+  /** A process whose command line is Claude Code's (argv0 « claude »), as a terminal's claude: alive until killed. */
+  const terminalClaude = () => {
+    const child = spawn('sleep', ['300'], { argv0: 'claude', stdio: 'ignore' })
+    onTestFinished(() => { try { child.kill('SIGKILL') } catch { /* gone */ } })
+    const gone = new Promise<void>((r) => child.once('exit', () => r()))
+    return { pid: child.pid!, gone, stop: async () => (child.kill('SIGTERM'), await gone, true) }
+  }
+  const resumedCalls = () => mux.spawnWv.mock.calls.map((c) => c.slice(1))
+
+  it('C1 at rest: its terminal\'s process is stopped cleanly, the same conversation opens in a weevils pane with no message, and the box takes messages', async () => {
+    add(transcript())
+    const term = terminalClaude()
+    w.hooks.set('s1', { event: 'Stop', at: NOW, pid: term.pid })
+    const stopped: number[] = []
+    w.stopTerminal = async (pid) => (stopped.push(pid), term.stop())
+    expect(w.listed(Date.now()).watched[0]).toMatchObject({ id: 's1', watchOnly: true, controllable: false })
+    expect(await w.continueHere('s1')).toEqual({ state: 'here' })
+    expect(stopped).toEqual([term.pid])
+    expect(resumedCalls()).toEqual([[cwd, 'claude', 'earlier', [...CLAUDE, '--resume', 's1'], 's1']])
+    expect(one()).toMatchObject({ controllable: true, live: true, origin: 'weevils' })
+    expect(one()?.watchOnly).toBeUndefined()
+  })
+
+  it('C2 during a turn: never cut; the row says it waits, and it moves at the turn\'s end (its Stop hook)', async () => {
+    add(transcript())
+    const term = terminalClaude()
+    w.hooks.set('s1', { event: 'UserPromptSubmit', at: NOW, pid: term.pid })
+    const stopped: number[] = []
+    w.stopTerminal = async (pid) => (stopped.push(pid), term.stop())
+    expect(await w.continueHere('s1')).toEqual({ state: 'waiting' })
+    expect(w.listed(Date.now()).watched[0]).toMatchObject({ status: 'working', continueHere: 'waiting' })
+    expect(stopped).toEqual([])
+    expect(mux.spawnWv).not.toHaveBeenCalled()
+    w.hook({ session_id: 's1', hook_event_name: 'Stop' })
+    await vi.advanceTimersByTimeAsync(400)
+    await term.gone
+    await vi.advanceTimersByTimeAsync(50)
+    expect(stopped).toEqual([term.pid])
+    expect(resumedCalls()).toEqual([[cwd, 'claude', 'earlier', [...CLAUDE, '--resume', 's1'], 's1']])
+  })
+
+  it('C3 closed in its terminal while it waited: nothing to stop, it opens here; cancelled: nothing happens', async () => {
+    add(transcript())
+    const term = terminalClaude()
+    w.hooks.set('s1', { event: 'UserPromptSubmit', at: NOW, pid: term.pid })
+    w.stopTerminal = async () => { throw new Error('never stopped from here') }
+    expect(await w.continueHere('s1')).toEqual({ state: 'waiting' })
+    expect(await w.continueHere('s1', true)).toEqual({ state: 'cancelled' })
+    expect(w.listed(Date.now()).watched[0]?.continueHere).toBeUndefined()
+    expect(await w.continueHere('s1')).toEqual({ state: 'waiting' })
+    await term.stop()
+    w.hook({ session_id: 's1', hook_event_name: 'SessionEnd', reason: 'prompt_input_exit' })
+    await vi.advanceTimersByTimeAsync(400)
+    expect(resumedCalls()).toEqual([[cwd, 'claude', 'earlier', [...CLAUDE, '--resume', 's1'], 's1']])
+  })
+
+  it('C4 refused plainly: a process that is not claude is never stopped; a conversation weevils already drives is just here', async () => {
+    add(transcript())
+    // The test runner's own process (node): alive, not Claude Code.
+    w.hooks.set('s1', { event: 'Stop', at: NOW, pid: ALIVE })
+    w.stopTerminal = async () => { throw new Error('never stopped') }
+    await expect(w.continueHere('s1')).rejects.toMatchObject({ status: 409, message: tr(CO).continueNoProcess })
+    w.panes = [pane()]
+    expect(await w.continueHere('s1')).toEqual({ state: 'here' })
+    expect(mux.spawnWv).not.toHaveBeenCalled()
+  })
+
+  it('C5 the folder to resume in is the one the conversation was started in, wherever its agent last worked', () => {
+    expect(claudeHome('/u/.claude/projects/-home-user/ab12.jsonl', '/home/user/.claude/projects/-home-user/memory')).toBe('/home/user')
+    expect(claudeHome('/u/.claude/projects/-home-user-projects-shop/a.jsonl', '/home/user/projects/shop')).toBe('/home/user/projects/shop')
+    expect(claudeHome('/nowhere/s1.jsonl', '/home/user/projects/shop')).toBeUndefined()
+  })
+
+  it('C6 the clean stop: SIGTERM, then SIGHUP if the process is still there; false if it never goes', async () => {
+    vi.useRealTimers()
+    const sent: string[] = []
+    let alive = true
+    expect(await stopProcess(1, { kill: (_p, sig) => { sent.push(sig); if (sig === 'SIGHUP') alive = false }, alive: () => alive, waitMs: 400 })).toBe(true)
+    expect(sent).toEqual(['SIGTERM', 'SIGHUP'])
+    expect(await stopProcess(1, { kill: () => {}, alive: () => true, waitMs: 200 })).toBe(false)
+  })
+
+  it.runIf(process.platform === 'linux')('C7 a Codex conversation\'s process: the one holding its rollout file open', () => {
+    const file = path.join(os.tmpdir(), `rollout-${process.pid}.jsonl`)
+    const fd = fs.openSync(file, 'a')
+    onTestFinished(() => { fs.closeSync(fd); fs.rmSync(file, { force: true }) })
+    expect(holderOf(file)).toBe(process.pid)
+    expect(holderOf(`${file}.other`)).toBeUndefined()
   })
 })
 

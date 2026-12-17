@@ -218,6 +218,9 @@ export interface Session {
    *  notifies about it, makes a For you card of it or wakes weevboss for it: the person is at that terminal. Once its
    *  process ends it is a finished conversation like another (resumable). Absent from an older weevilsd: not listed. */
   watchOnly?: boolean
+  /** Continue here was tapped while its turn was under way (core.ts continueHere): it moves into a weevils pane as soon
+   *  as that turn ends. */
+  continueHere?: 'waiting'
   /** Un processus tourne encore. */
   live: boolean
   /** weevils voit son écran (pane zellij pilotée). */

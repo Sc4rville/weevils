@@ -213,6 +213,8 @@ interface Persisted {
   /** Questions told from outside (question()): session id to the asking message and what is said of it. */
   told?: [string, ToldAsk][]
   closedByUs?: [string, number][]
+  /** Conversations of a terminal asked to continue in weevils (Continue here), waiting for their turn to end. */
+  continuing?: [string, number][]
   nested?: [string, number][]
   /** Your factory (docs/next-interaction.md): machine names given in the app, machines and intelligence turned off,
    *  projects taken out of the side bar, each machine's own conversation. */
@@ -325,19 +327,82 @@ export function nestedUnder(pid: number, sessionPids: Map<number, string>, read:
   return undefined
 }
 
+/** A process command line (NUL-separated) that is Claude Code's. */
+export const isClaudeCmd = (cmd: string) => /(^|\/|\0)claude(\0|$)/.test(cmd) || cmd.includes('claude-code') || /\0claude\0/.test(`\0${cmd}`)
+
 /** Remonte les parents d'un hook jusqu'au processus claude. */
 export function findClaudePid(start: number, read: ProcRead = procRead): number | undefined {
   let pid = start
   for (let i = 0; i < 8 && pid > 1; i++) {
     try {
       const cmd = read.cmd(pid)
-      if (/(^|\/|\0)claude(\0|$)/.test(cmd) || cmd.includes('claude-code') || /\0claude\0/.test(`\0${cmd}`)) return pid
+      if (isClaudeCmd(cmd)) return pid
       pid = read.ppid(pid)
     } catch {
       return undefined
     }
   }
   return undefined
+}
+
+/** The process of this user that holds `file` open: a Codex conversation keeps its rollout file open while it runs.
+ *  Read from /proc (Linux): undefined elsewhere (never lsof on a Mac: server/mac-net.ts), or when none does. */
+export function holderOf(file: string, procDir = '/proc'): number | undefined {
+  if (process.platform !== 'linux' && procDir === '/proc') return undefined
+  let pids: string[]
+  try {
+    pids = fs.readdirSync(procDir).filter((d) => /^\d+$/.test(d))
+  } catch {
+    return undefined
+  }
+  for (const pid of pids) {
+    let fds: string[]
+    try {
+      fds = fs.readdirSync(path.join(procDir, pid, 'fd'))
+    } catch {
+      continue
+    }
+    for (const fd of fds) {
+      try {
+        if (fs.readlinkSync(path.join(procDir, pid, 'fd', fd)) === file) return Number(pid)
+      } catch {
+        /* closed meanwhile */
+      }
+    }
+  }
+  return undefined
+}
+
+/** Stops a process the way closing its terminal window does: SIGTERM (Claude Code writes what it has, prints how to
+ *  resume and exits within a second), then SIGHUP if it is still there. True once it is gone. */
+export async function stopProcess(pid: number, o: { kill?: (pid: number, sig: NodeJS.Signals) => void; alive?: (pid: number) => boolean; waitMs?: number } = {}): Promise<boolean> {
+  const kill = o.kill ?? ((p, sig) => process.kill(p, sig))
+  const alive = o.alive ?? ((p) => { try { process.kill(p, 0); return true } catch { return false } })
+  const wait = o.waitMs ?? 8000
+  for (const sig of ['SIGTERM', 'SIGHUP'] as const) {
+    try {
+      kill(pid, sig)
+    } catch {
+      return !alive(pid)
+    }
+    for (let waited = 0; waited < wait; waited += 200) {
+      if (!alive(pid)) return true
+      await sleep(200)
+    }
+  }
+  return !alive(pid)
+}
+
+/** The folder a Claude conversation was started in: the one its transcript's project folder is named after (Claude Code
+ *  looks for a conversation to resume there), found among the folders above where it last worked (a `cd` of its agent
+ *  moves the transcript's cwd: 97bfca5b, started in the home folder, last worked in a folder under ~/.claude). */
+export function claudeHome(file: string, cwd: string): string | undefined {
+  const want = path.basename(path.dirname(file))
+  if (!cwd) return undefined
+  for (let d = path.resolve(cwd); ; d = path.dirname(d)) {
+    if (d.replace(/[^a-zA-Z0-9]/g, '-') === want) return d
+    if (d === path.dirname(d)) return undefined
+  }
 }
 
 // ---------------------------------------------------------------- Pièces jointes
@@ -836,6 +901,13 @@ export class Weevils {
    *  choice at its next start). */
   private launchedAsk = new Map<string, boolean>()
   private closedByUs = new Map<string, number>()
+  /** Continue here (continueHere): a conversation run in a terminal, to be moved into a weevils pane as soon as its
+   *  turn is over. When it was asked. */
+  private continuing = new Map<string, number>()
+  /** The ones being moved right now (stopped there, resumed here): one move at a time each. */
+  private moving = new Set<string>()
+  /** How a terminal's process is stopped for Continue here (replaced in tests). */
+  stopTerminal: (pid: number) => Promise<boolean> = (pid) => stopProcess(pid)
   /** Claude sessions another session's own process started (a probe, a test, a script's claude -p run from an agent's
    *  shell): when weevils saw it. Never rows of the sidebar; the session that ran them is the work. */
   private nested = new Map<string, number>()
@@ -894,6 +966,7 @@ export class Weevils {
       this.archived = new Set(p.archived ?? [])
       this.told = new Map(p.told ?? [])
       this.closedByUs = new Map(p.closedByUs ?? [])
+      this.continuing = new Map(p.continuing ?? [])
       this.nested = new Map(p.nested ?? [])
       setCartesiaVoice(this.voiceId)
       warmCues(this.voiceId)
@@ -920,7 +993,7 @@ export class Weevils {
       this.linkCodexPanes()
       this.watchSignIn()
     }, 1500)
-    setInterval(() => void this.watchPanes().then(() => this.watchCuts()).then(() => Promise.all([...this.modelWish.keys()].map((id) => this.applyModelWish(id)))), 2500)
+    setInterval(() => void this.watchPanes().then(() => this.watchCuts()).then(() => this.continuePending()).then(() => Promise.all([...this.modelWish.keys()].map((id) => this.applyModelWish(id)))), 2500)
     setInterval(() => void this.reapPanes(), 60_000)
     if (this.bossTurns) {
       setInterval(() => { void this.pumpTurns(); void this.keepSideSpare() }, 1000)
@@ -1069,6 +1142,7 @@ export class Weevils {
         archived: [...this.archived],
         told: [...this.told].slice(-TOLD_MAX),
         closedByUs: [...this.closedByUs].filter(([, at]) => recent(at)),
+        continuing: [...this.continuing],
         nested: [...this.nested].filter(([, at]) => Date.now() - at < 14 * 86400_000),
         factory: this.factory,
       }
@@ -1109,6 +1183,8 @@ export class Weevils {
     // The conversation is read now rather than at the next pass of the 1.5 s loop: a reply (or the line weevboss says
     // before its tools) reaches the app ~0.75 s sooner on average (measured 2026-11-23). The loop stays as the safety net.
     if (['Stop', 'PreToolUse', 'PostToolUse', 'SubagentStop'].includes(body.hook_event_name)) this.scanSoon()
+    // Waiting to continue here: its turn just ended (or its terminal closed), moved now rather than at the next pass.
+    if (typeof id === 'string' && this.continuing.has(id) && ['Stop', 'SessionEnd'].includes(body.hook_event_name)) setTimeout(() => void this.continuePending(), 300)
     this.bump()
     // Écriture groupée : PostToolUse peut tomber plusieurs fois par seconde.
     if (!this.persistTimer) {
@@ -1643,7 +1719,7 @@ export class Weevils {
       workStartedAt: status === 'working' ? (t.workStartedAt ?? (running.length ? Math.min(...running.map((s) => s.startedAt)) : t.lastActivityAt)) : null,
       origin: pane ? 'weevils' : t.originator === 'codex_exec' ? 'headless' : 'terminal',
       controllable,
-      ...(watchOnly ? { watchOnly: true } : {}),
+      ...(watchOnly ? { watchOnly: true, ...(this.continuing.has(t.id) ? { continueHere: 'waiting' as const } : {}) } : {}),
       live,
       hasScreen: !!pane,
       // Plus the long jobs it started into a logs folder: nested here, never on the automated page. They outlive the
@@ -2683,20 +2759,144 @@ export class Weevils {
       this.foryou?.resolveSession(s)
       return { id: real }
     }
-    const cwd = s.cwd && fs.existsSync(s.cwd) ? s.cwd : HOME
-    // A project session gets the plain-voice rule back on every relaunch; a weevboss conversation never does.
-    const boss = internalCwd(cwd) || this.isBossThread(s.id)
-    const ask = this.askFor(s.id, boss)
-    const command = s.tool === 'claude' ? [...(boss ? bossClaude() : projectClaude(undefined, ask)), '--resume', s.id, text] : ['codex', 'resume', ...(boss ? bossCodexFlags() : projectCodexFlags(undefined, ask)), s.id, text]
     const at = Date.now()
-    if (s.tool === 'claude' && !boss && walkRoot(cwd)) await this.resumeHeadless(s, cwd, command.slice(0, -1), text)
-    else await this.spawn(s.tool, cwd, s.title, command, s.id)
+    await this.relaunch(s, text)
     // Rouverte : une coupure d'avant est réglée (une nouvelle, plus tard, comptera).
     this.cleared.set(real, at)
     this.closedByUs.delete(real)
     this.foryou?.resolveSession(s)
     this.persist()
     return { id: real }
+  }
+
+  /** A conversation with no process, resumed in a weevils pane in its folder (--resume): with this first message, or
+   *  none (Continue here: it opens and waits for the person). */
+  private async relaunch(s: Session, text?: string): Promise<void> {
+    const t = this.store.get(s.id)
+    // Claude Code finds the conversation in the folder it was started in, wherever its agent last worked.
+    const home = s.tool === 'claude' && t ? claudeHome(t.file, s.cwd) : undefined
+    const cwd = home && fs.existsSync(home) ? home : s.cwd && fs.existsSync(s.cwd) ? s.cwd : HOME
+    // A project session gets the plain-voice rule back on every relaunch; a weevboss conversation never does.
+    const boss = internalCwd(cwd) || this.isBossThread(s.id)
+    const ask = this.askFor(s.id, boss)
+    const first = text === undefined ? [] : [text]
+    const command = s.tool === 'claude' ? [...(boss ? bossClaude() : projectClaude(undefined, ask)), '--resume', s.id] : ['codex', 'resume', ...(boss ? bossCodexFlags() : projectCodexFlags(undefined, ask)), s.id]
+    if (s.tool === 'claude' && !boss && walkRoot(cwd)) await this.resumeHeadless(s, cwd, command, text ?? '')
+    else await this.spawn(s.tool, cwd, s.title, [...command, ...first], s.id)
+  }
+
+  /**
+   * Continue here (2026-12-17, asked from a phone: « wtf pk jsuis en read only sur tlo x??? »): a conversation the
+   * person runs by hand in a terminal (Session.watchOnly) moves into a weevils pane on its machine, so they write to it
+   * from the app with its whole context. Never in the middle of a turn: asked while it works (or waits on a dialog in
+   * that terminal), it waits for the turn's end (continuePending, Session.continueHere) and the answer says so. Then
+   * its process is stopped the way a closed window stops it (SIGTERM: Claude Code writes what it has, prints how to
+   * resume and gives the terminal back), and the same conversation resumes here. `cancel` drops a waiting request.
+   */
+  async continueHere(id: string, cancel = false): Promise<{ state: 'waiting' | 'here' | 'cancelled' }> {
+    const remote = this.remoteFor(id)
+    if (remote) return remote.call('POST', `/api/sessions/${encodeURIComponent(id)}/continue-here`, cancel ? { cancel: true } : {}, 60_000)
+    const real = this.resolveId(id)
+    if (cancel) {
+      this.continuing.delete(real)
+      this.persist()
+      this.bump()
+      return { state: 'cancelled' }
+    }
+    const t = this.store.get(real)
+    if (!t) throw new OutboxError(404, tr(M).sessionNotFound)
+    const s = this.toSession(t, Date.now())
+    if (!s.watchOnly) {
+      if (s.controllable) return { state: 'here' }
+      throw new OutboxError(409, tr(M).unmanaged)
+    }
+    if (!this.terminalPid(t)) throw new OutboxError(409, tr(M).continueNoProcess)
+    this.continuing.set(real, Date.now())
+    this.persist()
+    this.bump()
+    await this.continuePending()
+    if (this.paneFor(real)) return { state: 'here' }
+    if (this.continuing.has(real)) return { state: 'waiting' }
+    throw new OutboxError(409, tr(M).continueFailed)
+  }
+
+  /** The process running a watched conversation in its terminal: Claude Code's from its hooks, checked to still be
+   *  claude; Codex's, the one holding its rollout file open. */
+  private terminalPid(t: Transcript): number | undefined {
+    if (t.tool === 'claude') {
+      const pid = this.hooks.get(t.id)?.pid
+      if (!pid || !pidAlive(pid)) return undefined
+      try {
+        return isClaudeCmd(procRead.cmd(pid)) ? pid : undefined
+      } catch {
+        return undefined
+      }
+    }
+    const pid = holderOf(t.file)
+    try {
+      return pid && /(^|\/|\0)codex/.test(procRead.cmd(pid)) ? pid : undefined
+    } catch {
+      return undefined
+    }
+  }
+
+  /** Every 2.5 s and at a Stop hook: the conversations waiting to continue here whose turn is over are moved. */
+  private async continuePending(now = Date.now()): Promise<void> {
+    for (const id of [...this.continuing.keys()]) {
+      if (this.moving.has(id)) continue
+      const t = this.store.get(id)
+      if (!t || this.paneFor(id)) {
+        this.continuing.delete(id)
+        this.persist()
+        this.bump()
+        continue
+      }
+      let s = this.toSession(t, now)
+      let stopped = false
+      if (s.watchOnly) {
+        // Its turn is never cut: at work (its agents too) or waiting on a dialog in that terminal, it waits.
+        if (s.status === 'working' || s.status === 'needs_user') continue
+        const pid = this.terminalPid(t)
+        if (!pid) continue
+        this.moving.add(id)
+        try {
+          // A wanted end: never a cut, never « paused, pick it back up? ».
+          this.closedByUs.set(id, Date.now())
+          if (!(await this.stopTerminal(pid))) {
+            console.error(`[sessions] ${id.slice(0, 8)} : its terminal's process ${pid} did not stop, left as it is`)
+            this.closedByUs.delete(id)
+            this.continuing.delete(id)
+            this.persist()
+            this.bump()
+            continue
+          }
+          console.log(`[sessions] ${id.slice(0, 8)} : stopped in its terminal (process ${pid}), continues in weevils`)
+          stopped = true
+          s = this.toSession(t, Date.now())
+        } finally {
+          this.moving.delete(id)
+        }
+      }
+      // Its process is gone (stopped just now, or the terminal closed meanwhile): the same conversation, in a pane. (A
+      // Codex one still counts as live for a while after its last line: stopped here, it is known to be gone.)
+      if (s.live && !stopped) continue
+      this.moving.add(id)
+      try {
+        const at = Date.now()
+        await this.relaunch(s)
+        // Reopened, as a message would reopen it (sendOne): an earlier cut is settled, a later end will count.
+        this.cleared.set(id, at)
+        this.closedByUs.delete(id)
+        console.log(`[sessions] ${id.slice(0, 8)} : continued here, in a weevils pane`)
+      } catch (e) {
+        console.error(`[sessions] ${id.slice(0, 8)} : could not continue here: ${(e as Error).message}`)
+      } finally {
+        this.moving.delete(id)
+        this.continuing.delete(id)
+        this.persist()
+        this.bump()
+      }
+    }
   }
 
   /**
@@ -3091,7 +3291,7 @@ export class Weevils {
       pumpForget(name)
     }
     if (IS_MAC) throw new OutboxError(409, tr(M).homeFolderRefused)
-    await this.spawn('claude', cwd, s.title, [...command, text], s.id)
+    await this.spawn('claude', cwd, s.title, text ? [...command, text] : command, s.id)
   }
 
   /** structuredFirst (a string, possibly empty): launch through server/claude-pump.mjs, with this first message.

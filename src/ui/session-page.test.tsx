@@ -7,13 +7,14 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Project, Session, Snapshot } from '../../shared/api.ts'
 
-const calls = vi.hoisted(() => ({ commands: [] as string[], screen: 0, release: null as null | (() => void) }))
+const calls = vi.hoisted(() => ({ commands: [] as string[], screen: 0, release: null as null | (() => void), continued: [] as [string, boolean][] }))
 
 vi.mock('../api', () => ({
   api: {
     session: async () => Promise.reject(new Error('absent')),
     modelControls: async () => ({ threadId: 's', tool: 'claude', models: [{ id: 'opus', label: 'opus', efforts: ['low', 'medium'], defaultEffort: 'medium' }, { id: 'sonnet', label: 'sonnet', efforts: ['low', 'medium'], defaultEffort: 'medium' }], selected: { model: 'sonnet', effort: 'medium' }, active: false, appliesTo: 'next-turn' }),
     command: async (_id: string, c: string) => (calls.commands.push(c), { ok: true }),
+    continueHere: async (id: string, cancel = false) => (calls.continued.push([id, cancel]), { state: 'waiting' }),
     send: (id: string) => new Promise((resolve) => { calls.release = () => resolve({ ok: true, id, delivery: { messageId: 'm1', status: 'accepted' } }) }),
     screen: async () => (calls.screen++, { screen: 'RAW TERMINAL' }),
     transcribeInfo: async () => ({ enabled: false }),
@@ -169,10 +170,35 @@ describe('session page header', () => {
     expect(text(host)).not.toContain('p-7f3a9c')
   })
 
-  it('a session opened outside weevils says so in plain words', async () => {
-    render(<PageView page={{ kind: 'session', id: 's1' }} />, [session({ controllable: false })])
+  it('a conversation run in a terminal says why in one line, and its box offers Continue here', async () => {
+    render(<PageView page={{ kind: 'session', id: 's1' }} />, [session({ controllable: false, watchOnly: true, origin: 'terminal' })])
     await flush()
-    expect(host.querySelector<HTMLInputElement>('.composer input')!.placeholder).toBe('opened outside weevils: read only')
+    const field = host.querySelector<HTMLInputElement>('.composer input')!
+    expect(field.placeholder).toBe('Running in a terminal on vps.')
+    expect(field.disabled).toBe(true)
+    expect(text(host)).not.toMatch(/read only/i)
+    const go = host.querySelector<HTMLButtonElement>('.composer .continue-here')!
+    expect(text(go)).toBe('Continue here')
+    await act(async () => go.click())
+    expect(calls.continued).toEqual([['s1', false]])
+  })
+
+  it('asked during a turn, the box says it continues here when the turn ends, and the same tap cancels', async () => {
+    calls.continued = []
+    render(<PageView page={{ kind: 'session', id: 's1' }} />, [session({ controllable: false, watchOnly: true, origin: 'terminal', status: 'working', continueHere: 'waiting' })])
+    await flush()
+    expect(host.querySelector<HTMLInputElement>('.composer input')!.placeholder).toBe('Running in a terminal on vps. It continues here when this turn ends.')
+    const cancel = host.querySelector<HTMLButtonElement>('.composer .continue-here')!
+    expect(text(cancel)).toBe('Cancel')
+    await act(async () => cancel.click())
+    expect(calls.continued).toEqual([['s1', true]])
+  })
+
+  it('a terminal conversation weevils cannot take (a delegated Codex screen) says why, with nothing to tap', async () => {
+    render(<PageView page={{ kind: 'session', id: 's1' }} />, [session({ controllable: false, origin: 'terminal' })])
+    await flush()
+    expect(host.querySelector<HTMLInputElement>('.composer input')!.placeholder).toBe('Running in a terminal on vps.')
+    expect(host.querySelector('.composer .continue-here')).toBeNull()
   })
 })
 

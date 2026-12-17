@@ -85,6 +85,20 @@ const NOT_POSTS = new Set<ForYouKind>(['milestone', 'stat', 'improve', 'insight'
 export const MAIL_LINE_MAX = 140
 /** A session's line in the stream: what it did, said in passing. The whole closing words unfold under it. */
 export const HEADLINE_MAX = 110
+/** Cards between two headlines in the signature colour (card.glow): a moment now and then, never a stream of them. */
+export const GLOW_EVERY = 6
+
+/** The stream as shown, with the signature colour kept on the first of any GLOW_EVERY cards in a row that ask for it. */
+export function thinGlow(items: ForYouItem[]): ForYouItem[] {
+  let last = -GLOW_EVERY
+  return items.map((i, k) => {
+    if (!i.card?.glow) return i
+    if (k - last >= GLOW_EVERY) { last = k; return i }
+    const { glow: _glow, ...card } = i.card
+    return { ...i, card }
+  })
+}
+
 /** The curator's line for a result: a colleague's message in a chat, a little longer than the cut headline. */
 export const LINE_MAX = 240
 /** The closing words kept for the unfold. */
@@ -2278,7 +2292,7 @@ export class ForYou {
         if (!grouped.some(i => i.id === spec.anchor)) continue
         grouped = groupResult(grouped, spec, resultFinal(spec, this.shelf, this.s.items.find(i => i.id === spec.anchor)?.cwd), cur)
       }
-      return { rev: this.s.rev, items: grouped, pulse: this.pulse(snap, now) }
+      return { rev: this.s.rev, items: thinGlow(grouped), pulse: this.pulse(snap, now) }
     })
   }
 

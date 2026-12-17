@@ -14,7 +14,7 @@ import type { UsageInfo } from '../shared/infra.ts'
 import {
   ForYou, KEEP_MS, LIVE_REACH, MAX_CARDS, MAX_FEED, MAX_ITEMS, MAX_MEDIA, MEDIA_JOIN_MS, OFFLINE_AFTER_MS, POOL_LINE, REFRESH_MS,
   HEADLINE_MAX, arrange, keepLive, cleanTitle, headline, firstLine, foryouRoutes, lastWords, withoutPaths, type ForYouDeps, type ForYouHost, type MachineState,
-  resultTitleLine, trackName, TRACK_MS,
+  resultTitleLine, thinGlow, trackName, TRACK_MS,
 } from './foryou.ts'
 import M from './i18n/foryou.ts'
 import { withLang } from './i18n.ts'
@@ -2364,5 +2364,12 @@ describe('card words in plain language (server/foryou-words.ts)', () => {
     expect(parseCardWords('{"headline": "Arcane episode 3 is playing on your TV", "sentence": "In English, with French subtitles.", "glow": true}')).toEqual({ head: 'Arcane episode 3 is playing on your TV', line: 'In English, with French subtitles.', glow: true })
     expect(parseCardWords('{"headline": "x", "quiet": true}')).toEqual({ quiet: true })
     expect(parseCardWords('no json')).toBeNull()
+  })
+})
+
+describe('the signature colour on a headline', () => {
+  it('is a moment now and then: the first of any six cards in a row that ask for it', () => {
+    const items = Array.from({ length: 9 }, (_, k) => ({ id: `b:${k}`, kind: 'boss', tone: 'result', at: k, who: 'session', text: 'x', card: { head: `Card ${k}`, glow: true } }) as ForYouItem)
+    expect(thinGlow(items).map((i) => !!i.card?.glow)).toEqual([true, false, false, false, false, false, true, false, false])
   })
 })

@@ -1,13 +1,13 @@
 # Status
 <!-- Rewritten (never appended) when where the project stands changes, by the agent that landed the work. 50 lines at most. The italic line says when, by whom and at which commit. -->
 
-_Updated 2026-12-18 by claude (session 71baa700) · commit b7371b49_
+_Updated 2026-12-18 by claude (session ffa25733) · commit edd47d66_
 **Health:** on track; every open request was checked against what is served on 13 Dec (r1166), the rest is listed.
 
 ## Now
 
 - The weevil walks on a leaf, inspects a dewdrop, and yields immediately to the first posts. Loading, syncing and empty states have no visible captions. Conversation motion stays intact (D-48, D-51). Physical iPhone performance review waits in T-18.
-- Six additional themes: Mist, Glade and Floe follow device light/dark; Orbit, Arcade and Ribbon bring distinct worlds. Browser review and focused tests pass; physical-phone review waits in T-17.
+- Themes for v1: 21 kept by the person on 18 Dec (D-75), System first; 13 retired, each mapped to the closest kept one. Physical-phone review waits in T-17.
 - One install line on Mac and Linux; the onboarding runs once at first launch (the person connects their own AI, then
   the phone, then whether to keep their conversations) and ends at their first real request.
 - Every Claude Code and Codex session by project, on several machines (a main one, others through a tunnel), new work

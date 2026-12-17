@@ -1331,3 +1331,17 @@ html ::-webkit-scrollbar { display: none; }
 .nx-recent-scroll::-webkit-scrollbar { display: none; }
 .nx-recent-scroll:has(> :nth-child(7)) { padding-bottom: 14px; mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent); background: var(--agent); }
 .nx-recent.nx-recent-row { height: 28px; }
+
+/* A page in weevboss's thread (next/src/page-peek.tsx, docs/design/chat-pages.md): the page itself under the reply
+   that links it, at the reading column's width, scrolling inside its own height so the thread always shows above and
+   below it on a phone. Its own ground sets it apart: no line, no frame, the theme's bubble corners. */
+.nx-page-in {
+  margin: 10px 0 0;
+  height: min(64dvh, 600px);
+  border-radius: var(--bubble-r, 0);
+  overflow: hidden;
+  background: color-mix(in oklab, var(--ink) 6%, transparent);
+  overscroll-behavior: contain;
+}
+.nx-page-in iframe { display: block; width: 100%; height: 100%; border: 0; }
+@media (min-width: 900px) { .nx-page-in { height: min(70dvh, 680px); } }

@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>weevils 1.1: it looks after itself</title>
+<meta name="description" content="Updates install quietly and step back if anything breaks. You can always send. Codex carries on when Claude runs out. Thirteen new looks.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=Geist:wght@400..650&display=swap">
+<link rel="stylesheet" href="base.css">
+<link rel="stylesheet" href="release.css">
+</head>
+<body>
+<main>
+
+  <header class="hero">
+    <div class="wrap">
+      <p class="hero-top"><span>Version 1.1</span><span>December 2026</span></p>
+      <h1>weevils now looks after itself.</h1>
+      <p class="lede">Updates install quietly and step back if anything breaks. You can always send, even while an agent works. Codex carries on when Claude runs out. And there are thirteen new looks.</p>
+    </div>
+    <div class="fan" aria-hidden="true">
+      <img src="media/orbit.webp" alt="" width="600" height="1298" class="side l2">
+      <img src="media/glade.webp" alt="" width="600" height="1298" class="side l1">
+      <img src="media/system.webp" alt="" width="600" height="1298" class="mid">
+      <img src="media/arcade.webp" alt="" width="600" height="1298" class="side r1">
+      <img src="media/console.webp" alt="" width="600" height="1298" class="side r2">
+    </div>
+  </header>
+
+  <nav class="index" aria-label="Chapters">
+    <div class="index-row">
+      <a href="#updates">Updates</a>
+      <a href="#sending">Sending</a>
+      <a href="#codex">Codex</a>
+      <a href="#links">Links</a>
+      <a href="#mac">Mac</a>
+      <a href="#looks">Looks</a>
+      <a href="#more">More</a>
+    </div>
+  </nav>
+
+  <section id="updates" class="chapter" style="--ground:#D3E5F5; --tint:#BCD6EE">
+    <div class="wrap split">
+      <div class="stack copy">
+        <h2>Updates install themselves, and step back if anything breaks.</h2>
+        <p>A new version waits until no agent is working, then installs. weevils has to come back up and answer on its own. If it doesn't, it returns to the version before, tells you in one calm line, and never tries that version again.</p>
+      </div>
+      <div class="flow" data-flow="ok">
+        <div class="seg" role="group" aria-label="What happens after the install">
+          <button type="button" aria-pressed="true" value="ok">It starts</button>
+          <button type="button" aria-pressed="false" value="back">It doesn't start</button>
+        </div>
+        <ol class="path">
+          <li>A new version is out</li>
+          <li>It waits until no agent is working</li>
+          <li>It installs</li>
+          <li>weevils restarts and must answer</li>
+          <li class="end ok"><b>It stays.</b> At most one “What's new” a week tells you about it.</li>
+          <li class="end back"><b>It goes back by itself</b> to the version before, says so in one line, and skips that version for good.</li>
+        </ol>
+      </div>
+    </div>
+    <div class="wrap facts">
+      <div><b>Go back any time</b><span>Settings, under “more”, then Version: two taps.</span></div>
+      <div><b>Rather choose?</b><span>“Ask me” holds each version for “Update now”. “Never” keeps weevils where it is.</span></div>
+      <div><b>Your changes come along</b><span>What you changed in weevils travels onto the new version. A change that no longer fits is set aside, never lost, and your agent brings it back.</span></div>
+    </div>
+  </section>
+
+  <section id="sending" class="chapter" style="--ground:#E2F1E0; --tint:#CFE7CB">
+    <div class="wrap split">
+      <div class="stack copy">
+        <h2>You can always send.</h2>
+        <p>Write while an agent is working: your message waits right behind its turn, at the foot of the thread, and goes the moment the turn ends. In a hurry? “Send now” stops the turn and sends it at once.</p>
+      </div>
+      <div class="thread" aria-live="polite">
+        <div class="t-msg t-agent">Comparing the three hosting plans for you<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span></div>
+        <div class="t-queue"></div>
+        <div class="t-actions">
+          <button type="button" class="btn soft" data-act="write">Write a message</button>
+          <button type="button" class="btn" data-act="now" hidden>Send now</button>
+        </div>
+      </div>
+    </div>
+    <div class="wrap facts">
+      <div><b>Everywhere you talk</b><span>weevboss, Claude Code and Codex sessions, side talks.</span></div>
+      <div><b>Dictation sends itself</b><span>Once its words are written, no extra tap.</span></div>
+      <div><b>Corrections go first</b><span>Tell an agent it's on the wrong track and its turn stops before your words arrive.</span></div>
+    </div>
+  </section>
+
+  <section id="codex" class="chapter dark" style="--ground:#0A101F; --tint:#16203A">
+    <div class="wrap split">
+      <div class="stack copy">
+        <h2>When Claude runs out, Codex carries on.</h2>
+        <p>Reach Claude's limit and the conversation keeps going on Codex: what was waiting goes to it at once, a long message lands on the first try, and it runs its strongest model.</p>
+      </div>
+      <div class="relay" data-engine="claude">
+        <label class="meter">
+          <span class="meter-top"><span>Claude this week</span><b class="num" data-pct>72%</b></span>
+          <input type="range" min="40" max="100" value="72" aria-label="Claude's use this week">
+          <span class="bar" aria-hidden="true"><span></span></span>
+        </label>
+        <div class="engines" aria-live="polite">
+          <div class="engine claude"><b>Claude</b><span>answering</span></div>
+          <div class="engine codex"><b>Codex</b><span>answering, with its strongest model</span></div>
+        </div>
+        <p class="relay-hint">Slide to 100%.</p>
+      </div>
+    </div>
+    <div class="wrap facts">
+      <div><b>Same choices on Codex</b><span>Model and reasoning, picked the way you pick Claude's.</span></div>
+      <div><b>Claude has a switch</b><span>Off in Your factory, under Intelligence, and new work goes to your other AI.</span></div>
+      <div><b>One conversation, one row</b><span>A Codex conversation never splits in the list.</span></div>
+    </div>
+  </section>
+
+  <section id="links" class="chapter" style="--ground:#F4E4D7; --tint:#EBD3C1">
+    <div class="wrap split">
+      <div class="stack copy">
+        <h2>Every link shows where it goes.</h2>
+        <p>A link wears the mark of the place it opens: about a hundred well-known sites with their own logo, any other site with its icon, weevils' mark for its own pages. And agents now link the exact page that does the thing, never a homepage.</p>
+      </div>
+      <figure class="shot">
+        <img src="media/links.webp" width="900" height="508" alt="A weevboss reply with three links: one to a page, marked with the weevils logo; one to a pull request, marked with GitHub's; one to a webhook setting, marked with Stripe's." loading="lazy">
+      </figure>
+    </div>
+    <div class="wrap facts">
+      <div><b>Clean names</b><span>A raw address reads as a short name; the full one shows on hover.</span></div>
+      <div><b>From the home screen</b><span>Links now open from an iPhone's home-screen app.</span></div>
+      <div><b>Saved chats open here</b><span>A chat saved from another app opens inside weevils.</span></div>
+    </div>
+  </section>
+
+  <section id="mac" class="chapter swiss" style="--ground:#FFFFFF; --tint:#F1F1F1">
+    <div class="wrap split">
+      <div class="stack copy">
+        <h2>Macs install and update properly.</h2>
+        <p>Updates work on every Mac again. An Apple Silicon Mac installs natively, even from a Terminal running under Rosetta, and an Intel Mac is told up front that its first install takes an hour or more.</p>
+      </div>
+      <div class="stack proof">
+        <p>Each change is installed on Apple Silicon and Intel Macs with a trace of every file weevils opens. It never reads these:</p>
+        <ul class="folders">
+          <li>Music</li><li>Downloads</li><li>Desktop</li><li>Documents</li><li>Pictures</li>
+        </ul>
+        <p class="quiet">It also stopped looking through other apps' open files to find your running sites.</p>
+      </div>
+    </div>
+    <div class="wrap note">
+      <p><b>A Mac set up with 1.0</b> takes 1.1 by running its install line once more. After that, updates come by themselves.</p>
+    </div>
+  </section>
+
+  <section id="looks" class="chapter looks">
+    <div class="wrap stack copy">
+      <h2>Thirteen new looks.</h2>
+      <p>Pick one in Settings, under theme. System, the calm one, is what a new install wears; your current theme stays until you change it.</p>
+    </div>
+    <div class="rail-wrap">
+      <ul class="rail" aria-label="The new themes">
+        <li data-bg="#F8F8FC"><img src="media/system.webp" width="600" height="1298" alt="weevils in the system theme" loading="lazy"><b>system</b><span>weevils, calm: a paper page by day, near-black at night.</span></li>
+        <li data-bg="#FFFFFF"><img src="media/swiss.webp" width="600" height="1298" alt="weevils in the swiss theme" loading="lazy"><b>swiss</b><span>A poster: white paper, heavy type, one red.</span></li>
+        <li data-bg="#F9F6F1"><img src="media/paper.webp" width="600" height="1298" alt="weevils in the paper theme" loading="lazy"><b>paper</b><span>An e-ink page for reading, in a book typeface.</span></li>
+        <li data-bg="#0A0A0A" data-dark><img src="media/console.webp" width="600" height="1298" alt="weevils in the console theme" loading="lazy"><b>console</b><span>A fine terminal at night, in one monospaced face.</span></li>
+        <li data-bg="#151230" data-dark><img src="media/aurora.webp" width="600" height="1298" alt="weevils in the aurora theme" loading="lazy"><b>aurora</b><span>Round panes of glass over a night sky.</span></li>
+        <li data-bg="#E5E1DA"><img src="media/frost.webp" width="600" height="1298" alt="weevils in the frost theme" loading="lazy"><b>frost</b><span>Aurora's glass, without the colours.</span></li>
+        <li data-bg="#E6E6EE"><img src="media/mist.webp" width="600" height="1298" alt="weevils in the mist theme" loading="lazy"><b>mist</b><span>Thin pearl panes, light or dark with your device.</span></li>
+        <li data-bg="#DFEFE4"><img src="media/glade.webp" width="600" height="1298" alt="weevils in the glade theme" loading="lazy"><b>glade</b><span>Leaf-shaped cards, light or dark with your device.</span></li>
+        <li data-bg="#D2E5F6"><img src="media/floe.webp" width="600" height="1298" alt="weevils in the floe theme" loading="lazy"><b>floe</b><span>Blue tiles lifted off the page.</span></li>
+        <li data-bg="#0A101F" data-dark><img src="media/orbit.webp" width="600" height="1298" alt="weevils in the orbit theme" loading="lazy"><b>orbit</b><span>A night sky with rising planets.</span></li>
+        <li data-bg="#E6DEFF"><img src="media/arcade.webp" width="600" height="1298" alt="weevils in the arcade theme" loading="lazy"><b>arcade</b><span>Cartridge labels and bouncing pixel hearts.</span></li>
+        <li data-bg="#F2E0D3"><img src="media/ribbon.webp" width="600" height="1298" alt="weevils in the ribbon theme" loading="lazy"><b>ribbon</b><span>Cream pages bound with satin bookmarks.</span></li>
+        <li data-bg="#F1EFFE"><img src="media/toy.webp" width="600" height="1298" alt="weevils in the toy theme" loading="lazy"><b>toy</b><span>Keys to press: sugar colours, everything round.</span></li>
+      </ul>
+      <div class="rail-nav">
+        <button type="button" class="btn soft" data-step="-1" aria-label="Previous theme">‹</button>
+        <button type="button" class="btn soft" data-step="1" aria-label="Next theme">›</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="more" class="chapter more" style="--ground:#F6F6F9; --tint:#ECECF2">
+    <div class="wrap stack copy">
+      <h2>And a few more.</h2>
+    </div>
+    <div class="wrap folds">
+      <details class="fold">
+        <summary>Threads read cleaner, and terminal sessions show up live.</summary>
+        <ul>
+          <li><b>A conversation you start by hand in a terminal</b> shows in weevils while it runs, read only.</li>
+          <li><b>An agent's steps fold into one quiet line,</b> and on a large screen a thread uses the width.</li>
+          <li><b>When an agent asks you to choose,</b> the answers come as one list: tap one, or tick several, then Send.</li>
+          <li><b>The side bar reads like a mailbox:</b> newest first, in bold while a session works or waits on you.</li>
+          <li><b>Tempo is one choice:</b> Off, Automatic, or Paused, kept across restarts.</li>
+        </ul>
+      </details>
+      <details class="fold">
+        <summary>Conversations take any file, and scroll back without end.</summary>
+        <ul>
+          <li><b>Any file in any box:</b> a PDF, a zip or a text file, not only photos.</li>
+          <li><b>As many photos as you like</b> in one message; they scroll in one row.</li>
+          <li><b>Scrolling back has no end:</b> older messages come page by page, no button.</li>
+          <li><b>Replies arrive word by word,</b> at a steady pace, without jumps.</li>
+          <li><b>Running sites open inside the app,</b> behind your sign-in, from any of your machines.</li>
+        </ul>
+      </details>
+      <details class="fold">
+        <summary>Your own corner of weevils.</summary>
+        <ul>
+          <li><b>Your column</b> opens the side bar: your photo, your name, and the conversations you started outside a project.</li>
+          <li><b>Just for you</b> gathers your memory, requests, automations, pages and look. It lives outside weevils' code, so no update touches it.</li>
+        </ul>
+      </details>
+      <details class="fold">
+        <summary>Work lands on the right machine.</summary>
+        <ul>
+          <li><b>Sessions started together spread</b> across your machines instead of piling onto one.</li>
+          <li><b>The laptop you work on stays responsive:</b> sessions and their builds run at low priority.</li>
+          <li><b>Placement is yours to set:</b> balanced, or a preferred machine such as an always-on server.</li>
+          <li><b>Any agent picks up any project</b> from five short files in its repo: what it's for, where it stands, what's open, what was decided, what landed.</li>
+        </ul>
+      </details>
+      <details class="fold">
+        <summary>Other agents can reach weevboss.</summary>
+        <ul>
+          <li><b>One paste</b> gives weevboss to Codex, Claude Code or any agent on a computer.</li>
+          <li><b>ChatGPT and Claude.ai</b> get a connector that says when a message did not get through, never silent.</li>
+        </ul>
+      </details>
+    </div>
+  </section>
+
+  <footer class="end-note">
+    <div class="wrap stack">
+      <p class="end-big">1.1 arrives by itself.</p>
+      <p>Your weevils installs it while no agent is working. Settings, under “more”, shows the version that runs.</p>
+    </div>
+  </footer>
+
+</main>
+<script src="page.js"></script>
+<script src="release.js"></script>
+</body>
+</html>

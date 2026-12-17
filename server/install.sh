@@ -128,6 +128,24 @@ for f in $(jq -r '.hooks[][]?.hooks[]?.command // empty' "$settings" | awk '{pri
   } ;; esac
 done
 
+# ---------------------------------------------------------------- weevils' own skills
+# What every agent on this machine does the weevils way, from skills/<name>/SKILL.md (the first: weevils-pages, how a
+# page is designed, docs/LINKS.md « Designed pages »). Linked, never copied, so each update brings them along: Claude
+# Code finds them in ~/.claude/skills, Codex in ~/.agents/skills. A folder or file of the person's own with that name
+# is left alone; a link of ours whose skill left the repo goes.
+for skill in "$repo"/skills/*/; do
+  [ -f "${skill}SKILL.md" ] || continue
+  for dir in ~/.claude/skills ~/.agents/skills; do
+    mkdir -p "$dir"
+    target=$dir/$(basename "$skill")
+    if [ -L "$target" ] || [ ! -e "$target" ]; then ln -sfn "${skill%/}" "$target"; fi
+  done
+done
+for link in ~/.claude/skills/* ~/.agents/skills/*; do
+  [ -L "$link" ] && [ ! -e "$link" ] || continue
+  case $(readlink "$link") in "$repo"/skills/*) rm -f "$link" ;; esac
+done
+
 # ---------------------------------------------------------------- the local token
 # What weevils' own commands send to weevilsd to be trusted without the access code (server/http.ts isLocal): one
 # header line in a 0600 file of weevils' data folder, which an automation's jail does not see. weevilsd creates it

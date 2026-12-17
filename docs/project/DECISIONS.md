@@ -2,6 +2,12 @@
 
 <!-- Append-only, newest first. Never rewrite the substance of a past decision: supersede it with a new one and mark the old one "superseded by D-n". The heading alone must state the decision. -->
 
+## D-59 · 2026-12-17 · A page's look comes from its subject, not from the weevils app; every page an agent makes follows one skill shipped with weevils (skills/weevils-pages).
+- **Why:** The owner, 17 Dec: pages must be magnificent for every weevils user, every element useful and understandable; inside a page the weevils aesthetic need not be followed
+- **Instead of:** pages wearing weevils.css by default (page band brief)
+- **From:** claude (session cec0b58c)
+- **Status:** active
+
 ## D-58 · 2026-12-17 · A connected app shows under its app's name only (« ChatGPT », « Claude.ai »), whatever name the assistant gives itself; its messages are signed [from:<app>].
 - **Why:** The owner, 17 Dec: « Ada (ChatGPT) » read as a stranger; just ChatGPT.
 - **From:** claude (session 937cfaba)

@@ -1667,6 +1667,12 @@ uninstall() {
     mv "$HOME/.local/bin/tmux.bak-weevils" "$HOME/.local/bin/tmux"
   fi
   rm -f "$HOME/.local/bin/wv" "$HOME/.local/bin/weevils" "$HOME/.local/bin/weevils-service" "$HOME/.local/bin/weevils-hook" "$HOME/.local/bin/weevils-update" "$HOME/.local/bin/weevilsd"
+  # weevils' skills (server/install.sh links them into the agents' folders): only the links into its clone go.
+  local link
+  for link in "$HOME"/.claude/skills/* "$HOME"/.agents/skills/*; do
+    [ -L "$link" ] || continue
+    case $(readlink "$link") in "${clone:-$HOME/weevils}"/skills/*) rm -f "$link" ;; esac
+  done
   ok "$(t un_bin)"
 
   # (Not on a Mac: the install never writes a crontab there, and reading it asks for a privacy permission.)

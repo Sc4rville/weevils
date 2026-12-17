@@ -1,0 +1,156 @@
+/* weevils pages kit: scaffolding, not a look (skills/weevils-pages/SKILL.md).
+ * Copy it next to index.html, then redefine the tokens in :root for this page's subject: palette, typefaces, radius.
+ * Everything below reads the tokens, so a page changes its whole look by changing them. Delete what you don't use. */
+
+:root {
+  /* Palette: 4 to 6 named roles. light-dark() follows the device; set color-scheme: light or dark to choose one. */
+  color-scheme: light dark;
+  --bg: light-dark(oklch(0.99 0.004 250), oklch(0.17 0.01 250));
+  --surface: color-mix(in oklch, var(--ink) 6%, var(--bg));
+  --surface-2: color-mix(in oklch, var(--ink) 11%, var(--bg));
+  --ink: light-dark(oklch(0.2 0.02 250), oklch(0.96 0.005 250));
+  --ink-2: color-mix(in oklch, var(--ink) 68%, var(--bg)); /* quieter, still AA on --bg */
+  --accent: light-dark(oklch(0.55 0.2 265), oklch(0.75 0.15 265));
+  --on-accent: light-dark(oklch(0.99 0 0), oklch(0.15 0.02 265));
+
+  /* Type: one family or two clearly different ones. */
+  --font-text: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-display: var(--font-text);
+  --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+
+  /* Fluid scale (390 px → 1440 px). A hero can go past --step-5 when it is the page's memorable element. */
+  --step--1: clamp(0.83rem, 0.8rem + 0.15vw, 0.9rem);
+  --step-0: clamp(1rem, 0.96rem + 0.2vw, 1.13rem);
+  --step-1: clamp(1.2rem, 1.12rem + 0.4vw, 1.41rem);
+  --step-2: clamp(1.44rem, 1.3rem + 0.7vw, 1.76rem);
+  --step-3: clamp(1.73rem, 1.5rem + 1.15vw, 2.2rem);
+  --step-4: clamp(2.07rem, 1.7rem + 1.85vw, 2.75rem);
+  --step-5: clamp(2.49rem, 1.9rem + 2.9vw, 3.43rem);
+
+  /* Space: group with bigger gaps between groups than inside them. */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 3rem;
+  --space-8: clamp(3.5rem, 2.5rem + 5vw, 6rem);
+
+  --measure: 65ch;
+  --wrap: 72rem;
+  --gutter: clamp(1rem, 0.6rem + 2vw, 2rem);
+  --radius: 0.75rem;
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --dur: 220ms;
+}
+
+/* ---------------------------------------------------------------- reset */
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body {
+  margin: 0;
+  min-height: 100dvh;
+  background: var(--bg);
+  color: var(--ink);
+  font: 400 var(--step-0) / 1.55 var(--font-text);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+h1, h2, h3, h4, p, figure, blockquote, ul, ol, dl, dd { margin: 0; }
+h1, h2, h3, h4 { font-family: var(--font-display); line-height: 1.1; text-wrap: balance; }
+h1 { font-size: var(--step-5); letter-spacing: -0.025em; }
+h2 { font-size: var(--step-3); letter-spacing: -0.015em; }
+h3 { font-size: var(--step-1); }
+p, li, dd { text-wrap: pretty; }
+img, video, svg, canvas { display: block; max-width: 100%; height: auto; }
+a { color: var(--accent); text-decoration: none; font-weight: 600; }
+a:hover { color: color-mix(in oklch, var(--accent) 80%, var(--ink)); }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
+::selection { background: color-mix(in oklch, var(--accent) 30%, transparent); }
+.num { font-variant-numeric: tabular-nums; }
+.quiet { color: var(--ink-2); }
+[hidden] { display: none !important; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* ---------------------------------------------------------------- layout primitives */
+.wrap { width: min(100% - 2 * var(--gutter), var(--wrap)); margin-inline: auto; }
+.measure { max-width: var(--measure); }
+.stack > * + * { margin-block-start: var(--gap, var(--space-4)); }
+.cluster { display: flex; flex-wrap: wrap; gap: var(--gap, var(--space-3)); align-items: center; }
+.grid { display: grid; gap: var(--gap, var(--space-5)); grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--min, 16rem)), 1fr)); }
+.split { display: grid; gap: var(--gap, var(--space-6)); }
+@media (min-width: 48rem) { .split { grid-template-columns: var(--split, 1fr 1fr); align-items: start; } }
+.bleed { width: 100vw; margin-inline: calc(50% - 50vw); }
+.section { padding-block: var(--space-8); }
+
+/* ---------------------------------------------------------------- components (each reads the tokens) */
+
+/* A surface: one step off the ground, no line around it. */
+.surface { background: var(--surface); border-radius: var(--radius); padding: var(--space-5); }
+
+/* The opening paragraph, a size up. */
+.lede { font-size: var(--step-1); line-height: 1.45; color: var(--ink-2); max-width: 40ch; }
+
+/* A number that means something: <div class="stat"><b>8 min</b><span>faster than last week</span></div> */
+.stat { display: grid; gap: var(--space-1); }
+.stat b { font: 700 var(--step-4) / 1 var(--font-display); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.stat span { color: var(--ink-2); font-size: var(--step--1); }
+
+/* Buttons are filled; the secondary one is a soft tone. */
+.btn { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 44px; padding: 0 var(--space-5); border: 0; border-radius: 999px; background: var(--accent); color: var(--on-accent); font-weight: 650; transition: transform var(--dur) var(--ease-out), background var(--dur); }
+.btn:active { transform: scale(0.97); }
+.btn.soft { background: color-mix(in oklch, var(--accent) 14%, var(--bg)); color: var(--ink); }
+
+/* Filter chips: <div class="chips" role="group"><button aria-pressed="true">All</button>…</div> */
+.chips { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.chips button { min-height: 36px; padding: 0 var(--space-4); border: 0; border-radius: 999px; background: var(--surface); color: var(--ink); font-size: var(--step--1); font-weight: 600; transition: background var(--dur), color var(--dur); }
+.chips button[aria-pressed='true'] { background: var(--ink); color: var(--bg); }
+
+/* Segmented control: same markup as chips, inside one track. */
+.seg { display: inline-flex; padding: 3px; gap: 2px; background: var(--surface); border-radius: 999px; }
+.seg button { min-height: 36px; padding: 0 var(--space-4); border: 0; border-radius: 999px; background: none; font-weight: 600; font-size: var(--step--1); }
+.seg button[aria-pressed='true'] { background: var(--bg); box-shadow: 0 1px 2px color-mix(in oklch, var(--ink) 18%, transparent); }
+
+/* A fold: the summary is the useful sentence. */
+details.fold { background: var(--surface); border-radius: var(--radius); }
+details.fold > summary { list-style: none; cursor: pointer; padding: var(--space-4) var(--space-5); font-weight: 650; display: flex; justify-content: space-between; gap: var(--space-4); }
+details.fold > summary::-webkit-details-marker { display: none; }
+details.fold > summary::after { content: '+'; font-weight: 400; transition: transform var(--dur) var(--ease-out); }
+details.fold[open] > summary::after { transform: rotate(45deg); }
+details.fold > :not(summary) { padding: 0 var(--space-5) var(--space-5); }
+
+/* A table: zebra tone, numbers right, scrolls sideways inside its own box on a phone. */
+.table { overflow-x: auto; border-radius: var(--radius); }
+.table table { width: 100%; border-collapse: collapse; font-size: var(--step--1); }
+.table th, .table td { padding: var(--space-3) var(--space-4); text-align: left; white-space: nowrap; }
+.table th { font-weight: 650; background: var(--surface-2); }
+.table tbody tr:nth-child(even) { background: var(--surface); }
+.table td.n, .table th.n { text-align: right; font-variant-numeric: tabular-nums; }
+
+/* A timeline: dates quiet on the side, events in the main column. */
+.timeline { display: grid; gap: var(--space-5); }
+.timeline > * { display: grid; grid-template-columns: 6.5rem 1fr; gap: var(--space-4); }
+.timeline time { color: var(--ink-2); font-size: var(--step--1); font-variant-numeric: tabular-nums; padding-top: 0.2em; }
+
+/* Media keep their shape. */
+.media { border-radius: var(--radius); overflow: hidden; background: var(--surface); }
+.media > img, .media > video { width: 100%; height: 100%; object-fit: cover; aspect-ratio: var(--ratio, 16 / 10); }
+
+/* Before / after: <div class="ba" style="--pos:50%"><img …before><img …after><input type="range" aria-label="Compare"></div> (page.js wires it) */
+.ba { position: relative; overflow: hidden; border-radius: var(--radius); touch-action: pan-y; }
+.ba > img { display: block; width: 100%; }
+.ba > img + img { position: absolute; inset: 0; height: 100%; object-fit: cover; clip-path: inset(0 0 0 var(--pos, 50%)); }
+.ba > input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: ew-resize; margin: 0; }
+.ba::after { content: ''; position: absolute; top: 0; bottom: 0; left: var(--pos, 50%); width: 2px; background: var(--bg); pointer-events: none; }
+
+/* One orchestrated reveal (page.js reveal()): content is visible without JS. */
+.js [data-reveal] { opacity: 0; transform: translateY(12px); transition: opacity 500ms var(--ease-out), transform 500ms var(--ease-out); transition-delay: calc(var(--i, 0) * 70ms); }
+.js [data-reveal].in { opacity: 1; transform: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; scroll-behavior: auto !important; }
+  .js [data-reveal] { opacity: 1; transform: none; }
+}

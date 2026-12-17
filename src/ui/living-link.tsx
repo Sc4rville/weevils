@@ -292,10 +292,18 @@ export function ChatCopyLink({ href, label }: { href: string; label: string }) {
 
 /** The page itself, in the app: its title, then the page. A page that was deleted says so in one line and takes the
  *  reader back, never an empty frame or the browser's « refused to connect ». */
-export function WebPage({ path, title, pageKind }: { path: string; title: string; pageKind: PageKind }) {
+export function WebPage({ path, title: given, pageKind }: { path: string; title: string; pageKind: PageKind }) {
   const t = useT(M)
   const here = usePageHere(path)
   const goneTitle = useGoneTitle()
+  // Opened from its address alone (a notification, a link from outside), it only knew its slug: its real title.
+  const slug = path.split('/').pop() ?? ''
+  const bare = given === slug.replace(/-/g, ' ')
+  const known = useSyncExternalStore(subscribe, () => titles.get(slug))
+  useEffect(() => {
+    if (bare) refresh()
+  }, [bare])
+  const title = bare ? known?.title ?? given : given
   if (here === false)
     return (
       <Shell slot="agent" kicker={t.kind(pageKind)} title={goneTitle}>

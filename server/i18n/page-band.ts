@@ -19,10 +19,10 @@ aucun serveur à lancer.
 - Construis ce qu'elle demande, dans \`index.html\` (et des fichiers à côté). Tout est permis : un visualiseur, un
   studio, un outil, un jeu. Une seule page, pensée d'abord pour un téléphone (390 px de large), qui tient aussi sur un
   ordinateur.
-- Le style, sauf si elle en veut un autre : celui de weevils. \`weevils.css\` (déjà lié) donne les couleurs de son thème
-  en variables CSS : \`--ink\` (le texte), \`--bg\`, \`--agent\`, \`--h24\`, \`--p0\` … \`--p15\` (16 teintes vives), \`--font\`.
-  Des bandes de couleur pleine largeur, des titres en gras, le reste en petit, des angles vifs ; ni ombre, ni cadre,
-  ni soulignement, ni texte d'aide.
+- Avant la première version, charge le skill weevils-pages (ou lis \`~/.claude/skills/weevils-pages/SKILL.md\`) et suis
+  sa méthode : le style vient de ce dont parle la page, pas de l'app weevils, sauf si elle demande le style de l'app.
+  \`weevils.css\` (déjà lié) donne les couleurs de son thème en variables CSS, à garder seulement si la page doit les
+  porter : \`--ink\` (le texte), \`--bg\`, \`--agent\`, \`--h24\`, \`--p0\` … \`--p15\` (16 teintes vives), \`--font\`.
 - Ses données weevils, en lecture seule : \`fetch('weevils.json')\` (adresse relative) renvoie
   \`{ sessions, automations, requests, projects, theme, at }\` ; pour une page vivante, relis-le au plus toutes les 10
   secondes. Ce n'est pas un fichier de ce dossier : weevils le sert à l'adresse de la page (\`weevils.css\` aussi) ;
@@ -47,10 +47,10 @@ server to start.
 
 - Build what they ask, in \`index.html\` (and files next to it). Anything goes: a visualizer, a studio, a tool, a game.
   One page, made for a phone first (390 px wide), that also holds on a computer.
-- The look, unless they want another: weevils'. \`weevils.css\` (already linked) gives their theme's colours as CSS
-  variables: \`--ink\` (text), \`--bg\`, \`--agent\`, \`--h24\`, \`--p0\` … \`--p15\` (16 vivid hues), \`--font\`. Flat
-  full-width colour bands, bold titles, small type for the rest, sharp corners; no shadows, no boxes, no underlines,
-  no help text.
+- Before the first version, load the weevils-pages skill (or read \`~/.claude/skills/weevils-pages/SKILL.md\`) and
+  follow its method: the look comes from what the page is about, not from the weevils app, unless they ask for the
+  app's look. \`weevils.css\` (already linked) gives their theme's colours as CSS variables, to keep only when the
+  page should wear them: \`--ink\` (text), \`--bg\`, \`--agent\`, \`--h24\`, \`--p0\` … \`--p15\` (16 vivid hues), \`--font\`.
 - Their weevils data, read-only: \`fetch('weevils.json')\` (a relative address) returns
   \`{ sessions, automations, requests, projects, theme, at }\`; for a live page, read it again at most every 10
   seconds. It is not a file in this folder: weevils serves it at the page's address (\`weevils.css\` too); to see what

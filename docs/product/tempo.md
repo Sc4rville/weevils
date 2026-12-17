@@ -14,6 +14,11 @@ Internally, provider meters, capacity, pacing and spend protection remain in `se
 `server/tempo-service.ts`. A model-specific quota cannot apply provider-wide backoff unless a shared meter is full.
 Fable's meter only constrains Fable; other Claude models and Codex retain their own admission checks.
 
+The session route saves a deferred start before replying with HTTP 429 (CLI exit 75). It stores the validated
+brief and author in a private outbox. With `--ask rN`, the ledger and the factory show the same receipt. An
+explicit “now” releases it, and a cancellation or a dispatch elsewhere prevents a second start. The next intake
+skips requests with saved starts. The server links the session to its request on dispatch.
+
 Deferred starts are durable outbox entries. A scheduled step carries its admission entitlement through retry and
 restart, so competing automatic work cannot indefinitely push the promised step forward. Other real constraints
 can still hold it; its text then names the condition. Start now prioritizes that same entry, preserving its identity

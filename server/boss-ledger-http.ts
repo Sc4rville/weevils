@@ -22,10 +22,17 @@ type ReadBody = (req: http.IncomingMessage) => Promise<any>
 
 const text = (v: unknown) => String(v ?? '').replace(/\s+/g, ' ').trim()
 
-export function ledgerRoutes(ledger: Ledger, json: Json, readBody: ReadBody, isLocal: (req: http.IncomingMessage) => boolean): [string, RegExp, Handler][] {
+export function ledgerRoutes(ledger: Ledger, json: Json, readBody: ReadBody, isLocal: (req: http.IncomingMessage) => boolean, held?: () => { ask?: string; messageId: string; error: string }[]): [string, RegExp, Handler][] {
   const by = (req: http.IncomingMessage) => (isLocal(req) ? 'weevboss' : 'user') as 'weevboss' | 'user'
   return [
-    ['GET', /^\/api\/boss\/ledger$/, (_req, res) => json(res, 200, ledger.view())],
+    ['GET', /^\/api\/boss\/ledger$/, (_req, res) => {
+      const view = ledger.view()
+      for (const { ask, messageId, error } of held?.() ?? []) {
+        const row = view.asks.find(a => a.id === ask)
+        if (row) row.heldStart = { messageId, error }
+      }
+      json(res, 200, view)
+    }],
     ['GET', /^\/api\/boss\/asks$/, (_req, res, url) => {
       const f = url.searchParams.get('filter')
       const filter = f === 'all' || f === 'stale' || f === 'done' ? f : 'open'

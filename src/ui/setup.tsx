@@ -420,6 +420,7 @@ export function SetupComposer() {
       {page && (
         <a className="setup-page" href={page} target="_blank" rel="noopener noreferrer">
           {q.name === 'password' ? t.createPassword : t.createKey}
+          <Icon name="arrow" dir="right" />
         </a>
       )}
       {fields.length > 1 && <span className="setup-step">{t.step(f.step + 1, fields.length)}</span>}
@@ -468,7 +469,7 @@ export function SetupComposer() {
         {cancel}
         {canPaste && !text && (
           <button type="button" className="setup-pill setup-paste" onClick={() => void paste()} disabled={busy}>
-            <Icon name="copy" /> {t.paste}
+            <Icon name="copy" /><span>{t.paste}</span>
           </button>
         )}
         <button className="send" type="submit" disabled={(!text.trim() && !q.optional) || busy} aria-label={t.next}>

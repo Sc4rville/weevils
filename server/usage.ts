@@ -52,9 +52,10 @@ export function claudeWindows(d: any): QuotaWindow[] {
     const kind = String(l?.kind ?? '')
     const pct = Math.round(Number(l?.percent ?? 0))
     const resetsAt = time(l?.resets_at)
-    if (/five|session|hour/.test(kind) || l?.group === 'session') add({ kind: 'session', percent: pct, resetsAt })
+    const model = l?.scope?.model
+    if (model || kind === 'weekly_scoped') add({ kind: 'model', label: String(model?.display_name ?? model?.id ?? '') || undefined, percent: pct, resetsAt })
+    else if (/five|session|hour/.test(kind) || l?.group === 'session') add({ kind: 'session', percent: pct, resetsAt })
     else if (kind === 'weekly_all') add({ kind: 'week', percent: pct, resetsAt })
-    else if (kind === 'weekly_scoped') add({ kind: 'model', label: String(l?.scope?.model?.display_name ?? l?.scope?.model?.id ?? '') || undefined, percent: pct, resetsAt })
   }
   if (d?.seven_day) add({ kind: 'week', percent: Math.round(Number(d.seven_day.utilization ?? 0)), resetsAt: time(d.seven_day.resets_at) })
   for (const [k, label] of [['seven_day_opus', 'Opus'], ['seven_day_sonnet', 'Sonnet']] as const)

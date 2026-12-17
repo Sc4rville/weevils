@@ -13,6 +13,7 @@ import { useApp } from '../../src/ui/app-context.tsx'
 import { Composer as AppComposer, Prose, UserPhotos, sentPhotos, spring, useAuthors, type Attachment } from '../../src/ui/bits.tsx'
 import { Reply, StreamedDraft, useWatched } from '../../src/ui/convo/thread.tsx'
 import { Presence } from '../../src/ui/convo/presence.tsx'
+import { namesVoice } from '../../src/ui/convo/speakers.ts'
 import { ForYouSide, PostLimits, postChoices, replyToPost, shortTitle } from '../../src/ui/foryou.tsx'
 import { itemSlot, useForYou } from '../../src/ui/foryou-store.ts'
 import { useFollow } from '../../src/ui/follow.ts'
@@ -193,8 +194,31 @@ function SideColumn({ item, conv, opened, alt }: { item: ForYouItem; conv: Conv;
   const authors = useAuthors()
   const calm = useReducedMotion()
   const recursive = item.workstream?.kind === 'self-improvement'
+  const el = useRef<HTMLElement>(null)
+  // The conversation wears exactly its post's colour (2026-12-17): one source, the post as the theme paints it (each
+  // theme has its own surface for a post: glass, paper, a tint), copied onto this column rather than worked out twice.
+  useLayoutEffect(() => {
+    const side = el.current
+    if (!side) return
+    const wear = () => {
+      const post = document.querySelector<HTMLElement>(`[data-fy="${CSS.escape(item.id)}"]`)
+      if (!post) return void (side.style.backgroundColor = side.style.backgroundImage = '')
+      const cs = getComputedStyle(post)
+      side.style.backgroundColor = cs.backgroundColor
+      side.style.backgroundImage = cs.backgroundImage
+    }
+    wear()
+    // A theme picked, its dark half, a post that alternates its shade: worn again.
+    const seen = new MutationObserver(wear)
+    seen.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'class', 'style'] })
+    const post = document.querySelector(`[data-fy="${CSS.escape(item.id)}"]`)
+    if (post) seen.observe(post, { attributes: true, attributeFilter: ['class', 'style'] })
+    const dark = matchMedia('(prefers-color-scheme: dark)')
+    dark.addEventListener('change', wear)
+    return () => { seen.disconnect(); dark.removeEventListener('change', wear) }
+  }, [item.id, alt])
   return (
-    <motion.section className={`fy-side band${alt ? ' fy-alt' : ''}${recursive ? ' recursive-identity' : ''}`} style={itemSlot(item, colors, authors)} aria-label={item.title ?? ''} data-conv={convKey(conv)}
+    <motion.section ref={el} className={`fy-side band${alt ? ' fy-alt' : ''}${recursive ? ' recursive-identity' : ''}`} style={itemSlot(item, colors, authors)} aria-label={item.title ?? ''} data-conv={convKey(conv)}
       initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: calm ? 0 : 0.28 }}
       onPointerDown={(e) => { if (e.pointerType === 'mouse') e.stopPropagation() }}>
       <div className="fy-side-conv">
@@ -275,21 +299,21 @@ function Conversation({ item, opened, conv, title, open, author, messages, worki
       <div className="fy-side-flow" ref={flow}>
         <div className="fy-side-words">
           <AnimatePresence initial={false}>
-            {shown.map((m) => (
+            {shown.map((m, i) => (
               <motion.div key={m.id} className={`fy-side-m${m.role === 'user' ? ' me' : ''}`} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={spring}>
-                <Said m={m} author={author} session={conv.kind === 'session' ? conv.id : undefined} conv={convKey} watched={cameLater(m.id)} />
+                <Said m={m} named={namesVoice(voiceOf(m), i ? voiceOf(shown[i - 1]) : undefined)} author={author} session={conv.kind === 'session' ? conv.id : undefined} conv={convKey} watched={cameLater(m.id)} />
               </motion.div>
             ))}
-            {pending.map((p) => (
+            {pending.map((p, i) => (
               <motion.div key={p.key} className="fy-side-m me" initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, transition: { duration: 0 } }} transition={spring}>
-                <Who name={null} />
+                {!i && namesVoice('you', shown.length ? voiceOf(shown[shown.length - 1]) : undefined) && <Who name={null} />}
                 {p.text && <p className="fy-side-said">{p.text}</p>}
                 <UserPhotos sent={p.photos} />
               </motion.div>
             ))}
           </AnimatePresence>
           {waiting && (
-            <StreamedDraft k={convKey === 'main' ? 'main' : `chat:${convKey}`} snap={draft} conv={convKey} frame={(words) => <div className="fy-side-m"><Who name={author} />{words}</div>}>
+            <StreamedDraft k={convKey === 'main' ? 'main' : `chat:${convKey}`} snap={draft} conv={convKey} frame={(words) => <div className="fy-side-m">{namesVoice('agent', pending.length ? 'you' : shown.length ? voiceOf(shown[shown.length - 1]) : undefined) && <Who name={author} />}{words}</div>}>
               {(part) => <Prose text={part} />}
             </StreamedDraft>
           )}
@@ -318,6 +342,9 @@ function Conversation({ item, opened, conv, title, open, author, messages, worki
   )
 }
 
+/** A message's voice for naming (convo/speakers.ts): a name only where it changes, never this thread's agent after you. */
+const voiceOf = (m: Message) => (m.role === 'user' ? 'you' : m.role === 'orchestrator' ? `o:${m.author ?? ''}` : m.devil ? 'devil' : 'agent')
+
 /** A speaker's name, in bold above its words: « you » for the person (null). */
 function Who({ name }: { name: string | null }) {
   const t = useT(BM)
@@ -326,7 +353,7 @@ function Who({ name }: { name: string | null }) {
 
 /** One message as floating text: the person's words plain (the post they answer quoted on top is left out: the
  *  post is right there in the stream), an agent's with their structure (the app's Prose), a brief by its spoken line. */
-function Said({ m, author, session, conv, watched }: { m: Message; author: string; session?: string; conv: string; watched: boolean }) {
+function Said({ m, named, author, session, conv, watched }: { m: Message; named: boolean; author: string; session?: string; conv: string; watched: boolean }) {
   const authorOf = useAuthors()
   // Another model's answer is written straight into the thread: it grows while that model works.
   const growingDevil = useApp().snap.devil?.working
@@ -335,7 +362,7 @@ function Said({ m, author, session, conv, watched }: { m: Message; author: strin
     const quoted = /^>\s?([^\n]*)\n\n([\s\S]*)$/.exec(caption)
     return (
       <>
-        <Who name={null} />
+        {named && <Who name={null} />}
         {(quoted ? quoted[2] : caption) && <p className="fy-side-said">{quoted ? quoted[2] : caption}</p>}
         <UserPhotos files={userPhotos(m.text)} session={session} />
       </>
@@ -345,14 +372,14 @@ function Said({ m, author, session, conv, watched }: { m: Message; author: strin
     const said = m.say ?? userText(withoutMachinePrefix(m.text))
     return (
       <>
-        <Who name={authorOf(m.author).name} />
+        {named && <Who name={authorOf(m.author).name} />}
         <Prose text={said.length > 420 ? `${said.slice(0, 419).trimEnd()}…` : said} />
       </>
     )
   }
   return (
     <>
-      <Who name={author} />
+      {named && <Who name={author} />}
       <Reply id={m.id} text={withoutMachinePrefix(m.text)} at={m.at} conv={conv} watched={watched} growing={!!m.devil && !!growingDevil} stream={m.devil ? `devil:${m.id}` : undefined}>
         {(part) => <Prose text={part} />}
       </Reply>

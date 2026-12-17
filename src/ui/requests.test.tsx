@@ -23,8 +23,8 @@ const view: LedgerView = {
   digestTokens: 0,
 }
 /** How many times the page read the ledger. */
-const reads = vi.hoisted(() => ({ n: 0, sent: [] as string[] }))
-vi.mock('../api', () => ({ api: { main: async (text: string) => { reads.sent.push(text) }, ledger: async () => (reads.n++, view), askAction: async () => ({}) } }))
+const reads = vi.hoisted(() => ({ n: 0, sent: [] as string[], started: [] as string[] }))
+vi.mock('../api', () => ({ api: { startHeld: async (id: string) => { reads.started.push(id) }, startRequest: async (id: string) => { reads.sent.push(id) }, ledger: async () => (reads.n++, view), askAction: async () => ({}) } }))
 for (let p: object | null = HTMLElement.prototype; p; p = Object.getPrototypeOf(p)) if (Object.hasOwn(p, 'animate')) delete (p as { animate?: unknown }).animate
 globalThis.fetch = (async () => new Response('{}')) as typeof fetch
 
@@ -402,5 +402,17 @@ it('a queued request states its start condition and offers Start now before open
  expect(host.textContent).toContain('Starts when you tap Start now.')
  const start = [...host.querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent === 'Start now')!
  await act(async () => start.click())
- expect(reads.sent.at(-1)).toBe('Start request r8 now: Shorten the onboarding')
+ expect(reads.sent.at(-1)).toBe('r8')
+})
+
+it('the actual scheduled time and Start now belong to this receipt, without a second brief', async () => {
+  view.asks[0].heldStart = { messageId: 'scheduled-start-123', error: 'Scheduled for 08:15.' }
+  try {
+    await show([])
+    expect(host.textContent).toContain('Scheduled for 08:15.')
+    const before = reads.sent.length
+    await act(async () => host.querySelector<HTMLButtonElement>('.req-wait button')!.click())
+    expect(reads.started).toEqual(['scheduled-start-123'])
+    expect(reads.sent).toHaveLength(before)
+  } finally { delete view.asks[0].heldStart }
 })

@@ -2,6 +2,9 @@
 // starts under the mode's line with the model of Tempo's table; the person's own start passes in every mode; a Hold
 // repo starts nothing but their word; a held start answers 429 in the mode's words. /fast needs the money cap.
 import fs from 'node:fs'
+import http from 'node:http'
+import { execFile } from 'node:child_process'
+import { TEST_LOCAL_TOKEN } from '../test/local-token.ts'
 import os from 'node:os'
 import path from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -113,5 +116,112 @@ describe('Tempo’s door', () => {
     expect(e.message).toMatch(/money cap/)
     const off = await w.command('any', '/fast off').catch((x) => x)
     expect(off?.status).not.toBe(402)
+  })
+})
+
+describe('Session starts from the validated POST /api/sessions input', () => {
+  const drain = () => new Promise<void>(resolve => setImmediate(resolve))
+  const input = { projectId: 'divers', tool: 'claude', text: 'Private agent brief', machineId: 'vps', from: 'weevboss', ask: 'r1' } as const
+  async function setup() {
+    const { SessionStarts } = await import('./session-starts.ts')
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'starts-'))
+    const { Ledger } = await import('./boss-ledger.ts')
+    const ledger = w.ledger = new Ledger({ dir, model: async () => '{}', host: {
+      sessions: () => [], journal: () => [], turnRunning: () => false, lang: () => 'en', user: () => 'Test',
+      detail: async () => { throw Error('unexpected session') },
+    } })
+    const a = ledger.add('Fix the header')
+    const link = vi.spyOn(ledger, 'link')
+    w.tempo = await tempo()
+    const starts = new SessionStarts(w, dir)
+    starts.start()
+    return { starts, a, link, notify: () => ledger.add('Another request'), reload: () => new SessionStarts(w, dir) }
+  }
+
+  it('weevils new exits 75 only after its start is saved and the same job can be released', async () => {
+    const { starts, link } = await setup()
+    await w.tempo!.setMode('pause')
+    const server = http.createServer(async (req, res) => {
+      if (req.url !== '/api/sessions') return res.writeHead(404).end()
+      let data = ''
+      for await (const chunk of req) data += chunk
+      try {
+        res.end(JSON.stringify(await starts.request(req, JSON.parse(data), () => 'weevboss')))
+      } catch (e) {
+        res.writeHead(e instanceof OutboxError ? e.status : 500).end(JSON.stringify({ error: String(e) }))
+      }
+    })
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+    try {
+      const port = (server.address() as { port: number }).port
+      const env = { PATH: process.env.PATH, HOME: fs.mkdtempSync(path.join(os.tmpdir(), 'cli-home-')), WEEVILS_PORT: String(port), WEEVILS_LANG: 'en', CODEX_THREAD_ID: 'test-boss' }
+      const dir = path.join(env.HOME, '.local', 'share', 'weevils')
+      fs.mkdirSync(dir, { recursive: true })
+      fs.writeFileSync(path.join(dir, 'local-token'), `X-Weevils-Local: ${TEST_LOCAL_TOKEN}\n`, { mode: 0o600 })
+      const result = await new Promise(resolve => execFile('bash', [path.join(import.meta.dirname, 'weevils-cli'), 'new', 'divers', input.text, '--ask', 'r1', '--on', 'vps'], { env },
+        (error, _, stderr) => resolve({ code: error?.code, stderr })))
+      expect(result).toMatchObject({ code: 75, stderr: expect.stringContaining('paused') })
+      const [row] = starts.box.heldStarts()
+      expect(row.ask).toBe('r1')
+      expect(starts.box.startNow(row.messageId)).toBe(true)
+      await drain()
+      await drain()
+      expect(r.call).toHaveBeenCalledOnce()
+      expect(link).toHaveBeenCalledWith('r1', 'new-session')
+    } finally { server.close() }
+  })
+
+  it('saves the actual held brief once and dispatches at the promised time without another intake or CLI call', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+    try {
+      const { starts, link, reload } = await setup()
+      await starts.create({ ...input, projectId: 'other', ask: undefined })
+      r.call.mockClear()
+      await expect(starts.create(input)).rejects.toThrow(/Scheduled for/)
+      await expect(starts.create(input)).rejects.toThrow(/Scheduled for/)
+      const rows = starts.box.heldStarts()
+      expect(rows).toHaveLength(1)
+      expect(rows[0].text).toBe('Fix the header')
+      await drain()
+      vi.clearAllTimers()
+      const restored = reload()
+      expect(restored.box.heldStarts()).toEqual(rows)
+      restored.start()
+      await drain()
+      await vi.advanceTimersByTimeAsync(rows[0].retryAt! - Date.now() - 1)
+      await drain()
+      expect(r.call).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(1)
+      await drain()
+      await drain()
+      expect(r.call).toHaveBeenCalledOnce()
+      expect(r.call).toHaveBeenCalledWith('POST', '/api/sessions', expect.objectContaining({ text: expect.stringContaining(input.text), model: 'opus' }))
+      expect(link).toHaveBeenCalledWith('r1', 'new-session')
+      expect(restored.box.heldStarts()).toEqual([])
+    } finally { vi.useRealTimers() }
+  })
+
+  it.each(['tap', 'now', 'maintenant', 'not now', 'pas maintenant', 'dropped'])('honours %s while paused', async action => {
+    const { starts, a, link, notify } = await setup()
+    await w.tempo!.setMode('pause')
+    await expect(starts.create(input)).rejects.toThrow(/paused/)
+    const id = starts.box.heldStarts()[0].messageId
+    if (action === 'now') {
+      expect(w.ledger!.startNow(a.id, 'Start now')).toBe(true)
+      expect(a.why).toBe('you-said-now')
+    } else if (action === 'tap') {
+      expect(starts.box.startNow(id)).toBe(true)
+      starts.box.startNow(id)
+    } else {
+      if (action === 'dropped') a.status = action
+      else Object.assign(a, { more: [{ from: 'user', quote: action }] })
+      notify()
+    }
+    await drain()
+    await drain()
+    const count = ['tap', 'now', 'maintenant'].includes(action) ? 1 : 0
+    expect(r.call).toHaveBeenCalledTimes(count)
+    expect(link).toHaveBeenCalledTimes(count)
+    expect(starts.box.heldStarts()).toEqual([])
   })
 })

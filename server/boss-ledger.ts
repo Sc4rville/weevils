@@ -519,6 +519,17 @@ export class Ledger {
     a.progressAt = Math.max(a.progressAt, m.at)
   }
 
+  /** An authenticated tap changes the timing of this request, without capturing a new task. */
+  startNow(id: string, quote: string) {
+    const a = this.ask(id)
+    if (!a || a.kind !== 'task' || a.status !== 'open') return false
+    const at = this.now()
+    this.merge(a, { src: `start-now-${at}`, from: 'user', quote, at })
+    this.rehandle(a)
+    this.save()
+    return true
+  }
+
   add(text: string, o: { goal?: string; quote?: string; src?: string; from?: string; kind?: 'task' | 'question' } = {}): Ask {
     const t = oneLine(text)
     if (!t) throw new Error('empty request') // i18n-ignore : API guard, the CLI checks first

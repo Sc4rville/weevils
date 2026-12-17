@@ -10,6 +10,7 @@ import { ThinkStore } from './think.ts'
 import { previewTarget } from './preview-target.ts'
 import { openSiteFile, siteFile, siteKey, siteKeyOk } from './site.ts'
 import { loadTokens, saveTokens as saveDeviceTokens } from './device-tokens.ts'
+import { SessionStarts } from './session-starts.ts'
 import { Outbox, OutboxError } from './outbox.ts'
 import { executeOutbox, originOf, outboxRoute } from './outbox-http.ts'
 import { CaptureTokens, CAPTURE_TTL_MS } from './capture-tokens.ts'
@@ -771,10 +772,12 @@ const paidSince = async (since: number, now: number): Promise<number> => {
   }
   return usd + (podRate.perHour * Math.max(0, now - since)) / 3600_000
 }
+const starts = new SessionStarts(w, path.join(DATA_DIR, 'session-starts'))
 const tempo = ORCHESTRATOR
   ? new TempoService({
       dir: DATA_DIR,
       accounts: tempoAccounts,
+      held: id => starts.has(id),
       machines: tempoMachines,
       sessions: () => w.snapshot().sessions,
       projects: () => w.snapshot().projects,
@@ -1825,31 +1828,10 @@ const routes: [string, RegExp, Handler][] = [
   }],
   ['POST', /^\/api\/sessions$/, async (req, res) => {
     const body = await readBody(req)
-    const tool = body.tool === 'codex' ? 'codex' : 'claude'
     // An older weevils command on a machine still takes « --help » for the job: never a session for it.
     if (trustedFrom(req, body, sourceAuthor) && flagOnly(String(body.text ?? ''))) return json(res, 400, { error: tr(M).flagOnly(String(body.text).trim().slice(0, 40)) })
     if (trustedFrom(req, body, sourceAuthor)) saysFor(String(body.text ?? ''), body.say)
-    json(
-      res,
-      200,
-      await w.create({
-        projectId: String(body.projectId ?? ''),
-        repo: body.repo ? String(body.repo) : undefined,
-        tool,
-        text: String(body.text ?? ''),
-        machineId: body.machineId ? String(body.machineId) : undefined,
-        ...(typeof body.title === 'string' && body.title.trim() ? { title: body.title } : {}),
-        from: trustedFrom(req, body, sourceAuthor),
-        sourceThreadId: trustedSource(req,body,sourceAuthor),
-        // Tempo: a model and effort named (always honoured), the task's kind, the request it serves, the agent that
-        // asked for it (only a local caller can say who its parent is).
-        ...(typeof body.model === 'string' && /^[a-z0-9.-]{2,40}$/i.test(body.model) ? { model: body.model.toLowerCase() } : {}),
-        ...(typeof body.effort === 'string' && /^[a-z]{2,10}$/.test(body.effort) ? { effort: body.effort } : {}),
-        ...(typeof body.kind === 'string' && /^[a-z]{2,10}$/.test(body.kind) ? { kind: body.kind } : {}),
-        ...(typeof body.ask === 'string' && /^r\d{1,7}$/.test(body.ask) ? { ask: body.ask } : {}),
-        ...(trustedFrom(req, body, sourceAuthor) && typeof body.parentSession === 'string' && /^[a-zA-Z0-9_-]{1,100}$/.test(body.parentSession) ? { parentSession: body.parentSession } : {}),
-      }),
-    )
+    json(res, 200, await starts.request(req, body, sourceAuthor))
   }],
   // « weevils project new <name> » : the folder of a new project, with git (server/project-folder.ts).
   ['POST', /^\/api\/projects\/new$/, async (req, res) => {
@@ -2221,7 +2203,15 @@ const routes: [string, RegExp, Handler][] = [
   ...(threadsApp ? threadsRoutes(threadsApp, json, readBody, isLocal) : []),
   ...(moves ? moves.routes(json, readBody, isLocal) : []),
   // weevboss's requests, goals, work trace and knowledge (server/boss-ledger.ts), main machine only.
-  ...(w.ledger ? ledgerRoutes(w.ledger, json, readBody, isLocal) : []),
+  ['POST', /^\/api\/boss\/asks\/(r\d+)\/now$/, async (req, res, _url, [id]) => {
+    if (!door.speaksForUser(req)) return json(res, 403, { error: tr(M).bossUserOnly })
+    const pending = starts.has(id)
+    if (!w.ledger?.startNow(id, tr(M).startNow)) return json(res, 409, { ok: false })
+    // A held brief wakes on the ledger change. Only unbriefed requests still need weevboss.
+    if (!pending) await w.sendMain(tr(M).startRequest(id), `Use --ask ${id} for this request.`, 'device', { recorded: true })
+    json(res, 200, { ok: true })
+  }],
+  ...(w.ledger ? ledgerRoutes(w.ledger, json, readBody, isLocal, () => starts.box.heldStarts()) : []),
   // The weevil's questions were removed: an old open app only ever hears « nothing » (server/weevil.ts).
   ...weevilRoutes(json),
   // The automation page reads the timers and jobs here too (GET /api/auto/timer:…, job:…).
@@ -2353,6 +2343,7 @@ async function receiveImport(req: http.IncomingMessage, res: http.ServerResponse
 
 const outbox = new Outbox(path.join(DATA_DIR, 'outbox'), task => executeOutbox(task, routes))
 outbox.start()
+starts.start()
 
 const server = http.createServer((req, res) => withLang(requestLang(req), async () => {
   const url = new URL(req.url ?? '/', 'http://local')
@@ -2416,11 +2407,12 @@ const server = http.createServer((req, res) => withLang(requestLang(req), async 
     if (!hasDevice(req) && isLocal(req) && jailedPeer(req.socket) && !jailedAllowed(req.method, url.pathname)) return json(res, 403, { error: tr(M).signInRequired })
     if (!door.tapAllowed(req, req.method, url.pathname) || !door.voiceAllowed(req, url.pathname, viaShortcut)) return json(res, 403, { error: tr(M).bossUserOnly })
     if (req.method === 'GET' && url.pathname === '/api/outbox/capabilities') return json(res, 200, { enabled: true, version: 1 })
-    if (req.method === 'GET' && url.pathname === '/api/outbox/held') return json(res, 200, outbox.heldStarts())
+    if (req.method === 'GET' && url.pathname === '/api/outbox/held') return json(res, 200, starts.box.heldStarts())
     const nowStart = /^\/api\/outbox\/([a-zA-Z0-9_-]{16,120})\/now$/.exec(url.pathname)
     if (req.method === 'POST' && nowStart) {
       if (!door.speaksForUser(req)) return json(res, 403, { error: tr(M).bossUserOnly })
-      return json(res, outbox.startNow(nowStart[1]) ? 200 : 409, { ok: true })
+      const ok = starts.box.startNow(nowStart[1])
+      return json(res, ok ? 200 : 409, { ok })
     }
     const receipt = /^\/api\/outbox\/([a-zA-Z0-9_-]{16,120})$/.exec(url.pathname)
     if (req.method === 'GET' && receipt) {

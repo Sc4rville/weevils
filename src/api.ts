@@ -204,6 +204,7 @@ export const api = {
   mainAttach: (text: string, files: { name: string; type: string; data: string }[]) => send<{ id: string }>('/api/main/attach', { text, files }),
   memory: () => call<{ items: MemoryItem[] }>('GET', '/api/memory'),
   heldStarts: () => call<{ messageId: string; text: string; error: string; retryAt?: number }[]>('GET', '/api/outbox/held'),
+  startRequest: (id: string) => call('POST', `/api/boss/asks/${enc(id)}/now`, {}),
   startHeld: (id: string) => call('POST', `/api/outbox/${enc(id)}/now`, {}),
   ledger: () => call<LedgerView>('GET', '/api/boss/ledger'),
   tempo: () => call<TempoView>('GET', '/api/tempo'),

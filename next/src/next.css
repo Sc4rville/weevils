@@ -85,30 +85,37 @@ html:root :is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) form.composer.
   background: var(--ink); color: var(--agent); background-image: none;
 }
 .nx-composer form.composer.setup-form > .setup-head {
-  display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; padding: 12px 14px 0; font-size: 0.9375rem; line-height: 1.3;
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; padding: 14px 16px 2px; font-size: 0.9375rem; line-height: 1.3;
 }
-.setup-form .setup-label { font-weight: 800; }
-.setup-form .setup-page { margin-left: auto; margin-right: 0; color: inherit; font-weight: 700; text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
+/* Said with contrast and weight, never a line: what is asked reads quiet, the page that makes it reads loud. */
+.setup-form .setup-label { font-weight: 600; letter-spacing: 0; word-spacing: 0.06em; opacity: .7; }
+.setup-form .setup-page { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; margin-right: 0; color: inherit; font-weight: 800; letter-spacing: 0; text-decoration: none; }
+.setup-form .setup-page .ic { width: 14px; height: 14px; }
 .setup-form .setup-step { font-variant-numeric: tabular-nums; opacity: .7; }
-.setup-form .setup-err { flex-basis: 100%; font-weight: 600; }
-:is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) form.composer.setup-form > .setup-row { padding: 2px 8px 2px 14px; }
+.setup-form .setup-err { flex-basis: 100%; font-weight: 700; }
+:is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) form.composer.setup-form > .setup-row { padding: 6px 8px 4px 10px; row-gap: 6px; }
+/* The field is a surface a step off the box's own, not a line under it. */
 .setup-form .setup-row input {
-  flex: 1 1 100%; order: -1; min-width: 0; height: 50px; padding: 8px 2px 4px; margin-right: 6px; border: 0; border-radius: 0;
-  border-bottom: 1.5px solid color-mix(in oklab, currentColor 35%, transparent); background: transparent; color: inherit;
-  font: inherit; font-size: 1.0625rem; caret-color: currentColor; box-shadow: none;
+  flex: 1 1 100%; order: -1; min-width: 0; height: 48px; padding: 0 14px; margin: 0 2px 0 0; border: 0;
+  border-radius: max(8px, calc(var(--box-r, 14px) * .55)); background: color-mix(in oklab, currentColor 11%, transparent);
+  color: inherit; font: inherit; font-size: 1.0625rem; caret-color: currentColor; box-shadow: none; transition: background-color .15s;
 }
-html:root .setup-form .setup-row input:is(:focus, :focus-visible) { outline: 0; box-shadow: none; border-bottom-color: currentColor; }
+html:root .setup-form .setup-row input:is(:focus, :focus-visible) { outline: 0; box-shadow: none; background: color-mix(in oklab, currentColor 16%, transparent); }
 .setup-form .setup-row input.masked:not(:placeholder-shown) { letter-spacing: 0.04em; }
-.setup-form .setup-row input::placeholder { color: inherit; opacity: .55; letter-spacing: 0; }
+.setup-form .setup-row input::placeholder { color: inherit; opacity: .5; letter-spacing: 0; }
 .setup-form :is(.tool-btn, .send) { color: inherit; background: none; }
 html:root .setup-form .send:enabled { color: inherit; background: none; box-shadow: none; border: 0; }
 .setup-form .setup-row .setup-cancel { margin-right: auto; }
 .setup-form .setup-row .setup-paste { margin-left: auto; }
 :is(.nx-composer, .nx-stage .page-foot, .nx-talk-field) .composer.setup-form .setup-paste ~ .send { margin-left: 0; }
-.setup-form :is(.setup-paste, .setup-choice) {
-  display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 14px; margin-block: 4px;
-  border: 1.5px solid currentColor; border-radius: 999px; background: none; color: inherit; font: inherit; font-weight: 700; white-space: nowrap;
+/* Paste, the one thing to do while the field is empty: filled in the box's words' colour. A choice: a soft tone. */
+html:root .setup-form :is(.setup-paste, .setup-choice) {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 38px; padding: 0 16px; margin-block: 2px;
+  border: 0; border-radius: 999px; font: inherit; font-weight: 700; white-space: nowrap; box-shadow: none;
 }
+html:root .setup-form .setup-paste { background: currentColor; }
+html:root .setup-form .setup-paste > * { color: var(--ink); }
+html:root .setup-form .setup-choice { background: color-mix(in oklab, currentColor 14%, transparent); color: inherit; }
 .setup-form :is(.setup-paste, .setup-choice) .ic { width: 16px; height: 16px; }
 .setup-form .setup-choices { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 8px 10px 14px; }
 .setup-form .setup-choices .setup-cancel { margin-left: auto; }

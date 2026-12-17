@@ -51,6 +51,7 @@ import { autoOfSession, slotOf } from './auto-model'
 import { LiveBlock, Words, useFresh } from './convo/live'
 import { Arrive, QueueTag, Reply, continues, isAhead, isStandIn, useMine, useWatched, type MineState } from './convo/thread'
 import { Done, LIFE_OUT, Presence, Rolling, useTurnEnd } from './convo/presence'
+import { namesVoice } from './convo/speakers'
 import { openOut } from './out-link'
 
 /** Ressort commun : léger dépassement, pour que les bandes aient de l'inertie. */
@@ -1757,11 +1758,12 @@ export function Messages({
     if (m.devil) return td.devil
     return session ? (threadLook.authorsInSessions ? author : '') : boss ? '' : author
   }
-  // A session's agent is named only where its words follow another voice's (weevboss's brief, another agent): after
+  // A thread's agent is named only where its words follow another voice's (weevboss's brief, another agent): after
   // your own bubble, which has its shape, and all along a thread where only you two talk, a name over each reply is
-  // noise (the page's head says who answers).
+  // noise (the page's head says who answers). Every thread, not only a session's page (2026-12-17: next's session view
+  // passes no `session` and named the agent after each of your messages again). convo/speakers.ts.
   const named = (m: Message, by: string, prev: string | undefined) =>
-    by === prev || (session && by === 'agent' && !(prev?.startsWith('o:') || prev === 'devil')) ? '' : nameOf(m)
+    !namesVoice(by, prev) ? '' : nameOf(m)
   // What piled up in weevboss's thread while you were away: one card each (src/ui/thread-calm.ts). Never while searching.
   const spans = usePresence(boss && !everything)
   const cards = useMemo(() => (boss && !everything ? folds(messages.slice(cut), spans) : []), [boss, everything, messages, cut, spans])

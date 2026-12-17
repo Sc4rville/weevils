@@ -165,6 +165,8 @@ describe('For you with its side', () => {
     expect(side.querySelector('.fy-side-flow')!.textContent).toContain('make the jump feel right')
     expect(side.querySelector('.fy-side-flow strong')!.textContent).toBe('the jump')
     expect(side.querySelector('.bubble, .msg')).toBeNull()
+    // A name only where the voice changes, never the session's own agent over its replies (convo/speakers.ts).
+    expect([...side.querySelectorAll('.fy-side-who')].map((w) => w.textContent)).toEqual(['you'])
     const field = side.querySelector('textarea')!
     expect(field.placeholder).toBe('Reply to Jump physics')
     for (const words of ['and the double jump?', 'thanks']) {

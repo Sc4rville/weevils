@@ -87,6 +87,7 @@ describe('2 · modes are lines: 25, 50, 75, 90 %', () => {
     const full = state({ accounts: [account(50)] })
     expect(admit(full, { repo: 'weevils', kind: 'usual', word: false })).toMatchObject({ ok: false, why: 'line' })
     expect(admit(full, { repo: 'weevils', kind: 'usual', word: true })).toMatchObject({ ok: true, model: 'opus' })
+    expect(admit(state({ accounts: [account(70)], bucket: { tokens: 0, at: NOW } }), { repo: 'app', kind: 'usual', word: false })).toMatchObject({ ok: false, why: 'line', retryAt: null })
     // At the real limit, not even their word.
     expect(admit(state({ accounts: [account(100)] }), { repo: 'weevils', kind: 'usual', word: true })).toMatchObject({ ok: false })
     // The 5-hour window holds its line too.
@@ -219,6 +220,7 @@ describe('9 · one Tempo, a priority per repo', () => {
     const repos = { a: { priority: 'normal' as const, running: 0, freeSince: NOW - H }, b: { priority: 'focus' as const, running: 0, freeSince: NOW - H }, c: { priority: 'hold' as const, running: 0, freeSince: NOW - H } }
     expect(plan(state(), q, repos).starts.map((s) => s.ask)).toEqual(['r2'])
     expect(plan(state({ bucket: { tokens: 3, at: NOW }, mode: 'max' }), q, repos).starts.map((s) => s.ask)).toEqual(['r2', 'r1'])
+    expect(plan(state({ mode: 'pause', bucket: { tokens: 0, at: NOW } }), [{ ...q[2], word: true }], repos).starts.map(s => s.ask)).toEqual(['r3'])
     expect(plan(state(), [{ ...q[2], word: true }], repos).starts.map((s) => [s.ask, s.why])).toEqual([['r3', 'word']])
   })
   it('the time guarantee: the oldest request of a free repo starts after its wait (Cruise: an hour), inside the line', () => {

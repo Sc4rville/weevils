@@ -4,7 +4,7 @@ import './convo/life.css'
 import { useT } from '../i18n'
 import M from '../i18n/loading'
 
-/** How long content may take before the waiting line says so (calmly). */
+/** How long to wait before announcing a delay to assistive technology. */
 export const LONG_WAIT_MS = 20_000
 
 /** true once <on> has held for <ms> without a break (false again as soon as it stops). */
@@ -19,16 +19,36 @@ export function useLongWait(on: boolean, ms = LONG_WAIT_MS): boolean {
   return on && long
 }
 
-/** A plain loading status, then a patient long-wait message. */
+// A sighted reader sees only the scene. The live region stays in the accessibility tree,
+// including when the request runs long or motion is disabled.
 type LoadingKind = 'loading' | 'feed' | 'messages' | 'opening'
 
-export function Syncing({ className = '', kind = 'loading' }: { className?: string; kind?: LoadingKind }) {
+function Announcement({ label }: { label: string }) {
+  return <span className="wv-announcement" role="status">{label}</span>
+}
+
+export function Syncing({ kind = 'loading' }: { kind?: LoadingKind }) {
   const t = useT(M)
   const slow = useLongWait(true)
+  return <Announcement label={slow ? t.slow : t[kind]} />
+}
+
+/** Fits a single row without covering a conversation or moving its controls. */
+export function WeevilMark({ label, resting = false }: { label: string; resting?: boolean }) {
   return (
-    <span className={`syncing${className ? ` ${className}` : ''}`} role="status" aria-live="polite">
-      <span className="syncing-label">{slow ? t.slow : t[kind]}</span>
+    <span className="wv-mark">
+      <Weevil miniature walking={!resting} />
+      <Announcement label={label} />
     </span>
+  )
+}
+
+export function WeevilEmpty({ label, className = '', inline = false }: { label: string; className?: string; inline?: boolean }) {
+  return (
+    <div className={`weevil-empty${inline ? ' inline' : ''} ${className}`}>
+      <Weevil />
+      <Announcement label={label} />
+    </div>
   )
 }
 
@@ -36,7 +56,7 @@ export function WeevilLoading({ inline = false, kind = 'loading' }: { inline?: b
   return (
     <div className={`weevil-loading${inline ? ' inline' : ''}`}>
       <Weevil walking />
-      <Syncing className="weevil-loading-sync" kind={kind} />
+      <Syncing kind={kind} />
       {!inline && <div className="weevil-skeleton" aria-hidden="true">
         <div className="weevil-skeleton-card"><i /><i /><i /></div>
         <div className="weevil-skeleton-card"><i /><i /><i /></div>

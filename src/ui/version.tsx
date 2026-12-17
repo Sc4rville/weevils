@@ -10,7 +10,7 @@ import M from '../i18n/version'
 import { useApp } from './app-context'
 import { Icon } from './icons'
 import { AppLink } from './living-link'
-import { WeevilLoading } from './loading'
+import { WeevilMark, WeevilLoading } from './loading'
 import { Shell } from './shell'
 import './agent-keys.css'
 
@@ -102,7 +102,7 @@ export function VersionPage() {
                 <div className="ak-card">
                   <div className="ak-card-title">{name(info.current)}</div>
                   {info.channel === 'edge' && <p className="ak-card-text">{t.channelEdge}</p>}
-                  {info.request === 'now' && <p className="ak-card-text" role="status">{t.updating}</p>}
+                  {info.request === 'now' && <WeevilMark label={t.updating} />}
                   {info.request === 'previous' && <p className="ak-card-text" role="status">{t.goingBack}</p>}
                   {!info.request && info.last?.outcome === 'rolled-back' && recent(info.last.at) && info.last.to && <p className="ak-card-text">{t.rolledBack(name(info.last.to))}</p>}
                   {!info.request && info.last?.outcome === 'went-back' && recent(info.last.at) && <p className="ak-card-text">{t.wentBack}</p>}

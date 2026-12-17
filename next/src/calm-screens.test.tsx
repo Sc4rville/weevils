@@ -80,9 +80,9 @@ it('a machine that does not answer: one calm line, no code asked, and « Try now
   expect(asked).toBe(1)
 })
 
-it('the connection dropping shows one small status line that takes no tap', async () => {
+it('the connection dropping shows a walking weevil with a screen-reader announcement', async () => {
   await render(<Reconnecting />)
   const band = host.querySelector('.nx-reconnecting')!
-  expect(band.getAttribute('role')).toBe('status')
-  expect(band.textContent).toBe('reconnecting…')
+  expect(band.querySelector('.wv-mark .walking')).not.toBeNull()
+  expect(band.querySelector('.wv-announcement[role=status]')?.textContent).toBe('reconnecting…')
 })

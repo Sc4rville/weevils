@@ -54,7 +54,7 @@ import { ForYouPage, MediaPage } from './foryou'
 import { AutoPage, AutoRunPage } from './auto-page'
 import { PageInApp } from './proposal'
 import { ChatCopy } from './living-link'
-import { useLongWait, WeevilLoading } from './loading'
+import { WeevilEmpty, useLongWait, WeevilLoading } from './loading'
 import { useThread } from './thread-load'
 import { useOlderMessages } from './older-messages'
 import { ThreadTrouble } from './thread-trouble'
@@ -148,7 +148,7 @@ function ArchivedSessions() {
   const t = useT(NM)
   const list = snap.sessions.filter((s) => s.archived)
   return <Shell slot="agent" kicker="weevils" title={t.archived}>
-    {!list.length && <div className="in meta empty">{t.empty}</div>}
+    {!list.length && <WeevilEmpty label={t.empty} />}
     {list.map((s) => <div key={s.id} className="in archive-entry">
       <button type="button" className="link" onClick={() => push({ kind: 'session', id: s.id })}>{s.title}</button>
       <div className="meta">{toolName(s.tool)} · {status[s.status].label}</div>
@@ -251,7 +251,7 @@ function SessionPage({ id }: { id: string }) {
   // longue attente (gone) : un raté du réseau ou une session pas encore listée se lit « synchronisation… », jamais une panne.
   if (!s)
     return (
-      <Shell slot={held?.slot ?? 'agent'} kicker={held?.kicker ?? 'weevils'} title={goneForGood && !pending.length ? gone : '…'} bodyRef={body} side={held?.side}>
+      <Shell slot={held?.slot ?? 'agent'} kicker={held?.kicker ?? 'weevils'} title={goneForGood && !pending.length ? gone : ''} bodyRef={body} side={held?.side}>
         {/* A session just launched (its first message is on its way) is not gone, only not listed yet. */}
         {goneForGood && !pending.length ? <GoneBack /> : !pending.length && <WeevilLoading />}
       </Shell>
@@ -465,9 +465,10 @@ function FileTree({ files, dir, err, slot, kicker, title, folder, file, intro }:
     return { folders: [...folders].sort((a, b) => a[0].localeCompare(b[0])), leaves: leaves.sort((a, b) => a.localeCompare(b)) }
   }, [files, dir])
   return (
-    <Shell slot={slot} kicker={kicker} title={title} meta={files ? t.files(files.length) : t.reading}>
+    <Shell slot={slot} kicker={kicker} title={title} meta={files?.length ? t.files(files.length) : null}>
       {intro}
       {err && <ErrorBand text={err} />}
+      {!entries && !err && <WeevilLoading inline />}
       {entries?.folders.map(([name, count]) => (
         <Line key={name} ch="/" meta={t.files(count)} onClick={() => folder(dir ? `${dir}/${name}` : name)}>
           <span className="strong">{name}</span>
@@ -483,7 +484,7 @@ function FileTree({ files, dir, err, slot, kicker, title, folder, file, intro }:
           <span className="meta">{t.moreFiles(Math.min(FILES_STEP, entries.leaves.length - shown))}</span>
         </Line>
       )}
-      {entries && entries.folders.length + entries.leaves.length === 0 && <div className="in meta empty">{t.emptyDir}</div>}
+      {entries && entries.folders.length + entries.leaves.length === 0 && <WeevilEmpty inline label={t.emptyDir} />}
     </Shell>
   )
 }
@@ -663,7 +664,7 @@ function NewSessionPage({ projectId }: { projectId: string }) {
           <div ref={repoLabel} className="in label">
             {t.project}
           </div>
-          {any && !allRepos && <div className="in meta empty">…</div>}
+          {any && !allRepos && <WeevilLoading inline />}
           {project.repos.map((r) => (
             <Line key={r} className={repo === r ? 'invert' : ''} ch={repo === r ? '>' : '/'} go={null} meta={any ? undefined : machineName(snap.machines, project.where[r])} onClick={() => setRepo(r)}>
               {r}

@@ -81,4 +81,22 @@
 .weevil-character.paused * { animation-play-state: paused; }
 @media (prefers-reduced-motion: reduce) {
   .weevil-character *, .weevil-character.walking * { animation: none; }
+  /* The waiting pose is a step away from the drop, even without the walk. */
+  .walking :is(.wv-travel, .wv-a, .wv-b) { transform: translateX(-48px); }
+}
+
+/* Visually silent even when the status changes during a long wait. */
+.wv-announcement {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.wv-mark { display: inline-flex; align-items: center; vertical-align: middle; pointer-events: none; }
+.wv-mark .weevil-character {
+  width: 46px;
+  mask-image: radial-gradient(ellipse 52% 64% at 50% 45%, black 70%, transparent 100%);
 }

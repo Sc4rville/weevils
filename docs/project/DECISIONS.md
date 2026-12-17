@@ -2,6 +2,11 @@
 
 <!-- Append-only, newest first. Never rewrite the substance of a past decision: supersede it with a new one and mark the old one "superseded by D-n". The heading alone must state the decision. -->
 
+## D-51 · 2026-12-17 · Waiting and empty scenes communicate through movement alone
+- **Why:** A caption under the weevil repeats the action. The weevil walks while waiting and settles when a list is empty. Screen readers still announce changes. Controls and actionable failures remain readable.
+- **From:** Owner’s follow-up on loading screens.
+- **Status:** active
+
 ## D-50 · 2026-12-17 · Tempo exposes only Automatic work On / Paused, with Start now beside held requests
 - **Why:** Stacked modes, meters, capacity, priorities and money controls made the rhythm hard to understand. One recommended rhythm handles automatic work; the person's latest timing instruction wins. Scheduled retries retain their step and model-specific quotas do not slow the whole provider.
 - **Instead of:** D-35's visible mode ladder, meters, money editor and priority stars. Meter and spend protection remain internal.

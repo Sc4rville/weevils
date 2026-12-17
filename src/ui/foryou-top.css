@@ -150,8 +150,11 @@
 
 .fyt-empty {
   padding-block: 8px;
-  font-size: 0.875rem;
-  opacity: 0.6;
+  justify-content: center;
+  flex: 1;
+}
+.fyt-empty .weevil-character {
+  width: min(112px, 17dvh);
 }
 
 /* A word that can be listened to: four small bars before it, moving only while it is being read aloud. */

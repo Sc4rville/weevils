@@ -4,13 +4,14 @@
 // no box. What it shows is weevils' own: GET /api/factory (server/your-factory.ts), the snapshot, Tempo's own view.
 // Reused from the app: Collapse, Icon, ToolIcon (the providers' monochrome logos), Composer, PageView, Shell, the
 // setup flows (askSetup, openKey: a key found on the machine or signed in by a link is never typed; else the masked field), Tempo (useTempo).
-import { WeevilLoading } from '../../src/ui/loading.tsx'
+import { WeevilMark, WeevilLoading } from '../../src/ui/loading.tsx'
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import type { Optimizer, Project, Session, Snapshot } from '../../shared/api.ts'
 import type { InfraDetail } from '../../shared/infra.ts'
 import { drawerShown, FACTORY_ONLY, type Drawer } from '../../shared/drawers.ts'
 import { KEYS, type Brand, type FactoryIntel, type FactoryMachine, type FactoryView } from '../../shared/your-factory.ts'
 import { useT } from '../../src/i18n/index.ts'
+import LoadingMessages from '../../src/i18n/loading.ts'
 import TM from '../../src/i18n/tempo.ts'
 import { useApp } from '../../src/ui/app-context.tsx'
 import { selfProject } from '../../src/ui/recursive-identity.ts'
@@ -408,6 +409,7 @@ function MachineBand({ m, step, busy, onOpen, onPatch }: { m: FactoryMachine; st
 function MachineState({ m }: { m: FactoryMachine }) {
   const sw = isSwitching(m)
   const word = sw === 'connecting' ? 'connecting…' : sw === 'disconnecting' ? 'switching off…' : m.off ? 'off' : m.away?.why === 'joining' ? 'installing…' : !m.online && !m.here ? 'offline' : ''
+  if (sw || (!m.off && m.away?.why === 'joining')) return <WeevilMark label={word} />
   return word ? <span className="nx-fx-val">{word}</span> : null
 }
 
@@ -427,6 +429,7 @@ function FoldLine({ step, n, word, open, onClick }: { step: number; n: number; w
  *  in its terminal (made on the tap), and it shows up by itself. A server: its address and the password its host
  *  sent; weevils goes in, and weevboss's screen shows it doing the rest. Nothing else to read. */
 function AddMachine({ step, toBoss }: { step: number; toBoss: () => void }) {
+  const loading = useT(LoadingMessages)
   const [kind, setKind] = useState<'pc' | 'server' | null>(null)
   const [line, setLine] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
@@ -464,8 +467,7 @@ function AddMachine({ step, toBoss }: { step: number; toBoss: () => void }) {
         <Band step={step} depth={3} className="nx-fx-steps">
           <p>On it, open a terminal and paste this line:</p>
           <button className="nx-fx-line" onClick={copy} aria-label="Copy the line" disabled={!line}>
-            <code>{line ?? '…'}</code>
-            <span className="nx-fx-copy">{copied ? 'copied' : 'copy'}</span>
+            {line ? <><code>{line}</code><span className="nx-fx-copy">{copied ? 'copied' : 'copy'}</span></> : <WeevilMark label={loading.loading} />}
           </button>
         </Band>
       </Collapse>

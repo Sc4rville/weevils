@@ -1,3 +1,5 @@
+import { WeevilMark } from './loading'
+import LoadingMessages from '../i18n/loading'
 import { noticeKey } from '../../shared/notices.ts'
 import { Notice } from './notice'
 import { useEffect, useRef, useState } from 'react'
@@ -153,6 +155,7 @@ export function AskPanel({
   /** « discuss »: the selection opens a side talk (weevils next, next/src/side-talk.tsx); without it, no such word. */
   onDiscuss?: () => void
 }) {
+  const loading = useT(LoadingMessages)
   const c = useT(C)
   const [copied, setCopied] = useState(false)
   const input = useRef<HTMLInputElement>(null)
@@ -242,15 +245,13 @@ export function AskPanel({
       {answer && (
         <div className="qa-answer" aria-live="polite">
           {a.waiting && !a.shown && (
-            <span className="spin fluo">
-              <Icon name="star" />
-            </span>
+            <WeevilMark label={loading.loading} />
           )}
           {answer.err && <Notice eventId={noticeKey("error:answer", answer.err)} className="strong" role="alert">{answer.err}</Notice>}
           {a.shown && <p className="qa-text">{a.shown}</p>}
           {answer.reply?.hits && (
             <div className="qa-hits">
-              {answer.reply.hits.length === 0 && <div className="meta">{c.nowhere}</div>}
+              {answer.reply.hits.length === 0 && <WeevilMark resting label={c.nowhere} />}
               {answer.reply.hits.map((h, i) => (
                 <button key={`${h.path}:${h.line}:${i}`} className="qa-hit" onClick={() => onHit(h)}>
                   <span className="strong">{hitLabel(h)}</span>

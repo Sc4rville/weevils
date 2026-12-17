@@ -48,7 +48,6 @@ body { overflow: hidden; }
   background: oklch(from var(--c, var(--agent)) calc(l + var(--dl)) calc(c * 1.06) h);
 }
 .nx-who { font-size: 13px; font-weight: 700; margin-bottom: 2px; }
-.nx-empty { opacity: .72; text-align: center; margin: 4px 0 0; }
 .nx-typing { margin: 0 auto; max-width: 720px; padding: 0 var(--pad) 10px; }
 
 /* The box to write in: the app's composer (a `.tone` sub-band, its bare send arrow, + and mic as `.tool-btn`), in its
@@ -186,8 +185,8 @@ html:root .setup-form .send:enabled { color: inherit; background: none; box-shad
 .nx-calm .weevil-character.nx-logo-big { width: min(95%, 330px, 42dvh); height: auto; align-self: center; }
 .nx-center .weevil-loading.inline { width: 100%; }
 .nx-center .weevil-loading.inline .weevil-character { width: min(100%, 390px, 54dvh); }
-.nx-calm, .nx-reconnecting .syncing { animation: wv-arrive var(--life) var(--life-out) both; }
-@media (prefers-reduced-motion: reduce) { .nx-calm, .nx-reconnecting .syncing { animation: none; } }
+.nx-calm, .nx-reconnecting .wv-mark { animation: wv-arrive var(--life) var(--life-out) both; }
+@media (prefers-reduced-motion: reduce) { .nx-calm, .nx-reconnecting .wv-mark { animation: none; } }
 
 @media (prefers-reduced-motion: reduce) {
   .nx-wash { display: none; }
@@ -195,8 +194,7 @@ html:root .setup-form .send:enabled { color: inherit; background: none; box-shad
 /* The connection dropped with the app open: a small flat band just under the top bar (never over its words), above
    everything else, that never takes a tap. */
 .nx-reconnecting { position: fixed; top: calc(env(safe-area-inset-top, 0px) + 58px); left: 50%; transform: translateX(-50%); z-index: 400;
-  pointer-events: none; padding: 6px 12px; color: var(--ink); background: oklch(from var(--agent) calc(l + var(--dl)) calc(c * 1.06) h); }
-.nx-reconnecting .syncing { opacity: .85; }
+  pointer-events: none; }
 
 /* The side bar's bands, as on the original home: weevboss in the recursive signature at the top, then one band per
    project in its colour (weevils itself in the signature too), its sessions under its name, then automations on the

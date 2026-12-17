@@ -1,3 +1,4 @@
+import { WeevilMark } from './loading'
 import { sourceAccessIssue } from './source-access'
 import { TempoLine } from './tempo'
 import { selfProject, improvingProject } from './recursive-identity'
@@ -327,7 +328,7 @@ export function AgentBand() {
           className="chat"
           aria-live="polite"
         >
-          {greeting && !main.length && <Weevil className="wv-welcome" />}
+          {greeting && !main.length && <Weevil walking className="wv-welcome" />}
           <div ref={th.ref} className="ask-thread">
             <Messages messages={main} author="weevboss" working={snap.mainWorking || greeting || !!snap.devil?.working} after={(id) => <>{qa(th.after(id), `${th.a.asking}:${!!th.a.shown}:${th.a.waiting}`)}{chipsOf(id)}</>} chip={chipIn} />
           </div>
@@ -720,7 +721,7 @@ export function FootBand({ toNext = true, factory = false, mark }: { toNext?: bo
         <h2 className="h2" style={{ margin: 0 }}>
           <button className="settings-fold" onClick={fold} aria-expanded={!folded}>{t.settings}</button>
         </h2>
-        <span className="chars meta strong">{offline ? t.reconnecting : ''}</span>
+        <span className="chars meta strong">{offline ? <WeevilMark label={t.reconnecting} /> : null}</span>
       </div>
       <Collapse open={!folded}>
       {!factory && snap.machines.length > 0 && (

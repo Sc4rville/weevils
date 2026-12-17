@@ -1,6 +1,5 @@
 import { pageLinks } from '../../shared/pages'
-import { Weevil } from './weevil'
-import { WeevilLoading } from './loading'
+import { WeevilEmpty, WeevilLoading } from './loading'
 import { LivingLink, livingLink } from './living-link'
 import { LinkMark, Marked } from './link-mark'
 import { isBareLabel, shortLink } from '../../shared/link-brands'
@@ -849,10 +848,7 @@ export function ForYouPage(_: { who?: string } = {}) {
         {/* Keep the scene until the first visible batch, including any posts loaded from history. */}
         {!stream.length && (!fy.feed || older.more) && <WeevilLoading kind="feed" />}
         {!stream.length && fy.feed && !older.more && (
-          <div className="fy-end fy-quiet weevil-empty">
-            <Weevil />
-            <div className="in meta">{t.empty}</div>
-          </div>
+          <WeevilEmpty className="fy-end fy-quiet" label={t.empty} />
         )}
         <div className="fill" />
       </div>

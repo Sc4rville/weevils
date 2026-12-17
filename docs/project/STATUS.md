@@ -1,7 +1,7 @@
 # Status
 <!-- Rewritten (never appended) when where the project stands changes, by the agent that landed the work. 50 lines at most. The italic line says when, by whom and at which commit. -->
 
-_Updated 2026-12-17 by claude (session e1c58713) · commit 5a808ff1_
+_Updated 2026-12-17 by claude (session e1c58713) · commit 0894a2af_
 **Health:** on track; every open request was checked against what is served on 13 Dec (r1166), the rest is listed.
 
 ## Now

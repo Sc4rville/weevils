@@ -66,7 +66,8 @@ export function useHoldSentence() {
   }
 }
 
-/** A thread, read again whenever the server announces a change. */
+/** A thread, read again whenever the server announces a change. On every snapshot (its journal moves with each line
+ *  a running turn writes, long before its ref): cheap, the server reads it without the weevbook's lock. */
 function useThread(id: string) {
   const { snap } = useApp()
   const [view, setView] = useState<ThreadView | null>(null)
@@ -199,7 +200,9 @@ export function WeevbookPage({ projectId }: { projectId?: string }) {
       off = true
       clearTimeout(timer)
     }
-  }, [slug, q, snap.version])
+    // Read again when the weevbook's list moved (Snapshot.threadsRev), not on every snapshot; an older server sends
+    // no revision: every snapshot then, as before.
+  }, [slug, q, snap.threadsRev ?? snap.version])
   const name = (p: string) => snap.projects.find((x) => projectSlug(x.name) === p)?.name ?? p
   const open = (l: ThreadLine) => push({ kind: 'thread', id: l.thread })
   return (

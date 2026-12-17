@@ -63,6 +63,8 @@ export interface ThreadsApp {
   says?(messages: Message[]): Message[]
   /** The topic title of a thread, when one of its sessions was named (server/titles.ts). */
   topic?(thread: string): string | undefined
+  /** Moves when the list of threads changes (Snapshot.threadsRev): the weevbook page reads it again only then. */
+  rev(): number
 }
 
 /** The Claude account of an engine id (its six hex characters) among the user's accounts here; null: the main one. */
@@ -151,13 +153,15 @@ export function startThreads(o: ThreadsAppOptions): ThreadsApp {
   const refresh = async () => {
     const before = sessions.all().length
     const was = [...states].map(([k, v]) => `${k}:${v.state}`).join()
+    const rev = threads.listRev
     await sessions.load().catch(() => undefined)
     const lines = await threads.lines().catch(() => null)
     if (lines) {
       titles = new Map(lines.filter((l) => l.title).map((l) => [l.thread, l.title]))
       states = new Map(lines.map((l) => [l.thread, { state: l.state, updated: l.updated }]))
     }
-    if (sessions.all().length !== before || [...states].map(([k, v]) => `${k}:${v.state}`).join() !== was) w.bump()
+    // A ref that moved changes the weevbook page (Snapshot.threadsRev) even when no row's state did.
+    if (sessions.all().length !== before || threads.listRev !== rev || [...states].map(([k, v]) => `${k}:${v.state}`).join() !== was) w.bump()
   }
   void refresh()
   setInterval(() => void refresh(), 5_000).unref?.()
@@ -185,7 +189,7 @@ export function startThreads(o: ThreadsAppOptions): ThreadsApp {
     for (const r of sessions.all()) if (r.thread === thread) found = realTitle(o.w.titles?.get(r.key.slice(r.key.indexOf(':') + 1))?.title) ?? found
     return found
   }
-  return { threads, rows, start, says: (m) => o.w.says?.attach(m) ?? m, topic }
+  return { threads, rows, start, says: (m) => o.w.says?.attach(m) ?? m, topic, rev: () => threads.listRev }
 }
 
 /** The session's topic title (the renamer's) wins over the thread's, which is often only the first words of the brief

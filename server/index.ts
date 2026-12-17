@@ -259,6 +259,7 @@ if (WEEVBOOK) {
     }
     threadsApp = startThreads({ w, sync, machine: MACHINE.id, dispatcher: ORCHESTRATOR, dataDir: DATA_DIR, home: HOME, claudeDir: CLAUDE_DIR, codexDir: CODEX_DIR, roots: PROJECT_ROOTS, projectsDir: PROJECTS_DIR, preferred: preferredTool(), vault, ...(ORCHESTRATOR ? { moves: moves.moves } : {}), log: (l) => console.log(l) })
     w.threadRows = threadsApp.rows
+    w.threadsRev = threadsApp.rev
     console.log(`[threads] on${ORCHESTRATOR ? ': this machine runs the dispatcher' : ''}`)
   }
 }

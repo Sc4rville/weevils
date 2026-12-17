@@ -20,11 +20,11 @@ import { Dispatcher, type Instruction } from './dispatcher.ts'
 import { PUBLISH_EVERY, factsOf, machineEngines, publishEngines, readEngines, type EngineSource } from './engines.ts'
 import { activeRecently, checkHandoff, handoffEvent, nextHandoff } from './handoff.ts'
 import { HubSync, draft, openLeg, safeTurns } from './hub.ts'
-import { ownTask, parseEngine, parseJournal, slugify, type EventDraft, type JournalEvent, type LegId, type MetaEvent, type Provider } from './journal.ts'
+import { ownTask, parseEngine, parseJournal, slugify, type EventDraft, type JournalEvent, type LegId, type MetaEvent, type Provider, type ThreadMeta } from './journal.ts'
+import { searchSaid } from './search.ts'
 import { OBSERVE_EVERY, STEAL_BOUND, stealable } from './lease.ts'
 import { REQUEST_EXPIRES, beginRun, filedByWeevils, liveness, oursWaiting, saveRun, waitsForEngine } from './live.ts'
 import { pushEvents, readThread, type StartResult } from './start.ts'
-import { threadRefs } from './store.ts'
 import { machinePart } from './sync.ts'
 import { effectOf, holdAll, next, type Turn } from './turn.ts'
 import { MOVE_RULES } from './proposals.ts'
@@ -109,7 +109,11 @@ export class Threads {
   private readonly asked = new Set<string>()
   private readonly handoffs = new Map<string, number>()
   private handoffBusy = false
+  /** The list as last built, its key (the refs), and each thread's handoff, normalised for the search. */
   private refsCache: { key: string; lines: ThreadLine[]; handoffs: Map<string, string> } | null = null
+  /** Each repository's threads by ref, as last read (lines()): only refs that moved are read again. */
+  private refEntries = new Map<string, Map<string, RefEntry>>()
+  private rev = 0
   private published = 0
   private stopped = false
   private timers: NodeJS.Timeout[] = []
@@ -496,7 +500,8 @@ export class Threads {
 
   /** A message for the turn that runs here. */
   async deliverHere(thread: string, text: string) {
-    const events = await this.o.sync.withBook(async () => (await this.o.sync.book.thread(thread))?.journal.events ?? [])
+    // Read without the lock: a message for a running turn never waits behind the writer.
+    const events = await this.o.sync.book.peekEvents(thread)
     const session = openSession(events ?? [], this.me)
     if (!session) throw new Error('no session of this thread runs here') // i18n-ignore: log and journal data
     await this.o.deliver(session, text)
@@ -526,13 +531,9 @@ export class Threads {
   /** The thread's handoff after its last turn: the leg's provider's small model, or the journal (`by: journal`). */
   async rewriteHandoff(id: string) {
     const sync = this.o.sync
-    const read = await sync.withBook(async () => {
-      const th = await sync.book.thread(id)
-      if (!th) return null
-      const p = sync.book.pathOf(id)
-      const previous = p ? await fsp.readFile(path.join(sync.book.abs(p), 'handoff.md'), 'utf8').catch(() => null) : null
-      return { events: th.journal.events, previous }
-    })
+    // Read without the lock; the write below checks again, under it, that nothing came meanwhile.
+    const events = await sync.book.peekEvents(id)
+    const read = events ? { events, previous: await sync.book.peekFile(id, 'handoff.md') } : null
     if (!read || !activeRecently(read.events, this.now())) return
     if (sync.client.seen(id)?.lease?.holder !== this.o.machine) return
     const last = read.events.at(-1)?.seq ?? 0
@@ -555,70 +556,112 @@ export class Threads {
 
   // ---------------------------------------------------------------- what the app reads
 
-  /** Every thread of the weevbook (the hub's when it is here, and this machine's), newest first. */
+  /**
+   * Every thread of the weevbook (the hub's when it is here, and this machine's), newest first.
+   *
+   * Kept per repository and per ref: when refs move (each running session commits about once a minute), only the
+   * threads whose ref moved are read again (meta.json, and for the chosen copy its handoff.md and, unless it waits,
+   * its journal), not all of them (17 Dec audit: 0.7-1.5 s per rebuild with 2,200 threads).
+   */
   async lines(): Promise<ThreadLine[]> {
     const dirs = [this.o.sync.book.gitDir, ...(this.o.sync.status.here ? [this.o.sync.status.hub] : [])]
-    const key = (await Promise.all(dirs.map((d) => gitOut(d, ['for-each-ref', '--format=%(objectname)', 'refs/threads/'])))).join('|')
+    const listed = await Promise.all(dirs.map((d) => gitOut(d, ['for-each-ref', '--format=%(objectname) %(refname)', 'refs/threads/'])))
+    const key = `${dirs.join('|')}\n${listed.join('|')}`
     if (this.refsCache?.key === key) return this.refsCache.lines
-    const by = new Map<string, ThreadLine & { commit: string; dir: string }>()
-    for (const dir of dirs) {
-      for (const r of await threadRefs(dir).catch(() => [])) {
-        if (ownTask(r.meta.title)) continue
-        const cur = by.get(r.id)
-        if (cur && cur.updated >= Date.parse(r.meta.updated)) continue
-        by.set(r.id, { thread: r.id, title: r.meta.title, project: r.meta.project, updated: Date.parse(r.meta.updated), state: r.meta.state, commit: r.commit, dir })
+    const cached = this.refEntries
+    const fresh = new Map<string, Map<string, RefEntry>>()
+    for (const [i, dir] of dirs.entries()) {
+      const before = cached.get(dir)
+      const now = new Map<string, RefEntry>()
+      const changed: { id: string; commit: string }[] = []
+      for (const l of listed[i].split('\n')) {
+        const sp = l.indexOf(' ')
+        if (sp < 0) continue
+        const commit = l.slice(0, sp)
+        const id = l.slice(sp + 1 + 'refs/threads/'.length)
+        const known = before?.get(id)
+        if (known && known.commit === commit) now.set(id, known)
+        else changed.push({ id, commit })
       }
-    }
-    const lines = [...by.values()].sort((a, b) => b.updated - a.updated)
-    const handoffs = new Map<string, string>()
-    for (const dir of dirs) {
-      const mine = lines.filter((l) => l.dir === dir)
-      if (!mine.length) continue
-      const out = await gitOut(dir, ['cat-file', '--batch'], mine.map((l) => `${l.commit}:handoff.md\n`).join(''))
-      let pos = 0
-      for (const l of mine) {
-        const nl = out.indexOf('\n', pos)
-        if (nl < 0) break
-        const head = out.slice(pos, nl)
-        if (head.endsWith('missing')) {
-          pos = nl + 1
-          continue
+      const metas = await catBlobs(dir, changed.map((c) => `${c.commit}:meta.json`))
+      changed.forEach((c, j) => {
+        const text = metas[j]
+        if (text === null) return
+        let meta: ThreadMeta
+        try {
+          meta = JSON.parse(text) as ThreadMeta
+        } catch {
+          return
         }
-        const size = Number(head.split(' ')[2])
-        handoffs.set(l.thread, out.slice(nl + 1, nl + 1 + size))
-        pos = nl + 1 + size + 1
+        now.set(c.id, { commit: c.commit, dir, own: ownTask(meta.title), title: meta.title, project: meta.project, metaUpdated: Date.parse(meta.updated), metaState: meta.state })
+      })
+      fresh.set(dir, now)
+    }
+    this.refEntries = fresh
+
+    // One copy per thread: the newest by its meta.json (the first repository on a tie), never a task weevils started.
+    const by = new Map<string, RefEntry>()
+    for (const dir of dirs) {
+      for (const [id, e] of fresh.get(dir)!) {
+        if (e.own) continue
+        const cur = by.get(id)
+        if (cur && cur.metaUpdated >= e.metaUpdated) continue
+        by.set(id, e)
       }
     }
-    // meta.json says `paused` for a failed turn, `working` for a turn a provider's session left open; the app reads the
-    // journal for those (view.ts): retried by the dispatcher, working; never to be placed, waiting.
-    // Their last event can be the dispatcher's own bookkeeping (a turn held, closed as stopped): the list dates them by
-    // the last thing said, so a thread nobody touched in days does not rise to the top.
-    for (const l of lines) {
-      if (l.state === 'waiting') continue
-      const text = await gitOut(l.dir, ['cat-file', 'blob', `${l.commit}:events.jsonl`])
-      if (!text) continue
-      const { events } = parseJournal(text)
-      l.state = visibleState(events).state
-      const said = [...events].reverse().find((e) => e.type === 'message')
-      if (said) l.updated = Date.parse(said.at)
+    // What only the chosen copy needs, read once per commit: its handoff (kept normalised for the search) and, unless
+    // it waits, its journal. meta.json says `paused` for a failed turn, `working` for a turn a provider's session left
+    // open; the app reads the journal for those (view.ts): retried by the dispatcher, working; never to be placed,
+    // waiting. Their last event can be the dispatcher's own bookkeeping (a turn held, closed as stopped): the list
+    // dates them by the last thing said, so a thread nobody touched in days does not rise to the top.
+    for (const dir of dirs) {
+      const need = [...by.values()].filter((e) => e.dir === dir && e.handoff === undefined)
+      const handoffs = await catBlobs(dir, need.map((e) => `${e.commit}:handoff.md`))
+      need.forEach((e, j) => (e.handoff = handoffs[j] === null ? '' : norm(handoffs[j]!)))
+      const journals = [...by.values()].filter((e) => e.dir === dir && e.metaState !== 'waiting' && e.seen === undefined)
+      for (const e of journals) {
+        const text = await gitOut(dir, ['cat-file', 'blob', `${e.commit}:events.jsonl`])
+        e.seen = null
+        if (!text) continue
+        const { events } = parseJournal(text)
+        const said = [...events].reverse().find((x) => x.type === 'message')
+        e.seen = { state: visibleState(events).state, ...(said ? { updated: Date.parse(said.at) } : {}) }
+      }
     }
+    const lines: ThreadLine[] = [...by.entries()].map(([thread, e]) => ({
+      thread,
+      title: e.title,
+      project: e.project,
+      updated: e.metaState !== 'waiting' && e.seen?.updated !== undefined ? e.seen.updated : e.metaUpdated,
+      state: e.metaState !== 'waiting' && e.seen ? e.seen.state : e.metaState,
+    }))
     lines.sort((a, b) => b.updated - a.updated)
-    const plain = lines.map(({ commit: _c, dir: _d, ...l }) => l)
-    this.refsCache = { key, lines: plain, handoffs }
-    return plain
+    this.refsCache = { key, lines, handoffs: new Map([...by].map(([id, e]) => [id, e.handoff ?? ''])) }
+    this.rev++
+    return lines
   }
 
-  /** The weevbook page: threads by project, or those matching words (titles and handoff.md first, 02-weevbook.md). */
+  /** Moves each time the list of threads changes (a ref moved, a thread came or went): the app reads the list again
+   *  only then (threads-app.ts, Snapshot.threadsRev). */
+  get listRev(): number {
+    return this.rev
+  }
+
+  /** The weevbook page: threads by project, or those matching words (titles first, then handoff.md and what was said,
+   *  02-weevbook.md). */
   async list(o: { project?: string; q?: string } = {}): Promise<ThreadList> {
     const all = await this.lines()
     const projects = [...new Set(all.map((t) => t.project ?? ''))].filter(Boolean).sort()
     let threads = o.project !== undefined ? all.filter((t) => (t.project ?? '') === o.project) : all
     const words = norm(o.q ?? '').split(' ').filter((w) => w.length >= 2)
+    // What was said, too: the messages of the threads on this machine (search.ts, bounded in time, without the lock).
+    const said = words.length ? await searchSaid(this.o.sync.book.dir, words).catch(() => null) : null
     if (words.length) {
       const scored: { t: ThreadLine; score: number }[] = []
       for (const t of threads) {
         const title = ` ${norm(`${t.title} ${t.project ?? ''}`)} `
-        const handoff = norm(this.refsCache?.handoffs.get(t.thread) ?? '')
+        const handoff = this.refsCache?.handoffs.get(t.thread) ?? ''
+        const heard = said?.hits.get(t.thread)
         let score = 0
         let snippet: string | undefined
         for (const w of words) {
@@ -628,6 +671,10 @@ export class Threads {
             score += 1
             const i = handoff.indexOf(w)
             snippet ??= handoff.slice(Math.max(0, i - 40), i + 60).trim()
+          } else if (heard?.words.includes(w)) {
+            // Said in the conversation (thread.md): as much as the handoff, its words around the match as the snippet.
+            score += 1
+            snippet ??= heard.snippet
           }
         }
         if (score) scored.push({ t: { ...t, ...(snippet ? { snippet } : {}) }, score })
@@ -666,10 +713,15 @@ export class Threads {
     }
   }
 
-  /** A thread's journal: this machine's copy, or the hub's when it is newer (or the only one). */
+  /**
+   * A thread's journal: this machine's copy, or the hub's when it is newer (or the only one). Read without the
+   * weevbook's lock (store.ts « reading without the lock »): opening a saved chat never waits behind the writer.
+   */
   async events(id: string): Promise<JournalEvent[] | null> {
     const sync = this.o.sync
-    const local = await sync.withBook(async () => ({ tip: await sync.book.threadRef(id), events: (await sync.book.thread(id))?.journal.events ?? null }))
+    const book = sync.book as typeof sync.book | undefined
+    // The ref first, then the files: the files are as new as the ref or newer (a commit follows its files).
+    const local = book ? { tip: await book.threadRef(id), events: await book.peekEvents(id) } : undefined
     const hubDir = sync.status.here ? sync.status.hub : null
     const hubTip = hubDir ? (await gitOut(hubDir, ['rev-parse', '--verify', '--quiet', `refs/threads/${id}`])).trim() || null : null
     if (hubTip && hubTip !== local?.tip) {
@@ -705,10 +757,53 @@ export { ownTask }
 
 const norm = (t: string) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
 
+/** One thread ref of a repository as lines() last read it. */
+interface RefEntry {
+  commit: string
+  dir: string
+  /** A task weevils started by itself (left out of the list). */
+  own: boolean
+  title: string
+  project: string | null
+  metaUpdated: number
+  metaState: ThreadMeta['state']
+  /** handoff.md, normalised (empty: none); undefined until this copy is the one listed. */
+  handoff?: string
+  /** From the journal, for a thread that does not wait: its state and when the last message was said. Undefined until
+   *  read; null when the journal could not be read. */
+  seen?: { state: ThreadLine['state']; updated?: number } | null
+}
+
+/** The blobs `specs` name (`<commit>:<path>`) in one `git cat-file --batch`; null for each one missing. */
+async function catBlobs(gitDir: string, specs: string[]): Promise<(string | null)[]> {
+  if (!specs.length) return []
+  const out = Buffer.from(await gitOut(gitDir, ['cat-file', '--batch'], specs.map((x) => `${x}\n`).join(''), false, true), 'latin1')
+  const res: (string | null)[] = []
+  let pos = 0
+  for (let i = 0; i < specs.length; i++) {
+    const nl = out.indexOf(10, pos)
+    if (nl < 0) {
+      res.push(null)
+      continue
+    }
+    const head = out.subarray(pos, nl).toString()
+    if (head.endsWith(' missing') || head.endsWith(' ambiguous')) {
+      res.push(null)
+      pos = nl + 1
+      continue
+    }
+    const size = Number(head.split(' ')[2])
+    res.push(out.subarray(nl + 1, nl + 1 + size).toString('utf8'))
+    pos = nl + 1 + size + 1
+  }
+  return res
+}
+
 /** git's output in a repository (empty when it fails); `ok` instead of the output when only the exit code matters. */
-function gitOut(gitDir: string, args: string[], input?: string, code = false): Promise<string> {
+function gitOut(gitDir: string, args: string[], input?: string, code = false, bytes = false): Promise<string> {
   return new Promise((resolve) => {
-    const child = execFile('git', ['--git-dir', gitDir, ...args], { maxBuffer: 1 << 30, env: { ...process.env, LC_ALL: 'C' } }, (err, stdout) => resolve(code ? (err ? 'no' : 'ok') : err ? '' : String(stdout)))
+    // `bytes`: the output as latin1, one character per byte (sizes in cat-file --batch are in bytes).
+    const child = execFile('git', ['--git-dir', gitDir, ...args], { maxBuffer: 1 << 30, encoding: bytes ? 'latin1' : 'utf8', env: { ...process.env, LC_ALL: 'C' } }, (err, stdout) => resolve(code ? (err ? 'no' : 'ok') : err ? '' : String(stdout)))
     child.stdin?.on('error', () => {})
     child.stdin?.end(input)
   })

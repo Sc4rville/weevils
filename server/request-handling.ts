@@ -36,7 +36,7 @@ const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCas
 // i18n-ignore : matched against the user's own words (French and English), never shown
 const NOW = /\b(urgent|urgence|asap|now|right away|immediately|tout de suite|maintenant|direct(ement)?|vite|en priorite|priorite|tt de suite|tds)\b/
 // i18n-ignore : idem
-const LATER = /\b(plus tard|later|apres|after|this weekend|ce week-?end|le week-?end|weekend|demain|tomorrow|next week|la semaine prochaine|quand tu (peux|auras le temps)|when you can|pas urgent|not urgent|no rush|pas presse|un jour|someday|a un moment)\b/
+const LATER = /\b(plus tard|later|apres|after|this weekend|ce week-?end|le week-?end|weekend|demain|tomorrow|next week|la semaine prochaine|quand tu (peux|auras le temps)|when you can|pas maintenant|not now|pas urgent|not urgent|no rush|pas presse|un jour|someday|a un moment)\b/
 
 /** What the user's own words say about timing: 'now', 'later', or nothing. Exported for tests. */
 export function explicitTiming(words: string): 'now' | 'later' | undefined {

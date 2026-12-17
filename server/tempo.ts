@@ -417,7 +417,7 @@ function place(s: TempoState, w: StartWish, rooms: Map<string, Room>, line: numb
     for (const model of candidates) {
       if (w.word) {
         // The person's word: up to the real limit, as long as the window has a little room left.
-        const real = roomOf(a, WORD_LINE, s.bookings, s.now)
+        const real = roomOf(a, WORD_LINE, [], s.now)
         if (fits(a, scaleRoom(real, 0.2), model, START_HOURS, false)) return { a, model, hours: BOOK_HOURS[w.kind] }
         continue
       }
@@ -452,15 +452,14 @@ export function admit(s: TempoState, w: StartWish, rooms = new Map<string, Room>
   const busy = Math.max(working, s.bookings.filter((b) => b.at <= s.now).length)
   if (s.mode === 'pause' && !w.word) return { ok: false, why: 'pause', retryAt: null }
   if (busy >= (w.word ? total : cap)) return { ok: false, why: 'seats', retryAt: null }
-  if (!w.word) {
-    if (s.bucket.tokens < 1) return { ok: false, why: 'step', retryAt: nextStepAt(s, cap) }
-    if ((perRepo(s.bookings, s.now).get(w.repo) ?? 0) >= PER_REPO[s.mode]) return { ok: false, why: 'repo', retryAt: null }
-  }
+  if (!w.word && (perRepo(s.bookings, s.now).get(w.repo) ?? 0) >= PER_REPO[s.mode]) return { ok: false, why: 'repo', retryAt: null }
   const p = place(s, w, rooms, LINE[s.mode])
   if (!p) {
     const backedOff = (Object.keys(s.backoff) as Provider[]).some((k) => (s.runningOn?.[k] ?? 0) >= (s.backoff[k]?.limit ?? Infinity))
     return { ok: false, why: backedOff ? 'provider' : 'line', retryAt: null }
   }
+  // Only announce a time when the pacing step is all that is missing.
+  if (!w.word && s.bucket.tokens < 1) return { ok: false, why: 'step', retryAt: nextStepAt(s, cap) }
   return { ok: true, provider: p.a.provider, account: p.a.id, model: p.model, hours: p.hours }
 }
 
@@ -573,7 +572,7 @@ export function plan(s0: TempoState, queue: readonly Queued[], repos: Readonly<R
     let account: string
     let hours: number
     let why: PlannedStart['why'] = q.word ? 'word' : 'pace'
-    const paceOk = !failed.has(key) && busy < cap && (q.word || (s.bucket.tokens >= 1 && (running.get(q.repo) ?? 0) < (share[q.repo] ?? 0)))
+    const paceOk = !failed.has(key) && (q.word || (busy < cap && s.bucket.tokens >= 1 && (running.get(q.repo) ?? 0) < (share[q.repo] ?? 0)))
     const a = paceOk ? admit(s, { repo: q.repo, kind: q.kind, ...(q.named ? { named: q.named } : {}), word: q.word }, rooms) : null
     if (a?.ok) {
       ;({ provider, account, model, hours } = a)

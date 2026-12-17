@@ -4,6 +4,8 @@
 
 ## 2026-12
 
+- 2026-12-17 · Held session starts from the app and CLI now survive a restart and run from the saved brief. Requests and Automatic work release the same start. A model-specific limit stays with its model. D-50 · r1328.
+
 - 2026-12-17 · Pages made from a Markdown file open formatted, never as raw text; the UX check's findings live in docs/automations/ux-check-findings.md for agents only, and its brief now shows the owner nothing but one plain sentence after a fix landed · fd379e8
 - 2026-12-17 · Waiting, syncing and empty screens use the walking or resting weevil without captions. The compact scene fits a single row. Screen readers retain status and first-copy progress. D-51 · T-18.
 

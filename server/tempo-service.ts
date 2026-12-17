@@ -20,7 +20,7 @@ import {
   type ClaudeModel, type Effort, type MeterView, type MeterWindow, type ModelId, type Priority, type Provider, type TaskKind, type TempoMode, type TempoView,
 } from '../shared/tempo.ts'
 import {
-  TempoStore, adjustSeats, admit, baseSeatsOf, book, brakes, effortOf, estimatePct, learnRate, mainMeter, modeSeats, modelOf, namedModelOf, placeStart, plan,
+  TempoStore, adjustSeats, admit, baseSeatsOf, book, brakes, effortOf, estimatePct, learnRate, mainMeter, modeSeats, namedModelOf, placeStart, plan,
   providerError, ratesOf, refill, relax, rollDay, seatsNow, seatsOf, todayOf,
   type Account, type Backoff, type Booking, type Bucket, type MachineSeats, type MeterRead, type PlannedStart, type Queued, type RateSample, type Refusal, type RepoState,
   type SeatAdjust, type TempoState,
@@ -66,6 +66,7 @@ export interface MachineReading {
 }
 
 export interface TempoDeps {
+  held?: (ask: string) => boolean
   dir: string
   accounts: () => Promise<AccountReading[]>
   machines: () => Promise<MachineReading[]>
@@ -111,10 +112,15 @@ export interface RepoQueue {
 }
 
 /** The person's own word on a request: their « now », or a model they named. */
-export const isWord = (a: Pick<Ask, 'why' | 'text'> & Partial<Pick<Ask, 'quote' | 'more'>>) => {
-  const words = [a.quote, ...(a.more ?? []).map(m => m.quote)].filter(Boolean) as string[]
-  const timing = words.map(explicitTiming).filter(Boolean).at(-1)
-  return timing ? timing === 'now' : a.why === 'you-said-now' || !!namedModelOf(a.text)
+type Timing = Pick<Ask, 'why' | 'text'> & Partial<Pick<Ask, 'quote' | 'more' | 'from'>>
+function timingOf(a: Timing) {
+  const words = [a.from && a.from !== 'user' ? undefined : a.quote, ...(a.more ?? []).filter(m => m.from === 'user').map(m => m.quote)]
+  return words.map(w => w && explicitTiming(w)).filter(Boolean).at(-1)
+}
+export const asksLater = (a: Timing) => (timingOf(a) ?? (a.why === 'you-said-later' ? 'later' : undefined)) === 'later'
+export const isWord = (a: Timing) => {
+  const timing = timingOf(a)
+  return timing ? timing === 'now' : a.why === 'you-said-now' || (a.why !== 'you-said-later' && !!namedModelOf(a.text))
 }
 
 /**
@@ -136,7 +142,7 @@ export function queuesOf(asks: readonly Ask[], sessions: readonly Session[], pro
     const s = last ? byId.get(last.session) : undefined
     const word = isWord(a)
     if (!last) {
-      if (a.why === 'you-said-later' && !word) continue
+      if (asksLater(a)) continue
       r.queued.push({ ask: a.id, since: a.at, text: a.text, word })
     } else if (s?.status === 'interrupted') {
       r.queued.push({ ask: a.id, since: s.interrupted?.at ?? s.lastActivityAt, text: a.text, word })
@@ -514,24 +520,21 @@ export class TempoService {
    * in its repo and under the line, unless it is the person's own word. A Hold repo starts nothing but their word.
    */
   admitStart(o: { repo: string; tool: Provider; kind?: TaskKind; model?: ClaudeModel; effort?: Effort; ask?: string; word: boolean; stepDue?: boolean; parent?: string }, now = Date.now()): AdmitResult {
-    const mode = this.mode()
     const kind = o.kind ?? 'usual'
-    const named = o.model
+    const named = o.tool === 'claude' ? o.model : undefined
     const pending = o.ask ? this.s.bookings.find((b) => b.ask === o.ask && !b.session) : undefined
     const st = this.state(now)
     if (pending) {
-      // Planned by Tempo: its seat and step are taken; the model follows the kind weevboss rated (Fable without room
-      // in its own cap: Opus).
-      let model: ModelId = pending.model
-      if (pending.provider === 'claude') {
-        const want = modelOf(mode, kind, named)
-        if (want !== pending.model) {
-          const others = { ...st, bookings: st.bookings.filter((b) => b.id !== pending.id) }
-          const p = placeStart(others, { repo: pending.repo, kind, ...(named ? { named } : {}), word: pending.word || o.word, provider: 'claude' })
-          model = p && p.a.id === pending.account ? p.model : want === 'fable' ? 'opus' : want
-        }
+      // Keep the paid step, but recheck the actual provider and model with this reservation removed.
+      const word = pending.word || o.word
+      const others = { ...st, bookings: st.bookings.filter(b => b.id !== pending.id) }
+      const place = placeStart(others, { repo: o.repo, kind, named, word, provider: o.tool })
+      if (!place) {
+        this.cancel(pending.id)
+        return { ok: false, why: 'line', retryAt: null }
       }
-      Object.assign(pending, { kind, model, word: pending.word || o.word })
+      const model = place.model
+      Object.assign(pending, { kind, model, word, repo: o.repo, provider: o.tool, account: place.a.id, hours: place.hours })
       this.save()
       return { ok: true, booking: pending.id, provider: pending.provider, model, claudeModel: isClaudeModel(model) ? model : null, effort: effortOf(kind, o.effort), kind }
     }
@@ -597,7 +600,7 @@ export class TempoService {
     for (const r of queues) {
       repos[r.id] = { priority: r.priority, running: r.running, freeSince: r.freeSince }
       for (const q of r.queued) {
-        if (booked.has(q.ask)) continue
+        if (booked.has(q.ask) || this.d.held?.(q.ask)) continue
         const raised = this.raised.get(q.ask)
         if (!q.word && raised && now - raised.at < retryAfter(this.mode(), raised.n)) continue
         const named = namedModelOf(q.text)
@@ -605,7 +608,7 @@ export class TempoService {
       }
     }
     for (const p of this.s.paused) {
-      if (booked.has(p.ask) || queue.some((q) => q.ask === p.ask)) continue
+      if (booked.has(p.ask) || this.d.held?.(p.ask) || queue.some((q) => q.ask === p.ask)) continue
       queue.push({ ask: p.ask, repo: p.repo, since: p.at, kind: p.kind, word: false })
       repos[p.repo] ??= { priority: this.store.priorityOf(p.repo), running: 0, freeSince: null }
     }

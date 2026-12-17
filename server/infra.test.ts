@@ -17,6 +17,11 @@ const pt = (min: number, cpu: number, mem: number, extra: Partial<InfraPoint> = 
 })
 
 describe('quotas', () => {
+  it('keeps a model limit out of the shared session meter even with a session group', () => {
+    const limits = [{ kind: 'five_hour_scoped', group: 'session', percent: 88, scope: { model: { display_name: 'Fable' } } },
+      { kind: 'five_hour', percent: 12 }]
+    expect(claudeWindows({ limits })).toMatchObject([{ kind: 'session', percent: 12 }, { kind: 'model', percent: 88, label: 'Fable' }])
+  })
   it('lit la réponse de /api/oauth/usage comme /usage', () => {
     const w = claudeWindows({
       five_hour: { utilization: 42.4, resets_at: '2026-11-09T15:00:00+00:00' },

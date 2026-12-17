@@ -55,7 +55,7 @@ export class Outbox {
     const { hash: _hash, task: _task, startNow: _now, stepDue: _step, ...receipt } = e
     return receipt
   }
-  accept(messageId: string, task: OutboxTask, id?: string): OutboxReceipt {
+  accept(messageId: string, task: OutboxTask, id?: string, hold?: OutboxDeferred): OutboxReceipt {
     if (!/^[a-zA-Z0-9_-]{16,120}$/.test(messageId)) throw new OutboxError(400, tr(M).invalid)
     const identity = new URL(task.url, 'http://local')
     identity.searchParams.delete('lang'); identity.searchParams.sort()
@@ -67,14 +67,25 @@ export class Outbox {
     }
     const now = Date.now()
     const e: Entry = { messageId, hash, task, sequence: ++this.sequence, status: 'accepted', acceptedAt: now, updatedAt: now, ...(id ? { id } : {}) }
+    if (hold) this.defer(e, hold)
     this.save(e); this.entries.set(messageId, e)
     console.log(`[outbox] ${messageId} accepted`)
     this.start()
     return this.get(messageId)!
   }
+  private defer(e: Entry, error: OutboxDeferred) {
+    e.status = 'accepted'; e.error = error.message; e.stepDue ||= error.stepDue
+    const now = Date.now()
+    e.retryAt = Number.isFinite(error.retryAt) && error.retryAt > now ? error.retryAt : now + 60_000
+  }
+  pending(lane: string) {
+    for (const e of this.entries.values()) {
+      if (e.task?.lane === lane && (e.status === 'accepted' || e.status === 'delivering')) return this.get(e.messageId)
+    }
+  }
   heldStarts() {
     return [...this.entries.values()].filter(e => e.status === 'accepted' && e.error && e.task && new URL(e.task.url, 'http://local').pathname === '/api/sessions')
-      .map(e => ({ messageId: e.messageId, text: String(e.task!.body.text ?? ''), error: e.error!, retryAt: e.retryAt }))
+      .map(e => ({ messageId: e.messageId, ask: e.task!.body.ask as string | undefined, text: String(e.task!.body.text ?? ''), error: e.error!, retryAt: e.retryAt }))
   }
   startNow(id: string) {
     const e = this.entries.get(id)
@@ -104,8 +115,7 @@ export class Outbox {
         delete e.task; delete e.retryAt; delete e.error; delete e.cause
       }, error => {
         if (error instanceof OutboxDeferred) {
-          e.status = 'accepted'; e.error = error.message; e.stepDue = e.stepDue || error.stepDue
-          e.retryAt = Math.max(Date.now() + 1, Number.isFinite(error.retryAt) ? error.retryAt : Date.now() + 60_000)
+          this.defer(e, error)
           return
         }
         // Only what proves nothing reached the agent is a failure: an explicit refusal before dispatch, or a connection

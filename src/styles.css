@@ -3545,6 +3545,21 @@ button.copy.done {
   margin-right: auto;
 }
 
+/* The box's own buttons during a setup question (paste, a choice): outlined pills in the box's ink. */
+.setup-form .setup-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 14px;
+  min-height: 36px;
+  border: 1.5px solid currentColor;
+  border-radius: 999px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+}
+
 .setup-form .setup-paste {
   flex: none;
   min-height: 36px;

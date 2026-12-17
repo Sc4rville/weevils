@@ -113,7 +113,7 @@ html:root .setup-form .send:enabled { color: inherit; background: none; box-shad
 .setup-form :is(.setup-paste, .setup-choice) .ic { width: 16px; height: 16px; }
 .setup-form .setup-choices { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 8px 10px 14px; }
 .setup-form .setup-choices .setup-cancel { margin-left: auto; }
-.setup-form :is(.setup-page, .setup-paste, .setup-choice, .tool-btn, .send):focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.setup-form :is(.setup-page, .setup-paste, .setup-choice, .tool-btn, .send):focus-visible { outline: var(--focus-halo); outline-offset: 2px; }
 .nx-send {
   flex: none; width: 44px; height: 44px; padding: 0; display: grid; place-items: center;
   background: none; color: var(--ink); border: 0;

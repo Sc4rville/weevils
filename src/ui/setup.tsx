@@ -436,7 +436,7 @@ export function SetupComposer() {
       {q.kind === 'choice' ? (
         <div className="in setup-choices" role="group" aria-label={label}>
           {(q.options ?? []).map((o) => (
-            <button key={o} type="button" className="setup-chip setup-choice" disabled={busy} onClick={() => void answer(o)}>
+            <button key={o} type="button" className="setup-pill setup-choice" disabled={busy} onClick={() => void answer(o)}>
               {t[`o_${o}` as 'o_none']}
             </button>
           ))}
@@ -466,7 +466,7 @@ export function SetupComposer() {
         />
         {cancel}
         {canPaste && !text && (
-          <button type="button" className="setup-chip setup-paste" onClick={() => void paste()} disabled={busy}>
+          <button type="button" className="setup-pill setup-paste" onClick={() => void paste()} disabled={busy}>
             <Icon name="copy" /> {t.paste}
           </button>
         )}

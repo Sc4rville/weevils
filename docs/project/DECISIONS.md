@@ -2,6 +2,11 @@
 
 <!-- Append-only, newest first. Never rewrite the substance of a past decision: supersede it with a new one and mark the old one "superseded by D-n". The heading alone must state the decision. -->
 
+## D-66 · 2026-12-17 · Seen never removes a result from weevboss's thread: results are news kept in the thread (14 days), folded by default on a phone; the « new results » line over the thread and its digest stay as the own
+- **Why:** The owner saw results vanish once seen (17 Dec 23:05), asked for folded-by-default on mobile (23:07) and validated the top line as it was (23:16)
+- **From:** claude (session 4854f07f)
+- **Status:** active
+
 ## D-62 · 2026-12-17 · Results are shown in weevboss's thread, not told: a results block of For you ids is drawn as the For you cards themselves (three at a time), a page linked by weevboss ends its reply as For you's phone
 - **Why:** The owner launched about 20 jobs and got almost nothing back in the thread; the framed report read as a foreign black document (« c'est moche ça »), and he asked for pages as a slim phone mockup and For you content to arrive natively when he asks
 - **Instead of:** a report page of the round-up framed full width in the thread

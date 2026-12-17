@@ -4,6 +4,7 @@
 
 ## 2026-12
 
+- 2026-12-17 · Results stay in weevboss's thread as news under the message they followed, seen or not; each folds to one line (folded on a phone, open on a computer, the person's fold remembered); the « new results » line kept as validated · r1422 r1423 · 1a60b7a
 - 2026-12-17 · Reply suggestions are a cofounder's next moves: they read goals, open and recent requests, unseen results and project docs; never checks or questions (36% -> 99% actions offline); a bulb left of + picks Auto, Entrepreneur, Learner or off · r1396 · be6bb0c
 - 2026-12-17 · Side bar beside the screen keeps it usable: no veil on a computer (thread scrolls, recent + opens at first click), menu toggles the bar; phone keeps tap-to-close; live after a weevils restart · ee6c920
 - 2026-12-17 · Reply suggestions: the box asks again (3, 15, 65 s) when the first ask comes back empty; checked live end to end, the owner sees the row · r1396 · 04ee575

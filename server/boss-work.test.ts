@@ -24,9 +24,18 @@ describe('delivered', () => {
     expect(failed.stuck).toMatch(/its push failed 15 h ago/)
     // Still at work: not stuck yet, it may be retrying.
     expect(delivered(rec({ commits: [{ at: NOW - 15 * H, ids: ['978b9b52'] }], push: { at: NOW - 15 * H, ok: false } }), session('w', { status: 'working' }), NOW).stuck).toBeUndefined()
-    expect(delivered(rec({ commits: [{ at: NOW - 3 * H, ids: [] }] }), idle, NOW)).toMatchObject({ text: '1 commit, no push seen', stuck: expect.stringMatching(/no push seen; the session stopped/) })
+    // No push seen, nothing else known (another machine, a repository with no remote): said, never flagged.
+    expect(delivered(rec({ commits: [{ at: NOW - 3 * H, ids: [] }] }), idle, NOW)).toEqual({ text: '1 commit, no push seen' })
+    // git on this machine sees no remote holding it, on a side branch: flagged once the session stopped.
+    expect(delivered(rec({ commits: [{ at: NOW - 3 * H, ids: ['aa11bb22'] }], land: { at: NOW, id: 'aa11bb22', known: true, pushed: false } }), idle, NOW)).toMatchObject({ text: '1 commit, pushed nowhere', stuck: expect.stringMatching(/pushed nowhere; the session stopped/) })
+    // A commit made after a failed push is still not pushed; a push sent to the background later says nothing.
+    expect(delivered(rec({ commits: [{ at: NOW - 15 * H, ids: ['978b9b52'] }], push: { at: NOW - 15 * H - 5, ok: false, error: 'could not read Username' } }), idle, NOW).stuck).toMatch(/its push failed 15 h ago/)
     expect(delivered(rec({ commits: [{ at: NOW - H, ids: ['aa11bb22'] }], push: { at: NOW - H + 1, ok: true, target: 'feat/x', tip: 'aa11bb22' }, land: { at: NOW, id: 'aa11bb22', known: true } }), idle, NOW).text).toBe('1 commit, pushed to feat/x, on no branch that ships')
     expect(delivered(undefined, idle, NOW)).toEqual({})
+    // A commit printed twice counts once; on the local branch only, it is pushed nowhere.
+    const here = delivered(rec({ commits: [{ at: NOW - 2 * H, ids: ['11aa22bb'] }, { at: NOW - 2 * H + 5, ids: ['11aa22bb'] }], land: { at: NOW, id: '11aa22bb', known: true, on: 'next', install: true, pushed: false } }), idle, NOW)
+    expect(here.text).toBe('1 commit on next here, pushed nowhere')
+    expect(here.stuck).toMatch(/pushed nowhere; the session stopped 60 min ago/)
   })
 })
 
@@ -70,11 +79,11 @@ describe('workDigest', () => {
     const lines = out.split('\n')
     expect(lines[0]).toBe(`since your last turn (${clock(NOW - 8 * H)}, 8 h ago): sessions 20 stopped`)
     expect(out).toMatch(/STUCK[^\n]*\n- stuck01-[^\n]*its push failed 20 h ago \(denied\)/)
-    // The stuck one first, then the newest; at most 16 rows; the rest counted, never listed.
+    // The stuck one first, then the newest; at most 14 rows; the rest counted, never listed.
     const rows = lines.slice(lines.findIndex((l) => l.startsWith('sessions ('))).filter((l) => /^- \S{8} /.test(l))
-    expect(rows).toHaveLength(16)
+    expect(rows).toHaveLength(14)
     expect(rows[0]).toMatch(/^- stuck01-/)
-    expect(out).toContain(`(5 more moved since ${clock(NOW - 8 * H)}, 40 quiet: weevils work [hours]`)
+    expect(out).toContain(`(7 more moved since ${clock(NOW - 8 * H)}, 40 quiet: weevils work [hours])`)
     expect(out.length).toBeLessThan(3200)
   })
   it('workReport lists everything in the window, with each session\'s last words', () => {

@@ -663,7 +663,8 @@ export class Weevils {
   }) : null
   /** What each session did with git, read from its thread and from git (server/session-work.ts); main machine only. */
   work: SessionWork | null = ORCHESTRATOR ? new SessionWork({
-    sessions: () => this.sessions(),
+    // Every machine's sessions, as the app shows them (sessions() is this machine's only).
+    sessions: () => this.snapshot().sessions,
     detail: (id) => this.detailAny(id),
     machine: MACHINE.id,
     skip: (s) => this.bossSkips(s),

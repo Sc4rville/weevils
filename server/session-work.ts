@@ -258,6 +258,8 @@ export class SessionWork {
     if (!d) return
     for (const st of gitSteps(d.messages, r.scanned)) {
       if (st.kind === 'commit') r.commits = [...r.commits, { at: st.at, ids: st.ids ?? [] }].slice(-8)
+      // A push sent to the background says nothing yet: the last known outcome stays (git tells the rest).
+      else if (st.ok === undefined && r.push?.ok !== undefined) continue
       else r.push = { at: st.at, ...(st.ok !== undefined ? { ok: st.ok } : {}), ...(st.target ? { target: st.target } : {}), ...(st.tip ? { tip: st.tip } : {}), ...(st.error ? { error: st.error } : {}) }
     }
     r.scanned = Math.max(r.scanned, ...d.messages.map((m) => m.at))

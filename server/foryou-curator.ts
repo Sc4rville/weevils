@@ -1,3 +1,4 @@
+import { runOutput } from './foryou-outcome.ts'
 import { editorialText } from './foryou-editorial.ts'
 import { internalFeedUpdate } from '../shared/feed-text.ts'
 import { evidenceTag } from '../shared/evidence.ts'
@@ -729,7 +730,7 @@ export class Curator implements ForYouCurator {
       dirty = true
       this.fy.add({ id: `ms:projects:${d}`, kind: 'milestone', text: t.msProjects(active), lang: l })
     }
-    if (!this.s.done['ms:auto-first'] && (this.fy.w.snapshot().optimizers ?? []).some((o) => o.state === 'done')) {
+    if (!this.s.done['ms:auto-first'] && (this.fy.w.snapshot().optimizers ?? []).some(o => o.state === 'done' && o.runs?.some(run => run.ok && runOutput(run)))) {
       this.s.done['ms:auto-first'] = now
       dirty = true
       this.fy.add({ id: 'ms:auto-first', kind: 'milestone', text: t.msAutoFirst, lang: l, open: { page: 'auto' } })
@@ -782,15 +783,16 @@ export class Curator implements ForYouCurator {
     const snap = this.fy.w.snapshot()
     const project = (id?: string) => snap.projects.find((p) => p.id === id)?.name ?? id ?? '?'
     const mine = snap.sessions.filter((s) => this.fy.eligible(s))
-    const results = this.fy.recent(['session'], 80).filter((i) => i.tone === 'result' && i.at > since && !internalFeedUpdate(i.body || i.text))
+    const results = this.fy.recent(['session'], 80).filter((i) => i.tone === 'result' && !i.quiet && !i.outcome && i.at > since && !internalFeedUpdate(i.body || i.text))
     let waiting = mine.filter((s) => s.status === 'needs_user' || s.status === 'interrupted')
     const boss = this.fy.recent(['boss'], 30)
     const posts = boss.filter((i) => i.at > since && i.who === 'weevboss' && !i.id.startsWith('d:'))
     const mails = this.fy.recent(['mail'], 30).filter((i) => i.at > since)
-    const ended = (snap.optimizers ?? []).filter((o) => (o.state === 'done' || o.state === 'failed') && (o.endedAt ?? 0) > since)
+    // A run ending adds no news of its own. Actual publications, reports and
+    // decisions are already inputs, and a blocker has its own persistent card.
     const fresh = waiting.filter((s) => Math.max(s.lastActivityAt, s.interrupted?.at ?? 0) > since)
     // Nothing happened: nothing to say, and no call.
-    if (!results.length && !fresh.length && !posts.length && !mails.length && !ended.length) return null
+    if (!results.length && !fresh.length && !posts.length && !mails.length) return null
     return async () => {
       // A status label alone is not evidence of a question. Read the current exchange.
       const verified = await Promise.all(waiting.map(async (s) => {
@@ -802,7 +804,7 @@ export class Curator implements ForYouCurator {
         return ask && current?.status === 'needs_user' && current.lastActivityAt === s.lastActivityAt ? { ...s, attention: ask.text } : null
       }))
       waiting = verified.flatMap((s) => s ? [s] : [])
-      if (!results.length && !waiting.length && !posts.length && !mails.length && !ended.length) return
+      if (!results.length && !waiting.length && !posts.length && !mails.length) return
       const sourceIds = new Set([...results.map((i) => i.sessionId), ...waiting.map((s) => s.id)])
       const signature = (sessions: Session[]) => JSON.stringify(sessions.filter((s) => sourceIds.has(s.id)).map((s) => [s.id, s.status, s.lastActivityAt, s.attention]).sort((a, b) => String(a[0]).localeCompare(String(b[0]))))
       const before = signature(snap.sessions)
@@ -824,22 +826,20 @@ export class Curator implements ForYouCurator {
           asking: waiting.filter((s) => s.status === 'needs_user').length,
           cut: waiting.filter((s) => s.status === 'interrupted').length,
           mails: mails.length,
-          autoDone: ended.filter((o) => o.state === 'done').length,
-          autoFailed: ended.filter((o) => o.state === 'failed').length,
           posts: posts.length,
         }),
         earlier: earlier.map((x) => `- ${short(x.replace(/\s+/g, ' '), 300)}`).join('\n'),
         following,
       })
       if (!this.reserve()) return
-      const d = parseDigest(this.json(await this.ask('smart', prompt, 120_000)), earlier)
+      const d = parseDigest(this.json(await this.ask('smart', prompt, 120_000)), this.fy.digestHistory())
       // Answered, kept or not: the next one after DIGEST_EVERY_MS.
       this.s.digestAt = now
       if (signature(this.fy.w.snapshot().sessions) !== before) return
       if (!d) return void console.log('[foryou] curateur : point de weevboss écarté (vide ou déjà dit)')
       // A digest tells; it never asks for a tap: automation work lands on its own, decisions come from weevboss itself.
       // The new state of something it follows takes that card's place; a decision or a step stays as history.
-      this.fy.add({ id: `d:${now.toString(36)}`, kind: 'boss', who: 'weevboss', text: d.text, lang: l, ...(d.track ? { track: d.track } : {}) })
+      this.fy.add({ id: `d:${now.toString(36)}`, kind: 'boss', who: 'weevboss', text: d.text, lang: l, digestSources: results.slice(0, 12).map(({ id, at }) => ({ id, at })), ...(d.track ? { track: d.track } : {}) })
     }
   }
 

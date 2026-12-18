@@ -128,6 +128,20 @@ what is being read.
 
 ## 3. Server
 
+### Which results reach the person
+
+`server/foryou-outcome.ts` reads the last exchange, the matching request dispatch and automation run.
+A finished process, a file count or a link to the task's permanent report alone proves no delivery.
+Technical attempts stay in session history. One unresolved user request can surface a final blocker.
+A requested diagnosis can succeed with zero edits. A partial result names the usable part and its limit.
+An open human choice takes priority over an earlier failed attempt.
+
+The feed, earlier pages, counts and weevboss read the same projection. When the judgment changes,
+the same session card reflects it. A successful handoff retires the earlier attempt from the projection
+and keeps the delivering session's identity. Generated recaps carry source references so a late judgment
+can retire obsolete wording. Older recaps without source references are never matched by title or time.
+Installation evidence remains separate from the work outcome.
+
 ### 3.1 `server/foryou.ts` — the store and the sources
 
 Class `ForYou(w, deps)`, built like `Optimizers`: JSON file `DATA_DIR/foryou.json` written tmp + rename, capped

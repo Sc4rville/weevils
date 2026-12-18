@@ -160,7 +160,7 @@ export function worthShowing(item: ForYouItem, strict = true): boolean {
   const f = formatOf(item)
   // A result read as nothing to see (server/foryou-words.ts): not a card.
   if (!f || item.quiet) return false
-  if (f === 'talk') return true
+  if (f === 'talk' || item.outcome) return true
   if (lifecycleLine(item.text) || lifecycleLine(item.title ?? '')) return false
   if (f === 'visual') return true
   if (routine(item)) return false
@@ -172,6 +172,7 @@ export function worthShowing(item: ForYouItem, strict = true): boolean {
 
 /** Same thing said twice: one's words inside the other's, or the same subject. */
 function sameThing(a: ForYouItem, b: ForYouItem): boolean {
+  if (a.outcome || b.outcome) return a.id === b.id
   // A session's sentence and the media it posted are one result: the media wins (it is the thing itself).
   if (a.sessionId && a.sessionId === b.sessionId && (a.kind === 'session' || b.kind === 'session') && (a.kind === 'media' || b.kind === 'media')) return true
   const ta = a.title ? norm(cleanSubject(a.title)) : ''
@@ -184,7 +185,7 @@ function sameThing(a: ForYouItem, b: ForYouItem): boolean {
 }
 
 /** The job a result comes from: the same automation or session title run after run (« UI ad factory »). */
-const jobOf = (i: ForYouItem) => (i.kind === 'session' && i.tone === 'result' && i.title ? `job:${norm(cleanSubject(i.title))}` : '')
+const jobOf = (i: ForYouItem) => (!i.outcome && i.kind === 'session' && i.tone === 'result' && i.title ? `job:${norm(cleanSubject(i.title))}` : '')
 
 /** The stream as shown: only posts worth a look, nothing stale, duplicates folded into the richest, repeated results
  * of one job folded into its newest (with how many runs it stands for), at most `cap`. Order: the server's (newest first). */

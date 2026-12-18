@@ -13,15 +13,13 @@ export default defineMessages({
     /** One session of the recap: project, title, what it said last. */
     line: (project: string, title: string, text: string) => `- [${project}] ${title}${text ? ` : ${text}` : ''}`,
     /** The figures of the period, one line. */
-    counts: (c: { delivered: number; started: number; asking: number; cut: number; mails: number; autoDone: number; autoFailed: number; posts: number }) =>
+    counts: (c: { delivered: number; started: number; asking: number; cut: number; mails: number; posts: number }) =>
       [
         `${c.delivered} tour${c.delivered > 1 ? 's' : ''} livré${c.delivered > 1 ? 's' : ''}`,
         `${c.started} session${c.started > 1 ? 's' : ''} lancée${c.started > 1 ? 's' : ''}`,
         `${c.asking} qui attend${c.asking > 1 ? 'ent' : ''} une réponse`,
         `${c.cut} coupée${c.cut > 1 ? 's' : ''}`,
         `${c.mails} mail${c.mails > 1 ? 's' : ''} reçu${c.mails > 1 ? 's' : ''}`,
-        `${c.autoDone} automatisation${c.autoDone > 1 ? 's' : ''} finie${c.autoDone > 1 ? 's' : ''}`,
-        `${c.autoFailed} automatisation${c.autoFailed > 1 ? 's' : ''} échouée${c.autoFailed > 1 ? 's' : ''}`,
         `${c.posts} mot${c.posts > 1 ? 's' : ''} déjà posté${c.posts > 1 ? 's' : ''} par weevboss`,
       ].join(', '),
     digest: (o: { user: string; memory: string; done: string; waiting: string; counts: string; earlier: string; following?: string }) =>
@@ -114,15 +112,13 @@ export default defineMessages({
     editorial: `Write for the feed, not a technical report. Default to one or two short sentences: the concrete result, change or question first, then its relevance or one action only when supported by the sources. Name the object and project when needed. A proposal says directly what its button will produce, without nested delegation such as asking weevboss to prepare something. No administrative promises, test counts, commits, coordination, invented excitement or importance. Work in progress stays work in progress. Keep qualifications, conditions and details needed for a decision even when they need more space. Keep user quotations and proper names exact. A source may carry an [evidence=…] tag: it is the only proof of what works. Never say something works, is tested or verified beyond that tag (implemented: code exists, nothing seen running; demonstrated: shown running at where; verified: checked in environment), and when you mention it, keep every limit=… beside it as stated. What you know about them (their memory, messages and requests) is context for choosing what to show, never material to rephrase as an idea: never propose what they already said, asked or decided, and never open with "You want…" followed by a suggestion that repeats it. A proposal brings something new they have not formulated; otherwise return {}. No reliable useful fact: return {}. This rule takes precedence over the following style examples.\n\n`,
     batch: (sources: string, known: string) => `No machine prefixes [PC], [VPS] or [GPU]; mention the machine in prose only when relevant. Prepare up to 24 distinct short personal feed stories, in conversational English, 1–3 sentences each. Reliable sources (id and content): ${sources}. Published or queued content and observed signals: ${known}. seen means displayed and dismissed means removed; neither proves satisfaction. Avoid reintroducing removed topics, vary without inventing statistics or preferences. Alternate formats and lengths: a mini story explicitly framed as fictional, a precise goal-related question, a concrete idea, before/after only when supported, a useful discovery or a human creative notebook. The title states the subject and relevance plainly. Mix concrete observations, uses of existing results, creative ideas that serve their goals without restating them, and useful next steps. Their goals and messages are context: never present what they already said or decided as an idea, and never open with "You want…". No coordination reports, session names, commits, logs, counters or QA evidence. Missing context never proves a blocker or missing delivery. No invented news: an idea is a proposal, never an already created automation or object. Never claim an idea can be opened unless it actually exists. No semantic duplicates or filler. Return fewer than 24 if needed. Return only {"items":[{"title":"Short human title", "format":"idea|story|question|observation|before-after|discovery", "text":"…","sources":["provided id"]}]}. Every text must be supported by its cited sources.`,
     line: (project: string, title: string, text: string) => `- [${project}] ${title}${text ? `: ${text}` : ''}`,
-    counts: (c: { delivered: number; started: number; asking: number; cut: number; mails: number; autoDone: number; autoFailed: number; posts: number }) =>
+    counts: (c: { delivered: number; started: number; asking: number; cut: number; mails: number; posts: number }) =>
       [
         `${c.delivered} turn${c.delivered === 1 ? '' : 's'} delivered`,
         `${c.started} session${c.started === 1 ? '' : 's'} started`,
         `${c.asking} waiting for an answer`,
         `${c.cut} cut off`,
         `${c.mails} mail${c.mails === 1 ? '' : 's'} received`,
-        `${c.autoDone} automation${c.autoDone === 1 ? '' : 's'} done`,
-        `${c.autoFailed} automation${c.autoFailed === 1 ? '' : 's'} failed`,
         `${c.posts} word${c.posts === 1 ? '' : 's'} already posted by weevboss`,
       ].join(', '),
     digest: (o: { user: string; memory: string; done: string; waiting: string; counts: string; earlier: string; following?: string }) =>

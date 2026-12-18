@@ -1,3 +1,5 @@
+import { attemptOf, ResultEvidence, type Attempt } from './foryou-outcome.ts'
+import type { Ask as LedgerAsk } from '../shared/ledger.ts'
 import { fixStatus } from './foryou-fix-status.ts'
 import { groupResult, loadReviewed, resultFinal, say, type Reviewed } from './foryou-results.ts'
 import { isScratchDir } from './scratch.ts'
@@ -449,6 +451,7 @@ export function firstLine(text: string, max = MAIL_LINE_MAX): string {
 
 /** The part of Weevils (server/core.ts) the stream uses; a plain object in the tests. */
 export interface ForYouHost {
+  ledger?: { asks(filter: 'all'): LedgerAsk[] } | null
   snapshot(): Snapshot
   bump(): void
   detailAny(id: string): Promise<SessionDetail | undefined>
@@ -461,7 +464,7 @@ export interface ForYouHost {
   orchestratorId: string | null
   /** One of weevboss's own conversations (current or older): never a session page of the app. */
   isBossThread?(id: string): boolean
-  store?: { get(id: string): { firstPrompt?: string; headless?: boolean; originator?: string; messages?: { id: string; role: string; text: string; at: number }[]; gitWrites?: { from: number; to: number }[] } | undefined }
+  store?: { get(id: string): { firstPrompt?: string; headless?: boolean; originator?: string; messages?: Pick<Message, 'id' | 'role' | 'text' | 'at' | 'coordination' | 'apiError' | 'stopped'>[]; gitWrites?: { from: number; to: number }[] } | undefined }
 }
 
 /** One machine as the alerts need it. disk: used share in %, when known. */
@@ -566,6 +569,11 @@ interface StoredDecision {
 
 /** A recorded item. Everything the app may read is copied field by field in view(): the rest never leaves. */
 interface Stored {
+  digestSources?: { id: string; at: number }[]
+  /** Last activity of this exact turn, as judged by the request ledger. */
+  activityAt?: number
+  /** Terminal provider or coordination signal of this turn only. */
+  attempt?: Attempt
   /** A « decisions » post: the person's own choices, each answered with a tap (publishDecisions, decide). */
   decisions?: StoredDecision[]
   /** A real win this card announces (shared/api.ts Win): the app celebrates it once. */
@@ -665,6 +673,7 @@ interface State {
 
 /** What the curator may add: a generated item, in the language it was written in. */
 export interface NewItem {
+  digestSources?: { id: string; at: number }[]
   /** Recorded event time; generated text defaults to now. */
   at?: number
   /** Stable id to replace an earlier item of the same subject (else a new one). */
@@ -845,7 +854,7 @@ export class ForYou {
   }
 
   private sessionItem(s: Session, over: Pick<Stored, 'tone' | 'text' | 'at'> & Partial<Stored>): Stored {
-    return { id: `s:${s.id}`, kind: 'session', who: 'session', projectId: s.projectId, sessionId: s.id, tool: s.tool, ...(s.noticeId ? { eventId: s.noticeId } : {}), title: cleanTitle(s.title), reply: 'session', open: { page: 'session', id: s.id }, rec: this.now(), ...over }
+    return { activityAt: s.lastActivityAt, id: `s:${s.id}`, kind: 'session', who: 'session', projectId: s.projectId, sessionId: s.id, tool: s.tool, ...(s.noticeId ? { eventId: s.noticeId } : {}), title: cleanTitle(s.title), reply: 'session', open: { page: 'session', id: s.id }, rec: this.now(), ...over }
   }
 
   /**
@@ -918,6 +927,7 @@ export class ForYou {
     // Read again later: only to complete the result written a moment ago.
     if (!first && cur0?.tone !== 'result') return
     const detail = await this.w.detailAny(s.id).catch(() => undefined)
+    const attempt = detail && attemptOf(detail.messages)
     const raw = (detail && lastWords(detail.messages)) ?? ''
     const local = s.machineId === this.machineId
     const cited = raw && local && this.shelf ? this.shelf.fromText(raw, s.cwd || undefined, CITED_MAX) : []
@@ -941,12 +951,20 @@ export class ForYou {
     // Words with no whole sentence to show keep their body too: the card says it finished, they unfold under it.
     const body = collapse(whole) === text && (line || !untitledProse(whole)) ? undefined : clip(whole.replace(/\n{3,}/g, '\n\n'), BODY_MAX)
     const cur = this.get(`s:${s.id}`)
-    const same = cur?.tone === 'result' && cur.text === text && (cur.mediaIds ?? []).join() === mediaIds.join()
-    if (same) return
+    const same = cur?.tone === 'result' && cur.text === text && cur.attempt === attempt && (cur.mediaIds ?? []).join() === mediaIds.join()
+    if (same) {
+      if (cur.activityAt !== s.lastActivityAt) {
+        cur.activityAt = s.lastActivityAt
+        this.changed()
+      }
+      return
+    }
     if (!first) {
       // Same turn, better words: the item keeps its place and its seen state.
       if (cur?.tone !== 'result') return
       cur.text = text
+      cur.attempt = attempt
+      cur.activityAt = s.lastActivityAt
       delete cur.ship
       if (body) cur.body = body
       else delete cur.body
@@ -957,7 +975,7 @@ export class ForYou {
       return this.changed()
     }
     const now = this.now()
-    this.put(this.sessionItem(s, { tone: 'result', text, at: back ? Math.min(now, s.lastActivityAt || now) : now, ...(body ? { body } : {}), ...(mediaIds.length ? { mediaIds } : {}) }))
+    this.put(this.sessionItem(s, { tone: 'result', text, attempt, at: back ? Math.min(now, s.lastActivityAt || now) : now, ...(body ? { body } : {}), ...(mediaIds.length ? { mediaIds } : {}) }))
     this.titleResult(`s:${s.id}`)
     void this.checkShipped()
     // Picked up late: already counted, or from another day.
@@ -1140,12 +1158,19 @@ export class ForYou {
     return jailed ? `j:${item.who}` : `w:${item.who}`
   }
 
+  /** Compare against even retired recaps without feeding their stale words back into the prompt. */
+  digestHistory(): string[] {
+    return this.s.items.filter(i => i.kind === 'boss' && i.id.startsWith('d:'))
+      .sort((a, b) => b.at - a.at).slice(0, 3).map(i => i.text)
+  }
+
   /** What the curator's own posts follow and still show (their names, the words out now), the newest first. */
   followed(who = 'weevboss', max = 6): { name: string; text: string; at: number }[] {
     const now = this.now()
     const scope = `n:${who}/`
+    const evidence = this.evidence(this.w.snapshot())
     return this.s.items
-      .filter((i) => i.track?.key.startsWith(scope) && !i.gone && now - i.at < TRACK_MS)
+      .filter((i) => i.track?.key.startsWith(scope) && !i.gone && now - i.at < TRACK_MS && !this.outcome(i, evidence))
       .sort((a, b) => b.at - a.at)
       .slice(0, max)
       .map((i) => ({ name: i.track!.key.slice(scope.length), text: i.text, at: i.at }))
@@ -1558,6 +1583,7 @@ export class ForYou {
       ...(n.open ? { open: n.open } : {}),
       ...(gone ? { gone } : {}),
     }
+    if (n.digestSources?.length) item.digestSources = n.digestSources
     if (n.win) item.win = { ...n.win, at: item.at }
     const themes = cleanThemeIds(n.themes)
     if (themes.length) {
@@ -1620,8 +1646,9 @@ export class ForYou {
     // Each result is titled as it lands (titleResult): nothing left for the curator's batch.
     if (this.deps.title) return []
     const snap = this.w.snapshot()
+    const evidence = this.evidence(snap)
     return this.s.items
-      .filter((i) => i.kind === 'session' && i.tone === 'result' && !i.gone && !i.seen && !i.sum && !!i.body)
+      .filter((i) => i.kind === 'session' && i.tone === 'result' && !i.gone && !i.seen && !i.sum && !!i.body && !this.outcome(i, evidence))
       .sort((a, b) => b.at - a.at)
       .slice(0, max)
       .map((i) => {
@@ -1734,8 +1761,9 @@ export class ForYou {
     if (!ask || (!force && now - this.wordSwept < 20_000)) return
     this.wordSwept = now
     const snap = this.w.snapshot()
+    const evidence = this.evidence(snap)
     for (const i of this.s.items) {
-      if (now - i.at > WORD_DAYS * 86_400_000 || i.gone) continue
+      if (now - i.at > WORD_DAYS * 86_400_000 || i.gone || this.outcome(i, evidence)) continue
       const input = this.wordsInput(i, snap)
       if (!input) continue
       const key = wordsKey(input)
@@ -1839,10 +1867,41 @@ export class ForYou {
     return this.usage
   }
 
-  /** Distinct sessions with a concrete result today, reconstructed from source records, not turn counts. */
-  deliveredToday(now = this.now()): { n: number; by: Record<string, number> } {
+  private evidence(snap: Snapshot) {
+    return new ResultEvidence(snap, this.w.ledger?.asks('all') ?? [])
+  }
+
+  private outcome(i: Stored, evidence: ResultEvidence) {
+    if (i.actions?.length || i.decisions?.length || i.visualProposal || i.win || i.settled) return
+    if (i.kind === 'boss' && i.id.startsWith('d:') && !i.mediaIds?.length && !i.evidence && i.tone === 'neutral') {
+      // A late judgment can invalidate an already generated recap. Never turn its stale
+      // wording into a second card. Older recaps only identify the standing report.
+      const superseded = i.digestSources?.some(ref => {
+        const source = this.get(ref.id)
+        return source?.kind === 'session' && (source.at !== ref.at || !!this.sessionOutcome(source, evidence))
+      })
+      if (superseded || evidence.reportOnly(pagePaths(i.text))) return { outcome: 'detail' as const }
+    }
+    if (i.kind !== 'session' || !i.sessionId || (i.tone !== 'result' && i.tone !== 'alert')) return
+    return this.sessionOutcome(i, evidence)
+  }
+
+  private sessionOutcome(i: Stored, evidence: ResultEvidence) {
+    // Older items have no signal. Use only the messages up to the stored turn.
+    const messages = i.activityAt === undefined && !i.attempt && i.sessionId && this.w.store?.get(i.sessionId)?.messages
+    const attempt = i.attempt ?? (messages ? attemptOf(messages, i.at) : undefined)
+    return evidence.session(i, attempt)
+  }
+
+  /** Do not count an execution, a failed attempt or a pending request as a delivery. */
+  deliveredToday(now = this.now(), snap = this.w.snapshot()): { n: number; by: Record<string, number> } {
     const by: Record<string, number> = {}
-    const results = this.s.items.filter((i) => i.kind === 'session' && i.tone === 'result' && day(i.at) === day(now) && !technicalEvent(i.id, i.text) && !internalFeedUpdate(i.body || i.text))
+    const evidence = this.evidence(snap)
+    const results = this.s.items.filter(i => {
+      if (i.kind !== 'session' || i.tone !== 'result' || day(i.at) !== day(now) || technicalEvent(i.id, i.text)) return false
+      const state = this.outcome(i, evidence)?.outcome
+      return state ? state === 'partial' || state === 'diagnosis' : !internalFeedUpdate(i.body || i.text) && !this.wordsFor(i, snap)?.quiet
+    })
     for (const i of results) if (i.projectId) by[i.projectId] = (by[i.projectId] ?? 0) + 1
     return { n: results.length, by }
   }
@@ -1850,11 +1909,12 @@ export class ForYou {
   /** Recorded items of these kinds, newest first, as the app would read them (for the curator: what was already said). */
   recent(kinds: ForYouKind[], max = 40): ForYouItem[] {
     const snap = this.w.snapshot()
+    const evidence = this.evidence(snap)
     return [...this.s.items]
       .filter((i) => kinds.includes(i.kind))
       .sort((a, b) => b.at - a.at)
       .slice(0, max)
-      .map((i) => this.view({ ...i, gone: false }, snap, true))
+      .map((i) => this.view({ ...i, gone: false }, snap, true, evidence))
       .filter((i): i is ForYouItem => !!i)
   }
 
@@ -1871,9 +1931,14 @@ export class ForYou {
   // ---------------------------------------------------------------- reading: recorded items
 
   /** What the app may read of a recorded item, or null when it has nothing to show right now. */
-  private view(i: Stored, snap: Snapshot, any = false): ForYouItem | null {
+  private view(i: Stored, snap: Snapshot, any = false, evidence = this.evidence(snap), detailOnly?: string[]): ForYouItem | null {
+    const observed = this.outcome(i, evidence)
+    if (observed?.outcome === 'detail') {
+      detailOnly?.push(i.id)
+      return null
+    }
     if (i.gone || i.held || i.id.startsWith('r:') || technicalEvent(i.id, i.text)) return null
-    if (((i.kind === 'session' && i.tone === 'result') || ['boss', 'improve', 'insight'].includes(i.kind)) && (internalFeedUpdate(i.body || i.text) || internalFeedUpdate([i.title, i.body || i.text].filter(Boolean).join('\n')))) return null
+    if (!observed && ((i.kind === 'session' && i.tone === 'result') || ['boss', 'improve', 'insight'].includes(i.kind)) && (internalFeedUpdate(i.body || i.text) || internalFeedUpdate([i.title, i.body || i.text].filter(Boolean).join('\n')))) return null
     let text = i.text
     if (i.id.startsWith('auto:proposed:')) {
       const idea = snap.optimizers?.find((o) => i.id === `auto:proposed:${o.id}`)
@@ -1993,6 +2058,30 @@ export class ForYou {
       if (!text) return null
       out.text = text
       if (out.actions) out.actions = out.actions.filter(a => !internalFeedUpdate(a.label))
+    }
+    if (observed) {
+      // Preserve source text and evidence. Only the card carries the current assessment.
+      delete out.quiet
+      delete out.lead
+      delete out.software
+      if (observed.outcome === 'question') {
+        out.tone = 'question'
+        out.text = observed.report || out.text
+        delete out.actions
+        delete out.card
+        return out
+      }
+      out.outcome = observed.outcome
+      if (observed.outcome === 'diagnosis') out.card = { head: observed.report || out.text }
+      else {
+        const line = observed.report || out.text
+        out.card = { head: tr(M)[observed.outcome], line }
+        if (out.tone === 'alert') {
+          out.tone = 'result'
+          delete out.actions
+        }
+      }
+      return projectFeedWorkstream(out, snap)
     }
     const waits = leftOf(i, this.now())
     if (waits && out.tone === 'result' && projectFeedWorkstream(out, snap).workstream?.kind !== 'self-improvement') notLiveYet(out, waits)
@@ -2233,7 +2322,7 @@ export class ForYou {
    * Everything visible now, independently of the presentation language. Also: a session that waits or was cut without an item saying
    * so gets one (after a restart, core's first pass is silent), and the revision moves when the visible set changed.
    */
-  private all(snap: Snapshot, now: number, inBuild: boolean): { item: ForYouItem; lang?: Lang }[] {
+  private all(snap: Snapshot, now: number, inBuild: boolean, detailOnly?: string[]): { item: ForYouItem; lang?: Lang }[] {
     let wrote = false
     for (const s of snap.sessions) {
       // What a finished turn left open, read by weevboss: its cards, while still news.
@@ -2254,15 +2343,21 @@ export class ForYou {
     const recent = kept.length > VIEW_REACH ? [...kept].sort((a, b) => b.at - a.at).slice(0, VIEW_REACH) : kept
     // Choices still to make are never out of reach, however much came in since.
     for (const i of kept) if (!i.gone && openDecisions(i) && !recent.includes(i)) recent.push(i)
+    const evidence = this.evidence(snap)
     for (const i of recent) {
       // Stored before the stream became posts only: kept as history, never sent (they would take a post's place).
       if (!this.deps.extras && NOT_POSTS.has(i.kind)) continue
-      const item = this.view(i, snap)
+      const item = this.view(i, snap, false, evidence, detailOnly)
       if (item) out.push({ item, lang: i.lang })
     }
     for (const item of this.live(snap, now)) out.push({ item })
     // weevboss's answer landing on a card that handed it work is a change of the stream too.
-    const sig = out.map((x) => `${x.item.id}${x.item.cards ? `[${x.item.cards.map((c) => c.id).join()}]` : ''}${x.item.work?.reply ? '+reply' : ''}`).sort().join('|')
+    const sig = out.map(({ item }) => {
+      // The report can change without a new turn. Hash only source words, never a translated status.
+      const report = item.outcome === 'diagnosis' ? item.card?.head : item.card?.line
+      const state = item.outcome ? item.outcome + crypto.createHash('sha256').update(report ?? '').digest('hex').slice(0, 12) : item.tone
+      return `${item.id}:${state}${item.cards ? `[${item.cards.map(c => c.id).join()}]` : ''}${item.work?.reply ? '+reply' : ''}`
+    }).sort().join('|')
     let moved = wrote
     if (sig !== this.s.sig) {
       this.s.sig = sig
@@ -2282,7 +2377,7 @@ export class ForYou {
     return {
       working: mine.filter((s) => s.status === 'working').length,
       waiting: mine.filter((s) => s.status === 'needs_user' || s.status === 'interrupted').length,
-      delivered: this.deliveredToday(now).n,
+      delivered: this.deliveredToday(now, snap).n,
       auto: (snap.optimizers ?? []).filter((o) => o.state === 'running' || o.state === 'queued').length,
     }
   }
@@ -2296,9 +2391,10 @@ export class ForYou {
       const kept = (this.deps.extras ? this.s.items : this.s.items.filter((i) => !NOT_POSTS.has(i.kind)))
         .filter((i) => !i.gone && i.at < before).sort((a, b) => b.at - a.at)
       const out: { item: ForYouItem; lang?: Lang }[] = []
+      const evidence = this.evidence(snap)
       let k = 0
       for (; k < kept.length && out.length < limit; k++) {
-        const item = this.view(kept[k], snap)
+        const item = this.view(kept[k], snap, false, evidence)
         if (item && !technicalEvent(item.id, item.text)) out.push({ item, lang: kept[k].lang })
       }
       const names = snap.projects.map((p) => p.name)
@@ -2316,7 +2412,8 @@ export class ForYou {
     this.refresh(now, snap)
     return withLang(l, () => {
       const cur = lang()
-      const sources = this.all(snap, now, false).filter(x => !technicalEvent(x.item.id, x.item.text))
+      const detailOnly: string[] = []
+      const sources = this.all(snap, now, false, detailOnly).filter(x => !technicalEvent(x.item.id, x.item.text))
       const languages = new Map(sources.map(x => [x.item.id, x.lang]))
       const items = keepLive(arrange(sources.map(x => projectFeedWorkstream(humanFeedItem(x.item), snap)), now), MAX_FEED)
         .map(item => fixStatus(this.localization.project(item, cur, languages.get(item.id), snap.projects.map(p => p.name), true), this.get(item.id)?.ship))
@@ -2326,7 +2423,7 @@ export class ForYou {
         if (!grouped.some(i => i.id === spec.anchor)) continue
         grouped = groupResult(grouped, spec, resultFinal(spec, this.shelf, this.s.items.find(i => i.id === spec.anchor)?.cwd), cur)
       }
-      return { rev: this.s.rev, items: thinGlow(grouped), pulse: this.pulse(snap, now) }
+      return { rev: this.s.rev, ...(detailOnly.length ? { detailOnly } : {}), items: thinGlow(grouped), pulse: this.pulse(snap, now) }
     })
   }
 
@@ -2354,7 +2451,7 @@ export class ForYou {
   mark(snap: Snapshot): ForYouMark {
     const now = this.now()
     this.refresh(now, snap)
-    const fresh = this.all(snap, now, true).filter((x) => !x.item.seen)
+    const fresh = this.all(snap, now, true).filter((x) => !x.item.seen && !x.item.quiet)
     // The results of work among them (shared/results.ts): the « new results » line over weevboss's thread.
     const results = unseenResults(fresh.map((x) => x.item).filter((i) => !technicalEvent(i.id, i.text)), now).length
     return { rev: this.s.rev, unseen: fresh.length, results }

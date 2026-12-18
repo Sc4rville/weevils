@@ -1,3 +1,4 @@
+import { outcomeCard } from './foryou-outcome.ts'
 import type { ForYouItem } from '../shared/foryou.ts'
 import { currentShip, type Ship } from './foryou-live.ts'
 import { tr } from './i18n.ts'
@@ -6,6 +7,8 @@ import M from './i18n/foryou-live.ts'
 /** Applied AFTER localization/editorial projection. Stored reports, attribution and evidence never change.
  * A preview, a test, a URL and project uptime cannot establish installation of the affected change. */
 export function fixStatus(item: ForYouItem, ship?: Ship): ForYouItem {
+  if (item.outcome) return outcomeCard(item)
+  if (item.quiet || item.decisions || item.visualProposal || item.actions?.length || item.tone === 'question' || item.tone === 'alert') return item
   const relevant = item.workstream?.kind === 'self-improvement' &&
     (item.tone === 'result' || !!item.evidence || item.kind === 'boss')
   // Automatic recaps without a component identity are reports, never installation proof.
@@ -22,7 +25,6 @@ export function fixStatus(item: ForYouItem, ship?: Ship): ForYouItem {
   out.card = { head: split ? tr(M).split : tr(M)[state], ...(topic ? { line: topic } : {}) }
   delete out.lead
   delete out.software
-  delete out.quiet
   delete out.win
   return out
 }

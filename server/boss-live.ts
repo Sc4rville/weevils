@@ -126,7 +126,7 @@ export function recentTail(recent: string, maxChars = 6000): string {
 
 /** Results listed at most in a turn's block: the rest is one `weevils results` away. */
 const MAX_RESULTS = 12
-const STATE_WORD: Record<ResultLine['state'], string> = { waiting: 'waits on them', done: 'done', unfinished: 'not finished' } // i18n-ignore: model context, never shown
+const STATE_WORD: Record<ResultLine['state'], string> = { waiting: 'waits on them', blocked: 'blocked, describe the impact', partial: 'partly delivered, keep the limits', done: 'done', unfinished: 'not finished' } // i18n-ignore: model context, never shown
 
 /**
  * The results of work the person has not seen yet (shared/results.ts: not looked at in For you, its session not opened,

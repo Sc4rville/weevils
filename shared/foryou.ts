@@ -150,6 +150,8 @@ export interface ForYouRecap {
 }
 
 export interface ForYouItem {
+  /** Outcome of the work, independent of process exit and installation status. */
+  outcome?: 'blocked' | 'partial' | 'diagnosis'
   /** Component-scoped installation evidence, separate from a project's uptime. */
   fixStatus?: 'preview' | 'preparing' | 'running' | 'unknown'
 
@@ -269,6 +271,8 @@ export interface ForYouPulse {
 
 /** GET /api/foryou. Items already ordered and paced by the server (server/foryou.ts arrange()). */
 export interface ForYouFeed {
+  /** Do not resurrect detail-only attempts by their old title in an earlier digest. */
+  detailOnly?: string[]
   rev: number
   items: ForYouItem[]
   pulse: ForYouPulse

@@ -215,6 +215,16 @@ describe('what is really in a repo', () => {
 // ---------------------------------------------------------------- the budget
 
 describe('the budget', () => {
+  it('does not request a digest of automation exits alone', async () => {
+    const c = makeCurator()
+    snap.optimizers = [{ id: 'a', state: 'failed', endedAt: now }, { id: 'b', state: 'done', endedAt: now }] as Optimizer[]
+    looked()
+    await c.tick(now)
+    expect(model).not.toHaveBeenCalled()
+    expect(kinds('boss').filter(i => i.id.startsWith('d:'))).toEqual([])
+    expect(kinds('milestone')).toEqual([])
+  })
+
   it('nothing is asked while the app is not looking at the stream, or half an hour after its last look', async () => {
     const c = makeCurator()
     await deliver('s1', 'The double jump is in.')
@@ -736,7 +746,7 @@ describe('milestones', () => {
     await c.tick(now)
     expect(kinds('milestone').map((i) => i.text)).toEqual(["10 sessions shared a result today"])
     await deliver('s11', 'Turn 11 done.', { projectId: 'notes' })
-    snap.optimizers = [{ id: 'o1', state: 'done', title: 't', endedAt: now }] as Optimizer[]
+    snap.optimizers = [{ id: 'o1', state: 'done', title: 't', endedAt: now, runs: [{ at: now, startedAt: now - MIN, ok: true, merged: 'aaa1111' }] }] as Optimizer[]
     await c.tick(now)
     expect(kinds('milestone').map((i) => i.text).sort()).toEqual(["10 sessions shared a result today", '3 projects moved today, good day.', 'First automation finished on its own while you were doing something else.'])
     for (let n = 12; n <= 26; n++) await deliver(`s${n}`, `Turn ${n} done.`)

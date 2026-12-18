@@ -127,3 +127,16 @@ it('a card settled since (done or lapsed) is never brought back: not by the bloc
   expect(host.querySelector('.wv-digest-gone')).toBeNull()
   expect(n).toBe(3)
 })
+
+it('does not resurrect a failed attempt from an earlier digest or collapse a partial result', async () => {
+  srv.feed = {
+    ...feed([{ ...ITEMS[0], outcome: 'partial', card: { head: 'Partial result', line: 'Prices exported. Images unavailable.' } }]),
+    detailOnly: ['s:attempt'],
+  }
+  render(<ResultsDigest list={[{ id: 's:attempt', title: 'Old failure' }, { id: 'd:old', title: 'Old recap' }, { id: 's:done' }, { id: 'b:other', title: 'Earlier article' }]} />)
+  await flush()
+  expect(cards()).toEqual(['s:done'])
+  expect(host.textContent).toContain('Prices exported. Images unavailable.')
+  expect(host.textContent).toContain('Earlier article')
+  expect(host.textContent).not.toContain('Old')
+})

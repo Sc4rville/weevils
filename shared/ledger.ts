@@ -26,6 +26,8 @@ export interface Dispatch {
   /** What the session said back, judged once per stop. */
   report?: string
   outcome?: Outcome
+  /** Concrete value identified in the same report, even without a code change. */
+  delivery?: 'partial' | 'diagnosis'
   reportAt?: number
   /** lastActivityAt of the session when it was last judged (a new stop is judged again). */
   judgedAt?: number

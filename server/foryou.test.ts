@@ -1,3 +1,4 @@
+import type { Ask as LedgerAsk } from '../shared/ledger.ts'
 import type { Software } from '../shared/softwares.ts'
 import { feedNoticeKey } from '../shared/notices.ts'
 // The « for you » stream: the store (cap, age, one item per session, what never enters), mail privacy, posts and their
@@ -2412,5 +2413,146 @@ describe('cards that wait on the person (server/foryou-settle.ts)', () => {
     await fy.checkWaits(now + 16 * 60_000)
     expect(find(fy, item.id)?.settled?.as).toBe('expired')
     expect(fy.results({ all: true })).toEqual([])
+  })
+})
+
+describe('actual results of work across the feed and weevboss', () => {
+  const request = (over: Partial<LedgerAsk> = {}): LedgerAsk => ({
+    id: 'r1',
+    from: 'user',
+    status: 'dispatched',
+    kind: 'task',
+    title: 'Export du catalogue',
+    text: 'Exporter le catalogue',
+    quote: '',
+    src: 'm1',
+    at: now - MIN,
+    progressAt: now,
+    dispatches: [{ session: 's1', at: now - MIN, outcome: 'failed', judgedAt: now }],
+    ...over,
+  })
+  const setup = async (asks: LedgerAsk[], messages = [says('The latest run ended.')]) => {
+    Object.assign(host, { ledger: { asks: () => asks } })
+    snap.sessions = [session()]
+    threads.s1 = messages
+    const fy = make({ extras: false })
+    fy.sessionTurn(snap.sessions[0], 'result')
+    await flush()
+    return fy
+  }
+
+  it('keeps an existing automatic report recap out of both lists even if the wrapper exited successfully', () => {
+    const row = { id: 'd:example', who: 'weevboss', kind: 'boss', tone: 'neutral', text: '[Rapport](/p/report/daily)', at: now, seen: true }
+    const file = path.join(dir, 'foryou.json')
+    fs.writeFileSync(file, JSON.stringify({ rev: 1, items: [row] }))
+    snap.optimizers = [optimizer({ state: 'queued', resultsPage: 'report/daily', runs: [{ ok: true, at: now, startedAt: now - MIN, files: 1 }] })]
+    const fy = make({ extras: false })
+    expect(fy.results({ all: true })).toEqual([])
+    expect(fy.feed(now, 'fr').items).toEqual([])
+    expect(fy.older(now + 1, 'en').items).toEqual([])
+    expect(fy.recent(['boss'])).toEqual([])
+    expect(JSON.parse(fs.readFileSync(file, 'utf8')).items).toEqual([row])
+    expect(fy.post('The audit found a fault.', undefined, 'codex', undefined, 'Audit', undefined, { url: 'https://example.com/p/report/daily' }).who).toBe(
+      'codex',
+    )
+    expect(fy.results()).toHaveLength(1)
+  })
+  it('leaves failed attempts and internal turns in session history, even after reload', async () => {
+    const fy = await setup([], [{ ...says('API refusal'), apiError: 'api' }])
+    expect(fy.feed().detailOnly).toContain('s:s1')
+    expect(fy.mark(snap).results).toBe(0)
+    expect(make().results({ all: true })).toEqual([])
+    threads.s1 = [{ ...says('Technical handoff', 'orchestrator'), coordination: true }, says('Everything is complete.')]
+    fy.sessionTurn(snap.sessions[0], 'result')
+    await flush()
+    expect(fy.feed().items).toEqual([])
+    expect(fy.deliveredToday().n).toBe(0)
+    expect(threads.s1).toHaveLength(2)
+  })
+  it('reports the final user impact once, withdraws it during a retry, then updates the same result', async () => {
+    const ask = request()
+    const fy = await setup([ask])
+    const blocked = fy.feed(now, 'fr')
+    expect(blocked.items).toMatchObject([{ id: 's:s1', outcome: 'blocked', card: { head: 'Cette demande reste bloquée', line: 'Export du catalogue' } }])
+    expect(blocked.items[0].actions).toBeUndefined()
+    expect(fy.results()).toMatchObject([{ state: 'blocked' }])
+    expect(fy.deliveredToday().n).toBe(0)
+    snap.sessions[0].status = 'working'
+    expect(fy.feed().items).toEqual([])
+    expect(fy.results({ all: true })).toEqual([])
+    now += MIN
+    snap.sessions[0].status = 'done'
+    snap.sessions[0].lastActivityAt = now
+    ask.status = 'done'
+    Object.assign(ask.dispatches[0], { outcome: 'done', judgedAt: now })
+    threads.s1 = [says('Your catalogue is available.')]
+    fy.sessionTurn(snap.sessions[0], 'result')
+    await flush()
+    expect(fy.results()).toMatchObject([{ id: 's:s1', state: 'done', text: 'Your catalogue is available.' }])
+    expect(fy.feed().pulse.delivered).toBe(1)
+  })
+  it('retains a partial delivery with its limit and changes the revision on a new judgment', async () => {
+    const ask = request()
+    const fy = await setup([ask])
+    const rev = fy.feed().rev
+    Object.assign(ask.dispatches[0], { evidence: 'aa1bb22', report: 'Exported the prices. Pictures are missing.' })
+    expect(fy.results()).toMatchObject([{ id: 's:s1', state: 'partial', text: 'Exported the prices. Pictures are missing.' }])
+    const feed = fy.feed(now, 'en')
+    expect(feed.rev).toBeGreaterThan(rev)
+    expect(feed.items[0].card).toEqual({ head: 'Partial result', line: 'Exported the prices. Pictures are missing.' })
+    expect(feed.items[0].who).toBe('session')
+  })
+  it('recognizes only run-specific evidence, regardless of exit code or file count', async () => {
+    const run = { sessionId: 's1', startedAt: now - MIN, at: now, files: 1, ok: true }
+    snap.optimizers = [optimizer({ state: 'done', runs: [run] })]
+    const fy = await setup([])
+    expect(fy.results({ all: true })).toEqual([])
+    run.ok = false
+    expect(fy.feed().items).toEqual([])
+    Object.assign(run, { summary: 'Prices exported. Images unavailable.', metrics: { prices: 12 } })
+    expect(fy.results()).toMatchObject([{ state: 'partial', text: 'Prices exported. Images unavailable.' }])
+  })
+
+  it('updates a late judgment without reviving an obsolete recap or re-counting the same turn', async () => {
+    const ask = request()
+    const asks: (typeof ask)[] = []
+    const fy = await setup(asks)
+    fy.add({ id: 'd:recap', kind: 'boss', text: 'The export finished.', digestSources: [{ id: 's:s1', at: now }] })
+    expect(ids(fy)).toContain('d:recap')
+    asks.push(ask)
+    const fr = fy.feed(now, 'fr')
+    expect(fr.items.map((i) => i.id)).toEqual(['s:s1'])
+    expect(fy.feed(now, 'en').rev).toEqual(fr.rev)
+    Object.assign(ask.dispatches[0], { outcome: 'question', report: 'Quel format veux-tu conserver ?' })
+    expect(fy.results()).toMatchObject([{ state: 'waiting' }])
+    expect(fy.feed(now, 'fr').items).toMatchObject([{ id: 's:s1', tone: 'question', text: 'Quel format veux-tu conserver ?' }])
+    Object.assign(ask.dispatches[0], { outcome: 'progress', delivery: 'partial', report: 'Prices only.' })
+    expect(fy.results()).toMatchObject([{ state: 'partial' }])
+    ask.dispatches.push({ session: 's2', at: now, outcome: 'done' })
+    ask.status = 'done'
+    snap.sessions.push(session({ id: 's2' }))
+    threads.s2 = [says('Prices and images are ready.')]
+    fy.sessionTurn(snap.sessions[1], 'result')
+    await flush()
+    expect(fy.results({ all: true })).toMatchObject([{ id: 's:s2', state: 'done' }])
+  })
+
+  it('keeps a requested audit with zero edits and an intermediate failure', async () => {
+    const ask = request({
+      kind: 'question',
+      status: 'done',
+      dispatches: [{ session: 's1', at: now - MIN, outcome: 'done', report: 'The backup failed because the disk is full.' }],
+    })
+    const fy = await setup([ask], [{ ...says('Temporary error'), apiError: 'api' }, says('No files changed.')])
+    expect(fy.results()).toMatchObject([{ state: 'done', title: 'The backup failed because the disk is full.' }])
+    expect(fy.feed().items[0].outcome).toBe('diagnosis')
+  })
+  it('keeps a real human question and drops the stale failed dispatch after another session takes over', async () => {
+    const ask = request()
+    ask.dispatches.push({ session: 's2', at: now, outcome: 'question' })
+    const fy = await setup([ask])
+    snap.sessions.push(session({ id: 's2', status: 'needs_user', attention: 'Which format should I use?' }))
+    expect(fy.results()).toMatchObject([{ id: 's:s2', state: 'waiting' }])
+    expect(fy.feed().items.map((i) => i.id)).toEqual(['s:s2'])
   })
 })

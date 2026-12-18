@@ -23,8 +23,7 @@ import M from '../i18n/results'
 export const DIGEST_SHOWN = 3
 
 /** Every post the app knows right now: the stream as the server last sent it, and what For you shows. */
-function usePool(): ForYouItem[] {
-  const fy = useForYou()
+function usePool(fy: ReturnType<typeof useForYou>): ForYouItem[] {
   return useMemo(() => {
     const byId = new Map<string, ForYouItem>()
     for (const i of fy.feed?.items ?? []) byId.set(i.id, i)
@@ -36,7 +35,7 @@ function usePool(): ForYouItem[] {
 
 /** The results not seen yet, newest first: the line over weevboss's thread counts them. */
 export function useNewResults(): ForYouItem[] {
-  const pool = usePool()
+  const pool = usePool(useForYou())
   return useMemo(() => unseenResults(pool, Date.now()), [pool])
 }
 
@@ -77,7 +76,9 @@ function SeenInView({ id, children }: { id: string; children: ReactNode }) {
  */
 export function ResultsDigest({ list }: { list?: { id: string; title?: string }[] }) {
   const t = useT(M)
-  const pool = usePool()
+  const fy = useForYou()
+  const pool = usePool(fy)
+  const detailOnly = fy.feed?.detailOnly
   const { snap, colors } = useApp()
   const authors = useAuthors()
   const openItem = useOpenItem()
@@ -88,14 +89,15 @@ export function ResultsDigest({ list }: { list?: { id: string; title?: string }[
     const found: { item: ForYouItem; state: ResultState; at: number }[] = []
     const gone: string[] = []
     for (const w of wanted) {
+      if (detailOnly?.includes(w.id)) continue
       const item = byId.get(w.id)
       // Settled since (done, lapsed) or nothing to see: never brought back, not even by its title.
       if (item && !isResult(item)) continue
       if (item) found.push({ item, state: resultState(item, item.kind === 'session' && !!item.sessionId && working.has(item.sessionId)), at: item.at })
-      else if (w.title) gone.push(w.title)
+      else if (w.title && !w.id.startsWith('d:') && !w.id.startsWith('auto:')) gone.push(w.title)
     }
     return { cards: digestOrder(found), gone }
-  }, [pool, list, snap.sessions])
+  }, [pool, list, snap.sessions, detailOnly])
   const [all, setAll] = useState(false)
   // At most a few at once: the rest is one tap away, in place (never a wall of cards in the thread).
   const shown = all ? rows.cards : rows.cards.slice(0, DIGEST_SHOWN)

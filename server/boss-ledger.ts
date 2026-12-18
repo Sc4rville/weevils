@@ -336,7 +336,7 @@ interface Reconciled {
 
 export const JUDGE_SCHEMA = {
   type: 'object',
-  properties: { items: { type: 'array', items: { type: 'object', properties: { n: { type: 'number' }, outcome: { type: 'string', enum: ['done', 'question', 'failed', 'progress'] }, report: str, commit: str }, required: ['n', 'outcome', 'report', 'commit'] } } },
+  properties: { items: { type: 'array', items: { type: 'object', properties: { n: { type: 'number' }, outcome: { type: 'string', enum: ['done', 'question', 'failed', 'progress'] }, report: str, commit: str, delivery: { type: 'string', enum: ['partial', 'diagnosis', 'none'] } }, required: ['n', 'outcome', 'report', 'commit', 'delivery'] } } },
   required: ['items'],
 }
 
@@ -1147,11 +1147,12 @@ ${blocks.join('\n\n')}`
 - "commit": a session often ships several requests in a few commits, and its last words are about something else. So read the commits of the item's folder: when one of them, landed after the item was sent, shows by its message, its files or its changed lines that this very request was done (not merely the same screen or area, and never the opposite change), give its id; else "". Never an id that is not listed.
 - The commit is the evidence, not the report: the expected report is only what the session was asked to say back. A screenshot, a clip or a confirmation that never came does not keep a request open when a commit shows the work itself done; then the outcome is "done". A request the commits later undid, or that contradicts a newer one, is "question": ${user} must say which they want.
 - Silence is not failure: a session that says nothing of the request, with no commit for it, is "progress".
-- "report": one plain sentence in ${langName(this.host.lang())}, at most 25 words, saying what came back (the result, a link, a number, the decision left to ${user} as a question, what ${user} must do). No session ids, no commit ids.
+- "delivery": "diagnosis" for a completed requested audit or explanation with a concrete finding, including a clean bill of health. "partial" only for a usable part already returned while the rest failed or remains incomplete. A plan, an attempt, an internal exchange, a retry, an exit code or a link to a standing report alone never qualifies. Otherwise "none".
+- "report": for partial work, name the usable part and its limit. For failure, state what the person still cannot do, without internal errors or instructions unless their action is essential. For a diagnosis, give the finding. Write one plain sentence in ${langName(this.host.lang())}, at most 25 words, saying what came back (the result, a link, a number, the decision left to ${user} as a question, what ${user} must do). No session ids, no commit ids.
 Answer for every item with its number "n".
 
 ${items.map(({ a, d, s }, i) => `${i + 1}. Request: ${a.text}${d.expect ? `\nExpected report: ${d.expect}` : ''}\nSession: ${this.label(s)} · state ${s.status}${s.interrupted ? ` (cut: ${s.interrupted.reason})` : ''}\nIt said: ${texts[i] || '(nothing readable)'}\n${commitLine(items[i], i)}`).join('\n\n')}${commitBlock ? `\n\nCommits that landed where the work ships, newest first (id · time · branch · message):\n\n${commitBlock}` : ''}`
-      let got: { items: { n: number; outcome: Outcome; report: string; commit?: string }[] }
+      let got: { items: { n: number; outcome: Outcome; report: string; commit?: string; delivery?: string }[] }
       try {
         const raw = await this.model(prompt, JUDGE_SCHEMA)
         got = JSON.parse(raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1))
@@ -1173,6 +1174,9 @@ ${items.map(({ a, d, s }, i) => `${i + 1}. Request: ${a.text}${d.expect ? `\nExp
         const proof = named ? candidates(it).find(({ c }) => c.id.startsWith(named))?.c : undefined
         d.outcome = v.outcome
         d.report = clip(oneLine(v.report ?? ''), 300)
+        if (d.report && ((v.delivery === 'diagnosis' && v.outcome === 'done') ||
+          (v.delivery === 'partial' && (v.outcome === 'progress' || v.outcome === 'failed')))) d.delivery = v.delivery
+        else delete d.delivery
         d.reportAt = this.now()
         if (proof) d.evidence = proof.id
         else delete d.evidence

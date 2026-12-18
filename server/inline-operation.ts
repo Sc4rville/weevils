@@ -23,7 +23,7 @@ export interface InlineQuotaObservation {
   machine: string
   accountGeneration?: string
   model?: string
-  failure: StopError & { reason: 'quota'; kind?: string; code?: string; scope: 'account' | 'model' | 'unknown'; model?: string; resetAt: number | null }
+  failure: StopError & { reason: 'quota'; kind?: string; code?: string; scope: 'account' | 'model' | 'unknown'; model?: string; resetAt: number | null } // i18n-ignore: private failure discriminator
 }
 export type InlineQuotaAck = {
   observationId: string
@@ -262,7 +262,7 @@ export async function runInlineOperation(op: InlineOperation, brief: string, hoo
             ...(provider?.evidence ? { providerEvidence: provider.evidence } : {}),
             ...(attempt.accountGeneration ? { accountGeneration: attempt.accountGeneration } : {}),
             ...(attempt.model ? { model: attempt.model } : {}),
-            failure: { ...failure, reason: 'quota', scope: provider?.scope ?? 'unknown', ...(provider?.model ? { model: provider.model } : {}), resetAt: provider?.resetAt ?? null,
+            failure: { ...failure, reason: 'quota', scope: provider?.scope ?? 'unknown', ...(provider?.model ? { model: provider.model } : {}), resetAt: provider?.resetAt ?? null, // i18n-ignore: private failure discriminator
               ...(provider?.kind ? { kind: provider.kind } : {}), ...(provider?.code ? { code: provider.code } : {}) },
           },
         }

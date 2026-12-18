@@ -75,7 +75,8 @@ export function contextOf(v: unknown): string[] | undefined {
  *  is (intent, project) and the turns that matter. `from`: the app's name; `after`: what goes under the words (« The
  *  full chat »), before the hidden block. */
 export function briefText(b: Brief, from: string, after = ''): string {
-  const quote = b.userWords?.trim() ? `\n\n> ${said(b.userWords.trim().replace(/\s+/g, ' ')).slice(0, 300)}` : ''
+  // In quotes on a line of its own: the agent's bubble shows text, a markdown « > » would stay a sign.
+  const quote = b.userWords?.trim() ? `\n\n“${said(b.userWords.trim().replace(/\s+/g, ' ')).replace(/^["“«\s]+|["”»\s]+$/g, '').slice(0, 300)}”` : ''
   const facts = [
     `brief from ${from}${b.writtenBy === 'weevils' ? ' (written by weevils from the whole chat, since the chat app sent only its last words)' : b.writtenBy === 'weevils-fallback' ? ' (put together by weevils from the chat, since the chat app sent only its last words)' : ''}`, // i18n-ignore: for weevboss
     b.intent ? `intent: ${INTENT_SAID[b.intent]}` : '', // i18n-ignore

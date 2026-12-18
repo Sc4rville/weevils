@@ -1244,7 +1244,7 @@ describe('a brief, never a fragment (18 Dec: weevboss got « Ouais, tu peux envo
     const c = connector({ host: h.host })
     const r = await c.call('send_to_weevboss', { message: BRIEF, intent: 'new_task', project: 'trip-planner', user_words: 'envoie weevboss sur la tâche', context: ['Grid of 12 or 16 cards.', '- The user validates every message at first.'] }, GRANT)
     expect(text(r)).toMatch(/^Delivered to weevboss, signed ChatGPT \(request "[^"]+"\)\. weevboss received it as a new task in their weevboss thread and answers there; tell the user it is with weevboss\./)
-    expect(shown(h.boss[0])).toBe(`${BRIEF}\n\n> envoie weevboss sur la tâche`)
+    expect(shown(h.boss[0])).toBe(`${BRIEF}\n\n“envoie weevboss sur la tâche”`)
     expect(h.boss[0]).toContain('⟦weevils — brief from ChatGPT · intent: a new task · project or repo: "trip-planner"\nwhat the chat settled:\n- Grid of 12 or 16 cards.\n- The user validates every message at first.⟧')
   })
 
@@ -1264,7 +1264,7 @@ describe('a brief, never a fragment (18 Dec: weevboss got « Ouais, tu peux envo
     expect(prompts[0]).toContain('PERSON: Ouais, tu peu tu veux envoyer ça')
     expect(prompts[0]).toContain('CHAT APP: de pilotage. Une grille')
     expect(h.boss).toHaveLength(1)
-    expect(shown(h.boss[0])).toBe(`${BRIEF}\n\n> Envoie weevboss sur la tâche\n\nThe full chat`)
+    expect(shown(h.boss[0])).toBe(`${BRIEF}\n\n“Envoie weevboss sur la tâche”\n\nThe full chat`)
     expect(h.boss[0]).toContain('written by weevils from the whole chat')
   })
 
@@ -1274,7 +1274,7 @@ describe('a brief, never a fragment (18 Dec: weevboss got « Ouais, tu peux envo
     await send(c, { conversation: 'station-voice-chat-2', messages: voice }, GRANT)
     const shownText = shown(h.boss[0])
     expect(shownText).toMatch(/^Là, on tient une vraie station de pilotage\. Une grille de 12 ou 16 profils/)
-    expect(shownText).toContain('> Ouais, tu peu tu veux envoyer ça, envoyer Weevboss sur la tâche')
+    expect(shownText).toContain('“Ouais, tu peu tu veux envoyer ça, envoyer Weevboss sur la tâche”')
     const forBoss = h.boss[0].slice(h.boss[0].indexOf('brief from ChatGPT'))
     expect(forBoss).toContain('- j\'aurais un mode quadrillage')
     expect(forBoss).not.toMatch(/euh/)

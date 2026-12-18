@@ -4660,7 +4660,7 @@ export class Weevils {
 
   /** Owner and group target are chosen before acceptance; dispatch never reclassifies either. */
   mainDeliveryOwner(text: string, key: string, reserved = 0): 'main' | 'inline' {
-    return this.inlineRuntime && this.sideTalks && this.sideTalks.inlineCapacity(key, reserved) && inlineQuestion(text) &&
+    return this.inlineRuntime && this.sideTalks && this.sideTalks.inlineCapacity(key, reserved) && (inlineQuestion(text) || inlineFollowup(text)) &&
       (this.bossWorking('claude') || this.bossWorking('codex') || (inlineFollowup(text) && this.sideTalks.recentInline())) ? 'inline' : 'main'
   }
   mainInlineRoot(text: string, key: string, previous?: { owner: 'main'|'inline'; root?: string; at: number }): string | undefined {

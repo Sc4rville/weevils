@@ -96,6 +96,16 @@ it('pins anaphoric follow-ups at intake and lets an intervening ordinary correct
  expect(w.mainInlineRoot('why is that','followup-key',{owner:'inline',root:'earlier-question-key',at:Date.now()-400_000})).toBeUndefined()
 })
 
+it('admits exact short follow-ups after main finishes while retaining the accepted root',async()=>{
+ w.bossWorking.mockReturnValue(false)
+ w.sideTalks.inlineSay('what is a queue','known-followup-root',false)
+ await new Promise(resolve=>setTimeout(resolve,0))
+ expect(w.mainDeliveryOwner('how so','second-followup-key')).toBe('inline')
+ expect(w.mainInlineRoot('how so','second-followup-key',{owner:'inline',root:'known-followup-root',at:Date.now()})).toBe('known-followup-root')
+ expect(w.mainInlineRoot('how so','second-followup-key',{owner:'main',at:Date.now()})).toBeUndefined()
+ expect(w.mainDeliveryOwner('how so apply a patch','mixed-followup-key')).toBe('main')
+})
+
 it('retains acceptedAt and trusted identity in the durable SideTalk handoff',async()=>{
  const acceptedAt=Date.now()-4000,key='durable-handoff-accepted-key'
  await deliveryContext.run({messageId:key,acceptedAt,bossOwner:'inline',inlineRoot:key},()=>w.sendMain('  what is a queue  ',undefined,'device',{identity:{author:{role:'user',id:'user'},allowedProviders:['claude','codex']}}))

@@ -42,6 +42,23 @@ guard_dir() {
   esac
 }
 
+# Bind only a known CLI package, never a standalone executable's parent prefix.
+provider_package() {
+  local entry dir
+  entry=$(readlink -f "$(command -v "$1")") || die "missing $1"
+  case "$entry" in
+    */"$2"/bin/"$3") ;;
+    *) die "unsupported $1 package location" ;;
+  esac
+  dir=$(dirname "$(dirname "$entry")")
+  guard_dir "$dir"
+  [ -f "$dir/package.json" ] && [ -x "$entry" ] || die "incomplete $1 package"
+  python3 -c 'import json,sys
+with open(sys.argv[1]) as f:
+    if json.load(f).get("name") != sys.argv[2]: raise SystemExit("unexpected provider package")' "$dir/package.json" "$2" || die "unexpected $1 package"
+  printf '%s\n' "$dir"
+}
+
 case "$cmd" in
   up)
     port=${3:-}; checkout=$(cd "${4:-$here/..}" && pwd -P)
@@ -68,8 +85,7 @@ case "$cmd" in
     # access token of this machine's login (never the refresh token: refreshing a copy would sign the original out).
     claude_mount=()
     if [ "${WEEVILS_COPY_CLAUDE:-}" = 1 ]; then
-      cc=$(dirname "$(dirname "$(readlink -f "$(command -v claude)")")")
-      guard_dir "$cc"
+      cc=$(provider_package claude @anthropic-ai/claude-code claude.exe)
       mkdir -p "$DIR/.claude" "$DIR/bin" && chmod 700 "$DIR/.claude"
       (umask 077 && python3 -c 'import json,os,sys
 d=os.environ.get("CLAUDE_CONFIG_DIR",os.path.expanduser("~/.claude"))
@@ -87,8 +103,7 @@ json.dump({"hasCompletedOnboarding":True,"oauthAccount":{k:a[k] for k in ("accou
     # Never copy user config, MCP connections, API keys or refresh tokens; expiry remains a visible test limitation.
     codex_mount=()
     if [ "${WEEVILS_COPY_CODEX:-}" = 1 ]; then
-      cx=$(dirname "$(dirname "$(readlink -f "$(command -v codex)")")")
-      guard_dir "$cx"
+      cx=$(provider_package codex @openai/codex codex.js)
       mkdir -p "$DIR/.codex" "$DIR/bin" && chmod 700 "$DIR/.codex"
       (umask 077 && python3 -c 'import json,os,sys
 p=os.path.join(os.environ.get("CODEX_HOME",os.path.expanduser("~/.codex")),"auth.json")

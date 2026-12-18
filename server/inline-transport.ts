@@ -20,10 +20,15 @@ export function inlineChildEnv(binding: NonNullable<InlineSelection['binding']>)
   env.ENABLE_CLAUDEAI_MCP_SERVERS='false'
   return env
 }
+export function inlineGuardCommand(guard: string): string {
+  const quote = (arg: string) => "'" + arg.replaceAll("'", `'"'"'`) + "'"
+  return [process.execPath, guard].map(quote).join(' ')
+}
+
 export function inlineClaudeArgs(o:{claude:string[];nativeId:string;systemFile:string;model:string;effort:string;stateFile?:string}) {
   const base=bossPermissions(),guard=path.join(import.meta.dirname,'inline-guard.mjs')
   // Preserve mandatory permission denies; the guard additionally denies every mutating tool, even under inherited bypass.
-  const settings={disableAllHooks:false,permissions:{...base,allow:[...base.allow,'mcp__weevils_state__read_state']},hooks:{PreToolUse:[{matcher:'*',hooks:[{type:'command',command:`'${process.execPath}' '${guard}'`,timeout:10}]}]},disableClaudeAiConnectors:true}
+  const settings={disableAllHooks:false,permissions:{...base,allow:[...base.allow,'mcp__weevils_state__read_state']},hooks:{PreToolUse:[{matcher:'*',hooks:[{type:'command',command:inlineGuardCommand(guard),timeout:10}]}]},disableClaudeAiConnectors:true}
   return [...o.claude,'-p','--session-id',o.nativeId,'--no-session-persistence','--exclude-dynamic-system-prompt-sections','--append-system-prompt-file',o.systemFile,'--settings',JSON.stringify(settings),'--strict-mcp-config',...(o.stateFile?['--mcp-config',JSON.stringify({mcpServers:{weevils_state:{command:process.execPath,args:[path.join(import.meta.dirname,'inline-state-mcp.mjs'),o.stateFile]}}})]:[]),'--disable-slash-commands','--model',o.model,'--effort',o.effort,'--max-turns','8']
 }
 export function inlineCodexArgs(model:string,effort:string,quiet:string[],stateFile?:string) {

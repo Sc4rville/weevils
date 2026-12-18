@@ -52,3 +52,22 @@ it('installs only the fixed read capability without loading parent MCP configura
  expect(codex).toContain('--ignore-user-config')
  expect(codex).toContain('--sandbox');expect(codex[codex.indexOf('--sandbox')+1]).toBe('read-only')
 })
+
+it('runs the denial hook from a checkout with spaces, quotes and URL delimiters', async () => {
+  const { inlineGuardCommand } = await import('./inline-transport.ts')
+  const { execFileSync } = await import('node:child_process')
+  const fs = await import('node:fs')
+  const path = await import('node:path')
+  const { tmpdir } = await import('node:os')
+  const dir = fs.mkdtempSync(path.join(tmpdir(), "team's machines #1 "))
+  try {
+    const guard = path.join(dir, 'inline-guard.mjs')
+    fs.copyFileSync(path.join(import.meta.dirname, 'inline-guard.mjs'), guard)
+    const result = execFileSync('sh', ['-c', inlineGuardCommand(guard)], {
+      input: JSON.stringify({tool_name: 'Write', tool_input: {}}), encoding: 'utf8',
+    })
+    expect(JSON.parse(result).hookSpecificOutput.permissionDecision).toBe('deny')
+  } finally {
+    fs.rmSync(dir, {recursive: true, force: true})
+  }
+})

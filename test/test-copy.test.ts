@@ -78,3 +78,34 @@ it('serves the exact next artifact from the isolated copy rather than silently u
  expect(run(['up','next-artifact','4493',checkout]).status).toBe(0)
  expect(fs.readFileSync(path.join(root,'next-artifact','app','next','dist','index.html'),'utf8')).toBe('candidate next')
 })
+
+it.each(['claude', 'codex'])('rejects a standalone %s before mounting its parent directory', tool => {
+  const executable = path.join(bin, tool)
+  fs.writeFileSync(executable, '#!/bin/sh\nexit 1\n', { mode: 0o755 })
+  const r = spawnSync(SCRIPT, ['up', 'standalone', '4494', checkout], {
+    env: { ...env(), PATH: bin + ':/usr/bin:/bin', [`WEEVILS_COPY_${tool.toUpperCase()}`]: '1' },
+    encoding: 'utf8',
+  })
+  expect(r.status).not.toBe(0)
+  expect(r.stderr).toContain(`unsupported ${tool} package location`)
+  expect(calls().some(c => c.startsWith('run '))).toBe(false)
+})
+
+it('accepts a pinned CLI package path and keeps the optional bind read-only', () => {
+  const pkg = path.join(tmp, 'node_modules', '@openai', 'codex')
+  fs.mkdirSync(path.join(pkg, 'bin'), {recursive: true})
+  fs.writeFileSync(path.join(pkg, 'package.json'), JSON.stringify({name: '@openai/codex'}))
+  fs.writeFileSync(path.join(pkg, 'bin', 'codex.js'), '#!/bin/sh\nexit 1\n', {mode: 0o755})
+  fs.symlinkSync(path.join(pkg, 'bin', 'codex.js'), path.join(bin, 'codex'))
+  const dir = path.join(home, '.codex')
+  fs.mkdirSync(dir)
+  fs.writeFileSync(path.join(dir, 'auth.json'), JSON.stringify({tokens: {
+    access_token: 'fixture', id_token: 'fixture', refresh_token: 'never-copy',
+  }}))
+  const r = spawnSync(SCRIPT, ['up', 'package', '4495', checkout], {
+    env: { ...env(), PATH: bin + ':/usr/bin:/bin', WEEVILS_COPY_CODEX: '1' }, encoding: 'utf8',
+  })
+  expect(r.status, r.stderr).toBe(0)
+  expect(calls().find(c => c.startsWith('run '))).toContain(`-v ${fs.realpathSync(pkg)}:/opt/codex:ro`)
+  expect(fs.readFileSync(path.join(root, 'package', '.codex', 'auth.json'), 'utf8')).not.toContain('never-copy')
+})

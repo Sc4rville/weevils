@@ -719,6 +719,18 @@ describe('posts', () => {
     await expect(fy.act(item.id, 'a1')).rejects.toThrow(M.en.notFound)
   })
 
+  it('weevils’ own question cards keep three taps (keep my version, take the new one, rebuild); any other post two', async () => {
+    const op = vi.fn(async () => undefined)
+    const fy = make({ op })
+    const three = [{ label: 'Keep my version', brief: 'mine', op: 'update:mine' }, { label: 'Take the new one', brief: 'new', op: 'update:drop' }, { label: 'Rebuild my change', brief: 'rebuild', op: 'update:rebuild' }]
+    const item = fy.add({ id: 'update-ask:conflict:x', kind: 'boss', title: 'There’s a weevils update (1.2)', text: 'It changes the same place as your change.', actions: three })!
+    expect(item.actions?.map((a) => a.label)).toEqual(['Keep my version', 'Take the new one', 'Rebuild my change'])
+    await fy.act(item.id, 'a3', undefined, undefined, 'user')
+    expect(op).toHaveBeenCalledWith('update:rebuild')
+    const plain = fy.add({ id: 'p3', kind: 'boss', text: 'Three plain buttons', actions: three.map(({ label, brief }) => ({ label, brief })) })!
+    expect(plain.actions).toHaveLength(2)
+  })
+
   it('« Update and keep / drop my changes » (updates held back by their own changes): only the person’s own tap acts', async () => {
     const op = vi.fn(async () => undefined)
     const fy = make({ op })

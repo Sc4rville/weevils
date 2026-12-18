@@ -155,6 +155,8 @@ export const BACKFILL_MS = 4 * 24 * 3600_000
 export const BACKFILL_MAX = 40
 export const MAIL_BODY_MAX = 12_000
 export const MAX_ACTIONS = 2
+/** weevils' own question cards (their taps act on this install, server/updates.ts questionNotice): up to three. */
+export const MAX_OWN_ACTIONS = 3
 /** A « decisions » post (publishDecisions): how many questions it holds, the answers one offers, the lines of a list
  *  to tick, and the longest question. Few and short, or it is a form. */
 export const MAX_DECISIONS = 9
@@ -1055,11 +1057,11 @@ export class ForYou {
     return { id: result.open?.page === 'session' ? result.open.id : sessionId ?? this.w.orchestratorId ?? '__main' }
   }
 
-  private buttons(actions: unknown): Stored['actions'] {
+  private buttons(actions: unknown, max = MAX_ACTIONS): Stored['actions'] {
     const list = (Array.isArray(actions) ? actions : [])
       .map((a) => ({ label: clip(collapse(String((a as { label?: unknown })?.label ?? '')), STEP_MAX), brief: String((a as { brief?: unknown })?.brief ?? '').trim().slice(0, 4000), ...(typeof a?.sourceIntentId === 'string' && this.intents.get(a.sourceIntentId) ? { sourceIntentId: a.sourceIntentId as string } : {}), ...(typeof a?.op === 'string' && a.op ? { op: a.op as string } : {}) }))
       .filter((a) => a.label && a.brief)
-      .slice(0, MAX_ACTIONS)
+      .slice(0, max)
       .map((a, i) => ({ id: `a${i + 1}`, ...a }))
     return list.length ? list : undefined
   }
@@ -1547,7 +1549,7 @@ export class ForYou {
       text,
       more: n.more || undefined,
       gauges: n.gauges?.length ? n.gauges : undefined,
-      actions: this.buttons(n.actions),
+      actions: this.buttons(n.actions, n.actions?.length && n.actions.every((a) => a.op) ? MAX_OWN_ACTIONS : MAX_ACTIONS),
       lang: n.lang,
       ...(boss || n.kind === 'improve' ? { reply: 'boss' as const, open: { page: 'boss' as const } } : {}),
       ...(n.open ? { open: n.open } : {}),

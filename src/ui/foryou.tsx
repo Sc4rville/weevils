@@ -350,10 +350,11 @@ export const SheetCtx = createContext<((item: ForYouItem) => void) | null>(null)
 export const ForYouSide = createContext<{ takes: (item: ForYouItem) => boolean; tap: (item: ForYouItem) => void } | null>(null)
 
 /** A post's real choices (its actions, or a visual proposal's first two options): the sheet's steps, and on a wide
- *  screen the links at the end of its conversation. Each one is `fy.act(item.id, id)`. */
+ *  screen the links at the end of its conversation. Each one is `fy.act(item.id, id)`. The server keeps two per post,
+ *  three on weevils' own question cards (server/foryou.ts MAX_OWN_ACTIONS). */
 export function postChoices(item: ForYouItem): { id: string; label: string }[] {
   const vp = item.visualProposal
-  return vp && !item.actions?.length ? vp.options.slice(0, 2).map((o) => ({ id: `choice:${o.id}`, label: o.label })) : (item.actions?.slice(0, 2) ?? [])
+  return vp && !item.actions?.length ? vp.options.slice(0, 2).map((o) => ({ id: `choice:${o.id}`, label: o.label })) : (item.actions?.slice(0, 3) ?? [])
 }
 
 /** Words (and files) written about a post, sent where its reply goes (server/foryou.ts reply): back into the session

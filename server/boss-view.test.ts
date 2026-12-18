@@ -120,9 +120,9 @@ describe('BossTurns', () => {
     expect(turns.queue).toHaveLength(0)
     expect(turns.isTurn('turn-1')).toBe(true)
     expect(tokensOf(prompt)).toBeLessThan(20_000)
-    // No choice made: Opus at medium effort, never the global Claude Code model.
+    // No choice made: Opus adapts an ambiguous fragment to high, independently of global settings.
     expect(p.command.slice(p.command.indexOf('--model'), p.command.indexOf('--model') + 2)).toEqual(['--model', 'opus'])
-    expect(p.command.slice(p.command.indexOf('--effort'), p.command.indexOf('--effort') + 2)).toEqual(['--effort', 'medium'])
+    expect(p.command.slice(p.command.indexOf('--effort'), p.command.indexOf('--effort') + 2)).toEqual(['--effort', 'high'])
   })
 
   it('keeps the model and effort chosen in the app, read back from disk, and refuses unknown ones', () => {

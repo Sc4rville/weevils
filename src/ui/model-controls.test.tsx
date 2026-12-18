@@ -120,3 +120,18 @@ it('nothing to pick (a Codex with no catalog yet): the plain sentence alone, no 
  expect(host.querySelectorAll('button').length).toBe(0)
  expect(host.querySelector('[role=alert]')).toBeNull()
 })
+
+it('only weevboss offers adaptive reasoning; tapping a fixed effort restores manual control', async () => {
+ const boss={...data,reasoningMode:'adaptive' as const}
+ api.modelControls.mockResolvedValue(boss)
+ api.setModelControls.mockImplementation(async (_id,sel)=>({...boss,selected:{model:sel.model,effort:sel.effort},reasoningMode:sel.reasoningMode??'manual'}))
+ await act(async()=>root.render(<ModelPicker id="__main"/>))
+ expect(chip('Adaptive').getAttribute('aria-pressed')).toBe('true')
+ expect(chip('low').getAttribute('aria-pressed')).toBe('false')
+ await tap('high')
+ expect(api.setModelControls).toHaveBeenLastCalledWith('__main',{model:'real',effort:'high'})
+ expect(chip('Adaptive').getAttribute('aria-pressed')).toBe('false')
+ await tap('Adaptive')
+ expect(api.setModelControls).toHaveBeenLastCalledWith('__main',{model:'real',effort:'high',reasoningMode:'adaptive'})
+ expect(chip('Adaptive').getAttribute('aria-pressed')).toBe('true')
+})

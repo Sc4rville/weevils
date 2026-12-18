@@ -19,7 +19,7 @@ describe("weevboss's turn started ahead", () => {
     expect(turnKey(a, 'A')).not.toBe(turnKey(a.map((x) => (x === 'high' ? 'low' : x)), 'A'))
   })
 
-  it('takes the next message: same key as the message turn, small talk included (switched to low effort first)', async () => {
+  it('takes the next message: same key as the message turn, small talk included with manual effort preserved', async () => {
     const turns = setup()
     const ahead = await turns.ahead({ id: 'spare1', claude: ['claude'], memory: '', instructions: '# weevboss' })
     expect(ahead.args).toContain('spare1')
@@ -31,9 +31,9 @@ describe("weevboss's turn started ahead", () => {
     turns.enqueue('yo')
     const fast = await turns.prepare({ id: 'other', claude: ['claude'], memory: '', instructions: '# weevboss' })
     expect(fast.fast).toBe(true)
-    expect(fast.command[fast.command.indexOf('--effort') + 1]).toBe('low') // started fresh: low effort
+    expect(fast.command[fast.command.indexOf('--effort') + 1]).toBe('high') // explicit manual choice
     expect(fast.key).toBe(ahead.key) // taken by a process started ahead at the chosen effort…
-    expect(fast.liveEffort).toBe('low') // …switched to low before it reads the message
+    expect(fast.liveEffort).toBeUndefined() // explicit effort never changes for a greeting
   })
 
   it('a model change, a wake-up or new instructions do not take it', async () => {

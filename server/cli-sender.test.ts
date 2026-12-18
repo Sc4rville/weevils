@@ -168,3 +168,12 @@ it('passes an explicit interrupt with the signed correction only when requested'
  await cli(['send','target','A routine follow-up'],{CODEX_THREAD_ID:'boss-codex'})
  expect(paths.at(-1)).toBe('/api/sessions/target/send')
 })
+
+it('sends to the stable main target through the signed CLI route without resolving a provider session', async () => {
+ await cli(['send','__main','A backend progress report'],{CODEX_THREAD_ID:'project-codex',WEEVILS_FROM:'weevboss'})
+ expect(paths.at(-1)).toBe('/api/main')
+ expect(parseSigned(seen.at(-1)!.signed)).toEqual({author:'codex',sourceThreadId:'project-codex',text:'A backend progress report'})
+ const count=seen.length
+ await expect(cli(['send','__main','Stop','--interrupt'],{CODEX_THREAD_ID:'project-codex'})).rejects.toBeTruthy()
+ expect(seen).toHaveLength(count)
+})

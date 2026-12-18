@@ -7,6 +7,11 @@ import { parseSigned } from './authors.ts'
 import { withoutContext } from './setup.ts'
 import { wakeContext, type Waiting, type WakeEvent } from './boss-wakeups.ts'
 import { recentTail, turnWeight } from './boss-live.ts'
+import { bossPolicy, type BossPolicy, type Complexity } from './boss-policy.ts'
+import { bossTiming } from './boss-timing.ts'
+import { OutboxDeferred } from './outbox.ts'
+import { tr } from './i18n.ts'
+import ModelM from './i18n/model-controls.ts'
 import fs from 'node:fs'
 import { detectLang } from '../shared/detect-lang.ts'
 import path from 'node:path'
@@ -23,7 +28,7 @@ export const BOSS_VIEW_TOKENS = Math.max(8000, Number(process.env.WEEVILS_BOSS_V
 /** The claude.ai connectors and MCP servers in weevboss's turns (off: they weigh ~15k tokens on every message). */
 export const BOSS_MCP = process.env.WEEVILS_BOSS_MCP === '1'
 /** The models weevboss's turns can run on (Claude Code aliases, always the latest of each family) and their efforts. */
-const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max']
+const EFFORTS = ['low', 'medium', 'high', 'max']
 export const BOSS_MODELS = [
   { id: 'opus', label: 'Opus', efforts: EFFORTS, defaultEffort: 'medium' },
   { id: 'fable', label: 'Fable', efforts: EFFORTS, defaultEffort: 'medium' },
@@ -105,6 +110,9 @@ export interface Queued {
   /** Each message of the person it holds, as sent, in order: one turn reads a burst as one, the thread shows every
    *  message waiting as its own (absent: a wake-up, or a queue written by an older version). */
   said?: Said[]
+  /** Written before transport. An uncertain launch is reconciled by this exact id, never blindly retried. */
+  dispatch?: { id: string; engine: 'claude' | 'codex'; at: number; uncertain?: boolean }
+  retryAt?: number
 }
 
 /** A message of the person in weevboss's queue: its own identity (the delivery's id when it has one), words and time. */
@@ -122,6 +130,9 @@ interface TurnsState {
   stops?: number[]
   model?: string
   effort?: string
+  reasoningMode?: 'adaptive' | 'manual'
+  effective?: BossPolicy
+  deliveries?: string[]
   /** When the newest turn started: its block said what moved since the one before (server/boss-work.ts). */
   lastAt?: number
   /** The turn launched last and not seen ending yet: one turn at a time, even across a restart of weevilsd. */
@@ -166,6 +177,9 @@ export interface PreparedTurn {
   ledgerTokens?: number
   /** Size of the live part (date, machines, sessions) joined to the message. */
   liveTokens?: number
+  policy?: BossPolicy
+  queueMs?: number
+  contextMs?: number
   /** Small talk: run at low effort (server/boss-live.ts). */
   fast?: boolean
   /** What the message needs (server/boss-live.ts turnWeight): `chat` also runs on a slim context. */
@@ -193,6 +207,7 @@ export class BossTurns {
   readonly journal: BossJournal
   readonly summaries: BossSummaries
   private s: TurnsState = { view: {}, turns: [], queue: [] }
+  private receiptIds = new Set<string>()
   private readonly file: string
   private warming = false
   /** The head a turn is being prepared for: its text is already read, so nothing joins it any more. */
@@ -210,11 +225,12 @@ export class BossTurns {
     this.summaries = new BossSummaries(dir, summarize)
     this.file = path.join(dir, 'turns.json')
     try { this.s = { view: {}, turns: [], queue: [], ...JSON.parse(fs.readFileSync(this.file, 'utf8')) } } catch { /* first run */ }
+    try { for (const line of readOr(path.join(dir, 'input-receipts.jsonl')).split('\n')) { try { const r = JSON.parse(line); if (typeof r.turn === 'string') this.receiptIds.add(r.receipt ?? r.turn) } catch { /* torn record */ } } } catch { /* first run */ }
   }
 
   private save() {
-    fs.mkdirSync(this.dir, { recursive: true })
-    fs.writeFileSync(`${this.file}.tmp`, JSON.stringify(this.s, null, 1))
+    fs.mkdirSync(this.dir, { recursive: true, mode: 0o700 })
+    fs.writeFileSync(`${this.file}.tmp`, JSON.stringify(this.s, null, 1), { mode: 0o600 })
     fs.renameSync(`${this.file}.tmp`, this.file)
   }
 
@@ -256,7 +272,8 @@ export class BossTurns {
   /** `id`: the message's own identity (its delivery's id), kept while it waits. */
   enqueue(text: string, cid?: string, events?: WakeEvent[], proactive = false, id?: string) {
     // The same delivery twice (its id already waits): once.
-    if (id && this.s.queue.some((q) => q.said?.some((m) => m.id === id))) return
+    if (id && (this.s.deliveries?.includes(id) || this.s.queue.some((q) => q.said?.some((m) => m.id === id)))) return
+    if (id) this.s.deliveries = [...(this.s.deliveries ?? []), id].slice(-4000)
     const said: Said[] = !proactive && !events?.length && text.trim() ? [{ id: id ?? crypto.randomUUID(), text, at: Date.now() }] : []
     // A burst (dictated in pieces, a precision, « that's my question »): a message that arrives while the previous one
     // still waits joins it, so one turn reads them together and answers once, instead of one reply per piece.
@@ -264,7 +281,7 @@ export class BossTurns {
     // An agent's message (signed « [from:…] ») is its own turn: never joined to another, nor another to it, so each
     // send shows as its own bubble under its own name (17 Dec: four sends glued into one).
     const signed = (x: string) => !!parseSigned(withoutContext(peelContext(x).text).trim())
-    if (!proactive && !events?.length && last && !last.proactive && last !== this.sealed && !signed(text) && !signed(last.text)) {
+    if (!proactive && !events?.length && last && !last.proactive && !last.dispatch && last !== this.sealed && !signed(text) && !signed(last.text)) {
       const a = peelContext(last.text)
       const b = peelContext(text)
       const parts = [...new Set([...a.parts, ...b.parts])]
@@ -293,6 +310,48 @@ export class BossTurns {
     this.save()
   }
 
+  reserveDispatch(q: Queued, id: string, engine: 'claude' | 'codex') {
+    if (!this.s.queue.includes(q) || q.dispatch) throw new Error('dispatch already reserved') // i18n-ignore: internal guard
+    q.dispatch = { id, engine, at: Date.now() }
+    this.save()
+  }
+  dispatchFailed(q: Queued, safeToRetry: boolean) {
+    if (safeToRetry) delete q.dispatch
+    else if (q.dispatch) q.dispatch.uncertain = true
+    this.save()
+  }
+  private receipt(q: Queued, turn: string, receipt = turn) {
+    if (this.receiptIds.has(receipt)) return
+    fs.mkdirSync(this.dir, { recursive: true, mode: 0o700 })
+    // Keep original delivery/capture ids and words when a burst becomes one provider input.
+    fs.appendFileSync(path.join(this.dir, 'input-receipts.jsonl'), '\n' + JSON.stringify({ turn, receipt, at: q.at, said: q.said ?? [], captures: queuedCids(q) }) + '\n', { mode: 0o600 })
+    this.receiptIds.add(receipt)
+  }
+  completeUser(q: Queued, turn = q.dispatch?.id) {
+    if (turn) this.receipt(q, turn, turn + ':' + (q.said?.[0]?.id ?? q.cid ?? q.at))
+    const index = this.s.queue.indexOf(q)
+    if (index >= 0) this.s.queue.splice(index, 1)
+    if (q === this.sealed) this.sealed = undefined
+    this.save()
+  }
+
+  /** Input arriving during preparation is still before dispatch: rebuild one burst, with the correction last. */
+  mergePrepared(q: Queued): boolean {
+    const next = this.s.queue[1]
+    if (this.s.queue[0] !== q || q.dispatch || q.proactive || !next || next.proactive || next.dispatch) return false
+    if (parseSigned(withoutContext(peelContext(q.text).text).trim()) || parseSigned(withoutContext(peelContext(next.text).text).trim())) return false
+    const a = peelContext(q.text), b = peelContext(next.text)
+    const parts = [...new Set([...a.parts, ...b.parts])]
+    q.text = [a.text, b.text].filter(Boolean).join('\n') + (parts.length ? ` ⟦weevils — ${parts.join(' — ')}⟧` : '')
+    q.more = [...(q.more ?? []), ...queuedCids(next)]
+    q.said = [...(q.said ?? []), ...(next.said ?? [])]
+    q.events = [...(q.events ?? []), ...(next.events ?? [])]
+    this.s.queue.splice(1, 1)
+    this.sealed = undefined
+    this.save()
+    return true
+  }
+
   /** A human message received while an event-only turn was preparing gets the events and the next slot. */
   preferUser() {
     if (!this.s.queue[0]?.proactive) return false
@@ -317,6 +376,7 @@ export class BossTurns {
   failed(e: Error) {
     const q = this.s.queue[0]
     if (!q) return
+    if (e instanceof OutboxDeferred) { q.retryAt = e.retryAt; this.sealed = undefined; this.save(); return }
     q.tries = (q.tries ?? 0) + 1
     console.error(`[weevboss] tour refusé (${q.tries}/3) : ${e.message}`)
     if (q.proactive || q.tries >= 3) this.s.queue.shift()
@@ -341,16 +401,26 @@ export class BossTurns {
   /** The model and effort of the next turns: the app's choice, else the default (never the global Claude Code setting). */
   get model() { return this.s.model || BOSS_MODEL }
   get effort() { return this.s.effort || BOSS_EFFORT }
+  private get warmEffort() { return this.reasoningMode === 'adaptive' ? 'medium' : this.effort }
+  get reasoningMode(): 'adaptive' | 'manual' { return this.s.reasoningMode ?? (this.s.effort || process.env.WEEVILS_BOSS_EFFORT ? 'manual' : 'adaptive') }
+
+  policy(text: string, complexity?: Complexity) {
+    const manual = this.reasoningMode === 'manual' ? { model: this.model, effort: this.effort } : undefined
+    return bossPolicy('claude', text, BOSS_MODELS, { model: this.model, effort: this.effort }, manual, complexity)
+  }
 
   /** Sets model and effort for the next turns (a running turn keeps its own), then reads them back from disk. */
-  choose(model: string, effort: string): { model: string; effort: string } {
+  choose(model: string, effort: string, reasoningMode: 'adaptive' | 'manual' = 'manual'): { model: string; effort: string } {
     const m = BOSS_MODELS.find((x) => x.id === model)
     if (!m || !m.efforts.includes(effort)) throw new Error(`unknown model or effort: ${model} ${effort}`) // i18n-ignore
     this.s.model = model
     this.s.effort = effort
+    this.s.reasoningMode = reasoningMode
+    for (const q of this.s.queue) delete q.retryAt
     this.save()
     const disk = JSON.parse(fs.readFileSync(this.file, 'utf8')) as TurnsState
-    return { model: disk.model || BOSS_MODEL, effort: disk.effort || BOSS_EFFORT }
+    if (disk.model !== model || disk.effort !== effort || disk.reasoningMode !== reasoningMode) throw new Error(tr(ModelM).unconfirmed)
+    return { model: disk.model, effort: disk.effort }
   }
 
   /** The model the newest finished turn really ran on, read from its transcript. */
@@ -365,8 +435,8 @@ export class BossTurns {
   /** Slash commands typed in weevboss's thread, in turn mode: model and effort stick to the next turns. */
   command(text: string): boolean {
     const [cmd, value] = text.trim().split(/\s+/)
-    if (cmd === '/model' && value) this.s.model = value
-    else if (cmd === '/effort' && value) this.s.effort = value
+    if (cmd === '/model' && value) { this.choose(value, this.effort); return true }
+    else if (cmd === '/effort' && value) { this.choose(this.model, value); return true }
     // Nothing piles up any more: /compact and /clear rebuild the ladder, keeping only the last exchanges word for word.
     else if (cmd === '/compact' || cmd === '/clear' || cmd === '/new') this.s.view = {}
     else return false
@@ -389,7 +459,16 @@ export class BossTurns {
     this.journal.sync()
     const head = [this.handoff(now), o.memory ? `## What weevils remembers about the user (newest first; full list with ids: weevils memory)\n${o.memory}` : ''].filter(Boolean).join('\n\n')
     const instructions = o.instructions ?? readOr(path.join(ORCH_DIR, 'CLAUDE.md'))
-    return buildView({ entries: this.journal.entries(), summaries: this.summaries, state: this.s.view, budget: this.budget, dataDir: this.dir, head, instructions, summaryMs: o.summaryMs ?? 20_000, now })
+    return buildView({ entries: this.journal.entries(), summaries: this.summaries, state: this.s.view, budget: this.budget, dataDir: this.dir, head, instructions, summaryMs: o.summaryMs ?? 0, now })
+  }
+
+  /** Same durable view for Codex resume, first turn and Claude. No summary model on the input path. */
+  async context(o: { memory: string; instructions?: string; now?: number }) {
+    const view = await this.view(o)
+    this.save()
+    const stable = readOr(view.stableFile)
+    const at = stable.indexOf('# Your thread with the user so far')
+    return [at >= 0 ? stable.slice(at) : stable, view.recent].filter(Boolean).join('\n\n')
   }
 
   /** Claude and the flags of a turn, without its prompt. */
@@ -419,7 +498,7 @@ export class BossTurns {
   async ahead(o: { id: string; claude: string[]; memory: string; instructions?: string; summaryMs?: number; now?: number }): Promise<{ args: string[]; key: string }> {
     const view = await this.view(o)
     this.save()
-    const args = this.turnArgs(o.claude, o.id, view.stableFile, this.model, this.effort, false)
+    const args = this.turnArgs(o.claude, o.id, view.stableFile, this.model, this.warmEffort, false)
     return { args, key: turnKey(args, o.id) }
   }
 
@@ -428,9 +507,10 @@ export class BossTurns {
     const q = this.s.queue[0]
     if (!q) throw new Error('empty queue') // i18n-ignore : internal guard, never shown
     this.sealed = q
+    const preparingAt = Date.now()
     const view = await this.view(o)
     const { text, parts } = peelContext(q.text)
-    // What the message needs, by rule (server/boss-live.ts): small talk runs at low effort, a greeting also on a slim
+    // What the message needs, by rule (server/boss-live.ts): ordinary conversation runs at medium effort unless manually pinned, a greeting also on a slim
     // context (the live part and the last exchanges, no ledger): ~20k fewer tokens to read before the first word.
     const weight = !q.proactive && !q.events?.length ? turnWeight(text) : 'full'
     const fast = weight !== 'full'
@@ -453,19 +533,22 @@ export class BossTurns {
     const turns = path.join(this.dir, 'turns')
     fs.mkdirSync(turns, { recursive: true })
     const promptFile = path.join(turns, `${o.id}.txt`)
-    fs.writeFileSync(promptFile, prompt)
+    fs.writeFileSync(promptFile, prompt, { mode: 0o600 })
     try {
       const old = fs.readdirSync(turns).map((f) => path.join(turns, f))
       old.sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs).slice(30).forEach((f) => fs.rmSync(f, { force: true }))
     } catch { /* nothing to tidy */ }
-    const args = this.turnArgs(o.claude, o.id, view.stableFile, q.proactive ? 'sonnet' : this.model, q.proactive || fast ? 'low' : this.effort, !!q.proactive)
-    // A process started ahead runs at the chosen effort: small talk takes it and switches it to low before the message.
-    const key = q.proactive ? undefined : turnKey(this.turnArgs(o.claude, o.id, view.stableFile, this.model, this.effort, false), o.id)
-    const liveEffort = fast && this.effort !== 'low' ? 'low' : undefined
+    const policy = this.policy(text || eventContext)
+    if (!policy.supported) throw new OutboxDeferred(Date.now() + 60_000, tr(ModelM).invalid)
+    const effort = policy.effort
+    const args = this.turnArgs(o.claude, o.id, view.stableFile, this.model, effort, !!q.proactive)
+    // A process started ahead runs at the chosen effort: adaptive effort changes are acknowledged before the message.
+    const key = q.proactive ? undefined : turnKey(this.turnArgs(o.claude, o.id, view.stableFile, this.model, this.warmEffort, false), o.id)
+    const liveEffort = effort !== this.warmEffort ? effort : undefined
     // The prompt goes through a file (stdin): no tmux command-length limit, the whole message reaches the turn.
     const command = ['env', ...(BOSS_MCP ? [] : ['ENABLE_CLAUDEAI_MCP_SERVERS=false']), 'bash', '-c', 'f=$1; shift; exec "$@" < "$f"', 'weevboss-turn', promptFile, ...args]
     this.save()
-    return { id: o.id, command, prompt, args, ...(key ? { key } : {}), stableTokens: view.stableTokens, recentTokens: tokensOf(said) + tokensOf(text) + tokensOf(eventContext) + tokensOf(chat), ledgerTokens: tokensOf(ledger), liveTokens: tokensOf(live), ...(fast ? { fast, weight: weight as 'chat' | 'ack' } : {}), ...(liveEffort ? { liveEffort } : {}), rebuilt: view.rebuilt }
+    return { id: o.id, command, prompt, args, policy, queueMs: Math.max(0, preparingAt - q.at), contextMs: Date.now() - preparingAt, ...(key ? { key } : {}), stableTokens: view.stableTokens, recentTokens: tokensOf(said) + tokensOf(text) + tokensOf(eventContext) + tokensOf(chat), ledgerTokens: tokensOf(ledger), liveTokens: tokensOf(live), ...(fast ? { fast, weight: weight as 'chat' | 'ack' } : {}), ...(liveEffort ? { liveEffort } : {}), rebuilt: view.rebuilt }
   }
 
   /**
@@ -481,39 +564,44 @@ export class BossTurns {
     const view = await this.view(o)
     this.save()
     const slim = o.weight === 'chat'
-    const fast = !!o.weight && o.weight !== 'full'
     const recent = !slim && view.recent ? `the latest exchanges of your main thread, word for word, oldest first (ids work with weevils recall):\n${view.recent}` : ''
     const ledger = !slim && o.ledger?.trim() ? `your request ledger right now:\n${o.ledger.trim()}` : ''
     const block = [o.live?.trim() ?? '', slim ? LIGHT_TURN : '', ledger, recent].filter(Boolean).join(' — ').replace(/⟧/g, ']')
     const prompt = block ? `${o.brief} ⟦weevils — ${block}⟧` : o.brief
     const dir = path.join(this.dir, 'side')
     fs.mkdirSync(dir, { recursive: true })
-    fs.writeFileSync(path.join(dir, `${o.id}.txt`), prompt)
+    fs.writeFileSync(path.join(dir, `${o.id}.txt`), prompt, { mode: 0o600 })
     try {
       const old = fs.readdirSync(dir).filter((f) => f.endsWith('.txt')).map((f) => path.join(dir, f))
       old.sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs).slice(30).forEach((f) => fs.rmSync(f, { force: true }))
     } catch { /* nothing to tidy */ }
-    const args = this.turnArgs(o.claude, o.id, view.stableFile, this.model, this.effort, false)
-    return { args, key: turnKey(args, o.id), prompt, stableTokens: view.stableTokens, ...(fast && this.effort !== 'low' ? { liveEffort: 'low' } : {}) }
+    const policy = this.policy(o.brief, o.weight && o.weight !== 'full' ? 'ordinary' : undefined)
+    if (!policy.supported) throw new OutboxDeferred(Date.now() + 60_000, tr(ModelM).invalid)
+    const args = this.turnArgs(o.claude, o.id, view.stableFile, this.model, policy.effort, false)
+    const key = turnKey(this.turnArgs(o.claude, o.id, view.stableFile, this.model, this.warmEffort, false), o.id)
+    return { args, key, prompt, stableTokens: view.stableTokens, ...(policy.effort !== this.warmEffort ? { liveEffort: policy.effort } : {}) }
   }
 
   /** The flags of a side talk's turn started ahead of its message (same view and flags as the next fork). */
   async forkAhead(o: { id: string; claude: string[]; memory: string; instructions?: string; summaryMs?: number; now?: number }): Promise<{ args: string[]; key: string }> {
     const view = await this.view(o)
     this.save()
-    const args = this.turnArgs(o.claude, o.id, view.stableFile, this.model, this.effort, false)
+    const args = this.turnArgs(o.claude, o.id, view.stableFile, this.model, this.warmEffort, false)
     return { args, key: turnKey(args, o.id) }
   }
 
   /** The head turn is running: it leaves the queue (returned), its id joins the turns. */
   started(t: PreparedTurn): Queued | undefined {
+    if (this.s.queue[0]) this.receipt(this.s.queue[0], t.id)
     const q = this.s.queue.shift()
     this.sealed = undefined
     if (q?.said?.length) this.taking = { said: [...(this.taking?.said ?? []), ...q.said], at: Date.now() }
     this.s.turns = [...this.s.turns, t.id].slice(-2000)
     this.s.lastAt = Date.now()
     this.s.live = { id: t.id, at: Date.now() }
+    this.s.effective = t.policy
     this.save()
+    bossTiming(this.dir, t.id, 'claude', 'accepted', { inputAt: q?.at, complexity: t.policy?.complexity, queueMs: t.queueMs, contextMs: t.contextMs })
     fs.appendFileSync(path.join(this.dir, 'metrics.jsonl'), JSON.stringify({ id: t.id, at: Date.now(), stable: t.stableTokens, recent: t.recentTokens, ledger: t.ledgerTokens ?? 0, live: t.liveTokens ?? 0, ...(t.fast ? { fast: true, weight: t.weight } : {}), ...(t.start ? { start: t.start } : {}), proactive: !!q?.proactive, events: q?.events?.map((e) => e.key), rebuilt: t.rebuilt }) + '\n')
     return q
   }
@@ -546,6 +634,6 @@ export class BossTurns {
     const v = this.s.view
     let stable = 0
     try { if (v.stableFile) stable = tokensOf(fs.readFileSync(v.stableFile, 'utf8')) } catch { /* rebuilt next turn */ }
-    return { mode: 'turns' as const, budget: this.budget, stableTokens: stable, rebuilds: v.rebuilds ?? 0, builtAt: v.builtAt, turns: this.s.turns.length, queued: this.s.queue.length, model: this.model, effort: this.effort, lastModel: this.lastModel(), journal: this.journal.entries().length }
+    return { mode: 'turns' as const, budget: this.budget, stableTokens: stable, rebuilds: v.rebuilds ?? 0, builtAt: v.builtAt, turns: this.s.turns.length, queued: this.s.queue.length, model: this.model, effort: this.effort, reasoningMode: this.reasoningMode, effective: this.s.effective, uncertainLaunches: this.s.queue.filter(q => q.dispatch).map(q => q.dispatch), lastModel: this.lastModel(), journal: this.journal.entries().length }
   }
 }

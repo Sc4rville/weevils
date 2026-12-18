@@ -178,3 +178,28 @@ describe('weevboss on Codex: the same control, and the person’s choice holds',
     expect(command?.join(' ')).not.toContain('gpt-new-sol')
   })
 })
+
+it('weevboss native controls work before its rollout is loaded, keep a verified choice and read the mode after restart', async()=>{
+ const native=w as any
+ native.relay={bossTool:()=> 'codex',executionTool:()=> 'codex',bossOn:()=>true,boss:{sessionId:'native-boss',since:NOW-1000}}
+ native.codexBridge={can:()=>true,modelControls:vi.fn(async(_id:string,sel?:any)=>({threadId:'native-boss',tool:'codex',models:[{id:'gpt-new-sol',label:'Strong',efforts:['medium','high','xhigh']}],selected:sel??{model:'gpt-new-sol',effort:'high'},active:true,appliesTo:'next-turn'}))}
+ const controls=await w.modelControls('__main',{model:'gpt-new-sol',effort:'medium',reasoningMode:'adaptive'})
+ expect(controls.reasoningMode).toBe('adaptive')
+ expect(native.bossCodexChoice).toEqual({model:'gpt-new-sol',effort:'medium'})
+ expect(native.codexBridge.modelControls).toHaveBeenLastCalledWith('native-boss',{model:'gpt-new-sol',effort:'medium'})
+ const restarted=new Weevils() as any
+ expect(restarted.bossReasoningMode).toBe('adaptive')
+ expect(restarted.codexPolicy('Deep analysis')).toMatchObject({model:'gpt-new-sol',effort:'xhigh',source:'adaptive'})
+})
+
+it('serializes main settings behind an in-flight adaptive preparation; a later manual choice wins', async()=>{
+ const native=w as any
+ let release!:()=>void
+ const pending=new Promise<void>(r=>release=r)
+ const prepare=native.bossSerial(async()=>{await pending;return 'prepared'})
+ const pick=w.modelControls('__main',{model:'gpt-new-sol',effort:'high'})
+ native.relay={bossTool:()=> 'codex',executionTool:()=> 'codex',bossOn:()=>true,boss:undefined}
+ release();await prepare;await pick
+ expect(native.bossReasoningMode).toBe('manual')
+ expect(native.codexPolicy('Hello')).toMatchObject({effort:'high',source:'manual'})
+})

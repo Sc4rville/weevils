@@ -41,13 +41,14 @@ export function ModelPicker({id,onPicked,before}:{id:string;onPicked?:()=>void;b
  }
  const pick=(sel:ModelSelection)=>{
   setError('')
-  if(!pending&&sel.model===data?.selected.model&&sel.effort===data?.selected.effort)return
+  if(!pending&&sel.model===data?.selected.model&&sel.effort===data?.selected.effort&&(sel.reasoningMode??'manual')===(data?.reasoningMode??'manual'))return
   want.current=sel;setPending(sel);onPicked?.()
   if(!running.current)void flush()
  }
  const word=(value:string)=>t[value as 'low']??value
  const shown=pending??data?.selected
  const model=data?.models.find(m=>m.id===shown?.model)
+ const adaptive=(pending?.reasoningMode??(pending?'manual':data?.reasoningMode))==='adaptive'
  const chip=(on:boolean,busy:boolean)=>`word${on?' on':''}${busy?' pending':''}`
  return <div className="in model-controls">
   {before}
@@ -58,12 +59,14 @@ export function ModelPicker({id,onPicked,before}:{id:string;onPicked?:()=>void;b
      {shown?.model&&!model&&<button type="button" className="word on" aria-pressed disabled>{shown.model}</button>}
      {data.models.map(m=>{const on=m.id===shown?.model,busy=on&&pending?.model===m.id&&pending.model!==data.selected.model
       return <button type="button" key={m.id} className={chip(on,busy)} aria-pressed={on} aria-busy={busy||undefined}
-       onClick={()=>pick({model:m.id,effort:m.efforts.includes(shown?.effort??'')?shown!.effort!:m.defaultEffort??m.efforts[0]??''})}>{m.label}</button>})}
+       onClick={()=>pick({model:m.id,effort:m.efforts.includes(shown?.effort??'')?shown!.effort!:m.defaultEffort??m.efforts[0]??'',...(data.reasoningMode?{reasoningMode:adaptive?'adaptive':'manual'}:{})})}>{m.label}</button>})}
     </div>
    </div>
    {model&&model.efforts.length>0&&<div className="mc-row">
     <div className="words" role="group" aria-label={t.effort}>
-     {model.efforts.map(e=>{const on=e===shown?.effort,busy=on&&!!pending&&(pending.effort!==data.selected.effort||pending.model!==data.selected.model)
+     {id==='__main'&&data.reasoningMode&&<button type="button" className={chip(adaptive,adaptive&&!!pending)} aria-pressed={adaptive} aria-busy={adaptive&&!!pending||undefined}
+      onClick={()=>pick({model:model.id,effort:shown?.effort??model.defaultEffort??model.efforts[0],reasoningMode:'adaptive'})}>{t.adaptive}</button>}
+     {model.efforts.map(e=>{const on=!adaptive&&e===shown?.effort,busy=on&&!!pending&&(pending.effort!==data.selected.effort||pending.model!==data.selected.model||data.reasoningMode==='adaptive')
       return <button type="button" key={e} className={chip(on,busy)} aria-pressed={on} aria-busy={busy||undefined}
        onClick={()=>pick({model:model.id,effort:e})}>{word(e)}</button>})}
     </div>

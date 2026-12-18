@@ -52,8 +52,8 @@ describe("weevboss's turn started ahead, in weevilsd", () => {
     w.bossTurns.enqueue('yo')
     await pumpTurns()
     expect(launch).toHaveBeenCalledTimes(1) // no fresh process
-    // Small talk: the process started at the chosen effort is switched to low before it reads the message.
-    expect(pump.call).toHaveBeenCalledWith(id, expect.objectContaining({ op: 'send', effort: 'low', text: expect.stringMatching(/^yo ⟦weevils — right now/) }), 5000)
+    // Small talk: the process started at the chosen effort is keeps medium for ordinary conversation.
+    expect(pump.call).toHaveBeenCalledWith(id, expect.objectContaining({ op: 'send', text: expect.stringMatching(/^yo ⟦weevils — right now/) }), 5000)
     expect(w.orchestratorId).toBe(id)
     expect(w.bossTurns.isTurn(id)).toBe(true)
     expect(metrics().at(-1)).toMatchObject({ id, start: 'ahead', fast: true, weight: 'chat' })
@@ -65,7 +65,7 @@ describe("weevboss's turn started ahead, in weevilsd", () => {
     waiting(id)
     w.bossTurns.enqueue('relaunch the landing build on kusaila')
     await pumpTurns()
-    expect(pump.call).toHaveBeenCalledWith(id, { op: 'send', text: expect.stringMatching(/^relaunch the landing build/) }, 5000)
+    expect(pump.call).toHaveBeenCalledWith(id, { op: 'send', effort: 'high', text: expect.stringMatching(/^relaunch the landing build/) }, 5000)
     await pumpTurns()
     const next = launch.mock.calls[1][4]
     waiting(next)
@@ -190,4 +190,34 @@ describe("weevboss's turn started ahead, in weevilsd", () => {
       setClaudeStatusCall()
     }
   })
+})
+
+it('a lost warm-input acknowledgement retains the exact reserved turn and never launches a duplicate', async () => {
+ await pumpTurns()
+ const id=launch.mock.calls[0][4];waiting(id)
+ pump.call.mockRejectedValueOnce(new Error('reply lost after input was written'))
+ w.bossTurns.enqueue('List my projects','c-reserved',undefined,false,'delivery-reserved')
+ await pumpTurns()
+ expect(launch).toHaveBeenCalledTimes(1)
+ expect(w.bossTurns.queue[0].dispatch).toMatchObject({id,engine:'claude',uncertain:true})
+ await pumpTurns()
+ expect(launch).toHaveBeenCalledTimes(1)
+ expect(pump.call).toHaveBeenCalledTimes(1)
+})
+
+it('reconciles an uncertain warm turn only after its exact recorded input appears', async () => {
+ await pumpTurns()
+ const id=launch.mock.calls[0][4];waiting(id)
+ pump.call.mockRejectedValueOnce(new Error('acknowledgement lost'))
+ const text='List my projects'
+ w.bossTurns.enqueue(text,'capture',undefined,false,'delivery-recovery')
+ await pumpTurns()
+ const { emptyTranscript }=await import('./transcripts.ts')
+ const t=emptyTranscript(path.join(w.bossTurns.transcripts,`${id}.jsonl`),'claude')
+ Object.assign(t,{id,cwd:'',lastActivityAt:Date.now(),messages:[{id:'recorded-input',role:'user',text,at:Date.now()}]})
+ w.store.byFile.set(t.file,t)
+ await pumpTurns()
+ expect(w.bossTurns.queue).toHaveLength(0)
+ expect(w.bossTurns.isTurn(id)).toBe(true)
+ expect(launch).toHaveBeenCalledTimes(1)
 })

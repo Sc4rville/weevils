@@ -834,7 +834,8 @@ export class Weevils {
       const recorded=this.store.get(nativeId),failedAt=evidence.completedAt??(recorded?.codexTurn===evidence.turnId?recorded.stopError?.at:undefined)
       const stop=evidence.status==='failed'&&evidence.error&&failedAt?stopErrorOf(failedAt,evidence.error.code,evidence.error.message):undefined
       const closedAt=['failed','completed','interrupted'].includes(evidence.status)?evidence.completedAt??Date.now():undefined
-      const quota=stop?.reason==='quota'?this.adaptiveQuota(operation,attempt,stop,nativeId,codexQuotaScope(evidence.error?.code)):undefined
+      const scope=codexQuotaScope(evidence.error?.code)
+      const quota=stop&&stop.reason!=='auth'&&(scope||stop.reason==='quota')?this.adaptiveQuota(operation,attempt,stop,nativeId,scope,scope?{kind:'codex-usage-limit',eventId:`${evidence.turnId}:error:${stop.at}`,at:stop.at,turnId:evidence.turnId}:undefined):undefined
       return{nativeId,matched:true,partial:evidence.reply,...(closedAt?{closedAt}:{}),...(quota?{terminal:'quota' as const,quota}:evidence.status==='completed'&&evidence.reply.trim()?{terminal:'completed' as const}:['failed','interrupted'].includes(evidence.status)?{terminal:'failed' as const}:{})}
     }
     const transcript=this.store.get(nativeId)
@@ -849,13 +850,15 @@ export class Weevils {
     const terminal=attempt.binding.tool==='codex'?bossCodexTerminal(transcript.file,proof,nativeId):null
     const stop=attempt.binding.tool==='codex'?(terminal?.error?stopErrorOf(terminal.error.at,terminal.error.code,terminal.error.message):undefined):state?.sessionId===nativeId&&state.result?.failed&&state.result.at>=proof.at&&state.result.at<nextAt?stopErrorOf(state.result.at,state.result.kind,state.result.text):undefined
     const closedAt=terminal?.at??(state?.sessionId===nativeId&&state.closed?.event==='close'?state.closed.at:undefined)
-    const scope=attempt.binding.tool==='codex'?codexQuotaScope(terminal?.error?.code):confirmedClaudeQuotaScope(state?.result?.quotaEvent,nativeId,proof.at,state?.result?.at??0)
-    const quota=stop?.reason==='quota'?this.adaptiveQuota(operation,attempt,stop,nativeId,scope):undefined
+    const scope=attempt.binding.tool==='codex'?codexQuotaScope(terminal?.error?.code):state?.result?.kind==='error_during_execution'?confirmedClaudeQuotaScope(state.result.quotaEvent,nativeId,proof.at,state.result.at):null
+    const quotaEvent=state?.result?.quotaEvent
+    const providerEvidence:ConfirmedQuotaObservation['providerEvidence']=scope?(attempt.binding.tool==='codex'?{kind:'codex-usage-limit',eventId:`${terminal!.turnId}:error:${terminal!.error!.at}`,at:terminal!.error!.at,turnId:terminal!.turnId}:{kind:'claude-rate-limit',eventId:quotaEvent!.id,at:quotaEvent!.at,resultId:quotaEvent!.resultId}):undefined
+    const quota=stop&&stop.reason!=='auth'&&(scope||stop.reason==='quota')?this.adaptiveQuota(operation,attempt,stop,nativeId,scope,providerEvidence):undefined
     return{nativeId,matched:true,partial,...(closedAt?{closedAt}:{}),...(quota?{terminal:'quota' as const,quota}:closedAt&&(terminal?.completed||state?.closed?.code===0&&state.result?.success)&&partial.trim()&&!stop?{terminal:'completed' as const}:closedAt&&(stop||terminal&&!terminal.completed)?{terminal:'failed' as const}:{})}
   }
-  private adaptiveQuota(operation:BossOperation,attempt:BossAttempt,stop:StopError,nativeId:string,scope:QuotaEventScope|null=null):ConfirmedQuotaObservation{
+  private adaptiveQuota(operation:BossOperation,attempt:BossAttempt,stop:StopError,nativeId:string,scope:QuotaEventScope|null=null,providerEvidence?:ConfirmedQuotaObservation['providerEvidence']):ConfirmedQuotaObservation{
     // Scope belongs to this provider event; an unrelated current quota reading cannot upgrade it.
-    return{operationId:operation.id,evidenceId:`${attempt.id}:quota:${stop.at}`,attemptRef:attempt.id,nativeId,tool:attempt.binding.tool,accountKey:attempt.binding.accountKey,machine:attempt.binding.machine,generation:attempt.binding.generation,at:stop.at,resetAt:scope?.resetAt??null,scope:scope?.scope??'unknown',...(scope?.model?{model:scope.model}:{}),providerConfirmed:true}
+    return{operationId:operation.id,evidenceId:`${attempt.id}:quota:${stop.at}`,attemptRef:attempt.id,nativeId,tool:attempt.binding.tool,accountKey:attempt.binding.accountKey,machine:attempt.binding.machine,generation:attempt.binding.generation,at:stop.at,resetAt:scope?.resetAt??null,scope:scope?.scope??'unknown',...(scope?.model?{model:scope.model}:{}),...(providerEvidence?{providerEvidence}:{}),providerConfirmed:true}
   }
   private bossNativeStartAllowed(input:{threadId:string;messageId:string;queuedId?:string;accountKey:string|null;text:string}):boolean{
     if(typeof input.messageId!=='string'||!input.messageId.startsWith('weevils:'))return false

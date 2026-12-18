@@ -157,7 +157,7 @@ it('never promotes a partial answer or a missing provider success result to comp
  expect((await w.observeAdaptiveMain(current,current.attempts[0])).terminal).toBe('completed')
  expect(attempt.id).toBe(current.attempts[0].id)
 })
-it.each(['five_hour','seven_day_opus'])('consumes only the exact owned Claude rejected %s event after its input',async(rateLimitType)=>{
+it.each(['five_hour','seven_day_opus','credits_required'])('consumes only the exact owned Claude rejected %s event with generic terminal detail',async(rateLimitType)=>{
  const {captureClaudeQuotaEvent}=await import('./quota-event.ts'),at=Date.now(),file=path.join(BOSS_DIR,'quota.jsonl'),input='Exact input'
  fs.mkdirSync(BOSS_DIR,{recursive:true});fs.writeFileSync(file,JSON.stringify({type:'user',uuid:'input-id',timestamp:new Date(at).toISOString(),message:{content:input}})+'\n')
  vi.spyOn(w.store,'get').mockReturnValue({id:'native',file,tool:'claude',messages:[{id:'input-id',at,role:'user',text:input}]})
@@ -165,10 +165,20 @@ it.each(['five_hour','seven_day_opus'])('consumes only the exact owned Claude re
  const op=w.bossOperations.context('one','Context'),route={permitted:true,operationId:'one',tool:'claude',account:'claude',machine:'here',generation:'claude1',healthRevision:'fixture',inputRevision:op.inputRevision,contextRevision:op.contextRevision}
  w.bossOperations.reserve('one',route,w.captureBossBinding('claude'),'opus','high',at)
  w.bossOperations.update('one',(o:any)=>Object.assign(o.attempts[0],{nativeId:'native',input}))
- const proof=captureClaudeQuotaEvent({type:'rate_limit_event',session_id:'native',uuid:'quota',rate_limit_info:{status:'rejected',rateLimitType}},'native',at-1,at+1)!
- pump.states.set('native',{sessionId:'native',result:{at:at+2,failed:true,success:false,kind:'error_during_execution',text:'Usage limit reached',quotaEvent:{...proof,resultId:'result'}},closed:{event:'close',at:at+3,code:0}})
+ const proof=captureClaudeQuotaEvent({type:'rate_limit_event',session_id:'native',uuid:'quota',rate_limit_info:{status:'rejected',...(rateLimitType==='credits_required'?{errorCode:'credits_required'}:{rateLimitType})}},'native',at-1,at+1)!
+ pump.states.set('native',{sessionId:'native',result:{at:at+2,failed:true,success:false,kind:'error_during_execution',text:'Request failed',quotaEvent:{...proof,resultId:'result'}},closed:{event:'close',at:at+3,code:0}})
  const current=w.bossOperations.get('one'),seen=await w.observeAdaptiveMain(current,current.attempts[0])
- expect(seen).toMatchObject({terminal:'quota',closedAt:at+3,quota:{scope:rateLimitType==='five_hour'?'account':'model'}})
+ expect(seen).toMatchObject({terminal:'quota',closedAt:at+3,quota:{scope:rateLimitType==='seven_day_opus'?'model':'account',providerEvidence:{kind:'claude-rate-limit',eventId:'quota',at:at+1,resultId:'result'}}})
+ w.bossProviders.bindAttempt(current.attempts[0].id,current.attempts[0].binding)
+ w.bossOperations.update('one',(o:any)=>{o.attempts[0].phase='queued';o.phase='queued'})
+ await w.bossMainLane.tick()
+ const {BossOperations}=await import('./boss-operations.ts'),restored=new BossOperations(BOSS_DIR).get('one')!
+ expect(restored.attempts[0].quota?.providerEvidence).toEqual(seen.quota.providerEvidence)
+ expect(restored.attempts[0].healthAck).toBe('applied')
  pump.states.get('native').result.quotaEvent.sessionId='another'
- expect((await w.observeAdaptiveMain(current,current.attempts[0])).quota.scope).toBe('unknown')
+ expect((await w.observeAdaptiveMain(current,current.attempts[0])).quota).toBeUndefined()
+ pump.states.get('native').result.quotaEvent.sessionId='native';pump.states.get('native').result.text='Authentication failed'
+ expect((await w.observeAdaptiveMain(current,current.attempts[0])).quota).toBeUndefined()
+ pump.states.get('native').result.text='Request failed';pump.states.get('native').result.kind='error_max_turns'
+ expect((await w.observeAdaptiveMain(current,current.attempts[0])).quota).toBeUndefined()
 })

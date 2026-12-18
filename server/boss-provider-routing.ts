@@ -22,6 +22,7 @@ export interface ConfirmedQuotaObservation {
   scope: 'account' | 'model' | 'unknown'
   model?: string
   providerConfirmed: true
+  providerEvidence?:{kind:'claude-rate-limit'|'codex-usage-limit';eventId:string;at:number;resultId?:string;turnId?:string}
 }
 export interface BossRouteRequest {
   operationId: string

@@ -28,15 +28,30 @@ interface CatalogEntry {
   default_reasoning_level?: unknown
 }
 
+/** The catalog as last read, by file: read and parsed again only when the file changes (2026-12-18: read on every
+ *  snapshot through the boss's routing, it was a tenth of weevilsd's time on a busy machine). */
+const read = new Map<string, { mtimeMs: number; size: number; list: ReturnType<typeof parse> }>()
+
 /** The listed models of Codex's catalog for this account, best ranked first; [] when there is no readable catalog. */
 function listed(home: string) {
+  const file = path.join(home, 'models_cache.json')
+  let st: fs.Stats
+  try { st = fs.statSync(file) } catch { read.delete(file); return [] }
+  const kept = read.get(file)
+  if (kept && kept.mtimeMs === st.mtimeMs && kept.size === st.size) return kept.list
   let list: CatalogEntry[]
   try {
-    const raw = JSON.parse(fs.readFileSync(path.join(home, 'models_cache.json'), 'utf8')) as { models?: unknown }
+    const raw = JSON.parse(fs.readFileSync(file, 'utf8')) as { models?: unknown }
     list = Array.isArray(raw.models) ? (raw.models as CatalogEntry[]) : []
   } catch {
     return []
   }
+  const out = parse(list)
+  read.set(file, { mtimeMs: st.mtimeMs, size: st.size, list: out })
+  return out
+}
+
+function parse(list: CatalogEntry[]) {
   return list
     .filter((m) => typeof m.slug === 'string' && SLUG.test(m.slug) && m.visibility === 'list' && !m.upgrade)
     .map((m) => ({

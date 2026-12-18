@@ -3527,13 +3527,16 @@ export class Weevils {
     return Math.max(owner ? this.codexBridge.queuedOf?.(owner) ?? 0 : 0, t && this.orchestratorWorking(now) ? t.queued.length : 0)
   }
 
-  async modelControls(id: string, selection?: ModelSelection): Promise<ModelControls> {
+  async modelControls(id: string, selection?: ModelSelection, engine?: string): Promise<ModelControls> {
     if (id !== '__main') return this.modelControlsNow(id, selection)
     return this.bossSerial(async () => {
       const mode = selection?.reasoningMode ?? 'manual'
-      if (!['manual', 'adaptive'].includes(mode)) throw new Error(tr(ModelM).invalid)
+      const target = selection?.engine ?? engine
+      if (!['manual', 'adaptive'].includes(mode) || (target && !['claude', 'codex'].includes(target))) throw new Error(tr(ModelM).invalid)
       const normal = selection ? { model: selection.model, effort: selection.effort } : undefined
-      const controls = await this.modelControlsNow(id, normal)
+      const controls = target && target !== this.bossTool()
+        ? target === 'claude' ? this.bossClaudeControls(normal) : this.codexBossLaunchControls(normal)
+        : await this.modelControlsNow(id, normal)
       if (selection) {
         if (controls.tool === 'claude' && this.bossTurns) this.bossTurns.choose(selection.model, selection.effort, mode)
         else if (controls.tool === 'codex') this.keepBossCodexChoice(normal!, mode)
@@ -3547,15 +3550,7 @@ export class Weevils {
     if (remote) return remote.call(selection !== undefined ? 'POST' : 'GET', `/api/sessions/${encodeURIComponent(id)}/model-controls`, selection)
     // Turn mode: weevboss's model lives with its turns; the choice is read back from disk before it is confirmed.
     if (id === '__main' && this.bossTurns && this.bossTool() === 'claude') {
-      const b = this.bossTurns
-      let selected = { model: b.model, effort: b.effort }
-      if (selection !== undefined) {
-        try { selected = b.choose(String(selection.model), String(selection.effort)) } catch { throw new Error(tr(ModelM).invalid) }
-        // A reserved input already owns this process. Settings apply to the following turn.
-        if (!b.queue.some(q => q.dispatch)) void this.dropSpare('model or effort changed')
-        this.bump()
-      }
-      return { threadId: '__main', tool: 'claude', models: BOSS_MODELS, selected, active: true, appliesTo: 'next-turn' }
+      return this.bossClaudeControls(selection)
     }
     const real = id === '__main' ? this.bossConversation() : this.resolveId(id)
     const t = real ? this.store.get(real) : undefined
@@ -3585,6 +3580,19 @@ export class Weevils {
       return controls
     }
     return this.codexPaneControls(real, t!, selection)
+  }
+
+  private bossClaudeControls(selection?: ModelSelection): ModelControls {
+    const b = this.bossTurns
+    if (!b) throw new Error(tr(ModelM).unavailable)
+    let selected = { model: b.model, effort: b.effort }
+    if (selection) {
+      try { selected = b.choose(String(selection.model), String(selection.effort)) } catch { throw new Error(tr(ModelM).invalid) }
+      // A reserved input owns the process; this choice applies to the following turn.
+      if (!b.queue.some(q => q.dispatch)) void this.dropSpare('model or effort changed')
+      this.bump()
+    }
+    return { threadId: '__main', tool: 'claude', models: BOSS_MODELS, selected, active: this.bossWorking('claude'), appliesTo: 'next-turn' }
   }
 
   /**

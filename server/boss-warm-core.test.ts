@@ -239,3 +239,14 @@ it('uncertain signed coordination requires the recorded author and source, never
  await pumpTurns();expect(w.bossTurns.queue).toHaveLength(0)
  expect(launch).toHaveBeenCalledTimes(1)
 })
+
+it('saves and reads inactive Claude settings through main controls without changing the engine or starting work',async()=>{
+ w.relay={bossTool:()=> 'codex'}
+ expect(w.bossTool()).toBe('codex')
+ const saved=await w.modelControls('__main',{engine:'claude',model:'opus',effort:'medium',reasoningMode:'adaptive'})
+ expect(saved).toMatchObject({tool:'claude',selected:{model:'opus',effort:'medium'},reasoningMode:'adaptive',appliesTo:'next-turn',active:false})
+ expect(await w.modelControls('__main',undefined,'claude')).toMatchObject({reasoningMode:'adaptive',selected:{model:'opus',effort:'medium'}})
+ expect(w.bossTool()).toBe('codex')
+ expect(launch).not.toHaveBeenCalled();expect(pump.call).not.toHaveBeenCalled()
+ await expect(w.modelControls('__main',undefined,'unconnected-provider')).rejects.toThrow()
+})

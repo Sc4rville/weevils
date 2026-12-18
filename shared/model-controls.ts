@@ -17,5 +17,5 @@ export interface ModelControls {
  /** Why there is nothing to pick here, in a plain sentence: shown instead of the rows, never a « Try again ». */
  note?: string
 }
-export interface ModelSelection { model: string; effort: string; reasoningMode?: 'adaptive' | 'manual' }
+export interface ModelSelection { model: string; effort: string; reasoningMode?: 'adaptive' | 'manual'; /** weevboss future settings only; never changes the active engine. */ engine?: 'claude' | 'codex' }
 export const isModelControl = (text: string) => /^\/(?:model|effort)\s*$/i.test(text.trim())

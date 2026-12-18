@@ -2,7 +2,7 @@
 
 Only weevboss uses this policy. Project sessions retain their own models, settings, restrictions, identities and scheduler ownership. No routing model, paid Fast mode, new provider connection or Tempo setting is involved.
 
-The account's supported catalog supplies Codex choices; its best ranked listed model is the default. Claude uses its configured family alias. A model explicitly selected in the app stays selected. The main thread's existing reasoning row offers **Adaptive**. A fixed effort returns to manual reasoning; existing saved choices remain manual until the person selects Adaptive. Settings apply to future turns and read back through the normal controls.
+The account's supported catalog supplies Codex choices; its best ranked listed model is the default. Claude uses its configured family alias. A model explicitly selected in the app stays selected. The main thread's existing reasoning row offers **Adaptive**. A fixed effort returns to manual reasoning; existing saved choices remain manual until the person selects Adaptive. Settings apply to future turns and read back through the normal controls. Main controls accept an optional engine target, and GET supports `?engine=claude|codex`: this reads or saves that engine’s future choices without selecting it or starting a turn. Project-session controls do not gain adaptive routing.
 
 | Request | Claude | Codex |
 | --- | --- | --- |

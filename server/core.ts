@@ -1958,7 +1958,8 @@ export class Weevils {
       messageCount: t.messages.length,
       settings: (t.model || t.approval || t.effort || this.codexBridge.settingsOf?.(t.id) || this.modelWish.has(t.id) ? { model: t.model, approval: t.approval, effort: t.effort, ...this.codexBridge.settingsOf?.(t.id), ...(this.modelWish.has(t.id) ? this.chosen(t.id) : {}) } : undefined),
       // Une file ne survit pas à la fin du tour : si la session ne travaille plus, tout a été traité.
-      queued: Math.max(this.codexBridge.queuedOf?.(t.id) ?? 0, turnWorking ? Math.max(t.queued.length, pane?.screenQueued ?? 0) : 0, this.waitingIn(t, pane, turnWorking, now).length),
+      // A fresh native empty queue is evidence too; stale transcript/screen projections cannot override it.
+      queued: (t.tool === 'codex' ? this.codexBridge.queuedOf?.(t.id) : undefined) ?? Math.max(turnWorking ? Math.max(t.queued.length, pane?.screenQueued ?? 0) : 0, this.waitingIn(t, pane, turnWorking, now).length),
       ...(relayOf ? { relayOf } : {}),
       ...(relayedBy ? { relayedBy } : {}),
     }
@@ -2714,7 +2715,10 @@ export class Weevils {
     }
     if (t.tool === 'codex') {
       const bridged = this.codexBridge.waitingOf?.(t.id)
-      if (bridged?.length) return bridged.map((q) => ({ id: `${t.id}-q-${q.id}`, role: 'user' as const, text: q.text, at: q.at, queued: true as const }))
+      if (bridged !== undefined) {
+        for (const id of this.codexQueuedAt.keys()) if (id.startsWith(`${t.id}-q-`)) this.codexQueuedAt.delete(id)
+        return bridged.map((q) => ({ id: `${t.id}-q-${q.id}`, role: 'user' as const, text: q.text, at: q.at, queued: true as const }))
+      }
       const texts = turnWorking ? pane?.screenQueuedTexts ?? [] : []
       const seen = new Set<string>()
       const out = texts.flatMap((text) => {
@@ -3712,7 +3716,7 @@ export class Weevils {
     }
     const owner=this.bossConversation()
     const t = owner ? this.store.get(owner) : undefined
-    return Math.max(owner ? this.codexBridge.queuedOf?.(owner) ?? 0 : 0, t && this.orchestratorWorking(now) ? t.queued.length : 0)
+    return (owner ? this.codexBridge.queuedOf?.(owner) : undefined) ?? (t && this.orchestratorWorking(now) ? t.queued.length : 0)
   }
 
   async modelControls(id: string, selection?: ModelSelection, engine?: string): Promise<ModelControls> {

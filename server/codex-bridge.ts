@@ -55,6 +55,12 @@ export interface NativeQueueGuard {
   finalCheck?(input:{threadId:string;messageId:string;queuedId:string;accountKey:string|null;text:string}):boolean
   started?(input:{threadId:string;messageId:string;turnId?:string}):void
 }
+export interface NativePendingEvidence {
+  threadId: string
+  observedAt: number
+  status: 'active' | 'idle' | 'other'
+  entries: { queuedId: string; clientMessageId?: string; inputRevision: string }[]
+}
 const nativeAccount = (response: any): string | null => {
   const id=response?.workspaceRouting?.chatgptAccountId
   return typeof id==='string'&&id ? crypto.createHash('sha256').update(id).digest('hex').slice(0,6) : null
@@ -74,6 +80,20 @@ export class CodexBridge {
   waitingOf(id:string) {
     const q=this.queued.get(id)
     return this.can(id) && q && Date.now()-q.at<20_000 ? q.items ?? [] : undefined
+  }
+  /** Read-only supported bridge inspection. Unlike refresh(), this NEVER drains/starts/deletes queued work.
+   * Intended for transition assessment: transcript/screen projections are not proof of native pending input. */
+  async pendingEvidence(id: string): Promise<NativePendingEvidence | undefined> {
+    if (!this.socket) return
+    return this.transport(this.socket, async rpc => {
+      const read = async () => (await rpc('thread/read', { threadId: id, includeTurns: false })).thread
+      const before = await read(), entries = await this.queueEntries(rpc, id, true), after = await read()
+      if (before?.id !== id || after?.id !== id || JSON.stringify(before.status) !== JSON.stringify(after.status)) return
+      return { threadId: id, observedAt: Date.now(), status: after.status?.type === 'active' ? 'active' : after.status?.type === 'idle' ? 'idle' : 'other',
+        entries: entries.map(entry => ({ queuedId: entry.id,
+          ...(typeof entry.clientUserMessageId === 'string' ? { clientMessageId: entry.clientUserMessageId } : {}),
+          inputRevision: crypto.createHash('sha256').update(JSON.stringify(entry.input ?? [])).digest('hex') })) }
+    })
   }
   private items(id:string,data:any[]|undefined,from=0) {
     const now=Date.now(),seen=new Set<string>()
@@ -151,13 +171,14 @@ export class CodexBridge {
     return ids
   }
   /** Read every native page before publishing a count or starting its first owned entry. */
-  private async queueEntries(rpc: Rpc, id: string): Promise<any[]> {
+  private async queueEntries(rpc: Rpc, id: string, strict = false): Promise<any[]> {
     const entries: any[] = [], cursors = new Set<string>(), ids = new Set<string>()
     let cursor: string | undefined
     do {
       const page = await rpc('thread/queue/list', { threadId: id, limit: 100, ...(cursor ? { cursor } : {}) })
       if (!Array.isArray(page.data)) throw new Error(tr(M).unavailable)
       for (const entry of page.data) {
+        if (strict && (typeof entry?.id !== 'string' || !entry.id || ids.has(entry.id))) throw new Error(tr(M).uncertain)
         if (typeof entry?.id !== 'string' || ids.has(entry.id)) continue
         ids.add(entry.id); entries.push(entry)
       }

@@ -1,3 +1,4 @@
+import { inlineEvidence } from './inline-runtime.ts'
 // Side talks (docs/next-interaction.md « side talks: weevboss in parallel »): each one is weevboss itself, running beside
 // its main thread. A message there is one more weevboss turn (server/boss-turns.ts fork): the same model, the same view
 // built the same way (so its long prefix comes from the prompt cache), with the talk so far and what every other
@@ -289,8 +290,15 @@ export class SideTalks {
   ownsInlineRoute(request: BossRouteRequest): boolean {
     const op=this.inlineOperation(request.operationId)
     if(!op || !op.identity || request.origin!=='device' || JSON.stringify(request.author)!==JSON.stringify(op.identity.author) || request.acceptedAt!==op.acceptedAt || request.preferred!==op.preferred || JSON.stringify(request.allowedProviders)!==JSON.stringify(op.identity.allowedProviders??[op.preferred]) || request.pinnedProvider!==op.identity.pinnedProvider || JSON.stringify(request.restrictions)!==JSON.stringify(op.identity.restrictions??[]) || op.state==='revoked' || `${op.generation}:${op.dispatchId}`!==request.owner.generation || (op.cancelGeneration??0)!==request.owner.cancelGeneration || op.inputRevision!==request.inputRevision || op.contextRevision!==request.contextRevision || request.owner.id!==`inline:${op.root}`)return false
+    const owner=this.talks.find(t=>t.operations?.includes(op))
+    if(owner?.closedAt||owner?.running!==op.dispatchId||request.runId!==op.identity.runId||request.owner.cancelled||request.owner.inFlight||request.switchAuthorization.kind==='explicit')return false
     const attempt=op.attempts.at(-1)
     if(attempt && ['prepared','launching'].includes(attempt.state) && attempt.request)return JSON.stringify(attempt.request)===JSON.stringify(request)
+    if(request.fallbackUsed!==op.fallbackUsed)return false
+    const publication=attempt?.quotaPublication
+    const expectedSource=attempt&&publication?{attemptRef:attempt.id,tool:attempt.engine,accountKey:attempt.account,machine:attempt.machine,generation:attempt.accountGeneration??'',stopped:attempt.exit?.event==='close',quota:inlineEvidence(publication.observation)}:undefined
+    if(JSON.stringify(request.source)!==JSON.stringify(expectedSource))return false
+    if(expectedSource&&(!attempt?.nativeId||attempt.exit?.nativeId!==attempt.nativeId||attempt.exit.attemptRef!==attempt.id||attempt.exit.generation!==attempt.accountGeneration||publication?.status!=='applied'))return false
     return op.state==='pending' && request.requestIds.join('\0')===op.requests.map(q=>q.key).join('\0')
   }
   ownsInlineObservation(observation: ConfirmedQuotaObservation): boolean {

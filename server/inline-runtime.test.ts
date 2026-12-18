@@ -90,9 +90,11 @@ it('rejects a fabricated route identity even when its operation id is known',asy
  const talks=new SideTalks(dir,{fork:async()=>{throw new InlinePending()},fold:async()=>null,record:()=>{},changed:()=>{}})
  const t=talks.inlineSay('what is a queue','trusted-original-key',false,{root:'trusted-original-key',acceptedAt:123,preferred:'claude',identity:{author:{role:'user',id:'user'},allowedProviders:['claude','codex']},limits:{maxAttempts:2,timeoutMs:1000}})
  await tick()
- const op=t.operations![0];op.dispatchId='dispatch';op.contextRevision='context'
+ const op=t.operations![0];op.dispatchId='dispatch';op.contextRevision='context';t.running='dispatch'
  const base={operationId:op.id,requestIds:['trusted-original-key'],origin:'device' as const,author:{role:'user' as const,id:'user'},acceptedAt:123,preferred:'claude' as const,allowedProviders:['claude' as const,'codex' as const],restrictions:[],inputRevision:op.inputRevision!,contextRevision:'context',owner:{id:'inline:trusted-original-key',generation:`${op.generation}:dispatch`,cancelGeneration:0,cancelled:false,inFlight:false},fallbackUsed:false,switchAuthorization:{kind:'none' as const}}
  expect(talks.ownsInlineRoute(base)).toBe(true)
+ expect(talks.ownsInlineRoute({...base,switchAuthorization:{kind:'explicit',decisionId:'fabricated',target:'codex'}})).toBe(false)
+ expect(talks.ownsInlineRoute({...base,fallbackUsed:true})).toBe(false)
  expect(talks.ownsInlineRoute({...base,acceptedAt:999})).toBe(false)
  expect(talks.ownsInlineRoute({...base,author:{role:'agent',id:'forged'}})).toBe(false)
  expect(talks.ownsInlineRoute({...base,allowedProviders:['codex']})).toBe(false)

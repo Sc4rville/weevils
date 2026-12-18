@@ -12,6 +12,7 @@ import fs from 'node:fs'
 import net from 'node:net'
 import path from 'node:path'
 import crypto from 'node:crypto'
+import {captureClaudeQuotaEvent} from './quota-event.ts'
 
 const [dir, name, firstFile, sep, ...cmd] = process.argv.slice(2)
 if (!dir || !name || sep !== '--' || !cmd.length) { console.error('usage: claude-pump <dir> <name> <first|-> -- claude …'); process.exit(2) }
@@ -22,6 +23,7 @@ const sessionId = cmd[cmd.indexOf('--session-id') + 1] || cmd[cmd.indexOf('--res
 /** WEEVILS_PUMP_ONESHOT=1: a single message, then claude ends (weevboss's turn started ahead, server/boss-warm.ts). */
 const ONESHOT = process.env.WEEVILS_PUMP_ONESHOT === '1'
 let sent = 0
+let inputAt=0,quotaEvent=null
 
 /** A turn ended and the next one has not started. */
 let ended = false
@@ -50,7 +52,7 @@ const log = (s) => process.stdout.write(s.replace(/\s+$/, '') + '\n')
 
 const child = spawn(cmd[0], cmd.slice(1), { stdio: ['pipe', 'pipe', 'inherit'], env: process.env })
 const write = (o) => { if (child.stdin.writable) child.stdin.write(JSON.stringify(o) + '\n') }
-const userMessage = (text) => write({ type: 'user', message: { role: 'user', content: text }, parent_tool_use_id: null, session_id: sessionId })
+const userMessage = (text) => {if(ONESHOT){inputAt=Date.now();quotaEvent=null}write({ type: 'user', message: { role: 'user', content: text }, parent_tool_use_id: null, session_id: sessionId })}
 
 /** Pending permission/question: the claude request, and for AskUserQuestion the answers collected so far. */
 let pending = null
@@ -131,6 +133,9 @@ child.stdout.on('data', (d) => {
       if (DRAFTS && e?.type === 'content_block_start' && e.content_block?.type === 'text') { state.draft = ''; }
       else if (DRAFTS && e?.type === 'content_block_delta' && e.delta?.type === 'text_delta' && e.delta.text) { state.draft = (state.draft ?? '') + e.delta.text; saveDraft() }
     }
+    else if(m.type==='rate_limit_event'){
+      if(ONESHOT&&m.session_id===sessionId)quotaEvent=captureClaudeQuotaEvent(m,sessionId,inputAt,Date.now())
+    }
     else if (m.type === 'system' && m.subtype === 'init') {
       // A turn starts right after another ended: it is the oldest message that waited.
       if (ended && state.waiting.length) { state.waiting.shift(); state.queued = state.waiting.length; state.working = false }
@@ -144,7 +149,7 @@ child.stdout.on('data', (d) => {
         else if (c.type === 'tool_use') log(`· ${c.name} ${JSON.stringify(c.input ?? {}).slice(0, 100)}`)
       }
     } else if (m.type === 'result') {
-      if (ONESHOT) state.result = { at: Date.now(), success: m.is_error === false, failed: m.is_error === true, kind: m.subtype, text: String(m.is_error ? (m.errors ?? m.result ?? '') : '').slice(0, 500) }
+      if (ONESHOT) state.result = { at: Date.now(), success: m.is_error === false, failed: m.is_error === true, kind: m.subtype, text: String(m.is_error ? (m.errors ?? m.result ?? '') : '').slice(0, 500),...(m.is_error===true&&m.session_id===sessionId&&typeof m.uuid==='string'&&quotaEvent?{quotaEvent:{...quotaEvent,resultId:m.uuid}}:{}) }
       // A turn ended: the oldest message that waited is the next turn (it leaves the list when that turn starts).
       ended = true
       state.working = false; state.queued = state.waiting.length; delete state.draft; save()

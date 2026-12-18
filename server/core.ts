@@ -1,3 +1,4 @@
+import {codexQuotaScope,confirmedClaudeQuotaScope,type QuotaEventScope} from './quota-event.ts'
 import { bossCodexTerminal, bossInputEvidence } from './boss-input-evidence.ts'
 import { stopErrorOf, type StopError } from './transcripts.ts'
 import { currentSearch } from './search-activity.ts'
@@ -833,7 +834,7 @@ export class Weevils {
       const recorded=this.store.get(nativeId),failedAt=evidence.completedAt??(recorded?.codexTurn===evidence.turnId?recorded.stopError?.at:undefined)
       const stop=evidence.status==='failed'&&evidence.error&&failedAt?stopErrorOf(failedAt,evidence.error.code,evidence.error.message):undefined
       const closedAt=['failed','completed','interrupted'].includes(evidence.status)?evidence.completedAt??Date.now():undefined
-      const quota=stop?.reason==='quota'?this.adaptiveQuota(operation,attempt,stop,nativeId,typeof evidence.error?.code==='string'&&/^usagelimit(?:exceeded|reached)$/.test(evidence.error.code.replace(/_/g,'').toLowerCase())):undefined
+      const quota=stop?.reason==='quota'?this.adaptiveQuota(operation,attempt,stop,nativeId,codexQuotaScope(evidence.error?.code)):undefined
       return{nativeId,matched:true,partial:evidence.reply,...(closedAt?{closedAt}:{}),...(quota?{terminal:'quota' as const,quota}:evidence.status==='completed'&&evidence.reply.trim()?{terminal:'completed' as const}:['failed','interrupted'].includes(evidence.status)?{terminal:'failed' as const}:{})}
     }
     const transcript=this.store.get(nativeId)
@@ -848,26 +849,39 @@ export class Weevils {
     const terminal=attempt.binding.tool==='codex'?bossCodexTerminal(transcript.file,proof,nativeId):null
     const stop=attempt.binding.tool==='codex'?(terminal?.error?stopErrorOf(terminal.error.at,terminal.error.code,terminal.error.message):undefined):state?.sessionId===nativeId&&state.result?.failed&&state.result.at>=proof.at&&state.result.at<nextAt?stopErrorOf(state.result.at,state.result.kind,state.result.text):undefined
     const closedAt=terminal?.at??(state?.sessionId===nativeId&&state.closed?.event==='close'?state.closed.at:undefined)
-    const quota=stop?.reason==='quota'?this.adaptiveQuota(operation,attempt,stop,nativeId):undefined
+    const scope=attempt.binding.tool==='codex'?codexQuotaScope(terminal?.error?.code):confirmedClaudeQuotaScope(state?.result?.quotaEvent,nativeId,proof.at,state?.result?.at??0)
+    const quota=stop?.reason==='quota'?this.adaptiveQuota(operation,attempt,stop,nativeId,scope):undefined
     return{nativeId,matched:true,partial,...(closedAt?{closedAt}:{}),...(quota?{terminal:'quota' as const,quota}:closedAt&&(terminal?.completed||state?.closed?.code===0&&state.result?.success)&&partial.trim()&&!stop?{terminal:'completed' as const}:closedAt&&(stop||terminal&&!terminal.completed)?{terminal:'failed' as const}:{})}
   }
-  private adaptiveQuota(operation:BossOperation,attempt:BossAttempt,stop:StopError,nativeId:string,declaredAccountScope=false):ConfirmedQuotaObservation{
+  private adaptiveQuota(operation:BossOperation,attempt:BossAttempt,stop:StopError,nativeId:string,scope:QuotaEventScope|null=null):ConfirmedQuotaObservation{
     // Scope belongs to this provider event; an unrelated current quota reading cannot upgrade it.
-    return{operationId:operation.id,evidenceId:`${attempt.id}:quota:${stop.at}`,attemptRef:attempt.id,nativeId,tool:attempt.binding.tool,accountKey:attempt.binding.accountKey,machine:attempt.binding.machine,generation:attempt.binding.generation,at:stop.at,resetAt:null,scope:declaredAccountScope?'account':'unknown',providerConfirmed:true}
+    return{operationId:operation.id,evidenceId:`${attempt.id}:quota:${stop.at}`,attemptRef:attempt.id,nativeId,tool:attempt.binding.tool,accountKey:attempt.binding.accountKey,machine:attempt.binding.machine,generation:attempt.binding.generation,at:stop.at,resetAt:scope?.resetAt??null,scope:scope?.scope??'unknown',...(scope?.model?{model:scope.model}:{}),providerConfirmed:true}
   }
-  private bossNativeStartAllowed(input:{threadId:string;messageId:string;accountKey:string|null;text:string}):boolean{
+  private bossNativeStartAllowed(input:{threadId:string;messageId:string;queuedId?:string;accountKey:string|null;text:string}):boolean{
+    if(typeof input.messageId!=='string'||!input.messageId.startsWith('weevils:'))return false
     const operation=this.bossOperations?.get(input.messageId.slice('weevils:'.length)),attempt=operation?.attempts.at(-1),providers=this.bossProviders
-    if(!operation||!attempt||!providers||operation.cancelled||this.mainStoppedAt>=operation.requests[0].at||attempt.input!==input.text||attempt.binding.tool!=='codex'||attempt.binding.accountKey!==input.accountKey||!sameBossBinding(attempt.binding,this.captureBossBinding('codex'))||!this.bossOperations!.owns(attempt.request))return false
+    if(!operation||!attempt||!providers||operation.cancelled||this.mainStoppedAt>=operation.requests[0].at||attempt.nativeId!==input.threadId||attempt.input!==input.text||attempt.nativeQueueId&&input.queuedId!==attempt.nativeQueueId||attempt.binding.tool!=='codex'||attempt.binding.accountKey!==input.accountKey||!sameBossBinding(attempt.binding,this.captureBossBinding('codex'))||!this.bossOperations!.owns(attempt.request))return false
     const route=providers.select(attempt.request),policy=this.codexPolicy(operation.text)
     return route.permitted&&route.tool==='codex'&&route.account===attempt.binding.accountKey&&route.generation===attempt.binding.generation&&!!policy?.supported&&policy.model===attempt.model&&policy.effort===attempt.effort
   }
-  private async beforeBossNativeStart(input:{threadId:string;messageId:string;accountKey:string|null;text:string}):Promise<boolean>{
+  private cancelledBossNativeQueue(input:{threadId:string;messageId:string;queuedId:string;text:string}):boolean{
+    if(typeof input.messageId!=='string'||!input.messageId.startsWith('weevils:')||typeof input.queuedId!=='string'||!input.queuedId)return false
+    const id=input.messageId.slice('weevils:'.length),op=this.bossOperations?.get(id),attempt=op?.attempts.at(-1)
+    return!!op?.cancelled&&op.id===id&&attempt?.binding.tool==='codex'&&attempt.nativeId===input.threadId&&attempt.nativeQueueId===input.queuedId&&attempt.input===input.text
+  }
+  private rememberBossNativeQueue(input:{threadId:string;messageId:string;queuedId:string;text:string}){
+    if(typeof input.messageId!=='string'||!input.messageId.startsWith('weevils:')||!input.queuedId)throw new Error('Unowned native queue receipt') // i18n-ignore: ownership invariant
+    const id=input.messageId.slice('weevils:'.length),op=this.bossOperations?.get(id),attempt=op?.attempts.at(-1)
+    if(!op||op.id!==id||!attempt||attempt.binding.tool!=='codex'||attempt.nativeId!==input.threadId||attempt.input!==input.text||attempt.nativeQueueId&&attempt.nativeQueueId!==input.queuedId)throw new Error('Conflicting native queue receipt') // i18n-ignore: ownership invariant
+    this.bossOperations!.update(id,o=>{o.attempts.at(-1)!.nativeQueueId=input.queuedId})
+  }
+  private async beforeBossNativeStart(input:{threadId:string;messageId:string;queuedId?:string;accountKey:string|null;text:string}):Promise<boolean>{
     if(!this.bossNativeStartAllowed(input))return false
     const controls=await this.codexBridge.modelControls(input.threadId)
     if(!this.bossNativeStartAllowed(input))return false
     const operation=this.bossOperations!.get(input.messageId.slice('weevils:'.length))!,attempt=operation.attempts.at(-1)!
     if(controls.active||controls.selected.model!==attempt.model||controls.selected.effort!==attempt.effort)return false
-    this.bossOperations!.update(operation.id,o=>{const a=o.attempts.at(-1)!;a.nativeId=input.threadId;a.phase='uncertain';o.phase='uncertain'})
+    this.bossOperations!.update(operation.id,o=>{const a=o.attempts.at(-1)!;a.nativeId=input.threadId;if(input.queuedId)a.nativeQueueId=input.queuedId;a.phase='uncertain';o.phase='uncertain'})
     return true
   }
 
@@ -1059,7 +1073,7 @@ export class Weevils {
     this.store.all().filter(t => t.tool === 'codex' && t.originator !== 'codex_exec' && Date.now()-t.lastActivityAt < RECENT_MS).map(t => t.id),{
       required:(id,key)=>!!this.bossMainLane&&(id===this.codexBoss()?.id||!!this.bossOperations?.get(key.slice('weevils:'.length))),
       canInspect:(_id,key)=>!!this.bossOperations?.get(key.slice('weevils:'.length))&&this.bossProviders?.availability('codex').canAttempt===true,
-      cancelled:input=>{const op=this.bossOperations?.get(input.messageId.slice('weevils:'.length)),attempt=op?.attempts.at(-1);return!!op?.cancelled&&attempt?.nativeId===input.threadId&&attempt.input===input.text},
+      cancelled:input=>this.cancelledBossNativeQueue(input),queued:input=>this.rememberBossNativeQueue(input),
       beforeStart:input=>this.beforeBossNativeStart(input),finalCheck:input=>this.bossNativeStartAllowed(input),
       started:input=>{const op=this.bossOperations?.get(input.messageId.slice('weevils:'.length));if(op)this.bossOperations!.update(op.id,o=>{const a=o.attempts.at(-1)!;a.nativeId=input.threadId;if(input.turnId)a.nativeTurnId=input.turnId;a.phase='running';o.phase='running'})}
     })
@@ -3183,12 +3197,14 @@ export class Weevils {
   async stopMain(): Promise<{ stopped: boolean; already: boolean; durable?:false }> {
     const at = Date.now()
     this.mainStoppedAt = at
+    const nativeBoss=this.codexBoss()?.id,nativeOwned=!!nativeBoss&&!!this.bossOperations?.active().some(op=>{const a=op.attempts.at(-1);return a?.nativeId===nativeBoss&&['queued','running','uncertain'].includes(a.phase)})
     let durable=true
     try{this.bossOperations?.cancel(at)}catch{durable=false;console.error('[weevboss] stop is held in memory; durable recording failed')} // i18n-ignore: structural diagnostic
     // Every turn still running stops, not only the newest: two can overlap (a message delivered to a turn that was
     // ending while the next one started), and the other one went on and answered after the stop (2026-12-02).
-    const nativeBoss=this.codexBoss()?.id,nativeBusy=!!nativeBoss&&this.codexBridge.can(nativeBoss)&&this.bossWorking('codex')
-    if(nativeBusy)await this.codexBridge.interrupt(nativeBoss!)
+    const nativeBusy=!!nativeBoss&&this.codexBridge.can(nativeBoss)&&(this.bossWorking('codex')||nativeOwned)
+    let nativeError:unknown
+    if(nativeBusy)try{await this.codexBridge.interrupt(nativeBoss!)}catch(error){nativeError=error}
     const { ended, running } = await this.endBossTurns()
     const pane = this.orchestratorPane()
     const conversation = !!pane && !(this.bossTurns?.isTurn(pane.sessionId))
@@ -3200,6 +3216,7 @@ export class Weevils {
     console.log(`[weevboss] stop: ${running} turn(s) cut, ${ended - running} already over${this.turnStarting ? ', one starting' : ''} · ${Date.now() - at} ms`)
     this.bump()
     // already: the tap came after the reply was written (a busy machine answers a tap seconds late): the app says so.
+    if(nativeError)throw nativeError
     return { stopped, already: !stopped,...(!durable?{durable:false as const}:{}) }
   }
 

@@ -28,6 +28,19 @@ const call = (sock: string, req: object) => new Promise<any>((resolve, reject) =
   c.on('connect', () => c.write(JSON.stringify(req) + '\n')); c.on('data', (d) => { out += d }); c.on('end', () => resolve(JSON.parse(out))); c.on('error', reject)
 })
 const until = async (f: () => boolean) => { for (let i = 0; i < 100 && !f(); i++) await new Promise((r) => setTimeout(r, 30)); expect(f()).toBe(true) }
+test.each(['account','warning','wrong-session','model'])('one-shot captures %s rate evidence only between its exact input and failed result',async(kind)=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'pump-quota-')),first=path.join(dir,'first'),fake=path.join(dir,'fake.mjs')
+ const frame={type:'rate_limit_event',session_id:kind==='wrong-session'?'another':'owned',uuid:'rate-id',rate_limit_info:{status:kind==='warning'?'allowed_warning':'rejected',rateLimitType:kind==='model'?'seven_day_opus':'five_hour'}}
+ fs.writeFileSync(first,'Exact owned input')
+ fs.writeFileSync(fake,`let buf='';const out=o=>process.stdout.write(JSON.stringify(o)+'\\n');process.stdin.on('data',d=>{buf+=d;let i;while((i=buf.indexOf('\\n'))>=0){const m=JSON.parse(buf.slice(0,i));buf=buf.slice(i+1);if(m.type==='control_request')out({type:'control_response',response:{subtype:'success',request_id:m.request_id}});if(m.type==='user'){out(${JSON.stringify(frame)});out({type:'result',session_id:'owned',uuid:'result-id',is_error:true,subtype:'error_during_execution',errors:['Usage limit reached']})}}});process.stdin.on('end',()=>process.exit(0))`)
+ child=spawn(process.execPath,[path.join(import.meta.dirname,'claude-pump.mjs'),dir,'owned',first,'--',process.execPath,fake,'--session-id','owned'],{stdio:['ignore','pipe','inherit'],env:{...process.env,WEEVILS_PUMP_ONESHOT:'1'}})
+ const state=()=>{try{return JSON.parse(fs.readFileSync(path.join(dir,'owned.json'),'utf8'))}catch{return{}}}
+ await until(()=>!!state().closed)
+ expect(state().result.failed).toBe(true)
+ if(['account','model'].includes(kind))expect(state().result.quotaEvent).toMatchObject({id:'rate-id',sessionId:'owned',resultId:'result-id',rateLimitType:frame.rate_limit_info.rateLimitType})
+ else expect(state().result.quotaEvent).toBeUndefined()
+ fs.rmSync(dir,{recursive:true,force:true})
+})
 
 test('the pump drives a stream-json Claude: ready, message, question and answer, interrupt', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pump-'))

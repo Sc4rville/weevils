@@ -25,6 +25,7 @@ export interface BossAttempt {
   effort: string
   nativeId?: string
   nativeTurnId?: string
+  nativeQueueId?:string
   nativeMessageId?: string
   nativeInputAt?:number
   pane?: string

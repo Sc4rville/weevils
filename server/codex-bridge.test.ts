@@ -300,3 +300,15 @@ it('removes only an exactly owned cancelled queue entry with readback, letting a
  await bridge.refresh();await bridge.refresh()
  expect(removed).toEqual(['cancelled']);expect(started).toEqual(['new']);expect(bridge.queuedOf('boss')).toBe(0)
 })
+it.each([undefined,'foreign:cancelled'])('never offers a missing or foreign queue key for cancellation: %s',async(clientUserMessageId)=>{
+ const cancelled=vi.fn(()=>{throw new Error('Foreign entry must stay untouched')}),methods:string[]=[]
+ const transport=async<T>(_socket:string,run:(rpc:any)=>Promise<T>)=>run(async(method:string)=>{
+  methods.push(method)
+  if(method==='thread/loaded/list')return{data:['boss']}
+  if(method==='thread/read')return{thread:{status:{type:'idle'}}}
+  if(method==='thread/queue/list')return{data:[{id:'foreign',clientUserMessageId,input:[{type:'text',text:'Exact cancelled input'}]}]}
+  throw new Error('Unapproved provider action')
+ })
+ const bridge=new CodexBridge('/test/socket',transport,()=>{},'',()=>[],{required:()=>true,cancelled,beforeStart:async()=>false})
+ await bridge.refresh();expect(cancelled).not.toHaveBeenCalled();expect(methods).not.toContain('thread/queue/delete');expect(methods).not.toContain('thread/queue/start')
+})

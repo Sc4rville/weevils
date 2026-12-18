@@ -6,6 +6,7 @@ import { tr } from './i18n.ts'
 import fs from 'node:fs'
 import net from 'node:net'
 import path from 'node:path'
+import type {ClaudeQuotaEvent} from './quota-event.ts'
 import { DATA_DIR } from './config.ts'
 
 export const structuredOn = () => process.env.WEEVILS_STRUCTURED === '1'
@@ -24,7 +25,7 @@ export interface PumpState {
   exited: null | { code: number; at: number }
   /** Only the actual owned child's close event proves a one-shot source has ended. */
   closed?: {event:'close';at:number;pid?:number;code:number|null;signal:string|null}
-  result?: {at:number;success:boolean;failed:boolean;kind?:string;text:string}
+  result?: {at:number;success:boolean;failed:boolean;kind?:string;text:string;quotaEvent?:ClaudeQuotaEvent}
   at: number
   /** With --include-partial-messages (weevboss's turns started ahead): the words of the text being written. */
   draft?: string

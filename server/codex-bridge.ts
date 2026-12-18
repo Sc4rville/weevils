@@ -49,7 +49,8 @@ const connect: Connect = async (socket, run) => {
 export interface NativeQueueGuard {
   required(threadId: string, messageId: string): boolean
   canInspect?(threadId:string,messageId:string):boolean
-  cancelled?(input:{threadId:string;messageId:string;text:string}):boolean
+  cancelled?(input:{threadId:string;messageId:string;queuedId:string;text:string}):boolean
+  queued?(input:{threadId:string;messageId:string;queuedId:string;text:string}):void
   beforeStart(input: {threadId:string;messageId:string;queuedId:string;accountKey:string|null;text:string}): Promise<boolean>
   finalCheck?(input:{threadId:string;messageId:string;queuedId:string;accountKey:string|null;text:string}):boolean
   started?(input:{threadId:string;messageId:string;turnId?:string}):void
@@ -174,7 +175,7 @@ export class CodexBridge {
     const status = state.thread?.status
     if (status?.type === 'active' || status?.type === 'idle') this.activity.set(id, { type: status.type, waiting: Array.isArray(status.activeFlags) && status.activeFlags.some((f: string) => f === 'waitingOnApproval' || f === 'waitingOnUserInput'), at: Date.now() })
     const queue = { data: await this.queueEntries(rpc, id) }
-    const cancelled=queue.data.filter(entry=>this.guard?.required(id,entry.clientUserMessageId??'')&&this.guard.cancelled?.({threadId:id,messageId:entry.clientUserMessageId,text:(entry.input??[]).filter((part:any)=>part.type==='text').map((part:any)=>part.text).join('\n')}))
+    const cancelled=queue.data.filter(entry=>typeof entry.clientUserMessageId==='string'&&entry.clientUserMessageId.startsWith('weevils:')&&this.guard?.required(id,entry.clientUserMessageId)&&this.guard.cancelled?.({threadId:id,messageId:entry.clientUserMessageId,queuedId:entry.id,text:(entry.input??[]).filter((part:any)=>part.type==='text').map((part:any)=>part.text).join('\n')}))
     for(const entry of cancelled)await rpc('thread/queue/delete',{threadId:id,queuedSubmissionId:entry.id})
     if(cancelled.length){
       queue.data=await this.queueEntries(rpc,id)
@@ -310,6 +311,11 @@ export class CodexBridge {
       const key = `weevils:${deliveryContext.getStore()?.messageId ?? crypto.randomUUID()}`
       const out = await rpc('thread/queue/add', { threadId: id, clientUserMessageId: key, input: [{ type: 'text', text, text_elements: [] }] })
       if (out.queuedSubmission?.clientUserMessageId !== key) throw new Error(tr(M).uncertain)
+      if(this.guard?.required(id,key)){
+        const queued=out.queuedSubmission,returned=(queued.input??[]).filter((part:any)=>part.type==='text').map((part:any)=>part.text).join('\n')
+        if(typeof queued.id!=='string'||!queued.id||returned!==text)throw new Error(tr(M).uncertain)
+        this.guard.queued?.({threadId:id,messageId:key,queuedId:queued.id,text})
+      }
       // The queue acknowledgement is delivery. Failure to start must never trigger a resend.
       try { await this.drain(rpc, id) } catch { /* the next poll retries the same native queue entry */ }
     })

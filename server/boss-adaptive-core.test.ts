@@ -28,6 +28,29 @@ beforeEach(()=>{
  w.setBossProviderRouting(providers)
 })
 afterEach(()=>{vi.restoreAllMocks();vi.unstubAllEnvs()})
+it('requests native stop for an owned ambiguous start even before activity appears, and still stops Claude if native control fails',async()=>{
+ const at=Date.now();w.bossOperations.accept('one','Question','device',{author:{role:'user',id:'user'}},'codex',at)
+ const op=w.bossOperations.context('one','Context'),route={permitted:true,operationId:'one',tool:'codex',account:'codex',machine:'here',generation:'codex1',healthRevision:'fixture',inputRevision:op.inputRevision,contextRevision:op.contextRevision}
+ w.bossOperations.reserve('one',route,w.captureBossBinding('codex'),'strong','high',at)
+ w.bossOperations.update('one',(o:any)=>Object.assign(o.attempts[0],{nativeId:'native',phase:'uncertain',input:'Exact input'}))
+ vi.spyOn(w,'codexBoss').mockReturnValue({id:'native'});vi.spyOn(w.codexBridge,'can').mockReturnValue(true)
+ const interrupt=vi.spyOn(w.codexBridge,'interrupt').mockRejectedValue(new Error('Native control unavailable')),end=vi.spyOn(w,'endBossTurns').mockResolvedValue({ended:1,running:1})
+ await expect(w.stopMain()).rejects.toThrow('Native control unavailable')
+ expect(interrupt).toHaveBeenCalledWith('native');expect(end).toHaveBeenCalledTimes(1);expect(w.bossOperations.get('one').cancelled).toBe(true)
+})
+it('never deletes missing, foreign, ownerless or mismatched native queue identities through the real callback',()=>{
+ const at=Date.now();w.bossOperations.accept('cancelled','Exact input','device',{author:{role:'user',id:'user'}},'codex',at)
+ const op=w.bossOperations.context('cancelled','Context'),route={permitted:true,operationId:'cancelled',tool:'codex',account:'codex',machine:'here',generation:'codex1',healthRevision:'fixture',inputRevision:op.inputRevision,contextRevision:op.contextRevision}
+ w.bossOperations.reserve('cancelled',route,w.captureBossBinding('codex'),'strong','high',at)
+ w.bossOperations.update('cancelled',(o:any)=>Object.assign(o.attempts[0],{nativeId:'native',input:'Exact input'}))
+ const input={threadId:'native',messageId:'weevils:cancelled',queuedId:'actual-queue',text:'Exact input'}
+ w.rememberBossNativeQueue(input);w.bossOperations.cancel(at+1)
+ expect(w.cancelledBossNativeQueue(input)).toBe(true)
+ for(const messageId of [undefined,null,'foreign:cancelled','weevils:unknown'])expect(w.cancelledBossNativeQueue({...input,messageId})).toBe(false)
+ expect(w.cancelledBossNativeQueue({...input,queuedId:'another'})).toBe(false)
+ expect(w.cancelledBossNativeQueue({...input,text:'Different'})).toBe(false)
+ expect(w.cancelledBossNativeQueue({...input,threadId:'other'})).toBe(false)
+})
 it('revokes live launch rights and requests owned shutdown even if saving cancellation fails',async()=>{
  const at=Date.now();w.bossOperations.accept('one','Question','device',{author:{role:'user',id:'user'}},'claude',at)
  const request=w.bossOperations.request(w.bossOperations.get('one'))
@@ -41,7 +64,7 @@ it('holds a native queue entry when its actual account or verified model control
  const at=Date.now();w.bossOperations.accept('one','Question','device',{author:{role:'user',id:'user'}},'codex',at)
  const op=w.bossOperations.context('one','Context'),route={permitted:true,operationId:'one',tool:'codex',account:'codex',machine:'here',generation:'codex1',healthRevision:'fixture',inputRevision:op.inputRevision,contextRevision:op.contextRevision}
  w.bossOperations.reserve('one',route,w.captureBossBinding('codex'),'strong','high',at)
- w.bossOperations.update('one',(o:any)=>{o.attempts[0].input='Exact input'})
+ w.bossOperations.update('one',(o:any)=>{o.attempts[0].input='Exact input';o.attempts[0].nativeId='native'})
  vi.spyOn(w,'codexPolicy').mockReturnValue({model:'strong',effort:'high',supported:true})
  const controls=vi.spyOn(w.codexBridge,'modelControls').mockResolvedValue({active:false,selected:{model:'other',effort:'high'}} as any)
  const entry={threadId:'native',messageId:'weevils:one',accountKey:'another',text:'Exact input'}
@@ -55,7 +78,7 @@ it('rechecks route authority after the awaited model readback',async()=>{
  const at=Date.now();w.bossOperations.accept('one','Question','device',{author:{role:'user',id:'user'}},'codex',at)
  const op=w.bossOperations.context('one','Context'),route={permitted:true,operationId:'one',tool:'codex',account:'codex',machine:'here',generation:'codex1',healthRevision:'fixture',inputRevision:op.inputRevision,contextRevision:op.contextRevision}
  w.bossOperations.reserve('one',route,w.captureBossBinding('codex'),'strong','high',at)
- w.bossOperations.update('one',(o:any)=>{o.attempts[0].input='Exact input'})
+ w.bossOperations.update('one',(o:any)=>{o.attempts[0].input='Exact input';o.attempts[0].nativeId='native'})
  vi.spyOn(w,'codexPolicy').mockReturnValue({model:'strong',effort:'high',supported:true})
  vi.spyOn(w.codexBridge,'modelControls').mockImplementation(async()=>{vi.spyOn(w.bossProviders,'select').mockReturnValue({permitted:false,reason:'revoked'});return{active:false,selected:{model:'strong',effort:'high'}} as any})
  expect(await w.beforeBossNativeStart({threadId:'native',messageId:'weevils:one',accountKey:'codex',text:'Exact input'})).toBe(false)
@@ -90,9 +113,10 @@ it('does not upgrade an unknown failed event using a separate current account bl
  const observation=w.adaptiveQuota({id:'one'},{id:'attempt',binding:w.captureBossBinding('claude')},{at:2,reason:'quota',text:'Model limit'},'native')
  expect(observation).toMatchObject({scope:'unknown',resetAt:null})
 })
-it('bounds terminal-hosted failure evidence to its selected turn before later input',async()=>{
+it.each([false,true])('bounds terminal-hosted failure evidence to its selected turn before later input: own failure %s',async(selectedFailure)=>{
  const at=Date.now(),file=path.join(BOSS_DIR,'reuse.jsonl'),input='Exact first input'
  const events=[{type:'event_msg',timestamp:at-1,payload:{type:'task_started',turn_id:'first'}},{type:'response_item',timestamp:at,payload:{id:'input-id',role:'user',content:[{text:input}]}},{type:'event_msg',timestamp:at+2,payload:{type:'task_complete',turn_id:'first'}},{type:'response_item',timestamp:at+3,payload:{id:'other',role:'user',content:[{text:'Another question'}]}},{type:'event_msg',timestamp:at+4,payload:{type:'error',turn_id:'second',codex_error_info:'usageLimitExceeded',message:'Usage limit reached'}}]
+ if(selectedFailure)events.splice(2,0,{type:'event_msg',timestamp:at+1,payload:{type:'error',turn_id:'first',codex_error_info:'usageLimitExceeded',message:'Usage limit reached'}} as any)
  fs.mkdirSync(BOSS_DIR,{recursive:true});fs.writeFileSync(file,events.map(e=>JSON.stringify(e)).join('\n')+'\n')
  vi.spyOn(w.codexBridge,'can').mockReturnValue(false)
  vi.spyOn(w.store,'get').mockReturnValue({id:'native',file,tool:'codex',messages:[{id:'input-id',at,role:'user',text:input},{id:'reply',at:at+1,role:'assistant',text:'Actual first answer'},{id:'other',at:at+3,role:'user',text:'Another question'}],stopError:{at:at+4,reason:'quota',text:'Usage limit reached'}})
@@ -101,7 +125,7 @@ it('bounds terminal-hosted failure evidence to its selected turn before later in
  w.bossOperations.reserve('one',route,w.captureBossBinding('codex'),'strong','high',at)
  w.bossOperations.update('one',(o:any)=>Object.assign(o.attempts[0],{nativeId:'native',input}))
  const current=w.bossOperations.get('one'),seen=await w.observeAdaptiveMain(current,current.attempts[0])
- expect(seen).toMatchObject({terminal:'completed',partial:'Actual first answer',closedAt:at+2});expect(seen.quota).toBeUndefined()
+ expect(seen).toMatchObject({terminal:selectedFailure?'quota':'completed',partial:'Actual first answer',closedAt:at+2});if(selectedFailure)expect(seen.quota.scope).toBe('account');else expect(seen.quota).toBeUndefined()
 })
 it('routes accepted direct input through the main owner with exact originals and no project transport',async()=>{
  const pumpTurns=vi.spyOn(w,'pumpTurns').mockResolvedValue(undefined),spawn=vi.spyOn(w,'spawn').mockResolvedValue('owned-pane')
@@ -132,4 +156,19 @@ it('never promotes a partial answer or a missing provider success result to comp
  pump.states.get('native').result={at:at+1,success:true,failed:false}
  expect((await w.observeAdaptiveMain(current,current.attempts[0])).terminal).toBe('completed')
  expect(attempt.id).toBe(current.attempts[0].id)
+})
+it.each(['five_hour','seven_day_opus'])('consumes only the exact owned Claude rejected %s event after its input',async(rateLimitType)=>{
+ const {captureClaudeQuotaEvent}=await import('./quota-event.ts'),at=Date.now(),file=path.join(BOSS_DIR,'quota.jsonl'),input='Exact input'
+ fs.mkdirSync(BOSS_DIR,{recursive:true});fs.writeFileSync(file,JSON.stringify({type:'user',uuid:'input-id',timestamp:new Date(at).toISOString(),message:{content:input}})+'\n')
+ vi.spyOn(w.store,'get').mockReturnValue({id:'native',file,tool:'claude',messages:[{id:'input-id',at,role:'user',text:input}]})
+ w.bossOperations.accept('one',input,'device',{author:{role:'user',id:'user'}},'claude',at)
+ const op=w.bossOperations.context('one','Context'),route={permitted:true,operationId:'one',tool:'claude',account:'claude',machine:'here',generation:'claude1',healthRevision:'fixture',inputRevision:op.inputRevision,contextRevision:op.contextRevision}
+ w.bossOperations.reserve('one',route,w.captureBossBinding('claude'),'opus','high',at)
+ w.bossOperations.update('one',(o:any)=>Object.assign(o.attempts[0],{nativeId:'native',input}))
+ const proof=captureClaudeQuotaEvent({type:'rate_limit_event',session_id:'native',uuid:'quota',rate_limit_info:{status:'rejected',rateLimitType}},'native',at-1,at+1)!
+ pump.states.set('native',{sessionId:'native',result:{at:at+2,failed:true,success:false,kind:'error_during_execution',text:'Usage limit reached',quotaEvent:{...proof,resultId:'result'}},closed:{event:'close',at:at+3,code:0}})
+ const current=w.bossOperations.get('one'),seen=await w.observeAdaptiveMain(current,current.attempts[0])
+ expect(seen).toMatchObject({terminal:'quota',closedAt:at+3,quota:{scope:rateLimitType==='five_hour'?'account':'model'}})
+ pump.states.get('native').result.quotaEvent.sessionId='another'
+ expect((await w.observeAdaptiveMain(current,current.attempts[0])).quota.scope).toBe('unknown')
 })

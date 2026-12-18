@@ -173,3 +173,18 @@ it('a reaction settles in, and an empty one is none yet', () => {
   render(<Reaction emoji="👀" />)
   expect(host.querySelector('.reaction')!.textContent).toBe('👀')
 })
+
+it('shows localized recorded searches beside the character, updates and clears immediately even with a queued message',()=>{
+ const search={sourceThreadId:'s',engine:'codex' as const,callId:'c',queries:['browser support'],at:1}
+ render(<Presence author="weevboss" search={search} queued />)
+ expect(shown()).toBe('Searching: browser support')
+ expect(host.querySelector('.weevil-character')).not.toBeNull()
+ expect(host.querySelector('[role="status"]')?.getAttribute('aria-label')).toContain('will read your message next')
+ render(<Presence author="weevboss" search={{...search,queries:['new query']}} />)
+ expect(shown()).toBe('Searching: new query')
+ render(<Presence author="weevboss" />)
+ expect(host.textContent).not.toContain('new query')
+ setLang('fr')
+ render(<Presence author="weevboss" search={search} />)
+ expect(shown()).toBe('Recherche : browser support')
+})

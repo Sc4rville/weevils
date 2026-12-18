@@ -7,6 +7,7 @@ const generated = vi.hoisted(() => vi.fn(async () => [] as { id:string;title:str
 vi.mock('./voicepipe.ts', () => ({ keepWarm() {}, warmCues() {} }))
 vi.mock('./fast.ts', () => ({ setCartesiaVoice() {} }))
 vi.mock('./titles.ts', async orig => ({ ...(await orig<typeof import('./titles.ts')>()), llmTitles: generated }))
+const { emptyTranscript } = await import('./transcripts.ts')
 const { Weevils } = await import('./core.ts')
 const { DATA_DIR, HOME } = await import('./config.ts')
 const { lang, withLang, installationLang } = await import('./i18n.ts')
@@ -76,4 +77,20 @@ it('keeps empty feeds empty across locales and invalidates cached content on a r
  w.bump()
  withLang('en',()=>w.snapshot())
  expect(sessions).toHaveBeenCalledTimes(4)
+})
+
+it('publishes search evidence from the effective boss owner only and removes it when runtime stops',()=>{
+ const source={sourceThreadId:'search-owner',engine:'claude' as const,callId:'search-call',queries:['browser support'],at:Date.now()}
+ const t={...emptyTranscript('/fixture/search.jsonl','claude'),id:'search-owner',phase:'working' as const,searches:[source]}
+ vi.spyOn(w,'bossConversation').mockReturnValue(t.id)
+ vi.spyOn(w.store,'get').mockImplementation(id=>id===t.id?t:undefined)
+ vi.spyOn(w as any,'orchestratorWorking').mockReturnValue(true)
+ expect(JSON.parse(JSON.stringify(w.snapshot())).mainSearch).toEqual(source)
+ ;(w as any).snap=undefined
+ vi.spyOn(w as any,'orchestratorWorking').mockReturnValue(false)
+ expect(JSON.parse(JSON.stringify(w.snapshot())).mainSearch).toBeUndefined()
+ ;(w as any).snap=undefined
+ vi.spyOn(w as any,'orchestratorWorking').mockReturnValue(true)
+ vi.spyOn(w,'bossConversation').mockReturnValue('different-owner')
+ expect(w.snapshot().mainSearch).toBeUndefined()
 })

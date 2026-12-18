@@ -119,3 +119,9 @@
 - **Next:** Live once weevilsd restarts on 44d29ae. Then read a day of real turns: one message per burst, his language, no narration, wake-ups silent unless they bring something, the guides read when needed (setup, machines, projects, For you, ledger) and not every turn. Routine replies are still ~38 words median in the replay against a 25-word aim: tighten the core's examples if real turns agree. Teach mode (blocks used to explain) to watch on real questions.
 - **Requests:** r1426
 - **Updated:** 2026-12-18
+
+## T-24 · Live searches: physical-phone and provider-event review
+- **Waits on:** agent · since 2026-12-18
+- **Next:** r1469 is built and browser-checked at 320, 390 and 1440 px across the 22 catalog themes in Chromium/WebKit. Check an actual provider search on a physical phone. Native Codex searches recorded only after completion cannot be shown live; dynamic wrapper arguments remain unknown.
+- **Requests:** r1469
+- **Updated:** 2026-12-18

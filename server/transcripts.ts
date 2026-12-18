@@ -1,3 +1,4 @@
+import { searchQueries } from './search-activity.ts'
 import { commandDetails, toolOutputDetails, callDetails, commandSummaries, redactToolText } from './codex-command-details.ts'
 import { USAGE_LIMIT } from './usage-limit.ts'
 import { codexToolLabel, codexToolKinds } from './codex-tool-label.ts'
@@ -29,6 +30,7 @@ export interface Transcript {
   /** A fork may embed its parent's session_meta after its own header. */
   codexOwner?: string
   codexTurn?: string
+  searches?: import('../shared/api.ts').SearchActivity[]
   codexEndedAt?: number
   /** claude -p (entrypoint sdk-*) : un appel ponctuel d'un script, pas une session de travail. */
   headless?: boolean
@@ -371,6 +373,7 @@ function claudeLine(t: Transcript, o: any) {
   }
 
   if (o.type === 'user') {
+    if (typeof o.message?.content === 'string') t.searches = []
     // The summary Claude Code writes when it compacts a session (« This session is being continued from a previous
     // conversation… »): the agent's memory, not a message from the user, and not a sign of work (weevils compacts
     // sessions at rest). Never in the thread.
@@ -396,6 +399,7 @@ function claudeLine(t: Transcript, o: any) {
         if (part?.type === 'text' && STOPPED.test(String(part.text ?? '').trim())) stopped(t, at)
         else if (part?.type === 'text' && !o.isMeta && !isNoise(part.text ?? '')) {
           t.firstPrompt ??= part.text
+          t.searches = []
           t.phase = 'working'
           t.workStartedAt = at
           t.stopError = undefined
@@ -403,6 +407,7 @@ function claudeLine(t: Transcript, o: any) {
           if (dequeue(t, String(part.text))) continue
           pushUser(t, `${o.uuid}-t`, String(part.text), at)
         } else if (part?.type === 'tool_result') {
+          t.searches = t.searches?.filter(s => s.callId !== part.tool_use_id)
           t.phase = 'working'
           // What a command or a search gave back, kept short and redacted: one tap away in the thread, never shown by default.
           const event = typeof part.tool_use_id === 'string' ? t.messages.findLast((m) => m.role === 'event' && m.id === part.tool_use_id) : undefined
@@ -431,6 +436,7 @@ function claudeLine(t: Transcript, o: any) {
         else push(t, { id: `${msg.id ?? o.uuid}-${t.liveIds ? Math.min(t.messages.length, MAX_MESSAGES) : t.messages.length}`, role: 'assistant', text: part.text.trim(), at, ...(refusal ? { apiError: refusal.reason } : {}) })
         t.lastAssistantId = msg.id
       } else if (part?.type === 'tool_use') {
+        recordSearch(t, part.id ?? `${o.uuid}-tool`, part.name, part.input, at)
         push(t, { id: part.id ?? `${o.uuid}-tool`, role: 'event', text: redactToolText(toolSummary(part.name, part.input)), toolDetails: claudeToolDetails(part.name, part.input), at })
         t.lastAssistantId = undefined
       }
@@ -454,6 +460,12 @@ function claudeLine(t: Transcript, o: any) {
     t.phase = 'idle'
     t.workStartedAt = null
   }
+}
+
+function recordSearch(t: Transcript, callId: string, name: string, input: unknown, at: number) {
+  const queries = searchQueries(name, input)
+  if (!queries.length) return
+  t.searches = [...(t.searches ?? []).filter(s => s.callId !== callId), {sourceThreadId: t.id, engine: t.tool, callId, queries, at}].slice(-16)
 }
 
 // ---------------------------------------------------------------------------
@@ -480,6 +492,7 @@ function codexLine(t: Transcript, o: any) {
   }
   if (o.type === 'event_msg') {
     if (p.type === 'item_completed' && ['FunctionCallOutput', 'functionCallOutput', 'function_call_output'].includes(p.item?.type)) {
+      t.searches = t.searches?.filter(s => s.callId !== (p.item.call_id ?? p.item.callId))
       delegatedMessage(t, p.item, at)
       return
     }
@@ -487,6 +500,7 @@ function codexLine(t: Transcript, o: any) {
       touch(t, at)
       t.phase = 'working'
       t.workStartedAt = at
+      t.searches = []
       t.codexTurn = p.turn_id
       t.codexEndedAt = undefined
       t.stopError = undefined
@@ -510,6 +524,7 @@ function codexLine(t: Transcript, o: any) {
   }
   if (o.type !== 'response_item') return
   if (p.type === 'function_call_output' || p.type === 'custom_tool_call_output') {
+    t.searches = t.searches?.filter(s => s.callId !== p.call_id)
     delegatedMessage(t, p, at)
     const event=t.messages.find(m=>m.role==='event' && m.id===p.call_id)
     if(event?.toolDetails?.commands.length)noteGitWrite(t,event.toolDetails.commands,event.at,at)
@@ -519,12 +534,23 @@ function codexLine(t: Transcript, o: any) {
     }
     return
   }
+  if (p.type === 'web_search_call') {
+    const id = p.id ?? p.call_id ?? 'web-search'
+    t.searches = t.searches?.filter(s => s.callId !== id)
+    if (p.status === 'in_progress' || p.status === 'searching') {
+      t.phase = 'working'
+      touch(t, at)
+      recordSearch(t, id, p.type, p.action, at)
+    }
+    return
+  }
   if (p.type === 'message') {
     const text = (p.content ?? [])
       .map((c: any) => c?.text ?? '')
       .join('\n')
       .trim()
     if (p.role === 'user') {
+      t.searches = []
       if (isNoise(text)) return
       t.firstPrompt ??= text
       touch(t, at)
@@ -549,6 +575,7 @@ function codexLine(t: Transcript, o: any) {
     if (typeof input === 'string') {
       try { input = JSON.parse(input) } catch { /* Free-form code stays opaque; never evaluated. */ }
     }
+    recordSearch(t, p.call_id ?? `${t.id}-${at}-f`, p.name ?? 'local_shell_call', input, at)
     const commands=commandDetails(p.name ?? 'local_shell_call', input, Infinity)
     push(t, { id: p.call_id ?? `${t.id}-${at}-f`, role: 'event', text: [codexToolLabel(p.name ?? 'local_shell_call', input), ...commandSummaries(commands)].join(' · '), toolDetails: {calls:callDetails(p.name ?? 'local_shell_call',input), summaryCommands:commandSummaries(commands), commands:commands.map(c=>c.slice(0,8000)), commandsTruncated:commands.some(c=>c.length>8000), kinds:codexToolKinds(p.name ?? 'local_shell_call', input)}, at })
   }

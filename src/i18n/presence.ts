@@ -4,6 +4,7 @@ import { defineMessages } from './index'
 export default defineMessages({
   fr: {
     /** Ton message attend la fin du tour en cours (Snapshot.mainQueued, Session.queued). */
+    searching: (query: string) => `Recherche : ${query}`,
     queued: 'lira ton message ensuite',
     /** Pour un lecteur d'écran : qui travaille, et ton message en attente. */
     label: (working: string, queued: boolean) => (queued ? `${working}, lira ton message ensuite` : working),
@@ -21,6 +22,7 @@ export default defineMessages({
     hours: (h: number, m: string) => `${h} h ${m}`,
   },
   en: {
+    searching: (query: string) => `Searching: ${query}`,
     queued: 'will read your message next',
     waits: 'Queued',
     now: 'Send now',

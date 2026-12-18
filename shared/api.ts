@@ -27,6 +27,8 @@ export interface WorkstreamIdentity {
   evidence: 'repository-identity' | 'automation-target'
 }
 
+export interface SearchActivity { sourceThreadId: string; engine: Tool; callId: string; queries: string[]; at: number }
+
 export interface Message {
   /** Verified runtime source; never inferred from the visible prose. */
   sourceThreadId?: string
@@ -652,6 +654,7 @@ export interface Snapshot {
   classifier: { running: boolean; queued: number; lastError?: string }
   /** La conversation avec weevils, l'orchestrateur (sa propre session Claude, cachée des projets). */
   main: Message[]
+  mainSearch?: SearchActivity
   mainWorking: boolean
   /** weevboss's words while it writes them, before its message lands in `main` (a turn started ahead streams them). */
   mainDraft?: string

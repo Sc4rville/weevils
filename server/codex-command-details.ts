@@ -15,6 +15,41 @@ function tokens(code: string): Token[] {
   }
   return out
 }
+/** Parse literal tool arguments only; unknown expressions are skipped, never evaluated. */
+export function literalCalls(input: unknown): { name: string; input: unknown }[] {
+  const obj = input && typeof input === 'object' ? input as Record<string, unknown> : {}
+  const code = typeof input === 'string' ? input : String(obj.code ?? obj.input ?? '')
+  const ts = tokens(code)
+  // Submitted branches and callbacks are not evidence that a nested search ran.
+  if (ts.some((t, i) => !t.literal && (['if', 'for', 'while', 'switch', 'function', '?'].includes(t.value) || (t.value === '=' && ts[i+1]?.value === '>')))) return []
+  const read = (at: number): [unknown, number] => {
+    const t = ts[at]
+    if (!t) return [undefined, at + 1]
+    if (t.literal) return [t.value || undefined, at + 1]
+    if (t.value !== '{' && t.value !== '[') return [undefined, at + 1]
+    const array = t.value === '['; const value: any = array ? [] : {}
+    let i = at + 1
+    while (i < ts.length && ts[i].value !== (array ? ']' : '}')) {
+      if (ts[i].value === ',') { i++; continue }
+      let key = ''
+      if (!array) { key = ts[i++].value; if (ts[i++]?.value !== ':') return [undefined, i] }
+      const [v, end] = read(i)
+      // A literal followed by an expression is unknown (e.g. "prefix" + variable).
+      if (![',', '}', ']'].includes(ts[end]?.value)) return [undefined, end]
+      if (array) value.push(v); else value[key] = v
+      i = end
+    }
+    return [value, i + 1]
+  }
+  const out: {name: string; input: unknown}[] = []
+  for (let i = 0; i < ts.length - 4; i++) {
+    if (!ts[i].literal && ts[i].value === 'tools' && ts[i+1].value === '.' && ts[i+3].value === '(') {
+      const [value] = read(i+4)
+      out.push({name: ts[i+2].value, input: value})
+    }
+  }
+  return out
+}
 export interface NestedCall {name:string; command?:string; description?:string}
 export function nestedCalls(input: unknown): NestedCall[] {
   const obj=input && typeof input==='object'? input as Record<string,unknown>:{}

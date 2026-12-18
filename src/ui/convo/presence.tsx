@@ -124,6 +124,8 @@ export type PresenceProps = {
   author: string
   /** What it does right now, in plain words, from real state. None: the author's default (weevboss: none). */
   words?: string
+  /** Pending recorded search evidence, already redacted by the server. */
+  search?: import('../../../shared/api.ts').SearchActivity
   /** The reply is being written: the mark rests, the words arriving are the sign of life. */
   writing?: boolean
   /** Your message waits behind the turn under way (Snapshot.mainQueued, Session.queued). */
@@ -136,20 +138,22 @@ export type PresenceProps = {
 
 /** Someone at work: a mark, what they do in words, a quiet elapsed time, the dots. Read out once by screen readers
  *  (its label says who works and whether your message waits), never at every change of words. */
-export function Presence({ author, words, writing = false, queued = false, since, mark }: PresenceProps) {
+export function Presence({ author, words, writing = false, queued = false, since, mark, search }: PresenceProps) {
   const t = useT(M)
   const p = useT(PM)
   const boss = author === 'weevboss'
   const hidden = usePageHidden()
   const time = useElapsed(since, hidden)
-  const said = queued ? p.queued : words?.trim() || (boss ? '' : t.working(author))
+  const query = search?.queries.join(' · ')
+  const activity = query ? p.searching(query) : undefined
+  const said = activity || (queued ? p.queued : words?.trim() || (boss ? '' : t.working(author)))
   const sign = boss ? <Weevil miniature walking={!writing} className="working-logo" /> : mark ?? <span className="spin fluo"><Icon name="star" /></span>
-  const cls = ['who', 'presence', boss && 'boss-working', writing && 'writing', hidden && 'presence-away'].filter(Boolean).join(' ')
+  const cls = ['who', 'presence', boss && 'boss-working', query && 'presence-search', writing && 'writing', hidden && 'presence-away'].filter(Boolean).join(' ')
   // Read out: who works and, when they say it, what they do (the caller's own words, not each frame of the roll).
   return (
-    <span className={cls} role="status" aria-label={p.label(words?.trim() || t.working(author), queued)}>
+    <span className={cls} title={activity} role="status" aria-label={p.label(activity || words?.trim() || t.working(author), queued)}>
       <span className="presence-mark" aria-hidden>{sign}</span>
-      <Rolling text={said} quiet />
+      <Rolling key={query ? `${search?.callId}:${query}` : 'activity'} text={said} quiet />
       {time && <span className="presence-time" aria-hidden>{said ? `· ${time}` : time}</span>}
       <Dots />
     </span>

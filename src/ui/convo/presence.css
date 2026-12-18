@@ -68,3 +68,8 @@
 :root .msg.band.at-work.at-work .live-line > .who.presence.presence { display: inline-flex; flex: 0 1 auto; font: inherit; opacity: 1; margin: 0; gap: 0.6em; }
 .msg.band.at-work .presence-time { margin-left: -0.25em; }
 .at-work .presence .dots { font-style: normal; }
+
+/* Search evidence stays readable beside the character, using the thread's own ink and scale. */
+.presence-search { white-space: normal; align-items: flex-start; }
+.presence-search .roll-now { white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.presence-search .dots { flex: none; }

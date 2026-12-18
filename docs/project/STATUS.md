@@ -6,6 +6,8 @@ _Updated 2026-12-18 by claude (session ffa25733) · commit edd47d66_
 
 ## Now
 
+- Pending recorded searches show their redacted queries beside weevboss, tied to the effective source session and cleared by matching results or stopped activity (D-77). Physical-phone and completed-only provider-event limits wait in T-24.
+
 - The weevil walks on a leaf, inspects a dewdrop, and yields immediately to the first posts. Loading, syncing and empty states have no visible captions. Conversation motion stays intact (D-48, D-51). Physical iPhone performance review waits in T-18.
 - Themes for v1: 21 kept by the person on 18 Dec (D-75), System first; 13 retired, each mapped to the closest kept one. Physical-phone review waits in T-17.
 - One install line on Mac and Linux; the onboarding runs once at first launch (the person connects their own AI, then

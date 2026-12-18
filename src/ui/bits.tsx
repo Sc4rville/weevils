@@ -2115,18 +2115,18 @@ export function Reaction({ emoji }: { emoji: string }) {
  * then the three dots, no words (the label is for screen readers). Anyone else: the green star, « … is working », the
  * dots, the elapsed time once it is worth it. Shared by the app and next.
  */
-export function WorkingMark({ author, since, mark }: { author: string; since?: number | null; mark?: ReactNode }) {
-  return <Presence author={author} since={since} mark={mark} />
+export function WorkingMark({ author, since, mark, search }: { author: string; since?: number | null; mark?: ReactNode; search?: import('../../shared/api').SearchActivity }) {
+  return <Presence author={author} since={since} mark={mark} search={search} />
 }
 
 /** The working line as its own band at the end of a thread: it is there at once (no height unfolds, nothing below is
  *  pushed), settles from just under its place, and leaves by fading. */
-export function Working({ author, since, mark }: { author: string; since?: number | null; mark?: ReactNode }) {
+export function Working({ author, since, mark, search }: { author: string; since?: number | null; mark?: ReactNode; search?: import('../../shared/api').SearchActivity }) {
   return (
     <motion.div className="msg band working" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, transition: { duration: 0.16, ease: LIFE_OUT } }} transition={{ duration: 0.24, ease: LIFE_OUT }}>
       <div className="in">
-        <WorkingMark author={author} since={since} mark={mark} />
+        <WorkingMark author={author} since={since} mark={mark} search={search} />
       </div>
     </motion.div>
   )

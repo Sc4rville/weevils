@@ -2,6 +2,11 @@
 
 <!-- Append-only, newest first. Never rewrite the substance of a past decision: supersede it with a new one and mark the old one "superseded by D-n". The heading alone must state the decision. -->
 
+## D-77 · 2026-12-18 · Search activity beside weevboss comes from pending recorded calls in its effective source session
+- **Why:** Show the real query without inventing private thoughts or exposing tool logs. Redact before API output, retain source and call identity, clear on matching results or stopped runtime, and keep app activity wording localized.
+- **From:** r1469
+- **Status:** active
+
 ## D-76 · 2026-12-18 · What reaches weevboss or a session from a chat app is a complete brief: a fragment of the person's words is refused with what to send, and a chat sent whole gets its brief written by weevils on the pe
 - **Why:** 18 Dec: ChatGPT forwarded a dictated fragment and weevboss spent two minutes digging the task out of the saved chat
 - **From:** claude (session 937cfaba)

@@ -1,3 +1,4 @@
+import { currentSearch } from './search-activity.ts'
 import { customLayer } from './custom-layer.ts'
 import { BlockingAsks, blockingPush, blockingText, type Blocking } from './blocking-asks.ts'
 import { BossWakeups, followUpsAllowed, latestReplies, proactiveEnabled, safeToResume, schedulerOwnsStop, silentOutcome, wakeShown, wakeSpeaks, type Waiting, type WakeEvent } from './boss-wakeups.ts'
@@ -1986,6 +1987,7 @@ export class Weevils {
       classifier: this.classifier,
       main: this.orchestratorMessages(),
       mainWorking: this.orchestratorWorking(now),
+      mainSearch: currentSearch(this.store.get(this.bossConversation() ?? ''), this.orchestratorWorking(now)),
       // (Without a secret's quoted value still open: its words can't be masked until its closing quote is written.)
       ...(this.mainDraft ? { mainDraft: withoutOpenSecret(this.mainDraft.text), ...this.draftReplyTo() } : {}),
       ...(this.sideTalks ? { sideTalks: this.sideTalks.view() } : {}),

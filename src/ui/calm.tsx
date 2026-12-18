@@ -200,7 +200,7 @@ export function CalmConv({ id }: { id: string }) {
             )}
             {main || fresh || messages.length > 0 ? <Messages plain={!main} sessionId={main ? undefined : id} messages={messages} author={author} working={!!working} youNamed={main} older={older} /> : !failed && <WeevilLoading inline />}
             {!main && failed && <ThreadTrouble shown={messages.length > 0} last={s?.lastMessage} />}
-            {working && <Working author={author} since={s?.workStartedAt} />}
+            {working && <Working search={main ? snap.mainSearch : undefined} author={author} since={s?.workStartedAt} />}
             {question && <SessionQuestion session={question} onError={(e) => setErr(e || null)} />}
             {s?.status === 'interrupted' && <CutBand session={s} onError={(e) => setErr(e || null)} />}
             <div className="fill" />

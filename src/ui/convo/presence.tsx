@@ -126,6 +126,8 @@ export type PresenceProps = {
   words?: string
   /** Pending recorded search evidence, already redacted by the server. */
   search?: import('../../../shared/api.ts').SearchActivity
+  /** weevboss's latest recorded action in its turn (server/boss-doing.ts): said when it is newer than the search. */
+  doing?: import('../../../shared/api.ts').BossDoing
   /** The reply is being written: the mark rests, the words arriving are the sign of life. */
   writing?: boolean
   /** Your message waits behind the turn under way (Snapshot.mainQueued, Session.queued). */
@@ -138,14 +140,16 @@ export type PresenceProps = {
 
 /** Someone at work: a mark, what they do in words, a quiet elapsed time, the dots. Read out once by screen readers
  *  (its label says who works and whether your message waits), never at every change of words. */
-export function Presence({ author, words, writing = false, queued = false, since, mark, search }: PresenceProps) {
+export function Presence({ author, words, writing = false, queued = false, since, mark, search, doing }: PresenceProps) {
   const t = useT(M)
   const p = useT(PM)
   const boss = author === 'weevboss'
   const hidden = usePageHidden()
   const time = useElapsed(since, hidden)
-  const query = search?.queries.join(' · ')
-  const activity = query ? p.searching(query) : undefined
+  // The newest of what it searched and what it did, one line at a time (both from recorded tool events).
+  const acted = doing && (!search || doing.at > search.at) ? doing : undefined
+  const query = acted ? undefined : search?.queries.join(' · ')
+  const activity = acted ? p.doing(acted) : query ? p.searching(query) : undefined
   const said = activity || (queued ? p.queued : words?.trim() || (boss ? '' : t.working(author)))
   const sign = boss ? <Weevil miniature walking={!writing} className="working-logo" /> : mark ?? <span className="spin fluo"><Icon name="star" /></span>
   const cls = ['who', 'presence', boss && 'boss-working', query && 'presence-search', writing && 'writing', hidden && 'presence-away'].filter(Boolean).join(' ')
@@ -153,7 +157,7 @@ export function Presence({ author, words, writing = false, queued = false, since
   return (
     <span className={cls} title={activity} role="status" aria-label={p.label(activity || words?.trim() || t.working(author), queued)}>
       <span className="presence-mark" aria-hidden>{sign}</span>
-      <Rolling key={query ? `${search?.callId}:${query}` : 'activity'} text={said} quiet />
+      <Rolling key={acted ? `do:${acted.at}` : query ? `${search?.callId}:${query}` : 'activity'} text={said} quiet />
       {time && <span className="presence-time" aria-hidden>{said ? `· ${time}` : time}</span>}
       <Dots />
     </span>

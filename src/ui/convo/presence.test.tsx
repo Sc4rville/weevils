@@ -188,3 +188,18 @@ it('shows localized recorded searches beside the character, updates and clears i
  render(<Presence author="weevboss" search={search} />)
  expect(shown()).toBe('Recherche : browser support')
 })
+
+it('says weevboss\'s latest recorded action beside the character, the newer of it and its search, one line at a time', () => {
+  setLang('en')
+  const search = { sourceThreadId: 's', engine: 'claude' as const, callId: 'c', queries: ['OpenClaw stack'], at: 5 }
+  render(<Presence author="weevboss" doing={{ kind: 'read', detail: 'boss-warm.ts', at: 3 }} search={search} />)
+  expect(shown()).toBe('Searching: OpenClaw stack')
+  render(<Presence author="weevboss" doing={{ kind: 'read', detail: 'boss-warm.ts', at: 9 }} search={search} />)
+  expect(shown()).toBe('Reading boss-warm.ts')
+  render(<Presence author="weevboss" doing={{ kind: 'say', detail: 'Check the GitHub releases', at: 12 }} />)
+  expect(shown()).toBe('Check the GitHub releases')
+  render(<Presence author="weevboss" doing={{ kind: 'run', detail: 'weevils send', at: 13 }} />)
+  expect(shown()).toBe('Running weevils send')
+  render(<Presence author="weevboss" />)
+  expect(host.textContent).not.toContain('weevils send')
+})

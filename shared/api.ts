@@ -27,6 +27,8 @@ export interface WorkstreamIdentity {
   evidence: 'repository-identity' | 'automation-target'
 }
 
+/** weevboss's latest recorded action in the turn under way (server/boss-doing.ts), said beside its weevil. */
+export interface BossDoing { kind: 'search' | 'web' | 'read' | 'edit' | 'code' | 'helper' | 'run' | 'say' | 'tool'; detail: string; at: number }
 export interface SearchActivity { sourceThreadId: string; engine: Tool; callId: string; queries: string[]; at: number }
 
 export interface Message {
@@ -657,6 +659,8 @@ export interface Snapshot {
   /** La conversation avec weevils, l'orchestrateur (sa propre session Claude, cachée des projets). */
   main: Message[]
   mainSearch?: SearchActivity
+  /** What weevboss does right now in its turn, from its recorded tool events (server/boss-doing.ts). */
+  mainDoing?: BossDoing
   mainWorking: boolean
   /** weevboss's words while it writes them, before its message lands in `main` (a turn started ahead streams them). */
   mainDraft?: string

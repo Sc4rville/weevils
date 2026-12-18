@@ -104,6 +104,7 @@ import { needsTopic, nextTopic } from './side-talk-topic.ts'
 import { FOLD_SCHEMA, SideTalks, foldPrompt, talkTitle, type Fold, type ForkHooks, type SideTalk } from './side-talks.ts'
 import { BriefSays } from './brief-says.ts'
 import { QuoteLines } from './quote-lines.ts'
+import { currentDoing } from './boss-doing.ts'
 import { ThreadDigests } from './thread-digest.ts'
 import { briefOf, ReplySuggestions, statusLines, suggestionsOn, variantOf, type BriefInput, type Mode as SuggestionMode, type SuggestionEvent, type Suggested } from './reply-suggestions.ts'
 import { DOC_FILES, DOCS_DIR, hasDocs, parseThreads, repoName, repoTop } from './project-docs.ts'
@@ -2193,6 +2194,7 @@ export class Weevils {
       main: this.orchestratorMessages(),
       mainWorking: this.orchestratorWorking(now),
       mainSearch: this.orchestratorSearch(now),
+      ...((d) => (d ? { mainDoing: d } : {}))(this.orchestratorDoing(now)),
       // (Without a secret's quoted value still open: its words can't be masked until its closing quote is written.)
       ...(this.mainDraft ? { mainDraft: withoutOpenSecret(this.mainDraft.text), ...this.draftReplyTo() } : {}),
       ...(this.sideTalks ? { sideTalks: this.sideTalks.view() } : {}),
@@ -4678,6 +4680,16 @@ export class Weevils {
     const hook = this.hooks.get(t.id)
     if (hook?.event === 'Stop' && hook.at >= t.lastActivityAt - 2000) return undefined
     return currentSearch(t, this.orchestratorWorking(now))
+  }
+
+  /** weevboss's latest recorded action in its turn under way (server/boss-doing.ts), as the search's line is read. */
+  private orchestratorDoing(now: number) {
+    const t = this.store.get(this.bossConversation() ?? '')
+    if (!t) return undefined
+    if (this.bossTurns?.isTurn(t.id) && !this.paneFor(t.id)) return undefined
+    const hook = this.hooks.get(t.id)
+    if (hook?.event === 'Stop' && hook.at >= t.lastActivityAt - 2000) return undefined
+    return currentDoing(t, this.orchestratorWorking(now))
   }
 
   private orchestratorWorking(now: number) {

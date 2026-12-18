@@ -122,6 +122,7 @@ export function Chat({ id, messages: thread, working: busy, draft, draftReplyTo,
   // weevboss's thread: a passage selected is asked about with the messages around it, and « explain » opens a side
   // talk where weevboss answers (askthread.tsx threadSource, select.tsx).
   const mainSearch = useContext(Ctx)?.snap.mainSearch
+  const mainDoing = useContext(Ctx)?.snap.mainDoing
   const me = useContext(Ctx)?.snap.config.userName || 'user'
   const source = useRef({ messages: [] as Message[], info: { title: 'weevboss', tool: 'weevboss' }, me })
   source.current = { messages: messages ?? [], info: { title: 'weevboss', tool: 'weevboss' }, me }
@@ -259,7 +260,7 @@ export function Chat({ id, messages: thread, working: busy, draft, draftReplyTo,
             <AnimatePresence initial={false} mode="wait">
               {working ? (
                 <motion.div key="working" initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.16, ease: [0.23, 1, 0.32, 1] }}>
-                  <Presence search={id === null && busy ? mainSearch : undefined} author={author} writing={!!draft} queued={queued} />
+                  <Presence search={id === null && busy ? mainSearch : undefined} doing={id === null && busy ? mainDoing : undefined} author={author} writing={!!draft} queued={queued} />
                 </motion.div>
               ) : turn.done ? (
                 <motion.div key="done" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.16 }}>

@@ -14,6 +14,7 @@
 // Closed, it leaves one line in the session's thread (SideNotes): what was said there, in a sentence. Never sent to
 // the agent.
 import fs from 'node:fs'
+import { redactToolText } from './codex-command-details.ts'
 import { codexQuotaScope } from './quota-event.ts'
 import { SideTurnFailure } from './side-turn-failure.ts'
 export { SideTurnFailure } from './side-turn-failure.ts'
@@ -105,9 +106,11 @@ export function runCodexFork(o: { args: string[]; cwd: string; env: NodeJS.Proce
   const t0 = Date.now()
   return new Promise((resolve, reject) => {
     const [bin, ...args] = o.args
-    const child = (o.spawnFn ?? spawn)(bin, args, { cwd: o.cwd, env: o.env, stdio: ['pipe', 'pipe', 'ignore'] })
+    const child = (o.spawnFn ?? spawn)(bin, args, { cwd: o.cwd, env: o.env, stdio: ['pipe', 'pipe', 'pipe'] })
     const lines: string[] = []
     let buf = ''
+    let stderr = ''
+    child.stderr?.on('data', (d: Buffer) => { stderr = (stderr + String(d)).slice(-4096) })
     let lastChunkAt = t0
     const receivedAt:number[]=[]
     let nativeId: string | undefined
@@ -133,7 +136,7 @@ export function runCodexFork(o: { args: string[]; cwd: string; env: NodeJS.Proce
       try{o.hooks?.closed?.(exit)}catch{/* owned lifecycle callback must stay contained */}
       if (code !== 0 || !r.completed || r.error || !r.text) {
         const f=r.failure,at=f?receivedAt[f.index]:undefined,scope=codexQuotaScope(f?.code)
-        return reject(new SideTurnFailure(r.error ?? 'side turn ended without terminal completion',r.text,r.failed,f&&at?{engine:'codex',at,kind:f.kind,code:f.code,...(scope?{...scope,evidence:{kind:'codex-usage-limit',eventId:f.eventId??`${o.launch?.attemptRef??nativeId}:${f.index}`,at,turnId:f.turnId,code:f.code}}:{})}:undefined,exit)) // i18n-ignore: internal
+        return reject(new SideTurnFailure(r.error ?? (stderr.trim() ? redactToolText(stderr.trim(), 1000) : 'side turn ended without terminal completion'),r.text,r.failed,f&&at?{engine:'codex',at,kind:f.kind,code:f.code,...(scope?{...scope,evidence:{kind:'codex-usage-limit',eventId:f.eventId??`${o.launch?.attemptRef??nativeId}:${f.index}`,at,turnId:f.turnId,code:f.code}}:{})}:undefined,exit)) // i18n-ignore: internal
       }
       resolve({exit,text:r.text,ms:Date.now()-t0,...(r.fresh!==undefined?{fresh:r.fresh}:{}),...(r.cached!==undefined?{cached:r.cached}:{})})
     })

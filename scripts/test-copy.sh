@@ -102,10 +102,12 @@ json.dump(out,sys.stdout)' > "$DIR/.codex/auth.json")
     fi
     # WEEVILS_COPY_RESTARTABLE=1: the server runs in a loop, so « docker exec $BOX pkill -f '^node server/index.ts' »
     # restarts weevilsd alone while the copy's tmux sessions live on (what a live restart does).
+    provider_env=()
+    [ -z "${WEEVILS_PROVIDER:-}" ] || provider_env=(-e WEEVILS_PROVIDER="$WEEVILS_PROVIDER")
     run=(node server/index.ts)
     [ "${WEEVILS_COPY_RESTARTABLE:-}" = 1 ] && run=(sh -c 'while :; do node server/index.ts; sleep 1; done')
     "$DOCKER" run -d --name "$BOX" --init --user "$(id -u):$(id -g)" \
-      --label weevils-test-copy="$name" "${claude_mount[@]}" "${codex_mount[@]}" -e WEEVILS_THREADS="${WEEVILS_THREADS:-}" -e WEEVILS_PROVIDER="${WEEVILS_PROVIDER:-}" -e WEEVILS_STRUCTURED="${WEEVILS_STRUCTURED:-}" \
+      --label weevils-test-copy="$name" "${claude_mount[@]}" "${codex_mount[@]}" -e WEEVILS_THREADS="${WEEVILS_THREADS:-}" "${provider_env[@]}" -e WEEVILS_STRUCTURED="${WEEVILS_STRUCTURED:-}" \
       -p "127.0.0.1:$port:$port" \
       -v "$DIR:/copy" -v "$deps:/copy/app/node_modules:ro" \
       -e PATH=/copy/bin:/usr/local/bin:/usr/bin:/bin -e HOME=/copy -e TMUX_TMPDIR=/copy -e LANG=C.UTF-8 -e WEEVILS_LANG="${WEEVILS_LANG:-en}" \

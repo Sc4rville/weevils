@@ -186,3 +186,13 @@ it('binds Codex terminal metadata and timestamp from the same event, even with a
  expect(error).toMatchObject({terminal:true,message:'Sign in again',provider:{engine:'codex',code:'auth_failed'},exit:{nativeId:'actual-native-root',attemptRef:'owned-attempt',generation:'account-generation'}})
  expect(error.provider.scope).toBeUndefined()
 })
+
+it('retains a bounded redacted native launch error without treating stderr prose as quota evidence', async () => {
+ const spawnFn=(()=>{
+  const child=new EventEmitter() as EventEmitter&{stdout:PassThrough;stderr:PassThrough;stdin:PassThrough;kill:()=>void}
+  child.stdout=new PassThrough();child.stderr=new PassThrough();child.stdin=new PassThrough();child.kill=()=>{}
+  child.stdin.on('finish',()=>{child.stderr.write('unknown configuration field: quota is only prose here');setTimeout(()=>child.emit('close',1),0)})
+  return child
+ }) as never
+ await expect(runCodexFork({args:codexForkArgs({session:'S'}),cwd:'/',env:{},prompt:'brief',spawnFn})).rejects.toMatchObject({message:'unknown configuration field: quota is only prose here',terminal:false})
+})

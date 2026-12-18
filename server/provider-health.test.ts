@@ -65,6 +65,23 @@ it('does not erase persisted holds when the state file is corrupt', () => {
 
 
 const A={tool:'claude' as const,account:'A',machine:'here'},B={...A,account:'B'}
+it.each(['unknown','bad','missing','model','last-stop','model-placement'])('rejects malformed persisted scoped evidence: %s, preserving corrupt bytes',kind=>{
+ const f=file(),read=async()=>({claude:quota(0),codex:quota(0)}),h=new ProviderHealth(f,read,()=>true)
+ h.observeAccountReading(A,quota(0),now);h.observeAccountStop(A,{at:now+1,attemptId:'one',scope:'account',resetAt:null})
+ const saved=JSON.parse(fs.readFileSync(f,'utf8')),state=saved.accounts[JSON.stringify(['claude','A','here'])]
+ if(kind==='last-stop')state.lastStop.attemptId=17
+ else if(kind==='model-placement')state.models={opus:{block:{since:now,source:'quota',resetAt:null,scope:'account'}}}
+ else if(kind==='missing')delete state.block.scope
+ else state.block.scope=kind
+ const raw=JSON.stringify(saved);fs.writeFileSync(f,raw)
+ expect(()=>new ProviderHealth(f,read,()=>true)).toThrow('persisted account health');expect(fs.readFileSync(f,'utf8')).toBe(raw)
+})
+it('invalidates an older event ACK after a distinct newer stop rather than granting another owner a receipt',()=>{
+ const h=new ProviderHealth(file(),async()=>({claude:quota(0),codex:quota(0)}),()=>true),stop={at:now+1,attemptId:'one',scope:'account' as const,resetAt:null}
+ h.observeAccountReading(A,quota(0),now);h.observeAccountStop(A,stop)
+ h.observeAccountStop(A,{...stop,at:now+2,attemptId:'two'})
+ expect(h.accountStopAcknowledged(A,stop)).toBe(false);expect(h.observeAccountStop(A,stop)).toBe('stale')
+})
 it('distinguishes an idempotent applied event from stale or recovered evidence after restart',()=>{
  const f=file(),read=async()=>({claude:quota(0),codex:quota(0)}),h=new ProviderHealth(f,read,()=>true),stop={at:now+1,attemptId:'exact',scope:'account' as const,resetAt:null}
  h.observeAccountReading(A,quota(0),now)

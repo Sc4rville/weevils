@@ -263,3 +263,40 @@ it('uses the actual app-server workspace account and holds unknown native launch
  workspace='actual-workspace';await bridge.refresh();expect(methods.filter(m=>m==='thread/queue/start')).toHaveLength(1)
  expect(methods.some(m=>/login|turn\/|thread\/(start|resume)|settings/.test(m))).toBe(false)
 })
+it.each(['cancel','consent','off','pin','configuration','unchanged'])('rechecks %s synchronously after the last account read before native start',async(change)=>{
+ let reads=0,authorized=true,queued=true,release!:()=>void,paused!:()=>void
+ const waiting=new Promise<void>(resolve=>{paused=resolve}),resume=new Promise<void>(resolve=>{release=resolve}),methods:string[]=[]
+ const guard={required:()=>true,beforeStart:vi.fn(async()=>true),finalCheck:vi.fn(()=>authorized)}
+ const transport=async<T>(_socket:string,run:(rpc:any)=>Promise<T>)=>run(async(method:string,params:any)=>{
+  methods.push(method)
+  if(method==='thread/loaded/list')return{data:['boss']}
+  if(method==='thread/read')return{thread:{status:{type:'idle'}}}
+  if(method==='thread/queue/list')return{data:queued?[{id:'exact-entry',clientUserMessageId:'weevils:owned',input:[{type:'text',text:'Exact input'}]}]:[]}
+  if(method==='account/read'){if(++reads===2){paused();await resume}return{workspaceRouting:{chatgptAccountId:'same-account'}}}
+  if(method==='thread/queue/start'){expect(params.queuedSubmissionId).toBe('exact-entry');queued=false;return{turn:{id:'actual-turn'}}}
+  throw new Error('Unapproved provider action')
+ })
+ const bridge=new CodexBridge('/test/socket',transport,()=>{},'',()=>[],guard),pending=bridge.refresh()
+ await waiting;authorized=change==='unchanged';release();await pending
+ expect(guard.beforeStart).toHaveBeenCalledTimes(1);expect(guard.finalCheck).toHaveBeenCalledTimes(1)
+ expect(methods.filter(m=>m==='thread/queue/start')).toHaveLength(change==='unchanged'?1:0)
+ expect(methods).not.toContain('thread/queue/add')
+ if(change==='unchanged'){await bridge.refresh();expect(methods.filter(m=>m==='thread/queue/start')).toHaveLength(1)}
+})
+it('removes only an exactly owned cancelled queue entry with readback, letting a later request proceed',async()=>{
+ let queue=[{id:'cancelled',clientUserMessageId:'weevils:old',input:[{type:'text',text:'Exact cancelled input'}]},{id:'new',clientUserMessageId:'weevils:new',input:[{type:'text',text:'New user request'}]}]
+ const removed:string[]=[],started:string[]=[]
+ const guard={required:()=>true,cancelled:(input:any)=>input.messageId==='weevils:old'&&input.text==='Exact cancelled input',beforeStart:async()=>true,finalCheck:()=>true}
+ const transport=async<T>(_socket:string,run:(rpc:any)=>Promise<T>)=>run(async(method:string,params:any)=>{
+  if(method==='thread/loaded/list')return{data:['boss']}
+  if(method==='thread/read')return{thread:{status:{type:'idle'}}}
+  if(method==='thread/queue/list')return{data:queue}
+  if(method==='thread/queue/delete'){removed.push(params.queuedSubmissionId);queue=queue.filter(q=>q.id!==params.queuedSubmissionId);return{deleted:true}}
+  if(method==='account/read')return{workspaceRouting:{chatgptAccountId:'account'}}
+  if(method==='thread/queue/start'){started.push(params.queuedSubmissionId);queue=queue.filter(q=>q.id!==params.queuedSubmissionId);return{turn:{id:'next-turn'}}}
+  throw new Error('Unapproved provider action')
+ })
+ const bridge=new CodexBridge('/test/socket',transport,()=>{},'',()=>[],guard)
+ await bridge.refresh();await bridge.refresh()
+ expect(removed).toEqual(['cancelled']);expect(started).toEqual(['new']);expect(bridge.queuedOf('boss')).toBe(0)
+})

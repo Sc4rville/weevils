@@ -49,7 +49,9 @@ const connect: Connect = async (socket, run) => {
 export interface NativeQueueGuard {
   required(threadId: string, messageId: string): boolean
   canInspect?(threadId:string,messageId:string):boolean
+  cancelled?(input:{threadId:string;messageId:string;text:string}):boolean
   beforeStart(input: {threadId:string;messageId:string;queuedId:string;accountKey:string|null;text:string}): Promise<boolean>
+  finalCheck?(input:{threadId:string;messageId:string;queuedId:string;accountKey:string|null;text:string}):boolean
   started?(input:{threadId:string;messageId:string;turnId?:string}):void
 }
 const nativeAccount = (response: any): string | null => {
@@ -172,18 +174,27 @@ export class CodexBridge {
     const status = state.thread?.status
     if (status?.type === 'active' || status?.type === 'idle') this.activity.set(id, { type: status.type, waiting: Array.isArray(status.activeFlags) && status.activeFlags.some((f: string) => f === 'waitingOnApproval' || f === 'waitingOnUserInput'), at: Date.now() })
     const queue = { data: await this.queueEntries(rpc, id) }
+    const cancelled=queue.data.filter(entry=>this.guard?.required(id,entry.clientUserMessageId??'')&&this.guard.cancelled?.({threadId:id,messageId:entry.clientUserMessageId,text:(entry.input??[]).filter((part:any)=>part.type==='text').map((part:any)=>part.text).join('\n')}))
+    for(const entry of cancelled)await rpc('thread/queue/delete',{threadId:id,queuedSubmissionId:entry.id})
+    if(cancelled.length){
+      queue.data=await this.queueEntries(rpc,id)
+      if(queue.data.some(entry=>cancelled.some(old=>old.id===entry.id)))return // Removal without readback is not completion.
+    }
     this.queued.set(id,{count:queue.data?.length??0,at:Date.now(),items:this.items(id,queue.data)})
     if (status?.type !== 'idle' || this.stopping.has(id)) return
     const first = queue.data?.[0]
     if (!first?.clientUserMessageId?.startsWith('weevils:')) return
+    let fence:{threadId:string;messageId:string;queuedId:string;accountKey:string|null;text:string}|undefined
     if(this.guard?.required(id,first.clientUserMessageId)){
       if(this.guard.canInspect?.(id,first.clientUserMessageId)===false)return
       const accountKey=nativeAccount(await rpc('account/read',{refreshToken:false}))
       const text=(first.input??[]).filter((part:any)=>part.type==='text').map((part:any)=>part.text).join('\n')
       if(!await this.guard.beforeStart({threadId:id,messageId:first.clientUserMessageId,queuedId:first.id,accountKey,text}))return
       if(nativeAccount(await rpc('account/read',{refreshToken:false}))!==accountKey)return
+      fence={threadId:id,messageId:first.clientUserMessageId,queuedId:first.id,accountKey,text}
     }
     const remaining=Math.max(0,(queue.data?.length??1)-1)
+    if(this.stopping.has(id)||fence&&this.guard?.finalCheck?.(fence)===false)return
     const started=await rpc('thread/queue/start', { threadId: id, queuedSubmissionId: first.id })
     if(this.guard?.required(id,first.clientUserMessageId))this.guard.started?.({threadId:id,messageId:first.clientUserMessageId,turnId:started.turn?.id})
     this.queued.set(id,{count:remaining,at:Date.now(),items:this.items(id,queue.data,1)})

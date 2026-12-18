@@ -23,6 +23,8 @@ const modelFamily=(model:string)=>{const key=modelKey(model);return ['opus','son
 const sameStop=(a:AccountStop|undefined,b:AccountStop)=>!!a&&a.at===b.at&&a.attemptId===b.attemptId&&a.resetAt===b.resetAt&&a.scope===b.scope&&a.model===b.model
 const validState=(s:ProviderState)=>s&&typeof s==='object'&&!Array.isArray(s)&&(s.observedAt===undefined||Number.isFinite(s.observedAt))&&(s.stopAt===undefined||Number.isFinite(s.stopAt))&&
  (!s.block||(Number.isFinite(s.block.since)&&['quota','transcript'].includes(s.block.source)&&(s.block.resetAt===null||Number.isFinite(s.block.resetAt))))
+const scopedState=(s:ProviderState,scope:'account'|'model',model?:string)=>validState(s)&&(s.block===undefined||(s.block.scope===scope&&(scope==='model'?typeof s.block.model==='string'&&!!s.block.model.trim()&&modelKey(s.block.model)===modelKey(model??''):s.block.model===undefined)))&&
+ (s.lastStop===undefined||(typeof s.lastStop==='object'&&!Array.isArray(s.lastStop)&&Number.isFinite(s.lastStop.at)&&s.lastStop.at===s.stopAt&&known(s.lastStop.attemptId)&&(s.lastStop.resetAt===null||Number.isFinite(s.lastStop.resetAt))&&s.lastStop.scope===scope&&(scope==='model'?typeof s.lastStop.model==='string'&&!!s.lastStop.model.trim()&&modelKey(s.lastStop.model)===modelKey(model??''):s.lastStop.model===undefined)))
 const validQuota=(q:QuotaInfo,now:number)=>q.ok&&!q.error&&!q.stale&&Number.isFinite(q.at)&&q.at<=now+5000&&now-q.at<=300_000&&Array.isArray(q.windows)
 const validWindow=(w:QuotaWindow)=>Number.isFinite(w.percent)&&w.percent>=0&&(w.resetsAt===null||Number.isFinite(w.resetsAt))
 function windowsInto(s:ProviderState,windows:QuotaWindow[],at:number,now:number,scope?:'account'|'model',model?:string):boolean{
@@ -47,8 +49,9 @@ export class ProviderHealth {
    const saved=JSON.parse(fs.readFileSync(file,'utf8'))
    if(saved.v===undefined){if(!tools.every(t=>validState(saved[t])))throw new Error('Invalid persisted provider health');this.state.legacy={claude:saved.claude,codex:saved.codex}} // i18n-ignore: startup invariant
    else{
+    if(saved.bindings===undefined)saved.bindings={}
     if(saved.v!==2||!saved.legacy||!tools.every(t=>validState(saved.legacy[t]))||!saved.accounts||typeof saved.accounts!=='object'||Array.isArray(saved.accounts)||!saved.bindings||typeof saved.bindings!=='object'||Array.isArray(saved.bindings)||
-     !Object.entries(saved.accounts).every(([key,value])=>{try{const a=value as AccountState,tuple=JSON.parse(key);return Array.isArray(tuple)&&tuple.length===3&&identityOK({tool:tuple[0],account:tuple[1],machine:tuple[2]})&&validState(a)&&(!a.models||(typeof a.models==='object'&&!Array.isArray(a.models)&&Object.values(a.models).every(validState)))&&(a.revision===undefined||Number.isSafeInteger(a.revision)&&a.revision>=0)}catch{return false}})||
+     !Object.entries(saved.accounts).every(([key,value])=>{try{const a=value as AccountState,tuple=JSON.parse(key);return Array.isArray(tuple)&&tuple.length===3&&identityOK({tool:tuple[0],account:tuple[1],machine:tuple[2]})&&scopedState(a,'account')&&(a.models===undefined||(a.models&&typeof a.models==='object'&&!Array.isArray(a.models)&&Object.entries(a.models).every(([model,state])=>!!modelKey(model)&&scopedState(state,'model',model))))&&(a.revision===undefined||Number.isSafeInteger(a.revision)&&a.revision>=0)}catch{return false}})||
      !Object.values(saved.bindings).every(value=>bindingOK(value as ProviderBinding)))throw new Error('Invalid persisted account health') // i18n-ignore: startup invariant
     this.state=saved
     // The previous backend preserves unknown fields but updates its top-level provider totals. Treat those later
@@ -108,20 +111,20 @@ export class ProviderHealth {
   windowsInto(s,accountWindows,q.at,now,'account')
   for(const w of q.windows.filter(w=>w.kind==='model')){
    if(!w.label?.trim())continue
-   const models=s.models??={},key=modelKey(w.label),state=models[key]??={}
+   const models=s.models??={},key=modelKey(w.label),state=Object.hasOwn(models,key)?models[key]:(Object.defineProperty(models,key,{value:{},enumerable:true,writable:true,configurable:true}),models[key])
    windowsInto(state,[w],q.at,now,'model',w.label)
   }
   if(JSON.stringify(s)!==before){s.revision=(s.revision??0)+1;this.save(next);this.state=next}
   return'applied'
  }
  observeAccountStop(identity:HealthIdentity,stop:{at:number;attemptId:string;resetAt:number|null;scope:'account'|'model'|'unknown';model?:string}):'applied'|'stale'|'unscoped'{
-  if(!identityOK(identity)||!stop.attemptId||!Number.isFinite(stop.at)||(stop.resetAt!==null&&!Number.isFinite(stop.resetAt))||stop.scope==='unknown'||stop.scope==='model'&&!stop.model?.trim())return'unscoped'
+  if(!identityOK(identity)||!known(stop.attemptId)||!Number.isFinite(stop.at)||(stop.resetAt!==null&&!Number.isFinite(stop.resetAt))||!['account','model'].includes(stop.scope)||stop.scope==='model'&&!stop.model?.trim()||stop.scope==='account'&&stop.model!==undefined)return'unscoped'
   const next=structuredClone(this.state),account=next.accounts[keyOf(identity)]??={}
   const models=stop.scope==='model'?(account.models??={}):undefined
-  const s=models?(models[modelKey(stop.model!)]??={}):account
+  const key=modelKey(stop.model??''),s=models?(Object.hasOwn(models,key)?models[key]:(Object.defineProperty(models,key,{value:{},enumerable:true,writable:true,configurable:true}),models[key])):account
   if(this.accountStopAcknowledged(identity,stop as AccountStop))return'applied'
   if(stop.at<=(s.stopAt??0)||stop.at<(s.observedAt??0))return'stale'
-  s.stopAt=stop.at;s.lastStop={...stop,scope:stop.scope};s.block={since:stop.at,resetAt:stop.resetAt,source:'transcript',scope:stop.scope,...(stop.model?{model:stop.model}:{})}
+  s.stopAt=stop.at;s.lastStop={...stop,scope:stop.scope as 'account'|'model'};s.block={since:stop.at,resetAt:stop.resetAt,source:'transcript',scope:stop.scope as 'account'|'model',...(stop.model?{model:stop.model}:{})}
   account.revision=(account.revision??0)+1;this.save(next);this.state=next;return'applied'
  }
  /** Read-only durable acknowledgement. A later recovery or distinct stop invalidates an old event's switch right. */

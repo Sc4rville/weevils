@@ -2,7 +2,7 @@
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
-import type { Queued } from './boss-turns.ts'
+import type { BossFrozenContext, Queued } from './boss-turns.ts'
 import type { Tool } from '../shared/api.ts'
 import type { BossOrigin } from './boss-origins.ts'
 import type { BossBindingSnapshot } from './boss-bindings.ts'
@@ -45,6 +45,7 @@ export interface BossOperation {
   inputRevision: string
   contextRevision: string
   context?: string
+  frozenContext?:BossFrozenContext
   queue?: Queued
   legacyDispatch?: Queued['dispatch']
   generation: string
@@ -144,10 +145,9 @@ export class BossOperations {
     if(!ops.length)return undefined
     const root=ops[0]
     if(ops.length===1&&root.text===text)return root
-    const retry=!!root.attempts.length&&root.attempts.at(-1)?.phase==='quota'&&!!root.attempts.at(-1)?.closedAt&&!root.fallbackUsed&&root.phase==='pending'
-    if(ops.some(op=>op.cancelled||op.attempts.length&&!(op.id===root.id&&retry)||op.phase!=='pending'))return ops.length===1&&root.text===text?root:undefined
+    if(ops.some(op=>op.cancelled||op.attempts.length||op.phase!=='pending'))return undefined
     const next={...this.records}, op=structuredClone(next[root.id]);next[root.id]=op
-    op.requests=ops.flatMap(o=>o.requests);op.text=text;op.inputRevision=bossRevision(text);op.contextRevision='pending';delete op.context
+    op.requests=ops.flatMap(o=>o.requests);op.text=text;op.inputRevision=bossRevision(text);op.contextRevision='pending';delete op.context;delete op.frozenContext
     for(const child of ops.slice(1))next[child.id]={...next[child.id],parent:root.id}
     this.save(next);return this.get(root.id)!
   }
@@ -155,7 +155,7 @@ export class BossOperations {
     return this.update(id,op=>{if(op.cancelled||['running','uncertain','completed'].includes(op.phase))throw new Error('Stale boss authorization');op.authorization=structuredClone(authorization)}) // i18n-ignore: internal invariant
   }
   context(id: string, text: string): BossOperation {
-    return this.update(id,op=>{if(op.attempts.length && op.context!==text && !(op.attempts.at(-1)?.phase==='quota'&&op.attempts.at(-1)?.closedAt&&!op.fallbackUsed))throw new Error('Dispatched context is immutable');op.context=text;op.contextRevision=bossRevision(text)}) // i18n-ignore: internal invariant
+    return this.update(id,op=>{if(op.attempts.length && op.context!==text)throw new Error('Dispatched context is immutable');op.context=text;op.contextRevision=bossRevision(text)}) // i18n-ignore: internal invariant
   }
   request(op: BossOperation, authorization: BossRouteRequest['switchAuthorization'] = op.authorization ?? {kind:'none'}): BossRouteRequest {
     const first=op.requests[0],source=op.attempts.at(-1), identities=op.requests.map(r=>r.identity)

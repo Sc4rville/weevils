@@ -51,6 +51,58 @@ it('holds a native queue entry when its actual account or verified model control
  expect(await w.beforeBossNativeStart(entry)).toBe(true)
  w.bossOperations.cancel(at+1);expect(await w.beforeBossNativeStart(entry)).toBe(false)
 })
+it('rechecks route authority after the awaited model readback',async()=>{
+ const at=Date.now();w.bossOperations.accept('one','Question','device',{author:{role:'user',id:'user'}},'codex',at)
+ const op=w.bossOperations.context('one','Context'),route={permitted:true,operationId:'one',tool:'codex',account:'codex',machine:'here',generation:'codex1',healthRevision:'fixture',inputRevision:op.inputRevision,contextRevision:op.contextRevision}
+ w.bossOperations.reserve('one',route,w.captureBossBinding('codex'),'strong','high',at)
+ w.bossOperations.update('one',(o:any)=>{o.attempts[0].input='Exact input'})
+ vi.spyOn(w,'codexPolicy').mockReturnValue({model:'strong',effort:'high',supported:true})
+ vi.spyOn(w.codexBridge,'modelControls').mockImplementation(async()=>{vi.spyOn(w.bossProviders,'select').mockReturnValue({permitted:false,reason:'revoked'});return{active:false,selected:{model:'strong',effort:'high'}} as any})
+ expect(await w.beforeBossNativeStart({threadId:'native',messageId:'weevils:one',accountKey:'codex',text:'Exact input'})).toBe(false)
+})
+it('uses the same frozen shared view in the real Claude and native Codex input builders without rebuilding live context',async()=>{
+ const pending=vi.spyOn(w,'pumpTurns').mockResolvedValue(undefined)
+ await deliveryContext.run({messageId:'frozen',acceptedAt:Date.now()},()=>w.sendMain('What are my projects doing?',undefined,'device'))
+ const q=w.bossTurns.queue[0],initial=w.bossOperations.get('frozen'),context=await w.prepareAdaptiveMain(initial,q)
+ w.bossOperations.context('frozen',context);const op=w.bossOperations.get('frozen'),frozen=op.frozenContext
+ vi.spyOn(w,'bossMemory').mockImplementation(()=>{throw new Error('Memory must not be rebuilt')})
+ vi.spyOn(w,'bossLive').mockImplementation(()=>{throw new Error('Live state must not be rebuilt')})
+ const spawn=vi.spyOn(w,'spawn').mockResolvedValue('owned-pane'),begin=vi.fn(),claim:any={attempt:{binding:w.captureBossBinding('claude')},check:()=>true,begin,unreached(){}}
+ await w.sendAdaptiveMain(op,q,{tool:'claude'},claim)
+ const args=spawn.mock.calls[0][3] as string[],file=args[args.indexOf('--append-system-prompt-file')+1]
+ expect(fs.readFileSync(file,'utf8')).toBe(frozen.stableText)
+ expect(begin.mock.calls[0][2]).toContain(frozen.recent);expect(begin.mock.calls[0][2]).toContain(frozen.extras)
+ vi.spyOn(w,'codexBoss').mockReturnValue({id:'native'})
+ vi.spyOn(w.codexBridge,'can').mockReturnValue(true)
+ vi.spyOn(w.codexBridge,'settingsOf').mockReturnValue(undefined)
+ vi.spyOn(w.codexBridge,'modelControls').mockResolvedValue({models:[{id:'strong',efforts:['high']}],selected:{model:'strong',effort:'high'},active:false} as any)
+ vi.spyOn(w,'codexPolicy').mockReturnValue({model:'strong',effort:'high',supported:true})
+ vi.spyOn(w.codexBridge,'nativeAccountKey').mockResolvedValue('codex')
+ const send=vi.spyOn(w.codexBridge,'send').mockResolvedValue(undefined)
+ w.activeBossClaim={...claim,attempt:{binding:w.captureBossBinding('codex')}}
+ await deliveryContext.run({messageId:'frozen'},()=>w.sendBossCodexNow(q.text,'Discard this replacement'))
+ const input=send.mock.calls[0][1]
+ for(const part of [frozen.stableText,frozen.recent,frozen.extras])if(part)expect(input).toContain(part.replace(/⟧/g,']'))
+ expect(input).not.toContain('Discard this replacement');pending.mockRestore()
+})
+it('does not upgrade an unknown failed event using a separate current account block',()=>{
+ vi.spyOn(w.bossProviders,'availability').mockReturnValue({account:'claude',machine:'here',block:{scope:'account',since:1,resetAt:999}})
+ const observation=w.adaptiveQuota({id:'one'},{id:'attempt',binding:w.captureBossBinding('claude')},{at:2,reason:'quota',text:'Model limit'},'native')
+ expect(observation).toMatchObject({scope:'unknown',resetAt:null})
+})
+it('bounds terminal-hosted failure evidence to its selected turn before later input',async()=>{
+ const at=Date.now(),file=path.join(BOSS_DIR,'reuse.jsonl'),input='Exact first input'
+ const events=[{type:'event_msg',timestamp:at-1,payload:{type:'task_started',turn_id:'first'}},{type:'response_item',timestamp:at,payload:{id:'input-id',role:'user',content:[{text:input}]}},{type:'event_msg',timestamp:at+2,payload:{type:'task_complete',turn_id:'first'}},{type:'response_item',timestamp:at+3,payload:{id:'other',role:'user',content:[{text:'Another question'}]}},{type:'event_msg',timestamp:at+4,payload:{type:'error',turn_id:'second',codex_error_info:'usageLimitExceeded',message:'Usage limit reached'}}]
+ fs.mkdirSync(BOSS_DIR,{recursive:true});fs.writeFileSync(file,events.map(e=>JSON.stringify(e)).join('\n')+'\n')
+ vi.spyOn(w.codexBridge,'can').mockReturnValue(false)
+ vi.spyOn(w.store,'get').mockReturnValue({id:'native',file,tool:'codex',messages:[{id:'input-id',at,role:'user',text:input},{id:'reply',at:at+1,role:'assistant',text:'Actual first answer'},{id:'other',at:at+3,role:'user',text:'Another question'}],stopError:{at:at+4,reason:'quota',text:'Usage limit reached'}})
+ w.bossOperations.accept('one',input,'device',{author:{role:'user',id:'user'}},'codex',at)
+ const op=w.bossOperations.context('one','Context'),route={permitted:true,operationId:'one',tool:'codex',account:'codex',machine:'here',generation:'codex1',healthRevision:'fixture',inputRevision:op.inputRevision,contextRevision:op.contextRevision}
+ w.bossOperations.reserve('one',route,w.captureBossBinding('codex'),'strong','high',at)
+ w.bossOperations.update('one',(o:any)=>Object.assign(o.attempts[0],{nativeId:'native',input}))
+ const current=w.bossOperations.get('one'),seen=await w.observeAdaptiveMain(current,current.attempts[0])
+ expect(seen).toMatchObject({terminal:'completed',partial:'Actual first answer',closedAt:at+2});expect(seen.quota).toBeUndefined()
+})
 it('routes accepted direct input through the main owner with exact originals and no project transport',async()=>{
  const pumpTurns=vi.spyOn(w,'pumpTurns').mockResolvedValue(undefined),spawn=vi.spyOn(w,'spawn').mockResolvedValue('owned-pane')
  w.bossTurns.choose('opus','high')

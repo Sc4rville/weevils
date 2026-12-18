@@ -768,12 +768,17 @@ export class Weevils {
     return operation
   }
   private async prepareAdaptiveMain(operation:BossOperation,q:Queued):Promise<string>{
+    const began=Date.now()
     this.syncBossJournal()
-    const shared=await this.bossTurns!.context({memory:this.bossMemory()})
+    const frozen=await this.bossTurns!.freezeContext({memory:this.bossMemory(),text:withoutContext(q.text)})
     const chat=q.text.includes('/t/')?await chatDigest(WEEVBOOK_DIR,q.text).catch(()=>''):''
-    return[shared,this.ledger?.digest(undefined,queuedCids(q))??'',relevantKnowledge(this.ledger?.knowledge()??[],withoutContext(q.text)),this.bossLive(Date.now()),chat,
+    frozen.extras=[`Context snapshot at ${new Date().toISOString()}. These are observations at that time; verify facts that could have changed before claims or actions.`,this.ledger?.digest(undefined,queuedCids(q))??'',relevantKnowledge(this.ledger?.knowledge()??[],withoutContext(q.text)),this.bossLive(Date.now()),chat,
       `Logical operation ${operation.id}. Current input and verified state override historical summaries. Queue acceptance is not completion. Preserve existing source/run identities and active jobs; do not dispatch work twice.`].filter(Boolean).join('\n\n') // i18n-ignore: hidden model context
+    frozen.preparedMs=Date.now()-began
+    this.bossOperations!.update(operation.id,o=>{if(o.attempts.length)throw new Error('Dispatched context is immutable');o.frozenContext=frozen}) // i18n-ignore: storage invariant
+    return[frozen.stableText,frozen.recent,frozen.extras].filter(Boolean).join('\n\n')
   }
+
   private adaptivePolicy(tool:Tool,text:string){
     const policy=tool==='claude'?this.bossTurns!.policy(withoutContext(text)):this.codexPolicy(text)
     return policy??{model:'',effort:'',supported:false}
@@ -782,6 +787,7 @@ export class Weevils {
   private async sendAdaptiveMain(operation:BossOperation,q:Queued,route:Extract<BossRoute,{permitted:true}>,claim:MainClaim){
     if(this.bossWorking('claude')||this.bossWorking('codex')||this.mainStoppedAt>=operation.requests[0].at)throw new OutboxDeferred(Date.now()+1000,tr(OutboxM).providerWaiting)
     this.turnStarting=true;this.bump()
+    bossTiming(BOSS_DIR,operation.id,route.tool,'prepared',{sharedContextMs:operation.frozenContext?.preparedMs,inputAt:operation.requests[0].at})
     try{
       if(route.tool==='codex'){
         this.activeBossClaim=claim
@@ -792,7 +798,8 @@ export class Weevils {
         }finally{this.activeBossClaim=undefined}
       }
       const turns=this.bossTurns!,spare=this.spare&&spareWaiting(this.spare)?this.spare:null,id=spare?.id??crypto.randomUUID()
-      const turn=await turns.prepare({id,claude:bossClaude(),memory:this.bossMemory(),ledger:this.ledger?.digest(undefined,queuedCids(q))??'',live:this.bossLive(Date.now()),speaks:this.speakerLang(),chat:text=>chatDigest(WEEVBOOK_DIR,text)})
+      if(!operation.frozenContext)throw new Error('Missing frozen boss context') // i18n-ignore: storage invariant
+      const turn=await turns.prepare({id,claude:bossClaude(),memory:'',frozen:operation.frozenContext,speaks:this.speakerLang()})
       if(turns.queue[0]!==q||turns.mergePrepared(q)||!claim.check())throw new OutboxDeferred(Date.now()+1000,tr(OutboxM).providerWaiting)
       this.orchestratorId=id
       const input=turn.prompt
@@ -837,30 +844,33 @@ export class Weevils {
     const start=transcript.messages.findIndex(m=>m.id===proof.id)
     const following=start<0?transcript.messages.filter(m=>m.at>proof.at):transcript.messages.slice(start+1),next=following.findIndex(m=>m.role==='user'||m.role==='orchestrator'),messages=following.slice(0,next<0?undefined:next)
     const partial=messages.filter(m=>m.role==='assistant'&&!m.apiError).map(m=>m.text).join('\n\n')
-    const state=pumpState(nativeId)
-    const stop=state?.result?.failed?stopErrorOf(state.result.at,state.result.kind,state.result.text):transcript.stopError&&transcript.stopError.at>=proof.at?transcript.stopError:undefined
+    const state=pumpState(nativeId),nextAt=next<0?Infinity:following[next].at
     const terminal=attempt.binding.tool==='codex'?bossCodexTerminal(transcript.file,proof,nativeId):null
+    const stop=attempt.binding.tool==='codex'?(terminal?.error?stopErrorOf(terminal.error.at,terminal.error.code,terminal.error.message):undefined):state?.sessionId===nativeId&&state.result?.failed&&state.result.at>=proof.at&&state.result.at<nextAt?stopErrorOf(state.result.at,state.result.kind,state.result.text):undefined
     const closedAt=terminal?.at??(state?.sessionId===nativeId&&state.closed?.event==='close'?state.closed.at:undefined)
     const quota=stop?.reason==='quota'?this.adaptiveQuota(operation,attempt,stop,nativeId):undefined
     return{nativeId,matched:true,partial,...(closedAt?{closedAt}:{}),...(quota?{terminal:'quota' as const,quota}:closedAt&&(terminal?.completed||state?.closed?.code===0&&state.result?.success)&&partial.trim()&&!stop?{terminal:'completed' as const}:closedAt&&(stop||terminal&&!terminal.completed)?{terminal:'failed' as const}:{})}
   }
   private adaptiveQuota(operation:BossOperation,attempt:BossAttempt,stop:StopError,nativeId:string,declaredAccountScope=false):ConfirmedQuotaObservation{
-    const available=this.bossProviders!.availability(attempt.binding.tool),block=available.account===attempt.binding.accountKey&&available.machine===attempt.binding.machine?available.block:undefined
-    const account=declaredAccountScope||block?.scope==='account'||/\b(weekly|five.hour|5.hour|session limit)\b/i.test(stop.text)&&!/\b(opus|sonnet|haiku|model)\b/i.test(stop.text)
-    return{operationId:operation.id,evidenceId:`${attempt.id}:quota:${stop.at}`,attemptRef:attempt.id,nativeId,tool:attempt.binding.tool,accountKey:attempt.binding.accountKey,machine:attempt.binding.machine,generation:attempt.binding.generation,at:stop.at,resetAt:block?.resetAt??null,scope:account?'account':'unknown',providerConfirmed:true}
+    // Scope belongs to this provider event; an unrelated current quota reading cannot upgrade it.
+    return{operationId:operation.id,evidenceId:`${attempt.id}:quota:${stop.at}`,attemptRef:attempt.id,nativeId,tool:attempt.binding.tool,accountKey:attempt.binding.accountKey,machine:attempt.binding.machine,generation:attempt.binding.generation,at:stop.at,resetAt:null,scope:declaredAccountScope?'account':'unknown',providerConfirmed:true}
+  }
+  private bossNativeStartAllowed(input:{threadId:string;messageId:string;accountKey:string|null;text:string}):boolean{
+    const operation=this.bossOperations?.get(input.messageId.slice('weevils:'.length)),attempt=operation?.attempts.at(-1),providers=this.bossProviders
+    if(!operation||!attempt||!providers||operation.cancelled||this.mainStoppedAt>=operation.requests[0].at||attempt.input!==input.text||attempt.binding.tool!=='codex'||attempt.binding.accountKey!==input.accountKey||!sameBossBinding(attempt.binding,this.captureBossBinding('codex'))||!this.bossOperations!.owns(attempt.request))return false
+    const route=providers.select(attempt.request),policy=this.codexPolicy(operation.text)
+    return route.permitted&&route.tool==='codex'&&route.account===attempt.binding.accountKey&&route.generation===attempt.binding.generation&&!!policy?.supported&&policy.model===attempt.model&&policy.effort===attempt.effort
   }
   private async beforeBossNativeStart(input:{threadId:string;messageId:string;accountKey:string|null;text:string}):Promise<boolean>{
-    const operation=this.bossOperations?.get(input.messageId.slice('weevils:'.length)),attempt=operation?.attempts.at(-1),providers=this.bossProviders
-    if(!operation||!attempt||!providers||operation.cancelled||attempt.input!==input.text||attempt.binding.tool!=='codex'||attempt.binding.accountKey!==input.accountKey||!sameBossBinding(attempt.binding,this.captureBossBinding('codex')))return false
-    const route=providers.select(attempt.request),policy=this.codexPolicy(operation.text)
-    if(!route.permitted||route.tool!=='codex'||!policy?.supported)return false
+    if(!this.bossNativeStartAllowed(input))return false
     const controls=await this.codexBridge.modelControls(input.threadId)
-    if(controls.active)return false
-    if(controls.selected.model!==policy.model||controls.selected.effort!==policy.effort)return false
-    if(!this.bossOperations?.owns(attempt.request)||!sameBossBinding(attempt.binding,this.captureBossBinding('codex')))return false
-    this.bossOperations.update(operation.id,o=>{const a=o.attempts.at(-1)!;a.model=policy.model;a.effort=policy.effort;a.nativeId=input.threadId;a.phase='uncertain';o.phase='uncertain'})
+    if(!this.bossNativeStartAllowed(input))return false
+    const operation=this.bossOperations!.get(input.messageId.slice('weevils:'.length))!,attempt=operation.attempts.at(-1)!
+    if(controls.active||controls.selected.model!==attempt.model||controls.selected.effort!==attempt.effort)return false
+    this.bossOperations!.update(operation.id,o=>{const a=o.attempts.at(-1)!;a.nativeId=input.threadId;a.phase='uncertain';o.phase='uncertain'})
     return true
   }
+
   /** WEEVILS_THREADS (server/threads-app.ts): each row carries its weevbook thread, one row per thread. */
   threadRows: ((sessions: Session[]) => Session[]) | null = null
   /** With threads on: the weevbook list's revision (Snapshot.threadsRev). */
@@ -1049,7 +1059,8 @@ export class Weevils {
     this.store.all().filter(t => t.tool === 'codex' && t.originator !== 'codex_exec' && Date.now()-t.lastActivityAt < RECENT_MS).map(t => t.id),{
       required:(id,key)=>!!this.bossMainLane&&(id===this.codexBoss()?.id||!!this.bossOperations?.get(key.slice('weevils:'.length))),
       canInspect:(_id,key)=>!!this.bossOperations?.get(key.slice('weevils:'.length))&&this.bossProviders?.availability('codex').canAttempt===true,
-      beforeStart:input=>this.beforeBossNativeStart(input),
+      cancelled:input=>{const op=this.bossOperations?.get(input.messageId.slice('weevils:'.length)),attempt=op?.attempts.at(-1);return!!op?.cancelled&&attempt?.nativeId===input.threadId&&attempt.input===input.text},
+      beforeStart:input=>this.beforeBossNativeStart(input),finalCheck:input=>this.bossNativeStartAllowed(input),
       started:input=>{const op=this.bossOperations?.get(input.messageId.slice('weevils:'.length));if(op)this.bossOperations!.update(op.id,o=>{const a=o.attempts.at(-1)!;a.nativeId=input.threadId;if(input.turnId)a.nativeTurnId=input.turnId;a.phase='running';o.phase='running'})}
     })
   private progressReader = new SessionProgressReader()
@@ -5414,7 +5425,7 @@ export class Weevils {
     if(this.bossMainLane&&!this.activeBossClaim)throw new OutboxDeferred(Date.now()+1000,tr(OutboxM).providerWaiting)
     const shared = this.bossTurns&&!adaptiveOperation?.context ? await this.bossTurns.context({ memory: this.bossMemory() }) : ''
     const chat = !adaptiveOperation?.context&&text.includes('/t/') ? await chatDigest(WEEVBOOK_DIR, text).catch(() => '') : ''
-    if(adaptiveOperation?.context)context=adaptiveOperation.context
+    if(adaptiveOperation?.context)context=joinContext('',adaptiveOperation.context)
     else if (this.bossTurns) context = joinContext(context, [shared, this.ledger?.digest() ?? '', relevantKnowledge(this.ledger?.knowledge() ?? [], withoutContext(text)), this.bossLive(Date.now()), chat,
       'Current message and verified live state supersede historical summaries. A queue acknowledgement proves acceptance only. Keep source identities, restrictions and existing jobs; never dispatch them twice.'].filter(Boolean).join('\n\n')) // i18n-ignore: hidden model context
     const contextMs = Date.now() - inputAt

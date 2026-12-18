@@ -21,9 +21,9 @@ export function bossInputEvidence(file:string,tool:'claude'|'codex',threadId:str
 }
 
 /** Terminal evidence for a terminal-hosted Codex turn. An idle pane or an error line alone proves no close. */
-export function bossCodexTerminal(file:string,input:{id:string;at:number},threadId:string):{turnId:string;at:number;completed:boolean}|null{
- let current:string|undefined,target:string|undefined,seen=false,result:{turnId:string;at:number;completed:boolean}|null=null
- let raw:string
+export function bossCodexTerminal(file:string,input:{id:string;at:number},threadId:string):{turnId:string;at:number;completed:boolean;error?:{at:number;code?:unknown;message:string}}|null{
+ let current:string|undefined,target:string|undefined,seen=false,result:{turnId:string;at:number;completed:boolean;error?:{at:number;code?:unknown;message:string}}|null=null
+ let raw:string,error:{at:number;code?:unknown;message:string}|undefined,nextInput=false
  try{raw=fs.readFileSync(file,'utf8')}catch{return null}
  for(const line of raw.split('\n'))try{
   const event=JSON.parse(line),p=event.payload,at=typeof event.timestamp==='number'?event.timestamp:Date.parse(event.timestamp)
@@ -31,8 +31,9 @@ export function bossCodexTerminal(file:string,input:{id:string;at:number},thread
    current=p.turn_id
    if(seen&&!target&&at>=input.at)target=current
   }
-  if(event.type==='response_item'&&p?.role==='user'&&(p.id??`${threadId}-${at}`)===input.id){seen=true;target=current}
-  if(seen&&target&&event.type==='event_msg'&&p?.turn_id===target&&['task_complete','turn_aborted'].includes(p.type)&&Number.isFinite(at)&&at>=input.at)result={turnId:target,at,completed:p.type==='task_complete'}
+  if(event.type==='response_item'&&p?.role==='user'){if((p.id??`${threadId}-${at}`)===input.id){seen=true;target=current}else if(seen)nextInput=true}
+  if(seen&&!nextInput&&target&&event.type==='event_msg'&&p?.type==='error'&&(p.turn_id===target||!p.turn_id&&current===target)&&Number.isFinite(at)&&at>=input.at)error={at,code:p.codex_error_info??p.kind,message:String(p.message??'')}
+  if(seen&&target&&event.type==='event_msg'&&p?.turn_id===target&&['task_complete','turn_aborted'].includes(p.type)&&Number.isFinite(at)&&at>=input.at)result={turnId:target,at,completed:p.type==='task_complete',...(error?{error}:{})}
  }catch{ /* Torn provider output stays incomplete. */ }
  return result
 }

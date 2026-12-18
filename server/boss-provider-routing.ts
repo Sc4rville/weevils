@@ -112,7 +112,7 @@ export class BossProviderRouting {
         target = source.tool === 'claude' ? 'codex' : 'claude'
       } else {
         // A NEW request may use a still-valid confirmed block; historical failed operations are never revived.
-        if (!preferred.block || preferred.block.scope==='model' || preferred.block.since !== authorization.blockSince ||
+        if (!preferred.block || preferred.block.scope!=='account' || preferred.block.since !== authorization.blockSince ||
           authorization.evidenceId !== `block:${request.preferred}:${preferred.account}:${preferred.block.since}`) return pending('missing-quota-evidence')
         target = request.preferred === 'claude' ? 'codex' : 'claude'
       }

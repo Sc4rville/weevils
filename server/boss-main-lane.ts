@@ -108,7 +108,7 @@ export class BossMainLane {
     if(attempt.healthAck!=='applied')continue
     if(op.fallbackUsed)continue
     const present=this.turns.queue.some(q=>q.said?.some(s=>op.requests.some(r=>r.id===s.id)))
-    if(!present&&op.queue){const q=structuredClone(op.queue);delete q.dispatch;this.turns.putBack(q)}
+    if(!present&&op.queue){const q=structuredClone(op.queue);delete q.dispatch;q.immutableInput=true;this.turns.putBack(q)}
    }else if(op.phase!=='completed')working=true
   }
   return working

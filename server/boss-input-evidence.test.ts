@@ -26,7 +26,7 @@ it('requires the matching terminal Codex turn, never an idle/error/other-turn si
  const file=fixture([event('task_started','turn',at-1),user(),event('error'),event('task_complete','older')])
  expect(bossCodexTerminal(file,{id:'input',at},'thread')).toBeNull()
  fs.appendFileSync(file,JSON.stringify(event('task_complete'))+'\n')
- expect(bossCodexTerminal(file,{id:'input',at},'thread')).toEqual({turnId:'turn',at:at+1,completed:true})
+ expect(bossCodexTerminal(file,{id:'input',at},'thread')).toMatchObject({turnId:'turn',at:at+1,completed:true,error:{at:at+1}})
  expect(bossCodexTerminal(file,{id:'other',at},'thread')).toBeNull()
 })
 it('records an abort without calling it a completed answer, including start-after-input ordering',()=>{

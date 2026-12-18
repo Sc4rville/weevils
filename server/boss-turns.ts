@@ -101,6 +101,7 @@ export interface Queued {
   text: string
   /** Trusted delivery envelope, when available. Quoted signatures do not classify a direct user. */
   authorRole?:'user'|'agent'|'automation'|'server'
+  immutableInput?:boolean
   at: number
   tries?: number
   proactive?: boolean
@@ -199,6 +200,7 @@ export interface PreparedTurn {
   /** How the turn started: in a process started ahead, or a fresh one (and why). Set by the caller. */
   start?: string
 }
+export interface BossFrozenContext {stableFile:string;stableText:string;stableTokens:number;recent:string;extras:string;rebuilt:boolean;preparedMs?:number}
 
 /** What a light turn (a greeting, thanks, a word in passing) is told about what it was not given. */
 export const LIGHT_TURN = 'a light turn (a greeting or a word in passing): answer in a line or two; your request ledger and the older thread are left out of this turn (weevils asks and weevils recall have them if you need them)' // i18n-ignore: model context, never shown
@@ -284,7 +286,7 @@ export class BossTurns {
     // An agent's message (signed « [from:…] ») is its own turn: never joined to another, nor another to it, so each
     // send shows as its own bubble under its own name (17 Dec: four sends glued into one).
     const human = (x:string,role:Queued['authorRole'])=>role?role==='user':!parseSigned(withoutContext(peelContext(x).text).trim())
-    if (!proactive && !events?.length && last && !last.proactive && !last.dispatch && last !== this.sealed && human(text,authorRole) && human(last.text,last.authorRole)) {
+    if (!proactive && !events?.length && last && !last.proactive && !last.dispatch && !last.immutableInput && last !== this.sealed && human(text,authorRole) && human(last.text,last.authorRole)) {
       const a = peelContext(last.text)
       const b = peelContext(text)
       const parts = [...new Set([...a.parts, ...b.parts])]
@@ -341,7 +343,7 @@ export class BossTurns {
   /** Input arriving during preparation is still before dispatch: rebuild one burst, with the correction last. */
   mergePrepared(q: Queued): boolean {
     const next = this.s.queue[1]
-    if (this.s.queue[0] !== q || q.dispatch || q.proactive || !next || next.proactive || next.dispatch) return false
+    if (this.s.queue[0] !== q || q.dispatch || q.proactive || q.immutableInput || !next || next.proactive || next.dispatch || next.immutableInput) return false
     if ((q.authorRole?q.authorRole!=='user':parseSigned(withoutContext(peelContext(q.text).text).trim())) || (next.authorRole?next.authorRole!=='user':parseSigned(withoutContext(peelContext(next.text).text).trim()))) return false
     const a = peelContext(q.text), b = peelContext(next.text)
     const parts = [...new Set([...a.parts, ...b.parts])]
@@ -473,6 +475,11 @@ export class BossTurns {
     const at = stable.indexOf('# Your thread with the user so far')
     return [at >= 0 ? stable.slice(at) : stable, view.recent].filter(Boolean).join('\n\n')
   }
+  /** One immutable shared view for a logical operation, including a retry on another engine. */
+  async freezeContext(o:{memory:string;instructions?:string;text:string}):Promise<BossFrozenContext>{
+    const view=await this.view(o);this.save()
+    return{stableFile:view.stableFile,stableText:readOr(view.stableFile),stableTokens:view.stableTokens,recent:turnWeight(o.text)==='chat'?recentTail(view.recent):view.recent,extras:'',rebuilt:view.rebuilt}
+  }
 
   /** Claude and the flags of a turn, without its prompt. */
   private turnArgs(claude: string[], id: string, stableFile: string, model: string, effort: string, proactive: boolean): string[] {
@@ -506,32 +513,36 @@ export class BossTurns {
   }
 
   /** Builds the view and the command of the next turn (the head of the queue). */
-  async prepare(o: { id: string; claude: string[]; memory: string; ledger?: string; live?: string; instructions?: string; summaryMs?: number; now?: number; waiting?: readonly Waiting[]; /** A wake-up writes in the language the person last wrote in (server/core.ts speakerLang). */ speaks?: 'fr' | 'en'; /** The chat behind a « The full chat » link in the message, already read (server/chat-digest.ts). */ chat?: (text: string) => Promise<string> }): Promise<PreparedTurn> {
+  async prepare(o: { id: string; claude: string[]; memory: string; frozen?:BossFrozenContext; ledger?: string; live?: string; instructions?: string; summaryMs?: number; now?: number; waiting?: readonly Waiting[]; /** A wake-up writes in the language the person last wrote in (server/core.ts speakerLang). */ speaks?: 'fr' | 'en'; /** The chat behind a « The full chat » link in the message, already read (server/chat-digest.ts). */ chat?: (text: string) => Promise<string> }): Promise<PreparedTurn> {
     const q = this.s.queue[0]
     if (!q) throw new Error('empty queue') // i18n-ignore : internal guard, never shown
     this.sealed = q
     const preparingAt = Date.now()
-    const view = await this.view(o)
+    const view = o.frozen??await this.view(o)
+    if(o.frozen){
+      if(!fs.existsSync(view.stableFile))fs.writeFileSync(view.stableFile,o.frozen.stableText,{mode:0o600})
+      if(readOr(view.stableFile)!==o.frozen.stableText)throw new Error('Frozen boss context changed') // i18n-ignore: storage invariant
+    }
     const { text, parts } = peelContext(q.text)
     // What the message needs, by rule (server/boss-live.ts): ordinary conversation runs at medium effort unless manually pinned, a greeting also on a slim
     // context (the live part and the last exchanges, no ledger): ~20k fewer tokens to read before the first word.
     const weight = !q.proactive && !q.events?.length ? turnWeight(text) : 'full'
     const fast = weight !== 'full'
     const slim = weight === 'chat'
-    const said = slim ? recentTail(view.recent) : view.recent
+    const said = o.frozen?view.recent:slim ? recentTail(view.recent) : view.recent
     const recent = said ? `the latest exchanges of your thread before this message, word for word, oldest first (ids work with weevils recall)${slim ? ', the last ones only' : ''}:\n${said}` : ''
     // The request ledger's digest (fixed budget): open requests, stale first, goals, the user's rules.
-    const ledger = !slim && o.ledger?.trim() ? `your request ledger right now (this message is not in it yet):\n${o.ledger.trim()}` : ''
+    const ledger = !o.frozen&&!slim && o.ledger?.trim() ? `your request ledger right now (this message is not in it yet):\n${o.ledger.trim()}` : ''
     const light = slim ? LIGHT_TURN : ''
     const eventContext = q.events?.length ? wakeContext(q.events, speedMode(), o.waiting, o.speaks) : ''
-    const chat = o.chat && text.includes('/t/') ? await o.chat(text).catch(() => '') : ''
+    const chat = !o.frozen&&o.chat && text.includes('/t/') ? await o.chat(text).catch(() => '') : ''
     // The person's own message sets the language of the reply (41% of French messages got English back, 8–17 Dec: the
     // tool output, the English instructions and the app locale pulled it): said once, plainly, for this turn.
     const tongue = !q.proactive && text.trim() ? detectLang(text) ?? o.speaks : undefined
     const replyIn = tongue ? `reply in ${tongue === 'fr' ? 'French' : 'English'}, the language of this message, whatever language the tools or the log use` : ''
     // Date, machines and sessions as they are now: what the turn used to fetch with a tool call first (server/boss-live.ts).
-    const live = o.live?.trim() ?? ''
-    const block = [...parts, eventContext, chat, live, light, ledger, recent, replyIn].filter(Boolean).join(' — ').replace(/⟧/g, ']')
+    const live = o.frozen?'':o.live?.trim() ?? ''
+    const block = [...parts, o.frozen?.extras, eventContext, chat, live, light, ledger, recent, replyIn].filter(Boolean).join(' — ').replace(/⟧/g, ']')
     const prompt = block ? `${text} ⟦weevils — ${block}⟧` : text
     const turns = path.join(this.dir, 'turns')
     fs.mkdirSync(turns, { recursive: true })

@@ -54,6 +54,10 @@ it('allows one counterpart only after a persisted scoped observation ACK and pos
  const target={...binding,tool:'codex' as const,accountKey:'C',generation:'boot:C'}
  op=ops.get('one')!;expect(()=>ops.reserve('one',route(op,target),target,'strong','high',13)).toThrow('counterpart')
  ops.update('one',o=>{o.attempts[0].closedAt=13;o.attempts[0].healthAck='applied'})
+ expect(()=>ops.context('one','Changed after quota')).toThrow('immutable')
+ ops.accept('later','Correction: new request','device',identity,'claude',14)
+ expect(ops.combine(['one','later'],'Question\nCorrection: new request')).toBeUndefined()
+ expect(ops.get('one')?.requests).toHaveLength(1)
  op=ops.get('one')!;ops.reserve('one',route(op,target),target,'strong','high',14)
  expect(ops.get('one')?.fallbackUsed).toBe(true)
  expect(ops.get('one')?.attempts[0].partial).toBe('Incomplete original words')

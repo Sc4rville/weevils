@@ -90,6 +90,18 @@ it('revoked quota permission keeps the exact failed operation pending without a 
  const select=vi.spyOn(f.providers,'select').mockReturnValue({permitted:false,operationId:'one',reason:'revoked',retryAt:Date.now()+60_000})
  await f.lane.tick();expect(f.sent).toHaveLength(1);expect(f.ops.get('one')?.phase).toBe('pending');expect(f.turns.queue[0].said?.[0].id).toBe('one');select.mockRestore()
 })
+it('keeps new input separate from the immutable failed request while a counterpart waits',async()=>{
+ const f=fixture();f.accept();await f.lane.tick();const source=f.ops.get('one')!.attempts[0],original=f.ops.get('one')!
+ const quota={operationId:'one',evidenceId:'failure',attemptRef:source.id,tool:'claude' as const,accountKey:'A',machine:'here',generation:'A1',at:Date.now()+1,resetAt:null,scope:'account' as const,providerConfirmed:true as const}
+ f.observations.set(source.id,{matched:true,terminal:'quota',closedAt:Date.now()+2,quota})
+ const select=vi.spyOn(f.providers,'select').mockReturnValue({permitted:false,operationId:'one',reason:'pending',retryAt:Date.now()+1000})
+ await f.lane.tick();f.accept('two','Correction: a separate new instruction')
+ expect(f.turns.queue).toHaveLength(2);expect(f.turns.queue[0].immutableInput).toBe(true)
+ select.mockRestore();await f.lane.tick()
+ expect(f.ops.get('one')?.context).toBe(original.context);expect(f.ops.get('one')?.inputRevision).toBe(original.inputRevision)
+ expect(f.ops.get('one')?.requests).toHaveLength(1);expect(f.ops.get('two')?.requests[0].text).toBe('Correction: a separate new instruction')
+ expect(f.sent[1].text).toBe(original.text)
+})
 it('recovers an uncertain transport after restart without sending the input twice',async()=>{
  const f=fixture();f.send.mockImplementation(async(op,_q,route,claim)=>{claim.begin('native-claude',undefined,'exact input');f.sent.push({text:op.text,engine:route.tool,attempt:claim.attempt.id});throw new Error('ack lost')})
  f.accept();await f.lane.tick();const attempt=f.ops.get('one')!.attempts[0]

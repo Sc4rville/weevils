@@ -13,6 +13,17 @@ const setup = () => {
 }
 
 describe("weevboss's turn started ahead", () => {
+  it('uses the frozen shared view without losing the ahead key or rereading chat on a retry',async()=>{
+    const turns=setup(),options={id:'frozen',claude:['claude'],memory:'Remember the green button',instructions:'# Shared personality'}
+    const ahead=await turns.ahead(options)
+    turns.enqueue('Hi')
+    const frozen=await turns.freezeContext({...options,text:'Hi'})
+    fs.unlinkSync(frozen.stableFile)
+    const prepared=await turns.prepare({...options,memory:'Changed later',frozen,chat:async()=>{throw new Error('Must not reread')}})
+    expect(prepared.key).toBe(ahead.key)
+    expect(fs.readFileSync(frozen.stableFile,'utf8')).toBe(frozen.stableText)
+    expect(frozen.stableText).toContain('green button');expect(frozen.stableText).not.toContain('Changed later')
+  })
   it('the key leaves the id out and changes with model or effort', () => {
     const a = ['claude', '-p', '--session-id', 'A', '--model', 'opus', '--effort', 'high']
     expect(turnKey(a, 'A')).toBe(turnKey(a.map((x) => (x === 'A' ? 'B' : x)), 'B'))

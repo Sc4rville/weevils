@@ -3,15 +3,25 @@ import { defineMessages } from '../i18n.ts'
 /** A session's result card while its work is not live yet (server/foryou-live.ts): its title, what is left. */
 export default defineMessages({
   fr: {
-    merge: 'Prêt, pas encore dans l’app',
-    build: 'Prêt, dans l’app au prochain redémarrage',
-    restart: 'Prêt, dans l’app au prochain redémarrage',
-    'build+restart': 'Prêt, dans l’app au prochain redémarrage',
+    split: 'Interface intégrée · moteur en préparation',
+    preview: 'Aperçu · pas encore dans votre app',
+    preparing: 'Intégration en cours · pas encore dans votre app',
+    running: 'Intégré à votre app',
+    unknown: 'Disponibilité dans votre app non confirmée',
+    merge: 'Intégration en attente',
+    build: 'Préparation en cours',
+    restart: 'Préparation en cours',
+    'build+restart': 'Préparation en cours',
   },
   en: {
-    merge: 'Ready, not in the app yet',
-    build: 'Ready, in the app after the next restart',
-    restart: 'Ready, in the app after the next restart',
-    'build+restart': 'Ready, in the app after the next restart',
+    split: 'Interface included · backend being prepared',
+    preview: 'Preview · not in your app yet',
+    preparing: 'Being integrated · not in your app yet',
+    running: 'Included in your app',
+    unknown: 'Availability in your app unconfirmed',
+    merge: 'Awaiting integration',
+    build: 'Being prepared',
+    restart: 'Being prepared',
+    'build+restart': 'Being prepared',
   },
 })

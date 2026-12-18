@@ -623,3 +623,19 @@ keyboard and swipe behaviour still require a device check. Review artifacts are 
 The selected app locale changes presentation, never membership. Recorded IDs, timestamps, read/dismissed states, registered media and action destinations remain authoritative and unchanged. Original wording stays in `foryou.json`; `foryou.json.translations.json` keeps source revisions and validated French/English variants. The UI labels pending/unavailable translations and offers original wording. Mail bodies and quoted user words remain originals; project proper names are protected.
 
 Translation work runs through the existing curator budget/provider/backoff, in batches of up to eight cards, without publishing items or synthesizing speech. Changed source text creates a new cache revision; an answer for an earlier source cannot overwrite it. Presentation variants never replace server-side action instructions. Switching locale during an HTTP request discards the stale response and requests the current locale. Existing editorial-notification and no-automatic-voice policies remain in force.
+
+### Installation status of fixes
+
+Self-improvement results separate the publisher's observation (preview, testing environment and limits) from this
+installation's component revisions. A running project, a published address, tests or a merged commit alone never
+establish that a fix is included. The affected app builds and running server revision must include its changes.
+A frontend/server split stays pending. Inclusion does not establish physical-device review or optional-feature activation.
+
+The existing card carries one qualified headline: preview, integration/preparation, included, or unconfirmed.
+The report, author and evidence remain intact. Automatic recaps with no component source stay unconfirmed; proximity
+or similar wording never assigns a source. Status is projected after editorial/localized wording, so a cached headline
+cannot upgrade it. Generated headlines and summaries participate in translation revision keys too.
+
+Old, uncertain and positive checks retain their revision identities and are revalidated in bounded background passes
+while the feed is viewed. Positive disk caches require a new check after restart. A changed report invalidates its
+check; no new publication, manual feed repair or maintenance list is required.

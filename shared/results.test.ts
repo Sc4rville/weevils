@@ -35,3 +35,7 @@ it('a digest reads what waits on the person first, then what is done, then what 
   const rows = [{ id: 1, state: 'done' as const, at: 5 }, { id: 2, state: 'unfinished' as const, at: 9 }, { id: 3, state: 'waiting' as const, at: 1 }, { id: 4, state: 'done' as const, at: 7 }]
   expect(digestOrder(rows).map((r) => r.id)).toEqual([3, 4, 1, 2])
 })
+it('preview and uncertain installation results do not become done in the digest', () => {
+ for (const fixStatus of ['preview','preparing','unknown'] as const) expect(resultState(item({fixStatus}))).toBe('unfinished')
+ expect(resultState(item({fixStatus:'running'}))).toBe('done')
+})

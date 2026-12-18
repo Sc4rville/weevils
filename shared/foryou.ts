@@ -150,6 +150,9 @@ export interface ForYouRecap {
 }
 
 export interface ForYouItem {
+  /** Component-scoped installation evidence, separate from a project's uptime. */
+  fixStatus?: 'preview' | 'preparing' | 'running' | 'unknown'
+
   /** kind talk: the whole talk (shared/talks.ts), its card and its thread: the conversation is drawn in the stream. */
   talk?: Talk
   /** A result's words in plain human language (server/foryou-words.ts): its headline, at most one sentence; glow: a

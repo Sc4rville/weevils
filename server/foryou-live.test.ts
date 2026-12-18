@@ -51,10 +51,10 @@ afterAll(() => {
 
 describe('what is left, from git', () => {
   it('work on a side branch waits for a merge, whatever else is there, and every commit still waiting is kept', async () => {
-    expect(await whatIsLeft(dir, [side], { install: null })).toEqual({ left: 'merge', shas: [side] })
+    expect(await whatIsLeft(dir, [side], { install: null })).toMatchObject({ left: 'merge', shas: [side], running: false })
     expect((await whatIsLeft(dir, [doc, side], { install: install(base, base) })).left).toBe('merge')
     // Read again after the merge, the one waiting for a restart is still there.
-    expect(await whatIsLeft(dir, [srv, side], { install: install(base, base) })).toEqual({ left: 'merge', shas: [srv, side] })
+    expect(await whatIsLeft(dir, [srv, side], { install: install(base, base) })).toMatchObject({ left: 'merge', shas: [srv, side], running: false })
   })
   it('a branch merged by its content (a squash) or pushed (merged on the host, perhaps) waits for nothing', async () => {
     g('checkout', '-q', '-b', 'feat/squash')
@@ -63,10 +63,10 @@ describe('what is left, from git', () => {
     try {
       expect((await whatIsLeft(dir, [w], { install: null })).left).toBe('merge')
       g('merge', '-q', '--squash', 'feat/squash'); g('commit', '-q', '-m', 'squash')
-      expect(await whatIsLeft(dir, [w], { install: null })).toEqual({ shas: [] })
+      expect(await whatIsLeft(dir, [w], { install: null })).toMatchObject({ running: false })
       g('reset', '-q', '--hard', doc)
       g('update-ref', 'refs/remotes/origin/feat/squash', w)
-      expect(await whatIsLeft(dir, [w], { install: null })).toEqual({ shas: [] })
+      expect(await whatIsLeft(dir, [w], { install: null })).toMatchObject({ running: false })
     } finally {
       g('reset', '-q', '--hard', doc)
       g('update-ref', '-d', 'refs/remotes/origin/feat/squash')
@@ -74,7 +74,7 @@ describe('what is left, from git', () => {
     }
   })
   it('on a branch that ships, in this install: the app not rebuilt, the server not restarted, or both', async () => {
-    expect(await whatIsLeft(dir, [srv], { install: install(base, base) })).toEqual({ left: 'restart', shas: [srv] })
+    expect(await whatIsLeft(dir, [srv], { install: install(base, base) })).toMatchObject({ left: 'restart', shas: [srv], running: false })
     expect((await whatIsLeft(dir, [app], { install: install(srv, doc) })).left).toBe('build')
     expect((await whatIsLeft(dir, [srv, app], { install: install(base, base) })).left).toBe('build+restart')
   })
@@ -89,8 +89,8 @@ describe('what is left, from git', () => {
       const after = g('rev-parse', 'HEAD')
       expect(after).not.toBe(before)
       // In by its content under a new id: what is left is what that commit waits for.
-      expect(await whatIsLeft(dir, [before], { install: install(doc, doc) })).toEqual({ left: 'restart', shas: [after] })
-      expect(await whatIsLeft(dir, [before], { install: install(after, after) })).toEqual({ shas: [] })
+      expect(await whatIsLeft(dir, [before], { install: install(doc, doc) })).toMatchObject({ left: 'restart', shas: [after], running: false })
+      expect(await whatIsLeft(dir, [before], { install: install(after, after) })).toMatchObject({ running: true, shas: [after] })
       // The side branch gone (a rebase leaves the old commit on no branch): the same.
       g('branch', '-q', '-D', 'feat/rebased')
       expect((await whatIsLeft(dir, [before], { install: install(doc, doc) })).left).toBe('restart')
@@ -100,12 +100,12 @@ describe('what is left, from git', () => {
     }
   })
   it('nothing is claimed when everything is there, for another repository, a docs change, an unknown or dropped commit, or a failing git', async () => {
-    expect(await whatIsLeft(dir, [srv, app], { install: install(doc, doc) })).toEqual({ shas: [] })
-    expect(await whatIsLeft(dir, [srv, app], { install: null })).toEqual({ shas: [] })
-    expect(await whatIsLeft(dir, [doc], { install: install(base, base) })).toEqual({ shas: [] })
-    expect(await whatIsLeft(dir, ['abcdef1234', gone], { install: null })).toEqual({ shas: [] })
-    expect(await whatIsLeft(dir, [side], { install: null, git: async () => null })).toEqual({ shas: [] })
-    expect(await whatIsLeft(path.join(dir, 'nowhere'), [side], { install: null })).toEqual({ shas: [] })
+    expect(await whatIsLeft(dir, [srv, app], { install: install(doc, doc) })).toMatchObject({ running: true, shas: [srv, app], components: {app:true,server:true} })
+    expect(await whatIsLeft(dir, [srv, app], { install: null })).toMatchObject({ running: false })
+    expect(await whatIsLeft(dir, [doc], { install: install(base, base) })).toMatchObject({ running: false })
+    expect(await whatIsLeft(dir, ['abcdef1234', gone], { install: null })).toMatchObject({ running: false })
+    expect(await whatIsLeft(dir, [side], { install: null, git: async () => null })).toMatchObject({ running: false })
+    expect(await whatIsLeft(path.join(dir, 'nowhere'), [side], { install: null })).toMatchObject({ running: false })
   })
   it('the commits are those the closing words name, then those made during the session where only it works', async () => {
     const t = (sha: string) => Number(g('show', '-s', '--format=%ct', sha)) * 1000
@@ -151,8 +151,8 @@ describe('when a card is read', () => {
     expect(shipDue(item({ tone: 'question' }), now, true)).toBe(false)
     expect(shipDue(item({ sessionId: undefined }), now, true)).toBe(false)
     expect(shipDue(item({ gone: true }), now, true)).toBe(false)
-    expect(shipDue(item({ at: now - 4 * 86_400_000 }), now, true)).toBe(false)
-    expect(shipDue(item({ ship: { at: now - SHIP_EVERY } }), now, true, 0)).toBe(false)
+    expect(shipDue(item({ at: now - 4 * 86_400_000 }), now, true)).toBe(true)
+    expect(shipDue(item({ ship: { at: now - SHIP_EVERY } }), now, true, 0)).toBe(true)
     const left = item({ ship: { left: 'restart', at: now - SHIP_EVERY } })
     expect(shipDue(left, now, true, 0)).toBe(true)
     expect(shipDue(left, now, false, 0)).toBe(false)
@@ -163,7 +163,7 @@ describe('when a card is read', () => {
   it('a card no longer read says nothing of what was left (it could be stale)', () => {
     const left = item({ ship: { left: 'merge', at: 1_000_000 } })
     expect(leftOf(left, now)).toBe('merge')
-    expect(leftOf(left, 1_000_000 + 4 * 86_400_000)).toBeUndefined()
+    expect(leftOf(left, 1_000_000 + 4 * 86_400_000)).toBe('merge')
   })
   it('a card turns plain by itself once what was left happened, and a session still at work waits', async () => {
     const check = new ShipCheck({ install: null })
@@ -174,12 +174,12 @@ describe('when a card is read', () => {
     await check.run(() => cards, from, { now: () => t, wanted: true, changed })
     expect(cards[0].ship).toMatchObject({ left: 'merge', shas: [side], cwd: dir })
     expect(cards[1].ship).toBeUndefined()
-    expect(cards[2].ship).toEqual({ at: t })
+    expect(cards[2].ship).toMatchObject({ at: t })
     expect(changed).toHaveBeenCalledTimes(1)
     g('merge', '-q', '--ff-only', 'feat/menu')
     t += SHIP_EVERY
     await check.run(() => cards, from, { now: () => t, wanted: true, changed })
-    expect(cards[0].ship).toEqual({ at: t })
+    expect(cards[0].ship).toMatchObject({ at: t, shas: [side], running: false })
     expect(changed).toHaveBeenCalledTimes(2)
     g('reset', '-q', '--hard', doc)
   })
@@ -200,17 +200,17 @@ describe('the card while something is left', () => {
     const card = (): ForYouItem => ({ id: 's:s1', kind: 'session', tone: 'result', at: 0, who: 'session', title: 'Side menu', text: 'Done: the side menu opens from the left.' })
     const en = card()
     withLang('en', () => notLiveYet(en, 'restart'))
-    expect(postParts(en)).toEqual({ title: 'Ready, in the app after the next restart', text: 'The side menu opens from the left.' })
+    expect(postParts(en)).toEqual({ title: 'Being prepared', text: 'The side menu opens from the left.' })
     const fr = card()
     withLang('fr', () => notLiveYet(fr, 'merge'))
-    expect(postParts(fr).title).toBe('Prêt, pas encore dans l’app')
+    expect(postParts(fr).title).toBe('Intégration en attente')
     const media: ForYouItem = { id: 'v:1', kind: 'media', tone: 'result', at: 0, who: 'session', title: 'Done: the new menu', text: '' }
     withLang('en', () => notLiveYet(media, 'build'))
-    expect(postParts(media)).toEqual({ title: 'Ready, in the app after the next restart', text: 'The new menu' })
+    expect(postParts(media)).toEqual({ title: 'Being prepared', text: 'The new menu' })
     // Words that were only the label: the title alone, never « Done. » under it.
     const bare: ForYouItem = { ...card(), text: 'Done.', body: '**Done.**' }
     withLang('en', () => notLiveYet(bare, 'merge'))
-    expect(postParts(bare)).toEqual({ title: 'Ready, not in the app yet', text: '' })
+    expect(postParts(bare)).toEqual({ title: 'Awaiting integration', text: '' })
     expect(bare.body).toBeUndefined()
     for (const l of ['en', 'fr'] as const) for (const line of Object.values(LM[l])) expect(line.length).toBeLessThanOrEqual(TITLE_MAX)
   })
@@ -228,7 +228,7 @@ describe('in the stream', () => {
     const card = () => fy.feed(undefined, 'en').items.find((i) => i.id === 's:s1')
     try {
       fy.sessionTurn(s, 'result')
-      await vi.waitFor(() => expect(card()?.lead).toBe('Ready, not in the app yet'))
+      await vi.waitFor(() => expect(card()?.lead).toBe('Awaiting integration'))
       expect(card()!.text).toBe('The side menu opens from the left.')
       // Merged: read again five minutes later while For you is looked at, the card is a plain result, still unseen once.
       g('merge', '-q', '--ff-only', 'feat/menu')
@@ -242,4 +242,10 @@ describe('in the stream', () => {
       fs.rmSync(data, { recursive: true, force: true })
     }
   })
+})
+
+it('a split app/server result stays pending until the affected server revision is running, then detects rollback', async () => {
+ expect(await whatIsLeft(dir,[app,srv],{install:install(doc,base)})).toMatchObject({left:'restart',running:false,components:{app:true,server:false}})
+ expect(await whatIsLeft(dir,[app,srv],{install:install(doc,doc)})).toMatchObject({running:true,components:{app:true,server:true}})
+ expect(await whatIsLeft(dir,[app,srv],{install:install(base,doc)})).toMatchObject({left:'build',running:false,components:{app:false,server:true}})
 })

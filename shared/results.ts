@@ -40,8 +40,9 @@ export function isResult(i: Pick<ForYouItem, 'kind' | 'id' | 'live'> & { quiet?:
 }
 
 /** Waiting on the person (a question, a choice, buttons nobody pressed), not finished (cut, still running), or done. */
-export function resultState(i: Pick<ForYouItem, 'tone' | 'kind' | 'actions' | 'decisions' | 'visualProposal' | 'work'>, working = false): ResultState {
+export function resultState(i: Pick<ForYouItem, 'tone' | 'kind' | 'actions' | 'decisions' | 'visualProposal' | 'work' | 'fixStatus'>, working = false): ResultState {
   if (working) return 'unfinished'
+  if (i.fixStatus && i.fixStatus !== 'running') return 'unfinished'
   if (i.work && i.work.status !== 'completed') return 'unfinished'
   if (i.tone === 'alert') return 'unfinished'
   if (i.tone === 'question' || i.decisions?.some((d) => !d.answer) || i.visualProposal || i.kind === 'proposals' || !!i.actions?.length) return 'waiting'

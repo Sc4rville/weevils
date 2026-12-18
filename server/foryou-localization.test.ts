@@ -111,3 +111,13 @@ it('localizes authored composition copy through the same revision cache without 
  expect(c.project(changed,'en','fr',['TUX']).localization?.status).toBe('pending')
  expect(new FeedLocalization(file).project(s,'en','fr',['TUX']).composition).toEqual(en.composition)
 })
+it('includes generated headlines and invalidates their cached translations when wording changes',async()=>{
+ const c=new FeedLocalization(file,()=>now)
+ const source={...item(),card:{head:'Le menu est prêt pour TUX.',line:'Le café est prêt pour TUX.'}}
+ c.project(source,'en','fr',['TUX'])
+ await c.translate(async fields=>Object.fromEntries(Object.entries(await run(fields)).map(([k,v])=>[k,v==='Le menu est prêt pour TUX.'?'The menu is ready for TUX.':v])))
+ expect(c.project(source,'en','fr',['TUX']).card?.head).toBe('The menu is ready for TUX.')
+ const edited={...source,card:{head:'Le jardin est prêt pour TUX.'}}
+ expect(c.project(edited,'en','fr',['TUX']).localization?.status).toBe('pending')
+ expect(c.project(edited,'en','fr',['TUX']).card?.head).toBe(edited.card.head)
+})

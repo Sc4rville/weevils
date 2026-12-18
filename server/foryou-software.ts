@@ -7,6 +7,7 @@ export interface SoftwareCatalog { at: number; items: (Software & { deploymentUr
 /** Resolve deployed results through repository/machine identities or an exact
  * catalogued URL origin. Never derive a URL from a project name or quoted prose. */
 export function softwareResult(item: ForYouItem, snap: Snapshot, catalog: SoftwareCatalog, now: number): ForYouItem['software'] {
+  if (item.workstream?.kind === 'self-improvement') return undefined
   if (item.work || item.tone === 'question' || item.tone === 'alert' || !['boss','session','media','milestone'].includes(item.kind)) return undefined
   const session = snap.sessions.find(s => s.id === item.sessionId)
   const project = snap.projects.find(p => p.id === item.projectId)

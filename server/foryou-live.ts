@@ -1,26 +1,8 @@
-// « Done » only when it is live where the person can use it (r1252).
-//
-// Why: a session's result card said « Done » for work that still waited on a side branch, or that the install had not
-// rebuilt or restarted for yet; the person then looked for it in the app and did not find it. So a result card is
-// checked against git, never against its words:
-//   1. its commits: the ids its closing words name (landed.ts commitsIn), those made in the repository while one of
-//      its own commands wrote to git (a commit, a cherry-pick, a rebase…: the times are in its transcript,
-//      server/transcripts.ts noteGitWrite; the commits are read from git's own record, whatever folder it worked in)
-//      and, where they can only be its own (a linked worktree no other session works in), the last ones made in its
-//      folder between its start and the card (a handful, short git calls); one rebased since onto the branch that
-//      ships is read as the commit it became;
-//   2. one of them on no branch that ships, held by a local branch nobody pushed, and whose changes are not on the
-//      branch that ships by their content (a squash, a rebase): what is left is a merge;
-//   3. all on a branch that ships, in the repository this install runs from (landed.ts landedState): the app not rebuilt
-//      or the server not restarted for one of them is what is left.
-// Anything else (every commit there, no commit, not a git folder, git failing, a session of another machine) claims
-// nothing: the card is as it was. Never a hidden card, never a failure card.
-//
-// It runs in the background (ForYou.checkShipped), never on the read path, and keeps its answer on the stored card. A
-// card with something left is read again at most every five minutes while For you is looked at (at the first such
-// pass after a restart of the server), so it turns into a plain result by itself once the merge, the build or the
-// restart happened. Past the days it is read (SHIP_DAYS), it says nothing any more. While something is left the card's
-// title says it (lead), and the « Done: » label of its words goes.
+// Installation status of a result, checked against the revisions of the affected components.
+// A repository branch, passing tests or project uptime alone never establish installation.
+// Keep revision identities on successful and uncertain checks too: upgrades and rollbacks
+// revalidate the same card automatically, including old publications, without new posts.
+// Background checks are bounded and run only while the feed is wanted after its first pass.
 
 import { execFile } from 'node:child_process'
 import type { ForYouItem } from '../shared/foryou.ts'
@@ -39,6 +21,8 @@ export type Left = 'merge' | 'build' | 'restart' | 'build+restart'
 /** Kept on a result card: what was left at the last read (none: nothing to say), of which commits, in which folder. */
 export interface Ship {
   left?: Left
+  running?: boolean
+  components?: { app?: boolean; server?: boolean }
   shas?: string[]
   cwd?: string
   at: number
@@ -46,11 +30,13 @@ export interface Ship {
 
 /** The commits read for one card, at most. */
 export const MAX_COMMITS = 6
-/** Results older than this are no longer read, and say nothing of what is left. */
+/** Legacy recent-result window, retained for consumers; status checks no longer expire. */
 export const SHIP_DAYS = 3
 /** A card with something left is read again at most this often, and only while For you is looked at. */
 export const SHIP_EVERY = 5 * 60_000
 const STARTED = Date.now()
+/** Persisted positive results must be revalidated after restart and while viewed. */
+export const currentShip = (s?: Ship): boolean => !!s && s.at >= STARTED && Date.now() - s.at <= SHIP_EVERY + 60_000
 
 const quickGit: Git = (dir, args) =>
   new Promise((resolve) => execFile('git', ['-C', dir, ...args], { timeout: 5_000, maxBuffer: 1024 * 1024 }, (e, out) => resolve(e ? null : String(out))))
@@ -143,15 +129,18 @@ async function became(cwd: string, sha: string, git: Git, extra?: string[]): Pro
 }
 
 /** What is left for these commits; none when every one is there, none is known, or git fails. */
-export async function whatIsLeft(cwd: string, commits: string[], o: { git?: Git; install?: Install | null; extra?: string[] } = {}): Promise<{ left?: Left; shas: string[] }> {
+export async function whatIsLeft(cwd: string, commits: string[], o: { git?: Git; install?: Install | null; extra?: string[] } = {}): Promise<{ left?: Left; shas: string[]; running?: boolean; components?: { app?: boolean; server?: boolean } }> {
   const git = once(o.git ?? quickGit)
   const missing = new Set<Part>()
   const shas: string[] = []
   let merge = false
+  let proven = commits.length > 0
+  const needs = new Set<Part>()
   for (const c of commits) {
     const state = (sha: string) => landedState(cwd, sha, { git, install: o.install, extra: o.extra }).catch(() => ({}) as Awaited<ReturnType<typeof landedState>>)
     let l = await state(c)
-    if (!l.sha || shas.includes(l.sha)) continue
+    if (!l.sha) { proven = false; shas.push(c); continue }
+    if (shas.includes(l.sha)) continue
     if (!l.on) {
       if (await waitsForMerge(cwd, l.sha, git, o.extra)) {
         merge = true
@@ -161,17 +150,19 @@ export async function whatIsLeft(cwd: string, commits: string[], o: { git?: Git;
       // Rebased onto the branch that ships: read as the commit it became there. Otherwise (amended, dropped, pushed,
       // in by its content) nothing is said of it.
       const twin = await became(cwd, l.sha, git, o.extra)
-      if (!twin) continue
+      if (!twin) { proven = false; shas.push(l.sha); continue }
       l = await state(twin)
-      if (!l.sha || !l.on || shas.includes(l.sha)) continue
+      if (!l.sha || !l.on) { proven = false; continue }
+      if (shas.includes(l.sha)) continue
     }
+    if (!l.served) proven = false
+    for (const p of l.served?.needs ?? []) needs.add(p)
     const m = l.served?.missing ?? []
-    if (!m.length) continue
     shas.push(l.sha)
     for (const p of m) missing.add(p)
   }
   const left: Left | undefined = merge ? 'merge' : missing.size === 2 ? 'build+restart' : missing.has('app') ? 'build' : missing.has('server') ? 'restart' : undefined
-  return left ? { left, shas } : { shas: [] }
+  return { ...(left ? { left } : {}), shas, running: proven && needs.size > 0 && !left, ...(proven ? { components: Object.fromEntries([...needs].map(p => [p, !missing.has(p)])) } : {}) }
 }
 
 /** A result card as the check reads it (server/foryou.ts Stored). */
@@ -186,17 +177,15 @@ export interface Shippable {
   ship?: Ship
 }
 
-const recent = (i: { at: number }, now: number) => now - i.at <= SHIP_DAYS * 86_400_000
 
-/** What a card says is left: only while it is still read (an old answer could be stale: it says nothing). */
-export const leftOf = (i: { at: number; ship?: Ship }, now: number): Left | undefined => (recent(i, now) ? i.ship?.left : undefined)
+/** Keep pending status until revalidation resolves it; age alone is never success. */
+export const leftOf = (i: { at: number; ship?: Ship }, _now: number): Left | undefined => i.ship?.left
 
-/** Read now: a session's result (its words, or the media it posted) of the last days never read; or one with something
- *  left, while For you is looked at, last read five minutes ago or before this server started. */
+/** Revalidate all result states while viewed, including old and unknown records, after five minutes or restart. */
 export function shipDue(i: Shippable, now: number, wanted: boolean, started = STARTED): boolean {
-  if ((i.kind !== 'session' && i.kind !== 'media') || i.tone !== 'result' || !i.sessionId || i.gone || !recent(i, now)) return false
+  if (!['session', 'media', 'boss'].includes(i.kind) || (i.tone !== 'result' && i.kind !== 'boss') || !i.sessionId || i.gone) return false
   if (!i.ship) return true
-  return !!i.ship.left && wanted && (now - i.ship.at >= SHIP_EVERY || i.ship.at < started)
+  return wanted && (now - i.ship.at >= SHIP_EVERY || i.ship.at < started)
 }
 
 /** Where the session of a card worked: its folder, when it started, whether it is the only session there; null when it is
@@ -207,8 +196,8 @@ export type WhereFrom = (sessionId: string) => { cwd: string; since: number; alo
 export class ShipCheck {
   private running = false
   private again = false
-  private readonly read: (cwd: string, words: string, span: Span) => Promise<{ left?: Left; shas: string[] }>
-  private readonly reread: (cwd: string, shas: string[]) => Promise<{ left?: Left; shas: string[] }>
+  private readonly read: (cwd: string, words: string, span: Span) => Promise<{ left?: Left; shas: string[]; running?: boolean; components?: { app?: boolean; server?: boolean } }>
+  private readonly reread: (cwd: string, shas: string[]) => Promise<{ left?: Left; shas: string[]; running?: boolean; components?: { app?: boolean; server?: boolean } }>
   constructor(o: { git?: Git; install?: Install | null } = {}) {
     this.reread = (cwd, shas) => whatIsLeft(cwd, shas, o)
     this.read = async (cwd, words, span) => this.reread(cwd, await workCommits(cwd, words, span, o.git))
@@ -225,18 +214,18 @@ export class ShipCheck {
       do {
         this.again = false
         let moved = false
-        for (const i of items().filter((x) => shipDue(x, o.now(), o.wanted))) {
-          const before = i.ship?.left
-          if (i.ship) {
+        for (const i of items().filter((x) => shipDue(x, o.now(), o.wanted)).filter(x => x.ship?.shas?.length || from(x.sessionId!) !== undefined).sort((a,b) => (a.ship?.at ?? 0) - (b.ship?.at ?? 0) || b.at - a.at).slice(0,12)) {
+          const before = JSON.stringify([i.ship?.left, i.ship?.running, i.ship?.components])
+          if (i.ship?.shas?.length) {
             const r = await this.reread(i.ship.cwd ?? '', i.ship.shas ?? []).catch(() => ({ shas: [] }) as { left?: Left; shas: string[] })
-            i.ship = r.left ? { left: r.left, shas: r.shas, cwd: i.ship.cwd, at: o.now() } : { at: o.now() }
+            i.ship = { ...r, cwd: i.ship.cwd, at: o.now() }
           } else {
             const where = from(i.sessionId!)
             if (where === undefined) continue
             const r = where ? await this.read(where.cwd, i.body || i.text, { since: where.since, until: i.at, alone: where.alone, writes: where.writes }).catch(() => ({ shas: [] }) as { left?: Left; shas: string[] }) : { shas: [] }
-            i.ship = r.left && where ? { left: r.left, shas: r.shas, cwd: where.cwd, at: o.now() } : { at: o.now() }
+            i.ship = { ...r, ...(where ? { cwd: where.cwd } : {}), at: o.now() }
           }
-          if (i.ship.left !== before) moved = true
+          if (JSON.stringify([i.ship.left, i.ship.running, i.ship.components]) !== before) moved = true
         }
         if (moved) o.changed()
       } while (this.again)

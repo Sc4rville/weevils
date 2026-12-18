@@ -46,3 +46,7 @@ it('retains the unavailable association for a URL-only historical recap after it
  const recap={...item,kind:'boss' as const,tone:'neutral' as const,sessionId:undefined,projectId:undefined,text:'Live at https://deployed.example/current/.'}
  expect(softwareResult(recap,snap,{at:1000,items:[{...sw,run:'idle',url:undefined,deploymentUrls:[sw.url!]}]},1100)).toEqual({id:sw.id,name:sw.name,state:'unavailable'})
 })
+it('never uses whole-app uptime as the availability of an individual self improvement',()=>{
+ const scoped={...item,workstream:{kind:'self-improvement' as const,installationId:'install',target:{repo:'actual-repo',machineId:'vps',projectId:'project'},evidence:'repository-identity' as const}}
+ expect(softwareResult(scoped,snap,{at:1000,items:[sw]},1100)).toBeUndefined()
+})

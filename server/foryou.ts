@@ -1,3 +1,4 @@
+import { fixStatus } from './foryou-fix-status.ts'
 import { groupResult, loadReviewed, resultFinal, say, type Reviewed } from './foryou-results.ts'
 import { isScratchDir } from './scratch.ts'
 import { FeedLocalization } from './foryou-localization.ts'
@@ -946,6 +947,7 @@ export class ForYou {
       // Same turn, better words: the item keeps its place and its seen state.
       if (cur?.tone !== 'result') return
       cur.text = text
+      delete cur.ship
       if (body) cur.body = body
       else delete cur.body
       delete cur.sum
@@ -1182,6 +1184,7 @@ export class ForYou {
       if (where) open.link = where
       if (asked.length) this.offerThemes(open, asked, o.source)
       open.at = now
+      delete open.ship
       delete open.seen
       this.changed()
       return this.view(open, snap)!
@@ -1312,7 +1315,7 @@ export class ForYou {
   visualExample(l?: unknown): ForYouItem | null {
     const item = this.s.items.find(i => i.visualProposal)
     const view = item ? this.view({ ...item, gone: false }, this.w.snapshot()) : null
-    return view ? withLang(l, () => this.localization.project(view, lang(), item?.lang, this.w.snapshot().projects.map(p=>p.name), true)) : null
+    return view ? withLang(l, () => fixStatus(this.localization.project(view, lang(), item?.lang, this.w.snapshot().projects.map(p=>p.name), true), item?.ship)) : null
   }
 
   /** Explicit local publication only; never called by the curator or historical ingestion. */
@@ -1992,7 +1995,7 @@ export class ForYou {
       if (out.actions) out.actions = out.actions.filter(a => !internalFeedUpdate(a.label))
     }
     const waits = leftOf(i, this.now())
-    if (waits && out.tone === 'result') notLiveYet(out, waits)
+    if (waits && out.tone === 'result' && projectFeedWorkstream(out, snap).workstream?.kind !== 'self-improvement') notLiveYet(out, waits)
     const result = humanFeedItem(reviewedEditorial(out, i.text, this.reviewed().editorial))
     // A button already tapped: the card says what became of it (sent, then weevboss's answer) instead of offering it
     // again; the other buttons stay under it. Work that existed before the card (unrelated tasks it points to) and a
@@ -2019,7 +2022,7 @@ export class ForYou {
     }
     const software = softwareResult(result, snap, this.softwareCatalog, this.now())
     if (software) result.software = software
-    return projectFeedWorkstream(result, snap)
+    return fixStatus(projectFeedWorkstream(result, snap), i.ship)
   }
 
   // ---------------------------------------------------------------- reading: live items
@@ -2299,7 +2302,7 @@ export class ForYou {
         if (item && !technicalEvent(item.id, item.text)) out.push({ item, lang: kept[k].lang })
       }
       const names = snap.projects.map((p) => p.name)
-      const items = out.map((x) => this.localization.project(projectFeedWorkstream(humanFeedItem(x.item), snap), cur, x.lang, names, true))
+      const items = out.map((x) => fixStatus(this.localization.project(projectFeedWorkstream(humanFeedItem(x.item), snap), cur, x.lang, names, true), this.get(x.item.id)?.ship))
       return { items, more: k < kept.length }
     })
   }
@@ -2316,7 +2319,7 @@ export class ForYou {
       const sources = this.all(snap, now, false).filter(x => !technicalEvent(x.item.id, x.item.text))
       const languages = new Map(sources.map(x => [x.item.id, x.lang]))
       const items = keepLive(arrange(sources.map(x => projectFeedWorkstream(humanFeedItem(x.item), snap)), now), MAX_FEED)
-        .map(item => this.localization.project(item, cur, languages.get(item.id), snap.projects.map(p => p.name), true))
+        .map(item => fixStatus(this.localization.project(item, cur, languages.get(item.id), snap.projects.map(p => p.name), true), this.get(item.id)?.ship))
       // What this person reviewed by hand (the instance's own data): a verified result leads its card.
       let grouped = items
       for (const spec of this.reviewed().results) {

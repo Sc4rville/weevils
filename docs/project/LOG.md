@@ -4,6 +4,7 @@
 
 ## 2026-12
 
+- 2026-12-18 · ChatGPT hands weevboss a brief, never its last words: the send tools ask for a complete brief (intent, project, the person's words, the chat's facts), a fragment is refused with what to send, and a chat sent whole by the old tool list gets its brief written by weevils from the chat (11 s for 35 mess · r1454 · 48aeb25
 - 2026-12-18 · CI unblocked on next: shipped instructions and weevboss's French core trimmed under their caps, side-site test updated, private names reworded out of decision entries so the public push passes · r1440 · 066cdf8
 - 2026-12-18 · Themes: the v1 list chosen by the person, 21 kept (System first), 13 retired to the closest kept one (paper, floe, orbit, ribbon, zen, deco, chalkboard, blueprint, seaglass, atlas, crt, departures, newsprint), styles, dress, labels and their fonts removed · 8a63582
 - 2026-12-18 · Reconnecting weevil moved into the top bar (it floated over the thread on PC, the owner's 00:30 screenshot) · 761e91c

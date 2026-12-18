@@ -8,6 +8,18 @@ import { sameBossBinding } from './boss-bindings.ts'
 import type { ProviderBlock, ProviderHealth } from './provider-health.ts'
 import type { QuotaContinuity } from './quota-continuity.ts'
 
+export interface ProviderQuotaEvidence {
+  kind:'claude-rate-limit'|'codex-usage-limit'
+  eventId:string
+  at:number
+  sessionId?:string
+  inputAt?:number
+  resultId?:string
+  resultAt?:number
+  turnId?:string
+  rateLimitType?:string
+  code?:string
+}
 export interface ConfirmedQuotaObservation {
   evidenceId: string
   operationId: string
@@ -22,7 +34,7 @@ export interface ConfirmedQuotaObservation {
   scope: 'account' | 'model' | 'unknown'
   model?: string
   providerConfirmed: true
-  providerEvidence?:{kind:'claude-rate-limit'|'codex-usage-limit';eventId:string;at:number;resultId?:string;turnId?:string}
+  providerEvidence?:ProviderQuotaEvidence
 }
 export interface BossRouteRequest {
   operationId: string

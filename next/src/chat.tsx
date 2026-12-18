@@ -5,6 +5,7 @@
 // words coming in, a reply taking the place of its draft, what arrived while you read above) is the shared layer's,
 // the same in a session and a side talk (src/ui/convo/, docs/conversation-life.md).
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { inlineThread } from './inline-data.ts'
 import { InlineAnswers } from './inline-answers.tsx'
 import { OutboxStatus } from '../../src/ui/outbox-status.tsx'
 import { Chip, KeyChip, SetupChips, SetupComposer, SyncLine, useFlow, useWelcome, withoutStandIn } from '../../src/ui/setup.tsx'
@@ -127,7 +128,7 @@ export function Chat({ id, messages: thread, working: busy, draft, draftReplyTo,
   const mainSearch = useContext(Ctx)?.snap.mainSearch
   const me = useContext(Ctx)?.snap.config.userName || 'user'
   const source = useRef({ messages: [] as Message[], info: { title: 'weevboss', tool: 'weevboss' }, me })
-  source.current = { messages: messages ?? [], info: { title: 'weevboss', tool: 'weevboss' }, me }
+  source.current = { messages: id===null?inlineThread(messages??[],inlineTalks??[]):messages??[], info: { title: 'weevboss', tool: 'weevboss' }, me }
   useEffect(() => {
     const el = id === null ? threadEl() : null
     return el ? threadSource(el, () => source.current) : undefined

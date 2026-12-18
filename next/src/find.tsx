@@ -36,7 +36,7 @@ export function findIn(texts: string[], query: string): [number, number, number]
 }
 
 /** Your own messages in the thread (or the side talk), top to bottom. */
-const prompts = (root: Element) => [...root.querySelectorAll<HTMLElement>('.msg.band.tone, .nx-me, .nx-talk-turn.you')]
+const prompts = (root: Element) => [...root.querySelectorAll<HTMLElement>('.msg.band.tone, .nx-me, .nx-talk-turn.you, .nx-inline-turn.you')]
 /** What scrolls: weevboss's thread, or a side talk's body (the talk's own element). */
 const scrollerOf = (root: Element | null) => root?.closest('.nx-scroll, .nx-talk-body') ?? null
 

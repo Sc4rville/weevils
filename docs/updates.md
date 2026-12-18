@@ -82,6 +82,14 @@ promotion.
   It records the target only after the same healthy process reports the signed commit and both app builds
   match. If an external install already meets these checks, the updater can repair its record without a restart.
   This check reconciles versions. A snapshot of idle sessions cannot prevent new messages during a restart.
+- **Separately deployed apps.** Before an automatic Git installation, the updater checks both app build
+  stamps against the rollback commit. If either app was built from a revision outside that history, it
+  waits and leaves the installed files in place. After an external fast-forward it also waits if an existing
+  app lacks a stamp. A snapshot installation uses a different Git history and skips this ancestry check.
+- **Recovery across the introduction of the operation journal.** If the new version fails its checks,
+  the updater refuses to automatically reinstall a dispatcher that predates the journal. That dispatcher
+  cannot enforce new account stops or recognize uncertain deliveries. The failed revision stays on disk
+  and is skipped on the next check. Keep its private records intact for recovery.
 - **The person's own changes are kept, and never hold an update back** (the merge protocol): commits made on top of
   weevils (an agent's change to the interface, say) are carried onto the new version; changes never committed are
   committed first, so nothing is ever left loose. One that no longer fits, or with which the new version does not

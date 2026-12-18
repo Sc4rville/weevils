@@ -86,7 +86,7 @@ log=$state/update.log
 say() { printf '%s %s\n' "$(date -u +%FT%TZ)" "$*" >>"$log"; [ "$now" = 0 ] || printf '  weevils · %s\n' "$*"; }
 
 # ---------------------------------------------------------------- what the app reads (update.json)
-KEYS="channel mode current_sha current_version current_head previous_sha previous_version previous_head ready_sha ready_version skip blocked kept_branch kept_title kept_at kept_base last_at last_outcome last_from last_to checked_at updated_at problem problem_since busy_since down_looks ask_kind ask_sha ask_version ask_title ask_since ask_until security"
+KEYS="channel mode current_sha current_version current_head own_build previous_sha previous_version previous_head ready_sha ready_version skip blocked kept_branch kept_title kept_at kept_base last_at last_outcome last_from last_to checked_at updated_at problem problem_since busy_since down_looks ask_kind ask_sha ask_version ask_title ask_since ask_until security"
 sf=$state/update.json
 sget() { sed -n "s/^  \"$1\": \"\(.*\)\",\{0,1\}\$/\1/p" "$sf" 2>/dev/null | head -1 | sed 's/\\"/"/g; s/\\\\/\\/g'; }
 for k in $KEYS; do printf -v "S_$k" '%s' "$(sget "$k")"; done
@@ -714,6 +714,32 @@ if [ -n "$running" ]; then
     defer_checkout "checkout or service changed during the idle check"
   prev_head=$base expected=$new
 fi
+# A separately published app may be ahead of the checkout, or ahead of the
+# service we would reinstall on failure. The installer rebuilds BOTH apps.
+# Check under the update lock after the idle wait, before touching any ref.
+# Snapshot installations use a synthetic history, unrelated to app commit IDs.
+if [ "$mode_src" = git ]; then
+  for app in dist next/dist; do
+    stamp=$dir/$app/build.json
+    if [ ! -e "$stamp" ] && [ ! -L "$stamp" ]; then
+      # Older installs can have no build stamp. For an external fast-forward
+      # we cannot assume an existing unstamped app matches the old service.
+      if [ -n "$running" ] && [ -e "$dir/$app/index.html" ]; then
+        defer_checkout "cannot identify the installed app in $app"
+      fi
+      continue
+    fi
+    [ -f "$stamp" ] && [ ! -L "$stamp" ] &&
+      built=$(python3 -c 'import json,sys; print(json.load(sys.stdin)["commit"])' <"$stamp" 2>/dev/null) &&
+      [[ $built =~ ^[0-9a-f]{40}$ ]] || defer_checkout "cannot identify the installed app in $app"
+    if g merge-base --is-ancestor "$built" "$prev_head" 2>/dev/null; then continue; fi
+    # A normal update may have built our temporary commit, then returned
+    # local edits uncommitted. Only that recorded build or an identical
+    # tracked tree can use the regular local-change flow.
+    if [ -z "$running" ] && { [ "$built" = "$S_own_build" ] || g diff --quiet "$built" -- 2>/dev/null; }; then continue; fi
+    defer_checkout "cannot preserve the separately installed app in $app on update and rollback"
+  done
+fi
 say "updating $from_name → $to_name ($mode_src, $use)"
 # The person's tap on uncommitted changes git could not commit (a lock left by a git that died, a conflict half-way):
 # a lock older than ten minutes is that, and goes; a fresh one is a git at work right now, never pulled from under it.
@@ -799,7 +825,11 @@ fi
 if [ "$ok" = 1 ]; then
   [ -z "$running" ] || g update-ref refs/weevils/previous "$prev_head"
   # Uncommitted changes are given back as they were (they were the last commit carried over).
-  if [ "$dirty_commit" = 1 ] && [ -z "$aside" ] && [ -z "$dropped" ]; then g reset -q --mixed HEAD~1; fi
+  S_own_build=''
+  if [ "$dirty_commit" = 1 ] && [ -z "$aside" ] && [ -z "$dropped" ]; then
+    S_own_build=$(g rev-parse HEAD)
+    g reset -q --mixed HEAD~1
+  fi
   S_previous_sha=$from_sha S_previous_version=$from_v S_previous_head=$prev_head
   S_current_sha=$new S_current_version=$version S_current_head=$(g rev-parse HEAD)
   S_ready_sha='' S_ready_version='' S_skip='' S_updated_at=$(date +%s)
@@ -836,6 +866,16 @@ if [ "$ok" = 1 ]; then
 fi
 
 # ---------------------------------------------------------------- back to the version before, by itself
+# Across the introduction of the operation journal and account-scoped health,
+# a failed start can already have written new stops or uncertain deliveries.
+# An older dispatcher cannot enforce them. Even a missing journal at the time
+# of this check is insufficient: the new process could still be writing.
+if g cat-file -e "$target:server/boss-operations.ts" 2>/dev/null &&
+   ! g cat-file -e "$prev_head:server/boss-operations.ts" 2>/dev/null; then
+  S_skip=$new; trouble failed; save
+  say "could not verify $to_name: preserving the checkout and operation records, refusing automatic rollback to a legacy dispatcher"
+  exit 1
+fi
 say "$to_name did not start here (see $run): back to $from_name"
 if [ -n "$running" ]; then
   # Keep any untracked files that would be overwritten by moving back.

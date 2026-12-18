@@ -322,16 +322,78 @@ describe.skipIf(!haveTools)('weevils-update: another process advanced next to th
       const file = path.join(i.home, name)
       return fs.existsSync(file) ? fs.readFileSync(file, 'utf8').trim().split('\n') : []
     }
-    const run = () => {
+    const run = (expectedStatus = 0) => {
       const r = spawnSync('bash', [UPDATE], { env: { PATH: process.env.PATH, HOME: i.home, WEEVILS_UPDATE_URL: `file://${i.get}`,
         ...health, WEEVILS_HEALTH_WAIT: '0', ...gitEnv }, encoding: 'utf8', timeout: 15_000 })
-      expect(r.status, r.stderr).toBe(0)
+      expect(r.status, r.stderr).toBe(expectedStatus)
     }
     return { ...i, run, installs: () => lines('installs'), requests: () => lines('requests') }
   }
 
+  function appStamp(dir: string, app: string, commit?: string) {
+    const d = path.join(dir, app)
+    fs.mkdirSync(d, { recursive: true })
+    fs.writeFileSync(path.join(d, 'index.html'), 'independent app')
+    if (commit) fs.writeFileSync(path.join(d, 'build.json'), JSON.stringify({ commit }))
+    return () => [
+      fs.readFileSync(path.join(d, 'index.html'), 'utf8'),
+      commit ? fs.readFileSync(path.join(d, 'build.json'), 'utf8') : fs.existsSync(path.join(d, 'build.json')),
+    ]
+  }
+  it.each([
+    ['next/dist', 'c6'], // ahead of the signed server
+    ['dist', 'c2s'], // divergent
+    ['next/dist', 'c3'], // signed server contains it, but a rollback to c2 would lose it
+    ['next/dist', 'missing'],
+    ['dist', 'malformed'],
+  ])('preserves %s at %s when a safe rebuild cannot be proved', async (app, version) => {
+    const i = await advanced()
+    const read = appStamp(i.dir, app, version === 'malformed' ? 'unknown' : commits[version])
+    const original = read()
+    i.run()
+    expect(i.installs()).toEqual([])
+    expect(read()).toEqual(original)
+    expect(head(i)).toBe(commits.c5)
+    expect(git(i.dir, 'rev-parse', 'refs/weevils/previous')).toBe(commits.c0)
+    expect(stateOf(i)).toMatchObject({ current_sha: commits.c1, problem: '', last_outcome: '' })
+    expect(Number(stateOf(i).busy_since)).toBeGreaterThan(0)
+  })
+  it('also protects an independent app during a regular signed Git update', () => {
+    const i = install('c1', 'c3')
+    const read = appStamp(i.dir, 'next/dist', commits.c6)
+    const original = read()
+    expect(update(i)).toContain('separately installed app')
+    expect(read()).toEqual(original)
+    expect(head(i)).toBe(commits.c1)
+  })
+  it('keeps new operation evidence and refuses to start the old dispatcher after an unverified migration', async () => {
+    const i = await advanced({ fault: 'wrong' })
+    fs.writeFileSync(path.join(i.dir, 'server', 'boss-operations.ts'), '// first journal reader')
+    fs.appendFileSync(path.join(i.dir, 'install.sh'), `
+state="$HOME/.local/share/weevils"
+mkdir -p "$state/boss"
+echo '{"v":2,"accounts":{"example":{"stopAt":123}}}' > "$state/provider-health.json"
+echo '{"phase":"uncertain"}' > "$state/boss/operations.json"
+`)
+    git(i.dir, 'add', 'server/boss-operations.ts', 'install.sh')
+    git(i.dir, 'commit', '-qm', 'Introduce the operation journal')
+    const target = head(i)
+    const file = path.join(i.get, 'next.txt')
+    fs.unlinkSync(file + '.sig')
+    execFileSync('bash', [SIGN_MAIN, target, file, 'next'], { env: { ...process.env, WEEVILS_RELEASE_KEY: key, WEEVILS_RELEASE_SIGNER: '' } })
+    i.run(1)
+    i.run() // skipped on the next timer tick
+    expect(i.installs()).toEqual([target])
+    expect(head(i)).toBe(target)
+    expect(stateOf(i)).toMatchObject({ skip: target, current_sha: commits.c1, problem: 'failed', last_outcome: '' })
+    const state = path.join(i.home, '.local', 'share', 'weevils')
+    expect(fs.readFileSync(path.join(state, 'provider-health.json'), 'utf8')).toContain('"stopAt":123')
+    expect(fs.readFileSync(path.join(state, 'boss', 'operations.json'), 'utf8')).toContain('uncertain')
+  })
   it('installs the signed HEAD once after idle, keeping the actual prior server for Go back', async () => {
     const i = await advanced()
+    appStamp(i.dir, 'dist', commits.c1)
+    appStamp(i.dir, 'next/dist', commits.c2)
     i.run()
     expect(i.requests()).toContain('/api/snapshot')
     expect(i.installs()).toEqual([commits.c5])
@@ -544,6 +606,24 @@ describe.skipIf(!haveTools)('weevils-update: the person\'s own changes are kept,
     expect(git(i.dir, 'rev-parse', 'HEAD~1')).toBe(commits.c2)
     expect(git(i.dir, 'log', '-1', '--format=%s')).toBe('my colours')
     expect(stateOf(i)).toMatchObject({ current_sha: commits.c2, last_outcome: 'updated' })
+  })
+  it('recognizes its temporary app build even after further local edits', () => {
+    const i = install('c1', 'c2')
+    fs.writeFileSync(path.join(i.home, 'track-service'), '')
+    const file = path.join(i.dir, 'server', 'install.sh')
+    fs.appendFileSync(file, '# first change\n')
+    expect(update(i)).toMatch(/updated to/)
+    const temporary = JSON.parse(fs.readFileSync(path.join(i.dir, 'next/dist/build.json'), 'utf8')).commit
+    expect(git(i.dir, 'rev-parse', temporary + '^')).toBe(commits.c2)
+    expect(head(i)).toBe(commits.c2)
+    fs.appendFileSync(file, '# further change\n')
+    const manifest = path.join(i.get, 'main.txt')
+    fs.unlinkSync(manifest + '.sig')
+    execFileSync('bash', [SIGN_MAIN, commits.c3, manifest], { env: { ...process.env, WEEVILS_RELEASE_KEY: key, WEEVILS_RELEASE_SIGNER: '' } })
+    expect(update(i)).toMatch(/updated to/)
+    expect(head(i)).toBe(commits.c3)
+    expect(fs.readFileSync(file, 'utf8')).toContain('# first change\n# further change')
+    expect(git(i.dir, 'status', '--porcelain', '--untracked-files=no')).toBe('M server/install.sh')
   })
   it('uncommitted changes come back uncommitted, on the new version', () => {
     const i = install('c1', 'c2')

@@ -10,9 +10,9 @@
 
 ## T-2 · Safe versioning: approved updates, rollback, one version scheme
 - **Waits on:** owner · since 2026-12-07
-- **Next:** built and on `next` (LOG 2026-12-07, D-16); the owner says when to ship 1.1 (`npm run ship`), which takes it to every install. After 1.1, the setup server serves /next from its own code: remove the interim Caddy routes for /next.txt and /next/.
+- **Next:** Verify the signed timer update on a matching checkout and confirm both app versions, the running server and prior For you cards after a safe transition (D-85). Preserve pending deliveries. built and on `next` (LOG 2026-12-07, D-16); the owner says when to ship 1.1 (`npm run ship`), which takes it to every install. After 1.1, the setup server serves /next from its own code: remove the interim Caddy routes for /next.txt and /next/.
 - **Requests:** r1043 r1044 r1045 r1046 r1047 r1068 r1074 r1075 r1081
-- **Updated:** 2026-12-07
+- **Updated:** 2026-12-18
 
 ## T-3 · The new-user path, checked on a fresh install
 - **Waits on:** agent · since 2026-12-05
@@ -40,7 +40,7 @@
 
 ## T-7 · weevboss on any AI model
 - **Waits on:** agent · since 2026-12-05
-- **Next:** Adaptive reasoning and shared durable context are implemented (D-81, r1455); finish quota routing, repository checks and coordinated installation, verify settings, then collect natural after-deployment timing and quality samples by provider and complexity. Session model pickers now contain only model and reasoning choices (D-82); session actions remain in their own menu. It runs on Claude or Codex and switches between them; the relay is reliable since 2026-12-07 (r1082: paste delivery with Enter recovery, real Codex sign-in check, strongest model). Other models the person connects are not supported yet.
+- **Next:** Adaptive reasoning and shared durable context are in the running server (D-81, r1455). Verify settings, then collect natural after-deployment timing and quality samples by provider and complexity. Session model pickers now contain only model and reasoning choices (D-82); session actions remain in their own menu. It runs on Claude or Codex and switches between them; the relay is reliable since 2026-12-07 (r1082: paste delivery with Enter recovery, real Codex sign-in check, strongest model). Other models the person connects are not supported yet.
 - **Requests:** r1006 r1155 r1455
 - **Updated:** 2026-12-18
 
@@ -134,7 +134,7 @@
 
 ## Quota continuity · ordinary threads and weevboss coverage
 - **Waits on:** agent · since 2026-12-18
-- **Next:** Backend bd738e40 and deterministic fixtures 148ff7e3 are on public next. All 15 real-hub thread fixtures pass alone, including both directions, duplicates, restart, future turns, terminal discovery, exhausted/disabled engines and failed launch. Type, i18n, shell and local public checks pass; broad remote tests encountered timeouts and a lost worker, so no complete-suite pass is claimed. Runtime activation waits on the adaptive backend owner: `landed` still reports the old running server. The adaptive successor wires account-aware main ownership in THREADS; final integrated checks and idle-only installation must verify that coverage. Scheduler runs stay with their owner; approval-specific policies are held conservatively.
+- **Next:** The running server includes the integrated f035db6f changes. Fixtures cover both directions and account-aware routing. Verify recovery during natural quota events, preserving original inputs, permissions, uncertain deliveries and scheduler ownership. No real provider handover has been observed in this check.
 - **Requests:** r1007
 - **Updated:** 2026-12-18
 

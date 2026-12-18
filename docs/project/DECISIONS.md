@@ -2,6 +2,11 @@
 
 <!-- Append-only, newest first. Never rewrite the substance of a past decision: supersede it with a new one and mark the old one "superseded by D-n". The heading alone must state the decision. -->
 
+## D-85 · 2026-12-18 · For you verifies installation by component
+- **Why** A preview can be ready while the installed interface or server still uses older code. A completed attempt can leave the requested result unfinished.
+- **How** Check the full set of verified commits against each affected app and the running server. Show the available scope and any limits. Recheck older claims and keep unresolved technical attempts in their original sessions. Preserve the underlying reports and their authors.
+- **Status** Active
+
 ## D-84 · 2026-12-18 · Only attributed personal messages offer Send now
 - **Why** A provider can label signed coordination and a person's quotation identically. A technical queue length still matters for safe maintenance.
 - **How** Match the trusted delivery, thread and input before showing a native row. Use a confirmed turn to reconcile stale receipts. Keep queue controls out of saved history. See docs/conversation-life.md.

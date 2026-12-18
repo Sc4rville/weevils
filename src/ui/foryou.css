@@ -1611,6 +1611,16 @@ button.fy-hit {
   }
 }
 
+.fy-fix-state {
+  display: block;
+  margin-top: 6px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.35;
+  opacity: 0.8;
+  overflow-wrap: anywhere;
+}
+
 /* The text: a few lines at reading size, the rest stays where the post opens. */
 .fy-post-x {
   display: -webkit-box;

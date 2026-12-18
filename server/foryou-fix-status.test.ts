@@ -22,6 +22,12 @@ describe('fix status comes from the affected installation components', () => {
   expect(after.evidence).toEqual(item.evidence)
   expect(item).toEqual(before)
  })
+ it('keeps the localized topic and method while refreshing only the verified state', () => {
+  const view = fixStatus({ ...item, card: { head: 'Your session list is shorter', how: 'Older sessions fold away.' } }, undefined, 'A compact list')
+  expect(view.card?.line).toBe('A compact list')
+  const localized = { ...view, card: { head: 'Ancien état', line: 'Une liste plus courte', how: 'Les anciennes conversations se replient.' } }
+  expect(withLang('fr', () => fixStatus(localized)).card).toEqual({ ...localized.card, head: 'Aperçu · pas encore dans votre app' })
+ })
  it('shows installed work only with positive component proof and retains phone review limits', () => {
   const after = withLang('en', () => fixStatus(item, { at: Date.now(), running: true, components: { app: true } }))
   expect(after.fixStatus).toBe('running')
@@ -47,7 +53,7 @@ describe('fix status comes from the affected installation components', () => {
   const recap = {...item,id:'d:recap',kind:'boss' as const,workstream:undefined,evidence:undefined,title:undefined}
   const result = fixStatus(recap)
   expect(result.fixStatus).toBe('unknown')
-  expect(result.card?.line).toBe('Your session list is shorter')
+  expect(result.card?.line).toBeUndefined()
   expect(result.who).toBe('codex')
   expect(fixStatus(result)).toEqual(result)
  })

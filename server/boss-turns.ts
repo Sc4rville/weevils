@@ -5,7 +5,7 @@
 import { speedMode } from './request-handling.ts'
 import { parseSigned } from './authors.ts'
 import { withoutContext } from './setup.ts'
-import { wakeContext, type Waiting, type WakeEvent } from './boss-wakeups.ts'
+import { maintenanceOnly, repairOnly, wakeContext, type Waiting, type WakeEvent } from './boss-wakeups.ts'
 import { recentTail, turnWeight } from './boss-live.ts'
 import { bossPolicy, type BossPolicy, type Complexity } from './boss-policy.ts'
 import { bossTiming } from './boss-timing.ts'
@@ -137,6 +137,7 @@ interface TurnsState {
   reasoningMode?: 'adaptive' | 'manual'
   effective?: BossPolicy
   deliveries?: string[]
+  maintenance?: string[]
   /** When the newest turn started: its block said what moved since the one before (server/boss-work.ts). */
   lastAt?: number
   /** The turn launched last and not seen ending yet: one turn at a time, even across a restart of weevilsd. */
@@ -240,6 +241,7 @@ export class BossTurns {
   }
 
   get queue(): readonly Queued[] { return this.s.queue }
+  privateTurn(id: string) { return this.s.maintenance?.includes(id) ?? false }
   isTurn(id: string | undefined) { return !!id && this.s.turns.includes(id) }
   /** The turn launched last and not seen ending yet (turnStillRuns). */
   get live(): { id: string; at: number } | undefined { return this.s.live }
@@ -366,10 +368,19 @@ export class BossTurns {
     if (index < 0) return false
     const [event] = this.s.queue.splice(0, 1)
     const [user] = this.s.queue.splice(index - 1, 1)
-    user.events = [...(user.events ?? []), ...(event.events ?? [])]
+    if (maintenanceOnly(event.events)) this.s.queue.unshift(event)
+    else user.events = [...(user.events ?? []), ...(event.events ?? [])]
     this.s.queue.unshift(user)
     this.save()
     return true
+  }
+
+  /** A superseded private review must never take a user message with it. */
+  discardRepair(q: Queued) {
+    if (q !== this.s.queue[0] || !q.proactive || !repairOnly(q.events)) return
+    this.s.queue.shift()
+    this.sealed = undefined
+    this.save()
   }
 
   foldEvents(events: WakeEvent[]) {
@@ -614,6 +625,7 @@ export class BossTurns {
     if (q?.said?.length) this.taking = { said: [...(this.taking?.said ?? []),
       ...q.said.map(m => ({ ...m, authorRole: m.authorRole ?? q.authorRole }))], at: Date.now() }
     this.s.turns = [...this.s.turns, t.id].slice(-2000)
+    if (q?.proactive && maintenanceOnly(q.events)) this.s.maintenance = [...(this.s.maintenance ?? []), t.id].slice(-2000)
     this.s.lastAt = Date.now()
     this.s.live = { id: t.id, at: Date.now() }
     this.s.effective = t.policy

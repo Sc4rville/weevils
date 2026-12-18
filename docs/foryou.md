@@ -55,7 +55,7 @@ actions?, reply?, open?, more?, seen?, live? }`. `who` is the speaker (weevboss,
 | `proposals` | suggested automations, as a split carousel when there are several | `snap.optimizers` (proposed) + personal tips with an action | ✓ / × per card; the card leaves sideways |
 | `session` | project · session · what it did (green), what it asks (amber), why it stopped (alert) | status transitions recorded with the last assistant message; one item per session, replaced by its next turn | reply inline, open the real conversation, resume when cut |
 | `improve` | a way for weevils to serve this user better, drawn from how they use it | generated (rarely) from usage patterns, machine advice and tips | « do it » (a brief to weevboss), reply, dismiss |
-| `alert` | what needs the user now, sober | live state: sessions waiting or cut, a usage window nearly full, a saturated machine, a failed auto task | open the place where it is solved; it leaves by itself once solved |
+| `alert` | what needs the user now, sober | live state: sessions waiting or cut, a usage window nearly full, a saturated machine | open the place where it is solved; it leaves by itself once solved |
 | `insight` | bold text, like a page you learn from: something true about the stack or the tools the agents are using | generated per repo from what is really in it (dependencies, languages, recent commits), cached | « more »: a longer answer unfolds in place |
 | `milestone` | a big number or a first time, in colour-shifting type | deterministic counters (turns delivered today, commits, first auto task done…) | — |
 | `stat` | where things stand, as bars: a usage window, today's turns per project, the auto queue, a machine | plain counters from the snapshot, usage and infra (no model) | open the place it speaks of |
@@ -132,7 +132,8 @@ what is being read.
 
 `server/foryou-outcome.ts` reads the last exchange, the matching request dispatch and automation run.
 A finished process, a file count or a link to the task's permanent report alone proves no delivery.
-Technical attempts stay in session history. One unresolved user request can surface a final blocker.
+Technical attempts, routine interruptions and failed automation runs stay in session history.
+A significant unresolved impact appears once in plain language. An ordinary failure never prompts a retry decision.
 A requested diagnosis can succeed with zero edits. A partial result names the usable part and its limit.
 An open human choice takes priority over an earlier failed attempt.
 
@@ -645,7 +646,8 @@ installation's component revisions. A running project, a published address, test
 establish that a fix is included. The affected app builds and running server revision must include its changes.
 A frontend/server split stays pending. Inclusion does not establish physical-device review or optional-feature activation.
 
-The existing card carries one qualified headline: preview, integration/preparation, included, or unconfirmed.
+The card leads with the change and, when supported by the report, a short explanation of how it works.
+A single status line distinguishes a preview, preparation, verified inclusion and unknown availability.
 The report, author and evidence remain intact. Automatic recaps with no component source stay unconfirmed; proximity
 or similar wording never assigns a source. Status is projected after editorial/localized wording, so a cached headline
 cannot upgrade it. Generated headlines and summaries participate in translation revision keys too.

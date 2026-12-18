@@ -373,7 +373,10 @@ function Post({ item, fy, format }: CardProps & { format: ForYouFormat }) {
   const t = useT(M)
   const sheet = useContext(SheetCtx)
   const side = useContext(ForYouSide)
-  const { title, text } = useMemo(() => postParts(item), [item])
+  const parts = useMemo(() => postParts(item), [item])
+  const state = item.fixStatus && item.card?.line ? parts.title : ''
+  const title = state ? parts.text : parts.title
+  const text = state ? item.card?.how : parts.text
   const piece = format === 'piece'
   const [unfolded, setUnfolded] = useState(false)
   // A piece unfolds in place first; then (and for every other post) a tap opens its sheet: what to do next, a word to
@@ -393,6 +396,7 @@ function Post({ item, fy, format }: CardProps & { format: ForYouFormat }) {
         <Source item={item} />
         {title && <span className={`fy-post-t${piece ? ' piece' : ''}${item.card?.glow ? ' glow' : ''}`}>{title}</span>}
         {text && <span className={`fy-post-x${piece ? (unfolded ? ' piece open' : ' piece') : ''}`}>{text}</span>}
+        {state && <span className="fy-fix-state">{state}</span>}
         {piece && !unfolded && <span className="fy-post-more">{t.readOn}</span>}
       </button>
       {item.link && !isTryLink(item) && <PostLinkLine link={item.link} />}

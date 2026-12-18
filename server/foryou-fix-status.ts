@@ -6,7 +6,7 @@ import M from './i18n/foryou-live.ts'
 
 /** Applied AFTER localization/editorial projection. Stored reports, attribution and evidence never change.
  * A preview, a test, a URL and project uptime cannot establish installation of the affected change. */
-export function fixStatus(item: ForYouItem, ship?: Ship): ForYouItem {
+export function fixStatus(item: ForYouItem, ship?: Ship, subject?: string): ForYouItem {
   if (item.outcome) return outcomeCard(item)
   if (item.quiet || item.decisions || item.visualProposal || item.actions?.length || item.tone === 'question' || item.tone === 'alert') return item
   const relevant = item.workstream?.kind === 'self-improvement' &&
@@ -27,8 +27,9 @@ export function fixStatus(item: ForYouItem, ship?: Ship): ForYouItem {
   const t = tr(M)
   const head = split ? (nextOnly ? t.nextSplit : t.split) :
     nextOnly ? t.next : current && ship?.left && ship.left !== 'merge' ? t.integrated : t[state]
-  const topic = item.title || (unboundRecap ? (item.fixStatus ? item.card?.line : item.card?.head) : undefined)
-  out.card = { head, ...(topic ? { line: topic } : {}) }
+  // A legacy generated headline may itself claim success. Never promote it to a topic.
+  const topic = (item.fixStatus && item.card?.line) || subject || item.title
+  out.card = { head, ...(topic ? { line: topic } : {}), ...(item.card?.how ? { how: item.card.how } : {}) }
   delete out.lead
   delete out.software
   delete out.win

@@ -198,3 +198,63 @@ describe('event-only core turns', () => {
     expect(prepared.waiting[0].summary).toContain('Merge the cleanup')
   })
 })
+
+describe('private repairs in the existing follow-up queue', () => {
+  const prepareRepair = async () => {
+    await w.pumpTurns()
+    const ask = { id: 'r1', from: 'user', src: 'msg-1', at: NOW, status: 'dispatched', kind: 'task', progressAt: NOW + 5000, text: 'Export', dispatches: [
+      { session: 'worker', at: NOW, judgedAt: NOW + 5000, reportAt: NOW + 95000, outcome: 'failed', followUp: 'repair', report: 'Lost the final row.' },
+    ] }
+    w.ledger.view.mockReturnValue({ asks: [ask] })
+    vi.spyOn(w.ledger, 'ask').mockReturnValue(ask)
+    sessions = [{ ...working(), status: 'idle', lastMessage: 'Failed.', lastActivityAt: NOW + 5000 }]
+    vi.setSystemTime(NOW + 95000)
+    await w.pumpTurns()
+    vi.setSystemTime(NOW + 95000 + QUIET_MS)
+    return ask
+  }
+  it('launches one review without triage and suppresses a stray maintenance reply everywhere', async () => {
+    await prepareRepair()
+    await w.pumpTurns()
+    expect(launch).toHaveBeenCalledTimes(1)
+    expect(fast.haiku).not.toHaveBeenCalled()
+    const id = launch.mock.calls[0][4]
+    const t = { id, tool: 'claude', messages: [{ role: 'assistant', id: 'r', at: Date.now(), text: '**Blocked**. Retry?' }] }
+    expect(w.bossShown(t)).toEqual([])
+    w.push = { enabled: true, send: vi.fn() }
+    vi.spyOn(w.store, 'get').mockImplementation((x: unknown) => x === id ? t : undefined)
+    vi.spyOn(w, 'toSession').mockReturnValue({ status: 'idle' })
+    vi.setSystemTime(Date.now() + 6000)
+    await w.pumpTurns()
+    expect(w.push.send).not.toHaveBeenCalled()
+    expect(launch).toHaveBeenCalledTimes(1)
+  })
+  it('respects a stop even if the request judgment arrived later', async () => {
+    await prepareRepair()
+    w.mainStoppedAt = NOW + 10000
+    await w.pumpTurns()
+    expect(launch).not.toHaveBeenCalled()
+  })
+  it('keeps new user input separate from the private review', async () => {
+    await prepareRepair()
+    w.bossTurns.prepare.mockImplementationOnce(async ({ id }: { id: string }) => {
+      w.bossTurns.enqueue('Stop the export', 'new')
+      return { id, command: ['claude'] }
+    })
+    await w.pumpTurns()
+    expect(launch).not.toHaveBeenCalled()
+    expect(w.bossTurns.queue[0].events).toBeUndefined()
+    expect(w.bossTurns.queue[1].events[0].kind).toBe('repair')
+  })
+  it('drops the review when the person closes the request during preparation', async () => {
+    const ask = await prepareRepair()
+    w.bossTurns.prepare.mockImplementationOnce(async ({ id }: { id: string }) => {
+      ask.status = 'done'
+      return { id, command: ['claude'] }
+    })
+    await w.pumpTurns()
+    expect(w.bossTurns.prepare).toHaveBeenCalledTimes(1)
+    expect(launch).not.toHaveBeenCalled()
+    expect(w.bossTurns.queue).toHaveLength(0)
+  })
+})

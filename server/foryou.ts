@@ -1,4 +1,4 @@
-import { attemptOf, ResultEvidence, type Attempt } from './foryou-outcome.ts'
+import { attemptOf, technicalCut, ResultEvidence, type Attempt } from './foryou-outcome.ts'
 import type { Ask as LedgerAsk } from '../shared/ledger.ts'
 import { fixStatus } from './foryou-fix-status.ts'
 import { groupResult, loadReviewed, resultFinal, say, type Reviewed } from './foryou-results.ts'
@@ -18,7 +18,7 @@ import { canonicalAlertId, feedNoticeKey, isRequestNotice, quotaReset, sessionNo
 //   item per session, replaced by its next turn), the mails of outside authors, weevboss's posts (« weevils post »),
 //   the files an agent shows (« weevils show »), and later what the curator generates (add());
 // - live (computed at each read, never stored): alerts — a usage window nearly full, a saturated machine or a full
-//   disk, a failed auto task, a machine offline — and the one « proposals » item (auto tasks waiting for a yes, tips
+//   disk, a machine offline — and the one « proposals » item (auto tasks waiting for a yes, tips
 //   that carry an action). They leave with their cause; only their seen / dismissed state is kept, by id.
 //
 // The snapshot carries { rev, unseen } only (mark()); the app reads the stream with GET /api/foryou when rev changes.
@@ -183,7 +183,6 @@ export const POOL_LINE = 'insight:pool'
 const CALM = new Set([POOL_LINE])
 /** A machine offline for less than this is a hiccup of the tunnel. */
 export const OFFLINE_AFTER_MS = 2 * 60_000
-export const FAILED_KEEP_MS = 24 * 3600_000
 /** Usage and machine measures: refreshed in the background, this often while the app looks at the stream, else rarely. */
 export const REFRESH_MS = 5 * 60_000
 export const REFRESH_IDLE_MS = 30 * 60_000
@@ -1998,7 +1997,7 @@ export class ForYou {
     // Its words in plain language (server/foryou-words.ts), or nothing to see at all.
     const words = this.wordsFor(i, snap)
     if (words?.quiet) out.quiet = true
-    else if (words?.head) out.card = { head: words.head, ...(words.line ? { line: words.line } : {}), ...(words.glow ? { glow: true } : {}) }
+    else if (words?.head) out.card = { head: words.head, ...(words.line ? { line: words.line } : {}), ...(words.how ? { how: words.how } : {}), ...(words.glow ? { glow: true } : {}) }
     if (i.track) out.follows = { since: i.track.since, times: i.track.times }
     // Said as a person would read it, never as internal shorthand (humanLabel).
     // A digest stored with buttons before they were dropped (curator) tells only.
@@ -2073,14 +2072,14 @@ export class ForYou {
         return out
       }
       out.outcome = observed.outcome
-      if (observed.outcome === 'diagnosis') out.card = { head: observed.report || out.text }
+      if (out.tone === 'alert') {
+        out.tone = 'result'
+        delete out.actions
+      }
+      if (observed.outcome === 'diagnosis' || observed.outcome === 'blocked') out.card = { head: observed.report || out.text }
       else {
         const line = observed.report || out.text
         out.card = { head: tr(M)[observed.outcome], line }
-        if (out.tone === 'alert') {
-          out.tone = 'result'
-          delete out.actions
-        }
       }
       return projectFeedWorkstream(out, snap)
     }
@@ -2112,7 +2111,7 @@ export class ForYou {
     }
     const software = softwareResult(result, snap, this.softwareCatalog, this.now())
     if (software) result.software = software
-    return fixStatus(projectFeedWorkstream(result, snap), i.ship)
+    return fixStatus(projectFeedWorkstream(result, snap), i.ship, words?.topic)
   }
 
   // ---------------------------------------------------------------- reading: live items
@@ -2212,9 +2211,7 @@ export class ForYou {
       const since = this.offSince.get(m.id)
       if (!m.online && since !== undefined && now - since >= OFFLINE_AFTER_MS) raise(`offline:${m.id}`, t.offline(m.name), { page: 'machine' }, since)
     }
-    for (const o of snap.optimizers ?? []) {
-      if (o.state === 'failed' && o.endedAt && now - o.endedAt < FAILED_KEEP_MS) raise(`auto:${o.id}`, t.autoFailed(o.title, o.lastEvent ?? ''), { page: 'auto', id: o.id }, o.endedAt)
-    }
+    // Failed runs already have a supervisor and a history. A run ending is not a user decision.
     return out
   }
 
@@ -2355,7 +2352,7 @@ export class ForYou {
     // weevboss's answer landing on a card that handed it work is a change of the stream too.
     const sig = out.map(({ item }) => {
       // The report can change without a new turn. Hash only source words, never a translated status.
-      const report = item.outcome === 'diagnosis' ? item.card?.head : item.card?.line
+      const report = item.outcome === 'diagnosis' || item.outcome === 'blocked' ? item.card?.head : item.card?.line
       const state = item.outcome ? item.outcome + crypto.createHash('sha256').update(report ?? '').digest('hex').slice(0, 12) : item.tone
       return `${item.id}:${state}${item.cards ? `[${item.cards.map(c => c.id).join()}]` : ''}${item.work?.reply ? '+reply' : ''}`
     }).sort().join('|')
@@ -2377,7 +2374,7 @@ export class ForYou {
     const mine = snap.sessions.filter((s) => this.eligible(s))
     return {
       working: mine.filter((s) => s.status === 'working').length,
-      waiting: mine.filter((s) => s.status === 'needs_user' || s.status === 'interrupted').length,
+      waiting: mine.filter((s) => s.status === 'needs_user' || (s.status === 'interrupted' && !technicalCut(s.interrupted?.reason))).length,
       delivered: this.deliveredToday(now, snap).n,
       auto: (snap.optimizers ?? []).filter((o) => o.state === 'running' || o.state === 'queued').length,
     }
@@ -2473,9 +2470,9 @@ export class ForYou {
       .sort((a, b) => b.at - a.at)
       .map((i) => {
         const words = (s?: string) => (s ?? '').replace(/\s+/g, ' ').trim()
-        // Its plain-language words when it has them (server/foryou-words.ts), what is left before it is live first.
-        const title = words(i.card?.head) || words(i.lead) || words(i.title) || words(i.text).slice(0, 90)
-        const text = i.card ? [i.lead, i.card.line].filter(Boolean).join(' · ') : words(i.text) === title ? '' : words(i.text).slice(0, 160)
+        const topic = i.fixStatus && words(i.card?.line)
+        const title = topic || words(i.card?.head) || words(i.lead) || words(i.title) || words(i.text).slice(0, 90)
+        const text = topic ? [i.card?.head, i.card?.how].filter(Boolean).join(' · ') : i.card ? [i.lead, i.card.line].filter(Boolean).join(' · ') : words(i.text) === title ? '' : words(i.text).slice(0, 160)
         return {
           id: i.id, title, ...(text ? { text } : {}), state: resultState(i, i.kind === 'session' && !!i.sessionId && working.has(i.sessionId)), at: i.at, seen: !!i.seen,
           ...(i.sessionId ? { sessionId: i.sessionId } : {}), ...(i.link ? { link: i.link.url } : {}), ...(i.media?.length ? { media: i.media.length } : {}),

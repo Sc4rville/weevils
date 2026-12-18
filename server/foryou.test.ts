@@ -608,7 +608,7 @@ describe('sessions that wait or were cut', () => {
   })
 
   it('« resume » resumes the session and the item leaves; the cut said by core is the same episode', async () => {
-    const s = session({ status: 'interrupted', interrupted: { at: T0 - MIN, reason: 'died' }, lastActivityAt: T0 - MIN })
+    const s = session({ status: 'interrupted', interrupted: { at: T0 - MIN, reason: 'auth' }, lastActivityAt: T0 - MIN })
     snap.sessions = [s]
     const fy = make()
     fy.sessionTurn(s, 'cut')
@@ -1087,13 +1087,13 @@ describe('alerts', () => {
     fy.feed()
     await flush()
     // One peak is not an alert; the tunnel may hiccup.
-    expect(ids(fy)).toEqual(['alert:disk:test', 'alert:auto:bad'])
-    expect(find(fy, 'alert:auto:bad')).toMatchObject({ text: 'The automation "Harden the tests" crashed (stopped after 2 h). Retry or drop it?', open: { page: 'auto', id: 'bad' }, at: T0 - HOUR })
+    expect(ids(fy)).toEqual(['alert:disk:test'])
+    expect(find(fy, 'alert:auto:bad')).toBeUndefined()
     now = T0 + REFRESH_MS + 1
     fy.feed()
     await flush()
     // The only machine that answers is saturated: every machine is full, said with what happens then.
-    expect(ids(fy).sort()).toEqual(['alert:auto:bad', 'alert:disk:test', 'alert:machines-full', 'alert:offline:pc'])
+    expect(ids(fy).sort()).toEqual(['alert:disk:test', 'alert:machines-full', 'alert:offline:pc'])
     expect(find(fy, 'alert:machines-full')).toMatchObject({ text: 'vps is at full capacity: new sessions still start, tests and builds wait their turn.', open: { page: 'machine' } })
     expect(find(fy, 'alert:offline:pc')).toMatchObject({ text: "I can't reach pc anymore.", open: { page: 'machine' }, at: T0 })
     expect(now - T0).toBeGreaterThanOrEqual(OFFLINE_AFTER_MS)
@@ -1155,14 +1155,18 @@ describe('alerts', () => {
   })
 
   it('seen and dismissed are kept by id, across a restart, while the cause lasts', async () => {
-    snap.optimizers = [optimizer({ id: 'bad', state: 'failed', endedAt: T0 - HOUR }), optimizer({ id: 'bad2', state: 'failed', endedAt: T0 - HOUR })]
-    const fy = make()
+    const machines = async (): Promise<MachineState[]> => [{ id: 'one', level: 'ok', name: 'one', disk: 96 }, { id: 'two', level: 'ok', name: 'two', disk: 94 }]
+    const fy = make({ machines })
+    fy.feed()
+    await flush()
     expect(fy.mark(snap).unseen).toBe(2)
-    fy.seen(['alert:auto:bad'])
-    expect(fy.dismiss('alert:auto:bad2')).toBe(true)
-    expect(fy.dismiss('alert:auto:never')).toBe(false)
-    const again = make()
-    expect(again.feed().items).toMatchObject([{ id: 'alert:auto:bad', seen: true }])
+    fy.seen(['alert:disk:one'])
+    expect(fy.dismiss('alert:disk:two')).toBe(true)
+    expect(fy.dismiss('alert:disk:never')).toBe(false)
+    const again = make({ machines })
+    again.feed()
+    await flush()
+    expect(again.feed().items).toMatchObject([{ id: 'alert:disk:one', seen: true }])
     expect(again.mark(snap).unseen).toBe(0)
   })
 })
@@ -1331,7 +1335,7 @@ describe('the mark in the snapshot', () => {
     threads.d1 = [says('Done.')]
     fy.sessionTurn(snap.sessions[4], 'result')
     await flush()
-    expect(fy.feed().pulse).toEqual({ working: 2, waiting: 2, delivered: 1, auto: 2 })
+    expect(fy.feed().pulse).toEqual({ working: 2, waiting: 1, delivered: 1, auto: 2 })
     now = T0 + 24 * HOUR
     expect(fy.feed().pulse.delivered).toBe(0)
   })
@@ -1509,9 +1513,8 @@ describe('routes', () => {
     expect(await call(fy, 'POST', `/api/foryou/${encodeURIComponent(actionable)}/act`, { action: 'a1' })).toMatchObject({ status: 200, body: { existing: true, open: { page: 'boss' } } })
     expect(await call(fy, 'POST', '/api/foryou/b%3Anope/dismiss')).toEqual({ status: 404, body: { error: M.en.notFound } })
     // Ids with colons travel encoded.
-    snap.optimizers = [optimizer({ id: 'bad', state: 'failed', endedAt: T0 })]
-    fy.feed()
-    expect(await call(fy, 'POST', '/api/foryou/alert%3Aauto%3Abad/dismiss')).toEqual({ status: 200, body: { ok: true } })
+    fy.add({ id: 'b:news', kind: 'boss', text: 'New artwork for the menu.' })
+    expect(await call(fy, 'POST', '/api/foryou/b%3Anews/dismiss')).toEqual({ status: 200, body: { ok: true } })
     expect(fy.feed().items).toMatchObject([{ id: actionable, actions: [], work: { status: 'requested' } }])
     await call(fy, 'GET', '/api/foryou/media/abc123')
     expect(shelf.served).toEqual(['abc123'])
@@ -1586,14 +1589,16 @@ describe('wired into core', async () => {
     expect(fy.feed().pulse).toMatchObject({ waiting: 1 })
   })
 
-  it('a cut enters the stream with its reason and « resume »; a mail told by the bridge is kept', async () => {
+  it('a technical cut stays in the session and a mail told by the bridge is kept', async () => {
     put(transcript({ phase: 'working', lastActivityAt: T0 - MIN, messages: [{ id: 'm', role: 'user', text: 'build the page', at: T0 - MIN }] }))
     w.hooks.set('s1', { event: 'PostToolUse', at: T0 - MIN, pid: DEAD })
     w.bump()
     await settle()
-    expect(fy.feed().items).toMatchObject([{ id: 's:s1', tone: 'alert', text: 'Paused mid-work (stopped on the way). My work is kept: pick me back up whenever you like.', actions: [{ id: 'resume', label: 'Resume' }] }])
+    expect(fy.feed().items).toEqual([])
+    expect(fy.results({ all: true })).toEqual([])
+    expect(w.sessions().find(s => s.id === 's1')?.status).toBe('interrupted')
     w.mailed({ author: 'marlow', subject: 'done', text: 'The page is built.', target: 'weevboss', mid: '<m@x>', address: 'g@example.com' })
-    expect(fy.feed().items.map((i) => i.kind).sort()).toEqual(['mail', 'session'])
+    expect(fy.feed().items.map((i) => i.kind).sort()).toEqual(['mail'])
     expect(JSON.stringify(fy.feed())).not.toContain('g@example.com')
   })
 })
@@ -2376,6 +2381,9 @@ describe('card words in plain language (server/foryou-words.ts)', () => {
     expect(parseCardWords('Sure: {"headline": "The menu now slides in from the left.", "sentence": "The menu now slides in from the left on every page."}')).toEqual({ head: 'The menu now slides in from the left' })
     expect(parseCardWords('{"headline": "Arcane episode 3 is playing on your TV", "sentence": "In English, with French subtitles.", "glow": true}')).toEqual({ head: 'Arcane episode 3 is playing on your TV', line: 'In English, with French subtitles.', glow: true })
     expect(parseCardWords('{"headline": "x", "quiet": true}')).toEqual({ quiet: true })
+    expect(parseCardWords('{"headline":"A shorter list","topic":"Shorter conversations list","how":"Older sessions fold away."}')).toEqual({
+      head: 'A shorter list', topic: 'Shorter conversations list', how: 'Older sessions fold away.',
+    })
     expect(parseCardWords('no json')).toBeNull()
   })
 })
@@ -2469,11 +2477,26 @@ describe('actual results of work across the feed and weevboss', () => {
     expect(fy.deliveredToday().n).toBe(0)
     expect(threads.s1).toHaveLength(2)
   })
+  it('keeps an unjudged stop out of results until a delivery is confirmed', async () => {
+    const ask = request({ dispatches: [{ session: 's1', at: now - MIN }] })
+    const fy = await setup([ask])
+    expect(fy.results({ all: true })).toEqual([])
+    expect(fy.feed().items).toEqual([])
+    Object.assign(ask.dispatches[0], { outcome: 'done', judgedAt: now })
+    expect(fy.results()).toMatchObject([{ id: 's:s1', state: 'done' }])
+    ask.dispatches[0].reportAt = now - MIN
+    expect(fy.results()).toEqual([])
+  })
   it('reports the final user impact once, withdraws it during a retry, then updates the same result', async () => {
     const ask = request()
     const fy = await setup([ask])
+    expect(fy.results({ all: true })).toEqual([])
+    Object.assign(ask.dispatches[0], { followUp: 'repair', report: 'The export worker stopped.' })
+    expect(fy.feed(now, 'fr').items).toEqual([])
+    expect(fy.mark(snap).results).toBe(0)
+    Object.assign(ask.dispatches[0], { followUp: 'impact', report: 'Le catalogue est indisponible pour les clients.' })
     const blocked = fy.feed(now, 'fr')
-    expect(blocked.items).toMatchObject([{ id: 's:s1', outcome: 'blocked', card: { head: 'Cette demande reste bloquée', line: 'Export du catalogue' } }])
+    expect(blocked.items).toMatchObject([{ id: 's:s1', outcome: 'blocked', card: { head: 'Le catalogue est indisponible pour les clients.' } }])
     expect(blocked.items[0].actions).toBeUndefined()
     expect(fy.results()).toMatchObject([{ state: 'blocked' }])
     expect(fy.deliveredToday().n).toBe(0)
@@ -2521,7 +2544,7 @@ describe('actual results of work across the feed and weevboss', () => {
     expect(ids(fy)).toContain('d:recap')
     asks.push(ask)
     const fr = fy.feed(now, 'fr')
-    expect(fr.items.map((i) => i.id)).toEqual(['s:s1'])
+    expect(fr.items).toEqual([])
     expect(fy.feed(now, 'en').rev).toEqual(fr.rev)
     Object.assign(ask.dispatches[0], { outcome: 'question', report: 'Quel format veux-tu conserver ?' })
     expect(fy.results()).toMatchObject([{ state: 'waiting' }])

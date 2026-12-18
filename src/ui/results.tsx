@@ -107,7 +107,7 @@ export function ResultsDigest({ list }: { list?: { id: string; title?: string }[
   return (
     <SheetCtx.Provider value={openItem}>
       <section className="wv-digest" aria-label={t.digest}>
-        {shown.map((r, i) => r.state === 'unfinished' ? (
+        {shown.map((r, i) => r.state === 'unfinished' && !r.item.fixStatus ? (
           // Not finished: one quiet line, in its post's colour, the title alone; a tap opens where it runs.
           <SeenInView key={r.item.id} id={r.item.id}>
             <button type="button" className="band fy-strip wv-digest-quiet" style={itemSlot(r.item, colors, authors)} onClick={() => openItem(r.item)}>

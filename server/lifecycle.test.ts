@@ -927,7 +927,7 @@ describe('session coupée en plein travail', () => {
     expect(call).toHaveBeenCalledWith('POST', '/api/sessions/r1/resume', {})
   })
 
-  it('C8 annoncée une fois : notification push et message dans le fil de weevboss ; une coupure ancienne est seulement montrée', async () => {
+  it('C8 une panne technique reste consultable dans la session, sans notification ni message de weevboss', async () => {
     const send = vi.fn(async (_p: unknown) => {})
     const say = vi.fn()
     w.push = { enabled: true, send } as any
@@ -937,19 +937,18 @@ describe('session coupée en plein travail', () => {
     w.hooks.set('s1', { event: 'PostToolUse', at: NOW - MIN, pid: DEAD })
     w.bump()
     await vi.advanceTimersByTimeAsync(250)
-    expect(send).toHaveBeenCalledTimes(1)
-    const title = one()!.title
-    expect(send).toHaveBeenCalledWith({ title: tr(P).cutTitle('demo'), body: `${title} · ${tr(CO).cutWhy('died')}`, url: '/#s=s1', tag: 'cut-s1' })
-    expect(say.mock.calls).toEqual([[tr(CO).cutSaid(title, 'demo', tr(CO).cutWhy('died'))]])
+    expect(send).not.toHaveBeenCalled()
+    expect(say).not.toHaveBeenCalled()
+    expect(one()?.status).toBe('interrupted')
     // L'heure de la coupure se précise (SessionEnd arrivé après, puis vue au passage) : toujours le même épisode.
     w.hooks.set('s1', { event: 'SessionEnd', at: NOW, pid: DEAD, reason: 'other' })
     w.cuts.set('s1', { at: NOW + 1000, reason: 'died' })
     w.bump()
     await vi.advanceTimersByTimeAsync(250)
-    expect(send).toHaveBeenCalledTimes(1)
-    expect(say).toHaveBeenCalledTimes(1)
+    expect(send).not.toHaveBeenCalled()
+    expect(say).not.toHaveBeenCalled()
     expect(one('old')?.status).toBe('interrupted')
-    // Reprise, puis nouvelle coupure : annoncée de nouveau.
+    // Reprise, puis nouvelle coupure : elle reste dans la session.
     await w.resume('s1')
     vi.advanceTimersByTime(2 * MIN)
     const t = w.store.get('s1')!
@@ -958,7 +957,7 @@ describe('session coupée en plein travail', () => {
     w.bump()
     await vi.advanceTimersByTimeAsync(250)
     expect(one()?.status).toBe('interrupted')
-    expect(send).toHaveBeenCalledTimes(2)
+    expect(send).not.toHaveBeenCalled()
   })
 })
 

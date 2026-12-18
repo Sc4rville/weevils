@@ -14,7 +14,7 @@ export function presentation(item: ForYouItem): Record<string,string> {
   for (const key of ['title','text','lead','moreText'] as const) if (key !== 'title' || item.kind !== 'session') add(key,item[key])
   // A mail body is an attributed original, never silently rewritten.
   if (item.kind !== 'mail') add('body',item.body)
-  if (item.card) { add('card.head', item.card.head); add('card.line', item.card.line) }
+  if (item.card) { add('card.head', item.card.head); add('card.line', item.card.line); add('card.how', item.card.how) }
   item.actions?.forEach((v,n)=>add(`actions.${n}.label`,v.label))
   item.composition?.panels.forEach((v,n)=>{add(`composition.panels.${n}.title`,v.title);add(`composition.panels.${n}.text`,v.text)})
   item.cards?.forEach((v,n)=>{for(const k of ['title','why','accept'] as const)add(`cards.${n}.${k}`,v[k])})

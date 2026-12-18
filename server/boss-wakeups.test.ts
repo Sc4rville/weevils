@@ -67,7 +67,8 @@ describe('durable wake-up batching', () => {
     w.observe([session({ status: 'interrupted', noticeId: 'cut-1', interrupted: { reason: 'api', at: T + 4 } })], [ask()], T + 86400_000)
     expect(w.pending.map((e) => e.kind)).toEqual(['interruption', 'stale'])
     expect(w.pending[1]).toMatchObject({ request: 'r1', source: 'message-1', author: 'codex' })
-    w.claim('one', false, T + 86400_000)
+    expect(w.claim('one', false, T + 86400_000)).toMatchObject([{ kind: 'stale' }])
+    expect(w.claim('private', true, T + 86400_000)).toMatchObject([{ kind: 'interruption', key: 'cut-1' }])
     w.observe([session({ status: 'interrupted', noticeId: 'cut-1', interrupted: { reason: 'api', at: T + 4 } })], [ask()], T + 86400_001)
     expect(w.pending).toHaveLength(0)
   })
@@ -190,6 +191,8 @@ describe('what wakes weevboss, and the self-check', () => {
     expect(w.pending.map((e) => e.session)).toEqual(['mine'])
     w.observe([done('mine'), session({ id: 'yours', status: 'interrupted', lastActivityAt: T + 2, noticeId: 'cut-1', interrupted: { at: T + 2, reason: 'died' } }), session({ id: 'auto', status: 'interrupted', lastActivityAt: T + 2, interrupted: { at: T + 2, reason: 'died' } })], [], T + 2, scope)
     expect(w.pending.map((e) => `${e.kind}:${e.session}`)).toEqual(['completion:mine', 'interruption:yours'])
+    expect(w.claim('person', false, T + 3).map(e => e.kind)).toEqual(['completion'])
+    expect(wakeContext(w.claim('review', true, T + 4))).toContain('safe-resume')
   })
   it('asks itself at most every 2 hours, queues an event only when something new waits, and never brings the same item twice', () => {
     const root = dir(), w = new BossWakeups(root)
@@ -257,5 +260,58 @@ describe('one message per turn (17 Dec: 79% of the messages got two replies or m
   it('a wake-up\'s turn shows its last reply alone, and only when it speaks', () => {
     expect(wakeShown([m('assistant', 'Not running. Starting it.'), m('assistant', 'Started: [the session](/#s=x) runs the tests.')]).map((x) => x.text)).toEqual(['Started: [the session](/#s=x) runs the tests.'])
     expect(wakeShown([m('assistant', 'Not running.'), m('assistant', 'Starting it.')])).toEqual([])
+  })
+})
+
+describe('private review of a routine defect', () => {
+  const failed = () => ask({ from: 'user', at: T, kind: 'task', status: 'dispatched', dispatches: [
+    { session: 's1', at: T, judgedAt: T + 5000, reportAt: T + 95000, outcome: 'failed', report: 'The exporter lost the final row.', followUp: 'repair' },
+  ] })
+  const idle = session({ status: 'idle', lastActivityAt: T + 5000, lastMessage: 'Failed.' })
+  it('replaces the pending completion, stays separate from a person and survives restart only once', () => {
+    const root = dir(), w = new BossWakeups(root), a = failed()
+    w.observe([session()], [], T)
+    w.observe([idle], [], T + 5000)
+    w.observe([idle], [a], T + 95000)
+    expect(w.pending.map(e => e.kind)).toEqual(['repair'])
+    expect(w.claim('person', false, T + 96000)).toEqual([])
+    const events = new BossWakeups(root).claim('review', true, T + 97000)
+    expect(events).toMatchObject([{ kind: 'repair', session: 's1', request: a.id }])
+    expect(wakeContext(events)).toContain(SILENT_OUTCOME)
+    const again = new BossWakeups(root)
+    Object.assign(a.dispatches[0], { judgedAt: T + 99000, reportAt: T + 190000 })
+    again.observe([{ ...idle, lastActivityAt: T + 99000 }], [a], T + 190000)
+    expect(again.pending).toEqual([])
+  })
+  it('waits for the folder to clear and cancels on an amendment', () => {
+    const w = new BossWakeups(dir()), a = failed()
+    w.observe([session()], [], T)
+    w.observe([idle, session({ id: 'other' })], [a], T + 95000)
+    expect(w.pending).toEqual([])
+    w.observe([idle], [a], T + 96000)
+    expect(w.pending[0].kind).toBe('repair')
+    a.more = [{ src: 'changed', from: 'user', quote: 'Leave it', at: T + 97000 }]
+    w.observe([idle], [a], T + 98000)
+    expect(w.pending).toEqual([])
+  })
+  it('skips history, automation, delegated requests, superseded or unconfirmed judgments and unavailable sessions', () => {
+    const old = new BossWakeups(dir())
+    old.observe([idle], [failed()], T + 100000)
+    old.observe([idle], [failed()], T + 105000)
+    expect(old.pending).toEqual([])
+    const eligible = (a: Ask, s = idle, automated = false) => {
+      const w = new BossWakeups(dir())
+      w.observe([session()], [], T)
+      w.observe([s], [a], T + 100000, { automated: () => automated })
+      return w.pending.some(e => e.kind === 'repair')
+    }
+    expect(eligible(failed(), idle, true)).toBe(false)
+    expect(eligible({ ...failed(), from: 'agent' })).toBe(false)
+    expect(eligible({ ...failed(), status: 'done' })).toBe(false)
+    const stale = failed()
+    stale.dispatches[0].reportAt = T + 1
+    expect(eligible(stale)).toBe(false)
+    for (const extra of [{ queued: 1 }, { controllable: false }, { background: 1 }, { lastActivityAt: T + 96000 }])
+      expect(eligible(failed(), { ...idle, ...extra })).toBe(false)
   })
 })

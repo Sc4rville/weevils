@@ -258,6 +258,22 @@ describe('Ledger', () => {
     expect(r.ledger.traceList().map((e) => e.kind)).toContain('report')
   })
 
+  it('retains a maintenance request only for the judgment that identified it', async () => {
+    const id = 'aaaa1111-0000-0000-0000-000000000000'
+    const sessions = [session(id)]
+    let followUp = 'repair'
+    const r = rig({ sessions, model: async () => JSON.stringify({ items: [{ n: 1, outcome: 'failed', followUp, report: 'Prices only.' }] }) })
+    const a = r.ledger.add('Export the catalogue')
+    r.ledger.link(a.id, id)
+    for (const expected of ['repair', undefined]) {
+      sessions[0] = { ...sessions[0], status: 'idle', lastActivityAt: r.at() + 60_000 }
+      r.tick(200_000)
+      expect(await r.ledger.closeLoop()).toBe(1)
+      expect(r.ledger.ask(a.id)!.dispatches[0].followUp).toBe(expected)
+      followUp = 'none'
+    }
+  })
+
   it('tracks a usable partial delivery only for the judgment that identified it', async () => {
     const id = 'aaaa1111-0000-0000-0000-000000000000'
     const sessions = [session(id)]

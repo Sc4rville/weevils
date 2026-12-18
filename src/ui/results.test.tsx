@@ -140,3 +140,12 @@ it('does not resurrect a failed attempt from an earlier digest or collapse a par
   expect(host.textContent).toContain('Earlier article')
   expect(host.textContent).not.toContain('Old')
 })
+
+it('leads with the fix, explains the method and qualifies the preview once', async () => {
+  srv.feed = feed([{ ...ITEMS[0], fixStatus: 'preview', card: { head: 'Preview only', line: 'Shorter list', how: 'Older conversations fold away.' } }])
+  render(<ResultsDigest list={[{ id: "s:done" }]} />)
+  await flush()
+  expect(host.querySelector('.fy-post-t')?.textContent).toBe('Shorter list')
+  expect(host.querySelector('.fy-post-x')?.textContent).toBe('Older conversations fold away.')
+  expect(host.textContent?.match(/Preview only/g)).toHaveLength(1)
+})

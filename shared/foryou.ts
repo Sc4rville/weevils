@@ -159,7 +159,7 @@ export interface ForYouItem {
   talk?: Talk
   /** A result's words in plain human language (server/foryou-words.ts): its headline, at most one sentence; glow: a
    *  change the person will notice and use now (its headline may carry the signature colour). */
-  card?: { head: string; line?: string; glow?: boolean }
+  card?: { head: string; line?: string; how?: string; glow?: boolean }
   /** A result with nothing to see (no change, nothing found): never shown, never counted. */
   quiet?: boolean
   /** A card that waited on the person, now done or lapsed (server/foryou-settle.ts): it reads as this one line. */

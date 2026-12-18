@@ -17,6 +17,8 @@ import { internalFeedUpdate } from '../shared/feed-text.ts'
 export interface CardWords {
   head?: string
   line?: string
+  how?: string
+  topic?: string
   /** Nothing to see: no change, nothing found that matters. */
   quiet?: boolean
   /** A change the person will notice and can use now: its headline may carry the app's signature colour. */
@@ -65,9 +67,11 @@ export function parseCardWords(raw: string): Omit<CardWords, 'src'> | null {
   const head = clean(o.headline, HEAD_MAX).replace(/[.。]$/u, '')
   if (head.length < 8 || head.split(' ').length < 2) return null
   const line = clean(o.sentence, LINE_MAX)
+  const how = clean(o.how, LINE_MAX)
+  const topic = clean(o.topic, HEAD_MAX)
   // The sentence only when it adds something the headline does not already say.
   const same = line && line.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '').startsWith(head.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ''))
-  return { head, ...(line && !same ? { line } : {}), ...(o.glow === true ? { glow: true } : {}) }
+  return { head, ...(topic ? { topic } : {}), ...(how && how !== head && how !== topic ? { how } : {}), ...(line && !same ? { line } : {}), ...(o.glow === true ? { glow: true } : {}) }
 }
 
 /** What the model reads for a card: who it is from, what was asked, and its words. */

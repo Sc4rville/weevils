@@ -211,7 +211,7 @@ export function workDigest(o: {
   const stuckList = stuckLines(o.sessions, facts, o.asks, now, { pending: o.pending })
   return [
     deltaLine(o.sessions, facts, o.asks, o.since, now),
-    stuckList.length ? `STUCK (seen by weevils; act, or tell the person once):\n${stuckList.slice(0, 6).join('\n')}${stuckList.length > 6 ? `\n- …${stuckList.length - 6} more: weevils work` : ''}` : '',
+    stuckList.length ? `STUCK (internal follow-up, only surface a necessary decision or serious impact):\n${stuckList.slice(0, 6).join('\n')}${stuckList.length > 6 ? `\n- …${stuckList.length - 6} more: weevils work` : ''}` : '',
     lines.length
       ? `sessions (at work, stuck or moved since ${clock(window)}; requests · delivered · blocked):\n${lines.join('\n')}${more ? `\n(${more}: weevils work [hours])` : ''}`
       : `sessions: none moved since ${clock(window)}${quiet ? ` (${quiet} quiet: weevils work [hours])` : ''}`,

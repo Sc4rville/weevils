@@ -126,7 +126,7 @@ export function recentTail(recent: string, maxChars = 6000): string {
 
 /** Results listed at most in a turn's block: the rest is one `weevils results` away. */
 const MAX_RESULTS = 12
-const STATE_WORD: Record<ResultLine['state'], string> = { waiting: 'waits on them', blocked: 'blocked, describe the impact', partial: 'partly delivered, keep the limits', done: 'done', unfinished: 'not finished' } // i18n-ignore: model context, never shown
+const STATE_WORD: Record<ResultLine['state'], string> = { waiting: 'waits on them', blocked: 'important unresolved impact, no retry prompt', partial: 'partly delivered, keep the limits', done: 'done', unfinished: 'not finished' } // i18n-ignore: model context, never shown
 
 /**
  * The results of work the person has not seen yet (shared/results.ts: not looked at in For you, its session not opened,
@@ -141,5 +141,5 @@ export function resultsDigest(list: readonly ResultLine[], now: number): string 
   const rows = list.slice(0, MAX_RESULTS).map((r) => `- ${r.id} · ${STATE_WORD[r.state]} · ${ago(now - r.at)}${r.project ? ` · ${r.project}` : ''} · ${said(r)}`)
   const more = list.length > MAX_RESULTS ? `\n(${list.length - MAX_RESULTS} more: weevils results)` : ''
   // i18n-ignore-next-line
-  return `Results the person has NOT seen yet (${list.length}; everything else that came back they saw, never bring it again). To bring them back, reply with a \`\`\`results block listing these ids, one per line, the ones that matter first:\n${rows.join('\n')}${more}`
+  return `Results the person has NOT seen yet (${list.length}; everything else that came back they saw, never bring it again). To bring them back, reply with a \`\`\`results block listing these ids, one per line, select only a few useful outcomes. Lead with what changed and how, preserve availability and limits, and ask only for a necessary decision:\n${rows.join('\n')}${more}`
 }

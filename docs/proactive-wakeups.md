@@ -18,6 +18,18 @@ For proactive resumption, `weevils send <id> "<authorized continuation and job-i
 
 Existing session cards and push notifications carry the underlying notices. Wake-up instructions forbid repeating them and allow at most one useful outcome or evidenced result card. A standalone final silence-marker line suppresses the entire assistant outcome, including explanatory prose a model may prepend. This applies to visible boss messages and cached/rebuilt history; user words and raw transcripts are preserved. Unreadable event state disables wake-ups rather than resetting deduplication or stopping the app.
 
+## Routine repairs
+
+A failed dispatch can carry a structured repair judgment from the existing request review. The same wake-up queue
+can then start one private review per user request or amendment. It requires a current idle, controllable worker,
+an open task from the user and a free folder. A new stop, changed request or decision invalidates a queued review.
+The first scan never replays old failures. Pause, standby, provider limits and the daily budget still apply.
+
+The review checks the original authorization and asks the original worker to diagnose, correct and verify a routine
+bug. It cannot grant permissions, replay a command or authorize a product change. Technical interruptions retain
+their existing safe-resume checks. Maintenance stays separate from user messages and produces no chat or push.
+The worker's verified result, important impact or necessary decision uses the ordinary reporting path.
+
 ## Validation, 2026-11-17
 
 The implementation has dedicated tests for persisted event replay and baselines, batching/deadlines, caps and UTC rollover, live disable/mode gates, cheap silence/failure, user priority during triage and preparation, uncertain launch/resumption suppression, independent verification, canonical sender provenance, scheduler restrictions, and silence filtering in the thread and cached history. The final check count is recorded in the accompanying review receipt.

@@ -54,7 +54,6 @@ export default defineMessages({
         : `${names[0]} tourne à fond : les nouvelles sessions démarrent quand même, les tests et les builds attendent leur tour.`,
     diskFull: (machine: string, percent: number) => `Le disque de ${machine} est plein à ${percent} %, faudrait faire un peu de ménage.`,
     offline: (machine: string) => `Je n’arrive plus à joindre ${machine}.`,
-    autoFailed: (title: string, note: string) => `L’automatisation « ${title} » s’est plantée${note ? ` (${note})` : ''}. On retente ou on laisse tomber ?`,
     // ---- proposals
     deployed: (hash: string) => `La version ${hash} de weevils est en ligne. Tu peux la retrouver ici.`,
     commit: (repo: string, hash: string, subject: string) => `${repo} a un nouveau commit (${hash}) : ${subject}`,
@@ -91,7 +90,6 @@ export default defineMessages({
       `l'utilisateur vient de répondre à cette question dans le post « décisions » de son flux « pour toi »${o.from ? ` (elle attendait dans : ${o.from}${o.session ? `, session ${o.session}` : ''})` : o.session ? ` (session ${o.session})` : ''}${o.ask ? `, demande ${o.ask} du registre` : ''}. ` +
       `${o.asks ? `Ce que cette réponse demande : ${o.asks}` : 'Applique sa réponse, ou passe-la à la session qui attend.'} C'est sa décision : ne la redemande pas, et dis en une ligne ce qui part.`,
     /** The prompt that titles a session result card (a light model reads the whole closing message). */
-    blocked: 'Cette demande reste bloquée',
     partial: 'Résultat partiel',
     settledDone: 'Fait : ça n’attend plus rien de toi',
     settledExpired: 'Expiré : ce code ou cette demande ne vaut plus',
@@ -99,11 +97,12 @@ export default defineMessages({
       `Voici un résultat de travail qui va s'afficher comme une carte dans le fil d'une personne (le propriétaire de ces projets, pas un développeur).\n\n${source}\n\n` +
       `Écris les mots de la carte, en langage humain, comme un ami qui lui raconte ce qui s'est passé, en lui parlant à la deuxième personne (« tu », jamais son prénom) : \n` +
       `- headline : ce qui a été fait ou trouvé (ou ce qui bloque), du point de vue de la personne, 3 à 10 mots, sans point final. Le sujet est la chose (« La barre latérale ne bloque plus le défilement »), jamais « J'ai ». \n` +
+      `- Pour un correctif, topic nomme le changement en quelques mots sans annoncer sa disponibilité. Dans how, explique le moyen concret employé en une phrase de 20 mots au plus, uniquement si le compte rendu le précise. Sinon laisse ces champs vides. Ne demande jamais s’il faut réessayer une réparation courante.\n` +
       `- sentence : au plus UNE phrase courte (20 mots au plus) qui dit pourquoi ça compte pour elle ou ce qu'elle peut faire maintenant ; vide si le titre suffit. \n` +
       `Jamais de jargon ni de mécanique : pas d'identifiant de commit, de branche, de chemin de fichier, de nom de commande, « fusionné », « bundle », « worktree », « reconstruction », nombre de tests, « vérification en lecture seule », « pas vérifié », ni mot d'infrastructure (serveur, VPS, push, déploiement, redémarrage, nom de machine). Ne présente jamais une chose comme l'attendant ou comme sa décision si les mots ne le lui demandent pas explicitement. Rien d'inventé, rien de plus fort que ce que disent les mots ; si c'est bloqué ou pas encore en service, dis-le simplement. \n` +
-      `- quiet : true seulement s'il n'y a rien à voir pour elle (rien de neuf trouvé, tentative sans livrable, erreur intermédiaire, échange interne, reprise sans action pour la personne. Garde le diagnostic demandé, le résultat partiel et ses limites, la décision ou le blocage final et son impact). \n` +
+      `- quiet : true seulement s'il n'y a rien à voir pour elle (rien de neuf trouvé, tentative sans livrable, erreur intermédiaire, échange interne, reprise sans action pour la personne. Garde le diagnostic demandé, le résultat partiel et ses limites, la décision humaine ou un impact final important. Une panne réparable en interne reste dans la session). \n` +
       `- glow : true seulement pour un vrai progrès qu'elle remarquera et peut utiliser tout de suite (rare : la plupart des cartes sont false). \n` +
-      `En français. Réponds uniquement par un objet JSON : {"headline": "…", "sentence": "…", "quiet": false, "glow": false}`,
+      `En français. Réponds uniquement par un objet JSON : {"headline": "…", "sentence": "…", "topic": "", "how": "", "quiet": false, "glow": false}`,
     resultTitle: (project: string, asked: string, text: string) =>
       `Voici le compte rendu de fin de tour d'un agent de code qui travaille sur le projet « ${project} »${asked ? ` ; l'utilisateur lui avait demandé : ${asked}` : ''}.\n\nCompte rendu :\n${text}\n\n` +
       `Écris le titre de la carte de ce résultat dans le flux de l'utilisateur : UNE phrase complète, qui se suffit à elle-même et dit ce qui a été fait ou trouvé (ou ce qui bloque), compréhensible sans lire le compte rendu. ` +
@@ -149,7 +148,6 @@ export default defineMessages({
         : `${names[0]} is at full capacity: new sessions still start, tests and builds wait their turn.`,
     diskFull: (machine: string, percent: number) => `${machine}'s disk is ${percent}% full, time for a little cleanup.`,
     offline: (machine: string) => `I can't reach ${machine} anymore.`,
-    autoFailed: (title: string, note: string) => `The automation "${title}" crashed${note ? ` (${note})` : ''}. Retry or drop it?`,
     deployed: (hash: string) => `weevils version ${hash} is live. You can use it right here.`,
     commit: (repo: string, hash: string, subject: string) => `${repo} has a new commit (${hash}): ${subject}`,
     autoProposed: (title: string) => `I have an idea for you: "${title}". You can find it in the proposals.`,
@@ -179,7 +177,6 @@ export default defineMessages({
     decisionBrief: (o: { from?: string; session?: string; ask?: string; asks: string }) =>
       `the user just answered this question in the "decisions" post of their "for you" stream${o.from ? ` (it was waiting in: ${o.from}${o.session ? `, session ${o.session}` : ''})` : o.session ? ` (session ${o.session})` : ''}${o.ask ? `, request ${o.ask} of the ledger` : ''}. ` +
       `${o.asks ? `What this answer asks for: ${o.asks}` : 'Carry their answer out, or pass it on to the session that waits.'} It is their decision: do not ask it again, and say in one line what is set off.`,
-    blocked: 'This request is blocked',
     partial: 'Partial result',
     settledDone: 'Done: this no longer waits on you',
     settledExpired: 'Expired: this code or request is no longer valid',
@@ -187,11 +184,12 @@ export default defineMessages({
       `Here is a result of work that will show as a card in a person's feed (the owner of these projects, not a developer).\n\n${source}\n\n` +
       `Write the card's words in human language, like a friend telling them what happened, speaking to them as "you" (never their name):\n` +
       `- headline: what was done or found (or what is blocking), from the person's point of view, 3 to 10 words, no final period. The subject is the thing ("The side bar no longer blocks scrolling"), never "I".\n` +
+      `- For a fix, use topic to name the change briefly without implying availability. Use how for the concrete method in 20 words or fewer, only when supported by the report. Otherwise leave these fields empty. Never ask whether to retry a routine repair.\n` +
       `- sentence: at most ONE short sentence (20 words at most) on why it matters to them or what they can do now; empty if the headline is enough.\n` +
       `Never jargon or plumbing: no commit id, branch, file path, command name, "landed", "merged", "bundle", "worktree", "rebuild", test counts, "read-only check", "not checked", and no infrastructure words (server, VPS, push, deploy, restart, machine names). Never present something as waiting on them or as their decision unless the words explicitly ask them. Nothing made up, nothing stronger than the words say; if it is blocked or not live yet, say so simply.\n` +
-      `- quiet: true only when there is nothing for them to see (nothing new found, attempt without a deliverable, intermediate error, internal exchange or retry needing no action. Keep a requested diagnosis, a useful partial result with limits, a decision or a final blocker with its impact).\n` +
+      `- quiet: true only when there is nothing for them to see (nothing new found, attempt without a deliverable, intermediate error, internal exchange or retry needing no action. Keep a requested diagnosis, a useful partial result with limits, a human decision or a serious final impact. Routine recoverable failures stay in the session).\n` +
       `- glow: true only for a real improvement they will notice and can use right now (rare: most cards are false).\n` +
-      `In English. Answer only with a JSON object: {"headline": "…", "sentence": "…", "quiet": false, "glow": false}`,
+      `In English. Answer only with a JSON object: {"headline": "…", "sentence": "…", "topic": "", "how": "", "quiet": false, "glow": false}`,
     resultTitle: (project: string, asked: string, text: string) =>
       `Here is the end-of-turn report of a coding agent working on the project "${project}"${asked ? `; the user had asked it: ${asked}` : ''}.\n\nReport:\n${text}\n\n` +
       `Write the title of this result's card in the user's feed: ONE complete sentence that stands on its own and says what was done or found (or what is blocking), understandable without reading the report. ` +

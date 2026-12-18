@@ -28,6 +28,8 @@ export interface Dispatch {
   outcome?: Outcome
   /** Concrete value identified in the same report, even without a code change. */
   delivery?: 'partial' | 'diagnosis'
+  /** A failed stop may justify a private repair review or a concrete, important user impact. */
+  followUp?: 'repair' | 'impact'
   reportAt?: number
   /** lastActivityAt of the session when it was last judged (a new stop is judged again). */
   judgedAt?: number

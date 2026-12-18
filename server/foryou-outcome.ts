@@ -1,8 +1,10 @@
-import type { AutoRun, Message, Snapshot } from '../shared/api.ts'
+import type { AutoRun, InterruptReason, Message, Snapshot } from '../shared/api.ts'
 import type { ForYouItem } from '../shared/foryou.ts'
 import type { Ask, Dispatch } from '../shared/ledger.ts'
 import { tr } from './i18n.ts'
 import M from './i18n/foryou.ts'
+
+export const technicalCut = (reason?: InterruptReason) => reason === 'died' || reason === 'api'
 
 type Signal = Pick<Message, 'role' | 'at' | 'coordination' | 'apiError' | 'stopped'>
 export type Attempt = 'internal' | 'error' | 'stopped'
@@ -20,6 +22,7 @@ interface Source {
   sessionId?: string
   at: number
   activityAt?: number
+  cut?: InterruptReason
   mediaIds?: string[]
 }
 type Assessment = { outcome: 'detail' | 'blocked' | 'partial' | 'diagnosis' | 'question'; report?: string }
@@ -89,9 +92,17 @@ export class ResultEvidence {
     if (latest) {
       const { ask, dispatch } = latest
       const { report, outcome, delivery } = dispatch
+      // A failed judgment pass may advance the read watermark while keeping
+      // the previous report. It cannot certify the new stop.
+      if (dispatch.reportAt && dispatch.judgedAt && dispatch.reportAt < dispatch.judgedAt && !i.mediaIds?.length)
+        return { outcome: 'detail' }
       const open = ask.status === 'open' || ask.status === 'dispatched'
       const final = ask.dispatches.at(-1) === dispatch
       const waiting = ask.dispatches.some(d => this.active.has(d.session))
+      // A dispatch can stop before its ledger verdict arrives. Its last line
+      // must not briefly count as a successful delivery in the meantime.
+      if (!outcome && !output && ask.from === 'user' && ask.status === 'dispatched' &&
+          (i.activityAt ?? this.activity.get(sid) ?? 0) > dispatch.at + 5000) return { outcome: 'detail' }
       if (outcome === 'done' && (ask.kind === 'question' || delivery === 'diagnosis') && report)
         return { outcome: 'diagnosis', report }
       if (outcome === 'question')
@@ -100,17 +111,18 @@ export class ResultEvidence {
         // A later successful dispatch supersedes the earlier attempt, including a partial delivery.
         if (!final && ask.status === 'done' && ask.dispatches.at(-1)?.outcome === 'done') return { outcome: 'detail' }
         if (output || delivery === 'partial') return { outcome: 'partial', report: report || run?.summary }
-        if (outcome === 'failed' && ask.from === 'user' && open && final && !waiting)
-          return { outcome: 'blocked', report: report || ask.title || ask.text }
+        if (outcome === 'failed' && dispatch.followUp === 'impact' && report && ask.from === 'user' && open && final && !waiting)
+          return { outcome: 'blocked', report }
         return { outcome: 'detail' }
       }
     }
+    if (technicalCut(i.cut) && !output) return { outcome: 'detail' }
     if (attempt || (run && !run.ok)) return { outcome: output ? 'partial' : 'detail', report: run?.summary }
     if (!output && (run || this.jobs.has(sid))) return { outcome: 'detail' }
   }
 }
 
 export function outcomeCard(item: ForYouItem): ForYouItem {
-  if (!item.outcome || item.outcome === 'diagnosis') return item
+  if (item.outcome !== 'partial') return item
   return { ...item, card: { head: tr(M)[item.outcome], line: item.card?.line } }
 }

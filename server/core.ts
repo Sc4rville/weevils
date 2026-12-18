@@ -4,7 +4,8 @@ import { originalInput, stopErrorOf, type StopError } from './transcripts.ts'
 import { currentSearch } from './search-activity.ts'
 import { customLayer } from './custom-layer.ts'
 import { BlockingAsks, blockingPush, blockingText, type Blocking } from './blocking-asks.ts'
-import { BossWakeups, followUpsAllowed, latestReplies, proactiveEnabled, safeToResume, schedulerOwnsStop, silentOutcome, wakeShown, wakeSpeaks, type Waiting, type WakeEvent } from './boss-wakeups.ts'
+import { attemptOf, technicalCut } from './foryou-outcome.ts'
+import { BossWakeups, folderBusy, maintenanceOnly, repairOnly, repairTarget, followUpsAllowed, latestReplies, proactiveEnabled, safeToResume, schedulerOwnsStop, silentOutcome, wakeShown, wakeSpeaks, type Waiting, type WakeEvent } from './boss-wakeups.ts'
 import { speedMode } from './request-handling.ts'
 import { isClaudeModel, isEffort } from '../shared/models.ts'
 import LivingResults from './i18n/living-results.ts'
@@ -1329,6 +1330,11 @@ export class Weevils {
         title = tr(P).waitingTitle(project)
         body = question
       } else if (ended && now - prev.since > 15_000) {
+        // A raw stop has no verdict yet. Dispatched work returns through its
+        // evaluated result, never a second notification of its last log line.
+        const transcript = this.store.get(s.id)
+        if ((transcript && attemptOf(transcript.messages)) || this.optimizers?.owns(s.id) || this.optimizers?.autoSession(s.id) ||
+            this.ledger?.asks('open').some(a => a.dispatches.some(d => d.session === s.id))) continue
         category = 'result'
         title = tr(P).doneTitle(project)
         body = notificationText(s.lastMessage ?? '')
@@ -1792,7 +1798,7 @@ export class Weevils {
       changed = true
       // Le flux « pour toi » la montre, même découverte tard (il écarte lui-même les sessions de test).
       this.foryou?.sessionTurn(s, 'cut')
-      if (now - s.interrupted.at > ANNOUNCE_WITHIN_MS) continue
+      if (technicalCut(s.interrupted.reason) || now - s.interrupted.at > ANNOUNCE_WITHIN_MS) continue
       // Une session de test (vérifier la détection elle-même) : montrée, jamais annoncée dans le vrai fil.
       if (isTestBrief(this.store.get(s.id)?.firstPrompt) || isScratchDir(s.cwd)) continue
       // Arrêtée par la limite de Claude et Codex peut prendre le relais : une seule annonce, celle du relais (server/relay.ts).
@@ -4640,7 +4646,9 @@ export class Weevils {
       .filter((m) => m.text && (m.role !== 'assistant' || (!silentOutcome(m.text) && m.apiError !== 'auth')))
     // One message per turn (latestReplies); a wake-up's, only when it has something to see or answer (wakeSpeaks).
     const one = latestReplies(shown)
-    return this.wakeups?.claims.some((c) => c.id === t.id && c.proactive) ? wakeShown(one) : one
+    const wake = this.wakeups?.claims.find(c => c.id === t.id && c.proactive)
+    if (this.bossTurns?.privateTurn?.(t.id) || maintenanceOnly(wake?.events)) return one.filter(m => m.role !== 'assistant')
+    return wake ? wakeShown(one) : one
   }
 
   /** A follow-up turn (no message of yours started it): the one message of yours its events are about, if one. */
@@ -4836,6 +4844,20 @@ export class Weevils {
     return this.bossTranscripts().some((t) => t.messages.some((m) => m.role === 'assistant' && !m.apiError && !silentOutcome(m.text)))
   }
 
+  /** Recheck after queueing and again after asynchronous preparation. The
+   * original request, current stop and execution rights must still agree. */
+  private currentRepair(e: WakeEvent): boolean {
+    const ask = e.request && this.ledger?.ask(e.request)
+    if (!ask || !e.session || Date.now() - e.at >= 86400_000 || this.mainStoppedAt >= (e.activity ?? e.at)) return false
+    const sessions = this.sessions()
+    const s = sessions.find(x => x.id === e.session)
+    if (!s || this.bossSkips(s) || this.store.get(s.id)?.messages.at(-1)?.stopped ||
+        this.optimizers?.owns(s.id) || this.optimizers?.autoSession(s.id)) return false
+    const event = repairTarget(ask, s)
+    if (!event || event.key !== e.key || event.activity !== e.activity || event.at !== e.at) return false
+    return !folderBusy(s, sessions)
+  }
+
   private async pumpTurns() {
     const turns = this.bossTurns
     if (!turns || this.turnStarting || this.spareStarting) return
@@ -4936,23 +4958,28 @@ export class Weevils {
         const events = wakeups!.claim(id, true, now, speedMode())
         if (!events.length) return
         // Reuse cheap state/question judgements; one short Haiku pass rejects routine/no-result batches.
-        const useful = await this.triageWakeups(events)
+        // The ledger already evaluated a repair. Keep its review private and
+        // inside the same launch budget as all other follow-ups.
+        const useful = repairOnly(events) || await this.triageWakeups(events)
         if (useful === null) { wakeups!.defer(id); return }
-        if(turns.queue.length&&this.bossMainLane){if(useful)turns.enqueue('',undefined,events,true,id);else wakeups!.defer(id);return}
+        if(turns.queue.length&&(this.bossMainLane || maintenanceOnly(events))){if(useful)turns.enqueue('',undefined,events,true,id);else wakeups!.defer(id);return}
         if (turns.queue.length) turns.foldEvents(events)
         else if (useful) turns.enqueue('', undefined, events, true,id)
         else return
-      } else if (canWake()) {
+      } else if (canWake() && !maintenanceOnly(turns.queue[0]?.events)) {
         turns.foldEvents(wakeups!.claim(id, false, now, speedMode()))
       }
       turns.preferUser()
       const head = turns.queue[0]
       if (head?.proactive && !canWake()) return
+      const outdated = () => head?.proactive && repairOnly(head.events) && !head.events!.every(e => this.currentRepair(e))
+      if (head && outdated()) return turns.discardRepair(head)
       this.syncBossJournal()
       const ledger = [this.ledger?.digest(undefined, queuedCids(head)) ?? '', relevantKnowledge(this.ledger?.knowledge() ?? [], withoutContext(head?.text ?? ''))].filter(Boolean).join('\n\n')
       const turn = await turns.prepare({ id, claude: bossClaude(), memory: this.bossMemory(), ledger, live: this.bossLive(now), ...(head?.events?.length ? { waiting: this.waitingOnUser(now) } : {}), speaks: this.speakerLang(), chat: (text) => chatDigest(WEEVBOOK_DIR, text) })
       // Preparation can await summaries. A user who spoke in the meantime takes the next turn.
       if (head?.proactive && (turns.preferUser() || !canWake() || !wakeups!.canLaunch(Date.now()))) return
+      if (head && outdated()) return turns.discardRepair(head)
       if (head && turns.mergePrepared(head)) return
       if (turn.policy) {
         const current = turns.policy(head?.text ?? '', turn.policy.complexity)
@@ -5365,11 +5392,12 @@ export class Weevils {
   private waitingOnUser(now: number): Waiting[] {
     const out: Waiting[] = [...(this.foryou?.waitingOnUser(now) ?? [])]
     for (const a of this.ledger?.view().asks ?? []) {
+      if (a.dispatches.at(-1)?.outcome === 'failed') continue
       if ((a.status === 'open' || a.status === 'dispatched') && now - a.progressAt >= 6 * 3600_000 && now - a.progressAt < 3 * 86400_000)
         out.push({ key: `ask:${a.id}:${a.progressAt}`, summary: `Request ${a.id} (${a.status}, no progress for ${Math.round((now - a.progressAt) / 3600_000)} h): ${a.text}` }) // i18n-ignore: model context, never shown
     }
     for (const s of this.sessions()) {
-      if (s.status !== 'interrupted' || !s.interrupted || s.archived || isScratchDir(s.cwd) || this.optimizers?.owns(s.id) || this.bossTurns?.isTurn(s.id)) continue
+      if (s.status !== 'interrupted' || !s.interrupted || technicalCut(s.interrupted.reason) || s.archived || isScratchDir(s.cwd) || this.optimizers?.owns(s.id) || this.bossTurns?.isTurn(s.id)) continue
       out.push({ key: `cut:${s.noticeId ?? `${s.id}:${s.interrupted.at}`}`, summary: `Session ${s.id.slice(0, 8)} « ${s.title} » cut mid-work (${s.interrupted.reason})` }) // i18n-ignore: model context, never shown
     }
     return out
@@ -5450,7 +5478,7 @@ export class Weevils {
       if (this.toSession(t, now).status === 'working') continue
       const text = t.messages.filter((m) => m.role === 'assistant').at(-1)?.text?.trim() ?? ''
       wakeups.markTold(id)
-      if (!text || !wakeSpeaks(text)) continue
+      if (maintenanceOnly(wakeups.claims.find(c => c.id === id)?.events) || !text || !wakeSpeaks(text)) continue
       console.log(`[weevboss] proactive turn ${id.slice(0, 8)} spoke up`)
       if (this.push.enabled) void this.push.send({ title: 'weevboss', body: humanFeedText(text).replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/\*\*|__/g, '').replace(/\s+/g, ' ').trim().slice(0, 220), url: '/#boss', tag: `boss-${id}`, category: 'result' })
     }

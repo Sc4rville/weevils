@@ -106,3 +106,9 @@ it('retains acceptedAt and trusted identity in the durable SideTalk handoff',asy
 })
 
 it('keeps new questions with main when the canonical inline runtime is absent',()=>{w.inlineRuntime=null;expect(w.mainDeliveryOwner('what is a queue','unwired-original-key')).toBe('main')})
+
+it('manual side-talk RPC cannot append an unvalidated inline request',async()=>{
+ const t=w.sideTalks.inlineSay('what is a queue','protected-inline-root-key',false)
+ await expect(w.sideTalkAct(t.id,'say','apply a patch','forged-manual-input-key')).rejects.toThrow()
+ expect(t.turns.some((turn:any)=>turn.key==='forged-manual-input-key')).toBe(false)
+})

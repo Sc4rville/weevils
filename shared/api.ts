@@ -805,6 +805,7 @@ export interface SideTalkView {
   /** Durable ordinary-composer question group, anchored by the outbox message id. */
   inline?: { root: string }
   inlinePending?: true
+  inlineActive?: string
   inlineOperations?: {
     id: string
     state: 'pending' | 'running' | 'completed' | 'uncertain' | 'revoked'

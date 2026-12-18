@@ -214,7 +214,7 @@ export class SideTalks {
       if (op?.state === 'completed') {
         const last = op.attempts.at(-1)
         if (last && !x.turns.some((t) => t.operation === op.id && t.who === 'boss')) {
-          base.turns = [...x.turns, { who: 'boss', text: last.partial, at: this.now(), operation: op.id }]
+          base.turns = [...x.turns, { who: 'boss', text: last.visiblePartial??last.partial, at: op.completedAt??last.exit?.at??this.now(), operation: op.id }]
         }
         return base
       }
@@ -225,7 +225,7 @@ export class SideTalks {
           for (const a of op.attempts) if (['prepared', 'launching', 'started'].includes(a.state)) a.state = 'uncertain'
         }
       }
-      return { ...base, suspended: true, turns: x.turns.map((t) => t.who === 'you' && (!op || op.requests.some((q) => q.key === t.key)) ? { ...t, waiting: true } : t) }
+      return { ...base, suspended: true, turns: this.shownTurns(x).map((t) => t.who === 'you' && (!op || op.requests.some((q) => q.key === t.key)) ? { ...t, waiting: true } : t) }
     }
     const lastBoss = x.turns.map((t) => t.who).lastIndexOf('boss')
     const open = x.turns.map((t, i) => (i > lastBoss && t.who === 'you' && !t.kind ? i : -1)).filter((i) => i >= 0)
@@ -243,12 +243,28 @@ export class SideTalks {
     durable ||= this.talks.some((t) => !!t.inline)
     const cut = this.now() - KEEP_MS
     this.talks = this.talks.filter((x) => !!x.inline || !x.closedAt || x.closedAt > cut)
+    const previous=this.talks.map(t=>[t,t.turns] as const)
+    try {
+      for(const t of this.talks)if(t.inline)t.turns=this.shownTurns(t)
     fs.mkdirSync(path.dirname(this.file), { recursive: true })
     fs.writeFileSync(`${this.file}.tmp`, JSON.stringify(this.talks, null, 1), { mode: 0o600 })
     if (durable) { const fd = fs.openSync(`${this.file}.tmp`, 'r'); try { fs.fsyncSync(fd) } finally { fs.closeSync(fd) } }
     fs.renameSync(`${this.file}.tmp`, this.file)
     if (durable) { const fd = fs.openSync(path.dirname(this.file), 'r'); try { fs.fsyncSync(fd) } finally { fs.closeSync(fd) } }
+    } catch(error) {for(const [t,turns] of previous)t.turns=turns;throw error}
     this.d.changed()
+  }
+
+  /** Completion was already committed by the operation owner; normalize its one visible answer atomically. */
+  private shownTurns(t:SideTalk):SideTurn[] {
+    const turns=[...t.turns]
+    for(const op of t.operations??[]){
+      const a=op.attempts.at(-1)
+      if(op.state==='completed'&&a?.state==='completed'&&a.exit?.event==='close'&&a.exit.code===0&&!turns.some(turn=>turn.who==='boss'&&turn.operation===op.id)){
+        turns.push({who:'boss',operation:op.id,text:(a.visiblePartial??a.partial).replace(/\[\[[a-z:-]+\]\]/gi,'').trim(),at:op.completedAt??a.exit.at})
+      }
+    }
+    return turns
   }
 
   get(id: string) { return this.talks.find((x) => x.id === id) }
@@ -283,7 +299,7 @@ export class SideTalks {
     if (existing) { this.save(true); return existing }
     const latest = this.talks.filter((x) => x.inline && !x.closedAt).sort((a,b) => (b.turns.findLast(t=>t.who==='you')?.at??b.at)-(a.turns.findLast(t=>t.who==='you')?.at??a.at))[0]
     const root = intake?.root ?? (followup && latest ? latest.inline!.root : key)
-    const talk = this.talks.find((x) => x.inline?.root === root) ?? this.create({ inline: { root } })
+    const talk = this.talks.find((x) => x.inline?.root === root) ?? this.createTalk({ inline: { root } })
     return this.say(talk.id,text,key,false,intake)
   }
   inlineOperation(id: string): InlineOperation | undefined { return this.talks.flatMap(t=>t.operations??[]).find(o=>o.id===id) }
@@ -321,10 +337,14 @@ export class SideTalks {
 
   /** The open ones, as the app shows them. */
   view(): SideTalkView[] {
-    return this.talks.filter((x) => !x.closedAt || x.inline).map((x) => ({ id: x.id, ...(x.inline ? { inline: x.inline, ...(x.suspended ? { inlinePending: true as const } : {}), inlineOperations: (x.operations ?? []).map(({ id, state, requests, attempts }) => ({ id, state, requests, attempts: attempts.map(({ id, engine, state, partial, nativeId }) => ({ id, engine, state, partial, ...(nativeId ? { nativeId } : {}) })) })) } : {}), ...(x.session ? { session: x.session } : {}), ...(x.page ? { page: x.page } : {}), ...(x.quote ? { quote: x.quote } : {}), ...(x.where ? { where: x.where } : {}), at: x.at, open: x.open, turns: x.turns.map((t) => ({ who: t.who, text: t.text, at: t.at, ...(t.operation ? { operation: t.operation } : {}), ...(t.kind ? { kind: t.kind } : {}), ...(t.devil ? { devil: true as const } : {}), ...(t.waiting && x.running ? { waiting: true as const } : {}), ...(t.who === 'you' && t.key ? { key: t.key } : {}) })), ...(x.topic ? { topic: x.topic } : {}), ...(!x.suspended && (x.running || x.turns.some((t) => t.waiting)) ? { working: true, doing: (x.running ? this.d.doing?.(x.running) : undefined) ?? this.doings.get(x.id), ...(this.drafts.get(x.id) ? { draft: withoutOpenSecret(this.drafts.get(x.id)!) } : {}) } : {}) }))
+    return this.talks.filter((x) => !x.closedAt || x.inline).map((x) => ({ id: x.id, ...(x.inline ? { inline: x.inline, ...(x.suspended ? { inlinePending: true as const } : {}), ...(x.running?{inlineActive:x.operations?.find(o=>o.dispatchId===x.running)?.id}:{}), inlineOperations: (x.operations ?? []).map(({ id, state, requests, attempts }) => ({ id, state, requests, attempts: attempts.map(({ id, engine, state, partial, visiblePartial, nativeId }) => ({ id, engine, state, partial:visiblePartial??partial, ...(nativeId ? { nativeId } : {}) })) })) } : {}), ...(x.session ? { session: x.session } : {}), ...(x.page ? { page: x.page } : {}), ...(x.quote ? { quote: x.quote } : {}), ...(x.where ? { where: x.where } : {}), at: x.at, open: x.open, turns: this.shownTurns(x).map((t) => ({ who: t.who, text: t.text, at: t.at, ...(t.operation ? { operation: t.operation } : {}), ...(t.kind ? { kind: t.kind } : {}), ...(t.devil ? { devil: true as const } : {}), ...(t.waiting && x.running ? { waiting: true as const } : {}), ...(t.who === 'you' && t.key ? { key: t.key } : {}) })), ...(x.topic ? { topic: x.topic } : {}), ...(!x.suspended && (x.running || x.turns.some((t) => t.waiting)) ? { working: true, doing: (x.running ? this.d.doing?.(x.running) : undefined) ?? this.doings.get(x.id), ...(this.drafts.get(x.id) ? { draft: withoutOpenSecret(this.drafts.get(x.id)!) } : {}) } : {}) }))
   }
 
-  create(o: { inline?: { root: string }; quote?: string; where?: string; session?: string; page?: string; explain?: boolean }): SideTalk {
+  create(o: { quote?: string; where?: string; session?: string; page?: string; explain?: boolean }): SideTalk {
+    // Public/manual creation cannot claim internal inline ownership, even with extra JSON fields.
+    return this.createTalk({quote:o.quote,where:o.where,session:o.session,page:o.page,explain:o.explain})
+  }
+  private createTalk(o: { inline?: { root: string }; quote?: string; where?: string; session?: string; page?: string; explain?: boolean }): SideTalk {
     // At most MAX_OPEN beside one thread (weevboss's, or one session's). A page's talks are the page's: never counted,
     // never closed to make room.
     const open = this.talks.filter((x) => !x.inline && !x.closedAt && x.session === o.session && !x.page)
@@ -556,14 +576,15 @@ export class SideTalks {
     t.runningSince = undefined
     t.runningDevil = undefined
     const before=t.turns
-    t.turns = [...t.turns, turn].slice(t.inline ? 0 : -MAX_TURNS)
+    const existing=t.inline&&turn.operation?t.turns.findIndex(x=>x.who==='boss'&&x.operation===turn.operation):-1
+    t.turns = existing>=0?t.turns.map((x,i)=>i===existing?turn:x):[...t.turns, turn].slice(t.inline ? 0 : -MAX_TURNS)
     if (!t.inline && turn.who === 'boss' && !turn.kind) this.retopic(id)
     this.d.ready?.()
     if (turn.cost !== undefined) console.log(`[side talk] ${id.slice(0, 8)} · ${turn.ms} ms · $${turn.cost.toFixed(4)} · cache ${turn.cached ?? 0} read, ${turn.written ?? 0} written, ${turn.fresh ?? 0} fresh`)
     try { this.save() } catch(error) {
       t.turns=before;t.suspended=true
       const op=t.operations?.at(-1)
-      if(op&&op.state!=='revoked')op.state='uncertain'
+      if(op&&op.state!=='revoked'&&op.state!=='completed')op.state='uncertain'
       try { this.stoppers.get(id)?.() } catch { /* retain exact owned cancellation */ }
       try { this.save(true) } catch { console.error('[inline] completion persistence unavailable; operation held') }
       return
@@ -623,7 +644,7 @@ export class SideTalks {
     const lines = [
       ...open.map((x) => {
         const doing = x.running ? this.d.doing?.(x.running) : undefined
-        return `- ${x.inline ? `Read-only inline exchange: ${x.turns.slice(-6).map((t) => `${t.who}: ${clip(t.text, 1500)}`).join(" / ")} ` : ""}« ${talkTitle(x)} »: ${x.running ? `answering now${doing ? `, ${doing}` : ''}` : `open, last word ${sinceWhen(x.turns.at(-1)!.at, now)}`}` // i18n-ignore: model context, never shown
+        return `- ${x.inline ? `Read-only inline exchange: ${this.shownTurns(x).slice(-6).map((t) => `${t.who}: ${clip(t.text, 1500)}`).join(" / ")} ` : ""}« ${talkTitle(x)} »: ${x.running ? `answering now${doing ? `, ${doing}` : ''}` : `open, last word ${sinceWhen(x.turns.at(-1)!.at, now)}`}` // i18n-ignore: model context, never shown
       }),
       ...closed.map((x) => `- « ${talkTitle(x)} », closed ${sinceWhen(x.closedAt!, now)}: ${x.summary}`), // i18n-ignore: model context, never shown
     ]

@@ -48,6 +48,7 @@ export interface InlineAttempt {
   exit?: ProviderExit
   state: 'prepared' | 'launching' | 'started' | 'completed' | 'quota' | 'uncertain' | 'revoked'
   partial: string
+  visiblePartial?: string
   error?: string
   failure?: StopError & { kind?: string; code?: string; scope?: 'account' | 'model' | 'unknown'; model?: string; resetAt?: number | null }
   quotaPublication?: InlineQuotaPublication
@@ -77,6 +78,7 @@ export interface InlineOperation {
   contextAt?: number
   attempts: InlineAttempt[]
   fallbackUsed: boolean
+  completedAt?: number
   continuity?: { policySince: number; sourceAttempt: string; failedAt: number }
 }
 export interface InlineSelection { engine: Tool; machine: string; account: string; accountGeneration?: string; model?: string; effort?: string; binding?: BossBindingSnapshot; request?: BossRouteRequest; route?: Extract<BossRoute,{permitted:true}> }
@@ -107,7 +109,9 @@ export async function runInlineOperation(op: InlineOperation, brief: string, hoo
   const owns = () => hooks.owns?.() === true && op.state !== 'revoked'
   const save = () => {
     if (!owns() || !hooks.persistInline) throw new InlinePending(true)
-    try { hooks.persistInline() } catch { throw new InlinePending(true) }
+    const previous=op.attempts.map(a=>[a,a.visiblePartial] as const)
+    for(const a of op.attempts)a.visiblePartial=a.partial
+    try { hooks.persistInline() } catch { for(const [a,partial] of previous)a.visiblePartial=partial;throw new InlinePending(true) }
   }
   if (!owns() || !hooks.persistInline || op.state === 'uncertain') throw new InlinePending(true)
   if (!runtime) throw new InlinePending()
@@ -176,7 +180,7 @@ export async function runInlineOperation(op: InlineOperation, brief: string, hoo
     if (!allowedByPolicy()) throw new InlinePending()
     // A previous launch without an explicit terminal quota cannot be replayed automatically.
     if (op.attempts.some((a) => a.state !== 'quota')) throw new InlinePending(true)
-    const attempt: InlineAttempt = { ...selected, id: crypto.randomUUID(),launchAt:Date.now(), state: 'prepared', partial: '' }
+    const attempt: InlineAttempt = { ...selected, id: crypto.randomUUID(),launchAt:Date.now(), state: 'prepared', partial: '',visiblePartial:'' }
     if (op.attempts.length) {
       if (op.fallbackUsed) throw new InlinePending()
       op.fallbackUsed = true
@@ -242,6 +246,7 @@ export async function runInlineOperation(op: InlineOperation, brief: string, hoo
       attempt.state = 'completed'
       attempt.partial = answer.text
       op.state = 'completed'
+      op.completedAt=Date.now()
       save()
       return answer
     } catch (error) {

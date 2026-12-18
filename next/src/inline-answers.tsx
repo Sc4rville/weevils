@@ -13,7 +13,7 @@ export function InlineAnswers({ root }: { root: string }) {
   const t = useT(TM)
   if (!talk) return null
   const operations=talk.inlineOperations??[]
-  const active=operations.find(o=>o.state==='running')??operations.find(o=>o.state==='pending')
+  const active=operations.find(o=>o.id===talk.inlineActive)??operations.find(o=>o.state==='running')??operations.find(o=>o.state==='pending')
   return <div className="nx-inline-answers" data-inline-root={root}>
     {operations.map((op,i)=>{
       const answer=talk.turns.find(turn=>turn.operation===op.id&&turn.who==='boss')
@@ -25,7 +25,7 @@ export function InlineAnswers({ root }: { root: string }) {
         {op.state==='revoked'&&!answer&&<span className="who">{t.stoppedHere}</span>}
         {answer&&<div className="nx-inline-turn boss" data-mid={inlineAnswerId(op.id)}>{answer.kind==='failed'&&<span className="who">{t.inlineFailed}</span>}<Prose text={answer.text}/></div>}
         {isActive&&talk.inlinePending&&<span className="who">{t.inlinePending}</span>}
-        {isActive&&talk.working&&<>
+        {isActive&&talk.working&&!answer&&op.state!=='completed'&&<>
           <StreamedDraft k={`side:${talk.id}`} snap={talk.draft} conv={`side:${talk.id}`} frame={words=><div className="nx-inline-turn boss">{words}</div>}>{part=><Prose text={part}/>}</StreamedDraft>
           {!talk.draft&&<Presence author="weevboss"/>}
         </>}

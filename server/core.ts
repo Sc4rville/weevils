@@ -5186,6 +5186,7 @@ export class Weevils {
   async sideTalkAct(id: string, what: 'say' | 'close' | 'stop', text: string, key?: string, devil = false): Promise<void> {
     const local = this.sideTalks?.get(id) ? this.sideTalks : this.sessionTalks.get(id) ? this.sessionTalks : null
     if (local) {
+      if(what==='say'&&local.get(id)?.inline)throw new OutboxError(409,tr(OutboxM).invalid)
       if (what === 'say') local.say(id, text, key, devil)
       else if (what === 'stop') local.stop(id)
       else void local.close(id)

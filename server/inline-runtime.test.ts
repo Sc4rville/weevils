@@ -136,3 +136,50 @@ it('counts uncertain live children against the two slots and only frees one afte
  old.hooks.draft('late words must not become an answer')
  expect(old.attempt.partial).toBe('partial')
 })
+
+it('public snapshots never advance a partial beyond its last durable publication during sustained I/O failure',async()=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'inline-publication-'))
+ let sync:ReturnType<typeof vi.spyOn>|undefined
+ const talks=new SideTalks(dir,{fork:async(_t,b,_id,h)=>runInlineOperation(h!.operation!,b,h!,{
+  context:async()=> 'context',select:async()=>({engine:'claude',account:'account',machine:'here',accountGeneration:'g1'}),eligible:async()=>true,continuity:async()=>false,quota:async o=>({observationId:o.id,status:'unscoped'}),run:async(_s,_a,_c,h)=>{
+   h.started('native');h.stoppable!(()=>{});h.draft('Words already shown.')
+   sync=vi.spyOn(fs,'fsyncSync').mockImplementation(()=>{throw Error('persistent I/O failure')})
+   h.draft('New words not yet committed.')
+   await new Promise(r=>setTimeout(r,200))
+   throw new SideTurnFailure('stream closed','New words not yet committed.',false)
+  }
+ }),fold:async()=>null,record:()=>{},changed:()=>{}})
+ const t=talks.inlineSay('what is a queue','publication-original-key',false)
+ await new Promise(r=>setTimeout(r,250))
+ expect(talks.view().find(x=>x.id===t.id)!.inlineOperations![0].attempts[0].partial).toBe('Words already shown.')
+ sync!.mockRestore()
+ talks.create({})
+ const loaded=new SideTalks(dir,{fork:async()=>{throw new InlinePending()},fold:async()=>null,record:()=>{},changed:()=>{}})
+ expect(loaded.view().find(x=>x.id===t.id)!.inlineOperations![0].attempts[0].partial).toBe('Words already shown.')
+})
+it('a durable completed operation retains one answer if later metrics/turn persistence fails',async()=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'inline-completion-'))
+ let sync:ReturnType<typeof vi.spyOn>|undefined
+ const talks=new SideTalks(dir,{fork:async(_t,b,_id,h)=>runInlineOperation(h!.operation!,b,h!,{
+  context:async()=> 'context',select:async()=>({engine:'claude',account:'account',machine:'here',accountGeneration:'g1'}),eligible:async()=>true,continuity:async()=>false,quota:async o=>({observationId:o.id,status:'unscoped'}),run:async(_s,a,_c,h)=>{
+   h.started('native')
+   const real=fs.fsyncSync;let writes=0
+   sync=vi.spyOn(fs,'fsyncSync').mockImplementation(fd=>{if(++writes>2)throw Error('metrics persistence failed');real(fd)})
+   return{text:'A complete useful answer. [[setup:fake]]',exit:{event:'close',at:Date.now(),code:0,signal:null,nativeId:'native',attemptRef:a.id,generation:'g1'}}
+  }
+ }),fold:async()=>null,record:()=>{},changed:()=>{}})
+ const t=talks.inlineSay('what is a queue','completion-original-key',false)
+ await tick();await tick()
+ expect(talks.view().find(x=>x.id===t.id)!.turns.filter(x=>x.who==='boss').map(x=>x.text)).toEqual(['A complete useful answer.'])
+ sync!.mockRestore()
+ const loaded=new SideTalks(dir,{fork:async()=>{throw new InlinePending()},fold:async()=>null,record:()=>{},changed:()=>{}})
+ expect(loaded.view().find(x=>x.id===t.id)!.turns.filter(x=>x.who==='boss').map(x=>x.text)).toEqual(['A complete useful answer.'])
+})
+
+it('extra client fields on manual creation cannot assign inline ownership or claim a root',()=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'inline-manual-owner-'))
+ const talks=new SideTalks(dir,{fork:async()=>({text:'manual answer'}),fold:async()=>null,record:()=>{},changed:()=>{}})
+ const t=talks.create({inline:{root:'forged-root-key'},quote:'a manual selection'} as never)
+ expect(t.inline).toBeUndefined()
+ expect(talks.inlineMessages()).toEqual([])
+})

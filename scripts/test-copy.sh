@@ -55,7 +55,7 @@ case "$cmd" in
     guard_dir "$deps"
     "$DOCKER" image inspect "$IMAGE" >/dev/null 2>&1 || "$DOCKER" build -q -t "$IMAGE" "$here/test-copy" >/dev/null
     # The app: a copy of the checkout (server, shared, built app), never the checkout itself.
-    mkdir -p "$DIR/app/node_modules" "$DIR/projects" "$DIR/tmux-$(id -u)"
+    mkdir -p "$DIR/bin" "$DIR/app/node_modules" "$DIR/projects" "$DIR/tmux-$(id -u)"
     chmod 700 "$DIR/tmux-$(id -u)"
     for part in server shared dist next/dist package.json; do
       if [ -e "$checkout/$part" ]; then
@@ -63,6 +63,7 @@ case "$cmd" in
         cp -R "$checkout/$part" "$DIR/app/$part"
       fi
     done
+    ln -sf /copy/app/server/weevils-cli "$DIR/bin/weevils"
     # WEEVILS_COPY_CLAUDE=1: a real Claude Code in the copy — the installed binary (read-only) and only the current
     # access token of this machine's login (never the refresh token: refreshing a copy would sign the original out).
     claude_mount=()
@@ -93,7 +94,9 @@ json.dump({"hasCompletedOnboarding":True,"oauthAccount":{k:a[k] for k in ("accou
 p=os.path.join(os.environ.get("CODEX_HOME",os.path.expanduser("~/.codex")),"auth.json")
 a=json.load(open(p));t=a.get("tokens",{})
 if not t.get("access_token") or not t.get("id_token"): raise SystemExit("subscription Codex access unavailable")
-json.dump({"auth_mode":"chatgpt","tokens":{k:t[k] for k in ("access_token","id_token","account_id") if k in t}},sys.stdout)' > "$DIR/.codex/auth.json")
+out={"auth_mode":"chatgpt","tokens":{**{k:t[k] for k in ("access_token","id_token","account_id") if k in t},"refresh_token":""}}
+if a.get("last_refresh"): out["last_refresh"]=a["last_refresh"]
+json.dump(out,sys.stdout)' > "$DIR/.codex/auth.json")
       ln -sf /opt/codex/bin/codex.js "$DIR/bin/codex"
       codex_mount=(-v "$cx:/opt/codex:ro" -e PATH=/copy/bin:/usr/local/bin:/usr/bin:/bin)
     fi
@@ -105,7 +108,7 @@ json.dump({"auth_mode":"chatgpt","tokens":{k:t[k] for k in ("access_token","id_t
       --label weevils-test-copy="$name" "${claude_mount[@]}" "${codex_mount[@]}" -e WEEVILS_THREADS="${WEEVILS_THREADS:-}" -e WEEVILS_PROVIDER="${WEEVILS_PROVIDER:-}" -e WEEVILS_STRUCTURED="${WEEVILS_STRUCTURED:-}" \
       -p "127.0.0.1:$port:$port" \
       -v "$DIR:/copy" -v "$deps:/copy/app/node_modules:ro" \
-      -e HOME=/copy -e TMUX_TMPDIR=/copy -e LANG=C.UTF-8 -e WEEVILS_LANG="${WEEVILS_LANG:-en}" \
+      -e PATH=/copy/bin:/usr/local/bin:/usr/bin:/bin -e HOME=/copy -e TMUX_TMPDIR=/copy -e LANG=C.UTF-8 -e WEEVILS_LANG="${WEEVILS_LANG:-en}" \
       -e WEEVILS_PORT="$port" -e WEEVILS_HOOK_PORT=$((port + 1)) -e WEEVILS_ORCHESTRATOR="${WEEVILS_COPY_ORCHESTRATOR:-0}" -e WEEVILS_MACHINE=test-copy \
       -e WEEVILS_HOST=0.0.0.0 -e WEEVILS_ALLOW_LOCAL_VOICE=1 \
       -w /copy/app "$IMAGE" "${run[@]}" >/dev/null

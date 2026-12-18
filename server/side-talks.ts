@@ -139,6 +139,8 @@ export interface ForkHooks {
   persistInline?: () => void
   /** The person's message alone (the brief wraps it): what it needs is decided on it (server/boss-live.ts turnWeight). */
   said: string
+  /** Owned child lifecycle evidence, including close after cancellation/timeout; never an answer callback. */
+  closed?: (exit: import('./side-turn-failure.ts').ProviderExit) => void
   /** The words being written, as they come. */
   draft: (text: string) => void
   /** The turn runs under another id than the one asked (a process started ahead keeps its own). */
@@ -255,7 +257,7 @@ export class SideTalks {
   /** Keep original direct-user ids and text; retries never create another group or turn. */
   inlineCapacity(key: string, reserved = 0): boolean {
     return this.talks.some((x) => x.inline && x.turns.some((t) => t.key === key)) ||
-      this.talks.filter((x) => x.inline && (x.running || x.turns.some((t) => t.waiting))).length + reserved < 12
+      this.talks.reduce((n,x)=>n+(x.inline?(x.operations?.filter(o=>['pending','running','uncertain'].includes(o.state)).length??x.turns.filter(t=>t.waiting).length):0),0) + reserved < 12
   }
 
   /** Called by the shared runtime owner after new verified availability/policy evidence. No timer/retry loop. */
@@ -377,7 +379,7 @@ export class SideTalks {
       this.save(true)
       return
     }
-    if (t.inline && this.talks.filter((x) => x.inline && x.running).length >= 2) { this.save(); return }
+    if (t.inline && this.talks.filter((x) => x.inline && (x.running || this.stoppers.has(x.id)&&x.operations?.some(o=>o.attempts.some(a=>!a.exit&&a.transportBegun)))).length >= 2) { this.save(); return }
     // Messages for the devil model and for weevboss are answered apart, in the order they were said.
     const existing = t.inline ? t.operations?.find((x) => x.state === 'pending' || x.state === 'uncertain') : undefined
     const waiting = t.turns.filter((x) => x.waiting && (!existing || existing.requests.some((q) => q.key === x.key)))
@@ -415,7 +417,7 @@ export class SideTalks {
       ...(operation ? {
         operation,
         owns: () => this.get(id)?.running === run && !this.get(id)?.closedAt && operation.state !== 'revoked',
-        persistInline: () => { if (this.get(id)?.running === run && !this.get(id)?.closedAt) this.save(true) },
+        persistInline: () => { if(this.get(id)?.operations?.includes(operation)&&operation.dispatchId===run)this.save(true);else throw new InlinePending(true) },
       } : {}),
       draft: (words) => {
         if (words.trim() && firstResponseMs === undefined) {

@@ -11,7 +11,7 @@ Only authenticated direct-user questions qualify. The conservative English/Frenc
 without punctuation and rejects instructions, mixed question/action requests, approvals, corrections, cancellations,
 links, multiline input and uncertain forms. These continue through the ordered main lane. Attachments and signed
 agent/scheduler messages retain their normal owner. Two inline children may run concurrently, with twelve pending
-groups including outbox reservations; overflow enters the main lane at admission.
+questions including outbox reservations; overflow enters the main lane at admission.
 
 Outbox stores the resolved owner and group root with the original key, body hash, acceptance time and ordering.
 Retries keep that first decision. An accepted inline request never falls through to main because capacity/activity

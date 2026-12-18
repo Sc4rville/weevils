@@ -279,3 +279,17 @@ for (const scope of ['model', 'unknown'] as const) it(`${scope} quota scope cann
   expect(select).toHaveBeenCalledOnce()
   expect(op.fallbackUsed).toBe(false)
 })
+
+it('a structured authentication failure cannot be upgraded by quota-looking prose in that same event',async()=>{
+ const op=operation(),h=harness(op),quota=vi.fn()
+ await expect(runInlineOperation(op,'brief',h.hooks,runtime({quota,run:async()=>{throw new SideTurnFailure('Authentication failed while fetching quota','',true,{engine:'claude',at:Date.now(),code:'authentication_error',scope:'unknown'})}}))).rejects.toBeInstanceOf(InlinePending)
+ expect(quota).not.toHaveBeenCalled();expect(op.attempts[0].failure?.reason).toBe('auth')
+})
+it('missing native/attempt binding on a close-shaped object cannot launch a counterpart',async()=>{
+ const op=operation(),h=harness(op)
+ const r=runtime({run:async()=>{throw closedQuota()}})
+ // Bypass the test harness transport attestation to model an unbound external callback.
+ r.run=async()=>{throw closedQuota()}
+ await expect(runInlineOperation(op,'brief',h.hooks,r)).rejects.toBeInstanceOf(InlinePending)
+ expect(op.attempts).toHaveLength(1);expect(op.fallbackUsed).toBe(false)
+})

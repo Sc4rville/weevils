@@ -111,3 +111,26 @@ it('pins follow-up targeting independently of later answer completion and group 
  expect(follow.operations?.at(-1)?.root).toBe('first-group-original-key')
  expect(follow.turns.at(-1)?.text).toBe('why is that')
 })
+
+it('counts uncertain live children against the two slots and only frees one after exact late close evidence',async()=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'inline-slots-'))
+ const children:{hooks:import('./side-talks.ts').ForkHooks;attempt:import('./inline-operation.ts').InlineAttempt;fail:(e:Error)=>void}[]=[]
+ const runtime:import('./inline-operation.ts').InlineRuntime={context:async()=> 'frozen context',select:async()=>({engine:'claude',account:'account',machine:'here',accountGeneration:'g1'}),eligible:async()=>true,continuity:async()=>false,quota:async o=>({observationId:o.id,status:'unscoped'}),run:async(_s,a,_c,h)=>{
+  (a as import('./inline-operation.ts').InlineAttempt).transportBegun=true;h.persistInline!();h.started(`native-${a.id}`);h.stoppable!(()=>{})
+  return new Promise((_resolve,reject)=>children.push({hooks:h,attempt:a,fail:reject}))
+ }}
+ const talks=new SideTalks(dir,{fork:async(_t,b,_id,h)=>runInlineOperation(h!.operation!,b,h!,runtime),fold:async()=>null,record:()=>{},changed:()=>{}})
+ talks.inlineSay('what is a queue','first-slot-key-111',false)
+ talks.inlineSay('why is it slow','second-slot-key-222',false)
+ await tick();expect(children).toHaveLength(2)
+ children[0].fail(new SideTurnFailure('timeout','partial',false));children[1].fail(new SideTurnFailure('timeout','partial',false));await tick()
+ const third=talks.inlineSay('how does it work','third-slot-key-333',false)
+ await tick();expect(children).toHaveLength(2)
+ const old=children[0]
+ old.hooks.closed!({event:'close',at:Date.now(),code:1,signal:null,nativeId:`native-${old.attempt.id}`,attemptRef:old.attempt.id,generation:'g1'})
+ talks.resumeInline(Date.now(),true);await tick()
+ expect(children).toHaveLength(3)
+ expect(third.running).toBeTruthy()
+ old.hooks.draft('late words must not become an answer')
+ expect(old.attempt.partial).toBe('partial')
+})

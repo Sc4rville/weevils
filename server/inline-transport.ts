@@ -47,7 +47,7 @@ export async function runInlineTransport(o:{selection:InlineSelection;attempt:In
     const launch={attemptRef:attempt.id,generation:binding.generation}
     if(selection.engine==='codex')return await runCodexFork({args,cwd:o.dir,env,prompt:input,hooks,timeoutMs:op.limits?.timeoutMs??120_000,launch,beforeInput:o.check})
     const [bin,...flags]=args
-    const proc=new SideProc({id:nativeId,key:'',bin,args:flags,cwd:o.dir,env,launch})
+    const proc=new SideProc({id:nativeId,key:'',bin,args:flags,cwd:o.dir,env,launch,onClose:hooks.closed})
     hooks.stoppable?.(()=>proc.kill())
     if(!o.check()){proc.kill();throw new InlinePending(true)}
     hooks.started(nativeId) // exact stateless --session-id on this owned launch, separately from attemptRef

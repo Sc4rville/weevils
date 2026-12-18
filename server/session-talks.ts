@@ -87,7 +87,7 @@ export function readCodexEvents(lines: string[], hooks?: Pick<ForkHooks, 'draft'
     let e: { type?: string; id?:string; turn_id?:string; thread_id?: string; item?: { type?: string; text?: string; command?: string }; usage?: typeof usage; message?: string; error?: { message?: string; type?: string; code?: string } }
     try { e = JSON.parse(raw) } catch { continue }
     if (e.type === 'thread.started' && e.thread_id) hooks?.started?.(e.thread_id)
-    else if (e.type === 'item.completed' && e.item?.type === 'agent_message' && e.item.text) { text = e.item.text.trim(); hooks?.draft(text) }
+    else if ((e.type === 'item.completed'||e.type==='item.updated') && e.item?.type === 'agent_message' && e.item.text) { text = e.item.text.trim(); hooks?.draft(text) }
     else if (e.type === 'item.started' && e.item?.type === 'command_execution') hooks?.doing?.(doingOf('Bash', { command: String(e.item.command ?? '').replace(/^\S*sh -lc '?|'$/g, '') }))
     else if (e.type === 'turn.completed') { completed = true; usage = e.usage }
     else if (e.type === 'turn.failed' || e.type === 'error') {
@@ -130,6 +130,7 @@ export function runCodexFork(o: { args: string[]; cwd: string; env: NodeJS.Proce
       if (buf.trim()){lines.push(buf);receivedAt.push(lastChunkAt)}
       const r = readCodexEvents(lines)
       const exit={event:'close' as const,at:Date.now(),code,signal,...(nativeId?{nativeId}:{}),...(o.launch??{})}
+      try{o.hooks?.closed?.(exit)}catch{/* owned lifecycle callback must stay contained */}
       if (code !== 0 || !r.completed || r.error || !r.text) {
         const f=r.failure,at=f?receivedAt[f.index]:undefined,scope=codexQuotaScope(f?.code)
         return reject(new SideTurnFailure(r.error ?? 'side turn ended without terminal completion',r.text,r.failed,f&&at?{engine:'codex',at,kind:f.kind,code:f.code,...(scope?{...scope,evidence:{kind:'codex-usage-limit',eventId:f.eventId??`${o.launch?.attemptRef??nativeId}:${f.index}`,at,turnId:f.turnId,code:f.code}}:{})}:undefined,exit)) // i18n-ignore: internal

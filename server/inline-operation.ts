@@ -202,6 +202,12 @@ export async function runInlineOperation(op: InlineOperation, brief: string, hoo
     const attemptHooks: ForkHooks = {
       ...hooks,
       owns: ownsAttempt,
+      closed: exit => {
+        if(exit.attemptRef!==attempt.id||exit.generation!==attempt.accountGeneration||exit.event!=='close')return
+        if(attempt.nativeId&&exit.nativeId&&attempt.nativeId!==exit.nativeId)return
+        attempt.exit=exit // closure is a fact even after revocation; it never completes an answer or grants launch rights
+        try { hooks.persistInline?.() } catch { /* retain exact lifecycle evidence and cancellation control */ }
+      },
       started: (nativeId) => {
         if (!ownsAttempt()) return
         attempt.nativeId = nativeId

@@ -33,7 +33,7 @@ export class SideProc {
   ready = false
 
   /** `spawnFn` for the tests. */
-  constructor(o: { id: string; key: string; bin: string; args: string[]; cwd: string; env: NodeJS.ProcessEnv; launch?:{attemptRef:string;generation:string}; spawnFn?: typeof spawn }) {
+  constructor(o: { id: string; key: string; bin: string; args: string[]; cwd: string; env: NodeJS.ProcessEnv; launch?:{attemptRef:string;generation:string}; onClose?:(exit:ProviderExit)=>void; spawnFn?: typeof spawn }) {
     if(o.launch&&(o.args[o.args.indexOf('--session-id')+1]!==o.id||o.args.includes('--resume')||!o.args.includes('--no-session-persistence')))throw new Error('Unbound stateless inline launch') // i18n-ignore: internal
     this.id = o.id
     this.key = o.key
@@ -41,7 +41,7 @@ export class SideProc {
     const [bin, ...args] = withMacGuard([o.bin, ...o.args])
     this.child = (o.spawnFn ?? spawn)(bin, [...args, ...STREAM_FLAGS], { cwd: o.cwd, env: o.env, stdio: ['pipe', 'pipe', 'ignore'] })
     this.child.stdout?.on('data', (d: Buffer) => this.read(String(d)))
-    this.child.on('close', (code, signal) => this.acknowledgeClose({ event: 'close', at: Date.now(), code, signal, nativeId: this.id, ...(o.launch?{...o.launch,launchSessionId:this.id}:{}) }))
+    this.child.on('close', (code, signal) => {const exit:ProviderExit={ event: 'close', at: Date.now(), code, signal, nativeId: this.id, ...(o.launch?{...o.launch,launchSessionId:this.id}:{}) };this.acknowledgeClose(exit);try{o.onClose?.(exit)}catch{/* lifecycle callbacks cannot escape the child registry */}})
     this.child.on('exit', () => { this.exited = true; this.onLine?.({ type: 'exit' }) })
     this.child.on('error', () => { this.exited = true; this.onLine?.({ type: 'exit' }) })
     this.child.stdin?.on('error', () => undefined)

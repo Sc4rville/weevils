@@ -148,6 +148,36 @@ promotion.
   changes set aside, the last outcome, when it last looked and last updated, and what keeps it behind (`problem`,
   since when; `busy_since` while agents keep working).
 
+### Refreshing a stalled edge updater
+
+An older timer may reject an externally advanced checkout before reaching the idle check.
+On a Git installation using the file lock, run the following from the clean installation
+root with the setup service’s `next.txt` and adjacent `next.txt.sig`. Start with verification
+only. Use the second command to replace just the timer executable.
+
+```sh
+python3 scripts/bootstrap-updater.py /path/to/next.txt
+python3 scripts/bootstrap-updater.py /path/to/next.txt --apply
+```
+
+The check requires the signed revision to match `next` exactly under both the running
+and target release keys. It checks ancestry of the running service, recorded versions and
+both installed apps. It refuses to overwrite a locally modified updater. Under the timer
+lock it keeps a private, content-addressed copy of the old executable, checks for drift,
+then renames the new file into place. It never invokes the executable or installer, consumes
+an update request, publishes assets, changes version records or restarts services. The
+next scheduled run still follows the chosen update mode and all regular update checks.
+
+If either app is newer than the running service, the regular installer can still defer to
+protect a separately deployed interface on rollback. Keep its verified files and hashes.
+For a coordinated service update, first verify a quiet window including accepted inputs,
+active transports, provider queues and direct arrivals during the transition. Preserve
+private state and outstanding delivery evidence. Keep both existing interfaces available
+until the replacement daemon reports its exact revision and compatibility with those
+clients. Only then publish matching builds and recheck both served manifests. If the
+daemon can't safely be changed or verified, retain all evidence for recovery. Never
+restore older account or delivery state to make a version check pass.
+
 ## Your weevils, versioned
 
 On anyone's install but the author's, the top of the side bar is the person's own weevils: their config, their layer

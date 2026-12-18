@@ -54,10 +54,16 @@ if [ -f broken-install ]; then echo status=failed; else echo status=ok; fi
   }
   commit('c0', () => fs.writeFileSync(path.join(seed, 'v'), '0'))
   commit('c1', () => { fs.mkdirSync(path.join(seed, 'get')); fs.copyFileSync(key + '.pub', path.join(seed, 'get', 'release-key.pub')) })
-  commit('c2', () => fs.writeFileSync(path.join(seed, 'v'), '2'))
+  commit('c2', () => {
+    fs.writeFileSync(path.join(seed, 'v'), '2')
+    fs.writeFileSync(path.join(seed, 'server', 'weevils-update'), '#!/bin/sh\necho 2 >> "$HOME/ran-updater"\n')
+  })
   commit('c3', () => fs.writeFileSync(path.join(seed, 'v'), '3'))
   commit('c4', () => fs.copyFileSync(stableKey + '.pub', path.join(seed, 'get', 'stable-key.pub')))
-  commit('c5', () => fs.writeFileSync(path.join(seed, 'v'), '5'))
+  commit('c5', () => {
+    fs.writeFileSync(path.join(seed, 'v'), '5')
+    fs.writeFileSync(path.join(seed, 'server', 'weevils-update'), '#!/bin/sh\necho 5 >> "$HOME/ran-updater"\n')
+  })
   commit('c6', () => fs.writeFileSync(path.join(seed, 'broken'), 'this version does not start'))
   // next starts where main is (docs/release-workflow.md); a test that needs it ahead pushes it on.
   git(seed, 'push', '-q', path.join(root, 'origin.git'), 'main', 'main:next')
@@ -302,7 +308,7 @@ describe.skipIf(!haveTools)('weevils-update: another process advanced next to th
         if(q.headers['x-fixture']!=='local') return r.writeHead(403).end()
         const sha = installed.at(-1) || live
         const first = installed.length===1
-        const pid = 10 + installed.length + (fault==='drift' && snapshot ? 1 : 0)
+        const pid = 10 + installed.length + (fault==='drift' && snapshot || fault==='changing' && ++checks>1 ? 1 : 0)
         if(first) checks++
         r.end(JSON.stringify({
           ok:true, pid:pid + (fault==='crash' && checks===2 ? 1 : 0),
@@ -340,6 +346,53 @@ describe.skipIf(!haveTools)('weevils-update: another process advanced next to th
       commit ? fs.readFileSync(path.join(d, 'build.json'), 'utf8') : fs.existsSync(path.join(d, 'build.json')),
     ]
   }
+  it.each(['busy', 'invalid signature', 'local edit', 'modified updater', 'request', 'changing', 'app ahead', 'wrong target', 'diverged'])(
+    'bootstrap refreshes only the updater, respecting %s', async fault => {
+      const i = await advanced({ fault, signer: fault === 'invalid signature' ? otherKey : key,
+        recorded: fault === 'diverged' ? 'c2s' : 'c1' })
+      const state = path.join(i.home, '.local/share/weevils')
+      const bin = path.join(i.home, '.local/bin/weevils-update')
+      const bootstrap = path.join(import.meta.dirname, '../scripts/bootstrap-updater.py')
+      const old = git(i.dir, 'show', commits.c2 + ':server/weevils-update') + '\n'
+      const before = fault === 'modified updater' ? old + '# local' : old
+      fs.mkdirSync(path.dirname(bin), { recursive: true })
+      fs.writeFileSync(bin, before, { mode: 0o755 })
+      fs.writeFileSync(path.join(state, 'update.lock'), '')
+      const request = path.join(state, 'update.request')
+      if (fault === 'request') fs.writeFileSync(request, 'previous')
+      if (fault === 'local edit') fs.appendFileSync(path.join(i.dir, 'v'), ' local')
+      fs.appendFileSync(path.join(i.dir, '.git/info/exclude'), '\n/dist/\n/next/dist/\n')
+      const classic = appStamp(i.dir, 'dist', commits.c3)
+      const next = appStamp(i.dir, 'next/dist', fault === 'app ahead' ? commits.c6 : commits.c4)
+      const original = [classic(), next(), stateOf(i), head(i)]
+      const run = (apply: boolean) => spawnSync('python3', [bootstrap, path.join(i.get, fault === 'wrong target' ? 'main.txt' : 'next.txt'), ...(apply ? ['--apply'] : [])],
+        { env: { PATH: process.env.PATH, HOME: i.home, ...gitEnv }, cwd: i.dir, encoding: 'utf8' })
+      if (fault === 'busy') {
+        const check = run(false)
+        expect(check.status, check.stderr).toBe(0)
+        expect(fs.readFileSync(bin, 'utf8')).toBe(old)
+      }
+      const result = run(true)
+      if (fault === 'busy') {
+        expect(result.status, result.stderr).toBe(0)
+        expect(fs.readFileSync(bin)).toEqual(fs.readFileSync(path.join(i.dir, 'server/weevils-update')))
+        expect(run(true).stdout).toContain('Already current')
+        const backups = fs.readdirSync(state).filter(f => f.endsWith('.bak'))
+        expect(backups).toHaveLength(1)
+        const backup = path.join(state, backups[0])
+        expect(fs.readFileSync(backup, 'utf8')).toBe(old)
+        expect(fs.statSync(backup).mode & 0o077).toBe(0)
+      } else {
+        expect(result.status).toBe(1)
+        expect(fs.readFileSync(bin, 'utf8')).toBe(before)
+      }
+      expect(i.installs()).toEqual([])
+      expect(fs.existsSync(path.join(i.home, 'ran-updater'))).toBe(false)
+      expect(i.requests().every(p => p === '/api/health')).toBe(true)
+      expect(fs.existsSync(request)).toBe(fault === 'request')
+      expect([classic(), next(), stateOf(i), head(i)]).toEqual(original)
+      expect(git(i.dir, 'rev-parse', 'refs/weevils/previous')).toBe(commits.c0)
+    })
   it.each([
     ['next/dist', 'c6'], // ahead of the signed server
     ['dist', 'c2s'], // divergent

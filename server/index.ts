@@ -72,12 +72,15 @@ import { anchorFor, entries as spendEntries, logCalibration, summarize } from '.
 import { MoneyCap } from './money-cap.ts'
 import { capHere } from './machine-cap.ts'
 import { MAX_MONEY_CAP_USD } from '../shared/models.ts'
-import { claudeQuota, claudeWindows, quotas, rate as tokenRate, today as usageToday } from './usage.ts'
+import { claudeQuota, claudeWindows, codexQuotaFor, quotas, rate as tokenRate, today as usageToday } from './usage.ts'
 import { Relay, defaultDeps } from './relay.ts'
-import { ClaudeAccounts, accountsOn, defaultRoot, setAccounts } from './claude-accounts.ts'
+import { ClaudeAccounts, accountsOn, defaultRoot, setAccounts, MAIN } from './claude-accounts.ts'
+import { BossProviderRouting } from './boss-provider-routing.ts'
+import { BOSS_TURNS } from './boss-turns.ts'
+import { readQuotaContinuity } from './quota-continuity.ts'
 import { ProviderHealth } from './provider-health.ts'
 import { codexLogged, preferredTool, providerStatus, setProviderRoute } from './provider.ts'
-import { aiAllowed, engineOn, takeFromMain } from './ai-consent.ts'
+import { aiAllowed, engineOn, switchedOff, takeFromMain } from './ai-consent.ts'
 import { EngineError, chooseEngine } from './boss-engine.ts'
 import type { InfraDetail, MachineBrief, MachineFacts, Reach, TokenRate, UsageToday } from '../shared/infra.ts'
 import { facts } from './discover.ts'
@@ -747,6 +750,21 @@ if (!THREADS) {
   w.relay = relay
   setProviderRoute(tool => relay.executionTool(tool))
   relay.start()
+}else if(ORCHESTRATOR&&BOSS_TURNS){
+  const providers=new BossProviderRouting({health,machine:MACHINE.id,binding:tool=>w.captureBossBinding(tool),
+    eligible:tool=>{if(!aiAllowed(tool)||switchedOff(tool))return false;const status=providerStatus(tool);if(!status.installed)return false;if(tool==='claude'){const binding=claudeAccounts.bindingSnapshot();return binding.slotId!==MAIN||binding.configDir!==null?claudeAccounts.logged(binding.slotId):status.logged}return status.logged},
+    read:async binding=>{
+      if(binding.tool==='claude'){
+        if(!binding.ownerSlot||!binding.ownerRevision)return null
+        return claudeAccounts.quotaOf(binding.ownerSlot,{slotId:binding.ownerSlot,configDir:binding.env.CLAUDE_CONFIG_DIR??null,accountKey:binding.accountKey,revision:binding.ownerRevision})
+      }
+      if(!binding.env.CODEX_HOME||!binding.ownerRevision)return null
+      return codexQuotaFor({home:binding.env.CODEX_HOME,accountKey:binding.accountKey,revision:binding.ownerRevision})
+    },policy:()=>readQuotaContinuity(),owns:request=>w.ownsBossRoute(request),observationOwned:observation=>w.ownsBossObservation(observation),permits:(request,tool)=>w.permitsBossRoute(request,tool),model:tool=>w.bossModelForRouting(tool)
+  })
+  w.setBossProviderRouting(providers)
+  const observe=()=>void providers.refresh().catch(()=>console.error('[weevboss] quota observation pending')) // i18n-ignore: structural server log
+  observe();setInterval(observe,60_000).unref()
 }
 
 const asDevice = (d: any): Device => ({
@@ -1866,7 +1884,9 @@ const routes: [string, RegExp, Handler][] = [
     door.guard(req, u.pathname, body)
     // A signed post (an agent, the weevils command) keeps its author, also when the outbox replays it.
     const { text, origin } = door.text(req, body)
-    json(res, 200, await w.sendMain(text, undefined, origin))
+    const from=trustedFrom(req,body,sourceAuthor),sourceThreadId=trustedSource(req,body,sourceAuthor)
+    json(res,200,await w.sendMain(text,undefined,origin,{identity:{author:from?{role:'agent',id:from,...(sourceThreadId?{sourceThreadId}:{})}:{role:'user',id:'user'},
+      allowedProviders:from?[process.env.WEEVILS_PROVIDER==='codex'?'codex':'claude']:['claude','codex'],...(body.origin?{requestOrigin:String(body.origin)}:{}),...(from&&typeof body.runId==='string'?{runId:body.runId}:{})}}))
   }],
   ['GET', /^\/api\/sessions\/([^/]+)\/model-controls$/, async (_req,res,_u,[id]) => json(res,200,await w.modelControls(decodeURIComponent(id)))],
   ['POST', /^\/api\/sessions\/([^/]+)\/model-controls$/, async (req,res,_u,[id]) => json(res,200,await w.modelControls(decodeURIComponent(id),await readBody(req)))],

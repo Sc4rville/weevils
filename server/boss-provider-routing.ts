@@ -77,9 +77,9 @@ export class BossProviderRouting {
   private deps: RoutingDeps
   constructor(deps: RoutingDeps) { this.deps = deps; this.now = deps.now ?? Date.now }
   availability(tool: Tool): BossAvailability {
+    if(!this.deps.eligible(tool))return{tool,machine:this.deps.machine,account:null,healthRevision:'',canAttempt:false,reason:'disconnected'} // i18n-ignore: structural routing status
     const binding = this.deps.binding(tool)
     const base = { tool, machine: this.deps.machine, account: binding?.accountKey ?? null, healthRevision: '', ...(binding ? { generation: binding.generation } : {}) }
-    if (!this.deps.eligible(tool)) return { ...base, canAttempt: false, reason: 'disconnected' } // i18n-ignore: structural routing status
     if (!binding || binding.machine !== this.deps.machine) return { ...base, canAttempt: false, reason: 'unknown-account' }
     const state=this.deps.health.accountState({tool,account:binding.accountKey,machine:binding.machine},this.deps.model?.(tool))
     const healthRevision=crypto.createHash('sha256').update(JSON.stringify([binding.generation,state])).digest('hex')
@@ -104,14 +104,15 @@ export class BossProviderRouting {
         !['device', 'live'].includes(request.origin) || request.runId || !authorization.evidenceId || request.fallbackUsed) return pending('quota-permission')
       if (source) {
         const evidence = source.quota, binding = this.deps.health.bindingFor(source.attemptRef), currentSource=this.deps.binding(source.tool)
-        if (!source.stopped || currentSource?.accountKey!==source.accountKey || currentSource.generation!==source.generation || currentSource.machine!==source.machine || evidence.at < policy.since || evidence.evidenceId !== authorization.evidenceId || evidence.operationId !== request.operationId ||
+        if (!source.stopped || currentSource?.accountKey!==source.accountKey || currentSource.machine!==source.machine || evidence.at < policy.since || evidence.evidenceId !== authorization.evidenceId || evidence.operationId !== request.operationId ||
           evidence.attemptRef !== source.attemptRef || evidence.tool !== source.tool || evidence.accountKey !== source.accountKey || evidence.machine !== source.machine ||
           evidence.generation !== source.generation || !evidence.providerConfirmed || evidence.scope !== 'account' || source.machine !== this.deps.machine ||
-          binding?.tool !== source.tool || binding.accountKey !== source.accountKey || !this.deps.observationOwned(evidence)) return pending('source-not-confirmed')
+          binding?.tool !== source.tool || binding.accountKey !== source.accountKey || binding.machine!==source.machine || binding.generation!==source.generation || !this.deps.observationOwned(evidence) ||
+          !this.deps.health.accountStopAcknowledged({tool:source.tool,account:source.accountKey,machine:source.machine},{at:evidence.at,attemptId:source.attemptRef,resetAt:evidence.resetAt,scope:'account'})) return pending('source-not-confirmed')
         target = source.tool === 'claude' ? 'codex' : 'claude'
       } else {
         // A NEW request may use a still-valid confirmed block; historical failed operations are never revived.
-        if (!preferred.block || preferred.block.scope==='model' || preferred.block.since < policy.since || preferred.block.since !== authorization.blockSince ||
+        if (!preferred.block || preferred.block.scope==='model' || preferred.block.since !== authorization.blockSince ||
           authorization.evidenceId !== `block:${request.preferred}:${preferred.account}:${preferred.block.since}`) return pending('missing-quota-evidence')
         target = request.preferred === 'claude' ? 'codex' : 'claude'
       }
@@ -124,7 +125,7 @@ export class BossProviderRouting {
   }
   /** Call after the owner has persisted its unique attempt intent, BEFORE any provider transport. */
   bindAttempt(attemptRef: string, captured: BossBindingSnapshot): boolean {
-    if (captured.machine !== this.deps.machine || !sameBossBinding(captured, this.deps.binding(captured.tool)) || !this.deps.eligible(captured.tool)) return false
+    if (captured.machine !== this.deps.machine || !this.deps.eligible(captured.tool) || !sameBossBinding(captured, this.deps.binding(captured.tool))) return false
     this.deps.health.bindSession(attemptRef, captured)
     return true
   }
@@ -132,7 +133,7 @@ export class BossProviderRouting {
     const binding = this.deps.health.bindingFor(observation.attemptRef)
     if (!observation.providerConfirmed || observation.scope === 'unknown' || observation.scope==='model'&&!observation.model || observation.machine !== this.deps.machine ||
       !observation.operationId || !observation.evidenceId || !observation.generation || !this.deps.observationOwned(observation) ||
-      binding?.tool !== observation.tool || binding.accountKey !== observation.accountKey) return 'unscoped'
+      binding?.tool !== observation.tool || binding.accountKey !== observation.accountKey || binding.machine!==observation.machine || binding.generation!==observation.generation) return 'unscoped'
     return this.deps.health.observeAccountStop({tool:observation.tool,account:observation.accountKey,machine:observation.machine},{at:observation.at,attemptId:observation.attemptRef,resetAt:observation.resetAt,scope:observation.scope,...(observation.model?{model:observation.model}:{})})
   }
   /** ONE serialized, health-only pump in THREADS; legacy Relay owns the mutually exclusive mode. */

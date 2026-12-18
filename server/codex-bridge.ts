@@ -48,7 +48,9 @@ const connect: Connect = async (socket, run) => {
 
 export interface NativeQueueGuard {
   required(threadId: string, messageId: string): boolean
-  beforeStart(input: {threadId:string;messageId:string;queuedId:string;accountKey:string|null}): Promise<boolean>
+  canInspect?(threadId:string,messageId:string):boolean
+  beforeStart(input: {threadId:string;messageId:string;queuedId:string;accountKey:string|null;text:string}): Promise<boolean>
+  started?(input:{threadId:string;messageId:string;turnId?:string}):void
 }
 const nativeAccount = (response: any): string | null => {
   const id=response?.workspaceRouting?.chatgptAccountId
@@ -175,11 +177,15 @@ export class CodexBridge {
     const first = queue.data?.[0]
     if (!first?.clientUserMessageId?.startsWith('weevils:')) return
     if(this.guard?.required(id,first.clientUserMessageId)){
+      if(this.guard.canInspect?.(id,first.clientUserMessageId)===false)return
       const accountKey=nativeAccount(await rpc('account/read',{refreshToken:false}))
-      if(!await this.guard.beforeStart({threadId:id,messageId:first.clientUserMessageId,queuedId:first.id,accountKey}))return
+      const text=(first.input??[]).filter((part:any)=>part.type==='text').map((part:any)=>part.text).join('\n')
+      if(!await this.guard.beforeStart({threadId:id,messageId:first.clientUserMessageId,queuedId:first.id,accountKey,text}))return
+      if(nativeAccount(await rpc('account/read',{refreshToken:false}))!==accountKey)return
     }
     const remaining=Math.max(0,(queue.data?.length??1)-1)
-    await rpc('thread/queue/start', { threadId: id, queuedSubmissionId: first.id })
+    const started=await rpc('thread/queue/start', { threadId: id, queuedSubmissionId: first.id })
+    if(this.guard?.required(id,first.clientUserMessageId))this.guard.started?.({threadId:id,messageId:first.clientUserMessageId,turnId:started.turn?.id})
     this.queued.set(id,{count:remaining,at:Date.now(),items:this.items(id,queue.data,1)})
   }
   async refresh() {
@@ -268,6 +274,19 @@ export class CodexBridge {
     } finally { this.stopping.delete(id); this.changed() }
   }
 
+  /** Read only: exact recorded provider input + native turn identify evidence, never queue acceptance. */
+  async turnEvidence(id:string,input:string,at:number,turnId?:string):Promise<{turnId:string;status:string;completedAt?:number;userId:string;reply:string;error?:{message:string;code?:unknown}}|null>{
+    if(!this.socket)return null
+    return this.transport(this.socket,async rpc=>{
+      const thread=(await rpc('thread/read',{threadId:id,includeTurns:true})).thread
+      const matches=(thread?.turns??[]).filter((turn:any)=> (!turnId||turn.id===turnId) && (turnId||Number.isFinite(turn.startedAt)&&turn.startedAt*1000>=at-60_000) &&
+        turn.items?.some((item:any)=>item.type==='userMessage'&&(item.content??[]).filter((part:any)=>part.type==='text').map((part:any)=>part.text).join('\n')===input))
+      if(matches.length!==1)return null
+      const turn=matches[0],user=turn.items.find((item:any)=>item.type==='userMessage'&&(item.content??[]).filter((part:any)=>part.type==='text').map((part:any)=>part.text).join('\n')===input)
+      return{turnId:turn.id,status:turn.status,userId:user.id,...(Number.isFinite(turn.completedAt)?{completedAt:turn.completedAt*1000}:{}),reply:turn.items.filter((item:any)=>item.type==='agentMessage').map((item:any)=>item.text??'').filter(Boolean).join('\n\n'),
+        ...(turn.error?{error:{message:String(turn.error.message??''),code:turn.error.codexErrorInfo}}:{})}
+    })
+  }
   /** Actual app-server workspace used for a native launch; userId/email are never account identity. */
   async nativeAccountKey(): Promise<string|null> {
     if(!this.socket)return null

@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { BossJournal, BossSummaries, budgetParts, buildView, entriesOfLine, recall, tokensOf, type Entry } from './boss-view.ts'
+import { BossJournal, BossSummaries, budgetParts, buildView, entriesOfLine, groupKey, recall, tokensOf, type Entry } from './boss-view.ts'
 import { BossTurns, peelContext } from './boss-turns.ts'
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'boss-view-'))
@@ -25,6 +25,27 @@ describe('entriesOfLine', () => {
 })
 
 describe('BossJournal', () => {
+  it('keeps exact original lines while durable author/outcome corrections invalidate derived summaries across restarts',()=>{
+    const dir=tmp(),transcripts=path.join(dir,'t'),data=path.join(dir,'data');fs.mkdirSync(transcripts)
+    const original=lines([user(1,'[from:codex] is quoted user text'),reply(2,'Partial answer')]),source=path.join(transcripts,'turn.jsonl')
+    fs.writeFileSync(source,original)
+    const journal=new BossJournal(transcripts,data);journal.sync()
+    const before=groupKey(0,journal.entries()),first=journal.entries()[0]
+    expect(first.role).toBe('agent')
+    const corrected={...first,role:'user' as const,text:'[from:codex] is quoted user text'};delete corrected.author
+    expect(journal.reconcileEntries([corrected,{...journal.entries()[1],incomplete:true}])).toBe(2)
+    expect(groupKey(0,journal.entries())).not.toBe(before)
+    const restored=new BossJournal(transcripts,data)
+    expect(restored.entries()[0]).toMatchObject({role:'user',text:corrected.text})
+    expect(restored.entries()[1].incomplete).toBe(true)
+    expect(restored.reconcileEntries(restored.entries())).toBe(0)
+    expect(fs.readFileSync(source,'utf8')).toBe(original)
+    const partialKey=groupKey(0,restored.entries())
+    restored.reconcileEntries([{...restored.entries()[1],incomplete:false}])
+    expect(groupKey(0,restored.entries())).not.toBe(partialKey)
+    expect(new BossJournal(transcripts,data).entries()[1].incomplete).toBeUndefined()
+    fs.rmSync(dir,{recursive:true,force:true})
+  })
   it('reads the transcripts incrementally and keeps the entries on disk', () => {
     const dir = tmp()
     const t = path.join(dir, 't')

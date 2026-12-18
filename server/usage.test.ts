@@ -1,8 +1,9 @@
 import fs from 'node:fs'
+import crypto from 'node:crypto'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { sessionTokens, usageOfLine, rate, codexQuota, claudeQuota, resetQuotaSlots, quotaBackoff } from './usage.ts'
+import { sessionTokens, usageOfLine, rate, codexQuota, codexQuotaFor, claudeQuota, resetQuotaSlots, quotaBackoff } from './usage.ts'
 import { forgetClaudeOauth } from './claude-credentials.ts'
 import { CODEX_DIR, DATA_DIR, HOME } from './config.ts'
 
@@ -19,6 +20,24 @@ beforeEach(() => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'usage-'))
 })
 afterEach(() => fs.rmSync(dir, { recursive: true, force: true }))
+
+it('keeps attributed Codex quota reads isolated through A/B/A and coalesces identical pending lookups',async()=>{
+ const auth=path.join(dir,'auth.json'),key=(id:string)=>crypto.createHash('sha256').update(id).digest('hex').slice(0,6)
+ const write=(id:string)=>fs.writeFileSync(auth,JSON.stringify({tokens:{account_id:id,access_token:`private-${id}`}}))
+ const requests:string[]=[]
+ const fetcher=vi.fn(async(_url:unknown,init:any)=>{requests.push(init.headers['chatgpt-account-id']);return new Response(JSON.stringify({rate_limit:{primary_window:{used_percent:init.headers['chatgpt-account-id']==='A'?100:0,limit_window_seconds:300}}}),{status:200})})
+ vi.stubGlobal('fetch',fetcher)
+ try{
+  write('A');const a={home:dir,accountKey:key('A'),revision:'A1'}
+  const [one,two]=await Promise.all([codexQuotaFor(a),codexQuotaFor(a)])
+  expect(one).toEqual(two);expect(one?.windows[0].percent).toBe(100);expect(fetcher).toHaveBeenCalledTimes(1)
+  write('B');const b={home:dir,accountKey:key('B'),revision:'B1'}
+  expect((await codexQuotaFor(b))?.windows[0].percent).toBe(0)
+  expect(await codexQuotaFor({...a,revision:'wrong-current-account'})).toBeNull()
+  write('A');expect((await codexQuotaFor({...a,revision:'A2'}))?.windows[0].percent).toBe(100)
+  expect(requests).toEqual(['A','B','A']);expect(JSON.stringify(one)).not.toContain('private-A')
+ }finally{vi.unstubAllGlobals()}
+})
 
 it('retains the actual rate-limit observation time instead of presenting old rollout headers as fresh quota', async () => {
   fs.mkdirSync(CODEX_DIR, { recursive: true })

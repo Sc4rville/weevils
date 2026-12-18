@@ -25,6 +25,7 @@ import path from 'node:path'
 import type { Session } from '../shared/api.ts'
 import type { QuotaInfo } from '../shared/infra.ts'
 import { claudeAccountOf } from './weevbook/engines.ts'
+import { claudeOauthAt } from './claude-credentials.ts'
 import { bindingFileRevision } from './binding-revision.ts'
 import { trustInClaudeJson } from './claude-json.ts'
 import * as login from './claude-login.ts'
@@ -125,7 +126,8 @@ function hottest(q: QuotaInfo | null | undefined, now: number): { percent: numbe
 export class ClaudeAccounts {
   private d: AccountsDeps
   private i: Index
-  private quotas = new Map<string, { q: QuotaInfo; nextAt: number }>()
+  private quotas = new Map<string, { q: QuotaInfo; nextAt: number; revision?:string }>()
+  private quotaJobs=new Map<string,Promise<void>>()
   private reading = new Set<string>()
   /** CLAUDE_CONFIG_DIR as weevilsd found it: what the main account means. */
   private original: string | undefined
@@ -223,8 +225,9 @@ export class ClaudeAccounts {
     return { CLAUDE_CONFIG_DIR: dir ?? this.original ?? null }
   }
   /** Canonical launch configuration; account choice and credentials are never changed by this read. */
-  bindingSnapshot(): {slotId:string;configDir:string|null;accountKey:string;revision:string;readRevision:string} {
-    const slotId=this.active,configDir=this.spawnEnv().CLAUDE_CONFIG_DIR??null
+  bindingSnapshot(): {slotId:string;configDir:string|null;accountKey:string;revision:string;readRevision:string} {return this.snapshotOf(this.active)}
+  private snapshotOf(slotId:string): {slotId:string;configDir:string|null;accountKey:string;revision:string;readRevision:string} {
+    const configDir=this.dirOf(slotId)??this.original??null
     const home=path.dirname(this.d.claudeJson),accountKey=claudeAccountOf(configDir,home)
     const identityFile=configDir?path.join(configDir,'.claude.json'):this.d.claudeJson
     const authFile=path.join(configDir??this.d.claudeHome,'.credentials.json')
@@ -277,29 +280,31 @@ export class ClaudeAccounts {
     return this.quotas.get(this.active)?.q ?? { ok: false, windows: [], source: 'account', at: this.now() }
   }
 
-  private async read(id: string, wait = false) {
+  private async read(id: string, wait = false, revision?:string) {
     const now = this.now()
-    const cur = this.quotas.get(id)
-    if ((cur && now < cur.nextAt) || this.reading.has(id)) return
+    const cur = this.quotas.get(id),scopeRevision=revision??`legacy:${this.snapshotOf(id).revision}`
+    if(cur&&cur.revision===scopeRevision&&now<cur.nextAt)return
+    if(this.reading.has(id)){if(wait)await this.quotaJobs.get(id);return}
     this.reading.add(id)
-    const job = this.fetchQuota(id)
-      .then((q) => this.quotas.set(id, { q, nextAt: this.now() + (q.ok ? QUOTA_EVERY_MS : QUOTA_BACKOFF_MS) }))
+    const job = this.fetchQuota(id,revision!==undefined)
+      .then((q) => {this.quotas.set(id, { q, nextAt: this.now() + (q.ok ? QUOTA_EVERY_MS : QUOTA_BACKOFF_MS),revision:scopeRevision })})
       .catch(() => undefined)
-      .finally(() => this.reading.delete(id))
+      .finally(() => {this.reading.delete(id);this.quotaJobs.delete(id)})
+    this.quotaJobs.set(id,job)
     if (wait) await job
   }
 
-  private async fetchQuota(id: string): Promise<QuotaInfo> {
+  private async fetchQuota(id: string, attributed=false): Promise<QuotaInfo> {
     const now = this.now()
-    if (id === MAIN) return this.d.mainQuota()
+    if (id === MAIN&&!attributed) return this.d.mainQuota()
     const source = 'api.anthropic.com/api/oauth/usage'
     // Simulation (a throwaway server): the file of WEEVILS_FAKE_CLAUDE_USAGE, suffixed with the account's id.
     const fake = process.env.WEEVILS_FAKE_CLAUDE_USAGE
     if (fake) {
-      const d = readJson(`${fake}.${id}`)
+      const d = readJson(id===MAIN?fake:`${fake}.${id}`)
       return d ? { ok: true, plan: 'fake', windows: this.d.windows(d), source: 'fake', at: now } : { ok: false, windows: [], source: 'fake', at: now, error: tr(InfraM).unavailable }
     }
-    const c = this.creds(id)
+    const c = this.creds(id)??(id===MAIN&&attributed?await claudeOauthAt(this.spawnEnv().CLAUDE_CONFIG_DIR??null):null)
     // An expired token is left to Claude Code, which renews it when a session runs under the account.
     if (!c?.accessToken || (c.expiresAt && c.expiresAt < now)) return { ok: false, windows: [], source, at: now, error: tr(InfraM).expired }
     const res = await (this.d.fetch ?? fetch)('https://api.anthropic.com/api/oauth/usage', {
@@ -328,7 +333,16 @@ export class ClaudeAccounts {
     return this.ids().map((id) => ({ id, dir: this.dirOf(id) ?? this.original ?? null, logged: this.logged(id) }))
   }
   /** One account's quota: the last figures read (read again at most every 5 min). */
-  async quotaOf(id: string): Promise<QuotaInfo | null> {
+  async quotaOf(id: string,expected?:{slotId:string;configDir:string|null;accountKey:string;revision:string}): Promise<QuotaInfo | null> {
+    if(expected){
+      const current=this.bindingSnapshot()
+      if(current.slotId!==id||current.slotId!==expected.slotId||current.configDir!==expected.configDir||current.accountKey!==expected.accountKey||current.revision!==expected.revision)return null
+      await this.read(id,true,expected.revision)
+      const after=this.bindingSnapshot()
+      if(after.slotId!==expected.slotId||after.configDir!==expected.configDir||after.accountKey!==expected.accountKey||after.revision!==expected.revision)return null
+      const result=this.quotas.get(id)
+      return result?.revision===expected.revision?result.q:null
+    }
     if (id === MAIN) return this.d.mainQuota()
     await this.read(id, !this.quotas.has(id))
     return this.quotas.get(id)?.q ?? null

@@ -3,6 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { ProviderHealth } from './provider-health.ts'
+import {ProviderHealth as PreviousProviderHealth} from './fixtures/provider-health-legacy.ts'
 import type { QuotaInfo } from '../shared/infra.ts'
 
 const dirs: string[] = []
@@ -64,6 +65,40 @@ it('does not erase persisted holds when the state file is corrupt', () => {
 
 
 const A={tool:'claude' as const,account:'A',machine:'here'},B={...A,account:'B'}
+it('distinguishes an idempotent applied event from stale or recovered evidence after restart',()=>{
+ const f=file(),read=async()=>({claude:quota(0),codex:quota(0)}),h=new ProviderHealth(f,read,()=>true),stop={at:now+1,attemptId:'exact',scope:'account' as const,resetAt:null}
+ h.observeAccountReading(A,quota(0),now)
+ expect(h.observeAccountStop(A,stop)).toBe('applied')
+ const restored=new ProviderHealth(f,read,()=>true)
+ expect(restored.observeAccountStop(A,stop)).toBe('applied');expect(restored.accountStopAcknowledged(A,stop)).toBe(true)
+ expect(restored.observeAccountStop(A,{...stop,attemptId:'other'})).toBe('stale')
+ restored.observeAccountReading(A,quota(0,now+2),now+2)
+ expect(restored.observeAccountStop(A,stop)).toBe('stale');expect(restored.accountStopAcknowledged(A,stop)).toBe(false)
+})
+it('matches actual configured model IDs to quota families and retains exact-version isolation',()=>{
+ const h=new ProviderHealth(file(),async()=>({claude:quota(0),codex:quota(0)}),()=>true)
+ h.observeAccountReading(A,quota(0),now)
+ h.observeAccountStop(A,{at:now+1,attemptId:'family',scope:'model',model:'Opus',resetAt:null})
+ expect(h.accountState(A,'claude-opus-5-5').blocked).toBe(true);expect(h.accountState(A,'claude-sonnet-5').blocked).toBe(false)
+ expect(h.accountState(B,'claude-opus-5-5').block).toBeUndefined()
+ h.observeAccountReading(A,{...quota(0,now+2),windows:[...quota(0).windows,{kind:'model',label:'Opus',percent:0,resetsAt:null}]},now+2)
+ h.observeAccountStop(A,{at:now+3,attemptId:'version',scope:'model',model:'Opus 5.5',resetAt:null})
+ expect(h.accountState(A,'claude-opus-5-5').blocked).toBe(true);expect(h.accountState(A,'claude-opus-4-6').blocked).toBe(false)
+})
+it('round-trips through the previous backend with a conservative hold and preserves newer account history',async()=>{
+ const f=file(),read=async()=>({claude:quota(0,now+60_000),codex:quota(0,now+60_000)}),h=new ProviderHealth(f,read,()=>true)
+ h.observeAccountReading(A,quota(0),now);h.observeAccountReading(B,quota(0),now)
+ h.observeAccountStop(A,{at:now+1,attemptId:'A',scope:'account',resetAt:null})
+ const previous=new PreviousProviderHealth(f,read,()=>true)
+ expect(previous.canUse('claude')).toBe(false)
+ await previous.refresh(now+60_000);expect(previous.canUse('claude')).toBe(true)
+ const restored=new ProviderHealth(f,read,()=>true)
+ expect(restored.accountState(A).block?.since).toBe(now+1)
+ expect(restored.accountState(B).known).toBe(false) // unbound legacy observation needs a newer scoped read
+ restored.observeAccountReading(B,quota(0,now+60_001),now+60_001)
+ expect(restored.accountState(B).blocked).toBe(false);expect(restored.accountState(A).blocked).toBe(true)
+ expect(new PreviousProviderHealth(f,read,()=>true).canUse('claude')).toBe(false)
+})
 it('retains A evidence through B and restart without attributing late A failures to B',()=>{
  const f=file(),read=async()=>({claude:quota(0),codex:quota(0)}),h=new ProviderHealth(f,read,()=>true)
  expect(h.accountState(A).known).toBe(false)

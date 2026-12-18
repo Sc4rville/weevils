@@ -1,4 +1,5 @@
 import fs from 'node:fs'
+import crypto from 'node:crypto'
 import path from 'node:path'
 import type { Tool } from '../shared/api.ts'
 import type { QuotaInfo, QuotaWindow } from '../shared/infra.ts'
@@ -7,15 +8,19 @@ export interface ProviderBlock { since:number;resetAt:number|null;source:'quota'
 export interface HealthIdentity {tool:Tool;account:string;machine:string}
 /** Private attempt binding; configuration generation is verified by the adapter, never selected by health. */
 export interface ProviderBinding {tool:Tool;accountKey:string;machine:string;generation:string}
-interface ProviderState {block?:ProviderBlock;observedAt?:number;stopAt?:number}
+interface AccountStop {at:number;attemptId:string;resetAt:number|null;scope:'account'|'model';model?:string}
+interface ProviderState {block?:ProviderBlock;observedAt?:number;stopAt?:number;lastStop?:AccountStop}
 interface AccountState extends ProviderState {models?:Record<string,ProviderState>;revision?:number}
 interface Store {v:2;legacy:Record<Tool,ProviderState>;accounts:Record<string,AccountState>;bindings:Record<string,ProviderBinding>}
 const tools=['claude','codex'] as const
+const projectionHash=(value:Record<Tool,ProviderState>)=>crypto.createHash('sha256').update(JSON.stringify(value)).digest('hex')
 const known=(key:string)=>typeof key==='string'&&!!key&&key!=='unknown'&&key.length<=256
 const identityOK=(i:HealthIdentity)=>i&&tools.includes(i.tool)&&known(i.account)&&known(i.machine)
 const bindingOK=(b:ProviderBinding)=>b&&identityOK({tool:b.tool,account:b.accountKey,machine:b.machine})&&known(b.generation)
 const keyOf=(i:HealthIdentity)=>JSON.stringify([i.tool,i.account,i.machine])
-const modelKey=(model:string)=>model.normalize('NFKC').toLowerCase().replace(/[^a-z0-9.]/g,'')
+const modelKey=(model:string)=>model.normalize('NFKC').toLowerCase().replace(/[^a-z0-9]/g,'')
+const modelFamily=(model:string)=>{const key=modelKey(model);return ['opus','sonnet','haiku','fable'].find(f=>key===f||key.startsWith('claude'+f)||new RegExp(`^${f}[0-9]`).test(key))}
+const sameStop=(a:AccountStop|undefined,b:AccountStop)=>!!a&&a.at===b.at&&a.attemptId===b.attemptId&&a.resetAt===b.resetAt&&a.scope===b.scope&&a.model===b.model
 const validState=(s:ProviderState)=>s&&typeof s==='object'&&!Array.isArray(s)&&(s.observedAt===undefined||Number.isFinite(s.observedAt))&&(s.stopAt===undefined||Number.isFinite(s.stopAt))&&
  (!s.block||(Number.isFinite(s.block.since)&&['quota','transcript'].includes(s.block.source)&&(s.block.resetAt===null||Number.isFinite(s.block.resetAt))))
 const validQuota=(q:QuotaInfo,now:number)=>q.ok&&!q.error&&!q.stale&&Number.isFinite(q.at)&&q.at<=now+5000&&now-q.at<=300_000&&Array.isArray(q.windows)
@@ -46,6 +51,16 @@ export class ProviderHealth {
      !Object.entries(saved.accounts).every(([key,value])=>{try{const a=value as AccountState,tuple=JSON.parse(key);return Array.isArray(tuple)&&tuple.length===3&&identityOK({tool:tuple[0],account:tuple[1],machine:tuple[2]})&&validState(a)&&(!a.models||(typeof a.models==='object'&&!Array.isArray(a.models)&&Object.values(a.models).every(validState)))&&(a.revision===undefined||Number.isSafeInteger(a.revision)&&a.revision>=0)}catch{return false}})||
      !Object.values(saved.bindings).every(value=>bindingOK(value as ProviderBinding)))throw new Error('Invalid persisted account health') // i18n-ignore: startup invariant
     this.state=saved
+    // The previous backend preserves unknown fields but updates its top-level provider totals. Treat those later
+    // writes as UNBOUND evidence on return; they cannot erase or recover an account's retained history.
+    if(saved.legacyProjectionRevision!==undefined){
+     if(!tools.every(tool=>validState(saved[tool])))throw new Error('Invalid legacy provider projection') // i18n-ignore: storage invariant
+     const projection={claude:saved.claude,codex:saved.codex}
+     if(saved.legacyProjectionRevision!==projectionHash(projection))for(const tool of tools){
+      const current=this.state.legacy[tool],old=projection[tool]
+      if(Math.max(old.observedAt??0,old.stopAt??0,old.block?.since??0)>=Math.max(current.observedAt??0,current.stopAt??0,current.block?.since??0))this.state.legacy[tool]=old
+     }
+    }
    }
   }catch(error){if(fs.existsSync(file))throw error}
  }
@@ -53,7 +68,13 @@ export class ProviderHealth {
   try{
    fs.mkdirSync(path.dirname(this.file),{recursive:true,mode:0o700})
    const temp=this.file+'.tmp',fd=fs.openSync(temp,'w',0o600)
-   try{fs.writeFileSync(fd,JSON.stringify(next));fs.fsyncSync(fd)}finally{fs.closeSync(fd)}
+   const projection={} as Record<Tool,ProviderState>
+   for(const tool of tools){
+    const states=[next.legacy[tool],...Object.entries(next.accounts).filter(([key])=>JSON.parse(key)[0]===tool).flatMap(([,state])=>[state,...Object.values(state.models??{})])]
+    const blocks=states.flatMap(state=>state.block?[state.block]:[]),observedAt=Math.max(...states.map(s=>s.observedAt??0)),stopAt=Math.max(...states.map(s=>s.stopAt??0))
+    projection[tool]={...(observedAt?{observedAt}:{}),...(stopAt?{stopAt}:{}),...(blocks.length?{block:{since:Math.min(...blocks.map(b=>b.since)),resetAt:blocks.every(b=>b.resetAt!==null)?Math.max(...blocks.map(b=>b.resetAt!)):null,source:blocks.some(b=>b.source==='transcript')?'transcript' as const:'quota' as const}}:{})}
+   }
+   try{fs.writeFileSync(fd,JSON.stringify({...next,...projection,legacyProjectionRevision:projectionHash(projection)}));fs.fsyncSync(fd)}finally{fs.closeSync(fd)}
    fs.renameSync(temp,this.file)
    const dir=fs.openSync(path.dirname(this.file),'r');try{fs.fsyncSync(dir)}finally{fs.closeSync(dir)}
   }catch(error){this.persistenceFailed=true;throw error}
@@ -73,7 +94,7 @@ export class ProviderHealth {
  accountState(identity:HealthIdentity,model?:string):{known:boolean;blocked:boolean;revision:number;observedAt?:number;stopAt?:number;block?:ProviderBlock}{
   const s=identityOK(identity)?this.state.accounts[keyOf(identity)]:undefined,legacy=this.state.legacy[identity.tool]
   const boundary=Math.max(legacy?.stopAt??0,legacy?.block?.since??0)
-  const modelState=model&&s?.models?Object.entries(s.models).filter(([key])=>key===modelKey(model)||['opus','sonnet','haiku','fable'].includes(modelKey(model))&&key.includes(modelKey(model))).map(([,value])=>value).find(value=>value.block):undefined
+  const modelState=model&&s?.models?Object.entries(s.models).filter(([key])=>modelKey(key).replace(/^claude/,'')===modelKey(model).replace(/^claude/,'')||modelKey(key)===modelFamily(model)||modelKey(model)===modelFamily(key)).map(([,value])=>value).find(value=>value.block):undefined
   const block=s?.block??modelState?.block
   const knownState=!this.persistenceFailed&&!!s?.observedAt&&s.observedAt>boundary
   return{known:knownState,blocked:!knownState||!!block||!model&&Object.values(s?.models??{}).some(state=>!!state.block),revision:s?.revision??0,...(s?.observedAt!==undefined?{observedAt:s.observedAt}:{}),...(s?.stopAt!==undefined?{stopAt:s.stopAt}:{}),...(block?{block:{...block}}:{})}
@@ -98,9 +119,16 @@ export class ProviderHealth {
   const next=structuredClone(this.state),account=next.accounts[keyOf(identity)]??={}
   const models=stop.scope==='model'?(account.models??={}):undefined
   const s=models?(models[modelKey(stop.model!)]??={}):account
+  if(this.accountStopAcknowledged(identity,stop as AccountStop))return'applied'
   if(stop.at<=(s.stopAt??0)||stop.at<(s.observedAt??0))return'stale'
-  s.stopAt=stop.at;s.block={since:stop.at,resetAt:stop.resetAt,source:'transcript',scope:stop.scope,...(stop.model?{model:stop.model}:{})}
+  s.stopAt=stop.at;s.lastStop={...stop,scope:stop.scope};s.block={since:stop.at,resetAt:stop.resetAt,source:'transcript',scope:stop.scope,...(stop.model?{model:stop.model}:{})}
   account.revision=(account.revision??0)+1;this.save(next);this.state=next;return'applied'
+ }
+ /** Read-only durable acknowledgement. A later recovery or distinct stop invalidates an old event's switch right. */
+ accountStopAcknowledged(identity:HealthIdentity,stop:AccountStop):boolean{
+  if(this.persistenceFailed||!identityOK(identity))return false
+  const account=this.state.accounts[keyOf(identity)],s=stop.scope==='model'?account?.models?.[modelKey(stop.model??'')]:account
+  return !!s?.block&&s.stopAt===stop.at&&s.block.since<=stop.at&&sameStop(s.lastStop,stop)
  }
  /** Additional private binding metadata in this same file, not another health/scheduler owner. */
  bindSession(attemptRef:string,binding:ProviderBinding):void{

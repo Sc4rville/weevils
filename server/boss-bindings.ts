@@ -11,6 +11,7 @@ export interface BossBindingSnapshot extends ProviderBinding {
   machine: string
   generation: string
   readRevision: string
+  ownerRevision?:string
   /** Private launch configuration, never returned in API availability. */
   env: Record<string, string | null>
   ownerSlot?: string
@@ -37,7 +38,7 @@ export function captureBossBinding(tool: Tool, sources: BindingSources): BossBin
   const env:Record<string,string|null>=tool==='claude'?{CLAUDE_CONFIG_DIR:snapshot.configDir}:{CODEX_HOME:snapshot.configDir}
   const ownerSlot='slotId' in snapshot?snapshot.slotId:undefined
   const generation=crypto.createHash('sha256').update(JSON.stringify([tool,snapshot.accountKey,machine,snapshot.configDir,snapshot.revision,sources.bootEpoch??processEpoch])).digest('hex')
-  return{tool,accountKey:snapshot.accountKey,machine,generation,readRevision:snapshot.readRevision,env,...(ownerSlot?{ownerSlot}:{})}
+  return{tool,accountKey:snapshot.accountKey,machine,generation,readRevision:snapshot.readRevision,ownerRevision:snapshot.revision,env,...(ownerSlot?{ownerSlot}:{})}
 
 }
 export function sameBossBinding(a: BossBindingSnapshot | null | undefined, b: BossBindingSnapshot | null | undefined): boolean {

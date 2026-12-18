@@ -7,6 +7,8 @@
 // usable one starts a fresh process as before. WEEVILS_BOSS_WARM=0 turns it off.
 
 import fs from 'node:fs'
+import path from 'node:path'
+import type { BossBindingSnapshot } from './boss-bindings.ts'
 import { BOSS_MCP } from './boss-turns.ts'
 import { PUMP_DIR, PUMP_SCRIPT, pumpAlive, pumpState } from './pump.ts'
 
@@ -24,6 +26,7 @@ export interface Spare {
   /** turnKey of its flags, plus the account: a message whose turn has another key starts fresh. */
   key: string
   at: number
+  binding?: BossBindingSnapshot
 }
 
 /** The pane command: claude-pump in one-message mode around the turn's own flags (stream-json in and out), its words
@@ -33,6 +36,13 @@ export function aheadCommand(id: string, args: readonly string[]): string[] {
   return ['env', ...(BOSS_MCP ? [] : ['ENABLE_CLAUDEAI_MCP_SERVERS=false']), 'WEEVILS_PUMP_ONESHOT=1', process.execPath, PUMP_SCRIPT, PUMP_DIR, id, '-', '--', ...args, '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--include-partial-messages']
 }
 
+/** Same owned one-shot process on a cold launch, with its input already stored privately. */
+export function freshCommand(id:string,args:readonly string[],prompt:string):string[]{
+  const command=aheadCommand(id,args),file=path.join(PUMP_DIR,`${id}.first`)
+  fs.writeFileSync(file,prompt,{mode:0o600})
+  command[command.indexOf(PUMP_SCRIPT)+3]=file
+  return command
+}
 /** Still waiting for its message: its pump runs, has not exited and has not been given one. */
 export function spareWaiting(s: Spare | null | undefined): boolean {
   if (!s) return false

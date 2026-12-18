@@ -102,6 +102,7 @@ export interface Queued {
   at: number
   tries?: number
   proactive?: boolean
+  wakeClaimId?:string
   events?: WakeEvent[]
   /** Capture id of the message in the request ledger (server/boss-ledger.ts). */
   cid?: string
@@ -291,7 +292,7 @@ export class BossTurns {
       this.save()
       return
     }
-    this.s.queue.push({ text, at: Date.now(), ...(cid ? { cid } : {}), ...(events?.length ? { events, proactive } : {}), ...(said.length ? { said } : {}) })
+    this.s.queue.push({ text, at: Date.now(), ...(cid ? { cid } : {}), ...(events?.length ? { events, proactive,...(proactive&&id?{wakeClaimId:id}:{}) } : {}), ...(said.length ? { said } : {}) })
     this.save()
   }
 

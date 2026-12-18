@@ -31,7 +31,10 @@ export interface Entry {
   author?: string
   /** user: where the message came from (server/boss-origins.ts), when weevilsd sent it. Audit only. */
   origin?: BossOrigin
-  source?: { engine: 'codex'; threadId: string; messageId: string; sourceThreadId?: string }
+  incomplete?:boolean
+  corrected?:boolean
+  version?:string
+  source?: { engine: 'claude'|'codex'; threadId: string; messageId: string; sourceThreadId?: string }
 }
 
 /** Rough token count of a text (mixed French and English prose, ids, code). */
@@ -86,6 +89,8 @@ interface Offsets {
 export class BossJournal {
   private list: Entry[] = []
   private ids = new Set<string>()
+  private positions=new Map<string,number>()
+  private reindex(){this.positions=new Map(this.list.map((entry,index)=>[entry.id,index]))}
   private offsets: Offsets = {}
   private readonly journalFile: string
   private readonly offsetsFile: string
@@ -121,10 +126,13 @@ export class BossJournal {
         try {
           const e = JSON.parse(line) as Entry
           if (e.role === 'assistant' && silentOutcome(e.text)) continue
-          if (!this.ids.has(e.id)) { this.ids.add(e.id); this.list.push(e) }
+          const existing=e.corrected?(this.positions.get(e.id)??-1):-1
+          if(existing>=0&&e.corrected)this.list[existing]=e
+          else if (!this.ids.has(e.id)) { this.ids.add(e.id); this.positions.set(e.id,this.list.length);this.list.push(e) }
         } catch { /* a torn last line */ }
       }
     } catch { /* first run */ }
+    this.list.sort((a,b)=>a.at-b.at);this.reindex()
     try { this.offsets = JSON.parse(fs.readFileSync(this.offsetsFile, 'utf8')) } catch { this.offsets = {} }
   }
 
@@ -156,7 +164,7 @@ export class BossJournal {
             if (!line.includes('"type":"user"') && !line.includes('"type":"assistant"')) continue
             let o: any
             try { o = JSON.parse(line) } catch { continue }
-            for (const e of entriesOfLine(o)) if (!this.ids.has(e.id)) { this.ids.add(e.id); fresh.push(e) }
+            for (const e of entriesOfLine(o)) if (!this.ids.has(e.id)) { e.source={engine:'claude',threadId:path.basename(file,'.jsonl'),messageId:e.id};this.ids.add(e.id);fresh.push(e) }
           }
         }
         // An incomplete last line is read again next time.
@@ -178,7 +186,7 @@ export class BossJournal {
       this.append(fresh)
       this.list.push(...fresh)
       // Two transcripts can interleave (an old conversation still open next to the first turns): time order.
-      this.list.sort((a, b) => a.at - b.at)
+      this.list.sort((a, b) => a.at - b.at);this.reindex()
     }
     fs.mkdirSync(this.dataDir, { recursive: true })
     fs.writeFileSync(this.offsetsFile, JSON.stringify(this.offsets))
@@ -190,6 +198,23 @@ export class BossJournal {
     return this.list
   }
 
+  /** Exact owned input/terminal proof may correct derived metadata; original lines and provider files stay intact. */
+  reconcileEntries(entries:readonly Entry[]):number{
+    this.load();const changes:Entry[]=[];let inserted=false
+    const clean=(entry:Entry)=>{const copy={...entry};delete copy.corrected;delete copy.version;if(!copy.incomplete)delete copy.incomplete;return copy}
+    for(const entry of entries){
+      const index=this.positions.get(entry.id)??-1,old=index>=0?this.list[index]:undefined,next=clean(entry)
+      if(old&&JSON.stringify(clean(old))===JSON.stringify(next))continue
+      const corrected={...next,corrected:true,version:hash(JSON.stringify(next))}
+      changes.push(corrected)
+    }
+    if(changes.length){
+      this.append(changes)
+      for(const corrected of changes){const index=this.positions.get(corrected.id)??-1;if(index>=0)this.list[index]=corrected;else{this.positions.set(corrected.id,this.list.length);this.list.push(corrected);this.ids.add(corrected.id);inserted=true}}
+      if(inserted){this.list.sort((a,b)=>a.at-b.at);this.reindex()}
+    }
+    return changes.length
+  }
   /** Import only trusted boss transcripts supplied by the owner; never scan arbitrary project conversations. */
   ingestCodex(threads: readonly { id: string; messages: readonly Message[] }[]): number {
     this.load()
@@ -212,7 +237,7 @@ export class BossJournal {
       this.append(fresh)
       for (const id of adding) this.ids.add(id)
       this.list.push(...fresh)
-      this.list.sort((a, b) => a.at - b.at)
+      this.list.sort((a, b) => a.at - b.at);this.reindex()
     }
     return fresh.length
   }
@@ -237,7 +262,7 @@ const LINES_SCHEMA = { type: 'object', properties: { lines: { type: 'array', ite
 /** Short enough to stand as its own summary line. */
 const SHORT = 180
 
-const said = (e: Entry) => (e.role === 'user' ? 'user' : e.role === 'agent' ? `agent ${e.author ?? ''}`.trim() : e.role === 'assistant' ? 'weevboss' : 'tool')
+const said = (e: Entry) => (e.incomplete&&e.role==='assistant'?'weevboss (incomplete)':e.role === 'user' ? 'user' : e.role === 'agent' ? `agent ${e.author ?? ''}`.trim() : e.role === 'assistant' ? 'weevboss' : 'tool')
 
 export class BossSummaries {
   private s: SummaryStore = { lines: {}, groups: {}, days: {} }
@@ -255,7 +280,7 @@ export class BossSummaries {
 
   line(e: Entry): string {
     const t = oneLine(e.text)
-    return t.length <= SHORT ? t : this.s.lines[e.id] ?? clip(t, SHORT)
+    return t.length <= SHORT ? t : this.s.lines[e.version?`${e.id}@${e.version}`:e.id] ?? clip(t, SHORT)
   }
   group(key: string, members: Entry[]): string {
     return this.s.groups[key] ?? clip(members.map((e) => `${said(e)}: ${this.line(e)}`).join(' / '), 260)
@@ -280,7 +305,7 @@ export class BossSummaries {
   /** Writes what is missing, in batches, until the deadline. Whatever is still missing falls back to a clipped text. */
   async ensure(need: { lines: Entry[]; groups: Group[]; days: { key: string; groups: Group[] }[] }, deadline: number, concurrency = 4) {
     const jobs: (() => Promise<void>)[] = []
-    const lines = need.lines.filter((e) => oneLine(e.text).length > SHORT && !this.s.lines[e.id])
+    const lines = need.lines.filter((e) => oneLine(e.text).length > SHORT && !this.s.lines[e.version?`${e.id}@${e.version}`:e.id])
     for (let i = 0; i < lines.length; i += 20) {
       const batch = lines.slice(i, i + 20)
       jobs.push(async () => {
@@ -289,7 +314,7 @@ export class BossSummaries {
             batch.map((e, j) => `${j + 1}. ${said(e)}: ${clip(oneLine(e.text), 2400)}`).join('\n'),
           batch.length,
         )
-        got?.forEach((l, j) => (this.s.lines[batch[j].id] = clip(l, 220)))
+        got?.forEach((l, j) => (this.s.lines[batch[j].version?`${batch[j].id}@${batch[j].version}`:batch[j].id] = clip(l, 220)))
         if (got) this.save()
       })
     }
@@ -345,7 +370,7 @@ export const budgetParts = (total: number) => ({
 /** Fixed groups of messages (events left out): group k holds conversation messages k*G … k*G+G-1. */
 export const GROUP = 8
 
-export const groupKey = (k: number, members: Entry[]) => `g${k}:${hash(members.map((e) => e.id).join())}`
+export const groupKey = (k: number, members: Entry[]) => `g${k}:${hash(members.map((e) => e.version?`${e.id}@${e.version}`:e.id).join())}`
 
 /** The word-for-word part: entries from `from` on, tool calls folded into one line per run. */
 export function renderRecent(entries: Entry[], perMessage = 6000): string {
@@ -422,7 +447,7 @@ export async function buildView(i: ViewInputs): Promise<BuiltView> {
   let from = indexOf(i.state.cutId)
   let recent = renderRecent(from >= 0 ? i.entries.slice(from) : [])
   // Late imports from another engine must invalidate older cached summaries, even before the existing cut.
-  const prefixKey = (cut: number) => hash((i.instructions ?? '') + '\0' + i.head + '\0' + i.entries.slice(0, Math.max(0, cut)).map(e => e.id).join(','))
+  const prefixKey = (cut: number) => hash((i.instructions ?? '') + '\0' + i.head + '\0' + i.entries.slice(0, Math.max(0, cut)).map(e => e.version?`${e.id}@${e.version}`:e.id).join(','))
   const headKey = prefixKey(from)
   const stableOk = !!i.state.stableFile && fs.existsSync(i.state.stableFile) && from >= 0 && i.state.stableKey?.startsWith(headKey)
   if (stableOk && tokensOf(recent) <= parts.recentMax) {

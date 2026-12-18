@@ -4,6 +4,7 @@
 // Les jetons sont lus, jamais rafraîchis ici : Claude Code et Codex s'en chargent (un refresh concurrent les déconnecterait).
 // Plus la consommation du jour par session, lue dans les transcripts (la part de chacun, pas le quota).
 
+import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import type { QuotaInfo, QuotaWindow, TokenRate, UsageModel, UsageRow } from '../shared/infra.ts'
@@ -268,6 +269,35 @@ export async function codexQuota(): Promise<QuotaInfo> {
   if (q.ok && !q.error) return q
   const r = codexFromRollout()
   return r && (!q.ok || r.at > q.at) ? { ok: true, plan: r.plan ?? q.plan, windows: r.windows, source: 'codex rollout rate_limits', at: r.at, ...(Date.now() - r.at > QUOTA_MIN_MS + 60_000 ? { stale: true } : {}) } : q
+}
+
+// The boss's attributed reader cannot reuse provider-only cache entries or another account's rollout.
+let scopedCodex:{key:string;nextAt:number;q?:QuotaInfo;pending?:Promise<QuotaInfo|null>}|undefined
+export async function codexQuotaFor(binding:{home:string;accountKey:string;revision:string}):Promise<QuotaInfo|null>{
+  if(!aiAllowed('codex'))return null
+  const key=JSON.stringify([binding.home,binding.accountKey,binding.revision])
+  if(scopedCodex?.key!==key)scopedCodex={key,nextAt:0}
+  const slot=scopedCodex,now=Date.now()
+  if(slot.pending)return slot.pending
+  if(slot.q&&now<slot.nextAt)return slot.q
+  const tokens=readJson(path.join(binding.home,'auth.json'))?.tokens
+  if(typeof tokens?.account_id!=='string'||!tokens.access_token||crypto.createHash('sha256').update(tokens.account_id).digest('hex').slice(0,6)!==binding.accountKey)return null
+  slot.pending=(async()=>{
+    const at=Date.now()
+    try{
+      const response=await fetch('https://chatgpt.com/backend-api/wham/usage',{
+        headers:{authorization:`Bearer ${tokens.access_token}`,'chatgpt-account-id':tokens.account_id,'user-agent':'weevils',originator:'codex_cli_rs'},signal:AbortSignal.timeout(8000)
+      })
+      if(!response.ok)throw httpError(response)
+      const body=await response.json() as any
+      const result:QuotaInfo={ok:true,at,source:'account-scoped Codex quota',windows:codexWindows(body?.rate_limit),plan:body?.plan_type}
+      slot.q=result;slot.nextAt=Date.now()+QUOTA_MIN_MS;return result
+    }catch{
+      const result:QuotaInfo={ok:false,at,source:'account-scoped Codex quota',windows:[],error:'quota-unavailable'} // i18n-ignore: private evidence code
+      slot.q=result;slot.nextAt=Date.now()+60_000;return result
+    }finally{slot.pending=undefined}
+  })()
+  return slot.pending
 }
 
 export async function quotas() {

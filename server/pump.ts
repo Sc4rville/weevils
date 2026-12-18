@@ -22,6 +22,9 @@ export interface PumpState {
   waiting?: { text: string; at: number }[]
   question: null | { id: string; name: string; question: string; detail?: string; options: { id: string; label: string }[] }
   exited: null | { code: number; at: number }
+  /** Only the actual owned child's close event proves a one-shot source has ended. */
+  closed?: {event:'close';at:number;pid?:number;code:number|null;signal:string|null}
+  result?: {at:number;success:boolean;failed:boolean;kind?:string;text:string}
   at: number
   /** With --include-partial-messages (weevboss's turns started ahead): the words of the text being written. */
   draft?: string

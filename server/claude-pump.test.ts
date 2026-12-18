@@ -89,6 +89,8 @@ test('one-shot (weevboss turn started ahead): ready before any message, one mess
   expect(await exited).toBe(0)
   expect(screen).toContain('echo yo')
   expect(state().exited).toMatchObject({ code: 0 })
+  expect(state().closed).toMatchObject({event:'close',code:0})
+  expect(state().result?.success).toBe(false) // Missing explicit provider success cannot prove a completed answer.
   fs.rmSync(dir, { recursive: true, force: true })
 })
 

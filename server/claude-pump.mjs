@@ -144,6 +144,7 @@ child.stdout.on('data', (d) => {
         else if (c.type === 'tool_use') log(`· ${c.name} ${JSON.stringify(c.input ?? {}).slice(0, 100)}`)
       }
     } else if (m.type === 'result') {
+      if (ONESHOT) state.result = { at: Date.now(), success: m.is_error === false, failed: m.is_error === true, kind: m.subtype, text: String(m.is_error ? (m.errors ?? m.result ?? '') : '').slice(0, 500) }
       // A turn ended: the oldest message that waited is the next turn (it leaves the list when that turn starts).
       ended = true
       state.working = false; state.queued = state.waiting.length; delete state.draft; save()
@@ -229,8 +230,9 @@ function stop(code) {
   try { server.close(); fs.unlinkSync(sockPath) } catch { /* already gone */ }
   process.exit(code ?? 0)
 }
-child.on('exit', (code, signal) => { log(`· claude exited (${code ?? signal})`); stop(code ?? 1) })
-child.on('error', (e) => { log(`· claude did not start: ${e.message}`); stop(127) })
+child.on('exit', (code, signal) => { log(`· claude exited (${code ?? signal})`); if (!ONESHOT) stop(code ?? 1) })
+child.on('close', (code, signal) => { if (ONESHOT) { state.closed = { event: 'close', at: Date.now(), pid: child.pid, code, signal }; stop(code ?? 1) } })
+child.on('error', (e) => { log(`· claude did not start: ${e.message}`); if (!ONESHOT) stop(127) })
 for (const sig of ['SIGHUP', 'SIGTERM', 'SIGINT']) process.on(sig, () => { child.kill('SIGTERM'); setTimeout(() => stop(0), 3000).unref() })
 
 initId = crypto.randomUUID()

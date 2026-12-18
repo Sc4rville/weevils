@@ -22,6 +22,22 @@ Summary generation runs between messages, outside input preparation. The existin
 
 Before transport, queued launches reserve a durable identity. A lost acknowledgement holds that identity for exact recorded-input reconciliation; it never creates another worker automatically. If that evidence never appears, the queue remains uncertain for inspection. Queue acceptance is never completion. `weevils send __main` uses the ordinary signed main route without depending on an engine session id.
 
+## Main operation and provider ownership
+
+With THREADS and stateless boss turns enabled, one main-operation owner consumes the existing durable boss queue for either engine. One account-aware ProviderHealth instance and file supplies facts through BossProviderRouting; one serialized health-only pump runs. Legacy Relay is neither started nor installed in that mode. Ordinary Threads leases, automation owners and SideTalks keep their own dispatchers. This change does not integrate a separate inline worker.
+
+Each request retains its exact originals, trusted author and origin, request/run ids, restrictions and cancellation generation. Immutable attempt records capture the actual launch account, configuration, model, effort and provider input before transport. Unknown identities, existing unbound queue entries and ambiguous acknowledgements stay pending. Only the exact native terminal turn or the owned one-shot child's close event proves source termination; partial text never proves completion.
+
+A different engine requires a durable explicit decision or applicable saved confirmed-quota permission. One counterpart attempt is allowed only after the owner has recorded the failure, the canonical health writer has durably acknowledged that exact unrecovered account stop, and source termination is positive. Stale observations, revoked permission, pins, off/disconnected engines and ownership changes cannot authorize a switch. Lost health acknowledgements redrive the same event; newer recovery invalidates the old switch right. Account changes never relabel a late failure or rotate another account automatically.
+
+Private operation bodies are immutable files referenced by an atomic checksummed index. Updating one operation does not rewrite historical contexts. Version-one records migrate on their next write. Exact input proof restores derived author metadata without altering provider originals; append-only journal corrections invalidate old summaries and label incomplete output until terminal success.
+
+## Safe activation and rollback
+
+Activation requires coordinated frontend completion, the intended integrated revision, green checks, an idle main lane and empty native pending queue. Never restart through active conversations or claim activation from queue acceptance. Existing manual choices remain manual; inspect both engines through normal model controls and read back any authorized future-turn choice.
+
+The account health file retains nested version-two history and includes conservative top-level totals understood by the previous backend. That previous writer preserves the nested history. On returning to the account-aware backend, changed legacy totals become unbound evidence requiring fresh scoped reads; they cannot clear an account stop. A frozen previous-reader fixture tests the round trip. Roll back the source revision only during another coordinated idle window, preserve private data, and verify the actual served revision and controls. Never restore an older health or operation file over newer evidence.
+
 ## Measurements and limits
 
 `performance.jsonl` in the private boss directory records structural preparation, queue, settings and handoff timings. Claude's first emitted draft is a server observation, not proof of useful text or browser display. No prompt, reply or tool argument is logged there.

@@ -61,6 +61,12 @@ export async function claudeOauth(platform: Platform = process.platform, run: Ex
     return null
   }
 }
+/** Exact captured configuration for attributed quota reads. No refresh/login and no token from another cached account. */
+export async function claudeOauthAt(configDir:string|null,platform:Platform=process.platform,run:Exec=exec):Promise<ClaudeOauth|null>{
+  try{const value=parse(fs.readFileSync(configDir?path.join(configDir,'.credentials.json'):credentialsFile(),'utf8'));if(value?.accessToken)return value}catch{ /* Keychain may be the canonical main source. */ }
+  if(platform!=='darwin'||configDir)return null
+  try{return parseKeychain(await run(SECURITY,['find-generic-password','-s',SERVICE,'-w'],5000))}catch{return null}
+}
 /** After a refused token (401) or a new login: the next read asks the Keychain again. */
 export function forgetClaudeOauth(): void {
   keychain = null

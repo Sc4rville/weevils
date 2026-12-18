@@ -37,7 +37,7 @@ function setup(extra = 1) {
   const x = {
     now: NOW,
     setMain: (pct: number) => (main = { ok: true, windows: claudeWindows(usage(pct)), source: 'test', at: x.now }),
-    setAccount: (id: string, pct: number, resetsIn?: number) => fs.writeFileSync(`${fake}.${id}`, JSON.stringify(usage(pct, resetsIn))),
+    setAccount: (id: string, pct: number, resetsIn?: number) => fs.writeFileSync(id===MAIN?fake:`${fake}.${id}`, JSON.stringify(usage(pct, resetsIn))),
   }
   const a = new ClaudeAccounts({
     root, claudeHome, claudeJson: path.join(home, '.claude.json'),
@@ -68,6 +68,20 @@ afterEach(() => {
 })
 
 describe('the folder of an added account', () => {
+  it('attributes A/B/A reads to their captured configuration, rejects stale bindings and does not reuse the legacy main cache',async()=>{
+    const {a,x}=setup()
+    x.setAccount(MAIN,100)
+    a.refresh();await settle() // provider-only main reports 40, not the captured main's 100 fixture
+    const main=a.bindingSnapshot(),quota=await a.quotaOf(MAIN,main)
+    expect(quota?.windows[0].percent).toBe(100)
+    a.use('a2');const other=a.bindingSnapshot()
+    expect(await a.quotaOf(MAIN,main)).toBeNull()
+    expect((await a.quotaOf('a2',other))?.windows[0].percent).toBe(10)
+    a.use(MAIN);const again=a.bindingSnapshot();expect(again.revision).not.toBe(main.revision)
+    x.setAccount(MAIN,0);x.now+=1000
+    expect((await a.quotaOf(MAIN,again))?.windows[0].percent).toBe(0)
+    expect(await a.quotaOf('a2',other)).toBeNull()
+  })
   it('is private, keeps its own sign-in and links everything else to ~/.claude', () => {
     const { root, claudeHome } = setup()
     const dir = path.join(root, 'a2')

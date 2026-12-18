@@ -43,6 +43,18 @@ it.each(['claude','codex'] as const)('permits exactly one consented confirmed qu
  f.request.source.stopped=true;f.request.fallbackUsed=true;expect(f.route.select(f.request)).toMatchObject({permitted:false})
  f.request.fallbackUsed=false;f.disable();expect(f.route.select(f.request)).toMatchObject({permitted:false})
 })
+it('refuses stale or misbound stop metadata and revokes an applied switch right after newer recovery',()=>{
+ const f=fixture(),binding=f.bindings.claude!
+ f.route.bindAttempt('source',binding)
+ const evidence:ConfirmedQuotaObservation={evidenceId:'failure',operationId:'op',attemptRef:'source',tool:'claude',accountKey:'A',machine:'here',generation:'A1',at:now+1,resetAt:null,scope:'account',providerConfirmed:true}
+ expect(f.route.observeQuota({...evidence,generation:'other'})).toBe('unscoped')
+ expect(f.route.observeQuota(evidence)).toBe('applied');expect(f.route.observeQuota(evidence)).toBe('applied')
+ f.request.source={attemptRef:'source',tool:'claude',accountKey:'A',machine:'here',generation:'A1',stopped:true,quota:evidence}
+ f.request.switchAuthorization={kind:'confirmed-quota',policySince:now-100,evidenceId:'failure'}
+ expect(f.route.select(f.request).permitted).toBe(true)
+ f.health.observeAccountReading({tool:'claude',account:'A',machine:'here'},quota(0,now+2),now+2)
+ expect(f.route.observeQuota(evidence)).toBe('stale');expect(f.route.select(f.request).permitted).toBe(false)
+})
 it('keeps new questions pending without applicable standing consent, unknown scope or known native launch proof',()=>{
  const f=fixture();f.health.bindSession('old',f.bindings.claude!);f.health.observeAccountStop({tool:'claude',account:'A',machine:'here'},{at:now-1,attemptId:'old',resetAt:null,scope:'account'})
  f.request.switchAuthorization={kind:'confirmed-quota',policySince:now-100,evidenceId:`block:claude:A:${now-1}`,blockSince:now-1}

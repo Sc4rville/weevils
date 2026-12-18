@@ -2,6 +2,11 @@
 
 <!-- Append-only, newest first. Never rewrite the substance of a past decision: supersede it with a new one and mark the old one "superseded by D-n". The heading alone must state the decision. -->
 
+## D-84 · 2026-12-18 · Only attributed personal messages offer Send now
+- **Why** A provider can label signed coordination and a person's quotation identically. A technical queue length still matters for safe maintenance.
+- **How** Match the trusted delivery, thread and input before showing a native row. Use a confirmed turn to reconcile stale receipts. Keep queue controls out of saved history. See docs/conversation-life.md.
+- **Status** Active
+
 ## D-83 · 2026-12-18 · Sidebar conversations start compact: all observed work first, recent conversations fill up to three; history expands inline
 - **Why:** Long unread histories overwhelmed the phone sidebar and older conversations had an unclear nested scroll area. This refines the sidebar/mailbox decision identified below while retaining its bold and genuine attention semantics.
 - **How:** Only working status counts as active, including observed background work; offline, waiting, paused, open and finished sessions do not. Deduplicate conversation carriers, keep every working run, fill remaining places with recent conversations. See all / Show less uses the sidebar scroll area; expanded order stays stable during updates and new rows append. Expansion is not persisted. Hidden genuine attention highlights See all.

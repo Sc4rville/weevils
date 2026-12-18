@@ -138,7 +138,7 @@
 - **Requests:** r1007
 - **Updated:** 2026-12-18
 
-## T-26 · Compact sidebar: integration and physical-phone review
+## T-26 · Compact sidebar on a physical phone
 - **Waits on:** agent · since 2026-12-18
-- **Next:** Integrate the compact sidebar candidate through the deployment owner's gate, then check on a physical phone. Synthetic Chromium/WebKit checks cover phone widths and desktop, both providers, compact/expanded history, live updates, focus and one scroll area. No shared build or restart is part of this candidate.
+- **Next:** Check the installed compact sidebar on a physical phone. Synthetic Chromium/WebKit checks cover phone widths and desktop, both providers, compact/expanded history, live updates, focus and one scroll area. The installed interface is on next at 6692c67e.
 - **Updated:** 2026-12-18

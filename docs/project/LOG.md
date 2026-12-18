@@ -4,6 +4,9 @@
 
 ## 2026-12
 
+- 2026-12-18 · Project sessions and weevboss keep coordination out of personal send controls. Native counts remain independent of displayed messages. The updater verifies externally advanced checkouts against the running process and both apps (8b3ca474, 1bccc6c8).
+- 2026-12-18 · The compact sidebar is on next and served in the new interface. Working conversations stay visible and history expands in place (D-83, 6692c67e).
+
 - 2026-12-18 · weevboss gains adaptive reasoning with manual precedence, shared private recall across both engines, durable dispatch reservations, correction handling and passive timing tools. Live latency and physical-phone observations remain to be collected · r1155 r1455
 
 - 2026-12-18 · Explicit persisted quota continuity for future ordinary conversations: terminal quota failures reach the dispatcher, one connected counterpart on the same machine, existing journal and lease, no replay or bounce; Codex launch acknowledgement preserves the dispatched turn. Live activation tracked separately · r1007

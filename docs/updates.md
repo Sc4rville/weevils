@@ -75,6 +75,13 @@ promotion.
 - **What is accepted**: a manifest whose signature checks against the key of the version installed now, naming a
   commit that descends from the installed one (never backwards, never sideways), and not a version this install
   already left (failed, or gone back from).
+- **When another tool has already fast-forwarded the clone** to the exact signed commit, the updater checks
+  the recorded history and asks the running server for its startup commit. A clean checkout ahead of that
+  server still goes through the usual update mode and idle checks. The running commit is the rollback point.
+  The updater leaves local edits alone and waits if the service identity is unknown or changes during the check.
+  It records the target only after the same healthy process reports the signed commit and both app builds
+  match. If an external install already meets these checks, the updater can repair its record without a restart.
+  This check reconciles versions. A snapshot of idle sessions cannot prevent new messages during a restart.
 - **The person's own changes are kept, and never hold an update back** (the merge protocol): commits made on top of
   weevils (an agent's change to the interface, say) are carried onto the new version; changes never committed are
   committed first, so nothing is ever left loose. One that no longer fits, or with which the new version does not

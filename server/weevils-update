@@ -246,8 +246,26 @@ install_ok() { (cd "$dir" && WEEVILS_NO_UPDATE=1 WEEVILS_UPDATING=1 ./install.sh
 # route (older or newer than this script) answers 404 there, one that does not take this machine's token 401 or 403:
 # /api/me answering is enough then (never a rollback for a question it could not answer).
 hout=$(mktemp); cleanup+=("$hout")
+# When the checkout has moved independently, only the running process can identify the
+# rollback commit. For a successful install also require the served build and both app stamps.
+runtime_identity() { # [expected commit] [earliest start in ms]
+  curl -fsS -m 5 ${lt[@]+"${lt[@]}"} "http://127.0.0.1:$port/api/health" 2>/dev/null |
+    python3 -c 'import json, pathlib, re, sys
+root, expected, since = sys.argv[1:]
+h = json.load(sys.stdin)
+sha, start, pid = h["serverCommit"], h["startedAt"], h["pid"]
+if h["ok"] is not True or not re.fullmatch("[0-9a-f]{40}", sha): sys.exit(1)
+if type(start) is not int or start <= 0 or start < int(since) or type(pid) is not int or pid <= 0: sys.exit(1)
+if expected:
+    if sha != expected or h.get("commit") != expected: sys.exit(1)
+    for app in ("dist", "next/dist"):
+        d = pathlib.Path(root, app)
+        if not (d / "index.html").stat().st_size or json.loads((d / "build.json").read_text())["commit"] != expected: sys.exit(1)
+print(sha, start, pid)' "$dir" "${1:-}" "${2:-0}" 2>/dev/null
+}
 alive_since() {
   local code s
+  if [ -n "${2:-}" ]; then runtime_identity "$2" "$1"; return; fi
   code=$(curl -s -m 5 -o "$hout" -w '%{http_code}' ${lt[@]+"${lt[@]}"} "http://127.0.0.1:$port/api/health" 2>/dev/null || true)
   if [ "$code" = 200 ]; then
     s=$(sed -n 's/.*"startedAt":\([0-9]\{1,\}\).*/\1/p' "$hout")
@@ -260,12 +278,12 @@ health_ok() {
   local wait=${WEEVILS_HEALTH_WAIT:-120} hold=${WEEVILS_HEALTH_HOLD:-30} since=$(( $1 * 1000 )) end first second
   [ -s "$dir/dist/index.html" ] || { say "health: the app was not built"; return 1; }
   end=$(( $(date +%s) + wait ))
-  until first=$(alive_since "$since"); do
+  until first=$(alive_since "$since" "${2:-}"); do
     [ "$(date +%s)" -lt "$end" ] || { say "health: weevilsd did not answer within ${wait}s"; return 1; }
     sleep 2
   done
   [ "$hold" = 0 ] || sleep "$hold"
-  second=$(alive_since "$since") || { say "health: weevilsd stopped answering after it started"; return 1; }
+  second=$(alive_since "$since" "${2:-}") || { say "health: weevilsd stopped answering after it started"; return 1; }
   [ "$first" = 0 ] || [ "$first" = "$second" ] || { say "health: weevilsd restarted by itself (crash)"; return 1; }
 }
 # The checkout as it is now, installed and checked: the installer, then weevilsd answering from a fresh process.
@@ -478,9 +496,53 @@ case $S_skip in ?*) case $new in "$S_skip"*) save; exit 0 ;; esac ;; esac
 old_failed=$(cat "$state/update.failed" 2>/dev/null || true)
 case $old_failed in ?*) case $new in "$old_failed"*) save; exit 0 ;; esac ;; esac
 
+# A signed checkout can be ahead of both update.json and the running service. Keep the
+# installer, choices and idle checks below, but never replay signed history as local commits.
+running=''
+same_checkout() {
+  [ "$(g rev-parse HEAD)" = "$cur" ] && [ "$(g rev-parse --abbrev-ref HEAD)" = "$track" ] &&
+    g diff --quiet HEAD -- && g diff --cached --quiet HEAD --
+}
+defer_checkout() { busy; save; say "$1: left alone"; exit 0; }
 if [ -n "$snap" ]; then
   mode_src=bundle base=$snapc
   case $new in "$snap"*) S_current_sha=${S_current_sha:-$new}; [ -n "$S_current_head" ] || S_current_head=$cur; fine; save; exit 0 ;; esac
+elif [ "$new" = "$cur" ]; then
+  mode_src=git target=$new
+  # A fallback merge-base with origin could hide a divergent installed version.
+  for recorded in "$S_current_sha" "$S_current_head"; do
+    [ -n "$recorded" ] || continue
+    [[ $recorded =~ ^[0-9a-f]{40}$ ]] && g merge-base --is-ancestor "$recorded" "$new" 2>/dev/null ||
+      { trouble sideways; save; say "${new:0:7} does not extend the recorded checkout: left alone"; exit 0; }
+  done
+  if [ "$S_problem" = sideways ]; then S_problem='' S_problem_since=''; fi
+  running=$(runtime_identity) || defer_checkout "cannot verify the running version"
+  base=${running%% *}
+  g merge-base --is-ancestor "$base" "$new" 2>/dev/null ||
+    { trouble sideways; save; say "${new:0:7} does not extend running ${base:0:7}: left alone"; exit 0; }
+  # An external fast-forward must not supply its own replacement trust anchor.
+  installed=$base
+  [ "$base" != "$new" ] || installed=${S_current_sha:-$base}
+  if [ "$installed" != "$new" ]; then
+    trusted=$(mktemp); cleanup+=("$trusted")
+    if [ "$use" = stable ]; then pub=stable-key.pub who=weevils-stable
+    else pub=release-key.pub who=weevils-release; fi
+    g show "$installed:get/$pub" >"$trusted" 2>/dev/null && sig_ok "$trusted" "$who" "$f1" "$f2" ||
+      { trouble signature; save; say "signature does not check against the installed key: left alone"; exit 0; }
+  fi
+  if [ "$base" = "$new" ]; then
+    # A previous external install may already be healthy. Repair stale bookkeeping only
+    # after verifying the same process and builds, without consuming the rollback ref.
+    if [ "$S_current_sha" != "$new" ] || [ "$S_current_head" != "$cur" ]; then
+      [ "$dirty" = 0 ] && health_ok 0 "$new" && [ "$(runtime_identity)" = "$running" ] && same_checkout ||
+        defer_checkout "could not confirm a stable install of ${new:0:7}"
+      S_current_sha=$new S_current_head=$cur S_current_version=$version S_ready_sha='' S_ready_version=''
+    elif [ "$(runtime_identity "$new")" != "$running" ]; then
+      defer_checkout "the served builds or process do not match ${new:0:7}"
+    fi
+    fine; save; exit 0
+  fi
+  [ "$dirty" = 0 ] || defer_checkout "local edits on the advanced checkout"
 else
   mode_src=git
   # The weevils version this install sits on, under the person's own commits: the one recorded, else the newest
@@ -492,10 +554,14 @@ else
   g cat-file -e "$new^{commit}" 2>/dev/null || g fetch -q origin "$new" 2>/dev/null || true
   [ -z "$version" ] || g cat-file -e "$new^{commit}" 2>/dev/null || g fetch -q origin "refs/tags/$version:refs/tags/$version" 2>/dev/null || true
   g cat-file -e "$new^{commit}" 2>/dev/null || { trouble missing; save; say "${new:0:7} (signed) is not in the repository: not updated"; exit 0; }
-  # Never backwards: a version this install already has (an older manifest served again) changes nothing.
+  # Never rewind a checkout ahead of the manifest. Extra commits may be private or
+  # awaiting publication, so only the exact signed HEAD can use the path above.
   if g merge-base --is-ancestor "$new" HEAD; then
-    [ "$cur" != "$new" ] || [ -n "$S_current_sha" ] || { S_current_sha=$new S_current_version=$version S_current_head=$cur; }
-    if [ -z "$base" ] || [ "$new" = "$base" ]; then fine; else trouble sideways; say "${new:0:7} is not a descendant of ${base:0:7}: left alone"; fi
+    if [ -z "$base" ] || [ "$new" = "$base" ]; then fine
+    elif g merge-base --is-ancestor "$base" "$new"; then
+      if [ "$S_problem" = sideways ]; then S_problem='' S_problem_since=''; fi
+      defer_checkout "checkout extends signed ${new:0:7}"
+    else trouble sideways; say "${new:0:7} is not a descendant of ${base:0:7}: left alone"; fi
     save; exit 0
   fi
   [ -n "$base" ] || base=$(g merge-base HEAD "$new" 2>/dev/null || true)
@@ -506,6 +572,7 @@ fi
 from_sha=${S_current_sha:-${base}}
 [ "$mode_src" = git ] || from_sha=${S_current_sha:-$snap}
 from_v=$S_current_version
+if [ -n "$running" ] && [ "$from_sha" != "$base" ]; then from_sha=$base from_v=''; fi
 to_name=$(vname "$version" "$new") from_name=$(vname "$from_v" "$from_sha")
 
 # ---------------------------------------------------------------- the new code
@@ -561,7 +628,8 @@ fi
 # ---------------------------------------------------------------- when the update meets the person's own changes
 # Their own changes: commits on top of the version installed, and files changed but never committed. Merged with the
 # new version in a scratch index (never the checkout): the files where both changed the same lines are a clash.
-own_n=$(g rev-list --count "$base..HEAD" 2>/dev/null || echo 0)
+own_n=0
+[ -n "$running" ] || own_n=$(g rev-list --count "$base..HEAD" 2>/dev/null || echo 0)
 [ "$dirty" = 0 ] || own_n=$((own_n + 1))
 clashes() { # <a scratch folder> → the paths where their changes and the new version meet, one per line
   local d=$1 idx=$1/index ours p m s1 s2 s3
@@ -640,8 +708,13 @@ else
   say "weevilsd does not answer: updating anyway, the new version may be what it needs"
 fi
 
+prev_head=$cur expected=''
+if [ -n "$running" ]; then
+  [ "$was_down" = 0 ] && [ "$(runtime_identity)" = "$running" ] && same_checkout ||
+    defer_checkout "checkout or service changed during the idle check"
+  prev_head=$base expected=$new
+fi
 say "updating $from_name → $to_name ($mode_src, $use)"
-prev_head=$cur
 # The person's tap on uncommitted changes git could not commit (a lock left by a git that died, a conflict half-way):
 # a lock older than ten minutes is that, and goes; a fresh one is a git at work right now, never pulled from under it.
 # Their changes are then taken as they are in the files, beside git's own index, as one commit on top.
@@ -684,7 +757,7 @@ if [ "$choice" = drop ] && [ "$own" -gt 0 ]; then
   own=0
   say "your own changes, set aside as you chose: $dropped (nothing deleted)"
 fi
-g update-ref refs/weevils/previous "$prev_head"
+[ -n "$running" ] || g update-ref refs/weevils/previous "$prev_head"
 aside=''
 set_aside() {
   [ "$own" -gt 0 ] && [ -z "$aside" ] || return 0
@@ -700,12 +773,12 @@ if [ "$own" -gt 0 ]; then
     say "your own changes no longer fit $to_name: set aside on $aside"
     g reset -q --hard "$target"
   fi
-else
+elif [ -z "$running" ]; then
   g reset -q --hard "$target"
 fi
 
 ok=0
-if install_ok && health_ok "$t0"; then ok=1
+if install_ok && health_ok "$t0" "$expected"; then ok=1
 elif [ "$own" -gt 0 ] && [ -z "$aside" ]; then
   # With the person's own changes it does not start: once more without them.
   set_aside
@@ -720,7 +793,11 @@ if [ "$ok" = 0 ] && [ "$was_down" = 1 ] && grep -q '^status=ok$' "$run"; then
   ok=1
 fi
 
+if [ -n "$running" ] && ! same_checkout; then
+  trouble failed; save; say "checkout changed during installation: no reset or version recorded"; exit 1
+fi
 if [ "$ok" = 1 ]; then
+  [ -z "$running" ] || g update-ref refs/weevils/previous "$prev_head"
   # Uncommitted changes are given back as they were (they were the last commit carried over).
   if [ "$dirty_commit" = 1 ] && [ -z "$aside" ] && [ -z "$dropped" ]; then g reset -q --mixed HEAD~1; fi
   S_previous_sha=$from_sha S_previous_version=$from_v S_previous_head=$prev_head
@@ -760,10 +837,19 @@ fi
 
 # ---------------------------------------------------------------- back to the version before, by itself
 say "$to_name did not start here (see $run): back to $from_name"
-g reset -q --hard "$prev_head"
+if [ -n "$running" ]; then
+  # Keep any untracked files that would be overwritten by moving back.
+  t0=$(date +%s)
+  if ! g reset -q --keep "$prev_head" || ! install_ok || ! health_ok "$t0" "$prev_head"; then
+    S_skip=$new; trouble failed; save; say "could not verify rollback to $from_name (see $run)"; exit 1
+  fi
+  S_current_sha=$from_sha S_current_version=$from_v S_current_head=$prev_head
+else
+  g reset -q --hard "$prev_head"
+fi
 [ -z "$aside" ] || { g branch -D "$aside" >/dev/null 2>&1 || true; S_kept_branch='' S_kept_title='' S_kept_at='' S_kept_base=''; }
 [ "$dirty_commit" = 0 ] || g reset -q --mixed HEAD~1
-reinstall_before "$from_name"
+[ -n "$running" ] || reinstall_before "$from_name"
 S_skip=$new S_ready_sha='' S_ready_version=''
 outcome rolled-back "$from_sha" "$new"
 trouble failed

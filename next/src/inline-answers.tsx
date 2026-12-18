@@ -1,4 +1,4 @@
-import { inlineAnswerId } from './inline-data.ts'
+import { inlineAnswerId, inlineStreaming } from './inline-data.ts'
 import { useContext } from 'react'
 import { Ctx } from '../../src/ui/app-context.tsx'
 import { Prose } from '../../src/ui/bits.tsx'
@@ -25,7 +25,7 @@ export function InlineAnswers({ root }: { root: string }) {
         {op.state==='revoked'&&!answer&&<span className="who">{t.stoppedHere}</span>}
         {answer&&<div className="nx-inline-turn boss" data-mid={inlineAnswerId(op.id)}>{answer.kind==='failed'&&<span className="who">{t.inlineFailed}</span>}<Prose text={answer.text}/></div>}
         {isActive&&talk.inlinePending&&<span className="who">{t.inlinePending}</span>}
-        {isActive&&talk.working&&!answer&&op.state!=='completed'&&<>
+        {isActive&&talk.working&&!answer&&op.state!=='completed'&&inlineStreaming(op)&&<>
           <StreamedDraft k={`side:${talk.id}`} snap={talk.draft} conv={`side:${talk.id}`} frame={words=><div className="nx-inline-turn boss">{words}</div>}>{part=><Prose text={part}/>}</StreamedDraft>
           {!talk.draft&&<Presence author="weevboss"/>}
         </>}

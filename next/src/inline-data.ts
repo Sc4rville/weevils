@@ -16,3 +16,8 @@ export function inlineThread(messages:readonly Message[],talks:readonly SideTalk
   return out
  })
 }
+/** A failed source's old draft must not reappear beside its durable interrupted partial. */
+export const inlineStreaming=(op:NonNullable<SideTalkView['inlineOperations']>[number])=>{
+ const last=op.attempts.at(-1)
+ return !last||['prepared','launching','started'].includes(last.state)
+}

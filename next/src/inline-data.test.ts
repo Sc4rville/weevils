@@ -1,5 +1,5 @@
 import {expect,it} from 'vitest'
-import {inlineAnswerId,inlineThread} from './inline-data.ts'
+import {inlineAnswerId,inlineThread,inlineStreaming} from './inline-data.ts'
 import type {Message,SideTalkView} from '../../shared/api.ts'
 it('keeps exact original question ids and local durable reply anchors in the displayed group order',()=>{
  const main:Message[]=[{id:'root-user-key',role:'user',text:'  what is a queue  ',at:1},{id:'main-answer',role:'assistant',text:'Main finished first.',at:3}]
@@ -10,4 +10,9 @@ it('keeps exact original question ids and local durable reply anchors in the dis
  expect(visible[2]).toMatchObject({role:'user',text:'why is that',at:2})
  expect(visible.filter(m=>m.id==='root-user-key')).toHaveLength(1)
  expect(main).toHaveLength(2)
+})
+
+it('never streams a finished or interrupted source beside its preserved partial',()=>{
+ for(const state of ['quota','uncertain','revoked','completed'] as const)expect(inlineStreaming({id:'op',state:'pending',requests:[],attempts:[{id:'source',engine:'claude',state,partial:'preserved words'}]})).toBe(false)
+ for(const state of ['prepared','launching','started'] as const)expect(inlineStreaming({id:'op',state:'running',requests:[],attempts:[{id:'target',engine:'codex',state,partial:''}]})).toBe(true)
 })

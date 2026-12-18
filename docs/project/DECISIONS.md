@@ -2,6 +2,11 @@
 
 <!-- Append-only, newest first. Never rewrite the substance of a past decision: supersede it with a new one and mark the old one "superseded by D-n". The heading alone must state the decision. -->
 
+## D-87 · 2026-12-18 · Answer direct questions beside ongoing work in Next
+- **Why** A quick question about progress should leave the main task and the next draft intact.
+- **How** Save the authenticated delivery owner and follow-up group before dispatch. Only eligible personal questions use a read-only Side Talk. Preserve exact inputs, settings and quota consent. Keep uncertain attempts pending. Ordinary tasks and signed coordination retain their owners.
+- **Status** Active
+
 ## D-86 · 2026-12-18 · Requests and Proposals share the latest evidence
 - **Why** A single interrupted session can cover many requests. A closed request can still end with an unsuccessful attempt.
 - **How** Use the latest relevant dispatch for each request and proposal option. Keep partial results and unresolved consequences visible. Reserve personal attention for actual decisions. Keep old attempts in history and respect explicit closures.

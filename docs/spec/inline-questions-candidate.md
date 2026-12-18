@@ -65,6 +65,6 @@ cross-machine archive import and automatic reconciliation of uncertain native at
 never silently becomes a resend. The classifier deliberately favors normal delivery when intent or a follow-up target
 is unclear. Phone layout checks may use browser emulation; that is distinct from a physical-phone check.
 
-The repository test-copy launcher can include the exact next build and optional installed native providers. Optional
+The repository test-copy launcher can include the exact next build and optional installed native providers. The optional CLI mounts require the matching npm package and its expected entry point. Standalone binaries are refused before mounting a parent folder. Optional
 provider copies contain current subscription access tokens only, no refresh tokens, user config, MCP connections or
 API keys; token expiry is a test limitation, never a reason to sign in or rotate the original account.

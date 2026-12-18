@@ -1,10 +1,10 @@
 # Status
 <!-- Rewritten (never appended) when where the project stands changes, by the agent that landed the work. 50 lines at most. The italic line says when, by whom and at which commit. -->
-_Updated 2026-12-18 by codex · request and proposal outcomes_
+_Updated 2026-12-18 by codex · questions during ongoing work_
 **Health:** on track; every open request was checked against what is served on 13 Dec (r1166), the rest is listed.
 ## Now
 - The new interface serves the compact sidebar. The running server includes queue attribution and adaptive reasoning. The timer still needs the signed updater fix. Check the two apps and the server independently before reporting installation.
-- For you distinguishes useful outcomes from finished attempts and checks every affected component (D-85). Requests and Proposals now use the same outcome rules (D-86). Both updates still need installation and a live readback. Provider handover and speed remain unverified in real use.
+- For you distinguishes useful outcomes from finished attempts and checks every affected component (D-85). Requests and Proposals now use the same outcome rules (D-86). Next also groups direct questions and follow-ups beside active work (D-87). Inline answers still need installation and live verification. Provider handover and speed remain unverified in real use.
 
 - Pending recorded searches show their redacted queries beside weevboss, tied to the effective source session and cleared by matching results or stopped activity (D-77). Physical-phone and completed-only provider-event limits wait in T-24.
 - The weevil walks on a leaf, inspects a dewdrop, and yields immediately to the first posts. Loading, syncing and empty states have no visible captions. Conversation motion stays intact (D-48, D-51). Physical iPhone performance review waits in T-18.

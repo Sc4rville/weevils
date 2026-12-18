@@ -1230,16 +1230,16 @@ html ::-webkit-scrollbar { display: none; }
 .nx-talk-turn.working { min-height: 26px; }
 .fy-side-working.at-rest { visibility: hidden; }
 
-/* A long list unfolded in the side bar (a band's « N done », the theme list in settings): every item, in a space of
+/* The theme list in settings: every item, in a space of
    its own height that scrolls inside itself, with no frame and no scroll bar; only its lower edge fades while there
    is more under it, and the last item clears the fade at the end (docs/design/contrast-not-lines.md). A scroll that
    reaches its end stays there: the side bar under it never moves along. */
-:is(.nx-done-scroll, .settings-band .theme-pick) {
+.settings-band .theme-pick {
   max-height: min(320px, 42dvh); overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
   scrollbar-width: none; padding-bottom: 24px;
   mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
 }
-:is(.nx-done-scroll, .settings-band .theme-pick, .nx-pages-tree)::-webkit-scrollbar { display: none; }
+:is(.settings-band .theme-pick, .nx-pages-tree)::-webkit-scrollbar { display: none; }
 /* The pages band's tree (pages.tsx PagesSection): the same space of its own, a little taller, its fade only once it
    holds more than it shows. */
 .nx-pages-tree { max-height: min(440px, 52dvh); overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; scrollbar-width: none; }

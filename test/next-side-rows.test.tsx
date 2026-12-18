@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // The session rows of a project band in next's side bar (next/src/main.tsx ProjectGroup, LooseRows), as drawn: read
-// like a mailbox (newest first, bold while at work, waiting on you or unread, no question mark), and an automation
+// work first and recent filler, bold while at work, waiting on you or unread, no question mark; an automation
 // that reruns is one row that unfolds its runs. The rules themselves are pinned in next/src/side-rows.test.ts.
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
@@ -71,47 +71,26 @@ const look = (r: HTMLElement) => ({
 const tap = (el: Element | null | undefined) => act(() => { (el as HTMLElement).click() })
 const more = () => host.querySelector<HTMLElement>('.nx-more')
 
-it('drawn like a mailbox: newest first, bold while at work, waiting on you or unread; no question mark on any row', () => {
+it('compact work first, newest other conversations, unread emphasis and hidden genuine attention', () => {
   act(() => resetUnreadForTests(NOW - 60 * MIN))
   const said = { messageCount: 3, lastMessage: 'Done: the cart is fixed.' }
-  const list = [
-    s('mb-work', 40, { status: 'working', workStartedAt: NOW - 40 * MIN, now: 'Running the tests' }),
-    s('mb-news', 10, said),
-    s('mb-waits', 20, { status: 'needs_user', attention: 'Allow the push?' }),
-    s('mb-read', 5, { ...said, openQuestions: [{ key: 'q', text: 'Pick one of the two names.' }] }),
-  ]
+  const list = [s('mb-work', 40, { status: 'working', workStartedAt: NOW - 40 * MIN, now: 'Running the tests' }), s('mb-news', 10, said), s('mb-waits', 20, { status: 'needs_user', attention: 'Allow the push?' }), s('mb-read', 5, said)]
   act(() => markSeen('mb-read', NOW))
   band(list)
-  const drawn = () => rows().map((r) => [look(r).title, look(r).cls])
-  expect(drawn()).toEqual([
-    ['title of mb-news', 'nx-active'],
-    ['title of mb-waits', 'tone nx-active'],
-    ['title of mb-work', 'nx-active'],
-  ])
-  // A session that waits wears its tone band and its line, no mark; a finished one, its check.
-  const [news, waits] = rows().map(look)
-  expect(waits).toMatchObject({ sub: 'Allow the push?', mark: '' })
-  expect(news.mark).not.toBe('')
-  // The read one is behind « 1 done », plain, its last question nowhere in the row.
-  expect(more()?.textContent).toBe('1 done')
+  const drawn = () => rows().map(r => [look(r).title, look(r).cls])
+  expect(drawn()).toEqual([['title of mb-work', 'nx-active'], ['title of mb-read', ''], ['title of mb-news', 'nx-active']])
+  expect(more()?.textContent).toBe('See all')
+  expect(more()?.classList.contains('tone')).toBe(true)
   tap(more())
-  expect(look(rows()[3])).toMatchObject({ title: 'title of mb-read', sub: '', cls: '' })
+  expect(look(rows()[3])).toMatchObject({ title: 'title of mb-waits', sub: 'Allow the push?', cls: 'tone nx-active', mark: '' })
+  tap(rows()[3]); expect(opened).toEqual(['mb-waits'])
   tap(more())
-
-  // Opened (its page notes it read once it shows): not bold any more, and it keeps its place while it is open.
   band(list, [], 'mb-news')
   act(() => markSeen('mb-news', NOW))
-  expect(drawn()).toEqual([
-    ['title of mb-news', 'nx-current'],
-    ['title of mb-waits', 'tone nx-active'],
-    ['title of mb-work', 'nx-active'],
-  ])
-  // Another one opened: it goes behind « 2 done » with the other finished one.
-  band(list, [], 'mb-waits')
-  expect(drawn().map(([title]) => title)).toEqual(['title of mb-waits', 'title of mb-work'])
-  expect(more()?.textContent).toBe('2 done')
-  tap(rows()[0])
-  expect(opened).toEqual(['mb-waits'])
+  expect(drawn()).toEqual([['title of mb-work', 'nx-active'], ['title of mb-read', ''], ['title of mb-news', 'nx-current']])
+  // New work replaces recent filler immediately; it never accumulates stale rows.
+  band([...list, s('new-work', 1, { status: 'working' })])
+  expect(rows().map(r => look(r).title)).toEqual(['title of new-work', 'title of mb-work', 'title of mb-read'])
   act(() => resetUnreadForTests())
 })
 
@@ -121,9 +100,8 @@ it('an automation that reran is one row under its name alone (no count beside it
   const jobs = [auto('a1', 'Price watch', ids.map((id, i) => run(id, i === 0 ? { note: '**Done:** 3 prices updated.' } : {})))]
   band(sessions, jobs, 'r2')
   // Finished: behind « 2 done » with the person's own session.
-  expect(rows()).toHaveLength(0)
-  expect(more()?.textContent).toBe('2 done')
-  tap(more())
+  expect(rows()).toHaveLength(2)
+  expect(more()?.textContent).toBe('')
   const fold = () => rows().find((r) => r.hasAttribute('aria-expanded'))!
   expect(look(fold())).toMatchObject({ title: 'Price watch', cls: 'nx-current', expanded: 'false' })
   expect(look(fold()).sub.startsWith('3 prices updated. · ')).toBe(true)
@@ -146,8 +124,9 @@ it('an automation that reran is one row under its name alone (no count beside it
 
   // A fresh snapshot (a new run started) keeps it unfolded, and the row turns to working.
   band([s('r3', 1, { title: 'Checking prices, take 3', status: 'working', now: 'Reading two shops' }), ...sessions], [auto('a1', 'Price watch', jobs[0].runs!, { state: 'running', sessionId: 'r3' })], 'r2')
-  expect(look(fold())).toMatchObject({ title: 'Price watch', sub: 'Reading two shops', cls: 'nx-active nx-current', expanded: 'true' })
-  expect(rows().filter((r) => r.classList.contains('nx-run'))).toHaveLength(4)
+  expect(look(rows()[0])).toMatchObject({ title: 'Checking prices, take 3', sub: 'Reading two shops', cls: 'nx-active' })
+  expect(look(fold())).toMatchObject({ title: 'Price watch', cls: 'nx-current', expanded: 'true' })
+  expect(rows().filter((r) => r.classList.contains('nx-run'))).toHaveLength(3)
   tap(fold())
   expect(fold().getAttribute('aria-expanded')).toBe('false')
   // Folded back: its runs leave once their fold has closed.
@@ -157,7 +136,6 @@ it('an automation that reran is one row under its name alone (no count beside it
 
 it('an automation with a single run here is a row that opens it, under the automation\'s name', () => {
   band([s('only', 20, { title: 'Checking prices, take 0', openQuestions: [{ key: 'q', text: 'Tap Yes to resume.' }] })], [auto('a1', 'Price watch', [run('only')])])
-  tap(more())
   expect(rows().map(look)).toMatchObject([{ title: 'Price watch', cls: '', expanded: null }])
   expect(look(rows()[0]).sub).not.toContain('Tap Yes')
   tap(rows()[0])
@@ -179,7 +157,7 @@ it('an automation holding a run that waits live: one tap on its row opens that r
   expect(runs.map((r) => look(r).cls)).toEqual(['tone nx-active nx-run', 'nx-run', 'nx-run'])
 })
 
-it('sessions passed as « extra » join the band: newest first with its own, the finished ones folded with its own', async () => {
+it('extra sessions share the compact budget and inline history', async () => {
   // A band of its own: folding it is kept on the device.
   const notes: Project = { ...project, id: 'notes', name: 'notes' }
   const loose = [
@@ -192,8 +170,8 @@ it('sessions passed as « extra » join the band: newest first with its own, the
     s('n3', 2, { projectId: 'notes', title: 'Old fix' }),
     ...loose,
   ], [], null, loose, notes)
-  expect(rows().map((r) => look(r).title)).toEqual(['title of n1', 'loose at work'])
-  expect(more()?.textContent).toBe('3 done')
+  expect(rows().map((r) => look(r).title)).toEqual(['title of n1', 'loose at work', 'loose just over'])
+  expect(more()?.textContent).toBe('See all')
   tap(more())
   expect(rows().map((r) => look(r).title)).toEqual(['title of n1', 'loose at work', 'loose just over', 'Old fix', 'Checking prices'])
   // Kept on the device: drawn again, still open.
@@ -201,21 +179,21 @@ it('sessions passed as « extra » join the band: newest first with its own, the
   expect(rows().map((r) => look(r).title)).toEqual(['Old fix'])
 })
 
-it('a band of many finished sessions shows one quiet line, « N done », until a tap', () => {
+it('a long history fills three rows, then offers one See all toggle', () => {
   band([s('w', 1, { status: 'working' }), ...Array.from({ length: 6 }, (_, i) => s(`d${i}`, 10 + i, { status: i % 2 ? 'idle' : 'done' }))])
-  expect(rows().map((r) => look(r).title)).toEqual(['title of w'])
-  expect(more()?.textContent).toBe('6 done')
+  expect(rows().map((r) => look(r).title)).toEqual(['title of w', 'title of d0', 'title of d1'])
+  expect(more()?.textContent).toBe('See all')
   tap(more())
   expect(rows()).toHaveLength(7)
 })
 
-it('in French, the count and the fold of finished rows are French', () => {
+it('French history controls use the catalog', () => {
   act(() => setLang('fr'))
-  band([s('r0', 60), s('r1', 240), s('mine', 5)], [auto('a1', 'Veille des prix', [run('r0'), run('r1')])])
-  expect(more()?.textContent).toBe('2 terminées')
+  band([s('r0', 60), s('r1', 240), s('mine', 5), s('other', 10), s('older', 100)], [auto('a1', 'Veille des prix', [run('r0'), run('r1')])])
+  expect(more()?.textContent).toBe('Tout voir')
   tap(more())
   expect(rows().map((r) => look(r).title)).toContain('Veille des prix')
-  expect(more()?.textContent).toBe('Masquer les terminées')
+  expect(more()?.textContent).toBe('Voir moins')
 })
 
 it('a conversation with no repo that is over and still asks: a plain finished row, folded; one that waits has no mark', () => {
@@ -230,7 +208,7 @@ it('a conversation with no repo that is over and still asks: a plain finished ro
   }
   const waits = draw(s('w', 5, { status: 'needs_user', attention: 'Allow the push?' }))
   const plain = draw(s('p', 5))
-  expect(plain.folded).toBe(true)
+  expect(plain.folded).toBe(false)
   expect(waits).toMatchObject({ folded: false, sub: 'Allow the push?', mark: '' })
   const asks = draw(s('a', 5, { openQuestions: [{ key: 'q', text: 'Pick one of the two names.' }] }))
   expect({ sub: asks.sub, mark: asks.mark }).toEqual({ sub: plain.sub, mark: plain.mark })
@@ -248,9 +226,8 @@ it('the conversations with no repo (no weevils repo here): plain rows like a pro
   ] } as unknown as Snapshot
   act(() => root.render(<LooseRows snap={snap} current={null} open={(id) => opened.push(id)} />))
   // At work: a row. Just over: behind « 1 done ».
-  expect([...host.querySelectorAll('.nx-loose .nx-row-title')].map((e) => e.textContent)).toEqual(['title of busy'])
-  expect(host.querySelector('.nx-loose .nx-more')?.textContent).toBe('1 done')
-  tap(host.querySelector('.nx-loose .nx-more'))
+  expect([...host.querySelectorAll('.nx-loose .nx-row-title')].map((e) => e.textContent)).toEqual(['title of busy', 'title of mine'])
+  expect(host.querySelector('.nx-loose .nx-more')).toBeNull()
   expect([...host.querySelectorAll('.nx-loose .nx-row-title')].map((e) => e.textContent)).toEqual(['title of busy', 'title of mine'])
   expect(host.querySelector('.band')).toBeNull()
   expect(host.querySelector('[style]')).toBeNull()
@@ -303,4 +280,29 @@ it('a project\'s running site: nothing while the project is folded; unfolded, on
   expect(host.querySelector('.nx-site-row')).toBeNull()
   expect(host.textContent).not.toContain('See the site')
   siteList.length = 0
+})
+
+for (const n of [0, 1, 2, 3, 5]) it(`draws ${n} working conversations before recent filler and starts compact on a fresh opening`, () => {
+  const list = [...Array.from({ length: n }, (_, i) => s(`work-${i}`, 100 + i, { status: 'working', tool: i % 2 ? 'codex' : 'claude' })), ...Array.from({ length: 20 }, (_, i) => s(`past-${i}`, i + 1))]
+  localStorage.setItem('weevils-collapsed', JSON.stringify({ 'shop/done': false }))
+  band(list)
+  expect(rows()).toHaveLength(Math.max(3, n))
+  expect(rows().slice(0, n).every(r => look(r).cls.includes('nx-active'))).toBe(true)
+  tap(more()); expect(rows()).toHaveLength(n + 20)
+  act(() => root.render(null))
+  band(list)
+  expect(rows()).toHaveLength(Math.max(3, n))
+  expect(more()?.textContent).toBe('See all')
+})
+
+it('expanded history keeps order through transitions and new rows, collapse recomputes compact membership and restores focus', () => {
+  const list = Array.from({ length: 8 }, (_, i) => s(`past-${i}`, i + 1))
+  band(list); tap(more())
+  const before = rows().map(r => look(r).title)
+  const updated = list.map((r, i) => i === 6 ? { ...r, status: 'working' as const } : r)
+  band([s('fresh', 0), ...updated])
+  expect(rows().map(r => look(r).title)).toEqual([...before, 'title of fresh'])
+  tap(more())
+  expect(rows().map(r => look(r).title)).toEqual(['title of past-6', 'title of fresh', 'title of past-0'])
+  expect(document.activeElement).toBe(more())
 })

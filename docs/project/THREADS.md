@@ -137,3 +137,8 @@
 - **Next:** Backend bd738e40 and deterministic fixtures 148ff7e3 are on public next. All 15 real-hub thread fixtures pass alone, including both directions, duplicates, restart, future turns, terminal discovery, exhausted/disabled engines and failed launch. Type, i18n, shell and local public checks pass; broad remote tests encountered timeouts and a lost worker, so no complete-suite pass is claimed. Runtime activation waits on the adaptive backend owner: `landed` still reports the old running server. The adaptive successor wires account-aware main ownership in THREADS; final integrated checks and idle-only installation must verify that coverage. Scheduler runs stay with their owner; approval-specific policies are held conservatively.
 - **Requests:** r1007
 - **Updated:** 2026-12-18
+
+## T-26 · Compact sidebar: integration and physical-phone review
+- **Waits on:** agent · since 2026-12-18
+- **Next:** Integrate the compact sidebar candidate through the deployment owner's gate, then check on a physical phone. Synthetic Chromium/WebKit checks cover phone widths and desktop, both providers, compact/expanded history, live updates, focus and one scroll area. No shared build or restart is part of this candidate.
+- **Updated:** 2026-12-18

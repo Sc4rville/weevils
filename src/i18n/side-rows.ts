@@ -4,6 +4,9 @@ import { defineMessages } from './index'
 export default defineMessages({
   fr: {
     untitled: 'Sans titre',
+    seeAll: 'Tout voir',
+    showLess: 'Voir moins',
+    seeAllWaiting: 'Tout voir — une conversation attend votre réponse',
     done: (n: number) => `${n} terminée${n > 1 ? 's' : ''}`,
     hideDone: (n: number): string => (n > 1 ? 'Masquer les terminées' : 'Masquer la terminée'),
     // The pin of a drawer in the side bar (next/src/pin.tsx), shown on hover: a tap unpins.
@@ -17,6 +20,9 @@ export default defineMessages({
   },
   en: {
     untitled: 'Untitled',
+    seeAll: 'See all',
+    showLess: 'Show less',
+    seeAllWaiting: 'See all — a conversation needs your reply',
     done: (n: number) => `${n} done`,
     hideDone: (_n: number) => 'Hide done',
     unpin: 'Unpin',

@@ -21,7 +21,28 @@ const ack = (o: Readonly<InlineQuotaObservation>, status: InlineQuotaAck['status
 const runtime = (overrides: Partial<InlineRuntime> = {}): InlineRuntime => ({
   select: async () => selection('claude'), context: async () => 'exact adaptive context', eligible: async () => true,
   continuity: async () => true, quota: async (o) => ack(o), ...overrides,
-  run: async (s,a,c,h)=>{try{const result=await(overrides.run??(async():Promise<import('./side-talks.ts').ForkAnswer>=>({text:'Complete answer'})))(s,a,c,h);return {...result,exit:result.exit??{event:'close',at:Date.now(),code:0,signal:null,attemptRef:a.id,generation:s.accountGeneration}}}catch(e){if(e instanceof SideTurnFailure&&e.exit){h.started(e.exit.nativeId??'fixture-native');e.exit={...e.exit,nativeId:e.exit.nativeId??'fixture-native',attemptRef:a.id,generation:s.accountGeneration}}throw e}},
+  run: async (s, a, c, h) => {
+    try {
+      const result = await (overrides.run ?? (async (): Promise<import('./side-talks.ts').ForkAnswer> => ({text:'Complete answer'})))(s,a,c,h)
+      return { ...result, exit: result.exit ?? {event:'close',at:Date.now(),code:0,signal:null,attemptRef:a.id,generation:s.accountGeneration} }
+    } catch (e) {
+      if (e instanceof SideTurnFailure && e.provider && e.terminal) {
+        const sessionId = e.exit?.nativeId ?? 'fixture-native'
+        h.started(sessionId)
+        if (e.exit) e.exit = { ...e.exit, nativeId: sessionId, attemptRef: a.id, generation: s.accountGeneration }
+        const {at,engine,scope} = e.provider
+        if (engine === 'claude' && scope === 'account') e.provider.evidence = {
+          kind:'claude-rate-limit', sessionId, inputAt:at, at, eventId:'rejection', resultId:'terminal',
+          resultAt:at, failedSubtype:'error_during_execution', rateLimitType:'seven_day',
+        }
+        if (engine === 'codex' && scope === 'account') {
+          e.provider.code = 'UsageLimitExceeded'
+          e.provider.evidence = {kind:'codex-usage-limit',at,eventId:'failure',code:e.provider.code}
+        }
+      }
+      throw e
+    }
+  },
 })
 
 it('no shared runtime or no eligible provider stays pending without transport or spending', async () => {
@@ -275,7 +296,8 @@ for (const scope of ['model', 'unknown'] as const) it(`${scope} quota scope cann
     throw new SideTurnFailure('quota exceeded', 'Partial', true, { engine: 'claude', at: Date.now(), scope, model: scope === 'model' ? 'model-fixture' : undefined }, { event: 'close', at: Date.now(), code: 1, signal: null })
   } })
   await expect(runInlineOperation(op, 'brief', h.hooks, r)).rejects.toBeInstanceOf(InlinePending)
-  expect(op.attempts[0].quotaPublication?.observation.failure.scope).toBe(scope)
+  expect(op.attempts[0].failure?.scope).toBe(scope)
+  expect(op.attempts[0].quotaPublication).toBeUndefined()
   expect(select).toHaveBeenCalledOnce()
   expect(op.fallbackUsed).toBe(false)
 })

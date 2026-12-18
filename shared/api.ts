@@ -800,8 +800,14 @@ export interface ExplainReply {
   forwarded?: boolean
 }
 
+export interface SideWait {
+  reason: 'waiting' | 'consent' | 'restricted' | 'interrupted' | 'auth' | 'unconfirmed' | 'capacity'
+  causes: { tool: Tool; reason: 'quota' | 'weekly' | 'model' | 'disconnected' | 'unknown'; resetAt?: number }[]
+}
+
 /** A side talk as the app shows it: its turns, and whether its weevboss is answering (and doing what). */
 export interface SideTalkView {
+  wait?: SideWait
   /** Durable ordinary-composer question group, anchored by the outbox message id. */
   inline?: { root: string }
   inlinePending?: true

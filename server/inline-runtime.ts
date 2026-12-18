@@ -4,9 +4,9 @@ import type { BossProviderRouting, BossRouteRequest, ConfirmedQuotaObservation }
 import type { BossBindingSnapshot } from './boss-bindings.ts'
 import { sameBossBinding } from './boss-bindings.ts'
 import { readQuotaContinuity } from './quota-continuity.ts'
-import { InlinePending, type InlineOperation, type InlineAttempt, type InlineRuntime, type InlineSelection, type InlineQuotaObservation } from './inline-operation.ts'
+import { validSideQuota, InlinePending, type InlineOperation, type InlineAttempt, type InlineRuntime, type InlineSelection, type InlineQuotaObservation } from './inline-operation.ts'
 import type { ForkAnswer, ForkHooks } from './side-talks.ts'
-import type { Tool } from '../shared/api.ts'
+import type { SideWait, Tool } from '../shared/api.ts'
 
 export const inlineRevision = (value: string) => crypto.createHash('sha256').update(value).digest('hex')
 export const inlineEvidence = (o: Readonly<InlineQuotaObservation>): ConfirmedQuotaObservation => ({ evidenceId:o.id,operationId:o.operationId,attemptRef:o.attemptRef,...(o.nativeId?{nativeId:o.nativeId}:{}),tool:o.tool,accountKey:o.accountKey,machine:o.machine,generation:o.accountGeneration??'',at:o.failure.at,resetAt:o.failure.resetAt,scope:o.failure.scope,...(o.failure.scope==='model'&&(o.failure.model??o.model)?{model:o.failure.model??o.model}:{}),providerConfirmed:true,...(o.providerEvidence?{providerEvidence:o.providerEvidence}:{}) })
@@ -19,9 +19,44 @@ export function inlineRequest(op: Readonly<InlineOperation>, providers: BossProv
     else if(!source){const available=providers.availability(op.preferred);if(available.block?.scope==='account')authorization={kind:'confirmed-quota',policySince:policy.since,blockSince:available.block.since,evidenceId:`block:${op.preferred}:${available.account}:${available.block.since}`}}
   }
   return {operationId:op.id,requestIds:op.requests.map(q=>q.key),origin:'device',author:op.identity.author,acceptedAt:op.acceptedAt,preferred:op.preferred,allowedProviders:op.identity.allowedProviders??[op.preferred],...(op.identity.pinnedProvider?{pinnedProvider:op.identity.pinnedProvider}:{}),restrictions:op.identity.restrictions??[],inputRevision:op.inputRevision,contextRevision:op.contextRevision,
-    owner:{id:`inline:${op.root}`,generation:`${op.generation}:${op.dispatchId}`,cancelGeneration:op.cancelGeneration??0,cancelled:op.state==='revoked',inFlight:false},
+    owner:{id:(op.manual?'side:':'inline:')+op.root,generation:`${op.generation}:${op.dispatchId}`,cancelGeneration:op.cancelGeneration??0,cancelled:op.state==='revoked',inFlight:false},
     ...(source&&publication?{source:{attemptRef:source.id,tool:source.engine,accountKey:source.account,machine:source.machine,generation:source.accountGeneration??'',stopped:source.exit?.event==='close',quota:inlineEvidence(publication.observation)}}:{}),fallbackUsed:op.fallbackUsed,switchAuthorization:authorization}
 }
+// Availability is used for the explanation only. Only select() may grant a launch.
+export function sideWait(op: InlineOperation, providers: BossProviderRouting, now = Date.now()): SideWait | undefined {
+  const preferred = op.preferred
+  const last = op.attempts.at(-1), publication = last?.quotaPublication
+  if (last?.failure?.reason === 'auth') return { reason: 'auth', causes: [] }
+  if (op.state === 'uncertain' || last?.transportBegun && !last.exit) return { reason: 'interrupted', causes: [] }
+  if (!preferred || !op.identity || last && (!publication || publication.status !== 'applied' ||
+      !validSideQuota(publication.observation))) return { reason: 'unconfirmed', causes: [] }
+  const policy = readQuotaContinuity()
+  const causes: SideWait['causes'] = []
+  function describe(tool: Tool) {
+    const { block, canAttempt, reason } = providers.availability(tool)
+    if (!canAttempt) {
+      const weekly = block?.window === 'week' || op.attempts.some(a => a.engine === tool &&
+        a.failure?.at === block?.since && a.quotaPublication?.observation.providerEvidence?.rateLimitType === 'seven_day')
+      causes.push({ tool, reason: block ? (block.scope === 'model' ? 'model' : weekly ? 'weekly' : 'quota')
+        : reason === 'disconnected' ? 'disconnected' : 'unknown',
+        ...(block?.resetAt && block.resetAt > now ? { resetAt: block.resetAt } : {}) })
+    }
+    return { block, canAttempt }
+  }
+  const first = describe(preferred)
+  if (!last && first.canAttempt) return undefined
+  if (last && !first.block) return { reason: 'unconfirmed', causes }
+  if (first.block?.scope !== 'account') return { reason: 'waiting', causes }
+  if (!policy.enabled || !op.acceptedAt || op.acceptedAt < policy.since || last && (last.failure?.at ?? 0) < policy.since)
+    return { reason: 'consent', causes }
+  const other = preferred === 'claude' ? 'codex' : 'claude'
+  if (op.identity.pinnedProvider || !op.identity.allowedProviders?.includes(other) || op.identity.restrictions?.length)
+    return { reason: 'restricted', causes }
+  const second = describe(other)
+  if (!second.canAttempt || op.fallbackUsed || last?.engine === other) return { reason: 'waiting', causes }
+  return undefined
+}
+
 interface InlineHost {
   providers: BossProviderRouting
   binding(tool:Tool):BossBindingSnapshot|null
@@ -48,6 +83,7 @@ export function createInlineRuntime(host:InlineHost):InlineRuntime {
     },
     continuity:async (_op,_source,selected)=>!!selected.request&&host.providers.select(selected.request).permitted,
     quota:async observation=>{
+      if (!validSideQuota(observation)) return { observationId: observation.id, status: 'unscoped' }
       const receipt=host.providers.observeQuotaReceipt(inlineEvidence(observation))
       return {observationId:observation.id,status:receipt.status,revision:receipt.revision}
     },

@@ -152,3 +152,21 @@ it('includes read-only inline history for later main turns and excludes the curr
  w.bossMemory('own-inline-root')
  expect(projection).toHaveBeenLastCalledWith('own-inline-root')
 })
+
+it('sends an ordinary manual side talk through the registered authority while keeping the main thread untouched', async () => {
+  const enqueue = vi.spyOn(w.bossTurns, 'enqueue')
+  vi.spyOn(w.sideTalks, 'retopic').mockImplementation(() => {})
+  const availability = vi.fn(() => ({ canAttempt: false, block: { scope: 'account', since: 1, window:'week' } }))
+  w.bossProviders = { availability }
+  const talk = w.sideTalks.create({})
+  await w.sideTalkAct(talk.id, 'say', 'A question', 'first')
+  expect(talk.wait.causes[0].reason).toBe('weekly')
+  expect(w.runInlineTurn).not.toHaveBeenCalled()
+  availability.mockReturnValue({canAttempt:true} as never)
+  w.sideTalks.resumeInline(Date.now(), true)
+  await new Promise(resolve => setImmediate(resolve))
+  expect(w.runInlineTurn).toHaveBeenCalledTimes(1)
+  expect(w.runInlineTurn.mock.calls[0][3].operation).toMatchObject({manual:true,root:talk.id,requests:[{key:'first',author:'user'}]})
+  expect(enqueue).not.toHaveBeenCalled()
+  expect(w.sideTalks.inlineMessages()).toEqual([])
+})

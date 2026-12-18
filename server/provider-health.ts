@@ -4,7 +4,7 @@ import path from 'node:path'
 import type { Tool } from '../shared/api.ts'
 import type { QuotaInfo, QuotaWindow } from '../shared/infra.ts'
 
-export interface ProviderBlock { since:number;resetAt:number|null;source:'quota'|'transcript';scope?:'account'|'model';model?:string }
+export interface ProviderBlock { window?:'week';since:number;resetAt:number|null;source:'quota'|'transcript';scope?:'account'|'model';model?:string }
 export interface HealthIdentity {tool:Tool;account:string;machine:string}
 /** Private attempt binding; configuration generation is verified by the adapter, never selected by health. */
 export interface ProviderBinding {tool:Tool;accountKey:string;machine:string;generation:string}
@@ -31,7 +31,7 @@ function windowsInto(s:ProviderState,windows:QuotaWindow[],at:number,now:number,
  if(!windows.length||windows.some(w=>!validWindow(w))||at<(s.observedAt??0))return false
  s.observedAt=at
  const full=windows.filter(w=>w.percent>=100)
- if(full.length)s.block={since:s.block?.since??at,resetAt:full.every(w=>w.resetsAt!==null&&w.resetsAt>now)?Math.max(...full.map(w=>w.resetsAt!)):null,source:'quota',...(scope?{scope}:{}),...(model?{model}:{})}
+ if(full.length)s.block={since:s.block?.since??at,resetAt:full.every(w=>w.resetsAt!==null&&w.resetsAt>now)?Math.max(...full.map(w=>w.resetsAt!)):null,source:'quota',...(scope==='account'&&full.some(w=>w.kind==='week')?{window:'week' as const}:{}),...(scope?{scope}:{}),...(model?{model}:{})}
  else if(at>(s.stopAt??0))delete s.block
  return true
 }

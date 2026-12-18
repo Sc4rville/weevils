@@ -14,6 +14,7 @@ export interface ProviderQuotaEvidence {
   at:number
   sessionId?:string
   inputAt?:number
+  failedSubtype?: 'error_during_execution'
   resultId?:string
   resultAt?:number
   turnId?:string

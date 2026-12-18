@@ -29,6 +29,7 @@ export interface Talk {
   at: number
   open: boolean
   /** Its weevboss is answering (or your message is on its way). */
+  wait?: SideTalkView['wait']
   working?: boolean
   /** What it is doing right now, a few plain words. */
   doing?: string
@@ -118,7 +119,7 @@ export function mergeTalks(server: readonly SideTalkView[], l: Local = local): T
   const all = [...server.filter((x) => !x.inline && mine(x) && !gone.has(x.id)), ...l.drafts.filter((d) => mine(d) && !server.some((x) => x.id === d.id))]
   return all.map((x) => {
     // Yours, until the server shows it back (the same words, said at about the same time).
-    const mine = (l.pending[x.id] ?? []).filter((p) => p.kind === 'failed' || !x.turns.some((s) => s.who === 'you' && userCaption(s.text) === userCaption(p.text) && s.at >= p.at - 60_000))
+    const mine = (l.pending[x.id] ?? []).filter((p) => p.kind === 'failed' || !x.turns.some((s) => s.who === 'you' && (s.key && p.key ? s.key === p.key : userCaption(s.text) === userCaption(p.text) && s.at >= p.at - 60_000)))
     const shown = l.shown[x.id]
     const open = shown?.open ?? true
     // Never seen here (a talk from before, or from another device): nothing to call new.
@@ -139,6 +140,7 @@ export function mergeTalks(server: readonly SideTalkView[], l: Local = local): T
     return {
       id: x.id, ...(x.session ? { session: x.session } : {}), ...(x.quote ? { quote: x.quote } : {}), ...(x.where ? { where: x.where } : {}),
       turns,
+      ...(x.wait ? { wait: x.wait } : {}),
       at: shown?.at ?? x.at, open, ...(news ? { news: true } : {}),
       ...((x as Talk).working || sent ? { working: true } : {}),
       ...((x as Talk).doing ? { doing: (x as Talk).doing } : {}),
@@ -258,8 +260,8 @@ function send(id: string, turn: Turn, files = early.get(turn)) {
 
 /** What you write (and the photos or files with it): shown at once, then answered by that talk's weevboss. */
 export function say(id: string, text: string, files?: Attachment[], devil = false) {
-  const q = text.trim()
-  if (!q && !files?.length) return
+  const q = text
+  if (!q.trim() && !files?.length) return
   const turn: Turn = { who: 'you', text: q, at: Date.now(), key: crypto.randomUUID(), ...(devil ? { devil: true as const } : {}) }
   if (files?.length) early.set(turn, files)
   set({ pending: { ...local.pending, [id]: [...(local.pending[id] ?? []), turn] } })

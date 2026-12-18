@@ -1,3 +1,5 @@
+import type { SideWait } from '../../shared/api.ts'
+import { ENGINE_NAME } from '../../shared/engines.ts'
 import { defineMessages } from './index'
 
 // weevils next, weevboss's thread (next/src/reactions.tsx, find.tsx, side-talk.tsx): following a request from its
@@ -19,6 +21,19 @@ export default defineMessages({
     prev: 'précédent',
     next: 'suivant',
     close: 'fermer',
+    sideWait: (w: SideWait) => [
+      ...w.causes.map(c => {
+        const name = ENGINE_NAME[c.tool]
+        const why = { weekly: `Quota hebdomadaire de ${name} atteint`, quota: `Quota de ${name} atteint`,
+          model: `Quota atteint pour le modèle choisi sur ${name}`, disconnected: `${name} est déconnecté ou désactivé`,
+          unknown: `Disponibilité de ${name} à confirmer` }[c.reason]
+        return why + (c.resetAt ? ` (renouvellement prévu le ${new Date(c.resetAt).toLocaleString('fr-FR', { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' })}).` : '.')
+      }),
+      { waiting: 'Ton message reste en attente.', consent: 'Le changement de moteur n’est pas autorisé pour ce message.',
+        restricted: 'Tes réglages excluent l’autre moteur.', auth: 'Connexion au moteur à vérifier. Ton message est conservé.',
+        interrupted: 'Réponse interrompue. Ton message est conservé sans nouvel envoi.',
+        unconfirmed: 'Réponse non confirmée. Ton message est conservé.', capacity: 'En attente de la fin d’une autre réponse.' }[w.reason],
+    ].join(' '),
     inlinePending: 'Ta question est conservée. En attente de reprise.',
     inlineUncertain: 'La réponse a été interrompue. Ta question est conservée ici.',
     inlinePartial: 'Réponse interrompue',
@@ -69,6 +84,19 @@ export default defineMessages({
     prev: 'previous',
     next: 'next',
     close: 'close',
+    sideWait: (w: SideWait) => [
+      ...w.causes.map(c => {
+        const name = ENGINE_NAME[c.tool]
+        const why = { weekly: `${name} reached its weekly limit`, quota: `${name} reached its limit`,
+          model: `The selected ${name} model reached its limit`, disconnected: `${name} is signed out or disabled`,
+          unknown: `${name} availability is unconfirmed` }[c.reason]
+        return why + (c.resetAt ? ` (expected reset ${new Date(c.resetAt).toLocaleString('en-US', { day:'numeric', month:'short', hour:'numeric', minute:'2-digit' })}).` : '.')
+      }),
+      { waiting: 'Your message is waiting.', consent: 'Switching engines is not allowed for this message.',
+        restricted: 'Your settings exclude the other engine.', auth: 'Check the engine sign-in. Your message is saved.',
+        interrupted: 'The answer was interrupted. Your message is saved and won’t be resent.',
+        unconfirmed: 'The answer is unconfirmed. Your message is saved.', capacity: 'Waiting for another answer to finish.' }[w.reason],
+    ].join(' '),
     inlinePending: 'Your question is saved. Waiting to continue.',
     inlineUncertain: 'The answer was interrupted. Your question is saved here.',
     inlinePartial: 'Interrupted answer',

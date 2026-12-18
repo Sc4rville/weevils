@@ -1,5 +1,6 @@
 // SideTalks owns these durable operations. Provider selection/context/health belong to the shared boss runtime.
 import crypto from 'node:crypto'
+import { codexQuotaScope, confirmedClaudeQuotaScope } from './quota-event.ts'
 import { SideTurnFailure, type ProviderExit } from './side-turn-failure.ts'
 import { stopErrorOf, type StopError } from './transcripts.ts'
 import { readQuotaContinuity, type QuotaContinuity } from './quota-continuity.ts'
@@ -25,6 +26,22 @@ export interface InlineQuotaObservation {
   model?: string
   failure: StopError & { reason: 'quota'; kind?: string; code?: string; scope: 'account' | 'model' | 'unknown'; model?: string; resetAt: number | null } // i18n-ignore: private failure discriminator
 }
+/** Check persisted evidence again on replay. A legacy result timestamp cannot date a rejection. */
+export function validSideQuota(o: Readonly<InlineQuotaObservation>): boolean {
+  const e = o.providerEvidence
+  if (o.tool === 'codex') return e?.kind === 'codex-usage-limit' && !!e.eventId && e.at === o.failure.at &&
+    e.code === o.failure.code && !!codexQuotaScope(e.code) && o.failure.scope === 'account' && o.failure.reason === 'quota'
+  if (!e || e.kind !== 'claude-rate-limit' || e.failedSubtype !== 'error_during_execution' ||
+      !o.nativeId || e.sessionId !== o.nativeId || !e.inputAt || !e.resultAt || !Number.isFinite(e.resultAt) ||
+      e.at !== o.failure.at || o.failure.reason !== 'quota' ||
+      /auth|permission|budget|max[_ -]?turn/i.test([o.failure.kind, o.failure.code].join(' '))) return false
+  const scope = confirmedClaudeQuotaScope({
+    id: e.eventId, at: e.at, inputAt: e.inputAt, sessionId: o.nativeId, resultId: e.resultId,
+    errorCode: e.code, rateLimitType: e.rateLimitType,
+  }, o.nativeId, e.inputAt, e.resultAt)
+  return !!scope && scope.scope === o.failure.scope && scope.model === o.failure.model
+}
+
 export type InlineQuotaAck = {
   observationId: string
   status: 'applied' | 'stale' | 'unscoped'
@@ -60,6 +77,7 @@ export interface InlineAttempt {
   reads?: import('./inline-state.ts').InlineStateRead[]
 }
 export interface InlineOperation {
+  manual?: true
   id: string
   root: string
   dispatchId?: string
@@ -123,6 +141,11 @@ export async function runInlineOperation(op: InlineOperation, brief: string, hoo
       const publication = source.quotaPublication
       // Legacy/missing evidence is not reconstructed from a current account or a plain quota string.
       if (!publication || publication.observation.operationId !== op.id || publication.observation.attemptRef !== source.id) throw new InlinePending()
+      const evidence = publication.observation
+      if (evidence.tool !== source.engine || evidence.root !== op.root ||
+          evidence.nativeId !== source.nativeId || evidence.accountKey !== source.account ||
+          evidence.accountGeneration !== source.accountGeneration || evidence.machine !== source.machine ||
+          evidence.failure.at !== source.failure?.at || evidence.failure.scope !== source.failure?.scope || !validSideQuota(evidence)) throw new InlinePending(true)
       if (publication.status === 'pending') {
         save() // publication-pending is durable before invoking the sole canonical observation entry
         const ack = await Promise.resolve().then(() => {
@@ -264,8 +287,12 @@ export async function runInlineOperation(op: InlineOperation, brief: string, hoo
       const failure = terminal?.terminal === true && provider?.engine === attempt.engine && Number.isFinite(provider.at) && provider.at >= (attempt.launchAt??0)-5000 && provider.at <= Date.now()+5000
         ? stopErrorOf(provider.at, provider.code ?? provider.kind, detail) : undefined
       if(failure&&/auth|permission/i.test(`${provider?.code??''} ${provider?.kind??''}`))failure.reason='auth'
+      if (failure && provider?.evidence?.kind === 'claude-rate-limit' && provider.scope && failure.reason !== 'auth') {
+        failure.reason = 'quota'
+        failure.at = provider.evidence.at
+      }
       if (failure) attempt.failure = { ...failure, scope: provider?.scope ?? 'unknown', ...(provider?.model ? { model: provider.model } : {}), resetAt: provider?.resetAt ?? null, ...(provider?.kind ? { kind: provider.kind } : {}), ...(provider?.code ? { code: provider.code } : {}) }
-      if (failure?.reason === 'quota') {
+      if (failure?.reason === 'quota' && provider?.evidence) {
         attempt.state = 'quota'
         op.state = 'pending'
         attempt.quotaPublication = {

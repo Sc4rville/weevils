@@ -2052,6 +2052,8 @@ const routes: [string, RegExp, Handler][] = [
     if (!door.speaksForUser(req) && !fromMainMachine(req)) return json(res, 403, { error: tr(M).bossUserOnly })
     const b = await readBody(req, what === 'say' ? 48 << 20 : 1 << 20)
     const tid = decodeURIComponent(id)
+    // Forwarded session forks do not confer direct-user authority for a local boss conversation.
+    if (w.sideTalks?.get(tid) && !door.speaksForUser(req)) return json(res, 403, { error: tr(M).bossUserOnly })
     try {
       // Photos and files ride along the way they do to the main thread (saved in the inbox, their paths in the text).
       const files = what === 'say' && Array.isArray(b.files) ? b.files.filter((f: any) => typeof f?.data === 'string').map((f: any) => ({ name: String(f.name ?? ''), type: String(f.type ?? ''), data: String(f.data) })) : []

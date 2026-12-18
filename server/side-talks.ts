@@ -2,12 +2,12 @@ import { inlineEvidence } from './inline-runtime.ts'
 // Side talks (docs/next-interaction.md « side talks: weevboss in parallel »): each one is weevboss itself, running beside
 // its main thread. A message there is one more weevboss turn (server/boss-turns.ts fork): the same model, the same view
 // built the same way (so its long prefix comes from the prompt cache), with the talk so far and what every other
-// instance is doing in its « right now ». It may read, verify and act through the usual weevils commands; the server
-// takes every action one at a time and refuses the same send twice (core.ts sendOne). Its words stay in the talk, never
+// instance is doing in its « right now ». Routed turns use the same read-only transports as inline questions.
+// The legacy single-engine path remains separate. Its words stay in the talk, never
 // in the main thread. Closed, it folds back: one summary line in the request log, its decisions and requests in the
 // ledger with their origin (side talk), and the main weevboss sees the line in its « right now » for a day.
 import fs from 'node:fs'
-import { InlinePending, type InlineOperation } from './inline-operation.ts'
+import { validSideQuota, InlinePending, type InlineOperation } from './inline-operation.ts'
 import path from 'node:path'
 import crypto from 'node:crypto'
 import type { BossRouteRequest, ConfirmedQuotaObservation } from './boss-provider-routing.ts'
@@ -52,6 +52,7 @@ export interface SideTurn {
 export interface SideTalk {
   inline?: { root: string }
   operations?: InlineOperation[]
+  wait?: SideTalkView['wait']
   suspended?: true
   id: string
   /** Beside this session (server/session-talks.ts: a read-only fork of its agent answers); absent: beside weevboss. */
@@ -123,12 +124,14 @@ export function quoteLine(talk: Pick<SideTalk, 'quote' | 'where' | 'explain'>, p
  * after it, as in a main turn): who it is here, what the talk is about, the talk so far.
  */
 export function forkBrief(talk: SideTalk, text: string): string {
-  const said = talk.turns.filter((x) => !x.kind).slice(0, -1).slice(-16)
+  const manual = !talk.inline && talk.operations?.some(op => op.manual)
+  // Failed/stopped exchanges remain in the UI. Never represent them to a new engine as outstanding instructions.
+  const said = talk.turns.filter((x, i) => !x.kind && !(manual && x.who === 'you' && talk.turns[i + 1]?.kind)).slice(0, -1).slice(-16)
   return [
     talk.inline ? 'This is a direct question in the same visible weevboss thread. You are the same weevboss, answering beneath this exact question while the main task continues with its own owner.' : `This is a side talk with the person, « ${talkTitle(talk)} »: you are weevboss, one more instance of you running beside your main thread at the same time. Everything you see is the same as in your main thread; your words here go to this side talk only, never to the main thread.`, // i18n-ignore: model context, never shown
     talk.inline ? 'Answer first, briefly and concretely, in the person’s language. Use the fixed weevils_state read_state tool for current main progress; check its freshness. Other supported read-only tools may verify files or the web. Do not narrate checks or announce a plan. Give the reason or a concrete example when useful.' : 'Answer here, short and concrete, in the language the person writes in (the app locale does not decide it here). When they ask about something, look it up first with the weevils commands (weevils decisions, weevils asks, weevils read <session>, weevils sessions, a page, a commit) and answer on what you found, with the app links you would give in the main thread.', // i18n-ignore: model context, never shown
     ...(talk.inline ? ['This is an automatic inline question in your main visible thread. Read and explain only. Never act, send messages, approve, delegate or change anything. Give a useful explanation in two to five plain sentences: the answer, why it matters here, and a concrete example when helpful. Verify fresh state before claiming current facts. If uncertain, say what you could verify.'] : []), // i18n-ignore: model context
-    ...(talk.inline ? [] : ['Act only when the person asks for it here, with the usual weevils commands: the server takes the actions of every instance one at a time and refuses the same send twice, and your « right now » says what the other instances are doing. When the talk closes, what was settled here goes back to your main thread and its ledger by itself.']), // i18n-ignore: model context, never shown
+    ...(talk.inline || manual ? [] : ['Act only when the person asks for it here, with the usual weevils commands: the server takes the actions of every instance one at a time and refuses the same send twice, and your « right now » says what the other instances are doing. When the talk closes, what was settled here goes back to your main thread and its ledger by itself.']), // i18n-ignore: model context, never shown
     quoteLine(talk, 'in your thread'),
     said.length ? `The talk so far:\n${said.map((x) => `${x.who === 'you' ? 'the person' : 'you'}: ${clip(x.text, 1500)}`).join('\n')}` : '', // i18n-ignore: model context, never shown
   ].filter(Boolean).join('\n\n') + `\n\nThe person, now: ${text}`
@@ -155,6 +158,9 @@ export interface ForkHooks {
 }
 
 export interface SideTalksDeps {
+  /** Only the boss's own manual conversations participate. Session forks have a different owner. */
+  manualPreferred?: () => Tool | undefined
+  waitFor?: (op: InlineOperation) => SideTalkView['wait']
   /** What a turn reads before the person's message; weevboss's own brief (forkBrief) when absent. */
   brief?: (talk: SideTalk, text: string) => string
   /** Runs one weevboss turn for this talk (its brief as the message) and returns the answer. */
@@ -200,20 +206,31 @@ export class SideTalks {
       const v = JSON.parse(fs.readFileSync(this.file, 'utf8')) as SideTalk[]
       this.talks = Array.isArray(v) ? v.map((x) => this.afterRestart(x)) : []
     } catch { /* first run */ }
-    // What a restart cut is answered again, once the rest of the server is up.
-    if (this.talks.some((x) => !x.inline && !x.closedAt && !x.running && x.turns.some((t) => t.waiting))) {
-      setTimeout(() => { for (const x of this.talks) if (!x.inline && !x.closedAt && !x.running && x.turns.some((t) => t.waiting)) this.run(x.id) }, d.resumeAfter ?? 5000).unref?.()
+    // Only legacy forks without a durable owner use this startup timer.
+    if (this.talks.some((x) => !x.inline && !x.operations && !x.closedAt && !x.running && x.turns.some((t) => t.waiting))) {
+      setTimeout(() => { for (const x of this.talks) if (!x.inline && !x.operations && !x.closedAt && !x.running && x.turns.some((t) => t.waiting)) this.run(x.id) }, d.resumeAfter ?? 5000).unref?.()
     }
   }
 
-  /** weevilsd restarted while a turn answered: the answer is lost, never your message. Your words it was answering are
-   *  answered again (once: cut a second time, the talk says « no answer »). */
+  /** Preserve claimed work across restarts without re-sending a possibly accepted input. */
   private afterRestart(x: SideTalk): SideTalk {
+    if (!x.inline && !x.operations && !x.session && !x.page && this.d.manualPreferred?.() && !x.runningDevil) {
+      // Old conversations have no transport claim. Keep the history without reviving an earlier attempt.
+      if (x.running || x.turns.some(t => t.waiting && !t.devil)) {
+        return { ...x, running: undefined, runningSince: undefined, wait: { reason: 'interrupted', causes: [] },
+          turns: x.turns.map(t => t.devil ? t : { ...t, waiting: undefined }) }
+      }
+    }
     if (!x.running) return x
-    if (x.inline) {
-      const op = x.operations?.at(-1)
+    if (x.inline || x.operations && !x.runningDevil) {
+      const op = x.operations?.find(o => o.dispatchId === x.running)
       const base = { ...x, running: undefined, runningSince: undefined, runningDevil: undefined }
-      if (op?.state === 'completed') {
+      if (!op) {
+        // Never attach an unrecognised running claim to a newer queued question.
+        return { ...base, suspended:true, wait:{ reason:'interrupted', causes:[] },
+          turns:x.turns.map(turn => ({ ...turn, waiting:undefined })) }
+      }
+      if (op.state === 'completed') {
         const last = op.attempts.at(-1)
         if (last && !x.turns.some((t) => t.operation === op.id && t.who === 'boss')) {
           base.turns = [...x.turns, { who: 'boss', text: last.visiblePartial??last.partial, at: op.completedAt??last.exit?.at??this.now(), operation: op.id }]
@@ -221,13 +238,17 @@ export class SideTalks {
         return base
       }
       // A transport may have launched before a crash without acknowledging it. Never silently replay it.
-      if (op && op.state !== 'revoked') {
+      if (op.state !== 'revoked') {
         if (op.attempts.some((a) => ['prepared', 'launching', 'started'].includes(a.state))) {
           op.state = 'uncertain'
           for (const a of op.attempts) if (['prepared', 'launching', 'started'].includes(a.state)) a.state = 'uncertain'
         }
       }
-      return { ...base, suspended: true, turns: this.shownTurns(x).map((t) => t.who === 'you' && (!op || op.requests.some((q) => q.key === t.key)) ? { ...t, waiting: true } : t) }
+      if (op.manual && op.state === 'uncertain') {
+        return { ...base, wait: {reason:'interrupted',causes:[]}, turns: this.shownTurns(x).map(t =>
+          t.who === 'you' && op.requests.some(q => q.key === t.key) ? { ...t, waiting: undefined } : t) }
+      }
+      return { ...base, suspended: true, turns: this.shownTurns(x).map((t) => t.who === 'you' && op.requests.some((q) => q.key === t.key) ? { ...t, waiting: true } : t) }
     }
     const lastBoss = x.turns.map((t) => t.who).lastIndexOf('boss')
     const open = x.turns.map((t, i) => (i > lastBoss && t.who === 'you' && !t.kind ? i : -1)).filter((i) => i >= 0)
@@ -242,12 +263,12 @@ export class SideTalks {
 
   private save(durable = false) {
     // Any rewrite of this shared file must preserve the durability of accepted inline handoffs.
-    durable ||= this.talks.some((t) => !!t.inline)
+    durable ||= this.talks.some(t => !!t.inline || !!t.operations)
     const cut = this.now() - KEEP_MS
     this.talks = this.talks.filter((x) => !!x.inline || !x.closedAt || x.closedAt > cut)
     const previous=this.talks.map(t=>[t,t.turns] as const)
     try {
-      for(const t of this.talks)if(t.inline)t.turns=this.shownTurns(t)
+      for(const t of this.talks)if(t.operations)t.turns=this.shownTurns(t)
     fs.mkdirSync(path.dirname(this.file), { recursive: true })
     fs.writeFileSync(`${this.file}.tmp`, JSON.stringify(this.talks, null, 1), { mode: 0o600 })
     if (durable) { const fd = fs.openSync(`${this.file}.tmp`, 'r'); try { fs.fsyncSync(fd) } finally { fs.closeSync(fd) } }
@@ -285,8 +306,9 @@ export class SideTalks {
     if(!force && now-this.resumedAt<5000)return
     this.resumedAt=now
     for (const t of this.talks) {
-      const op = t.operations?.at(-1)
-      if (!t.inline || t.closedAt || t.running || op?.state === 'uncertain' || op?.state === 'revoked') continue
+      if ((!t.inline && !t.operations) || t.closedAt || t.running || !t.turns.some(q => q.waiting)) continue
+      const op = t.operations?.find(o => o.state === 'pending' || !o.manual && o.state === 'uncertain')
+      if (op?.state === 'uncertain') continue
       t.suspended = undefined
       try { this.run(t.id) } catch { t.suspended=true; console.error('[inline] persistence unavailable; operation held') }
     }
@@ -307,21 +329,28 @@ export class SideTalks {
   inlineOperation(id: string): InlineOperation | undefined { return this.talks.flatMap(t=>t.operations??[]).find(o=>o.id===id) }
   ownsInlineRoute(request: BossRouteRequest): boolean {
     const op=this.inlineOperation(request.operationId)
-    if(!op || !op.identity || request.origin!=='device' || JSON.stringify(request.author)!==JSON.stringify(op.identity.author) || request.acceptedAt!==op.acceptedAt || request.preferred!==op.preferred || JSON.stringify(request.allowedProviders)!==JSON.stringify(op.identity.allowedProviders??[op.preferred]) || request.pinnedProvider!==op.identity.pinnedProvider || JSON.stringify(request.restrictions)!==JSON.stringify(op.identity.restrictions??[]) || op.state==='revoked' || `${op.generation}:${op.dispatchId}`!==request.owner.generation || (op.cancelGeneration??0)!==request.owner.cancelGeneration || op.inputRevision!==request.inputRevision || op.contextRevision!==request.contextRevision || request.owner.id!==`inline:${op.root}`)return false
+    if(!op || !op.identity || request.origin!=='device' || JSON.stringify(request.author)!==JSON.stringify(op.identity.author) || request.acceptedAt!==op.acceptedAt || request.preferred!==op.preferred || JSON.stringify(request.allowedProviders)!==JSON.stringify(op.identity.allowedProviders??[op.preferred]) || request.pinnedProvider!==op.identity.pinnedProvider || JSON.stringify(request.restrictions)!==JSON.stringify(op.identity.restrictions??[]) || op.state==='revoked' || `${op.generation}:${op.dispatchId}`!==request.owner.generation || (op.cancelGeneration??0)!==request.owner.cancelGeneration || op.inputRevision!==request.inputRevision || op.contextRevision!==request.contextRevision || request.owner.id!==(op.manual?'side:':'inline:')+op.root)return false
     const owner=this.talks.find(t=>t.operations?.includes(op))
-    if(owner?.closedAt||owner?.running!==op.dispatchId||request.runId!==op.identity.runId||request.owner.cancelled||request.owner.inFlight||request.switchAuthorization.kind==='explicit')return false
+    if(!owner || (op.manual ? owner.id !== op.root || owner.inline : owner.inline?.root !== op.root))return false
+    if(owner.closedAt||owner?.running!==op.dispatchId||request.runId!==op.identity.runId||request.owner.cancelled||request.owner.inFlight||request.switchAuthorization.kind==='explicit')return false
     const attempt=op.attempts.at(-1)
     if(attempt && ['prepared','launching','started'].includes(attempt.state) && attempt.request)return JSON.stringify(attempt.request)===JSON.stringify(request)
     if(request.fallbackUsed!==op.fallbackUsed)return false
     const publication=attempt?.quotaPublication
     const expectedSource=attempt&&publication?{attemptRef:attempt.id,tool:attempt.engine,accountKey:attempt.account,machine:attempt.machine,generation:attempt.accountGeneration??'',stopped:attempt.exit?.event==='close',quota:inlineEvidence(publication.observation)}:undefined
     if(JSON.stringify(request.source)!==JSON.stringify(expectedSource))return false
+    if(publication && !this.ownsInlineObservation(inlineEvidence(publication.observation)))return false
     if(expectedSource&&(!attempt?.nativeId||attempt.exit?.nativeId!==attempt.nativeId||attempt.exit.attemptRef!==attempt.id||attempt.exit.generation!==attempt.accountGeneration||publication?.status!=='applied'))return false
     return op.state==='pending' && request.requestIds.join('\0')===op.requests.map(q=>q.key).join('\0')
   }
   ownsInlineObservation(observation: ConfirmedQuotaObservation): boolean {
     const op=this.inlineOperation(observation.operationId),a=op?.attempts.find(a=>a.id===observation.attemptRef),o=a?.quotaPublication?.observation
-    return !!a?.binding&&!!o&&o.id===observation.evidenceId&&o.tool===observation.tool&&o.accountKey===observation.accountKey&&o.machine===observation.machine&&o.accountGeneration===observation.generation&&o.failure.at===observation.at&&o.failure.scope===observation.scope&&o.nativeId===observation.nativeId&&o.providerEvidence?.eventId===observation.providerEvidence?.eventId&&observation.providerConfirmed===true
+    if (!op || !a?.binding || !o || !validSideQuota(o) || !a.failure || a.failure.at !== o.failure.at ||
+        a.failure.scope !== o.failure.scope || a.failure.reason !== 'quota' || a.nativeId !== o.nativeId ||
+        o.operationId !== op.id || o.root !== op.root || o.attemptRef !== a.id || o.tool !== a.engine ||
+        o.accountKey !== a.binding.accountKey || o.machine !== a.binding.machine || o.accountGeneration !== a.binding.generation ||
+        o.tool !== a.binding.tool || JSON.stringify(o.requestKeys) !== JSON.stringify(op.requests.map(q => q.key))) return false
+    return JSON.stringify(inlineEvidence(o)) === JSON.stringify(observation)
   }
 
   /** Bounded context projection of durable exchanges, never invented provider transcript entries or new requests. */
@@ -355,7 +384,7 @@ export class SideTalks {
 
   /** The open ones, as the app shows them. */
   view(): SideTalkView[] {
-    return this.talks.filter((x) => !x.closedAt || x.inline).map((x) => ({ id: x.id, ...(x.inline ? { inline: x.inline, ...(x.suspended ? { inlinePending: true as const } : {}), ...(x.running?{inlineActive:x.operations?.find(o=>o.dispatchId===x.running)?.id}:{}), inlineOperations: (x.operations ?? []).map(({ id, state, requests, attempts }) => ({ id, state, requests, attempts: attempts.map(({ id, engine, state, partial, visiblePartial, nativeId }) => ({ id, engine, state, partial:visiblePartial??partial, ...(nativeId ? { nativeId } : {}) })) })) } : {}), ...(x.session ? { session: x.session } : {}), ...(x.page ? { page: x.page } : {}), ...(x.quote ? { quote: x.quote } : {}), ...(x.where ? { where: x.where } : {}), at: x.at, open: x.open, turns: this.shownTurns(x).map((t) => ({ who: t.who, text: t.text, at: t.at, ...(t.operation ? { operation: t.operation } : {}), ...(t.kind ? { kind: t.kind } : {}), ...(t.devil ? { devil: true as const } : {}), ...(t.waiting && x.running ? { waiting: true as const } : {}), ...(t.who === 'you' && t.key ? { key: t.key } : {}) })), ...(x.topic ? { topic: x.topic } : {}), ...(!x.suspended && (x.running || x.turns.some((t) => t.waiting)) ? { working: true, doing: (x.running ? this.d.doing?.(x.running) : undefined) ?? this.doings.get(x.id), ...(this.drafts.get(x.id) ? { draft: withoutOpenSecret(this.drafts.get(x.id)!) } : {}) } : {}) }))
+    return this.talks.filter((x) => !x.closedAt || x.inline).map((x) => ({ id: x.id, ...(x.wait ? {wait:x.wait} : {}), ...(x.inline ? { inline: x.inline, ...(x.suspended ? { inlinePending: true as const } : {}), ...(x.running?{inlineActive:x.operations?.find(o=>o.dispatchId===x.running)?.id}:{}), inlineOperations: (x.operations ?? []).map(({ id, state, requests, attempts }) => ({ id, state, requests, attempts: attempts.map(({ id, engine, state, partial, visiblePartial, nativeId }) => ({ id, engine, state, partial:visiblePartial??partial, ...(nativeId ? { nativeId } : {}) })) })) } : {}), ...(x.session ? { session: x.session } : {}), ...(x.page ? { page: x.page } : {}), ...(x.quote ? { quote: x.quote } : {}), ...(x.where ? { where: x.where } : {}), at: x.at, open: x.open, turns: this.shownTurns(x).map((t) => ({ who: t.who, text: t.text, at: t.at, ...(t.operation ? { operation: t.operation } : {}), ...(t.kind ? { kind: t.kind } : {}), ...(t.devil ? { devil: true as const } : {}), ...(t.waiting && x.running ? { waiting: true as const } : {}), ...(t.who === 'you' && t.key ? { key: t.key } : {}) })), ...(x.topic ? { topic: x.topic } : {}), ...(!x.suspended && (x.running || x.turns.some((t) => t.waiting)) ? { working: true, doing: (x.running ? this.d.doing?.(x.running) : undefined) ?? this.doings.get(x.id), ...(this.drafts.get(x.id) ? { draft: withoutOpenSecret(this.drafts.get(x.id)!) } : {}) } : {}) }))
   }
 
   create(o: { quote?: string; where?: string; session?: string; page?: string; explain?: boolean }): SideTalk {
@@ -368,7 +397,7 @@ export class SideTalks {
     const open = this.talks.filter((x) => !x.inline && !x.closedAt && x.session === o.session && !x.page)
     if (!o.inline && !o.page && open.length >= MAX_OPEN) {
       // Four already: the oldest one that is not answering folds back first.
-      const oldest = open.filter((x) => !x.running).sort((a, b) => a.at - b.at)[0]
+      const oldest = open.filter((x) => !x.running && !x.turns.some(q => q.waiting)).sort((a, b) => a.at - b.at)[0]
       if (oldest) void this.close(oldest.id)
     }
     const page = typeof o.page === 'string' && /^[a-z0-9-]{1,80}\/[a-z0-9-]{1,60}$/.test(o.page) ? o.page : undefined
@@ -402,15 +431,29 @@ export class SideTalks {
     const q = text.trim()
     if (!t || t.closedAt) throw new Error('no such side talk') // i18n-ignore
     if (!q) throw new Error('empty message') // i18n-ignore
-    if (key && t.turns.some((x) => x.key === key)) { if(t.inline)this.save(true); return t }
-    t.turns = [...t.turns, { who: 'you' as const, text: t.inline ? text : clip(q, 8000), ...(t.inline ? { origin: 'device' as const, author: 'user' as const, ...(intake?{intake}:{}) } : {}), at: intake?.acceptedAt ?? this.now(), waiting: true, ...(key ? { key: t.inline ? key : clip(key, 80) } : {}), ...(devil ? { devil: true as const } : {}) }].slice(t.inline ? 0 : -MAX_TURNS)
-    if(t.inline){
-      const op: InlineOperation={id:crypto.randomUUID(),root:t.inline!.root,requests:[{key:key!,text,origin:'device',author:'user'}],state:'pending',attempts:[],fallbackUsed:false,
+    if (key && (t.turns.some(x => x.key === key) || t.operations?.some(o => o.requests.some(r => r.key === key)))) {
+      if (t.operations) this.save(true)
+      return t
+    }
+    const manual = !t.inline && !t.session && !t.page && !devil ? this.d.manualPreferred?.() : undefined
+    if (manual) {
+      key ||= crypto.randomUUID()
+      intake = { root: t.id, acceptedAt: this.now(), preferred: manual,
+        identity: { author: {role:'user', id:'user'}, allowedProviders:['claude','codex'] },
+        limits: { maxAttempts: 2, timeoutMs: 120_000 } }
+    }
+    const routed = !!t.inline || !!manual
+    t.turns = [...t.turns, { who: 'you' as const, text: routed ? text : clip(q, 8000),
+      ...(routed ? { origin: 'device' as const, author: 'user' as const, ...(intake ? {intake} : {}) } : {}),
+      at: intake?.acceptedAt ?? this.now(), waiting: true, ...(key ? { key: routed ? key : clip(key, 80) } : {}),
+      ...(devil ? { devil: true as const } : {}) }].slice(routed || t.operations ? 0 : -MAX_TURNS)
+    if(routed){
+      const op: InlineOperation={id:crypto.randomUUID(),root:t.inline?.root ?? t.id,...(manual ? {manual:true as const} : {}),requests:[{key:key!,text,origin:'device',author:'user'}],state:'pending',attempts:[],fallbackUsed:false,
         ...(intake?{acceptedAt:intake.acceptedAt,preferred:intake.preferred,identity:structuredClone(intake.identity),generation:crypto.randomUUID(),cancelGeneration:0,inputRevision:crypto.createHash('sha256').update(JSON.stringify([{key,text}])).digest('hex'),contextRevision:'pending',limits:intake.limits}:{})}
       t.operations=[...(t.operations??[]),op]
       this.save(true) // acceptance includes the operation even while this group is suspended/answering
     }
-    if (t.running) { if(!t.inline)this.save() }
+    if (t.running || t.suspended) { if(!routed)this.save() }
     else this.run(id)
     return t
   }
@@ -420,31 +463,47 @@ export class SideTalks {
   private run(id: string) {
     const t = this.get(id)
     if (!t || t.closedAt || t.running || t.suspended) return
-    if (t.inline && t.operations?.some(op=>op.attempts.some(a=>a.transportBegun&&!a.exit))) {
+    const first = t.turns.find(x => x.waiting)
+    if (!first) return
+    const existing = t.operations?.find(o => o.requests.some(q => q.key === first.key))
+    const hold = (wait: NonNullable<SideTalkView['wait']>) => {
       t.suspended = true
+      if (JSON.stringify(t.wait) === JSON.stringify(wait)) return
+      t.wait = wait
       this.save(true)
-      return
     }
-    if (t.inline && this.talks.filter((x) => x.inline && (x.running || x.operations?.some(o=>o.attempts.some(a=>!a.exit&&a.transportBegun)))).length >= 2) { this.save(); return }
-    // Messages for the devil model and for weevboss are answered apart, in the order they were said.
-    const existing = t.inline ? t.operations?.find((x) => x.state === 'pending' || x.state === 'uncertain') : undefined
-    const waiting = t.turns.filter((x) => x.waiting && (!existing || existing.requests.some((q) => q.key === x.key)))
+    if (existing) {
+      if (t.operations?.some(op => op.attempts.some(a => a.transportBegun && !a.exit))) {
+        return hold({ reason:'interrupted', causes:[] })
+      }
+      // A pending publication still needs its idempotent ACK even if neither engine can run.
+      const source = existing.attempts.at(-1)
+      if ((existing.manual || existing.preferred && this.d.waitFor) && (!source || source.quotaPublication?.status === 'applied')) {
+        const wait = this.d.waitFor?.(existing)
+        if (wait) return hold(wait)
+      }
+      if (this.talks.filter(x => x.operations && (x.running ||
+        x.operations.some(o => o.attempts.some(a => !a.exit && a.transportBegun)))).length >= 2)
+        return hold({ reason:'capacity', causes:[] })
+    }
+    t.wait = undefined
+    const waiting = t.turns.filter(x => x.waiting && (!existing || existing.requests.some(q => q.key === x.key)))
     const devil = !!waiting[0]?.devil && !!this.d.devil
     const asked = waiting.filter((_, i) => waiting.slice(0, i + 1).every((y) => !!y.devil === !!waiting[0].devil))
     if (!asked.length) return
     const resumed = asked.some((x) => x.retried)
-    const operation: InlineOperation | undefined = t.inline ? existing ?? {
+    const operation: InlineOperation | undefined = existing ?? (t.inline ? {
       id: crypto.randomUUID(), root: t.inline.root,
       requests: asked.map((x) => ({ key: x.key!, text: x.text, origin: 'device' as const, author: 'user' as const })),
       state: 'pending', attempts: [], fallbackUsed: false,
-    } : undefined
+    } : undefined)
     if (operation && !existing) t.operations = [...(t.operations ?? []), operation]
     // They take their place in the talk now, after whatever was answered while they waited: the talk reads in the
     // order things were answered (a message that waits is shown apart, at its end).
     t.turns = [...t.turns.filter((x) => !asked.includes(x)), ...asked.map((x) => ({ ...x, waiting: undefined }))]
     const q = asked.map((x) => x.text).join('\n\n')
     // What the brief reads: the talk without these messages, then them as one (a brief puts the last turn apart).
-    const seen: SideTalk = { ...t, turns: [...t.turns.filter((x) => !x.waiting && !asked.some((a) => a.at === x.at && a.text === x.text && x.who === 'you')), { who: 'you', text: q, at: asked.at(-1)!.at }] }
+    const seen: SideTalk = { ...t, turns: [...t.turns.slice(0, -asked.length).filter(x => !x.waiting), { who: 'you', text: q, at: asked.at(-1)!.at }] }
     const said = resumed ? `${q}\n\n(Your answer to this was cut off by a restart of weevils: check what you already did before doing it again.)` : q // i18n-ignore: model context, never shown
     let run: string = crypto.randomUUID()
     if(operation)operation.dispatchId=run
@@ -497,20 +556,32 @@ export class SideTalks {
         this.answer(id, run, { who: 'boss', firstResponseMs, text, at: this.now(), ms: a.ms ?? this.now() - t0, ...(text ? {} : { kind: 'failed' as const }), ...pick(a), ...mark })
       })
       .catch((e) => {
-        if (t.inline && e instanceof InlinePending) {
+        if (operation && (e instanceof InlinePending || operation.manual)) {
           if (this.get(id)?.running !== run || t.closedAt) return
-          if (operation && operation.state !== 'uncertain') operation.state = 'pending'
+          if (operation.state !== 'uncertain') operation.state = 'pending'
+          if (operation.manual || operation.preferred && this.d.waitFor) t.wait = this.d.waitFor?.(operation)
+          if (operation.manual) {
+            const last = operation.attempts.at(-1)
+            t.wait ??= { reason:'unconfirmed', causes:[] }
+            if (operation.state === 'uncertain' || (last?.exit && (e?.uncertain ||
+                last.quotaPublication?.status === 'stale' || last.quotaPublication?.status === 'unscoped' ||
+                operation.fallbackUsed || t.wait.reason === 'consent' || t.wait.reason === 'restricted'))) {
+              operation.state = 'uncertain'
+            }
+          }
           t.running = undefined
           t.runningSince = undefined
-          t.suspended = true
-          t.turns = t.turns.map((turn) => asked.some((q) => q.key === turn.key && turn.who === 'you') ? { ...turn, waiting: true } : turn)
+          const finished = operation.manual && operation.state === 'uncertain'
+          t.suspended = finished ? undefined : true
+          if (!finished) t.turns = t.turns.map((turn) => asked.some((q) => q.key === turn.key && turn.who === 'you') ? { ...turn, waiting: true } : turn)
           // A pending UI does not prove child quiescence. Keep cancellation capability for an unclosed source.
           if (!operation?.attempts.some((a) => !a.exit && ['launching', 'started', 'quota', 'uncertain', 'revoked'].includes(a.state))) this.stoppers.delete(id)
           this.drafts.delete(id)
           this.drafting.delete(id)
           this.d.drafted?.(id, undefined)
           this.save()
-          for (const other of this.talks) if (other.inline && other.id !== id && other.turns.some((x) => x.waiting)) this.schedule(other.id)
+          if (finished) this.schedule(id)
+          for (const other of this.talks) if (other.operations && other.id !== id && other.turns.some((x) => x.waiting)) this.schedule(other.id)
           return
         }
         console.error(`[side talk] ${id.slice(0, 8)}: ${(e as Error).message}`)
@@ -534,7 +605,7 @@ export class SideTalks {
     if (!t || t.running !== run) return
     const text = words.replace(/\[\[[a-z:-]+\]\]/gi, '').trim()
     if (this.drafts.get(id) === text) return
-    if (!text && t.inline) {
+    if (!text && t.operations) {
       this.drafts.delete(id)
       this.drafting.delete(id)
       this.d.drafted?.(id, undefined)
@@ -574,6 +645,24 @@ export class SideTalks {
       this.save(true)
       return
     }
+    if (t?.operations && !t.runningDevil) {
+      const op = t.operations.find(o => t.running ? o.dispatchId === t.running : o.state === 'pending')
+      if (!op || op.state === 'completed') return
+      op.cancelGeneration = (op.cancelGeneration ?? 0) + 1
+      op.state = 'revoked'
+      const a = op.attempts.at(-1)
+      if (a && a.state !== 'quota') a.state = 'revoked'
+      t.suspended = undefined
+      t.wait = undefined
+      t.turns = t.turns.map(x => op.requests.some(q => q.key === x.key) ? { ...x, waiting: undefined } : x)
+      if (t.running) this.answer(id, t.running, {who:'boss', operation:op.id, text:a?.visiblePartial ?? '', at:this.now(), kind:'stopped'})
+      else {
+        t.turns.push({who:'boss', operation:op.id, text:a?.visiblePartial ?? '', at:this.now(), kind:'stopped'})
+        this.save(true)
+        this.schedule(id)
+      }
+      return
+    }
     if (!t?.running) return
     const words = this.drafts.get(id) ?? ''
     // A stop cuts the answer under way, nothing else: what you said meanwhile is never lost, it is answered next, at
@@ -586,7 +675,7 @@ export class SideTalks {
   private answer(id: string, run: string, turn: SideTurn) {
     const t = this.get(id)
     if (!t || t.running !== run) return
-    if (!t.inline || !t.operations?.some((op) => op.attempts.some((a) => !a.exit && ['launching', 'started', 'quota', 'uncertain', 'revoked'].includes(a.state)))) this.stoppers.delete(id)
+    if (!t.operations?.some((op) => op.attempts.some((a) => !a.exit && ['launching', 'started', 'quota', 'uncertain', 'revoked'].includes(a.state)))) this.stoppers.delete(id)
     if (this.drafts.delete(id)) this.d.drafted?.(id, undefined)
     this.drafting.delete(id)
     this.doings.delete(id)
@@ -594,14 +683,14 @@ export class SideTalks {
     t.runningSince = undefined
     t.runningDevil = undefined
     const before=t.turns
-    const existing=t.inline&&turn.operation?t.turns.findIndex(x=>x.who==='boss'&&x.operation===turn.operation):-1
-    t.turns = existing>=0?t.turns.map((x,i)=>i===existing?turn:x):[...t.turns, turn].slice(t.inline ? 0 : -MAX_TURNS)
+    const existing=turn.operation?t.turns.findIndex(x=>x.who==='boss'&&x.operation===turn.operation):-1
+    t.turns = existing>=0?t.turns.map((x,i)=>i===existing?turn:x):[...t.turns, turn].slice(t.operations ? 0 : -MAX_TURNS)
     if (!t.inline && turn.who === 'boss' && !turn.kind) this.retopic(id)
     this.d.ready?.()
     if (turn.cost !== undefined) console.log(`[side talk] ${id.slice(0, 8)} · ${turn.ms} ms · $${turn.cost.toFixed(4)} · cache ${turn.cached ?? 0} read, ${turn.written ?? 0} written, ${turn.fresh ?? 0} fresh`)
     try { this.save() } catch(error) {
       t.turns=before;t.suspended=true
-      const op=t.operations?.at(-1)
+      const op=t.operations?.find(o => o.id === turn.operation)
       if(op&&op.state!=='revoked'&&op.state!=='completed')op.state='uncertain'
       try { this.stoppers.get(id)?.() } catch { /* retain exact owned cancellation */ }
       try { this.save(true) } catch { console.error('[inline] completion persistence unavailable; operation held') }
@@ -609,16 +698,15 @@ export class SideTalks {
     }
     // Said while this answer was written: answered now.
     this.schedule(id)
-    for (const other of this.talks) if (other.inline && other.id !== id && other.turns.some((x) => x.waiting)) this.schedule(other.id)
+    for (const other of this.talks) if (other.operations && other.id !== id && other.turns.some((x) => x.waiting)) this.schedule(other.id)
   }
 
   /** Closed: it folds back into the main thread (summary, decisions, requests), then leaves the app. */
   async close(id: string): Promise<void> {
     const t = this.get(id)
     if (!t || t.closedAt) return
-    if (t.inline) {
-      const op = t.operations?.at(-1)
-      if (op && op.state !== 'completed') {
+    if (t.inline || t.operations) {
+      for (const op of t.operations ?? []) if (op.state !== 'completed') {
         op.cancelGeneration=(op.cancelGeneration??0)+1
         op.state = 'revoked'
         for (const a of op.attempts) if (!['completed', 'quota'].includes(a.state)) a.state = 'revoked'
@@ -635,11 +723,12 @@ export class SideTalks {
       if (!t.operations?.some((op) => op.attempts.some((a) => !a.exit && ['launching', 'started', 'quota', 'uncertain', 'revoked'].includes(a.state)))) this.stoppers.delete(id)
       this.d.drafted?.(id, undefined)
       try { this.save(true) } finally { try { stop?.() } catch { /* keep stopper until close proof */ } }
-      return
+      if (t.inline) return
+    } else {
+      t.closedAt = this.now()
+      t.open = false
+      this.save()
     }
-    t.closedAt = this.now()
-    t.open = false
-    this.save()
     if (!t.turns.some((x) => x.who === 'you')) return
     try {
       const f = await this.d.fold(t)

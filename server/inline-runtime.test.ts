@@ -25,7 +25,8 @@ for(const preferred of ['claude','codex'] as const)it(`uses real SideTalk owners
  const runtime=createInlineRuntime({providers,binding:t=>bindings[t],policy:()=>({model:'configured-model',effort:'high',supported:true}),context:async(op,brief)=>{op.system='personality and journal';op.contextRevision=inlineRevision(brief);return brief},run:async(s,a,context,h)=>{
   calls.push(s.engine);inputs.push(context);a.transportBegun=true;h.persistInline!();h.started(`native-${a.id}`)
   const exit={event:'close' as const,at:Date.now(),code:s.engine===preferred?1:0,signal:null,nativeId:`native-${a.id}`,attemptRef:a.id,generation:s.accountGeneration}
-  if(s.engine===preferred)throw new SideTurnFailure('usage limit reached','An incomplete sentence',true,{engine:s.engine,at:Date.now(),code:'UsageLimitExceeded',scope:'account'},exit)
+  if(s.engine===preferred)throw new SideTurnFailure('usage limit reached','An incomplete sentence',true,{engine:s.engine,at:exit.at,code:'UsageLimitExceeded',scope:'account',
+    ...(preferred==='claude'?{evidence:{kind:'claude-rate-limit' as const,sessionId:exit.nativeId,eventId:'rejected',inputAt:a.launchAt,at:exit.at,failedSubtype:'error_during_execution' as const,resultId:'result',resultAt:exit.at,rateLimitType:'seven_day'}}:{evidence:{kind:'codex-usage-limit' as const,at:exit.at,eventId:'terminal',code:'UsageLimitExceeded'}})},exit)
   return {text:'A useful complete answer.',exit}
  }})
  talks=new SideTalks(dir,{fork:async(_t,b,_id,h)=>runInlineOperation(h!.operation!,b,h!,runtime),fold:async()=>null,record:()=>{},changed:()=>{}})

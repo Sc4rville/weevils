@@ -1,3 +1,4 @@
+import TM from '../../src/i18n/thread.ts'
 import { describe, expect, it, vi } from 'vitest'
 import { api, ApiError } from '../../src/api.ts'
 import type { SideTalkView } from '../../shared/api.ts'
@@ -111,4 +112,16 @@ describe('« explain » on a passage', () => {
     setTalkOwner(null)
     vi.restoreAllMocks()
   })
+})
+
+it('replaces one wait explanation across snapshots and distinguishes repeated text by key', () => {
+  const row: SideTalkView = { id:'a', at:1, open:true, turns:[{ who:'you', key:'one', text:'Same words', at:1 }],
+    wait:{ reason:'waiting', causes:[{tool:'claude',reason:'weekly',resetAt:Date.UTC(2032, 1, 15, 15)}, {tool:'codex',reason:'disconnected'}] } }
+  const [a] = mergeTalks([row],{ ...none, pending:{a:[{who:'you',key:'one',text:'Same words',at:10},
+    {who:'you',key:'two',text:'Same words',at:11}]} })
+  expect(a.turns.map(t => t.key)).toEqual(['one', 'two'])
+  expect(TM.fr.sideWait(a.wait!)).toMatch(/hebdomadaire de Claude.+prévu.+Codex est déconnecté/)
+  const [b] = mergeTalks([{ ...row, wait:{reason:'consent',causes:[]} }],none)
+  expect(TM.fr.sideWait(b.wait!)).not.toContain('prévu')
+  expect(mergeTalks([{...row,wait:undefined}],none)[0].wait).toBeUndefined()
 })

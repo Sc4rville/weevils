@@ -231,7 +231,7 @@ function TalkPanel({ talk, wide, shade, tile: at, way, style }: {
   const owner = talk.session ? snap.sessions.find((x) => x.id === talk.session) : undefined
   const who = talk.session ? (owner?.tool ?? 'claude') : 'weevboss'
   const tint = owner ? { '--agent': projectColor(snap.projects.find((p) => p.id === owner.projectId), colors) } : {}
-  const waiting = !!talk.working
+  const waiting = !!talk.working && !talk.wait
   // « obliterated » (server/devil.ts): where a devil model is plugged in, the box has its switch; on, what you send goes
   // to that model, its answers in this talk under its name, the box in the devil's colour (as weevboss's box).
   const td = useT(DM)
@@ -278,7 +278,7 @@ function TalkPanel({ talk, wide, shade, tile: at, way, style }: {
   // One sign for all that wait, on the last of them: « send now » stops the answer under way, the server answers
   // what waited next (server/side-talks.ts stop).
   const tagged = [...ahead].reverse().find(({ x }) => aheadIn(x) === 'queued')?.key
-  const stops = waiting && snap.stops && !talk.id.startsWith('draft-') ? () => stopTalk(talk.id) : undefined
+  const stops = (waiting || talk.wait && talk.wait.reason !== 'interrupted') && snap.stops && !talk.id.startsWith('draft-') ? () => stopTalk(talk.id) : undefined
   // A name only where the voice changes, never weevboss's after your words (convo/speakers.ts, as in every thread).
   const voiceOf = (x: Turn) => (x.who === 'you' ? 'you' : x.devil ? 'devil' : 'agent')
   const named = new Map<string, boolean>()
@@ -343,6 +343,7 @@ function TalkPanel({ talk, wide, shade, tile: at, way, style }: {
           ),
           ...ahead.map(turn),
         ]}
+        {talk.wait && <div className="nx-talk-turn boss nx-talk-wait" role="status"><p>{t.sideWait(talk.wait)}</p></div>}
         {/* The line at work: what it does now in its own words (the fork's real tool step), rolling when they change. */}
         {/* Its place is kept while nobody works: an answer landing moves nothing. */}
         <div className={`nx-talk-turn boss working${waiting ? '' : ' at-rest'}`} aria-hidden={!waiting || undefined}>{waiting ? <Presence author={answerer} words={talk.doing || undefined} writing={!!talk.draft} /> : <span className="who presence">{'\u00a0'}</span>}</div>

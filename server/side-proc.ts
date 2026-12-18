@@ -122,10 +122,23 @@ export class SideProc {
           this.onLine = null
           this.child.stdin?.end()
           if (m.is_error || apiFailure) {
-            const resultAt=Date.now(),at=apiFailure?.at??resultAt,partial=draft
-            const event=quotaEvent&&m.uuid&&m.session_id===this.id?{...quotaEvent,resultId:m.uuid}:undefined
-            const scope=confirmedClaudeQuotaScope(event,this.id,inputAt,resultAt)
-            void this.waitForClose().then((exit) => reject(new SideTurnFailure(String(apiFailure?.text ?? m.result ?? 'error').slice(0, 1000), partial, true, { engine: 'claude', at, ...((apiFailure?.kind??m.subtype)?{kind:apiFailure?.kind??m.subtype}:{}),...(scope?{...scope,evidence:{kind:'claude-rate-limit',eventId:event!.id,at:event!.at,sessionId:this.id,inputAt,resultId:event!.resultId,resultAt,rateLimitType:event!.rateLimitType,code:event!.errorCode}}:{}) }, exit)))
+            const resultAt = Date.now(), partial = draft
+            const detail = String(apiFailure?.text ?? m.result ?? 'error').slice(0, 1000)
+            const kind = apiFailure?.kind ?? m.subtype
+            // A rejected window alone does not describe the terminal outcome of this input.
+            const denied = /auth|permission|forbidden|not logged in|sign in|invalid api key|max[_ -]?turn|budget/i.test(
+              [kind, m.error, detail, m.result].join(' '))
+            const event = !denied && m.is_error === true && m.subtype === 'error_during_execution' &&
+              quotaEvent && m.uuid && m.session_id === this.id ? { ...quotaEvent, resultId: m.uuid } : undefined
+            const scope = confirmedClaudeQuotaScope(event, this.id, inputAt, resultAt)
+            const evidence = scope && event ? {
+              kind: 'claude-rate-limit' as const, eventId: event.id, at: event.at, sessionId: this.id, inputAt,
+              failedSubtype: 'error_during_execution' as const, resultId: event.resultId, resultAt,
+              rateLimitType: event.rateLimitType, code: event.errorCode,
+            } : undefined
+            const provider = { engine: 'claude' as const, at: evidence?.at ?? apiFailure?.at ?? resultAt,
+              kind, ...(scope && evidence ? { ...scope, evidence } : {}) }
+            void this.waitForClose().then(exit => reject(new SideTurnFailure(detail, partial, true, provider, exit)))
             return
           }
           void this.waitForClose().then(exit=>{if(!exit||exit.code!==0)return reject(new SideTurnFailure('side turn close uncertain',draft,false,undefined,exit));resolve({ exit, ...(reads.length?{reads}:{}), text: String(m.result ?? ''), cost: m.total_cost_usd, ms: m.duration_ms, cached: m.usage?.cache_read_input_tokens, written: m.usage?.cache_creation_input_tokens, fresh: m.usage?.input_tokens, out: m.usage?.output_tokens })})

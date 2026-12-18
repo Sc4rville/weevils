@@ -112,3 +112,27 @@ it('manual side-talk RPC cannot append an unvalidated inline request',async()=>{
  await expect(w.sideTalkAct(t.id,'say','apply a patch','forged-manual-input-key')).rejects.toThrow()
  expect(t.turns.some((turn:any)=>turn.key==='forged-manual-input-key')).toBe(false)
 })
+
+it('publishes observed main state with original authors, without credentials or launch settings',async()=>{
+ const {BossOperations}=await import('./boss-operations.ts');w.bossOperations=new BossOperations(BOSS_DIR)
+ const now=Date.now(),identity={author:{role:'user',id:'user'},allowedProviders:['claude','codex']}
+ const op=w.bossOperations.accept('state-original-key','audit the fixtures','device',identity,'codex',now)
+ vi.spyOn(w,'recentMain').mockReturnValue([{id:'native-progress',role:'assistant',text:'8 of 16 files scanned.',at:now,author:'codex'}])
+ const state=w.inlineReadState(now)
+ expect(state).toMatchObject({observedAt:now,expiresAt:now+5000,main:{working:true,operations:[{id:op.id,phase:'pending',requests:[{id:'state-original-key',text:'audit the fixtures',origin:'device',author:{role:'user',id:'user'}}]}]},recent:[{id:'native-progress',text:'8 of 16 files scanned.',author:'codex'}]})
+ expect(JSON.stringify(state)).not.toMatch(/accountKey|access_token|CODEX_HOME|CLAUDE_CONFIG_DIR/)
+})
+
+it('bounds runtime evidence without dropping the first main request identity or hiding truncation',async()=>{
+ const {BossOperations}=await import('./boss-operations.ts');w.bossOperations=new BossOperations(BOSS_DIR)
+ const now=Date.now(),identity={author:{role:'user',id:'user'},allowedProviders:['claude','codex']}
+ const op=w.bossOperations.accept('first-original-key','x'.repeat(5000),'device',identity,'codex',now)
+ w.bossOperations.update(op.id,(saved:any)=>{for(let n=0;n<10;n++)saved.requests.push({id:'later-'+n,text:'correction '+n,origin:'device',identity,at:now+n+1})})
+ vi.spyOn(w,'recentMain').mockReturnValue([{id:'long-native-progress',role:'assistant',text:'p'.repeat(5000),at:now}])
+ const state=w.inlineReadState(now),view=state.main.operations[0]
+ expect(view.requests.length).toBeLessThanOrEqual(4);expect(view.requestsOmitted).toBe(7)
+ expect(view.requests[0]).toMatchObject({id:'first-original-key',textTruncated:true})
+ expect(view.requests[0].text.length).toBeLessThan(2000)
+ expect(state.recent[0].textTruncated).toBe(true)
+ expect(w.bossOperations.get(op.id).requests[0].text).toHaveLength(5000)
+})

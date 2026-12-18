@@ -33,7 +33,7 @@ operation. Configured model/effort, consent, provider pins and restrictions are 
 Native CLI launches capture the actual local account/machine/generation before input and recheck ownership, cancellation,
 policy and binding after setup. Claude composes mandatory permission denies with an additional read-only tool hook and
 no MCP/slash commands. Codex requires isolated configuration support, disables apps/delegation, and uses its read-only
-filesystem sandbox with shell network access disabled. Its native live web search remains available for verified reads. There are no direct turn API calls or paid Fast settings.
+filesystem sandbox with shell network access disabled. Its native live web search remains available for verified reads. A private timestamped runtime view supplies current main progress through file reads, refreshed once per second while questions run. Expired evidence remains unknown; this view grants no execution or routing authority. There are no direct turn API calls or paid Fast settings.
 
 ## Failure and continuation
 

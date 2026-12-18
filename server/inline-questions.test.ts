@@ -166,3 +166,15 @@ it('gives inline questions current read-only evidence without changing the manua
  expect(inline).not.toContain('never to the main thread');expect(inline).not.toContain('look it up first with the weevils commands')
  expect(forkBrief(base,'why')).toContain('look it up first with the weevils commands')
 })
+it('reserves the two possibly live children after restart even when in-memory stopper handles are gone',async()=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'inline-restart-capacity-')),at=Date.now(),fork=vi.fn(async()=>({text:'must wait'}))
+ const saved=[1,2].map(n=>({id:'group-'+n,inline:{root:'question-'+n},at,open:true,running:'dispatch-'+n,turns:[{who:'you',key:'question-'+n,text:'what is a queue',at}],operations:[{id:'operation-'+n,root:'question-'+n,dispatchId:'dispatch-'+n,state:'running',requests:[{key:'question-'+n,text:'what is a queue',origin:'device',author:'user'}],fallbackUsed:false,attempts:[{id:'attempt-'+n,engine:'codex',machine:'copy',account:'account',nativeId:'native-'+n,transportBegun:true,state:'started',partial:'Incomplete'}]}]}))
+ fs.writeFileSync(path.join(dir,'side-talks.json'),JSON.stringify(saved))
+ const talks=new SideTalks(dir,{fork,fold:async()=>null,record:()=>{},changed:()=>{}})
+ talks.inlineSay('what is a worktree','new-question-key',false)
+ talks.resumeInline(Date.now(),true);await tick()
+ expect(fork).not.toHaveBeenCalled()
+ const waiting=talks.view().find(t=>t.inline?.root==='new-question-key')!
+ expect(waiting.inlineOperations?.[0]).toMatchObject({state:'pending',attempts:[],requests:[{key:'new-question-key'}]})
+ expect(talks.view().filter(t=>t.inlineOperations?.[0].state==='uncertain')).toHaveLength(2)
+})

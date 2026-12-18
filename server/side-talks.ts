@@ -403,12 +403,12 @@ export class SideTalks {
   private run(id: string) {
     const t = this.get(id)
     if (!t || t.closedAt || t.running || t.suspended) return
-    if (t.inline && this.stoppers.has(id) && t.operations?.some((op) => op.attempts.some((a) => !a.exit && ['launching', 'started', 'quota', 'uncertain', 'revoked'].includes(a.state)))) {
+    if (t.inline && t.operations?.some(op=>op.attempts.some(a=>a.transportBegun&&!a.exit))) {
       t.suspended = true
       this.save(true)
       return
     }
-    if (t.inline && this.talks.filter((x) => x.inline && (x.running || this.stoppers.has(x.id)&&x.operations?.some(o=>o.attempts.some(a=>!a.exit&&a.transportBegun)))).length >= 2) { this.save(); return }
+    if (t.inline && this.talks.filter((x) => x.inline && (x.running || x.operations?.some(o=>o.attempts.some(a=>!a.exit&&a.transportBegun)))).length >= 2) { this.save(); return }
     // Messages for the devil model and for weevboss are answered apart, in the order they were said.
     const existing = t.inline ? t.operations?.find((x) => x.state === 'pending' || x.state === 'uncertain') : undefined
     const waiting = t.turns.filter((x) => x.waiting && (!existing || existing.requests.some((q) => q.key === x.key)))

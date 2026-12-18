@@ -88,7 +88,8 @@ describe('weevboss on the engine the person connected', () => {
     await w.sendMain('où en est le panier ?')
     expect(mux.spawnWv).toHaveBeenCalledOnce()
     const command = (mux.spawnWv.mock.calls[0] as unknown[])[4] as string[]
-    expect(command[0]).toBe('codex')
+    expect(command).toContain('codex')
+    expect(command).not.toContain('claude')
     // The thread holds nothing but the person's words and weevboss's own: no « Codex prend le relais », no band.
     const said = w.snapshot().main.slice(before).map((m) => m.text).join(' ')
     expect(said).not.toMatch(/relais|relay|Codex|prend la suite|takes over/i)

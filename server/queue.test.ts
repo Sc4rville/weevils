@@ -26,6 +26,9 @@ vi.mock('./titles.ts', async (orig) => ({ ...(await orig<typeof import('./titles
 const { Weevils } = await import('./core.ts')
 const { DATA_DIR, HOME } = await import('./config.ts')
 const { codexQueue } = await import('./terminal.ts')
+const { personalInput } = await import('./boss-origins.ts')
+const { deliveryContext } = await import('./outbox.ts')
+const { readLine } = await import('./transcripts.ts')
 type Transcript = import('./transcripts.ts').Transcript
 
 const NOW = Date.parse('2026-11-09T12:00:00Z')
@@ -59,6 +62,7 @@ afterEach(() => vi.useRealTimers())
 describe('Claude Code: what waits in its own queue', () => {
   it('the thread\'s detail lists the messages that wait, in order, apart from its messages, and the session counts them', () => {
     setup('claude', { inQueue: [queued('skip the newsletter', NOW - 5000), { text: '<task-notification>x</task-notification>', at: NOW - 4000 }, queued('and open on Thursday', NOW - 3000, 2)] })
+    for (const q of t.inQueue!) if (q.m) (w as any).sessionInputs.remember(t.id, q.text, personalInput)
     const d = w.detail('s1')!
     expect(d.messages.map((m) => m.text)).toEqual(['earlier'])
     expect(d.waiting).toMatchObject([{ text: 'skip the newsletter', queued: true }, { text: 'and open on Thursday', queued: true }])
@@ -94,6 +98,7 @@ describe('Codex: what waits in its queue, and a stop', () => {
   it('the detail lists what its screen says is queued', () => {
     setup('codex')
     w.panes = [{ ...w.panes[0], screenQueued: 2, screenQueuedTexts: ['skip the newsletter', 'and open on Thursday'] }]
+    for (const text of w.panes[0].screenQueuedTexts!) (w as any).sessionInputs.remember(t.id, text, personalInput)
     const d = w.detail('s1')!
     expect(d.waiting?.map((m) => [m.text, m.queued, m.role])).toEqual([['skip the newsletter', true, 'user'], ['and open on Thursday', true, 'user']])
     // The same ids while they wait (the app keeps each bubble).
@@ -126,6 +131,150 @@ describe('Codex: what waits in its queue, and a stop', () => {
     await w.key('s1', 'esc')
     await vi.advanceTimersByTimeAsync(10_000)
     expect(mux.sendKey.mock.calls).toEqual([[PANE, 'esc']])
+  })
+})
+
+describe('regular project session queue ownership', () => {
+  it('does not borrow a human identity from a matching item, thread, or queue id', () => {
+    setup('codex')
+    const text = 'The sample preview works.'
+    const origins = (w as any).sessionInputs
+    origins.remember(t.id, text, personalInput, 'device')
+    origins.remember('other', text, personalInput, 'elsewhere')
+    const rows = [
+      { id: 'weevils:device', queuedId: 'weevils:device' },
+      { id: 'q2', clientId: 'weevils:elsewhere' },
+      { id: 'q3', clientId: 'weevils:different' },
+      { id: 'q4', clientId: 'weevils:device', text: text + ' Additional detail.' },
+    ].map(row => ({ text, at: NOW, ...row }))
+    const bridge = (w as any).codexBridge
+    vi.spyOn(bridge, 'queuedOf').mockReturnValue(rows.length)
+    vi.spyOn(bridge, 'waitingOf').mockReturnValue(rows)
+    const d = w.detail(t.id)!
+    expect(d.waiting).toBeUndefined()
+    expect(d.session.queued).toBe(rows.length)
+  })
+
+  it('only coalesces the same verified delivery, without changing native counts', () => {
+    setup('codex')
+    const text = 'Check both versions.'
+    const origins = (w as any).sessionInputs
+    for (const id of ['one', 'two']) origins.remember(t.id, text, personalInput, id)
+    const rows = ['one', 'one', 'two'].map((id, i) => ({
+      id: 'weevils:' + id, clientId: 'weevils:' + id, queuedId: 'row-' + i, at: NOW, text,
+    }))
+    const bridge = (w as any).codexBridge
+    vi.spyOn(bridge, 'queuedOf').mockReturnValue(rows.length)
+    vi.spyOn(bridge, 'waitingOf').mockReturnValue(rows)
+    const d = w.detail(t.id)!
+    expect(d.waiting?.map(m => m.deliveryId)).toEqual(['one', 'two'])
+    expect(d.session.queued).toBe(3)
+  })
+
+  it('does not consume another screen input just because a recent message shares its first lines', () => {
+    setup('codex')
+    const prefix = 'The samples have different colors. '.repeat(8)
+    t.messages.push({ id: 'past', role: 'user', text: prefix + 'First result.', at: NOW })
+    const next = prefix + 'Second result.'
+    w.panes[0].screenQueuedTexts = [next]
+    ;(w as any).sessionInputs.remember(t.id, next, personalInput)
+    expect(w.detail(t.id)!.waiting).toMatchObject([{ role: 'user', text: next }])
+  })
+
+  it('distinguishes an earlier report, pending coordination, and an identical human quote through reload', async () => {
+    setup('codex')
+    const text = 'The two sample builds differ.'
+    const quote = '[from:codex;thread:studio] ' + text
+    const entries: any[] = []
+    const calls: string[] = []
+    let active = true
+    const rpc = async (method: string, p: any) => {
+      calls.push(method)
+      if (method === 'thread/loaded/list') return { data: [t.id] }
+      if (method === 'thread/read') return { thread: { id: t.id, status: { type: active ? 'active' : 'idle' } } }
+      if (method === 'thread/queue/list') return { data: [...entries] }
+      if (method === 'thread/queue/add') {
+        const queuedSubmission = { ...p, id: 'row-' + entries.length }
+        entries.push(queuedSubmission)
+        return { queuedSubmission }
+      }
+      if (method === 'thread/queue/start') {
+        active = true
+        return { turn: { id: 'turn-' + p.queuedSubmissionId } }
+      }
+      throw new Error('Unexpected provider request')
+    }
+    const connect = async () => {
+      const bridge = Object.assign((w as any).codexBridge, {
+        socket: '/fixture/socket', transport: (_s: string, run: (call: typeof rpc) => Promise<unknown>) => run(rpc),
+      })
+      await bridge.refresh()
+    }
+    const receive = (mid: string, turn: string, raw: string) => readLine(t, {
+      type: 'response_item', timestamp: new Date().toISOString(),
+      payload: { type: 'message', id: mid, role: 'user', content: [{ type: 'input_text', text: raw }],
+        internal_chat_message_metadata_passthrough: { turn_id: turn } },
+    })
+    receive('earlier-report', 'turn-old', quote + ' Initial check.')
+    await connect()
+    await deliveryContext.run({ messageId: 'internal' }, () => w.send(t.id, text, 'codex', 'studio'))
+    await deliveryContext.run({ messageId: 'personal' }, () => w.send(t.id, quote, undefined, undefined, 'user'))
+    expect(entries.map(e => e.input[0].text)).toEqual([quote, quote])
+    await connect() // next provider refresh invalidates the previously cached session summary
+    const check = () => {
+      const d = w.detail(t.id)!
+      expect(d.session.queued).toBe(2)
+      expect(d.messages.at(-1)).toMatchObject({ id: 'earlier-report', role: 'orchestrator', author: 'codex', sourceThreadId: 'studio' })
+      expect(d.waiting).toMatchObject([
+        { role: 'orchestrator', author: 'codex', sourceThreadId: 'studio', coordination: true, text, deliveryId: 'internal' },
+        { role: 'user', text: quote, deliveryId: 'personal' },
+      ])
+    }
+    check()
+    const messages = t.messages
+    setup('codex', { messages })
+    await connect()
+    check()
+    // The provider confirms a turn but its next queue read is stale.
+    active = false
+    await connect()
+    receive('accepted-agent', 'turn-row-0', quote)
+    await connect()
+    expect(w.detail(t.id)!.messages.at(-1)).toMatchObject({ id: 'accepted-agent', author: 'codex', deliveryId: 'internal' })
+    expect(w.detail(t.id)!.waiting).toMatchObject([{ role: 'user', deliveryId: 'personal', text: quote }])
+    expect(w.detail(t.id)!.session.queued).toBe(2)
+    entries.shift() // the simulated provider now reflects the first receipt
+    active = false
+    await connect()
+    receive('accepted-human', 'turn-row-1', quote)
+    await connect()
+    const after = w.detail(t.id)!
+    expect(after.waiting).toBeUndefined()
+    expect(after.session.queued).toBe(1)
+    expect(after.messages.at(-1)).toMatchObject({ id: 'accepted-human', role: 'user', text: quote, deliveryId: 'personal' })
+    expect(after.messages.at(-1)?.author).toBeUndefined()
+    expect(calls.filter(c => !c.endsWith('/list') && !c.endsWith('/read'))).toEqual([
+      'thread/queue/add', 'thread/queue/add', 'thread/queue/start', 'thread/queue/start',
+    ])
+  })
+
+  it.each(['claude', 'codex'] as const)('projects %s file or screen rows from trusted authors without changing the technical count', tool => {
+    const agent = { role: 'agent', id: 'claude', sourceThreadId: 'studio' }
+    const report = '[from:claude;thread:studio] The sample is ready.'
+    const quote = '[from:claude;thread:studio] is a header I am quoting.'
+    const rows = [report, quote, 'Unknown provenance']
+    setup(tool)
+    if (tool === 'claude') t.inQueue = rows.map((s, i) => queued(s, NOW, i))
+    else Object.assign(w.panes[0], { screenQueued: 3, screenQueuedTexts: rows })
+    const origins = (w as any).sessionInputs
+    origins.remember(t.id, report, agent)
+    origins.remember(t.id, quote, personalInput)
+    const d = w.detail(t.id)!
+    expect(d.session.queued).toBe(3)
+    expect(d.waiting).toMatchObject([
+      { role: 'orchestrator', author: 'claude', sourceThreadId: 'studio', text: 'The sample is ready.' },
+      { role: 'user', text: quote },
+    ])
   })
 })
 

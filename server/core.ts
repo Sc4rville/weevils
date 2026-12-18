@@ -122,7 +122,7 @@ import { ASK_MAX, cleanAsk, clip } from '../shared/asks.ts'
 import { needsLine } from '../shared/run-line.ts'
 import { createRepo, describeRepos, listRepos, loadBlurbs, remoteFile, remoteFiles } from './github.ts'
 import { asksSomething, SessionQuestions, type Said } from './session-questions.ts'
-import { TranscriptStore, emptyTranscript, readMore, signedMessage, waitingOf, weaveStops, borrowedTitle, digestOf, brief, hasBrief, lastMessageOf, placeTitle, realTitle, titleOf } from './transcripts.ts'
+import { TranscriptStore, emptyTranscript, readMore, signedMessage, weaveStops, borrowedTitle, digestOf, brief, hasBrief, lastMessageOf, placeTitle, realTitle, titleOf } from './transcripts.ts'
 import { emptyBg, subagentSteps } from './background.ts'
 import { failedLine } from '../shared/failed-line.ts'
 import { askedSince, llmTitles, needsTitle, shortNow, stableTitle, TITLE_RULE, TitleRetry, weakTitle, withoutPlace } from './titles.ts'
@@ -1077,6 +1077,7 @@ export class Weevils {
       required:(id,key)=>!!this.bossMainLane&&(id===this.codexBoss()?.id||!!this.bossOperations?.get(key.slice('weevils:'.length))),
       canInspect:(_id,key)=>!!this.bossOperations?.get(key.slice('weevils:'.length))&&this.bossProviders?.availability('codex').canAttempt===true,
       cancelled:input=>this.cancelledBossNativeQueue(input),queued:input=>this.rememberBossNativeQueue(input),
+      sessionStarted: (thread, text, delivery, turn) => this.sessionInputs.started(thread, text, delivery, turn),
       beforeStart:input=>this.beforeBossNativeStart(input),finalCheck:input=>this.bossNativeStartAllowed(input),
       started:input=>{const op=this.bossOperations?.get(input.messageId.slice('weevils:'.length));if(op)this.bossOperations!.update(op.id,o=>{const a=o.attempts.at(-1)!;a.nativeId=input.threadId;if(input.turnId)a.nativeTurnId=input.turnId;a.phase='running';o.phase='running'})}
     })
@@ -1959,7 +1960,7 @@ export class Weevils {
       settings: (t.model || t.approval || t.effort || this.codexBridge.settingsOf?.(t.id) || this.modelWish.has(t.id) ? { model: t.model, approval: t.approval, effort: t.effort, ...this.codexBridge.settingsOf?.(t.id), ...(this.modelWish.has(t.id) ? this.chosen(t.id) : {}) } : undefined),
       // Une file ne survit pas à la fin du tour : si la session ne travaille plus, tout a été traité.
       // A fresh native empty queue is evidence too; stale transcript/screen projections cannot override it.
-      queued: (t.tool === 'codex' ? this.codexBridge.queuedOf?.(t.id) : undefined) ?? Math.max(turnWorking ? Math.max(t.queued.length, pane?.screenQueued ?? 0) : 0, this.waitingIn(t, pane, turnWorking, now).length),
+      queued: (t.tool === 'codex' ? this.codexBridge.queuedOf?.(t.id) : undefined) ?? Math.max(turnWorking ? Math.max(t.queued.length, pane?.screenQueued ?? 0) : 0, this.queueRows(t, pane, turnWorking, now).length),
       ...(relayOf ? { relayOf } : {}),
       ...(relayedBy ? { relayedBy } : {}),
     }
@@ -2683,8 +2684,13 @@ export class Weevils {
     if (!session) return undefined
     // Not read yet by the scans (an old conversation just resumed): its file now, never an empty thread over a full one.
     const t = this.store.get(real) ?? this.store.adopt(real)
-    const waiting = t ? this.waitingIn(t, this.paneFor(real), !!session.turnWorking, Date.now()) : []
-    return { session, messages: this.sideNotes.attach(session.id, weaveStops(withSessionReactions(this.says.attach(t?.messages ?? []), { status: session?.status, explicit: this.reactions }), t?.stops)), ...(waiting.length ? { waiting } : {}) }
+    const history = t ? this.sessionMessages(t.id, t.messages) : []
+    // History and the native queue are refreshed separately. Suppress only an
+    // exact delivered identity; identical words can belong to distinct sends.
+    const received = new Set(history.flatMap(m => m.deliveryId ? [m.deliveryId] : []))
+    const waiting = t ? this.waitingIn(t, this.paneFor(real), !!session.turnWorking, Date.now())
+      .filter(m => !m.deliveryId || !received.has(m.deliveryId)) : []
+    return { session, messages: this.sideNotes.attach(session.id, weaveStops(withSessionReactions(this.says.attach(history), { status: session?.status, explicit: this.reactions }), t?.stops)), ...(waiting.length ? { waiting } : {}) }
   }
 
   /** How long after its last sign of life a session's queue still counts when its turn is over: the moment between a
@@ -2693,6 +2699,23 @@ export class Weevils {
   /** When each queued message of a Codex screen was first seen there (the screen has no time for them). */
   private codexQueuedAt = new Map<string, number>()
   private bossInputs = new InputOrigins(BOSS_DIR)
+  private sessionInputs = new InputOrigins(path.join(DATA_DIR, 'session-inputs'))
+
+  private sessionMessages(thread: string, messages: Message[]): Message[] {
+    const lookup = this.sessionInputs.snapshot()
+    return messages.flatMap<Message>(m => {
+      const input = originalInput(m)
+      if (!input) return [m]
+      const receipt = input.turn && this.sessionInputs.received(thread, input.turn, input.raw)
+      // Never replace an already attested source with a text-only match.
+      if (m.role === 'orchestrator' && this.store.originOfMessage?.(thread, { ...m, role: 'user' })) return [m]
+      const author = receipt ? receipt.author : lookup(input.raw, m.at, thread)
+      if (!author) return [m]
+      if (input.id !== m.id) return []
+      const message = this.inputMessage(m.id, input.raw, m.at, author)
+      return [receipt ? { ...message, deliveryId: receipt.deliveryId } : message]
+    })
+  }
 
   /** Match the provider's client id, never an arbitrary queue row id with a similar prefix. */
   private pendingAuthor(thread: string, q: { clientId?: string; queuedId?: string; text: string; at: number }) {
@@ -2710,17 +2733,15 @@ export class Weevils {
     return this.bossInputs.snapshot()(q.text, q.at, thread, delivery)
   }
 
-  /**
-   * The messages that wait in a session's own queue, in the order its agent will read them (Message.queued): what the
-   * runtime itself says, never a guess. Claude Code: its file's queue lines (server/transcripts.ts waitingOf), only
-   * for the process that is running now (a queue dies with its process). Codex: the queue on its screen, or the
-   * daemon's own. Nothing once the session is at rest: a queue is read as soon as its turn ends.
-   */
-  private waitingIn(t: Transcript, pane: ManagedPane | undefined, turnWorking: boolean, now: number, personal = false): Message[] {
-    const flat = (x: string) => x.replace(/…$/, '').replace(/\s+/g, ' ').trim().slice(0, 200)
-    // Already in the thread (its file is read before a screen or a pump says so): read, not waiting. Whole words only.
-    const said = t.messages.filter((m) => m.role !== 'assistant' && m.role !== 'event').slice(-12)
-    const read = (text: string, at: number) => said.some((m) => m.at >= at - 2000 && ` ${flat(m.text)} `.includes(` ${flat(text)} `))
+  /** Raw queue observations also drive the technical count. Unattributed
+   * work must still be counted, even when it cannot be shown as a message. */
+  private queueRows(t: Transcript, pane: ManagedPane | undefined, turnWorking: boolean, now: number):
+    { id: string; text: string; at: number; native?: { clientId?: string; queuedId?: string }; screen?: boolean }[] {
+    const flat = (x: string) => withoutContext(x).replace(/\s+/g, ' ').trim()
+    // Screens and pumps can lag the transcript. A shared prefix is not a receipt.
+    const said = t.messages.filter(m => m.role === 'user' || m.role === 'orchestrator').slice(-12)
+    const read = (text: string, at: number) => said.some(m =>
+      m.at >= at - 2000 && flat(originalInput(m)?.raw ?? m.text) === flat(text))
     // An id that holds while the message waits, whatever leaves the queue ahead of it: its words, and which one of
     // those with the same words it is.
     const ids = new Map<string, number>()
@@ -2733,16 +2754,8 @@ export class Weevils {
     if (t.tool === 'codex') {
       const bridged = this.codexBridge.waitingOf?.(t.id)
       if (bridged !== undefined) {
-        const boss = personal || this.isBossThread(t.id)
         for (const id of this.codexQueuedAt.keys()) if (id.startsWith(`${t.id}-q-`)) this.codexQueuedAt.delete(id)
-        return bridged.flatMap(q => {
-          const id = `${t.id}-q-${q.id}`
-          const author = boss ? this.pendingAuthor(t.id, q) : undefined
-          if (boss && !author) return []
-          if (personal && author?.role !== 'user') return []
-          const m = author ? this.inputMessage(id, q.text, q.at, author) : { id, role: 'user' as const, text: q.text, at: q.at }
-          return [{ ...m, queued: true as const }]
-        })
+        return bridged.map(q => ({ id: t.id + '-q-' + q.id, text: q.text, at: q.at, native: q }))
       }
       const texts = turnWorking ? pane?.screenQueuedTexts ?? [] : []
       const seen = new Set<string>()
@@ -2751,10 +2764,7 @@ export class Weevils {
         seen.add(id)
         if (!this.codexQueuedAt.has(id)) this.codexQueuedAt.set(id, now)
         const at = this.codexQueuedAt.get(id)!
-        const author = personal || this.isBossThread(t.id) ? this.bossInputs.snapshot()(text, at, t.id, undefined, 'screen') : undefined
-        if (personal && author?.role !== 'user') return []
-        const m = author ? this.inputMessage(id, text, at, author) : { id, role: 'user' as const, text, at }
-        return read(text, at) ? [] : [{ ...m, queued: true as const }]
+        return read(text, at) ? [] : [{ id, text, at, screen: true }]
       })
       for (const id of this.codexQueuedAt.keys()) if (id.startsWith(`${t.id}-q-`) && !seen.has(id)) this.codexQueuedAt.delete(id)
       return out
@@ -2764,17 +2774,30 @@ export class Weevils {
       // A structured session's file counts its queue without its words: the pump has them (server/claude-pump.mjs).
       return (pumpState(pane.name)?.waiting ?? [])
         .filter((q) => !read(q.text, q.at))
-        .flatMap(q => {
-          const author = personal || this.isBossThread(t.id) ? this.bossInputs.snapshot()(q.text, q.at, t.id) : undefined
-          if (personal && author?.role !== 'user') return []
-          return [{ ...this.inputMessage(idOf(q.text), q.text, q.at, author), queued: true as const }]
-        })
+        .map(q => ({ id: idOf(q.text), text: q.text, at: q.at }))
     }
-    if (!personal) return waitingOf(t).filter((m) => m.at >= pane.createdAt - 1000)
-    return (t.inQueue ?? []).flatMap(({ m, text, at }) => {
-      if (!m || m.at < pane.createdAt - 1000) return []
-      const author = this.bossInputs.snapshot()(text, at, t.id)
-      return author?.role === 'user' ? [{ ...this.inputMessage(m.id, text, at, author), queued: true as const }] : []
+    return (t.inQueue ?? []).flatMap(({ m, text, at }) =>
+      m && m.at >= pane.createdAt - 1000 ? [{ id: m.id, text, at }] : [])
+  }
+
+  private waitingIn(t: Transcript, pane: ManagedPane | undefined, turnWorking: boolean, now: number, personal = false): Message[] {
+    const rows = this.queueRows(t, pane, turnWorking, now)
+    if (!rows.length) return []
+    const boss = personal || this.isBossThread(t.id)
+    const lookup = (boss ? this.bossInputs : this.sessionInputs).snapshot()
+    const shown = new Set<string>()
+    return rows.flatMap(({ id, text, at, native, screen }) => {
+      const deliveryId = native?.clientId?.startsWith('weevils:') ? native.clientId.slice('weevils:'.length) : undefined
+      if (native && !deliveryId) return []
+      const author = native && boss
+        ? this.pendingAuthor(t.id, { ...native, text, at })
+        : lookup(text, at, t.id, deliveryId, screen ? 'screen' : 'echo')
+      if (!author || (personal && author.role !== 'user')) return []
+      // A repeated native projection of the same delivery is one visible input.
+      // Keep every provider entry in queueRows for safety accounting.
+      if (deliveryId && shown.has(deliveryId)) return []
+      if (deliveryId) shown.add(deliveryId)
+      return [{ ...this.inputMessage(id, text, at, author), ...(deliveryId && !boss ? { deliveryId } : {}), queued: true as const }]
     })
   }
 
@@ -2802,7 +2825,7 @@ export class Weevils {
       const from = page.messages[0]?.at ?? 0
       const to = before.at ?? page.messages.at(-1)?.at ?? 0
       const inPage = (at: number) => at >= from && at <= to
-      const messages = this.sideNotes.attach(session.id, weaveStops(withSessionReactions(this.says.attach(page.messages, false), { status: undefined, explicit: this.reactions }), t?.stops?.filter(inPage)))
+      const messages = this.sideNotes.attach(session.id, weaveStops(withSessionReactions(this.says.attach(this.sessionMessages(real, page.messages), false), { status: undefined, explicit: this.reactions }), t?.stops?.filter(inPage)))
       return { messages: messages.filter((m) => !m.aside || inPage(m.at)), more: page.more }
     }
     const r = this.remoteFor(real)
@@ -3006,12 +3029,14 @@ export class Weevils {
       console.log(`[sessions] ${real.slice(0, 8)} : automatisation reprise par la personne, session ordinaire`)
     }
     const bossTarget = this.isBossTarget(real)
-    const sender = author ? { role: 'agent' as const, id: author, sourceThreadId } : personalInput
-    const remember = (key?: string) => recordOrigin(BOSS_DIR, text, author ? 'server' : 'device', Date.now(),
-      { author: sender, thread: real, delivery: key?.slice('weevils:'.length) ?? deliveryContext.getStore()?.messageId, projectionOnly: true })
+    const sender = author ? { role: 'agent' as const, id: author, sourceThreadId } : origin === 'user' ? personalInput : undefined
+    const remember = (key?: string) => {
+      if (sender) (bossTarget ? this.bossInputs : this.sessionInputs).remember(real, text, sender,
+        key?.slice('weevils:'.length) ?? deliveryContext.getStore()?.messageId)
+    }
     if (handover !== 'user' && s.tool === 'codex' && this.codexBridge.can(real)) {
-      if (interrupt) await this.codexBridge.interrupt(real, text)
-      else if (bossTarget) await this.codexBridge.send(real, text, remember)
+      if (interrupt) { remember(); await this.codexBridge.interrupt(real, text) }
+      else if (sender) await this.codexBridge.send(real, text, remember)
       else await this.codexBridge.send(real, text)
       this.foryou?.resolveSession(s)
       return { id: real }
@@ -3019,7 +3044,7 @@ export class Weevils {
     const external = this.store.get(real)
     if (!this.paneFor(real) && external?.originator === 'codex-tui' && external.delegationSources?.size) throw new OutboxError(409, tr(M).unmanaged)
     if (!s.controllable) throw new OutboxError(409, tr(M).unmanaged)
-    if (bossTarget) remember()
+    remember()
     let pane = this.paneFor(real)
     // Still open under a Claude account that is no longer the active one: reopened under the active one.
     if (pane && s.tool === 'claude' && !this.isOrchestratorPane(pane) && accounts()?.mustReopen(pane.sessionId)) {

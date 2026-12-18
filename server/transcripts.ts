@@ -141,16 +141,16 @@ export function signedParts(raw: string): string[] {
 }
 // A literal quotation may look like several legacy signed messages. Keep its
 // provider boundary in memory only, never on a serialized public Message.
-const inputParts = new WeakMap<Message, { id: string; raw: string }>()
+const inputParts = new WeakMap<Message, { id: string; raw: string; turn?: string }>()
 export const originalInput = (message: Message) => inputParts.get(message)
-function pushUser(t: Transcript, id: string, raw: string, at: number) {
+function pushUser(t: Transcript, id: string, raw: string, at: number, turn?: string) {
   // Unwrapped first: a signed message pasted by weevils (send-keys → <pasted_content>) is one message, not an empty
   // bubble for the wrapper's opening tag and then the message.
-  const input = { id, raw: unwrapPasted(raw) }
+  const input = { id, raw: unwrapPasted(raw), turn }
   const parts = signedParts(input.raw)
   parts.forEach((part, i) => {
     const m = userMsg(i ? `${id}-${i}` : id, part, at)
-    if (parts.length > 1 || m.role === 'orchestrator') inputParts.set(m, input)
+    if (turn || parts.length > 1 || m.role === 'orchestrator') inputParts.set(m, input)
     push(t, m)
   })
 }
@@ -564,7 +564,8 @@ function codexLine(t: Transcript, o: any) {
       if (isNoise(text)) return
       t.firstPrompt ??= text
       touch(t, at)
-      pushUser(t, p.id ?? `${t.id}-${at}`, text, at)
+      const turn = p.internal_chat_message_metadata_passthrough?.turn_id
+      pushUser(t, p.id ?? `${t.id}-${at}`, text, at, typeof turn === 'string' ? turn : undefined)
     } else if (p.role === 'assistant' && text) {
       if (p.phase === 'final_answer') {
         t.phase = 'idle'

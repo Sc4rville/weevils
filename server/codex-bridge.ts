@@ -54,6 +54,7 @@ export interface NativeQueueGuard {
   beforeStart(input: {threadId:string;messageId:string;queuedId:string;accountKey:string|null;text:string}): Promise<boolean>
   finalCheck?(input:{threadId:string;messageId:string;queuedId:string;accountKey:string|null;text:string}):boolean
   started?(input:{threadId:string;messageId:string;turnId?:string}):void
+  sessionStarted?(thread: string, text: string, delivery: string, turn: string): void
 }
 export interface NativePendingEvidence {
   threadId: string
@@ -222,6 +223,11 @@ export class CodexBridge {
     const started=await rpc('thread/queue/start', { threadId: id, queuedSubmissionId: first.id })
     if(this.guard?.required(id,first.clientUserMessageId))this.guard.started?.({threadId:id,messageId:first.clientUserMessageId,turnId:started.turn?.id})
     this.queued.set(id,{count:remaining,at:Date.now(),items:this.items(id,queue.data,1)})
+    if (!fence && this.guard?.sessionStarted && typeof started.turn?.id === 'string' && Array.isArray(first.input)) {
+      const text = first.input.filter((part: any) => part?.type === 'text').map((part: any) => part.text).join('\n')
+      try { this.guard.sessionStarted(id, text, first.clientUserMessageId.slice('weevils:'.length), started.turn.id) }
+      catch { /* Display evidence must never change the outcome of an accepted send. */ }
+    }
   }
   async refresh() {
     if (!this.socket || this.busy) return

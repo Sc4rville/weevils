@@ -7,6 +7,17 @@ const pend = (typed: string, after?: string, shown = typed): Pending => ({ id: `
 const texts = (list: Message[]) => list.map((m) => m.text)
 
 describe('mergePending', () => {
+  it('only a matching human delivery can replace a pending input with identical words', () => {
+    const mine = { ...pend('same'), messageId: 'mine' }
+    const other = [
+      { ...msg('report', 'same', 'orchestrator'), author: 'codex', sourceThreadId: 'demo' },
+      { ...msg('mixed', 'same'), coordination: true },
+      { ...msg('first', 'same'), deliveryId: 'different' },
+    ]
+    expect(mergePending(other, [mine])).toEqual([...other, mine])
+    const all = [...other, { ...msg('arrival', 'same'), deliveryId: 'mine' }]
+    expect(mergePending(all, [mine])).toEqual(all)
+  })
   const before = [msg('a', 'earlier'), msg('b', 'sure', 'assistant')]
 
   it('pas encore arrivé : la bulle reste sous le fil', () => {

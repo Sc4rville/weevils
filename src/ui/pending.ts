@@ -24,6 +24,7 @@ export interface Pending extends Message {
 }
 
 const norm = (s: string) => s.replace(/\s+/g, ' ').trim()
+export const personalMessage = (m: Message) => m.role === 'user' && !m.author && !m.sourceThreadId && !m.coordination
 
 /** Sans repère dans le fil (pas encore chargé à l'envoi, session remplacée, premier message d'une session neuve) : seuls
  * les messages datés d'au plus 30 s avant l'envoi peuvent être celui-ci (marge pour l'horloge du téléphone). */
@@ -39,7 +40,8 @@ export function mergePending(real: Message[], pending: Pending[]): Message[] {
     const from = p.after ? real.findIndex((m) => m.id === p.after) + 1 : 0
     for (let i = 0; i < real.length; i++) {
       const m = real[i]
-      if ((m.role !== 'user' && m.role !== 'orchestrator') || (p.seed && m.role !== 'user') || (!p.known && i < from)) continue
+      if (!personalMessage(m) || (!p.known && i < from)) continue
+      if (p.messageId && m.deliveryId && p.messageId !== m.deliveryId) continue
       const body = norm(userText(m.text))
       if (p.known ? p.known.includes(m.id) : !p.seed && from === 0 && m.at < p.at - SLACK_MS) continue
       // Codex can combine several queued inputs into one transcript message.

@@ -82,6 +82,11 @@ from a guess.
   record must match the complete visible input within the time window and identify a single author.
   A person can quote an agent signature verbatim. Coordination stays in the source history with its author
   and thread, outside personal bubbles and requests. Hiding an ambiguous row never changes delivery.
+  Project sessions keep their own private input records, separate from the weevboss journal. A signed
+  report can appear as folded coordination in session detail. Only personal messages can replace a
+  local send or offer “Send now”. After a native Codex start, the provider turn ID links the received
+  input to its original delivery. A stale queue row for that same delivery disappears from the display
+  while the provider count remains authoritative. Two reports about the same topic stay distinct.
 - **When it is read.** In order, each once. Claude Code reads a waiting message at its next step inside the turn, or
   as its next turn; Codex and weevboss at the end of the turn; several that waited may be read together.
 - **Send now** is the conversation's own stop: it cuts the turn under way, and what waited is read at once, in order.

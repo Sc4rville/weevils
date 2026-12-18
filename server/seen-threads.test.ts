@@ -32,6 +32,22 @@ it('an empty answer never erases what was seen; a newer thread replaces it', () 
   expect(new SeenThreads(dir).recall(ID)?.messages).toHaveLength(2)
 })
 
+it('keeps corrected authors across restart and never restores a stale queue as actionable', () => {
+  const seen = new SeenThreads(dir)
+  const d = detail(['Report', 'Received'])
+  const waiting = [{ ...d.messages[0], id: 'later', queued: true as const }]
+  // An older cache entry could include the last live queue.
+  fs.writeFileSync(path.join(dir, ID + '.json'), JSON.stringify({ ...d, waiting }))
+  expect(new SeenThreads(dir).recall(ID)?.waiting).toBeUndefined()
+  seen.remember({ ...d, waiting })
+  expect(seen.recall(ID)?.waiting).toBeUndefined()
+  const report = { ...d.messages[0], role: 'orchestrator' as const, author: 'codex', sourceThreadId: 'studio', coordination: true }
+  seen.remember({ ...d, messages: [report, d.messages[1]], waiting })
+  const reopened = new SeenThreads(dir).recall(ID)
+  expect(reopened?.messages[0]).toEqual(report)
+  expect(reopened?.waiting).toBeUndefined()
+})
+
 it('never reads or writes outside its folder', () => {
   const seen = new SeenThreads(dir)
   seen.remember(detail(['x'], '../../escape'))

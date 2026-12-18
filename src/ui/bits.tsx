@@ -52,6 +52,7 @@ import { isBareLabel, shortLink } from '../../shared/link-brands'
 import { autoOfSession, slotOf } from './auto-model'
 import { LiveBlock, Words, useFresh } from './convo/live'
 import { Arrive, QueueTag, Reply, continues, isAhead, isStandIn, useMine, useWatched, type MineState } from './convo/thread'
+import { personalMessage } from './pending'
 import { Done, LIFE_OUT, Presence, Rolling, useTurnEnd } from './convo/presence'
 import { namesVoice } from './convo/speakers'
 import { openOut } from './out-link'
@@ -1803,20 +1804,22 @@ export function Messages({
   // A message of yours goes through up to three copies: its stand-in (this device), the one the server holds while it
   // waits, the one in the thread. Each takes the place of the one before it, as the same element.
   const rank = (m: Message) => (isStandIn(m.id) ? 0 : isAhead(m) ? 1 : 2)
-  const before = useRef<{ ahead: Map<string, { words: string; rank: number }>; seen: Set<string> }>({ ahead: new Map(), seen: new Set() })
+  const before = useRef<{ ahead: Map<string, { words: string; rank: number; delivery?: string }>; seen: Set<string> }>({ ahead: new Map(), seen: new Set() })
   {
     // Read from the last paint and this one only: drawn twice, it pairs the same way (nothing here counts renders).
     const here = new Set(ahead.map((m) => m.id))
     const left = [...before.current.ahead].filter(([id]) => !here.has(id))
     if (left.length) {
       const said = (t: string) => userCaption(t).replace(/\s+/g, ' ').trim()
-      const copies = given.filter((m) => (m.role === 'user' || m.role === 'orchestrator') && !isStandIn(m.id) && !before.current.seen.has(m.id))
+      const copies = given.filter((m) => personalMessage(m) && !isStandIn(m.id) && !before.current.seen.has(m.id))
       const taken = new Set<string>()
       for (const [id, was] of left) {
-        const next = copies.filter((m) => !taken.has(m.id) && rank(m) > was.rank)
+        const next = copies.filter((m) => !taken.has(m.id) && rank(m) > was.rank &&
+          (!was.delivery || !m.deliveryId || m.deliveryId === was.delivery))
         // Its own copy: the new message that holds its words (another device's message may have come with it); the
         // newest one when none says so (a photo's path added, several sends read as one).
-        const copy = next.find((m) => !!was.words && said(m.text).includes(was.words)) ?? [...next].reverse().find((m) => m.role === 'user')
+        const copy = next.find(m => was.delivery && m.deliveryId === was.delivery)
+          ?? next.find(m => !!was.words && said(m.text).includes(was.words)) ?? next.at(-1)
         if (!copy) continue
         taken.add(copy.id)
         alias.current.set(copy.id, alias.current.get(id) ?? id)
@@ -1826,7 +1829,9 @@ export function Messages({
   useEffect(() => {
     const said = (t: string) => userCaption(t).replace(/\s+/g, ' ').trim()
     before.current = {
-      ahead: new Map(ahead.map((m) => [m.id, { words: said(m.text), rank: rank(m) }])),
+      ahead: new Map(ahead.filter(personalMessage).map(m => [m.id, {
+        words: said(m.text), rank: rank(m), delivery: m.deliveryId ?? (m as { messageId?: string }).messageId,
+      }])),
       seen: new Set(given.filter((m) => (m.role === 'user' || m.role === 'orchestrator') && !isStandIn(m.id)).map((m) => m.id)),
     }
   }, [given]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -1882,7 +1887,7 @@ export function Messages({
   // the agent works, it waits behind the turn under way: the server's own word once its copy is here (Message.queued,
   // the runtime's queue), and until then what a message it accepted during a turn that was already running is.
   const mineOf = (m: Message): MineState | undefined => {
-    if (m.role !== 'user') return undefined
+    if (!personalMessage(m)) return undefined
     if (isStandIn(m.id)) {
       const mine = m as { accepted?: boolean; behind?: boolean }
       // `behind`: a turn was already under way when you sent it (a message sent at rest starts a turn, it never waits).
@@ -1891,7 +1896,7 @@ export function Messages({
     return m.queued ? 'queued' : 'sent'
   }
   // One sign for all that wait, on the last of them (never a label on each).
-  const tagged = ahead.some((m) => m.queued) ? [...ahead].reverse().find((m) => mineOf(m) === 'queued')?.id : undefined
+  const tagged = ahead.some((m) => m.queued && personalMessage(m)) ? [...ahead].reverse().find((m) => mineOf(m) === 'queued')?.id : undefined
   const renderGroup = (g: Group, i: number, who: string, cont: boolean): ReactNode =>
     g.kind === 'stopped' ? (
       <Arrive key={g.m.id} instant={i < instantBelow}>

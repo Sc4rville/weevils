@@ -16,6 +16,7 @@ interface InputProof {
   author: InputAuthor
   thread?: string
   delivery?: string
+  turn?: string
   projectionOnly?: boolean
   digest: string
   screen: string
@@ -33,6 +34,7 @@ export const internalAuthor = (author?: string, source?: string) =>
 export class InputOrigins {
   private stamp = ''
   private byDelivery = new Map<string, OriginRecord[]>()
+  private byTurn = new Map<string, OriginRecord[]>()
   private byText = new Map<string, OriginRecord[]>()
   private readonly dir: string
   constructor(dir: string) { this.dir = dir }
@@ -43,6 +45,7 @@ export class InputOrigins {
     if (this.stamp === stamp) return
     this.stamp = stamp
     this.byDelivery.clear()
+    this.byTurn.clear()
     this.byText.clear()
     const add = (index: Map<string, OriginRecord[]>, key: string, r: OriginRecord) => {
       const list = index.get(key)
@@ -50,6 +53,10 @@ export class InputOrigins {
       else index.set(key, [r])
     }
     for (const r of readOrigins(this.dir, true)) {
+      if (r.input?.thread && r.input.turn) {
+        add(this.byTurn, JSON.stringify([r.input.thread, r.input.turn]), r)
+        continue
+      }
       if (r.input?.delivery) add(this.byDelivery, r.input.delivery, r)
       add(this.byText, r.key, r)
     }
@@ -58,6 +65,31 @@ export class InputOrigins {
   snapshot() {
     this.refresh()
     return this.lookup.bind(this)
+  }
+
+  /** Private session display evidence. This does not grant any authority to dispatch. */
+  remember(thread: string, text: string, author: InputAuthor, delivery?: string, turn?: string) {
+    recordOrigin(this.dir, text, author.role === 'user' ? 'device' : 'server', Date.now(),
+      { author, thread, delivery, turn, projectionOnly: true })
+  }
+
+  /** A queue receipt alone is not proof of a native turn. Only bind the exact
+   * client input after the provider confirms which turn actually started. */
+  started(thread: string, text: string, delivery: string, turn: string) {
+    const author = this.snapshot()(text, Date.now(), thread, delivery)
+    if (author && delivery && turn) this.remember(thread, text, author, delivery, turn)
+  }
+
+  /** Use after snapshot(). A native turn may contain several input items. */
+  received(thread: string, turn: string, text: string) {
+    const records = this.byTurn.get(JSON.stringify([thread, turn]))
+    if (!records?.length) return
+    const hash = digest(visible(text))
+    const matches = records.filter(r => r.input?.digest === hash)
+    const proof = matches[0]?.input
+    if (!proof?.delivery || matches.some(r => r.input?.delivery !== proof.delivery)) return
+    const author = this.lookup(text, matches[0].at, thread, proof.delivery)
+    if (author) return { author, deliveryId: proof.delivery }
   }
 
   private lookup(text: string, at: number, thread?: string, delivery?: string, mode: 'echo' | 'screen' | 'stateless' = 'echo'): InputAuthor | undefined {
@@ -100,7 +132,7 @@ const SKEW_MS = 60_000
 export const originKey = (text: string) => crypto.createHash('sha1').update(text.replace(/\s+/g, ' ').trim().slice(0, 400)).digest('hex').slice(0, 16)
 
 export function recordOrigin(dir: string, text: string, origin: BossOrigin, at = Date.now(),
-  binding?: { author: InputAuthor; thread?: string; delivery?: string; projectionOnly?: boolean }) {
+  binding?: { author: InputAuthor; thread?: string; delivery?: string; turn?: string; projectionOnly?: boolean }) {
   try {
     fs.mkdirSync(dir, { recursive: true })
     const raw = visible(text)

@@ -30,6 +30,8 @@ export interface WorkstreamIdentity {
 export interface SearchActivity { sourceThreadId: string; engine: Tool; callId: string; queries: string[]; at: number }
 
 export interface Message {
+  /** Client delivery bound to this session input. Distinct from the provider's item id. */
+  deliveryId?: string
   /** Verified runtime source; never inferred from the visible prose. */
   sourceThreadId?: string
   /** Incoming technical coordination from the session bridge; boss briefs remain visible. */

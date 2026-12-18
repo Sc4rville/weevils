@@ -75,8 +75,9 @@ describe('native pending input authority', () => {
   })
   it('retains the native pending identity and exact text when present', () => {
     setup('codex')
+    ;(w as any).sessionInputs.remember(t.id, 'Exact pending input', { id: 'user', role: 'user' }, 'owned')
     vi.spyOn((w as any).codexBridge, 'queuedOf').mockReturnValue(1)
-    vi.spyOn((w as any).codexBridge, 'waitingOf').mockReturnValue([{ id: 'weevils:owned', text: 'Exact pending input', at: NOW }])
+    vi.spyOn((w as any).codexBridge, 'waitingOf').mockReturnValue([{ id: 'weevils:owned', clientId: 'weevils:owned', queuedId: 'provider', text: 'Exact pending input', at: NOW }])
     expect(session().queued).toBe(1)
     expect((w as any).waitingIn(t, w.panes[0], true, NOW)).toMatchObject([{ id: 's1-q-weevils:owned', text: 'Exact pending input' }])
   })
@@ -85,6 +86,7 @@ describe('native pending input authority', () => {
     t.phase = 'working'; t.lastActivityAt = NOW
     t.queued = [{ key: 'old', at: NOW - 60_000 }]
     Object.assign(w.panes[0], { screenQueued: 2, screenQueuedTexts: ['Unresolved input'] })
+    ;(w as any).sessionInputs.remember(t.id, 'Unresolved input', { id: 'user', role: 'user' })
     vi.spyOn((w as any).codexBridge, 'queuedOf').mockReturnValue(undefined)
     vi.spyOn((w as any).codexBridge, 'waitingOf').mockReturnValue(undefined)
     expect(session().queued).toBe(2)
@@ -104,6 +106,7 @@ describe('native pending input authority', () => {
   it('does not reuse an old screen timestamp for later input with the same words after native empty proof', () => {
     setup('codex')
     Object.assign(w.panes[0], { screenQueuedTexts: ['Repeated input'] })
+    ;(w as any).sessionInputs.remember(t.id, 'Repeated input', { id: 'user', role: 'user' })
     const native = vi.spyOn((w as any).codexBridge, 'waitingOf').mockReturnValue(undefined)
     expect((w as any).waitingIn(t, w.panes[0], true, NOW)).toHaveLength(1)
     t.messages.push({ id: 'consumed', role: 'user', text: 'Repeated input', at: NOW + 1 })

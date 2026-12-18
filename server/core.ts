@@ -1987,7 +1987,7 @@ export class Weevils {
       classifier: this.classifier,
       main: this.orchestratorMessages(),
       mainWorking: this.orchestratorWorking(now),
-      mainSearch: currentSearch(this.store.get(this.bossConversation() ?? ''), this.orchestratorWorking(now)),
+      mainSearch: this.orchestratorSearch(now),
       // (Without a secret's quoted value still open: its words can't be masked until its closing quote is written.)
       ...(this.mainDraft ? { mainDraft: withoutOpenSecret(this.mainDraft.text), ...this.draftReplyTo() } : {}),
       ...(this.sideTalks ? { sideTalks: this.sideTalks.view() } : {}),
@@ -4242,6 +4242,16 @@ export class Weevils {
     const mine = this.bossShown(t, this.codexBoss()?.since).findLast((m) => m.role === 'user')
     const a = mine ? { src: mine.id, text: mine.text } : this.followUpAnswer(id, this.ledger?.asks('all') ?? [])
     return a ? { mainDraftReplyTo: replyRef(this.mainUsers, a) } : {}
+  }
+
+  private orchestratorSearch(now: number) {
+    const t = this.store.get(this.bossConversation() ?? '')
+    if (!t) return undefined
+    // A queued successor can make mainWorking true after its source process has stopped.
+    if (this.bossTurns?.isTurn(t.id) && !this.paneFor(t.id)) return undefined
+    const hook = this.hooks.get(t.id)
+    if (hook?.event === 'Stop' && hook.at >= t.lastActivityAt - 2000) return undefined
+    return currentSearch(t, this.orchestratorWorking(now))
   }
 
   private orchestratorWorking(now: number) {

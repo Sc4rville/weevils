@@ -93,4 +93,13 @@ it('publishes search evidence from the effective boss owner only and removes it 
  vi.spyOn(w as any,'orchestratorWorking').mockReturnValue(true)
  vi.spyOn(w,'bossConversation').mockReturnValue('different-owner')
  expect(w.snapshot().mainSearch).toBeUndefined()
+ ;(w as any).snap=undefined
+ vi.spyOn(w,'bossConversation').mockReturnValue(t.id)
+ ;(w as any).hooks.set(t.id,{event:'Stop',at:Date.now()})
+ expect(w.snapshot().mainSearch).toBeUndefined()
+ ;(w as any).hooks.clear()
+ ;(w as any).snap=undefined
+ ;(w as any).bossTurns={isTurn:()=>true,queue:[]}
+ vi.spyOn(w as any,'paneFor').mockReturnValue(undefined)
+ expect((w as any).orchestratorSearch(Date.now())).toBeUndefined()
 })

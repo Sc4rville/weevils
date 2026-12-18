@@ -4613,7 +4613,7 @@ export class Weevils {
     if(this.bossMainLane&&this.bossTurns&&operation){
       const cid=recorded?null:this.captureAsk(text,brief)
       text=withContext(text,joinContext(this.setup?.contextFor(brief)??'',this.bossBackContext()))
-      this.bossTurns.enqueue(text,cid??undefined,undefined,false,operation.id)
+      this.bossTurns.enqueue(text,cid??undefined,undefined,false,operation.id,operation.requests[0].identity.author.role)
       void this.pumpTurns();this.bump();return{id:this.bossConversation()??'__main'}
     }
     // Claude à sa limite (ou tout près) : weevboss répond par Codex, même dossier, mêmes consignes (server/relay.ts).

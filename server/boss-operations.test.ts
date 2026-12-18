@@ -37,6 +37,13 @@ it('durably reserves before transport, refuses another launch on restart and inv
  ops.cancel(13);expect(ops.owns(request)).toBe(false)
  expect(new BossOperations(dir).get('one')?.cancelled).toBe(true)
 })
+it('invalidates an unexecuted reserved authorization when its durable decision changes',()=>{
+ const {ops}=fixture();ops.accept('one','Question','device',identity,'claude',10)
+ const op=ops.context('one','Context'),attempt=ops.reserve('one',route(op),binding,'opus','high',11)
+ expect(ops.owns(attempt.request)).toBe(true)
+ ops.authorize('one',{kind:'explicit',decisionId:'new-decision',target:'codex'})
+ expect(ops.owns(attempt.request)).toBe(false)
+})
 it('allows one counterpart only after a persisted scoped observation ACK and positive source stop',()=>{
  const {ops}=fixture();ops.accept('one','Question','device',identity,'claude',10)
  let op=ops.context('one','Exact context');const attempt=ops.reserve('one',route(op),binding,'opus','high',11)

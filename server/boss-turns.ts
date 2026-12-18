@@ -99,6 +99,8 @@ export function peelContext(text: string): { text: string; parts: string[] } {
 
 export interface Queued {
   text: string
+  /** Trusted delivery envelope, when available. Quoted signatures do not classify a direct user. */
+  authorRole?:'user'|'agent'|'automation'|'server'
   at: number
   tries?: number
   proactive?: boolean
@@ -271,7 +273,7 @@ export class BossTurns {
   }
 
   /** `id`: the message's own identity (its delivery's id), kept while it waits. */
-  enqueue(text: string, cid?: string, events?: WakeEvent[], proactive = false, id?: string) {
+  enqueue(text: string, cid?: string, events?: WakeEvent[], proactive = false, id?: string, authorRole?:Queued['authorRole']) {
     // The same delivery twice (its id already waits): once.
     if (id && (this.s.deliveries?.includes(id) || this.s.queue.some((q) => q.said?.some((m) => m.id === id)))) return
     if (id) this.s.deliveries = [...(this.s.deliveries ?? []), id].slice(-4000)
@@ -281,8 +283,8 @@ export class BossTurns {
     const last = this.s.queue.at(-1)
     // An agent's message (signed « [from:…] ») is its own turn: never joined to another, nor another to it, so each
     // send shows as its own bubble under its own name (17 Dec: four sends glued into one).
-    const signed = (x: string) => !!parseSigned(withoutContext(peelContext(x).text).trim())
-    if (!proactive && !events?.length && last && !last.proactive && !last.dispatch && last !== this.sealed && !signed(text) && !signed(last.text)) {
+    const human = (x:string,role:Queued['authorRole'])=>role?role==='user':!parseSigned(withoutContext(peelContext(x).text).trim())
+    if (!proactive && !events?.length && last && !last.proactive && !last.dispatch && last !== this.sealed && human(text,authorRole) && human(last.text,last.authorRole)) {
       const a = peelContext(last.text)
       const b = peelContext(text)
       const parts = [...new Set([...a.parts, ...b.parts])]
@@ -292,7 +294,7 @@ export class BossTurns {
       this.save()
       return
     }
-    this.s.queue.push({ text, at: Date.now(), ...(cid ? { cid } : {}), ...(events?.length ? { events, proactive,...(proactive&&id?{wakeClaimId:id}:{}) } : {}), ...(said.length ? { said } : {}) })
+    this.s.queue.push({ text, at: Date.now(),...(authorRole?{authorRole}:{}), ...(cid ? { cid } : {}), ...(events?.length ? { events, proactive,...(proactive&&id?{wakeClaimId:id}:{}) } : {}), ...(said.length ? { said } : {}) })
     this.save()
   }
 
@@ -340,7 +342,7 @@ export class BossTurns {
   mergePrepared(q: Queued): boolean {
     const next = this.s.queue[1]
     if (this.s.queue[0] !== q || q.dispatch || q.proactive || !next || next.proactive || next.dispatch) return false
-    if (parseSigned(withoutContext(peelContext(q.text).text).trim()) || parseSigned(withoutContext(peelContext(next.text).text).trim())) return false
+    if ((q.authorRole?q.authorRole!=='user':parseSigned(withoutContext(peelContext(q.text).text).trim())) || (next.authorRole?next.authorRole!=='user':parseSigned(withoutContext(peelContext(next.text).text).trim()))) return false
     const a = peelContext(q.text), b = peelContext(next.text)
     const parts = [...new Set([...a.parts, ...b.parts])]
     q.text = [a.text, b.text].filter(Boolean).join('\n') + (parts.length ? ` ⟦weevils — ${parts.join(' — ')}⟧` : '')

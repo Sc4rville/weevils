@@ -11,6 +11,20 @@ const msg = (id: string, text: string, role: 'user' | 'assistant' | 'orchestrato
 const turn = (id = 'turn') => ({ id, command: [], args: [], prompt: '', stableTokens: 0, recentTokens: 0, rebuilt: false })
 
 describe('one private durable context across engines', () => {
+ it('keeps literal signatures in a trusted human burst and isolates trusted agent deliveries across restart',async()=>{
+  const dir=tmp(),b=new BossTurns(async()=> '{}',dir,path.join(dir,'claude'))
+  b.enqueue('[from:codex] is the literal label',undefined,undefined,false,'one','user')
+  await b.prepare({id:'turn',claude:['claude'],memory:'',instructions:'# Personality'})
+  b.enqueue('Correction: keep the full quote',undefined,undefined,false,'two','user')
+  expect(b.mergePrepared(b.queue[0])).toBe(true)
+  b.enqueue('Build verified',undefined,undefined,false,'three','agent')
+  b.enqueue('Correction: ask the user',undefined,undefined,false,'four','agent')
+  const restored=new BossTurns(async()=> '{}',dir,path.join(dir,'claude'))
+  expect(restored.queue).toHaveLength(3)
+  expect(restored.queue[0].said?.map(m=>m.id)).toEqual(['one','two'])
+  expect(restored.queue[0].text).toContain('[from:codex] is the literal label\nCorrection: keep the full quote')
+  expect(restored.queue.map(q=>q.authorRole)).toEqual(['user','agent','agent'])
+ })
  it('retains exact recorded sources, authors and direct users, idempotently across restart', () => {
   const dir=tmp(), transcripts=path.join(dir,'claude'), data=path.join(dir,'boss')
   recordOrigin(data,'Keep the blue button','device',at)

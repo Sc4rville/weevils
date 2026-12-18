@@ -168,7 +168,7 @@ export class BossOperations {
   }
   owns(request: BossRouteRequest): boolean {
     const op=this.get(request.operationId)
-    if(this.persistenceFailed || !op || op.cancelled || op.generation!==request.owner.generation || op.cancelGeneration!==request.owner.cancelGeneration || op.inputRevision!==request.inputRevision || op.contextRevision!==request.contextRevision)return false
+    if(this.persistenceFailed || !op || op.cancelled || op.generation!==request.owner.generation || op.cancelGeneration!==request.owner.cancelGeneration || op.inputRevision!==request.inputRevision || op.contextRevision!==request.contextRevision || JSON.stringify(op.authorization??{kind:'none'})!==JSON.stringify(request.switchAuthorization))return false
     const last=op.attempts.at(-1)
     return JSON.stringify(this.request(op))===JSON.stringify(request) || !!last&&['reserved','queued','uncertain'].includes(last.phase)&&JSON.stringify(last.request)===JSON.stringify(request)
   }

@@ -214,16 +214,27 @@ describe.skipIf(!haveTools)('weevils-update, by itself: never while a session wo
   })
 
   it('weevilsd listening but too slow to answer (a busy machine): later, never « updating anyway »', async () => {
-    const slow = spawn(process.execPath, ['-e', `const s=require('http').createServer((q,r)=>setTimeout(()=>r.end('{"sessions":[]}'),5000));s.listen(0,'127.0.0.1',()=>console.log(s.address().port))`], { stdio: ['ignore', 'pipe', 'inherit'] })
-    const p = await new Promise<number>((r) => slow.stdout!.once('data', (d) => r(Number(String(d).trim()))))
-    const i = install('c1', 'c2')
-    onPort(i, p)
-    spawnSync('bash', [UPDATE], { env: { PATH: process.env.PATH, HOME: i.home, WEEVILS_UPDATE_URL: `file://${i.get}`, WEEVILS_UPDATE_WAIT: '1', ...health, ...gitEnv }, encoding: 'utf8', timeout: 60_000 })
-    const log = fs.readFileSync(path.join(i.home, '.local', 'share', 'weevils', 'update.log'), 'utf8')
-    expect(log).toMatch(/weevilsd is slow to answer \(a busy machine\): later/)
-    expect(log).not.toMatch(/updating anyway/)
-    expect(git(i.dir, 'rev-parse', 'HEAD')).toBe(commits.c1)
-    slow.kill()
+    // The watchdog probes /api/me first. Exercise the idle check's shorter
+    // snapshot deadline independently of the watchdog's own timeout.
+    const slow = spawn(process.execPath, ['-e', `
+      const s = require('http').createServer((req, res) => {
+        if (req.url === '/api/snapshot') setTimeout(() => res.end('{"sessions":[]}'), 5000)
+        else res.end('{}')
+      })
+      s.listen(0, '127.0.0.1', () => console.log(s.address().port))
+    `], { stdio: ['ignore', 'pipe', 'inherit'] })
+    try {
+      const p = await new Promise<number>((r) => slow.stdout!.once('data', (d) => r(Number(String(d).trim()))))
+      const i = install('c1', 'c2')
+      onPort(i, p)
+      spawnSync('bash', [UPDATE], { env: { PATH: process.env.PATH, HOME: i.home, WEEVILS_UPDATE_URL: `file://${i.get}`, WEEVILS_UPDATE_WAIT: '1', ...health, ...gitEnv }, encoding: 'utf8', timeout: 60_000 })
+      const log = fs.readFileSync(path.join(i.home, '.local', 'share', 'weevils', 'update.log'), 'utf8')
+      expect(log).toMatch(/weevilsd is slow to answer \(a busy machine\): later/)
+      expect(log).not.toMatch(/updating anyway/)
+      expect(git(i.dir, 'rev-parse', 'HEAD')).toBe(commits.c1)
+    } finally {
+      slow.kill()
+    }
   })
 
   it('weevilsd not answering at all (crashing at launch): updates anyway', async () => {

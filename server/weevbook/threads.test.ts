@@ -329,6 +329,7 @@ describe('threads in weevilsd: message → turn → dispatch → lease → engin
       moves: { ask: () => { throw new Error('quota consent already granted') }, clear: () => {} } })
     await server.sync.round()
     await server.threads.start()
+    server.threads.stop() // Manual ticks keep the fixture independent of machine load.
     await tables(server, server)
     server.acts.push('quota', 'answer')
     const { thread: id } = await server.threads.accept(null, { text: 'Finish the pending export', project: 'shop', key: 'weevils:quota-fixture' })
@@ -690,6 +691,7 @@ for (const disabled of [true, false]) it(`terminal weekly-limit regression is di
     accounts: [{ provider: 'claude', account: accountHash('account-of-server'), used: 10 }, { provider: 'codex', account: 'c0c0c0', used: 10 }] })
   await server.sync.round()
   await server.threads.start()
+  server.threads.stop() // Every tick in this fixture is explicit.
   const session = crypto.randomUUID()
   claudeTurn(server.home, server.repo, session, 'Finish the existing export', 'quota')
   await server.settle()

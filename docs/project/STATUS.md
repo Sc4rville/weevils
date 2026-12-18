@@ -1,7 +1,7 @@
 # Status
 <!-- Rewritten (never appended) when where the project stands changes, by the agent that landed the work. 50 lines at most. The italic line says when, by whom and at which commit. -->
 
-_Updated 2026-12-18 by codex · commit c4a40b52 (r1466)_
+_Updated 2026-12-18 by codex · adaptive context 0907223b (r1455)_
 **Health:** on track; every open request was checked against what is served on 13 Dec (r1166), the rest is listed.
 
 ## Now
@@ -28,6 +28,8 @@ _Updated 2026-12-18 by codex · commit c4a40b52 (r1466)_
   at once », « nothing after midnight ») are rules weevboss keeps and follows. The monthly money cap stays.
 
 ## In progress
+
+- Adaptive reasoning and shared private context for weevboss (D-81): repository checks, coordinated installation and natural after-deployment timing remain in T-7.
 
 - The core on every machine, one leader (T-11): built and tested, off until `WEEVILS_LEAD=1` on each machine.
 - Talks in the card, landed 14 Dec: a real iPhone, Codex as the engine and what the scout raises are open (T-1, T-14).

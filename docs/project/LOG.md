@@ -4,6 +4,8 @@
 
 ## 2026-12
 
+- 2026-12-18 · weevboss gains adaptive reasoning with manual precedence, shared private recall across both engines, durable dispatch reservations, correction handling and passive timing tools. Live latency and physical-phone observations remain to be collected · r1155 r1455
+
 - 2026-12-18 · Explicit persisted quota continuity for future ordinary conversations: terminal quota failures reach the dispatcher, one connected counterpart on the same machine, existing journal and lease, no replay or bounce; Codex launch acknowledgement preserves the dispatched turn. Live activation tracked separately · r1007
 
 - 2026-12-18 · Expanded session model pickers contain only model and reasoning choices (D-82); preview, archive and permission actions stay available in the separate session actions menu, with existing guards and one-tap selection preserved.

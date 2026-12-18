@@ -40,9 +40,9 @@
 
 ## T-7 · weevboss on any AI model
 - **Waits on:** agent · since 2026-12-05
-- **Next:** Session model pickers now contain only model and reasoning choices (D-82); session actions remain in their own menu. It runs on Claude or Codex and switches between them; the relay is reliable since 2026-12-07 (r1082: paste delivery with Enter recovery, real Codex sign-in check, strongest model). Other models the person connects are not supported yet.
-- **Requests:** r1006
-- **Updated:** 2026-12-07
+- **Next:** Adaptive reasoning and shared durable context are implemented (D-81, r1455); finish quota routing, repository checks and coordinated installation, verify settings, then collect natural after-deployment timing and quality samples by provider and complexity. Session model pickers now contain only model and reasoning choices (D-82); session actions remain in their own menu. It runs on Claude or Codex and switches between them; the relay is reliable since 2026-12-07 (r1082: paste delivery with Enter recovery, real Codex sign-in check, strongest model). Other models the person connects are not supported yet.
+- **Requests:** r1006 r1155 r1455
+- **Updated:** 2026-12-18
 
 ## T-9 · Mac & Linux hardening: a daily automation until 21 Dec
 - **Waits on:** agent · since 2026-12-07

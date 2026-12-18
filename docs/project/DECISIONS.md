@@ -2,6 +2,13 @@
 
 <!-- Append-only, newest first. Never rewrite the substance of a past decision: supersede it with a new one and mark the old one "superseded by D-n". The heading alone must state the decision. -->
 
+## D-81 · 2026-12-18 · weevboss adapts effort within the selected engine and shares one private durable context; explicit manual choices stay first
+- **Why:** Routine conversation should avoid extra routing and summary model calls, while ambiguous dictation, corrections and hard requests retain deliberation. Both engines need the same decisions, requests, source recall and verified state through restart and handover.
+- **How:** The existing main-thread reasoning controls offer Adaptive; fixed effort restores manual control. Supported levels only, future turns and readback. Reserve delivery before transport, retain uncertain identities, and reconcile exact recorded input before recovery. Originals, authors, origins and scheduler ownership remain intact. Timings are passive and distinguish recorded text, completion and unmeasured browser display.
+- **From:** r1155 r1455
+- **Status:** active
+
+
 ## Quota continuity · 2026-12-18 · Explicit permission can continue a future usage-limit interruption once on the same machine
 - **Why:** Ordinary terminal turns were shadow records and never reached the dispatcher; all provider moves otherwise required an individual agreement. Quota detection itself already recognized the provider refusal.
 - **How:** Off by default, persisted through `weevils weevbook quota-continuity on|off|status`, with a consent timestamp. A future confirmed quota failure of an ordinary user request may take one enabled, connected counterpart on the same machine and current account. The existing journal, dispatcher, checkpoint and lease perform the continuation. Stops, approvals, restricted source and scheduler ownership remain barriers. Neither eligible: pending, no bouncing. A first Codex task-start acknowledges the dispatcher's running event rather than opening a shadow turn.

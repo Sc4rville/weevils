@@ -30,6 +30,7 @@ import { bossPolicy, type BossPolicy } from './boss-policy.ts'
 import { bossTiming } from './boss-timing.ts'
 import { bossInput } from './boss-input.ts'
 import { relevantKnowledge } from './boss-context.ts'
+import { codexEntryId } from './boss-view.ts'
 import { codexRefused, preferredTool, providerReady, providerUnavailable } from './provider.ts'
 import { connectedEngines } from './engines-view.ts'
 import { allowedEngines, engineOn, readSwitches } from './ai-consent.ts'
@@ -668,7 +669,7 @@ export class Weevils {
         if (start < 0) return { reply: '', actions: [] }
         const end = t.messages.findIndex((m, n) => n > start && ['user', 'orchestrator'].includes(m.role))
         const turn = t.messages.slice(start + 1, end < 0 ? undefined : end)
-        return { reply: turn.filter(m => m.role === 'assistant' && !m.apiError).map(m => m.text).join('\n\n'), actions: turn.flatMap(m => (m.toolDetails?.commands ?? []).flatMap(c => actionsOf(c, m.toolDetails?.output ?? ''))) }
+        return { src: codexEntryId(t.id, t.messages[start].id), reply: turn.filter(m => m.role === 'assistant' && !m.apiError).map(m => m.text).join('\n\n'), actions: turn.flatMap(m => (m.toolDetails?.commands ?? []).flatMap(c => actionsOf(c, m.toolDetails?.output ?? ''))) }
       },
       journal: () => { this.syncBossJournal(); this.bossTurns?.journal.sync(); return this.bossTurns?.journal.entries() ?? [] },
       // The person's app language: the requests page is theirs to read (titles, reports), not the installation's.

@@ -203,3 +203,13 @@ it('serializes main settings behind an in-flight adaptive preparation; a later m
  expect(native.bossReasoningMode).toBe('manual')
  expect(native.codexPolicy('Hello')).toMatchObject({effort:'high',source:'manual'})
 })
+
+it('ledger evidence comes from the exact native input and stops at the following input',async()=>{
+ t.messages=[{id:'current',role:'user',text:'Fix the checkout',at:NOW},{id:'accepted',role:'assistant',text:'Accepted for delivery; completion is unverified.',at:NOW+1000},{id:'next',role:'user',text:'A different task',at:NOW+2000},{id:'unrelated',role:'assistant',text:'That other task is finished.',at:NOW+3000}]
+ const read=(w.ledger as any).host.turnRead('cx1','Fix the checkout',NOW)
+ const {codexEntryId}=await import('./boss-view.ts')
+ expect(read.src).toBe(codexEntryId('cx1','current'))
+ expect(read.reply).toBe('Accepted for delivery; completion is unverified.')
+ expect(read.reply).not.toContain('finished')
+ expect((w.ledger as any).host.turnRead('cx1','An unknown input',NOW)).toEqual({reply:'',actions:[]})
+})

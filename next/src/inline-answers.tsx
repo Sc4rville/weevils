@@ -20,6 +20,7 @@ export function InlineAnswers({ root }: { root: string }) {
       return <div key={op.id} data-inline-question={question?.key}>
         {i>0&&<div className="nx-inline-turn you"><Prose text={op.requests.map(q=>q.text).join('\n\n')} /></div>}
         {op.attempts.filter(a=>a.partial&&['quota','uncertain','revoked'].includes(a.state)&&a.partial!==answer?.text).map(a=><div key={a.id} className="nx-inline-turn boss"><span className="who">{t.inlinePartial}</span><Prose text={a.partial}/></div>)}
+        {op.state==='uncertain'&&!answer&&<span className="who">{t.inlineUncertain}</span>}
         {op.state==='revoked'&&!answer&&<span className="who">{t.stoppedHere}</span>}
         {answer&&<div className="nx-inline-turn boss">{answer.kind==='failed'&&<span className="who">{t.inlineFailed}</span>}<Prose text={answer.text}/></div>}
         {isActive&&talk.inlinePending&&<span className="who">{t.inlinePending}</span>}

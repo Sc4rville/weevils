@@ -161,16 +161,18 @@ it('reap: a tunnel process whose connection is gone ends; one on a live connecti
   const bin = fs.mkdtempSync(path.join(dir, 'svc-'))
   const script = path.join(bin, 'weevils-service')
   // What an older weevils-service left behind: a session loop that never looks at its connection, its sshd gone.
-  fs.writeFileSync(script, '#!/usr/bin/env bash\nwhile :; do sleep 0.5; done\n', { mode: 0o755 })
+  fs.writeFileSync(script, '#!/usr/bin/env bash\nprintf \'%s\\n\' "$$" > "$0.ready"\nwhile :; do sleep 0.5; done\n', { mode: 0o755 })
   const spawnOrphan = (cmd: string) => Number(spawnSync('bash', ['-c', `${cmd} </dev/null >/dev/null 2>&1 & echo $!`], { env: env(h), encoding: 'utf8' }).stdout.trim())
   const orphan = spawnOrphan(`bash ${script} remote-shell desk 4996`)
   const decoy = spawnOrphan(`bash -c 'sleep 20; : ${script} remote-shell desk 4996'`)
-  // The update: today's service, in a new file at the same place (as install does).
-  fs.copyFileSync(service, `${script}.new`)
-  fs.renameSync(`${script}.new`, script)
-  const held = await connection(h, script, ['remote-shell', 'desk', '4996'], 'direct')
+  let held: Awaited<ReturnType<typeof connection>> | undefined
   const args = (pid: number) => spawnSync('ps', ['-ww', '-o', 'args=', '-p', String(pid)], { encoding: 'utf8' }).stdout
   try {
+    // A pid alone does not prove bash opened the old file before the replacement under load.
+    expect(await until(() => { try { return fs.readFileSync(`${script}.ready`,'utf8').trim()===String(orphan) } catch { return false } },5000)).toBe(true)
+    fs.copyFileSync(service, `${script}.new`)
+    fs.renameSync(`${script}.new`, script)
+    held = await connection(h, script, ['remote-shell', 'desk', '4996'], 'direct')
     // Every one started for real (a loaded machine takes its time).
     expect(await until(() => args(orphan).includes('remote-shell') && args(decoy).includes('sleep 20')
       && fs.existsSync(path.join(h, '.config', 'weevils', 'remotes', 'desk.session')), 5000)).toBe(true)
@@ -184,7 +186,7 @@ it('reap: a tunnel process whose connection is gone ends; one on a live connecti
     // Nothing left to end: it says nothing.
     expect(spawnSync('bash', [script, 'reap'], { env: env(h), encoding: 'utf8' }).stdout.trim()).toBe('')
   } finally {
-    for (const p of [orphan, decoy, held.sshd]) try { process.kill(p, 'SIGKILL') } catch { /* gone */ }
+    for (const p of [orphan, decoy, held?.sshd].filter((pid):pid is number=>!!pid)) try { process.kill(p, 'SIGKILL') } catch { /* gone */ }
   }
-  expect(await waitGone(held.child, 5000)).toBeGreaterThanOrEqual(0)
+  expect(await waitGone(held!.child, 5000)).toBeGreaterThanOrEqual(0)
 }, 30_000)

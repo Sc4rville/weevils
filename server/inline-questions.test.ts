@@ -141,7 +141,11 @@ it('pending health publication retains cancellation capability for an unclosed s
       quota: async () => { throw Error('canonical publication failed') },
       run: async (_s, _a, _c, h) => {
         launch(); h.stoppable?.(kill)
-        throw new SideTurnFailure('quota exceeded', 'Retained partial', true, { engine: 'claude', at: Date.now(), scope: 'account' })
+        h.started('source-session')
+        const at=Date.now()
+        throw new SideTurnFailure('quota exceeded', 'Retained partial', true, { engine: 'claude', at, scope: 'account',
+          evidence:{kind:'claude-rate-limit',sessionId:'source-session',eventId:'stop',inputAt:at,at,code:'credits_required',
+            resultId:'failed',resultAt:at,failedSubtype:'error_during_execution'} })
       },
     })
   }, fold: async () => null, record: () => {}, changed: () => {} })

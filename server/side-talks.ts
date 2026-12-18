@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from 'node:util'
+import { ownsInlinePublication } from './inline-quota.ts'
 import { inlineEvidence } from './inline-runtime.ts'
 // Side talks (docs/next-interaction.md « side talks: weevboss in parallel »): each one is weevboss itself, running beside
 // its main thread. A message there is one more weevboss turn (server/boss-turns.ts fork): the same model, the same view
@@ -314,6 +316,7 @@ export class SideTalks {
     if(attempt && ['prepared','launching','started'].includes(attempt.state) && attempt.request)return JSON.stringify(attempt.request)===JSON.stringify(request)
     if(request.fallbackUsed!==op.fallbackUsed)return false
     const publication=attempt?.quotaPublication
+    if (attempt && publication && !ownsInlinePublication(op, attempt)) return false
     const expectedSource=attempt&&publication?{attemptRef:attempt.id,tool:attempt.engine,accountKey:attempt.account,machine:attempt.machine,generation:attempt.accountGeneration??'',stopped:attempt.exit?.event==='close',quota:inlineEvidence(publication.observation)}:undefined
     if(JSON.stringify(request.source)!==JSON.stringify(expectedSource))return false
     if(expectedSource&&(!attempt?.nativeId||attempt.exit?.nativeId!==attempt.nativeId||attempt.exit.attemptRef!==attempt.id||attempt.exit.generation!==attempt.accountGeneration||publication?.status!=='applied'))return false
@@ -321,7 +324,10 @@ export class SideTalks {
   }
   ownsInlineObservation(observation: ConfirmedQuotaObservation): boolean {
     const op=this.inlineOperation(observation.operationId),a=op?.attempts.find(a=>a.id===observation.attemptRef),o=a?.quotaPublication?.observation
-    return !!a?.binding&&!!o&&o.id===observation.evidenceId&&o.tool===observation.tool&&o.accountKey===observation.accountKey&&o.machine===observation.machine&&o.accountGeneration===observation.generation&&o.failure.at===observation.at&&o.failure.scope===observation.scope&&o.nativeId===observation.nativeId&&o.providerEvidence?.eventId===observation.providerEvidence?.eventId&&observation.providerConfirmed===true
+    return !!op && op.state !== 'revoked' && !!a?.binding && a.state === 'quota' && !!o &&
+      a.binding.tool === a.engine && a.binding.machine === a.machine && a.binding.accountKey === a.account &&
+      a.binding.generation === a.accountGeneration && ownsInlinePublication(op, a) &&
+      isDeepStrictEqual(inlineEvidence(o), observation)
   }
 
   /** Bounded context projection of durable exchanges, never invented provider transcript entries or new requests. */

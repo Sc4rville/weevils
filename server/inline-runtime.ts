@@ -1,4 +1,5 @@
 // A transport/context facade over the ONE canonical route authority. SideTalks retains scheduling and durability.
+import { ownsInlinePublication, validInlineObservation } from './inline-quota.ts'
 import crypto from 'node:crypto'
 import type { BossProviderRouting, BossRouteRequest, ConfirmedQuotaObservation } from './boss-provider-routing.ts'
 import type { BossBindingSnapshot } from './boss-bindings.ts'
@@ -13,6 +14,7 @@ export const inlineEvidence = (o: Readonly<InlineQuotaObservation>): ConfirmedQu
 export function inlineRequest(op: Readonly<InlineOperation>, providers: BossProviderRouting): BossRouteRequest | null {
   if(!op.identity || op.identity.author.role!=='user' || op.identity.runId || !op.acceptedAt || !op.preferred || !op.generation || !op.dispatchId || !op.inputRevision || !op.contextRevision || op.contextRevision==='pending')return null
   const source=op.attempts.at(-1), publication=source?.quotaPublication,policy=readQuotaContinuity()
+  if (source && (!publication || !ownsInlinePublication(op, source))) return null
   let authorization:BossRouteRequest['switchAuthorization']={kind:'none'}
   if(policy.enabled){
     if(source?.state==='quota'&&publication?.status==='applied'&&source.exit?.event==='close')authorization={kind:'confirmed-quota',policySince:policy.since,evidenceId:publication.observation.id}
@@ -48,6 +50,7 @@ export function createInlineRuntime(host:InlineHost):InlineRuntime {
     },
     continuity:async (_op,_source,selected)=>!!selected.request&&host.providers.select(selected.request).permitted,
     quota:async observation=>{
+      if (!validInlineObservation(observation)) throw new InlinePending()
       const receipt=host.providers.observeQuotaReceipt(inlineEvidence(observation))
       return {observationId:observation.id,status:receipt.status,revision:receipt.revision}
     },

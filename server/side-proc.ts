@@ -15,7 +15,7 @@ import { withMacGuard } from './agent-launch.ts'
 /** The stream-json flags a side turn runs with, after the turn's own flags. */
 export const STREAM_FLAGS = ['--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--include-partial-messages']
 
-interface Line { isApiErrorMessage?:boolean; error?:string; session_id?:string; uuid?:string; rate_limit_info?: Record<string,unknown>; type?: string; subtype?: string; request_id?: string; response?: { request_id?: string; subtype?: string; error?: string }; event?: { type?: string; delta?: { type?: string; text?: string } }; result?: string; is_error?: boolean; total_cost_usd?: number; duration_ms?: number; usage?: { cache_read_input_tokens?: number; cache_creation_input_tokens?: number; input_tokens?: number; output_tokens?: number }; message?: { content?: { type: string; id?:string; tool_use_id?:string; is_error?:boolean; content?:unknown; text?: string; name?: string; input?: Record<string, unknown> }[] } }
+interface Line { errors?:string[]; isApiErrorMessage?:boolean; error?:string; session_id?:string; uuid?:string; rate_limit_info?: Record<string,unknown>; type?: string; subtype?: string; request_id?: string; response?: { request_id?: string; subtype?: string; error?: string }; event?: { type?: string; delta?: { type?: string; text?: string } }; result?: string; is_error?: boolean; total_cost_usd?: number; duration_ms?: number; usage?: { cache_read_input_tokens?: number; cache_creation_input_tokens?: number; input_tokens?: number; output_tokens?: number }; message?: { content?: { type: string; id?:string; tool_use_id?:string; is_error?:boolean; content?:unknown; text?: string; name?: string; input?: Record<string, unknown> }[] } }
 
 export class SideProc {
   readonly id: string
@@ -101,7 +101,8 @@ export class SideProc {
     return new Promise<ForkAnswer>((resolve, reject) => {
       let draft = ''
       const stateCalls=new Set<string>(),reads:InlineStateRead[]=[]
-      const inputAt=Date.now()
+      let inputAt = 0
+      let conflictingFailure = false
       let quotaEvent:ClaudeQuotaEvent|undefined
       let apiFailure:{at:number;kind?:string;text:string}|undefined
       // Timed out: nothing it still writes is handed over (words may be on their way in the pipe).
@@ -110,7 +111,14 @@ export class SideProc {
         if(m.type==='assistant')for(const c of m.message?.content??[])if(c.type==='tool_use'&&c.name==='mcp__weevils_state__read_state'&&c.id)stateCalls.add(c.id)
         if(m.type==='user')for(const c of m.message?.content??[])if(c.type==='tool_result'&&c.tool_use_id&&stateCalls.has(c.tool_use_id)&&!c.is_error){const read=stateReadEvidence(c.content,Date.now());if(read&&reads.length<8)reads.push({...read,eventId:c.tool_use_id});stateCalls.delete(c.tool_use_id)}
         if(m.type==='assistant'&&m.isApiErrorMessage&&!apiFailure)apiFailure={at:Date.now(),kind:m.error,text:(m.message?.content??[]).filter(c=>c.type==='text').map(c=>c.text??'').join('\n')}
-        if(m.type==='rate_limit_event'){quotaEvent=captureClaudeQuotaEvent(m,this.id,inputAt,Date.now())??quotaEvent}
+        if (m.type === 'assistant' && m.isApiErrorMessage && (m.session_id !== this.id ||
+          (m.error && !['rate_limit','rate_limit_error','credits_required'].includes(m.error)))) conflictingFailure = true
+        // A newer notice (including an allowance or unknown scope) invalidates an earlier rejection.
+        if (m.type === 'rate_limit_event') quotaEvent = captureClaudeQuotaEvent(m, this.id, inputAt, Date.now()) ?? undefined
+        if (m.type === 'user' && (!Array.isArray(m.message?.content) || m.message.content.some(c => c.type !== 'tool_result'))) {
+          quotaEvent = undefined
+          conflictingFailure = true
+        }
         if (m.type === 'stream_event' && m.event?.type === 'content_block_delta' && m.event.delta?.type === 'text_delta' && m.event.delta.text) {
           draft += m.event.delta.text
           o.draft?.(draft)
@@ -122,10 +130,25 @@ export class SideProc {
           this.onLine = null
           this.child.stdin?.end()
           if (m.is_error || apiFailure) {
-            const resultAt=Date.now(),at=apiFailure?.at??resultAt,partial=draft
-            const event=quotaEvent&&m.uuid&&m.session_id===this.id?{...quotaEvent,resultId:m.uuid}:undefined
-            const scope=confirmedClaudeQuotaScope(event,this.id,inputAt,resultAt)
-            void this.waitForClose().then((exit) => reject(new SideTurnFailure(String(apiFailure?.text ?? m.result ?? 'error').slice(0, 1000), partial, true, { engine: 'claude', at, ...((apiFailure?.kind??m.subtype)?{kind:apiFailure?.kind??m.subtype}:{}),...(scope?{...scope,evidence:{kind:'claude-rate-limit',eventId:event!.id,at:event!.at,sessionId:this.id,inputAt,resultId:event!.resultId,resultAt,rateLimitType:event!.rateLimitType,code:event!.errorCode}}:{}) }, exit)))
+            const resultAt = Date.now(), partial = draft
+            const detail = String(apiFailure?.text || m.result || m.errors?.[0] || 'error').slice(0, 1000)
+            const errors = [apiFailure?.text, m.error, m.result, ...(Array.isArray(m.errors) ? m.errors : [])].join(' ')
+            const denied = /auth|not logged in|sign in|permission|forbidden|invalid[_ ]api[_ ]key|access denied|budget|max(?:imum)?[_ -]?turn|overage/i.test(errors)
+            const event = !conflictingFailure && !denied && m.is_error === true && m.subtype === 'error_during_execution' &&
+              quotaEvent && m.session_id === this.id && m.uuid && m.uuid !== quotaEvent.id
+              ? { ...quotaEvent, resultId: m.uuid } : undefined
+            const scope = confirmedClaudeQuotaScope(event, this.id, inputAt, resultAt)
+            const kind = apiFailure?.kind ?? m.subtype
+            // A result confirms a rejection. It cannot move it past a later recovery or consent boundary.
+            const provider: import('./side-turn-failure.ts').ProviderFailure = {
+              engine: 'claude', at: scope && event ? event.at : apiFailure?.at ?? resultAt, ...(kind ? { kind } : {}),
+              ...(scope && event ? { ...scope, evidence: {
+                kind: 'claude-rate-limit', eventId: event.id, at: event.at, sessionId: this.id, inputAt,
+                resultId: event.resultId, resultAt, failedSubtype: 'error_during_execution',
+                rateLimitType: event.rateLimitType, code: event.errorCode, resetsAt: event.resetsAt,
+              } } : {}),
+            }
+            void this.waitForClose().then(exit => reject(new SideTurnFailure(detail, partial, true, provider, exit)))
             return
           }
           void this.waitForClose().then(exit=>{if(!exit||exit.code!==0)return reject(new SideTurnFailure('side turn close uncertain',draft,false,undefined,exit));resolve({ exit, ...(reads.length?{reads}:{}), text: String(m.result ?? ''), cost: m.total_cost_usd, ms: m.duration_ms, cached: m.usage?.cache_read_input_tokens, written: m.usage?.cache_creation_input_tokens, fresh: m.usage?.input_tokens, out: m.usage?.output_tokens })})
@@ -134,7 +157,10 @@ export class SideProc {
           reject(new SideTurnFailure('side turn ended without an answer', draft, false)) // i18n-ignore: internal
         }
       }
-      const send = () => this.write({ type: 'user', message: { role: 'user', content: text }, parent_tool_use_id: null, session_id: this.id })
+      const send = () => {
+        inputAt = Date.now()
+        this.write({ type: 'user', message: { role: 'user', content: text }, parent_tool_use_id: null, session_id: this.id })
+      }
       if (o.effort) void this.control({ subtype: 'apply_flag_settings', settings: { effortLevel: o.effort } }, 2000).then(send)
       else send()
     })

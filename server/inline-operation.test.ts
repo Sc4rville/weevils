@@ -21,7 +21,25 @@ const ack = (o: Readonly<InlineQuotaObservation>, status: InlineQuotaAck['status
 const runtime = (overrides: Partial<InlineRuntime> = {}): InlineRuntime => ({
   select: async () => selection('claude'), context: async () => 'exact adaptive context', eligible: async () => true,
   continuity: async () => true, quota: async (o) => ack(o), ...overrides,
-  run: async (s,a,c,h)=>{try{const result=await(overrides.run??(async():Promise<import('./side-talks.ts').ForkAnswer>=>({text:'Complete answer'})))(s,a,c,h);return {...result,exit:result.exit??{event:'close',at:Date.now(),code:0,signal:null,attemptRef:a.id,generation:s.accountGeneration}}}catch(e){if(e instanceof SideTurnFailure&&e.exit){h.started(e.exit.nativeId??'fixture-native');e.exit={...e.exit,nativeId:e.exit.nativeId??'fixture-native',attemptRef:a.id,generation:s.accountGeneration}}throw e}},
+  run: async (s,a,c,h) => {
+    try {
+      const result = await (overrides.run ?? (async (): Promise<import('./side-talks.ts').ForkAnswer> => ({text:'Complete answer'})))(s,a,c,h)
+      return {...result,exit:result.exit??{event:'close',at:Date.now(),code:0,signal:null,attemptRef:a.id,generation:s.accountGeneration}}
+    } catch (e) {
+      // The transport double supplies the same session and structured receipt as a bound one-shot child.
+      if (e instanceof SideTurnFailure) {
+        const sessionId = e.exit?.nativeId ?? 'fixture-native'
+        if (e.exit || e.provider?.scope==='account') h.started(sessionId)
+        if (e.exit) e.exit={...e.exit,nativeId:sessionId,attemptRef:a.id,generation:s.accountGeneration}
+        const f=e.provider
+        if(f?.engine==='claude' && f.scope==='account') f.evidence={
+          kind:'claude-rate-limit',eventId:'quota-'+a.id,sessionId,inputAt:a.launchAt,at:f.at,
+          code:'credits_required',resultId:'result-'+a.id,resultAt:f.at,failedSubtype:'error_during_execution',
+        }
+      }
+      throw e
+    }
+  },
 })
 
 it('no shared runtime or no eligible provider stays pending without transport or spending', async () => {

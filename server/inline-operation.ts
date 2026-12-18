@@ -1,4 +1,5 @@
 // SideTalks owns these durable operations. Provider selection/context/health belong to the shared boss runtime.
+import { confirmedInlineRejection, ownsInlinePublication } from './inline-quota.ts'
 import crypto from 'node:crypto'
 import { SideTurnFailure, type ProviderExit } from './side-turn-failure.ts'
 import { stopErrorOf, type StopError } from './transcripts.ts'
@@ -51,6 +52,7 @@ export interface InlineAttempt {
   visiblePartial?: string
   error?: string
   failure?: StopError & { kind?: string; code?: string; scope?: 'account' | 'model' | 'unknown'; model?: string; resetAt?: number | null }
+  claudeRejection?: import('./boss-provider-routing.ts').ProviderQuotaEvidence
   quotaPublication?: InlineQuotaPublication
   request?: BossRouteRequest
   binding?: BossBindingSnapshot
@@ -122,11 +124,12 @@ export async function runInlineOperation(op: InlineOperation, brief: string, hoo
     if (source?.state === 'quota') {
       const publication = source.quotaPublication
       // Legacy/missing evidence is not reconstructed from a current account or a plain quota string.
-      if (!publication || publication.observation.operationId !== op.id || publication.observation.attemptRef !== source.id) throw new InlinePending()
+      if (!publication || !ownsInlinePublication(op, source)) throw new InlinePending()
       if (publication.status === 'pending') {
         save() // publication-pending is durable before invoking the sole canonical observation entry
         const ack = await Promise.resolve().then(() => {
           if (!owns()) throw new InlinePending(true)
+          if (!ownsInlinePublication(op, source)) throw new InlinePending()
           return runtime.quota(structuredClone(publication.observation))
         }).catch(() => { throw new InlinePending() })
         if (!owns()) throw new InlinePending(true)
@@ -140,7 +143,7 @@ export async function runInlineOperation(op: InlineOperation, brief: string, hoo
           throw new InlinePending(true)
         } // An unpersisted ACK must be re-driven, even within the same process, before route selection.
       }
-      if (publication.status !== 'applied' || publication.ack?.status !== 'applied' || publication.ack.observationId !== publication.observation.id || publication.observation.failure.scope !== 'account') throw new InlinePending()
+      if (!ownsInlinePublication(op, source) || publication.status !== 'applied' || publication.ack?.status !== 'applied' || publication.ack.observationId !== publication.observation.id || publication.observation.failure.scope !== 'account') throw new InlinePending()
     }
     const maxAttempts=op.limits?.maxAttempts??2
     if(!Number.isInteger(maxAttempts)||maxAttempts<1)throw new InlinePending()
@@ -264,6 +267,11 @@ export async function runInlineOperation(op: InlineOperation, brief: string, hoo
       const failure = terminal?.terminal === true && provider?.engine === attempt.engine && Number.isFinite(provider.at) && provider.at >= (attempt.launchAt??0)-5000 && provider.at <= Date.now()+5000
         ? stopErrorOf(provider.at, provider.code ?? provider.kind, detail) : undefined
       if(failure&&/auth|permission/i.test(`${provider?.code??''} ${provider?.kind??''}`))failure.reason='auth'
+      if (failure && provider?.engine === 'claude' && failure.reason !== 'auth' &&
+          confirmedInlineRejection(provider.evidence, attempt.nativeId, provider)) {
+        failure.reason = 'quota'
+        attempt.claudeRejection = structuredClone(provider.evidence)
+      }
       if (failure) attempt.failure = { ...failure, scope: provider?.scope ?? 'unknown', ...(provider?.model ? { model: provider.model } : {}), resetAt: provider?.resetAt ?? null, ...(provider?.kind ? { kind: provider.kind } : {}), ...(provider?.code ? { code: provider.code } : {}) }
       if (failure?.reason === 'quota') {
         attempt.state = 'quota'

@@ -3623,7 +3623,7 @@ export class Weevils {
   private codexBossLaunchControls(selection?: ModelSelection): ModelControls {
     const models = codexCatalog()
     const base = { threadId: '__main', tool: 'codex' as const, models, active: false, appliesTo: 'next-turn' as const }
-    if (!models.length) return { ...base, selected: {}, note: tr(ModelM).noCatalog }
+    if (!models.length) return { ...base, selected: this.bossCodexChoice ? { ...this.bossCodexChoice } : {}, note: tr(ModelM).noCatalog }
     if (selection !== undefined) {
       const m = models.find((x) => x.id === String(selection?.model))
       const effort = String(selection?.effort)
@@ -3632,7 +3632,7 @@ export class Weevils {
       this.bump()
     }
     const strongest = strongestCodex()
-    return { ...base, selected: chosenCodexArgs(this.bossCodexChoice) ? { ...this.bossCodexChoice } : { model: strongest?.model, effort: relayEffort(strongest?.efforts, this.bossTurns?.effort) } }
+    return { ...base, selected: this.bossCodexChoice ? { ...this.bossCodexChoice } : { model: strongest?.model, effort: relayEffort(strongest?.efforts, this.bossTurns?.effort) } }
   }
 
   /** weevboss's Codex launch flags: the person's own choice while the catalog offers it, else D-17's strongest model. */

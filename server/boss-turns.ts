@@ -634,6 +634,6 @@ export class BossTurns {
     const v = this.s.view
     let stable = 0
     try { if (v.stableFile) stable = tokensOf(fs.readFileSync(v.stableFile, 'utf8')) } catch { /* rebuilt next turn */ }
-    return { mode: 'turns' as const, budget: this.budget, stableTokens: stable, rebuilds: v.rebuilds ?? 0, builtAt: v.builtAt, turns: this.s.turns.length, queued: this.s.queue.length, model: this.model, effort: this.effort, reasoningMode: this.reasoningMode, effective: this.s.effective, uncertainLaunches: this.s.queue.filter(q => q.dispatch).map(q => q.dispatch), lastModel: this.lastModel(), journal: this.journal.entries().length }
+    return { mode: 'turns' as const, budget: this.budget, stableTokens: stable, rebuilds: v.rebuilds ?? 0, builtAt: v.builtAt, turns: this.s.turns.length, queued: this.s.queue.length, model: this.model, effort: this.effort, reasoningMode: this.reasoningMode, lastLaunch: this.s.effective, uncertainLaunches: this.s.queue.filter(q => q.dispatch).map(q => q.dispatch), lastModel: this.lastModel(), journal: this.journal.entries().length }
   }
 }

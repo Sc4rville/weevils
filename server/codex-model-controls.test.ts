@@ -213,3 +213,13 @@ it('ledger evidence comes from the exact native input and stops at the following
  expect(read.reply).not.toContain('finished')
  expect((w.ledger as any).host.turnRead('cx1','An unknown input',NOW)).toEqual({reply:'',actions:[]})
 })
+
+it('an unavailable saved model stays visible instead of displaying a silent fallback',async()=>{
+ const native=w as any
+ native.relay={bossTool:()=> 'codex',executionTool:()=> 'codex',bossOn:()=>true,boss:undefined}
+ native.bossCodexChoice={model:'retired-choice',effort:'high'}
+ native.bossReasoningMode='manual'
+ expect(await w.modelControls('__main')).toMatchObject({selected:{model:'retired-choice',effort:'high'},reasoningMode:'manual'})
+ expect(native.codexPolicy('Hi')).toMatchObject({model:'retired-choice',supported:false})
+ expect(mux.spawnWv).not.toHaveBeenCalled()
+})

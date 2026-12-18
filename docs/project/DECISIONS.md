@@ -9,7 +9,7 @@
 - **From:** r1007
 - **Status:** active
 
-## D-80 · 2026-12-18 · The expanded session picker contains only model and reasoning choices
+## D-82 · 2026-12-18 · The expanded session picker contains only model and reasoning choices
 - **Why:** Session preview, archive and permission actions do not belong in model selection. Keep them accessible through the session actions menu with the same permission guards; the picker has no action row or reserved space.
 - **From:** model picker cleanup
 - **Status:** active

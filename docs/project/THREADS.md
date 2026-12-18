@@ -40,7 +40,7 @@
 
 ## T-7 · weevboss on any AI model
 - **Waits on:** agent · since 2026-12-05
-- **Next:** Session model pickers now contain only model and reasoning choices (D-80); session actions remain in their own menu. It runs on Claude or Codex and switches between them; the relay is reliable since 2026-12-07 (r1082: paste delivery with Enter recovery, real Codex sign-in check, strongest model). Other models the person connects are not supported yet.
+- **Next:** Session model pickers now contain only model and reasoning choices (D-82); session actions remain in their own menu. It runs on Claude or Codex and switches between them; the relay is reliable since 2026-12-07 (r1082: paste delivery with Enter recovery, real Codex sign-in check, strongest model). Other models the person connects are not supported yet.
 - **Requests:** r1006
 - **Updated:** 2026-12-07
 

@@ -6,7 +6,7 @@
 
 - 2026-12-18 · Explicit persisted quota continuity for future ordinary conversations: terminal quota failures reach the dispatcher, one connected counterpart on the same machine, existing journal and lease, no replay or bounce; Codex launch acknowledgement preserves the dispatched turn. Live activation tracked separately · r1007
 
-- 2026-12-18 · Expanded session model pickers contain only model and reasoning choices; preview, archive and permission actions stay available in the separate session actions menu, with existing guards and one-tap selection preserved.
+- 2026-12-18 · Expanded session model pickers contain only model and reasoning choices (D-82); preview, archive and permission actions stay available in the separate session actions menu, with existing guards and one-tap selection preserved.
 - 2026-12-18 · Chat diagrams draw directly on the thread with transparent labels, no grid or boxes, one quiet connector draw and readable small text; status, meter, timeline, comparison, links and result groups share the open layout. Source and full screen remain accessible on touch and keyboard. Browser-checked across 22 themes and both device sizes; physical-phone review remains in T-25 · r1466 · c4a40b52
 - 2026-12-18 · Live recorded search queries beside weevboss, redacted before API output and tied to the effective source; matching results and stopped turns clear the label. Chromium/WebKit desktop and mobile verified; completed-only native Codex events remain unavailable live · r1469
 

@@ -31,6 +31,15 @@ describe('reactions, from real state', () => {
     expect(messageReaction([ask({ status: 'done' }), ask({ status: 'dropped' })], s)).toBe(R.done)
     expect(messageReaction([ask({ status: 'done', kind: 'question' }), ask({ status: 'done' })], s)).toBe(R.done)
   })
+  it("weevboss's thread: a connected agent's message (a ChatGPT bubble) gets its 👀 at once, then its request's state", () => {
+    const chatgpt = { id: 'g1', role: 'orchestrator' as const, author: 'ChatGPT', text: 'Send weevboss on it', at: 5 } // i18n-ignore
+    const msgs = [user('u1'), reply('a1'), chatgpt]
+    const outside = (m: { author?: string }) => m.author === 'ChatGPT'
+    expect(withBossReactions(msgs, { asks: [], sessionStatus: st({}), working: true, outside }).map((m) => m.reaction)).toEqual([undefined, undefined, R.seen])
+    expect(withBossReactions(msgs, { asks: [ask({ src: 'g1', status: 'dispatched', dispatches: sent('s') })], sessionStatus: st({ s: 'working' }), working: false, outside }).at(-1)?.reaction).toBe(R.working)
+    // Without `outside`, only the person's own messages carry one.
+    expect(withBossReactions(msgs, { asks: [], sessionStatus: st({}), working: true }).at(-1)?.reaction).toBeUndefined()
+  })
   it("weevboss's thread: asks found by their message (whole or in parts), 👀 while received, state wins over explicit", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'react-'))
     const explicit = new ExplicitReactions(path.join(dir, 'r.json'))

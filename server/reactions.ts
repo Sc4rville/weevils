@@ -49,12 +49,13 @@ export function isStateReaction(emoji: string): boolean {
 /**
  * weevboss's thread: each of the person's messages with its reaction. The asks the ledger made of it, read against the
  * sessions' real state, win; else an explicit one (`weevils react`); else, for the latest message while weevboss works
- * on it (or it waits in the ledger's inbox), 👀.
+ * on it (or it waits in the ledger's inbox), 👀. A message from outside (`outside`: a connected agent's) is read the same way.
  */
-export function withBossReactions(msgs: Message[], o: { asks: Ask[]; sessionStatus: (id: string) => SessionStatus | undefined; activeAt?: (id: string) => number | undefined; working: boolean; pendingSince?: number; explicit?: ExplicitReactions }): Message[] {
-  const lastUser = msgs.findLastIndex((m) => m.role === 'user')
+export function withBossReactions(msgs: Message[], o: { asks: Ask[]; sessionStatus: (id: string) => SessionStatus | undefined; activeAt?: (id: string) => number | undefined; working: boolean; pendingSince?: number; explicit?: ExplicitReactions; /** Another author's message weevboss acts on as on the person's (a ChatGPT bubble, 18 Dec: nothing said it was seen for two minutes). */ outside?: (m: Message) => boolean }): Message[] {
+  const asked = (m: Message) => m.role === 'user' || !!o.outside?.(m)
+  const lastUser = msgs.findLastIndex(asked)
   return msgs.map((m, i) => {
-    if (m.role !== 'user') return m
+    if (!asked(m)) return m
     const explicit = o.explicit?.get(m.id)
     // Received and not read into the ledger yet (its turn runs, or the ledger has it waiting): 👀.
     // Stopped by the person after it (a « Stopped » line follows): nothing is being done with it any more, no 👀.

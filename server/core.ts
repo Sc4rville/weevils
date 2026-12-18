@@ -117,6 +117,7 @@ import type { Transcript } from './transcripts.ts'
 import { OLDER_SAID, bossPage, type Before, type BossArchive } from './older.ts'
 import { answersInTranscript, eventsAnswer, replyRef, withReplyTo, type Answered } from './reply-to.ts'
 import type { Ask as LedgerAsk } from '../shared/ledger.ts'
+import { chatDigest } from './chat-digest.ts'
 import { ExplicitReactions, isEmoji, isStateReaction, withBossReactions, withSessionReactions } from './reactions.ts'
 import type { WvSession } from './mux.ts'
 import { pumpCall, pumpCommand, pumpForget, pumpReady, pumpState, structuredOn } from './pump.ts'
@@ -3172,7 +3173,7 @@ export class Weevils {
    * A new agent session, started now. model / effort: a model the caller names (`weevils new --model`), always
    * honoured; ask: the request it serves (rN); parentSession: the agent that asked for it (a sub-agent).
    */
-  async create(input: { projectId: string; repo?: string; tool: Tool; text: string; machineId?: string; from?: string; sourceThreadId?:string; title?: string; cwd?: string; model?: string; effort?: string; ask?: string; parentSession?: string }): Promise<{ id: string; machine?: string; why?: string }> {
+  async create(input: { projectId: string; repo?: string; tool: Tool; text: string; machineId?: string; from?: string; sourceThreadId?:string; title?: string; cwd?: string; model?: string; effort?: string; ask?: string; parentSession?: string }): Promise<{ id: string; machine?: string; why?: string; model?: string; effort?: string }> {
     const author = normalizeFrom(input.from)
     if (author && input.text) input = { ...input, text: signAs(author, input.text, input.sourceThreadId) }
     // Never an engine the person did not connect (server/ai-consent.ts) nor one switched off in Your factory: asked for
@@ -3192,7 +3193,7 @@ export class Weevils {
     return this.createAdmitted({ ...input, model, effort }, project, repoGuess)
   }
 
-  private async createAdmitted(input: { projectId: string; repo?: string; tool: Tool; text: string; machineId?: string; from?: string; sourceThreadId?:string; title?: string; cwd?: string; model?: string; effort?: string; ask?: string; parentSession?: string }, project: Project | undefined, repoGuess: string | undefined): Promise<{ id: string; machine?: string; why?: string }> {
+  private async createAdmitted(input: { projectId: string; repo?: string; tool: Tool; text: string; machineId?: string; from?: string; sourceThreadId?:string; title?: string; cwd?: string; model?: string; effort?: string; ask?: string; parentSession?: string }, project: Project | undefined, repoGuess: string | undefined): Promise<{ id: string; machine?: string; why?: string; model?: string; effort?: string }> {
     // A machine asked (--on, the app) wins; a page band folder is here; otherwise the least busy machine that can run it.
     const refused = new Set<string>()
     let on: { machine?: string; why?: string } = {}
@@ -3220,6 +3221,8 @@ export class Weevils {
     }
     // The model and effort named: Claude's own flags.
     const chosen = input.tool === 'claude' ? [...(isClaudeModel(input.model) ? ['--model', input.model] : []), ...(isEffort(input.effort) && CLAUDE_EFFORTS.includes(input.effort) ? ['--effort', input.effort] : [])] : []
+    // Said back with the id (the CLI prints it): the start is proven by its answer, nothing to check after it.
+    const picked = { ...(chosen.includes('--model') ? { model: input.model } : {}), ...(chosen.includes('--effort') ? { effort: input.effort } : {}) }
     if (input.cwd && !insideRoots(input.cwd)) throw new Error(tr(M).dirNotFound(input.cwd))
     const repo = repoGuess ?? (this.repoRoot(input.projectId) ? input.projectId : undefined)
     const root = repo ? this.repoRoot(repo) : undefined
@@ -3234,7 +3237,7 @@ export class Weevils {
       if (structuredOn() || walkRoot(cwd)) {
         const id = crypto.randomUUID()
         const name = await this.spawn('claude', cwd, title, [...projectClaude(), ...chosen, '--session-id', id], id, text).catch((e) => { console.error(`[structured] launch refused: ${(e as Error).message}`); return undefined })
-        if (name && await pumpReady(name)) return { id, ...on }
+        if (name && await pumpReady(name)) return { id, ...on, ...picked }
         // Fallback: the structured session did not come up. Close what started and launch the ordinary tmux way,
         // under a new id (the first one may have half a transcript).
         console.error(`[structured] ${name ?? 'session'} did not start, falling back to the tmux path`)
@@ -3247,7 +3250,7 @@ export class Weevils {
       }
       const id = crypto.randomUUID()
       await this.spawn('claude', cwd, title, [...projectClaude(), ...chosen, '--session-id', id, ...(text ? [text] : [])], id)
-      return { id, ...on }
+      return { id, ...on, ...picked }
     }
     const socket = process.env.WEEVILS_CODEX_SOCKET?.trim()
     if (structuredOn() && socket && fs.statSync(socket, { throwIfNoEntry: false })?.isSocket()) {
@@ -4197,7 +4200,7 @@ export class Weevils {
       for (const [k, v] of answersInTranscript(t.list, events ? eventsAnswer(events, asks) : undefined)) answers.set(k, v)
     }
     // Each of your messages says what is being done with it (server/reactions.ts).
-    const pending = this.ledger?.pending.filter((m) => m.from === 'user').map((m) => m.at) ?? []
+    const pending = this.ledger?.pending.map((m) => m.at) ?? []
     return threadWins(withBossReactions(withReplyTo(msgs, answers), {
       asks,
       // A session whose finished turn left a question open waits on the person: the ❓ of the message it came from.
@@ -4205,6 +4208,7 @@ export class Weevils {
       working: this.orchestratorWorking(Date.now()),
       pendingSince: pending.length ? Math.min(...pending) : undefined,
       explicit: this.reactions,
+      outside: fromOutside,
     }))
   }
 
@@ -4473,7 +4477,7 @@ export class Weevils {
       turns.preferUser()
       const head = turns.queue[0]
       if (head?.proactive && !canWake()) return
-      const turn = await turns.prepare({ id, claude: bossClaude(), memory: this.memory?.digest() ?? '', ledger: this.ledger?.digest(undefined, queuedCids(head)) ?? '', live: this.bossLive(now), ...(head?.events?.length ? { waiting: this.waitingOnUser(now) } : {}), speaks: this.speakerLang() })
+      const turn = await turns.prepare({ id, claude: bossClaude(), memory: this.memory?.digest() ?? '', ledger: this.ledger?.digest(undefined, queuedCids(head)) ?? '', live: this.bossLive(now), ...(head?.events?.length ? { waiting: this.waitingOnUser(now) } : {}), speaks: this.speakerLang(), chat: (text) => chatDigest(WEEVBOOK_DIR, text) })
       // Preparation can await summaries. A user who spoke in the meantime takes the next turn.
       if (head?.proactive && (turns.preferUser() || !canWake() || !wakeups!.canLaunch(Date.now()))) return
       // The previous turn is over: its message can be read into the ledger.

@@ -2,6 +2,14 @@
 
 A short summary of what changed after the first working version.
 
+## 2026-12-18 — weevboss answers faster
+
+- A message ChatGPT passes on with « The full chat » reaches weevboss with that chat already read: no more minute spent
+  looking for it before an answer.
+- The ChatGPT bubble shows 👀 as soon as weevboss is on it, then the state of what it became (sent, working, done).
+- Starting a session says where it runs and with which model in one line, so weevboss no longer waits and checks after
+  a start, and it hands work out without digging in the code first.
+
 ## 2026-12-17 — Your setup and your requests, readable at a glance
 
 - « / » on your own column opens « Your setup »: what weevboss remembers, your look, the names kept out of anything

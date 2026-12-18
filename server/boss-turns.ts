@@ -424,7 +424,7 @@ export class BossTurns {
   }
 
   /** Builds the view and the command of the next turn (the head of the queue). */
-  async prepare(o: { id: string; claude: string[]; memory: string; ledger?: string; live?: string; instructions?: string; summaryMs?: number; now?: number; waiting?: readonly Waiting[]; /** A wake-up writes in the language the person last wrote in (server/core.ts speakerLang). */ speaks?: 'fr' | 'en' }): Promise<PreparedTurn> {
+  async prepare(o: { id: string; claude: string[]; memory: string; ledger?: string; live?: string; instructions?: string; summaryMs?: number; now?: number; waiting?: readonly Waiting[]; /** A wake-up writes in the language the person last wrote in (server/core.ts speakerLang). */ speaks?: 'fr' | 'en'; /** The chat behind a « The full chat » link in the message, already read (server/chat-digest.ts). */ chat?: (text: string) => Promise<string> }): Promise<PreparedTurn> {
     const q = this.s.queue[0]
     if (!q) throw new Error('empty queue') // i18n-ignore : internal guard, never shown
     this.sealed = q
@@ -441,13 +441,14 @@ export class BossTurns {
     const ledger = !slim && o.ledger?.trim() ? `your request ledger right now (this message is not in it yet):\n${o.ledger.trim()}` : ''
     const light = slim ? LIGHT_TURN : ''
     const eventContext = q.events?.length ? wakeContext(q.events, speedMode(), o.waiting, o.speaks) : ''
+    const chat = o.chat && text.includes('/t/') ? await o.chat(text).catch(() => '') : ''
     // The person's own message sets the language of the reply (41% of French messages got English back, 8–17 Dec: the
     // tool output, the English instructions and the app locale pulled it): said once, plainly, for this turn.
     const tongue = !q.proactive && text.trim() ? detectLang(text) ?? o.speaks : undefined
     const replyIn = tongue ? `reply in ${tongue === 'fr' ? 'French' : 'English'}, the language of this message, whatever language the tools or the log use` : ''
     // Date, machines and sessions as they are now: what the turn used to fetch with a tool call first (server/boss-live.ts).
     const live = o.live?.trim() ?? ''
-    const block = [...parts, eventContext, live, light, ledger, recent, replyIn].filter(Boolean).join(' — ').replace(/⟧/g, ']')
+    const block = [...parts, eventContext, chat, live, light, ledger, recent, replyIn].filter(Boolean).join(' — ').replace(/⟧/g, ']')
     const prompt = block ? `${text} ⟦weevils — ${block}⟧` : text
     const turns = path.join(this.dir, 'turns')
     fs.mkdirSync(turns, { recursive: true })
@@ -464,7 +465,7 @@ export class BossTurns {
     // The prompt goes through a file (stdin): no tmux command-length limit, the whole message reaches the turn.
     const command = ['env', ...(BOSS_MCP ? [] : ['ENABLE_CLAUDEAI_MCP_SERVERS=false']), 'bash', '-c', 'f=$1; shift; exec "$@" < "$f"', 'weevboss-turn', promptFile, ...args]
     this.save()
-    return { id: o.id, command, prompt, args, ...(key ? { key } : {}), stableTokens: view.stableTokens, recentTokens: tokensOf(said) + tokensOf(text) + tokensOf(eventContext), ledgerTokens: tokensOf(ledger), liveTokens: tokensOf(live), ...(fast ? { fast, weight: weight as 'chat' | 'ack' } : {}), ...(liveEffort ? { liveEffort } : {}), rebuilt: view.rebuilt }
+    return { id: o.id, command, prompt, args, ...(key ? { key } : {}), stableTokens: view.stableTokens, recentTokens: tokensOf(said) + tokensOf(text) + tokensOf(eventContext) + tokensOf(chat), ledgerTokens: tokensOf(ledger), liveTokens: tokensOf(live), ...(fast ? { fast, weight: weight as 'chat' | 'ack' } : {}), ...(liveEffort ? { liveEffort } : {}), rebuilt: view.rebuilt }
   }
 
   /**

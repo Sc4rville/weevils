@@ -11,7 +11,7 @@ import { MASK, replaceSecrets } from '../shared/secrets.ts'
 const MARKED_IN = new Set(['messages', 'main', 'said'])
 const MARKED = new Set(['draft', 'mainDraft'])
 /** The fields that carry the words of a conversation, wherever they sit in an answer. */
-const WORDS = new Set(['text', 'draft', 'mainDraft', 'lead', 'attention', 'attentionDetail', 'say', 'summary', 'body', 'moreText', 'output', 'now', 'quote', 'preview', 'lastText', 'detail', 'line', 'caption'])
+const WORDS = new Set(['text', 'draft', 'mainDraft', 'partial', 'lead', 'attention', 'attentionDetail', 'say', 'summary', 'body', 'moreText', 'output', 'now', 'quote', 'preview', 'lastText', 'detail', 'line', 'caption'])
 /** The answers that carry conversations (GET only). */
 const ROUTES = /^\/api\/(?:snapshot|sessions\/|foryou|threads|talks|main|conversations|boss|ledger|asks|weevbook\/threads)/
 

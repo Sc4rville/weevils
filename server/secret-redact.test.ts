@@ -43,3 +43,10 @@ describe('secrets masked before an answer leaves', () => {
     expect(redactsFor('GET', '/api/prefs', true)).toBe(false)
   })
 })
+
+it('masks durable interrupted inline partials before browser snapshots, retaining their exact private source',()=>{
+ const original={sideTalks:[{inlineOperations:[{attempts:[{partial:'Your password: Tr4d3r!2026'}]}]}]}
+ const masked=new SecretVault().redact(original)
+ expect(masked.sideTalks[0].inlineOperations[0].attempts[0].partial).toBe('Your password: ••••••••')
+ expect(original.sideTalks[0].inlineOperations[0].attempts[0].partial).toBe('Your password: Tr4d3r!2026')
+})

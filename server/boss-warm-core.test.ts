@@ -22,7 +22,7 @@ const waiting = (id: string) => {
   fs.writeFileSync(path.join(PUMP_DIR, `${id}.json`), JSON.stringify({ pid: 1, sessionId: id, ready: true, working: false, queued: 0, question: null, exited: null, at: Date.now() }))
 }
 /** pumpTurns starts the turn ahead without waiting for it. */
-const pumpTurns = async () => { await w.pumpTurns(); for (let i = 0; i < 20 && w.spareStarting; i++) await new Promise((r) => setTimeout(r, 10)) }
+const pumpTurns = async () => { await w.pumpTurns(); await vi.waitFor(() => expect(w.spareStarting).toBe(false),{timeout:3000,interval:10}) }
 const metrics = () => fs.readFileSync(path.join(BOSS_DIR, 'metrics.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l))
 
 beforeEach(() => {

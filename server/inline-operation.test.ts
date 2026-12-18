@@ -293,3 +293,18 @@ it('missing native/attempt binding on a close-shaped object cannot launch a coun
  await expect(runInlineOperation(op,'brief',h.hooks,r)).rejects.toBeInstanceOf(InlinePending)
  expect(op.attempts).toHaveLength(1);expect(op.fallbackUsed).toBe(false)
 })
+
+it('honors a stricter persisted attempt limit without selecting or launching a counterpart',async()=>{
+ const op=operation(),h=harness(op);op.limits={maxAttempts:1,timeoutMs:1000}
+ const run=vi.fn(async()=>{throw closedQuota()})
+ await expect(runInlineOperation(op,'brief',h.hooks,runtime({run,select:async o=>selection(o.attempts.length?'codex':'claude')}))).rejects.toBeInstanceOf(InlinePending)
+ expect(run).toHaveBeenCalledOnce();expect(op.fallbackUsed).toBe(false)
+})
+it('refreshes stale context before the first transport, then selects again against its new revision',async()=>{
+ const op=operation(),h=harness(op);op.context='old verified state';op.contextAt=Date.now()-60_000
+ const context=vi.fn(async()=> 'fresh verified state'),select=vi.fn(async()=>selection('claude'))
+ const r=runtime({context,select,run:async(_s,_a,body)=>{expect(body).toBe('fresh verified state');return{text:'Current answer'}}})
+ await runInlineOperation(op,'brief',h.hooks,r)
+ expect(context).toHaveBeenCalledOnce();expect(select).toHaveBeenCalledTimes(2)
+ expect(op.requests[0].text).toBe('  why is it slow  ')
+})

@@ -82,7 +82,7 @@ test('self-healing: files removed under a running pump come back, and it answers
   fs.unlinkSync(sock); fs.unlinkSync(json)
   await expect(call(sock, { op: 'state' })).rejects.toThrow(/ENOENT/)
   await until(() => fs.existsSync(sock) && fs.existsSync(json))
-  expect(screen).toContain('socket restored')
+  await until(() => screen.includes('socket restored')) // the pipe and filesystem are independent event channels
   expect((await call(sock, { op: 'send', text: 'again' })).ok).toBe(true)
   await until(() => screen.includes('echo again'))
   fs.rmSync(dir, { recursive: true, force: true })

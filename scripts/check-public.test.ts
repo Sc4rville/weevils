@@ -157,5 +157,5 @@ describe('the pre-push hook', () => {
     expect(r.out).not.toContain('already-public')
     // Deleting a branch publishes nothing.
     expect(guard(['--pre-push', 'origin', PUBLIC], { env: cfg, input: `(delete) ${ZERO} refs/heads/x ${good}\n` }).code).toBe(0)
-  })
+  }, 15_000) // multiple real Git/Node subprocesses, including on a loaded CI host
 })

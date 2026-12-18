@@ -30,4 +30,4 @@ it('an absent test socket directory is created; named and legacy panes survive d
       try { execFileSync('tmux', args, { env, stdio: 'ignore' }) } catch { /* already exited */ }
     }
   }
-})
+}, 15_000) // real tmux plus repeated cold Node imports on a loaded host

@@ -205,7 +205,7 @@ export function Chat({ id, messages: thread, working: busy, draft, draftReplyTo,
     // will, its picture and your words only.
     const typed = userCaption(text)
     const photos = [...userPhotos(text).map((p) => ({ url: attachmentUrl(p), name: p.split('/').at(-1) ?? '' })), ...sentPhotos(files ?? [])]
-    const seen = new Set((known ?? []).filter((m) => m.role === 'user').map((m) => m.id))
+    const seen = new Set([...(known ?? []), ...inlineKnown].filter((m) => m.role === 'user').map((m) => m.id))
     const waited = (queue ?? []).filter((m) => m.role === 'user').map((m) => words(m.text))
     if (typed || photos.length) setPending((p) => [...p, { key, text: typed, photos, known: seen, waited, at: Date.now(), behind: busy }])
     navigator.vibrate?.(8)

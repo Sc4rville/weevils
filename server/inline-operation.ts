@@ -74,6 +74,7 @@ export interface InlineOperation {
   /** Context is constructed once by the adaptive runtime and reused verbatim across attempts. No environment/secrets. */
   system?: string
   context?: string
+  contextAt?: number
   attempts: InlineAttempt[]
   fallbackUsed: boolean
   continuity?: { policySince: number; sourceAttempt: string; failedAt: number }
@@ -136,7 +137,9 @@ export async function runInlineOperation(op: InlineOperation, brief: string, hoo
       }
       if (publication.status !== 'applied' || publication.ack?.status !== 'applied' || publication.ack.observationId !== publication.observation.id || publication.observation.failure.scope !== 'account') throw new InlinePending()
     }
-    if (op.attempts.length >= 2) { op.state = 'pending'; save(); throw new InlinePending() }
+    const maxAttempts=op.limits?.maxAttempts??2
+    if(!Number.isInteger(maxAttempts)||maxAttempts<1)throw new InlinePending()
+    if (op.attempts.length >= Math.min(2,maxAttempts)) { op.state = 'pending'; save(); throw new InlinePending() }
     const policy = source ? policyNow() : undefined
     const allowedByPolicy = () => {
       if (!source) return true
@@ -151,11 +154,17 @@ export async function runInlineOperation(op: InlineOperation, brief: string, hoo
       const context = await runtime.context(op, brief).catch(() => { throw new InlinePending() })
       if (!owns()) throw new InlinePending(true)
       op.context = context
+      op.contextAt=Date.now()
       save()
     }
     const selected = await runtime.select(op).catch(() => null)
     if (!owns()) throw new InlinePending(true)
     if (!selected || op.attempts.some((a) => a.engine === selected.engine)) throw new InlinePending()
+    if(!source && Date.now()-(op.contextAt??0)>15_000){
+      const context=await runtime.context(op,brief).catch(()=>{throw new InlinePending()})
+      if(!owns())throw new InlinePending(true)
+      op.context=context;op.contextAt=Date.now();save();continue // fresh authorization for the revised, still-unlaunched context
+    }
     if (source && (!policy || !await runtime.continuity(op, source, selected, policy).catch(() => false))) throw new InlinePending()
     if (!owns()) throw new InlinePending(true)
     if (!allowedByPolicy()) throw new InlinePending()

@@ -5,6 +5,8 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const pump = vi.hoisted(() => ({ call: vi.fn(async () => ({})), alive: true }))
+const panes = vi.hoisted(() => ({ kill: vi.fn(async (_name: string) => {}) }))
+vi.mock('./mux.ts', async (orig) => ({ ...await orig<typeof import('./mux.ts')>(), killWv: panes.kill }))
 vi.mock('./pump.ts', async (orig) => ({ ...await orig<typeof import('./pump.ts')>(), pumpCall: pump.call, pumpAlive: () => pump.alive }))
 vi.mock('./setup.ts', async (orig) => ({ ...await orig<typeof import('./setup.ts')>(), claudeLogged: () => true }))
 vi.mock('./provider.ts', async (orig) => ({ ...await orig<typeof import('./provider.ts')>(), preferredTool: () => 'claude' }))
@@ -22,7 +24,10 @@ const waiting = (id: string) => {
   fs.writeFileSync(path.join(PUMP_DIR, `${id}.json`), JSON.stringify({ pid: 1, sessionId: id, ready: true, working: false, queued: 0, question: null, exited: null, at: Date.now() }))
 }
 /** pumpTurns starts the turn ahead without waiting for it. */
-const pumpTurns = async () => { await w.pumpTurns(); for (let i = 0; i < 20 && w.spareStarting; i++) await new Promise((r) => setTimeout(r, 10)) }
+const pumpTurns = async () => {
+  await w.pumpTurns()
+  await vi.waitFor(() => expect(w.spareStarting).toBe(false), { timeout: 2000, interval: 10 })
+}
 const metrics = () => fs.readFileSync(path.join(BOSS_DIR, 'metrics.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l))
 
 beforeEach(() => {
@@ -30,6 +35,7 @@ beforeEach(() => {
   fs.rmSync(path.join(DATA_DIR, 'state.json'), { force: true })
   fs.rmSync(PUMP_DIR, { recursive: true, force: true })
   pump.call.mockReset().mockResolvedValue({}); pump.alive = true
+  panes.kill.mockReset().mockResolvedValue(undefined)
   w = new Weevils()
   vi.spyOn(w, 'sessions').mockImplementation(() => [])
   vi.spyOn(w, 'claudeBossPane').mockReturnValue(undefined)
@@ -173,6 +179,7 @@ describe("weevboss's turn started ahead, in weevilsd", () => {
     w.spareChecked = 0
     await pumpTurns()
     expect(launch).toHaveBeenCalledTimes(2)
+    expect(panes.kill).toHaveBeenCalledWith(`wv-pane-${id.slice(0, 6)}`)
     const next = launch.mock.calls[1][4]
     expect(next).not.toBe(id)
     waiting(next)

@@ -661,11 +661,11 @@ export class Weevils {
       sessions: () => this.sessions(),
       detail: (id) => this.detailAny(id),
       turnRunning: (id) => id === this.codexBoss()?.id ? this.bossWorking('codex') : id === this.orchestratorId && (this.turnStarting || this.bossWorking('claude') || !!this.paneFor(id)),
-      turnRead: (id, text, at) => {
+      turnRead: (id, text, at, from = 'user') => {
         const t = this.store.get(id)
         if (t?.tool !== 'codex') return undefined
         const flat = (s: string) => withoutContext(s).replace(/\s+/g, ' ').trim()
-        const start = t.messages.findIndex(m => ['user', 'orchestrator'].includes(m.role) && m.at >= at - 60_000 && flat(m.text) === flat(text))
+        const start = t.messages.findIndex(m => (from === 'user' ? m.role === 'user' : m.role === 'orchestrator' && m.author === from) && m.at >= at - 60_000 && flat(m.text) === flat(text))
         if (start < 0) return { reply: '', actions: [] }
         const end = t.messages.findIndex((m, n) => n > start && ['user', 'orchestrator'].includes(m.role))
         const turn = t.messages.slice(start + 1, end < 0 ? undefined : end)
@@ -4514,7 +4514,8 @@ export class Weevils {
       const { id, engine } = pending.dispatch
       const t = this.store.get(id)
       const flat = (text: string) => withoutContext(text).replace(/\s+/g, ' ').trim()
-      if (!t?.messages.some(m => ['user', 'orchestrator'].includes(m.role) && m.at >= pending.dispatch!.at - 60_000 && flat(m.text) === flat(pending.text))) return
+      const signed = parseSigned(withoutContext(pending.text).trim())
+      if (!t?.messages.some(m => (signed ? m.role === 'orchestrator' && m.author === signed.author && (!signed.sourceThreadId || m.sourceThreadId === signed.sourceThreadId) : m.role === 'user') && m.at >= pending.dispatch!.at - 60_000 && flat(m.text) === flat(signed?.text ?? pending.text))) return
       if (engine === 'claude') {
         // The reserved turn is now recorded; dequeue exactly once and keep its live identity.
         if (turns.queue[0] !== pending) return

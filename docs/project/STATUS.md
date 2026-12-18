@@ -28,7 +28,6 @@ _Updated 2026-12-18 by codex · adaptive context 0907223b (r1455)_
 ## In progress
 
 - Adaptive reasoning and shared private context for weevboss (D-81): repository checks, coordinated installation and natural after-deployment timing remain in T-7.
-
 - The core on every machine, one leader (T-11): built and tested, off until `WEEVILS_LEAD=1` on each machine.
 - Talks in the card, landed 14 Dec: a real iPhone, Codex as the engine and what the scout raises are open (T-1, T-14).
 - Calmer screens: connection blips that vanish once settled, no odd displays when a bug happens (T-4).
@@ -45,8 +44,7 @@ _Updated 2026-12-18 by codex · adaptive context 0907223b (r1455)_
 - « Done » means on `next` and served: check with `weevils landed <commit>` (D-27). `next-ui` is a dead branch: never commit there.
 - Macs installed since 5 Dec can't self-update (bash 3.2): fixed on next, ships with the next release (T-9).
 - Public repo: no personal value (names, domains, machines, keys) in code, tests, docs or commits; `npm run check` and the pre-push guard refuse them, never `--no-verify`.
-- A launch goes through tmux in one 16 KB message (mux.ts `TMUX_COMMAND_MAX`, core.ts fitLaunch); the instructions
-  every session gets (server/agent-launch.ts) take most of it: add nothing there; use hooks or the repo's own files.
+- A launch goes through tmux in one 16 KB message (mux.ts `TMUX_COMMAND_MAX`, core.ts fitLaunch); the instructions every session gets (server/agent-launch.ts) take most of it: add nothing there; use hooks or the repo's own files.
 - Never `tmux -L weevils kill-server`, never a test copy by hand next to a real install: `scripts/test-copy.sh`
   (Docker). Live behaviour is checked on a copy, never on the instance someone uses.
 - Tests with `TZ=UTC`; under full load weevbook threads/sync/vault tests can fail on timing: rerun them alone.

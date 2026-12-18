@@ -40,6 +40,7 @@ const oneLine = (s: string) => s.replace(/\s+/g, ' ').trim()
 const clip = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s)
 const hash = (s: string) => crypto.createHash('sha1').update(s).digest('hex').slice(0, 12)
 export const shortId = (id: string) => id.replace(/-/g, '').slice(0, 8)
+export const codexEntryId = (thread: string, message: string) => crypto.createHash('sha256').update(JSON.stringify(['codex', thread, message])).digest('hex')
 
 // ---------------------------------------------------------------- journal
 
@@ -197,7 +198,7 @@ export class BossJournal {
     const records = readOrigins(this.dataDir)
     for (const thread of threads) for (const m of thread.messages) {
       if (m.role === 'event' || m.queued || m.apiError || !m.text.trim() || silentOutcome(m.text)) continue
-      const id = crypto.createHash('sha256').update(JSON.stringify(['codex', thread.id, m.id])).digest('hex')
+      const id = codexEntryId(thread.id, m.id)
       if (this.ids.has(id) || adding.has(id)) continue
       const text = m.role === 'assistant' ? m.text : withoutContext(m.text).trim()
       if (!text) continue

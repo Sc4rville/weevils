@@ -27,7 +27,7 @@ export function inlineClaudeArgs(o:{claude:string[];nativeId:string;systemFile:s
 }
 export function inlineCodexArgs(model:string,effort:string,quiet:string[]) {
   if(!quiet.includes('--ignore-user-config'))throw new InlinePending()
-  return ['codex','exec',...quiet,'--ignore-rules','--ephemeral','--json','--skip-git-repo-check','--sandbox','read-only','-c','approval_policy="never"','-c','sandbox_read_only.network_access=false','-c','features.apps=false','-c','features.multi_agent=false','-c','features.multi_agent_v2=false','-m',model,'-c',`model_reasoning_effort=${JSON.stringify(effort)}`,'-']
+  return ['codex','--search','exec',...quiet,'--ignore-rules','--ephemeral','--json','--skip-git-repo-check','--sandbox','read-only','-c','approval_policy="never"','-c','sandbox_read_only.network_access=false','-c','features.apps=false','-c','features.multi_agent=false','-c','features.multi_agent_v2=false','-m',model,'-c',`model_reasoning_effort=${JSON.stringify(effort)}`,'-']
 }
 export async function runInlineTransport(o:{selection:InlineSelection;attempt:InlineAttempt;context:string;hooks:ForkHooks;dir:string;claude:string[];check:()=>boolean}) {
   const {selection,attempt,hooks}=o,binding=selection.binding,op=hooks.operation

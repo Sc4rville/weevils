@@ -9,7 +9,7 @@ it('enforces read-only native controls without changing the configured model or 
  expect(settings.permissions.deny.length).toBeGreaterThan(0)
  expect(settings.hooks.PreToolUse[0].hooks[0].command).toContain('inline-guard.mjs')
  const codex=inlineCodexArgs('configured-model','high',['--ignore-user-config'])
- expect(codex).toEqual(expect.arrayContaining(['read-only','--ignore-user-config','--ignore-rules','features.apps=false','features.multi_agent=false','features.multi_agent_v2=false','sandbox_read_only.network_access=false']))
+ expect(codex).toEqual(expect.arrayContaining(['--search','read-only','--ignore-user-config','--ignore-rules','features.apps=false','features.multi_agent=false','features.multi_agent_v2=false','sandbox_read_only.network_access=false']))
  expect(()=>inlineCodexArgs('configured-model','high',[])).toThrow()
  for(const tool of ['Write','Edit','Agent','Task','Skill','mcp__weevils__send','Bash'])expect(inlineRefusal(tool,{command:'weevils send target yes'})).toBeTruthy()
  for(const command of ['weevils sessions','weevils status','weevils read actual-thread-id 12'])expect(inlineRefusal('Bash',{command})).toBeNull()

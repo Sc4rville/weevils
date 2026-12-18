@@ -101,7 +101,7 @@ export function readCodexEvents(lines: string[], hooks?: Pick<ForkHooks, 'draft'
 
 /** One Codex fork, run to its end. */
 export function runCodexFork(o: { args: string[]; cwd: string; env: NodeJS.ProcessEnv; prompt: string; hooks?: ForkHooks; timeoutMs?: number; launch?:{attemptRef:string;generation:string}; beforeInput?:()=>boolean; spawnFn?: typeof spawn }): Promise<ForkAnswer> {
-  if(o.launch&&(o.args[1]!=='exec'||o.args.includes('fork')||o.args.includes('resume')))return Promise.reject(new Error('Unbound stateless inline launch')) // i18n-ignore: internal
+  if(o.launch&&(!(o.args[1]==='exec'||o.args[1]==='--search'&&o.args[2]==='exec')||o.args.includes('fork')||o.args.includes('resume')))return Promise.reject(new Error('Unbound stateless inline launch')) // i18n-ignore: internal
   const t0 = Date.now()
   return new Promise((resolve, reject) => {
     const [bin, ...args] = o.args

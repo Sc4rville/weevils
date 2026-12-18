@@ -17,7 +17,7 @@ const tick=()=>new Promise(r=>setTimeout(r,0))
 for(const preferred of ['claude','codex'] as const)it(`uses real SideTalk ownership and canonical routing from ${preferred}, freezes context and retries once after bound quota/close`,async()=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'inline-real-owner-')),at=Date.now()
  const bindings:Record<'claude'|'codex',BossBindingSnapshot>={claude:{tool:'claude',accountKey:'claude-account',machine:'here',generation:'c1',readRevision:'c1',env:{}},codex:{tool:'codex',accountKey:'codex-account',machine:'here',generation:'x1',readRevision:'x1',env:{}}}
- const health=new ProviderHealth(path.join(dir,'health.json'),async()=>({}),()=>true)
+ const health=new ProviderHealth(path.join(dir,'health.json'),async()=>({claude:{ok:false,at:0,source:'fixture',windows:[]},codex:{ok:false,at:0,source:'fixture',windows:[]}}),()=>true)
  for(const tool of ['claude','codex'] as const)health.observeAccountReading({tool,account:bindings[tool].accountKey,machine:'here'},{ok:true,at,source:'fixture',windows:[{kind:'week',percent:0,resetsAt:null}]},at)
  const calls:string[]=[],inputs:string[]=[]
  let talks:SideTalks
@@ -72,7 +72,7 @@ it('suspended follow-up and duplicate acceptance must cross the durable barrier'
 it('canonical inline eligibility denies pins, off states and changed launch binding without a transport',async()=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'inline-policy-')),at=Date.now()
  const binding:BossBindingSnapshot={tool:'claude',accountKey:'account',machine:'here',generation:'g1',readRevision:'r1',env:{}}
- const health=new ProviderHealth(path.join(dir,'health.json'),async()=>({}),()=>true)
+ const health=new ProviderHealth(path.join(dir,'health.json'),async()=>({claude:{ok:false,at:0,source:'fixture',windows:[]},codex:{ok:false,at:0,source:'fixture',windows:[]}}),()=>true)
  health.observeAccountReading({tool:'claude',account:'account',machine:'here'},{ok:true,at,source:'fixture',windows:[{kind:'week',percent:0,resetsAt:null}]},at)
  let enabled=true,current=binding
  const providers=new BossProviderRouting({health,machine:'here',binding:()=>current,eligible:()=>enabled,read:async()=>null,policy:()=>consent,owns:()=>true,observationOwned:()=>true,permits:()=>true})

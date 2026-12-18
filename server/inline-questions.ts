@@ -9,6 +9,5 @@ export function inlineQuestion(text: string): boolean {
 
 /** An unambiguous short follow-up attaches only to the latest inline exchange. */
 export function inlineFollowup(text: string): boolean {
-  if(/\b(?:and|then|also|et|puis|ensuite)\b/.test(q.replace(/^(?:and|but|et|mais)\s+/,''))||/\b(?:with|avec) (?:claude|codex)\b/.test(q))return false
   return /^(?:and |but |et |mais )?(?:why|why is that|what does that mean|how so|what about that|pourquoi|pourquoi ça|ça veut dire quoi|comment ça)[ ?.!]*$/i.test(text.trim())
 }

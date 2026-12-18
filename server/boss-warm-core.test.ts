@@ -14,7 +14,7 @@ process.env.WEEVILS_BOSS_PROACTIVE = '0'
 const { Weevils } = await import('./core.ts')
 const { BOSS_DIR } = await import('./boss-turns.ts')
 const { PUMP_DIR } = await import('./pump.ts')
-const { ORCH_DIR } = await import('./config.ts')
+const { ORCH_DIR, DATA_DIR } = await import('./config.ts')
 
 let w: any, launch: ReturnType<typeof vi.fn>
 const waiting = (id: string) => {
@@ -27,7 +27,9 @@ const metrics = () => fs.readFileSync(path.join(BOSS_DIR, 'metrics.jsonl'), 'utf
 
 beforeEach(() => {
   fs.rmSync(BOSS_DIR, { recursive: true, force: true })
-  pump.call.mockClear(); pump.alive = true
+  fs.rmSync(path.join(DATA_DIR, 'state.json'), { force: true })
+  fs.rmSync(PUMP_DIR, { recursive: true, force: true })
+  pump.call.mockReset().mockResolvedValue({}); pump.alive = true
   w = new Weevils()
   vi.spyOn(w, 'sessions').mockImplementation(() => [])
   vi.spyOn(w, 'claudeBossPane').mockReturnValue(undefined)
@@ -231,7 +233,7 @@ it('uncertain signed coordination requires the recorded author and source, never
  await pumpTurns()
  const {emptyTranscript}=await import('./transcripts.ts')
  const t=emptyTranscript(path.join(w.bossTurns.transcripts,`${id}.jsonl`),'claude')
- Object.assign(t,{id,messages:[{id:'m',role:'user',text:'A verified worker report',at:Date.now()}]})
+ Object.assign(t,{id,lastActivityAt:Date.now(),messages:[{id:'m',role:'user',text:'A verified worker report',at:Date.now()}]})
  w.store.byFile.set(t.file,t);await pumpTurns();expect(w.bossTurns.queue).toHaveLength(1)
  t.messages[0]={id:'m',role:'orchestrator',author:'codex',sourceThreadId:'source-worker',text:'A verified worker report',at:Date.now()}
  await pumpTurns();expect(w.bossTurns.queue).toHaveLength(0)

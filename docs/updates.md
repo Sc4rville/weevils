@@ -204,8 +204,9 @@ An install a week behind with nobody knowing (2026-12-07) is the failure this se
   reachable, a signature or note that does not check, a version going sideways, a download that fails, the person's
   own changes in the way, a version that does not start here, agents always working. Up to date clears it.
 - **The updater is watched.** weevilsd starts the update check itself when it has not run for two hours (a stopped
-  timer or launchd agent), at most once an hour. weevilsd itself, silent at two looks in a row while its service
-  should run, is restarted by the updater (one the person stopped stays stopped).
+  timer or launchd agent), at most once an hour. A timeout leaves the running service alone. After two connection refusals,
+  the updater can start a failed systemd service or ask launchd to start a loaded job without killing
+  an existing process. It leaves stopped systemd services alone and defers the update during recovery.
 - **Stuck is said once, calmly.** A reason that lasts (a day; three for versions that do not start, two for agents
   always working, six hours without any check) shows in Settings → Version with one button that fixes most causes
   (« Update now », which runs the check itself and does not wait for a quiet moment; agents keep running), the two

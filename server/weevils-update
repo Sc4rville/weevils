@@ -88,14 +88,34 @@ say() { printf '%s %s\n' "$(date -u +%FT%TZ)" "$*" >>"$log"; [ "$now" = 0 ] || p
 # ---------------------------------------------------------------- what the app reads (update.json)
 KEYS="channel mode current_sha current_version current_head own_build previous_sha previous_version previous_head ready_sha ready_version skip blocked kept_branch kept_title kept_at kept_base last_at last_outcome last_from last_to checked_at updated_at problem problem_since busy_since down_looks ask_kind ask_sha ask_version ask_title ask_since ask_until security"
 sf=$state/update.json
-sget() { sed -n "s/^  \"$1\": \"\(.*\)\",\{0,1\}\$/\1/p" "$sf" 2>/dev/null | head -1 | sed 's/\\"/"/g; s/\\\\/\\/g'; }
-for k in $KEYS; do printf -v "S_$k" '%s' "$(sget "$k")"; done
+# Read the updater's own one-field-per-line format once. Launching three
+# utilities for every key can starve the service we are about to check.
+for k in $KEYS; do printf -v "S_$k" '%s' ''; done
+if [ -r "$sf" ]; then
+  field='^  "([a-z_]+)": "(.*)",?$'
+  seen_keys=' '
+  while IFS= read -r line || [ -n "$line" ]; do
+    [[ $line =~ $field ]] || continue
+    k=${BASH_REMATCH[1]} value=${BASH_REMATCH[2]}
+    [[ " $KEYS " == *" $k "* && $seen_keys != *" $k "* ]] || continue
+    seen_keys="$seen_keys$k "
+    if [[ $value == *\\* ]]; then
+      value=$(printf '%s' "$value" | sed 's/\\"/"/g; s/\\\\/\\/g')
+    fi
+    printf -v "S_$k" '%s' "$value"
+  done <"$sf"
+fi
 jesc() { printf '%s' "$1" | tr -d '\000-\037' | sed 's/\\/\\\\/g; s/"/\\"/g'; }
 save() {
   local k v
   S_channel=$channel S_mode=$mode
   { printf '{\n  "format": "1"'
-    for k in $KEYS; do eval "v=\${S_$k}"; printf ',\n  "%s": "%s"' "$k" "$(jesc "$v")"; done
+    for k in $KEYS; do
+      v="S_$k"
+      v=${!v}
+      if [[ $v == *\\* || $v == *'"'* || $v =~ [[:cntrl:]] ]]; then v=$(jesc "$v"); fi
+      printf ',\n  "%s": "%s"' "$k" "$v"
+    done
     printf '\n}\n'; } >"$sf.tmp" && mv -f "$sf.tmp" "$sf"
 }
 outcome() { S_last_outcome=$1 S_last_from=$2 S_last_to=$3 S_last_at=$(date +%s); }
@@ -196,21 +216,36 @@ port=$(cfgv WEEVILS_PORT)
 port=${port:-4179}
 
 # ---------------------------------------------------------------- weevilsd itself
-# Not answering at two looks in a row while its service is meant to run (its agent loaded in launchd, its unit not
-# stopped in systemd): restarted. A weevils the person stopped stays stopped; one with no service of its own is only
-# noted. (2026-12-07: a Mac's weevils went quiet the night it was installed, and stayed so.)
-if curl -s -m 5 -o /dev/null "http://127.0.0.1:$port/api/me" 2>/dev/null; then S_down_looks=0
+# A deadline or a dropped response is not evidence that the process is gone.
+# Only count connection refusals. Never kill a running job to recover a port.
+probe=0
+curl -s -m 5 -o /dev/null "http://127.0.0.1:$port/api/me" 2>/dev/null || probe=$?
+if [ "$probe" != 7 ]; then
+  S_down_looks=0
+  if [ "$probe" != 0 ] && [ "$now" = 0 ]; then
+    busy; save; say "service probe inconclusive ($probe): left running, update deferred"; exit 0
+  fi
 else
   S_down_looks=$(( ${S_down_looks:-0} + 1 ))
-  if [ "$S_down_looks" -ge 2 ]; then
-    agent=com.github.sc4rville.weevilsd
-    if [ -f "$HOME/Library/LaunchAgents/$agent.plist" ] && launchctl print "gui/$(id -u)/$agent" >/dev/null 2>&1; then
-      launchctl kickstart -k "gui/$(id -u)/$agent" >/dev/null 2>&1 && S_down_looks=0 && say "weevilsd did not answer at two looks in a row: restarted"
-    elif [ -f "$HOME/.config/systemd/user/weevilsd.service" ] && command -v systemctl >/dev/null; then
-      case $(systemctl --user is-active weevilsd 2>/dev/null || true) in
-        active | activating | failed) systemctl --user restart weevilsd >/dev/null 2>&1 && S_down_looks=0 && say "weevilsd did not answer at two looks in a row: restarted" ;;
-      esac
+  agent=com.github.sc4rville.weevilsd
+  managed=0
+  if [ -f "$HOME/Library/LaunchAgents/$agent.plist" ] && launchctl print "gui/$(id -u)/$agent" >/dev/null 2>&1; then
+    managed=1
+    # Without -k a running instance is left alone, even if it just recovered.
+    if [ "$S_down_looks" -ge 2 ] && launchctl kickstart "gui/$(id -u)/$agent" >/dev/null 2>&1; then
+      S_down_looks=0; say "requested a start of the loaded service"
     fi
+  elif [ -f "$HOME/.config/systemd/user/weevilsd.service" ] && command -v systemctl >/dev/null; then
+    managed=1
+    status=$(systemctl --user is-active weevilsd 2>/dev/null || true)
+    if [ "$S_down_looks" -ge 2 ] && [ "$status" = failed ] && systemctl --user start weevilsd >/dev/null 2>&1; then
+      S_down_looks=0; say "started the failed service"
+    fi
+  fi
+  # The ordinary installer also restarts services. Never fall through to it
+  # while a managed daemon is starting, stopped, or of unknown status.
+  if [ "$managed" = 1 ] && [ "$now" = 0 ]; then
+    busy; save; say "waiting for the managed service before updating"; exit 0
   fi
 fi
 from_url=${WEEVILS_UPDATE_URL:-$(cfgv WEEVILS_UPDATE_URL)}

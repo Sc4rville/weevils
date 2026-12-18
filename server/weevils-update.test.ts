@@ -346,10 +346,11 @@ describe.skipIf(!haveTools)('weevils-update: another process advanced next to th
       commit ? fs.readFileSync(path.join(d, 'build.json'), 'utf8') : fs.existsSync(path.join(d, 'build.json')),
     ]
   }
-  it.each(['busy', 'invalid signature', 'local edit', 'modified updater', 'request', 'changing', 'app ahead', 'wrong target', 'diverged'])(
+  it.each(['busy', 'daemon ahead', 'invalid signature', 'local edit', 'modified updater', 'request', 'changing', 'app ahead', 'wrong target', 'diverged'])(
     'bootstrap refreshes only the updater, respecting %s', async fault => {
       const i = await advanced({ fault, signer: fault === 'invalid signature' ? otherKey : key,
-        recorded: fault === 'diverged' ? 'c2s' : 'c1' })
+        recorded: fault === 'diverged' ? 'c2s' : fault === 'daemon ahead' ? 'c2' : 'c1',
+        live: fault === 'daemon ahead' ? 'c5' : 'c2' })
       const state = path.join(i.home, '.local/share/weevils')
       const bin = path.join(i.home, '.local/bin/weevils-update')
       const bootstrap = path.join(import.meta.dirname, '../scripts/bootstrap-updater.py')
@@ -373,7 +374,7 @@ describe.skipIf(!haveTools)('weevils-update: another process advanced next to th
         expect(fs.readFileSync(bin, 'utf8')).toBe(old)
       }
       const result = run(true)
-      if (fault === 'busy') {
+      if (fault === 'busy' || fault === 'daemon ahead') {
         expect(result.status, result.stderr).toBe(0)
         expect(fs.readFileSync(bin)).toEqual(fs.readFileSync(path.join(i.dir, 'server/weevils-update')))
         expect(run(true).stdout).toContain('Already current')
@@ -875,7 +876,7 @@ describe.skipIf(!haveTools)('weevils-update: a snapshot install', { timeout: 40_
 })
 
 // ---------------------------------------------------------------- never a silent stop (2026-12-07, a Mac a week behind)
-describe.skipIf(!haveTools)('weevils-update: every stop says why, and weevilsd gone quiet is restarted', { timeout: 40_000 }, () => {
+describe.skipIf(!haveTools)('weevils-update: every stop says why, and recovery leaves running services alone', { timeout: 40_000 }, () => {
   const byItself = (i: { home: string; get: string }, PATH = process.env.PATH) => {
     spawnSync('bash', [UPDATE], { env: { PATH, HOME: i.home, WEEVILS_UPDATE_URL: `file://${i.get}`, ...health, ...gitEnv }, encoding: 'utf8', timeout: 60_000 })
   }
@@ -940,17 +941,43 @@ describe.skipIf(!haveTools)('weevils-update: every stop says why, and weevilsd g
     fs.writeFileSync(path.join(unit, 'weevilsd.service'), '[Service]\n')
     return { PATH: `${bin}:${process.env.PATH}`, calls: () => { try { return fs.readFileSync(path.join(i.home, 'systemctl.calls'), 'utf8') } catch { return '' } } }
   }
-  it('weevilsd silent at two looks in a row while its service should run: restarted, once', async () => {
-    const i = install('c2', 'c2')
+  it('retains the first recorded version and escaped titles while deferring recovery', async () => {
+    const i = install('c2', 'c3')
+    onPortOf(i, await freePort())
+    const sd = fakeSystemd(i, 'active')
+    const state = path.join(i.home, '.local/share/weevils')
+    fs.mkdirSync(state, { recursive: true })
+    const title = 'The “menu” "opens" \\ here $(false)'
+    const data = JSON.stringify({ current_sha: commits.c2, kept_title: title }, null, 2)
+    fs.writeFileSync(path.join(state, 'update.json'), data.slice(0, -2) + ',\n  "current_sha": "other"\n}\n')
+    byItself(i, sd.PATH)
+    expect(stateOf(i)).toMatchObject({ current_sha: commits.c2, kept_title: title, down_looks: '1' })
+  })
+  it.each(['active', 'activating', 'failed'])('two refusals when %s never interrupt an existing process', async state => {
+    const i = install('c2', 'c3')
+    onPortOf(i, await freePort())
+    const sd = fakeSystemd(i, state)
+    byItself(i, sd.PATH)
+    expect(sd.calls()).not.toMatch(/--user (re)?start /)
+    expect(stateOf(i).down_looks).toBe('1')
+    byItself(i, sd.PATH)
+    expect(sd.calls()).not.toMatch(/restart/)
+    expect(sd.calls().includes('--user start weevilsd')).toBe(state === 'failed')
+    expect(stateOf(i).down_looks).toBe(state === 'failed' ? '0' : '2')
+    expect(head(i)).toBe(commits.c2)
+  })
+  it.each([28, 52])('a probe failure %s breaks a series of refusals without starting an update', async code => {
+    const i = install('c2', 'c3')
     onPortOf(i, await freePort())
     const sd = fakeSystemd(i, 'active')
     byItself(i, sd.PATH)
-    expect(sd.calls()).not.toMatch(/restart/)
     expect(stateOf(i).down_looks).toBe('1')
+    fs.writeFileSync(path.join(i.home, 'bin/curl'), '#!/bin/sh\nexit ' + code + '\n', { mode: 0o755 })
     byItself(i, sd.PATH)
-    expect(sd.calls()).toMatch(/--user restart weevilsd/)
+    byItself(i, sd.PATH)
+    expect(sd.calls()).not.toMatch(/--user (re)?start /)
     expect(stateOf(i).down_looks).toBe('0')
-    expect(fs.readFileSync(path.join(i.home, '.local', 'share', 'weevils', 'update.log'), 'utf8')).toMatch(/did not answer at two looks in a row: restarted/)
+    expect(head(i)).toBe(commits.c2)
   })
   it('a weevilsd the person stopped stays stopped; with no service of its own, nothing is restarted', async () => {
     const i = install('c2', 'c2')

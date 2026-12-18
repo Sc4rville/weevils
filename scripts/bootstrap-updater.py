@@ -80,22 +80,25 @@ def snapshot():
         git("merge-base", "--is-ancestor", revision(sha), target)
     before = read(installed)
     after = git("show", target + ":server/weevils-update")
-    require(before in (git("show", live + ":server/weevils-update"), after),
-            "installed updater differs from both known versions")
+    # A watchdog may have started the checked-out daemon without invoking
+    # the installer. In that case only the recorded release owns the timer.
+    owners = [live, record["current_sha"]]
+    require(before == after or any(git("show", sha + ":server/weevils-update") == before for sha in owners),
+            "installed updater differs from the verified versions")
     require(os.access(installed, os.X_OK) and after and read(root / "server/weevils-update") == after,
             "updater source or permissions changed")
-    return live, target, before, after, h["pid"], h["startedAt"], raw, apps, svc, env
+    return live, target, before, after, record["current_sha"], h["pid"], h["startedAt"], raw, apps, svc, env
 
 
 def run(manifest, apply):
     initial = snapshot()
-    live, target, before, after = initial[:4]
+    live, target, before, after, recorded = initial[:5]
     require(read(manifest) == f"weevils-release next {target}\n".encode(), "signed target must equal HEAD")
     with tempfile.TemporaryDirectory() as tmp:
         allowed = Path(tmp) / "allowed"
         sig = Path(tmp) / "manifest.sig"
         sig.write_bytes(read(Path(str(manifest) + ".sig")))
-        for sha in {live, target}:
+        for sha in {live, target, recorded}:
             key = git("show", sha + ":get/release-key.pub").strip()
             require(key and b"\n" not in key, "invalid release key")
             allowed.write_bytes(b"weevils-release " + key + b"\n")

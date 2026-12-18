@@ -81,7 +81,8 @@ export interface SideTalk {
 }
 
 /** One answer of a side talk's weevboss turn. */
-export interface ForkAnswer { text: string; exit?: import('./side-turn-failure.ts').ProviderExit; cost?: number; ms?: number; cached?: number; written?: number; fresh?: number; /** Tokens written as the answer. */ out?: number }
+export interface ForkAnswer {
+  reads?: import('./inline-state.ts').InlineStateRead[]; text: string; exit?: import('./side-turn-failure.ts').ProviderExit; cost?: number; ms?: number; cached?: number; written?: number; fresh?: number; /** Tokens written as the answer. */ out?: number }
 /** What a closed talk leaves behind (read by a short summarizer). */
 export interface Fold { summary: string; decisions: string[]; requests: { text: string; done: boolean }[] }
 
@@ -123,8 +124,8 @@ export function quoteLine(talk: Pick<SideTalk, 'quote' | 'where' | 'explain'>, p
 export function forkBrief(talk: SideTalk, text: string): string {
   const said = talk.turns.filter((x) => !x.kind).slice(0, -1).slice(-16)
   return [
-    `This is a side talk with the person, « ${talkTitle(talk)} »: you are weevboss, one more instance of you running beside your main thread at the same time. Everything you see is the same as in your main thread; your words here go to this side talk only, never to the main thread.`, // i18n-ignore: model context, never shown
-    'Answer here, short and concrete, in the language the person writes in (the app locale does not decide it here). When they ask about something, look it up first with the weevils commands (weevils decisions, weevils asks, weevils read <session>, weevils sessions, a page, a commit) and answer on what you found, with the app links you would give in the main thread.', // i18n-ignore: model context, never shown
+    talk.inline ? 'This is a direct question in the same visible weevboss thread. You are the same weevboss, answering beneath this exact question while the main task continues with its own owner.' : `This is a side talk with the person, « ${talkTitle(talk)} »: you are weevboss, one more instance of you running beside your main thread at the same time. Everything you see is the same as in your main thread; your words here go to this side talk only, never to the main thread.`, // i18n-ignore: model context, never shown
+    talk.inline ? 'Answer first, briefly and concretely, in the person’s language. Use the fixed weevils_state read_state tool for current main progress; check its freshness. Other supported read-only tools may verify files or the web. Do not narrate checks or announce a plan. Give the reason or a concrete example when useful.' : 'Answer here, short and concrete, in the language the person writes in (the app locale does not decide it here). When they ask about something, look it up first with the weevils commands (weevils decisions, weevils asks, weevils read <session>, weevils sessions, a page, a commit) and answer on what you found, with the app links you would give in the main thread.', // i18n-ignore: model context, never shown
     ...(talk.inline ? ['This is an automatic inline question in your main visible thread. Read and explain only. Never act, send messages, approve, delegate or change anything. Give a useful explanation in two to five plain sentences: the answer, why it matters here, and a concrete example when helpful. Verify fresh state before claiming current facts. If uncertain, say what you could verify.'] : []), // i18n-ignore: model context
     ...(talk.inline ? [] : ['Act only when the person asks for it here, with the usual weevils commands: the server takes the actions of every instance one at a time and refuses the same send twice, and your « right now » says what the other instances are doing. When the talk closes, what was settled here goes back to your main thread and its ledger by itself.']), // i18n-ignore: model context, never shown
     quoteLine(talk, 'in your thread'),

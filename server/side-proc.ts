@@ -4,6 +4,7 @@
 // (it waits on its input: memory only, no request is sent), its words are handed over while they are written
 // (--include-partial-messages), and small talk switches it to low effort before it reads the message (the same
 // control request the Agent SDK sends).
+import {stateReadEvidence,type InlineStateRead} from './inline-state.ts'
 import { spawn, type ChildProcess } from 'node:child_process'
 import crypto from 'node:crypto'
 import { SideTurnFailure, type ProviderExit } from './side-turn-failure.ts'
@@ -14,7 +15,7 @@ import { withMacGuard } from './agent-launch.ts'
 /** The stream-json flags a side turn runs with, after the turn's own flags. */
 export const STREAM_FLAGS = ['--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--include-partial-messages']
 
-interface Line { isApiErrorMessage?:boolean; error?:string; session_id?:string; uuid?:string; rate_limit_info?: Record<string,unknown>; type?: string; subtype?: string; request_id?: string; response?: { request_id?: string; subtype?: string; error?: string }; event?: { type?: string; delta?: { type?: string; text?: string } }; result?: string; is_error?: boolean; total_cost_usd?: number; duration_ms?: number; usage?: { cache_read_input_tokens?: number; cache_creation_input_tokens?: number; input_tokens?: number; output_tokens?: number }; message?: { content?: { type: string; text?: string; name?: string; input?: Record<string, unknown> }[] } }
+interface Line { isApiErrorMessage?:boolean; error?:string; session_id?:string; uuid?:string; rate_limit_info?: Record<string,unknown>; type?: string; subtype?: string; request_id?: string; response?: { request_id?: string; subtype?: string; error?: string }; event?: { type?: string; delta?: { type?: string; text?: string } }; result?: string; is_error?: boolean; total_cost_usd?: number; duration_ms?: number; usage?: { cache_read_input_tokens?: number; cache_creation_input_tokens?: number; input_tokens?: number; output_tokens?: number }; message?: { content?: { type: string; id?:string; tool_use_id?:string; is_error?:boolean; content?:unknown; text?: string; name?: string; input?: Record<string, unknown> }[] } }
 
 export class SideProc {
   readonly id: string
@@ -99,12 +100,15 @@ export class SideProc {
     this.used = true
     return new Promise<ForkAnswer>((resolve, reject) => {
       let draft = ''
+      const stateCalls=new Set<string>(),reads:InlineStateRead[]=[]
       const inputAt=Date.now()
       let quotaEvent:ClaudeQuotaEvent|undefined
       let apiFailure:{at:number;kind?:string;text:string}|undefined
       // Timed out: nothing it still writes is handed over (words may be on their way in the pipe).
       const timer = setTimeout(() => { this.onLine = null; this.kill(); reject(new SideTurnFailure('side turn timed out', draft, false)) }, o.timeoutMs ?? 15 * 60_000) // i18n-ignore: internal
       this.onLine = (m) => {
+        if(m.type==='assistant')for(const c of m.message?.content??[])if(c.type==='tool_use'&&c.name==='mcp__weevils_state__read_state'&&c.id)stateCalls.add(c.id)
+        if(m.type==='user')for(const c of m.message?.content??[])if(c.type==='tool_result'&&c.tool_use_id&&stateCalls.has(c.tool_use_id)&&!c.is_error){const read=stateReadEvidence(c.content,Date.now());if(read&&reads.length<8)reads.push({...read,eventId:c.tool_use_id});stateCalls.delete(c.tool_use_id)}
         if(m.type==='assistant'&&m.isApiErrorMessage&&!apiFailure)apiFailure={at:Date.now(),kind:m.error,text:(m.message?.content??[]).filter(c=>c.type==='text').map(c=>c.text??'').join('\n')}
         if(m.type==='rate_limit_event'){quotaEvent=captureClaudeQuotaEvent(m,this.id,inputAt,Date.now())??quotaEvent}
         if (m.type === 'stream_event' && m.event?.type === 'content_block_delta' && m.event.delta?.type === 'text_delta' && m.event.delta.text) {
@@ -124,7 +128,7 @@ export class SideProc {
             void this.waitForClose().then((exit) => reject(new SideTurnFailure(String(apiFailure?.text ?? m.result ?? 'error').slice(0, 1000), partial, true, { engine: 'claude', at, ...((apiFailure?.kind??m.subtype)?{kind:apiFailure?.kind??m.subtype}:{}),...(scope?{...scope,evidence:{kind:'claude-rate-limit',eventId:event!.id,at:event!.at,sessionId:this.id,inputAt,resultId:event!.resultId,resultAt,rateLimitType:event!.rateLimitType,code:event!.errorCode}}:{}) }, exit)))
             return
           }
-          void this.waitForClose().then(exit=>{if(!exit||exit.code!==0)return reject(new SideTurnFailure('side turn close uncertain',draft,false,undefined,exit));resolve({ exit, text: String(m.result ?? ''), cost: m.total_cost_usd, ms: m.duration_ms, cached: m.usage?.cache_read_input_tokens, written: m.usage?.cache_creation_input_tokens, fresh: m.usage?.input_tokens, out: m.usage?.output_tokens })})
+          void this.waitForClose().then(exit=>{if(!exit||exit.code!==0)return reject(new SideTurnFailure('side turn close uncertain',draft,false,undefined,exit));resolve({ exit, ...(reads.length?{reads}:{}), text: String(m.result ?? ''), cost: m.total_cost_usd, ms: m.duration_ms, cached: m.usage?.cache_read_input_tokens, written: m.usage?.cache_creation_input_tokens, fresh: m.usage?.input_tokens, out: m.usage?.output_tokens })})
         } else if (m.type === 'exit') {
           clearTimeout(timer)
           reject(new SideTurnFailure('side turn ended without an answer', draft, false)) // i18n-ignore: internal

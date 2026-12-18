@@ -159,3 +159,10 @@ it('pending health publication retains cancellation capability for an unclosed s
 it('mixed actions, approvals, corrections and dictated instructions cannot be consumed as questions',()=>{
  for(const text of ['What is wrong and apply a patch?','why is this slow add a cache','what is this then write a report','where is it send me the file','why is it slow and run tests','what is this yes go ahead','what is this actually change it','why is it slow stop the job'])expect(inlineQuestion(text),text).toBe(false)
 })
+it('gives inline questions current read-only evidence without changing the manual side-talk instructions',()=>{
+ const base={id:'topic',at:1,open:true,turns:[]}
+ const inline=forkBrief({...base,inline:{root:'question-key'}},'why is it running')
+ expect(inline).toContain('same visible weevboss thread');expect(inline).toContain('weevils_state read_state')
+ expect(inline).not.toContain('never to the main thread');expect(inline).not.toContain('look it up first with the weevils commands')
+ expect(forkBrief(base,'why')).toContain('look it up first with the weevils commands')
+})

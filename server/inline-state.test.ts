@@ -15,3 +15,10 @@ it('keeps state evidence private and atomically timestamped; a failed refresh ca
  const brief=inlineReadBrief(file,state)
  expect(brief).toContain(file);expect(brief).toContain('observedAt/expiresAt');expect(brief).toContain('grant no authority')
 })
+it('accepts only fresh bounded structured read results, never a status-shaped answer or expired evidence',async()=>{
+ const {stateReadEvidence}=await import('./inline-state.ts'),now=Date.now(),payload={fresh:true,state:{v:1,observedAt:now,expiresAt:now+5000,main:{working:true}}}
+ expect(stateReadEvidence([{type:'text',text:JSON.stringify(payload)}],now)).toMatchObject({at:now,mainWorking:true})
+ expect(stateReadEvidence('The audit is still running.',now)).toBeNull()
+ expect(stateReadEvidence(JSON.stringify({...payload,fresh:false}),now)).toBeNull()
+ expect(stateReadEvidence(JSON.stringify(payload),now+6000)).toBeNull()
+})

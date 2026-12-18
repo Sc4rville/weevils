@@ -196,3 +196,17 @@ it('retains a bounded redacted native launch error without treating stderr prose
  }) as never
  await expect(runCodexFork({args:codexForkArgs({session:'S'}),cwd:'/',env:{},prompt:'brief',spawnFn})).rejects.toMatchObject({message:'unknown configuration field: quota is only prose here',terminal:false})
 })
+
+it('retains fresh state proof only from the owned named MCP result, never an assistant claim',async()=>{
+ const now=Date.now(),payload={fresh:true,state:{v:1,observedAt:now,expiresAt:now+5000,main:{working:true}}}
+ const spawnFn=(()=>{
+  const child=new EventEmitter() as EventEmitter&{stdout:PassThrough;stdin:PassThrough;kill:()=>void}
+  child.stdout=new PassThrough();child.stdin=new PassThrough();child.kill=()=>{}
+  child.stdin.on('finish',()=>{
+   for(const e of [{type:'item.completed',item:{type:'agent_message',text:JSON.stringify(payload)}},{type:'item.completed',item:{id:'actual-tool-event',type:'mcp_tool_call',server:'weevils_state',tool:'read_state',result:{content:[{type:'text',text:JSON.stringify(payload)}]}}},{type:'item.completed',item:{type:'agent_message',text:'The main task is running.'}},{type:'turn.completed'}])child.stdout.write(JSON.stringify(e)+'\n')
+   setTimeout(()=>child.emit('close',0,null),0)
+  });return child
+ })as never
+ const answer=await runCodexFork({args:codexForkArgs({session:'S'}),cwd:'/',env:{},prompt:'question',spawnFn})
+ expect(answer.reads).toHaveLength(1);expect(answer.reads?.[0]).toMatchObject({eventId:'actual-tool-event',observedAt:now,mainWorking:true})
+})

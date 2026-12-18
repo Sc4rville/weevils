@@ -14,6 +14,7 @@
 // Closed, it leaves one line in the session's thread (SideNotes): what was said there, in a sentence. Never sent to
 // the agent.
 import fs from 'node:fs'
+import { stateReadEvidence, type InlineStateRead } from './inline-state.ts'
 import { redactToolText } from './codex-command-details.ts'
 import { codexQuotaScope } from './quota-event.ts'
 import { SideTurnFailure } from './side-turn-failure.ts'
@@ -113,6 +114,7 @@ export function runCodexFork(o: { args: string[]; cwd: string; env: NodeJS.Proce
     child.stderr?.on('data', (d: Buffer) => { stderr = (stderr + String(d)).slice(-4096) })
     let lastChunkAt = t0
     const receivedAt:number[]=[]
+    const reads:InlineStateRead[]=[]
     let nativeId: string | undefined
     const timer = setTimeout(() => { child.kill('SIGTERM'); reject(new SideTurnFailure('side turn timed out', readCodexEvents(lines).text, false)) }, o.timeoutMs ?? 15 * 60_000) // i18n-ignore: internal
     o.hooks?.stoppable?.(() => child.kill('SIGTERM'))
@@ -124,6 +126,7 @@ export function runCodexFork(o: { args: string[]; cwd: string; env: NodeJS.Proce
         const line = buf.slice(0, i)
         buf = buf.slice(i + 1)
         lines.push(line);receivedAt.push(lastChunkAt)
+        try{const e=JSON.parse(line),item=e.item;if(e.type==='item.completed'&&item?.type==='mcp_tool_call'&&item.server==='weevils_state'&&item.tool==='read_state'&&!item.error){const read=stateReadEvidence(item.result?.content,lastChunkAt);if(read&&reads.length<8)reads.push({...read,...(item.id?{eventId:String(item.id)}:{})})}}catch{/* non-JSON or unrelated native event */}
         readCodexEvents([line], { draft: (words) => o.hooks?.draft(words), doing: o.hooks?.doing, started: (id) => { nativeId = id; o.hooks?.started(id) } })
       }
     })
@@ -138,7 +141,7 @@ export function runCodexFork(o: { args: string[]; cwd: string; env: NodeJS.Proce
         const f=r.failure,at=f?receivedAt[f.index]:undefined,scope=codexQuotaScope(f?.code)
         return reject(new SideTurnFailure(r.error ?? (stderr.trim() ? redactToolText(stderr.trim(), 1000) : 'side turn ended without terminal completion'),r.text,r.failed,f&&at?{engine:'codex',at,kind:f.kind,code:f.code,...(scope?{...scope,evidence:{kind:'codex-usage-limit',eventId:f.eventId??`${o.launch?.attemptRef??nativeId}:${f.index}`,at,turnId:f.turnId,code:f.code}}:{})}:undefined,exit)) // i18n-ignore: internal
       }
-      resolve({exit,text:r.text,ms:Date.now()-t0,...(r.fresh!==undefined?{fresh:r.fresh}:{}),...(r.cached!==undefined?{cached:r.cached}:{})})
+      resolve({exit,...(reads.length?{reads}:{}),text:r.text,ms:Date.now()-t0,...(r.fresh!==undefined?{fresh:r.fresh}:{}),...(r.cached!==undefined?{cached:r.cached}:{})})
     })
     child.stdin?.on('error', () => undefined)
     if(o.launch&&(!o.hooks?.owns?.()||o.beforeInput&&!o.beforeInput())){child.kill('SIGTERM');clearTimeout(timer);reject(new SideTurnFailure('inline ownership revoked before input','',false));return} // i18n-ignore: internal

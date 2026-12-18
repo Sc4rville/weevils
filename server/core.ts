@@ -101,6 +101,7 @@ import { Ledger, actionsOf } from './boss-ledger.ts'
 import { claudeHaiku, haiku } from './fast.ts'
 import { createInlineRuntime, inlineRevision } from './inline-runtime.ts'
 import { inlineReadBrief, writeInlineReadState, type InlineReadState } from './inline-state.ts'
+import { redactText } from './weevbook/redact.ts'
 import { runInlineTransport } from './inline-transport.ts'
 import { runInlineOperation, InlinePending, type InlineRuntime } from './inline-operation.ts'
 import { inlineQuestion, inlineFollowup } from './inline-questions.ts'
@@ -776,8 +777,8 @@ export class Weevils {
     const active=this.bossOperations?.active()??[],inFlight=(op:BossOperation)=>{const a=op.attempts.at(-1);return !!a?.nativeId&&!a.closedAt}
     const operations=active.sort((a,b)=>Number(inFlight(b))-Number(inFlight(a))||b.requests[0].at-a.requests[0].at).slice(0,3)
     return {v:1,observedAt:now,expiresAt:now+5000,main:{working:this.bossWorking('claude')||this.bossWorking('codex'),queued:this.bossTurns?.queue.length??0,
-      operations:operations.map(op=>{const a=op.attempts.at(-1),requests=op.requests.length>4?[op.requests[0],...op.requests.slice(-3)]:op.requests;return{id:op.id,phase:op.phase,...(op.requests.length>4?{requestsOmitted:op.requests.length-4}:{}),...(a?{attempt:{id:a.id,phase:a.phase,...(a.nativeId?{nativeId:a.nativeId}:{})}}:{}),requests:requests.map(r=>({id:r.id,text:r.text.slice(0,1200),...(r.text.length>1200?{textTruncated:true as const}:{}),at:r.at,origin:r.origin,author:r.identity.author}))}})},
-      recent:this.recentMain(8).map(m=>({id:m.id,role:m.role,text:m.text.slice(0,1200),...(m.text.length>1200?{textTruncated:true as const}:{}),at:m.at,...(m.author?{author:m.author}:{}),...(m.sourceThreadId?{sourceThreadId:m.sourceThreadId}:{})}))}
+      operations:operations.map(op=>{const a=op.attempts.at(-1),requests=op.requests.length>4?[op.requests[0],...op.requests.slice(-3)]:op.requests;return{id:op.id,phase:op.phase,...(op.requests.length>4?{requestsOmitted:op.requests.length-4}:{}),...(a?{attempt:{id:a.id,phase:a.phase,...(a.nativeId?{nativeId:a.nativeId}:{})}}:{}),requests:requests.map(r=>({id:r.id,text:redactText(r.text.slice(0,1200)),...(r.text.length>1200?{textTruncated:true as const}:{}),at:r.at,origin:r.origin,author:r.identity.author}))}})},
+      recent:this.recentMain(8).map(m=>({id:m.id,role:m.role,text:redactText(m.text.slice(0,1200)),...(m.text.length>1200?{textTruncated:true as const}:{}),at:m.at,...(m.author?{author:m.author}:{}),...(m.sourceThreadId?{sourceThreadId:m.sourceThreadId}:{})}))}
   }
   private refreshInlineReadState():void {
     if(Date.now()>this.inlineReadUntil)return

@@ -57,6 +57,7 @@ export interface InlineAttempt {
   effort?: string
   transportBegun?: boolean
   input?: string
+  reads?: import('./inline-state.ts').InlineStateRead[]
 }
 export interface InlineOperation {
   id: string
@@ -243,6 +244,7 @@ export async function runInlineOperation(op: InlineOperation, brief: string, hoo
       if (!answer.text.trim()) throw new SideTurnFailure('empty terminal answer', attempt.partial, true) // i18n-ignore: internal
       if (!answer.exit || answer.exit.event!=='close' || answer.exit.code!==0) throw new SideTurnFailure('side turn close uncertain',answer.text,false,undefined,answer.exit) // i18n-ignore: internal
       attempt.exit = answer.exit
+      if(answer.reads?.length)attempt.reads=answer.reads.slice(-8)
       attempt.state = 'completed'
       attempt.partial = answer.text
       op.state = 'completed'

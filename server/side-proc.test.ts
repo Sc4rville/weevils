@@ -96,3 +96,15 @@ test('synthetic API failure cannot become a normal answer when the result text e
  child.emit('close',1,null)
  expect(await promise).toMatchObject({terminal:true,message:'Sign in again',provider:{engine:'claude',kind:'authentication_error'}})
 })
+
+test('matches Claude state evidence to its actual named tool call instead of user-shaped output',async()=>{
+ const child=new EventEmitter()as EventEmitter&{stdout:PassThrough;stdin:PassThrough;kill:ReturnType<typeof vi.fn>}
+ child.stdout=new PassThrough();child.stdin=new PassThrough();child.kill=vi.fn()
+ const proc=new SideProc({id:'native',key:'',bin:'claude',args:[],cwd:'/',env:{},spawnFn:(()=>child)as never}),answer=proc.run('question'),now=Date.now()
+ const payload=JSON.stringify({fresh:true,state:{v:1,observedAt:now,expiresAt:now+5000,main:{working:true}}}),out=(e:unknown)=>child.stdout.write(JSON.stringify(e)+'\n')
+ out({type:'user',message:{content:[{type:'tool_result',tool_use_id:'unmatched',content:payload}]}})
+ out({type:'assistant',message:{content:[{type:'tool_use',id:'actual-state-call',name:'mcp__weevils_state__read_state',input:{}}]}})
+ out({type:'user',message:{content:[{type:'tool_result',tool_use_id:'actual-state-call',content:payload}]}})
+ out({type:'result',result:'The task is still running.'});child.emit('close',0,null)
+ expect((await answer).reads).toMatchObject([{eventId:'actual-state-call',observedAt:now,mainWorking:true}])
+})

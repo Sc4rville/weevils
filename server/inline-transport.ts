@@ -19,15 +19,15 @@ export function inlineChildEnv(binding: NonNullable<InlineSelection['binding']>)
   env.ENABLE_CLAUDEAI_MCP_SERVERS='false'
   return env
 }
-export function inlineClaudeArgs(o:{claude:string[];nativeId:string;systemFile:string;model:string;effort:string}) {
+export function inlineClaudeArgs(o:{claude:string[];nativeId:string;systemFile:string;model:string;effort:string;stateFile?:string}) {
   const base=bossPermissions(),guard=path.join(import.meta.dirname,'inline-guard.mjs')
   // Preserve mandatory permission denies; the guard additionally denies every mutating tool, even under inherited bypass.
-  const settings={disableAllHooks:false,permissions:base,hooks:{PreToolUse:[{matcher:'*',hooks:[{type:'command',command:`'${process.execPath}' '${guard}'`,timeout:10}]}]},disableClaudeAiConnectors:true}
-  return [...o.claude,'-p','--session-id',o.nativeId,'--no-session-persistence','--exclude-dynamic-system-prompt-sections','--append-system-prompt-file',o.systemFile,'--settings',JSON.stringify(settings),'--strict-mcp-config','--disable-slash-commands','--model',o.model,'--effort',o.effort,'--max-turns','8']
+  const settings={disableAllHooks:false,permissions:{...base,allow:[...base.allow,'mcp__weevils_state__read_state']},hooks:{PreToolUse:[{matcher:'*',hooks:[{type:'command',command:`'${process.execPath}' '${guard}'`,timeout:10}]}]},disableClaudeAiConnectors:true}
+  return [...o.claude,'-p','--session-id',o.nativeId,'--no-session-persistence','--exclude-dynamic-system-prompt-sections','--append-system-prompt-file',o.systemFile,'--settings',JSON.stringify(settings),'--strict-mcp-config',...(o.stateFile?['--mcp-config',JSON.stringify({mcpServers:{weevils_state:{command:process.execPath,args:[path.join(import.meta.dirname,'inline-state-mcp.mjs'),o.stateFile]}}})]:[]),'--disable-slash-commands','--model',o.model,'--effort',o.effort,'--max-turns','8']
 }
-export function inlineCodexArgs(model:string,effort:string,quiet:string[]) {
+export function inlineCodexArgs(model:string,effort:string,quiet:string[],stateFile?:string) {
   if(!quiet.includes('--ignore-user-config'))throw new InlinePending()
-  return ['codex','--search','exec',...quiet,'--ignore-rules','--ephemeral','--json','--skip-git-repo-check','--sandbox','read-only','-c','approval_policy="never"','-c','features.apps=false','-c','features.multi_agent=false','-c','features.multi_agent_v2=false','-m',model,'-c',`model_reasoning_effort=${JSON.stringify(effort)}`,'-']
+  return ['codex','--search','exec',...quiet,'--ignore-rules','--ephemeral','--json','--skip-git-repo-check','--sandbox','read-only','-c','approval_policy="never"','-c','features.apps=false','-c','features.multi_agent=false','-c','features.multi_agent_v2=false','-m',model,'-c',`model_reasoning_effort=${JSON.stringify(effort)}`,...(stateFile?['-c',`mcp_servers.weevils_state.command=${JSON.stringify(process.execPath)}`,'-c',`mcp_servers.weevils_state.args=${JSON.stringify([path.join(import.meta.dirname,'inline-state-mcp.mjs'),stateFile])}`,'-c','mcp_servers.weevils_state.enabled_tools=["read_state"]']:[]),'-']
 }
 export async function runInlineTransport(o:{selection:InlineSelection;attempt:InlineAttempt;context:string;hooks:ForkHooks;dir:string;claude:string[];check:()=>boolean;spawnFn?:typeof import('node:child_process').spawn}) {
   const {selection,attempt,hooks}=o,binding=selection.binding,op=hooks.operation
@@ -35,7 +35,7 @@ export async function runInlineTransport(o:{selection:InlineSelection;attempt:In
   fs.mkdirSync(o.dir,{recursive:true,mode:0o700})
   const env=inlineChildEnv(binding),nativeId=crypto.randomUUID(),systemFile=path.join(o.dir,`${attempt.id}.system`)
   const prompt=o.context
-  const args=selection.engine==='claude'?inlineClaudeArgs({claude:o.claude,nativeId,systemFile,model:selection.model,effort:selection.effort}):inlineCodexArgs(selection.model,selection.effort,quietCodexArgs('codex',{env}))
+  const args=selection.engine==='claude'?inlineClaudeArgs({claude:o.claude,nativeId,systemFile,model:selection.model,effort:selection.effort,stateFile:path.join(o.dir,'live-state.json')}):inlineCodexArgs(selection.model,selection.effort,quietCodexArgs('codex',{env}),path.join(o.dir,'live-state.json'))
   if(selection.engine==='claude')fs.writeFileSync(systemFile,op.system,{mode:0o600})
   const input=selection.engine==='codex'?`${op.system}\n\n${prompt}`:prompt
   try {

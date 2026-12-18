@@ -911,6 +911,8 @@ function connectorOn() {
     outboxDir: path.join(DATA_DIR, 'connector-outbox'), convsFile: path.join(DATA_DIR, 'connector-convs.json'),
     log: connectorLog,
     replyMs: (Number(process.env.WEEVILS_MAIL_REPLY_MIN) || 45) * 60_000,
+    // A chat sent whole by a chat app that kept the 20 Nov list: its brief, written on the person's own AI.
+    writeBrief: (prompt, schema, ms) => smart(prompt, ms, schema),
   })
   connectorTools.warm()
   connector = connectorHttp({

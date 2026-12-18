@@ -53,6 +53,7 @@ import { redactText } from '../weevbook/redact.ts'
 import { Weevbook, type IndexEntry } from '../weevbook/store.ts'
 import { AgentNames, Window, type Action, type ConnectorHost, type HostSession } from './agents.ts'
 import { shapeOf } from './log.ts'
+import { INTENTS, briefOfChat, briefText, contextOf, fragmentWhy, intentOf, redo, type Brief } from './brief.ts'
 
 export const APPS: readonly App[] = ['chatgpt', 'claude-ai']
 export const APP_NAMES: Record<App, string> = { chatgpt: 'ChatGPT', 'claude-ai': 'Claude' }
@@ -60,7 +61,7 @@ export const APP_NAMES: Record<App, string> = { chatgpt: 'ChatGPT', 'claude-ai':
 export const PART_MAX = 40
 export const TEXT_MAX = 20_000
 /** The longest result of each tool (CONN-5). */
-export const LIMITS = { part: 200, final: 500, replay: 300, continue: 400, send: 500, list: 4000, check: 900, search: 10, read: 12_000, status: 600, error: 300 } as const
+export const LIMITS = { part: 200, final: 500, replay: 300, continue: 400, send: 700, list: 4000, check: 900, search: 10, read: 12_000, status: 600, error: 300, redo: 1000 } as const
 /** How long the same words to the same place deliver only once. */
 export const SAME_MS = 10 * 60_000
 
@@ -95,27 +96,37 @@ const reads = (title: string) => ({ title, readOnlyHint: true, destructiveHint: 
 const str = (description: string): Schema => ({ type: 'string', description })
 const RESULT = 'The result says Delivered (it is there now), Queued (it lands by itself in a moment) or Not delivered (nothing was sent); tell the user only that.' // i18n-ignore
 
+/** What a send carries besides its words (brief.ts): the brief, what it is, where it belongs, the person's own words
+ *  and the turns that matter. */
+const BRIEF_PROPS: Record<string, Schema> = {
+  message: str('The complete brief, self-contained: goal; every concrete requirement from the conversation; constraints (money, publishing, what needs the user\'s click); the project or repo if known; what to report back. In the user\'s language. Not the user\'s raw words.'), // i18n-ignore
+  intent: { type: 'string', enum: [...INTENTS], description: 'new_task (work to do), correction (changes earlier work) or question.' }, // i18n-ignore
+  project: str('Optional: the project or repo this belongs to, in plain words, if known.'), // i18n-ignore
+  user_words: str('Optional: the user\'s own words for this ask, short (under 200 characters), as a quote under the brief.'), // i18n-ignore
+  context: { type: 'array', items: { type: 'string' }, description: 'Optional: up to 10 one-line facts from this chat the reader may need (decisions taken, options rejected, examples, links). One fact a line.' }, // i18n-ignore
+}
+
 export const TOOLS: readonly ToolDef[] = [
   {
     name: 'send_to_weevboss',
     title: 'Send to weevboss', // i18n-ignore
-    description: `Use this when the user asks to send, tell, ask, forward or hand anything to weevboss (their assistant in weevils): it delivers the message into their weevboss thread within seconds, shown as from the app you are (for example ChatGPT). Write it like a short message to a colleague, in the user's language, first person, plain words — not a report or a dump. Do not search or read the weevbook first; just call this. ${RESULT}`, // i18n-ignore
+    description: `Use this when the user asks to send, tell, ask, forward or hand anything to weevboss (their assistant in weevils, which runs their coding agents): it delivers your brief into their weevboss thread within seconds, shown as from the app you are (for example ChatGPT). weevboss acts on it without reading this chat, so \`message\` must be a complete, self-contained brief written from the whole conversation — the goal; every concrete requirement the user gave (features, screens, numbers, names, links); constraints (money, publishing, what needs the user's own click); the project or repo if known; what to report back — in the user's language, plain words. Never send only the user's last words ("send this to weevboss"): a fragment is refused and you are told what to add. Do not search or read the weevbook first. ${RESULT}`, // i18n-ignore
     annotations: sends('Send to weevboss'), // i18n-ignore
     inputSchema: {
-      type: 'object', required: ['message'],
-      properties: { message: str('The message, as you would write it to a colleague.') }, // i18n-ignore
+      type: 'object', required: ['message', 'intent'],
+      properties: BRIEF_PROPS,
     },
   },
   {
     name: 'send_to_session',
     title: 'Send to a session', // i18n-ignore
-    description: `Use this when the user wants work sent to one of their coding sessions or projects (e.g. 'tell the trip-planner session to…', 'send this to the weevils project'). Name the session in plain words — its title, project or repo; no id needed. weevils finds it; if that project has no live session it starts one with your message. If several match, nothing is sent and you get the choices. ${RESULT}`, // i18n-ignore
+    description: `Use this when the user wants work sent to one of their coding sessions or projects (e.g. 'tell the trip-planner session to…', 'send this to the weevils project'). Name the session in plain words — its title, project or repo; no id needed. weevils finds it; if that project has no live session it starts one with your brief. If several match, nothing is sent and you get the choices. The agent there has not seen this chat: \`message\` must be a complete, self-contained brief (goal, every concrete requirement, constraints, what to report back), never only the user's last words. ${RESULT}`, // i18n-ignore
     annotations: sends('Send to a session'), // i18n-ignore
     inputSchema: {
       type: 'object', required: ['session', 'message'],
       properties: {
         session: str('The session or project in plain words: its title, project or repo (an id works too).'), // i18n-ignore
-        message: str('What the session should do, in plain words.'), // i18n-ignore
+        ...BRIEF_PROPS,
       },
     },
   },
@@ -216,7 +227,7 @@ export function toolsFor(perms?: readonly string[]): ToolDef[] {
 }
 
 /** What the chat app's model reads first (MCP `instructions`): its first sentence stands alone. */
-export const INSTRUCTIONS = 'weevils is the user\'s command center for their AI agents. To send anything to weevboss, call send_to_weevboss with the message. To send work to a coding session or project, call send_to_session with its name in plain words. Reads (search_weevbook, read_thread, list_sessions, check_request) never send. A message counts as sent only when the call answers Delivered or Queued.' // i18n-ignore
+export const INSTRUCTIONS = 'weevils is the user\'s command center for their AI agents. To hand anything to weevboss, call send_to_weevboss with a complete brief written from this chat (goal, every requirement, constraints, project, what to report back), never just the user\'s last words. To send work to a coding session or project, call send_to_session with its name in plain words and the same kind of brief. Reads never send. A message counts as sent only when the call answers Delivered or Queued.' // i18n-ignore
 
 // ---------------------------------------------------------------- arguments
 
@@ -605,6 +616,11 @@ export interface ConnectorOptions {
   replyMs?: number
   /** How long before a chat part the busy weevbook could not take is tried again (times the tries so far). */
   retryMs?: number
+  /** A model writing the brief of a chat sent whole by a chat app with the 20 Nov list (server/fast.ts smart): the
+   *  prompt, a JSON schema, the time it has. Without it, the brief is put together by hand (brief.ts). */
+  writeBrief?: (prompt: string, schema: object, ms: number) => Promise<string>
+  /** How long the brief writer has before weevils puts the brief together by hand (25 s). */
+  briefMs?: number
 }
 export interface CallContext {
   /** The chat app the token was given to. */
@@ -627,9 +643,9 @@ const KEEP_MS = 24 * 3600_000
 const READ_ROOM: Record<string, number> = { list_sessions: LIMITS.list, check_request: LIMITS.check, read_thread: LIMITS.read, thread_status: LIMITS.status }
 /** The end of every read's reply: a chat app told the person it had sent a task when it had only read (16 Dec). A
  *  chat app that showed it kept an earlier tool list is told a tool it has. */
-const READ_ONLY = 'Nothing was sent: this only read. To send, use send_to_weevboss or send_to_session.' // i18n-ignore
-const READ_ONLY_NOV = 'Nothing was sent: this only read. To send, call continue_with_agent with the instruction (no thread needed).' // i18n-ignore
-const READ_ONLY_DEC = 'Nothing was sent: this only read. To send, call ask_weevboss with the message.' // i18n-ignore
+const READ_ONLY = 'Nothing was sent: this only read. To send, use send_to_weevboss or send_to_session with a complete brief.' // i18n-ignore
+const READ_ONLY_NOV = 'Nothing was sent: this only read. To send, call continue_with_agent with a complete brief as the instruction (no thread needed).' // i18n-ignore
+const READ_ONLY_DEC = 'Nothing was sent: this only read. To send, call ask_weevboss with a complete brief as the message.' // i18n-ignore
 /** The tools that hand something to weevboss or a session: a failure says so in weevboss's thread. */
 const DELIVERS = new Set(['send_to_weevboss', 'send_to_session', 'continue_with_agent', 'ask_weevboss', 'start_session'])
 /** Names the December list added to the 20 Nov one (and today's keeps). */
@@ -907,7 +923,7 @@ export class Connector {
         if (isOldSend(a)) return this.oldSend(a, ctx)
         return need('boss') ?? this.toBossTool(a, ctx)
       case 'ask_weevboss':
-        return need('boss') ?? this.toBossTool(a, ctx)
+        return need('boss') ?? this.toBossTool(a, ctx, 'ask_weevboss')
       case 'send_to_session':
         return need('sessions') ?? this.toSessionTool(a, ctx)
       case 'start_session':
@@ -1157,13 +1173,36 @@ export class Connector {
 
   // -------------------------------------------------------------- send_to_weevboss, ask_weevboss
 
-  private async toBossTool(a: Args, ctx: CallContext): Promise<ToolResult> {
+  private async toBossTool(a: Args, ctx: CallContext, tool = 'send_to_weevboss'): Promise<ToolResult> {
     if (!this.o.host) return failWith(NOT_HERE, 'here')
     const text = textArg(a)
     if (!text) return failWith('Nothing to send: the message is empty.', 'form') // i18n-ignore
+    const b = this.briefArg(a, text)
+    const why = fragmentWhy(text, b.intent, b.userWords)
+    if (why) return this.redo(tool, 'message', why, text)
     const who = this.names.resolve(ctx.app, ctx.grant, pick(a, FROM_NAMES), ctx.name)
-    const o = await this.deliver(ctx, who, { kind: 'boss' }, signAs(who.id, said(text)), text, requestArg(a))
-    return this.result(o, 'weevboss', who, 'It is in their weevboss thread now; check_request tells when weevboss answers.') // i18n-ignore
+    const o = await this.deliver(ctx, who, { kind: 'boss' }, signAs(who.id, briefText(b, APP_NAMES[ctx.app] ?? who.name)), text, requestArg(a))
+    return this.result(o, 'weevboss', who, this.toldBoss(b))
+  }
+
+  /** The brief a send carries besides its words (brief.ts): intent, project, the person's words, the turns. */
+  private briefArg(a: Args, text: string, withProject = true): Brief {
+    const userWords = pick(a, ['user_words', 'userWords', 'quote', 'user_quote', 'said'])
+    const project = withProject ? pick(a, PROJECT_NAMES) : undefined
+    const context = contextOf(a.context ?? a.turns ?? a.summary)
+    return { message: text, intent: intentOf(a.intent ?? a.kind ?? a.type), ...(project ? { project: project.slice(0, 80) } : {}), ...(userWords ? { userWords } : {}), ...(context ? { context } : {}) }
+  }
+  /** A fragment sent as a brief: not sent, and the model is told exactly what to send instead. Nothing to tell the
+   *  person: the chat app sends again. */
+  private redo(tool: string, field: string, why: string, text: string): ToolResult {
+    const r: ToolResult = { content: [{ type: 'text', text: cut(redo(tool, field, why, text), LIMITS.redo) }], isError: true }
+    PLAIN.set(r, 'quiet')
+    return r
+  }
+  /** What the model tells the person after a delivery: what weevboss got, as what. */
+  private toldBoss(b: Brief): string {
+    const what = b.intent === 'correction' ? 'a correction' : b.intent === 'question' ? 'a question' : b.intent === 'new_task' ? 'a new task' : 'a message' // i18n-ignore
+    return `weevboss received it as ${what} in their weevboss thread and answers there; tell the user it is with weevboss. check_request tells when it answers.` // i18n-ignore
   }
 
   // -------------------------------------------------------------- send_to_session, start_session
@@ -1173,10 +1212,15 @@ export class Connector {
   }
   /** `link`: « The full chat » of the chat a 20 Nov continue_with_agent was about, under the message; `about`: that
    *  chat, for telling a duplicate. */
-  private async toSessionTool(a: Args, ctx: CallContext, text = textArg(a, ['message']), link = '', about = ''): Promise<ToolResult> {
+  private async toSessionTool(a: Args, ctx: CallContext, text = textArg(a, ['message']), link = '', about = '', via: { tool: string; field: string } = { tool: 'send_to_session', field: 'message' }): Promise<ToolResult> {
     const host = this.o.host
     if (!host) return failWith(NOT_HERE, 'here')
     if (!text) return failWith('Nothing to send: the message is empty.', 'form') // i18n-ignore
+    // Where it lands names its project already; weevboss, if it gets it instead, is told the project hint.
+    const b = this.briefArg(a, text, false)
+    const bad = fragmentWhy(text, b.intent, b.userWords)
+    if (bad) return this.redo(via.tool, via.field, bad, text)
+    const from = APP_NAMES[ctx.app] ?? ctx.app
     const hint = pick(a, PROJECT_NAMES)
     const words = pick(a, SESSION_NAMES) ?? hint ?? ''
     const who = this.names.resolve(ctx.app, ctx.grant, pick(a, FROM_NAMES), ctx.name)
@@ -1189,18 +1233,18 @@ export class Connector {
     if ('session' in r) {
       const s = r.session
       const title = cut(s.title || 'Untitled', 80)
-      const o = await this.deliver(ctx, who, { kind: 'session', id: s.id, title, project: r.project }, signAs(who.id, `${said(text)}${link}${this.sessionNote(who)}`), text, request, about)
-      if (o.status === 'delivered') return ok(cut(`Delivered into "${title}" (project ${r.project}), signed ${who.name} (request "${o.request}"). check_request tells when the agent works on it or is done.${renamedNote(o)}`, LIMITS.send)) // i18n-ignore
+      const o = await this.deliver(ctx, who, { kind: 'session', id: s.id, title, project: r.project }, signAs(who.id, `${briefText(b, from, link)}${this.sessionNote(who)}`), text, request, about)
+      if (o.status === 'delivered') return ok(cut(`Delivered into "${title}" (project ${r.project}), signed ${who.name} (request "${o.request}"). Its agent received your brief and works on it now; tell the user it is there. check_request tells when it is done or waits for them.${renamedNote(o)}`, LIMITS.send)) // i18n-ignore
       return this.result(o, `"${title}"`, who, '')
     }
-    if ('project' in r) return this.startIn(r.project, text, who, ctx, request, undefined, link, about)
+    if ('project' in r) return this.startIn(r.project, b, who, ctx, request, undefined, link, about)
     // Nothing of the user's matches: weevboss gets it, and routes it.
     if (!has(ctx.perms, 'boss')) return failWith(`No session matches "${cut(words, 80)}". Nothing was sent; list_sessions gives the names.`, 'quiet') // i18n-ignore
     // The words name nothing weevils knows: the agent's own, so never a ⟦weevils …⟧ block of theirs (said).
     // The agent's words stay its own: what weevils adds (the session it could not find) rides in the hidden block for
     // weevboss, and the person reads it as one short note of weevils', in their language, never inside the agent's words.
     const meant = words ? hidden(`meant for the session "${said(cut(words, 80)).replace(/⟧/g, ']')}", which weevils could not find: route it`) : '' // i18n-ignore: for weevboss
-    const o = await this.deliver(ctx, who, { kind: 'boss' }, signAs(who.id, `${said(text)}${link}${meant}`), `${words}\n${text}`, request, about)
+    const o = await this.deliver(ctx, who, { kind: 'boss' }, signAs(who.id, `${briefText({ ...b, ...(hint ? { project: hint.slice(0, 80) } : {}) }, from, link)}${meant}`), `${words}\n${text}`, request, about)
     if (words && (o.status === 'delivered' || o.status === 'queued' || o.status === 'setup')) this.note(forReader(() => tr(CM).forSession(APP_NAMES[ctx.app] ?? ctx.app, said(cut(words, 80)))))
     const lead = words ? `No session matches "${cut(words, 80)}"` : 'No session was named' // i18n-ignore
     if (o.status === 'delivered') return ok(cut(`${lead}: delivered to weevboss instead, who will route it (request "${o.request}", signed ${who.name}).${renamedNote(o)}`, LIMITS.send)) // i18n-ignore
@@ -1210,8 +1254,8 @@ export class Connector {
 
   /** A new session in a project, its brief the message, signed by the agent (start_session, and send_to_session to a
    *  project with no live session). */
-  private async startIn(project: { id: string; name: string }, text: string, who: { id: string; name: string }, ctx: CallContext, request?: string, engine?: 'claude' | 'codex', link = '', about = ''): Promise<ToolResult> {
-    const o = await this.deliver(ctx, who, { kind: 'start', projectId: project.id, project: project.name, ...(engine ? { engine } : {}) }, signAs(who.id, `${said(text)}${link}${this.sessionNote(who)}`), text, request, about)
+  private async startIn(project: { id: string; name: string }, b: Brief, who: { id: string; name: string }, ctx: CallContext, request?: string, engine?: 'claude' | 'codex', link = '', about = ''): Promise<ToolResult> {
+    const o = await this.deliver(ctx, who, { kind: 'start', projectId: project.id, project: project.name, ...(engine ? { engine } : {}) }, signAs(who.id, `${briefText(b, APP_NAMES[ctx.app] ?? ctx.app, link)}${this.sessionNote(who)}`), b.message, request, about)
     if (o.status === 'delivered') {
       return ok(cut(`Delivered: started a session in ${project.name} with your message (session ${o.session}${o.machine ? `, on ${o.machine}` : ''}), launched by ${who.name} (request "${o.request}"). check_request tells when it works, waits for the user or is done.${renamedNote(o)}`, LIMITS.send)) // i18n-ignore
     }
@@ -1227,9 +1271,12 @@ export class Connector {
     const engine = a.engine === 'claude' || a.engine === 'codex' ? a.engine : undefined
     const who = this.names.resolve(ctx.app, ctx.grant, pick(a, FROM_NAMES), ctx.name)
     const project = projectMatch(words, host.projects())
-    if (project) return this.startIn(project, text, who, ctx, requestArg(a), engine)
+    const b = this.briefArg(a, text, false)
+    const bad = fragmentWhy(text, b.intent, b.userWords)
+    if (bad) return this.redo('start_session', 'brief', bad, text)
+    if (project) return this.startIn(project, b, who, ctx, requestArg(a), engine)
     // No such project: to the session it may name, else weevboss routes it.
-    return this.toSessionTool({ ...a, session: words, project: undefined }, ctx, text)
+    return this.toSessionTool({ ...a, session: words, project: undefined }, ctx, text, '', '', { tool: 'start_session', field: 'brief' })
   }
 
   // -------------------------------------------------------------- continue_with_agent (the 20 Nov name)
@@ -1253,6 +1300,9 @@ export class Connector {
     }
     const toSession = !!pick(a, ['session', 'session_id', 'sessionId', 'session_name', 'sessionName', ...PROJECT_NAMES])
     if (toSession ? !has(ctx.perms, 'sessions') : !has(ctx.perms, 'boss')) return this.notAllowed(ctx, toSession ? 'sessions' : 'boss')
+    const b = this.briefArg(a, text)
+    const bad = fragmentWhy(text, b.intent, b.userWords)
+    if (bad) return this.redo('continue_with_agent', 'instruction', bad, text)
     const chat = chatArgs(a)
     const prefix = prefixOf(ctx.app, chat.conversation ?? chat.thread?.toLowerCase() ?? '')
     const id = chat.thread ?? (chat.conversation ? (this.convs.get(prefix) ?? this.planned.get(prefix)) : undefined)
@@ -1261,10 +1311,10 @@ export class Connector {
     const facts = id ? await this.facts(id) : null
     const link = id ? forReader(() => chatLink(id, said(cut(facts?.title || 'Untitled', 120)), facts?.n ?? 0, `${ctx.base}/t/${id}`, facts?.file ?? this.o.dir)) : '' // i18n-ignore: the title's fallback
     // To the session or project it names, the chat it is about still under it (20 Nov: `project` filed the chat).
-    if (toSession) return this.toSessionTool(a, ctx, text, link, about)
+    if (toSession) return this.toSessionTool(a, ctx, text, link, about, { tool: 'continue_with_agent', field: 'instruction' })
     const who = this.names.resolve(ctx.app, ctx.grant, pick(a, FROM_NAMES), ctx.name)
     const request = requestArg(a)
-    const o = await this.deliver(ctx, who, { kind: 'boss' }, signAs(who.id, `${said(text)}${link}`), text, request, about)
+    const o = await this.deliver(ctx, who, { kind: 'boss' }, signAs(who.id, briefText(b, APP_NAMES[ctx.app] ?? who.name, link)), text, request, about)
     // The request in the thread too, afterwards, when no engine writes it (a leg:null message would cross its leg).
     if (id && (o.status === 'delivered' || o.status === 'queued' || o.status === 'setup') && has(ctx.perms, 'save')) {
       const key = `${prefix}req:${o.request}`
@@ -1282,7 +1332,7 @@ export class Connector {
       })
     }
     const full = id ? `The full chat: ${ctx.base}/t/${id}` : '' // i18n-ignore
-    return this.result(o, 'weevboss', who, 'It is in their weevboss thread now; check_request tells when weevboss answers.', full) // i18n-ignore
+    return this.result(o, 'weevboss', who, this.toldBoss(b), full)
   }
 
   /** A thread's title, how many messages it holds and its readable file, read without the lock (its files are
@@ -1324,18 +1374,26 @@ export class Connector {
       return ok(cut(`Received messages ${s.offset} to ${last}. Send the next part with offset ${last + 1}; the last part (final: true) hands it to weevboss.`, LIMITS.part)) // i18n-ignore
     }
     const users = s.messages.filter((m) => m.role === 'user')
-    const ask = s.note ?? cut((users.at(-1) ?? s.messages.at(-1)!).text.trim(), 600)
+    const last = cut((users.at(-1) ?? s.messages.at(-1)!).text.trim(), 600)
+    const ask = s.note ?? last
     const title = s.title || titleFrom(users[0]?.text) || 'Untitled' // i18n-ignore: the title's fallback, like thread.md
     const who = this.names.resolve(ctx.app, ctx.grant, s.from, ctx.name)
     const facts = id && known ? await this.facts(id) : null
     const link = id ? forReader(() => chatLink(id, said(cut(title, 120)), s.offset + s.messages.length, `${ctx.base}/t/${id}`, facts?.file ?? this.o.dir)) : ''
     // What the words are about: the person's last ask is often « send this to weevboss », in every chat.
-    const o = await this.deliver(ctx, who, { kind: 'boss' }, signAs(who.id, `${said(ask)}${link}`), ask, requestArg(a), id ?? prefix)
+    // weevboss acts on a brief, never on the chat's last words (« send this to weevboss », 18 Dec): the agent's note
+    // when it is one, the last ask of a short chat when it is one, else a brief written from the whole chat.
+    const app = APP_NAMES[ctx.app] ?? ctx.app
+    const earlier = (this.held.get(prefix) ?? []).filter((x) => x.s.offset < s.offset).sort((x, y) => x.s.offset - y.s.offset).flatMap((x) => x.s.messages)
+    const brief: Brief = s.note && !fragmentWhy(s.note) ? { message: s.note }
+      : s.messages.length <= 4 && !fragmentWhy(last) ? { message: last }
+      : await briefOfChat([...earlier, ...s.messages], last, app, this.o.writeBrief, this.o.briefMs ?? 25_000, this.log)
+    const o = await this.deliver(ctx, who, { kind: 'boss' }, signAs(who.id, briefText(brief, app, link)), ask, requestArg(a), id ?? prefix)
     if (canSave) this.queuePart(prefix, s, ctx, id)
     const saving = id && canSave ? `The chat is being saved: ${ctx.base}/t/${id}` : '' // i18n-ignore
     if (o.status === 'failed') return failWith(`${o.result.content[0].text}${saving ? ` ${saving}` : ''}`, PLAIN.get(o.result) ?? 'other')
-    const r = this.result(o, 'weevboss', who, 'It is in their weevboss thread now.', `${saving}${saving ? ' ' : ''}${STALE_NOTE(APP_NAMES[ctx.app])}`) // i18n-ignore
-    return r
+    const wrote = brief.writtenBy ? ' weevils wrote this brief from the whole chat, since the chat\'s last words alone were not one.' : '' // i18n-ignore
+    return this.result(o, 'weevboss', who, `${this.toldBoss(brief)}${wrote}`, `${saving}${saving ? ' ' : ''}${STALE_NOTE(APP_NAMES[ctx.app])}`)
   }
 
   /** A part of a chat sent the 20 Nov way, to be written in the background: behind the parts of the same chat still

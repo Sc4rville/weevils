@@ -206,7 +206,7 @@ describe('sign-in, end to end', () => {
     const ir = JSON.parse(init.text).result
     expect(ir.protocolVersion).toBe('2025-06-18')
     expect(ir.capabilities).toEqual({ tools: { listChanged: false } })
-    expect(ir.instructions).toMatch(/^weevils is the user's command center for their AI agents\. To send anything to weevboss, call send_to_weevboss/)
+    expect(ir.instructions).toMatch(/^weevils is the user's command center for their AI agents\. To hand anything to weevboss, call send_to_weevboss with a complete brief/)
     expect(ir.instructions.length).toBeLessThanOrEqual(500)
     expect((await rpc(tokens.access_token, { jsonrpc: '2.0', method: 'notifications/initialized' })).status).toBe(202)
     // The discovery as ChatGPT runs it (16 Dec: MCP 2026-07-28, server/discover first), twice: the same answers both
@@ -245,7 +245,7 @@ describe('sign-in, end to end', () => {
     expect(list.map((t: { name: string }) => t.name)).toEqual(TOOLS.map((t) => t.name))
     // send_to_weevboss the 20 Nov way (the whole chat): weevboss gets the person's last ask at once, the chat is saved.
     const sent = JSON.parse((await rpc(tokens.access_token, { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'send_to_weevboss', arguments: { conversation: 'from-the-fake-app', app: 'chatgpt', offset: 0, final: true, title: 'Fake chat', messages: [{ role: 'user', text: 'hello' }, { role: 'assistant', text: 'hi there' }] } } })).text)
-    expect(sent.result.content[0].text).toMatch(new RegExp(`^Delivered to weevboss, signed Claude\\.ai \\(request "[^"]+"\\)\\. It is in their weevboss thread now\\. The chat is being saved: ${base.replace(/[.]/g, '\\.')}/t/[0-9A-Z]{26} Your Claude has an old weevils tool list`))
+    expect(sent.result.content[0].text).toMatch(new RegExp(`^Delivered to weevboss, signed Claude\\.ai \\(request "[^"]+"\\)\\. weevboss received it as a message in their weevboss thread and answers there; tell the user it is with weevboss\\. check_request tells when it answers\\. The chat is being saved: ${base.replace(/[.]/g, '\\.')}/t/[0-9A-Z]{26} Your Claude has an old weevils tool list`))
     // weevboss got it, signed by the token's app (Claude), never by what the call said.
     expect(toBoss).toHaveLength(1)
     expect(toBoss[0]).toMatch(/^\[from:claude-ai\] hello\n\n\[The full chat\]\(\/t\/[0-9A-Z]{26}\) ⟦weevils — the chat saved in the weevbook "Fake chat" \(2 messages\): http:\/\/127\.0\.0\.1:\d+\/t\/[0-9A-Z]{26}, file .+⟧$/)

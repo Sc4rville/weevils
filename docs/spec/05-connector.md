@@ -71,8 +71,8 @@ sends are `readOnlyHint: false, destructiveHint: false, idempotentHint: false, o
 
 | Tool | What it is for | Arguments |
 |---|---|---|
-| `send_to_weevboss` | « Use this when the user asks to send, tell, ask, forward or hand anything to weevboss… Write it like a short message to a colleague… Do not search or read the weevbook first; just call this. » | `message` (required), `from` |
-| `send_to_session` | Work for one of the person's coding sessions or projects, named in plain words (title, project or repo; an id works too). A project with no live session gets one, started with the message. Several equally good matches: nothing is sent, the choices come back. | `session`, `message` (required), `from` |
+| `send_to_weevboss` | « Use this when the user asks to send, tell, ask, forward or hand anything to weevboss… weevboss acts on it without reading this chat, so `message` must be a complete, self-contained brief written from the whole conversation… Never send only the user's last words: a fragment is refused and you are told what to add. » | `message`, `intent` (required), `project`, `user_words`, `context` |
+| `send_to_session` | Work for one of the person's coding sessions or projects, named in plain words (title, project or repo; an id works too). A project with no live session gets one, started with the brief. Several equally good matches: nothing is sent, the choices come back. The same kind of brief as above. | `session`, `message` (required), `intent`, `project`, `user_words`, `context` |
 | `list_sessions` | The live sessions (`id · project · title · state · when`), to name one. Reads only. | `project`, `limit` |
 | `check_request` | Whether something sent landed and whether weevboss or the session answered. Left without `request`: the connection's last five sends. Reads only. | `request` |
 | `search_weevbook` | Saved conversations by words. Reads only. | `query` (required), `project`, `limit` |
@@ -82,9 +82,39 @@ sends are `readOnlyHint: false, destructiveHint: false, idempotentHint: false, o
 The author is the app (« ChatGPT »): see « Its name » below.
 
 The MCP `instructions` (under 500 characters, English): « weevils is the user's command center for their AI agents.
-To send anything to weevboss, call send_to_weevboss with the message. To send work to a coding session or project,
-call send_to_session with its name in plain words. Reads (search_weevbook, read_thread, list_sessions,
-check_request) never send. A message counts as sent only when the call answers Delivered or Queued. »
+To hand anything to weevboss, call send_to_weevboss with a complete brief written from this chat (goal, every
+requirement, constraints, project, what to report back), never just the user's last words. To send work to a coding
+session or project, call send_to_session with its name in plain words and the same kind of brief. Reads never send. A
+message counts as sent only when the call answers Delivered or Queued. »
+
+### A brief, not a fragment (18 Dec)
+
+On 18 Dec ChatGPT, in a voice chat, handed weevboss « Ouais, tu peux envoyer ça, envoyer euh… weevboss sur la tâche »
+and a link: weevboss spent two minutes digging the task out of the saved chat while the person watched. What reaches
+weevboss or a session is now a brief it acts on at once (`server/connector/brief.ts`):
+
+- **The send's arguments.** `message` is the brief: the goal, every concrete requirement of the conversation,
+  constraints (money, publishing, what needs the person's own click), the project or repo, what to report back.
+  `intent` is `new_task`, `correction` or `question`; `project` a hint where it belongs; `user_words` the person's own
+  words, short; `context` up to 10 one-line facts of the chat. All but `message` are read leniently (other spellings,
+  a list or lines), never refused for their shape.
+- **A fragment is refused** (isError, nothing sent, nothing told to the person: the chat app sends again), with a
+  sentence that says exactly what to send instead. A fragment: two spoken hesitations in under 40 words (« euh »,
+  « um », « tu vois », « … » in the middle); words about sending under 20 words (« send this », « envoie ça à… »)
+  unless the brief follows a colon; a cut piece under 25 words (starting or ending on « … », « , », « - »); the
+  person's words copied as the brief; under 12 words for a new task, 4 for a correction. The same check holds for
+  `send_to_session`, and for the older names (`ask_weevboss`, `start_session`'s brief, `continue_with_agent`'s
+  instruction), each told its own tool and field.
+- **What arrives.** The brief as the agent's words, the person's words under it as a short quote, then for weevboss
+  only, in the hidden block: « brief from ChatGPT · intent · project or repo » and « what the chat settled » as lines.
+  A plain message with none of these goes as it always did, words alone.
+- **A chat sent whole the 20 Nov way** (a stale tool list) carries no brief of its own. Its `note` is the brief when
+  it is one; a chat of four messages or fewer whose last ask is one sends that ask; otherwise weevils writes the brief
+  from the whole chat on the person's own AI (`server/fast.ts smart`, Sonnet, at most 25 s; the voice chat of 18 Dec,
+  35 messages: 11 s) before delivering. No answer in time: weevils puts it together by hand, the chat app's latest
+  long reply (in a voice chat, where it sums up what was agreed) as the message and the person's turns, cleaned of
+  hesitations, as the context. Never the last words alone. The result says « weevils wrote this brief from the whole
+  chat ».
 
 ### The names of earlier lists
 
@@ -100,14 +130,14 @@ never listed again, and do what the person means today:
 | Name | Today |
 |---|---|
 | `send_to_weevboss` with `message` (or `text`, or another name for it) | the plain send above |
-| `send_to_weevboss` the 20 Nov way: a `messages` array and no message of its own | the chat is saved exactly as before (parts, keys, replays). On its last part (`final`, or a whole chat under 40 messages), weevboss gets at once, before any of the weevbook's work, a short message: the `note` if any, else the person's last ask in the chat (600 characters at most), with « The full chat » as a link; never « Here is our chat ». The result says Delivered and adds one line: « Your ChatGPT has an old weevils tool list: Refresh weevils in ChatGPT's apps settings to get the simpler send tools. » |
+| `send_to_weevboss` the 20 Nov way: a `messages` array and no message of its own | the chat is saved exactly as before (parts, keys, replays). On its last part (`final`, or a whole chat under 40 messages), weevboss gets at once, before any of the weevbook's work, a brief (« A brief, not a fragment » above: the `note` when it is one, else written from the whole chat), with « The full chat » as a link; never « Here is our chat », never the chat's last words alone. The result says Delivered and adds one line: « Your ChatGPT has an old weevils tool list: Refresh weevils in ChatGPT's apps settings to get the simpler send tools. » |
 | `ask_weevboss` (December) | `send_to_weevboss` |
 | `continue_with_agent` (20 Nov) | the `instruction` (or another name for it) to weevboss at once: no saved chat needed. A `thread`, or a `conversation` already saved, adds « The full chat », and the request is written in that thread afterwards. A `session` or `project` sends it there instead (`send_to_session`). |
 | `start_session` (December) | a new session in the project named (plain words), the brief its first message; no such project: `send_to_session`'s rules |
 | `thread_status` (20 Nov) | still reads where a thread stands |
 
 A read's reply to a client that showed it kept an old list (it called one of these names) names a tool it has:
-« To send, call continue_with_agent with the instruction (no thread needed). »
+« To send, call continue_with_agent with a complete brief as the instruction (no thread needed). »
 
 **Lenient arguments.** Nothing is refused for its shape. The text of a send is the first of `message`, `text`,
 `instruction`, `instructions`, `prompt`, `task`, `content`, `brief`, `body`, `details`, `note` with words in it (or a
@@ -145,7 +175,7 @@ size, time; never a token, a prompt or an address; 256 KB, then `.previous`).
 
 **Reads say they sent nothing.** `search_weevbook`, `read_thread`, `thread_status`, `list_sessions` and
 `check_request` say so in their descriptions, and every reply they give ends « Nothing was sent: this only read. To
-send, use send_to_weevboss or send_to_session. » (or the line for an old list above), within the tool's limit: on
+send, use send_to_weevboss or send_to_session with a complete brief. » (or the line for an old list above), within the tool's limit: on
 16 Dec a chat app read a thread and told the person it had sent the task.
 
 ### Sending: delivered first, said honestly
@@ -209,9 +239,10 @@ dump. A failure adds `"isError": true` and says in one sentence what to do.
 
 | Tool | Text | Limit |
 |---|---|---|
-| a send, delivered | `Delivered to weevboss, signed <name> (request "<r>"). It is in their weevboss thread now; check_request tells when weevboss answers.` | 500 characters |
-| a send, queued | `Queued: weevboss can't take it this second (<reason>); it will land by itself — check_request <r> tells when.` | 500 |
-| a send, again | `Already delivered at <HH:MM UTC> as request "<r>": nothing was sent twice. check_request says where it stands.` (or `Already queued…`, `Maybe already delivered…`, `Already there…`) | 500 |
+| a send, delivered | `Delivered to weevboss, signed <name> (request "<r>"). weevboss received it as a new task in their weevboss thread and answers there; tell the user it is with weevboss. check_request tells when it answers.` (a new task, a correction, a question or a message) | 700 characters |
+| a send, a fragment | `Not sent: <why> ("<the words>"). weevboss would have to dig through the chat to guess the task. Call <tool> again with <field> written as a complete brief…` (isError, nothing sent) | 1000 |
+| a send, queued | `Queued: weevboss can't take it this second (<reason>); it will land by itself — check_request <r> tells when.` | 700 |
+| a send, again | `Already delivered at <HH:MM UTC> as request "<r>": nothing was sent twice. check_request says where it stands.` (or `Already queued…`, `Maybe already delivered…`, `Already there…`) | 700 |
 | a send, failed | `Not delivered: <reason>. Nothing was sent.` (isError) | 300 |
 | a send, broke off | `Not confirmed: <reason>, and weevils cannot tell whether it reached <it>. Do not send it again: check_request <r> says where it stands.` (isError) | 300 |
 | `send_to_weevboss` the 20 Nov way, a part before the last | `Received messages 0 to 39. Send the next part with offset 40; the last part (final: true) hands it to weevboss.` (written in the background, in order) | 200 |
@@ -431,7 +462,7 @@ client registration), then send the person's browser to the consent page with PK
   request ledger takes it like any message. Afterwards, in the background, the request is written in the thread (key
   `…:req:<request>`, no `turn`: weevboss decides what runs), and `thread_status` says « handed to weevboss ». When the
   delivery fails, nothing is written and the same request can be asked again. This wins over `accept` below.
-- **`send_to_weevboss` the 20 Nov way, `final`, where weevboss runs**: weevboss gets the short message first (« The
+- **`send_to_weevboss` the 20 Nov way, `final`, where weevboss runs**: weevboss gets the brief first (written from the chat when it carries none, up to 25 s) (« The
   names of earlier lists »), then the chat is saved in the background, into the thread the message links (a new
   thread is born with that id).
 - **`continue_with_agent` elsewhere** writes the request (`role: user`, key `…:req:<request>`), a `meta` if it names a new

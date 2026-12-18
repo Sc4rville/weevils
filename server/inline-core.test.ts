@@ -11,6 +11,7 @@ beforeEach(() => {
   fs.rmSync(BOSS_DIR, { recursive: true, force: true })
   w = new Weevils()
   w.setup = null
+  w.inlineRuntime = {} // admission only; the mocked transport is not provider proof
   vi.spyOn(w, 'bossWorking').mockReturnValue(true)
   vi.spyOn(w, 'bossRoute').mockReturnValue(null)
   vi.spyOn(w, 'runInlineTurn').mockResolvedValue({ text: 'A queue holds work until a worker is free.' })
@@ -41,6 +42,7 @@ it('signed authors, missing ids, corrections and ambiguous actions keep normal d
 
 it('real inline owner without an injected shared runtime retains a pending question without touching a provider', async () => {
   w.runInlineTurn.mockRestore()
+  w.inlineRuntime=null
   const enqueue = vi.spyOn(w.bossTurns, 'enqueue')
   await deliveryContext.run({ messageId: 'pending-original-request-id', bossOwner: 'inline', inlineRoot:'pending-original-request-id',acceptedAt:123 }, () => w.sendMain('what is a queue', undefined, 'device',{identity:{author:{role:'user',id:'user'},allowedProviders:['claude','codex']}}))
   await new Promise((resolve) => setTimeout(resolve, 0))
@@ -67,6 +69,7 @@ it('accepted inline ownership survives main becoming idle and capacity changing,
   const enqueue = vi.spyOn(w.bossTurns, 'enqueue')
   const owner = w.mainDeliveryOwner('what is a queue', 'fixed-inline-owner-key')
   expect(owner).toBe('inline')
+  w.inlineRuntime=null
   w.bossWorking.mockReturnValue(false)
   vi.spyOn(w.sideTalks, 'inlineCapacity').mockReturnValue(false)
   await deliveryContext.run({ messageId: 'fixed-inline-owner-key', bossOwner: owner,inlineRoot:'fixed-inline-owner-key',acceptedAt:123 }, () => w.sendMain('what is a queue', undefined, 'device',{identity:{author:{role:'user',id:'user'},allowedProviders:['claude','codex']}}))
@@ -101,3 +104,5 @@ it('retains acceptedAt and trusted identity in the durable SideTalk handoff',asy
  const saved=JSON.parse(fs.readFileSync(`${BOSS_DIR}/side-talks.json`,'utf8')).find((t:any)=>t.inline)
  expect(saved.operations[0]).toMatchObject({acceptedAt,identity:{author:{role:'user',id:'user'}}})
 })
+
+it('keeps new questions with main when the canonical inline runtime is absent',()=>{w.inlineRuntime=null;expect(w.mainDeliveryOwner('what is a queue','unwired-original-key')).toBe('main')})

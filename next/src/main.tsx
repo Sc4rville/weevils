@@ -48,7 +48,7 @@ import { AUTO_COLOR, projectColor } from '../../src/ui/project-color.ts'
 import { followSwipe } from './swipe.ts'
 import { slide } from './moves.ts'
 import { foldPrefs, saveFold } from './fold.ts'
-import { bandRows, holds, isBold, rowMachine, runRows, type RowState, type SideRow } from './side-rows.ts'
+import { compactBandRows, holds, isBold, rowMachine, runRows, type RowState, type SideRow } from './side-rows.ts'
 import { followUnread, isUnread } from './unread.ts'
 import { useSeen } from '../../src/ui/seen.ts'
 import { closesSideBar } from './keys.ts'
@@ -215,8 +215,7 @@ function MachineTag({ snap, runs }: { snap: Snapshot; runs: Session[] }) {
   return name ? <span className="nx-row-machine">{name}</span> : null
 }
 
-/** One project as on the original home: its band in its colour (weevils itself in the recursive signature), its name
- *  bold while something of it works, and its sessions under it. Done sessions stay folded behind the name. */
+/** One project in its own colour, bold while it works, with compact conversations and inline history. */
 /** boss: this is weevils' own repo, one block with weevboss (they are the same thing: weevils improving itself). Its
  *  head is weevboss's logo and « weevils », and a tap opens weevboss's conversation; « / » and « > » stay the repo's. */
 /** Reserved project ids (server/projects.ts): automations' own folder, and the conversations started with no repo
@@ -227,15 +226,38 @@ const MISC = 'divers'
  *  component: the choice holds while the snapshot refreshes, and while the side bar is closed (on a phone it closes
  *  each time a run is opened, and going through an automation's runs one by one is the point of unfolding it). */
 const unfoldedRuns = new Set<string>()
-/** The rows each band had on show last time it was drawn (side-rows.ts BandLook.shown), by band: the open session's
- *  row stays where it was, through a side bar closed and opened again. */
-const onShow = new Map<string, ReadonlySet<string>>()
-/** A band's rows as drawn now (side-rows.ts bandRows), its open row kept in place, the device's unread followed. */
-function useBandRows(snap: Snapshot, band: string, projectId: string, now: number, current: string | null, extra: readonly Session[]) {
+/** Expanded history holds its order while snapshots update; new rows append and vanished rows leave.
+ * Compact mode always derives its membership afresh. Nothing is persisted across app launches. */
+function useBandRows(snap: Snapshot, projectId: string, now: number, extra: readonly Session[]) {
   useSeen()
-  const rows = bandRows(snap, projectId, now, extra, { unread: isUnread, current, shown: onShow.get(band) })
-  onShow.set(band, new Set(rows.active.map((r) => r.key)))
-  return rows
+  const [more, setMore] = useState(false)
+  const order = useRef<string[]>([])
+  const rows = compactBandRows(snap, projectId, now, extra, { unread: isUnread })
+  const all = [...rows.compact, ...rows.older]
+  const byKey = new Map(all.map(r => [r.key, r]))
+  if (!more) order.current = all.map(r => r.key)
+  else {
+    const kept = new Set(order.current)
+    order.current = [...order.current.filter(k => byKey.has(k)), ...all.filter(r => !kept.has(r.key)).map(r => r.key)]
+  }
+  return { visible: more ? order.current.map(k => byKey.get(k)!) : rows.compact, older: rows.older, more, setMore }
+}
+
+/** A single inline toggle. Restore its focus and visibility after shrinking a long history. */
+function HistoryToggle({ more, setMore, waiting }: { more: boolean; setMore: (v: boolean) => void; waiting: boolean }) {
+  const t = useT(SR)
+  const button = useRef<HTMLButtonElement>(null)
+  const restore = useRef(false)
+  useLayoutEffect(() => {
+    if (!more && restore.current) {
+      restore.current = false
+      button.current?.focus({ preventScroll: true })
+      button.current?.scrollIntoView?.({ block: 'nearest' })
+    }
+  }, [more])
+  return <button ref={button} className={`nx-row nx-sub nx-more ${waiting ? 'tone nx-active' : ''}`} onClick={() => { restore.current = more; setMore(!more) }} aria-expanded={more} aria-label={!more && waiting ? t.seeAllWaiting : undefined}>
+    <span className="nx-mark" /><span className="nx-row-text"><span className="nx-row-sub">{more ? t.showLess : t.seeAll}</span></span>
+  </button>
 }
 
 export function ProjectGroup({ snap, project, color, current, open, page, boss, pinned = false, extra = [] }: { snap: Snapshot; project: Project; color: string; current: string | null; open: (id: string | null) => void; page: (p: NxPage) => void; boss?: boolean; pinned?: boolean
@@ -244,14 +266,10 @@ export function ProjectGroup({ snap, project, color, current, open, page, boss, 
   extra?: Session[] }) {
   const own = snap.sessions.filter((s) => !s.archived && s.projectId === project.id)
   const sessions = [...own, ...extra]
-  // Its rows (side-rows.ts), newest first: an automation that reruns is one row under its own name, and a finished
-  // session you have not opened yet stays on show, bold. « N done » counts the finished rows after that folding.
+  // Working conversations first; recent others fill up to three. Automation runs keep their existing grouping.
   const now = Date.now()
-  const { active, done } = useBandRows(snap, project.id, project.id, now, current, extra)
+  const { visible, older, more, setMore } = useBandRows(snap, project.id, now, extra)
   const t = useT(SR)
-  // « N done » stays folded until a tap opens it, and the choice is kept on the device.
-  const [more, setMore] = useState(() => foldPrefs()[`${project.id}/done`] === false)
-  const unfoldDone = () => setMore((v) => (saveFold(`${project.id}/done`, v), !v))
   const [, redraw] = useState(0)
   const toggleRuns = (autoId: string) => {
     const key = `${project.id}/${autoId}`
@@ -355,18 +373,10 @@ export function ProjectGroup({ snap, project, color, current, open, page, boss, 
           <span className="nx-row-text"><span className="nx-row-sub">{sideLine(release, om)}</span></span>
         </button>
       )}
-      {active.map(rowOf)}
-      {/* All the finished ones, in a space of their own height that scrolls inside itself, its edges fading: never a
-          long block pushing the side bar down (2026-12-17). */}
-      {more && done.length > 0 && <div className="nx-done-scroll">{done.map(rowOf)}</div>}
-      {/* Its last line: the finished sessions waiting under « N done », and a small « + » right under its « > »
-          that opens a new conversation in this repo, its box ready to write in (2026-11-26). */}
+      {visible.map(rowOf)}
       <div className="nx-project-line nx-project-foot">
-        {done.length > 0 ? (
-          <button className="nx-row nx-sub nx-more" onClick={unfoldDone} aria-expanded={more}>
-            <span className="nx-mark" />
-            <span className="nx-row-text"><span className="nx-row-sub">{more ? t.hideDone(done.length) : t.done(done.length)}</span></span>
-          </button>
+        {older.length > 0 ? (
+          <HistoryToggle more={more} setMore={setMore} waiting={older.some(r => r.state === 'needs_user')} />
         ) : <span className="nx-row nx-sub nx-more" aria-hidden />}
         <div className="chars">
           <button className="ch" aria-label={`New conversation in ${boss ? 'weevils' : project.name}`} onClick={() => page({ kind: 'new', projectId: project.id })}>
@@ -394,8 +404,7 @@ export function LooseRows({ snap, current, open, extra = [] }: { snap: Snapshot;
   extra?: Session[] }) {
   const t = useT(SR)
   const list = [...looseShownNow(snap, current), ...extra]
-  const [more, setMore] = useState(() => foldPrefs()['__loose/done'] === false)
-  const { active, done } = useBandRows(snap, '__loose', '', snap.now, current, list)
+  const { visible, older, more, setMore } = useBandRows(snap, '', snap.now, list)
   if (!list.length) return null
   const row = (r: SideRow) => {
     const s = r.runs[0]
@@ -412,14 +421,9 @@ export function LooseRows({ snap, current, open, extra = [] }: { snap: Snapshot;
   }
   return (
     <div className="nx-loose" aria-label={t.looseRows}>
-      {active.map(row)}
-      {more && done.length > 0 && <div className="nx-done-scroll">{done.map(row)}</div>}
-      {done.length > 0 && (
-        <button className="nx-row nx-sub nx-more" onClick={() => setMore((v) => (saveFold('__loose/done', v), !v))} aria-expanded={more}>
-          <span className="nx-mark" />
-          <span className="nx-row-text"><span className="nx-row-sub">{more ? t.hideDone(done.length) : t.done(done.length)}</span></span>
-        </button>
-      )}
+      {visible.map(row)}
+      {older.length > 0 && <HistoryToggle more={more} setMore={setMore} waiting={older.some(r => r.state === 'needs_user')} />}
+
     </div>
   )
 }

@@ -2,6 +2,13 @@
 
 <!-- Append-only, newest first. Never rewrite the substance of a past decision: supersede it with a new one and mark the old one "superseded by D-n". The heading alone must state the decision. -->
 
+## D-80 · 2026-12-18 · Sidebar conversations start compact: all observed work first, recent conversations fill up to three; history expands inline
+- **Why:** Long unread histories overwhelmed the phone sidebar and older conversations had an unclear nested scroll area. This refines D-55 while retaining its bold and genuine attention semantics.
+- **How:** Only working status counts as active, including observed background work; offline, waiting, paused, open and finished sessions do not. Deduplicate conversation carriers, keep every working run, fill remaining places with recent conversations. See all / Show less uses the sidebar scroll area; expanded order stays stable during updates and new rows append. Expansion is not persisted. Hidden genuine attention highlights See all.
+- **From:** the owner's compact sidebar request
+- **Supersedes:** D-55's membership, ordering and history-fold behavior; its status and bold semantics remain.
+- **Status:** active
+
 ## D-79 · 2026-12-18 · Chat pictures sit directly on the thread: open typography and connectors, no canvas, grid or frame
 - **Why:** The owner asked for diagrams and other drawn replies to belong to the conversation rather than boxed panels (r1466).
 - **How:** Shared diagrams use the message's ink and type, with transparent masked connector labels, one short draw on entry and no motion when reduced motion is requested. Status, meter, timeline, comparison and link blocks share the open layout. Results keep the real For you posts (D-62), without an enclosing panel. Diagram controls appear on hover or keyboard focus; on touch a tap opens full screen, with source available there.
@@ -135,7 +142,7 @@
 ## D-55 · 2026-12-17 · Tempo is removed: sessions start when asked; only machine load, the monthly money cap for paid extras and model rules remain.
 - **Why:** the owner, 17 Dec: Tempo held every start tonight, ignored his 'now' and was impossible to understand.
 - **From:** claude (session 812b79d6)
-- **Status:** active
+- **Status:** membership, ordering and history fold superseded by D-80; bold and genuine attention retained
 
 ## D-54 · 2026-12-17 · Every page weevils makes (weevboss, sessions, any user's install) uses a built-in page-design skill backed by a curated design bank: every element useful, more useful content rather than less, beauty
 - **Why:** the owner wants every weevils user to get magnificent pages without noticing (17 Dec)

@@ -181,3 +181,23 @@ export function rowMachine(snap: Pick<Snapshot, 'machines'>, runs: Pick<Session,
   if (machines.length < 2 || !id || runs.some((s) => s.machineId !== id)) return undefined
   return machines.find((m) => m.id === id)?.name || undefined
 }
+
+/** Compact sidebar: observed work first, then just enough recent conversations to fill three rows.
+ * Waiting, interrupted, unread and selected rows retain their meaning but never count as work. */
+export function compactBandRows(snap: Pick<Snapshot, 'sessions' | 'optimizers'>, projectId: string, now: number, extra: readonly Session[] = [], look: BandLook = {}) {
+  const also = new Set(extra.map(s => s.id))
+  const eligible = snap.sessions.filter(s => !s.archived && (s.projectId === projectId || also.has(s.id)))
+  const seen = new Set<string>()
+  const sessions = [...eligible].sort((a, b) => Number(b.status === 'working' && !b.offline) - Number(a.status === 'working' && !a.offline) || b.lastActivityAt - a.lastActivityAt)
+    .filter(s => { const key = s.thread || s.id; if (seen.has(key)) return false; seen.add(key); return true })
+  // Every working session gets its own row, including concurrent runs of one automation.
+  const working = sessions.filter(s => s.status === 'working' && !s.offline)
+  const grouped = bandRows({ ...snap, sessions: sessions.filter(s => !working.includes(s)) }, projectId, now, extra, look)
+  const all = [...working.map(s => sessionRow(s, look.unread ?? (() => false))), ...grouped.active, ...grouped.done]
+    .map(r => r.autoId ? r : { ...r, key: r.runs[0].thread || r.key })
+  const works = (r: SideRow) => r.runs.some(s => s.status === 'working' && !s.offline)
+  const active = all.filter(works).sort(newestRowFirst)
+  const recent = all.filter(r => !works(r)).sort((a, b) => Math.max(...b.runs.map(s => s.lastActivityAt)) - Math.max(...a.runs.map(s => s.lastActivityAt)) || a.key.localeCompare(b.key))
+  const fill = Math.max(0, 3 - active.length)
+  return { compact: [...active, ...recent.slice(0, fill)], older: recent.slice(fill) }
+}

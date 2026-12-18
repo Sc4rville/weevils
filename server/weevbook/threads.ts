@@ -23,7 +23,7 @@ import { HubSync, draft, openLeg, safeTurns } from './hub.ts'
 import { chatAppName, ownTask, parseEngine, parseJournal, slugify, type EventDraft, type JournalEvent, type LegId, type MetaEvent, type Provider, type ThreadMeta } from './journal.ts'
 import { searchSaid } from './search.ts'
 import { OBSERVE_EVERY, STEAL_BOUND, stealable } from './lease.ts'
-import { REQUEST_EXPIRES, beginRun, filedByWeevils, liveness, oursWaiting, saveRun, waitsForEngine } from './live.ts'
+import { REQUEST_EXPIRES, beginRun, filedByWeevils, quotaPending, liveness, oursWaiting, saveRun, waitsForEngine } from './live.ts'
 import { pushEvents, readThread, type StartResult } from './start.ts'
 import { machinePart } from './sync.ts'
 import { effectOf, holdAll, next, type Turn } from './turn.ts'
@@ -90,6 +90,10 @@ export interface ThreadsOptions {
     ask(m: { thread: string; turn: number; rule: string; from: string; engine: string; reason: string; title: string }): 'agreed' | 'open' | 'declined'
     clear(thread: string): void
   }
+  /** Explicit consent timestamp; absent/off keeps the existing agreement behavior. */
+  quotaContinuity?: () => number | undefined
+  quotaEngineAllowed?: (engine: string) => boolean
+  quotaAllowed?: (events: readonly JournalEvent[]) => boolean
   now?: () => number
   log?: (line: string) => void
 }
@@ -189,6 +193,8 @@ export class Threads {
         await saveRun(this.runFile, this.since, now).catch((e) => this.log(`run file: ${(e as Error).message}`))
       }
       await this.readTable()
+      // Provider-originated quota failures can arrive without an app inbox message.
+      if (this.o.quotaContinuity?.()) for (const t of await this.lines()) if (t.state !== 'waiting') this.watch.add(t.thread)
       for (const id of [...this.watch]) await this.step(id)
     }
     await this.keepHandoffs()
@@ -393,7 +399,7 @@ export class Threads {
         continue
       }
       if (!waitsForEngine(t)) continue
-      const l = liveness(events, t, this.since, now)
+      const l = liveness(events, t, this.since, now, this.o.quotaContinuity?.())
       if (l === 'live' || (l === 'theirs' && !takeOver)) continue
       held(t, l === 'expired' ? 'expired' : 'stopped')
     }
@@ -408,7 +414,8 @@ export class Threads {
     // the run, never reaches the table, is never held and never sent to an engine.
     // A provider's turn in hands with a turn of weevils behind it: watched until it ends (or is closed as stopped).
     if (n.kind === 'busy' && !filedByWeevils(events, turns[n.turn - 1]) && !oursWaiting(events, turns, this.since, this.now())) return this.forget(thread)
-    if ((n.kind === 'dispatch' || n.kind === 'hold') && liveness(events, turns[n.turn - 1], this.since, this.now()) !== 'live') return this.forget(thread)
+    if ((n.kind === 'dispatch' || n.kind === 'hold') && liveness(events, turns[n.turn - 1], this.since, this.now(), this.o.quotaContinuity?.()) !== 'live') return this.forget(thread)
+    if ((n.kind === 'dispatch' || n.kind === 'hold') && quotaPending(events, turns[n.turn - 1], this.o.quotaContinuity?.()) && this.o.quotaAllowed?.(events) === false) return
     // Not before the engine table was read once: an empty table would hold every turn, `no-machine`.
     if (!this.tableRead) return
     // This machine is the dispatcher's own: it always answers.
@@ -417,13 +424,15 @@ export class Threads {
     const project = meta?.project ?? null
     const p = this.d.place(thread, events, turns, this.now(), {
       project,
+      quotaEngineAllowed: this.o.quotaEngineAllowed,
+      quotaContinuity: this.o.quotaAllowed?.(events) === false ? undefined : this.o.quotaContinuity?.(),
       cloneable: events.some((e) => e.type === 'checkpoint' && !!e.repo),
       direct: (machine) => machine === this.me || !!this.o.peers().find((x) => x.machine === machine)?.online,
       record: (d) => this.log(`${thread.slice(-6)} turn ${d.turn}.${d.attempt}: ${d.output.rule}${d.output.engine ? ` → ${d.output.engine}` : ` (${d.output.hold})`}: ${d.output.reason}`),
     })
     if (p.kind === 'none') return
     // A move to another account, machine or provider waits for the person's yes (07-vault.md, VAULT-6).
-    if (p.kind === 'start' && this.o.moves && MOVE_RULES.includes(p.ins.rule)) {
+    if (p.kind === 'start' && this.o.moves && MOVE_RULES.includes(p.ins.rule) && p.ins.rule !== 'quota') {
       const from = events.findLast((e) => e.type === 'leg.start')
       const said = this.o.moves.ask({ thread, turn: p.ins.turn, rule: p.ins.rule, from: from?.type === 'leg.start' ? from.engine : '', engine: p.ins.engine, reason: p.ins.reason, title: titleOf(events) })
       if (said !== 'agreed') {
@@ -627,7 +636,7 @@ export class Threads {
         if (!text) continue
         const { events } = parseJournal(text)
         const said = [...events].reverse().find((x) => x.type === 'message')
-        e.seen = { state: visibleState(events).state, ...(said ? { updated: Date.parse(said.at) } : {}) }
+        e.seen = { state: visibleState(events, this.o.quotaContinuity?.()).state, ...(said ? { updated: Date.parse(said.at) } : {}) }
       }
     }
     const lines: ThreadLine[] = [...by.entries()].map(([thread, e]) => ({
@@ -699,7 +708,7 @@ export class Threads {
       const messages: Message[] = [...box.values()].map((e) => ({ id: e.key, role: 'user', text: e.text, at: e.at }))
       return { thread: id, title: first.title ?? first.text.slice(0, 60), project: first.project ?? null, updated: first.at, state: 'working', messages }
     }
-    const s = visibleState(events)
+    const s = visibleState(events, this.o.quotaContinuity?.())
     const pending = [...(this.inbox.get(id)?.values() ?? [])]
     const messages = [...threadMessages(events), ...pending.map((e): Message => ({ id: e.key, role: 'user', text: e.text, at: e.at }))]
     const meta = events.findLast((e): e is MetaEvent => e.type === 'meta' && e.project !== undefined)

@@ -5374,6 +5374,17 @@ export class Weevils {
     }
   }
 
+  /** Quota continuity never takes scheduler work or a session the person stopped or restricted. */
+  quotaContinuationAllowed(id: string): boolean {
+    const t = this.store.get(id)
+    if (!t || this.closedByUs.has(id) || this.optimizers?.owns(id) || this.optimizers?.autoSession(id)) return false
+    if (!t.stopError || t.stopError.reason !== 'quota' || Math.max(this.cleared.get(id) ?? 0, t.stoppedAt ?? 0) >= t.stopError.at || this.endedCleanly(id, this.hooks.get(id))) return false
+    if (t.headless || t.originator === 'codex_exec' || this.installationIdentity.access(t.cwd)?.canExecute === false) return false
+    // A provider-specific approval policy cannot be weakened by opening a different provider.
+    if (t.approval && t.approval !== 'never') return false
+    return !this.paneFor(id)?.screenDialog
+  }
+
   /** Session Claude locale lancée dans un dossier donné, avec son titre (tâches de fond de la bande auto, server/optimizers.ts).
    *  args : arguments de plus pour claude (les interdits de la tâche, --settings). env : variables posées (set) ou retirées
    *  (unset) pour cette session seulement (les barrières de la tâche : gh sans compte, git qui ne pousse pas…), par

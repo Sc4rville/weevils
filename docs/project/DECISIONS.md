@@ -2,6 +2,13 @@
 
 <!-- Append-only, newest first. Never rewrite the substance of a past decision: supersede it with a new one and mark the old one "superseded by D-n". The heading alone must state the decision. -->
 
+## Quota continuity · 2026-12-18 · Explicit permission can continue a future usage-limit interruption once on the same machine
+- **Why:** Ordinary terminal turns were shadow records and never reached the dispatcher; all provider moves otherwise required an individual agreement. Quota detection itself already recognized the provider refusal.
+- **How:** Off by default, persisted through `weevils weevbook quota-continuity on|off|status`, with a consent timestamp. A future confirmed quota failure of an ordinary user request may take one enabled, connected counterpart on the same machine and current account. The existing journal, dispatcher, checkpoint and lease perform the continuation. Stops, approvals, restricted source and scheduler ownership remain barriers. Neither eligible: pending, no bouncing. A first Codex task-start acknowledges the dispatcher's running event rather than opening a shadow turn.
+- **Scope:** This narrowly supersedes the blanket per-move agreement in docs/spec/06-dispatch.md. Historical failures are excluded. Signed and automation runs stay with their existing owners; no scheduler takeover is authorized by this setting.
+- **From:** r1007
+- **Status:** active
+
 ## D-80 · 2026-12-18 · The expanded session picker contains only model and reasoning choices
 - **Why:** Session preview, archive and permission actions do not belong in model selection. Keep them accessible through the session actions menu with the same permission guards; the picker has no action row or reserved space.
 - **From:** model picker cleanup

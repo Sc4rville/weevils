@@ -77,3 +77,22 @@ describe('what the app shows of a turn that will never go on', () => {
     expect(visibleState(retried)).toEqual({ state: 'working' })
   })
 })
+
+it('terminal weekly-limit regression: future confirmed quota can be live without changing who filed it; old work and stops stay stopped', () => {
+  const ev = turn('claude', e => [
+    e('L1', { type: 'turn', turn: 1, state: 'assigned', engine: ENGINE, attempt: 1, rule: 'shadow', reason: 'r' }),
+    e('L1', { type: 'turn', turn: 1, state: 'running' }),
+    e('L1', { type: 'turn', turn: 1, state: 'failed', reason: 'quota', effect: 'some' }),
+  ])
+  const t = turnsOf(ev)[0]
+  expect(liveness(ev, t, T0, T0 + 1000)).toBe('theirs')
+  expect(liveness(ev, t, T0, T0 + 1000, T0)).toBe('live')
+  expect(visibleState(ev, T0)).toEqual({ state: 'working' })
+  expect(liveness(ev, t, T0, T0 + 1000, T0 + 100)).toBe('theirs')
+  const source = ev.find(e => e.id === t.message)
+  expect(source).toMatchObject({ source: 'claude', role: 'user' })
+  const stopped = [...ev, { ...draft(T0 + 100, 'L1', { type: 'turn', turn: 1, state: 'held', rule: 'hold', reason: 'stopped' }), v: 1, seq: ev.length + 1 }] as JournalEvent[]
+  expect(visibleState(stopped, T0)).toMatchObject({ state: 'waiting' })
+  const signed = ev.map(e => e.id === t.message ? { ...e, role: 'orchestrator', author: 'worker' } : e) as JournalEvent[]
+  expect(liveness(signed, turnsOf(signed)[0], T0, T0 + 1000, T0)).toBe('theirs')
+})

@@ -30,7 +30,7 @@ export const RESERVATION_SETTLES = 60_000
 
 // ---------------------------------------------------------------- the engine table
 
-export type Rule = 'new' | 'back' | 'stay' | 'account' | 'machine' | 'provider' | 'hold'
+export type Rule = 'new' | 'back' | 'stay' | 'account' | 'machine' | 'provider' | 'quota' | 'hold'
 /** Why nothing matched. (`attempts`, the fifth reason of the spec, is decided by turn.ts before the table is read.) */
 export type HoldReason = 'no-machine' | 'no-room' | 'not-signed-in' | 'only-there'
 

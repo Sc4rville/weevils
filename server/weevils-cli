@@ -49,7 +49,7 @@
 #   weevils address [claim <nom> | release]   l'adresse fixe https://<nom>.tryweevils.scarville.tech d'un weevils sans domaine (server/stable-address.ts)
 #   weevils connector [revoke <id>|chatgpt|claude-ai|all]   les apps de chat connectées au weevbook (docs/spec/05-connector.md)
 #   weevils weevbook resume <fil> [--wait] | sync status   la reprise sur cette machine et la synchronisation avec le hub (étapes 2 et 3)
-#   weevils weevbook proposals | agree [<id>] | decline [<id>] | move <session|fil> --to <machine> | machines   les déplacements d'une conversation, proposés puis acceptés, ou ordonnés (docs/spec/07-vault.md, étape 4)
+#   weevils weevbook quota-continuity on|off|status; weevils weevbook proposals | agree [<id>] | decline [<id>] | move <session|fil> --to <machine> | machines   les déplacements d'une conversation, proposés puis acceptés, ou ordonnés (docs/spec/07-vault.md, étape 4)
 set -euo pipefail
 base="http://127.0.0.1:${WEEVILS_PORT:-4179}"
 # This machine's weevilsd is never asked through a proxy set in the terminal (curl sends even 127.0.0.1 there).
@@ -135,7 +135,7 @@ weevils post "texte" [--title "titre"] [--action "libellé::quoi faire"]…   we
   usage+=$'\n''weevils mem   weevils mem search <mots>   weevils mem add [rule|decision|fact] "texte"   weevils mem rm <id>' # i18n-ignore
   usage+=$'\n''  preuve d’un résultat (post, show) : --demonstrated "où" --verified "environnement" --limit "non vérifié"…' # i18n-ignore
   usage+=$'\n''weevils weevbook backfill | check [--repair] | compare [--verbose] | resume <fil> [--wait] | sync status | vault setup|push|restore|status' # i18n-ignore
-  usage+=$'\n''weevils weevbook proposals | agree [<id>] | decline [<id>] | move <session|fil> --to <machine> [--engine claude|codex] [--account <nom>] [--force] | machines' # i18n-ignore
+  usage+=$'\n''weevils weevbook quota-continuity on|off|status; weevils weevbook proposals | agree [<id>] | decline [<id>] | move <session|fil> --to <machine> [--engine claude|codex] [--account <nom>] [--force] | machines' # i18n-ignore
   usage+=$'\n''weevils connector [revoke <id>|chatgpt|claude-ai|all]   weevils address [claim <nom> | release]' # i18n-ignore
   usage+=$'\n''weevils engine claude|codex   le moteur de weevboss (seulement un que la personne a connecté)' # i18n-ignore
   usage+=$'\n''weevils capture <sortie.png|.mp4> [--open "#s=<id>"] [--theme t] [--seconds N] [--frame]   weevils run [--on <machine>] [--wait <s>] -- <commande>' # i18n-ignore
@@ -220,7 +220,7 @@ weevils mem   weevils mem search <words>   weevils mem add [rule|decision|fact] 
   usage+=$'\n''  evidence of a result (post, show): --demonstrated "where" --verified "environment" --limit "not checked"…'
   usage+=$'\n''weevils looks [--days 14] [--json]   what the person really looks at in For you (this machine only)'
   usage+=$'\n''weevils weevbook backfill | check [--repair] | compare [--verbose] | resume <thread> [--wait] | sync status | vault setup|push|restore|status'
-  usage+=$'\n''weevils weevbook proposals | agree [<id>] | decline [<id>] | move <session|thread> --to <machine> [--engine claude|codex] [--account <name>] [--force] | machines'
+  usage+=$'\n''weevils weevbook quota-continuity on|off|status; weevils weevbook proposals | agree [<id>] | decline [<id>] | move <session|thread> --to <machine> [--engine claude|codex] [--account <name>] [--force] | machines'
   usage+=$'\n''weevils connector [revoke <id>|chatgpt|claude-ai|all]   weevils address [claim <name> | release]'
   usage+=$'\n''weevils engine claude|codex   the engine weevboss runs on (only one the person connected)'
   usage+=$'\n''weevils capture <out.png|.mp4> [--open "#s=<id>"] [--theme t] [--seconds N] [--frame]   weevils run [--on <machine>] [--wait <s>] -- <command>'

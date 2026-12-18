@@ -5,7 +5,7 @@ import type { Message } from '../../shared/api.ts'
 import type { ThreadHold, ThreadState } from '../../shared/threads.ts'
 import { parseEngine, type JournalEvent } from './journal.ts'
 import { safeTurns } from './hub.ts'
-import { filedByWeevils } from './live.ts'
+import { filedByWeevils, quotaPending } from './live.ts'
 import { WAITS_FOR_YOU, type Turn } from './turn.ts'
 
 /** The rule of an attempt the shadow writer read from a provider's file (adapters/adapter.ts SHADOW_RULE). */
@@ -20,10 +20,10 @@ const SHADOW_RULE = 'shadow'
  * provider's own session, or older than threads) that its session left waiting, or one closed as `stopped`. The thread
  * is then the person's move (`waiting`), with one line saying it stopped (`hold.reason: stopped`, 06-dispatch.md).
  */
-export function visibleState(events: readonly JournalEvent[]): { state: ThreadState; hold?: ThreadHold } {
+export function visibleState(events: readonly JournalEvent[], consentSince?: number): { state: ThreadState; hold?: ThreadHold } {
   const turns = safeTurns(events)
   const last = turns.at(-1)
-  const theirs = (t: Turn) => (t.state === 'accepted' || t.state === 'failed' || t.state === 'held') && !filedByWeevils(events, t)
+  const theirs = (t: Turn) => (t.state === 'accepted' || t.state === 'failed' || t.state === 'held') && !filedByWeevils(events, t) && !quotaPending(events, t, consentSince)
   // A turn read from the provider's file (shadow) that a later turn followed: the provider moved on, that turn is over
   // even when its end could not be written (a refused checkpoint left it `running`, and every later turn waiting).
   const superseded = (t: Turn) => (t.state === 'running' || t.state === 'assigned') && t !== last && t.attempts.at(-1)?.rule === SHADOW_RULE

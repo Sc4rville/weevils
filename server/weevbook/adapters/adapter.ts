@@ -79,6 +79,7 @@ export abstract class Adapter {
   turn = 0
   state: State = 'idle'
   attempt = 0
+  private dispatchedStart = false
   private failedEffect: 'none' | 'some' = 'none'
   private effects = 0
   /** The last title written, and whether the thread has said anything yet (a title alone makes no thread). */
@@ -206,6 +207,10 @@ export abstract class Adapter {
     this.seen = this.t.messages.at(-1)
     this.seenLen = this.seen?.text.length ?? 0
     this.awaiting = this.state === 'running' ? awaitedRequest(events) : undefined
+    const running = events.findLastIndex(e => e.type === 'turn' && e.state === 'running')
+    const assigned = events.slice(0, running).findLast(e => e.type === 'turn' && e.state === 'assigned')
+    this.dispatchedStart = this.state === 'running' && assigned?.type === 'turn' && assigned.rule !== SHADOW_RULE &&
+      !events.slice(running + 1).some(e => e.type === 'message' || e.type === 'tool')
   }
 
   setExternalTitle(title: string | undefined): Out[] {
@@ -353,6 +358,8 @@ export abstract class Adapter {
   }
 
   protected starting() {
+    // The dispatcher already wrote running before launching the CLI. Its first task_started acknowledges it.
+    if (this.dispatchedStart) { this.dispatchedStart = false; return }
     if (this.state === 'running' || this.state === 'ended') this.close()
     if (this.state === 'idle') this.state = 'starting'
   }

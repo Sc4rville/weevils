@@ -1,3 +1,4 @@
+import { readQuotaContinuity, setQuotaContinuity } from '../quota-continuity.ts'
 // `weevils weevbook backfill | check | compare | resume | sync status` (server/weevils-cli runs this file with
 // weevils' own node).
 // It works on this machine's files directly, in its own process: weevilsd keeps running, and the weevbook's lock
@@ -100,6 +101,13 @@ export async function main(args: string[], out: (line: string) => void = (l) => 
   const verbose = args.includes('--verbose')
   try {
     switch (args[0]) {
+      case 'quota-continuity': {
+        const action = args[1] ?? 'status'
+        if (!['on', 'off', 'status'].includes(action)) return 2
+        const file = path.join(path.dirname(p.dir), 'quota-continuity.json')
+        out(JSON.stringify(action === 'status' ? readQuotaContinuity(file) : setQuotaContinuity(action === 'on', Date.now(), file)))
+        return 0
+      }
       case 'backfill': {
         const marker = backfillMarker(path.dirname(p.dir))
         const once = args.includes('--once')

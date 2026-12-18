@@ -48,7 +48,7 @@ afterAll(() => {
 })
 
 /** What a fake engine does with the request it gets. */
-type Act = 'answer' | 'quota' | 'silent'
+type Act = 'answer' | 'quota' | 'silent' | 'launch-error'
 
 /** The project's origin, with a first commit; and the hub's path, on the machine that keeps it. */
 function world() {
@@ -69,7 +69,7 @@ function world() {
  * A machine running weevilsd with threads on: a clone of the project, a writer, a hub sync, the Threads service, and
  * fake engines (accounts with a quota each) that write session files like the real CLIs.
  */
-function machine(w: ReturnType<typeof world>, name: string, o: { dispatcher?: boolean; accounts: { provider: Provider; account: string; used: number }[]; failStarts?: number; moves?: ThreadsOptions['moves'] }) {
+function machine(w: ReturnType<typeof world>, name: string, o: { dispatcher?: boolean; accounts: { provider: Provider; account: string; used: number }[]; failStarts?: number; preferred?: Provider; quotaContinuity?: () => number | undefined; disabled?: Provider; moves?: ThreadsOptions['moves'] }) {
   const home = path.join(w.root, name)
   const data = path.join(home, '.local', 'share', 'weevils')
   const projects = path.join(home, 'projects')
@@ -107,6 +107,7 @@ function machine(w: ReturnType<typeof world>, name: string, o: { dispatcher?: bo
   const calls: { how: 'resume' | 'open'; provider: Provider; account: string; session: string; text: string }[] = []
   const act = (provider: Provider, session: string, cwd: string, text: string) => {
     const what = acts.shift() ?? 'answer'
+    if (what === 'launch-error') throw new Error('fixture launch failure')
     if (provider === 'claude') claudeTurn(home, cwd, session, text, what)
     else codexTurn(codexDir, cwd, session, text, what)
   }
@@ -136,10 +137,10 @@ function machine(w: ReturnType<typeof world>, name: string, o: { dispatcher?: bo
     o.accounts.map((a) => ({
       provider: a.provider,
       account: a.account,
-      signedIn: true,
+      signedIn: a.provider !== o.disabled,
       quota: async () => ({ ok: true, source: 'test', at: clock.t, windows: [{ kind: 'session', percent: quotas.get(`${a.provider}:${a.account}`)!, resetsAt: clock.t + 3 * 3600_000 }, { kind: 'week', percent: 5, resetsAt: clock.t + 5 * 86400_000 }] }),
     }))
-  const threads = new Threads({ sync, machine: name, dispatcher: !!o.dispatcher, preferred: 'claude', inboxFile: path.join(data, 'threads-inbox.jsonl'), projects: () => ['shop'], sources: engines, start, deliver: async () => {}, peers: () => peers, now: () => clock.t, log, ...(o.moves ? { moves: o.moves } : {}) })
+  const threads = new Threads({ sync, machine: name, dispatcher: !!o.dispatcher, preferred: o.preferred ?? 'claude', quotaContinuity: o.quotaContinuity, inboxFile: path.join(data, 'threads-inbox.jsonl'), projects: () => ['shop'], sources: engines, start, deliver: async () => {}, peers: () => peers, now: () => clock.t, log, ...(o.moves ? { moves: o.moves } : {}) })
   /** Every start sent here, finished. */
   const started = async () => {
     const out: StartResult[] = []
@@ -192,6 +193,7 @@ function codexTurn(codexDir: string, cwd: string, session: string, request: stri
     { timestamp: at, type: 'event_msg', payload: { type: 'user_message', message: request, images: [] } },
     { timestamp: at, type: 'response_item', payload: { type: 'function_call', name: 'exec_command', arguments: '{"cmd":"npm test"}', call_id: 'call_1' } },
     { timestamp: at, type: 'response_item', payload: { type: 'function_call_output', call_id: 'call_1', output: 'Tests: 3 passed' } },
+    ...(what === 'quota' ? [{ timestamp: at, type: 'event_msg', payload: { type: 'error', message: 'You hit your usage limit', codex_error_info: 'usage_limit_reached' } }] : []),
     ...(what === 'answer'
       ? [
           { timestamp: at, type: 'response_item', payload: { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: 'The cart shows the currency too; the tests pass.' }] } },
@@ -316,6 +318,71 @@ describe('threads in weevilsd: message → turn → dispatch → lease → engin
     expect(view.messages.filter((m) => m.role === 'user').map((m) => m.text)).toEqual(['Show prices with the currency'])
     expect(view.messages.at(-1)).toMatchObject({ role: 'assistant', text: 'The cart shows the currency too; the tests pass.' })
     noTrace(view)
+  }, 120_000)
+
+  for (const provider of ['claude', 'codex'] as const) it(`explicit quota permission continues ${provider} once, with identity, duplicate and future-turn protection`, async () => {
+    const w = world()
+    let since: number | undefined = T0
+    const other = provider === 'claude' ? 'codex' : 'claude'
+    const server = machine(w, 'server', { dispatcher: true, preferred: provider, quotaContinuity: () => since,
+      accounts: [{ provider: 'claude', account: accountHash('account-of-server'), used: 10 }, { provider: 'codex', account: 'c0c0c0', used: 10 }],
+      moves: { ask: () => { throw new Error('quota consent already granted') }, clear: () => {} } })
+    await server.sync.round()
+    await server.threads.start()
+    await tables(server, server)
+    server.acts.push('quota', 'answer')
+    const { thread: id } = await server.threads.accept(null, { text: 'Finish the pending export', project: 'shop', key: 'weevils:quota-fixture' })
+    await server.threads.step(id)
+    await server.started()
+    await server.settle()
+    const before = journal(w.hub, id)
+    const original = before.find(e => e.type === 'message' && e.role === 'user')!
+    expect(before.findLast(e => e.type === 'turn')).toMatchObject({ state: 'failed', reason: 'quota' })
+    await server.threads.step(id)
+    await server.started()
+    expect(server.calls).toHaveLength(2)
+    expect(server.calls[1]).toMatchObject({ provider: other })
+    await server.threads.step(id)
+    await server.started()
+    expect(server.calls).toHaveLength(2)
+    await server.settle()
+    const after = journal(w.hub, id)
+    expect(validateJournal(after)).toEqual([])
+    expect(after.filter(e => e.type === 'message' && e.role === 'user')).toEqual([original])
+    expect(after.filter(e => e.type === 'turn' && e.state === 'assigned').at(-1)).toMatchObject({ rule: 'quota', resume: true })
+    // Restarting the dispatcher and replaying the delivery cannot replay the completed turn.
+    server.threads.d.restart(w.clock.t)
+    await tables(server, server)
+    await server.threads.accept(id, { text: 'Finish the pending export', key: 'weevils:quota-fixture' })
+    await server.threads.step(id)
+    await server.started()
+    expect(server.calls).toHaveLength(2)
+    await server.threads.accept(id, { text: 'Now check the next export', key: 'weevils:future-fixture' })
+    await server.threads.step(id)
+    await server.started()
+    expect(server.calls).toHaveLength(3)
+    expect(server.calls[2].provider).toBe(other)
+    await server.settle()
+    server.threads.stop()
+  }, 120_000)
+
+  it('both exhausted keep pending without bouncing between providers', async () => {
+    const w = world()
+    const server = machine(w, 'server', { dispatcher: true, quotaContinuity: () => T0,
+      accounts: [{ provider: 'claude', account: accountHash('account-of-server'), used: 10 }, { provider: 'codex', account: 'c0c0c0', used: 10 }] })
+    await server.sync.round()
+    await tables(server, server)
+    server.acts.push('quota', 'quota')
+    const { thread: id } = await server.threads.accept(null, { text: 'Finish the export', project: 'shop' })
+    await server.threads.step(id); await server.started(); await server.settle()
+    await server.threads.step(id); await server.started(); await server.settle()
+    await server.threads.step(id); await server.started()
+    expect(server.calls).toHaveLength(2)
+    expect(journal(w.hub, id).findLast(e => e.type === 'turn')).toMatchObject({ state: 'held' })
+    server.threads.d.restart(w.clock.t)
+    await tables(server, server)
+    await server.threads.step(id); await server.started()
+    expect(server.calls).toHaveLength(2)
   }, 120_000)
 
   it('07 step 4: with moves agreed, a move to another account is proposed with the table\'s reason and held; nothing starts before the yes', async () => {
@@ -616,3 +683,51 @@ describe('the conversations list', () => {
     expect(ownTask('Show prices with the currency')).toBe(false)
   })
 })
+
+for (const disabled of [true, false]) it(`terminal weekly-limit regression is discovered without an app message (counterpart disabled: ${disabled})`, async () => {
+  const w = world()
+  const server = machine(w, 'server', { dispatcher: true, quotaContinuity: () => T0, disabled: disabled ? 'codex' : undefined,
+    accounts: [{ provider: 'claude', account: accountHash('account-of-server'), used: 10 }, { provider: 'codex', account: 'c0c0c0', used: 10 }] })
+  await server.sync.round()
+  await server.threads.start()
+  const session = crypto.randomUUID()
+  claudeTurn(server.home, server.repo, session, 'Finish the existing export', 'quota')
+  await server.settle()
+  const [line] = (await server.threads.list({})).threads
+  expect(line.state).toBe('working')
+  const id = line.thread
+  const original = journal(w.hub, id).find(e => e.type === 'message' && e.role === 'user')!
+  expect(original).toMatchObject({ source: 'claude' })
+  await server.threads.tick()
+  await server.started()
+  if (disabled) {
+    expect(server.calls).toHaveLength(0)
+    expect(journal(w.hub, id).findLast(e => e.type === 'turn')).toMatchObject({ state: 'held', reason: 'no-room' })
+  } else {
+    expect(server.calls).toHaveLength(1)
+    await server.settle()
+    expect(journal(w.hub, id).filter(e => e.type === 'message' && e.role === 'user')).toEqual([original])
+    expect(validateJournal(journal(w.hub, id))).toEqual([])
+  }
+  server.threads.stop()
+}, 120_000)
+
+it('failed quota handoff remains pending without replaying the launch', async () => {
+  const w = world()
+  const server = machine(w, 'server', { dispatcher: true, quotaContinuity: () => T0,
+    accounts: [{ provider: 'claude', account: accountHash('account-of-server'), used: 10 }, { provider: 'codex', account: 'c0c0c0', used: 10 }] })
+  await server.sync.round()
+  await tables(server, server)
+  server.acts.push('quota', 'launch-error')
+  const { thread: id } = await server.threads.accept(null, { text: 'Complete the pending export', project: 'shop' })
+  await server.threads.step(id); await server.started(); await server.settle()
+  await server.threads.step(id)
+  expect(await server.started()).toEqual([expect.objectContaining({ ok: false })])
+  await server.threads.step(id); await server.started()
+  expect(server.calls).toHaveLength(2)
+  expect(journal(w.hub, id).findLast(e => e.type === 'turn')).toMatchObject({ state: 'held', reason: 'no-room' })
+  server.threads.d.restart(w.clock.t)
+  await tables(server, server)
+  await server.threads.step(id); await server.started()
+  expect(server.calls).toHaveLength(2)
+}, 120_000)

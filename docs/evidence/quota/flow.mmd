@@ -1,0 +1,14 @@
+flowchart TD
+  A[Authorized conversation] --> B{Confirmed usage limit?}
+  B -->|No| C[Normal stop rules]
+  B -->|Yes| D{Permission and source OK?}
+  D -->|No| E[Wait with existing owner]
+  D -->|Yes| F{Eligible local counterpart?}
+  F -->|No| E
+  F -->|Yes| G[One dispatch and lease]
+  G --> H[Same thread and work]
+  H -->|Another failure| E
+%% Evidence: journal recorded failed/quota; provider source had no weevils filing key.
+%% Tested: both directions, original message equality, duplicate delivery, restart,
+%% future turns, exhausted counterparts, terminal discovery and disabled engine.
+%% Old failures, manual stops, approvals and scheduler ownership remain barriers.

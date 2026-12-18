@@ -37,6 +37,15 @@ export function filedByWeevils(events: readonly JournalEvent[], t: Turn): boolea
   return m?.type === 'message' && (m.source === 'weevils' || m.source === 'connector') && !!m.key
 }
 
+/** A confirmed, future quota interruption of an ordinary request. Scheduler/signed work keeps its owner. */
+export function quotaPending(events: readonly JournalEvent[], t: Turn, consentSince?: number): boolean {
+  if (!consentSince || !waitsForEngine(t) || (t.state === 'held' && t.held?.reason !== 'no-room')) return false
+  const message = events.find(e => e.id === t.message)
+  if (message?.type !== 'message' || message.role !== 'user') return false
+  const failed = events.find(e => e.type === 'turn' && e.turn === t.turn && e.state === 'failed' && e.reason === 'quota')
+  return failed?.type === 'turn' && failed.reason === 'quota' && Date.parse(failed.at) >= consentSince
+}
+
 /** When the turn last moved by itself: its last event that is not a hold (a hold only says why it still waits). */
 export function movedAt(events: readonly JournalEvent[], turn: number): number {
   const e = events.findLast((x): x is TurnEvent => x.type === 'turn' && x.turn === turn && x.state !== 'held')
@@ -53,8 +62,8 @@ export function movedAt(events: readonly JournalEvent[], turn: number): number {
  * - Filed by weevils, and it has waited more than an hour since it last moved, unless it is held for `no-room` (the
  *   app promised a time for that one): `expired` when no engine ever had it, else `stopped`.
  */
-export function liveness(events: readonly JournalEvent[], t: Turn, since: number, now: number): Liveness {
-  if (!filedByWeevils(events, t)) return 'theirs'
+export function liveness(events: readonly JournalEvent[], t: Turn, since: number, now: number, consentSince?: number): Liveness {
+  if (!filedByWeevils(events, t) && !quotaPending(events, t, consentSince)) return 'theirs'
   const ran = t.attempts.some((a) => a.ran)
   const moved = movedAt(events, t.turn)
   if (moved < since) return ran ? 'stopped' : 'expired'

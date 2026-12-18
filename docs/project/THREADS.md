@@ -131,3 +131,9 @@
 - **Next:** Confirm the open diagram and related blocks on a physical iPhone/PWA. Desktop and phone browser emulation cover console, light, dark, aurora and 2003; source, full screen and reduced motion are verified. No physical-device review is claimed.
 - **Requests:** r1466
 - **Updated:** 2026-12-18
+
+## Quota continuity · ordinary threads and weevboss coverage
+- **Waits on:** agent · since 2026-12-18
+- **Next:** Verify deployment and persisted permission readback with the adaptive backend owner. Ordinary thread fixtures cover both directions, duplicate delivery, future turns, restart, terminal origins and exhausted/disabled engines. Scheduler runs remain with their owner; approval-specific policies are held conservatively. No old interrupted session is restarted.
+- **Requests:** r1007
+- **Updated:** 2026-12-18

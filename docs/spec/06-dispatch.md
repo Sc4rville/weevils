@@ -282,6 +282,20 @@ which would have started the day those came back. The rule now (`server/weevbook
   took it, and its recovery removed that write's record (`ENOENT … weevbook/tx/<id>.json.next`). `withBook` now
   queues its callers; one made inside another runs within it.
 
+### Explicit quota continuity (r1007)
+
+`weevils weevbook quota-continuity on|off|status` persists a separate permission, off by default, with the time it
+was granted. Only ordinary requests whose first confirmed quota failure is after that time qualify. This includes
+terminal-originated requests without changing their source, author, message id or key. A dispatcher run still must
+consider the turn live. Terminal failures are discovered from changed thread refs even without an inbox message.
+
+The dispatcher may place one continuation on the connected and enabled counterpart, on the same machine and its
+current account. The assigned rule `quota` is the durable one-attempt fence. The source's working folder stays in
+place; normal start, checkpoint, handoff and lease checks apply. No eligible engine, or a failed continuation, stays
+held without bouncing. Manual stops, closed sessions, pending approvals, restricted source and scheduler-owned runs
+are not taken over. Approval-specific policies without a portable equivalent are held conservatively. Changing this
+permission does not change model preferences, engine connections, accounts or the legacy relay settings.
+
 ### Moves are agreed (07, step 4)
 
 Decided with the vault's step 4 ([07](07-vault.md#moving-a-conversation)): a conversation changes account, machine or

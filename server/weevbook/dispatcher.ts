@@ -7,6 +7,7 @@
 // write `held` events, or call the chosen engine's machine with the instruction. `decide` (dispatch.ts) chooses; this
 // file only keeps what the choice needs between two looks.
 
+import { quotaPending } from './live.ts'
 import { accountOf, decide, release, reserve, settle, threadFacts, QUOTA_FRESH, type DecideInput, type Decision, type MachineFacts, type Quota, type Reservation, type Table } from './dispatch.ts'
 import { parseEngine, type JournalEvent, type Provider } from './journal.ts'
 import { holdAll, next, type Turn, type TurnChange } from './turn.ts'
@@ -150,6 +151,8 @@ export interface PlaceOptions {
   cloneable: boolean
   /** The chosen engine's machine can be called now. False: it is marked as not answering and the table is read again. */
   direct: (machine: string) => boolean
+  quotaContinuity?: number
+  quotaEngineAllowed?: (engine: string) => boolean
   reread?: (account: string, now: number) => Quota | null
   accounts?: Iterable<string>
   /** Every decision taken, with its input (the simulator checks them; weevilsd logs them). */
@@ -234,7 +237,24 @@ export class Dispatcher {
         preferred: this.preferred,
         tz: userTz(),
       }
-      const d = decide(freeze(input))
+      const qt = turns[n.turn - 1]
+      if (quotaPending(journal, qt, o.quotaContinuity)) {
+        const from = parseEngine(qt.attempts.at(-1)?.engine ?? '')
+        if (from) {
+          // Every confirmed quota attempt stays blocked for this pending turn, even after a stale engines publish.
+          const blocked = new Set(qt.attempts.filter(a => a.end?.state === 'failed' && a.end.reason === 'quota').map(a => accountOf(a.engine)))
+          const used = qt.attempts.some(a => a.rule === 'quota')
+          input.table = { ...input.table, machines: input.table.machines.filter(m => m.machine === from.machine).map(m => ({ ...m, engines: m.engines.filter(e => {
+            const parsed = parseEngine(e.engine)
+            return !used && o.quotaEngineAllowed?.(e.engine) !== false && parsed?.provider !== from.provider && !blocked.has(accountOf(e.engine))
+          }) })) }
+          input.thread = { ...input.thread, last: null, history: true }
+        }
+      }
+      let d = decide(freeze(input))
+      if (quotaPending(journal, qt, o.quotaContinuity)) {
+        d = d.engine ? { ...d, rule: 'quota', rung: 3 } : { ...d, hold: 'no-room' }
+      }
       o.record?.({ thread, turn: n.turn, attempt: n.attempt, input, output: d })
       if (!d.engine) {
         this.holds.set(thread, { turn: n.turn, at: now, version: this.engines.version })

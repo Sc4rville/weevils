@@ -9,6 +9,8 @@
 //
 // index.ts calls startThreads once; nothing here runs with the switch off.
 
+import { readQuotaContinuity } from './quota-continuity.ts'
+import { aiAllowed, switchedOff } from './ai-consent.ts'
 import type http from 'node:http'
 import path from 'node:path'
 import type { Message, Session } from '../shared/api.ts'
@@ -105,17 +107,26 @@ export function startThreads(o: ThreadsAppOptions): ThreadsApp {
       await w.createIn(l.cwd, l.title, l.text, [], {}, l.provider, l.session ?? undefined)
     },
   }
-  const start = (ins: Instruction) =>
-    startTurn({ sync, sessionsFile, dataDir: o.dataDir, machine: o.machine, home: o.home, claudeDir: o.claudeDir, codexDir: o.codexDir, roots: o.roots, projectsDir: o.projectsDir, launch, folderOf, vault: o.vault?.(), log: o.log }, ins)
+  const start = async (ins: Instruction): Promise<StartResult> => {
+    if (ins.rule === 'quota') {
+      const p = readQuotaContinuity()
+      const events = await sync.book.peekEvents(ins.thread) ?? []
+      const leg = events.findLast(e => e.type === 'leg.start')
+      const provider = ins.engine.startsWith('claude:') ? 'claude' : 'codex'
+      if (!p.enabled || !aiAllowed(provider) || switchedOff(provider) || leg?.type !== 'leg.start' || !w.quotaContinuationAllowed(leg.session))
+        return { ok: false, why: 'stale', detail: 'quota continuation permission or source state changed' } // i18n-ignore: scheduler diagnostic
+    }
+    return startTurn({ sync, sessionsFile, dataDir: o.dataDir, machine: o.machine, home: o.home, claudeDir: o.claudeDir, codexDir: o.codexDir, roots: o.roots, projectsDir: o.projectsDir, launch, folderOf, vault: o.vault?.(), log: o.log }, ins)
+  }
   const sources = (): EngineSource[] => {
     const out: EngineSource[] = []
     const claude = providerStatus('claude')
     const a = accounts()
     for (const f of a ? a.folders() : [{ id: MAIN, dir: null, logged: claude.logged }]) {
-      out.push({ provider: 'claude', account: claudeAccountOf(f.dir, o.home), signedIn: claude.installed && f.logged, quota: () => (a ? a.quotaOf(f.id) : claudeQuota()) })
+      out.push({ provider: 'claude', account: claudeAccountOf(f.dir, o.home), signedIn: aiAllowed('claude') && !switchedOff('claude') && claude.installed && f.logged, quota: () => (a ? a.quotaOf(f.id) : claudeQuota()) })
     }
     const codex = providerStatus('codex')
-    out.push({ provider: 'codex', account: accountOf('codex', o.home, path.dirname(o.codexDir)), signedIn: codex.installed && codex.logged, quota: codexQuota })
+    out.push({ provider: 'codex', account: accountOf('codex', o.home, path.dirname(o.codexDir)), signedIn: aiAllowed('codex') && !switchedOff('codex') && codex.installed && codex.logged, quota: codexQuota })
     return out
   }
   const peers = (): Peer[] =>
@@ -132,6 +143,17 @@ export function startThreads(o: ThreadsAppOptions): ThreadsApp {
     machine: o.machine,
     dispatcher: o.dispatcher,
     preferred: o.preferred,
+    quotaEngineAllowed: engine => {
+      const a = accounts()
+      const dir = a?.folders().find(f => f.id === a.active)?.dir ?? null
+      const expected = engine.startsWith('claude:') ? claudeAccountOf(dir, o.home) : accountOf('codex', o.home, path.dirname(o.codexDir))
+      return engine.split('@')[0] === `${engine.split(':')[0]}:${expected}`
+    },
+    quotaAllowed: events => {
+      const leg = events.findLast(e => e.type === 'leg.start')
+      return leg?.type === 'leg.start' && w.quotaContinuationAllowed(leg.session)
+    },
+    quotaContinuity: () => { const p = readQuotaContinuity(); return p.enabled ? p.since : undefined },
     inboxFile: path.join(o.dataDir, 'threads-inbox.jsonl'),
     projects: () => repos().map((r) => slugify(r)).filter(Boolean),
     sources,

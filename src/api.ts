@@ -166,7 +166,7 @@ export const api = {
   /** A capture from next's camera, kept in the library (server/captures.ts); back comes the message that carries it. */
   capture: (body: { data: string; context: Record<string, unknown>; text: string; to: string; feedback: boolean }) =>
     call<{ id: string; file: string; message: string; note: string; here: boolean }>('POST', '/api/captures', body),
-  modelControls: (id: string) => call<ModelControls>('GET', id === '__main' ? '/api/main/model-controls' : `/api/sessions/${enc(id)}/model-controls`),
+  modelControls: (id: string, engine?: Tool) => call<ModelControls>('GET', id === '__main' ? `/api/main/model-controls${engine ? `?engine=${enc(engine)}` : ''}` : `/api/sessions/${enc(id)}/model-controls`),
   setModelControls: (id: string, value: ModelSelection) => call<ModelControls>('POST', id === '__main' ? '/api/main/model-controls' : `/api/sessions/${enc(id)}/model-controls`, value),
   command: (id: string, command: string) => call<{ ok: true }>('POST', `/api/sessions/${enc(id)}/command`, { command }),
   mainCommand: (command: string) => call<{ ok: true }>('POST', '/api/main/command', { command }),

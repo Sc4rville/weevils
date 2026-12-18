@@ -1870,7 +1870,7 @@ const routes: [string, RegExp, Handler][] = [
   }],
   ['GET', /^\/api\/sessions\/([^/]+)\/model-controls$/, async (_req,res,_u,[id]) => json(res,200,await w.modelControls(decodeURIComponent(id)))],
   ['POST', /^\/api\/sessions\/([^/]+)\/model-controls$/, async (req,res,_u,[id]) => json(res,200,await w.modelControls(decodeURIComponent(id),await readBody(req)))],
-  ['GET', /^\/api\/main\/model-controls$/, async (_req,res) => json(res,200,await w.modelControls('__main'))],
+  ['GET', /^\/api\/main\/model-controls$/, async (_req,res,u) => json(res,200,await w.modelControls('__main',undefined,u.searchParams.get('engine')??undefined))],
   ['POST', /^\/api\/main\/model-controls$/, async (req,res) => json(res,200,await w.modelControls('__main',await readBody(req)))],
   ['POST', /^\/api\/sessions\/([^/]+)\/command$/, async (req, res, _u, [id]) => {
     const body = await readBody(req)

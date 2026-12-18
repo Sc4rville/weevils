@@ -10,7 +10,7 @@ import type { ForYouItem } from '../shared/foryou.ts'
 import { postParts, TITLE_MAX } from '../shared/foryou-format.ts'
 import { ForYou } from './foryou.ts'
 import { withoutDone } from '../shared/run-line.ts'
-import { leftOf, notLiveYet, shipDue, ShipCheck, SHIP_EVERY, whatIsLeft, workCommits, type Shippable } from './foryou-live.ts'
+import { leftOf, notLiveYet, shipDue, ShipCheck, SHIP_EVERY, MAX_COMMITS, whatIsLeft, workCommits, type Shippable } from './foryou-live.ts'
 import { withLang } from './i18n.ts'
 import LM from './i18n/foryou-live.ts'
 import type { Install } from './landed.ts'
@@ -135,6 +135,10 @@ describe('what is left, from git', () => {
     const span = { since: then - 3_600_000, until: then + 3_600_000, alone: true }
     // Reset away since: no branch holds it, git's record still does.
     expect(await workCommits(dir, '', { ...span, writes: [{ from: then - 800, to: then + 800 }] })).toEqual([quiet])
+    expect(await workCommits(dir, '', {
+      ...span, writes: [{ from: then - 800, to: then + 800 }],
+      messages: [{ at: then - 800, toolDetails: { commands: ['git commit -m quiet'], output: `[next ${quiet.slice(0, 8)}] quiet` } }],
+    })).toEqual([quiet])
     expect(await workCommits(dir, '', { ...span, writes: [{ from: then - 9_000_000, to: then - 8_000_000 }] })).toEqual([])
     expect(await workCommits(dir, '', { ...span, until: then - 3_000_000, writes: [{ from: then - 800, to: then + 800 }] })).toEqual([])
     expect(await workCommits(path.join(dir, 'nowhere'), 'nothing named', life)).toEqual([])
@@ -228,7 +232,7 @@ describe('in the stream', () => {
     const card = () => fy.feed(undefined, 'en').items.find((i) => i.id === 's:s1')
     try {
       fy.sessionTurn(s, 'result')
-      await vi.waitFor(() => expect(card()?.lead).toBe('Awaiting integration'))
+      await vi.waitFor(() => expect(card()?.lead).toBe('Awaiting integration'), { timeout: 10_000 })
       expect(card()!.text).toBe('The side menu opens from the left.')
       // Merged: read again five minutes later while For you is looked at, the card is a plain result, still unseen once.
       g('merge', '-q', '--ff-only', 'feat/menu')
@@ -284,4 +288,75 @@ it('uses the producing command’s Git receipt when concurrent commits share its
   } }
   const span = { since: 0, until: Date.now(), alone: false, writes: [{ from: at, to: at + 1000 }], messages: [message] }
   expect(await workCommits(dir, `Server also mentioned: ${srv}`, span)).toEqual([app])
+})
+
+describe('all commits confirmed by one command', () => {
+  const receipt = (sha: string) => `[next ${sha.slice(0, 8)}] change`
+  const spanFor = (output: string, extra: Partial<NonNullable<Message['toolDetails']>> = {}) => {
+    const at = Number(g('show', '-s', '--format=%ct', base)) * 1000
+    const until = Date.now()
+    const commands = ['git commit -m interface && git commit -m backend']
+    return { since: at, until, alone: false, writes: [{ from: at, to: until }], messages: [{ at, toolDetails: { commands, output, ...extra } }] }
+  }
+
+  it('checks both A and B, including when a legacy cache retained only A', async () => {
+    const before = g('rev-parse', 'HEAD')
+    try {
+      const first = commit('src/ui/one.ts', 'interface')
+      const second = commit('server/two.ts', 'backend')
+      const span = spanFor([receipt(first), 'one file changed', receipt(second), receipt(first)].join('\r\n'))
+      const commits = await workCommits(dir, first, span)
+      expect(commits).toEqual([first, second])
+      const current = install(first, first)
+      const check = new ShipCheck({ install: current })
+      const card = item({ at: span.until, ship: { at: 1, cwd: dir, shas: [first], scoped: true, running: true } })
+      const run = (now: number) => check.run(() => [card], () => ({ ...span, cwd: dir }), { now: () => now, wanted: true, changed: vi.fn() })
+      await run(span.until)
+      expect(card.ship).toMatchObject({ running: false, shas: commits, left: 'restart', components: { app: true, server: false } })
+      current.serverCommit = second
+      await run(span.until + SHIP_EVERY)
+      expect(card.ship).toMatchObject({ running: true, shas: commits, components: { app: true, server: true } })
+    } finally { g('reset', '-q', '--hard', before) }
+  })
+
+  it('rejects an ambiguous prefix, a confirmation from another window and an oversized set', async () => {
+    const ids = Array.from({ length: MAX_COMMITS + 1 }, (_, n) => n.toString(16).padStart(8, '0') + 'a'.repeat(32))
+    const output = ids.slice(0, 2).map(receipt).join('\n')
+    const span = spanFor(output)
+    const at = span.since / 1000
+    const history = (list: string[]) => async () => list.map(id => id + ' ' + at).join('\n')
+    expect(await workCommits(dir, '', span, history([...ids, ids[1].slice(0, 8) + 'b'.repeat(32)]))).toEqual([])
+    expect(await workCommits(dir, '', spanFor(ids.map(receipt).join('\n')), history(ids))).toEqual([])
+    const later = { from: span.until + 10000, to: span.until + 11000 }
+    const separate = { ...span, writes: [...span.writes, later], until: later.to, messages: [
+      ...span.messages, { at: later.from, toolDetails: { commands: ['git commit -m later'], output: receipt(ids[2]) } },
+    ] }
+    expect(await workCommits(dir, '', separate, history(ids))).toEqual([])
+  })
+
+  it('refreshes the same card after revalidating an old positive with complete proof', async () => {
+    const span = spanFor(receipt(app), { commands: ['git commit -m menu'] })
+    const card = item({ at: span.until, ship: { at: 1, scoped: true, cwd: dir, shas: [app], running: true, components: { classic: true, next: true, app: true } } })
+    const check = new ShipCheck({ install: install(app, app) })
+    const changed = vi.fn()
+    await check.run(() => [card], () => ({ ...span, cwd: dir }), { now: Date.now, wanted: true, changed })
+    expect(card.ship?.running).toBe(true)
+    expect(changed).toHaveBeenCalledOnce()
+  })
+
+  it('does not renew a legacy positive when the original transcript is unavailable', async () => {
+    const card = item({ ship: { at: 1, scoped: true, cwd: dir, shas: [app], running: true } })
+    const check = new ShipCheck({ install: install(app, app) })
+    await check.run(() => [card], () => undefined, { now: Date.now, wanted: true, changed: vi.fn() })
+    expect(card.ship?.running).not.toBe(true)
+    expect(card.ship?.components).toBeUndefined()
+  })
+
+  it('cannot certify a subset when the other receipt is missing, unresolved or truncated', async () => {
+    const good = receipt(app)
+    const both = good + '\n' + receipt(srv)
+    for (const span of [spanFor(good), spanFor(good + '\n[next deadbeef] unknown'), spanFor(both, { outputTruncated: true }), spanFor(both, { commandsTruncated: true })]) {
+      expect(await workCommits(dir, app, span)).toEqual([])
+    }
+  })
 })

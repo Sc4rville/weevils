@@ -25,7 +25,8 @@ export interface Ship {
   running?: boolean
   components?: { app?: boolean; server?: boolean; classic?: boolean; next?: boolean }
   shas?: string[]
-  scoped?: boolean
+  /** Legacy true cached only the first confirmation in each command. */
+  scoped?: boolean | 'all-confirmations'
   cwd?: string
   at: number
 }
@@ -38,7 +39,7 @@ export const SHIP_DAYS = 3
 export const SHIP_EVERY = 5 * 60_000
 const STARTED = Date.now()
 /** Persisted positive results must be revalidated after restart and while viewed. */
-export const currentShip = (s?: Ship): boolean => !!s && s.at >= STARTED && Date.now() - s.at <= SHIP_EVERY + 60_000
+export const currentShip = (s?: Ship): boolean => !!s && s.scoped !== true && s.at >= STARTED && Date.now() - s.at <= SHIP_EVERY + 60_000
 
 const quickGit: Git = (dir, args) =>
   new Promise((resolve) => execFile('git', ['-C', dir, ...args], { timeout: 5_000, maxBuffer: 1024 * 1024 }, (e, out) => resolve(e ? null : String(out))))
@@ -64,20 +65,70 @@ export interface Span {
   messages?: Pick<Message, 'at' | 'toolDetails'>[]
 }
 
-/** The commits made in the repository while one of these commands ran (a second of slack), the newest first: read
- *  from every branch's and folder's own record (the reflog), in one call. */
-async function madeDuring(cwd: string, writes: { from: number; to: number }[], git: Git): Promise<string[]> {
+type Write = NonNullable<Span['writes']>[number]
+type Candidate = { sha: string; at: number }
+const during = (w: Write, c: Candidate) => c.at >= w.from - 1500 && c.at <= w.to + 1500
+
+const receiptIds = (output = '') =>
+  [...output.matchAll(/^\[[^\]\r\n]+ ([a-f0-9]{4,64})\](?=\s|$)/gm)].map(m => m[1])
+
+/** One bounded history read. Never use a partial log to disambiguate a short id. */
+async function madeDuring(cwd: string, writes: Write[], git: Git, messages: Span['messages']): Promise<Candidate[] | null> {
   if (!writes.length) return []
-  const from = Math.floor(Math.min(...writes.map((w) => w.from)) / 1000) - 1
-  const to = Math.ceil(Math.max(...writes.map((w) => w.to)) / 1000) + 1
-  const log = (await git(cwd, ['log', '--reflog', '--no-merges', '-n', '300', `--since=${from}`, `--until=${to}`, '--format=%H %ct'])) ?? ''
-  const out: string[] = []
-  for (const l of log.split('\n')) {
-    const [sha, ct] = l.trim().split(' ')
+  const from = Math.floor((Math.min(...writes.map(w => w.from)) - 1500) / 1000)
+  const to = Math.ceil((Math.max(...writes.map(w => w.to)) + 1500) / 1000)
+  // Explicit revisions include commits no longer on a branch. Walking every
+  // reflog is expensive and only needed for older records without ids.
+  const calls = new Set(writes.map(w => w.from))
+  const ids = new Set(messages?.flatMap(m => calls.has(m.at) ? receiptIds(m.toolDetails?.output) : []))
+  if (ids.size > 300) return null
+  const refs = Array.from(ids, id => `${id}^{commit}`)
+  const log = await git(cwd, ['log', ids.size ? '--all' : '--reflog', '-n', '301',
+    `--since=${from}`, `--until=${to}`, '--format=%H %ct', ...refs, '--'])
+  if (log === null) return null
+  const lines = log.trim().split('\n').filter(Boolean)
+  if (lines.length > 300) return null
+  const out: Candidate[] = []
+  for (const line of lines) {
+    const [sha, ct] = line.trim().split(' ')
     const at = Number(ct) * 1000
-    if (/^[0-9a-f]{40,64}$/.test(sha ?? '') && writes.some((w) => at >= w.from - 1500 && at <= w.to + 1500) && !out.includes(sha)) out.push(sha)
+    if (!/^[0-9a-f]{40,64}$/.test(sha) || !Number.isFinite(at)) return null
+    if (writes.some(w => during(w, { sha, at }))) out.push({ sha, at })
   }
   return out
+}
+
+/** Each confirmation must resolve uniquely inside its own command's time window.
+ * A missing or ambiguous receipt invalidates the batch, including any earlier matches.
+ * undefined means no receipt-based attribution was available (older transcripts). */
+function confirmedCommits(writes: Write[], messages: Span['messages'], made: Candidate[]): string[] | undefined {
+  if (!writes.length) return undefined
+  if (!messages) {
+    // Older transcripts recorded only time windows. An empty or ambiguous
+    // window cannot be filled in by a different write or the closing words.
+    return writes.every(w => made.filter(c => during(w, c)).length === 1) ? undefined : []
+  }
+  const receipts = new Set<string>()
+  for (const w of writes) {
+    const calls = messages.filter(m => m.at === w.from && m.toolDetails)
+    if (calls.length !== 1) return []
+    const details = calls[0].toolDetails!
+    if (details.outputTruncated || details.commandsTruncated) return []
+    const local = new Set<string>()
+    for (const id of receiptIds(details.output)) {
+      const matches = made.filter(c => c.sha.startsWith(id) && during(w, c))
+      if (matches.length !== 1) return []
+      local.add(matches[0].sha)
+    }
+    // A quiet second commit, an omitted result or a cut-off confirmation must
+    // never turn a single visible receipt into proof of the entire command.
+    const expected = details.commands.reduce((n, cmd) =>
+      n + (cmd.match(/\bgit\b[^\n|;&]*?\scommit(?=\s|$|[;&|])/g)?.length ?? 0), 0)
+    if (local.size < expected || (!local.size && made.some(c => during(w, c)))) return []
+    for (const sha of local) receipts.add(sha)
+    if (receipts.size > MAX_COMMITS) return []
+  }
+  return [...receipts]
 }
 
 const secs = (ms: number) => String(Math.floor(ms / 1000))
@@ -86,28 +137,19 @@ const secs = (ms: number) => String(Math.floor(ms / 1000))
  *  only where they can only be its own: a linked worktree no other session works in (a main checkout also holds what
  *  other sessions and the person merge into it), and never after its card (later work is not its). */
 export async function workCommits(cwd: string, words: string, span: Span, git: Git = quickGit): Promise<string[]> {
+  const writes = (span.writes ?? []).filter(w => w.from >= span.since && w.from <= span.until && w.to <= span.until + 60_000)
+  const made = await madeDuring(cwd, writes, git, span.messages)
+  if (!made) return []
+  const confirmed = confirmedCommits(writes, span.messages, made)
+  if (confirmed !== undefined) return confirmed
   const dirs = span.alone ? (await git(cwd, ['rev-parse', '--path-format=absolute', '--git-dir', '--git-common-dir']))?.trim().split('\n') : undefined
   const linked = dirs?.length === 2 && dirs[0] !== dirs[1]
-  const own = linked ? ((await git(cwd, ['log', '--no-merges', '-n', String(MAX_COMMITS), `--since=${secs(span.since)}`, `--until=${secs(span.until + 60_000)}`, '--format=%H', 'HEAD'])) ?? '') : ''
-  const writes = (span.writes ?? []).filter(w => w.from >= span.since && w.from <= span.until && w.to <= span.until + 60_000)
-  const made = await madeDuring(cwd, writes, git)
-  // Prefer Git's own commit confirmations in this session to coincident writes
-  // in other worktrees. A quoted revision or the integration branch tip alone
-  // does not identify which change the session produced.
-  const receipts = new Set<string>()
-  for (const message of span.messages ?? []) {
-    if (!message.toolDetails?.output || !writes.some(w => w.from === message.at)) continue
-    const match = /^\[[^\]\n]+ ([a-f0-9]{7,40})\] /m.exec(message.toolDetails.output)
-    if (!match) continue
-    const matches = made.filter(sha => sha.startsWith(match[1]))
-    if (matches.length === 1) receipts.add(matches[0])
-  }
-  if (receipts.size && receipts.size <= MAX_COMMITS) return [...receipts]
+  const own = linked ? ((await git(cwd, ['log', '--no-merges', '-n', String(MAX_COMMITS + 1), `--since=${secs(span.since)}`, `--until=${secs(span.until + 60_000)}`, '--format=%H', 'HEAD'])) ?? '') : ''
   const full = own.split('\n').map((s) => s.trim()).filter((s) => /^[0-9a-f]{40,64}$/.test(s))
   // One commit named twice (a short id in the words or the transcript, its full id in the log) is read once.
   const all: string[] = []
-  for (const c of [...commitsIn(words), ...made, ...full]) if (!all.some((x) => x.startsWith(c) || c.startsWith(x))) all.push(c)
-  return all.slice(0, MAX_COMMITS)
+  for (const c of [...commitsIn(words), ...made.map(c => c.sha), ...full]) if (!all.some((x) => x.startsWith(c) || c.startsWith(x))) all.push(c)
+  return all.length > MAX_COMMITS ? [] : all
 }
 
 /** A commit on no branch that ships still waits for a merge: held by a local branch (or the folder's own detached HEAD),
@@ -245,19 +287,24 @@ export class ShipCheck {
         this.again = false
         let moved = false
         for (const i of items().filter((x) => shipDue(x, o.now(), o.wanted)).filter(x => x.ship?.shas?.length || from(x.sessionId!) !== undefined).sort((a,b) => (a.ship?.at ?? 0) - (b.ship?.at ?? 0) || b.at - a.at).slice(0,12)) {
-          const before = JSON.stringify([i.ship?.left, i.ship?.running, i.ship?.components])
+          // Even the same verdict is new to the UI after stale evidence was withdrawn.
+          const state = (s?: Ship) => JSON.stringify([s?.left, s?.running, s?.components, !!s?.running && currentShip(s)])
+          const before = state(i.ship)
           // Older checks may have kept only the most recent test or packaging revisions.
-          const source = i.ship?.scoped ? undefined : from(i.sessionId!)
-          if (i.ship?.shas?.length && !source?.messages?.length) {
+          const source = i.ship?.scoped === 'all-confirmations' && i.ship.shas?.length ? undefined : from(i.sessionId!)
+          if (i.ship?.scoped === true && !source?.messages?.length) {
+            // A legacy subset cannot be upgraded by rechecking only its known hashes.
+            i.ship = { scoped: true, at: o.now() }
+          } else if (i.ship?.shas?.length && !source?.messages?.length) {
             const r = await this.reread(i.ship.cwd ?? '', i.ship.shas ?? []).catch(() => ({ shas: [] }) as { left?: Left; shas: string[] })
             i.ship = { ...r, scoped: i.ship.scoped, cwd: i.ship.cwd, at: o.now() }
           } else {
             const where = source ?? from(i.sessionId!)
             if (where === undefined) continue
             const r = where ? await this.read(where.cwd, i.body || i.text, { since: where.since, until: i.at, alone: where.alone, writes: where.writes, messages: where.messages }).catch(() => ({ shas: [] }) as { left?: Left; shas: string[] }) : { shas: [] }
-            i.ship = { ...r, scoped: !!where?.messages?.length, ...(where ? { cwd: where.cwd } : {}), at: o.now() }
+            i.ship = { ...r, scoped: where?.messages?.length ? 'all-confirmations' : false, ...(where ? { cwd: where.cwd } : {}), at: o.now() }
           }
-          if (JSON.stringify([i.ship.left, i.ship.running, i.ship.components]) !== before) moved = true
+          if (state(i.ship) !== before) moved = true
         }
         if (moved) o.changed()
       } while (this.again)

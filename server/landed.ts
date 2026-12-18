@@ -109,7 +109,7 @@ export async function landedState(cwd: string, commit: string, o: { git?: Git; e
   const common = async (d: string) => (await git(d, ['rev-parse', '--path-format=absolute', '--git-common-dir']))?.trim()
   const mine = await common(cwd)
   if (!mine || mine !== (await common(install.root))) return out
-  const changed = await git(cwd, ['show', '--format=', '--name-only', '--no-renames', sha])
+  const changed = await git(cwd, ['show', '--format=', '--name-only', '--no-renames', ...(o.scopeWeb ? ['--diff-merges=first-parent'] : []), sha])
   if (changed === null && o.scopeWeb) return out
   const files = (changed ?? '').split('\n').map(f => f.trim()).filter(f => f && (!o.scopeWeb || !/\.(test|spec)\.[cm]?[jt]sx?$/.test(f)))
   const needs = partsOf(files)

@@ -3,6 +3,9 @@ import { defineMessages } from '../i18n.ts'
 /** A session's result card while its work is not live yet (server/foryou-live.ts): its title, what is left. */
 export default defineMessages({
   fr: {
+    next: 'Disponible dans Next',
+    integrated: 'Intégré au code · pas encore en service',
+    nextSplit: 'Interface Next disponible · serveur inchangé',
     split: 'Interface intégrée · moteur en préparation',
     preview: 'Aperçu · pas encore dans votre app',
     preparing: 'Intégration en cours · pas encore dans votre app',
@@ -14,6 +17,9 @@ export default defineMessages({
     'build+restart': 'Préparation en cours',
   },
   en: {
+    next: 'Available in Next',
+    integrated: 'Integrated into the code · not live yet',
+    nextSplit: 'Next interface available · server unchanged',
     split: 'Interface included · backend being prepared',
     preview: 'Preview · not in your app yet',
     preparing: 'Being integrated · not in your app yet',

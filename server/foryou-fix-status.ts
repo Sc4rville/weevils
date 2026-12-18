@@ -15,14 +15,20 @@ export function fixStatus(item: ForYouItem, ship?: Ship): ForYouItem {
   const unboundRecap = item.kind === 'boss' && item.id.startsWith('d:') && !item.workstream
   if (!relevant && !unboundRecap) return item
   const current = currentShip(ship)
+  const parts = current ? ship?.components : undefined
+  const nextOnly = parts?.next === true && parts.classic !== true
+  const split = (parts?.app === true || nextOnly) && parts?.server === false
   const state = current && ship?.running ? 'running' :
+    split ? 'preparing' :
     item.evidence?.level === 'demonstrated' && (!ship?.left || ship.left === 'merge') ? 'preview' :
     ship?.left ? 'preparing' : 'unknown'
   const out = { ...item, fixStatus: state } as ForYouItem
   // Use one existing headline slot; never juxtapose an unproven generated success headline.
-  const split = current && ship?.components?.app === true && ship?.components?.server === false
+  const t = tr(M)
+  const head = split ? (nextOnly ? t.nextSplit : t.split) :
+    nextOnly ? t.next : current && ship?.left && ship.left !== 'merge' ? t.integrated : t[state]
   const topic = item.title || (unboundRecap ? (item.fixStatus ? item.card?.line : item.card?.head) : undefined)
-  out.card = { head: split ? tr(M).split : tr(M)[state], ...(topic ? { line: topic } : {}) }
+  out.card = { head, ...(topic ? { line: topic } : {}) }
   delete out.lead
   delete out.software
   delete out.win

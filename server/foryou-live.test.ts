@@ -249,3 +249,39 @@ it('a split app/server result stays pending until the affected server revision i
  expect(await whatIsLeft(dir,[app,srv],{install:install(doc,doc)})).toMatchObject({running:true,components:{app:true,server:true}})
  expect(await whatIsLeft(dir,[app,srv],{install:install(base,doc)})).toMatchObject({left:'build',running:false,components:{app:false,server:true}})
 })
+
+it('separates a served Next feature from Git integration, the classic build and the server', async () => {
+  g('checkout', '-q', '-b', 'feature/next-only', base)
+  try {
+    put('src/i18n/rows.ts', 'export const label = "Rows"')
+    const rows = commit('next/src/rows.ts', "import { label } from '../../src/i18n/rows.ts'")
+    const testOnly = commit('server/example.test.ts', 'test only')
+    g('checkout', '-q', 'next')
+    const current = install(base, base)
+    put('next/dist/build.json', JSON.stringify({ commit: testOnly }))
+    const result = await whatIsLeft(dir, [rows, testOnly], { install: current })
+    expect(result.running).toBe(true)
+    expect(result.components).toEqual({ app: true, next: true })
+    expect((await whatIsLeft(dir, [rows], { install: null })).left).toBe('merge')
+    expect(await whatIsLeft(dir, [rows, srv], { install: current })).toMatchObject({
+      running: false, components: { next: true, server: false }, left: 'restart',
+    })
+    // An older Next build cannot borrow the newer classic commit.
+    put('next/dist/build.json', JSON.stringify({ commit: base }))
+    put('dist/build.json', JSON.stringify({ commit: testOnly }))
+    expect((await whatIsLeft(dir, [rows], { install: current })).running).toBe(false)
+    expect((await whatIsLeft(dir, [testOnly], { install: current })).running).toBe(false)
+  } finally {
+    g('checkout', '-q', 'next')
+    g('branch', '-q', '-D', 'feature/next-only')
+  }
+})
+
+it('uses the producing command’s Git receipt when concurrent commits share its time window', async () => {
+  const at = Number(g('show', '-s', '--format=%ct', app)) * 1000
+  const message: Message = { role: 'event', id: 'tool', text: '', at, toolDetails: {
+    commands: ['git commit -m menu'], kinds: [], commandsTruncated: false, output: `[feature/menu ${app.slice(0, 8)}] menu`,
+  } }
+  const span = { since: 0, until: Date.now(), alone: false, writes: [{ from: at, to: at + 1000 }], messages: [message] }
+  expect(await workCommits(dir, `Server also mentioned: ${srv}`, span)).toEqual([app])
+})

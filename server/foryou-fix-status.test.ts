@@ -59,3 +59,12 @@ describe('fix status comes from the affected installation components', () => {
   expect(await whatIsLeft('/missing', [], {git:async()=>null})).toMatchObject({running:false})
  })
 })
+
+it('names only the served UI and distinguishes an integrated but inactive backend', () => {
+  const next = { at: Date.now(), running: true, components: { app: true, next: true } }
+  expect(withLang('fr', () => fixStatus(item, next)).card?.head).toBe('Disponible dans Next')
+  expect(withLang('en', () => fixStatus(item, next)).card?.head).toBe('Available in Next')
+  const mixed = { ...next, left: 'restart' as const, running: false, components: { next: true, classic: false, app: false, server: false } }
+  expect(withLang('fr', () => fixStatus(item, mixed))).toMatchObject({ fixStatus: 'preparing', card: { head: 'Interface Next disponible · serveur inchangé' } })
+  expect(withLang('fr', () => fixStatus(item, { ...mixed, components: { server: false } })).card?.head).toBe('Intégré au code · pas encore en service')
+})

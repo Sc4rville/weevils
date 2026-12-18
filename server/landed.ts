@@ -48,7 +48,7 @@ export interface Landed {
   /** The branch that ships and holds it; none: it waits on a side branch. */
   on?: string
   /** Only for the install's own repository: the parts the commit changes, and those this install does not serve yet. */
-  served?: { needs: Part[]; missing: Part[] }
+  served?: { needs: Part[]; missing: Part[]; web?: { classic?: boolean; next?: boolean } }
 }
 
 export const thisInstall = (): Install => ({
@@ -76,8 +76,24 @@ const buildCommit = (dir: string) => {
   }
 }
 
+// The two UIs import common code from src/. Narrow a mixed change to Next only
+// when the only other web files are translations used exclusively by Next.
+// Failure to establish ownership leaves both builds required.
+async function nextOnly(files: string[], cwd: string, sha: string, git: Git): Promise<boolean> {
+  if (!files.some(f => f.startsWith('next/'))) return false
+  for (const f of files) {
+    if (f.startsWith('next/') || !partsOf([f]).includes('app')) continue
+    if (!/^src\/i18n\/[\w.-]+\.ts$/.test(f)) return false
+    const name = path.basename(f, '.ts')
+    const matches = await git(cwd, ['grep', '--threads=1', '-l', '-F', '-e', '/' + name, sha, '--', 'src', 'next/src'])
+    const paths = matches?.split('\n').map(line => line.slice(sha.length + 1)).filter(Boolean)
+    if (!paths?.some(p => p.startsWith('next/src/')) || paths.some(p => p.startsWith('src/') && p !== f)) return false
+  }
+  return true
+}
+
 /** Where a commit stands in the repository holding `cwd`. */
-export async function landedState(cwd: string, commit: string, o: { git?: Git; extra?: string[]; install?: Install | null } = {}): Promise<Landed> {
+export async function landedState(cwd: string, commit: string, o: { git?: Git; extra?: string[]; install?: Install | null; scopeWeb?: boolean } = {}): Promise<Landed> {
   const git = o.git ?? gitOut
   if (!/^[0-9a-f]{7,64}$/i.test(commit)) return {}
   const sha = (await git(cwd, ['rev-parse', '-q', '--verify', `${commit.toLowerCase()}^{commit}`]))?.trim()
@@ -93,17 +109,32 @@ export async function landedState(cwd: string, commit: string, o: { git?: Git; e
   const common = async (d: string) => (await git(d, ['rev-parse', '--path-format=absolute', '--git-common-dir']))?.trim()
   const mine = await common(cwd)
   if (!mine || mine !== (await common(install.root))) return out
-  const files = ((await git(cwd, ['show', '--format=', '--name-only', '--no-renames', sha])) ?? '').split('\n').map((f) => f.trim()).filter(Boolean)
+  const changed = await git(cwd, ['show', '--format=', '--name-only', '--no-renames', sha])
+  if (changed === null && o.scopeWeb) return out
+  const files = (changed ?? '').split('\n').map(f => f.trim()).filter(f => f && (!o.scopeWeb || !/\.(test|spec)\.[cm]?[jt]sx?$/.test(f)))
   const needs = partsOf(files)
   const missing: Part[] = []
+  let web: { classic?: boolean; next?: boolean } | undefined
   if (needs.includes('app')) {
-    const tips = install.builds.map(buildCommit)
-    let ok = tips.length > 0
-    for (const t of tips) if (!(await has(t))) ok = false
-    if (!ok) missing.push('app')
+    if (o.scopeWeb) {
+      // Identify the directories by their installation paths, never array order,
+      // the checked-out branch or the classic commit reported by /api/health.
+      const built = async (relative: string) => {
+        const dir = install.builds.find(d => path.resolve(d) === path.resolve(install.root, relative))
+        return !!dir && await has(buildCommit(dir))
+      }
+      web = { next: await built('next/dist') }
+      if (!await nextOnly(files, cwd, sha, git)) web.classic = await built('dist')
+      if (Object.values(web).includes(false)) missing.push('app')
+    } else {
+      const tips = install.builds.map(buildCommit)
+      let ok = tips.length > 0
+      for (const t of tips) if (!(await has(t))) ok = false
+      if (!ok) missing.push('app')
+    }
   }
   if (needs.includes('server') && !(await has(install.serverCommit))) missing.push('server')
-  out.served = { needs, missing }
+  out.served = { needs, missing, ...(web ? { web } : {}) }
   return out
 }
 

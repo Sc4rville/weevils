@@ -4,6 +4,8 @@
 
 ## 2026-12
 
+- 2026-12-18 · Requests and Proposals share status evidence and keep old failures in history. An interrupted attempt alone no longer asks the person to act (D-86, bb0c401a).
+
 - 2026-12-18 · For you checks every affected revision in the running server and both apps, explains partial results and keeps routine failures in their sessions. The slow snapshot test now reaches the idle check independently of the watchdog (D-85, b930401f, 9e42a3a3, b054416d).
 
 - 2026-12-18 · Project sessions and weevboss keep coordination out of personal send controls. Native counts remain independent of displayed messages. The updater verifies externally advanced checkouts against the running process and both apps (8b3ca474, 1bccc6c8).

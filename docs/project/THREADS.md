@@ -10,7 +10,7 @@
 
 ## T-2 · Safe versioning: approved updates, rollback, one version scheme
 - **Waits on:** owner · since 2026-12-07
-- **Next:** Verify the signed timer update on a matching checkout and confirm both app versions, the running server and prior For you cards after a safe transition (D-85). Preserve pending deliveries. built and on `next` (LOG 2026-12-07, D-16); the owner says when to ship 1.1 (`npm run ship`), which takes it to every install. After 1.1, the setup server serves /next from its own code: remove the interim Caddy routes for /next.txt and /next/.
+- **Next:** Verify the signed timer update on a matching checkout and confirm both app versions, the running server and prior For you cards after a safe transition (D-85). Compare Requests and Proposals against current decisions and historical attempts (D-86). Preserve pending deliveries. built and on `next` (LOG 2026-12-07, D-16); the owner says when to ship 1.1 (`npm run ship`), which takes it to every install. After 1.1, the setup server serves /next from its own code: remove the interim Caddy routes for /next.txt and /next/.
 - **Requests:** r1043 r1044 r1045 r1046 r1047 r1068 r1074 r1075 r1081
 - **Updated:** 2026-12-18
 

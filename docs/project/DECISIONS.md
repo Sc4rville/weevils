@@ -2,6 +2,11 @@
 
 <!-- Append-only, newest first. Never rewrite the substance of a past decision: supersede it with a new one and mark the old one "superseded by D-n". The heading alone must state the decision. -->
 
+## D-86 · 2026-12-18 · Requests and Proposals share the latest evidence
+- **Why** A single interrupted session can cover many requests. A closed request can still end with an unsuccessful attempt.
+- **How** Use the latest relevant dispatch for each request and proposal option. Keep partial results and unresolved consequences visible. Reserve personal attention for actual decisions. Keep old attempts in history and respect explicit closures.
+- **Status** Active
+
 ## D-85 · 2026-12-18 · For you verifies installation by component
 - **Why** A preview can be ready while the installed interface or server still uses older code. A completed attempt can leave the requested result unfinished.
 - **How** Check the full set of verified commits against each affected app and the running server. Show the available scope and any limits. Recheck older claims and keep unresolved technical attempts in their original sessions. Preserve the underlying reports and their authors.

@@ -6,7 +6,7 @@ import type { OutboxReceipt } from '../shared/outbox.ts'
 import { tr, type Lang } from './i18n.ts'
 import M from './i18n/outbox.ts'
 
-export const deliveryContext = new AsyncLocalStorage<{ messageId: string }>()
+export const deliveryContext = new AsyncLocalStorage<{ messageId: string; acceptedAt?: number }>()
 export interface OutboxTask { locale?: Lang; url: string; body: Record<string, unknown>; lane: string }
 interface Entry extends OutboxReceipt { hash: string; task?: OutboxTask; retryAt?: number; sequence?: number; startNow?: boolean }
 export class OutboxError extends Error {
@@ -113,7 +113,7 @@ export class Outbox {
       e.status = 'delivering'; e.updatedAt = Date.now()
       try { this.save(e) } catch { e.status = 'uncertain'; e.error = tr(M).uncertain; this.lanes.delete(lane); console.error('[outbox] persistence failed before dispatch'); continue }
       const startNow = e.startNow
-      void deliveryContext.run({ messageId: e.messageId }, () => this.run(e.task!)).then(result => {
+      void deliveryContext.run({ messageId: e.messageId, acceptedAt: e.acceptedAt }, () => this.run(e.task!)).then(result => {
         e.status = 'delivered'; e.result = result; if (result?.id) e.id = result.id
         delete e.task; delete e.retryAt; delete e.error; delete e.cause
       }, error => {

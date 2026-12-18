@@ -24,6 +24,8 @@ import os from 'node:os'
 import path from 'node:path'
 import type { Session } from '../shared/api.ts'
 import type { QuotaInfo } from '../shared/infra.ts'
+import { claudeAccountOf } from './weevbook/engines.ts'
+import { bindingFileRevision } from './binding-revision.ts'
 import { trustInClaudeJson } from './claude-json.ts'
 import * as login from './claude-login.ts'
 import { tr } from './i18n.ts'
@@ -57,6 +59,7 @@ export interface AccountView {
 interface Index {
   accounts: { id: string; at: number }[]
   active: string
+  bindingRevision?: number
   /** When the active account became active. */
   since: number
   /** The account each session weevils started runs under (unknown: the main one). */
@@ -219,6 +222,17 @@ export class ClaudeAccounts {
     const dir = this.dirOf(this.active)
     return { CLAUDE_CONFIG_DIR: dir ?? this.original ?? null }
   }
+  /** Canonical launch configuration; account choice and credentials are never changed by this read. */
+  bindingSnapshot(): {slotId:string;configDir:string|null;accountKey:string;revision:string;readRevision:string} {
+    const slotId=this.active,configDir=this.spawnEnv().CLAUDE_CONFIG_DIR??null
+    const home=path.dirname(this.d.claudeJson),accountKey=claudeAccountOf(configDir,home)
+    const identityFile=configDir?path.join(configDir,'.claude.json'):this.d.claudeJson
+    const authFile=path.join(configDir??this.d.claudeHome,'.credentials.json')
+    // Claude rewrites unrelated project/telemetry fields in .claude.json during ordinary turns. They are a read
+    // race fence, not a new account generation that would discard a valid warm process on every message.
+    const revision=crypto.createHash('sha256').update(JSON.stringify([slotId,configDir,accountKey,this.i.bindingRevision??0,bindingFileRevision(authFile)])).digest('hex')
+    return{slotId,configDir,accountKey,revision,readRevision:bindingFileRevision(identityFile)}
+  }
   /** weevilsd's own `claude -p` (weevboss' turns, titles, the probe) follow the active account. */
   private apply() {
     const dir = this.dirOf(this.active)
@@ -231,15 +245,16 @@ export class ClaudeAccounts {
     // Its folder's links are made before anything runs under it (weevboss' turns, `claude -p`).
     try { this.prepare(id) } catch (e) { console.error(`[accounts] prepare: ${(e as Error).message}`) }
     this.i.active = id
+    this.i.bindingRevision=(this.i.bindingRevision??0)+1
     this.i.since = now
     this.save()
     this.apply()
     console.log(`[accounts] Claude account ${this.numberOf(from)} → ${this.numberOf(id)}`)
   }
 
-  noteOwner(sessionId: string | undefined) {
+  noteOwner(sessionId: string | undefined, capturedOwner = this.i.active) {
     if (!sessionId || !this.on()) return
-    this.i.owners[sessionId] = this.i.active
+    this.i.owners[sessionId] = capturedOwner
     const keys = Object.keys(this.i.owners)
     if (keys.length > 400) for (const k of keys.slice(0, keys.length - 400)) delete this.i.owners[k]
     this.save()

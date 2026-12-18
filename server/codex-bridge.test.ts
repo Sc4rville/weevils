@@ -197,3 +197,69 @@ it('does not queue a correction or guess a turn when an active thread has no tur
   await expect(new CodexBridge('/test/socket', f.transport).interrupt('existing','Stop')).rejects.toThrow()
   expect(f.calls).toEqual(['thread/loaded/list', 'thread/read'])
 })
+
+it('reads all native queue pages without losing late corrections and starts only the first owned entry',async()=>{
+ let active=true
+ const entries=Array.from({length:251},(_,n)=>({id:`q${n}`,clientUserMessageId:`weevils:${n}`,input:[{type:'text',text:n===250?'Correction: retain the original author':`message ${n}`}]}))
+ const calls:{method:string;p:any}[]=[]
+ const transport=async<T>(_socket:string,run:(rpc:any)=>Promise<T>)=>run(async(method:string,p:any)=>{
+  calls.push({method,p})
+  if(method==='thread/loaded/list')return{data:['boss']}
+  if(method==='thread/read')return{thread:{status:{type:active?'active':'idle'}}}
+  if(method==='thread/queue/list'){
+   const start=Number(p.cursor??0);expect(p.limit).toBe(100)
+   return{data:entries.slice(start,start+100),nextCursor:start+100<entries.length?String(start+100):null}
+  }
+  if(method==='thread/queue/start'){expect(p.queuedSubmissionId).toBe('q0');entries.shift();return{}}
+  throw new Error('Unexpected transport mutation')
+ })
+ const bridge=new CodexBridge('/test/socket',transport)
+ await bridge.refresh()
+ expect(bridge.queuedOf('boss')).toBe(251)
+ expect(bridge.waitingOf('boss')?.at(-1)?.text).toBe('Correction: retain the original author')
+ expect(calls.filter(c=>c.method==='thread/queue/start')).toHaveLength(0)
+ active=false;await bridge.refresh()
+ expect(bridge.queuedOf('boss')).toBe(250)
+ expect(calls.filter(c=>c.method==='thread/queue/start')).toHaveLength(1)
+ expect(bridge.waitingOf('boss')?.[0]?.id).toBe('weevils:1')
+ expect(calls.some(c=>/turn\/|thread\/(start|resume)|queue\/add/.test(c.method))).toBe(false)
+})
+
+it('never drains or publishes an incomplete queue after a repeated pagination cursor',async()=>{
+ const methods:string[]=[]
+ const transport=async<T>(_socket:string,run:(rpc:any)=>Promise<T>)=>run(async(method:string)=>{
+  methods.push(method)
+  if(method==='thread/loaded/list')return{data:['boss']}
+  if(method==='thread/read')return{thread:{status:{type:'idle'}}}
+  if(method==='thread/queue/list')return{data:[{id:'q',clientUserMessageId:'weevils:one',input:[{type:'text',text:'one'}]}],nextCursor:'repeated'}
+  throw new Error('Must not dispatch')
+ })
+ const bridge=new CodexBridge('/test/socket',transport)
+ await bridge.refresh()
+ expect(bridge.queuedOf('boss')).toBeUndefined()
+ expect(methods.filter(m=>m==='thread/queue/list')).toHaveLength(2)
+ expect(methods).not.toContain('thread/queue/start')
+})
+
+it('uses the actual app-server workspace account and holds unknown native launch identity without mutating auth',async()=>{
+ let workspace:string|null='actual-workspace',permit=false
+ const methods:string[]=[],starts:any[]=[]
+ const guard={required:()=>true,beforeStart:vi.fn(async(input:any)=>{starts.push(input);return permit&&!!input.accountKey})}
+ const transport=async<T>(_socket:string,run:(rpc:any)=>Promise<T>)=>run(async(method:string)=>{
+  methods.push(method)
+  if(method==='thread/loaded/list')return{data:['boss']}
+  if(method==='thread/read')return{thread:{status:{type:'idle'}}}
+  if(method==='thread/queue/list')return{data:[{id:'durable-entry',clientUserMessageId:'weevils:owned',input:[{type:'text',text:'Exact original'}]}]}
+  if(method==='account/read')return{userId:'different-user',account:{email:'private@example.invalid'},workspaceRouting:workspace?{chatgptAccountId:workspace}:null}
+  if(method==='thread/queue/start')return{}
+  throw new Error('Unapproved provider action')
+ })
+ const bridge=new CodexBridge('/test/socket',transport,()=>{},'',()=>[],guard)
+ const hash=(await import('node:crypto')).createHash('sha256').update('actual-workspace').digest('hex').slice(0,6)
+ expect(await bridge.nativeAccountKey()).toBe(hash)
+ await bridge.refresh();expect(starts[0]).toMatchObject({accountKey:hash,messageId:'weevils:owned',queuedId:'durable-entry'})
+ expect(methods).not.toContain('thread/queue/start')
+ permit=true;workspace=null;await bridge.refresh();expect(methods).not.toContain('thread/queue/start')
+ workspace='actual-workspace';await bridge.refresh();expect(methods.filter(m=>m==='thread/queue/start')).toHaveLength(1)
+ expect(methods.some(m=>/login|turn\/|thread\/(start|resume)|settings/.test(m))).toBe(false)
+})

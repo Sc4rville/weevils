@@ -46,6 +46,14 @@ const connect: Connect = async (socket, run) => {
   } finally { fail(); ws.terminate() }
 }
 
+export interface NativeQueueGuard {
+  required(threadId: string, messageId: string): boolean
+  beforeStart(input: {threadId:string;messageId:string;queuedId:string;accountKey:string|null}): Promise<boolean>
+}
+const nativeAccount = (response: any): string | null => {
+  const id=response?.workspaceRouting?.chatgptAccountId
+  return typeof id==='string'&&id ? crypto.createHash('sha256').update(id).digest('hex').slice(0,6) : null
+}
 export class CodexBridge {
   private loaded = new Set<string>()
   private stopping = new Set<string>()
@@ -79,6 +87,7 @@ export class CodexBridge {
   private names = new Map<string,string>()
   private nameReads = new Map<string,number>()
   private nameFile: string
+  private guard?: NativeQueueGuard
   private knownThreads: () => string[]
   /** Explicit shared daemon metadata outranks generated topic titles. Retain last confirmed name offline. */
   nameOf(id:string) { return this.names.get(id) }
@@ -109,7 +118,8 @@ export class CodexBridge {
   private socket: string
   private transport: Connect
   private changed: () => void
-  constructor(socket = '', transport: Connect = connect, changed = () => {}, nameFile = '', knownThreads: () => string[] = () => []) {
+  constructor(socket = '', transport: Connect = connect, changed = () => {}, nameFile = '', knownThreads: () => string[] = () => [], guard?: NativeQueueGuard) {
+    this.guard = guard
     this.socket = socket; this.transport = transport; this.changed = changed; this.nameFile = nameFile; this.knownThreads = knownThreads
     if (nameFile) try {
       const saved = JSON.parse(fs.readFileSync(nameFile,'utf8'))
@@ -135,17 +145,39 @@ export class CodexBridge {
     } while (cursor)
     return ids
   }
+  /** Read every native page before publishing a count or starting its first owned entry. */
+  private async queueEntries(rpc: Rpc, id: string): Promise<any[]> {
+    const entries: any[] = [], cursors = new Set<string>(), ids = new Set<string>()
+    let cursor: string | undefined
+    do {
+      const page = await rpc('thread/queue/list', { threadId: id, limit: 100, ...(cursor ? { cursor } : {}) })
+      if (!Array.isArray(page.data)) throw new Error(tr(M).unavailable)
+      for (const entry of page.data) {
+        if (typeof entry?.id !== 'string' || ids.has(entry.id)) continue
+        ids.add(entry.id); entries.push(entry)
+      }
+      cursor = page.nextCursor || undefined
+      // A repeated/malformed cursor is uncertainty, never a partial queue presented as complete.
+      if (cursor && (typeof cursor !== 'string' || cursors.has(cursor) || cursors.size >= 100)) throw new Error(tr(M).uncertain)
+      if (cursor) cursors.add(cursor)
+    } while (cursor)
+    return entries
+  }
   /** Native durable queue survives both disconnects and weevils restarts. */
   private async drain(rpc: Rpc, id: string) {
     const state = await rpc('thread/read', { threadId: id, includeTurns: false })
     this.remember(id, state.thread)
     const status = state.thread?.status
     if (status?.type === 'active' || status?.type === 'idle') this.activity.set(id, { type: status.type, waiting: Array.isArray(status.activeFlags) && status.activeFlags.some((f: string) => f === 'waitingOnApproval' || f === 'waitingOnUserInput'), at: Date.now() })
-    const queue = await rpc('thread/queue/list', { threadId: id })
+    const queue = { data: await this.queueEntries(rpc, id) }
     this.queued.set(id,{count:queue.data?.length??0,at:Date.now(),items:this.items(id,queue.data)})
     if (status?.type !== 'idle' || this.stopping.has(id)) return
     const first = queue.data?.[0]
     if (!first?.clientUserMessageId?.startsWith('weevils:')) return
+    if(this.guard?.required(id,first.clientUserMessageId)){
+      const accountKey=nativeAccount(await rpc('account/read',{refreshToken:false}))
+      if(!await this.guard.beforeStart({threadId:id,messageId:first.clientUserMessageId,queuedId:first.id,accountKey}))return
+    }
     const remaining=Math.max(0,(queue.data?.length??1)-1)
     await rpc('thread/queue/start', { threadId: id, queuedSubmissionId: first.id })
     this.queued.set(id,{count:remaining,at:Date.now(),items:this.items(id,queue.data,1)})
@@ -236,6 +268,11 @@ export class CodexBridge {
     } finally { this.stopping.delete(id); this.changed() }
   }
 
+  /** Actual app-server workspace used for a native launch; userId/email are never account identity. */
+  async nativeAccountKey(): Promise<string|null> {
+    if(!this.socket)return null
+    return this.transport(this.socket,async rpc=>nativeAccount(await rpc('account/read',{refreshToken:false})))
+  }
   async send(id: string, text: string) {
     if (!this.socket) throw new Error(tr(M).unavailable)
     await this.transport(this.socket, async rpc => {

@@ -28,6 +28,10 @@ import { CodexBridge } from './codex-bridge.ts'
 import { chosenCodexArgs, codexCatalog, relayCodexArgs, relayEffort, strongestCodex } from './codex-model.ts'
 import { bossPolicy, type BossPolicy } from './boss-policy.ts'
 import { bossTiming } from './boss-timing.ts'
+import { BossOperations, type BossOperation, type BossRequestIdentity } from './boss-operations.ts'
+import { captureBossBinding, type BossBindingSnapshot } from './boss-bindings.ts'
+import { BossProviderRouting, type BossRouteRequest, type BossRoute, type ConfirmedQuotaObservation } from './boss-provider-routing.ts'
+import { readQuotaContinuity } from './quota-continuity.ts'
 import { bossInput } from './boss-input.ts'
 import { relevantKnowledge } from './boss-context.ts'
 import { codexEntryId } from './boss-view.ts'
@@ -46,7 +50,7 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import type { AgentMode, AutoDetail, AutoRun, AutoRunDetail, BandPage, ConversationDetail, ConversationSummary, H24Activity, InterruptReason, Message, Project, ReplyTo, RequestOrigin, Session, SessionDetail, SessionQuestion, Snapshot, Subagent, SubagentDetail, Tool } from '../shared/api.ts'
-import { CLAUDE_DIR, CODEX_DIR, CONFIG_FILE, DATA_DIR, EXPOSE_DOMAIN, PUBLIC_URL, USER_NAME, DONE_AFTER_MS, HOME, KILL_AFTER_MS, INBOX_DIR, insideRoots, internalCwd, madePageCwd, madePageTranscript, LOGS_DIRS, MACHINE, ORCHESTRATOR, ORCH_DIR, PROJECT_ROOTS, PROJECTS_DIR, RECENT_MS, REMOTES, STALE_MS, WEEVBOOK_DIR, installedAt } from './config.ts'
+import { CLAUDE_DIR, CODEX_DIR, CONFIG_FILE, DATA_DIR, EXPOSE_DOMAIN, PUBLIC_URL, USER_NAME, DONE_AFTER_MS, HOME, KILL_AFTER_MS, INBOX_DIR, insideRoots, internalCwd, madePageCwd, madePageTranscript, LOGS_DIRS, MACHINE, ORCHESTRATOR, ORCH_DIR, PROJECT_ROOTS, PROJECTS_DIR, RECENT_MS, REMOTES, STALE_MS, WEEVBOOK_DIR, THREADS, installedAt } from './config.ts'
 import { allows as syncAllows, readConsent as readSyncConsent } from './weevbook/consent.ts'
 import { Remote, parseRemotes } from './remotes.ts'
 import { CLONE_TIMEOUT_MS, originOf } from './repo-clone.ts'
@@ -717,6 +721,40 @@ export class Weevils {
   theme: ThemePref | null = null
   /** Codex relay while Claude is at its usage limit (server/relay.ts). */
   relay: Relay | null = null
+  private bossBindingEpoch=crypto.randomUUID()
+  private bossProviders: BossProviderRouting | null = null
+  private bossOperations: BossOperations | null = null
+  setBossProviderRouting(adapter: BossProviderRouting) {
+    if(this.bossProviders && this.bossProviders!==adapter)throw new Error('Boss routing already has an owner') // i18n-ignore: internal invariant
+    this.bossOperations ??= new BossOperations(BOSS_DIR)
+    this.bossProviders = adapter
+  }
+  captureBossBinding(tool: Tool): BossBindingSnapshot | null {
+    return captureBossBinding(tool,{home:HOME,codexHome:path.dirname(CODEX_DIR),machine:MACHINE.id,bootEpoch:this.bossBindingEpoch,...(accounts()?{accounts:accounts()!}:{})})
+  }
+  ownsBossRoute(request: BossRouteRequest): boolean { return this.bossOperations?.owns(request) ?? false }
+  ownsBossObservation(observation: ConfirmedQuotaObservation): boolean { return this.bossOperations?.observationOwned(observation) ?? false }
+  permitsBossRoute(request: BossRouteRequest, _tool: Tool): boolean { return this.ownsBossRoute(request) && request.restrictions.length===0 }
+  /** Original configured provider, without engineOn's last-engine or switched-off fallback. */
+  private configuredBossTool(): Tool { return process.env.WEEVILS_PROVIDER==='codex'?'codex':'claude' }
+  private routeBossOperation(operation: BossOperation): BossRoute {
+    const providers=this.bossProviders!,operations=this.bossOperations!,policy=readQuotaContinuity(),source=operation.attempts.at(-1)
+    let authorization:BossRouteRequest['switchAuthorization']={kind:'none'}
+    if(policy.enabled && operation.requests.every(r=>r.identity.author.role==='user' && ['device','live'].includes(r.origin) && !r.identity.runId)){
+      if(source?.quota && source.closedAt && source.healthAck && source.healthAck!=='unscoped')authorization={kind:'confirmed-quota',policySince:policy.since,evidenceId:source.quota.evidenceId}
+      else if(!source){const availability=providers.availability(operation.preferred);if(availability.block)authorization={kind:'confirmed-quota',policySince:policy.since,evidenceId:`block:${operation.preferred}:${availability.account}:${availability.block.since}`,blockSince:availability.block.since}}
+    }
+    if(operation.authorization?.kind==='explicit')authorization=operation.authorization
+    if(JSON.stringify(operation.authorization)!==JSON.stringify(authorization))operation=operations.authorize(operation.id,authorization)
+    return providers.select(operations.request(operation))
+  }
+  bossOperationForQueue(q: {text:string;said?:{id:string}[];at:number}): BossOperation | undefined {
+    const operations=this.bossOperations
+    if(!operations)return
+    const ids=q.said?.map(m=>m.id)??[]
+    for(const id of ids)if(!operations.get(id))operations.accept(id,q.text,'server',{author:{role:'server',id:'legacy-unbound'},allowedProviders:[this.configuredBossTool()]},this.configuredBossTool(),q.at)
+    return operations.combine(ids,q.text)
+  }
   /** WEEVILS_THREADS (server/threads-app.ts): each row carries its weevbook thread, one row per thread. */
   threadRows: ((sessions: Session[]) => Session[]) | null = null
   /** With threads on: the weevbook list's revision (Snapshot.threadsRev). */
@@ -3023,6 +3061,7 @@ export class Weevils {
   async stopMain(): Promise<{ stopped: boolean; already: boolean }> {
     const at = Date.now()
     this.mainStoppedAt = at
+    this.bossOperations?.cancel(at)
     // Every turn still running stops, not only the newest: two can overlap (a message delivered to a turn that was
     // ending while the next one started), and the other one went on and answered after the stop (2026-12-02).
     const { ended, running } = await this.endBossTurns()
@@ -3454,6 +3493,8 @@ export class Weevils {
    * or silently the other connected one while the chosen one is out (server/relay.ts bossTool). null: none can answer.
    */
   private bossRoute(): Tool | null {
+    if(this.bossProviders){const preferred=this.configuredBossTool();return this.bossProviders.availability(preferred).canAttempt?preferred:null}
+    if(THREADS)return null
     if (this.relay?.bossTool) return this.relay.bossTool(preferredTool())
     const t = this.relay?.executionTool ? this.relay.executionTool(preferredTool()) : preferredTool() === 'codex' || this.relay?.bossOn() ? 'codex' : 'claude'
     return t && engineOn(t) ? t : null
@@ -4374,16 +4415,16 @@ export class Weevils {
    * « brief » : la marche à suivre d'un bouton de branchement, jointe au bloc ⟦weevils …⟧ (jamais affichée). */
   private bossSendLock: Promise<unknown> = Promise.resolve()
   /** `recorded`: what it asks is already in the ledger (a proposal page's choice, server/proposals.ts): not again. */
-  async sendMain(text: string, brief?: string, origin: BossOrigin = 'server', o: { recorded?: boolean } = {}): Promise<{ id: string }> {
+  async sendMain(text: string, brief?: string, origin: BossOrigin = 'server', o: { recorded?: boolean; identity?: BossRequestIdentity } = {}): Promise<{ id: string }> {
     const run = () => {
-      const next = this.bossSendLock.catch(() => undefined).then(() => this.sendMainOne(text, brief, origin, o.recorded))
+      const next = this.bossSendLock.catch(() => undefined).then(() => this.sendMainOne(text, brief, origin, o.recorded, o.identity))
       this.bossSendLock = next
       return next
     }
     return this.foryou ? this.foryou.directRequest(text, undefined, run) : run()
   }
 
-  private async sendMainOne(text: string, brief?: string, origin: BossOrigin = 'server', recorded = false) {
+  private async sendMainOne(text: string, brief?: string, origin: BossOrigin = 'server', recorded = false, identity?: BossRequestIdentity) {
     if (isModelControl(text)) return {id:this.bossConversation() ?? '__main',control:'model' as const}
     if (/^\/(?:model|effort)\s+/i.test(text.trim())) { await this.commandMain(text);return {id:this.bossConversation() ?? '__main',control:'model' as const} }
     if (!ORCHESTRATOR) throw new Error(tr(M).orchNotHere)
@@ -4397,13 +4438,17 @@ export class Weevils {
       await this.setup.loginAgain(withoutContext(text).trim())
       return { id: 'setup' }
     }
+    const operations=this.bossOperations
+    let operation=operations?.accept(deliveryContext.getStore()?.messageId??crypto.randomUUID(),text,origin,identity??{author:{role:origin==='device'||origin==='live'?'user':'server',id:origin==='device'||origin==='live'?'user':'server'},allowedProviders:origin==='device'||origin==='live'?['claude','codex']:[this.configuredBossTool()]},this.configuredBossTool(),deliveryContext.getStore()?.acceptedAt??Date.now())
+    if(operation && (operation.cancelled || operation.attempts.length && operation.phase!=='pending'))return{id:operation.attempts.at(-1)?.nativeId??'__main'}
     recordOrigin(BOSS_DIR, text, origin)
     // A new weevboss conversation gets it once; the ongoing one already has it.
     // Stateless turns never remember it: every turn gets it.
     text = withAppLocale(text, !!this.bossTurns || !this.bossConversation())
     // Claude à sa limite (ou tout près) : weevboss répond par Codex, même dossier, mêmes consignes (server/relay.ts).
     // The engine the person chose, or silently the other one they connected while it is out (no word in the thread).
-    const chosen = this.bossRoute()
+    const route=operation?this.routeBossOperation(operation):undefined
+    const chosen=route?(route.permitted?route.tool:null):this.bossRoute()
     if ((!chosen || chosen === 'codex') && preferredTool() === 'codex' && !providerReady()) {
       if (this.setup) { await this.setup.offline(text); return { id: 'setup' } }
       throw new Error(providerUnavailable('codex'))
@@ -4437,7 +4482,7 @@ export class Weevils {
     text = withContext(text, joinContext(this.setup?.contextFor(brief) ?? '', this.bossBackContext()))
     if (this.bossTurns) {
       // One stateless turn per message, in order; a message that arrives during a turn waits for the next one.
-      this.bossTurns.enqueue(text, cid ?? undefined, undefined, false, deliveryContext.getStore()?.messageId)
+      this.bossTurns.enqueue(text, cid ?? undefined, undefined, false, operation?.id??deliveryContext.getStore()?.messageId)
       this.relay?.takeBossBack()
       const since = Date.now()
       void this.waitMainReply(since, 300_000).then((r) => r && console.log(`[voix] weevboss a répondu en ${Date.now() - since} ms`))

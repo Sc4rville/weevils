@@ -60,3 +60,58 @@ it('does not erase persisted holds when the state file is corrupt', () => {
   }
   expect(read).not.toHaveBeenCalled()
 })
+
+
+
+const A={tool:'claude' as const,account:'A',machine:'here'},B={...A,account:'B'}
+it('retains A evidence through B and restart without attributing late A failures to B',()=>{
+ const f=file(),read=async()=>({claude:quota(0),codex:quota(0)}),h=new ProviderHealth(f,read,()=>true)
+ expect(h.accountState(A).known).toBe(false)
+ h.observeAccountReading(A,quota(0),now);h.observeAccountReading(B,quota(0),now)
+ expect(h.observeAccountStop(A,{at:now+1,attemptId:'A-attempt',resetAt:null,scope:'account'})).toBe('applied')
+ expect(h.accountState(A).blocked).toBe(true);expect(h.accountState(B).blocked).toBe(false)
+ const reload=new ProviderHealth(f,read,()=>true)
+ expect(reload.accountState(A).block?.since).toBe(now+1)
+ expect(reload.accountState(B).blocked).toBe(false)
+ reload.observeAccountReading(A,quota(0,now+1),now+1);expect(reload.accountState(A).blocked).toBe(true)
+ reload.observeAccountReading(A,quota(0,now+2),now+2);expect(reload.accountState(A).blocked).toBe(false)
+ expect(reload.observeAccountStop(A,{at:now+1,attemptId:'A-attempt',resetAt:null,scope:'account'})).toBe('stale')
+ expect(reload.accountState({...A,machine:'other'}).known).toBe(false)
+ expect(reload.accountState({...A,account:'unknown'}).known).toBe(false)
+})
+it('migrates provider-only state as unbound barriers and retains legacy-mode behavior',async()=>{
+ const f=file(),read=async()=>({claude:quota(0),codex:quota(0)})
+ fs.writeFileSync(f,JSON.stringify({claude:{stopAt:now,block:{since:now,resetAt:null,source:'transcript'}},codex:{}}))
+ const h=new ProviderHealth(f,read,()=>true)
+ h.observeAccountReading(A,quota(0),now);expect(h.accountState(A).known).toBe(false)
+ h.observeAccountReading(A,quota(0,now+1),now+1);expect(h.accountState(A).blocked).toBe(false)
+ h.observeAccountStop(A,{at:now+2,attemptId:'A',resetAt:null,scope:'account'})
+ h.clear('claude',now+3);expect(h.accountState(A).blocked).toBe(true) // legacy clear does not erase account evidence
+ const saved=JSON.parse(fs.readFileSync(f,'utf8'));expect(saved.v).toBe(2);expect(saved.legacy.codex).toEqual({});expect(Object.keys(saved.accounts)).toHaveLength(1)
+ await h.refresh(now+60_000);expect(h.canUse('claude')).toBe(true) // legacy rotation behavior remains unchanged
+ expect(new ProviderHealth(f,read,()=>true).accountState(A).block?.since).toBe(now+2)
+})
+it('isolates model quotas, leaves unknown scope unbound and refuses malformed/stale recovery',()=>{
+ const h=new ProviderHealth(file(),async()=>({claude:quota(0),codex:quota(0)}),()=>true)
+ h.observeAccountReading(A,quota(0),now)
+ expect(h.observeAccountStop(A,{at:now+1,attemptId:'opus',resetAt:null,scope:'model',model:'opus'})).toBe('applied')
+ expect(h.accountState(A,'opus').blocked).toBe(true);expect(h.accountState(A,'sonnet').blocked).toBe(false)
+ expect(h.observeAccountStop(A,{at:now+2,attemptId:'unknown',resetAt:null,scope:'unknown'})).toBe('unscoped')
+ expect(h.observeAccountStop(A,{at:now+2,attemptId:'no-model',resetAt:null,scope:'model'})).toBe('unscoped')
+ for(const q of [quota(NaN),quota(0,now-300001),quota(0,now+5001),{...quota(0),stale:true},{...quota(0),error:'offline'}])expect(h.observeAccountReading(A,q,now)).toBe('invalid')
+ h.observeAccountReading(A,{...quota(0,now+2),windows:[...quota(0).windows,{kind:'model',label:'Opus',percent:0,resetsAt:null}]},now+2)
+ expect(h.accountState(A,'opus').blocked).toBe(false)
+ expect(h.observeAccountStop(A,{at:now+1,attemptId:'opus',resetAt:null,scope:'model',model:'opus'})).toBe('stale')
+})
+it('persists immutable attempt metadata, preserves corrupt state and refuses storage-failure ACKs',()=>{
+ const f=file(),read=async()=>({claude:quota(0),codex:quota(0)}),h=new ProviderHealth(f,read,()=>true)
+ const binding={tool:'claude' as const,accountKey:'A',machine:'here',generation:'captured'}
+ h.bindSession('attempt',binding);h.bindSession('attempt',binding)
+ expect(()=>h.bindSession('attempt',{...binding,generation:'other'})).toThrow('rebound')
+ expect(new ProviderHealth(f,read,()=>true).bindingFor('attempt')).toEqual(binding)
+ h.observeAccountReading(A,quota(0),now)
+ const original=fs.readFileSync(f,'utf8'),rename=vi.spyOn(fs,'renameSync').mockImplementation(()=>{throw new Error('simulated disk failure')})
+ try{expect(()=>h.observeAccountStop(A,{at:now+1,attemptId:'attempt',resetAt:null,scope:'account'})).toThrow('disk');expect(h.accountState(A).known).toBe(false);expect(fs.readFileSync(f,'utf8')).toBe(original)}finally{rename.mockRestore()}
+ const corrupt=JSON.parse(original);corrupt.accounts[JSON.stringify(['claude','A','here'])].observedAt='bad';const raw=JSON.stringify(corrupt);fs.writeFileSync(f,raw)
+ expect(()=>new ProviderHealth(f,read,()=>true)).toThrow();expect(fs.readFileSync(f,'utf8')).toBe(raw)
+})

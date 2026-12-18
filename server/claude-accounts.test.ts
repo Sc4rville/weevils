@@ -214,3 +214,24 @@ describe('with the relay', () => {
     expect(a.offer()).toBe('')
   })
 })
+
+it('records a captured launch owner even when the active slot changed during spawn',()=>{
+ const {a}=setup(),captured=a.active
+ a.use('a2')
+ a.noteOwner('boss-attempt',captured)
+ expect(a.ownerOf('boss-attempt')).toBe(captured)
+ a.noteOwner('unchanged-project-caller')
+ expect(a.ownerOf('unchanged-project-caller')).toBe('a2')
+})
+
+it('canonical binding revision detects A to B to A without treating unrelated project fields as account changes',()=>{
+ const {a,home}=setup(),initial=a.bindingSnapshot()
+ a.use('a2');const other=a.bindingSnapshot();a.use(MAIN);const returned=a.bindingSnapshot()
+ expect(returned.accountKey).toBe(initial.accountKey)
+ expect(returned.revision).not.toBe(initial.revision)
+ expect(other.configDir).not.toBe(initial.configDir)
+ const file=path.join(home,'.claude.json'),data=JSON.parse(fs.readFileSync(file,'utf8'))
+ fs.writeFileSync(file,JSON.stringify({...data,projects:{'/generic/project':{hasTrustDialogAccepted:true}}}))
+ expect(a.bindingSnapshot().revision).toBe(returned.revision)
+ expect(a.bindingSnapshot().readRevision).not.toBe(returned.readRevision)
+})

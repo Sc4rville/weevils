@@ -1337,6 +1337,8 @@ html ::-webkit-scrollbar { display: none; }
    column; what is not finished after them, one quiet line each. */
 .wv-digest { display: flex; flex-direction: column; margin: 12px 0 0; border-radius: var(--bubble-r, 0); overflow: hidden; }
 .nx-digest .wv-digest { margin-top: 0; }
+/* In a reply, results stay the real For you posts, with breathing room and no enclosing panel. */
+.md .wv-digest { gap: 12px; border-radius: 0; overflow: visible; }
 .wv-digest .wv-digest-quiet { display: block; width: 100%; padding: 0; border: 0; font: inherit; text-align: left; cursor: pointer; }
 .wv-digest .wv-digest-quiet .fy-strip-text { opacity: .7; }
 .wv-digest-gone { margin: 0; padding: 10px 16px; opacity: .6; }

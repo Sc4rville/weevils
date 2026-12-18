@@ -1,14 +1,14 @@
-// A diagram in a conversation (src/ui/diagram.ts), drawn in the app's own colours: a card one tone step from the band
-// the message sits on, flat blocks a step further, curved arrows in the message's ink. Nothing is sized in advance:
+// A diagram in a conversation (src/ui/diagram.ts), drawn directly on the message's ground: words in its ink,
+// curved arrows between them, no card or grid. Nothing is sized in advance:
 // every block and every word on an arrow is first set with the real font (blocks wrap at a width that suits the
 // screen, never cut), then the drawing is laid out around those sizes. Each gap between two ranks is as wide as the
-// words that sit in it, words on arrows are small solid pills the arrow runs through, a loop back runs in its own
-// lane outside the blocks, and the card is exactly as large as the drawing. Across or down, whichever reads best for
-// the width it has; branches that share both ends fold into one framed set when a row would not fit; if it still
+// words that sit in it; arrows leave space for their labels through a mask, so even a textured ground shows through.
+// A loop back runs in its own lane outside the words. Across or down, whichever reads best for
+// the width it has; branches that share both ends fold into one compact set when a row would not fit; if it still
 // doesn't fit, it shrinks a little (never under 13 px text), then scrolls. Blocks rise rank by rank and arrows draw
 // the first time it scrolls into view. A tap opens it full screen; the source sits behind a small toggle. A
 // ```mermaid block that can't be drawn becomes its steps, never raw code.
-import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import { diagramSteps, flowLines, mermaidFlow, ranks, type Diagram, type DEdge, type Steps } from './diagram'
 import { CopyButton } from './bits'
@@ -74,7 +74,7 @@ export function layout(d: Diagram, rows: string[][], dir: Dir, sizes: Map<string
   const children = (id: string) => key(edges.filter(({ e }) => e.from === id).map(({ e }) => e.to))
   const words1 = (ids: string[]) => new Set(edges.filter(({ e }) => ids.includes(e.from) || ids.includes(e.to)).map(({ e }) => e.label ?? '')).size <= 1
 
-  // Each rank: its blocks, or one framed set when a row of siblings would not fit across (down only).
+  // Each rank: its blocks, or one compact set when a row of siblings would not fit across (down only).
   type Item = { id: string; ids: string[]; s: Size; cells?: Map<string, Rect> }
   const items: Item[][] = rows.map((row, r) => {
     const own = row.map((id) => ({ id, ids: [id], s: sizes.get(id) ?? { w: 0, h: 0 } }))
@@ -246,6 +246,7 @@ export function layout(d: Diagram, rows: string[][], dir: Dir, sizes: Map<string
 }
 
 function Drawing({ d, big = false }: { d: Diagram; big?: boolean }) {
+  const mask = useId().replace(/:/g, '')
   const fit = useRef<HTMLDivElement>(null)
   const host = useRef<HTMLDivElement>(null)
   const [room, setRoom] = useState(0)
@@ -262,8 +263,8 @@ function Drawing({ d, big = false }: { d: Diagram; big?: boolean }) {
   // Blocks wrap at a width that lets two sit side by side in a folded set (alone on their rank, wider); words on
   // arrows a little narrower.
   const nmax = Math.round(Math.max(120, Math.min(big ? 260 : 220, (w - 2 * 12 - 14 - 12) / 2)))
-  const nwide = Math.round(Math.max(nmax, Math.min(big ? 340 : 280, w * 0.8)))
-  const lmax = Math.round(Math.max(100, Math.min(big ? 200 : 170, w * 0.42)))
+  const nwide = Math.round(Math.max(nmax, Math.min(big ? 340 : 280, w * 0.68)))
+  const lmax = Math.round(Math.max(100, Math.min(big ? 200 : 170, w * 0.36)))
   const solo = new Set(rows.filter((r) => r.length === 1).flat())
   const key = `${w}|${big}|${fonts}`
   const live = plan && plan.key === key ? plan : null
@@ -278,7 +279,7 @@ function Drawing({ d, big = false }: { d: Diagram; big?: boolean }) {
     ro?.observe(el)
     let io: IntersectionObserver | null = null
     if (phase === 'wait') {
-      io = new IntersectionObserver((seen) => { if (seen.some((s) => s.isIntersecting)) { setPhase('play'); io?.disconnect() } }, { threshold: 0.25 })
+      io = new IntersectionObserver((seen) => { if (seen.some((s) => s.isIntersecting)) { setPhase('play'); io?.disconnect() } }, { threshold: 0.01 })
       io.observe(el)
     }
     return () => { ro?.disconnect(); io?.disconnect() }
@@ -297,7 +298,8 @@ function Drawing({ d, big = false }: { d: Diagram; big?: boolean }) {
     const sizes = new Map<string, Size>(), words = new Map<number, Size>()
     el.querySelectorAll<HTMLElement>('[data-node]').forEach((n) => sizes.set(n.dataset.node!, { w: n.offsetWidth + 1, h: n.offsetHeight + 1 }))
     el.querySelectorAll<HTMLElement>('[data-label]').forEach((n) => words.set(Number(n.dataset.label), { w: n.offsetWidth + 1, h: n.offsetHeight + 1 }))
-    const min = 13 / (big ? 17 : 15)
+    // Protect the smallest text (14 px details and connector labels), not just the bold node names.
+    const min = 13 / 14
     const tries = ([d.dir, d.dir === 'right' ? 'down' : 'right'] as Dir[]).map((dir) => {
       const p = layout(d, rows, dir, sizes, words, w - 4, big)
       return { p, scale: Math.min(1, (w - 2) / Math.max(1, p.W)) }
@@ -314,21 +316,27 @@ function Drawing({ d, big = false }: { d: Diagram; big?: boolean }) {
         className={`dg dg-${p?.dir ?? d.dir} dg-${phase} ${big ? 'dg-big' : ''} ${p ? '' : 'dg-measure'}`}
         style={{ '--nmax': `${nmax}px`, '--nwide': `${nwide}px`, '--lmax': `${lmax}px`, ...(p ? { width: p.W, height: p.H, transform: s < 1 ? `scale(${s})` : undefined } : {}) } as CSSProperties}
       >
-        {/* A set's soft tone first: the arrows that meet it are drawn over it. */}
-        {p?.sets.map((x) => <div key={x.rank} className="dg-set" style={{ left: x.r.x, top: x.r.y, width: x.r.w, height: x.r.h, '--i': x.rank } as CSSProperties} />)}
         <svg className="dg-lines" aria-hidden width={p?.W ?? 0} height={p?.H ?? 0}>
-          {p?.lines.map((l, k) => (
-            <g key={k} style={{ '--i': l.i } as CSSProperties} className={`${l.dashed ? 'dashed' : ''} ${l.thick ? 'thick' : ''}`}>
-              <path className="dg-line" d={l.d} pathLength={1} />
-              {l.head && <path className="dg-head" d={l.head} />}
-              {l.tail && <path className="dg-head" d={l.tail} />}
-            </g>
-          ))}
+          <defs>
+            <mask id={mask} maskUnits="userSpaceOnUse" x={0} y={0} width={p?.W ?? 0} height={p?.H ?? 0}>
+              <rect width={p?.W ?? 0} height={p?.H ?? 0} fill="white" />
+              {p && [...p.labels].map(([i, r]) => <rect key={i} x={r.x - 3} y={r.y - 3} width={r.w + 6} height={r.h + 6} fill="black" />)}
+            </mask>
+          </defs>
+          <g mask={`url(#${mask})`}>
+            {p?.lines.map((l, k) => (
+              <g key={k} style={{ '--i': Math.min(l.i, 5) } as CSSProperties} className={`dg-edge ${l.dashed ? 'dashed' : ''} ${l.thick ? 'thick' : ''}`}>
+                <path className="dg-line" d={l.d} pathLength={1} />
+                {l.head && <path className="dg-head" d={l.head} />}
+                {l.tail && <path className="dg-head" d={l.tail} />}
+              </g>
+            ))}
+          </g>
         </svg>
         {d.nodes.map((n) => {
           const r = p?.nodes.get(n.id)
           return (
-            <span key={n.id} data-node={n.id} className={`dg-node ${n.shape} ${role(n.id)} ${solo.has(n.id) ? 'solo' : ''}`} style={{ '--i': rankOf.get(n.id) ?? 0, ...(r ? { left: r.x, top: r.y, width: r.w, height: r.h } : {}) } as CSSProperties}>
+            <span key={n.id} data-node={n.id} className={`dg-node ${n.shape} ${role(n.id)} ${solo.has(n.id) ? 'solo' : ''}`} style={{ '--i': Math.min(rankOf.get(n.id) ?? 0, 5), ...(r ? { left: r.x, top: r.y, width: r.w, height: r.h } : {}) } as CSSProperties}>
               <b>{tie(n.label)}</b>
               {n.sub && <small>{tie(n.sub)}</small>}
             </span>
@@ -339,7 +347,7 @@ function Drawing({ d, big = false }: { d: Diagram; big?: boolean }) {
           const r = p?.labels.get(i)
           if (p && !r) return null
           return (
-            <span key={i} data-label={i} className="dg-label" style={{ '--i': rankOf.get(e.from) ?? 0, ...(r ? { left: r.x, top: r.y, width: r.w, height: r.h } : {}) } as CSSProperties}>
+            <span key={i} data-label={i} className="dg-label" style={{ '--i': Math.min(rankOf.get(e.from) ?? 0, 5), ...(r ? { left: r.x, top: r.y, width: r.w, height: r.h } : {}) } as CSSProperties}>
               {tie(e.label)}
             </span>
           )
@@ -367,12 +375,30 @@ function Card({ d, steps, source }: { d: Diagram | null; steps?: Steps; source?:
   const [full, setFull] = useState<CSSProperties | null>(null)
   const [showSource, setShowSource] = useState(false)
   const self = useRef<HTMLElement>(null)
+  const dialog = useRef<HTMLDivElement>(null)
   const title = d?.title ?? steps?.title
   // Full screen keeps the colours of the band the message sits on (its --c, read where the card is).
   const open = () => {
     const cs = self.current ? getComputedStyle(self.current) : null
     setFull({ '--dg-c': cs?.getPropertyValue('--dg-c').trim() || undefined, color: cs?.color } as CSSProperties)
   }
+  useEffect(() => {
+    if (!full) return
+    const before = document.activeElement as HTMLElement | null
+    dialog.current?.querySelector<HTMLButtonElement>('.dg-close')?.focus()
+    return () => before?.focus()
+  }, [full])
+  const sourceButton = source && (
+    <button type="button" className="link dg-src living lk-look" aria-expanded={showSource} onClick={(e) => { e.stopPropagation(); setShowSource((v) => !v) }}>
+      {t.diagramSource}
+    </button>
+  )
+  const sourceCode = source && showSource && (
+    <div className="md-code dg-code">
+      <pre className="code mono small">{source}</pre>
+      <CopyButton text={source} />
+    </div>
+  )
   return (
     <figure ref={self} className={`dg-card ${d ? '' : 'dg-fallback'}`}>
       {title && <figcaption className="dg-title">{title}</figcaption>}
@@ -387,27 +413,29 @@ function Card({ d, steps, source }: { d: Diagram | null; steps?: Steps; source?:
       )}
       {(source || d) && (
         <div className="dg-foot">
-          {source && (
-            <button type="button" className="link dg-src living lk-look" aria-expanded={showSource} onClick={(e) => { e.stopPropagation(); setShowSource((v) => !v) }}>
-              {t.diagramSource}
-            </button>
-          )}
+          {sourceButton}
           {d && <button type="button" className="link dg-expand living lk-look" onClick={(e) => { e.stopPropagation(); open() }}>{t.diagramFull}</button>}
         </div>
       )}
-      {source && showSource && (
-        <div className="md-code dg-code">
-          <pre className="code mono small">{source}</pre>
-          <CopyButton text={source} />
-        </div>
-      )}
+      {!full && sourceCode}
       {full && d && createPortal(
-        <div className="dg-full" role="dialog" aria-modal style={full} onClick={() => setFull(null)}>
+        <div ref={dialog} className="dg-full" role="dialog" aria-modal aria-label={title || t.diagramFull} style={full} onClick={() => setFull(null)} onKeyDown={(e) => {
+          if (e.key === 'Escape') { e.stopPropagation(); setFull(null) }
+          if (e.key === 'Tab') {
+            const buttons = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('button')].filter((b) => !b.disabled)
+            const first = buttons[0], last = buttons.at(-1)
+            if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last?.focus() }
+            else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first?.focus() }
+          }
+        }}>
           <div className="dg-full-head">
             {title ? <span className="dg-title">{title}</span> : <span />}
-            <button type="button" className="link dg-close" onClick={() => setFull(null)}>{t.diagramClose}</button>
+            <div className="dg-full-actions">
+              {sourceButton}
+              <button type="button" className="link dg-close" onClick={() => setFull(null)}>{t.diagramClose}</button>
+            </div>
           </div>
-          <div className="dg-full-in" onClick={(e) => e.stopPropagation()}><div className="dg-scroll"><Drawing d={d} big /></div></div>
+          <div className="dg-full-in" onClick={(e) => e.stopPropagation()}><div className="dg-scroll"><Drawing d={d} big /></div>{sourceCode}</div>
         </div>,
         document.body,
       )}

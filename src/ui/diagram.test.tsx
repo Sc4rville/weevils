@@ -95,7 +95,7 @@ describe('laying out from measured sizes', () => {
       }
     })
   }
-  it('a row of siblings too wide for a phone folds into one framed set', () => {
+  it('a row of siblings too wide for a phone folds into one compact set', () => {
     const d = mermaidFlow(REPORTED)!
     const { sizes, words } = measure(d)
     const p = layout(d, ranks(d), 'down', sizes, words, 320, false)
@@ -129,6 +129,26 @@ it('the reported diagram is drawn, never shown as code; its source waits behind 
   expect(host.querySelector('pre')).toBeNull()
   await act(async () => host.querySelector<HTMLButtonElement>('.dg-src')!.click())
   expect(host.querySelector('pre')?.textContent).toContain('C & D & E & F --> G')
+})
+
+it('full screen keeps source reachable on touch and contains keyboard focus until Escape', async () => {
+  await act(async () => root.render(<Prose text={'```mermaid\nflowchart TD\n A[Phone] -->|brief| B[Agent]\n```'} />))
+  const open = host.querySelector<HTMLButtonElement>('.dg-open')!
+  open.focus()
+  await act(async () => open.click())
+  const dialog = document.querySelector<HTMLElement>('.dg-full')!
+  const close = dialog.querySelector<HTMLButtonElement>('.dg-close')!
+  const source = dialog.querySelector<HTMLButtonElement>('.dg-src')!
+  expect(document.activeElement).toBe(close)
+  await act(async () => close.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true })))
+  expect(document.activeElement).toBe(source)
+  await act(async () => source.click())
+  expect(dialog.querySelector('pre')?.textContent).toContain('A[Phone] -->|brief| B[Agent]')
+  const ids = [...document.querySelectorAll('mask')].map((m) => m.id)
+  expect(new Set(ids).size).toBe(ids.length)
+  await act(async () => source.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
+  expect(document.querySelector('.dg-full')).toBeNull()
+  expect(document.activeElement).toBe(open)
 })
 
 it('a mermaid block it can\'t draw shows its steps, not its source', async () => {

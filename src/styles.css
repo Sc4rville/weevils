@@ -1424,18 +1424,11 @@ a, a:hover, a:focus, a:active, a:visited, button, [role='link'] {
 .md-code > button.copy { position: absolute; top: -8px; inset-inline-end: -6px; }
 /* A reply's bold headline (« **Done:** themes are in the selector »): a touch larger, the rest reads under it. */
 .md > p:first-child > strong:first-child { font-size: 1.06em; }
-/* Diagrams (src/ui/diagram-view.tsx), in the app's own colours. --dg-c is the band the message sits on (read by the
-   view; the band's colour by default). The card is one small tone step from it with the weevils dot grid, the blocks
-   a full step (the app's `.tone` recipe, --dl: lighter on dark themes, deeper on light ones), flat: no shadow in a
-   conversation. Text and arrows in the message's own ink. Every block and word is placed by the view from its
-   measured size (absolute), so nothing here fixes a width or a height. */
+/* Pictures share the thread's ground and ink: no canvas, grid, frame or painted label. SVG masks leave
+   genuine space for words on connectors, including on translucent or textured themes. */
 .dg-card {
   --dg-c: var(--c, var(--agent));
-  --dg-card: oklch(from var(--dg-c) calc(l + var(--dl) * .5) c h);
-  --dg-block: oklch(from var(--dg-c) calc(l + var(--dl) * 1.9) calc(c * 1.08) h);
-  --dg-strong: oklch(from var(--dg-c) calc(l + var(--dl) * 3) calc(c * 1.12) h);
-  position: relative; margin: 1.1em 0; padding: 12px 12px 4px; color: inherit;
-  background: radial-gradient(circle, color-mix(in srgb, currentColor 14%, transparent) 1px, transparent 1.5px) 0 0 / 16px 16px, var(--dg-card);
+  position: relative; margin: 1.1em 0; padding: 8px 0 0; color: inherit;
 }
 .dg-title { display: block; margin: 0 0 10px; font-weight: 800; font-size: .9375rem; letter-spacing: -.005em; }
 .dg-open { display: block; width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: inherit; cursor: zoom-in; -webkit-tap-highlight-color: transparent; }
@@ -1446,35 +1439,32 @@ a, a:hover, a:focus, a:active, a:visited, button, [role='link'] {
 .dg-node {
   position: absolute; left: 0; top: 0; z-index: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
   width: max-content; max-width: var(--nmax); min-width: min-content; padding: .6em .85em .64em; text-align: center; line-height: 1.24; overflow-wrap: break-word;
-  --fill: var(--dg-block); background: var(--fill);
+  background: none;
 }
 .dg-node.solo { max-width: var(--nwide); }
 .dg-node > b { font-weight: 700; }
-.dg-node > small { font-size: .82em; font-weight: 500; line-height: 1.26; opacity: .8; }
-.dg-node.start, .dg-node.end { --fill: var(--dg-strong); }
-.dg-node.end > b { font-weight: 800; }
-.dg-node.round { border-radius: 14px; }
-/* A choice: a block with cut corners. */
-.dg-node.decision { background: none; padding-inline: 1.4em; }
-.dg-node.decision::before {
-  content: ''; position: absolute; inset: 0; z-index: -1; clip-path: polygon(12px 0, calc(100% - 12px) 0, 100% 50%, calc(100% - 12px) 100%, 12px 100%, 0 50%);
-  background: var(--fill);
-}
-/* Branches that share both ends, folded when a row would not fit: one set on a soft tone, its arrows meet its edge. */
-.dg-set { position: absolute; border-radius: 12px; background: color-mix(in oklab, currentColor 7%, transparent); }
+.dg-node > small { font-size: .875rem; font-weight: 500; line-height: 1.26; opacity: .85; }
+.dg-node.start > b, .dg-node.end > b { font-weight: 800; }
+.dg-node.decision > b { font-style: italic; }
 .dg-lines { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; color: inherit; }
-.dg-line { fill: none; stroke: currentColor; stroke-opacity: .72; stroke-width: 1.75; }
+.dg-line { fill: none; stroke: currentColor; stroke-opacity: .65; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .dg-head { fill: currentColor; fill-opacity: .85; }
 .dg-lines .thick .dg-line { stroke-width: 3; stroke-opacity: .9; }
 .dg-lines .dashed .dg-line { stroke-dasharray: .018 .014; }
-/* Words on an arrow: a small solid pill the arrow runs through, wrapped, never cut. */
+/* Connector labels: plain words, with the path masked underneath instead of a filled pill. */
 .dg-label {
   position: absolute; left: 0; top: 0; z-index: 2; display: flex; align-items: center; justify-content: center;
-  width: max-content; max-width: var(--lmax); min-width: min-content; padding: 2px 6px 3px; border-radius: 6px; text-align: center; line-height: 1.25; overflow-wrap: break-word;
-  font-size: .8125rem; font-weight: 600; background: var(--dg-card); box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 22%, transparent);
+  width: max-content; max-width: var(--lmax); min-width: min-content; padding: 2px 6px 3px; text-align: center; line-height: 1.25; overflow-wrap: break-word;
+  font-size: .875rem; font-weight: 500; background: none;
 }
 .dg-foot { display: flex; justify-content: flex-end; gap: 16px; margin-top: 2px; font-size: .75rem; }
 .dg-foot .link { min-height: 34px; padding: 0; } /* « source », « full screen »: living links (look), full strength */
+@media (hover: hover) and (pointer: fine) {
+  .dg-foot { opacity: 0; transition: opacity .16s ease; }
+  .dg-card:hover .dg-foot, .dg-card:focus-within .dg-foot { opacity: 1; }
+}
+/* Touch: the whole drawing opens it; source and close are in the full-screen header. Fallbacks keep source. */
+@media (hover: none) { .dg-card:not(.dg-fallback) > .dg-foot { display: none; } }
 .dg-code { margin: 4px 0 8px; }
 .dg-empty { margin: 4px 0 8px; font-weight: 600; opacity: .8; }
 /* What can't be drawn: its steps, numbered blocks one under the other (space between them, no rule). */
@@ -1482,44 +1472,42 @@ a, a:hover, a:focus, a:active, a:visited, button, [role='link'] {
 .dg-steps > li { position: relative; display: flex; align-items: flex-start; gap: 12px; counter-increment: dg; }
 .dg-steps > li::before {
   content: counter(dg); position: relative; z-index: 1; flex: none; display: grid; place-items: center; width: 22px; height: 22px; margin-top: 9px;
-  font-size: .8125rem; font-weight: 800; background: var(--dg-strong);
+  font-size: .8125rem; font-weight: 800;
 }
-.dg-steps .dg-node { flex: 1 1 auto; align-items: flex-start; text-align: left; }
-/* Entry: blocks rise rank by rank, then each arrow draws from its start; once, when it first scrolls into view. */
-.dg-wait .dg-node, .dg-wait .dg-set, .dg-wait .dg-lines g, .dg-wait .dg-label { opacity: 0; }
-.dg-play .dg-node { animation: dg-rise .34s cubic-bezier(.2, .8, .2, 1) both; animation-delay: calc(var(--i, 0) * 110ms); }
-.dg-play .dg-set { animation: dg-fade .3s ease-out both; animation-delay: calc(var(--i, 0) * 110ms); }
-.dg-play .dg-lines g:not(.dashed) .dg-line { stroke-dasharray: 1; animation: dg-draw .42s cubic-bezier(.4, 0, .2, 1) both; animation-delay: calc(var(--i, 0) * 110ms + 200ms); }
-.dg-play .dg-lines g.dashed, .dg-play .dg-label { animation: dg-fade .3s ease-out both; animation-delay: calc(var(--i, 0) * 110ms + 260ms); }
-.dg-play .dg-head { animation: dg-fade .16s linear both; animation-delay: calc(var(--i, 0) * 110ms + 560ms); }
-@keyframes dg-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.dg-steps .dg-node { position: relative; flex: 1 1 auto; align-items: flex-start; text-align: left; }
+/* Draw once on entering the viewport. Text stays readable while waiting; no moving nodes or endless motion. */
+.dg-wait .dg-edge { opacity: 0; }
+.dg-play .dg-edge:not(.dashed) .dg-line { stroke-dasharray: 1; animation: dg-draw .55s cubic-bezier(.4, 0, .2, 1) both; animation-delay: calc(var(--i, 0) * 80ms + 100ms); }
+.dg-play .dg-edge.dashed { animation: dg-fade .3s ease-out both; animation-delay: calc(var(--i, 0) * 80ms + 180ms); }
+.dg-play .dg-head { animation: dg-fade .16s linear both; animation-delay: calc(var(--i, 0) * 80ms + 500ms); }
 @keyframes dg-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes dg-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
-@media (prefers-reduced-motion: reduce) { .dg-play *, .dg-play .dg-line { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) {
+  .dg-play *, .dg-play .dg-line { animation: none !important; }
+  .dg-wait .dg-edge { opacity: 1; }
+  .dg-foot { transition: none; }
+}
 
-/* Pictures in weevboss's words (src/ui/blocks.tsx: ```status, ```meter, ```timeline, ```compare, ```cards). The band's
-   own colour, as the diagrams: each surface one tone step from it, what matters a fuller tone and a heavier weight;
-   nothing ruled off or outlined (docs/design/contrast-not-lines.md). */
+/* Other pictures use the same open layout and ink. A soft wash is reserved for a state that needs attention
+   or a comparison's result; no surrounding card (docs/design/contrast-not-lines.md). */
 .vb {
-  --vb-c: var(--c, var(--agent));
-  --vb-soft: oklch(from var(--vb-c) calc(l + var(--dl) * 1) c h);
-  --vb-block: oklch(from var(--vb-c) calc(l + var(--dl) * 1.9) calc(c * 1.08) h);
-  --vb-strong: oklch(from var(--vb-c) calc(l + var(--dl) * 3) calc(c * 1.12) h);
+  --vb-block: color-mix(in oklab, currentColor 9%, transparent);
+  --vb-strong: color-mix(in oklab, currentColor 12%, transparent);
   display: grid; gap: 4px; margin: .75em 0; font-size: .9375rem; line-height: 1.3;
 }
-.vb small { font-size: .8125rem; font-weight: 500; opacity: .74; }
-.vb-row, .vb-gauge, .vb-step, .vb-card, .vb-diff > .before, .vb-diff > .after { border-radius: 10px; background: var(--vb-soft); }
+.vb small { font-size: .8125rem; font-weight: 500; }
+.vb-row, .vb-gauge, .vb-step, .vb-diff > .before, .vb-diff > .after { background: none; }
 /* status: the mark, the thing, where it stands; what needs attention a step fuller, what is not yet quieter. */
-.vb-row { display: grid; grid-template-columns: 1.1em minmax(0, 1fr) auto; column-gap: 9px; align-items: baseline; padding: 8px 12px; }
+.vb-row { display: grid; grid-template-columns: 1.1em minmax(0, 1fr) auto; column-gap: 9px; align-items: baseline; padding: 8px 0; }
 .vb-row > .vb-mark { font-weight: 800; text-align: center; }
 .vb-row > .vb-val { text-align: end; font-weight: 600; }
 .vb-row > .vb-note { grid-column: 2 / -1; }
 .vb-row.warn { background: var(--vb-block); }
 .vb-row.bad { background: var(--vb-strong); }
 .vb-row.bad > .vb-val, .vb-row.warn > .vb-val { font-weight: 800; }
-.vb-row.todo { opacity: .66; }
+.vb-row.todo > .vb-label { font-weight: 500; }
 /* meter: a gauge per line, filled in the words' ink. */
-.vb-gauge { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; row-gap: 6px; align-items: baseline; padding: 9px 12px 10px; }
+.vb-gauge { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; row-gap: 6px; align-items: baseline; padding: 9px 0 10px; }
 .vb-gauge > .vb-bar { grid-column: 1 / -1; height: 7px; border-radius: 99px; background: var(--vb-strong); overflow: hidden; }
 .vb-gauge > .vb-bar > i { display: block; width: calc(var(--v) * 100%); height: 100%; border-radius: inherit; background: currentColor; opacity: .8; }
 .vb-gauge > .vb-note { grid-column: 1 / -1; }
@@ -1527,34 +1515,32 @@ a, a:hover, a:focus, a:active, a:visited, button, [role='link'] {
 ol.vb-timeline { display: flex; gap: 6px; padding: 0 0 2px; list-style: none; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scrollbar-width: none; }
 ol.vb-timeline::-webkit-scrollbar { display: none; }
 .vb-step { flex: 0 0 auto; display: flex; flex-direction: column; gap: 3px; width: min(64%, 200px); padding: 10px 12px; scroll-snap-align: start; }
-.vb-step.ok { opacity: .62; }
+.vb-step.ok > .vb-what { font-weight: 500; }
 .vb-step.now { background: var(--vb-strong); }
 .vb-step.now > .vb-what { font-weight: 800; }
-.vb-step.todo { background: color-mix(in oklab, var(--vb-soft) 55%, transparent); }
+.vb-step.todo > .vb-what { font-weight: 500; }
 /* compare: before on the soft tone, after on the full one, side by side. */
 .vb-compare { grid-template-columns: 1fr 1fr; column-gap: 6px; }
-.vb-compare > .vb-side { padding: 0 12px; font-size: .8125rem; font-weight: 700; opacity: .62; }
+.vb-compare > .vb-side { padding: 0 12px; font-size: .8125rem; font-weight: 700; }
 .vb-compare > .vb-side.after { opacity: 1; }
 .vb-diff { display: contents; }
 .vb-diff > .vb-what { grid-column: 1 / -1; padding: 6px 12px 0; }
 .vb-diff > .before, .vb-diff > .after { padding: 8px 12px; }
-.vb-diff > .before { opacity: .82; }
+.vb-diff > .before { font-weight: 500; }
 .vb-diff > .after { background: var(--vb-strong); }
 /* cards: a link drawn as the thing, its state under its name; a tap anywhere opens it. */
-.vb-card { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; background: var(--vb-block); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.vb-card { display: flex; flex-direction: column; gap: 3px; padding: 10px 0; background: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .vb-card > .vb-title { font-weight: 700; }
 .vb-card > .vb-state { display: flex; align-items: center; gap: 5px; }
 .vb-card.st-working, .vb-card.st-needs_user { background: var(--vb-strong); }
 .dg-full {
   --dg-c: var(--agent);
-  --dg-card: oklch(from var(--dg-c) calc(l + var(--dl) * .5) c h);
-  --dg-block: oklch(from var(--dg-c) calc(l + var(--dl) * 1.9) calc(c * 1.08) h);
-  --dg-strong: oklch(from var(--dg-c) calc(l + var(--dl) * 3) calc(c * 1.12) h);
   position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column; overflow: auto; touch-action: pan-x pan-y pinch-zoom;
   padding: calc(var(--safe-t) + 12px) 16px calc(var(--safe-b) + 16px); color: var(--ink);
-  background: radial-gradient(circle, color-mix(in srgb, currentColor 12%, transparent) 1px, transparent 1.5px) 0 0 / 18px 18px, var(--dg-card);
+  background: var(--dg-c);
 }
 .dg-full-head { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
+.dg-full-actions { display: flex; align-items: baseline; gap: 16px; }
 .dg-full-head .dg-title { margin: 0; font-size: 1.0625rem; }
 .dg-close { font-weight: 700; }
 .dg-full-in { margin: auto 0; width: 100%; padding-block: 16px; }

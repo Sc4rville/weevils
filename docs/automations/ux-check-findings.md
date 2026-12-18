@@ -2,11 +2,37 @@
 
 For agents only (the owner never gets this file as a page or a post: [ux-check.md](ux-check.md), « Who reads what »).
 The UX check automation keeps it up to date every run; whoever fixes one moves it to « Fixed » with the commit.
-Reference for every chat box: weevboss's box. Last revision tested: `next` at `97720e0a` (17 Dec 2026, runs 12–13).
+Reference for every chat box: weevboss's box. Last revision tested: `next` at `76d00eda` (18 Dec 2026, run 14).
 Older raw notes, traces and screenshots: `../reports/ux-consistency/` beside the automation's worktree (never
 committed); runs up to 15 Dec are also on the branch `auto/find-ux-inconsistencies-156a`.
 
 ## Open
+
+### F27 — on a phone, what the side bar opens (other than a conversation) opens hidden behind it (high)
+
+- **Where:** `next/src/main.tsx`: since 63d9c37c (17 Dec, « the side bar pushes the screen along ») the side bar is
+  drawn beside the stage, not inside it, and `.nx-pages` lives in the stage. `push(p, true)` adds the page but never
+  closes the bar; only `open()` (a conversation) closes it once its slide has landed.
+- **Steps (phone 390×844, touch):** side bar → the « + » of a project (new conversation), « New page », a page of the
+  pages band, a project's « / » (files), « settings » or « your factory ».
+- **Expected:** docs/next-interaction.md « Anything you open is pushed in from the right edge… It does not matter where
+  it was opened from »: the page covers the screen, as a conversation tapped in the same side bar does; back shows the
+  side bar again.
+- **Actual (twice, `hidden-page.mjs`):** the side bar stays open (335 px), the page sits under it, only a 55 px sliver
+  shows at the right edge. On « + », focus goes into the hidden « first message » box (on a real phone the keyboard
+  comes up for a box nobody can see). A tap on the sliver closes the bar and the page is there, its box no longer
+  focused. On a computer (≥ 760 px) the page lands beside the bar and is usable: intended (`beside`, ee6c920a).
+- **Recommended:** on a phone, a page asked for from the side bar closes the bar once the page has landed, as `open()`
+  does for a conversation (or is drawn above the bar); its back reopens the bar (`side: true` is already recorded).
+
+### F28 — on a computer, Escape folds the side bar but not the recent strip's unfolded list (low)
+
+- **Where:** `next/src/main.tsx` `RecentStrip` (a pointerdown away folds it; no key handler), against `next/src/keys.ts`
+  (Escape closes the side bar « as a tap outside it does »).
+- **Steps:** computer → open a conversation, back → the « + » on its strip (the other conversations unfold) → Escape.
+- **Actual (twice, `escape.mjs`):** still unfolded (`aria-expanded` true); a click elsewhere folds it.
+- **Recommended:** anything that folds on a tap outside folds on Escape too (side bar, recent list, peeks, popups
+  already do).
 
 ### F11 — next: the phone's back leaves the app, Escape closes nothing (high)
 
@@ -15,6 +41,7 @@ committed); runs up to 15 Dec are also on the branch `auto/find-ux-inconsistenci
 - **Expected:** the session closes and weevboss shows again, as the chevron and the swipe do.
 - **Actual:** back leaves weevils (Android's installed app closes); Escape does nothing.
 - **Recommended:** one history entry per opened page; back and Escape close the top one.
+- **18 Dec:** unchanged (still only `replaceState`; Escape closes the side bar only).
 
 ### F21 — a side talk loses a refused message and blames weevboss (medium)
 
@@ -25,6 +52,7 @@ committed); runs up to 15 Dec are also on the branch `auto/find-ux-inconsistenci
   message it is about; offline, no sign of trouble for about 3 minutes.
 - **Recommended:** a final refusal rethrows to the box (words and photos come back, `sayErrors`); the waiting turn is
   drawn in order.
+- **18 Dec:** seen again (500 on a desk and a phone: the box is empty, no word of trouble 2.5 s later).
 
 ### F23 — a For you talk card swallows what you write while it wraps up (medium)
 
@@ -92,13 +120,20 @@ committed); runs up to 15 Dec are also on the branch `auto/find-ux-inconsistenci
 - **Expected:** like a tap into a conversation: its box is ready to type in.
 - **Recommended:** focus the box on back and on opening from a link; if the heading focus on a cold load is for screen
   readers, write that exception in docs/next-interaction.md.
+- **18 Dec:** seen again: a cold load of `#s=` on a computer still leaves the session's box unfocused.
 
 ## Not covered yet (next rotation)
 
-The held-back look of a message sent to a busy conversation (D-40) in every box; the For you reply box on a phone; a
-new conversation in a repo; the machine and automation talks live; dismissals (closing a side talk, For you dismiss);
-loading states of the automation overview; back on a phone; a saved chat opened in the app; find in the thread; the
-factory rename field; the new looks on the boxes above.
+The held-back look of a message sent to a busy conversation (D-40) in every box; the For you reply box on a phone (the
+rig's demo still never reaches it); the machine and automation talks live; For you dismiss; closing a side talk on a
+phone; loading states of the automation overview; a saved chat opened in the app; find in the thread; the factory
+rename field; the question card (one list, one Send); « Your setup » and « Open <repo> » from the side bar (on the rig
+both land on weevboss's screen with no page: check on real data before calling it a finding).
+
+Covered on 18 Dec (run 14): the same probe on weevboss, a session, a side talk, For you reply (computer), a new
+conversation in a repo and a new page; every side bar action on a phone and a computer; Escape on the side bar and
+the recent list. Consistent: Enter, Shift+Enter, wrapping, no sideways scroll, the box after a send and drafts after a
+reload, as on 17 Dec.
 
 ## Fixed
 

@@ -2,7 +2,7 @@
 
 <!-- Append-only, newest first. Never rewrite the substance of a past decision: supersede it with a new one and mark the old one "superseded by D-n". The heading alone must state the decision. -->
 
-## D-80 · 2026-12-18 · Sidebar conversations start compact: all observed work first, recent conversations fill up to three; history expands inline
+## D-83 · 2026-12-18 · Sidebar conversations start compact: all observed work first, recent conversations fill up to three; history expands inline
 - **Why:** Long unread histories overwhelmed the phone sidebar and older conversations had an unclear nested scroll area. This refines the sidebar/mailbox decision identified below while retaining its bold and genuine attention semantics.
 - **How:** Only working status counts as active, including observed background work; offline, waiting, paused, open and finished sessions do not. Deduplicate conversation carriers, keep every working run, fill remaining places with recent conversations. See all / Show less uses the sidebar scroll area; expanded order stays stable during updates and new rows append. Expansion is not persisted. Hidden genuine attention highlights See all.
 - **From:** the owner's compact sidebar request
@@ -157,7 +157,7 @@
 ## D-55 · 2026-12-17 · The side bar's session rows read like a mailbox: newest first whatever their state (a row at work placed by when its turn started), bold while at work, waiting or unread on this device; an unread finished row stays on show for a day or until opened, then folds under « N done »
 - **Why:** Owner, r1319: working sessions in bold like unread messages, most recent first, kept simple; carries out D-47 in the rows (no question mark, a finished question no longer lifts a row). Turn start, not last step, so two rows at work never trade places every second; a day so a few days away never fill a band
 - **From:** Owner · claude (r1319)
-- **Status:** membership, ordering and history fold superseded by D-80; bold and genuine attention retained
+- **Status:** membership, ordering and history fold superseded by D-83; bold and genuine attention retained
 
 ## D-54 · 2026-12-17 · In For you a status is one card updated in place, a moment stays as written: `weevils post --track <name>` and weevboss's recaps update the card about the same thing; decisions, steps, pictures and before/afters keep their own card
 - **Why:** The owner, 17 Dec: posts that track something should follow their status, but for others you want to see the process or the decision taken at that moment. On the live feed one Unity sign-in made seven cards and one Unreal build five, most of them weevboss's five-minute recaps, while the decision in the middle of it (compile only the parts used) belongs in the history.

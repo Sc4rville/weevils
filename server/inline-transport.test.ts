@@ -22,3 +22,18 @@ it('does not pass the preparing worker’s source or API key to a child',()=>{
  expect(env.CODEX_HOME).toBe('/private/codex');expect(process.env.WEEVILS_FROM).toBe('preparing-worker')
  delete process.env.CODEX_THREAD_ID;delete process.env.WEEVILS_FROM;delete process.env.OPENAI_API_KEY
 })
+
+it('never sends input if recording the actual native identity revokes ownership',async()=>{
+ const {EventEmitter}=await import('node:events'),{PassThrough}=await import('node:stream'),{vi}=await import('vitest'),fs=await import('node:fs'),os=await import('node:os'),path=await import('node:path')
+ const {runInlineTransport}=await import('./inline-transport.ts')
+ const child=new EventEmitter() as import('node:events').EventEmitter&{stdout:InstanceType<typeof PassThrough>;stdin:InstanceType<typeof PassThrough>;kill:ReturnType<typeof vi.fn>}
+ child.stdout=new PassThrough();child.stdin=new PassThrough();child.kill=vi.fn()
+ const writes:string[]=[];child.stdin.on('data',d=>writes.push(String(d)))
+ const binding={tool:'claude' as const,accountKey:'account',machine:'here',generation:'g1',readRevision:'r1',env:{}}
+ const op:import('./inline-operation.ts').InlineOperation={id:'op',root:'root',state:'running',requests:[],attempts:[],fallbackUsed:false,system:'same personality'}
+ const attempt:import('./inline-operation.ts').InlineAttempt={id:'attempt',engine:'claude',account:'account',machine:'here',accountGeneration:'g1',state:'launching',partial:''}
+ let owns=true
+ await expect(runInlineTransport({selection:{engine:'claude',account:'account',machine:'here',accountGeneration:'g1',model:'configured-model',effort:'high',binding},attempt,context:'original question',hooks:{operation:op,said:'question',owns:()=>owns,persistInline:()=>{},draft:()=>{},started:()=>{owns=false}},dir:fs.mkdtempSync(path.join(os.tmpdir(),'inline-preinput-')),claude:['claude'],check:()=>owns,spawnFn:(()=>child)as never})).rejects.toThrow('inline operation pending')
+ expect(writes).toHaveLength(1);expect(writes[0]).toContain('control_request');expect(writes.join('')).not.toContain('original question')
+ expect(child.kill).toHaveBeenCalled()
+})

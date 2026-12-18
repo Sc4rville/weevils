@@ -29,7 +29,7 @@ export function inlineCodexArgs(model:string,effort:string,quiet:string[]) {
   if(!quiet.includes('--ignore-user-config'))throw new InlinePending()
   return ['codex','--search','exec',...quiet,'--ignore-rules','--ephemeral','--json','--skip-git-repo-check','--sandbox','read-only','-c','approval_policy="never"','-c','sandbox_read_only.network_access=false','-c','features.apps=false','-c','features.multi_agent=false','-c','features.multi_agent_v2=false','-m',model,'-c',`model_reasoning_effort=${JSON.stringify(effort)}`,'-']
 }
-export async function runInlineTransport(o:{selection:InlineSelection;attempt:InlineAttempt;context:string;hooks:ForkHooks;dir:string;claude:string[];check:()=>boolean}) {
+export async function runInlineTransport(o:{selection:InlineSelection;attempt:InlineAttempt;context:string;hooks:ForkHooks;dir:string;claude:string[];check:()=>boolean;spawnFn?:typeof import('node:child_process').spawn}) {
   const {selection,attempt,hooks}=o,binding=selection.binding,op=hooks.operation
   if(!binding||!op?.system||!hooks.persistInline||!selection.model||!selection.effort)throw new InlinePending()
   fs.mkdirSync(o.dir,{recursive:true,mode:0o700})
@@ -45,12 +45,15 @@ export async function runInlineTransport(o:{selection:InlineSelection;attempt:In
     hooks.persistInline() // transport ambiguity fence precedes spawn; replay cannot create a second child
     if(!o.check())throw new InlinePending(true)
     const launch={attemptRef:attempt.id,generation:binding.generation}
-    if(selection.engine==='codex')return await runCodexFork({args,cwd:o.dir,env,prompt:input,hooks,timeoutMs:op.limits?.timeoutMs??120_000,launch,beforeInput:o.check})
+    if(selection.engine==='codex')return await runCodexFork({args,cwd:o.dir,env,prompt:input,hooks,timeoutMs:op.limits?.timeoutMs??120_000,launch,beforeInput:o.check,spawnFn:o.spawnFn})
     const [bin,...flags]=args
-    const proc=new SideProc({id:nativeId,key:'',bin,args:flags,cwd:o.dir,env,launch,onClose:hooks.closed})
+    const proc=new SideProc({id:nativeId,key:'',bin,args:flags,cwd:o.dir,env,launch,onClose:hooks.closed,spawnFn:o.spawnFn})
     hooks.stoppable?.(()=>proc.kill())
     if(!o.check()){proc.kill();throw new InlinePending(true)}
-    hooks.started(nativeId) // exact stateless --session-id on this owned launch, separately from attemptRef
-    return await proc.run(input,{draft:hooks.draft,timeoutMs:op.limits?.timeoutMs??120_000})
+    try {
+      hooks.started(nativeId) // exact stateless --session-id on this owned launch, separately from attemptRef
+      if(!o.check())throw new InlinePending(true)
+      return await proc.run(input,{draft:hooks.draft,timeoutMs:op.limits?.timeoutMs??120_000})
+    } finally { proc.kill() }
   } finally {try{fs.unlinkSync(systemFile)}catch{/* Codex has no system file */}}
 }

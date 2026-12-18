@@ -253,7 +253,7 @@ export class SideTalks {
 
   get(id: string) { return this.talks.find((x) => x.id === id) }
   /** A Claude Code session id that is one of the talks' turns (signed weevboss, kept out of the session lists). */
-  isRun(id: string | undefined) { return !!id && this.talks.some((x) => x.running === id || x.operations?.some(o=>o.attempts.some(a=>a.nativeId===id&&a.transportBegun))) }
+  isRun(id: string | undefined) { return !!id && this.talks.some((x) => x.running === id || x.operations?.some(o=>o.attempts.some(a=>a.nativeId===id&&a.transportBegun&&!a.exit))) }
 
   /** Keep original direct-user ids and text; retries never create another group or turn. */
   inlineCapacity(key: string, reserved = 0): boolean {
@@ -293,7 +293,7 @@ export class SideTalks {
     const owner=this.talks.find(t=>t.operations?.includes(op))
     if(owner?.closedAt||owner?.running!==op.dispatchId||request.runId!==op.identity.runId||request.owner.cancelled||request.owner.inFlight||request.switchAuthorization.kind==='explicit')return false
     const attempt=op.attempts.at(-1)
-    if(attempt && ['prepared','launching'].includes(attempt.state) && attempt.request)return JSON.stringify(attempt.request)===JSON.stringify(request)
+    if(attempt && ['prepared','launching','started'].includes(attempt.state) && attempt.request)return JSON.stringify(attempt.request)===JSON.stringify(request)
     if(request.fallbackUsed!==op.fallbackUsed)return false
     const publication=attempt?.quotaPublication
     const expectedSource=attempt&&publication?{attemptRef:attempt.id,tool:attempt.engine,accountKey:attempt.account,machine:attempt.machine,generation:attempt.accountGeneration??'',stopped:attempt.exit?.event==='close',quota:inlineEvidence(publication.observation)}:undefined

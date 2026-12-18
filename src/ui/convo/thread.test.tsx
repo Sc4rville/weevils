@@ -113,6 +113,29 @@ it('the server’s copy of your message takes its stand-in’s place: the same e
 // ---------------------------------------------------------------------------
 // A message sent while the agent works: it waits, shown held back, until the agent reads it.
 
+it('keeps session coordination outside personal controls through receipt and reload', async () => {
+  MotionGlobalConfig.skipAnimations = true
+  const agent: Message = { id: 'report', role: 'orchestrator', author: 'codex', sourceThreadId: 'studio', coordination: true, text: 'The builds differ.', at: 1 }
+  const waiting: Message = { ...agent, id: 'later', queued: true, deliveryId: 'second', at: 2 }
+  const mine: Message = { role: 'user', id: 'quote', text: '[from:codex;thread:studio] The builds differ.', at: 3, queued: true }
+  const render = (messages: Message[], key = 'session') => act(async () => {
+    root.render(<Messages key={key} messages={messages} author="codex" working session onNow={vi.fn()} />)
+  })
+  await render([agent, ...held([waiting])])
+  expect(host.querySelectorAll('details.session-coordination')).toHaveLength(2)
+  expect(host.querySelector('.q-now, .life-mine')).toBeNull()
+  await render([agent, ...held([mine, waiting])])
+  expect(host.querySelectorAll('.q-now')).toHaveLength(1)
+  expect(host.querySelector('[data-mid="quote"] .q-now')).toBeTruthy()
+  expect(text()).toContain(mine.text)
+  for (const key of ['session', 'reload']) {
+    await render([agent, { ...waiting, id: 'received', queued: undefined }, { ...mine, queued: undefined }], key)
+    expect(host.querySelectorAll('details.session-coordination')).toHaveLength(2)
+    expect(host.querySelector('.q-now')).toBeNull()
+    expect(text()).toContain(mine.text)
+  }
+})
+
 it('a message that waits is drawn held back, after what is being written, with one sign for all that wait', async () => {
   MotionGlobalConfig.skipAnimations = true
   const thread: Message[] = [{ id: 'u0', role: 'user', text: 'Plan the week', at: 1 }, { id: 'a', role: 'assistant', text: 'Monday first.', at: 2 }]

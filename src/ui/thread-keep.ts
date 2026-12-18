@@ -2,6 +2,7 @@
 // in memory, and in localStorage across a reload, bounded (the threads opened last, their last messages, a size each).
 // Signing out forgets them all (api.ts logout, next's useAuth).
 import type { SessionDetail } from '../../shared/api.ts'
+import { historyOnly, inputSignature } from '../../shared/session-history.ts'
 
 /** What the device keeps: the threads opened last, their last messages, a bounded size each. */
 export const KEEP_THREADS = 8
@@ -31,18 +32,20 @@ const readIndex = (ls: Storage): string[] => {
 /** What changed in a thread since it was last written (its length, its last message, its state). */
 const signature = (d: SessionDetail) => {
   const last = d.messages.at(-1)
-  return `${d.messages.length}:${last?.id}:${last?.text.length}:${d.session.status}:${d.session.title}`
+  return `${d.messages.length}:${last?.id}:${last?.text.length}:${d.session.status}:${d.session.title}:${inputSignature(d.messages.slice(-KEEP_MESSAGES))}`
 }
 
 /** In memory too, the threads opened last only: one per conversation ever opened stayed for the whole day. */
 function remember(id: string, d: SessionDetail) {
+  const history = historyOnly(d)
   memory.delete(id)
-  memory.set(id, d)
+  memory.set(id, history)
   for (const old of memory.keys()) {
     if (memory.size <= KEEP_THREADS) break
     memory.delete(old)
     written.delete(old)
   }
+  return history
 }
 
 /** Keeps a thread that came back from the server; an empty one never replaces one with messages. */
@@ -87,8 +90,7 @@ export function keptThread(id: string): SessionDetail | null {
   try {
     const d = JSON.parse(ls.getItem(KEY + id) ?? 'null') as SessionDetail | null
     if (d?.session?.id !== id || !Array.isArray(d.messages) || !d.messages.length) return null
-    remember(id, d)
-    return d
+    return remember(id, d)
   } catch {
     return null
   }

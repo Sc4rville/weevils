@@ -152,6 +152,16 @@ describe('a conversation never opens blank while its history exists', () => {
 })
 
 describe('what the device keeps', () => {
+  it('restores corrected author metadata but no stale pending controls on reconnect', () => {
+    const d = detail(['Report', 'Received'])
+    keepThread({ ...d, waiting: [{ ...d.messages[0], id: 'later', queued: true }] })
+    expect(keptThread(session.id)?.waiting).toBeUndefined()
+    const report = { ...d.messages[0], role: 'orchestrator' as const, author: 'codex', sourceThreadId: 'studio', coordination: true }
+    keepThread({ ...d, messages: [report, d.messages[1]] })
+    forgetMemory()
+    expect(keptThread(session.id)?.messages[0]).toEqual(report)
+  })
+
   it('keeps the threads opened last, each bounded, and forgets them all on sign out', () => {
     for (let i = 0; i < KEEP_THREADS + 3; i++) keepThread(detail(['ask', `answer ${i}`], { ...session, id: `t${i}` } as Session))
     // In memory too: the threads opened last only, not one per conversation opened all day.

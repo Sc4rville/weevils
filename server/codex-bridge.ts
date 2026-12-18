@@ -54,6 +54,13 @@ export interface NativeQueueGuard {
   beforeStart(input: {threadId:string;messageId:string;queuedId:string;accountKey:string|null;text:string}): Promise<boolean>
   finalCheck?(input:{threadId:string;messageId:string;queuedId:string;accountKey:string|null;text:string}):boolean
   started?(input:{threadId:string;messageId:string;turnId?:string}):void
+  sessionStarted?(thread: string, text: string, delivery: string, turn: string): void
+}
+export interface NativePendingEvidence {
+  threadId: string
+  observedAt: number
+  status: 'active' | 'idle' | 'other'
+  entries: { queuedId: string; clientMessageId?: string; inputRevision: string }[]
 }
 const nativeAccount = (response: any): string | null => {
   const id=response?.workspaceRouting?.chatgptAccountId
@@ -63,7 +70,7 @@ export class CodexBridge {
   private loaded = new Set<string>()
   private stopping = new Set<string>()
   private activity = new Map<string, { type: 'active' | 'idle'; waiting: boolean; at: number }>()
-  private queued = new Map<string,{count:number;at:number;items?:{id:string;text:string;at:number}[]}>()
+  private queued = new Map<string,{count:number;at:number;items?:{id:string;text:string;at:number;clientId?:string;queuedId?:string}[]}>()
   /** When each entry of a native queue was first seen there (the daemon gives no time for them). */
   private queuedSince = new Map<string,number>()
   queuedOf(id:string) {
@@ -75,6 +82,20 @@ export class CodexBridge {
     const q=this.queued.get(id)
     return this.can(id) && q && Date.now()-q.at<20_000 ? q.items ?? [] : undefined
   }
+  /** Read-only supported bridge inspection. Unlike refresh(), this NEVER drains/starts/deletes queued work.
+   * Intended for transition assessment: transcript/screen projections are not proof of native pending input. */
+  async pendingEvidence(id: string): Promise<NativePendingEvidence | undefined> {
+    if (!this.socket) return
+    return this.transport(this.socket, async rpc => {
+      const read = async () => (await rpc('thread/read', { threadId: id, includeTurns: false })).thread
+      const before = await read(), entries = await this.queueEntries(rpc, id, true), after = await read()
+      if (before?.id !== id || after?.id !== id || JSON.stringify(before.status) !== JSON.stringify(after.status)) return
+      return { threadId: id, observedAt: Date.now(), status: after.status?.type === 'active' ? 'active' : after.status?.type === 'idle' ? 'idle' : 'other',
+        entries: entries.map(entry => ({ queuedId: entry.id,
+          ...(typeof entry.clientUserMessageId === 'string' ? { clientMessageId: entry.clientUserMessageId } : {}),
+          inputRevision: crypto.createHash('sha256').update(JSON.stringify(entry.input ?? [])).digest('hex') })) }
+    })
+  }
   private items(id:string,data:any[]|undefined,from=0) {
     const now=Date.now(),seen=new Set<string>()
     const items=(data??[]).slice(from).flatMap((e:any)=>{
@@ -84,7 +105,9 @@ export class CodexBridge {
       const key=`${id}\n${qid}`
       seen.add(key)
       if (!this.queuedSince.has(key)) this.queuedSince.set(key,now)
-      return [{id:qid,text,at:this.queuedSince.get(key)!}]
+      return [{id:qid,text,at:this.queuedSince.get(key)!,
+        ...(typeof e.clientUserMessageId==='string'?{clientId:e.clientUserMessageId}:{}),
+        ...(typeof e.id==='string'?{queuedId:e.id}:{})}]
     })
     for (const key of this.queuedSince.keys()) if (key.startsWith(`${id}\n`)&&!seen.has(key)) this.queuedSince.delete(key)
     return items
@@ -151,13 +174,14 @@ export class CodexBridge {
     return ids
   }
   /** Read every native page before publishing a count or starting its first owned entry. */
-  private async queueEntries(rpc: Rpc, id: string): Promise<any[]> {
+  private async queueEntries(rpc: Rpc, id: string, strict = false): Promise<any[]> {
     const entries: any[] = [], cursors = new Set<string>(), ids = new Set<string>()
     let cursor: string | undefined
     do {
       const page = await rpc('thread/queue/list', { threadId: id, limit: 100, ...(cursor ? { cursor } : {}) })
       if (!Array.isArray(page.data)) throw new Error(tr(M).unavailable)
       for (const entry of page.data) {
+        if (strict && (typeof entry?.id !== 'string' || !entry.id || ids.has(entry.id))) throw new Error(tr(M).uncertain)
         if (typeof entry?.id !== 'string' || ids.has(entry.id)) continue
         ids.add(entry.id); entries.push(entry)
       }
@@ -199,6 +223,11 @@ export class CodexBridge {
     const started=await rpc('thread/queue/start', { threadId: id, queuedSubmissionId: first.id })
     if(this.guard?.required(id,first.clientUserMessageId))this.guard.started?.({threadId:id,messageId:first.clientUserMessageId,turnId:started.turn?.id})
     this.queued.set(id,{count:remaining,at:Date.now(),items:this.items(id,queue.data,1)})
+    if (!fence && this.guard?.sessionStarted && typeof started.turn?.id === 'string' && Array.isArray(first.input)) {
+      const text = first.input.filter((part: any) => part?.type === 'text').map((part: any) => part.text).join('\n')
+      try { this.guard.sessionStarted(id, text, first.clientUserMessageId.slice('weevils:'.length), started.turn.id) }
+      catch { /* Display evidence must never change the outcome of an accepted send. */ }
+    }
   }
   async refresh() {
     if (!this.socket || this.busy) return
@@ -304,11 +333,12 @@ export class CodexBridge {
     if(!this.socket)return null
     return this.transport(this.socket,async rpc=>nativeAccount(await rpc('account/read',{refreshToken:false})))
   }
-  async send(id: string, text: string) {
+  async send(id: string, text: string, onKey?: (key: string) => void) {
     if (!this.socket) throw new Error(tr(M).unavailable)
     await this.transport(this.socket, async rpc => {
       if (!(await this.ids(rpc)).has(id)) throw new Error(tr(M).unavailable)
       const key = `weevils:${deliveryContext.getStore()?.messageId ?? crypto.randomUUID()}`
+      onKey?.(key)
       const out = await rpc('thread/queue/add', { threadId: id, clientUserMessageId: key, input: [{ type: 'text', text, text_elements: [] }] })
       if (out.queuedSubmission?.clientUserMessageId !== key) throw new Error(tr(M).uncertain)
       if(this.guard?.required(id,key)){

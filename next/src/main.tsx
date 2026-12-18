@@ -659,6 +659,9 @@ function BossInner({ snap, stars, theme, safeT, openSide, ctx, placeholder, labe
   // leave it its half only).
   const [fyPane, setFyPane] = useState<HTMLDivElement | null>(null)
   const fyWide = useWidth(fyPane) >= WIDE
+  // Only personal rows can offer “Send now” or claim the person has a message pending.
+  const personal = useMemo(() => snap.mainWaiting?.filter(m =>
+    m.role === 'user' && !m.author && !m.sourceThreadId && !m.coordination), [snap.mainWaiting])
   const tt = useT(TM)
   const dir = top === 'foryou' ? 1 : -1
   // A sideways swipe on the thread switches, like a tap on the other word (swipe.ts: decided where the finger lifts).
@@ -708,7 +711,7 @@ function BossInner({ snap, stars, theme, safeT, openSide, ctx, placeholder, labe
             </motion.div>
           ) : (
             <motion.div key="boss" className={`nx-pane${devilOn ? ' devil-on' : ''}`} custom={dir} variants={PANE} initial="enter" animate="shown" exit="leave" transition={TAB_CHANGE}>
-              <Chat id={null} messages={snap.main} working={snap.mainWorking || devilWorking} queued={snap.mainQueued > 0} queue={snap.mainWaiting} stoppable={!!snap.stops && !devilWorking} draft={snap.mainDraft} draftReplyTo={snap.mainDraftReplyTo} author="weevboss"
+              <Chat id={null} messages={snap.main} working={snap.mainWorking || devilWorking} queued={personal?.some(m => m.queued)} queue={personal} stoppable={!!snap.stops && !devilWorking} draft={snap.mainDraft} draftReplyTo={snap.mainDraftReplyTo} author="weevboss"
                 placeholder={devilOn ? td.placeholder : placeholder} label={devilOn ? td.placeholder : label}
                 send={(text, files) => (devilOn ? api.devil(text) : files?.length ? api.mainAttach(text, files) : api.main(text))} />
             </motion.div>

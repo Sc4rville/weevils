@@ -19,6 +19,33 @@ const fixture = (active = false) => {
   return { queue, calls, rpc, transport, idle: () => { active = false } }
 }
 
+it('inspects actual pending input without starting, deleting, resuming or refreshing work', async () => {
+  const calls: string[] = [], input = [{ type: 'text', text: 'Exact input with original identity' }]
+  const transport = async <T>(_s: string, run: (rpc: any) => Promise<T>) => run(async (method: string) => {
+    calls.push(method)
+    if (method === 'thread/read') return { thread: { id: 'existing', status: { type: 'idle' } } }
+    if (method === 'thread/queue/list') return { data: [{ id: 'queued-owned', clientUserMessageId: 'weevils:original', input }] }
+    throw new Error('Unexpected mutation')
+  })
+  const bridge = new CodexBridge('/fixture/socket', transport)
+  expect(await bridge.pendingEvidence('existing')).toMatchObject({ threadId: 'existing', status: 'idle', entries: [{ queuedId: 'queued-owned', clientMessageId: 'weevils:original', inputRevision: expect.stringMatching(/^[a-f0-9]{64}$/) }] })
+  expect(calls).toEqual(['thread/read', 'thread/queue/list', 'thread/read'])
+  expect(bridge.queuedOf('existing')).toBeUndefined() // inspection does not refresh or reinterpret a UI projection
+})
+it('does not present a mismatched native thread or changing activity as verified empty pending input', async () => {
+  let count = 0
+  const transport = async <T>(_s: string, run: (rpc: any) => Promise<T>) => run(async (method: string) => method === 'thread/read'
+    ? { thread: { id: 'existing', status: { type: count++ ? 'active' : 'idle' } } } : { data: [] })
+  expect(await new CodexBridge('/fixture/socket', transport).pendingEvidence('existing')).toBeUndefined()
+  expect(await new CodexBridge('/fixture/socket', transport).pendingEvidence('another-thread')).toBeUndefined()
+  expect(await new CodexBridge('').pendingEvidence('existing')).toBeUndefined()
+})
+it('refuses malformed native queue entries rather than inspecting them as a verified empty queue', async () => {
+  const transport = async <T>(_s: string, run: (rpc: any) => Promise<T>) => run(async (method: string) => method === 'thread/read'
+    ? { thread: { id: 'existing', status: { type: 'idle' } } } : { data: [{ input: [] }] })
+  await expect(new CodexBridge('/fixture/socket', transport).pendingEvidence('existing')).rejects.toThrow()
+})
+
 it('persists shared names for unloaded threads across restart and outages without starting or queuing work',async()=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'codex-names-')),file=path.join(dir,'names.json')
  const calls:string[]=[];let name:string|null='Interface and navigation'
@@ -49,12 +76,15 @@ it('queues while active and starts the same durable entry only after idle', asyn
   const f = fixture(true), bridge = new CodexBridge('/test/socket', f.transport)
   await bridge.refresh()
   expect(bridge.can('existing')).toBe(true)
-  await bridge.send('existing', 'a user answer')
+  const recorded: string[] = []
+  await bridge.send('existing', 'a user answer', key => recorded.push(key))
   expect(f.queue).toHaveLength(1)
   expect(bridge.queuedOf('existing')).toBe(1)
   // Which message waits, in the daemon's own words: the app shows it waiting, under the same id while it does.
   expect(bridge.waitingOf('existing')).toMatchObject([{ text: 'a user answer' }])
   expect(bridge.waitingOf('existing')![0].id).toMatch(/^weevils:/)
+  expect(recorded).toEqual([bridge.waitingOf('existing')![0].clientId])
+  expect(bridge.waitingOf('existing')![0].queuedId).toBe(f.queue[0].id)
   expect(f.calls).not.toContain('thread/queue/start')
   const input = f.rpc.mock.calls.find(c => c[0] === 'thread/queue/add')![1].input
   expect(input[0].text).toBe('a user answer')

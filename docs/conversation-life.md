@@ -75,6 +75,18 @@ from a guess.
   `codexQueue`) or holds it in its daemon (`server/codex-bridge.ts`). weevboss's turns queue on disk, each message
   with its own identity even when one turn reads several (`server/boss-turns.ts` `Said`). A side talk marks its turns
   `waiting` (`server/side-talks.ts`). An automation's talk and the other model answer one message after the other.
+- **Whose message waits.** In weevboss, only a confirmed personal input appears in `Snapshot.mainWaiting`
+  and can offer “Send now”. The technical count `mainQueued` still includes internal work. A native delivery
+  keeps its client ID distinct from the provider's queue row ID. Without a verified client binding a native
+  Codex row stays unassigned, even if its words match. For screen and transcript echoes, the private origin
+  record must match the complete visible input within the time window and identify a single author.
+  A person can quote an agent signature verbatim. Coordination stays in the source history with its author
+  and thread, outside personal bubbles and requests. Hiding an ambiguous row never changes delivery.
+  Project sessions keep their own private input records, separate from the weevboss journal. A signed
+  report can appear as folded coordination in session detail. Only personal messages can replace a
+  local send or offer “Send now”. After a native Codex start, the provider turn ID links the received
+  input to its original delivery. A stale queue row for that same delivery disappears from the display
+  while the provider count remains authoritative. Two reports about the same topic stay distinct.
 - **When it is read.** In order, each once. Claude Code reads a waiting message at its next step inside the turn, or
   as its next turn; Codex and weevboss at the end of the turn; several that waited may be read together.
 - **Send now** is the conversation's own stop: it cuts the turn under way, and what waited is read at once, in order.

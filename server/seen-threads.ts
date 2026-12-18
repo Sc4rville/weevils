@@ -4,6 +4,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import type { SessionDetail } from '../shared/api.ts'
+import { historyOnly, inputSignature } from '../shared/session-history.ts'
 
 const SAFE = /^[\w-]{1,80}$/
 
@@ -22,13 +23,15 @@ export class SeenThreads {
     if (!d || !id || !SAFE.test(id) || !d.messages?.length) return
     const had = this.mem.get(id)
     this.mem.delete(id)
-    this.mem.set(id, d)
+    const history = historyOnly(d)
+    this.mem.set(id, history)
     while (this.mem.size > this.max) this.mem.delete(this.mem.keys().next().value!)
-    if (had && had.messages.length === d.messages.length && had.messages.at(-1)?.id === d.messages.at(-1)?.id) return
+    if (had && had.messages.length === d.messages.length && had.messages.at(-1)?.id === d.messages.at(-1)?.id
+      && inputSignature(had.messages) === inputSignature(d.messages)) return
     try {
       fs.mkdirSync(this.dir, { recursive: true, mode: 0o700 })
       const tmp = path.join(this.dir, `.${id}.tmp`)
-      fs.writeFileSync(tmp, JSON.stringify(d), { mode: 0o600 })
+      fs.writeFileSync(tmp, JSON.stringify(history), { mode: 0o600 })
       fs.renameSync(tmp, path.join(this.dir, `${id}.json`))
     } catch {
       /* a full disk: kept in memory only */
@@ -42,8 +45,10 @@ export class SeenThreads {
     if (hit) return hit
     try {
       const d = JSON.parse(fs.readFileSync(path.join(this.dir, `${id}.json`), 'utf8')) as SessionDetail
-      if (d?.messages?.length) this.mem.set(id, d)
-      return d?.messages?.length ? d : null
+      if (!Array.isArray(d?.messages) || !d.messages.length) return null
+      const history = historyOnly(d)
+      this.mem.set(id, history)
+      return history
     } catch {
       return null
     }

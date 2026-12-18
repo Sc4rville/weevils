@@ -30,7 +30,7 @@ import { SoftwarePage, SoftwaresPage } from './softwares'
 import { CalmConv, CalmGrid } from './calm'
 import { EngineName, sessionEngine } from './engine-label'
 import { markSeen } from './seen'
-import { dropSeed, mergePending, peekSeed, seedPending, type Pending } from './pending'
+import { dropSeed, mergePending, peekSeed, personalMessage, seedPending, type Pending } from './pending'
 import { FootError, Shell, swapPage } from './shell'
 import { selfProject } from './recursive-identity'
 import { GONE_SOON_MS, GoneBack, useGoneTitle } from './gone'
@@ -242,7 +242,8 @@ function SessionPage({ id }: { id: string }) {
   const { messages: thread, older } = useOlderMessages(detail?.session.id ?? id, detail?.messages ?? null)
   // After the thread, what its agent's own queue holds (SessionDetail.waiting): received while it works, not read
   // yet. A stand-in gives its place to the server's copy, in the queue or in the thread, whichever comes first.
-  const queue = useMemo(() => heldBack(detail?.waiting), [detail?.waiting])
+  const queue = useMemo(() => heldBack(detail?.waiting?.filter(m =>
+    personalMessage(m) || m.role === 'orchestrator')), [detail?.waiting])
   const messages = useMemo(() => mergePending(queue.length ? [...(thread ?? []), ...queue] : thread ?? [], pending), [thread, queue, pending])
   const body = useRef<HTMLDivElement>(null)
   const sp = snap.projects.find((p) => p.id === s?.projectId)
@@ -362,7 +363,7 @@ function SessionPage({ id }: { id: string }) {
             s'il y a déjà une bulle (premier message d'une session lancée) ; remonté au chargement pour que le lot arrive sans
             se dérouler lui non plus. */}
         {messages.length > 0 || fresh ? (
-          <Messages session plain sessionId={s.id} key={detail || missing ? 'loaded' : 'early'} messages={messages} author={s.tool} working={s.turnWorking ?? (s.status === 'working' && !s.background)} after={th.after} older={older} queued={s.queued > 0} since={s.workStartedAt}
+          <Messages session plain sessionId={s.id} key={detail || missing ? 'loaded' : 'early'} messages={messages} author={s.tool} working={s.turnWorking ?? (s.status === 'working' && !s.background)} after={th.after} older={older} queued={queue.some(m => m.queued && personalMessage(m))} since={s.workStartedAt}
             onNow={s.status === 'working' && s.controllable && !sourceIssue ? () => api.key(s.id, 'esc') : undefined} />
         ) : (
           // Nothing to show yet: the weevil says it is on its way, never a blank thread under the title.

@@ -3333,7 +3333,7 @@ export class Weevils {
     const extra = acc?.spawnEnv() ?? {}
     const mode = structuredFirst !== undefined && tool === 'claude' ? 'structured' as const : undefined
     const asks = launchAsks(command)
-    if (tool === 'codex' && cwd === ORCH_DIR && command.length > 1 && command.at(-1) !== sessionId) command = bossInput(command, path.join(BOSS_DIR, 'inputs'))
+    if (tool === 'codex' && cwd === ORCH_DIR && this.bossTurns && command.length > 1 && command.at(-1) !== sessionId && command.at(-1)!.length > TERMINAL_MAX) command = bossInput(command, path.join(BOSS_DIR, 'inputs'))
     // Le message de départ (dernier argument) passe lui aussi par tmux ; en mode structuré, par un fichier. Les consignes
     // de weevils à l'agent (--append-system-prompt, developer_instructions de Codex) passent entières : coupées, l'agent
     // n'en lirait que le début. agent-launch.test.ts garde la commande, message de départ compris, sous ce que tmux prend.
@@ -5180,7 +5180,7 @@ export class Weevils {
     // Every entry path (native, pane, fresh, resume, quota handover) gets the same bounded durable view.
     const shared = this.bossTurns ? await this.bossTurns.context({ memory: this.bossMemory() }) : ''
     const chat = text.includes('/t/') ? await chatDigest(WEEVBOOK_DIR, text).catch(() => '') : ''
-    context = joinContext(context, [shared, this.ledger?.digest() ?? '', relevantKnowledge(this.ledger?.knowledge() ?? [], withoutContext(text)), this.bossLive(Date.now()), chat,
+    if (this.bossTurns) context = joinContext(context, [shared, this.ledger?.digest() ?? '', relevantKnowledge(this.ledger?.knowledge() ?? [], withoutContext(text)), this.bossLive(Date.now()), chat,
       'Current message and verified live state supersede historical summaries. A queue acknowledgement proves acceptance only. Keep source identities, restrictions and existing jobs; never dispatch them twice.'].filter(Boolean).join('\n\n')) // i18n-ignore: hidden model context
     const contextMs = Date.now() - inputAt
     const boss = this.codexBoss()

@@ -69,6 +69,8 @@ function fakeRelay(over: Record<string, unknown> = {}) {
   return r
 }
 
+const fakeBossControls = async (id: string, selection?: {model:string;effort:string}) => ({threadId:id,tool:'codex' as const,models:[{id:'gpt-fixture',label:'Fixture model',efforts:['medium','high','xhigh']}],selected:selection??{model:'gpt-fixture',effort:'high'},active:false,appliesTo:'next-turn' as const})
+
 beforeEach(() => {
   vi.useFakeTimers({ now: NOW })
   for (const f of Object.values(mux)) f.mockReset()
@@ -96,7 +98,7 @@ it('keeps a message before transport when both providers are unavailable, withou
 it('defers attachments before saving any copies while quota is blocked, for main and session entrypoints', async () => {
   w.relay = fakeRelay({ executionTool: () => null, providerReady: () => false, retryAt: () => NOW + MIN, requestReturn: () => {} }) as never
   const t = add(transcript({ id: 'blocked-codex', tool: 'codex' }))
-  ;(w as any).codexBridge = { can: () => true, activityOf: () => ({ type: 'idle', waiting: false, at: NOW }) }
+  ;(w as any).codexBridge = { modelControls: fakeBossControls,  can: () => true, activityOf: () => ({ type: 'idle', waiting: false, at: NOW }) }
   const files = [{ name: 'quota-attachment.png', type: 'image/png', data: Buffer.from('fixture').toString('base64') }]
   const names = () => [INBOX_DIR, path.join(DATA_DIR, 'inbox')].flatMap(d => fs.existsSync(d) ? fs.readdirSync(d).map(f => path.join(d, f)) : []).sort()
   const before = names()
@@ -127,13 +129,13 @@ it('waits for the real Codex turn to finish before returning main to Claude, pre
   expect(process.env.WEEVILS_PROVIDER).toBe('codex')
   const claudeId = w.orchestratorId!
   const claude = add(transcript({ id: claudeId, cwd: ORCH_DIR, phase: 'working', lastActivityAt: NOW + MIN, messages: [{ id: 'claude-progress', role: 'assistant', text: 'Monitored the existing pod without restarting it.', at: NOW + MIN }] }))
-  ;(w as any).codexBridge = { activityOf: () => ({ type: 'idle', waiting: false, at: NOW + MIN }), settingsOf: () => undefined }
+  ;(w as any).codexBridge = { modelControls: fakeBossControls,  activityOf: () => ({ type: 'idle', waiting: false, at: NOW + MIN }), settingsOf: () => undefined }
   expect(w.bossConversation()).toBe(claudeId)
   expect(w.snapshot().mainWorking).toBe(true)
   // When the preferred provider returns, reuse its existing owner with the other provider's progress attached.
   claude.phase = 'idle'; r.executionTool = () => 'codex'
   const send = vi.fn(async () => {})
-  ;(w as any).codexBridge = { can: () => true, send }
+  ;(w as any).codexBridge = { modelControls: fakeBossControls,  can: () => true, send }
   // Credentials are irrelevant to this already loaded, explicitly mocked owner.
   const auth = path.join(HOME, '.codex', 'auth.json'); fs.mkdirSync(path.dirname(auth), { recursive: true }); fs.writeFileSync(auth, JSON.stringify({ tokens: { access_token: 'fixture' } }))
   const bin = path.join(HOME, 'fixture-bin'); fs.mkdirSync(bin, { recursive: true }); fs.writeFileSync(path.join(bin, 'codex'), '#!/bin/sh\nexit 1\n', { mode: 0o700 }); vi.stubEnv('PATH', bin)
@@ -291,7 +293,7 @@ it('uses one existing daemon writer even when several terminal clients show the 
  add(transcript({id:'cx',tool:'codex',cwd:ORCH_DIR,originator:'codex-tui',delegationSources:new Map([['brief','boss']])}))
  w.panes = ['a','b'].map(suffix=>({name:`wv-orchestrateur-${suffix}`,tool:'codex',sessionId:'cx',title:'weevboss',cwd:ORCH_DIR,createdAt:NOW-MIN}))
  const send = vi.fn(async () => {})
- ;(w as any).codexBridge = {can:(id:string)=>id==='cx',send}
+ ;(w as any).codexBridge = { modelControls: fakeBossControls, can:(id:string)=>id==='cx',send}
  expect(w.bossConversation()).toBe('cx')
  await Promise.all([w.sendMain('premier'),w.sendMain('second')])
  expect(send.mock.calls.map((c:any)=>c[0])).toEqual(['cx','cx'])
@@ -302,7 +304,7 @@ it('uses one existing daemon writer even when several terminal clients show the 
 it('does not spawn a competing boss client when an existing bridge thread is temporarily disconnected', async () => {
  w.relay = fakeRelay({boss:{sessionId:'cx',since:NOW-MIN}}) as never
  add(transcript({id:'cx',tool:'codex',cwd:ORCH_DIR,originator:'codex-tui',delegationSources:new Map([['brief','boss']])}))
- ;(w as any).codexBridge = {can:()=>false}
+ ;(w as any).codexBridge = { modelControls: fakeBossControls, can:()=>false}
  await expect(w.sendMain('réponse')).rejects.toThrow()
  expect(mux.spawnWv).not.toHaveBeenCalled()
 })
@@ -313,7 +315,7 @@ it('keeps the persisted owner when a terminal name now points at another thread'
  add(transcript({id:'owner',tool:'codex',cwd:ORCH_DIR}))
  w.panes = [{name:'wv-orchestrateur-old',tool:'codex',sessionId:'unrelated',title:'other',cwd:ORCH_DIR,createdAt:NOW}]
  const send = vi.fn(async () => {})
- ;(w as any).codexBridge = {can:(id:string)=>id==='owner',send}
+ ;(w as any).codexBridge = { modelControls: fakeBossControls, can:(id:string)=>id==='owner',send}
  expect(w.bossConversation()).toBe('owner')
  await w.sendMain('continue ici')
  expect((send.mock.calls[0] as unknown[])[0]).toBe('owner')
@@ -325,7 +327,7 @@ it('keeps the persisted owner when a terminal name now points at another thread'
 it('carries the explicit app locale into a session without treating French chat as its preference',async()=>{
  const t=add(transcript({id:'locale-target',tool:'codex',firstPrompt:undefined,messages:[{id:'e0',role:'event',text:'session started',at:NOW-MIN}]}))
  const delivered:string[]=[]
- ;(w as any).codexBridge={can:()=>true,activityOf:()=>({type:'idle',waiting:false,at:Date.now()}),send:async(_id:string,text:string)=>{delivered.push(text)}}
+ ;(w as any).codexBridge={modelControls: fakeBossControls, can:()=>true,activityOf:()=>({type:'idle',waiting:false,at:Date.now()}),send:async(_id:string,text:string)=>{delivered.push(text)}}
  await withLang('en',()=>w.send(t.id,'Bonjour, corrige cette image.'))
  expect(delivered[0]).toContain('Bonjour, corrige cette image.')
  expect(delivered[0]).toContain('Explicit app locale: English (en)')
@@ -403,7 +405,7 @@ it('rechecks a stale boss capability before refusing a real loaded owner, preser
  w.relay=fakeRelay({boss:{sessionId:'cx',since:NOW-MIN}}) as never
  add(transcript({id:'cx',tool:'codex',cwd:ORCH_DIR,originator:'codex-tui',delegationSources:new Map([['brief','boss']])}))
  const send=vi.fn(async(_id:string,_text:string)=>{}),reachable=vi.fn(async()=>true)
- ;(w as any).codexBridge={can:()=>false,reachable,send}
+ ;(w as any).codexBridge={modelControls: fakeBossControls, can:()=>false,reachable,send}
  await w.sendMain('existing pending request')
  expect(reachable).toHaveBeenCalledWith('cx');expect(send).toHaveBeenCalledOnce()
  expect(send.mock.calls[0][0]).toBe('cx')
@@ -413,7 +415,7 @@ it('never falls back to a pane or another writer after a daemon send became unce
  w.relay=fakeRelay({boss:{pane:'wv-owner',sessionId:'cx',since:NOW-MIN}}) as never
  add(transcript({id:'cx',tool:'codex',cwd:ORCH_DIR,originator:'codex-tui'}))
  w.panes=[{name:'wv-owner',tool:'codex',sessionId:'cx',title:'weevboss',cwd:ORCH_DIR,createdAt:NOW-MIN}]
- ;(w as any).codexBridge={can:()=>false,reachable:async()=>true,send:async()=>{throw new Error('uncertain')}}
+ ;(w as any).codexBridge={modelControls: fakeBossControls, can:()=>false,reachable:async()=>true,send:async()=>{throw new Error('uncertain')}}
  await expect(w.sendMain('same request')).rejects.toThrow('uncertain')
  expect(mux.spawnWv).not.toHaveBeenCalled();expect(mux.sendText).not.toHaveBeenCalled()
 })

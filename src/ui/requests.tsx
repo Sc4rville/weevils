@@ -1,6 +1,6 @@
 // Requests: weevboss's request ledger, read by the user in plain words.
 //
-// The page of all requests (RequestsPage) reads at a glance (2026-12-17, D-74): four groups, each a column of bands
+// The page of all requests (RequestsPage) reads at a glance (2026-12-17, D-74): groups, each a column of bands
 // under a plain heading — being worked on, waiting on you, about to start, done lately (the last day) — every band a
 // short title, a small star while it runs, and on its right where it is worked on, in a word (the project); everything
 // older folds behind one quiet line. A repo's page groups its requests under their sessions (RequestGroups), each
@@ -16,8 +16,10 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties, type Reac
 import type { Session, SessionStatus } from '../../shared/api.ts'
 import type { Dispatch } from '../../shared/ledger.ts'
 import type { LedgerView } from '../../shared/ledger.ts'
+import { decisionLeft } from '../../shared/run-line.ts'
+import { plainLine } from '../../shared/proposal.ts'
 import { noticeKey } from '../../shared/notices.ts'
-import { chipOf, stateIn, type Chip } from '../../shared/request-chip.ts'
+import { chipOf, currentDispatch, stateIn, type Chip } from '../../shared/request-chip.ts'
 import { api } from '../api'
 import { getLang, useT } from '../i18n'
 import M from '../i18n/requests'
@@ -79,7 +81,7 @@ export const plainReport = (r: string) => r.replace(/^(?:[0-9a-f]{7,40}\s*[·,]\
 
 /** What an opened request shows, in place: the whole sentence, the user's exact words, where it was sent (a tap opens
  *  that session), what came back, and « done » / « drop » (or « reopen »). Shared by the request column. */
-export function AskDetail({ a, onAction }: { a: Row; onAction: (action: 'done' | 'drop' | 'open') => void }) {
+export function AskDetail({ a, onAction, shown }: { a: Row; shown?: string; onAction: (action: 'done' | 'drop' | 'open') => void }) {
   const t = useT(M)
   const { push } = useApp()
   const live = a.status === 'open' || a.status === 'dispatched'
@@ -97,7 +99,8 @@ export function AskDetail({ a, onAction }: { a: Row; onAction: (action: 'done' |
       {a.dispatches.map((d) => (
         <div key={d.session + d.at} className="req-dispatch">
           <button type="button" className="link req-who" onClick={() => push({ kind: 'session', id: d.session })}>→ {who(d, t.aSession)}</button>
-          {d.report && <div className="meta">{plainReport(d.report)}</div>}
+          {d.report && !(d === a.dispatches.at(-1) && shown?.endsWith(plainReport(d.report))) &&
+            <div className="meta">{plainReport(d.report)}</div>}
         </div>
       ))}
       {!a.dispatches.length && a.note && <div className="meta">{a.note}</div>}
@@ -115,16 +118,11 @@ export function AskDetail({ a, onAction }: { a: Row; onAction: (action: 'done' |
   )
 }
 
-/** How far a request is, from facts only (never a guessed percent): 0 not started · 1 sent, nothing moving · 2 being
- *  worked on · 3 it came back, to check · 4 done (or, for a question the user asked, answered). Two states have no bar, `null`, and say it in words instead: a
- *  request that waits on the user, and a paused one (nothing moved for a day, or its session is gone), which a
- *  quarter bar would show as work just sent. Exported for tests. */
+// Progress bars require a known stage. There is no percentage for a stop or a decision.
 export function stageOf(chip: Chip): 0 | 1 | 2 | 3 | 4 | null {
-  if (chip === 'needs' || chip === 'paused') return null
   if (chip === 'done' || chip === 'answered') return 4
-  if (chip === 'check') return 3
   if (chip === 'running') return 2
-  return chip === 'queued' || chip === 'dropped' ? 0 : 1
+  return chip === 'queued' || chip === 'dropped' ? 0 : null
 }
 
 /** A paused request, in words: « paused · 1d », the word then how long since it last moved (its last progress, else
@@ -177,9 +175,9 @@ const titleOfLabel = (label?: string) => {
  * one group at the bottom.
  * `idle`: open sessions with no request yet, shown as their own (empty) group. Exported for tests.
  */
-export function groupsOf(asks: Row[], sessions: Session[], idle: Session[] = []): Group[] {
+export function groupsOf(asks: Row[], sessions: Session[], idle: Session[] = [], all = asks): Group[] {
   const byId = new Map(sessions.map((x) => [x.id, x]))
-  const state = stateIn(asks, sessions)
+  const state = stateIn(all, sessions)
   const groups = new Map<string, Group>()
   for (const a of asks) {
     const d = a.dispatches.at(-1)
@@ -207,6 +205,7 @@ const stateWords = (a: Row, chip: Chip, now: number, word: (k: string) => string
  * session's band, where « needs you » is said once, on that band: its request keeps the bar of work that came back.
  */
 function Mark({ chip, words, headed }: { chip: Chip; words: string; headed?: boolean }) {
+  if (chip === 'check') return null
   if (chip === 'paused') return <span className="rc-rests" aria-hidden>{words}</span>
   const stage = stageOf(chip) ?? (headed ? 3 : null)
   if (stage === null) return <span className="rc-waits" aria-hidden>{words}</span>
@@ -223,24 +222,40 @@ const FOLD_AFTER = 2
  * « needs you », « paused · 1d »), or, on the glance page, `aside`: where it is worked on, in a word. A tap opens it in
  * place.
  */
-function RequestRow({ a, chip, step, open, toggle, onChanged, aside }: {
+function RequestRow({ a, chip, step, open, toggle, onChanged, aside, headed }: {
+  headed?: boolean
   a: Row; chip: Chip; step: number; open: boolean; toggle: () => void; onChanged?: () => void
   /** The glance page's right end, in place of the bar: the project's name, or a plain word. */
   aside?: string
 }) {
   const t = useT(M)
-  const { now } = useApp()
+  const { now, snap } = useApp()
   const words = stateWords(a, chip, now, t.chip)
+  const d = currentDispatch(a)
+  const s = chip === 'needs' ? snap.sessions.find(x => x.id === a.dispatches.at(-1)?.session) : undefined
+  const report = d?.report && plainLine(plainReport(d.report), 200)
+  const question = (d?.outcome === 'question' && decisionLeft(report) && report) ||
+    (s?.status === 'needs_user' && s.openQuestions?.[0]?.text)
+  const reason = chip === 'needs' ? question || t.reply :
+    chip === 'partial' || chip === 'blocked' ? [words, report].filter(Boolean).join(' · ') :
+    chip === 'closed' ? words : ''
+  const label = reason || (chip === 'check' || chip === 'paused' ? words : aside || words)
   const act = (action: 'done' | 'drop' | 'open') => void api.askAction(a.id, action).then(() => onChanged?.()).catch(() => undefined)
   return (
-    <div ref={winRef(askWin(a))} className={`rc-row c-${chip}${open ? ' open' : ''}`} style={{ '--step': Math.min(step, STEPS) } as CSSProperties}>
-      <button type="button" className="in rc-line" onClick={toggle} aria-expanded={open} aria-label={`${askLabel(a)} · ${aside ?? words}`}>
+    <div ref={winRef(askWin(a))} className={`rc-row${headed ? ' rc-sub' : ''} c-${chip}${open ? ' open' : ''}`} style={{ '--step': Math.min(step, STEPS) } as CSSProperties}>
+      <button type="button" className="in rc-line" onClick={toggle} aria-expanded={open} aria-label={`${askLabel(a)} · ${label}`}>
         <span className="rc-star">{chip === 'running' && <span className="spin fluo"><Icon name="star" /></span>}</span>
-        <span className="rc-title">{askLabel(a)}</span>
-        {aside === undefined ? <Mark chip={chip} words={words} /> : aside && <span className="rc-rests" aria-hidden>{aside}</span>}
+        {reason ? <span className="rc-summary">
+          <span className="rc-title">{askLabel(a)}</span>
+          <span className="rc-reason">{reason}</span>
+        </span> : <>
+          <span className="rc-title">{askLabel(a)}</span>
+          {aside === undefined ? <Mark chip={chip} words={words} headed={headed} /> : aside && <span className="rc-rests" aria-hidden>{aside}</span>}
+        </>}
       </button>
       <Collapse open={open}>
-        <AskDetail a={a} onAction={act} />
+        {chip === 'check' && <div className="in meta">{words}</div>}
+        <AskDetail a={a} onAction={act} shown={reason} />
       </Collapse>
     </div>
   )
@@ -294,11 +309,10 @@ export function RequestColumn({ rows, onChanged, fill, page = PAGE, aside }: {
  */
 export function RequestGroups({ groups, onChanged, fill }: { groups: Group[]; onChanged?: () => void; fill?: boolean }) {
   const t = useT(M)
-  const { push, now } = useApp()
+  const { push } = useApp()
   const [open, setOpen] = useState<string | null>(null)
   const [shown, setShown] = useState(PAGE)
   const [unfolded, setUnfolded] = useState<Set<string>>(new Set())
-  const act = (a: Row) => (action: 'done' | 'drop' | 'open') => void api.askAction(a.id, action).then(() => onChanged?.()).catch(() => undefined)
   const out: ReactNode[] = []
   let step = 0
   let count = 0
@@ -314,7 +328,8 @@ export function RequestGroups({ groups, onChanged, fill }: { groups: Group[]; on
     const runsHere = g.rows.some((r) => r.chip === 'running')
     const star = s?.status === 'working' && !runsHere
     const waits = t.chip('needs')
-    const headLabel = needs ? `${g.label} · ${waits}` : g.label
+    const quota = s?.status === 'interrupted' && s.interrupted?.reason === 'quota' && g.rows.some(r => r.chip === 'check')
+    const headLabel = [g.label, needs ? waits : quota ? t.quota : ''].filter(Boolean).join(' · ')
     out.push(
       <div key={`g:${g.key}`} className={`rc-row rc-head${g.key ? '' : ' rc-unsent'}`} style={{ '--step': Math.min(step++, STEPS) } as CSSProperties}>
         {g.key ? (
@@ -322,6 +337,7 @@ export function RequestGroups({ groups, onChanged, fill }: { groups: Group[]; on
             <span className="rc-star">{star && <span className="spin fluo"><Icon name="star" /></span>}</span>
             <span className="rc-title">{g.label || t.aSession}</span>
             {needs && <span className="rc-waits" aria-hidden>{waits}</span>}
+            {!needs && quota && <span className="rc-rests" aria-hidden>{t.quota}</span>}
           </button>
         ) : (
           <div className="in rc-line">
@@ -334,7 +350,7 @@ export function RequestGroups({ groups, onChanged, fill }: { groups: Group[]; on
     count++
     // A session keeps its open requests in view and its last FOLD_AFTER finished ones; the older finished ones fold
     // behind one quiet line, so a long-lived session never pushes the others off the screen.
-    const closed = g.rows.filter((r) => r.chip === 'done' || r.chip === 'answered' || r.chip === 'dropped')
+    const closed = g.rows.filter((r) => r.chip === 'done' || r.chip === 'closed' || r.chip === 'answered' || r.chip === 'dropped')
     const folded = unfolded.has(g.key) ? [] : closed.slice(FOLD_AFTER)
     const rows = g.rows.filter((r) => !folded.includes(r))
     for (const { a, chip } of rows) {
@@ -342,18 +358,9 @@ export function RequestGroups({ groups, onChanged, fill }: { groups: Group[]; on
         hidden++
         continue
       }
-      const words = stateWords(a, chip, now, t.chip)
       out.push(
-        <div key={a.id} ref={winRef(askWin(a))} className={`rc-row rc-sub c-${chip}${open === a.id ? ' open' : ''}`} style={{ '--step': Math.min(step++, STEPS) } as CSSProperties}>
-          <button type="button" className="in rc-line" onClick={() => setOpen(open === a.id ? null : a.id)} aria-expanded={open === a.id} aria-label={`${askLabel(a)} · ${words}`}>
-            <span className="rc-star">{chip === 'running' && <span className="spin fluo"><Icon name="star" /></span>}</span>
-            <span className="rc-title">{askLabel(a)}</span>
-            <Mark chip={chip} words={words} headed />
-          </button>
-            <Collapse open={open === a.id}>
-            <AskDetail a={a} onAction={act(a)} />
-          </Collapse>
-        </div>,
+        <RequestRow key={a.id} a={a} chip={chip} step={step++} headed open={open === a.id}
+          toggle={() => setOpen(open === a.id ? null : a.id)} onChanged={onChanged} />,
       )
       count++
     }
@@ -393,13 +400,15 @@ const DONE_PAGE = 8
 const movedAt = (a: Row) => Math.max(a.closedAt ?? 0, a.progressAt || 0, a.at)
 
 export interface Glance {
-  /** Being worked on right now (a session works on it), and what stopped half-way today. */
+  /** Only work actually in progress. */
   now: { a: Row; chip: Chip }[]
   /** What waits on the person: a real decision of theirs (the strict « needs you »). */
   you: { a: Row; chip: Chip }[]
   /** Asked within the day and not sent anywhere yet: weevboss is about to start it. */
   next: { a: Row; chip: Chip }[]
-  /** Done, answered or come back within LATELY_MS, the latest first. */
+  /** Significant unresolved impact or a usable partial delivery. */
+  updates: { a: Row; chip: Chip }[]
+  /** Done or answered within LATELY_MS, the latest first. */
   done: { a: Row; chip: Chip }[]
   /** Everything else (older, dropped, nothing moving any more), folded behind one quiet line; the newest first. */
   older: { a: Row; chip: Chip }[]
@@ -407,11 +416,11 @@ export interface Glance {
 
 /**
  * The requests page at a glance (2026-12-17, « quand je clique sur les requests, je ne comprends rien »): the same
- * word per request (chipOf), read into four plain groups and one fold. `state`: from stateIn on the whole ledger (a
+ * word per request (chipOf), read into plain groups and one fold. `state`: from stateIn on the whole ledger (a
  * session's latest brief is read across every request). Exported for tests.
  */
 export function glanceOf(asks: Row[], state: (a: Row) => SessionStatus | 'gone' | undefined, now: number): Glance {
-  const g: Glance = { now: [], you: [], next: [], done: [], older: [] }
+  const g: Glance = { now: [], you: [], next: [], updates: [], done: [], older: [] }
   for (const a of asks) {
     const chip = chipOf(a, state(a))
     const fresh = now - movedAt(a) < LATELY_MS
@@ -419,12 +428,13 @@ export function glanceOf(asks: Row[], state: (a: Row) => SessionStatus | 'gone' 
     if (chip === 'running') g.now.push(r)
     else if (chip === 'needs') g.you.push(r)
     else if (chip === 'queued' && fresh) g.next.push(r)
-    else if (chip === 'blocked' && fresh) g.now.push(r)
-    else if ((chip === 'done' || chip === 'answered' || chip === 'check') && fresh) g.done.push(r)
+    else if (chip === 'blocked' || (chip === 'partial' && fresh)) g.updates.push(r)
+    else if ((chip === 'done' || chip === 'answered') && fresh) g.done.push(r)
     else g.older.push(r)
   }
   const newest = (x: { a: Row }, y: { a: Row }) => y.a.at - x.a.at
-  g.now.sort((x, y) => Number(x.chip === 'blocked') - Number(y.chip === 'blocked') || newest(x, y))
+  g.now.sort(newest)
+  g.updates.sort((x, y) => movedAt(y.a) - movedAt(x.a))
   g.you.sort(newest)
   g.next.sort(newest)
   g.done.sort((x, y) => movedAt(y.a) - movedAt(x.a))
@@ -451,14 +461,35 @@ export function RequestsPage() {
   const [err, setErr] = useState<string | null>(null)
   const [older, setOlder] = useState(false)
   const last = useRef(0)
-  const load = useCallback(() => api.ledger().then((r) => { last.current = Date.now(); setV(r); setErr(null) }).catch((e) => setErr((e as Error).message)), [])
+  const revision = useRef(0)
+  const applied = useRef(0)
+  const load = useCallback(async () => {
+    const read = ++revision.current
+    last.current = Date.now()
+    try {
+      const result = await api.ledger()
+      // A slow connection can have several reads in flight. Accept each
+      // advance, but never let a late response undo a newer result.
+      if (read <= applied.current) return
+      applied.current = read
+      setV(result)
+      setErr(null)
+    } catch (e) {
+      if (read === revision.current) {
+        applied.current = read
+        setErr((e as Error).message)
+      }
+    }
+  }, [])
   useEffect(() => void load(), [snap.asksOpen, snap.asksWaiting, load])
   useEffect(() => {
-    if (Date.now() - last.current > 8000) void load()
+    if (!snap.version) return
+    const timer = setTimeout(load, Math.max(0, 8000 - (Date.now() - last.current)))
+    return () => clearTimeout(timer)
   }, [snap.version, load])
   const g = v ? glanceOf(v.asks, stateIn(v.asks, snap.sessions), now) : null
-  const where = (a: Row, chip: Chip) => (chip === 'blocked' ? t.stopped : chip === 'check' ? t.chip('check') : projectOf(a))
-  const sections = g ? ([['now', g.now], ['you', g.you], ['next', g.next], ['done', g.done]] as const).filter(([, rows]) => rows.length) : []
+  const where = (a: Row) => projectOf(a)
+  const sections = g ? ([['now', g.now], ['you', g.you], ['updates', g.updates], ['next', g.next], ['done', g.done]] as const).filter(([, rows]) => rows.length) : []
 
   return (
     <Shell slot={colors.__foot ?? 'p3'} kicker="weevboss" title={t.pageTitle}>

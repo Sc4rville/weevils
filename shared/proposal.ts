@@ -8,11 +8,12 @@
 // Everything here is plumbing, written once: the format, its limits, the states and how they are read. No model
 // decides any of it. Shared by the server (server/proposals.ts) and the app (src/ui/proposal.tsx).
 
-/** proposed: nobody chose it yet · chosen: ticked and sent, not started · building: a session works on it (or it
- *  waits on that session) · done: finished (verified: a commit that landed shows it) · declined: not now. */
-export type ProposalState = 'proposed' | 'chosen' | 'building' | 'done' | 'declined'
+import { chipOf, currentDispatch, type ChipAsk, type ChipState } from './request-chip.ts'
 
-export const PROPOSAL_STATES: readonly ProposalState[] = ['proposed', 'chosen', 'building', 'done', 'declined']
+/** Only a working session is building. Review and partial results keep their
+ * request, and a closure without a successful outcome is not a delivery. */
+export const PROPOSAL_STATES = ['proposed', 'chosen', 'building', 'review', 'partial', 'closed', 'done', 'declined'] as const
+export type ProposalState = typeof PROPOSAL_STATES[number]
 
 /** What the source writes, one item. */
 export interface ProposalItemInput {
@@ -163,12 +164,10 @@ export function readProposal(raw: unknown): ProposalInput {
 // ---------------------------------------------------------------- the state of an item
 
 /** The ledger's word on an item's request (shared/ledger.ts Ask, the parts read here). */
-export interface AskFacts {
-  status: 'open' | 'dispatched' | 'done' | 'dropped'
+export interface AskFacts extends ChipAsk {
   note?: string
   closedAt?: number
   progressAt?: number
-  dispatches: { session: string; at: number; outcome?: 'done' | 'question' | 'failed' | 'progress'; report?: string; evidence?: string }[]
 }
 
 /** A session as the state reads it. */
@@ -176,7 +175,7 @@ export interface SessionFacts {
   id: string
   title: string
   status: string
-  background?: number
+  openQuestions?: readonly { text: string }[]
 }
 
 /** What the page keeps of an item's life: ticked and sent (with its request), or set aside. */
@@ -185,48 +184,44 @@ export interface ItemMarks {
   declined?: { at: number }
 }
 
-/**
- * Where an item really stands, from what the page recorded and what the ledger and the sessions say now. Never a
- * model's word: a request is done when the ledger closed it (a landed commit, or the person, or weevboss), building
- * while a session it was handed to works or has not been judged yet.
- */
-export function itemState(marks: ItemMarks, ask: AskFacts | undefined, session: (id: string) => SessionFacts | undefined): Pick<ProposalItemView, 'state' | 'note' | 'live' | 'attention' | 'commit' | 'session' | 'at'> {
+export function itemState(marks: ItemMarks, ask: AskFacts | undefined, session: (id: string) => SessionFacts | undefined,
+  scoped?: (a: ChipAsk) => ChipState): Pick<ProposalItemView, 'state' | 'note' | 'live' | 'attention' | 'commit' | 'session' | 'at'> {
   const chosen = marks.chosen
-  // Set aside after (or without) being chosen: not now.
   if (marks.declined && (!chosen || marks.declined.at >= chosen.at)) return { state: 'declined', at: marks.declined.at }
   if (!chosen) return { state: 'proposed' }
   if (!ask) return { state: 'chosen', at: chosen.at }
   const last = ask.dispatches.at(-1)
+  const d = currentDispatch(ask)
   const s = last ? session(last.session) : undefined
-  const proof = [...ask.dispatches].reverse().find((d) => d.evidence)?.evidence
-  if (ask.status === 'dropped') return { state: 'declined', at: ask.closedAt ?? chosen.at, ...(ask.note ? { note: ask.note } : {}) }
-  if (ask.status === 'done') {
-    return { state: 'done', at: ask.closedAt ?? chosen.at, ...(proof ? { commit: proof.slice(0, 7) } : {}), ...(last ? { session: last.session } : {}), ...(report(ask, last) ? { note: report(ask, last) } : {}) }
+  const status = scoped ? scoped(ask) : (s?.status as ChipState) ?? 'gone'
+  const chip = chipOf(ask, status)
+  const at = ask.closedAt ?? ask.progressAt ?? last?.at ?? chosen.at
+  const ref = { at, ...(last ? { session: last.session } : {}) }
+  const report = (d?.report ?? '').replace(/^(?:[0-9a-f]{7,40}\s*[·,]\s*)+/, '').trim()
+  if (chip === 'dropped') return { state: 'declined', at, ...(ask.note ? { note: ask.note } : {}) }
+  if (chip === 'closed') return { state: 'closed', ...ref }
+  if (chip === 'done' || chip === 'answered') {
+    // Proof belongs to this delivery only. Never reuse an earlier attempt's
+    // commit or the request's old failure note after a handoff or a closure.
+    const delivered = d && (!d.outcome || d.outcome === 'done')
+    const note = delivered ? report : !last ? ask.note : undefined
+    return { state: 'done', ...ref, ...(delivered && d.evidence ? { commit: d.evidence.slice(0, 7) } : {}), ...(note ? { note } : {}) }
   }
-  if (ask.status === 'dispatched' && last) {
-    const live = !!s && (s.status === 'working' || (s.background ?? 0) > 0)
-    const attention = !live && (last.outcome === 'question' || last.outcome === 'failed') ? last.outcome : undefined
-    return {
-      state: 'building',
-      at: ask.progressAt ?? last.at,
-      session: last.session,
-      ...(live ? { live: true } : {}),
-      ...(attention ? { attention } : {}),
-      ...(report(ask, last) ? { note: report(ask, last) } : {}),
-    }
+  if (chip === 'queued') return { state: 'chosen', at: chosen.at }
+  if (chip === 'running') return { state: 'building', live: true, ...ref }
+  if (chip === 'partial') return { state: 'partial', note: report, ...ref }
+  if (chip === 'needs' || chip === 'blocked') {
+    const attention = chip === 'needs' ? 'question' : 'failed'
+    const note = chip === 'blocked' ? report :
+      (status === 'needs_user' && s?.openQuestions?.[0]?.text) || (d?.outcome === 'question' && report)
+    return { state: 'review', attention, ...ref, ...(note ? { note: plainLine(note, 200) } : {}) }
   }
-  return { state: 'chosen', at: chosen.at }
-}
-
-/** What came back on it, without the commit id the ledger puts first in its note. */
-function report(ask: AskFacts, last: AskFacts['dispatches'][number] | undefined): string {
-  const r = last?.report || ask.note || ''
-  return r.replace(/^[0-9a-f]{7,40}\s*·\s*/, '').trim()
+  return { state: 'review', ...ref }
 }
 
 /** How many items are in each state: the page's one-line summary, the CLI's, weevboss's. */
 export function stateCounts(items: readonly Pick<ProposalItemView, 'state'>[]): Record<ProposalState, number> {
-  const out = { proposed: 0, chosen: 0, building: 0, done: 0, declined: 0 }
+  const out = { proposed: 0, chosen: 0, building: 0, review: 0, partial: 0, closed: 0, done: 0, declined: 0 }
   for (const i of items) out[i.state]++
   return out
 }

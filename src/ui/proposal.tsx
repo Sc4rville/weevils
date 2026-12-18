@@ -75,9 +75,22 @@ function useProposal(slug: string): { view: ProposalView | null; gone: boolean; 
   const [gone, setGone] = useState(false)
   const last = useRef(0)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const revision = useRef(0)
+  const applied = useRef(0)
   const load = useCallback(() => {
+    const read = ++revision.current
     last.current = Date.now()
-    api.proposal(slug).then((v) => { setView(v); setGone(false) }, (e: { status?: number }) => { if (e?.status === 404) setGone(true) })
+    api.proposal(slug).then((v) => {
+      if (read <= applied.current) return
+      applied.current = read
+      setView(v)
+      setGone(false)
+    }, (e: { status?: number }) => {
+      if (read === revision.current && e?.status === 404) {
+        applied.current = read
+        setGone(true)
+      }
+    })
   }, [slug])
   useEffect(() => {
     // At most once a second, the last change always read.
@@ -86,7 +99,7 @@ function useProposal(slug: string): { view: ProposalView | null; gone: boolean; 
     if (!timer.current) timer.current = setTimeout(() => { timer.current = null; load() }, wait)
   }, [snap.now, load]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current) }, [])
-  return { view, gone, set: setView }
+  return { view, gone, set: v => { applied.current = ++revision.current; setView(v) } }
 }
 
 const hhmm = (at: number) => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
@@ -236,18 +249,23 @@ function Item({ slug, item: i, ticked, onTick, unfolded, onFold, talk, toBoss }:
 /** Where a chosen option stands, in plain words; the session doing it opens with a tap. */
 function StateLine({ item: i, toBoss, open }: { item: ProposalItemView; toBoss: boolean; open?: () => void }) {
   const t = useT(M)
-  const head = i.attention === 'question' ? t.needsYou : i.attention === 'failed' ? t.stuck : t.state(i.state)
-  const rest = i.state === 'chosen' ? (toBoss ? t.withBoss : t.waiting)
+  // Older servers labelled every failed attempt as attention, even after a retry.
+  const legacy = i.state === 'building' && !i.live && i.attention !== 'question'
+  const head = i.live ? t.state(i.state) : legacy ? t.state('review') :
+    i.attention === 'question' ? t.needsYou : i.attention === 'failed' ? t.followUp : t.state(i.state)
+  const rest = legacy || (i.live && i.attention) ? '' :
+    i.attention === 'question' ? i.note || t.reply :
+    i.state === 'chosen' ? (toBoss ? t.withBoss : t.waiting)
     : i.state === 'done' ? [i.commit ? t.verified(i.commit) : '', i.note ?? ''].filter(Boolean).join(' · ')
     : i.note ?? ''
   const words = (
     <>
-      {i.state === 'building' && <span className={`pp-pulse${i.live ? ' on' : ''}`} aria-hidden />}
+      {i.live && <span className="pp-pulse on" aria-hidden />}
       <strong>{head}</strong>
       {rest && <span className="pp-note"> · {rest}</span>}
     </>
   )
-  return open ? <button type="button" className={`pp-state${i.attention ? ' attention' : ''}`} onClick={open}>{words}</button> : <span className="pp-state">{words}</span>
+  return open ? <button type="button" className={`pp-state${i.attention && !legacy && !i.live ? ' attention' : ''}`} onClick={open}>{words}</button> : <span className="pp-state">{words}</span>
 }
 
 /** The explanation: the answers and your follow-ups. Its first message carries the page around the option and is never

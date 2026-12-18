@@ -2,10 +2,12 @@
 // each one once (src/ui/celebrate.ts).
 import type { Win } from './api.ts'
 import type { Ask } from './ledger.ts'
+import { chipOf, currentDispatch } from './request-chip.ts'
 
 /** A request verified done: closed done, with a commit that landed for it as evidence. */
 export function askWin(a: Pick<Ask, 'id' | 'status' | 'closedAt' | 'dispatches'>): Win | undefined {
-  if (a.status !== 'done' || !a.closedAt || !a.dispatches.some((d) => !!d.evidence)) return undefined
+  const d = currentDispatch(a)
+  if (chipOf(a) !== 'done' || !a.closedAt || !d?.evidence || (d.outcome && d.outcome !== 'done')) return undefined
   return { id: `done:${a.id}`, kind: 'done', at: a.closedAt }
 }
 

@@ -43,3 +43,12 @@ describe('wins in weevboss’s thread', () => {
     expect(humanFeedText(t)).not.toContain('[[win]]')
   })
 })
+
+it('never celebrates a failed retry using a previous attempt’s proof', async () => {
+  const { askWin } = await import('./wins.ts')
+  const first = { session: 'a', at: 1, outcome: 'done' as const, evidence: 'abcd1234' }
+  const attempt = { session: 'b', at: 2, outcome: 'failed' as const }
+  const a = { id: 'r', status: 'done' as const, closedAt: 3, dispatches: [first, attempt] }
+  expect(askWin(a)).toBeUndefined()
+  expect(askWin({ ...a, dispatches: [attempt, { ...first, at: 3 }] })).toMatchObject({ kind: 'done' })
+})

@@ -23,7 +23,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import type { Session, SessionDetail } from '../shared/api.ts'
 import type { Ask, Dispatch, Goal, Knowledge, KnowledgeKind, LedgerView, Outcome, TraceEntry } from '../shared/ledger.ts'
-import { waitingCount, type ChipSession } from '../shared/request-chip.ts'
+import { stateIn, waitingCount, type ChipAsk, type ChipSession } from '../shared/request-chip.ts'
 import { parseSigned } from './authors.ts'
 import { internalAuthor, type InputAuthor } from './boss-origins.ts'
 import type { LandedCommit } from './ledger-evidence.ts'
@@ -468,6 +468,21 @@ export class Ledger {
    *  are then read. */
   waiting(sessions: readonly ChipSession[]): number {
     return waitingCount(this.s.asks, sessions)
+  }
+  requestStates(sessions: readonly ChipSession[], resolve: (id: string) => string) {
+    // The pages band also reads quiet proposals on every snapshot. Only
+    // index the full ledger if an active session must be assigned to a brief.
+    let scoped: ReturnType<typeof stateIn> | undefined
+    return (a: ChipAsk) => {
+      const d = a.dispatches.at(-1)
+      if (!d) return undefined
+      const id = resolve(d.session)
+      const session = sessions.find(s => s.id === id || s.id === d.session)
+      if (!session) return 'gone' as const
+      if (session.status === 'idle' || session.status === 'done') return session.status
+      scoped ??= stateIn(this.s.asks, sessions, resolve)
+      return scoped(a)
+    }
   }
   get pending(): readonly Inbox[] { return this.s.inbox }
   goals(all = false): Goal[] {

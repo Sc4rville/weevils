@@ -113,7 +113,7 @@ describe('« needs you » only for a real decision of the person\'s own, still o
   it('a question the person asked, once answered, reads « answered », even when its session is gone', () => {
     const why = (outcome: 'done' | 'question' | 'progress', report = 'Videos did not play because the phone blocks autoplay.') => ask({ kind: 'question', dispatches: sent('s', NOW - 5 * MIN, outcome, report) })
     expect(word(why('done'))).toBe('answered')
-    expect(word(why('question', 'Clips now play inside the phone; check one on your iPhone.'), 'gone')).toBe('answered')
+    expect(word(why('question', 'Clips now play inside the phone; check one on your iPhone.'), 'gone')).toBe('paused')
     // Nothing came back yet: not answered.
     expect(word(why('progress'))).toBe('check')
     // Its answer leaves them a real choice: that still waits on them.
@@ -126,4 +126,44 @@ describe('« needs you » only for a real decision of the person\'s own, still o
     const state = stateIn([older, latest], [{ id: 's', status: 'needs_user' }])
     expect([older, latest].map((a) => chipOf(a, state(a)))).toEqual(['check', 'needs'])
   })
+})
+
+describe('request evidence outlives individual attempts', () => {
+  const d = { session: 'one', at: 1, outcome: 'failed' as const, report: 'Exports are unavailable.', judgedAt: 2, reportAt: 3 }
+  it('distinguishes a technical stop, an important impact, and a useful partial result', () => {
+    expect(chipOf(ask({ dispatches: [d] }), 'interrupted')).toBe('check')
+    expect(chipOf(ask({ dispatches: [{ ...d, followUp: 'repair' }] }), 'done')).toBe('check')
+    expect(chipOf(ask({ dispatches: [{ ...d, followUp: 'impact' }], stale: true }), 'gone')).toBe('blocked')
+    expect(chipOf(ask({ dispatches: [{ ...d, delivery: 'partial' }] }), 'idle')).toBe('partial')
+    expect(chipOf(ask({ dispatches: [{ ...d, followUp: 'impact', report: '' }] }), 'done')).toBe('check')
+  })
+  it('never promotes an older report after a new attempt, an amendment or an unsuccessful assessment', () => {
+    const impact = { ...d, followUp: 'impact' as const }
+    expect(chipOf(ask({ dispatches: [impact] }), 'working')).toBe('running')
+    expect(chipOf(ask({ dispatches: [impact, { at: 4, session: 'two' }] }), 'done')).toBe('check')
+    expect(chipOf(ask({ dispatches: [impact], more: [{ at: 4 }] }), 'idle')).toBe('check')
+    expect(chipOf(ask({ dispatches: [{ ...impact, judgedAt: 4 }] }), 'idle')).toBe('check')
+    expect(chipOf(ask({ dispatches: [{ ...d, outcome: 'done', evidence: 'abc1234' }] }), 'idle')).toBe('check')
+  })
+  it('keeps contradictory closures quiet, honours explicit closure and accepts an actual recovery', () => {
+    const a = ask({ status: 'done', dispatches: [d], closedBy: 'weevboss' })
+    expect(chipOf(a)).toBe('closed')
+    expect(chipOf({ ...a, closedBy: 'user' })).toBe('done')
+    expect(chipOf({ ...a, dispatches: [d, { session: 'two', at: 4, outcome: 'done', evidence: 'abc1234' }] })).toBe('done')
+    expect(chipOf({ ...a, status: 'dispatched', dispatches: [{ ...d, outcome: 'done', delivery: 'diagnosis' }] })).toBe('answered')
+  })
+  it('keeps one quota interruption from blocking every request that used its session', () => {
+    const rows = Array.from({ length: 24 }, (_, i) => ask({ dispatches: sent('one', i * 5 * MIN) }))
+    const state = stateIn(rows, [{ id: 'one', status: 'interrupted' }])
+    expect(rows.filter(a => state(a) === 'interrupted')).toHaveLength(1)
+    expect(rows.every(a => chipOf(a, state(a)) === 'check')).toBe(true)
+  })
+})
+
+it('associates a live decision with its newest assignment even across a resumed session id', () => {
+  const prior = ask({ dispatches: sent('old', NOW - 1000) })
+  const current = ask({ dispatches: sent('new', NOW) })
+  const state = stateIn([prior, current], [{ id: 'new', status: 'needs_user', openQuestions: [{ text: 'Which colour?' }] }], id => id === 'old' ? 'new' : id)
+  expect(state(prior)).toBe('idle')
+  expect(chipOf(current, state(current))).toBe('needs')
 })

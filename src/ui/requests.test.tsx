@@ -115,9 +115,9 @@ it('only a chore left, a session gone, a question answered: never « waiting on 
   ]
   try {
     await show([{ id: 'aa', status: 'idle' }])
-    expect(labels()).toEqual(['Done lately · 2'])
-    expect(titles()).toEqual(['Speed up the cart', 'Why videos stall'])
-    expect(host.querySelector('.req-older')!.textContent).toBe('1 older request')
+    expect(labels()).toEqual([])
+    expect(titles()).toEqual([])
+    expect(host.querySelector('.req-older')!.textContent).toBe('3 other requests')
   } finally {
     view.asks = kept
   }
@@ -138,9 +138,9 @@ it('old untouched requests fold behind one quiet line; a tap shows them, the new
     await show([{ id: 'ss', status: 'idle' }, { id: '0a1b2c3d4e5f6789', status: 'working' }])
     expect(labels()).toEqual(['Being worked on · 1'])
     expect(titles()).toEqual(['Fix the login page'])
-    expect(host.querySelector('.req-older')!.textContent).toBe('3 older requests')
+    expect(host.querySelector('.req-older')!.textContent).toBe('3 other requests')
     await act(async () => host.querySelector<HTMLButtonElement>('.req-older')!.click())
-    expect(labels()).toEqual(['Being worked on · 1', '3 older requests'])
+    expect(labels()).toEqual(['Being worked on · 1', '3 other requests'])
     expect(titles()).toEqual(['Fix the login page', 'Draw the logo', 'Sort the photos', 'Tidy the settings'])
     expect(host.textContent).not.toMatch(/paused|stale/)
     await act(async () => rows()[3].querySelector<HTMLButtonElement>('.rc-line')!.click())
@@ -157,7 +157,7 @@ it('reads in French too', async () => {
   try {
     await show([{ id: 'ss', status: 'idle' }, { id: '0a1b2c3d4e5f6789', status: 'working' }])
     expect(labels()).toEqual(['En cours · 1'])
-    expect(host.querySelector('.req-older')!.textContent).toBe('2 demandes plus anciennes')
+    expect(host.querySelector('.req-older')!.textContent).toBe('2 autres demandes')
   } finally {
     view.asks = kept
   }
@@ -187,7 +187,7 @@ it('done lately shows 8, the rest on a tap; older ones by pages of 40', async ()
     expect(titles()[8]).toBe('12 more')
     await act(async () => rows()[8].querySelector('button')!.click())
     expect(titles()).toHaveLength(20)
-    expect(host.querySelector('.req-older')!.textContent).toBe('95 older requests')
+    expect(host.querySelector('.req-older')!.textContent).toBe('95 other requests')
     await act(async () => host.querySelector<HTMLButtonElement>('.req-older')!.click())
     expect(titles()).toHaveLength(20 + 40 + 1)
     expect(titles().at(-1)).toBe('55 more')
@@ -229,7 +229,7 @@ it('the page reads the ledger again when the count of open requests or of those 
   expect(reads.n).toBe(first + 2)
 })
 
-it('a working session runs what it was sent last: its older requests are no longer « running »', () => {
+it('a working session runs what it was sent last: its other requests are no longer « running »', () => {
   const ask = (id: string, at: number, session: string) => ({ ...view.asks[3], id, at, dispatches: [{ session, at }] }) as never
   const asks = [ask('old', NOW - 5 * 3600_000, 's'), ask('brief-a', NOW - 10 * 60_000, 's'), ask('brief-b', NOW - 9 * 60_000, 's'), ask('other', NOW - 5 * 3600_000, 't'), ask('lost', NOW, 'zz')]
   const state = stateIn(asks, [{ id: 's', status: 'working', workStartedAt: NOW - 8 * 60_000 }, { id: 't', status: 'working', workStartedAt: null }])
@@ -257,7 +257,7 @@ it('the order and the bar come from facts', () => {
   expect(col.map((x) => x.a.id)).toEqual(['old-running', 'new', 'idle'])
   // No bar for the two states said in words: what waits on the user, and what is paused (never the quarter bar of
   // work just sent).
-  expect(['queued', 'paused', 'blocked', 'running', 'check', 'needs', 'answered', 'done', 'dropped'].map((c) => stageOf(c as never))).toEqual([0, null, 1, 2, 3, null, 4, 4, 0])
+  expect(['queued', 'paused', 'blocked', 'running', 'check', 'needs', 'answered', 'done', 'dropped'].map((c) => stageOf(c as never))).toEqual([0, null, null, 2, null, null, 4, 4, 0])
 })
 
 it('what runs on top, then what waits on the user, then every other request, the newest first', () => {
@@ -294,11 +294,11 @@ it('the paused words: the word, then how long since it last moved, else since it
 it('a request on a session that is gone or resting is never « in progress »', () => {
   const ask = (patch: object) => ({ ...view.asks[3], ...patch }) as never
   expect(chipOf(ask({}), 'gone')).toBe('paused')
-  expect(chipOf(ask({}), 'interrupted')).toBe('blocked')
+  expect(chipOf(ask({}), 'interrupted')).toBe('check')
   expect(chipOf(ask({}), 'working')).toBe('running')
   expect(chipOf(ask({}), 'idle')).toBe('check')
   expect(chipOf(ask({ stale: true }), 'done')).toBe('paused')
-  expect(chipOf(ask({ dispatches: [{ session: 'x', at: 0, outcome: 'failed' }] }), 'done')).toBe('blocked')
+  expect(chipOf(ask({ dispatches: [{ session: 'x', at: 0, outcome: 'failed' }] }), 'done')).toBe('check')
   expect(chipOf(ask({ stale: true, dispatches: [{ session: 'x', at: 0, outcome: 'failed' }] }), 'done')).toBe('paused')
   // A real decision left to the user reads « needs you », however old, while its session exists; never once it works
   // again, nor once its session is gone (nobody left to take the answer), nor for a chore (a restart).
@@ -351,7 +351,7 @@ describe('a repo page groups requests under their sessions', () => {
     expect(g).toHaveLength(1)
     expect(g[0].rows.map((x) => `${x.a.id}:${x.chip}`)).toEqual(['runs:running', 'question:needs', 'newest:check', 'closed:done'])
   })
-  it('a paused request under its session says so in words too; the others keep their bar', async () => {
+  it('a session shows its decision and the time without activity, without guessing how far attempts got', async () => {
     const asks = [
       r('stalled', { title: 'Tidy the settings', at: NOW - 4 * 86400_000, dispatches: [{ session: 's1', at: NOW - 4 * 86400_000, outcome: 'done' }], progressAt: NOW - 2 * 86400_000, stale: true }),
       r('back', { title: 'Draw the logo', at: NOW - 3600_000, dispatches: [{ session: 's1', at: NOW - 3600_000, outcome: 'done' }] }),
@@ -361,13 +361,13 @@ describe('a repo page groups requests under their sessions', () => {
     await act(async () => root.render(<Ctx.Provider value={ctxOf([]) as never}><RequestGroups groups={groups} /></Ctx.Provider>))
     const subs = [...host.querySelectorAll<HTMLElement>('.rc-sub')]
     expect(subs.map((x) => x.querySelector('.rc-title')!.textContent)).toEqual(['Pick a colour', 'Draw the logo', 'Tidy the settings'])
-    expect(subs.map((x) => x.querySelector('.rc-rests')?.textContent ?? null)).toEqual([null, null, 'paused · 2d'])
-    // « needs you » is said once, on the session's band: its request keeps the bar of work that came back.
-    expect(subs.map((x) => x.querySelector('.rc-bar')?.getAttribute('data-stage') ?? null)).toEqual(['3', '3', null])
+    expect(subs.map((x) => x.querySelector('.rc-rests')?.textContent ?? null)).toEqual([null, null, 'Inactive · 2d'])
+    // « needs you » is said once, on the session's band: the request carries the decision.
+    expect(subs.map((x) => x.querySelector('.rc-bar')?.getAttribute('data-stage') ?? null)).toEqual([null, null, null])
     expect(host.querySelector('.rc-head .rc-waits')!.textContent).toBe('needs you')
     expect(subs.every((x) => !x.querySelector('.rc-waits'))).toBe(true)
-    expect(subs[2].querySelector('.rc-line')!.getAttribute('aria-label')).toBe('Tidy the settings · paused · 2d')
-    expect(subs[0].querySelector('.rc-line')!.getAttribute('aria-label')).toBe('Pick a colour · needs you')
+    expect(subs[2].querySelector('.rc-line')!.getAttribute('aria-label')).toBe('Tidy the settings · Inactive · 2d')
+    expect(subs[0].querySelector('.rc-line')!.getAttribute('aria-label')).toBe('Pick a colour · Blue or green?')
   })
   it('a request that only switches a model is not product work', () => {
     expect(isModelSwitch({ title: 'Switch For you session Opus', text: '' })).toBe(true)
@@ -380,4 +380,55 @@ describe('a repo page groups requests under their sessions', () => {
 it('a queued request offers no Start now: starts are never held back', async () => {
   await show([])
   expect([...host.querySelectorAll('button')].some(b => b.textContent === 'Start now')).toBe(false)
+})
+
+it('keeps attempts inside one request and shows the reason for real impact or partial delivery', async () => {
+  const saved = view.asks
+  const attempt = { at: NOW - 5000, session: 's', outcome: 'failed' as const, report: 'Technical attempt' }
+  const base = { ...saved[3], dispatches: [attempt], stale: false }
+  view.asks = [
+    base,
+    { ...base, id: 'a', title: 'Exports', dispatches: [attempt, { ...attempt, at: NOW, followUp: 'impact', report: 'Downloads are unavailable.' }] },
+    { ...base, id: 'b', title: 'Translation', dispatches: [{ ...attempt, delivery: 'partial', report: 'The text is ready. Subtitles are missing.' }] },
+    { ...base, id: 'c', status: 'done', closedBy: 'weevboss' },
+  ]
+  try {
+    await show([{ id: 's', status: 'interrupted' }])
+    expect(labels()).toEqual(['Updates · 2'])
+    expect(titles()).toEqual(['Exports', 'Translation'])
+    expect(host.textContent).toContain('Follow-up for weevboss · Downloads are unavailable.')
+    expect(host.textContent).toContain('Partial result · The text is ready. Subtitles are missing.')
+    expect(host.textContent).not.toMatch(/on hold|Technical attempt|Done lately|Waiting on you/i)
+    await act(async () => host.querySelector<HTMLButtonElement>('.rc-line')!.click())
+    expect(host.querySelectorAll('.rc-row.open .req-dispatch')).toHaveLength(2)
+    expect(host.textContent).toContain('Technical attempt')
+    expect(host.textContent?.match(/Downloads are unavailable/g)).toHaveLength(1)
+  } finally { view.asks = saved }
+})
+
+it('groups one quota notice under the session, without a warning on each request', async () => {
+  const all = Array.from({ length: 24 }, (_, i) => ({ ...view.asks[3], id: String(i) }))
+  const s = { id: all[0].dispatches[0].session, status: 'interrupted', interrupted: { reason: 'quota' }, title: 'Editing' }
+  const groups = groupsOf(all, [s as never])
+  await act(async () => root.render(<Ctx.Provider value={ctxOf([s]) as never}><RequestGroups groups={groups} /></Ctx.Provider>))
+  expect(host.querySelectorAll('.rc-sub')).toHaveLength(24)
+  expect(host.textContent?.match(/Usage limit reached/g)).toHaveLength(1)
+  expect(host.textContent).not.toMatch(/on hold|needs you|No confirmed result/i)
+})
+
+it('accepts a slow first response but never lets an older request overwrite a verified recovery', async () => {
+  const { api } = await import('../api')
+  const complete: ((value: LedgerView) => void)[] = []
+  const read = vi.spyOn(api, 'ledger').mockImplementation(() => new Promise(resolve => complete.push(resolve)))
+  try {
+    for (const asksOpen of [1, 2, 3]) {
+      await act(async () => root.render(<Ctx.Provider value={{ ...ctxOf([]), snap: { ...snap, asksOpen } } as never}><RequestsPage /></Ctx.Provider>))
+    }
+    const result = (title: string) => ({ ...view, asks: [{ ...view.asks[2], title }] })
+    await act(async () => complete[0](result('First result')))
+    expect(titles()).toEqual(['First result'])
+    await act(async () => complete[2](result('Recovered')))
+    await act(async () => complete[1](result('Old attempt')))
+    expect(titles()).toEqual(['Recovered'])
+  } finally { read.mockRestore() }
 })

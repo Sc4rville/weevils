@@ -21,8 +21,9 @@ import fs from 'node:fs'
 import path from 'node:path'
 import type { Session } from '../shared/api.ts'
 import type { Ask } from '../shared/ledger.ts'
+import type { Ledger } from './boss-ledger.ts'
 import { pagePath } from '../shared/pages.ts'
-import { itemState, plainLine, ProposalInvalid, readProposal, stateCounts, type ItemMarks, type ProposalItemInput, type ProposalView } from '../shared/proposal.ts'
+import { itemState, PROPOSAL_STATES, plainLine, ProposalInvalid, readProposal, stateCounts, type ItemMarks, type ProposalItemInput, type ProposalView } from '../shared/proposal.ts'
 import { tr } from './i18n.ts'
 import M from './i18n/proposals.ts'
 import { PageRefused, type Pages } from './pages.ts'
@@ -58,7 +59,7 @@ export interface ProposalsDeps {
   /** A session's current id (a resumed one can come back under another). */
   resolve(id: string): string
   /** weevboss's ledger (the main machine only). */
-  ledger(): { add(text: string, o: { quote?: string; src?: string; from?: string; kind?: 'task' }): Ask; link(id: string, session: string, expect?: string): Ask; ask(id: string): Ask | undefined; setStatus(id: string, status: 'dropped', by: 'auto', note?: string): Ask } | null
+  ledger(): { requestStates?: Ledger['requestStates']; add(text: string, o: { quote?: string; src?: string; from?: string; kind?: 'task' }): Ask; link(id: string, session: string, expect?: string): Ask; ask(id: string): Ask | undefined; setStatus(id: string, status: 'dropped', by: 'auto', note?: string): Ask } | null
   /** Into a session, as the person's own message. */
   toSession(id: string, text: string): Promise<unknown>
   /** To weevboss, as the person's message; `brief` is read by weevboss only; the requests are already in the ledger. */
@@ -190,15 +191,17 @@ export class Proposals {
     const p = this.d.pages.get(slug)
     if (!s || !p) return undefined
     const ledger = this.d.ledger()
-    const sessions = new Map(this.d.sessions().map((x) => [x.id, x]))
+    const all = this.d.sessions()
+    const scoped = ledger?.requestStates?.(all, this.d.resolve)
+    const sessions = new Map(all.map((x) => [x.id, x]))
     const facts = (id: string) => {
       const x = sessions.get(this.d.resolve(id)) ?? sessions.get(id)
-      return x ? { id: x.id, title: x.title, status: x.status, background: x.background } : undefined
+      return x ? { id: x.id, title: x.title, status: x.status, openQuestions: x.openQuestions } : undefined
     }
     const src = s.source.session ? this.session(s.source.session) : undefined
     const items = s.items.map((i, n) => {
       const ask = i.chosen?.ask ? ledger?.ask(i.chosen.ask) : undefined
-      const st = itemState(i, ask, facts)
+      const st = itemState(i, ask, facts, scoped)
       // building: the session doing it, by name, before what came back from it.
       const doer = st.session ? facts(st.session) : undefined
       const note = st.state === 'building' && doer && !st.note ? plainLine(doer.title, 80) : st.note
@@ -223,7 +226,7 @@ export class Proposals {
   /**
    * Where a proposal page stands, for the pages band (server/page-band.ts), read with the sessions the snapshot being
    * built lists (never the snapshot itself: the band is part of it). waiting: options nobody answered yet (the page
-   * was never sent); building: options chosen and not finished; at: its last move (published, sent, an option moved).
+   * was never sent); building: options actively in progress; at: its last move (published, sent, an option moved).
    */
   status(meta: { slug: string; root: string; kind: string }, sessions: readonly Session[]): { waiting: number; building: number; at: number } | undefined {
     if (meta.kind !== 'proposal') return undefined
@@ -238,12 +241,13 @@ export class Proposals {
     const byId = new Map(sessions.map((x) => [x.id, x]))
     const facts = (id: string) => {
       const x = byId.get(this.d.resolve(id)) ?? byId.get(id)
-      return x ? { id: x.id, title: x.title, status: x.status, background: x.background } : undefined
+      return x ? { id: x.id, title: x.title, status: x.status, openQuestions: x.openQuestions } : undefined
     }
-    const states = s.items.map((i) => itemState(i, i.chosen?.ask ? ledger?.ask(i.chosen.ask) : undefined, facts))
+    const scoped = s.items.some(i => i.chosen?.ask) ? ledger?.requestStates?.(sessions, this.d.resolve) : undefined
+    const states = s.items.map((i) => itemState(i, i.chosen?.ask ? ledger?.ask(i.chosen.ask) : undefined, facts, scoped))
     const at = Math.max(s.updatedAt ?? 0, s.sent?.at ?? 0, ...states.map((x) => x.at ?? 0))
     const waiting = !s.sent && states.every((x) => x.state === 'proposed') ? states.length : 0
-    return { waiting, building: states.filter((x) => x.state === 'chosen' || x.state === 'building').length, at }
+    return { waiting, building: states.filter((x) => x.live).length, at }
   }
 
   /** The proposal pages of this weevils, newest first (weevboss's view, the CLI's list). */
@@ -369,7 +373,7 @@ export class Proposals {
 /** One line per page for weevboss's view and the CLI: where its items stand. */
 export function proposalLine(v: ProposalView): string {
   const c = stateCounts(v.items)
-  const parts = (['proposed', 'chosen', 'building', 'done', 'declined'] as const).filter((k) => c[k]).map((k) => `${c[k]} ${k}`)
+  const parts = PROPOSAL_STATES.filter((k) => c[k]).map((k) => `${c[k]} ${k}`)
   return `« ${v.title} » ${v.path} · ${parts.join(', ')}${v.sent ? '' : ' · not answered yet'}` // i18n-ignore: read by weevboss and agents
 }
 

@@ -238,3 +238,20 @@ describe('proposal page', () => {
     expect(host.querySelector('iframe')).toBeNull()
   })
 })
+
+it.each(['en', 'fr'] as const)('shows who can act and suppresses an old failed status in %s', async lang => {
+  setLang(lang)
+  const impact = lang === 'fr' ? 'Les exports sont indisponibles.' : 'Exports are unavailable.'
+  fx.view = page([
+    item('attempt', { state: 'building', attention: 'failed', note: 'Internal error' }),
+    item('impact', { state: 'review', attention: 'failed', note: impact }),
+    item('closed', { state: 'closed' }),
+    item('partial', { state: 'partial', note: lang === 'fr' ? 'Seul le PDF est disponible.' : 'Only PDF is available.' }),
+  ])
+  render(snap(), <ProposalPage slug="pitch" title="The pitch" />)
+  await flush()
+  expect(row('impact').textContent).toContain('weevboss · ' + impact)
+  expect(row('partial').textContent).toContain(lang === 'fr' ? 'Résultat partiel' : 'Partial result')
+  expect(row('closed').textContent).toContain(lang === 'fr' ? 'Clôturée sans résultat confirmé' : 'Closed without a confirmed result')
+  expect(host.textContent).not.toMatch(/On hold|En suspens|Internal error|Needs you/i)
+})

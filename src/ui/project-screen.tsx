@@ -41,13 +41,23 @@ export function useLedger(): { ledger: LedgerView | null; reload: () => void } {
   const { snap } = useApp()
   const [v, setV] = useState<LedgerView | null>(lastLedger)
   const last = useRef(0)
+  const revision = useRef(0)
+  const applied = useRef(0)
   const load = () => {
+    const read = ++revision.current
     last.current = Date.now()
-    api.ledger().then((x) => { lastLedger = x; setV(x) }).catch(() => undefined)
+    api.ledger().then((x) => {
+      if (read <= applied.current) return
+      applied.current = read
+      lastLedger = x
+      setV(x)
+    }).catch(() => undefined)
   }
   useEffect(load, [snap.asksOpen, snap.asksWaiting])
   useEffect(() => {
-    if (Date.now() - last.current > 30_000) load()
+    if (!snap.version) return
+    const timer = setTimeout(load, Math.max(0, 30_000 - (Date.now() - last.current)))
+    return () => clearTimeout(timer)
   }, [snap.version])
   return { ledger: v, reload: load }
 }
@@ -65,7 +75,7 @@ export function ProjectRequests({ project, fill, withSessions }: { project: { id
   const { ledger, reload } = useLedger()
   const groups = useMemo(() => {
     const asks = ledger ? requestsOf(ledger.asks, project, snap.sessions).filter((a) => !isModelSwitch(a)) : []
-    return groupsOf(asks, snap.sessions, withSessions ? openSessionsOf(snap.sessions, project.id) : [])
+    return groupsOf(asks, snap.sessions, withSessions ? openSessionsOf(snap.sessions, project.id) : [], ledger?.asks)
   }, [ledger, project.id, project.name, snap.sessions, withSessions])
   // A project with nothing asked yet says so, in the words of the page of all requests, rather than a blank page.
   // On its way: the weevil, from the first frame (the list of every request can take a moment on a phone network).

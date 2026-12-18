@@ -251,3 +251,23 @@
   opacity: 0.55;
 }
 
+
+/* A decision or concrete impact belongs under the request it concerns. */
+.rc-summary {
+  flex: 1;
+  min-width: 0;
+  padding-block: 10px;
+  overflow-wrap: anywhere;
+}
+.rc-summary .rc-title,
+.rc-reason {
+  display: block;
+  white-space: normal;
+  mask-image: none;
+}
+.rc-reason {
+  margin-top: 4px;
+  font-size: 0.875rem;
+  font-weight: 450;
+  line-height: 1.4;
+}

@@ -142,7 +142,7 @@ describe('publishing', () => {
     await en(() => proposals.send('anti-fragile-weevils', ['green-main']))
     const again = publish({ ...PITCH, why: 'New why.', items: [{ id: 'watchman', title: 'The watchman', what: 'New what.' }] })
     expect(again.why).toBe('New why.')
-    expect(again.items.map((i) => [i.id, i.state])).toEqual([['watchman', 'declined'], ['green-main', 'building']])
+    expect(again.items.map((i) => [i.id, i.state])).toEqual([['watchman', 'declined'], ['green-main', 'review']])
   })
 })
 
@@ -160,8 +160,8 @@ describe('sending the choice', () => {
       ['r1', 'dispatched', 'user', 'page:anti-fragile-weevils', ['65ce14ea-1111-2222-3333-444455556666']],
       ['r2', 'dispatched', 'user', 'page:anti-fragile-weevils', ['65ce14ea-1111-2222-3333-444455556666']],
     ])
-    // Handed to an idle session: building, waiting to be judged; the one left unticked: not now.
-    expect(v.items.map((i) => [i.id, i.state, i.ask])).toEqual([['green-main', 'building', 'r1'], ['watchman', 'building', 'r2'], ['your-design-rules-become-automatic-checks', 'declined', undefined]])
+    // Handed to an idle session: sent, no result yet; the one left unticked: not now.
+    expect(v.items.map((i) => [i.id, i.state, i.ask])).toEqual([['green-main', 'review', 'r1'], ['watchman', 'review', 'r2'], ['your-design-rules-become-automatic-checks', 'declined', undefined]])
     expect(v.sent).toEqual({ at: T0, count: 2, to: 'session' })
   })
 
@@ -187,7 +187,7 @@ describe('sending the choice', () => {
     await expect(en(() => proposals.send('anti-fragile-weevils', ['green-main']))).rejects.toThrow('nothing ticked')
     // An item set aside can be chosen later.
     const v = await en(() => proposals.send('anti-fragile-weevils', ['watchman']))
-    expect(v.items.find((i) => i.id === 'watchman')?.state).toBe('building')
+    expect(v.items.find((i) => i.id === 'watchman')?.state).toBe('review')
     expect(sent[1].text).not.toContain('Not now')
   })
 
@@ -225,8 +225,8 @@ describe('where each item stands', () => {
   it('says when the session that has it waits on the person, or is stuck', () => {
     const facts = { id: 's', title: 'S', status: 'idle' }
     const st = (outcome: 'question' | 'failed') => itemState({ chosen: { at: 1, ask: 'r1' } }, { status: 'dispatched', dispatches: [{ session: 's', at: 2, outcome, report: 'Which domain?' }] }, () => facts)
-    expect(st('question')).toMatchObject({ state: 'building', attention: 'question', note: 'Which domain?' })
-    expect(st('failed')).toMatchObject({ state: 'building', attention: 'failed' })
+    expect(st('question')).toMatchObject({ state: 'review', attention: 'question', note: 'Which domain?' })
+    expect(st('failed')).toEqual({ state: 'review', at: 2, session: 's' })
     expect(itemState({ chosen: { at: 1 } }, undefined, () => undefined)).toMatchObject({ state: 'chosen' })
   })
 
@@ -292,4 +292,35 @@ describe('never a gate (17 Dec 2026, « faut pas que ce soit bloquant »)', () =
     const marked = { ...PITCH, items: PITCH.items.map((i, n) => (n === 2 ? { ...i, recommended: true } : i)) }
     expect(readProposal(marked).items.map((i) => !!i.recommended)).toEqual([false, false, true])
   })
+})
+
+it('projects only the current attempt and never certifies a retry with a previous commit', () => {
+  const d = { session: 's', at: 10, outcome: 'failed' as const, report: 'Exports are unavailable.', followUp: 'impact' as const }
+  const state = (a: Parameters<typeof itemState>[1], status = 'idle') =>
+    itemState({ chosen: { at: 1 } }, a, id => ({ id, title: 'Exports', status }))
+  const a = { status: 'dispatched' as const, dispatches: [d] }
+  expect(state(a)).toMatchObject({ state: 'review', attention: 'failed', note: d.report })
+  expect(state(a, 'working')).toEqual({ state: 'building', live: true, session: 's', at: 10 })
+  expect(state({ ...a, status: 'done' })).toMatchObject({ state: 'closed' })
+  const retry = { ...a, note: d.report, dispatches: [{ ...d, evidence: 'deadbeef' }, { session: 'new', at: 20 }] }
+  expect(state(retry)).toEqual({ state: 'review', at: 20, session: 'new' })
+  expect(state({ ...retry, status: 'done', dispatches: [...retry.dispatches, { at: 21, session: 'new', outcome: 'done', report: 'Export restored.' }] }))
+    .toEqual({ state: 'done', session: 'new', at: 21, note: 'Export restored.' })
+  expect(state({ ...a, dispatches: [{ ...d, delivery: 'partial', report: 'PDF works. CSV is missing.' }] })).toMatchObject({ state: 'partial', note: 'PDF works. CSV is missing.' })
+})
+
+it('does not borrow a newer brief’s activity or decision for an old proposal', async () => {
+  publish()
+  await en(() => proposals.send('anti-fragile-weevils', ['green-main']))
+  const id = ledger.ask('r1')!.dispatches[0].session
+  now += 3600_000
+  const another = ledger.add('A different request')
+  ledger.link(another.id, id)
+  for (const status of ['working', 'needs_user'] as const) {
+    sessions = [session(id, { status })]
+    const first = proposals.view('anti-fragile-weevils')!.items[0]
+    expect(first.state).toBe('review')
+    expect(first.live).toBeUndefined()
+    expect(first.attention).toBeUndefined()
+  }
 })

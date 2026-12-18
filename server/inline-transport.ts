@@ -14,6 +14,7 @@ export function inlineChildEnv(binding: NonNullable<InlineSelection['binding']>)
   // Child sources must be their actual native sessions, never the agent that prepared this feature.
   for(const key of ['CODEX_THREAD_ID','CODEX_SESSION_ID','CLAUDE_SESSION_ID','WEEVILS_FROM','WEEVILS_RUN','ANTHROPIC_API_KEY','OPENAI_API_KEY','CLAUDECODE'])delete env[key]
   for(const [key,value] of Object.entries(binding.env)){if(value===null)delete env[key];else env[key]=value}
+  env.CLAUDE_CODE_DISABLE_FAST_MODE='1'
   env.CLAUDE_CODE_DISABLE_CLAUDE_MDS='1'
   env.CLAUDE_CODE_DISABLE_AUTO_MEMORY='1'
   env.ENABLE_CLAUDEAI_MCP_SERVERS='false'

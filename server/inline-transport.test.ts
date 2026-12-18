@@ -22,6 +22,7 @@ it('does not pass the preparing worker’s source or API key to a child',()=>{
  process.env.CODEX_THREAD_ID='preparing-worker';process.env.WEEVILS_FROM='preparing-worker';process.env.OPENAI_API_KEY='fixture'
  const env=inlineChildEnv({tool:'codex',accountKey:'account',machine:'here',generation:'g1',readRevision:'r1',env:{CODEX_HOME:'/private/codex'}})
  expect(env.CODEX_THREAD_ID).toBeUndefined();expect(env.WEEVILS_FROM).toBeUndefined();expect(env.OPENAI_API_KEY).toBeUndefined()
+ expect(env.CLAUDE_CODE_DISABLE_FAST_MODE).toBe('1')
  expect(env.CODEX_HOME).toBe('/private/codex');expect(process.env.WEEVILS_FROM).toBe('preparing-worker')
  delete process.env.CODEX_THREAD_ID;delete process.env.WEEVILS_FROM;delete process.env.OPENAI_API_KEY
 })

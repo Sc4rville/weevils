@@ -4,6 +4,7 @@
 
 ## 2026-12
 
+- 2026-12-18 · weevboss's latest recorded action shows beside its weevil (server/boss-doing.ts); restart on a loaded machine left weevils down ~27 min; Codex catalog now cached by mtime (ee69d524, waits for a restart) · 4a0b0fb
 - 2026-12-18 · Requests and Proposals share status evidence and keep old failures in history. An interrupted attempt alone no longer asks the person to act (D-86, bb0c401a).
 
 - 2026-12-18 · For you checks every affected revision in the running server and both apps, explains partial results and keeps routine failures in their sessions. The slow snapshot test now reaches the idle check independently of the watchdog (D-85, b930401f, 9e42a3a3, b054416d).

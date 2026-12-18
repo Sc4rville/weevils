@@ -1,5 +1,5 @@
 // Side talks inside weevilsd (server/side-proc.ts, core runSideTurn): the next answer started ahead while a talk is
-// open, taken by the person's message (small talk switched to low effort first), its words shown while written.
+// open, taken by the person's message (manual effort preserved for small talk), its words shown while written.
 import fs from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -43,7 +43,7 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks())
 
 describe('side talks in weevilsd', () => {
-  it('an open talk gets its next answer started ahead; « hi » takes it at low effort and streams its words', async () => {
+  it('an open talk gets its next answer started ahead; « hi » keeps the manual effort and streams its words', async () => {
     const talk = w.sideTalks.create({})
     await settle()
     expect(procs.made).toHaveLength(1)
@@ -51,7 +51,7 @@ describe('side talks in weevilsd', () => {
     expect(effortOf(spare)).toBe('high')
     w.sideTalks.say(talk.id, 'hi')
     await settle()
-    expect(spare.runs).toEqual([{ text: expect.stringMatching(/^This is a side talk/), effort: 'low' }])
+    expect(spare.runs).toEqual([{ text: expect.stringMatching(/^This is a side talk/), effort: undefined }])
     // A greeting reads no ledger and no main thread.
     expect(spare.runs[0].text).not.toMatch(/your request ledger right now|latest exchanges of your main thread/)
     expect(w.sideTalks.get(talk.id).running).toBe(spare.id) // the turn runs under the id it was started with

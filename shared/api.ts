@@ -801,7 +801,7 @@ export interface ExplainReply {
 }
 
 export interface SideWait {
-  reason: 'waiting' | 'consent' | 'restricted' | 'interrupted' | 'auth' | 'unconfirmed' | 'capacity'
+  kind: 'waiting' | 'consent' | 'restricted' | 'interrupted' | 'auth' | 'unconfirmed' | 'capacity'
   causes: { tool: Tool; reason: 'quota' | 'weekly' | 'model' | 'disconnected' | 'unknown'; resetAt?: number }[]
 }
 

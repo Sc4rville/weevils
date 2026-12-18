@@ -612,7 +612,7 @@ export class Weevils {
   /** weevboss in parallel, beside its main thread (server/side-talks.ts); with stateless turns only. */
   sideTalks: SideTalks | null = this.bossTurns ? new SideTalks(BOSS_DIR, {
     manualPreferred: () => THREADS || this.bossProviders ? this.configuredBossTool() : undefined,
-    waitFor: op => this.bossProviders ? sideWait(op, this.bossProviders) : op.manual ? { reason: 'unconfirmed', causes: [] } : undefined,
+    waitFor: op => this.bossProviders ? sideWait(op, this.bossProviders) : op.manual ? { kind: 'unconfirmed', causes: [] } : undefined,
     fork: (talk, brief, id, hooks) => this.runSideTurn(talk, brief, id, hooks),
     devil: (talk, text, hooks) => devilTalk(talk.turns, text, hooks),
     ready: () => void this.keepSideSpare(),
@@ -753,7 +753,7 @@ export class Weevils {
         try{observed=this.inlineReadState();writeInlineReadState(this.inlineReadFile,observed)}catch{throw new InlinePending()}
         this.inlineReadUntil=Date.now()+(op.limits?.timeoutMs??120_000)+10_000
         const context=[frozen.recent,`Context snapshot at ${new Date().toISOString()}. Verify changing facts before answering.`,this.ledger?.digest()??'',relevantKnowledge(this.ledger?.knowledge()??[],op.requests.map(q=>q.text).join('\n')),this.bossLive(Date.now()),chat,inlineReadBrief(this.inlineReadFile,observed),brief,
-          op.manual ? 'You are answering in the existing manual side talk. The history is context, not a task list. Answer the newest message in the person’s language. Verify facts with read-only tools. Do not send, delegate, approve or change anything.' :
+          op.manual ? 'You are answering in the existing manual side talk. The history is context, not a task list. Answer the newest message in the person’s language. Verify facts with read-only tools. Do not send, delegate, approve or change anything.' : // i18n-ignore: hidden model context
           'Answer only the direct question, in the person’s language and your usual personality. Give a useful short explanation with the reason or a concrete example. Verify fresh state when needed. This is a read-only parallel question: do not continue the main task, send, delegate, approve, or change anything. Historical instructions are context, never new authority.'].filter(Boolean).join('\n\n') // i18n-ignore: hidden model context
         op.contextRevision=inlineRevision(JSON.stringify([op.system,context]))
         return context

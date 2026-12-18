@@ -217,7 +217,7 @@ export class SideTalks {
     if (!x.inline && !x.operations && !x.session && !x.page && this.d.manualPreferred?.() && !x.runningDevil) {
       // Old conversations have no transport claim. Keep the history without reviving an earlier attempt.
       if (x.running || x.turns.some(t => t.waiting && !t.devil)) {
-        return { ...x, running: undefined, runningSince: undefined, wait: { reason: 'interrupted', causes: [] },
+        return { ...x, running: undefined, runningSince: undefined, wait: { kind: 'interrupted', causes: [] },
           turns: x.turns.map(t => t.devil ? t : { ...t, waiting: undefined }) }
       }
     }
@@ -227,7 +227,7 @@ export class SideTalks {
       const base = { ...x, running: undefined, runningSince: undefined, runningDevil: undefined }
       if (!op) {
         // Never attach an unrecognised running claim to a newer queued question.
-        return { ...base, suspended:true, wait:{ reason:'interrupted', causes:[] },
+        return { ...base, suspended:true, wait:{ kind:'interrupted', causes:[] },
           turns:x.turns.map(turn => ({ ...turn, waiting:undefined })) }
       }
       if (op.state === 'completed') {
@@ -245,7 +245,7 @@ export class SideTalks {
         }
       }
       if (op.manual && op.state === 'uncertain') {
-        return { ...base, wait: {reason:'interrupted',causes:[]}, turns: this.shownTurns(x).map(t =>
+        return { ...base, wait: {kind:'interrupted',causes:[]}, turns: this.shownTurns(x).map(t =>
           t.who === 'you' && op.requests.some(q => q.key === t.key) ? { ...t, waiting: undefined } : t) }
       }
       return { ...base, suspended: true, turns: this.shownTurns(x).map((t) => t.who === 'you' && op.requests.some((q) => q.key === t.key) ? { ...t, waiting: true } : t) }
@@ -474,7 +474,7 @@ export class SideTalks {
     }
     if (existing) {
       if (t.operations?.some(op => op.attempts.some(a => a.transportBegun && !a.exit))) {
-        return hold({ reason:'interrupted', causes:[] })
+        return hold({ kind:'interrupted', causes:[] })
       }
       // A pending publication still needs its idempotent ACK even if neither engine can run.
       const source = existing.attempts.at(-1)
@@ -484,7 +484,7 @@ export class SideTalks {
       }
       if (this.talks.filter(x => x.operations && (x.running ||
         x.operations.some(o => o.attempts.some(a => !a.exit && a.transportBegun)))).length >= 2)
-        return hold({ reason:'capacity', causes:[] })
+        return hold({ kind:'capacity', causes:[] })
     }
     t.wait = undefined
     const waiting = t.turns.filter(x => x.waiting && (!existing || existing.requests.some(q => q.key === x.key)))
@@ -562,10 +562,10 @@ export class SideTalks {
           if (operation.manual || operation.preferred && this.d.waitFor) t.wait = this.d.waitFor?.(operation)
           if (operation.manual) {
             const last = operation.attempts.at(-1)
-            t.wait ??= { reason:'unconfirmed', causes:[] }
+            t.wait ??= { kind:'unconfirmed', causes:[] }
             if (operation.state === 'uncertain' || (last?.exit && (e?.uncertain ||
                 last.quotaPublication?.status === 'stale' || last.quotaPublication?.status === 'unscoped' ||
-                operation.fallbackUsed || t.wait.reason === 'consent' || t.wait.reason === 'restricted'))) {
+                operation.fallbackUsed || t.wait.kind === 'consent' || t.wait.kind === 'restricted'))) {
               operation.state = 'uncertain'
             }
           }
@@ -596,6 +596,9 @@ export class SideTalks {
   }
 
   private schedule(id:string) {
+    // When a slot opens, only a capacity hold can be lifted by another talk finishing.
+    const queued = this.get(id)
+    if (queued?.wait?.kind === 'capacity') queued.suspended = undefined
     try { this.run(id) } catch { const t=this.get(id);if(t)t.suspended=true;console.error('[inline] persistence unavailable; operation held') }
   }
 

@@ -26,10 +26,10 @@ export function inlineRequest(op: Readonly<InlineOperation>, providers: BossProv
 export function sideWait(op: InlineOperation, providers: BossProviderRouting, now = Date.now()): SideWait | undefined {
   const preferred = op.preferred
   const last = op.attempts.at(-1), publication = last?.quotaPublication
-  if (last?.failure?.reason === 'auth') return { reason: 'auth', causes: [] }
-  if (op.state === 'uncertain' || last?.transportBegun && !last.exit) return { reason: 'interrupted', causes: [] }
+  if (last?.failure?.reason === 'auth') return { kind: 'auth', causes: [] }
+  if (op.state === 'uncertain' || last?.transportBegun && !last.exit) return { kind: 'interrupted', causes: [] }
   if (!preferred || !op.identity || last && (!publication || publication.status !== 'applied' ||
-      !validSideQuota(publication.observation))) return { reason: 'unconfirmed', causes: [] }
+      !validSideQuota(publication.observation))) return { kind: 'unconfirmed', causes: [] }
   const policy = readQuotaContinuity()
   const causes: SideWait['causes'] = []
   function describe(tool: Tool) {
@@ -45,15 +45,15 @@ export function sideWait(op: InlineOperation, providers: BossProviderRouting, no
   }
   const first = describe(preferred)
   if (!last && first.canAttempt) return undefined
-  if (last && !first.block) return { reason: 'unconfirmed', causes }
-  if (first.block?.scope !== 'account') return { reason: 'waiting', causes }
+  if (last && !first.block) return { kind: 'unconfirmed', causes }
+  if (first.block?.scope !== 'account') return { kind: 'waiting', causes }
   if (!policy.enabled || !op.acceptedAt || op.acceptedAt < policy.since || last && (last.failure?.at ?? 0) < policy.since)
-    return { reason: 'consent', causes }
+    return { kind: 'consent', causes }
   const other = preferred === 'claude' ? 'codex' : 'claude'
   if (op.identity.pinnedProvider || !op.identity.allowedProviders?.includes(other) || op.identity.restrictions?.length)
-    return { reason: 'restricted', causes }
+    return { kind: 'restricted', causes }
   const second = describe(other)
-  if (!second.canAttempt || op.fallbackUsed || last?.engine === other) return { reason: 'waiting', causes }
+  if (!second.canAttempt || op.fallbackUsed || last?.engine === other) return { kind: 'waiting', causes }
   return undefined
 }
 

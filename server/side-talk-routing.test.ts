@@ -162,7 +162,7 @@ it('keeps one changing reason, waits for a verified reading and never infers con
   policy.enabled = false
   f.reading('codex', 0)
   owner.resumeInline(Date.now(), true)
-  expect(owner.view()[0].wait?.reason).toBe('consent')
+  expect(owner.view()[0].wait?.kind).toBe('consent')
   policy.enabled = true
   policy.since = Date.now()
   owner.resumeInline(Date.now(), true)
@@ -217,7 +217,7 @@ it('cancels a held request and leaves earlier unbound work alone across restart'
   fs.writeFileSync(f.file, JSON.stringify([{id:'old',at:10,open:true,running:'unknown',turns:[
     {who:'you',text:'Unfinished',at:10,key:'previous',waiting:true}]}]))
   const owner = f.reload()
-  expect(owner.view()[0].wait?.reason).toBe('interrupted')
+  expect(owner.view()[0].wait?.kind).toBe('interrupted')
   f.reading('claude', 100)
   f.reading('codex', 100)
   owner.say('old', 'New question', 'new')
@@ -256,7 +256,7 @@ it('preserves one exact failed operation when consent is revoked before a second
   policy.enabled = false
   await settle()
   expect(f.calls).toEqual(['claude'])
-  expect(t.wait?.reason).toBe('consent')
+  expect(t.wait?.kind).toBe('consent')
   expect(t.operations![0].attempts[0].quotaPublication?.status).toBe('applied')
   f.reload()
   await settle()

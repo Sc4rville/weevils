@@ -278,7 +278,7 @@ function TalkPanel({ talk, wide, shade, tile: at, way, style }: {
   // One sign for all that wait, on the last of them: « send now » stops the answer under way, the server answers
   // what waited next (server/side-talks.ts stop).
   const tagged = [...ahead].reverse().find(({ x }) => aheadIn(x) === 'queued')?.key
-  const stops = (waiting || talk.wait && talk.wait.reason !== 'interrupted') && snap.stops && !talk.id.startsWith('draft-') ? () => stopTalk(talk.id) : undefined
+  const stops = (waiting || talk.wait && talk.wait.kind !== 'interrupted') && snap.stops && !talk.id.startsWith('draft-') ? () => stopTalk(talk.id) : undefined
   // A name only where the voice changes, never weevboss's after your words (convo/speakers.ts, as in every thread).
   const voiceOf = (x: Turn) => (x.who === 'you' ? 'you' : x.devil ? 'devil' : 'agent')
   const named = new Map<string, boolean>()

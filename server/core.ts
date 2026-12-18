@@ -1,6 +1,6 @@
 import {codexQuotaScope,confirmedClaudeQuotaScope,type QuotaEventScope} from './quota-event.ts'
 import { bossCodexTerminal, bossInputEvidence } from './boss-input-evidence.ts'
-import { stopErrorOf, type StopError } from './transcripts.ts'
+import { originalInput, stopErrorOf, type StopError } from './transcripts.ts'
 import { currentSearch } from './search-activity.ts'
 import { customLayer } from './custom-layer.ts'
 import { BlockingAsks, blockingPush, blockingText, type Blocking } from './blocking-asks.ts'
@@ -96,7 +96,7 @@ const CLAUDE_EFFORTS = ['low', 'medium', 'high', 'max']
 const CLAUDE_MODELS = ['fable', 'opus', 'sonnet', 'haiku'].map((id) => ({ id, label: id, efforts: CLAUDE_EFFORTS, defaultEffort: 'medium' }))
 const family = (model?: string) => /opus|sonnet|haiku|fable/i.exec(model ?? '')?.[0].toLowerCase()
 
-import { readOrigins, recordOrigin, type BossOrigin } from './boss-origins.ts'
+import { InputOrigins, internalAuthor, personalInput, readOrigins, recordOrigin, type BossOrigin, type InputAuthor } from './boss-origins.ts'
 import { Ledger, actionsOf } from './boss-ledger.ts'
 import { claudeHaiku, haiku } from './fast.ts'
 import { needsTopic, nextTopic } from './side-talk-topic.ts'
@@ -2692,6 +2692,21 @@ export class Weevils {
   private static QUEUE_REST_MS = 15_000
   /** When each queued message of a Codex screen was first seen there (the screen has no time for them). */
   private codexQueuedAt = new Map<string, number>()
+  private bossInputs = new InputOrigins(BOSS_DIR)
+
+  /** Match the provider's client id, never an arbitrary queue row id with a similar prefix. */
+  private pendingAuthor(thread: string, q: { clientId?: string; queuedId?: string; text: string; at: number }) {
+    const delivery = q.clientId?.startsWith('weevils:') ? q.clientId.slice('weevils:'.length) : undefined
+    if (q.clientId !== undefined && !delivery) return
+    const op = delivery ? this.bossOperations?.get(delivery) : undefined
+    if (op) {
+      const attempt = op.attempts.find(a => a.nativeId === thread && a.binding.tool === 'codex' &&
+        a.input === q.text && (!a.nativeQueueId || a.nativeQueueId === q.queuedId))
+      if (!attempt || op.id !== delivery) return
+      return op.requests.find(r => r.id === attempt.request.requestIds[0])?.identity.author
+    }
+    return this.bossInputs.snapshot()(q.text, q.at, thread, delivery)
+  }
 
   /**
    * The messages that wait in a session's own queue, in the order its agent will read them (Message.queued): what the
@@ -2699,7 +2714,7 @@ export class Weevils {
    * for the process that is running now (a queue dies with its process). Codex: the queue on its screen, or the
    * daemon's own. Nothing once the session is at rest: a queue is read as soon as its turn ends.
    */
-  private waitingIn(t: Transcript, pane: ManagedPane | undefined, turnWorking: boolean, now: number): Message[] {
+  private waitingIn(t: Transcript, pane: ManagedPane | undefined, turnWorking: boolean, now: number, personal = false): Message[] {
     const flat = (x: string) => x.replace(/…$/, '').replace(/\s+/g, ' ').trim().slice(0, 200)
     // Already in the thread (its file is read before a screen or a pump says so): read, not waiting. Whole words only.
     const said = t.messages.filter((m) => m.role !== 'assistant' && m.role !== 'event').slice(-12)
@@ -2717,7 +2732,13 @@ export class Weevils {
       const bridged = this.codexBridge.waitingOf?.(t.id)
       if (bridged !== undefined) {
         for (const id of this.codexQueuedAt.keys()) if (id.startsWith(`${t.id}-q-`)) this.codexQueuedAt.delete(id)
-        return bridged.map((q) => ({ id: `${t.id}-q-${q.id}`, role: 'user' as const, text: q.text, at: q.at, queued: true as const }))
+        return bridged.flatMap(q => {
+          const id = `${t.id}-q-${q.id}`
+          const author = personal || this.isBossThread(t.id) ? this.pendingAuthor(t.id, q) : undefined
+          if (personal && author?.role !== 'user') return []
+          const m = author ? this.inputMessage(id, q.text, q.at, author) : { id, role: 'user' as const, text: q.text, at: q.at }
+          return [{ ...m, queued: true as const }]
+        })
       }
       const texts = turnWorking ? pane?.screenQueuedTexts ?? [] : []
       const seen = new Set<string>()
@@ -2726,7 +2747,10 @@ export class Weevils {
         seen.add(id)
         if (!this.codexQueuedAt.has(id)) this.codexQueuedAt.set(id, now)
         const at = this.codexQueuedAt.get(id)!
-        return read(text, at) ? [] : [{ id, role: 'user' as const, text, at, queued: true as const }]
+        const author = personal || this.isBossThread(t.id) ? this.bossInputs.snapshot()(text, at, t.id, undefined, 'screen') : undefined
+        if (personal && author?.role !== 'user') return []
+        const m = author ? this.inputMessage(id, text, at, author) : { id, role: 'user' as const, text, at }
+        return read(text, at) ? [] : [{ ...m, queued: true as const }]
       })
       for (const id of this.codexQueuedAt.keys()) if (id.startsWith(`${t.id}-q-`) && !seen.has(id)) this.codexQueuedAt.delete(id)
       return out
@@ -2736,9 +2760,28 @@ export class Weevils {
       // A structured session's file counts its queue without its words: the pump has them (server/claude-pump.mjs).
       return (pumpState(pane.name)?.waiting ?? [])
         .filter((q) => !read(q.text, q.at))
-        .map((q) => ({ ...signedMessage(idOf(q.text), q.text, q.at), queued: true as const }))
+        .flatMap(q => {
+          const author = personal || this.isBossThread(t.id) ? this.bossInputs.snapshot()(q.text, q.at, t.id) : undefined
+          if (personal && author?.role !== 'user') return []
+          return [{ ...this.inputMessage(idOf(q.text), q.text, q.at, author), queued: true as const }]
+        })
     }
-    return waitingOf(t).filter((m) => m.at >= pane.createdAt - 1000)
+    if (!personal) return waitingOf(t).filter((m) => m.at >= pane.createdAt - 1000)
+    return (t.inQueue ?? []).flatMap(({ m, text, at }) => {
+      if (!m || m.at < pane.createdAt - 1000) return []
+      const author = this.bossInputs.snapshot()(text, at, t.id)
+      return author?.role === 'user' ? [{ ...this.inputMessage(m.id, text, at, author), queued: true as const }] : []
+    })
+  }
+
+  private inputMessage(id: string, text: string, at: number, author?: InputAuthor): Message {
+    if (!author) return signedMessage(id, text, at)
+    if (author.role === 'user') return { id, role: 'user', text, at }
+    const signed = parseSigned(text)
+    return { id, role: 'orchestrator', author: author.id, at,
+      ...(author.sourceThreadId ? { sourceThreadId: author.sourceThreadId } : {}),
+      ...(internalAuthor(author.id, author.sourceThreadId) ? { coordination: true } : {}),
+      text: signed?.author === author.id ? signed.text : text }
   }
 
   /** GET /api/sessions/:id/older: the page of a conversation's thread before the app's oldest message, read on the
@@ -2958,8 +3001,13 @@ export class Weevils {
       text = block ? text.slice(0, block.index) + joinContext(block[0], tr(M).autoHandover) : text + joinContext('', tr(M).autoHandover)
       console.log(`[sessions] ${real.slice(0, 8)} : automatisation reprise par la personne, session ordinaire`)
     }
+    const bossTarget = this.isBossTarget(real)
+    const sender = author ? { role: 'agent' as const, id: author, sourceThreadId } : personalInput
+    const remember = (key?: string) => recordOrigin(BOSS_DIR, text, author ? 'server' : 'device', Date.now(),
+      { author: sender, thread: real, delivery: key?.slice('weevils:'.length) ?? deliveryContext.getStore()?.messageId, projectionOnly: true })
     if (handover !== 'user' && s.tool === 'codex' && this.codexBridge.can(real)) {
       if (interrupt) await this.codexBridge.interrupt(real, text)
+      else if (bossTarget) await this.codexBridge.send(real, text, remember)
       else await this.codexBridge.send(real, text)
       this.foryou?.resolveSession(s)
       return { id: real }
@@ -2967,6 +3015,7 @@ export class Weevils {
     const external = this.store.get(real)
     if (!this.paneFor(real) && external?.originator === 'codex-tui' && external.delegationSources?.size) throw new OutboxError(409, tr(M).unmanaged)
     if (!s.controllable) throw new OutboxError(409, tr(M).unmanaged)
+    if (bossTarget) remember()
     let pane = this.paneFor(real)
     // Still open under a Claude account that is no longer the active one: reopened under the active one.
     if (pane && s.tool === 'claude' && !this.isOrchestratorPane(pane) && accounts()?.mustReopen(pane.sessionId)) {
@@ -3192,11 +3241,11 @@ export class Weevils {
     return files.length ? withFiles(text, saveInbox(INBOX_DIR, files)) : text
   }
 
-  async attachMain(text: string, files: { name: string; type: string; data: string }[], origin: BossOrigin = 'server') {
-    if (!files.length) return this.sendMain(text, undefined, origin)
+  async attachMain(text: string, files: { name: string; type: string; data: string }[], origin: BossOrigin = 'server', identity?: BossRequestIdentity) {
+    if (!files.length) return this.sendMain(text, undefined, origin, { identity })
     const chosen = this.relay?.executionTool?.(preferredTool())
     if ((chosen === null && (!this.setup || providerReady())) || (chosen && this.bossWorking(chosen === 'claude' ? 'codex' : 'claude'))) throw new OutboxDeferred(this.relay?.retryAt() ?? Date.now() + 60_000, tr(OutboxM).providerWaiting)
-    return this.sendMain(withFiles(text, saveInbox(INBOX_DIR, files)), undefined, origin)
+    return this.sendMain(withFiles(text, saveInbox(INBOX_DIR, files)), undefined, origin, { identity })
   }
 
   /** The stop sign in weevboss's box: its turn under way stops the way Escape stops it (key(…, 'esc')): a turn's
@@ -3690,23 +3739,24 @@ export class Weevils {
    * stateless turn per message), or from its conversation's own queue when it runs as one (Codex).
    */
   private mainWaiting(now: number): Message[] {
-    if (this.bossTurns && (this.bossMainLane || this.bossTool() === 'claude')) {
-      if (!this.bossTurns.anyWaiting) return []
+    if (this.bossTurns?.anyWaiting && (this.bossMainLane || this.bossTool() === 'claude')) {
       const flat = (x: string) => withoutContext(x).replace(/\s+/g, ' ').trim().slice(0, 200)
-      // A connected agent's message shows in the thread signed (role orchestrator, without its « [from:…] »): it counts.
-      const said = this.orchestratorMessages().filter((m) => m.role === 'user' || m.role === 'orchestrator').slice(-8)
+      const said = this.orchestratorMessages().filter(m => m.role === 'user').slice(-8)
+      const lookup = this.bossInputs.snapshot()
       const pane = this.claudeBossPane()
       const busy = !!pane && this.bossTurns.isTurn(pane.sessionId) && !this.turnOver(pane.sessionId!)
-      const unsigned = (x: string) => flat(parseSigned(withoutContext(x).trim())?.text ?? x)
-      return this.bossTurns.waiting((text, at) => said.some((m) => m.at >= at - 2000 && ` ${flat(m.text)} `.includes(` ${unsigned(text)} `)), now)
+      return this.bossTurns.waiting((text, at) => said.some((m) => m.at >= at - 2000 && ` ${flat(m.text)} `.includes(` ${flat(text)} `)), now)
         // Only the person's own words wait as theirs (a bubble on their side): an agent's message shows once its turn
         // writes it, under its own name, never as the person's with its raw signature (17 Dec).
-        .filter((m) => {const request=this.bossOperations?.get(m.id)?.requests.find(r=>r.id===m.id);return request?request.identity.author.role==='user':!parseSigned(withoutContext(m.text).trim())})
+        .filter(m => {
+          const request = this.bossOperations?.get(m.id)?.requests.find(r => r.id === m.id)
+          return (request?.identity.author.role ?? m.authorRole ?? lookup(m.text, m.at, undefined, m.id, 'stateless')?.role) === 'user'
+        })
         .map((m) => ({ id: `q-${m.id}`, role: 'user' as const, text: m.text, at: m.at, ...(m.waits && busy ? { queued: true as const } : {}) }))
     }
     const owner = this.bossConversation()
     const t = owner ? this.store.get(owner) : undefined
-    return t ? this.waitingIn(t, this.orchestratorPane(), this.orchestratorWorking(now), now).filter((m) => m.role === 'user') : []
+    return t ? this.waitingIn(t, this.orchestratorPane(), this.orchestratorWorking(now), now, true) : []
   }
 
   private orchestratorQueued(now: number) {
@@ -3871,14 +3921,23 @@ export class Weevils {
       const raw=withoutContext(attempt.input).trim(),signed=request.identity.author.role==='agent'?parseSigned(raw):null
       inputs.set(attempt.nativeMessageId,{text:signed?.text??raw,author:request.identity.author})
     }
-    if(!inputs.size)return t.messages
-    return t.messages.flatMap(message=>{
+    const lookup = this.bossInputs.snapshot()
+    return t.messages.flatMap<Message>(message=>{
       const input=inputs.get(message.id)
       if(input){
         const {author:_author,sourceThreadId:_source,coordination:_coordination,...base}=message
         return[{...base,role:input.author.role==='user'?'user' as const:'orchestrator' as const,text:input.text,...(input.author.role!=='user'?{author:input.author.id,...(input.author.sourceThreadId?{sourceThreadId:input.author.sourceThreadId}:{})}:{})}]
       }
       if(['user','orchestrator'].includes(message.role)&&[...inputs.keys()].some(id=>message.id.startsWith(id+'-')&&/^\d+$/.test(message.id.slice(id.length+1))))return[]
+      const original = originalInput(message)
+      if (original) {
+        const author = lookup(original.raw, message.at, t.id)
+        if (author) return original.id === message.id ? [this.inputMessage(original.id, original.raw, message.at, author)] : []
+      }
+      if (message.role === 'user') {
+        const author = lookup(message.text, message.at, t.id)
+        if (author?.role === 'agent') return [this.inputMessage(message.id, message.text, message.at, author)]
+      }
       return[message]
     })
   }
@@ -4621,7 +4680,7 @@ export class Weevils {
       this.bossSendLock = next
       return next
     }
-    return this.foryou ? this.foryou.directRequest(text, undefined, run) : run()
+    return this.foryou && o.identity?.author.role !== 'agent' ? this.foryou.directRequest(text, undefined, run) : run()
   }
 
   private async sendMainOne(text: string, brief?: string, origin: BossOrigin = 'server', recorded = false, identity?: BossRequestIdentity) {
@@ -4641,12 +4700,14 @@ export class Weevils {
     const operations=this.bossOperations
     let operation=operations?.accept(deliveryContext.getStore()?.messageId??crypto.randomUUID(),text,origin,identity??{author:{role:origin==='device'||origin==='live'?'user':'server',id:origin==='device'||origin==='live'?'user':'server'},allowedProviders:origin==='device'||origin==='live'?['claude','codex']:[this.configuredBossTool()]},this.configuredBossTool(),deliveryContext.getStore()?.acceptedAt??Date.now())
     if(operation && (operation.cancelled || operation.attempts.length && operation.phase!=='pending'))return{id:operation.attempts.at(-1)?.nativeId??'__main'}
-    recordOrigin(BOSS_DIR, text, origin)
+    const sender = identity?.author ?? (origin === 'device' || origin === 'live' ? personalInput : undefined)
+    const binding = sender && { author: sender, delivery: operation?.id ?? deliveryContext.getStore()?.messageId }
+    recordOrigin(BOSS_DIR, text, origin, Date.now(), binding)
     // A new weevboss conversation gets it once; the ongoing one already has it.
     // Stateless turns never remember it: every turn gets it.
     text = withAppLocale(text, !!this.bossTurns || !this.bossConversation())
     if(this.bossMainLane&&this.bossTurns&&operation){
-      const cid=recorded?null:this.captureAsk(text,brief)
+      const cid=recorded?null:this.captureAsk(text,brief,sender)
       text=withContext(text,joinContext(this.setup?.contextFor(brief)??'',this.bossBackContext()))
       this.bossTurns.enqueue(text,cid??undefined,undefined,false,operation.id,operation.requests[0].identity.author.role)
       void this.pumpTurns();this.bump();return{id:this.bossConversation()??'__main'}
@@ -4665,11 +4726,11 @@ export class Weevils {
     // The onboarding lab: this step is weevboss's model's, not one weevils plays again (server/lab.ts).
     this.setup?.labLeft()
     // Into the request ledger before anything can fail: what the user asks is never lost (server/boss-ledger.ts).
-    const cid = recorded ? null : this.captureAsk(text, brief)
+    const cid = recorded ? null : this.captureAsk(text, brief, sender)
     if (chosen === 'codex') {
       const since = Date.now()
       void this.waitMainReply(since, 300_000).then((r) => r && console.log(`[voix] weevboss (codex) a répondu en ${Date.now() - since} ms`))
-      const sent = await this.sendBossCodex(text, joinContext(this.setup?.contextFor(brief) ?? '', this.handoverDigest()))
+      const sent = await this.sendBossCodex(text, joinContext(this.setup?.contextFor(brief) ?? '', this.handoverDigest()), false, sender)
       if (cid) this.ledger?.attach(cid, sent.id)
       return sent
     }
@@ -4688,7 +4749,7 @@ export class Weevils {
     text = withContext(text, joinContext(this.setup?.contextFor(brief) ?? '', this.bossBackContext()))
     if (this.bossTurns) {
       // One stateless turn per message, in order; a message that arrives during a turn waits for the next one.
-      this.bossTurns.enqueue(text, cid ?? undefined, undefined, false, operation?.id??deliveryContext.getStore()?.messageId)
+      this.bossTurns.enqueue(text, cid ?? undefined, undefined, false, operation?.id??deliveryContext.getStore()?.messageId, sender?.role)
       this.relay?.takeBossBack()
       const since = Date.now()
       void this.waitMainReply(since, 300_000).then((r) => r && console.log(`[voix] weevboss a répondu en ${Date.now() - since} ms`))
@@ -5379,11 +5440,11 @@ export class Weevils {
   }
 
   /** A message for weevboss, into the request ledger (its hidden blocks peeled off; a button's brief kept short). */
-  private captureAsk(text: string, brief?: string): string | null {
-    if (!this.ledger) return null
+  private captureAsk(text: string, brief?: string, sender?: InputAuthor): string | null {
+    if (!this.ledger || (sender && sender.role !== 'user' && internalAuthor(sender.id, sender.sourceThreadId))) return null
     try {
       const said = withoutContext(text).trim()
-      return this.ledger.capture(brief?.trim() ? `${said} (${brief.replace(/\s+/g, ' ').trim().slice(0, 400)})` : said)
+      return this.ledger.capture(brief?.trim() ? `${said} (${brief.replace(/\s+/g, ' ').trim().slice(0, 400)})` : said, sender)
     } catch (e) {
       console.error(`[ledger] capture: ${(e as Error).message}`)
       return null
@@ -5435,11 +5496,11 @@ export class Weevils {
    * (AGENTS.md = ses consignes), reprise si elle existe déjà. Son premier message porte, caché, les derniers échanges du fil.
    * unanswered : aucun texte de l'utilisateur, seulement le contexte (son dernier message est resté sans réponse).
    */
-  private async sendBossCodex(text: string, context = '', unanswered = false): Promise<{ id: string }> {
-    return this.bossSerial(() => this.sendBossCodexNow(text, context, unanswered))
+  private async sendBossCodex(text: string, context = '', unanswered = false, sender?: InputAuthor): Promise<{ id: string }> {
+    return this.bossSerial(() => this.sendBossCodexNow(text, context, unanswered, sender))
   }
 
-  private async sendBossCodexNow(text: string, context = '', unanswered = false): Promise<{ id: string }> {
+  private async sendBossCodexNow(text: string, context = '', unanswered = false, sender?: InputAuthor): Promise<{ id: string }> {
     const inputAt = Date.now()
     const measurementId = deliveryContext.getStore()?.messageId ?? crypto.randomUUID()
     this.prepareOrchestrator()
@@ -5471,7 +5532,12 @@ export class Weevils {
       bossTiming(BOSS_DIR, measurementId, 'codex', 'prepared', { inputAt, contextMs, complexity: policy?.complexity, settingsMs: preparedAt - inputAt - contextMs })
       const input=withContext(text,joinContext(context,unanswered?tr(R).bossUnanswered:'')).trim(),claim=this.activeBossClaim
       if(claim){const account=await this.codexBridge.nativeAccountKey();if(account!==claim.attempt.binding.accountKey||!claim.check())throw new OutboxDeferred(Date.now()+1000,tr(OutboxM).providerWaiting);claim.begin(boss.id,undefined,input)}
-      try{await this.codexBridge.send(boss.id,input)}catch(error){if(claim&&notConnected(error))claim.unreached();throw error}
+      try {
+        if (sender && !claim) await this.codexBridge.send(boss.id, input, key =>
+          recordOrigin(BOSS_DIR, input, sender.role === 'user' ? 'device' : 'server', Date.now(),
+            { author: sender, thread: boss.id, delivery: key.slice('weevils:'.length), projectionOnly: true }))
+        else await this.codexBridge.send(boss.id, input)
+      } catch(error){if(claim&&notConnected(error))claim.unreached();throw error}
       bossTiming(BOSS_DIR, measurementId, 'codex', 'accepted', { handoffMs: Date.now() - preparedAt })
       this.bump()
       return { id: boss.id }

@@ -1936,7 +1936,10 @@ const routes: [string, RegExp, Handler][] = [
     door.guard(req, u.pathname, body)
     const { text, origin } = door.text(req, body)
     const files = Array.isArray(body.files) ? body.files.filter((f: any) => typeof f?.data === 'string').map((f: any) => ({ name: String(f.name ?? ''), type: String(f.type ?? ''), data: String(f.data) })) : []
-    json(res, 200, await w.attachMain(text, files, origin))
+    const from = trustedFrom(req, body, sourceAuthor)
+    const sourceThreadId = trustedSource(req, body, sourceAuthor)
+    json(res, 200, await w.attachMain(text, files, origin, from && origin === 'server'
+      ? { author: { role: 'agent', id: from, ...(sourceThreadId ? { sourceThreadId } : {}) } } : undefined))
   }],
   ['POST', /^\/api\/import$/, (req, res) => receiveImport(req, res)],
   ['POST', /^\/api\/bring\/link$/, (_req, res) => json(res, 200, { code: bring.link() })],

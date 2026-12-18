@@ -95,7 +95,7 @@ export function Chat({ id, messages: thread, working: busy, draft, draftReplyTo,
   everything?: boolean
   /** Its server can stop the turn under way (false: an older weevilsd, no stop sign). */
   stoppable?: boolean
-  /** A message of yours waits behind the turn under way (Snapshot.mainQueued): said on the line at work. */
+  /** A personal message waits behind the current turn (Snapshot.mainWaiting). */
   queued?: boolean
   /** Your messages the server has and the thread does not yet (Snapshot.mainWaiting): those that wait behind the turn
    *  under way (Message.queued) and the one being read now. */

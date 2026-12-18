@@ -41,6 +41,21 @@ function rig(o: { model?: Model; lang?: () => string; baseLang?: () => string; s
 
 const answer = (messages: object[], new_goals: object[] = []) => JSON.stringify({ messages, new_goals })
 
+it('keeps literal envelopes in direct requests and never captures or backfills internal reports', async () => {
+  const text = '[from:codex;thread:demo] Vérifie le planning.'
+  const { ledger, calls } = rig({ journal: [
+    { role: 'agent', author: 'claude', text: 'Internal result', at: T0, id: 'm1' },
+    { role: 'agent', author: 'other', text: 'Other report', at: T0, id: 'm2',
+      source: { threadId: 'target', engine: 'codex', messageId: 'm2', sourceThreadId: 'worker' } },
+  ] })
+  expect(ledger.capture(text, { role: 'agent', id: 'codex', sourceThreadId: 'demo' })).toBeNull()
+  expect(ledger.capture('Report without a prefix', { role: 'agent', id: 'claude' })).toBeNull()
+  expect(await ledger.backfill()).toEqual({ messages: 0, asks: 0 })
+  expect(calls).toEqual([])
+  expect(ledger.capture(text, { role: 'user', id: 'user' })).toBeTruthy()
+  expect(ledger.pending).toMatchObject([{ text, from: 'user' }])
+})
+
 describe('verbatim', () => {
   it('keeps a quote that is really in the message, whatever the spacing and accents', () => {
     const msg = "met sam collab de weevils aussi   et envoie   tout les content à scout"

@@ -6,9 +6,89 @@
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
+import { CONTEXT_BLOCK } from '../shared/setup.ts'
 
 export type BossOrigin = 'device' | 'live' | 'server'
-export interface OriginRecord { at: number; origin: BossOrigin; key: string }
+export interface OriginRecord { at: number; origin: BossOrigin; key: string; input?: InputProof }
+
+export interface InputAuthor { role: 'user' | 'agent' | 'automation' | 'server'; id: string; sourceThreadId?: string }
+interface InputProof {
+  author: InputAuthor
+  thread?: string
+  delivery?: string
+  projectionOnly?: boolean
+  digest: string
+  screen: string
+}
+const visible = (text: string) => text.replace(CONTEXT_BLOCK, '').trim()
+const digest = (text: string) => crypto.createHash('sha256').update(text).digest('hex')
+const screen = (text: string) => text.replace(/\s+/g, ' ')
+export const personalInput: InputAuthor = { role: 'user', id: 'user' }
+export const internalAuthor = (author?: string, source?: string) =>
+  !!source || !!author && ['weevboss', 'claude', 'codex', 'agent'].includes(author)
+
+/** Project trusted ingress facts onto provider echoes. No dispatch, delivery or replay authority.
+ * Bind by exact delivery first. Screens and some transcript formats lose IDs, so require a
+ * unique attribution for the entire visible input. Never infer an author from an envelope. */
+export class InputOrigins {
+  private stamp = ''
+  private byDelivery = new Map<string, OriginRecord[]>()
+  private byText = new Map<string, OriginRecord[]>()
+  private readonly dir: string
+  constructor(dir: string) { this.dir = dir }
+
+  private refresh() {
+    let stamp = ''
+    try { const s = fs.statSync(path.join(this.dir, ORIGINS_FILE)); stamp = `${s.ino}:${s.size}:${s.mtimeMs}` } catch { /* no records */ }
+    if (this.stamp === stamp) return
+    this.stamp = stamp
+    this.byDelivery.clear()
+    this.byText.clear()
+    const add = (index: Map<string, OriginRecord[]>, key: string, r: OriginRecord) => {
+      const list = index.get(key)
+      if (list) list.push(r)
+      else index.set(key, [r])
+    }
+    for (const r of readOrigins(this.dir, true)) {
+      if (r.input?.delivery) add(this.byDelivery, r.input.delivery, r)
+      add(this.byText, r.key, r)
+    }
+  }
+
+  snapshot() {
+    this.refresh()
+    return this.lookup.bind(this)
+  }
+
+  private lookup(text: string, at: number, thread?: string, delivery?: string, mode: 'echo' | 'screen' | 'stateless' = 'echo'): InputAuthor | undefined {
+    const raw = visible(text)
+    const onScreen = mode === 'screen'
+    const bound = delivery ? this.byDelivery.get(delivery) : undefined
+    // A native client id is a hard boundary. Never borrow another delivery's
+    // evidence just because the words match. Older stateless turns made
+    // their own local ids, so they can also use an unbound origin.
+    const candidates = delivery && mode !== 'stateless' ? bound : bound ?? this.byText.get(originKey(raw))
+    if (!candidates?.length) return
+    const hash = digest(onScreen ? screen(raw) : raw)
+    let found: InputAuthor | undefined
+    for (const r of candidates) {
+      const proof = r.input
+      if (proof?.thread && proof.thread !== thread) continue
+      if (delivery && proof?.delivery && delivery !== proof.delivery) continue
+      if (!bound && (!Number.isFinite(at) || r.at > at + SKEW_MS || r.at < at - WINDOW_MS)) continue
+      if (proof && (onScreen ? proof.screen : proof.digest) !== hash) continue
+      // Old audit lines identify a person's device or voice. A server-origin
+      // line alone proves neither a personal message nor a specific agent.
+      // The old key only covers the first 400 characters.
+      if (!proof && screen(raw).length >= 400) return
+      const author = proof?.author ?? (r.origin === 'device' || r.origin === 'live' ? personalInput : undefined)
+      if (!author) return
+      if (found && (found.id !== author.id || found.role !== author.role || found.sourceThreadId !== author.sourceThreadId)) return
+      found = author
+    }
+    return found
+  }
+}
 
 export const ORIGINS_FILE = 'origins.jsonl'
 /** A message reaches the transcript after it was sent: a turn may wait for the one before it. */
@@ -19,14 +99,17 @@ const SKEW_MS = 60_000
 /** The same message, as sent and as read back from the transcript: spaces collapsed, its start only. */
 export const originKey = (text: string) => crypto.createHash('sha1').update(text.replace(/\s+/g, ' ').trim().slice(0, 400)).digest('hex').slice(0, 16)
 
-export function recordOrigin(dir: string, text: string, origin: BossOrigin, at = Date.now()) {
+export function recordOrigin(dir: string, text: string, origin: BossOrigin, at = Date.now(),
+  binding?: { author: InputAuthor; thread?: string; delivery?: string; projectionOnly?: boolean }) {
   try {
     fs.mkdirSync(dir, { recursive: true })
-    fs.appendFileSync(path.join(dir, ORIGINS_FILE), JSON.stringify({ at, origin, key: originKey(text) } satisfies OriginRecord) + '\n')
+    const raw = visible(text)
+    const input = binding && { ...binding, digest: digest(raw), screen: digest(screen(raw)) }
+    fs.appendFileSync(path.join(dir, ORIGINS_FILE), JSON.stringify({ at, origin, key: originKey(raw), input } satisfies OriginRecord) + '\n', { mode: 0o600 })
   } catch { /* an audit line never blocks a message */ }
 }
 
-export function readOrigins(dir: string): OriginRecord[] {
+export function readOrigins(dir: string, includeProjections = false): OriginRecord[] {
   let raw = ''
   try { raw = fs.readFileSync(path.join(dir, ORIGINS_FILE), 'utf8') } catch { return [] }
   const out: OriginRecord[] = []
@@ -34,6 +117,7 @@ export function readOrigins(dir: string): OriginRecord[] {
     if (!line) continue
     try {
       const r = JSON.parse(line)
+      if (r?.input?.projectionOnly && !includeProjections) continue
       if (typeof r?.at === 'number' && typeof r.origin === 'string' && typeof r.key === 'string') out.push(r)
     } catch { /* a torn last line */ }
   }

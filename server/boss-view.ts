@@ -15,7 +15,7 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { parseSigned } from './authors.ts'
-import { originOf, readOrigins, type BossOrigin } from './boss-origins.ts'
+import { InputOrigins, originOf, readOrigins, type BossOrigin } from './boss-origins.ts'
 import { withoutContext } from './setup.ts'
 import type { Message } from '../shared/api.ts'
 // Stamps and days on the person's clock, a day cut at their midnight (server/user-time.ts), never the machine's.
@@ -50,7 +50,7 @@ export const codexEntryId = (thread: string, message: string) => crypto.createHa
 const isNoise = (t: string) => !t || /^</.test(t) || /^\[Request interrupted by user/.test(t) || t.startsWith('Caveat:') || t.includes('<task-notification>')
 
 /** The entries of one Claude Code transcript line (exported for the tests). */
-export function entriesOfLine(o: any): Entry[] {
+export function entriesOfLine(o: any, lookup?: ReturnType<InputOrigins['snapshot']>, thread?: string): Entry[] {
   if (!o || o.isSidechain || o.isMeta || o.isCompactSummary) return []
   const at = o.timestamp ? Date.parse(o.timestamp) : 0
   const id = String(o.uuid ?? '')
@@ -62,7 +62,12 @@ export function entriesOfLine(o: any): Entry[] {
     if (isNoise(raw)) return []
     const text = withoutContext(raw).trim()
     if (!text) return []
+    const sender = lookup?.(text, at, thread)
+    if (sender?.role === 'user') return [{ id, at, role: 'user', text }]
     const signed = parseSigned(text)
+    if (sender?.role === 'agent') return [{ id, at, role: 'agent', author: sender.id,
+      text: signed?.author === sender.id ? signed.text : text,
+      ...(thread ? { source: { engine: 'claude', threadId: thread, messageId: id, sourceThreadId: sender.sourceThreadId } } : {}) }]
     return [signed ? { id, at, role: 'agent', text: signed.text, author: signed.author } : { id, at, role: 'user', text }]
   }
   if (o.type === 'assistant' && Array.isArray(content)) {
@@ -87,6 +92,7 @@ interface Offsets {
 
 /** Every exchange weevboss ever had, read incrementally from the orchestrator's transcripts and kept on disk. */
 export class BossJournal {
+  private inputs: InputOrigins
   private list: Entry[] = []
   private ids = new Set<string>()
   private positions=new Map<string,number>()
@@ -111,6 +117,7 @@ export class BossJournal {
   readonly dataDir: string
 
   constructor(transcriptsDir: string, dataDir: string) {
+    this.inputs = new InputOrigins(dataDir)
     this.transcriptsDir = transcriptsDir
     this.dataDir = dataDir
     this.journalFile = path.join(dataDir, 'journal.jsonl')
@@ -139,6 +146,7 @@ export class BossJournal {
   /** Reads what the transcripts gained since the last pass. Returns how many entries were added. */
   sync(): number {
     this.load()
+    const lookup = this.inputs.snapshot()
     let files: string[] = []
     try { files = fs.readdirSync(this.transcriptsDir).filter((f) => f.endsWith('.jsonl')).map((f) => path.join(this.transcriptsDir, f)) } catch { return 0 }
     const fresh: Entry[] = []
@@ -164,7 +172,12 @@ export class BossJournal {
             if (!line.includes('"type":"user"') && !line.includes('"type":"assistant"')) continue
             let o: any
             try { o = JSON.parse(line) } catch { continue }
-            for (const e of entriesOfLine(o)) if (!this.ids.has(e.id)) { e.source={engine:'claude',threadId:path.basename(file,'.jsonl'),messageId:e.id};this.ids.add(e.id);fresh.push(e) }
+            const threadId = path.basename(file, '.jsonl')
+            for (const e of entriesOfLine(o, lookup, threadId)) if (!this.ids.has(e.id)) {
+              e.source ??= { engine: 'claude', threadId, messageId: e.id }
+              this.ids.add(e.id)
+              fresh.push(e)
+            }
           }
         }
         // An incomplete last line is read again next time.

@@ -120,7 +120,7 @@ export interface Queued {
 }
 
 /** A message of the person in weevboss's queue: its own identity (the delivery's id when it has one), words and time. */
-export interface Said { id: string; text: string; at: number }
+export interface Said { id: string; text: string; at: number; authorRole?: Queued['authorRole'] }
 
 /** Every capture id a queued turn answers. */
 export const queuedCids = (q: Queued | undefined): string[] => (q ? [q.cid, ...(q.more ?? [])].filter((c): c is string => !!c) : [])
@@ -271,7 +271,9 @@ export class BossTurns {
       this.taking.said = this.taking.said.filter((m) => !shown(m.text, m.at))
       if (!this.taking.said.length || now - this.taking.at > 90_000) this.taking = undefined
     }
-    return [...(this.taking?.said ?? []).map((m) => ({ ...m, waits: false })), ...this.s.queue.flatMap((q) => (q.proactive ? [] : q.said ?? [])).map((m) => ({ ...m, waits: true }))]
+    return [...(this.taking?.said ?? []).map((m) => ({ ...m, waits: false })),
+      ...this.s.queue.flatMap(q => q.proactive ? [] : (q.said ?? []).map(m =>
+        ({ ...m, authorRole: m.authorRole ?? q.authorRole, waits: true })))]
   }
 
   /** `id`: the message's own identity (its delivery's id), kept while it waits. */
@@ -279,7 +281,7 @@ export class BossTurns {
     // The same delivery twice (its id already waits): once.
     if (id && (this.s.deliveries?.includes(id) || this.s.queue.some((q) => q.said?.some((m) => m.id === id)))) return
     if (id) this.s.deliveries = [...(this.s.deliveries ?? []), id].slice(-4000)
-    const said: Said[] = !proactive && !events?.length && text.trim() ? [{ id: id ?? crypto.randomUUID(), text, at: Date.now() }] : []
+    const said: Said[] = !proactive && !events?.length && text.trim() ? [{ id: id ?? crypto.randomUUID(), text, at: Date.now(), ...(authorRole ? { authorRole } : {}) }] : []
     // A burst (dictated in pieces, a precision, « that's my question »): a message that arrives while the previous one
     // still waits joins it, so one turn reads them together and answers once, instead of one reply per piece.
     const last = this.s.queue.at(-1)
@@ -609,7 +611,8 @@ export class BossTurns {
     if (this.s.queue[0]) this.receipt(this.s.queue[0], t.id)
     const q = this.s.queue.shift()
     this.sealed = undefined
-    if (q?.said?.length) this.taking = { said: [...(this.taking?.said ?? []), ...q.said], at: Date.now() }
+    if (q?.said?.length) this.taking = { said: [...(this.taking?.said ?? []),
+      ...q.said.map(m => ({ ...m, authorRole: m.authorRole ?? q.authorRole }))], at: Date.now() }
     this.s.turns = [...this.s.turns, t.id].slice(-2000)
     this.s.lastAt = Date.now()
     this.s.live = { id: t.id, at: Date.now() }

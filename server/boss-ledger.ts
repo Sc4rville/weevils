@@ -25,6 +25,7 @@ import type { Session, SessionDetail } from '../shared/api.ts'
 import type { Ask, Dispatch, Goal, Knowledge, KnowledgeKind, LedgerView, Outcome, TraceEntry } from '../shared/ledger.ts'
 import { waitingCount, type ChipSession } from '../shared/request-chip.ts'
 import { parseSigned } from './authors.ts'
+import { internalAuthor, type InputAuthor } from './boss-origins.ts'
 import type { LandedCommit } from './ledger-evidence.ts'
 import { commitsIn, isThere, landedSentence, type Landed } from './landed.ts'
 import { shortId, tokensOf, type Entry } from './boss-view.ts'
@@ -419,11 +420,13 @@ export class Ledger {
   // ------------------------------------------------ capture
 
   /** A message for weevboss, kept on disk before anything else. Returns its capture id (the same for a retry). */
-  capture(raw: string, from = 'user'): string | null {
-    const signed = parseSigned(raw)
-    const text = (signed ? signed.text : raw).trim()
+  capture(raw: string, from: string | InputAuthor = 'user'): string | null {
+    const sender = typeof from === 'string' ? undefined : from
+    if (sender && sender.role !== 'user' && internalAuthor(sender.id, sender.sourceThreadId)) return null
+    const signed = sender?.role === 'user' ? null : parseSigned(raw)
+    const text = (signed && (!sender || signed.author === sender.id) ? signed.text : raw).trim()
     if (!text) return null
-    const author = signed?.author ?? from
+    const author = typeof from === 'string' ? signed?.author ?? from : from.id
     const key = sha(`${author}\0${oneLine(text)}`)
     const known = this.s.inbox.find((m) => sha(`${m.from}\0${oneLine(m.text)}`) === key)
     if (known) return known.cid
@@ -1217,6 +1220,7 @@ ${items.map(({ a, d, s }, i) => `${i + 1}. Request: ${a.text}${d.expect ? `\nExp
     const msgs: MessageToRead[] = []
     entries.forEach((e, i) => {
       if (e.at < since || (e.role !== 'user' && e.role !== 'agent')) return
+      if (e.role === 'agent' && internalAuthor(e.author, e.source?.sourceThreadId)) return
       if (this.s.asks.some((a) => a.src === e.id) || live.has(fold(oneLine(e.text)))) return
       const actions: TurnAction[] = []
       const reply: string[] = []

@@ -139,10 +139,20 @@ export function signedParts(raw: string): string[] {
   parts.push(raw.slice(from))
   return parts.map((p) => p.replace(/^\n+/, '')).filter((p) => p.trim())
 }
+// A literal quotation may look like several legacy signed messages. Keep its
+// provider boundary in memory only, never on a serialized public Message.
+const inputParts = new WeakMap<Message, { id: string; raw: string }>()
+export const originalInput = (message: Message) => inputParts.get(message)
 function pushUser(t: Transcript, id: string, raw: string, at: number) {
   // Unwrapped first: a signed message pasted by weevils (send-keys → <pasted_content>) is one message, not an empty
   // bubble for the wrapper's opening tag and then the message.
-  signedParts(unwrapPasted(raw)).forEach((part, i) => push(t, userMsg(i ? `${id}-${i}` : id, part, at)))
+  const input = { id, raw: unwrapPasted(raw) }
+  const parts = signedParts(input.raw)
+  parts.forEach((part, i) => {
+    const m = userMsg(i ? `${id}-${i}` : id, part, at)
+    if (parts.length > 1 || m.role === 'orchestrator') inputParts.set(m, input)
+    push(t, m)
+  })
 }
 function userMsg(id: string, raw: string, at: number): Message {
   const text = unwrapPasted(raw)

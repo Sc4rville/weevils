@@ -76,12 +76,15 @@ it('queues while active and starts the same durable entry only after idle', asyn
   const f = fixture(true), bridge = new CodexBridge('/test/socket', f.transport)
   await bridge.refresh()
   expect(bridge.can('existing')).toBe(true)
-  await bridge.send('existing', 'a user answer')
+  const recorded: string[] = []
+  await bridge.send('existing', 'a user answer', key => recorded.push(key))
   expect(f.queue).toHaveLength(1)
   expect(bridge.queuedOf('existing')).toBe(1)
   // Which message waits, in the daemon's own words: the app shows it waiting, under the same id while it does.
   expect(bridge.waitingOf('existing')).toMatchObject([{ text: 'a user answer' }])
   expect(bridge.waitingOf('existing')![0].id).toMatch(/^weevils:/)
+  expect(recorded).toEqual([bridge.waitingOf('existing')![0].clientId])
+  expect(bridge.waitingOf('existing')![0].queuedId).toBe(f.queue[0].id)
   expect(f.calls).not.toContain('thread/queue/start')
   const input = f.rpc.mock.calls.find(c => c[0] === 'thread/queue/add')![1].input
   expect(input[0].text).toBe('a user answer')

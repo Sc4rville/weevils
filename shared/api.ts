@@ -672,6 +672,7 @@ export interface Snapshot {
   mainHasScreen: boolean
   /** A question on weevboss's own screen (a permission, a menu), as plain words and answers; answered with its id. */
   mainQuestion?: { id: string; attention: string; attentionDetail?: string; choices: { id: string; label: string }[] }
+  /** Total pending work, including internal traffic. Personal queue indicators use mainWaiting. */
   mainQueued: number
   /** weevboss's thread: the person's messages that wait behind the turn under way, in order (Message.queued). */
   mainWaiting?: Message[]

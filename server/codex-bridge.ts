@@ -69,7 +69,7 @@ export class CodexBridge {
   private loaded = new Set<string>()
   private stopping = new Set<string>()
   private activity = new Map<string, { type: 'active' | 'idle'; waiting: boolean; at: number }>()
-  private queued = new Map<string,{count:number;at:number;items?:{id:string;text:string;at:number}[]}>()
+  private queued = new Map<string,{count:number;at:number;items?:{id:string;text:string;at:number;clientId?:string;queuedId?:string}[]}>()
   /** When each entry of a native queue was first seen there (the daemon gives no time for them). */
   private queuedSince = new Map<string,number>()
   queuedOf(id:string) {
@@ -104,7 +104,9 @@ export class CodexBridge {
       const key=`${id}\n${qid}`
       seen.add(key)
       if (!this.queuedSince.has(key)) this.queuedSince.set(key,now)
-      return [{id:qid,text,at:this.queuedSince.get(key)!}]
+      return [{id:qid,text,at:this.queuedSince.get(key)!,
+        ...(typeof e.clientUserMessageId==='string'?{clientId:e.clientUserMessageId}:{}),
+        ...(typeof e.id==='string'?{queuedId:e.id}:{})}]
     })
     for (const key of this.queuedSince.keys()) if (key.startsWith(`${id}\n`)&&!seen.has(key)) this.queuedSince.delete(key)
     return items
@@ -325,11 +327,12 @@ export class CodexBridge {
     if(!this.socket)return null
     return this.transport(this.socket,async rpc=>nativeAccount(await rpc('account/read',{refreshToken:false})))
   }
-  async send(id: string, text: string) {
+  async send(id: string, text: string, onKey?: (key: string) => void) {
     if (!this.socket) throw new Error(tr(M).unavailable)
     await this.transport(this.socket, async rpc => {
       if (!(await this.ids(rpc)).has(id)) throw new Error(tr(M).unavailable)
       const key = `weevils:${deliveryContext.getStore()?.messageId ?? crypto.randomUUID()}`
+      onKey?.(key)
       const out = await rpc('thread/queue/add', { threadId: id, clientUserMessageId: key, input: [{ type: 'text', text, text_elements: [] }] })
       if (out.queuedSubmission?.clientUserMessageId !== key) throw new Error(tr(M).uncertain)
       if(this.guard?.required(id,key)){

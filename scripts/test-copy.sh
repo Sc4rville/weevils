@@ -55,11 +55,15 @@ case "$cmd" in
     guard_dir "$deps"
     "$DOCKER" image inspect "$IMAGE" >/dev/null 2>&1 || "$DOCKER" build -q -t "$IMAGE" "$here/test-copy" >/dev/null
     # The app: a copy of the checkout (server, shared, built app), never the checkout itself.
-    mkdir -p "$DIR/app/node_modules" "$DIR/projects" "$DIR/tmux-$(id -u)"
+    mkdir -p "$DIR/bin" "$DIR/app/node_modules" "$DIR/projects" "$DIR/tmux-$(id -u)"
     chmod 700 "$DIR/tmux-$(id -u)"
-    for part in server shared dist package.json; do
-      if [ -e "$checkout/$part" ]; then cp -R "$checkout/$part" "$DIR/app/"; fi
+    for part in server shared dist next/dist package.json; do
+      if [ -e "$checkout/$part" ]; then
+        mkdir -p "$DIR/app/$(dirname "$part")"
+        cp -R "$checkout/$part" "$DIR/app/$part"
+      fi
     done
+    ln -sf /copy/app/server/weevils-cli "$DIR/bin/weevils"
     # WEEVILS_COPY_CLAUDE=1: a real Claude Code in the copy — the installed binary (read-only) and only the current
     # access token of this machine's login (never the refresh token: refreshing a copy would sign the original out).
     claude_mount=()
@@ -68,21 +72,45 @@ case "$cmd" in
       guard_dir "$cc"
       mkdir -p "$DIR/.claude" "$DIR/bin" && chmod 700 "$DIR/.claude"
       (umask 077 && python3 -c 'import json,os,sys
-o=json.load(open(os.path.expanduser("~/.claude/.credentials.json")))["claudeAiOauth"]
+d=os.environ.get("CLAUDE_CONFIG_DIR",os.path.expanduser("~/.claude"))
+o=json.load(open(os.path.join(d,".credentials.json")))["claudeAiOauth"]
 json.dump({"claudeAiOauth":{k:o[k] for k in ("accessToken","expiresAt","scopes","subscriptionType") if k in o}},sys.stdout)' > "$DIR/.claude/.credentials.json")
-      echo '{"hasCompletedOnboarding":true}' > "$DIR/.claude.json"
+      (umask 077 && python3 -c 'import json,os,sys
+p=os.path.join(os.environ["CLAUDE_CONFIG_DIR"],".claude.json") if os.environ.get("CLAUDE_CONFIG_DIR") else os.path.expanduser("~/.claude.json")
+a=json.load(open(p)).get("oauthAccount",{})
+if not a.get("accountUuid"): raise SystemExit("Claude launch identity unavailable")
+json.dump({"hasCompletedOnboarding":True,"oauthAccount":{k:a[k] for k in ("accountUuid","organizationUuid") if k in a}},sys.stdout)' > "$DIR/.claude.json")
       ln -sf /opt/claude-code/bin/claude.exe "$DIR/bin/claude"
       claude_mount=(-v "$cc:/opt/claude-code:ro" -e PATH=/copy/bin:/usr/local/bin:/usr/bin:/bin)
     fi
+    # Optional native Codex in the copy: binary package read-only and subscription access/id tokens only.
+    # Never copy user config, MCP connections, API keys or refresh tokens; expiry remains a visible test limitation.
+    codex_mount=()
+    if [ "${WEEVILS_COPY_CODEX:-}" = 1 ]; then
+      cx=$(dirname "$(dirname "$(readlink -f "$(command -v codex)")")")
+      guard_dir "$cx"
+      mkdir -p "$DIR/.codex" "$DIR/bin" && chmod 700 "$DIR/.codex"
+      (umask 077 && python3 -c 'import json,os,sys
+p=os.path.join(os.environ.get("CODEX_HOME",os.path.expanduser("~/.codex")),"auth.json")
+a=json.load(open(p));t=a.get("tokens",{})
+if not t.get("access_token") or not t.get("id_token"): raise SystemExit("subscription Codex access unavailable")
+out={"auth_mode":"chatgpt","tokens":{**{k:t[k] for k in ("access_token","id_token","account_id") if k in t},"refresh_token":""}}
+if a.get("last_refresh"): out["last_refresh"]=a["last_refresh"]
+json.dump(out,sys.stdout)' > "$DIR/.codex/auth.json")
+      ln -sf /opt/codex/bin/codex.js "$DIR/bin/codex"
+      codex_mount=(-v "$cx:/opt/codex:ro" -e PATH=/copy/bin:/usr/local/bin:/usr/bin:/bin)
+    fi
     # WEEVILS_COPY_RESTARTABLE=1: the server runs in a loop, so « docker exec $BOX pkill -f '^node server/index.ts' »
     # restarts weevilsd alone while the copy's tmux sessions live on (what a live restart does).
+    provider_env=()
+    [ -z "${WEEVILS_PROVIDER:-}" ] || provider_env=(-e WEEVILS_PROVIDER="$WEEVILS_PROVIDER")
     run=(node server/index.ts)
     [ "${WEEVILS_COPY_RESTARTABLE:-}" = 1 ] && run=(sh -c 'while :; do node server/index.ts; sleep 1; done')
     "$DOCKER" run -d --name "$BOX" --init --user "$(id -u):$(id -g)" \
-      --label weevils-test-copy="$name" "${claude_mount[@]}" -e WEEVILS_STRUCTURED="${WEEVILS_STRUCTURED:-}" \
+      --label weevils-test-copy="$name" "${claude_mount[@]}" "${codex_mount[@]}" -e WEEVILS_THREADS="${WEEVILS_THREADS:-}" "${provider_env[@]}" -e WEEVILS_STRUCTURED="${WEEVILS_STRUCTURED:-}" \
       -p "127.0.0.1:$port:$port" \
       -v "$DIR:/copy" -v "$deps:/copy/app/node_modules:ro" \
-      -e HOME=/copy -e TMUX_TMPDIR=/copy -e LANG=C.UTF-8 -e WEEVILS_LANG="${WEEVILS_LANG:-en}" \
+      -e PATH=/copy/bin:/usr/local/bin:/usr/bin:/bin -e HOME=/copy -e TMUX_TMPDIR=/copy -e LANG=C.UTF-8 -e WEEVILS_LANG="${WEEVILS_LANG:-en}" \
       -e WEEVILS_PORT="$port" -e WEEVILS_HOOK_PORT=$((port + 1)) -e WEEVILS_ORCHESTRATOR="${WEEVILS_COPY_ORCHESTRATOR:-0}" -e WEEVILS_MACHINE=test-copy \
       -e WEEVILS_HOST=0.0.0.0 -e WEEVILS_ALLOW_LOCAL_VOICE=1 \
       -w /copy/app "$IMAGE" "${run[@]}" >/dev/null

@@ -71,3 +71,10 @@ it('down removes only the copy’s own container', () => {
   expect(run(['down', 'demo']).status).toBe(0)
   expect(calls().filter((c) => c.startsWith('rm '))).toEqual(['rm -f weevils-copy-demo'])
 })
+
+it('serves the exact next artifact from the isolated copy rather than silently using classic',()=>{
+ fs.mkdirSync(path.join(checkout,'next','dist'),{recursive:true})
+ fs.writeFileSync(path.join(checkout,'next','dist','index.html'),'candidate next')
+ expect(run(['up','next-artifact','4493',checkout]).status).toBe(0)
+ expect(fs.readFileSync(path.join(root,'next-artifact','app','next','dist','index.html'),'utf8')).toBe('candidate next')
+})

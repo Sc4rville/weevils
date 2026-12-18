@@ -809,6 +809,16 @@ export interface ExplainReply {
 
 /** A side talk as the app shows it: its turns, and whether its weevboss is answering (and doing what). */
 export interface SideTalkView {
+  /** Durable ordinary-composer question group, anchored by the outbox message id. */
+  inline?: { root: string }
+  inlinePending?: true
+  inlineActive?: string
+  inlineOperations?: {
+    id: string
+    state: 'pending' | 'running' | 'completed' | 'uncertain' | 'revoked'
+    requests: { key: string; text: string; origin: 'device'; author: 'user' }[]
+    attempts: { id: string; engine: Tool; state: 'prepared' | 'launching' | 'started' | 'completed' | 'quota' | 'uncertain' | 'revoked'; partial: string; nativeId?: string }[]
+  }[]
   id: string
   quote?: string
   where?: string
@@ -818,7 +828,7 @@ export interface SideTalkView {
   /** devil: sent to the devil model (shown as « obliterated »), or its answer. */
   /** waiting: a message of yours it has not started to answer (it answers another one first). key: yours, the id
    *  the sending device gave it (the same message from the box to the talk). */
-  turns: { who: 'you' | 'boss'; text: string; at: number; kind?: 'failed' | 'stopped'; devil?: true; waiting?: true; key?: string }[]
+  turns: { operation?: string; who: 'you' | 'boss'; text: string; at: number; kind?: 'failed' | 'stopped'; devil?: true; waiting?: true; key?: string }[]
   /** Beside this session (its fork answers), not beside weevboss's thread. */
   session?: string
   /** An item of a proposal page explained (« <slug>/<item> »): drawn on that page, never beside a thread. */

@@ -59,7 +59,7 @@ it('rejects reuse with different text, separates lanes, and passes stable native
  const box = new Outbox(dir, async () => { seen.push(deliveryContext.getStore()!.messageId); return {} })
  box.accept(id, task)
  expect(() => box.accept(id, { ...task, body: { text: '2' } })).toThrow(OutboxError)
- box.accept('test-message-00000002', { ...task, lane: 'another' })
+ box.accept('test-message-00000002', { ...task, url: '/api/sessions/another/send', lane: 'another' })
  await tick(); await tick()
  expect(seen).toEqual([id, 'test-message-00000002'])
 })

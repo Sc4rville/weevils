@@ -45,6 +45,12 @@ A provider terminal failure is distinct from transport ambiguity. Partial words 
 by attempt; later generic events cannot replace an earlier terminal event's classification or timestamp. Success
 requires explicit provider completion and successful owned child close.
 
+Claude may return a generic failure after a structured rejection. Only a failed execution result from the same
+one-shot input and session can confirm the rejection. Its original event time governs consent and health.
+The observation retains the separate result and close times. Before publication or recovery after a reload,
+the owner checks the stored event against the exact attempt. An ambiguous legacy record stays pending under
+its original identity and cannot block a recovered account or authorize another launch.
+
 Confirmed account quota may permit one counterpart attempt only with applicable saved continuity consent, canonical
 account-attributed health acknowledgement, positive exact source-child close, current provider/account eligibility,
 unchanged restrictions and renewed owner/cancellation checks. Model/unknown scope, stale/unscoped health observations,

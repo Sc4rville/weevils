@@ -4,6 +4,8 @@
 
 ## 2026-12
 
+- 2026-12-18 · Inline Claude replies retain the original limit time across reloads. A delayed failure cannot undo a newer account recovery (D-87, d8daff7b).
+
 - 2026-12-18 · Next can group read-only answers beside active work. Short follow-ups stay with the original question, and uncertain attempts stay pending (D-87, 9c1fa8c4).
 
 - 2026-12-18 · weevboss's latest recorded action shows beside its weevil (server/boss-doing.ts); restart on a loaded machine left weevils down ~27 min; Codex catalog now cached by mtime (ee69d524, waits for a restart) · 4a0b0fb

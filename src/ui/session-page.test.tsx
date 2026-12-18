@@ -153,15 +153,40 @@ describe('session page header', () => {
     expect(byText('settings')).toBeUndefined()
     expect(host.querySelectorAll('button[aria-controls="session-settings"]')).toHaveLength(1)
     expect(byText('browser')).toBeUndefined()
-    // The header chip opens the settings; « see the app » and archive live there, out of the status line.
+    // Model choices and session actions have separate entries; opening the picker has no action row.
     const chip = host.querySelector<HTMLButtonElement>('button[aria-controls="session-settings"]')!
     await act(async () => chip.click())
     expect(chip.getAttribute('aria-pressed')).toBe('true')
+    expect(host.querySelector('#session-settings')!.children).toHaveLength(1)
+    expect(text(host.querySelector('#session-settings'))).not.toMatch(/see the app|archive|Ask me/)
+    const menu = host.querySelector<HTMLButtonElement>('[aria-controls="session-actions"]')!
+    expect(menu.getAttribute('aria-expanded')).toBe('false')
+    await act(async () => menu.click())
+    expect(menu.getAttribute('aria-expanded')).toBe('true')
+    expect(host.querySelector('#session-settings')).toBeNull()
     const see = byText('see the app')!
     await act(async () => see.click())
     expect(byText('close the app')?.getAttribute('aria-pressed')).toBe('true')
     await act(async () => chip.click())
-    expect(chip.getAttribute('aria-pressed')).toBe('false')
+    expect(chip.getAttribute('aria-pressed')).toBe('true')
+    expect(host.querySelector('#session-actions')).toBeNull()
+  })
+
+  it.each(['claude', 'codex'] as const)('keeps the expanded %s picker free of session actions in both locales', async (tool) => {
+    for (const lang of ['en', 'fr'] as const) {
+      setLang(lang)
+      render(<PageView page={{ kind: 'session', id: 's1' }} />, [session({ tool })])
+      await flush()
+      const chip = host.querySelector<HTMLButtonElement>('button[aria-controls="session-settings"]')!
+      if (chip.getAttribute('aria-pressed') !== 'true') await act(async () => chip.click())
+      await flush()
+      const picker = host.querySelector('#session-settings')!
+      expect(picker.children).toHaveLength(1)
+      expect(picker.firstElementChild?.classList.contains('model-controls')).toBe(true)
+      expect(picker.querySelector('.session-actions, .session-agent-mode, .session-archive-action')).toBeNull()
+      expect(host.querySelector('#session-actions')).toBeNull()
+      expect(calls.commands).toEqual([])
+    }
   })
 
   it('an unknown project falls back to "sessions", never to the raw project id', async () => {

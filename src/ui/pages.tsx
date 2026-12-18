@@ -11,6 +11,7 @@ import { Notice } from './notice'
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Project, Tool } from '../../shared/api.ts'
 import { api, type FileContent } from '../api'
+import { Icon } from './icons'
 import { ContinueHere, terminalPlaceholder } from './continue-here'
 import { useApp, type Page } from './app-context'
 import { Composer, Line, Messages, StatusChar, sentPhotos, type Attachment } from './bits'
@@ -202,6 +203,8 @@ function SessionPage({ id }: { id: string }) {
   const { snap, now, replace, colors } = useApp()
   const t = useT(M)
   const tp = useT(PM)
+  const notices = useT(NM)
+  const [showActions, setShowActions] = useState(false)
   const gone = useGoneTitle()
   // Le fil : celui que cet appareil a gardé s'ouvre tout de suite, le frais le remplace dès qu'il arrive ; un chargement
   // raté ou trop long garde ce qui est montré, le dit en une ligne et réessaie seul (thread-load.ts : jamais un fil vide).
@@ -303,30 +306,31 @@ function SessionPage({ id }: { id: string }) {
       title={s.title}
       scrollHeading
       sessionLayout
-      headerControls={<>{talkSlot}<button className="link inline" onClick={() => setShowSettings((v) => !v)} aria-label={t.changeModel} aria-pressed={showSettings} aria-controls="session-settings">
+      headerControls={<>{talkSlot}<button className="link inline" onClick={() => { setShowSettings((v) => !v); setShowActions(false) }} aria-label={t.changeModel} aria-pressed={showSettings} aria-controls="session-settings">
             {/* Which subscription carries it, in the same quiet line as its model (src/ui/engine-label.tsx). */}
             {engine && <><EngineName tool={engine} />{' · '}</>}
             {modelLine(s.settings?.model, s.settings?.effort) || t.model}
-          </button></>}
-      underHeader={showSettings && (
-          <div id="session-settings">
+          </button>
+          <button className="ch" aria-label={notices.actions(s.title)} aria-expanded={showActions} aria-controls="session-actions" onClick={() => { setShowActions(v => !v); setShowSettings(false) }}><Icon name="more" /></button></>}
+      underHeader={<>
+        {showSettings && <div id="session-settings">
           <ModelPicker key={s.id} id={s.id} onPicked={() => setShowSettings(false)} />
-          {/* Its actions, each a tap on its own words in the tap colours, apart by room alone (no dots between them). */}
-          <div className="in session-actions">
-            <button className="link living lk-do" onClick={() => setPreview({ open: !preview.open })} aria-pressed={!!preview.open}>
-              {preview.open ? t.closeApp : t.seeApp}
-            </button>
-            <SessionArchiveAction key={s.id} session={s} />
-            {!s.agentLocked && !s.offline && <SessionAgentMode key={`mode-${s.id}`} session={s} />}
-          </div>
-        </div>
-      )}
+        </div>}
+        {showActions && <div id="session-actions" className="in inline-actions">
+          <button className="link living lk-do" onClick={() => setPreview({ open: !preview.open })} aria-pressed={!!preview.open}>
+            {preview.open ? t.closeApp : t.seeApp}
+          </button>
+          <SessionArchiveAction key={s.id} session={s} />
+          {!s.agentLocked && !s.offline && <SessionAgentMode key={`mode-${s.id}`} session={s} />}
+        </div>}
+      </>}
+
       meta={
           <>
           {/* One plain line: the state in words a non-developer reads, and for how long it has worked. */}
           <StatusChar s={s.status} /> {s.status === 'needs_user' ? tp.liveWaiting : s.status === 'idle' || s.status === 'done' ? tp.liveDone : st.label}
           {s.status === 'working' && s.workStartedAt != null && <> · {durLong(now - s.workStartedAt)}</>}
-          <SessionAgentMark session={s} onOpen={() => setShowSettings(true)} />
+          <SessionAgentMark session={s} onOpen={() => { setShowActions(true); setShowSettings(false) }} />
         </>
       }
       float={<FollowDown show={follow.behind} urgent={s.status === 'needs_user'} body={body} toEnd={toEnd} />}

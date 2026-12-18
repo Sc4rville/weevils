@@ -2,6 +2,11 @@
 
 <!-- Append-only, newest first. Never rewrite the substance of a past decision: supersede it with a new one and mark the old one "superseded by D-n". The heading alone must state the decision. -->
 
+## D-80 · 2026-12-18 · The expanded session picker contains only model and reasoning choices
+- **Why:** Session preview, archive and permission actions do not belong in model selection. Keep them accessible through the session actions menu with the same permission guards; the picker has no action row or reserved space.
+- **From:** model picker cleanup
+- **Status:** active
+
 ## D-79 · 2026-12-18 · Chat pictures sit directly on the thread: open typography and connectors, no canvas, grid or frame
 - **Why:** The owner asked for diagrams and other drawn replies to belong to the conversation rather than boxed panels (r1466).
 - **How:** Shared diagrams use the message's ink and type, with transparent masked connector labels, one short draw on entry and no motion when reduced motion is requested. Status, meter, timeline, comparison and link blocks share the open layout. Results keep the real For you posts (D-62), without an enclosing panel. Diagram controls appear on hover or keyboard focus; on touch a tap opens full screen, with source available there.

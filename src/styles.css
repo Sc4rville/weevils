@@ -1559,13 +1559,6 @@ ol.vb-timeline::-webkit-scrollbar { display: none; }
   align-items: center;
 }
 
-/* A session's actions under its model (pages.tsx): taps in the tap colours, apart by room alone, never dots. */
-.session-actions {
-  display: flex;
-  flex-wrap: wrap;
-  column-gap: 22px;
-}
-
 /* Dans une ligne de texte : pas de hauteur de bouton. */
 .link.inline {
   min-height: 0;

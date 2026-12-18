@@ -1,6 +1,6 @@
-// A session's own permission choice, on its page (server/agent-modes.ts): in its settings, one link the other way from
+// A session's own permission choice, on its page (server/agent-modes.ts): in its actions menu, one link the other way from
 // what it does now (« Ask me in this session » / « Autonomous in this session »); in its status line, a word only
-// while it differs from the global choice (Your factory > Intelligence > Agents), a tap opens its settings. Nothing
+// while it differs from the global choice (Your factory > Intelligence > Agents), a tap opens its actions menu. Nothing
 // where its machine runs weevils as root (it always asks there).
 import { useState } from 'react'
 import type { AgentMode, Session, Snapshot } from '../../shared/api.ts'
@@ -29,7 +29,7 @@ export function nextMode(s: Pick<Session, 'agentMode' | 'agentLocked'>, snap: Pi
   return to === globalAsks(snap) ? null : to ? 'ask' : 'auto'
 }
 
-/** In the session's settings: the link that switches it the other way. */
+/** In the session's actions menu: the link that switches it the other way. */
 export function SessionAgentMode({ session }: { session: Session }) {
   const t = useT(M)
   const { snap, refresh } = useApp()
@@ -52,7 +52,7 @@ export function SessionAgentMode({ session }: { session: Session }) {
   </>
 }
 
-/** In the status line, only while it differs from the global choice: one word, a tap opens its settings. */
+/** In the status line, only while it differs from the global choice: one word, a tap opens its actions menu. */
 export function SessionAgentMark({ session, onOpen }: { session: Session; onOpen: () => void }) {
   const t = useT(M)
   const { snap } = useApp()
